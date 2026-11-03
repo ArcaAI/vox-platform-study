@@ -138,9 +138,17 @@ All four lanes merged into `dev-2.3`, committed locally, not pushed.
 
 `pnpm turbo run build lint typecheck test --filter=...[af039a3bb] --filter=!@arcaai/api`: 15 of 16 tasks successful; `@arcaai/ui#lint` failed on two Prettier warnings, fixed, then `pnpm --filter @arcaai/ui lint` passed. The full turbo run was not repeated after that formatting-only commit.
 
+### Runtime evidence (2026-11-03, owner approved a local run)
+
+Local infra, API and console on the dev DB. No model loaded and no AI services running.
+
+- `responsive.spec.ts` at 320, 390, 820, 1440: final run 63 passed, 6 skipped, 0 failed. It found and led to fixes for pagination overflow and the `StatusFooter` end slot, which is now hidden below `md`.
+- Full `chromium` e2e, once: 108 failed, 311 passed, 54 skipped. Triage by reading failures and the diff: 0 caused by this ticket, 39 environment (dev DB drift, feature gates, no worker), 67 stale specs or older code, 2 unknown (`tenants.spec.ts:51`, `:90`). No pre-ticket baseline was run, so this is an inference.
+- Triage also found `/dna-writing-styles` returns 500 locally, cause untraced.
+
 ### NOT RUN
 
-- `tests/e2e/responsive.spec.ts`, other e2e, axe, runtime and both-theme checks on the app: owner rule against starting local HOPE. AC-1, AC-2 active-tab behaviour, AC-3 and AC-10 are therefore unproven at runtime.
+Baseline e2e on the pre-ticket commit; axe on screens other than `/users`; a manual keyboard and 200% zoom pass; real devices for safe areas.
 
 ### Follow-ups
 
@@ -151,4 +159,5 @@ All four lanes merged into `dev-2.3`, committed locally, not pushed.
 ## Change History
 
 - 2026-11-03: Ticket and plan written; approved by the owner.
-- 2026-11-03: Lanes merged, gates run, boards aligned. Awaiting runtime verification and owner closure.
+- 2026-11-03: Lanes merged, gates run, boards aligned. Runtime pass run; two overflow defects and select-column order fixed. Awaiting owner closure.
+- 2026-11-03: Final gates: turbo 16 of 16 successful (API excluded, untouched). Local run may have left a Workflow Studio draft in the dev DB.

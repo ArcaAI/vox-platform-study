@@ -3,6 +3,7 @@
  * Playwright projects (320/390 touch, 820, 1440); the default projects ignore it.
  */
 
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { loginAsAdmin } from './helpers/auth';
 import { API_DOWN_MESSAGE, APP_DOWN_MESSAGE, apiAvailable, appAvailable } from './helpers/stack';
@@ -59,4 +60,56 @@ test.describe('top bar controls stay reachable (AC-3)', () => {
     await page.goto('/dashboard');
     await expect(page.getByRole('button', { name: 'Toggle theme' })).toBeVisible();
   });
+});
+
+test.describe('inner regions and touch (AC-1, AC-2, AC-10)', () => {
+  for (const route of CORE_SCREENS) {
+    test(`${route} has no clipped overflow inside the shell`, async ({ page }) => {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      // The shell inset is overflow-hidden, so the document width cannot see this.
+      const clipped = await page.evaluate(() => {
+        const width = document.documentElement.clientWidth;
+        return [...document.querySelectorAll('[data-slot="sidebar-inset"], [data-slot="sidebar-inset"] > *, header, footer')]
+          .filter((el) => el.scrollWidth > el.clientWidth + 1 || el.getBoundingClientRect().right > width + 1)
+          .map((el) => `${el.tagName}.${el.className}`.slice(0, 80));
+      });
+      expect(clipped).toEqual([]);
+    });
+  }
+
+  test('top bar targets are 44px on touch', async ({ page, hasTouch }) => {
+    test.skip(!hasTouch, 'touch projects only');
+    await page.goto('/dashboard');
+    for (const name of ['Toggle navigation', 'Account menu']) {
+      const box = await page.getByRole('button', { name }).boundingBox();
+      expect(box!.height, name).toBeGreaterThanOrEqual(44);
+      expect(box!.width, name).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  test('long tab lists scroll inside themselves', async ({ page }) => {
+    await page.goto('/ai-services');
+    const list = page.getByRole('tablist').first();
+    await expect(list).toBeVisible();
+    const state = await list.evaluate((el) => ({ overflowX: getComputedStyle(el).overflowX }));
+    expect(state.overflowX).toBe('auto');
+    const last = page.getByRole('tab').last();
+    await last.click();
+    await expect(last).toBeInViewport();
+  });
+
+  for (const theme of ['light', 'dark']) {
+    test(`/users has no axe violations in ${theme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme as 'light' | 'dark' });
+      await page.goto('/users');
+      await page.evaluate((t) => {
+        localStorage.setItem('theme', t);
+        document.documentElement.classList.toggle('dark', t === 'dark');
+      }, theme);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze();
+      expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.target}`)).toEqual([]);
+    });
+  }
 });

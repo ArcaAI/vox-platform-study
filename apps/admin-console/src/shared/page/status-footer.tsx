@@ -21,7 +21,7 @@ export function StatusFooter({ start, end, className }: { start?: ReactNode; end
       <div aria-live="polite" className="flex min-w-0 flex-1 items-center gap-3 truncate">
         {start}
       </div>
-      {end ? <div className="flex shrink-0 items-center gap-3">{end}</div> : null}
+      {end ? <div className="hidden shrink-0 items-center gap-3 md:flex">{end}</div> : null}
     </footer>
   );
 }

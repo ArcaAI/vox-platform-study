@@ -93,13 +93,13 @@ export function DataGridPagination<TData extends RowData>({
       ref={navRef}
       aria-label="Pagination"
       aria-busy={isBusy || undefined}
-      className={cn('flex min-h-11 w-full items-center justify-between gap-4 whitespace-nowrap px-1', className)}
+      className={cn('flex min-h-11 w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 whitespace-nowrap px-1', className)}
     >
       <p role="status" aria-live="polite" className="min-w-24 text-muted-foreground text-sm tabular-nums">
         {statusText}
       </p>
 
-      <div className="flex items-center gap-4">
+      <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
         <div className="flex items-center gap-2">
           <p className="hidden whitespace-nowrap font-medium text-sm @md/grid:block">Rows per page</p>
           <Select value={`${pageSize}`} onValueChange={(v) => setPageSize(Number(v))}>

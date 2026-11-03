@@ -184,7 +184,12 @@ export function AdminDataGrid<TData extends RowData>({
   const hasActiveQuery = (queryState.globalSearch?.trim().length ?? 0) > 0 || queryState.filters.length > 0;
   const emptySlot = hasActiveQuery ? emptyFilteredState : emptyState;
 
-  const defaultPinning = useMemo(() => (keyColumnId ? { start: [keyColumnId] } : undefined), [keyColumnId]);
+  // The select column stays first, so a pinned key column never sits to its left.
+  const hasSelection = Boolean(selection);
+  const defaultPinning = useMemo(
+    () => (keyColumnId ? { start: hasSelection ? ['select', keyColumnId] : [keyColumnId] } : undefined),
+    [keyColumnId, hasSelection],
+  );
 
   const resolveRowId = useCallback((row: TData) => (getRowId ? getRowId(row) : (row as { id: string }).id), [getRowId]);
 
