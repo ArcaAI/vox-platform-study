@@ -15,7 +15,13 @@ import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ColumnDef, DataQueryState, SortRule } from '@arcaai/ui';
 import { renderWithProviders } from '@/test/render';
+import { sharedGridLayoutPersistence } from '../grid-persistence';
 import { AdminDataGrid, type AdminDataGridProps, useAdminGridParams } from '../admin-data-grid';
+
+vi.mock('../grid-persistence', async (orig) => {
+  const actual = await orig<typeof import('../grid-persistence')>();
+  return { ...actual, sharedGridLayoutPersistence: { load: vi.fn().mockResolvedValue(null), save: vi.fn().mockResolvedValue(undefined) } };
+});
 
 interface Row {
   id: string;
@@ -188,5 +194,37 @@ describe('useAdminGridParams', () => {
     });
 
     expect(result.current.listParams.filters).toBe('resourceStatus[equals]:SUSPENDED');
+  });
+});
+
+describe('AdminDataGrid keyColumnId', () => {
+  const stickyOf = async (text: string) => {
+    let el: HTMLElement | null = await screen.findByText(text);
+    while (el && el.style.position !== 'sticky' && el.getAttribute('role') !== 'row') el = el.parentElement;
+    return el?.style.position === 'sticky';
+  };
+
+  it('pins the key column left by default', async () => {
+    renderGrid({ keyColumnId: 'name' });
+    expect(await stickyOf('Alpha')).toBe(true);
+    expect(await stickyOf('ACTIVE')).toBe(false);
+  });
+
+  it('changes nothing when the prop is absent', async () => {
+    renderGrid();
+    expect(await stickyOf('Alpha')).toBe(false);
+  });
+
+  it('lets the user persisted pinning win', async () => {
+    vi.mocked(sharedGridLayoutPersistence.load).mockResolvedValueOnce({
+      order: [],
+      sizing: {},
+      visibility: {},
+      pinning: { left: ['status'] },
+      density: 'comfortable',
+    });
+    renderGrid({ keyColumnId: 'name', persistenceEnabled: true });
+    await waitFor(async () => expect(await stickyOf('ACTIVE')).toBe(true));
+    expect(await stickyOf('Alpha')).toBe(false);
   });
 });

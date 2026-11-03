@@ -217,6 +217,7 @@ export function TenantsListScreen() {
       >
         <AdminDataGrid<Tenant>
           gridId="tenants"
+          keyColumnId="name"
           aria-label="Tenants"
           columns={columns}
           rows={rows}
