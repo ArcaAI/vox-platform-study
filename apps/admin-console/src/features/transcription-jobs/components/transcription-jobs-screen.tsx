@@ -244,7 +244,7 @@ function TranscriptionJobsBody() {
         />
       }
       stats={
-        <section aria-label="Job status counts" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <section aria-label="Job status counts" className="grid grid-cols-2 gap-4 xl:grid-cols-4">
           <StatCard label="Queued" value={stats ? formatNumber(stats.queued) : null} accent="default" isLoading={statsLoading} />
           <StatCard label="Running" value={stats ? formatNumber(stats.processing) : null} accent="primary" isLoading={statsLoading} />
           <StatCard label="Completed" value={stats ? formatNumber(stats.completed) : null} accent="success" isLoading={statsLoading} />

@@ -83,7 +83,7 @@ function EngineStats({ probe, entries, isLoading }: { probe: DiscoveryProbe | un
   const reachable = probe?.probeStatus === 'ok';
   const loaded = entries.filter((entry) => entry.loadState === 'loaded').length;
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
       <StatCard
         label="Engine"
         value={isLoading ? null : probeLabel(probe).label}

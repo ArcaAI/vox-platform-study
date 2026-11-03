@@ -134,7 +134,7 @@ function PeriodSelect({ months, value, onChange }: { months: string[]; value: st
 function StatGrid({ summary, cpe }: { summary: UsageSummaryView; cpe: CostPerEncounterView }) {
   const byokTotal = sumMicrosMap(summary.data?.byokNotionalCostMicrosByCapability);
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
       <StatCard
         label="Total cost"
         value={formatMicros(summary.data?.totalCostMicros)}

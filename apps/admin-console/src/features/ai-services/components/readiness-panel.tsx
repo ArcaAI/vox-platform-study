@@ -123,7 +123,7 @@ function ModelRow({ model }: { model: ReadinessModel }) {
 function ReadinessSkeleton() {
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         {Array.from({ length: 4 }, (_, index) => (
           <Skeleton key={index} className="h-20 w-full" />
         ))}
@@ -152,7 +152,7 @@ function ReadinessStats({ document }: { document: InferenceReadiness }) {
   const modelsReady = document.models.filter((model) => model.readiness === 'ready').length;
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
       <StatCard
         label="Engines"
         value={`${enginesUp} of ${document.engines.length} up`}

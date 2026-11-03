@@ -244,7 +244,7 @@ export function LoginForm({ redirectTo, initialError, sessionExpired = false }: 
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 required
-                className="pr-10"
+                className="pr-10 pointer-coarse:pr-14"
               />
               <Button
                 type="button"
