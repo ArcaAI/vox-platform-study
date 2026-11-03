@@ -11,9 +11,9 @@ import { stripCitationLabels } from '@arcaai/types';
  */
 const PREVIEW_LINES = 2;
 
-const HEADING = /^#{1,6}(\s|$)/;
-const RULE = /^([-*_])(\s*\1){2,}$/;
-const LIST_MARKER = /^(?:[-*+•]|\d{1,3}[.)])\s+/;
+export const HEADING = /^#{1,6}(\s|$)/;
+export const RULE = /^([-*_])(\s*\1){2,}$/;
+export const LIST_MARKER = /^(?:[-*+•]|\d{1,3}[.)])\s+/;
 
 /** The readable text of a JSON note: `{summary}`, `{sections:[{text}]}`, else its top-level strings. */
 function jsonText(content: string): string | null {
@@ -47,8 +47,8 @@ function jsonText(content: string): string | null {
 }
 
 /** A bare "Heading:" line, a "Label: Not stated / Not discussed / None" placeholder, or a bare "Not discussed". */
-const BARE_LABEL = /^[^:]{1,80}:$/;
-const PLACEHOLDER = /^(?:[^:]{1,80}:\s*)?(?:not\s+(?:stated|discussed|documented|mentioned|recorded|reported|provided|applicable)|none|n\/a|nil)\.?$/i;
+export const BARE_LABEL = /^[^:]{1,80}:$/;
+export const PLACEHOLDER = /^(?:[^:]{1,80}:\s*)?(?:not\s+(?:stated|discussed|documented|mentioned|recorded|reported|provided|applicable)|none|n\/a|nil)\.?$/i;
 
 function cleanLine(line: string): string {
   let text = line.trim();
@@ -60,9 +60,14 @@ function cleanLine(line: string): string {
   return text;
 }
 
+/** A note's readable text: a JSON note unwrapped, anything else as it is. */
+export function noteBodyText(content: string): string {
+  return jsonText(content) ?? content;
+}
+
 export function previewText(_kind: string, content: string | null | undefined): string | null {
   if (!content) return null;
-  const source = stripCitationLabels(jsonText(content) ?? content);
+  const source = stripCitationLabels(noteBodyText(content));
   const lines: string[] = [];
   for (const raw of source.split(/\r?\n/)) {
     const line = cleanLine(raw);

@@ -173,7 +173,7 @@ export const ACTIVITY_PARAM_PARSERS = {
    * TASK-1078 — the Timeline filter group and its sub-filters (see `activity-filters.tsx`). TASK-1079
    * OD-1 moved "AI runs" out of the Timeline into its own tab; the run sub-filters below now belong to it.
    */
-  group: parseAsStringLiteral(['transcript', 'notes', 'guardrail', 'other'] as const),
+  group: parseAsStringLiteral(['session', 'transcript', 'notes', 'attachments', 'guardrail', 'other'] as const),
   agent: parseAsString,
   node: parseAsString,
   outcome: parseAsStringLiteral(RUN_OUTCOMES),

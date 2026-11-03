@@ -1,6 +1,6 @@
 /**
  * TASK-1079 C1 — the consultation session page redesign: tabs Timeline / Notes & versions / AI runs /
- * Guardrail / Encounters, whole-row selection, two-line previews without headings (D-5), the item
+ * Guardrail (TASK-1143 adds Recording and Context and removes Encounters, OD-3), whole-row selection, two-line previews without headings (D-5), the item
  * detail with Content / Changes / AI run / Guardrail, no "Not found" for an item without version rows
  * (D-3), provenance in words with display names (D-4 / OD-6), and the 404 / decrypt-cap states.
  */
@@ -260,7 +260,7 @@ const rowButton = (title: string) => {
 };
 
 describe('ConsultationActivityScreen — TASK-1079 redesign', () => {
-  it('offers the five screen tabs in order, with a pinned status footer', async () => {
+  it('offers the screen tabs in order, with a pinned status footer', async () => {
     stub();
     renderScreen(<ConsultationActivityScreen consultationId="c-1" />);
     await screen.findAllByRole('article');
@@ -269,7 +269,7 @@ describe('ConsultationActivityScreen — TASK-1079 redesign', () => {
       within(list)
         .getAllByRole('tab')
         .map((tab) => tab.textContent),
-    ).toEqual(['Timeline', 'Notes & versions', 'AI runs', 'Guardrail', 'Encounters']);
+    ).toEqual(['Timeline', 'Recording', 'Context', 'Notes & versions', 'AI runs', 'Guardrail']);
     expect(screen.getByText(/decrypted for this view and the read is audited/i)).toBeTruthy();
   });
 
@@ -361,22 +361,28 @@ describe('ConsultationActivityScreen — TASK-1079 redesign', () => {
     expect(await within(panel).findByRole('region', { name: /^ai run$/i })).toBeTruthy();
   });
 
-  it('Encounters shows each visit; "Show in timeline" narrows the Timeline, and the filter chip clears it', async () => {
+  // TASK-1143 OD-3 — the Encounters tab and its "Show in timeline" are gone, but `?encounterSeq=` still
+  // narrows the Timeline, and the Timeline's bands now carry what each encounter card showed.
+  it('narrows the Timeline to one encounter from the URL, and the filter chip clears it', async () => {
     const activity = stub();
-    renderScreen(<ConsultationActivityScreen consultationId="c-1" />);
+    renderScreen(<ConsultationActivityScreen consultationId="c-1" />, { searchParams: 'encounterSeq=2' });
     await screen.findAllByRole('article');
-    openTab(document.body, 'Encounters');
-    const second = await screen.findByRole('region', { name: 'Encounter 2' });
-    expect(second.textContent).toContain('In progress');
-    expect(screen.getByRole('region', { name: 'Encounter 1' }).textContent).toContain('3h 05m');
-    fireEvent.click(within(second).getByRole('button', { name: /show in timeline/i }));
-    await waitFor(() => expect(activity.at(-1)?.get('encounterSeq')).toBe('2'));
+    await waitFor(() => expect(activity.some((params) => params.get('encounterSeq') === '2')).toBe(true));
     const chip = await screen.findByRole('button', { name: /encounter 2 only/i });
     expect(screen.getByRole('tab', { name: 'Timeline' }).getAttribute('aria-selected')).toBe('true');
     fireEvent.click(chip);
-    // Back to the unfiltered feed (served from cache): the chip goes and every encounter's rows return.
     await waitFor(() => expect(screen.queryByRole('button', { name: /encounter 2 only/i })).toBeNull());
     await waitFor(() => expect(screen.getAllByRole('article').some((el) => el.textContent?.includes('Chest pain'))).toBe(true));
+  });
+
+  it('shows each encounter on the Timeline with its times, and the time away between two', async () => {
+    stub();
+    renderScreen(<ConsultationActivityScreen consultationId="c-1" />);
+    await screen.findAllByRole('article');
+    const bands = Array.from(document.querySelectorAll('[data-slot="timeline-band"]')).map((el) => el.textContent);
+    expect(bands[0]).toMatch(/^Encounter 1 · new · \d\d:\d\d–\d\d:\d\d · 15m$/);
+    expect(bands).toContain('Away 3h 05m');
+    expect(bands.at(-1)).toMatch(/^Encounter 2 · revisit · \d\d:\d\d · in progress$/);
   });
 
   it('Escape closes the detail and returns focus to the row that opened it', async () => {

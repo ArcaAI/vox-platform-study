@@ -170,7 +170,11 @@ describe('ConsultationActivityScreen', () => {
     expect(titles.indexOf('Note')).toBeLessThan(titles.indexOf('Encounter recap'));
     expect(titles.indexOf('Encounter recap')).toBeLessThan(titles.indexOf('Case note'));
     const bands = Array.from(document.querySelectorAll('[data-slot="timeline-band"]')).map((el) => el.getAttribute('aria-label'));
-    expect(bands.filter((label) => /^Encounter \d/.test(label ?? ''))).toEqual(['Encounter 1 · new', 'Encounter 2 · revisit']);
+    // TASK-1143 — each band now also says when the encounter ran.
+    const encounterBands = bands.filter((label) => /^Encounter \d/.test(label ?? ''));
+    expect(encounterBands).toHaveLength(2);
+    expect(encounterBands[0]).toMatch(/^Encounter 1 · new · /);
+    expect(encounterBands[1]).toMatch(/^Encounter 2 · revisit · /);
   });
 
   it('puts a gap band between the encounters', async () => {
@@ -181,7 +185,7 @@ describe('ConsultationActivityScreen', () => {
     const gap = labels.findIndex((label) => /away 3h 05m/i.test(label ?? ''));
     expect(gap).toBeGreaterThan(-1);
     expect(labels[gap - 0]).toBeTruthy();
-    expect(labels[gap + 1]).toBe('Encounter 2 · revisit');
+    expect(labels[gap + 1]).toMatch(/^Encounter 2 · revisit · /);
   });
 
   it('shows the AI run metadata row on the item it produced', async () => {
