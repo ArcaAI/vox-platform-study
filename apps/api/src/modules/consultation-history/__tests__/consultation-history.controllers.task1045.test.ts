@@ -58,6 +58,13 @@ describe('route metadata', () => {
         ':id/items/:itemId/versions/:n',
         ':id/items/:itemId/versions/:n/diff',
         ':id/notes/:noteId/coverage-gaps',
+        // TASK-1143 — the session detail's admin reads.
+        ':id/recording',
+        ':id/transcript',
+        ':id/attachments',
+        ':id/attachments/:attachmentId',
+        ':id/encounters/:seq/recap',
+        ':id/notes/:noteId/provenance',
       ].sort(),
     );
   });

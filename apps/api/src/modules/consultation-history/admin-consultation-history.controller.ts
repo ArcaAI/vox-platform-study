@@ -4,7 +4,14 @@ import {
   ActivityItemGuardrailNoticeResponse,
   ActivityRunRecordResponse,
   AdminConsultationActivityQuery,
+  AdminConsultationAttachmentDetailResponse,
+  AdminConsultationAttachmentResponse,
+  AdminConsultationRecordingQuery,
+  AdminConsultationTranscriptQuery,
+  AdminNoteProvenanceResponse,
   ConsultationActivityPageResponse,
+  ConsultationTranscriptPageResponse,
+  EncounterRecapResponse,
   IConsultationHistoryServiceToken,
   ItemRunsQuery,
   ItemVersionDetailResponse,
@@ -16,6 +23,7 @@ import {
   type IConsultationHistoryService,
 } from '@arcaai/applications';
 import { CanRead, ForbidApiKey, RequiredSvcScopes } from '../../decorators';
+import { ConsultationRecordingResponse } from '../consultation/dto/lifecycle.response';
 
 const ADMIN = { admin: true } as const;
 
@@ -151,5 +159,102 @@ export class AdminConsultationHistoryController {
   @ApiResponse({ status: 404, description: 'No such consultation, or no such note in it, in this tenant.' })
   async getNoteCoverageGaps(@Param('id') id: string, @Param('noteId') noteId: string): Promise<NoteCoverageGapsResponse> {
     return (await this.history.getNoteCoverageGaps(id, noteId, ADMIN)) as NoteCoverageGapsResponse;
+  }
+
+  // AUTH-NOTE: see getActivity — the service gate is the real one.
+  @Get(':id/recording')
+  @ApiOperation({
+    summary: 'Read a consultation`s recording, part by part',
+    description:
+      'The same answer as `GET consultations/:id/recording`: each part sits on the consultation-wide timeline at `startMs`, with a presigned URL valid until `expiresAt`, and a part ' +
+      'that cannot be signed carries `url: null`. Read it again for fresh links when one expires, with `resign=true`. Audited with the parts, never the links.',
+  })
+  @ApiParam({ name: 'id', description: 'Consultation ID' })
+  @ApiResponse({ status: 200, type: ConsultationRecordingResponse })
+  @ApiResponse({ status: 403, description: 'Not a super administrator or a tenant administrator of this tenant (`CONSULTATION_HISTORY_FORBIDDEN`).' })
+  @ApiResponse({ status: 404, description: 'No such consultation in this tenant; `RECORDING_NOT_READY` when no audio was stored.' })
+  async getRecording(@Param('id') id: string, @Query() query: AdminConsultationRecordingQuery): Promise<ConsultationRecordingResponse> {
+    return this.history.getRecording(id, query) as Promise<ConsultationRecordingResponse>;
+  }
+
+  // AUTH-NOTE: see getActivity — the service gate is the real one.
+  @Get(':id/transcript')
+  @ApiOperation({
+    summary: 'Read a consultation`s transcript for playback',
+    description:
+      'Finalized segments, decrypted, in capture order, a page at a time. `offsetMs` places each one on the recording timeline, and `seqs` resolves a note`s `[S7 E1]` labels to their time. ' +
+      'The text is encrypted at rest, so search runs in the client over the pages it has read. Audited with counts only.',
+  })
+  @ApiParam({ name: 'id', description: 'Consultation ID' })
+  @ApiResponse({ status: 200, type: ConsultationTranscriptPageResponse })
+  @ApiResponse({ status: 400, description: 'Invalid query or cursor.' })
+  @ApiResponse({ status: 403, description: 'Not a super administrator or a tenant administrator of this tenant (`CONSULTATION_HISTORY_FORBIDDEN`).' })
+  @ApiResponse({ status: 404, description: 'No such consultation in this tenant.' })
+  async getTranscript(@Param('id') id: string, @Query() query: AdminConsultationTranscriptQuery): Promise<ConsultationTranscriptPageResponse> {
+    return this.history.getTranscript(id, query) as Promise<ConsultationTranscriptPageResponse>;
+  }
+
+  // AUTH-NOTE: see getActivity — the service gate is the real one.
+  @Get(':id/attachments')
+  @ApiOperation({
+    summary: 'List a consultation`s attachments',
+    description:
+      'Every file handed to the consultation, whatever its status: kind, encounter, status, failure reason, size and decrypted file name. No links; read one attachment for its link. Audited with counts only.',
+  })
+  @ApiParam({ name: 'id', description: 'Consultation ID' })
+  @ApiResponse({ status: 200, type: AdminConsultationAttachmentResponse, isArray: true })
+  @ApiResponse({ status: 403, description: 'Not a super administrator or a tenant administrator of this tenant (`CONSULTATION_HISTORY_FORBIDDEN`).' })
+  @ApiResponse({ status: 404, description: 'No such consultation in this tenant.' })
+  async listAttachments(@Param('id') id: string): Promise<AdminConsultationAttachmentResponse[]> {
+    return this.history.listAttachments(id) as Promise<AdminConsultationAttachmentResponse[]>;
+  }
+
+  // AUTH-NOTE: see getActivity — the service gate is the real one.
+  @Get(':id/attachments/:attachmentId')
+  @ApiOperation({
+    summary: 'Open one attachment',
+    description: 'The attachment with a presigned link when it is READY; anything else carries `url: null`. Opening it is audited, with its id and never its name.',
+  })
+  @ApiParam({ name: 'id', description: 'Consultation ID' })
+  @ApiParam({ name: 'attachmentId', description: 'Attachment ID' })
+  @ApiResponse({ status: 200, type: AdminConsultationAttachmentDetailResponse })
+  @ApiResponse({ status: 403, description: 'Not a super administrator or a tenant administrator of this tenant (`CONSULTATION_HISTORY_FORBIDDEN`).' })
+  @ApiResponse({ status: 404, description: 'No such consultation, or no such attachment in it, in this tenant.' })
+  async getAttachment(@Param('id') id: string, @Param('attachmentId') attachmentId: string): Promise<AdminConsultationAttachmentDetailResponse> {
+    return this.history.getAttachment(id, attachmentId) as Promise<AdminConsultationAttachmentDetailResponse>;
+  }
+
+  // AUTH-NOTE: see getActivity — the service gate is the real one.
+  @Get(':id/encounters/:seq/recap')
+  @ApiOperation({
+    summary: 'Read the live recap of one encounter',
+    description: 'Display-only: the recap the note composer was handed for that encounter, with each line`s citations. Audited.',
+  })
+  @ApiParam({ name: 'id', description: 'Consultation ID' })
+  @ApiParam({ name: 'seq', description: 'Encounter sequence', type: Number })
+  @ApiResponse({ status: 200, type: EncounterRecapResponse })
+  @ApiResponse({ status: 400, description: 'Invalid encounter sequence.' })
+  @ApiResponse({ status: 403, description: 'Not a super administrator or a tenant administrator of this tenant (`CONSULTATION_HISTORY_FORBIDDEN`).' })
+  @ApiResponse({ status: 404, description: 'No such consultation in this tenant, or no recap for that encounter.' })
+  async getRecap(@Param('id') id: string, @Param('seq', ParseIntPipe) seq: number): Promise<EncounterRecapResponse> {
+    assertVersion(seq, 'seq');
+    return (await this.history.getRecap(id, seq, ADMIN)) as EncounterRecapResponse;
+  }
+
+  // AUTH-NOTE: see getActivity — the service gate is the real one.
+  @Get(':id/notes/:noteId/provenance')
+  @ApiOperation({
+    summary: 'Read a note`s provenance',
+    description:
+      'The note`s citations and sensor scores, with each cited segment`s `recordingOffsetMs`. A note with no recorded provenance, a signed copy for one, answers `citationsMap: null` and no cited ' +
+      'segments: it has no source. A note`s inline `[S7 E1]` labels resolve through `GET .../transcript?seqs=7`. Audited with counts only.',
+  })
+  @ApiParam({ name: 'id', description: 'Consultation ID' })
+  @ApiParam({ name: 'noteId', description: 'NOTE context item ID' })
+  @ApiResponse({ status: 200, type: AdminNoteProvenanceResponse })
+  @ApiResponse({ status: 403, description: 'Not a super administrator or a tenant administrator of this tenant (`CONSULTATION_HISTORY_FORBIDDEN`).' })
+  @ApiResponse({ status: 404, description: 'No such consultation, or no such note in it, in this tenant.' })
+  async getNoteProvenance(@Param('id') id: string, @Param('noteId') noteId: string): Promise<AdminNoteProvenanceResponse> {
+    return this.history.getNoteProvenance(id, noteId) as Promise<AdminNoteProvenanceResponse>;
   }
 }

@@ -63,6 +63,31 @@ export function versionChangeNote(metaData: unknown): string | null {
   return typeof note === 'string' && note.trim() ? note : null;
 }
 
+/** TASK-1143 — a finalized segment as a wall-clock mark on the recording: where its speech ended, and when. */
+export interface HistorySegmentAnchor {
+  sttSessionId: string | null;
+  t1Ms: number | null;
+  at: Date;
+}
+
+/** TASK-1143 — a `TranscriptSegment` row a note cites by id (timing and offsets only, no text). */
+export interface HistoryCitedSegmentRow {
+  id: string;
+  idx: number;
+  t0Ms: number | null;
+  t1Ms: number | null;
+  speaker: string | null;
+  charStart: number | null;
+  charEnd: number | null;
+  /** The session its aggregate transcript came from; null for a batch or older transcript. */
+  sttSessionId: string | null;
+}
+
+function sttSessionIdOf(metaData: unknown): string | null {
+  const id = (metaData as { sttSessionId?: unknown } | null | undefined)?.sttSessionId;
+  return typeof id === 'string' && id ? id : null;
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface HistoryPageInput {
@@ -78,6 +103,8 @@ export interface HistoryPageInput {
   /** Inclusive `segmentSeq` bounds; rows without a `segmentSeq` never match a bound. */
   segmentSeqFrom?: number;
   segmentSeqTo?: number;
+  /** TASK-1143 — only these segment numbers. */
+  segmentSeqs?: number[];
   /** TASK-1078 — only these items (the run / open-notice filters resolve to ids first). */
   ids?: string[];
   /** TASK-1078 — only items carrying one of these guardrail markers. */
@@ -143,6 +170,7 @@ export class ConsultationHistoryReadRepository {
         },
       });
     }
+    if (input.segmentSeqs) and.push({ segmentSeq: { in: input.segmentSeqs } });
     if (input.after) {
       and.push({
         OR: [{ occurredAt: { gt: input.after.at } }, { AND: [{ occurredAt: input.after.at }, { id: { gt: input.after.id } }] }],
@@ -242,6 +270,72 @@ export class ConsultationHistoryReadRepository {
       if (label) names.set(user.id, label);
     }
     return names;
+  }
+
+  /**
+   * TASK-1143 — each STT session's bound position on the recording timeline
+   * (`TranscriptionJob.metaData.recordingOffsetMs`), from its newest job. A session with none is absent.
+   */
+  async listSessionBindings(tenantId: string, sttSessionIds: string[]): Promise<Map<string, number>> {
+    const unique = [...new Set(sttSessionIds)];
+    const bindings = new Map<string, number>();
+    if (unique.length === 0) return bindings;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the database service is indexed by model name
+    const rows: Array<{ streamSessionId: string; metaData: unknown }> = await (this.unitOfWorkService.getDatabaseService() as Record<string, any>)[
+      'transcriptionJob'
+    ].findMany({
+      where: { tenantId, streamSessionId: { in: unique } },
+      select: { streamSessionId: true, metaData: true },
+      orderBy: [{ createdAt: 'desc' }],
+    });
+    const seen = new Set<string>();
+    for (const row of rows) {
+      if (seen.has(row.streamSessionId)) continue;
+      seen.add(row.streamSessionId);
+      const offset = (row.metaData as { recordingOffsetMs?: unknown } | null)?.recordingOffsetMs;
+      if (typeof offset === 'number') bindings.set(row.streamSessionId, offset);
+    }
+    return bindings;
+  }
+
+  /**
+   * TASK-1143 — the consultation's finalized segments as wall-clock marks, oldest first, at most
+   * `take`. `_metadata` is read for the session id only and never leaves this method.
+   */
+  async listSegmentAnchors(tenantId: string, consultationId: string, take: number): Promise<HistorySegmentAnchor[]> {
+    const rows: Array<{ t1Ms: number | null; capturedAt: Date | null; occurredAt: Date; metaData: unknown }> = await this.delegate('contextItem').findMany({
+      where: { tenantId, consultationId, type: ContextItemType.TRANSCRIPT_SEGMENT, resourceStatus: ResourceStatusType.ENABLED },
+      select: { t1Ms: true, capturedAt: true, occurredAt: true, metaData: true },
+      orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
+      take,
+    });
+    return rows.map((row) => ({ sttSessionId: sttSessionIdOf(row.metaData), t1Ms: row.t1Ms, at: row.capturedAt ?? row.occurredAt }));
+  }
+
+  /**
+   * TASK-1143 — the `TranscriptSegment` rows a note cites, limited to this consultation's transcripts
+   * so a citation can never reach another consultation's row. Timing and offsets only.
+   */
+  async listCitedTranscriptSegments(tenantId: string, consultationId: string, ids: string[]): Promise<HistoryCitedSegmentRow[]> {
+    if (ids.length === 0) return [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the database service is indexed by model name
+    const rows: Array<Omit<HistoryCitedSegmentRow, 'sttSessionId'> & { ContextItem?: { metaData?: unknown } | null }> = await (
+      this.unitOfWorkService.getDatabaseService() as Record<string, any>
+    )['transcriptSegment'].findMany({
+      where: { tenantId, id: { in: ids }, ContextItem: { consultationId } },
+      select: {
+        id: true,
+        idx: true,
+        t0Ms: true,
+        t1Ms: true,
+        speaker: true,
+        charStart: true,
+        charEnd: true,
+        ContextItem: { select: { metaData: true } },
+      },
+      orderBy: [{ idx: 'asc' }],
+    });
+    return rows.map(({ ContextItem, ...row }) => ({ ...row, sttSessionId: sttSessionIdOf(ContextItem?.metaData) }));
   }
 
   /** Items of the consultation that carry more than one version. */
