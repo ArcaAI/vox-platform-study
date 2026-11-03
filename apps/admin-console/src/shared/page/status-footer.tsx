@@ -17,7 +17,7 @@ import { cn } from '@arcaai/ui';
  */
 export function StatusFooter({ start, end, className }: { start?: ReactNode; end?: ReactNode; className?: string }) {
   return (
-    <footer className={cn('bg-card text-muted-foreground flex h-8 items-center gap-3 rounded-md border px-3 text-xs', className)}>
+    <footer className={cn('bg-card text-muted-foreground flex h-[calc(2rem+env(safe-area-inset-bottom))] items-center pb-[env(safe-area-inset-bottom)] gap-3 rounded-md border px-3 text-xs', className)}>
       <div aria-live="polite" className="flex min-w-0 flex-1 items-center gap-3 truncate">
         {start}
       </div>

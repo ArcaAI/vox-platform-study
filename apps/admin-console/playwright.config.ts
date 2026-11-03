@@ -18,6 +18,8 @@ import { defineConfig, devices } from '@playwright/test';
 // Chromium's fake capture device replays this clinical WAV (16 kHz mono PCM). The
 // default `chromium` project ignores them so a plain run never asks for a mic.
 const AUDIO_SPECS = /task-932-(consultation-scribe|consultation-audio|live-transcription)\.spec\.ts$/;
+// TASK-1141: responsive.spec.ts runs ONLY in the viewport projects below; the existing projects ignore it.
+const RESPONSIVE_SPEC = /responsive\.spec\.ts$/;
 const FAKE_MIC_WAV = path.resolve(__dirname, 'tests/e2e/fixtures/audio/cardiology_consult_01.wav');
 
 // Mirror the root playwright.config.ts convention: `.env.test` sets CI=false,
@@ -54,7 +56,7 @@ export default defineConfig({
     { name: 'setup', testMatch: '**/auth.setup.ts' },
     {
       name: 'chromium',
-      testIgnore: AUDIO_SPECS,
+      testIgnore: [AUDIO_SPECS, RESPONSIVE_SPEC],
       use: {
         ...devices['Desktop Chrome'],
         storageState: 'test-results/.auth/admin.json',
@@ -78,6 +80,23 @@ export default defineConfig({
       },
       dependencies: ['setup'],
     },
+    ...[
+      { name: 'responsive-320', viewport: { width: 320, height: 640 }, touch: true },
+      { name: 'responsive-390', viewport: { width: 390, height: 844 }, touch: true },
+      { name: 'responsive-820', viewport: { width: 820, height: 1180 }, touch: false },
+      { name: 'responsive-1440', viewport: { width: 1440, height: 900 }, touch: false },
+    ].map(({ name, viewport, touch }) => ({
+      name,
+      testMatch: RESPONSIVE_SPEC,
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport,
+        hasTouch: touch,
+        isMobile: touch,
+        storageState: 'test-results/.auth/admin.json',
+      },
+      dependencies: ['setup'],
+    })),
   ],
   outputDir: 'test-results/artifacts',
   preserveOutput: 'failures-only',

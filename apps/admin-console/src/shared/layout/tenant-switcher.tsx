@@ -12,6 +12,9 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@arcaai/ui/components/shadcn/dropdown-menu';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
@@ -28,7 +31,7 @@ interface TenantListItem {
  * lazy-loaded through the BFF proxy on first open; the selection is stored in
  * the session cookie so the proxy scopes subsequent requests via X-Tenant-Id.
  */
-export function TenantSwitcher({ session }: { session: SafeSession }) {
+function useTenantSwitcher(session: SafeSession) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -71,6 +74,75 @@ export function TenantSwitcher({ session }: { session: SafeSession }) {
     }
   }
 
+  return { open, setOpen, saving, tenants, isPending, activeTenantName, applySelection };
+}
+
+/** The tenant list + clear action, shared by the top-bar dropdown and the below-`sm` UserMenu submenu. */
+function TenantMenuBody({
+  session,
+  isPending,
+  tenants,
+  applySelection,
+}: Pick<ReturnType<typeof useTenantSwitcher>, 'isPending' | 'tenants' | 'applySelection'> & { session: SafeSession }) {
+  return (
+    <>
+      <DropdownMenuLabel>Select a working tenant</DropdownMenuLabel>
+      <DropdownMenuSeparator />
+      {isPending ? (
+        <div className="flex flex-col gap-2 p-2">
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-3/4" />
+          <Skeleton className="h-4 w-5/6" />
+        </div>
+      ) : (
+        <>
+          {(tenants ?? []).map((tenant) => (
+            <DropdownMenuItem key={tenant.id} onSelect={() => void applySelection(tenant)}>
+              <span className="truncate">{tenant.name}</span>
+            </DropdownMenuItem>
+          ))}
+          {tenants && tenants.length === 0 ? <DropdownMenuItem disabled>No tenants available</DropdownMenuItem> : null}
+        </>
+      )}
+      {session.workingTenantId ? (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => void applySelection(null)}>
+            <IconX />
+            Clear selection
+          </DropdownMenuItem>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * Below `sm` the top bar cannot hold the tenant control (TASK-1141 OD-4), so
+ * UserMenu hosts it as a submenu. Callers MUST apply the same elevated guard as
+ * the top-bar `TenantSwitcher`. Rendered `sm:hidden` — desktop keeps the bar button.
+ */
+export function TenantMenuSub({ session }: { session: SafeSession }) {
+  const { setOpen, saving, tenants, isPending, activeTenantName, applySelection } = useTenantSwitcher(session);
+  return (
+    <DropdownMenuSub onOpenChange={setOpen}>
+      <DropdownMenuSubTrigger className="sm:hidden" disabled={saving}>
+        <IconBuildings />
+        <span className="flex min-w-0 flex-col">
+          <span>Working tenant</span>
+          {session.workingTenantId ? <span className="text-muted-foreground truncate text-xs">{activeTenantName ?? 'selected tenant'}</span> : null}
+        </span>
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="min-w-56">
+        <TenantMenuBody session={session} isPending={isPending} tenants={tenants} applySelection={applySelection} />
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  );
+}
+
+export function TenantSwitcher({ session }: { session: SafeSession }) {
+  const { open, setOpen, saving, tenants, isPending, activeTenantName, applySelection } = useTenantSwitcher(session);
+
   return (
     <div className="flex items-center gap-2">
       {session.workingTenantId ? (
@@ -86,33 +158,7 @@ export function TenantSwitcher({ session }: { session: SafeSession }) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-64">
-          <DropdownMenuLabel>Select a working tenant</DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          {isPending ? (
-            <div className="flex flex-col gap-2 p-2">
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-4 w-3/4" />
-              <Skeleton className="h-4 w-5/6" />
-            </div>
-          ) : (
-            <>
-              {(tenants ?? []).map((tenant) => (
-                <DropdownMenuItem key={tenant.id} onSelect={() => void applySelection(tenant)}>
-                  <span className="truncate">{tenant.name}</span>
-                </DropdownMenuItem>
-              ))}
-              {tenants && tenants.length === 0 ? <DropdownMenuItem disabled>No tenants available</DropdownMenuItem> : null}
-            </>
-          )}
-          {session.workingTenantId ? (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => void applySelection(null)}>
-                <IconX />
-                Clear selection
-              </DropdownMenuItem>
-            </>
-          ) : null}
+          <TenantMenuBody session={session} isPending={isPending} tenants={tenants} applySelection={applySelection} />
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

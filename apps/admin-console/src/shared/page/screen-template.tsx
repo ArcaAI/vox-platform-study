@@ -46,6 +46,8 @@ export interface ScreenTemplateProps {
   contentMode?: 'scroll' | 'fill';
   /** Pinned bottom: IDE-style footer status bar (`StatusFooter`). */
   footer?: ReactNode;
+  /** Opt-in reading/form surface: caps header group and content at `max-w-5xl` (TASK-1141 OD-3). Leave off for data grids. */
+  readingWidth?: boolean;
   className?: string;
 }
 
@@ -58,18 +60,20 @@ export function ScreenTemplate({
   children,
   contentMode = 'scroll',
   footer,
+  readingWidth = false,
   className,
 }: ScreenTemplateProps) {
+  const cap = readingWidth ? 'mx-auto w-full max-w-5xl' : undefined;
   return (
     <div className={cn('flex min-h-0 flex-1 flex-col', className)}>
-      <div className="flex shrink-0 flex-col gap-4">
+      <div className={cn('flex shrink-0 flex-col gap-4', cap)}>
         {header}
         {stats}
         {statusBanner}
         {toolbar}
         {tabs}
       </div>
-      <div className={cn('mt-4', contentMode === 'fill' ? 'flex min-h-0 flex-1 flex-col' : 'min-h-0 flex-1 overflow-y-auto')}>{children}</div>
+      <div className={cn('mt-4', contentMode === 'fill' ? 'flex min-h-0 flex-1 flex-col' : 'min-h-0 flex-1 overflow-y-auto', cap)}>{children}</div>
       {footer ? <div className="mt-4 shrink-0">{footer}</div> : null}
     </div>
   );

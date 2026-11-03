@@ -9,7 +9,7 @@ import { Breadcrumbs } from '@/shared/navigation/breadcrumbs';
 
 export function SiteHeader({ session }: { session: SafeSession }) {
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+    <header className="flex min-h-14 shrink-0 items-center gap-2 border-b pt-[env(safe-area-inset-top)] pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]">
       {/* AC-4/AC-7: the one control that opens the off-canvas navigation below
           `md` and collapses it to the rail above — named for what it does, not
           "Toggle Sidebar". The reference system's equivalent has no accessible
@@ -19,8 +19,15 @@ export function SiteHeader({ session }: { session: SafeSession }) {
       <Breadcrumbs />
       <div className="ml-auto flex items-center gap-2">
         <CommandPalette />
-        {session.isElevated ? <TenantSwitcher session={session} /> : null}
-        <ThemeToggle />
+        {/* Below `sm` both live in UserMenu (TASK-1141 OD-4); `contents` keeps desktop layout identical. */}
+        {session.isElevated ? (
+          <div className="hidden sm:contents">
+            <TenantSwitcher session={session} />
+          </div>
+        ) : null}
+        <div className="hidden sm:contents">
+          <ThemeToggle />
+        </div>
         <UserMenu session={session} />
       </div>
     </header>
