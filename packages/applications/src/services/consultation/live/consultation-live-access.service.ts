@@ -42,7 +42,10 @@ export class ConsultationLiveAccessService {
       );
     }
     if (!tenantId) {
-      throw new BadRequestException({ code: CONSULTATION_LIVE_TENANT_REQUIRED_CODE, message: 'Choose a working tenant to monitor its consultations.' });
+      throw new BadRequestException({
+        code: CONSULTATION_LIVE_TENANT_REQUIRED_CODE,
+        message: 'Choose a working tenant to monitor its consultations.',
+      });
     }
     return tenantId;
   }

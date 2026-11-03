@@ -150,7 +150,11 @@ export interface LiveReplayPlan {
  * is present, which also rejects a sequence that restarted below `since`. No `since` means live from
  * now; a `null` buffer could not be read.
  */
-export function planLiveReplay(buffer: { head: number; frames: ConsultationLiveFrame[] } | null, since: number | undefined, at: string): LiveReplayPlan {
+export function planLiveReplay(
+  buffer: { head: number; frames: ConsultationLiveFrame[] } | null,
+  since: number | undefined,
+  at: string,
+): LiveReplayPlan {
   if (!buffer) {
     return since === undefined ? { frames: [], deliveredUpTo: 0 } : { frames: [{ type: 'resync', seq: 0, at }], deliveredUpTo: 0 };
   }

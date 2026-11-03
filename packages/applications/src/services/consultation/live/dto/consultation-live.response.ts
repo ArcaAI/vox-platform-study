@@ -49,7 +49,11 @@ export class ConsultationLiveSessionResponse implements ConsultationLiveSession 
   @ApiProperty({ description: 'When the session entered `status` (ISO-8601)' })
   stateSince!: string;
 
-  @ApiPropertyOptional({ description: 'When the newest finalized transcript segment was stored (ISO-8601); null before the first', type: String, nullable: true })
+  @ApiPropertyOptional({
+    description: 'When the newest finalized transcript segment was stored (ISO-8601); null before the first',
+    type: String,
+    nullable: true,
+  })
   lastSegmentAt!: string | null;
 }
 
@@ -63,9 +67,15 @@ export class ConsultationLiveListResponse implements ConsultationLiveList {
   @ApiProperty({ description: 'True when the server cap cut the list: `total` exceeds `sessions.length`' })
   truncated!: boolean;
 
-  @ApiProperty({ description: 'The stream head when this list was read. Pass it as `since` to `GET admin/consultations/live/events`; 0 before anything was published.' })
+  @ApiProperty({
+    description:
+      'The stream head when this list was read. Pass it as `since` to `GET admin/consultations/live/events`; 0 before anything was published.',
+  })
   seq!: number;
 
-  @ApiProperty({ description: 'The working tenant`s silence threshold in ms (setting `consultation.live.silentAfterSeconds`). A RECORDING session is silent when `now - (lastSegmentAt ?? stateSince)` exceeds it.' })
+  @ApiProperty({
+    description:
+      'The working tenant`s silence threshold in ms (setting `consultation.live.silentAfterSeconds`). A RECORDING session is silent when `now - (lastSegmentAt ?? stateSince)` exceeds it.',
+  })
   silentAfterMs!: number;
 }

@@ -32,7 +32,10 @@ function stateSinceOf(row: LiveConsultationRow, moves: readonly LiveStatusMove[]
   return since ?? (row.status === 'OPEN' ? row.createdAt : row.updatedAt);
 }
 
-function toSession(row: LiveConsultationRow, facts: { moves: readonly LiveStatusMove[]; lastSegmentAt?: Date; encounterCount?: number }): ConsultationLiveSession {
+function toSession(
+  row: LiveConsultationRow,
+  facts: { moves: readonly LiveStatusMove[]; lastSegmentAt?: Date; encounterCount?: number },
+): ConsultationLiveSession {
   const profile = row.Doctor?.UserProfile;
   return {
     id: row.id,
@@ -101,7 +104,10 @@ export class ConsultationLiveService extends BaseService {
   subscribe(since?: number): Observable<MessageEvent> {
     const tenantId = this.tenantId;
     if (!tenantId) {
-      throw new BadRequestException({ code: CONSULTATION_LIVE_TENANT_REQUIRED_CODE, message: 'Choose a working tenant to monitor its consultations.' });
+      throw new BadRequestException({
+        code: CONSULTATION_LIVE_TENANT_REQUIRED_CODE,
+        message: 'Choose a working tenant to monitor its consultations.',
+      });
     }
     return this.events.subscribeTenant(tenantId, since);
   }
