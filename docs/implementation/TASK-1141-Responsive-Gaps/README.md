@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review |
+| Status | Completed |
 | Type | feature |
 | Tier | Standard: `packages/ui` plus `apps/admin-console`, no risk flag. Phases 1-3 are one approval gate |
 | Branch | `dev-2.3` |
@@ -164,3 +164,4 @@ Axe on screens other than `/users`; a manual keyboard and 200% zoom pass; real d
 - 2026-11-03: Lanes merged, gates run, boards aligned. Runtime pass run; two overflow defects and select-column order fixed. Awaiting owner closure.
 - 2026-11-03: Final gates: turbo 16 of 16 successful (API excluded, untouched). Local run may have left a Workflow Studio draft in the dev DB.
 - 2026-11-03: Baseline e2e run: same 105 failures before and after the ticket. Repeated e2e runs add to the possible leftover data in the dev DB.
+- 2026-11-03: Phone boards updated for the wrapped pager and hidden footer end slot (design version `1793714808-6d2c`). Closed by the owner, with the NOT RUN checks above still not run.
