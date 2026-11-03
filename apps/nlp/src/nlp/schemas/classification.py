@@ -132,6 +132,12 @@ class TokenClassificationRequest(BaseModel):
         default=None,
         description="Gateway-resolved AiModel._metadata.clinicalTaxonomy. Absent => enrichment passes are disabled.",
     )
+    # Off by default: only a caller that wants validated labels (the agent route, the
+    # workflow NER node) asks; the other NER planes keep the model's raw spans.
+    apply_label_validators: bool = Field(
+        default=False,
+        description="Apply clinical_taxonomy.labelValidators; rejected spans move to rejected_entities.",
+    )
     language: SupportedLanguage | None = Field(
         default=SupportedLanguage.ENGLISH, description="Language of the text"
     )
@@ -216,6 +222,17 @@ class TokenClassificationResponse(BaseModel):
         ),
     )
     device: DeviceLabel = Field(..., description="Resolved inference device placement (TASK-959)")
+    assertion_computed: bool = Field(
+        default=False,
+        description=(
+            "True only when the assertion pass ran over a configured lexicon. False means each "
+            "entity's `assertion` is the schema default, not a finding."
+        ),
+    )
+    rejected_entities: list[Entity] = Field(
+        default_factory=list,
+        description="Spans the label validators removed from `entities`, kept so nothing is lost silently.",
+    )
 
 
 # Topic / Intent Classification — OPEN-taxonomy tasks delegated to

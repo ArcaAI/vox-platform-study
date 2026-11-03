@@ -198,6 +198,48 @@ class NotePlanPreserve(ItemVersionRef):
     section_keys: list[str] = Field(default_factory=list)
 
 
+class ThirdPartyWords(_Wire):
+    relatives: list[str]
+    non_relatives: list[str]
+    named_conditions: list[str]
+
+
+class DenialWords(_Wire):
+    negation_words: list[str]
+    scoped_after_words: list[str]
+    stated_lead_words: list[str]
+    less_words: list[str]
+    more_words: list[str]
+    answer_span_words: int
+    list_min_words: int
+
+
+class KeyChangeWords(_Wire):
+    same_name_ratio: float
+
+
+class ClinicalGuards(_Wire):
+    """The domain words and thresholds of the note's clinical guards, as resolved for the tenant
+    (``consultation.note.clinicalGuards``). The function words of each reader's grammar stay in its code.
+    """
+
+    third_party: ThirdPartyWords
+    denial: DenialWords
+    key_changes: KeyChangeWords
+
+
+class StoppedMedication(_Wire):
+    """TASK-1119 — one entry of the register the gateway reads off the dated earlier records
+    (``medication-status.ts``): ``stopped`` a record states it, ``stop_planned`` a record planned it and
+    its time has passed or cannot be worked out. ``route`` ``None`` means every route."""
+
+    drug: str
+    route: str | None = None
+    stopped_on: str | None = None
+    source_date: str
+    status: Literal["stopped", "stop_planned"]
+
+
 class NotePlanV1(_Wire):
     schema_id: Literal["hope.note_plan.v1"] = Field(alias="schema")
     plan_id: str
@@ -214,6 +256,11 @@ class NotePlanV1(_Wire):
     calls: list[NotePlanCall] = Field(min_length=1, max_length=MAX_NOTE_PLAN_CALLS)
     coverage: NotePlanCoverage
     preserve: NotePlanPreserve | None = None
+    stopped_medications: list[StoppedMedication] | None = None
+    #: The tenant's words for the side check (``consultation.note.lateralityFlags``). Absent = off.
+    laterality_vocabulary: dict[str, Any] | None = None
+    #: Absent (a plan from before the field, or the tenant set it to null): the guards remove nothing.
+    clinical_guards: ClinicalGuards | None = None
 
     @model_validator(mode="after")
     def _calls_partition_the_headings(self) -> NotePlanV1:
@@ -303,3 +350,6 @@ class CoverageResultV1(_Wire):
     citations: CoverageCitationCounts = Field(default_factory=CoverageCitationCounts)
     groundedness: CoverageGroundedness | None = None
     gaps: list[CoverageGap] = Field(default_factory=list)
+    #: Note spans whose side contradicts the cited segments. Advisory: they change neither the
+    #: status nor the note. Clinical wording, encrypted at rest with the rest of this report.
+    laterality_flags: list[dict[str, Any]] | None = None

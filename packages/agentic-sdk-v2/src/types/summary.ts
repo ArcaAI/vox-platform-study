@@ -463,13 +463,17 @@ export interface SummaryGenerationOptions {
    */
   documentTemplateSlug?: string | null;
   includeNER?: boolean;
-  /** @deprecated Use `transcription`. */
+  /**
+   * @deprecated Never sent. The gateway refuses transcript text on `summary/async` (400
+   * `SUMMARY_TRANSCRIPTION_NOT_ACCEPTED`); add the encounter text as a TRANSCRIPT context item
+   * (`kindKey: 'transcript'`, `content`) before requesting the note.
+   */
   transcript?: string;
   /** @deprecated Use `documentTemplateSlug`. */
   promptTemplateId?: string;
   /** @deprecated Forwarded inside `options.departmentId`. */
   departmentId?: string;
-  /** Canonical transcript text. */
+  /** @deprecated Never sent — see {@link SummaryGenerationOptions.transcript}. */
   transcription?: string;
   /**
    * Canonical prompt-template id/name.

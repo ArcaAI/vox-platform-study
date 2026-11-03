@@ -11,6 +11,7 @@ import {
   SysEventType,
   UserProfileRepository,
   UserRepository,
+  UserRoleAssignmentRepository,
 } from '@arcaai/domains';
 import { BaseService } from '../../../common';
 import { IActiveUserContext } from '../../../interfaces';
@@ -21,6 +22,7 @@ import { TenantSettingsService } from '../../settings-registry/tenant-settings.s
 import { CONSOLE_PUBLIC_BASE_URL_KEY } from '../../settings-registry/descriptors/console-public-url.descriptors';
 import { absolutizeConsoleLink } from './console-link';
 import { resolvePasswordPolicy, validatePasswordComplexity, PasswordPolicy } from './password-policy';
+import { assertMayChangeUserIdentity } from '../super-admin-target.guard';
 
 /**
  * Password reset.
@@ -96,11 +98,16 @@ export class UserPasswordService extends BaseService {
     // TASK-1056 — resolves `console.publicBaseUrl` (tenant → SYSTEM). Optional: unwired ⇒ no
     // absolute link and no email, exactly like an unset setting.
     @Optional() private readonly tenantSettings?: TenantSettingsService,
+    // Optional only for the positional append. `assertMayChangeUserIdentity` refuses when it is
+    // missing, and `CoreDatabaseModule` always supplies it.
+    @Optional() private readonly userRoleAssignmentRepository?: UserRoleAssignmentRepository,
   ) {
     super(eventEmitter, clsService, ResourceType.User);
   }
 
   async setTemporaryPassword(userId: string, options?: SetTemporaryPasswordOptions): Promise<SetTemporaryPasswordResult> {
+    await assertMayChangeUserIdentity(this.clsService, this.userRoleAssignmentRepository, userId);
+
     const policy = this.policy();
     const temporaryPassword = options?.temporaryPassword ?? UserPasswordService.generateTemporaryPassword(policy);
     this.assertPasswordPolicy(temporaryPassword, policy);
@@ -122,6 +129,8 @@ export class UserPasswordService extends BaseService {
   }
 
   async createResetLink(userId: string): Promise<CreateResetLinkResult> {
+    await assertMayChangeUserIdentity(this.clsService, this.userRoleAssignmentRepository, userId);
+
     const user = await this.userRepository.findById(userId);
 
     const { raw, resetPath } = await this.issueToken(userId, {

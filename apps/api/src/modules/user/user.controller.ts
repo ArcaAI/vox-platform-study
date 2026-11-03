@@ -770,8 +770,8 @@ export class UserController {
   @ApiParam({ name: 'assignmentId', description: 'Role assignment ID', type: String })
   @ApiResponse({ status: 204, description: 'Role removed' })
   @ApiResponse({ status: 404, description: 'Assignment not found' })
-  async removeRole(@Param('assignmentId') assignmentId: string): Promise<void> {
-    await this.userRoleAssignmentService.deleteById(assignmentId);
+  async removeRole(@Param('id') id: string, @Param('assignmentId') assignmentId: string): Promise<void> {
+    await this.userRoleAssignmentService.deleteById(assignmentId, id);
   }
 
   // -------------------------------------------------------------------------

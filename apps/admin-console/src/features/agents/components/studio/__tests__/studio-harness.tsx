@@ -154,6 +154,7 @@ export function taskStreamMock(taskId: string | null): TaskStreamState {
 
 let traceEvents: TraceEnvelope[] = [];
 let traceFailure: string | null = null;
+let traceStatus: 'connecting' | 'closed' | null = null;
 const listeners = new Set<() => void>();
 export const traceStream = {
   /** Every run id the studio opened a trace for, in order. */
@@ -169,9 +170,16 @@ export const traceStream = {
     traceEvents = [...traceEvents];
     for (const listener of listeners) listener();
   },
+  /** The stream sits in a status of its own (retrying, or closed without a terminal frame); `null` goes back to open/error. */
+  setStatus(status: 'connecting' | 'closed' | null) {
+    traceStatus = status;
+    traceEvents = [...traceEvents];
+    for (const listener of listeners) listener();
+  },
   reset() {
     traceEvents = [];
     traceFailure = null;
+    traceStatus = null;
     traceStream.opened = [];
     traceStream.reconnect.mockReset();
     for (const listener of listeners) listener();
@@ -188,6 +196,6 @@ export function useRunTraceStreamMock(runId: string | null) {
   );
   if (traceStream.opened.at(-1) !== runId) traceStream.opened.push(runId);
   const own = runId ? events.filter((event) => event.runId === runId) : [];
-  const status = !runId ? ('idle' as const) : traceFailure ? ('error' as const) : ('open' as const);
+  const status = !runId ? ('idle' as const) : traceFailure ? ('error' as const) : (traceStatus ?? ('open' as const));
   return { status, events: own, cursor: own.at(-1)?.seq ?? 0, error: runId ? traceFailure : null, reconnect: traceStream.reconnect };
 }

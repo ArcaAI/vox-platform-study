@@ -739,6 +739,23 @@ class Settings(BaseSettings):
             "0 disables consumed-portion trimming (MAXLEN bound still applies)."
         ),
     )
+    streaming_init_retry_interval_s: float = Field(
+        validation_alias=moved_alias("streaming_init_retry_interval_s"),
+        default=5.0,
+        description=(
+            "Seconds before the first retry of a streaming-module start that failed at "
+            "boot (Redis unreachable). Doubles after each failed retry up to "
+            "streaming_init_retry_max_interval_s. Retrying stops once streaming is up."
+        ),
+    )
+    streaming_init_retry_max_interval_s: float = Field(
+        validation_alias=moved_alias("streaming_init_retry_max_interval_s"),
+        default=60.0,
+        description=(
+            "Ceiling (seconds) on the delay between streaming-module start retries. It "
+            "also bounds how often the stt.streaming.init_retry event is logged."
+        ),
+    )
     streaming_extra_filler_patterns: str = Field(
         validation_alias=moved_alias("streaming_extra_filler_patterns"),
         default="",

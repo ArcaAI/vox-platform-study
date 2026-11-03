@@ -56,6 +56,7 @@ import {
   LifecycleChangedPayload,
   TranscriptionCreatedPayload,
 } from '../events';
+import { storedCriticalTermFlags } from '../lib/transcript-segments';
 import { AwaitFinalOptions, IngestSegment, IngestSegmentsInput, IngestSegmentsResult, ITranscriptRecordService } from './ITranscriptRecordService';
 import {
   AMBIENT_TRANSACTION_CLS_KEY,
@@ -262,6 +263,7 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
             ...(capture ? { captureGroupId: capture.captureGroupId, micId: capture.micId } : {}),
             ...(wall ?? {}),
             ...(capture && typeof segment.levelDbfs === 'number' && Number.isFinite(segment.levelDbfs) ? { levelDbfs: segment.levelDbfs } : {}),
+            ...(segment.criticalTermFlags?.length ? { criticalTermFlags: storedCriticalTermFlags(segment.criticalTermFlags) } : {}),
           },
         });
         stampContentCounters(entity, segment.text);

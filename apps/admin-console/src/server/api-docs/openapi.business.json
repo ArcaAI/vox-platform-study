@@ -2287,6 +2287,10 @@
       },
       "AgentTestTaskResultResponse": {
         "properties": {
+          "assertionComputed": {
+            "description": "NER — whether the assertion pass ran. `false` means no entity carries `assertion`.",
+            "type": "boolean"
+          },
           "durationMs": {
             "nullable": true,
             "type": "number"
@@ -2323,6 +2327,13 @@
           "metrics": {
             "description": "NER — run metrics; TTS — the synthesis telemetry.",
             "type": "object"
+          },
+          "rejectedEntities": {
+            "description": "NER — spans the model row's label validators removed from `entities`.",
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
           },
           "sampleRate": {
             "nullable": true,
@@ -3590,6 +3601,11 @@
             "maximum": 300,
             "minimum": 1,
             "type": "number"
+          },
+          "criticalTermFlags": {
+            "additionalProperties": true,
+            "description": "Rules for marking suspect numbers, doses and script runs in finals: `quantityBands`, `numberShape`, `doseTerms`, `script`. Flags never change transcript text. A section that is absent is a rule that is off; absent altogether = no flags.",
+            "type": "object"
           },
           "decoding": {
             "allOf": [
@@ -14527,7 +14543,8 @@
             "type": "string"
           },
           "transcription": {
-            "description": "Transcription text (if not provided, uses existing transcriptions)",
+            "deprecated": true,
+            "description": "Not accepted: the note is built from the consultation's own transcript, never from this field, so sending it is a 400 `SUMMARY_TRANSCRIPTION_NOT_ACCEPTED`. Add the encounter text with `POST consultations/:id/context` (`type: TRANSCRIPT`, `kindKey: transcript`, `content`) and omit this field.",
             "type": "string"
           }
         },
@@ -24485,6 +24502,123 @@
           "reviewRequired",
           "counts",
           "gaps"
+        ],
+        "type": "object"
+      },
+      "NoteCriticalTermFlagCountsResponse": {
+        "properties": {
+          "flaggedLines": {
+            "type": "number"
+          },
+          "flags": {
+            "type": "number"
+          },
+          "transcriptFlags": {
+            "description": "Every flag on the consultation`s unedited transcript segments, cited or not.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "flaggedLines",
+          "flags",
+          "transcriptFlags"
+        ],
+        "type": "object"
+      },
+      "NoteCriticalTermFlagResponse": {
+        "properties": {
+          "kind": {
+            "description": "The rule that raised it.",
+            "example": "quantity_out_of_band",
+            "type": "string"
+          },
+          "label": {
+            "description": "The segment label or labels the flag rests on.",
+            "example": "S12",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why it was raised.",
+            "example": "weight_kg",
+            "type": "string"
+          },
+          "source": {
+            "description": "What raised it: a transcript segment the line cites, or the side check.",
+            "enum": [
+              "transcript",
+              "laterality"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "description": "The flagged words. Patient data.",
+            "example": "366kg",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "kind",
+          "reason",
+          "text",
+          "label"
+        ],
+        "type": "object"
+      },
+      "NoteCriticalTermFlagsResponse": {
+        "properties": {
+          "available": {
+            "description": "`false` when the note text could not be read.",
+            "type": "boolean"
+          },
+          "consultationId": {
+            "type": "string"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/NoteCriticalTermFlagCountsResponse"
+          },
+          "lines": {
+            "description": "The flagged lines, in note order.",
+            "items": {
+              "$ref": "#/components/schemas/NoteFlaggedLineResponse"
+            },
+            "type": "array"
+          },
+          "noteId": {
+            "description": "The NOTE (RAW_SUMMARY) context item id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "noteId",
+          "consultationId",
+          "available",
+          "counts",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "NoteFlaggedLineResponse": {
+        "properties": {
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/NoteCriticalTermFlagResponse"
+            },
+            "type": "array"
+          },
+          "line": {
+            "description": "The line exactly as the note stores it. Patient data.",
+            "type": "string"
+          },
+          "lineIndex": {
+            "description": "0-based index of the line in the note, split on newlines.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "lineIndex",
+          "line",
+          "flags"
         ],
         "type": "object"
       },
@@ -48666,6 +48800,80 @@
         ]
       }
     },
+    "/api/v1/consultations/{id}/notes/{noteId}/critical-term-flags": {
+      "get": {
+        "description": "The note lines that cite a flagged transcript segment, or whose side contradicts the segments they cite (`:noteId` = the NOTE context item). Each flag names the words and why. Flags describe the text and never change it; with no flag rules configured the list is empty. The content is patient data. Audited with counts only.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:consultation:report:read`).\n\n**API key scopes** — `consultation:report:read`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "ConsultationHistoryController_getNoteCriticalTermFlags",
+        "parameters": [
+          {
+            "description": "Consultation ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "NOTE (RAW_SUMMARY) context item ID",
+            "in": "path",
+            "name": "noteId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteCriticalTermFlagsResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "description": "The caller may not read this consultation."
+          },
+          "404": {
+            "description": "Unknown or cross-tenant consultation, or no such note in it."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "api-key": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Read the critical-term flags of a note",
+        "tags": [
+          "consultations"
+        ],
+        "x-hope-abilities": [],
+        "x-hope-api-key-scopes": [
+          "consultation:report:read"
+        ],
+        "x-hope-credentials": [
+          "user-jwt",
+          "api-key",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "business",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:consultation:report:read"
+        ]
+      }
+    },
     "/api/v1/consultations/{id}/pause": {
       "post": {
         "description": "RECORDING → PAUSED. The bound STT session flushes its last final first and then drops audio without advancing its clock; `start` resumes. Idempotent while PAUSED.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:consultation:session:write`).\n\n**API key scopes** — `consultation:session:write`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
@@ -49368,7 +49576,7 @@
             "description": "Consultation not found (or cross-tenant)."
           },
           "409": {
-            "description": "`CONSULTATION_TRANSITION_ILLEGAL` — the consultation is neither recording, paused nor stopped."
+            "description": "`CONSULTATION_TRANSITION_ILLEGAL` — the consultation is neither recording, paused nor stopped. A consultation that is still OPEN was never started: `POST :id/start` first (no `sessionId` is needed for a text-only note), then stop."
           }
         },
         "security": [
@@ -49478,7 +49686,7 @@
     },
     "/api/v1/consultations/{id}/summary/async": {
       "post": {
-        "description": "**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:consultation:report:write`).\n\n**API key scopes** — `consultation:report:write`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Starts the governed note run and answers a job id (`GET consultations/jobs/:jobId`). The note is built from what the consultation already holds for the current encounter: transcript segments, TRANSCRIPT context items, work notes and attachments. The body takes no transcript text (`transcription` is a 400 `SUMMARY_TRANSCRIPTION_NOT_ACCEPTED`). A text-only consultation (no audio) is, in order: `POST consultations/open` -> `POST :id/start` with no `sessionId` (needs `AI_DOCUMENTATION` consent) -> `POST :id/context` with `{ type: TRANSCRIPT, kindKey: transcript, content }` -> `POST :id/stop` -> this route. `stop` on a consultation that was never started is a 409 `CONSULTATION_TRANSITION_ILLEGAL`.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:consultation:report:write`).\n\n**API key scopes** — `consultation:report:write`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "ConsultationController_generateSummaryAsync",
         "parameters": [
           {
@@ -49522,13 +49730,13 @@
             "description": "Creating a AsyncJobResponseDto by id"
           },
           "400": {
-            "description": "TASK-1102 — `TEMPLATE_NOT_SELECTABLE`: `documentTemplateSlug` is not in the allowed set."
+            "description": "TASK-1102 — `TEMPLATE_NOT_SELECTABLE`: `documentTemplateSlug` is not in the allowed set. TASK-1127 — `SUMMARY_TRANSCRIPTION_NOT_ACCEPTED`: the body carries `transcription`, which this route never read; add the encounter text with `POST :id/context` (`type: TRANSCRIPT`, `kindKey: transcript`, `content`) and request the note again."
           },
           "403": {
             "description": "TASK-1102 — `TEMPLATE_CHOICE_NOT_ALLOWED`: only the consultation's doctor chooses its template."
           },
           "409": {
-            "description": "TASK-1102 — `CONSULTATION_APPROVED`: the template is locked while the consultation is approved; `TEMPLATE_CHANGE_REQUIRES_FULL_REGENERATE`: `sectionKeys` with a template other than the note`s own. TASK-1101 — `CONSULTATION_NOT_STOPPED`: the note trigger is `manual` and the consultation is still OPEN, RECORDING or PAUSED; stop it first."
+            "description": "TASK-1102 — `CONSULTATION_APPROVED`: the template is locked while the consultation is approved; `TEMPLATE_CHANGE_REQUIRES_FULL_REGENERATE`: `sectionKeys` with a template other than the note`s own. TASK-1101 — `CONSULTATION_NOT_STOPPED`: the note trigger is `manual` and the consultation is still OPEN, RECORDING or PAUSED; RECORDING / PAUSED: stop it first; OPEN: capture was never started, so `start` then `stop` (see the route description). TASK-1127 — `CONSULTATION_NO_ENCOUNTER_INPUT`: the trigger is `manual`, the consultation is STOPPED and holds no transcript, work note, case note or attachment for its current encounter; add the encounter text with `POST :id/context`."
           }
         },
         "security": [
@@ -49542,7 +49750,7 @@
             "service-account": []
           }
         ],
-        "summary": "Creating a AsyncJobResponseDto by id",
+        "summary": "Request the consultation note (async).",
         "tags": [
           "consultations"
         ],

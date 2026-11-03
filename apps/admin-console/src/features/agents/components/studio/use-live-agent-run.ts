@@ -6,9 +6,12 @@
  * agent runs since W1) is folded into the Run Inspector's `RunTrace`. One stream per run: the hook
  * holds one run id at a time and the trace stream follows it.
  *
- * `startLiveRun` resolves once the run settles — its terminal event, or (when the live trace is
- * unavailable) the run's status read — with the output read from `…/result`. Aborting the signal
- * cancels the run on the gateway (`…/cancel`), which then ends the stream with `run.cancelled`.
+ * `startLiveRun` resolves once the run settles — its terminal event, or its status read, whichever
+ * comes first — with the output read from `…/result` (or the error of a failed run). The status
+ * read is polled for the whole run, not only after the stream gives up: the stream adds detail, it
+ * is never the authority on completion, so a stream that is lost, still retrying, or closed
+ * without a terminal frame cannot strand a finished run. Aborting the signal cancels the run on
+ * the gateway (`…/cancel`), which then ends the stream with `run.cancelled`.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { foldRunTrace, isTerminalTrace, type RunConnectionState, type RunTrace, type TraceEnvelope } from '@/shared/run-inspector';
@@ -23,13 +26,35 @@ interface PendingRun {
   settling: boolean;
 }
 
+/** Status poll interval while the trace stream is not delivering (lost, retrying or closed). */
 const POLL_MS = 1_500;
+/** Status poll interval while the trace stream is healthy: it normally ends the run first. */
+const POLL_HEALTHY_MS = 3_000;
+
+interface SettledRun {
+  runId: string;
+  status: LiveRunOutcome['status'];
+  traceStatus: RunTrace['status'];
+  durationMs?: number;
+  error?: LiveRunOutcome['error'];
+}
+
+/** The terminal `RunStatus` values; anything else (RUNNING, or a state this console does not know) keeps the run open. */
+const TERMINAL_STATUSES = new Set(['COMPLETED', 'FAILED', 'CANCELED', 'CANCELLED', 'TIMED_OUT']);
 
 function outcomeStatus(status: string): LiveRunOutcome['status'] {
   const upper = status.toUpperCase();
   if (upper === 'COMPLETED') return 'COMPLETED';
   if (upper === 'CANCELED' || upper === 'CANCELLED') return 'CANCELLED';
   return 'FAILED';
+}
+
+function settledTraceStatus(status: string): RunTrace['status'] {
+  const upper = status.toUpperCase();
+  if (upper === 'COMPLETED') return 'completed';
+  if (upper === 'CANCELED' || upper === 'CANCELLED') return 'cancelled';
+  if (upper === 'TIMED_OUT') return 'timed_out';
+  return 'failed';
 }
 
 function traceOutcomeStatus(trace: RunTrace): LiveRunOutcome['status'] {
@@ -53,51 +78,69 @@ export function useLiveAgentRun(slug: string | null): LiveAgentRun {
   const [runId, setRunId] = useState<string | null>(null);
   const stream = useRunTraceStream(runId);
   const pending = useRef<PendingRun | null>(null);
+  const [settled, setSettled] = useState<SettledRun | null>(null);
 
-  const trace = useMemo(() => (runId ? foldRunTrace(stream.events as unknown as TraceEnvelope[], { runId, kind: 'agent' }) : null), [runId, stream.events]);
+  const folded = useMemo(() => (runId ? foldRunTrace(stream.events as unknown as TraceEnvelope[], { runId, kind: 'agent' }) : null), [runId, stream.events]);
+  // A trace that never reached its terminal frame (nothing delivered, or lost part-way) still has a
+  // state: the status read says how the run ended.
+  const trace = useMemo(() => {
+    if (!folded || isTerminalTrace(folded) || settled?.runId !== folded.runId) return folded;
+    return { ...folded, status: settled.traceStatus, durationMs: settled.durationMs, error: settled.error };
+  }, [folded, settled]);
 
-  const settle = useCallback(async (run: PendingRun, status: LiveRunOutcome['status']) => {
+  const settle = useCallback(async (run: PendingRun, status: LiveRunOutcome['status'], detail: { traceStatus?: RunTrace['status']; durationMs?: number | null; error?: LiveRunOutcome['error'] | null } = {}) => {
     if (run.settling) return;
     run.settling = true;
+    const error = status === 'FAILED' ? (detail.error ?? undefined) : undefined;
+    setSettled({
+      runId: run.runId,
+      status,
+      traceStatus: detail.traceStatus ?? settledTraceStatus(status),
+      durationMs: detail.durationMs ?? undefined,
+      error: error ? { code: error.code, message: error.message } : undefined,
+    });
     let output: unknown = null;
     if (status === 'COMPLETED') output = await getAgentRunResult(run.slug, run.runId).catch(() => null);
     if (pending.current === run) pending.current = null;
-    run.resolve({ runId: run.runId, status, output });
+    run.resolve({ runId: run.runId, status, output, ...(error ? { error } : {}) });
   }, []);
 
   // The run's terminal event settles it.
   useEffect(() => {
     const run = pending.current;
     if (!run || run.runId !== runId || !trace || !isTerminalTrace(trace)) return;
-    void settle(run, traceOutcomeStatus(trace));
+    void settle(run, traceOutcomeStatus(trace), { traceStatus: trace.status, durationMs: trace.durationMs, error: trace.error ? { code: trace.error.code, message: trace.error.message ?? 'The run failed.' } : null });
   }, [runId, trace, settle]);
 
-  // No live trace (a 4xx ticket, a stream that gave up): the run still settles, from its status read.
-  const streamFailed = stream.status === 'error';
+  // The status read decides completion whatever the stream is doing. Quick while the stream is not
+  // delivering (lost, retrying, closed), slow while it is healthy and normally ends the run first.
+  const streamQuiet = stream.status !== 'open';
   useEffect(() => {
     const run = pending.current;
-    if (!streamFailed || !run || run.runId !== runId) return;
+    if (!run || run.runId !== runId) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
     const poll = async () => {
       try {
         const state = await getAgentRunStatus(run.slug, run.runId);
         if (cancelled) return;
-        if (state.status !== 'RUNNING') {
-          void settle(run, outcomeStatus(state.status));
+        if (TERMINAL_STATUSES.has(state.status.toUpperCase())) {
+          void settle(run, outcomeStatus(state.status), { traceStatus: settledTraceStatus(state.status), durationMs: state.durationMs, error: state.error });
           return;
         }
       } catch {
         // A failed read is retried on the next tick.
       }
-      if (!cancelled) timer = setTimeout(() => void poll(), POLL_MS);
+      if (!cancelled) timer = setTimeout(() => void poll(), streamQuiet ? POLL_MS : POLL_HEALTHY_MS);
     };
-    void poll();
+    // A quiet stream is read at once; a healthy one gets a full interval to deliver the end itself.
+    if (streamQuiet) void poll();
+    else timer = setTimeout(() => void poll(), POLL_HEALTHY_MS);
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [streamFailed, runId, settle]);
+  }, [streamQuiet, runId, settle]);
 
   const startLiveRun = useCallback(
     async (body: Record<string, unknown>, signal: AbortSignal): Promise<LiveRunOutcome> => {

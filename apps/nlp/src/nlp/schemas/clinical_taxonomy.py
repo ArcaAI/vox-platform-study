@@ -36,7 +36,9 @@ DISABLES the pass it governs — it never substitutes a literal:
 * no `vitals` bands       ⇒ no vital is emitted (the extractor's documented
   fail-SAFE direction: a value that cannot be range-checked is never shown);
 * no `assertion.triggers` ⇒ the assertion pass is skipped, so no span is labelled
-  ABSENT/FAMILY/... on evidence this service invented.
+  ABSENT/FAMILY/... on evidence this service invented, and the response says so
+  (`assertion_computed: false`);
+* no `labelValidators`    ⇒ no entity is removed.
 
 That is deliberately NOT a 503 on the whole route: model SELECTION is fail-closed
 (a missing `model_name` is already 503, and stays so), but an unconfigured
@@ -100,17 +102,64 @@ class VitalsTaxonomy(BaseModel):
     weight_kg: VitalsRange | None = Field(default=None, alias="weightKg")
 
 
+class QuestionTaxonomy(BaseModel):
+    """How a mention inside a question takes its status from the answer turn.
+
+    A spoken denial usually comes after the mention: "Any aspirin?" / "Patient:
+    No, doctor." Absent ⇒ no question rule runs. Every word is configuration.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    #: The character that makes a sentence a question.
+    marker: str = Field(default="?", min_length=1)
+    #: Speakers whose next line can answer; lower case, matched before the colon.
+    answer_speakers: list[str] = Field(default_factory=list, alias="answerSpeakers")
+    #: Opening phrases of an answer, keyed by the status they imply.
+    answers: dict[str, list[str]] = Field(default_factory=dict)
+    #: The status of a question nobody answered. Absent ⇒ the pre-triggers decide.
+    unanswered: str | None = Field(default=None)
+
+
 class AssertionTaxonomy(BaseModel):
     """ConText/NegEx pre-trigger lexicon, keyed by the status a match implies.
 
     Keys are `AssertionStatus` values (`ABSENT` / `FAMILY` / `HYPOTHETICAL` /
     `HISTORICAL`). An unknown key is ignored rather than rejected, so widening
     the status enum later does not invalidate a stored taxonomy.
+
+    `terminators` end a trigger's scope inside a sentence ("No fever but a
+    cough"); `post_triggers` apply only directly after the mention ("Itching
+    no.", "diclofenac is stopped"). Absent ⇒ neither runs.
     """
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
 
     triggers: dict[str, list[str]] = Field(default_factory=dict)
+    terminators: list[str] = Field(default_factory=list)
+    post_triggers: dict[str, list[str]] = Field(default_factory=dict, alias="postTriggers")
+    question: QuestionTaxonomy | None = Field(default=None)
+
+
+class LabelValidatorRule(BaseModel):
+    """What a span must show to keep one label. Absent section ⇒ the label is not validated.
+
+    A span is REJECTED when it equals a `rejectSpans` entry, holds a `rejectTerms`
+    word, or a `rejectCues` word sits within `cueWindowChars`. Otherwise it is
+    KEPT when it holds a digit (`acceptDigits`), a `resultWords` word, or a
+    `cues` word sits in the window.
+    A rule with none of the keep criteria only rejects.
+    """
+
+    model_config = ConfigDict(frozen=True, populate_by_name=True)
+
+    accept_digits: bool = Field(default=False, alias="acceptDigits")
+    result_words: list[str] = Field(default_factory=list, alias="resultWords")
+    cues: list[str] = Field(default_factory=list)
+    cue_window_chars: int = Field(default=0, ge=0, alias="cueWindowChars")
+    reject_spans: list[str] = Field(default_factory=list, alias="rejectSpans")
+    reject_terms: list[str] = Field(default_factory=list, alias="rejectTerms")
+    reject_cues: list[str] = Field(default_factory=list, alias="rejectCues")
 
 
 class TokenClassifierTaxonomy(BaseModel):
@@ -143,3 +192,8 @@ class ClinicalTaxonomy(BaseModel):
     linker: LinkerTaxonomy = Field(default_factory=LinkerTaxonomy)
     vitals: VitalsTaxonomy = Field(default_factory=VitalsTaxonomy)
     assertion: AssertionTaxonomy = Field(default_factory=AssertionTaxonomy)
+    #: Keyed by entity label. Applied only when the caller asks for it
+    #: (`apply_label_validators` on the request); absent ⇒ nothing is validated.
+    label_validators: dict[str, LabelValidatorRule] = Field(
+        default_factory=dict, alias="labelValidators"
+    )

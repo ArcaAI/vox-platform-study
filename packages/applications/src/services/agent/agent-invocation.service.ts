@@ -47,8 +47,10 @@ import { IContextUserIdentityService, extractUserIdentityName, extractUserIdenti
 import { agentInputBlock } from './agent-input-block';
 import { platformPiecesOf } from '../text-request/system-governance';
 import { promptVariableSlot, splitBindings, type PromptVariableSlot } from './agent-required-variables';
-import { guardPreSummaryStream, isPreSummaryAgent, preSummaryRecordsFromInput } from './pre-summary-agents';
-import { guardPreSummaryAllergies } from '../consultation/summary/pre-summary-allergy-guard';
+import { guardAgentPreSummary, guardPreSummaryStream, isPreSummaryAgent, preSummaryRecordsFromInput } from './pre-summary-agents';
+import { resolveClinicalGuards } from '../consultation/note-composition/resolve-clinical-guards';
+import { EffectiveSettingsService } from '../settings-registry/effective-settings.service';
+import { readClinicalTaxonomy } from '../consultation/shared/resolveNerModelSelection';
 import { wireModelIdOf } from './agent-wire-model';
 import {
   ContextJudgeUnavailableError,
@@ -199,6 +201,13 @@ export interface AgentNerInvocationResult {
   device: ComputeDevice | null;
   /** TASK-1114 OD-12 — apps/nlp's `vitals`, as name / value / unit; `null` when it found none. */
   vitals: AgentNerVital[] | null;
+  /**
+   * TASK-1123 OD-3 — whether apps/nlp ran its assertion pass over a configured lexicon. `false`
+   * (a row with no taxonomy) means no entity carries `assertion`: "not checked" is not "present".
+   */
+  assertionComputed: boolean;
+  /** TASK-1123 — spans the row's label validators removed from `entities`, kept visible. */
+  rejectedEntities: AgentNerEntity[];
   /** TASK-1114 OD-12 — apps/nlp's `model_version`; `null` when it reported none. */
   modelVersion: string | null;
 }
@@ -339,6 +348,9 @@ export class AgentInvocationService {
     // combined with the prompt. Optional + trailing for the positional fixtures; unwired ⇒ nothing
     // is judged here.
     @Optional() @Inject(IContextMedicalJudgeService) private readonly contextJudge?: IContextMedicalJudgeService,
+    // The pre-summary guard's words (`consultation.note.clinicalGuards`). Optional + trailing for the
+    // positional fixtures; unwired ⇒ no drug is read as stopped, and the text is kept as written.
+    @Optional() @Inject(EffectiveSettingsService) private readonly effectiveSettings?: EffectiveSettingsService,
   ) {
     // Bootstrap TRANSPORT address (rule 00): the only sanctioned env default.
     this.textServiceUrl = this.configService.get<string>('TEXT_URL') ?? 'http://localhost:8862';
@@ -590,7 +602,10 @@ export class AgentInvocationService {
       const upstream = response.data as Readable;
       return {
         stream: isPreSummaryAgent(resolved.slug, resolved.capabilities)
-          ? guardPreSummaryStream(upstream, preSummaryRecordsFromInput(input))
+          ? guardPreSummaryStream(upstream, preSummaryRecordsFromInput(input), {
+              warnings: true,
+              vocabulary: (await resolveClinicalGuards(this.effectiveSettings, tenantId, this.logger))?.medication,
+            })
           : upstream,
         ...actingUser,
       };
@@ -614,7 +629,14 @@ export class AgentInvocationService {
       // TASK-1079 r15 (lane K2) — SAFETY: a pre-summary agent's output never says "no known
       // allergies" over a prior record this invocation was given that states one, and a recorded
       // allergy it never names is added. The records are the (judged) input the model saw.
-      text: isPreSummaryAgent(resolved.slug, resolved.capabilities) ? guardPreSummaryAllergies(text, preSummaryRecordsFromInput(input)) : text,
+      // TASK-1122 — and a drug those records stopped is marked with its stop date.
+      text: isPreSummaryAgent(resolved.slug, resolved.capabilities)
+        ? guardAgentPreSummary(
+            text,
+            preSummaryRecordsFromInput(input),
+            (await resolveClinicalGuards(this.effectiveSettings, tenantId, this.logger))?.medication,
+          )
+        : text,
       provider: data.provider ?? compiled.model.provider ?? null,
       model: data.model ?? wireModel,
       usage: data.usage ? { promptTokens: data.usage.prompt_tokens ?? null, completionTokens: data.usage.completion_tokens ?? null } : null,
@@ -689,6 +711,9 @@ export class AgentInvocationService {
     const labels = Array.isArray(instruction.labels)
       ? (instruction.labels as unknown[]).filter((label): label is string => typeof label === 'string')
       : [];
+    // TASK-1123 — the selected row's taxonomy, unchanged. Without it apps/nlp skips the assertion,
+    // linker and vitals passes, and every entity keeps the schema default PRESENT.
+    const clinicalTaxonomy = readClinicalTaxonomy(primary?.metaData);
     const body: Record<string, unknown> = {
       text,
       model_name: modelName,
@@ -697,6 +722,7 @@ export class AgentInvocationService {
       ...(labels.length > 0 ? { labels } : {}),
       ...(typeof parameters.threshold === 'number' ? { threshold: parameters.threshold } : {}),
       ...(typeof parameters.aggregation === 'string' ? { aggregation_strategy: parameters.aggregation } : {}),
+      ...(clinicalTaxonomy ? { clinical_taxonomy: clinicalTaxonomy, apply_label_validators: true } : {}),
     };
 
     const headers = internalServiceHeaders({
@@ -712,8 +738,11 @@ export class AgentInvocationService {
     });
     const totalMs = Date.now() - startedAt;
     const data = asRecord(response.data);
+    const assertionComputed = data.assertion_computed === true;
     return {
-      entities: mapNerEntities(response.data),
+      entities: mapNerEntities(data.entities, assertionComputed),
+      assertionComputed,
+      rejectedEntities: mapNerEntities(data.rejected_entities, assertionComputed),
       model: modelName,
       charCount: [...text].length,
       // TASK-959 §3.2 — what apps/nlp measured, or nothing. Both readers refuse to guess: an
@@ -1131,8 +1160,7 @@ function identityNameOf(resolved: ResolvedAgent, context: unknown, binding: User
  * output schema requires `start`/`end` because a span the caller cannot locate in its own text
  * is not a finding, and a fabricated offset would highlight the wrong words in a clinical note.
  */
-function mapNerEntities(data: unknown): AgentNerEntity[] {
-  const raw = asRecord(data).entities;
+function mapNerEntities(raw: unknown, assertionComputed: boolean): AgentNerEntity[] {
   if (!Array.isArray(raw)) return [];
   const entities: AgentNerEntity[] = [];
   for (const item of raw) {
@@ -1148,7 +1176,10 @@ function mapNerEntities(data: unknown): AgentNerEntity[] {
       end,
       ...(typeof entity.confidence === 'number' ? { score: entity.confidence } : {}),
       // TASK-1114 OD-12 — additive: each is set only when the wire carried it.
-      ...((AGENT_NER_ASSERTIONS as readonly unknown[]).includes(entity.assertion) ? { assertion: entity.assertion as AgentNerAssertion } : {}),
+      // TASK-1123 OD-3 — when the pass did not run the wire value is a schema default, not a finding.
+      ...(assertionComputed && (AGENT_NER_ASSERTIONS as readonly unknown[]).includes(entity.assertion)
+        ? { assertion: entity.assertion as AgentNerAssertion }
+        : {}),
       ...(typeof entity.normalized_text === 'string' ? { normalizedText: entity.normalized_text } : {}),
       ...nerCodesOf(entity),
     });

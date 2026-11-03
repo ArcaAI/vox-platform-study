@@ -46,6 +46,7 @@ const mockDatabaseService = {
   baseClient: {
     role: {
       findUnique: vi.fn(),
+      findMany: vi.fn(async () => []),
     },
     userRoleAssignment: {
       findFirst: vi.fn(),

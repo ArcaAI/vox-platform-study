@@ -41,6 +41,26 @@ def client(health_app):
     return TestClient(health_app)
 
 
+@pytest.fixture(autouse=True)
+def _clean_streaming_runtime():
+    from stt.streaming._runtime import clear_runtime
+
+    clear_runtime()
+    yield
+    clear_runtime()
+
+
+@pytest.fixture
+def streaming_started():
+    """A started streaming module, as the lifespan leaves it once Redis worked."""
+    from stt.streaming._runtime import set_session_manager
+
+    mgr = MagicMock()
+    mgr.is_draining = False
+    set_session_manager(mgr)
+    return mgr
+
+
 # ---------------------------------------------------------------------------
 # /health (Liveness)
 # ---------------------------------------------------------------------------
@@ -83,7 +103,7 @@ class TestLiveEndpoint:
 class TestReadinessEndpoint:
     """Tests for GET /api/v1/ready."""
 
-    def test_healthy_when_all_deps_ok(self, client):
+    def test_healthy_when_all_deps_ok(self, client, streaming_started):
         from stt.health.api.routes import ComponentHealth, HealthStatus
 
         mock_minio = MagicMock()
@@ -120,17 +140,12 @@ class TestReadinessEndpoint:
         data = resp.json()
         assert data["status"] == "unhealthy"
 
-    def test_streaming_not_checked_in_readiness(self, client):
-        """Readiness only checks minio and redis — not streaming."""
+    @staticmethod
+    def _deps_ok():
         from stt.health.api.routes import ComponentHealth, HealthStatus
 
-        redis_ok = ComponentHealth(
-            name="redis",
-            status=HealthStatus.HEALTHY,
-            latency_ms=0.1,
-        )
-
-        with (
+        redis_ok = ComponentHealth(name="redis", status=HealthStatus.HEALTHY, latency_ms=0.1)
+        return (
             patch(
                 "stt.health.api.routes.get_minio_client",
                 return_value=MagicMock(health_check=MagicMock(return_value=True)),
@@ -140,11 +155,45 @@ class TestReadinessEndpoint:
                 new_callable=AsyncMock,
                 return_value=redis_ok,
             ),
-        ):
+        )
+
+    def test_not_ready_until_streaming_has_started_once(self, client):
+        """AC-5 (option C): a pod whose streaming never started is not promoted."""
+        p_minio, p_redis = self._deps_ok()
+        with p_minio, p_redis:
+            resp = client.get("/api/v1/ready")
+
+        assert resp.status_code == 503
+        assert resp.json()["status"] == "starting"
+
+    def test_ready_once_streaming_has_started(self, client, streaming_started):
+        p_minio, p_redis = self._deps_ok()
+        with p_minio, p_redis:
             resp = client.get("/api/v1/ready")
 
         assert resp.status_code == 200
         assert resp.json()["status"] == "healthy"
+
+    def test_a_later_streaming_stop_does_not_empty_the_service(self, client, streaming_started):
+        """After the first start, streaming state is no readiness input: no flap on a blip."""
+        from stt.streaming._runtime import streaming_init_status
+
+        assert streaming_init_status().ever_started is True
+        import stt.streaming._runtime as rt
+
+        rt._session_manager = None  # the module went away mid-life (e.g. restarted in place)
+
+        p_minio, p_redis = self._deps_ok()
+        with p_minio, p_redis:
+            resp = client.get("/api/v1/ready")
+
+        assert resp.status_code == 200
+
+    def test_health_stays_200_while_streaming_is_not_started(self, client):
+        """The four-route contract: /health informs and is never the one that fails."""
+        resp = client.get("/api/v1/health")
+        assert resp.status_code == 200
+        assert resp.json()["checks"]["streaming"]["status"] == "degraded"
 
 
 # ---------------------------------------------------------------------------
@@ -168,6 +217,21 @@ class TestCheckStreamingUnit:
 
         assert result["status"] == "degraded"
         assert result["duration_ms"] == 0
+
+    def test_not_started_message_names_last_error_and_attempts(self):
+        """AC-6: an operator reading /health sees WHY and how long it has been trying."""
+        import stt.streaming._runtime as rt
+        from stt.health.api.routes import _check_streaming
+
+        rt._init_attempts = 3
+        rt._last_init_error_type = "ConnectionError"
+
+        result = _check_streaming()
+
+        assert result["status"] == "degraded"
+        assert "ConnectionError" in result["message"]
+        assert "3" in result["message"]
+        assert "retrying" in result["message"]
 
     def test_manager_available_returns_healthy(self):
         from stt.health.api.routes import _check_streaming
@@ -372,7 +436,7 @@ class TestDenoiseEngineStatusTask1030:
         assert data["checks"]["denoise"] == status
         assert data["status"] == "healthy"
 
-    def test_an_unavailable_engine_keeps_the_pod_ready(self, client):
+    def test_an_unavailable_engine_keeps_the_pod_ready(self, client, streaming_started):
         status = {
             "rnnoise": {"status": "unavailable", "detail": "x"},
             "deepfilternet3": {"status": "unavailable", "detail": "y"},

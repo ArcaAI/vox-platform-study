@@ -135,10 +135,22 @@ from harness.services.note_plan.coverage import (
     spoken_rows,
     superseded_facts,
 )
+from harness.services.note_plan.denial_polarity import denied_findings_out, is_polarity_gap
 from harness.services.note_plan.drug_dose_binding import DoseSources, dose_sources, is_fragment
 from harness.services.note_plan.drug_dose_binding import describe as describe_binding
 from harness.services.note_plan.drug_dose_binding import kept_parts as kept_dose_parts
 from harness.services.note_plan.drug_dose_binding import split_parts as split_dose_parts
+from harness.services.note_plan.key_changes import (
+    garbled_fact_detail,
+    is_key_change_gap,
+    reads_as_garbled,
+)
+from harness.services.note_plan.medication_status_guard import (
+    NOT_AFTER_FORM,
+    is_stopped_drug_gap,
+    reviewed_sentence,
+    stopped_drug_gaps,
+)
 from harness.services.note_plan.models import (
     CoverageGap,
     CoverageResultV1,
@@ -147,9 +159,10 @@ from harness.services.note_plan.models import (
 )
 from harness.services.note_plan.no_change_claims import is_no_change_claim, plan_changed_today
 from harness.services.note_plan.normalise import canonical_number, canonical_unit, contains
+from harness.services.note_plan.third_party import is_third_party_gap, third_party_out
 
 #: A sentence ends after ``.``/``!``/``?`` — never after a lone capital ("T. NEBICARD", TASK-1076).
-_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])(?<!\b[A-Z]\.)(\s+)")
+_SENTENCE_SPLIT = re.compile(rf"(?<=[.!?])(?<!\b[A-Z]\.){NOT_AFTER_FORM}(\s+)")
 _CITATION = re.compile(r"\[(?P<body>[^\]]*)\]")
 _SOURCE_LABEL = re.compile(r"(?<![\w-])[SAR]\d+(?![\w-])")
 _LIST_MARKER = re.compile(r"^\s*(?:[-*•–—]+|\d+[.)])\s+")
@@ -382,7 +395,26 @@ def _restated_history(sentence: str, history: Sequence[_HistoryLine]) -> _Histor
     ]
     if not matches:
         return None
-    return next((line for line in matches if line.date), matches[0])
+    return _largest_share(tokens, matches)
+
+
+def _largest_share(tokens: Sequence[str], lines: Sequence[_HistoryLine]) -> _HistoryLine:
+    """TASK-1119 AC-5 — the dated line that carries most of the sentence (a line of the record the
+    sentence was copied from beats another record's line sharing its words); two dates tied give
+    the line no date, since a wrong date is worse than none. An undated line only when none is dated.
+    """
+    dated = [line for line in lines if line.date]
+    if not dated:
+        return lines[0]
+
+    def share(line: _HistoryLine) -> float:
+        return sum(token in line.tokens for token in tokens) / len(tokens)
+
+    top = max(share(line) for line in dated)
+    best = [line for line in dated if share(line) == top]
+    if len({line.date for line in best}) > 1:
+        return _HistoryLine(best[0].tokens, None)
+    return best[0]
 
 
 def _label_history(
@@ -613,24 +645,36 @@ def _covers(tokens: Sequence[str], carried: frozenset[str]) -> bool:
     )
 
 
+def _record_states_reading(entry: _Entry, vital: str, value: str) -> bool:
+    """TASK-1119 AC-4 — the record states this vital at this value, never only the bare number
+    ("RR 16" is not the sixteen of "seen for 16 minutes", "HR 82" not "fasting sugar 82")."""
+    return value in _dated_vital_readings(entry.text).get(vital, ())
+
+
 def _earlier_exam_dates(
     sentence: str, entries: Sequence[_Entry], spoken: tuple[str, frozenset[str]]
 ) -> list[str | None] | None:
     """The dates of the earlier records the sentence restates, or ``None`` when it is not one."""
     text = _normalise(_ANY_BRACKET.sub(" ", sentence))
     matched: list[_Entry] = []
-    for values in _dated_vital_readings(text).values():
+    readings = _dated_vital_readings(text)
+    for vital, values in readings.items():
         for value in values:
             if _value_in(spoken[0], value):
                 continue
-            holder = next((entry for entry in entries if _value_in(entry.text, value)), None)
-            if holder is not None and holder not in matched:
+            holder = next((e for e in entries if _record_states_reading(e, vital, value)), None)
+            if holder is None:
+                # TASK-1119 AC-4 — a set no record states as a whole is no record's.
+                return None
+            if holder not in matched:
                 matched.append(holder)
     if not matched:
         tokens = _tokens(sentence)
         if len(tokens) < _HISTORY_MIN_WORDS or _covers(tokens, spoken[1]):
             return None
-        holder = next((entry for entry in entries if _covers(tokens, entry.tokens)), None)
+        holder = _largest_share_entry(
+            tokens, [entry for entry in entries if _covers(tokens, entry.tokens)]
+        )
         if holder is None:
             return None
         matched.append(holder)
@@ -638,7 +682,10 @@ def _earlier_exam_dates(
 
 
 def _label_earlier_exam(
-    body: str, entries: Sequence[_Entry], spoken: tuple[str, frozenset[str]]
+    body: str,
+    entries: Sequence[_Entry],
+    spoken: tuple[str, frozenset[str]],
+    current: Collection[str] = frozenset(),
 ) -> str:
     if not entries or not body.strip():
         return body
@@ -648,6 +695,9 @@ def _label_earlier_exam(
     for sentence in sentences:
         cites = " ".join(m.group("body") for m in _CITATION.finditer(sentence.text))
         if _TRANSCRIPT_LABEL.search(cites) or _ALREADY_HISTORY.search(sentence.text):
+            continue
+        # TASK-1119 AC-2 — a sentence citing this visit's results is this visit's.
+        if _cited_result_labels(sentence.text) & set(current):
             continue
         dates = _earlier_exam_dates(sentence.text, entries, spoken)
         if dates is None:
@@ -1306,10 +1356,29 @@ def _covering_entry(tokens: Sequence[str], entries: Sequence[_Entry]) -> _Entry 
     if len(tokens) < _HISTORY_MIN_WORDS:
         return None
     holders = [entry for entry in entries if _Vocab(entry.tokens).covers(tokens)]
+    return _largest_share_entry(tokens, holders)
+
+
+def _largest_share_entry(tokens: Sequence[str], holders: Sequence[_Entry]) -> _Entry | None:
+    """TASK-1119 AC-5 — the dated record that carries most of the sentence: several records share
+    its words, and the latest of them was GEN's "STOP glimepiride" note for a plan copied from the
+    note before it. Two dates tied give the entry no date (the policy of :func:`_loose_entry_date`).
+    """
     if not holders:
         return None
-    dated = sorted((entry for entry in holders if entry.date), key=lambda e: e.date or "")
-    return dated[-1] if dated else holders[0]
+    dated = [entry for entry in holders if entry.date]
+    if not dated:
+        return holders[0]
+
+    def share(entry: _Entry) -> float:
+        vocab = _Vocab(entry.tokens)
+        return sum(vocab.has(token) for token in tokens) / len(tokens)
+
+    top = max(share(entry) for entry in dated)
+    best = [entry for entry in dated if share(entry) == top]
+    if len({entry.date for entry in best}) > 1:
+        return _Entry(None, best[0].text, best[0].tokens)
+    return best[0]
 
 
 @dataclass(frozen=True)
@@ -2609,19 +2678,42 @@ _FROM_NOTE = re.compile(
 _DATING_SHARE = 0.5
 
 
+def _stating_its_readings(text: str, entries: Sequence[_Entry]) -> Sequence[_Entry]:
+    """The records that state every vital reading of ``text``, as a reading: "BP 118/78" is not "BP
+    118/76, PR 78" (RHEUM), whatever numbers they share. All of them when it states no reading."""
+    readings = _dated_vital_readings(_normalise(_ANY_BRACKET.sub(" ", text)))
+    if not readings:
+        return entries
+    return [
+        entry
+        for entry in entries
+        if all(
+            _record_states_reading(entry, vital, value)
+            for vital, values in readings.items()
+            for value in values
+        )
+    ]
+
+
 def _entry_date_of(text: str, entries: Sequence[_Entry]) -> str | None:
     tokens = _tokens(_normalise(_ANY_BRACKET.sub(" ", text)))
     if len(tokens) < 2:
         return None
+    entries = _stating_its_readings(text, entries)
     numbers = [token for token in tokens if _NUMBER.match(token)]
-    best: tuple[float, str] | None = None
+    best: tuple[float, str | None] | None = None
     for entry in entries:
         if not entry.date or not all(n in entry.tokens for n in numbers):
             continue
         vocab = _Vocab(entry.tokens)
         share = sum(vocab.has(token) for token in tokens) / len(tokens)
-        if share >= _DATING_SHARE and (best is None or share > best[0]):
+        if share < _DATING_SHARE:
+            continue
+        if best is None or share > best[0]:
             best = (share, entry.date)
+        elif share == best[0] and best[1] != entry.date:
+            # TASK-1119 AC-5 — a tie between dates dates nothing.
+            best = (share, None)
     return best[1] if best else None
 
 
@@ -2635,6 +2727,7 @@ def _loose_entry_date(text: str, entries: Sequence[_Entry]) -> str | None:
     states the most of it (a third of its words at least, no tie with another date), else the
     only date the earlier records carry — TASK-1079 M4: only when every earlier record is dated
     and the sentence shares a word with it; otherwise it stays undated, never wrongly dated."""
+    entries = _stating_its_readings(text, entries)
     dates = {entry.date for entry in entries if entry.date}
     undated = any(not entry.date for entry in entries)
     tokens = _tokens(_normalise(_ANY_BRACKET.sub(" ", text)))
@@ -3131,6 +3224,10 @@ def _label_clinic_vitals(
         if _TRANSCRIPT_LABEL.search(cites) or _RECORD_OR_ENCOUNTER_LEAD.match(sentence.text):
             continue
         lead = _CLINIC_VITALS_LEAD.match(sentence.text)
+        # TASK-1119 AC-2 — a sentence citing this visit's results never gains the label, led or not
+        # (:func:`_checked_record_labels` took it off, and this step used to put it back).
+        if lead is None and _cited_result_labels(sentence.text) & set(current):
+            continue
         if lead is None and (
             led_only
             or _ALREADY_HISTORY.search(sentence.text)
@@ -3153,18 +3250,21 @@ def _label_clinic_vitals(
             continue
         readings = _dated_vital_readings(_normalise(_ANY_BRACKET.sub(" ", rest)))
         dates: list[str] = []
-        today = found = False
-        for values in readings.values():
+        today = found = unheld = False
+        for vital, values in readings.items():
             for value in values:
                 if _value_in(spoken[0], value):
                     today = True
                     continue
-                holder = next((e for e in entries if _value_in(e.text, value)), None)
-                if holder is not None:
-                    found = True
-                    if holder.date and holder.date not in dates:
-                        dates.append(holder.date)
-        if lead is None and (today or not found):
+                # TASK-1119 AC-4 — the date comes only from a record stating this vital at this value.
+                holder = next((e for e in entries if _record_states_reading(e, vital, value)), None)
+                if holder is None:
+                    unheld = True
+                    continue
+                found = True
+                if holder.date and holder.date not in dates:
+                    dates.append(holder.date)
+        if lead is None and (today or not found or unheld):
             continue
         if lead is not None and lead.group("date"):
             dated = f" ({lead.group('date')})"
@@ -3821,6 +3921,18 @@ def _current_result_labels(plan: NotePlanV1) -> frozenset[str]:
     return frozenset(labels)
 
 
+def _current_readings_text(plan: NotePlanV1) -> str:
+    """TASK-1119 — this visit's results as the post-pass reads them: the readings they state are
+    this visit's. A clinic line the composer marked superseded is the clinic's record."""
+    return "\n".join(
+        _normalise(row)
+        for block in plan.blocks
+        if block.role == "results" and not block.label.lower().startswith("history")
+        for row in block.content.splitlines()
+        if "clinic record, not this visit's reading" not in row
+    )
+
+
 def _cited_result_labels(text: str) -> set[str]:
     return {
         label
@@ -3899,7 +4011,9 @@ def _without_unheld_absences(
     return _render(kept, line_count, emptied=_emptied(body, kept)) or _NOT_DISCUSSED
 
 
-def _label_held_short_facts(body: str, entries: Sequence[_Entry], spoken: _Vocab) -> str:
+def _label_held_short_facts(
+    body: str, entries: Sequence[_Entry], spoken: _Vocab, current_readings: str = ""
+) -> str:
     """Round 13 #3 — an uncited short sentence ("Known hypertension.", e2e r13 e1 History of
     Illness) that a dated clinic record states word for word, and no transcript line states, is
     that record's: "Earlier record (2025-11-14): Known hypertension." A short phrase the
@@ -3923,6 +4037,7 @@ def _label_held_short_facts(body: str, entries: Sequence[_Entry], spoken: _Vocab
             or _NEGATIVE.match(text)
             or not _restating_tokens(text)
             or spoken.covers(_tokens(_normalise(text)))
+            or _only_readings_of(text, current_readings)
         ):
             continue
         dates = sorted({e.date for e in _record_holders(text, entries) if e.date}, reverse=True)
@@ -3968,6 +4083,8 @@ def _checked_record_labels(
     segment_encounters: Mapping[str, str],
     current_results: frozenset[str],
     flag: Callable[[str], None],
+    history: Sequence[_HistoryLine] = (),
+    current_readings: str = "",
 ) -> str:
     """Round 10 #2 — "Earlier record (<date>):" is a dated clinic / pre-visit record's only (e2e r10:
     "Earlier record (2026-03-03): Metformin five hundred milligrams …", spoken in encounter 1 and
@@ -4015,7 +4132,9 @@ def _checked_record_labels(
             text = f"{marker}{_lead(seq)}{_capitalised(_cite_sentence(rest, labels))}"
         elif cited_results := _cited_result_labels(sentence.text) & current_results:
             held = sorted({e.date for e in _record_holders(rest, entries) if e.date}, reverse=True)
-            if not held:
+            # TASK-1119 AC-2 — a reading this visit's cited result states is that result's, whatever
+            # record repeats the number.
+            if not held or _only_readings_of(rest, current_readings):
                 text = f"{marker}{_capitalised(rest)}"
             else:
                 # Round 13 #1 — a sentence a dated clinic record states is that record's, whatever
@@ -4035,13 +4154,27 @@ def _checked_record_labels(
             # wrote is no dated record's: it is not written (e2e r12 e1).
             flag(f'Removed "{rest.strip()}": no dated earlier record states it.')
             text = None
-        elif holders := _record_holders(rest, entries):
-            dates = sorted({e.date for e in holders if e.date}, reverse=True)
-            if date and dates and date not in dates and _LINE_DATE.fullmatch(date):
-                text = f"{marker}Earlier record ({dates[0]}): {rest}"
-        elif labels := _lines_restating(rest, lines):
+        # TASK-1119 AC-6 — what a transcript line of this consultation states is this consultation's,
+        # whatever record also covers it (BREN "Repeat TSH and free T4 in six weeks"). A sentence
+        # copied word for word from a record that a line only says in other words stays the record's
+        # (round 11 follow-up: the sheet's "Allergy: penicillin (rash)").
+        elif (labels := _lines_restating(rest, lines)) and not _record_copy_only(
+            rest, entries, lines
+        ):
             seq = max((line.seq or 0 for line in lines if line.label in labels), default=None)
             text = f"{marker}{_lead(seq)}{_capitalised(_cite_sentence(rest, labels))}"
+        elif holders := _record_holders(rest, entries):
+            if date and _LINE_DATE.fullmatch(date):
+                text = _record_redated(marker, date, rest, holders, history)
+        elif (
+            date
+            and _LINE_DATE.fullmatch(date)
+            and (line := _restated_history(rest, history)) is not None
+            and line.date != date
+        ):
+            # TASK-1119 AC-5 — the line it was copied from is another record's (GEN: the May plan,
+            # labelled with the July note that stopped its glimepiride).
+            text = f"{marker}Earlier record{f' ({line.date})' if line.date else ''}: {rest}"
         elif not cites and _NEGATIVE.match(rest):
             flag(f'Removed "{rest.strip()}": no earlier record or transcript line states it.')
             text = None
@@ -4053,6 +4186,49 @@ def _checked_record_labels(
     if not changed:
         return body
     return _render(kept, line_count, emptied=_emptied(body, kept)) or _NOT_DISCUSSED
+
+
+def _record_copy_only(text: str, entries: Sequence[_Entry], lines: Sequence[_SpokenLine]) -> bool:
+    """``text`` is a record's word for word, and no transcript line's word for word."""
+    plain = _normalise(_ANY_BRACKET.sub(" ", text)).strip(" .,;").lower()
+    if not plain:
+        return False
+    in_record = any(plain in entry.text.lower() for entry in entries)
+    return in_record and not any(plain in line.text.lower() for line in lines)
+
+
+def _record_redated(
+    marker: str, date: str, rest: str, holders: Sequence[_Entry], history: Sequence[_HistoryLine]
+) -> str:
+    """TASK-1119 AC-5 — a record label naming the record that carries the sentence best: the one
+    with the line it was copied from, else the largest share of its words. A tie gives no date."""
+    plain = _normalise(_ANY_BRACKET.sub(" ", rest))
+    readings = _dated_vital_readings(plain)
+    holders = _stating_its_readings(rest, holders)
+    if readings and not holders:
+        return f"{marker}Earlier record: {rest}"
+    line = _restated_history(rest, history)
+    tokens = _tokens(plain)
+    best = line.date if line is not None else None
+    if readings and best not in {entry.date for entry in holders}:
+        best = None
+    if best is None and tokens:
+        holder = _largest_share_entry(tokens, holders)
+        if holder is None or holder.date is None:
+            return f"{marker}Earlier record: {rest}"
+        best = holder.date
+    return f"{marker}Earlier record ({best or date}): {rest}"
+
+
+def _only_readings_of(text: str, current_readings: str) -> bool:
+    """The sentence states vital readings, and this visit's results state every one of them."""
+    readings = _dated_vital_readings(_normalise(_ANY_BRACKET.sub(" ", text)))
+    if not readings or not current_readings:
+        return False
+    stated = _dated_vital_readings(current_readings)
+    return all(
+        value in stated.get(vital, ()) for vital, values in readings.items() for value in values
+    )
 
 
 #: Round 10 #8 — a sentence about the sources, not the patient: "Examination findings are not
@@ -6501,8 +6677,10 @@ def postprocess_note(
     cut = cut_off_labels(plan)
     segment_encounters = _segment_encounters(plan)
     current_results = _current_result_labels(plan)
+    current_readings = _current_readings_text(plan)
     spoken = _transcript_corpus(plan)
     spoken_vocab = _Vocab(spoken[1])
+    history = _history_lines(plan)
     people = _source_name_words(plan)
     doses = dose_sources(plan)
     for key in keys:
@@ -6536,6 +6714,8 @@ def postprocess_note(
                 segment_encounters,
                 current_results,
                 _flagger(key),
+                history,
+                current_readings,
             )
             # TASK-1077 items 1, 2, 3, 5 — internal tags and LaTeX out, a copied directive out,
             # "(Encounter N)" as the citation it stands for, a cut-off line's number out.
@@ -6586,8 +6766,9 @@ def postprocess_note(
             out[key] = collapse_repeats(text)
             out[key] = _without_empty_labels(out[key])
     keys_of = {key: {_key(s.text) for s in _sentences(text)} for key, text in out.items()}
-    history = _history_lines(plan)
     phrases = _short_history(plan)
+    # TASK-1119 — a reading this visit's results state is this visit's, cited or not.
+    said_today = (f"{spoken[0]}\n{current_readings}", spoken[1])
     results = _history_result_dates(plan)
     for key in keys:
         if key not in out:
@@ -6599,7 +6780,7 @@ def postprocess_note(
         out[key] = _label_clinic_vitals(
             out[key],
             entries,
-            spoken,
+            said_today,
             led_only=bool(_PLAN_OR_ASSESSMENT_TITLE.search(title)),
             current=current_results,
         )
@@ -6617,11 +6798,11 @@ def postprocess_note(
             out[key] = _label_short_history(out[key], phrases, spoken_vocab)
             # Round 13 #2, #3 — the pre-summary's absence out, a short clinic fact dated.
             out[key] = _without_unheld_absences(out[key], entries, spoken_lines, _flagger(key))
-            out[key] = _label_held_short_facts(out[key], entries, spoken_vocab)
+            out[key] = _label_held_short_facts(out[key], entries, spoken_vocab, current_readings)
             continue
         if _EXAM_TITLE.search(title):
             out[key] = _split_earlier_results(out[key], results, spoken)
-            out[key] = _label_earlier_exam(out[key], entries, spoken)
+            out[key] = _label_earlier_exam(out[key], entries, said_today, current_results)
         # TASK-1076 item 1 — every section but a past-history one: an uncited sentence an earlier
         # record carries is that record's.
         out[key] = _label_history(out[key], history, entries, spoken_vocab, spoken_lines)
@@ -6630,7 +6811,7 @@ def postprocess_note(
         # section's own statement is the diagnosis rule's).
         out[key] = _without_unheld_absences(out[key], entries, spoken_lines, _flagger(key))
         if not _DIAGNOSIS_TITLE.search(title):
-            out[key] = _label_held_short_facts(out[key], entries, spoken_vocab)
+            out[key] = _label_held_short_facts(out[key], entries, spoken_vocab, current_readings)
         if _DIAGNOSIS_TITLE.search(title):
             # Round 13 #4 — a known diagnosis is not merged with today's reading.
             out[key] = _known_diagnosis_apart(
@@ -6725,7 +6906,47 @@ def postprocess_note(
             out[key] = _consultation_statements_not_records(out[key], spoken_lines, times)
             # TASK-1092 w5a N5 — today's lines never sit under an earlier encounter's label.
             out[key] = _todays_lines_out_of_encounter_block(out[key], spoken_lines, times)
+    # TASK-1119 AC-7 — a drug an earlier record stopped is not stated as current.
+    stopped_drugs_out(plan, out, keys, texts, gaps)
+    # TASK-1121 — another person's illness is not this patient's history; a refused request no fact.
+    third_party_out(plan, out, keys, gaps)
+    # TASK-1122 AC-10, AC-11, AC-16 — a denied symptom, or an allergy no cited line holds, is not a finding.
+    denied_findings_out(plan, out, keys, gaps)
     return PostPassResult(out, gaps)
+
+
+def stopped_drugs_out(
+    plan: NotePlanV1,
+    sections: dict[str, str],
+    keys: Sequence[str],
+    texts: Mapping[str, Sequence[str]],
+    gaps: list[CoverageGap],
+) -> None:
+    """``medication_status_guard`` on each sentence of ``keys``, in place: a part or a sentence it takes
+    out raises a gap carrying its words."""
+    if not plan.stopped_medications:
+        return
+    for key in keys:
+        body = sections.get(key, "")
+        if not body.strip():
+            continue
+        line_count = len(body.split("\n"))
+        kept: list[_Sentence] = []
+        changed = False
+        for sentence in _sentences(body):
+            reviewed = reviewed_sentence(
+                sentence.text, plan.stopped_medications, plan.heading_title(key), texts
+            )
+            for detail in reviewed.details:
+                gaps.append(CoverageGap(kind="ungrounded", section_key=key, detail=detail))
+            changed = changed or reviewed.text != sentence.text
+            if reviewed.text is not None:
+                sentence.text = reviewed.text
+                kept.append(sentence)
+        if changed:
+            sections[key] = (
+                _render(kept, line_count, emptied=_emptied(body, kept)) or _NOT_DISCUSSED
+            )
 
 
 def postprocess_sections(
@@ -6775,6 +6996,30 @@ def _stored_run(
         cap = _MAX_STORED_CITATION_LABELS
         stored = [*stored[: cap - 1], stored[-1]] if keep_last else stored[:cap]
     return f"[{', '.join(stored)}]" if stored else ""
+
+
+def _garbled_fact(
+    plan: NotePlanV1,
+    fact: CriticalFact,
+    texts: Mapping[str, list[str]],
+    home: str,
+    gaps: list[CoverageGap] | None,
+) -> bool:
+    """Whether the ledger line is garbled (``key_changes.reads_as_garbled``), raised in ``gaps`` if so."""
+    statement = (_ledger_statement(fact.fact_id, texts) or "").strip().rstrip(".")
+    if not statement or not reads_as_garbled(plan, fact.kind, statement):
+        return False
+    if gaps is not None:
+        labels = [_with_encounter(label, texts) for label in fact.citations if label in texts]
+        gaps.append(
+            CoverageGap(
+                kind="missing_fact",
+                fact_id=fact.fact_id,
+                section_key=home,
+                detail=garbled_fact_detail(fact.kind, statement, labels),
+            )
+        )
+    return True
 
 
 def _fact_sentence(
@@ -7054,6 +7299,8 @@ def _restore_today_lines(
                 citations=_labels_in(m.group("cites")),
             )
             home = _gap_section(plan, fact, list(wanted), {})
+            if home is not None and _garbled_fact(plan, fact, texts, home, gaps):
+                continue
             sentence = _fact_sentence(fact, texts, {}, _clinician_labels(plan))
             if home is not None and sentence is None:
                 # TASK-1096 P1 (OD-1) — a statement that is still speech is raised, not written.
@@ -7496,7 +7743,8 @@ def _restore_spoken_medication_starts(
             continue
         said = _start_clauses(own.strip())
         own = _restorable(said) or ""
-        if not own:
+        # TASK-1122 — ASR speech that reads as garbled is raised (``key_changes``), not written.
+        if not own or reads_as_garbled(plan, "dose_change", own):
             _unrestored(plan, gaps, home, [change.label], said)
             continue
         sentence = _spoken_third_person(plan, own, [change.label])
@@ -7699,6 +7947,9 @@ def restore_missing_facts(
                 continue
             if gap.section_key not in wanted or gap.fact_id in restored:
                 continue
+            # TASK-1122 — a ledger line ASR garbled is raised for the audio, never written as a dose.
+            if _garbled_fact(plan, facts[gap.fact_id], texts, gap.section_key, gaps):
+                continue
             sentence = _fact_sentence(facts[gap.fact_id], texts, changes, _clinician_labels(plan))
             if sentence is None:
                 continue
@@ -7831,8 +8082,24 @@ def settle_coverage(
     whose line it cited, an earlier reading it labelled: a gap the note had ``before`` the
     post-pass and no longer has ``after`` it. Every other gap stays as reported, and the post-pass's
     own flags are added."""
+    # TASK-1119 AC-7 — the stopped-drug gaps are the stored note's, and never lost: a removal's own gap
+    # stands even when no fact ledger lets the rest of the note be checked.
+    texts, _ = _source_texts(plan)
+    still = stopped_drug_gaps(plan, after, keys, texts)
     if coverage.status == "unchecked":
-        return coverage
+        stopped = [
+            gap
+            for gap in added
+            if is_stopped_drug_gap(gap)
+            or is_polarity_gap(gap)
+            or is_key_change_gap(gap)
+            or is_third_party_gap(gap)
+        ]
+        if not stopped and not still:
+            return coverage
+        kept = [gap for gap in coverage.gaps if not is_stopped_drug_gap(gap)]
+        # The rest of the note went unchecked, but these gaps stand: the report asks for a review.
+        return coverage.model_copy(update={"status": "gaps", "gaps": [*kept, *still, *stopped]})
 
     def _keys(sections: Mapping[str, str]) -> set[tuple[str, str | None, str | None]]:
         result = check_coverage(
@@ -7852,8 +8119,10 @@ def settle_coverage(
         *(
             g
             for g in coverage.gaps
-            if is_directive_leak_gap(g) or (g.kind, g.fact_id, g.section_key) not in closed
+            if (is_directive_leak_gap(g) or (g.kind, g.fact_id, g.section_key) not in closed)
+            and not is_stopped_drug_gap(g)
         ),
+        *still,
         *added,
     ]
     restored = {fact_id for kind, fact_id, _ in closed if kind == "missing_fact"}

@@ -105,6 +105,14 @@ STREAMING_SESSIONS_ACTIVE = Gauge(
     "Currently active streaming sessions",
 )
 
+# 1 while the streaming module (Redis client + SessionManager) is up, 0 while it is not
+# started or has been shut down. A pod can be ready and serve batch/residency traffic with
+# this at 0, so it is the signal an alert reads.
+STREAMING_MODULE_UP = Gauge(
+    "stt_streaming_module_up",
+    "1 when the streaming module is started, 0 when it is not",
+)
+
 STREAMING_SESSIONS_TOTAL = Counter(
     "stt_streaming_sessions_total",
     "Streaming sessions by lifecycle status: started, then one terminal status each",

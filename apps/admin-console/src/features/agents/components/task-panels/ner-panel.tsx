@@ -229,7 +229,7 @@ export function NerPanel(props: TaskTestPanelProps) {
                           <TableCell className="tabular-nums">
                             {entity.start}–{entity.end}
                           </TableCell>
-                          <TableCell>{entity.assertion ? ASSERTION_LABEL[entity.assertion] : '—'}</TableCell>
+                          <TableCell>{entity.assertion ? ASSERTION_LABEL[entity.assertion] : 'Not checked'}</TableCell>
                           <TableCell>{codes.length ? codes.map((code) => <div key={code}>{code}</div>) : '—'}</TableCell>
                           <TableCell>{entity.normalizedText || '—'}</TableCell>
                         </TableRow>

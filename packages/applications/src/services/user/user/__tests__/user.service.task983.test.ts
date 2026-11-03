@@ -42,7 +42,7 @@ const $transaction = vi.fn(async (work: (tx: unknown) => Promise<unknown>) => wo
 // `Role` is a SYSTEM shared-read model; the tier guard reads it through the
 // unscoped base client, exactly as `UserRoleAssignmentService` does.
 const roleFindUnique = vi.fn(async () => ({ name: 'DOCTOR' }));
-const mockDatabaseService = { baseClient: { $transaction, role: { findUnique: roleFindUnique } } };
+const mockDatabaseService = { baseClient: { $transaction, role: { findUnique: roleFindUnique, findMany: vi.fn(async () => []) } } };
 const mockUserProfileService = { upsertByUserId: vi.fn() };
 const mockCryptoService = { hash: vi.fn(async (pw: string) => `$2b$10$hashed::${pw}`), verify: vi.fn() };
 const mockAppSettings = { getValueWithDefault: vi.fn(<T>(_key: string, defaultValue: T): T => defaultValue) };

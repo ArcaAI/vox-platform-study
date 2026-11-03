@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import uuid
 
+from nlp.schemas.clinical_taxonomy import AssertionTaxonomy
 from nlp.schemas.common import AssertionStatus, Entity, TextPosition
 from nlp.services.assertion import NegExAssertionClassifier
 from tests.clinical_taxonomy_fixture import seeded_taxonomy
@@ -103,3 +104,74 @@ def test_classify_is_idempotent_and_batch():
     entities = [_entity("chest pain", full), _entity("asthma", full)]
     out = clf.classify(full, entities)
     assert [e.assertion for e in out] == [AssertionStatus.ABSENT, AssertionStatus.HISTORICAL]
+
+
+# --- TASK-1123: scope terminators and question/answer turns. Terminators, answer phrases and the
+# unanswered status all come from the row; AC numbers refer to the ticket.
+
+
+def test_ac4_denied_symptoms_are_absent():
+    assert _classify("Patient: No, no wounds.", "wounds") == AssertionStatus.ABSENT
+    assert _classify("Patient: No lumps.", "lumps") == AssertionStatus.ABSENT
+    assert _classify("Patient: no palpitations.", "palpitations") == AssertionStatus.ABSENT
+
+
+def test_ac6_clause_break_ends_negation():
+    full = "No fever but a cough"
+    assert _classify(full, "cough") != AssertionStatus.ABSENT
+    assert _classify(full, "fever") == AssertionStatus.ABSENT
+
+
+def test_ac12_denied_drugs_in_a_question_take_the_answer():
+    full = "Doctor: Any aspirin, ibuprofen, diclofenac, any blood thinner?\nPatient: No, doctor."
+    for drug in ("aspirin", "ibuprofen", "diclofenac", "blood thinner"):
+        assert _classify(full, drug) == AssertionStatus.ABSENT, drug
+
+
+def test_ac12_stopped_drug_is_historical():
+    full = "Doctor: Glimepiride?\nPatient: Stopped in July. Not taking."
+    assert _classify(full, "Glimepiride") == AssertionStatus.HISTORICAL
+
+
+def test_ac12_a_question_answered_yes_stays_present():
+    # The other direction: the answer rule must not erase what the patient affirms.
+    full = "Doctor: Any fever?\nPatient: Yes, for two days."
+    assert _classify(full, "fever") == AssertionStatus.PRESENT
+
+
+def test_ac12_the_answer_echoing_the_mention_decides_for_that_mention():
+    # "Sometimes giddy ... but no headache": the headache echo is denied, the giddy one is not.
+    full = "Doctor: Headache, giddiness?\nPatient: Sometimes giddiness, but no headache."
+    assert _classify(full, "Headache") == AssertionStatus.ABSENT
+    assert _classify(full, "giddiness") == AssertionStatus.PRESENT
+
+
+def test_ac13_question_mark_ends_scope():
+    assert _classify("No fever? Cough for a week.", "Cough") != AssertionStatus.ABSENT
+
+
+def test_ac13_unanswered_question_is_not_present():
+    assert _classify("Doctor: Any fever?", "fever") != AssertionStatus.PRESENT
+    full = "Doctor: Any fever?\nDoctor: Please lie down."
+    assert _classify(full, "fever") != AssertionStatus.PRESENT
+
+
+def test_ac13_scope_terminators_come_from_the_row():
+    # Same text, a lexicon with no terminators: today's behaviour, no code literal.
+    taxonomy = AssertionTaxonomy(triggers={"ABSENT": ["no"]})
+    clf = NegExAssertionClassifier.from_taxonomy(taxonomy)
+    full = "No fever but a cough? Yes."
+    [entity] = clf.classify(full, [_entity("cough", full)])
+    assert entity.assertion == AssertionStatus.ABSENT
+    taxonomy = AssertionTaxonomy(triggers={"ABSENT": ["no"]}, terminators=["but"])
+    clf = NegExAssertionClassifier.from_taxonomy(taxonomy)
+    [entity] = clf.classify(full, [_entity("cough", full)])
+    assert entity.assertion == AssertionStatus.PRESENT
+
+
+def test_terminator_punctuation_does_not_need_word_boundaries():
+    taxonomy = AssertionTaxonomy(triggers={"ABSENT": ["no"]}, terminators=["?"])
+    clf = NegExAssertionClassifier.from_taxonomy(taxonomy)
+    full = "No fever? Cough for a week."
+    [entity] = clf.classify(full, [_entity("Cough", full)])
+    assert entity.assertion == AssertionStatus.PRESENT

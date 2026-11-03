@@ -19,6 +19,12 @@ import { TENANTLESS, TenantlessReason, internalServiceHeaders, resolveInternalAc
 import { languageResolutionFromWire, type LanguageResolution } from '../../../common/language';
 import { STT_GATEWAY_DEFAULTS, STT_SESSION_CREATE_TIMEOUT_MS_KEY } from '../../settings-registry/descriptors/stt-gateway.descriptors';
 import { IStreamingSessionService } from './IStreamingSessionService';
+import {
+  isSttStreamingDraining,
+  isSttStreamingUnavailable,
+  SttStreamingDrainingException,
+  SttStreamingUnavailableException,
+} from './stt-streaming-unavailable';
 // TASK-985 D8 §1.5 item 4 / §8 N-5 — a teardown that emits no ledger row must be COUNTED, not
 // merely absent. Before this, the M-23 ledger loss required a code read to find.
 import { sttStreamTeardownSummaryMissingTotal } from './stt-gateway.metrics';
@@ -469,8 +475,24 @@ export class StreamingSessionService implements IStreamingSessionService {
       // never existed.
       await this.providerCapacity?.releaseStreamSlot(dto.sessionId);
 
-      // 503 = at capacity → return null (not an error)
       if (error?.response?.status === 503) {
+        // STT's streaming module is not started (it is retrying). Not a capacity answer: say so,
+        // here and to the caller, rather than let the controller report "at capacity".
+        if (isSttStreamingUnavailable(error.response?.data?.detail)) {
+          this.logger.warn({
+            message: 'STT streaming module not started',
+            sessionId: dto.sessionId,
+          });
+          throw new SttStreamingUnavailableException();
+        }
+
+        // Draining is its own answer: a retry reaches another worker, and nothing is full.
+        if (isSttStreamingDraining(error.response?.data?.detail)) {
+          this.logger.warn({ message: 'STT streaming worker draining', sessionId: dto.sessionId });
+          throw new SttStreamingDrainingException();
+        }
+
+        // Any other 503 (at capacity, an older STT) → return null (not an error)
         this.logger.warn({
           message: 'STT streaming at capacity',
           sessionId: dto.sessionId,

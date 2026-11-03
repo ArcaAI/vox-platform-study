@@ -14,6 +14,8 @@ export interface LiveRunOutcome {
   status: 'COMPLETED' | 'FAILED' | 'CANCELLED';
   /** The run's final output (`GET agents/:slug/runs/:runId/result`), `null` when it has none. */
   output: unknown;
+  /** Why a FAILED run failed: the gateway's fixed code and message (`GET agents/:slug/runs/:runId`, or the trace's `run.failed`). */
+  error?: { code: string; message: string };
 }
 
 export interface TaskTestPanelProps {

@@ -21,7 +21,7 @@
  * dataclass defaults (one source of truth per default).
  */
 
-import type { AiModelAsrProfileDecoding, AiModelAsrProfileQuantization } from './asr-model-profile.js';
+import type { AiModelAsrCriticalTermFlags, AiModelAsrProfileDecoding, AiModelAsrProfileQuantization } from './asr-model-profile.js';
 import type { ResolvedAgent } from './agent.js';
 
 export const RESOLVED_ASR_SPEC_SCHEMA_VERSION = 1 as const;
@@ -93,6 +93,8 @@ export interface AsrSpecModelMetadata {
   batchDeadlineMarginSec?: number;
   /** BUG-088 OD-1 — the endpoint speaks the OpenAI Realtime WebSocket. Absent = REST-only (OD-2). */
   supportsRealtime?: boolean;
+  /** TASK-1124 — the row's rules for marking suspect numbers, doses and script runs. Absent = no flags. */
+  criticalTermFlags?: AiModelAsrCriticalTermFlags;
 }
 
 /** One resolved registry row — the fields `apps/stt`'s `AiModelConfig` consumes. */

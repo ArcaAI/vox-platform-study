@@ -198,10 +198,8 @@ class TestGatewayStreamingWorkflowE2E:
         assert (
             response.status_code == 503
         ), f"Expected 503 when streaming not initialized, got {response.status_code}"
-        detail = response.json().get("detail", "")
-        assert (
-            "not initialized" in detail.lower()
-        ), f"Expected 'not initialized' in detail, got: {detail!r}"
+        detail = response.json().get("detail", {})
+        assert detail["type"] == "streaming-module-unavailable", f"Unexpected detail: {detail!r}"
 
     async def test_get_nonexistent_session_returns_503_or_404(self, configured_app):
         """GET on a random session ID must be 404 (initialized) or 503 (not)."""

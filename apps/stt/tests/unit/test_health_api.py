@@ -196,11 +196,24 @@ class TestMinioHealthCheck:
 # These tests should be covered in integration tests with actual Redis.
 
 
+@pytest.fixture
+def streaming_started():
+    """TASK-1126 — readiness needs the streaming module to have started once."""
+    from stt.streaming._runtime import clear_runtime, set_session_manager
+
+    clear_runtime()
+    mgr = MagicMock()
+    mgr.is_draining = False
+    set_session_manager(mgr)
+    yield mgr
+    clear_runtime()
+
+
 class TestReadinessCheck:
     """Tests for readiness check endpoint."""
 
     @pytest.mark.asyncio
-    async def test_readiness_all_healthy(self):
+    async def test_readiness_all_healthy(self, streaming_started):
         """Test readiness when all components healthy returns simple healthy dict."""
         with (
             patch("stt.health.api.routes._check_minio") as mock_minio,
@@ -235,7 +248,7 @@ class TestReadinessCheck:
             assert result.status_code == 503
 
     @pytest.mark.asyncio
-    async def test_readiness_all_healthy_no_degraded_check(self):
+    async def test_readiness_all_healthy_no_degraded_check(self, streaming_started):
         """Test readiness returns healthy when no components are unhealthy."""
         with (
             patch("stt.health.api.routes._check_minio") as mock_minio,

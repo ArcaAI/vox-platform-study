@@ -141,7 +141,9 @@ describe('B-1: Summary generation with extended options', () => {
   });
 
   describe('generateSummary with new params', () => {
-    it('maps `transcript` → `transcription` in the async request body', async () => {
+    // TASK-1127: the gateway refuses `transcription` (400 SUMMARY_TRANSCRIPTION_NOT_ACCEPTED), so it is never sent.
+    it('does not send `transcript`: the body stays empty and the drop is warned', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const { result } = renderHook(() => useArca());
 
       await act(async () => {
@@ -150,9 +152,8 @@ describe('B-1: Summary generation with extended options', () => {
         });
       });
 
-      expect(mockPost).toHaveBeenCalledWith(SUMMARY_ENDPOINTS.GENERATE_ASYNC('c-001'), {
-        transcription: 'Doctor: Hello patient. Patient: I have a headache.',
-      });
+      expect(mockPost).toHaveBeenCalledWith(SUMMARY_ENDPOINTS.GENERATE_ASYNC('c-001'), {});
+      warn.mockRestore();
     });
 
     it('maps `promptTemplateId` → `template`', async () => {
@@ -197,7 +198,6 @@ describe('B-1: Summary generation with extended options', () => {
       expect(mockPost).toHaveBeenCalledWith(SUMMARY_ENDPOINTS.GENERATE_ASYNC('c-001'), {
         dnaStyleId: 'dna-1',
         includeNER: true,
-        transcription: 'Transcript text',
         template: 'pt-1',
       });
       expect(resolved).toEqual(summaryResp);
@@ -225,7 +225,7 @@ describe('B-1: Summary generation with extended options', () => {
   });
 
   describe('generateSummaryAsync with new params', () => {
-    it('maps/drops transcript, promptTemplateId, departmentId per the route DTO', async () => {
+    it('maps promptTemplateId; drops transcript and departmentId per the route DTO', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {});
       const { result } = renderHook(() => useArca());
 
@@ -242,7 +242,6 @@ describe('B-1: Summary generation with extended options', () => {
       expect(mockPost).toHaveBeenCalledWith(SUMMARY_ENDPOINTS.GENERATE_ASYNC('c-001'), {
         dnaStyleId: 'dna-1',
         includeNER: true,
-        transcription: 'Async transcript',
         template: 'pt-async',
       });
     });

@@ -1,5 +1,6 @@
 """Pipeline DTOs and data structures."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
@@ -918,6 +919,8 @@ class PostprocessingConfig:
     dual_capture: DualCaptureConfig = field(default_factory=DualCaptureConfig)
     segment_merge: SegmentMergeConfig = field(default_factory=SegmentMergeConfig)
     lexicon: LexiconConfig = field(default_factory=LexiconConfig)
+    #: The ASR row's `criticalTermFlags`, as the row wrote them. `None` = no flags.
+    critical_term_flags: Mapping[str, Any] | None = None
 
 
 # Valid values for streaming.commit_policy.

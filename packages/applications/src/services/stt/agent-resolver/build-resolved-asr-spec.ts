@@ -208,6 +208,7 @@ function specModelMetadata(profile: AiModelAsrProfile, partialWindowSecOverride?
   if (profile.batchPollMaxIntervalSec !== undefined) out.batchPollMaxIntervalSec = profile.batchPollMaxIntervalSec;
   if (profile.batchDeadlineMarginSec !== undefined) out.batchDeadlineMarginSec = profile.batchDeadlineMarginSec;
   if (profile.supportsRealtime !== undefined) out.supportsRealtime = profile.supportsRealtime;
+  if (profile.criticalTermFlags) out.criticalTermFlags = profile.criticalTermFlags;
   return Object.keys(out).length > 0 ? out : undefined;
 }
 

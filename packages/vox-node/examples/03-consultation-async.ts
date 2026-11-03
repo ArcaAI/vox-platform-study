@@ -33,9 +33,14 @@ async function main(): Promise<void> {
   });
   const consultationId = requireEnv('HOPE_CONSULTATION_ID');
 
-  const { jobId } = await hope.consultations.summaries.generateAsync(consultationId, {
-    transcription: 'Patient reports a three-day headache, no fever, no visual disturbance.',
+  // The note is built from what the consultation already holds; the request body takes no transcript
+  // text (a `transcription` field is a 400). Add the encounter text as a TRANSCRIPT context item first.
+  await hope.consultations.addContext(consultationId, {
+    type: 'TRANSCRIPT',
+    kindKey: 'transcript',
+    content: 'Patient reports a three-day headache, no fever, no visual disturbance.',
   });
+  const { jobId } = await hope.consultations.summaries.generateAsync(consultationId);
   console.log('submitted job:', jobId);
 
   const job = await hope.jobs.waitFor(jobId, { pollIntervalMs: 2000 });

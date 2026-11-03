@@ -57,6 +57,138 @@ export const NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_MAX = 3600;
 /** Read by the fact-ledger producer (`FACT_LEDGER_CHUNK_INPUT_TOKENS_KEY`); declared here with its siblings. */
 export const NOTE_LEDGER_CHUNK_INPUT_TOKENS_KEY = 'consultation.note.ledger.chunkInputTokens';
 
+/**
+ * TASK-1124 AC-8 — the words the side check reads (`services/note_plan/critical_term_flags.py`).
+ * Configuration, so no row means no check. It flags a note line and never changes it.
+ */
+export const NOTE_LATERALITY_FLAGS_KEY = 'consultation.note.lateralityFlags';
+
+export interface NoteLateralityVocabulary {
+  leftTerms: string[];
+  rightTerms: string[];
+  bodyPartTerms: string[];
+  /** Words allowed between a side and its body part. */
+  maxGapTokens: number;
+}
+
+const LATERALITY_MAX_GAP_TOKENS = 5;
+
+export function lateralityVocabularyProblem(value: unknown): string | undefined {
+  if (value === null || value === undefined) return undefined;
+  if (typeof value !== 'object' || Array.isArray(value)) return 'Laterality vocabulary must be an object';
+  const vocabulary = value as Record<string, unknown>;
+  for (const key of ['leftTerms', 'rightTerms', 'bodyPartTerms']) {
+    const terms = vocabulary[key];
+    if (!Array.isArray(terms) || terms.length === 0 || !terms.every((term) => typeof term === 'string' && term.trim().length > 0)) {
+      return `Laterality vocabulary ${key} must be a non-empty list of words`;
+    }
+  }
+  const gap = vocabulary.maxGapTokens;
+  if (typeof gap !== 'number' || !Number.isInteger(gap) || gap < 0 || gap > LATERALITY_MAX_GAP_TOKENS) {
+    return `Laterality vocabulary maxGapTokens must be a whole number from 0 to ${LATERALITY_MAX_GAP_TOKENS}`;
+  }
+  return undefined;
+}
+
+export const NOTE_CLINICAL_GUARDS_KEY = 'consultation.note.clinicalGuards';
+
+/**
+ * The domain words and thresholds of the note's clinical guards. Tenant → SYSTEM → the default below, as
+ * one value. `null`, or a read that fails, leaves the guards with nothing to read: they keep the note's text
+ * and remove nothing. The function words of each reader's grammar stay in its code.
+ */
+export interface NoteClinicalGuards {
+  /** `medication-status.ts`, the register of stopped drugs. */
+  medication: { notADrugWords: string[]; stopWords: string[] };
+  /** `third_party.py`, another person's illness. */
+  thirdParty: { relatives: string[]; nonRelatives: string[]; namedConditions: string[] };
+  /** `denial_polarity.py`, a finding the transcript denies. */
+  denial: {
+    negationWords: string[];
+    scopedAfterWords: string[];
+    statedLeadWords: string[];
+    lessWords: string[];
+    moreWords: string[];
+    /** How far after a spoken list its answer can sit, in words. */
+    answerSpanWords: number;
+    /** A run shorter than this is a phrase, not a list to ask about. */
+    listMinWords: number;
+  };
+  /** `key_changes.py`, how alike a note's word and a transcript's must be to name one thing. 0 to 1. */
+  keyChanges: { sameNameRatio: number };
+}
+
+const words = (text: string): string[] => text.trim().split(/\s+/);
+
+export const NOTE_CLINICAL_GUARDS_DEFAULT: NoteClinicalGuards = {
+  medication: {
+    notADrugWords: words(`
+      from with dose doses dosage about around total only daily then than once twice take takes taking took given give start started starting
+      increase increased increasing reduce reduced reducing decrease decreased continue continued continuing stop stopped each every plus also
+      into upto over under least most more less night morning evening bedtime tablet tablets capsule capsules injection units unit approximately
+      nearly just same current currently dosed back down high low further additional extra maximum minimum usual regular oral intravenous topical
+      advised added adding after before when while this that these those weight salt sugar water fluid fluids glucose day days week weeks month months year years`),
+    stopWords: words(`
+      stop stops stopped stopping discontinue discontinues discontinued discontinuing withdraw withdraws withdrawn withdrew withdrawing
+      cease ceases ceased ceasing hold holds held holding off`),
+  },
+  thirdParty: {
+    relatives: words(`
+      mother father parent brother sister sibling son daughter child children aunt aunty uncle cousin nephew niece grandmother grandfather
+      grandparent grandson granddaughter maternal paternal wife husband spouse relative amma achan chettan chechi aniyan aniyathi`),
+    nonRelatives: words(`
+      neighbour neighbor friend colleague coworker co-worker workmate roommate room-mate flatmate housemate landlord landlady classmate
+      acquaintance boss ayalkkaran ayalkari koottukaran suhruthu`),
+    namedConditions: words(`
+      diabetes diabetic tuberculosis tb hepatitis hiv aids cancer malaria dengue typhoid covid influenza measles chickenpox leprosy asthma
+      hypertension stroke jaundice nipah cholera pneumonia scabies`),
+  },
+  denial: {
+    negationWords: words(`no not never without denies denied deny nil nor don't didn't cannot`),
+    scopedAfterWords: words(
+      `at on during when while after with in since now today currently anymore nowadays these right presently before until for`,
+    ),
+    statedLeadWords: words(`yes only just little some mild slight bit occasional still`),
+    lessWords: words(`loss lost reduced decreased less`),
+    moreWords: words(`gain gained increased more`),
+    answerSpanWords: 14,
+    listMinWords: 3,
+  },
+  keyChanges: { sameNameRatio: 0.84 },
+};
+
+const CLINICAL_GUARD_LISTS: ReadonlyArray<[keyof NoteClinicalGuards, readonly string[]]> = [
+  ['medication', ['notADrugWords', 'stopWords']],
+  ['thirdParty', ['relatives', 'nonRelatives', 'namedConditions']],
+  ['denial', ['negationWords', 'scopedAfterWords', 'statedLeadWords', 'lessWords', 'moreWords']],
+];
+
+export function clinicalGuardsProblem(value: unknown): string | undefined {
+  if (value === null || value === undefined) return undefined;
+  if (typeof value !== 'object' || Array.isArray(value)) return 'Clinical guard words must be an object';
+  const guards = value as Record<string, Record<string, unknown> | undefined>;
+  for (const [group, lists] of CLINICAL_GUARD_LISTS) {
+    for (const list of lists) {
+      const terms = guards[group]?.[list];
+      if (!Array.isArray(terms) || terms.length === 0 || !terms.every((term) => typeof term === 'string' && term.trim().length > 0)) {
+        return `Clinical guard words ${group}.${list} must be a non-empty list of words`;
+      }
+    }
+  }
+  const { answerSpanWords, listMinWords } = guards.denial as Record<string, unknown>;
+  for (const [name, count] of [
+    ['answerSpanWords', answerSpanWords],
+    ['listMinWords', listMinWords],
+  ] as const) {
+    if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > 100) {
+      return `Clinical guard words denial.${name} must be a whole number from 1 to 100`;
+    }
+  }
+  const ratio = guards.keyChanges?.sameNameRatio;
+  if (typeof ratio !== 'number' || ratio <= 0 || ratio > 1) return 'Clinical guard words keyChanges.sameNameRatio must be above 0 and at most 1';
+  return undefined;
+}
+
 /** The values the composer falls back to, one per key — the descriptor defaults below. */
 export const NOTE_COMPOSITION_DEFAULTS = {
   singlePassRatio: 0.6,
@@ -172,6 +304,30 @@ export const CONSULTATION_NOTE_COMPOSITION_SETTINGS: SettingDescriptor[] = [
       'Repair calls the harness may make for sections the coverage check found incomplete before the note goes to review with its gaps listed. 0 or 1; default 1.',
     default: NOTE_COMPOSITION_DEFAULTS.repairPasses,
     validate: intBetween('Coverage repair passes', 0, 1),
+  },
+  {
+    ...PLATFORM,
+    maxScope: 'tenant',
+    globalOnly: false,
+    key: NOTE_LATERALITY_FLAGS_KEY,
+    dataType: 'json',
+    label: 'Note side check: vocabulary',
+    description:
+      'The words the note side check reads: leftTerms, rightTerms, bodyPartTerms and maxGapTokens. It flags a note line whose side contradicts the transcript segments it cites, and never changes the note. Unset, the check is off.',
+    default: null,
+    validate: lateralityVocabularyProblem,
+  },
+  {
+    ...PLATFORM,
+    maxScope: 'tenant',
+    globalOnly: false,
+    key: NOTE_CLINICAL_GUARDS_KEY,
+    dataType: 'json',
+    label: 'Note clinical guards: words and thresholds',
+    description:
+      "The domain words the note's clinical guards read: what stops a drug, who is not a relative, which conditions are named, what denies a finding, and how alike two drug names must be. A tenant's value replaces the platform's as a whole. Set to null, the guards remove nothing from a note.",
+    default: NOTE_CLINICAL_GUARDS_DEFAULT,
+    validate: clinicalGuardsProblem,
   },
   {
     ...PLATFORM,

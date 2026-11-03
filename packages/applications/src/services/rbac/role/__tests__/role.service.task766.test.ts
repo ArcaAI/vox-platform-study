@@ -84,7 +84,7 @@ function makeMocks(user: typeof SUPER_ADMIN_USER = TENANT_ADMIN_USER, tenantId: 
     policyRepo: { findById: vi.fn().mockResolvedValue({ id: 'policy-1', name: 'team-policy', isProtected: false }) },
     userRepo: { findById: vi.fn().mockResolvedValue({ id: user.id, password: 'stored-hash' }) },
     crypto: { verify: vi.fn().mockResolvedValue(true) },
-    engine: { invalidateRole: vi.fn().mockResolvedValue(undefined) },
+    engine: { invalidateRole: vi.fn().mockResolvedValue(undefined), rolesReachingPlatformOnlyPolicy: vi.fn(async () => new Set<string>()) },
   };
 }
 

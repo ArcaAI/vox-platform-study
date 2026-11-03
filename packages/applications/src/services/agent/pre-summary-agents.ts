@@ -1,6 +1,20 @@
 import { StringDecoder } from 'node:string_decoder';
 import { Transform, type Readable } from 'node:stream';
-import { guardLine, missingAllergiesTail, recordedAllergies, type PriorRecord } from '../consultation/summary/pre-summary-allergy-guard';
+import {
+  guardLine,
+  guardPreSummaryAllergies,
+  missingAllergiesTail,
+  recordedAllergies,
+  type PriorRecord,
+} from '../consultation/summary/pre-summary-allergy-guard';
+import {
+  guardPreSummaryRecords,
+  markStoppedLine,
+  preSummaryToday,
+  preSummaryWarningsTail,
+  stoppedMedicationsFromRecords,
+} from '../consultation/summary/pre-summary-stopped-medications';
+import type { MedicationStatusVocabulary } from '../consultation/note-composition/medication-status';
 
 /**
  * TASK-1079 r15 (lane K2) — the agents whose business-plane output is a PRE-SUMMARY, and so carries
@@ -37,6 +51,21 @@ export function preSummaryRecordsFromInput(input: Record<string, unknown>): Prio
     }
   }
   return records;
+}
+
+/** The blocking path: the allergies, then the stopped drugs and the warning lines (TASK-1122). */
+export function guardAgentPreSummary(
+  text: string,
+  records: readonly PriorRecord[],
+  vocabulary: MedicationStatusVocabulary | null | undefined,
+): string {
+  return guardPreSummaryRecords(
+    guardPreSummaryAllergies(text, records),
+    records,
+    records.map((record) => record.text ?? ''),
+    preSummaryToday(),
+    vocabulary,
+  );
 }
 
 const FRAME_END = /\r?\n\r?\n/;
@@ -89,10 +118,22 @@ function chunkFrame(template: string, content: string, keepId: boolean): string 
  * wire shape is unchanged; a released chunk re-uses the `event:` line of the frame that completed it, and
  * its `id:` line only for the FIRST chunk released from that frame — every later one (and the allergy
  * append) carries no `id:`, so no SSE id is ever repeated (TASK-1092 P1).
+ *
+ * TASK-1122 — a stopped drug is marked by the same per-line release (`markStoppedLine`), so a line is never
+ * shown unmarked. `warnings` adds the AC-15 warning lines ahead of the terminal frame; with nothing to mark
+ * and that option, frames pass through unchanged, word by word, while the text is read for the warning.
  */
-export function guardPreSummaryStream(upstream: Readable, records: readonly PriorRecord[]): Readable {
+export function guardPreSummaryStream(
+  upstream: Readable,
+  records: readonly PriorRecord[],
+  options: { warnings?: boolean; vocabulary?: MedicationStatusVocabulary | null } = {},
+): Readable {
   const allergies = recordedAllergies(records);
-  if (allergies.length === 0) return upstream;
+  const stopped = stoppedMedicationsFromRecords(records, preSummaryToday(), options.vocabulary);
+  const inputs = records.map((record) => record.text ?? '');
+  const passThrough = allergies.length === 0 && stopped.length === 0;
+  if (passThrough && !options.warnings) return upstream;
+  const guardOf = (line: string): string => markStoppedLine(guardLine(line, allergies), stopped);
 
   const decoder = new StringDecoder('utf8');
   let tail = '';
@@ -124,10 +165,11 @@ export function guardPreSummaryStream(upstream: Readable, records: readonly Prio
   const finish = (push: (data: string) => void): void => {
     if (finished || template === null) return;
     finished = true;
-    if (partial) release(push, guardLine(partial, allergies));
+    if (partial) release(push, guardOf(partial));
     partial = '';
     const append = missingAllergiesTail(guarded, allergies);
-    if (append !== null) push(synthesize(append));
+    const warnings = options.warnings ? preSummaryWarningsTail(guarded, inputs) : null;
+    if (append !== null || warnings !== null) push(synthesize(`${append ?? ''}${warnings ?? ''}`));
     else if (heldWhitespace) push(synthesize(heldWhitespace));
     heldWhitespace = '';
   };
@@ -144,12 +186,17 @@ export function guardPreSummaryStream(upstream: Readable, records: readonly Prio
         // Text after the generation ended is dropped, as before: it could only reach the client unguarded.
         if (finished) continue;
         template = frame;
+        if (passThrough) {
+          guarded += event.content;
+          push(frame);
+          continue;
+        }
         idUnspent = true;
         partial += event.content;
         for (let newline = partial.indexOf('\n'); newline >= 0; newline = partial.indexOf('\n')) {
           const line = partial.slice(0, newline);
           partial = partial.slice(newline + 1);
-          release(push, `${guardLine(line, allergies)}\n`);
+          release(push, `${guardOf(line)}\n`);
         }
         continue;
       }

@@ -49,9 +49,8 @@ const mockApiKeyRepository = {
 
 // UserRoleAssignment repository is required for the
 // `assertUserBelongsToTenant` guard run during `create`.
-const mockUserRoleAssignmentRepository = {
-  findFirst: vi.fn(),
-};
+// TASK-1138 — `rotateKey` and a widening `update` now ask whether the key's user holds SUPER_ADMIN.
+const mockUserRoleAssignmentRepository = { findFirst: vi.fn(), hasEnabledSuperAdminAssignmentUnscoped: vi.fn(async () => false) };
 
 // Membership guard now also reads the UserDepartment join
 // table and the User table (service-account exemption).

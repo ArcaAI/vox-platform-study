@@ -93,7 +93,7 @@ describe('Today’s Recorded Facts — one line per drug, a remark about it kept
     expect(block).toBe(
       [
         "## Today's Recorded Facts",
-        "From this visit's transcript, compiled by code (not the AI) — verify before signing.",
+        "Listed by code from a model's extraction of this visit's transcript — verify before signing.",
         // TASK-1077 item 3 — encounter 3's lines, then what only encounter 1 stated, apart.
         'Medications:',
         '- increasing Metformin to 1000mg/d/ -twice daily [S63 E3, S67 E3] — note: Patient sometimes forgets the evening Metformin dose. [S14 E1, S38 E1] — previously: Continue Metformin 500mg twice daily. [S20 E1, S43 E1]',

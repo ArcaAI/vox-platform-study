@@ -1,0 +1,290 @@
+{
+ "runs": 11,
+ "encounters": 17,
+ "finals": 3933,
+ "finalsFlagged": 1111,
+ "byKind": {
+  "script_run": 1125,
+  "repeated_number": 6,
+  "quantity_out_of_band": 5,
+  "dose_missing_unit": 2
+ },
+ "finalsWithNonLatin": 1101,
+ "finalsMeetingTripwire": 94,
+ "scriptNoticesInFrames": 0,
+ "numberFlags": 13,
+ "numberFlagsWhoseValuesAreAllInScript": 4,
+ "numberTokensAbsentFromScript": 194,
+ "ofThoseFlagged": 14,
+ "numberTokensInScript": 357,
+ "ofThoseFlaggedInScript": 8,
+ "namedAsrCritical": [
+  {
+   "dept": "HEME",
+   "note": "S1-E1",
+   "quote": "The new iron tablets.",
+   "flags": []
+  },
+  {
+   "dept": "HEME",
+   "note": "S2-E1",
+   "quote": "New bruises have coming and the old ones turned and yellow and are fading.",
+   "flags": []
+  },
+  {
+   "dept": "ORTH",
+   "note": "S2-E1",
+   "quote": "Sometimes fever .",
+   "flags": []
+  },
+  {
+   "dept": "ORTH",
+   "note": "S2-E2",
+   "quote": "Continue Diclofenac 1 .",
+   "flags": [
+    [
+     "dose_missing_unit",
+     "Diclofenac 1"
+    ]
+   ]
+  },
+  {
+   "dept": "BREN",
+   "note": "S1-E1",
+   "quote": "New allergies .",
+   "flags": []
+  },
+  {
+   "dept": "DIET",
+   "note": "S1-E1",
+   "quote": "Set a glipid 10 after.",
+   "flags": []
+  },
+  {
+   "dept": "NEPH",
+   "note": "S1-E1",
+   "quote": "2 Linoglobulin 10-5 Sodean Bicarbonate S1,2,3 times at West starting at night.",
+   "flags": []
+  },
+  {
+   "dept": "RHEUM",
+   "note": "S1-E1",
+   "quote": "Blood insulin 2ml mouth on the other side no .",
+   "flags": []
+  },
+  {
+   "dept": "SONC",
+   "note": "S1-E1",
+   "quote": "Levothyroxine 16, 15, 15, 15 20 micro the program before break",
+   "flags": [
+    [
+     "dose_missing_unit",
+     "Levothyroxine 16"
+    ],
+    [
+     "repeated_number",
+     "15, 15, 15"
+    ]
+   ]
+  },
+  {
+   "dept": "SURG",
+   "note": "S1-E1",
+   "quote": "Pain for the last 2 weeks .",
+   "flags": []
+  }
+ ],
+ "namedAsrCriticalFlagged": 2,
+ "fromFindingF23": [
+  {
+   "text": "abouts 366kg",
+   "flags": [
+    [
+     "quantity_out_of_band",
+     "366kg"
+    ]
+   ]
+  },
+  {
+   "text": "Vitamin D6 000 IU weekly 5 more doses",
+   "flags": [
+    [
+     "fragmented_number",
+     "6 000"
+    ],
+    [
+     "quantity_out_of_band",
+     "000 IU"
+    ]
+   ]
+  },
+  {
+   "text": "Weight 75 4",
+   "flags": [
+    [
+     "fragmented_number",
+     "75 4"
+    ]
+   ]
+  },
+  {
+   "text": "plan stop ലൻസ്റ്റെലാക്സ്റ്റെ takes 6 50mg, 650, 650",
+   "flags": [
+    [
+     "script_run",
+     "ലൻസ്റ്റെലാക്സ്റ്റെ"
+    ]
+   ]
+  }
+ ],
+ "lateralityConflicts": [],
+ "examples": {
+  "script_run": [
+   "ട്ട്",
+   "ൽ ക്രഷ്യം",
+   "ന്റെ",
+   "ന്റെ വർഷൻ ഇൻ ദ സെം യൂണി ആസ് ഡോക്ടെ",
+   "ഡർ ജീക്കബ്",
+   "ലേക്കാരം",
+   "ന്റെ ഡ്റെ വാലോയിങ്",
+   "ങ",
+   "ഹല്ലേക്ക",
+   "ന്റെ",
+   "ത്തരാസ്",
+   "ലേക്ക് വേണ്ടിയില്ല"
+  ],
+  "repeated_number": [
+   "68, 68, 68",
+   "366kg. 366kg. 366kg",
+   "40, 40, 40",
+   "150, 150, 150",
+   "15, 15, 15",
+   "24, 24, 24"
+  ],
+  "quantity_out_of_band": [
+   "366kg",
+   "366kg",
+   "366kg",
+   "000kg",
+   "000 IU"
+  ],
+  "dose_missing_unit": [
+   "Amlodipine 10",
+   "Diclofenac 1"
+  ]
+ },
+ "perEncounter": [
+  {
+   "run": "ui-BREN-1793608226975",
+   "encounter": "S1-E1",
+   "finals": 304,
+   "finalsFlagged": 113
+  },
+  {
+   "run": "ui-DERM-1793608226978",
+   "encounter": "S1-E1",
+   "finals": 246,
+   "finalsFlagged": 66
+  },
+  {
+   "run": "ui-DIET-1793608226976",
+   "encounter": "S1-E1",
+   "finals": 306,
+   "finalsFlagged": 89
+  },
+  {
+   "run": "ui-GEN-1793606240866",
+   "encounter": "S1-E1",
+   "finals": 298,
+   "finalsFlagged": 79
+  },
+  {
+   "run": "ui-GEN-1793606240866",
+   "encounter": "S2-E1",
+   "finals": 120,
+   "finalsFlagged": 33
+  },
+  {
+   "run": "ui-GEN-1793606240866",
+   "encounter": "S2-E2",
+   "finals": 92,
+   "finalsFlagged": 37
+  },
+  {
+   "run": "ui-HEME-1793607205574",
+   "encounter": "S1-E1",
+   "finals": 310,
+   "finalsFlagged": 75
+  },
+  {
+   "run": "ui-HEME-1793607205574",
+   "encounter": "S2-E1",
+   "finals": 154,
+   "finalsFlagged": 47
+  },
+  {
+   "run": "ui-HEME-1793607205574",
+   "encounter": "S2-E2",
+   "finals": 152,
+   "finalsFlagged": 53
+  },
+  {
+   "run": "ui-NEPH-1793608765920",
+   "encounter": "S1-E1",
+   "finals": 244,
+   "finalsFlagged": 70
+  },
+  {
+   "run": "ui-NEUR-1793608765921",
+   "encounter": "S1-E1",
+   "finals": 259,
+   "finalsFlagged": 69
+  },
+  {
+   "run": "ui-ORTH-1793607205574",
+   "encounter": "S1-E1",
+   "finals": 284,
+   "finalsFlagged": 78
+  },
+  {
+   "run": "ui-ORTH-1793607205574",
+   "encounter": "S2-E1",
+   "finals": 150,
+   "finalsFlagged": 26
+  },
+  {
+   "run": "ui-ORTH-1793607205574",
+   "encounter": "S2-E2",
+   "finals": 157,
+   "finalsFlagged": 48
+  },
+  {
+   "run": "ui-RHEUM-1793608765920",
+   "encounter": "S1-E1",
+   "finals": 255,
+   "finalsFlagged": 62
+  },
+  {
+   "run": "ui-SONC-1793609298196",
+   "encounter": "S1-E1",
+   "finals": 314,
+   "finalsFlagged": 77
+  },
+  {
+   "run": "ui-SURG-1793609298195",
+   "encounter": "S1-E1",
+   "finals": 288,
+   "finalsFlagged": 89
+  }
+ ],
+ "alaasOrthS2E2": [
+  {
+   "text": "left knee",
+   "reason": "cited_segments_say_right",
+   "cited": [
+    "left",
+    "right knee flexion one twentyfive degrees"
+   ]
+  }
+ ]
+}

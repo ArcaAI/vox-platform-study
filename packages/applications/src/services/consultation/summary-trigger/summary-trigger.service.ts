@@ -1,5 +1,12 @@
 import { ConflictException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { ConsultationEntity, ConsultationRepository, DepartmentRepository } from '@arcaai/domains';
+import {
+  ConsultationEntity,
+  ConsultationRepository,
+  ContextItemRepository,
+  ContextItemType,
+  DepartmentRepository,
+  ResourceStatusType,
+} from '@arcaai/domains';
 import { IRedisCacheService } from '../../baseServices/redis';
 import { walkCascade } from '../../settings-registry/scope-cascade';
 import { TenantSettingsService } from '../../settings-registry/tenant-settings.service';
@@ -10,6 +17,7 @@ import {
   type ConsultationSummaryTriggerMode,
 } from '../../settings-registry/descriptors/consultation-summary-trigger.descriptors';
 import {
+  CONSULTATION_NO_ENCOUNTER_INPUT,
   CONSULTATION_NOT_STOPPED,
   MANUAL_REQUEST_TRIGGER,
   SUMMARY_RELEASE_METADATA_KEY,
@@ -26,6 +34,16 @@ import {
   type SummaryRelease,
   type SummaryTriggerSubject,
 } from './summary-trigger';
+
+const NOT_STOPPED_MESSAGE = 'The note is generated on request once the recording is stopped. Stop the recording, then request the note.';
+// An OPEN consultation cannot be stopped (OPEN → STOPPED is illegal): the way forward is start → stop.
+const NOT_STARTED_MESSAGE =
+  'Capture was never started on this consultation, so there is nothing to stop yet. Start it (POST :id/start; no audio session is needed for a text-only note), ' +
+  'add the encounter text with POST :id/context (type TRANSCRIPT, kindKey transcript, content), stop it (POST :id/stop), then request the note.';
+
+const NO_ENCOUNTER_INPUT_MESSAGE =
+  'There is nothing to write a note from for the current encounter: no transcript, work note, case note or attachment. ' +
+  'Add the encounter text with POST :id/context (type TRANSCRIPT, kindKey transcript, content), or record it, then request the note.';
 
 /**
  * TASK-1101 — `consultation.summaryTrigger`: department (`Department.summaryTrigger`, null = no
@@ -50,6 +68,7 @@ export class SummaryTriggerService implements ISummaryTriggerService {
     private readonly tenantSettings: TenantSettingsService,
     private readonly consultationRepository: ConsultationRepository,
     @Optional() @Inject(IRedisCacheService) private readonly redis?: Pick<IRedisCacheService, 'get' | 'setex'>,
+    @Optional() private readonly contextItems?: ContextItemRepository,
   ) {}
 
   async resolve(input: { tenantId: string; departmentId?: string | null }): Promise<ResolvedSummaryTrigger> {
@@ -75,13 +94,49 @@ export class SummaryTriggerService implements ISummaryTriggerService {
     return (await this.effectiveFor(consultation)).mode === 'manual';
   }
 
-  async assertRequestable(consultation: SummaryTriggerSubject & { status: unknown }): Promise<void> {
-    if (!SUMMARY_REQUEST_LIVE_CAPTURE_STATUSES.has(String(consultation.status))) return;
+  async assertRequestable(
+    consultation: SummaryTriggerSubject & { status: unknown; id?: string; currentEncounterSeq?: number | null; processing?: unknown },
+  ): Promise<void> {
+    const status = String(consultation.status);
+    if (SUMMARY_REQUEST_LIVE_CAPTURE_STATUSES.has(status)) {
+      if (!(await this.isManual(consultation))) return;
+      throw new ConflictException({
+        code: CONSULTATION_NOT_STOPPED,
+        message: status === 'OPEN' ? NOT_STARTED_MESSAGE : NOT_STOPPED_MESSAGE,
+        status,
+      });
+    }
+    // Only a STOPPED consultation is gated: a note already exists on an approved / closed one, and an
+    // unwired repository or a subject without an id is never a reason to block a clinician.
+    if (status !== 'STOPPED' || !consultation.id || !this.contextItems) return;
+    // A stop still finalizing its transcript has persisted nothing yet: the note request is recorded and
+    // runs on the state the final writes, so an empty count here is not "no input".
+    if (consultation.processing === 'FINALIZING_TRANSCRIPT') return;
     if (!(await this.isManual(consultation))) return;
-    throw new ConflictException({
-      code: CONSULTATION_NOT_STOPPED,
-      message: 'The note is generated on request once the recording is stopped. Stop the recording, then request the note.',
-      status: String(consultation.status),
+    if ((await this.countEncounterInput(consultation.id, consultation.currentEncounterSeq)) > 0) return;
+    throw new ConflictException({ code: CONSULTATION_NO_ENCOUNTER_INPUT, message: NO_ENCOUNTER_INPUT_MESSAGE, status });
+  }
+
+  /**
+   * What a note can be written from for the current encounter: its transcript segments, the TRANSCRIPT
+   * item, work and case notes, attachments. One `count`, so no body is read or decrypted. An item
+   * without an encounter stamp (a legacy TRANSCRIPT item, or a segment of encounter 1) counts for the
+   * current one: this refusal must never fire on input it cannot place.
+   */
+  private async countEncounterInput(consultationId: string, encounterSeq: number | null | undefined): Promise<number> {
+    const scoped = (types: ContextItemType[], unstampedCounts: boolean) => ({
+      type: { in: types },
+      ...(typeof encounterSeq === 'number' ? { OR: [{ encounterSeq }, ...(unstampedCounts ? [{ encounterSeq: null }] : [])] } : {}),
+    });
+    return this.contextItems!.count({
+      where: {
+        consultationId,
+        resourceStatus: ResourceStatusType.ENABLED,
+        OR: [
+          scoped([ContextItemType.TRANSCRIPT_SEGMENT], encounterSeq === 1),
+          scoped([ContextItemType.TRANSCRIPT, ContextItemType.WORKNOTE, ContextItemType.CASE_NOTE, ContextItemType.ATTACHMENT], true),
+        ],
+      } as never,
     });
   }
 

@@ -1,0 +1,6 @@
+{
+  "leftTerms": ["left"],
+  "rightTerms": ["right"],
+  "bodyPartTerms": ["knee", "hip", "shoulder", "ankle", "elbow", "wrist", "foot", "hand", "arm", "leg", "eye", "ear", "breast", "kidney", "lung"],
+  "maxGapTokens": 1
+}

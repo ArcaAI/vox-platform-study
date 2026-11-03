@@ -1,0 +1,1172 @@
+{
+ "provenance": "Earlier records of the TASK-1118 synthetic test data (testdata/*.json, previous_case_notes), keyed by a case's records_from. All names are synthetic. The note replay reads them as the clinic records block.",
+ "records": {
+  "BREN-pre_summary_8": [
+   {
+    "date": "2026-10-30",
+    "department": "Medicine",
+    "doctor": "Dr. Cherian Paul",
+    "title": "Neck swelling - referral",
+    "text": "Known case of Hashimoto's thyroiditis on tab levothyroxine 75 mcg once daily. Came with a painless swelling on the right side of the neck, noticed about 3 months ago and slowly increasing. No difficulty in swallowing or breathing, no change in voice, no pain in the neck, no palpitations. USG neck 20/10/2026: right lobe solid hypoechoic nodule 2.4 x 1.9 x 1.7 cm, well defined margins, no microcalcification, TI-RADS 4; left lobe normal in size with heterogeneous echotexture; no suspicious cervical lymph nodes. Labs 28/10/2026: TSH 3.8 mIU/L, free T4 1.1 ng/dL, anti-TPO 412 IU/mL, serum calcium 9.3 mg/dL, 25-OH vitamin D 21 ng/mL (low), haemoglobin 12.8 g/dL. Examination: right thyroid nodule palpable, firm, moves with swallowing, no cervical nodes. Impression: solitary thyroid nodule right lobe in a background of Hashimoto's thyroiditis. Continue levothyroxine 75 mcg on empty stomach. Referred to Breast and Endocrine Surgery for FNAC and opinion. Also has left breast fibroadenoma on follow-up with the same department."
+   },
+   {
+    "date": "2026-09-24",
+    "department": "Breast & Endocrine",
+    "doctor": "Dr. Jacob Thomas",
+    "title": "Review - breast pain",
+    "text": "Complains of dull pain and heaviness in both breasts for 2 weeks before periods, relieved after menses. No nipple discharge, no new lump, no skin change. Examination: both breasts soft and nodular, no discrete new mass. Left breast 2 o'clock fibroadenoma about 1 cm, mobile, unchanged. Axillae free. Impression: cyclical mastalgia with known left breast fibroadenoma. Reassured about the benign nature of the pain. Supportive well-fitting bra advised, tab paracetamol 650 mg SOS, reduce caffeine intake. Hormonal treatment not required. During the visit she mentioned a new swelling on the right side of the neck; she was advised to consult Medicine for neck ultrasound and thyroid profile and to return with the reports. Next routine breast review with ultrasound in 6 months."
+   },
+   {
+    "date": "2026-08-06",
+    "department": "Endocrinology",
+    "doctor": "Dr. Hari Narayanan",
+    "title": "Thyroid review - dose increased",
+    "text": "Hashimoto's thyroiditis, on tab levothyroxine 50 mcg once daily since December 2025. Reports mild fatigue, weight gain of 2 kg and constipation. TSH 5.9 mIU/L, free T4 0.9 ng/dL. Anti-TPO strongly positive. Taking the tablet on empty stomach 30 minutes before breakfast; calcium and iron supplements not being taken. Examination: pulse 72, no tremor, thyroid gland firm and mildly enlarged, no discrete nodule palpable at this visit. Plan: increase levothyroxine from 50 mcg to 75 mcg once daily on empty stomach. Repeat TSH after 6 to 8 weeks. Counselled to take the tablet at the same time daily and to separate it from tea, milk, calcium and iron by at least 4 hours. Review in 3 months with TSH and free T4."
+   },
+   {
+    "date": "2026-07-16",
+    "department": "Breast & Endocrine",
+    "doctor": "Dr. Jacob Thomas",
+    "title": "Review - left breast fibroadenoma",
+    "text": "Review of left breast fibroadenoma, 3 months after core biopsy. No increase in size, no pain over the lump, no nipple discharge, no axillary lump. Breast ultrasound 14/07/2026: left breast 2 o'clock oval well-circumscribed hypoechoic mass 1.1 x 0.8 cm, parallel orientation, BI-RADS 2, unchanged from March. Right breast normal. Examination: lump 1 cm, firm, smooth, mobile, no skin tethering, axillary nodes not palpable. Plan: conservative management, no excision needed since benign on histology and imaging is stable. Repeat ultrasound in 6 months. Self-examination technique demonstrated again. Patient advised to report any increase in size, hardness or nipple discharge. Review in 6 months, sooner if any change. She was also told that periodic mammography remains advisable once a year because of her age and the family history of breast cancer in a maternal aunt."
+   },
+   {
+    "date": "2026-05-14",
+    "department": "Breast & Endocrine",
+    "doctor": "Dr. Jacob Thomas",
+    "title": "Biopsy result - diagnosis revised",
+    "text": "Histopathology of USG-guided core needle biopsy from the left breast lump dated 02/04/2026 reviewed: benign fibroadenoma, intracanalicular pattern, no atypia, no phyllodes features, no malignancy. The earlier referral label of fibrocystic breast change is therefore revised; diagnosis corrected to fibroadenoma left breast, 1.1 cm, ICD-10 D24. The biopsy site has healed well, no haematoma. Receptor studies not applicable. Discussed that excision is optional and not needed since the lesion is small and benign; patient prefers observation. Plan: clinical examination and ultrasound after 3 months. Counselled about warning signs of rapid growth, skin change or nipple discharge. Reassured. Copy of the histopathology report given to the patient to keep with her records, and a note sent to the referring Gynecology department to update them about the revised diagnosis. No medicines were prescribed. The patient was relieved to hear that the lump is benign and thanked the team."
+   },
+   {
+    "date": "2026-04-02",
+    "department": "Breast & Endocrine",
+    "doctor": "Dr. Jacob Thomas",
+    "title": "Core biopsy procedure",
+    "text": "USG-guided core needle biopsy of left breast lump done, three cores taken, sent for histopathology. Uneventful. Pressure dressing applied."
+   },
+   {
+    "date": "2026-03-03",
+    "department": "Breast & Endocrine",
+    "doctor": "Dr. Jacob Thomas",
+    "title": "New consultation - left breast lump",
+    "text": "46-year-old woman, homemaker, referred from Gynecology with a diagnosis of fibrocystic breast change, came with a lump in the left breast first noticed about 9 months ago while bathing, for which Gynecology had advised review and ultrasound in June 2025, which she postponed. The lump is painless, has not changed in size, and there is no nipple discharge, no nipple retraction, no skin change, no lump in the armpit. No fever, no weight loss, no bone pain or cough. Menstrual history: menarche at 13 years, regular 28 to 30 day cycles, last menstrual period 2 weeks ago, no dysmenorrhoea, no oral contraceptive use, premenopausal. Obstetric history G2P2L2A0, both normal deliveries, last childbirth at age 30, breastfed each child for 12 months. Past history: Hashimoto's thyroiditis diagnosed December 2025 on levothyroxine 50 mcg; no diabetes, hypertension or previous surgery. No prior chest radiation. Family history: a maternal aunt had breast cancer at the age of 55 years; mother has a goitre; no known BRCA testing in the family. Non-smoker, no alcohol, vegetarian diet, walks 20 minutes most days. General examination: weight 69 kg, height 156 cm, BMI 28.4, BP 122/78, pulse 76 per minute. Neck: thyroid gland not enlarged, no nodule palpable, no cervical lymph nodes. Breast: right breast normal. Left breast: a 1.1 x 1.0 cm firm, smooth, mobile lump at 2 o'clock position, 4 cm from the nipple, no skin tethering, no peau d'orange, nipple normal, no discharge; no axillary or supraclavicular lymph nodes. Investigations: breast ultrasound 25/02/2026 shows a 1.1 x 0.8 cm oval, circumscribed, hypoechoic mass at 2 o'clock left breast, BI-RADS 3. Mammography (bilateral) shows heterogeneously dense breasts with a corresponding well-defined oval mass, no calcification, no architectural distortion; BI-RADS 3. Impression: left breast fibroadenoma, probable; fibrocystic change, less likely. Plan: triple assessment requires tissue diagnosis, so USG-guided core needle biopsy was planned and consent obtained for the procedure; coagulation profile and platelet count to be checked before the procedure. Explained that the family history of breast cancer in a second-degree relative does not by itself call for genetic testing but increases the need for regular surveillance. Advised monthly breast self-examination a week after periods and annual mammogram from age 40. Tab paracetamol 650 mg SOS for discomfort after biopsy. Review with biopsy report. Patient and husband counselled and agreed to the plan. The relevance of dense breast tissue on mammography was explained, and she was told that ultrasound is the more useful modality for follow-up in her case. Contact numbers of the breast clinic were given so that she can report any change in the lump early. A written information leaflet on the core biopsy procedure, including aftercare of the puncture site, avoidance of strenuous arm activity for 24 hours and how to recognise a haematoma or infection, was handed over. Blood tests for coagulation profile and platelet count were advised on the day of the procedure. The patient asked about the possibility of cancer and was told that the appearance on imaging is reassuring but that tissue diagnosis is the only definite way of confirming that the lump is benign."
+   },
+   {
+    "date": "2025-12-02",
+    "department": "Endocrinology",
+    "doctor": "Dr. Hari Narayanan",
+    "title": "New diagnosis - Hashimoto's thyroiditis",
+    "text": "Fatigue, weight gain of 3 kg over 6 months, hair fall and constipation. No neck swelling noticed, no compressive symptoms, no palpitations. TSH 9.8 mIU/L, free T4 0.7 ng/dL, anti-TPO 520 IU/mL. USG neck: diffusely heterogeneous thyroid echotexture, no discrete nodule. Impression: primary hypothyroidism due to Hashimoto's thyroiditis. Plan: start tab levothyroxine 50 mcg once daily on empty stomach, 30 minutes before breakfast. Counselled to avoid taking it with tea, milk, calcium or iron. Repeat TSH after 8 weeks. Lifelong therapy likely and the need for regular monitoring was explained. Review in 3 months with TSH. Patient was also told to inform the doctor if she plans pregnancy, starts any calcium or iron supplements, or notices palpitations, tremors or marked weight loss, since the dose may need adjustment."
+   },
+   {
+    "date": "2025-06-17",
+    "department": "Gynecology",
+    "doctor": "Dr. Prema Nair",
+    "title": "Breast lump - fibrocystic change",
+    "text": "Patient noticed a lump in the left breast. Cycles regular, no abnormal bleeding. On examination a small mobile nodule in the upper outer quadrant of the left breast, no nipple discharge. Impression: fibrocystic breast change. Reassured, advised a supportive bra and review after the next period. Ultrasound breast advised if the lump persists. Paracetamol for pain if required. Counselled to avoid caffeine. Pap smear last done 2024 normal. Follow-up in 3 months or earlier if the lump increases in size. Patient and her husband were counselled that most breast lumps at her age are benign but that imaging is still necessary to be certain. Advised to avoid self-medication and to bring all breast imaging to the next visit. Weight 68 kg and BP 120/76 recorded at the time of this visit."
+   },
+   {
+    "date": "2025-01-22",
+    "department": "Medicine",
+    "doctor": "Dr. Cherian Paul",
+    "title": "Low vitamin D",
+    "text": "Generalised body ache and tiredness for 3 months. Examination unremarkable. 25-OH vitamin D 12 ng/mL, calcium 9.0 mg/dL, haemoglobin 12.5 g/dL, TSH 3.1 mIU/L at that time. Impression: vitamin D deficiency. Plan: cholecalciferol 60,000 IU once weekly with milk for 8 weeks, then 1000 IU daily. Sun exposure for 20 minutes daily advised. Dietary calcium from milk, curd and ragi advised. Repeat vitamin D after 3 months. Patient was also advised to continue regular physical activity and to avoid skipping breakfast, as she often delays meals. Other deficiencies were not suspected clinically and no additional blood tests were ordered. Counselled about adherence and about not taking calcium together with other medicines. Patient understood the plan and agreed to return for the repeat test. Weight 67 kg, BP 118/74 mmHg."
+   },
+   {
+    "date": "2024-09-03",
+    "department": "Gynecology",
+    "doctor": "Dr. Prema Nair",
+    "title": "Gynaecology check-up",
+    "text": "Routine check-up. Cycles regular. Pap smear done: negative for intraepithelial lesion. Pelvic ultrasound: uterus normal; 3 cm simple left ovarian cyst, no septations, no solid component. Advised repeat ultrasound after 3 months. No treatment required. Follow-up scan in December showed resolution of the cyst. The patient was relieved and was told that no further imaging of the ovaries is necessary unless she develops pelvic pain, bloating, irregular bleeding or other new symptoms. Menstrual cycles continued to be regular and she had no pain at any point during this period. Husband accompanied her. Counselled that simple functional cysts usually resolve by themselves. Breast examination normal at this time. Advised annual review and repeat Pap smear after three years. Weight 66 kg."
+   },
+   {
+    "date": "2023-11-20",
+    "department": "Medicine",
+    "doctor": "Dr. Cherian Paul",
+    "title": "Viral fever",
+    "text": "Fever for 3 days with body ache and sore throat. Throat congested, chest clear. Temperature 38.4 degrees C. Plan: tab paracetamol 650 mg three times a day for 3 days, plenty of fluids and rest. No antibiotics needed. Advised to return if fever persists beyond 3 days, if there is rash, breathlessness or bleeding, or if she is unable to take fluids. Nose and throat swab was not required. Fever settled within 3 days and she resumed her normal activities. Patient was advised on hand hygiene, fluid intake of at least two litres a day and to avoid cold drinks while the throat was sore. No sick leave certificate was required. Weight 66 kg, BP 118/76 recorded. She was told to complete the three-day course of paracetamol and not to continue it beyond that without advice."
+   }
+  ],
+  "DERM-pre_summary_8": [
+   {
+    "date": "2026-10-30",
+    "department": "Medicine",
+    "doctor": "Dr. Cherian Paul",
+    "title": "Thyroid review and hair loss - referral",
+    "text": "Known case of Hashimoto's thyroiditis (TSH 6.8 mIU/L and anti-TPO positive in September 2026) on tab levothyroxine 25 mcg once daily on empty stomach. Reports two small round patches of hair loss on the scalp, noticed by her mother about 8 weeks ago. Not itchy or painful, no scaling, no hair fall elsewhere. Labs 28/10/2026: TSH 3.6 mIU/L, free T4 1.2 ng/dL, anti-TPO 380 IU/mL, haemoglobin 12.4 g/dL, ferritin 28 ng/mL, 25-OH vitamin D 17 ng/mL (low), total IgE 210 IU/mL, ANA negative, fasting glucose 92 mg/dL. Thyroid function now adequate on the present dose, so levothyroxine 25 mcg to continue with no change. Examination: two well-defined smooth bald patches, one occipital and one on the vertex. Impression: patchy hair loss, ? alopecia areata, in a patient with autoimmune thyroiditis and chronic urticaria. Referred to Dermatology hair clinic (Dr. Anjali Menon). Continue levocetirizine as advised by Dermatology. Repeat TSH after 6 weeks."
+   },
+   {
+    "date": "2026-10-08",
+    "department": "Dermatology",
+    "doctor": "Dr. Lekha Ramesh",
+    "title": "Review - chronic spontaneous urticaria",
+    "text": "Review of chronic spontaneous urticaria. Wheals now only about once a week and mild, last 1 to 2 hours, no angioedema in the last 4 months. Urticaria activity score over 7 days (UAS7) is 4, earlier 28. Sleep is undisturbed. Currently on tab levocetirizine 10 mg at night. No wheals on examination today, dermographism faintly positive. Plan: step down levocetirizine to 5 mg once daily at night for 3 months, and revert to 10 mg if symptoms flare. Continue the symptom diary. Avoid NSAIDs and aspirin. Thyroid autoimmunity is being treated by Medicine. During the visit the patient mentioned a small patch of hair loss; advised to review with the hair clinic through Medicine referral. Review in 3 months. Patient reassured that stepping down is safe and that medicines can be restarted at the higher dose without delay if wheals return."
+   },
+   {
+    "date": "2026-09-10",
+    "department": "Medicine",
+    "doctor": "Dr. Cherian Paul",
+    "title": "Thyroid function results",
+    "text": "Review with thyroid tests after fatigue and feeling cold for 2 months. TSH 6.8 mIU/L, free T4 0.9 ng/dL, anti-TPO antibody 380 IU/mL. Impression: subclinical hypothyroidism due to Hashimoto's thyroiditis; autoimmune thyroiditis is a known association of chronic urticaria. Examination: thyroid not enlarged, pulse 72 per minute, BP 108/70. Plan: start tab levothyroxine 25 mcg once daily on empty stomach, 30 minutes before breakfast, avoid taking with tea, milk or calcium tablets. Repeat TSH after 6 weeks. Continue Dermatology follow-up for urticaria. Counselled about lifelong monitoring being possible and about reporting palpitations. Discussed that fatigue and feeling cold may improve in 6 to 8 weeks after starting treatment and that dose changes will be based on blood tests rather than symptoms alone. Advised to inform the doctor if she is planning a pregnancy. Told to bring all tablet strips to the next review."
+   },
+   {
+    "date": "2026-08-13",
+    "department": "Dermatology",
+    "doctor": "Dr. Lekha Ramesh",
+    "title": "Review - urticaria, montelukast stopped",
+    "text": "Urticaria better, UAS7 now 10 (earlier 22). Complains of poor sleep, irritability and low mood for the last 3 weeks since starting tab montelukast 10 mg at night; no suicidal thoughts, no panic. Impression: montelukast-associated neuropsychiatric side effects. Plan: STOP tab montelukast today. Continue tab levocetirizine 10 mg at night. Counselled that sleep and mood should improve within 1 to 2 weeks and to call if not. No new triggers found on the diary. Thyroid tests (TSH, anti-TPO) to be done by Medicine because of the association between autoimmune thyroid disease and chronic urticaria. Examination: a few faint wheals on the thighs, no angioedema. Sleep diary advised. Patient told that the side effect is uncommon but well recognised and does not recur after stopping the medicine. Review in 8 weeks."
+   },
+   {
+    "date": "2026-06-18",
+    "department": "Dermatology",
+    "doctor": "Dr. Lekha Ramesh",
+    "title": "Review - urticaria not controlled",
+    "text": "Itchy wheals continue about 4 days a week despite levocetirizine 5 mg, UAS7 22. Wheals last 3 to 6 hours and disturb sleep. No angioedema, no fever. Regular intake of the medicine confirmed. Plan: increase tab levocetirizine from 5 mg to 10 mg once daily at night (off-label updosing within guideline range). Add tab montelukast 10 mg at night. Continue to avoid NSAIDs. No systemic steroid advised. Explained that if control remains poor after 2 to 4 weeks, referral for omalizumab may be considered. Patient was counselled that avoiding alcohol and long hot showers may reduce the number of wheals. She was advised to carry the symptom diary to every visit and to mark the days with angioedema or sleep disturbance. She also asked whether the condition is contagious and was reassured that it is not. A follow-up call from the clinic nurse was arranged after 4 weeks to check on tolerance. Review in 8 weeks."
+   },
+   {
+    "date": "2026-04-23",
+    "department": "Dermatology",
+    "doctor": "Dr. Lekha Ramesh",
+    "title": "Urticaria review",
+    "text": "Wheals two to three times a week on levocetirizine 5 mg. Continue the same. Review in 8 weeks."
+   },
+   {
+    "date": "2026-03-05",
+    "department": "Dermatology",
+    "doctor": "Dr. Lekha Ramesh",
+    "title": "New consultation - itchy wheals",
+    "text": "29-year-old woman, a final-year nursing student, referred from Medicine with itching and rash for about 7 weeks which had been treated as scabies with permethrin 5 % cream twice, without benefit. Complains of itchy raised red lesions on the trunk, arms and thighs appearing daily, mostly in the evening and at night. Each lesion lasts a few hours, definitely less than 24 hours, and disappears without leaving a mark. Once had swelling of the lips for half a day. No fever, no joint pain, no abdominal pain, no breathlessness. No relation to food, new medicines, NSAIDs, soaps, heat, cold, pressure or exercise identified. No other family member or hostel mate has itching. Past history: allergic rhinitis, no asthma, no eczema. No drug allergy. Family history: not significant for urticaria. Examination: general condition good, weight 54 kg. Multiple pink urticarial wheals up to 4 cm on the trunk and thighs, blanching, with surrounding erythema; dermographism positive on stroking the back. No burrows in the finger webs, wrists or genitals, no vesicles, no crusting, no scaling. Mucosa normal, no angioedema at the time of examination, hair and nails normal. Systemic examination normal. Investigations: CBC normal with eosinophils 3 %, ESR 12 mm/hr, CRP normal. UAS7 score 28, severe activity. Diagnosis: the earlier diagnosis of scabies is not supported by morphology, duration of lesions and absence of burrows or contacts; diagnosis corrected to chronic spontaneous urticaria (more than 6 weeks). Plan: start tab levocetirizine 5 mg once daily at night, symptom and trigger diary, avoid NSAIDs and aspirin, avoid alcohol and hot showers. No oral steroids since long-term control is needed and steroids have side effects. Routine thyroid profile suggested through Medicine since thyroid autoimmunity is associated. Explained that chronic urticaria is not an allergy to a particular food, often runs for months, and that the dose can be adjusted stepwise. Review in 6 weeks with the diary and UAS7 chart. Written instructions given and understood. Specific counselling points: the wheals are caused by activation of mast cells in the skin and are not infectious, so the hostel mates and family are not at risk; the tendency to wheals can last for months or even a few years, and in most patients it settles on its own; antihistamines are safe for long-term use; sedating antihistamines are best avoided during the day because she attends classes and clinical postings; the dose can be doubled or even quadrupled stepwise if needed under supervision; and injection omalizumab is an option for those who remain uncontrolled. The patient was also advised to avoid scratching and to keep the nails short, apply a calamine lotion for the evening itch, and to return urgently if there is swelling of the tongue, throat tightness, breathlessness or dizziness."
+   },
+   {
+    "date": "2025-12-16",
+    "department": "Medicine",
+    "doctor": "Dr. Cherian Paul",
+    "title": "Itching - ? scabies",
+    "text": "Itchy rash all over the body for 3 weeks, worse at night. Lesions are red raised patches on the trunk and arms. No fever. No history of contact with a person with scabies, but she stays in a hostel. No burrows seen on a quick examination. Impression: ? scabies. Plan: permethrin 5 % cream applied from neck to toes overnight and washed off after 8 to 10 hours, repeat after 1 week; tab cetirizine 10 mg at night. Washing of bedding and clothes in hot water advised. Contacts to be treated. Review in 2 weeks. If no improvement, refer to Dermatology. Weight 54 kg, BP 106/68. Patient shares a hostel room with three other students, none of whom has itching. Cleanliness and hygiene are good. No pets. She was told that a repeat course of permethrin is not advised because the diagnosis is uncertain and that she should not apply any further creams from the pharmacy."
+   },
+   {
+    "date": "2025-08-19",
+    "department": "ENT",
+    "doctor": "Dr. Mohan Das",
+    "title": "Allergic rhinitis",
+    "text": "Sneezing, watery nasal discharge and itchy eyes, mostly in the early morning and on dusty days, for 3 months. No nasal obstruction, no fever, no ear symptoms. Nasal mucosa pale with clear watery discharge, turbinates mildly hypertrophied, septum central. Impression: allergic rhinitis. Plan: fluticasone furoate nasal spray, two sprays in each nostril once daily for 4 weeks, saline nasal wash, avoidance of dust. Reviewed technique of using the spray. Advised to wear a mask during cleaning and to wash bedding weekly. Review if symptoms persist. Weight 54 kg. Counselled about not stopping the spray abruptly if symptoms improve in the first week. Warned that mild nasal dryness or a few streaks of blood can occur in the first days and that she should aim the spray away from the nasal septum. Oral antihistamines were not prescribed at this visit. Review after 4 weeks if no relief."
+   },
+   {
+    "date": "2025-02-11",
+    "department": "Dermatology",
+    "doctor": "Dr. Lekha Ramesh",
+    "title": "Acne vulgaris",
+    "text": "Acne on the face for 8 months, more on the chin and cheeks, worse before periods. Examination shows open and closed comedones with a few inflammatory papules, grade 2, no nodules, no scarring. Menstrual cycles regular, no hirsutism. Plan: adapalene 0.1 % gel applied thinly at night to the face, a mild non-comedogenic cleanser twice daily and sunscreen SPF 30 during the day. Counselled that initial dryness and peeling is common and that improvement takes 8 to 12 weeks. Avoid picking at the lesions. Review in 8 weeks. Oral therapy was not required at this stage. She was warned to avoid picking, squeezing or applying toothpaste or home remedies to the lesions and to use the gel only on clean dry skin. Menstrual flares were explained as normal. Follow-up photographs were taken for comparison, and she was asked to bring any cosmetics she uses so they can be checked for comedogenic ingredients."
+   },
+   {
+    "date": "2024-06-04",
+    "department": "Medicine",
+    "doctor": "Dr. Cherian Paul",
+    "title": "Viral fever",
+    "text": "Fever for 3 days with sore throat and body ache. Temperature 38.2 degrees C, throat congested, chest clear. Plan: tab paracetamol 650 mg three times a day for 3 days, fluids and rest. No antibiotics required. Advised to return if fever persists beyond 3 days or if there is rash, breathlessness or bleeding. Fever settled uneventfully and she returned to classes after 3 days. Weight 53 kg. Counselled about hand hygiene and about taking at least two litres of fluids daily during the fever. Told that sore throat can last a few days after the fever subsides and that warm saline gargles help. No medical certificate was needed because the leave was only for two days. She was advised to maintain a regular sleep pattern and balanced meals during examinations and to attend again if she developed rash or persistent cough."
+   },
+   {
+    "date": "2023-10-17",
+    "department": "Dermatology",
+    "doctor": "Dr. Lekha Ramesh",
+    "title": "Tinea corporis",
+    "text": "Itchy ring-shaped red scaly patches on the trunk and thighs for 1 month, expanding with central clearing and raised edges. Scraping from the edge: KOH mount shows septate hyphae. Impression: tinea corporis. Plan: tab terbinafine 250 mg once daily for 2 weeks and luliconazole 1 % cream once daily to the lesions and 2 cm beyond for 4 weeks. Advised to wash and dry clothes separately, wear loose cotton clothing and avoid sharing towels. Review in 4 weeks. Patient was told to avoid applying steroid creams bought from pharmacies. LFT not required for a short course. Cure confirmed at follow-up with complete clearing of the lesions and a negative KOH repeat. She was advised to continue the cream for one week after the lesions clear, to iron her undergarments and to avoid tight synthetic clothing in the humid season. No oral antifungal is needed for future mild episodes without review."
+   }
+  ],
+  "DIET-pre_summary_8": [
+   {
+    "date": "2026-10-27",
+    "department": "Endocrinology",
+    "doctor": "Dr. Rekha Menon",
+    "title": "Diabetes review and dietitian referral",
+    "text": "46-year-old woman, T2DM since 2019, primary hypothyroidism since 2017, PCOS, obesity. Persistent hyperglycaemia despite tablets. HbA1c 8.9% (2026-10-24), fasting 168, post-meal 246 mg/dL. Weight 82 kg, BMI 31.6. No hypoglycaemia symptoms, no polyuria or weight loss. Current medicines: sitagliptin 100 mg oral once daily after breakfast, gliclazide MR 30 mg oral once daily before breakfast, levothyroxine 100 mcg oral once daily on empty stomach, pantoprazole 40 mg oral once daily before breakfast, cholecalciferol 60,000 IU oral once weekly, methylcobalamin 1500 mcg oral once daily. Metformin was stopped in May 2026 for persistent diarrhoea and bloating. Lipids: LDL 128, triglycerides 198; ALT 52, ultrasound grade 1 fatty liver.\nPlan: increase gliclazide MR to 60 mg oral once daily before breakfast; start atorvastatin 10 mg oral at night; continue other medicines. TSH 3.2 on current levothyroxine, no change. Referred to clinical dietitian for individual medical nutrition therapy; target weight loss 5 to 7 percent in 6 months. Advised brisk walking 30 minutes daily. Review in 3 months with HbA1c; earlier if hypoglycaemia."
+   },
+   {
+    "date": "2026-09-29",
+    "department": "Dietetics",
+    "doctor": "Ms. Sandhya Pillai",
+    "title": "Diabetes class follow-up",
+    "text": "Attended group diabetes diet class. Weight 82.5 kg. Reinforced rice portion and tea sugar reduction. Food diary given. Advised individual dietetic referral."
+   },
+   {
+    "date": "2026-08-18",
+    "department": "Cardiology",
+    "doctor": "Dr. Suresh Kumar",
+    "title": "Chest discomfort review - diagnosis revised",
+    "text": "Review with reports. Retrosternal burning after meals and on lying down for 6 months; no exertional pain, no breathlessness, no syncope. TMT negative for inducible ischaemia at 9.1 METs, resting ECG normal, echocardiogram normal with EF 60% and no wall motion abnormality. Earlier impression of possible angina is withdrawn. Diagnosis revised to gastro-oesophageal reflux disease with obesity as contributing factor. Aspirin 75 mg oral once daily, started in February as a precaution, is STOPPED. Pantoprazole 40 mg oral once daily before breakfast for 8 weeks, then as needed. Advised to avoid late dinner, elevate head end of the bed, reduce fried and spicy food, lose weight. Statin decision deferred to endocrinology. Cardiac follow-up not needed unless symptoms change. The patient was counselled that the earlier chest discomfort was not cardiac and was reassured, and she was visibly relieved. Lipid profile to be reviewed by endocrinology. Weight 82.5 kg, BP 126/80, pulse 78 per minute. Advised to return urgently if exertional chest pain, breathlessness or sweating occurs."
+   },
+   {
+    "date": "2026-07-14",
+    "department": "Dietetics",
+    "doctor": "Ms. Sandhya Pillai",
+    "title": "Dietetic follow-up",
+    "text": "Weight 82.5 kg (down 3 kg since November), BMI 31.8. Food diary reviewed: breakfast puttu with kadala curry or appam; lunch rice 1.5 cups with fish curry and thoran; evening tea with biscuits or pazham pori on three days a week; dinner rice or chappathi. Tea 4 cups per day with 2 teaspoons sugar each. Reduced from 5 cups. Rice portion reduced from 2.5 cups to 1.5 cups at lunch. Walking 20 minutes three days per week. Appetite normal, no night eating now. Diarrhoea has settled since metformin was stopped by Dr. Menon. Fluid about 1.5 litres daily. Advised: half plate vegetables at lunch and dinner, replace pazham pori with roasted chana or guava, sugar in tea to be reduced to one teaspoon and then stopped, avoid fruit juice, include one fruit daily, limit coconut in curries. Continue 1,400 kcal outline. Review in 2 months. Patient was motivated and accompanied by her husband."
+   },
+   {
+    "date": "2026-05-19",
+    "department": "Dietetics",
+    "doctor": "Ms. Sandhya Pillai",
+    "title": "Dietetic follow-up - medication change",
+    "text": "Patient reported bloating and loose stools 4 to 5 times a day for three weeks on metformin 1000 mg twice daily; Dr. Menon stopped metformin on 2026-05-12 and started sitagliptin 100 mg oral once daily and gliclazide MR 30 mg oral once daily. Stools have improved after stopping. Weight 83.8 kg. Advised small frequent meals while sugars are being re-stabilised, not to skip breakfast on gliclazide, and to carry biscuits or glucose in case of dizziness or sweating. Counselled on hypoglycaemia symptoms. Vitamin B12 160 pg/mL last month; methylcobalamin 1500 mcg daily prescribed by endocrinology. Dietary changes this month: tea sugar reduced, evening snack swapped. Continue earlier plan. Review in 2 months with food diary. Dietitian asked about alcohol and herbal products: none. Hydration advised at 2 litres per day. A sample day menu was reviewed with the patient and her husband, who attended; he will prepare lighter dinners on his off days. Patient reports that her energy level is improving after the loose stools stopped."
+   },
+   {
+    "date": "2026-03-24",
+    "department": "Dietetics",
+    "doctor": "Ms. Sandhya Pillai",
+    "title": "Dietetic follow-up",
+    "text": "Weight 84.6 kg, BMI 32.6. Waist 102 cm. Compliance partial. Rice intake at three meals remains high, around 2.5 cups at lunch and 2 cups at dinner. Snacks include banana chips and evening tea with sugar. Skips breakfast two days a week due to morning rush, eats heavy dinner at 9.30 pm. GERD symptoms after late dinner noted and cardiology evaluation ongoing. Counselled on early dinner by 8 pm, meal spacing, include protein with every meal (egg, fish, dal, curd), switch to red or parboiled rice in smaller portion. Metformin 1000 mg twice daily continuing at this time, advised to take after meals. Family eats together, wife cooks; husband attended and agreed to cook less oil. Review in 2 months."
+   },
+   {
+    "date": "2026-02-24",
+    "department": "Cardiology",
+    "doctor": "Dr. Suresh Kumar",
+    "title": "Chest discomfort - first visit",
+    "text": "Complains of burning-type central chest discomfort after meals for 3 months, occasionally radiating to the neck, no exertional relation, no breathlessness. Diabetic 7 years, obese, hypothyroid. Resting ECG normal. Echo and TMT ordered. Impression: atypical chest pain, possible angina cannot be excluded given diabetes. Started aspirin 75 mg oral once daily after food as a precaution and sublingual isosorbide dinitrate 5 mg to be used only if pain. Advised to avoid heavy meals. Review with reports in 4 to 6 weeks. Endocrinology informed of the aspirin start. Vitals: BP 132/84, pulse 80, weight 85 kg, SpO2 98%. Chest clear, no murmur, abdomen soft with no epigastric tenderness. Patient advised not to take aspirin on an empty stomach, to report black stools, and to avoid repeated antacid self-medication. Dietitian referral made for weight management and meal timing."
+   },
+   {
+    "date": "2025-11-15",
+    "department": "Dietetics",
+    "doctor": "Ms. Sandhya Pillai",
+    "title": "Dietetic assessment - diabetes and weight management programme",
+    "text": "46-year-old woman enrolled in the hospital's diabetes and weight management programme for baseline dietary assessment. Diagnoses: type 2 diabetes mellitus since 2019, primary hypothyroidism since 2017, polycystic ovary syndrome since 2012, obesity. Medicines at that time: metformin 1000 mg oral twice daily after meals, levothyroxine 100 mcg oral once daily on empty stomach, cholecalciferol 60,000 IU oral weekly. HbA1c 9.4% in October 2025. Anthropometry: height 161 cm, weight 85.5 kg, BMI 33.0, waist circumference 104 cm, body fat 43% by bioimpedance. No allergies. Non-vegetarian: fish daily, chicken and beef weekly, eggs 3 per week. No alcohol, never smoked.\nUsual diet: wakes 6.30 am, black tea with 2 teaspoons sugar; breakfast at 8.30 am puttu or appam or idli with kadala curry or sambar; mid-morning tea with biscuits; lunch at 1.30 pm rice 2.5 cups with fish curry, thoran and pickle; 4.30 pm tea with fried snack such as pazham pori, banana chips or vada; dinner at 9.30 pm rice 2 cups or 3 chappathi with curry; occasional late-night snack of biscuits or leftover rice. Tea 5 cups per day. Fruit once or twice a week. Fried foods 4 to 5 times a week. Coconut oil used for cooking, coconut grated in most curries. Water about 1.5 litres. Eats out on weekends, biryani or parotta with beef on Sundays.\nPhysical activity: sedentary job as school clerk, walks 10 minutes occasionally; no formal exercise. Sleeps 6 hours.\nCounselling: caloric target about 1,400 kcal outline with plate method; reduce rice to 1.5 cups at lunch and 1 cup at dinner; include half plate vegetables; reduce tea to 3 cups with less sugar; replace fried snacks with roasted chana, sprouts, fruit or unsalted nuts; baked or steamed rather than fried; limit parotta and biryani to once a month; eat dinner by 8 pm. Explained glycaemic effect of refined carbohydrates and why portion control matters on metformin. Provided diet chart in English and a food diary. Goal: lose 0.5 kg per week, 5 to 7 percent in six months. Patient attentive and asked questions about jaggery and honey, advised against both as substitutes. Family counselling arranged: husband and mother-in-law who cooks for the family to attend next visit. Review in 8 weeks. Biochemistry on file: fasting glucose 182, post-meal 262, LDL 134, triglycerides 214, ALT 56, TSH 5.1 mIU/L on levothyroxine 100 mcg (adherence discussed: taken 30 minutes before tea and not together with calcium). Lunch box is prepared at home: rice and curry, plus a fried snack packed on two days. Mother-in-law uses coconut oil liberally; discussed a limit of about 3 teaspoons of oil per person per day. Psychosocial: stress at work, eats when anxious, sleeps late, uses phone at night. Barriers: husband's late shift, heavy family dinner, social events such as weddings and church feasts. Action plan agreed: weekly weight on the same scale recorded in the diary, waist circumference every visit. Handouts given on glycaemic index, portion sizes using household measures (katori, tea glass) and a sample Kerala menu. Patient signed up for the monthly group class."
+   },
+   {
+    "date": "2025-08-12",
+    "department": "Gynaecology",
+    "doctor": "Dr. Prema Nair",
+    "title": "Menorrhagia and PCOS follow-up",
+    "text": "46-year-old with PCOS, irregular cycles, and heavy periods lasting 8 days for the last 3 cycles, passing clots. Hb 9.4 g/dL, MCV 76 fL, ferritin 8 ng/mL, consistent with iron deficiency anaemia. Pelvic ultrasound: bulky uterus, endometrial thickness 9 mm, polycystic ovaries, no fibroid. Pap smear normal. Started ferrous ascorbate with folic acid, one tablet oral once daily after lunch for 3 months, and tranexamic acid 500 mg oral three times daily for 4 days during heavy bleeding only. Endometrial sampling planned if bleeding persists. Advised iron-rich foods and vitamin C with iron tablets. Weight 87 kg. Counselled that weight loss will improve cycle regularity. Review in 3 months with repeat Hb. Also discussed contraception; patient has completed family, two children."
+   },
+   {
+    "date": "2025-04-07",
+    "department": "Endocrinology",
+    "doctor": "Dr. Rekha Menon",
+    "title": "Diabetes and thyroid review",
+    "text": "T2DM since 2019 on metformin 1000 mg oral twice daily. HbA1c 8.7%. Hypothyroid, TSH 7.9 mIU/L on levothyroxine 75 mcg; dose increased to 100 mcg oral once daily on empty stomach, 30 minutes before breakfast. Weight 88 kg. Lipid profile: LDL 134, triglycerides 210; statin deferred pending lifestyle change. Urine albumin creatinine ratio 18 mg/g, normal. Fundus normal. Foot examination normal. Counselled on diet, exercise, and importance of meal timings. Vitamin D 17 ng/mL, started cholecalciferol 60,000 IU weekly for 8 weeks then monthly. Advised dietetic consultation; patient declined at that time because of work schedule. Review in 6 months with HbA1c and TSH. Hypoglycaemia not reported. No other complaints. Counselled about regular follow-up. Fundus normal and urine microalbumin normal. BP 130/80, weight 88 kg, BMI 34. Patient asked about weight loss medicines and was advised lifestyle measures first. Next review in 6 months with HbA1c, TSH, and lipid profile."
+   },
+   {
+    "date": "2024-12-03",
+    "department": "Dietetics",
+    "doctor": "Ms. Sandhya Pillai",
+    "title": "Dietary advice",
+    "text": "First dietetic contact. Weight 89 kg, height 161 cm, BMI 34.3. Diet history: vegetarian on Fridays and during Lent, otherwise non-vegetarian; breakfast heavy, rice 3 meals. Placed on a 1,200 kcal diabetic diet chart as a starting plan with 45 percent carbohydrate, 20 percent protein, and 35 percent fat. Advised to avoid sweets, sugary beverages and fried snacks; increase vegetables and pulses; 5 small meals. Counselled on reading food labels. Patient found 1,200 kcal difficult to sustain and reported dizziness in the first week; plan to be reviewed. Walk 20 minutes daily advised. Fluids 2 litres per day. Did not return for review, lost to follow-up for eleven months until enrolled in the programme in November 2025. No allergies reported."
+   },
+   {
+    "date": "2024-06-10",
+    "department": "General Medicine",
+    "doctor": "Dr. Anil George",
+    "title": "Fatigue and weight gain",
+    "text": "45-year-old woman with fatigue, weight gain of 6 kg in a year, and frequent thirst. Known hypothyroidism on levothyroxine 75 mcg. BMI 33.8. BP 130/84. Fasting glucose 156, HbA1c 8.2%. Diagnosed type 2 diabetes mellitus, previously prediabetic since 2017 and gestational diabetes in her second pregnancy in 2012. Started metformin 500 mg oral twice daily after meals, to be increased to 1000 mg twice daily after two weeks if tolerated. Advised diet and exercise, referred to endocrinology and dietitian. Lipid profile ordered. Fundus examination and urine microalbumin requested. Review in 3 months. No family history of premature coronary disease; father and elder sister are diabetic. No history of pancreatitis. BP 130/84, pulse 84. Examination otherwise unremarkable, no goitre, mild acanthosis nigricans at the neck. Counselled about warning signs of hyperglycaemia and hypoglycaemia; written instructions given. Patient agreed to follow-up."
+   }
+  ],
+  "GEN-edge_pre_summary_long": [
+   {
+    "date": "2026-10-29",
+    "department": "Nephrology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "Referral for cardiorenal and RRT planning",
+    "text": "66-year-old woman, CKD G4 A3 (diabetic kidney disease with cardiorenal component), heart failure with preserved ejection fraction, paroxysmal atrial fibrillation on apixaban, T2DM 22 years, previous NSTEMI with PCI in 2022. Creatinine 2.2 mg/dL (eGFR 24) on 2026-10-26, up from 1.7 in November 2025. Potassium 5.3, bicarbonate 19, Hb 10.4 after IV iron. Fatigue, leg swelling, dizziness on standing for three weeks, burning micturition for four days. Multiple recent medication changes by several departments (spironolactone stopped, dapagliflozin stopped, clopidogrel stopped, metformin stopped, naproxen stopped). BP 118/64 sitting. Referred to Dr. Thomas Varghese for combined review of volume status, medication reconciliation, anticoagulant dosing, and renal replacement therapy planning. Urine culture sent. Advised patient to bring all medicine strips and reports. Daughter will accompany."
+   },
+   {
+    "date": "2026-10-20",
+    "department": "Cardiology",
+    "doctor": "Dr. Suresh Kumar",
+    "title": "HFpEF and AF review",
+    "text": "Echocardiogram (2026-10-18): LVEF 52 percent, concentric LVH, grade 2 diastolic dysfunction, mild mitral regurgitation, RVSP 38 mmHg, IVC 1.9 cm with less than 50 percent collapse, no pericardial effusion. NT-proBNP 2,140 pg/mL (renal function confounds). Rhythm: atrial fibrillation with controlled ventricular rate 84. NYHA class II to III. Weight 58 kg, edema grade 1 at ankles. Plan: continue apixaban 2.5 mg oral twice daily (age below 80 but weight 58 kg and creatinine above 1.5 meet dose-reduction criteria), carvedilol 3.125 mg oral twice daily, furosemide 40 mg oral once daily in the morning, atorvastatin 40 mg oral at night, telmisartan 20 mg oral once daily. Spironolactone remains off after hyperkalaemia; SGLT2 inhibitor remains off after genital candidiasis. Advised daily weights, fluid 1.5 litres. Review 3 months or after nephrology opinion."
+   },
+   {
+    "date": "2026-10-06",
+    "department": "Endocrinology",
+    "doctor": "Dr. Rekha Menon",
+    "title": "Diabetes review",
+    "text": "T2DM 22 years with nephropathy and mild non-proliferative retinopathy. HbA1c 7.8 percent (2026-10-02). Fasting sugars 110 to 150, no hypoglycaemia since glimepiride was stopped. On insulin glargine 12 units subcutaneous at 10 pm and linagliptin 5 mg oral once daily. Metformin off since March because eGFR below 30. Feet: sensation reduced, pulses present, no ulcer. Weight 58 kg. Target HbA1c 7.5 to 8 percent in view of CKD, heart disease, and hypoglycaemia risk. No dose change. Reinforced insulin injection technique, rotation of sites, sick-day rules. Annual eye exam due. Continue levothyroxine per medicine. Review in 3 months."
+   },
+   {
+    "date": "2026-09-22",
+    "department": "General Medicine",
+    "doctor": "Dr. Anil George",
+    "title": "Recurrent UTI",
+    "text": "Dysuria and frequency for 3 days, no fever, no flank pain, no haematuria. Urine routine: pus cells 20 to 25 per hpf, nitrite positive. Urine culture: E. coli greater than 100,000 CFU/mL, sensitive to fosfomycin, nitrofurantoin, and amikacin; resistant to ciprofloxacin and cotrimoxazole. Nitrofurantoin avoided because eGFR is below 30. Fosfomycin 3 g oral single dose given in clinic. Advised fluids as permitted by cardiology (1.5 litres), perineal hygiene, and to avoid fluoroquinolones. Prior sulfa allergy (rash) noted. Symptoms settled in 3 days. Prophylaxis not started. Review if recurs; consider urology review. Post-void residual 40 mL on earlier scan."
+   },
+   {
+    "date": "2026-09-08",
+    "department": "Nephrology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "CKD follow-up",
+    "text": "Creatinine 2.0, potassium 5.1 on telmisartan 20 mg once daily without spironolactone. Hb 10.1 after IV iron. Renal artery Doppler (2026-09-04): no significant stenosis, resistive index 0.74, kidney sizes right 8.7 cm, left 9.0 cm, echogenic. Ischaemic nephropathy therefore unlikely. Urine PCR 1.3 g/g. Continued telmisartan 20 mg. Low potassium diet reinforced. Sodium bicarbonate 500 mg oral twice daily continued. BP 122/66. Edema trace. Ask patient to avoid NSAIDs permanently, including topical and over-the-counter ones. Review in 8 weeks."
+   },
+   {
+    "date": "2026-08-25",
+    "department": "Nephrology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "IV iron completed",
+    "text": "Completed five doses of iron sucrose 200 mg intravenous on alternate days (total 1,000 mg) between 2026-08-11 and 2026-08-21, tolerated well. Hb now 9.8 g/dL from 8.9. Ferritin 120, TSAT 17 percent post-infusion. Reticulocyte response good. Oral iron not needed and was stopped to reduce constipation and gastric irritation. Diagnosis for anaemia stands as iron deficiency anaemia from gastric erosions on dual therapy, not anaemia of CKD alone; erythropoietin not required at present. Continue pantoprazole 40 mg oral twice daily to complete 8 weeks. Repeat Hb in 4 weeks."
+   },
+   {
+    "date": "2026-08-11",
+    "department": "Cardiology",
+    "doctor": "Dr. Suresh Kumar",
+    "title": "Antiplatelet and SGLT2 inhibitor review",
+    "text": "Patient developed genital candidiasis on 2026-08-05 and recurrent UTI. Dapagliflozin 10 mg STOPPED. Gastroscopy showed gastric erosions with ooze and anaemia; clopidogrel 75 mg oral once daily STOPPED today because she is more than 4 years after PCI and on apixaban; anticoagulant monotherapy accepted for stable coronary disease with AF. Continue apixaban 2.5 mg twice daily, carvedilol 3.125 mg twice daily, atorvastatin 40 mg at night. Informed endocrinology and nephrology. No angina."
+   },
+   {
+    "date": "2026-07-28",
+    "department": "Gastroenterology",
+    "doctor": "Dr. Joseph Kurian",
+    "title": "Upper GI endoscopy",
+    "text": "Referred for iron deficiency anaemia on antiplatelet and anticoagulant therapy. Dark stools intermittently for 2 months. Gastroscopy: four antral erosions with a fresh ooze at one site, no ulcer, no varices, oesophagus normal. Rapid urease test negative. Colonoscopy normal to caecum, no polyp. Biopsy: reactive gastropathy. Plan: pantoprazole 40 mg oral twice daily before meals for 8 weeks, then once daily. Avoid NSAIDs. Antiplatelet review by cardiology advised. Repeat Hb in 4 weeks. Iron replacement to be given intravenously due to intolerance of oral iron and CKD."
+   },
+   {
+    "date": "2026-07-14",
+    "department": "Nephrology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "Anaemia work-up - diagnosis corrected",
+    "text": "Hb 8.9 g/dL, MCV 74 fL, ferritin 14 ng/mL, TSAT 6 percent, vitamin B12 520, folate 9. Reticulocytes low. Stool occult blood positive. Earlier anaemia was labelled anaemia of CKD (Hb 9.2 in April). The diagnosis is now corrected: iron deficiency anaemia from occult gastrointestinal blood loss on clopidogrel plus apixaban, with a contribution from CKD. Referred to gastroenterology for endoscopy. Oral iron not recommended because of intolerance and pantoprazole. Plan IV iron sucrose after endoscopy. No erythropoietin until iron replete. Creatinine 2.1, potassium 5.2, bicarbonate 19. BP 124/68.\nFatigue and exertional breathlessness have worsened over the past month, no chest pain. No haematemesis. Medicines reviewed: telmisartan 20 mg once daily, carvedilol 3.125 mg twice daily, apixaban 2.5 mg twice daily, clopidogrel 75 mg once daily (cardiology to review), atorvastatin 40 mg, furosemide 40 mg once daily, dapagliflozin 10 mg once daily, insulin glargine 12 units, linagliptin 5 mg, levothyroxine 75 mcg, allopurinol 100 mg, pantoprazole 40 mg once daily, sodium bicarbonate 500 mg twice daily. Counselled about black stools, to report immediately. Review after endoscopy."
+   },
+   {
+    "date": "2026-07-07",
+    "department": "Ophthalmology",
+    "doctor": "Dr. Lakshmi Nair",
+    "title": "Annual diabetic eye check",
+    "text": "VA 6/12 both eyes with correction. IOP normal. Early cortical cataract. Fundus: mild non-proliferative diabetic retinopathy both eyes, few dot haemorrhages, no macular oedema on OCT, no neovascularisation. No treatment. Review in 12 months. Advised BP and sugar control."
+   },
+   {
+    "date": "2026-06-23",
+    "department": "General Medicine",
+    "doctor": "Dr. Anil George",
+    "title": "Hypothyroidism review",
+    "text": "TSH 7.2 mIU/L on levothyroxine 50 mcg. Fatigue, cold intolerance, constipation. Dose increased to 75 mcg oral once daily on empty stomach, 30 minutes before breakfast, and separate from calcium or iron by 4 hours. Repeat TSH in 8 weeks. Weight stable, pulse 78 irregular, BP 126/70. Advised to avoid taking pantoprazole at the same time. Informed that constipation may also be from iron and CKD."
+   },
+   {
+    "date": "2026-05-19",
+    "department": "Nephrology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "Hyperkalaemia - spironolactone stopped",
+    "text": "Weakness and cramps for 5 days. Potassium 6.0 mmol/L (repeat 5.9 on non-haemolysed sample), creatinine 2.1. ECG: tall T waves, no QRS widening. Treated with calcium gluconate and insulin-dextrose in casualty; potassium 5.1 next day. Cause: spironolactone 25 mg once daily added in February to telmisartan 20 mg in CKD G4. Earlier impression of hyperkalaemia due to ARB alone is corrected. Spironolactone STOPPED. Telmisartan 20 mg continued with close monitoring. Low potassium diet re-explained. Avoid salt substitutes containing potassium chloride."
+   },
+   {
+    "date": "2026-04-28",
+    "department": "Nephrology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "AKI after NSAID",
+    "text": "Creatinine 2.6 mg/dL (eGFR 20), up from 1.9 in March. Potassium 5.8, attributed at that time to the ARB together with the AKI. History of naproxen 250 mg twice daily for 7 days prescribed by orthopaedics for knee pain, plus reduced oral intake. BP 104/60, orthostatic dizziness. Naproxen STOPPED, furosemide held for 3 days, hydration advised, telmisartan held 5 days then restarted at 20 mg. Creatinine settled at 2.1 in 2 weeks. Patient counselled on avoiding NSAIDs. Orthopaedics informed in writing. Paracetamol 500 mg oral up to three times daily for pain. Diagnosis: AKI on CKD, prerenal and NSAID-related."
+   },
+   {
+    "date": "2026-04-14",
+    "department": "Orthopaedics",
+    "doctor": "Dr. Biju Thomas",
+    "title": "Knee osteoarthritis",
+    "text": "Right knee pain for 4 months worse on stairs and walking. Osteoarthritis grade 3 on X-ray. Examination: crepitus, mild effusion. Started naproxen 250 mg oral twice daily with food for 7 days, pantoprazole already on board, knee brace, and physiotherapy. Creatinine from last report not available at visit. Advised walking stick. Intra-articular injection deferred. Review after 2 weeks."
+   },
+   {
+    "date": "2026-03-31",
+    "department": "Endocrinology",
+    "doctor": "Dr. Rekha Menon",
+    "title": "Metformin stopped, insulin started",
+    "text": "eGFR 29 mL/min/1.73 m2, creatinine 1.9. Metformin 500 mg twice daily STOPPED for eGFR below 30. HbA1c 8.4 percent. Started insulin glargine 10 units subcutaneous at 10 pm with titration by 2 units every 3 days to fasting 100 to 140. Continue linagliptin 5 mg once daily. Glimepiride already stopped in January. Taught injection technique and glucometer use to patient and daughter. Hypoglycaemia plan explained. Review in 3 months."
+   },
+   {
+    "date": "2026-03-10",
+    "department": "Dietetics",
+    "doctor": "Ms. Sandhya Pillai",
+    "title": "Renal diet counselling",
+    "text": "CKD G3b to G4, diabetes, heart failure. Weight 59 kg, BMI 25.5. Diet: rice twice a day, fish curry, vegetables, coconut-rich curries, tea 3 cups. Advised protein 0.8 g/kg (about 46 g), salt 2 g, potassium restriction (limit banana, tender coconut water, tapioca, jackfruit, potato), fluid 1.5 litres, consistent carbohydrate. Leaching method for potatoes demonstrated. Handouts in English and Malayalam provided. Review in 3 months."
+   },
+   {
+    "date": "2026-02-12",
+    "department": "Cardiology",
+    "doctor": "Dr. Suresh Kumar",
+    "title": "HFpEF - new medicines",
+    "text": "Exertional breathlessness NYHA II, edema, BNP raised. Echo: EF 54 percent. Started spironolactone 25 mg oral once daily and dapagliflozin 10 mg oral once daily for HFpEF; eGFR 33 then. Continue telmisartan 20 mg, carvedilol 3.125 mg twice daily, apixaban 2.5 mg twice daily, clopidogrel 75 mg once daily, atorvastatin 40 mg. Furosemide 40 mg once daily. Potassium and creatinine to be checked in one week and one month; nephrology to be informed. Advised daily weight."
+   },
+   {
+    "date": "2026-01-20",
+    "department": "Endocrinology",
+    "doctor": "Dr. Rekha Menon",
+    "title": "Hypoglycaemia - glimepiride stopped",
+    "text": "Two episodes of sweating, tremor, and confusion in early morning with sugar 52 and 58 mg/dL. Glimepiride 2 mg oral twice daily STOPPED. Metformin 500 mg twice daily continued. Continue linagliptin 5 mg. Advised to carry glucose tablets, to eat regular meals, and daughter to learn glucagon-free hypoglycaemia management. HbA1c 7.4 percent. Review in 2 months."
+   },
+   {
+    "date": "2025-12-09",
+    "department": "Nephrology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "CKD review - detailed",
+    "text": "CKD G3b A3 under follow-up, creatinine 1.7 mg/dL (eGFR 33), potassium 4.9, bicarbonate 22, Hb 10.8, urine PCR 1.4 g/g, HbA1c 7.9. Fatigue and ankle swelling. BP 132/76, weight 59.5 kg. Medicines: telmisartan 20 mg once daily, carvedilol 3.125 mg twice daily, apixaban 2.5 mg twice daily, clopidogrel 75 mg once daily, atorvastatin 40 mg, furosemide 40 mg once daily, metformin 500 mg twice daily, glimepiride 2 mg twice daily, linagliptin 5 mg, levothyroxine 50 mcg, allopurinol 100 mg once daily, pantoprazole 40 mg. Plan: metformin continue until eGFR below 30. Renal ultrasound R 9.0, L 9.3 cm. Review in 3 months with labs."
+   },
+   {
+    "date": "2025-11-14",
+    "department": "General Medicine",
+    "doctor": "Dr. Anil George",
+    "title": "UTI",
+    "text": "Dysuria and urgency for 2 days. Urine culture E. coli. Nitrofurantoin 100 mg oral twice daily for 5 days prescribed (eGFR 33 at that time). Advised oral fluids and to review if fever. Symptoms resolved. Told that nitrofurantoin should be avoided if eGFR falls below 30. Sulfa drugs avoided due to past rash."
+   },
+   {
+    "date": "2025-08-26",
+    "department": "Nephrology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "CKD review",
+    "text": "Creatinine 1.6 mg/dL, eGFR 36. Urine PCR 1.1 g/g. Potassium 4.7. HbA1c 7.6. Hb 11.2. Continue telmisartan 20 mg, metformin 1000 mg twice daily reduced to 500 mg twice daily today for eGFR 36. BP 130/74. Avoid NSAIDs. Diet advice. Review in 3 months."
+   },
+   {
+    "date": "2025-06-17",
+    "department": "Orthopaedics",
+    "doctor": "Dr. Biju Thomas",
+    "title": "Osteoporosis",
+    "text": "DEXA T-score -2.9 at lumbar spine. Alendronate 70 mg weekly had been started; eGFR now 36 and borderline for bisphosphonates, alendronate STOPPED. Calcium and vitamin D3 continued, denosumab to be considered later. Weight-bearing exercises advised. No fractures."
+   },
+   {
+    "date": "2025-04-08",
+    "department": "Cardiology",
+    "doctor": "Dr. Suresh Kumar",
+    "title": "AF follow-up",
+    "text": "Paroxysmal atrial fibrillation, rate controlled. Apixaban reduced from 5 mg to 2.5 mg twice daily because weight 59 kg and creatinine 1.6, meeting two dose-reduction criteria. Carvedilol 3.125 mg twice daily. Clopidogrel 75 mg once daily continued. Echo: EF 55 percent."
+   },
+   {
+    "date": "2025-02-11",
+    "department": "Endocrinology",
+    "doctor": "Dr. Rekha Menon",
+    "title": "Diabetes review",
+    "text": "HbA1c 7.4 percent. Metformin 1000 mg oral twice daily, glimepiride 2 mg oral twice daily, linagliptin 5 mg once daily. Weight 61 kg. No hypoglycaemia reported. Urine ACR 480 mg/g. Foot examination: loss of vibration. Review 3 months."
+   },
+   {
+    "date": "2024-12-03",
+    "department": "Nephrology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "CKD follow-up",
+    "text": "Creatinine 1.5 mg/dL, eGFR 38. Urine PCR 0.9. Telmisartan 20 mg once daily. BP 134/78. Avoid NSAIDs. Review in 6 months."
+   },
+   {
+    "date": "2024-09-10",
+    "department": "Urology",
+    "doctor": "Dr. Rohit Menon",
+    "title": "Recurrent UTI evaluation",
+    "text": "Three UTIs in 12 months. Cystoscopy normal, ultrasound post-void residual 30 mL, no stones. Advised hydration, perineal hygiene, vaginal oestrogen cream considered, not started. No prophylaxis. Culture-based treatment."
+   },
+   {
+    "date": "2024-06-18",
+    "department": "Cardiology",
+    "doctor": "Dr. Suresh Kumar",
+    "title": "New AF",
+    "text": "Palpitations and ECG: atrial fibrillation, CHA2DS2-VASc 4. Apixaban 5 mg oral twice daily started. Aspirin 75 mg stopped. Clopidogrel 75 mg continued. Carvedilol 3.125 mg twice daily started for rate control."
+   },
+   {
+    "date": "2024-03-12",
+    "department": "General Medicine",
+    "doctor": "Dr. Anil George",
+    "title": "Gout flare",
+    "text": "Acute right great toe pain and swelling for 2 days, uric acid 8.8. Colchicine 0.5 mg once daily for 3 days (renal dose). Avoid NSAIDs. After flare, allopurinol 100 mg oral once daily started."
+   },
+   {
+    "date": "2023-10-24",
+    "department": "Nephrology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "Ramipril cough",
+    "text": "Dry cough on ramipril 2.5 mg. Ramipril stopped and replaced by telmisartan 20 mg once daily. Creatinine 1.4. Potassium 4.6."
+   },
+   {
+    "date": "2022-03-21",
+    "department": "Cardiology",
+    "doctor": "Dr. Suresh Kumar",
+    "title": "NSTEMI - PCI",
+    "text": "Admitted with NSTEMI. Angiography: 90 percent LAD lesion, drug-eluting stent placed. Aspirin 75 mg, clopidogrel 75 mg, atorvastatin 80 mg, ramipril 2.5 mg started. EF 50 percent at discharge."
+   }
+  ],
+  "GEN-pre_summary_8": [
+   {
+    "date": "2026-10-30",
+    "department": "General Medicine",
+    "doctor": "Dr. Rekha Nair",
+    "title": "Pharmacy refill visit",
+    "text": "Refill visit. BP 140/88. Home fasting sugars 160-170. Medicines refilled, no change. Review OPD 02-Nov-2026 with fresh HbA1c, lipid, creatinine reports."
+   },
+   {
+    "date": "2026-09-23",
+    "department": "General Medicine",
+    "doctor": "Dr. Rekha Nair",
+    "title": "Follow-up",
+    "text": "K/c/o T2DM (2015), HTN (2017), dyslipidemia. Came for 10-week review after medicine change in July.\n\nC/o occasional tingling in both soles, mostly at night, since about August. No burning, no wound, no weakness. No hypoglycaemic spells since glimepiride was stopped. Home fasting sugars 150-170, PP around 210-230. Appetite normal. Wt 75 kg today (76 kg in July).\n\nO/E: BP 142/88, PR 80/min, afebrile. Chest clear, CVS S1 S2 normal. Foot: skin dry, pulses palpable both DP, no ulcer. Monofilament not done today (nurse station busy) - to be done next visit.\n\nRx continued: Tab Metformin 1000 mg BD after food, Tab Sitagliptin 100 mg OD, Tab Amlodipine 5 mg OD, Tab Telmisartan 40 mg OD, Tab Atorvastatin 40 mg HS, Tab Aspirin 75 mg OD after lunch.\n\nAdv: HbA1c, FBS/PPBS, lipid profile, creatinine, B12 before next visit (end October). Foot care and diet reinforced. Eye review overdue - reminded to see ophthalmology (was due July). \nReview in 5-6 weeks with reports."
+   },
+   {
+    "date": "2026-07-14",
+    "department": "General Medicine",
+    "doctor": "Dr. Rekha Nair",
+    "title": "Follow-up - hypoglycaemia",
+    "text": "K/c/o T2DM, HTN, dyslipidemia.\n\nC/o 3 episodes in last 4 weeks of sweating, palpitations, tremors and weakness around 4 pm, relieved by sugar water. One episode when he skipped lunch during a wedding trip. Documented capillary glucose 58 mg/dl on one occasion by his son (glucometer). No loss of consciousness, no fall.\n\nCurrent Rx before visit: Metformin 1000 mg BD, Glimepiride 2 mg OD before breakfast, Amlodipine 5 mg OD, Telmisartan 40 mg OD, Atorvastatin 40 mg HS, Aspirin 75 mg OD.\n\nO/E: BP 134/82, PR 78/min, wt 76 kg. Systemic exam NAD.\n\nAssessment: Sulphonylurea-induced hypoglycaemia in a patient with variable meal timing. HbA1c from 06-July: 7.9%.\n\nPlan:\n1. STOP Tab Glimepiride 2 mg (hypoglycaemia).\n2. START Tab Sitagliptin 100 mg OD after breakfast (eGFR adequate, no dose reduction needed).\n3. Continue Metformin 1000 mg BD, rest same.\n4. Hypoglycaemia awareness explained, advised to carry glucose tablets, not to skip meals.\n5. Review in 10 weeks with sugar chart. Eye check pending - ophthalmology review due this month, patient told to book."
+   },
+   {
+    "date": "2026-05-05",
+    "department": "General Medicine",
+    "doctor": "Dr. Rekha Nair",
+    "title": "Annual comprehensive review",
+    "text": "ANNUAL REVIEW - 58 yr old gentleman, k/c/o Type 2 diabetes mellitus since 2015, hypertension since 2017 and dyslipidemia since 2019.\n\nComplaints: No fresh complaints. No chest pain after cardiology work-up in December. Occasional headache in the mornings for last 2 weeks, no vomiting, no visual symptoms. No polyuria. Appetite and sleep normal. Walks 25 minutes, 4 days a week. Non smoker, non alcoholic. Diet - rice twice a day, tea with 2 spoons sugar, advised to reduce.\n\nCurrent medicines: Tab Metformin 1000 mg BD, Tab Glimepiride 2 mg OD (increased from 1 mg on 10-Mar-2026), Tab Amlodipine 5 mg OD, Tab Atorvastatin 40 mg HS, Tab Aspirin 75 mg OD. Not on levothyroxine (stopped 20-Nov-2025 after normal repeat thyroid profile). No NSAID use, no OTC steroid.\n\nO/E: Wt 77 kg, ht 168 cm, BMI 27.3. BP 150/94 mmHg on repeat after 10 min rest (first reading 154/96), PR 80/min regular, RR 16, SpO2 98% RA. No pallor, no oedema, no thyromegaly. Chest clear. CVS S1 S2 normal, no murmur. Abdomen soft, no organomegaly. Feet: skin normal, pulses palpable, no ulcer. Monofilament sensation intact all points.\n\nInvestigations (collected 02-May-2026): HbA1c 8.0%, FBS 158, PPBS 232 mg/dl. S. creatinine 0.9 mg/dl, eGFR 90. Na 139, K 4.3. LDL 84, TG 150, HDL 40 mg/dl. ALT 46 U/L, AST 38 U/L (mild fatty liver on earlier USG, grade 1). Urine routine - no protein, glucose 2+. Urine ACR 18 mg/g (normal). Hb 13.4 g/dl. TSH 3.0.\n\nAssessment:\n1. Type 2 DM, suboptimally controlled on metformin + glimepiride. No microvascular complication clinically except mild NPDR on fundus screen in January.\n2. Hypertension - uncontrolled on monotherapy (BP persistently >140/90 over last 3 visits).\n3. Dyslipidemia - LDL 84 on atorvastatin 40, acceptable, continue.\n4. Grade 1 fatty liver with mildly raised ALT - lifestyle modification.\n\nPlan:\n- ADD Tab Telmisartan 40 mg OD in the morning to Amlodipine 5 mg OD. Check creatinine and potassium after 2-3 weeks (done on 28-May: creatinine 0.9, K 4.4 - fine).\n- Continue Metformin 1000 mg BD, Glimepiride 2 mg OD for now, Atorvastatin 40 mg HS, Aspirin 75 mg OD.\n- Dietitian counselling; reduce rice and sugar, increase vegetable and protein, walk 30-40 minutes daily.\n- Home BP monitoring twice a week, bring record.\n- Influenza vaccine given today; pneumococcal vaccine advised, to be taken next visit.\n- Pending: ophthalmology 6-month review due in July.\n- Review in 10 weeks, or earlier if headache persists or sugar below 70 at any time.\n\nCounselling regarding blood pressure goal below 130/80, foot care, sick day rules and regular HbA1c every 3 months explained to patient and wife. They verbalised understanding.\n\nAdditional notes: Patient's wife reports he forgets the evening metformin about once a week when he returns late from the shop; pill box and phone alarm suggested. Foot care education given with a demonstration; advised to wear closed footwear and avoid walking barefoot at home. Vaccination card updated. No history of hospital admission in the last one year. Patient was also told about warning symptoms of hyperglycaemia and of low sugar, and about stopping metformin during dehydrating illness."
+   },
+   {
+    "date": "2026-03-10",
+    "department": "General Medicine",
+    "doctor": "Dr. Rekha Nair",
+    "title": "Follow-up",
+    "text": "K/c/o T2DM, HTN, dyslipidemia. Came for 3-month review.\n\nNo new complaints. Occasional fatigue. Home FBS 150-165. HbA1c (07-Mar-2026): 8.2%. S. creatinine 0.9. BP 144/90, PR 82, wt 77 kg.\n\nOn Metformin 1000 mg BD, Glimepiride 1 mg OD, Amlodipine 5 mg OD, Atorvastatin 40 mg HS (increased by cardiology in December), Aspirin 75 mg OD (started by cardiology).\n\nPlan: Glimepiride increased from 1 mg to 2 mg OD before breakfast. Rest same. Diet advice repeated, walking encouraged. Hypoglycaemia symptoms explained. Review 8 weeks with FBS/PPBS. BP to be rechecked - if still high, add second drug.\n\nAdditional notes: No history of chest pain since cardiology evaluation, no breathlessness. Sleep and appetite normal. Feet examined by nurse - skin intact, no callus. Patient and wife counselled that missed meals with glimepiride can cause low sugar; advised to eat on time. Urine routine from today - glucose 2+, no protein. Weight and BMI recorded. Next HbA1c planned for June."
+   },
+   {
+    "date": "2026-01-22",
+    "department": "Ophthalmology",
+    "doctor": "Dr. Maya Iyer",
+    "title": "Diabetic retinopathy screening",
+    "text": "Referred by Gen Med for annual diabetic eye screening. K/c/o T2DM 11 years.\n\nVA 6/9 OD, 6/9 OS with glasses, N6 both eyes. IOP 14/15 mmHg. Anterior segment normal, early lens opacity (cortical) both eyes - not visually significant.\n\nDilated fundus: few microaneurysms and dot haemorrhages in both eyes, no hard exudates, no macular oedema on OCT (central subfield thickness normal), no neovascularisation, optic disc normal.\n\nImpression: Mild non-proliferative diabetic retinopathy both eyes, no diabetic macular oedema. Early cataract.\n\nAdvice: Strict control of sugar, BP and lipids. No laser or injection needed now. Review in 6 months (July 2026) with repeat fundus and OCT. Report to Gen Med.\n\nAdditional notes: Patient counselled that retinopathy is a diabetes complication that can progress silently, hence regular eye visits matter. He was shown the fundus photograph. Spectacle prescription updated - reading addition +1.75 both eyes. Told to attend earlier if sudden blurring, floaters, curtain-like shadow or eye pain occurs. Copy of report given to patient."
+   },
+   {
+    "date": "2025-12-18",
+    "department": "Cardiology",
+    "doctor": "Dr. Suresh Babu",
+    "title": "Cardiology OPD - chest discomfort",
+    "text": "58 yr male, k/c/o DM, HTN, dyslipidemia, referred by Gen Med for exertional chest discomfort for 3 weeks, left chest heaviness on climbing two floors, relieved on rest in 2-3 min. No palpitations, no syncope.\n\nO/E: BP 138/84, PR 76, no murmur, chest clear.\nECG: sinus rhythm, no ST-T changes. Echo: EF 60%, mild concentric LVH, no regional wall motion abnormality, grade 1 diastolic dysfunction. TMT (Bruce): completed 9 min, 10.1 METs, no ST changes, no symptoms - negative for inducible ischaemia.\n\nImpression: Chest discomfort - ?angina initially, but negative TMT and normal echo wall motion make an ischaemic cause unlikely; probably non-cardiac (musculoskeletal/GERD). However high risk profile.\n\nAdvice: Start Tab Aspirin 75 mg OD (primary prevention, high risk diabetic). Increase Atorvastatin from 20 mg to 40 mg HS. BP control. Review if exertional symptoms recur, then CT coronary angiography."
+   },
+   {
+    "date": "2025-11-20",
+    "department": "General Medicine",
+    "doctor": "Dr. Rekha Nair",
+    "title": "Follow-up - thyroid review",
+    "text": "K/c/o T2DM, HTN. Was started on Tab Levothyroxine 25 mcg in Nov-2024 for TSH 7.2 mIU/L recorded during a fatigue work-up.\n\nRepeat thyroid profile (18-Nov-2025): TSH 2.9 mIU/L, FT4 1.2 ng/dl, anti-TPO negative. USG neck - normal thyroid.\n\nImpression: Diagnosis CORRECTED - earlier label of hypothyroidism is not supported; transient TSH elevation (non-thyroidal illness/recovery phase). No hypothyroidism.\nPlan: STOP Tab Levothyroxine 25 mcg. Repeat TSH after 3 months (done 02-May-2026: 3.0, normal).\n\nDiabetes: HbA1c 8.1% (Oct). On Metformin 1000 mg BD + Glimepiride 1 mg OD. BP 140/86. Continue same. Diet counselling. Review 3 months.\n\nAdditional notes: Vitamin D was rechecked in Nov - 31 ng/ml, now sufficient, cholecalciferol course completed earlier. No fatigue now. Weight 77 kg. Foot examination normal. Urine routine - sugar 2+, no protein. Patient was relieved that thyroid tablet is no longer needed and was told not to restart it from the medical shop. Hospital file label for hypothyroidism to be removed."
+   },
+   {
+    "date": "2025-10-10",
+    "department": "General Medicine",
+    "doctor": "Dr. Rekha Nair",
+    "title": "Follow-up",
+    "text": "T2DM, HTN, hypothyroidism (on Levothyroxine 25 mcg), dyslipidemia. HbA1c 8.1%, FBS 154. BP 142/88.\nOn Metformin 1000 mg BD, Amlodipine 5 mg OD, Atorvastatin 20 mg HS, Levothyroxine 25 mcg OD.\nPlan: START Tab Glimepiride 1 mg OD before breakfast. Continue others. Diet and exercise advice. Review 2 months with HbA1c.\n\nAdditional notes: Patient counselled on hypoglycaemia symptoms with glimepiride, to take the tablet only with the first meal. No chest pain, no breathlessness at that time. Lipid profile pending. Foot examination normal. Fasting sugar chart brought, readings 140-165. Wife present and reinforced the diet instructions. Creatinine 0.9 mg/dl, urine routine - glucose 2+, no protein. Patient asked about stopping medicines once sugar is normal - explained that diabetes needs lifelong treatment and regular follow-up."
+   },
+   {
+    "date": "2024-11-19",
+    "department": "General Medicine",
+    "doctor": "Dr. Rekha Nair",
+    "title": "Fatigue evaluation",
+    "text": "C/o fatigue and sleepiness for 6 weeks. Wt stable. No cold intolerance, no constipation. \n\nO/E: BP 136/82, PR 70, no goitre, no oedema.\nInvestigations: TSH 7.2 mIU/L (ref 0.4-4.2), FT4 0.9 ng/dl (borderline low). Hb 12.9. Vit D 18 ng/ml (low). HbA1c 7.7%.\n\nImpression: Hypothyroidism (?subclinical) with vitamin D deficiency.\nPlan: START Tab Levothyroxine 25 mcg OD empty stomach. Cholecalciferol 60,000 IU once weekly for 8 weeks. Continue Metformin 1000 mg BD, Amlodipine 5 mg OD, Atorvastatin 20 mg HS. Repeat TSH in 3 months. Review 3 months.\n\nAdditional notes: No history of fever or weight change. Patient works as a shop owner with long hours and irregular meals. Appetite normal. He was asked to bring thyroid profile again after three months. Foot exam normal. Diet chart given. Fundus screening was advised and the patient was told to book an ophthalmology appointment."
+   },
+   {
+    "date": "2024-02-06",
+    "department": "General Medicine",
+    "doctor": "Dr. Rekha Nair",
+    "title": "Follow-up",
+    "text": "K/c/o T2DM since 2015 and HTN since 2017. HbA1c 7.9%, FBS 148, PPBS 215. BP 138/86. LDL 128 mg/dl, TG 190.\nWas on Tab Metformin 500 mg BD, Tab Amlodipine 5 mg OD.\nPlan: Metformin INCREASED from 500 mg BD to 1000 mg BD after food. START Tab Atorvastatin 20 mg HS (dyslipidemia, diabetic age >40). Continue Amlodipine 5 mg. Diet advice. Fasting lipid profile and LFT in 3 months. Review 3 months.\n\nAdditional notes: Patient tolerated metformin 500 mg without GI upset, so dose escalation planned. Renal function normal (creatinine 0.9). No complaints of chest pain, breathlessness or leg swelling. Urine microalbumin normal. Foot examination normal, monofilament intact. Daily walking encouraged, diet advice given by dietitian. Annual influenza vaccine advised."
+   },
+   {
+    "date": "2023-04-10",
+    "department": "General Medicine",
+    "doctor": "Dr. Rekha Nair",
+    "title": "Follow-up",
+    "text": "54 yr male, k/c/o T2DM (2015) and HTN (2017). Past surgical history - appendicectomy in 1995. Dengue fever in Sept 2022, recovered fully.\nHbA1c 7.6%, FBS 138. BP 144/90, wt 73 kg.\nOn Tab Metformin 500 mg BD, Tab Amlodipine 5 mg OD. No complaints. Dietary advice, walking. Foot exam normal. Review 6 months with HbA1c, creatinine, lipid.\n\nAdditional notes: Patient complains only of mild tiredness in the afternoons. No polyuria or polydipsia. Creatinine 0.9, lipid profile LDL 132 mg/dl. Eye screening and foot exam advised annually. Wife accompanies him and manages medicines. Weight 73 kg, BMI 25.9. Counselled about regular HbA1c every three months. Advised to bring home glucometer readings next time. Urine routine - no albumin. BP rechecked after rest: 140/88. Patient is a non smoker and does not take alcohol. Medication adherence good according to wife."
+   }
+  ],
+  "HEME-pre_summary_8": [
+   {
+    "date": "2026-10-30",
+    "department": "Hematology",
+    "doctor": "Dr. Rekha Menon",
+    "title": "Review - CBC and new thrombocytopenia",
+    "text": "Routine review of iron deficiency anaemia. Patient reports tiredness and new bruises on both thighs and forearms for about 2 weeks, without trauma, and gum bleeding on brushing. Heavy periods continue. No fever now; had a 3-day viral fever about 6 weeks ago, dengue NS1 antigen negative at an outside lab, recovered without admission. No history of aspirin, NSAIDs or herbal medicines. CBC 29/10/2026: Hb 10.6 g/dL, MCV 82 fL, WBC 6.8 x 10^3/uL, platelets 52 x 10^3/uL (baseline 168 x 10^3/uL in June 2026). Platelet count repeated in a citrate tube to exclude EDTA clumping: 55 x 10^3/uL, so true thrombocytopenia. Examination: pallor mild, scattered ecchymoses over thighs, no hepatosplenomegaly clinically. Impression: new isolated thrombocytopenia, ? immune thrombocytopenia (ITP). Plan: refer urgently to the Hemato-Oncology clinic (Dr. Sanjay Varma) for work-up. Avoid aspirin and all NSAIDs, paracetamol only for pain or fever. Avoid intramuscular injections. Continue tranexamic acid 500 mg TDS only during menses as advised by Gynaecology. Return at once for black stools, blood in urine, nose bleeds that do not stop or severe headache."
+   },
+   {
+    "date": "2026-09-14",
+    "department": "Gynecology",
+    "doctor": "Dr. Prema Nair",
+    "title": "Review - heavy menstrual bleeding",
+    "text": "Review of heavy menstrual bleeding. Last two cycles heavier than before, 7 days with clots, using about 6 pads on the heaviest days. Tab tranexamic acid 500 mg TDS during menses has helped only partly. Levonorgestrel intrauterine system was discussed again and she still prefers to delay. She also complains of tiredness. Abdomen soft, uterus bulky but mobile, no tenderness. Pelvic USG (earlier): 2.1 cm intramural fibroid, endometrial thickness normal. Plan: continue tranexamic acid 500 mg TDS during menses up to 5 days only. Repeat CBC with platelet count this week and share with Hematology, since haemoglobin was last checked in June and the bleeding has increased. Avoid NSAIDs such as mefenamic acid for cramps; paracetamol 650 mg SOS only. Menstrual calendar to be maintained. Review in 3 months or earlier if bleeding worsens."
+   },
+   {
+    "date": "2026-06-25",
+    "department": "Hematology",
+    "doctor": "Dr. Rekha Menon",
+    "title": "CBC check",
+    "text": "CBC 25/06/2026: Hb 12.1 g/dL, platelets 168 x 10^3/uL. Asymptomatic. Observation, review after 3 months."
+   },
+   {
+    "date": "2026-04-30",
+    "department": "Hematology",
+    "doctor": "Dr. Rekha Menon",
+    "title": "Review after IV iron",
+    "text": "Review three months after intravenous iron. Tiredness much improved, able to do household work without breathlessness. Heavy menstrual bleeding persists and Gynaecology referral has been done. No pica now. CBC 28/04/2026: Hb 11.8 g/dL, MCV 80 fL, platelets 172 x 10^3/uL, WBC normal. Ferritin 52 ng/mL (was 6 ng/mL in November 2025). Oral iron remains stopped because of the earlier intolerance and is not to be restarted. Peripheral smear shows mild anisopoikilocytosis, no abnormal cells. Plan: no further iron needed now, repeat CBC and ferritin after 2 months. Continue folic acid 5 mg once daily for 3 months. Dietary advice given: include green leafy vegetables, ragi, jaggery, fish, and take vitamin C-rich fruit along with meals. Review in 2 months."
+   },
+   {
+    "date": "2026-03-12",
+    "department": "Gynecology",
+    "doctor": "Dr. Prema Nair",
+    "title": "Heavy menstrual bleeding",
+    "text": "Heavy periods for the past 1 year, 7 to 8 days, passing clots, 5 to 6 pads on heavy days, cycle regular at 28 days. No intermenstrual bleeding or post-coital bleeding. Obstetric history G2P2L2, two caesarean deliveries, last in 2016. Pelvic USG: uterus 9.2 x 5 x 4 cm, small 2.1 cm intramural fibroid, endometrium 8 mm, ovaries normal. Per speculum: cervix healthy. Plan: start tab tranexamic acid 500 mg TDS from day 1 of menses for up to 5 days. Levonorgestrel intrauterine system discussed in detail; patient wishes to think about it. Hormonal tablets were not started. Anaemia is being managed by Hematology. Avoid NSAIDs like mefenamic acid. Patient was counselled that bleeding will be re-assessed if the haemoglobin does not recover despite treatment, and that endometrial sampling would be considered if bleeding pattern changes or becomes irregular. Review in 3 months with menstrual chart."
+   },
+   {
+    "date": "2026-02-05",
+    "department": "Hematology",
+    "doctor": "Dr. Rekha Menon",
+    "title": "HPLC result - diagnosis revised",
+    "text": "HPLC result reviewed: HbA2 2.7 % (normal), HbF 0.4 %, no abnormal variant. Beta-thalassaemia trait is therefore excluded. The earlier working diagnosis of thalassaemia trait with iron deficiency is revised: diagnosis corrected to iron deficiency anaemia secondary to heavy menstrual bleeding. She had stopped oral ferrous ascorbate herself three weeks ago due to epigastric burning and constipation; oral iron formally discontinued because of intolerance. Hb 9.1 g/dL, MCV 71 fL, ferritin 11 ng/mL. Plan: injection ferric carboxymaltose 1000 mg IV in 100 ml normal saline over 20 minutes given in day care today, tolerated without reaction. Continue folic acid 5 mg once daily. Referred to Gynaecology for heavy periods. Repeat CBC and ferritin after 8 to 12 weeks. Patient advised that she may notice mild metallic taste or headache after the infusion and that these settle in a day; observed for 30 minutes after infusion and discharged in stable condition. Husband was also counselled."
+   },
+   {
+    "date": "2025-12-18",
+    "department": "Hematology",
+    "doctor": "Dr. Rekha Menon",
+    "title": "New consultation - microcytic anaemia",
+    "text": "41-year-old homemaker, referred by Medicine for microcytic hypochromic anaemia, came with tiredness for about 8 months, easy fatigability on climbing stairs, palpitations on exertion, hair fall and occasional giddiness. Craves ice and sometimes chews it. Heavy menstrual periods for about a year, 7 to 8 days with clots. No bleeding from the gums or nose, no black stools, no blood in urine, no weight loss, no fever, no bone pains. Diet is mixed with fish three times a week, drinks tea after meals. No history of pregnancy-related transfusion; two caesarean deliveries. Past history: no diabetes, no hypertension, no thyroid disease, no liver or kidney disease, no previous blood transfusion. Drug history: ferrous ascorbate 100 mg with folic acid twice daily since 20/11/2025 started by Medicine, taken irregularly because of stomach burning. Family history: not significant. No consanguinity. Examination: weight 62 kg, BP 112/72, pulse 92 per minute, pallor moderate, no icterus, no koilonychia, no glossitis, no lymph nodes, abdomen soft with no organomegaly. Investigations: Hb 8.6 g/dL, MCV 66 fL, MCH 20 pg, RBC count 5.1 million per cu mm, RDW 18 %, platelets 214 x 10^3/uL, WBC 7.2 x 10^3/uL, reticulocytes 1.2 %, ferritin 6 ng/mL, serum iron low, TIBC raised, transferrin saturation 6 %. Peripheral smear shows microcytes, hypochromia, pencil cells and occasional target cells. Mentzer index is 12.9, which can suggest thalassaemia trait, so haemoglobin HPLC has been sent. Impression: microcytic hypochromic anaemia; iron deficiency likely due to menorrhagia, thalassaemia trait to be excluded. Plan: continue oral iron (ferrous ascorbate 100 mg with folic acid) twice daily after food with a vitamin C-rich fruit, avoid tea within an hour of the dose, and report if the burning does not settle; stool occult blood and urine routine tests; deworming with tab albendazole 400 mg single dose; USG pelvis through Gynaecology as heavy bleeding is likely the cause. HPLC and thyroid function to be reviewed in 4 weeks. The patient was given a printed diet chart listing iron-rich vegetarian and non-vegetarian foods such as green leafy vegetables, beetroot, dates, ragi, liver and fish, and was told that tea and coffee reduce iron absorption. Menstrual history was recorded: menarche at 13 years, cycle 28 days, flow 7 to 8 days with clots, last menstrual period 9 days ago. She understands Malayalam and English and the instructions were explained in simple language to her and her husband, who accompanied her to the clinic. Counselled that haemoglobin should rise by 1 g/dL in 2 to 3 weeks if iron is taken regularly and that the tablets turn stools dark. Red flag symptoms were explained, including worsening breathlessness, chest pain, fainting, black stools or very heavy bleeding, for which she must come to the emergency department without delay. She was also told that if the haemoglobin fails to rise despite regular oral iron, intravenous iron will be considered. Review in 4 weeks with HPLC report, repeat CBC and ferritin."
+   },
+   {
+    "date": "2025-11-20",
+    "department": "Medicine",
+    "doctor": "Dr. Cherian Paul",
+    "title": "Fatigue and low haemoglobin",
+    "text": "Tiredness and breathlessness on climbing stairs for several months. Heavy periods noted. No fever, no weight loss. Pallor moderate. BP 110/70, pulse 90. Hb 8.4 g/dL, MCV 66 fL, ferritin 6 ng/mL, TSH 2.4 mIU/L, creatinine 0.8 mg/dL, fasting sugar 92 mg/dL. Impression: iron deficiency anaemia, probably menstrual blood loss. Plan: start tab ferrous ascorbate 100 mg with folic acid 1.5 mg twice daily after meals, diet advice, vitamin C-rich fruit with meals. Stool occult blood to be sent. Referred to Hematology for microcytic hypochromic anaemia with high red cell count, to exclude thalassaemia trait. Patient advised to take the iron tablets with food if there is stomach upset and to avoid tea or coffee for an hour before and after the tablet. Counselled about dark stools with iron. Review in 4 weeks."
+   },
+   {
+    "date": "2025-07-08",
+    "department": "Medicine",
+    "doctor": "Dr. Cherian Paul",
+    "title": "Allergic rhinitis",
+    "text": "Recurrent sneezing, watery nasal discharge and itchy eyes for 2 weeks, worse in the early morning and during rains. No fever, no wheeze. Nasal mucosa pale and boggy, chest clear. Plan: tab levocetirizine 5 mg at night for 2 weeks, saline nasal wash, avoid dust exposure and keep the bedding clean. Not asthmatic and no history of food allergy or drug allergy. Advised to return if symptoms persist beyond 2 weeks or if there is wheeze or fever. Informed that levocetirizine may cause mild drowsiness, so avoid driving after the night dose. Weight 63 kg, BP 114/74 mmHg. Routine blood tests not required. Counselled about steam inhalation twice daily during the monsoon season and about covering her mouth and nose while cleaning the house."
+   },
+   {
+    "date": "2025-01-14",
+    "department": "Gynecology",
+    "doctor": "Dr. Prema Nair",
+    "title": "Routine gynaecology check-up",
+    "text": "Routine annual check-up with no specific complaints. Cycles regular, 28 days, bleeding 5 days, moderate flow, no dysmenorrhoea. Papanicolaou smear done: negative for intraepithelial lesion or malignancy. Breast examination normal. Per speculum: healthy cervix, no discharge. Per vaginum: uterus normal size, anteverted, no adnexal mass. Advised to repeat Pap smear after 3 years. Breast self-examination technique demonstrated and a pamphlet given. Contraception: tubal ligation not done, uses condoms. Folic acid not required. HPV vaccination information given. Counselled regarding balanced diet, calcium intake and regular exercise. No complaints of heavy bleeding at this time. Next routine visit in one year or earlier if any symptoms appear. Patient was reminded to keep her vaccination records and to inform the clinic of any change in menstrual pattern."
+   },
+   {
+    "date": "2024-10-22",
+    "department": "Medicine",
+    "doctor": "Dr. Cherian Paul",
+    "title": "Dengue fever",
+    "text": "Fever for 4 days with severe body ache and headache. Day 4 labs: NS1 antigen positive, platelets 40 x 10^3/uL, haematocrit 40 %, WBC 3.1 x 10^3/uL. No bleeding, no abdominal pain, no persistent vomiting. Managed as outpatient with oral fluids at least 3 litres a day, paracetamol 650 mg SOS, and avoidance of NSAIDs and aspirin. Daily CBC advised for 3 days. Warning signs explained: abdominal pain, repeated vomiting, bleeding from gums or nose, lethargy, cold extremities. By day 7 fever subsided and platelets recovered to 128 x 10^3/uL on follow-up. Advised rest for a week and a normal diet. Patient told that mild fatigue may persist for a week or two after recovery and that she can return to work once she feels able. No admission needed. Papaya leaf extract was not recommended as there is no proven benefit."
+   },
+   {
+    "date": "2023-05-16",
+    "department": "General Surgery",
+    "doctor": "Dr. Thomas Mathai",
+    "title": "Laparoscopic cholecystectomy follow-up",
+    "text": "Two-week post-operative review after laparoscopic cholecystectomy for symptomatic gallstones. Port sites healed well, no discharge or redness, no fever, no jaundice. Tolerating normal diet in small portions, low fat. Pain minimal, taking no analgesics now. Histopathology: chronic cholecystitis with cholelithiasis, no dysplasia. Abdomen soft, non-tender, no hernia. Weight 64 kg. Dietary advice: a normal diet is allowed, but patient advised to avoid very oily food for a few weeks. Advised to avoid heavy lifting for six weeks and to resume light household activity gradually. Sutures were absorbable and no removal needed. Return if fever, vomiting, abdominal distension or yellowing of eyes. Weight stable at 64 kg and wounds well healed. Patient and family reassured about the benign histology. No further follow-up needed unless symptoms recur."
+   }
+  ],
+  "NEPH-pre_summary_8": [
+   {
+    "date": "2026-10-30",
+    "department": "Nephrology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "Follow-up",
+    "text": "Follow-up CKD. BP 142/88, wt 72 kg, edema ++. Creat 3.4 (eGFR 20). Continue same medicines. Refer Dr. Varghese for RRT planning. Review after."
+   },
+   {
+    "date": "2026-10-09",
+    "department": "Ophthalmology",
+    "doctor": "Dr. Lakshmi Nair",
+    "title": "Diabetic retinopathy evaluation",
+    "text": "Known T2DM 14 years, CKD, HTN. Referred by nephrology for retinopathy staging. VA RE 6/9, LE 6/18 (PH 6/12). IOP 14 and 15 mmHg. Anterior segment normal, early nuclear sclerosis both eyes. Fundus: moderate NPDR both eyes with dot-blot haemorrhages and hard exudates; left eye clinically significant macular oedema, OCT central subfield thickness LE 412 microns, RE 268 microns. No neovascularisation, no vitreous haemorrhage. Plan: intravitreal ranibizumab 0.5 mg left eye, first injection given today under topical anaesthesia. Moxifloxacin 0.5% eye drops 1 drop QID left eye for 5 days. Monthly injections planned, second due 2026-11-06. Right eye observe, review in 3 months. Warning signs (pain, redness, sudden drop in vision) explained. Advised strict BP and sugar control. No renal contraindication to anti-VEGF per nephrology."
+   },
+   {
+    "date": "2026-09-02",
+    "department": "Nephrology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "CKD review - RRT counselling started",
+    "text": "Known T2DM since 2012, HTN since 2010, diabetic kidney disease, CKD for review. Came with wife. Complaints: increasing fatigue for 4 weeks, ankle swelling evening, no breathlessness at rest, no chest pain, urine froth persists, nocturia x2. No nausea or vomiting. Denies NSAID or herbal medicine use since March. Home BP around 150/90.\nMedicines reviewed: amlodipine 10 mg oral once daily, furosemide 40 mg oral twice daily (morning and 2 pm), sodium bicarbonate 500 mg oral three times daily, linagliptin 5 mg oral once daily (Dr. Rekha Menon), atorvastatin 20 mg oral at night. Telmisartan remains stopped since June because of hyperkalaemia; metformin stopped since March. Adherence good, wife supervises strip.\nExamination: BP 148/90, pulse 76, weight 72.5 kg, SpO2 97%. Mild pallor, pitting oedema grade 1 to 2 up to mid-shin both legs, JVP not raised, chest clear, heart sounds normal, abdomen soft, no organomegaly.\nInvestigations (2026-08-30): Creatinine 3.1 mg/dL (eGFR 22), urea 84, sodium 139, potassium 5.3, bicarbonate 19, Hb 10.1, calcium 8.6, phosphate 5.1, intact PTH 168, albumin 3.5, urine PCR 3.4 g/g, HbA1c 7.7%.\nImpression: Diabetic kidney disease, CKD G4 A3, progressive decline (creatinine 2.6 in March, 2.9 in June, now 3.1). Mild anaemia of CKD, early CKD-MBD, mild hyperkalaemia, metabolic acidosis controlled on bicarbonate.\nDiscussion: Explained that kidney function is now about 22 percent and that preparation for renal replacement therapy (haemodialysis, peritoneal dialysis, transplant) must start in advance. Patient said he does not want dialysis at present and wished to think; wife more receptive. Explained that preparing does not mean starting. Told not to allow blood draws or IV lines in the non-dominant arm.\nPlan: Continue all current medicines unchanged. Low potassium, 2 g salt diet reinforced, fluid about 1.5 litres. Repeat renal ultrasound, iron studies, vitamin D, and review again in 6 to 8 weeks. Eye review with ophthalmology done. Avoid NSAIDs strictly. Will discuss referral to senior colleague for vascular access planning if creatinine keeps rising. Additional history: sleep is adequate, no pruritus, no restless legs, bowel habits regular. Diet recall: rice twice daily, chapati at night, fish curry, coconut used in curries; reported fluid intake about two litres a day, advised to reduce. Social: retired bank clerk, lives with wife and son in Kottayam; family supportive. Counselling points given: (1) CKD is not reversible but progression can be slowed by BP control, glucose control, avoiding nephrotoxins and treating proteinuria; (2) potassium control matters more now that the ARB is stopped; (3) symptoms needing emergency visit: breathlessness, markedly reduced urine, repeated vomiting, palpitations, drowsiness. Wife asked about kidney transplant; living and deceased donor options were explained briefly, detailed counselling deferred. Patient asked about ayurvedic treatment for the kidney; advised not to take any herbal preparation without consulting us. Adherence to follow-up visits has been good, and he brings all reports in a file."
+   },
+   {
+    "date": "2026-07-24",
+    "department": "Endocrinology",
+    "doctor": "Dr. Rekha Menon",
+    "title": "Diabetes follow-up",
+    "text": "T2DM 14 years with DKD and retinopathy. Fasting sugars 118 to 140, post-meal 170 to 200 at home, no hypoglycaemia. Metformin stopped in March by nephrology for eGFR below 30. On linagliptin 5 mg oral once daily since April, tolerating well, no pancreatitis symptoms. HbA1c 7.9% (2026-07-20). Weight 72 kg, BMI 25.5. Feet: pulses palpable, monofilament sensation reduced in both great toes, no ulcer. Impression: T2DM with nephropathy, retinopathy, early neuropathy; glycaemic target relaxed to HbA1c 7.5 to 8% given advanced CKD and hypoglycaemia risk. No insulin or sulfonylurea needed at present. Continue linagliptin, no dose change as it needs no renal adjustment. Foot care and footwear advice given. Dietitian referral suggested. SGLT2 inhibitors not started by this clinic pending nephrology opinion. Repeat HbA1c in 3 months. Review 3 months."
+   },
+   {
+    "date": "2026-06-18",
+    "department": "Nephrology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "Hyperkalaemia - telmisartan stopped",
+    "text": "CKD (diabetic kidney disease) review. Weakness and mild muscle cramps for 10 days. No palpitations, no syncope. Medicines then: telmisartan 40 mg once daily, amlodipine 5 mg once daily, furosemide 40 mg twice daily, sodium bicarbonate 500 mg three times daily, linagliptin 5 mg daily, atorvastatin 20 mg night. Labs: potassium 6.1 mmol/L, repeat on fresh non-haemolysed sample 5.9, creatinine 2.9, bicarbonate 19. ECG: peaked T waves V2 to V4, no widened QRS. Given calcium gluconate and salbutamol nebulisation in casualty; potassium 5.2 after 24 hours. Decision: telmisartan 40 mg STOPPED because of hyperkalaemia with falling GFR. Amlodipine increased from 5 mg to 10 mg oral once daily to compensate for BP. Advised low-potassium diet (limit banana, tender coconut water, tapioca, jackfruit, potato). Repeat potassium in 1 week. Will revisit ARB rechallenge only if potassium is consistently below 5."
+   },
+   {
+    "date": "2026-03-12",
+    "department": "Nephrology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "Creatinine rise - metformin stopped, diagnosis revised",
+    "text": "Review after repeat labs. Creatinine 2.6 mg/dL (eGFR 28), up from 2.1 in November. History: he took diclofenac 50 mg twice daily for 10 days in February prescribed by orthopaedics for knee pain; likely contributed to acute-on-chronic rise. Stopped diclofenac; told never to take NSAIDs. Metformin 500 mg twice daily STOPPED today because eGFR below 30 (lactic acidosis risk). Referred to endocrinology for alternative therapy. Bicarbonate 17: started sodium bicarbonate 500 mg three times daily. Furosemide increased to 40 mg twice daily for oedema.\nDiagnosis revised: earlier labelled hypertensive nephrosclerosis. With fundus showing retinopathy, heavy proteinuria (UPCR 3.1 g/g), 14 years of diabetes, and bland sediment, the diagnosis is corrected to diabetic kidney disease; no biopsy needed. Telmisartan 40 mg continued for now."
+   },
+   {
+    "date": "2026-02-10",
+    "department": "Orthopaedics",
+    "doctor": "Dr. Biju Thomas",
+    "title": "Knee pain",
+    "text": "58-year-old man with 3 months bilateral knee pain, right worse, on climbing stairs. Known diabetes and hypertension; recent creatinine not available at clinic. Examination: mild crepitus, no effusion, ROM full, no warmth. X-ray both knees: grade 2 to 3 medial compartment osteoarthritis, osteophytes. Plan: diclofenac 50 mg oral twice daily after food for 10 days with pantoprazole 40 mg once daily before breakfast, quadriceps strengthening exercises, hot fomentation, weight reduction. Review after 2 weeks. Advised to inform nephrologist of this prescription. Intra-articular steroid not given. He was advised to continue paracetamol 500 mg orally as needed, up to three times a day, for knee pain if required, and to inform every doctor about his kidney disease. Wife was present and understood the instructions. Knee X-ray reviewed from orthopaedics."
+   },
+   {
+    "date": "2025-11-15",
+    "department": "Nephrology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "CKD follow-up",
+    "text": "Known diabetes and hypertension, CKD. Pedal oedema mild for 2 months, urine froth. Medicines: telmisartan 40 mg once daily, amlodipine 5 mg once daily, metformin 500 mg twice daily, atorvastatin 20 mg at night, furosemide 40 mg once daily started today. Labs: creatinine 2.1 mg/dL (eGFR 36), potassium 4.8, bicarbonate 21, Hb 11.2, urine PCR 3.0 g/g, HbA1c 8.1%. Impression: CKD G3b A3, probable hypertensive nephrosclerosis with diabetic component. BP 150/92. Plan: continue medicines, low salt diet, repeat KFT 3 months, avoid nephrotoxins. Foot examination was normal, no ulcers, pulses palpable. Fundus examination was not done today and he was asked to see ophthalmology. BP before treatment 150/92 and weight 73 kg. Counselled about low salt diet, avoiding pickles and papad, and about the importance of taking tablets regularly. Next visit planned in 3 months with KFT, urine PCR, HbA1c and haemoglobin."
+   },
+   {
+    "date": "2025-08-19",
+    "department": "Nephrology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "CKD review",
+    "text": "CKD under follow-up. Creatinine 1.9 mg/dL, potassium 4.6, uric acid 8.6 mg/dL. Febuxostat 40 mg once daily started for hyperuricaemia, to review in 3 months. Telmisartan increased from 20 mg to 40 mg once daily. Amlodipine 5 mg continued. BP 154/94. Metformin 500 mg twice daily continued, eGFR 40. Advised salt restriction, avoid painkillers. Urine protein 3+. Review in 3 months with KFT. Past records show BP running 150 to 160 systolic at home and creatinine slowly increasing from 1.4 in 2024. Renal ultrasound earlier showed right kidney 10.2 cm and left 10.0 cm with normal echotexture. Patient has had no gouty attacks or joint swelling; the uric acid was found raised on routine check. Dietary advice about purine-rich foods given. Wife brought the tablet strips. No haematuria reported. Plan unchanged except review in 3 months with reports."
+   },
+   {
+    "date": "2025-03-05",
+    "department": "Cardiology",
+    "doctor": "Dr. Suresh Kumar",
+    "title": "Cardiac risk assessment",
+    "text": "Referred for cardiovascular risk evaluation. No angina, no dyspnoea. ECG: sinus rhythm, LVH by voltage criteria. Echo: mild concentric LVH, EF 55%, no regional wall motion abnormality, grade 1 diastolic dysfunction. Lipids: LDL 128 mg/dL. Started atorvastatin 20 mg oral at night. TMT not required. Continue antihypertensives, BP target below 130/80. Review in 1 year. Echo was done after exertional fatigue complaint of one month, which is now resolved. Smoking history: ex-smoker since 2015. Family history: father had myocardial infarction at 68. Advised daily walking 30 minutes, diabetic diet, and good BP control; avoid NSAIDs because of kidney disease. Discussed warning symptoms of angina and what to do if chest pain occurs. Patient and wife understood. Letter sent to nephrology and general practitioner for coordination of care and statin continuation."
+   },
+   {
+    "date": "2024-11-12",
+    "department": "Nephrology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "CKD G3a follow-up",
+    "text": "Creatinine 1.6 mg/dL, eGFR 49, proteinuria 2+. BP 146/90. Hepatitis B vaccination course started today, dose 1 of 4 double-dose (40 mcg) schedule given intramuscularly in deltoid; next doses at 1, 2 and 6 months. Telmisartan 20 mg once daily continued. Advised avoid NSAIDs and contrast without hydration. Review in 3 months. Weight 74 kg and BP 146/90 at this visit. He tolerated the vaccine well. Serum bicarbonate was 23 and potassium 4.5. Renal ultrasound done a month earlier showed right kidney 10.4 cm, left kidney 10.1 cm. Diet counselling given about salt, and diabetic control to be optimised with HbA1c 8.4% reviewed. Patient advised to keep a BP diary and bring it to the next visit. Patient is a retired bank clerk and is cooperative with follow-up."
+   },
+   {
+    "date": "2024-06-20",
+    "department": "General Medicine",
+    "doctor": "Dr. Anil George",
+    "title": "Proteinuria detected on routine check",
+    "text": "Annual health check showed urine protein 2+, creatinine 1.4 mg/dL, fasting sugar 168. Known diabetes 12 years on metformin 500 mg twice daily and hypertension on amlodipine 5 mg. Started telmisartan 20 mg once daily. Advised nephrology referral. Urine PCR 1.8 g/g. No haematuria, no oedema. BP 158/96. Repeat KFT in 6 weeks and review. Past history: appendicectomy at age 20, no other surgery, no known drug allergy. Family history: father diabetic and hypertensive. Ex-smoker for ten years, no alcohol. Examination: no oedema, no pallor, chest clear, abdomen soft. Fundus not examined. Urine routine showed no red cells. Advised to see an eye doctor for diabetic retinopathy screening, to repeat creatinine and HbA1c in six weeks, and to follow up with nephrology for detailed evaluation of proteinuria."
+   }
+  ],
+  "NEUR-pre_summary_8": [
+   {
+    "date": "2026-10-30",
+    "department": "Neurology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "Telephone consultation",
+    "text": "Telephone: patient reports transient left hand weakness and slurred speech, resolved within 20 minutes. Advised urgent OPD review 02-Nov-2026. Start aspirin 75 mg."
+   },
+   {
+    "date": "2026-10-13",
+    "department": "Neurology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "Follow-up",
+    "text": "63 yr male, k/c/o BPPV (right posterior canal), hypertension and type 2 diabetes. Review after 3 months.\n\nNo giddiness for the last 14 weeks. No positional vertigo, no tinnitus, no hearing change, no headache. No weakness, no speech disturbance, no visual loss. Walking daily 30 minutes. Slept well. Home BP readings 140-150/88-94 in the last 2 weeks.\n\nO/E: BP 148/92, PR 76 regular, wt 71 kg. Higher mental functions normal. Cranial nerves intact. Power 5/5 all limbs. Gait normal, tandem walking normal. Dix-Hallpike negative both sides, no nystagmus.\n\nImpression: BPPV - in remission after Epley manoeuvre. BP suboptimal despite two drugs.\n\nAdvice: No neurological medicines needed. Vestibular exercises (Brandt-Daroff) if giddiness recurs. Told to get BP controlled by physician; informed Dr. Rekha Nair by letter. Home BP log twice daily. Atorvastatin to continue as started by physician. Low-salt diet. Review after 6 months or earlier if symptoms recur. Patient advised to report any sudden weakness, speech trouble or facial droop immediately."
+   },
+   {
+    "date": "2026-08-25",
+    "department": "General Medicine",
+    "doctor": "Dr. Rekha Nair",
+    "title": "Follow-up - BP and lipids",
+    "text": "63 yr male, k/c/o hypertension (2014), type 2 DM (2018). On Tab Amlodipine 10 mg OD, Tab Metformin 500 mg BD. No complaints. Home BP 150-158/92-98.\n\nO/E: BP 150/94, PR 78, wt 71 kg, BMI 24.6. Systemic exam NAD. No pedal edema.\nLabs 22-Aug-2026: HbA1c 7.4%, FBS 128, creatinine 1.0, eGFR 80, K 4.3. LDL 126, TG 158, HDL 41. Urine ACR 22 mg/g.\n\nPlan: ADD Tab Telmisartan 40 mg OD (BP above target on amlodipine 10 mg). START Tab Atorvastatin 20 mg HS (diabetic, age >40, LDL 126). Continue Metformin 500 mg BD. Aspirin not started (primary prevention, no clear benefit). Low salt diet, weight maintenance. Repeat creatinine and potassium in 2 weeks (normal). Review 6-8 weeks.\n\nAdditional notes: Patient was counselled about the importance of regular BP checking at home, with a target below 130/80. Foot exam normal, monofilament intact. Ophthalmology review done in May, no diabetic retinopathy. Diet advice for salt restriction given to the son who cooks the meals."
+   },
+   {
+    "date": "2026-07-07",
+    "department": "Neurology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "Neurology review - recurrent positional vertigo",
+    "text": "63 yr old retired government clerk, k/c/o hypertension since 2014 and type 2 diabetes since 2018, followed for vertigo. \n\nPresenting complaint: Brief spinning giddiness on turning in bed to the right and on looking up (reaching a shelf) for 1 week, each episode lasting 20-30 seconds, with nausea. No hearing loss, tinnitus, ear fullness. No headache, no diplopia, dysarthria, limb weakness or numbness, no fall, no loss of consciousness.\n\nBackground: Giddiness first noted in 2023 (ENT labelled labyrinthitis, betahistine). In 2024 neurology labelled vestibular migraine and flunarizine started; in Nov-2025 Dix-Hallpike showed right posterior canal BPPV, diagnosis corrected, flunarizine stopped for drowsiness and low mood. Epley manoeuvre done then with complete relief until this recurrence. Betahistine was stopped in March 2026.\n\nCurrent drugs: Tab Amlodipine 10 mg OD, Tab Metformin 500 mg BD. No sedatives. No ototoxic drugs. Allergy - none known.\n\nPersonal: Ex-smoker (bidi 10 per day for 25 years, quit in 2012). No alcohol. Vegetarian diet with fish. \n\nO/E: BP 152/94 sitting, 148/90 standing, no postural drop. PR 76 regular. Neurological: Alert, oriented, speech fluent, MMSE 29/30. Cranial nerves - pupils equal reactive, fundus shows grade 1 hypertensive changes, eye movements full, no gaze-evoked nystagmus, facial sensation and movements normal, hearing normal to finger rub, palate and tongue midline. Motor - tone normal, power 5/5 in all limbs, no drift. Sensory - light touch, pin prick and joint position normal. Reflexes - 2+ symmetrical, plantars flexor. Coordination - finger-nose and heel-shin normal. Gait normal. Romberg negative. HINTS-type bedside tests normal. Dix-Hallpike: right side positive - torsional upbeating nystagmus with vertigo lasting 25 seconds, fatigable; left negative.\n\nInvestigations reviewed: MRI brain (Mar-2024) - mild periventricular small vessel ischaemic changes, no infarct, no cerebellopontine lesion. Audiogram (2023) - mild bilateral high-frequency sensorineural loss for age. \n\nImpression: Recurrence of right posterior canal BPPV. Hypertension - suboptimal control, and vascular risk factors noted (diabetes, ex-smoker, small vessel changes on MRI).\n\nPlan: 1. Epley manoeuvre performed today twice with relief. 2. Post-manoeuvre advice - avoid lying flat for 24 hours, sleep with head raised on two pillows, avoid sudden neck extension. 3. Brandt-Daroff exercises thrice daily if giddiness recurs. 4. No vestibular suppressants (no betahistine, no flunarizine, no cinnarizine). 5. BP to be optimised by physician; target below 130/80. 6. Review in 3 months, earlier if giddiness recurs or if there is any weakness, speech trouble, double vision or severe headache.\n\nCounselling and safety: The patient and his son were told that this recurrence is benign and fully treatable. They were also told that the combination of hypertension, diabetes, previous smoking and small vessel changes on MRI raises the long-term risk of stroke, and that warning symptoms - sudden weakness of an arm or leg, facial drooping, slurred speech, sudden loss of vision, or severe giddiness with inability to walk - need emergency care without delay. Driving and ladder climbing to be avoided for a week. Written instructions for the Brandt-Daroff exercises were given. The son confirmed he would supervise BP recordings twice daily and bring the log."
+   },
+   {
+    "date": "2026-05-19",
+    "department": "Ophthalmology",
+    "doctor": "Dr. Thomas Abraham",
+    "title": "Eye check for blurred reading vision",
+    "text": "63 yr male, k/c/o DM and HTN, c/o difficulty reading small print for 3 months. No pain, no redness, no field defect, no sudden visual loss.\n\nVA 6/9 both eyes, improves to 6/6 with glasses. Near vision N10 unaided, N6 with +2.00 D addition. IOP 15/14 mmHg. Anterior segment - early nuclear sclerosis, both eyes. \n\nDilated fundus: media clear, disc healthy with cup disc ratio 0.3, arteriolar narrowing and mild arteriovenous nicking both eyes, no haemorrhages, no exudates, no macular oedema. No diabetic retinopathy.\n\nImpression: Presbyopia, early cataract, grade 1 hypertensive retinopathy. No diabetic retinopathy.\n\nAdvice: Reading glasses +2.00 D both eyes. Control BP. Annual retinal screening. No eye drops needed.\n\nAdditional notes: Patient also reports occasional dryness and mild itching of both eyes in the evening; lubricant eye drops (carboxymethylcellulose 0.5%) advised thrice daily for 4 weeks. No history of ocular trauma or previous eye surgery. Colour vision normal. Next fundus screening due May 2027."
+   },
+   {
+    "date": "2026-03-24",
+    "department": "Neurology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "Follow-up",
+    "text": "63 yr male with right posterior canal BPPV treated in November 2025 by Epley manoeuvre. Giddiness completely resolved. No recurrence in 4 months. Sleeping flat, turning in bed without symptoms.\n\nO/E: BP 150/92, PR 74. Neurological exam normal. Dix-Hallpike negative on both sides.\n\nPlan: STOP Tab Betahistine 16 mg (patient still taking it TDS since 2023) - tapered over 1 week and then stopped. No other vestibular medicine. Continue to avoid sudden head movements. BP is above target, to be addressed by physician. Review in 3 months or earlier if symptoms recur.\n\nAdditional notes: Hearing normal on bedside testing. No tinnitus or ear fullness. Sleep, appetite and mood normal. Patient walks 30 minutes daily. Weight 71 kg. No headaches. Advised to continue the sleeping position and avoid sudden bending forward. Son present and told how to recognise recurrence of vertigo."
+   },
+   {
+    "date": "2026-01-09",
+    "department": "Cardiology",
+    "doctor": "Dr. Suresh Babu",
+    "title": "Cardiology OPD - palpitations",
+    "text": "63 yr male k/c/o HTN, DM, c/o intermittent skipped beats and fluttering for 2 months, lasting seconds, no syncope, no chest pain, no breathlessness.\n\nO/E: BP 146/90, PR 72, occasional ectopic beats. No murmur.\nECG: sinus rhythm, occasional atrial premature complexes. 24-hr Holter: sinus rhythm throughout, 420 APCs, 3 short runs of supraventricular beats (max 4 beats), no atrial fibrillation, no pauses, no VT. Echo: LVEF 62%, mild LVH, grade 1 diastolic dysfunction, LA size 3.6 cm normal, no thrombus.\n\nImpression: Palpitations due to benign atrial ectopics. No AF. \n\nAdvice: No antiarrhythmic or anticoagulant needed. Reduce tea/coffee. BP control. Review if palpitations become sustained or if syncope occurs. Repeat Holter if neurological or embolic symptoms occur in future.\n\nAdditional notes: Thyroid function normal (TSH 2.6), potassium 4.3, magnesium normal. Patient reduced tea intake from 5 to 2 cups. Salt restriction and weight maintenance counselled. Patient was told to bring the ECG if palpitations return so that any arrhythmia can be captured."
+   },
+   {
+    "date": "2025-11-18",
+    "department": "Neurology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "Review - diagnosis corrected to BPPV",
+    "text": "63 yr male with recurrent giddiness since 2023. Labelled labyrinthitis (2023) and vestibular migraine (2024), on Tab Flunarizine 10 mg HS and Tab Betahistine 16 mg TDS. Symptom: brief spinning giddiness on turning in bed, lasting less than 30 seconds, with nausea. No headache with episodes. Since flunarizine he feels drowsy in the day, low in mood, and gained 4 kg.\n\nO/E: BP 150/92. Neurological exam normal. Dix-Hallpike positive on the right with torsional upbeating nystagmus, latency 3 seconds, lasting 20 seconds, fatigable. Left negative.\n\nDIAGNOSIS CORRECTED: Right posterior canal BPPV (earlier label of vestibular migraine not supported - no migrainous features).\n\nPlan: Epley manoeuvre done in clinic - symptom free after. STOP Tab Flunarizine (daytime sedation, depressed mood, weight gain). Continue Betahistine for 4 more months, to taper. Post-manoeuvre instructions given. Review in 4 months."
+   },
+   {
+    "date": "2025-08-12",
+    "department": "General Medicine",
+    "doctor": "Dr. Rekha Nair",
+    "title": "Follow-up",
+    "text": "63 yr male k/c/o HTN, DM, vertigo (on neurology follow-up). BP 156/96 on Tab Amlodipine 5 mg OD. HbA1c 7.5%. No new complaints.\n\nPlan: INCREASE Tab Amlodipine from 5 mg to 10 mg OD. Continue Tab Metformin 500 mg BD. Low salt diet advised. Home BP monitoring. Review 6 weeks. Creatinine 0.9, K 4.2. Lipid profile to be done next visit. Foot exam normal. Weight 72 kg. Diet counselling and walking advised. Eye check pending, advised. Review earlier if headache, chest pain or breathlessness occurs.\n\nAdditional notes: Patient reports occasional giddiness on turning in bed, which he attributes to blood pressure. Neurology follow-up is due in the coming months. No headache, chest pain or visual disturbance. Adherence to medicines good, as per the son who accompanies him. Urine routine - glucose trace, no protein."
+   },
+   {
+    "date": "2024-10-22",
+    "department": "Neurology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "Follow-up",
+    "text": "Giddiness persists on and off, 2-3 episodes a month, lasting seconds to minutes, spinning type, with nausea. On Tab Flunarizine 5 mg HS for 7 months with partial relief. Diagnosis kept as vestibular migraine (?). No headaches. No hearing loss.\n\nO/E: BP 146/90. Neurological examination - cranial nerves normal, no nystagmus at rest, power normal, gait normal, Romberg negative. Positional tests not performed today.\n\nPlan: INCREASE Tab Flunarizine from 5 mg to 10 mg HS. Continue Tab Betahistine 16 mg TDS. Avoid triggers - lack of sleep, skipped meals, bright flickering light. Sleep hygiene. Review in 3 months for response and side effects. Patient told about possible daytime drowsiness and weight gain with flunarizine.\n\nAdditional notes: Patient's son accompanies him and manages medicines. Hearing is stable. BP was high at both visits and was communicated to the general medicine doctor. No falls in the last 3 months. Patient sleeps 6 hours; advised to keep fixed sleep timings and avoid long fasting during the day."
+   },
+   {
+    "date": "2024-03-05",
+    "department": "Neurology",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "New neurology OPD visit",
+    "text": "60 yr male k/c/o hypertension and diabetes referred by ENT for recurrent giddiness lasting more than 9 months, not relieved by betahistine. Episodes of spinning vertigo lasting minutes, associated with nausea, sometimes triggered by head turning, no headache, no hearing loss, no tinnitus.\n\nO/E: BP 148/90. Cranial nerves intact, no spontaneous nystagmus, power 5/5, gait normal. \nMRI brain (28-Feb-2024): mild periventricular small vessel ischaemic changes, no infarct, no mass, normal posterior fossa.\n\nImpression: ?Vestibular migraine (provisional). \n\nPlan: START Tab Flunarizine 5 mg HS. Continue Betahistine 16 mg TDS. Sleep regularity, avoid skipped meals. Control BP and sugars. Review 3 months.\n\nAdditional notes: Hearing assessment from ENT showed mild age-related high frequency loss. Patient asked whether the giddiness could be from a stroke; explained that the MRI showed no infarct, but that BP and sugar control are important for protecting the brain in the long run. Driving was allowed in the absence of giddiness. Fasting lipid profile advised at next visit."
+   },
+   {
+    "date": "2023-06-14",
+    "department": "ENT",
+    "doctor": "Dr. Anwar Hussain",
+    "title": "ENT OPD - giddiness",
+    "text": "60 yr male c/o giddiness for 2 months, episodic, spinning, lasting for a few minutes, nausea. No ear discharge, no fullness. \n\nO/E: Ears - tympanic membranes normal. Weber central. Rinne positive both sides. No spontaneous nystagmus. Audiogram: mild bilateral high frequency sensorineural hearing loss. \n\nImpression: Labyrinthitis / Meniere's pattern (?).\nRx: Tab Betahistine 16 mg TDS for 4 weeks. Tab Prochlorperazine 5 mg SOS for vomiting. Low salt diet, avoid caffeine. Review in 4 weeks with audiogram; consider neurology opinion if no relief.\n\nAdditional notes: Patient is a retired government clerk and lives with his wife and son. Has hypertension (on amlodipine 5 mg) and diabetes (on metformin 500 mg BD), both reasonably controlled according to patient. No history of head injury or ear surgery. Advised to avoid sudden head movements and to sit down immediately when giddy. Returned for audiogram review after 4 weeks as instructed."
+   }
+  ],
+  "ORTH-pre_summary_8": [
+   {
+    "date": "2026-10-30",
+    "department": "Medicine",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "Diabetes and hypertension review",
+    "text": "K/c/o type 2 diabetes mellitus (since 2023) and hypertension. Came for review with reports of 28/10/2026. HbA1c 8.1 %, FBS 142 mg/dL, creatinine 1.0 mg/dL, eGFR 84, 25-OH vitamin D 14 ng/mL (low). BP 136/84 mmHg today. Compliant with tab telmisartan 40 mg OD and tab atorvastatin 20 mg HS. Glycaemic control above target, so metformin increased from 500 mg BD to 1000 mg BD with meals. No hypoglycaemic episodes. Diet counselling done: reduce rice portion, more vegetables, walk 30 minutes daily. Foot examination normal. Also complains of right knee pain for about 4 months, worse on climbing stairs, no history of injury. In view of diabetes and hypertension oral NSAIDs to be avoided; paracetamol only till he is seen by Orthopaedics. Referred to Orthopaedics knee clinic (Dr. Anil Menon) for right knee pain. Review in 3 months with HbA1c."
+   },
+   {
+    "date": "2026-09-18",
+    "department": "Orthopedics",
+    "doctor": "Dr. Biju Chacko",
+    "title": "Review - lumbar canal stenosis",
+    "text": "Review of lumbar canal stenosis L4-5. Leg pain on walking much better, walking tolerance now about 400 m (earlier 100 m). Complains of swelling of both feet in the evening and giddiness since pregabalin was increased to 75 mg BD. No breathlessness. BP 132/82. Bilateral grade 1 pitting pedal oedema. Impression: pregabalin-induced pedal oedema and dizziness. Plan: STOP tab pregabalin. Start tab duloxetine 30 mg once daily after breakfast for neuropathic leg pain. Continue core strengthening exercises. No red flags - no bladder or bowel disturbance, no saddle numbness. SLR 70 degrees both sides, EHL 5/5. Patient also mentions new right knee pain, inner side, since July, no swelling at that time. Advised to get a standing X-ray of the knees and to be seen by the knee clinic if pain persists; informed Dr. Mathew (Medicine). Review in 6 weeks."
+   },
+   {
+    "date": "2026-08-28",
+    "department": "Physiotherapy",
+    "doctor": "Ms. Divya Raj, PT",
+    "title": "Physiotherapy progress",
+    "text": "Six sessions of lumbar stabilisation and core strengthening completed. Tolerating well. Home exercise programme continued."
+   },
+   {
+    "date": "2026-07-22",
+    "department": "Orthopedics",
+    "doctor": "Dr. Biju Chacko",
+    "title": "Review with MRI lumbosacral spine",
+    "text": "Review with MRI lumbosacral spine dated 18/07/2026. Degenerative disc disease L3-4 to L5-S1. L4-5 moderate central canal stenosis with bilateral lateral recess narrowing and ligamentum flavum hypertrophy. No cauda equina compression. L5-S1 broad-based bulge without nerve root compression. The earlier working diagnosis of L5 radiculopathy due to prolapsed intervertebral disc (PIVD) is revised - diagnosis corrected to degenerative lumbar canal stenosis L4-5 with neurogenic claudication. Explained to patient and wife. Surgery not indicated now as symptoms are improving. Epidural steroid injection not offered at present as glycaemic control is suboptimal. Neuro: power 5/5 all myotomes, knee jerks normal, ankle jerks sluggish bilaterally, sensation intact. Plan: continue tab pregabalin 75 mg BD, physiotherapy for core strengthening, avoid heavy lifting and forward bending. Review in 8 weeks."
+   },
+   {
+    "date": "2026-06-12",
+    "department": "Orthopedics",
+    "doctor": "Dr. Biju Chacko",
+    "title": "Review - back and leg pain",
+    "text": "Review after 8 weeks. Pain in both legs on walking continues, VAS 6/10, claudication distance about 150 m, relief on sitting and bending forward. Only mild benefit with tab pregabalin 75 mg at night and paracetamol. No bladder or bowel complaints. SLR 60 degrees on the right, 70 on the left. EHL 5/5 bilaterally. Plan: pregabalin increased to 75 mg BD (150 mg/day); counselled about sedation, giddiness and ankle swelling. Physiotherapy referral for lumbar stabilisation exercises. MRI lumbosacral spine ordered as canal stenosis is suspected along with disc disease. Avoid prolonged standing. Ankle jerks remain sluggish, sensation intact, distal pulses felt. Patient is anxious about surgery and was reassured that most degenerative canal stenosis is managed without operation unless there is weakness or intractable pain. Weight 76 kg, advised gradual reduction. Continue tab paracetamol 650 mg SOS. Review with MRI report in 6 weeks."
+   },
+   {
+    "date": "2026-04-17",
+    "department": "Orthopedics",
+    "doctor": "Dr. Biju Chacko",
+    "title": "New consultation - low back pain with leg pain",
+    "text": "58-year-old gentleman, retired assistant engineer, came with low back pain for about 5 months and pain radiating down the right leg, more recently both legs. Pain began insidiously with no history of fall or lifting injury. Back pain is dull, worse on standing and walking, relieved by sitting and bending forward. Over the last 2 months he has to stop after about 100 metres because of cramping pain and heaviness in the calves and thighs, which settles within a few minutes of sitting. Sleep disturbed on some nights. No fever, no weight loss, no night pain unrelated to position. No weakness of the feet, no bladder or bowel disturbance, no saddle numbness. Past history: type 2 diabetes mellitus since 2023 on metformin, hypertension since 2025 on telmisartan 40 mg, dyslipidaemia on atorvastatin 20 mg. Left plantar fasciitis treated earlier this year. No previous spinal surgery and no history of malignancy or tuberculosis. Non-smoker, occasional alcohol, vegetarian diet. Lives with wife, two-storey house, uses stairs. On examination: height 168 cm, weight 76 kg, afebrile. Gait normal but slow. Mild loss of lumbar lordosis, paraspinal tenderness L4-L5, flexion limited to fingertips at knee level, extension painful and limited to 10 degrees which reproduces leg symptoms. SLR 60 degrees right, 70 degrees left, no crossed SLR. Power 5/5 in all myotomes, EHL 5/5, knee jerks normal, ankle jerks sluggish, plantar flexor response normal. Sensation intact to light touch. Distal pulses well felt bilaterally. Hip ROM full and painless. X-ray lumbosacral spine (standing) reviewed: reduced disc height at L4-5 and L5-S1, anterior osteophytes, facetal arthropathy, no listhesis, no destructive lesion. Provisional diagnosis: L5 radiculopathy probably due to PIVD L4-5 with degenerative lumbar spondylosis; rule out lumbar canal stenosis. Plan: avoid oral NSAIDs in view of diabetes, hypertension and borderline renal reserve. Tab pregabalin 75 mg at bedtime, tab paracetamol 650 mg SOS up to three times a day. Referral to physiotherapy. Back care advice explained including avoiding heavy lifting and prolonged standing, using a lumbar belt only for long travel. Red-flag symptoms explained: return immediately if any weakness, numbness in the saddle area or loss of bladder or bowel control. MRI lumbosacral spine if no improvement in 8 weeks. Fasting glucose and HbA1c to be reviewed with the physician. Counselled about weight reduction and daily walking within pain limits. Differential diagnosis considered: vascular claudication is less likely as distal pulses are well felt and symptoms are positional; hip pathology unlikely as hip movements are full and painless. Random blood sugar 168 mg/dL on the day. Patient was shown the X-ray films and the anatomy of the lumbar spine on a model so that he understood why walking provokes the leg symptoms. Discussed the natural history of degenerative spine disease with the patient and his wife; surgical decompression would be considered only if there is a neurological deficit, bladder or bowel involvement or intractable pain despite conservative care. Review in 8 weeks."
+   },
+   {
+    "date": "2026-02-20",
+    "department": "Orthopedics",
+    "doctor": "Dr. Suma Varghese",
+    "title": "Review - left heel pain",
+    "text": "Left heel pain (plantar fasciitis) for 3 months, now about 70 % better after plantar fascia stretching, heel cup and tab paracetamol 650 mg SOS. First-step morning pain minimal. Tenderness at medial calcaneal tubercle mild. Foot X-ray earlier showed small calcaneal spur, no other abnormality. Ankle ROM full. Neurovascular status normal. Plan: continue stretching exercises twice daily and soft-soled footwear, avoid walking barefoot on hard floor. Heel cup to continue for another month. No injection needed. Advised weight reduction. Discussed that oral NSAIDs are best avoided because of diabetes and hypertension; warm water fomentation and calf stretching are enough for any residual discomfort. Footwear with cushioned sole advised. Patient reassured that the spur itself is rarely the cause of pain and does not need removal. Weight 76 kg. Discharged from clinic; to return if pain recurs."
+   },
+   {
+    "date": "2025-12-09",
+    "department": "Ophthalmology",
+    "doctor": "Dr. Reshma Nair",
+    "title": "Diabetic retinopathy screening",
+    "text": "Annual diabetic eye screening. No visual complaints apart from difficulty in reading small print. BCVA 6/9 in both eyes, near vision N10 with glasses. IOP 14 mmHg right and 15 mmHg left. Slit lamp: early cortical cataract in the right eye, left eye clear lens. Dilated fundus examination: no diabetic retinopathy, no macular oedema, healthy discs in both eyes. Impression: no diabetic retinopathy, early cataract right eye. Spectacle power updated. Advised strict glycaemic and blood pressure control and annual fundus examination. Cataract surgery not needed at present. Counselled about foot care and about reporting sudden loss of vision, flashes or floaters. Fundus photographs saved to the record. Plan to re-screen in 12 months or earlier if blood sugar control worsens. Information shared with the treating physician, Dr. Mathew Joseph."
+   },
+   {
+    "date": "2025-08-14",
+    "department": "Medicine",
+    "doctor": "Dr. Mathew Joseph",
+    "title": "Hypertension detected",
+    "text": "K/c/o type 2 diabetes mellitus since 2023, on metformin 500 mg once daily. Routine review. BP recorded 156/94 mmHg on two occasions, diagnosed as hypertension. HbA1c 7.6 %. Lipid profile: LDL 138 mg/dL. Weight 77 kg. Plan: start tab telmisartan 40 mg OD, start tab atorvastatin 20 mg HS, metformin increased to 500 mg BD. Salt restriction and regular walking advised. Foot examination normal, monofilament sensation intact, pedal pulses felt. Urine albumin negative, serum creatinine 0.9 mg/dL. BMI 27.3. Diet counselling given: reduce white rice and sweets, increase green vegetables and pulses, fruit in moderation. Salt intake to be kept below one teaspoon a day. Counselled to check home BP every morning and to report giddiness or ankle swelling. Review in 6 weeks with home BP chart."
+   },
+   {
+    "date": "2025-02-11",
+    "department": "Orthopedics",
+    "doctor": "Dr. Suma Varghese",
+    "title": "Review - right shoulder",
+    "text": "Right frozen shoulder follow-up. Pain free now, active abduction 150 degrees, external rotation near normal. Sleeps comfortably on right side. Continue pendulum and wall-climbing exercises. No further injection required. Night pain has stopped and the patient can comb his hair and reach the back pocket without difficulty. No tenderness over the bicipital groove, power in the rotator cuff normal, neck movements full. Blood sugar levels were stable after the earlier steroid injection. Home exercises explained once more with a printed sheet. Patient is a retired engineer and understood the programme well; his wife will supervise. No sleep disturbance now. Patient was happy with the outcome and thanked the team. Discharged; advised to avoid heavy overhead work for another month and to return if stiffness recurs."
+   },
+   {
+    "date": "2024-06-18",
+    "department": "Orthopedics",
+    "doctor": "Dr. Suma Varghese",
+    "title": "Right frozen shoulder - injection",
+    "text": "Right shoulder pain and stiffness for 5 months, painful arc and severely restricted external rotation, diagnosed as adhesive capsulitis. Intra-articular triamcinolone 40 mg with 2 ml of 2 % lignocaine injected under aseptic precautions. Patient warned that blood sugar may rise for a few days after the injection and to monitor it at home. Shoulder exercises and physiotherapy advised: pendulum exercises, wall climbing and cross-body stretches, twice daily. Oral analgesic paracetamol 650 mg SOS. No complications noted immediately after injection and the patient was observed for 20 minutes. Advised not to carry heavy weights with the right arm for two weeks. Skin over the shoulder normal, no warmth, and no fever. Patient asked about driving; advised that he can drive when he feels comfortable turning the steering wheel. Review in 6 weeks."
+   },
+   {
+    "date": "2023-09-05",
+    "department": "Orthopedics",
+    "doctor": "Dr. Suma Varghese",
+    "title": "Right wrist injury",
+    "text": "Fall on outstretched right hand 1 day ago. Pain and swelling of the right wrist. X-ray: undisplaced distal radius fracture, extra-articular. Below-elbow plaster slab applied for 5 weeks. Analgesics given. Advised finger movements and elevation. Neurovascular status of the hand normal - capillary refill brisk, radial pulse felt, sensation intact over median, ulnar and radial nerve distributions. Tab paracetamol 650 mg TDS for 5 days. Plaster care explained, including keeping the cast dry and returning if fingers become swollen, blue or numb. Fracture healing is expected in about 6 weeks. Patient was accompanied by his wife and is right-hand dominant. He was advised to take calcium-rich food, milk and ragi, and to avoid lifting weights with the right hand until the bone has fully united. Review in 2 weeks for check X-ray."
+   }
+  ],
+  "RHEUM-pre_summary_8": [
+   {
+    "date": "2026-10-30",
+    "department": "Rheumatology",
+    "doctor": "Dr. Anand Nair",
+    "title": "Lab visit",
+    "text": "Lab visit. CBC, LFT, creatinine, ESR and CRP drawn. Review 02-Nov-2026 with reports. No change in medicines."
+   },
+   {
+    "date": "2026-10-06",
+    "department": "Rheumatology",
+    "doctor": "Dr. Anand Nair",
+    "title": "Follow-up",
+    "text": "41 yr female, k/c/o psoriatic arthritis (earlier labelled seronegative RA), on Tab Methotrexate 15 mg weekly. Came to review LFT after the August rise.\n\nLFT repeat (01-Oct-2026): ALT 34, AST 30 - back to normal. \n\nComplaints: Persistent pain and swelling right wrist and right 2nd MCP, 45 min morning stiffness. New: dull low back pain with early morning stiffness for about 3 months, worse after rest, better with activity, wakes her in the second half of the night. Left heel pain on first steps in the morning for 6 weeks. No eye redness since the June episode. Skin - scalp and elbow plaques improving with topical therapy.\n\nO/E: BP 116/76, wt 62 kg. Right wrist and right 2nd MCP swollen and tender, left Achilles insertion tender, lumbar flexion reduced.\n\nImpression: Psoriatic arthritis with peripheral disease not adequately controlled on MTX, now with possible axial involvement and enthesitis.\n\nPlan: Continue MTX 15 mg once weekly on Saturdays and Tab Folic acid 5 mg on Mondays. Tab Etoricoxib 60 mg OD as needed. Send HLA-B27 and X-ray pelvis AP view (SI joints). Repeat CBC, ESR, CRP before next visit. Discussed that a biologic may be needed if the results support axial disease. Review on 02-Nov-2026."
+   },
+   {
+    "date": "2026-08-18",
+    "department": "Rheumatology",
+    "doctor": "Dr. Anand Nair",
+    "title": "Follow-up - flare and raised ALT",
+    "text": "K/c/o psoriatic arthritis on Tab Methotrexate 15 mg weekly, Tab Folic acid 5 mg weekly, Tab Etoricoxib 60 mg OD prn.\n\nC/o flare for 3 weeks: pain and swelling of both wrists and right 2nd MCP, morning stiffness 60 minutes, fatigue. No fever. Right 2nd toe swelling subsided. Scalp plaques persist.\n\nO/E: BP 118/78, wt 62 kg. TJC 5, SJC 3 (both wrists, right 2nd MCP). No dactylitis today. Nails - pitting persists.\n\nLabs 12-Aug-2026: Hb 11.6, ESR 44, CRP 20, ALT 64 (H), AST 48, creatinine 0.7.\n\nImpression: Active PsA. ALT raised about 1.6 times upper limit, probably from methotrexate; no alcohol use, no other hepatotoxic drugs; hepatitis B surface antigen negative earlier.\n\nPlan: DO NOT increase MTX to 20 mg because of raised ALT; continue 15 mg weekly. Avoid paracetamol overuse. Repeat LFT in 4 weeks. Etoricoxib 60 mg OD for 2 weeks then SOS. Review in 6-7 weeks with LFT report."
+   },
+   {
+    "date": "2026-06-30",
+    "department": "Ophthalmology",
+    "doctor": "Dr. Thomas Abraham",
+    "title": "Red eye - uveitis",
+    "text": "41 yr female k/c/o psoriatic arthritis, c/o redness, pain, photophobia and blurred vision of left eye for 3 days. No discharge. First episode.\n\nVA OD 6/6, OS 6/12. IOP 13 / 16 mmHg. Left eye: ciliary congestion, anterior chamber cells 2+, flare 1+, no hypopyon, no keratic precipitates in the pupillary area, pupil reacting, no posterior synechiae. Right eye normal. Fundus - normal vitreous, healthy disc and macula.\n\nDiagnosis: Acute anterior uveitis, left eye, probably associated with spondyloarthropathy (psoriatic arthritis).\n\nRx: Eye drops Prednisolone acetate 1% 2 hourly while awake, tapering weekly over 6 weeks. Eye drops Cyclopentolate 1% twice daily for 1 week. Review after 1 week and then at 4 weeks. Resolved by 4 weeks (VA 6/6, no cells).\n\nAdvice: Inform rheumatologist, since recurrent uveitis would favour a monoclonal anti-TNF drug. Return immediately for redness or pain. Not to use old steroid drops."
+   },
+   {
+    "date": "2026-04-14",
+    "department": "Rheumatology",
+    "doctor": "Dr. Anand Nair",
+    "title": "Follow-up - treatment rationalisation",
+    "text": "41 yr old bank employee, k/c/o psoriatic arthritis (diagnosis revised in Feb-2026 from seronegative RA), here for 7-week review.\n\nInterval history: Sulfasalazine was stopped in February because of a generalised itchy rash. Since then joint symptoms moderate: pain in both wrists and PIPs of left hand, right 2nd MCP, intermittent swelling right ankle. Morning stiffness about 40 minutes. Right 2nd toe swelling (\"sausage toe\") since November, resolved by January. Scalp and elbow plaques treated by dermatology with topical therapy. Fatigue present, sleep disturbed by pain. No fever, no red eye so far, no diarrhoea, no oral ulcers, no sicca symptoms. Back pain not a complaint at this visit.\n\nTreatment history: Naproxen 500 mg BD (2023-24, stopped, replaced by etoricoxib). Methotrexate 10 mg weekly started Feb-2024, increased to 15 mg weekly in Sept-2024; tolerating, no nausea. Hydroxychloroquine 200 mg BD since Feb-2024 - limited benefit in PsA. Sulfasalazine started Nov-2025, titrated to 1 g BD, stopped on 24-Feb-2026 for rash (day 18, no mucosal involvement, resolved with antihistamine in 5 days). \n\nCurrent Rx: Tab Methotrexate 15 mg once weekly (Saturday), Tab Folic acid 5 mg once weekly (Monday), Tab Hydroxychloroquine 200 mg BD, Tab Etoricoxib 60 mg OD prn, topical calcipotriol-betamethasone ointment for plaques, ketoconazole shampoo for scalp.\n\nO/E: BP 118/76, PR 78, wt 63 kg, BMI 25.9. Nails - pitting in 6 fingernails. Scalp plaques 3 cm. TJC 6 (both wrists, left 2nd and 3rd PIP, right 2nd MCP, right ankle), SJC 3 (right wrist, right 2nd MCP, right ankle). No dactylitis. Left Achilles insertion mildly tender. Spine: Schober 4.5 cm, chest expansion 4 cm, SI joint compression negative. \n\nLabs (10-Apr-2026): Hb 11.8, WBC 7200, platelets 4.1 lakh, ESR 40, CRP 16 mg/L, ALT 36, AST 31, creatinine 0.7. Anti-CCP and RF negative (2023 record). HBsAg negative, anti-HCV negative.\n\nAssessment: Psoriatic arthritis, moderate disease activity (peripheral polyarthritis, nail disease, skin involvement). Partial response to MTX 15 mg.\n\nPlan:\n1. STOP Tab Hydroxychloroquine - no proven benefit in PsA and no benefit seen after 26 months.\n2. Continue MTX 15 mg weekly with folic acid. Consider increase to 20 mg or subcutaneous MTX at next visit if ALT allows.\n3. Continue Etoricoxib 60 mg only when required, maximum 2 weeks at a time, take after food.\n4. Topical treatment to continue under dermatology.\n5. Biologic options discussed (cost, injections, TB screening, infection risk). Patient to think; will inform if she opts for it.\n6. Physiotherapy: hand exercises and ankle strengthening; maintain weight.\n7. Review in 8-10 weeks with CBC, LFT, ESR, CRP. Contact earlier for red eye, fever or rash.\n\nCounselling: Avoid alcohol with methotrexate; effective contraception required while on methotrexate; infection warning signs explained; flu vaccine advised in season.\n\nPatient questions answered: she asked whether the injection would be lifelong and whether it would affect her job at the bank; explained that biologics are given for years if effective, can often be continued with fewer side effects than steroids, and that she can work normally. Her husband attended this visit and agreed with the plan to wait and decide after discussion with the family."
+   },
+   {
+    "date": "2026-02-24",
+    "department": "Rheumatology",
+    "doctor": "Dr. Anand Nair",
+    "title": "Follow-up - diagnosis revised, sulfasalazine stopped",
+    "text": "41 yr female. Came with a generalised itchy erythematous maculopapular rash for 4 days, onset 18 days after starting Tab Sulfasalazine, now 1 g BD. No fever, no mouth ulcers, no eye symptoms, no blistering. LFT normal, eosinophils normal.\n\nDIAGNOSIS REVISED: Earlier label of seronegative rheumatoid arthritis is replaced by PSORIATIC ARTHRITIS. Basis: scalp and elbow plaque psoriasis confirmed by dermatology (Jan-2026), nail pitting, dactylitis right 2nd toe (Nov-2025), RF and anti-CCP negative, inflammatory pattern with DIP/PIP involvement. CASPAR criteria met.\n\nPlan:\n1. STOP Tab Sulfasalazine - drug rash. Record sulfasalazine as intolerance in the file.\n2. Tab Cetirizine 10 mg HS for 5 days.\n3. Continue Tab Methotrexate 15 mg weekly, Folic acid 5 mg weekly, Hydroxychloroquine 200 mg BD for now.\n4. Etoricoxib 60 mg OD prn.\n5. Review in 7 weeks, earlier if rash worsens or fever occurs."
+   },
+   {
+    "date": "2026-01-13",
+    "department": "Dermatology",
+    "doctor": "Dr. Sreedevi Pillai",
+    "title": "Dermatology OPD - psoriasis",
+    "text": "41 yr female, k/c/o inflammatory arthritis on methotrexate, reviewed for scalp scaling that has been treated as seborrhoeic dermatitis since May 2025 without improvement.\n\nExamination: Well demarcated erythematous plaques with silvery scales on the scalp (extending beyond hairline), both elbows and the natal cleft. Auspitz sign positive. Nails: pitting in 6 nails, onycholysis in 2. BSA about 3%. PASI 4.2.\n\nDiagnosis: Plaque psoriasis with nail involvement (previous diagnosis of seborrhoeic dermatitis was incorrect and is withdrawn).\n\nRx: Calcipotriol + betamethasone dipropionate ointment once daily for body plaques (maximum 4 weeks continuously). Clobetasol 0.05% scalp lotion on alternate nights. Ketoconazole shampoo continues twice a week. Moisturiser. Review in 6 weeks. Told that psoriasis and joint disease are linked; coordinate with rheumatology. Avoid skin trauma and stress. No systemic therapy needed from skin side now."
+   },
+   {
+    "date": "2025-11-25",
+    "department": "Rheumatology",
+    "doctor": "Dr. Anand Nair",
+    "title": "Follow-up - new toe swelling",
+    "text": "41 yr female k/c/o seronegative RA (diagnosed Feb-2024), on Tab Methotrexate 15 mg weekly, Folic acid 5 mg weekly, Tab Hydroxychloroquine 200 mg BD.\n\nC/o painful swelling of right 2nd toe for 3 weeks with diffuse sausage-like swelling, plus persisting wrist and MCP pain. Morning stiffness 45 minutes. Fatigue. Nails show pitting. Scalp scaling treated by skin department as dandruff/seborrhoeic dermatitis.\n\nO/E: BP 118/78, wt 62 kg. Dactylitis right 2nd toe. TJC 7, SJC 4. \nESR 52, CRP 24, Hb 11.7, ALT 33.\n\nImpression: Active inflammatory arthritis, not responding adequately to MTX + HCQ. Dactylitis and nail changes raise the possibility of psoriatic arthritis; referred to dermatology for reassessment.\n\nPlan: START Tab Sulfasalazine 500 mg OD, increase weekly by 500 mg to 1 g BD. Check CBC and LFT in 4 weeks. Continue MTX 15 mg, folic acid, HCQ. Etoricoxib 60 mg OD prn. Review in 8 weeks."
+   },
+   {
+    "date": "2025-05-20",
+    "department": "Dermatology",
+    "doctor": "Dr. Sreedevi Pillai",
+    "title": "Dermatology OPD",
+    "text": "41 yr female c/o itchy scaling of scalp for 2 months with flakes on shoulders. No hair loss. Known inflammatory arthritis on methotrexate.\n\nO/E: Diffuse greasy scaling over scalp and retroauricular area, mild erythema. No plaques elsewhere on the body. Nails not examined.\n\nDiagnosis: Seborrhoeic dermatitis of scalp.\nRx: Ketoconazole 2% shampoo twice weekly for 4 weeks, leave 5 minutes. Mild steroid lotion for itching if needed. Review if not better in 6 weeks. General advice on hair hygiene, avoid scratching. Patient advised to inform rheumatologist about any new skin changes while on methotrexate.\n\nAdditional notes: Patient also c/o mild itching behind the ears. Hair shaft normal, no nits. No similar lesions in family members. Advised alternate-day washing during the treatment phase and to avoid applying oil on the scalp overnight. Photographs of the scalp taken for follow-up. Told to return earlier if scaling spreads, if thick plaques form or if nails change."
+   },
+   {
+    "date": "2024-09-17",
+    "department": "Rheumatology",
+    "doctor": "Dr. Anand Nair",
+    "title": "Follow-up",
+    "text": "K/c/o seronegative RA, on Tab Methotrexate 10 mg weekly, Folic acid 5 mg weekly and Tab Hydroxychloroquine 200 mg BD for 7 months. Partial response. Morning stiffness 60 minutes, pain in both wrists and MCPs. No GI intolerance with MTX.\n\nO/E: TJC 8, SJC 5. DAS28-ESR 4.8 (moderate activity). Labs: ESR 54, CRP 20, Hb 11.9, ALT 30, creatinine 0.7.\n\nPlan: INCREASE Methotrexate from 10 mg to 15 mg once weekly. Continue folic acid and HCQ. Etoricoxib 60 mg prn instead of naproxen. CBC and LFT in 4 weeks. Counselled on alcohol avoidance and contraception. Review 3 months. Eye check for HCQ screening arranged. Patient advised on joint protection and regular exercise, hand physiotherapy exercises demonstrated.\n\nAdditional notes: Patient reports no mouth ulcers, nausea or hair loss with methotrexate. Alcohol not consumed. Weight stable at 61 kg. Vaccination status discussed - influenza and pneumococcal vaccines advised, avoid live vaccines. Hand X-ray repeat planned in one year."
+   },
+   {
+    "date": "2024-02-27",
+    "department": "Rheumatology",
+    "doctor": "Dr. Anand Nair",
+    "title": "New rheumatology OPD visit",
+    "text": "39 yr female, referred by physician with joint pains for 7 months involving both wrists, MCPs and PIPs, morning stiffness 1 hour, fatigue. No psoriasis noticed. No fever, no rash, no oral ulcers, no photosensitivity.\n\nO/E: TJC 10, SJC 6, symmetrical small joint synovitis. No skin changes noted on the arms.\nRF negative, anti-CCP negative, ANA negative, ESR 56, CRP 22. X-ray hands - periarticular osteopenia, no erosions.\n\nDiagnosis: Seronegative rheumatoid arthritis.\n\nPlan: START Tab Methotrexate 10 mg once weekly (Saturday), Tab Folic acid 5 mg once weekly (Monday), Tab Hydroxychloroquine 200 mg BD. Continue Naproxen 500 mg BD short term. Baseline CBC, LFT, creatinine, HBsAg, anti-HCV, chest X-ray done. Counselled regarding alcohol and contraception. Review in 8 weeks.\n\nAdditional notes: Patient works as a bank clerk and is right-handed. She was told that early treatment prevents joint damage. Written information on methotrexate once-weekly dosing (not daily) was given and the husband was also told. Contact numbers for the clinic provided."
+   },
+   {
+    "date": "2023-11-08",
+    "department": "General Medicine",
+    "doctor": "Dr. Rekha Nair",
+    "title": "Joint pains",
+    "text": "39 yr female c/o pain in both hands and wrists for 3 months with early morning stiffness lasting about an hour, tiredness. No fever, no skin rash, no oral ulcer.\n\nO/E: BP 116/76, wt 61 kg. Tenderness in both wrists and several MCPs, mild swelling of right wrist.\nESR 52 mm/hr, CRP 18, RF negative, anti-CCP negative, ANA negative. Hb 11.8. Uric acid 4.4.\n\nImpression: Inflammatory polyarthritis - ?seronegative RA.\nPlan: Tab Naproxen 500 mg BD after food, Tab Pantoprazole 40 mg OD for 2 weeks. X-ray both hands. Referred to rheumatology. Advised rest and hot fomentation. Review earlier if joint swelling worsens or fever develops.\n\nAdditional notes: No history of recent infection, tick bite or travel. Menstrual cycles regular. No history of psoriasis was elicited at this visit. Past medical history otherwise nil. Hand X-ray to be taken at the rheumatology visit; patient was told to avoid self-medication with steroids from outside."
+   }
+  ],
+  "SONC-pre_summary_8": [
+   {
+    "date": "2026-10-26",
+    "department": "Surgical Oncology",
+    "doctor": "Dr. Jacob Mathew",
+    "title": "Biopsy result review and referral to MDT clinic",
+    "text": "52-year-old postmenopausal woman under breast clinic follow-up since February 2026 for a right breast lump, reviewed with imaging and biopsy results. Background: lump first noted in January 2026 at the right upper outer quadrant, initially 1.1 cm, labelled probable fibroadenoma (BI-RADS 3) in February; enlarged to 1.6 cm by May with suspicious cytology; biopsy was delayed by the patient for several months because of anxiety and family events.\nCurrent complaint: painless firm lump slowly increasing, mild intermittent pricking pain; no nipple discharge, no skin change, no fever, no weight loss, no bone pain, no cough, no jaundice.\nImaging (2026-10-12): bilateral mammogram and ultrasound. Right breast, 10 o'clock position, irregular spiculated mass about 2.8 cm (BI-RADS 5); ipsilateral level I axillary node with cortical thickening about 1.4 cm. Left breast BI-RADS 2. Ultrasound-guided 14G core biopsy of the mass taken the same day, four cores.\nHistopathology (reported 2026-10-19): invasive ductal carcinoma, no special type, Nottingham grade 2 (score 7: tubules 3, nuclei 2, mitoses 2). Immunohistochemistry: ER positive, 90 percent, strong, PR positive 60 percent, HER2 1+ (negative), Ki-67 20 percent. No in-situ component reported.\nExamination: BP 130/82, weight 66 kg, ECOG 0. Right breast mass about 3 cm, firm, irregular, mobile on the chest wall, no skin tethering, no peau d'orange, nipple normal. One palpable firm mobile level I node 1.5 cm. Left breast and axilla normal. No hepatomegaly.\nComorbidities: hypertension on telmisartan 40 mg oral once daily (amlodipine stopped in July for ankle oedema), hypothyroidism on levothyroxine 50 mcg oral once daily before breakfast. Earlier diclofenac stopped in May because of gastritis; uses paracetamol 650 mg oral when required for pain.\nImpression: Right breast invasive ductal carcinoma, clinically cT2 N1, M0 not yet established, hormone receptor positive, HER2 negative.\nPlan: Refer to Dr. Rajeev Pillai (surgical oncology) for breast MDT planning. Advise staging work-up (CT chest and abdomen with contrast, bone scan), baseline liver and renal function, and baseline echocardiography if chemotherapy is considered. Patient and husband counselled regarding diagnosis; they were anxious but accepting, and understood that treatment will be decided by the multidisciplinary team. Strong family history noted: mother had breast cancer at 61; genetic counselling to be considered. Advised no further delays. Review with reports in one week at the MDT clinic. Social: school teacher, lives with husband in Ernakulam; daughter aged 24 is working, son aged 21 is a student; family supportive. Past surgical history: lower segment caesarean section in 2002 under spinal anaesthesia without complication; left breast cyst aspirated in July 2025. No known drug allergy. Habits: never smoked, no alcohol, no tobacco or betel chewing. Obstetric history: G3 P2 L2 A1, menarche at 13, first childbirth at 26, breastfed both children for 14 months each, menopause at 50 in 2024, no HRT, no oral contraceptive use. Systemic review otherwise unremarkable."
+   },
+   {
+    "date": "2026-10-12",
+    "department": "Radiology",
+    "doctor": "Dr. Neethu Raj",
+    "title": "Breast imaging report",
+    "text": "Bilateral digital mammography with tomosynthesis and breast ultrasound. Indication: enlarging right breast lump, previously BI-RADS 3. Breast density type C. Right breast: irregular spiculated high-density mass in the upper outer quadrant at 10 o'clock, 8 cm from nipple, measuring 2.8 cm on mammogram; ultrasound shows irregular hypoechoic lesion 2.7 x 2.4 x 2.2 cm, taller-than-wide, posterior acoustic shadowing, increased vascularity; no skin thickening, nipple normal. Right axilla: level I lymph node with thickened cortex 4 mm and effaced hilum, short axis 1.4 cm. No suspicious internal mammary or supraclavicular nodes. Left breast: scattered benign calcifications and a 6 mm simple cyst, BI-RADS 2. Final assessment: right breast BI-RADS 5, highly suggestive of malignancy. Ultrasound-guided 14G core needle biopsy of the right breast mass performed after consent, four cores obtained, with clip placement; no immediate complication. Axillary node not sampled. Tissue sent for histopathology and immunohistochemistry. Recommend correlation with histology and surgical oncology opinion."
+   },
+   {
+    "date": "2026-09-08",
+    "department": "Surgical Oncology",
+    "doctor": "Dr. Jacob Mathew",
+    "title": "Breast clinic review",
+    "text": "Right breast lump larger on palpation, about 2.5 cm, firm. Anxious, still hesitant about biopsy. Urgent imaging and biopsy advised. Counselled strongly."
+   },
+   {
+    "date": "2026-07-21",
+    "department": "General Medicine",
+    "doctor": "Dr. Anil George",
+    "title": "Hypertension review - amlodipine changed",
+    "text": "52-year-old woman on amlodipine 5 mg once daily for hypertension complains of bilateral ankle swelling for 6 weeks, worse by evening. No breathlessness, no chest pain, no facial puffiness. BP 142/88, weight 66 kg, pitting oedema grade 1 at both ankles, chest clear, heart sounds normal. Urine routine normal, creatinine 0.8, TSH 2.9 mIU/L on levothyroxine 50 mcg. Impression: amlodipine-induced pedal oedema. Amlodipine 5 mg STOPPED. Started telmisartan 40 mg oral once daily in the morning. Advised repeat creatinine and potassium after two weeks. Continue levothyroxine 50 mcg oral once daily on empty stomach. Reduce salt intake, regular walking. Patient also mentioned breast lump follow-up with breast clinic and was encouraged to complete the biopsy. Review in 3 months with BP chart."
+   },
+   {
+    "date": "2026-05-18",
+    "department": "Surgical Oncology",
+    "doctor": "Dr. Jacob Mathew",
+    "title": "Breast lump - diagnosis revised, diclofenac stopped",
+    "text": "Review with repeat ultrasound. Right breast lump at 10 o'clock has grown from 1.1 cm to 1.6 cm over three months, irregular margins now. FNAC from the lump: atypical ductal cells, suspicious for malignancy, inadequate for confirmation. Earlier label of probable fibroadenoma (BI-RADS 3) is withdrawn; lesion upgraded to BI-RADS 4C, core biopsy advised urgently. Patient wished to postpone biopsy because of her daughter's wedding in July; risks of delay explained. Axilla: no palpable node at that visit. \nMedicines: she had been taking diclofenac 50 mg oral twice daily after food, started in February for breast pain, and developed epigastric burning and nausea for two weeks; diclofenac STOPPED. Advised paracetamol 650 mg oral up to three times daily as needed, pantoprazole 40 mg oral once daily before breakfast for 2 weeks. Hypertension on amlodipine 5 mg, hypothyroidism on levothyroxine 50 mcg.\nCounselling: avoid massage or hot application on the lump. To return immediately if the lump increases, skin changes, nipple discharge, or axillary swelling appears. Review in 4 weeks."
+   },
+   {
+    "date": "2026-04-09",
+    "department": "Gynaecology",
+    "doctor": "Dr. Prema Nair",
+    "title": "Postmenopausal review and Pap smear",
+    "text": "52-year-old postmenopausal woman (menopause at 50, in 2024), G3 P2 L2 A1, for routine review and screening. Mild vaginal dryness, no postmenopausal bleeding, no pelvic pain. Pap smear: negative for intraepithelial lesion. Pelvic ultrasound: uterus atrophic, endometrial thickness 3 mm, ovaries not visualised, no adnexal mass. Not on hormone replacement; discussed and not recommended in view of a breast lump under evaluation and a family history of breast cancer. Advised vaginal moisturiser, no oestrogen. Menarche at 13, first childbirth at 26, breastfed both children for 14 months each. No use of oral contraceptive pills. Advised annual mammography and to follow up with the breast clinic. Bone health: advised calcium and vitamin D, DEXA at age 55 or earlier if indicated. Cardiovascular risk factors discussed. Review in one year."
+   },
+   {
+    "date": "2026-02-16",
+    "department": "Surgical Oncology",
+    "doctor": "Dr. Jacob Mathew",
+    "title": "Breast clinic - new lump",
+    "text": "52-year-old woman noticed a lump in the right breast, upper outer quadrant, in January 2026, with pricking pain for two weeks. Examination: 1.1 cm firm mobile lump at 10 o'clock, right breast, no axillary node, left breast normal. Ultrasound: 1.1 x 0.9 cm oval hypoechoic well-circumscribed lesion, parallel orientation, BI-RADS 3, probable fibroadenoma. Mammogram: no suspicious lesion at that time. Diagnosis: right breast fibroadenoma, probable. Plan: diclofenac 50 mg oral twice daily after food for 7 days for pain, then as needed; repeat ultrasound in 3 months; return earlier if the lump grows. Family history: mother had breast cancer at age 61. Counselled about breast self-examination. Examination of the left breast and both axillae was normal, weight 66 kg. Counselled that the lesion is probably benign but she must not ignore any change, and emphasised follow-up in 3 months. Patient asked about diet; advised a balanced diet and to avoid supplements containing soy extracts. Ultrasound images were shown to the patient and her husband."
+   },
+   {
+    "date": "2025-11-15",
+    "department": "Surgical Oncology",
+    "doctor": "Dr. Jacob Mathew",
+    "title": "Breast clinic - annual review",
+    "text": "Annual breast review for mastalgia and family history of breast cancer. Cyclical-type breast pain has now settled since menopause. Clinical breast examination normal bilaterally, no lump, no axillary node, no nipple discharge. Annual screening mammogram was reviewed: BI-RADS 2, scattered benign calcifications, simple cyst left breast. No treatment required. Hypertension on amlodipine 5 mg once daily and hypothyroidism on levothyroxine 50 mcg once daily were continued by medicine. Advised monthly self-examination, reduce caffeine, wear supportive bra, and return immediately if any lump develops. Next annual review in November 2026. Weight 67 kg, BP 136/84, pulse 78. Discussed risk-reduction lifestyle: 150 minutes of exercise weekly, limiting alcohol (she takes none), and maintaining a healthy weight. Patient was taught breast self-examination technique and given a leaflet. Annual mammogram is next due in November 2026."
+   },
+   {
+    "date": "2025-07-14",
+    "department": "Surgical Oncology",
+    "doctor": "Dr. Jacob Mathew",
+    "title": "Left breast cyst - aspiration",
+    "text": "Patient had a tender 2 cm lump in the left breast, upper inner quadrant, for 3 weeks. Ultrasound showed a simple cyst 2.1 cm, BI-RADS 2. Ultrasound-guided aspiration performed after consent: 6 mL straw-coloured fluid aspirated, lump disappeared completely, cytology not sent as fluid was clear. No residual lump. Advised paracetamol if pain. Cyst may recur; review if it reappears. Left breast cyst aspiration noted as procedure in July 2025. Also mentioned mild mastalgia. Weight 68 kg. BP 138/86. Advised annual mammography. No axillary nodes. Reassured. Review in 4 months. Procedure tolerated well, no haematoma. Skin cleaned and sterile dressing applied for 24 hours. Patient advised to report if the lump returns, becomes red, or painful. Written post-aspiration instructions given and the patient understood. No antibiotics required."
+   },
+   {
+    "date": "2025-02-03",
+    "department": "General Medicine",
+    "doctor": "Dr. Anil George",
+    "title": "Hypertension and hypothyroidism",
+    "text": "51-year-old woman with fatigue and headache. BP 154/96 on three readings. TSH 8.4 mIU/L, free T4 low-normal; started levothyroxine 50 mcg oral once daily on empty stomach. Started amlodipine 5 mg oral once daily for hypertension. Lipid profile: LDL 118, triglycerides 140. Fasting glucose 96. Creatinine 0.8. ECG normal. No history of diabetes. Advised low salt diet, 30 minutes walk daily, weight reduction (weight 69 kg, BMI 27.6). Repeat TSH in 8 weeks. Review in 1 month with BP chart. Advised to inform all doctors about thyroid status. No smoking, no alcohol. Mother had hypertension and breast cancer. Examination: no oedema, chest clear, thyroid not enlarged, no tremor. Pulse 80 and regular. Counselled about regular tablet intake and the need to take levothyroxine apart from calcium supplements. Home BP monitoring advised twice a week."
+   },
+   {
+    "date": "2024-09-23",
+    "department": "Gynaecology",
+    "doctor": "Dr. Prema Nair",
+    "title": "Perimenopausal symptoms",
+    "text": "50-year-old, last menstrual period in June 2024, hot flushes and night sweats for 3 months, disturbed sleep. Menopause confirmed with FSH 58 mIU/mL. Discussed hormone replacement therapy; patient preferred not to start because of her mother's breast cancer; HRT considered but not started. Advised lifestyle measures, light cotton clothing, avoid spicy food, regular exercise; escitalopram not required. Pap smear due next year. Bone health: calcium 1000 mg daily advised via diet. No bleeding since June. Pelvic ultrasound normal for age. BP 140/90, advised to see physician for hypertension work-up. Review in 6 months, patient came after one year. Vaginal examination deferred. Breast examination by gynaecologist: no lump noted. Mammogram advised annually due to family history. Patient reassured that symptoms are temporary and usually settle over one to two years. Sleep hygiene counselling given."
+   },
+   {
+    "date": "2024-05-06",
+    "department": "Surgical Oncology",
+    "doctor": "Dr. Jacob Mathew",
+    "title": "Breast clinic - first visit for mastalgia",
+    "text": "50-year-old woman with cyclical pain in both breasts for 6 months, no lump, no discharge. Mother diagnosed with breast cancer at 61, died in 2019. No other cancers in the family. Clinical breast examination: diffuse nodularity, no discrete lump, no axillary nodes. Ultrasound both breasts normal apart from fibrocystic changes. Mammogram: BI-RADS 2. Reassurance, supportive bra, reduce tea and coffee, paracetamol as needed. Evening primrose oil 1000 mg oral once daily was considered but not prescribed as there is little evidence. Genetic testing not indicated by current criteria but to be reconsidered if more family history emerges. Annual clinical examination and mammography advised. Review in 6 months. Weight 70 kg, BP 132/84. Breast pain scored 4 out of 10 on a visual scale. Patient anxious because of her mother's illness; counselled and reassured. She was advised to wear a well-fitting supportive bra at all times and to maintain a pain diary for the next two cycles."
+   }
+  ],
+  "SURG-pre_summary_8": [
+   {
+    "date": "2026-10-30",
+    "department": "Surgery",
+    "doctor": "Dr. Joseph Kurien",
+    "title": "Telephone follow-up",
+    "text": "Telephone follow-up. Pain free for two weeks. Advised to attend surgical OPD on 02-Nov-2026 with USG abdomen and LFT reports. Drotaverine SOS only."
+   },
+   {
+    "date": "2026-09-15",
+    "department": "Surgery",
+    "doctor": "Dr. Joseph Kurien",
+    "title": "OPD review after casualty visit",
+    "text": "46 yr female, k/c/o hypothyroidism, symptomatic gallstones. Attended casualty on night of 14-Sep-2026 with severe right upper abdominal pain radiating to the back and right shoulder tip, started 1 hour after dinner (fried fish), two episodes of vomiting. No fever, no jaundice, no dark urine or clay coloured stools. Given Inj Drotaverine 40 mg IM and Inj Ondansetron 4 mg IV in casualty, pain settled within 3 hours, discharged the same night. Not admitted.\n\nToday: afebrile, comfortable, wt 79 kg, BP 126/80. Abdomen soft, mild tenderness right hypochondrium, Murphy's sign negative today. No hepatomegaly. Casualty bloods: WBC 9.2, Hb 12.3, bilirubin 0.8, ALT 32, ALP 98, serum lipase normal.\n\nImpression: Recurrent biliary colic due to cholelithiasis (6th documented attack this year). Surgery strongly advised. \n\nPlan: Tab Drotaverine 80 mg SOS for pain, Tab Paracetamol 650 mg SOS, strict low-fat diet, avoid fried and heavy meals, avoid NSAIDs. Repeat USG abdomen and LFT in 6 weeks to document stone burden and CBD before listing. Return immediately for fever, yellowness of eyes or pain lasting more than 6 hours. Patient asked for surgery after the festival season."
+   },
+   {
+    "date": "2026-08-05",
+    "department": "Gynaecology",
+    "doctor": "Dr. Priya Varghese",
+    "title": "Routine gynaecology check-up",
+    "text": "46 yr female G2P2L2, referred for routine check-up. Menstrual cycles regular 28-30 days, flow normal, no intermenstrual or post-coital bleeding. No pelvic pain, no vaginal discharge. Two previous lower segment caesarean sections.\n\nO/E: Wt 79 kg, BP 124/78. Per speculum - cervix healthy. Pap smear: negative for intraepithelial lesion or malignancy (NILM). USG pelvis: uterus 8.2 x 4.6 x 3.8 cm, normal myometrial echo, endometrium 7 mm, ovaries normal, no fibroid. Hb 12.0 g/dl.\n\nImpression: Normal gynaecological evaluation. \n\nAdvice: Repeat Pap smear after 3 years. Mammography screening advised from age 47, to be discussed. Weight reduction advice given as BMI above 30. Patient also mentioned recurrent upper abdominal pain attacks under surgery care; advised to follow surgical advice.\n\nAdditional notes: Breast examination - no lump, no axillary lymph nodes. No history of hormone therapy or contraceptive pill use. Thyroid status reviewed from the endocrinology record, on replacement and stable. Calcium and vitamin D levels advised with next blood test. Patient reassured and discharged from gynaecology follow-up for now."
+   },
+   {
+    "date": "2026-06-09",
+    "department": "Surgery",
+    "doctor": "Dr. Joseph Kurien",
+    "title": "Follow-up",
+    "text": "Follow-up of symptomatic cholelithiasis. Patient had planned elective surgery in May but postponed because of her daughter's board examinations and family function. Since last visit two mild attacks of right upper abdominal pain after oily food (one in May, one on 01-Jun), each lasting about an hour, settled with Tab Drotaverine 80 mg. No vomiting, no fever, no jaundice.\n\nO/E: Afebrile, BP 122/80, wt 78 kg. Abdomen soft, non tender, no mass, Murphy's sign negative.\n\nPlan: Patient counselled again that stones will keep causing attacks and may cause complications such as acute cholecystitis, pancreatitis and CBD stones. She agreed to lap cholecystectomy after vacation; to review in August. Continue low-fat diet. Continue Tab Thyroxine 75 mcg OD. Drotaverine SOS. Return earlier if attacks become frequent."
+   },
+   {
+    "date": "2026-04-22",
+    "department": "Surgery",
+    "doctor": "Dr. Joseph Kurien",
+    "title": "Detailed surgical review - elective cholecystectomy advised",
+    "text": "46 yr old school teacher, k/c/o hypothyroidism on thyroxine, seen for recurrent right upper abdominal pain.\n\nHPI: Intermittent pain in right hypochondrium / epigastrium for about 2 years, increasing frequency in the last 6 months. Typically 30-60 minutes after oily or heavy meals, steady, radiating to the back and right shoulder blade, lasting 1-3 hours, associated with nausea, relieved by lying still and by Drotaverine. 1 attack in January, 1 in March and 1 on 14-Apr-2026. No jaundice, fever with rigor, pale stools, dark urine, itching or weight loss. No haematemesis, melaena. Bowel habit regular. Earlier treated as acid peptic disease/gastritis with pantoprazole and diclofenac without lasting relief; diclofenac stopped in February because of gastric burning.\n\nPast history: Hypothyroidism since 2024 (thyroxine 75 mcg OD). No diabetes, no hypertension, no asthma, no bleeding disorder. Past surgical: two lower segment caesarean sections (2008 and 2012), no other surgery. No history of jaundice or pancreatitis.\n\nDrugs: Tab Thyroxine 75 mcg OD empty stomach. Tab Drotaverine 80 mg SOS. Allergy: sulphonamide drugs - skin rash (2015). No other known drug allergy.\n\nPersonal: Non smoker, no alcohol, no tobacco. Vegetarian with fish. BMI 31. \n\nO/E: Wt 80 kg, ht 158 cm, BMI 32.0. BP 126/82, PR 78, afebrile. No pallor, no icterus. Chest clear, heart sounds normal. Abdomen obese, soft, tender in right hypochondrium on deep palpation, Murphy's sign positive. Liver and spleen not palpable. Healed Pfannenstiel scar. Hernial sites free.\n\nInvestigations: USG abdomen (18-Apr-2026): multiple gallbladder calculi, largest 8 mm, wall thickness 3 mm, no pericholecystic fluid, CBD 5 mm, mild fatty liver, pancreas normal. LFT normal (bilirubin 0.7, ALT 30, ALP 94). Hb 12.5, WBC 8.1, platelets 2.5 lakh. TSH 3.6.\n\nDiagnosis: Symptomatic cholelithiasis with recurrent biliary colic (earlier labelled chronic gastritis - revised after USG).\n\nPlan: Elective laparoscopic cholecystectomy advised. Explained that medicines will not dissolve the stones and that attacks and complications may recur. Possibility of conversion to open surgery because of two previous caesarean sections (adhesions) and obesity was explained. Pre-anaesthetic check-up and routine pre-operative blood tests when date fixed. Low fat diet and weight reduction. Continue thyroxine. Drotaverine SOS. Avoid NSAIDs. Patient wishes to discuss with husband and fix date after her school examinations. Review in 6-8 weeks with surgical date decision.\n\nCounselling: Warning signs - persistent pain beyond 6 hours, fever, jaundice, repeated vomiting - to report to casualty immediately. Written dietary advice given.\n\nAdditional discussion: The patient was shown the USG images and the position of the gallbladder and bile duct was explained on a diagram. Alternatives were discussed - dietary modification alone, oral bile acid dissolution therapy (not advised, as it is slow, works only for small cholesterol stones and recurrence is common) and open cholecystectomy (not preferred). Nil by mouth instructions, expected hospital stay of one night and return to routine work in about two weeks were told. Patient's husband was present and had no further questions at this stage. Written information leaflet given. Dietitian referral for weight reduction made."
+   },
+   {
+    "date": "2026-02-17",
+    "department": "Surgery",
+    "doctor": "Dr. Joseph Kurien",
+    "title": "Follow-up - medication review",
+    "text": "Patient with recurrent epigastric / right upper abdominal pain, taking Tab Diclofenac 50 mg SOS and Tab Pantoprazole 40 mg OD. C/o burning epigastric pain and heartburn after taking diclofenac on 3 occasions in the last 3 weeks, once with a black stool? (patient not sure, stool test for occult blood negative).\n\nO/E: BP 124/80, wt 80 kg. Abdomen soft, mild epigastric tenderness, Murphy's sign equivocal.\n\nImpression: NSAID induced gastropathy superimposed on biliary symptoms.\n\nPlan: STOP Tab Diclofenac - patient not to take any NSAID. Continue Tab Pantoprazole 40 mg OD before breakfast for 2 more weeks then stop. START Tab Drotaverine 80 mg SOS and Tab Paracetamol 650 mg SOS for pain. Low-fat diet. Review with the USG report. Told to avoid herbal and over-the-counter painkillers. Upper GI endoscopy not required at present as symptoms settled. Review in 8 weeks."
+   },
+   {
+    "date": "2025-12-30",
+    "department": "Endocrinology",
+    "doctor": "Dr. Latha Menon",
+    "title": "Endocrinology OPD - hypothyroidism",
+    "text": "46 yr female k/c/o primary hypothyroidism since Sept 2024, on Tab Thyroxine 50 mcg OD. C/o tiredness, weight gain 3 kg in 6 months, constipation. Admits taking the tablet along with morning tea and iron supplement on some days.\n\nO/E: BP 126/80, PR 72, wt 79 kg, mild dryness of skin, no goitre. \n\nTSH 8.4 mIU/L (ref 0.4-4.2), FT4 0.8 ng/dl (low-normal) done on 26-Dec-2025.\n\nPlan: INCREASE Tab Thyroxine from 50 mcg to 75 mcg OD, to be taken on empty stomach, 30-45 minutes before breakfast, at least 4 hours apart from calcium or iron. Repeat TSH after 8 weeks (done in February: 3.9 - dose adequate). Continue same dose thereafter. Diet and exercise for weight reduction. Review in 6 months."
+   },
+   {
+    "date": "2025-11-20",
+    "department": "Surgery",
+    "doctor": "Dr. Joseph Kurien",
+    "title": "Review with USG - diagnosis revised",
+    "text": "46 yr female with recurrent post-prandial epigastric / right hypochondrial pain over 2 years, previously treated as chronic gastritis and acid peptic disease (pantoprazole, diclofenac SOS) with partial relief only. Now 3 attacks in 2 months, one with vomiting. No jaundice or fever.\n\nUSG abdomen done on 17-Nov-2025: multiple gallbladder calculi (largest 7 mm), gallbladder wall 2.5 mm, CBD 5 mm, mild fatty liver. Previous USG in Feb-2024 had shown a normal gallbladder. \n\nO/E: Afebrile, wt 79 kg. Abdomen soft, mild tenderness right hypochondrium, no mass.\n\nDIAGNOSIS CORRECTED: Earlier diagnosis of chronic gastritis is revised to symptomatic cholelithiasis with biliary colic. Gallstones are the cause of her pain.\n\nPlan: Low-fat diet, Tab Drotaverine 80 mg SOS. Avoid long fasting between meals. Surgical option (laparoscopic cholecystectomy) explained in brief; patient wishes to think. LFT and CBC to be done at next visit. Review in 8 weeks."
+   },
+   {
+    "date": "2025-06-24",
+    "department": "Surgery",
+    "doctor": "Dr. Joseph Kurien",
+    "title": "Follow-up",
+    "text": "C/o recurrent epigastric pain with bloating after meals, belching, on and off for 18 months. Worse after oily food. No vomiting, no weight loss, no melaena.\n\nO/E: Afebrile, wt 77 kg, BP 124/80. Abdomen soft, mild epigastric tenderness. \n\nImpression: Chronic gastritis / acid peptic disease. USG not done as earlier scan (Feb 2024) was normal.\n\nPlan: Tab Pantoprazole 40 mg OD before breakfast for 4 weeks. Tab Diclofenac 50 mg SOS for pain, after food. Avoid spicy and oily food, avoid tea on empty stomach. Smaller frequent meals, head end elevation. Continue Tab Thyroxine 50 mcg. If no relief, upper GI endoscopy and repeat USG. Review in 6-8 weeks. Patient advised to avoid skipping meals and to reduce weight. Weight and BMI noted."
+   },
+   {
+    "date": "2024-09-03",
+    "department": "Endocrinology",
+    "doctor": "Dr. Latha Menon",
+    "title": "New diagnosis - hypothyroidism",
+    "text": "45 yr female, c/o tiredness, weight gain of 4 kg, hair fall, constipation and menstrual irregularity for 4 months. \n\nO/E: BP 122/78, PR 68, wt 74 kg, no goitre, dry skin.\nTSH 9.6 mIU/L, FT4 0.7 ng/dl (low), anti-TPO strongly positive (>600 IU/ml). Hb 11.9. Lipid profile - total cholesterol 214.\n\nDiagnosis: Primary hypothyroidism, Hashimoto thyroiditis.\nPlan: START Tab Thyroxine 50 mcg OD empty stomach, 30 minutes before breakfast. Repeat TSH in 8 weeks. Lifelong treatment explained. Diet advice and walking. Review in 3 months with TSH. Patient was told not to take calcium or iron tablets within 4 hours of thyroxine, and to inform about pregnancy plans, though she is not planning. Annual thyroid check-up thereafter advised.\n\nAdditional notes: Mother has thyroid disease (on tablets). No family history of thyroid cancer. Dietary iodine adequate. Lipid abnormality likely related to hypothyroidism and to be rechecked once euthyroid. Patient given a written leaflet about taking the thyroid tablet and follow-up schedule."
+   },
+   {
+    "date": "2024-02-12",
+    "department": "Surgery",
+    "doctor": "Dr. Joseph Kurien",
+    "title": "Follow-up with USG",
+    "text": "C/o intermittent upper abdominal discomfort and bloating after meals for 6 months. No vomiting, jaundice or weight loss. Bowel habit normal. Took pantoprazole for 2 weeks with partial relief.\n\nUSG abdomen (08-Feb-2024): liver mildly enlarged with grade 1 fatty infiltration, gallbladder normal with no calculi, CBD normal, pancreas and kidneys normal. \n\nO/E: BP 120/78, wt 73 kg. Abdomen soft, no tenderness, no organomegaly.\n\nImpression: Functional dyspepsia with grade 1 fatty liver.\nPlan: Weight reduction, low fat diet, regular exercise. Tab Pantoprazole 40 mg OD for 2 weeks if symptoms recur. Avoid late dinners. Repeat LFT in 6 months. Review if symptoms persist or alarm symptoms appear.\n\nAdditional notes: Patient was counselled that fatty liver is associated with weight and with diet, and is usually reversible. Alcohol history negative. Hepatitis B vaccination status asked - to be checked. Dietitian chart given, mixed grains and vegetables advised, with a limit on fried snacks and sweets."
+   },
+   {
+    "date": "2023-03-14",
+    "department": "Surgery",
+    "doctor": "Dr. Joseph Kurien",
+    "title": "New OPD visit",
+    "text": "44 yr female c/o epigastric pain and burning after meals for 3 months, worse with spicy food. No vomiting, no jaundice, no weight loss, no black stools. No smoking or alcohol. Past surgical history - two LSCS (2008, 2012). No known comorbidities. \n\nO/E: BP 118/76, wt 72 kg. Abdomen soft, mild epigastric tenderness, no organomegaly. Hernial sites normal.\n\nImpression: ?Acid peptic disease / gastritis.\nPlan: Tab Pantoprazole 40 mg OD before breakfast for 2 weeks. Tab Diclofenac 50 mg SOS. Avoid spicy and oily food. If no relief, USG abdomen and upper GI endoscopy. Review in 4 weeks. Patient advised to report earlier if she vomits blood or passes black stools. Hb and routine blood tests were normal.\n\nAdditional notes: Patient is a school teacher and often skips breakfast because of a morning rush; advised regular meal timing and smaller meals. Not on any other medicines. Allergy history - sulphonamide rash noted on the file. Weight and BMI recorded; weight reduction advised."
+   }
+  ],
+  "GEN-edge_minimal": [
+   {
+    "date": "2026-05-12",
+    "department": "General Medicine",
+    "doctor": "Dr. Anil George",
+    "title": "Fever and sore throat",
+    "text": "Fever and sore throat for two days. Throat mildly congested, chest clear. Viral upper respiratory infection. Paracetamol 650 mg oral three times daily for three days. Warm saline gargles. No known drug allergies. Resolved on follow-up call; review if fever persists."
+   }
+  ]
+ }
+}

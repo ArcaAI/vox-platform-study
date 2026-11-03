@@ -157,6 +157,13 @@ describe('TASK-930 §8.3 — Global and SYSTEM carry the identical agent set', (
     }
   });
 
+  it('the NER output schema stays closed but admits the optional `assertion` the harness emits when the nlp pass ran', () => {
+    const item = NER_IO_DEFAULTS.outputSchema.properties.entities.items as Record<string, any>;
+    expect(item.additionalProperties).toBe(false);
+    expect(item.required).not.toContain('assertion');
+    expect(item.properties.assertion).toEqual({ type: 'string', enum: ['PRESENT', 'ABSENT', 'HISTORICAL', 'FAMILY', 'HYPOTHETICAL'] });
+  });
+
   it('general-medicine-summarization binds the tenant`s own General Medicine template and populates EVERY declared variable (F6)', () => {
     for (const spec of ALL_SPECS.filter((s) => s.slug === 'general-medicine-summarization')) {
       const instruction = spec.instruction as Record<string, any>;

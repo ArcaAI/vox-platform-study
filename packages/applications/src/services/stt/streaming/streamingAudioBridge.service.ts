@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
+import { type AsrCriticalTermFlag, criticalTermFlagsFromWire } from '@arcaai/types';
 import Redis from 'ioredis';
 import { Observable, Subject, finalize } from 'rxjs';
 import { IConfigService } from '../../baseServices/_meta/config';
@@ -717,6 +718,15 @@ export class StreamingAudioBridgeService implements OnModuleInit, OnModuleDestro
     });
   }
 
+  private parseCriticalTermFlags(raw: string | undefined): AsrCriticalTermFlag[] {
+    if (!raw) return [];
+    try {
+      return criticalTermFlagsFromWire(JSON.parse(raw));
+    } catch {
+      return [];
+    }
+  }
+
   /**
    * Project a `type: status` result entry onto the client-facing status frame.
    *
@@ -882,6 +892,7 @@ export class StreamingAudioBridgeService implements OnModuleInit, OnModuleDestro
     const startTime = parseFloat(data.start_time || '0');
     const endTime = parseFloat(data.end_time || '0');
     const isFinal = data.is_final === '1';
+    const criticalTermFlags = this.parseCriticalTermFlags(data.critical_term_flags_json);
 
     // TASK-1100 (review B) — the capture fields, stamped HERE so the bridge feed equals what the
     // gateway relays (the live note subscribes to the bridge, not to the gateway). Identity and the
@@ -950,6 +961,7 @@ export class StreamingAudioBridgeService implements OnModuleInit, OnModuleDestro
       ...(grouped ? { captureGroupId: groupId, micId } : {}),
       ...(wall ? { wallStartMs: wall.wallStartMs, wallEndMs: wall.wallEndMs } : {}),
       ...(levelDbfs !== undefined ? { levelDbfs } : {}),
+      ...(criticalTermFlags.length > 0 ? { criticalTermFlags } : {}),
       ...(speakerConfidence != null && !isNaN(speakerConfidence) ? { speakerConfidence } : {}),
       ...(wordTimestamps ? { wordTimestamps } : {}),
       // TASK-985 M-03 — the per-utterance decode cost STT already publishes

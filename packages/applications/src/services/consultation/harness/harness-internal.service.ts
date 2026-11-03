@@ -82,12 +82,7 @@ import {
   clientClinicalContextReaderFor,
   contextItemDecryptor,
 } from '../context/client-clinical-context';
-import {
-  loadOpenVitals,
-  loadRecordedFactsEncounters,
-  renderRecordedFacts,
-  withRecordedFacts,
-} from './recorded-facts';
+import { loadOpenVitals, loadRecordedFactsEncounters, renderRecordedFacts, withRecordedFacts } from './recorded-facts';
 import {
   conformanceLogFields,
   conformNoteForConsultation,
@@ -106,6 +101,9 @@ import {
   type NoteSnapshotResult,
   type NoteSourceSnapshot,
 } from '../note-composition/note-input-composer.service';
+import type { FactLineEvidence } from '../note-composition/fact-line-clarity';
+import { datedRecordsOf, drugVocabulary } from '../note-composition/medication-status';
+import { resolveClinicalGuards } from '../note-composition/resolve-clinical-guards';
 import { NoteTokenizerUnavailableError } from '../note-composition/text-token-count.client';
 import {
   NOTE_INPUT_EXCEEDS_CONTEXT,
@@ -319,6 +317,11 @@ const LIVE_SUMMARY_CHANNEL_PREFIX = 'consultation:live-summary:';
  * PromptResolution/PromptAssembly/ContextItem/SummaryMeta/NamedEntity/Consultation/
  * HarnessAudit machinery — no new business logic, just orchestration.
  */
+/** The NER's medication spans, as the note's unclear-line check reads them. */
+function medicationSpansOf(entities: readonly NerEntityForPrompt[]): string[] {
+  return entities.filter((entity) => /medication|drug/i.test(entity.type)).map((entity) => entity.text);
+}
+
 @Injectable()
 export class HarnessInternalService extends BaseService {
   private readonly logger = new Logger(HarnessInternalService.name);
@@ -2030,7 +2033,12 @@ export class HarnessInternalService extends BaseService {
     params: PromptAssemblyParams;
     transcripts: Awaited<ReturnType<ContextItemRepository['findTranscripts']>>;
     caseNoteTexts: string[];
-    noteExtras: { background: NoteSourceSnapshot['background']; results: NoteSnapshotResult[]; identity: NoteIdentity | null };
+    noteExtras: {
+      background: NoteSourceSnapshot['background'];
+      results: NoteSnapshotResult[];
+      identity: NoteIdentity | null;
+      medicationSpans: string[];
+    };
   }> {
     const consultation = await this.consultationRepository.findById(consultationId);
     assertEqualTenants(consultation, { tenantId });
@@ -2241,7 +2249,13 @@ export class HarnessInternalService extends BaseService {
         )
       : null;
 
-    return { consultation: consultation ?? null, params, transcripts, caseNoteTexts, noteExtras: { background, results, identity } };
+    return {
+      consultation: consultation ?? null,
+      params,
+      transcripts,
+      caseNoteTexts,
+      noteExtras: { background, results, identity, medicationSpans: medicationSpansOf(nerEntities) },
+    };
   }
 
   /**
@@ -2371,7 +2385,7 @@ export class HarnessInternalService extends BaseService {
         // absent = on). Off: none is appended and a copy the model wrote is not kept (`null` strips it).
         const strippedContent = withRecordedFacts(
           templated.content,
-          templated.recordedFacts ? await this.recordedFactsBlock(consultationId, consultation?.currentEncounterSeq) : null,
+          templated.recordedFacts ? await this.recordedFactsBlock(consultationId, consultation?.currentEncounterSeq, consultation?.tenantId) : null,
         );
         // TASK-1092 N3 — a note written before its encounter's final transcript has not seen all of
         // the encounter's speech: it never claims coverage `complete`, and the late final re-finalises it.
@@ -3304,10 +3318,36 @@ export class HarnessInternalService extends BaseService {
    * row written before notes were stamped with an encounter belongs to encounter 1.
    */
   /**
+   * TASK-1119 AC-11 — what tells a garbled ledger line from a clear one: the patient's earlier records
+   * and the NER's medication spans. `null` when they cannot be read: the block then lists as it did, and
+   * the warning says so.
+   */
+  private async recordedFactsEvidence(consultationId: string, tenantId: string | null | undefined): Promise<FactLineEvidence | null> {
+    try {
+      const client = await clientClinicalContextReaderFor(this.contextItemRepository, this.secretsService).read(consultationId);
+      const background = client.previousVisits?.trim() ? [{ key: 'previous_visits', text: client.previousVisits }] : [];
+      return {
+        knownDrugs: drugVocabulary(
+          datedRecordsOf(background, null),
+          (await resolveClinicalGuards(this.effectiveSettings, tenantId, this.logger))?.medication,
+        ),
+        medicationSpans: medicationSpansOf(await this.loadNerEntities(consultationId)),
+      };
+    } catch (error) {
+      this.logger.warn({
+        message: 'Recorded-facts lines not checked — the earlier records or the NER could not be read',
+        consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
+  /**
    * The note's "Today's Recorded Facts" block, built from the visit's fact ledgers up to the
    * current encounter. Best-effort: a ledger that cannot be read leaves the note as generated.
    */
-  private async recordedFactsBlock(consultationId: string, currentEncounterSeq?: number | null): Promise<string | null> {
+  private async recordedFactsBlock(consultationId: string, currentEncounterSeq?: number | null, tenantId?: string | null): Promise<string | null> {
     try {
       const current = typeof currentEncounterSeq === 'number' && currentEncounterSeq > 0 ? currentEncounterSeq : 1;
       const decrypt = contextItemDecryptor(this.contextItemRepository, this.secretsService);
@@ -3325,7 +3365,7 @@ export class HarnessInternalService extends BaseService {
         });
       }
       // TASK-1077: name the current encounter, so an earlier encounter's facts go under "Earlier today".
-      return renderRecordedFacts(encounters, current, openVitals);
+      return renderRecordedFacts(encounters, current, openVitals, await this.recordedFactsEvidence(consultationId, tenantId));
     } catch (error) {
       this.logger.warn({
         message: 'Recorded-facts block skipped — the fact ledger could not be read; the note is stored as generated',

@@ -83,4 +83,34 @@ describe('POST /agents/:slug/invocations — NER vitals and metrics (TASK-1114)'
       },
     });
   });
+
+  it('TASK-1123 OD-3 — says whether the assertion pass ran, and carries spans the validators removed', async () => {
+    const rejected = { text: 'Not', label: 'LAB_VALUE', start: 0, end: 3 };
+    const invocation = {
+      inputProblems: vi.fn(() => []),
+      invokeNer: vi.fn(async () => ({
+        entities: [],
+        model: 'blaze999/Medical-NER',
+        charCount: 3,
+        inferenceMs: 1,
+        totalMs: 2,
+        device: 'cpu',
+        vitals: null,
+        modelVersion: null,
+        assertionComputed: false,
+        rejectedEntities: [rejected],
+      })),
+    };
+    const controller = new AgentController(
+      {} as never,
+      { resolve: vi.fn(async () => RESOLVED) } as never,
+      invocation as never,
+      { get: vi.fn((key: string) => (key === 'tenantId' ? TENANT : undefined)) } as never,
+      {} as never,
+      { getConfigValue: () => '' } as never,
+    );
+    const res = fakeRes();
+    await controller.invoke('medical-ner', { text: 'Not' }, res as never, undefined);
+    expect(res.body).toMatchObject({ assertionComputed: false, rejectedEntities: [rejected] });
+  });
 });

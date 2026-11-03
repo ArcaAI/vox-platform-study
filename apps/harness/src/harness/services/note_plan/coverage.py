@@ -53,6 +53,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+from harness.services.note_plan.medication_status_guard import stopped_drug_gaps
 from harness.services.note_plan.models import (
     CoverageCitationCounts,
     CoverageFactCounts,
@@ -2329,6 +2330,8 @@ def check_coverage(
 
     gaps.extend(_grounding_gaps(plan, sections, checked, texts, names))
     gaps.extend(_stale_dose_gaps(plan, sections, checked, texts, superseded, names))
+    # TASK-1119 AC-7 — exempts no label and no date, unlike the stale-dose check above.
+    gaps.extend(stopped_drug_gaps(plan, sections, checked, texts))
 
     return CoverageResultV1(
         status="gaps" if gaps else "complete",

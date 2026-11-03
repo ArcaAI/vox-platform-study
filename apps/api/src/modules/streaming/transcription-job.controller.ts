@@ -1109,6 +1109,8 @@ export class TranscriptionJobController {
 
     const result = await this.sessionService.createSession(sessionPayload);
 
+    // `null` = STT refused for capacity. "Streaming module not started" and "draining" do not
+    // come back here: `createSession` throws each as a typed 503 of its own.
     if (!result) {
       throw new ServiceUnavailableException('STT streaming service at capacity');
     }

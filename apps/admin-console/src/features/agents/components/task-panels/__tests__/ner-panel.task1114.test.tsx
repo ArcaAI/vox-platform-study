@@ -77,6 +77,21 @@ describe('NER task panel', () => {
     expect(view.currentRun()).toBeTypeOf('function');
   });
 
+  it('TASK-1123 OD-3 — an entity with no assertion reads "Not checked", not a default', async () => {
+    runDraft.mockResolvedValueOnce({
+      kind: 'ner',
+      entities: [{ text: 'wounds', label: 'SIGN_SYMPTOM', start: 3, end: 9, score: 0.9 }],
+      vitals: null,
+      assertionComputed: false,
+      metrics: {},
+    });
+    const view = renderPanel(ner);
+    typeText(TEXT);
+    await view.run();
+    await screen.findByRole('table', { name: /Entities/ });
+    expect(within(entityRows()[0]!).getByText('Not checked')).toBeTruthy();
+  });
+
   it('runs the draft and shows entities, assertion, codes, normalized text, vitals and metrics', async () => {
     const view = renderPanel(ner);
     typeText(TEXT);

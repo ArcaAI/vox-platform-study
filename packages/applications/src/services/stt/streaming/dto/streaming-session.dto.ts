@@ -5,7 +5,7 @@
  * by the StreamingSessionService to communicate with the STT service.
  */
 
-import type { CaptureTranscriptFields, ResolvedAsrSpec, SpeakerRole, SttClockFrame } from '@arcaai/types';
+import type { AsrCriticalTermFlag, CaptureTranscriptFields, ResolvedAsrSpec, SpeakerRole, SttClockFrame } from '@arcaai/types';
 import { StorageDescriptor } from '../../../baseServices/storage/providers/IBlobStorageProvider';
 import type { ClippedMetadataSpan } from '../stream-metadata-timeline';
 import type { LanguageModeSource, LanguageResolution } from '../../../../common/language';
@@ -406,6 +406,8 @@ export interface StreamingTranscriptMessage extends CaptureTranscriptFields {
   endTime: number;
   /** Whether this is a finalized segment */
   isFinal: boolean;
+  /** TASK-1124 — suspect spans of `text`, on finals only. They describe `text` and never change it. */
+  criticalTermFlags?: AsrCriticalTermFlag[];
   /**
    * Committed-prefix length of `text` on partial results
    * (stt local-agreement gate). Absent on finals and on older stt

@@ -106,7 +106,14 @@ export interface DraftTaskRunInput {
 
 /** TASK-1114 OD-9 — the frozen task-shaped result (`AgentTestTaskResultResponse`). */
 export type DraftTaskResult =
-  | { kind: 'ner'; entities: unknown[]; vitals: Array<{ name: string; value: number; unit?: string }> | null; metrics: Record<string, unknown> }
+  | {
+      kind: 'ner';
+      entities: unknown[];
+      vitals: Array<{ name: string; value: number; unit?: string }> | null;
+      assertionComputed?: boolean;
+      rejectedEntities?: unknown[];
+      metrics: Record<string, unknown>;
+    }
   | {
       kind: 'tts';
       mediaId: string;

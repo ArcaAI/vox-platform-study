@@ -16,4 +16,7 @@ export const playgroundConsultationKeys = {
   /** TASK-1111 — the coverage of one note version. */
   noteCoverage: (consultationId: string, noteId: string, version: number) =>
     [...playgroundConsultationKeys.root, 'note-coverage', consultationId, noteId, version] as const,
+  /** TASK-1124 — the critical-term flags of one note version. */
+  noteCriticalTermFlags: (consultationId: string, noteId: string, version: number) =>
+    [...playgroundConsultationKeys.root, 'note-critical-term-flags', consultationId, noteId, version] as const,
 };

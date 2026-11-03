@@ -16,6 +16,7 @@ import {
   UserDepartmentFactory,
   UserDepartmentRepository,
   CoreDatabaseService,
+  SYSTEM_TENANT_ID,
 } from '@arcaai/domains';
 import { InternalServerErrorException, ArgumentInvalidException, NotFoundException } from '@arcaai/exceptions';
 import { IUserService, UserExportEnrichment } from './IUserService';
@@ -30,6 +31,8 @@ import { IJwtRevocationService } from '../../auth/jwt-revocation.service';
 import { IAppSettingsService } from '../../baseServices/_meta/appSettings/IAppSettingsService';
 import { resolvePasswordPolicy, validatePasswordComplexity } from '../userPassword/password-policy';
 import { SUPER_ADMIN_ROLE } from '../../tenant/constants';
+import { assertMayChangeUserIdentity } from '../super-admin-target.guard';
+import { rolesReachingPlatformOnlyPolicy } from '../../../authorization/policy.engine';
 
 /**
  * The Users resource's Prisma model name. Passed to
@@ -130,14 +133,34 @@ export class UserService extends BaseService implements IUserService {
   }
 
   /**
-   * A non-SUPER_ADMIN caller may not grant the platform-wide SUPER_ADMIN role.
+   * True when a service account or an API key made this request. Each sits on its own CLS key,
+   * and a service account (or an unbound key) leaves `user` empty, so `requestUser` alone cannot
+   * tell it apart from a system/bootstrap path with no principal.
+   */
+  private isMachinePrincipal(): boolean {
+    return Boolean(this.requestServiceAccount ?? this.clsService.get('apiKey'));
+  }
+
+  /**
+   * A machine principal creates users only inside a customer tenant. In this flow any tenant means
+   * a role assignment, and `PolicyEngine` loads a SYSTEM row in EVERY tenant, so SYSTEM is not "its
+   * own tenant" even when it is the working tenant of a platform account that named none.
+   */
+  private assertMachineWorkingTenant(): void {
+    const tenantId = this.tenantId;
+    if (!tenantId || tenantId === SYSTEM_TENANT_ID) {
+      throw new ForbiddenException('A machine principal may create users only inside a tenant');
+    }
+  }
+
+  /**
+   * A non-SUPER_ADMIN caller may not grant SUPER_ADMIN, or any role that reaches a platform-only
+   * policy whatever it is called, directly or through its parents.
    *
-   * `UserRoleAssignmentService.create` has enforced this for a while, but
-   * create-with-membership writes the assignment through the REPOSITORY, so it
-   * bypassed that service entirely. Read through the unscoped `baseClient`
-   * (`Role` is a SYSTEM shared-read model) and matched by NAME, so a
-   * tenant-cloned role that merely happens to be called `SUPER_ADMIN` cannot
-   * slip past either. An unknown role id is left to the FK to reject.
+   * `UserRoleAssignmentService.create` enforces the same, but create-with-membership writes the
+   * assignment through the REPOSITORY, so it bypasses that service entirely. Read through the
+   * unscoped `baseClient`, because a parent may live in SYSTEM. An unknown role id is left to the
+   * FK to reject.
    */
   private async assertAssignableRoleTier(roleId: string): Promise<void> {
     const role = (await this.databaseService.baseClient.role.findUnique({
@@ -146,6 +169,10 @@ export class UserService extends BaseService implements IUserService {
     })) as { name: string } | null;
     if (role?.name === SUPER_ADMIN_ROLE) {
       throw new ForbiddenException('Only a SUPER_ADMIN may assign the SUPER_ADMIN role');
+    }
+    const reaching = await rolesReachingPlatformOnlyPolicy(this.databaseService.baseClient, [roleId]);
+    if (reaching.has(roleId)) {
+      throw new ForbiddenException('Only a SUPER_ADMIN may assign a role that reaches a platform-only policy');
     }
   }
 
@@ -168,6 +195,11 @@ export class UserService extends BaseService implements IUserService {
    * their role assignment.
    */
   private async assertTenantMembershipSupplied(request: CreateUserRequest): Promise<void> {
+    const isMachine = this.isMachinePrincipal();
+    if (isMachine) {
+      this.assertMachineWorkingTenant();
+    }
+
     if (!this.tenantId) return;
 
     const { roleId, departmentId } = request;
@@ -185,7 +217,7 @@ export class UserService extends BaseService implements IUserService {
       });
     }
 
-    if (this.requestUser && !this.isSuperAdmin()) {
+    if (isMachine || (this.requestUser && !this.isSuperAdmin())) {
       await this.assertAssignableRoleTier(roleId);
     }
   }
@@ -475,6 +507,8 @@ export class UserService extends BaseService implements IUserService {
   }
 
   async update(id: EntityId, request: UpdateUserRequest): Promise<UserEntity> {
+    await assertMayChangeUserIdentity(this.clsService, this.userRoleAssignmentRepository, String(id));
+
     const user = await this.userRepository.findById(id);
 
     if (request.username && request.username !== user.username) {
@@ -515,6 +549,8 @@ export class UserService extends BaseService implements IUserService {
   }
 
   async deleteById(id: EntityId): Promise<UserEntity> {
+    await assertMayChangeUserIdentity(this.clsService, this.userRoleAssignmentRepository, String(id));
+
     const user = await this.userRepository.softDelete(id);
 
     // Same reasoning as update(): the soft-deleted user's live

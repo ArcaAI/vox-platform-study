@@ -571,6 +571,8 @@ export interface AgentTestTargetResponse {
 }
 
 export interface AgentTestTaskResultResponse {
+  /** NER — whether the assertion pass ran. `false` means no entity carries `assertion`. */
+  assertionComputed?: boolean;
   durationMs?: number | null;
   /** NER — the extracted entities, in the agent’s output vocabulary. */
   entities?: Array<Record<string, unknown>>;
@@ -583,6 +585,8 @@ export interface AgentTestTaskResultResponse {
   mediaId?: string;
   /** NER — run metrics; TTS — the synthesis telemetry. */
   metrics?: Record<string, unknown>;
+  /** NER — spans the model row's label validators removed from `entities`. */
+  rejectedEntities?: Array<Record<string, unknown>>;
   sampleRate?: number | null;
   /** TTS — a short-lived signed GET URL */
   url?: string;
@@ -882,6 +886,8 @@ export interface AsrProfileRequest {
   batchPollIntervalSec?: number;
   /** Async batch jobs: the cap the poll interval backs off to, seconds. Absent = the runtime default. */
   batchPollMaxIntervalSec?: number;
+  /** Rules for marking suspect numbers, doses and script runs in finals: `quantityBands`, `numberShape`, `doseTerms`, `script`. Flags never change transcript text. A section that is absent is a rule that is off; absent altogether = no flags. */
+  criticalTermFlags?: Record<string, unknown>;
   /** Recommended decode knobs for this fine-tune. */
   decoding?: AsrProfileDecodingRequest;
   /** The priming prompt this fine-tune was measured with (OD-11) — a per-model property, not an agent-wide truth. */

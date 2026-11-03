@@ -13,9 +13,12 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateBy,
   ValidateNested,
 } from 'class-validator';
 import {
+  type AiModelAsrCriticalTermFlags,
+  parseAiModelAsrProfile,
   AI_MODEL_ASR_PROFILE_BATCH_RANGES,
   AI_MODEL_ASR_PROFILE_DECODING_RANGES,
   AI_MODEL_ASR_PROFILE_HOTWORDS_MAX_ITEMS,
@@ -111,7 +114,11 @@ export class AsrProfileDecodingPassRequest {
   @Max(DECODING.maxTokens.max)
   maxTokens?: number;
 
-  @ApiPropertyOptional({ description: 'whisper.cpp `audio_ctx`. `0` = the full trained 1500.', minimum: DECODING.audioCtx.min, maximum: DECODING.audioCtx.max })
+  @ApiPropertyOptional({
+    description: 'whisper.cpp `audio_ctx`. `0` = the full trained 1500.',
+    minimum: DECODING.audioCtx.min,
+    maximum: DECODING.audioCtx.max,
+  })
   @IsOptional()
   @IsInt()
   @Min(DECODING.audioCtx.min)
@@ -425,4 +432,21 @@ export class AsrProfileRequest {
   @IsOptional()
   @IsBoolean()
   supportsRealtime?: boolean;
+
+  /** TASK-1124 — validated by the parser the resolver reads with, so the two cannot disagree. */
+  @ApiPropertyOptional({
+    description:
+      'Rules for marking suspect numbers, doses and script runs in finals: `quantityBands`, `numberShape`, `doseTerms`, `script`. Flags never change transcript text. A section that is absent is a rule that is off; absent altogether = no flags.',
+    type: 'object',
+    additionalProperties: true,
+  })
+  @IsOptional()
+  @ValidateBy({
+    name: 'isCriticalTermFlags',
+    validator: {
+      validate: (value: unknown) => parseAiModelAsrProfile({ criticalTermFlags: value }).rejected.length === 0,
+      defaultMessage: () => 'criticalTermFlags holds an unknown member or an invalid value',
+    },
+  })
+  criticalTermFlags?: AiModelAsrCriticalTermFlags;
 }

@@ -61,6 +61,7 @@ import {
   useLatestSummary,
   useNamedEntities,
   useNoteCoverage,
+  useNoteCriticalTermFlags,
   useScopingDepartments,
   useStartRecording,
   useSummaryJobProgress,
@@ -415,6 +416,16 @@ function ScribeWorkspace() {
   const transcripts = useTranscriptions(consultationId, !!draftId);
   // TASK-1111 — the draft's coverage; keyed on its version so a regenerate or a re-finalisation refetches it.
   const coverage = useNoteCoverage(consultationId, draftId, draft.data?.version);
+  // TASK-1124 — the draft's flags; the transcript count moves with new finals while a live summary updates.
+  const criticalTermFlags = useNoteCriticalTermFlags(consultationId, draftId, draft.data?.version);
+  const liveSummaryAt = live.snapshot?.updatedAt;
+  useEffect(() => {
+    if (consultationId && draftId && liveSummaryAt) {
+      void queryClient.invalidateQueries({
+        queryKey: playgroundConsultationKeys.noteCriticalTermFlags(consultationId, draftId, draft.data?.version ?? 0),
+      });
+    }
+  }, [consultationId, draftId, draft.data?.version, liveSummaryAt, queryClient]);
 
   // TASK-1102 — a note written by the harness (not by this screen's Generate) stamps its template and
   // writing-style provenance too: re-read the chips whenever a new draft lands.
@@ -979,6 +990,7 @@ function ScribeWorkspace() {
               loopActivity={loop.feed}
               namedEntities={namedEntities.data ?? null}
               coverage={coverage.data ?? null}
+              criticalTermFlags={criticalTermFlags.data ?? null}
               documentSections={documentSections.documents}
               onConfirmSection={handleConfirmSection}
               confirmSectionPending={confirmSection.isPending}

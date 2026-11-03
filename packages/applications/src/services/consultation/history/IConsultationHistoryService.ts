@@ -11,6 +11,7 @@ import type {
 import type { VersionDiffResponse } from '../context/dto/version-diff.response';
 import type { FeedbackResponse } from '../feedback/dto/feedback.response';
 import type { NoteCoverageGaps } from './note-coverage-gaps';
+import type { NoteCriticalTermFlags } from './note-critical-term-flags';
 
 export type { HistoryItemHeader, HistoryItemRow, HistoryPageInput, HistoryVersionMetaRow } from '@arcaai/domains';
 
@@ -71,6 +72,9 @@ export abstract class IConsultationHistoryService {
   abstract getRecap(consultationId: string, encounterSeq: number, options: HistoryReadOptions): Promise<EncounterRecap>;
   /** A NOTE's coverage gaps, decrypted and ranked for review; `available: false` when none was stored. */
   abstract getNoteCoverageGaps(consultationId: string, noteId: string, options: HistoryReadOptions): Promise<NoteCoverageGaps>;
+
+  /** The note's critical-term flags beside the lines that cite them. The content is patient data; audited with counts only. */
+  abstract getNoteCriticalTermFlags(consultationId: string, noteId: string, options: HistoryReadOptions): Promise<NoteCriticalTermFlags>;
 }
 
 export const IConsultationHistoryServiceToken = Symbol('IConsultationHistoryService');

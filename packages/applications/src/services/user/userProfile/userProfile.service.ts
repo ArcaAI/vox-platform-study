@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotImplementedException } from '@nestjs/common';
+import { ConflictException, Injectable, NotImplementedException, Optional } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
@@ -9,12 +9,14 @@ import {
   UserProfileEntity,
   UserProfileFactory,
   UserProfileRepository,
+  UserRoleAssignmentRepository,
 } from '@arcaai/domains';
 import { InternalServerErrorException, ArgumentInvalidException } from '@arcaai/exceptions';
 import { IUserProfileService } from './IUserProfileService';
 import { CreateUserProfileRequest, UpdateUserProfileRequest } from './dto';
 import { BaseService, FetchResponse, PaginatedQuery, withFormattedCountProps, withFormattedPaginatedProps } from '../../../common';
 import { IActiveUserContext } from '../../../interfaces';
+import { assertMayChangeUserIdentity } from '../super-admin-target.guard';
 
 @Injectable()
 export class UserProfileService extends BaseService implements IUserProfileService {
@@ -22,6 +24,9 @@ export class UserProfileService extends BaseService implements IUserProfileServi
     private readonly userProfileRepository: UserProfileRepository,
     protected override readonly eventEmitter: EventEmitter2,
     protected override readonly clsService: ClsService<IActiveUserContext>,
+    // Optional only for the positional append. `assertMayChangeUserIdentity` refuses when it is
+    // missing, and `CoreDatabaseModule` always supplies it.
+    @Optional() private readonly userRoleAssignmentRepository?: UserRoleAssignmentRepository,
   ) {
     super(eventEmitter, clsService, ResourceType.UserProfile);
   }
@@ -199,6 +204,10 @@ export class UserProfileService extends BaseService implements IUserProfileServi
    * update returns the existing row rather than throwing.
    */
   async upsertByUserId(userId: string, request: UpdateUserProfileRequest): Promise<UserProfileEntity> {
+    // The profile email is where a self-service reset link goes, and `staffId` is what the machine
+    // plane resolves a clinician by: both are the account's identity.
+    await assertMayChangeUserIdentity(this.clsService, this.userRoleAssignmentRepository, userId);
+
     const [existing] = await this.userProfileRepository.findAll({
       where: { userId },
       page: 1,

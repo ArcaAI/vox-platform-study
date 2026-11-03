@@ -237,6 +237,17 @@ export const noteCoverageSchema = z
 
 export const notePreserveSchema = z.object({ contextItemId: z.string(), versionNumber: z.number().int(), sectionKeys: z.array(z.string()) }).strict();
 
+/** TASK-1119 — one entry of the register `medication-status.ts` reads off the dated earlier records. */
+export const stoppedMedicationSchema = z
+  .object({
+    drug: z.string(),
+    route: z.enum(['oral', 'parenteral', 'topical', 'inhaled']).nullable(),
+    stoppedOn: z.string().nullable(),
+    sourceDate: z.string(),
+    status: z.enum(['stopped', 'stop_planned']),
+  })
+  .strict();
+
 export const notePlanV1Schema = z
   .object({
     schema: z.literal(NOTE_PLAN_SCHEMA),
@@ -255,6 +266,32 @@ export const notePlanV1Schema = z
     calls: z.array(noteCallSchema).min(1).max(NOTE_PLAN_MAX_CALLS),
     coverage: noteCoverageSchema,
     preserve: notePreserveSchema.nullable(),
+    /** TASK-1119 — the drugs an earlier dated record stopped. Absent when there are none, or on a plan cached before the field. */
+    stoppedMedications: z.array(stoppedMedicationSchema).optional(),
+    /** TASK-1124 — the words of the side check (`consultation.note.lateralityFlags`). Absent = off. */
+    lateralityVocabulary: z
+      .object({ leftTerms: z.array(z.string()), rightTerms: z.array(z.string()), bodyPartTerms: z.array(z.string()), maxGapTokens: z.number().int() })
+      .strict()
+      .optional(),
+    /** The harness's words for its clinical guards (`consultation.note.clinicalGuards`). Absent = the guards remove nothing. */
+    clinicalGuards: z
+      .object({
+        thirdParty: z.object({ relatives: z.array(z.string()), nonRelatives: z.array(z.string()), namedConditions: z.array(z.string()) }).strict(),
+        denial: z
+          .object({
+            negationWords: z.array(z.string()),
+            scopedAfterWords: z.array(z.string()),
+            statedLeadWords: z.array(z.string()),
+            lessWords: z.array(z.string()),
+            moreWords: z.array(z.string()),
+            answerSpanWords: z.number().int(),
+            listMinWords: z.number().int(),
+          })
+          .strict(),
+        keyChanges: z.object({ sameNameRatio: z.number() }).strict(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -281,6 +318,22 @@ export const coverageResultV1Schema = z
     citations: z.object({ total: z.number().int(), resolved: z.number().int(), unresolved: z.array(z.string()) }).strict(),
     groundedness: z.object({ score: z.number(), passed: z.boolean() }).strict().optional(),
     gaps: z.array(coverageGapSchema),
+    /** TASK-1124 — note spans whose side contradicts the cited segments. Advisory: the status ignores them. */
+    lateralityFlags: z
+      .array(
+        z
+          .object({
+            kind: z.string(),
+            reason: z.string(),
+            start: z.number().int(),
+            end: z.number().int(),
+            text: z.string(),
+            bodyPart: z.string(),
+            labels: z.array(z.string()),
+          })
+          .strict(),
+      )
+      .optional(),
   })
   .strict();
 

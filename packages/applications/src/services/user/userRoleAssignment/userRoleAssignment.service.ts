@@ -10,6 +10,7 @@ import {
   UserRoleAssignmentEntity,
   UserRoleAssignmentFactory,
   UserRoleAssignmentRepository,
+  SYSTEM_TENANT_ID,
 } from '@arcaai/domains';
 import { InternalServerErrorException, ArgumentInvalidException, DataNotFoundException } from '@arcaai/exceptions';
 import {
@@ -24,7 +25,7 @@ import { BaseService, FetchResponse, PaginatedQuery, withFormattedCountProps, wi
 import { IActiveUserContext } from '../../../interfaces';
 import { IEntitlementsService } from '../../entitlements/IEntitlementsService';
 import { SUPER_ADMIN_ROLE } from '../../tenant/constants';
-import { PolicyEngine, rolesReachingDepartmentAdminPolicy } from '../../../authorization/policy.engine';
+import { PolicyEngine, rolesReachingDepartmentAdminPolicy, rolesReachingPlatformOnlyPolicy } from '../../../authorization/policy.engine';
 
 /** Raw joined shape of the members query (module-private). */
 interface RoleMemberJoinRow {
@@ -161,11 +162,15 @@ export class UserRoleAssignmentService extends BaseService implements IUserRoleA
     }
 
     // Defense-in-depth role-tier
-    // + cross-tenant-target guard against privilege escalation. Only an authenticated NON-super-admin caller
-    // is constrained; SUPER_ADMIN and system/bootstrap (no CLS user) paths keep
-    // the existing cross-tenant behaviour. Runs BEFORE any factory/repository
-    // call so a rejected attempt never touches the write path.
-    if (this.requestUser && !this.isSuperAdmin()) {
+    // + cross-tenant-target guard against privilege escalation. A machine principal and an
+    // authenticated NON-super-admin are constrained; a human SUPER_ADMIN and a system/bootstrap
+    // path (no principal in CLS at all) keep the existing cross-tenant behaviour. Runs BEFORE any
+    // factory/repository call so a rejected attempt never touches the write path.
+    const isMachine = this.isMachinePrincipal();
+    if (isMachine) {
+      this.assertMachineWorkingTenant();
+    }
+    if (isMachine || (this.requestUser && !this.isSuperAdmin())) {
       await this.assertAssignableRoleTier(request.roleId);
       await this.assertTargetUserInCallerTenant(request.userId);
     }
@@ -259,29 +264,81 @@ export class UserRoleAssignmentService extends BaseService implements IUserRoleA
    * Mirrors the pattern in `TenantService.isSuperAdmin()` — falls back to
    * `false` whenever the CLS context is missing or the role list is
    * undefined, so the strictest behaviour applies by default.
+   *
+   * Always `false` for a machine principal, even a platform account whose persisted
+   * `superAdmin` flag is in `principal.roles`, or with the elevated `user` session tenant
+   * onboarding sets beside it: granting a role is a human super-admin action.
    */
   private isSuperAdmin(): boolean {
+    if (this.isMachinePrincipal()) {
+      return false;
+    }
     const roles = this.requestUser?.roles;
     return Array.isArray(roles) && roles.includes(SUPER_ADMIN_ROLE);
   }
 
   /**
-   * Reject a non-SUPER_ADMIN caller's attempt to grant the
-   * platform-wide SUPER_ADMIN role. Per the `03-role` seed, SUPER_ADMIN is
-   * the only Global role (its assignments are cross-tenant); every other role
-   * is tenant-scoped and a TENANT_ADMIN may legitimately delegate it within
-   * their tenant. Resolves the target role's name through the unscoped
-   * `baseClient` (Role is a global, non-tenant-scoped model — same precedent
-   * as the cross-tenant identity reads above). A missing/unknown role is left
-   * for the downstream create/FK path to reject.
+   * True when a service account or an API key made this request. Each sits on its own CLS key,
+   * and a service account (or an unbound key) leaves `user` empty, so `requestUser` alone cannot
+   * tell it apart from a system/bootstrap path with no principal.
+   */
+  private isMachinePrincipal(): boolean {
+    return Boolean(this.requestServiceAccount ?? this.clsService.get('apiKey'));
+  }
+
+  /**
+   * A machine principal manages role assignments only inside a customer tenant. A SYSTEM row is
+   * loaded by `PolicyEngine` in EVERY tenant, so it is not "its own tenant" even when SYSTEM is
+   * the working tenant, which is what a platform account with no working tenant resolves to.
+   * The answer does not vary by row, so this may run before any row is read.
+   */
+  private assertMachineWorkingTenant(): void {
+    const tenantId = this.tenantId;
+    if (!tenantId || tenantId === SYSTEM_TENANT_ID) {
+      throw new ForbiddenException('A machine principal may manage role assignments only inside a tenant');
+    }
+  }
+
+  /**
+   * Reject a non-SUPER_ADMIN caller's attempt to grant SUPER_ADMIN, or any role that reaches a
+   * platform-only policy whatever it is called, directly or through its parents. The name stays a
+   * check of its own because `isSuperAdmin` is name-based, so the name grants the tier by itself.
+   * Every other role is tenant-scoped and a TENANT_ADMIN may legitimately delegate it within their
+   * tenant. Reads through the unscoped `baseClient`, because a parent may live in SYSTEM. A
+   * missing/unknown role is left for the downstream create/FK path to reject.
    */
   private async assertAssignableRoleTier(roleId: string): Promise<void> {
+    if (await this.isSuperAdminRole(roleId)) {
+      throw new ForbiddenException('Only a SUPER_ADMIN may assign the SUPER_ADMIN role');
+    }
+    const reaching = await rolesReachingPlatformOnlyPolicy(this.databaseService.baseClient, [roleId]);
+    if (reaching.has(roleId)) {
+      throw new ForbiddenException('Only a SUPER_ADMIN may assign a role that reaches a platform-only policy');
+    }
+  }
+
+  private async isSuperAdminRole(roleId: string): Promise<boolean> {
     const role = (await this.databaseService.baseClient.role.findUnique({
       where: { id: roleId },
       select: { name: true },
     })) as { name: string } | null;
-    if (role?.name === SUPER_ADMIN_ROLE) {
-      throw new ForbiddenException('Only a SUPER_ADMIN may assign the SUPER_ADMIN role');
+    return role?.name === SUPER_ADMIN_ROLE;
+  }
+
+  /**
+   * What a non-SUPER_ADMIN caller may remove. Existence first, privilege second: a row in another
+   * tenant, or of another user than the path names, is the same 404 as an unknown id, and only a
+   * row the caller can already see can answer 403. The tenant comparison holds even if the scoped
+   * read ever returns a foreign row. Only the SUPER_ADMIN row is protected here: taking away a role
+   * that merely reaches a platform-only policy lowers a grant, and it is how such a role gets cleaned up.
+   */
+  private async assertMayRemove(id: EntityId, expectedUserId: string | undefined): Promise<void> {
+    const assignment = await this.userRoleAssignmentRepository.findById(id);
+    if (assignment.tenantId !== this.tenantId || (expectedUserId !== undefined && assignment.userId !== expectedUserId)) {
+      throw new DataNotFoundException('UserRoleAssignment', id);
+    }
+    if (await this.isSuperAdminRole(assignment.roleId)) {
+      throw new ForbiddenException('Only a SUPER_ADMIN may remove the SUPER_ADMIN role');
     }
   }
 
@@ -522,7 +579,14 @@ export class UserRoleAssignmentService extends BaseService implements IUserRoleA
     return updatedUserRoleAssignment;
   }
 
-  async deleteById(id: EntityId): Promise<UserRoleAssignmentEntity> {
+  async deleteById(id: EntityId, expectedUserId?: string): Promise<UserRoleAssignmentEntity> {
+    const isMachine = this.isMachinePrincipal();
+    if (isMachine) {
+      this.assertMachineWorkingTenant();
+    }
+    if (isMachine || (this.requestUser && !this.isSuperAdmin())) {
+      await this.assertMayRemove(id, expectedUserId);
+    }
     const userRoleAssignment = await this.userRoleAssignmentRepository.softDelete(id);
 
     this.broadcastSysEvent(SysEventType.ResourceDeleted, {

@@ -26,6 +26,7 @@ import { IEntitlementsService } from '../entitlements/IEntitlementsService';
 import { TenantSettingsService } from '../settings-registry/tenant-settings.service';
 import { IAppSettingsService } from '../baseServices/_meta/appSettings/IAppSettingsService';
 import { SUPER_ADMIN_ROLE } from '../tenant/constants';
+import { assertMayChangeUserIdentity } from '../user/super-admin-target.guard';
 import { CreateApiKeyResult, IApiKeyService } from './IApiKeyService';
 import { isReservedScope, resolveImpliedPermissions } from './apikey-scopes.registry';
 import { API_KEY_ENCODING, DEFAULT_GENERATED_SECRET_POLICY, GeneratedSecretPolicy, resolveGeneratedSecretPolicy } from '../security/secretPolicy';
@@ -552,6 +553,10 @@ export class ApiKeyService extends BaseService implements IApiKeyService {
     const apiKey = await this.apiKeyRepository.findById(id);
     this.assertKeyAccess(apiKey, id);
 
+    if (apiKey.userId && this.widensKey(apiKey, request)) {
+      await assertMayChangeUserIdentity(this.clsService, this.userRoleAssignmentRepository, apiKey.userId);
+    }
+
     const previousData = {
       keyName: apiKey.keyName,
       keyStatus: apiKey.keyStatus,
@@ -707,6 +712,11 @@ export class ApiKeyService extends BaseService implements IApiKeyService {
     // owner-scope: an owner-only caller (no `manage:ApiKey`) cannot rotate
     // another user's key even within the same tenant.
     this.assertKeyAccess(oldKey, apiKeyId);
+
+    // The raw key returned below acts as `oldKey.userId`, whoever asked for it.
+    if (oldKey.userId) {
+      await assertMayChangeUserIdentity(this.clsService, this.userRoleAssignmentRepository, oldKey.userId);
+    }
 
     if (oldKey.keyStatus === ApiKeyStatus.REVOKED) {
       throw new ArgumentInvalidException('Cannot rotate a revoked API key');
@@ -1343,6 +1353,24 @@ export class ApiKeyService extends BaseService implements IApiKeyService {
     if (denials.length > 0) {
       throw new ForbiddenException(`Cannot grant API key scopes beyond your own permissions: ${denials.join('; ')}`);
     }
+  }
+
+  /**
+   * Would this PATCH give the key more reach than it has? A rename, a removed scope or a disabled
+   * status would not. `allowedIps`, `rateLimit`, `expiresAt` and `environment` count on any change:
+   * an empty IP list and a zero rate limit both mean "no limit", so a lower-looking value is not
+   * always a narrower one.
+   */
+  private widensKey(apiKey: ApiKeyEntity, request: UpdateApiKeyRequest): boolean {
+    const held = Array.isArray(apiKey.scopes) ? apiKey.scopes : [];
+    return (
+      (request.scopes ?? []).some((scope) => !held.includes(scope)) ||
+      (request.keyStatus === ApiKeyStatus.ACTIVE && apiKey.keyStatus !== ApiKeyStatus.ACTIVE) ||
+      request.allowedIps !== undefined ||
+      request.rateLimit !== undefined ||
+      request.expiresAt !== undefined ||
+      request.environment !== undefined
+    );
   }
 
   /**

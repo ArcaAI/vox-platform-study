@@ -81,7 +81,14 @@ export interface TaskDraftTestRequest {
 }
 
 export type DraftTaskResult =
-  | { kind: 'ner'; entities: TaskNerEntity[]; vitals: NerVital[] | null; metrics: NerMetrics }
+  | {
+      kind: 'ner';
+      entities: TaskNerEntity[];
+      vitals: NerVital[] | null;
+      assertionComputed?: boolean;
+      rejectedEntities?: TaskNerEntity[];
+      metrics: NerMetrics;
+    }
   | ({ kind: 'tts' } & SpeechBlob & { metrics: TtsBlobMetrics })
   | { kind: 'stt'; jobId: string };
 

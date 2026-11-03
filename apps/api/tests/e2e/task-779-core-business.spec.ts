@@ -30,7 +30,7 @@
  */
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { DEFAULT_TENANT_KEY, SEEDED_USERS, loginUser } from '../../../../tests/helpers';
-import { startAndStop } from './helpers/summary-trigger.helper';
+import { addCaseNote, startAndStop } from './helpers/summary-trigger.helper';
 
 const bearer = (token: string, tenantId?: string) => ({
   Authorization: `Bearer ${token}`,
@@ -280,10 +280,8 @@ test.describe(' core business — the async job contract', () => {
     // written as the CONTRACT that must hold in BOTH worlds. The one outcome that
     // would be a defect (200/201 with no resolvable job) is excluded either way.
     const consultation = await openConsultation(request, 'failclosed');
-    await request.post(`/api/v1/consultations/${consultation.id}/context`, {
-      headers: bearer(doctorToken),
-      data: { type: 'CASE_NOTE', content: 'Follow-up visit, no new complaints.' },
-    });
+    // TASK-1127 — a manual note needs encounter input; an unasserted add would surface as a 409 further down.
+    await addCaseNote(request, bearer(doctorToken), consultation.id, 'Follow-up visit, no new complaints.');
     // TASK-1101 — the trigger defaults to `manual`: a note is requested on a STOPPED consultation
     // (a live one is 409 CONSULTATION_NOT_STOPPED, pinned in task-1101-summary-trigger).
     await startAndStop(request, bearer(doctorToken), consultation.id);

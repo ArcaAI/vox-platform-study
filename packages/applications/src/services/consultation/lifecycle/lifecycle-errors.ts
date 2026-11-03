@@ -44,6 +44,10 @@ export function lifecycleConflict(code: LifecycleConflictCode, message: string, 
   return new ConflictException({ code, message, ...details });
 }
 
+/** `stop` on a consultation that is still OPEN: the 409 stays `CONSULTATION_TRANSITION_ILLEGAL`, with the way forward. */
+export const STOP_BEFORE_START_MESSAGE =
+  'Capture was never started on this consultation, so it cannot be stopped. Start it first (POST :id/start; no audio session is needed for a text-only note), then stop it.';
+
 export const CAPTURE_HELD_MESSAGE = 'Capture is held by another live session. Retry with takeover: true to take it over.';
 
 export const STOP_FINAL_MESSAGE =

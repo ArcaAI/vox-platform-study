@@ -554,6 +554,23 @@ describe('ConsultationLifecycleService — stop', () => {
     const h = makeHarness(consultation());
     expect(conflictCode(await rejectionOf(h.service.stop(ID)))).toBe('CONSULTATION_TRANSITION_ILLEGAL');
   });
+
+  // TASK-1127 AC-4 — the refusal stays (OPEN → STOPPED is not in the matrix), but it now says what to do.
+  it('the OPEN → STOPPED refusal keeps from/to and tells the caller that start comes first', async () => {
+    const h = makeHarness(consultation());
+    const error = await rejectionOf(h.service.stop(ID));
+    const body = (error as ConflictException).getResponse() as { code: string; message: string; from: string; to: string };
+    expect(body).toMatchObject({ code: 'CONSULTATION_TRANSITION_ILLEGAL', from: 'OPEN', to: 'STOPPED' });
+    expect(body.message).toMatch(/never started/i);
+    expect(body.message).toMatch(/start/);
+    expect(h.consultations.updateWithVersion).not.toHaveBeenCalled();
+  });
+
+  it('other illegal stops keep the domain message (APPROVED → STOPPED)', async () => {
+    const h = makeHarness(consultation({ status: ConsultationStatus.APPROVED }));
+    const body = ((await rejectionOf(h.service.stop(ID))) as ConflictException).getResponse() as { message: string };
+    expect(body.message).toMatch(/Illegal consultation state transition: APPROVED/);
+  });
 });
 
 describe('ConsultationLifecycleService — close', () => {

@@ -56,10 +56,12 @@ import {
 } from '../../api';
 import { HighlightedNoteText } from './highlighted-note-text';
 import { NoteCoverageWarning } from './note-coverage-warning';
+import { FlaggedNoteLineList, FlaggedNoteText } from './note-line-flags';
 import { composeAutofill, formatSoapSections } from '../../lib/soap-autofill';
 import type { DocumentSectionView, DocumentView, SectionState } from '../../api/document-sections';
 import type { PreSummaryView } from '../../api/hooks';
 import type { NoteCoverage } from '../../api/note-coverage';
+import type { NoteCriticalTermFlags } from '../../api/note-critical-term-flags';
 
 /** Humanizes a `DocumentTemplate.slug` (`soap_note` → "Soap Note") — no join to the template needed. */
 function humanizeDocumentKey(documentKey: string): string {
@@ -540,6 +542,11 @@ export interface CaseNoteColumnProps {
    * the harness left gaps or did not check (`unchecked`). Absent or null ⇒ no warning.
    */
   coverage?: NoteCoverage | null;
+  /**
+   * TASK-1124 — the draft's critical-term flags (`GET …/notes/:noteId/critical-term-flags`). They sit
+   * beside the lines they concern and change no text. Absent or null ⇒ none shown.
+   */
+  criticalTermFlags?: NoteCriticalTermFlags | null;
 }
 
 export function CaseNoteColumn(props: CaseNoteColumnProps) {
@@ -569,8 +576,11 @@ export function CaseNoteColumn(props: CaseNoteColumnProps) {
     loopActivity = [],
     namedEntities = null,
     coverage = null,
+    criticalTermFlags = null,
   } = props;
   const noteFieldId = useId();
+  const flaggedLines = criticalTermFlags?.lines ?? [];
+  const transcriptFlagCount = criticalTermFlags?.counts.transcriptFlags ?? 0;
   // Editing is only offered on a persisted, unsigned draft: the server locks an
   // approved summary ("Summary is approved and locked", 400), so offering the
   // control after sign-off would promise a write that cannot succeed.
@@ -751,6 +761,7 @@ export function CaseNoteColumn(props: CaseNoteColumnProps) {
             {isEditing && editor ? (
               <div className="flex min-h-0 flex-1 flex-col gap-1.5">
                 <Label htmlFor={noteFieldId}>Case note</Label>
+                <FlaggedNoteLineList lines={flaggedLines} />
                 <Textarea
                   id={noteFieldId}
                   value={editor.value}
@@ -768,22 +779,32 @@ export function CaseNoteColumn(props: CaseNoteColumnProps) {
                       Explicitly clinician-initiated, and it APPENDS rather than replaces, so it
                       can never destroy typed text (see `lib/soap-autofill.ts`). */}
                   {autofillBlock ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="ms-auto"
-                      onClick={() => editor.change(composeAutofill(editor.value, autofillBlock))}
-                    >
-                      <IconLayoutList aria-hidden />
-                      Fill from live summary
-                    </Button>
+                    <span className="ms-auto flex flex-wrap items-center justify-end gap-2">
+                      {transcriptFlagCount > 0 ? (
+                        <span data-slot="autofill-flag-count" className="text-muted-foreground flex items-center gap-1 text-xs">
+                          <IconAlertTriangle aria-hidden className="text-warning size-3.5 shrink-0" />
+                          <span id={`${noteFieldId}-flag-count`}>
+                            {transcriptFlagCount} {transcriptFlagCount === 1 ? 'value' : 'values'} in the transcript may need checking
+                          </span>
+                        </span>
+                      ) : null}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        aria-describedby={transcriptFlagCount > 0 ? `${noteFieldId}-flag-count` : undefined}
+                        onClick={() => editor.change(composeAutofill(editor.value, autofillBlock))}
+                      >
+                        <IconLayoutList aria-hidden />
+                        Fill from live summary
+                      </Button>
+                    </span>
                   ) : null}
                 </div>
               </div>
             ) : (
               <article aria-label="Personalized draft note" className="text-sm leading-relaxed whitespace-pre-wrap">
-                {editor ? editor.value : draft.content}
+                <FlaggedNoteText text={editor ? editor.value : draft.content} lines={flaggedLines} />
               </article>
             )}
           </div>
