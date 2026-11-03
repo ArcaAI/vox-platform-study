@@ -70,7 +70,15 @@ function TabsList({
     return () => observer.disconnect();
   }, []);
 
-  return <TabsPrimitive.List ref={setRefs} data-slot="tabs-list" data-variant={variant} className={cn(tabsListVariants({ variant }), className)} {...props} />;
+  return (
+    <TabsPrimitive.List
+      ref={setRefs}
+      data-slot="tabs-list"
+      data-variant={variant}
+      className={cn(tabsListVariants({ variant }), className)}
+      {...props}
+    />
+  );
 }
 
 function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
