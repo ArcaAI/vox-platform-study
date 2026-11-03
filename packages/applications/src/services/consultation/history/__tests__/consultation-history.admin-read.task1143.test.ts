@@ -187,7 +187,7 @@ describe('getRecording', () => {
       resourceId: CID,
       forceAuditLog: true,
       responsibleEntityId: SUPER_ADMIN.id,
-      data: { action: 'consultation_history_read', consultationId: CID, plane: 'admin', view: 'recording', partCount: 1, audioRecordingIds: ['ar-1'] },
+      data: { action: 'consultation_session_detail_read', consultationId: CID, plane: 'admin', view: 'recording', partCount: 1, audioRecordingIds: ['ar-1'] },
     });
     expect(JSON.stringify(rows)).not.toContain('store/');
   });
@@ -637,7 +637,48 @@ describe('getRecap on the admin plane', () => {
     contextItems.findEncounterArtifact.mockResolvedValue({ id: 'recap-1', content: 'PHI recap', currentVersionNumber: 2, metaData: { ledgerItemId: 'ledger-1' }, updatedAt: t(70) });
     const recap = await makeService().getRecap(CID, 1, ADMIN);
     expect(recap).toMatchObject({ encounterSeq: 1, contextItemId: 'recap-1', text: 'PHI recap', ledgerContextItemId: 'ledger-1' });
-    expect(auditRows()[0].data).toMatchObject({ view: 'recap', plane: 'admin', encounterSeq: 1 });
+    expect(auditRows()[0].data).toMatchObject({ action: 'consultation_session_detail_read', view: 'recap', plane: 'admin', encounterSeq: 1 });
     expect(JSON.stringify(auditRows())).not.toContain('PHI recap');
+  });
+});
+
+/**
+ * S1 — these reads carry an action of their own, which the webhook matcher leaves out
+ * (`webhook-silent-reads.task1143.test.ts`). The older reads keep theirs.
+ */
+describe('the audit action of a session-detail read', () => {
+  const actions = () => auditRows().map((row) => (row.data as { action: string }).action);
+
+  it.each([
+    ['transcript', () => makeService().getTranscript(CID, {})],
+    ['attachments', () => makeService().listAttachments(CID)],
+  ] as const)('%s', async (_name, read) => {
+    await read();
+    expect(actions()).toEqual(['consultation_session_detail_read']);
+  });
+
+  it('opening an attachment', async () => {
+    attachments.findByIdOrNull.mockResolvedValue(attachmentRow());
+    await makeService().getAttachment(CID, 'att-1');
+    expect(actions()).toEqual(['consultation_session_detail_read']);
+  });
+
+  it('provenance, with and without a record', async () => {
+    reads.findItem.mockResolvedValue({ id: 'note-1', consultationId: CID, type: ContextItemType.SIGNED_NOTE, currentVersionNumber: 1 });
+    await makeService().getNoteProvenance(CID, 'note-1');
+    summaryMetas.findByContextItem.mockResolvedValue({ contextItemId: 'note-1', modelName: 'gpt', citationsMap: {}, generatedAt: t(40) });
+    await makeService().getNoteProvenance(CID, 'note-1');
+    expect(actions()).toEqual(['consultation_session_detail_read', 'consultation_session_detail_read']);
+  });
+
+  it('the recap of the business plane keeps its older action, so its webhook is unchanged', async () => {
+    contextItems.findEncounterArtifact.mockResolvedValue({ id: 'recap-1', content: 'PHI recap', currentVersionNumber: 2, metaData: { ledgerItemId: 'ledger-1' }, updatedAt: t(70) });
+    await makeService().getRecap(CID, 1, {});
+    expect(auditRows()[0].data).toMatchObject({ action: 'consultation_history_read', view: 'recap', plane: 'business' });
+  });
+
+  it('the activity feed of the admin plane keeps its older action too', async () => {
+    await makeService().getActivity(CID, {}, ADMIN);
+    expect(actions()).toEqual(['consultation_history_read']);
   });
 });

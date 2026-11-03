@@ -168,8 +168,16 @@ function lifecycleDiscriminator(data: unknown): { action: string; event: string 
  * its audit row (SysEventService), but never reaches a webhook. `captureTakeover` is the capture
  * takeover audit (`ConsultationLifecycleEventPublisher.auditCaptureTakeover`); without this it
  * matched every Consultation subscription on tenant/type/id alone.
+ *
+ * TASK-1143 — the same for an admin reading a session: the session-detail reads and the live monitor's.
+ * A read tells a subscriber nothing it asked about, and these fire on every screen an admin opens.
  */
-const WEBHOOK_SILENT_ACTIONS: ReadonlySet<string> = new Set(['captureTakeover']);
+const WEBHOOK_SILENT_ACTIONS: ReadonlySet<string> = new Set([
+  'captureTakeover',
+  'consultation_session_detail_read',
+  'consultation_live_list_read',
+  'consultation_live_transcript_opened',
+]);
 
 function isWebhookSilent(data: unknown): boolean {
   if (!data || typeof data !== 'object') return false;

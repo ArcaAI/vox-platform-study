@@ -29,7 +29,10 @@ const LIVE_TRANSCRIPT_HEARTBEAT_MS = 15_000;
  */
 export const CONSULTATION_LIVE_RECONCILE_EVERY = 4;
 
-/** How long a stream waits for the final transcript of a stop before it ends anyway. */
+/**
+ * How long a stream waits for the final transcript of a stop before it ends anyway. A code constant,
+ * not a setting: it is transport timing with no clinical or tenant meaning, as `GOVERNING_RUN_WATCH_GRACE_MS` is.
+ */
 export const CONSULTATION_LIVE_FINAL_GRACE_MS = 120_000;
 
 /** Emitted once each channel is subscribed: the first read comes after it, so nothing stored meanwhile is missed. */

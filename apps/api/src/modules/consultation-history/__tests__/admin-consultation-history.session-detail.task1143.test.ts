@@ -7,7 +7,7 @@ import 'reflect-metadata';
 import { BadRequestException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { describe, expect, it, vi } from 'vitest';
-import { AdminConsultationRecordingQuery, AdminConsultationTranscriptQuery } from '@arcaai/applications';
+import { AdminConsultationRecordingQuery, AdminConsultationTranscriptQuery, SERVICE_ACCOUNT_FORBIDDEN, SERVICE_ACCOUNT_REQUIRED_SCOPES } from '@arcaai/applications';
 import { createGlobalValidationPipe } from '../../../filters/validation-violations';
 import { AdminConsultationHistoryController } from '../admin-consultation-history.controller';
 
@@ -44,6 +44,21 @@ describe('route shape', () => {
     expect(operation.description).toBeTruthy();
     const responses = Reflect.getMetadata('swagger/apiResponse', target);
     expect(Object.keys(responses)).toEqual(expect.arrayContaining(['200', '403', '404']));
+  });
+});
+
+// OD-4 limits these screens to people: a service account holding the plane's scope is refused the
+// presigned audio and the decrypted text. The older routes of this controller keep their scope.
+describe('machine credentials', () => {
+  const methodOf = (handler: string) => AdminConsultationHistoryController.prototype[handler as keyof AdminConsultationHistoryController] as object;
+
+  it.each(Object.keys(ROUTES))('%s refuses a service account', (handler) => {
+    expect(Reflect.getMetadata(SERVICE_ACCOUNT_FORBIDDEN, methodOf(handler))).toBe(true);
+  });
+
+  it.each(['getActivity', 'listVersions', 'getVersion', 'diff', 'listRuns', 'getNoteCoverageGaps'])('%s is left as it was', (handler) => {
+    expect(Reflect.getMetadata(SERVICE_ACCOUNT_FORBIDDEN, methodOf(handler))).toBeUndefined();
+    expect(Reflect.getMetadata(SERVICE_ACCOUNT_REQUIRED_SCOPES, AdminConsultationHistoryController)).toEqual(['svc:admin:consultation-admin:manage']);
   });
 });
 

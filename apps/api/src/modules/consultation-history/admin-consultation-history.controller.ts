@@ -22,7 +22,7 @@ import {
   VersionDiffResponse,
   type IConsultationHistoryService,
 } from '@arcaai/applications';
-import { CanRead, ForbidApiKey, RequiredSvcScopes } from '../../decorators';
+import { CanRead, ForbidApiKey, ForbidServiceAccount, RequiredSvcScopes } from '../../decorators';
 import { ConsultationRecordingResponse } from '../consultation/dto/lifecycle.response';
 
 const ADMIN = { admin: true } as const;
@@ -161,8 +161,11 @@ export class AdminConsultationHistoryController {
     return (await this.history.getNoteCoverageGaps(id, noteId, ADMIN)) as NoteCoverageGapsResponse;
   }
 
-  // AUTH-NOTE: see getActivity — the service gate is the real one.
+  // AUTH-NOTE: see getActivity — the service gate is the real one. This route and the five below it
+  // also refuse a service account outright, whatever scope it holds: OD-4 limits the session-detail
+  // screens to people, and these answer with presigned audio and decrypted text.
   @Get(':id/recording')
+  @ForbidServiceAccount()
   @ApiOperation({
     summary: 'Read a consultation`s recording, part by part',
     description:
@@ -179,6 +182,7 @@ export class AdminConsultationHistoryController {
 
   // AUTH-NOTE: see getActivity — the service gate is the real one.
   @Get(':id/transcript')
+  @ForbidServiceAccount()
   @ApiOperation({
     summary: 'Read a consultation`s transcript for playback',
     description:
@@ -196,6 +200,7 @@ export class AdminConsultationHistoryController {
 
   // AUTH-NOTE: see getActivity — the service gate is the real one.
   @Get(':id/attachments')
+  @ForbidServiceAccount()
   @ApiOperation({
     summary: 'List a consultation`s attachments',
     description:
@@ -211,6 +216,7 @@ export class AdminConsultationHistoryController {
 
   // AUTH-NOTE: see getActivity — the service gate is the real one.
   @Get(':id/attachments/:attachmentId')
+  @ForbidServiceAccount()
   @ApiOperation({
     summary: 'Open one attachment',
     description:
@@ -227,6 +233,7 @@ export class AdminConsultationHistoryController {
 
   // AUTH-NOTE: see getActivity — the service gate is the real one.
   @Get(':id/encounters/:seq/recap')
+  @ForbidServiceAccount()
   @ApiOperation({
     summary: 'Read the live recap of one encounter',
     description: 'Display-only: the recap the note composer was handed for that encounter, with each line`s citations. Audited.',
@@ -244,6 +251,7 @@ export class AdminConsultationHistoryController {
 
   // AUTH-NOTE: see getActivity — the service gate is the real one.
   @Get(':id/notes/:noteId/provenance')
+  @ForbidServiceAccount()
   @ApiOperation({
     summary: 'Read a note`s provenance',
     description:

@@ -116,3 +116,26 @@ describe('wall-clock position', () => {
     expect(none.partOffset({ sttSessionId: 's1', t0Ms: 10 })).toBeUndefined();
   });
 });
+
+/**
+ * The two stores keep different clocks, and both must land on the same spot. `TranscriptSegment.t0Ms`
+ * is what the STT worker sent, seconds from its session's start (`apps/stt` `build_transcript_segments`,
+ * `SttInternalService.persistTranscriptSegments` adds nothing). The per-utterance `ContextItem.t0Ms` is
+ * the session's bound offset plus that (`TranscriptRecordService.ingestSegments`).
+ */
+describe('one utterance, as both stores keep it', () => {
+  it.each([
+    ['the bound offset is the part`s start', 60_000],
+    ['the bound offset differs, as in a capture group', 5_000],
+  ])('plays at the same position when %s', (_name, boundOffset) => {
+    const timeline = buildRecordingTimeline({
+      parts: [{ sttSessionId: 's1', startMs: 60_000, durationMs: 30_000 }],
+      bindings: new Map([['s1', boundOffset]]),
+    });
+    const sessionRelative = 2_000;
+    const contextItemT0 = boundOffset + sessionRelative;
+
+    expect(timeline.sessionOffset('s1', sessionRelative)).toBe(62_000);
+    expect(timeline.segmentOffset({ sttSessionId: 's1', t0Ms: contextItemT0 })).toBe(62_000);
+  });
+});

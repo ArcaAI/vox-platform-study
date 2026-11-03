@@ -135,7 +135,7 @@ export class AdminConsultationLiveController {
   @ApiOperation({
     summary: 'List the working tenant`s active consultation sessions',
     description:
-      'Every session in OPEN, RECORDING, PAUSED or STOPPED, newest activity first, with doctor and department names, encounter count, `stateSince` and `lastSegmentAt`. ' +
+      'Every session in OPEN, RECORDING, PAUSED or STOPPED, newest activity first, with doctor and department names, encounter count, `stateSince`, `lastSegmentAt` and `governingRunStatus`. ' +
       'Not paginated: the view groups the whole set. At most 500 sessions; `truncated` says when the cap cut the list. ' +
       '`seq` is the stream head at read time: open `GET admin/consultations/live/events?since=<seq>` to follow on without a gap. ' +
       '`silentAfterMs` is the tenant`s silence threshold. Audited once, with counts only.',
@@ -161,7 +161,9 @@ export class AdminConsultationLiveController {
       'Server-Sent Events, one JSON frame per change: `{type, consultationId, status, processing, processingReason, closedReason, encounterSeq, version, at, seq}`. ' +
       'State and ids only, never a name or clinical text. `seq` is this stream`s own, rising by 1 per frame. ' +
       '`type` is a lifecycle event, or `activity`: finalized transcript segments were stored (at most once per consultation per 5 seconds); take only `at` from it. ' +
-      'Pass `since` to replay what you missed from the last 1000 frames. When those cannot cover the gap you get one `{type: "resync", seq, at}` frame instead: re-read `GET admin/consultations/live`. ' +
+      '`{type: "governing_run", consultationId, governingRunStatus, at, seq}` says the consultation`s governing workflow run reached a terminal status. ' +
+      'Pass `since` to replay what you missed from the last 1000 frames. When those cannot cover the gap you get one `{type: "resync", seq, at}` frame instead: re-read `GET admin/consultations/live`. The same frame says the sequence restarted, and `seq` may then be lower: move to it. ' +
+      'It also ends a stream that lost its channel, so open a new one. `{type: "heartbeat", seq, at}` arrives every 15 seconds with the stream`s head: a head above your last `seq` at two heartbeats running means frames were lost, so reopen with `since`. ' +
       'Without `since` the stream starts live. Accepts `Authorization: Bearer <jwt>` or a single-use `?ticket=<ticket>` from `POST /auth/stream-ticket` with scope `consultation_live:<working tenant id>`.',
   })
   @ApiQuery({

@@ -99,6 +99,12 @@ const SEGMENT_ANCHOR_CAP = MAX_ROWS_SCANNED;
 const FILE_NAME_DECRYPT_CONCURRENCY = 4;
 /** TASK-1143 — the admin plane's fixed flag, for the routes that exist only there. */
 const ADMIN_PLANE: HistoryReadOptions = { admin: true };
+
+/**
+ * The audit action of the session-detail reads (TASK-1143). Named apart from `consultation_history_read`
+ * because the webhook matcher leaves it out: a recording opened is not an event to tell a subscriber.
+ */
+const SESSION_DETAIL_READ_ACTION = 'consultation_session_detail_read';
 const NOTE_ITEM_TYPES: readonly ContextItemType[] = ACTIVITY_KIND_ITEM_TYPES.NOTE ?? [];
 
 function sttSessionIdOf(metaData: unknown): string | null {
@@ -914,7 +920,9 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
     }
     const structured = Mapper.parseRecap(recap.content);
 
-    this.audit(consultationId, options, { view: 'recap', contextItemId: recap.id, encounterSeq });
+    const recapAudit = { view: 'recap', contextItemId: recap.id, encounterSeq };
+    if (options.admin) this.auditSessionDetail(consultationId, recapAudit);
+    else this.audit(consultationId, options, recapAudit);
     return {
       encounterSeq,
       contextItemId: recap.id,
@@ -1027,7 +1035,7 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
       })),
       { media: this.mediaService, blob: this.blobStorage, logger: this.logger },
     );
-    this.audit(consultationId, ADMIN_PLANE, {
+    this.auditSessionDetail(consultationId, {
       view: 'recording',
       contextItemId: recording.contextItemId,
       partCount: recording.parts.length,
@@ -1056,7 +1064,7 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
     const hasMore = rows.length > limit;
     const items = await this.toTranscriptSegments(tenantId, consultationId, page);
     const last = page[page.length - 1];
-    this.audit(consultationId, ADMIN_PLANE, {
+    this.auditSessionDetail(consultationId, {
       view: 'transcript',
       segmentCount: items.length,
       ...(query.seqs ? { seqCount: query.seqs.length } : {}),
@@ -1131,7 +1139,7 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
       this.resolveAuthorNames(own.map((row) => row.createdBy)),
     ]);
     const list = own.map((row, index) => Mapper.toAdminAttachment(row, fileNames[index], this.authorName(row.createdBy, names)));
-    this.audit(consultationId, ADMIN_PLANE, { view: 'attachments', attachmentCount: list.length });
+    this.auditSessionDetail(consultationId, { view: 'attachments', attachmentCount: list.length });
     return list;
   }
 
@@ -1149,7 +1157,7 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
       this.presignAttachment(row),
     ]);
     const detail = { ...Mapper.toAdminAttachment(row, fileName, this.authorName(row.createdBy, names)), ...link };
-    this.audit(consultationId, ADMIN_PLANE, {
+    this.auditSessionDetail(consultationId, {
       view: 'attachment_open',
       attachmentId,
       kind: detail.kind,
@@ -1192,7 +1200,7 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
 
     const meta = this.summaryMetas ? await this.summaryMetas.findByContextItem(noteId) : null;
     if (!meta) {
-      this.audit(consultationId, ADMIN_PLANE, { view: 'note_provenance', contextItemId: noteId, hasProvenance: false, citedSegmentCount: 0 });
+      this.auditSessionDetail(consultationId, { view: 'note_provenance', contextItemId: noteId, hasProvenance: false, citedSegmentCount: 0 });
       return {
         contextItemId: noteId,
         modelName: null,
@@ -1216,7 +1224,7 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
       ...segment,
       recordingOffsetMs: timeline ? timeline.sessionOffset(sttSessionId, segment.t0Ms) : null,
     }));
-    this.audit(consultationId, ADMIN_PLANE, {
+    this.auditSessionDetail(consultationId, {
       view: 'note_provenance',
       contextItemId: noteId,
       hasProvenance: true,
@@ -1283,6 +1291,15 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
       resourceId: consultationId,
       forceAuditLog: true,
       data: { action: 'consultation_history_read', consultationId, plane: options.admin ? 'admin' : 'business', ...data },
+    });
+  }
+
+  /** Ids and counts only, like `audit`: same row, except that no webhook hears about it. */
+  private auditSessionDetail(consultationId: string, data: Record<string, unknown>): void {
+    this.broadcastSysEvent(SysEventType.ResourceViewed, {
+      resourceId: consultationId,
+      forceAuditLog: true,
+      data: { action: SESSION_DETAIL_READ_ACTION, consultationId, plane: 'admin', ...data },
     });
   }
 }
