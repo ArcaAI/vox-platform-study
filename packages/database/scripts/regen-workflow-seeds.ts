@@ -1,15 +1,16 @@
 /**
  * TASK-930 §8.6 — regenerate EVERY seeded workflow's engine output from the REAL
  * `validate()` / `compile()` / `registryChecksum()` / `publishFindings()` of
- * `@arcaai/workflow-contract`, into the two GENERATED modules:
+ * `@arcaai/workflow-contract`, into the three GENERATED modules:
  *
- *   seed/28-workflow-library.generated.ts             Global + SYSTEM (§8.4)
- *   seed/29-arcaai-agents-and-workflows.generated.ts  ArcaAI (§8.5)
+ *   seed/28-workflow-library.generated.ts                  Global + SYSTEM (§8.4)
+ *   seed/29-arcaai-agents-and-workflows.generated.ts       ArcaAI (§8.5)
+ *   seed/30c-arcaai-uat-agents-and-workflows.generated.ts  ArcaAI UAT (TASK-1140)
  *
  * ONE script for the whole seed set (it replaced three), re-runnable and idempotent: run it twice
  * and `git status` is clean. The authored graphs stay in their seed modules; only engine output
- * lands here, and `task-930-workflow-seeds.test.ts` re-runs the engine and compares, so a
- * hand-edit cannot survive CI.
+ * lands here, and `task-930-workflow-seeds.test.ts` and `task-1140-uat-agents-workflows.test.ts`
+ * re-run the engine and compare, so a hand-edit cannot survive CI.
  *
  * Usage:
  *   pnpm --filter @arcaai/workflow-contract build
@@ -48,6 +49,7 @@ import {
   PLATFORM_AGENT_SPECS,
   type SeedAgentSpec,
 } from '../src/prisma/db_main/seed/25-agents';
+import { boundTemplateIdsOf, cloneId, repointInstructionTemplates } from '../src/prisma/db_main/seed/26-tenant-reference-set';
 import { COMPILED_AT, CORE_PALETTE_KEY, WORKFLOW_LIBRARY_TARGETS, type WorkflowSeedTarget } from '../src/prisma/db_main/seed/28-workflow-library';
 import {
   ARCAAI_AGENT_SPECS,
@@ -55,6 +57,11 @@ import {
   ARCAAI_TRANSCRIPTION_AGENT_SPEC,
   ARCAAI_WORKFLOW_TARGETS,
 } from '../src/prisma/db_main/seed/29-arcaai-agents-and-workflows';
+import {
+  ARCAAI_UAT_AGENT_SPECS,
+  ARCAAI_UAT_TENANT_ID,
+  ARCAAI_UAT_WORKFLOW_TARGETS,
+} from '../src/prisma/db_main/seed/30c-arcaai-uat-agents-and-workflows';
 
 /* eslint-disable @typescript-eslint/no-explicit-any, no-console -- operator CLI over untyped dist modules; console is its output */
 const {
@@ -82,6 +89,23 @@ export const NON_DERIVABLE_POLICY_BINDINGS = { guardrailProfile: 'STANDARD', red
 const SEEDED_AGENT_VERSION = 1;
 
 /**
+ * TASK-1140 — the instruction a SYSTEM agent carries as its phase 26 clone in the UAT tenant:
+ * `copyAgents` re-points each bound template at the clone `copyPromptTemplates` made, whose derived id
+ * is known and whose lineage restarts at an approved v1. That holds for this tenant because it owns no
+ * template named like a SYSTEM one (`task-1140-uat-agents-workflows.test.ts` runs the real copier).
+ * ArcaAI does not get this: it owns such a template, so a clone there may not be re-pointed.
+ */
+function uatCloneInstruction(instruction: SeedAgentSpec['instruction']): SeedAgentSpec['instruction'] {
+  const clones = new Map(
+    boundTemplateIdsOf(instruction).map((templateId) => [
+      templateId,
+      { id: cloneId(ARCAAI_UAT_TENANT_ID, 'prompt-template', templateId), approvedVersionNumber: 1 },
+    ]),
+  );
+  return repointInstructionTemplates(instruction, clones);
+}
+
+/**
  * The agent a seeded tenant runs under `slug`: its OWN published, active row — SYSTEM's for SYSTEM,
  * Global's (plus its playground-only rows) for Global, ArcaAI's for ArcaAI — and, for ArcaAI, the
  * SYSTEM row phase 26 clones in for a slug the tenant does not author (`copyAgents` skips a slug the
@@ -103,6 +127,13 @@ function seededAgentFor(tenantId: string, slug: string): { spec: SeedAgentSpec; 
     if (own) return { spec: own, cloned: false };
     const clone = live(PLATFORM_AGENT_SPECS);
     return clone ? { spec: clone, cloned: true } : null;
+  }
+  if (tenantId === ARCAAI_UAT_TENANT_ID) {
+    const own = live(ARCAAI_UAT_AGENT_SPECS);
+    if (own) return { spec: own, cloned: false };
+    const clone = live(PLATFORM_AGENT_SPECS);
+    // Not `cloned`: the spec already names the tenant's template clones, so its pins are readable.
+    return clone ? { spec: { ...clone, instruction: uatCloneInstruction(clone.instruction) }, cloned: false } : null;
   }
   return null;
 }
@@ -279,6 +310,7 @@ function renderModule(
   values: Record<string, EngineOutput>,
   currentRegistryChecksum: string,
   typeImport: string,
+  parityTest = 'task-930-workflow-seeds.test.ts',
 ): string {
   const blobs = Object.fromEntries(
     Object.entries(values).map(([key, output]) => [
@@ -295,7 +327,7 @@ function renderModule(
     ` * \`packages/workflow-contract\`, against the graphs authored in \`${fileName}\`.`,
     ' *',
     ' * Every value here is engine output. Editing one by hand would assert a compiler verdict that no',
-    ' * compiler ever reached — and `task-930-workflow-seeds.test.ts` re-runs the engine and compares.',
+    ` * compiler ever reached — and \`${parityTest}\` re-runs the engine and compares.`,
     ' */',
     typeImport,
     '',
@@ -311,10 +343,11 @@ function main(): void {
   console.log(`=== REGISTRY_CHECKSUM === ${currentRegistryChecksum}`);
 
   let failed = false;
-  const outputs: Record<string, Record<string, EngineOutput>> = { library: {}, arcaai: {} };
+  const outputs: Record<string, Record<string, EngineOutput>> = { library: {}, arcaai: {}, uat: {} };
   for (const [group, targets] of [
     ['library', WORKFLOW_LIBRARY_TARGETS],
     ['arcaai', ARCAAI_WORKFLOW_TARGETS],
+    ['uat', ARCAAI_UAT_WORKFLOW_TARGETS],
   ] as const) {
     for (const target of targets) {
       const output = engineOutputFor(target, currentRegistryChecksum);
@@ -359,7 +392,21 @@ function main(): void {
     ),
     'utf8',
   );
-  console.log(`\nWrote ${Object.keys(outputs.library!).length} library + ${Object.keys(outputs.arcaai!).length} ArcaAI blobs.`);
+  writeFileSync(
+    path.join(SEED_DIR, '30c-arcaai-uat-agents-and-workflows.generated.ts'),
+    renderModule(
+      '30c-arcaai-uat-agents-and-workflows.ts',
+      'ARCAAI_UAT_GENERATED',
+      outputs.uat!,
+      currentRegistryChecksum,
+      "import type { GeneratedWorkflowBlob } from './28-workflow-library.generated';",
+      'task-1140-uat-agents-workflows.test.ts',
+    ),
+    'utf8',
+  );
+  console.log(
+    `\nWrote ${Object.keys(outputs.library!).length} library + ${Object.keys(outputs.arcaai!).length} ArcaAI + ${Object.keys(outputs.uat!).length} ArcaAI UAT blobs.`,
+  );
 }
 
 // Importable by the parity test (which calls `engineOutputFor` itself) — only a direct run writes files.

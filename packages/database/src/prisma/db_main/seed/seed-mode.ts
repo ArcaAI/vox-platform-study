@@ -43,6 +43,9 @@ const VALID_MODES: readonly SeedMode[] = ['all', 'safe', 'none'] as const;
  * | `10-audit-log` | Fabricated rows in the HIPAA audit trail |
  * | `29-arcaai-agents-and-workflows` | One CUSTOMER tenant's agents, workflows and assignments — see below |
  * | `91-user` | Demo accounts (`*@example.com`) with a documented default password |
+ * | `30a-arcaai-uat-tenant` | The ArcaAI UAT customer tenant, its departments, demo accounts and machine identity (TASK-1140) |
+ * | `30b-arcaai-uat-content` | That tenant's context schema, prompt templates and document templates |
+ * | `30c-arcaai-uat-agents-and-workflows` | That tenant's agents, workflows and assignments |
  *
  * ## A phase string is a FILE STEM
  *
@@ -77,6 +80,9 @@ export const SEED_PHASES_EXCLUDED_FROM_SAFE: readonly string[] = [
   '09-consultation',
   '10-audit-log',
   '29-arcaai-agents-and-workflows',
+  '30a-arcaai-uat-tenant',
+  '30b-arcaai-uat-content',
+  '30c-arcaai-uat-agents-and-workflows',
   '91-user',
 ] as const;
 

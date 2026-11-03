@@ -43,6 +43,9 @@ import { seedTenantReferenceSets } from './26-tenant-reference-set';
 import { seedDocumentTemplateLibrary } from './27-document-template-library';
 import { seedWorkflowLibrary } from './28-workflow-library';
 import { seedArcaaiAgentsAndWorkflows } from './29-arcaai-agents-and-workflows';
+import { seedArcaaiUatIdentities, seedArcaaiUatTenant } from './30a-arcaai-uat-tenant';
+import { seedArcaaiUatContent, seedArcaaiUatContextSchema } from './30b-arcaai-uat-content';
+import { seedArcaaiUatAgentsAndWorkflows } from './30c-arcaai-uat-agents-and-workflows';
 import { seedUser } from './91-user';
 import { seedBootstrapAdmin } from './92-bootstrap-admin';
 import { seedBootstrapTenantAdmin } from './93-bootstrap-tenant-admin';
@@ -127,6 +130,12 @@ export const seed = async () => {
     console.log('');
     await seedTenantBucket(client);
     console.log('');
+    // TASK-1140 — the ArcaAI UAT tenant, its buckets and departments. Before bucket provisioning so
+    // its buckets are created with the rest. One customer tenant's rows, so excluded from `safe`.
+    if (isPhaseEnabled('30a-arcaai-uat-tenant', mode)) {
+      await seedArcaaiUatTenant(client);
+      console.log('');
+    }
     await provisionTenantBuckets(client);
     console.log('');
     // The SYSTEM-tenant platform storage default — the third
@@ -257,6 +266,12 @@ export const seed = async () => {
     // account is not a delegation of a person.
     await seedServiceAccount(client);
     console.log('');
+    // TASK-1140 — the UAT tenant's admin, clinicians and ALaaS machine identity. Needs roles and
+    // departments; the same dev/test secret gate as `seedServiceAccount`.
+    if (isPhaseEnabled('30a-arcaai-uat-tenant', mode)) {
+      await seedArcaaiUatIdentities(client);
+      console.log('');
+    }
     // API-key fixtures embed raw demo secrets; only seed in dev/test.
     if (SEED_DEMO_DATA) {
       await seedApiKey(client);
@@ -342,6 +357,16 @@ export const seed = async () => {
       await seedArcaaiAgentsAndWorkflows(client);
       console.log('');
     }
+    // TASK-1140 — the UAT tenant's prompts, document templates, agents and workflows. Before phase
+    // 26 for the same reason as phase 29: the copier skips what the tenant already owns.
+    if (isPhaseEnabled('30b-arcaai-uat-content', mode)) {
+      await seedArcaaiUatContent(client);
+      console.log('');
+    }
+    if (isPhaseEnabled('30c-arcaai-uat-agents-and-workflows', mode)) {
+      await seedArcaaiUatAgentsAndWorkflows(client);
+      console.log('');
+    }
 
     // TASK-891 (Lane D / W6) — the platform DOCUMENT-TEMPLATE reference library: two
     // SYSTEM-tenant `DocumentTemplate` rows (new-visit / revisit case-note SHAPES, section
@@ -373,6 +398,12 @@ export const seed = async () => {
     // content, so excluded from `safe` exactly as `29-arcaai-agents-and-workflows` is.
     if (isPhaseEnabled('07g-arcaai-two-schemas', mode)) {
       await seedArcaaiTwoContextSchemas(client);
+      console.log('');
+    }
+    // TASK-1140 — after phase 26 for the same reason as 07g: making `alaasv3_consultation` the
+    // tenant default demotes the clone phase 26 creates.
+    if (isPhaseEnabled('30b-arcaai-uat-content', mode)) {
+      await seedArcaaiUatContextSchema(client);
       console.log('');
     }
 

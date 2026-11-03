@@ -89,6 +89,9 @@ describe('isPhaseEnabled — which phases each mode runs', () => {
     '09-consultation',
     '10-audit-log',
     '29-arcaai-agents-and-workflows',
+    '30a-arcaai-uat-tenant',
+    '30b-arcaai-uat-content',
+    '30c-arcaai-uat-agents-and-workflows',
     '91-user',
   ];
 

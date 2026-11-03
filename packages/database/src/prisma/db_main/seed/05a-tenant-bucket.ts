@@ -141,11 +141,14 @@ async function convergeLegacyBuckets(client: CorePrismaClient, tenant: { id: str
   }
 }
 
-export const seedTenantBucket = async (client: CorePrismaClient): Promise<void> => {
+export const seedTenantBucket = async (
+  client: CorePrismaClient,
+  tenants: ReadonlyArray<{ id: string; key: string }> = ALL_TENANTS,
+): Promise<void> => {
   console.log('Seeding tenant buckets...');
   try {
     let upsertCount = 0;
-    for (const tenant of ALL_TENANTS) {
+    for (const tenant of tenants) {
       await convergeLegacyBuckets(client, tenant);
 
       for (const slug of Object.values(SYSTEM_BUCKET_SLUGS)) {
@@ -182,7 +185,7 @@ export const seedTenantBucket = async (client: CorePrismaClient): Promise<void> 
         upsertCount += 1;
       }
     }
-    console.log(`Seeded ${upsertCount} tenant bucket(s) across ${ALL_TENANTS.length} tenant(s)`);
+    console.log(`Seeded ${upsertCount} tenant bucket(s) across ${tenants.length} tenant(s)`);
   } catch (error) {
     console.error('Error seeding tenant buckets:', error);
     throw error;

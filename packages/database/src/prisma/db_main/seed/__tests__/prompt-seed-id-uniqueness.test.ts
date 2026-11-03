@@ -48,6 +48,8 @@ import {
   SYSTEM_DEPT_FREE_PRE_SUMMARY_VERSION,
 } from '../07d-dept-free-pre-summary-default';
 import { GLOBAL_AGENT_SPECS, PLATFORM_AGENT_SPECS, seedAgentSpecs, type SeedAgentsClient } from '../25-agents';
+import { ARCAAI_UAT_PROMPT_TEMPLATES } from '../30-arcaai-uat-content.generated';
+import { ARCAAI_UAT_TENANT } from '../30-arcaai-uat-tenant.generated';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -88,6 +90,19 @@ const WRITTEN_TEMPLATES: ReadonlyArray<readonly [string, ReadonlyArray<TemplateR
   ['07b ARCAAI_OUTPUT_LANGUAGE_POLICY_TEMPLATE', [ARCAAI_OUTPUT_LANGUAGE_POLICY_TEMPLATE]],
   ['07c SYSTEM_LIVE_SOAP_TEMPLATE', [SYSTEM_LIVE_SOAP_TEMPLATE as unknown as TemplateRow]],
   ['07d SYSTEM_DEPT_FREE_PRE_SUMMARY_TEMPLATE', [SYSTEM_DEPT_FREE_PRE_SUMMARY_TEMPLATE as unknown as TemplateRow]],
+  [
+    '30b ARCAAI_UAT_PROMPT_TEMPLATES',
+    ARCAAI_UAT_PROMPT_TEMPLATES.map((row) => ({
+      id: row.id,
+      tenantId: ARCAAI_UAT_TENANT.id,
+      name: row.name,
+      status: 'APPROVED',
+      content: row.content,
+      category: row.category,
+      approvedVersionNumber: 1,
+      currentVersionNumber: 1,
+    })),
+  ],
 ];
 
 /** Every static PromptVersion row a seed phase writes, in the same order. */
@@ -101,6 +116,15 @@ const WRITTEN_VERSIONS: ReadonlyArray<readonly [string, ReadonlyArray<VersionRow
   ['07b ARCAAI_OUTPUT_LANGUAGE_POLICY_VERSION', [ARCAAI_OUTPUT_LANGUAGE_POLICY_VERSION]],
   ['07c SYSTEM_LIVE_SOAP_VERSION', [SYSTEM_LIVE_SOAP_VERSION as unknown as VersionRow]],
   ['07d SYSTEM_DEPT_FREE_PRE_SUMMARY_VERSION', [SYSTEM_DEPT_FREE_PRE_SUMMARY_VERSION as unknown as VersionRow]],
+  [
+    '30b ARCAAI_UAT_PROMPT_TEMPLATES',
+    ARCAAI_UAT_PROMPT_TEMPLATES.map((row) => ({
+      id: row.versionId,
+      promptTemplateId: row.id,
+      versionNumber: 1,
+      content: row.content,
+    })),
+  ],
 ];
 
 /** The seed files that write PromptTemplate / PromptVersion rows — the writers enrolled above, plus phase 26's derived-id clones. */
@@ -109,6 +133,7 @@ const PROMPT_WRITER_FILES = [
   '07b-arcaai-clinical-templates.ts',
   '07c-live-agent-defaults.ts',
   '07d-dept-free-pre-summary-default.ts',
+  '30b-arcaai-uat-content.ts',
   '26-tenant-reference-set.ts',
 ];
 
