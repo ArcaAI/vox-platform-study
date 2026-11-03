@@ -1,4 +1,4 @@
-import { ForbiddenException, Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
@@ -124,7 +124,7 @@ export class TenantOnboardingService extends BaseService implements ITenantOnboa
     }
     const tenantIds = await this.userRoleAssignmentService.findActiveTenantIdsForUser(userId);
     if (tenantIds.length > 0) {
-      throw new ForbiddenException('Cannot assign roles to a user outside your tenant');
+      throw new NotFoundException('User not found');
     }
   }
 

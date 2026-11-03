@@ -131,6 +131,16 @@ describe('AC-15 — what no input holds raises a warning line', () => {
   });
 });
 
+describe('the guard does not warn about its own marks', () => {
+  it('a planned stop date the guard computed raises no unheld-date warning', () => {
+    const record = { date: '2026-02-17', text: 'Tab Pantoprazole 40 mg for 2 weeks then stop.' };
+    const inputs = [`${record.date} ${record.text}`];
+    const out = guardPreSummaryRecords('- Tab Pantoprazole 40 mg OD', [record], inputs, '2026-11-02', WORDS);
+    expect(out).toMatch(/planned to stop it by \d{4}-\d{2}-\d{2}/);
+    expect(out).not.toContain('dates no record holds');
+  });
+});
+
 describe('the gap wording key_changes.py writes is safety-critical on the gateway', () => {
   it.each([
     'Plan of Care leaves out elmisartan with a dose change the transcript states: from 40 mg to 80 mg [S40 E2]; check before signing.',

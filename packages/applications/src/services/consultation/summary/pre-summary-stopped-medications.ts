@@ -189,7 +189,8 @@ export function guardPreSummaryRecords(
   vocabulary: MedicationStatusVocabulary | null | undefined,
 ): string {
   const marked = guardPreSummaryStoppedMedications(summary, stoppedMedicationsFromRecords(records, today, vocabulary));
-  const tail = preSummaryWarningsTail(marked, inputs);
+  // Read before the marks: a date the guard computed is its own, not one the summary states.
+  const tail = preSummaryWarningsTail(summary, inputs);
   return tail === null ? marked : `${marked.trimEnd()}${tail}`;
 }
 

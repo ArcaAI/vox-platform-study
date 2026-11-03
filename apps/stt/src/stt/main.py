@@ -275,6 +275,19 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     if get_streaming_session_manager() is None:
         app.state.streaming_init_retry_task = asyncio.create_task(run_streaming_init_retry())
 
+        def _start_invalidation_listener(_: asyncio.Task[None]) -> None:
+            # The boot-time Redis was down, so nothing above started this listener.
+            redis_client = get_streaming_redis_client()
+            if redis_client is None or app.state.config_invalidation_task is not None:
+                return
+            from stt.core.effective_config import get_effective_config_client
+
+            app.state.config_invalidation_task = asyncio.create_task(
+                get_effective_config_client().run_invalidation_listener(redis_client)
+            )
+
+        app.state.streaming_init_retry_task.add_done_callback(_start_invalidation_listener)
+
     # Auxiliary ML models (Silero VAD, Pyannote embedding, Cadence
     # punctuation) are NOT loaded at boot. Each loads lazily on first use via
     # its own idempotent, concurrency-safe guard, so a freshly booted process

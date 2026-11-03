@@ -1,3 +1,4 @@
+import { SYSTEM_TENANT_ID } from '../00-constants';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CorePrismaClient } from '../../../../client';
 
@@ -53,8 +54,10 @@ const makeClient = () => {
     },
   });
   const roles = [
-    { id: 'role-ta', name: 'TENANT_ADMIN' },
-    { id: 'role-doc', name: 'DOCTOR' },
+    { id: 'role-ta', name: 'TENANT_ADMIN', tenantId: SYSTEM_TENANT_ID },
+    { id: 'role-doc', name: 'DOCTOR', tenantId: SYSTEM_TENANT_ID },
+    // Another tenant's custom role with a built-in name, read last: it must never be the match.
+    { id: 'role-customer-doc', name: 'DOCTOR', tenantId: 'customer-tenant' },
   ];
   const client = {
     tenant: table('tenant'),
@@ -65,7 +68,10 @@ const makeClient = () => {
     userRoleAssignment: table('userRoleAssignment'),
     userDepartment: table('userDepartment'),
     serviceAccount: table('serviceAccount'),
-    role: { findMany: async () => roles },
+    role: {
+      findMany: async (args?: { where?: { tenantId?: string } }) =>
+        roles.filter((role) => !args?.where?.tenantId || role.tenantId === args.where.tenantId),
+    },
   } as unknown as CorePrismaClient;
   return { client, tables, writes };
 };

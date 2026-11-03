@@ -16,13 +16,13 @@ from typing import Any
 
 import structlog
 
-from harness.services.note_plan.coverage import citation_labels, spoken_rows
+from harness.services.note_plan.coverage import _MAX_RANGE_LABELS, citation_labels, spoken_rows
 from harness.services.note_plan.models import CoverageResultV1, NotePlanV1
 
 logger = structlog.get_logger(__name__)
 
 _CITATION = re.compile(r"\[(?P<body>[^\]]*\b[SAR]\d+[^\]]*)\]")
-_RANGE = re.compile(r"\bS(?P<first>\d+)\s*-\s*S?(?P<last>\d+)\b")
+_RANGE = re.compile(r"\bS(?P<first>\d{1,9})\s*-\s*S?(?P<last>\d{1,9})\b")
 #: A citation may follow its sentence's full stop, so a sentence ends only where more text follows.
 _SENTENCE_END = re.compile(r"[.!?]\s+(?=\S)")
 
@@ -51,12 +51,17 @@ def _sides_by_part(text: str, pattern: re.Pattern[str]) -> dict[str, set[str]]:
 
 
 def _labels(body: str) -> list[str]:
-    ranged = _RANGE.sub(
-        lambda m: ", ".join(f"S{n}" for n in range(int(m["first"]), int(m["last"]) + 1)), body
-    )
+    def expand(match: re.Match[str]) -> str:
+        first, last = int(match["first"]), int(match["last"])
+        if last - first + 1 > _MAX_RANGE_LABELS:
+            return ""  # model output, so never sized by it: a wider range cites no lines
+        return ", ".join(f"S{n}" for n in range(first, last + 1))
+
+    ranged = _RANGE.sub(expand, body)
     labels: list[str] = []
     for part in re.split(r"[;,]", ranged):
-        labels.extend(citation_labels(part))
+        if part.strip():
+            labels.extend(citation_labels(part))
     return list(dict.fromkeys(labels))
 
 
