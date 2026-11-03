@@ -262,13 +262,13 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
     @Inject(SummaryMetaRepository)
     private readonly summaryMetas?: SummaryMetaRepository,
     @Optional() @Inject(SecretsService) private readonly secretsService?: SecretsService,
-    // TASK-1074 — each NOTE item's own encounter's Key Findings. Unwired ⇒ NOTE items carry none.
-    @Optional() private readonly keyFindings?: EncounterKeyFindingsService,
     // TASK-1143 — the admin plane's links. Unwired ⇒ every part and file answers `url: null`.
     @Optional() @Inject(IMediaService) private readonly mediaService?: IMediaService,
     @Optional() @Inject(IBlobStorageService) private readonly blobStorage?: IBlobStorageService,
     // TASK-1143 — the admin plane's attachment reads. Unwired ⇒ none are listed.
     @Optional() private readonly attachmentRepository?: ConsultationAttachmentRepository,
+    // TASK-1074 — each NOTE item's own encounter's Key Findings. Unwired ⇒ NOTE items carry none.
+    @Optional() private readonly keyFindings?: EncounterKeyFindingsService,
   ) {
     super(eventEmitter, clsService, ResourceType.Consultation);
   }

@@ -127,6 +127,12 @@ export interface RecapViewSection {
   lines: RecapLine[];
 }
 
+/** The audited principal of a lifecycle row. */
+function auditActorOf(row: LifecycleAuditLike): ActivityLifecycleEntry['actor'] {
+  if (row.responsibleUserId) return { userId: row.responsibleUserId };
+  return row.responsibleServiceAccountId ? { userId: row.responsibleServiceAccountId, credentialClass: 'service_account' } : undefined;
+}
+
 const num = (value: number | null | undefined): number => value ?? 0;
 const bigToNumber = (value: bigint | number | null | undefined): number | null => (value === null || value === undefined ? null : Number(value));
 
@@ -169,11 +175,7 @@ export class ConsultationHistoryDtoMapper {
       const data = row.data ?? {};
       const type = typeof data.event === 'string' ? data.event : '';
       if (!HISTORY_LIFECYCLE_EVENTS.has(type)) continue;
-      const actor = row.responsibleUserId
-        ? { userId: row.responsibleUserId }
-        : row.responsibleServiceAccountId
-          ? { userId: row.responsibleServiceAccountId, credentialClass: 'service_account' }
-          : undefined;
+      const actor = auditActorOf(row);
       const seq = typeof data.seq === 'number' ? data.seq : null;
       out.push({
         id: `lifecycle:${seq !== null ? String(seq).padStart(6, '0') : row.id}:${type}`,
@@ -196,11 +198,12 @@ export class ConsultationHistoryDtoMapper {
       const data = row.data ?? {};
       if (data.event !== PROCESSING_CHANGED_EVENT) return [];
       const seq = typeof data.seq === 'number' ? data.seq : null;
+      const actor = auditActorOf(row);
       const entry: ActivityLifecycleEntry = {
         entryType: 'lifecycle',
         at: row.createdAt.toISOString(),
         type: PROCESSING_CHANGED_EVENT,
-        ...(row.responsibleUserId ? { actor: { userId: row.responsibleUserId } } : {}),
+        ...(actor ? { actor } : {}),
         ...(typeof data.status === 'string' ? { status: data.status as ConsultationStatus } : {}),
         ...(typeof data.processing === 'string' ? { processing: data.processing as ConsultationProcessing } : {}),
         ...(typeof data.processingReason === 'string' ? { processingReason: data.processingReason } : {}),

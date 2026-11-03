@@ -138,7 +138,6 @@ function makeService(): ConsultationHistoryService {
     undefined,
     summaryMetas as never,
     secrets as never,
-    undefined,
     media as never,
     blob as never,
     attachments as never,
@@ -505,6 +504,12 @@ describe('getActivity upgrades', () => {
 
     const business = (await service.getActivity(CID, {}, BUSINESS)).items as ActivityLifecycleEntry[];
     expect(business.map((entry) => entry.type)).toEqual(['started', 'stopped']);
+  });
+
+  it('a processing move a service account caused names it as a machine', async () => {
+    reads.listLifecycleEvents.mockResolvedValue([{ ...lifecycleRows[1], responsibleServiceAccountId: 'svc-1' }]);
+    const items = (await makeService().getActivity(CID, {}, ADMIN)).items as ActivityLifecycleEntry[];
+    expect(items.find((entry) => entry.type === 'processing_changed')?.actor).toEqual({ userId: 'svc-1', credentialClass: 'service_account' });
   });
 
   it('processing moves alone do not displace the derived lifecycle fallback', async () => {
