@@ -97,6 +97,16 @@ export interface AiModelAsrProfile {
   batchDeadlineMarginSec?: number;
   /** BUG-088 OD-1 — the endpoint speaks the OpenAI Realtime WebSocket (absent = REST-only). */
   supportsRealtime?: boolean;
+  /** TASK-1124 — rules for marking suspect numbers, doses and script runs (absent = no flags). */
+  criticalTermFlags?: AiModelAsrCriticalTermFlags;
+}
+
+/** TASK-1124 — mirror of `AiModelAsrCriticalTermFlags`; a section that is absent is a rule that is off. */
+export interface AiModelAsrCriticalTermFlags {
+  quantityBands?: { id: string; units: string[]; min: number; max: number }[];
+  numberShape?: { splitGroups?: string[]; adjacentAfterTerms?: string[]; minRepeatRun?: number };
+  doseTerms?: { terms: string[]; units: string[] };
+  script?: { minRunLetters: number };
 }
 
 /** Mirrors `AI_MODEL_ASR_PROFILE_QUANTIZATIONS` (`@arcaai/types`). */

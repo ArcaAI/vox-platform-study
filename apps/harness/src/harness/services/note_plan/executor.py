@@ -175,7 +175,9 @@ def _capped_instruction(instruction: str) -> str:
 def _section_description(heading: NotePlanHeading | None) -> str:
     """What one section property says it holds: the heading's template instruction followed by the
     marker sentence, or the generic description when the heading carries no instruction."""
-    instruction = (heading.instruction or "").strip() if heading is not None else ""
+    if heading is None:
+        return _SECTION_DESCRIPTION
+    instruction = (heading.instruction or "").strip()
     if not instruction:
         return _SECTION_DESCRIPTION
     parts = [_capped_instruction(instruction)]

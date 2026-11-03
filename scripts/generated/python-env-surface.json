@@ -2892,7 +2892,7 @@
           "required": false,
           "secret": false,
           "dataType": "string",
-          "default": "/Volumes/aillusion/huggingface",
+          "default": "<home>/.cache/huggingface/hub",
           "description": "HuggingFace model cache directory"
         },
         {

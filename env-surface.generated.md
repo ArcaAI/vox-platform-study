@@ -19,9 +19,9 @@ disagree with those declarations.
 | … tier `env` | 115 |
 | … tier `global-kv` | 9 |
 | … tier `vault-kv` | 23 |
-| Python declared fields | 344 |
-| … distinct Python names (incl. aliases + `os.environ` reads) | 399 |
-| `turbo.json#globalEnv` entries | 556 |
+| Python declared fields | 346 |
+| … distinct Python names (incl. aliases + `os.environ` reads) | 401 |
+| `turbo.json#globalEnv` entries | 558 |
 
 ## Variables — the TypeScript platform surface
 
@@ -447,6 +447,8 @@ default — see `renderPythonExample()` in `scripts/env-sync.mts`.
 | `STREAMING_INFERENCE_DRAIN_TIMEOUT_S__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `60` | commented | — |
 | `STREAMING_INFERENCE_QUEUE_MAXSIZE__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `64` | commented | — |
 | `STREAMING_INFERENCE_STOP_TIMEOUT_S__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `30` | commented | — |
+| `STREAMING_INIT_RETRY_INTERVAL_S__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `5` | commented | — |
+| `STREAMING_INIT_RETRY_MAX_INTERVAL_S__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `60` | commented | — |
 | `STREAMING_MAX_AUDIO_BUFFER_BYTES__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `500000000` | commented | — |
 | `STREAMING_MAX_BATCH_SIZE__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `0` | commented | — |
 | `STREAMING_MAX_CONCURRENT__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `0` | commented | — |

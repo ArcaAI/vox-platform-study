@@ -779,7 +779,7 @@ def _flagged_transcript_segments(result: Any, config: Any) -> list[dict[str, Any
 
     Text is read, never rewritten. A row with no rules, or a malformed one, sends no flags.
     """
-    segments = result.build_transcript_segments()
+    segments: list[dict[str, Any]] = result.build_transcript_segments()
     try:
         rules = compile_critical_term_flags(config.spec.postprocessing.critical_term_flags)
     except ValueError as exc:

@@ -412,6 +412,7 @@ _WALK_SKIP_DIRS = frozenset(
     {
         ".git",
         ".claude",
+        ".e2e-tools",
         "node_modules",
         "__pycache__",
         ".venv",
