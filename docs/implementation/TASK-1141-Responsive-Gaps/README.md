@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress |
+| Status | Review |
 | Type | feature |
 | Tier | Standard: `packages/ui` plus `apps/admin-console`, no risk flag. Phases 1-3 are one approval gate |
 | Branch | `dev-2.3` |
@@ -127,8 +127,28 @@ From a grep of the changed symbols. Review these for changed classes or DOM:
 
 ## Implementation Summary
 
-Not started.
+All four lanes merged into `dev-2.3`, committed locally, not pushed.
+
+- L1 primitives: `Button` and `SidebarTrigger` coarse-pointer 44px; `TabsList` scrolls and keeps the active tab in view; `Sheet` uses `dvh`.
+- L2 shell: tenant and theme controls in `UserMenu` below `sm`; safe areas; `viewportFit: cover`; `ScreenTemplate readingWidth`; `responsive.spec.ts` with four Playwright projects.
+- L3 grid: `AdminDataGrid keyColumnId`, on Users and Tenants; an explicit unpin persists through `pinningCleared`.
+- L4 screens: Playground LLM two-pane from `md`; six card sets on container variants.
+
+### Gate evidence
+
+`pnpm turbo run build lint typecheck test --filter=...[af039a3bb] --filter=!@arcaai/api`: 15 of 16 tasks successful; `@arcaai/ui#lint` failed on two Prettier warnings, fixed, then `pnpm --filter @arcaai/ui lint` passed. The full turbo run was not repeated after that formatting-only commit.
+
+### NOT RUN
+
+- `tests/e2e/responsive.spec.ts`, other e2e, axe, runtime and both-theme checks on the app: owner rule against starting local HOPE. AC-1, AC-2 active-tab behaviour, AC-3 and AC-10 are therefore unproven at runtime.
+
+### Follow-ups
+
+- `keyColumnId` on the other 22 grid files; `readingWidth` adoption by reading and form screens.
+- Remaining `lg:`/`md:` card sets listed by lane L4.
+- `workflow-studio/components/integration-tab/shape-tables.tsx`: `@2xl:` variant has no `@container` in that file (existing, unchecked for an ancestor).
 
 ## Change History
 
 - 2026-11-03: Ticket and plan written; approved by the owner.
+- 2026-11-03: Lanes merged, gates run, boards aligned. Awaiting runtime verification and owner closure.
