@@ -54,7 +54,7 @@ describe('TabsList overflow (AC-2)', () => {
     expect(list.className).toMatch(/overflow-x-auto/);
     expect(list.className).toMatch(/scrollbar-width:none/);
     expect(list.className).not.toMatch(/(^|\s)justify-center/);
-    expect(screen.getByRole('tab', { name: 'A' }).className).toMatch(/(^|\s)shrink-0/);
+    expect(screen.getByRole('tab', { name: 'A' }).className).toMatch(/(^|\s)min-w-fit/);
   });
 
   it('keeps the line indicator inside the scroll container', () => {
