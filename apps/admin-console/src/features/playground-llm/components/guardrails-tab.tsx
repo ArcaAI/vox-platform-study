@@ -123,14 +123,14 @@ function RulesTestCard() {
 
   return (
     <section aria-labelledby={headingId}>
-      <Card size="sm">
+      <Card size="sm" className="@container">
         <CardHeader>
           <h2 id={headingId} className="leading-none font-medium">
             Test my rules
           </h2>
           <CardDescription>Screens the text the way a real request is screened, under this tenant’s effective guardrail rules.</CardDescription>
         </CardHeader>
-        <CardContent className="grid items-start gap-4 lg:grid-cols-2">
+        <CardContent className="grid items-start gap-4 @2xl:grid-cols-2">
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={`${headingId}-text`}>Text to screen</Label>

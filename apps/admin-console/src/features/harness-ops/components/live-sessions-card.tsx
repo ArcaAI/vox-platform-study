@@ -28,17 +28,19 @@ function LiveSessionDetail({ consultationId }: { consultationId: string }) {
   if (!stats) return null;
 
   return (
-    <dl className="grid grid-cols-3 gap-x-3 gap-y-2 border-t pt-2">
-      <StatItem label="Flushes">{formatNumber(stats.flushCount)}</StatItem>
-      <StatItem label="Generation">{formatNumber(stats.generation)}</StatItem>
-      <StatItem label="Stale drops">{formatNumber(stats.staleDropCount)}</StatItem>
-      <StatItem label="Text latency">{formatNumber(stats.textLatencyMs)} ms</StatItem>
-      <StatItem label="NLP latency">{formatNumber(stats.nlpLatencyMs)} ms</StatItem>
-      <StatItem label="Entities">{formatNumber(stats.entityCount)}</StatItem>
-      <StatItem label="Sections">{formatNumber(stats.sectionCount)}</StatItem>
-      <StatItem label="Summary size">{formatNumber(stats.summaryChars)} chars</StatItem>
-      <StatItem label="Last flush">{formatRelativeTime(stats.lastUpdatedAt)}</StatItem>
-    </dl>
+    <div className="@container border-t pt-2">
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-2 @sm:grid-cols-3">
+        <StatItem label="Flushes">{formatNumber(stats.flushCount)}</StatItem>
+        <StatItem label="Generation">{formatNumber(stats.generation)}</StatItem>
+        <StatItem label="Stale drops">{formatNumber(stats.staleDropCount)}</StatItem>
+        <StatItem label="Text latency">{formatNumber(stats.textLatencyMs)} ms</StatItem>
+        <StatItem label="NLP latency">{formatNumber(stats.nlpLatencyMs)} ms</StatItem>
+        <StatItem label="Entities">{formatNumber(stats.entityCount)}</StatItem>
+        <StatItem label="Sections">{formatNumber(stats.sectionCount)}</StatItem>
+        <StatItem label="Summary size">{formatNumber(stats.summaryChars)} chars</StatItem>
+        <StatItem label="Last flush">{formatRelativeTime(stats.lastUpdatedAt)}</StatItem>
+      </dl>
+    </div>
   );
 }
 

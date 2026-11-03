@@ -107,109 +107,113 @@ function ScheduleForm({ schedule }: { schedule: DnaSchedule }) {
   }
 
   return (
-    <div className="grid gap-4 md:grid-cols-2">
-      <Card>
-        <CardHeader>
-          <h2 className="text-sm font-medium">Weekly regeneration</h2>
-        </CardHeader>
-        <CardContent>
-          <form className="flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
-            <div className="flex items-center gap-3">
-              <Switch id={enabledId} checked={enabled} onCheckedChange={setEnabled} aria-label="Regeneration enabled" />
-              <Label htmlFor={enabledId}>Regeneration enabled</Label>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={cronId}>Cron expression *</Label>
-              <Input
-                id={cronId}
-                value={cron}
-                onChange={(event) => setCron(event.target.value)}
-                className="font-mono"
-                aria-describedby={`${cronId}-hint`}
-              />
-              <p id={`${cronId}-hint`} className={cronInvalid ? 'text-destructive text-sm' : 'text-muted-foreground text-xs'}>
-                {describeCron(cron)}
-              </p>
-              <p className="text-muted-foreground text-xs">
-                Runs in the tenant time zone. Default: <span className="font-mono">{DEFAULT_DNA_CRON}</span> (every Monday at 02:00).
-              </p>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={minId}>Minimum new samples *</Label>
-              <Input
-                id={minId}
-                type="number"
-                min={1}
-                step={1}
-                inputMode="numeric"
-                value={minNewSamples}
-                onChange={(event) => setMinNewSamples(event.target.value)}
-                aria-invalid={minInvalid || undefined}
-              />
-              {minInvalid ? (
-                <p className="text-destructive text-sm">Enter a whole number of at least 1.</p>
-              ) : (
-                <p className="text-muted-foreground text-xs">
-                  A clinician is regenerated only with at least this much new feedback since the last report.
+    <div className="@container">
+      <div className="grid gap-4 @2xl:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <h2 className="text-sm font-medium">Weekly regeneration</h2>
+          </CardHeader>
+          <CardContent>
+            <form className="flex flex-col gap-4" onSubmit={handleSubmit} noValidate>
+              <div className="flex items-center gap-3">
+                <Switch id={enabledId} checked={enabled} onCheckedChange={setEnabled} aria-label="Regeneration enabled" />
+                <Label htmlFor={enabledId}>Regeneration enabled</Label>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor={cronId}>Cron expression *</Label>
+                <Input
+                  id={cronId}
+                  value={cron}
+                  onChange={(event) => setCron(event.target.value)}
+                  className="font-mono"
+                  aria-describedby={`${cronId}-hint`}
+                />
+                <p id={`${cronId}-hint`} className={cronInvalid ? 'text-destructive text-sm' : 'text-muted-foreground text-xs'}>
+                  {describeCron(cron)}
                 </p>
-              )}
-            </div>
-            <div>
-              <Button type="submit" disabled={update.isPending || minInvalid || cronInvalid}>
-                {update.isPending ? <Spinner /> : null}
-                Save schedule
+                <p className="text-muted-foreground text-xs">
+                  Runs in the tenant time zone. Default: <span className="font-mono">{DEFAULT_DNA_CRON}</span> (every Monday at 02:00).
+                </p>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor={minId}>Minimum new samples *</Label>
+                <Input
+                  id={minId}
+                  type="number"
+                  min={1}
+                  step={1}
+                  inputMode="numeric"
+                  value={minNewSamples}
+                  onChange={(event) => setMinNewSamples(event.target.value)}
+                  aria-invalid={minInvalid || undefined}
+                />
+                {minInvalid ? (
+                  <p className="text-destructive text-sm">Enter a whole number of at least 1.</p>
+                ) : (
+                  <p className="text-muted-foreground text-xs">
+                    A clinician is regenerated only with at least this much new feedback since the last report.
+                  </p>
+                )}
+              </div>
+              <div>
+                <Button type="submit" disabled={update.isPending || minInvalid || cronInvalid}>
+                  {update.isPending ? <Spinner /> : null}
+                  Save schedule
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <h2 className="text-sm font-medium">Runs</h2>
+            <CardAction>
+              <Button variant="outline" onClick={() => setConfirmRun(true)}>
+                <IconPlayerPlay aria-hidden />
+                Run now
               </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <h2 className="text-sm font-medium">Runs</h2>
-          <CardAction>
-            <Button variant="outline" onClick={() => setConfirmRun(true)}>
-              <IconPlayerPlay aria-hidden />
-              Run now
-            </Button>
-          </CardAction>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-            <dt className="text-muted-foreground">Time zone</dt>
-            <dd>{schedule.timeZone}</dd>
-            <dt className="text-muted-foreground">Next run</dt>
-            <dd>
-              {schedule.nextRunAt ? `${new Date(schedule.nextRunAt).toLocaleString()} (${formatRelativeTime(schedule.nextRunAt)})` : 'Not scheduled'}
-            </dd>
-            <dt className="text-muted-foreground">Last run</dt>
-            <dd>
-              {schedule.lastRun ? (
-                <span className="flex flex-col gap-1">
-                  <span>
-                    {formatRelativeTime(schedule.lastRun.at)} {'·'} {formatNumber(schedule.lastRun.queued)} queued
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+              <dt className="text-muted-foreground">Time zone</dt>
+              <dd>{schedule.timeZone}</dd>
+              <dt className="text-muted-foreground">Next run</dt>
+              <dd>
+                {schedule.nextRunAt
+                  ? `${new Date(schedule.nextRunAt).toLocaleString()} (${formatRelativeTime(schedule.nextRunAt)})`
+                  : 'Not scheduled'}
+              </dd>
+              <dt className="text-muted-foreground">Last run</dt>
+              <dd>
+                {schedule.lastRun ? (
+                  <span className="flex flex-col gap-1">
+                    <span>
+                      {formatRelativeTime(schedule.lastRun.at)} {'·'} {formatNumber(schedule.lastRun.queued)} queued
+                    </span>
+                    <span className="text-muted-foreground text-xs">
+                      Skipped {formatNumber(skippedTotal(schedule.lastRun.skipped))}: <SkippedBreakdown skipped={schedule.lastRun.skipped} />
+                    </span>
                   </span>
-                  <span className="text-muted-foreground text-xs">
-                    Skipped {formatNumber(skippedTotal(schedule.lastRun.skipped))}: <SkippedBreakdown skipped={schedule.lastRun.skipped} />
-                  </span>
-                </span>
-              ) : (
-                'Never run'
-              )}
-            </dd>
-          </dl>
-        </CardContent>
-      </Card>
+                ) : (
+                  'Never run'
+                )}
+              </dd>
+            </dl>
+          </CardContent>
+        </Card>
 
-      <ConfirmDialog
-        open={confirmRun}
-        onOpenChange={setConfirmRun}
-        title="Run regeneration now?"
-        description="Queues a new DNA report for every clinician in this tenant with enough new feedback, using the current settings."
-        confirmLabel="Run now"
-        isPending={run.isPending}
-        onConfirm={handleRun}
-      />
+        <ConfirmDialog
+          open={confirmRun}
+          onOpenChange={setConfirmRun}
+          title="Run regeneration now?"
+          description="Queues a new DNA report for every clinician in this tenant with enough new feedback, using the current settings."
+          confirmLabel="Run now"
+          isPending={run.isPending}
+          onConfirm={handleRun}
+        />
+      </div>
     </div>
   );
 }

@@ -105,11 +105,11 @@ export function IngestTab() {
 
   return (
     <form className="flex flex-col gap-6" onSubmit={handleSubmit} noValidate>
-      <Card>
+      <Card className="@container">
         <CardHeader>
           <h2 className="text-sm font-medium">Clinician and files</h2>
         </CardHeader>
-        <CardContent className="grid gap-4 md:grid-cols-2">
+        <CardContent className="grid gap-4 @2xl:grid-cols-2">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={pickerId}>Clinician *</Label>
             {summary.isLoading ? (
