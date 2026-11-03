@@ -9,6 +9,7 @@
  *
  * Frames carry state and ids only, never a name or clinical text.
  */
+import type { ConsultationTranscriptSegment } from './consultation-admin-read.js';
 import type { ConsultationClosedReason, ConsultationProcessing, ConsultationStatus, LifecycleEventType } from './consultation-lifecycle.js';
 
 /** The statuses the live monitor lists: every consultation that has not been approved or closed. */
@@ -94,3 +95,63 @@ export interface ConsultationLiveList {
   /** The working tenant's silence threshold (setting `consultation.live.silentAfterSeconds`), in ms. */
   silentAfterMs: number;
 }
+
+/**
+ * `GET admin/consultations/:id/transcript/live`: the finalized segments of one session, as they are
+ * stored. Super admin and tenant admin of the working tenant only; no machine credential. One audit
+ * row per stream opened, with no content.
+ *
+ * Open it with `?afterSeq=<idx>`, the `idx` of the last segment you hold (absent = from the start):
+ * everything stored after that is replayed, in `idx` order, then the stream follows with no gap and
+ * no duplicate. `idx` can skip a number, so never read a skip as a loss.
+ *
+ * A browser opens it with a single-use ticket, `POST auth/stream-ticket { scope:
+ * 'consultation_live_transcript:<id>' }`. A ticket opens one stream, so a reconnect mints a new one,
+ * passes the last `idx` as `afterSeq`, and is a new audit row.
+ */
+export const CONSULTATION_LIVE_TRANSCRIPT_TICKET_NAMESPACE = 'consultation_live_transcript';
+
+/** One finalized segment, in the shape `GET admin/consultations/:id/transcript` serves. Never a partial. */
+export interface ConsultationLiveTranscriptSegmentFrame extends ConsultationTranscriptSegment {
+  type: 'segment';
+}
+
+/**
+ * Why the stream ended:
+ * - `stopped`: recording stopped and its final transcript landed. `start` may record again; that is a new stream.
+ * - `terminal`: approved or closed, or the consultation is gone.
+ * - `not_recording`: still OPEN, so capture never started. Open a new stream once it records.
+ */
+export type ConsultationLiveTranscriptCloseReason = 'stopped' | 'terminal' | 'not_recording';
+
+/**
+ * The last frame of a stream that ended normally. Close the `EventSource` on it: it would otherwise
+ * reconnect by itself. `lastSeq` is the last `idx` the stream covered; read anything later from
+ * `GET admin/consultations/:id/transcript`. `status` is null when the consultation is gone.
+ */
+export interface ConsultationLiveTranscriptClosedFrame {
+  type: 'closed';
+  reason: ConsultationLiveTranscriptCloseReason;
+  status: ConsultationStatus | null;
+  lastSeq: number;
+  at: string;
+}
+
+/** Keep-alive, every 15 seconds. Carries nothing to apply. */
+export interface ConsultationLiveTranscriptHeartbeatFrame {
+  type: 'heartbeat';
+  ts: string;
+}
+
+/** The stream could not be set up and ends after this frame. Reconnect with the last `idx`. */
+export interface ConsultationLiveTranscriptErrorFrame {
+  type: 'error';
+  consultationId: string;
+  message: string;
+}
+
+export type ConsultationLiveTranscriptFrame =
+  | ConsultationLiveTranscriptSegmentFrame
+  | ConsultationLiveTranscriptClosedFrame
+  | ConsultationLiveTranscriptHeartbeatFrame
+  | ConsultationLiveTranscriptErrorFrame;
