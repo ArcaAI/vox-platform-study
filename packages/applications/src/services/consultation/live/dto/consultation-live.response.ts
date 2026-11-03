@@ -57,7 +57,8 @@ export class ConsultationLiveSessionResponse implements ConsultationLiveSession 
   lastSegmentAt!: string | null;
 
   @ApiPropertyOptional({
-    description: 'Its governing workflow run`s status: `RUNNING`, `COMPLETED`, `FAILED`, `CANCELED` or `TIMED_OUT`; null when no tenant workflow governs it',
+    description:
+      'Its governing workflow run`s status: `RUNNING`, `COMPLETED`, `FAILED`, `CANCELED` or `TIMED_OUT`; null when no tenant workflow governs it',
     type: String,
     nullable: true,
   })

@@ -7,7 +7,12 @@ import 'reflect-metadata';
 import { BadRequestException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { describe, expect, it, vi } from 'vitest';
-import { AdminConsultationRecordingQuery, AdminConsultationTranscriptQuery, SERVICE_ACCOUNT_FORBIDDEN, SERVICE_ACCOUNT_REQUIRED_SCOPES } from '@arcaai/applications';
+import {
+  AdminConsultationRecordingQuery,
+  AdminConsultationTranscriptQuery,
+  SERVICE_ACCOUNT_FORBIDDEN,
+  SERVICE_ACCOUNT_REQUIRED_SCOPES,
+} from '@arcaai/applications';
 import { createGlobalValidationPipe } from '../../../filters/validation-violations';
 import { AdminConsultationHistoryController } from '../admin-consultation-history.controller';
 

@@ -106,7 +106,11 @@ describe('the terminal stamp reaches the tenant stream', () => {
   );
 
   it('a failed run on a STOPPED consultation', async () => {
-    const consultation = consultationFixture({ status: ConsultationStatus.STOPPED, processing: ConsultationProcessing.RUNNING, metadata: governed() });
+    const consultation = consultationFixture({
+      status: ConsultationStatus.STOPPED,
+      processing: ConsultationProcessing.RUNNING,
+      metadata: governed(),
+    });
     const { service, liveEvents } = build(consultation);
     await service.failGovernedRun(CONSULTATION, { tenantId: TENANT, runId: RUN_ID, status: 'FAILED', reason: 'OUTPUT_INVALID', at: AT });
     expect(liveEvents.publishGoverningRun.mock.calls).toEqual([[frame('FAILED')]]);

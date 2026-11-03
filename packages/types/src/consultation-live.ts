@@ -85,10 +85,7 @@ export interface ConsultationLiveHeartbeatFrame {
 }
 
 export type ConsultationLiveStreamFrame =
-  | ConsultationLiveFrame
-  | ConsultationLiveGoverningRunFrame
-  | ConsultationLiveResyncFrame
-  | ConsultationLiveHeartbeatFrame;
+  ConsultationLiveFrame | ConsultationLiveGoverningRunFrame | ConsultationLiveResyncFrame | ConsultationLiveHeartbeatFrame;
 
 /** One active session as the monitor lists it. */
 export interface ConsultationLiveSession {

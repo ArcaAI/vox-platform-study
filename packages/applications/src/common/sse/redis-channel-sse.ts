@@ -1,17 +1,5 @@
 import { Logger, type MessageEvent } from '@nestjs/common';
-import {
-  Observable,
-  type Observer,
-  type Subscription,
-  endWith,
-  exhaustMap,
-  filter,
-  interval,
-  map,
-  merge,
-  mergeMap,
-  takeWhile,
-} from 'rxjs';
+import { Observable, type Observer, type Subscription, endWith, exhaustMap, filter, interval, map, merge, mergeMap, takeWhile } from 'rxjs';
 
 /**
  * The slice of `RedisSubscriberService` an SSE relay needs. Structural on
