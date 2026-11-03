@@ -60,6 +60,9 @@ export * from './consultation-lifecycle.js';
 
 // TASK-1143 — the admin read plane behind the consultation session detail.
 export * from './consultation-admin-read.js';
+
+// TASK-1143 — the tenant live monitor: active list and state-only change stream.
+export * from './consultation-live.js';
 export * from './citation-labels.js';
 
 // TASK-1057 — action confirmations: catalogue of reason / evidence / typed-confirmation prompts and their platform policy.
