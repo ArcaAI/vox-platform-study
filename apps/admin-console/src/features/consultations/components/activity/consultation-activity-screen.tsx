@@ -17,6 +17,7 @@ import { StatusFooter } from '@/shared/page/status-footer';
 import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
 import { useActivityParams, useConsultationActivity, type ItemDetailTab } from '../../api';
+import { NewEventsPill, RUNNING_FOOTER, RunningSessionSide, RunningSessionStatus, useRunningSession } from '../../live/running-session';
 import { guardrailCountsByItem, useConsultationGuardrailNotices, useGuardrailEvaluations } from '../../api/guardrail';
 import { ConsultationGuardrailTab } from '../guardrail/consultation-guardrail-tab';
 import { ConsultationHoldBanner } from '../guardrail/consultation-hold-banner';
@@ -169,6 +170,9 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
 
   const pages = feed.data?.pages ?? [];
   const first = pages[0];
+  // TASK-1143 — a session in progress: its state from the tenant stream, newer than this feed's.
+  const session = useRunningSession(consultationId, first?.status);
+  const shownState = session.row ?? first;
   const encounters = useMemo(() => {
     const merged = new Map<number, EncounterBlock>();
     for (const page of pages) for (const block of page.encounters) merged.set(block.seq, block);
@@ -303,18 +307,21 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
           : '';
 
   const twoColumns = hasPanel && !isMobile && DETAIL_TABS.has(tab);
+  const runningSide = session.running && tab === 'timeline' && !hasPanel;
+  const split = twoColumns || (runningSide && !isMobile);
   const masterDetail = (list: ReactNode) => (
     <div
       data-slot="activity-master-detail"
-      data-columns={twoColumns ? '2' : '1'}
+      data-columns={split ? '2' : '1'}
       className={
-        twoColumns
+        split
           ? 'grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'
-          : 'flex min-h-0 flex-1 flex-col'
+          : 'flex min-h-0 flex-1 flex-col gap-3'
       }
     >
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">{list}</div>
+      <div className={runningSide && isMobile ? 'flex min-h-80 min-w-0 flex-col gap-3' : 'flex min-h-0 min-w-0 flex-1 flex-col gap-3'}>{list}</div>
       {twoColumns ? detail(false) : null}
+      {runningSide ? <RunningSessionSide consultationId={consultationId} session={session} encounters={encounters} /> : null}
     </div>
   );
 
@@ -378,11 +385,11 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
       meta={
         <>
           <span className="font-mono text-xs break-all">{consultationId}</span>
-          {first ? (
+          {shownState ? (
             <ConsultationStatusBadge
-              status={first.status}
-              processing={first.processing}
-              processingReason={first.processingReason}
+              status={shownState.status}
+              processing={shownState.processing}
+              processingReason={shownState.processingReason}
               encounterSeq={encounters.at(-1)?.seq}
             />
           ) : null}
@@ -427,7 +434,7 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
         className="overflow-y-auto [&>*:nth-child(2)]:min-h-96"
         header={header}
         stats={
-          first?.aggregates ? (
+          first?.aggregates && !session.running ? (
             <StatsStrip
               encounters={encounters}
               aggregates={first.aggregates}
@@ -435,7 +442,14 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
             />
           ) : undefined
         }
-        statusBanner={first ? <ConsultationHoldBanner consultationId={consultationId} processingReason={first.processingReason} /> : undefined}
+        statusBanner={
+          shownState ? (
+            <>
+              <RunningSessionStatus session={session} />
+              <ConsultationHoldBanner consultationId={consultationId} processingReason={shownState.processingReason} />
+            </>
+          ) : undefined
+        }
         toolbar={PLAYER_TABS.has(tab) && first ? <ConsultationPlayer /> : undefined}
         tabs={
           <TabsList variant="line" className="max-w-full overflow-x-auto">
@@ -452,7 +466,9 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
               <span>
                 {tab === 'recording'
                   ? 'Transcript and recording share one timeline. Select a line to play it. Items are decrypted for this view and the read is audited.'
-                  : 'Showing the latest version of every item. Items are decrypted for this view and the read is audited.'}
+                  : session.running
+                    ? RUNNING_FOOTER
+                    : 'Showing the latest version of every item. Items are decrypted for this view and the read is audited.'}
               </span>
             }
           />
@@ -461,7 +477,16 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
         <TabsContent value="timeline" className="flex min-h-0 min-w-0 flex-1 flex-col">
           {/* TASK-1078 — the filters sit inside the tab, after the tab list. */}
           {first || loadedItems.length > 0 || filterState.group !== null ? (
-            <ActivityFilterBar state={filterState} onChange={changeFilters} extra={encounterFilter} />
+            <ActivityFilterBar
+              state={filterState}
+              onChange={changeFilters}
+              extra={
+                <>
+                  {encounterFilter}
+                  <NewEventsPill session={session} />
+                </>
+              }
+            />
           ) : null}
           {masterDetail(timeline)}
         </TabsContent>

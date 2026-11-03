@@ -24,6 +24,7 @@ const STATUS: Record<AttachmentStatus, { label: string; role: StatusColorRole }>
 };
 
 const nameOf = (file: AdminConsultationAttachment) => file.fileName ?? `${attachmentKindLabel(file.kind)} file`;
+export { STATUS as ATTACHMENT_STATUS, nameOf as attachmentName };
 const encounterOf = (file: AdminConsultationAttachment) => (file.encounterSeq === null ? 'Before recording' : `Encounter ${file.encounterSeq}`);
 
 function ListSkeleton() {

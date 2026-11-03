@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { IconBuilding, IconFilterOff, IconStethoscope } from '@tabler/icons-react';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import { StatusDot } from '@arcaai/ui/components/metrics/status-dot';
@@ -8,7 +8,6 @@ import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Card } from '@arcaai/ui/components/shadcn/card';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { TabsContent } from '@arcaai/ui/components/shadcn/tabs';
-import { cn } from '@arcaai/ui';
 import { formatNumber } from '@/shared/format';
 import { PageHeader } from '@/shared/page/page-header';
 import { ScreenTemplate } from '@/shared/page/screen-template';
@@ -21,7 +20,7 @@ import { formatClock } from './live-format';
 import { LIVE_GROUPS, groupSessions, type LiveFeedEntry, type LiveGroupKey } from './live-model';
 import { LIVE_GROUP_TITLE, LiveSessionsTable } from './live-sessions-table';
 import { useConsultationsView } from './use-consultations-view';
-import { useLiveAnnouncer } from './use-live-announcer';
+import { useLiveAnnouncements } from './use-live-announcements';
 import { useLiveMonitor, type UseLiveMonitorResult } from './use-live-monitor';
 import { useNow } from './use-now';
 
@@ -85,7 +84,7 @@ function Banner({ children, action }: { children: ReactNode; action?: ReactNode 
   );
 }
 
-function ConnectionBanner({ live }: { live: UseLiveMonitorResult }) {
+function ConnectionBanner({ live, now }: { live: UseLiveMonitorResult; now: number }) {
   const { connection, paused, pausedAt, waiting, resume, tryAgain } = live;
   if (connection.status === 'lost') {
     return (
@@ -96,7 +95,7 @@ function ConnectionBanner({ live }: { live: UseLiveMonitorResult }) {
           </Button>
         }
       >
-        <p className="font-medium">Live updates stopped at {formatClock(connection.staleSince ?? Date.now())}.</p>
+        <p className="font-medium">Live updates stopped at {formatClock(connection.staleSince ?? now)}.</p>
         <p className="text-muted-foreground">Nothing here is current. Sessions may have started or ended since.</p>
       </Banner>
     );
@@ -106,7 +105,7 @@ function ConnectionBanner({ live }: { live: UseLiveMonitorResult }) {
       <Banner>
         <p className="font-medium">Reconnecting to live updates.</p>
         <p className="text-muted-foreground">
-          States below are from {formatClock(connection.staleSince ?? Date.now())} and may be out of date. Attempt {connection.attempt}.
+          States below are from {formatClock(connection.staleSince ?? now)} and may be out of date. Attempt {connection.attempt}.
         </p>
       </Banner>
     );
@@ -121,7 +120,7 @@ function ConnectionBanner({ live }: { live: UseLiveMonitorResult }) {
         }
       >
         <p className="font-medium">
-          Paused at {formatClock(pausedAt ?? Date.now())}. {waiting} {plural(waiting, 'update', 'updates')} waiting.
+          Paused at {formatClock(pausedAt ?? now)}. {waiting} {plural(waiting, 'update', 'updates')} waiting.
         </p>
       </Banner>
     );
@@ -129,11 +128,11 @@ function ConnectionBanner({ live }: { live: UseLiveMonitorResult }) {
   return null;
 }
 
-function LiveState({ live }: { live: UseLiveMonitorResult }) {
+function LiveState({ live, now }: { live: UseLiveMonitorResult; now: number }) {
   const { connection, paused, pausedAt } = live;
   const current = connection.status === 'open' && !paused;
   const label = paused
-    ? `Paused at ${formatClock(pausedAt ?? Date.now())}`
+    ? `Paused at ${formatClock(pausedAt ?? now)}`
     : connection.status === 'lost'
       ? 'Disconnected'
       : connection.status === 'open'
@@ -162,42 +161,6 @@ function LiveSkeleton() {
   );
 }
 
-/** Says what changed, politely and rate-limited. Never who: a patient id read aloud helps nobody. */
-function useLiveAnnouncements(live: UseLiveMonitorResult, attentionCount: number): string {
-  const { message, announce } = useLiveAnnouncer();
-  const latest = live.feed[0];
-  const latestSeq = latest?.seq;
-  const latestText = latest?.text;
-  const heard = useRef(latestSeq);
-  useEffect(() => {
-    if (latestText !== undefined && latestSeq !== heard.current) announce(latestText);
-    heard.current = latestSeq;
-  }, [latestSeq, latestText, announce]);
-
-  const knownAttention = useRef<number | null>(null);
-  useEffect(() => {
-    if (!live.joined) return;
-    const known = knownAttention.current;
-    knownAttention.current = attentionCount;
-    if (known !== null && attentionCount > known) {
-      const more = attentionCount - known;
-      announce(`${more} ${plural(more, 'session needs', 'sessions need')} attention`);
-    }
-  }, [attentionCount, live.joined, announce]);
-
-  const status = live.connection.status;
-  const heardStatus = useRef(status);
-  useEffect(() => {
-    if (status === heardStatus.current) return;
-    if (status === 'lost') announce('Live updates stopped');
-    else if (status === 'reconnecting') announce('Reconnecting to live updates');
-    else if (status === 'open' && heardStatus.current !== 'connecting') announce('Live updates are back');
-    heardStatus.current = status;
-  }, [status, announce]);
-
-  return message;
-}
-
 /**
  * Consultations > Live (TASK-1143): the working tenant's active sessions as they change. Read-only and
  * state only, so the patient shows as the same masked id the list uses: a consultation has no patient
@@ -210,7 +173,7 @@ export function ConsultationLiveScreen({ tenantId, tabs }: { tenantId: string | 
   const now = useNow(live.pausedAt);
 
   const groups = groupSessions(live.rows, now, live.silentAfterMs);
-  const message = useLiveAnnouncements(live, groups.attention.length);
+  const message = useLiveAnnouncements(live, groups.attention.length, (more) => `${more} ${plural(more, 'session needs', 'sessions need')} attention`);
   const count = live.rows.length;
   const total = live.truncated ? live.total : count;
   const current = live.connection.status === 'open' && !live.paused;
@@ -248,7 +211,7 @@ export function ConsultationLiveScreen({ tenantId, tabs }: { tenantId: string | 
   const attention = groups.attention.length;
   const banners = (
     <>
-      <ConnectionBanner live={live} />
+      <ConnectionBanner live={live} now={now} />
       {live.readError ? <ErrorBanner error={live.readError} /> : null}
       {live.truncated ? (
         <Banner>
@@ -265,7 +228,7 @@ export function ConsultationLiveScreen({ tenantId, tabs }: { tenantId: string | 
           {formatNumber(total)} active {plural(total, 'session', 'sessions')} · {attention} {plural(attention, 'needs', 'need')} attention
         </span>,
         <>
-          <LiveState live={live} />
+          <LiveState live={live} now={now} />
           {live.paused ? null : (
             <Button type="button" variant="outline" size="sm" onClick={live.pause}>
               Pause updates
@@ -306,7 +269,7 @@ export function ConsultationLiveScreen({ tenantId, tabs }: { tenantId: string | 
                 />
               ))}
             </div>
-            <div className={cn('grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]')}>
+            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
               {filter !== null && groups[filter].length === 0 ? (
                 <EmptyState
                   icon={IconFilterOff}
