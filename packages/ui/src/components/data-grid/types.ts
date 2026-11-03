@@ -111,6 +111,8 @@ export interface VirtualizedDataGridProps<TData extends RowData> extends BaseSur
   onColumnChange?: (state: GridLayoutState) => void;
 
   persistence?: GridPersistenceConfig;
+  /** Column ids pinned to the start by default. A persisted, non-empty user pinning replaces it. */
+  defaultPinning?: { start?: string[] };
 
   /** Custom toolbar. Omit to render the default responsive `DataGridToolbar`. */
   toolbar?: React.ReactNode;

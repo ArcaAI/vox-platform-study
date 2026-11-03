@@ -143,6 +143,8 @@ export interface AdminDataGridProps<TData extends RowData> {
   /** Row identity. Defaults to `row.id` (every console resource carries one). */
   getRowId?: (row: TData) => string;
 
+  /** Column id kept pinned left while the grid scrolls sideways. A persisted user pinning wins. Absent = no pinning. */
+  keyColumnId?: string;
   'aria-label': string;
   /** Escape hatch to skip server-persisted layout (default: enabled). */
   persistenceEnabled?: boolean;
@@ -168,6 +170,7 @@ export function AdminDataGrid<TData extends RowData>({
   actionBar,
   onRowClick,
   getRowId,
+  keyColumnId,
   'aria-label': ariaLabel,
   persistenceEnabled = true,
 }: AdminDataGridProps<TData>) {
@@ -180,6 +183,8 @@ export function AdminDataGrid<TData extends RowData>({
 
   const hasActiveQuery = (queryState.globalSearch?.trim().length ?? 0) > 0 || queryState.filters.length > 0;
   const emptySlot = hasActiveQuery ? emptyFilteredState : emptyState;
+
+  const defaultPinning = useMemo(() => (keyColumnId ? { start: [keyColumnId] } : undefined), [keyColumnId]);
 
   const resolveRowId = useCallback((row: TData) => (getRowId ? getRowId(row) : (row as { id: string }).id), [getRowId]);
 
@@ -194,6 +199,7 @@ export function AdminDataGrid<TData extends RowData>({
         manual={{ sorting: true, filtering: true, pagination: true }}
         rowCount={total}
         pageMode={pageMode}
+        defaultPinning={defaultPinning}
         cursor={cursor}
         groupBy={groupBy}
         queryState={queryState}

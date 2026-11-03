@@ -81,6 +81,7 @@ export function useDataGrid<TData extends RowData>(props: VirtualizedDataGridPro
     onPaginate,
     onColumnChange,
     persistence,
+    defaultPinning,
     estimateRowHeight,
     density: densityProp,
   } = props;
@@ -109,8 +110,8 @@ export function useDataGrid<TData extends RowData>(props: VirtualizedDataGridPro
 
   // ----- Layout (D8 persistence) -----
   const defaultLayout = useMemo<GridLayoutState>(
-    () => ({ order: [], sizing: {}, visibility: {}, pinning: {}, density: densityProp ?? 'comfortable' }),
-    [densityProp],
+    () => ({ order: [], sizing: {}, visibility: {}, pinning: defaultPinning ?? {}, density: densityProp ?? 'comfortable' }),
+    [densityProp, defaultPinning],
   );
   const { layout, isLayoutReady, setLayout } = useGridLayout({ persistence, defaultLayout });
   // Coarse pointers (touch) force comfortable density — compact 36px is below the

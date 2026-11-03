@@ -448,6 +448,7 @@ export function UsersListScreen() {
       >
         <AdminDataGrid<User>
           gridId="users"
+          keyColumnId="username"
           aria-label="Users"
           columns={columns}
           rows={rows}

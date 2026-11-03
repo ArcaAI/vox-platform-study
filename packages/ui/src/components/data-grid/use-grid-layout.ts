@@ -7,6 +7,11 @@ import type { GridLayoutState, GridPersistenceConfig } from './types';
 const DEFAULT_NAMESPACE = 'ui.data-grid';
 const DEFAULT_DEBOUNCE_MS = 600;
 
+function hasPinning(p: GridLayoutState['pinning'] | undefined): boolean {
+  const x = (p ?? {}) as { start?: string[]; end?: string[]; left?: string[]; right?: string[] };
+  return [x.start, x.end, x.left, x.right].some((a) => (a?.length ?? 0) > 0);
+}
+
 export interface UseGridLayoutResult {
   layout: GridLayoutState;
   isLayoutReady: boolean;
@@ -51,7 +56,9 @@ export function useGridLayout(opts: { persistence?: GridPersistenceConfig; defau
       .then(() => adapter.load(namespace, key))
       .then((loaded) => {
         if (cancelled) return;
-        if (loaded) setLayoutState((prev) => ({ ...prev, ...loaded }));
+        if (loaded) {
+          setLayoutState((prev) => ({ ...prev, ...loaded, pinning: hasPinning(loaded.pinning) ? loaded.pinning : prev.pinning }));
+        }
       })
       .catch(() => {
         // best-effort: keep defaults
