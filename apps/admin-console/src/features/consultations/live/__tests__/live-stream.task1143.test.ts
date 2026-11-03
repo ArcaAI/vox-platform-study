@@ -29,6 +29,8 @@ beforeEach(() => {
   mintBodies = [];
   FakeEventSource.instances = [];
   vi.stubGlobal('EventSource', FakeEventSource);
+  // This project runs in node; the stream listens on `window` for the network coming back.
+  vi.stubGlobal('window', new EventTarget());
 });
 
 afterEach(() => {
@@ -109,6 +111,90 @@ describe('openTicketedStream', () => {
     expect(connections.at(-1)).toEqual({ status: 'lost', attempt: 5 });
     await vi.advanceTimersByTimeAsync(60_000);
     expect(FakeEventSource.instances).toHaveLength(6);
+  });
+
+  describe('the network coming back', () => {
+    const networkReturns = async () => {
+      window.dispatchEvent(new Event('online'));
+      await flush();
+    };
+
+    async function lost(query: () => Record<string, number | undefined> = () => ({})) {
+      const opened = open(query);
+      await flush();
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        FakeEventSource.last().fail();
+        await vi.advanceTimersByTimeAsync(6000);
+      }
+      FakeEventSource.last().fail();
+      expect(opened.connections.at(-1)?.status).toBe('lost');
+      return opened;
+    }
+
+    it('reconnects a lost stream once, with a new ticket and the position it holds by then', async () => {
+      let since = 10;
+      stubMint();
+      const { connections } = await lost(() => ({ since }));
+      const before = FakeEventSource.instances.length;
+      since = 23;
+
+      await networkReturns();
+
+      expect(connections.at(-1)).toEqual({ status: 'reconnecting', attempt: 1 });
+      expect(FakeEventSource.instances).toHaveLength(before + 1);
+      expect(FakeEventSource.last().query('ticket')).toBe(`tkt-${before + 1}`);
+      expect(FakeEventSource.last().query('since')).toBe('23');
+
+      FakeEventSource.last().open();
+      expect(connections.at(-1)?.status).toBe('open');
+    });
+
+    it('one try: when it fails the stream is lost again, and no timer tries behind the reader', async () => {
+      stubMint();
+      const { connections } = await lost();
+      await networkReturns();
+      const after = FakeEventSource.instances.length;
+
+      FakeEventSource.last().fail();
+      expect(connections.at(-1)?.status).toBe('lost');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(FakeEventSource.instances).toHaveLength(after);
+
+      await networkReturns();
+      expect(FakeEventSource.instances).toHaveLength(after + 1);
+    });
+
+    it('does nothing while the stream is not lost', async () => {
+      stubMint();
+      open();
+      await flush();
+      FakeEventSource.last().open();
+      await networkReturns();
+      expect(FakeEventSource.instances).toHaveLength(1);
+
+      FakeEventSource.last().fail();
+      await networkReturns();
+      expect(FakeEventSource.instances).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(FakeEventSource.instances).toHaveLength(2);
+    });
+
+    it('a refused ticket stays refused: the network was not the problem', async () => {
+      stubMint(() => Response.json({ message: 'no' }, { status: 403 }));
+      open();
+      await flush();
+      await networkReturns();
+      expect(mintBodies).toHaveLength(1);
+    });
+
+    it('a closed stream does not come back', async () => {
+      stubMint();
+      const { stream } = await lost();
+      const before = FakeEventSource.instances.length;
+      stream.close();
+      await networkReturns();
+      expect(FakeEventSource.instances).toHaveLength(before);
+    });
   });
 
   it('an open that ends at once uses up the budget, even when it delivered a frame first', async () => {

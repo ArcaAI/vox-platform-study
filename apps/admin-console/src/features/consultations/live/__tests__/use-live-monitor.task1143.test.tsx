@@ -325,6 +325,38 @@ describe('useLiveMonitor', () => {
     expect(result.current.error).toBeNull();
   });
 
+  it('a lost stream comes back when the network does, from the last seq, with no list read', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { result } = await connected();
+      send(frame({ seq: 11 }));
+      for (let drop = 0; drop < 6; drop += 1) {
+        act(() => FakeEventSource.last().fail());
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(6_000);
+        });
+      }
+      expect(result.current.connection.status).toBe('lost');
+      const opened = FakeEventSource.instances.length;
+      const tickets = ticketScopes.length;
+      const reads = readCalls;
+
+      await act(async () => {
+        window.dispatchEvent(new Event('online'));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+
+      expect(FakeEventSource.instances).toHaveLength(opened + 1);
+      expect(ticketScopes).toHaveLength(tickets + 1);
+      expect(FakeEventSource.last().query('since')).toBe('11');
+      act(() => FakeEventSource.last().open());
+      expect(result.current.connection).toMatchObject({ status: 'open', staleSince: null });
+      expect(readCalls).toBe(reads);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('following one consultation: other sessions change nothing and need no read', async () => {
     reads = [listOf([session()])];
     const { result } = await connected({ tenantId: 't-1', focusId: 'c-1' });

@@ -31,6 +31,9 @@ const REFUSED_STATUSES = new Set([401, 403, 404]);
  * fixes its path when it starts and appends the ticket to it, so its retries cannot carry a position
  * that moved; here each connection mints its own single-use ticket and reads `query` afresh.
  * A JWT never appears in the URL. The browser's own retry is always cut off: it would replay a spent ticket.
+ *
+ * A stream that spent its retries stays lost until Try again, or until the browser says the network is
+ * back: that event earns one more connection, and no timer. A refused ticket is not a network problem.
  */
 export function openTicketedStream({ path, scope, query, onMessage, onConnection }: TicketedStreamOptions): { close: () => void } {
   const abort = new AbortController();
@@ -41,11 +44,18 @@ export function openTicketedStream({ path, scope, query, onMessage, onConnection
   function retry(): void {
     if (attempt >= MAX_RECONNECTS) {
       onConnection({ status: 'lost', attempt });
+      window.addEventListener('online', reconnectOnce, { once: true });
       return;
     }
     attempt += 1;
     onConnection({ status: 'reconnecting', attempt });
     retryTimer = setTimeout(() => void connect(), Math.min(attempt * 1_000, MAX_BACKOFF_MS));
+  }
+
+  /** `attempt` stays spent, so this try failing is lost again rather than another round of retries. */
+  function reconnectOnce(): void {
+    onConnection({ status: 'reconnecting', attempt: 1 });
+    void connect();
   }
 
   async function mintTicket(): Promise<string | 'refused' | null> {
@@ -103,6 +113,7 @@ export function openTicketedStream({ path, scope, query, onMessage, onConnection
   return {
     close: () => {
       abort.abort();
+      window.removeEventListener('online', reconnectOnce);
       if (retryTimer) clearTimeout(retryTimer);
       source?.close();
       source = null;

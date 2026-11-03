@@ -146,6 +146,42 @@ describe('useLiveTranscript', () => {
     expect(FakeEventSource.instances.length).toBe(opened + 1);
   });
 
+  it('a lost stream comes back when the network does, after the last segment it holds', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { result } = await connected();
+    send(segment(3));
+    for (let drop = 0; drop < 6; drop += 1) {
+      act(() => FakeEventSource.last().fail());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6_000);
+      });
+    }
+    expect(result.current.status).toBe('lost');
+    const opened = FakeEventSource.instances.length;
+    const tickets = scopes.length;
+
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(FakeEventSource.instances).toHaveLength(opened + 1);
+    expect(scopes).toHaveLength(tickets + 1);
+    expect(FakeEventSource.last().query('afterSeq')).toBe('3');
+    act(() => FakeEventSource.last().open());
+    expect(result.current.status).toBe('open');
+  });
+
+  it('a stream the server ended stays ended when the network comes back', async () => {
+    await connected();
+    send({ type: 'closed', reason: 'stopped', status: 'STOPPED', lastSeq: 4, at: 'x' });
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(FakeEventSource.instances).toHaveLength(1);
+  });
+
   it('closes on unmount', async () => {
     const { unmount } = await connected();
     const source = FakeEventSource.last();
