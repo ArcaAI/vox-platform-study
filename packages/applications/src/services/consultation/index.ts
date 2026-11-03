@@ -56,6 +56,7 @@ export * from './history';
 export * from './key-findings';
 export * from './encounter';
 export * from './lifecycle';
+export * from './live';
 export * from './capture-lock';
 // TASK-1101 — the summary-trigger resolver (`consultation.summaryTrigger`), OD-4 refusal and release store.
 export * from './summary-trigger';

@@ -61,6 +61,9 @@ export enum ConsultationPipelineEvent {
   /** Emitted on every lifecycle change (status, processing, encounter, approval, close, reopen). */
   LifecycleChanged = 'consultation.lifecycle.changed',
 
+  /** TASK-1143 — finalized transcript segments were stored. State only: the live monitor's `activity` frame. */
+  SegmentsStored = 'consultation.segments.stored',
+
   /** Emitted when an async summary job completes successfully */
   SummaryGenerated = 'consultation.summary.generated',
 
@@ -365,6 +368,16 @@ export interface LifecycleChangedPayload extends ConsultationPipelineEventBase {
   event: import('@arcaai/types').LifecycleEvent;
 }
 
+/** TASK-1143 — the consultation's state when its segments were stored. Never a segment's text. */
+export interface SegmentsStoredPayload extends ConsultationPipelineEventBase {
+  status: import('@arcaai/types').ConsultationStatus;
+  processing: import('@arcaai/types').ConsultationProcessing;
+  processingReason: string | null;
+  closedReason: import('@arcaai/types').ConsultationClosedReason | null;
+  encounterSeq: number;
+  version: number;
+}
+
 export type ConsultationPipelineEventPayloadMap = {
   [ConsultationPipelineEvent.TranscriptionCreated]: TranscriptionCreatedPayload;
   [ConsultationPipelineEvent.ContextAdded]: ContextAddedPayload;
@@ -376,4 +389,5 @@ export type ConsultationPipelineEventPayloadMap = {
   [ConsultationPipelineEvent.EncounterStopped]: EncounterStoppedPayload;
   [ConsultationPipelineEvent.FullTranscriptRebuilt]: FullTranscriptRebuiltPayload;
   [ConsultationPipelineEvent.LifecycleChanged]: LifecycleChangedPayload;
+  [ConsultationPipelineEvent.SegmentsStored]: SegmentsStoredPayload;
 };

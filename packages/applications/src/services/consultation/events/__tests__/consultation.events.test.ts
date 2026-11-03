@@ -29,9 +29,10 @@ import {
 // =============================================================================
 
 describe('ConsultationPipelineEvent', () => {
-  it('should export exactly 10 event types', () => {
+  it('should export exactly 11 event types', () => {
     const values = Object.values(ConsultationPipelineEvent);
-    expect(values).toHaveLength(10);
+    // TASK-1143 added SegmentsStored.
+    expect(values).toHaveLength(11);
   });
 
   it('should have the three lifecycle events with correct dot-notation values', () => {

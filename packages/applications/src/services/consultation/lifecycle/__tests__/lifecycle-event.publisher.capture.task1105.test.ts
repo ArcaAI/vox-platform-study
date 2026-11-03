@@ -28,7 +28,7 @@ function make() {
 }
 
 const sysEvents = () => eventEmitter.emit.mock.calls.filter(([type]) => type === SysEventType.ResourceUpdated).map(([, payload]) => payload);
-const pushedFrames = () => cache.eval.mock.calls.map((call) => JSON.parse(call[4] as string));
+const pushedFrames = () => cache.eval.mock.calls.map((call) => JSON.parse(call.find((arg) => typeof arg === 'string' && arg.startsWith('{')) as string));
 
 beforeEach(() => {
   vi.clearAllMocks();
