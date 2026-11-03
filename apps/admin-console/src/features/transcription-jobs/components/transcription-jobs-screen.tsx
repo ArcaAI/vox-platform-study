@@ -24,6 +24,9 @@ import { JOB_TYPE_LABELS, JobKindBadge, TranscriptionJobDetailDrawer } from './j
 import { JOB_STATUS_META, TranscriptionJobStatusBadge } from './job-status-badge';
 import { JobStreamCard } from './job-stream-panel';
 
+/** Pins the row identity so it stays in view while the other columns scroll sideways (TASK-1142 AC-6). */
+const KEY_COLUMN_PINNING = { start: ['id'] };
+
 const JOB_STATUSES = ['QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED', 'CANCELLED', 'DEAD'] as const;
 
 const STATUS_OPTIONS: FilterOption[] = JOB_STATUSES.map((status) => ({ value: status, label: JOB_STATUS_META[status].label }));
@@ -269,6 +272,7 @@ function TranscriptionJobsBody() {
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <VirtualizedDataGrid<TranscriptionJob>
           aria-label="Transcription jobs"
+          defaultPinning={KEY_COLUMN_PINNING}
           columns={columns}
           data={rows}
           getRowId={(row) => row.id}

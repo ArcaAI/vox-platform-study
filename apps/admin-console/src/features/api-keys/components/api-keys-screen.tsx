@@ -311,6 +311,7 @@ export function ApiKeysScreen() {
       >
         <AdminDataGrid<ApiKey>
           gridId="api-keys"
+          keyColumnId="keyName"
           aria-label="API keys"
           columns={columns}
           rows={rows}

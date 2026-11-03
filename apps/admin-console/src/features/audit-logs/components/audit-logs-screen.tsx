@@ -257,6 +257,7 @@ export function AuditLogsScreen() {
       >
         <AdminDataGrid<AuditLog>
           gridId="audit-logs"
+          keyColumnId="createdAt"
           aria-label="Audit events"
           columns={columns}
           rows={rows}

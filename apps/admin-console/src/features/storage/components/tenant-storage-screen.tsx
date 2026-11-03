@@ -44,6 +44,9 @@ import { BucketDefaultsTab } from './bucket-defaults-tab';
 import { PlatformStorageDefaultPanel } from './platform-storage-default-panel';
 import { StorageConfigsTab } from './storage-configs-tab';
 
+/** Pins the row identity so it stays in view while the other columns scroll sideways (TASK-1142 AC-6). */
+const KEY_COLUMN_PINNING = { start: ['name'] };
+
 const TAB_VALUES = ['buckets', 'defaults', 'configs', 'keys'] as const;
 
 const PURPOSE_LABELS: Record<TenantBucketPurpose, string> = {
@@ -286,6 +289,7 @@ function BucketsTab({ onProvision, scoped, elevated }: { onProvision: () => void
     <>
       <VirtualizedDataGrid<TenantBucket>
         aria-label="Tenant buckets"
+        defaultPinning={KEY_COLUMN_PINNING}
         columns={columns}
         data={buckets}
         getRowId={(row) => row.id}

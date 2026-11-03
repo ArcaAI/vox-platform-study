@@ -491,6 +491,7 @@ function AgentsBody() {
       >
         <AdminDataGrid<AgentLineage>
           gridId="agents"
+          keyColumnId="name"
           aria-label="Agents"
           columns={columns}
           rows={rows}
