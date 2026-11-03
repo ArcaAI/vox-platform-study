@@ -5,8 +5,8 @@
  * `integration/lifecycle-tenant-stream.integration.test.ts`; this file pins what the publisher hands it.
  */
 import { SysEventType } from '@arcaai/domains';
-import { firstValueFrom, Subject, take, toArray } from 'rxjs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { EMPTY, firstValueFrom, Subject, take, toArray } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConsultationPipelineEvent } from '../../events/consultation.events';
 import {
   CONSULTATION_LIVE_REPLAY_SIZE,
@@ -270,6 +270,224 @@ describe('subscribeTenant', () => {
     cache.eval.mockRejectedValue(new Error('redis down'));
     const first = await firstValueFrom(make().subscribeTenant('tenant-a', 4));
     expect(JSON.parse(first.data as string)).toMatchObject({ type: 'resync', seq: 0 });
+  });
+});
+
+describe('governing run frames (F1)', () => {
+  const ended = { tenantId: 'tenant-a', consultationId: 'c-1', governingRunStatus: 'FAILED', at: '2026-11-04T10:00:00.000Z' };
+
+  it('numbers, buffers and publishes one state-only frame in one script, on the tenant stream only', async () => {
+    await make().publishGoverningRun({ ...ended, patientName: 'Asha Menon', reason: 'chest pain' } as never);
+    const { script, keys, argv, frames } = publishCall();
+    expect(script).toContain("redis.call('INCR', KEYS[2])");
+    expect(script.match(/'PUBLISH'/g)).toHaveLength(1);
+    expect(keys).toEqual([`${liveChannel('tenant-a')}:replay`, `${liveChannel('tenant-a')}:seq`]);
+    expect(argv).toContain(liveChannel('tenant-a'));
+    expect(argv).toContain(-CONSULTATION_LIVE_REPLAY_SIZE);
+    expect(argv).not.toContain(lifecycleChannel('c-1'));
+    expect(frames).toEqual([{ type: 'governing_run', consultationId: 'c-1', governingRunStatus: 'FAILED', at: ended.at }]);
+    expect(JSON.stringify(argv)).not.toMatch(/Asha|chest pain/);
+  });
+
+  it('is no lifecycle event: no sys-event, so no webhook and no audit row, and no per-consultation seq', async () => {
+    await make().publishGoverningRun(ended);
+    expect(eventEmitter.emit).not.toHaveBeenCalled();
+    expect(cache.incr).not.toHaveBeenCalled();
+  });
+
+  it('never raises when Redis is down: the outcome is already on the row', async () => {
+    cache.eval.mockRejectedValue(new Error('redis down'));
+    await expect(make().publishGoverningRun(ended)).resolves.toBeUndefined();
+  });
+});
+
+describe('subscribeTenant when Redis restarts or goes away (F4)', () => {
+  const HEARTBEAT_MS = 15_000;
+  const line = (seq: number, extra: object = {}) => JSON.stringify({ type: 'started', consultationId: 'c-1', seq, ...extra });
+
+  /** `head` and `entries` answer the buffer read; `headRead` answers the heartbeat's. */
+  function start(options: { head: number; entries?: string[]; headRead?: () => Promise<unknown>; since?: number }) {
+    const live = new Subject<string>();
+    subscriber.subscribeToChannel.mockResolvedValue(live.asObservable());
+    cache.eval.mockImplementation(async (_script: string, numKeys: number) =>
+      numKeys === 2 ? [String(options.head), options.entries ?? []] : options.headRead ? options.headRead() : String(options.head),
+    );
+    const frames: Array<Record<string, unknown>> = [];
+    let completed = false;
+    const subscription = make()
+      .subscribeTenant('tenant-a', options.since)
+      .subscribe({ next: (event) => frames.push(JSON.parse(event.data as string)), complete: () => (completed = true) });
+    return { live, frames, subscription, completed: () => completed };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-11-04T10:00:00.000Z') });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('delivers a frame a restart numbered lower, after a resync that makes it the next one', async () => {
+    const { live, frames, subscription } = start({ head: 100, entries: [line(100)] });
+    await vi.advanceTimersByTimeAsync(1);
+
+    live.next(line(1));
+    live.next(line(2));
+
+    expect(frames).toEqual([
+      { type: 'resync', seq: 0, at: '2026-11-04T10:00:00.001Z' },
+      { type: 'started', consultationId: 'c-1', seq: 1 },
+      { type: 'started', consultationId: 'c-1', seq: 2 },
+    ]);
+    subscription.unsubscribe();
+  });
+
+  it('still drops a frame the list or replay already covered, when it arrives just after the handover', async () => {
+    const { live, frames, subscription } = start({ head: 3, since: 2, entries: [line(1), line(2), line(3)] });
+    await vi.advanceTimersByTimeAsync(1);
+
+    // Published before the buffer was read, delivered after: pub/sub is another connection.
+    live.next(line(2));
+    live.next(line(3));
+    live.next(line(4));
+
+    expect(frames.map((frame) => [frame.type, frame.seq])).toEqual([
+      ['started', 3],
+      ['started', 4],
+    ]);
+    subscription.unsubscribe();
+  });
+
+  it('tells a restarted frame from a repeat even when the number is the same', async () => {
+    const { live, frames, subscription } = start({ head: 1, entries: [line(1, { at: 'before' })] });
+    await vi.advanceTimersByTimeAsync(1);
+
+    live.next(line(1, { at: 'after the restart' }));
+
+    expect(frames.map((frame) => frame.type)).toEqual(['resync', 'started']);
+    expect(frames[1]).toMatchObject({ seq: 1, at: 'after the restart' });
+    subscription.unsubscribe();
+  });
+
+  it('heartbeats carry the head, read once per heartbeat', async () => {
+    const { frames, subscription } = start({ head: 41 });
+    await vi.advanceTimersByTimeAsync(1);
+    cache.eval.mockClear();
+    cache.eval.mockResolvedValue('42');
+
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
+
+    expect(frames).toEqual([{ type: 'heartbeat', seq: 42, at: expect.any(String) }]);
+    expect(cache.eval).toHaveBeenCalledTimes(1);
+    expect(cache.eval.mock.calls[0]).toContain(`${liveChannel('tenant-a')}:seq`);
+    subscription.unsubscribe();
+  });
+
+  it('a heartbeat that finds the head lowered sends a resync first, once', async () => {
+    const { live, frames, subscription } = start({ head: 41, headRead: async () => '0' });
+    await vi.advanceTimersByTimeAsync(1);
+
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
+    live.next(line(1));
+
+    expect(frames.map((frame) => [frame.type, frame.seq])).toEqual([
+      ['resync', 0],
+      ['heartbeat', 0],
+      ['heartbeat', 0],
+      ['started', 1],
+    ]);
+    subscription.unsubscribe();
+  });
+
+  it('reads an unreadable head as no news, not as a restart', async () => {
+    const { frames, subscription } = start({ head: 41, headRead: async () => null });
+    await vi.advanceTimersByTimeAsync(1);
+
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
+
+    expect(frames).toEqual([{ type: 'heartbeat', seq: 41, at: expect.any(String) }]);
+    subscription.unsubscribe();
+  });
+
+  it('a frame delivered during the head read is neither a restart nor ahead of the heartbeat', async () => {
+    let answer!: (head: string) => void;
+    const { live, frames, subscription } = start({ head: 41, headRead: () => new Promise((resolve) => (answer = resolve)) });
+    await vi.advanceTimersByTimeAsync(1);
+
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
+    live.next(line(42));
+    answer('41');
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(frames.map((frame) => [frame.type, frame.seq])).toEqual([
+      ['started', 42],
+      ['heartbeat', 42],
+    ]);
+    subscription.unsubscribe();
+  });
+
+  it('a restart the relay already answered during the head read gets no second resync', async () => {
+    let answer!: (head: string) => void;
+    const { live, frames, subscription } = start({ head: 41, headRead: () => new Promise((resolve) => (answer = resolve)) });
+    await vi.advanceTimersByTimeAsync(1);
+
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
+    live.next(line(1));
+    answer('1');
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(frames.map((frame) => [frame.type, frame.seq])).toEqual([
+      ['resync', 0],
+      ['started', 1],
+      ['heartbeat', 1],
+    ]);
+    subscription.unsubscribe();
+  });
+
+  it('after the first heartbeat a frame numbered at or below the delivered one is a restart, whatever its bytes', async () => {
+    const { live, frames, subscription } = start({ head: 41, entries: [line(41)] });
+    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
+    frames.length = 0;
+
+    live.next(line(41));
+
+    expect(frames.map((frame) => [frame.type, frame.seq])).toEqual([
+      ['resync', 40],
+      ['started', 41],
+    ]);
+    subscription.unsubscribe();
+  });
+
+  it('a subscribe during a disconnect ends the stream instead of leaving only heartbeats', async () => {
+    const { frames, completed } = (() => {
+      subscriber.subscribeToChannel.mockResolvedValue(EMPTY);
+      cache.eval.mockResolvedValue(null);
+      const collected: Array<Record<string, unknown>> = [];
+      let done = false;
+      make()
+        .subscribeTenant('tenant-a', 4)
+        .subscribe({ next: (event) => collected.push(JSON.parse(event.data as string)), complete: () => (done = true) });
+      return { frames: collected, completed: () => done };
+    })();
+    await vi.advanceTimersByTimeAsync(HEARTBEAT_MS * 2);
+
+    expect(frames.every((frame) => frame.type === 'resync')).toBe(true);
+    expect(frames.length).toBeGreaterThan(0);
+    expect(completed()).toBe(true);
+  });
+
+  it('a channel that completes later ends the stream too', async () => {
+    const { live, frames, completed, subscription } = start({ head: 5 });
+    await vi.advanceTimersByTimeAsync(1);
+
+    live.complete();
+
+    expect(frames).toEqual([expect.objectContaining({ type: 'resync' })]);
+    expect(completed()).toBe(true);
+    subscription.unsubscribe();
   });
 });
 

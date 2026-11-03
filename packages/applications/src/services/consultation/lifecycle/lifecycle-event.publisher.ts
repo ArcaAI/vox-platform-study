@@ -6,6 +6,9 @@ import {
   CAPTURE_LIFECYCLE_EVENT_TYPES,
   type ConsultationClosedReason,
   type ConsultationLiveFrame,
+  type ConsultationLiveGoverningRunFrame,
+  type ConsultationLiveHeartbeatFrame,
+  type ConsultationLiveResyncFrame,
   type ConsultationLiveStreamFrame,
   type ConsultationProcessing,
   type ConsultationStatus,
@@ -114,15 +117,37 @@ ${appendLiveFrameLua({ replay: 'KEYS[2]', seq: 'KEYS[3]', frame: 'ARGV[2]', size
 return 1
 `;
 
+/**
+ * One tenant frame, alone. KEYS: tenant replay list, tenant seq counter. ARGV: tenant frame (no seq),
+ * -tenant size, ttl, tenant channel.
+ */
+const LIVE_FRAME_SCRIPT = `
+${appendLiveFrameLua({ replay: 'KEYS[1]', seq: 'KEYS[2]', frame: 'ARGV[1]', size: 'ARGV[2]', ttl: 'ARGV[3]', channel: 'ARGV[4]' })}
+return 1
+`;
+
 const REPLAY_SCRIPT = `return redis.call('LRANGE', KEYS[1], 0, -1)`;
 
 /** The buffer and the head together, so a frame published between two reads cannot look like a gap. */
 const LIVE_REPLAY_SCRIPT = `return {redis.call('GET', KEYS[2]) or '0', redis.call('LRANGE', KEYS[1], 0, -1)}`;
 
-const LIVE_SEQ_SCRIPT = `return redis.call('GET', KEYS[1])`;
+/** `or '0'`: an absent counter is a head of 0. The cache's `eval` answers null only when it could not read. */
+const LIVE_SEQ_SCRIPT = `return redis.call('GET', KEYS[1]) or '0'`;
 
 /** A tenant frame before Redis numbers it. */
 type UnnumberedLiveFrame = Omit<ConsultationLiveFrame, 'seq'>;
+
+/** What the tenant buffer holds: every frame that has a `seq` of its own. */
+type BufferedLiveFrame = ConsultationLiveFrame | ConsultationLiveGoverningRunFrame;
+
+function liveSeqOf(raw: string): number | null {
+  try {
+    const { seq } = JSON.parse(raw) as { seq?: unknown };
+    return typeof seq === 'number' ? seq : null;
+  } catch {
+    return null;
+  }
+}
 
 /** The tenant stream's view of a change. Named field by field: this is what keeps it state only. */
 function toLiveFrame(event: LifecycleEvent): UnnumberedLiveFrame {
@@ -151,7 +176,7 @@ export interface LiveReplayPlan {
  * now; a `null` buffer could not be read.
  */
 export function planLiveReplay(
-  buffer: { head: number; frames: ConsultationLiveFrame[] } | null,
+  buffer: { head: number; frames: BufferedLiveFrame[] } | null,
   since: number | undefined,
   at: string,
 ): LiveReplayPlan {
@@ -351,6 +376,40 @@ export class ConsultationLifecycleEventPublisher extends BaseService {
     }
   }
 
+  /**
+   * TASK-1143 — the governing run reached a terminal status: tell the tenant stream, so a monitor can
+   * move the row. The caller has stamped the marker, which is what a re-read of the list reports.
+   * State only, tenant stream only: no per-consultation frame, no sys-event, no webhook. Best-effort,
+   * like every publish.
+   */
+  async publishGoverningRun(input: { tenantId: string; consultationId: string; governingRunStatus: string; at: string }): Promise<void> {
+    if (!this.cache) return;
+    const frame: Omit<ConsultationLiveGoverningRunFrame, 'seq'> = {
+      type: 'governing_run',
+      consultationId: input.consultationId,
+      governingRunStatus: input.governingRunStatus,
+      at: input.at,
+    };
+    try {
+      await this.cache.eval(
+        LIVE_FRAME_SCRIPT,
+        2,
+        liveReplayKey(input.tenantId),
+        liveSeqKey(input.tenantId),
+        JSON.stringify(frame),
+        -CONSULTATION_LIVE_REPLAY_SIZE,
+        LIFECYCLE_BUFFER_TTL_SECONDS,
+        liveChannel(input.tenantId),
+      );
+    } catch (error) {
+      this.logger.warn({
+        message: 'Governing run frame not published (best-effort, the outcome is on the consultation)',
+        consultationId: input.consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
   /** Buffered frames with `seq > since` (all of them when `since` is absent), oldest first. */
   async replay(consultationId: string, since?: number): Promise<LifecycleEvent[]> {
     if (!this.cache) return [];
@@ -414,55 +473,94 @@ export class ConsultationLifecycleEventPublisher extends BaseService {
     if (!this.redisSubscriber) {
       throw new Error('Live event stream unavailable: no Redis subscriber is wired');
     }
+    // Everything at or below this number has been delivered, or was already in what the client read.
     let deliveredUpTo = 0;
+    // Pub/sub is another connection than the buffer read, so a frame published just before that read
+    // can arrive just after it, numbered below the head. Such a repeat is byte for byte a buffer entry.
+    // Past the first heartbeat none can still be on its way, so this does not outlive a stream's start.
+    let repeatable: ReadonlySet<string> | null = null;
+    const resync = (seq: number, at = new Date().toISOString()) => JSON.stringify({ type: 'resync', seq, at } satisfies ConsultationLiveResyncFrame);
+
     return sseFromRedisChannel(this.redisSubscriber, this.logger, {
       channel: liveChannel(tenantId),
       heartbeatMs: LIFECYCLE_SSE_HEARTBEAT_MS,
       loadSnapshot: async () => {
-        const plan = planLiveReplay(await this.readLiveBuffer(tenantId), since, new Date().toISOString());
+        const buffer = await this.readLiveBuffer(tenantId);
+        const plan = planLiveReplay(buffer, since, new Date().toISOString());
         deliveredUpTo = plan.deliveredUpTo;
+        repeatable = new Set(buffer?.entries);
         return plan.frames.map((frame) => JSON.stringify(frame));
       },
-      isDuplicateOfSnapshot: (raw) => {
-        try {
-          return (JSON.parse(raw) as ConsultationLiveFrame).seq <= deliveredUpTo;
-        } catch {
-          return false;
+      relayFrames: (raw) => {
+        const seq = liveSeqOf(raw);
+        if (seq === null) return [raw];
+        if (seq > deliveredUpTo) {
+          deliveredUpTo = seq;
+          return [raw];
         }
+        if (repeatable?.has(raw)) return [];
+        // A number this stream has passed, on a frame it never saw: the sequence restarted, so a Redis
+        // restart lowered it. The frame still counts. The resync makes it the next one a client expects.
+        deliveredUpTo = seq;
+        return [resync(seq - 1), raw];
       },
+      heartbeatFrames: async () => {
+        repeatable = null;
+        const before = deliveredUpTo;
+        const head = await this.readLiveHead(tenantId);
+        const at = new Date().toISOString();
+        // `before`, not the current value: a frame relayed during the read is newer than this head.
+        // A changed value means the relay moved on, and it has answered any restart itself.
+        const frames: string[] = [];
+        if (head !== null && head < before && deliveredUpTo === before) {
+          deliveredUpTo = head;
+          frames.push(resync(head, at));
+        }
+        frames.push(JSON.stringify({ type: 'heartbeat', seq: Math.max(head ?? 0, deliveredUpTo), at } satisfies ConsultationLiveHeartbeatFrame));
+        return frames;
+      },
+      // Nothing can arrive once the channel subscription has completed. The client re-reads the list
+      // and opens a new stream, as it does for a setup failure, instead of watching heartbeats.
+      endOnChannelComplete: true,
       // The stream ends after this frame. The client re-reads the list and opens a new one.
-      setupErrorPayload: JSON.stringify({ type: 'resync', seq: 0, at: new Date().toISOString() } satisfies ConsultationLiveStreamFrame),
+      setupErrorPayload: resync(0),
       logContext: { tenantId },
     });
   }
 
   /** The tenant stream's head. 0 when nothing was published or Redis is down: `since=0` then answers with a `resync` if it matters. */
   async currentLiveSeq(tenantId: string): Promise<number> {
-    if (!this.cache) return 0;
+    return (await this.readLiveHead(tenantId)) ?? 0;
+  }
+
+  /** The tenant stream's head, or null when it could not be read: never mistake that for a restart. */
+  private async readLiveHead(tenantId: string): Promise<number | null> {
+    if (!this.cache) return null;
     try {
-      return Number(await this.cache.eval(LIVE_SEQ_SCRIPT, 1, liveSeqKey(tenantId))) || 0;
+      const head = await this.cache.eval(LIVE_SEQ_SCRIPT, 1, liveSeqKey(tenantId));
+      return head === null || head === undefined ? null : Number(head) || 0;
     } catch (error) {
       this.logger.warn({
-        message: 'Live stream head unreadable — reporting 0',
+        message: 'Live stream head unreadable',
         tenantId,
         error: error instanceof Error ? error.message : String(error),
       });
-      return 0;
+      return null;
     }
   }
 
-  private async readLiveBuffer(tenantId: string): Promise<{ head: number; frames: ConsultationLiveFrame[] } | null> {
+  private async readLiveBuffer(tenantId: string): Promise<{ head: number; frames: BufferedLiveFrame[]; entries: string[] } | null> {
     if (!this.cache) return null;
     try {
       const [head, raw] = (await this.cache.eval(LIVE_REPLAY_SCRIPT, 2, liveReplayKey(tenantId), liveSeqKey(tenantId))) as [string, string[]];
       const frames = raw.flatMap((entry) => {
         try {
-          return [JSON.parse(entry) as ConsultationLiveFrame];
+          return [JSON.parse(entry) as BufferedLiveFrame];
         } catch {
           return [];
         }
       });
-      return { head: Number(head) || 0, frames };
+      return { head: Number(head) || 0, frames, entries: raw };
     } catch (error) {
       this.logger.warn({
         message: 'Live replay buffer unreadable — asking the client to re-read',

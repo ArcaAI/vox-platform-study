@@ -24,11 +24,12 @@ describe('listActive', () => {
     expect(args.orderBy).toEqual([{ lastActivityAt: 'desc' }, { id: 'desc' }]);
   });
 
-  it('selects no free-form metadata', async () => {
+  it('selects the metadata the governing run is derived from, and from the profile only names', async () => {
     db.consultation.findMany.mockResolvedValue([]);
     await repository.listActive('tenant-a', STATUSES, 500);
     const { select } = db.consultation.findMany.mock.calls[0][0];
-    expect(select.metadata).toBeUndefined();
+    // The row is mapped field by field, so this never reaches a response: the service test pins that.
+    expect(select.metadata).toBe(true);
     expect(select.metaData).toBeUndefined();
     expect(select.Doctor.select.UserProfile.select).toEqual({ firstName: true, lastName: true });
   });

@@ -23,6 +23,7 @@ const row = (over: Record<string, unknown> = {}) => ({
   version: 4,
   createdAt: created,
   updatedAt: updated,
+  metadata: null,
   Doctor: { id: 'd-1', username: 'drao', UserProfile: { firstName: 'Priya', lastName: 'Rao' } },
   Department: { id: 'dep-1', code: 'CARD', name: 'Cardiology' },
   ...over,
@@ -88,6 +89,35 @@ describe('listActive', () => {
       version: 4,
       stateSince: updated.toISOString(),
       lastSegmentAt: '2026-11-04T09:58:00.000Z',
+      governingRunStatus: null,
+    });
+  });
+
+  describe('governingRunStatus (F1)', () => {
+    const marker = (over: Record<string, unknown> = {}) => ({
+      governingEngine: { engine: 'tenant-workflow', workflowRunId: 'run-1', workflowDefinitionSlug: 'wf', ...over },
+    });
+    const statusOf = async (metadata: unknown) => (await make({ rows: [row({ metadata })] }).service.listActive()).sessions[0].governingRunStatus;
+
+    it('is null when no tenant workflow governs the consultation', async () => {
+      await expect(statusOf(null)).resolves.toBeNull();
+      await expect(statusOf({ scheduling: 'x' })).resolves.toBeNull();
+    });
+
+    it('reads RUNNING before any outcome is stamped', async () => {
+      await expect(statusOf(marker())).resolves.toBe('RUNNING');
+    });
+
+    it.each(['FAILED', 'TIMED_OUT', 'CANCELED', 'COMPLETED'])('reads the stamped outcome %s', async (runStatus) => {
+      await expect(statusOf(marker({ runStatus }))).resolves.toBe(runStatus);
+    });
+
+    it('takes the status and nothing else from the metadata', async () => {
+      const metadata = { ...marker({ runStatus: 'FAILED', terminalReason: 'chest pain' }), clientNote: 'Asha Menon' };
+      const { service } = make({ rows: [row({ metadata })] });
+      const list = await service.listActive();
+      expect(JSON.stringify(list)).not.toMatch(/chest pain|Asha Menon|run-1/);
+      expect(list.sessions[0]).not.toHaveProperty('metadata');
     });
   });
 

@@ -13,6 +13,7 @@ import { BaseService } from '../../../common';
 import { IActiveUserContext } from '../../../interfaces';
 import { CONSULTATION_LIVE_SILENT_AFTER_KEY, resolveSilentAfterMs } from '../../settings-registry/descriptors/consultation-live.descriptors';
 import { EffectiveSettingsService } from '../../settings-registry/effective-settings.service';
+import { governingRunOf } from '../governing-engine';
 import { ConsultationLifecycleEventPublisher } from '../lifecycle/lifecycle-event.publisher';
 import { ConsultationLiveAccessService } from './consultation-live-access.service';
 
@@ -54,6 +55,7 @@ function toSession(
     version: row.version,
     stateSince: stateSinceOf(row, facts.moves).toISOString(),
     lastSegmentAt: facts.lastSegmentAt?.toISOString() ?? null,
+    governingRunStatus: governingRunOf(row.metadata)?.status ?? null,
   };
 }
 

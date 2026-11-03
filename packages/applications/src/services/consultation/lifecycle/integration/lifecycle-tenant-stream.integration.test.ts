@@ -6,7 +6,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import Redis from 'ioredis';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   CONSULTATION_LIVE_REPLAY_SIZE,
   ConsultationLifecycleEventPublisher,
@@ -135,6 +135,32 @@ describe('the tenant stream on a real Redis', () => {
     expect(await redis.pttl(`consultation:live:activity:${consultationId}`)).toBeGreaterThan(0);
     // The per-consultation stream saw none of them.
     expect(received.filter((entry) => entry.channel === lifecycleChannel(consultationId)).map((entry) => entry.frame.type)).not.toContain('activity');
+  });
+
+  it('numbers a governing run frame on the tenant stream alone, and buffers it for replay', async () => {
+    const publisher = makePublisher();
+    const before = await publisher.currentLiveSeq(tenantId);
+    const perConsultation = await redis.llen(`${lifecycleChannel(consultationId)}:replay`);
+    const at = new Date().toISOString();
+
+    await publisher.publishGoverningRun({ tenantId, consultationId, governingRunStatus: 'FAILED', at });
+
+    expect(await publisher.currentLiveSeq(tenantId)).toBe(before + 1);
+    const [last] = await redis.lrange(`${liveChannel(tenantId)}:replay`, -1, -1);
+    expect(JSON.parse(last)).toEqual({ type: 'governing_run', consultationId, governingRunStatus: 'FAILED', at, seq: before + 1 });
+    expect(await redis.llen(`${lifecycleChannel(consultationId)}:replay`)).toBe(perConsultation);
+    await vi.waitFor(() =>
+      expect(received.filter((entry) => entry.channel === liveChannel(tenantId)).map((entry) => entry.frame.type)).toContain('governing_run'),
+    );
+  });
+
+  it('reads a head with no counter behind it as 0, the value that tells a heartbeat Redis restarted', async () => {
+    const publisher = makePublisher();
+    const read = vi.spyOn(redis, 'eval');
+    await expect(publisher.currentLiveSeq(`${tenantId}-never-published`)).resolves.toBe(0);
+    // Not null: the cache answers null only when it could not read, and that must not look like a restart.
+    await expect(read.mock.results[0].value).resolves.toBe('0');
+    read.mockRestore();
   });
 
   it('replays from `since`, then asks for a re-read once the gap is out of reach', async () => {

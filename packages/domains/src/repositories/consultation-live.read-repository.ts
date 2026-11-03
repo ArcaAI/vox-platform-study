@@ -3,7 +3,10 @@ import { Injectable } from '@nestjs/common';
 import { CoreUnitOfWorkService } from '../common/unitsOfWork/core';
 import { ContextItemType, ResourceStatusType } from '../enums';
 
-/** One active session as the live monitor reads it: state and names, never clinical content. */
+/**
+ * One active session as the live monitor reads it: state and names, never clinical content. `metadata`
+ * holds client-supplied keys beside the governing-run marker, so it stays inside the service.
+ */
 export interface LiveConsultationRow {
   id: string;
   patientId: string;
@@ -16,6 +19,7 @@ export interface LiveConsultationRow {
   version: number;
   createdAt: Date;
   updatedAt: Date;
+  metadata: unknown;
   Doctor: { id: string; username: string; UserProfile?: { firstName?: string | null; lastName?: string | null } | null } | null;
   Department: { id: string; code?: string | null; name?: string | null } | null;
 }
@@ -63,6 +67,7 @@ export class ConsultationLiveReadRepository {
         version: true,
         createdAt: true,
         updatedAt: true,
+        metadata: true,
         Doctor: { select: { id: true, username: true, UserProfile: { select: { firstName: true, lastName: true } } } },
         Department: { select: { id: true, code: true, name: true } },
       },
