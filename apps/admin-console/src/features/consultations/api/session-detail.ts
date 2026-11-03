@@ -109,11 +109,11 @@ export function useTranscriptSegmentsBySeq(id: string, seqs: readonly number[]) 
   });
 }
 
-export function useConsultationAttachments(id: string) {
+export function useConsultationAttachments(id: string, options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: consultationKeys.attachments(id),
     queryFn: () => listAttachments(id),
-    enabled: !!id,
+    enabled: !!id && options.enabled !== false,
   });
 }
 

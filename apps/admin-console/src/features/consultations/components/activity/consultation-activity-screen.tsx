@@ -3,7 +3,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { IconArrowLeft, IconInbox, IconX } from '@tabler/icons-react';
-import { parseAsStringLiteral, useQueryState } from 'nuqs';
+import { parseAsString, parseAsStringLiteral, useQueryState } from 'nuqs';
 import type { ActivityEntry, ActivityFeedbackEntry, ActivityAttachmentFailureEntry, ActivityItemEntry, ActivityLifecycleEntry, ActivitySegmentRunEntry, Aggregates, EncounterBlock } from '@arcaai/types';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@arcaai/ui/components/shadcn/tabs';
@@ -28,7 +28,7 @@ import { ItemBody } from './activity-item-row';
 import { buildActivityRows, entryTitle, isItemEntry, segmentRunRowId } from './activity-model';
 import { ConsultationNotFound, RestrictedCard, TimelineSkeleton } from './activity-states';
 import { AiRunsTab, type RunFilterState } from './ai-runs-tab';
-import { ContextTab, contextSectionParser, type ContextSectionId } from './context/context-tab';
+import { ContextTab, DEFAULT_CONTEXT_SECTION } from './context/context-tab';
 import { EventDetailPanel } from './event-detail-panel';
 import { GuardrailStatCard, type GuardrailAggregates } from './guardrail-stat-card';
 import { ItemDetailPanel } from './item-detail-panel';
@@ -148,7 +148,7 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
   const [selectedEvent, setSelectedEvent] = useState<{ id: string; entry: EventEntry } | null>(null);
   // The entry a Notes / AI runs row handed over (it may not be among the timeline's loaded rows).
   const [pickedEntry, setPickedEntry] = useState<ActivityItemEntry | null>(null);
-  const [contextSection, setContextSection] = useQueryState('cx', contextSectionParser);
+  const [contextSection, setContextSection] = useQueryState('cx', parseAsString.withDefault(DEFAULT_CONTEXT_SECTION));
 
   const filterState: ActivityFilterState = useMemo(
     () => ({
@@ -245,7 +245,7 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
     });
   }
 
-  function openContextSection(section: ContextSectionId) {
+  function openContextSection(section: string) {
     setSelectedEvent(null);
     void setContextSection(section);
     void setTab('context');
@@ -444,7 +444,15 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
           </TabsList>
         }
         footer={
-          <StatusFooter start={<span>Showing the latest version of every item. Items are decrypted for this view and the read is audited.</span>} />
+          <StatusFooter
+            start={
+              <span>
+                {tab === 'recording'
+                  ? 'Transcript and recording share one timeline. Select a line to play it. Items are decrypted for this view and the read is audited.'
+                  : 'Showing the latest version of every item. Items are decrypted for this view and the read is audited.'}
+              </span>
+            }
+          />
         }
       >
         <TabsContent value="timeline" className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -464,7 +472,7 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
             status={first?.status}
             processing={first?.processing}
             section={contextSection}
-            onSectionChange={(section) => void setContextSection(section)}
+            onSectionChange={(section) => void setContextSection(section === DEFAULT_CONTEXT_SECTION ? null : section)}
             onOpenItem={(itemId, options) => {
               openItem(itemId, options);
               void setTab(options?.tab ?? null);
