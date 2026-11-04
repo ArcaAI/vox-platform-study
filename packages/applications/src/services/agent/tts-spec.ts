@@ -68,7 +68,15 @@ export function ttsEngineProvider(model: Pick<ResolvedAgentModel, 'provider' | '
  */
 export function ttsVoiceBindingsOf(metaData: unknown): TtsVoiceBinding[] {
   const voices = rec(metaData).voices;
-  if (!Array.isArray(voices)) return [];
+  // TASK-1150 C-3 — a tenant's own endpoint declares bare voice ids, which it answers to as they are.
+  if (!Array.isArray(voices)) {
+    const declared = rec(rec(metaData).capabilities).voices;
+    if (!Array.isArray(declared)) return [];
+    return declared
+      .map(str)
+      .filter((id): id is string => id !== null)
+      .map((id) => ({ id, locale: null, providerVoice: id, refAudioPath: null, refText: null }));
+  }
   const out: TtsVoiceBinding[] = [];
   for (const entry of voices) {
     const voice = rec(entry);

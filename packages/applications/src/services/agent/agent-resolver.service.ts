@@ -25,7 +25,8 @@ import { IAgentAssignmentService } from '../agent-assignment/IAgentAssignmentSer
 import type { IAgentAssignmentService as IAgentAssignmentServicePort } from '../agent-assignment/IAgentAssignmentService';
 import { IProviderConnectionService } from '../ai-provider-connection/IProviderConnectionService';
 import type { IProviderConnectionService as IProviderConnectionServicePort } from '../ai-provider-connection/IProviderConnectionService';
-import { isCloudByoProvider, type ProviderService } from '../ai-provider-connection/constants';
+import { mayTenantHold, type ProviderService } from '../ai-provider-connection/constants';
+import { isKeylessSelfHostConnection } from '../ai-provider-connection/provider-extras';
 import { ProviderCredentialResolver } from '../ai-provider-connection/provider-credential-resolver';
 import { derivedLocalPath } from '../ai-model/constants';
 import { runInTenantContext } from '../agentPromotion/tenant-context';
@@ -207,7 +208,14 @@ export class ConnectionIdentityLookup {
                 provider: String(row.provider),
                 isDefault: row.isDefault === true,
                 enabled: row.enabled !== false,
-                hasKey: row.hasKey === true,
+                // TASK-1150 — `authMode: none` reads `hasKey: false` and still serves: its stand-in is stored.
+                hasKey:
+                  row.hasKey === true ||
+                  isKeylessSelfHostConnection({
+                    service: this.service,
+                    provider: String(row.provider),
+                    extraJson: (row as { extraJson?: unknown }).extraJson,
+                  }),
               })),
             )
             .catch(
@@ -503,7 +511,7 @@ export class AgentResolverService {
   ): Promise<{ entry: ResolvedAgent['providerOverride']; fundingTier: ResolvedAgent['fundingTier'] } | null> {
     const provider = compiled.model.provider;
     const service = AGENT_TASK_SERVICE[compiled.task];
-    if (!provider || !this.providerConnections || !isCloudByoProvider(service, provider)) return null;
+    if (!provider || !this.providerConnections || !mayTenantHold(service, provider)) return null;
 
     const primary = models.find((m) => m.role === 'primary');
     const connectionId = primary?.sourceConnectionId ?? null;

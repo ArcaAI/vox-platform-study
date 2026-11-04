@@ -2777,6 +2777,7 @@ export class AgentService extends BaseService implements IAgentService {
    * | `platform-self-host` | EITHER measurement finds the weights: the bucket inventory says AVAILABLE / NOT_APPLICABLE, **or** the readiness sweep says `ready` |
    * | `engine-served` | the SYSTEM engine connection resolves (ENABLED). There is no credential to bring, so ENABLED is the whole test — but it IS a test: a disabled engine row is a deliberate platform veto |
    * | `cloud-byo` | the tenant's own connection is ENABLED **and carries key material** — the "resolves but never delivers" split |
+   * | `tenant-self-host` | the same. `authMode: none` passes on the stand-in the write path stored |
    * | `cloud-platform` | the cascade resolved a KEYED connection (tenant row wins, SYSTEM on absence, `null` on veto or a withheld platform-credential entitlement) |
    *
    * A row whose provider this platform cannot classify at all (`null`) is refused rather than
@@ -2897,7 +2898,7 @@ export class AgentService extends BaseService implements IAgentService {
       return 'its provider connection could not be resolved by this service instance.';
     }
 
-    if (providerClass === 'cloud-byo') {
+    if (providerClass === 'cloud-byo' || providerClass === 'tenant-self-host') {
       // TASK-958 D-3 — a BYO row was DECLARED on a connection, and that connection is
       // the one this publish would spend. Checking the provider's DEFAULT row instead
       // would pass a model whose own (disabled) connection can never serve it, and

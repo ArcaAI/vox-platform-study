@@ -7,7 +7,7 @@ import type { ResolvedAgent, ResolvedAgentModel } from '@arcaai/types';
 import { canonicalAgentTags, readAgentFallbackGovernance } from '@arcaai/workflow-contract';
 import { IAgentAssignmentService } from '../agent-assignment/IAgentAssignmentService';
 import type { IAgentAssignmentService as IAgentAssignmentServicePort } from '../agent-assignment/IAgentAssignmentService';
-import { isCloudByoProvider } from '../ai-provider-connection/constants';
+import { mayTenantHold } from '../ai-provider-connection/constants';
 import { ProviderCredentialResolver } from '../ai-provider-connection/provider-credential-resolver';
 import { ProviderVetoedException } from '../ai-provider-connection/provider-vetoed.exception';
 import { AgentResolverService } from './agent-resolver.service';
@@ -282,7 +282,7 @@ export class TextAgentResolverService {
   ): Promise<CandidateFunding | null> {
     const provider = model.provider;
     const rowFunding: CandidateFunding = { fundingTier: fundingOfAgentRow(agent) };
-    if (!provider || !isCloudByoProvider('llm', provider)) return rowFunding;
+    if (!provider || !mayTenantHold('llm', provider)) return rowFunding;
 
     if (!this.credentials) {
       // TASK-862's resolver not wired: the agent resolver's own one-hop override serves the primary.

@@ -253,6 +253,8 @@ describe('AsrAgentResolverService.resolveProviderOverrides — the batch-worker 
       ['stt', 'sarvam', TENANT],
       ['stt', 'openai', TENANT],
       ['stt', 'vllm', TENANT],
+      // TASK-1150 — a tenant's own OpenAI-compatible endpoint is pulled too.
+      ['stt', 'openai-compatible', TENANT],
     ]);
     expect(out).toEqual({
       'azure-speech': { api_key: 'k-azure', funding: 'tenant', region: 'eastus' },
@@ -269,8 +271,8 @@ describe('AsrAgentResolverService.resolveProviderOverrides — the batch-worker 
       return binding('platform', { api_key: `k-${provider}` });
     });
     const out = await make().resolveProviderOverrides(TENANT);
-    expect(Object.keys(out).sort()).toEqual(['azure-speech', 'openai', 'vllm']);
-    expect(credentials.resolve).toHaveBeenCalledTimes(5);
+    expect(Object.keys(out).sort()).toEqual(['azure-speech', 'openai', 'openai-compatible', 'vllm']);
+    expect(credentials.resolve).toHaveBeenCalledTimes(6);
   });
 
   it('an entitlement refusal of the platform default leaves that provider out — never a substituted credential', async () => {
@@ -282,7 +284,7 @@ describe('AsrAgentResolverService.resolveProviderOverrides — the batch-worker 
       return binding('tenant', { api_key: `k-${provider}` });
     });
     const out = await make().resolveProviderOverrides(TENANT);
-    expect(Object.keys(out).sort()).toEqual(['azure-speech', 'sarvam', 'vllm']);
+    expect(Object.keys(out).sort()).toEqual(['azure-speech', 'openai-compatible', 'sarvam', 'vllm']);
   });
 
   it('a backend fault propagates — it is never disguised as "no credential"', async () => {

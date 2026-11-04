@@ -11,7 +11,7 @@ import type {
   IProviderConnectionService as IProviderConnectionServicePort,
   ProviderOverrides,
 } from '../ai-provider-connection/IProviderConnectionService';
-import { isCloudByoProvider } from '../ai-provider-connection/constants';
+import { mayTenantHold } from '../ai-provider-connection/constants';
 import { ProviderCredentialResolver } from '../ai-provider-connection/provider-credential-resolver';
 import { ProviderVetoedException } from '../ai-provider-connection/provider-vetoed.exception';
 import { AgentResolverService, ConnectionIdentityLookup, providerOverrideKey } from './agent-resolver.service';
@@ -225,7 +225,7 @@ export class TtsAgentResolverService {
     // provider-name cascade (B1 narrowed it to the tenant's DEFAULT row).
     const boundConnectionId = model.sourceConnectionId ?? null;
     let credential: CloudCredential | null = null;
-    if (engine && isCloudByoProvider('tts', engine)) {
+    if (engine && mayTenantHold('tts', engine)) {
       credential = await this.applyCloudCredential(agent, engine, kind, tenantId, overrides, boundConnectionId, context);
       if (!credential) return null;
     }
