@@ -39,6 +39,7 @@ from text.providers.pool import (
     guarded_http_client,
     is_guarded_connection,
     pooled_http_client,
+    without_platform_identity,
 )
 
 if TYPE_CHECKING:
@@ -138,25 +139,28 @@ class OpenAIProvider:
         try:
             return CLIENT_CACHE.get_or_create(
                 key,
-                lambda: AsyncOpenAI(
-                    api_key=secret,
-                    base_url=override.base_url or None,
-                    timeout=float(self._timeout_s),
-                    max_retries=0,  # TASK-1150 OD-16: `/generate` is the one retry layer.
-                    http_client=(
-                        guarded_http_client(
-                            _PROVIDER_NAME,
-                            timeout_s=self._timeout_s,
-                            family=TransportFamily.HTTPX2,
-                            allowed_private_hosts=override.allowed_private_hosts,
-                        )
-                        if guarded
-                        else pooled_http_client(
-                            _PROVIDER_NAME,
-                            timeout_s=self._timeout_s,
-                            family=TransportFamily.HTTPX2,
-                        )
+                lambda: without_platform_identity(
+                    AsyncOpenAI(
+                        api_key=secret,
+                        base_url=override.base_url or None,
+                        timeout=float(self._timeout_s),
+                        max_retries=0,  # TASK-1150 OD-16: `/generate` is the one retry layer.
+                        http_client=(
+                            guarded_http_client(
+                                _PROVIDER_NAME,
+                                timeout_s=self._timeout_s,
+                                family=TransportFamily.HTTPX2,
+                                allowed_private_hosts=override.allowed_private_hosts,
+                            )
+                            if guarded
+                            else pooled_http_client(
+                                _PROVIDER_NAME,
+                                timeout_s=self._timeout_s,
+                                family=TransportFamily.HTTPX2,
+                            )
+                        ),
                     ),
+                    guarded=guarded,
                 ),
             )
         except Exception as exc:  # noqa: BLE001 — never leak the key

@@ -44,6 +44,7 @@ from text.providers.pool import (
     guarded_http_client,
     is_guarded_connection,
     pooled_http_client,
+    without_platform_identity,
 )
 
 if TYPE_CHECKING:
@@ -142,20 +143,23 @@ class AnthropicProvider:
         try:
             return CLIENT_CACHE.get_or_create(
                 key,
-                lambda: AsyncAnthropic(
-                    api_key=secret,
-                    base_url=override.base_url or None,
-                    timeout=float(self._timeout_s),
-                    max_retries=0,  # TASK-1150 OD-16: `/generate` is the one retry layer.
-                    http_client=(
-                        guarded_http_client(
-                            _PROVIDER_NAME,
-                            timeout_s=self._timeout_s,
-                            allowed_private_hosts=override.allowed_private_hosts,
-                        )
-                        if guarded
-                        else pooled_http_client(_PROVIDER_NAME, timeout_s=self._timeout_s)
+                lambda: without_platform_identity(
+                    AsyncAnthropic(
+                        api_key=secret,
+                        base_url=override.base_url or None,
+                        timeout=float(self._timeout_s),
+                        max_retries=0,  # TASK-1150 OD-16: `/generate` is the one retry layer.
+                        http_client=(
+                            guarded_http_client(
+                                _PROVIDER_NAME,
+                                timeout_s=self._timeout_s,
+                                allowed_private_hosts=override.allowed_private_hosts,
+                            )
+                            if guarded
+                            else pooled_http_client(_PROVIDER_NAME, timeout_s=self._timeout_s)
+                        ),
                     ),
+                    guarded=guarded,
                 ),
             )
         except Exception as exc:  # noqa: BLE001 — never leak the key

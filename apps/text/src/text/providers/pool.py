@@ -724,6 +724,31 @@ def guarded_client_key_url(
     return f"{(endpoint or '').strip()}|egress-guarded|{approved}"
 
 
+#: Client attributes the SDKs fill from the process environment and then send on every call:
+#: `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID` and `AZURE_OPENAI_AD_TOKEN`.
+_ENV_IDENTITY_ATTRIBUTES = ("organization", "project", "_azure_ad_token")
+
+
+def without_platform_identity(client: _T, *, guarded: bool) -> _T:
+    """`client`, with nothing the SDK took from the platform's environment if `guarded` (AC-16).
+
+    The env values describe the platform's account, so a tenant's endpoint must never receive them.
+    They are removed after construction because the constructors cannot be told to skip the env:
+    `None` means "read it", and an empty AD token would still replace the tenant's key.
+    `_custom_headers` holds only `*_CUSTOM_HEADERS` here, since no adapter passes its own, and can
+    name `Authorization`. These are private attributes of a pinned SDK;
+    `test_task1150_no_platform_identity.py` fails on the wire if one of them moves.
+
+    Mutating a just-built client is safe: this runs inside its cache factory, before anyone has it.
+    """
+    if guarded:
+        client._custom_headers = {}  # type: ignore[attr-defined]
+        for name in _ENV_IDENTITY_ATTRIBUTES:
+            if hasattr(client, name):
+                setattr(client, name, None)
+    return client
+
+
 def _log_blocked(provider: str, decision: EgressDecision) -> None:
     # The host and the reason, never the URL: an endpoint URL can carry a token in its query.
     logger.warning(

@@ -20,7 +20,7 @@ from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import structlog
-from openai import APIConnectionError, APIError, APITimeoutError, AsyncOpenAI, Omit
+from openai import APIConnectionError, APIError, APITimeoutError, AsyncOpenAI
 
 from text.core.connection import require_connection
 from text.core.defaults import penalty_kwargs, resolve_request_defaults
@@ -44,15 +44,13 @@ from text.providers.pool import (
     guarded_http_client,
     is_guarded_connection,
     pooled_http_client,
+    without_platform_identity,
 )
 
 if TYPE_CHECKING:
     from opentelemetry.trace import Tracer
 
 logger = structlog.get_logger(__name__)
-
-
-_NO_PLATFORM_ACCOUNT_HEADERS = {"OpenAI-Organization": Omit(), "OpenAI-Project": Omit()}
 
 
 def _get_tracer() -> Tracer:
@@ -172,28 +170,28 @@ class OpenAICompatProvider:
         )
         return CLIENT_CACHE.get_or_create(
             key,
-            lambda: AsyncOpenAI(
-                api_key=api_key or "not-needed",
-                base_url=base_url,
-                timeout=float(self._timeout_s),
-                max_retries=0,
-                # The SDK fills these from the platform's `OPENAI_*` env when they are not given.
-                # They describe the platform's account, so a tenant's endpoint never gets them.
-                default_headers=_NO_PLATFORM_ACCOUNT_HEADERS if guarded else None,
-                http_client=(
-                    guarded_http_client(
-                        self._provider_name,
-                        timeout_s=self._timeout_s,
-                        family=TransportFamily.HTTPX2,
-                        allowed_private_hosts=allowed_private_hosts,
-                    )
-                    if guarded
-                    else pooled_http_client(
-                        self._provider_name,
-                        timeout_s=self._timeout_s,
-                        family=TransportFamily.HTTPX2,
-                    )
+            lambda: without_platform_identity(
+                AsyncOpenAI(
+                    api_key=api_key or "not-needed",
+                    base_url=base_url,
+                    timeout=float(self._timeout_s),
+                    max_retries=0,
+                    http_client=(
+                        guarded_http_client(
+                            self._provider_name,
+                            timeout_s=self._timeout_s,
+                            family=TransportFamily.HTTPX2,
+                            allowed_private_hosts=allowed_private_hosts,
+                        )
+                        if guarded
+                        else pooled_http_client(
+                            self._provider_name,
+                            timeout_s=self._timeout_s,
+                            family=TransportFamily.HTTPX2,
+                        )
+                    ),
                 ),
+                guarded=guarded,
             ),
         )
 
