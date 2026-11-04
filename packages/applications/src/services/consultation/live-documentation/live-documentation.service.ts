@@ -6314,6 +6314,14 @@ return 0`;
    *
    * Absence is unchanged in every direction: no client kind, an unreadable one, or one that states
    * nothing all land on exactly the defaults documented above.
+   *
+   * ## BUG-1149 — flat AND nested, as the durable lane publishes it
+   *
+   * The durable `trigger` carries each key at the top level as well as under `context`
+   * (`payload_refs.publish_trigger`), and the scope's `context` root is that `trigger` when the
+   * agent pins no schema. This lane published the nested half only, so a prompt reading
+   * `{{context.safe_age}}` rendered durably and degraded here on every flush, on either visit
+   * branch. Same keys, same values: nothing reaches a prompt that the durable lane does not supply.
    */
   private async realtimeRunContext(session: LiveSession): Promise<Record<string, ExpressionValue>> {
     const client = await this.resolveClientContext(session);
@@ -6323,7 +6331,7 @@ return 0`;
     // TASK-1001 (owner decision 2026-09-23) — the note's OUTPUT language, for `language_name`.
     const outputLanguage = platformOutputLanguage(await this.sessionPlatformOutputLanguage(session));
 
-    const shared = buildPreSummaryVariables({
+    const { visit_type: visitType, ...shared } = buildPreSummaryVariables({
       currentDepartment: await this.resolveDepartmentName(session),
       visitType: session.visitType,
       language: session.summaryLanguage,
@@ -6339,6 +6347,10 @@ return 0`;
 
     const context: Record<string, ExpressionValue> = {
       ...shared,
+      // BUG-1149 — the builder's `Medical examination` is a v1 default for a visit type nobody knows.
+      // Here an unknown visit stays ABSENT (see above): a guard reports `no such key` and a prompt
+      // that requires it degrades by name, rather than telling the model a visit type no one stated.
+      ...(session.visitType?.trim() ? { visit_type: visitType } : {}),
       // TASK-1001 (owner decision 2026-09-23) — `language_name` is the language the pre-summary is
       // WRITTEN in ("Write ALL bullet content in {{language_name}}"), so on this native lane it is
       // the resolved OUTPUT language, never the builder's reading of the SOURCE tag. The builder
@@ -6362,7 +6374,7 @@ return 0`;
       same_day_prequel_summary: carry.sameDayPrequel.summary,
     };
 
-    return { trigger: { context }, vars: {}, nodes: {} };
+    return { trigger: { ...context, context }, vars: {}, nodes: {} };
   }
 
   /**
