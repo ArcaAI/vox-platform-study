@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import type { ListParams } from '@/shared/api';
 import {
   cancelModelDownload,
+  createModel,
   deleteModel,
   discoverModels,
   downloadMissingModels,
@@ -14,6 +15,7 @@ import {
   getModelDownloadState,
   getModelUsage,
   listModels,
+  listPlatformConnections,
   listPublisherJobs,
   listRegistryPaginated,
   previewLocalPath,
@@ -29,7 +31,7 @@ import {
 } from './client';
 import { aiModelKeys } from './keys';
 import { editLockReason, hasActiveJobs, isTransientLifecycle, LIFECYCLE_POLL_MS, listRefetchInterval } from './lifecycle';
-import type { AiTaskKind, CancelModelDownloadRequest, RegisterFromPathRequest, ModelInventoryReport, RegisterFromHubRequest, UnregisterModelRequest, UpdateModelRequest } from './types';
+import type { AiTaskKind, CancelModelDownloadRequest, CreateModelRequest, RegisterFromPathRequest, ModelInventoryReport, RegisterFromHubRequest, UnregisterModelRequest, UpdateModelRequest } from './types';
 
 export function useModels(enabled = true) {
   return useQuery({ queryKey: aiModelKeys.all(), queryFn: listModels, enabled });
@@ -288,6 +290,21 @@ export function useLocalPreview(path: string, enabled: boolean) {
 export function useRegisterFromPath() {
   const invalidate = useInvalidateAiModels();
   return useMutation({ mutationFn: (body: RegisterFromPathRequest) => registerFromPath(body), onSuccess: invalidate });
+}
+
+/** `POST admin/ai-models` — the Cloud provider tab's write (BUG-099). */
+export function useCreateModel() {
+  const invalidate = useInvalidateAiModels();
+  return useMutation({ mutationFn: (body: CreateModelRequest) => createModel(body), onSuccess: invalidate });
+}
+
+/** The SYSTEM connections of one capability; `service` undefined until a provider is chosen. */
+export function usePlatformConnections(service: string | undefined) {
+  return useQuery({
+    queryKey: aiModelKeys.platformConnections(service ?? ''),
+    queryFn: () => listPlatformConnections(service ?? ''),
+    enabled: service !== undefined,
+  });
 }
 
 /** The jobs feed; polls every 5 s while any job is waiting/active. `enabled` gates it to the open drawer (plus the header badge). */

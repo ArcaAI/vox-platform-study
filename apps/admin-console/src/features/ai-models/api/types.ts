@@ -7,7 +7,7 @@ export type { CancelModelDownloadRequest, CancelModelDownloadResponse, LocalMode
 export type ModelCategory = 'MULTI_MODAL' | 'VISION' | 'NLP' | 'AUDIO' | 'TABULAR' | 'UNKNOWN';
 export type ModelType = 'BASE_MODEL' | 'FINETUNED_MODEL' | 'QUANTIZED_MODEL' | 'UNKNOWN';
 export type AiModelSource = 'HUGGINGFACE' | 'GITHUB' | 'MLFLOW' | 'LOCAL' | 'S3';
-export type AiModelFormat = 'SAFETENSOR' | 'ONNX' | 'NEMO' | 'PYTORCH' | 'CTRANSLATE2' | 'FASTER_WHISPER' | 'MLX' | 'GGUF' | 'WHISPER_CPP';
+export type AiModelFormat = 'SAFETENSOR' | 'ONNX' | 'NEMO' | 'PYTORCH' | 'CTRANSLATE2' | 'FASTER_WHISPER' | 'MLX' | 'GGUF' | 'WHISPER_CPP' | 'CLOUD_API';
 /** @deprecated TASK-860 — removed in R3; read `availability` instead. */
 /**
  * The publish JOB's status vocabulary. TASK-890 §3.11 dropped the `AiModel`
@@ -415,6 +415,14 @@ export interface ModelDownloadState {
 export interface ModelRegistryConnectionStatus {
   enabled: boolean;
   hasKey: boolean;
+}
+
+/** One row of `GET admin/providers/:service` for the SYSTEM tenant, as far as the Cloud provider tab reads it (BUG-099). */
+export interface PlatformConnectionStatus extends ModelRegistryConnectionStatus {
+  provider: string;
+  /** A row without the field is its provider's default. */
+  isDefault?: boolean;
+  deploymentName?: string | null;
 }
 
 // =============================================================================
