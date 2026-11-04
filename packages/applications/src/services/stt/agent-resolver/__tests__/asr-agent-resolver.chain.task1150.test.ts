@@ -155,3 +155,34 @@ describe('AsrAgentResolverService — tiers 2 and 3 (TASK-1150)', () => {
     expect(spec.fallback.retry).toEqual({ batch: { maxRetries: 2, totalBudgetMs: 60000 }, live: { maxRetries: 1, totalBudgetMs: 5000 } });
   });
 });
+
+describe('AsrAgentResolverService — the EFFECTIVE autoSwitch (TASK-1150 AC-24)', () => {
+  const off = { parameters: { fallback: { autoSwitch: false } } };
+
+  it('a raw false on a primary the PLATFORM funds is ignored: tiers run, and the runtime is told', async () => {
+    const h = harness();
+    h.credentials.resolve.mockImplementation(async (_service: string, provider: string, _tenant: string, options?: { connectionId?: string }) => ({
+      override: { api_key: 'k', funding: provider === 'openai-compatible' ? 'platform' : 'tenant' },
+      fundingTier: provider === 'openai-compatible' ? 'platform' : 'tenant',
+      connectionId: options?.connectionId ?? 'c1',
+    }));
+    const { spec } = await h.service.resolveFromAgent(agent(off), TENANT);
+    expect(spec.fallback.autoSwitch).toBe(true);
+    expect(spec.fallback.chain.map((c) => c.candidateKind)).toEqual(['tenant-default', 'platform-default']);
+  });
+
+  it('a raw false on a primary the TENANT funds is honoured', async () => {
+    const h = harness();
+    const { spec } = await h.service.resolveFromAgent(agent(off), TENANT);
+    expect(spec.fallback.autoSwitch).toBe(false);
+    expect(spec.fallback.chain).toEqual([]);
+    expect(h.routing.resolveDefault).not.toHaveBeenCalled();
+  });
+
+  it('a self-hosted primary with no credential is funded by the agent row: a SYSTEM agent ignores the toggle', async () => {
+    const h = harness();
+    const system = { ...agent({ ...off, models: [model({ provider: 'built-in', sourceConnectionId: undefined })] }), tenantId: SYSTEM_TENANT_ID };
+    const { spec } = await h.service.resolveFromAgent(system, TENANT);
+    expect(spec.fallback.autoSwitch).toBe(true);
+  });
+});
