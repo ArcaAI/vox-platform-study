@@ -31,7 +31,7 @@ const mockEventEmitter = { emit: vi.fn() };
 
 const mockUserRepository = { create: vi.fn(), findById: vi.fn(), update: vi.fn(), findByUsername: vi.fn(async () => null) };
 // TASK-1138 — `update` and `deleteById` now ask whether the target holds SUPER_ADMIN.
-const mockUserRoleAssignmentRepository = { create: vi.fn(), hasEnabledSuperAdminAssignmentUnscoped: vi.fn(async () => false) };
+const mockUserRoleAssignmentRepository = { create: vi.fn(), hasEnabledAdminAssignmentOutsideTenantUnscoped: vi.fn(async () => false), hasEnabledSuperAdminAssignmentUnscoped: vi.fn(async () => false) };
 const mockUserDepartmentRepository = { create: vi.fn() };
 const TX = { __txSentinel: true };
 const $transaction = vi.fn(async (work: (tx: unknown) => Promise<unknown>) => work(TX));

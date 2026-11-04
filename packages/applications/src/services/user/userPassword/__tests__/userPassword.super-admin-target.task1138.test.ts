@@ -54,7 +54,7 @@ describe('TASK-1138 admin password reset on a SUPER_ADMIN target', () => {
       mockClsService as never,
       undefined,
       undefined,
-      { hasEnabledSuperAdminAssignmentUnscoped } as never,
+      { hasEnabledAdminAssignmentOutsideTenantUnscoped: vi.fn(async () => false), hasEnabledSuperAdminAssignmentUnscoped } as never,
     );
   });
 

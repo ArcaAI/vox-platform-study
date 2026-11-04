@@ -44,7 +44,7 @@ describe('UserProfileService', () => {
       mockEventEmitter as never,
       mockClsService as never,
       {
-        hasEnabledSuperAdminAssignmentUnscoped: vi.fn(async () => false),
+        hasEnabledAdminAssignmentOutsideTenantUnscoped: vi.fn(async () => false), hasEnabledSuperAdminAssignmentUnscoped: vi.fn(async () => false),
       } as never,
     );
   });

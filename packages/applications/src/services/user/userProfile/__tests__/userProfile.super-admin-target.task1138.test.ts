@@ -39,7 +39,7 @@ describe('TASK-1138 admin profile write on a SUPER_ADMIN target', () => {
       { emit: vi.fn() } as never,
       mockClsService as never,
       {
-        hasEnabledSuperAdminAssignmentUnscoped,
+        hasEnabledAdminAssignmentOutsideTenantUnscoped: vi.fn(async () => false), hasEnabledSuperAdminAssignmentUnscoped,
       } as never,
     );
   });

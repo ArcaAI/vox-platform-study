@@ -17,7 +17,7 @@ const mockClsService = { get: vi.fn(), set: vi.fn() };
 const mockEventEmitter = { emit: vi.fn() };
 const mockUserRepository = { create: vi.fn(), findByUsername: vi.fn(), findById: vi.fn(), update: vi.fn(), softDelete: vi.fn() };
 const hasEnabledSuperAdminAssignmentUnscoped = vi.fn();
-const mockUserRoleAssignmentRepository = { create: vi.fn(), hasEnabledSuperAdminAssignmentUnscoped };
+const mockUserRoleAssignmentRepository = { create: vi.fn(), hasEnabledAdminAssignmentOutsideTenantUnscoped: vi.fn(async () => false), hasEnabledSuperAdminAssignmentUnscoped };
 const mockUserDepartmentRepository = { create: vi.fn() };
 const roleFindUnique = vi.fn();
 const $transaction = vi.fn(async (work: (tx: unknown) => Promise<unknown>) => work({}));

@@ -16,10 +16,15 @@ import { SUPER_ADMIN_ROLE } from '../tenant/constants';
  * A human's own account is not refused, and a path with no principal at all (federated login,
  * registration) keeps its behaviour. The holder check reads every tenant, so it answers the same
  * under any working tenant, and an unwired repository refuses rather than skips.
+ *
+ * The same takeover reaches another tenant through a shared user, so a caller below SUPER_ADMIN may
+ * not change the identity of someone who administers a tenant other than the working one.
  */
 export async function assertMayChangeUserIdentity(
   cls: ClsService<IActiveUserContext>,
-  repository: Pick<UserRoleAssignmentRepository, 'hasEnabledSuperAdminAssignmentUnscoped'> | undefined,
+  repository:
+    | Pick<UserRoleAssignmentRepository, 'hasEnabledSuperAdminAssignmentUnscoped' | 'hasEnabledAdminAssignmentOutsideTenantUnscoped'>
+    | undefined,
   targetUserId: string,
 ): Promise<void> {
   const user = cls.get('user');
@@ -32,5 +37,8 @@ export async function assertMayChangeUserIdentity(
 
   if (!repository || (await repository.hasEnabledSuperAdminAssignmentUnscoped(targetUserId))) {
     throw new ForbiddenException("Only a SUPER_ADMIN may change a SUPER_ADMIN's credentials or identity");
+  }
+  if (await repository.hasEnabledAdminAssignmentOutsideTenantUnscoped(targetUserId, cls.get('tenantId') ?? null)) {
+    throw new ForbiddenException("Only a SUPER_ADMIN may change the credentials or identity of another tenant's admin");
   }
 }

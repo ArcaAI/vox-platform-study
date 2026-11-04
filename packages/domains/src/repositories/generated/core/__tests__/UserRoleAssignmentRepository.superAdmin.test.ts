@@ -38,3 +38,24 @@ describe('UserRoleAssignmentRepository.hasEnabledSuperAdminAssignmentUnscoped', 
     expect(unscopedCount).not.toHaveBeenCalled();
   });
 });
+
+describe('UserRoleAssignmentRepository.hasEnabledAdminAssignmentOutsideTenantUnscoped', () => {
+  it('counts built-in admin rows outside the working tenant on the unscoped client', async () => {
+    const { repository, unscopedCount, scopedFindMany } = build(1);
+    await expect(repository.hasEnabledAdminAssignmentOutsideTenantUnscoped('user-1', 'tenant-a')).resolves.toBe(true);
+    expect(unscopedCount).toHaveBeenCalledWith({
+      where: {
+        userId: 'user-1',
+        resourceStatus: 'ENABLED',
+        Role: { name: { in: ['TENANT_ADMIN', 'DEPARTMENT_ADMIN'] } },
+        tenantId: { not: 'tenant-a' },
+      },
+    });
+    expect(scopedFindMany).not.toHaveBeenCalled();
+  });
+
+  it('is false when the user holds none', async () => {
+    const { repository } = build(0);
+    await expect(repository.hasEnabledAdminAssignmentOutsideTenantUnscoped('user-1', 'tenant-a')).resolves.toBe(false);
+  });
+});

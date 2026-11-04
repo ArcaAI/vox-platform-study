@@ -41,7 +41,7 @@ const mockUserRepository = {
 // These plain mocks satisfy DI for the existing (no-membership) create path;
 // the atomic create-with-membership flow is covered in user.service.task331.test.ts.
 // TASK-1138 — `update` and `deleteById` now ask whether the target holds SUPER_ADMIN.
-const mockUserRoleAssignmentRepository = { create: vi.fn(), hasEnabledSuperAdminAssignmentUnscoped: vi.fn(async () => false) };
+const mockUserRoleAssignmentRepository = { create: vi.fn(), hasEnabledAdminAssignmentOutsideTenantUnscoped: vi.fn(async () => false), hasEnabledSuperAdminAssignmentUnscoped: vi.fn(async () => false) };
 const mockUserDepartmentRepository = { create: vi.fn() };
 // TASK-983 R6: a create inside a tenant now takes the atomic
 // membership branch, so `$transaction` must actually run its callback, and the

@@ -42,4 +42,23 @@ export class UserRoleAssignmentRepository extends Repository<UserRoleAssignmentE
     const count = await delegate.count({ where: { userId, resourceStatus: 'ENABLED', Role: { name: 'SUPER_ADMIN' } } });
     return count > 0;
   }
+
+  /**
+   * Whether the user holds an ENABLED built-in admin role in a tenant other than `tenantId`. Same
+   * narrow shape as above: a count of one user's rows, read across tenants on the unscoped client.
+   * Matches by name, so a tenant's custom role with admin policies is not counted.
+   */
+  async hasEnabledAdminAssignmentOutsideTenantUnscoped(userId: string, tenantId: string | null): Promise<boolean> {
+    if (!userId) return false;
+    const delegate = (this.databaseService.baseClient as unknown as Record<string, { count: (args: unknown) => Promise<number> }>).userRoleAssignment;
+    const count = await delegate.count({
+      where: {
+        userId,
+        resourceStatus: 'ENABLED',
+        Role: { name: { in: ['TENANT_ADMIN', 'DEPARTMENT_ADMIN'] } },
+        ...(tenantId ? { tenantId: { not: tenantId } } : {}),
+      },
+    });
+    return count > 0;
+  }
 }

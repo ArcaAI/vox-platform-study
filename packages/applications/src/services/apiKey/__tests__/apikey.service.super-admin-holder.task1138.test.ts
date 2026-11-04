@@ -55,7 +55,7 @@ describe('TASK-1138 API key of a SUPER_ADMIN holder', () => {
     mockApiKeyRepository.update.mockImplementation(async (_id: string, entity: unknown) => entity);
     service = new ApiKeyService(
       mockApiKeyRepository as never,
-      { hasEnabledSuperAdminAssignmentUnscoped } as never,
+      { hasEnabledAdminAssignmentOutsideTenantUnscoped: vi.fn(async () => false), hasEnabledSuperAdminAssignmentUnscoped } as never,
       {} as never,
       {} as never,
       { emit: vi.fn() } as never,

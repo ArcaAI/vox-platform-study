@@ -100,7 +100,7 @@ const buildService = (withMailer = true) =>
     // TASK-1056 — a platform `console.publicBaseUrl`, so the reset email has an absolute link.
     { resolve: () => ({ value: 'https://admin.example.com', source: 'system' }) } as never,
     // TASK-1138 — the admin flows now ask whether the target holds SUPER_ADMIN.
-    { hasEnabledSuperAdminAssignmentUnscoped: vi.fn(async () => false) } as never,
+    { hasEnabledAdminAssignmentOutsideTenantUnscoped: vi.fn(async () => false), hasEnabledSuperAdminAssignmentUnscoped: vi.fn(async () => false) } as never,
   );
 
 const sha256 = (raw: string) => createHash('sha256').update(raw).digest('hex');
