@@ -397,7 +397,10 @@
     "load:run": "tsx tests/load/src/run-load.ts",
     "load:seed": "tsx tests/load/fixture/seed-load-fixture.ts",
     "load:lint": "eslint --max-warnings 0 --no-config-lookup --config tests/load/eslint.config.mjs \"tests/load/**/*.ts\"",
-    "load:typecheck": "tsc --noEmit -p tests/load/tsconfig.json"
+    "load:typecheck": "tsc --noEmit -p tests/load/tsconfig.json",
+    "load:stt-concurrency": "tsx scripts/load/stt-concurrency/run.ts",
+    "load:stt-concurrency:lint": "eslint --max-warnings 0 --no-config-lookup --config scripts/load/stt-concurrency/eslint.config.mjs \"scripts/load/stt-concurrency/**/*.ts\"",
+    "load:stt-concurrency:typecheck": "tsc --noEmit -p scripts/load/stt-concurrency/tsconfig.json"
   },
   "workspaces": [
     "apps/*",

@@ -1,0 +1,21 @@
+{
+    // Standalone: `scripts/` is not a workspace package, so no package `typecheck` task reaches it.
+    // `pnpm load:stt-concurrency:typecheck` points here. Same shape as tests/load/tsconfig.json.
+    "$schema": "https://json.schemastore.org/tsconfig",
+    "compilerOptions": {
+        "target": "ES2023",
+        "lib": ["ES2023", "DOM", "DOM.Iterable"],
+        "module": "ESNext",
+        "moduleResolution": "bundler",
+        "types": ["node"],
+        "strict": true,
+        "noUnusedLocals": true,
+        "noUnusedParameters": true,
+        "noUncheckedIndexedAccess": true,
+        "esModuleInterop": true,
+        "skipLibCheck": true,
+        "forceConsistentCasingInFileNames": true,
+        "noEmit": true
+    },
+    "include": ["*.ts", "__tests__/**/*.ts"]
+}
