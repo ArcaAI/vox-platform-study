@@ -371,7 +371,11 @@ export async function evaluateEgress(
   }
 
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    return deny('', 'scheme_not_allowed', `Scheme '${url.protocol.replace(':', '')}' is not permitted; use ${publicOnly ? 'https' : 'http or https'}.`);
+    return deny(
+      '',
+      'scheme_not_allowed',
+      `Scheme '${url.protocol.replace(':', '')}' is not permitted; use ${publicOnly ? 'https' : 'http or https'}.`,
+    );
   }
 
   if (url.username !== '' || url.password !== '') {

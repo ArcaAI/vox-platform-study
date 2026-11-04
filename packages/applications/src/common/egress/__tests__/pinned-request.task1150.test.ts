@@ -77,7 +77,9 @@ describe('pinnedRequest', () => {
       res.writeHead(200).end();
     });
     await pinnedRequest(new URL(`http://${NO_SUCH_HOST}:${port}/`), { method: 'HEAD', timeoutMs: TIMEOUT_MS }, ['127.0.0.1']);
-    await pinnedRequest(new URL(`http://${NO_SUCH_HOST}:${port}/`), { method: 'POST', headers: { 'Content-Length': '0' }, timeoutMs: TIMEOUT_MS }, ['127.0.0.1']);
+    await pinnedRequest(new URL(`http://${NO_SUCH_HOST}:${port}/`), { method: 'POST', headers: { 'Content-Length': '0' }, timeoutMs: TIMEOUT_MS }, [
+      '127.0.0.1',
+    ]);
     expect(methods).toEqual(['HEAD', 'POST']);
   });
 
@@ -133,7 +135,9 @@ describe('pinnedRequest', () => {
     const request = vi.spyOn(https, 'request').mockImplementation(() => {
       throw new Error('captured');
     });
-    void pinnedRequest(new URL('https://api.tenant.example.com/'), { timeoutMs: TIMEOUT_MS }, ['203.0.113.30', '2606:4700::1111']).catch(() => undefined);
+    void pinnedRequest(new URL('https://api.tenant.example.com/'), { timeoutMs: TIMEOUT_MS }, ['203.0.113.30', '2606:4700::1111']).catch(
+      () => undefined,
+    );
     const lookup = (request.mock.calls[0] as unknown as [URL, { lookup: (...a: unknown[]) => void }])[1].lookup;
 
     const all = vi.fn();

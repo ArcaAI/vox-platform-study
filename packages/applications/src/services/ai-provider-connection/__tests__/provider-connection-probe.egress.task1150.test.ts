@@ -113,7 +113,9 @@ describe('a tenant target', () => {
     const p = probe();
     await p.test('llm', 'openai', TENANT, { apiKey: 'k', baseUrl: 'https://api.tenant.example.com/v1' });
     dns.answers['api.tenant.example.com'] = ['169.254.169.254'];
-    await expect(p.test('llm', 'openai', TENANT, { apiKey: 'k', baseUrl: 'https://api.tenant.example.com/v1' })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(p.test('llm', 'openai', TENANT, { apiKey: 'k', baseUrl: 'https://api.tenant.example.com/v1' })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
     expect(pinned).toHaveBeenCalledTimes(1);
   });
 });

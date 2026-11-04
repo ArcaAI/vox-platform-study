@@ -327,8 +327,7 @@ def evaluate_egress(
         return _deny(
             "",
             REASON_UNKNOWN_MODE,
-            "The egress policy was asked for a mode it does not implement, so the URL is "
-            "refused.",
+            "The egress policy was asked for a mode it does not implement, so the URL is refused.",
         )
     public_only = mode == MODE_PUBLIC_ONLY
     private_hosts = _private_hosts(allowed_private_hosts) if public_only else []

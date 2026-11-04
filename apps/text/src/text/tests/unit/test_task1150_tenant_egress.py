@@ -73,19 +73,28 @@ ADAPTERS = {
     "openai": (OpenAIProvider, TransportFamily.HTTPX2, f"https://{HOST}/v1", _OPENAI_BODY),
     "anthropic": (AnthropicProvider, TransportFamily.HTTPX, f"https://{HOST}", _ANTHROPIC_BODY),
     "azure_openai": (AzureOpenAIProvider, TransportFamily.HTTPX2, f"https://{HOST}", _OPENAI_BODY),
-    "openai_compat": (OpenAICompatProvider, TransportFamily.HTTPX2, f"https://{HOST}/v1", _OPENAI_BODY),
+    "openai_compat": (
+        OpenAICompatProvider,
+        TransportFamily.HTTPX2,
+        f"https://{HOST}/v1",
+        _OPENAI_BODY,
+    ),
     "lm-studio": (LMStudioProvider, TransportFamily.HTTPX2, f"https://{HOST}/v1", _OPENAI_BODY),
     "vllm": (VllmProvider, TransportFamily.HTTPX2, f"https://{HOST}/v1", _OPENAI_BODY),
 }
 
 
-def _request(name: str, *, base_url: str | None = None, funding: str | None = "tenant") -> GenerateRequest:
+def _request(
+    name: str, *, base_url: str | None = None, funding: str | None = "tenant"
+) -> GenerateRequest:
     override: dict[str, object] = {"api_key": "k"}
     if base_url is not None:
         override["base_url"] = base_url
     if funding is not None:
         override["funding"] = funding
-    return GenerateRequest(prompt="hi", provider=name, model="m", provider_overrides={name: override})
+    return GenerateRequest(
+        prompt="hi", provider=name, model="m", provider_overrides={name: override}
+    )
 
 
 class _Wire:
@@ -143,7 +152,9 @@ def _adapter(name: str):
 
 class TestWhichConnectionIsGuarded:
     def test_a_tenant_row_with_a_base_url_is(self) -> None:
-        assert is_guarded_connection(_request("openai", base_url=f"https://{HOST}/v1").provider_overrides["openai"])
+        assert is_guarded_connection(
+            _request("openai", base_url=f"https://{HOST}/v1").provider_overrides["openai"]
+        )
 
     def test_an_unstamped_row_counts_as_tenant(self) -> None:
         """Absent funding means tenant on the wire model, so the guard errs towards applying."""
@@ -221,14 +232,17 @@ class TestTheGuardedClientCache:
             guarded_http_client("p", timeout_s=30, family=TransportFamily.HTTPX), httpx.AsyncClient
         )
         assert isinstance(
-            guarded_http_client("p", timeout_s=30, family=TransportFamily.HTTPX2), httpx2.AsyncClient
+            guarded_http_client("p", timeout_s=30, family=TransportFamily.HTTPX2),
+            httpx2.AsyncClient,
         )
 
     def test_approved_private_hosts_never_share_a_client_with_none(self) -> None:
         a = guarded_http_client("p", timeout_s=30)
         b = guarded_http_client("p", timeout_s=30, allowed_private_hosts=["gpu.corp.example.org"])
         assert a is not b
-        assert b is guarded_http_client("p", timeout_s=30, allowed_private_hosts=["gpu.corp.example.org"])
+        assert b is guarded_http_client(
+            "p", timeout_s=30, allowed_private_hosts=["gpu.corp.example.org"]
+        )
 
     def test_a_timeout_change_rebuilds_it(self) -> None:
         assert guarded_http_client("p", timeout_s=30) is not guarded_http_client("p", timeout_s=60)
@@ -260,7 +274,9 @@ class TestTheGuardedClientCache:
 
 @pytest.mark.parametrize("name", sorted(ADAPTERS))
 class TestAGenerationThroughTheRealSdk:
-    async def test_it_dials_the_validated_address_keeping_the_hostname(self, name: str, wire: _Wire) -> None:
+    async def test_it_dials_the_validated_address_keeping_the_hostname(
+        self, name: str, wire: _Wire
+    ) -> None:
         provider, base_url, body = _adapter(name)
         wire.answers_json(body)
 
@@ -273,7 +289,9 @@ class TestAGenerationThroughTheRealSdk:
         assert sent.headers["host"] == HOST
         assert sent.extensions["sni_hostname"] == HOST
 
-    async def test_dns_that_later_moves_is_refused_before_connecting(self, name: str, wire: _Wire) -> None:
+    async def test_dns_that_later_moves_is_refused_before_connecting(
+        self, name: str, wire: _Wire
+    ) -> None:
         """AC-2: saved while public, resolves to a blocked address at call time."""
         provider, base_url, body = _adapter(name)
         wire.answers_json(body)
@@ -288,7 +306,9 @@ class TestAGenerationThroughTheRealSdk:
         assert wire.seen == []
         assert HOST in str(caught.value)
 
-    async def test_a_private_host_gets_the_typed_error_and_is_never_dialled(self, name: str, wire: _Wire) -> None:
+    async def test_a_private_host_gets_the_typed_error_and_is_never_dialled(
+        self, name: str, wire: _Wire
+    ) -> None:
         provider, base_url, _ = _adapter(name)
         wire.dns[HOST] = ["10.0.0.5"]
 
@@ -301,7 +321,9 @@ class TestAGenerationThroughTheRealSdk:
         assert "SUPERSECRET" not in caught.value.message
         assert base_url not in caught.value.message
 
-    async def test_the_platform_tier_is_not_judged(self, name: str, wire: _Wire, monkeypatch) -> None:
+    async def test_the_platform_tier_is_not_judged(
+        self, name: str, wire: _Wire, monkeypatch
+    ) -> None:
         """AC-4. The dns stub is empty, so a call that consulted the guard would be refused."""
         provider, base_url, body = _adapter(name)
         wire.dns.clear()
@@ -314,7 +336,9 @@ class TestAGenerationThroughTheRealSdk:
             (
                 pool.pool_policy_for(pool_name(name)),
                 int(timeout_of(provider)),
-                lib.AsyncClient(transport=lib.MockTransport(lambda _r: lib.Response(200, json=body))),
+                lib.AsyncClient(
+                    transport=lib.MockTransport(lambda _r: lib.Response(200, json=body))
+                ),
             ),
         )
 
@@ -328,7 +352,9 @@ class TestAGenerationThroughTheRealSdk:
 
 class TestStreaming:
     @pytest.mark.parametrize("name", ["openai", "openai_compat", "azure_openai"])
-    async def test_a_private_host_is_refused_on_the_stream_path_too(self, name: str, wire: _Wire) -> None:
+    async def test_a_private_host_is_refused_on_the_stream_path_too(
+        self, name: str, wire: _Wire
+    ) -> None:
         provider, base_url, _ = _adapter(name)
         wire.dns[HOST] = ["10.0.0.5"]
         with pytest.raises(ProviderUnavailableError):
@@ -359,7 +385,9 @@ class TestStreaming:
 
 @pytest.mark.parametrize("name", sorted(ADAPTERS))
 @pytest.mark.parametrize("status", [301, 302, 307, 308])
-async def test_a_redirect_is_not_followed_by_any_adapter(name: str, status: int, wire: _Wire) -> None:
+async def test_a_redirect_is_not_followed_by_any_adapter(
+    name: str, status: int, wire: _Wire
+) -> None:
     provider, base_url, _ = _adapter(name)
     wire.redirects(status)
 
@@ -378,7 +406,9 @@ async def test_the_openai_sdk_does_not_follow_even_when_told_to_per_request(wire
     """`options.follow_redirects` reaches `client.send`. The transport answers first."""
     wire.redirects()
     http_client = guarded_http_client("openai", timeout_s=30, family=TransportFamily.HTTPX2)
-    client = AsyncOpenAI(api_key="k", base_url=f"https://{HOST}/v1", http_client=http_client, max_retries=0)
+    client = AsyncOpenAI(
+        api_key="k", base_url=f"https://{HOST}/v1", http_client=http_client, max_retries=0
+    )
 
     with pytest.raises(Exception) as caught:  # noqa: PT011 — asserted through the mapper below
         await client.post(
@@ -396,10 +426,14 @@ async def test_the_openai_sdk_does_not_follow_even_when_told_to_per_request(wire
 async def test_the_anthropic_sdk_does_not_follow_even_when_told_to_per_request(wire: _Wire) -> None:
     wire.redirects()
     http_client = guarded_http_client("anthropic", timeout_s=30, family=TransportFamily.HTTPX)
-    client = AsyncAnthropic(api_key="k", base_url=f"https://{HOST}", http_client=http_client, max_retries=0)
+    client = AsyncAnthropic(
+        api_key="k", base_url=f"https://{HOST}", http_client=http_client, max_retries=0
+    )
 
     with pytest.raises(Exception) as caught:  # noqa: PT011 — asserted through the mapper below
-        await client.post("/v1/messages", cast_to=object, body={}, options={"follow_redirects": True})
+        await client.post(
+            "/v1/messages", cast_to=object, body={}, options={"follow_redirects": True}
+        )
 
     with pytest.raises(ProviderUnavailableError), egress_refusals("anthropic"):
         raise caught.value
@@ -433,7 +467,9 @@ class TestTheErrorMapping:
     def test_the_url_stays_out_of_the_chain_the_mapper_shows(self) -> None:
         from hope_runtime_models.egress import EgressBlocked, EgressDecision
 
-        blocked = EgressBlocked(EgressDecision(allowed=False, host=HOST, reason="r", detail=f"Host '{HOST}'."))
+        blocked = EgressBlocked(
+            EgressDecision(allowed=False, host=HOST, reason="r", detail=f"Host '{HOST}'.")
+        )
         wrapped = RuntimeError(f"https://{HOST}/v1?{SECRET_QUERY}")
         wrapped.__cause__ = blocked
 
@@ -444,7 +480,9 @@ class TestTheErrorMapping:
         assert caught.value.__cause__ is None
         assert "SUPERSECRET" not in str(caught.value)
 
-    async def test_a_refusal_is_logged_with_the_host_and_never_the_url(self, wire: _Wire, monkeypatch) -> None:
+    async def test_a_refusal_is_logged_with_the_host_and_never_the_url(
+        self, wire: _Wire, monkeypatch
+    ) -> None:
         logged: list[tuple[str, dict[str, Any]]] = []
 
         class Logger:
@@ -502,5 +540,7 @@ class TestTheProbeMemo:
 
     def test_a_platform_engine_still_is(self) -> None:
         provider = OpenAICompatProvider()
-        provider._client_for(_request("openai_compat", base_url="http://engine:8000/v1", funding="platform"))
+        provider._client_for(
+            _request("openai_compat", base_url="http://engine:8000/v1", funding="platform")
+        )
         assert provider._last_base_url == "http://engine:8000/v1"

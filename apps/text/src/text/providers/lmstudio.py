@@ -69,6 +69,7 @@ from text.models.requests import GenerateRequest
 from text.models.stats import GenerationStats
 from text.models.stream import StreamChunk
 from text.providers.openai_compat import OpenAICompatProvider
+from text.providers.pool import is_guarded_connection
 from text.services.judge_guard import in_judge_scope
 
 logger = structlog.get_logger(__name__)
@@ -421,7 +422,8 @@ class LMStudioProvider(OpenAICompatProvider):
 
         connection = resolve_connection(request)
         base_url = (connection.base_url or "").strip() if connection else ""
-        if connection is None or not base_url:
+        # Best-effort, and these calls are unguarded, so a tenant's endpoint is not for them.
+        if connection is None or not base_url or is_guarded_connection(connection):
             return None
         native = await self._native_models(base_url)
         if (native.get(model) or {}).get("state") != "loaded":

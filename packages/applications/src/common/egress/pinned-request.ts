@@ -10,7 +10,7 @@
 // and `undici` is not a dependency of this package. These never follow a redirect, so a 3xx
 // simply comes back as a 3xx.
 
-import http from 'node:http';
+import http, { type IncomingMessage } from 'node:http';
 import https from 'node:https';
 import { isIP, type LookupFunction } from 'node:net';
 
@@ -40,46 +40,43 @@ export function pinnedRequest(target: URL, init: PinnedRequestInit, addresses: r
   const maxBodyBytes = init.maxBodyBytes ?? PINNED_REQUEST_MAX_BODY_BYTES;
 
   return new Promise((resolve, reject) => {
-    const client = target.protocol === 'https:' ? https : http;
-    const request = client.request(
-      target,
-      {
-        method: init.method ?? 'GET',
-        headers: init.headers,
-        lookup,
-        // No keep-alive pool: a pooled socket is keyed by name and could outlive this validation.
-        agent: false,
-        signal: AbortSignal.timeout(init.timeoutMs),
-      },
-      (response) => {
-        const chunks: Buffer[] = [];
-        let size = 0;
-        response.on('data', (chunk: Buffer) => {
-          size += chunk.length;
-          if (size > maxBodyBytes) {
-            reject(new Error(`The response was too large (over ${maxBodyBytes} bytes).`));
-            request.destroy();
-            return;
-          }
-          chunks.push(chunk);
+    const options: https.RequestOptions = {
+      method: init.method ?? 'GET',
+      headers: init.headers,
+      lookup,
+      // No keep-alive pool: a pooled socket is keyed by name and could outlive this validation.
+      agent: false,
+      signal: AbortSignal.timeout(init.timeoutMs),
+    };
+    const onResponse = (response: IncomingMessage): void => {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      response.on('data', (chunk: Buffer) => {
+        size += chunk.length;
+        if (size > maxBodyBytes) {
+          reject(new Error(`The response was too large (over ${maxBodyBytes} bytes).`));
+          request.destroy();
+          return;
+        }
+        chunks.push(chunk);
+      });
+      response.on('error', reject);
+      response.on('end', () => {
+        const status = response.statusCode ?? 0;
+        resolve({
+          ok: status >= 200 && status < 300,
+          status,
+          json: async () => {
+            try {
+              return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
+            } catch {
+              return null;
+            }
+          },
         });
-        response.on('error', reject);
-        response.on('end', () => {
-          const status = response.statusCode ?? 0;
-          resolve({
-            ok: status >= 200 && status < 300,
-            status,
-            json: async () => {
-              try {
-                return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
-              } catch {
-                return null;
-              }
-            },
-          });
-        });
-      },
-    );
+      });
+    };
+    const request = target.protocol === 'https:' ? https.request(target, options, onResponse) : http.request(target, options, onResponse);
     request.on('error', reject);
     request.end();
   });

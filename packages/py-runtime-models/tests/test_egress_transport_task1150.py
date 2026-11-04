@@ -53,7 +53,9 @@ def _guarded(lib, handler, *, resolver=_resolver, **kwargs):
         built.append(inner)
         return inner
 
-    transport = make_guarded_transport(lib.__name__, resolver=resolver, inner_factory=factory, **kwargs)
+    transport = make_guarded_transport(
+        lib.__name__, resolver=resolver, inner_factory=factory, **kwargs
+    )
     return transport, built
 
 
@@ -228,7 +230,9 @@ async def test_a_redirect_is_not_followed_even_by_a_client_that_would(lib, statu
 
     def handler(request):
         calls.append(str(request.url))
-        return lib.Response(status, headers={"Location": "https://api.tenant.example.com/elsewhere"})
+        return lib.Response(
+            status, headers={"Location": "https://api.tenant.example.com/elsewhere"}
+        )
 
     transport, _ = _guarded(lib, handler)
     async with lib.AsyncClient(transport=transport, follow_redirects=True) as client:
@@ -274,7 +278,9 @@ async def test_a_3xx_with_no_location_is_not_a_redirect(lib) -> None:
 async def test_two_hostnames_never_share_a_connection_pool(lib) -> None:
     """A pooled connection is keyed by the DIALLED address, so two names behind one address
     would reuse a TLS session whose certificate was only ever checked for the first."""
-    transport, built = _guarded(lib, lambda _r: lib.Response(200), resolver=lambda _h: ["203.0.113.30"])
+    transport, built = _guarded(
+        lib, lambda _r: lib.Response(200), resolver=lambda _h: ["203.0.113.30"]
+    )
     async with lib.AsyncClient(transport=transport) as client:
         await client.get("https://a.tenant.example.com/v1")
         await client.get("https://b.tenant.example.com/v1")
@@ -296,7 +302,9 @@ async def test_the_pool_map_is_bounded(lib) -> None:
 
 
 async def test_closing_the_transport_closes_every_pool(lib) -> None:
-    transport, built = _guarded(lib, lambda _r: lib.Response(200), resolver=lambda _h: ["203.0.113.30"])
+    transport, built = _guarded(
+        lib, lambda _r: lib.Response(200), resolver=lambda _h: ["203.0.113.30"]
+    )
     closed: list = []
     client = lib.AsyncClient(transport=transport)
     await client.get("https://a.tenant.example.com/v1")
@@ -312,7 +320,9 @@ async def test_closing_the_transport_closes_every_pool(lib) -> None:
 
 
 async def test_the_response_cap_applies_when_asked_for(lib) -> None:
-    transport, _ = _guarded(lib, lambda _r: lib.Response(200, content=b"x" * 5000), max_response_bytes=1024)
+    transport, _ = _guarded(
+        lib, lambda _r: lib.Response(200, content=b"x" * 5000), max_response_bytes=1024
+    )
     async with lib.AsyncClient(transport=transport) as client:
         with pytest.raises(ResponseTooLarge):
             await client.get(URL)
@@ -327,7 +337,9 @@ async def test_no_cap_unless_asked_for(lib) -> None:
 
 async def test_the_hook_sees_every_denial_without_the_url(lib) -> None:
     seen: list = []
-    transport, _ = _guarded(lib, lambda _r: lib.Response(200), resolver=lambda _h: ["10.0.0.5"], on_blocked=seen.append)
+    transport, _ = _guarded(
+        lib, lambda _r: lib.Response(200), resolver=lambda _h: ["10.0.0.5"], on_blocked=seen.append
+    )
     async with lib.AsyncClient(transport=transport) as client:
         with pytest.raises(EgressBlocked):
             await client.get(f"{URL}?token=SUPERSECRET")
@@ -455,7 +467,9 @@ class _TlsServer:
 
 
 @pytest.mark.usefixtures("loopback_allowed")
-async def test_a_real_tls_call_sends_sni_and_checks_the_certificate_for_the_hostname(lib, tmp_path) -> None:
+async def test_a_real_tls_call_sends_sni_and_checks_the_certificate_for_the_hostname(
+    lib, tmp_path
+) -> None:
     hostname = "api.tenant.example.com"
     cert, key, ca = _server_certificate(tmp_path, hostname)
     verify = ssl.create_default_context(cafile=str(ca))

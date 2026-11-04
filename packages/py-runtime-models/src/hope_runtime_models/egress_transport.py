@@ -36,7 +36,7 @@ import asyncio
 import importlib
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Callable, Sequence
-from functools import lru_cache
+from functools import cache
 from typing import Any
 
 from hope_runtime_models.egress import (
@@ -77,7 +77,7 @@ def _library(family: str) -> Any:
     return importlib.import_module(family)
 
 
-@lru_cache(maxsize=None)
+@cache
 def _capped_stream_class(family: str) -> Any:
     """The size-capping body wrapper, as a subclass of THAT library's ``AsyncByteStream``.
 
@@ -144,7 +144,7 @@ def _capped(lib: Any, family: str, response: Any, max_bytes: int, label: str) ->
     )
 
 
-@lru_cache(maxsize=None)
+@cache
 def _pinned_class(family: str, on_blocked: BlockedHook | None) -> Any:
     lib = _library(family)
 
@@ -196,7 +196,7 @@ def pinned_transport_class(family: str = "httpx2", on_blocked: BlockedHook | Non
     return _pinned_class(family, on_blocked)
 
 
-@lru_cache(maxsize=None)
+@cache
 def _guarded_class(family: str) -> Any:
     lib = _library(family)
 

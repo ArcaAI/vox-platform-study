@@ -48,7 +48,9 @@ describe('EgressPolicyService.assertPublicEndpointAllowed', () => {
     const logged: any[] = [];
     (svc as any).logger = { warn: (msg: string, meta: unknown) => logged.push({ msg, meta }) };
 
-    await expect(svc.assertPublicEndpointAllowed('https://evil.example.com/v1?token=SUPERSECRET', { tenantId: 't-1', actorUserId: 'u-1' })).rejects.toThrow();
+    await expect(
+      svc.assertPublicEndpointAllowed('https://evil.example.com/v1?token=SUPERSECRET', { tenantId: 't-1', actorUserId: 'u-1' }),
+    ).rejects.toThrow();
 
     expect(logged).toHaveLength(1);
     expect(logged[0].msg).toBe('provider.egress.rejected');
