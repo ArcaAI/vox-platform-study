@@ -80,7 +80,7 @@ async function ensureConnection(request: APIRequestContext, bearer: string): Pro
     data: {
       expectedVersion: row.version,
       enabled: true,
-      baseUrl: 'https://task890-e2e.openai.azure.com',
+      baseUrl: 'https://example.com',
       apiVersion: '2024-10-21',
       // REQUIRED for an enabled `llm`/`azure` row (`assertRequirementsSatisfied`): the connection
       // still names the account's default deployment. What §3.7a changed is what goes ON THE WIRE

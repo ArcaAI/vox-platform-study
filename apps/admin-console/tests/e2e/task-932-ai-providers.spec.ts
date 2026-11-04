@@ -44,9 +44,14 @@ test.describe('AI providers — platform tier (no working tenant)', () => {
   });
 
   test('shows the three platform sections and NO scope toggle', async ({ page }) => {
+    // TASK-1150 AC-34: the platform view opens on Self-hosted, so the built-ins and the registry
+    // are showing; the platform's cloud accounts are on the other tab (only the chosen half mounts).
     await expect(page.getByRole('heading', { level: 2, name: 'Built-in inference services' })).toBeVisible();
-    await expect(page.getByRole('heading', { level: 2, name: 'Platform default cloud connections' })).toBeVisible();
     await expect(page.getByRole('heading', { level: 2, name: 'Model registry (built-in)' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Platform default cloud connections' })).toHaveCount(0);
+
+    await page.getByRole('tab', { name: 'Cloud', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Platform default cloud connections' })).toBeVisible();
 
     // The R-12 removal: tenancy is answered in ONE place, the shell switcher.
     await expect(page.getByRole('radio', { name: /Platform default/ })).toHaveCount(0);

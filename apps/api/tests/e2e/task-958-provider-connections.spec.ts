@@ -302,7 +302,7 @@ test.describe('TASK-958 — multiple provider connections per tenant', () => {
     const tenantPrior = (await tenantBefore.json()) as { version: number; keyVersion: number | null };
     const tenantWrite = await request.put(`${STT_BASE}/sarvam`, {
       headers: { ...bearer(tenantAdminToken), 'If-Match': tenantBefore.headers()['etag'] ?? `"${tenantPrior.version}"` },
-      data: { apiKey: 'tenant-sarvam-key-task983', baseUrl: 'https://tenant.enterprise.sarvam.example', enabled: false },
+      data: { apiKey: 'tenant-sarvam-key-task983', baseUrl: 'https://example.com', enabled: false },
     });
     expect(tenantWrite.status(), await tenantWrite.text()).toBe(200);
     const tenantRow = (await tenantWrite.json()) as { version: number; keyVersion: number | null; hasKey: boolean; tenantId: string };
@@ -331,7 +331,7 @@ test.describe('TASK-958 — multiple provider connections per tenant', () => {
     const tenantFinal = (await tenantAfter.json()) as { version: number; keyVersion: number | null; baseUrl: string | null; hasKey: boolean };
     expect(tenantFinal.version).toBe(tenantRow.version);
     expect(tenantFinal.keyVersion).toBe(tenantRow.keyVersion);
-    expect(tenantFinal.baseUrl).toBe('https://tenant.enterprise.sarvam.example');
+    expect(tenantFinal.baseUrl).toBe('https://example.com');
     expect(tenantFinal.hasKey).toBe(true);
 
     // CLEANUP: the tenant row is this test's own creation when the seed had

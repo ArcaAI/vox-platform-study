@@ -41,6 +41,7 @@ interface ConnectionRow {
   service: string;
   provider: string;
   baseUrl: string | null;
+  managedBy?: 'platform';
   enabled: boolean;
   hasKey: boolean;
   extraJson: Record<string, unknown> | null;
@@ -70,20 +71,32 @@ test.describe('TASK-932 — provider reads follow the tier (R-12)', () => {
     tenantAdminToken = ta!.token;
   });
 
-  test('a tenant admin LISTS only cloud BYO providers', async ({ request }) => {
+  test('a tenant admin LISTS cloud BYO providers plus the built-ins, masked (TASK-1150 AC-35)', async ({ request }) => {
     const resp = await request.get(`${BASE}/llm`, { headers: auth(tenantAdminToken) });
     expect(resp.status()).toBe(200);
 
     const rows = (await resp.json()) as ConnectionRow[];
     for (const row of rows) {
+      if (row.managedBy === 'platform') {
+        // A built-in is shown as "managed by the platform" and nothing else: no endpoint, no key state.
+        expect(row.baseUrl, `'${row.provider}' must not expose its endpoint`).toBeNull();
+        expect(row.hasKey).toBe(false);
+        expect(row.extraJson).toBeNull();
+        continue;
+      }
       expect(
-        ['azure', 'bedrock', 'openai', 'anthropic', 'vertex'],
-        `'${row.provider}' is platform infrastructure and must not reach a tenant`,
+        ['azure', 'bedrock', 'openai', 'anthropic', 'vertex', 'openai-compatible'],
+        `'${row.provider}' is neither a cloud account nor a tenant endpoint`,
       ).toContain(row.provider);
+    }
+    // The model-registry plane stays invisible to a tenant.
+    const registry = await request.get(`${BASE}/model-registry`, { headers: auth(tenantAdminToken) });
+    if (registry.status() === 200) {
+      for (const row of (await registry.json()) as ConnectionRow[]) expect(row.managedBy).toBeUndefined();
     }
   });
 
-  test('a direct tenant read of a built-in engine is 404, not 403 — existence is hidden', async ({ request }) => {
+  test('a direct tenant read of a built-in engine is still 404 — only the masked list shows it', async ({ request }) => {
     for (const provider of ['lm-studio', 'ollama', 'vllm', 'llama-cpp']) {
       const resp = await readRow(request, tenantAdminToken, 'llm', provider);
       expect(resp.status(), `llm/${provider} must be 404 for a tenant`).toBe(404);
