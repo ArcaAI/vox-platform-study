@@ -19,6 +19,7 @@ from hope_env import BuildInfoReader
 from hope_env.service_registration import start_registration, stop_registration
 from hope_obs import ObservabilityConfig, configure_observability, shutdown_observability
 
+from text.core import inference_attempts
 from text.core.config import Settings, get_settings
 from text.core.logging import get_logger
 from text.core.runtime_defaults import (
@@ -347,6 +348,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     except Exception as exc:  # noqa: BLE001 - registration must never block boot
         logger.warning("text.service_release_registration_failed", error=str(exc))
 
+    inference_attempts.start_attempt_emitter(
+        gateway_url=settings.gateway_url, service_token=settings.peer_service_token()
+    )
+
     logger.info("text.started", providers=registry.list_providers())
     yield
 
@@ -384,6 +389,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             logger.warning("redis.close_failed", error=str(exc))
         except Exception as exc:
             logger.error("redis.close_unexpected_error", error=str(exc))
+
+    # After the drain above, so the rows of the producers it waited for are delivered.
+    await asyncio.to_thread(inference_attempts.shutdown_attempt_emitter)
 
     shutdown_observability(app)
 

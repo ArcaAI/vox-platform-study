@@ -127,6 +127,20 @@ Three properties worth knowing before you add an emitter:
    the offending payload. An exception's *type* reaches Tempo; its message does not. Put the
    PHI-free detail on the log line instead, and do not "fix" this by adding them.
 
+**Attempt spans (TASK-1150 AC-33).** Every inference service writes one `hope.inference.attempt`
+span per attempt, and `allowed_keys` must carry these names, or the attributes are dropped silently.
+All are enums, ids or numbers, and `test_phi_safe_telemetry.py` fails on any other name:
+
+```
+hope.inference.attempt          hope.inference.tier          hope.inference.candidate_kind
+hope.inference.operation        hope.inference.provider      hope.inference.locality
+hope.inference.funding_tier     hope.inference.status        hope.inference.error_class
+hope.inference.http_status      hope.inference.ttft_ms       hope.inference.total_ms
+```
+
+The row itself is the durable record: `AiInferenceAttempt` holds the rest, and its `traceId` and
+`spanId` point here. No tenant or connection id is on these spans, and neither is a metric label.
+
 It redacts **attributes**. A log *body* is not an attribute — which is one more reason Python
 services emit logs to stdout for Alloy rather than over OTLP
 ([`observability/python-logging-and-tracing.md`](observability/python-logging-and-tracing.md) §7).
