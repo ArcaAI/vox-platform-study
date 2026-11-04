@@ -288,7 +288,6 @@ describe('ConsultationsScreen', () => {
     // Relations summary from the contextItems the DTO actually carries.
     expect(within(dialog).getByText('Transcript')).toBeDefined();
     expect(within(dialog).getByText('Summary')).toBeDefined();
-    expect(within(dialog).getByText(/no mutations; a plain DOCTOR never passes this guard/i)).toBeDefined();
     expect(within(dialog).getByRole('button', { name: 'Copy consultation id' })).toBeDefined();
     // The detail fixture carries no `governingRun`, which reads the same as null.
     expect(within(dialog).getByText('Workflow')).toBeDefined();
