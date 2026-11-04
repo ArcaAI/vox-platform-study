@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review (merged locally into `dev-2.3`, not pushed; bullet shape confirmed on one real-model note, other note defects listed in "Second real-model note"; awaiting owner closure) |
+| Status | Review (deployed `dev-6085c473`; verified on voiced cluster notes; awaiting owner closure) |
 | Approval | 2026-11-04, Tap Huynh: "Go, as recommended". OD-1 to OD-4 accepted as recommended |
 | Type | bugfix |
 | Tier | Major: crosses the gateway (`packages/applications`) and the harness (`apps/harness`) |
@@ -254,3 +254,4 @@ Reproduced on the plan stored in Redis; the model's cached answer could not be r
 - 2026-11-04: Owner approved the fix. Post-pass sentence splitting, list numbers and group lines fixed test-first, merged locally into `dev-2.3`, not pushed.
 - 2026-11-04: Second real-model note on the fixed code: bullet shape confirmed, other note defects listed. Status Review.
 - 2026-11-04: Cluster e2e found three more post-pass defects; fixed test-first.
+- 2026-11-04: Verified on `dev-915e4970` and `dev-6085c473`: HEME and ORTH notes have bullet lines and no known artefacts. Note quality problems remain (mislabelled earlier records, garbled speech recognition); they are not bullet defects. Status Review.

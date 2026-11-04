@@ -40,3 +40,4 @@ Evidence: provider connection tests 348 passed; `vitest related` 1409 files pass
 ## Change History
 
 - 2026-11-04: Part C fixed test-first.
+- 2026-11-04: Deployed on `dev-454d4d73`. Not exercised live: the stored platform session had expired. Part B awaits an owner decision.

@@ -118,3 +118,4 @@ JSON value, whatever its shape.
 ## Change History
 
 - 2026-11-04: implemented on `bug-440-prompt-sources`, stopped at gate 2. Status Review.
+- 2026-11-04: Verified live on the cluster through the ALaaS broker (`37803ec`): `note.context` logged `basis: prompt_sources`, and a two-encounter revisit listed both encounters with `allIncluded: true`. The browser console line was covered by unit tests only.

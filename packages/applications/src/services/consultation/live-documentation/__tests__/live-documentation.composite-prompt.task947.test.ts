@@ -16,9 +16,8 @@
  *    unresolved prompt variable already does.
  *
  * The conditions below read `trigger.context.visit_type` — the path the SEEDED agents already bind
- * their clinical variables to. This lane's run payload carries its own `context` envelope
- * (`realtimeRunContext` answers `{ trigger: { context } }`), so the scope's `context` ALIAS is that
- * payload, and the clinical field sits one level in on either spelling. `visit_type` is always
+ * their clinical variables to. `realtimeRunContext` publishes each field flat and under `context`
+ * (BUG-1149), so `context.<field>` and `trigger.context.<field>` both read it. `visit_type` is
  * supplied (TASK-943) and reads `'new-visit'` for the harness's parentless row, so every verdict here is a property
  * of the composition rather than of a session field the harness would have to fake.
  */
@@ -407,12 +406,14 @@ describe('R1 #1 — the `context` alias is the UNWRAPPED view when the agent bin
     expect(stats?.prompt_fragments).toEqual(['base', 'revisit']);
   });
 
-  it('without a bound schema the alias is the payload itself, so `trigger.context.*` is the spelling (unchanged)', async () => {
+  // BUG-1149 — this pinned `['base']`, the defect itself: an agent with no schema pin could not read
+  // `context.<field>` here although the durable lane renders it. The lane now publishes both views.
+  it('without a bound schema `context.<field>` still resolves, as it does on the durable lane', async () => {
     const { service, post } = buildService(specWith(null));
 
     const { calls, stats } = await runOneFlush(service, post);
 
-    expect(headOf(calls[0], 'BASE.')).toBe(agentSystemHead('BASE.'));
-    expect(stats?.prompt_fragments).toEqual(['base']);
+    expect(headOf(calls[0], `BASE.\n\nUNWRAPPED ${VISIT_TYPE}.`)).toBe(agentSystemHead(`BASE.\n\nUNWRAPPED ${VISIT_TYPE}.`));
+    expect(stats?.prompt_fragments).toEqual(['base', 'revisit']);
   });
 });

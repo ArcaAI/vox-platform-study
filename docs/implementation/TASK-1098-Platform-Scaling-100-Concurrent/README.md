@@ -584,6 +584,26 @@ Best practice behind this design *(general; see §4.3 and §4.5)*:
 
 W0 results: pending. Nothing is implemented yet.
 
+### W0.3 first sweep: whisper.cpp on dev (2026-11-04, #89)
+
+Owner approved running against the cluster. Build `dev-915e4970`, agent `realtime-transcription` (`arcaai-whisper-large-ml-en-gguf`, already loaded, no model load), 180 s per session, 250 ms stagger, through the tunnel, `pnpm load:stt-concurrency` (1 stream ran 30 s).
+
+| Streams asked | Started | Lost | EOU→final p50 / p95 s | End of audio→last final p50 / p95 s |
+|---|---|---|---|---|
+| 1 | 1 | 0 | 0.3 / 0.7 | 0.3 / 0.3 |
+| 8 | 8 | 0 | 3.1 / 10.4 | 4.6 / 7.2 |
+| 12 | 12 | 0 | 28.0 / 80.1 | 23.0 / 41.7 |
+| 16 | 16 | 0 | 77.3 / 128.0 | 65.0 / 90.1 |
+| 32 | 20 (12 refused 503 `STT streaming at capacity`) | 3 | 94.3 / 140.6 | 87.5 / 115.0 |
+
+Across the sweep (peak 19 active on `stt_streaming_sessions_active`): Redis average command time flat at about 12 µs, XADD 11.2 µs since start, memory peak 90 MB of 512 MB, gateway event-loop p99 at most 22 ms.
+
+- **#89's premise is not supported up to 19 active streams.** The shared Redis writer shows no contention; delay follows decode throughput, with `Ring buffer overflow` and `stt.stream.tail_wait_timeout` in STT logs. No connection pool is warranted by this data.
+- **Not measured:** 32 concurrent streams at the writer, because the capacity guard refuses above about 20.
+- **Knee:** between 8 and 12 for this engine on this GPU. The capacity guard admits well above the knee, so sessions are accepted that cannot stay realtime. A limit at 70–80 % of the knee (W0.4) would be about 6–8; needs an owner decision.
+- **Not explained:** the 3 lost sessions at N=32 were closed by the gateway as half-open (`Terminating a WS socket that stopped answering keepalive pings`, client saw 1006). Their STT cleanup then timed out at 30 s (`Session removal failed — parked for retry`), and one `stt:session:*` key stayed with its 24 h TTL.
+- **Not run:** faster-whisper and vLLM (need owner model approval, OD-6); the prod-shape A6000.
+
 ## Change History
 
 - 2026-10-24: Research and assessment. Four parallel agents on Sonnet (2 code scouts, 2 web researchers); synthesis on Opus.
