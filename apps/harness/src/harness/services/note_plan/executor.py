@@ -35,6 +35,8 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any, Literal
 
+import structlog
+
 from harness.services.note_plan.coverage import (
     _source_texts,
     check_coverage,
@@ -62,7 +64,9 @@ from harness.services.note_plan.merge import (
 )
 from harness.services.note_plan.models import (
     MAX_NOTE_PLAN_CALLS,
+    CoverageEncounterSource,
     CoverageGap,
+    CoveragePromptSources,
     CoverageResultV1,
     NotePlanHeading,
     NotePlanV1,
@@ -94,6 +98,8 @@ from harness.services.note_plan.template_rules import (
 from harness.services.note_plan.third_party import third_party_out
 from harness.services.text_client import TextGuardrailBlocked, TextServiceError
 from harness.temporal.interpreter.compose_messages import EMPTY_SECTION_MARKER, compose_messages
+
+logger = structlog.get_logger(__name__)
 
 #: At most this many calls in flight at once — the plan's own cap.
 MAX_PARALLEL_CALLS = MAX_NOTE_PLAN_CALLS
@@ -960,6 +966,17 @@ async def execute_plan(
     # placeholder the merged note carries — the label only, never the value it replaced.
     case_note = merge_sections(plan, generated, preserved)
     coverage = with_laterality_flags(coverage, case_note, plan)
+    # BUG-440: set last, because the checks above rebuild the report.
+    prompt_sources = _prompt_sources(plan)
+    coverage = coverage.model_copy(update={"prompt_sources": prompt_sources})
+    logger.info(
+        "harness.note_plan.prompt_sources",
+        consultation_id=plan.consultation_id,
+        plan_id=plan.plan_id,
+        encounters=[encounter.model_dump() for encounter in prompt_sources.encounters],
+        result_count=prompt_sources.result_count,
+        attachment_transcript_count=prompt_sources.attachment_transcript_count,
+    )
     document = {
         "case_note": case_note,
         "redactions": [{"text": "", "label": label} for label in redaction_placeholders(case_note)],
@@ -975,6 +992,22 @@ async def execute_plan(
         regenerated_keys=regenerated,
         repair_skipped=repair_skipped,
         failed_section_keys=unwritten,
+    )
+
+
+def _prompt_sources(plan: NotePlanV1) -> CoveragePromptSources:
+    """BUG-440: the ids and counts of what the plan put in the prompt, and nothing else of it."""
+    return CoveragePromptSources(
+        encounters=[
+            CoverageEncounterSource(
+                seq=encounter.seq,
+                segment_count=encounter.segment_count,
+                rendered=encounter.rendered,
+            )
+            for encounter in plan.sources.encounters
+        ],
+        result_count=len(plan.sources.results),
+        attachment_transcript_count=len(plan.sources.attachment_transcripts),
     )
 
 

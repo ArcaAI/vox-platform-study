@@ -100,6 +100,36 @@ describe('TASK-1045 — NotePlan v1 parity with the pinned fixture', () => {
     expect(notePlanV1Schema.safeParse(withForm('PROSE')).success).toBe(false);
   });
 
+  describe('BUG-440 — promptSources on the coverage report', () => {
+    const named = (name: string) => structuredClone(fixture.coverageResults.find((entry: { name: string }) => entry.name === name).result);
+
+    it('reads what the prompt held from a report that carries it', () => {
+      expect(coverageResultV1Schema.parse(named('complete_with_prompt_sources')).promptSources).toEqual({
+        encounters: [
+          { seq: 1, segmentCount: 412, rendered: 'ledger_cited' },
+          { seq: 2, segmentCount: 188, rendered: 'verbatim' },
+        ],
+        resultCount: 0,
+        attachmentTranscriptCount: 1,
+      });
+    });
+
+    it('a report stored before the field still parses, with no promptSources', () => {
+      const parsed = coverageResultV1Schema.parse(named('complete'));
+      expect(parsed).not.toHaveProperty('promptSources');
+    });
+
+    it.each([
+      ['text on the sources', (sources: Record<string, unknown>) => ({ ...sources, text: 'Patient reports chest pain.' })],
+      ['the visit type', (sources: Record<string, unknown>) => ({ ...sources, encounters: [{ seq: 1, segmentCount: 1, rendered: 'verbatim', visitType: 're-visit' }] })],
+      ['text on an encounter', (sources: Record<string, unknown>) => ({ ...sources, encounters: [{ seq: 1, segmentCount: 1, rendered: 'verbatim', content: 'Patient reports chest pain.' }] })],
+      ['a rendering it does not know', (sources: Record<string, unknown>) => ({ ...sources, encounters: [{ seq: 1, segmentCount: 1, rendered: 'Patient reports chest pain.' }] })],
+    ])('refuses %s (ids and counts only)', (_name, tamper) => {
+      const report = named('complete_with_prompt_sources');
+      expect(coverageResultV1Schema.safeParse({ ...report, promptSources: tamper(report.promptSources) }).success).toBe(false);
+    });
+  });
+
   it('states the same conventions as the fixture', () => {
     const c = fixture.conventions;
     expect([...NOTE_BLOCK_ROLES]).toEqual(c.blockOrder);

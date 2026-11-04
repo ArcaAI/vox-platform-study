@@ -1,4 +1,9 @@
-import { coverageResultV1Schema, type CoverageResultV1, type NOTE_COVERAGE_STATUSES } from '../note-composition/note-plan.types';
+import {
+  coverageResultV1Schema,
+  type CoverageResultV1,
+  type NOTE_COVERAGE_STATUSES,
+  type NotePromptSources,
+} from '../note-composition/note-plan.types';
 import { splitHeadedNote } from '../summary/final-note-sections';
 import { TEMPLATE_MISMATCH_DETAIL } from '../summary/note-template-conformance';
 
@@ -58,6 +63,8 @@ export interface NoteCoverageGaps {
   reviewRequired: boolean;
   counts: { total: number; safetyCritical: number };
   gaps: NoteCoverageGap[];
+  /** What the note's prompt held. `null` when no report was stored, or it was stored before BUG-440. Ids and counts only. */
+  promptSources: NotePromptSources | null;
 }
 
 const FACT_KIND_CATEGORY: Readonly<Record<string, CoverageGapCategory>> = {
@@ -173,7 +180,7 @@ export function buildNoteCoverageGaps(input: {
   const head = { noteId: input.noteId, consultationId: input.consultationId, encounterSeq: input.encounterSeq };
   const parsed = input.report == null ? null : coverageResultV1Schema.safeParse(input.report);
   if (!parsed?.success) {
-    return { ...head, available: false, status: null, reviewRequired: false, counts: { total: 0, safetyCritical: 0 }, gaps: [] };
+    return { ...head, available: false, status: null, reviewRequired: false, counts: { total: 0, safetyCritical: 0 }, gaps: [], promptSources: null };
   }
 
   const headings = noteHeadings(input.noteContent);
@@ -211,5 +218,6 @@ export function buildNoteCoverageGaps(input: {
     reviewRequired: parsed.data.status === 'gaps',
     counts: { total: gaps.length, safetyCritical: gaps.filter((gap) => gap.safetyCritical).length },
     gaps,
+    promptSources: parsed.data.promptSources ?? null,
   };
 }

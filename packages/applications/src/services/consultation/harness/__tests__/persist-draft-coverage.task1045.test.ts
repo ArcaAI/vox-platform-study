@@ -136,6 +136,27 @@ describe('TASK-1045 E6 — HarnessDraftRequest accepts coverage', () => {
 });
 
 describe('TASK-1045 E6 — persistDraft records coverage on SummaryMeta', () => {
+  it('BUG-440 — a report carrying promptSources is stored whole, inside the encrypted report', async () => {
+    const { service, summaryMetaRepository } = build();
+    const report = coverage('complete_with_prompt_sources');
+
+    await service.persistDraft(CID, draft({ coverage: report }));
+
+    const meta = createdMeta(summaryMetaRepository);
+    expect(meta.coverageStatus).toBe('complete');
+    expect(meta.coverageReport).toEqual(report);
+    expect(summaryMetaRepository.encryptFieldsIntoEntity).toHaveBeenCalledWith(meta, expect.anything());
+  });
+
+  it('BUG-440 — a report without promptSources is stored as before', async () => {
+    const { service, summaryMetaRepository } = build();
+    const report = coverage('complete');
+
+    await service.persistDraft(CID, draft({ coverage: report }));
+
+    expect(createdMeta(summaryMetaRepository).coverageReport).toEqual(report);
+  });
+
   it('complete: status + zero gaps, the report encrypted on write, processing IDLE, versionNumber 1', async () => {
     const { service, summaryMetaRepository, lifecycleGate } = build();
     const report = coverage('complete');

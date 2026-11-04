@@ -78,6 +78,23 @@ def test_every_coverage_case_parses_and_round_trips(name: str) -> None:
     assert result.to_wire() == _strip_nulls(raw)
 
 
+def test_prompt_sources_case_reads_what_the_prompt_held() -> None:
+    result = CoverageResultV1.model_validate(COVERAGE_CASES["complete_with_prompt_sources"])
+    assert result.prompt_sources is not None
+    assert [(e.seq, e.segment_count, e.rendered) for e in result.prompt_sources.encounters] == [
+        (1, 412, "ledger_cited"),
+        (2, 188, "verbatim"),
+    ]
+    assert result.prompt_sources.result_count == 0
+    assert result.prompt_sources.attachment_transcript_count == 1
+
+
+def test_a_report_stored_before_prompt_sources_still_parses() -> None:
+    result = CoverageResultV1.model_validate(COVERAGE_CASES["complete"])
+    assert result.prompt_sources is None
+    assert "promptSources" not in result.to_wire()
+
+
 def test_handoff_ref_parses_in_both_spellings() -> None:
     wire = FIXTURE["harnessDelivery"]["handoffRef"]
     camel = NotePlanRef.model_validate(wire)

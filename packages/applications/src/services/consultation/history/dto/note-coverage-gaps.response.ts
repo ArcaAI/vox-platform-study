@@ -1,5 +1,5 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { NOTE_COVERAGE_STATUSES } from '../../note-composition/note-plan.types';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { NOTE_COVERAGE_STATUSES, NOTE_ENCOUNTER_RENDERINGS } from '../../note-composition/note-plan.types';
 import {
   COVERAGE_GAP_CATEGORIES,
   type CoverageGapCategory,
@@ -43,6 +43,23 @@ export class NoteCoverageCountsResponse {
   @ApiProperty() safetyCritical!: number;
 }
 
+export class NotePromptEncounterResponse {
+  @ApiProperty({ description: 'The encounter`s sequence number in the consultation.', example: 2 }) seq!: number;
+  @ApiProperty({ description: 'How many transcript segments the encounter has.', example: 188 }) segmentCount!: number;
+  @ApiProperty({
+    enum: NOTE_ENCOUNTER_RENDERINGS,
+    description: 'How the prompt carried it: `verbatim` (the transcript itself) or `ledger_cited` (its cited fact ledger).',
+  })
+  rendered!: (typeof NOTE_ENCOUNTER_RENDERINGS)[number];
+}
+
+export class NotePromptSourcesResponse {
+  @ApiProperty({ type: NotePromptEncounterResponse, isArray: true, description: 'Every encounter the note`s prompt held.' })
+  encounters!: NotePromptEncounterResponse[];
+  @ApiProperty({ description: 'How many results the prompt held.' }) resultCount!: number;
+  @ApiProperty({ description: 'How many attachment transcripts the prompt held.' }) attachmentTranscriptCount!: number;
+}
+
 export class NoteCoverageGapsResponse implements NoteCoverageGaps {
   @ApiProperty({ description: 'The NOTE (RAW_SUMMARY) context item id.' }) noteId!: string;
   @ApiProperty() consultationId!: string;
@@ -59,4 +76,11 @@ export class NoteCoverageGapsResponse implements NoteCoverageGaps {
   @ApiProperty({ type: NoteCoverageCountsResponse }) counts!: NoteCoverageCountsResponse;
   @ApiProperty({ type: NoteCoverageGapResponse, isArray: true, description: 'Safety-critical gaps first, then in the note`s section order.' })
   gaps!: NoteCoverageGapResponse[];
+  @ApiPropertyOptional({
+    type: NotePromptSourcesResponse,
+    nullable: true,
+    description:
+      'What the note`s prompt held, so a reader can tell an encounter left out of the prompt from one the note did not cite. Ids and counts only. `null` when `available` is `false`, or the report was stored before this field existed.',
+  })
+  promptSources!: NotePromptSourcesResponse | null;
 }
