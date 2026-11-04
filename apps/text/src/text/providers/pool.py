@@ -67,7 +67,7 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import threading
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -83,7 +83,10 @@ import httpx
 # surface — raised in this lane's ROOT_CONFIG_REQUESTS rather than done here).
 import httpx2
 import structlog
+from hope_runtime_models.egress import EgressBlocked, EgressDecision, HostResolver, default_resolver
+from hope_runtime_models.egress_transport import make_guarded_transport
 
+from text.core.exceptions import ProviderUnavailableError
 from text.core.metrics import PROVIDER_BYTES
 from text.core.runtime_defaults import (
     HTTPX_MAX_CONNECTIONS,
@@ -94,6 +97,7 @@ from text.providers.clients import CLIENT_CACHE, evict_all_clients
 
 if TYPE_CHECKING:
     from text.core.effective_config import EffectiveConfigSnapshot
+    from text.models.requests import ProviderOverride
 
 logger = structlog.get_logger(__name__)
 
@@ -149,6 +153,11 @@ POOL_HTTP2_FLOOR = False
 #: never be the binding constraint (AC-8) and can never exceed the concurrency
 #: the platform already agreed to.
 BEDROCK_STREAM_WORKERS_FLOOR = PROVIDER_MAX_CONCURRENT_FLOOR
+
+#: Bytes one response from a TENANT endpoint may send. A resource-safety bound on this process
+#: in the same sense as the floors above, not a tuning knob: far past any real completion, and
+#: what stops a hostile endpoint streaming the service out of memory.
+GUARDED_MAX_RESPONSE_BYTES = 64 * 1024 * 1024
 
 #: Thread-name prefix. Load-bearing: it is how an operator (and the AC-8 test)
 #: tells a Bedrock stream thread from one of asyncio's `asyncio_N` defaults.
@@ -208,6 +217,13 @@ _LOCK = threading.RLock()
 _POLICIES: dict[str, PoolPolicy] = {}
 #: `(provider, family)` -> `(policy, timeout bucket, client)`.
 _CLIENTS: dict[tuple[str, TransportFamily], tuple[PoolPolicy, int, Any]] = {}
+#: `(provider, family, approved private hosts)` -> `(policy, timeout bucket, client)`. Separate
+#: from `_CLIENTS` so a tenant endpoint and a platform engine can never be served one client.
+_GUARDED_CLIENTS: dict[
+    tuple[str, TransportFamily, tuple[str, ...]], tuple[PoolPolicy, int, Any]
+] = {}
+#: How a guarded transport resolves a host. Read when one is built.
+_egress_resolver: HostResolver = default_resolver
 _BEDROCK_EXECUTOR: ThreadPoolExecutor | None = None
 
 
@@ -299,6 +315,8 @@ def apply_pool_policy(snapshot: EffectiveConfigSnapshot) -> set[str]:
         _POLICIES.update(rebuilt)
         for key in [k for k in _CLIENTS if k[0] in changed]:
             _CLIENTS.pop(key, None)
+        for guarded_key in [k for k in _GUARDED_CLIENTS if k[0] in changed]:
+            _GUARDED_CLIENTS.pop(guarded_key, None)
 
     _resize_bedrock_executor(bedrock_workers or BEDROCK_STREAM_WORKERS_FLOOR)
 
@@ -596,9 +614,7 @@ _HTTPX2_DRAINING_TRANSPORT = _draining_transport(httpx2.AsyncHTTPTransport, http
 _HTTPX_DRAINING_TRANSPORT = _draining_transport(httpx.AsyncHTTPTransport, httpx)
 
 
-def _build_client(
-    provider: str, policy: PoolPolicy, family: TransportFamily, timeout_s: float
-) -> httpx.AsyncClient | httpx2.AsyncClient:
+def _build_transport(provider: str, policy: PoolPolicy, family: TransportFamily) -> Any:
     want_http2 = policy.http2
     if want_http2 and not http2_supported():
         logger.warning(
@@ -613,14 +629,20 @@ def _build_client(
     # given an explicit transport ignores both, so passing them twice would read
     # as configuration that is in fact inert.
     if family is TransportFamily.HTTPX2:
-        return httpx2.AsyncClient(
-            timeout=httpx2.Timeout(float(timeout_s)),
-            transport=_HTTPX2_DRAINING_TRANSPORT(limits=policy.limits2(), http2=want_http2),
-        )
-    return httpx.AsyncClient(
-        timeout=httpx.Timeout(float(timeout_s)),
-        transport=_HTTPX_DRAINING_TRANSPORT(limits=policy.limits(), http2=want_http2),
-    )
+        return _HTTPX2_DRAINING_TRANSPORT(limits=policy.limits2(), http2=want_http2)
+    return _HTTPX_DRAINING_TRANSPORT(limits=policy.limits(), http2=want_http2)
+
+
+def _client_over(transport: Any, family: TransportFamily, timeout_s: float) -> Any:
+    if family is TransportFamily.HTTPX2:
+        return httpx2.AsyncClient(timeout=httpx2.Timeout(float(timeout_s)), transport=transport)
+    return httpx.AsyncClient(timeout=httpx.Timeout(float(timeout_s)), transport=transport)
+
+
+def _build_client(
+    provider: str, policy: PoolPolicy, family: TransportFamily, timeout_s: float
+) -> httpx.AsyncClient | httpx2.AsyncClient:
+    return _client_over(_build_transport(provider, policy, family), family, timeout_s)
 
 
 def pooled_http_client(
@@ -663,7 +685,114 @@ def reset_pooled_clients() -> None:
     """
     with _LOCK:
         _CLIENTS.clear()
+        _GUARDED_CLIENTS.clear()
     evict_all_clients("pool-reset")
+
+
+# ── Tenant endpoints: the guarded client (TASK-1150) ─────────────────────────
+#
+# A tenant admin types `AiProviderConnection.baseUrl`, and without this the adapter connects to
+# whatever it says, from inside the cluster. The save-time check in `apps/api` is for the admin's
+# benefit. This is the half that protects, because a name can start resolving somewhere else a
+# second after the row is saved.
+#
+# Same limits and same draining, counting transport as the shared client, under
+# `make_guarded_transport`, which judges each request and keeps one pool per hostname. Applied
+# only where a tenant chose the address: a platform row is in-cluster by design, and a vendor's
+# default URL is the SDK's choice, not a tenant's.
+
+
+def is_guarded_connection(connection: ProviderOverride) -> bool:
+    """Whether this connection's address is a tenant's to choose.
+
+    `funding` is what says whose row it is, derived by the gateway. An unstamped entry reads as
+    `tenant` on the wire model, so a caller that drops the field is guarded, not exempted.
+    """
+    return connection.funding == "tenant" and bool((connection.base_url or "").strip())
+
+
+def guarded_client_key_url(endpoint: str | None) -> str:
+    """The endpoint part of a guarded client's `client_key`.
+
+    Without the marker, a tenant row and a platform row naming one endpoint and one key are one
+    cache entry, and whichever was built first would serve the other.
+    """
+    return f"{(endpoint or '').strip()}|egress-guarded"
+
+
+def _log_blocked(provider: str, decision: EgressDecision) -> None:
+    # The host and the reason, never the URL: an endpoint URL can carry a token in its query.
+    logger.warning(
+        "text.egress.blocked", provider=provider, host=decision.host, reason=decision.reason
+    )
+
+
+def guarded_http_client(
+    provider: str,
+    *,
+    timeout_s: float,
+    family: TransportFamily = TransportFamily.HTTPX,
+    allowed_private_hosts: Sequence[str] | None = None,
+) -> Any:
+    """The client for a tenant endpoint on `(provider, family)`, built from the current policy.
+
+    Memoized like `pooled_http_client`, so reuse survives an unchanged refresh and a policy change
+    produces a new pool. One client may serve many tenants: the guard holds no credential and
+    keeps one pool per hostname, and the SDK client on top is keyed by endpoint and credential.
+    """
+    policy = pool_policy_for(provider)
+    bucket = int(timeout_s)
+    private_hosts = tuple(sorted(allowed_private_hosts or ()))
+    cache_key = (provider, family, private_hosts)
+    with _LOCK:
+        cached = _GUARDED_CLIENTS.get(cache_key)
+        if cached is not None and cached[0] == policy and cached[1] == bucket:
+            return cached[2]
+
+        transport = make_guarded_transport(
+            family.value,
+            private_hosts,
+            _egress_resolver,
+            inner_factory=lambda: _build_transport(provider, policy, family),
+            max_response_bytes=GUARDED_MAX_RESPONSE_BYTES,
+            on_blocked=lambda decision: _log_blocked(provider, decision),
+        )
+        client = _client_over(transport, family, timeout_s)
+        _GUARDED_CLIENTS[cache_key] = (policy, bucket, client)
+        return client
+
+
+def _blocked_in_chain(exc: BaseException) -> EgressBlocked | None:
+    """The refusal behind `exc`, if there is one.
+
+    Needed because the SDKs never let it through as itself: `except Exception` around their send
+    turns it into `APIConnectionError(...) from err`.
+    """
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        if isinstance(current, EgressBlocked):
+            return current
+        seen.add(id(current))
+        current = current.__cause__ or current.__context__
+    return None
+
+
+@contextmanager
+def egress_refusals(provider: str) -> Iterator[None]:
+    """Around an SDK call: a refused tenant endpoint surfaces as `ProviderUnavailableError`.
+
+    That type because the request was never sent, and because `/generate` does not retry it. Its
+    message names the host only. `from None` keeps the SDK's exception, whose `request` holds the
+    full URL, out of whatever renders this one.
+    """
+    try:
+        yield
+    except Exception as exc:
+        blocked = _blocked_in_chain(exc)
+        if blocked is None:
+            raise
+        raise ProviderUnavailableError(str(blocked), provider=provider) from None
 
 
 # ── The Bedrock stream bridge's own threads (B-3) ────────────────────────────

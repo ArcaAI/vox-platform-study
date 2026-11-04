@@ -137,7 +137,10 @@ async def test_auth_required(make_client):
 
 class _Req:
     provider = "lm-studio"
-    provider_overrides = {"lm-studio": ProviderOverride(base_url="http://engine:1234/v1")}
+    # `funding`: a platform engine. A tenant's endpoint is not counted (TASK-1150, below).
+    provider_overrides = {
+        "lm-studio": ProviderOverride(base_url="http://engine:1234/v1", funding="platform")
+    }
 
 
 def _lms(state: str, usage: dict[str, int]):
@@ -159,6 +162,22 @@ def _lms(state: str, usage: dict[str, int]):
 async def test_lmstudio_counts_via_prefill_minus_overhead():
     p = _lms("loaded", {"a": 2, "hello world": 6})  # overhead 1 (BOS)
     assert await p.count_tokens(["hello world"], model="m", request=_Req()) == [5]
+
+
+@pytest.mark.asyncio
+async def test_lmstudio_never_probes_a_tenant_endpoint():
+    class _TenantReq:
+        provider = "lm-studio"
+        provider_overrides = {
+            "lm-studio": ProviderOverride(
+                base_url="https://api.tenant.example.com/v1", funding="tenant"
+            )
+        }
+
+    p = _lms("loaded", {"a": 2})
+    assert await p.count_tokens(["x"], model="m", request=_TenantReq()) is None
+    p._native_models.assert_not_awaited()
+    p._client_at.assert_not_called()
 
 
 @pytest.mark.asyncio

@@ -92,7 +92,20 @@ function makeService(opts: { roles?: string[]; clsTenantId?: string | null; with
   // the gate (which `ai-provider-connection.platform-default-gate.test.ts`
   // owns); pass `entitled: false` to exercise a denial.
   const entitlements = { isFeatureEnabled: vi.fn(async () => opts.entitled ?? true), assertQuantityQuota: vi.fn() };
-  const svc = new AiProviderConnectionService(repo as any, db as any, emitter as any, cls as any, secrets as any, entitlements as any);
+  const svc = new AiProviderConnectionService(
+    repo as any,
+    db as any,
+    emitter as any,
+    cls as any,
+    secrets as any,
+    entitlements as any,
+    undefined,
+    undefined,
+    undefined,
+    // TASK-1150 — a tenant write with a `baseUrl` needs the policy, or it fails closed. The
+    // verdict is not this suite's subject, and the real one would perform DNS.
+    { assertPublicEndpointAllowed: vi.fn(async () => undefined) } as any,
+  );
   return { svc, repo, emitter, cls, secrets, entitlements };
 }
 

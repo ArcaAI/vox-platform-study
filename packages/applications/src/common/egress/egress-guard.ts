@@ -7,7 +7,7 @@
 //
 // This module is the WRITE-TIME half (immediate, accurate admin feedback). The CALL-TIME
 // half — the one that actually protects, because DNS can change long after the row is
-// saved — is `apps/harness/src/harness/tools/egress_guard.py`. The two are independent
+// saved — is `packages/py-runtime-models/src/hope_runtime_models/egress.py`. The two are independent
 // hand-written implementations held together by `tests/fixtures/egress-vectors.json`,
 // which both test suites load. A new rule goes in the fixture first.
 //
@@ -31,6 +31,13 @@
 //     not check" becomes "allowed" — which is why `isBlockedAddress` returns `true` for
 //     junk rather than throwing.
 //
+// TASK-1150 — TWO MODES. `allow_list` is everything above and is what MCP uses. `public_only`
+// has no allow-list, because a tenant's model endpoint (any Azure resource, any self-hosted
+// gateway) cannot be listed in advance: it takes https, no userinfo, and properties (2), (3) and
+// (4) unchanged. `allowedPrivateHosts` (exact hostnames, platform-written) is its one widening,
+// and only to RFC 1918: metadata/link-local, loopback, multicast and 0.0.0.0/8 stay blocked for
+// every host, always. An unknown mode denies rather than falling through to either real mode.
+//
 // EXPLICIT CIDRs, NOT A STDLIB `isPrivate` FLAG. The blocked set below is written out so a
 // reviewer can audit it against RFC 1918/3927/4193/6598 line by line, and because the
 // stdlib notions of "private" differ between Node and Python (Python's `is_private` also
@@ -51,7 +58,22 @@ export type EgressDenyReason =
   /** No address to validate (NXDOMAIN, empty answer, or resolver failure). */
   | 'unresolvable'
   /** At least one resolved address falls in a blocked range. */
-  | 'blocked_address';
+  | 'blocked_address'
+  /** The caller asked for a mode this guard does not implement — fail closed. */
+  | 'unknown_mode';
+
+/** `allow_list` needs the host listed. `public_only` needs it to resolve only to public addresses. */
+export type EgressMode = 'allow_list' | 'public_only';
+
+export interface EgressOptions {
+  /** Absent means `allow_list`, so an existing caller's behaviour cannot change. */
+  mode?: EgressMode;
+  /**
+   * `public_only` only: exact hostnames allowed to resolve to RFC 1918, and to use plain http.
+   * Absent means none; a malformed value denies (`allowlist_unavailable`).
+   */
+  allowedPrivateHosts?: readonly string[] | null;
+}
 
 export interface EgressDecision {
   allowed: boolean;
@@ -287,19 +309,53 @@ function deny(host: string, reason: EgressDenyReason, detail: string): EgressDec
   return { allowed: false, host, reason, detail };
 }
 
+/** The ONLY ranges `allowedPrivateHosts` widens to. */
+const RFC1918_IPV4: ReadonlyArray<readonly [string, number]> = [
+  ['10.0.0.0', 8],
+  ['172.16.0.0', 12],
+  ['192.168.0.0', 16],
+];
+
+/**
+ * A plain dotted-quad in RFC 1918. An IPv6 transition form of one (`::ffff:10.0.0.1`) is NOT:
+ * the widening is for a named private host's real answer, not for an encoding of one.
+ */
+function isRfc1918Address(address: string): boolean {
+  const v4 = parseIPv4(address);
+  return v4 !== null && RFC1918_IPV4.some(([network, prefix]) => inRange(v4, parseIPv4(network)!, prefix));
+}
+
+/** Normalised entries, or `null` when the stored value is not a string[] (which denies). */
+function normalisePrivateHosts(value: unknown): string[] | null {
+  if (value === null || value === undefined) return [];
+  if (!Array.isArray(value) || value.some((entry) => typeof entry !== 'string')) return null;
+  return (value as string[]).map((entry) => entry.trim().toLowerCase()).filter((entry) => entry !== '');
+}
+
 /**
  * Decide whether `rawUrl` may be contacted, and with which addresses.
  *
- * `allowedHosts` comes from the `mcp.egress.allowedHosts` registry key. `null`/`undefined`
- * (the control plane has no opinion) and any malformed stored value DENY — an unreadable
- * security control is never an open one.
+ * In `allow_list` mode `allowedHosts` comes from the `mcp.egress.allowedHosts` registry key.
+ * `null`/`undefined` (the control plane has no opinion) and any malformed stored value DENY —
+ * an unreadable security control is never an open one. In `public_only` mode it is not read.
  */
 export async function evaluateEgress(
   rawUrl: string,
   allowedHosts: readonly string[] | null | undefined,
   resolveHost: HostResolver,
+  options: EgressOptions = {},
 ): Promise<EgressDecision> {
-  if (!Array.isArray(allowedHosts) || allowedHosts.some((entry) => typeof entry !== 'string')) {
+  const mode: string = options.mode ?? 'allow_list';
+  if (mode !== 'allow_list' && mode !== 'public_only') {
+    return deny('', 'unknown_mode', 'The egress policy was asked for a mode it does not implement, so the URL is refused.');
+  }
+  const publicOnly = mode === 'public_only';
+  const privateHosts = publicOnly ? normalisePrivateHosts(options.allowedPrivateHosts) : [];
+  if (privateHosts === null) {
+    return deny('', 'allowlist_unavailable', 'The platform list of approved private hosts is malformed, so the URL is refused.');
+  }
+
+  if (!publicOnly && (!Array.isArray(allowedHosts) || allowedHosts.some((entry) => typeof entry !== 'string'))) {
     return deny(
       '',
       'allowlist_unavailable',
@@ -315,11 +371,21 @@ export async function evaluateEgress(
   }
 
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    return deny('', 'scheme_not_allowed', `Scheme '${url.protocol.replace(':', '')}' is not permitted; use http or https.`);
+    return deny(
+      '',
+      'scheme_not_allowed',
+      `Scheme '${url.protocol.replace(':', '')}' is not permitted; use ${publicOnly ? 'https' : 'http or https'}.`,
+    );
   }
 
   if (url.username !== '' || url.password !== '') {
-    return deny('', 'userinfo_not_allowed', 'Credentials embedded in the URL are not permitted. Use `authRef` (a Vault path) instead.');
+    return deny(
+      '',
+      'userinfo_not_allowed',
+      publicOnly
+        ? 'Credentials embedded in the URL are not permitted.'
+        : 'Credentials embedded in the URL are not permitted. Use `authRef` (a Vault path) instead.',
+    );
   }
 
   // WHATWG lowercases the hostname and normalises numeric IPv4 forms; IPv6 literals
@@ -327,7 +393,12 @@ export async function evaluateEgress(
   const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
   if (host === '') return deny('', 'scheme_not_allowed', 'The URL has no host.');
 
-  if (!hostAllowed(host, allowedHosts)) {
+  const privateHostApproved = privateHosts.includes(host);
+  if (publicOnly) {
+    if (url.protocol !== 'https:' && !privateHostApproved) {
+      return deny(host, 'scheme_not_allowed', `Host '${host}' must use https.`);
+    }
+  } else if (!hostAllowed(host, allowedHosts as readonly string[])) {
     return deny(host, 'host_not_allowed', `Host '${host}' is not on the platform egress allow-list. Ask a platform administrator to add it.`);
   }
 
@@ -348,12 +419,14 @@ export async function evaluateEgress(
   }
 
   // Property (3): ANY blocked address denies the whole URL.
-  const blocked = addresses.filter((address) => isBlockedAddress(address));
+  const blocked = addresses.filter((address) => isBlockedAddress(address) && !(privateHostApproved && isRfc1918Address(address)));
   if (blocked.length > 0) {
     return deny(
       host,
       'blocked_address',
-      `Host '${host}' resolves to an address in a restricted range (private, loopback, link-local/metadata, or multicast). Connectors may only reach external services.`,
+      `Host '${host}' resolves to an address in a restricted range (private, loopback, link-local/metadata, or multicast). ${
+        publicOnly ? 'Endpoints must be publicly reachable.' : 'Connectors may only reach external services.'
+      }`,
     );
   }
 

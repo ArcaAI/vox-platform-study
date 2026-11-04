@@ -17,6 +17,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProviderConnectionProbe } from '../provider-connection-probe';
 
+// TASK-1150 — a tenant target is now judged by resolved address and reached by `pinnedRequest`.
+// Neither is this suite's subject: DNS answers public, and the pinned request is delegated to the
+// `fetch` double each test already stubs, so what these tests assert about a request still holds.
+vi.mock('node:dns/promises', () => ({
+  lookup: vi.fn(async (hostname: string) => [{ address: hostname === 'localhost' ? '127.0.0.1' : '203.0.113.10', family: 4 }]),
+}));
+vi.mock('../../../common/egress/pinned-request', () => ({
+  pinnedRequest: (target: URL, init: RequestInit) => (globalThis.fetch as unknown as (u: URL, i: RequestInit) => Promise<unknown>)(target, init),
+}));
+
 const TENANT = 'tenant-abc';
 const secrets = { decrypt: vi.fn(), supportsTransit: vi.fn(() => true) };
 

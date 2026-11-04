@@ -32,7 +32,14 @@ from text.models.stream import StreamChunk
 from text.models.usage import openai_usage_dict
 from text.providers.base import CredentialPosture, require_model
 from text.providers.clients import CLIENT_CACHE, client_key
-from text.providers.pool import TransportFamily, pooled_http_client
+from text.providers.pool import (
+    TransportFamily,
+    egress_refusals,
+    guarded_client_key_url,
+    guarded_http_client,
+    is_guarded_connection,
+    pooled_http_client,
+)
 
 if TYPE_CHECKING:
     from opentelemetry.trace import Tracer
@@ -118,7 +125,12 @@ class OpenAIProvider:
                 provider=_PROVIDER_NAME,
             )
         secret = override.api_key.get_secret_value()
-        key = client_key(_PROVIDER_NAME, override.base_url, secret)
+        guarded = is_guarded_connection(override)
+        key = client_key(
+            _PROVIDER_NAME,
+            guarded_client_key_url(override.base_url) if guarded else override.base_url,
+            secret,
+        )
         try:
             return CLIENT_CACHE.get_or_create(
                 key,
@@ -126,10 +138,18 @@ class OpenAIProvider:
                     api_key=secret,
                     base_url=override.base_url or None,
                     timeout=float(self._timeout_s),
-                    http_client=pooled_http_client(
-                        _PROVIDER_NAME,
-                        timeout_s=self._timeout_s,
-                        family=TransportFamily.HTTPX2,
+                    http_client=(
+                        guarded_http_client(
+                            _PROVIDER_NAME,
+                            timeout_s=self._timeout_s,
+                            family=TransportFamily.HTTPX2,
+                        )
+                        if guarded
+                        else pooled_http_client(
+                            _PROVIDER_NAME,
+                            timeout_s=self._timeout_s,
+                            family=TransportFamily.HTTPX2,
+                        )
                     ),
                 ),
             )
@@ -229,7 +249,8 @@ class OpenAIProvider:
             self._apply_reasoning(kwargs, request)
 
             start = time.monotonic()
-            response = await self._client_for(request).chat.completions.create(**kwargs)
+            with egress_refusals(_PROVIDER_NAME):
+                response = await self._client_for(request).chat.completions.create(**kwargs)
             total_ms = int((time.monotonic() - start) * 1000)
 
             message = response.choices[0].message
@@ -294,7 +315,8 @@ class OpenAIProvider:
             finish_reason: str | None = None
             usage: dict[str, Any] | None = None
 
-            stream = await self._client_for(request).chat.completions.create(**kwargs)
+            with egress_refusals(_PROVIDER_NAME):
+                stream = await self._client_for(request).chat.completions.create(**kwargs)
             async for chunk in stream:
                 if not chunk.choices:
                     if getattr(chunk, "usage", None):

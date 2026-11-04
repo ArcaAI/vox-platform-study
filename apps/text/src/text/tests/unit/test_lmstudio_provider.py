@@ -275,6 +275,9 @@ class TestOutboundWireToLmStudio:
             GenerateRequest(prompt="hi", model="m", provider="lm-studio"),
             key="not-needed",
             base_url="http://hope-lmstudio:1234/v1",
+            # A platform engine, which is what this row is. A tenant-funded one now goes through
+            # the egress guard (TASK-1150) instead of the shared client patched above.
+            funding="platform",
         )
 
         await provider.generate(request)

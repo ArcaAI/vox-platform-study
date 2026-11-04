@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { AiProviderConnectionEntity, SYSTEM_TENANT_ID } from '@arcaai/domains';
+import { evaluateEgress, resolveHostAddresses } from '../../common/egress';
+import { pinnedRequest } from '../../common/egress/pinned-request';
 import { SecretsService } from '../baseServices/_meta/secrets/SecretsService';
 import { decryptSecretField } from '../baseServices/_meta/secrets/secret-field.util';
 import { AiProviderConnectionService } from './ai-provider-connection.service';
@@ -8,9 +10,6 @@ import { TestProviderConnectionRequest, TestProviderConnectionResponse } from '.
 
 /** Probe timeout — generous enough for a slow link, short enough for a synchronous admin click. */
 export const TEST_CONNECTION_TIMEOUT_MS = 5_000;
-
-/** Loopback / RFC1918 / link-local hostnames a tenant-supplied probe target may not resolve to literally. */
-const PRIVATE_HOST_PATTERN = /^(127\.|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|169\.254\.|0\.0\.0\.0$|\[?::1]?$|localhost$)/i;
 
 /** The fully-resolved inputs one probe runs against. */
 interface ProbeTarget {
@@ -32,6 +31,25 @@ interface ProbeTarget {
 }
 
 type ProbeOutcome = Omit<TestProviderConnectionResponse, 'source'>;
+
+/** A probe target that passed the guard, and how it may be reached. */
+interface ProbeEndpoint {
+  url: URL;
+  /** A tenant target: the validated addresses, and the only ones it may connect to. `null` for SYSTEM. */
+  addresses: readonly string[] | null;
+}
+
+interface ProbeRequest {
+  method?: string;
+  headers?: Record<string, string>;
+}
+
+/** The part of a response the probes read. A test double need not be a full `Response`. */
+interface ProbeResponse {
+  ok: boolean;
+  status: number;
+  json?: () => Promise<unknown>;
+}
 
 /**
  * TASK-890 §3.7 — the vendor's own model list, kept instead of discarded.
@@ -73,11 +91,11 @@ async function readJson(response: { json?: () => Promise<unknown> }): Promise<un
  *     HuggingFace `whoami`); a REACHABILITY smoke test where it does not
  *     (Sarvam, Azure Foundry, self-host engines with no auth) — the response
  *     says which, so the console never over-claims.
- *   - SSRF guard on every tenant-supplied URL: https only, no loopback /
- *     private / link-local literal host. Self-host engines (`lm-studio`,
- *     `vllm`, `llama-cpp`, `ollama`, `built-in`) are SYSTEM-only rows whose
- *     endpoints ARE in-cluster, so the guard is relaxed to "valid http(s)
- *     URL" for the SYSTEM tenant only.
+ *   - SSRF guard on every tenant target (TASK-1150): `public_only`, which checks the
+ *     RESOLVED addresses, connects only to those addresses, and fails the probe on a
+ *     redirect. Self-host engines (`lm-studio`, `vllm`, `llama-cpp`, `ollama`,
+ *     `built-in`) are SYSTEM-only rows whose endpoints ARE in-cluster, so the guard
+ *     is relaxed to "valid http(s) URL" for the SYSTEM tenant only.
  *
  * OD-1 note: a metadata probe from the gateway does not move INFERENCE into
  * NestJS — the vendor's inference calls stay in the Python services with
@@ -328,13 +346,11 @@ export class ProviderConnectionProbe {
     collect = false,
   ): Promise<ProbeOutcome> {
     if (!t.apiKey) return this.noKey(keyLabel);
-    const base = this.assertProbeUrl(t.baseUrl ?? defaultBase, 'baseUrl', tenantId);
+    const endpoint = await this.assertProbeUrl(t.baseUrl ?? defaultBase, 'baseUrl', tenantId);
+    const base = endpoint.url;
     const target = new URL(`${base.origin}${base.pathname.replace(/\/$/, '')}${path}`);
     try {
-      const response = await fetch(target, {
-        headers: { Authorization: `Bearer ${t.apiKey}` },
-        signal: AbortSignal.timeout(TEST_CONNECTION_TIMEOUT_MS),
-      });
+      const response = await this.send(endpoint, target, { headers: { Authorization: `Bearer ${t.apiKey}` } });
       if (response.ok) {
         const discoveredModels = collect ? discoveredIdsOf(await readJson(response)) : undefined;
         return { ok: true, message: `Connected — ${keyLabel} accepted`, probe: 'auth', ...(discoveredModels ? { discoveredModels } : {}) };
@@ -348,12 +364,12 @@ export class ProviderConnectionProbe {
 
   private async probeAnthropic(t: ProbeTarget, tenantId: string): Promise<ProbeOutcome> {
     if (!t.apiKey) return this.noKey('key');
-    const base = this.assertProbeUrl(t.baseUrl ?? 'https://api.anthropic.com', 'baseUrl', tenantId);
+    const endpoint = await this.assertProbeUrl(t.baseUrl ?? 'https://api.anthropic.com', 'baseUrl', tenantId);
+    const base = endpoint.url;
     const target = new URL(`${base.origin}${base.pathname.replace(/\/$/, '')}/v1/models`);
     try {
-      const response = await fetch(target, {
+      const response = await this.send(endpoint, target, {
         headers: { 'x-api-key': t.apiKey, 'anthropic-version': t.apiVersion ?? '2023-06-01' },
-        signal: AbortSignal.timeout(TEST_CONNECTION_TIMEOUT_MS),
       });
       if (response.ok) {
         const discoveredModels = discoveredIdsOf(await readJson(response));
@@ -370,11 +386,11 @@ export class ProviderConnectionProbe {
   private async probeAzureOpenAi(t: ProbeTarget, tenantId: string): Promise<ProbeOutcome> {
     if (!t.apiKey) return this.noKey('key');
     if (!t.baseUrl) throw new BadRequestException('Provide `baseUrl` (the Azure OpenAI resource endpoint) to test');
-    const base = this.assertProbeUrl(t.baseUrl, 'baseUrl', tenantId);
+    const endpoint = await this.assertProbeUrl(t.baseUrl, 'baseUrl', tenantId);
     const apiVersion = t.apiVersion ?? '2024-10-21';
-    const target = new URL(`${base.origin}/openai/deployments?api-version=${encodeURIComponent(apiVersion)}`);
+    const target = new URL(`${endpoint.url.origin}/openai/deployments?api-version=${encodeURIComponent(apiVersion)}`);
     try {
-      const response = await fetch(target, { headers: { 'api-key': t.apiKey }, signal: AbortSignal.timeout(TEST_CONNECTION_TIMEOUT_MS) });
+      const response = await this.send(endpoint, target, { headers: { 'api-key': t.apiKey } });
       if (response.status === 401 || response.status === 403) return { ok: false, message: 'Rejected — invalid key', probe: 'auth' };
       if (!response.ok) return { ok: false, message: `Provider responded ${response.status}`, probe: 'auth' };
       // ONE read of the body, used for both jobs: validating the configured
@@ -401,12 +417,11 @@ export class ProviderConnectionProbe {
       if (!/^[a-z0-9-]+$/i.test(t.region)) {
         throw new BadRequestException('region must be a simple region slug (e.g. eastus)');
       }
-      const target = `https://${t.region}.api.cognitive.microsoft.com/sts/v1.0/issuetoken`;
+      const endpoint = await this.assertProbeUrl(`https://${t.region}.api.cognitive.microsoft.com/sts/v1.0/issuetoken`, 'region', tenantId);
       try {
-        const response = await fetch(target, {
+        const response = await this.send(endpoint, endpoint.url, {
           method: 'POST',
           headers: { 'Ocp-Apim-Subscription-Key': t.apiKey, 'Content-Length': '0' },
-          signal: AbortSignal.timeout(TEST_CONNECTION_TIMEOUT_MS),
         });
         if (response.ok) return { ok: true, message: 'Connected — subscription key accepted', probe: 'auth' };
         if (response.status === 401 || response.status === 403)
@@ -430,13 +445,11 @@ export class ProviderConnectionProbe {
 
   private async probeQdrant(t: ProbeTarget, tenantId: string): Promise<ProbeOutcome> {
     if (!t.baseUrl) throw new BadRequestException('Provide `baseUrl` (the Qdrant endpoint) to test');
-    const base = this.assertProbeUrl(t.baseUrl, 'baseUrl', tenantId);
+    const endpoint = await this.assertProbeUrl(t.baseUrl, 'baseUrl', tenantId);
+    const base = endpoint.url;
     const target = new URL(`${base.origin}${base.pathname.replace(/\/$/, '')}/collections`);
     try {
-      const response = await fetch(target, {
-        headers: t.apiKey ? { 'api-key': t.apiKey } : {},
-        signal: AbortSignal.timeout(TEST_CONNECTION_TIMEOUT_MS),
-      });
+      const response = await this.send(endpoint, target, { headers: t.apiKey ? { 'api-key': t.apiKey } : {} });
       if (response.ok) return { ok: true, message: t.apiKey ? 'Connected — key accepted' : 'Connected (no key)', probe: 'auth' };
       if (response.status === 401 || response.status === 403) return { ok: false, message: 'Rejected — invalid key', probe: 'auth' };
       return { ok: false, message: `Provider responded ${response.status}`, probe: 'auth' };
@@ -455,9 +468,9 @@ export class ProviderConnectionProbe {
   ): Promise<ProbeOutcome> {
     const raw = t.baseUrl ?? defaultBase;
     if (!raw) throw new BadRequestException('Provide `baseUrl` to test this provider');
-    const url = this.assertProbeUrl(raw, 'baseUrl', tenantId);
+    const endpoint = await this.assertProbeUrl(raw, 'baseUrl', tenantId);
     try {
-      const response = await fetch(url, { method: 'HEAD', headers, signal: AbortSignal.timeout(TEST_CONNECTION_TIMEOUT_MS) });
+      const response = await this.send(endpoint, endpoint.url, { method: 'HEAD', headers });
       if (response.status >= 500) return { ok: false, message: `Provider responded ${response.status}`, probe: 'reachability' };
       return { ok: true, message: okMessage, probe: 'reachability' };
     } catch (error) {
@@ -468,12 +481,12 @@ export class ProviderConnectionProbe {
   // ───────────────────────────── guards ─────────────────────────────
 
   /**
-   * SSRF guard for a tenant-supplied probe target: https only, and the hostname
-   * may not be a loopback/private/link-local literal. The SYSTEM tenant's
-   * self-host endpoints ARE in-cluster, so for SYSTEM the guard relaxes to "a
-   * valid http(s) URL" — a super admin probing platform infrastructure.
+   * SSRF guard for a probe target. A tenant's goes through `public_only`, the same evaluation a
+   * save and an inference call get, and the addresses it validated are the only ones the probe
+   * may connect to. The SYSTEM tenant's self-host endpoints ARE in-cluster, so for SYSTEM the
+   * guard relaxes to "a valid http(s) URL" — a super admin probing platform infrastructure.
    */
-  private assertProbeUrl(raw: string, fieldLabel: string, tenantId: string): URL {
+  private async assertProbeUrl(raw: string, fieldLabel: string, tenantId: string): Promise<ProbeEndpoint> {
     let url: URL;
     try {
       url = new URL(raw);
@@ -482,11 +495,27 @@ export class ProviderConnectionProbe {
     }
     if (tenantId === SYSTEM_TENANT_ID) {
       if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new BadRequestException(`${fieldLabel} must use http or https`);
-      return url;
+      return { url, addresses: null };
     }
-    if (url.protocol !== 'https:') throw new BadRequestException(`${fieldLabel} must use https`);
-    if (PRIVATE_HOST_PATTERN.test(url.hostname)) throw new BadRequestException(`${fieldLabel} may not target a private/loopback address`);
-    return url;
+    const decision = await evaluateEgress(raw, null, resolveHostAddresses, { mode: 'public_only' });
+    if (!decision.allowed) throw new BadRequestException(`${fieldLabel} is not permitted. ${decision.detail}`);
+    return { url, addresses: decision.pinned ?? [] };
+  }
+
+  /**
+   * One probe request. A tenant's reaches only the validated addresses, and a redirect fails the
+   * probe: thrown so that every probe's own `catch` reports it, because a probe that reads only
+   * the status would otherwise call a 302 "reachable". A SYSTEM request is plain `fetch`, as before.
+   */
+  private async send(endpoint: ProbeEndpoint, target: URL, init: ProbeRequest): Promise<ProbeResponse> {
+    if (endpoint.addresses === null) {
+      return fetch(target, { ...init, signal: AbortSignal.timeout(TEST_CONNECTION_TIMEOUT_MS) });
+    }
+    const response = await pinnedRequest(target, { ...init, timeoutMs: TEST_CONNECTION_TIMEOUT_MS }, endpoint.addresses);
+    if (response.status >= 300 && response.status < 400) {
+      throw new Error(`the endpoint answered with a redirect (${response.status}), which is not followed`);
+    }
+    return response;
   }
 
   private noKey(label: string): ProbeOutcome {
