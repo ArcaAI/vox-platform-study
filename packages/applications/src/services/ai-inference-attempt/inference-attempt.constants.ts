@@ -13,6 +13,7 @@ export const INFERENCE_ATTEMPT_MAX_BATCH = 100;
 export const INFERENCE_COMPUTE_SOURCES = ['measured', 'apportioned', 'unavailable'] as const;
 export type InferenceComputeSource = (typeof INFERENCE_COMPUTE_SOURCES)[number];
 export const INFERENCE_COMPUTE_UNAVAILABLE: InferenceComputeSource = 'unavailable';
+export const INFERENCE_COMPUTE_APPORTIONED: InferenceComputeSource = 'apportioned';
 
 /** The chain position of a candidate (C-5). */
 export const INFERENCE_CANDIDATE_KINDS = ['primary', 'fallback-agent', 'fallback-model', 'tenant-default', 'platform-default'] as const;
@@ -39,7 +40,13 @@ export const INFERENCE_SPAN_ID_PATTERN = '^[0-9a-f]{16}$';
 /** Upper bound of a Postgres `integer` column. */
 export const INFERENCE_INT_MAX = 2_147_483_647;
 
-/** Every field a row may carry, in schema order. Anything else is refused. */
+/**
+ * Wire labels kept in the row's `_metadata` rather than a column. Booleans only, for the same reason
+ * the wire refuses a free-form `metaData`: nothing here can hold clinical content (AC-30).
+ */
+export const INFERENCE_ATTEMPT_METADATA_FIELDS = ['usageEstimated'] as const;
+
+/** Every column a row may carry, in schema order. Anything else but a metadata label is refused. */
 export const INFERENCE_ATTEMPT_FIELDS = [
   'idempotencyKey',
   'requestId',

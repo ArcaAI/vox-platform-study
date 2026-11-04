@@ -5,10 +5,10 @@ what THIS attempt added rather than the loop's running total. ``begin`` opens an
 ``finish`` closes it, and a second ``finish`` is a no-op: a stream's generator and its producer may
 both see the end of one attempt.
 
-Compute stays ``unavailable`` on every row (OD-13, `enums.prisma:605-609`). This service is stateless
-per call and is never told which device an engine runs on: the gateway supplies that
-(`usageLedger/compute-device.resolver.ts`). Without a device, occupancy cannot honestly be called
-CPU or GPU seconds, and ``total_ms`` already records it.
+Compute leaves here ``unavailable`` on every row (OD-13, `enums.prisma:605-609`). This service is
+stateless per call and is never told which device an engine runs on: the gateway knows
+(`usageLedger/compute-device.resolver.ts`) and labels a platform engine's row from ``total_ms`` at
+ingest (`ai-inference-attempt.service.ts`). A tenant endpoint or cloud vendor stays ``unavailable``.
 """
 
 from __future__ import annotations

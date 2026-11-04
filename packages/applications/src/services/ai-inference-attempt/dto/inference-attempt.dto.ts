@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsEnum, IsIn, IsInt, IsISO8601, IsNumber, IsOptional, IsString, Matches, Max, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsISO8601, IsNumber, IsOptional, IsString, Matches, Max, Min, ValidateNested } from 'class-validator';
 import { AiDeploymentKind } from '@arcaai/domains';
 
 import { MAX_CURSOR_LIMIT } from '../../../common/cursorPagination';
@@ -231,6 +231,11 @@ export class InferenceAttemptItemRequest {
   @IsString()
   @Matches(pattern(INFERENCE_SPAN_ID_PATTERN))
   spanId?: string | null;
+
+  @ApiPropertyOptional({ description: 'The token counts are an estimate: the engine reported no usage. Kept in the row metadata.' })
+  @IsOptional()
+  @IsBoolean()
+  usageEstimated?: boolean | null;
 }
 
 /** The body of `POST internal/inference-attempts`. The tenant is the `X-Tenant-Id` header, never the body. */
@@ -417,6 +422,9 @@ export class AiInferenceAttemptResponse {
 
   @ApiPropertyOptional({ description: 'The W3C span id.', nullable: true })
   spanId!: string | null;
+
+  @ApiProperty({ description: 'The token counts are an estimate: the engine reported no usage.' })
+  usageEstimated!: boolean;
 }
 
 export class AiInferenceAttemptPageResponse {

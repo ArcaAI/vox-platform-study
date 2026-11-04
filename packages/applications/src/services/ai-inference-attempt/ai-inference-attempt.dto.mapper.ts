@@ -43,6 +43,7 @@ export class AiInferenceAttemptDtoMapper {
       memorySource: entity.memorySource ?? null,
       traceId: entity.traceId ?? null,
       spanId: entity.spanId ?? null,
+      usageEstimated: (entity.metaData as { usageEstimated?: unknown } | null | undefined)?.usageEstimated === true,
     };
   }
 }
