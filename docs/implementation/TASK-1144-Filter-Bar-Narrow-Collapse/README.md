@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Review (implemented on the worktree branch, not merged) |
+| Status | Completed |
 | Type | bugfix |
 | Tier | Standard: `apps/admin-console` only, no risk flag |
-| Branch | worktree branch `agent/modest-cohen-ad7368`, based on `dev-2.3` at `a22daa8c0` |
+| Branch | `dev-2.3`, merged from worktree branch `agent/modest-cohen-ad7368` in `2dd317d9d` |
 | Source | TASK-1142 Findings: `/workflow-runs` at 320x640 |
 | Follows | TASK-1142 |
 
@@ -127,3 +127,4 @@ Before the fix at 320x640, the footer's top edge was at 644px, below the 640px v
 
 - 2026-11-04: Ticket opened with audit and plan.
 - 2026-11-04: Implemented and verified on the worktree branch. `/workflow-runs` is back in `responsive.spec.ts`. The heights in Current State came from the scratch model; the live table above confirms the 316px figure.
+- 2026-11-04: Merged into `dev-2.3` on the owner's instruction (`2dd317d9d`, not pushed). Post-merge gates in `apps/admin-console`: 723 test files and 6428 tests passed; typecheck, lint and build clean. `responsive.spec.ts` was not rerun after the merge; the four commits it picked up do not touch these files.
