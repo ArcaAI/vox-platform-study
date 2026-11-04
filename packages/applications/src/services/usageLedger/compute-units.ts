@@ -149,7 +149,7 @@ const SECOND_DECIMALS = 3;
  * would let the second emission inherit the first's rows).
  */
 export function appendComputeAndByteUnits(batch: UsageEventBatchInput, measurements: ComputeAndByteMeasurements): ComputeAugmentedBatch {
-  const computeUnit = buildComputeUnit(batch, measurements);
+  const computeUnit = buildComputeUnit(batch.common.deployment, measurements);
   const byteUnits = buildByteUnits(measurements);
 
   // Rule 3 — does the compute row's basis differ from the batch it belongs to?
@@ -178,11 +178,11 @@ export function appendComputeAndByteUnits(batch: UsageEventBatchInput, measureme
 }
 
 /** The one compute row, or `null` when nothing priceable was measured (rules 1 + 2). */
-function buildComputeUnit(batch: UsageEventBatchInput, measurements: ComputeAndByteMeasurements): UsageUnitInput | null {
+export function buildComputeUnit(deployment: AiDeploymentKind, measurements: ComputeAndByteMeasurements): UsageUnitInput | null {
   const quantity = occupancySeconds(measurements);
   if (quantity === null) return null;
 
-  const device = resolveDevice(batch.common.deployment, measurements.device);
+  const device = resolveDevice(deployment, measurements.device);
   if (device === null) return null;
 
   return {
