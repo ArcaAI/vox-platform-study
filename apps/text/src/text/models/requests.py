@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Annotated, Any, Literal
 
 from pydantic import (
@@ -90,7 +91,8 @@ class ProviderOverride(BaseModel):
     # This plane does NOT re-key `provider_overrides` by connection: the fallback chain
     # is walked by the GATEWAY, one request per candidate, so a request carries at most
     # one candidate per provider and there is nothing to disambiguate. These are
-    # attribution metadata only — every adapter ignores them.
+    # attribution metadata to every adapter. TASK-1150: `connection_id` also keys a tenant-funded
+    # connection's own limiters (`services/connection_limiters.py`).
     #
     # Non-secret, so deliberately NOT SecretStr: the attribution must survive
     # `model_dump()`, exactly like `funding`.
@@ -103,6 +105,29 @@ class ProviderOverride(BaseModel):
     # non-Bedrock provider.
     guardrail_id: str | None = None
     guardrail_version: str | None = None
+    # TASK-1150 — the hostnames a platform admin approved for this tenant despite resolving to a
+    # private address (`inference.egress.allowedPrivateHosts`). One string, separated by commas or
+    # whitespace, because that is the form every service's override shares (the TTS entry is
+    # `dict[str, str]`). Read it through `allowed_private_hosts`. Absent means none.
+    egress_allowed_private_hosts: str | None = None
+    # `AiProviderConnection.maxConcurrent`, which the gateway has always sent. Read only for a
+    # tenant-funded connection, whose limiters are its own (`services/connection_limiters.py`).
+    max_concurrent: int | None = None
+
+    @property
+    def allowed_private_hosts(self) -> list[str]:
+        """`egress_allowed_private_hosts` as the hostnames the guarded client takes."""
+        return [
+            host for host in re.split(r"[,\s]+", self.egress_allowed_private_hosts or "") if host
+        ]
+
+    @field_validator("max_concurrent", mode="before")
+    @classmethod
+    def _nonsense_max_concurrent_is_no_opinion(cls, value: object) -> object:
+        """The floor applies instead. A limit must not be able to fail a generation."""
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            return None
+        return value
 
     @field_validator("funding", mode="before")
     @classmethod

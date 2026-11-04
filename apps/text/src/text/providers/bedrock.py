@@ -170,7 +170,12 @@ def _bearer_client(
         boto3.Session(botocore_session=session).client(
             service,
             region_name=region,
-            config=BotocoreConfig(signature_version="bearer"),
+            # TASK-1150 OD-16: botocore's own default is up to 5 attempts, and `/generate` is the
+            # one retry layer.
+            config=BotocoreConfig(
+                signature_version="bearer",
+                retries={"total_max_attempts": 1, "mode": "standard"},
+            ),
         )
     )
 

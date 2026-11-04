@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from hope_runtime_models.egress import EgressBlocked
+
 # A stdlib-only leaf module: the frozen notice vocabulary (TASK-1050).
 from text.services.guardrail_notices import (
     EGRESS_REDACTION_UNAVAILABLE,
@@ -35,6 +37,30 @@ class ProviderUnavailableError(ProviderError):
     Mapped to 503, unlike the plain ``ProviderError`` (502: the engine WAS reached and
     answered badly) — here the request was never sent to it.
     """
+
+
+class EgressRefusedError(ProviderUnavailableError):
+    """A tenant endpoint refused by the egress guard, before anything was sent.
+
+    Says nothing about the provider's health, so it counts against no breaker. Its message names
+    the host only (`providers/pool.egress_refusals`).
+    """
+
+
+def egress_block_in_chain(exc: BaseException) -> EgressBlocked | None:
+    """The guard's refusal behind `exc`, if there is one.
+
+    Needed because the SDKs never let it through as itself: `except Exception` around their send
+    turns it into `APIConnectionError(...) from err`.
+    """
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        if isinstance(current, EgressBlocked):
+            return current
+        seen.add(id(current))
+        current = current.__cause__ or current.__context__
+    return None
 
 
 class ReasoningBudgetExhaustedError(ProviderError):

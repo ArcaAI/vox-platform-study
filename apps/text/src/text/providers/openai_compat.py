@@ -20,7 +20,7 @@ from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import structlog
-from openai import APIConnectionError, APIError, APITimeoutError, AsyncOpenAI
+from openai import APIConnectionError, APIError, APITimeoutError, AsyncOpenAI, Omit
 
 from text.core.connection import require_connection
 from text.core.defaults import penalty_kwargs, resolve_request_defaults
@@ -50,6 +50,9 @@ if TYPE_CHECKING:
     from opentelemetry.trace import Tracer
 
 logger = structlog.get_logger(__name__)
+
+
+_NO_PLATFORM_ACCOUNT_HEADERS = {"OpenAI-Organization": Omit(), "OpenAI-Project": Omit()}
 
 
 def _get_tracer() -> Tracer:
@@ -128,7 +131,14 @@ class OpenAICompatProvider:
         """
         return self._last_base_url
 
-    def _client_at(self, base_url: str, api_key: str = "", *, guarded: bool = False) -> AsyncOpenAI:
+    def _client_at(
+        self,
+        base_url: str,
+        api_key: str = "",
+        *,
+        guarded: bool = False,
+        allowed_private_hosts: list[str] | None = None,
+    ) -> AsyncOpenAI:
         """The ONE place this adapter builds a client, and it takes its endpoint
         as an ARGUMENT.
 
@@ -151,11 +161,13 @@ class OpenAICompatProvider:
 
         `guarded` (TASK-1150) is for an endpoint a tenant chose. It is decided by the caller that
         has the connection, and defaults off because the other callers are the admin probes,
-        which reach platform engines.
+        which reach platform engines. `allowed_private_hosts` only means anything with it.
+
+        `max_retries=0` (TASK-1150 OD-16): `/generate` is the one retry layer.
         """
         key = client_key(
             self._provider_name,
-            guarded_client_key_url(base_url) if guarded else base_url,
+            guarded_client_key_url(base_url, allowed_private_hosts) if guarded else base_url,
             api_key,
         )
         return CLIENT_CACHE.get_or_create(
@@ -164,11 +176,16 @@ class OpenAICompatProvider:
                 api_key=api_key or "not-needed",
                 base_url=base_url,
                 timeout=float(self._timeout_s),
+                max_retries=0,
+                # The SDK fills these from the platform's `OPENAI_*` env when they are not given.
+                # They describe the platform's account, so a tenant's endpoint never gets them.
+                default_headers=_NO_PLATFORM_ACCOUNT_HEADERS if guarded else None,
                 http_client=(
                     guarded_http_client(
                         self._provider_name,
                         timeout_s=self._timeout_s,
                         family=TransportFamily.HTTPX2,
+                        allowed_private_hosts=allowed_private_hosts,
                     )
                     if guarded
                     else pooled_http_client(
@@ -220,7 +237,12 @@ class OpenAICompatProvider:
         # the probes dial the memo with no guard, on nobody's request.
         if not guarded:
             self._last_base_url = base_url
-        return self._client_at(base_url, connection.api_key.get_secret_value(), guarded=guarded)
+        return self._client_at(
+            base_url,
+            connection.api_key.get_secret_value(),
+            guarded=guarded,
+            allowed_private_hosts=connection.allowed_private_hosts,
+        )
 
     def apply_retention(self, retention: dict[str, int]) -> None:
         """Adopt the control-plane idle-retention TTL.

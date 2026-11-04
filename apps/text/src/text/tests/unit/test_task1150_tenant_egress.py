@@ -134,11 +134,6 @@ class _Wire:
 
 @pytest.fixture
 def wire(monkeypatch: pytest.MonkeyPatch) -> _Wire:
-    # The SDKs' own retries are switched off by a later lane; their sleep must not slow this suite.
-    async def no_sleep(*_a: Any, **_k: Any) -> None:
-        return None
-
-    monkeypatch.setattr("anyio.sleep", no_sleep)
     return _Wire(monkeypatch)
 
 

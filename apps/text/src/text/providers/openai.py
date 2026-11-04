@@ -128,7 +128,11 @@ class OpenAIProvider:
         guarded = is_guarded_connection(override)
         key = client_key(
             _PROVIDER_NAME,
-            guarded_client_key_url(override.base_url) if guarded else override.base_url,
+            (
+                guarded_client_key_url(override.base_url, override.allowed_private_hosts)
+                if guarded
+                else override.base_url
+            ),
             secret,
         )
         try:
@@ -138,11 +142,13 @@ class OpenAIProvider:
                     api_key=secret,
                     base_url=override.base_url or None,
                     timeout=float(self._timeout_s),
+                    max_retries=0,  # TASK-1150 OD-16: `/generate` is the one retry layer.
                     http_client=(
                         guarded_http_client(
                             _PROVIDER_NAME,
                             timeout_s=self._timeout_s,
                             family=TransportFamily.HTTPX2,
+                            allowed_private_hosts=override.allowed_private_hosts,
                         )
                         if guarded
                         else pooled_http_client(

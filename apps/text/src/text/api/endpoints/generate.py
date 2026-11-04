@@ -16,6 +16,7 @@ from opentelemetry import trace
 from sse_starlette.sse import EventSourceResponse
 
 from text.core.config import Settings
+from text.core.connection import resolve_connection
 from text.core.dependencies import (
     get_app_state,
     get_circuit_breakers,
@@ -37,6 +38,7 @@ from text.core.dependencies import (
 from text.core.exceptions import (
     CircuitOpenError,
     ConcurrencyLimitError,
+    EgressRefusedError,
     ProviderCredentialsError,
     ProviderUnavailableError,
     QueueTimeoutError,
@@ -97,6 +99,7 @@ from text.models.usage import (
 )
 from text.providers.base import ProviderNotFoundError, ProviderRegistry
 from text.services.circuit_breaker import CircuitBreaker
+from text.services.connection_limiters import limiters_for
 from text.services.egress import (
     governed_directive_digest,
     prepare_egress,
@@ -126,6 +129,7 @@ from text.services.retry_handler import (
     RATE_LIMITED_ERROR_TYPE,
     calculate_backoff,
     counts_against_provider_health,
+    is_egress_refusal,
     is_provider_invalid_request,
     is_provider_rate_limited,
     provider_error_code_from,
@@ -311,7 +315,7 @@ def _classify_provider_failure(exc: BaseException) -> str:
     Two copies of a three-way rule is how one of them ends up a branch behind
     the other.
     """
-    if isinstance(exc, ProviderUnavailableError):
+    if isinstance(exc, ProviderUnavailableError) or is_egress_refusal(exc):
         return PROVIDER_UNAVAILABLE_ERROR_TYPE
     if isinstance(exc, ReasoningBudgetExhaustedError):
         # TASK-1069 R-1 — the adapter already made its one raised-cap retry; a re-POST
@@ -504,8 +508,29 @@ async def generate(
             detail="Field 'model' is required: Text has no default model.",
         )
 
-    rate_limiter = rate_limiters.get(request_body.provider)
-    queue = provider_queues.get(request_body.provider)
+    # TASK-1150 AC-18 — a tenant connection has its own set, so one dead endpoint blocks nobody
+    # else. Everything else keeps the provider-named objects. A tenant set writes neither gauge
+    # below: they are labelled by provider, and one tenant's endpoint is not the provider's state.
+    limiters = limiters_for(
+        app_state,
+        request_body.provider,
+        resolve_connection(request_body),
+        rate_limiters=rate_limiters,
+        queues=provider_queues,
+        breakers=circuit_breakers,
+        semaphores=provider_semaphores,
+    )
+
+    def _publish_queue_size() -> None:
+        if queue is not None and not limiters.tenant_scoped:
+            QUEUE_SIZE.labels(provider=request_body.provider).set(queue.size)
+
+    def _publish_breaker_state() -> None:
+        if cb is not None and not limiters.tenant_scoped:
+            _update_cb_metric(request_body.provider, cb)
+
+    rate_limiter = limiters.rate_limiter
+    queue = limiters.queue
     if rate_limiter:
         estimated = estimate_tokens(request_body.prompt)
         if not rate_limiter.can_proceed(estimated):
@@ -516,7 +541,7 @@ async def generate(
                     await queue.enqueue(
                         priority=0, future=future, request_id=ctx.get("requestId", "unknown")
                     )
-                    QUEUE_SIZE.labels(provider=request_body.provider).set(queue.size)
+                    _publish_queue_size()
                     await asyncio.wait_for(
                         future,
                         timeout=lane_budget(
@@ -526,9 +551,9 @@ async def generate(
                     QUEUE_WAIT_TIME.labels(provider=request_body.provider).observe(
                         time.monotonic() - queue_start
                     )
-                    QUEUE_SIZE.labels(provider=request_body.provider).set(queue.size)
+                    _publish_queue_size()
                 except TimeoutError:
-                    QUEUE_SIZE.labels(provider=request_body.provider).set(queue.size)
+                    _publish_queue_size()
                     RATE_LIMIT_REJECTIONS.labels(provider=request_body.provider).inc()
                     raise QueueTimeoutError(
                         "Request queued but timed out waiting for capacity",
@@ -549,9 +574,9 @@ async def generate(
                 )
         rate_limiter.record_request(estimated)
 
-    cb = circuit_breakers.get(request_body.provider)
+    cb = limiters.breaker
     if cb and not cb.allow_request():
-        _update_cb_metric(request_body.provider, cb)
+        _publish_breaker_state()
         raise CircuitOpenError(
             "Service temporarily unavailable (circuit open)",
             provider=request_body.provider,
@@ -609,6 +634,7 @@ async def generate(
                     model=model,
                     shutdown_manager=shutdown_manager,
                     circuit_breakers=circuit_breakers,
+                    connection_breaker=cb if limiters.tenant_scoped else None,
                     generation_audit=generation_audit,
                     tenant_id=x_tenant_id,
                     request_id=ctx.get("requestId", "unknown"),
@@ -659,8 +685,14 @@ async def generate(
     # is held it borrows an idle user-lane permit (ahead of queued user work) and waits
     # `lmStudio.serving.liveLaneQueueTimeoutSeconds` for either. Any other marker, no
     # marker, or any other provider stays on the provider's user-lane semaphore.
-    is_live = _is_live_lane(x_hope_lane) and request_body.provider == LM_STUDIO_PROVIDER
-    user_semaphore = provider_semaphores.get(request_body.provider)
+    # TASK-1150: those lanes and the KV ledger below size the PLATFORM's LM Studio. A tenant-funded
+    # connection is someone else's engine, and has only its own semaphore.
+    is_live = (
+        _is_live_lane(x_hope_lane)
+        and request_body.provider == LM_STUDIO_PROVIDER
+        and not limiters.tenant_scoped
+    )
+    user_semaphore = limiters.semaphore
     live_semaphore = live_lane_semaphore(app_state) if is_live else None
     #: The semaphore the CURRENT permit came from — a live generation may hold a borrowed
     #: user-lane permit, and a retry re-admits it from the live lane first.
@@ -679,7 +711,9 @@ async def generate(
     # pool's finalize budget: a call that would overflow QUEUES instead of failing every call.
     kv_ledger = (
         finalize_kv_ledger(app_state)
-        if request_body.provider == LM_STUDIO_PROVIDER and live_semaphore is None
+        if request_body.provider == LM_STUDIO_PROVIDER
+        and live_semaphore is None
+        and not limiters.tenant_scoped
         else None
     )
     kv_cost = (
@@ -775,7 +809,7 @@ async def generate(
                     )
                     if cb:
                         cb.record_success()
-                        _update_cb_metric(request_body.provider, cb)
+                        _publish_breaker_state()
                     last_exc = None
                     break
                 except TimeoutError as exc:
@@ -1144,13 +1178,20 @@ async def generate(
         ).inc()
         GENERATION_TOTAL.labels(provider=request_body.provider, model=model, status="failed").inc()
         raise
-    except ProviderUnavailableError:
+    except ProviderUnavailableError as unavailable:
         # TASK-1055 — the engine could not LOAD the model (LM Studio agent `ensure`
         # LOAD_FAILED). A model/capacity fact, not provider ill-health: no breaker
         # failure, no generic 502. Re-raise so the shared handler answers 503 with
-        # the cause (`_STATUS_MAP`).
+        # the cause (`_STATUS_MAP`). TASK-1150 — likewise a refused tenant endpoint,
+        # whose message names only the host.
         await task_manager.update_task(
-            task.task_id, status=TaskStatus.FAILED, error="Model could not be loaded"
+            task.task_id,
+            status=TaskStatus.FAILED,
+            error=(
+                str(unavailable)
+                if isinstance(unavailable, EgressRefusedError)
+                else "Model could not be loaded"
+            ),
         )
         GENERATION_ERRORS.labels(
             provider=request_body.provider, model=model, error_type="provider_unavailable"
@@ -1211,7 +1252,7 @@ async def generate(
             # Same reasoning as the `ProviderCredentialsError` and
             # `ConcurrencyLimitError` arms above, which already decline to count.
             cb.record_failure(is_rate_limit=is_rate_limited)
-            _update_cb_metric(request_body.provider, cb)
+            _publish_breaker_state()
         code = provider_error_code_from(exc) if is_invalid_request else None
         logger.error(
             "generation.failed",

@@ -22,6 +22,7 @@ import time
 from datetime import UTC, datetime
 from typing import Any
 
+from text.core.exceptions import EgressRefusedError
 from text.core.locality import resolve_locality
 from text.core.logging import get_logger
 from text.core.metrics import (
@@ -117,6 +118,7 @@ async def run_generation_producer(
     guardrail_usage: dict[str, Any] | None = None,
     app_state: Any = None,
     egress: EgressContext | None = None,
+    connection_breaker: CircuitBreaker | None = None,
 ) -> None:
     """Drive one generation to its terminal frame. Never raises to the hub.
 
@@ -142,6 +144,10 @@ async def run_generation_producer(
     — the dev/CI bypass, and what every pre-existing caller gets — so an
     unwired producer behaves exactly as it did; the ``/generate`` route passes
     the live client and state.
+
+    ``connection_breaker`` (TASK-1150) is a tenant connection's own breaker, used instead of the
+    provider's entry in ``circuit_breakers``. It writes no state gauge: that gauge is labelled by
+    provider, and one tenant's endpoint is not the provider's state.
     """
     generation_id = producer.generation_id
     resolved_model = model or request_body.model
@@ -602,10 +608,11 @@ async def run_generation_producer(
             TOKENS_TOTAL.labels(
                 provider=resolved_provider, model=resolved_model, direction="output"
             ).inc(total_output_tokens)
-        cb = (circuit_breakers or {}).get(resolved_provider)
+        cb = connection_breaker or (circuit_breakers or {}).get(resolved_provider)
         if cb:
             cb.record_success()
-            _update_cb_metric(resolved_provider, cb)
+            if connection_breaker is None:
+                _update_cb_metric(resolved_provider, cb)
         _log_audit(
             status="cancelled" if stopped_reason else "completed",
             latency_ms=latency_ms,
@@ -652,7 +659,8 @@ async def run_generation_producer(
             # A FIXED sentence, matching the blocking route's 429 body: the
             # vendor's own text can quote the prompt.
             error_message = "The upstream model provider is rate limiting this request."
-        elif is_invalid_request:
+        elif is_invalid_request or isinstance(exc, EgressRefusedError):
+            # An egress refusal names only the host (`providers/pool.egress_refusals`).
             error_message = str(exc)
         else:
             error_message = "Generation failed due to an internal error."
@@ -675,10 +683,11 @@ async def run_generation_producer(
         GENERATION_TOTAL.labels(
             provider=resolved_provider, model=resolved_model, status="failed"
         ).inc()
-        cb = (circuit_breakers or {}).get(resolved_provider)
+        cb = connection_breaker or (circuit_breakers or {}).get(resolved_provider)
         if cb and counts_against_provider_health(exc):
             cb.record_failure(is_rate_limit=is_rate_limited)
-            _update_cb_metric(resolved_provider, cb)
+            if connection_breaker is None:
+                _update_cb_metric(resolved_provider, cb)
     finally:
         # ``emit_terminal`` normally drains the coalescer; this covers the paths
         # that never reached one (a cancellation propagating in, say). Both are
