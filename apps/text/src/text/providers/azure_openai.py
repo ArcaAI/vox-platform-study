@@ -22,7 +22,14 @@ from text.models.stream import StreamChunk
 from text.models.usage import openai_usage_dict
 from text.providers.base import CredentialPosture, require_model
 from text.providers.clients import CLIENT_CACHE, client_key
-from text.providers.pool import TransportFamily, pooled_http_client
+from text.providers.pool import (
+    TransportFamily,
+    egress_refusals,
+    guarded_client_key_url,
+    guarded_http_client,
+    is_guarded_connection,
+    pooled_http_client,
+)
 
 if TYPE_CHECKING:
     from opentelemetry.trace import Tracer
@@ -148,7 +155,14 @@ class AzureOpenAIProvider:
         # `api_version` is part of the client's identity, not just a header: two
         # connections on the same resource pinned to different versions speak
         # different wires and must not be collapsed onto one client.
-        key = client_key(_POOL_NAME, f"{endpoint}|{api_version}", secret)
+        guarded = is_guarded_connection(override)
+        key = client_key(
+            _POOL_NAME,
+            guarded_client_key_url(f"{endpoint}|{api_version}")
+            if guarded
+            else f"{endpoint}|{api_version}",
+            secret,
+        )
         try:
             return CLIENT_CACHE.get_or_create(
                 key,
@@ -156,10 +170,18 @@ class AzureOpenAIProvider:
                     api_key=secret,
                     azure_endpoint=endpoint,
                     api_version=api_version,
-                    http_client=pooled_http_client(
-                        _POOL_NAME,
-                        timeout_s=PROVIDER_TIMEOUT_FLOOR_S,
-                        family=TransportFamily.HTTPX2,
+                    http_client=(
+                        guarded_http_client(
+                            _POOL_NAME,
+                            timeout_s=PROVIDER_TIMEOUT_FLOOR_S,
+                            family=TransportFamily.HTTPX2,
+                        )
+                        if guarded
+                        else pooled_http_client(
+                            _POOL_NAME,
+                            timeout_s=PROVIDER_TIMEOUT_FLOOR_S,
+                            family=TransportFamily.HTTPX2,
+                        )
                     ),
                 ),
             )
@@ -273,7 +295,8 @@ class AzureOpenAIProvider:
 
             start = time.monotonic()
             try:
-                response = await self._client_for(request).chat.completions.create(**kwargs)
+                with egress_refusals("azure_openai"):
+                    response = await self._client_for(request).chat.completions.create(**kwargs)
             except BadRequestError as e:
                 if "content_filter" in str(e).lower():
                     logger.warning(
@@ -383,7 +406,8 @@ class AzureOpenAIProvider:
             prompt_filter_results: dict[str, Any] | list[Any] | None = None
             content_filter_results: list[Any] = []
 
-            stream = await self._client_for(request).chat.completions.create(**kwargs)
+            with egress_refusals("azure_openai"):
+                stream = await self._client_for(request).chat.completions.create(**kwargs)
             async for chunk in stream:
                 prompt_filter = _annotation(chunk, "prompt_filter_results")
                 if prompt_filter is not None:

@@ -37,7 +37,14 @@ from text.models.usage import openai_usage_dict
 from text.providers import probe_log
 from text.providers.base import CredentialPosture
 from text.providers.clients import CLIENT_CACHE, client_key
-from text.providers.pool import TransportFamily, pooled_http_client
+from text.providers.pool import (
+    TransportFamily,
+    egress_refusals,
+    guarded_client_key_url,
+    guarded_http_client,
+    is_guarded_connection,
+    pooled_http_client,
+)
 
 if TYPE_CHECKING:
     from opentelemetry.trace import Tracer
@@ -121,7 +128,7 @@ class OpenAICompatProvider:
         """
         return self._last_base_url
 
-    def _client_at(self, base_url: str, api_key: str = "") -> AsyncOpenAI:
+    def _client_at(self, base_url: str, api_key: str = "", *, guarded: bool = False) -> AsyncOpenAI:
         """The ONE place this adapter builds a client, and it takes its endpoint
         as an ARGUMENT.
 
@@ -141,18 +148,34 @@ class OpenAICompatProvider:
         tenants fronting one endpoint with different credentials sharing a client
         would be a cross-tenant credential substitution on the cheapest path in
         the service.
+
+        `guarded` (TASK-1150) is for an endpoint a tenant chose. It is decided by the caller that
+        has the connection, and defaults off because the other callers are the admin probes,
+        which reach platform engines.
         """
-        key = client_key(self._provider_name, base_url, api_key)
+        key = client_key(
+            self._provider_name,
+            guarded_client_key_url(base_url) if guarded else base_url,
+            api_key,
+        )
         return CLIENT_CACHE.get_or_create(
             key,
             lambda: AsyncOpenAI(
                 api_key=api_key or "not-needed",
                 base_url=base_url,
                 timeout=float(self._timeout_s),
-                http_client=pooled_http_client(
-                    self._provider_name,
-                    timeout_s=self._timeout_s,
-                    family=TransportFamily.HTTPX2,
+                http_client=(
+                    guarded_http_client(
+                        self._provider_name,
+                        timeout_s=self._timeout_s,
+                        family=TransportFamily.HTTPX2,
+                    )
+                    if guarded
+                    else pooled_http_client(
+                        self._provider_name,
+                        timeout_s=self._timeout_s,
+                        family=TransportFamily.HTTPX2,
+                    )
                 ),
             ),
         )
@@ -191,10 +214,13 @@ class OpenAICompatProvider:
                 f"No base_url on the resolved connection for " f"'{self._provider_name}'.",
                 provider=self._provider_name,
             )
+        guarded = is_guarded_connection(connection)
         # The memo is WRITTEN here (the admin probes have no other source) but is
-        # never read back by the construction seam above.
-        self._last_base_url = base_url
-        return self._client_at(base_url, connection.api_key.get_secret_value())
+        # never read back by the construction seam above. Never a tenant's endpoint:
+        # the probes dial the memo with no guard, on nobody's request.
+        if not guarded:
+            self._last_base_url = base_url
+        return self._client_at(base_url, connection.api_key.get_secret_value(), guarded=guarded)
 
     def apply_retention(self, retention: dict[str, int]) -> None:
         """Adopt the control-plane idle-retention TTL.
@@ -373,7 +399,8 @@ class OpenAICompatProvider:
             self._apply_request_extras(kwargs, request)
 
             start = time.monotonic()
-            response = await self._client_for(request).chat.completions.create(**kwargs)
+            with egress_refusals(self._provider_name):
+                response = await self._client_for(request).chat.completions.create(**kwargs)
             total_ms = int((time.monotonic() - start) * 1000)
 
             message = response.choices[0].message
@@ -444,7 +471,8 @@ class OpenAICompatProvider:
             finish_reason: str | None = None
             usage: dict[str, Any] | None = None
 
-            stream = await self._client_for(request).chat.completions.create(**kwargs)
+            with egress_refusals(self._provider_name):
+                stream = await self._client_for(request).chat.completions.create(**kwargs)
             async for chunk in stream:
                 if not chunk.choices:
                     if getattr(chunk, "usage", None):
