@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Status | Review (committed on the worktree branch, not merged, not pushed) |
+| Status | Review (merged into `dev-2.3`, not pushed) |
 | Type | bugfix (console screen that could never load) |
 | Tier | Standard: console only, no route, no schema, no SDK change |
-| Branch | `agent/nice-allen-c9e531`, based on `dev-2.3` at `bb2f965a6` |
+| Branch | `agent/nice-allen-c9e531`, merged into `dev-2.3` as `c9fe98c41` |
 | Follows | TASK-1143 OD-11, follow-up 1 |
 | Boards | `~/agent-hub/designs/hope-v2/platform-console/project/ConsultationReview*.dc.html` |
 
@@ -141,9 +141,17 @@ view=transcript      segmentCount=3
 ```
 Axe: 0 violations in the screen test (`has no axe violations`).
 
+Stage ③, in the primary checkout after the merge (Turbopack build, `@arcaai/ui` excluded per the scope rule):
+```
+pnpm turbo run build lint typecheck test --filter='...[2f3a6fefb]' --filter='!@arcaai/ui'
+@arcaai/admin-console:build  Compiled successfully
+@arcaai/admin-console:test   Test Files 725 passed (725); Tests 6451 passed (6451)
+Tasks: 13 successful, 13 total; 0 cached
+```
+This also clears the `sidebar.tsx` type error above: typecheck is green in the primary, so it came from the worktree's symlinks.
+
 ### NOT RUN
 
-- **Stage ③**: runs once on merge; no merge target has been named. `pnpm --filter @arcaai/admin-console build` uses Turbopack, which refuses the worktree's symlinked `node_modules`, so the build and the dev server here used `--webpack`.
 - **A note written by the real harness**: STT, Text and Harness were not running. The test note went through the harness's real write route, and that route rearranged it under template headings. Whether real notes keep `[S7 E1]` labels is the assumption above, and citations from real NER are unproven in this screen.
 - **Provenance with a segment id in the browser**: the seeded evidence had none (`citedSegmentCount=0`), the multi-transcript shape. Speaker and time on a quote are covered by unit tests only.
 - **Gateway e2e**: no route changed. `consultation-history-cross-tenant.spec.ts` and `task-1143-session-detail-authz.spec.ts` were not re-run.
@@ -161,3 +169,4 @@ Axe: 0 violations in the screen test (`has no axe violations`).
 |---|---|
 | 2026-11-04 | Ticket opened; owner chose OD-1 to OD-3 |
 | 2026-11-04 | Built and verified on a real gateway; committed on the worktree branch |
+| 2026-11-04 | Owner named `dev-2.3`. Merged as `c9fe98c41`; stage ③ passed. Status Review |
