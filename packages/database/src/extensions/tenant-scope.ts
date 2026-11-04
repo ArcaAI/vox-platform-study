@@ -66,6 +66,8 @@ export const TENANT_SCOPED_MODELS: ReadonlySet<string> = new Set([
   'ConsultationFeedbackDailyRollup',
   // ai-activity-run.prisma (1)
   'AiActivityRun',
+  // ai-inference-attempt.prisma (1)
+  'AiInferenceAttempt',
   // audit.prisma (1)
   'AuditLog',
   // webhook.prisma (1)

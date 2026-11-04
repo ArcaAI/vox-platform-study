@@ -69,6 +69,7 @@ describe('checkpoint registry', () => {
       AgentPromotion: 'LOGS CAPTURE_ONLY never tenantColumn',
       AgentTrajectoryStep: 'LOGS CAPTURE_ONLY never tenantColumn',
       AiActivityRun: 'LOGS CAPTURE_ONLY never tenantColumn',
+      AiInferenceAttempt: 'LOGS CAPTURE_ONLY never tenantColumn',
       AiModel: 'CONFIG_CONTENT RECONCILE softDelete tenantColumn',
       AiPriceBook: 'EXCLUDED EXCLUDED never none',
       AiProviderConnection: 'CONFIG_CONTENT RECONCILE softDelete tenantColumn',

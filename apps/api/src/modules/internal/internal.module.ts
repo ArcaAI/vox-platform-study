@@ -1,6 +1,7 @@
 import {
   AgentServiceModule,
   AgentVersionResolverService,
+  AiInferenceAttemptServiceModule,
   AiProviderConnectionServiceModule,
   AsrAgentResolverServiceModule,
   ComposedPromptServiceModule,
@@ -18,6 +19,7 @@ import { AgentInternalController } from './agent-internal.controller';
 import { AgentVersionInternalController } from './agent-version-internal.controller';
 import { ComposedPromptInternalController } from './composed-prompt-internal.controller';
 import { EffectiveConfigController } from './effective-config.controller';
+import { InferenceAttemptInternalController } from './inference-attempt-internal.controller';
 import { InternalServiceTokenGuard } from './internal-service-token.guard';
 import { ModelRegistryInternalController } from './model-registry-internal.controller';
 import { ModelServingInternalController } from './model-serving-internal.controller';
@@ -53,6 +55,8 @@ import { HarnessServiceTokenGuard } from '../consultation/harness-service-token.
     ModelServingSpecServiceModule,
     // `ComposedPromptInternalController` (`/internal/composed-prompts`) — the harness's composed-prompt records (OD-9).
     ComposedPromptServiceModule,
+    // TASK-1150 — `InferenceAttemptInternalController` (`/internal/inference-attempts`), the per-attempt inference record.
+    AiInferenceAttemptServiceModule,
     // TASK-1038 — `AgentRepository` for the pinned-version lookup.
     CoreDatabaseModule,
     // TASK-1042 (C5) — `RunAudioTranscriptService` for `GET internal/stt/sessions/:sessionId/transcript`.
@@ -67,6 +71,7 @@ import { HarnessServiceTokenGuard } from '../consultation/harness-service-token.
     AgentVersionInternalController,
     ModelServingInternalController,
     ComposedPromptInternalController,
+    InferenceAttemptInternalController,
     // TASK-1042 (C5) — the harness's read of a standalone run's bound live STT session.
     SttSessionTranscriptInternalController,
   ],

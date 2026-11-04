@@ -185,7 +185,13 @@ describe('TENANT_SCOPED_MODELS allow-list', () => {
     // +2 (102): TASK-1102 (`78f79aeda`) adds `DnaHouseStyle` (DEPARTMENT/TENANT-owned house style,
     // PHI ciphertext) and `DocumentTemplateAssignment` (per-scope template preference). Both are
     // tenant-owned rows, never SYSTEM-shared-read (TASK-1110 found the list grew but this count did not).
-    expect(TENANT_SCOPED_MODELS.size).toBe(102);
+    // +1 (103): TASK-1150 adds `AiInferenceAttempt` — the per-attempt inference record, tenant-owned, never SYSTEM-shared-read.
+    expect(TENANT_SCOPED_MODELS.size).toBe(103);
+  });
+
+  it('TASK-1150 — scopes AiInferenceAttempt and never widens it to SYSTEM', () => {
+    expect(TENANT_SCOPED_MODELS.has('AiInferenceAttempt')).toBe(true);
+    expect(SYSTEM_SHARED_READ_MODELS.has('AiInferenceAttempt')).toBe(false);
   });
 
   it('TASK-1102 — scopes DnaHouseStyle + DocumentTemplateAssignment reads and never widens them to SYSTEM', async () => {

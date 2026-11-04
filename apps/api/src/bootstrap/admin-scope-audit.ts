@@ -53,6 +53,7 @@ import { AdminUsageController } from '../modules/admin-usage/admin-usage.control
 import { AgentPromotionController } from '../modules/agent-promotion/agent-promotion.controller';
 import { AgentTrajectoryController } from '../modules/agent-trajectory/agent-trajectory.controller';
 import { AgenticAdminController } from '../modules/agentic-admin/agentic-admin.controller';
+import { AiInferenceAttemptController } from '../modules/ai-inference-attempt/ai-inference-attempt.controller';
 import { AiModelAdminController } from '../modules/ai-model/ai-model-admin.controller';
 import { AiModelDiscoveryController } from '../modules/ai-model/ai-model-discovery.controller';
 import { ProviderConnectionController } from '../modules/ai-provider-connection/ai-provider-connection.controller';
@@ -147,6 +148,7 @@ export const ADMIN_SCOPED_CONTROLLERS: ScopedController[] = [
   { controller: AgentPromotionController, expect: 'FORBID' },
   { controller: AgentTrajectoryController, expect: 'FORBID' },
   { controller: AgenticAdminController, expect: 'FORBID' },
+  { controller: AiInferenceAttemptController, expect: 'FORBID' },
   { controller: AiModelAdminController, expect: 'FORBID' },
   { controller: AiModelDiscoveryController, expect: 'FORBID' },
   { controller: AiServiceAdminController, expect: 'FORBID' },

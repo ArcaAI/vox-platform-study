@@ -242,6 +242,8 @@ describe('modelHasSoftDelete', () => {
       'ConsultationFeedback',
       'ConsultationFeedbackDailyRollup',
       'AiActivityRun',
+      // TASK-1150 — the per-attempt inference record, append-only like the usage ledger.
+      'AiInferenceAttempt',
     ];
 
     expected.forEach((model) => {

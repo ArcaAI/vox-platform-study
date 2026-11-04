@@ -113,3 +113,4 @@ export * from './AiActivityRunFactory';
 export * from './GuardrailEvaluationFactory';
 export * from './GuardrailNoticeFactory';
 export * from './GuardrailPolicyRevisionFactory';
+export * from './AiInferenceAttemptFactory';

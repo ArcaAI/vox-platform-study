@@ -1,0 +1,104 @@
+// =============================================================================
+// AI INFERENCE ATTEMPT (durable per-attempt record, TASK-1150 C-6)
+// =============================================================================
+
+/// One row per attempt against an inference service, failed ones included, for
+/// audit and analysis. A request that retried twice and then fell back to the
+/// next tier is several rows sharing a `requestId`.
+///
+/// NOT BILLING: the usage ledger (`AiUsageEvent`) stays the only source of cost.
+/// Nothing here is rated, and nothing reads this table to produce money.
+///
+/// POSTURE (the `AiUsageEvent` one): tenant-scoped, append-only, no soft delete
+/// (no `resourceStatus`, listed in MODELS_WITHOUT_SOFT_DELETE), no sys-events on
+/// write, because per-attempt audit rows would flood the trail.
+///
+/// PHI RULE: ids, tokens and numbers only, so nothing here can hold a prompt, a
+/// completion, a transcript or audio. Every string is a validated token with no
+/// whitespace (`inference-attempt.dto.ts`), and `errorClass` is a class name,
+/// never an exception message. `endpointHost` is a host, never a URL.
+///
+/// VOCABULARY: strings rather than new enums, so a new emitter ships without a
+/// migration. `cpuSource` / `gpuSource` / `memorySource` are
+/// `measured | apportioned | unavailable` (AC-31).
+///
+/// IDEMPOTENCY: `idempotencyKey` is minted once per attempt by the emitter, so a
+/// re-delivered batch converges on the same rows.
+///
+/// RETENTION: hard-pruned on the audit retention window (Q-2), by `startedAt`.
+model AiInferenceAttempt {
+  // meta fields
+  metaData Json?  @map("_metadata") @db.JsonB
+  version  Int    @default(1) @map("_version")
+  id       String @id @default(uuid(7))
+
+  // multi tenant fields
+  tenantId String
+
+  // core fields
+  idempotencyKey String @unique
+  requestId      String
+
+  // Where in the fallback chain this attempt sits (C-5).
+  tier          Int
+  candidateKind String
+  attempt       Int
+
+  // What was called. `connectionId` is a soft reference, like the ledger's: the
+  // record must survive the connection being deleted.
+  service      String
+  operation    String
+  provider     String
+  connectionId String?
+  endpointHost String?
+  model        String?
+  deployment   AiDeploymentKind?
+  locality     String?
+  fundingTier  String?
+
+  // Timings.
+  startedAt DateTime
+  queueMs   Int?
+  ttftMs    Int?
+  totalMs   Int?
+
+  // Sizes. BigInt because a long multi-channel recording can pass 2 GiB.
+  requestBytes  BigInt?
+  responseBytes BigInt?
+  requestChars  Int?
+  responseChars Int?
+  inputTokens   Int?
+  outputTokens  Int?
+
+  // Outcome.
+  status     String
+  errorClass String?
+  httpStatus Int?
+
+  // Compute, each figure with its source label (AC-31).
+  cpuSeconds   Float?
+  cpuSource    String?
+  gpuSeconds   Float?
+  gpuSource    String?
+  memoryMb     Float?
+  memorySource String?
+
+  // Trace correlation.
+  traceId String?
+  spanId  String?
+
+  // audit fields. NOTE: no resource-status fields, see the posture above.
+  createdBy String?  @default("60000000-0000-0000-0000-000000000000")
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId], name: "AiInferenceAttempt_tenantId_idx")
+  // The admin list's keyset.
+  @@index([tenantId, startedAt], name: "AiInferenceAttempt_tenant_startedAt_idx")
+  // The retention prune, which runs across tenants.
+  @@index([startedAt], name: "AiInferenceAttempt_startedAt_idx")
+  @@index([requestId], name: "AiInferenceAttempt_requestId_idx")
+  @@index([connectionId], name: "AiInferenceAttempt_connectionId_idx")
+  @@schema("core")
+}

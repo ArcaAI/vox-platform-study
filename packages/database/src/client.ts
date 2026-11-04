@@ -121,6 +121,9 @@ export const MODELS_WITHOUT_SOFT_DELETE: ReadonlySet<string> = new Set([
   // AiActivityRun is append-only per-activity run telemetry (ids and numbers
   // only), the AgentTrajectoryStep posture: no `resourceStatus`.
   'AiActivityRun',
+  // AiInferenceAttempt is the append-only per-attempt inference record (TASK-1150), the
+  // AiUsageEvent posture: hard-pruned on the audit retention window, no `resourceStatus`.
+  'AiInferenceAttempt',
   // TranscriptionJob tracks lifecycle via its own `status` enum (QUEUED →
   // COMPLETED/FAILED/CANCELLED) and has no `resourceStatus` column, so the
   // soft-delete filter would otherwise emit an invalid Prisma `where`.
