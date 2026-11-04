@@ -86,10 +86,13 @@ import { validateRedactionRuleSet } from '../../dna-writing-style/redaction-rule
 import { renderDnaRedactionRulesText } from '../../dna-writing-style/redaction-rules-text';
 import { mapTextGenerateResponse } from '../summary/text-generate';
 import { HarnessPolicyService } from '../../harness-policy/harness-policy.service';
+import type { TextSelection } from '../../harness-policy/harness-policy.service';
 //  — the ONE reader of a node's `llmBinding`, shared with the durable
 // interpreter's Python mirror (`nodes/_shared.py`'s `read_model_slug`).
 import { AgentResolverService } from '../../agent/agent-resolver.service';
 import { INFERENCE_RETRY_BUDGET_EXHAUSTED_CODE, chainBudgetAllows, usageLegOfCandidate } from '../../agent/inference-policy';
+import { providerOverridesBody } from '../../agent/text-generation-spec';
+import { mayWalkPastTextFailure, walkTextFallbacks } from '../../harness-policy/text-fallback-walk';
 import { TextAgentResolverService } from '../../agent/text-agent-resolver.service';
 import type { ResolvedTextCandidate, ResolvedTextGenerationSpec } from '../../agent/text-generation-spec';
 // TASK-890 §3.2/§3.3 — the ONE prompt grammar and the ONE scope. The realtime and durable lanes
@@ -9115,71 +9118,99 @@ return 0`;
     // to the tenant's assigned TEXT_GENERATION agent (TASK-876), never to an env
     // default. An unwired resolver leaves both undefined and TEXT applies its own
     // default — it must not silently fall back to a pinned engine (TASK-940).
-    let provider: string | undefined;
-    let model: string | undefined;
-    let generation: unknown;
-    let deploymentKind: string | undefined;
-    let agentSlug: string | undefined;
-    if (this.harnessPolicyService) {
-      ({ provider, model, generation, deploymentKind, agentSlug } = await this.harnessPolicyService.resolveTextSelection(tenantId, 'live'));
+    // TASK-1150 (AC-20) — the selected model, then the rest of the chain. An attempt builds its own body:
+    // each candidate has its own provider, credential and locality.
+    return this.onLiveTextSelection<{ text: string; stats: LiveSummaryStatsDto | null; structured: boolean }>(tenantId, signal, async (selection) => {
+      const provider = selection?.provider;
+      // `response_format: json_schema` makes json-schema-capable providers return a
+      // deterministic sectioned object (parsed by parseDocumentJson); ollama ignores it so we
+      // omit it there and fall back to the prose regex parse (P0-C).
+      const includeResponseFormat = (provider ?? '').toLowerCase() !== 'ollama';
+      // the bounded auto-repair retry appends the corrective
+      // instruction AFTER the stable prompt so the prefix-cache-friendly lead-in
+      // (Phase 4D.1) stays byte-identical between the original and repair calls.
+      // The frozen snapshot's system prompt (identical to the exported constant whenever no agent
+      // binding customized it — the paired sha256 guards prove the constant and the seeded SYSTEM
+      // default carry the same bytes), composed through the ONE composer. It is the session's frozen
+      // text, rendered over an empty scope: a placeholder in it cannot resolve here, and refusing
+      // by name beats sending a literal `{{…}}` to the model.
+      const composed = composeLivePromptParts(
+        { source: 'inline', content: agent?.systemPrompt ?? LIVE_DOCUMENT_SYSTEM_PROMPT },
+        buildPromptScope({}),
+        'live:assigned-agent',
+        promptParts,
+        corrective,
+      );
+      const payload = {
+        prompt: composed.user,
+        system_prompt: composed.system,
+        provider,
+        model: selection?.model,
+        max_tokens: this.realtimeBudgets.textMaxTokens,
+        stream: false as const,
+        // the strict schema COMPILED from the session's pinned template
+        // shape, not a frozen literal. This is the whole of "the template IS the
+        // schema": an optional section arrives here as a nullable property, so a
+        // model that was never told about an examination can say so (D-21) instead
+        // of being forbidden to emit anything but a string.
+        response_format: includeResponseFormat ? compiled.responseFormat : undefined,
+        ...providerOverridesBody(selection ?? {}),
+      };
+      const stats = await this.postTextGenerate(
+        payload,
+        tenantId,
+        signal,
+        consultationId,
+        {
+          deploymentKind: selection?.deploymentKind ?? null,
+          systemGovernance: liveSystemGovernance(composed, composed.parts, corrective, tenantId),
+          agentSlug: selection?.agentSlug ?? null,
+          ...(selection?.candidateKind ? { candidateKind: selection.candidateKind } : {}),
+        },
+        selection?.generation,
+      );
+      // Stamp WHICH routing task served this flush (`text.live`, never `text.finalize` — this
+      // method is the live tier exclusively). TEXT itself has no notion of this key; it only
+      // echoes back the provider/model it actually ran, so the tier provenance is stamped here.
+      return {
+        text: stats.text,
+        // `selection_source` is additive telemetry: `assigned-agent` = the tenant's ASSIGNED
+        // TEXT_GENERATION agent chose this model per flush (vs `agent` / `agent-fallback` for a
+        // `core.agent` node that named its own). It read `task-default` until TASK-876, which was
+        // the name of the retired `AiTaskDefault` tier and no longer describes anything.
+        stats: stats.stats ? { ...stats.stats, task_key: 'text.live', selection_source: selection?.candidateKind ? 'agent-fallback' : 'assigned-agent' } : null,
+        structured: includeResponseFormat,
+      };
+    });
+  }
+
+  /**
+   * TASK-1150 (AC-20, AC-27) — run one live hop on the tenant's assigned selection, then down the
+   * chain under the LIVE budget if it fails. `null` when no resolver is wired: TEXT applies its own
+   * default, with no chain to walk. When every candidate loses, the selected model's failure stands.
+   */
+  private async onLiveTextSelection<T>(tenantId: string, signal: AbortSignal | undefined, attempt: (selection: TextSelection | null) => Promise<T>): Promise<T> {
+    if (!this.harnessPolicyService) return attempt(null);
+    const selection = await this.harnessPolicyService.resolveTextSelection(tenantId, 'live');
+    const startedAtMs = Date.now();
+    // A context refusal is about THIS model's window, and arrives wrapped: another model may have room.
+    const mayWalk = (error: unknown) => mayWalkPastTextFailure(error instanceof LiveContextWindowError ? (error as { cause?: unknown }).cause : error, signal);
+    try {
+      return await attempt(selection);
+    } catch (primaryError) {
+      if (!mayWalk(primaryError)) throw primaryError;
+      const served = await walkTextFallbacks({
+        failed: selection,
+        walk: await this.harnessPolicyService.resolveTextFallbackWalk(tenantId, 'live'),
+        startedAtMs,
+        lane: 'live',
+        logger: this.logger,
+        attempt,
+        mayContinue: mayWalk,
+      });
+      if (served) return served.value;
+      throw primaryError;
     }
-    // `response_format: json_schema` makes json-schema-capable providers return a
-    // deterministic sectioned object (parsed by parseDocumentJson); ollama ignores it so we
-    // omit it there and fall back to the prose regex parse (P0-C).
-    const includeResponseFormat = (provider ?? '').toLowerCase() !== 'ollama';
-    // the bounded auto-repair retry appends the corrective
-    // instruction AFTER the stable prompt so the prefix-cache-friendly lead-in
-    // (Phase 4D.1) stays byte-identical between the original and repair calls.
-    // The frozen snapshot's system prompt (identical to the exported constant whenever no agent
-    // binding customized it — the paired sha256 guards prove the constant and the seeded SYSTEM
-    // default carry the same bytes), composed through the ONE composer. It is the session's frozen
-    // text, rendered over an empty scope: a placeholder in it cannot resolve here, and refusing
-    // by name beats sending a literal `{{…}}` to the model.
-    const composed = composeLivePromptParts(
-      { source: 'inline', content: agent?.systemPrompt ?? LIVE_DOCUMENT_SYSTEM_PROMPT },
-      buildPromptScope({}),
-      'live:assigned-agent',
-      promptParts,
-      corrective,
-    );
-    const payload = {
-      prompt: composed.user,
-      system_prompt: composed.system,
-      provider,
-      model,
-      max_tokens: this.realtimeBudgets.textMaxTokens,
-      stream: false as const,
-      // the strict schema COMPILED from the session's pinned template
-      // shape, not a frozen literal. This is the whole of "the template IS the
-      // schema": an optional section arrives here as a nullable property, so a
-      // model that was never told about an examination can say so (D-21) instead
-      // of being forbidden to emit anything but a string.
-      response_format: includeResponseFormat ? compiled.responseFormat : undefined,
-    };
-    const stats = await this.postTextGenerate(
-      payload,
-      tenantId,
-      signal,
-      consultationId,
-      {
-        deploymentKind: deploymentKind ?? null,
-        systemGovernance: liveSystemGovernance(composed, composed.parts, corrective, tenantId),
-        agentSlug: agentSlug ?? null,
-      },
-      generation,
-    );
-    // Stamp WHICH routing task served this flush (`text.live`, never `text.finalize` — this
-    // method is the live tier exclusively). TEXT itself has no notion of this key; it only
-    // echoes back the provider/model it actually ran, so the tier provenance is stamped here.
-    return {
-      text: stats.text,
-      // `selection_source` is additive telemetry: `assigned-agent` = the tenant's ASSIGNED
-      // TEXT_GENERATION agent chose this model per flush (vs `agent` / `agent-fallback` for a
-      // `core.agent` node that named its own). It read `task-default` until TASK-876, which was
-      // the name of the retired `AiTaskDefault` tier and no longer describes anything.
-      stats: stats.stats ? { ...stats.stats, task_key: 'text.live', selection_source: 'assigned-agent' } : null,
-      structured: includeResponseFormat,
-    };
   }
 
   /**
@@ -9864,20 +9895,6 @@ return 0`;
 
     const systemPrompt = await this.resolveCorrectionPrompt(config);
 
-    // Same LIVE tier the running note uses, and fail-CLOSED the same way: provider/model
-    // SELECTION is never substituted with an env default — the tenant's assigned
-    // TEXT_GENERATION agent selects (TASK-876; the node `llmBinding` is retired).
-    // TASK-891 — and the same agent's `generation`, so this hop obeys the reasoning posture the
-    // running note obeys. It shares the flush's budget; a posture honoured on one of the three
-    // live hops and ignored on the others buys back a fraction of the saving.
-    let provider: string | undefined;
-    let model: string | undefined;
-    let generation: unknown;
-    let deploymentKind: string | undefined;
-    let agentSlug: string | undefined;
-    if (this.harnessPolicyService)
-      ({ provider, model, generation, deploymentKind, agentSlug } = await this.harnessPolicyService.resolveTextSelection(tenantId, 'live'));
-
     // TASK-1049 F3 (TASK-1050 W2g) — the transcript is DATA. It used to BE the prompt (a bare JSON
     // string), which TEXT screens as a blocking INSTRUCTION region on every call; it now travels as
     // the `transcript` EXTERNAL_DATA block, carrying the SAME JSON the node's prompt was written
@@ -9897,30 +9914,7 @@ return 0`;
         },
       ],
     });
-    const payload = {
-      prompt: composed.prompt,
-      system_prompt: composed.system,
-      provider,
-      model,
-      max_tokens: this.realtimeBudgets.textMaxTokens,
-      stream: false as const,
-    };
-    // layer the SELECTED agent's engine ride-alongs (its reasoning posture, as
-    // `extra.reasoning_effort`) BEFORE the credential fold, exactly as the TEXT proxy does.
-    // Caller-set fields win; an agent with no opinion injects nothing.
-    await this.textRequestEnrichment?.applyTextRuntimeProfile(payload as { provider?: string; model?: string }, generation);
-    await this.textRequestEnrichment?.applyTenantProviderOverrides(payload as { provider?: string }, {
-      deploymentKind: deploymentKind ?? null,
-      // TASK-1050 — the consultation (known PHI + the composed-prompt record) and the serving agent.
-      consultationId: consultationId ?? null,
-      phase: 'live',
-      systemGovernance: composed.systemGovernance,
-      agentSlug: agentSlug ?? null,
-    });
-    // TASK-890 §3.13 — the grammar pass is a generation like any other: gated and counted.
-    await this.assertLlmQuota(tenantId);
-    const response = await this.postLiveText(payload, tenantId, consultationId, signal, await this.transcriptRegionItems(consultationId));
-    this.recordLlmUsage(tenantId, response.data, consultationId);
+    const { response, provider, model } = await this.postLiveDataCall(composed, tenantId, signal, consultationId, await this.transcriptRegionItems(consultationId), consultationId);
 
     const { proposals, rejectedProposals } = verifyCorrectionProposals(mapTextGenerateResponse(response.data).summary, sourceText, {
       provider,
@@ -9941,6 +9935,53 @@ return 0`;
     }
 
     return { proposals, textSha256, rejectedProposals };
+  }
+
+  /**
+   * TASK-1150 — one data-call hop (the grammar and findings passes) on the assigned selection and its
+   * chain. Same LIVE tier the running note uses, and fail-CLOSED the same way: provider/model selection
+   * is never substituted with an env default (TASK-876). And the same agent's `generation`, so this hop
+   * obeys the reasoning posture the note obeys (TASK-891): it shares the flush's budget, and a posture
+   * honoured on one of the three live hops buys back a fraction of the saving. Answers with the pair
+   * that actually served.
+   */
+  private postLiveDataCall(
+    composed: Pick<ReturnType<typeof composeLiveDataCall>, 'prompt' | 'system' | 'systemGovernance'>,
+    tenantId: string,
+    signal: AbortSignal | undefined,
+    consultationId: string | null | undefined,
+    regionItems: LiveRegionItems | undefined,
+    usageConsultationId: string | null | undefined,
+  ): Promise<{ response: { data: unknown }; provider: string | undefined; model: string | undefined }> {
+    return this.onLiveTextSelection(tenantId, signal, async (selection) => {
+      const payload = {
+        prompt: composed.prompt,
+        system_prompt: composed.system,
+        provider: selection?.provider,
+        model: selection?.model,
+        max_tokens: this.realtimeBudgets.textMaxTokens,
+        stream: false as const,
+        ...providerOverridesBody(selection ?? {}),
+      };
+      // layer the SELECTED agent's engine ride-alongs (its reasoning posture, as
+      // `extra.reasoning_effort`) BEFORE the credential fold, exactly as the TEXT proxy does.
+      // Caller-set fields win; an agent with no opinion injects nothing.
+      await this.textRequestEnrichment?.applyTextRuntimeProfile(payload as { provider?: string; model?: string }, selection?.generation);
+      await this.textRequestEnrichment?.applyTenantProviderOverrides(payload as { provider?: string }, {
+        deploymentKind: selection?.deploymentKind ?? null,
+        // TASK-1050 — the consultation (known PHI + the composed-prompt record) and the serving agent.
+        consultationId: consultationId ?? null,
+        phase: 'live',
+        systemGovernance: composed.systemGovernance,
+        agentSlug: selection?.agentSlug ?? null,
+        candidateKind: selection?.candidateKind ?? null,
+      });
+      // TASK-890 §3.13 — this pass is a generation like any other: gated and counted.
+      await this.assertLlmQuota(tenantId);
+      const response = await this.postLiveText(payload, tenantId, consultationId, signal, regionItems);
+      this.recordLlmUsage(tenantId, response.data, usageConsultationId, false, selection?.candidateKind);
+      return { response, provider: selection?.provider, model: selection?.model };
+    });
   }
 
   /**
@@ -9995,17 +10036,6 @@ return 0`;
     const { sourceText, context, entities, tenantId, config } = input;
     const systemPrompt = await this.resolveGovernedNodePrompt(config, 'findings');
 
-    // same selection as the grammar pass: the tenant's assigned TEXT_GENERATION agent, and
-    // (TASK-891) the `generation` block that agent authored, so this hop honours the same
-    // reasoning posture as the other two on the flush.
-    let provider: string | undefined;
-    let model: string | undefined;
-    let generation: unknown;
-    let deploymentKind: string | undefined;
-    let agentSlug: string | undefined;
-    if (this.harnessPolicyService)
-      ({ provider, model, generation, deploymentKind, agentSlug } = await this.harnessPolicyService.resolveTextSelection(tenantId, 'live'));
-
     // TASK-1049 F3 (TASK-1050 W2g) — the transcript and context are DATA: the SAME JSON the node's
     // instruction was written against, now carried in the `transcript` EXTERNAL_DATA block instead of
     // being the raw prompt (screened as an INSTRUCTION), under a composed, governed system.
@@ -10028,32 +10058,10 @@ return 0`;
         },
       ],
     });
-    const payload = {
-      prompt: composed.prompt,
-      system_prompt: composed.system,
-      provider,
-      model,
-      max_tokens: this.realtimeBudgets.textMaxTokens,
-      stream: false as const,
-    };
-    // layer the SELECTED agent's engine ride-alongs (its reasoning posture, as
-    // `extra.reasoning_effort`) BEFORE the credential fold, exactly as the TEXT proxy does.
-    // Caller-set fields win; an agent with no opinion injects nothing.
-    await this.textRequestEnrichment?.applyTextRuntimeProfile(payload as { provider?: string; model?: string }, generation);
-    await this.textRequestEnrichment?.applyTenantProviderOverrides(payload as { provider?: string }, {
-      deploymentKind: deploymentKind ?? null,
-      // TASK-1050 — the consultation (known PHI + the composed-prompt record) and the serving agent.
-      consultationId: consultationId ?? null,
-      phase: 'live',
-      systemGovernance: composed.systemGovernance,
-      agentSlug: agentSlug ?? null,
-    });
     // TASK-890 §3.13 — Lane N's mining call is a generation too. Its usage row stays attributed to
     // the tenant alone (threading the consultation into the ledger is a follow-up); the id now only
     // rides the TASK-1050 correlation headers.
-    await this.assertLlmQuota(tenantId);
-    const response = await this.postLiveText(payload, tenantId, consultationId, signal, await this.transcriptRegionItems(consultationId));
-    this.recordLlmUsage(tenantId, response.data, null);
+    const { response } = await this.postLiveDataCall(composed, tenantId, signal, consultationId, await this.transcriptRegionItems(consultationId), null);
 
     const maxFindings = typeof config.maxFindings === 'number' && config.maxFindings > 0 ? Math.floor(config.maxFindings) : DEFAULT_MAX_FINDINGS;
     return { findings: parseImportantFindings(mapTextGenerateResponse(response.data).summary, maxFindings, hygiene) };

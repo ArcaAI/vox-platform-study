@@ -92,14 +92,17 @@ export interface TextSelection {
   agentSlug?: string;
   /** TASK-1150 — which candidate of the chain this is. Absent on the primary selection. */
   candidateKind?: string;
-  /** TASK-1150 — THIS candidate's own credential, so a chain never spends another row's key. */
+  /**
+   * TASK-1150 — THIS candidate's own credential, so a chain never spends another row's key. It holds
+   * key material: forward it on the `/generate` body and nowhere else, never into a log or a response.
+   */
   providerOverride?: ResolvedAgentProviderOverride;
 }
 
 /** TASK-1150 — the walk a caller that is not holding the spec makes: the candidates, and its budget. */
 export interface TextFallbackWalk {
   selections: TextSelection[];
-  /** The batch lane of `inference.retry.*`; absent when the settings could not be read. */
+  /** The `inference.retry.*` lane of the task walked; absent when the settings could not be read. */
   retry?: InferenceRetryLane;
 }
 
@@ -696,6 +699,9 @@ export class HarnessPolicyService {
         ...(spec.primary.deploymentKind ? { deploymentKind: spec.primary.deploymentKind } : {}),
         ...(generation ? { generation } : {}),
         ...agentSlugOf(spec.primary),
+        // TASK-1150 AC-13 — the connection this agent's model is bound to. Without it a caller's body
+        // goes to enrichment, which answers by provider name with the tenant's DEFAULT row.
+        ...(spec.primary.providerOverride ? { providerOverride: spec.primary.providerOverride } : {}),
       };
     } catch (error) {
       if (error instanceof NotFoundException && !agentSlug) {
@@ -819,7 +825,7 @@ export class HarnessPolicyService {
           ...(candidate.providerOverride ? { providerOverride: candidate.providerOverride } : {}),
         };
       });
-      return { selections, ...(spec.fallback.retry ? { retry: spec.fallback.retry.batch } : {}) };
+      return { selections, ...(spec.fallback.retry ? { retry: task === 'live' ? spec.fallback.retry.live : spec.fallback.retry.batch } : {}) };
     } catch (error) {
       this.logger.warn({
         message: `Text fallback resolution failed for the '${task}' task — no fallback runs`,

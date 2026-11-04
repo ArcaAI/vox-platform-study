@@ -173,6 +173,19 @@ function overrideForModel(
 }
 
 /**
+ * TASK-1150 AC-13 — the body fields that send a call to the resolved candidate's OWN connection.
+ * Enrichment looks a body with none up by provider NAME, which answers with the tenant's DEFAULT
+ * row, so a candidate holding an override must carry it. Empty for a candidate with none.
+ */
+export function providerOverridesBody(candidate: { provider?: string; providerOverride?: ResolvedAgentProviderOverride }): {
+  provider_overrides?: Record<string, Omit<ResolvedAgentProviderOverride, 'provider'>>;
+} {
+  if (!candidate.provider || !candidate.providerOverride) return {};
+  const { provider: _overrideProvider, ...entry } = candidate.providerOverride;
+  return { provider_overrides: { [candidate.provider]: entry } };
+}
+
+/**
  * One candidate from an agent + one of its materialised models. `null` when the model declares no
  * ROUTED id (`wireModelId`) — such a row cannot be invoked at all, which is exactly what a missing
  * `sourceUri` used to mean here before the §3.1 repoint.

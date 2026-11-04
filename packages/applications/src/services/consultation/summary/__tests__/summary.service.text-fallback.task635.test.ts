@@ -10,6 +10,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { GUARDRAIL_BLOCKED_PROBLEM_TYPE } from '@arcaai/types';
 import { SummaryService } from '../summary.service';
 
 const createMockClsService = () => ({
@@ -130,6 +131,46 @@ describe('SummaryService.callTextService — tenant TEXT fallback (B-03)', () =>
 
   beforeEach(() => {
     service = buildService();
+  });
+
+  describe('TASK-1150 — the bound connection', () => {
+    const SIBLING = 'https://sibling.hospital.example.com/v1';
+    const BACKUP = 'https://backup.hospital.example.com/v1';
+    const bound = (url: string, connection: string) => ({ provider: 'openai-compatible', api_key: `key-${connection}`, funding: 'tenant', base_url: url, connection_id: connection });
+    const primary = { provider: 'openai-compatible', model: 'qwen3', providerOverride: bound(SIBLING, 'conn-sibling') };
+    const urls = () => mockHttpService.axiosRef.post.mock.calls.map((call) => (call[1] as any).provider_overrides?.['openai-compatible']?.base_url);
+
+    beforeEach(() => {
+      mockHarnessPolicyService.resolveTextSelection.mockResolvedValue(primary);
+    });
+
+    it('sends the selected model to the connection it is bound to, so enrichment leaves it alone (AC-13)', async () => {
+      mockHttpService.axiosRef.post.mockResolvedValue({ data: { summary: 'S' } });
+      await service.generatePreSummary('c-1', { options: {} } as any);
+      expect(urls()).toEqual([SIBLING]);
+    });
+
+    it('tries a sibling with the same provider and wire id: it is another endpoint (AC-20)', async () => {
+      mockHttpService.axiosRef.post.mockRejectedValueOnce(providerSideError()).mockResolvedValueOnce({ data: { summary: 'S' } });
+      mockHarnessPolicyService.resolveTextFallbackWalk.mockResolvedValue({ selections: [{ ...primary, candidateKind: 'fallback-model', providerOverride: bound(BACKUP, 'conn-backup') }] });
+      await service.generatePreSummary('c-1', { options: {} } as any);
+      expect(urls()).toEqual([SIBLING, BACKUP]);
+    });
+
+    it('still skips a repeat of the very endpoint that failed', async () => {
+      mockHttpService.axiosRef.post.mockRejectedValue(providerSideError());
+      mockHarnessPolicyService.resolveTextFallbackWalk.mockResolvedValue({ selections: [{ ...primary, candidateKind: 'fallback-model' }] });
+      await expect(service.generatePreSummary('c-1', { options: {} } as any)).rejects.toThrow('TEXT provider error');
+      expect(urls()).toEqual([SIBLING]);
+    });
+
+    it('a guardrail stop is never walked past', async () => {
+      const stop = Object.assign(new Error('blocked'), { response: { status: 422, data: { type: GUARDRAIL_BLOCKED_PROBLEM_TYPE } } });
+      mockHttpService.axiosRef.post.mockRejectedValue(stop);
+      mockHarnessPolicyService.resolveTextFallbackWalk.mockResolvedValue({ selections: [{ ...primary, candidateKind: 'fallback-model', model: 'other' }] });
+      await expect(service.generatePreSummary('c-1', { options: {} } as any)).rejects.toThrow('blocked');
+      expect(mockHttpService.axiosRef.post).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('retries against the tenant fallback selection on a provider-side failure', async () => {
