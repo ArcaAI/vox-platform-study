@@ -55,6 +55,47 @@ const PII_LEAK_POLICY: Record<string, GuardrailPolicySeedValue> = {
     'api_key',
     'encounter_id',
   ],
+  // TASK-1150: a name-labelled span made only of these words is not a leak ("The patient is doing well").
+  piiLeakGenericPersonTerms: [
+    'patient',
+    'patients',
+    'doctor',
+    'doctors',
+    'dr',
+    'physician',
+    'physicians',
+    'nurse',
+    'nurses',
+    'clinician',
+    'clinicians',
+    'surgeon',
+    'surgeons',
+    'consultant',
+    'consultants',
+    'specialist',
+    'specialists',
+    'practitioner',
+    'practitioners',
+    'provider',
+    'providers',
+    'pharmacist',
+    'pharmacists',
+    'therapist',
+    'therapists',
+    'caregiver',
+    'caregivers',
+  ],
+};
+
+/**
+ * TASK-1150: the one safety model only. gliner2 returns the argmax label when none reaches `cls_threshold`
+ * (0.4 on this row's `jailbreak_detection`), so a label below 0.4 is that fallback, not a detection. Only this
+ * check: `prompt_safety` and the rest keep their behaviour.
+ */
+const ONE_MODEL_POLICY: Record<string, GuardrailPolicySeedValue> = {
+  ...GLIGUARD_POLICY,
+  ...PII_LEAK_POLICY,
+  injectionFlagScoreFloor: 0.4,
 };
 
 /**
@@ -916,8 +957,8 @@ const NLP_AI_MODEL_ROWS: AiModelSeed[] = [
       capabilities: ['extract_entities', 'classify_text'],
       residency: { defaultDevice: 'gpu0' },
       // `guardrail.safety` and `guardrail.pii` both read this row, so it carries both policies.
-      policy: { ...GLIGUARD_POLICY, ...PII_LEAK_POLICY },
-      policyDefaults: structuredClone({ ...GLIGUARD_POLICY, ...PII_LEAK_POLICY }),
+      policy: ONE_MODEL_POLICY,
+      policyDefaults: structuredClone(ONE_MODEL_POLICY),
       labelTaxonomy: {
         threshold: 0.5,
         // 48 PII entity types, identical to the privacy-filter row's set.

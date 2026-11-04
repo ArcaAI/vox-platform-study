@@ -242,6 +242,34 @@ describe('gliner2-guardrails-pii-multi: keeps the six moderation tasks the model
   });
 });
 
+describe('TASK-1150: the one-model false-positive policy keys', () => {
+  const ONE_MODEL = 'gliner2-guardrails-pii-multi';
+
+  it.each([PII, ONE_MODEL])('%s: piiLeakGenericPersonTerms lists role words, never a name label', (slug) => {
+    const terms = meta(slug).policy.piiLeakGenericPersonTerms as string[];
+    expect(terms).toEqual(expect.arrayContaining(['patient', 'doctor', 'nurse']));
+    for (const term of terms) expect(term).toBe(term.trim().toLowerCase());
+    for (const label of ['person', 'full_name', 'first_name', 'last_name']) expect(terms).not.toContain(label);
+    expect(meta(slug).policyDefaults.piiLeakGenericPersonTerms).toEqual(terms);
+  });
+
+  it('person stays a direct identifier: it never becomes a quasi-identifier', () => {
+    expect(meta(ONE_MODEL).policy.piiLeakQuasiIdentifierLabels as string[]).not.toContain('person');
+  });
+
+  it('seeds injectionFlagScoreFloor on the one-model row only', () => {
+    expect(meta(ONE_MODEL).policy.injectionFlagScoreFloor).toBe(0.4);
+    expect(meta(ONE_MODEL).policyDefaults.injectionFlagScoreFloor).toBe(0.4);
+    for (const m of DEFAULT_AI_MODELS.filter((row) => row.slug !== ONE_MODEL)) {
+      expect(m.metaData?.policy ?? {}, m.slug).not.toHaveProperty('injectionFlagScoreFloor');
+    }
+  });
+
+  it('the floor equals the threshold its task selects at, so only the argmax fallback is demoted', () => {
+    expect(meta(ONE_MODEL).policy.injectionFlagScoreFloor).toBe(meta(ONE_MODEL).labelTaxonomy.tasks.jailbreak_detection.cls_threshold);
+  });
+});
+
 describe('defaults are data (README §11.3 C): reset copies policyDefaults / judgeDefaults', () => {
   const withPolicy = DEFAULT_AI_MODELS.filter((m) => m.metaData?.policy !== undefined);
   const withJudge = DEFAULT_AI_MODELS.filter((m) => (m.metaData as Record<string, unknown> | undefined)?.judge !== undefined);

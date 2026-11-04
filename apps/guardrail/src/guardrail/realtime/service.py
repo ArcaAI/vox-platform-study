@@ -515,6 +515,9 @@ class RealtimeValidator:
             answered += 1
             per_label = confidences.get(task) or {}
             labels = [value] if isinstance(value, str) else [str(v) for v in value]
+            # TASK-1150: a task whose labels all fell below `injectionFlagScoreFloor` still
+            # answered with a score. It grades the window; it does not flag it.
+            labels = labels or list(per_label)
             task_risk: float | None = None
             for label in labels:
                 confidence = per_label.get(label)
