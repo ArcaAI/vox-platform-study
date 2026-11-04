@@ -59,11 +59,14 @@ Test list, one per criterion, in `register-model-sheet.task1023.test.tsx`; mirro
 
 ### Behaviour to know about
 
-- **Azure OpenAI at SYSTEM tier:** `overrideForModel` (`text-generation-spec.ts:148`) keeps the connection's `deployment_name` for a SYSTEM row, and `azure_openai.py:193` prefers it over the request's model. So when the connection names a deployment, every SYSTEM Azure OpenAI row calls that deployment and the vendor model id entered here is ignored. The code comment assumes "no per-model declaration exists to disagree with it", which this tab makes untrue. Read from the code, not run. Not changed; follow-up below.
 - A taken slug is a 400 on this route, where the other sources answer 409 `SLUG_TAKEN`. The panel handles both.
 - `AiModelService.create` checks slugs with `findBySlug`, which reads ENABLED rows only, so a slug held by a disabled or unregistered row reaches the unique index. Not exercised here.
-- A cloud row shows "Source: Local" in the edit sheet, as seeded cloud rows do, because `AiModelSource` has no cloud member.
 - A platform slug such as `openai-gpt-4o` equals what a tenant's default connection generates for that id, so the tenant's declaration gets the existing `BYO_SLUG_SHADOWS_PLATFORM` refusal with its `byo-` suggestion.
+
+### Known limits
+
+- **Azure OpenAI at SYSTEM tier uses the connection's deployment.** `overrideForModel` (`text-generation-spec.ts:148`) keeps the connection's `deployment_name` for a SYSTEM row, and `azure_openai.py:193` prefers it over the request's model. So when the connection names a deployment, every platform Azure OpenAI model calls that deployment and the vendor model id is not what is called. Read from the code, not run. The coordinator ruled on 2026-11-04 that routing stays as it is: the tab warns, naming the deployment, when it differs from the id entered, and does not block.
+- **Cloud rows display "Source: Local".** The edit sheet shows it, as for seeded cloud rows, because `AiModelSource` has no cloud member.
 
 ### Files changed
 
@@ -93,9 +96,9 @@ LINT  @arcaai/admin-console  eslint src --max-warnings 0  clean
 
 ## Follow-ups
 
-- Decide whether a SYSTEM Azure OpenAI row's `wireModelId` should win over the connection's `deploymentName`.
 - Add an e2e case for the tab beside the MLflow and Local path cases in `apps/admin-console/tests/e2e/ai-models.spec.ts`.
 
 ## Change History
 
 - 2026-11-04: Cloud provider tab added, test first. Status set to Review.
+- 2026-11-04: Added the Azure OpenAI deployment warning and recorded the known limits. The gate evidence above predates this change; the sheet's test file now holds 37 tests.

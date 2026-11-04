@@ -422,6 +422,7 @@ export interface PlatformConnectionStatus extends ModelRegistryConnectionStatus 
   provider: string;
   /** A row without the field is its provider's default. */
   isDefault?: boolean;
+  deploymentName?: string | null;
 }
 
 // =============================================================================

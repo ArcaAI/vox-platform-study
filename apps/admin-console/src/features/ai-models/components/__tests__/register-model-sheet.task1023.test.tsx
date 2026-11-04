@@ -422,6 +422,63 @@ describe('RegisterModelSheet — Cloud provider tab (BUG-099)', () => {
     expect(registerButton(dialog).disabled).toBe(false);
   });
 
+  describe('Azure OpenAI deployment on the platform connection', () => {
+    const azureRow = (deploymentName: string | null) => (url: string) =>
+      url.includes('/admin/providers/llm') ? Response.json([{ service: 'llm', provider: 'azure', slug: 'azure', isDefault: true, enabled: true, hasKey: true, deploymentName }]) : undefined;
+    const warning = (dialog: HTMLElement) => within(dialog).queryByText(/requests for this model will use/i);
+
+    async function openAzure(deploymentName: string | null, wireId: string) {
+      routes(azureRow(deploymentName));
+      const dialog = await openCloud();
+      await chooseProvider(dialog, 'Azure OpenAI', 'Text generation');
+      await within(dialog).findByText(/azure openai has a platform key/i);
+      fillIdentity(dialog, wireId, 'Model');
+      return dialog;
+    }
+
+    it('names the deployment when it differs from the id entered, and does not block registering', async () => {
+      const dialog = await openAzure('gpt-4o-prod', 'gpt-5.4-mini');
+      const notice = warning(dialog);
+      expect(notice?.textContent).toContain('gpt-4o-prod');
+      expect(notice?.textContent).toMatch(/not the id entered/i);
+      expect(notice?.textContent).toMatch(/serves every platform azure model/i);
+      expect(registerButton(dialog).disabled).toBe(false);
+    });
+
+    it('says nothing when the deployment matches the id entered', async () => {
+      const dialog = await openAzure('gpt-5.4-mini', ' gpt-5.4-mini ');
+      expect(warning(dialog)).toBeNull();
+    });
+
+    it.each([[null], ['']])('says nothing when the connection has no deployment name (%j)', async (deploymentName) => {
+      const dialog = await openAzure(deploymentName, 'gpt-5.4-mini');
+      expect(warning(dialog)).toBeNull();
+    });
+
+    it('says nothing before an id is entered', async () => {
+      const dialog = await openAzure('gpt-4o-prod', '');
+      expect(warning(dialog)).toBeNull();
+    });
+
+    it('does not apply to another vendor, or to Azure under another capability', async () => {
+      routes((url) => {
+        const row = { isDefault: true, enabled: true, hasKey: true, deploymentName: 'gpt-4o-prod' };
+        if (url.includes('/admin/providers/llm')) return Response.json([{ ...row, service: 'llm', provider: 'openai' }]);
+        if (url.includes('/admin/providers/tts')) return Response.json([{ ...row, service: 'tts', provider: 'azure' }]);
+        return undefined;
+      });
+      const dialog = await openCloud();
+      await chooseProvider(dialog, 'OpenAI', 'Text generation');
+      await within(dialog).findByText(/openai has a platform key/i);
+      fillIdentity(dialog, 'gpt-5.4-mini', 'Model');
+      expect(warning(dialog)).toBeNull();
+
+      await chooseProvider(dialog, 'Azure Speech', 'Text-to-speech');
+      await within(dialog).findByText(/azure speech has a platform key/i);
+      expect(warning(dialog)).toBeNull();
+    });
+  });
+
   it('does not count a sibling connection as the platform row of the provider', async () => {
     routes((url) =>
       url.includes('/admin/providers/stt') ? Response.json([{ service: 'stt', provider: 'openai', slug: 'openai-eu', isDefault: false, enabled: true, hasKey: true }]) : undefined,

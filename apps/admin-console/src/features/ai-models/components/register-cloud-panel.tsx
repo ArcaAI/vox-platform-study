@@ -66,6 +66,11 @@ export function useCloudRegistration(onRegistered: () => void) {
   const platformRow = option ? connections.data?.find((row) => row.provider === option.provider && (row.isDefault ?? true)) : undefined;
   const hasPlatformKey = platformRow !== undefined && platformRow.enabled && platformRow.hasKey;
 
+  // The gateway keeps the connection's deployment on the wire for every SYSTEM Azure OpenAI row, and the
+  // adapter prefers it over the model id, so a different id entered here would not be what is called.
+  const connectionDeployment = option?.value === 'llm:azure' ? platformRow?.deploymentName?.trim() : undefined;
+  const overridingDeployment = connectionDeployment && wireId && connectionDeployment !== wireId ? connectionDeployment : null;
+
   function selectProvider(next: string) {
     setProviderValue(next);
     const service = PROVIDER_OPTIONS.find((candidate) => candidate.value === next)?.service;
@@ -119,6 +124,7 @@ export function useCloudRegistration(onRegistered: () => void) {
     setAdvancedOpen,
     connections,
     hasPlatformKey,
+    overridingDeployment,
     error: mutation.error,
     isPending: mutation.isPending,
     disabledReason: mutation.isPending ? null : invalidReason,
@@ -215,6 +221,14 @@ export function RegisterCloudPanel({ cloud, formId }: { cloud: CloudRegistration
           spellCheck={false}
         />
       </Field>
+
+      <div aria-live="polite">
+        {cloud.overridingDeployment ? (
+          <p className="rounded-md border p-3 text-sm">
+            Requests for this model will use the deployment <span className="font-mono break-all">{cloud.overridingDeployment}</span>, not the id entered, because the connection’s deployment serves every platform Azure model.
+          </p>
+        ) : null}
+      </div>
 
       <Field id={`${uid}-task`} label="Task type" required hint={cloud.option ? undefined : 'Choose a provider first.'}>
         <Select value={cloud.taskType} onValueChange={cloud.setTaskType} disabled={!cloud.option}>
