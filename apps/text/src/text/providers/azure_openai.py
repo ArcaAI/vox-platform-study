@@ -190,7 +190,7 @@ class AzureOpenAIProvider:
                             )
                         ),
                     ),
-                    guarded=guarded,
+                    tenant_funded=override.funding == "tenant",
                 ),
             )
         except Exception as exc:  # noqa: BLE001 — never leak the key
