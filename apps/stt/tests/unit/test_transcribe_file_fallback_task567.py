@@ -16,11 +16,15 @@ publisher, effective-config pull). The fallback branch under test is real.
 
 from __future__ import annotations
 
+import copy
+import itertools
+import sys
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from stt.core.exceptions import CloudASRAuthError, CloudASRTranscriptionError
+from stt.core.exceptions import CloudASRAuthError, CloudASRJobError, CloudASRTranscriptionError
 from stt.transcription.dto import TranscriptionResult
 from stt.transcription.workers.transcribe_file import _transcribe_file_async
 from tests.helpers.resolved_spec import FALLBACK_KEY, resolved_spec
@@ -223,3 +227,77 @@ def test_actor_binds_the_spec_and_storage_kwargs_together():
     assert forwarded["audio_bucket_name"] == "hope-audio"
     assert forwarded["user_id"] == "user-1"
     assert "fallback_pipeline_id" not in forwarded
+
+
+def _spec_with_two_fallbacks(*, budget_ms: int = 600000) -> dict:
+    spec = resolved_spec()
+    second = copy.deepcopy(spec["fallback"]["chain"][0])
+    second["runtimeKey"] = "fallback-two"
+    spec["fallback"]["chain"].append(second)
+    spec["fallback"]["retry"] = {
+        "batch": {"maxRetries": 0, "totalBudgetMs": budget_ms},
+        "live": {"maxRetries": 0, "totalBudgetMs": 1000},
+    }
+    return spec
+
+
+@pytest.mark.asyncio
+async def test_the_whole_chain_is_walked_in_order():
+    """TASK-1150 AC-20 — tiers 2 and 3 sit after the first fallback, so they must be reached."""
+    served = _make_result()
+    batch = AsyncMock()
+    batch.transcribe = AsyncMock(
+        side_effect=[CloudASRTranscriptionError("a"), CloudASRTranscriptionError("b"), served]
+    )
+
+    p1, p2, p3, p4, p5, p6, api = _harness(batch=batch)
+    with p1, p2, p3, p4, p5, p6:
+        await _transcribe_file_async(
+            job_id="j-w",
+            tenant_id="t-1",
+            audio_uri="s3://a.wav",
+            resolved_spec=_spec_with_two_fallbacks(),
+        )
+
+    assert batch.transcribe.await_count == 3
+    assert served.metadata["usedFallbackPipelineId"] == "fallback-two"
+    api.complete_job.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_a_spent_budget_starts_no_next_engine_and_names_the_failure(monkeypatch):
+    """TASK-1150 AC-23 — and it is final: a broker retry would start the walk again."""
+    ticks = itertools.count(step=10)
+    monkeypatch.setattr(
+        sys.modules["stt.transcription.workers.transcribe_file"],
+        "time",
+        SimpleNamespace(monotonic=lambda: next(ticks)),
+    )
+    batch = AsyncMock()
+    batch.transcribe = AsyncMock(side_effect=CloudASRTranscriptionError("5xx"))
+
+    p1, p2, p3, p4, p5, p6, api = _harness(batch=batch)
+    with p1, p2, p3, p4, p5, p6:
+        with pytest.raises(CloudASRJobError, match="budget"):
+            await _transcribe_file_async(
+                job_id="j-b",
+                tenant_id="t-1",
+                audio_uri="s3://a.wav",
+                resolved_spec=_spec_with_two_fallbacks(budget_ms=5000),
+            )
+
+    assert batch.transcribe.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_no_retry_policy_states_no_budget():
+    batch = AsyncMock()
+    batch.transcribe = AsyncMock(side_effect=[CloudASRTranscriptionError("a"), _make_result()])
+
+    p1, p2, p3, p4, p5, p6, _api = _harness(batch=batch)
+    with p1, p2, p3, p4, p5, p6:
+        await _transcribe_file_async(
+            job_id="j-n", tenant_id="t-1", audio_uri="s3://a.wav", resolved_spec=resolved_spec()
+        )
+
+    assert batch.transcribe.await_count == 2

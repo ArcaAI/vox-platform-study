@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import time
 import weakref
 from typing import Any
 
@@ -149,6 +150,8 @@ async def vllm_recognize_utterance(
     tenant_id: str,
     request_id: str | None,
     service_token: str,
+    retry: tuple[int, float] | None = None,
+    started_at: float | None = None,
 ) -> dict[str, Any]:
     """Transcribe one window via ``POST {base_url}/audio/transcriptions``.
 
@@ -162,6 +165,10 @@ async def vllm_recognize_utterance(
 
     ``prompt`` is the agent's configured initial prompt, passed through unchanged;
     this client never adds prior-transcript context (TASK-994).
+
+    ``retry`` is ``(max retries, total budget seconds)`` from ``inference.retry.*`` (TASK-1150),
+    counted from ``started_at`` (the call's start, shared by its windows; else this window's).
+    Absent, ``_MAX_RETRIES`` stands with no time limit. This loop is the only retry on the engine.
 
     Raises:
         CloudASRAuthError: 401/403 — the service token was refused.
@@ -191,6 +198,8 @@ async def vllm_recognize_utterance(
     headers = _headers(tenant_id, request_id, service_token)
     url = config.base_url.rstrip("/") + "/audio/transcriptions"
 
+    max_retries, budget_s = retry if retry is not None else (_MAX_RETRIES, None)
+    started = time.monotonic() if started_at is None else started_at
     attempt = 0
     while True:
         async with _slot(config):
@@ -204,9 +213,18 @@ async def vllm_recognize_utterance(
                     )
             except httpx.RequestError as exc:
                 raise_for_cloud_transport(PROVIDER, type(exc).__name__)
-        if attempt < _MAX_RETRIES and _is_retryable(response):
-            attempt += 1
+        if attempt < max_retries and _is_retryable(response):
             delay = _retry_after_s(response)
+            if budget_s is not None and time.monotonic() - started + delay >= budget_s:
+                logger.warning(
+                    "stt.vllm.retry_budget_exhausted",
+                    model_slug=config.model_slug,
+                    status=response.status_code,
+                    attempt=attempt,
+                    budget_s=budget_s,
+                )
+                break
+            attempt += 1
             logger.info(
                 "stt.vllm.retry",
                 model_slug=config.model_slug,
@@ -303,6 +321,7 @@ async def vllm_recognize_windows(
     tenant_id: str,
     request_id: str | None,
     service_token: str,
+    retry: tuple[int, float] | None = None,
 ) -> dict[str, Any]:
     """Transcribe audio of any length as ≤ 30 s windows, decoded concurrently.
 
@@ -320,6 +339,7 @@ async def vllm_recognize_windows(
     """
     audio = np.asarray(samples, dtype=np.float32)
     spans = split_windows(audio, sample_rate, window_s)
+    started = time.monotonic()
     try:
         async with asyncio.TaskGroup() as group:
             tasks = [
@@ -333,6 +353,8 @@ async def vllm_recognize_windows(
                         tenant_id=tenant_id,
                         request_id=request_id,
                         service_token=service_token,
+                        retry=retry,
+                        started_at=started,
                     )
                 )
                 for start, end in spans

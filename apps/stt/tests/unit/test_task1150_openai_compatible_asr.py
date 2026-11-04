@@ -716,3 +716,81 @@ class TestRetryLaneTask1150:
 
 async def _no_wait(_seconds: float) -> None:
     return None
+
+
+class TestRetriesTheTransientFailures:
+    """A timeout and any 5xx are what an unwell self-hosted server produces."""
+
+    @pytest.mark.parametrize("status", [500, 502, 504])
+    async def test_a_5xx_is_retried(self, wire, monkeypatch: pytest.MonkeyPatch, status: int) -> None:
+        monkeypatch.setattr(client_mod.asyncio, "sleep", _no_wait)
+        answers = iter([httpx.Response(status), _ok()])
+        seen = wire(lambda r: next(answers))
+        await _call(retry=(1, 60.0))
+        assert len(seen) == 2
+
+    async def test_a_timeout_is_retried(self, wire, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(client_mod.asyncio, "sleep", _no_wait)
+        calls = {"n": 0}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise httpx.ReadTimeout("slow", request=request)
+            return _ok()
+
+        wire(handler)
+        result = await _call(retry=(1, 60.0))
+        assert calls["n"] == 2
+        assert result["text"]
+
+    async def test_a_timeout_past_its_retries_is_the_typed_error(
+        self, wire, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(client_mod.asyncio, "sleep", _no_wait)
+        calls = {"n": 0}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            calls["n"] += 1
+            raise httpx.ReadTimeout("slow", request=request)
+
+        wire(handler)
+        with pytest.raises(CloudASRTranscriptionError, match="ReadTimeout"):
+            await _call(retry=(1, 60.0))
+        assert calls["n"] == 2
+
+    async def test_a_400_is_never_retried(self, wire, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(client_mod.asyncio, "sleep", _no_wait)
+        seen = wire(lambda r: httpx.Response(400))
+        with pytest.raises(CloudASRTranscriptionError):
+            await _call(retry=(3, 60.0))
+        assert len(seen) == 1
+
+    async def test_the_windows_of_one_call_share_one_budget(
+        self, wire, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The limit is on the call, not on each window: a late window has no clock of its own."""
+        monkeypatch.setattr(client_mod.asyncio, "sleep", _no_wait)
+        clock = {"now": 100.0}
+        monkeypatch.setattr(client_mod, "time", SimpleNamespace(monotonic=lambda: clock["now"]))
+        seen: list[Any] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(request)
+            clock["now"] += 40.0  # each attempt takes 40 s of a 60 s budget
+            return httpx.Response(503)
+
+        wire(handler)
+        audio = _speech_with_pauses(50.0, [25.0])
+        with pytest.raises(CloudASRTranscriptionError):
+            await openai_compatible_recognize_windows(
+                _config(),
+                audio,
+                SR,
+                window_s=None,
+                language="en",
+                prompt=None,
+                retry=(5, 60.0),
+            )
+        # One attempt per window fits, plus at most the retry the first window was still owed.
+        assert len(seen) <= 3

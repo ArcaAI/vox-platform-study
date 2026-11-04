@@ -13,20 +13,29 @@ assert the key is absent from repr and logs.
 
 from __future__ import annotations
 
+import asyncio
 import io
+import time
 import wave
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, TypeVar
 
 import numpy as np
 from pydantic import SecretStr
 
 from ..core.exceptions import (
     CloudASRAuthError,
+    CloudASRError,
     CloudASRQuotaError,
     CloudASRTranscriptionError,
 )
 from ..core.metrics import STT_CLOUD_ASR_ERRORS_TOTAL
+
+T = TypeVar("T")
+
+#: The pause before retrying a cloud engine, which states no `Retry-After` we read here.
+_RETRY_DELAY_S = 0.5
 
 
 @dataclass(frozen=True)
@@ -118,15 +127,48 @@ def raise_for_cloud_status(provider: str, status_code: int, detail: str) -> None
         raise CloudASRAuthError(f"{provider} auth error (HTTP {status_code}): {detail}")
     if status_code == 429:
         STT_CLOUD_ASR_ERRORS_TOTAL.labels(provider=provider, **{"class": "quota"}).inc()
-        raise CloudASRQuotaError(f"{provider} quota error (HTTP {status_code}): {detail}")
+        quota = CloudASRQuotaError(f"{provider} quota error (HTTP {status_code}): {detail}")
+        quota.transient = True
+        raise quota
     STT_CLOUD_ASR_ERRORS_TOTAL.labels(provider=provider, **{"class": "transcription"}).inc()
-    raise CloudASRTranscriptionError(
+    failed = CloudASRTranscriptionError(
         f"{provider} transcription error (HTTP {status_code}): {detail}"
     )
+    failed.transient = status_code >= 500
+    raise failed
 
 
 def raise_for_cloud_transport(provider: str, detail: str) -> None:
     """Map a transport-level failure (timeout, connection error) to a
     retryable ``CloudASRTranscriptionError`` and count it."""
     STT_CLOUD_ASR_ERRORS_TOTAL.labels(provider=provider, **{"class": "transcription"}).inc()
-    raise CloudASRTranscriptionError(f"{provider} transport error: {detail}")
+    failed = CloudASRTranscriptionError(f"{provider} transport error: {detail}")
+    failed.transient = True
+    raise failed
+
+
+async def with_inference_retry(
+    call: Callable[[], Awaitable[T]], retry: tuple[int, float] | None
+) -> T:
+    """``call``, retried per ``inference.retry.*`` (TASK-1150 AC-20) for an engine with no loop.
+
+    ``retry`` is ``(max retries, total budget seconds)``; absent, ``call`` runs once. Only a failure
+    :func:`raise_for_cloud_status` or :func:`raise_for_cloud_transport` marked transient is retried,
+    so a deterministic 4xx or a refused endpoint moves on at once (AC-22). No new attempt starts
+    once the budget would be spent (AC-23).
+    """
+    if retry is None:
+        return await call()
+    max_retries, budget_s = retry
+    started = time.monotonic()
+    attempt = 0
+    while True:
+        try:
+            return await call()
+        except CloudASRError as exc:
+            if not exc.transient or attempt >= max_retries:
+                raise
+            if time.monotonic() - started + _RETRY_DELAY_S >= budget_s:
+                raise
+        attempt += 1
+        await asyncio.sleep(_RETRY_DELAY_S)

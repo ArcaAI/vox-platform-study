@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import socket
+import time
 from collections.abc import Coroutine
 from dataclasses import dataclass
 from typing import Any
@@ -17,6 +18,7 @@ from ...core.effective_config import get_effective_config_client
 from ...core.exceptions import (
     AudioProcessingError,
     CloudASRError,
+    CloudASRJobError,
     JobCancelledError,
     JobConflictError,
     JobTerminalError,
@@ -450,47 +452,66 @@ async def _transcribe_file_impl(
                 voice_profiles=voice_profiles,
             )
 
-        # The fallback engine: the spec's own `fallback` chain.
-        fallback_key = job_language.fallback_key
-
+        # The fallback engines: the spec's own `fallback` chain, in order.
         served_config = pipeline_config
+        walk_started = time.monotonic()
         try:
             result = await _do_transcribe(pipeline_config, job_language.runtime_key)
-        except (CloudASRError, ModelError) as asr_exc:
-            # Batch fallback dispatch. On a cloud-ASR/model failure
-            # with a configured fallback, re-run ONCE on the fallback chain
-            # within this same Dramatiq attempt (CloudASRAuthError → straight to
-            # fallback; retrying a bad key is pointless). No fallback configured
-            # ⇒ re-raise, byte-identical to today (Dramatiq retry/skip taxonomy).
-            if not fallback_key:
+        except (CloudASRError, ModelError) as primary_exc:
+            # Batch fallback dispatch. On a cloud-ASR/model failure, walk the chain within this same
+            # Dramatiq attempt (CloudASRAuthError → straight to the next; retrying a bad key is
+            # pointless). No fallback configured ⇒ re-raise, byte-identical to today (Dramatiq
+            # retry/skip taxonomy).
+            if not job_language.fallback_keys:
                 raise
-            logger.warning(
-                "stt.batch.primary_asr_failed",
-                job=redact_id(job_id),
-                error_type=type(asr_exc).__name__,
-                fallback_key=fallback_key,
-            )
-            try:
-                fb_pipeline_config, language_resolution = _resolve_chain_language(
-                    bundle,
-                    fallback_key,
-                    job_language.mode,
-                    job_language.source,
-                    language,
-                )
-            except LanguageModeUnsupportedError:
-                # The fallback cannot serve the job's mode: the engine error stands.
+            asr_exc: CloudASRError | ModelError = primary_exc
+            result = None
+            for fallback_key in job_language.fallback_keys:
+                # TASK-1150 AC-23. Non-retryable: a broker retry would start the walk again.
+                if _chain_budget_spent(pipeline_config, walk_started):
+                    logger.warning(
+                        "stt.batch.chain_budget_exhausted",
+                        job=redact_id(job_id),
+                        error_type=type(asr_exc).__name__,
+                    )
+                    raise CloudASRJobError(
+                        "the inference.retry total budget was spent before the next engine "
+                        f"could start (last failure: {type(asr_exc).__name__})"
+                    ) from asr_exc
                 logger.warning(
-                    "stt.batch.fallback_cannot_serve_language",
+                    "stt.batch.primary_asr_failed",
                     job=redact_id(job_id),
+                    error_type=type(asr_exc).__name__,
                     fallback_key=fallback_key,
-                    language_mode=job_language.mode,
                 )
+                try:
+                    fb_pipeline_config, language_resolution = _resolve_chain_language(
+                        bundle,
+                        fallback_key,
+                        job_language.mode,
+                        job_language.source,
+                        language,
+                    )
+                except LanguageModeUnsupportedError:
+                    # This engine cannot serve the job's mode: the engine error stands.
+                    logger.warning(
+                        "stt.batch.fallback_cannot_serve_language",
+                        job=redact_id(job_id),
+                        fallback_key=fallback_key,
+                        language_mode=job_language.mode,
+                    )
+                    continue
+                served_config = fb_pipeline_config
+                try:
+                    result = await _do_transcribe(fb_pipeline_config, fallback_key)
+                except (CloudASRError, ModelError) as fallback_exc:
+                    asr_exc = fallback_exc
+                    continue
+                # Auditability: record which fallback actually produced the result.
+                result.metadata["usedFallbackPipelineId"] = fallback_key
+                break
+            if result is None:
                 raise asr_exc from None
-            served_config = fb_pipeline_config
-            result = await _do_transcribe(fb_pipeline_config, fallback_key)
-            # Auditability: record which fallback actually produced the result.
-            result.metadata["usedFallbackPipelineId"] = fallback_key
 
         # Await pending progress tasks before publishing final events
         if _pending_progress_tasks:
@@ -773,9 +794,8 @@ async def _fail_job(
 class _JobLanguage:
     """The job's effective mode and the chain that will serve it first.
 
-    ``fallback_key`` is the engine an ASR failure re-dispatches to — today's single
-    spec fallback when the job starts on the primary, none when the MODE already
-    moved it onto a fallback.
+    ``fallback_keys`` are the engines an ASR failure re-dispatches to, in chain order, when the job
+    starts on the primary; none when the MODE already moved it onto a fallback.
     """
 
     mode: str | None
@@ -783,7 +803,7 @@ class _JobLanguage:
     runtime_key: str
     pipeline_config: PipelineConfig
     receipt: LanguageResolution | None
-    fallback_key: str | None
+    fallback_keys: tuple[str, ...]
 
 
 def _flagged_transcript_segments(result: Any, config: Any) -> list[dict[str, Any]]:
@@ -803,6 +823,12 @@ def _flagged_transcript_segments(result: Any, config: Any) -> list[dict[str, Any
         if flags:
             segment["criticalTermFlags"] = persisted_flags(flags)
     return segments
+
+
+def _chain_budget_spent(config: PipelineConfig, started: float) -> bool:
+    """Whether the job's ``inference.retry`` budget leaves no room to start another engine."""
+    retry = config.spec.inference.retry_batch
+    return retry is not None and time.monotonic() - started >= retry[1]
 
 
 def _effective_job_mode(
@@ -913,7 +939,7 @@ def _plan_job_language(
             runtime_key=key,
             pipeline_config=config,
             receipt=receipt,
-            fallback_key=bundle.fallback_runtime_key if on_primary else None,
+            fallback_keys=tuple(bundle.fallback_runtime_keys) if on_primary else (),
         )
     assert last_error is not None  # the primary is always tried
     raise last_error

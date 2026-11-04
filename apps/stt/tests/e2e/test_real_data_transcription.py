@@ -1022,7 +1022,7 @@ async def _run_transcription(
         runtime_key=pipeline_config.id,
         pipeline_config=pipeline_config,
         receipt=None,
-        fallback_key=None,
+        fallback_keys=(),
     )
     spec_bundle = SimpleNamespace(runtime_key=pipeline_config.id, model_configs={})
 
