@@ -2,7 +2,7 @@
 
 **Status:** Review
 **Type:** bugfix
-**Branch:** `agent/confident-chebyshev-550f84`, based on `dev-2.3` (TASK-1143 is merged there)
+**Merged:** into `dev-2.3` at `66c0a453d`, not pushed
 
 ## Requirement Analysis
 
@@ -76,7 +76,17 @@ The test stack was down when this ran, so the container was created for the run 
 
 Also run on the branch: subscriber and caller unit suites 3433 passed, 4 skipped; API SSE teardown suite 2 passed; `@arcaai/applications` build and typecheck pass.
 
-NOT RUN: API e2e, and the stage-③ turbo gate, which is due after the merge.
+After the merge, in the primary checkout:
+
+```
+pnpm turbo run build lint typecheck test --filter='...@arcaai/applications' --continue
+Packages in scope: @arcaai/api, @arcaai/applications
+Tasks:    17 successful, 17 total
+pnpm test:redis-restart (throwaway Redis)
+Tests  8 passed (8)
+```
+
+NOT RUN: API e2e. No route or authorization changed, so the risk table does not require it, and the test stack was down.
 
 ## Change History
 
@@ -84,3 +94,4 @@ NOT RUN: API e2e, and the stage-③ turbo gate, which is due after the merge.
 |---|---|
 | 2026-11-04 | Created, implemented on top of `dev-2.3` |
 | 2026-11-04 | Restart suite run on port 6380: 8 of 8 passed |
+| 2026-11-04 | Renumbered from TASK-1144, which another ticket had taken. Merged into `dev-2.3`, post-merge gates passed |
