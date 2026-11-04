@@ -3951,7 +3951,7 @@ return 0`;
     const replyChannel = `${this.OWNER_REPLY_PREFIX}${requestId}`;
     let reply$: Observable<string> | null = null;
     try {
-      reply$ = await this.redisSubscriber.subscribeToChannel(replyChannel);
+      reply$ = await this.redisSubscriber.subscribeToChannel(replyChannel, { ifDisconnected: 'complete' });
     } catch (error) {
       this.logger.warn({
         message: 'Could not subscribe for a reply from the owning live-documentation instance',

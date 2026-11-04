@@ -13,7 +13,8 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi, Mock } from 'vitest';
-import { INITIAL_CONNECT_WAIT_MS, RedisSubscriberService } from '../redisSubscriber.service';
+import { Logger } from '@nestjs/common';
+import { INITIAL_CONNECT_WAIT_MS, MAX_RECONNECT_DELAY_MS, RedisSubscriberService } from '../redisSubscriber.service';
 import { IConfigService } from '../../../baseServices/_meta/config';
 
 // Mock ioredis - external network boundary
@@ -67,6 +68,7 @@ describe('RedisSubscriberService', () => {
       subscribe: vi.fn().mockResolvedValue(1),
       unsubscribe: vi.fn().mockResolvedValue(1),
       quit: vi.fn().mockResolvedValue('OK'),
+      disconnect: vi.fn(),
       status: 'ready',
     };
 
@@ -558,23 +560,6 @@ describe('RedisSubscriberService', () => {
       expect(completed).toBe(false);
     });
 
-    it('returns a completing observable when the initial connection gives up', async () => {
-      service = new RedisSubscriberService(mockConfigService);
-      await service.onModuleInit();
-
-      const pending = service.subscribeToChannel('tenant-lock:invalidate');
-      eventHandlers['end']();
-
-      let completed = false;
-      (await pending).subscribe({
-        complete: () => {
-          completed = true;
-        },
-      });
-      expect(completed).toBe(true);
-      expect(mockRedisInstance.subscribe).not.toHaveBeenCalled();
-    });
-
     it('stops waiting after the bounded initial-connect window', async () => {
       vi.useFakeTimers();
       try {
@@ -584,14 +569,23 @@ describe('RedisSubscriberService', () => {
         const pending = service.subscribeToChannel('tenant-lock:invalidate');
         await vi.advanceTimersByTimeAsync(INITIAL_CONNECT_WAIT_MS);
 
+        // Not refused: the channel is held, and subscribed once the connection is ready.
+        const messages: string[] = [];
         let completed = false;
         (await pending).subscribe({
+          next: (msg) => messages.push(msg),
           complete: () => {
             completed = true;
           },
         });
-        expect(completed).toBe(true);
+        expect(completed).toBe(false);
         expect(mockRedisInstance.subscribe).not.toHaveBeenCalled();
+
+        eventHandlers['connect']();
+        await eventHandlers['ready']();
+        expect(mockRedisInstance.subscribe).toHaveBeenCalledWith('tenant-lock:invalidate');
+        eventHandlers['message']('tenant-lock:invalidate', 'unlocked');
+        expect(messages).toEqual(['unlocked']);
       } finally {
         vi.useRealTimers();
       }
@@ -603,27 +597,26 @@ describe('RedisSubscriberService', () => {
   // -----------------------------------------------------------------------
 
   describe('retryStrategy', () => {
-    it('should return correct delays and stop after 3 retries', async () => {
-      // Access the Redis constructor args after onModuleInit to extract retryStrategy
+    it('backs off to a ceiling and never gives up', async () => {
       service = new RedisSubscriberService(mockConfigService);
       await service.onModuleInit();
 
-      // The Redis mock was called with config containing retryStrategy
       expect(Redis).toHaveBeenCalledTimes(1);
-      const constructorConfig = (Redis as unknown as Mock).mock.calls[0][0];
-      const retryStrategy = constructorConfig.retryStrategy;
+      const { retryStrategy } = (Redis as unknown as Mock).mock.calls[0][0];
 
-      expect(retryStrategy).toBeDefined();
-      expect(typeof retryStrategy).toBe('function');
+      expect(retryStrategy(1)).toBe(200);
+      expect(retryStrategy(2)).toBe(400);
+      expect(retryStrategy(3)).toBe(600);
+      expect(retryStrategy(4)).toBe(800);
+      expect(retryStrategy(1_000)).toBe(MAX_RECONNECT_DELAY_MS);
+      expect(retryStrategy(1_000_000)).toBe(MAX_RECONNECT_DELAY_MS);
+    });
 
-      // Within retry limit: linear backoff capped at 2000ms
-      expect(retryStrategy(1)).toBe(200); // min(1*200, 2000) = 200
-      expect(retryStrategy(2)).toBe(400); // min(2*200, 2000) = 400
-      expect(retryStrategy(3)).toBe(600); // min(3*200, 2000) = 600
+    it('leaves resubscribing to the service, which knows which channels still have viewers', async () => {
+      service = new RedisSubscriberService(mockConfigService);
+      await service.onModuleInit();
 
-      // Beyond retry limit: returns null to stop retrying
-      expect(retryStrategy(4)).toBeNull();
-      expect(retryStrategy(10)).toBeNull();
+      expect((Redis as unknown as Mock).mock.calls[0][0]).toMatchObject({ autoResubscribe: false });
     });
   });
 
@@ -800,14 +793,11 @@ describe('RedisSubscriberService', () => {
       expect(mockRedisInstance.unsubscribe).not.toHaveBeenCalled();
     });
 
-    it('should return completing observable when subscribing after connection loss', async () => {
+    it('holds a channel subscribed during the outage, and subscribes it on reconnect', async () => {
       service = await initConnectedService();
-
-      // Lose connection
       eventHandlers['error'](new Error('Network unreachable'));
       expect(service.isConnected()).toBe(false);
 
-      // New subscription attempt should get an immediately-completing observable
       let completed = false;
       const messages: string[] = [];
       (await service.subscribeToChannel('new:ch')).subscribe({
@@ -816,9 +806,128 @@ describe('RedisSubscriberService', () => {
           completed = true;
         },
       });
+      expect(completed).toBe(false);
+      expect(mockRedisInstance.subscribe).not.toHaveBeenCalled();
+
+      eventHandlers['connect']();
+      await eventHandlers['ready']();
+
+      expect(mockRedisInstance.subscribe).toHaveBeenCalledWith('new:ch');
+      eventHandlers['message']('new:ch', 'back');
+      expect(messages).toEqual(['back']);
+    });
+
+    it('answers at once with a completed subscription for a caller that cannot wait for a reconnect', async () => {
+      service = await initConnectedService();
+      eventHandlers['close']();
+
+      let completed = false;
+      (await service.subscribeToChannel('reply:1', { ifDisconnected: 'complete' })).subscribe({
+        complete: () => {
+          completed = true;
+        },
+      });
 
       expect(completed).toBe(true);
-      expect(messages).toHaveLength(0);
+      await eventHandlers['ready']();
+      expect(mockRedisInstance.subscribe).not.toHaveBeenCalled();
+    });
+
+    it('resubscribes every channel with a viewer, and only those, in one command', async () => {
+      service = await initConnectedService();
+      (await service.subscribeToChannel('keep:a')).subscribe();
+      (await service.subscribeToChannel('keep:b')).subscribe();
+      const leaving = (await service.subscribeToChannel('leaves:c')).subscribe();
+      mockRedisInstance.subscribe.mockClear();
+
+      eventHandlers['close']();
+      leaving.unsubscribe();
+      eventHandlers['connect']();
+      await eventHandlers['ready']();
+
+      expect(mockRedisInstance.subscribe).toHaveBeenCalledTimes(1);
+      expect(mockRedisInstance.subscribe).toHaveBeenCalledWith('keep:a', 'keep:b');
+    });
+
+    it('keeps existing observers open through an outage', async () => {
+      service = await initConnectedService();
+      let completed = false;
+      const messages: string[] = [];
+      (await service.subscribeToChannel('live:ch')).subscribe({
+        next: (msg) => messages.push(msg),
+        complete: () => {
+          completed = true;
+        },
+      });
+
+      eventHandlers['close']();
+      eventHandlers['connect']();
+      await eventHandlers['ready']();
+      eventHandlers['message']('live:ch', 'back');
+
+      expect(completed).toBe(false);
+      expect(messages).toEqual(['back']);
+    });
+
+    it('sends nothing on a ready with no channels', async () => {
+      service = await initConnectedService();
+      await eventHandlers['ready']();
+      expect(mockRedisInstance.subscribe).not.toHaveBeenCalled();
+    });
+
+    it('logs a failed resubscribe instead of rejecting, and tries again on the next ready', async () => {
+      const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      service = await initConnectedService();
+      (await service.subscribeToChannel('retry:ch')).subscribe();
+      mockRedisInstance.subscribe.mockClear();
+      mockRedisInstance.subscribe.mockRejectedValueOnce(new Error('Connection is closed.'));
+
+      eventHandlers['close']();
+      await expect(eventHandlers['ready']()).resolves.toBeUndefined();
+      expect(error).toHaveBeenCalledWith(expect.objectContaining({ message: 'Redis subscriber failed to resubscribe', channels: 1 }));
+
+      await eventHandlers['ready']();
+      expect(mockRedisInstance.subscribe).toHaveBeenCalledTimes(2);
+    });
+
+    it('logs the outage: lost, each retry, and recovery with how long and how many channels', async () => {
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      const log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+      service = await initConnectedService();
+      (await service.subscribeToChannel('logged:ch')).subscribe();
+      const { retryStrategy } = (Redis as unknown as Mock).mock.calls[0][0];
+
+      eventHandlers['close']();
+      expect(warn).toHaveBeenCalledWith(expect.objectContaining({ message: 'Redis subscriber connection closed', channels: 1 }));
+      retryStrategy(2);
+      expect(warn).toHaveBeenCalledWith(expect.objectContaining({ message: 'Redis subscriber reconnecting', attempt: 2, delayMs: 400, channels: 1 }));
+
+      eventHandlers['connect']();
+      await eventHandlers['ready']();
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({ message: 'Redis subscriber reconnected', channels: 1, outageMs: expect.any(Number) }),
+      );
+    });
+
+    it('logs a repeated connection error once per outage', async () => {
+      const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      service = await initConnectedService();
+
+      eventHandlers['error'](new Error('connect ECONNREFUSED'));
+      eventHandlers['error'](new Error('connect ECONNREFUSED'));
+      eventHandlers['error'](new Error('connect ETIMEDOUT'));
+
+      expect(error.mock.calls.map(([entry]) => (entry as { error: string }).error)).toEqual(['connect ECONNREFUSED', 'connect ETIMEDOUT']);
+    });
+
+    it('does not wait for a Redis that is down when shutting down', async () => {
+      service = await initConnectedService();
+      eventHandlers['close']();
+
+      await service.onModuleDestroy();
+
+      expect(mockRedisInstance.disconnect).toHaveBeenCalled();
+      expect(mockRedisInstance.quit).not.toHaveBeenCalled();
     });
   });
 });
