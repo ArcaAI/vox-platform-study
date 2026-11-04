@@ -120,6 +120,8 @@ Pipeline 1571 succeeded and `GET /health` reports `0.0.0-dev-2-3.ad940a3d`. On `
 
 **Open defect:** live updates do not connect there. The list shows "Live updates stopped" and the rows go stale. `GET admin/consultations/live/events` answers 404, and the gateway logs `reason: origin_tenant_binding_violation`, `origin: https://admin.taphuynh.dev`, `requestTenantId: 50000000-…`. The same route through the BFF, which sends no browser `Origin`, answers 200 `text/event-stream`. Global has no `TenantAllowedOrigin` rows. `OriginTenantBindingGuard` sees the ticket's restored tenant, while its own comment assumes a super admin arrives with an empty tenant on a SYSTEM-granted console origin. This merge changed neither the guard nor the ticket path. The e2e specs send no `Origin`, so they cannot catch it. The transcript stream was not tried but uses the same ticket path. Which tenants hold the origin's grant was not read.
 
+**Fixed on dev by a data change (owner approved 2026-11-04, OD-3).** `https://admin.taphuynh.dev` was registered on the SYSTEM tenant through `/allowed-origins`, as the owner's super admin session: row `01a1a70a-7e37-78f1-a285-3e7f40fc3a96`. SYSTEM previously held only the six loopback rows. `registry.allows` now admits this origin for every tenant. No code changed, and this row lives only in the dev database, so another environment or a dev database rebuild needs the same grant. From the console origin on the Global working tenant, `admin/consultations/live/events` and `admin/consultations/:id/transcript/live` both answer 200 `text/event-stream` (status and content type read only), and the list shows Live. Other tenants, a tenant admin, and frames from a real running session were not tested.
+
 ### For owner review
 - At 1000 px tall the pinned header, totals and player take about 460 px, so the timeline gets the rest. The boards show a taller page. Moving the totals into Session info would give the room back.
 - Timeline rows use the existing `HistoryTimelineList`, so they show full dates rather than the board's time rail.
@@ -138,3 +140,4 @@ Pipeline 1571 succeeded and `GET /health` reports `0.0.0-dev-2-3.ad940a3d`. On `
 | 2026-11-04 | Two lanes built and merged on `task-1149`. Session info panel finished. Gates and browser pass recorded |
 | 2026-11-04 | Owner approved merge and push. Merged into `dev-2.3` as `99d7d803a`, post-merge gate green, status Review |
 | 2026-11-04 | Deployed to dev by pipeline 1571. Screens confirmed; live stream defect recorded above |
+| 2026-11-04 | Owner chose a SYSTEM grant for the dev console origin (OD-3). Row added on dev; both streams answer 200 |
