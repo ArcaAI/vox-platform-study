@@ -65,11 +65,14 @@ security property:
 
 from __future__ import annotations
 
+import asyncio
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
+from hope_runtime_models.egress import MODE_PUBLIC_ONLY, default_resolver, evaluate_egress
 from pydantic import SecretStr
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle guard, types only
@@ -258,6 +261,12 @@ class ProviderCredential:
             funding=_str_or_none(payload.get("funding")),
         )
 
+    @property
+    def allowed_private_hosts(self) -> tuple[str, ...]:
+        """The private hosts the platform approved for this row (TASK-1150): one wire string."""
+        raw = self.extras.get("egress_allowed_private_hosts")
+        return tuple(h for h in re.split(r"[,\s]+", raw) if h) if isinstance(raw, str) else ()
+
     def extra(self, key: str) -> str | None:
         """One non-empty STRING extra, or None.
 
@@ -433,6 +442,39 @@ def apply_vector_credential(
     if collection != retrieval.collection:
         update["collection"] = collection
     return retrieval.model_copy(update=update)
+
+
+async def assert_vector_egress(credential: ProviderCredential | None) -> None:
+    """Refuse a tenant-funded vector URL that fails ``public_only`` (TASK-1150 AC-2, C-4).
+
+    Called right before the store is built, at both construction sites. Raises
+    :class:`CredentialUnavailable`, which each site already degrades on. ``qdrant_client`` opens
+    its own connections and takes no transport, so unlike every other tenant call the validated
+    address cannot be the one dialled: a DNS answer that flips after this check is not caught. The
+    NetworkPolicy is what stands behind that window.
+    """
+    if (
+        credential is None
+        or credential.outcome is not CredentialOutcome.RESOLVED
+        or credential.funding != "tenant"
+        or not credential.base_url
+    ):
+        return
+    # `evaluate_egress` calls `getaddrinfo`, which blocks.
+    decision = await asyncio.to_thread(
+        evaluate_egress,
+        credential.base_url,
+        None,
+        default_resolver,
+        MODE_PUBLIC_ONLY,
+        credential.allowed_private_hosts,
+    )
+    if not decision.allowed:
+        # The host and the reason, never the URL: it can carry a token.
+        raise CredentialUnavailable(
+            f"vector endpoint refused by the egress policy "
+            f"(host={decision.host}, reason={decision.reason})"
+        )
 
 
 def apply_embeddings_credential(

@@ -44,6 +44,7 @@ from harness.core.provider_credentials import (
     ProviderCredential,
     apply_embeddings_credential,
     apply_vector_credential,
+    assert_vector_egress,
     connection_provider_for_judge,
     require_embeddings_model,
     resolve_embeddings_credential,
@@ -51,7 +52,7 @@ from harness.core.provider_credentials import (
 from harness.eval.config import JudgeProvider
 from harness.eval.judge.attempts import JudgeAttribution, attribute_judge
 from harness.eval.judge.base import JudgeClient
-from harness.eval.judge.providers import build_judge_client
+from harness.eval.judge.providers import TenantJudgeRow, build_judge_client
 from harness.eval.reasoning import JudgeReasoning, resolve_judge_reasoning
 from harness.guards.phi import (
     PhiEgressBlocked,
@@ -841,6 +842,15 @@ def _build_runtime_judge(
 
     if updates:
         config = config.model_copy(update=updates)
+    # TASK-1150 — a tenant's row reaches its endpoint guarded and with no platform identity.
+    if credential is not None and credential.funding == "tenant":
+        return build_judge_client(
+            config,
+            tenant_row=TenantJudgeRow(
+                guarded=bool(credential.api_key and credential.base_url),
+                allowed_private_hosts=credential.allowed_private_hosts,
+            ),
+        )
     return build_judge_client(config)
 
 
@@ -2541,6 +2551,21 @@ async def retrieve_context(payload: RetrieveContextInput) -> RetrievedContext:
     # D-1c — the embeddings MODEL has no code default, so "no tier supplied one"
     # is a real state and it must degrade exactly like an unusable credential
     # does above, not escape as an activity failure and retry-storm.
+    # TASK-1150 — a tenant's own cluster URL is judged now, not only when it was saved.
+    try:
+        await assert_vector_egress(qdrant_credential)
+    except CredentialUnavailable as exc:
+        activity.logger.warning("harness.retrieval.vector_egress_refused", extra={"cause": str(exc)})
+        batch.record(
+            step_type=STEP_RETRIEVAL,
+            name="retrieve_context",
+            status=STATUS_ERROR,
+            started=started,
+            stats={"enabled": True, "chunk_count": 0},
+            error_code="vector_egress_refused",
+        )
+        await batch.flush()
+        return RetrievedContext(degraded=True)
     try:
         retriever = _hybrid_retriever(settings, qdrant_credential, embeddings_credential)
     except CredentialUnavailable as exc:
