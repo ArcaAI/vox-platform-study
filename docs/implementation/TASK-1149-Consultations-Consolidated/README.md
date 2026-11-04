@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress |
+| Status | Review |
 | Type | feature |
 | Tier | Major. Risk flag: public API (one additive read field). No schema change, no authz change |
 | Branches | `task-1149` (list), `task-1149-ui` (detail), both off `dev-2.3` |
@@ -81,7 +81,7 @@ Lanes stop at stage ②. Orchestrator runs stage ③ once after merge, the five 
 
 ## Implementation Summary
 
-Status: built and verified on `task-1149`, which contains `dev-2.3` at `c93115102`. Not merged: awaiting the owner's confirmation of the target.
+Status: merged into `dev-2.3` as `99d7d803a` on the owner's instruction (2026-11-04). Awaiting the owner's review and a real clinical session.
 
 ### What changed
 - **List:** one `VirtualizedDataGrid` with groups, no tabs. `components/consultations-table.tsx`, `components/consultations-list-model.ts`, `live/live-status.tsx`; `live/consultation-live-screen.tsx` and `live/live-sessions-table.tsx` deleted. `?show=` filter, row links to the page, thin strip, Latest changes toggle.
@@ -99,6 +99,8 @@ Stage ③ at `d036c9b58`: `pnpm turbo run build lint typecheck test --filter='..
 @arcaai/api:test:       Tests  5900 passed | 5 skipped (5905)
 @arcaai/domains:test:       Tests  2266 passed | 2 skipped | 9 todo (2277)
 ```
+Post-merge at `99d7d803a`, `pnpm turbo run build lint typecheck test --filter='...[HEAD^1]'` from the primary checkout: `Tasks: 43 successful, 43 total`, with the same test counts. The only change since `d036c9b58` is under `docs/`.
+
 Artifact checks: `[openapi-coverage] OK`, `[gen-api-portal] no drift`, `[vox-node-codegen] no drift`. Route manifest left the tree clean.
 
 Affected API e2e on a live gateway, `RESET_DB=false`: `44 passed`, `1 skipped` (`task-1143-session-detail-authz`, `consultation-live-cross-tenant`, `consultation-history-cross-tenant`, `consultation-history-list-cross-tenant`, `consultation-lifecycle-task1045`).
@@ -129,3 +131,4 @@ Gate ② in L-LIST reported one failure, `harness-tts-internal.controller.test.t
 |---|---|
 | 2026-11-04 | Ticket written after the boards were consolidated and published. Owner direction recorded as OD-1 and OD-2 |
 | 2026-11-04 | Two lanes built and merged on `task-1149`. Session info panel finished. Gates and browser pass recorded |
+| 2026-11-04 | Owner approved merge and push. Merged into `dev-2.3` as `99d7d803a`, post-merge gate green, status Review |
