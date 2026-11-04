@@ -33,6 +33,7 @@ from functools import lru_cache
 from harness.services.note_plan.coverage import _strip_lead_label
 from harness.services.note_plan.medication_status_guard import (
     NOT_AFTER_FORM,
+    NOT_AFTER_TITLE,
     _split_outside_parentheses,
 )
 from harness.services.note_plan.models import CoverageGap, NotePlanV1
@@ -132,10 +133,7 @@ _CLINICIAN_TITLE = re.compile(
 )
 _CITATION = re.compile(r"\s*\[[^\]]*\]")
 #: A sentence's ends, as the post-pass splits them, without breaking on "Mr." or "Dr.".
-_SENTENCE_SPLIT = re.compile(
-    r"(?<=[.!?])(?<!\b[A-Z]\.)(?<!\bMr\.)(?<!\bMs\.)(?<!\bDr\.)(?<!\bMrs\.)(?<!\bSmt\.)(?<!\bMiss\.)"
-    rf"(?<!\bShri\.)(?<!\bProf\.){NOT_AFTER_FORM}(\s+)"
-)
+_SENTENCE_SPLIT = re.compile(rf"(?<=[.!?])(?<!\b[A-Z]\.){NOT_AFTER_TITLE}{NOT_AFTER_FORM}(\s+)")
 _LINE_MARKER = re.compile(r"^(?P<marker>\s*(?:[-*•–—]+|\d+[.)])\s+)(?P<text>.*)$")
 _LEAD = re.compile(r"^(?P<lead>(?:\*\*)?[A-Z][^:.;\[]{0,60}:(?:\*\*)?\s+)(?P<rest>.+)$")
 _FAMILY_TITLE = re.compile(r"\bfamil", re.IGNORECASE)

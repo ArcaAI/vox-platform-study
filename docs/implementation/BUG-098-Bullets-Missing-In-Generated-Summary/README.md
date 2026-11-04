@@ -192,8 +192,32 @@ In the five sections the formatter changed, it kept the same words (`run.log`). 
 
 A coarse search finds `<number> [S…]` in 11 of the 52 stored TASK-1118 `*note*.md` files, so this may already happen on the cluster. Only 5 matches were read, and they were not traced to this cause.
 
+### Post-pass fix (2026-11-04)
+
+Owner approved: "Yes, fix it here". Tests were written first and seen failing (`test_postpass_lists_bug098.py`, 13 tests).
+
+| Change | Where |
+|---|---|
+| `1.` at the start of a line and a person's title (`Dr.`, `Mrs.`) no longer end a sentence | `_SENTENCE_SPLIT` in `postpass.py`; `NOT_AFTER_TITLE` is now shared with `third_party.py` |
+| A list number is not counted as a number the sentence states | `_tokens` in `postpass.py` |
+| A line that only names a group (`Investigations:`) is not cited, labelled an earlier record, or moved as an orphan fragment | `_names_a_group`, used in `_cite_named_encounters`, `_label_history`, `_fragment_lines` |
+
+The formatter needed no change: its stray bullets came from the damaged input. Replaying the saved model answer through the fix (`final-after-fix-replay.json`, no model load) gives numbered lists without stray citations, sub-headings in place, `Dr. Prema` whole, and no text moved between sections.
+
+Evidence: `note_plan` unit dir 1630 passed; harness unit suite 5494 passed; ruff, black and mypy clean on the changed files.
+
+Still open, none of it caused by this fix:
+
+- `BP 180/76` (the model's error) is not flagged by coverage. It needs its own ticket.
+- A repeated `Progression: Not specified.` is collapsed by the older same-section repeat rule, which leaves a blank line and the item without that line.
+- Nested `    - Onset` lines lose their indent, so sub-items sit flat under their numbered item.
+- `  1.` with leading spaces is still split, because only a line-start number is recognised.
+- `denial_polarity.py` keeps its own splitter, which still breaks after `Dr.`. Not changed, because it only reads sentences.
+- Not run: a second real-model note on the fixed code; the Text service, guardrail and app display.
+
 ## Change History
 
 - 2026-11-04: Ticket opened from project-hope#98, root cause traced, plan written. No code changed.
 - 2026-11-04: Owner approved OD-1 to OD-4. Implemented with tests, merged locally into `dev-2.3`, not pushed.
 - 2026-11-04: Real-model check on `gemma-4-e2b-it-qat` found list numbers and sub-headings mangled by the post-pass, then bulleted. Status back to In Progress. No code changed.
+- 2026-11-04: Owner approved the fix. Post-pass sentence splitting, list numbers and group lines fixed test-first, merged locally into `dev-2.3`, not pushed.
