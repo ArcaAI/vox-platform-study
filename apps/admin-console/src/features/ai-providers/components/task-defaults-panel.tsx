@@ -14,22 +14,11 @@ import { getProviderConnection } from '../api/client';
 import { providerConnectionKeys } from '../api/keys';
 import {
   SELF_HOST_TASKS,
+  SELF_HOST_TASK_MODEL_TYPES,
   connectionSlugOf,
   type ProviderConnection,
-  type ProviderService,
   type RoutingBinding,
 } from '../api/types';
-
-/** The task types a task's default may bind, so a guardrail or diarization model is not offered for text. */
-const TASK_TYPES: Record<ProviderService, readonly string[]> = {
-  llm: ['TEXT_GENERATION', 'TEXT2TEXT_GENERATION', 'SUMMARIZATION', 'TRANSLATION'],
-  stt: ['AUTOMATIC_SPEECH_RECOGNITION'],
-  tts: ['TEXT_TO_SPEECH', 'TEXT_TO_AUDIO'],
-  embeddings: [],
-  rerank: [],
-  vector: [],
-  'model-registry': [],
-};
 
 interface Candidate {
   value: string;
@@ -39,7 +28,8 @@ interface Candidate {
 }
 
 /** Every model the tenant has declared on its own enabled connections for one service. */
-function useCandidates(service: ProviderService, tenantId: string | undefined, enabled: boolean): { candidates: Candidate[]; isPending: boolean } {
+function useCandidates(task: (typeof SELF_HOST_TASKS)[number], tenantId: string | undefined, enabled: boolean): { candidates: Candidate[]; isPending: boolean } {
+  const { service, taskKey } = task;
   const list = useProviderConnections(service, tenantId, enabled);
   const own = useMemo(
     () => (Array.isArray(list.data) ? (list.data as ProviderConnection[]) : []).filter((row) => row.managedBy === undefined && row.enabled && row.id),
@@ -55,7 +45,7 @@ function useCandidates(service: ProviderService, tenantId: string | undefined, e
 
   const candidates: Candidate[] = own.flatMap((row, index) =>
     (details[index]?.data?.data.models ?? [])
-      .filter((model) => TASK_TYPES[service].includes(model.taskType))
+      .filter((model) => SELF_HOST_TASK_MODEL_TYPES[taskKey].includes(model.taskType))
       .map((model) => ({
         value: `${row.id}|${model.id}`,
         connectionId: row.id!,
@@ -78,7 +68,7 @@ function TaskDefaultCard({
   enabled: boolean;
 }) {
   const uid = useId();
-  const { candidates, isPending } = useCandidates(task.service, tenantId, enabled);
+  const { candidates, isPending } = useCandidates(task, tenantId, enabled);
   const elect = useElectTaskDefault();
   const [choice, setChoice] = useState('');
   const [failure, setFailure] = useState<string | null>(null);

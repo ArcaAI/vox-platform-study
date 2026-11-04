@@ -487,6 +487,16 @@ export const SELF_HOST_TASKS = [
 
 export type SelfHostTaskKey = (typeof SELF_HOST_TASKS)[number]['taskKey'];
 
+/**
+ * The model task types each task default accepts, mirroring `AI_TASK_MODEL_TASK_TYPES` on the
+ * gateway (drift-tested): anything wider is offered here and refused there with a 409.
+ */
+export const SELF_HOST_TASK_MODEL_TYPES: Record<SelfHostTaskKey, readonly string[]> = {
+  'text.generation': ['TEXT_GENERATION'],
+  'stt.transcribe': ['AUTOMATIC_SPEECH_RECOGNITION'],
+  'tts.synthesize': ['TEXT_TO_SPEECH'],
+};
+
 /** `POST admin/routing-policies` — the subset the task-default panel authors. */
 export interface CreateRoutingPolicyRequest {
   taskKey: string;

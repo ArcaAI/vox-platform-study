@@ -18,10 +18,12 @@
  * `../services.ts` to match the snapshot — never to relax the assertion.
  */
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import adminSpec from '@/server/api-docs/openapi.admin.json';
 import { PROVIDER_SERVICES, isProviderService } from '../services';
-import { CLOUD_BYO_PROVIDERS, TENANT_SELF_HOST_PROVIDERS, isReservedConnectionSlug } from '../types';
+import { CLOUD_BYO_PROVIDERS, SELF_HOST_TASKS, SELF_HOST_TASK_MODEL_TYPES, TENANT_SELF_HOST_PROVIDERS, isReservedConnectionSlug } from '../types';
 
 const SERVICE_ROUTE = '/api/v1/admin/providers/{service}';
 
@@ -85,5 +87,17 @@ describe('the tenant provider lists (TASK-1150)', () => {
 
   it('refuses it as a connection name: that name belongs to the provider’s own default connection', () => {
     expect(isReservedConnectionSlug('openai-compatible')).toBe(true);
+  });
+});
+
+describe('the model task types each task default offers', () => {
+  // The vocabulary reaches no OpenAPI projection, so the gateway's own source is the reference.
+  const source = readFileSync(resolve(process.cwd(), '../../packages/applications/src/services/ai-routing-policy/constants.ts'), 'utf8');
+
+  it.each(SELF_HOST_TASKS.map((task) => task.taskKey))('%s offers exactly what the gateway accepts', (taskKey) => {
+    const declared = new RegExp(`'${taskKey.replace('.', '\\.')}': \\[([^\\]]*)\\]`).exec(source);
+    expect(declared, `${taskKey} is not declared in AI_TASK_MODEL_TASK_TYPES`).not.toBeNull();
+    const accepted = declared![1].split(',').map((entry) => entry.trim().replace('ModelTaskType.', '')).filter(Boolean);
+    expect([...SELF_HOST_TASK_MODEL_TYPES[taskKey]].sort()).toEqual(accepted.sort());
   });
 });
