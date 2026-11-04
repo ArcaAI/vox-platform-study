@@ -66,6 +66,11 @@ class AiModelFormat(StrEnum):
     # Prisma value — a vLLM row keeps its artifact format (SAFETENSOR) and selects
     # this engine through `libraryName = vllm`. Lowercase by contract.
     VLLM = "vllm"
+    # TASK-1150 (C-3/C-4) — a TENANT's own OpenAI-compatible server. Same shape as VLLM:
+    # an stt-side SUPERSET value set by `OpenAICompatibleLoader` on `LoadedModel.format`,
+    # never a Prisma value; the row keeps its artifact format and selects this engine
+    # through `libraryName = openai-compatible`. Lowercase by contract.
+    OPENAI_COMPATIBLE = "openai-compatible"
 
 
 class AiModelDownloadStatus(StrEnum):

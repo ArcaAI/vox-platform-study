@@ -239,7 +239,7 @@ def test_byok_loader_never_leaks_the_credential_into_its_error(fmt, loader):
 
 #: Every provider-overrides key any BYOK loader reads. Sourced from the loaders'
 #: own constants where they publish one, so this cannot drift from them silently.
-_OVERRIDE_KEYS = ("azure-speech", "sarvam", "openai")
+_OVERRIDE_KEYS = ("azure-speech", "sarvam", "openai", "openai-compatible")
 
 
 # ---------------------------------------------------------------------------

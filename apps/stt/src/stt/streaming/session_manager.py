@@ -49,7 +49,7 @@ from stt.core.metrics import (
     streaming_session_finished,
     streaming_session_started,
 )
-from stt.models.vllm_loader import is_vllm_served
+from stt.models.served_engine import is_library_selected, served_engine_format
 from stt.models.whisper_kwargs import build_whisper_generate_kwargs
 from stt.pipeline.dto import AiModelConfig, AiModelFormat, DualCaptureConfig, EndpointConfig
 from stt.pipeline.language_modes import (
@@ -200,6 +200,9 @@ _CLOUD_ASR_OVERRIDE_FORMATS = frozenset(
         # TASK-1021 — not a vendor key, but the `vllm` connection entry (WHERE to
         # call, per tenant connection) reaches the loader only on this path.
         AiModelFormat.VLLM,
+        # TASK-1150 — a tenant's OpenAI-compatible server: BYOK (its bearer key, possibly the
+        # `not-needed` stand-in) and reached only through the connection entry.
+        AiModelFormat.OPENAI_COMPATIBLE,
     }
 )
 
@@ -3209,10 +3212,11 @@ class SessionManager:
         else:
             raise RuntimeError("Cloud ASR ref has neither an inline definition nor a DB config")
 
-        # TASK-1021 — a vLLM row is selected by its library, not its artifact format.
+        # TASK-1021 / TASK-1150 — a vLLM or OpenAI-compatible row is selected by its library,
+        # not its artifact format.
         loader = (
             model_cache.loader_for(model_config)
-            if is_vllm_served(model_config)
+            if is_library_selected(model_config)
             else model_cache._get_loader(model_config.format)
         )
         if loader is None:
@@ -3287,9 +3291,9 @@ class SessionManager:
             asr_format = asr_ref.inline.engine
         elif db_model_config is not None:
             asr_format = getattr(db_model_config, "format", None)
-            # TASK-1021 — a vLLM row keeps its artifact format; its engine is its library.
-            if is_vllm_served(db_model_config):
-                asr_format = AiModelFormat.VLLM
+            # TASK-1021 / TASK-1150 — a vLLM or OpenAI-compatible row keeps its artifact
+            # format; its engine is its library.
+            asr_format = served_engine_format(db_model_config) or asr_format
 
         if provider_overrides and asr_format in _CLOUD_ASR_OVERRIDE_FORMATS:
             asr_model = await self._load_cloud_asr_uncached(
@@ -3968,6 +3972,48 @@ class SessionManager:
         # worker's signature probe not to warn that this session "decodes unconditioned".
         run_vllm_inference.declines_carry_forward_prompt = True  # type: ignore[attr-defined]
         return run_vllm_inference
+
+    def _make_openai_compatible_callable(
+        self,
+        loaded_model: Any,
+        inference_config: Any,
+        initial_prompt: str | None = None,
+    ) -> StreamingAsrCallable:
+        """A tenant's OpenAI-compatible server — per-utterance REST windows (TASK-1150).
+
+        ``loaded_model.model`` is the ``OpenAICompatibleAsrConfig`` from
+        ``OpenAICompatibleLoader``. Each utterance is cut into <= 30 s windows (the model's
+        ``maxDecodeWindowSec`` when the worker sends it) and decoded concurrently.
+
+        The prompt is the agent's ``initial_prompt``, unchanged. The callable declares no
+        ``prompt`` parameter, so the inference worker never hands it prior-transcript context
+        (TASK-994). No tenant id is taken: the platform's tenant identity is never sent to a
+        tenant's own server (AC-16). A language is optional; absent, the server auto-detects.
+        """
+        from stt.streaming.openai_compatible_asr import openai_compatible_recognize_windows
+
+        config = loaded_model.model
+        language = getattr(inference_config, "language", None)
+        default_window = getattr(inference_config, "max_decode_window_sec", None)
+
+        async def run_openai_compatible_inference(
+            samples: np.ndarray,
+            sample_rate: int,
+            *,
+            max_decode_window_sec: float | None = None,
+        ) -> dict[str, Any]:
+            window = default_window if max_decode_window_sec is None else max_decode_window_sec
+            return await openai_compatible_recognize_windows(
+                config,
+                samples,
+                sample_rate,
+                window_s=window,
+                language=language if isinstance(language, str) and language else None,
+                prompt=initial_prompt,
+            )
+
+        run_openai_compatible_inference.declines_carry_forward_prompt = True  # type: ignore[attr-defined]
+        return run_openai_compatible_inference
 
     def _make_transformers_callable(
         self,

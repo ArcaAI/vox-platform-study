@@ -50,6 +50,7 @@ from websockets.exceptions import (
     InvalidStatus,
 )
 
+from stt.core import tenant_egress
 from stt.core.exceptions import (
     CloudASRAuthError,
     CloudASRError,
@@ -441,8 +442,13 @@ class SarvamDuplexSession:
         #  The key is read here and nowhere else, straight into the header.
         headers = {"api-subscription-key": self._config.api_key.get_secret_value()}
         try:
+            # TASK-1150 — a tenant-funded row is judged (and its address pinned) before the dial.
+            pinned = await tenant_egress.websocket_connect_kwargs(
+                self._url, self._config.extra, provider=_PROVIDER
+            )
             self._ws = await connect(
                 self._url,
+                **pinned,
                 additional_headers=headers,
                 open_timeout=_OPEN_TIMEOUT_S,
                 close_timeout=_CLOSE_TIMEOUT_S,

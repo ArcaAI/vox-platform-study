@@ -16,6 +16,7 @@ import logging
 from pydantic import SecretStr
 
 from ..core.exceptions import CloudASRAuthError
+from ..core.tenant_egress import egress_extra
 from ..pipeline.dto import AiModelConfig, AiModelFormat
 from .base_loader import BaseModelLoader, CredentialPosture, LoadedModel
 from .cloud_asr import CloudRestConfig, resolve_override_key
@@ -99,6 +100,8 @@ class OpenAILoader(BaseModelLoader):
             base_url=base_url,
             model_name=model_name,
             language_default=None,
+            # TASK-1150 — a tenant row passes the egress guard at call time (C-4).
+            extra=egress_extra(override),
         )
 
         logger.info(

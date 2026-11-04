@@ -121,6 +121,9 @@ _CODE_SWITCH_CAPABILITY: dict[AiModelFormat, CodeSwitchCapability] = {
     # pair cannot run unpinned the way whisper.cpp does. It pins the primary and the
     # code-switch fine-tune transcribes the mix itself; no gloss, no priming prompt.
     AiModelFormat.VLLM: "native",
+    # TASK-1150 — a tenant's OpenAI-compatible server is typically Whisper behind the same
+    # schema: pin the primary and let a code-switch fine-tune transcribe the mix itself.
+    AiModelFormat.OPENAI_COMPATIBLE: "native",
     # NEMO/Parakeet ignore code_switching; parakeet.cpp has no translate/prompt;
     # OpenAI is single-language; Azure Foundry is batch/preview.
     # (absent => not code-switch capable)

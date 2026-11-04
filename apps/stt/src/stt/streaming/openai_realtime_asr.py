@@ -49,6 +49,7 @@ from typing import Any, Literal
 
 import numpy as np
 
+from stt.core import tenant_egress
 from stt.core.exceptions import (
     CloudASRAuthError,
     CloudASRQuotaError,
@@ -377,8 +378,11 @@ async def _connect_via_intent_query(config: CloudRestConfig) -> Any:
     url = _realtime_ws_url(config.base_url, intent="transcription")
     headers = {"Authorization": f"Bearer {config.api_key.get_secret_value()}"}
     logger.info("stt.openai_realtime.connect", extra={"strategy": "intent_query", "url": url})
+    # TASK-1150 — a tenant-funded row is judged (and its address pinned) before the dial.
+    pinned = await tenant_egress.websocket_connect_kwargs(url, config.extra, provider=PROVIDER)
     return await connect(
         url,
+        **pinned,
         additional_headers=headers,
         open_timeout=_OPEN_TIMEOUT_S,
         close_timeout=_CLOSE_TIMEOUT_S,
@@ -405,8 +409,9 @@ async def _connect_via_rest_session(config: CloudRestConfig) -> Any:
     )
     headers = {"Authorization": f"Bearer {config.api_key.get_secret_value()}"}
     try:
-        async with httpx.AsyncClient(timeout=_OPEN_TIMEOUT_S) as client:
-            response = await client.post(create_url, headers=headers, json={})
+        async with tenant_egress.cloud_http_client(config.extra, _OPEN_TIMEOUT_S) as client:
+            with tenant_egress.egress_refusals(PROVIDER):
+                response = await client.post(create_url, headers=headers, json={})
     except httpx.RequestError as exc:
         _count("transcription")
         raise CloudASRTranscriptionError(
@@ -426,8 +431,11 @@ async def _connect_via_rest_session(config: CloudRestConfig) -> Any:
             ws_url = f"{ws_url}&session_id={session_id}"
     bearer = token or config.api_key.get_secret_value()
     logger.info("stt.openai_realtime.connect", extra={"strategy": "rest_session", "url": ws_url})
+    # The server chose `ws_url`, so it is judged like any other tenant-authored URL.
+    pinned = await tenant_egress.websocket_connect_kwargs(ws_url, config.extra, provider=PROVIDER)
     return await connect(
         ws_url,
+        **pinned,
         additional_headers={"Authorization": f"Bearer {bearer}"},
         open_timeout=_OPEN_TIMEOUT_S,
         close_timeout=_CLOSE_TIMEOUT_S,

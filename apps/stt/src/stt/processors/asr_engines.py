@@ -80,6 +80,8 @@ ASR_FORMAT_TO_NAME: dict[AiModelFormat, str] = {
     AiModelFormat.OPENAI: "openai",
     # TASK-1021 — Whisper on the in-cluster `vllm` service (stt-side pseudo-format).
     AiModelFormat.VLLM: "vllm",
+    # TASK-1150 — a tenant's own OpenAI-compatible server (stt-side pseudo-format).
+    AiModelFormat.OPENAI_COMPATIBLE: "openai_compatible",
 }
 
 
@@ -685,4 +687,66 @@ class VllmEngine(AsrEngine):
             raise RuntimeError(f"vllm serves task=transcribe only, not task={task!r}")
         return manager._make_vllm_callable(
             loaded_model, inference_config, initial_prompt=initial_prompt, tenant_id=tenant_id
+        )
+
+
+class OpenAICompatibleEngine(AsrEngine):
+    """A tenant's own OpenAI-compatible transcription server (TASK-1150, AC-14).
+
+    Streaming decodes each utterance as <= 30 s windows over REST; batch cuts the file with
+    the whisper.cpp segmenter and decodes the windows concurrently. Both send the agent's own
+    initial prompt and never prior-transcript context (TASK-994). Transcribe only: the
+    standard route has no translate task, so no gloss.
+
+    **Live is windows, not Realtime.** ``make_streaming_session`` is deliberately NOT
+    overridden. A tenant server speaks the REST schema; "OpenAI-compatible" is not "speaks the
+    Realtime socket" (BUG-088 — see ``OpenAIEngine``), and a ``supportsRealtime`` flag on the
+    spec must not be able to open a socket to a tenant-authored host. The inherited ``None``
+    keeps the session on local-VAD + ``make_streaming_callable``.
+
+    ``tenant_id`` is accepted and ignored: this server is the tenant's, and the platform's
+    tenant identity is never sent to it (AC-16).
+    """
+
+    async def run_batch(
+        self,
+        service: Any,
+        samples: Any,
+        sample_rate: int,
+        model: Any,
+        config: Any,
+        progress_callback: Any = None,
+        *,
+        chunk_callback: Any = None,
+        first_word_hook: Any = None,
+        prompt: str | None = None,
+        initial_prompt: str | None = None,
+        tenant_id: str | None = None,
+    ) -> Any:
+        # `prompt` is the batch path's carry-forward context; deliberately not sent.
+        return await service._run_openai_compatible_inference(
+            samples,
+            sample_rate,
+            model,
+            config,
+            progress_callback,
+            initial_prompt=initial_prompt,
+        )
+
+    def make_streaming_callable(
+        self,
+        manager: Any,
+        loaded_model: Any,
+        inference_config: Any,
+        *,
+        initial_prompt: str | None = None,
+        task: str = "transcribe",
+        tenant_id: str | None = None,
+    ) -> Any:
+        if task != "transcribe":
+            raise RuntimeError(
+                f"openai-compatible serves task=transcribe only, not task={task!r}"
+            )
+        return manager._make_openai_compatible_callable(
+            loaded_model, inference_config, initial_prompt=initial_prompt
         )

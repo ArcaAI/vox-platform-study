@@ -32,6 +32,7 @@ from azure.cognitiveservices.speech import (
 )
 from hope_env import real_secret
 
+from ..core import tenant_egress
 from ..core.config.settings import get_settings
 from ..core.exceptions import (
     NON_RETRYABLE_EXCEPTIONS,
@@ -51,7 +52,7 @@ from ..models.azure_speech_loader import normalize_language_for_azure
 from ..models.base_loader import LoadedModel
 from ..models.cache import get_model_cache
 from ..models.cloud_asr import resolve_override_key
-from ..models.vllm_loader import is_vllm_served
+from ..models.served_engine import is_library_selected, served_engine_format
 from ..models.whisper_kwargs import build_whisper_generate_kwargs
 from ..pipeline.dto import (
     AiModelConfig,
@@ -237,6 +238,9 @@ _CLOUD_ASR_OVERRIDE_FORMATS = frozenset(
         AiModelFormat.AZURE_FOUNDRY,
         AiModelFormat.SARVAM,
         AiModelFormat.OPENAI,
+        # TASK-1150 — a tenant's own OpenAI-compatible server. Its bearer key is the
+        # tenant's, so it meters like every tenant row: BYOK against its connection.
+        AiModelFormat.OPENAI_COMPATIBLE,
     }
 )
 
@@ -270,6 +274,8 @@ _OVERRIDE_KEY_BY_FORMAT: dict[AiModelFormat, str] = {
     AiModelFormat.AZURE_FOUNDRY: "azure-foundry",  # azure_foundry_loader.py
     AiModelFormat.SARVAM: "sarvam",  # sarvam_loader.SARVAM_OVERRIDE_KEY
     AiModelFormat.OPENAI: "openai",  # openai_loader.OPENAI_OVERRIDE_KEY
+    # openai_compatible_loader.OPENAI_COMPATIBLE_OVERRIDE_KEY
+    AiModelFormat.OPENAI_COMPATIBLE: "openai-compatible",
 }
 
 # The ASR formats whose load bypasses the by-slug cache so ``provider_overrides``
@@ -1190,9 +1196,9 @@ class BatchTranscriptionService:
         _asr_format = asr_ref.inline.engine if asr_ref.is_inline and asr_ref.inline else None
         if _asr_format is None and asr_ref.slug and asr_ref.slug in model_configs:
             _asr_format = getattr(model_configs[asr_ref.slug], "format", None)
-            # TASK-1021 — a vLLM row keeps its artifact format; its engine is its library.
-            if is_vllm_served(model_configs[asr_ref.slug]):
-                _asr_format = AiModelFormat.VLLM
+            # TASK-1021 / TASK-1150 — a vLLM or OpenAI-compatible row keeps its artifact
+            # format; its engine is its library.
+            _asr_format = served_engine_format(model_configs[asr_ref.slug]) or _asr_format
         _asr_cloud_byok = bool(provider_overrides) and _asr_format in _UNCACHED_OVERRIDE_ASR_FORMATS
 
         if _asr_cloud_byok:
@@ -1209,7 +1215,7 @@ class BatchTranscriptionService:
             # ``load`` abstractmethod does not declare it — a superset param).
             _loader: Any = (
                 cache.loader_for(_asr_config)
-                if is_vllm_served(_asr_config)
+                if is_library_selected(_asr_config)
                 else cache._get_loader(_asr_config.format)
             )
             if _loader is None:
@@ -2395,6 +2401,49 @@ class BatchTranscriptionService:
             segments=result["segments"],
         )
 
+    async def _run_openai_compatible_inference(
+        self,
+        samples: np.ndarray,
+        sample_rate: int,
+        model: LoadedModel,
+        config: Any,
+        progress_callback: Callable[[float], None] | None = None,
+        *,
+        initial_prompt: str | None = None,
+    ) -> RawTranscription:
+        """Whole-file inference on a tenant's OpenAI-compatible server (TASK-1150).
+
+        ``model.model`` is the ``OpenAICompatibleAsrConfig`` from ``OpenAICompatibleLoader``.
+        The file is cut with the whisper.cpp segmenter into <= 30 s windows (the model's
+        ``maxDecodeWindowSec`` when shorter), decoded concurrently under the connection's
+        slot, and reassembled in audio order with each window's offset on its segment. Only
+        the agent's ``initial_prompt`` is sent — never prior-window text (TASK-994), and never
+        the job's tenant id or the service token (AC-16).
+        """
+        from ..streaming.openai_compatible_asr import openai_compatible_recognize_windows
+
+        language = getattr(config, "language", None)
+        result = await openai_compatible_recognize_windows(
+            model.model,
+            samples,
+            sample_rate,
+            window_s=getattr(config, "max_decode_window_sec", None),
+            language=language if isinstance(language, str) and language else None,
+            prompt=initial_prompt,
+        )
+        if progress_callback:
+            progress_callback(1.0)
+        return RawTranscription(
+            text=result["text"],
+            language=result.get("language") or language,
+            word_timestamps=[],
+            segments=result["segments"],
+            # TASK-959 §4.2 — bytes counted off the answered requests only.
+            request_bytes=result.get("request_bytes"),
+            response_bytes=result.get("response_bytes"),
+            byte_source=result.get("byte_source"),
+        )
+
     async def _run_transformers_inference(
         self,
         samples: np.ndarray,
@@ -3268,14 +3317,16 @@ class BatchTranscriptionService:
 
         url = f"{endpoint}/speechtotext/transcriptions:transcribe"
         try:
-            async with httpx.AsyncClient(timeout=300.0) as client:
-                response = await client.post(
-                    url,
-                    params={"api-version": "2025-10-15"},
-                    headers={"Ocp-Apim-Subscription-Key": api_key},
-                    files={"audio": ("audio.wav", wav_buf, "audio/wav")},
-                    data={"definition": _json.dumps(definition)},
-                )
+            # TASK-1150 — a tenant-funded connection passes the egress guard (C-4).
+            async with tenant_egress.cloud_http_client(conn, 300.0) as client:
+                with tenant_egress.egress_refusals("azure-foundry"):
+                    response = await client.post(
+                        url,
+                        params={"api-version": "2025-10-15"},
+                        headers={"Ocp-Apim-Subscription-Key": api_key},
+                        files={"audio": ("audio.wav", wav_buf, "audio/wav")},
+                        data={"definition": _json.dumps(definition)},
+                    )
         except httpx.HTTPError as exc:
             raise CloudASRTranscriptionError(f"Azure Foundry request failed: {exc}") from exc
 

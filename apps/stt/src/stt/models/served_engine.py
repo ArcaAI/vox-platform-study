@@ -1,0 +1,28 @@
+"""Which remote-serving engine a model row selects (TASK-1021 `vllm`, TASK-1150 `openai-compatible`).
+
+Both rows keep their artifact ``format`` (``SAFETENSOR``, ...): the engine is chosen by
+``AiModel.libraryName``. Every pre-load decision that branches on the engine asks here, so a
+third remote engine is one line and not a hunt through the batch, session and worker paths.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from ..pipeline.dto import AiModelFormat
+from .openai_compatible_loader import is_openai_compatible_served
+from .vllm_loader import is_vllm_served
+
+
+def served_engine_format(model_config: Any) -> AiModelFormat | None:
+    """The stt-side pseudo-format a library-selected remote row runs as, else ``None``."""
+    if is_vllm_served(model_config):
+        return AiModelFormat.VLLM
+    if is_openai_compatible_served(model_config):
+        return AiModelFormat.OPENAI_COMPATIBLE
+    return None
+
+
+def is_library_selected(model_config: Any) -> bool:
+    """Whether the row's loader must be picked by ``loader_for`` (library) not by ``format``."""
+    return served_engine_format(model_config) is not None

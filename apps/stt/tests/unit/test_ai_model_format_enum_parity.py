@@ -48,7 +48,9 @@ AI_MODEL_SOURCE_KNOWN_EXTRAS = {"KSERVE"}
 #: (TASK-1021, contract C-5) is an stt-side pseudo-format the `vllm` loader stamps on
 #: ``LoadedModel.format``. A vLLM row keeps its artifact format (``SAFETENSOR``) and
 #: selects the engine through ``libraryName``, so no AiModel row ever carries it.
-AI_MODEL_FORMAT_KNOWN_EXTRAS = {"vllm"}
+#: ``openai-compatible`` (TASK-1150, C-3/C-4) is the same kind of value for a tenant's own
+#: OpenAI-compatible server.
+AI_MODEL_FORMAT_KNOWN_EXTRAS = {"vllm", "openai-compatible"}
 
 
 def _prisma_enum_values(name: str) -> set[str]:
