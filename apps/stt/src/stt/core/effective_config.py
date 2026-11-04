@@ -21,7 +21,7 @@ import asyncio
 import json
 import random
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, cast
@@ -148,7 +148,9 @@ class EffectiveConfigClient:
             self._expires_at = self._time() + self._next_window()
             return self._snapshot
 
-    async def get_provider_overrides(self, tenant_id: str) -> dict[str, Any]:
+    async def get_provider_overrides(
+        self, tenant_id: str, *, required_keys: Sequence[str] = ()
+    ) -> dict[str, Any]:
         """Pull a tenant's decrypted BYO STT provider overrides (batch pull).
 
         Hits ``GET /internal/stt/provider-overrides?tenantId=`` on the gateway
@@ -156,18 +158,28 @@ class EffectiveConfigClient:
         for the TTL window, single-flight per tenant. FAIL-OPEN: any error yields
         ``{}`` so the worker degrades to env credentials — a broken BYO key never
         blocks transcription. The decrypted map is held in memory only.
+
+        ``required_keys`` (TASK-1150) are the connection keys the job's spec declares. One missing
+        from the cached map refetches, so a connection saved inside the TTL serves its first job.
         """
         if not tenant_id:
             return {}
-        cached = self._overrides_cache.get(tenant_id)
-        if cached is not None and self._time() < cached[1]:
-            return cached[0]
+
+        def fresh() -> dict[str, Any] | None:
+            cached = self._overrides_cache.get(tenant_id)
+            if cached is None or self._time() >= cached[1]:
+                return None
+            return cached[0] if all(key in cached[0] for key in required_keys) else None
+
+        hit = fresh()
+        if hit is not None:
+            return hit
 
         lock = self._overrides_locks.setdefault(tenant_id, asyncio.Lock())
         async with lock:
-            cached = self._overrides_cache.get(tenant_id)
-            if cached is not None and self._time() < cached[1]:
-                return cached[0]
+            hit = fresh()
+            if hit is not None:
+                return hit
             overrides = await self._fetch_provider_overrides(tenant_id)
             self._overrides_cache[tenant_id] = (overrides, self._time() + self._next_window())
             return overrides

@@ -126,7 +126,8 @@ class OpenAICompatibleLoader(BaseModelLoader):
             )
         assert entry is not None  # narrowed by the base_url check above
 
-        model_name = entry.get("model") or model_config.source_uri
+        # The row names the wire model: a connection serves several, and its extras hold only one.
+        model_name = model_config.source_uri or entry.get("model")
         if not isinstance(model_name, str) or not model_name.strip():
             raise ModelLoadError(
                 "openai-compatible model not routed: the registered model carries no wire "

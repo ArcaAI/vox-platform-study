@@ -101,7 +101,7 @@ def _install_worker_stubs(monkeypatch, mod: Any, api_client: Any) -> None:
         async def close(self) -> None: ...
 
     class FakeEffectiveConfigClient:
-        async def get_provider_overrides(self, tenant_id: str) -> dict[str, Any]:
+        async def get_provider_overrides(self, tenant_id: str, **_kwargs) -> dict[str, Any]:
             return {}
 
     async def _noop_refresh() -> None:

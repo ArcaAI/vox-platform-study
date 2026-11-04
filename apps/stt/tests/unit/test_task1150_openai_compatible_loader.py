@@ -186,7 +186,7 @@ def test_load_builds_the_config_from_the_connection_entry(cache: ModelCache) -> 
     config = loaded.model
     assert isinstance(config, OpenAICompatibleAsrConfig)
     assert config.base_url == "https://gpu.tenant.example.com/v1"
-    assert config.model_name == "whisper-large-v3"  # the routed wire id wins
+    assert config.model_name == "Systran/faster-whisper-large-v3"  # the row's wire id wins
     assert config.api_key.get_secret_value() == KEY
     assert config.timeout_s == 45.0
     assert config.max_concurrent == 3
@@ -196,6 +196,12 @@ def test_load_builds_the_config_from_the_connection_entry(cache: ModelCache) -> 
     assert loaded.device == "remote"
     assert loaded.memory_mb == 0
     assert loaded.extra["provider"] == "openai-compatible"
+
+
+def test_the_row_names_the_wire_model_not_the_connection(cache: ModelCache) -> None:
+    # A connection can serve several models, and its `extraJson.model` holds only one of them.
+    loaded = _load(cache, {CONNECTION_KEY: _entry(model="another-model")})
+    assert loaded.model.model_name == "Systran/faster-whisper-large-v3"
 
 
 def test_the_wire_model_id_falls_back_to_the_row_source_uri(cache: ModelCache) -> None:

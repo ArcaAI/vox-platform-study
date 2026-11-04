@@ -422,7 +422,14 @@ async def _transcribe_file_impl(
         # PULL the tenant's decrypted BYO provider overrides at
         # execution time (injecting a key into the Dramatiq queue message is
         # prohibited). Fail-open: {} on any error ⇒ env creds.
-        provider_overrides = await get_effective_config_client().get_provider_overrides(tenant_id)
+        declared_keys = tuple(
+            core.connection_key
+            for core in (bundle.spec, *fallback_chain(bundle.spec))
+            if core.connection_key
+        )
+        provider_overrides = await get_effective_config_client().get_provider_overrides(
+            tenant_id, required_keys=declared_keys
+        )
 
         async def _do_transcribe(pc: Any, runtime_key: str) -> Any:
             # TASK-1150 C-6 — one row per job attempt, on the chain it ran on.
