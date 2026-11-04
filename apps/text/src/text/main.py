@@ -114,6 +114,7 @@ def _register_provider_factories(
     from text.providers.ollama import OllamaProvider
     from text.providers.openai import OpenAIProvider
     from text.providers.openai_compat import OpenAICompatProvider
+    from text.providers.openai_compatible import OpenAICompatibleProvider
     from text.providers.vertex import VertexProvider
     from text.providers.vllm import VllmProvider
 
@@ -139,6 +140,7 @@ def _register_provider_factories(
 
     _register(("lm-studio",), _shared(_lm_studio))
     _register(("openai_compat",), _shared(OpenAICompatProvider))
+    _register(("openai-compatible",), _shared(OpenAICompatibleProvider))
     _register(("ollama",), lambda: OllamaProvider(http_client))
     _register(("bedrock",), _shared(BedrockProvider))
     _register(("azure-openai", "azure"), _shared(AzureOpenAIProvider))

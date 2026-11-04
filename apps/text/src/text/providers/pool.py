@@ -83,10 +83,10 @@ import httpx
 # surface — raised in this lane's ROOT_CONFIG_REQUESTS rather than done here).
 import httpx2
 import structlog
-from hope_runtime_models.egress import EgressBlocked, EgressDecision, HostResolver, default_resolver
+from hope_runtime_models.egress import EgressDecision, HostResolver, default_resolver
 from hope_runtime_models.egress_transport import make_guarded_transport
 
-from text.core.exceptions import ProviderUnavailableError
+from text.core.exceptions import EgressRefusedError, egress_block_in_chain
 from text.core.metrics import PROVIDER_BYTES
 from text.core.runtime_defaults import (
     HTTPX_MAX_CONNECTIONS,
@@ -711,13 +711,17 @@ def is_guarded_connection(connection: ProviderOverride) -> bool:
     return connection.funding == "tenant" and bool((connection.base_url or "").strip())
 
 
-def guarded_client_key_url(endpoint: str | None) -> str:
+def guarded_client_key_url(
+    endpoint: str | None, allowed_private_hosts: Sequence[str] | None = None
+) -> str:
     """The endpoint part of a guarded client's `client_key`.
 
     Without the marker, a tenant row and a platform row naming one endpoint and one key are one
-    cache entry, and whichever was built first would serve the other.
+    cache entry, and whichever was built first would serve the other. The approved hosts are part
+    of it for the same reason: a client built over them must not serve a row without them.
     """
-    return f"{(endpoint or '').strip()}|egress-guarded"
+    approved = ",".join(sorted(allowed_private_hosts or ()))
+    return f"{(endpoint or '').strip()}|egress-guarded|{approved}"
 
 
 def _log_blocked(provider: str, decision: EgressDecision) -> None:
@@ -762,37 +766,21 @@ def guarded_http_client(
         return client
 
 
-def _blocked_in_chain(exc: BaseException) -> EgressBlocked | None:
-    """The refusal behind `exc`, if there is one.
-
-    Needed because the SDKs never let it through as itself: `except Exception` around their send
-    turns it into `APIConnectionError(...) from err`.
-    """
-    seen: set[int] = set()
-    current: BaseException | None = exc
-    while current is not None and id(current) not in seen:
-        if isinstance(current, EgressBlocked):
-            return current
-        seen.add(id(current))
-        current = current.__cause__ or current.__context__
-    return None
-
-
 @contextmanager
 def egress_refusals(provider: str) -> Iterator[None]:
-    """Around an SDK call: a refused tenant endpoint surfaces as `ProviderUnavailableError`.
+    """Around an SDK call: a refused tenant endpoint surfaces as `EgressRefusedError`.
 
-    That type because the request was never sent, and because `/generate` does not retry it. Its
-    message names the host only. `from None` keeps the SDK's exception, whose `request` holds the
+    A `ProviderUnavailableError`, because the request was never sent and `/generate` does not retry
+    it. Its message names the host only. `from None` keeps the SDK's exception, whose `request` holds the
     full URL, out of whatever renders this one.
     """
     try:
         yield
     except Exception as exc:
-        blocked = _blocked_in_chain(exc)
+        blocked = egress_block_in_chain(exc)
         if blocked is None:
             raise
-        raise ProviderUnavailableError(str(blocked), provider=provider) from None
+        raise EgressRefusedError(str(blocked), provider=provider) from None
 
 
 # ── The Bedrock stream bridge's own threads (B-3) ────────────────────────────

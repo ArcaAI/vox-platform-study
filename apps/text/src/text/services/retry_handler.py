@@ -33,6 +33,8 @@ import random
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 
+from text.core.exceptions import EgressRefusedError, egress_block_in_chain
+
 #: Hard ceiling on retries, whatever a caller's ``RetryConfig`` asks for. A
 #: request body is not allowed to raise the platform's amplification factor
 #: against a struggling provider.
@@ -233,6 +235,11 @@ def provider_error_code_from(exc: BaseException) -> str:
     return PROVIDER_INVALID_REQUEST_CODE
 
 
+def is_egress_refusal(exc: BaseException) -> bool:
+    """Whether the egress guard refused this call, so that nothing was sent (TASK-1150)."""
+    return isinstance(exc, EgressRefusedError) or egress_block_in_chain(exc) is not None
+
+
 def counts_against_provider_health(exc: BaseException) -> bool:
     """Whether a failed call is evidence about the PROVIDER's health — the breaker's input.
 
@@ -241,7 +248,11 @@ def counts_against_provider_health(exc: BaseException) -> bool:
     other requests). Counting it opened the lm-studio breaker under concurrent long prompts and
     then refused every following call, short ones that would have fit included, with 503
     CIRCUIT_OPEN. Any other deterministic 4xx keeps its old count.
+
+    An egress refusal is not either: the guard stopped the call before it was sent.
     """
+    if is_egress_refusal(exc):
+        return False
     if (
         is_provider_invalid_request(exc)
         and provider_error_code_from(exc) == CONTEXT_WINDOW_EXCEEDED_CODE

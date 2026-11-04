@@ -158,9 +158,11 @@ class AzureOpenAIProvider:
         guarded = is_guarded_connection(override)
         key = client_key(
             _POOL_NAME,
-            guarded_client_key_url(f"{endpoint}|{api_version}")
-            if guarded
-            else f"{endpoint}|{api_version}",
+            (
+                guarded_client_key_url(f"{endpoint}|{api_version}", override.allowed_private_hosts)
+                if guarded
+                else f"{endpoint}|{api_version}"
+            ),
             secret,
         )
         try:
@@ -170,11 +172,13 @@ class AzureOpenAIProvider:
                     api_key=secret,
                     azure_endpoint=endpoint,
                     api_version=api_version,
+                    max_retries=0,  # TASK-1150 OD-16: `/generate` is the one retry layer.
                     http_client=(
                         guarded_http_client(
                             _POOL_NAME,
                             timeout_s=PROVIDER_TIMEOUT_FLOOR_S,
                             family=TransportFamily.HTTPX2,
+                            allowed_private_hosts=override.allowed_private_hosts,
                         )
                         if guarded
                         else pooled_http_client(

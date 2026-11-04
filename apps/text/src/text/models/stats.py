@@ -87,6 +87,7 @@ _PROVIDER_TABLES: dict[str, dict[str, str]] = {
     "lm-studio": _OPENAI_WIRE,
     "lmstudio": _OPENAI_WIRE,
     "openai_compat": _OPENAI_WIRE,
+    "openai-compatible": _OPENAI_WIRE,
     "openai": _OPENAI_WIRE,
     "vllm": _OPENAI_WIRE,
     "azure-openai": _OPENAI_WIRE,

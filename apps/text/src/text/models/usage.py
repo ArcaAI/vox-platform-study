@@ -42,6 +42,7 @@ _ENDPOINT_KIND_BY_PROVIDER: dict[str, str] = {
     "azure_openai": "openai.chat",
     "vllm": "openai.chat",
     "openai_compat": "openai.chat",
+    "openai-compatible": "openai.chat",
     # LM Studio speaks the OpenAI wire plus a non-standard ``stats`` block; the
     # normalizer has a dedicated kind for it so that blob is ignored explicitly
     # rather than by accident.
