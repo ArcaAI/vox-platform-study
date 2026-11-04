@@ -11,8 +11,14 @@ import {
 } from '@arcaai/types';
 import { BaseService } from '../../../common';
 import { IActiveUserContext } from '../../../interfaces';
+import {
+  CONSULTATION_APPOINTMENT_DAY_TIME_ZONE_DEFAULT,
+  CONSULTATION_APPOINTMENT_DAY_TIME_ZONE_KEY,
+  isValidTimeZone,
+} from '../../settings-registry/descriptors/consultation-appointment-day.descriptors';
 import { CONSULTATION_LIVE_SILENT_AFTER_KEY, resolveSilentAfterMs } from '../../settings-registry/descriptors/consultation-live.descriptors';
 import { EffectiveSettingsService } from '../../settings-registry/effective-settings.service';
+import { CONSULTATION_AUTO_CLOSE_SETTING_KEY, computeAutoCloseAt, readAutoClosePolicy, type AutoClosePolicy } from '../encounter/lifecycle-view';
 import { governingRunOf } from '../governing-engine';
 import { ConsultationLifecycleEventPublisher } from '../lifecycle/lifecycle-event.publisher';
 import { ConsultationLiveAccessService } from './consultation-live-access.service';
@@ -21,6 +27,12 @@ import { ConsultationLiveAccessService } from './consultation-live-access.servic
 export const CONSULTATION_LIVE_LIST_MAX = 500;
 /** Lifecycle audit rows read per listed session, on average, to find when its status began. */
 const STATUS_MOVES_PER_SESSION = 20;
+
+/** The working tenant's auto-close rule, resolved once per list. */
+interface AutoCloseRule {
+  policy: AutoClosePolicy | null;
+  timeZone: string;
+}
 
 /** When `row` entered its status: the oldest of its newest moves still reporting that status. */
 function stateSinceOf(row: LiveConsultationRow, moves: readonly LiveStatusMove[]): Date {
@@ -35,7 +47,7 @@ function stateSinceOf(row: LiveConsultationRow, moves: readonly LiveStatusMove[]
 
 function toSession(
   row: LiveConsultationRow,
-  facts: { moves: readonly LiveStatusMove[]; lastSegmentAt?: Date; encounterCount?: number },
+  facts: { moves: readonly LiveStatusMove[]; lastSegmentAt?: Date; encounterCount?: number; autoCloseAt: Date | null },
 ): ConsultationLiveSession {
   const profile = row.Doctor?.UserProfile;
   return {
@@ -56,6 +68,7 @@ function toSession(
     stateSince: stateSinceOf(row, facts.moves).toISOString(),
     lastSegmentAt: facts.lastSegmentAt?.toISOString() ?? null,
     governingRunStatus: governingRunOf(row.metadata)?.status ?? null,
+    autoCloseAt: facts.autoCloseAt?.toISOString() ?? null,
   };
 }
 
@@ -88,13 +101,14 @@ export class ConsultationLiveService extends BaseService {
 
     // The head FIRST: a change committed after the rows were read has a greater seq and is replayed.
     const seq = await this.events.currentLiveSeq(tenantId);
-    const [rows, total, silentAfterMs] = await Promise.all([
+    const [rows, total, silentAfterMs, autoClose] = await Promise.all([
       this.reads.listActive(tenantId, CONSULTATION_LIVE_STATUSES, CONSULTATION_LIVE_LIST_MAX),
       this.reads.countActive(tenantId, CONSULTATION_LIVE_STATUSES),
       this.silentAfterMs(tenantId),
+      this.autoCloseRule(tenantId),
     ]);
 
-    const sessions = await this.withFacts(tenantId, rows);
+    const sessions = await this.withFacts(tenantId, rows, autoClose);
     this.broadcastSysEvent(SysEventType.ResourceViewed, {
       forceAuditLog: true,
       data: { action: 'consultation_live_list_read', count: sessions.length, total },
@@ -114,7 +128,7 @@ export class ConsultationLiveService extends BaseService {
     return this.events.subscribeTenant(tenantId, since);
   }
 
-  private async withFacts(tenantId: string, rows: LiveConsultationRow[]): Promise<ConsultationLiveSession[]> {
+  private async withFacts(tenantId: string, rows: LiveConsultationRow[], autoClose: AutoCloseRule): Promise<ConsultationLiveSession[]> {
     if (rows.length === 0) return [];
     const ids = rows.map((row) => row.id);
     const [lastSegments, encounters, moves] = await Promise.all([
@@ -128,9 +142,35 @@ export class ConsultationLiveService extends BaseService {
       if (list) list.push(move);
       else movesOf.set(move.consultationId, [move]);
     }
+    const now = new Date();
     return rows.map((row) =>
-      toSession(row, { moves: movesOf.get(row.id) ?? [], lastSegmentAt: lastSegments.get(row.id), encounterCount: encounters.get(row.id) }),
+      toSession(row, {
+        moves: movesOf.get(row.id) ?? [],
+        lastSegmentAt: lastSegments.get(row.id),
+        encounterCount: encounters.get(row.id),
+        autoCloseAt: computeAutoCloseAt(autoClose.policy, { lastActivityAt: row.lastActivityAt, now, timeZone: autoClose.timeZone }),
+      }),
     );
+  }
+
+  /** The same rule the consultation list reports its deadline from. It decorates the answer and must never fail it. */
+  private async autoCloseRule(tenantId: string): Promise<AutoCloseRule> {
+    try {
+      const [policy, timeZone] = await Promise.all([
+        this.settings?.resolveEffective(CONSULTATION_AUTO_CLOSE_SETTING_KEY, { tenantId }),
+        this.settings?.resolveEffective(CONSULTATION_APPOINTMENT_DAY_TIME_ZONE_KEY, { tenantId }),
+      ]);
+      return {
+        policy: readAutoClosePolicy(policy?.value),
+        timeZone: isValidTimeZone(timeZone?.value) ? timeZone.value : CONSULTATION_APPOINTMENT_DAY_TIME_ZONE_DEFAULT,
+      };
+    } catch (error) {
+      this.logger.warn({
+        message: 'Auto-close policy unresolved — sessions report no deadline',
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return { policy: null, timeZone: CONSULTATION_APPOINTMENT_DAY_TIME_ZONE_DEFAULT };
+    }
   }
 
   private async silentAfterMs(tenantId: string): Promise<number> {

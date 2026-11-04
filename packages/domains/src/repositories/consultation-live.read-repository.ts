@@ -19,6 +19,7 @@ export interface LiveConsultationRow {
   version: number;
   createdAt: Date;
   updatedAt: Date;
+  lastActivityAt: Date;
   metadata: unknown;
   Doctor: { id: string; username: string; UserProfile?: { firstName?: string | null; lastName?: string | null } | null } | null;
   Department: { id: string; code?: string | null; name?: string | null } | null;
@@ -67,6 +68,7 @@ export class ConsultationLiveReadRepository {
         version: true,
         createdAt: true,
         updatedAt: true,
+        lastActivityAt: true,
         metadata: true,
         Doctor: { select: { id: true, username: true, UserProfile: { select: { firstName: true, lastName: true } } } },
         Department: { select: { id: true, code: true, name: true } },

@@ -10,6 +10,7 @@ import { CONSULTATION_LIVE_LIST_MAX, ConsultationLiveService } from '../consulta
 const TENANT = 'tenant-a';
 const created = new Date('2026-11-04T09:00:00.000Z');
 const updated = new Date('2026-11-04T09:45:00.000Z');
+const lastActivity = new Date('2026-11-04T09:50:00.000Z');
 
 const row = (over: Record<string, unknown> = {}) => ({
   id: 'c-1',
@@ -23,6 +24,7 @@ const row = (over: Record<string, unknown> = {}) => ({
   version: 4,
   createdAt: created,
   updatedAt: updated,
+  lastActivityAt: lastActivity,
   metadata: null,
   Doctor: { id: 'd-1', username: 'drao', UserProfile: { firstName: 'Priya', lastName: 'Rao' } },
   Department: { id: 'dep-1', code: 'CARD', name: 'Cardiology' },
@@ -90,6 +92,51 @@ describe('listActive', () => {
       stateSince: updated.toISOString(),
       lastSegmentAt: '2026-11-04T09:58:00.000Z',
       governingRunStatus: null,
+      autoCloseAt: null,
+    });
+  });
+
+  describe('autoCloseAt (TASK-1149)', () => {
+    const answering = (values: Record<string, unknown>) => async (key: string) => ({ value: values[key] });
+    const AUTO_CLOSE = 'consultation.autoClose';
+    const TIME_ZONE = 'consultation.appointmentDay.timeZone';
+
+    it('counts an idle deadline from the last activity, for the working tenant', async () => {
+      const { service, settings } = make();
+      settings.resolveEffective.mockImplementation(answering({ [AUTO_CLOSE]: { mode: 'idle', idleMinutes: 30, dailyAt: null } }) as never);
+      const [session] = (await service.listActive()).sessions;
+      expect(session.autoCloseAt).toBe('2026-11-04T10:20:00.000Z');
+      expect(settings.resolveEffective).toHaveBeenCalledWith(AUTO_CLOSE, { tenantId: TENANT });
+    });
+
+    it('places a daily deadline in the tenant time zone, as the consultation list does', async () => {
+      vi.useFakeTimers({ now: new Date('2026-11-04T10:00:00.000Z') });
+      try {
+        const { service } = make();
+        const settings = (service as unknown as { settings: { resolveEffective: ReturnType<typeof vi.fn> } }).settings;
+        settings.resolveEffective.mockImplementation(answering({ [AUTO_CLOSE]: { mode: 'daily', idleMinutes: null, dailyAt: '20:00' }, [TIME_ZONE]: 'Asia/Kolkata' }));
+        const [session] = (await service.listActive()).sessions;
+        expect(session.autoCloseAt).toBe('2026-11-04T14:30:00.000Z');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('is null when the policy is absent or malformed', async () => {
+      const { service, settings } = make();
+      settings.resolveEffective.mockImplementation(answering({ [AUTO_CLOSE]: { mode: 'sometimes' } }) as never);
+      expect((await service.listActive()).sessions[0].autoCloseAt).toBeNull();
+    });
+
+    it('does not fail the list when the policy cannot be read', async () => {
+      const { service, settings } = make();
+      settings.resolveEffective.mockImplementation((async (key: string) => {
+        if (key === AUTO_CLOSE) throw new Error('down');
+        return { value: 240 };
+      }) as never);
+      const list = await service.listActive();
+      expect(list.sessions[0].autoCloseAt).toBeNull();
+      expect(list.silentAfterMs).toBe(240_000);
     });
   });
 

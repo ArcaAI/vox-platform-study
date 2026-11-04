@@ -108,6 +108,8 @@ export interface ConsultationLiveSession {
   lastSegmentAt: string | null;
   /** Its governing workflow run's status (`RUNNING`, or a terminal one); null when no tenant workflow governs it. */
   governingRunStatus: string | null;
+  /** When the tenant's auto-close policy will close it if nothing else happens (ISO-8601); null when no policy resolves. Frames do not carry it. */
+  autoCloseAt: string | null;
 }
 
 /**
