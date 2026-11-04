@@ -291,6 +291,16 @@ def _str_or_none(value: Any) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
+#: The `extras` keys that are part of a text override. Named, because every other extra belongs to
+#: another consumer (`vector:qdrant`'s `collection`) and means nothing to Text.
+_OVERRIDE_IDENTITY_EXTRAS = (
+    "connection_id",
+    "connection_slug",
+    "egress_allowed_private_hosts",
+    "max_concurrent",
+)
+
+
 def to_provider_overrides(
     credential: ProviderCredential, provider: str
 ) -> dict[str, dict[str, Any]] | None:
@@ -316,6 +326,12 @@ def to_provider_overrides(
     entry: dict[str, Any] = {"api_key": credential.secret or ""}
     for name in ("base_url", "region", "api_version", "deployment_name", "model", "funding"):
         value = getattr(credential, name)
+        if value:
+            entry[name] = value
+    # TASK-1150 — the row's identity rides in `extras`. Text keys its breaker and limiter on it and
+    # its egress guard reads the approved hosts, so a by-name resolve must not lose them.
+    for name in _OVERRIDE_IDENTITY_EXTRAS:
+        value = credential.extras.get(name)
         if value:
             entry[name] = value
     return {provider: entry}

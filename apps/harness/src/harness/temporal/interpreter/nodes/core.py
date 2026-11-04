@@ -1948,6 +1948,7 @@ async def _run_note_plan_finalizer(
         provider_override=provider_override,
     )
     attempts = plan_attempts(plan, primary_attempt, chain_candidates(fallback))
+    retry_config = retry_config_wire(fallback)
     # Run protocol v2 only: the admin trace names the composition once and every candidate tried.
     trace = _GenerationTrace(payload) if payload.protocol == 2 and payload.run_id else None
     # TASK-1114 AC-6 — every plan call gets its own record id; the composition is announced ONCE,
@@ -2018,6 +2019,7 @@ async def _run_note_plan_finalizer(
             # Each candidate spends its own connection; the plan's own attempt carries the
             # agent's only when the plan names the agent's model.
             provider_override=attempt.provider_override,
+            retry_config=retry_config,
             # The agent's reasoning posture (else the platform default): a model that reasons
             # unasked spends the section budget on thinking and the answer is cut off.
             reasoning=reasoning,
@@ -2104,6 +2106,7 @@ async def _run_note_plan_finalizer(
                     attempts,
                     _generate,
                     allows_another=budget.allows_another,
+                    chain_allows=lambda started: chain_budget_allows(fallback, started_at=started),
                     on_attempt=_on_attempt if trace is not None else None,
                 ),
                 preserved_sections=envelope.preserved_sections,

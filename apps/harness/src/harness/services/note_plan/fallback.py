@@ -30,6 +30,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from time import monotonic
 from typing import Any
 
 import httpx
@@ -171,6 +172,7 @@ def walk_attempts(
     call: AttemptFn,
     *,
     allows_another: Callable[[], bool],
+    chain_allows: Callable[[float], bool] | None = None,
     on_attempt: Callable[[PlanAttempt, int], Awaitable[None]] | None = None,
 ) -> GenerateFn:
     """The executor's ``generate``: each call tries ``attempts`` in order.
@@ -180,6 +182,10 @@ def walk_attempts(
     on the same candidate first — once per call, budget permitting, and logged either way
     (``harness.note_plan.call_retry`` / ``…call_retry_skipped``). When every allowed candidate lost, :class:`NoteCallAttemptsLost` carries the last
     error — the one retry-safety is judged on — and the legs lost before it.
+
+    ``chain_allows`` (TASK-1150 AC-23) is the tenant's time limit, given when this call's walk
+    started. Each call has its own clock: the calls of a plan run in parallel and may wait for a
+    slot, and that wait is not the walk.
     """
     if not attempts:
         raise ValueError("a plan call needs at least one candidate")
@@ -187,8 +193,13 @@ def walk_attempts(
     async def generate(request: NoteCallRequest) -> NoteCallResult:
         lost: list[FailedLeg] = []
         retried = False
+        walk_started = monotonic()
+
+        def may_start() -> bool:
+            return allows_another() and (chain_allows is None or chain_allows(walk_started))
+
         for index, attempt in enumerate(attempts):
-            if index > 0 and not allows_another():
+            if index > 0 and not may_start():
                 break
             while True:
                 if on_attempt is not None:
@@ -208,7 +219,7 @@ def walk_attempts(
                     if retried or not is_transient_call_failure(exc):
                         break
                     retried = True
-                    if not allows_another():
+                    if not may_start():
                         _log_retry(
                             "harness.note_plan.call_retry_skipped",
                             request,

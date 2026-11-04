@@ -84,7 +84,14 @@ class _Producer:
         self.events.append({"type": "output.text.delta", **kwargs})
 
 
-async def _run(monkeypatch, *, chain: list[dict[str, Any]], down: set[str], protocol: int | None):
+async def _run(
+    monkeypatch,
+    *,
+    chain: list[dict[str, Any]],
+    down: set[str],
+    protocol: int | None,
+    retry: dict[str, Any] | None = None,
+):
     import harness.temporal.interpreter.activities as interpreter_activities
     from harness.temporal.interpreter.models import NodeActivityInput
     from harness.temporal.interpreter.nodes import core
@@ -94,7 +101,7 @@ async def _run(monkeypatch, *, chain: list[dict[str, Any]], down: set[str], prot
     raw["consultationId"] = _GOV_CONSULTATION
     plan = NotePlanV1.model_validate(raw)
     agent = _governed_agent()
-    agent["textFallback"] = {"autoSwitch": True, "chain": chain}
+    agent["textFallback"] = {"autoSwitch": True, "chain": chain, **({"retry": retry} if retry else {})}
 
     class _GovApi(_Api):
         async def resolve_agent(self, **_kwargs: Any) -> dict[str, Any]:
@@ -164,6 +171,37 @@ async def test_a_lost_plan_call_switches_to_the_same_model_candidate(monkeypatch
     # Each lost leg leaves a failed LLM_CALL step beside the served one.
     llm = [s for s in cap.steps if s.step_type == "LLM_CALL"]
     assert sorted(s.status for s in llm) == ["ERROR", "ERROR", "OK", "OK"]
+
+
+async def test_each_plan_call_states_the_retry_policy(monkeypatch) -> None:
+    """TASK-1150 — the plan's calls are retried the way every other durable call is."""
+    result, text, _producer, _cap, _persisted = await _run(
+        monkeypatch,
+        chain=[_SAME_MODEL],
+        down=set(),
+        protocol=None,
+        retry={"batch": {"maxRetries": 2, "totalBudgetMs": 60000}},
+    )
+
+    assert result.status == "SUCCEEDED", result.reason
+    assert text.calls
+    assert all(
+        c["retry_config"] == {"max_retries": 2, "total_budget_ms": 60000} for c in text.calls
+    )
+
+
+async def test_a_spent_chain_budget_starts_no_new_candidate(monkeypatch) -> None:
+    """TASK-1150 AC-23 — the tenant's time limit, not only the activity's."""
+    result, text, _producer, _cap, _persisted = await _run(
+        monkeypatch,
+        chain=[_SAME_MODEL],
+        down={"lmstudio"},
+        protocol=None,
+        retry={"batch": {"maxRetries": 2, "totalBudgetMs": 0}},
+    )
+
+    assert {c["provider"] for c in text.calls} == {"lmstudio"}
+    assert result.status != "SUCCEEDED"
 
 
 async def test_without_a_failure_the_chain_is_never_walked(monkeypatch) -> None:
