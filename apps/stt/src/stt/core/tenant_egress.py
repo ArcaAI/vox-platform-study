@@ -5,8 +5,8 @@ influenced input: unguarded, a connection pointed at ``http://169.254.169.254/``
 service into an SSRF proxy. The guard lives in ``hope_runtime_models`` (``evaluate_egress``,
 ``make_guarded_transport``); this module is how ``stt`` applies it.
 
-**When it applies** — an entry whose ``funding == 'tenant'``: every tenant row, a cloud
-vendor's included. A platform-funded row (a SYSTEM connection) is in-cluster and keeps the
+**When it applies** — every entry whose ``funding`` is not ``'platform'`` (an unstamped entry
+is the tenant's): every tenant row, a cloud vendor's included. A platform-funded row (a SYSTEM connection) is in-cluster and keeps the
 plain client (AC-4). The new ``openai-compatible`` engine is the exception that proves the
 rule: a SYSTEM connection cannot hold it, so it is always guarded.
 
@@ -52,6 +52,8 @@ logger = structlog.get_logger(__name__)
 
 #: The ``funding`` an entry carries when the TENANT's own connection supplied it.
 TENANT_FUNDING = "tenant"
+#: The only ``funding`` that is in-cluster and exempt from the guard (AC-4).
+PLATFORM_FUNDING = "platform"
 #: Keys on ``CloudRestConfig.extra`` (and on the Foundry connection dict).
 FUNDING_KEY = "funding"
 PRIVATE_HOSTS_KEY = "egress_allowed_private_hosts"
@@ -103,8 +105,14 @@ def private_hosts(source: Mapping[str, Any] | None) -> tuple[str, ...]:
 
 
 def is_guarded(source: Mapping[str, Any] | None) -> bool:
-    """Whether calls described by ``source`` go to a tenant-authored endpoint."""
-    return bool(source) and source.get(FUNDING_KEY) == TENANT_FUNDING  # type: ignore[union-attr]
+    """Whether calls described by ``source`` go to a tenant-authored endpoint.
+
+    Only ``funding == 'platform'`` skips the guard. An entry with no stamp, or an unknown
+    one, is the tenant's — the same fail-safe as `apps/text`. ``source`` is the dict a
+    loader built with :func:`egress_extra`, which always carries the ``funding`` key; a
+    config with none (hand-built, never a loader's) has no entry to judge and is unguarded.
+    """
+    return bool(source) and FUNDING_KEY in source and source[FUNDING_KEY] != PLATFORM_FUNDING  # type: ignore[operator,index]
 
 
 # ---------------------------------------------------------------------------

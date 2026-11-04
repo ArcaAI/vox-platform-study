@@ -76,11 +76,17 @@ def guarded_wire(monkeypatch: pytest.MonkeyPatch):
 # ---------------------------------------------------------------------------
 
 
-def test_only_a_tenant_funded_entry_is_guarded() -> None:
+def test_only_a_platform_funded_entry_skips_the_guard() -> None:
+    """Matches `apps/text`: an entry with no `funding` stamp is the TENANT's (fail safe)."""
     assert tenant_egress.is_guarded(_extra("tenant")) is True
     assert tenant_egress.is_guarded(_extra("platform")) is False
-    # An entry with no stamp (an old gateway, a SYSTEM-only catalogue row) keeps today's path.
-    assert tenant_egress.is_guarded(_extra(None)) is False
+    # A loader entry that carries no stamp (an old gateway) is guarded, not exempt.
+    unstamped = tenant_egress.egress_extra({"api_key": "k", "base_url": "https://x.example.com"})
+    assert unstamped["funding"] is None
+    assert tenant_egress.is_guarded(unstamped) is True
+    assert tenant_egress.is_guarded(tenant_egress.egress_extra({"funding": "bogus"})) is True
+    # No entry at all (a hand-built config, never a loader's) carries nothing to guard on.
+    assert tenant_egress.is_guarded(tenant_egress.egress_extra({})) is False
     assert tenant_egress.is_guarded({}) is False
 
 
