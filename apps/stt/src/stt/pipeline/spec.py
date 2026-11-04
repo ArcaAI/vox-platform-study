@@ -50,6 +50,7 @@ from .dto import (
     AiModelSource,
     DenoiseConfig,
     DiarizationConfig,
+    DualCaptureConfig,
     EndpointConfig,
     InferenceConfig,
     LexiconConfig,
@@ -710,9 +711,20 @@ class AsrSpecFallback(_Wire):
     spec: AsrSpecCore | None = None
 
 
+class AsrSpecCapture(_Wire):
+    """TASK-1151 — which audio the session stores and registers as the recording."""
+
+    raw: bool
+    processed: bool
+
+
 class ResolvedAsrSpec(AsrSpecCore):
+    OPTIONAL_FIELDS: ClassVar[frozenset[str]] = AsrSpecCore.OPTIONAL_FIELDS | {"capture"}
+
     schema_version: Literal[1]
     fallback: AsrSpecFallback
+    #: Absent (an older gateway, an older stored job) means the session stores no audio.
+    capture: AsrSpecCapture | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -943,7 +955,7 @@ def _endpoint_config(core: AsrSpecCore) -> EndpointConfig:
 
 
 def pipeline_spec_from_resolved(
-    core: AsrSpecCore, retry: AsrSpecRetry | None = None
+    core: AsrSpecCore, retry: AsrSpecRetry | None = None, capture: AsrSpecCapture | None = None
 ) -> tuple[PipelineSpec, dict[str, AiModelConfig]]:
     """Map one engine chain onto ``PipelineSpec`` + the pre-resolved model configs.
 
@@ -954,7 +966,12 @@ def pipeline_spec_from_resolved(
 
     A ``None`` tuning field keeps the dataclass default: the spec carries what
     the agent said, the dataclasses stay the one source of engine defaults.
+
+    ``capture`` belongs to the session, not to one engine, so the caller hands the
+    same value to every chain.
     """
+    capture_raw = capture.raw if capture is not None else False
+    capture_processed = capture.processed if capture is not None else False
     models = core.models
     # `punctuation` and `endpointing` are deliberately absent: both are referenced
     # by slug only and loaded by their own service, never by the STT model cache.
@@ -996,6 +1013,7 @@ def pipeline_spec_from_resolved(
         resample_enabled=afe.resample,
         vad=VadConfig(**vad_kwargs),  # type: ignore[arg-type]
         denoise=DenoiseConfig(**denoise_kwargs),  # type: ignore[arg-type]
+        dual_capture=DualCaptureConfig(enabled=capture_raw, capture_raw=capture_raw),
         endpoint=_endpoint_config(core),
     )
 
@@ -1116,6 +1134,9 @@ def pipeline_spec_from_resolved(
             if asr_metadata is not None and asr_metadata.critical_term_flags is not None
             else None
         ),
+        dual_capture=DualCaptureConfig(
+            enabled=capture_processed, capture_processed=capture_processed
+        ),
     )
 
     st = core.streaming
@@ -1192,7 +1213,9 @@ def bundle_from_resolved(raw: dict[str, Any] | ResolvedAsrSpec) -> ResolvedSpecB
     # already generic; what was missing was everything after `fallback.spec`.
     chains: list[AsrSpecCore] = [spec, *fallback_chain(spec)]
     for chain in chains:
-        pipeline_spec, configs = pipeline_spec_from_resolved(chain, spec.fallback.retry)
+        pipeline_spec, configs = pipeline_spec_from_resolved(
+            chain, spec.fallback.retry, spec.capture
+        )
         pipeline_specs[chain.runtime_key] = pipeline_spec
         model_configs.update(configs)
     return ResolvedSpecBundle(spec=spec, pipeline_specs=pipeline_specs, model_configs=model_configs)
@@ -1228,6 +1251,7 @@ __all__ = [
     "AGENT_PIPELINE_SPEC_VERSION",
     "RESOLVED_ASR_SPEC_SCHEMA_VERSION",
     "AsrSpecAgent",
+    "AsrSpecCapture",
     "AsrSpecCore",
     "AsrSpecDecodingPass",
     "AsrSpecDecodingSource",

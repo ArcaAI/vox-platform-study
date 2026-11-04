@@ -142,6 +142,13 @@ class TestFinalizePublishesClosedBeforeDurabilityWork:
         mgr._sessions[session.session_id] = session
         order, _publisher, blob = _instrument(mgr, session)
 
+        from stt.pipeline.dto import DualCaptureConfig
+
+        mgr._dual_capture = {
+            session.session_id: DualCaptureConfig(
+                enabled=True, capture_raw=True, capture_processed=True
+            )
+        }
         await mgr._finalize_session(session)
 
         assert "status:closed" in order, order

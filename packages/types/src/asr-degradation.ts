@@ -78,3 +78,9 @@ export type AsrRuntimeDegradedReason = (typeof ASR_RUNTIME_DEGRADED_REASONS)[num
  * There is no code default: the SYSTEM row is seeded.
  */
 export const STT_DIARIZATION_DEFAULT_EMBEDDING_MODEL_SETTING_KEY = 'stt.diarization.defaultEmbeddingModelSlug' as const;
+
+/**
+ * TASK-1151 — the capture mode of a tenant whose `TenantFrontendConfig.captureMode` is null or absent.
+ * Platform-only: the tenant half of the decision is that column.
+ */
+export const STT_RECORDING_DEFAULT_CAPTURE_MODE_SETTING_KEY = 'stt.recording.defaultCaptureMode' as const;

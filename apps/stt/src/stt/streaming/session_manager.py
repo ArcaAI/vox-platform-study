@@ -6969,11 +6969,13 @@ class SessionManager:
             # delivered first.
             await self._close_segment_outbox(session.session_id)
 
-            # Upload audio + transcript + metadata
-            has_processed = len(session.processed_audio_buffer) > 0
-            has_raw = len(session.audio_buffer) > 0
+            # Upload audio + transcript + metadata. TASK-1151: which audio is the
+            # session's capture flags' call; transcript and metadata are not audio.
+            capture = self._dual_capture.get(session.session_id) or DualCaptureConfig()
+            has_processed = capture.capture_processed and len(session.processed_audio_buffer) > 0
+            has_raw = capture.capture_raw and len(session.audio_buffer) > 0
 
-            if has_raw or has_processed:
+            if len(session.audio_buffer) > 0 or len(session.processed_audio_buffer) > 0:
                 blob = self._get_blob_service()
 
                 # Upload any remaining raw PCM chunk
@@ -6997,7 +6999,7 @@ class SessionManager:
                                 error=str(exc),
                             )
 
-                # Upload raw complete WAV (always — browser PCM, no server processing)
+                # Upload raw complete WAV (browser PCM, no server processing)
                 if has_raw:
                     try:
                         raw_wav_bytes = session.encode_wav()
@@ -7677,7 +7679,10 @@ class SessionManager:
                 for session_id, session in list(self._sessions.items()):
                     if session.status != SessionStatus.ACTIVE:
                         continue
-                    if len(session.processed_audio_buffer) > 0:
+                    source = self._snapshot_source(session)
+                    if source is None:
+                        continue
+                    if source == "processed":
                         p_offset = self._processed_chunk_offsets.get(session_id, 0)
                         if p_offset >= len(session.processed_audio_buffer):
                             continue
@@ -7692,14 +7697,27 @@ class SessionManager:
         except asyncio.CancelledError:
             pass
 
-    async def _upload_snapshot(self, session: StreamSession) -> None:
-        """Upload the next raw PCM chunk of new audio since last snapshot.
+    def _snapshot_source(self, session: StreamSession) -> str | None:
+        """Which buffer a snapshot may upload, or ``None`` when capture allows neither.
 
-        When processed audio is available, prefer the processed buffer
-        so that uploaded audio matches what was actually transcribed.
+        TASK-1151: processed is preferred, so that uploaded audio matches what was
+        actually transcribed, but only when the session captures it.
         """
+        capture = self._dual_capture.get(session.session_id) or DualCaptureConfig()
+        if capture.capture_processed and len(session.processed_audio_buffer) > 0:
+            return "processed"
+        return "raw" if capture.capture_raw else None
+
+    async def _upload_snapshot(self, session: StreamSession) -> None:
+        """Upload the next PCM chunk of new audio since last snapshot.
+
+        Uploads nothing when the session's capture flags allow neither buffer.
+        """
+        source = self._snapshot_source(session)
+        if source is None:
+            return
         try:
-            if len(session.processed_audio_buffer) > 0:
+            if source == "processed":
                 p_offset = self._processed_chunk_offsets.get(session.session_id, 0)
                 chunk_data = bytes(session.processed_audio_buffer[p_offset:])
                 if not chunk_data:

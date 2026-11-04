@@ -2611,5 +2611,509 @@
         }
       }
     }
+  },
+  "sessionCapture": {
+    "$comment": "TASK-1151 — the capture flags the gateway resolved sit on the spec itself, never on a fallback core. A case without `capture` must stay accepted: absent means the session stores no audio.",
+    "input": {
+      "agent": {
+        "agentId": "0199a861-0000-7000-8000-000000000001",
+        "agentVersionId": "0199a861-0000-7000-8000-000000000001",
+        "slug": "platform-transcription",
+        "versionNumber": 1,
+        "task": "SPEECH_TO_TEXT",
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "source": "platform-default",
+        "compiledConfig": {
+          "task": "SPEECH_TO_TEXT",
+          "service": "stt",
+          "model": {
+            "id": "0199a860-0000-7000-8000-00000000a001",
+            "slug": "arcaai-whisper-large-ml-en-gguf",
+            "provider": null,
+            "taskType": "AUTOMATIC_SPEECH_RECOGNITION"
+          },
+          "fallbacks": [
+            {
+              "priority": 0,
+              "id": "0199a860-0000-7000-8000-00000000a002",
+              "slug": "faster-whisper-large-v3-turbo-int8",
+              "provider": null
+            }
+          ],
+          "instruction": {
+            "initialPrompt": "Clinical consultation. Medical terminology.",
+            "hotwords": [
+              "paracetamol",
+              "metformin"
+            ]
+          },
+          "resolvedPrompt": null,
+          "parameters": {
+            "audioFrontEnd": {
+              "vad": {
+                "enabled": true,
+                "modelSlug": "silero-vad",
+                "threshold": 0.5,
+                "minSpeechMs": 120,
+                "minSilenceMs": 200
+              },
+              "diarization": {
+                "enabled": true,
+                "backend": "embedding",
+                "embeddingModelSlug": "ecapa-tdnn-voxceleb",
+                "maxSpeakers": 2,
+                "matchThreshold": 0.6
+              }
+            },
+            "decoding": {
+              "languageMode": "ml-en",
+              "codeSwitching": true,
+              "wordTimestamps": true,
+              "beamSize": 5
+            },
+            "postProcessing": {
+              "punctuation": {
+                "enabled": true
+              },
+              "stabilizer": true
+            },
+            "streaming": {
+              "partialIntervalMs": 500,
+              "endpointing": "fixed"
+            },
+            "fallback": {
+              "autoSwitch": true,
+              "switchAfterConsecutiveFailures": 2
+            }
+          },
+          "inputSchema": {
+            "type": "object"
+          },
+          "outputSchema": {
+            "type": "object"
+          },
+          "tools": [],
+          "protocols": [
+            "http",
+            "socket"
+          ]
+        },
+        "models": [
+          {
+            "role": "primary",
+            "slug": "arcaai-whisper-large-ml-en-gguf",
+            "sourceUri": "taphuynh/whisper-turbo-ml-en-codeswitch-fullft-2607.29.1-GGUF",
+            "sourceRevision": null,
+            "localPath": "/models/whisper-turbo-ml-en/ggml-model.gguf",
+            "checksum": "sha256:aaaa",
+            "format": "WHISPER_CPP",
+            "libraryName": "whisper.cpp",
+            "computeType": "int8",
+            "provider": null,
+            "tenantId": "00000000-0000-0000-0000-000000000000",
+            "metaData": {
+              "asr": {
+                "maxDecodeWindowSec": 7,
+                "partialWindowSec": 6
+              }
+            }
+          },
+          {
+            "role": "fallback",
+            "priority": 0,
+            "slug": "faster-whisper-large-v3-turbo-int8",
+            "sourceUri": "deepdml/faster-whisper-large-v3-turbo-ct2",
+            "sourceRevision": null,
+            "localPath": null,
+            "checksum": null,
+            "format": "FASTER_WHISPER",
+            "libraryName": "faster-whisper",
+            "computeType": "int8",
+            "provider": null,
+            "tenantId": "00000000-0000-0000-0000-000000000000",
+            "metaData": {
+              "asr": {
+                "maxDecodeWindowSec": 30
+              }
+            }
+          },
+          {
+            "role": "vad",
+            "slug": "silero-vad",
+            "sourceUri": "onnx-community/silero-vad",
+            "sourceRevision": null,
+            "localPath": null,
+            "checksum": null,
+            "format": "ONNX",
+            "libraryName": "onnxruntime",
+            "computeType": null,
+            "provider": null,
+            "tenantId": "00000000-0000-0000-0000-000000000000"
+          },
+          {
+            "role": "embedding",
+            "slug": "ecapa-tdnn-voxceleb",
+            "sourceUri": "speechbrain/spkrec-ecapa-voxceleb",
+            "sourceRevision": null,
+            "localPath": null,
+            "checksum": null,
+            "format": "PYTORCH",
+            "libraryName": "speechbrain",
+            "computeType": null,
+            "provider": null,
+            "tenantId": "00000000-0000-0000-0000-000000000000"
+          }
+        ]
+      },
+      "fallbackAgent": null,
+      "capture": {
+        "raw": true,
+        "processed": false
+      }
+    },
+    "expected": {
+      "schemaVersion": 1,
+      "runtimeKey": "0199a861-0000-7000-8000-000000000001",
+      "agent": {
+        "slug": "platform-transcription",
+        "versionId": "0199a861-0000-7000-8000-000000000001",
+        "versionNumber": 1,
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "source": "platform-default"
+      },
+      "models": {
+        "asr": {
+          "role": "asr",
+          "slug": "arcaai-whisper-large-ml-en-gguf",
+          "taskType": "AUTOMATIC_SPEECH_RECOGNITION",
+          "format": "WHISPER_CPP",
+          "libraryName": "whisper.cpp",
+          "sourceUri": "taphuynh/whisper-turbo-ml-en-codeswitch-fullft-2607.29.1-GGUF",
+          "sourceRevision": null,
+          "localPath": "/models/whisper-turbo-ml-en/ggml-model.gguf",
+          "checksum": "sha256:aaaa",
+          "computeType": "int8",
+          "provider": null,
+          "tenantId": "00000000-0000-0000-0000-000000000000",
+          "metadata": {
+            "maxDecodeWindowSec": 7,
+            "partialWindowSec": 6
+          }
+        },
+        "vad": {
+          "role": "vad",
+          "slug": "silero-vad",
+          "taskType": "VOICE_ACTIVITY_DETECTION",
+          "format": "ONNX",
+          "libraryName": "onnxruntime",
+          "sourceUri": "onnx-community/silero-vad",
+          "sourceRevision": null,
+          "localPath": null,
+          "checksum": null,
+          "computeType": null,
+          "provider": null,
+          "tenantId": "00000000-0000-0000-0000-000000000000"
+        },
+        "embedding": {
+          "role": "embedding",
+          "slug": "ecapa-tdnn-voxceleb",
+          "taskType": "SPEAKER_EMBEDDING",
+          "format": "PYTORCH",
+          "libraryName": "speechbrain",
+          "sourceUri": "speechbrain/spkrec-ecapa-voxceleb",
+          "sourceRevision": null,
+          "localPath": null,
+          "checksum": null,
+          "computeType": null,
+          "provider": null,
+          "tenantId": "00000000-0000-0000-0000-000000000000"
+        }
+      },
+      "audioFrontEnd": {
+        "vad": {
+          "enabled": true,
+          "threshold": 0.5,
+          "minSpeechMs": 120,
+          "minSilenceMs": 200
+        },
+        "denoise": {
+          "enabled": false,
+          "level": "off"
+        },
+        "diarization": {
+          "enabled": true,
+          "backend": "embedding",
+          "maxSpeakers": 2,
+          "matchThreshold": 0.6
+        },
+        "resample": true,
+        "normalize": true
+      },
+      "decoding": {
+        "languageMode": "ml-en",
+        "codeSwitching": true,
+        "wordTimestamps": true,
+        "beamSize": 5,
+        "temperature": null,
+        "vadFilter": false,
+        "sources": {
+          "beamSize": "unsupported:whisper.cpp",
+          "initialPrompt": "agent",
+          "hotwords": "agent",
+          "partialWindowSec": "model"
+        }
+      },
+      "postProcessing": {
+        "punctuation": {
+          "enabled": true
+        },
+        "disfluency": false,
+        "stabilizer": true,
+        "merge": false
+      },
+      "streaming": {
+        "partialIntervalMs": 500,
+        "endpointing": "fixed",
+        "maxUtteranceSec": null
+      },
+      "instruction": {
+        "initialPrompt": "Clinical consultation. Medical terminology.",
+        "hotwords": [
+          "paracetamol",
+          "metformin"
+        ]
+      },
+      "fallback": {
+        "kind": "model",
+        "autoSwitch": true,
+        "switchAfterConsecutiveFailures": 2,
+        "chain": [
+          {
+            "runtimeKey": "0199a861-0000-7000-8000-000000000001:fallback:faster-whisper-large-v3-turbo-int8",
+            "agent": {
+              "slug": "platform-transcription",
+              "versionId": "0199a861-0000-7000-8000-000000000001",
+              "versionNumber": 1,
+              "tenantId": "00000000-0000-0000-0000-000000000000",
+              "source": "platform-default"
+            },
+            "models": {
+              "asr": {
+                "role": "asr",
+                "slug": "faster-whisper-large-v3-turbo-int8",
+                "taskType": "AUTOMATIC_SPEECH_RECOGNITION",
+                "format": "FASTER_WHISPER",
+                "libraryName": "faster-whisper",
+                "sourceUri": "deepdml/faster-whisper-large-v3-turbo-ct2",
+                "sourceRevision": null,
+                "localPath": null,
+                "checksum": null,
+                "computeType": "int8",
+                "provider": null,
+                "tenantId": "00000000-0000-0000-0000-000000000000",
+                "metadata": {
+                  "maxDecodeWindowSec": 30
+                }
+              },
+              "vad": {
+                "role": "vad",
+                "slug": "silero-vad",
+                "taskType": "VOICE_ACTIVITY_DETECTION",
+                "format": "ONNX",
+                "libraryName": "onnxruntime",
+                "sourceUri": "onnx-community/silero-vad",
+                "sourceRevision": null,
+                "localPath": null,
+                "checksum": null,
+                "computeType": null,
+                "provider": null,
+                "tenantId": "00000000-0000-0000-0000-000000000000"
+              },
+              "embedding": {
+                "role": "embedding",
+                "slug": "ecapa-tdnn-voxceleb",
+                "taskType": "SPEAKER_EMBEDDING",
+                "format": "PYTORCH",
+                "libraryName": "speechbrain",
+                "sourceUri": "speechbrain/spkrec-ecapa-voxceleb",
+                "sourceRevision": null,
+                "localPath": null,
+                "checksum": null,
+                "computeType": null,
+                "provider": null,
+                "tenantId": "00000000-0000-0000-0000-000000000000"
+              }
+            },
+            "audioFrontEnd": {
+              "vad": {
+                "enabled": true,
+                "threshold": 0.5,
+                "minSpeechMs": 120,
+                "minSilenceMs": 200
+              },
+              "denoise": {
+                "enabled": false,
+                "level": "off"
+              },
+              "diarization": {
+                "enabled": true,
+                "backend": "embedding",
+                "maxSpeakers": 2,
+                "matchThreshold": 0.6
+              },
+              "resample": true,
+              "normalize": true
+            },
+            "decoding": {
+              "languageMode": "ml-en",
+              "codeSwitching": true,
+              "wordTimestamps": true,
+              "beamSize": 5,
+              "temperature": null,
+              "vadFilter": false,
+              "sources": {
+                "beamSize": "agent",
+                "initialPrompt": "agent",
+                "hotwords": "agent"
+              }
+            },
+            "postProcessing": {
+              "punctuation": {
+                "enabled": true
+              },
+              "disfluency": false,
+              "stabilizer": true,
+              "merge": false
+            },
+            "streaming": {
+              "partialIntervalMs": 500,
+              "endpointing": "fixed",
+              "maxUtteranceSec": null
+            },
+            "instruction": {
+              "initialPrompt": "Clinical consultation. Medical terminology.",
+              "hotwords": [
+                "paracetamol",
+                "metformin"
+              ]
+            }
+          }
+        ],
+        "spec": {
+          "runtimeKey": "0199a861-0000-7000-8000-000000000001:fallback:faster-whisper-large-v3-turbo-int8",
+          "agent": {
+            "slug": "platform-transcription",
+            "versionId": "0199a861-0000-7000-8000-000000000001",
+            "versionNumber": 1,
+            "tenantId": "00000000-0000-0000-0000-000000000000",
+            "source": "platform-default"
+          },
+          "models": {
+            "asr": {
+              "role": "asr",
+              "slug": "faster-whisper-large-v3-turbo-int8",
+              "taskType": "AUTOMATIC_SPEECH_RECOGNITION",
+              "format": "FASTER_WHISPER",
+              "libraryName": "faster-whisper",
+              "sourceUri": "deepdml/faster-whisper-large-v3-turbo-ct2",
+              "sourceRevision": null,
+              "localPath": null,
+              "checksum": null,
+              "computeType": "int8",
+              "provider": null,
+              "tenantId": "00000000-0000-0000-0000-000000000000",
+              "metadata": {
+                "maxDecodeWindowSec": 30
+              }
+            },
+            "vad": {
+              "role": "vad",
+              "slug": "silero-vad",
+              "taskType": "VOICE_ACTIVITY_DETECTION",
+              "format": "ONNX",
+              "libraryName": "onnxruntime",
+              "sourceUri": "onnx-community/silero-vad",
+              "sourceRevision": null,
+              "localPath": null,
+              "checksum": null,
+              "computeType": null,
+              "provider": null,
+              "tenantId": "00000000-0000-0000-0000-000000000000"
+            },
+            "embedding": {
+              "role": "embedding",
+              "slug": "ecapa-tdnn-voxceleb",
+              "taskType": "SPEAKER_EMBEDDING",
+              "format": "PYTORCH",
+              "libraryName": "speechbrain",
+              "sourceUri": "speechbrain/spkrec-ecapa-voxceleb",
+              "sourceRevision": null,
+              "localPath": null,
+              "checksum": null,
+              "computeType": null,
+              "provider": null,
+              "tenantId": "00000000-0000-0000-0000-000000000000"
+            }
+          },
+          "audioFrontEnd": {
+            "vad": {
+              "enabled": true,
+              "threshold": 0.5,
+              "minSpeechMs": 120,
+              "minSilenceMs": 200
+            },
+            "denoise": {
+              "enabled": false,
+              "level": "off"
+            },
+            "diarization": {
+              "enabled": true,
+              "backend": "embedding",
+              "maxSpeakers": 2,
+              "matchThreshold": 0.6
+            },
+            "resample": true,
+            "normalize": true
+          },
+          "decoding": {
+            "languageMode": "ml-en",
+            "codeSwitching": true,
+            "wordTimestamps": true,
+            "beamSize": 5,
+            "temperature": null,
+            "vadFilter": false,
+            "sources": {
+              "beamSize": "agent",
+              "initialPrompt": "agent",
+              "hotwords": "agent"
+            }
+          },
+          "postProcessing": {
+            "punctuation": {
+              "enabled": true
+            },
+            "disfluency": false,
+            "stabilizer": true,
+            "merge": false
+          },
+          "streaming": {
+            "partialIntervalMs": 500,
+            "endpointing": "fixed",
+            "maxUtteranceSec": null
+          },
+          "instruction": {
+            "initialPrompt": "Clinical consultation. Medical terminology.",
+            "hotwords": [
+              "paracetamol",
+              "metformin"
+            ]
+          }
+        }
+      },
+      "capture": {
+        "raw": true,
+        "processed": false
+      }
+    }
   }
 }

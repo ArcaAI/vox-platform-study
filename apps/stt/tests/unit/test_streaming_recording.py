@@ -524,6 +524,13 @@ class TestFinalizeSessionRecording:
         mgr._blob_service = mock_blob
         mgr.remove_session = AsyncMock()
 
+        from stt.pipeline.dto import DualCaptureConfig
+
+        mgr._dual_capture = {
+            session.session_id: DualCaptureConfig(
+                enabled=True, capture_raw=True, capture_processed=True
+            )
+        }
         await mgr._finalize_session(session)
 
         mock_blob.upload_streaming_raw_chunk.assert_awaited_once()
@@ -556,6 +563,13 @@ class TestFinalizeSessionRecording:
         mgr._blob_service = mock_blob
         mgr.remove_session = AsyncMock()
 
+        from stt.pipeline.dto import DualCaptureConfig
+
+        mgr._dual_capture = {
+            session.session_id: DualCaptureConfig(
+                enabled=True, capture_raw=True, capture_processed=True
+            )
+        }
         await mgr._finalize_session(session)
 
         # No remaining chunk to upload since offset == buffer length
@@ -584,6 +598,13 @@ class TestFinalizeSessionRecording:
         mgr._blob_service = mock_blob
         mgr.remove_session = AsyncMock()
 
+        from stt.pipeline.dto import DualCaptureConfig
+
+        mgr._dual_capture = {
+            session.session_id: DualCaptureConfig(
+                enabled=True, capture_raw=True, capture_processed=True
+            )
+        }
         await mgr._finalize_session(session)
 
         # Chunk failed but the rest should still have been attempted
@@ -1262,6 +1283,13 @@ class TestSnapshotLoop:
         mock_blob.upload_streaming_raw_chunk = AsyncMock(return_value="s3://bucket/chunk")
         mgr._blob_service = mock_blob
 
+        from stt.pipeline.dto import DualCaptureConfig
+
+        mgr._dual_capture = {
+            session.session_id: DualCaptureConfig(
+                enabled=True, capture_raw=True, capture_processed=True
+            )
+        }
         await mgr._upload_snapshot(session)
 
         mock_blob.upload_streaming_raw_chunk.assert_awaited_once()
@@ -1288,6 +1316,13 @@ class TestSnapshotLoop:
         mgr._blob_service = mock_blob
 
         # First snapshot
+        from stt.pipeline.dto import DualCaptureConfig
+
+        mgr._dual_capture = {
+            session.session_id: DualCaptureConfig(
+                enabled=True, capture_raw=True, capture_processed=True
+            )
+        }
         await mgr._upload_snapshot(session)
         first_chunk_size = len(pcm)
 
@@ -1488,6 +1523,13 @@ class TestEndSession:
         mgr._blob_service = mock_blob
         mgr.remove_session = AsyncMock()
 
+        from stt.pipeline.dto import DualCaptureConfig
+
+        mgr._dual_capture = {
+            session.session_id: DualCaptureConfig(
+                enabled=True, capture_raw=True, capture_processed=True
+            )
+        }
         await mgr.end_session(session.session_id)
 
         mock_blob.upload_streaming_raw_complete.assert_awaited_once()

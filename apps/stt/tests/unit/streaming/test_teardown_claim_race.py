@@ -23,6 +23,8 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
+from stt.pipeline.dto import DualCaptureConfig
+
 _PCM = b"\x00\x01" * 1600  # 100 ms at 16 kHz
 
 
@@ -76,6 +78,9 @@ class _Harness:
         self.session = _make_session()
         self.sid = self.session.session_id
         self.mgr._sessions[self.sid] = self.session
+        self.mgr._dual_capture[self.sid] = DualCaptureConfig(
+            enabled=True, capture_raw=True, capture_processed=True
+        )
         for seq in range(1, 4):
             self.session.record_frame(seq=seq, data=_PCM, sample_rate=16000)
 

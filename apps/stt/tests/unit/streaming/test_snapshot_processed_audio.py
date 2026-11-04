@@ -27,6 +27,13 @@ class TestSnapshotProcessedAudio:
         mock_blob = AsyncMock()
         mgr._get_blob_service = MagicMock(return_value=mock_blob)
 
+        from stt.pipeline.dto import DualCaptureConfig
+
+        mgr._dual_capture = {
+            session.session_id: DualCaptureConfig(
+                enabled=True, capture_raw=True, capture_processed=True
+            )
+        }
         await mgr._upload_snapshot(session)
 
         # Verify processed chunk uses upload_streaming_processed_chunk (not raw)
@@ -58,6 +65,13 @@ class TestSnapshotProcessedAudio:
         mock_blob = AsyncMock()
         mgr._get_blob_service = MagicMock(return_value=mock_blob)
 
+        from stt.pipeline.dto import DualCaptureConfig
+
+        mgr._dual_capture = {
+            session.session_id: DualCaptureConfig(
+                enabled=True, capture_raw=True, capture_processed=True
+            )
+        }
         await mgr._upload_snapshot(session)
 
         call_args = mock_blob.upload_streaming_raw_chunk.call_args

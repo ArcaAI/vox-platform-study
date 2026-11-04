@@ -16,6 +16,7 @@
  * defaults, carried over verbatim.
  */
 import type {
+  AsrSpecCapture,
   AiModelAsrProfile,
   AiModelAsrProfileDecoding,
   AiModelAsrProfileDecodingPass,
@@ -147,6 +148,8 @@ export interface BuildResolvedAsrSpecInput {
    * connection it authenticates as. They run on THIS agent's front end and instruction (OD-15).
    */
   taskDefaults?: ReadonlyArray<{ kind: 'tenant-default' | 'platform-default'; model: ResolvedAgentModel; connection?: AsrConnectionBinding | null }>;
+  /** TASK-1151 — the audio this session stores, resolved by the caller. Absent, the spec carries none and `apps/stt` stores none. */
+  capture?: AsrSpecCapture;
   /** TASK-1150 — the `inference.retry.*` settings. Absent, the runtime keeps its own retries. */
   retry?: InferenceRetryPolicy | null;
   /**
@@ -974,5 +977,6 @@ export function buildResolvedAsrSpec(input: BuildResolvedAsrSpecInput): Resolved
     schemaVersion: RESOLVED_ASR_SPEC_SCHEMA_VERSION,
     ...buildAsrSpecCore(agent, undefined, onProfileRejection, connections?.primary, degrade),
     fallback: fallbackOf(agent, fallbackAgent, onProfileRejection, connections?.fallback, degrade, input),
+    ...(input.capture ? { capture: input.capture } : {}),
   };
 }

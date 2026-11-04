@@ -21,6 +21,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from stt.pipeline.dto import DualCaptureConfig
+
 _PCM = b"\x00\x01" * 160  # 10 ms at 16 kHz
 _WAV_HEADER_BYTES = 44
 
@@ -88,6 +90,9 @@ class _Wired:
         self.session = _make_session()
         sid = self.session.session_id
         self.mgr._sessions[sid] = self.session
+        self.mgr._dual_capture[sid] = DualCaptureConfig(
+            enabled=True, capture_raw=True, capture_processed=True
+        )
 
         publisher = MagicMock()
         publisher.publish_status = AsyncMock()

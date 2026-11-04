@@ -641,7 +641,18 @@ export interface AsrSpecFallback {
   spec: AsrSpecCore | null;
 }
 
+/**
+ * TASK-1151 — which audio a session stores and registers as the consultation recording. On the spec
+ * itself, not on `AsrSpecCore`: it describes the session, whichever engine in the chain serves it.
+ */
+export interface AsrSpecCapture {
+  raw: boolean;
+  processed: boolean;
+}
+
 export interface ResolvedAsrSpec extends AsrSpecCore {
   schemaVersion: ResolvedAsrSpecSchemaVersion;
   fallback: AsrSpecFallback;
+  /** TASK-1151 — omit-when-absent: a spec without it (an older stored job, for one) stores no audio. */
+  capture?: AsrSpecCapture;
 }

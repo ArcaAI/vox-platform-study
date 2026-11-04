@@ -844,6 +844,13 @@ class TestVADOnlyProcessedAudio:
         mgr._chunk_offsets = {"vad-only-sess": 0}
         mgr._chunk_indices = {"vad-only-sess": 0}
 
+        from stt.pipeline.dto import DualCaptureConfig
+
+        mgr._dual_capture = {
+            session.session_id: DualCaptureConfig(
+                enabled=True, capture_raw=True, capture_processed=True
+            )
+        }
         await mgr._finalize_session(session)
 
         mock_blob.upload_streaming_processed_complete.assert_awaited_once()
@@ -873,6 +880,13 @@ class TestVADOnlyProcessedAudio:
         mock_blob = AsyncMock()
         mgr._get_blob_service = MagicMock(return_value=mock_blob)
 
+        from stt.pipeline.dto import DualCaptureConfig
+
+        mgr._dual_capture = {
+            session.session_id: DualCaptureConfig(
+                enabled=True, capture_raw=True, capture_processed=True
+            )
+        }
         await mgr._upload_snapshot(session)
 
         # Should use processed chunk upload, not raw
