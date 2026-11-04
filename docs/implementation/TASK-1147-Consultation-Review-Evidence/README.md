@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress |
+| Status | Review (committed on the worktree branch, not merged, not pushed) |
 | Type | bugfix (console screen that could never load) |
 | Tier | Standard: console only, no route, no schema, no SDK change |
 | Branch | `agent/nice-allen-c9e531`, based on `dev-2.3` at `bb2f965a6` |
@@ -91,10 +91,73 @@ Stage ②: `vitest related` over the changed files, `typecheck` and `lint` of `@
 
 ## Implementation Summary
 
-Not started.
+`/consultation-review` now loads through the existing routes and is linked from the consultation header. No gateway route, DTO, schema, SDK or generated artifact changed.
+
+| Area | Change |
+|---|---|
+| `consultation-review/api/client.ts` | Composes activity (`kinds=NOTE`, all pages), the note version when the feed capped it, provenance, and the cited segments by `seqs` |
+| `consultation-review/lib/review-claims.ts` (new) | A note line is the claim. Sources: `cited`, `partial`, `other`, `none` |
+| `consultation-review-screen.tsx` | Selection shows the cited segments, or the quote, or the warning. No selection shows the transcript with "Load more". Empty states for no id and no note. Back link |
+| `consultation-review/lib/transcript-highlights.ts` | Marks quote words inside a segment. `hasSegmentProvenance` removed with the offset model |
+| `app/.../consultation-review/page.tsx` | `WorkingTenantGate`, as on `/consultations/[id]` |
+| `consultation-activity-screen.tsx` | "Review evidence" link, hidden on restricted and not-found headers |
+| `shared/consultation-note/` (new), `shared/format` | `parseNoteClaims`, the note text helpers and `formatRecordingOffset` moved so two features can share them; the consultations feature re-exports what it used |
+
+### Evidence
+
+RED before the code, from the review suites and the timeline test:
+```
+FAIL src/features/consultation-review/lib/__tests__/review-claims.test.ts  Error: Cannot find module '../review-claims'
+FAIL .../api/__tests__/client.test.ts > reads the newest note...           GatewayError: not found
+FAIL .../consultation-review-screen.test.tsx > AC-1 lists the note lines   Unable to find an element with the text: BP is 148/92
+```
+Stage ②:
+```
+vitest related (changed console files)   Test Files 263 passed (263); Tests 2555 passed (2555)
+eslint (touched paths)                   no findings
+tsc --noEmit                             one error, packages/ui/src/components/shadcn/sidebar.tsx(242,17) TS7006, untouched here
+next build --webpack                     Compiled successfully; route /consultation-review present
+```
+The `sidebar.tsx` error was seen with `packages/ui` resolved through the worktree's symlinked `node_modules`. It is not in a file this ticket changes; re-check it in the primary checkout on merge.
+
+Real gateway browser pass, on the isolated test stack (gateway from the primary checkout at the same commit, console from this worktree). Segments went through `POST internal/stt/segments` and the note through `POST internal/harness/consultations/:id/draft`, as tenant admin on a tenant `50000000-…` consultation:
+```
+header        link "Review evidence" -> /consultation-review?consultationId=<id>
+claims        6 listed; 2 Evidence linked, 1 Partly linked, 1 Attachment A2, 2 No source (one a label naming missing segment S99)
+placeholder   "Allergies: Not stated" not listed
+select cited  Doctor, 1:00 + the segment, highlighted
+select partly the no-citation note + quote "chest pain" marked
+select none   the warning
+other tenant  activity 404 (tenant 50000000-...-0001 consultation): "Not found", Back to consultations
+no id         "No consultation selected", no consultation read
+themes        dark and light checked by screenshot; 390 wide has no horizontal overflow
+```
+Audit rows for one screen open, ids and counts only. 0 rows for this consultation contain the transcript words searched for:
+```
+view=activity        entryCount=1
+view=note_provenance contextItemId=<id> hasProvenance=true citedSegmentCount=0
+view=transcript      seqCount=3 segmentCount=2
+view=transcript      segmentCount=3
+```
+Axe: 0 violations in the screen test (`has no axe violations`).
+
+### NOT RUN
+
+- **Stage ③**: runs once on merge; no merge target has been named. `pnpm --filter @arcaai/admin-console build` uses Turbopack, which refuses the worktree's symlinked `node_modules`, so the build and the dev server here used `--webpack`.
+- **A note written by the real harness**: STT, Text and Harness were not running. The test note went through the harness's real write route, and that route rearranged it under template headings. Whether real notes keep `[S7 E1]` labels is the assumption above, and citations from real NER are unproven in this screen.
+- **Provenance with a segment id in the browser**: the seeded evidence had none (`citedSegmentCount=0`), the multi-transcript shape. Speaker and time on a quote are covered by unit tests only.
+- **Gateway e2e**: no route changed. `consultation-history-cross-tenant.spec.ts` and `task-1143-session-detail-authz.spec.ts` were not re-run.
+- **WorkingTenantGate as a super admin (AC-9) and "Load more" against a long transcript (AC-7)**: AC-7 by unit test; AC-9 is the same component as `/consultations/[id]`, not exercised here.
+- **Manual keyboard and 200% zoom pass**.
+
+### Findings for follow-up
+
+- `pnpm test:db:seed` seeds nothing without `RUN_SEED=all`, then fails in the media seed on a foreign key. `pnpm test:db:reset` inherits this.
+- Selecting a claim on a phone puts the evidence below the fold, with nothing scrolling to it.
 
 ## Change History
 
 | Date | Change |
 |---|---|
 | 2026-11-04 | Ticket opened; owner chose OD-1 to OD-3 |
+| 2026-11-04 | Built and verified on a real gateway; committed on the worktree branch |
