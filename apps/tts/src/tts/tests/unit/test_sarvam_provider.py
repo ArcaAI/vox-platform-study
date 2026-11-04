@@ -167,3 +167,13 @@ async def test_live_sarvam_ml():
     )
     total = sum(len(c.data) async for c in provider.synthesize(req))
     assert total > 0
+
+
+class TestRetryVerdictTask1150:
+    """The router retries only what the adapter marks transient (TASK-1150 AC-22)."""
+
+    @pytest.mark.parametrize(
+        ("status", "transient"), [(503, True), (500, True), (429, True), (408, True), (400, False), (401, False), (422, False)]
+    )
+    def test_an_http_status_says_whether_it_is_worth_another_attempt(self, status: int, transient: bool) -> None:
+        assert SarvamSynthesisError.from_status(status).transient is transient

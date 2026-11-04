@@ -159,6 +159,7 @@ from harness.temporal.interpreter.nodes._text_fallback import (
     read_text_fallback,
     read_text_primary,
     retry_config_wire,
+    served_leg,
     wire_provider,
 )
 from harness.temporal.models import (
@@ -2032,6 +2033,9 @@ async def generate(payload: GenerateInput) -> TextGenerationResult:
     # block Text returns on the SAME response. The mapper zeroed all three because nothing ever
     # put them on the step; copied only when present, so an absent count stays absent.
     llm_stats.update(usage_detail_counters(result.usage_detail))
+    # TASK-1150 AC-28 — a task default that served says so; anything else stays unstamped.
+    served = attempt_candidates[index]
+    llm_stats.update(served_leg(served.kind if served is not None else None))
     # TASK-1035 §5.0 — Text's egress report (locality, detected-label counts, redacted /
     # restored counts), COUNTS only; absent when Text sent none.
     egress = egress_counts(result.egress)

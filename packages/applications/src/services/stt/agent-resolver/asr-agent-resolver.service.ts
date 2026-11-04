@@ -16,6 +16,7 @@ import { AgentResolverService, ConnectionIdentityLookup, failedBindingKey, provi
 import { resolveTaskDefaultModels } from '../../agent/inference-chain';
 import type { TaskDefaultKind, TaskDefaultModel } from '../../agent/inference-chain';
 import { readInferenceRetryPolicy } from '../../agent/inference-policy';
+import { effectiveAutoSwitch, fundingOfAgentRow } from '../../agent/text-generation-spec';
 import { IAiRoutingPolicyService } from '../../ai-routing-policy/IAiRoutingPolicyService';
 import type { IAiRoutingPolicyService as IAiRoutingPolicyServicePort } from '../../ai-routing-policy/IAiRoutingPolicyService';
 import { readAgentFallbackGovernance } from '@arcaai/workflow-contract';
@@ -255,11 +256,18 @@ export class AsrAgentResolverService {
     // now CARRIES the identity of the connection each chain authenticates as. The two
     // chains' ASR rows come from `asrChainModels`, the same selection `fallbackOf`
     // applies, so the credential and the core it lands on can never disagree.
-    // TASK-1150 (OD-4, OD-15) — the task defaults change only the engine. The raw toggle decides,
-    // because that is what `apps/stt` reads: with it off the runtime would not switch anyway.
+    // TASK-1150 (OD-4, OD-15, AC-24) — the task defaults change only the engine, and the EFFECTIVE
+    // switch decides, the same rule text and speech apply: a tenant may refuse them only for a
+    // primary it funds. Funding is known once the primary's credential is, so a raw `false` is
+    // resolved twice on the one path that needs it, and a raw `true` never is.
     const governance = readAgentFallbackGovernance(agent.compiledConfig.parameters);
-    const elected = governance.autoSwitch ? await resolveTaskDefaultModels(this.routing, tenantId, 'stt.transcribe', this.logger) : [];
-    const { providerOverrides, fundingTier, connections, skipFallbackSlugs, taskDefaults } = await this.resolveCredentials(agent, fallbackAgent, tenantId, elected);
+    const electTaskDefaults = () => resolveTaskDefaultModels(this.routing, tenantId, 'stt.transcribe', this.logger);
+    let resolvedCredentials = await this.resolveCredentials(agent, fallbackAgent, tenantId, governance.autoSwitch ? await electTaskDefaults() : []);
+    const autoSwitch = effectiveAutoSwitch(governance.autoSwitch, resolvedCredentials.fundingTier ?? fundingOfAgentRow(agent));
+    if (autoSwitch && !governance.autoSwitch) {
+      resolvedCredentials = await this.resolveCredentials(agent, fallbackAgent, tenantId, await electTaskDefaults());
+    }
+    const { providerOverrides, fundingTier, connections, skipFallbackSlugs, taskDefaults } = resolvedCredentials;
     const retry = await readInferenceRetryPolicy(this.effectiveSettings, tenantId, this.logger);
 
     let spec: ResolvedAsrSpec;
@@ -270,6 +278,7 @@ export class AsrAgentResolverService {
         connections,
         skipFallbackSlugs,
         taskDefaults,
+        autoSwitch,
         retry,
         defaultEmbeddingModel,
         onWarning: (warning) => warnings.push(warning),

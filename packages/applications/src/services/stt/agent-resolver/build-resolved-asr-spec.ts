@@ -150,6 +150,11 @@ export interface BuildResolvedAsrSpecInput {
   /** TASK-1150 — the `inference.retry.*` settings. Absent, the runtime keeps its own retries. */
   retry?: InferenceRetryPolicy | null;
   /**
+   * TASK-1150 AC-24 — the EFFECTIVE switch, already funding-gated by the resolver, which is what
+   * `apps/stt` reads. Absent, the agent's raw toggle stands: this pure module cannot see funding.
+   */
+  autoSwitch?: boolean;
+  /**
    * TASK-934 — called once per engine chain whose ASR row declared something unusable.
    *
    * Tuning is `open-to-default`, so a bad member is dropped and the session proceeds; this
@@ -863,11 +868,11 @@ function fallbackOf(
   onProfileRejection?: (rejection: AsrProfileRejection) => void,
   connection?: AsrConnectionBinding | null,
   degrade: AsrSpecDegradeOptions = {},
-  input: Pick<BuildResolvedAsrSpecInput, 'connections' | 'skipFallbackSlugs' | 'taskDefaults' | 'retry'> = {},
+  input: Pick<BuildResolvedAsrSpecInput, 'connections' | 'skipFallbackSlugs' | 'taskDefaults' | 'retry' | 'autoSwitch'> = {},
 ): AsrSpecFallback {
   const f = rec(rec(agent.compiledConfig.parameters).fallback);
   const governance = {
-    autoSwitch: bool(f.autoSwitch, AGENT_FALLBACK_DEFAULTS.autoSwitch),
+    autoSwitch: input.autoSwitch ?? bool(f.autoSwitch, AGENT_FALLBACK_DEFAULTS.autoSwitch),
     switchAfterConsecutiveFailures: num(f.switchAfterConsecutiveFailures) ?? AGENT_FALLBACK_DEFAULTS.switchAfterConsecutiveFailures,
     ...(input.retry ? { retry: input.retry } : {}),
   };

@@ -26,6 +26,11 @@ export function usageLegOfCandidate(kind: string): 'primary' | 'fallback' | 'ten
   return 'fallback';
 }
 
+/** The `leg` a served candidate adds to its usage rows: nothing for the primary, as it always was. */
+export function usageLegAttribute(kind: string | null | undefined): { leg?: ReturnType<typeof usageLegOfCandidate> } {
+  return kind && kind !== 'primary' ? { leg: usageLegOfCandidate(kind) } : {};
+}
+
 const storedWholeNumber = (value: unknown): number | null =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
 

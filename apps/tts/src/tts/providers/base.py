@@ -13,6 +13,18 @@ from enum import StrEnum
 from typing import Protocol, runtime_checkable
 
 
+#: The 4xx statuses that describe this attempt rather than this request.
+_TRANSIENT_4XX = frozenset({408, 429})
+
+
+def is_transient_status(status: int) -> bool:
+    """Whether another attempt at this request can get a different answer (TASK-1150 AC-22).
+
+    An adapter's error carries this as ``transient``, the router's one retry input.
+    """
+    return status >= 500 or status in _TRANSIENT_4XX
+
+
 class CredentialPosture(StrEnum):
     """How a TTS adapter obtains the credential it authenticates with.
 

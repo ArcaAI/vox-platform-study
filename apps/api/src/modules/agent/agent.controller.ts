@@ -36,6 +36,7 @@ import {
   parseTextUsageDetail,
   resolveDeployment,
   toLedgerProvider,
+  usageLegAttribute,
   withUsageAttributes,
   withUsageTrigger,
   requestIdHeader,
@@ -744,7 +745,7 @@ export class AgentController implements OnModuleInit, DraftTaskRunner {
       ledger({ status: 'FAILED', error });
       throw error;
     }
-    const { stream, actingUserId } = opened as { stream: NodeJS.ReadableStream & { destroy(): void }; actingUserId?: string | null };
+    const { stream, actingUserId, candidateKind } = opened as { stream: NodeJS.ReadableStream & { destroy(): void }; actingUserId?: string | null; candidateKind?: string };
     // TASK-950 (decision 3, fast win) — the clinician this call acted FOR, on every row the
     // three teardown handlers below can emit. `AgentInvocationService` writes no row and
     // broadcasts no event, so the usage ledger is this plane's ONLY durable, queryable record;
@@ -785,7 +786,7 @@ export class AgentController implements OnModuleInit, DraftTaskRunner {
             : { status: 'COMPLETED', output: { text: reader.text }, metrics, guardrail: { notices: reader.notices, blockedCode: null } },
         );
         res.end();
-        void this.emitStreamInvocationUsage(collector, { tenantId, doctorId }, slug, guardrail);
+        void this.emitStreamInvocationUsage(collector, { tenantId, doctorId, candidateKind }, slug, guardrail);
       });
     });
     stream.on('error', (err: Error) => {
@@ -795,14 +796,14 @@ export class AgentController implements OnModuleInit, DraftTaskRunner {
       ledger({ status: 'FAILED', error: new AgentRunStreamFailedError(null) });
       res.end();
       // The tokens seen before the socket died were still spent.
-      void this.emitStreamInvocationUsage(collector, { tenantId, doctorId, interrupted: true }, slug, guardrail);
+      void this.emitStreamInvocationUsage(collector, { tenantId, doctorId, interrupted: true, candidateKind }, slug, guardrail);
     });
     res.on('close', () => {
       clearInterval(heartbeat);
       // TASK-1086 — the client hung up before the stream ended: a CANCELED run with what it had.
       if (!ended) ledger({ status: 'CANCELED', output: { text: reader.text } });
       stream.destroy();
-      void this.emitStreamInvocationUsage(collector, { tenantId, doctorId, interrupted: true }, slug, guardrail);
+      void this.emitStreamInvocationUsage(collector, { tenantId, doctorId, interrupted: true, candidateKind }, slug, guardrail);
     });
   }
 
@@ -911,7 +912,7 @@ export class AgentController implements OnModuleInit, DraftTaskRunner {
   ): Promise<AgentRunOutcome> {
     const guardrail: GuardrailDisposition = 'screened';
     const opened = await this.invocation.invokeText(resolved, tenantId, body ?? {}, 'stream', { signal });
-    const { stream, actingUserId } = opened as { stream: NodeJS.ReadableStream & { destroy(): void }; actingUserId?: string | null };
+    const { stream, actingUserId, candidateKind } = opened as { stream: NodeJS.ReadableStream & { destroy(): void }; actingUserId?: string | null; candidateKind?: string };
     const doctorId = actingUserId ?? null;
     const collector = new LlmStreamUsageCollector();
     const reader = new AgentTextStreamReader();
@@ -941,12 +942,12 @@ export class AgentController implements OnModuleInit, DraftTaskRunner {
       });
     } catch (error) {
       // The tokens seen before the stream stopped were still spent.
-      void this.emitStreamInvocationUsage(collector, { tenantId, doctorId, interrupted: true }, slug, guardrail);
+      void this.emitStreamInvocationUsage(collector, { tenantId, doctorId, interrupted: true, candidateKind }, slug, guardrail);
       throw signal.aborted ? error : new AgentRunStreamFailedError(null);
     }
     for (const piece of reader.finish()) sink.textDelta(piece);
     const metrics = await this.measureStream(collector, tenantId);
-    void this.emitStreamInvocationUsage(collector, { tenantId, doctorId }, slug, guardrail);
+    void this.emitStreamInvocationUsage(collector, { tenantId, doctorId, candidateKind }, slug, guardrail);
     if (reader.failure) throw this.streamFailureOf(reader);
     const tokensIn = metrics?.inputTokens ?? reader.usage?.promptTokens ?? 0;
     const tokensOut = metrics?.outputTokens ?? reader.usage?.completionTokens ?? 0;
@@ -2035,7 +2036,7 @@ export class AgentController implements OnModuleInit, DraftTaskRunner {
           doctorId: result.actingUserId ?? null,
           device: await this.llmDevice(tenantId, provider, resolveDeployment(provider, detail.byok)),
         }),
-        { trigger: AGENT_INVOCATION_TRIGGER },
+        { trigger: AGENT_INVOCATION_TRIGGER, ...usageLegAttribute(result.candidateKind) },
       );
     }
     return this.buildBlockingUsageFromCounts(tenantId, resolved, result);
@@ -2077,7 +2078,7 @@ export class AgentController implements OnModuleInit, DraftTaskRunner {
       // onto a second batch (§6.3) — a basis applied afterwards would be applied too late.
       ...(byok ? { costBasis: AiCostBasis.BYOK_NOTIONAL } : {}),
     });
-    return this.stamp(pair, { trigger: AGENT_INVOCATION_TRIGGER });
+    return this.stamp(pair, { trigger: AGENT_INVOCATION_TRIGGER, ...usageLegAttribute(result.candidateKind) });
   }
 
   /**
@@ -2095,7 +2096,7 @@ export class AgentController implements OnModuleInit, DraftTaskRunner {
    */
   private async emitStreamInvocationUsage(
     collector: LlmStreamUsageCollector,
-    params: { tenantId: string; doctorId: string | null; interrupted?: boolean },
+    params: { tenantId: string; doctorId: string | null; interrupted?: boolean; candidateKind?: string },
     agentSlug: string,
     guardrail: GuardrailDisposition,
   ): Promise<void> {
@@ -2110,7 +2111,10 @@ export class AgentController implements OnModuleInit, DraftTaskRunner {
       ...(params.interrupted ? { interrupted: true } : {}),
     });
     if (!batches) return;
-    this.emitInvocationUsage(batches.generation, agentSlug, guardrail);
+    // TASK-1150 AC-28 — which candidate answered.
+    const leg = usageLegAttribute(params.candidateKind);
+    const generation = leg.leg ? this.stamp(batches.generation, leg) : batches.generation;
+    this.emitInvocationUsage(generation, agentSlug, guardrail);
     // TASK-957 F-3 on the STREAM, for the same reason as the blocking path: the screening call is
     // another provider call with its own operation and key, and it carries NO `guardrail`
     // disposition — stamping how a generation was screened onto the screening itself is circular.
