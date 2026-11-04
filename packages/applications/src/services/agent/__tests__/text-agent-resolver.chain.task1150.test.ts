@@ -164,6 +164,39 @@ describe('TextAgentResolverService — tiers 2 and 3 (TASK-1150)', () => {
   });
 });
 
+describe('TextAgentResolverService — who funds a SYSTEM engine under a cloned agent (AC-24)', () => {
+  const systemEngine = model({ slug: 'lms-gemma', sourceUri: 'lms-gemma', wireModelId: 'lms-gemma', provider: 'lm-studio', tenantId: SYSTEM_TENANT_ID, sourceConnectionId: null });
+
+  it('the model row funds it, so autoSwitch false does not turn the chain off', async () => {
+    const spec = await make().resolveFromAgent(agent({ parameters: { fallback: { autoSwitch: false } }, models: [systemEngine] }), TENANT);
+    expect(spec.primary.fundingTier).toBe('platform');
+    expect(spec.fallback.autoSwitch).toBe(true);
+    // The platform default is this same engine, so the tier that remains is the tenant's.
+    expect(spec.fallback.chain.map((c) => c.kind)).toEqual(['tenant-default']);
+  });
+
+  it('a tenant-owned self-hosted row stays tenant-funded, and autoSwitch false still holds', async () => {
+    const own = model({ slug: 'own-lms', provider: 'lm-studio', tenantId: TENANT, sourceConnectionId: null });
+    const spec = await make().resolveFromAgent(agent({ parameters: { fallback: { autoSwitch: false } }, models: [own] }), TENANT);
+    expect(spec.primary.fundingTier).toBe('tenant');
+    expect(spec.fallback.autoSwitch).toBe(false);
+  });
+
+  it('a cloud SYSTEM row keeps the funding of the credential that serves it', async () => {
+    const azure = model({ slug: 'platform-azure', sourceUri: 'gpt', wireModelId: 'gpt', provider: 'openai', tenantId: SYSTEM_TENANT_ID, sourceConnectionId: null });
+    const spec = await make().resolveFromAgent(agent({ parameters: { fallback: { autoSwitch: false } }, models: [azure] }), TENANT);
+    expect(spec.primary.fundingTier).toBe('tenant');
+    expect(spec.fallback.autoSwitch).toBe(false);
+  });
+
+  it('a cloud SYSTEM row with no credential anywhere keeps the agent row, as it did', async () => {
+    credentials.resolve.mockResolvedValue(null);
+    const azure = model({ slug: 'platform-azure', sourceUri: 'gpt', wireModelId: 'gpt', provider: 'openai', tenantId: SYSTEM_TENANT_ID, sourceConnectionId: null });
+    const spec = await make().resolveFromAgent(agent({ parameters: { fallback: { autoSwitch: false } }, models: [azure] }), TENANT);
+    expect(spec.primary.fundingTier).toBe('tenant');
+  });
+});
+
 describe('TextAgentResolverService — capability skip (AC-26)', () => {
   const declared = (capabilities: Record<string, unknown>) =>
     row({ slug: 'declared', provider: 'lm-studio', tenantId: SYSTEM_TENANT_ID, deploymentKind: 'SELF_HOSTED', metaData: { capabilities } });

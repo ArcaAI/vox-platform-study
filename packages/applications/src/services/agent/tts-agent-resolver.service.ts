@@ -20,7 +20,7 @@ import { EffectiveSettingsService } from '../settings-registry/effective-setting
 import { AgentResolverService, ConnectionIdentityLookup, providerOverrideKey } from './agent-resolver.service';
 import { resolveTaskDefaultModels } from './inference-chain';
 import { readInferenceRetryPolicy } from './inference-policy';
-import { effectiveAutoSwitch, fundingOfAgentRow } from './text-generation-spec';
+import { effectiveAutoSwitch, fundingOfAgentRow, fundingOfSelfHostedCandidate } from './text-generation-spec';
 import {
   TtsSpecBuildError,
   buildResolvedTtsSpec,
@@ -285,8 +285,8 @@ export class TtsAgentResolverService {
     // A task default keeps the agent but is served by the MODEL's row, so that row decides who
     // funds it (TASK-1150 OD-7): a SYSTEM self-hosted engine is platform spend billed to the tenant.
     const fundedBy = isTaskDefault ? model : agent;
-    const fundingTier: AgentFundingTier =
-      (connectionKey ? overrides[connectionKey]?.funding : undefined) ?? (connection ? connection.funding : fundingOfAgentRow(fundedBy));
+    const fundingOfRow = engine && mayTenantHold('tts', engine) ? fundingOfAgentRow(fundedBy) : fundingOfSelfHostedCandidate(fundedBy, model);
+    const fundingTier: AgentFundingTier = (connectionKey ? overrides[connectionKey]?.funding : undefined) ?? (connection ? connection.funding : fundingOfRow);
 
     return { agent, model, kind, metaData, connection, fundingTier, ...(connectionKey ? { connectionKey } : {}) };
   }

@@ -16,7 +16,7 @@ import { AgentResolverService, ConnectionIdentityLookup, failedBindingKey, provi
 import { resolveTaskDefaultModels } from '../../agent/inference-chain';
 import type { TaskDefaultKind, TaskDefaultModel } from '../../agent/inference-chain';
 import { readInferenceRetryPolicy } from '../../agent/inference-policy';
-import { effectiveAutoSwitch, fundingOfAgentRow } from '../../agent/text-generation-spec';
+import { effectiveAutoSwitch, fundingOfAgentRow, fundingOfSelfHostedCandidate } from '../../agent/text-generation-spec';
 import { IAiRoutingPolicyService } from '../../ai-routing-policy/IAiRoutingPolicyService';
 import type { IAiRoutingPolicyService as IAiRoutingPolicyServicePort } from '../../ai-routing-policy/IAiRoutingPolicyService';
 import { readAgentFallbackGovernance } from '@arcaai/workflow-contract';
@@ -241,6 +241,13 @@ export class AsrAgentResolverService {
     return this.sessionFor(agent, tenantId, {});
   }
 
+  /** No credential answered for the primary: the same rule text and speech apply (AC-24). */
+  private fundingWithoutCredential(agent: ResolvedAgent): ProviderFunding {
+    const primary = agent.models.find((model) => model.role === 'primary');
+    if (!primary || (primary.provider && mayTenantHold('stt', primary.provider))) return fundingOfAgentRow(agent);
+    return fundingOfSelfHostedCandidate(agent, primary);
+  }
+
   private async sessionFor(
     agent: ResolvedAgent,
     tenantId: string,
@@ -263,7 +270,7 @@ export class AsrAgentResolverService {
     const governance = readAgentFallbackGovernance(agent.compiledConfig.parameters);
     const electTaskDefaults = () => resolveTaskDefaultModels(this.routing, tenantId, 'stt.transcribe', this.logger);
     let resolvedCredentials = await this.resolveCredentials(agent, fallbackAgent, tenantId, governance.autoSwitch ? await electTaskDefaults() : []);
-    const autoSwitch = effectiveAutoSwitch(governance.autoSwitch, resolvedCredentials.fundingTier ?? fundingOfAgentRow(agent));
+    const autoSwitch = effectiveAutoSwitch(governance.autoSwitch, resolvedCredentials.fundingTier ?? this.fundingWithoutCredential(agent));
     if (autoSwitch && !governance.autoSwitch) {
       resolvedCredentials = await this.resolveCredentials(agent, fallbackAgent, tenantId, await electTaskDefaults());
     }

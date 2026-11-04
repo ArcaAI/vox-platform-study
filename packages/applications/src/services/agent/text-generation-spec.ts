@@ -126,6 +126,15 @@ export function fundingOfAgentRow(agent: Pick<ResolvedAgent, 'tenantId'>): Agent
   return agent.tenantId === SYSTEM_TENANT_ID ? 'platform' : 'tenant';
 }
 
+/**
+ * TASK-1150 (AC-24) — funding of a candidate no credential answers for: a SYSTEM engine is platform
+ * spend whoever's agent runs on it, and a tenant's cloned agent does not make it the tenant's. Only
+ * for a self-hosted engine: a cloud candidate's funding comes off the credential that serves it.
+ */
+export function fundingOfSelfHostedCandidate(agent: Pick<ResolvedAgent, 'tenantId'>, model: Pick<ResolvedAgentModel, 'tenantId'>): AgentFundingTier {
+  return fundingOfAgentRow(model.tenantId === SYSTEM_TENANT_ID ? (model as Pick<ResolvedAgent, 'tenantId'>) : agent);
+}
+
 export function primaryModelOf(agent: ResolvedAgent): ResolvedAgentModel | undefined {
   return agent.models.find((entry) => entry.role === 'primary');
 }
