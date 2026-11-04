@@ -27,6 +27,20 @@ afterEach(async () => {
 });
 
 describe('pinnedRequest', () => {
+  it('sends a body when it is given one', async () => {
+    let received = '';
+    const port = await listen((req, res) => {
+      req.on('data', (chunk) => (received += String(chunk)));
+      req.on('end', () => {
+        res.writeHead(200);
+        res.end('{}');
+      });
+    });
+    const body = JSON.stringify({ model: 'm' });
+    await pinnedRequest(new URL(`http://${NO_SUCH_HOST}:${port}/api/show`), { method: 'POST', body, timeoutMs: TIMEOUT_MS }, ['127.0.0.1']);
+    expect(received).toBe(body);
+  });
+
   it('reaches the pinned address, presenting the hostname and the given headers', async () => {
     const seen: Record<string, unknown> = {};
     const port = await listen((req, res) => {

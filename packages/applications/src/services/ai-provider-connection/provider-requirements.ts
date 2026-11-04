@@ -37,7 +37,7 @@
  * resulting stored row, so it can only be evaluated once that row is known.
  */
 import { ProviderService } from './constants';
-import { sanitizeProviderExtras } from './provider-extras';
+import { connectionAuthMode, sanitizeProviderExtras } from './provider-extras';
 
 /** A column on the connection row a provider may require. */
 export type ProviderRequirementColumn = 'baseUrl' | 'region' | 'apiVersion' | 'deploymentName' | 'apiKey';
@@ -84,6 +84,11 @@ export interface ProviderRequirement {
    */
   platformDefaultWhenBlank?: boolean;
   /**
+   * TASK-1150 — `apiKey` is required unless `extraJson.authMode` is `none`. A tenant's own service
+   * may authenticate nobody, and the row says which, so neither answer can be a fixed column.
+   */
+  keyUnlessAuthModeNone?: boolean;
+  /**
    * Why these, in one sentence. A requirement nobody can explain is a
    * requirement nobody can safely remove — and the reasons differ per provider
    * (a vendor account vs. a self-hosted server vs. a hub with no discovery).
@@ -107,6 +112,12 @@ function assertModelPathShape(value: unknown): string | null {
   if (/^(s3|https?|file):\/\//.test(trimmed)) return null;
   return 'must be an absolute path (/models/…) or a model URL (s3://…, https://…)';
 }
+
+const TENANT_SELF_HOST_REQUIREMENT: ProviderRequirement = {
+  columns: ['baseUrl'],
+  keyUnlessAuthModeNone: true,
+  why: 'A tenant’s own service is reachable only by URL, and nothing else says where it is. It takes a bearer token unless the connection says it authenticates nobody.',
+};
 
 /**
  * The per-provider requirement sets.
@@ -162,6 +173,11 @@ export const PROVIDER_REQUIREMENTS: Readonly<Record<string, ProviderRequirement>
     columns: ['baseUrl', 'apiKey'],
     why: 'OpenAI ASR is BYOK-only with no env fallback, and `openai_loader.py` takes the endpoint from the row — which is also how the Azure-OpenAI-compatible deployments this loader exists to reach are addressed, so there is no one default that could stand in for it.',
   },
+
+  // ── A tenant's own OpenAI-compatible service (TASK-1150) ──────────────────
+  'llm:openai-compatible': TENANT_SELF_HOST_REQUIREMENT,
+  'stt:openai-compatible': TENANT_SELF_HOST_REQUIREMENT,
+  'tts:openai-compatible': TENANT_SELF_HOST_REQUIREMENT,
 
   // ── embeddings: the platform's own dense-embeddings server ────────────────
   //
@@ -263,6 +279,10 @@ export function validateProviderRequirements(service: ProviderService, provider:
     if (!columnPresent(subject, column)) {
       errors.push(`'${column}' is required for ${context} — ${COLUMN_LABELS[column]}.`);
     }
+  }
+
+  if (requirement.keyUnlessAuthModeNone && !subject.hasApiKey && connectionAuthMode(subject.extraJson) !== 'none') {
+    errors.push(`'apiKey' is required for ${context} unless 'extraJson.authMode' is 'none' — ${COLUMN_LABELS.apiKey}.`);
   }
 
   // Read the extras through the SAME sanitiser the wire fold uses. A key that
