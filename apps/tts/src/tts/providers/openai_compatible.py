@@ -42,6 +42,7 @@ from tts.providers.base import (
     AudioFormat,
     CredentialPosture,
     SynthesisRequest,
+    is_transient_status,
 )
 from tts.providers.tenant_egress import private_hosts_from
 
@@ -65,10 +66,6 @@ _ACCEPTED_CONTENT_TYPES: dict[AudioFormat, frozenset[str]] = {
 }
 
 
-#: The 4xx statuses that describe this attempt rather than this request.
-_TRANSIENT_STATUSES = frozenset({408, 429})
-
-
 class OpenAICompatibleSynthesisError(RuntimeError):
     """The tenant's server could not produce the audio asked for (the router fails over).
 
@@ -84,7 +81,7 @@ class OpenAICompatibleSynthesisError(RuntimeError):
         # The status only: a server's error body may echo the request or the key.
         return cls(
             f"openai-compatible HTTP {status}",
-            transient=status >= 500 or status in _TRANSIENT_STATUSES,
+            transient=is_transient_status(status),
         )
 
 

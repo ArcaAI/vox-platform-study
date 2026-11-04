@@ -7,6 +7,8 @@ gated behind ``TTS_AZURE_LIVE_TEST=1`` and marked ``e2e`` (deselected by default
 
 from __future__ import annotations
 
+import types
+
 import os
 
 import pytest
@@ -426,3 +428,27 @@ async def test_live_azure_en_and_ml():
         )
         total = sum(len(c.data) async for c in provider.synthesize(req))
         assert total > 0
+
+
+class TestRetryVerdictTask1150:
+    """The router retries only what the adapter marks transient (TASK-1150 AC-22)."""
+
+    @pytest.mark.parametrize(
+        ("code", "transient"),
+        [
+            ("ConnectionFailure", True),
+            ("ServiceTimeout", True),
+            ("ServiceError", True),
+            ("ServiceUnavailable", True),
+            ("TooManyRequests", True),
+            ("AuthenticationFailure", False),
+            ("Forbidden", False),
+            ("BadRequest", False),
+            (None, False),
+        ],
+    )
+    def test_the_cancellation_code_says_whether_another_attempt_can_succeed(
+        self, code: str | None, transient: bool
+    ) -> None:
+        detail = types.SimpleNamespace(error_code=types.SimpleNamespace(name=code) if code else None)
+        assert AzureSynthesisError.from_cancellation(detail).transient is transient

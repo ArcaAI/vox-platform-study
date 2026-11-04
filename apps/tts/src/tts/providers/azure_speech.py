@@ -34,8 +34,24 @@ _CHUNK_BYTES = 4096
 _TEXT_STREAM_ENDPOINT = "wss://{region}.tts.speech.microsoft.com/cognitiveservices/websocket/v2"
 
 
+#: `CancellationErrorCode` members that describe this attempt, not this request (TASK-1150 AC-22).
+#: A rejected key, a forbidden resource or a malformed request cannot change on another try.
+_TRANSIENT_CANCELLATION_CODES = frozenset(
+    {"ConnectionFailure", "ServiceTimeout", "ServiceError", "ServiceUnavailable", "TooManyRequests"}
+)
+
+
 class AzureSynthesisError(RuntimeError):
     """Azure returned a canceled/failed synthesis result (router fails over)."""
+
+    transient: bool = False
+
+    @classmethod
+    def from_cancellation(cls, detail: object) -> AzureSynthesisError:
+        code = getattr(getattr(detail, "error_code", None), "name", None)
+        error = cls(f"azure synthesis canceled: {detail}")
+        error.transient = code in _TRANSIENT_CANCELLATION_CODES
+        return error
 
 
 class _StreamDone:
@@ -159,7 +175,7 @@ class AzureSpeechProvider:
 
         if result.reason == sdk.ResultReason.Canceled:
             detail = getattr(result, "cancellation_details", None)
-            raise AzureSynthesisError(f"azure synthesis canceled: {detail}")
+            raise AzureSynthesisError.from_cancellation(detail)
 
         stream = sdk.AudioDataStream(result)
         while True:

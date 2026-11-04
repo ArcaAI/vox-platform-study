@@ -33,6 +33,7 @@ from tts.providers.base import (
     AudioFormat,
     CredentialPosture,
     SynthesisRequest,
+    is_transient_status,
 )
 from tts.providers.tenant_egress import is_tenant_funded, private_hosts_from
 
@@ -47,7 +48,18 @@ _egress_resolver = default_resolver
 
 
 class SarvamSynthesisError(RuntimeError):
-    """Sarvam returned a non-2xx or malformed response (router fails over)."""
+    """Sarvam returned a non-2xx or malformed response (router fails over).
+
+    ``transient`` is the router's retry verdict (TASK-1150 AC-22): another attempt can succeed.
+    """
+
+    def __init__(self, message: str, *, transient: bool = False) -> None:
+        super().__init__(message)
+        self.transient = transient
+
+    @classmethod
+    def from_status(cls, status: int) -> SarvamSynthesisError:
+        return cls(f"sarvam HTTP {status}", transient=is_transient_status(status))
 
 
 class SarvamProvider:
@@ -165,9 +177,9 @@ class SarvamProvider:
                     f"sarvam egress refused for host {exc.host!r} ({exc.reason})"
                 ) from None
             except httpx.HTTPError as exc:
-                raise SarvamSynthesisError(f"sarvam request failed: {exc}") from exc
+                raise SarvamSynthesisError(f"sarvam request failed: {exc}", transient=True) from exc
             if resp.status_code >= 400:
-                raise SarvamSynthesisError(f"sarvam HTTP {resp.status_code}")
+                raise SarvamSynthesisError.from_status(resp.status_code)
             audios = (resp.json() or {}).get("audios") or []
             if not audios:
                 raise SarvamSynthesisError("sarvam response missing audio")
