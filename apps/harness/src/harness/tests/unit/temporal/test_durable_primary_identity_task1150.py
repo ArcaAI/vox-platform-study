@@ -17,8 +17,8 @@ from harness.core.provider_credentials import (
     ProviderCredential,
     to_provider_overrides,
 )
-from harness.services.note_plan.fallback import PlanAttempt, walk_attempts
 from harness.services.note_plan.executor import NoteCallAttemptsLost, NoteCallRequest
+from harness.services.note_plan.fallback import PlanAttempt, walk_attempts
 from harness.services.note_plan.models import NotePlanV1
 from harness.services.text_client import TextServiceError
 from harness.temporal import activities

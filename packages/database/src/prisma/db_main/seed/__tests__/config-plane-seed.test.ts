@@ -83,7 +83,8 @@ describe('AiProviderConnection SYSTEM seed rows', () => {
     // `azure-foundry` on the same footing — both are ASR-plane vendor ids, and
     // an `llm` row for either would offer a credential for a service they do
     // not serve.
-    const NOT_LLM_SERVING: readonly string[] = ['sarvam', 'azure-speech', 'azure-foundry'];
+    // TASK-1150: `openai-compatible` is tenant-only, so SYSTEM seeds no row for it.
+    const NOT_LLM_SERVING: readonly string[] = ['sarvam', 'azure-speech', 'azure-foundry', 'openai-compatible'];
     const llmProviders = SYSTEM_AI_PROVIDER_CONNECTIONS.filter((c) => c.service === 'llm')
       .map((c) => c.provider)
       .sort();

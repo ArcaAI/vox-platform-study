@@ -244,7 +244,8 @@ class TestAFailedLegIsRecorded:
         served = steps[1][3]
         assert served["provider"] == "lm-studio"
         assert served["prompt_tokens"] == 10
-        assert "leg" not in served  # the serving leg is not a "failed" one
+        # TASK-1150 AC-28: the serving leg names its tier; it is never a "failed" one.
+        assert served["leg"] == "platform-default"
 
     @pytest.mark.asyncio
     async def test_two_failed_legs_take_consecutive_offsets(self, run) -> None:

@@ -169,7 +169,11 @@ class TestInferenceAttemptSpanAttributes:
     @staticmethod
     def _scan() -> dict[str, set[str]]:
         found: dict[str, set[str]] = {service: set() for service in _ATTEMPT_EMITTERS}
+        # The span writer is shared (`hope_obs.inference_attempt`), so every service answers for it.
+        shared = _APPS_ROOT.parent / "packages" / "py-obs" / "src" / "hope_obs"
+        names = set(_INFERENCE_ATTR_RE.findall((shared / "inference_attempt.py").read_text("utf-8")))
         for service in _ATTEMPT_EMITTERS:
+            found[service].update(names)
             for path in sorted((_APPS_ROOT / service / "src").rglob("*.py")):
                 if "/tests/" in path.as_posix():
                     continue

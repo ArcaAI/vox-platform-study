@@ -263,7 +263,7 @@ class TestTheCredentialActuallyReachesTheClient:
 
         seen: dict[str, Any] = {}
         monkeypatch.setattr(
-            activities, "build_judge_client", lambda cfg: seen.setdefault("cfg", cfg)
+            activities, "build_judge_client", lambda cfg, **_kw: seen.setdefault("cfg", cfg)
         )
 
         activities._build_runtime_judge(
@@ -287,7 +287,7 @@ class TestTheCredentialActuallyReachesTheClient:
 
         seen: dict[str, Any] = {}
         monkeypatch.setattr(
-            activities, "build_judge_client", lambda cfg: seen.setdefault("cfg", cfg)
+            activities, "build_judge_client", lambda cfg, **_kw: seen.setdefault("cfg", cfg)
         )
 
         activities._build_runtime_judge(
@@ -315,7 +315,7 @@ class TestTheCredentialActuallyReachesTheClient:
 
         seen: dict[str, Any] = {}
         monkeypatch.setattr(
-            activities, "build_judge_client", lambda cfg: seen.setdefault("cfg", cfg)
+            activities, "build_judge_client", lambda cfg, **_kw: seen.setdefault("cfg", cfg)
         )
 
         activities._build_runtime_judge(

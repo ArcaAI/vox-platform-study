@@ -108,6 +108,7 @@ class TestAzureProviderOverrideConsumption:
             api_key="byo-secret-value",
             azure_endpoint="https://tenant.openai.azure.com",
             api_version="2025-01-01",
+            max_retries=0,
             http_client=ANY,
         )
         # ...and the deployment override won model resolution.

@@ -49,10 +49,10 @@ from .faster_whisper_loader import FasterWhisperLoader
 from .huggingface_loader import HuggingFaceLoader
 from .nemo_loader import NeMoLoader
 from .onnx_loader import ONNXLoader
+from .openai_compatible_loader import OpenAICompatibleLoader
 from .openai_loader import OpenAILoader
 from .parakeet_cpp_loader import ParakeetCppLoader
 from .sarvam_loader import SarvamLoader
-from .openai_compatible_loader import OpenAICompatibleLoader
 from .vllm_loader import VllmLoader
 from .whisper_cpp_loader import WhisperCppLoader
 

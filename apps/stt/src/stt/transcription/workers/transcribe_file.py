@@ -33,7 +33,7 @@ from ...core.messaging.pubsub import TranscriptionEventPublisher
 from ...core.worker_loop import run_on_worker_loop
 from ...models.served_engine import served_engine_format
 from ...pipeline.attempt_legs import metered_transcribe
-from ...pipeline.dto import AiModelFormat, PipelineConfig
+from ...pipeline.dto import PipelineConfig
 from ...pipeline.language_modes import (
     LANGUAGE_MODE_SOURCES,
     LanguageModeSource,

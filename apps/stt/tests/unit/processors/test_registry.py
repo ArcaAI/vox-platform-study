@@ -195,6 +195,7 @@ class TestManifestContents:
         "azure_foundry",
         "whisper_cpp",
         "vllm",
+        "openai_compatible",
     }
 
     def test_asr_engines_registered(self):

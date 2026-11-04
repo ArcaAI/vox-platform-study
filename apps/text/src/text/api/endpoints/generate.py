@@ -98,8 +98,8 @@ from text.models.usage import (
     raw_usage_from_stats,
 )
 from text.providers.base import ProviderNotFoundError, ProviderRegistry
-from text.services.circuit_breaker import CircuitBreaker
 from text.services.attempt_meter import STATUS_CANCELLED, AttemptMeter
+from text.services.circuit_breaker import CircuitBreaker
 from text.services.connection_limiters import limiters_for
 from text.services.egress import (
     governed_directive_digest,
@@ -124,12 +124,11 @@ from text.services.provider_queue import ProviderQueue, QueueFullError
 from text.services.rate_limiter import RateLimitTracker, estimate_tokens
 from text.services.resizable_semaphore import ResizableSemaphore
 from text.services.retry_handler import (
-    RETRY_BUDGET_EXHAUSTED_CODE,
-    retry_budget_allows,
     DEFAULT_RATE_LIMIT_RETRY_AFTER_S,
     INVALID_REQUEST_ERROR_TYPE,
     PROVIDER_UNAVAILABLE_ERROR_TYPE,
     RATE_LIMITED_ERROR_TYPE,
+    RETRY_BUDGET_EXHAUSTED_CODE,
     calculate_backoff,
     counts_against_provider_health,
     is_egress_refusal,
@@ -137,6 +136,7 @@ from text.services.retry_handler import (
     is_provider_rate_limited,
     provider_error_code_from,
     retry_after_from,
+    retry_budget_allows,
     should_retry,
 )
 from text.services.runtime_limits import (

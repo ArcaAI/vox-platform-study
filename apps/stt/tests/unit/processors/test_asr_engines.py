@@ -130,6 +130,7 @@ class TestBindingResolution:
             "sarvam",
             "openai",
             "vllm",
+            "openai_compatible",
         }
         assert payload["asr_engines"]["onnx"]["streaming"] == "unsupported"
         assert payload["asr_engines"]["safetensor"]["batch"]["device"] == "cpu"

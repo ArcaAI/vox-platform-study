@@ -50,11 +50,11 @@ from tts.providers.base import (
     SynthesisStream,
     TTSEngine,
 )
+from tts.providers.tenant_egress import ALLOWED_PRIVATE_HOSTS_KEY
 from tts.routing.attempt_meter import STATUS_CANCELLED, MeteredSynthesisStream, SynthesisAttempt
 from tts.routing.chunking import chunk_text
 from tts.routing.circuit_breaker import CircuitBreaker
 from tts.routing.sentence_adapter import SentenceAdapter
-from tts.providers.tenant_egress import ALLOWED_PRIVATE_HOSTS_KEY
 from tts.spec import (
     ResolvedTtsCandidate,
     ResolvedTtsSpec,

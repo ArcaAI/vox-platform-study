@@ -31,8 +31,8 @@ import tts.routing.router as router_mod
 from tts.core.config import Settings
 from tts.providers.base import ProviderRegistry
 from tts.routing.router import TTSRouter, _engine_cache_key
-from tts.tests.fakes import candidate as fake_candidate
 from tts.tests.fakes import FakeEngine, candidate, spec, voice_binding
+from tts.tests.fakes import candidate as fake_candidate
 
 EN = voice_binding("en-female-1", locale="en-IN")
 

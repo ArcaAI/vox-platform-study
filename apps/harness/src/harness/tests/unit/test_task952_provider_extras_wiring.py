@@ -40,10 +40,10 @@ from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
+from fastapi import HTTPException
 from pydantic import SecretStr
 
 import harness.api.endpoints.knowledge as knowledge
-from fastapi import HTTPException
 from harness.core import provider_credentials
 from harness.core.config import RetrievalConfig, Settings
 from harness.core.provider_credentials import (

@@ -128,9 +128,9 @@ from harness.temporal.interpreter.nodes._text_fallback import (
     chain_budget_allows,
     chain_candidates,
     read_text_fallback,
+    read_text_primary,
     retry_config_wire,
     served_leg,
-    read_text_primary,
     wire_provider,
 )
 from harness.temporal.interpreter.output_language import (

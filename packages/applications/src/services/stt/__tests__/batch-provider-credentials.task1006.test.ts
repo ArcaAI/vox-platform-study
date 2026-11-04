@@ -48,6 +48,7 @@ const SYSTEM_ROWS: Row[] = [
 function connectionService() {
   return {
     assertResolvable: vi.fn(),
+    isSelfHostedInferenceEnabled: vi.fn(() => true),
     cascadeRows: vi.fn(async (_service: string, tenantId: string, provider?: string) => {
       const tenantRows = TENANT_ROWS.filter((r) => r.tenantId === tenantId && (!provider || r.provider === provider));
       const vetoed = new Set(tenantRows.filter((r) => r.isDefault && !r.enabled).map((r) => r.provider));

@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol, runtime_checkable
 
-
 #: The 4xx statuses that describe this attempt rather than this request.
 _TRANSIENT_4XX = frozenset({408, 429})
 

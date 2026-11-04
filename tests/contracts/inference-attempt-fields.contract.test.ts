@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { getMetadataStorage } from 'class-validator';
 import { describe, expect, it } from 'vitest';
-import { AiDeploymentKind } from '@arcaai/domains';
+import { AiDeploymentKind } from '../../packages/domains/src/enums/generated/AiDeploymentKind';
 
 import { InferenceAttemptItemRequest } from '../../packages/applications/src/services/ai-inference-attempt/dto/inference-attempt.dto';
 import * as constants from '../../packages/applications/src/services/ai-inference-attempt/inference-attempt.constants';

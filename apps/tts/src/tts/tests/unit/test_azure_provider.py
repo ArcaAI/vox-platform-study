@@ -7,9 +7,8 @@ gated behind ``TTS_AZURE_LIVE_TEST=1`` and marked ``e2e`` (deselected by default
 
 from __future__ import annotations
 
-import types
-
 import os
+import types
 
 import pytest
 from pydantic import SecretStr

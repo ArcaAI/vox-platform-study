@@ -745,7 +745,11 @@ export class AgentController implements OnModuleInit, DraftTaskRunner {
       ledger({ status: 'FAILED', error });
       throw error;
     }
-    const { stream, actingUserId, candidateKind } = opened as { stream: NodeJS.ReadableStream & { destroy(): void }; actingUserId?: string | null; candidateKind?: string };
+    const { stream, actingUserId, candidateKind } = opened as {
+      stream: NodeJS.ReadableStream & { destroy(): void };
+      actingUserId?: string | null;
+      candidateKind?: string;
+    };
     // TASK-950 (decision 3, fast win) — the clinician this call acted FOR, on every row the
     // three teardown handlers below can emit. `AgentInvocationService` writes no row and
     // broadcasts no event, so the usage ledger is this plane's ONLY durable, queryable record;
@@ -912,7 +916,11 @@ export class AgentController implements OnModuleInit, DraftTaskRunner {
   ): Promise<AgentRunOutcome> {
     const guardrail: GuardrailDisposition = 'screened';
     const opened = await this.invocation.invokeText(resolved, tenantId, body ?? {}, 'stream', { signal });
-    const { stream, actingUserId, candidateKind } = opened as { stream: NodeJS.ReadableStream & { destroy(): void }; actingUserId?: string | null; candidateKind?: string };
+    const { stream, actingUserId, candidateKind } = opened as {
+      stream: NodeJS.ReadableStream & { destroy(): void };
+      actingUserId?: string | null;
+      candidateKind?: string;
+    };
     const doctorId = actingUserId ?? null;
     const collector = new LlmStreamUsageCollector();
     const reader = new AgentTextStreamReader();
