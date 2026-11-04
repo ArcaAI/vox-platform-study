@@ -18,7 +18,6 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any, TypeVar, cast
 
-import httpx2
 from hope_runtime_models.egress import EgressBlocked, default_resolver
 from hope_runtime_models.egress_transport import make_guarded_transport
 from pydantic import SecretStr
@@ -397,6 +396,10 @@ def _sdk_options(config: JudgeConfig, tenant_row: TenantJudgeRow | None) -> dict
         return {"max_retries": config.max_retries}
     options: dict[str, Any] = {"max_retries": 0}
     if tenant_row.guarded:
+        # Imported here, like `openai`: both ship only with the `eval` extra, and the worker imports
+        # this module at boot on a base install.
+        import httpx2
+
         # `openai>=3` is built on httpx2. `trust_env` off: a proxy from the environment builds a
         # mount that wins over `transport=`, which would route around the guard.
         options["http_client"] = httpx2.AsyncClient(
