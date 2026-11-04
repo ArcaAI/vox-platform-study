@@ -975,6 +975,10 @@ export class AiProviderConnectionService extends BaseService implements IProvide
         // the guard cannot become a credential override.
         if (tier === 'tenant' && !mayTenantHold(service, row.provider)) continue;
 
+        // TASK-1150 7c — the runtime switch reaches this fold as it reaches the by-id resolver, so
+        // text and the harness credential route cannot serve a saved endpoint after a withdrawal.
+        if (tier === 'tenant' && isTenantSelfHostProvider(service, row.provider) && !this.isSelfHostedInferenceEnabled(tenantId)) continue;
+
         // TASK-958 D-6 — the fold is keyed by PROVIDER NAME and a tenant may
         // now hold several rows under one, so exactly one of them may occupy
         // that key: the DEFAULT. Without this the loop's last row would win,
