@@ -36,7 +36,7 @@ const TEXT_FIELDS: { key: TextField; label: string; placeholder?: string; mono?:
     label: 'Public download endpoint',
     placeholder: 'https://admin.example.com',
     mono: true,
-    help: 'Download links are signed for this origin, so it must be the address browsers reach stored files at — the admin console\u2019s own address when the ingress routes signed storage requests there. Scheme, host and optional port only. Leave empty to sign links with the storage endpoint.',
+    help: 'Download links are signed for this origin, so it must be the address browsers reach stored files at — the admin console\u2019s own address when the ingress routes signed storage requests there. Scheme, host and optional port only. Set it on each new instance and change it when the domain changes. When empty, links use the storage endpoint, or are refused if only the cluster can reach it.',
   },
   { key: 'region', label: 'Region', mono: true },
   { key: 'containerPrefix', label: 'Container prefix', mono: true },

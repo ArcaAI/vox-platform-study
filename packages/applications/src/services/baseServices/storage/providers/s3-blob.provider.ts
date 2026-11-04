@@ -16,7 +16,7 @@ import {
   UploadPartCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { Logger, NotFoundException } from '@nestjs/common';
+import { Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { Agent as HttpsAgent } from 'node:https';
 import { Readable } from 'stream';
@@ -49,6 +49,23 @@ const DEFAULT_STREAM_PART_BYTES = 16 * 1024 * 1024;
 const MAX_PARTS = 10_000;
 
 /**
+ * A host only the cluster can resolve: a bare service name, or a cluster-internal
+ * suffix. `localhost` and IP literals stay signable, because a browser on the
+ * same machine or network can reach them.
+ */
+function isClusterOnlyEndpoint(endpoint: string | undefined): boolean {
+  if (!endpoint) return false;
+  let hostname: string;
+  try {
+    hostname = new URL(endpoint).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  if (hostname === 'localhost' || hostname.startsWith('[')) return false;
+  return !hostname.includes('.') || /\.(svc|cluster\.local|internal)$/.test(hostname);
+}
+
+/**
  * Construction config for {@link S3BlobProvider}. Non-secret values come from
  * AppSettings, credentials from SecretsService — resolved by the factory.
  */
@@ -59,7 +76,8 @@ export interface S3BlobProviderConfig {
    * Origin presigned URLs are SIGNED for (`TenantStorageConfig.publicEndpoint`,
    * set by a platform admin). SigV4 signs the `host`, so a URL signed for the
    * in-cluster endpoint cannot be rewritten afterwards — it has to be signed
-   * for the address the browser will use. Omitted ⇒ sign with `endpoint`.
+   * for the address the browser will use. Omitted ⇒ sign with `endpoint`, or
+   * refuse to sign when only the cluster can reach `endpoint`.
    */
   publicEndpoint?: string;
   region?: string;
@@ -90,9 +108,11 @@ export class S3BlobProvider implements IBlobStorageProvider {
   private readonly client: S3Client;
   /** Signs presigned URLs only; never sends a request. Same as `client` when no public origin is set. */
   private readonly presignClient: S3Client;
+  private readonly presignRefused: boolean;
 
   constructor(config: S3BlobProviderConfig) {
     this.provider = config.provider ?? StorageProvider.MINIO;
+    this.presignRefused = !config.publicEndpoint && isClusterOnlyEndpoint(config.endpoint);
     const shared = {
       region: config.region ?? 'us-east-1',
       credentials: {
@@ -115,6 +135,19 @@ export class S3BlobProvider implements IBlobStorageProvider {
     // Presigning is offline, so this client never opens a connection and
     // needs no TLS relaxation.
     this.presignClient = config.publicEndpoint ? new S3Client({ ...shared, endpoint: config.publicEndpoint }) : this.client;
+  }
+
+  /**
+   * Every presigned URL goes to a client outside the cluster, so one signed for a
+   * cluster-only host is a dead link. Refuse by name and say who can fix it: the
+   * origin is per-instance configuration a platform admin sets, never a default.
+   */
+  private assertPresignable(): void {
+    if (!this.presignRefused) return;
+    throw new ServiceUnavailableException({
+      code: 'STORAGE_PUBLIC_ENDPOINT_NOT_CONFIGURED',
+      message: 'File links are unavailable: a platform admin must set the public download endpoint under Tenant storage → Configs.',
+    });
   }
 
   /**
@@ -201,6 +234,7 @@ export class S3BlobProvider implements IBlobStorageProvider {
   }
 
   async presignGet(params: PresignGetParams): Promise<string> {
+    this.assertPresignable();
     // `private, no-store`: a presigned object is a bearer link to tenant data,
     // and on the public origin it crosses a CDN — an edge copy must never
     // outlive the signature (the store sends this header back on the object).
@@ -219,6 +253,7 @@ export class S3BlobProvider implements IBlobStorageProvider {
   }
 
   async presignPut(params: PresignPutParams): Promise<string> {
+    this.assertPresignable();
     return getSignedUrl(this.presignClient, new PutObjectCommand({ Bucket: params.bucket, Key: params.key, ContentType: params.contentType }), {
       expiresIn: params.expiresInSeconds,
     });
@@ -230,6 +265,7 @@ export class S3BlobProvider implements IBlobStorageProvider {
    * than being hoisted into the query, and no SSE header is sent — the bucket default applies.
    */
   async presignPutIntent(params: PresignPutIntentParams): Promise<PresignedPutIntent> {
+    this.assertPresignable();
     const url = await getSignedUrl(
       this.presignClient,
       new PutObjectCommand({
@@ -429,6 +465,7 @@ export class S3BlobProvider implements IBlobStorageProvider {
 
   /** Signed with `presignClient`, so the URL names the public endpoint the browser can reach. */
   async presignUploadPart(params: PresignUploadPartParams): Promise<string> {
+    this.assertPresignable();
     return getSignedUrl(
       this.presignClient,
       new UploadPartCommand({

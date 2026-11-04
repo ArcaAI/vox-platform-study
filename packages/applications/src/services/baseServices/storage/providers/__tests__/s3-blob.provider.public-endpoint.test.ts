@@ -76,18 +76,57 @@ describe('S3BlobProvider presigning origin (TASK-984)', () => {
     expect(verifySigV4Query(url.toString(), SECRET)).toBe(true);
   });
 
-  it('a URL signed for the internal host does NOT verify once its host is rewritten', async () => {
-    const internal = await makeProvider().presignGet({ bucket: 'hope-audio', key: 'a.wav', expiresInSeconds: 3600 });
-    const rewritten = internal.replace('https://hope-minio:9000', 'https://admin.example.com');
+  it('a URL signed for another host does NOT verify once its host is rewritten', async () => {
+    const signed = await makeProvider({ endpoint: 'https://store.example.net' }).presignGet({ bucket: 'hope-audio', key: 'a.wav', expiresInSeconds: 3600 });
+    const rewritten = signed.replace('https://store.example.net', 'https://admin.example.com');
 
-    expect(verifySigV4Query(internal, SECRET)).toBe(true);
+    expect(verifySigV4Query(signed, SECRET)).toBe(true);
     expect(verifySigV4Query(rewritten, SECRET)).toBe(false);
   });
 
-  it('keeps signing with the endpoint when no public origin is configured', async () => {
-    const url = new URL(await makeProvider().presignGet({ bucket: 'b', key: 'k', expiresInSeconds: 60 }));
+  it.each(['https://store.example.net', 'http://localhost:9000', 'http://127.0.0.1:9000', 'http://[::1]:9000'])(
+    'keeps signing with %s, which a client can reach, when no public origin is configured',
+    async (endpoint) => {
+      const url = new URL(await makeProvider({ endpoint }).presignGet({ bucket: 'b', key: 'k', expiresInSeconds: 60 }));
 
-    expect(url.origin).toBe('https://hope-minio:9000');
+      expect(url.origin).toBe(endpoint);
+    },
+  );
+
+  it('keeps signing for real AWS S3, which has no endpoint', async () => {
+    const provider = makeProvider({ endpoint: undefined, forcePathStyle: false, provider: StorageProvider.AWS_S3 });
+
+    expect(new URL(await provider.presignGet({ bucket: 'b', key: 'k', expiresInSeconds: 60 })).hostname).toContain('amazonaws.com');
+  });
+
+  describe('TASK-1148 — an endpoint only the cluster can reach, with no public origin', () => {
+    const presigns: Array<[string, (provider: S3BlobProvider) => Promise<unknown>]> = [
+      ['presignGet', (p) => p.presignGet({ bucket: 'b', key: 'k', expiresInSeconds: 60 })],
+      ['presignPut', (p) => p.presignPut({ bucket: 'b', key: 'k', expiresInSeconds: 60, contentType: 'text/plain' })],
+      ['presignPutIntent', (p) => p.presignPutIntent({ bucket: 'b', key: 'k', contentType: 'text/plain', contentLength: 1, expiresSeconds: 60 })],
+      ['presignUploadPart', (p) => p.presignUploadPart({ bucket: 'b', key: 'k', uploadId: 'u', partNumber: 1, expiresInSeconds: 60 })],
+    ];
+
+    it.each(presigns)('%s refuses by name instead of returning a dead link', async (_name, presign) => {
+      await expect(presign(makeProvider())).rejects.toMatchObject({
+        status: 503,
+        response: { code: 'STORAGE_PUBLIC_ENDPOINT_NOT_CONFIGURED' },
+      });
+    });
+
+    it.each(['http://minio:9000', 'https://hope-minio.hope-v2-dev.svc:9000', 'https://hope-minio.hope-v2-dev.svc.cluster.local:9000', 'https://store.internal'])(
+      'treats %s as cluster-only',
+      async (endpoint) => {
+        await expect(makeProvider({ endpoint }).presignGet({ bucket: 'b', key: 'k', expiresInSeconds: 60 })).rejects.toMatchObject({ status: 503 });
+      },
+    );
+
+    it('signs once a public origin is set, whichever domain it names', async () => {
+      const url = new URL(await makeProvider({ publicEndpoint: 'https://files.another-domain.example' }).presignGet({ bucket: 'b', key: 'k', expiresInSeconds: 60 }));
+
+      expect(url.origin).toBe('https://files.another-domain.example');
+      expect(verifySigV4Query(url.toString(), SECRET)).toBe(true);
+    });
   });
 
   it('keeps a port on the public origin', async () => {

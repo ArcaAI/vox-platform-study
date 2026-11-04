@@ -94,7 +94,7 @@ export const STORAGE_SETTINGS: SettingDescriptor[] = [
     label: 'Public download endpoint',
     description:
       'Origin browsers use to download stored files (e.g. https://admin.example.com). Presigned URLs are signed for it. ' +
-      'Empty means sign with the storage endpoint. S3/MinIO only.',
+      'Set this per instance, and change it when the domain changes. When empty, links use the storage endpoint, or are refused if only the cluster can reach it. S3/MinIO only.',
   },
   {
     key: 'storage.platformDefault.region',
