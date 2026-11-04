@@ -36,8 +36,29 @@ async function setCaptureMode(captureMode) {
   if (r.status !== 200) throw new Error(`set captureMode ${captureMode}: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
 }
 
+// The TASK-1118 synthetic GEN patient, shaped the way 07-consultation-path.mjs opens a consultation.
+function consultationContext(eventId) {
+  const d = JSON.parse(fs.readFileSync(path.join(REPO, 'docs/implementation/TASK-1118-ArcaAI-UAT-Tenant-E2E/testdata/GEN.json'), 'utf8'));
+  return {
+    encounter: {
+      doctor_id: 'UAT-DR-GEN',
+      doctor_first_name: 'Uat',
+      doctor_last_name: `${d.department_name.split(' ')[0]}doc`,
+      event_id: eventId,
+      department_code: 'GEN',
+      department_name: d.department_name,
+      visit_type: 'new-visit',
+    },
+    patient: { patient_name: d.patient.patient_name, mrn: 'MRN-GEN-0001', age: String(d.patient.age), dob: d.patient.dob, gender: d.patient.gender },
+    vitals: d.vitals,
+    investigations: d.investigations,
+    previous_case_notes: { notes: d.previous_case_notes.slice(0, 2).map(({ id, ...n }) => n) },
+  };
+}
+
 async function stream(label) {
-  const open = await call('POST', '/consultations/open', { headers: svc, body: { patientId: `e2e-1151-${label}-${Date.now()}` } });
+  const patientId = `e2e-1151-${label}-${Date.now()}`;
+  const open = await call('POST', '/consultations/open', { headers: svc, body: { patientId, context: consultationContext(patientId) } });
   if (open.status >= 300) throw new Error(`open: ${open.status} ${JSON.stringify(open.body).slice(0, 400)}`);
   const id = unwrap(open).id;
   const start = await call('POST', `/consultations/${id}/start`, { headers: svc, body: {} });

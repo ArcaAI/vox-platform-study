@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | In Progress |
+| **Status** | Review (deployed and verified; awaiting owner closure) |
 | **Type / tier** | bugfix / **Major** |
 | **Risk flags** | PHI, public contract (`ResolvedAsrSpec`, OpenAPI), config tier or cascade |
 | **Branch** | `dev-2.3` |
@@ -154,7 +154,44 @@ Roll back the API first, then STT. Without the field, the new STT stops capturin
 
 ## Implementation Summary
 
-Not started.
+Streaming sessions now carry `capture` on `ResolvedAsrSpec`, resolved per session: tenant `captureMode`, else the new platform setting `stt.recording.defaultCaptureMode` (`RAW_AND_PROCESSED`). STT turns it into the existing `dual_capture` flags, so registration and recovery work unchanged, and the flags now also decide which audio is uploaded. No schema change, no route change, no generated artifact changed.
+
+| Commit | Contents |
+|---|---|
+| `a6c956e95` | STT half: spec model, flags, upload gate, builder, parity fixture |
+| `b2d2a1b3e` | Gateway half: resolver, platform setting, e2e spec |
+
+Deployed in that order, as planned: pipeline 1580 (STT confirmed live from inside the pod at `a6c956e9`), then pipeline 1582. Both succeeded; the gateway reports `0.0.0-dev-2-3.b2d2a1b3`; Argo is Synced and Healthy. Sessions between the two rollouts (2026-11-04, about 19:05–19:42 UTC) stored no audio, as OD-5 accepted.
+
+### Gate evidence
+
+| Gate | Result |
+|---|---|
+| RED | gateway `Tests  15 failed \| 3 passed (18)`; STT `14 failed, 6 passed` |
+| Stage ② | `vitest related`: `Tests  19593 passed \| 1 skipped (19594)`; STT unit: `4539 passed` after the test-impact updates |
+| Stage ③ | `turbo build lint typecheck test`, changed packages and dependents: `Tasks: 43 successful, 43 total`; `pnpm stt:test`: `4826 passed, 20 skipped`; `stt:lint`: `All checks passed!`; `stt:typecheck`: `no issues found in 157 source files` |
+| Artifacts | `api:openapi:check`, `api:portal:check`, `gen:admin:check`, `env:sync --check`: no drift |
+| Local e2e | `task-1151-recording-capture`, `consultation-lifecycle-task1045`, `task-1143-session-detail-authz`: `22 passed, 1 skipped` (the skip is an existing case, `consultation-lifecycle-task1045.spec.ts:304`) |
+| Not run | UI gates (no console code changed); replay-compat (harness untouched); integration suite (`pnpm test:integration`: no integration code changed) |
+
+### AC-10: the deployed stack (`scripts/live-capture-e2e.mjs`, ArcaAI UAT tenant, synthetic audio, 2026-11-04 19:42 UTC)
+
+| Case | Consultation | Result |
+|---|---|---|
+| No opinion → platform default | `01a1a815-68df-7e56-a8a7-dc5b32b045b5` | `GET /recording` 200, opus, 20000 ms, 1 part; signed link 200, 60121 bytes, `OggS`. Both `.ogg` files and both WAVs in the bucket |
+| `NONE` | `01a1a815-f673-72da-930c-97de13fe9e69` | 404 `RECORDING_NOT_READY`, transcript still produced; the session folder holds only `metadata.json` and `transcript.json` |
+
+In the console at `admin.taphuynh.dev`: the player loads, plays with no console errors and its clock advances (0:00, 0:01, 0:02, 0:03 against `audio.currentTime` 0.9–3.9); the `NONE` consultation shows "No recording for this consultation". Audio was checked by decoding and timing, not by ear.
+
+### Left behind on dev
+
+- The two e2e consultations above, in the UAT tenant, with synthetic data.
+- The UAT tenant now has a `TenantFrontendConfig` row with `captureMode` null, created by the script's save. Its defaults (`captureRawAudio` false, `transcriptionMode` BACKEND) match having no row.
+
+### Still open
+
+- Consultations recorded before this fix still answer 404, including `01a1a58e-1c6c-72e7-a92d-573e0de26bc5`: OD-3, a separate ticket.
+- The gateway e2e spec is not run against the deployed stack: its global setup resets a database and it needs seeded users.
 
 ## Change History
 
@@ -162,3 +199,4 @@ Not started.
 |---|---|
 | 2026-11-05 | Ticket opened: root cause, plan and open decisions recorded. Awaiting approval |
 | 2026-11-05 | Plan approved; implementation started |
+| 2026-11-05 | Deployed and verified on dev; status Review |
