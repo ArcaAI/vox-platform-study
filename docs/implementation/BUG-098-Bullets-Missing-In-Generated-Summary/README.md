@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress (merged locally into `dev-2.3`, not pushed; the real-model check on 2026-11-04 found defects, see "Real-model check") |
+| Status | Review (merged locally into `dev-2.3`, not pushed; bullet shape confirmed on one real-model note, other note defects listed in "Second real-model note"; awaiting owner closure) |
 | Approval | 2026-11-04, Tap Huynh: "Go, as recommended". OD-1 to OD-4 accepted as recommended |
 | Type | bugfix |
 | Tier | Major: crosses the gateway (`packages/applications`) and the harness (`apps/harness`) |
@@ -213,7 +213,24 @@ Still open, none of it caused by this fix:
 - Nested `    - Onset` lines lose their indent, so sub-items sit flat under their numbered item.
 - `  1.` with leading spaces is still split, because only a line-start number is recognised.
 - `denial_polarity.py` keeps its own splitter, which still breaks after `Dr.`. Not changed, because it only reads sentences.
-- Not run: a second real-model note on the fixed code; the Text service, guardrail and app display.
+- Not run: the Text service, guardrail and app display.
+
+### Second real-model note (2026-11-04)
+
+Owner approved a second load of `gemma-4-e2b-it-qat`, same settings and script, on `1591b9065`; unloaded afterwards. Files: `evidence/real-model-2026-11-04/run2-*`.
+
+**Bullet shape: confirmed for this note.** No list number, sub-heading or title was garbled and no text moved between sections. This time the model answered Treatment History and General Examination in running text, and the formatter put them on `- ` lines with the same words. Plan of Care is `PROSE` in this template, so it correctly stayed as it was.
+
+Other defects in this note, none from the bullet work:
+
+| Defect | Example | Note |
+|---|---|---|
+| Wrong blood pressure, not flagged | `BP 180/76` in both runs; transcript says one eighteen over seventy-six | Coverage names no such gap; needs its own ticket |
+| Today's finding labelled an earlier record | Diagnosis: `1. Earlier record (29/10/2026): Isolated thrombocytopenia: Platelet count 52 x 10³/uL.` | `_label_history`: the sentence restates a dated history line. `Isolated thrombocytopenia` is today's diagnosis |
+| The doctor's words turned around | Plan of Care: `…so the patient will order some tests [S66 E3].`, where the doctor said "I" | Added by the post-pass, not the model. May depend on this hand-built plan's speaker labels; not traced |
+| Thin answer | Presenting Complaints has one item, against four in run 1, and several items have no citation | Model output; same input and settings as run 1 |
+
+Two notes from one small model are not a measure of how often any of this happens.
 
 ## Change History
 
