@@ -78,6 +78,7 @@ _GEN_AI_ATTR_RE = re.compile(r'[\'"](gen_ai\.[A-Za-z0-9_.]+)[\'"]')
 ALLOWED_INFERENCE_ATTEMPT_ATTRIBUTES = frozenset(
     {
         "hope.inference.attempt",  # the span's name and the attempt number
+        "hope.inference.window_failure",  # STT's span name for one failed window (A-3)
         "hope.inference.tier",
         "hope.inference.candidate_kind",
         "hope.inference.operation",

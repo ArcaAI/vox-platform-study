@@ -138,6 +138,9 @@ hope.inference.funding_tier     hope.inference.status        hope.inference.erro
 hope.inference.http_status      hope.inference.ttft_ms       hope.inference.total_ms
 ```
 
+`hope.inference.window_failure` is a span name, not an attribute: STT writes one per failed streaming
+window instead of a row (TASK-1150 A-3).
+
 The row itself is the durable record: `AiInferenceAttempt` holds the rest, and its `traceId` and
 `spanId` point here. No tenant or connection id is on these spans, and neither is a metric label.
 

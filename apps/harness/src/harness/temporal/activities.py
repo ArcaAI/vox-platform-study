@@ -50,6 +50,7 @@ from harness.core.provider_credentials import (
 )
 from harness.eval.config import JudgeProvider
 from harness.eval.judge.base import JudgeClient
+from harness.eval.judge.attempts import JudgeAttribution, attribute_judge
 from harness.eval.judge.providers import build_judge_client
 from harness.eval.reasoning import JudgeReasoning, resolve_judge_reasoning
 from harness.guards.phi import (
@@ -840,6 +841,15 @@ def _build_runtime_judge(
     if updates:
         config = config.model_copy(update=updates)
     return build_judge_client(config)
+
+
+def _judge_attribution(tenant_id: str, credential: ProviderCredential) -> JudgeAttribution:
+    """TASK-1150 — who the judge's attempt rows belong to. Outside an activity, no run id."""
+    try:
+        run_id = activity.info().workflow_run_id
+    except RuntimeError:
+        run_id = None
+    return JudgeAttribution(tenant_id=tenant_id, request_id=run_id, funding=credential.funding)
 
 
 def _safety_screen_client(settings: Settings, tenant_id: str) -> GuardrailSafetyScreen:
@@ -3246,6 +3256,7 @@ async def run_inferential_sensors(payload: RunInferentialSensorsInput) -> Infere
                 credential=judge_credential,
                 reasoning=resolve_judge_reasoning(await _config_snapshot()),
             )
+            attribute_judge(judge, _judge_attribution(payload.tenant_id, judge_credential))
         except Exception as exc:  # noqa: BLE001 — un-buildable judge degrades, never raises
             reason = f"inferential judge unavailable: {exc}"
             degraded = [

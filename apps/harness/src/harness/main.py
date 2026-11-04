@@ -19,6 +19,7 @@ from hope_env import BuildInfoReader
 from hope_env.service_registration import start_registration, stop_registration
 from hope_obs import configure_observability, shutdown_observability
 
+from harness.core import inference_attempts
 from harness.core.config import Settings, get_settings
 from harness.core.logging import get_logger
 from harness.core.observability import build_observability_config, warn_if_otel_enabled_flag_set
@@ -82,6 +83,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     except Exception as exc:  # noqa: BLE001 - registration must never block boot
         logger.warning("harness.service_release_registration_failed", error=str(exc))
 
+    inference_attempts.start_attempt_emitter(
+        gateway_url=f"{settings.api_base_url.rstrip('/')}/api/v1",
+        service_token=settings.peer_service_token(settings.service_token),
+    )
+
     logger.info("harness.started")
     yield
 
@@ -90,6 +96,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if app.state.service_release_http_client is not None:
         await app.state.service_release_http_client.aclose()
     app.state.temporal_client = None
+
+    await asyncio.to_thread(inference_attempts.shutdown_attempt_emitter)
 
     shutdown_observability(app)
 

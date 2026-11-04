@@ -25,6 +25,7 @@ from hope_env.service_registration import start_registration, stop_registration
 from hope_obs import configure_worker_observability
 from temporalio.worker import Worker
 
+from harness.core import inference_attempts
 from harness.core.config import _DEPLOYED_ENVIRONMENTS, Settings, get_settings
 from harness.core.logging import get_logger
 from harness.core.observability import build_observability_config, warn_if_otel_enabled_flag_set
@@ -423,6 +424,11 @@ async def run_worker() -> None:
     # tell the two processes apart.
     service_release_task = None
     service_release_http_client = httpx.AsyncClient()
+    # TASK-1150 — the runtime judge runs in this process's activities.
+    inference_attempts.start_attempt_emitter(
+        gateway_url=f"{settings.api_base_url.rstrip('/')}/api/v1",
+        service_token=settings.peer_service_token(settings.service_token),
+    )
     try:
         worker_build_info = _worker_build_info()
         service_release_task = start_registration(
@@ -449,6 +455,7 @@ async def run_worker() -> None:
         # samples were buffered AFTER the flusher's last tick. This is the flush that stops a
         # rolled worker losing the CPU of the work it had just finished.
         await _flush_compute_metering_once(compute_samples)
+        await asyncio.to_thread(inference_attempts.shutdown_attempt_emitter)
         await stop_registration(service_release_task)
         await service_release_http_client.aclose()
         # TASK-1038 R-6 — the ONE pooled client every ApiClient/TextClient borrowed. Closed
