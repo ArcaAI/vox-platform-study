@@ -1,20 +1,66 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
-import { IconSearch } from '@tabler/icons-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { IconAdjustmentsHorizontal, IconSearch } from '@tabler/icons-react';
+import { useIsMobile } from '@arcaai/ui/hooks/use-mobile';
+import { Badge } from '@arcaai/ui/components/shadcn/badge';
+import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Input } from '@arcaai/ui/components/shadcn/input';
 import { Label } from '@arcaai/ui/components/shadcn/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@arcaai/ui/components/shadcn/select';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@arcaai/ui/components/shadcn/sheet';
 import { formatNumber } from '@/shared/format';
 
 /**
  * Filter bar (frame 08): search + selects left, "Showing x of y" right.
  * Screens own the filter state (nuqs URL-sync); these are controlled inputs.
+ *
+ * `collapsible` is for a bar pinned in `ScreenTemplate`'s `toolbar` slot: below
+ * 768px the filters would take the height the content needs, so they move into
+ * a bottom sheet behind one button, the same pattern as the data grid toolbar.
+ * It keys on the viewport, not the container, because the limit is viewport
+ * height and the bar must stay inline beside a desktop sidebar.
  */
-export function FilterBar({ children, shown, total }: { children: ReactNode; shown?: number; total?: number }) {
+export function FilterBar({
+  children,
+  shown,
+  total,
+  collapsible = false,
+  activeCount = 0,
+}: {
+  children: ReactNode;
+  shown?: number;
+  total?: number;
+  collapsible?: boolean;
+  /** How many filters are set, shown on the collapsed button. */
+  activeCount?: number;
+}) {
+  const isNarrow = useIsMobile();
   return (
     <div className="bg-card flex flex-wrap items-center gap-3 rounded-md border p-2">
-      {children}
+      {collapsible && isNarrow ? (
+        <Sheet>
+          <SheetTrigger asChild>
+            <Button variant="outline" size="sm">
+              <IconAdjustmentsHorizontal aria-hidden />
+              Filters
+              {activeCount > 0 ? (
+                <Badge variant="secondary" className="ml-0.5 rounded-sm px-1 font-normal">
+                  {formatNumber(activeCount)}
+                </Badge>
+              ) : null}
+            </Button>
+          </SheetTrigger>
+          <SheetContent side="bottom" className="max-h-[85svh] overflow-y-auto">
+            <SheetHeader>
+              <SheetTitle>Filters</SheetTitle>
+            </SheetHeader>
+            <div className="flex flex-col items-start gap-3 p-4 pt-0">{children}</div>
+          </SheetContent>
+        </Sheet>
+      ) : (
+        children
+      )}
       {shown !== undefined && total !== undefined ? (
         <span aria-live="polite" className="text-muted-foreground ml-auto pr-2 text-sm">
           Showing {formatNumber(shown)} of {formatNumber(total)}
@@ -53,6 +99,20 @@ export function FilterSearch({
     const timer = setTimeout(() => onChange(draft), debounceMs);
     return () => clearTimeout(timer);
   }, [draft, value, onChange, debounceMs]);
+
+  // Closing a collapsed bar's sheet unmounts this input, which clears the timer
+  // above: apply what was typed rather than dropping it.
+  const latest = useRef({ draft, value, onChange });
+  useEffect(() => {
+    latest.current = { draft, value, onChange };
+  });
+  useEffect(
+    () => () => {
+      const pending = latest.current;
+      if (pending.draft !== pending.value) pending.onChange(pending.draft);
+    },
+    [],
+  );
 
   return (
     <div className="relative w-64 max-w-full">

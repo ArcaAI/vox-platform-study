@@ -96,7 +96,7 @@ function ObservabilityBody() {
         />
       }
       toolbar={
-        <FilterBar>
+        <FilterBar collapsible activeCount={[search, action, range !== '7d'].filter(Boolean).length}>
           <FilterSearch
             label="Search audit rows"
             placeholder={'Search audit\u2026'}

@@ -211,7 +211,7 @@ function WorkflowRunsBody() {
         />
       }
       toolbar={
-        <FilterBar>
+        <FilterBar collapsible activeCount={[workflowSlug, status, trigger, from, to, includeSandbox].filter(Boolean).length}>
           {definitionOptions.isError ? (
             // The picker's list could not be read (e.g. no access to the definition register): keep
             // the filter usable with the slug typed by hand rather than dropping it.

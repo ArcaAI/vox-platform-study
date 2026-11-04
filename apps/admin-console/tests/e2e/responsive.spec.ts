@@ -116,6 +116,44 @@ test.describe('inner regions and touch (AC-1, AC-2, AC-10)', () => {
     await expect(page.getByRole('dialog', { name: 'Filters & view' }).getByText('Density')).toBeVisible();
   });
 
+  test('/workflow-runs keeps filters, View and the grid reachable (TASK-1144 AC-1, AC-2)', async ({ page, viewport }) => {
+    test.skip((viewport?.width ?? 0) >= 768, 'the bar stays inline from 768, covered by the next case');
+    await selectWorkingTenant(page);
+    await page.goto('/workflow-runs');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+    const grid = page.getByRole('grid', { name: 'Workflow runs' });
+    await expect(grid).toBeInViewport();
+    const view = page.getByRole('button', { name: 'View', exact: true });
+    await expect(view).toBeInViewport({ ratio: 1 });
+    const viewBox = (await view.boundingBox())!;
+    const footerBox = (await page.locator('footer').last().boundingBox())!;
+    expect(viewBox.y + viewBox.height).toBeLessThanOrEqual(footerBox.y);
+
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+
+    await page.getByRole('button', { name: 'Filters', exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'Filters', exact: true });
+    await expect(sheet.getByRole('combobox', { name: /Status/ })).toBeInViewport();
+    await expect(sheet.getByLabel('Include sandbox runs')).toBeInViewport();
+    const { violations } = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(['wcag2a', 'wcag2aa', 'wcag22aa']).analyze();
+    expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.target}`)).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+
+    await view.click();
+    await expect(page.getByRole('dialog', { name: 'Filters & view' }).getByText('Density')).toBeVisible();
+  });
+
+  test('/workflow-runs keeps its filters inline from 768 (TASK-1144 AC-4)', async ({ page, viewport }) => {
+    test.skip((viewport?.width ?? 0) < 768, 'the bar collapses below 768, covered by the previous case');
+    await selectWorkingTenant(page);
+    await page.goto('/workflow-runs');
+    await expect(page.getByRole('combobox', { name: /Status/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Filters', exact: true })).toHaveCount(0);
+  });
+
   test('tenant detail header stays inside the viewport (TASK-1142 AC-3)', async ({ page }) => {
     await page.goto('/tenants/50000000-0000-0000-0000-000000000000');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

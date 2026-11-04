@@ -87,7 +87,7 @@ export function ChangelogScreen() {
         />
       }
       toolbar={
-        <FilterBar shown={entries.length} total={data?.count}>
+        <FilterBar collapsible activeCount={[version, severity].filter(Boolean).length} shown={entries.length} total={data?.count}>
           <FilterSearch label="Version" placeholder="Search version…" value={version} onChange={setVersion} />
           <Select value={severity ?? 'ALL'} onValueChange={(value) => setSeverity(value === 'ALL' ? null : value)}>
             <SelectTrigger aria-label="Filter by severity" className="w-40">
