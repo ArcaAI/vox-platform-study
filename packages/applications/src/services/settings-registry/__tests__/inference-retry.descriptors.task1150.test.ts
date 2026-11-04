@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { HOPE_SETTINGS_REGISTRY } from '../registry';
+import { CONSULTATION_REALTIME_DEFAULTS, CONSULTATION_REALTIME_TEXT_TIMEOUT_MS_KEY } from '../descriptors/consultation-realtime.descriptors';
 
 const DEFAULTS: Array<[string, number]> = [
   ['inference.retry.maxRetries', 3],
@@ -15,6 +16,11 @@ describe('inference.retry.* (TASK-1150 OD-5, OD-6)', () => {
     expect(descriptor.tier).toBe('global-kv');
     expect(descriptor.maxScope).toBe('tenant');
     expect(descriptor.validate?.(value)).toBeUndefined();
+  });
+
+  it('the live budget ends well inside the gateway timeout that bounds the same HTTP call', () => {
+    const budget = HOPE_SETTINGS_REGISTRY.getOrThrow('inference.retry.live.totalBudgetMs');
+    expect(budget.default).toBeLessThan(CONSULTATION_REALTIME_DEFAULTS[CONSULTATION_REALTIME_TEXT_TIMEOUT_MS_KEY]);
   });
 
   it('holds retries to the ceiling apps/text enforces', () => {

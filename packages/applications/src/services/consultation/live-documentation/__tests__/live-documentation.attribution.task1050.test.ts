@@ -192,6 +192,51 @@ describe('live flush — the serving agent rides the egress hints', () => {
   });
 });
 
+describe('live walker — TASK-1150 budget and locality', () => {
+  /** A local primary, then a cloud tenant default, then a local platform default. */
+  const chain = (liveBudgetMs: number) => {
+    const base = spec();
+    const [platform] = base.fallback.chain;
+    return {
+      ...base,
+      primary: { ...base.primary, deploymentKind: 'SELF_HOSTED' },
+      fallback: {
+        autoSwitch: true,
+        chain: [
+          { ...platform, kind: 'tenant-default', provider: 'openai', model: 'gpt', deploymentKind: 'CLOUD' },
+          { ...platform, kind: 'platform-default', deploymentKind: 'SELF_HOSTED' },
+        ],
+        retry: { batch: { maxRetries: 3, totalBudgetMs: 600000 }, live: { maxRetries: 1, totalBudgetMs: liveBudgetMs } },
+      },
+    };
+  };
+  const generateCalls = (post: ReturnType<typeof vi.fn>) => post.mock.calls.filter(([url]) => String(url).includes('/generate')).length;
+
+  it('every candidate states its own locality, so a cloud tier after a local primary is pseudonymized (AC-17)', async () => {
+    textAgents.resolve.mockResolvedValue(chain(60_000));
+    const { service } = buildService({ graph: true, generate: (n) => (n < 2 ? new Error('down') : NOTE) });
+    await runOneFlush(service);
+    const hints = [0, 1, 2].map((call) => enrichment.applyTenantProviderOverrides.mock.calls.at(call)?.[1] as Record<string, unknown>);
+    expect(hints.map((h) => h.deploymentKind)).toEqual(['SELF_HOSTED', 'CLOUD', 'SELF_HOSTED']);
+    expect(hints.map((h) => h.candidateKind)).toEqual(['primary', 'tenant-default', 'platform-default']);
+    expect(hints.every((h) => h.phase === 'live')).toBe(true);
+  });
+
+  it('with the live budget spent, no next candidate starts (AC-23)', async () => {
+    textAgents.resolve.mockResolvedValue(chain(0));
+    const { service, post } = buildService({ graph: true, generate: () => new Error('down') });
+    await runOneFlush(service);
+    expect(generateCalls(post)).toBe(1);
+  });
+
+  it('with budget left, the whole chain is walked', async () => {
+    textAgents.resolve.mockResolvedValue(chain(60_000));
+    const { service, post } = buildService({ graph: true, generate: () => new Error('down') });
+    await runOneFlush(service);
+    expect(generateCalls(post)).toBe(3);
+  });
+});
+
 describe('live side calls — agent and consultation on the egress hints', () => {
   type Private = {
     proposeCorrections: (input: unknown, consultationId: string) => Promise<unknown>;
