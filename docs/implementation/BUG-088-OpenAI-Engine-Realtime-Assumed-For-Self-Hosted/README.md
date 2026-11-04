@@ -83,3 +83,4 @@ Verification: `pnpm stt:test:unit` (new tests green, paste output), `pnpm stt:li
 
 - 2026-10-31 — TASK-1112 cluster e2e (dev-505fa361): PASS in-pod; live NOT RUN (no model has supportsRealtime on dev).
 - 2026-11-04: Cluster check: `openai-gpt4o-transcribe` had no `supportsRealtime`, because a deploy does not refresh seed data. Migration `20261104100000_bug_088_openai_transcribe_supports_realtime` sets it where absent; dry run in a rolled-back transaction updated 1 row. The stt/openai connection is disabled on the cluster, so nothing was affected.
+- 2026-11-04: Migration applied on the cluster (`dev-454d4d73`): the row now reads `supportsRealtime: true`. The socket path was not exercised live, because the stt/openai connection is disabled and has no key.

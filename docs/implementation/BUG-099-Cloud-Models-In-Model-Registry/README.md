@@ -102,3 +102,4 @@ LINT  @arcaai/admin-console  eslint src --max-warnings 0  clean
 
 - 2026-11-04: Cloud provider tab added, test first. Status set to Review.
 - 2026-11-04: Added the Azure OpenAI deployment warning and recorded the known limits. The gate evidence above predates this change; the sheet's test file now holds 37 tests.
+- 2026-11-04: Deployed on `dev-454d4d73`. Not exercised live: the stored platform session had expired, and the browser pane refused `admin-dev.taphuynh.dev`.

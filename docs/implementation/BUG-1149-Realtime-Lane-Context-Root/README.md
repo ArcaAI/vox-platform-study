@@ -164,3 +164,4 @@ Stage ③, Playwright e2e, harness pytest (no Python changed), and any cluster v
 | Date | Change |
 |---|---|
 | 2026-11-04 | Opened from the cluster e2e. Root cause found; the encounter-2 premise disproved from Loki. Fix and tests committed on `bug-1149-realtime-lane-prompt-context`. |
+- 2026-11-04: Verified on `dev-6085c473`, ORTH S1 and S2: 0 `Realtime lane node degraded` warnings against 14 or more before; snapshots no longer carry `textFailed` or `flushFailed`; final notes took 369, 208 and 225 s against 413, 179 and 309 s, one run each, so this does not measure added model load.
