@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { fallbackOnNotFound, isNotFoundError, warnAndFallback } from '../../common/swallow-policy';
 import { ClsService } from 'nestjs-cls';
@@ -19,7 +19,9 @@ import {
   ResourceType,
   SYSTEM_TENANT_ID,
   SysEventType,
+  TenantRepository,
 } from '@arcaai/domains';
+import { modelAllowedForTier, modelTierForPlan } from '../entitlements/model-access';
 import { BaseService } from '../../common';
 import { isSuperAdmin } from '../../common/tenant-guards';
 import { IActiveUserContext } from '../../interfaces';
@@ -161,6 +163,9 @@ export class AiRoutingPolicyService extends BaseService implements IAiRoutingPol
     private readonly unitOfWork: CoreUnitOfWorkService,
     protected override readonly eventEmitter: EventEmitter2,
     protected override readonly clsService: ClsService<IActiveUserContext>,
+    // TASK-1150 — reads the plan that bounds which SYSTEM models a task default may elect. Optional
+    // and TRAILING, as in `AiModelService`, so positional fixtures keep their arity.
+    @Optional() private readonly tenantRepository?: TenantRepository,
   ) {
     super(eventEmitter, clsService, ResourceType.AiRoutingPolicy);
   }
@@ -1441,6 +1446,23 @@ export class AiRoutingPolicyService extends BaseService implements IAiRoutingPol
       });
     }
     this.assertModelDeclaresJudgeLane(taskKey, model);
+    await this.assertModelInPlanTier(model, tenantId);
+  }
+
+  /**
+   * TASK-1150 — the plan bounds the SYSTEM catalogue on the write path as `getCatalogue` bounds it on
+   * the read: a model the catalogue hides cannot be elected by id. A tenant's own row is its own
+   * account's model, and SYSTEM writes its own platform defaults. A plan that cannot be read fails
+   * closed: the lookup error propagates.
+   */
+  private async assertModelInPlanTier(model: { slug: string; tenantId: string; tags?: string[] | null }, tenantId: string): Promise<void> {
+    if (model.tenantId !== SYSTEM_TENANT_ID || tenantId === SYSTEM_TENANT_ID || !this.tenantRepository) return;
+    const tenant = await this.tenantRepository.findById(tenantId);
+    if (modelAllowedForTier(model.tags, modelTierForPlan(tenant.plan ?? null))) return;
+    throw new ConflictException({
+      code: 'ROUTING_MODEL_ABOVE_PLAN_TIER',
+      message: `Model '${model.slug}' is not included in this tenant's plan, so it cannot be its task default.`,
+    });
   }
 
   /**

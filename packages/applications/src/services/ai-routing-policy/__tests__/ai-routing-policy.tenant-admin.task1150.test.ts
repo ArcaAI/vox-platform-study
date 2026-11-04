@@ -5,7 +5,7 @@
  */
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
-import { AiRoutingPolicyFactory, AiRoutingPolicyStatus, SYSTEM_TENANT_ID } from '@arcaai/domains';
+import { AiRoutingPolicyFactory, AiRoutingPolicyStatus, SYSTEM_TENANT_ID, TenantPlan } from '@arcaai/domains';
 import { AiRoutingPolicyService } from '../ai-routing-policy.service';
 import { TENANT_ELECTABLE_TASK_KEYS, isTenantElectableTaskKey } from '../constants';
 
@@ -71,6 +71,35 @@ describe('the electable vocabulary', () => {
     expect(isTenantElectableTaskKey('text.generation')).toBe(true);
     expect(isTenantElectableTaskKey('harness.judge')).toBe(false);
     expect(isTenantElectableTaskKey('vlm.extract')).toBe(false);
+  });
+});
+
+describe('the plan tier on a task default (the catalogue hides what the plan does not allow)', () => {
+  function tiered(plan: TenantPlan | null, tags: string[], modelTenant: string = SYSTEM_TENANT_ID) {
+    const repo = { create: vi.fn(async (entity: unknown) => entity), findAll: vi.fn(async () => []), clearDefaultFor: vi.fn(async () => 0) };
+    const models = { findByIdOrNull: vi.fn(async (id: string) => ({ id, slug: 'premium', tenantId: modelTenant, taskType: 'TEXT_GENERATION', tags })) };
+    const connections = { findById: vi.fn(async (id: string) => ({ id, tenantId: TENANT })) };
+    const cls = { get: vi.fn((key: string) => (key === 'user' ? { id: 'u1', roles: ['ADMIN'] } : key === 'tenantId' ? TENANT : undefined)) };
+    const unitOfWork = { runInTransaction: vi.fn(async (work: (tx: unknown) => unknown) => work({})) };
+    const db = { baseClient: { aiRoutingPolicy: { findMany: vi.fn(async () => []) } } };
+    const tenants = { findById: vi.fn(async (id: string) => ({ id, plan })) };
+    const svc = new AiRoutingPolicyService(repo as never, connections as never, models as never, {} as never, db as never, unitOfWork as never, { emit: vi.fn() } as never, cls as never, tenants as never);
+    return { svc, repo };
+  }
+
+  it('refuses a SYSTEM model above the plan by id, with a named code, and writes nothing', async () => {
+    const { svc, repo } = tiered(TenantPlan.STARTER, ['tier:full_custom']);
+    await expect(svc.create(TENANT, body())).rejects.toMatchObject({ response: { code: 'ROUTING_MODEL_ABOVE_PLAN_TIER' } });
+    expect(repo.create).not.toHaveBeenCalled();
+  });
+
+  it('allows a SYSTEM model the plan covers, and an untagged one', async () => {
+    await expect(tiered(TenantPlan.STARTER, []).svc.create(TENANT, body())).resolves.toBeTruthy();
+    await expect(tiered(TenantPlan.ENTERPRISE, ['tier:full']).svc.create(TENANT, body())).resolves.toBeTruthy();
+  });
+
+  it("never bounds the tenant's own row: it pays for that itself", async () => {
+    await expect(tiered(TenantPlan.STARTER, ['tier:full_custom'], TENANT).svc.create(TENANT, body())).resolves.toBeTruthy();
   });
 });
 
