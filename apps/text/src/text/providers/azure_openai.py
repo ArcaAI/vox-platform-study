@@ -29,6 +29,7 @@ from text.providers.pool import (
     guarded_http_client,
     is_guarded_connection,
     pooled_http_client,
+    without_platform_identity,
 )
 
 if TYPE_CHECKING:
@@ -168,25 +169,28 @@ class AzureOpenAIProvider:
         try:
             return CLIENT_CACHE.get_or_create(
                 key,
-                lambda: AsyncAzureOpenAI(
-                    api_key=secret,
-                    azure_endpoint=endpoint,
-                    api_version=api_version,
-                    max_retries=0,  # TASK-1150 OD-16: `/generate` is the one retry layer.
-                    http_client=(
-                        guarded_http_client(
-                            _POOL_NAME,
-                            timeout_s=PROVIDER_TIMEOUT_FLOOR_S,
-                            family=TransportFamily.HTTPX2,
-                            allowed_private_hosts=override.allowed_private_hosts,
-                        )
-                        if guarded
-                        else pooled_http_client(
-                            _POOL_NAME,
-                            timeout_s=PROVIDER_TIMEOUT_FLOOR_S,
-                            family=TransportFamily.HTTPX2,
-                        )
+                lambda: without_platform_identity(
+                    AsyncAzureOpenAI(
+                        api_key=secret,
+                        azure_endpoint=endpoint,
+                        api_version=api_version,
+                        max_retries=0,  # TASK-1150 OD-16: `/generate` is the one retry layer.
+                        http_client=(
+                            guarded_http_client(
+                                _POOL_NAME,
+                                timeout_s=PROVIDER_TIMEOUT_FLOOR_S,
+                                family=TransportFamily.HTTPX2,
+                                allowed_private_hosts=override.allowed_private_hosts,
+                            )
+                            if guarded
+                            else pooled_http_client(
+                                _POOL_NAME,
+                                timeout_s=PROVIDER_TIMEOUT_FLOOR_S,
+                                family=TransportFamily.HTTPX2,
+                            )
+                        ),
                     ),
+                    guarded=guarded,
                 ),
             )
         except Exception as exc:  # noqa: BLE001 — never leak the key
