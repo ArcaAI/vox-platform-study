@@ -535,7 +535,7 @@ describe('AiProvidersScreen — the platform view (R-3, R-11)', () => {
     await screen.findByRole('heading', { level: 3, name: 'LM Studio' });
 
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Reset LM Studio to its built-in default' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Reset to default for LM Studio' }));
     });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Confirm reset' }));
@@ -579,7 +579,7 @@ describe('AiProvidersScreen — the tenant view', () => {
     renderWithProviders(<AiProvidersScreen />);
     await screen.findByRole('heading', { level: 3, name: 'Azure OpenAI' });
 
-    expect(screen.queryByRole('button', { name: /Reset .* to its built-in default/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Reset to default for / })).toBeNull();
   });
 
   it('shows the three-state badge and the ceilings on a stored row, and sends the ceilings on save', async () => {
@@ -624,7 +624,7 @@ describe('AiProvidersScreen — the tenant view', () => {
 
     fireEvent.change(card.querySelector('input[type="password"]') as HTMLInputElement, { target: { value: 'sk-test' } });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Test the OpenAI connection' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Test connection for OpenAI' }));
     });
 
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.includes('/llm/openai/test'))).toBe(true));
@@ -640,7 +640,7 @@ describe('AiProvidersScreen — the tenant view', () => {
     const card = (await screen.findByRole('heading', { level: 3, name: 'OpenAI' })).closest('[aria-labelledby]') as HTMLElement;
     fireEvent.change(card.querySelector('input[type="password"]') as HTMLInputElement, { target: { value: 'bad' } });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Test the OpenAI connection' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Test connection for OpenAI' }));
     });
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/invalid key/)));
     expect(calls.some((c) => c.method === 'PUT')).toBe(false);

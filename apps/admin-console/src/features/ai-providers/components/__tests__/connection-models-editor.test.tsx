@@ -58,7 +58,7 @@ describe('ConnectionModelsEditor', () => {
     const names = screen.getAllByLabelText(/display name/i) as HTMLInputElement[];
     fireEvent.change(names[1]!, { target: { value: 'GPT-4.1' } });
 
-    fireEvent.click(screen.getByRole('button', { name: /save the azure openai model list/i }));
+    fireEvent.click(screen.getByRole('button', { name: /save model list for azure openai/i }));
 
     await waitFor(() => expect(capture.body).toBeDefined());
     expect(capture.body).toEqual({
@@ -103,7 +103,7 @@ describe('ConnectionModelsEditor', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /add model/i }));
 
-    expect((screen.getByRole('button', { name: /save the azure openai model list/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: /save model list for azure openai/i }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole('alert').textContent).toContain('id, a display name and a task');
   });
 
@@ -113,7 +113,7 @@ describe('ConnectionModelsEditor', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /remove gpt-4o-mini/i }));
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /^remove model$/i }));
-    fireEvent.click(screen.getByRole('button', { name: /save the azure openai model list/i }));
+    fireEvent.click(screen.getByRole('button', { name: /save model list for azure openai/i }));
 
     await waitFor(() => expect(capture.body).toBeDefined());
     expect(capture.body).toEqual({ models: [] });

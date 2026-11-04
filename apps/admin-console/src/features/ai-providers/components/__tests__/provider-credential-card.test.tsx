@@ -118,7 +118,7 @@ describe('ProviderCredentialCard — destructive confirmation focus (M4)', () =>
     });
     renderCard({ service: 'llm', meta: BUILT_IN_META, tenantId: '00000000-0000-0000-0000-000000000000', tier: 'platform', resettable: true });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Reset LM Studio to its built-in default' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset to default for LM Studio' }));
 
     const alertdialog = screen.getByRole('alertdialog');
     expect(alertdialog.getAttribute('aria-live')).toBe('assertive');
@@ -136,7 +136,7 @@ describe('ProviderCredentialCard — destructive confirmation focus (M4)', () =>
     });
     renderCard({ service: 'llm', meta: META, tenantId: 'tnt-1', tier: 'tenant', resettable: false });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove the Azure OpenAI connection (use platform default)' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Use platform default for Azure OpenAI' }));
 
     const alertdialog = screen.getByRole('alertdialog');
     expect(alertdialog.getAttribute('aria-live')).toBe('assertive');
@@ -162,7 +162,7 @@ describe('ProviderCredentialCard — the extras envelope it PUTs', () => {
       return Response.json(data, { headers: { etag: '"2"' } });
     });
     renderCard({ service: 'stt', meta, tenantId: 'tnt-1', tier: 'tenant' });
-    const save = await screen.findByRole('button', { name: `Save for ${meta.label} · If-Match` });
+    const save = await screen.findByRole('button', { name: `Save for ${meta.label}` });
     return { calls, save };
   }
 
@@ -300,7 +300,7 @@ describe('ProviderCredentialCard — the probe names the vendor on an unsaved ro
 
     const key = await screen.findByLabelText(/API key/);
     fireEvent.change(key, { target: { value: 'sk-probe' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Test the Azure OpenAI connection' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection for Azure OpenAI' }));
 
     expect(await probeBody(calls)).toMatchObject({ provider: 'azure', apiKey: 'sk-probe' });
   });
@@ -309,7 +309,7 @@ describe('ProviderCredentialCard — the probe names the vendor on an unsaved ro
     const calls = mount(2);
 
     await screen.findByLabelText(/API key/);
-    fireEvent.click(screen.getByRole('button', { name: 'Test the Azure OpenAI connection' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection for Azure OpenAI' }));
 
     expect(Object.hasOwn(await probeBody(calls), 'provider')).toBe(false);
   });
@@ -331,7 +331,7 @@ describe('ProviderCredentialCard — CONNECTION_DEFAULT_REQUIRED is in-place gui
     });
     renderCard({ service: 'llm', meta: META, slug: 'azure-research', connectionName: 'Research', tenantId: 'tnt-1', tier: 'tenant', canMakeDefault: true });
 
-    const flip = await screen.findByRole('button', { name: /Make .* the default Azure OpenAI connection/ });
+    const flip = await screen.findByRole('button', { name: /^Make default for / });
     fireEvent.click(flip);
 
     const alert = await screen.findByText(/A provider always has exactly one default connection\./);

@@ -23,22 +23,24 @@ test.beforeEach(async ({ page }) => {
   await loginAsAdmin(page);
 });
 
-async function openAiServices(page: Page) {
-  await page.goto('/ai-services');
+// The default tab is Readiness (TASK-890 L12); Radix mounts only the active
+// TabsContent, so a spec that stubs the guardrail reads must open that tab.
+async function openAiServices(page: Page, tab?: 'guardrail' | 'nlp' | 'instructions') {
+  await page.goto(tab ? `/ai-services?tab=${tab}` : '/ai-services');
   await expect(page.getByRole('heading', { level: 1, name: 'AI services' })).toBeVisible();
-  for (const name of ['Guardrail', 'NLP', 'Instructions']) {
+  for (const name of ['Readiness', 'Guardrail', 'NLP', 'Instructions']) {
     await expect(page.getByRole('tab', { name })).toBeVisible();
   }
 }
 
 test.describe('ai services screen', () => {
-  test('renders the three service tabs with no WCAG 2.2 AA violations (light)', async ({ page }) => {
+  test('renders the four service tabs with no WCAG 2.2 AA violations (light)', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await openAiServices(page);
     await expectNoA11yViolations(page);
   });
 
-  test('renders the three service tabs with no WCAG 2.2 AA violations (dark)', async ({ page }) => {
+  test('renders the four service tabs with no WCAG 2.2 AA violations (dark)', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await openAiServices(page);
     await expectNoA11yViolations(page);
@@ -69,7 +71,7 @@ test.describe('ai services screen', () => {
         body: JSON.stringify({ medicalValidation: { enabled: true }, analysisTypes: { supported: ['pii'] } }),
       });
     });
-    await openAiServices(page);
+    await openAiServices(page, 'guardrail');
 
     // The unknown shape is rendered as readable key/values…
     await expect(page.getByText('different')).toBeVisible();
@@ -92,7 +94,7 @@ test.describe('ai services screen', () => {
         body: JSON.stringify({ message: 'AI service request failed (GET /api/health)', statusCode: 503 }),
       });
     });
-    await openAiServices(page);
+    await openAiServices(page, 'guardrail');
 
     // The point of the test: the loading state is left behind.
     await expect(page.getByRole('alert').first()).toBeVisible({ timeout: 15_000 });

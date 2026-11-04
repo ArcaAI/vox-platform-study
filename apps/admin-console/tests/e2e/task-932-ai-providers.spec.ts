@@ -91,7 +91,7 @@ test.describe('AI providers — platform tier (no working tenant)', () => {
     await expect(page.getByText('LM Studio connection saved')).toBeVisible();
     await expect(endpoint).toHaveValue('http://localhost:1234/v1');
 
-    await card.getByRole('button', { name: 'Reset LM Studio to its built-in default' }).click();
+    await card.getByRole('button', { name: 'Reset to default for LM Studio' }).click();
     await card.getByRole('button', { name: 'Confirm reset' }).click();
     await expect(page.getByText('LM Studio restored to its built-in default')).toBeVisible();
 
@@ -131,6 +131,6 @@ test.describe('AI providers — tenant tier (a working tenant selected)', () => 
     await expect(page.getByRole('heading', { level: 1, name: 'AI providers' })).toBeVisible();
 
     await expect(page.getByRole('heading', { level: 3, name: 'Azure OpenAI' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Reset .* to its built-in default/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Reset to default for / })).toHaveCount(0);
   });
 });

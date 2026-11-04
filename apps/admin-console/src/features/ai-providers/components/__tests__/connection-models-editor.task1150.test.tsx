@@ -91,7 +91,7 @@ describe('ConnectionModelsEditor on a custom endpoint — capabilities (AC-37)',
 
     fireEvent.change(screen.getByLabelText('Voices'), { target: { value: 'alloy,  nova ,' } });
     fireEvent.click(screen.getByRole('checkbox', { name: 'WAV' }));
-    fireEvent.click(screen.getByRole('button', { name: /save the lab model list/i }));
+    fireEvent.click(screen.getByRole('button', { name: /save model list for lab/i }));
 
     await waitFor(() => expect(capture.body).toBeDefined());
     expect(capture.body!.models[0]).toMatchObject({
@@ -106,7 +106,7 @@ describe('ConnectionModelsEditor on a custom endpoint — capabilities (AC-37)',
     renderWithProviders(<ConnectionModelsEditor service="llm" slug="lab" label="Lab" selfHost models={[{ ...SAVED_LLM, capabilities: {} }]} />);
 
     fireEvent.change(screen.getByLabelText('Context size'), { target: { value: '8192' } });
-    fireEvent.click(screen.getByRole('button', { name: /save the lab model list/i }));
+    fireEvent.click(screen.getByRole('button', { name: /save model list for lab/i }));
     await waitFor(() => expect(capture.body).toBeDefined());
     expect((capture.body!.models[0]!.capabilities as Record<string, unknown>).contextLength).toBe(8192);
   });
@@ -116,7 +116,7 @@ describe('ConnectionModelsEditor on a custom endpoint — capabilities (AC-37)',
     renderWithProviders(<ConnectionModelsEditor service="llm" slug="lab" label="Lab" selfHost models={[SAVED_LLM]} />);
 
     fireEvent.change(screen.getByLabelText('Context size'), { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: /save the lab model list/i }));
+    fireEvent.click(screen.getByRole('button', { name: /save model list for lab/i }));
     await waitFor(() => expect(capture.body).toBeDefined());
     expect(capture.body!.models[0]!.capabilities).not.toHaveProperty('contextLength');
   });
@@ -126,7 +126,7 @@ describe('ConnectionModelsEditor on a custom endpoint — capabilities (AC-37)',
     renderWithProviders(<ConnectionModelsEditor service="llm" slug="lab" label="Lab" selfHost models={[{ ...SAVED_LLM, capabilities: {} }]} />);
 
     fireEvent.change(screen.getByLabelText('Context size'), { target: { value: '-4' } });
-    expect((screen.getByRole('button', { name: /save the lab model list/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: /save model list for lab/i }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole('alert').textContent).toMatch(/context size/i);
   });
 

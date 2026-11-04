@@ -182,7 +182,7 @@ async function declareModel(page: Page, target: ReturnType<typeof card>, wireMod
   const idField = target.getByRole('textbox', { name: 'Model / deployment id' }).last();
   await idField.fill(wireModelId);
   await target.getByRole('textbox', { name: 'Display name' }).last().fill(displayName);
-  await target.getByRole('button', { name: /^Save the .* model list$/ }).click();
+  await target.getByRole('button', { name: /^Save model list for / }).click();
 }
 
 // ---------------------------------------------------------------------------
@@ -304,7 +304,7 @@ test.describe('TASK-958 — /ai-providers, one vendor with several connections',
   test('"Make default" moves the badge onto the sibling, and the previous default loses it', async ({ page }) => {
     await openTextGenerationTab(page);
 
-    await siblingCard(page).getByRole('button', { name: `Make ${SIBLING_TITLE} the default ${PROVIDER_LABEL} connection`, exact: true }).click();
+    await siblingCard(page).getByRole('button', { name: `Make default for ${SIBLING_TITLE}`, exact: true }).click();
     await expect(page.getByText(`${SIBLING_TITLE} is now the default ${PROVIDER_LABEL} connection`)).toBeVisible();
 
     // The flip is atomic server-side (D-2) — exactly one card carries the badge.
@@ -318,11 +318,11 @@ test.describe('TASK-958 — /ai-providers, one vendor with several connections',
 
     // Put the default back on the canonical row, so the row under test is a
     // DEFAULT with a live sibling — the state OQ-6 refuses to resolve silently.
-    await defaultCard(page).getByRole('button', { name: `Make ${PROVIDER_LABEL} the default ${PROVIDER_LABEL} connection`, exact: true }).click();
+    await defaultCard(page).getByRole('button', { name: `Make default for ${PROVIDER_LABEL}`, exact: true }).click();
     await expect(defaultCard(page).getByText('Default', { exact: true })).toBeVisible();
 
     const target = defaultCard(page);
-    await target.getByRole('button', { name: `Remove the ${PROVIDER_LABEL} connection (use platform default)`, exact: true }).click();
+    await target.getByRole('button', { name: `Use platform default for ${PROVIDER_LABEL}`, exact: true }).click();
     await target.getByRole('button', { name: 'Confirm remove', exact: true }).click();
 
     // In place, beside the confirmation that produced it — NOT (only) a toast
@@ -337,7 +337,7 @@ test.describe('TASK-958 — /ai-providers, one vendor with several connections',
     await openTextGenerationTab(page);
 
     const sibling = siblingCard(page);
-    await sibling.getByRole('button', { name: `Remove the ${SIBLING_TITLE} connection`, exact: true }).click();
+    await sibling.getByRole('button', { name: `Remove connection for ${SIBLING_TITLE}`, exact: true }).click();
     await sibling.getByRole('button', { name: 'Confirm remove', exact: true }).click();
 
     // The OBSERVABLE outcome, asserted independently of the toast — which does
@@ -348,7 +348,7 @@ test.describe('TASK-958 — /ai-providers, one vendor with several connections',
 
     if (createdDefaultRow) {
       const target = defaultCard(page);
-      await target.getByRole('button', { name: `Remove the ${PROVIDER_LABEL} connection (use platform default)`, exact: true }).click();
+      await target.getByRole('button', { name: `Use platform default for ${PROVIDER_LABEL}`, exact: true }).click();
       await target.getByRole('button', { name: 'Confirm remove', exact: true }).click();
       // The DEFAULT card is never unmounted by its own removal (the group always
       // renders the canonical slug), so its success toast DOES fire. That
@@ -397,7 +397,7 @@ test.describe('TASK-958 — /ai-providers, one vendor with several connections',
 
     await openTextGenerationTab(page);
     const sibling = siblingCard(page);
-    await sibling.getByRole('button', { name: `Remove the ${SIBLING_TITLE} connection`, exact: true }).click();
+    await sibling.getByRole('button', { name: `Remove connection for ${SIBLING_TITLE}`, exact: true }).click();
     await sibling.getByRole('button', { name: 'Confirm remove', exact: true }).click();
 
     await expect(page.getByText(`${SIBLING_TITLE} connection removed`)).toBeVisible();
@@ -564,7 +564,7 @@ test.describe('TASK-958 — /ai-providers accessibility, themes and zoom', () =>
    *
    * Each card renders its own `ConnectionModelsEditor`, and those two buttons
    * are the only controls in it that are NOT scoped to the connection — the save
-   * button already reads `Save the <connection> model list` and the row delete
+   * button already reads `Save model list for <connection>` and the row delete
    * reads `Remove <model id>`. So a user tabbing the page hears "Add model"
    * twice with nothing to say which account it adds to, which is precisely the
    * ambiguity `expectDistinctControlNames` exists to catch. The remedy the guard

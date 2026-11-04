@@ -313,6 +313,8 @@ export function ProviderCredentialCard({
     return body;
   }
 
+  const saveLabel = hasKey ? (apiKey.trim().length > 0 ? 'Rotate key & save' : 'Save') : 'Save key';
+
   function handleSave() {
     if (!canSave) return;
     setDefaultRefusal(null);
@@ -648,7 +650,7 @@ export function ProviderCredentialCard({
             size="sm"
             onClick={handleMakeDefault}
             disabled={putMutation.isPending}
-            aria-label={`Make ${title} the default ${meta.label} connection`}
+            aria-label={`Make default for ${title}`}
           >
             {putMutation.isPending ? <Spinner /> : <IconStar aria-hidden />}
             Make default
@@ -662,7 +664,7 @@ export function ProviderCredentialCard({
           // built-in plane — it is a REACHABILITY test of the endpoint, which is
           // the only question those rows can be wrong about.
           disabled={testMutation.isPending || (!keyOptional && apiKey.trim().length === 0 && !hasKey)}
-          aria-label={`Test the ${title} connection`}
+          aria-label={`Test connection for ${title}`}
           title={!keyOptional && apiKey.trim().length === 0 && !hasKey ? 'Enter a key (or save one) to test this connection' : undefined}
         >
           {testMutation.isPending ? <Spinner /> : <IconTestPipe aria-hidden />}
@@ -697,7 +699,7 @@ export function ProviderCredentialCard({
               </Button>
             </div>
           ) : (
-            <Button variant="outline" size="sm" onClick={() => setConfirmingReset(true)} aria-label={`Reset ${meta.label} to its built-in default`}>
+            <Button variant="outline" size="sm" onClick={() => setConfirmingReset(true)} aria-label={`Reset to default for ${meta.label}`}>
               <IconRestore aria-hidden />
               Reset to default
             </Button>
@@ -733,16 +735,16 @@ export function ProviderCredentialCard({
               variant="outline"
               size="sm"
               onClick={() => setConfirmingRemove(true)}
-              aria-label={isSibling ? `Remove the ${title} connection` : `Remove the ${meta.label} connection (use platform default)`}
+              aria-label={isSibling ? `Remove connection for ${title}` : `Use platform default for ${meta.label}`}
             >
               <IconPlugConnectedX aria-hidden />
               {isSibling ? 'Remove connection' : 'Use platform default'}
             </Button>
           )
         ) : null}
-        <Button size="sm" onClick={handleSave} disabled={!canSave} aria-label={`${hasKey ? 'Save' : 'Save key'} for ${title} · If-Match`}>
+        <Button size="sm" onClick={handleSave} disabled={!canSave} aria-label={`${saveLabel} for ${title}`}>
           {putMutation.isPending ? <Spinner /> : null}
-          {hasKey ? (apiKey.trim().length > 0 ? 'Rotate key & save' : 'Save') : 'Save key'}
+          {saveLabel}
         </Button>
       </div>
     </Card>
