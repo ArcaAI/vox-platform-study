@@ -42,3 +42,4 @@ Evidence: provider connection tests 348 passed; `vitest related` 1409 files pass
 - 2026-11-04: Part C fixed test-first.
 - 2026-11-04: Deployed on `dev-454d4d73`. Not exercised live: the stored platform session had expired. Part B awaits an owner decision.
 - 2026-11-04: Part C verified live on `dev-6085c473`, with owner approval: the SYSTEM `llm/ollama` row (no enabled model uses it) was blanked by SQL, and the console then read "Built-in default" with "Ollama needs none — leave blank". Saving with the key field empty stored an encrypted `vault:` value with `keyVersion` 1, and `_version` went from 1 to 2. Status stays In Progress for part B.
+- 2026-11-04: Owner decided part B: tenants may bring self-hosted endpoints. That work and part A's breaker defect moved to `TASK-1150`. The status line above is left for the owner to close.

@@ -1,0 +1,278 @@
+# TASK-1150: Tenant self-hosted inference, three-tier fallback, per-attempt monitoring
+
+| Field | Value |
+|---|---|
+| Status | In Progress (plan approved 2026-11-04) |
+| Type | feature |
+| Tier | Major. Risk flags: tenancy, PHI, DB schema, public API, config cascade, infra |
+| Source | https://github.com/ArcaAI/project-hope/issues/100 |
+| Base branch | `dev-2.3` |
+| Related | `BUG-100` (part C fixed), `BUG-099`, `docs/operations/telemetry-phi-guardrails.md` |
+| Review paper | `~/agent-hub/work/hope-v2/research/issue-100-architecture-review-2026-11-04.md` |
+
+## Decisions Recorded
+
+Owner: Tap Huynh, 2026-11-04. **The plan below is approved ("Approve, you can align agents or sub-sessions for maximizing parallel tasks"), with the recommended answers to Q-1 to Q-4: the three guards, audit retention, three task keys, and the `#72` install's operator moves it.** Target branch: `dev-2.3`.
+
+| # | Decision |
+|---|---|
+| OD-1 | Tenant admins may bring their own key and their own self-hosted service. This reverses the tenant half of the 2026-08-24 rule. |
+| OD-2 | The provider screen has two types. Self-hosted: built-in services plus tenant custom endpoints that strictly follow the OpenAI API. Cloud: Azure OpenAI, Bedrock, OpenAI, Anthropic, Vertex. |
+| OD-3 | Models and task capabilities are registered per provider, introspected where possible. |
+| OD-4 | Order: selected tenant model + provider, then tenant default for the task, then platform default for the task. |
+| OD-5 | "Retry 3 times" means 3 retries (4 attempts), configurable, capped by a total time limit. |
+| OD-6 | Live paths use fewer retries and a budget of a few seconds; batch work gets the full 3. |
+| OD-7 | Tier 3 is on by default for self-hosted platform models and billed to the tenant. Cloud platform models stay opt-in per tenant. |
+| OD-8 | A tenant may refuse tiers 2 and 3 through `autoSwitch`. |
+| OD-9 | **A tenant's self-hosted endpoint is `local`: raw PHI, no pseudonymization.** |
+| OD-10 | Public HTTPS endpoints are self-service. Private addresses only through a platform-approved allow-list. |
+| OD-11 | Tenants see and select built-in services, but cannot see their URLs or edit them. |
+| OD-12 | **LLM, STT and TTS all ship on day 1.** Embeddings stay platform-only (`assertEmbeddingsPlatformManaged`). |
+| OD-13 | CPU, GPU and memory figures carry a label: `measured`, `apportioned` or `unavailable`. |
+| OD-14 | The agent's own `AgentModelFallback` list stays, between tiers 1 and 2. |
+| OD-15 | Tiers 2 and 3 change only model and provider, and keep the tenant's own agent prompt. |
+| OD-16 | One retry layer: SDK retries off. A deterministic 4xx or an open breaker moves to the next tier at once. |
+| OD-17 | The egress fix (Wave 0) ships before any tenant endpoint. |
+
+## Requirement Analysis
+
+### Acceptance criteria
+
+**Egress (Wave 0)**
+- AC-1. Given a tenant row with a `baseUrl` on a private, loopback, link-local, CGNAT or metadata address, or a name resolving to one, when it is saved, then the save is refused with 400.
+- AC-2. Given a stored tenant `baseUrl` whose DNS later changes to a blocked address, when a call runs, then it is refused before connecting, and connects only to the validated address.
+- AC-3. Given a tenant endpoint answers with a redirect, then the redirect is not followed. Applies to inference and to Test connection.
+- AC-4. Given a SYSTEM row, then no public-only check applies, because platform engines are in-cluster.
+- AC-5. Given `hope-text`, then an egress NetworkPolicy allows only its platform dependencies plus public 443.
+
+**Provider plane (Wave 1)**
+- AC-6. Given a tenant admin, when they save an `openai-compatible` connection under `llm`, `stt` or `tts` with an HTTPS URL, then it succeeds, and they may hold several named ones.
+- AC-7. Given `embeddings`, `rerank`, `vector` or `model-registry`, then `openai-compatible` is refused for tenants.
+- AC-8. Given auth mode `none`, when saved with no key, then a request resolves and never returns 503. Given `bearer`, a key is required.
+- AC-9. Given an `http://` URL or a known cloud vendor host on `openai-compatible`, then the save is refused, unless the host is on the tenant's platform-written allow-list (`http://` only there).
+- AC-10. Given a tenant row, then only that tenant's requests can resolve it, and another tenant's id is a 404.
+- AC-11. Given Test connection on an endpoint with `/models`, then discovered ids are offered. Given no `/models`, then the save still succeeds and ids may be typed.
+- AC-12. Given a model is registered on a self-hosted connection, then its row is tenant-owned, `SELF_HOSTED`, bound by `sourceConnectionId`, has no weights, and is `NOT_APPLICABLE` for availability. It never enters the bucket inventory or residency.
+
+**Runtime (Wave 2)**
+- AC-13. Given a bound LLM model, then `apps/text` calls that endpoint with streaming and non-streaming, and usage is recorded.
+- AC-14. Given a bound STT model, then `apps/stt` transcribes through `POST {base}/audio/transcriptions`, in batch and in windows for live sessions.
+- AC-15. Given a bound TTS model, then `apps/tts` synthesizes through `POST {base}/audio/speech` with the voice declared on the model.
+- AC-16. Given any call to a tenant endpoint, then no `X-Service-Token`, `X-Tenant-Id` or platform credential is sent.
+- AC-17. Given a self-hosted tenant model on the text path, then locality is `local`, nothing is pseudonymized, and GLiNER2 detection still runs and is counted. Given a `cloud` candidate on the same request chain, then pseudonymization still applies to that candidate.
+- AC-18. Given a dead endpoint on one connection, then no other connection or tenant is blocked by a breaker, limiter, queue or semaphore. This also holds for existing `openai` siblings.
+- AC-19. Given any text adapter, then the SDK makes no retries of its own.
+
+**Fallback (Wave 3)**
+- AC-20. Given a selected model that fails, when retries are spent, then the order is: agent's own fallback list, tenant task default, platform task default, each with its retries. This holds for LLM, STT and TTS.
+- AC-21. Given tiers 2 or 3, then the agent's prompt and output schema are kept, and no SYSTEM content row is read.
+- AC-22. Given a deterministic 4xx or an open breaker, then no retry runs and the next candidate starts at once.
+- AC-23. Given the total time limit is reached, then no new attempt starts and the failure is named.
+- AC-24. Given `autoSwitch` false on a tenant-funded primary, or a vetoed task election, then tiers 2 and 3 do not run.
+- AC-25. Given a cloud platform default and no `featurePlatformDefaultCredential`, then it is left out of the chain and the reason is logged.
+- AC-26. Given a candidate lacks what the request needs (context size, structured output, voice), then it is skipped with a logged reason.
+- AC-27. Given a live path, then the retry budget is the live setting, not the batch one, and a streaming call retries only before its first token.
+- AC-28. Given tier 2 or 3 served a request, then the record shows which tier, connection and model produced the output.
+
+**Monitoring (Wave 4)**
+- AC-29. Given any attempt to any inference service, including failed ones and SDK-level transport failures, then one row records tier, attempt, connection, provider, model, deployment, locality, durations, byte sizes, message lengths, tokens, status, error class and trace ids.
+- AC-30. Given that row, then it holds no prompt, completion, transcript or audio.
+- AC-31. Given CPU, GPU or memory, then each figure has a source label, and cloud and tenant endpoints report `unavailable` unless the engine supplied a figure.
+- AC-32. Given billing, then the usage ledger stays the only source of cost, unchanged.
+- AC-33. Given a span for an attempt, then new attributes pass the telemetry allow-list test.
+
+**Console (Wave 5)**
+- AC-34. Given `/ai-providers`, then the admin first chooses Self-hosted or Cloud, then a service.
+- AC-35. Given a tenant admin on Self-hosted, then built-in services appear read-only with no URL, beside their own endpoints, which they can add, edit and delete.
+- AC-36. Given a new endpoint, then one form sets name, URL, auth, key and the services it serves, and it can test and list models.
+- AC-37. Given a registered model, then task and capabilities can be set per provider, with discovered values prefilled.
+- AC-38. Given Settings for a task, then a tenant admin can elect the tenant default model and provider per task.
+- AC-39. Given the agent model picker, then tenant self-hosted models are selectable and labelled.
+
+### Out of scope
+- Multiple SYSTEM rows per provider. The platform keeps its named engine rows.
+- Embeddings, rerank and vector on tenant endpoints.
+- mTLS, OAuth and custom auth headers. Modes on day 1 are `none` and `bearer`.
+- Non-OpenAI wire protocols, and sharing one endpoint across chosen tenants.
+- Per-request true CPU or GPU attribution, which the platform cannot measure (`enums.prisma:605-609`).
+- Automatic migration of `baseUrl` hijacks. See Q-4.
+
+### Assumptions
+- A-1. Per-tenant availability is a new `FEATURE_AVAILABILITY_SETTINGS` entry, default ON, platform-written, so a platform admin can switch a tenant off without a release.
+- A-2. Task defaults use three new `AI_TASK_KEYS`: `text.generation`, `stt.transcribe`, `tts.synthesize`. `AI_TASK_KEYS` holds no text or speech key today (retired by TASK-881).
+- A-3. STT streaming writes one attempt row per session and engine switch, not per window. Window failures are spans. Per-window rows would swamp the table.
+- A-4. Part of the plan touches apps owned by other work. If a parallel session is in those files, lanes rebase rather than overwrite.
+
+### Open questions (recommended answers given; asked in one batch)
+| # | Question | Recommendation |
+|---|---|---|
+| Q-1 | OD-9 means raw PHI goes to any public HTTPS URL a tenant admin types, including a third party's server. Add these guards, none of which change OD-9? (a) refuse known cloud vendor hosts, so a vendor can't be labelled local; (b) a plain notice on the form; (c) an audit event with the host on every URL change. | Yes to all three. I also suggest counsel sees this before the first customer endpoint carries real PHI; that doesn't block the build. |
+| Q-2 | How long are attempt rows kept? | Follow the existing audit retention setting. Not a new hardcoded figure. |
+| Q-3 | Is task default per the three keys in A-2 enough, or per lane (`text.live`, `text.finalize`)? | Three keys. Lanes can be added later without a migration. |
+| Q-4 | Who moves the `project-hope-vox` install (issue `#72`) off its `openai` `baseUrl` to a `vllm` row before Wave 0 reaches it? Its private address will be refused. | Its operator, with a note in the release. That install isn't in the deployment repo. |
+
+## Current State Evaluation
+
+Verified on `dev-2.3` (`f3daf9160`). Evidence is in the review paper §1, §4 and §8; the points that shape this plan:
+
+| Fact | Where | Consequence |
+|---|---|---|
+| Tenant `baseUrl` has no check on save or at call time | `upsert-ai-provider-connection.request.ts:107-110`, `ai-provider-connection.service.ts:565,581,1354` | Wave 0 |
+| A tested SSRF guard exists, used only by MCP | `common/egress/egress-guard.ts`, `apps/harness/.../tools/egress_guard.py`, `egress_transport.py`, `tests/fixtures/egress-vectors.json` | Reuse; add a `public_only` mode, because the allow-list mode would need every Azure host listed |
+| `isCloudByoProvider` means two things: "a tenant may hold it" and "it is a cloud vendor" | 20+ sites, for example `workflow-exposure/cloud-provider-guard.ts:42`, `text-agent-resolver.service.ts:285` | **Adding the new id to `CLOUD_BYO_PROVIDERS` would mislabel it as cloud.** Split the predicate |
+| Every tenant row is `cloud-byo` | `constants.ts:306`; `byo-model-declaration.ts:175` hardcodes `CLOUD` | New class `tenant-self-host`, checked first |
+| Locality follows `deploymentKind` | `provider-locality.ts:37-44`, `text/core/locality.py:52-59` | `SELF_HOSTED` on the model row gives OD-9 with no change to the rules. Do not add the id to `LOCAL_BY_DEFAULT_PROVIDERS` or `LOCAL_WITHOUT_ROW`: with no row, it stays cloud and fails safe |
+| `availability` is `NOT_APPLICABLE` only for `CLOUD` | `AiModelFactory.ts:101-102` | Extend, or tenant rows stay `UNKNOWN` forever: the inventory only reads SYSTEM (`model-inventory.service.ts:111-113`) |
+| Ledger is by funding, then by name | `vocabulary.ts:235-238` | Tenant rows are `BYOK` and `BYOK_NOTIONAL` already. Do not add the id to `SELF_HOSTED_PROVIDER_IDS` |
+| Keyless goes through a stand-in | `service.ts:952-962`, read side `:912`, `provider-credential-resolver.ts:99` | Extend `keyToStore` to `authMode: none`; read side unchanged |
+| Breaker, limiter, queue, semaphore keyed by provider name | `main.py:262-298`, `generate.py:507,552` | Key by connection for tenant rows |
+| SDK retries stack on `/generate` retries | `retry_handler.py:39`; no `max_retries` in `providers/`; SDK default 2 | Up to 12 calls per candidate. Turn SDK retries off |
+| `/generate` retries; streaming does not | `generate.py:770`, `routing/streaming.py:617` | Pre-first-token retry for streaming |
+| **`vllm_asr.py` sends `X-Service-Token` and `X-Tenant-Id` to `base_url`** | `streaming/vllm_asr.py:131-134` | **Do not reuse its header builder. A tenant endpoint would receive the platform's internal token** |
+| STT and TTS pods reach public 443 only | `base/stt.yaml:655-666`, `base/stt-worker.yaml`, `base/tts-v2.yaml:452` | Public HTTPS on 443 works. Other ports and private addresses need policy changes |
+| ASR credentials loop over `primary` and `fallback` only | `asr-agent-resolver.service.ts:597` | Must walk the whole chain; `fallback.chain` already exists on the wire (`stt/pipeline/spec.py:753-762`) |
+| Text chain is built up front, one candidate per request | `text-agent-resolver.service.ts:217-228`, `models/requests.py:90-93` | Tiers 2 and 3 are appended candidates |
+| Tier reads already exist | `resolveDefault(..., {noWiden})` and `{systemOnly}`, `ai-routing-policy.service.ts:202-208` | No new cascade |
+| OpenAI `Model` has only `id`, `created`, `object`, `owned_by`, `shutdown_date` | SDK `types/model.py` | Standard API can't report task or context; the admin confirms them |
+| vLLM docs list transcription but not `/v1/audio/speech` | [vLLM server docs](https://docs.vllm.ai/en/latest/serving/online_serving/) | TTS needs an engine that has it; tell the admin when it doesn't |
+| Attempts have no record | `AiActivityRun` lacks connection and TTFT, and is consultation-centred | New table, Wave 4 |
+
+**Rulings this plan amends.** `hope-owner-provider-rules`; TASK-890 OD-M (`text-agent-resolver.service.ts:230-235`) for tier 3, kept for content; TASK-932 R-12 (tenant read of platform engines); the "same funding tier" gate (`routing-gates.ts:91`, not on the text path today). `00-project-context.md` and the `constants.ts` comments must say so in the same change.
+
+## Implementation Plan
+
+### Frozen contract (lanes may not change this without the orchestrator)
+
+**C-1 Vocabulary (`constants.ts`).**
+- Provider id `openai-compatible`.
+- `TENANT_SELF_HOST_PROVIDERS = { llm, stt, tts: ['openai-compatible'] }`.
+- `mayTenantHold(service, provider)` = cloud BYO or tenant self-host. `isCloudByoProvider` keeps meaning "a cloud vendor".
+- Every existing call site is classified, one by one, into one of those two meanings.
+- `ProviderClass` gains `tenant-self-host`; `providerClassOf` checks it before `:306`.
+- SYSTEM cannot hold this provider.
+
+**C-2 Connection row.** Existing table, no DDL.
+- `baseUrl` is required and `https`, unless the host is on the tenant's allow-list.
+- `extraJson.authMode` is `none | bearer`, with `authMode` reserved against being overwritten by extras.
+- `none` stores the `not-needed` stand-in through `keyToStore`; the admin never sees it.
+- Allow-list: setting `inference.egress.allowedPrivateHosts`, `tenant` scope, `globalOnly`, `failMode: closed`, empty by default.
+
+**C-3 Model row.** `deploymentKind = SELF_HOSTED`, `sourceConnectionId` set, `libraryName = 'openai-compatible'`, `servedBy` = `text | stt | tts`, `availability = NOT_APPLICABLE`, and `_metadata.capabilities`:
+```ts
+{ contextLength?: number; supportsStreaming?: boolean;
+  structuredOutput?: 'none' | 'json_object' | 'json_schema';
+  voices?: string[]; audioFormats?: ('pcm'|'wav'|'mp3')[];
+  supportedGenerationParams?: string[]; }
+```
+
+**C-4 Wire.**
+- Text key `openai-compatible`; STT and TTS `connection_key` `openai-compatible:<slug>` (existing shape).
+- Each adapter sends only `Authorization: Bearer <key>`.
+- Guard applies when `funding == 'tenant'`, on every tenant row, including cloud vendors.
+- Limiter key: `connection_id` for a tenant row, provider name for SYSTEM, so platform behaviour is unchanged.
+- Metric labels stay `provider`, per the telemetry label rule.
+
+**C-5 Chain.** Candidate kinds `primary`, `fallback-agent` or `fallback-model`, `tenant-default`, `platform-default`.
+- Settings (`db-config`, tenant then SYSTEM): `inference.retry.maxRetries` = 3, `inference.retry.live.maxRetries` = 1, `inference.retry.totalBudgetMs`, `inference.retry.live.totalBudgetMs`. Values are confirmed in Wave 3 against real lane timings, not hardcoded.
+
+**C-6 Attempt row.** `AiInferenceAttempt`: ids and numbers only. `requestId`, `tier`, `candidateKind`, `attempt`, `service`, `operation`, `provider`, `connectionId`, `endpointHost`, `model`, `deployment`, `locality`, `fundingTier`, `startedAt`, `queueMs`, `ttftMs`, `totalMs`, `requestBytes`, `responseBytes`, `requestChars`, `responseChars`, `inputTokens`, `outputTokens`, `status`, `errorClass`, `httpStatus`, `cpuSeconds` + `cpuSource`, `gpuSeconds` + `gpuSource`, `memoryMb` + `memorySource`, `traceId`, `spanId`. Tenant-scoped and append-only, with no soft delete, as `AiUsageEvent` is.
+
+### Waves, lanes and file ownership
+
+Merge in this order. Each lane has its own worktree off `dev-2.3` and runs only the test files it creates or changes, RED then GREEN. The orchestrator merges and runs stage ③ once, after the last wave is merged. Nothing is pushed.
+
+| Wave | Lane | Owns | Rules | Tier |
+|---|---|---|---|---|
+| 0 | L-EGRESS | new `packages/py-egress`, harness re-export, `common/egress/*`, `provider-connection-probe.ts`, save check in `ai-provider-connection.service.ts`, `apps/text/.../providers/pool.py`, `tests/fixtures/egress-vectors.json` | 04, 06, 14 | opus |
+| 0 | L-INFRA (orchestrator, deployment repo) | `base/text.yaml` egress policy | 09 | opus |
+| 1 | L-PLANE | `ai-provider-connection/*` (`constants`, `provider-requirements`, `provider-extras`, `byo-model-declaration`, `service`, `resolver`, probe discovery), `AiModelFactory`, `ai-model/constants.ts`, every `isCloudByoProvider` call site, `usageLedger/vocabulary.ts` review, API docs and artifacts | 03, 04, 05 | opus |
+| 2 | L-TEXT | `apps/text/.../providers/openai_compatible.py`, `main.py`, `generate.py` and `routing/streaming.py` limiter keys, SDK `max_retries=0` in every adapter | 06 | opus |
+| 2 | L-STT | `apps/stt/.../models/openai_compatible_loader.py`, `streaming/openai_compatible_asr.py`, `processors/asr_engines.py`, `pipeline/dto.py` | 06, 08 | sonnet high |
+| 2 | L-TTS | `apps/tts/.../providers/openai_compatible.py`, `providers/base.py`, `routing/router.py`, `packages/types/src/tts-spec.ts`, `tests/contracts/resolved-tts-spec.fixture.json` | 06 | sonnet high |
+| 3 | L-CHAIN | `text-agent-resolver`, `tts-agent-resolver`, `asr-agent-resolver`, `build-resolved-asr-spec.ts`, `text-generation-spec.ts`, `ai-routing-policy/constants.ts`, seed election, settings descriptors, retry wiring in `generate.py` and `streaming.py`, harness `_text_fallback.py` | 04, 06 | opus high |
+| 4 | L-METER | `ai-inference-attempt.prisma`, migration, domain trio, service, `POST internal/inference-attempts`, `packages/py-obs` emitter, emit sites in text, stt, tts, nlp, guardrail, harness judge, allow-list test | 02, 03, 04, 05, 06 | opus |
+| 5 | L-CONSOLE | `features/ai-providers/**`, `features/agents/components/model-picker.tsx`, tenant read of built-ins in the controller | 07, 10, 11, 12, 13 | sonnet high |
+
+**Wave 0 stands alone and ships first (OD-17).** Details:
+- The Python guard moves to a shared package, because text, stt and tts all need it. Each service's `pythonpath` and worktree guard must list the new package (`14-multi-agent-worktrees.md` §4).
+- Text's transport covers both `TransportFamily` values in `pool.py`.
+- `hope-text`'s policy is written from a measured list of what it talks to today, because this repo has already been bitten by policies that fail silently (`base/stt.yaml` comments).
+
+**Wave 2, the traps.**
+- STT must not reuse `vllm_asr._headers` (AC-16).
+- STT sends only the standard fields: `file`, `model`, `language`, `prompt`, `response_format`, `temperature`.
+- TTS needs a new `CredentialPosture` so the BYOK lock test still covers every adapter. Output format is requested as declared on the model.
+
+**Wave 3, the rules.**
+- Tier 2 is `resolveDefault(tenant, key, { noWiden: true })`; tier 3 is `{ systemOnly: true }`.
+- A `TaskSelectionVetoedError` drops both.
+- Reuse `toTextCandidate(agent, model, kind, funding)`, so the agent stays and only the model changes (AC-21).
+- Each candidate carries its own locality stamp, so a cloud tier 3 is pseudonymized even after a local primary.
+- Delete the stale comment at `text-agent-resolver.service.ts:57-61`.
+
+### Test list (lowest layer that can prove it; each seen RED first)
+
+| AC | Test | Layer |
+|---|---|---|
+| 1-4 | Shared vector fixture; `public_only` mode; redirect refused; SYSTEM exempt | `egress-guard` unit + pytest with the same fixture |
+| 5 | Rendered policy check, then a live connect from the pod | `kustomize build` + cluster check |
+| 6-10 | `ai-provider-connection.self-host.task1150.test.ts` | unit |
+| 10 | Cross-tenant 404 | `tests/cross-tenant`, API e2e |
+| 11 | Probe discovery with and without `/models` | unit |
+| 12 | `buildByoModelProps` and factory; inventory ignores the row | unit |
+| 13, 16 | `test_openai_compatible_provider.py`: stream and sync, headers asserted | pytest |
+| 14, 16 | `test_openai_compatible_loader.py`, windows, headers asserted | pytest |
+| 15, 16 | `test_openai_compatible_tts.py`, resolved spec parity fixture, lock test | pytest + contract |
+| 17 | Locality pairs: tenant self-host local, cloud candidate redacted | vitest + pytest |
+| 18 | Two connections, one failing: the other's breaker stays closed | pytest |
+| 19 | Every adapter's client has `max_retries == 0` | pytest, iterating the registry |
+| 20-28 | Resolver chain order per service; budget; veto; autoSwitch; capability skip | vitest + pytest; one e2e per service with a stub endpoint |
+| 29-33 | Attempt row on success, retry and failure; no-content assertion; allow-list | pytest + vitest + `test_phi_safe_telemetry.py` |
+| 34-39 | Component tests per screen; `provider-meta.drift`; console e2e; axe; both themes | vitest + Playwright |
+
+### Test-impact map
+
+Found by grepping the changed symbols in test paths. Counts were not checked hit by hit, so each lane re-greps its own slice with `vitest related` before starting.
+
+| Wave | Tests and fixtures that change | Why |
+|---|---|---|
+| 0 | `common/egress/__tests__/egress-guard.test.ts`, `apps/harness/.../test_egress_guard.py`, `tests/fixtures/egress-vectors.json`, `provider-connection-probe.test.ts` | New `public_only` mode; probe no longer literal-only. MCP's allow-list mode must stay byte-identical |
+| 0 | Any test saving a tenant row with a private `baseUrl`, for example `ai-provider-connection.multiplicity.task958.test.ts`, `provider-credential-resolver.test.ts` | Fixtures must use a public host |
+| 1 | `provider-class.task890.test.ts`, `provider-class.task1021.test.ts`, `ai-provider-connection.service-discriminator.test.ts`, `ai-provider-connection.resolve-credential.test.ts`, `ai-provider-connection.integration-services.test.ts`, `ai-provider-connection.embeddings-platform-lock.task991.test.ts` | New class and predicate. Add to these; existing cloud answers must not change |
+| 1 | `provider-meta.drift.test.ts`, `provider-services.drift.test.ts` | Console mirrors of the lists |
+| 1 | `tests/contracts/ai-model-providers.contract.test.ts`, `provider-connection-services.contract.test.ts`, `cloud-asr-provider-identity.contract.test.ts`, `seed/__tests__/ai-model-registry-seed.test.ts` | Vocabulary copies; the identity contract should stay as it is |
+| 1 | `ai-model/dto/__tests__/cloud-model-registration.bug099.test.ts`, `apps/api/src/modules/speech/__tests__/tts-provider-classification.test.ts` | `CLOUD` still holds for cloud rows; add the self-host case |
+| 1 | `apps/api/tests/e2e/task-958-provider-connections.spec.ts`, `task-932-providers.spec.ts`, `ai-provider-connections-cross-tenant.spec.ts` | A tenant `openai-compatible` write was a 403; platform engines read as 404 (AC-35 changes the second) |
+| 2 | `test_wired_circuit_breaker.py`, `test_task1066_context_overflow_breaker.py`, `test_concurrency_semaphore.py`, `test_resizable_semaphore.py`, `test_task1066_live_lane_borrow.py` | Limiter key. SYSTEM rows keep the name key, so most should pass; add the tenant case |
+| 2 | `test_retry_and_timeout.py` | SDK retries off. `test_external_guardrail_*` also mention `max_retries`, but that is a different client; check, and leave alone if so |
+| 2 | `test_task1035_locality_and_pseudonymizer.py`, `provider-locality.test.ts` | Add `openai-compatible` cases; rules unchanged |
+| 2 | `tests/contracts/resolved-tts-spec.fixture.json`, `apps/tts/.../tests/unit/test_task958_*`, `test_task799_byok_credentials.py`, `tts-spec.test.ts`, `apps/stt/tests/unit/test_resolved_spec_parity.py`, `streaming/test_session_from_spec.py` | New posture, new STT engine, wire fields |
+| 3 | `text-agent-resolver.service.test.ts`, `agent-resolver.service.test.ts`, `tts-agent-resolver.service.test.ts`, `binding.task958.test.ts`, `asr-agent-resolver.task1021.test.ts` | Chain order. TASK-890 OD-M tests that assert no platform candidate are **updated with this ticket as the reason**: behaviour is changing on owner instruction |
+| 3 | `ai-provider-connection.platform-default-gate.test.ts`, `.platform-default.test.ts`, `.platform-defaults.task954.test.ts` | Should stay green; the gate is reused |
+| 4 | `apps/text/.../test_phi_safe_telemetry.py` | Attribute allow-list grows |
+| 5 | `features/ai-providers/components/__tests__/*`, `features/agents` model picker tests, `tests/e2e/task-932-ai-providers.spec.ts`, `task-958-providers.spec.ts`, `ai-services.spec.ts` | New top-level type choice; tenant sees built-ins |
+
+**Vocabulary copies a new id touches.** `ai-provider-connection/constants.ts`, `ai-model/constants.ts` (`AI_MODEL_PROVIDERS`, `AI_MODEL_LIBRARIES`), seed `ai-models/shared.ts`, `admin-console/.../ai-providers/api/types.ts`, `.../provider-meta.ts`, `.../ai-models/components/model-meta.ts`, `usageLedger/vocabulary.ts` (known providers only), `apps/text/.../main.py`. **Deliberately not added:** `SELF_HOSTED_PROVIDER_IDS`, `ENGINE_SERVED_PROVIDERS`, and its mirrors in `text/core/locality.py`, `harness/core/llm_egress.py` and `guardrail/core/tenant_config.py`.
+
+Not yet checked: `apps/vllm` tests, and TTS and STT tests beyond those named.
+
+### Stage ③ gates required by the risk flags
+- `pnpm turbo run build lint typecheck test --filter=...[<base commit>]` once, after the last wave.
+- `pnpm stt:test`, `text:test`, `tts:test`, `harness:test`; plus `nlp` and `guardrail` for Wave 4.
+- DB schema: migration on a shadow DB, empty drift diff, `gen:*:check` (`02-database-prisma.md`).
+- API routes: `pnpm api:route-manifest`, `api:openapi`, `api:portal`, `--filter @arcaai/vox-node gen:admin`, their checks, `task-776-route-authz-matrix.spec.ts`, and `test:e2e` for `ai-provider-connections*`, `task-932-providers`, `task-958-provider-connections`, `task-1019-provider-probe-tier`, `admin-providers`.
+- Harness vocabulary: replay-compat tests, if `_text_fallback.py` or a workflow changes.
+- UI: `13-nextjs-apps.md` quality gates.
+- Cluster: end-to-end per service against a real external endpoint. No model load without separate owner approval.
+
+### Sizing
+My estimate, for one engineer including gates: Wave 0, 1 week. Wave 1, 2 weeks. Wave 2, 3 weeks (TTS is new). Wave 3, 2 weeks. Wave 4, 2-3 weeks. Wave 5, 2 weeks. About 12 weeks in sequence, fewer with parallel lanes. Moving LLM, STT and TTS to day 1 adds about 3 weeks over an LLM-first release.
+
+## Implementation Summary
+
+Not started.
+
+## Change History
+
+- 2026-11-04: Ticket created from issue #100 and owner decisions. Plan written.
+- 2026-11-04: Plan approved by Tap Huynh, Q-1 to Q-4 as recommended. Lanes started.
