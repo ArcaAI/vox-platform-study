@@ -2,7 +2,10 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  activateRoutingPolicy,
+  createRoutingPolicy,
   deleteProviderConnection,
+  electRoutingDefault,
   getDeclaredModelUsage,
   getInferenceReadiness,
   getPlatformDefaults,
@@ -15,7 +18,13 @@ import {
   testProviderConnection,
 } from './client';
 import { providerConnectionKeys } from './keys';
-import type { DeclareConnectionModelsRequest, ProviderService, TestProviderConnectionRequest, UpsertProviderConnectionRequest } from './types';
+import type {
+  DeclareConnectionModelsRequest,
+  ProviderService,
+  RoutingBinding,
+  TestProviderConnectionRequest,
+  UpsertProviderConnectionRequest,
+} from './types';
 
 export function useProviderConnection(service: ProviderService, slug: string, tenantId?: string, enabled = true) {
   return useQuery({
@@ -199,5 +208,66 @@ export function useDeclaredModelUsage(modelId: string | null) {
     retry: false,
     staleTime: 0,
     gcTime: 0,
+  });
+}
+
+/**
+ * TASK-1150 AC-38 — make `modelId` on `providerConnectionId` the tenant's default for `taskKey`.
+ *
+ * Reuses a configuration that already binds the same model and connection, so electing twice does
+ * not pile up drafts. A step that fails names itself (`step`) so the panel can say what was and was
+ * not done — the first two steps leave a configuration behind even when the election fails.
+ */
+export class ElectDefaultError extends Error {
+  constructor(
+    readonly step: 'create' | 'activate' | 'elect',
+    readonly cause: Error,
+  ) {
+    super(cause.message);
+    this.name = 'ElectDefaultError';
+  }
+}
+
+export function useElectTaskDefault() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      tenantId,
+      taskKey,
+      displayName,
+      providerConnectionId,
+      modelId,
+      existing,
+    }: {
+      tenantId: string;
+      taskKey: string;
+      displayName: string;
+      providerConnectionId: string;
+      modelId: string;
+      existing: RoutingBinding | undefined;
+    }): Promise<RoutingBinding> => {
+      const asError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)));
+      let row = existing;
+      if (!row) {
+        try {
+          row = await createRoutingPolicy({ taskKey, displayName, providerConnectionId, modelId, enabled: true }, tenantId);
+        } catch (error) {
+          throw new ElectDefaultError('create', asError(error));
+        }
+      }
+      if (row.status !== 'ACTIVE') {
+        try {
+          row = await activateRoutingPolicy(row.id, row.version ?? 1, tenantId);
+        } catch (error) {
+          throw new ElectDefaultError('activate', asError(error));
+        }
+      }
+      try {
+        return await electRoutingDefault(row.id, row.version ?? 1, tenantId);
+      } catch (error) {
+        throw new ElectDefaultError('elect', asError(error));
+      }
+    },
+    onSettled: (_data, _error, variables) => queryClient.invalidateQueries({ queryKey: providerConnectionKeys.bindings(variables.tenantId) }),
   });
 }

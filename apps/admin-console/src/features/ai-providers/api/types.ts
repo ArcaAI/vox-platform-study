@@ -470,4 +470,28 @@ export interface RoutingBinding {
    * `/guardrails/control`, so this screen lists it read-only with a deep link. Absent on older gateways.
    */
   managedBy?: 'guardrail-control' | null;
+  /** OCC counter — the `If-Match` token of `activate` and `default`. Absent on a gateway that predates TASK-1150. */
+  version?: number;
+}
+
+/**
+ * TASK-1150 AC-38 — the three tasks a tenant admin elects a default model and provider for, and the
+ * connection service each is served by. The keys are the gateway's (`AI_TASK_KEYS`); the order is the
+ * order the panel lists them.
+ */
+export const SELF_HOST_TASKS = [
+  { taskKey: 'text.generation', service: 'llm', label: 'Text generation' },
+  { taskKey: 'stt.transcribe', service: 'stt', label: 'Speech-to-text' },
+  { taskKey: 'tts.synthesize', service: 'tts', label: 'Text-to-speech' },
+] as const satisfies readonly { taskKey: string; service: ProviderService; label: string }[];
+
+export type SelfHostTaskKey = (typeof SELF_HOST_TASKS)[number]['taskKey'];
+
+/** `POST admin/routing-policies` — the subset the task-default panel authors. */
+export interface CreateRoutingPolicyRequest {
+  taskKey: string;
+  displayName?: string;
+  providerConnectionId: string;
+  modelId: string;
+  enabled?: boolean;
 }

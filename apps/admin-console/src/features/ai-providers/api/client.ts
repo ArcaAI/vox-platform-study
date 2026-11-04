@@ -14,6 +14,7 @@
 import { getJson, getWithEtag, postJson, request, versionFromEtag } from '@/shared/api';
 import type { WithEtag } from '@/shared/api';
 import type {
+  CreateRoutingPolicyRequest,
   DeclareConnectionModelsRequest,
   InferenceReadinessSnapshot,
   PlatformDefaults,
@@ -162,4 +163,35 @@ export interface DeclaredModelReferrer {
 
 export function getDeclaredModelUsage(modelId: string): Promise<{ referrers: DeclaredModelReferrer[] }> {
   return getJson(`admin/ai-models/${encodeURIComponent(modelId)}/usage`);
+}
+
+/**
+ * TASK-1150 AC-38 — author, activate and elect a tenant's default for one task.
+ *
+ * The gateway splits this in three on purpose: a new configuration is always a DRAFT, promoting it
+ * is its own audited transition, and electing the default has to unset the incumbent in one
+ * transaction. Each step carries the version the previous one returned as `If-Match`. The routing
+ * plane is SUPER_ADMIN-only today, so a tenant admin gets a 403 on the first call.
+ */
+export async function createRoutingPolicy(body: CreateRoutingPolicyRequest, tenantId: string): Promise<RoutingBinding> {
+  const { data } = await request<RoutingBinding>('admin/routing-policies', { method: 'POST', body, params: { tenantId } });
+  return data;
+}
+
+export async function activateRoutingPolicy(id: string, version: number, tenantId: string): Promise<RoutingBinding> {
+  const { data } = await request<RoutingBinding>(`admin/routing-policies/${encodeURIComponent(id)}/activate`, {
+    method: 'POST',
+    etag: `"${version}"`,
+    params: { tenantId },
+  });
+  return data;
+}
+
+export async function electRoutingDefault(id: string, version: number, tenantId: string): Promise<RoutingBinding> {
+  const { data } = await request<RoutingBinding>(`admin/routing-policies/${encodeURIComponent(id)}/default`, {
+    method: 'POST',
+    etag: `"${version}"`,
+    params: { tenantId },
+  });
+  return data;
 }
