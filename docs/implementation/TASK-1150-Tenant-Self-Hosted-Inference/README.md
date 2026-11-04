@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress (plan approved 2026-11-04) |
+| Status | Review (merged locally on `dev-2.3`, not pushed; owner decides push and closure) |
 | Type | feature |
 | Tier | Major. Risk flags: tenancy, PHI, DB schema, public API, config cascade, infra |
 | Source | https://github.com/ArcaAI/project-hope/issues/100 |
@@ -271,9 +271,73 @@ My estimate, for one engineer including gates: Wave 0, 1 week. Wave 1, 2 weeks. 
 
 ## Implementation Summary
 
-Not started.
+All waves are merged into `dev-2.3` locally. **Nothing is pushed or deployed.** The deployment repo work (egress policy for `hope-text`, Collector allow-list) is on branch `task-1150-text-egress`, worktree `../hope-v2-deployment-task-1150`, not merged.
+
+**What shipped.** `openai-compatible` provider for LLM, STT, TTS. Public-HTTPS egress guard on save and at call time. Self-hosted = `local`. Selected model, agent fallback, tenant default, platform default, with retries and budgets. Per-connection limiters. SDK retries off. `AiInferenceAttempt` rows from every inference service. Self-hosted and Cloud console.
+
+**Deviations from the plan**
+- `hope_runtime_models.egress` instead of a new Python package.
+- Retry settings are `global-kv`: the registry's `db-config` lane has no tenant cascade.
+- `apps/guardrail` and `apps/vllm` write no attempt rows: guardrail runs no model of its own, and vLLM is counted by STT.
+- A cloned tenant agent on a platform engine is now funded by the platform, so its ledger rows stop reading `BYOK`. Cloud rows are unchanged.
+
+**Review.** Independent security and correctness reviews ran on the merged work. Fixed: PHI reaching a tenant's default endpoint instead of the bound one (5 lanes plus the text proxy and durable harness), Sarvam batch and Qdrant egress, harness judge identity, `traceparent` leak, engine cache keys, vendor host matching, plan tier on elections, STT refusing every tenant-declared row (`CLOUD_API`).
+
+### Gate evidence (stage ③)
+
+```
+turbo typecheck                       19 successful, 19 total (after fixes)
+turbo build                           18 successful, 18 total
+vitest: api 5935, applications 24099, database 2732, domains 2278, admin-console 6641,
+        vox 3620, vox-node 995, types 326, utils 169. First run: 9 failed, all outdated
+        expectations (route counts, a mock, seed list, provider list); re-run green.
+tests/contracts + tests/cross-tenant  Test Files 39 passed; Tests 633 passed
+pytest: harness 5617+3, stt 4797+4, text 2751+2, tts 651, nlp 1283, guardrail 1224.
+        The 9 first-run failures were outdated expectations or test doubles; re-run green.
+ruff: clean. eslint: 0 errors. Migration: shadow DB, drift diff empty.
+api:openapi:check, api:portal:check, gen:admin:check: no drift
+API e2e: 82 + 84 run, 0 failed after pinning the route inventory (13 skipped)
+Console e2e: task-1150 6 passed. Others below.
+```
+
+Replay: `workflows.py` is unchanged and the harness suite's replay tests passed.
+
+### Live check (stub endpoint, no model loaded)
+
+On the isolated test stack, against an OpenAI-wire stub on a platform-approved private host:
+```
+private http before allow-list   400 Host '192.168.68.109' must use https.
+Test connection                  ok, discoveredModels [stub-good, stub-bad]
+Catalogue                        providerClass tenant-self-host, usable
+text sync / stream               200 "stub says hello"
+stub-bad                         502 after 4 calls in 7.4s (3 retries, no SDK stacking)
+Forbidden headers at endpoint    none (no X-Service-Token, X-Tenant-Id, traceparent, org ids)
+Raw PHI at endpoint              yes, as OD-9 directs
+Attempt rows via admin route     6 rows, tier/attempt/locality local/funding tenant/host/500, no PHI
+```
+
+### NOT RUN, and why
+- **Full gateway path to a served answer, and the tier walk end to end.** Publishing an agent and invoking through the gateway both need real guardrail screening, which needs NLP and a judge model. Owner rule: no model load without approval. An allow-only guardrail stand-in did not clear the gateway invocation (503 `GUARDRAIL_UNAVAILABLE`, cause not found). Covered by unit tests and the correctness review only.
+- **STT and TTS against a live server.** Both services need weights at boot or on first use. Wire shape and headers are proven with mock transports only.
+- **Cluster.** Nothing is pushed.
+- **Console:** two themes via axe in e2e, one light-mode screenshot by hand. No manual keyboard or 200%-zoom pass.
+
+### Known failures not caused by this ticket
+- `apps/admin-console/tests/e2e/ai-services.spec.ts`: 2 failures. No file of that feature changed in this range.
+- `task-958-providers.spec.ts:445`: axe `label-content-name-mismatch` on `Test the <vendor> connection` and `Save the <vendor> model list`. Those labels predate this ticket.
+- `pnpm test:db:seed` silently seeds nothing without `RUN_SEED=all`, then fails on the media seed.
+
+### Open
+- Note-plan lanes keep the same-model filter (`note_plan/fallback.py:150`): tiers 2 and 3 on another model never serve a note-plan call. Needs an owner ruling.
+- Text attempt rows report CPU and GPU as `unavailable` even for platform engines, since text doesn't know the device. The ledger still has occupancy.
+- An engine returning no `usage` records 0 tokens: `apps/text` has no estimate path.
+- Live STT: a spent budget doesn't block the single engine switch. Foundry, Azure SDK, realtime sockets and the Sarvam job API keep their own retry behaviour. Azure Speech can't take a guarded transport (region is validated instead).
+- A Qdrant DNS change after the check can't be pinned: the client takes no transport.
+- A later plan downgrade doesn't invalidate an elected default.
+- `#72` install must move off its `openai` `baseUrl` before this ships (Q-4).
 
 ## Change History
 
 - 2026-11-04: Ticket created from issue #100 and owner decisions. Plan written.
 - 2026-11-04: Plan approved by Tap Huynh, Q-1 to Q-4 as recommended. Lanes started.
+- 2026-11-04: All waves and review fixes merged locally, stage ③ run, status Review. Not pushed.
