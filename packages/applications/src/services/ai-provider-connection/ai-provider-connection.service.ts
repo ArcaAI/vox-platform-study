@@ -26,6 +26,7 @@ import {
   TenantStorageConfigRepository,
 } from '@arcaai/domains';
 import { BaseService } from '../../common';
+import { EgressPolicyService } from '../../common/egress';
 import { isSuperAdmin } from '../../common/tenant-guards';
 import { IActiveUserContext } from '../../interfaces';
 import { SecretsService } from '../baseServices/_meta/secrets/SecretsService';
@@ -165,6 +166,9 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     // pre-ticket behaviour), never a substituted empty credential.
     @Optional() private readonly storageConfigRepository?: TenantStorageConfigRepository,
     @Optional() @Inject(IAppSettingsService) private readonly appSettingsService?: IAppSettingsService,
+    // TASK-1150 — the save-time check on a tenant's `baseUrl`. `@Optional()` and TRAILING like the
+    // others, and an ABSENT policy refuses the write rather than leaving it unchecked.
+    @Optional() @Inject(EgressPolicyService) private readonly egressPolicy?: EgressPolicyService,
   ) {
     super(eventEmitter, clsService, ResourceType.AiProviderConnection);
   }
@@ -504,6 +508,8 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     const currentDefault = await this.connectionRepository.findDefaultByTenantServiceProvider(service, provider, scopedTenantId, tx);
     const willBeDefault = this.resolveDefaultIntent(dto, existing, currentDefault);
     this.assertMultiplicityAllowed(service, slug, provider, scopedTenantId, willBeDefault);
+    // Here, before the create/revive/update split, so all three are covered by one check.
+    await this.assertEndpointAllowed(dto.baseUrl, scopedTenantId);
 
     if (!existing) {
       if (ev !== undefined && ev !== 0) {
@@ -1938,6 +1944,23 @@ export class AiProviderConnectionService extends BaseService implements IProvide
         provider,
       });
     }
+  }
+
+  /**
+   * TASK-1150 AC-1, AC-4 — a tenant's submitted `baseUrl` must be a public endpoint, whatever the
+   * service or provider, enabled or not. A SYSTEM row is exempt: platform engines are in-cluster.
+   *
+   * Reads what is being WRITTEN, not what is stored. An edit that does not submit a `baseUrl`
+   * writes none, so a legacy row can still rotate its key; `apps/text` refuses that row at call
+   * time. A refusal is a 400 naming the host, never the URL, which can carry a token.
+   */
+  private async assertEndpointAllowed(baseUrl: string | null | undefined, scopedTenantId: string): Promise<void> {
+    const submitted = baseUrl?.trim();
+    if (!submitted || scopedTenantId === SYSTEM_TENANT_ID) return;
+    if (!this.egressPolicy) {
+      throw new ServiceUnavailableException('The endpoint could not be checked against the platform egress policy, so it was not saved.');
+    }
+    await this.egressPolicy.assertPublicEndpointAllowed(submitted, { tenantId: scopedTenantId, actorUserId: this.requestUser?.id ?? null });
   }
 
   /**

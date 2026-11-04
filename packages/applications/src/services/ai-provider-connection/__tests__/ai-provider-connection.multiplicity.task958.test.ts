@@ -135,7 +135,20 @@ function makeService(opts: { rows?: AiProviderConnectionEntity[]; roles?: string
     isFeatureEnabled: vi.fn(async () => true),
     assertQuantityQuota: vi.fn(opts.quota ?? (async () => undefined)),
   };
-  const svc = new AiProviderConnectionService(repo as any, db as any, emitter as any, cls as any, secrets as any, entitlements as any);
+  const svc = new AiProviderConnectionService(
+    repo as any,
+    db as any,
+    emitter as any,
+    cls as any,
+    secrets as any,
+    entitlements as any,
+    undefined,
+    undefined,
+    undefined,
+    // TASK-1150 — a tenant write with a `baseUrl` needs the policy, or it fails closed. The
+    // verdict is not this suite's subject, and the real one would perform DNS.
+    { assertPublicEndpointAllowed: vi.fn(async () => undefined) } as any,
+  );
   return { svc, repo, emitter, db, entitlements };
 }
 

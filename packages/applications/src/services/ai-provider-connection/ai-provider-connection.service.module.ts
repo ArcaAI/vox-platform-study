@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { CoreDatabaseModule } from '@arcaai/domains';
+import { EgressPolicyService } from '../../common/egress';
 import { CommonServiceModule } from '../baseServices/common.service.module';
 import { EntitlementsServiceModule } from '../entitlements/entitlements.service.module';
 import { IProviderConnectionService } from './IProviderConnectionService';
@@ -18,6 +19,9 @@ import { ProviderConnectionProbe } from './provider-connection-probe';
   // (fail-closed), which is correct but silently disables the cascade.
   imports: [CommonServiceModule, CoreDatabaseModule, EntitlementsServiceModule],
   providers: [
+    // TASK-1150 — the save-time check on a tenant `baseUrl`. Its `IAppSettingsService` comes from
+    // CommonServiceModule. An absent policy refuses every tenant endpoint, so it is provided here.
+    EgressPolicyService,
     AiProviderConnectionService,
     {
       provide: IProviderConnectionService,

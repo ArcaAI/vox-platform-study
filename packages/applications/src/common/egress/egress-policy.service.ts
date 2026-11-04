@@ -45,6 +45,17 @@ export interface EgressCheckContext {
   actorUserId?: string | null;
 }
 
+export interface PublicEndpointOptions {
+  /** Platform-approved exact hostnames that may resolve to RFC 1918, and may use http. */
+  allowedPrivateHosts?: readonly string[] | null;
+}
+
+/** Every A/AAAA answer for `hostname`. `verbatim` keeps the resolver's own ordering. */
+export async function resolveHostAddresses(hostname: string): Promise<string[]> {
+  const records = await lookup(hostname, { all: true, verbatim: true });
+  return records.map((record) => record.address);
+}
+
 @Injectable()
 export class EgressPolicyService {
   private readonly logger = new Logger(EgressPolicyService.name);
@@ -77,6 +88,29 @@ export class EgressPolicyService {
   }
 
   /**
+   * TASK-1150 — throw unless `rawUrl` may be a tenant's model endpoint: `public_only`, so no
+   * allow-list is read. Like `assertUrlAllowed` this is the write-time half and discards the
+   * resolved addresses; the call-time half is `hope_runtime_models.egress_transport`.
+   */
+  async assertPublicEndpointAllowed(rawUrl: string, context: EgressCheckContext = {}, options: PublicEndpointOptions = {}): Promise<void> {
+    const decision = await evaluateEgress(rawUrl, null, (hostname) => this.resolveHost(hostname), {
+      mode: 'public_only',
+      allowedPrivateHosts: options.allowedPrivateHosts,
+    });
+    if (decision.allowed) return;
+
+    // Attributable, but never the URL: an endpoint URL can carry a token in its query string.
+    this.logger.warn('provider.egress.rejected', {
+      tenantId: context.tenantId ?? null,
+      actorUserId: context.actorUserId ?? null,
+      host: decision.host,
+      reason: decision.reason,
+    });
+
+    throw new ArgumentInvalidException(decision.detail ?? 'The URL is not permitted by the platform egress policy.');
+  }
+
+  /**
    * The stored allow-list, or `null` for "unresolved" — which the guard denies on.
    *
    * `getValueFromCache` is the PLATFORM (SYSTEM-tier) accessor, which is the correct and
@@ -93,9 +127,7 @@ export class EgressPolicyService {
     }
   }
 
-  /** Every A/AAAA answer for `hostname`. `verbatim` keeps the resolver's own ordering. */
   private async resolveHost(hostname: string): Promise<string[]> {
-    const records = await lookup(hostname, { all: true, verbatim: true });
-    return records.map((record) => record.address);
+    return resolveHostAddresses(hostname);
   }
 }
