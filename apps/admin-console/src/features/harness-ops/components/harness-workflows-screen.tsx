@@ -165,7 +165,7 @@ function WorkflowsBody() {
         />
       }
       toolbar={
-        <FilterBar shown={rows.length} total={items.length}>
+        <FilterBar collapsible activeCount={[search, state, type].filter(Boolean).length} shown={rows.length} total={items.length}>
           <FilterSearch
             label="Search workflow id"
             placeholder={'Search workflow id\u2026'}
