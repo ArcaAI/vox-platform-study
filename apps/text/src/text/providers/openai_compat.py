@@ -191,7 +191,8 @@ class OpenAICompatProvider:
                         )
                     ),
                 ),
-                guarded=guarded,
+                # `_client_for` refuses a row with no `base_url`, so a tenant row is always guarded here.
+                tenant_funded=guarded,
             ),
         )
 

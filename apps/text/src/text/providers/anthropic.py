@@ -39,8 +39,8 @@ from text.models.usage import anthropic_usage_dict
 from text.providers.base import CredentialPosture, require_model
 from text.providers.clients import CLIENT_CACHE, client_key
 from text.providers.pool import (
+    connection_client_key_url,
     egress_refusals,
-    guarded_client_key_url,
     guarded_http_client,
     is_guarded_connection,
     pooled_http_client,
@@ -133,11 +133,7 @@ class AnthropicProvider:
         guarded = is_guarded_connection(override)
         key = client_key(
             _PROVIDER_NAME,
-            (
-                guarded_client_key_url(override.base_url, override.allowed_private_hosts)
-                if guarded
-                else override.base_url
-            ),
+            connection_client_key_url(override),
             secret,
         )
         try:
@@ -159,7 +155,7 @@ class AnthropicProvider:
                             else pooled_http_client(_PROVIDER_NAME, timeout_s=self._timeout_s)
                         ),
                     ),
-                    guarded=guarded,
+                    tenant_funded=override.funding == "tenant",
                 ),
             )
         except Exception as exc:  # noqa: BLE001 — never leak the key

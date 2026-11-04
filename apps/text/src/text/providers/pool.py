@@ -724,15 +724,29 @@ def guarded_client_key_url(
     return f"{(endpoint or '').strip()}|egress-guarded|{approved}"
 
 
+def connection_client_key_url(connection: ProviderOverride) -> str | None:
+    """The endpoint part of `client_key` for an adapter whose row may have no `base_url`.
+
+    A tenant row and a platform row with one key are different clients even at the vendor's own
+    URL: only the platform's carries the platform's identity (`without_platform_identity`).
+    """
+    if is_guarded_connection(connection):
+        return guarded_client_key_url(connection.base_url, connection.allowed_private_hosts)
+    if connection.funding == "tenant":
+        return f"{(connection.base_url or '').strip()}|tenant-funded"
+    return connection.base_url
+
+
 #: Client attributes the SDKs fill from the process environment and then send on every call:
 #: `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID` and `AZURE_OPENAI_AD_TOKEN`.
 _ENV_IDENTITY_ATTRIBUTES = ("organization", "project", "_azure_ad_token")
 
 
-def without_platform_identity(client: _T, *, guarded: bool) -> _T:
-    """`client`, with nothing the SDK took from the platform's environment if `guarded` (AC-16).
+def without_platform_identity(client: _T, *, tenant_funded: bool) -> _T:
+    """`client`, with nothing the SDK took from the platform's environment if `tenant_funded`.
 
-    The env values describe the platform's account, so a tenant's endpoint must never receive them.
+    AC-16. The env values describe the platform's account, so they must never travel with a
+    tenant's key, whether to an endpoint the tenant chose or to the vendor's own URL.
     They are removed after construction because the constructors cannot be told to skip the env:
     `None` means "read it", and an empty AD token would still replace the tenant's key.
     `_custom_headers` holds only `*_CUSTOM_HEADERS` here, since no adapter passes its own, and can
@@ -741,7 +755,7 @@ def without_platform_identity(client: _T, *, guarded: bool) -> _T:
 
     Mutating a just-built client is safe: this runs inside its cache factory, before anyone has it.
     """
-    if guarded:
+    if tenant_funded:
         client._custom_headers = {}  # type: ignore[attr-defined]
         for name in _ENV_IDENTITY_ATTRIBUTES:
             if hasattr(client, name):
