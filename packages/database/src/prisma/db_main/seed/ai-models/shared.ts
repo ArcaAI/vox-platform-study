@@ -141,6 +141,8 @@ export const AI_MODEL_LIBRARIES = [
   'bedrock',
   'anthropic',
   'vertex',
+  // TASK-1150 — a tenant's own OpenAI-compatible service. Tenant rows only; seeded nowhere.
+  'openai-compatible',
 ] as const;
 
 export type AiModelLibrary = (typeof AI_MODEL_LIBRARIES)[number];
@@ -212,6 +214,8 @@ export const AI_MODEL_PROVIDERS = [
   // provider values, no Prisma enum migration (the column is a plain string).
   'vllm',
   'llama-cpp',
+  // TASK-1150 — a tenant's own OpenAI-compatible service. Tenant rows only; seeded nowhere.
+  'openai-compatible',
 ] as const;
 
 export type AiModelProvider = (typeof AI_MODEL_PROVIDERS)[number];

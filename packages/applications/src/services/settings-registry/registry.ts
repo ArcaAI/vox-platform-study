@@ -36,6 +36,7 @@ import { LM_STUDIO_SERVING_SETTINGS } from './descriptors/lmstudio-serving.descr
 import { MODEL_RESIDENCY_SETTINGS } from './descriptors/model-residency.descriptors';
 import { TEXT_REASONING_SETTINGS } from './descriptors/text-reasoning.descriptors';
 import { MCP_EGRESS_SETTINGS } from './descriptors/mcp-egress.descriptors';
+import { INFERENCE_EGRESS_SETTINGS } from './descriptors/inference-egress.descriptors';
 import { METERING_COMPUTE_SETTINGS } from './descriptors/metering-compute.descriptors';
 import { METERING_STORAGE_SETTINGS } from './descriptors/metering-storage.descriptors';
 import { METERING_SETTINGS } from './descriptors/metering.descriptors';
@@ -244,6 +245,8 @@ export const HOPE_SETTINGS_REGISTRY: SettingsRegistry = new SettingsRegistry().r
   // Sits beside the credential policy for the same reason: it is a floor the
   // PLATFORM owes every tenant, against a party that is now the tenant itself.
   ...MCP_EGRESS_SETTINGS,
+  // TASK-1150 — the per-tenant private-endpoint allow-list for tenant self-hosted inference.
+  ...INFERENCE_EGRESS_SETTINGS,
 
   // ── Configuration-tier compliance ────────────────────────────────────────
   // The two consultation-pipeline `@OnEvent(ContextAdded)` kill-switches,

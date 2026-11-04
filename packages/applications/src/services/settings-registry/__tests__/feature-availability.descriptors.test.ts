@@ -25,6 +25,7 @@ import {
   LIVE_DOC_GROUNDEDNESS_ENABLED_KEY,
   LOCAL_RAW_CAPTURE_ENABLED_KEY,
   MODEL_REGISTRY_TENANT_MANAGEMENT_ENABLED_KEY,
+  TENANT_SELF_HOSTED_INFERENCE_ENABLED_KEY,
   REGISTRATION_SELF_SIGNUP_ENABLED_KEY,
   TENANT_IDP_GOOGLE_DIRECTORY_ENABLED_KEY,
   TENANT_IDP_MS_GRAPH_ENABLED_KEY,
@@ -70,6 +71,8 @@ describe('Feature Availability category', () => {
         TENANT_IDP_MS_GRAPH_ENABLED_KEY,
         // TASK-1023 OD-2 — tenant model-registry management; recorded, grants nothing yet.
         MODEL_REGISTRY_TENANT_MANAGEMENT_ENABLED_KEY,
+        // TASK-1150 A-1 — ships ON; a platform admin withdraws it per tenant.
+        TENANT_SELF_HOSTED_INFERENCE_ENABLED_KEY,
       ].sort(),
     );
   });

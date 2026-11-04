@@ -141,6 +141,9 @@ export const KNOWN_PROVIDERS = [
   'vllm',
   'llama-cpp',
   'built-in',
+  // TASK-1150 — a tenant's own OpenAI-compatible service. Known, and deliberately NOT in
+  // `SELF_HOSTED_PROVIDER_IDS`: a tenant row is `BYOK` + `BYOK_NOTIONAL` by funding.
+  'openai-compatible',
   // TASK-957 F-9 — TASK-952/E minted `tei-embed` as the platform embeddings
   // tier's own provider id and registered it in NEITHER this list nor
   // `SELF_HOSTED_PROVIDER_IDS`. Nothing was wrong yet only because the embed
