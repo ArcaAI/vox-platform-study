@@ -52,7 +52,8 @@ describe('SYSTEM routing-election seed', () => {
     // guardrail safety/groundedness, harness judge, diagnosis.
     // the safety plane split in two: moderation is a
     // multi-task TEXT classifier, PII spans are TOKEN classification.
-    'guardrail.safety': 'TEXT_CLASSIFICATION',
+    // The one safety model is primarily a span extractor, so TOKEN_CLASSIFICATION (TASK-1150).
+    'guardrail.safety': 'TOKEN_CLASSIFICATION',
     'guardrail.pii': 'TOKEN_CLASSIFICATION',
     // the JOINT checkpoint. Its primary shape is span extraction,
     // so it is TOKEN_CLASSIFICATION even though it also serves the six safety
@@ -64,8 +65,6 @@ describe('SYSTEM routing-election seed', () => {
     // TASK-1016 (OD-1a) — the open-taxonomy labels NLP delegates to `text` are LLM generations.
     'nlp.topic': 'TEXT_GENERATION',
     'nlp.intent': 'TEXT_GENERATION',
-    // TASK-1049 R1 — the injection classifier is a sequence classifier (Prompt Guard 2 86M).
-    'guardrail.injection': 'TEXT_CLASSIFICATION',
     // TASK-1050 §12.2 — every judge lane's seeded default is the granite guardian.
     'guardrail.judge.injection': ModelTaskType.GUARDRAIL,
     'guardrail.judge.unsafe_content': ModelTaskType.GUARDRAIL,
@@ -86,11 +85,11 @@ describe('SYSTEM routing-election seed', () => {
       seedAiRoutingPolicy: (client: unknown) => Promise<{ created: number; skipped: number; unresolved: number }>;
     }>;
 
-  it('seeds exactly the fifteen SYSTEM elections with deterministic ids — no text.* key (TASK-881), no nlp.classification (TASK-1055)', async () => {
+  it('seeds exactly the fourteen SYSTEM elections with deterministic ids — no text.* key (TASK-881), no nlp.classification (TASK-1055)', async () => {
     const { SYSTEM_TASK_DEFAULT_ROUTING: SYSTEM_AI_TASK_DEFAULTS } = await loadModule();
     const byKey = new Map(SYSTEM_AI_TASK_DEFAULTS.map((r) => [r.taskKey, r]));
     // Ten, plus TASK-1050's `guardrail.injection` and four `guardrail.judge.*` lanes.
-    expect(SYSTEM_AI_TASK_DEFAULTS.length).toBe(15);
+    expect(SYSTEM_AI_TASK_DEFAULTS.length).toBe(14);
     expect(byKey.get('guardrail.validate')?.modelSlug).toBe('granite-guardian-4.1-8b');
     expect(byKey.get('nlp.ner')?.modelSlug).toBe('medical-ner');
     // TASK-1055 — `nlp.classification` named the retired `nlp-doc-type-classifier`
@@ -106,9 +105,9 @@ describe('SYSTEM routing-election seed', () => {
       expect(byKey.has(key), key).toBe(false);
     }
     // guardrail safety/groundedness + harness judge selection.
-    expect(byKey.get('guardrail.safety')?.modelSlug).toBe('gliguard-llm-guardrails-300m');
-    expect(byKey.get('guardrail.pii')?.modelSlug).toBe('gliner2-privacy-filter-pii-multi');
-    // completes the owner's three-model roster.
+    // Owner rule 2026-11-04 (TASK-1150): ONE NLP model serves safety, PII and injection, everywhere.
+    expect(byKey.get('guardrail.safety')?.modelSlug).toBe('gliner2-guardrails-pii-multi');
+    expect(byKey.get('guardrail.pii')?.modelSlug).toBe('gliner2-guardrails-pii-multi');
     expect(byKey.get('guardrail.pii.spans')?.modelSlug).toBe('gliner2-guardrails-pii-multi');
     expect(byKey.get('guardrail.groundedness')?.modelSlug).toBe('minicheck-flan-t5-large');
     // The judge points at the model the dev LM Studio instance actually serves.
@@ -121,8 +120,9 @@ describe('SYSTEM routing-election seed', () => {
     // TASK-1016 (OD-1a) — the delegated topic/intent labels run on the same platform text model.
     expect(byKey.get('nlp.topic')?.modelSlug).toBe('lms-gemma-4-e2b-it-qat');
     expect(byKey.get('nlp.intent')?.modelSlug).toBe('lms-gemma-4-e2b-it-qat');
-    // TASK-1049 R1 — `jailbreak_detection` on Prompt Guard 2 86M; TASK-1050 — every judge lane on granite.
-    expect(byKey.get('guardrail.injection')?.modelSlug).toBe('llama-prompt-guard-2-86m');
+    // No injection election: `jailbreak_detection` falls to `guardrail.safety`, the same one model.
+    expect(byKey.has('guardrail.injection')).toBe(false);
+    // TASK-1050 — every judge lane on granite.
     for (const key of ['guardrail.judge.injection', 'guardrail.judge.unsafe_content', 'guardrail.judge.clinical_safety', 'guardrail.judge.leakage']) {
       expect(byKey.get(key)?.modelSlug, key).toBe('granite-guardian-4.1-8b');
     }
@@ -130,7 +130,7 @@ describe('SYSTEM routing-election seed', () => {
       expect(row.tenantId).toBe(SYSTEM_TENANT_ID);
       expect(row.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
     });
-    expect(new Set(SYSTEM_AI_TASK_DEFAULTS.map((r) => r.id)).size).toBe(15);
+    expect(new Set(SYSTEM_AI_TASK_DEFAULTS.map((r) => r.id)).size).toBe(14);
   });
 
   it('references ENABLED catalog slugs whose taskType matches the task key — no dangling election (TASK-1055)', async () => {
@@ -165,7 +165,7 @@ describe('SYSTEM routing-election seed', () => {
     };
     const result = await seedAiRoutingPolicy(client as never);
     expect(result.created).toBe(0);
-    expect(result.skipped).toBe(18);
+    expect(result.skipped).toBe(17);
     expect(client.aiRoutingPolicy.create).not.toHaveBeenCalled();
     expect(client.aiRoutingPolicy.update).not.toHaveBeenCalled();
     expect(client.aiModel.findFirst).not.toHaveBeenCalled();
@@ -185,8 +185,8 @@ describe('SYSTEM routing-election seed', () => {
       aiModel: { findFirst: vi.fn(async ({ where }: { where: { slug: string } }) => ({ id: `model:${where.slug}`, slug: where.slug })) },
     };
     const result = await seedAiRoutingPolicy(client as never);
-    // The fifteen slug elections, plus TASK-1150's three chain task defaults.
-    expect(result.created).toBe(18);
+    // The fourteen slug elections, plus TASK-1150's three chain task defaults.
+    expect(result.created).toBe(17);
     expect(result.unresolved).toBe(0);
     created.forEach(({ data }) => {
       expect(data.tenantId).toBe(SYSTEM_TENANT_ID);
@@ -232,7 +232,7 @@ describe('SYSTEM routing-election seed', () => {
     };
     const result = await seedAiRoutingPolicy(client as never);
     expect(result.created).toBe(0);
-    expect(result.unresolved).toBe(18);
+    expect(result.unresolved).toBe(17);
     expect(client.aiRoutingPolicy.create).not.toHaveBeenCalled();
   });
 });

@@ -117,8 +117,8 @@ const PLATFORM_DEFAULTS: Record<string, string> = {
   SPEECH_TO_TEXT: 'arcaai-whisper-large-ml-en-gguf',
   TEXT_TO_SPEECH: 'kokoro',
   NAMED_ENTITY_RECOGNITION: 'medical-ner',
-  PII_DETECTION: 'gliner2-privacy-filter-pii-multi',
-  CONTENT_SAFETY: 'gliguard-llm-guardrails-300m',
+  PII_DETECTION: 'gliner2-guardrails-pii-multi',
+  CONTENT_SAFETY: 'gliner2-guardrails-pii-multi',
   GROUNDEDNESS: 'minicheck-flan-t5-large',
   TEXT_GENERATION: 'lms-gemma-4-e2b-it-qat',
 };

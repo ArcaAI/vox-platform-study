@@ -109,6 +109,7 @@ describe('SYSTEM granite-guardian-4.1-8b row carries the guardrail policy blob',
     expect(withPolicy.map((m) => `${m.tenantId}::${m.slug}`).sort()).toEqual(
       [
         `${SYSTEM_TENANT_ID}::gliguard-llm-guardrails-300m`,
+        `${SYSTEM_TENANT_ID}::gliner2-guardrails-pii-multi`,
         `${SYSTEM_TENANT_ID}::gliner2-privacy-filter-pii-multi`,
         `${SYSTEM_TENANT_ID}::granite-guardian-4.1-8b`,
         `${SYSTEM_TENANT_ID}::qwen3guard-gen-0.6b`,

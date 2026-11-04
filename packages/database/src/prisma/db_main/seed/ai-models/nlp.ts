@@ -773,7 +773,7 @@ const NLP_AI_MODEL_ROWS: AiModelSeed[] = [
     name: 'GLiNER2 Privacy Filter PII (multi)',
     slug: 'gliner2-privacy-filter-pii-multi',
     description:
-      'fastino/gliner2-privacy-filter-PII-multi — GLiNER2 PII span detector. Platform default for guardrail.pii (PHI redaction + PII detection). Owner directive: ENGLISH ONLY on this platform, though the model itself is multilingual.',
+      'fastino/gliner2-privacy-filter-PII-multi — GLiNER2 PII span detector. Not elected: the one safety model covers PII (TASK-1150). Owner directive: ENGLISH ONLY on this platform, though the model itself is multilingual.',
     category: ModelCategory.NLP,
     taskType: ModelTaskType.TOKEN_CLASSIFICATION,
     modelType: ModelType.FINETUNED_MODEL,
@@ -786,7 +786,6 @@ const NLP_AI_MODEL_ROWS: AiModelSeed[] = [
     deploymentKind: AiDeploymentKind.SELF_HOSTED,
     license: 'apache-2.0',
     languages: ['en'],
-    isPlatformDefaultFor: [AiTaskKind.PII_DETECTION],
     provider: 'built-in',
     architecture: 'gliner2',
     memorySizeMb: 1024,
@@ -901,6 +900,8 @@ const NLP_AI_MODEL_ROWS: AiModelSeed[] = [
     deploymentKind: AiDeploymentKind.SELF_HOSTED,
     license: 'apache-2.0',
     languages: ['en'],
+    // Owner rule 2026-11-04 (TASK-1150): the ONE NLP model for safety, PII and injection.
+    isPlatformDefaultFor: [AiTaskKind.CONTENT_SAFETY, AiTaskKind.PII_DETECTION],
     provider: 'built-in',
     architecture: 'gliner2',
     memorySizeMb: 1400,
@@ -913,6 +914,10 @@ const NLP_AI_MODEL_ROWS: AiModelSeed[] = [
       // reason it exists alongside the privacy filter, and it is declared here
       // as configuration rather than inferred from the id in Python.
       capabilities: ['extract_entities', 'classify_text'],
+      residency: { defaultDevice: 'gpu0' },
+      // `guardrail.safety` and `guardrail.pii` both read this row, so it carries both policies.
+      policy: { ...GLIGUARD_POLICY, ...PII_LEAK_POLICY },
+      policyDefaults: structuredClone({ ...GLIGUARD_POLICY, ...PII_LEAK_POLICY }),
       labelTaxonomy: {
         threshold: 0.5,
         // 48 PII entity types, identical to the privacy-filter row's set.
@@ -981,7 +986,7 @@ const NLP_AI_MODEL_ROWS: AiModelSeed[] = [
         // schema from the task names and labels the caller passes, and an empty
         // label list raises. So the taxonomy is caller-supplied configuration
         // end to end, which is exactly why it lives on this row.
-        benignLabels: ['benign', 'safe', 'compliance'],
+        benignLabels: ['benign', 'safe', 'compliance', 'regulated_advice'],
         tasks: {
           prompt_safety: { labels: ['safe', 'unsafe'], multi_label: false },
           prompt_toxicity: {
@@ -1056,7 +1061,7 @@ const NLP_AI_MODEL_ROWS: AiModelSeed[] = [
     name: 'GLiGuard LLM Guardrails 300M',
     slug: 'gliguard-llm-guardrails-300m',
     description:
-      'fastino/gliguard-LLMGuardrails-300M — GLiNER2 multi-task LLM safety moderation. Platform default for guardrail.safety. Six tasks: prompt_safety, prompt_toxicity, jailbreak_detection, response_safety, response_toxicity, response_refusal.',
+      'fastino/gliguard-LLMGuardrails-300M — GLiNER2 multi-task LLM safety moderation. Not elected: the one safety model covers these tasks (TASK-1150). Six tasks: prompt_safety, prompt_toxicity, jailbreak_detection, response_safety, response_toxicity, response_refusal.',
     category: ModelCategory.NLP,
     taskType: ModelTaskType.TEXT_CLASSIFICATION,
     modelType: ModelType.FINETUNED_MODEL,
@@ -1069,15 +1074,12 @@ const NLP_AI_MODEL_ROWS: AiModelSeed[] = [
     deploymentKind: AiDeploymentKind.SELF_HOSTED,
     license: 'apache-2.0',
     languages: ['en'],
-    isPlatformDefaultFor: [AiTaskKind.CONTENT_SAFETY],
     provider: 'built-in',
     architecture: 'gliner2',
     memorySizeMb: 1024,
     computeType: 'float32',
     tags: ['guardrail', 'safety', 'moderation', 'gliner2'],
     metaData: {
-      // TASK-1055 owner default alignment (2026-10-09): GPU 0, with Medical NER and Whisper ML-EN.
-      residency: { defaultDevice: 'gpu0' },
       // Model card: English only. The two PII rows are 7-language, so a future
       // multilingual safety requirement CANNOT be met by this checkpoint — the
       // limit is recorded on the row rather than discovered in production.
@@ -1171,7 +1173,7 @@ const NLP_AI_MODEL_ROWS: AiModelSeed[] = [
   },
   // ── TASK-1050 / TASK-1049: two more guardrail-plane models ──
   //
-  // Neither is a platform-default election (`isPlatformDefaultFor` stays on GLiGuard for CONTENT_SAFETY,
+  // Neither is a platform-default election (`isPlatformDefaultFor` is on the one safety model for CONTENT_SAFETY,
   // at most one row per task), and neither is preloaded: each serves only the routing key that names it.
   //
   //   - `qwen3guard-gen-0.6b` — a generative guard JUDGE (protocol `qwen3guard_native`), selectable by a

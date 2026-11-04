@@ -107,8 +107,8 @@ export const SYSTEM_TASK_DEFAULT_ROUTING: TaskDefaultRoutingSeed[] = [
   // assigned TEXT_GENERATION agent. OWNER DIRECTIVE 2026-09-03 (every
   // text-generation task on LM Studio `gemma-4-e2b-it-qat`) now lives on the
   // SYSTEM text agent's primary and on `harness.judge` below.
-  { id: '89000000-0000-0000-0000-000000000006', tenantId: SYSTEM_TENANT_ID, taskKey: 'guardrail.safety', modelSlug: 'gliguard-llm-guardrails-300m' },
-  { id: '89000000-0000-0000-0000-000000000011', tenantId: SYSTEM_TENANT_ID, taskKey: 'guardrail.pii', modelSlug: 'gliner2-privacy-filter-pii-multi' },
+  { id: '89000000-0000-0000-0000-000000000006', tenantId: SYSTEM_TENANT_ID, taskKey: 'guardrail.safety', modelSlug: 'gliner2-guardrails-pii-multi' },
+  { id: '89000000-0000-0000-0000-000000000011', tenantId: SYSTEM_TENANT_ID, taskKey: 'guardrail.pii', modelSlug: 'gliner2-guardrails-pii-multi' },
   {
     id: '89000000-0000-0000-0000-000000000012',
     tenantId: SYSTEM_TENANT_ID,
@@ -122,10 +122,8 @@ export const SYSTEM_TASK_DEFAULT_ROUTING: TaskDefaultRoutingSeed[] = [
   // directive 2026-09-03: every text-generation task on LM Studio `gemma-4-e2b-it-qat`).
   { id: '89000000-0000-0000-0000-000000000013', tenantId: SYSTEM_TENANT_ID, taskKey: 'nlp.topic', modelSlug: 'lms-gemma-4-e2b-it-qat' },
   { id: '89000000-0000-0000-0000-000000000014', tenantId: SYSTEM_TENANT_ID, taskKey: 'nlp.intent', modelSlug: 'lms-gemma-4-e2b-it-qat' },
-  // TASK-1049 R1 (owner-approved via TASK-1050 OD-32) — guardrail sends `jailbreak_detection` to Prompt Guard
-  // 2 86M instead of GLiGuard; prompt safety/toxicity stay on `guardrail.safety`. Record-only on data
-  // regions (FC-5b) is unchanged.
-  { id: '89000000-0000-0000-0000-000000000015', tenantId: SYSTEM_TENANT_ID, taskKey: 'guardrail.injection', modelSlug: 'llama-prompt-guard-2-86m' },
+  // Owner rule 2026-11-04 (TASK-1150): ONE NLP model for safety, PII and injection, reversing TASK-1050 OD-32.
+  // No `guardrail.injection` row: `jailbreak_detection` falls to `guardrail.safety`, the same checkpoint.
   // TASK-1050 README §12.2 — the model per safety-judge lane. Every lane → granite, so the seeded default is
   // behaviour-neutral (and the four judges ship OFF, `18-guardrail-availability.ts`). A platform admin
   // switches a lane (e.g. to `qwen3guard-gen-0.6b`) on `/guardrails/control`; a model that does not declare

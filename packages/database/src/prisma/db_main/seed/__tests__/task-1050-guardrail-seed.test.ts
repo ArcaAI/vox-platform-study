@@ -247,7 +247,7 @@ describe('defaults are data (README §11.3 C): reset copies policyDefaults / jud
   const withJudge = DEFAULT_AI_MODELS.filter((m) => (m.metaData as Record<string, unknown> | undefined)?.judge !== undefined);
 
   it('finds the policy and judge rows', () => {
-    expect(withPolicy.map((m) => m.slug).sort()).toEqual([GLIGUARD, GRANITE, PII, QWEN].sort());
+    expect(withPolicy.map((m) => m.slug).sort()).toEqual([GLIGUARD, 'gliner2-guardrails-pii-multi', GRANITE, PII, QWEN].sort());
     expect(withJudge.map((m) => m.slug).sort()).toEqual([GRANITE, QWEN].sort());
   });
 
@@ -269,12 +269,13 @@ describe('defaults are data (README §11.3 C): reset copies policyDefaults / jud
 });
 
 describe('labelTaxonomyDefaults (W2h round 2): classifier threshold reset', () => {
-  const THRESHOLD_TASK_KEYS = ['guardrail.safety', 'guardrail.injection', 'guardrail.pii', 'guardrail.pii.spans'];
+  const THRESHOLD_TASK_KEYS = ['guardrail.safety', 'guardrail.pii', 'guardrail.pii.spans'];
   const elected = THRESHOLD_TASK_KEYS.map((key) => SYSTEM_TASK_DEFAULT_ROUTING.find((r) => r.taskKey === key)!.modelSlug);
 
-  it('is seeded on exactly the rows the four threshold-editable task keys elect', () => {
+  it('is seeded on every row the threshold-editable task keys elect', () => {
     const withDefaults = DEFAULT_AI_MODELS.filter((m) => m.metaData?.labelTaxonomyDefaults !== undefined).map((m) => m.slug);
-    expect(withDefaults.sort()).toEqual([...new Set(elected)].sort());
+    // Unelected classifier rows keep theirs too, so a platform admin can re-elect one and still reset it.
+    expect(withDefaults).toEqual(expect.arrayContaining([...new Set(elected)]));
   });
 
   it.each(elected)('%s: labelTaxonomyDefaults is a deep, equal copy of labelTaxonomy', (slug) => {
@@ -288,8 +289,8 @@ describe('labelTaxonomyDefaults (W2h round 2): classifier threshold reset', () =
 describe('routing (16): the injection classifier and the four judge lanes', () => {
   const byKey = new Map(SYSTEM_TASK_DEFAULT_ROUTING.map((r) => [r.taskKey, r]));
 
-  it('elects guardrail.injection -> llama-prompt-guard-2-86m', () => {
-    expect(byKey.get('guardrail.injection')?.modelSlug).toBe(PG2);
+  it('elects no guardrail.injection: the one safety model answers it (TASK-1150)', () => {
+    expect(byKey.get('guardrail.injection')).toBeUndefined();
   });
 
   it.each(Object.values(GUARDRAIL_JUDGE_TASK_KEYS))('elects %s -> granite (behaviour-neutral default)', (taskKey) => {

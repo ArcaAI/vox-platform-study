@@ -15,7 +15,7 @@ import { DEFAULT_AI_MODELS, mergeSeedMetaDataForUpdate } from '../06-ai-models';
 
 const OWNER_LAYOUT: Record<string, 'gpu0' | 'gpu1'> = {
   'medical-ner': 'gpu0',
-  'gliguard-llm-guardrails-300m': 'gpu0',
+  'gliner2-guardrails-pii-multi': 'gpu0',
   'arcaai-whisper-large-ml-en-gguf': 'gpu0',
   'lms-gemma-4-e2b-it-qat': 'gpu1',
   'granite-guardian-4.1-8b': 'gpu1',
