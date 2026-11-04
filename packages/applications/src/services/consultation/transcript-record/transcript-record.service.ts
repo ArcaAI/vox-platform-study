@@ -54,6 +54,7 @@ import {
   EncounterStoppedPayload,
   FullTranscriptRebuiltPayload,
   LifecycleChangedPayload,
+  SegmentsStoredPayload,
   TranscriptionCreatedPayload,
 } from '../events';
 import { storedCriticalTermFlags } from '../lib/transcript-segments';
@@ -301,9 +302,33 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
         resourceId: inserted[0].id,
         data: { consultationId: consultation.id, type: ContextItemType.TRANSCRIPT_SEGMENT, count: inserted.length, lastSegmentSeq: last },
       });
+      this.announceSegmentsStored(consultation);
     }
 
     return { accepted: inserted.length, duplicates: segments.length - inserted.length, lastSegmentSeq: last };
+  }
+
+  /** TASK-1143 — state only, never a segment: the live monitor's `activity` frame. The segments are already stored, so a failure stops here. */
+  private announceSegmentsStored(consultation: ConsultationEntity): void {
+    try {
+      this.eventEmitter.emit(ConsultationPipelineEvent.SegmentsStored, {
+        consultationId: consultation.id,
+        tenantId: consultation.tenantId,
+        timestamp: new Date().toISOString(),
+        status: consultation.status as SegmentsStoredPayload['status'],
+        processing: consultation.processing as SegmentsStoredPayload['processing'],
+        processingReason: consultation.processingReason ?? null,
+        closedReason: (consultation.closedReason ?? null) as SegmentsStoredPayload['closedReason'],
+        encounterSeq: consultation.currentEncounterSeq,
+        version: consultation.version,
+      } satisfies SegmentsStoredPayload);
+    } catch (error) {
+      this.logger.warn({
+        message: 'Segments-stored announcement failed (best-effort, the segments are stored)',
+        consultationId: consultation.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   /**

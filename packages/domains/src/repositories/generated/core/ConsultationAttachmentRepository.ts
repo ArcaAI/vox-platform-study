@@ -89,4 +89,17 @@ export class ConsultationAttachmentRepository extends Repository<ConsultationAtt
       sort: [{ createdAt: 'asc' }],
     });
   }
+
+  /** TASK-1143 — the session's uploads that never became a context item: refused, failed in processing, or abandoned. */
+  async findFailedByConsultation(consultationId: string): Promise<ConsultationAttachmentEntity[]> {
+    return this.findAll({
+      filters: {
+        consultationId,
+        purpose: ConsultationAttachmentPurpose.ATTACHMENT,
+        status: { in: [ConsultationAttachmentStatus.FAILED, ConsultationAttachmentStatus.EXPIRED] },
+        resourceStatus: ResourceStatusType.ENABLED,
+      },
+      sort: [{ createdAt: 'asc' }],
+    });
+  }
 }

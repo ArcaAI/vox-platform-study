@@ -15,6 +15,7 @@ import { formatDateTime } from '@/shared/format';
 import { ErrorState } from '@/shared/state/error-state';
 import { diffLines } from '@/shared/versioning/line-diff';
 import { ITEM_DETAIL_TABS, useItemDiff, useItemRuns, useItemVersion, useItemVersions, type ItemDetailTab } from '../../api';
+import { PlayFromButton } from './player/play-from-button';
 import { AuthorName, GuardrailNoticeList, ItemOverview, RawJson, RunOverview, jsonText } from './activity-detail';
 import { changeSourceLabel, isSynthesizedVersion, kindLabel } from './activity-format';
 import { parseRecap } from './recap-model';
@@ -422,6 +423,11 @@ export function ItemDetailPanel({
           )}
         </div>
         {versionLine}
+        {entry?.recordingOffsetMs !== undefined ? (
+          <div className="mt-2">
+            <PlayFromButton offsetMs={entry.recordingOffsetMs} withWords />
+          </div>
+        ) : null}
       </div>
 
       <Tabs

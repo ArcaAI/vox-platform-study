@@ -51,6 +51,8 @@ import {
   TranscriptionRealtimeServiceModule,
   AsrAgentResolverServiceModule,
   EffectiveSettingsModule,
+  // TASK-1143 — the live monitor: active list and tenant change stream.
+  ConsultationLiveServiceModule,
   // TASK-999 Lane B — the read-only per-consultation AI telemetry projection.
   ConsultationTelemetryServiceModule,
   // TASK-1036 §9.3 / TASK-1038 — the `consultation.*` declared-read plane.
@@ -61,6 +63,7 @@ import {
 import { CoreDatabaseModule } from '@arcaai/domains';
 import { ConsultationController } from './consultation.controller';
 import { AdminConsultationController } from './admin-consultation.controller';
+import { AdminConsultationLiveController } from './admin-consultation-live.controller';
 import { ConsultationTelemetryController } from './consultation-telemetry.controller';
 import { ConsultationJobController } from './consultation-job.controller';
 import { HarnessInternalController, HarnessNotePlanController } from './harness-internal.controller';
@@ -133,6 +136,8 @@ import { GuardrailNoticeController } from '../guardrail-notice/guardrail-notice.
     // controller used to query directly. NestJS dedupes the module instance
     // with the AppModule / AuthModule imports.
     EffectiveSettingsModule,
+    // TASK-1143 — supplies `ConsultationLiveService` and its gate to `AdminConsultationLiveController`.
+    ConsultationLiveServiceModule,
     // TASK-999 Lane B — supplies `IConsultationTelemetryService` to
     // `ConsultationTelemetryController`.
     ConsultationTelemetryServiceModule,
@@ -160,6 +165,8 @@ import { GuardrailNoticeController } from '../guardrail-notice/guardrail-notice.
   ],
   controllers: [
     ConsultationController,
+    // Before the admin controller: its `GET :id` would capture `live`.
+    AdminConsultationLiveController,
     AdminConsultationController,
     // Registered after the admin controller, though order does not decide the
     // match here: `:id/telemetry` carries an extra path segment, so Nest can

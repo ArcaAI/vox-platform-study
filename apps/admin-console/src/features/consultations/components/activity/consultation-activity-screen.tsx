@@ -1,10 +1,10 @@
 'use client';
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { IconArrowLeft, IconInbox, IconX } from '@tabler/icons-react';
-import { parseAsStringLiteral, useQueryState } from 'nuqs';
-import type { ActivityEntry, ActivityItemEntry, ActivitySegmentRunEntry, Aggregates, EncounterBlock } from '@arcaai/types';
+import { parseAsString, parseAsStringLiteral, useQueryState } from 'nuqs';
+import type { ActivityEntry, ActivityFeedbackEntry, ActivityAttachmentFailureEntry, ActivityItemEntry, ActivityLifecycleEntry, ActivitySegmentRunEntry, Aggregates, EncounterBlock } from '@arcaai/types';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@arcaai/ui/components/shadcn/tabs';
 import { HistoryTimelineList, useIsMobile } from '@arcaai/ui';
@@ -17,6 +17,7 @@ import { StatusFooter } from '@/shared/page/status-footer';
 import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
 import { useActivityParams, useConsultationActivity, type ItemDetailTab } from '../../api';
+import { FeedRefresh, RUNNING_FOOTER, RunningSessionSide, RunningSessionStatus, useRunningSession } from '../../live/running-session';
 import { guardrailCountsByItem, useConsultationGuardrailNotices, useGuardrailEvaluations } from '../../api/guardrail';
 import { ConsultationGuardrailTab } from '../guardrail/consultation-guardrail-tab';
 import { ConsultationHoldBanner } from '../guardrail/consultation-hold-banner';
@@ -25,14 +26,18 @@ import { ConsultationHeaderMeta } from './consultation-header-meta';
 import { ActivityFilterBar, matchesClientFilters, serverActivityFilters, type ActivityFilterState } from './activity-filters';
 import { countHumanEdits, formatRunCost, kindLabel } from './activity-format';
 import { ItemBody } from './activity-item-row';
-import { buildActivityRows, isItemEntry, segmentRunRowId } from './activity-model';
+import { buildActivityRows, entryTitle, isItemEntry, segmentRunRowId } from './activity-model';
 import { ConsultationNotFound, RestrictedCard, TimelineSkeleton } from './activity-states';
 import { AiRunsTab, type RunFilterState } from './ai-runs-tab';
-import { EncountersTab } from './encounters-tab';
+import { ContextTab, DEFAULT_CONTEXT_SECTION } from './context/context-tab';
+import { EventDetailPanel } from './event-detail-panel';
 import { GuardrailStatCard, type GuardrailAggregates } from './guardrail-stat-card';
 import { ItemDetailPanel } from './item-detail-panel';
 import { NoteCoverageGapsSection } from './note-coverage-gaps-section';
 import { NotesVersionsTab } from './notes-versions-tab';
+import { ConsultationPlayer } from './player/consultation-player';
+import { ConsultationPlayerProvider, useConsultationPlayer } from './player/player-context';
+import { RecordingTab } from './recording-tab';
 import { SegmentRunPanel } from './segment-run-panel';
 
 function Stat({ label, children }: { label: string; children: React.ReactNode }) {
@@ -76,18 +81,26 @@ function StatsStrip({
 /**
  * TASK-1079 — the screen's panels (Screen Template line tabs), shareable in the URL as `?tab=`.
  * Timeline, Notes & versions and AI runs open an item in the detail column (OD-1: AI runs is its own
- * tab, no longer a Timeline filter); Guardrail and Encounters are full-width.
+ * tab, no longer a Timeline filter); Recording, Context and Guardrail are full-width.
+ * TASK-1143 OD-3 — Encounters is gone: an old `?tab=encounters` is no longer a known value, so it opens
+ * the Timeline, whose bands now carry each encounter's times and the time away between them.
  */
-const SCREEN_TABS = ['timeline', 'notes', 'runs', 'guardrail', 'encounters'] as const;
+const SCREEN_TABS = ['timeline', 'recording', 'context', 'notes', 'runs', 'guardrail'] as const;
 type ScreenTab = (typeof SCREEN_TABS)[number];
 const SCREEN_TAB_LABEL: Record<ScreenTab, string> = {
   timeline: 'Timeline',
+  recording: 'Recording',
+  context: 'Context',
   notes: 'Notes & versions',
   runs: 'AI runs',
   guardrail: 'Guardrail',
-  encounters: 'Encounters',
 };
 const DETAIL_TABS: ReadonlySet<ScreenTab> = new Set(['timeline', 'notes', 'runs']);
+/** The tabs that always show the player. The audio itself lives above the tabs, and plays on through the others. */
+const PLAYER_TABS: ReadonlySet<ScreenTab> = new Set(['timeline', 'recording', 'context']);
+const screenTabParser = parseAsStringLiteral(SCREEN_TABS).withDefault('timeline');
+
+type EventEntry = ActivityLifecycleEntry | ActivityFeedbackEntry | ActivityAttachmentFailureEntry;
 
 /** After the detail closes, focus returns to the row that opened it (timeline row, note card or run row). */
 function focusRow(id: string) {
@@ -100,14 +113,54 @@ function focusRow(id: string) {
 }
 
 /**
- * One consultation, oldest first: the timeline of every item it produced (grouped by encounter, the
- * time away between encounters marked), its notes with their versions, its AI runs, guardrail and
- * encounters. Selecting an item opens its detail beside the list (non-modal), or as a full-screen
- * sheet below `md`.
+ * Whether the player shows on this tab. Sound with no way to stop it is worse than a taller page, so it
+ * shows on any tab while something plays, and stays until that tab is left: Pause would otherwise take
+ * itself away, and focus with it.
+ */
+function usePlayerShown(tab: ScreenTab): boolean {
+  const playing = useConsultationPlayer()?.playing ?? false;
+  const [shownTab, setShownTab] = useState(tab);
+  const [held, setHeld] = useState(false);
+  if (tab !== shownTab) {
+    setShownTab(tab);
+    setHeld(playing);
+  } else if (playing && !held) {
+    setHeld(true);
+  }
+  return PLAYER_TABS.has(tab) || playing || held;
+}
+
+/**
+ * One consultation, oldest first: the timeline of everything that happened (grouped by encounter, the
+ * time away between encounters marked), its recording and transcript, its context, its notes with
+ * their versions, its AI runs and guardrail. Selecting an event opens its detail beside the list
+ * (non-modal), or as a full-screen sheet below `md`.
  */
 export function ConsultationActivityScreen({ consultationId }: { consultationId: string }) {
+  const [tab] = useQueryState('tab', screenTabParser);
+  return (
+    <ConsultationPlayerProvider key={consultationId} consultationId={consultationId} active={PLAYER_TABS.has(tab)}>
+      <ConsultationActivityBody consultationId={consultationId} />
+    </ConsultationPlayerProvider>
+  );
+}
+
+function ConsultationActivityBody({ consultationId }: { consultationId: string }) {
   const [params, setParams] = useActivityParams();
-  const [tab, setTab] = useQueryState('tab', parseAsStringLiteral(SCREEN_TABS).withDefault('timeline'));
+  const [tab, setTab] = useQueryState('tab', screenTabParser);
+  const playerShown = usePlayerShown(tab);
+  // A control that sends the person to another tab goes away with the tab it was on.
+  const tabListRef = useRef<HTMLDivElement>(null);
+  const focusTabNext = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusTabNext.current) return;
+    focusTabNext.current = false;
+    tabListRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+  }, [tab]);
+  function jumpToTab(next: ScreenTab | null) {
+    focusTabNext.current = true;
+    void setTab(next);
+  }
   // Below md the detail is a full-screen sheet; from md up it is the second column (master-detail).
   const isMobile = useIsMobile();
   // TASK-1050 — per-item guardrail badges: the consultation's notices plus its newest evaluations.
@@ -122,9 +175,13 @@ export function ConsultationActivityScreen({ consultationId }: { consultationId:
     () => new Set((guardrailNotices.data ?? []).filter((notice) => notice.requiresAcknowledgement).flatMap((notice) => notice.itemIds)),
     [guardrailNotices.data],
   );
+  const guardrailCount = guardrailNotices.data?.length ?? 0;
   const [segmentRun, setSegmentRun] = useState<ActivitySegmentRunEntry | null>(null);
+  // A row that is not an item (a lifecycle or processing move, feedback, a failed file) has no URL of its own.
+  const [selectedEvent, setSelectedEvent] = useState<{ id: string; entry: EventEntry } | null>(null);
   // The entry a Notes / AI runs row handed over (it may not be among the timeline's loaded rows).
   const [pickedEntry, setPickedEntry] = useState<ActivityItemEntry | null>(null);
+  const [contextSection, setContextSection] = useQueryState('cx', parseAsString.withDefault(DEFAULT_CONTEXT_SECTION));
 
   const filterState: ActivityFilterState = useMemo(
     () => ({
@@ -145,6 +202,9 @@ export function ConsultationActivityScreen({ consultationId }: { consultationId:
 
   const pages = feed.data?.pages ?? [];
   const first = pages[0];
+  // TASK-1143 — a session in progress: its state from the tenant stream, newer than this feed's.
+  const session = useRunningSession(consultationId, first?.status);
+  const shownState = session.row ?? first;
   const encounters = useMemo(() => {
     const merged = new Map<number, EncounterBlock>();
     for (const page of pages) for (const block of page.encounters) merged.set(block.seq, block);
@@ -172,11 +232,12 @@ export function ConsultationActivityScreen({ consultationId }: { consultationId:
   );
 
   const selectedItemId = params.item;
-  const selectedId = selectedItemId ?? (segmentRun ? segmentRunRowId(segmentRun.runId) : null);
+  const selectedId = selectedItemId ?? (segmentRun ? segmentRunRowId(segmentRun.runId) : (selectedEvent?.id ?? null));
   const detailTab: ItemDetailTab = params.dt ?? 'content';
 
   function openItem(itemId: string, options: { version?: number; detailTab?: ItemDetailTab; entry?: ActivityItemEntry } = {}) {
     setSegmentRun(null);
+    setSelectedEvent(null);
     if (options.entry) setPickedEntry(options.entry);
     void setParams({ item: itemId, v: options.version ?? null, dt: options.detailTab && options.detailTab !== 'content' ? options.detailTab : null });
   }
@@ -185,15 +246,21 @@ export function ConsultationActivityScreen({ consultationId }: { consultationId:
     const entry = built.entries.get(id);
     if (entry?.entryType === 'segment_run') {
       setSegmentRun(entry);
+      setSelectedEvent(null);
       void setParams({ item: null, v: null, dt: null });
     } else if (isItemEntry(entry)) {
       openItem(id);
+    } else if (entry) {
+      setSegmentRun(null);
+      setSelectedEvent({ id, entry });
+      void setParams({ item: null, v: null, dt: null });
     }
   }
 
   function closePanels() {
     const opener = selectedId;
     setSegmentRun(null);
+    setSelectedEvent(null);
     void setParams({ item: null, v: null, dt: null });
     if (opener) requestAnimationFrame(() => focusRow(opener));
   }
@@ -214,14 +281,15 @@ export function ConsultationActivityScreen({ consultationId }: { consultationId:
     });
   }
 
-  function showInTimeline(seq: number) {
-    void setParams({ encounterSeq: seq });
-    void setTab(null);
+  function openContextSection(section: string) {
+    setSelectedEvent(null);
+    void setContextSection(section);
+    jumpToTab('context');
   }
 
   const forbidden = feed.error instanceof GatewayError && feed.error.status === 403;
   const notFound = feed.error instanceof GatewayError && feed.error.status === 404;
-  const hasPanel = selectedItemId !== null || segmentRun !== null;
+  const hasPanel = selectedItemId !== null || segmentRun !== null || selectedEvent !== null;
   const timelineEntry =
     selectedItemId !== null
       ? (built.entries.get(selectedItemId) ?? loadedItems.find((entry) => entry.entryType === 'item' && entry.id === selectedItemId))
@@ -250,6 +318,13 @@ export function ConsultationActivityScreen({ consultationId }: { consultationId:
         onClose={closePanels}
         embedded={embedded}
       />
+    ) : selectedEvent ? (
+      <EventDetailPanel
+        entry={selectedEvent.entry}
+        onClose={closePanels}
+        onOpenAttachments={() => openContextSection('attachments')}
+        embedded={embedded}
+      />
     ) : null;
 
   const detailTitle =
@@ -259,23 +334,43 @@ export function ConsultationActivityScreen({ consultationId }: { consultationId:
         : 'Item'
       : segmentRun
         ? `Segments #${segmentRun.firstSeq}–#${segmentRun.lastSeq}`
-        : '';
+        : selectedEvent
+          ? entryTitle(selectedEvent.entry)
+          : '';
 
   const twoColumns = hasPanel && !isMobile && DETAIL_TABS.has(tab);
+  const runningSide = session.running && tab === 'timeline' && !hasPanel;
+  const stackedSide = runningSide && isMobile;
+  const split = twoColumns || (runningSide && !isMobile);
   const masterDetail = (list: ReactNode) => (
     <div
       data-slot="activity-master-detail"
-      data-columns={twoColumns ? '2' : '1'}
+      data-columns={split ? '2' : '1'}
       className={
-        twoColumns
+        split
           ? 'grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'
-          : 'flex min-h-0 flex-1 flex-col'
+          : 'flex min-h-0 flex-1 flex-col gap-3'
       }
     >
-      <div className="flex min-h-0 min-w-0 flex-col gap-3">{list}</div>
+      <div className={stackedSide ? 'flex h-80 min-w-0 shrink-0 flex-col gap-3' : 'flex min-h-0 min-w-0 flex-1 flex-col gap-3'}>{list}</div>
       {twoColumns ? detail(false) : null}
+      {runningSide ? <RunningSessionSide consultationId={consultationId} session={session} encounters={encounters} /> : null}
     </div>
   );
+
+  const timelineRef = useRef<HTMLDivElement>(null);
+  function goToLatest() {
+    const list = timelineRef.current?.querySelector('[role="feed"]');
+    if (!list) return;
+    // The list is virtual: the rows this brings in are measured next, and the height moves with them.
+    let frames = 5;
+    const settle = () => {
+      list.scrollTop = list.scrollHeight;
+      frames -= 1;
+      if (frames > 0) requestAnimationFrame(settle);
+    };
+    settle();
+  }
 
   let timeline: ReactNode;
   if (feed.isPending) {
@@ -304,7 +399,7 @@ export function ConsultationActivityScreen({ consultationId }: { consultationId:
       );
   } else {
     timeline = (
-      <>
+      <div ref={timelineRef} className="contents">
         <HistoryTimelineList
           items={built.rows}
           inputOrder="asc"
@@ -312,7 +407,8 @@ export function ConsultationActivityScreen({ consultationId }: { consultationId:
           selectedId={selectedId}
           onItemSelect={selectRow}
           selectMode="row"
-          height="calc(100svh - 24rem)"
+          className="min-h-0 flex-1"
+          height="100%"
         />
         {feed.hasNextPage ? (
           <Button
@@ -326,7 +422,7 @@ export function ConsultationActivityScreen({ consultationId }: { consultationId:
             Load more
           </Button>
         ) : null}
-      </>
+      </div>
     );
   }
 
@@ -336,11 +432,11 @@ export function ConsultationActivityScreen({ consultationId }: { consultationId:
       meta={
         <>
           <span className="font-mono text-xs break-all">{consultationId}</span>
-          {first ? (
+          {shownState ? (
             <ConsultationStatusBadge
-              status={first.status}
-              processing={first.processing}
-              processingReason={first.processingReason}
+              status={shownState.status}
+              processing={shownState.processing}
+              processingReason={shownState.processingReason}
               encounterSeq={encounters.at(-1)?.seq}
             />
           ) : null}
@@ -380,9 +476,13 @@ export function ConsultationActivityScreen({ consultationId }: { consultationId:
     >
       <ScreenTemplate
         contentMode="fill"
+        // The pinned group is tall with the player in it. Where it leaves too little room (a phone, a short
+        // laptop), the panels keep a usable height and the whole screen scrolls instead of squeezing them.
+        // On a phone the running session's column stacks under its events, and the screen is the one scroll.
+        className={stackedSide ? 'overflow-y-auto [&>*:nth-child(2)]:flex-none' : 'overflow-y-auto [&>*:nth-child(2)]:min-h-96'}
         header={header}
         stats={
-          first?.aggregates ? (
+          first?.aggregates && !session.running ? (
             <StatsStrip
               encounters={encounters}
               aggregates={first.aggregates}
@@ -390,26 +490,73 @@ export function ConsultationActivityScreen({ consultationId }: { consultationId:
             />
           ) : undefined
         }
-        statusBanner={first ? <ConsultationHoldBanner consultationId={consultationId} processingReason={first.processingReason} /> : undefined}
+        statusBanner={
+          shownState ? (
+            <>
+              <RunningSessionStatus session={session} />
+              <ConsultationHoldBanner consultationId={consultationId} processingReason={shownState.processingReason} />
+            </>
+          ) : undefined
+        }
+        toolbar={playerShown && first ? <ConsultationPlayer /> : undefined}
         tabs={
-          <TabsList variant="line" className="max-w-full overflow-x-auto">
+          <TabsList ref={tabListRef} variant="line" className="max-w-full overflow-x-auto">
             {SCREEN_TABS.map((value) => (
               <TabsTrigger key={value} value={value}>
                 {SCREEN_TAB_LABEL[value]}
+                {value === 'guardrail' && guardrailCount > 0 ? <span className="tabular-nums">{guardrailCount}</span> : null}
               </TabsTrigger>
             ))}
           </TabsList>
         }
         footer={
-          <StatusFooter start={<span>Showing the latest version of every item. Items are decrypted for this view and the read is audited.</span>} />
+          <StatusFooter
+            start={
+              <span>
+                {tab === 'recording'
+                  ? 'Transcript and recording share one timeline. Select a line to play it. Items are decrypted for this view and the read is audited.'
+                  : session.running
+                    ? RUNNING_FOOTER
+                    : 'Showing the latest version of every item. Items are decrypted for this view and the read is audited.'}
+              </span>
+            }
+          />
         }
       >
         <TabsContent value="timeline" className="flex min-h-0 min-w-0 flex-1 flex-col">
           {/* TASK-1078 — the filters sit inside the tab, after the tab list. */}
           {first || loadedItems.length > 0 || filterState.group !== null ? (
-            <ActivityFilterBar state={filterState} onChange={changeFilters} extra={encounterFilter} />
+            <ActivityFilterBar
+              state={filterState}
+              onChange={changeFilters}
+              extra={
+                <>
+                  {encounterFilter}
+                  <FeedRefresh session={session} refreshing={feed.isFetching && !feed.isFetchingNextPage} onGoToLatest={goToLatest} />
+                </>
+              }
+            />
           ) : null}
           {masterDetail(timeline)}
+        </TabsContent>
+        <TabsContent value="recording" className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <RecordingTab consultationId={consultationId} encounters={encounters} />
+        </TabsContent>
+        <TabsContent value="context" className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <ContextTab
+            consultationId={consultationId}
+            encounters={encounters}
+            status={first?.status}
+            processing={first?.processing}
+            section={contextSection}
+            onSectionChange={(section) => void setContextSection(section === DEFAULT_CONTEXT_SECTION ? null : section)}
+            onOpenItem={(itemId, options) => {
+              openItem(itemId, options);
+              jumpToTab(options?.tab ?? null);
+            }}
+            onOpenRuns={() => jumpToTab('runs')}
+            onOpenTimeline={() => jumpToTab(null)}
+          />
         </TabsContent>
         <TabsContent value="notes" className="flex min-h-0 min-w-0 flex-1 flex-col">
           {masterDetail(
@@ -434,18 +581,6 @@ export function ConsultationActivityScreen({ consultationId }: { consultationId:
         </TabsContent>
         <TabsContent value="guardrail" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           <ConsultationGuardrailTab consultationId={consultationId} />
-        </TabsContent>
-        <TabsContent value="encounters" className="flex min-h-0 flex-1 flex-col">
-          <EncountersTab
-            encounters={encounters}
-            loadedItems={loadedItems}
-            partial={feed.hasNextPage}
-            onShowInTimeline={showInTimeline}
-            onOpenItem={(itemId) => {
-              openItem(itemId);
-              void setTab(null);
-            }}
-          />
         </TabsContent>
       </ScreenTemplate>
       <DetailDrawer

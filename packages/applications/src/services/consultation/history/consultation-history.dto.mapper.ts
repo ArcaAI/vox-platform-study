@@ -1,10 +1,16 @@
 import { ContextItemType, versionChangeNote } from '@arcaai/domains';
 import type {
+  ActivityAttachmentFailureEntry,
   ActivityFeedbackEntry,
   ActivityItemGuardrailNotice,
   ActivityKind,
   ActivityLifecycleEntry,
   ActivityRunRecord,
+  AdminConsultationAttachment,
+  AttachmentKind,
+  AttachmentStatus,
+  ConsultationProcessing,
+  ConsultationStatus,
   EncounterBlock,
   ItemVersionDetail,
   ItemVersionSummary,
@@ -75,6 +81,8 @@ interface LifecycleAuditLike {
   responsibleServiceAccountId: string | null;
 }
 
+const PROCESSING_CHANGED_EVENT = 'processing_changed';
+
 const HISTORY_LIFECYCLE_EVENTS: ReadonlySet<string> = new Set([
   'opened',
   'encounter_appended',
@@ -85,6 +93,23 @@ const HISTORY_LIFECYCLE_EVENTS: ReadonlySet<string> = new Set([
   'closed',
   'reopened',
 ]);
+
+/** An attachment row, as the admin plane reads it. */
+interface AttachmentLike {
+  id: string;
+  encounterSeq?: number | null;
+  purpose: unknown;
+  kind: unknown;
+  status: unknown;
+  declaredMime: string;
+  declaredSizeBytes: number;
+  failureCode?: string | null;
+  contextItemId?: string | null;
+  createdBy?: string | null;
+  createdAt: Date;
+  updatedAt?: Date | null;
+  completedAt?: Date | null;
+}
 
 /** A lifecycle entry plus the synthetic id that orders it on the keyset. */
 export interface KeyedLifecycleEntry {
@@ -100,6 +125,12 @@ export interface RecapViewSection {
   label?: string;
   text: string;
   lines: RecapLine[];
+}
+
+/** The audited principal of a lifecycle row. */
+function auditActorOf(row: LifecycleAuditLike): ActivityLifecycleEntry['actor'] {
+  if (row.responsibleUserId) return { userId: row.responsibleUserId };
+  return row.responsibleServiceAccountId ? { userId: row.responsibleServiceAccountId, credentialClass: 'service_account' } : undefined;
 }
 
 const num = (value: number | null | undefined): number => value ?? 0;
@@ -144,11 +175,7 @@ export class ConsultationHistoryDtoMapper {
       const data = row.data ?? {};
       const type = typeof data.event === 'string' ? data.event : '';
       if (!HISTORY_LIFECYCLE_EVENTS.has(type)) continue;
-      const actor = row.responsibleUserId
-        ? { userId: row.responsibleUserId }
-        : row.responsibleServiceAccountId
-          ? { userId: row.responsibleServiceAccountId, credentialClass: 'service_account' }
-          : undefined;
+      const actor = auditActorOf(row);
       const seq = typeof data.seq === 'number' ? data.seq : null;
       out.push({
         id: `lifecycle:${seq !== null ? String(seq).padStart(6, '0') : row.id}:${type}`,
@@ -163,6 +190,66 @@ export class ConsultationHistoryDtoMapper {
       });
     }
     return out;
+  }
+
+  /** TASK-1143 — admin plane: the `processing_changed` rows `fromLifecycleAudit` leaves out, with the state each moved to. */
+  static fromProcessingAudit(rows: readonly LifecycleAuditLike[]): Array<KeyedLifecycleEntry & { at: Date }> {
+    return rows.flatMap((row) => {
+      const data = row.data ?? {};
+      if (data.event !== PROCESSING_CHANGED_EVENT) return [];
+      const seq = typeof data.seq === 'number' ? data.seq : null;
+      const actor = auditActorOf(row);
+      const entry: ActivityLifecycleEntry = {
+        entryType: 'lifecycle',
+        at: row.createdAt.toISOString(),
+        type: PROCESSING_CHANGED_EVENT,
+        ...(actor ? { actor } : {}),
+        ...(typeof data.status === 'string' ? { status: data.status as ConsultationStatus } : {}),
+        ...(typeof data.processing === 'string' ? { processing: data.processing as ConsultationProcessing } : {}),
+        ...(typeof data.processingReason === 'string' ? { processingReason: data.processingReason } : {}),
+        ...(typeof data.encounterSeq === 'number' ? { encounterSeq: data.encounterSeq } : {}),
+      };
+      return [{ id: `lifecycle:${seq !== null ? String(seq).padStart(6, '0') : row.id}:${PROCESSING_CHANGED_EVENT}`, at: row.createdAt, entry }];
+    });
+  }
+
+  /** TASK-1143 — an attachment row as the admin plane lists it; the file name and actor name are resolved by the caller. */
+  static toAdminAttachment(row: AttachmentLike, fileName: string | null, createdByName: string | null): AdminConsultationAttachment {
+    return {
+      attachmentId: row.id,
+      kind: String(row.kind).toLowerCase() as AttachmentKind,
+      purpose: String(row.purpose).toLowerCase() as AdminConsultationAttachment['purpose'],
+      status: String(row.status) as AttachmentStatus,
+      failureCode: row.failureCode ?? null,
+      mime: row.declaredMime,
+      sizeBytes: row.declaredSizeBytes,
+      encounterSeq: row.encounterSeq ?? null,
+      fileName,
+      contextItemId: row.contextItemId ?? null,
+      createdBy: row.createdBy ?? null,
+      createdByName,
+      createdAt: row.createdAt.toISOString(),
+      completedAt: row.completedAt ? row.completedAt.toISOString() : null,
+    };
+  }
+
+  /** TASK-1143 — a FAILED or EXPIRED upload as a timeline moment: when it ended, or last moved. */
+  static toAttachmentFailureEntry(row: AttachmentLike): { at: Date; id: string; entry: ActivityAttachmentFailureEntry } {
+    const at = row.completedAt ?? row.updatedAt ?? row.createdAt;
+    return {
+      at,
+      id: `attachment_failure:${row.id}`,
+      entry: {
+        entryType: 'attachment_failure',
+        attachmentId: row.id,
+        occurredAt: at.toISOString(),
+        kind: String(row.kind).toLowerCase() as AttachmentKind,
+        status: String(row.status) as ActivityAttachmentFailureEntry['status'],
+        failureCode: row.failureCode ?? null,
+        encounterSeq: row.encounterSeq ?? null,
+        ...(row.createdBy ? { actor: { userId: row.createdBy } } : {}),
+      },
+    };
   }
 
   /**

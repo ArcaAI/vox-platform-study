@@ -734,6 +734,249 @@
         ],
         "type": "object"
       },
+      "AdminCitedSegmentResponse": {
+        "properties": {
+          "charEnd": {
+            "nullable": true,
+            "type": "number"
+          },
+          "charStart": {
+            "nullable": true,
+            "type": "number"
+          },
+          "id": {
+            "description": "The cited segment id, as `citationsMap` names it.",
+            "type": "string"
+          },
+          "idx": {
+            "description": "0-based ordinal within its transcript.",
+            "type": "number"
+          },
+          "recordingOffsetMs": {
+            "description": "Where the segment plays on the recording timeline; null when its session has no stored audio.",
+            "nullable": true,
+            "type": "number"
+          },
+          "speaker": {
+            "nullable": true,
+            "type": "string"
+          },
+          "t0Ms": {
+            "description": "Session-relative start (ms). Seek with `recordingOffsetMs`.",
+            "nullable": true,
+            "type": "number"
+          },
+          "t1Ms": {
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "idx",
+          "t0Ms",
+          "t1Ms",
+          "speaker",
+          "charStart",
+          "charEnd",
+          "recordingOffsetMs"
+        ],
+        "type": "object"
+      },
+      "AdminConsultationAttachmentDetailResponse": {
+        "properties": {
+          "attachmentId": {
+            "type": "string"
+          },
+          "completedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "contextItemId": {
+            "description": "The context item the file became; the Timeline lists that item.",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "createdBy": {
+            "nullable": true,
+            "type": "string"
+          },
+          "createdByName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "encounterSeq": {
+            "nullable": true,
+            "type": "number"
+          },
+          "expiresAt": {
+            "description": "When `url` stops working (ISO-8601).",
+            "nullable": true,
+            "type": "string"
+          },
+          "failureCode": {
+            "description": "Why a FAILED attachment failed.",
+            "nullable": true,
+            "type": "string"
+          },
+          "fileName": {
+            "description": "The client`s file name, decrypted; null when none was given or it could not be read.",
+            "nullable": true,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "document",
+              "image",
+              "audio",
+              "case_note"
+            ],
+            "type": "string"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "attachment",
+              "feedback"
+            ],
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "INTENT",
+              "UPLOADED",
+              "PROCESSING",
+              "READY",
+              "FAILED",
+              "EXPIRED"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "Presigned download link. Only a READY file has one.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "attachmentId",
+          "kind",
+          "purpose",
+          "status",
+          "failureCode",
+          "mime",
+          "sizeBytes",
+          "encounterSeq",
+          "fileName",
+          "contextItemId",
+          "createdBy",
+          "createdByName",
+          "createdAt",
+          "completedAt",
+          "url",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "AdminConsultationAttachmentResponse": {
+        "properties": {
+          "attachmentId": {
+            "type": "string"
+          },
+          "completedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "contextItemId": {
+            "description": "The context item the file became; the Timeline lists that item.",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "createdBy": {
+            "nullable": true,
+            "type": "string"
+          },
+          "createdByName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "encounterSeq": {
+            "nullable": true,
+            "type": "number"
+          },
+          "failureCode": {
+            "description": "Why a FAILED attachment failed.",
+            "nullable": true,
+            "type": "string"
+          },
+          "fileName": {
+            "description": "The client`s file name, decrypted; null when none was given or it could not be read.",
+            "nullable": true,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "document",
+              "image",
+              "audio",
+              "case_note"
+            ],
+            "type": "string"
+          },
+          "mime": {
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "attachment",
+              "feedback"
+            ],
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "INTENT",
+              "UPLOADED",
+              "PROCESSING",
+              "READY",
+              "FAILED",
+              "EXPIRED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "attachmentId",
+          "kind",
+          "purpose",
+          "status",
+          "failureCode",
+          "mime",
+          "sizeBytes",
+          "encounterSeq",
+          "fileName",
+          "contextItemId",
+          "createdBy",
+          "createdByName",
+          "createdAt",
+          "completedAt"
+        ],
+        "type": "object"
+      },
       "AdminImpersonateRequest": {
         "properties": {
           "expiresInSeconds": {
@@ -752,6 +995,65 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "AdminNoteProvenanceResponse": {
+        "properties": {
+          "citationsMap": {
+            "description": "Per-claim citations (`claims[]`, `segmentCitedIds`). Null when the note has no recorded provenance, which means it has no source.",
+            "nullable": true,
+            "type": "object"
+          },
+          "citedSegments": {
+            "items": {
+              "$ref": "#/components/schemas/AdminCitedSegmentResponse"
+            },
+            "type": "array"
+          },
+          "contextItemId": {
+            "type": "string"
+          },
+          "coverageScore": {
+            "nullable": true,
+            "type": "number"
+          },
+          "entityFaithfulnessScore": {
+            "nullable": true,
+            "type": "number"
+          },
+          "generatedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "modelName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "ragTriadScore": {
+            "nullable": true,
+            "type": "number"
+          },
+          "redactionApplied": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "sensorScores": {
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "contextItemId",
+          "modelName",
+          "redactionApplied",
+          "entityFaithfulnessScore",
+          "coverageScore",
+          "ragTriadScore",
+          "sensorScores",
+          "citationsMap",
+          "generatedAt",
+          "citedSegments"
+        ],
         "type": "object"
       },
       "AdoptTenantBucketRequest": {
@@ -6376,7 +6678,7 @@
             "type": "boolean"
           },
           "items": {
-            "description": "Oldest first. Each entry is discriminated by `entryType`: `item` (a context item with its latest version), `segment_run` (consecutive transcript segments of one encounter), `feedback`, or `lifecycle`. An `item` carries `guardrailStatus` (`CLEAN` | `WARNED` | `BLOCKED` | `WITHHELD`, TASK-1050), and on the admin plane `guardrailNotices` (`ActivityItemGuardrailNoticeResponse[]`, the notices marking it with their acknowledgement, TASK-1078) and `run` (`RunSummaryResponse`). A `NOTE` item with content also carries `keyFindings` (`{ text, type, start?, end?, sectionKey? }[]`, offsets into its content) and `keyFindingsEncounterSeq` — its own encounter`s Key Findings (TASK-1074); absent when unavailable. An `item` whose metadata names a sub-type carries `metadata: { subType }` (TASK-1092) — `LIVE_SOAP_SNAPSHOT` marks the live-note snapshot, filed as a `PRE_SUMMARY` item but not a pre-summary; absent otherwise.",
+            "description": "Oldest first. Each entry is discriminated by `entryType`: `item` (a context item with its latest version), `segment_run` (consecutive transcript segments of one encounter), `feedback`, or `lifecycle`. An `item` carries `guardrailStatus` (`CLEAN` | `WARNED` | `BLOCKED` | `WITHHELD`, TASK-1050), and on the admin plane `guardrailNotices` (`ActivityItemGuardrailNoticeResponse[]`, the notices marking it with their acknowledgement, TASK-1078) and `run` (`RunSummaryResponse`). A `NOTE` item with content also carries `keyFindings` (`{ text, type, start?, end?, sectionKey? }[]`, offsets into its content) and `keyFindingsEncounterSeq` — its own encounter`s Key Findings (TASK-1074); absent when unavailable. An `item` whose metadata names a sub-type carries `metadata: { subType }` (TASK-1092) — `LIVE_SOAP_SNAPSHOT` marks the live-note snapshot, filed as a `PRE_SUMMARY` item but not a pre-summary; absent otherwise. The admin plane also lists `processing_changed` lifecycle entries (with `status`, `processing`, `encounterSeq`) and `attachment_failure` entries (a FAILED or EXPIRED upload, under the `ATTACHMENT` kind), names actors in `actorName`, and sets `recordingOffsetMs` on any entry inside a recorded part (TASK-1143).",
             "items": {
               "type": "object"
             },
@@ -6856,6 +7158,147 @@
         "required": [
           "status",
           "processing"
+        ],
+        "type": "object"
+      },
+      "ConsultationLiveListResponse": {
+        "properties": {
+          "seq": {
+            "description": "The stream head when this list was read. Pass it as `since` to `GET admin/consultations/live/events`; 0 before anything was published.",
+            "type": "number"
+          },
+          "sessions": {
+            "description": "Active sessions, newest activity first",
+            "items": {
+              "$ref": "#/components/schemas/ConsultationLiveSessionResponse"
+            },
+            "type": "array"
+          },
+          "silentAfterMs": {
+            "description": "The working tenant`s silence threshold in ms (setting `consultation.live.silentAfterSeconds`). A RECORDING session is silent when `now - (lastSegmentAt ?? stateSince)` exceeds it.",
+            "type": "number"
+          },
+          "total": {
+            "description": "How many active sessions the tenant has",
+            "type": "number"
+          },
+          "truncated": {
+            "description": "True when the server cap cut the list: `total` exceeds `sessions.length`",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sessions",
+          "total",
+          "truncated",
+          "seq",
+          "silentAfterMs"
+        ],
+        "type": "object"
+      },
+      "ConsultationLiveSessionResponse": {
+        "properties": {
+          "currentEncounterSeq": {
+            "description": "The current encounter`s number",
+            "type": "number"
+          },
+          "department": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DepartmentInfo"
+              }
+            ],
+            "description": "Department, as `GET admin/consultations` returns it",
+            "nullable": true,
+            "type": "object"
+          },
+          "departmentId": {
+            "description": "Department ID",
+            "nullable": true,
+            "type": "string"
+          },
+          "doctor": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DoctorInfo"
+              }
+            ],
+            "description": "Doctor names, as `GET admin/consultations` returns them",
+            "nullable": true,
+            "type": "object"
+          },
+          "doctorId": {
+            "description": "Doctor user ID",
+            "type": "string"
+          },
+          "encounterCount": {
+            "description": "How many encounters the consultation has",
+            "type": "number"
+          },
+          "governingRunStatus": {
+            "description": "Its governing workflow run`s status: `RUNNING`, `COMPLETED`, `FAILED`, `CANCELED` or `TIMED_OUT`; null when no tenant workflow governs it",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "description": "Consultation ID",
+            "type": "string"
+          },
+          "lastSegmentAt": {
+            "description": "When the newest finalized transcript segment was stored (ISO-8601); null before the first",
+            "nullable": true,
+            "type": "string"
+          },
+          "patientId": {
+            "description": "The external patient identifier. The platform stores no patient name on a consultation.",
+            "type": "string"
+          },
+          "processing": {
+            "description": "What the platform is doing for the consultation",
+            "enum": [
+              "IDLE",
+              "FINALIZING_TRANSCRIPT",
+              "SUMMARIZING",
+              "PROCESSING_ATTACHMENT",
+              "AWAITING_REVIEW",
+              "FAILED"
+            ],
+            "type": "string"
+          },
+          "processingReason": {
+            "description": "Machine code for why processing is in this state",
+            "nullable": true,
+            "type": "string"
+          },
+          "stateSince": {
+            "description": "When the session entered `status` (ISO-8601)",
+            "type": "string"
+          },
+          "status": {
+            "description": "Lifecycle status. Only the non-terminal values are listed.",
+            "enum": [
+              "OPEN",
+              "RECORDING",
+              "PAUSED",
+              "STOPPED"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "The row version, as frames report it",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "patientId",
+          "doctorId",
+          "status",
+          "processing",
+          "encounterCount",
+          "currentEncounterSeq",
+          "version",
+          "stateSince"
         ],
         "type": "object"
       },
@@ -7388,6 +7831,79 @@
           "events",
           "totalEvents",
           "sources"
+        ],
+        "type": "object"
+      },
+      "ConsultationTranscriptPageResponse": {
+        "properties": {
+          "consultationId": {
+            "type": "string"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ConsultationTranscriptSegmentResponse"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "consultationId",
+          "items",
+          "nextCursor",
+          "hasMore"
+        ],
+        "type": "object"
+      },
+      "ConsultationTranscriptSegmentResponse": {
+        "properties": {
+          "crossMicDuplicate": {
+            "description": "True for the suppressed copy of a line another microphone also heard (capture groups).",
+            "type": "boolean"
+          },
+          "durationMs": {
+            "type": "number"
+          },
+          "encounterSeq": {
+            "nullable": true,
+            "type": "number"
+          },
+          "id": {
+            "description": "The TRANSCRIPT_SEGMENT context item.",
+            "type": "string"
+          },
+          "idx": {
+            "description": "Consultation-wide segment number: the `7` of a note`s `[S7 E1]` label.",
+            "type": "number"
+          },
+          "offsetMs": {
+            "description": "Where the segment plays on the recording timeline (ms); seek to the part containing it.",
+            "type": "number"
+          },
+          "speaker": {
+            "nullable": true,
+            "type": "string"
+          },
+          "text": {
+            "description": "Decrypted text; null when it could not be read.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "idx",
+          "encounterSeq",
+          "offsetMs",
+          "durationMs",
+          "speaker",
+          "text"
         ],
         "type": "object"
       },
@@ -50812,6 +51328,109 @@
         ]
       }
     },
+    "/api/v1/admin/consultations/live": {
+      "get": {
+        "description": "Every session in OPEN, RECORDING, PAUSED or STOPPED, newest activity first, with doctor and department names, encounter count, `stateSince`, `lastSegmentAt` and `governingRunStatus`. Not paginated: the view groups the whole set. At most 500 sessions; `truncated` says when the cap cut the list. `seq` is the stream head at read time: open `GET admin/consultations/live/events?since=<seq>` to follow on without a gap. `silentAfterMs` is the tenant`s silence threshold. Audited once, with counts only.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "AdminConsultationLiveController_listActive",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultationLiveListResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "`CONSULTATION_LIVE_TENANT_REQUIRED`: a super administrator has no working tenant selected."
+          },
+          "403": {
+            "description": "`CONSULTATION_LIVE_FORBIDDEN`: not a super administrator or a tenant administrator of this tenant."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the working tenant`s active consultation sessions",
+        "tags": [
+          "admin-consultations"
+        ],
+        "x-hope-abilities": [
+          "read:Consultation"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": []
+      }
+    },
+    "/api/v1/admin/consultations/live/events": {
+      "get": {
+        "description": "Server-Sent Events, one JSON frame per change: `{type, consultationId, status, processing, processingReason, closedReason, encounterSeq, version, at, seq}`. State and ids only, never a name or clinical text. `seq` is this stream`s own, rising by 1 per frame. `type` is a lifecycle event, or `activity`: finalized transcript segments were stored (at most once per consultation per 5 seconds); take only `at` from it. `{type: \"governing_run\", consultationId, governingRunStatus, at, seq}` says the consultation`s governing workflow run reached a terminal status. Pass `since` to replay what you missed from the last 1000 frames. When those cannot cover the gap you get one `{type: \"resync\", seq, at}` frame instead: re-read `GET admin/consultations/live`. The same frame says the sequence restarted, and `seq` may then be lower: move to it. It also ends a stream that lost its channel, so open a new one. `{type: \"heartbeat\", seq, at}` arrives every 15 seconds with the stream`s head: a head above your last `seq` at two heartbeats running means frames were lost, so reopen with `since`. Without `since` the stream starts live. Accepts `Authorization: Bearer <jwt>` or a single-use `?ticket=<ticket>` from `POST /auth/stream-ticket` with scope `consultation_live:<working tenant id>`.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "AdminConsultationLiveController_streamEvents",
+        "parameters": [
+          {
+            "description": "Replay frames with a greater `seq`. Use the list`s `seq`, or the last one received.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "`since` is not a non-negative integer, or `CONSULTATION_LIVE_TENANT_REQUIRED`: a super administrator has no working tenant selected."
+          },
+          "401": {
+            "description": "A ticket that is unknown, spent, or scoped to anything but this tenant`s stream."
+          },
+          "403": {
+            "description": "`CONSULTATION_LIVE_FORBIDDEN`: not a super administrator or a tenant administrator of this tenant."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stream the working tenant`s consultation changes via SSE",
+        "tags": [
+          "admin-consultations"
+        ],
+        "x-hope-abilities": [
+          "read:Consultation"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": []
+      }
+    },
     "/api/v1/admin/consultations/{consultationId}/prompt-preview": {
       "post": {
         "description": "Composes the prompt for `phase` (`live`, `pre-summary`, `finalize`) from the consultation`s own data — optionally with a named agent`s instruction — and returns the system and user messages, the egress locality of the model that would serve the call, the provider view (identifiers pseudonymized as `[<LABEL>_<n>]`, cloud only), detected identifier counts, a token estimate and the composition (selected fragments and data sections). Nothing is generated. Audited.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:consultation-admin:manage`).\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
@@ -51184,6 +51803,201 @@
         "x-hope-credentials": [
           "user-jwt",
           "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:admin:consultation-admin:manage"
+        ]
+      }
+    },
+    "/api/v1/admin/consultations/{id}/attachments": {
+      "get": {
+        "description": "Every file handed to the consultation, whatever its status: kind, encounter, status, failure reason, size and decrypted file name. No links; read one attachment for its link. Audited with counts only.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "AdminConsultationHistoryController_listAttachments",
+        "parameters": [
+          {
+            "description": "Consultation ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdminConsultationAttachmentResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "description": "Not a super administrator or a tenant administrator of this tenant (`CONSULTATION_HISTORY_FORBIDDEN`)."
+          },
+          "404": {
+            "description": "No such consultation in this tenant."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List a consultation`s attachments",
+        "tags": [
+          "admin-consultations"
+        ],
+        "x-hope-abilities": [
+          "read:Consultation"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:admin:consultation-admin:manage"
+        ]
+      }
+    },
+    "/api/v1/admin/consultations/{id}/attachments/{attachmentId}": {
+      "get": {
+        "description": "The attachment with a presigned link when it is READY; anything else carries `url: null`. Opening it is audited, with its id and never its name.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "AdminConsultationHistoryController_getAttachment",
+        "parameters": [
+          {
+            "description": "Consultation ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Attachment ID",
+            "in": "path",
+            "name": "attachmentId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminConsultationAttachmentDetailResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "description": "Not a super administrator or a tenant administrator of this tenant (`CONSULTATION_HISTORY_FORBIDDEN`)."
+          },
+          "404": {
+            "description": "No such consultation, or no such attachment in it, in this tenant."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Open one attachment",
+        "tags": [
+          "admin-consultations"
+        ],
+        "x-hope-abilities": [
+          "read:Consultation"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:admin:consultation-admin:manage"
+        ]
+      }
+    },
+    "/api/v1/admin/consultations/{id}/encounters/{seq}/recap": {
+      "get": {
+        "description": "Display-only: the recap the note composer was handed for that encounter, with each line`s citations. Audited.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "AdminConsultationHistoryController_getRecap",
+        "parameters": [
+          {
+            "description": "Consultation ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Encounter sequence",
+            "in": "path",
+            "name": "seq",
+            "required": true,
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EncounterRecapResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "Invalid encounter sequence."
+          },
+          "403": {
+            "description": "Not a super administrator or a tenant administrator of this tenant (`CONSULTATION_HISTORY_FORBIDDEN`)."
+          },
+          "404": {
+            "description": "No such consultation in this tenant, or no recap for that encounter."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read the live recap of one encounter",
+        "tags": [
+          "admin-consultations"
+        ],
+        "x-hope-abilities": [
+          "read:Consultation"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt"
         ],
         "x-hope-permission-mode": "AND",
         "x-hope-plane": "admin",
@@ -51874,6 +52688,138 @@
         ]
       }
     },
+    "/api/v1/admin/consultations/{id}/notes/{noteId}/provenance": {
+      "get": {
+        "description": "The note`s citations and sensor scores, with each cited segment`s `recordingOffsetMs`. A note with no recorded provenance, a signed copy for one, answers `citationsMap: null` and no cited segments: it has no source. A note`s inline `[S7 E1]` labels resolve through `GET .../transcript?seqs=7`. Audited with counts only.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "AdminConsultationHistoryController_getNoteProvenance",
+        "parameters": [
+          {
+            "description": "Consultation ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "NOTE context item ID",
+            "in": "path",
+            "name": "noteId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminNoteProvenanceResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "description": "Not a super administrator or a tenant administrator of this tenant (`CONSULTATION_HISTORY_FORBIDDEN`)."
+          },
+          "404": {
+            "description": "No such consultation, or no such note in it, in this tenant."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read a note`s provenance",
+        "tags": [
+          "admin-consultations"
+        ],
+        "x-hope-abilities": [
+          "read:Consultation"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:admin:consultation-admin:manage"
+        ]
+      }
+    },
+    "/api/v1/admin/consultations/{id}/recording": {
+      "get": {
+        "description": "The same answer as `GET consultations/:id/recording`: each part sits on the consultation-wide timeline at `startMs`, with a presigned URL valid until `expiresAt`, and a part that cannot be signed carries `url: null`. Read it again for fresh links when one expires, with `resign=true`. Audited with the parts, never the links.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "AdminConsultationHistoryController_getRecording",
+        "parameters": [
+          {
+            "description": "Consultation ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Marks this read as fetching fresh links for a recording already open (an expired `url`), so the audit row can tell the two apart.",
+            "in": "query",
+            "name": "resign",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultationRecordingResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "description": "Not a super administrator or a tenant administrator of this tenant (`CONSULTATION_HISTORY_FORBIDDEN`)."
+          },
+          "404": {
+            "description": "No such consultation in this tenant; `RECORDING_NOT_READY` when no audio was stored."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read a consultation`s recording, part by part",
+        "tags": [
+          "admin-consultations"
+        ],
+        "x-hope-abilities": [
+          "read:Consultation"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:admin:consultation-admin:manage"
+        ]
+      }
+    },
     "/api/v1/admin/consultations/{id}/telemetry": {
       "get": {
         "description": "Session span, case-note counts, transcription, pre/partial/final summary, NER and guardrail activity for one consultation. Every block is independently resolved and says WHY it is empty — `NOT_RECORDED` (the platform does not capture it), `NO_ACTIVITY` (captured, none here) or `PRUNED` (retention removed it) — so the pane never renders a fabricated zero. Read-only; nothing is cached.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:consultation-admin:manage`).\n\n**Abilities** — `manage:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
@@ -51933,6 +52879,176 @@
         "x-hope-service-account-scopes": [
           "svc:admin:consultation-admin:manage"
         ]
+      }
+    },
+    "/api/v1/admin/consultations/{id}/transcript": {
+      "get": {
+        "description": "Finalized segments, decrypted, in capture order, a page at a time. `offsetMs` places each one on the recording timeline, and `seqs` resolves a note`s `[S7 E1]` labels to their time. The text is encrypted at rest, so search runs in the client over the pages it has read. Audited with counts only.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "AdminConsultationHistoryController_getTranscript",
+        "parameters": [
+          {
+            "description": "Consultation ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Opaque cursor from the previous page (`nextCursor`).",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 50,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Only this encounter.",
+            "in": "query",
+            "name": "encounterSeq",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Comma-separated segment numbers, at most 50: resolves a note's `[S7 E1]` labels to their time.",
+            "in": "query",
+            "name": "seqs",
+            "required": false,
+            "schema": {
+              "example": "7,8,12",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultationTranscriptPageResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "Invalid query or cursor."
+          },
+          "403": {
+            "description": "Not a super administrator or a tenant administrator of this tenant (`CONSULTATION_HISTORY_FORBIDDEN`)."
+          },
+          "404": {
+            "description": "No such consultation in this tenant."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read a consultation`s transcript for playback",
+        "tags": [
+          "admin-consultations"
+        ],
+        "x-hope-abilities": [
+          "read:Consultation"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:admin:consultation-admin:manage"
+        ]
+      }
+    },
+    "/api/v1/admin/consultations/{id}/transcript/live": {
+      "get": {
+        "description": "Server-Sent Events, one JSON frame per finalized segment, in the shape of `GET admin/consultations/:id/transcript` plus `type: \"segment\"`: `{type, id, idx, encounterSeq, offsetMs, durationMs, speaker, text, crossMicDuplicate?}`. Partials are never sent. Replays what is stored after `afterSeq`, in `idx` order, then follows with no gap and no duplicate. `idx` can skip a number. Reconnect with the last `idx` you received. Stays open through a pause and while a stop finalizes, then ends with `{type: \"closed\", reason, status, lastSeq, at}`: `reason` is `stopped`, `terminal` or `not_recording`. Close the connection on that frame. `{type: \"heartbeat\", ts}` arrives every 15 seconds, and `{type: \"error\", consultationId, message}` ends a stream that could not be set up. Each stream opened writes one audit row naming the reader, the consultation and `afterSeq`, never text; a reconnect is a new row. Accepts `Authorization: Bearer <jwt>` or a single-use `?ticket=<ticket>` from `POST /auth/stream-ticket` with scope `consultation_live_transcript:<id>`.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "AdminConsultationLiveController_streamTranscript",
+        "parameters": [
+          {
+            "description": "Consultation ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Replay segments with a greater `idx`. Absent: from the start.",
+            "in": "query",
+            "name": "afterSeq",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "`AFTER_SEQ_INVALID`: `afterSeq` is not a non-negative integer. `CONSULTATION_LIVE_TENANT_REQUIRED`: a super administrator has no working tenant selected."
+          },
+          "401": {
+            "description": "A ticket that is unknown, spent, or scoped to anything but this consultation`s stream."
+          },
+          "403": {
+            "description": "`CONSULTATION_LIVE_FORBIDDEN`: not a super administrator or a tenant administrator of this tenant, or a machine credential."
+          },
+          "404": {
+            "description": "Consultation not found, also the answer for another tenant`s id. Resolved before the stream opens."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Stream a consultation`s finalized transcript segments via SSE",
+        "tags": [
+          "admin-consultations"
+        ],
+        "x-hope-abilities": [
+          "read:Consultation"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": []
       }
     },
     "/api/v1/admin/departments": {

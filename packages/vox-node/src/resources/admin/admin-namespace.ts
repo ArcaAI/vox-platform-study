@@ -71,6 +71,8 @@ import { AdminWorkflowTestFixtureResource } from './workflow-test-fixture';
  * machine-closed by owner decision, and a generated method that always 403s is
  * worse than no method:
  *
+ * - `AdminConsultationHistoryController` (6 routes)
+ * - `AdminConsultationLiveController` (3 routes)
  * - `AdminHealthServicesController` (2 routes)
  * - `AdminImpersonationController` (1 route)
  * - `AiRoutingPolicyAdminController` (11 routes)

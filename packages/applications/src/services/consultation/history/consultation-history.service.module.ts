@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CoreDatabaseModule } from '@arcaai/domains';
 import { CommonServiceModule } from '../../baseServices';
+import { MediaServiceModule } from '../../media/media/media.service.module';
 import { ConsultationHistoryService } from './consultation-history.service';
 import { ConsultationActivityFeedbackSourceToken, IConsultationHistoryServiceToken } from './IConsultationHistoryService';
 import { IConsultationFeedbackServiceToken } from '../feedback/IConsultationFeedbackService';
@@ -14,10 +15,11 @@ import { EncounterKeyFindingsModule } from '../key-findings/encounter-key-findin
  *
  * The feedback source (`ConsultationActivityFeedbackSourceToken`) and the run reader
  * (`IActivityRunRecordReaderToken`) are optional: the feed renders without them, and they are
- * bound where the feedback and run-record modules are assembled.
+ * bound where the feedback and run-record modules are assembled. `IBlobStorageService` signs the
+ * admin plane's links and comes from the app-level global `BlobStorageModule`.
  */
 @Module({
-  imports: [ConsultationFeedbackServiceModule, AiActivityRunServiceModule, CommonServiceModule, CoreDatabaseModule, EncounterKeyFindingsModule],
+  imports: [ConsultationFeedbackServiceModule, AiActivityRunServiceModule, CommonServiceModule, CoreDatabaseModule, EncounterKeyFindingsModule, MediaServiceModule],
   providers: [
     ConsultationHistoryService,
     { provide: ConsultationActivityFeedbackSourceToken, useExisting: IConsultationFeedbackServiceToken },

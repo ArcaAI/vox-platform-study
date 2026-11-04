@@ -1,5 +1,9 @@
 import {
   ActionConfirmationService,
+  CONSULTATION_LIVE_FORBIDDEN_CODE,
+  CONSULTATION_LIVE_TICKET_NAMESPACE,
+  CONSULTATION_LIVE_TRANSCRIPT_TICKET_NAMESPACE,
+  ConsultationLiveAccessService,
   IActiveUserContext,
   IAppSettingsService,
   IAuthService,
@@ -165,6 +169,9 @@ export class AuthController {
     // TASK-1114 — reaches `AgentRunService` (provided by `AgentModule`) so a `workflow_run_trace:`
     // mint also finds an AGENT run. TS-optional + trailing for the positional fixtures.
     @Optional() private readonly moduleRef?: ModuleRef,
+    // TASK-1143 — the live monitor's audience check, applied at the `consultation_live:` mint.
+    // TS-optional + trailing for the positional fixtures; absent, the namespace fails CLOSED (403).
+    @Optional() private readonly consultationLiveAccess?: ConsultationLiveAccessService,
   ) {}
 
   /**
@@ -1031,6 +1038,14 @@ export class AuthController {
     // boundary: the suffix must be the caller's own id. A colleague's id and the `me` alias both 404.
     AuthController.assertUserNotificationsScopeIsOwn(body.scope, user.id);
 
+    // TASK-1143 — `consultation_live:<tenantId>` opens a whole tenant's change stream, and the SSE
+    // route only compares the scope to the tenant stored on the ticket, so this mint is the boundary.
+    await this.assertConsultationLiveScope(body.scope, tenantId);
+
+    // TASK-1143 — `consultation_live_transcript:<id>` opens a session's decrypted transcript. Its
+    // tenant was asserted above, with the `consultation_*` family; this is who may read it.
+    await this.assertConsultationLiveTranscriptScope(body.scope, tenantId);
+
     // Finding H-02 — LAST, after every branch above: an unrecognised scope
     // namespace is rejected rather than silently minted.
     AuthController.assertKnownScopeNamespace(body.scope);
@@ -1059,7 +1074,7 @@ export class AuthController {
    * Every OTHER `consultation_*` namespace (current or future) is
    * ownership-checked fail-closed below.
    */
-  private static readonly NON_CONSULTATION_ID_SCOPES: ReadonlySet<string> = new Set(['consultation_job']);
+  private static readonly NON_CONSULTATION_ID_SCOPES: ReadonlySet<string> = new Set(['consultation_job', CONSULTATION_LIVE_TICKET_NAMESPACE]);
 
   /**
    * For any consultation-id-keyed
@@ -1372,6 +1387,38 @@ export class AuthController {
     // (`assertUserNotificationsScopeIsOwn`).
     'user_notifications',
   ]);
+
+  /**
+   * TASK-1143 — the suffix must be the caller's working tenant (another tenant is a 404, for everyone,
+   * so it answers nothing about that tenant), and the caller must pass the monitor's own gate (OD-4).
+   * Machines stay out: a ticket restores a user. They present their own credential to the stream.
+   */
+  private async assertConsultationLiveScope(scope: string, activeTenantId: string | null): Promise<void> {
+    const prefix = `${CONSULTATION_LIVE_TICKET_NAMESPACE}:`;
+    if (!scope?.startsWith(prefix)) return;
+    if (this.clsService.get('serviceAccount') || !this.consultationLiveAccess) {
+      throw new ForbiddenException({
+        code: CONSULTATION_LIVE_FORBIDDEN_CODE,
+        message: 'This stream ticket is issued only to a signed-in administrator.',
+      });
+    }
+    if (activeTenantId && scope.slice(prefix.length) !== activeTenantId) {
+      throw new NotFoundException('Resource not found');
+    }
+    await this.consultationLiveAccess.assertCanMonitor({ user: this.clsService.get('user'), tenantId: activeTenantId });
+  }
+
+  /** TASK-1143 — the monitor's gate (OD-4) on a transcript ticket. A ticket restores a user, so machines stay out here too. */
+  private async assertConsultationLiveTranscriptScope(scope: string, activeTenantId: string | null): Promise<void> {
+    if (!scope?.startsWith(`${CONSULTATION_LIVE_TRANSCRIPT_TICKET_NAMESPACE}:`)) return;
+    if (this.clsService.get('serviceAccount') || !this.consultationLiveAccess) {
+      throw new ForbiddenException({
+        code: CONSULTATION_LIVE_FORBIDDEN_CODE,
+        message: 'This stream ticket is issued only to a signed-in administrator.',
+      });
+    }
+    await this.consultationLiveAccess.assertCanMonitor({ user: this.clsService.get('user'), tenantId: activeTenantId });
+  }
 
   /** Scope prefix for the per-user notification inbox stream (`user_notifications:<userId>`). */
   private static readonly USER_NOTIFICATIONS_SCOPE_PREFIX = 'user_notifications:';

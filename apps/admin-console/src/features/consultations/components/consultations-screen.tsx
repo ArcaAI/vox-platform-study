@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { IconBuilding, IconFilterOff, IconRefresh, IconStethoscope } from '@tabler/icons-react';
 import { useIsFetching, useQueryClient } from '@tanstack/react-query';
@@ -10,7 +10,8 @@ import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Card } from '@arcaai/ui/components/shadcn/card';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
-import { useSession } from '@/shared/auth';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@arcaai/ui/components/shadcn/tabs';
+import { isElevated, isTenantAdmin, useSession } from '@/shared/auth';
 import { useAdminGridParams } from '@/shared/data/admin-data-grid';
 import { normalizeList } from '@/shared/data/envelopes';
 import type { FilterOption } from '@/shared/data/filter-bar';
@@ -24,6 +25,9 @@ import { ErrorState } from '@/shared/state/error-state';
 import { CONSULTATION_STATUSES, VISIT_TYPES, consultationKeys, useConsultations, visitTypeOf } from '../api';
 import type { Consultation, ConsultationStatus, ConsultationVisitType, ListConsultationsParams } from '../api';
 import { doctorDisplayName } from '../lib/doctor-name';
+import { maskPatientId } from '../lib/mask-patient-id';
+import { ConsultationLiveScreen } from '../live/consultation-live-screen';
+import { useConsultationsView } from '../live/use-consultations-view';
 import { AggregateChartCard } from './aggregate-chart-card';
 import { ConsultationDetailPanel } from './consultation-detail-panel';
 import { ConsultationStatusBadge } from './consultation-status-badge';
@@ -59,14 +63,6 @@ function scalarFilterValue(state: DataQueryState, id: string): string {
   const rule = state.filters.find((filter) => filter.id === id);
   if (!rule) return '';
   return Array.isArray(rule.value) ? String(rule.value[0] ?? '') : String(rule.value ?? '');
-}
-
-/**
- * Frame 40 masks the patient identifier ("pt_44s1 (masked)") — show a short
- * prefix, never the full id; this oversight surface has no clinical need for it.
- */
-function maskPatientId(patientId: string): string {
-  return patientId.length <= 7 ? patientId : `${patientId.slice(0, 7)}\u2026`;
 }
 
 /** Refreshes every consultations query (list + aggregate + open detail). */
@@ -107,10 +103,11 @@ function EndpointMeta() {
  * gateway aggregates across tenants for an unpinned SUPER_ADMIN). Row data
  * still requires a tenant scope, so no grid and no detail mount here.
  */
-function CrossTenantAggregateView() {
+function CrossTenantAggregateView({ tabs }: { tabs?: ReactNode }) {
   return (
     <ScreenTemplate
       header={<PageHeader title="Consultations" meta={<span>cross-tenant aggregate</span>} actions={<RefreshAction />} />}
+      tabs={tabs}
       statusBanner={
         <Card className="flex-row items-center gap-3 px-4 py-3">
           <IconBuilding aria-hidden className="text-info size-5 shrink-0" />
@@ -121,12 +118,14 @@ function CrossTenantAggregateView() {
       }
       footer={<StatusFooter start={<RefreshStatus />} end={<EndpointMeta />} />}
     >
-      <AggregateChartCard className="max-w-3xl" />
+      <TabsContent value="all">
+        <AggregateChartCard className="max-w-3xl" />
+      </TabsContent>
     </ScreenTemplate>
   );
 }
 
-function ConsultationsScreenBody() {
+function ConsultationsScreenBody({ tabs }: { tabs?: ReactNode }) {
   // Discrete filters (patient/doctor/department ids, status) + the client-only
   // type filter live in the URL via the standard grid codec; the selected row
   // (a detail sheet, not a route) stays local state.
@@ -355,9 +354,10 @@ function ConsultationsScreenBody() {
             actions={<RefreshAction />}
           />
         }
+        tabs={tabs}
         footer={<StatusFooter start={<RefreshStatus />} end={<EndpointMeta />} />}
       >
-        <div className="grid items-start gap-4 xl:grid-cols-5">
+        <TabsContent value="all" className="grid items-start gap-4 xl:grid-cols-5">
           <AggregateChartCard className="xl:col-span-2" />
           <div className="flex flex-col gap-4 xl:col-span-3">
             <VirtualizedDataGrid<Consultation>
@@ -390,7 +390,7 @@ function ConsultationsScreenBody() {
               emptyState={empty}
             />
           </div>
-        </div>
+        </TabsContent>
       </ScreenTemplate>
       <ConsultationDetailPanel consultationId={selectedId} onOpenChange={(open) => !open && setSelectedId(null)} />
     </>
@@ -407,6 +407,7 @@ function ConsultationsScreenBody() {
  */
 export function ConsultationsScreen() {
   const session = useSession();
+  const [view, setView] = useConsultationsView();
 
   if (!session.data) {
     return (
@@ -422,9 +423,30 @@ export function ConsultationsScreen() {
   // older session payload (without the effective fields) on the operator fields.
   const elevated = session.data.effectiveIsElevated ?? session.data.isElevated;
   const tenantId = session.data.effectiveTenantId !== undefined ? session.data.effectiveTenantId : session.data.workingTenantId;
-  if (elevated && !tenantId) {
-    return <CrossTenantAggregateView />;
-  }
+  // TASK-1143 OD-4 — Live is for a super admin or a tenant admin. The gateway enforces it; this keeps
+  // the tab from offering what would only answer 403.
+  const roles = session.data.effectiveUser?.roles ?? session.data.user.roles;
+  const canMonitor = isElevated(roles) || isTenantAdmin(roles);
+  const showLive = canMonitor && view === 'live';
+  const tabs = (liveCount?: number) =>
+    canMonitor ? (
+      <TabsList variant="line">
+        <TabsTrigger value="live">
+          Live
+          {liveCount === undefined ? null : <span className="tabular-nums">{liveCount}</span>}
+        </TabsTrigger>
+        <TabsTrigger value="all">All consultations</TabsTrigger>
+      </TabsList>
+    ) : undefined;
 
-  return <ConsultationsScreenBody />;
+  let body: ReactNode;
+  if (showLive) body = <ConsultationLiveScreen tenantId={tenantId} tabs={tabs} />;
+  else if (elevated && !tenantId) body = <CrossTenantAggregateView tabs={tabs()} />;
+  else body = <ConsultationsScreenBody tabs={tabs()} />;
+
+  return (
+    <Tabs value={showLive ? 'live' : 'all'} onValueChange={(value) => void setView(value === 'live' ? 'live' : null)} className="flex min-h-0 flex-1 flex-col">
+      {body}
+    </Tabs>
+  );
 }

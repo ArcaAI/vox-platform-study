@@ -1,5 +1,5 @@
 import { Logger, type MessageEvent } from '@nestjs/common';
-import { Observable, ReplaySubject, Subject, type Subscription, filter, interval, map, merge, takeWhile } from 'rxjs';
+import { Observable, type Observer, type Subscription, endWith, exhaustMap, filter, interval, map, merge, mergeMap, takeWhile } from 'rxjs';
 
 /**
  * The slice of `RedisSubscriberService` an SSE relay needs. Structural on
@@ -16,8 +16,8 @@ export interface RedisChannelSseOptions {
   heartbeatMs: number;
   /**
    * Late-join read, emitted BEFORE any relayed event. Channel events published while it is in
-   * flight are buffered and replayed after it, so the ordering stays snapshot-first and nothing
-   * is dropped.
+   * flight are buffered and relayed after it, so the ordering stays snapshot-first and nothing
+   * is dropped. The buffer lives only until then: a live message is never retained.
    *
    * A `string[]` answer emits EVERY entry, in the order given — a lane whose late-join state
    * lives under more than one key (the live-summary channel caches the whole-document note under
@@ -55,6 +55,23 @@ export interface RedisChannelSseOptions {
    * the payloads a discriminator told it to skip, and still receives every undiscriminated one.
    */
   tagFrameTypeFromPayload?: boolean;
+  /**
+   * What a relayed message becomes, after `isDuplicateOfSnapshot` (opt-in): every entry is emitted in
+   * order, none drops it. For a caller that has to answer a message with another frame first.
+   */
+  relayFrames?: (raw: string) => string[];
+  /**
+   * What each keep-alive tick emits, in place of `{type:'heartbeat', ts}` (opt-in). Must not reject.
+   * A tick is skipped while the previous one is still being read, so a slow read cannot pile up and
+   * this runs at most once per `heartbeatMs`.
+   */
+  heartbeatFrames?: () => Promise<string[]>;
+  /**
+   * End the stream with `setupErrorPayload` when the channel subscription completes (opt-in), since
+   * nothing can arrive after that. `subscribeToChannel` answers with a completed subscription while
+   * Redis is disconnected. Otherwise the stream stays open on heartbeats alone.
+   */
+  endOnChannelComplete?: boolean;
   /** Serialized payload emitted (then completed) when setup fails. */
   setupErrorPayload: string;
   /** Context merged into the setup-failure log line. */
@@ -83,7 +100,19 @@ export function sseFromRedisChannel(
   logger: Logger,
   options: RedisChannelSseOptions,
 ): Observable<MessageEvent> {
-  const { channel, heartbeatMs, loadSnapshot, isDuplicateOfSnapshot, isTerminal, tagFrameTypeFromPayload, setupErrorPayload, logContext } = options;
+  const {
+    channel,
+    heartbeatMs,
+    loadSnapshot,
+    isDuplicateOfSnapshot,
+    isTerminal,
+    tagFrameTypeFromPayload,
+    relayFrames,
+    heartbeatFrames,
+    endOnChannelComplete,
+    setupErrorPayload,
+    logContext,
+  } = options;
 
   // Replayed entries and relayed messages go through the SAME builder: a late joiner's cached
   // `presummary` must arrive on the same named frame as a live one, or a consumer listening by
@@ -109,8 +138,8 @@ export function sseFromRedisChannel(
       const messages$ = await redisSubscriber.subscribeToChannel(channel);
       // Subscribe immediately: the refcount is already incremented, and only a
       // subscription to this observable can release it.
-      const bridge = loadSnapshot ? new ReplaySubject<string>() : new Subject<string>();
-      bridgeSub = messages$.subscribe(bridge);
+      const bridge = holdUntilRelayed(messages$);
+      bridgeSub = bridge.source;
       if (releaseIfCancelled()) return;
 
       let emitted: string[] = [];
@@ -133,24 +162,38 @@ export function sseFromRedisChannel(
             return;
           }
         }
+        // Nothing reads the entries again, so a long-lived stream must not hold a large replay.
+        if (!isDuplicateOfSnapshot) emitted = [];
       }
 
-      const relay$ = bridge.pipe(
+      const relay$ = bridge.messages$.pipe(
         filter((raw: string) => !(isDuplicateOfSnapshot?.(raw, emitted[0] ?? null, emitted) ?? false)),
+        mergeMap((raw: string) => relayFrames?.(raw) ?? [raw]),
         map(toEvent),
       );
 
-      const heartbeat$ = interval(heartbeatMs).pipe(
-        map((): MessageEvent => ({ data: JSON.stringify({ type: 'heartbeat', ts: new Date().toISOString() }) }) as MessageEvent),
-      );
+      const heartbeat$ = heartbeatFrames
+        ? interval(heartbeatMs).pipe(
+            exhaustMap(() => heartbeatFrames()),
+            mergeMap((frames) => frames),
+            map(toEvent),
+          )
+        : interval(heartbeatMs).pipe(
+            map((): MessageEvent => ({ data: JSON.stringify({ type: 'heartbeat', ts: new Date().toISOString() }) }) as MessageEvent),
+          );
+
+      // Compared by identity: this exact event can only come from the channel completing.
+      const channelEnded = endOnChannelComplete ? ({ data: setupErrorPayload } as MessageEvent) : null;
+      const endsStream = (event: MessageEvent): boolean => event === channelEnded || (isTerminal?.(event.data as string) ?? false);
 
       // takeWhile sits on the MERGED stream (not just the relay) so the terminal
       // event completes the whole SSE stream — the infinite heartbeat interval
       // would otherwise keep `merge` alive.
-      const merged$ = merge(relay$, heartbeat$);
-      const stream$ = isTerminal
-        ? merged$.pipe(takeWhile((event: MessageEvent) => !isTerminal(event.data as string), true)) // include the terminal event
-        : merged$;
+      const merged$ = merge(channelEnded ? relay$.pipe(endWith(channelEnded)) : relay$, heartbeat$);
+      const stream$ =
+        isTerminal || channelEnded
+          ? merged$.pipe(takeWhile((event: MessageEvent) => !endsStream(event), true)) // include the terminal event
+          : merged$;
 
       inner = stream$.subscribe({
         next: (event) => subscriber.next(event),
@@ -177,6 +220,47 @@ export function sseFromRedisChannel(
       bridgeSub?.unsubscribe();
     };
   });
+}
+
+/**
+ * Subscribes now and holds what arrives until `messages$` is subscribed, which relays it and then gets
+ * each message straight through, holding nothing. One subscriber only. A stream can run for hours, so
+ * the buffer must end at the handover: a `ReplaySubject` here kept every message for the stream's life.
+ */
+function holdUntilRelayed(channel$: Observable<string>): { source: Subscription; messages$: Observable<string> } {
+  let held: string[] = [];
+  let relay: Observer<string> | null = null;
+  let ended: ((observer: Observer<string>) => void) | null = null;
+
+  const source = channel$.subscribe({
+    next: (raw) => (relay ? relay.next(raw) : held.push(raw)),
+    error: (error: unknown) => {
+      ended = (observer) => observer.error(error);
+      if (relay) ended(relay);
+    },
+    complete: () => {
+      ended = (observer) => observer.complete();
+      if (relay) ended(relay);
+    },
+  });
+
+  const messages$ = new Observable<string>((subscriber) => {
+    // Synchronous, so no message can land between the last held one and the switch to `relay`. A
+    // terminal among them closes the subscriber, and whatever follows it is dropped.
+    for (let i = 0; i < held.length && !subscriber.closed; i += 1) subscriber.next(held[i]);
+    held = [];
+    if (subscriber.closed) return;
+    if (ended) {
+      ended(subscriber);
+      return;
+    }
+    relay = subscriber;
+    return () => {
+      relay = null;
+    };
+  });
+
+  return { source, messages$ };
 }
 
 /**

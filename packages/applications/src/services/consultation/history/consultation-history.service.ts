@@ -3,6 +3,9 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
 import {
   ConsultationApprovalRepository,
+  ConsultationAttachmentEntity,
+  ConsultationAttachmentRepository,
+  ConsultationAttachmentStatus,
   ConsultationEncounterRepository,
   ConsultationEntity,
   ConsultationHistoryReadRepository,
@@ -23,12 +26,21 @@ import {
   type ActivityEntry,
   type ActivityItemEntry,
   type ActivityKind,
+  type ActivityAttachmentFailureEntry,
+  type ActivityLifecycleEntry,
   type ActivityRunRecord,
   type ActivitySegmentRunEntry,
+  type AdminCitedSegment,
+  type AdminConsultationAttachment,
+  type AdminConsultationAttachmentDetail,
+  type AdminNoteProvenance,
   type Aggregates,
   type ConsultationActivityPage,
   type ConsultationProcessing,
+  type ConsultationRecording,
   type ConsultationStatus,
+  type ConsultationTranscriptPage,
+  type ConsultationTranscriptSegment,
   type EncounterRecap,
   type ItemVersionDetail,
   type ItemVersionSummary,
@@ -38,19 +50,27 @@ import { clampCursorLimit, decodeCursor, encodeCursor } from '../../../common/cu
 import { IActiveUserContext } from '../../../interfaces';
 import { IActivityRunRecordReader, IActivityRunRecordReaderToken } from '../../ai-activity-run/IAiActivityRunService';
 import { SecretsService } from '../../baseServices/_meta/secrets';
+import { IBlobStorageService } from '../../baseServices/storage/IBlobStorageService';
 import { assertPromptInspectorAccess } from '../../composed-prompt/prompt-inspector-access';
 import { countGuardrailAggregates, type GuardrailAggregates } from '../../guardrail-evaluation/guardrail-aggregates';
+import { IMediaService } from '../../media/media/IMediaService';
 import { ContextDtoMapper } from '../context/context.dto.mapper';
 import { EncounterKeyFindingsService } from '../key-findings/encounter-key-findings.service';
+import { collectCitedSegmentIds } from '../lib/transcript-segments';
+import { SummaryDtoMapper } from '../summary/summary.dto.mapper';
 import type { VersionDiffResponse } from '../context/dto/version-diff.response';
 import type { FeedbackResponse } from '../feedback/dto/feedback.response';
 import { ConsultationHistoryDtoMapper as Mapper, ACTIVITY_KIND_ITEM_TYPES, runOutcomeOf } from './consultation-history.dto.mapper';
+import { PRESIGNED_READ_TTL_SECONDS, readConsultationRecording, recordingManifestOf } from './consultation-recording';
+import { TRANSCRIPT_PAGE_MAX } from './dto/consultation-admin-read.query';
 import { buildNoteCoverageGaps, type NoteCoverageGaps } from './note-coverage-gaps';
 import { buildNoteCriticalTermFlags, citedSegmentSeqs, type FlaggedSegment, type NoteCriticalTermFlags } from './note-critical-term-flags';
+import { buildRecordingTimeline, type RecordingTimeline } from './recording-timeline';
 import {
   ConsultationActivityFeedbackSource,
   ConsultationActivityFeedbackSourceToken,
   type ConsultationActivityQueryInput,
+  type ConsultationTranscriptQueryInput,
   type HistoryItemHeader,
   type HistoryItemRow,
   type HistoryReadOptions,
@@ -74,6 +94,23 @@ const SCAN_BATCH = 200;
 /** Rows one page may scan before it stops and hands back a cursor (long segment runs). */
 const MAX_ROWS_SCANNED = 5000;
 const FEEDBACK_PAGE = 100;
+/** TASK-1143 — the finals one page's wall-clock placement reads; a consultation past this leaves later moments unplaced. */
+const SEGMENT_ANCHOR_CAP = MAX_ROWS_SCANNED;
+const FILE_NAME_DECRYPT_CONCURRENCY = 4;
+/** TASK-1143 — the admin plane's fixed flag, for the routes that exist only there. */
+const ADMIN_PLANE: HistoryReadOptions = { admin: true };
+
+/**
+ * The audit action of the session-detail reads (TASK-1143). Named apart from `consultation_history_read`
+ * because the webhook matcher leaves it out: a recording opened is not an event to tell a subscriber.
+ */
+const SESSION_DETAIL_READ_ACTION = 'consultation_session_detail_read';
+const NOTE_ITEM_TYPES: readonly ContextItemType[] = ACTIVITY_KIND_ITEM_TYPES.NOTE ?? [];
+
+function sttSessionIdOf(metaData: unknown): string | null {
+  const id = (metaData as { sttSessionId?: unknown } | null | undefined)?.sttSessionId;
+  return typeof id === 'string' && id ? id : null;
+}
 
 /**
  * The most bodies one stream element can cost the page: a run decrypts up to `PREVIEW_SEGMENTS`
@@ -231,6 +268,11 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
     @Inject(SummaryMetaRepository)
     private readonly summaryMetas?: SummaryMetaRepository,
     @Optional() @Inject(SecretsService) private readonly secretsService?: SecretsService,
+    // TASK-1143 — the admin plane's links. Unwired ⇒ every part and file answers `url: null`.
+    @Optional() @Inject(IMediaService) private readonly mediaService?: IMediaService,
+    @Optional() @Inject(IBlobStorageService) private readonly blobStorage?: IBlobStorageService,
+    // TASK-1143 — the admin plane's attachment reads. Unwired ⇒ none are listed.
+    @Optional() private readonly attachmentRepository?: ConsultationAttachmentRepository,
     // TASK-1074 — each NOTE item's own encounter's Key Findings. Unwired ⇒ NOTE items carry none.
     @Optional() private readonly keyFindings?: EncounterKeyFindingsService,
   ) {
@@ -266,18 +308,21 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
       .flatMap((kind) => ACTIVITY_KIND_ITEM_TYPES[kind] ?? [])
       .filter((type) => !query.aiRuns || !NON_AI_RUN_ITEM_TYPES.has(type));
 
-    const [encounters, approvals, feedback, lifecycleAudit] = await Promise.all([
+    const [encounters, approvals, feedback, lifecycleAudit, failedAttachments] = await Promise.all([
       this.encounterRepository.findByConsultation(consultationId),
       this.approvalRepository.findByConsultation(consultationId),
       this.readFeedback(consultationId),
       wants('LIFECYCLE') && !itemFiltered ? this.historyReads.listLifecycleEvents(tenantId, consultationId) : Promise.resolve([]),
+      options.admin && wants('ATTACHMENT') && !itemFiltered ? this.readFailedAttachments(tenantId, consultationId) : Promise.resolve([]),
     ]);
 
     const synthetic: Array<Key & { entry: ActivityEntry }> = [];
     if (wants('LIFECYCLE') && !itemFiltered) {
       const audited = Mapper.fromLifecycleAudit(lifecycleAudit);
       synthetic.push(...(audited.length > 0 ? audited : Mapper.toLifecycleEntries(encounters, approvals, consultation.closedAt)));
+      if (options.admin) synthetic.push(...Mapper.fromProcessingAudit(lifecycleAudit));
     }
+    for (const failed of failedAttachments) synthetic.push(Mapper.toAttachmentFailureEntry(failed));
     if (wants('FEEDBACK') && !itemFiltered) {
       for (const record of feedback) synthetic.push({ at: new Date(record.createdAt), id: record.id, entry: Mapper.toFeedbackEntry(record) });
     }
@@ -312,6 +357,7 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
 
     const { pending, hasMore } = await this.assemble(stream, limit, grouping);
     const items = await this.hydrate(pending, { tenantId, consultationId, admin: options.admin, includeVersions, feedback });
+    if (options.admin) await this.attachRecordingOffsets(pending, items, tenantId, consultationId);
     const last = pending[pending.length - 1];
 
     const page: ConsultationActivityPage = {
@@ -412,7 +458,7 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
 
     // Four independent enrichments, each writing its own fields — run together, not in sequence.
     await Promise.all([
-      this.attachAuthorNames(entries),
+      this.attachAuthorNames(entries, context.admin),
       context.admin ? this.attachGuardrailNotices(entries, context) : undefined,
       this.keyFindings ? this.attachKeyFindings(entries, context.consultationId) : undefined,
       context.admin && this.runReader ? this.attachRuns(entries, context) : undefined,
@@ -457,12 +503,77 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
     );
   }
 
-  /** TASK-1079 (OD-6) — `latestVersion.changedByName` on every item of the page, one batched lookup. */
-  private async attachAuthorNames(entries: ActivityEntry[]): Promise<void> {
+  /**
+   * TASK-1079 (OD-6) — `latestVersion.changedByName` on every item of the page and, on the admin plane
+   * (TASK-1143), `actorName` on lifecycle and failed-upload entries: one batched lookup for them all.
+   */
+  private async attachAuthorNames(entries: ActivityEntry[], admin: boolean): Promise<void> {
     const items = entries.filter((entry): entry is ActivityItemEntry => entry.entryType === 'item');
-    if (items.length === 0) return;
-    const names = await this.resolveAuthorNames(items.map((item) => item.latestVersion.changedBy));
+    const actors = admin
+      ? entries.filter(
+          (entry): entry is ActivityLifecycleEntry | ActivityAttachmentFailureEntry =>
+            (entry.entryType === 'lifecycle' || entry.entryType === 'attachment_failure') && !!entry.actor,
+        )
+      : [];
+    if (items.length === 0 && actors.length === 0) return;
+    const names = await this.resolveAuthorNames([
+      ...items.map((item) => item.latestVersion.changedBy),
+      ...actors.map((entry) => entry.actor?.userId),
+    ]);
     for (const item of items) item.latestVersion.changedByName = this.authorName(item.latestVersion.changedBy, names);
+    for (const entry of actors) entry.actorName = this.authorName(entry.actor?.userId, names);
+  }
+
+  /**
+   * TASK-1143 (AC-10) — `recordingOffsetMs` on every entry inside a recorded part: a segment by its own
+   * timing, anything else by its wall-clock moment. Enrichment only: a failed read leaves the entries without it.
+   */
+  private async attachRecordingOffsets(pending: PendingEntry[], entries: ActivityEntry[], tenantId: string, consultationId: string): Promise<void> {
+    if (pending.length === 0) return;
+    try {
+      const needsWallClock = pending.some((entry) => this.segmentRowOf(entry) === null);
+      const timeline = await this.loadTimeline(tenantId, consultationId, needsWallClock);
+      if (!timeline) return;
+      pending.forEach((entry, index) => {
+        const segment = this.segmentRowOf(entry);
+        const offset = segment
+          ? timeline.partOffset({ sttSessionId: sttSessionIdOf(segment.metaData), t0Ms: segment.t0Ms })
+          : timeline.wallOffset(entry.key.at);
+        if (offset !== undefined) entries[index].recordingOffsetMs = offset;
+      });
+    } catch (error) {
+      this.logger.warn(`Recording offsets unreadable for an activity page: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /** The transcript segment an entry stands for (a run by its first), or null when it has no audio clock of its own. */
+  private segmentRowOf(entry: PendingEntry): HistoryItemRow | null {
+    if (entry.type === 'run') return entry.rows[0];
+    return entry.type === 'item' && entry.row.type === ContextItemType.TRANSCRIPT_SEGMENT ? entry.row : null;
+  }
+
+  /** The consultation's recording timeline, or null with no stored audio. Three small reads, whatever the page holds. */
+  private async loadTimeline(tenantId: string, consultationId: string, withAnchors: boolean): Promise<RecordingTimeline | null> {
+    const containers = await this.contextItemRepository.findAudioRecordings(consultationId);
+    const parts = containers
+      .map((item) => recordingManifestOf(item.metaData as Record<string, unknown> | undefined))
+      .find((manifest) => !!manifest)?.parts;
+    if (!parts?.length) return null;
+    const [bindings, anchors] = await Promise.all([
+      this.historyReads.listSessionBindings(
+        tenantId,
+        parts.flatMap((part) => (part.sttSessionId ? [part.sttSessionId] : [])),
+      ),
+      withAnchors ? this.historyReads.listSegmentAnchors(tenantId, consultationId, SEGMENT_ANCHOR_CAP) : Promise.resolve([]),
+    ]);
+    return buildRecordingTimeline({ parts, bindings, anchors });
+  }
+
+  /** TASK-1143 — the uploads the feed's ATTACHMENT items cannot show, since they never became a context item. */
+  private async readFailedAttachments(tenantId: string, consultationId: string): Promise<ConsultationAttachmentEntity[]> {
+    if (!this.attachmentRepository) return [];
+    const rows = await this.attachmentRepository.findFailedByConsultation(consultationId);
+    return rows.filter((row) => row.tenantId === tenantId);
   }
 
   /** Display names for the given authors; platform markers are never looked up. A failed lookup is an empty map. */
@@ -809,7 +920,9 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
     }
     const structured = Mapper.parseRecap(recap.content);
 
-    this.audit(consultationId, options, { view: 'recap', contextItemId: recap.id, encounterSeq });
+    const recapAudit = { view: 'recap', contextItemId: recap.id, encounterSeq };
+    if (options.admin) this.auditSessionDetail(consultationId, recapAudit);
+    else this.audit(consultationId, options, recapAudit);
     return {
       encounterSeq,
       contextItemId: recap.id,
@@ -906,6 +1019,220 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
     return result;
   }
 
+  // ── Admin session detail (TASK-1143) ──────────────────────────────────────────────────────
+
+  async getRecording(consultationId: string, query: { resign?: boolean } = {}): Promise<ConsultationRecording> {
+    await this.assertReadable(ADMIN_PLANE);
+    const tenantId = this.requireTenant();
+    await this.loadConsultation(consultationId, tenantId);
+    const containers = await this.contextItemRepository.findAudioRecordings(consultationId);
+    const recording = await readConsultationRecording(
+      consultationId,
+      containers.map((item) => ({
+        id: item.id,
+        currentVersionNumber: item.currentVersionNumber,
+        metadata: item.metaData as Record<string, unknown> | undefined,
+      })),
+      { media: this.mediaService, blob: this.blobStorage, logger: this.logger },
+    );
+    this.auditSessionDetail(consultationId, {
+      view: 'recording',
+      contextItemId: recording.contextItemId,
+      partCount: recording.parts.length,
+      audioRecordingIds: recording.parts.map((part) => part.audioRecordingId),
+      ...(query.resign ? { resign: true } : {}),
+    });
+    return recording;
+  }
+
+  async getTranscript(consultationId: string, query: ConsultationTranscriptQueryInput): Promise<ConsultationTranscriptPage> {
+    await this.assertReadable(ADMIN_PLANE);
+    const tenantId = this.requireTenant();
+    await this.loadConsultation(consultationId, tenantId);
+
+    const limit = Math.min(query.limit ?? TRANSCRIPT_PAGE_MAX, TRANSCRIPT_PAGE_MAX);
+    const rows = await this.historyReads.pageItems({
+      tenantId,
+      consultationId,
+      after: this.parseCursor(query.cursor),
+      take: limit + 1,
+      types: [ContextItemType.TRANSCRIPT_SEGMENT],
+      ...(query.encounterSeq !== undefined ? { encounterSeq: query.encounterSeq } : {}),
+      ...(query.seqs ? { segmentSeqs: [...query.seqs] } : {}),
+    });
+    const page = rows.slice(0, limit);
+    const hasMore = rows.length > limit;
+    const items = await this.toTranscriptSegments(tenantId, consultationId, page);
+    const last = page[page.length - 1];
+    this.auditSessionDetail(consultationId, {
+      view: 'transcript',
+      segmentCount: items.length,
+      ...(query.seqs ? { seqCount: query.seqs.length } : {}),
+    });
+    return {
+      consultationId,
+      items,
+      nextCursor: hasMore && last ? encodeCursor({ k: last.occurredAt.toISOString(), id: last.id }) : null,
+      hasMore,
+    };
+  }
+
+  /**
+   * Segments `fromSeq` to `toSeq`, in number order, as `getTranscript` serves them. Neither gated nor
+   * audited: the live transcript stream checks its reader before it opens and audits the open, once.
+   */
+  async readSegmentRange(tenantId: string, consultationId: string, fromSeq: number, toSeq: number): Promise<ConsultationTranscriptSegment[]> {
+    const rows = await this.historyReads.pageItems({
+      tenantId,
+      consultationId,
+      after: null,
+      take: toSeq - fromSeq + 1,
+      types: [ContextItemType.TRANSCRIPT_SEGMENT],
+      segmentSeqFrom: fromSeq,
+      segmentSeqTo: toSeq,
+    });
+    const items = await this.toTranscriptSegments(tenantId, consultationId, rows);
+    return items.sort((a, b) => a.idx - b.idx);
+  }
+
+  private async toTranscriptSegments(tenantId: string, consultationId: string, rows: HistoryItemRow[]): Promise<ConsultationTranscriptSegment[]> {
+    const [contents, timeline] = await Promise.all([
+      this.decryptCapped(
+        tenantId,
+        rows.map((row) => row.id),
+      ),
+      this.readableTimeline(tenantId, consultationId),
+    ]);
+    return rows.map((row): ConsultationTranscriptSegment => {
+      const meta = (row.metaData ?? {}) as Record<string, unknown>;
+      return {
+        id: row.id,
+        idx: row.segmentSeq ?? 0,
+        encounterSeq: row.encounterSeq ?? null,
+        offsetMs: timeline ? timeline.segmentOffset({ sttSessionId: sttSessionIdOf(meta), t0Ms: row.t0Ms }) : (row.t0Ms ?? 0),
+        durationMs: Math.max(0, (row.t1Ms ?? 0) - (row.t0Ms ?? 0)),
+        speaker: row.speaker ?? null,
+        text: contents.get(row.id) ?? null,
+        ...(meta.crossMicDuplicateOf ? { crossMicDuplicate: true } : {}),
+      };
+    });
+  }
+
+  /** The timeline, or null when it cannot be read: a transcript stays readable at its own `t0Ms`. */
+  private async readableTimeline(tenantId: string, consultationId: string): Promise<RecordingTimeline | null> {
+    try {
+      return await this.loadTimeline(tenantId, consultationId, false);
+    } catch (error) {
+      this.logger.warn(`Recording timeline unreadable for a transcript page: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    }
+  }
+
+  async listAttachments(consultationId: string): Promise<AdminConsultationAttachment[]> {
+    await this.assertReadable(ADMIN_PLANE);
+    const tenantId = this.requireTenant();
+    await this.loadConsultation(consultationId, tenantId);
+    const rows = this.attachmentRepository ? await this.attachmentRepository.findByConsultation(consultationId) : [];
+    const own = rows.filter((row) => row.tenantId === tenantId);
+    const [fileNames, names] = await Promise.all([
+      mapBounded(own, FILE_NAME_DECRYPT_CONCURRENCY, (row) => this.readFileName(row)),
+      this.resolveAuthorNames(own.map((row) => row.createdBy)),
+    ]);
+    const list = own.map((row, index) => Mapper.toAdminAttachment(row, fileNames[index], this.authorName(row.createdBy, names)));
+    this.auditSessionDetail(consultationId, { view: 'attachments', attachmentCount: list.length });
+    return list;
+  }
+
+  async getAttachment(consultationId: string, attachmentId: string): Promise<AdminConsultationAttachmentDetail> {
+    await this.assertReadable(ADMIN_PLANE);
+    const tenantId = this.requireTenant();
+    await this.loadConsultation(consultationId, tenantId);
+    const row = await this.attachmentRepository?.findByIdOrNull(attachmentId);
+    if (!row || row.tenantId !== tenantId || row.consultationId !== consultationId)
+      throw new NotFoundException(`Attachment ${attachmentId} not found`);
+
+    const [fileName, names, link] = await Promise.all([
+      this.readFileName(row),
+      this.resolveAuthorNames([row.createdBy]),
+      this.presignAttachment(row),
+    ]);
+    const detail = { ...Mapper.toAdminAttachment(row, fileName, this.authorName(row.createdBy, names)), ...link };
+    this.auditSessionDetail(consultationId, {
+      view: 'attachment_open',
+      attachmentId,
+      kind: detail.kind,
+      status: detail.status,
+      urlIssued: detail.url !== null,
+    });
+    return detail;
+  }
+
+  /** The client's file name, decrypted; null when none was stored or it cannot be read. */
+  private async readFileName(row: ConsultationAttachmentEntity): Promise<string | null> {
+    if (!row.encryptedFileName || !this.secretsService) return null;
+    try {
+      return await this.attachmentRepository!.decryptFileName(row, this.secretsService);
+    } catch (error) {
+      this.logger.warn(`Attachment file name unreadable: ${error instanceof Error ? error.message : String(error)}`);
+      return null;
+    }
+  }
+
+  /** A READY file's presigned link; anything else, or a link that cannot be signed, answers nulls. */
+  private async presignAttachment(row: ConsultationAttachmentEntity): Promise<{ url: string | null; expiresAt: string | null }> {
+    if (row.status !== ConsultationAttachmentStatus.READY || !this.blobStorage) return { url: null, expiresAt: null };
+    try {
+      const expiresAt = new Date(Date.now() + PRESIGNED_READ_TTL_SECONDS * 1000).toISOString();
+      const url = await this.blobStorage.presignGet({ bucket: row.bucketName, key: row.objectKey, expiresInSeconds: PRESIGNED_READ_TTL_SECONDS });
+      return { url, expiresAt };
+    } catch (error) {
+      this.logger.warn(`Attachment ${row.id} could not be presigned: ${error instanceof Error ? error.message : String(error)}`);
+      return { url: null, expiresAt: null };
+    }
+  }
+
+  async getNoteProvenance(consultationId: string, noteId: string): Promise<AdminNoteProvenance> {
+    await this.assertReadable(ADMIN_PLANE);
+    const tenantId = this.requireTenant();
+    await this.loadConsultation(consultationId, tenantId);
+    const item = await this.loadItem(tenantId, consultationId, noteId);
+    if (!NOTE_ITEM_TYPES.includes(item.type)) throw new NotFoundException(`Note ${noteId} not found`);
+
+    const meta = this.summaryMetas ? await this.summaryMetas.findByContextItem(noteId) : null;
+    if (!meta) {
+      this.auditSessionDetail(consultationId, { view: 'note_provenance', contextItemId: noteId, hasProvenance: false, citedSegmentCount: 0 });
+      return {
+        contextItemId: noteId,
+        modelName: null,
+        redactionApplied: null,
+        entityFaithfulnessScore: null,
+        coverageScore: null,
+        ragTriadScore: null,
+        sensorScores: null,
+        citationsMap: null,
+        generatedAt: null,
+        citedSegments: [],
+      };
+    }
+    const cited = await this.historyReads.listCitedTranscriptSegments(
+      tenantId,
+      consultationId,
+      collectCitedSegmentIds(meta.citationsMap as Record<string, unknown> | null | undefined),
+    );
+    const timeline = cited.length > 0 ? await this.readableTimeline(tenantId, consultationId) : null;
+    const citedSegments = cited.map(({ sttSessionId, ...segment }): AdminCitedSegment => ({
+      ...segment,
+      recordingOffsetMs: timeline ? timeline.sessionOffset(sttSessionId, segment.t0Ms) : null,
+    }));
+    this.auditSessionDetail(consultationId, {
+      view: 'note_provenance',
+      contextItemId: noteId,
+      hasProvenance: true,
+      citedSegmentCount: citedSegments.length,
+    });
+    return { ...(SummaryDtoMapper.toProvenanceResponse(meta) as Omit<AdminNoteProvenance, 'citedSegments'>), citedSegments };
+  }
+
   // ── Gate, existence, parsing, audit ───────────────────────────────────────────────────────
 
   /** Admin plane only, and FIRST: the answer never depends on a row. */
@@ -964,6 +1291,15 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
       resourceId: consultationId,
       forceAuditLog: true,
       data: { action: 'consultation_history_read', consultationId, plane: options.admin ? 'admin' : 'business', ...data },
+    });
+  }
+
+  /** Ids and counts only, like `audit`: same row, except that no webhook hears about it. */
+  private auditSessionDetail(consultationId: string, data: Record<string, unknown>): void {
+    this.broadcastSysEvent(SysEventType.ResourceViewed, {
+      resourceId: consultationId,
+      forceAuditLog: true,
+      data: { action: SESSION_DETAIL_READ_ACTION, consultationId, plane: 'admin', ...data },
     });
   }
 }

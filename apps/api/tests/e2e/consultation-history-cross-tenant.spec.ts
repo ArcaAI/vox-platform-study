@@ -20,6 +20,13 @@ const ADMIN_ROUTES = (id: string) => [
   `/api/v1/admin/consultations/${id}/items/${UNKNOWN}/versions/1`,
   `/api/v1/admin/consultations/${id}/items/${UNKNOWN}/versions/1/diff?against=1`,
   `/api/v1/admin/consultations/${id}/items/${UNKNOWN}/runs`,
+  // TASK-1143 — the session detail's admin reads.
+  `/api/v1/admin/consultations/${id}/recording`,
+  `/api/v1/admin/consultations/${id}/transcript`,
+  `/api/v1/admin/consultations/${id}/attachments`,
+  `/api/v1/admin/consultations/${id}/attachments/${UNKNOWN}`,
+  `/api/v1/admin/consultations/${id}/encounters/1/recap`,
+  `/api/v1/admin/consultations/${id}/notes/${UNKNOWN}/provenance`,
 ];
 
 test.describe('Consultation history — gate and cross-tenant (404-over-403)', () => {

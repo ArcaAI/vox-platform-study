@@ -71,7 +71,7 @@ import {
   EncounterResponse,
   IMediaService,
   IBlobStorageService,
-  parseStorageUri,
+  readConsultationRecording,
   // TASK-1102 — the sticky document-template choice and the consultation personalization reads.
   IDocumentTemplateOverrideService,
   ISummaryTriggerService,
@@ -176,45 +176,12 @@ type ClinicalCaller = NonNullable<NonNullable<Parameters<ISummaryService['update
 /** `summary/latest` 404 for a consultation whose summary is not written yet (vs a missing consultation). */
 const SUMMARY_NOT_READY_CODE = 'SUMMARY_NOT_READY';
 
-/** `GET :id/recording` 404 for a consultation with no recorded audio yet (vs a missing consultation). */
-const RECORDING_NOT_READY_CODE = 'RECORDING_NOT_READY';
-
-/**
- * Lifetime of the presigned recording-part URLs. Mirrors the other presigned media reads
- * (`StorageController`, the context timeline): long enough to play a consultation through.
- */
-const RECORDING_URL_TTL_SECONDS = 3600;
-
 /**
  * The one-release window of the pre-lifecycle routes (recording start/stop, prime, per-summary
  * approve). `removeIn` is the deprecation-register placeholder; `sunsetAt` is the RFC 8594 date
  * clients see until the owner names the release.
  */
 const LIFECYCLE_ALIAS_DEPRECATION = { ticket: 'TASK-1045', removeIn: 'R5', sunsetAt: 'Sun, 31 Jan 2027 00:00:00 GMT' } as const;
-
-/** The recording manifest the transcript-record service keeps on the AUDIO_RECORDING item (`metaData.manifest`). */
-interface RecordingManifestPart {
-  audioRecordingId: string;
-  mediaId: string;
-  encounterSeq: number;
-  startMs: number;
-  durationMs: number;
-}
-interface RecordingManifest {
-  codec: string | null;
-  totalMs: number;
-  parts: RecordingManifestPart[];
-}
-
-function recordingManifestOf(metadata: Record<string, unknown> | undefined): RecordingManifest | null {
-  const manifest = metadata?.manifest as Partial<RecordingManifest> | undefined;
-  if (!manifest || !Array.isArray(manifest.parts)) return null;
-  return {
-    codec: typeof manifest.codec === 'string' ? manifest.codec : null,
-    totalMs: typeof manifest.totalMs === 'number' ? manifest.totalMs : 0,
-    parts: manifest.parts,
-  };
-}
 
 /** The controller's credential view, in the shape the lifecycle service reads. */
 function toLifecycleCaller(caller: ClinicalCaller): LifecycleCaller {
@@ -1444,53 +1411,11 @@ export class ConsultationController {
   async getRecording(@Param('id') id: string): Promise<ConsultationRecordingResponse> {
     await this.verifyConsultationAccess(id);
     const items = await this.contextService.getContextItems(id, { type: 'AUDIO_RECORDING' });
-    const recording = items
-      .map((item) => ({ item, manifest: recordingManifestOf(item.metadata) }))
-      .find((candidate): candidate is { item: ContextItemResponse; manifest: RecordingManifest } => candidate.manifest !== null);
-    if (!recording) {
-      throw new NotFoundException({ code: RECORDING_NOT_READY_CODE, message: `Consultation ${id} has no recorded audio yet.` });
-    }
-
-    const parts = await Promise.all(
-      recording.manifest.parts.map(async (part) => ({
-        audioRecordingId: part.audioRecordingId,
-        encounterSeq: part.encounterSeq,
-        startMs: part.startMs,
-        durationMs: part.durationMs,
-        ...(await this.presignRecordingPart(id, part.mediaId)),
-      })),
+    return readConsultationRecording(
+      id,
+      items.map((item) => ({ id: item.id, currentVersionNumber: item.currentVersionNumber, metadata: item.metadata })),
+      { media: this.mediaService, blob: this.blobStorage, logger: this.logger },
     );
-    return {
-      contextItemId: recording.item.id,
-      versionNumber: recording.item.currentVersionNumber ?? 1,
-      codec: recording.manifest.codec,
-      totalMs: recording.manifest.totalMs,
-      parts,
-    };
-  }
-
-  /** A presigned GET for one recording part's stored object; a part that cannot be signed answers nulls. */
-  private async presignRecordingPart(consultationId: string, mediaId: string): Promise<{ url: string | null; expiresAt: string | null }> {
-    try {
-      const media = await this.wired(this.mediaService, 'IMediaService').fetchById(mediaId);
-      const location = parseStorageUri(media?.uri);
-      if (!location) return { url: null, expiresAt: null };
-      const expiresAt = new Date(Date.now() + RECORDING_URL_TTL_SECONDS * 1000).toISOString();
-      const url = await this.wired(this.blobStorage, 'IBlobStorageService').presignGet({
-        bucket: location.bucket,
-        key: location.key,
-        expiresInSeconds: RECORDING_URL_TTL_SECONDS,
-      });
-      return { url, expiresAt };
-    } catch (error) {
-      this.logger.warn({
-        message: 'recording part could not be presigned',
-        consultationId,
-        mediaId,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      return { url: null, expiresAt: null };
-    }
   }
 
   // TASK-869 — the published contract says 200 and Nest's POST default is 201.

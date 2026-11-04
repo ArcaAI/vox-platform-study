@@ -124,7 +124,7 @@ import { IActiveUserContext } from '../../../interfaces';
 import { HARNESS_DRAFT_PHASE, HARNESS_PROGRESS_FAILED_STAGE, HARNESS_PROGRESS_TERMINAL_STAGE } from './dto';
 import { DEFAULT_VISIT_TYPE_SERVICE, VisitTypeService } from '../visit-type/visit-type.service';
 import { readRecordedVisitType } from '../consultation/open-markers';
-import { readGoverningEngineMarker, withGoverningEngineMarker } from '../governing-engine';
+import { type GoverningRunStatus, readGoverningEngineMarker, withGoverningEngineMarker } from '../governing-engine';
 import { personalizationSubjectOf } from '../../document-template/resolution/personalization-subject';
 import {
   IWritingStyleResolutionService,
@@ -165,6 +165,7 @@ import {
 } from '../../guardrail-notice/guardrail-hold.service';
 import { IConsultationLifecycleGate, IConsultationLifecycleGateToken } from '../lifecycle/IConsultationLifecycleService';
 import { NOTE_READY_REASON } from '../lifecycle/legacy-status-projection';
+import { ConsultationLifecycleEventPublisher } from '../lifecycle/lifecycle-event.publisher';
 import { ISummaryTriggerService, TRANSCRIPT_READY_REASON, manualRequestTriggerFor, withGenerationTrigger } from '../summary-trigger/summary-trigger';
 import { noteComposedSystem, styleReferenceBackground } from './note-plan-governance';
 
@@ -525,6 +526,11 @@ export class HarnessInternalService extends BaseService {
     @Optional()
     @Inject(ISummaryTriggerService)
     private readonly summaryTrigger?: Pick<ISummaryTriggerService, 'isManual' | 'isReleased'>,
+    // TASK-1143 — the tenant stream the live monitor reads: a governing run's terminal outcome moves
+    // its row. Optional + trailing; unwired ⇒ the monitor learns on its next re-read of the list.
+    @Optional()
+    @Inject(ConsultationLifecycleEventPublisher)
+    private readonly liveEvents?: Pick<ConsultationLifecycleEventPublisher, 'publishGoverningRun'>,
   ) {
     super(eventEmitter as EventEmitter2, cls, ResourceType.Consultation);
   }
@@ -1440,7 +1446,18 @@ export class HarnessInternalService extends BaseService {
     }) as ConsultationEntity['metadata'];
 
     await this.consultationRepository.updateWithVersion(consultation.id, consultation, expectedVersion);
+    if (marker.runStatus !== 'FAILED') await this.publishGoverningRunEnded(consultation, 'FAILED', input.at);
     return marker;
+  }
+
+  /** TASK-1143 — best-effort: the publisher never raises, and the marker is what a re-read reports. */
+  private async publishGoverningRunEnded(consultation: ConsultationEntity, governingRunStatus: GoverningRunStatus, at?: Date): Promise<void> {
+    await this.liveEvents?.publishGoverningRun({
+      tenantId: consultation.tenantId,
+      consultationId: consultation.id,
+      governingRunStatus,
+      at: (at ?? new Date()).toISOString(),
+    });
   }
 
   /** The one `workflow.failed` frame, on the channel the live-summary lane already multiplexes. */
@@ -1505,6 +1522,7 @@ export class HarnessInternalService extends BaseService {
         }) as ConsultationEntity['metadata'];
 
         await this.consultationRepository.updateWithVersion(consultationId, consultation, expectedVersion);
+        await this.publishGoverningRunEnded(consultation, 'COMPLETED', input.at);
       });
     } catch (error) {
       // Best-effort by contract: the WorkflowRun row already carries the terminal status, so a
@@ -1555,6 +1573,7 @@ export class HarnessInternalService extends BaseService {
         }) as ConsultationEntity['metadata'];
 
         await this.consultationRepository.updateWithVersion(consultationId, consultation, expectedVersion);
+        await this.publishGoverningRunEnded(consultation, input.status, input.at);
       });
     } catch (error) {
       this.logger.warn({

@@ -2,7 +2,12 @@ import type {
   ActivityGuardrailFilter,
   ActivityKind,
   ActivityRunRecord,
+  AdminConsultationAttachment,
+  AdminConsultationAttachmentDetail,
+  AdminNoteProvenance,
   ConsultationActivityPage,
+  ConsultationRecording,
+  ConsultationTranscriptPage,
   EncounterRecap,
   ItemVersionDetail,
   ItemVersionSummary,
@@ -41,6 +46,14 @@ export interface ConsultationActivityQueryInput {
   guardrail?: ActivityGuardrailFilter;
 }
 
+/** `GET admin/consultations/:id/transcript`, already parsed. */
+export interface ConsultationTranscriptQueryInput {
+  cursor?: string;
+  limit?: number;
+  encounterSeq?: number;
+  seqs?: readonly number[];
+}
+
 export abstract class IConsultationHistoryService {
   /** One oldest-first page of the consultation's activity. */
   abstract getActivity(consultationId: string, query: ConsultationActivityQueryInput, options: HistoryReadOptions): Promise<ConsultationActivityPage>;
@@ -75,6 +88,19 @@ export abstract class IConsultationHistoryService {
 
   /** The note's critical-term flags beside the lines that cite them. The content is patient data; audited with counts only. */
   abstract getNoteCriticalTermFlags(consultationId: string, noteId: string, options: HistoryReadOptions): Promise<NoteCriticalTermFlags>;
+
+  // TASK-1143 — admin plane only, so these take no plane flag: the gate always applies.
+
+  /** The recording, part by part, with fresh links; 404 `RECORDING_NOT_READY` when none was stored. `resign` marks the audit row. */
+  abstract getRecording(consultationId: string, query?: { resign?: boolean }): Promise<ConsultationRecording>;
+  /** One page of finalized segments, decrypted and placed on the recording timeline. */
+  abstract getTranscript(consultationId: string, query: ConsultationTranscriptQueryInput): Promise<ConsultationTranscriptPage>;
+  /** Every attachment of the consultation, whatever its status, with its decrypted file name. */
+  abstract listAttachments(consultationId: string): Promise<AdminConsultationAttachment[]>;
+  /** One attachment; a READY file carries a presigned link. Opening it is audited. */
+  abstract getAttachment(consultationId: string, attachmentId: string): Promise<AdminConsultationAttachmentDetail>;
+  /** A note's citations with each cited segment placed on the recording timeline. A note with none has no source. */
+  abstract getNoteProvenance(consultationId: string, noteId: string): Promise<AdminNoteProvenance>;
 }
 
 export const IConsultationHistoryServiceToken = Symbol('IConsultationHistoryService');

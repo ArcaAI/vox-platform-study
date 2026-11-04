@@ -188,8 +188,8 @@ function build(options: BuildOptions = {}) {
     undefined, // userRepository
   ];
   // TASK-1102 — the writing-style resolver; TASK-1101 appended the summary-trigger resolver after it
-  // (left unwired here: the pre-1101 settle).
-  expect(positional.length).toBe(HarnessInternalService.length - 2);
+  // (left unwired here: the pre-1101 settle), and TASK-1143 the live monitor's publisher after that.
+  expect(positional.length).toBe(HarnessInternalService.length - 3);
   positional.push(options.wired === false ? undefined : writingStyles);
   const service = new (HarnessInternalService as unknown as new (...args: unknown[]) => HarnessInternalService)(...positional);
   return { service, contextItemRepository, summaryMetaRepository, promptAssemblyService, writingStyles, resolver, dnaReportRepository };
