@@ -26,9 +26,9 @@ from hope_obs.inference_attempt import (
     configure_attempt_emitter,
     record_attempt,
     shutdown_attempt_emitter,
+    stamp_attempt_span,
 )
 from opentelemetry import trace
-from opentelemetry.trace import StatusCode
 
 logger = structlog.get_logger(__name__)
 
@@ -36,21 +36,6 @@ SERVICE = "nlp"
 #: The models this process holds. `built-in` is the same sentinel `apps/text` reads as local.
 IN_PROCESS_PROVIDER = "built-in"
 _APPORTIONED = "apportioned"
-SPAN_NAME = "hope.inference.attempt"
-_SPAN_ATTRIBUTES = (
-    ("hope.inference.tier", "tier"),
-    ("hope.inference.candidate_kind", "candidate_kind"),
-    ("hope.inference.attempt", "attempt"),
-    ("hope.inference.operation", "operation"),
-    ("hope.inference.provider", "provider"),
-    ("hope.inference.locality", "locality"),
-    ("hope.inference.funding_tier", "funding_tier"),
-    ("hope.inference.status", "status"),
-    ("hope.inference.error_class", "error_class"),
-    ("hope.inference.http_status", "http_status"),
-    ("hope.inference.ttft_ms", "ttft_ms"),
-    ("hope.inference.total_ms", "total_ms"),
-)
 _tracer = trace.get_tracer("hope.inference")
 
 __all__ = [
@@ -73,18 +58,7 @@ def start_attempt_emitter(*, gateway_url: str, service_token: str) -> None:
 def emit_attempt(*, started_at: datetime, **fields: Any) -> None:
     """Write one attempt's span and hand its row to the emitter."""
     try:
-        span = _tracer.start_span(SPAN_NAME, start_time=int(started_at.timestamp() * 1e9))
-        for name, field in _SPAN_ATTRIBUTES:
-            value = fields.get(field)
-            if value is not None:
-                span.set_attribute(name, value)
-        if fields.get("status") != "ok":
-            span.set_status(StatusCode.ERROR)
-        context = span.get_span_context()
-        span.end()
-        if context.is_valid:
-            fields["trace_id"] = f"{context.trace_id:032x}"
-            fields["span_id"] = f"{context.span_id:016x}"
+        stamp_attempt_span(_tracer, started_at, fields)
         record_attempt(InferenceAttempt(service=SERVICE, started_at=started_at, **fields))
     except Exception as exc:  # noqa: BLE001 — a report on a call must never fail that call
         logger.warning("nlp.inference_attempts.emit_failed", error_type=type(exc).__name__)
