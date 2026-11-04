@@ -2,37 +2,25 @@
  * Frame 40 — Consultations screen. fetch is stubbed at the network boundary
  * (the api layer has its own tests); assertions cover the row 33 scope
  * branching (aggregate-only view vs full screen), the filter -> list query
- * mapping, the client-side type filter, the row-click read-only detail and
- * the error states (list and aggregate fail independently).
+ * mapping, the client-side type filter, the read-only detail sheet (rendered
+ * directly since TASK-1149: the list links to the page, the page mounts the
+ * sheet) and the error states (list and aggregate fail independently).
  */
 
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import * as React from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/render';
 import type { Consultation, ConsultationAggregate } from '../../api/types';
+import { ConsultationDetailPanel } from '../consultation-detail-panel';
 import { ConsultationsScreen } from '../consultations-screen';
 
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-// recharts' ResponsiveContainer relies on layout measurement that happy-dom
-// lacks; inject a fixed size so MetricChart actually draws (standard shim).
-// recharts is a transitive dep (via @arcaai/ui), so its types are not
-// resolvable from this app — keep the module shape untyped.
-vi.mock('recharts', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>();
-  return {
-    ...actual,
-    ResponsiveContainer: ({ children }: { children: React.ReactElement<{ width?: number; height?: number }> }) =>
-      React.cloneElement(children, { width: 800, height: 300 }),
-  };
-});
-
 beforeAll(() => {
   Element.prototype.getBoundingClientRect = function () {
-    return { width: 800, height: 300, top: 0, left: 0, right: 800, bottom: 300, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    return { width: 1280, height: 800, top: 0, left: 0, right: 1280, bottom: 800, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
   };
 });
 
@@ -155,6 +143,8 @@ function defaultHandler(call: RecordedCall, parsed: URL): Response | undefined {
   const path = parsed.pathname;
   if (path === '/api/auth/session') return Response.json(session());
   if (path === '/api/hope/admin/consultations/aggregate') return Response.json(AGGREGATE);
+  if (path === '/api/hope/admin/consultations/live') return Response.json({ sessions: [], total: 0, truncated: false, seq: 0, silentAfterMs: 180_000 });
+  if (path === '/api/auth/stream-ticket') return undefined;
   if (path === '/api/hope/admin/consultations/c_9f2ka7aa11') return Response.json(DETAIL);
   if (path === '/api/hope/admin/consultations') return listResponse(ROWS, 1842);
   return undefined;
@@ -187,7 +177,7 @@ describe('ConsultationsScreen', () => {
     renderWithProviders(<ConsultationsScreen />);
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Consultations' })).toBeDefined();
-    expect(await screen.findByText(/select a working tenant to browse consultation rows/i)).toBeDefined();
+    expect(await screen.findByText(/select a working tenant to browse consultations/i)).toBeDefined();
     expect(screen.getByText(/New vs revisit/)).toBeDefined();
     // Aggregate totals rendered from the cross-tenant payload.
     expect(await screen.findByText(/871 new/)).toBeDefined();
@@ -199,7 +189,7 @@ describe('ConsultationsScreen', () => {
     expect(listCalls(calls)).toHaveLength(0);
   });
 
-  it('renders the full grid with rows, aggregate card and count meta when a working tenant is set', async () => {
+  it('renders the full grid with rows, aggregate strip and count meta when a working tenant is set', async () => {
     stubConsultations();
     renderWithProviders(<ConsultationsScreen />);
 
@@ -207,10 +197,7 @@ describe('ConsultationsScreen', () => {
     const table = await screen.findByRole('grid', { name: 'Consultations' });
     expect(await within(table).findByText('dr.vasquez')).toBeDefined();
     expect(within(table).getByText('dr.chen')).toBeDefined();
-    expect(within(table).getByText('c_9f2ka7aa11')).toBeDefined();
-    // Type derives from parentConsultationId (no dedicated DTO field).
-    expect(within(table).getByText('New')).toBeDefined();
-    expect(within(table).getByText('Revisit')).toBeDefined();
+    expect(within(table).getByText('c_9f2ka7\u2026')).toBeDefined();
     expect(within(table).getByText('Approved')).toBeDefined();
     expect(within(table).getByText('Closed (approved)')).toBeDefined();
     expect(await screen.findByText(/1,842 consultations/)).toBeDefined();
@@ -278,17 +265,15 @@ describe('ConsultationsScreen', () => {
     const f = encodeURIComponent(JSON.stringify([['type', 'eq', 'select', 'revisit']]));
     renderWithProviders(<ConsultationsScreen />, { searchParams: `?f=${f}` });
 
-    expect(await screen.findByText(/only scans the current page/i)).toBeDefined();
+    expect(await screen.findByText(/only checks the page already loaded/i)).toBeDefined();
     // Header count reflects the zero rows actually shown, never the unfiltered server total.
     expect(await screen.findByText('0 consultations')).toBeDefined();
     expect(screen.queryByText(/1,842 consultations/)).toBeNull();
   });
 
-  it('opens the read-only detail panel on row click: GET :id, masked patient, relations summary', async () => {
+  it('the read-only detail panel: GET :id, masked patient, relations summary', async () => {
     const calls = stubConsultations();
-    renderWithProviders(<ConsultationsScreen />);
-
-    fireEvent.click(await screen.findByText('dr.vasquez'));
+    renderWithProviders(<ConsultationDetailPanel consultationId="c_9f2ka7aa11" onOpenChange={() => undefined} />);
 
     const dialog = await screen.findByRole('dialog');
     await waitFor(() =>
@@ -327,9 +312,7 @@ describe('ConsultationsScreen', () => {
       }
       return undefined;
     });
-    renderWithProviders(<ConsultationsScreen />);
-
-    fireEvent.click(await screen.findByText('dr.vasquez'));
+    renderWithProviders(<ConsultationDetailPanel consultationId="c_9f2ka7aa11" onOpenChange={() => undefined} />);
     const dialog = await screen.findByRole('dialog');
 
     expect(await within(dialog).findByText('cardiology-intake')).toBeDefined();
@@ -348,12 +331,12 @@ describe('ConsultationsScreen', () => {
     const f = encodeURIComponent(JSON.stringify([['status', 'eq', 'select', 'CLOSED_INCOMPLETE']]));
     renderWithProviders(<ConsultationsScreen />, { searchParams: `?f=${f}` });
 
-    expect(await screen.findByText('No consultations in range')).toBeDefined();
+    expect(await screen.findByText('No consultations match these filters')).toBeDefined();
     // Both the toolbar and the filtered-empty CTA expose a clear affordance.
     expect(screen.getAllByRole('button', { name: /clear filters/i }).length).toBeGreaterThanOrEqual(1);
   });
 
-  it('keeps the aggregate card when the list errors — the queries are independent', async () => {
+  it('keeps the aggregate strip when the list errors — the queries are independent', async () => {
     const calls = stubConsultations((call, parsed) => {
       if (call.method === 'GET' && parsed.pathname === '/api/hope/admin/consultations') {
         return Response.json({ message: 'Consultations API unreachable' }, { status: 503 });
@@ -364,7 +347,7 @@ describe('ConsultationsScreen', () => {
 
     expect(await screen.findByRole('alert')).toBeDefined();
     expect(screen.getByText(/consultations api unreachable/i)).toBeDefined();
-    // The aggregate query is independent: its card still renders data.
+    // The aggregate query is independent: its strip still renders data.
     expect(await screen.findByText(/871 new/)).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: /retry/i }));

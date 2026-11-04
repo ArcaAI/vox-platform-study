@@ -26,6 +26,7 @@ function session(overrides: Partial<ConsultationLiveSession> = {}): Consultation
     stateSince: T0,
     lastSegmentAt: T0,
     governingRunStatus: null,
+    autoCloseAt: null,
     ...overrides,
   };
 }
@@ -115,6 +116,31 @@ describe('a lifecycle frame', () => {
     state = liveReducer(state, { type: 'frame', frame: frame({ type: 'transcript_final', version: 7, seq: 12 }) });
     state = liveReducer(state, { type: 'frame', frame: frame({ type: 'activity', version: 7, seq: 13 }) });
     expect(state.changes).toBe(1);
+  });
+});
+
+describe('the auto-close deadline (TASK-1149)', () => {
+  const DEADLINE = at(3600);
+
+  it('stays on the row when a frame, which does not carry it, updates the row', () => {
+    const joined = liveReducer(initialLiveState(), { type: 'list', list: list([session({ autoCloseAt: DEADLINE })]) });
+    const moved = liveReducer(joined, { type: 'frame', frame: frame() });
+    expect(moved.rows[0].status).toBe('PAUSED');
+    expect(moved.rows[0].autoCloseAt).toBe(DEADLINE);
+    const active = liveReducer(moved, { type: 'frame', frame: frame({ type: 'activity', status: 'RECORDING', seq: 12 }) });
+    expect(active.rows[0].autoCloseAt).toBe(DEADLINE);
+  });
+
+  it('takes the next read`s value', () => {
+    const joined = liveReducer(initialLiveState(), { type: 'list', list: list([session({ autoCloseAt: DEADLINE })]) });
+    const reread = liveReducer(joined, { type: 'list', list: list([session({ autoCloseAt: at(7200) })], { seq: 12 }) });
+    expect(reread.rows[0].autoCloseAt).toBe(at(7200));
+  });
+
+  it('reads as null from a gateway that does not send it yet', () => {
+    const { autoCloseAt: _omitted, ...older } = session();
+    const joined = liveReducer(initialLiveState(), { type: 'list', list: list([older as ConsultationLiveSession]) });
+    expect(joined.rows[0].autoCloseAt).toBeNull();
   });
 });
 

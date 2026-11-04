@@ -30,6 +30,7 @@ function session(overrides: Partial<ConsultationLiveSession> = {}): Consultation
     stateSince: T0,
     lastSegmentAt: T0,
     governingRunStatus: null,
+    autoCloseAt: null,
     ...overrides,
   };
 }
