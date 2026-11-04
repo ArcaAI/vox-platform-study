@@ -89,7 +89,30 @@ describe('isKnownCloudVendorHost (Q-1a)', () => {
     expect(isKnownCloudVendorHost(host)).toBe(true);
   });
 
-  it.each(['inference.hospital.example.com', 'api.openai.com.evil.example.com', 'notopenai.azure.com', 'bedrock.example.com', 'myopenrouter.ai', 's3.amazonaws.com'])(
+  // Vendors publish regional and data-residency hosts, so an exact host match let them be labelled local.
+  it.each([
+    'eu.api.openai.com',
+    'openai.com',
+    'eu.api.anthropic.com',
+    'anthropic.com',
+    'eu.api.groq.com',
+    'groq.com',
+    'eu.api.together.xyz',
+    'together.xyz',
+    'codestral.mistral.ai',
+    'mistral.ai',
+    'eu.api.cohere.com',
+    'cohere.com',
+    'api.cohere.ai',
+    'cohere.ai',
+    'bedrock-runtime-fips.us-east-1.amazonaws.com',
+    'bedrock-runtime.cn-north-1.amazonaws.com.cn',
+    'vpce-0a1.bedrock-runtime.us-east-1.vpce.amazonaws.com',
+  ])('refuses the regional or apex form %s', (host) => {
+    expect(isKnownCloudVendorHost(host)).toBe(true);
+  });
+
+  it.each(['inference.hospital.example.com', 'api.openai.com.evil.example.com', 'notopenai.azure.com', 'bedrock.example.com', 'myopenrouter.ai', 's3.amazonaws.com', 'notopenai.com', 'myanthropic.com', 'notgroq.com', 'mytogether.xyz', 'notmistral.ai', 'mycohere.com', 'openai.com.evil.example.com', 'ec2-203-0-113-9.compute-1.amazonaws.com'])(
     'does not refuse %s',
     (host) => {
       expect(isKnownCloudVendorHost(host)).toBe(false);

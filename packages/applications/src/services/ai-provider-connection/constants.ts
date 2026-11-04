@@ -230,25 +230,24 @@ export function mayTenantHold(service: ProviderService, provider: string): boole
  * A row on this provider is `local` (OD-9): raw PHI, no pseudonymization. Pointing one at a vendor
  * would label that vendor local, so a vendor must be configured as a vendor. Matched against a
  * bare hostname; `isKnownCloudVendorHost` lowercases it and drops a trailing dot first.
+ *
+ * A vendor's domain is matched with every host under it, because vendors publish regional and
+ * data-residency hosts (`eu.api.openai.com`). This is a safeguard against mislabelling, not a
+ * complete list: a CNAME to a vendor cannot be detected from the name a tenant types.
  */
+const CLOUD_VENDOR_DOMAINS: readonly string[] = ['openai.com', 'anthropic.com', 'groq.com', 'together.xyz', 'mistral.ai', 'cohere.com', 'cohere.ai', 'openrouter.ai', 'googleapis.com'];
+
 const CLOUD_VENDOR_HOST_PATTERNS: readonly RegExp[] = [
-  /^api\.openai\.com$/,
-  /^api\.anthropic\.com$/,
   /\.openai\.azure\.com$/,
   /\.services\.ai\.azure\.com$/,
   /\.cognitiveservices\.azure\.com$/,
-  /^bedrock[a-z0-9-]*\.[a-z0-9.-]*amazonaws\.com$/,
-  /(^|\.)googleapis\.com$/,
-  /^api\.groq\.com$/,
-  /^api\.together\.xyz$/,
-  /(^|\.)openrouter\.ai$/,
-  /^api\.mistral\.ai$/,
-  /^api\.cohere\.com$/,
+  // Regional, FIPS, China and VPC-endpoint forms. Other `amazonaws.com` hosts are a tenant's own servers.
+  /(^|\.)bedrock[a-z0-9-]*\.[a-z0-9.-]*amazonaws\.com(\.cn)?$/,
 ];
 
 export function isKnownCloudVendorHost(hostname: string): boolean {
   const host = hostname.trim().toLowerCase().replace(/\.+$/, '');
-  return CLOUD_VENDOR_HOST_PATTERNS.some((pattern) => pattern.test(host));
+  return CLOUD_VENDOR_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`)) || CLOUD_VENDOR_HOST_PATTERNS.some((pattern) => pattern.test(host));
 }
 
 /** The union of every cloud BYO provider name across all services. */
