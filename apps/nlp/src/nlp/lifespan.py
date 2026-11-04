@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from hope_env import BuildInfoReader
 from hope_env.service_registration import start_registration, stop_registration
 
+from nlp.core import inference_attempts
 from nlp.core.config import settings
 from nlp.core.effective_config import EffectiveConfigClient
 from nlp.core.logging import get_logger
@@ -202,7 +203,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     logger.info("Medical NLP Service started successfully")
 
+    inference_attempts.start_attempt_emitter(
+        gateway_url=settings.service.gateway_url,
+        service_token=settings.service.peer_service_token(),
+    )
+
     yield
+
+    await asyncio.to_thread(inference_attempts.shutdown_attempt_emitter)
 
     cache_warmup_task = getattr(app.state, "model_cache_warmup_task", None)
     if cache_warmup_task is not None and not cache_warmup_task.done():

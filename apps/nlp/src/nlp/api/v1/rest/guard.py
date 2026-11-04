@@ -34,6 +34,7 @@ from nlp.api.tenant import TENANT_HEADER, assert_tenant_matches_header
 from nlp.core.batching import InferenceQueueFull, InferenceQueueTimeout
 from nlp.core.bounds import enforce_input_cap
 from nlp.core.concurrency import ResizableSemaphore
+from nlp.core.inference_attempts import metered_route
 from nlp.core.logging import get_logger
 from nlp.core.metrics import observe_queue_wait, publish_queue_depths, record_rejection
 from nlp.dependencies import (
@@ -326,6 +327,7 @@ def _split_verdict(value: Any) -> tuple[str | list[str] | None, dict[str, float]
 
 
 @router.post("/pii", response_model=GuardPiiResponse)
+@metered_route("guard.pii")
 async def guard_pii(
     request: GuardPiiRequest,
     http_request: Request,
@@ -399,6 +401,7 @@ async def guard_pii(
 
 
 @router.post("/classify", response_model=GuardClassifyResponse)
+@metered_route("guard.classify")
 async def guard_classify(
     request: GuardClassifyRequest,
     http_request: Request,
@@ -491,6 +494,7 @@ async def guard_classify(
 
 
 @router.post("/judge", response_model=GuardJudgeResponse)
+@metered_route("guard.judge", lambda r: len(r.prompt) + len(r.response or ""))
 async def guard_judge(
     request: GuardJudgeRequest,
     http_request: Request,
@@ -556,6 +560,9 @@ async def guard_judge(
 
 
 @router.post("/entailment", response_model=GuardEntailmentResponse)
+@metered_route(
+    "guard.entailment", lambda r: sum(len(p.document) + len(p.claim) for p in r.pairs)
+)
 async def guard_entailment(
     request: GuardEntailmentRequest,
     http_request: Request,

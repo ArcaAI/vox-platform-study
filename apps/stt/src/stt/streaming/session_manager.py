@@ -51,6 +51,7 @@ from stt.core.metrics import (
 )
 from stt.models.served_engine import is_library_selected, served_engine_format
 from stt.models.whisper_kwargs import build_whisper_generate_kwargs
+from stt.pipeline.attempt_legs import leg_of
 from stt.pipeline.dto import AiModelConfig, AiModelFormat, DualCaptureConfig, EndpointConfig
 from stt.pipeline.language_modes import (
     LANGUAGE_MODE_SOURCES,
@@ -63,6 +64,7 @@ from stt.pipeline.language_modes import (
 )
 from stt.pipeline.spec import ResolvedSpecBundle, bundle_from_resolved, fallback_chain
 from stt.storage.blob_service import BlobService
+from stt.streaming.attempt_ledger import SessionAttemptLedger
 from stt.streaming.capacity_guard import CapacityGuard
 from stt.streaming.commit_policy import LocalAgreementPolicy, normalize_for_comparison
 from stt.streaming.denoise_selection import build_streaming_denoiser
@@ -321,6 +323,15 @@ def _positive_float(value: Any) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     return float(value) if value > 0 else None
+
+
+def _attempt_ledgers_of(manager: Any) -> dict[str, SessionAttemptLedger]:
+    """TASK-1150 A-3 — the live ledgers, for the same partial fixtures `_spec_bundles_of` serves."""
+    ledgers = getattr(manager, "_session_attempt_ledgers", None)
+    if not isinstance(ledgers, dict):
+        ledgers = {}
+        manager._session_attempt_ledgers = ledgers
+    return ledgers
 
 
 def _spec_bundles_of(manager: Any) -> dict[str, ResolvedSpecBundle]:
@@ -674,6 +685,8 @@ class SessionManager:
         # carries them as `segments` — one ledger row each, funding derived from
         # the credential row that actually served that span.
         self._session_usage_segments: dict[str, EngineUsageAccumulator] = {}
+        # TASK-1150 A-3 — one attempt row per engine a session ran on, written on removal.
+        self._session_attempt_ledgers: dict[str, SessionAttemptLedger] = {}
         self._publishers: dict[str, ResultPublisher] = {}
         self._preprocessors: dict[str, StreamingPreprocessor] = {}
         self._inference_workers: dict[str, StreamingInferenceWorker] = {}
@@ -1542,6 +1555,7 @@ class SessionManager:
         The frozen text is handed over by ``policy.reset()``, which runs when
         the preprocessor closes the utterance — before the final is decoded.
         """
+        self._note_attempt(session_id, text=text)
         policy = self._commit_policies.get(session_id)
         if policy is None:
             return
@@ -1798,6 +1812,8 @@ class SessionManager:
         # runbook already documents the resulting 503 as a known, reproduced
         # symptom of a cold start.
         self._creating.add(session_id)
+        #: TASK-1150 — the engine this create is bringing up, if it got that far.
+        starting_key: str | None = None
         # TASK-1004 — whether the mode is the SPEC's own (source `agent`) rather than
         # one the caller declared, and whether the create-time fallback below was
         # taken because the PRIMARY cannot serve the mode (the receipt then says so).
@@ -1908,6 +1924,7 @@ class SessionManager:
             # Pass tenant_id so STT refuses to load
             # a pipeline owned by a different tenant (defense in depth).
             initial_pipeline_id = fallback_pipeline_id if started_on_fallback else pipeline_id
+            starting_key = initial_pipeline_id
             # started_on_fallback is True only when bool(fallback_pipeline_id) is
             # True (see its definition above), so the ternary's "then" branch is
             # never None; the "else" branch is the required str `pipeline_id`.
@@ -1959,9 +1976,12 @@ class SessionManager:
                         active_pipeline_id=pipeline_id,
                     )
                 except Exception as primary_exc:
+                    language_driven_fallback = isinstance(primary_exc, LanguageModeUnsupportedError)
+                    if not language_driven_fallback:
+                        self._record_failed_start(session_id, tenant_id, pipeline_id, primary_exc)
+                    starting_key = fallback_pipeline_id
                     if not fallback_pipeline_id:
                         raise
-                    language_driven_fallback = isinstance(primary_exc, LanguageModeUnsupportedError)
                     logger.warning(
                         "Primary ASR pipeline failed at create; opening session on fallback",
                         session_id=session_id,
@@ -2032,6 +2052,7 @@ class SessionManager:
             # session that opened on the fallback bills its whole first span to
             # the fallback rather than to an engine that never ran.
             self._start_usage_segments(session_id)
+            self._open_attempt_ledger(session_id, tenant_id, starting_key)
 
             # Per-session commit policy (off by default)
             commit_policy = self._make_commit_policy(pipeline_config)
@@ -2100,6 +2121,8 @@ class SessionManager:
             )
             return session
         except Exception as exc:
+            if session_id not in _attempt_ledgers_of(self):
+                self._record_failed_start(session_id, tenant_id, starting_key, exc)
             _spec_bundles_of(self).pop(session_id, None)
             logger.error(
                 "Failed to create session, rolling back",
@@ -2384,6 +2407,7 @@ class SessionManager:
             # stamp would close the outgoing engine's span for a fallback build
             # that then raises and never takes over (selection is fail-closed).
             self._advance_usage_segments(session_id)
+            self._switch_attempt_leg(session_id, pipeline_id)
 
             # TASK-998 — a switch AWAY from a duplex engine installs a
             # per-utterance callable on a session whose front end produces no
@@ -2460,6 +2484,7 @@ class SessionManager:
             build_primary=_build_primary,
             apply_callable=_apply,
             publish_switch=_publish,
+            on_window_failure=lambda exc: self._note_attempt(session_id, exc=exc),
             **governance,
         )
 
@@ -2515,6 +2540,83 @@ class SessionManager:
             counters=self._session_usage_counters(session_id),
             **kwargs,
         )
+
+    def _attempt_leg(self, session_id: str, runtime_key: str | None) -> Any:
+        """The leg of ``runtime_key`` for this session, or ``None`` when its spec holds no such key."""
+        bundle = _spec_bundles_of(self).get(session_id)
+        if bundle is None or runtime_key not in bundle.pipeline_specs:
+            return None
+        return leg_of(bundle, runtime_key, self._provider_overrides.get(session_id))
+
+    def _open_attempt_ledger(
+        self, session_id: str, tenant_id: str | None, runtime_key: str | None
+    ) -> None:
+        """TASK-1150 A-3 — the engine now live opens the session's first attempt row."""
+        try:
+            leg = self._attempt_leg(session_id, runtime_key)
+            if leg is None:
+                return
+            ledger = SessionAttemptLedger(
+                tenant_id=tenant_id,
+                session_id=session_id,
+                local_device=normalize_device(self._profile.asr_device),
+            )
+            ledger.open_leg(leg, self._session_usage_counters(session_id))
+            _attempt_ledgers_of(self)[session_id] = ledger
+        except Exception as exc:  # noqa: BLE001 — a report on a call must never fail that call
+            logger.warning("stt.inference_attempts.open_failed", error_type=type(exc).__name__)
+
+    def _record_failed_start(
+        self, session_id: str, tenant_id: str | None, runtime_key: str | None, exc: BaseException
+    ) -> None:
+        """An engine that failed to come up at create still got an attempt, and it gets a row."""
+        try:
+            leg = self._attempt_leg(session_id, runtime_key)
+            if leg is None:
+                return
+            ledger = SessionAttemptLedger(
+                tenant_id=tenant_id,
+                session_id=session_id,
+                local_device=normalize_device(self._profile.asr_device),
+            )
+            counters = EngineUsageCounters()
+            ledger.open_leg(leg, counters)
+            ledger.note_window_failure(exc)
+            ledger.close("failed", counters)
+        except Exception as error:  # noqa: BLE001 — a report on a call must never fail that call
+            logger.warning("stt.inference_attempts.open_failed", error_type=type(error).__name__)
+
+    def _switch_attempt_leg(self, session_id: str, runtime_key: str | None) -> None:
+        """The swap's row boundary. Closes the outgoing engine's row, opens the incoming one's."""
+        try:
+            ledger = _attempt_ledgers_of(self).get(session_id)
+            leg = self._attempt_leg(session_id, runtime_key)
+            if ledger is not None and leg is not None:
+                ledger.switch_to(leg, self._session_usage_counters(session_id))
+        except Exception as exc:  # noqa: BLE001 — a report on a call must never fail that call
+            logger.warning("stt.inference_attempts.switch_failed", error_type=type(exc).__name__)
+
+    def _note_attempt(self, session_id: str, *, text: str | None = None, exc: Any = None) -> None:
+        """A final transcript or a failed window of the live engine."""
+        try:
+            ledger = _attempt_ledgers_of(self).get(session_id)
+            if ledger is None:
+                return
+            if text is not None:
+                ledger.note_final(text)
+            if exc is not None:
+                ledger.note_window_failure(exc)
+        except Exception as error:  # noqa: BLE001 — a report on a call must never fail that call
+            logger.warning("stt.inference_attempts.note_failed", error_type=type(error).__name__)
+
+    def _close_attempt_ledger(self, session_id: str, outcome: str) -> None:
+        """The session's last attempt row. A second removal of one id finds nothing to close."""
+        try:
+            ledger = _attempt_ledgers_of(self).pop(session_id, None)
+            if ledger is not None:
+                ledger.close(outcome, self._session_usage_counters(session_id))
+        except Exception as exc:  # noqa: BLE001 — removal must always complete
+            logger.warning("stt.inference_attempts.close_failed", error_type=type(exc).__name__)
 
     def _advance_usage_segments(self, session_id: str) -> None:
         """Close the live engine's span and open one on the engine now serving."""
@@ -2795,6 +2897,9 @@ class SessionManager:
         # create-time rollback and a finalize that raised.
         await self._close_segment_outbox(session_id)
         self._capture_locks.pop(session_id, None)
+
+        # Before the worker goes: its counters close the last leg.
+        self._close_attempt_ledger(session_id, outcome)
 
         self._publishers.pop(session_id, None)
         self._preprocessors.pop(session_id, None)
@@ -7235,6 +7340,7 @@ class SessionManager:
 
                     self._sessions[meta.session_id] = session
                     _recovered_session_ids_of(self).add(meta.session_id)
+                    self._open_attempt_ledger(meta.session_id, meta.tenant_id, meta.pipeline_id)
                     self._dual_capture[meta.session_id] = self._resolve_dual_capture(
                         pipeline_config
                     )

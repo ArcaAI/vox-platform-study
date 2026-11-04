@@ -53,6 +53,7 @@ from text.providers.base import LLMProvider
 from text.providers.pool import ProviderByteCounts, count_provider_bytes
 from text.routing.hub import BatchFlusher, GenerationEvent, GenerationPolicy, Producer
 from text.routing.usage import _extract_stream_usage, funding_label
+from text.services.attempt_meter import STATUS_CANCELLED, AttemptMeter
 from text.services.circuit_breaker import CircuitBreaker, CircuitState
 from text.services.egress import EgressContext
 from text.services.egress_stream import StreamGate
@@ -124,7 +125,10 @@ def _stream_failure_type(exc: BaseException) -> str:
 
 
 async def _stream_with_retry(
-    provider: LLMProvider, request_body: GenerateRequest, generation_id: str
+    provider: LLMProvider,
+    request_body: GenerateRequest,
+    generation_id: str,
+    attempts: AttemptMeter | None = None,
 ) -> AsyncIterator[StreamChunk]:
     """The provider's stream, retried only BEFORE its first chunk (TASK-1150 AC-27).
 
@@ -137,12 +141,20 @@ async def _stream_with_retry(
     attempt = 0
     while True:
         emitted = False
+        if attempts is not None:
+            attempts.begin(attempt)
         try:
             async for chunk in provider.generate_stream(request_body):
+                if attempts is not None:
+                    attempts.observe_chunk(chunk)
                 emitted = True
                 yield chunk
+            if attempts is not None:
+                attempts.finish()
             return
         except Exception as exc:
+            if attempts is not None:
+                attempts.fail(exc)
             if emitted or not stated:
                 raise
             error_type = _stream_failure_type(exc)
@@ -234,6 +246,16 @@ async def run_generation_producer(
             source_regions=source_regions_of(request_body),
         )
     active_egress = egress
+    # TASK-1150 C-6 — each attempt's row, closed here when the consumer stops reading early.
+    attempts = AttemptMeter(
+        request_body,
+        operation="generate_stream",
+        provider=resolved_provider,
+        model=resolved_model,
+        locality=active_egress.locality,
+        tenant_id=tenant_id,
+        request_id=request_id or generation_id,
+    )
 
     async def _screen_window(window: str) -> None:
         await gate_completion(
@@ -480,7 +502,8 @@ async def run_generation_producer(
         # the record does not.
         with count_provider_bytes(resolved_provider, funding=funding_label(byok)) as counted_bytes:
             byte_counts = counted_bytes
-            async for chunk in _stream_with_retry(provider, request_body, generation_id):
+            attempts.bind_bytes(counted_bytes)
+            async for chunk in _stream_with_retry(provider, request_body, generation_id, attempts):
                 if not first_chunk_recorded:
                     ttft = time.monotonic() - start
                     TTFT_SECONDS.labels(provider=resolved_provider, model=resolved_model).observe(
@@ -537,6 +560,10 @@ async def run_generation_producer(
                         reason=stopped_reason,
                     )
                     break
+        # Still open only if the loop above stopped reading: the provider did not fail, we left.
+        attempts.finish(
+            STATUS_CANCELLED, cause=type(rejection).__name__ if rejection is not None else None
+        )
 
         latency_ms = int((time.monotonic() - start) * 1000)
         # stamp normalized stop-reason + decode-throughput fleet
@@ -691,6 +718,7 @@ async def run_generation_producer(
             error=None,
         )
     except Exception as exc:
+        attempts.fail(exc)
         latency_ms = int((time.monotonic() - start) * 1000)
         # D5: the retry before the first token (`_stream_with_retry`) refuses a
         # deterministic 4xx, so "no retry on a deterministic
@@ -760,6 +788,7 @@ async def run_generation_producer(
             if connection_breaker is None:
                 _update_cb_metric(resolved_provider, cb)
     finally:
+        attempts.finish(STATUS_CANCELLED)  # a task cancelled mid-call; otherwise already closed
         # ``emit_terminal`` normally drains the coalescer; this covers the paths
         # that never reached one (a cancellation propagating in, say). Both are
         # idempotent, so draining twice is free.

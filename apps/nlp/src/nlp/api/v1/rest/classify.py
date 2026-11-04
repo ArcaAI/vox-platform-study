@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from nlp.api.tenant import TENANT_HEADER, assert_tenant_matches_header
 from nlp.core.bounds import enforce_input_cap, get_bounds
 from nlp.core.concurrency import ResizableSemaphore
+from nlp.core.inference_attempts import metered_route
 from nlp.core.logging import get_logger
 from nlp.dependencies import (
     get_external_text_client,
@@ -117,6 +118,7 @@ def _refusal_http_error(exc: ExternalTextRejectedError, task: str) -> HTTPExcept
 
 
 @router.post("/text", response_model=TextClassificationResponse)
+@metered_route("classify.text")
 async def classify_text(
     request: TextClassificationRequest,
     inference_bound: ResizableSemaphore = Depends(get_inference_bound),
@@ -162,6 +164,7 @@ async def classify_text(
 
 
 @router.post("/text/multi-label", response_model=MultiLabelClassificationResponse)
+@metered_route("classify.multi_label")
 async def classify_text_multi_label(
     request: MultiLabelClassificationRequest,
     inference_bound: ResizableSemaphore = Depends(get_inference_bound),
@@ -215,6 +218,7 @@ async def classify_text_multi_label(
 
 
 @router.post("/tokens", response_model=TokenClassificationResponse)
+@metered_route("classify.tokens")
 async def classify_tokens(
     request: TokenClassificationRequest,
     http_request: Request,

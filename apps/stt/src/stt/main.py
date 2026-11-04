@@ -10,10 +10,11 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from hope_env import BuildInfoReader
+from hope_env import BuildInfoReader, real_secret
 from hope_env.service_registration import start_registration, stop_registration
 from hope_obs import configure_logging, configure_observability, shutdown_observability
 
+from stt.core import inference_attempts
 from stt.core.config.settings import Settings, get_settings
 from stt.core.logging import get_logger
 from stt.core.messaging.broker import close_redis, initialize_redis
@@ -343,6 +344,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # control-plane write, not code. This only removes the post-roll one.
     app.state.asr_warmup_task = asyncio.create_task(_warm_default_asr_model())
 
+    inference_attempts.start_attempt_emitter(
+        gateway_url=settings.api_gateway_url,
+        service_token=real_secret(settings.internal_access_token)
+        or settings.api_gateway_key.get_secret_value(),
+    )
+
     logger.info("STT Service started successfully")
 
     yield
@@ -369,6 +376,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     if app.state.service_release_http_client is not None:
         await app.state.service_release_http_client.aclose()
     await shutdown_streaming()
+    # After the streaming drain, so the rows of the sessions it ended are delivered.
+    await asyncio.to_thread(inference_attempts.shutdown_attempt_emitter)
     try:
         from stt.punctuation import service as punctuation_service
 

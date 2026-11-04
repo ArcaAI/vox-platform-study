@@ -99,6 +99,7 @@ from text.models.usage import (
 )
 from text.providers.base import ProviderNotFoundError, ProviderRegistry
 from text.services.circuit_breaker import CircuitBreaker
+from text.services.attempt_meter import STATUS_CANCELLED, AttemptMeter
 from text.services.connection_limiters import limiters_for
 from text.services.egress import (
     governed_directive_digest,
@@ -523,6 +524,18 @@ async def generate(
         semaphores=provider_semaphores,
     )
 
+    # TASK-1150 C-6 — each attempt's row. Egress state is settled, so this is the locality the
+    # provider is actually called under.
+    attempts = AttemptMeter(
+        request_body,
+        operation="generate_stream" if request_body.stream else "generate",
+        provider=request_body.provider,
+        model=model,
+        locality=egress.locality,
+        tenant_id=x_tenant_id,
+        request_id=ctx.get("requestId", "unknown"),
+    )
+
     def _publish_queue_size() -> None:
         if queue is not None and not limiters.tenant_scoped:
             QUEUE_SIZE.labels(provider=request_body.provider).set(queue.size)
@@ -579,6 +592,7 @@ async def generate(
     cb = limiters.breaker
     if cb and not cb.allow_request():
         _publish_breaker_state()
+        attempts.refuse("CircuitOpenError")
         raise CircuitOpenError(
             "Service temporarily unavailable (circuit open)",
             provider=request_body.provider,
@@ -805,18 +819,25 @@ async def generate(
         with count_provider_bytes(
             request_body.provider, funding=funding_label(byok)
         ) as byte_counts:
+            attempts.bind_bytes(byte_counts)
             for attempt in range(max_retries + 1):
+                attempts.begin(attempt)
                 try:
                     content, reasoning, gen_result = await asyncio.wait_for(
                         provider.generate(provider_request),
                         timeout=timeout_s,
                     )
+                    attempts.succeed(content, reasoning, gen_result)
                     if cb:
                         cb.record_success()
                         _publish_breaker_state()
                     last_exc = None
                     break
+                except asyncio.CancelledError:
+                    attempts.finish(STATUS_CANCELLED)
+                    raise
                 except TimeoutError as exc:
+                    attempts.fail(exc)
                     error_type = "timeout"
                     last_exc = exc
                     logger.warning(
@@ -826,6 +847,7 @@ async def generate(
                         task_id=task.task_id,
                     )
                 except Exception as exc:
+                    attempts.fail(exc)
                     # D5: a deterministic provider 4xx (malformed body, prompt too
                     # large for the loaded context) can never succeed on a retry —
                     # classify it so `should_retry` refuses it unconditionally,

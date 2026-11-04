@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 from typing import Any
@@ -8,6 +9,7 @@ from hope_obs import redact_id
 from nlp.api.middleware.auth import enforce_service_token_ws
 from nlp.api.tenant import TENANT_HEADER, assert_tenant_matches_header
 from nlp.core.concurrency import get_inference_semaphore
+from nlp.core.inference_attempts import ModelCall
 from nlp.core.logging import get_logger
 from nlp.core.websocket_manager import WebSocketManager
 from nlp.dependencies import (
@@ -60,6 +62,7 @@ def _bounded(
     parse: Callable[[dict[str, Any]], Any],
     what: str,
     header_tenant: str | None,
+    operation: str = "classify.text.ws",
 ) -> Callable[[Any], Awaitable[Any]]:
     """Per-message: validate, resolve the selected model, run it under the bound.
 
@@ -71,12 +74,29 @@ def _bounded(
     async def process(raw: dict[str, Any]) -> Any:
         payload = parse(raw)
         _require_selection(payload, header_tenant, what)
+        call = ModelCall(
+            operation=operation,
+            tenant_id=payload.tenant_id,
+            model=payload.model_name,
+            chars=len(payload.text),
+        )
         try:
             async with resolve(payload.model_name, payload.model_path) as service:
                 async with get_inference_semaphore():
-                    return await service.process(payload)
+                    result = await service.process(payload)
+        except asyncio.CancelledError:
+            call.cancel()
+            raise
         except ModelUnavailableError as e:
-            raise HTTPException(status_code=503, detail=str(e)) from e
+            error = HTTPException(status_code=503, detail=str(e))
+            error.__cause__ = e
+            call.fail(error)
+            raise error from e
+        except Exception as e:
+            call.fail(e)
+            raise
+        call.succeed(result)
+        return result
 
     return process
 
@@ -98,6 +118,7 @@ async def websocket_classify_token(
                 WebSocketTokenClassifyIncoming.model_validate,
                 "token classification",
                 websocket.headers.get(TENANT_HEADER.lower()),
+                "classify.tokens.ws",
             ),
         )
 

@@ -71,6 +71,32 @@ BANNED_GEN_AI_PREFIXES = ("gen_ai.prompt.", "gen_ai.completion.", "gen_ai.retrie
 
 _GEN_AI_ATTR_RE = re.compile(r'[\'"](gen_ai\.[A-Za-z0-9_.]+)[\'"]')
 
+# TASK-1150 AC-33 — the attempt span, in every inference service. Ids, enums and numbers only.
+# Reviewed: no name here can hold a prompt, a completion, a transcript or audio. A connection or a
+# tenant id is deliberately absent. Every name is also on the Collector allow-list
+# (docs/operations/telemetry-phi-guardrails.md §2), or the Collector drops it silently.
+ALLOWED_INFERENCE_ATTEMPT_ATTRIBUTES = frozenset(
+    {
+        "hope.inference.attempt",  # the span's name and the attempt number
+        "hope.inference.window_failure",  # STT's span name for one failed window (A-3)
+        "hope.inference.tier",
+        "hope.inference.candidate_kind",
+        "hope.inference.operation",
+        "hope.inference.provider",
+        "hope.inference.locality",
+        "hope.inference.funding_tier",
+        "hope.inference.status",
+        "hope.inference.error_class",
+        "hope.inference.http_status",
+        "hope.inference.ttft_ms",
+        "hope.inference.total_ms",
+    }
+)
+_INFERENCE_ATTR_RE = re.compile(r'[\'"](hope\.inference\.[A-Za-z0-9_.]+)[\'"]')
+# apps/text/src/text/tests/unit/test_phi_safe_telemetry.py -> apps
+_APPS_ROOT = Path(__file__).resolve().parents[5]
+_ATTEMPT_EMITTERS = ("text", "stt", "tts", "nlp", "harness")
+
 # apps/text/src/text/tests/unit/test_phi_safe_telemetry.py -> apps/text/src/text
 _TEXT_SRC_ROOT = Path(__file__).resolve().parents[2]
 
@@ -135,3 +161,36 @@ class TestNoContentBearingGenAiAttributesAreStamped:
         prefix_hits = {name for name in found if name.startswith(BANNED_GEN_AI_PREFIXES)}
         assert not exact_hits, f"Content-bearing gen_ai.* attribute(s) found: {exact_hits}"
         assert not prefix_hits, f"Content-bearing gen_ai.* attribute(s) found: {prefix_hits}"
+
+
+class TestInferenceAttemptSpanAttributes:
+    """TASK-1150 AC-33: the same fail-closed scan, over every service that emits an attempt span."""
+
+    @staticmethod
+    def _scan() -> dict[str, set[str]]:
+        found: dict[str, set[str]] = {service: set() for service in _ATTEMPT_EMITTERS}
+        for service in _ATTEMPT_EMITTERS:
+            for path in sorted((_APPS_ROOT / service / "src").rglob("*.py")):
+                if "/tests/" in path.as_posix():
+                    continue
+                found[service].update(_INFERENCE_ATTR_RE.findall(path.read_text(encoding="utf-8")))
+        return found
+
+    def test_every_service_that_emits_was_actually_scanned(self):
+        # A moved tree would otherwise pass vacuously.
+        for service, names in self._scan().items():
+            assert "hope.inference.status" in names, service
+
+    def test_every_attribute_is_allow_listed(self):
+        for service, names in self._scan().items():
+            assert names <= ALLOWED_INFERENCE_ATTEMPT_ATTRIBUTES, (
+                service,
+                names - ALLOWED_INFERENCE_ATTEMPT_ATTRIBUTES,
+            )
+
+    def test_the_collector_doc_lists_every_attribute(self):
+        doc = (_APPS_ROOT.parent / "docs/operations/telemetry-phi-guardrails.md").read_text(
+            encoding="utf-8"
+        )
+        missing = {name for name in ALLOWED_INFERENCE_ATTEMPT_ATTRIBUTES if name not in doc}
+        assert not missing, missing

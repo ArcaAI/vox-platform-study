@@ -21,6 +21,7 @@ from hope_env import BuildInfoReader
 from hope_env.service_registration import start_registration, stop_registration
 from hope_obs import get_logger
 
+from tts.core import inference_attempts
 from tts.core.config import Settings, get_settings
 
 logger = get_logger(__name__)
@@ -209,6 +210,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     app.state.model_cache_warmup_task = asyncio.create_task(warm_cache_roots(service="tts"))
 
+    inference_attempts.start_attempt_emitter(
+        gateway_url=settings.gateway_url, service_token=settings.peer_service_token()
+    )
+
     logger.info("tts.started", providers=registry.list_providers())
     yield
 
@@ -229,6 +234,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await stop_registration(app.state.service_release_task)
     if app.state.service_release_http_client is not None:
         await app.state.service_release_http_client.aclose()
+
+    await asyncio.to_thread(inference_attempts.shutdown_attempt_emitter)
 
     from tts.core.observability import shutdown_observability
 

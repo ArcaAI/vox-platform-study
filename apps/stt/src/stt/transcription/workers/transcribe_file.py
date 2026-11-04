@@ -30,6 +30,7 @@ from ...core.job_concurrency import get_job_gate, refresh_job_concurrency_limit
 from ...core.messaging.pubsub import TranscriptionEventPublisher
 from ...core.worker_loop import run_on_worker_loop
 from ...models.served_engine import served_engine_format
+from ...pipeline.attempt_legs import metered_transcribe
 from ...pipeline.dto import AiModelFormat, PipelineConfig
 from ...pipeline.language_modes import (
     LANGUAGE_MODE_SOURCES,
@@ -421,7 +422,18 @@ async def _transcribe_file_impl(
         # prohibited). Fail-open: {} on any error ⇒ env creds.
         provider_overrides = await get_effective_config_client().get_provider_overrides(tenant_id)
 
-        async def _do_transcribe(pc: Any) -> Any:
+        async def _do_transcribe(pc: Any, runtime_key: str) -> Any:
+            # TASK-1150 C-6 — one row per job attempt, on the chain it ran on.
+            return await metered_transcribe(
+                bundle,
+                runtime_key,
+                provider_overrides,
+                tenant_id=tenant_id,
+                job_id=job_id,
+                call=lambda: _call_transcribe(pc),
+            )
+
+        async def _call_transcribe(pc: Any) -> Any:
             return await batch_service.transcribe(
                 job_id=job_id,
                 audio_bytes=audio_bytes,
@@ -443,7 +455,7 @@ async def _transcribe_file_impl(
 
         served_config = pipeline_config
         try:
-            result = await _do_transcribe(pipeline_config)
+            result = await _do_transcribe(pipeline_config, job_language.runtime_key)
         except (CloudASRError, ModelError) as asr_exc:
             # Batch fallback dispatch. On a cloud-ASR/model failure
             # with a configured fallback, re-run ONCE on the fallback chain
@@ -476,7 +488,7 @@ async def _transcribe_file_impl(
                 )
                 raise asr_exc from None
             served_config = fb_pipeline_config
-            result = await _do_transcribe(fb_pipeline_config)
+            result = await _do_transcribe(fb_pipeline_config, fallback_key)
             # Auditability: record which fallback actually produced the result.
             result.metadata["usedFallbackPipelineId"] = fallback_key
 
