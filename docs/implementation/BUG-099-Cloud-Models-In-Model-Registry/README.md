@@ -103,3 +103,4 @@ LINT  @arcaai/admin-console  eslint src --max-warnings 0  clean
 - 2026-11-04: Cloud provider tab added, test first. Status set to Review.
 - 2026-11-04: Added the Azure OpenAI deployment warning and recorded the known limits. The gate evidence above predates this change; the sheet's test file now holds 37 tests.
 - 2026-11-04: Deployed on `dev-454d4d73`. Not exercised live: the stored platform session had expired, and the browser pane refused `admin-dev.taphuynh.dev`.
+- 2026-11-04: Verified live on `dev-6085c473` as `super_admin`: the tab renders with no key field and a link to AI providers, warns that OpenAI has no platform key, and created SYSTEM row `openai-bug099-verify-model` (`deploymentKind=CLOUD`, `wireModelId=bug099-verify-model`, `TEXT_GENERATION`), shown in the grid. Unregistered through the UI; status `DELETED`. Keyboard pass and light theme not run.
