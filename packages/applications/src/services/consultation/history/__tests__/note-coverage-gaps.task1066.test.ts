@@ -134,6 +134,7 @@ describe('buildNoteCoverageGaps', () => {
         reviewRequired: false,
         counts: { total: 0, safetyCritical: 0 },
         gaps: [],
+        promptSources: null,
       });
     }
   });
@@ -212,9 +213,42 @@ describe('ConsultationHistoryService.getNoteCoverageGaps', () => {
     expect(JSON.stringify(events.emit.mock.calls)).not.toContain('allopurinol');
   });
 
+  it('BUG-440 — returns what the prompt held from the stored report', async () => {
+    const promptSources = {
+      encounters: [
+        { seq: 1, segmentCount: 412, rendered: 'ledger_cited' },
+        { seq: 2, segmentCount: 188, rendered: 'verbatim' },
+      ],
+      resultCount: 0,
+      attachmentTranscriptCount: 1,
+    };
+    summaryMetas.decryptFieldsFromEntity.mockResolvedValue({ coverageReport: { ...report([], 'complete'), promptSources } });
+    const out = await makeService().getNoteCoverageGaps(CID, 'note-1', { admin: false });
+    expect(out).toMatchObject({ available: true, status: 'complete', promptSources });
+  });
+
+  it('BUG-440 — a report stored before the field reads back with promptSources null', async () => {
+    const out = await makeService().getNoteCoverageGaps(CID, 'note-1', { admin: false });
+    expect(out).toMatchObject({ available: true, status: 'gaps', promptSources: null });
+    expect(out.counts.total).toBe(1);
+  });
+
+  it('BUG-440 — a stored report with text in promptSources serves nothing of it', async () => {
+    const leak = 'Patient reports chest pain.';
+    summaryMetas.decryptFieldsFromEntity.mockResolvedValue({
+      coverageReport: {
+        ...report([], 'complete'),
+        promptSources: { encounters: [{ seq: 1, segmentCount: 1, rendered: 'verbatim', content: leak }], resultCount: 0, attachmentTranscriptCount: 0 },
+      },
+    });
+    const out = await makeService().getNoteCoverageGaps(CID, 'note-1', { admin: false });
+    expect(out).toMatchObject({ available: false, promptSources: null });
+    expect(JSON.stringify(out)).not.toContain(leak);
+  });
+
   it('a note with no stored report is 200-shaped unavailable', async () => {
     summaryMetas.findByContextItem.mockResolvedValue({ id: 'meta-1', encryptedCoverageReport: null });
-    await expect(makeService().getNoteCoverageGaps(CID, 'note-1', { admin: false })).resolves.toMatchObject({ available: false, gaps: [] });
+    await expect(makeService().getNoteCoverageGaps(CID, 'note-1', { admin: false })).resolves.toMatchObject({ available: false, gaps: [], promptSources: null });
     summaryMetas.findByContextItem.mockResolvedValue(null);
     await expect(makeService().getNoteCoverageGaps(CID, 'note-1', { admin: false })).resolves.toMatchObject({ available: false, gaps: [] });
     expect(summaryMetas.decryptFieldsFromEntity).not.toHaveBeenCalled();

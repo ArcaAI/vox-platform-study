@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 692 component schemas the generated surface transitively
+ * Only the 694 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -6329,6 +6329,8 @@ export interface NoteCoverageGapsResponse {
   gaps: NoteCoverageGapResponse[];
   /** The NOTE (RAW_SUMMARY) context item id. */
   noteId: string;
+  /** What the note`s prompt held, so a reader can tell an encounter left out of the prompt from one the note did not cite. Ids and counts only. `null` when `available` is `false`, or the report was stored before this field existed. */
+  promptSources?: NotePromptSourcesResponse;
   /** `true` when the coverage check left gaps a reviewer must resolve. */
   reviewRequired: boolean;
   /** The stored report`s status: `complete`, `gaps`, or `unchecked` (the check did not run, or ran before the encounter`s final transcript). `null` when `available` is `false`. */
@@ -6382,6 +6384,24 @@ export interface NoteParallelValuesResponse {
   maxConcurrentNotes: number;
   /** `notePlan.parallel.maxGroups`. */
   maxGroups: number;
+}
+
+export interface NotePromptEncounterResponse {
+  /** How the prompt carried it: `verbatim` (the transcript itself) or `ledger_cited` (its cited fact ledger). */
+  rendered: 'verbatim' | 'ledger_cited';
+  /** How many transcript segments the encounter has. */
+  segmentCount: number;
+  /** The encounter`s sequence number in the consultation. */
+  seq: number;
+}
+
+export interface NotePromptSourcesResponse {
+  /** How many attachment transcripts the prompt held. */
+  attachmentTranscriptCount: number;
+  /** Every encounter the note`s prompt held. */
+  encounters: NotePromptEncounterResponse[];
+  /** How many results the prompt held. */
+  resultCount: number;
 }
 
 export interface NotificationResponse {

@@ -339,6 +339,22 @@ class CoverageGap(_Wire):
     detail: str
 
 
+class CoverageEncounterSource(_Wire):
+    seq: int
+    segment_count: int
+    rendered: Literal["verbatim", "ledger_cited"]
+
+
+class CoveragePromptSources(_Wire):
+    """BUG-440: what the note's prompt held, copied from the plan's ``sources``. Citations in a note
+    cannot show this, because an uncited visit looks the same as a missing one. Ids and counts only.
+    """
+
+    encounters: list[CoverageEncounterSource]
+    result_count: int
+    attachment_transcript_count: int
+
+
 class CoverageResultV1(_Wire):
     schema_id: Literal["hope.note_coverage.v1"] = Field(
         default=NOTE_COVERAGE_SCHEMA, alias="schema"
@@ -356,3 +372,5 @@ class CoverageResultV1(_Wire):
     #: Note spans whose side contradicts the cited segments. Advisory: they change neither the
     #: status nor the note. Clinical wording, encrypted at rest with the rest of this report.
     laterality_flags: list[dict[str, Any]] | None = None
+    #: Absent on a report stored before BUG-440.
+    prompt_sources: CoveragePromptSources | None = None

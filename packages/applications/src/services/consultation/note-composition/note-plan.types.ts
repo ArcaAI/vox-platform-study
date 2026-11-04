@@ -117,6 +117,8 @@ export const noteBudgetSchema = z
   })
   .strict();
 
+export const NOTE_ENCOUNTER_RENDERINGS = ['verbatim', 'ledger_cited'] as const;
+
 export const noteEncounterSourceSchema = z
   .object({
     seq: z.number().int(),
@@ -124,7 +126,7 @@ export const noteEncounterSourceSchema = z
     segmentCount: z.number().int(),
     ledgerItemId: z.string().optional(),
     ledgerVersion: z.number().int().optional(),
-    rendered: z.enum(['verbatim', 'ledger_cited']),
+    rendered: z.enum(NOTE_ENCOUNTER_RENDERINGS),
   })
   .strict();
 
@@ -311,6 +313,19 @@ export const coverageGapSchema = z
   })
   .strict();
 
+/**
+ * BUG-440 — what the note's prompt held, copied by the harness from the plan's `sources`. Citations
+ * in a note cannot show this, because an uncited visit looks the same as a missing one. Ids and
+ * counts only: strict, so no text can ride here.
+ */
+export const notePromptSourcesSchema = z
+  .object({
+    encounters: z.array(z.object({ seq: z.number().int(), segmentCount: z.number().int(), rendered: z.enum(NOTE_ENCOUNTER_RENDERINGS) }).strict()),
+    resultCount: z.number().int(),
+    attachmentTranscriptCount: z.number().int(),
+  })
+  .strict();
+
 export const coverageResultV1Schema = z
   .object({
     schema: z.literal(NOTE_COVERAGE_SCHEMA),
@@ -339,6 +354,8 @@ export const coverageResultV1Schema = z
           .strict(),
       )
       .optional(),
+    /** Absent on a report stored before BUG-440. */
+    promptSources: notePromptSourcesSchema.optional(),
   })
   .strict();
 
@@ -374,6 +391,7 @@ export type NoteCall = z.infer<typeof noteCallSchema>;
 export type NoteCriticalFact = z.infer<typeof noteCriticalFactSchema>;
 export type NoteSourceId = z.infer<typeof noteSourceIdSchema>;
 export type NotePlanV1 = z.infer<typeof notePlanV1Schema>;
+export type NotePromptSources = z.infer<typeof notePromptSourcesSchema>;
 export type CoverageResultV1 = z.infer<typeof coverageResultV1Schema>;
 export type NotePlanRef = z.infer<typeof notePlanRefSchema>;
 export type NotePreservedSection = z.infer<typeof notePreservedSectionSchema>;
