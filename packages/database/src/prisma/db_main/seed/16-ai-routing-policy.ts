@@ -194,7 +194,7 @@ export const seedAiRoutingPolicy = async (
       where: {
         tenantId: SYSTEM_TENANT_ID,
         resourceStatus: 'ENABLED',
-        ...(row.modelSlug ? { slug: row.modelSlug } : { isPlatformDefaultFor: { has: AI_TASK_KIND_BY_SEEDED_TASK_KEY[row.taskKey] } }),
+        ...(row.modelSlug ? { slug: row.modelSlug } : { isPlatformDefaultFor: { has: AI_TASK_KIND_BY_SEEDED_TASK_KEY[row.taskKey]! } }),
       },
       select: { id: true, slug: true },
     });
@@ -204,7 +204,7 @@ export const seedAiRoutingPolicy = async (
       continue;
     }
 
-    console.log(`  Electing AiRoutingPolicy default "${row.taskKey}" → ${row.modelSlug} (${model.id})`);
+    console.log(`  Electing AiRoutingPolicy default "${row.taskKey}" → ${model.slug} (${model.id})`);
     await client.aiRoutingPolicy.create({
       data: {
         id: row.id,

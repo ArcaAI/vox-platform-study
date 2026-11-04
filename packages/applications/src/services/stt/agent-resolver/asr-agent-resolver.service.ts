@@ -627,7 +627,7 @@ export class AsrAgentResolverService {
     const bindings: NonNullable<BuildResolvedAsrSpecInput['connections']> = {};
     const identities = new ConnectionIdentityLookup(this.connections, 'stt', tenantId);
     const skipFallbackSlugs = new Set<string>();
-    const taskDefaults: NonNullable<BuildResolvedAsrSpecInput['taskDefaults']> = [];
+    const taskDefaults: Array<NonNullable<BuildResolvedAsrSpecInput['taskDefaults']>[number]> = [];
 
     // Every position of the chain (TASK-1150). The primary and the first fallback keep their
     // fail-closed posture; a later position or a task default that is refused only leaves the chain.
