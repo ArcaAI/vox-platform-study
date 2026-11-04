@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review |
+| Status | Completed |
 | Type | bugfix + feature |
 | Tier | Standard: `packages/ui` plus `apps/admin-console`, no risk flag. Phases 1-3 are one approval gate |
 | Branch | `dev-2.3`, lanes in worktrees |
@@ -50,6 +50,8 @@ The specs carry 150 gap notes. Most trace to a few shared causes, so this ticket
 ### Approval
 
 2026-11-04, owner (Tap Huynh): approved the plan with recommended OD-1 to OD-5, including a local infra, API and console run with no model.
+
+2026-11-04, owner (Tap Huynh): **OD-6** accepted the 8 pinned columns over the AC-6 limit as they are, so cells stay whole on phones, and closed the ticket.
 
 ## Current State Evaluation
 
@@ -146,7 +148,7 @@ All five lanes merged into `dev-2.3`, committed locally, not pushed.
 | AC | State |
 |---|---|
 | 1, 2, 3, 4, 5, 7, 8, 9 | Met by tests; runtime limits below |
-| 6 | **Partly met.** All listed grids pin the key column, but 8 exceed the 214px pinned limit: Users 280, Policies 280, AIModels 260, SettingsRegistry 300, Agents 260, WorkflowStudio 280, AllowedOrigins 260, RateLimits route 240. Cells were left whole rather than clipped; owner decision needed |
+| 6 | **Met with an owner exception (OD-6).** All listed grids pin the key column. The 214px pinned limit does not apply to these 8, which keep their widths: Users 280, Policies 280, AIModels 260, SettingsRegistry 300, Agents 260, WorkflowStudio 280, AllowedOrigins 260, RateLimits route 240 |
 | 10 | Met on the final e2e run, with the AC-1 case rerun after it moved screen |
 
 ### Gate evidence
@@ -165,7 +167,7 @@ Step 1 measurement before the change: the primary checkout was shared with anoth
 
 ### Follow-ups
 
-- Decide the AC-6 limit for the 8 grids; filter bar collapse; canvas editors (OD-3); `changelog-screen.tsx:30` draft date.
+- Filter bar collapse; canvas editors (OD-3); `changelog-screen.tsx:30` draft date.
 - `NativeSelect`, native date pickers on `DnaWritingStyle` and custom controls remain under 44px, noted on their boards.
 - Scribe: no auto-advance to Live after picking a consultation; citation scroll does nothing while Live is hidden.
 
@@ -174,3 +176,4 @@ Step 1 measurement before the change: the primary checkout was shared with anoth
 - 2026-11-04: Ticket and plan written from the responsive spec gaps; main causes re-checked in code.
 - 2026-11-04: Plan approved by the owner.
 - 2026-11-04: Lanes merged, gates run, boards updated (design version `1793731744-2dbb`). Awaiting owner closure.
+- 2026-11-04: Closed by the owner with the AC-6 exception (OD-6). NOT RUN items and follow-ups stand as listed.
