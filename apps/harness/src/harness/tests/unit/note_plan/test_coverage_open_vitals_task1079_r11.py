@@ -88,7 +88,15 @@ def test_a_note_stating_no_reading_of_this_visit_has_a_gap_naming_the_open_vital
 
 def test_the_open_vitals_are_never_attributed_to_encounter_1s_transcript() -> None:
     # The live v2 regenerate: the 2025 clinic record's BP, undated, as this visit's.
-    gaps = _gaps({**LIVE_V1, _key(HISTORY): "Known hypertension. BP 138/88."})
+    record = {
+        "key": "pre_summary",
+        "role": "pre_summary",
+        "label": "Pre-Summary of Medical History",
+        "content": "Clinic record 2025-11-14: known hypertension, BP 138/88.",
+    }
+    sections = {**LIVE_V1, _key(HISTORY): "Known hypertension. BP 138/88."}
+    result = check_coverage(_plan([record, ENC1, RESULTS, ENC2, TODAY], TITLES), sections, {})
+    gaps = [(g.section_key, g.detail) for g in result.gaps if g.kind == "ungrounded"]
     details = [detail for key, detail in gaps if key == _key(HISTORY) and "138/88" in detail]
     assert details, gaps
     for detail in details:

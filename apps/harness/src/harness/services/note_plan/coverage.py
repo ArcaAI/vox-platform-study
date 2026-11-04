@@ -4,7 +4,8 @@ Four checks, no model call:
 
 * every active critical fact of the ledger is present in the note (one of its anchors, and each
   value with its unit);
-* every number+unit a checked section states matches a source that section cites;
+* every number+unit a checked section states matches a source that section cites, and every blood
+  pressure it states is one some input states (:func:`_pressure_gaps`);
 * every citation label in ``sources[].refs`` resolves through ``coverage.sourceIds`` (or names a
   fact line of a ledger block the plan rendered);
 * every safety statement a checked section makes is grounded (``ungrounded`` gaps): an allergy's
@@ -1319,6 +1320,72 @@ def _cited_clauses(sentence: str, names: BlockNames = ()) -> list[tuple[str, lis
     return clauses
 
 
+def _input_text(plan: NotePlanV1) -> str:
+    """Everything the plan gives the model, normalised and label-free. Lines run together, so a
+    reading split across two transcript segments reads as one."""
+    facts = plan.coverage.critical_facts or ()
+    return _normalise(
+        "\n".join(
+            [
+                _strip_lead_label(line)
+                for block in plan.blocks
+                for line in block.content.splitlines()
+            ]
+            + [anchor for fact in facts for anchor in fact.anchors]
+            + [number.value for fact in facts for number in fact.numbers]
+        )
+    )
+
+
+#: TASK-1145 — a paired value carrying a pressure's unit is a BP whatever names it.
+_PRESSURE_WITH_UNIT = re.compile(
+    r"(?<![\d/.])(?P<high>\d{2,3})\s*/\s*(?P<low>\d{2,3})\s*mmhg(?![a-z])"
+)
+
+
+def _pressure_stated(text: str, value: str) -> bool:
+    """The (normalised) text states this paired value, written "118/76" or spoken "118 by 76"."""
+    high, low = value.split("/")
+    return re.search(rf"(?<![\d/.]){high}\s*(?:/|\bby\b)\s*{low}(?![\d/]|\.\d)", text) is not None
+
+
+def _pressure_gaps(
+    plan: NotePlanV1, sections: Mapping[str, str], checked: Sequence[str]
+) -> tuple[int, list[CoverageGap]]:
+    """TASK-1145 — how many blood pressures the checked sections state, and a ``number_mismatch`` gap
+    for each one no input states, dated or cited or not (BUG-098: "BP 180/76 [S49 E2]" where S49 says
+    "one eighteen over seventy-six"). A date or a citation cannot make a value that is nowhere in the
+    inputs an earlier reading. :data:`_NUMBER_UNIT` reads one value, never a pair, so the number check
+    above does not see these. The gateway grades the gap by its ``mmhg``: a safety-critical vital.
+    """
+    corpus = _input_text(plan)
+    reading = _current_readings(plan).get("BP")
+    instead = ""
+    if reading and reading.lines:
+        label = reading.lines[0].strip("[]").split()[0]
+        instead = f"; {label} states BP {', '.join(reading.values)}"
+    total = 0
+    gaps: list[CoverageGap] = []
+    for key in checked:
+        text = _normalise(_ANY_BRACKET.sub(" ", sections.get(key, "")))
+        stated = dict.fromkeys(_readings(text).get("BP", ()))
+        stated.update(dict.fromkeys(_reading_value(m) for m in _PRESSURE_WITH_UNIT.finditer(text)))
+        total += len(stated)
+        gaps.extend(
+            CoverageGap(
+                kind="number_mismatch",
+                section_key=key,
+                detail=(
+                    f"{value} mmhg in {plan.heading_title(key)} is not supported by the sources "
+                    f"it cites{instead}."
+                ),
+            )
+            for value in stated
+            if not _pressure_stated(corpus, value)
+        )
+    return total, gaps
+
+
 def _grounding_gaps(
     plan: NotePlanV1,
     sections: Mapping[str, str],
@@ -1343,16 +1410,12 @@ def _grounding_gaps(
       this visit's has dropped it: a gap in the section stating the earlier one. A note that states no reading of that vital at all is not
       checked here.
     """
-    corpus = _normalise(
-        "\n".join(
-            [
-                _strip_lead_label(line)
-                for block in plan.blocks
-                for line in block.content.splitlines()
-            ]
-            + [anchor for fact in plan.coverage.critical_facts or () for anchor in fact.anchors]
-        )
-    )
+    corpus = _input_text(plan)
+
+    def _no_input_states(vital: str, value: str) -> bool:
+        # TASK-1145 — such a BP is a number_mismatch gap (:func:`_pressure_gaps`), not this check's.
+        return vital == "BP" and not _pressure_stated(corpus, value)
+
     spoken_roles = ("encounter_transcript", "encounter_ledger", "attachment_transcript")
     spoken_labels = {
         label
@@ -1468,7 +1531,11 @@ def _grounding_gaps(
                     own_named = ", ".join(_shown(label) for label in own_cited)
                     for vital, values in _readings(text).items():
                         for value in values:
-                            if contains(own_support, value):
+                            if (
+                                contains(own_support, value)
+                                or (vital == "BP" and _pressure_stated(own_support, value))
+                                or _no_input_states(vital, value)
+                            ):
                                 continue
                             _gap(
                                 key,
@@ -1537,7 +1604,11 @@ def _grounding_gaps(
                 if not reading:
                     continue
                 for value in values:
-                    if value in reading.values or contains(spoken, value):
+                    if (
+                        value in reading.values
+                        or contains(spoken, value)
+                        or _no_input_states(vital, value)
+                    ):
                         continue
                     _gap(
                         key,
@@ -1567,6 +1638,7 @@ def _grounding_gaps(
                 for v in _readings(section).get(vital, ())
                 if v not in reading.values
                 and not re.search(rf"(?<![\d/.]){re.escape(v)}(?![\d/]|\.\d)", last_spoken)
+                and not _no_input_states(vital, v)
             ]
             if not earlier or any((key, f"{vital}:{value}") in seen for value in earlier):
                 continue
@@ -2277,6 +2349,10 @@ def check_coverage(
                     ),
                 )
             )
+    pressures, pressure_gaps = _pressure_gaps(plan, sections, checked)
+    number_total += pressures
+    number_matched += pressures - len(pressure_gaps)
+    gaps.extend(pressure_gaps)
 
     # Citations — every label resolves.
     citation_total = citation_resolved = 0
