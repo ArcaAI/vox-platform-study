@@ -22,7 +22,7 @@
 // WHY WRITE TIME AT ALL, given the harness re-checks at call time? Feedback. This is
 // the only moment a human is present to be told "that host will never be reachable".
 // It is explicitly NOT the protection: DNS can change a second after the row is saved,
-// so the authoritative gate is `apps/harness/src/harness/tools/egress_guard.py`.
+// so the authoritative gate is `packages/py-runtime-models/src/hope_runtime_models/egress.py`.
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { lookup } from 'node:dns/promises';
