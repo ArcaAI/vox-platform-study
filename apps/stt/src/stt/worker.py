@@ -34,12 +34,13 @@ from typing import Any
 
 import dramatiq
 import httpx
-from hope_env import BuildInfoReader
+from hope_env import BuildInfoReader, real_secret
 from hope_env.service_registration import start_registration, stop_registration
 from hope_obs import configure_worker_observability
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from stt.core import inference_attempts
 from stt.core.config.settings import get_settings
 from stt.core.logging import get_logger
 from stt.core.messaging.broker import configure_broker
@@ -325,6 +326,15 @@ broker.add_middleware(WorkerHeartbeatMiddleware())
 broker.add_middleware(dramatiq.middleware.CurrentMessage())
 
 
+def _start_attempt_emitter() -> None:
+    """TASK-1150 — the batch job's attempt rows, on the same two settings as the app."""
+    inference_attempts.start_attempt_emitter(
+        gateway_url=settings.api_gateway_url,
+        service_token=real_secret(settings.internal_access_token)
+        or settings.api_gateway_key.get_secret_value(),
+    )
+
+
 async def initialize_services() -> None:
     """Initialize all required services for the worker.
 
@@ -337,6 +347,7 @@ async def initialize_services() -> None:
     # --- Infrastructure ---
     await initialize_minio()
     logger.info("MinIO initialized")
+    _start_attempt_emitter()
 
     # --- VAD: Silero ONNX (lightweight, always loaded) ---
     try:
@@ -367,6 +378,8 @@ async def cleanup_services() -> None:
     from stt.core.storage.minio_client import close_minio
 
     logger.info("Cleaning up worker services...")
+
+    await asyncio.to_thread(inference_attempts.shutdown_attempt_emitter)
 
     try:
         await close_minio()

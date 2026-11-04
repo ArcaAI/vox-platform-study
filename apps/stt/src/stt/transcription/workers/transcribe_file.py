@@ -54,6 +54,7 @@ from ...postprocessing.critical_term_flags import (
     persisted_flags,
 )
 from ...storage.blob_service import get_blob_service
+from ..attempt_legs import metered_transcribe
 from ..batch_service import get_batch_service
 from .job_context import current_trace_carrier, job_context
 
@@ -421,7 +422,18 @@ async def _transcribe_file_impl(
         # prohibited). Fail-open: {} on any error ⇒ env creds.
         provider_overrides = await get_effective_config_client().get_provider_overrides(tenant_id)
 
-        async def _do_transcribe(pc: Any) -> Any:
+        async def _do_transcribe(pc: Any, runtime_key: str) -> Any:
+            # TASK-1150 C-6 — one row per job attempt, on the chain it ran on.
+            return await metered_transcribe(
+                bundle,
+                runtime_key,
+                provider_overrides,
+                tenant_id=tenant_id,
+                job_id=job_id,
+                call=lambda: _call_transcribe(pc),
+            )
+
+        async def _call_transcribe(pc: Any) -> Any:
             return await batch_service.transcribe(
                 job_id=job_id,
                 audio_bytes=audio_bytes,
@@ -443,7 +455,7 @@ async def _transcribe_file_impl(
 
         served_config = pipeline_config
         try:
-            result = await _do_transcribe(pipeline_config)
+            result = await _do_transcribe(pipeline_config, job_language.runtime_key)
         except (CloudASRError, ModelError) as asr_exc:
             # Batch fallback dispatch. On a cloud-ASR/model failure
             # with a configured fallback, re-run ONCE on the fallback chain
@@ -476,7 +488,7 @@ async def _transcribe_file_impl(
                 )
                 raise asr_exc from None
             served_config = fb_pipeline_config
-            result = await _do_transcribe(fb_pipeline_config)
+            result = await _do_transcribe(fb_pipeline_config, fallback_key)
             # Auditability: record which fallback actually produced the result.
             result.metadata["usedFallbackPipelineId"] = fallback_key
 

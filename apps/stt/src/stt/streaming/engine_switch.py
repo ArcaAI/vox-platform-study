@@ -101,7 +101,10 @@ class EngineSwitchController:
         consecutive_failure_threshold: int = 2,
         manual_switch_cooldown_s: float = _DEFAULT_MANUAL_SWITCH_COOLDOWN_S,
         clock: Callable[[], float] = time.monotonic,
+        # TASK-1150 A-3 — told about every failed window, whatever is decided about it below.
+        on_window_failure: Callable[[BaseException], None] | None = None,
     ) -> None:
+        self._on_window_failure = on_window_failure
         self._session_id = session_id
         self._tenant_id = tenant_id
         self._primary_pipeline_id = primary_pipeline_id
@@ -168,6 +171,8 @@ class EngineSwitchController:
         session is already on the fallback (a failing engine is never
         auto-selected again).
         """
+        if self._on_window_failure is not None:
+            self._on_window_failure(exc)
         if not self._auto_switch_enabled or self.switched or not self.has_fallback:
             return False
         kind = self._classify(exc)
