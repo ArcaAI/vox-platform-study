@@ -168,6 +168,9 @@ class InferenceAttempt:
     memory_source: str = COMPUTE_UNAVAILABLE
     trace_id: str | None = None
     span_id: str | None = None
+    # True when a token count is the service's estimate because the engine reported none. The
+    # gateway keeps it in the row's `_metadata`. `None`, never False, when nothing was estimated.
+    usage_estimated: bool | None = None
 
 
 _dropped: Counter[str] = Counter()
@@ -255,6 +258,8 @@ def _is_valid(row: object) -> bool:
         if value is not None and not _is_int(value, 0, high):
             return False
     if row.http_status is not None and not _is_int(row.http_status, 100, 599):
+        return False
+    if row.usage_estimated is not None and not isinstance(row.usage_estimated, bool):
         return False
     for figure, source in _COMPUTE_FIGURES:
         label = getattr(row, source)

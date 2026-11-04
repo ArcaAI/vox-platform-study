@@ -28,6 +28,7 @@ from text.providers.pool import current_byte_counts
 from text.routing.hub import Producer
 from text.routing.streaming import _run_streaming_generation, run_generation_producer
 from text.services.circuit_breaker import CircuitBreaker
+from text.services.rate_limiter import estimate_tokens
 from text.services.resizable_semaphore import ResizableSemaphore
 
 PROVIDER = "lm-studio"
@@ -477,3 +478,75 @@ class TestAMeterItCannotBuild:
         meter.finish()
         meter.refuse("CircuitOpenError")
         assert rows == []
+
+
+class _NoUsage(_Provider):
+    """An OpenAI-wire engine that reports no `usage` at all."""
+
+    def __init__(self, usage: dict[str, int] | None = None, **kw: Any) -> None:
+        super().__init__(**kw)
+        self.usage = usage
+
+    async def generate(self, request: GenerateRequest) -> Any:
+        return ("one two three four five six seven eight nine ten", "", self.usage or {})
+
+    async def generate_stream(self, request: GenerateRequest) -> Any:
+        yield StreamChunk(type="chunk", content="one two three four ", data=None)
+        yield StreamChunk(type="chunk", content="five six seven eight nine ten", data=None)
+        if self.usage:
+            yield StreamChunk(type="usage", data=self.usage)
+        yield StreamChunk(type="done", content=None, data={"finish_reason": "stop"})
+
+
+class TestEstimatedUsage:
+    """TASK-1150: an engine that reports no usage must not bill zero, and must say so."""
+
+    async def test_blocking_no_usage_is_estimated_and_labelled(
+        self, rows: list[InferenceAttempt]
+    ) -> None:
+        response = await _post(_app(_NoUsage()))
+        assert response.status_code == 200
+        row = rows[0]
+        assert row.status == "ok"
+        assert (row.input_tokens, row.output_tokens) == (estimate_tokens(f"prompt {SECRET} sys"), 13)
+        assert row.usage_estimated is True
+        _no_content(row)
+
+    async def test_stream_no_usage_is_estimated_and_labelled(
+        self, rows: list[InferenceAttempt]
+    ) -> None:
+        await _run_stream(_NoUsage())
+        row = rows[0]
+        assert (row.input_tokens, row.output_tokens) == (estimate_tokens(f"prompt {SECRET}"), 13)
+        assert row.usage_estimated is True
+        _no_content(row)
+
+    async def test_reported_usage_wins_and_is_not_labelled(
+        self, rows: list[InferenceAttempt]
+    ) -> None:
+        await _post(_app(_Provider()))
+        assert (rows[0].input_tokens, rows[0].output_tokens) == (5, 9)
+        assert rows[0].usage_estimated is None
+
+    async def test_blocking_partial_usage_estimates_only_the_missing_count(
+        self, rows: list[InferenceAttempt]
+    ) -> None:
+        await _post(_app(_NoUsage({"prompt_tokens": 42})))
+        assert (rows[0].input_tokens, rows[0].output_tokens) == (42, 13)
+        assert rows[0].usage_estimated is True
+
+    async def test_stream_partial_usage_estimates_only_the_missing_count(
+        self, rows: list[InferenceAttempt]
+    ) -> None:
+        await _run_stream(_NoUsage({"completion_tokens": 7}))
+        assert (rows[0].input_tokens, rows[0].output_tokens) == (
+            estimate_tokens(f"prompt {SECRET}"),
+            7,
+        )
+        assert rows[0].usage_estimated is True
+
+    async def test_a_failed_attempt_keeps_its_nulls(self, rows: list[InferenceAttempt]) -> None:
+        await _post(_app(_Provider([RuntimeError("x")] * 3)), retry_config={"max_retries": 0})
+        assert rows[0].status == "error"
+        assert (rows[0].input_tokens, rows[0].output_tokens) == (None, None)
+        assert rows[0].usage_estimated is None

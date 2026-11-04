@@ -30,6 +30,7 @@ from text.routing.usage import (
     _extract_usage,
     funding_label,
 )
+from text.services.rate_limiter import estimate_tokens
 from text.services.retry_handler import provider_status_code_from
 
 logger = get_logger(__name__)
@@ -60,6 +61,7 @@ class AttemptMeter:
     ) -> None:
         #: What every row of this generation shares. ``None`` writes no rows at all.
         self._common: dict[str, Any] | None = None
+        self._estimated_input = 0
         try:
             byok, connection_id = _credential_attribution(request)
             funding = funding_label(byok)
@@ -80,6 +82,10 @@ class AttemptMeter:
                 "candidate_kind": kind if kind in CANDIDATE_KINDS else "primary",
                 "request_chars": len(request.prompt) + len(request.system_prompt or ""),
             }
+            #: Only a count survives of what the engine was sent, never the text.
+            self._estimated_input = estimate_tokens(
+                f"{request.system_prompt or ''} {request.prompt}"
+            )
         except Exception as exc:  # noqa: BLE001 — a report on a call must never fail that call
             logger.warning("text.inference_attempts.open_failed", error_type=type(exc).__name__)
         self._counts: ProviderByteCounts | None = None
@@ -94,6 +100,8 @@ class AttemptMeter:
         self._response_chars = 0
         self._input_tokens: int | None = None
         self._output_tokens: int | None = None
+        #: In memory for this attempt only; reduced to a count at ``finish``, never written out.
+        self._produced: list[str] = []
         counts = self._counts
         self._base = (
             (counts.requests, counts.request_bytes, counts.response_bytes) if counts else (0, 0, 0)
@@ -114,6 +122,7 @@ class AttemptMeter:
                 self._ttft_ms = int((time.monotonic() - self._started) * 1000)
             if chunk.type in ("chunk", "reasoning") and chunk.content:
                 self._response_chars += len(chunk.content)
+                self._produced.append(chunk.content)
             elif chunk.type == "usage" and isinstance(chunk.data, dict):
                 self._input_tokens, self._output_tokens, _ = _extract_stream_usage(chunk.data)
         except Exception as exc:  # noqa: BLE001 — a report on a call must never fail that call
@@ -123,6 +132,7 @@ class AttemptMeter:
         """A blocking attempt's success, read off what the provider returned."""
         try:
             self._response_chars = len(content or "") + len(reasoning or "")
+            self._produced = [content or "", reasoning or ""]
             self._input_tokens, self._output_tokens, _ = _extract_usage(result)
         except Exception as exc:  # noqa: BLE001 — a report on a call must never fail that call
             logger.warning("text.inference_attempts.observe_failed", error_type=type(exc).__name__)
@@ -151,6 +161,7 @@ class AttemptMeter:
             return
         self._open = False
         try:
+            estimated = status == _STATUS_OK and self._estimate_missing_usage()
             emit_attempt(
                 started_at=self._started_at,
                 attempt=self._attempt,
@@ -163,11 +174,27 @@ class AttemptMeter:
                 # The class name only: an exception's message can quote the prompt.
                 error_class=type(exc).__name__ if exc is not None else cause,
                 http_status=_http_status(exc),
+                usage_estimated=True if estimated else None,
                 **self._bytes(),
                 **self._common,
             )
         except Exception as error:  # noqa: BLE001 — a report on a call must never fail that call
             logger.warning("text.inference_attempts.emit_failed", error_type=type(error).__name__)
+
+    def _estimate_missing_usage(self) -> bool:
+        """Fill a count the engine did not report with an estimate. True if one was filled.
+
+        A reported count always wins. Zero is "not reported": the wire coercion defaults an absent
+        count to 0, and a completed call is never free.
+        """
+        filled = False
+        if not self._input_tokens:
+            self._input_tokens = self._estimated_input
+            filled = filled or self._input_tokens > 0
+        if not self._output_tokens:
+            self._output_tokens = estimate_tokens(" ".join(self._produced))
+            filled = filled or self._output_tokens > 0
+        return filled
 
     def _bytes(self) -> dict[str, int]:
         """What this attempt moved. Nothing when it reached no pooled transport."""

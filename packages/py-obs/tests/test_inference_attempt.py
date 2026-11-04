@@ -432,3 +432,41 @@ def test_counts_drops_in_the_metric() -> None:
     before = sample()
     record_attempt(attempt())
     assert sample() == before + 1
+
+
+class TestUsageEstimatedLabel:
+    def test_the_label_travels_as_usage_estimated_only_when_true(self) -> None:
+        from hope_obs.inference_attempt import _to_wire
+
+        base = {
+            "tenant_id": "t1",
+            "request_id": "r1",
+            "tier": 1,
+            "candidate_kind": "primary",
+            "attempt": 0,
+            "service": "text",
+            "operation": "generate",
+            "provider": "p",
+            "started_at": datetime(2026, 1, 1, tzinfo=UTC),
+            "status": "ok",
+        }
+        assert "usageEstimated" not in _to_wire(InferenceAttempt(**base))
+        assert _to_wire(InferenceAttempt(**base, usage_estimated=True))["usageEstimated"] is True
+
+    def test_a_non_boolean_label_is_invalid(self) -> None:
+        from hope_obs.inference_attempt import _is_valid
+
+        row = InferenceAttempt(
+            tenant_id="t1",
+            request_id="r1",
+            tier=1,
+            candidate_kind="primary",
+            attempt=0,
+            service="text",
+            operation="generate",
+            provider="p",
+            started_at=datetime(2026, 1, 1, tzinfo=UTC),
+            status="ok",
+            usage_estimated="yes",  # type: ignore[arg-type]
+        )
+        assert not _is_valid(row)
