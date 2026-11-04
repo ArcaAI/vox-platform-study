@@ -131,6 +131,15 @@ export class AiProviderConnectionResponse {
 
   @ApiPropertyOptional({
     description:
+      'TASK-1150 AC-35 — `platform` on a built-in service a TENANT is shown read-only (a self-hosted engine the ' +
+      'platform runs). Such an entry carries only its service, provider, label and `enabled`: no endpoint, no key ' +
+      'state, no extras and no ceilings. Absent on every row the caller owns, and on every row of the platform tier.',
+    enum: ['platform'],
+  })
+  managedBy?: 'platform';
+
+  @ApiPropertyOptional({
+    description:
       'Models DECLARED on this connection (TASK-890 §3.7a). Present on the single-row read and on the declaration ' +
       'response; absent from the list read, which does not join the registry. A SYSTEM row never carries any: platform ' +
       'models are declared in `/admin/ai-models`.',

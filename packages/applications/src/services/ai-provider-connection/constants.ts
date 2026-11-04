@@ -173,6 +173,24 @@ export function isPlatformSelfHostProvider(service: ProviderService, provider: s
 }
 
 /**
+ * TASK-1150 AC-35 — the services whose platform built-ins a TENANT is shown, read-only. Embeddings
+ * stay platform-only (OD-12), so a tenant never sees `tei-embed`; rerank, vector and model-registry
+ * are infrastructure with no tenant-facing choice.
+ */
+export const TENANT_VISIBLE_BUILT_IN_SERVICES: readonly ProviderService[] = Object.freeze(['llm', 'stt', 'tts'] as const);
+
+/**
+ * Whether `(service, provider)` is a platform built-in a tenant may be TOLD about (name and on/off,
+ * nothing more). The `lmstudio` spelling alias is a stored value, not a second engine, so the
+ * caller folds it; `built-in` runs in-process and has no row worth listing.
+ */
+export function isTenantVisibleBuiltIn(service: ProviderService, provider: string): boolean {
+  if (!TENANT_VISIBLE_BUILT_IN_SERVICES.includes(service)) return false;
+  if (service === 'llm') return ENGINE_SERVED_PROVIDERS.has(provider);
+  return isPlatformSelfHostProvider(service, provider);
+}
+
+/**
  * TASK-1150 — the provider a tenant holds for ITS OWN OpenAI-compatible service (owner decision
  * 2026-11-04, OD-1 and OD-2, on LLM, STT and TTS from day 1, OD-12). Embeddings stay
  * platform-only (`assertEmbeddingsPlatformManaged`), and rerank, vector and model-registry are

@@ -46,7 +46,9 @@ function assertProviderService(value: string): ProviderService {
  * The platform (SYSTEM) tier stays ONE row per provider.
  *
  *  - `GET :service`             → every connection row for the scoped tenant (masked),
- *                                 grouped by provider, each group's default first.
+ *                                 grouped by provider, each group's default first. A
+ *                                 tenant also gets the platform's built-in services for
+ *                                 llm/stt/tts, masked to name and on/off (TASK-1150 AC-35).
  *  - `GET :service/platform-defaults` → the platform (SYSTEM) cloud rows the
  *                                 scoped TENANT inherits, masked and annotated
  *                                 with the cascade's verdict (TASK-954). Read-only.
@@ -83,7 +85,7 @@ function assertProviderService(value: string): ProviderService {
  *   - a CUSTOMER tenant SEES only the cloud providers it may bring an account
  *     for (TASK-932 R-12): the built-in engines and the whole model-registry
  *     plane are platform infrastructure, so a direct read of one under a tenant
- *     scope is a 404 — the read half of the same boundary, in the house
+ *     scope is a 404 (the LIST alone names the built-ins, masked: TASK-1150) — the read half of the same boundary, in the house
  *     existence posture rather than the privilege one.
  *
  * Tenant admins are pinned to their CLS tenant by `resolveScopedTenantId`;
@@ -105,7 +107,14 @@ export class ProviderConnectionController {
 
   @Get(':service')
   @CanRead('GlobalSetting')
-  @ApiOperation({ summary: 'List provider connections for one service and the scoped tenant (keys never returned).' })
+  @ApiOperation({
+    summary: 'List provider connections for one service and the scoped tenant (keys never returned).',
+    description:
+      'A tenant sees its own rows. For `llm`, `stt` and `tts` it also sees the platform’s built-in self-hosted ' +
+      'services, appended and marked `managedBy: "platform"` (TASK-1150 AC-35): only the service, provider, label and ' +
+      '`enabled` are returned — no endpoint, no key state, no extras and no ceilings. They cannot be read singly, ' +
+      'written or deleted by a tenant. The platform tier lists everything it owns, unmasked.',
+  })
   @ApiParam({ name: 'service', description: 'Capability the connection serves.', enum: PROVIDER_SERVICES })
   @ApiQuery({ name: 'tenantId', required: false, description: 'Platform admins scope with this; tenant admins are pinned.' })
   @ApiResponse({ status: 200, type: [AiProviderConnectionResponse] })

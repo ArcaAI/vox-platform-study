@@ -54,6 +54,22 @@ export class AiProviderConnectionDtoMapper {
   }
 
   /**
+   * TASK-1150 AC-35 — a platform built-in service as a TENANT sees it: which service, what it is
+   * called, and whether it is on. Field by field and from nothing else, so a column added to the
+   * entity later cannot reach a tenant through a spread. `version` is 0 and `id` is empty on
+   * purpose: this is not a row the tenant can address, edit or bind a model to.
+   */
+  static toTenantBuiltInView(entity: AiProviderConnectionEntity): AiProviderConnectionResponse {
+    return {
+      ...AiProviderConnectionDtoMapper.placeholder(entity.service, entity.tenantId, entity.slug, entity.provider),
+      name: entity.name ?? null,
+      isDefault: true,
+      enabled: entity.enabled,
+      managedBy: 'platform',
+    };
+  }
+
+  /**
    * One declared model, projected (TASK-890 §3.7a). Field by field, like the
    * catalogue mapper and for the same reason: a spread would leak the next
    * registry column somebody adds.

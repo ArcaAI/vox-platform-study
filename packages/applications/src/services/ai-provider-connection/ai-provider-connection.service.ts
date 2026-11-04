@@ -63,10 +63,12 @@ import {
   ProviderService,
   RESERVED_CONNECTION_SLUGS,
   TENANT_SELF_HOST_PROVIDER_ID,
+  TENANT_VISIBLE_BUILT_IN_SERVICES,
   isCloudByoProvider,
   isKnownCloudVendorHost,
   isKnownProviderId,
   isTenantSelfHostProvider,
+  isTenantVisibleBuiltIn,
   mayTenantHold,
 } from './constants';
 import { INFERENCE_EGRESS_ALLOWED_PRIVATE_HOSTS_KEY } from '../settings-registry/descriptors/inference-egress.descriptors';
@@ -193,7 +195,24 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     const scopedTenantId = this.resolveScopedTenantId(tenantId);
     const tx = this.crossTenantLane(scopedTenantId);
     const rows = await this.connectionRepository.findByTenantIdAndService(service, scopedTenantId, tx);
-    return rows.filter((r) => this.isVisibleToTier(service, r.provider, scopedTenantId)).map((r) => AiProviderConnectionDtoMapper.toResponse(r));
+    const own = rows.filter((r) => this.isVisibleToTier(service, r.provider, scopedTenantId)).map((r) => AiProviderConnectionDtoMapper.toResponse(r));
+    if (scopedTenantId === SYSTEM_TENANT_ID) return own;
+    return [...own, ...(await this.listPlatformBuiltIns(service))];
+  }
+
+  /**
+   * TASK-1150 AC-35 — the platform's built-in services, as a TENANT may know them (TASK-932 R-12
+   * had hidden them, so the console could not say "managed by the platform"). Masked by
+   * `toTenantBuiltInView`; only the LIST shows them, so a single-row read is still a 404 and every
+   * write is still refused. The `lmstudio` alias is dropped when the canonical row is present.
+   */
+  private async listPlatformBuiltIns(service: ProviderService): Promise<AiProviderConnectionResponse[]> {
+    if (!TENANT_VISIBLE_BUILT_IN_SERVICES.includes(service)) return [];
+    const systemRows = (await this.readTier(service, SYSTEM_TENANT_ID)).filter((row) => isTenantVisibleBuiltIn(service, row.provider));
+    const hasCanonicalLmStudio = systemRows.some((row) => row.provider === 'lm-studio');
+    return systemRows
+      .filter((row) => !(hasCanonicalLmStudio && row.provider === 'lmstudio'))
+      .map((row) => AiProviderConnectionDtoMapper.toTenantBuiltInView(row));
   }
 
   async getRow(service: ProviderService, slug: string, tenantId?: string): Promise<AiProviderConnectionResponse> {
