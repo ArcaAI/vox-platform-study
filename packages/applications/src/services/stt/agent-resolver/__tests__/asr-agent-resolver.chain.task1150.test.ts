@@ -116,6 +116,22 @@ describe('AsrAgentResolverService — tiers 2 and 3 (TASK-1150)', () => {
     );
   });
 
+  it('a cloned agent on a SYSTEM engine is platform-funded, so autoSwitch false does not turn the chain off (AC-24)', async () => {
+    const h = harness();
+    const engine = model({ slug: 'arcaai-whisper', sourceUri: 'arcaai-whisper', wireModelId: 'arcaai-whisper', provider: 'built-in', format: 'GGUF', libraryName: 'whisper-cpp', tenantId: SYSTEM_TENANT_ID, sourceConnectionId: null });
+    const { spec } = await h.service.resolveFromAgent(agent({ parameters: { fallback: { autoSwitch: false } }, models: [engine] }), TENANT);
+    expect(spec.fallback.autoSwitch).toBe(true);
+    expect(h.routing.resolveDefault).toHaveBeenCalled();
+  });
+
+  it('a cloud SYSTEM row with no credential keeps the agent row: autoSwitch false still holds', async () => {
+    const h = harness();
+    h.credentials.resolve.mockResolvedValue(null as never);
+    const cloud = model({ slug: 'platform-sarvam', sourceUri: 'platform-sarvam', wireModelId: 'platform-sarvam', provider: 'sarvam', format: 'SARVAM_API', tenantId: SYSTEM_TENANT_ID, sourceConnectionId: null });
+    const { spec } = await h.service.resolveFromAgent(agent({ parameters: { fallback: { autoSwitch: false } }, models: [cloud] }), TENANT);
+    expect(spec.fallback.autoSwitch).toBe(false);
+  });
+
   it('a vetoed election drops both tiers (AC-24)', async () => {
     const h = harness();
     h.routing.resolveDefault.mockRejectedValue(new TaskSelectionVetoedError(TENANT, 'stt.transcribe'));

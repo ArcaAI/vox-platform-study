@@ -104,7 +104,10 @@ import { IBillingService } from '../../billing/IBillingService';
 import { HarnessGatewayService } from '../harness/harness-gateway.service';
 import { HarnessPolicyService } from '../../harness-policy/harness-policy.service';
 import type { TextSelection } from '../../harness-policy/harness-policy.service';
-import { INFERENCE_RETRY_BUDGET_EXHAUSTED_CODE, chainBudgetAllows, usageLegOfCandidate } from '../../agent/inference-policy';
+import { usageLegOfCandidate } from '../../agent/inference-policy';
+import { providerOverridesBody } from '../../agent/text-generation-spec';
+import { walkTextFallbacks } from '../../harness-policy/text-fallback-walk';
+import { textGuardrailStop } from '../live-documentation/live-guardrail';
 import { TextRequestEnrichmentService } from '../../text-request/text-request-enrichment.service';
 import { guardrailCorrelationHeaders, type GuardrailRegionItems } from '../../text-request/guardrail-correlation';
 import { caseNoteRegionItems } from './case-note-region-items';
@@ -1906,10 +1909,11 @@ export class SummaryService extends BaseService implements ISummaryService {
     let generation: Record<string, unknown> | undefined;
     let deploymentKind: string | undefined;
     let agentSlug: string | undefined;
+    let selection: TextSelection | undefined;
     if (this.harnessPolicyService && tenantId) {
       // The assigned `TEXT_GENERATION` agent; the A4 fallback retry below stays
       // TENANT-configured.
-      const selection = await this.harnessPolicyService.resolveTextSelection(tenantId, 'finalize', payload.departmentId ?? null);
+      selection = await this.harnessPolicyService.resolveTextSelection(tenantId, 'finalize', payload.departmentId ?? null);
       options = { ...callerOptions, textProvider: selection.provider, textModel: selection.model };
       generation = selection.generation;
       deploymentKind = selection.deploymentKind;
@@ -1919,53 +1923,32 @@ export class SummaryService extends BaseService implements ISummaryService {
 
     const startedAt = Date.now();
     try {
-      return await this.executeTextGenerate(payload, options, generation, deploymentKind, agentSlug);
+      return await this.executeTextGenerate(payload, options, generation, deploymentKind, agentSlug, selection);
     } catch (primaryError) {
       if (tenantId && this.harnessPolicyService && this.isTextFallbackEligible(primaryError)) {
         const walk = await this.harnessPolicyService.resolveTextFallbackWalk(tenantId, 'finalize', payload.departmentId ?? null);
-        const primaryProvider = (options as Record<string, unknown> | undefined)?.textProvider;
-        const primaryModel = (options as Record<string, unknown> | undefined)?.textModel;
-        // TASK-1150 (AC-20) — the WHOLE chain, in order. A different model on the same provider is
-        // a real next candidate; only a repeat of the very pair that failed is not.
-        for (const fallback of walk.selections) {
-          if (fallback.provider === primaryProvider && fallback.model === primaryModel) continue;
-          if (!chainBudgetAllows(walk.retry, startedAt)) {
-            this.logger.warn({
-              message: 'TEXT finalize chain stopped: the time limit for starting attempts is spent',
-              code: INFERENCE_RETRY_BUDGET_EXHAUSTED_CODE,
-              budgetMs: walk.retry?.totalBudgetMs,
-              nextKind: fallback.candidateKind,
-            });
-            break;
-          }
-          const fallbackOptions = { ...options, textProvider: fallback.provider, textModel: fallback.model };
-          try {
-            // TASK-891 — the FALLBACK selection's own `generation`, not the primary's: a
-            // different agent may serve, and it carries its own reasoning posture.
-            const result = await this.executeTextGenerate(
+        // TASK-1150 (AC-20) — the WHOLE chain, in order. A different model or connection is a real next
+        // candidate; only a repeat of the very endpoint that failed is not.
+        const served = await walkTextFallbacks({
+          failed: selection,
+          walk,
+          startedAtMs: startedAt,
+          lane: 'finalize',
+          logger: this.logger,
+          mayContinue: (error) => !textGuardrailStop(error),
+          // TASK-891 — the FALLBACK selection's own `generation`, not the primary's: a different agent
+          // may serve, and it carries its own reasoning posture.
+          attempt: (fallback) =>
+            this.executeTextGenerate(
               payload,
-              fallbackOptions,
+              { ...options, textProvider: fallback.provider, textModel: fallback.model },
               fallback.generation,
               fallback.deploymentKind,
               payload.agentSlug ?? fallback.agentSlug,
               fallback,
-            );
-            this.logger.warn({
-              message: 'Primary TEXT finalize call failed; served via tenant-configured fallback',
-              fallbackProvider: fallback.provider,
-              kind: fallback.candidateKind,
-            });
-            return result;
-          } catch (fallbackError) {
-            // Surface the ORIGINAL primary error below — the primary failure is
-            // the one the caller's request actually hit.
-            this.logger.warn({
-              message: 'Tenant-configured TEXT fallback also failed for finalize',
-              kind: fallback.candidateKind,
-              fallbackError: fallbackError instanceof Error ? fallbackError.message : String(fallbackError),
-            });
-          }
-        }
+            ),
+        });
+        if (served) return served.value;
       }
       // this used to be
       // `BadRequestException(\`Failed to call TEXT service: ${primaryError}\`)`,
@@ -1994,6 +1977,8 @@ export class SummaryService extends BaseService implements ISummaryService {
    * gateway cannot help.
    */
   private isTextFallbackEligible(err: unknown): boolean {
+    // A guardrail stop is a decision about the content, and the next model would be handed the same.
+    if (textGuardrailStop(err)) return false;
     const axiosError = err as AxiosError;
     if (axiosError?.response !== undefined) return true; // TEXT responded with an error
     if (typeof axiosError?.code === 'string') return false; // connect-phase / unreachable TEXT
@@ -2018,16 +2003,13 @@ export class SummaryService extends BaseService implements ISummaryService {
     deploymentKind?: string,
     // TASK-1050 — the agent serving this attempt, for the guardrail evaluation's `agent_slug`.
     agentSlug?: string,
-    // TASK-1150 — the chain candidate this attempt is, with its own credential. Absent on the primary.
+    // TASK-1150 — the selection this attempt runs on, with its own credential.
     candidate?: Pick<TextSelection, 'candidateKind' | 'provider' | 'providerOverride'>,
   ): Promise<TextCallResult> {
     const textPayload = buildTextGeneratePayload(payload.assembledPrompt, options, payload.context);
-    if (candidate?.providerOverride) {
-      // The RESOLVED candidate's credential is authoritative: without it the enrichment would look
-      // the provider up by name, which answers with the tenant's DEFAULT connection.
-      const { provider: _overrideProvider, ...entry } = candidate.providerOverride;
-      (textPayload as Record<string, unknown>).provider_overrides = { [candidate.provider]: entry };
-    }
+    // The RESOLVED candidate's credential is authoritative: without it the enrichment would look the
+    // provider up by name, which answers with the tenant's DEFAULT connection.
+    if (candidate) Object.assign(textPayload, providerOverridesBody(candidate));
     // (OD-9 exemption: credential injection ONLY) — this path reached
     // TEXT with no `provider_overrides` entry at all, so every generation 503'd
     // with PROVIDER_CREDENTIALS_MISSING once lane B (`70eec34d5`)

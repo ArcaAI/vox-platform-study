@@ -82,7 +82,7 @@ async function flushWithContextExceeded(options: { graph: boolean; contextLength
     { subscribeToChannel: vi.fn(), unsubscribeFromChannel: vi.fn() } as never,
     undefined,
     undefined,
-    { resolveTextSelection: vi.fn().mockResolvedValue({ provider: options.provider ?? 'lm-studio', model: 'gemma' }) } as never,
+    { resolveTextSelection: vi.fn().mockResolvedValue({ provider: options.provider ?? 'lm-studio', model: 'gemma' }), resolveTextFallbackWalk: vi.fn().mockResolvedValue({ selections: [] }) } as never,
     { encrypt: vi.fn(), decrypt: vi.fn(), getSecretOptional: vi.fn().mockResolvedValue('svc-token') } as never,
     undefined,
     { resolveEffective } as never,

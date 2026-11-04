@@ -98,10 +98,37 @@ function harness(election: { tenant?: unknown; platform?: unknown } = { tenant: 
     routing as never,
   );
   (service as unknown as { logger: { warn: typeof warn } }).logger = { warn } as never;
-  return { service, routing, credentials, warn };
+  return { service, routing, credentials, connections, warn };
 }
 
+describe('TtsAgentResolverService — the credential entry on the wire', () => {
+  it('states every value as a string, because the TTS entry is dict[str, str] and a number is a 422', async () => {
+    const h = harness();
+    h.credentials.resolve.mockImplementation(async (_service: string, provider: string) => ({
+      override: { api_key: 'k', funding: 'tenant', connection_id: `c-${provider}`, connection_slug: provider, max_concurrent: 4 } as never,
+      fundingTier: 'tenant',
+      connectionId: `c-${provider}`,
+    }));
+    const { providerOverrides } = await h.service.resolveFromAgent(agent(), TENANT);
+    const entries = Object.values(providerOverrides ?? {});
+    expect(entries.length).toBeGreaterThan(0);
+    for (const entry of entries) {
+      expect(entry.max_concurrent).toBe('4');
+      expect(Object.values(entry).every((value) => typeof value === 'string')).toBe(true);
+    }
+  });
+});
+
 describe('TtsAgentResolverService — tiers 2 and 3 (TASK-1150)', () => {
+  it('a cloned agent on a SYSTEM engine with no connection row is platform-funded, so autoSwitch false does not turn the chain off (AC-24)', async () => {
+    const h = harness();
+    h.connections.resolveConnection.mockResolvedValue(null as never);
+    const engine = model({ slug: 'kokoro', sourceUri: 'kokoro', wireModelId: 'kokoro', provider: 'built-in', tenantId: SYSTEM_TENANT_ID, sourceConnectionId: null });
+    const { spec } = await h.service.resolveFromAgent(agent({ parameters: { voice: 'nova', fallback: { autoSwitch: false } }, models: [engine] }), TENANT);
+    expect(spec.primary.fundingTier).toBe('platform');
+    expect(spec.fallback.autoSwitch).toBe(true);
+  });
+
   it('orders primary, own fallback, tenant default, platform default, all under the tenant agent (AC-20, AC-21)', async () => {
     const own = model({ role: 'fallback', priority: 0, slug: 'own-voice', sourceUri: 'own-voice', sourceConnectionId: 'conn-3' });
     const h = harness();

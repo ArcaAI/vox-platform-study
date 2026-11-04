@@ -20,7 +20,7 @@ import { EffectiveSettingsService } from '../settings-registry/effective-setting
 import { AgentResolverService, ConnectionIdentityLookup, providerOverrideKey } from './agent-resolver.service';
 import { resolveTaskDefaultModels } from './inference-chain';
 import { readInferenceRetryPolicy } from './inference-policy';
-import { effectiveAutoSwitch, fundingOfAgentRow } from './text-generation-spec';
+import { effectiveAutoSwitch, fundingOfAgentRow, fundingOfSelfHostedCandidate } from './text-generation-spec';
 import {
   TtsSpecBuildError,
   buildResolvedTtsSpec,
@@ -100,6 +100,14 @@ export interface ResolvedTtsSession {
  * chains, allowed providers, voice bindings, format/speed/sample-rate defaults) and the
  * whole-service `resolveTenantCloudOverrides` fold.
  */
+/**
+ * TASK-1150 — `apps/tts` types an entry `dict[str, str]`, so a column-backed number on it
+ * (`max_concurrent`) answers 422. Stated here: the other services read that field as a number.
+ */
+function ttsWireEntry<T extends object>(entry: T): T {
+  return Object.fromEntries(Object.entries(entry).map(([key, value]) => [key, typeof value === 'number' ? String(value) : value])) as T;
+}
+
 @Injectable()
 export class TtsAgentResolverService {
   private readonly logger = new Logger(TtsAgentResolverService.name);
@@ -213,6 +221,7 @@ export class TtsAgentResolverService {
     );
     for (const key of Object.keys(overrides)) {
       if (!kept.has(key)) delete overrides[key];
+      else overrides[key] = ttsWireEntry(overrides[key]);
     }
     return { spec, ...(Object.keys(overrides).length > 0 ? { providerOverrides: overrides } : {}) };
   }
@@ -285,8 +294,8 @@ export class TtsAgentResolverService {
     // A task default keeps the agent but is served by the MODEL's row, so that row decides who
     // funds it (TASK-1150 OD-7): a SYSTEM self-hosted engine is platform spend billed to the tenant.
     const fundedBy = isTaskDefault ? model : agent;
-    const fundingTier: AgentFundingTier =
-      (connectionKey ? overrides[connectionKey]?.funding : undefined) ?? (connection ? connection.funding : fundingOfAgentRow(fundedBy));
+    const fundingOfRow = engine && mayTenantHold('tts', engine) ? fundingOfAgentRow(fundedBy) : fundingOfSelfHostedCandidate(fundedBy, model);
+    const fundingTier: AgentFundingTier = (connectionKey ? overrides[connectionKey]?.funding : undefined) ?? (connection ? connection.funding : fundingOfRow);
 
     return { agent, model, kind, metaData, connection, fundingTier, ...(connectionKey ? { connectionKey } : {}) };
   }

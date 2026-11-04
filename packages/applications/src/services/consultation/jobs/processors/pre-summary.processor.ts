@@ -24,6 +24,9 @@ import { JobMetricsService } from '../../../baseServices/observability/job-metri
 import { SecretsService } from '../../../baseServices/_meta/secrets';
 import { buildTextGeneratePayload, mapTextGenerateResponse, withoutCallerModelSelection } from '../../summary/text-generate';
 import { HarnessPolicyService } from '../../../harness-policy/harness-policy.service';
+import type { TextSelection } from '../../../harness-policy/harness-policy.service';
+import { mayWalkPastTextFailure, walkTextFallbacks } from '../../../harness-policy/text-fallback-walk';
+import { providerOverridesBody } from '../../../agent/text-generation-spec';
 import { TextRequestEnrichmentService } from '../../../text-request/text-request-enrichment.service';
 import { guardrailCorrelationHeaders, type GuardrailRegionItems } from '../../../text-request/guardrail-correlation';
 import { caseNoteRegionItems } from '../../summary/case-note-region-items';
@@ -502,62 +505,75 @@ export class PreSummaryProcessor extends WorkerHost {
       // `options` ride along, but NEVER select the engine (TASK-1012 item 11): model-selecting
       // keys are dropped before the resolved pair is merged in.
       const callerOptions = withoutCallerModelSelection(request.options);
-      let options = callerOptions;
-      // TASK-891 — the resolved selection's `generation` block, carried alongside
-      // {provider, model} so its reasoning posture can reach `applyTextRuntimeProfile` below.
-      let generation: Record<string, unknown> | undefined;
-      let deploymentKind: string | undefined;
-      let agentSlug: string | undefined;
-      if (this.harnessPolicyService) {
-        const selection = await this.harnessPolicyService.resolveTextSelection(tenantId, 'finalize');
-        options = { ...callerOptions, textProvider: selection.provider, textModel: selection.model };
-        generation = selection.generation;
-        deploymentKind = selection.deploymentKind;
-        agentSlug = selection.agentSlug;
+      const generate = async (selection?: TextSelection) => {
+        const options = selection ? { ...callerOptions, textProvider: selection.provider, textModel: selection.model } : callerOptions;
+        const textPayload = buildTextGeneratePayload(assembledPrompt, options, {
+          dnaStyleId: request.dnaStyleId,
+          summaryType: 'pre-summary',
+        });
+        // TASK-1150 AC-13 — the selection's own connection. With none, the enrichment below looks the
+        // provider up by name, which answers with the tenant's DEFAULT row.
+        if (selection) Object.assign(textPayload, providerOverridesBody(selection));
+        // inject the tenant's resolved provider credential through the
+        // ONE shared implementation (tenant → SYSTEM cascade, `funding` label
+        // carried so metering is derived from the supplying row). `process()`
+        // rebinds `tenantId` into a fresh CLS scope above, which is where the
+        // resolver reads it from.
+        // layer the platform admin's runtime profile (hyperparameters + engine
+        // extras such as `reasoning_effort`) BEFORE the credential fold, exactly as the
+        // TEXT proxy does. Caller-set fields win; a resolver error injects nothing.
+        // TASK-891 — `generation` carries the resolved agent's reasoning posture (OD-4) onto the
+        // `extra` ride-along; an agent with no opinion injects nothing.
+        await this.textRequestEnrichment?.applyTextRuntimeProfile(textPayload as { provider?: string; model?: string }, selection?.generation);
+        await this.textRequestEnrichment?.applyTenantProviderOverrides(textPayload as { provider?: string }, {
+          deploymentKind: selection?.deploymentKind ?? null,
+          consultationId: consultationId ?? null,
+          phase: 'pre-summary',
+          candidateKind: selection?.candidateKind ?? null,
+          // TASK-1050 — guardrail attribution. The PRE_SUMMARY item the output becomes is created only
+          // after the response, so no `response_items` can be named here.
+          agentSlug: selection?.agentSlug ?? null,
+          regionItems: regionItems ?? null,
+          // TASK-1047 FC-4 — the assembly's governance of the system message this body carries.
+          systemGovernance: { governance: assembledPrompt.governance ?? null, platformPieces: assembledPrompt.platformPieces, tenantId },
+        });
+        // D-D: the ONE shared `INTERNAL_ACCESS_TOKEN` (the per-service `TEXT_SERVICE_TOKEN`
+        // fallback was retired with its descriptor, TASK-888). `X-Tenant-Id` is MANDATORY — `tenantId` is the
+        // fail-closed-validated `job.data.tenantId` already threaded in above and used
+        // one line earlier for `resolveTextSelection`, then dropped before the HTTP call,
+        // so Text resolved the platform default provider for a job that HAS a tenant.
+        const serviceToken = await resolveInternalAccessToken(this.secretsService, 'INTERNAL_ACCESS_TOKEN');
+        const response = await this.httpService.axiosRef.post(`${this.textServiceUrl}/api/v1/generate`, textPayload, {
+          timeout: 120000,
+          headers: internalServiceHeaders({
+            serviceToken,
+            tenantId,
+            tenantlessReason: TENANTLESS.JOB_QUEUE,
+            extra: { ...(jobId ? { 'X-Request-ID': jobId } : {}), ...guardrailCorrelationHeaders({ consultationId: consultationId ?? null }) },
+          }),
+        });
+        this.jobMetrics.recordTextCallDuration(JobQueue.GeneratePreSummary, 'text', (Date.now() - textStart) / 1000);
+        return { ...mapTextGenerateResponse(response.data), guardrailNotices: textGenerationNotices(response.data) };
+      };
+
+      const selection = this.harnessPolicyService ? await this.harnessPolicyService.resolveTextSelection(tenantId, 'finalize') : undefined;
+      try {
+        return await generate(selection);
+      } catch (primaryError) {
+        // TASK-1150 (AC-20) — the chain, as the finalize path walks it.
+        if (!this.harnessPolicyService || !mayWalkPastTextFailure(primaryError)) throw primaryError;
+        const served = await walkTextFallbacks({
+          failed: selection,
+          walk: await this.harnessPolicyService.resolveTextFallbackWalk(tenantId, 'finalize'),
+          startedAtMs: textStart,
+          lane: 'pre-summary',
+          logger: this.logger,
+          attempt: generate,
+          mayContinue: (error) => mayWalkPastTextFailure(error),
+        });
+        if (served) return served.value;
+        throw primaryError;
       }
-      const textPayload = buildTextGeneratePayload(assembledPrompt, options, {
-        dnaStyleId: request.dnaStyleId,
-        summaryType: 'pre-summary',
-      });
-      // inject the tenant's resolved provider credential through the
-      // ONE shared implementation (tenant → SYSTEM cascade, `funding` label
-      // carried so metering is derived from the supplying row). `process()`
-      // rebinds `tenantId` into a fresh CLS scope above, which is where the
-      // resolver reads it from.
-      // layer the platform admin's runtime profile (hyperparameters + engine
-      // extras such as `reasoning_effort`) BEFORE the credential fold, exactly as the
-      // TEXT proxy does. Caller-set fields win; a resolver error injects nothing.
-      // TASK-891 — `generation` carries the resolved agent's reasoning posture (OD-4) onto the
-      // `extra` ride-along; an agent with no opinion injects nothing.
-      await this.textRequestEnrichment?.applyTextRuntimeProfile(textPayload as { provider?: string; model?: string }, generation);
-      await this.textRequestEnrichment?.applyTenantProviderOverrides(textPayload as { provider?: string }, {
-        deploymentKind: deploymentKind ?? null,
-        consultationId: consultationId ?? null,
-        phase: 'pre-summary',
-        // TASK-1050 — guardrail attribution. The PRE_SUMMARY item the output becomes is created only
-        // after the response, so no `response_items` can be named here.
-        agentSlug: agentSlug ?? null,
-        regionItems: regionItems ?? null,
-        // TASK-1047 FC-4 — the assembly's governance of the system message this body carries.
-        systemGovernance: { governance: assembledPrompt.governance ?? null, platformPieces: assembledPrompt.platformPieces, tenantId },
-      });
-      // D-D: the ONE shared `INTERNAL_ACCESS_TOKEN` (the per-service `TEXT_SERVICE_TOKEN`
-      // fallback was retired with its descriptor, TASK-888). `X-Tenant-Id` is MANDATORY — `tenantId` is the
-      // fail-closed-validated `job.data.tenantId` already threaded in above and used
-      // one line earlier for `resolveTextSelection`, then dropped before the HTTP call,
-      // so Text resolved the platform default provider for a job that HAS a tenant.
-      const serviceToken = await resolveInternalAccessToken(this.secretsService, 'INTERNAL_ACCESS_TOKEN');
-      const response = await this.httpService.axiosRef.post(`${this.textServiceUrl}/api/v1/generate`, textPayload, {
-        timeout: 120000,
-        headers: internalServiceHeaders({
-          serviceToken,
-          tenantId,
-          tenantlessReason: TENANTLESS.JOB_QUEUE,
-          extra: { ...(jobId ? { 'X-Request-ID': jobId } : {}), ...guardrailCorrelationHeaders({ consultationId: consultationId ?? null }) },
-        }),
-      });
-      this.jobMetrics.recordTextCallDuration(JobQueue.GeneratePreSummary, 'text', (Date.now() - textStart) / 1000);
-      return { ...mapTextGenerateResponse(response.data), guardrailNotices: textGenerationNotices(response.data) };
     } catch (error) {
       this.logger.error({
         message: 'TEXT service call failed',

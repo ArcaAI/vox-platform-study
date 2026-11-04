@@ -230,7 +230,8 @@ describe('TextAgentResolverService.resolve — the ordered fallback chain', () =
       { 'platform-summarization': platformClone() },
       agent({
         parameters: { fallback: { autoSwitch: false } },
-        models: [model(), model({ role: 'fallback', priority: 0, slug: 'own-fallback', sourceUri: 'own-fallback' })],
+        // The tenant's own row: a SYSTEM engine under a cloned agent is platform-funded (TASK-1150 AC-24).
+        models: [model({ tenantId: TENANT }), model({ role: 'fallback', priority: 0, slug: 'own-fallback', sourceUri: 'own-fallback' })],
       }),
     );
     const spec = await make().resolve({ tenantId: TENANT });
@@ -309,7 +310,8 @@ describe('TextAgentResolverService.resolve — funding is derived per candidate 
   it('self-hosted models: every row the TENANT owns is tenant-funded, and no credential resolver is consulted', async () => {
     bySlug(
       { 'platform-summarization': platformClone() },
-      agent({ models: [model(), model({ role: 'fallback', priority: 0, slug: 'own', sourceUri: 'own' })] }),
+      // Rows the tenant owns: since TASK-1150 AC-24 a SYSTEM engine under a cloned agent is platform-funded.
+      agent({ models: [model({ tenantId: TENANT }), model({ role: 'fallback', priority: 0, slug: 'own', sourceUri: 'own', tenantId: TENANT })] }),
     );
     const spec = await make().resolve({ tenantId: TENANT });
     expect(spec.primary.fundingTier).toBe('tenant');
@@ -323,7 +325,7 @@ describe('TextAgentResolverService.resolve — funding is derived per candidate 
       agent({
         models: [
           model({ slug: 'azure-gpt', provider: 'azure', sourceUri: 'gpt-5.4-mini' }),
-          model({ role: 'fallback', priority: 0, slug: 'own-fallback', sourceUri: 'own-fallback' }),
+          model({ role: 'fallback', priority: 0, slug: 'own-fallback', sourceUri: 'own-fallback', tenantId: TENANT }),
         ],
       }),
     );

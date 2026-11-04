@@ -22,6 +22,7 @@ import {
   effectiveAutoSwitch,
   fallbackModelsOf,
   fundingOfAgentRow,
+  fundingOfSelfHostedCandidate,
   primaryModelOf,
   sameCandidate,
   toTextCandidate,
@@ -338,7 +339,7 @@ export class TextAgentResolverService {
     // who funds it (TASK-1150 OD-7): a SYSTEM self-hosted row is platform spend billed to the tenant.
     const fundedBy = kind === 'tenant-default' || kind === 'platform-default' ? model : agent;
     const rowFunding: CandidateFunding = { fundingTier: fundingOfAgentRow(fundedBy) };
-    if (!provider || !mayTenantHold('llm', provider)) return rowFunding;
+    if (!provider || !mayTenantHold('llm', provider)) return { fundingTier: fundingOfSelfHostedCandidate(fundedBy, model) };
 
     if (!this.credentials) {
       // TASK-862's resolver not wired: the agent resolver's own one-hop override serves the primary.

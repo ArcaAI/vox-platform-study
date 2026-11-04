@@ -38,6 +38,17 @@ function card(label: string) {
 }
 
 describe('TaskDefaultsPanel — what it shows', () => {
+  it('does not offer a model the task key would refuse with a 409', async () => {
+    stubGateway({
+      rows: { llm: { lab: LAB } },
+      models: { 'llm/lab': [declaredModel({ id: 'mdl-qwen', name: 'Qwen 3' }), declaredModel({ id: 'mdl-sum', name: 'Summarizer', taskType: 'SUMMARIZATION' })] },
+    });
+    renderWithProviders(<TaskDefaultsPanel tenantId={TENANT} />);
+    const select = (await within(await screen.findByRole('group', { name: 'Text generation' })).findByLabelText('Default model')) as HTMLSelectElement;
+    await waitFor(() => expect(Array.from(select.options).map((option) => option.text).join()).toMatch(/Qwen 3/));
+    expect(Array.from(select.options).map((option) => option.text).join()).not.toMatch(/Summarizer/);
+  });
+
   it('lists the three tasks and says in what order a default is used', async () => {
     stubGateway({ rows: { llm: { lab: LAB } }, models: MODELS });
     renderWithProviders(<TaskDefaultsPanel tenantId={TENANT} />);

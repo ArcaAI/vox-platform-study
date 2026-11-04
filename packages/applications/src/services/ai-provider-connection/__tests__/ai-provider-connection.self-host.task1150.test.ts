@@ -359,6 +359,20 @@ describe('the fold and the resolver', () => {
     expect(overrides[ID]?.funding).toBe('tenant');
   });
 
+  it('the runtime switch off keeps a saved self-hosted default out of the fold, and no cloud row with it', async () => {
+    const def = makeRow();
+    const cloud = makeRow({ provider: 'openai', slug: 'openai', baseUrl: null, defaultForProvider: 'openai' });
+    const { svc } = makeService({ rows: [def, cloud], tenantSettings: { [TENANT_SELF_HOSTED_INFERENCE_ENABLED_KEY]: false } });
+    const { overrides } = await svc.resolveTenantCloudOverrides('llm', TENANT);
+    expect(overrides[ID]).toBeUndefined();
+    expect(overrides.openai?.connection_id).toBe(cloud.id);
+  });
+
+  it('the runtime switch off answers the internal credential route as absent, not with the endpoint', async () => {
+    const { svc } = makeService({ rows: [makeRow()], settings: { [TENANT_SELF_HOSTED_INFERENCE_ENABLED_KEY]: false } });
+    await expect(svc.resolveCredential('llm', ID, TENANT)).resolves.toMatchObject({ outcome: 'absent' });
+  });
+
   it('a DISABLED default does not veto the provider: a sibling bound by id still serves', async () => {
     const def = makeRow({ enabled: false });
     const sibling = makeRow({ slug: 'second', defaultForProvider: null });
