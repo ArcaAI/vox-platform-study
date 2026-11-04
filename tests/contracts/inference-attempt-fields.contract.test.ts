@@ -15,6 +15,8 @@ import * as constants from '../../packages/applications/src/services/ai-inferenc
 const fixture = JSON.parse(readFileSync(path.resolve(__dirname, './inference-attempt-fields.fixture.json'), 'utf8')) as {
   required: string[];
   optional: string[];
+  /** Optional on the DTO, stored in `_metadata` rather than a column. */
+  metadataFields: string[];
   maxBatch: number;
   computeSources: string[];
   candidateKinds: string[];
@@ -49,12 +51,16 @@ describe('inference attempt fields (fixture parity)', () => {
   });
 
   it('the DTO declares exactly these fields', () => {
-    expect([...new Set(dtoMetadata().map((m) => m.propertyName))].sort()).toEqual([...FIELDS].sort());
+    expect([...new Set(dtoMetadata().map((m) => m.propertyName))].sort()).toEqual([...FIELDS, ...fixture.metadataFields].sort());
+  });
+
+  it('the metadata list is the fixture list', () => {
+    expect([...constants.INFERENCE_ATTEMPT_METADATA_FIELDS].sort()).toEqual([...fixture.metadataFields].sort());
   });
 
   it('the DTO marks optional exactly what the fixture does', () => {
     const conditional = new Set(dtoMetadata().filter((m) => m.type === 'conditionalValidation').map((m) => m.propertyName));
-    expect([...conditional].sort()).toEqual([...fixture.optional].sort());
+    expect([...conditional].sort()).toEqual([...fixture.optional, ...fixture.metadataFields].sort());
   });
 
   it('the Prisma model holds exactly these columns, with the same nullability', () => {
@@ -65,7 +71,7 @@ describe('inference attempt fields (fixture parity)', () => {
   });
 
   it('no field name suggests clinical content or a URL (AC-30)', () => {
-    for (const field of FIELDS) {
+    for (const field of [...FIELDS, ...fixture.metadataFields]) {
       for (const banned of fixture.bannedFieldFragments) {
         expect(field.toLowerCase().includes(banned), `${field} contains ${banned}`).toBe(false);
       }

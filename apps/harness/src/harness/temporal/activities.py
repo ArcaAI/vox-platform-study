@@ -2266,8 +2266,8 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
         envelope.previous_sections if payload.vary_sampling and not feedback else None
     )
     budget = ActivityBudget.for_activity(settings.text_timeout_s)
-    # The plan's own model first, then the run's fallback candidates that serve THAT model —
-    # the plan was budgeted against it, so another model is never switched to.
+    # The plan's own model first, then the run's fallback candidates. The plan was budgeted against
+    # its model, so another model joins only when its declared context covers that budget.
     fallback_block = read_text_fallback({"textFallback": payload.text_fallback})
     primary_candidate = declared_primary(fallback_block, provider, model)
     attempts = plan_attempts(
@@ -2321,7 +2321,7 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
                 + (f":retry:{request.retry}" if request.retry else "")
                 + (f":fallback:{index}" if index else "")
             ),
-            # A same-model candidate on another account carries its own credential; the plan's
+            # A candidate on another account carries its own credential; the plan's
             # own attempt carries none (`TextClient` then resolves by provider name, as before).
             provider_override=attempt.provider_override,
             retry_config=retry_config,

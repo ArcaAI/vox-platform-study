@@ -9,6 +9,7 @@
     "cpuSeconds", "cpuSource", "gpuSeconds", "gpuSource", "memoryMb", "memorySource",
     "traceId", "spanId"
   ],
+  "metadataFields": ["usageEstimated"],
   "maxBatch": 100,
   "computeSources": ["measured", "apportioned", "unavailable"],
   "candidateKinds": ["primary", "fallback-agent", "fallback-model", "tenant-default", "platform-default"],

@@ -102,6 +102,7 @@ class TestFieldContract:
         assert {_camel(n) for n in names - {"tenant_id"}} == {
             *FIXTURE["required"],
             *FIXTURE["optional"],
+            *FIXTURE["metadataFields"],
         }
 
     def test_required_fields_have_no_default(self) -> None:
