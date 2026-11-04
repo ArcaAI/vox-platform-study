@@ -163,9 +163,10 @@ from harness.services.note_plan.normalise import canonical_number, canonical_uni
 from harness.services.note_plan.third_party import is_third_party_gap, third_party_out
 
 #: A sentence ends after ``.``/``!``/``?`` — never after a lone capital ("T. NEBICARD", TASK-1076),
-#: a person's title, or a list number at the start of a line (BUG-098: "1. Gum bleeding").
+#: a person's title, a list number at the start of a line (BUG-098: "1. Gum bleeding"), or a
+#: clinician's mark of doubt (BUG-098: "thrombocytopenia, ? ITP").
 _SENTENCE_SPLIT = re.compile(
-    rf"(?<=[.!?])(?<!\b[A-Z]\.)(?<!^\d\.)(?<!^\d\d\.){NOT_AFTER_TITLE}{NOT_AFTER_FORM}(\s+)",
+    rf"(?<=[.!?])(?<!\b[A-Z]\.)(?<!^\d\.)(?<!^\d\d\.)(?<![\s,]\?){NOT_AFTER_TITLE}{NOT_AFTER_FORM}(\s+)",
     re.MULTILINE,
 )
 _CITATION = re.compile(r"\[(?P<body>[^\]]*)\]")
@@ -205,7 +206,8 @@ _ALREADY_HISTORY = re.compile(
     r"\b(?:earlier|previous|prior|clinic) record\b|\bpreviously\b", re.IGNORECASE
 )
 _ENTRY_HEADER = re.compile(r"^\s*(?P<date>\d{4}-\d{2}-\d{2})\s+·\s")
-_LINE_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b|(?<![\d/])\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b")
+#: A day and month written the same way: "12.0-15.0" is a reference range, not a date (BUG-098).
+_LINE_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b|(?<![\d/])\d{1,2}([/.-])\d{1,2}\1\d{2,4}\b")
 #: The share of a sentence's content words a history line must carry for the sentence to restate it.
 _HISTORY_COVERAGE = 0.75
 _HISTORY_MIN_WORDS = 3
@@ -786,7 +788,7 @@ def _split_earlier_results(
 #: A run of citation brackets (``[S5] [S13]`` / ``[S5], [S13]``), each naming a source label.
 _CITATION_RUN = re.compile(r"(?:\[[^\]]*\][\s,;]*)*\[[^\]]*\]")
 #: Where a sentence ends inside a clause: not after a lone capital ("T. NEBICARD").
-_CLAUSE_SENTENCE_END = re.compile(r"(?<=[a-z0-9)%\]])[.!?]\s+")
+_CLAUSE_SENTENCE_END = re.compile(rf"(?<=[a-z0-9)%\]])[.!?]{NOT_AFTER_TITLE}\s+")
 _CLAUSE_LEAD = re.compile(r"^[\s,;]*(?:and\s+)?", re.IGNORECASE)
 #: TASK-1078 V-2 — the full stop a clause opens with: the end of the sentence before it.
 _CLAUSE_OPEN_STOP = re.compile(r"^\s*[.!?]+")

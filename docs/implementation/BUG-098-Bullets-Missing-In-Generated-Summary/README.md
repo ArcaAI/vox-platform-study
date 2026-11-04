@@ -232,6 +232,20 @@ Other defects in this note, none from the bullet work:
 
 Two notes from one small model are not a measure of how often any of this happens.
 
+### Cluster e2e on `dev-454d4d73` (2026-11-04)
+
+Voiced HEME S1 and S2 through the local ALaaS broker to the cluster, on the models already loaded (`evidence` under TASK-1118 `10-alaas-e2e/alaas-HEME-1793765102001`). Bullet sections stored as `- ` lines, with no stray number, sub-heading citation or moved text in either note.
+
+Three more post-pass defects, fixed test-first in `test_postpass_lists_bug098.py`:
+
+| Defect | Example | Cause |
+|---|---|---|
+| Label inserted after a title | `(Dr. Earlier record (2026-10-30): Sanjay Varma)` | `_CLAUSE_SENTENCE_END`, a second splitter, ended a sentence at `Dr.` |
+| A doubt mark split the diagnosis | `thrombocytopenia,?` then `immune thrombocytopenia (ITP)` | `_SENTENCE_SPLIT` ended a sentence at a `?` after a comma or space |
+| A reference range read as a date | `Earlier record (12.0-15): …` from `ref 12.0-15.0` | `_LINE_DATE` allowed mixed separators |
+
+Reproduced on the plan stored in Redis; the model's cached answer could not be read back, so the `Dr.` case was traced from the code and pinned at the regex.
+
 ## Change History
 
 - 2026-11-04: Ticket opened from project-hope#98, root cause traced, plan written. No code changed.
@@ -239,3 +253,4 @@ Two notes from one small model are not a measure of how often any of this happen
 - 2026-11-04: Real-model check on `gemma-4-e2b-it-qat` found list numbers and sub-headings mangled by the post-pass, then bulleted. Status back to In Progress. No code changed.
 - 2026-11-04: Owner approved the fix. Post-pass sentence splitting, list numbers and group lines fixed test-first, merged locally into `dev-2.3`, not pushed.
 - 2026-11-04: Second real-model note on the fixed code: bullet shape confirmed, other note defects listed. Status Review.
+- 2026-11-04: Cluster e2e found three more post-pass defects; fixed test-first.
