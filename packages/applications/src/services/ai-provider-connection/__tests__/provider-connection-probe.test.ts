@@ -14,6 +14,16 @@ import { AiProviderConnectionFactory, SYSTEM_TENANT_ID } from '@arcaai/domains';
 import { ProviderConnectionProbe } from '../provider-connection-probe';
 import { CONNECTION_ERROR_CODES } from '../constants';
 
+// TASK-1150 — a tenant target is now judged by resolved address and reached by `pinnedRequest`.
+// Neither is this suite's subject: DNS answers public, and the pinned request is delegated to the
+// `fetch` double each test already stubs, so what these tests assert about a request still holds.
+vi.mock('node:dns/promises', () => ({
+  lookup: vi.fn(async (hostname: string) => [{ address: hostname === 'localhost' ? '127.0.0.1' : '203.0.113.10', family: 4 }]),
+}));
+vi.mock('../../../common/egress/pinned-request', () => ({
+  pinnedRequest: (target: URL, init: RequestInit) => (globalThis.fetch as unknown as (u: URL, i: RequestInit) => Promise<unknown>)(target, init),
+}));
+
 const TENANT = 'tenant-abc';
 
 function connections(rows: Record<string, any> = {}) {
@@ -80,7 +90,7 @@ describe('ProviderConnectionProbe — auth probes', () => {
 
     expect(res.ok).toBe(true);
     expect(res.probe).toBe('auth');
-    expect(fetchSpy.mock.calls[0]?.[0]).toBe('https://eastus.api.cognitive.microsoft.com/sts/v1.0/issuetoken');
+    expect(String(fetchSpy.mock.calls[0]?.[0])).toBe('https://eastus.api.cognitive.microsoft.com/sts/v1.0/issuetoken');
   });
 
   it('Azure OpenAI: lists deployments with the api-key header and refuses an unlisted deploymentName', async () => {

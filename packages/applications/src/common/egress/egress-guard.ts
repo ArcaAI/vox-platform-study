@@ -371,11 +371,17 @@ export async function evaluateEgress(
   }
 
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    return deny('', 'scheme_not_allowed', `Scheme '${url.protocol.replace(':', '')}' is not permitted; use http or https.`);
+    return deny('', 'scheme_not_allowed', `Scheme '${url.protocol.replace(':', '')}' is not permitted; use ${publicOnly ? 'https' : 'http or https'}.`);
   }
 
   if (url.username !== '' || url.password !== '') {
-    return deny('', 'userinfo_not_allowed', 'Credentials embedded in the URL are not permitted. Use `authRef` (a Vault path) instead.');
+    return deny(
+      '',
+      'userinfo_not_allowed',
+      publicOnly
+        ? 'Credentials embedded in the URL are not permitted.'
+        : 'Credentials embedded in the URL are not permitted. Use `authRef` (a Vault path) instead.',
+    );
   }
 
   // WHATWG lowercases the hostname and normalises numeric IPv4 forms; IPv6 literals
