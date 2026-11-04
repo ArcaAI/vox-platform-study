@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review (merged locally on `dev-2.3`, not pushed; owner decides push and closure) |
+| Status | Review (on `origin/dev-2.3`; owner decides closure) |
 | Type | feature |
 | Tier | Major. Risk flags: tenancy, PHI, DB schema, public API, config cascade, infra |
 | Source | https://github.com/ArcaAI/project-hope/issues/100 |
@@ -272,7 +272,7 @@ My estimate, for one engineer including gates: Wave 0, 1 week. Wave 1, 2 weeks. 
 
 ## Implementation Summary
 
-All waves are merged into `dev-2.3` locally. **Nothing is pushed or deployed.** The deployment repo work (egress policy for `hope-text`, Collector allow-list) is on branch `task-1150-text-egress`, worktree `../hope-v2-deployment-task-1150`, not merged.
+All waves are merged into `dev-2.3` and on origin: 73 commits went up with a separate push of `04cc4f995` at 21:58 on 2026-11-04, and `443b6da73`, `d0d88bb52`, `2df6bf3a1` were pushed on owner approval. Cluster state is not verified here. The deployment repo work (egress policy for `hope-text`, Collector allow-list) is on branch `task-1150-text-egress`, worktree `../hope-v2-deployment-task-1150`, not merged.
 
 **What shipped.** `openai-compatible` provider for LLM, STT, TTS. Public-HTTPS egress guard on save and at call time. Self-hosted = `local`. Selected model, agent fallback, tenant default, platform default, with retries and budgets. Per-connection limiters. SDK retries off. `AiInferenceAttempt` rows from every inference service. Self-hosted and Cloud console.
 
@@ -362,7 +362,7 @@ one-model probes               clinical: pass. Injection and unsafe text: flagge
 - **Cloud candidate after a local one, live.** Needs a vendor account. Unit tests only.
 - **Live STT streaming.** Batch only; streaming windows are covered by unit tests. Batch ran with VAD, denoise and diarization off, to load no model.
 - **TTS.** Skipped by owner. Mock transports only.
-- **Cluster.** Nothing is pushed.
+- **Cluster.** No check run against a deployed build.
 - **Console:** two themes via axe in e2e, one light-mode screenshot by hand. No manual keyboard or 200%-zoom pass.
 
 ### Known failures not caused by this ticket
@@ -386,3 +386,4 @@ one-model probes               clinical: pass. Injection and unsafe text: flagge
 - 2026-11-04: Plan approved by Tap Huynh, Q-1 to Q-4 as recommended. Lanes started.
 - 2026-11-04: All waves and review fixes merged locally, stage ③ run, status Review. Not pushed.
 - 2026-11-04: OD-18 one safety model; live run through the gateway; two STT defects fixed.
+- 2026-11-04: All TASK-1150 work on `origin/dev-2.3` at `2df6bf3a1`. Cluster steps for the one safety model not yet done.
