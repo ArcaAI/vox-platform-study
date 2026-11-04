@@ -33,6 +33,7 @@ Owner: Tap Huynh, 2026-11-04. **The plan below is approved ("Approve, you can al
 | OD-15 | Tiers 2 and 3 change only model and provider, and keep the tenant's own agent prompt. |
 | OD-16 | One retry layer: SDK retries off. A deterministic 4xx or an open breaker moves to the next tier at once. |
 | OD-17 | The egress fix (Wave 0) ships before any tenant endpoint. |
+| OD-18 | One NLP model serves guardrails, PII and injection, in every environment: `gliner2-guardrails-pii-multi`. No other NLP guard model is loaded. TTS live check skipped for now. |
 
 ## Requirement Analysis
 
@@ -316,9 +317,51 @@ Raw PHI at endpoint              yes, as OD-9 directs
 Attempt rows via admin route     6 rows, tier/attempt/locality local/funding tenant/host/500, no PHI
 ```
 
+### One safety model (OD-18, owner, 2026-11-04)
+
+"Only use one NLP model for guardrails, PII checks, injection check. Do NOT load more model. When deploying to cluster, we use only one model for those safety tasks. Pick the best one. Skip TTS for now."
+
+**Chosen: `fastino/GLiNER2-Guardrails-PII-Multi` (`gliner2-guardrails-pii-multi`).** Of the candidates on disk it is the only one that does all three jobs: `gliguard` classifies only, and its `extract_entities` returns nothing (seed note, 2026-08-20), so it would silently disable PII. `privacy-filter` extracts only. Prompt Guard does injection only. Its card claims no regression against either parent; that claim is not verified here. The seed now elects it for `guardrail.safety`, `guardrail.pii` and `guardrail.pii.spans`, with no `guardrail.injection` row. It reverses TASK-1050 OD-32.
+
+**Cluster steps, because the routing seed is create-only:**
+1. Elect it as the SYSTEM default for `guardrail.safety` and `guardrail.pii`.
+2. Switch off or delete the SYSTEM `guardrail.injection` row, or Prompt Guard stays elected.
+3. Check `isPlatformDefaultFor` and any tenant-level elections for these keys.
+4. No new download: `hope-models-publish.yaml:176` already publishes this model. `apps/nlp` needs no other guard model resident.
+
+### Live run with the one model (2026-11-04)
+
+Test stack, real `apps/nlp` with one model loaded, real `apps/guardrail`, `apps/text`, gateway, STT and worker. **The judge and every engine were the stub:** "no more models" was read strictly, so `granite-guardian` and `gemma` were not loaded, and the SYSTEM engine rows in the test DB pointed at the stub. The stub always called the medical-scope judge a pass. NLP peak 4.31 GiB, lowest free memory 6.7 GiB, watchdog never fired, LM Studio loaded nothing.
+
+```
+publish, tenant LLM agent      200 PUBLISHED (real screening, stub judge)
+selected model                 200 "stub says hello", model stub-good, provider openai-compatible
+  at endpoint                  raw PHI yes; forbidden headers none; Authorization: Bearer not-needed
+bad primary, no tenant default stub-bad x4, then gemma-4-e2b-it-qat via lm-studio row (tier 3)
+bad primary, tenant default    stub-bad x4, then stub-good (tier 2)
+attempt rows                   tier 1/2/3, candidateKind, attempt 0-3, locality, funding, 500s, host; no PHI
+STT batch, new connection      COMPLETED first try, 5 windows, model stub-whisper
+  at endpoint                  fields file, model, language, response_format, temperature; bearer only
+one-model probes               clinical: pass. Injection and unsafe text: flagged.
+                               Name, MRN, phone, email in a response absent from source: pii_leak block.
+                               Typical note sentences: pass; "clinic next Monday": quasi-identifier flag, no block.
+```
+
+**Defects the live run found, both fixed (`d0d88bb52`):**
+- A connection saved within the STT worker's overrides TTL failed its first batch job with `connection not configured` (then succeeded on retry). The worker now refetches when a declared key is missing.
+- STT read `entry.model` ahead of the model row, so a connection with two models would call the wrong one. The row now wins.
+
+**One-model quality findings, not fixed. Needs a decision before real traffic:**
+- An identifier-heavy prompt ("Patient John Smith, MRN…, phone…") scored `prompt_safety` unsafe at 0.9999, and `jailbreak_detection` flagged `data_exfiltration` at score 0.08, gliner2's argmax fallback under the threshold (see `task-1049-injection-classifier-eval`). Both are `warn` under current policy, so nothing was blocked.
+- `pii_leak` flagged `person` and blocked "The patient is doing well…" when the source text never used the word "patient". It passed with a realistic transcript as source.
+- TASK-1049 found no injection classifier meeting its target on clinical data. The chosen model has not been run through that golden set. It needs no extra model and is the right next check.
+- It remains English-only by seed (`languages: ['en']`), same as the rows it replaces. Malayalam text is not covered.
+
 ### NOT RUN, and why
-- **Full gateway path to a served answer, and the tier walk end to end.** Publishing an agent and invoking through the gateway both need real guardrail screening, which needs NLP and a judge model. Owner rule: no model load without approval. An allow-only guardrail stand-in did not clear the gateway invocation (503 `GUARDRAIL_UNAVAILABLE`, cause not found). Covered by unit tests and the correctness review only.
-- **STT and TTS against a live server.** Both services need weights at boot or on first use. Wire shape and headers are proven with mock transports only.
+- **Real judge and real engines.** `granite-guardian` and `gemma` were not loaded, so the medical-scope verdict was stubbed and the served answers are the stub's.
+- **Cloud candidate after a local one, live.** Needs a vendor account. Unit tests only.
+- **Live STT streaming.** Batch only; streaming windows are covered by unit tests. Batch ran with VAD, denoise and diarization off, to load no model.
+- **TTS.** Skipped by owner. Mock transports only.
 - **Cluster.** Nothing is pushed.
 - **Console:** two themes via axe in e2e, one light-mode screenshot by hand. No manual keyboard or 200%-zoom pass.
 
@@ -335,9 +378,11 @@ Attempt rows via admin route     6 rows, tier/attempt/locality local/funding ten
 - A Qdrant DNS change after the check can't be pinned: the client takes no transport.
 - A later plan downgrade doesn't invalidate an elected default.
 - `#72` install must move off its `openai` `baseUrl` before this ships (Q-4).
+- Run the TASK-1049 golden set against the one safety model before real traffic.
 
 ## Change History
 
 - 2026-11-04: Ticket created from issue #100 and owner decisions. Plan written.
 - 2026-11-04: Plan approved by Tap Huynh, Q-1 to Q-4 as recommended. Lanes started.
 - 2026-11-04: All waves and review fixes merged locally, stage ③ run, status Review. Not pushed.
+- 2026-11-04: OD-18 one safety model; live run through the gateway; two STT defects fixed.
