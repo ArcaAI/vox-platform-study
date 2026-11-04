@@ -111,7 +111,7 @@ function buildService(
     { subscribeToChannel: vi.fn(), unsubscribeFromChannel: vi.fn() } as never,
     undefined,
     undefined,
-    { resolveTextSelection: vi.fn().mockResolvedValue({ provider: 'vllm', model: 'gemma' }) } as never,
+    { resolveTextSelection: vi.fn().mockResolvedValue({ provider: 'vllm', model: 'gemma' }), resolveTextFallbackWalk: vi.fn().mockResolvedValue({ selections: [] }) } as never,
     { encrypt: vi.fn(async () => 'cipher'), decrypt: vi.fn(), getSecretOptional: vi.fn().mockResolvedValue('svc-token') } as never,
     undefined,
     effectiveSettings as never,

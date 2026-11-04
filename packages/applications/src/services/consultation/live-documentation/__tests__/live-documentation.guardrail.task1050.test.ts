@@ -141,7 +141,7 @@ function harness(
   args[2] = cache;
   args[3] = { subscribeToChannel: vi.fn(), unsubscribeFromChannel: vi.fn() };
   args[5] = contextItems;
-  args[6] = { resolveTextSelection: vi.fn().mockResolvedValue({ provider: 'vllm', model: 'gemma' }) };
+  args[6] = { resolveTextSelection: vi.fn().mockResolvedValue({ provider: 'vllm', model: 'gemma' }), resolveTextFallbackWalk: vi.fn().mockResolvedValue({ selections: [] }) };
   args[13] = enrichment;
   args[15] = {
     findById: vi.fn(async () => ({ id: CID, tenantId: TENANT, metadata: null, departmentId: null, parentConsultationId: null })),
