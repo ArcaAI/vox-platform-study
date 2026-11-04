@@ -1,0 +1,29 @@
+{
+  "_comment": "TASK-1150 C-6. The attempt row, as the gateway accepts it and as hope_obs.inference_attempt sends it. Change the TS constants, the DTO, the Prisma model and the Python emitter together.",
+  "required": ["idempotencyKey", "requestId", "tier", "candidateKind", "attempt", "service", "operation", "provider", "startedAt", "status"],
+  "optional": [
+    "connectionId", "endpointHost", "model", "deployment", "locality", "fundingTier",
+    "queueMs", "ttftMs", "totalMs",
+    "requestBytes", "responseBytes", "requestChars", "responseChars", "inputTokens", "outputTokens",
+    "errorClass", "httpStatus",
+    "cpuSeconds", "cpuSource", "gpuSeconds", "gpuSource", "memoryMb", "memorySource",
+    "traceId", "spanId"
+  ],
+  "maxBatch": 100,
+  "computeSources": ["measured", "apportioned", "unavailable"],
+  "candidateKinds": ["primary", "fallback-agent", "fallback-model", "tenant-default", "platform-default"],
+  "statuses": ["ok", "error", "timeout", "cancelled"],
+  "localities": ["local", "cloud"],
+  "fundingTiers": ["tenant", "platform"],
+  "deployments": ["SELF_HOSTED", "CLOUD", "BYOK"],
+  "patterns": {
+    "identifier": "^[A-Za-z0-9._:-]{1,128}$",
+    "token": "^[A-Za-z0-9._-]{1,64}$",
+    "model": "^[A-Za-z0-9._:/@+-]{1,256}$",
+    "errorClass": "^[A-Za-z_][A-Za-z0-9_.]{0,127}$",
+    "host": "^(?:[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|\\[[0-9A-Fa-f:.]{2,45}\\])$",
+    "traceId": "^[0-9a-f]{32}$",
+    "spanId": "^[0-9a-f]{16}$"
+  },
+  "bannedFieldFragments": ["prompt", "completion", "transcript", "audio", "message", "content", "text", "url"]
+}

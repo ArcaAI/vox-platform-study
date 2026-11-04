@@ -194,6 +194,7 @@ export * from './model-residency';
 // Tenant checkpoints — sealed per-tenant backups, offline download/upload, and the locked restore.
 export * from './tenant-checkpoint';
 export * from './ai-activity-run';
+export * from './ai-inference-attempt';
 export * from './consultation/effective-department';
 export * from './dna-house-style';
 export * from './document-template/resolution';

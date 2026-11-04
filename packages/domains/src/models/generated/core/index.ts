@@ -5,6 +5,7 @@ export * from './AgentModelFallbackModel';
 export * from './AgentPromotionModel';
 export * from './AgentTrajectoryStepModel';
 export * from './AiActivityRunModel';
+export * from './AiInferenceAttemptModel';
 export * from './AiModelModel';
 export * from './AiPriceBookModel';
 export * from './AiProviderConnectionModel';

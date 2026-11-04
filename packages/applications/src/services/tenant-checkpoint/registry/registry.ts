@@ -426,6 +426,7 @@ const LOGS: CheckpointModelDescriptor[] = [
       'Derived authoring-time screening verdict per piece digest (no text); captured, never restored — a restored verdict could outlive the policy it was screened under, and absence only means "re-screen".',
   }),
   log('AiActivityRun', false, TENANT, { notes: 'Per-AI-activity run record (ids and numbers only); telemetry, never restored.' }),
+  log('AiInferenceAttempt', false, TENANT, { notes: 'Per-attempt inference record (ids and numbers only); telemetry, never restored.' }),
   log('TenantUsageMeter', true),
   log('TenantPlanHistory', false),
   log('BillingInvoice', true),

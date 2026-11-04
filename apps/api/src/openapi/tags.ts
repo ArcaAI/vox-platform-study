@@ -283,6 +283,12 @@ export const API_TAGS: readonly ApiTagDefinition[] = [
     description: 'Harness policy, evaluation, assurance, and live configuration.',
   },
   {
+    name: 'admin-inference-attempts',
+    displayName: 'Inference Attempts',
+    plane: 'admin',
+    description: 'The per-attempt record of calls to inference services, for audit and analysis. Not a cost source.',
+  },
+  {
     name: 'admin-inference-engines',
     displayName: 'Inference Engines',
     plane: 'admin',
@@ -473,6 +479,13 @@ export const API_TAGS: readonly ApiTagDefinition[] = [
     description:
       'The generic model-registry credential resolver every backend service (nlp, tts, harness, stt) uses for s3:// weight sources. ' +
       'Excluded from the public reference; reachable only with an internal service token.',
+  },
+  {
+    name: 'internal-inference-attempts',
+    displayName: 'Internal — Inference Attempts',
+    plane: 'platform',
+    description:
+      'Service-to-service batches of per-attempt inference rows. Excluded from the public reference; reachable only with an internal service token.',
   },
   {
     name: 'internal-composed-prompts',
