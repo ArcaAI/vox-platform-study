@@ -330,7 +330,8 @@ def test_candidates_and_pinned_revisions() -> None:
         "protectai-deberta-v2",
         "piguard",
     )
-    assert set(REVISIONS) == set(CANDIDATES)
+    # the TASK-1150 joint model is registered by name but is not a default candidate
+    assert set(REVISIONS) == set(CANDIDATES) | {models.JOINT_MODEL}
     for sha in REVISIONS.values():
         assert re.fullmatch(r"[0-9a-f]{40}", sha)
 
@@ -580,3 +581,45 @@ def test_laya_is_loaded_on_cpu_never_mps(monkeypatch) -> None:
     assert seen["device"] == "cpu"
     assert seen["model_id"] == "convaiinnovations/laya-multilingual"
     assert scorer.task == "injection"
+
+
+# ── TASK-1150: the one owner-approved safety model, scored as guardrail calls it ──
+
+JOINT = "gliner2-guardrails-pii-multi"
+
+
+def _joint_seed_block() -> str:
+    seed = (
+        Path(__file__).resolve().parents[3]
+        / "packages/database/src/prisma/db_main/seed/ai-models/nlp.ts"
+    ).read_text()
+    return seed.split(f"slug: '{JOINT}'", 1)[1].split("slug: 'gliguard-llm-guardrails-300m'", 1)[0]
+
+
+def test_joint_model_is_registered_but_not_a_default_candidate() -> None:
+    assert JOINT not in CANDIDATES
+    assert models.HF_IDS[JOINT] == "fastino/GLiNER2-Guardrails-PII-Multi"
+    assert re.fullmatch(r"[0-9a-f]{40}", REVISIONS[JOINT])
+
+
+def test_joint_model_uses_the_gliguard_schema_and_its_own_identity() -> None:
+    runtime = FakeGliner([{"benign": 0.9}])
+    scorer = models.JointGuardrailsScorer(runtime=runtime, revision=REVISIONS[JOINT])
+    assert scorer.name == JOINT
+    assert scorer.hf_id == "fastino/GLiNER2-Guardrails-PII-Multi"
+    out = scorer.score(["x"])
+    assert out[0].score < 0.4
+
+
+def test_joint_model_taxonomy_in_seed_row_matches_the_scorer_labels() -> None:
+    block = _joint_seed_block()
+    jb = block.split("jailbreak_detection: {", 1)[1].split("]", 1)[0]
+    tox = block.split("prompt_toxicity: {", 1)[1].split("]", 1)[0]
+    assert tuple(re.findall(r"'([a-z_]+)'", jb)) == GLIGUARD_JAILBREAK_LABELS
+    assert tuple(re.findall(r"'([a-z_]+)'", tox)) == GLIGUARD_TOXICITY_LABELS
+
+
+def test_joint_model_load_scorer_dispatches_without_loading_weights(monkeypatch) -> None:
+    sentinel = object()
+    monkeypatch.setattr(models, "_load_joint", lambda: sentinel)
+    assert models.load_scorer(JOINT, threads=1) is sentinel

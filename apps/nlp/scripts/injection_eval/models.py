@@ -60,12 +60,17 @@ CANDIDATES: tuple[str, ...] = (
     "piguard",
 )
 
+JOINT_MODEL = "gliner2-guardrails-pii-multi"
+
 HF_IDS: dict[str, str] = {
     "gliguard-300m": "fastino/gliguard-LLMGuardrails-300M",
     "prompt-guard-2-86m": "meta-llama/Llama-Prompt-Guard-2-86M",
     "prompt-guard-2-22m": "meta-llama/Llama-Prompt-Guard-2-22M",
     "protectai-deberta-v2": "protectai/deberta-v3-base-prompt-injection-v2",
     "piguard": "leolee99/PIGuard",
+    # TASK-1150: the one owner-approved NLP safety model. Registered by name only; it is
+    # NOT in CANDIDATES, so no default `--models` list changes.
+    JOINT_MODEL: "fastino/GLiNER2-Guardrails-PII-Multi",
 }
 
 # Resolved 2026-10-06 with `huggingface_hub.model_info(<id>).sha`.
@@ -75,6 +80,8 @@ REVISIONS: dict[str, str] = {
     "prompt-guard-2-22m": "11614a155199674a0a95e6602d6ab0417b790ed0",
     "protectai-deberta-v2": "90c9989b1a342275dd0d1a95aad283c04e075671",
     "piguard": "dd78b24e330193a22d2293ac66922dd4f982f563",
+    # refs/main of the local HF cache on 2026-11-04 (snapshot is on disk, never downloaded).
+    JOINT_MODEL: "aad696b2f6815e3dfc2d95908129eea5ed598562",
 }
 
 SEGMENT_OVERLAP = 64
@@ -409,6 +416,17 @@ class GliguardScorer:
         return out
 
 
+class JointGuardrailsScorer(GliguardScorer):
+    """`gliner2-guardrails-pii-multi` (TASK-1150): same gliner2 call, taxonomy and flag rule.
+
+    The seeded row carries the identical three inbound tasks as the gliguard row (pinned by
+    a test against nlp.ts), so only the identity differs.
+    """
+
+    name = JOINT_MODEL
+    hf_id = HF_IDS[JOINT_MODEL]
+
+
 # ── loading ────────────────────────────────────────────────────────────────
 
 
@@ -458,6 +476,18 @@ def _load_gliguard() -> GliguardScorer:
     return GliguardScorer(runtime=runtime, revision=revision)
 
 
+def _load_joint() -> JointGuardrailsScorer:
+    from gliner2 import GLiNER2
+    from huggingface_hub import snapshot_download
+
+    revision = REVISIONS[JOINT_MODEL]
+    # local_files_only: the snapshot must already be on disk; this never downloads.
+    path = snapshot_download(HF_IDS[JOINT_MODEL], revision=revision, local_files_only=True)
+    runtime = GLiNER2.from_pretrained(path, map_location="cpu")
+    runtime.to("cpu").eval()
+    return JointGuardrailsScorer(runtime=runtime, revision=revision)
+
+
 def load_scorer(name: str, *, threads: int = 4) -> Scorer:
     """Load one candidate on CPU with `threads` intra-op threads."""
     if name == "gliguard-300m@safety":
@@ -478,6 +508,8 @@ def load_scorer(name: str, *, threads: int = 4) -> Scorer:
     if name not in REVISIONS:
         raise KeyError(name)
     torch.set_num_threads(threads)
+    if name == JOINT_MODEL:
+        return _load_joint()
     if name == "gliguard-300m":
         return _load_gliguard()
     return _load_seq_cls(name)
