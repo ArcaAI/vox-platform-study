@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review (merged locally into `dev-2.3`, not pushed; awaiting owner closure) |
+| Status | In Progress (merged locally into `dev-2.3`, not pushed; the real-model check on 2026-11-04 found defects, see "Real-model check") |
 | Approval | 2026-11-04, Tap Huynh: "Go, as recommended". OD-1 to OD-4 accepted as recommended |
 | Type | bugfix |
 | Tier | Major: crosses the gateway (`packages/applications`) and the harness (`apps/harness`) |
@@ -172,7 +172,28 @@ RED: the new parity case failed (`parses note plan template_section_forms`), and
 - The added sentence is about 15 tokens per `BULLETS` section on each call, because the schema travels with the call.
 - Existing notes are unchanged until regenerated.
 
+### Real-model check (2026-11-04)
+
+Owner approved loading `gemma-4-e2b-it-qat` (context 20224, parallel 1; unloaded afterwards). One note, one run, temperature 0.2, on `uat_heme_new_visit` with the synthetic `HEME.json` case. A scratch script called `execute_plan` directly; files are in `evidence/real-model-2026-11-04/`. The plan was built by hand, not by the composer, with 3 of the 12 history notes and no fact ledger. The Text service, guardrail and the apps' display were not exercised.
+
+**Result: not ready to close.** The model follows the instruction, but the stored note is not clean.
+
+| Finding | Evidence | Source |
+|---|---|---|
+| The model writes lists | every section of `raw-c1-0.json` that has content is a list, or a list under sub-headings; the template's "Number" instruction gave `1.` lists in Presenting Complaints and Diagnosis | this fix works at this step |
+| A list number is read as a sentence and gets a citation | raw `2. Gum bleeding…` becomes `2 [S78 E3]. Encounter 1: Gum bleeding…` | `_cite_named_encounters` (`postpass.py:2279`) calling `_cite_sentence`; older than this ticket (`9b7cff327`, 2026-10-18 or earlier) |
+| A sub-heading gets a citation | `Recent Vitals:` becomes `Recent Vitals: [S78 E3].` | same |
+| An abbreviation is cut | `as advised by Dr. Prema [S78 E3]` becomes `as advised by Dr [S78 E3].` | same |
+| Plan text moves to another section | `Investigations:. Medications:. Prema. Follow-up:` lands in Presenting Complaints, and `4` in Treatment History | inside `postprocess_note`; exact step not identified |
+| The formatter makes these worse | `- 2 [S78 E3].` becomes its own bullet, and the `1. …` line stays numbered beside `-` lines | `section_form.py`, this ticket |
+| Wrong blood pressure, not flagged | note says `BP 180/76`, transcript says `one eighteen over seventy-six`; no coverage gap | model error plus a coverage miss |
+
+In the five sections the formatter changed, it kept the same words (`run.log`). The damage is in its input, and it then bullets that damage.
+
+A coarse search finds `<number> [S…]` in 11 of the 52 stored TASK-1118 `*note*.md` files, so this may already happen on the cluster. Only 5 matches were read, and they were not traced to this cause.
+
 ## Change History
 
 - 2026-11-04: Ticket opened from project-hope#98, root cause traced, plan written. No code changed.
 - 2026-11-04: Owner approved OD-1 to OD-4. Implemented with tests, merged locally into `dev-2.3`, not pushed.
+- 2026-11-04: Real-model check on `gemma-4-e2b-it-qat` found list numbers and sub-headings mangled by the post-pass, then bulleted. Status back to In Progress. No code changed.
