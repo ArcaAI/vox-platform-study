@@ -14,6 +14,7 @@ from typing import Any
 import httpx
 import numpy as np
 
+from stt.core import tenant_egress
 from stt.core.metering import BYTE_SOURCE_WIRE
 from stt.models.cloud_asr import (
     CloudRestConfig,
@@ -116,8 +117,9 @@ async def sarvam_recognize_utterance(
     url = config.base_url.rstrip("/") + "/speech-to-text"
 
     try:
-        async with httpx.AsyncClient(timeout=_TIMEOUT_S) as client:
-            response = await client.post(url, data=data, files=files, headers=headers)
+        async with tenant_egress.cloud_http_client(config.extra, _TIMEOUT_S) as client:
+            with tenant_egress.egress_refusals("sarvam"):
+                response = await client.post(url, data=data, files=files, headers=headers)
         if response.status_code >= 400:
             raise_for_cloud_status("sarvam", response.status_code, response.text[:500])
         payload = response.json()

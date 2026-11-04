@@ -144,6 +144,16 @@ register_processor(
     traits=("initial_prompt",),
 )
 
+# TASK-1150 — a tenant's own OpenAI-compatible server. Reached over REST on hardware that is
+# neither ours nor a vendor cloud: `remote`.
+register_processor(
+    kind="asr",
+    name="openai_compatible",
+    lazy_target="stt.processors.asr_engines:OpenAICompatibleEngine",
+    capabilities=[Capability(device="remote", streaming=True, batch=True)],
+    traits=("initial_prompt",),
+)
+
 register_processor(
     kind="asr",
     name="azure_foundry",

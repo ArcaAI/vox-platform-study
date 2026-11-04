@@ -52,6 +52,7 @@ from .onnx_loader import ONNXLoader
 from .openai_loader import OpenAILoader
 from .parakeet_cpp_loader import ParakeetCppLoader
 from .sarvam_loader import SarvamLoader
+from .openai_compatible_loader import OpenAICompatibleLoader
 from .vllm_loader import VllmLoader
 from .whisper_cpp_loader import WhisperCppLoader
 
@@ -392,6 +393,7 @@ class ModelCache(SharedModelCache[LoadedModel]):
         sarvam = SarvamLoader()
         openai = OpenAILoader()
         vllm = VllmLoader()
+        openai_compatible = OpenAICompatibleLoader()
 
         self._loaders: dict[AiModelFormat, BaseModelLoader] = {
             AiModelFormat.SAFETENSOR: huggingface,
@@ -413,6 +415,8 @@ class ModelCache(SharedModelCache[LoadedModel]):
             AiModelFormat.OPENAI: openai,
             # TASK-1021 — Whisper on the in-cluster `vllm` service (REST, no weights).
             AiModelFormat.VLLM: vllm,
+            # TASK-1150 — a tenant's own OpenAI-compatible server (REST, no weights).
+            AiModelFormat.OPENAI_COMPATIBLE: openai_compatible,
         }
 
         # Keys are `AiModel.libraryName` values, validated platform-side against
@@ -432,6 +436,7 @@ class ModelCache(SharedModelCache[LoadedModel]):
             "sarvam": sarvam,
             "openai": openai,
             "vllm": vllm,
+            "openai-compatible": openai_compatible,
         }
 
     # ── legacy internal spellings ───────────────────────────────────────────

@@ -33,6 +33,7 @@ either — the AZURE_SPEECH ``"key:"`` wart is deliberately not repeated).
 import logging
 
 from ..core.exceptions import CloudASRAuthError, ConfigurationError
+from ..core.tenant_egress import egress_extra
 from ..pipeline.dto import AiModelConfig, AiModelFormat
 from .base_loader import BaseModelLoader, CredentialPosture, LoadedModel
 from .cloud_asr import resolve_override_key
@@ -127,6 +128,8 @@ class AzureFoundryLoader(BaseModelLoader):
                 "endpoint": endpoint,
                 "api_key": api_key,
                 "model": model_name,
+                # TASK-1150 — a tenant row passes the egress guard at call time (C-4).
+                **egress_extra(override),
             },
             processor=None,
             tokenizer=None,
