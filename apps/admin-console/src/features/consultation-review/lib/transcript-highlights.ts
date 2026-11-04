@@ -7,12 +7,10 @@
  * of the transcript, which is a clinical-trust failure, not a cosmetic one.
  */
 
-/** One evidence span into the transcript's character space. */
+/** One evidence span into a transcript segment's character space. */
 export interface EvidenceSpan {
   startOffset: number;
   endOffset: number;
-  /** Resolved server-side; null when the claim has no segment provenance. */
-  segmentId?: string | null;
 }
 
 /** A run of transcript text, flagged if it is cited by the selected claim. */
@@ -62,9 +60,4 @@ export function buildTranscriptHighlights(text: string, spans: readonly Evidence
   if (cursor < text.length) out.push({ text: text.slice(cursor), highlighted: false });
 
   return out;
-}
-
-/** True when every evidence span on a claim resolved to a transcript segment. */
-export function hasSegmentProvenance(spans: readonly EvidenceSpan[]): boolean {
-  return spans.length > 0 && spans.every((s) => !!s.segmentId);
 }

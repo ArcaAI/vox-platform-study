@@ -223,12 +223,12 @@ describe('Tabs (AC-20)', () => {
 });
 
 describe('The header and the tab list, from the boards', () => {
-  // The evidence review reads a gateway route that has never existed, so the link could only ever say Not found.
-  it('offers no way to the evidence review, and the way back to the list', async () => {
+  it('offers the evidence review for this consultation, and the way back to the list', async () => {
     stub();
     renderScreen();
     await screen.findByRole('link', { name: 'Back to consultations' });
-    expect(screen.queryByRole('link', { name: 'Review evidence' })).toBeNull();
+    const review = await screen.findByRole('link', { name: 'Review evidence' });
+    expect(review.getAttribute('href')).toMatch(/^\/consultation-review\?consultationId=/);
   });
 
   it('counts the guardrail notices on the tab, and shows no count without any', async () => {
