@@ -183,18 +183,19 @@ Merge in this order. Each lane has its own worktree off `dev-2.3` and runs only 
 
 | Wave | Lane | Owns | Rules | Tier |
 |---|---|---|---|---|
-| 0 | L-EGRESS | new `packages/py-egress`, harness re-export, `common/egress/*`, `provider-connection-probe.ts`, save check in `ai-provider-connection.service.ts`, `apps/text/.../providers/pool.py`, `tests/fixtures/egress-vectors.json` | 04, 06, 14 | opus |
+| 0 | L-EGRESS | `packages/py-runtime-models/.../egress*.py`, harness re-export, `common/egress/*`, `provider-connection-probe.ts`, save check in `ai-provider-connection.service.ts`, `apps/text/.../providers/pool.py`, `tests/fixtures/egress-vectors.json` | 04, 06, 14 | opus |
 | 0 | L-INFRA (orchestrator, deployment repo) | `base/text.yaml` egress policy | 09 | opus |
 | 1 | L-PLANE | `ai-provider-connection/*` (`constants`, `provider-requirements`, `provider-extras`, `byo-model-declaration`, `service`, `resolver`, probe discovery), `AiModelFactory`, `ai-model/constants.ts`, every `isCloudByoProvider` call site, `usageLedger/vocabulary.ts` review, API docs and artifacts | 03, 04, 05 | opus |
 | 2 | L-TEXT | `apps/text/.../providers/openai_compatible.py`, `main.py`, `generate.py` and `routing/streaming.py` limiter keys, SDK `max_retries=0` in every adapter | 06 | opus |
 | 2 | L-STT | `apps/stt/.../models/openai_compatible_loader.py`, `streaming/openai_compatible_asr.py`, `processors/asr_engines.py`, `pipeline/dto.py` | 06, 08 | sonnet high |
 | 2 | L-TTS | `apps/tts/.../providers/openai_compatible.py`, `providers/base.py`, `routing/router.py`, `packages/types/src/tts-spec.ts`, `tests/contracts/resolved-tts-spec.fixture.json` | 06 | sonnet high |
 | 3 | L-CHAIN | `text-agent-resolver`, `tts-agent-resolver`, `asr-agent-resolver`, `build-resolved-asr-spec.ts`, `text-generation-spec.ts`, `ai-routing-policy/constants.ts`, seed election, settings descriptors, retry wiring in `generate.py` and `streaming.py`, harness `_text_fallback.py` | 04, 06 | opus high |
-| 4 | L-METER | `ai-inference-attempt.prisma`, migration, domain trio, service, `POST internal/inference-attempts`, `packages/py-obs` emitter, emit sites in text, stt, tts, nlp, guardrail, harness judge, allow-list test | 02, 03, 04, 05, 06 | opus |
+| 0 (runs early, disjoint) | L-METER-CORE | `ai-inference-attempt.prisma`, domain trio, service, `POST internal/inference-attempts`, `GET admin/inference-attempts`, `packages/py-obs` emitter. The orchestrator authors the migration | 02, 03, 04, 05, 06 | opus |
+| 4 | L-METER-EMIT | Emit sites in text, stt, tts, nlp, guardrail, harness judge, allow-list test | 06 | opus |
 | 5 | L-CONSOLE | `features/ai-providers/**`, `features/agents/components/model-picker.tsx`, tenant read of built-ins in the controller | 07, 10, 11, 12, 13 | sonnet high |
 
 **Wave 0 stands alone and ships first (OD-17).** Details:
-- The Python guard moves to a shared package, because text, stt and tts all need it. Each service's `pythonpath` and worktree guard must list the new package (`14-multi-agent-worktrees.md` §4).
+- The Python guard moves to `hope_runtime_models.egress` and `hope_runtime_models.egress_transport`, because text, stt, tts and harness already depend on that package. (Deviation from "new `packages/py-egress`": a new package needed `uv.lock`, Dockerfile and `pythonpath` changes in every service for no benefit.) The API other lanes rely on: `evaluate_egress(url, allowed_hosts, resolver, mode='allow_list'|'public_only', allowed_private_hosts=None)`, `EgressBlocked`, `make_guarded_transport(family, allowed_private_hosts=None)`, with `family` `httpx` or `httpx2`.
 - Text's transport covers both `TransportFamily` values in `pool.py`.
 - `hope-text`'s policy is written from a measured list of what it talks to today, because this repo has already been bitten by policies that fail silently (`base/stt.yaml` comments).
 
