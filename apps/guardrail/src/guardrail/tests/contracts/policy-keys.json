@@ -334,6 +334,28 @@
       "editable": true
     },
     {
+      "key": "piiLeakGenericPersonTerms",
+      "kind": "operational",
+      "type": "string[]",
+      "min": null,
+      "max": null,
+      "failMode": "open-to-default",
+      "taskKey": "guardrail.pii",
+      "inPolicyVersion": true,
+      "editable": true
+    },
+    {
+      "key": "injectionFlagScoreFloor",
+      "kind": "threshold",
+      "type": "number",
+      "min": 0.0,
+      "max": 1.0,
+      "failMode": "open-to-default",
+      "taskKey": "guardrail.safety",
+      "inPolicyVersion": true,
+      "editable": true
+    },
+    {
       "key": "injectionDataRegionMinWords",
       "kind": "geometry",
       "type": "integer",

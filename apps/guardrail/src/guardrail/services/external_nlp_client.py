@@ -41,7 +41,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
@@ -76,10 +76,15 @@ class ClassifiedTasks:
     `scores` maps task → {label: confidence} and covers only the labels present in
     `labels`. It is EMPTY when the peer reported none — never filled with zeros,
     which would read as "the model was certain of nothing".
+
+    `below_floor` (TASK-1150) maps task → {label: confidence} for the labels
+    `SafetyAnalyzer` removed from `labels` under `injectionFlagScoreFloor`. Those labels stay in
+    `scores`, so a consumer can still grade the window.
     """
 
     labels: dict[str, Any]
     scores: dict[str, dict[str, float]]
+    below_floor: dict[str, dict[str, float]] = field(default_factory=dict)
 
     @property
     def is_scored(self) -> bool:

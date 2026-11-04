@@ -334,6 +334,9 @@ class CheckOutcome:
     override_notice_id: str | None = None
     #: Per-region verdicts behind a flag (TASK-1063 item 5b): every region that flagged.
     region_verdicts: tuple[FlaggedRegion, ...] = ()
+    #: Labels the classifier returned below `injectionFlagScoreFloor` (TASK-1150): on the record,
+    #: not flagged. Their score is in `score`.
+    below_floor_labels: tuple[str, ...] = ()
 
     @property
     def effective_verdict(self) -> str:
@@ -368,6 +371,11 @@ class CheckOutcome:
             "confidence": self.confidence,
             "latencyMs": self.latency_ms,
             "regionKeys": list(self.region_keys),
+            **(
+                {"belowFloorLabels": list(self.below_floor_labels)}
+                if self.below_floor_labels
+                else {}
+            ),
         }
 
 
@@ -615,6 +623,7 @@ class _ClassifierRun:
     indices: tuple[int, ...]
     labels: dict[int, dict[str, list[str]]] = field(default_factory=dict)
     scores: dict[int, dict[str, float]] = field(default_factory=dict)
+    below_floor: dict[int, dict[str, list[str]]] = field(default_factory=dict)
     latency_ms: int = 0
     error: str | None = None
 
@@ -636,6 +645,14 @@ _PII_LEAK_RELAXED_LABELS: Final = frozenset(
         "country",
     }
 )
+#: The labels whose value is a person's name: the only ones `piiLeakGenericPersonTerms` applies to.
+_PII_LEAK_NAME_LABELS: Final = frozenset(
+    {"person", "name", "full_name", "first_name", "middle_name", "last_name"}
+)
+#: A leading article a span model includes in a role word ("the patient").
+_LEADING_ARTICLES: Final = frozenset({"a", "an", "the"})
+_POSSESSIVE: Final = re.compile(r"['’]s\b")
+_WORD: Final = re.compile(r"[^\W_]+")
 #: A leading title a note adds to a name the transcript says bare ("Dr. A B" / "A B").
 _PII_LEAK_HONORIFICS: Final = frozenset({"dr", "doctor", "mr", "mrs", "ms", "miss", "prof"})
 #: The shortest joined spelling a run of source tokens may match ("Nebi Card" → NEBICARD); below
@@ -745,6 +762,20 @@ def _is_clinical_quantity(fragment: str, label: str) -> bool:
     return _CLINICAL_QUANTITY.fullmatch(fragment.strip()) is not None
 
 
+def _is_generic_person_term(fragment: str, label: str, terms: frozenset[str]) -> bool:
+    """A name-labelled span made ONLY of configured role words ("the patient"), TASK-1150.
+
+    Case-folded, without punctuation or a leading article. Anything else in the span ("Dr Smith")
+    makes it a name. Empty ``terms`` matches nothing.
+    """
+    if not terms or label.strip().casefold() not in _PII_LEAK_NAME_LABELS:
+        return False
+    words = _WORD.findall(_POSSESSIVE.sub("", fragment.casefold()))
+    if len(words) > 1 and words[0] in _LEADING_ARTICLES:
+        words = words[1:]
+    return bool(words) and (" ".join(words) in terms or all(word in terms for word in words))
+
+
 def _fragment_in_source(fragment: str, label: str, sources: Sequence[_MatchTokens]) -> bool:
     """A flagged fragment ONE declared source already carries, token for token (TASK-1079 G2).
 
@@ -804,6 +835,7 @@ class Screener:
         screen_policy: GuardrailPolicy | None = None,
         medical_skip: frozenset[str] = frozenset(),
         pii_leak_quasi_identifier_labels: frozenset[str] = frozenset(),
+        pii_leak_generic_person_terms: frozenset[str] = frozenset(),
         injection_data_region_min_words: int | None = None,
     ) -> None:
         if not (tenant_id or "").strip():
@@ -840,6 +872,10 @@ class Screener:
         #: labels ALONE is taken at `warn` under a `block` action. Empty ⇒ no downgrade.
         self.pii_leak_quasi_identifier_labels = frozenset(
             label.strip().casefold() for label in pii_leak_quasi_identifier_labels if label.strip()
+        )
+        #: `piiLeakGenericPersonTerms` (TASK-1150), case-folded. Empty ⇒ no filtering.
+        self.pii_leak_generic_person_terms = frozenset(
+            term.strip().casefold() for term in pii_leak_generic_person_terms if term.strip()
         )
         self.policy_version = policy_version
         #: `injectionDataRegionMinWords` (TASK-1079 r11): a DATA region with fewer letter-bearing
@@ -936,9 +972,10 @@ class Screener:
 
     async def _classify_texts(
         self, selected: tuple[str, ...], texts: Sequence[str]
-    ) -> tuple[list[dict[str, list[str]]], list[dict[str, float]]]:
+    ) -> tuple[list[dict[str, list[str]]], list[dict[str, float]], list[dict[str, list[str]]]]:
         """Classify every window of every text in ONE run; merge per text.
 
+        Returns labels, scores and the labels below `injectionFlagScoreFloor`, per text.
         Labels are the union across a text's windows; scores the max. When NO text
         produces a window the request is still asked as one empty window, attributed
         to the first text — no path composes an "allow" the model was never asked about.
@@ -957,10 +994,12 @@ class Screener:
         async def _compute(window_text: str) -> dict[str, Any]:
             raw: Any
             scores_by_task: Any = {}
+            below: Any = {}
             if scored is not None:
                 result = await self._analyzer.classify_tasks_scored(selected, window_text)
                 raw = getattr(result, "labels", {}) or {}
                 scores_by_task = getattr(result, "scores", {}) or {}
+                below = getattr(result, "below_floor", {}) or {}
             else:
                 raw = await self._analyzer.classify_tasks(selected, window_text)
             labels: dict[str, list[str]] = {}
@@ -975,10 +1014,15 @@ class Screener:
                 task_scores = (
                     scores_by_task.get(name) if isinstance(scores_by_task, Mapping) else None
                 )
-                score = _unsafe_score(task_labels, task_scores, self._benign_for(name))
+                score = _unsafe_score(
+                    (*task_labels, *below.get(name, ())), task_scores, self._benign_for(name)
+                )
                 if score is not None:
                     scores[name] = score
-            return {"labels": labels, "scores": scores}
+            verdict: dict[str, Any] = {"labels": labels, "scores": scores}
+            if below:
+                verdict["below_floor"] = {name: list(found) for name, found in below.items()}
+            return verdict
 
         verdicts = await self.window_runner.run(
             f"classify:{','.join(selected)}",
@@ -990,12 +1034,15 @@ class Screener:
         )
         per_labels: list[list[dict[str, list[str]]]] = [[] for _ in range(max(1, len(texts)))]
         per_scores: list[list[dict[str, float]]] = [[] for _ in range(max(1, len(texts)))]
+        per_below: list[list[dict[str, list[str]]]] = [[] for _ in range(max(1, len(texts)))]
         for owner, verdict in zip(owners, verdicts, strict=True):
             per_labels[owner].append(verdict.get("labels") or {})
             per_scores[owner].append(verdict.get("scores") or {})
+            per_below[owner].append(verdict.get("below_floor") or {})
         return (
             [_merge_labels(found) for found in per_labels],
             [_merge_scores(found) for found in per_scores],
+            [_merge_labels(found) for found in per_below],
         )
 
     async def _classify_windows(
@@ -1003,7 +1050,7 @@ class Screener:
     ) -> list[dict[str, list[str]]]:
         """Labels only, per text (the TASK-1047 seam). Delegates to the analyzer via
         ``self._analyzer.classify_tasks`` (scored when it offers the scored seam)."""
-        labels, _scores = await self._classify_texts(selected, texts)
+        labels, _scores, _below = await self._classify_texts(selected, texts)
         return labels
 
     async def _run_classifier(
@@ -1012,7 +1059,7 @@ class Screener:
         run = _ClassifierRun(tasks=tasks, indices=indices)
         started = time.monotonic()
         try:
-            labels, scores = await self._classify_texts(tasks, [texts[i] for i in indices])
+            labels, scores, below = await self._classify_texts(tasks, [texts[i] for i in indices])
         except GuardrailUndeterminedError as exc:
             logger.warning(
                 "guardrail.screen.undetermined", tenant_id=self.tenant_id, reason=exc.reason
@@ -1022,6 +1069,7 @@ class Screener:
             for position, index in enumerate(indices):
                 run.labels[index] = labels[position] if position < len(labels) else {}
                 run.scores[index] = scores[position] if position < len(scores) else {}
+                run.below_floor[index] = below[position] if position < len(below) else {}
         run.latency_ms = int((time.monotonic() - started) * 1000)
         return run
 
@@ -1123,7 +1171,9 @@ class Screener:
                 reason = (
                     REASON_DATA_REGION_BELOW_MIN_WORDS
                     if tiny_only
-                    else REASON_AUTHORED_REGION if authored_only else REASON_JUDGE_PRIMARY
+                    else REASON_AUTHORED_REGION
+                    if authored_only
+                    else REASON_JUDGE_PRIMARY
                 )
                 outcomes.append(self._skipped(name, reason, self._model(name)))
                 continue
@@ -1216,6 +1266,14 @@ class Screener:
                         [ref for p in target_parts for ref in item_map.get(region_keys[p[0]], ())]
                     ),
                     region_verdicts=region_verdicts,
+                    below_floor_labels=_unique(
+                        [
+                            label
+                            for run in covering
+                            for i in run.indices
+                            for label in run.below_floor.get(i, {}).get(name, [])
+                        ]
+                    ),
                 )
             )
         findings: list[tuple[int, tuple[str, ...]]] = []
@@ -1449,7 +1507,7 @@ class Screener:
             return None
         started = time.monotonic()
         try:
-            labels, scores = await self._classify_texts(tasks, [text for _k, text in data])
+            labels, scores, _below = await self._classify_texts(tasks, [text for _k, text in data])
         except GuardrailUndeterminedError:
             return None
         flagged_keys: list[str] = []
@@ -1980,6 +2038,9 @@ class Screener:
             if (
                 fragment
                 and not _is_clinical_quantity(fragment, str(span.label))
+                and not _is_generic_person_term(
+                    fragment, str(span.label), self.pii_leak_generic_person_terms
+                )
                 and not _fragment_in_source(fragment, str(span.label), source_tokens)
             ):
                 # PHI-free diagnostics: where and how big, never what.

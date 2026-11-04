@@ -377,6 +377,26 @@ _SPECS: Final[dict[str, _KeySpec]] = {
         value_type="string[]",
         task_key=_PII,
     ),
+    # TASK-1150 — "The patient is doing well" was blocked as a `person` leak when the source never
+    # said "patient". A name-labelled span made ONLY of these words is not a leak; a span mixing
+    # one with anything else ("Dr Smith") is a name, and a real name keeps blocking. Absent /
+    # empty ⇒ no filtering. It decides an outbound verdict, so it rides the policy version.
+    "piiLeakGenericPersonTerms": _KeySpec(
+        FAIL_OPEN_TO_DEFAULT,
+        default_names=(),
+        kind=KIND_OPERATIONAL,
+        value_type="string[]",
+        task_key=_PII,
+    ),
+    # TASK-1150 — gliner2 returns the ARGMAX label when no label reaches `cls_threshold`, so a
+    # non-benign `jailbreak_detection` label can come back at 0.08. A label below this floor is
+    # benign for that check and stays on the record with its score (`SafetyAnalyzer`).
+    # Model-coupled, so it is read off the row that answers the check (`guardrail.injection` when
+    # one resolved). Absent ⇒ no opinion: today's behaviour. Decides a verdict, so it rides the
+    # policy version.
+    "injectionFlagScoreFloor": _KeySpec(
+        FAIL_OPEN_TO_DEFAULT, None, 0.0, 1.0, kind=KIND_THRESHOLD, task_key=_SAFETY
+    ),
     # TASK-1079 r11 (owner 2026-10-19): "skip tiny/structured context fields" from the injection
     # classifier. An inbound DATA region with fewer than this many letter-bearing words (an age, a
     # sex, an id, a date, a number, an enum value) carries no instruction to detect, and Prompt
@@ -681,6 +701,20 @@ class GuardrailPolicy:
             for name in self.names("piiLeakQuasiIdentifierLabels")
             if name.strip()
         )
+
+    @property
+    def pii_leak_generic_person_terms(self) -> frozenset[str]:
+        """`piiLeakGenericPersonTerms` (TASK-1150), case-folded. Empty ⇒ no filtering."""
+        return frozenset(
+            name.strip().casefold()
+            for name in self.names("piiLeakGenericPersonTerms")
+            if name.strip()
+        )
+
+    @property
+    def injection_flag_score_floor(self) -> float | None:
+        """`injectionFlagScoreFloor` (TASK-1150), or ``None`` when the row has no opinion."""
+        return self.optional_number("injectionFlagScoreFloor")
 
     @property
     def retired_keys_present(self) -> tuple[str, ...]:

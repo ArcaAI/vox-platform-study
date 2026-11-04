@@ -81,6 +81,8 @@ class SafetyPolicy:
     classification_threshold: float = 0.4
     #: Labels that mean "clean" and must not be reported as issues.
     benign_labels: frozenset[str] = _DEFAULT_BENIGN
+    #: `injectionFlagScoreFloor` off the `guardrail.safety` row (TASK-1150). ``None`` ⇒ no floor.
+    injection_flag_score_floor: float | None = None
 
     def tasks_for(self, guardrail_type: str) -> dict[str, dict[str, Any]]:
         """The subset of the declared task schema a `guardrail_type` runs."""
@@ -116,6 +118,8 @@ class InjectionRoute:
     benign_labels: frozenset[str] = _DEFAULT_BENIGN
     client: NlpGuardClient | None = None
     unavailable: str = ""
+    #: `injectionFlagScoreFloor` off the `guardrail.injection` row (TASK-1150).
+    flag_score_floor: float | None = None
 
 
 class SafetyAnalyzer:
@@ -172,6 +176,52 @@ class SafetyAnalyzer:
             return self._injection.benign_labels
         return self.policy.benign_labels
 
+    def flag_score_floor_for(self, task: str) -> float | None:
+        """``task``'s `injectionFlagScoreFloor`, off the model that answers it. ``None`` ⇒ none."""
+        if task not in INJECTION_TASKS:
+            return None
+        if self._routed(task) and self._injection is not None:
+            return self._injection.flag_score_floor
+        return self.policy.injection_flag_score_floor
+
+    def _apply_flag_floors(self, answer: ClassifiedTasks) -> ClassifiedTasks:
+        """Remove each non-benign label scoring below its check's floor (TASK-1150).
+
+        This is the one place the floor is decided: every path to a verdict (screening, the
+        realtime plane, `analyze_content`) reads labels through this analyzer, and `apps/nlp`
+        keeps returning raw labels it does not interpret. A label with no score is never removed:
+        no confidence is not a low confidence.
+        """
+        labels = dict(answer.labels)
+        below_floor: dict[str, dict[str, float]] = {}
+        for task, value in answer.labels.items():
+            floor = self.flag_score_floor_for(task)
+            if floor is None or value is None:
+                continue
+            scores = answer.scores.get(task) or {}
+            benign = self.benign_labels_for(task)
+            kept: list[str] = []
+            removed: dict[str, float] = {}
+            for label in [value] if isinstance(value, str) else [str(v) for v in value]:
+                score = scores.get(label)
+                if score is not None and score < floor and label.lower() not in benign:
+                    removed[label] = score
+                else:
+                    kept.append(label)
+            if removed:
+                labels[task] = kept
+                below_floor[task] = removed
+                logger.info(
+                    "guardrail.classifier.below_flag_floor",
+                    task=task,
+                    labels=removed,
+                    floor=floor,
+                    model=self.model_for(task),
+                )
+        if not below_floor:
+            return answer
+        return ClassifiedTasks(labels=labels, scores=answer.scores, below_floor=below_floor)
+
     async def _ask_safety(
         self, task_names: Sequence[str], text: str, *, scored: bool
     ) -> ClassifiedTasks:
@@ -215,6 +265,8 @@ class SafetyAnalyzer:
         groups = self.route_groups(task_names)
         if not groups:
             return ClassifiedTasks(labels={}, scores={})
+        # A floor is decided on the score, so a floored task is always asked for one.
+        scored = scored or any(self.flag_score_floor_for(name) is not None for name in task_names)
         answers = await asyncio.gather(
             *(
                 (self._ask_injection if self._routed(group[0]) else self._ask_safety)(
@@ -224,13 +276,13 @@ class SafetyAnalyzer:
             )
         )
         if len(answers) == 1:
-            return answers[0]
+            return self._apply_flag_floors(answers[0])
         labels: dict[str, Any] = {}
         scores: dict[str, dict[str, float]] = {}
         for answer in answers:
             labels.update(answer.labels)
             scores.update(answer.scores)
-        return ClassifiedTasks(labels=labels, scores=scores)
+        return self._apply_flag_floors(ClassifiedTasks(labels=labels, scores=scores))
 
     # ── the seam `services/screening.py` composes over ───────────────────
 
@@ -320,7 +372,7 @@ class SafetyAnalyzer:
                 )
             results = (
                 await self._safety_client.classify(tasks, text)  # type: ignore[union-attr]
-                if self._injection is None
+                if self._injection is None and self.policy.injection_flag_score_floor is None
                 else await self.classify_tasks(tasks, text)
             )
             ran_something = True

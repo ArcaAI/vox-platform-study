@@ -502,8 +502,9 @@ async def build_safety_analyzer(app_state: Any, tenant_id: str) -> SafetyAnalyze
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             policy_kwargs[key] = float(value)
 
-    policy = SafetyPolicy(**policy_kwargs)
     safety_policy = _row_policy(safety_cfg)
+    policy_kwargs["injection_flag_score_floor"] = safety_policy.injection_flag_score_floor
+    policy = SafetyPolicy(**policy_kwargs)
     deadline_s = safety_policy.nlp_deadline_seconds
     # Follow-up G: one classifier budget, on the `guardrail.safety` row, for all three clients.
     classifier_timeout_s = safety_policy.classifier_timeout_seconds
@@ -594,6 +595,7 @@ async def _resolve_injection_route(
             if isinstance(benign, list) and benign
             else _DEFAULT_BENIGN
         ),
+        flag_score_floor=_row_policy(cfg).injection_flag_score_floor,
         client=_nlp_client(
             app_state,
             tenant_id,
@@ -746,6 +748,7 @@ async def build_screener(app_state: Any, tenant_id: str) -> Any:
         screen_policy=policy,
         medical_skip=policy.medical_judge_config_regions,
         pii_leak_quasi_identifier_labels=pii_policy.pii_leak_quasi_identifier_labels,
+        pii_leak_generic_person_terms=pii_policy.pii_leak_generic_person_terms,
         injection_data_region_min_words=policy.injection_data_region_min_words,
         policy_version=await _policy_version_or_unavailable(app_state, tenant_id),
     )
