@@ -1,5 +1,5 @@
 /**
- * TASK-1050 W3b — consultation details gains a Guardrail tab (line tabs per the Screen Template), the
+ * TASK-1050 W3b — consultation details gains a Guardrail tab (TASK-1149: in the inspector), the
  * hold banner when the consultation is held, the Guardrail stat card and per-item guardrail badges.
  */
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
@@ -102,11 +102,10 @@ afterEach(() => {
 });
 
 describe('ConsultationActivityScreen — guardrail', () => {
-  it('offers Timeline and Guardrail tabs; the Guardrail tab shows notices and the evaluation grid', async () => {
+  it('offers a Guardrail tab in the inspector, showing notices and the evaluation grid', async () => {
     stub();
     renderWithProviders(<ConsultationActivityScreen consultationId="c-1" />);
     const tab = await screen.findByRole('tab', { name: /guardrail/i });
-    expect(screen.getByRole('tab', { name: /timeline/i })).toBeDefined();
     fireEvent.mouseDown(tab);
     fireEvent.click(tab);
     expect(await screen.findByRole('grid', { name: /guardrail evaluations/i })).toBeDefined();

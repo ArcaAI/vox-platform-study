@@ -1,12 +1,14 @@
 /**
- * TASK-1143 AC-15, AC-21, OD-1 — a consultation in progress, opened by an admin: the screen itself, with
- * state from the TENANT stream filtered to this consultation (the per-consultation lifecycle stream needs
+ * TASK-1143 AC-15, AC-21, OD-1, TASK-1149 AC-12, AC-15 — a consultation in progress, opened by an admin:
+ * the same page, with the live transcript in the inspector's Transcript tab, and state from the TENANT stream filtered to this consultation (the per-consultation lifecycle stream needs
  * a write scope an admin need not hold), and the transcript from its own read stream.
  */
-import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
-import { renderWithProviders } from '@/test/render';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
+import { createTestQueryClient, renderWithProviders } from '@/test/render';
 import { ConsultationActivityScreen } from '../../components/activity/consultation-activity-screen';
 import { FakeEventSource } from './fake-event-source';
 import { liveFrame, liveList, liveSession } from './live-fixtures';
@@ -98,6 +100,7 @@ beforeEach(() => {
       if (url.pathname === '/api/hope/admin/consultations/live') return Response.json(list);
       if (url.pathname === `${BASE}/activity`) return Response.json(feedPage(status));
       if (url.pathname === `${BASE}/recording`) return Response.json({ contextItemId: 'r', versionNumber: 1, codec: 'opus', totalMs: 1_933_000, parts: PARTS });
+      if (url.pathname === `${BASE}/transcript`) return Response.json({ consultationId: 'c-1', items: [], nextCursor: null, hasMore: false });
       if (url.pathname === `${BASE}/attachments`) {
         return Response.json([{ attachmentId: 'f-1', kind: 'document', purpose: 'attachment', status: 'READY', failureCode: null, mime: 'application/pdf', sizeBytes: 10, encounterSeq: 1, fileName: 'Biopsy report.pdf', contextItemId: null, createdBy: null, createdByName: null, createdAt: '2026-10-05T09:00:00.000Z', completedAt: null }]);
       }
@@ -146,6 +149,50 @@ describe('the running session view', () => {
     expect(within(stages).getByText('Recording').closest('li')?.getAttribute('aria-current')).toBe('step');
     expect(screen.getByText(/Encounter 3 recording for 18:1\d/)).toBeTruthy();
     expect(screen.getByText('Read-only. You cannot change this session from here. Items are decrypted for this view and the read is audited.')).toBeTruthy();
+  });
+
+  it('opens the inspector on Transcript while the session runs, and the choice of another tab stands', async () => {
+    // The URL keeps its updates here, as a real router does.
+    render(
+      <NuqsTestingAdapter hasMemory>
+        <QueryClientProvider client={createTestQueryClient()}>
+          <ConsultationActivityScreen consultationId="c-1" />
+        </QueryClientProvider>
+      </NuqsTestingAdapter>,
+    );
+    await waitFor(() => expect(tenantStream()).toBeTruthy());
+    act(() => tenantStream()?.open());
+    await waitFor(() => expect(transcriptStream()).toBeTruthy());
+    expect(screen.getByRole('tab', { name: 'Transcript' }).getAttribute('aria-selected')).toBe('true');
+    const context = screen.getByRole('tab', { name: 'Context' });
+    fireEvent.mouseDown(context);
+    fireEvent.click(context);
+    await waitFor(() => expect(context.getAttribute('aria-selected')).toBe('true'));
+    expect(screen.queryByRole('heading', { name: 'Live transcript' })).toBeNull();
+    expect(screen.getByRole('list', { name: 'Session stages' })).toBeTruthy();
+    sendState({ type: 'paused', status: 'PAUSED' });
+    expect(context.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('keeps Transcript open when recording stops, now the stored transcript, instead of moving the reader', async () => {
+    await opened();
+    sendState({ type: 'stopped', status: 'STOPPED' });
+    expect(screen.getByRole('tab', { name: 'Transcript' }).getAttribute('aria-selected')).toBe('true');
+    expect(await screen.findByRole('searchbox', { name: 'Search transcript' })).toBeTruthy();
+  });
+
+  it('a session that has ended opens on Context', async () => {
+    status = 'STOPPED';
+    list = liveList([]);
+    renderWithProviders(<ConsultationActivityScreen consultationId="c-1" />);
+    expect(await screen.findByRole('navigation', { name: 'Context sections' })).toBeTruthy();
+    expect(calls).not.toContain(`${BASE}/transcript`);
+  });
+
+  it('reads neither the stored transcript nor the Context on the way to the live transcript', async () => {
+    await opened();
+    expect(calls).not.toContain(`${BASE}/transcript`);
+    expect(calls.filter((path) => path === `${BASE}/activity`)).toHaveLength(1);
   });
 
   it('shows the live transcript by default, with no control to hide it', async () => {
@@ -371,7 +418,7 @@ describe('the running session view', () => {
   it('a consultation that has ended opens no stream and reads no live list', async () => {
     status = 'APPROVED';
     renderWithProviders(<ConsultationActivityScreen consultationId="c-1" />);
-    await screen.findByRole('tab', { name: 'Timeline' });
+    await screen.findByRole('tab', { name: 'Context' });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
     });
@@ -387,7 +434,7 @@ describe('the running session view', () => {
       effectiveUser: { ...SESSION.effectiveUser, roles: ['DOCTOR'] },
     };
     renderWithProviders(<ConsultationActivityScreen consultationId="c-1" />);
-    await screen.findByRole('tab', { name: 'Timeline' });
+    await screen.findByRole('tab', { name: 'Context' });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
     });

@@ -1,7 +1,7 @@
 /**
- * TASK-1078 C1 — the consultation detail page redesign: two-line row previews, filters as a
- * ButtonGroup inside the Activity tab (after the tabs) with per-group sub-filters, a master-detail
- * second column driven by `?item=`, and a full-screen sheet below `md`.
+ * TASK-1078 C1 — the consultation detail page redesign: row previews (TASK-1149: one line), filters
+ * as a ButtonGroup with per-group sub-filters, the detail in the inspector column driven by `?item=`,
+ * and a full-screen sheet below `md`.
  */
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -236,23 +236,24 @@ const openTab = (root: HTMLElement | Document, name: string) => {
 };
 
 describe('ConsultationActivityScreen — TASK-1078 redesign', () => {
-  it('previews each row in two clamped lines', async () => {
+  it('previews each row in one clamped line', async () => {
     stub();
     renderWithProviders(<ConsultationActivityScreen consultationId="c-1" />);
     await screen.findAllByRole('article');
-    const preview = screen.getByText(/Plan: start statin/);
-    expect(preview.className).toContain('line-clamp-2');
+    const preview = screen.getAllByRole('article').find((el) => el.querySelector('[id$="-title"]')?.textContent === 'Note')!.querySelector('[data-slot="activity-preview"]')!;
+    expect(preview.textContent).toBe('Plan: start statin');
+    expect(preview.className).toContain('line-clamp-1');
   });
 
-  it('renders the filters inside the Activity tab panel, after the tab list, as a button group', async () => {
+  it('renders the filters with the timeline, before the inspector, as a button group', async () => {
     stub();
     renderWithProviders(<ConsultationActivityScreen consultationId="c-1" />);
     await screen.findAllByRole('article');
-    const panel = screen.getByRole('tabpanel');
-    const group = within(panel).getByRole('group', { name: /activity type/i });
+    const group = screen.getByRole('group', { name: /activity type/i });
     expect(group.getAttribute('data-slot')).toBe('button-group');
-    const tabList = screen.getByRole('tablist');
-    expect(tabList.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(group.closest('[data-slot="activity-timeline"]')).toBeTruthy();
+    const tabList = screen.getByRole('tablist', { name: 'Inspector sections' });
+    expect(group.compareDocumentPosition(tabList) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(group).getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true');
   });
 
@@ -316,7 +317,7 @@ describe('ConsultationActivityScreen — TASK-1078 redesign', () => {
     await waitFor(() => expect(titles()).toHaveLength(0));
   });
 
-  it('opens a second detail column with the run details, and keeps the selection in ?item=', async () => {
+  it('shows the run details in the inspector column, and keeps the selection in ?item=', async () => {
     stub();
     const onUrlUpdate = vi.fn();
     const { container } = renderWithProviders(<ConsultationActivityScreen consultationId="c-1" />, { onUrlUpdate });
@@ -324,7 +325,7 @@ describe('ConsultationActivityScreen — TASK-1078 redesign', () => {
     fireEvent.click(rowButton('Note'));
     const detail = await screen.findByRole('region', { name: 'Note details' });
     await waitFor(() => expect(onUrlUpdate.mock.calls.some(([event]) => event.searchParams.get('item') === 'note-1')).toBe(true));
-    expect(container.querySelector('[data-slot="activity-master-detail"]')?.getAttribute('data-columns')).toBe('2');
+    expect(detail.closest('[data-slot="consultation-inspector"]')).toBeTruthy();
     openTab(detail, 'AI run');
     await waitFor(() => expect(onUrlUpdate.mock.calls.some(([event]) => event.searchParams.get('dt') === 'run')).toBe(true));
     const overview = await within(detail).findByRole('region', { name: /^ai run$/i });
@@ -373,13 +374,13 @@ describe('ConsultationActivityScreen — TASK-1078 redesign', () => {
     expect((editor as HTMLTextAreaElement).value).toContain('"bloodPressure"');
   });
 
-  it('closing the detail returns to a single column', async () => {
+  it('closing the detail returns to the inspector tabs', async () => {
     stub();
-    const { container } = renderWithProviders(<ConsultationActivityScreen consultationId="c-1" />, { searchParams: '?item=note-1' });
+    renderWithProviders(<ConsultationActivityScreen consultationId="c-1" />, { searchParams: '?item=note-1' });
     await screen.findByRole('region', { name: 'Note details' });
     fireEvent.click(screen.getByRole('button', { name: /close item details/i }));
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Note details' })).toBeNull());
-    expect(container.querySelector('[data-slot="activity-master-detail"]')?.getAttribute('data-columns')).toBe('1');
+    expect(await screen.findByRole('tablist', { name: 'Inspector sections' })).toBeTruthy();
   });
 
   it('below md the detail opens as a full-screen sheet instead of a column', async () => {
@@ -391,6 +392,6 @@ describe('ConsultationActivityScreen — TASK-1078 redesign', () => {
     });
     const sheet = await screen.findByRole('dialog');
     expect(within(sheet).getByRole('region', { name: 'Note details' })).toBeTruthy();
-    expect(document.querySelector('[data-slot="activity-master-detail"]')?.getAttribute('data-columns')).toBe('1');
+    expect(document.querySelector('[data-slot="consultation-inspector"]')).toBeNull();
   });
 });

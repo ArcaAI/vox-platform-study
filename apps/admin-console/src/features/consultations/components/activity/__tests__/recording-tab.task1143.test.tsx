@@ -176,7 +176,6 @@ describe('Transcript lines', () => {
     audio().currentTime = 11;
     fireEvent.timeUpdate(audio());
     await waitFor(() => expect(lineFor('Any headaches?').getAttribute('aria-current')).toBe('true'));
-    expect(within(screen.getByRole('region', { name: 'Now playing' })).getByText('Doctor: Any headaches?')).toBeTruthy();
   });
 
   it('says so when a line cannot be read', async () => {
@@ -212,7 +211,7 @@ describe('When there is no audio to play (AC-13)', () => {
     const line = lineFor('Good morning, how are the readings?');
     expect(line.tagName).not.toBe('BUTTON');
     expect(within(line).queryByText('No audio')).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'In this recording' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'About this recording' })).toBeNull();
   });
 });
 
@@ -290,6 +289,25 @@ describe('Follow playback', () => {
 });
 
 describe('Pages', () => {
+  it('reads on with playback only while the tab is showing', async () => {
+    const urls = stub();
+    const queryClient = createTestQueryClient();
+    render(
+      <NuqsTestingAdapter>
+        <QueryClientProvider client={queryClient}>
+          <ConsultationPlayerProvider consultationId="c-1" active>
+            <ConsultationPlayer />
+            <RecordingTab consultationId="c-1" encounters={ENCOUNTERS} active={false} />
+          </ConsultationPlayerProvider>
+        </QueryClientProvider>
+      </NuqsTestingAdapter>,
+    );
+    await ready();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Jump to encounter' })).getByRole('button', { name: 'Encounter 2' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Encounter 2' }).getAttribute('aria-pressed')).toBe('true'));
+    expect(transcriptReads(urls)).toHaveLength(1);
+  });
+
   it('reads one page, and the next only when asked', async () => {
     const urls = stub();
     renderTab();
@@ -341,11 +359,25 @@ describe('Pages', () => {
   });
 });
 
-describe('Beside the transcript', () => {
+describe('Folded under the transcript (TASK-1149)', () => {
+  const unfold = async () => fireEvent.click(await screen.findByRole('button', { name: 'About this recording' }));
+
+  it('stays folded until asked for, so the lines keep the pane', async () => {
+    stub();
+    renderTab();
+    await ready();
+    await screen.findByRole('button', { name: 'About this recording' });
+    expect(screen.queryByRole('region', { name: 'In this recording' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Recording' })).toBeNull();
+    expect(screen.getByRole('searchbox', { name: 'Search transcript' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Follow playback' })).toBeTruthy();
+  });
+
   it('lists the moments worth playing, each one a seek', async () => {
     stub();
     renderTab();
     await ready();
+    await unfold();
     const moments = await screen.findByRole('region', { name: 'In this recording' });
     expect(within(moments).getByText('Recording started')).toBeTruthy();
     expect(within(moments).getByText('Encounter 2 starts')).toBeTruthy();
@@ -354,18 +386,11 @@ describe('Beside the transcript', () => {
     await waitFor(() => expect(audio().getAttribute('src')).toBe('https://blob.test/b'));
   });
 
-  it('says what is playing', async () => {
-    stub();
-    renderTab();
-    await ready();
-    const now = screen.getByRole('region', { name: 'Now playing' });
-    expect(within(now).getByText(/Good morning, how are the readings\?/)).toBeTruthy();
-  });
-
   it('gives the length, parts and format, and no consent row', async () => {
     stub();
     renderTab();
     await ready();
+    await unfold();
     const facts = screen.getByRole('region', { name: 'Recording' });
     expect(within(facts).getByText('2:00')).toBeTruthy();
     expect(within(facts).getByText('2, one per encounter')).toBeTruthy();
@@ -390,7 +415,6 @@ describe('The current line in a transcript from more than one microphone', () =>
     fireEvent.click(lineFor('First microphone, later.'));
     await waitFor(() => expect(lineFor('First microphone, later.').getAttribute('aria-current')).toBe('true'));
     expect(lineFor('Second microphone, later.').getAttribute('aria-current')).toBeNull();
-    expect(within(screen.getByRole('region', { name: 'Now playing' })).getByText(/First microphone, later\./)).toBeTruthy();
   });
 });
 
