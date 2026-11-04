@@ -1,7 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsEnum, IsOptional, IsString, MaxLength, MinLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsOptional, IsString, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { ModelTaskType } from '@arcaai/domains';
+
+const STRUCTURED_OUTPUT_MODES = ['none', 'json_object', 'json_schema'] as const;
+const AUDIO_FORMATS = ['pcm', 'wav', 'mp3'] as const;
 
 /** Capability flags an authoring form reads off a declared model (`_metadata.capabilities`). */
 export class DeclaredModelCapabilitiesDto {
@@ -19,6 +22,38 @@ export class DeclaredModelCapabilitiesDto {
   @IsOptional()
   @IsBoolean()
   supportsSsml?: boolean;
+
+  @ApiPropertyOptional({ description: 'TASK-1150 — the context window, in tokens. A self-hosted endpoint rarely reports one; the admin confirms it.' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  contextLength?: number;
+
+  @ApiPropertyOptional({ description: 'TASK-1150 — whether the endpoint streams this model.' })
+  @IsOptional()
+  @IsBoolean()
+  supportsStreaming?: boolean;
+
+  @ApiPropertyOptional({ description: 'TASK-1150 — the strongest structured-output form this model honours.', enum: STRUCTURED_OUTPUT_MODES })
+  @IsOptional()
+  @IsIn(STRUCTURED_OUTPUT_MODES)
+  structuredOutput?: (typeof STRUCTURED_OUTPUT_MODES)[number];
+
+  @ApiPropertyOptional({ description: 'TASK-1150 — voice ids this speech model accepts, exactly as the endpoint names them.', type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  @MinLength(1, { each: true })
+  @MaxLength(128, { each: true })
+  @ArrayMaxSize(256)
+  voices?: string[];
+
+  @ApiPropertyOptional({ description: 'TASK-1150 — audio formats this speech model can return.', enum: AUDIO_FORMATS, isArray: true })
+  @IsOptional()
+  @IsArray()
+  @IsIn(AUDIO_FORMATS, { each: true })
+  @ArrayMaxSize(AUDIO_FORMATS.length)
+  audioFormats?: (typeof AUDIO_FORMATS)[number][];
 }
 
 /** ONE model a tenant's connection serves. */

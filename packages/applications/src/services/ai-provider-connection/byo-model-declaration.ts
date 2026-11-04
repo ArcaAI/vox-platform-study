@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { AiDeploymentKind, AiModelFormat, AiModelSource, ModelCategory, ModelTaskType, ModelType } from '@arcaai/domains';
 import type { CreateAiModelProps } from '@arcaai/domains';
-import { MODEL_TASK_TYPE_SERVICE, ProviderService } from './constants';
+import { MODEL_TASK_TYPE_SERVICE, ProviderService, TENANT_SELF_HOST_PROVIDER_ID, isTenantSelfHostProvider } from './constants';
 
 /**
  * TASK-890 §3.7a — the PURE half of "declare a BYO connection's models".
@@ -20,10 +20,11 @@ import { MODEL_TASK_TYPE_SERVICE, ProviderService } from './constants';
  *     derived from facts the tenant already supplied — the connection's
  *     provider and the vendor wire id — never from a free-text field the
  *     tenant could change under a binding.
- *  2. **The row is CLOUD by construction.** A tenant plane owns no engine and
- *     stages no weights, so a tenant-owned `AiModel` row can only ever be its
- *     own vendor account (`providerClassOf` → `cloud-byo`). That is what lets
- *     the wire builder omit `deployment_name` for a candidate built from one:
+ *  2. **The connection decides the kind.** A tenant plane owns no platform engine
+ *     and stages no weights, so a tenant-owned `AiModel` row is its own vendor
+ *     account (`cloud-byo`, `CLOUD`), or its own service (`tenant-self-host`,
+ *     `SELF_HOSTED`, which is what makes it `local`, TASK-1150 OD-9). Either way
+ *     the wire builder may omit `deployment_name` for a candidate built from one:
  *     the ROW is the deployment.
  */
 
@@ -73,6 +74,9 @@ const LIBRARY: Record<string, string> = {
   'stt:sarvam': 'sarvam',
   'tts:azure': 'azure-speech',
   'tts:sarvam': 'sarvam',
+  [`llm:${TENANT_SELF_HOST_PROVIDER_ID}`]: TENANT_SELF_HOST_PROVIDER_ID,
+  [`stt:${TENANT_SELF_HOST_PROVIDER_ID}`]: TENANT_SELF_HOST_PROVIDER_ID,
+  [`tts:${TENANT_SELF_HOST_PROVIDER_ID}`]: TENANT_SELF_HOST_PROVIDER_ID,
 };
 
 export function byoLibraryFor(service: ByoDeclarableService, provider: string): string | null {
@@ -131,7 +135,16 @@ export interface ByoModelDeclaration {
   wireModelId: string;
   name: string;
   taskType: ModelTaskType;
-  capabilities?: { supportedGenerationParams?: string[]; supportsSsml?: boolean };
+  capabilities?: {
+    supportedGenerationParams?: string[];
+    supportsSsml?: boolean;
+    // TASK-1150 C-3.
+    contextLength?: number;
+    supportsStreaming?: boolean;
+    structuredOutput?: 'none' | 'json_object' | 'json_schema';
+    voices?: string[];
+    audioFormats?: ('pcm' | 'wav' | 'mp3')[];
+  };
   /** Set only when the generated slug shadowed a platform row and the caller accepted the suggestion. */
   slug?: string;
 }
@@ -145,6 +158,11 @@ export interface ByoModelDeclaration {
  * identity, and no platform-default status. `sourceUri` carries the wire id
  * too — for a vendor model the LOCATOR and the routed id are the same string,
  * which keeps `findByProviderAndSourceUri` and the inventory honest.
+ *
+ * TASK-1150 — a tenant's own service is the same shape with two differences:
+ * `SELF_HOSTED`, because locality follows the row, and no `computeType`, because
+ * no platform compute runs it. `format` stays `CLOUD_API`, the one value that
+ * describes no artifact: this row has none, and `libraryName` selects the loader.
  */
 export function buildByoModelProps(input: {
   service: ByoDeclarableService;
@@ -159,6 +177,7 @@ export function buildByoModelProps(input: {
   if (!library) {
     throw new BadRequestException(`Provider '${input.provider}' declares no serving library for the '${input.service}' capability.`);
   }
+  const selfHosted = isTenantSelfHostProvider(input.service, input.provider);
   return {
     tenantId: input.tenantId,
     name: input.entry.name,
@@ -172,11 +191,11 @@ export function buildByoModelProps(input: {
     format: AiModelFormat.CLOUD_API,
     libraryName: library,
     servedBy: byoServedByFor(input.service),
-    deploymentKind: AiDeploymentKind.CLOUD,
+    deploymentKind: selfHosted ? AiDeploymentKind.SELF_HOSTED : AiDeploymentKind.CLOUD,
     wireModelId: input.entry.wireModelId,
     sourceConnectionId: input.connectionId,
     provider: input.provider,
-    computeType: 'cloud',
+    ...(selfHosted ? {} : { computeType: 'cloud' }),
     memorySizeMb: 0,
     languages: [],
     ...(input.entry.capabilities ? { metaData: { capabilities: input.entry.capabilities } } : {}),

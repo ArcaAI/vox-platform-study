@@ -3,7 +3,7 @@ import { SYSTEM_TENANT_ID } from '@arcaai/domains';
 import { QuotaExceededException } from '@arcaai/exceptions';
 import { AiProviderConnectionService } from './ai-provider-connection.service';
 import { PLATFORM_DEFAULT_CAPABILITY } from './assert-provider-available';
-import { ProviderService, isCloudByoProvider } from './constants';
+import { ProviderService, isCloudByoProvider, mayTenantHold } from './constants';
 import { ProviderFunding, ProviderOverride, ResolveConnectionOptions } from './IProviderConnectionService';
 import { ProviderVetoedException } from './provider-vetoed.exception';
 
@@ -84,6 +84,8 @@ export class ProviderCredentialResolver {
     }
 
     const isCloud = isCloudByoProvider(service, provider);
+    // TASK-1150 — a cloud vendor is not the only thing a tenant may hold.
+    const tenantMayHold = mayTenantHold(service, provider);
 
     // TASK-958 D-3 — "the model row names the connection". With an id the
     // cascade is NOT walked: that row serves, or the candidate fails closed and
@@ -97,7 +99,7 @@ export class ProviderCredentialResolver {
         throw new NotFoundException(`No connection row '${options.connectionId}' for provider '${provider}' (service '${service}').`);
       }
       if (!row.enabled || !row.encryptedApiKey) return null;
-      if (row.tenantId !== SYSTEM_TENANT_ID && !isCloud) return null;
+      if (row.tenantId !== SYSTEM_TENANT_ID && !tenantMayHold) return null;
       const named = await this.connections.toOverrideEntry(row, service);
       return named ? { override: named, fundingTier: named.funding, connectionId: row.id } : null;
     }
@@ -111,10 +113,10 @@ export class ProviderCredentialResolver {
         // ABSENT at both tiers (an enabled-but-keyless tenant row is an
         // incomplete setup, not a veto).
         if (!row.enabled || !row.encryptedApiKey) continue;
-        // C5 — a tenant may only ever OWN a cloud BYO row. Enforced at read
+        // C5 — a tenant may only OWN what `mayTenantHold` says. Enforced at read
         // time as well as at the write guard, so a row that predates the guard
         // cannot become a credential.
-        if (tier === 'tenant' && !isCloud) continue;
+        if (tier === 'tenant' && !tenantMayHold) continue;
         // TASK-958 — by PROVIDER NAME, exactly one tenant row may answer: the
         // DEFAULT. A sibling is reachable only through `options.connectionId`.
         if (tier === 'tenant' && !row.isDefault) continue;

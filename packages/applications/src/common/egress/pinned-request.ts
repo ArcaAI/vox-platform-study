@@ -22,6 +22,8 @@ export interface PinnedRequestInit {
   headers?: Record<string, string>;
   timeoutMs: number;
   maxBodyBytes?: number;
+  /** A request body, for a probe that has to POST (Ollama's `/api/show`). */
+  body?: string;
 }
 
 export interface PinnedResponse {
@@ -78,6 +80,6 @@ export function pinnedRequest(target: URL, init: PinnedRequestInit, addresses: r
     };
     const request = target.protocol === 'https:' ? https.request(target, options, onResponse) : http.request(target, options, onResponse);
     request.on('error', reject);
-    request.end();
+    request.end(init.body);
   });
 }

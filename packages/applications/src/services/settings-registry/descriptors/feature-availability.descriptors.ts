@@ -69,6 +69,8 @@ export const TENANT_IDP_MS_GRAPH_ENABLED_KEY = 'tenantIdp.msGraph.enabled';
 // `ModelRegistryAccessService` and reported by `GET admin/ai-models/access`; it
 // grants NO write today (OD-1) — it is the seam a later ticket flips.
 export const MODEL_REGISTRY_TENANT_MANAGEMENT_ENABLED_KEY = 'modelRegistry.tenantManagement.enabled';
+// TASK-1150 A-1 — whether a tenant may hold its own OpenAI-compatible endpoints.
+export const TENANT_SELF_HOSTED_INFERENCE_ENABLED_KEY = 'tenantSelfHostedInference.enabled';
 
 /**
  * TASK-932 S2-4 — the two legacy `feature-flags` `GlobalSetting` keys that were
@@ -241,6 +243,14 @@ const FEATURES: FeatureSpec[] = [
     description:
       'Records whether this tenant’s admins may manage the model registry (register, edit, unregister, download jobs). It grants NOTHING yet: registry management is platform-admin only for every tenant, and tenant admins see the registered models read-only whatever this says. The value is reported by `GET admin/ai-models/access` so the console and a later release can act on it. Ships OFF; a platform-wide default with a per-tenant override.',
     default: false,
+  },
+  // ── TASK-1150 A-1 — tenant self-hosted inference ───────────────────────────
+  {
+    key: TENANT_SELF_HOSTED_INFERENCE_ENABLED_KEY,
+    label: 'Tenant self-hosted inference',
+    description:
+      'Allows this tenant’s admins to add their own OpenAI-compatible endpoints for text, speech-to-text and text-to-speech, and to declare models on them. Those endpoints receive raw PHI with no pseudonymization, so a platform admin can withdraw the capability from one tenant, or platform-wide, without a release. Checked when a connection is saved, tested or given models. Turning it off does not stop connections already saved, and they can always be deleted. Ships ON.',
+    default: true,
   },
 ];
 

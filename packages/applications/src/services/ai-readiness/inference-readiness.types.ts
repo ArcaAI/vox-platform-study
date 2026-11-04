@@ -48,6 +48,8 @@ export const MODEL_READINESS_STATES: readonly ModelReadiness[] = [
  * HOW a model is served, which is what decides how its readiness is derived.
  *
  *   `cloud-byo`          — a tenant row behind the tenant's own connection.
+ *   `tenant-self-host`   — the same, on the tenant's own service. The sweep reads SYSTEM rows only, so
+ *                          this class is never derived here and such a row stays `unknown`.
  *   `cloud-platform`     — a SYSTEM cloud row served on the platform credential.
  *   `engine-served`      — a SYSTEM row served by an engine the platform runs.
  *   `platform-self-host` — a SYSTEM row one of HOPE's own services serves out of

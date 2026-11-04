@@ -33,6 +33,8 @@
  *     decrypt fail-open: a fault in stored data must not become a policy denial.
  */
 
+import { ProviderService, isTenantSelfHostProvider } from './constants';
+
 /** A value `extraJson` may carry, once flattened onto the wire entry. */
 export type ProviderExtraScalar = string | number | boolean;
 export type ProviderExtraValue = ProviderExtraScalar | ProviderExtraScalar[];
@@ -55,7 +57,24 @@ export const PROVIDER_EXTRA_LIMITS = {
  * decrypted ciphertext (`api_key`), a dedicated column (`base_url`, `region`,
  * `api_version`, `deployment_name`), or the row's own tenant id (`funding`).
  */
-export const PROVIDER_EXTRA_RESERVED_KEYS: readonly string[] = ['api_key', 'funding', 'base_url', 'region', 'api_version', 'deployment_name'];
+export const PROVIDER_EXTRA_RESERVED_KEYS: readonly string[] = [
+  'api_key',
+  'funding',
+  'base_url',
+  'region',
+  'api_version',
+  'deployment_name',
+  // TASK-1150 — the platform-written allow-list. A row that could state its own would approve itself.
+  'egress_allowed_private_hosts',
+];
+
+/**
+ * TASK-1150 C-2 — `extraJson.authMode` on a tenant self-host connection. Absent means `bearer`.
+ * The one value check in this file: `none` decides whether a key is required, so a typo must not
+ * read as `bearer` and then fail a save with an unrelated message.
+ */
+export const PROVIDER_AUTH_MODES = ['none', 'bearer'] as const;
+export type ProviderAuthMode = (typeof PROVIDER_AUTH_MODES)[number];
 
 /** Keys that would mutate an object's prototype rather than its contents. */
 const UNSAFE_KEYS: readonly string[] = ['__proto__', 'constructor', 'prototype'];
@@ -78,6 +97,10 @@ function rejectionReason(key: string, value: unknown): string | null {
   if (key.length > PROVIDER_EXTRA_LIMITS.maxKeyLength) return `key '${key}' exceeds ${PROVIDER_EXTRA_LIMITS.maxKeyLength} characters`;
   if (PROVIDER_EXTRA_RESERVED_KEYS.includes(key)) {
     return `key '${key}' is supplied by the connection row itself and cannot be overridden here`;
+  }
+
+  if (key === 'authMode' && !(PROVIDER_AUTH_MODES as readonly unknown[]).includes(value)) {
+    return `'authMode' must be one of: ${PROVIDER_AUTH_MODES.join(', ')}`;
   }
 
   if (Array.isArray(value)) {
@@ -153,4 +176,18 @@ export function sanitizeProviderExtras(value: unknown): Record<string, ProviderE
     admitted += 1;
   }
   return out;
+}
+
+/** The auth mode `extraJson` states, read through the same sanitiser as the wire. */
+export function connectionAuthMode(extraJson: unknown): ProviderAuthMode {
+  return sanitizeProviderExtras(extraJson).authMode === 'none' ? 'none' : 'bearer';
+}
+
+/**
+ * Whether this row is a tenant self-host connection that authenticates with nothing. Its stored
+ * key is then the non-secret stand-in, which is not a key: `hasKey` must not report it, and a row
+ * needing a real one must not count it. On any other provider `authMode` means nothing.
+ */
+export function isKeylessSelfHostConnection(row: { service: string; provider: string; extraJson?: unknown }): boolean {
+  return isTenantSelfHostProvider(row.service as ProviderService, row.provider) && connectionAuthMode(row.extraJson) === 'none';
 }

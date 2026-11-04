@@ -54,7 +54,9 @@ import {
   ENGINE_SERVED_PROVIDERS,
   MODEL_TASK_TYPE_SERVICE,
   PROVIDER_GROUP_HOPE,
-  isCloudByoProvider,
+  TENANT_SELF_HOST_PROVIDER_ID,
+  isTenantSelfHostProvider,
+  mayTenantHold,
   providerClassOf,
   type ProviderClass,
   type ProviderService,
@@ -64,6 +66,7 @@ import {
   type IProviderConnectionService as IProviderConnectionServicePort,
 } from '../ai-provider-connection/IProviderConnectionService';
 import type { AiProviderConnectionResponse } from '../ai-provider-connection/dto';
+import { isKeylessSelfHostConnection } from '../ai-provider-connection/provider-extras';
 import { modelAllowedForTier, modelTierForPlan } from '../entitlements/model-access';
 import type { ModelTier } from '../entitlements/entitlements.constants';
 import {
@@ -201,6 +204,10 @@ type ConnectionIndex = Map<string, AiProviderConnectionResponse>;
  * catalogue row) or one whose connection is gone, in which case the caller falls
  * back to the provider id, which is exactly the pre-958 group.
  */
+function isTenantConnectionClass(providerClass: ProviderClass): boolean {
+  return providerClass === 'cloud-byo' || providerClass === 'tenant-self-host';
+}
+
 function connectionSlugOf(entity: AiModelEntity, index: ConnectionIndex): string | null {
   if (!entity.sourceConnectionId) return null;
   return index.get(entity.sourceConnectionId)?.slug ?? null;
@@ -342,7 +349,7 @@ export class AiModelService extends BaseService implements IAiModelService {
       if (entity.tenantId === SYSTEM_TENANT_ID && !modelAllowedForTier(entity.tags, tier)) continue;
 
       const providerId =
-        providerClass === 'cloud-byo' ? byoProviderId(service, connectionSlugOf(entity, connectionIndex) ?? entity.provider) : PROVIDER_GROUP_HOPE;
+        isTenantConnectionClass(providerClass) ? byoProviderId(service, connectionSlugOf(entity, connectionIndex) ?? entity.provider) : PROVIDER_GROUP_HOPE;
       classified.push({ entity, service, providerClass, providerId });
     }
 
@@ -463,6 +470,7 @@ export class AiModelService extends BaseService implements IAiModelService {
       throw new BadRequestException('A CLOUD model requires a wireModelId');
     }
     this.assertEngineServedWireId(dto.provider, dto.deploymentKind, dto.wireModelId);
+    this.assertNotTenantSelfHostProvider(dto.provider);
 
     const metaData = dto.asrProfile !== undefined ? this.mergeAsrProfile(dto.taskType, undefined, dto.asrProfile) : undefined;
 
@@ -595,6 +603,7 @@ export class AiModelService extends BaseService implements IAiModelService {
     if (dto.primaryObject !== undefined) existing.primaryObject = dto.primaryObject || null;
 
     this.assertEngineServedWireId(existing.provider, existing.deploymentKind, existing.wireModelId);
+    this.assertNotTenantSelfHostProvider(existing.provider);
 
     existing.updatedBy = userId ?? null;
     existing.validate();
@@ -1062,13 +1071,14 @@ export class AiModelService extends BaseService implements IAiModelService {
 
     const facts = await this.connectionFacts(service, entity.provider, tenantId, cache);
 
-    if (providerClass === 'cloud-byo') {
+    if (isTenantConnectionClass(providerClass)) {
       // TASK-958 D-3 — the verdict is about the connection this row was DECLARED on,
       // not about whichever row happens to hold the provider name. Without this, a
       // model on a disabled sibling would read `usable` because the tenant's DEFAULT
       // openai connection is fine — and then 503 at run time on a key it never names.
       const declared = entity.sourceConnectionId ? connectionIndex.get(entity.sourceConnectionId) : undefined;
-      const row = declared ? { enabled: declared.enabled, hasKey: declared.hasKey } : facts.tenantRow;
+      // TASK-1150 — `authMode: none` reads `hasKey: false` and needs no key: its stand-in is stored.
+      const row = declared ? { enabled: declared.enabled, hasKey: declared.hasKey || isKeylessSelfHostConnection(declared) } : facts.tenantRow;
       if (!row || !row.enabled) return { usable: false, reason: 'no-enabled-connection' };
       return row.hasKey ? USABLE : { usable: false, reason: 'credential-missing' };
     }
@@ -1117,19 +1127,20 @@ export class AiModelService extends BaseService implements IAiModelService {
       for (const { service } of classified) if (service) services.add(service);
       for (const row of connectionIndex.values()) {
         const service = row.service as ProviderService;
-        if (!services.has(service) || !row.enabled || !isCloudByoProvider(service, row.provider)) continue;
+        if (!services.has(service) || !row.enabled || !mayTenantHold(service, row.provider)) continue;
         const id = byoProviderId(service, row.slug);
+        const usable = row.hasKey || isKeylessSelfHostConnection(row);
         byo.set(id, {
           id,
           group: 'byo',
           name: row.provider,
-          providerClass: 'cloud-byo',
+          providerClass: isTenantSelfHostProvider(service, row.provider) ? 'tenant-self-host' : 'cloud-byo',
           connectionId: row.id,
           connectionSlug: row.slug,
           connectionName: row.name ?? null,
           isDefault: row.isDefault,
-          usable: row.hasKey,
-          reason: row.hasKey ? null : 'credential-missing',
+          usable,
+          reason: usable ? null : 'credential-missing',
           modelCount: countByProviderId.get(id) ?? 0,
         });
       }
@@ -1140,14 +1151,14 @@ export class AiModelService extends BaseService implements IAiModelService {
     // unusable under their own connection rather than vanishing, or (worse) merging
     // into the default and reading as "this spends the default key".
     for (const { entity, service, providerClass, providerId } of classified) {
-      if (providerClass !== 'cloud-byo' || byo.has(providerId)) continue;
+      if (!isTenantConnectionClass(providerClass) || byo.has(providerId)) continue;
       const declared = entity.sourceConnectionId ? connectionIndex.get(entity.sourceConnectionId) : undefined;
       const facts = service && entity.provider ? await this.connectionFacts(service, entity.provider, tenantId, cache) : null;
       byo.set(providerId, {
         id: providerId,
         group: 'byo',
         name: entity.provider ?? providerId,
-        providerClass: 'cloud-byo',
+        providerClass,
         connectionId: declared?.id ?? entity.sourceConnectionId ?? facts?.tenantRow?.id ?? null,
         connectionSlug: declared?.slug ?? null,
         connectionName: declared?.name ?? null,
@@ -1198,6 +1209,12 @@ export class AiModelService extends BaseService implements IAiModelService {
    * `built-in` and the bucket-loaded self-host providers are NOT covered: their
    * weights are loaded from a path and nothing goes on a wire for them.
    */
+  private assertNotTenantSelfHostProvider(provider: string | null | undefined): void {
+    if (provider === TENANT_SELF_HOST_PROVIDER_ID) {
+      throw new BadRequestException(`'${provider}' names a tenant's own service. Its models are declared on that tenant's connection, not in the platform registry.`);
+    }
+  }
+
   private assertEngineServedWireId(
     provider: string | null | undefined,
     deploymentKind: AiDeploymentKind,

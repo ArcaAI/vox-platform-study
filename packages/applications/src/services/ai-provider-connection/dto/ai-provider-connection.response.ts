@@ -27,7 +27,16 @@ export class ConnectionModelResponse {
   taskType!: ModelTaskType;
 
   @ApiProperty({ description: 'Capability flags for authoring forms.', type: Object })
-  capabilities!: { supportedGenerationParams?: string[]; supportsSsml?: boolean };
+  capabilities!: {
+    supportedGenerationParams?: string[];
+    supportsSsml?: boolean;
+    // TASK-1150 C-3.
+    contextLength?: number;
+    supportsStreaming?: boolean;
+    structuredOutput?: 'none' | 'json_object' | 'json_schema';
+    voices?: string[];
+    audioFormats?: ('pcm' | 'wav' | 'mp3')[];
+  };
 }
 
 /**

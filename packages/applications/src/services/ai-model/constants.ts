@@ -37,6 +37,8 @@ export const AI_MODEL_PROVIDERS = [
   // Production self-host engines (OpenAI-compatible `/v1` wire).
   'vllm',
   'llama-cpp',
+  // TASK-1150 — a tenant's own OpenAI-compatible service. Tenant rows only (`buildByoModelProps`).
+  'openai-compatible',
 ] as const;
 
 /**
@@ -83,6 +85,8 @@ export const AI_MODEL_LIBRARIES = [
   'bedrock',
   'anthropic',
   'vertex',
+  // TASK-1150 — a tenant's own OpenAI-compatible service.
+  'openai-compatible',
 ] as const;
 
 export type AiModelLibrary = (typeof AI_MODEL_LIBRARIES)[number];

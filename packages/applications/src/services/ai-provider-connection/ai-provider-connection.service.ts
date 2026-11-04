@@ -62,9 +62,15 @@ import {
   PROVIDER_SERVICES,
   ProviderService,
   RESERVED_CONNECTION_SLUGS,
+  TENANT_SELF_HOST_PROVIDER_ID,
   isCloudByoProvider,
+  isKnownCloudVendorHost,
   isKnownProviderId,
+  isTenantSelfHostProvider,
+  mayTenantHold,
 } from './constants';
+import { INFERENCE_EGRESS_ALLOWED_PRIVATE_HOSTS_KEY } from '../settings-registry/descriptors/inference-egress.descriptors';
+import { TENANT_SELF_HOSTED_INFERENCE_ENABLED_KEY } from '../settings-registry/descriptors/feature-availability.descriptors';
 import { builtInDefaultFor, SELF_HOST_PLACEHOLDER_API_KEY } from './built-in-defaults';
 import { PLATFORM_STORAGE_CREDENTIAL_SOURCE, resolvePlatformStorageCredential } from './platform-storage-credential';
 import { IAppSettingsService } from '../baseServices/_meta/appSettings/IAppSettingsService';
@@ -76,7 +82,7 @@ import {
   PlatformDefaultResolution,
   UpsertAiProviderConnectionRequest,
 } from './dto';
-import { sanitizeProviderExtras } from './provider-extras';
+import { connectionAuthMode, isKeylessSelfHostConnection, sanitizeProviderExtras } from './provider-extras';
 import { ConnectionRequirementSubject, validateProviderRequirements } from './provider-requirements';
 
 /**
@@ -90,8 +96,9 @@ import { ConnectionRequirementSubject, validateProviderRequirements } from './pr
  * TWO privilege boundaries, both 403 (NOT the 404-over-403 cross-tenant
  * posture — these are rules about the caller's OWN tenant, not existence
  * probes on someone else's):
- *   - a TENANT row is permitted only for a cloud BYO provider LISTED UNDER ITS
- *     SERVICE (C5); a self-host engine endpoint is platform infrastructure;
+ *   - a TENANT row is permitted only for a provider `mayTenantHold` lists under
+ *     its service: a cloud vendor (C5), or the tenant's own OpenAI-compatible
+ *     service (TASK-1150); a platform engine's endpoint is platform infrastructure;
  *   - a SYSTEM row may be written only by a super admin.
  *
  * Secrets travel through `encryptSecretField` exclusively; there is no
@@ -124,6 +131,15 @@ interface WriteOptions {
    * `upsertRow` — the one path that can create a sibling — passes it explicitly.
    */
   markDefault?: boolean;
+}
+
+/** A URL's hostname, lowercased, or `null` when it does not parse. Never the URL: it can carry a token. */
+function hostOf(url: string): string | null {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
 }
 
 /** The one sanctioned `enforceRequirements: false` — see `WriteOptions`. */
@@ -330,6 +346,7 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     // runs on the ROW's provider, after the row is resolved — the slug alone no
     // longer names a vendor.
     this.assertWriteAllowed(service, provider, scopedTenantId);
+    if (isTenantSelfHostProvider(service, provider)) this.assertSelfHostedInferenceAvailable(scopedTenantId);
 
     // TASK-958 — the generated model slug is named after the CONNECTION, not the
     // provider, so two accounts of one vendor may declare the same wire id.
@@ -497,6 +514,9 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     // keeps the name it was created under whatever the lists say today.
     if (!existing) this.assertSlugNotReserved(service, slug, provider);
     this.assertWriteAllowed(service, provider, scopedTenantId);
+    // Past `assertWriteAllowed`, so this is always a tenant row.
+    const selfHost = isTenantSelfHostProvider(service, provider);
+    if (selfHost) this.assertSelfHostedInferenceAvailable(scopedTenantId);
     // The platform tier has no notion of a named or non-default connection at
     // all, so it is answered BEFORE the default is reasoned about — otherwise a
     // platform `isDefault: false` would get the tenant-tier advice ("elect
@@ -509,7 +529,8 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     const willBeDefault = this.resolveDefaultIntent(dto, existing, currentDefault);
     this.assertMultiplicityAllowed(service, slug, provider, scopedTenantId, willBeDefault);
     // Here, before the create/revive/update split, so all three are covered by one check.
-    await this.assertEndpointAllowed(dto.baseUrl, scopedTenantId);
+    if (selfHost) this.assertSelfHostRow(dto, existing);
+    await this.assertEndpointAllowed(dto.baseUrl, scopedTenantId, selfHost ? this.allowedPrivateHostsFor(scopedTenantId) : undefined);
 
     if (!existing) {
       if (ev !== undefined && ev !== 0) {
@@ -566,6 +587,11 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     // Symmetrically, an edit that CLEARS a required field, or flips an
     // incomplete row to `enabled`, is refused here even though the request
     // itself looks innocent.
+    //
+    // TASK-1150 — the stand-in a keyless row stores is not a key, so it counts for nothing here.
+    const storedIsStandIn = (existing.encryptedApiKey?.length ?? 0) > 0 && isKeylessSelfHostConnection(existing);
+    const previousBaseUrl = existing.baseUrl ?? null;
+    const nextExtraJson = dto.extraJson !== undefined ? dto.extraJson : existing.extraJson;
     this.assertRequirementsSatisfied(service, provider, {
       enabled: dto.enabled ?? existing.enabled,
       baseUrl: dto.baseUrl !== undefined ? dto.baseUrl : existing.baseUrl,
@@ -574,13 +600,13 @@ export class AiProviderConnectionService extends BaseService implements IProvide
       deploymentName: dto.deploymentName !== undefined ? dto.deploymentName : existing.deploymentName,
       // Key material the row WILL hold: the incoming key if one was supplied,
       // otherwise whatever is already stored.
-      hasApiKey: dto.apiKey !== undefined || (existing.encryptedApiKey?.length ?? 0) > 0,
-      extraJson: dto.extraJson !== undefined ? dto.extraJson : existing.extraJson,
+      hasApiKey: dto.apiKey !== undefined || ((existing.encryptedApiKey?.length ?? 0) > 0 && !storedIsStandIn),
+      extraJson: nextExtraJson,
     });
 
     // Encrypt only when the caller actually supplied a key; omitting `apiKey`
     // leaves the stored ciphertext untouched (rotate vs. edit-other-fields).
-    const key = this.keyToStore(dto, service, provider, dto.enabled ?? existing.enabled, existing.encryptedApiKey);
+    const key = this.keyToStore(dto, service, provider, dto.enabled ?? existing.enabled, existing.encryptedApiKey, nextExtraJson, storedIsStandIn);
     const secret = key !== undefined ? await this.encryptKey(key) : undefined;
 
     const changes: Record<string, unknown> = {};
@@ -604,6 +630,11 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     if (secret) {
       changes.encryptedApiKey = secret.ciphertext;
       changes.keyVersion = secret.keyVersion;
+    } else if (storedIsStandIn && !isKeylessSelfHostConnection({ service, provider, extraJson: nextExtraJson })) {
+      // `none` → `bearer` with no key yet (only a disabled row gets here): the stand-in must not stay
+      // behind, or it would be sent as a token and `hasKey` would report it.
+      changes.encryptedApiKey = null;
+      changes.keyVersion = null;
     }
 
     await this.updateEntity(existing, changes);
@@ -636,6 +667,7 @@ export class AiProviderConnectionService extends BaseService implements IProvide
         action: secret ? 'connection-key-rotated' : 'connection-updated',
       },
     });
+    this.auditSelfHostEndpoint(updated, service, provider, scopedTenantId, previousBaseUrl);
     return AiProviderConnectionDtoMapper.toResponse(updated);
   }
 
@@ -919,10 +951,10 @@ export class AiProviderConnectionService extends BaseService implements IProvide
 
         const isCloud = isCloudByoProvider(service, row.provider);
 
-        // TENANT tier: a tenant may only ever OWN a cloud BYO row (C5).
+        // TENANT tier: a tenant may only OWN what `mayTenantHold` says (C5, TASK-1150).
         // Enforced here as well as at the write guard, so a row that predates
         // the guard cannot become a credential override.
-        if (tier === 'tenant' && !isCloud) continue;
+        if (tier === 'tenant' && !mayTenantHold(service, row.provider)) continue;
 
         // TASK-958 D-6 — the fold is keyed by PROVIDER NAME and a tenant may
         // now hold several rows under one, so exactly one of them may occupy
@@ -954,6 +986,9 @@ export class AiProviderConnectionService extends BaseService implements IProvide
    * built-in default declares the stand-in) gets that non-secret stand-in: the console and `provider-requirements.ts` both allow a blank key
    * there, but the credential fold drops a keyless row, so the save succeeded and every request then
    * failed with a 503. Omitting `apiKey` on any other row still leaves the stored key alone.
+   *
+   * TASK-1150 — a tenant self-host row with `authMode: none` gets it too, enabled or not, and it
+   * REPLACES a real key that was stored under `bearer`, which must never be sent again.
    */
   private keyToStore(
     dto: { apiKey?: string },
@@ -961,8 +996,11 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     provider: string,
     enabled: boolean,
     stored?: Uint8Array | null,
+    extraJson?: unknown,
+    storedIsStandIn = false,
   ): string | undefined {
     if (dto.apiKey !== undefined) return dto.apiKey;
+    if (isKeylessSelfHostConnection({ service, provider, extraJson })) return storedIsStandIn ? undefined : SELF_HOST_PLACEHOLDER_API_KEY;
     const standIn = builtInDefaultFor(service, provider)?.apiKey === SELF_HOST_PLACEHOLDER_API_KEY;
     return enabled && !stored?.length && standIn ? SELF_HOST_PLACEHOLDER_API_KEY : undefined;
   }
@@ -1011,7 +1049,7 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     // Encrypt only when the caller actually supplied a key — and only AFTER
     // the precondition verdict above (encrypting first would turn a
     // stale-If-Match 412 into a 500 whenever Transit was down).
-    const key = this.keyToStore(dto, service, provider, dto.enabled ?? false);
+    const key = this.keyToStore(dto, service, provider, dto.enabled ?? false, null, dto.extraJson);
     const secret = key !== undefined ? await this.encryptKey(key) : undefined;
     const entity = AiProviderConnectionFactory.CreateAiProviderConnection({
       tenantId: scopedTenantId,
@@ -1051,6 +1089,7 @@ export class AiProviderConnectionService extends BaseService implements IProvide
         action: 'connection-created',
       },
     });
+    this.auditSelfHostEndpoint(saved, service, provider, scopedTenantId, null);
     return AiProviderConnectionDtoMapper.toResponse(saved);
   }
 
@@ -1064,6 +1103,7 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     options: WriteOptions = {},
   ): Promise<AiProviderConnectionResponse> {
     const currentVersion = deleted.version;
+    const previousBaseUrl = deleted.baseUrl ?? null;
 
     // A revive is a FRESH write — every field below is set from the DTO with no
     // carry-over from the tombstone — so it is judged exactly like a create.
@@ -1079,7 +1119,7 @@ export class AiProviderConnectionService extends BaseService implements IProvide
       });
     }
 
-    const key = this.keyToStore(dto, service, provider, dto.enabled ?? false);
+    const key = this.keyToStore(dto, service, provider, dto.enabled ?? false, null, dto.extraJson);
     const secret = key !== undefined ? await this.encryptKey(key) : undefined;
 
     deleted.enable(this.requestUserId ?? undefined);
@@ -1118,6 +1158,7 @@ export class AiProviderConnectionService extends BaseService implements IProvide
         action: 'connection-restored',
       },
     });
+    this.auditSelfHostEndpoint(restored, service, provider, scopedTenantId, previousBaseUrl);
     return AiProviderConnectionDtoMapper.toResponse(restored);
   }
 
@@ -1186,6 +1227,10 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     // nothing about the provider. The veto is the default row's to cast, and
     // conversely an enabled sibling does not reopen a provider the default
     // vetoed.
+    //
+    // TASK-1150 — and only a cloud provider vetoes. `openai-compatible` has no platform default to
+    // refuse, and a tenant's endpoints are independent of each other, so a disabled default stays
+    // merely disabled.
     const vetoed = new Set(tenantRows.filter((r) => r.isDefault && !r.enabled && isCloudByoProvider(service, r.provider)).map((r) => r.provider));
 
     // The caller IS the platform tier; there is nothing above it to cascade to
@@ -1366,6 +1411,13 @@ export class AiProviderConnectionService extends BaseService implements IProvide
       // Rides the extras index signature rather than a declared field: `ResolvedAgentProviderOverride`
       // types its declared fields as strings, and this one is a number.
       if (row.maxConcurrent) entry.max_concurrent = row.maxConcurrent;
+      // TASK-1150 — the Python guards read this. Written AFTER the extras spread, and the key is
+      // reserved there, so a row cannot approve its own host. One comma-separated string, because
+      // the TTS credential entry is `dict[str, str]`. Omitted when empty.
+      if (row.tenantId !== SYSTEM_TENANT_ID) {
+        const allowedPrivateHosts = this.allowedPrivateHostsFor(row.tenantId);
+        if (allowedPrivateHosts.length > 0) entry.egress_allowed_private_hosts = allowedPrivateHosts.join(',');
+      }
       return entry;
     } catch {
       this.logger.warn({
@@ -1717,8 +1769,8 @@ export class AiProviderConnectionService extends BaseService implements IProvide
   /**
    * TASK-932 R-12 — whether a TIER may see `(service, provider)` at all.
    *
-   * The platform tier sees everything it owns. A CUSTOMER tenant sees only the
-   * cloud providers it may bring an account for: the built-in engines, the
+   * The platform tier sees everything it owns. A CUSTOMER tenant sees only what
+   * `mayTenantHold` lists: the built-in engines, the
    * platform's own self-hosted serving engines and the whole model-registry
    * plane are platform infrastructure (owner rule 2026-08-24, re-stated
    * 2026-09-09), and a tenant that can neither read nor write them has no reason
@@ -1732,7 +1784,7 @@ export class AiProviderConnectionService extends BaseService implements IProvide
    */
   private isVisibleToTier(service: ProviderService, provider: string, targetTenantId: string): boolean {
     if (targetTenantId === SYSTEM_TENANT_ID) return true;
-    return isCloudByoProvider(service, provider);
+    return mayTenantHold(service, provider);
   }
 
   /**
@@ -1954,13 +2006,124 @@ export class AiProviderConnectionService extends BaseService implements IProvide
    * writes none, so a legacy row can still rotate its key; `apps/text` refuses that row at call
    * time. A refusal is a 400 naming the host, never the URL, which can carry a token.
    */
-  private async assertEndpointAllowed(baseUrl: string | null | undefined, scopedTenantId: string): Promise<void> {
+  private async assertEndpointAllowed(
+    baseUrl: string | null | undefined,
+    scopedTenantId: string,
+    allowedPrivateHosts?: readonly string[],
+  ): Promise<void> {
     const submitted = baseUrl?.trim();
     if (!submitted || scopedTenantId === SYSTEM_TENANT_ID) return;
     if (!this.egressPolicy) {
       throw new ServiceUnavailableException('The endpoint could not be checked against the platform egress policy, so it was not saved.');
     }
-    await this.egressPolicy.assertPublicEndpointAllowed(submitted, { tenantId: scopedTenantId, actorUserId: this.requestUser?.id ?? null });
+    await this.egressPolicy.assertPublicEndpointAllowed(
+      submitted,
+      { tenantId: scopedTenantId, actorUserId: this.requestUser?.id ?? null },
+      allowedPrivateHosts ? { allowedPrivateHosts } : {},
+    );
+  }
+
+  /**
+   * TASK-1150 — what a tenant self-host row must say, judged on the row as it will be stored.
+   * Unlike `provider-requirements.ts` this holds on a disabled row too: such a row vetoes nothing,
+   * so a blank one has no reason to exist. A vendor's host is refused whatever the allow-list says
+   * (Q-1a): the row would be `local`, and a vendor must be configured as a vendor.
+   */
+  private assertSelfHostRow(dto: UpsertAiProviderConnectionRequest, existing: AiProviderConnectionEntity | null): void {
+    const baseUrl = (dto.baseUrl !== undefined ? dto.baseUrl : existing?.baseUrl)?.trim();
+    if (!baseUrl) {
+      throw new BadRequestException({
+        code: CONNECTION_ERROR_CODES.ENDPOINT_REQUIRED,
+        message: 'A self-hosted connection needs `baseUrl`, the address of your service.',
+      });
+    }
+    this.assertNotCloudVendorHost(baseUrl);
+    if (dto.apiKey !== undefined && connectionAuthMode(dto.extraJson !== undefined ? dto.extraJson : existing?.extraJson) === 'none') {
+      throw new BadRequestException({
+        code: CONNECTION_ERROR_CODES.AUTH_MODE_KEY_CONFLICT,
+        message: 'This connection says it uses no authentication (`authMode: none`), so it cannot also hold a key. Send one or the other.',
+      });
+    }
+  }
+
+  private assertNotCloudVendorHost(baseUrl: string): void {
+    const host = hostOf(baseUrl);
+    if (host === null || !isKnownCloudVendorHost(host)) return;
+    throw new BadRequestException({
+      code: CONNECTION_ERROR_CODES.CLOUD_VENDOR_HOST,
+      message:
+        `'${host}' is a cloud vendor. A self-hosted connection is treated as local and receives data with no pseudonymization, ` +
+        'so a vendor must be added as a cloud provider instead.',
+      host,
+    });
+  }
+
+  /** TASK-1150 A-1 — `open-to-default`, like every feature gate: an unreadable value is ON. */
+  private assertSelfHostedInferenceAvailable(tenantId: string): void {
+    let value: unknown = null;
+    try {
+      value = this.appSettingsService?.getTenantValueFromCache(tenantId, TENANT_SELF_HOSTED_INFERENCE_ENABLED_KEY);
+      value ??= this.appSettingsService?.getValueFromCache(TENANT_SELF_HOSTED_INFERENCE_ENABLED_KEY);
+    } catch {
+      value = null;
+    }
+    if (value === false || value === 'false') {
+      throw new ForbiddenException({
+        code: CONNECTION_ERROR_CODES.TENANT_SELF_HOSTED_INFERENCE_DISABLED,
+        message: 'Self-hosted inference is not available for this tenant. A platform administrator can turn it on.',
+      });
+    }
+  }
+
+  /**
+   * TASK-1150 — the hosts this tenant's self-hosted endpoints may reach on a private address.
+   * Tenant row, else the platform row. FAIL CLOSED: anything unreadable is an empty list.
+   */
+  allowedPrivateHostsFor(tenantId: string): string[] {
+    try {
+      const value =
+        this.appSettingsService?.getTenantValueFromCache(tenantId, INFERENCE_EGRESS_ALLOWED_PRIVATE_HOSTS_KEY) ??
+        this.appSettingsService?.getValueFromCache(INFERENCE_EGRESS_ALLOWED_PRIVATE_HOSTS_KEY);
+      if (!Array.isArray(value)) return [];
+      return value.filter((entry): entry is string => typeof entry === 'string' && entry.trim() !== '').map((entry) => entry.trim());
+    } catch {
+      return [];
+    }
+  }
+
+  /** The checks Test connection shares with a save. Returns the allow-list the probe may use. */
+  async prepareSelfHostProbe(tenantId: string, baseUrl: string): Promise<string[]> {
+    this.assertSelfHostedInferenceAvailable(tenantId);
+    this.assertNotCloudVendorHost(baseUrl);
+    return this.allowedPrivateHostsFor(tenantId);
+  }
+
+  /**
+   * TASK-1150 Q-1c — this row's URL decides where raw PHI goes, so every create or change is
+   * recorded. The host only, old and new: a URL can carry a token in its query string.
+   */
+  private auditSelfHostEndpoint(
+    row: AiProviderConnectionEntity,
+    service: ProviderService,
+    provider: string,
+    tenantId: string,
+    previousBaseUrl: string | null,
+  ): void {
+    if (tenantId === SYSTEM_TENANT_ID || !isTenantSelfHostProvider(service, provider)) return;
+    const baseUrl = row.baseUrl ?? null;
+    if (baseUrl === previousBaseUrl) return;
+    this.broadcastSysEvent(SysEventType.ResourceUpdated, {
+      resourceId: row.id,
+      data: {
+        service,
+        provider,
+        slug: row.slug,
+        tenantId,
+        action: 'connection-endpoint-changed',
+        previousHost: previousBaseUrl ? hostOf(previousBaseUrl) : null,
+        newHost: baseUrl ? hostOf(baseUrl) : null,
+      },
+    });
   }
 
   /**
@@ -2120,10 +2283,18 @@ export class AiProviderConnectionService extends BaseService implements IProvide
       if (!isSuperAdmin(this.requestUser)) {
         throw new ForbiddenException('Platform provider connections are managed by super administrators only.');
       }
+      if (provider === TENANT_SELF_HOST_PROVIDER_ID) {
+        throw new BadRequestException({
+          code: CONNECTION_ERROR_CODES.TENANT_SELF_HOST_ONLY,
+          message: `'${provider}' names a tenant's own service, so it cannot be a platform connection. Platform engines keep their own named rows.`,
+          provider,
+          service,
+        });
+      }
       return;
     }
 
-    if (!isCloudByoProvider(service, provider)) {
+    if (!mayTenantHold(service, provider)) {
       throw new ForbiddenException(
         `Provider '${provider}' is not a tenant-managed cloud provider for the '${service}' capability; ` +
           'its connection is managed at the platform level only.',

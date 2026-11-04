@@ -39,7 +39,7 @@ export class CatalogueProviderResponse {
   @ApiProperty({
     description: 'How the entry is served. NULL for the `hope` group, whose MODELS carry their own class.',
     nullable: true,
-    enum: ['cloud-byo', 'cloud-platform', 'engine-served', 'platform-self-host'],
+    enum: ['cloud-byo', 'tenant-self-host', 'cloud-platform', 'engine-served', 'platform-self-host'],
   })
   providerClass: ProviderClass | null;
 
@@ -111,7 +111,7 @@ export class CatalogueModelResponse {
     example: 'gpt-4o-mini',
   })
   providerModelId: string | null;
-  @ApiProperty({ enum: ['cloud-byo', 'cloud-platform', 'engine-served', 'platform-self-host'] }) providerClass: ProviderClass;
+  @ApiProperty({ enum: ['cloud-byo', 'tenant-self-host', 'cloud-platform', 'engine-served', 'platform-self-host'] }) providerClass: ProviderClass;
   @ApiProperty({ enum: AiDeploymentKind }) deploymentKind: AiDeploymentKind;
   @ApiProperty({ description: 'MEASURED presence of the weights (inventory job).', enum: AiModelAvailability }) availability: AiModelAvailability;
   @ApiProperty({ description: 'Last OBSERVED serving readiness.', enum: MODEL_READINESS_STATES }) readiness: ModelReadiness;

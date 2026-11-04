@@ -8,8 +8,14 @@ import { ModelTaskType, SYSTEM_TENANT_ID } from '@arcaai/domains';
  * mean different providers under different services — `azure` = Azure OpenAI
  * under `llm`, Azure Speech under `stt`).
  *
- * Extension recipe: a new serving provider becomes tenant-BYO-eligible ONLY by
- * being listed under its service below — the default is SYSTEM-only.
+ * Extension recipe: a new serving provider becomes tenant-holdable ONLY by being
+ * listed under its service below — the default is SYSTEM-only. There are two lists,
+ * because a tenant may hold two different things (owner decision 2026-11-04, TASK-1150
+ * OD-1 and OD-2, reversing the tenant half of the 2026-08-24 rule): its own account at a
+ * cloud vendor (`CLOUD_BYO_PROVIDERS`), and its own OpenAI-compatible service
+ * (`TENANT_SELF_HOST_PROVIDERS`). `mayTenantHold` asks "either of them";
+ * `isCloudByoProvider` keeps meaning "a cloud vendor", which is what the entitlement gate,
+ * the veto, the workflow-exposure guard and pseudonymization care about.
  */
 
 /**
@@ -60,12 +66,12 @@ export type ProviderService = 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 
 export const PROVIDER_SERVICES = ['llm', 'stt', 'tts', 'embeddings', 'rerank', 'vector', 'model-registry'] as const;
 
 /**
- * C5 — the per-service governance map. A TENANT may hold its own connection row
- * (bring-your-own cloud credentials) only for a provider listed under its
- * service; everything else is a self-host engine whose endpoint is platform
- * infrastructure, so its connection is SYSTEM-tenant-only.
+ * C5 — the CLOUD VENDORS, per service. A tenant may hold its own account at one of these;
+ * `TENANT_SELF_HOST_PROVIDERS` below is the other thing a tenant may hold. Everything on
+ * neither list is a platform engine whose endpoint is platform infrastructure, so its
+ * connection is SYSTEM-tenant-only.
  *
- * Attempting a tenant row for a non-listed (service, provider) is a PRIVILEGE
+ * Attempting a tenant row for an unlisted (service, provider) is a PRIVILEGE
  * boundary on the caller's own tenant — 403, NOT the 404-over-403 cross-tenant
  * posture. Same reasoning as `SUPER_ADMIN_ONLY_TASK_PREFIXES` in
  * `ai-task-default`.
@@ -166,6 +172,67 @@ export function isPlatformSelfHostProvider(service: ProviderService, provider: s
   return (PLATFORM_SELF_HOST_PROVIDERS[service] ?? []).includes(provider);
 }
 
+/**
+ * TASK-1150 — the provider a tenant holds for ITS OWN OpenAI-compatible service (owner decision
+ * 2026-11-04, OD-1 and OD-2, on LLM, STT and TTS from day 1, OD-12). Embeddings stay
+ * platform-only (`assertEmbeddingsPlatformManaged`), and rerank, vector and model-registry are
+ * platform infrastructure, so none of those lists it.
+ *
+ * DELIBERATELY ON NONE OF THE OTHER LISTS, because each would say something false:
+ *   `CLOUD_BYO_PROVIDERS`          it is no vendor account: no platform-default spend to gate, and
+ *                                  a disabled default is no veto, since endpoints are independent.
+ *   `ENGINE_SERVED_PROVIDERS`      the platform does not run it.
+ *   `PLATFORM_SELF_HOST_PROVIDERS` a SYSTEM row is refused (`TENANT_SELF_HOST_ONLY`).
+ *   `SELF_HOSTED_PROVIDER_IDS`     the ledger books a tenant row as `BYOK`, by funding.
+ *
+ * Locality comes from the MODEL ROW (`deploymentKind = SELF_HOSTED` → `local`, OD-9), so with no
+ * row it stays `cloud`, which fails safe.
+ */
+export const TENANT_SELF_HOST_PROVIDER_ID = 'openai-compatible';
+
+export const TENANT_SELF_HOST_PROVIDERS: Readonly<Partial<Record<ProviderService, readonly string[]>>> = Object.freeze({
+  llm: Object.freeze([TENANT_SELF_HOST_PROVIDER_ID]),
+  stt: Object.freeze([TENANT_SELF_HOST_PROVIDER_ID]),
+  tts: Object.freeze([TENANT_SELF_HOST_PROVIDER_ID]),
+});
+
+/** Whether `(service, provider)` names a tenant's own OpenAI-compatible service. */
+export function isTenantSelfHostProvider(service: ProviderService, provider: string): boolean {
+  return (TENANT_SELF_HOST_PROVIDERS[service] ?? []).includes(provider);
+}
+
+/** Whether a TENANT may hold, and resolve, a connection row for `(service, provider)`. */
+export function mayTenantHold(service: ProviderService, provider: string): boolean {
+  return isCloudByoProvider(service, provider) || isTenantSelfHostProvider(service, provider);
+}
+
+/**
+ * TASK-1150 Q-1a — hosts of known cloud vendors, refused on a tenant self-host connection.
+ *
+ * A row on this provider is `local` (OD-9): raw PHI, no pseudonymization. Pointing one at a vendor
+ * would label that vendor local, so a vendor must be configured as a vendor. Matched against a
+ * bare hostname; `isKnownCloudVendorHost` lowercases it and drops a trailing dot first.
+ */
+const CLOUD_VENDOR_HOST_PATTERNS: readonly RegExp[] = [
+  /^api\.openai\.com$/,
+  /^api\.anthropic\.com$/,
+  /\.openai\.azure\.com$/,
+  /\.services\.ai\.azure\.com$/,
+  /\.cognitiveservices\.azure\.com$/,
+  /^bedrock[a-z0-9-]*\.[a-z0-9.-]*amazonaws\.com$/,
+  /(^|\.)googleapis\.com$/,
+  /^api\.groq\.com$/,
+  /^api\.together\.xyz$/,
+  /(^|\.)openrouter\.ai$/,
+  /^api\.mistral\.ai$/,
+  /^api\.cohere\.com$/,
+];
+
+export function isKnownCloudVendorHost(hostname: string): boolean {
+  const host = hostname.trim().toLowerCase().replace(/\.+$/, '');
+  return CLOUD_VENDOR_HOST_PATTERNS.some((pattern) => pattern.test(host));
+}
+
 /** The union of every cloud BYO provider name across all services. */
 export type CloudByoProvider = (typeof CLOUD_BYO_PROVIDERS)[ProviderService][number];
 
@@ -184,10 +251,12 @@ export const CONNECTION_ENABLED_SEMANTICS =
   'than falling through to another provider. Disabling is how a tenant refuses a shared vendor account; deleting ' +
   'the row instead returns it to "no opinion". A NON-DEFAULT sibling connection is never read by the ' +
   'provider-name cascade: disabling one disables the models bound to THAT connection (their candidate fails ' +
-  'closed and the chain walks on) and vetoes nothing.';
+  'closed and the chain walks on) and vetoes nothing. A self-hosted `openai-compatible` connection has no platform ' +
+  'default behind it, so disabling it only disables it and vetoes nothing either.';
 
 /**
- * Whether a tenant may hold its own connection row for `(service, provider)`.
+ * Whether `(service, provider)` is a CLOUD VENDOR. For "may a tenant hold this", ask
+ * `mayTenantHold`: until TASK-1150 the two had one answer, and this one was asked for both.
  *
  * The 1-arg form is a `@deprecated` transition shim that assumes `service='llm'`
  * so the `text-proxy.controller` keeps compiling until it
@@ -246,11 +315,12 @@ export type ProviderGroup = 'byo' | typeof PROVIDER_GROUP_HOPE;
  * its readiness is measured (§3.7 class table):
  *
  *   `cloud-byo`          the tenant's own vendor account (its own `AiModel` row)
+ *   `tenant-self-host`   the tenant's own OpenAI-compatible service (its own `AiModel` row)
  *   `cloud-platform`     the platform's vendor account, subject to the cascade + entitlement
  *   `engine-served`      an engine the platform runs which hosts its own weights
  *   `platform-self-host` weights the platform's own services load from the bucket
  */
-export type ProviderClass = 'cloud-byo' | 'cloud-platform' | 'engine-served' | 'platform-self-host';
+export type ProviderClass = 'cloud-byo' | 'tenant-self-host' | 'cloud-platform' | 'engine-served' | 'platform-self-host';
 
 /**
  * `AiModel.taskType` → the connection SERVICE that governs it, or `null` when no
@@ -293,17 +363,21 @@ export const MODEL_TASK_TYPE_SERVICE: Readonly<Record<ModelTaskType, ProviderSer
  * (`unassignedProviderCount`) so an unassigned row is visible to the person who
  * can fix it rather than silently absent for everyone.
  *
- * Order matters. A TENANT-owned row is `cloud-byo` whatever its provider says —
- * the tenant plane owns no engines and stages no weights, so its rows can only
- * ever be its own vendor account (§2.7 #9: a tenant `AiModel` row IS the BYO
- * declaration). Only SYSTEM rows reach the three platform classes.
+ * Order matters. A TENANT-owned row on the tenant self-host provider is
+ * `tenant-self-host` (TASK-1150, owner decision 2026-11-04). Any other TENANT-owned row is
+ * `cloud-byo` whatever its provider says: the tenant plane owns no platform engines and
+ * stages no weights, so such a row can only be its own vendor account (§2.7 #9: a tenant
+ * `AiModel` row IS the BYO declaration). Only SYSTEM rows reach the three platform classes,
+ * and a SYSTEM row naming the tenant self-host provider is `null`: the platform cannot hold it.
  */
 export function providerClassOf(
   service: ProviderService | null,
   provider: string | null | undefined,
   row: { tenantId: string },
 ): ProviderClass | null {
-  if (row.tenantId !== SYSTEM_TENANT_ID) return 'cloud-byo';
+  if (row.tenantId !== SYSTEM_TENANT_ID) {
+    return service && provider && isTenantSelfHostProvider(service, provider) ? 'tenant-self-host' : 'cloud-byo';
+  }
   if (!provider) return null;
   if (provider === PLATFORM_SELF_HOST_MODEL_PROVIDER) return 'platform-self-host';
   // TASK-1021 — the engine check comes BEFORE the self-host list: `vllm` is on both
@@ -345,6 +419,7 @@ export function providerClassOf(
 export const KNOWN_PROVIDER_IDS: ReadonlySet<string> = new Set<string>([
   ...Object.values(CLOUD_BYO_PROVIDERS).flatMap((ids) => [...ids]),
   ...Object.values(PLATFORM_SELF_HOST_PROVIDERS).flatMap((ids) => [...(ids ?? [])]),
+  ...Object.values(TENANT_SELF_HOST_PROVIDERS).flatMap((ids) => [...(ids ?? [])]),
   ...ENGINE_SERVED_PROVIDERS,
   PLATFORM_SELF_HOST_MODEL_PROVIDER,
   'huggingface',
@@ -425,6 +500,16 @@ export const CONNECTION_ERROR_CODES = Object.freeze({
    * The platform key is presented only to the endpoint the platform stored.
    */
   PLATFORM_KEY_ENDPOINT_LOCKED: 'PLATFORM_KEY_ENDPOINT_LOCKED',
+  /** 400 — a SYSTEM row on the tenant self-host provider. It names a tenant's own service. */
+  TENANT_SELF_HOST_ONLY: 'CONNECTION_TENANT_SELF_HOST_ONLY',
+  /** 400 — a tenant self-host connection with no `baseUrl`: nothing else says where it is. */
+  ENDPOINT_REQUIRED: 'CONNECTION_ENDPOINT_REQUIRED',
+  /** 400 — a tenant self-host connection on a known vendor's host, which would label it local. */
+  CLOUD_VENDOR_HOST: 'CONNECTION_CLOUD_VENDOR_HOST',
+  /** 400 — `apiKey` sent with `extraJson.authMode: none`. */
+  AUTH_MODE_KEY_CONFLICT: 'CONNECTION_AUTH_MODE_KEY_CONFLICT',
+  /** 403 — a platform admin switched tenant self-hosted inference off for this tenant. */
+  TENANT_SELF_HOSTED_INFERENCE_DISABLED: 'TENANT_SELF_HOSTED_INFERENCE_DISABLED',
 } as const);
 
 /**

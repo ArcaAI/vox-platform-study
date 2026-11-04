@@ -1,5 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+/** One discovered model's best-effort facts. */
+export interface DiscoveredModelCapabilities {
+  contextLength?: number;
+  engineCapabilities?: string[];
+}
+
 /** Result of an ephemeral provider "Test connection" probe. Never carries the key. */
 export class TestProviderConnectionResponse {
   @ApiProperty({ description: 'Whether the probe succeeded' })
@@ -30,4 +36,13 @@ export class TestProviderConnectionResponse {
     type: [String],
   })
   discoveredModels?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'TASK-1150 — what a self-hosted engine reports beyond the OpenAI listing, per discovered id: `contextLength` and the ' +
+      'engine’s own capability names. Best effort, to prefill the models editor; the admin confirms. ABSENT when nothing answered.',
+    type: 'object',
+    additionalProperties: { type: 'object' },
+  })
+  discoveredCapabilities?: Record<string, DiscoveredModelCapabilities>;
 }

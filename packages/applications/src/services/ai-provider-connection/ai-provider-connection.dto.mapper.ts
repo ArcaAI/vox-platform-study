@@ -1,6 +1,6 @@
 import { AiModelEntity, AiProviderConnectionEntity } from '@arcaai/domains';
 import { AiProviderConnectionResponse, ConnectionModelResponse } from './dto';
-import { sanitizeProviderExtras } from './provider-extras';
+import { isKeylessSelfHostConnection, sanitizeProviderExtras } from './provider-extras';
 
 /**
  * Entity → masked response projection.
@@ -24,7 +24,8 @@ export class AiProviderConnectionDtoMapper {
       region: entity.region ?? null,
       apiVersion: entity.apiVersion ?? null,
       deploymentName: entity.deploymentName ?? null,
-      hasKey: entity.hasKey,
+      // TASK-1150 C-2 — `authMode: none` stores a non-secret stand-in, which is no key to report.
+      hasKey: entity.hasKey && !isKeylessSelfHostConnection(entity),
       keyVersion: entity.keyVersion ?? null,
       enabled: entity.enabled,
       // TASK-952 — SANITISED on the way out, not raw.
@@ -59,7 +60,7 @@ export class AiProviderConnectionDtoMapper {
    */
   static toModel(model: AiModelEntity): ConnectionModelResponse {
     const meta = (model.metaData ?? null) as { capabilities?: Record<string, unknown> } | null;
-    const caps = (meta?.capabilities ?? {}) as { supportedGenerationParams?: string[]; supportsSsml?: boolean };
+    const caps = (meta?.capabilities ?? {}) as NonNullable<ConnectionModelResponse['capabilities']>;
     return {
       id: model.id,
       slug: model.slug,
@@ -69,6 +70,12 @@ export class AiProviderConnectionDtoMapper {
       capabilities: {
         ...(Array.isArray(caps.supportedGenerationParams) ? { supportedGenerationParams: caps.supportedGenerationParams } : {}),
         ...(typeof caps.supportsSsml === 'boolean' ? { supportsSsml: caps.supportsSsml } : {}),
+        // TASK-1150 C-3.
+        ...(typeof caps.contextLength === 'number' ? { contextLength: caps.contextLength } : {}),
+        ...(typeof caps.supportsStreaming === 'boolean' ? { supportsStreaming: caps.supportsStreaming } : {}),
+        ...(typeof caps.structuredOutput === 'string' ? { structuredOutput: caps.structuredOutput } : {}),
+        ...(Array.isArray(caps.voices) ? { voices: caps.voices } : {}),
+        ...(Array.isArray(caps.audioFormats) ? { audioFormats: caps.audioFormats } : {}),
       },
     };
   }

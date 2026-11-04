@@ -1,5 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { PROVIDER_AUTH_MODES, type ProviderAuthMode } from '../provider-extras';
 
 /**
  * TASK-862 — ephemeral "Test connection" probe body for
@@ -66,4 +67,12 @@ export class TestProviderConnectionRequest {
   @IsString()
   @MaxLength(256)
   deploymentName?: string;
+
+  @ApiPropertyOptional({
+    description: 'TASK-1150 — how to authenticate to a self-hosted `openai-compatible` endpoint. Omit to use the stored row, else `bearer`.',
+    enum: PROVIDER_AUTH_MODES,
+  })
+  @IsOptional()
+  @IsIn(PROVIDER_AUTH_MODES)
+  authMode?: ProviderAuthMode;
 }

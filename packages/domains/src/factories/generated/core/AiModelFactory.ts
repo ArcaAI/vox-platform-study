@@ -96,10 +96,13 @@ export class AiModelFactory {
       bucketPrefix: props.bucketPrefix ?? null,
       primaryObject: props.primaryObject ?? null,
       manifestDigest: null,
-      // A cloud row has nothing to inventory; everything else starts UNKNOWN
-      // until the inventory job measures it.
+      // A cloud row has nothing to inventory, and neither has a row on a tenant's own connection
+      // with no weights (TASK-1150): the inventory reads SYSTEM only, so UNKNOWN would be forever.
+      // Everything else starts UNKNOWN until the inventory job measures it.
       availability:
-        props.deploymentKind === Enums.AiDeploymentKind.CLOUD ? Enums.AiModelAvailability.NOT_APPLICABLE : Enums.AiModelAvailability.UNKNOWN,
+        props.deploymentKind === Enums.AiDeploymentKind.CLOUD || (props.sourceConnectionId && !props.bucketPrefix && !props.primaryObject)
+          ? Enums.AiModelAvailability.NOT_APPLICABLE
+          : Enums.AiModelAvailability.UNKNOWN,
       availabilityCheckedAt: null,
       availabilityDetail: null,
       isPlatformDefaultFor: props.isPlatformDefaultFor ?? [],

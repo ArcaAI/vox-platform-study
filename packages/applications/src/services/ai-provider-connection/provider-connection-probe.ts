@@ -5,11 +5,16 @@ import { pinnedRequest } from '../../common/egress/pinned-request';
 import { SecretsService } from '../baseServices/_meta/secrets/SecretsService';
 import { decryptSecretField } from '../baseServices/_meta/secrets/secret-field.util';
 import { AiProviderConnectionService } from './ai-provider-connection.service';
-import { CONNECTION_ERROR_CODES, ProviderService, isCloudByoProvider, isKnownProviderId } from './constants';
+import { CONNECTION_ERROR_CODES, ProviderService, isKnownProviderId, isTenantSelfHostProvider, mayTenantHold } from './constants';
 import { TestProviderConnectionRequest, TestProviderConnectionResponse } from './dto';
+import type { DiscoveredModelCapabilities } from './dto/test-provider-connection.response';
+import { connectionAuthMode, type ProviderAuthMode } from './provider-extras';
 
 /** Probe timeout — generous enough for a slow link, short enough for a synchronous admin click. */
 export const TEST_CONNECTION_TIMEOUT_MS = 5_000;
+
+/** Bounds the per-model `/api/show` fan-out that one Test connection click can cause. */
+const MAX_ENGINE_DETAIL_LOOKUPS = 32;
 
 /** The fully-resolved inputs one probe runs against. */
 interface ProbeTarget {
@@ -28,6 +33,8 @@ interface ProbeTarget {
    */
   provider: string;
   source: TestProviderConnectionResponse['source'];
+  /** TASK-1150 — a tenant self-host target only. Any other provider has its own auth shape. */
+  authMode: ProviderAuthMode;
 }
 
 type ProbeOutcome = Omit<TestProviderConnectionResponse, 'source'>;
@@ -42,6 +49,7 @@ interface ProbeEndpoint {
 interface ProbeRequest {
   method?: string;
   headers?: Record<string, string>;
+  body?: string;
 }
 
 /** The part of a response the probes read. A test double need not be a full `Response`. */
@@ -65,6 +73,30 @@ function discoveredIdsOf(body: unknown): string[] | undefined {
   if (!Array.isArray(data)) return undefined;
   const ids = data.map((entry) => (entry as { id?: unknown })?.id).filter((id): id is string => typeof id === 'string' && id.length > 0);
   return ids.length > 0 ? ids : undefined;
+}
+
+/** A positive whole number, or `undefined`: these fields come from a tenant's server. */
+function positiveInt(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined;
+}
+
+function detailOf(contextLength: number | undefined, engineCapabilities: string[]): DiscoveredModelCapabilities | null {
+  if (contextLength === undefined && engineCapabilities.length === 0) return null;
+  return { ...(contextLength !== undefined ? { contextLength } : {}), ...(engineCapabilities.length > 0 ? { engineCapabilities } : {}) };
+}
+
+/** One entry of LM Studio's `GET /api/v0/models`. */
+function lmStudioDetail(entry: { max_context_length?: unknown; type?: unknown }): DiscoveredModelCapabilities | null {
+  return detailOf(positiveInt(entry.max_context_length), typeof entry.type === 'string' && entry.type ? [entry.type] : []);
+}
+
+/** Ollama's `POST /api/show` body: the context length sits under `<architecture>.context_length`. */
+function ollamaDetail(body: unknown): DiscoveredModelCapabilities | null {
+  const shown = (body ?? {}) as { capabilities?: unknown; model_info?: unknown };
+  const info = (shown.model_info ?? {}) as Record<string, unknown>;
+  const contextKey = typeof shown.model_info === 'object' ? Object.keys(info).find((key) => key.endsWith('.context_length')) : undefined;
+  const capabilities = Array.isArray(shown.capabilities) ? shown.capabilities.filter((c): c is string => typeof c === 'string' && c.length > 0) : [];
+  return detailOf(contextKey ? positiveInt(info[contextKey]) : undefined, capabilities);
 }
 
 /** Read a fetch response as JSON without assuming the double is a full `Response`. */
@@ -150,7 +182,8 @@ export class ProviderConnectionProbe {
     // A platform-only (service, provider) — built-in engines, the model
     // registry — does not exist for a tenant, so it cannot be tested by one:
     // the same 404 the read route answers.
-    if (tenantId !== SYSTEM_TENANT_ID && !isCloudByoProvider(service, provider)) {
+    const selfHost = isTenantSelfHostProvider(service, provider);
+    if (tenantId === SYSTEM_TENANT_ID ? selfHost : !mayTenantHold(service, provider)) {
       throw new NotFoundException(`No connection row for provider '${provider}' (service '${service}').`);
     }
 
@@ -164,7 +197,10 @@ export class ProviderConnectionProbe {
     // bring a key" decision below reads THIS, never `dto.apiKey === undefined`.
     const bodyApiKey = clean(dto.apiKey);
 
-    if (needsStored && !row && tenantId !== SYSTEM_TENANT_ID) {
+    // A tenant's own service has no platform row behind it, and `none` presents no key at all.
+    const authMode: ProviderAuthMode = selfHost ? (dto.authMode ?? connectionAuthMode(row?.extraJson)) : 'bearer';
+
+    if (needsStored && !row && tenantId !== SYSTEM_TENANT_ID && !selfHost) {
       // The platform fallback is read by the resolved VENDOR, never by the
       // slug: the platform tier holds one row per provider and knows nothing of
       // a tenant's names for its connections.
@@ -191,8 +227,8 @@ export class ProviderConnectionProbe {
       }
     }
 
-    let apiKey = bodyApiKey;
-    if (apiKey === null && row?.encryptedApiKey?.length) {
+    let apiKey = authMode === 'none' ? null : bodyApiKey;
+    if (apiKey === null && authMode !== 'none' && row?.encryptedApiKey?.length) {
       if (!this.secretsService) {
         throw new BadRequestException('The stored key cannot be decrypted (no secrets provider); supply `apiKey` to test.');
       }
@@ -215,6 +251,7 @@ export class ProviderConnectionProbe {
       deploymentName: clean(dto.deploymentName) ?? clean(row?.deploymentName),
       provider,
       source,
+      authMode,
     };
   }
 
@@ -315,6 +352,10 @@ export class ProviderConnectionProbe {
         );
       case 'vector:qdrant':
         return this.probeQdrant(t, tenantId);
+      case 'llm:openai-compatible':
+      case 'stt:openai-compatible':
+      case 'tts:openai-compatible':
+        return this.probeTenantSelfHost(t, tenantId);
       case 'model-registry:huggingface':
         return this.probeBearerList(t, 'https://huggingface.co', '/api/whoami-v2', tenantId, 'token');
       case 'llm:bedrock':
@@ -458,6 +499,103 @@ export class ProviderConnectionProbe {
     }
   }
 
+  /**
+   * TASK-1150 AC-11 — a tenant's own OpenAI-compatible service. `GET {base}/models` when it answers;
+   * a 404 or a non-standard body is still a reachable endpoint, because ids may be typed, so a save
+   * is never blocked by this. Nothing here reaches a chat, transcription or speech route: those
+   * can load a model.
+   */
+  private async probeTenantSelfHost(t: ProbeTarget, tenantId: string): Promise<ProbeOutcome> {
+    if (!t.baseUrl) throw new BadRequestException('Provide `baseUrl` to test this provider');
+    const allowedPrivateHosts = await this.connections.prepareSelfHostProbe(tenantId, t.baseUrl);
+    if (t.authMode === 'bearer' && !t.apiKey) return this.noKey('key');
+
+    const endpoint = await this.assertProbeUrl(t.baseUrl, 'baseUrl', tenantId, allowedPrivateHosts);
+    const headers: Record<string, string> = t.authMode === 'bearer' ? { Authorization: `Bearer ${t.apiKey}` } : {};
+    const base = endpoint.url.pathname.replace(/\/$/, '');
+    const reachable = 'Endpoint reachable, but it lists no models in the standard form. Type the model ids yourself.';
+    try {
+      const response = await this.send(endpoint, new URL(`${endpoint.url.origin}${base}/models`), { headers });
+      if (response.status === 401 || response.status === 403) return { ok: false, message: 'Rejected — invalid key', probe: 'auth' };
+      if (response.status >= 500) return { ok: false, message: `Endpoint responded ${response.status}`, probe: 'reachability' };
+      const discoveredModels = response.ok ? discoveredIdsOf(await readJson(response)) : undefined;
+      if (!discoveredModels) return { ok: true, message: reachable, probe: 'reachability' };
+
+      const discoveredCapabilities = await this.engineDetails(endpoint, `${endpoint.url.origin}${base.replace(/\/v1$/, '')}`, discoveredModels, headers);
+      return {
+        ok: true,
+        message: t.authMode === 'bearer' ? 'Connected — key accepted' : 'Connected — no authentication used',
+        probe: t.authMode === 'bearer' ? 'auth' : 'reachability',
+        discoveredModels,
+        ...(discoveredCapabilities ? { discoveredCapabilities } : {}),
+      };
+    } catch (error) {
+      return { ok: false, message: `Could not reach endpoint: ${this.errorMessage(error)}`, probe: 'reachability' };
+    }
+  }
+
+  /**
+   * What the two common engines report beyond `/models`. Best effort: any failure means no extras,
+   * never a failed probe. Both calls read metadata only and load nothing.
+   */
+  private async engineDetails(
+    endpoint: ProbeEndpoint,
+    root: string,
+    ids: string[],
+    headers: Record<string, string>,
+  ): Promise<Record<string, DiscoveredModelCapabilities> | undefined> {
+    const lmStudio = await this.lmStudioDetails(endpoint, root, ids, headers).catch(() => null);
+    if (lmStudio) return lmStudio;
+    return (await this.ollamaDetails(endpoint, root, ids, headers).catch(() => null)) ?? undefined;
+  }
+
+  private async lmStudioDetails(
+    endpoint: ProbeEndpoint,
+    root: string,
+    ids: string[],
+    headers: Record<string, string>,
+  ): Promise<Record<string, DiscoveredModelCapabilities> | null> {
+    const response = await this.send(endpoint, new URL(`${root}/api/v0/models`), { headers });
+    if (!response.ok) return null;
+    const data = ((await readJson(response)) as { data?: unknown } | null)?.data;
+    if (!Array.isArray(data)) return null;
+    const known = new Set(ids);
+    const out: Record<string, DiscoveredModelCapabilities> = {};
+    for (const entry of data as Array<{ id?: unknown; max_context_length?: unknown; type?: unknown }>) {
+      if (typeof entry?.id !== 'string' || !known.has(entry.id)) continue;
+      const detail = lmStudioDetail(entry);
+      if (detail) out[entry.id] = detail;
+    }
+    return Object.keys(out).length > 0 ? out : null;
+  }
+
+  /** The first id decides: an endpoint that does not answer `/api/show` for it is not asked again. */
+  private async ollamaDetails(
+    endpoint: ProbeEndpoint,
+    root: string,
+    ids: string[],
+    headers: Record<string, string>,
+  ): Promise<Record<string, DiscoveredModelCapabilities> | null> {
+    const show = async (id: string): Promise<DiscoveredModelCapabilities | null> => {
+      const response = await this.send(endpoint, new URL(`${root}/api/show`), {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: id }),
+      });
+      return response.ok ? ollamaDetail(await readJson(response)) : null;
+    };
+    const [first, ...rest] = ids.slice(0, MAX_ENGINE_DETAIL_LOOKUPS);
+    const firstDetail = await show(first!);
+    if (!firstDetail) return null;
+    const out: Record<string, DiscoveredModelCapabilities> = { [first!]: firstDetail };
+    const details = await Promise.all(rest.map((id) => show(id).catch(() => null)));
+    rest.forEach((id, index) => {
+      const detail = details[index];
+      if (detail) out[id] = detail;
+    });
+    return out;
+  }
+
   /** `HEAD` the endpoint — answers "is it there", never "is the key valid". */
   private async probeReachability(
     t: ProbeTarget,
@@ -486,7 +624,7 @@ export class ProviderConnectionProbe {
    * may connect to. The SYSTEM tenant's self-host endpoints ARE in-cluster, so for SYSTEM the
    * guard relaxes to "a valid http(s) URL" — a super admin probing platform infrastructure.
    */
-  private async assertProbeUrl(raw: string, fieldLabel: string, tenantId: string): Promise<ProbeEndpoint> {
+  private async assertProbeUrl(raw: string, fieldLabel: string, tenantId: string, allowedPrivateHosts?: readonly string[]): Promise<ProbeEndpoint> {
     let url: URL;
     try {
       url = new URL(raw);
@@ -497,7 +635,7 @@ export class ProviderConnectionProbe {
       if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new BadRequestException(`${fieldLabel} must use http or https`);
       return { url, addresses: null };
     }
-    const decision = await evaluateEgress(raw, null, resolveHostAddresses, { mode: 'public_only' });
+    const decision = await evaluateEgress(raw, null, resolveHostAddresses, { mode: 'public_only', allowedPrivateHosts });
     if (!decision.allowed) throw new BadRequestException(`${fieldLabel} is not permitted. ${decision.detail}`);
     return { url, addresses: decision.pinned ?? [] };
   }
