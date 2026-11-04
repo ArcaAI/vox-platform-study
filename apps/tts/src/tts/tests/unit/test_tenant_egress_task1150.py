@@ -152,6 +152,7 @@ class TestAzureTenantRegion:
             "-eastus",
             "EASTUS#",
             "",
+            "eastus\n",
         ],
     )
     def test_a_region_that_could_steer_the_host_is_refused_on_a_tenant_row(self, region):

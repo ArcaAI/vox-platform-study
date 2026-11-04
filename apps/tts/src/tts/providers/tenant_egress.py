@@ -43,4 +43,4 @@ def is_tenant_funded(candidate: Any) -> bool:
 
 def region_is_a_dns_label(region: str) -> bool:
     """Whether ``region`` is a single DNS label (``eastus``, ``centralindia``)."""
-    return bool(_REGION_LABEL.match(region))
+    return bool(_REGION_LABEL.fullmatch(region))

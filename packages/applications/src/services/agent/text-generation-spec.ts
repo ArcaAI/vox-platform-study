@@ -89,6 +89,11 @@ export interface ResolvedTextFallback {
    * OMITTED when the settings could not be read: the runtime then keeps its own behaviour.
    */
   retry?: InferenceRetryPolicy;
+  /**
+   * TASK-1150 — the resolved primary, for the worker lanes that otherwise know only the snapshotted
+   * provider and model. Its override is what sends the call to the row the agent bound.
+   */
+  primary?: ResolvedTextCandidate;
 }
 
 export interface ResolvedTextGenerationSpec {

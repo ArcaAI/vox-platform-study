@@ -202,9 +202,12 @@ describe('resolveTextFallbackChain — the worker lane gets the whole resolved c
     expect(chain?.chain.map((c) => c.agent.slug)).toEqual(['platform-summarization']);
   });
 
-  it('returns null when there is nothing to switch to (the primary IS the platform default)', async () => {
-    textAgents.resolve.mockResolvedValue(spec({ chain: [] }));
-    await expect(makeService().resolveTextFallbackChain(TENANT)).resolves.toBeNull();
+  it('still carries the resolved primary when there is nothing to switch to (TASK-1150): its connection, not the provider default, serves the worker', async () => {
+    const resolved = spec({ chain: [] });
+    textAgents.resolve.mockResolvedValue(resolved);
+    const block = await makeService().resolveTextFallbackChain(TENANT);
+    expect(block?.chain).toEqual([]);
+    expect(block?.primary).toEqual(resolved.primary);
   });
 
   it('is fail-OPEN: an un-wired resolver or a faulting lookup yields null, never a throw (the run keeps the primary)', async () => {

@@ -858,7 +858,7 @@ export class HarnessPolicyService {
     if (!tid || !this.textAgents) return null;
     try {
       const spec = await this.textAgents.resolve({ tenantId: tid, departmentId: departmentId ?? null });
-      return spec.fallback.chain.length > 0 ? spec.fallback : null;
+      return { ...spec.fallback, primary: spec.primary };
     } catch (error) {
       this.logger.warn({
         message: 'Text fallback chain resolution failed for the worker policy read — the run keeps the primary alone',
