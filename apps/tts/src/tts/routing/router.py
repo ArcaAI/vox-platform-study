@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import time
+from collections import OrderedDict
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing
 from dataclasses import replace
@@ -61,6 +62,12 @@ from tts.spec import (
 
 CB_FAILURE_THRESHOLD = 5
 CB_RECOVERY_TIMEOUT_S = 30.0
+
+#: Tenant-endpoint engines (TASK-1150) kept per process, least recently used out first. A resource
+#: bound, not a tuning knob: one engine per tenant CONNECTION would otherwise grow with every
+#: endpoint a tenant ever registered. An evicted engine is just rebuilt from the next request's
+#: spec; it holds no weights and no client, so dropping it releases nothing that matters.
+TENANT_ENGINE_CACHE_MAX = 256
 
 
 class AllProvidersUnavailableError(RuntimeError):
@@ -170,6 +177,24 @@ def _engine_cache_key(candidate: ResolvedTtsCandidate, override: dict[str, str])
     return hashlib.sha256("|".join(part or "" for part in parts).encode("utf-8")).hexdigest()
 
 
+def _tenant_engine_key(candidate: ResolvedTtsCandidate, override: dict[str, str]) -> str:
+    """Identity of a TENANT-ENDPOINT engine: the CONNECTION, never just what it points at.
+
+    Everything ``_engine_cache_key`` hashes, plus the tenant that owns the model, the connection
+    that served it and the guard's allow-list. Two tenants who register the same URL, key and model
+    still get two engines, so no state is ever shared between them.
+    """
+    connection = candidate.connection
+    parts = [
+        _engine_cache_key(candidate, override),
+        candidate.model.tenant_id,
+        (connection.connection_id or "") if connection else "",
+        candidate.connection_key or "",
+        override.get("egress_allowed_private_hosts", ""),
+    ]
+    return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
+
+
 #: Adapter classes discovered by engine name. Built lazily and ONCE (provider imports are heavy:
 #: native SDKs and ML stacks).
 _SPEC_ADAPTERS: dict[str, type] | None = None
@@ -216,6 +241,16 @@ def _spec_adapters() -> dict[str, type]:
     return found
 
 
+def _is_tenant_endpoint(engine_name: str) -> bool:
+    """Whether the adapter registered under ``engine_name`` serves a tenant's own endpoint.
+
+    Asks the adapter's declared posture rather than matching a name, so the next tenant-endpoint
+    adapter gets per-connection caching and breakers from its own declaration.
+    """
+    adapter = _spec_adapters().get(engine_name)
+    return getattr(adapter, "credential_posture", None) is CredentialPosture.TENANT_ENDPOINT
+
+
 def _build_spec_engine(
     settings: Settings,
     candidate: ResolvedTtsCandidate,
@@ -254,6 +289,7 @@ class TTSRouter:
         *,
         cb_threshold: int = CB_FAILURE_THRESHOLD,
         cb_recovery_s: float = CB_RECOVERY_TIMEOUT_S,
+        tenant_engine_cache_max: int = TENANT_ENGINE_CACHE_MAX,
     ) -> None:
         self._registry = registry
         self._settings = settings
@@ -263,6 +299,11 @@ class TTSRouter:
         # Request-scoped engines built from a resolved candidate, cached by what they load and
         # authenticate to (`_engine_cache_key`).
         self._spec_engines: dict[str, TTSEngine] = {}
+        # TASK-1150 — engines for a tenant's OWN endpoint, keyed by connection (`_tenant_engine_key`)
+        # and BOUNDED. Kept apart from `_spec_engines` on purpose: that map is the residency
+        # agent's view of resident local models, and an endpoint client holds nothing resident.
+        self._tenant_engines: OrderedDict[str, TTSEngine] = OrderedDict()
+        self._tenant_engine_cache_max = max(1, tenant_engine_cache_max)
 
     def spec_engines(self) -> list[TTSEngine]:
         """The request-scoped engines built so far (TASK-1055: the residency agent's view)."""
@@ -316,6 +357,21 @@ class TTSRouter:
             self._breakers[name] = CircuitBreaker(self._cb_threshold, self._cb_recovery_s)
         return self._breakers[name]
 
+    def _breaker_name(self, candidate: ResolvedTtsCandidate) -> str:
+        """What the circuit breaker is keyed by for this candidate.
+
+        The engine name for every engine the platform runs, as it has always been. A TENANT
+        endpoint shares one engine NAME across every tenant, so keying by name would let one
+        tenant's dead server open the breaker for all of them; it is keyed by the connection
+        instead (the row id, else tenant + connection key). Metric labels stay the engine name.
+        """
+        name = candidate.engine or ""
+        if not _is_tenant_endpoint(name):
+            return name
+        connection = candidate.connection
+        connection_id = connection.connection_id if connection else None
+        return f"{name}|{connection_id or candidate.model.tenant_id + '|' + (candidate.connection_key or '')}"
+
     def candidates(
         self, spec: ResolvedTtsSpec, *, voice_id: str | None = None
     ) -> list[ResolvedTtsCandidate]:
@@ -330,7 +386,7 @@ class TTSRouter:
         return [
             c
             for c in candidate_chain(spec, voice_id=voice_id)
-            if not self.breaker(c.engine or "").is_open()
+            if not self.breaker(self._breaker_name(c)).is_open()
         ]
 
     def _engine_for(
@@ -352,6 +408,8 @@ class TTSRouter:
         """
         name = candidate.engine or ""
         override = override_for(candidate, provider_overrides)
+        if _is_tenant_endpoint(name):
+            return self._tenant_engine_for(candidate, override)
         key = _engine_cache_key(candidate, override)
         engine = self._spec_engines.get(key)
         if engine is None:
@@ -370,6 +428,27 @@ class TTSRouter:
         # Azure with an empty subscription key would be handed a session and fail on the first
         # sentence instead of being walked past before `ready`.
         return engine if getattr(engine, "is_configured", True) else None
+
+    def _tenant_engine_for(
+        self, candidate: ResolvedTtsCandidate, override: dict[str, str]
+    ) -> TTSEngine | None:
+        """The engine for a tenant's own endpoint: per CONNECTION, bounded, never boot-registered.
+
+        There is no registry fallback (a boot-registered instance of this adapter would be one
+        shared client for every tenant), so a candidate the adapter refuses is simply unservable.
+        """
+        key = _tenant_engine_key(candidate, override)
+        engine = self._tenant_engines.get(key)
+        if engine is not None:
+            self._tenant_engines.move_to_end(key)
+            return engine
+        engine = _build_spec_engine(self._settings, candidate, override)
+        if engine is None:
+            return None
+        self._tenant_engines[key] = engine
+        while len(self._tenant_engines) > self._tenant_engine_cache_max:
+            self._tenant_engines.popitem(last=False)
+        return engine
 
     def _request_for(
         self,
@@ -446,7 +525,7 @@ class TTSRouter:
                 # engine's reliability.
                 failed_from = failed_from or name
                 continue
-            breaker = self.breaker(name)
+            breaker = self.breaker(self._breaker_name(candidate))
             emitted = False
             audio_bytes = 0
             started = time.perf_counter()
@@ -660,7 +739,7 @@ class _ChainSynthesizer:
         failed_from: str | None = None
         for candidate in self._candidates:
             name = candidate.engine or ""
-            if r.breaker(name).is_open():
+            if r.breaker(r._breaker_name(candidate)).is_open():
                 continue
             if failed_from is not None:
                 TTS_FAILOVER.labels(from_provider=failed_from, to_provider=name).inc()
@@ -668,7 +747,7 @@ class _ChainSynthesizer:
             engine = r._engine_for(candidate, self._overrides)
             if engine is None:
                 continue
-            breaker = r.breaker(name)
+            breaker = r.breaker(r._breaker_name(candidate))
             req = self._req(candidate, sentence)
             emitted = False
             started = time.perf_counter()

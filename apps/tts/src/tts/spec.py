@@ -108,8 +108,16 @@ class TtsVoiceBinding(_Wire):
         return self.provider_voice or self.id
 
 
+TtsAudioFormat = Literal["pcm", "wav", "mp3"]
+
+
 class TtsSpecModel(_Wire):
     """One resolved registry row — the fields the engines consume."""
+
+    #: ``audioFormats`` is OMIT-WHEN-ABSENT (TASK-1150 C-3): only a tenant OpenAI-compatible model
+    #: declares it (``_metadata.capabilities.audioFormats``), and a gateway that predates the field
+    #: sends no key — which must stay valid against this ``extra='forbid'`` model, and round-trip.
+    OPTIONAL_FIELDS: ClassVar[frozenset[str]] = frozenset({"audio_formats"})
 
     role: TtsSpecModelRole
     slug: str
@@ -126,6 +134,9 @@ class TtsSpecModel(_Wire):
     #: Auxiliary loader paths beside the weights (today: ``descEncoderPath``).
     artifacts: dict[str, str]
     voices: list[TtsVoiceBinding]
+    #: The encodings the model's server can produce, as the tenant declared them. ``None`` ⇒ it
+    #: declared nothing, and the adapter requests what the caller asked for.
+    audio_formats: list[TtsAudioFormat] | None = None
 
     def voice(self, voice_id: str | None) -> TtsVoiceBinding | None:
         """The binding for ``voice_id``, or ``None`` when this model cannot speak it."""

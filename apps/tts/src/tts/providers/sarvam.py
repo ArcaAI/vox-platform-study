@@ -22,6 +22,8 @@ from collections.abc import AsyncGenerator
 from typing import Any
 
 import httpx
+from hope_runtime_models.egress import EgressBlocked, default_resolver
+from hope_runtime_models.egress_transport import make_guarded_transport
 from pydantic import SecretStr
 
 from tts.core.config import SarvamConfig
@@ -32,12 +34,16 @@ from tts.providers.base import (
     CredentialPosture,
     SynthesisRequest,
 )
+from tts.providers.tenant_egress import is_tenant_funded, private_hosts_from
 
 logger = get_logger(__name__)
 
 _CODEC = {AudioFormat.PCM: "linear16", AudioFormat.WAV: "wav", AudioFormat.MP3: "mp3"}
 _LOCALE = {"ml": "ml-IN", "en": "en-IN"}
 _CHUNK_BYTES = 8192
+
+#: Resolver the tenant-row guard uses. A module attribute so a test can stand in for DNS.
+_egress_resolver = default_resolver
 
 
 class SarvamSynthesisError(RuntimeError):
@@ -82,15 +88,38 @@ class SarvamProvider:
         timeout_s = connection.timeout_s if connection else None
         if timeout_s:
             update["timeout_s"] = timeout_s
-        return cls(settings.sarvam.model_copy(update=update))
+        # TASK-1150 C-4 — a TENANT row's address is the tenant's to choose, so it is reached only
+        # through the egress guard (public-only, widened by the tenant's allow-list, no redirects).
+        # A platform row is the vendor's own host and is left exactly as it was.
+        guard = private_hosts_from(override) if is_tenant_funded(candidate) else None
+        return cls(settings.sarvam.model_copy(update=update), allowed_private_hosts=guard)
 
-    def __init__(self, config: SarvamConfig, *, client: httpx.AsyncClient | None = None) -> None:
+    def __init__(
+        self,
+        config: SarvamConfig,
+        *,
+        client: httpx.AsyncClient | None = None,
+        allowed_private_hosts: list[str] | None = None,
+    ) -> None:
         self._config = config
         self._client = client  # injectable for tests
+        # `None` ⇒ unguarded (a platform row); a list ⇒ guarded, widened by exactly those hosts.
+        self._guard_hosts = allowed_private_hosts
         # A keyless instance (empty platform config) is NOT usable — the
         # router excludes it from candidates. A per-tenant override builds its own
         # keyed instance via the router's `_build_override_engine`.
         self.is_configured = bool(config.api_key.get_secret_value())
+
+    def _new_client(self) -> httpx.AsyncClient:
+        """A one-call client: guarded for a tenant row, the vendor default for a platform row."""
+        if self._guard_hosts is None:
+            return httpx.AsyncClient(timeout=self._config.timeout_s)
+        # One client per call, closed by the caller: a guarded transport pools per hostname, so a
+        # long-lived one would be shared by whatever tenants' endpoints reached this engine.
+        transport = make_guarded_transport("httpx", self._guard_hosts, _egress_resolver)
+        return httpx.AsyncClient(
+            transport=transport, timeout=self._config.timeout_s, follow_redirects=False
+        )
 
     def _target_language(self, locale: str) -> str:
         return _LOCALE.get(locale.split("-")[0], "en-IN")
@@ -122,11 +151,19 @@ class SarvamProvider:
         }
         url = f"{self._config.base_url.rstrip('/')}/text-to-speech"
 
-        client = self._client or httpx.AsyncClient(timeout=self._config.timeout_s)
+        client = self._client or self._new_client()
         owns = self._client is None
         try:
             try:
                 resp = await client.post(url, json=payload, headers=headers)
+            except EgressBlocked as exc:
+                # The host and the reason, never the URL (it can carry a token in its query).
+                logger.warning(
+                    "tts.egress.blocked", provider=self.name, host=exc.host, reason=exc.reason
+                )
+                raise SarvamSynthesisError(
+                    f"sarvam egress refused for host {exc.host!r} ({exc.reason})"
+                ) from None
             except httpx.HTTPError as exc:
                 raise SarvamSynthesisError(f"sarvam request failed: {exc}") from exc
             if resp.status_code >= 400:

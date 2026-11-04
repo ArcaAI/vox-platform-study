@@ -90,7 +90,18 @@ export interface TtsSpecModel {
   tenantId: string;
   artifacts: Record<string, string>;
   voices: TtsVoiceBinding[];
+  /**
+   * TASK-1150 C-3 — the encodings the model's server can produce, from
+   * `AiModel._metadata.capabilities.audioFormats`. Only a tenant OpenAI-compatible model declares
+   * it. OMIT-WHEN-ABSENT, matching `tts.spec.TtsSpecModel.OPTIONAL_FIELDS`: the Python mirror is
+   * `extra='forbid'`, so a producer that has nothing to say sends no key, and either half may
+   * deploy first. Absent ⇒ `apps/tts` requests the format the caller asked for.
+   */
+  audioFormats?: TtsAudioFormat[];
 }
+
+/** An output encoding a tenant OpenAI-compatible TTS server can be asked for (`response_format`). */
+export type TtsAudioFormat = 'pcm' | 'wav' | 'mp3';
 
 /**
  * The agent's `parameters` block, normalised. `null` means "the agent said
