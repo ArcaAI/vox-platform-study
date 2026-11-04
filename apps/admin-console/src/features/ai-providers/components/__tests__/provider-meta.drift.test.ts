@@ -33,7 +33,10 @@ import {
   BUILT_IN_PROVIDERS_BY_SERVICE,
   BUILT_IN_PROVIDER_ENTRIES,
   MODEL_REGISTRY_CARDS,
+  PLATFORM_BUILT_IN_LABELS,
   PROVIDERS_BY_SERVICE,
+  TENANT_SELF_HOST_META,
+  TENANT_SELF_HOST_SERVICES,
   classOf,
   cloudProvidersFor,
 } from '../provider-meta';
@@ -219,5 +222,49 @@ describe('the platform-managed cards mirror the gateway platform planes (TASK-93
   it('keeps the platform planes out of the cloud lists entirely', () => {
     expect(cloudProvidersFor('model-registry')).toHaveLength(0);
     expect(cloudProvidersFor('rerank')).toHaveLength(0);
+  });
+});
+
+/**
+ * TASK-1150 — the tenant's OWN OpenAI-compatible service, the third thing a tenant may hold.
+ *
+ * `TENANT_SELF_HOST_PROVIDERS` and `ENGINE_SERVED_PROVIDERS` / `PLATFORM_SELF_HOST_PROVIDERS` are
+ * mirrored by hand, verbatim. It must stay OUT of the cloud list (it is no vendor account, and
+ * `cloudProvidersFor` is pinned to `CLOUD_BYO_PROVIDERS` above), and every platform built-in a
+ * tenant is told about needs a label, or the read-only list would show a raw provider id.
+ */
+const GATEWAY_TENANT_SELF_HOST: Record<string, readonly string[]> = {
+  llm: ['openai-compatible'],
+  stt: ['openai-compatible'],
+  tts: ['openai-compatible'],
+};
+
+/** The built-ins a tenant is shown for llm, stt and tts (`isTenantVisibleBuiltIn`). */
+const GATEWAY_TENANT_VISIBLE_BUILT_INS: Record<string, readonly string[]> = {
+  llm: ['lm-studio', 'ollama', 'vllm', 'llama-cpp'],
+  stt: ['vllm'],
+  tts: ['kokoro', 'indic_parler', 'indic_f5'],
+};
+
+describe('the tenant self-host class mirrors the gateway (TASK-1150)', () => {
+  it('offers the endpoint form on exactly the services the gateway lets a tenant self-host', () => {
+    expect([...TENANT_SELF_HOST_SERVICES]).toEqual(Object.keys(GATEWAY_TENANT_SELF_HOST));
+    expect(TENANT_SELF_HOST_META.id).toBe('openai-compatible');
+    for (const ids of Object.values(GATEWAY_TENANT_SELF_HOST)) expect(ids).toEqual([TENANT_SELF_HOST_META.id]);
+  });
+
+  it('classes it tenant-self-host and keeps it out of every cloud and platform list', () => {
+    expect(classOf(TENANT_SELF_HOST_META)).toBe('tenant-self-host');
+    for (const service of Object.keys(PROVIDERS_BY_SERVICE)) {
+      expect(cloudProvidersFor(service as keyof typeof PROVIDERS_BY_SERVICE).map((p) => p.id)).not.toContain('openai-compatible');
+    }
+    expect(BUILT_IN_PROVIDER_ENTRIES.map((e) => e.meta.id)).not.toContain('openai-compatible');
+  });
+
+  it('labels every platform built-in a tenant is shown, and no other', () => {
+    for (const [service, ids] of Object.entries(GATEWAY_TENANT_VISIBLE_BUILT_INS)) {
+      const labelled = Object.keys(PLATFORM_BUILT_IN_LABELS[service as keyof typeof PLATFORM_BUILT_IN_LABELS] ?? {});
+      expect(labelled.sort(), `${service} built-ins are not all labelled`).toEqual([...ids].sort());
+    }
   });
 });

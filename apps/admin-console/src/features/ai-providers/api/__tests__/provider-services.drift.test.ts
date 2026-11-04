@@ -21,6 +21,7 @@
 import { describe, expect, it } from 'vitest';
 import adminSpec from '@/server/api-docs/openapi.admin.json';
 import { PROVIDER_SERVICES, isProviderService } from '../services';
+import { CLOUD_BYO_PROVIDERS, TENANT_SELF_HOST_PROVIDERS, isReservedConnectionSlug } from '../types';
 
 const SERVICE_ROUTE = '/api/v1/admin/providers/{service}';
 
@@ -68,5 +69,21 @@ describe('PROVIDER_SERVICES is derived from the gateway contract', () => {
     expect(isProviderService('vector')).toBe(true);
     expect(isProviderService('nlp')).toBe(false);
     expect(isProviderService('')).toBe(false);
+  });
+});
+
+describe('the tenant provider lists (TASK-1150)', () => {
+  it('lets a tenant self-host exactly llm, stt and tts, and every one is a real capability', () => {
+    expect(Object.keys(TENANT_SELF_HOST_PROVIDERS)).toEqual(['llm', 'stt', 'tts']);
+    for (const service of Object.keys(TENANT_SELF_HOST_PROVIDERS)) expect(isProviderService(service)).toBe(true);
+    for (const ids of Object.values(TENANT_SELF_HOST_PROVIDERS)) expect(ids).toEqual(['openai-compatible']);
+  });
+
+  it('keeps openai-compatible out of the cloud vendor lists, which the entitlement gate reads', () => {
+    for (const ids of Object.values(CLOUD_BYO_PROVIDERS)) expect(ids).not.toContain('openai-compatible');
+  });
+
+  it('refuses it as a connection name: that name belongs to the provider’s own default connection', () => {
+    expect(isReservedConnectionSlug('openai-compatible')).toBe(true);
   });
 });

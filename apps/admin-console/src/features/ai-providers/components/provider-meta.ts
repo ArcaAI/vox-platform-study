@@ -26,8 +26,10 @@ export interface ProviderField {
  *   `engine-served` an inference engine the platform RUNS. Platform tier only.
  *   `built-in`      the platform's weight-fetch plane (`model-registry`).
  *                   Platform tier only.
+ *   `tenant-self-host` a tenant's own OpenAI-compatible service (TASK-1150). Tenant tier
+ *                   only; it is no vendor account, so it is never in `cloudProvidersFor`.
  */
-export type ProviderCardClass = 'cloud-byo' | 'engine-served' | 'built-in';
+export type ProviderCardClass = 'cloud-byo' | 'engine-served' | 'built-in' | 'tenant-self-host';
 
 export interface ProviderMeta {
   id: string;
@@ -404,3 +406,32 @@ export const BUILT_IN_PROVIDER_ENTRIES: readonly { service: ProviderService; met
 
 /** The built-in weight-fetch plane (`model-registry`), platform tier only. */
 export const MODEL_REGISTRY_CARDS: readonly ProviderMeta[] = MODEL_REGISTRY_PROVIDERS;
+
+/**
+ * TASK-1150 — a tenant's OWN OpenAI-compatible endpoint. Mirrors `TENANT_SELF_HOST_PROVIDERS`
+ * (llm, stt, tts). One connection per service per endpoint; the endpoint form writes the same slug
+ * under every service the admin ticks. Kept out of `PROVIDERS_BY_SERVICE` on purpose: that map is
+ * pinned to the cloud vendors and drives the Cloud tab.
+ */
+export const TENANT_SELF_HOST_META: ProviderMeta = {
+  id: 'openai-compatible',
+  label: 'Custom endpoint',
+  providerClass: 'tenant-self-host',
+  hint: 'A server your organization runs that follows the OpenAI API.',
+  keyLabel: 'Bearer token',
+  keyPlaceholder: 'Token the server expects',
+  fields: [{ name: 'baseUrl', label: 'Base URL', placeholder: 'https://inference.example.org/v1' }],
+};
+
+/** The services a tenant may point a custom endpoint at, in the order the form lists them. */
+export const TENANT_SELF_HOST_SERVICES: readonly ProviderService[] = ['llm', 'stt', 'tts'];
+
+/**
+ * The platform built-ins a TENANT is shown, read-only (AC-35), with the label to show instead of a
+ * raw provider id. Mirrors `isTenantVisibleBuiltIn` on the gateway; the drift test pins both.
+ */
+export const PLATFORM_BUILT_IN_LABELS: Partial<Record<ProviderService, Readonly<Record<string, string>>>> = {
+  llm: { 'lm-studio': 'LM Studio', ollama: 'Ollama', vllm: 'vLLM', 'llama-cpp': 'llama.cpp' },
+  stt: { vllm: 'vLLM (speech-to-text)' },
+  tts: { kokoro: 'Kokoro', indic_parler: 'Indic Parler', indic_f5: 'Indic F5' },
+};

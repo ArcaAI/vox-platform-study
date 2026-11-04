@@ -125,6 +125,8 @@ export const LIBRARY_OPTIONS = [
   'bedrock',
   'anthropic',
   'vertex',
+  // TASK-1150 — a tenant's own OpenAI-compatible service (mirrors AI_MODEL_LIBRARIES).
+  'openai-compatible',
 ] as const;
 
 /** Workloads that execute a row (mirrors AI_MODEL_SERVED_BY). */

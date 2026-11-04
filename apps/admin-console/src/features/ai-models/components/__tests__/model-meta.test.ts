@@ -8,6 +8,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  LIBRARY_OPTIONS,
   MODEL_TASK_TYPE_OPTIONS,
   SERVED_BY_OPTIONS,
   SOURCE_LABELS,
@@ -55,5 +56,11 @@ describe('SERVED_BY_OPTIONS — the vllm serving target (TASK-1021 D-13)', () =>
   it('offers vllm, and no longer the retired asr-vllm name', () => {
     expect(SERVED_BY_OPTIONS).toContain('vllm');
     expect(SERVED_BY_OPTIONS).not.toContain('asr-vllm');
+  });
+});
+
+describe('LIBRARY_OPTIONS — a tenant’s own OpenAI-compatible service (TASK-1150)', () => {
+  it('mirrors AI_MODEL_LIBRARIES, which gained `openai-compatible` for tenant self-hosted model rows', () => {
+    expect(LIBRARY_OPTIONS).toContain('openai-compatible');
   });
 });

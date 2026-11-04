@@ -39,6 +39,28 @@ export const CLOUD_BYO_PROVIDERS: Record<ProviderService, readonly string[]> = {
 };
 
 /**
+ * TASK-1150 — the provider a tenant holds for its OWN OpenAI-compatible service. Mirrors
+ * `TENANT_SELF_HOST_PROVIDERS` in `@arcaai/applications` (OD-1, OD-2). Deliberately a SEPARATE map from
+ * `CLOUD_BYO_PROVIDERS`: it is no vendor account, so none of the vendor-only behaviour (a platform
+ * default to inherit, a disabled row that vetoes) applies to it. Embeddings, rerank, vector and
+ * model-registry are absent: platform-only.
+ */
+export const TENANT_SELF_HOST_PROVIDER_ID = 'openai-compatible';
+
+export const TENANT_SELF_HOST_PROVIDERS: Partial<Record<ProviderService, readonly string[]>> = {
+  llm: [TENANT_SELF_HOST_PROVIDER_ID],
+  stt: [TENANT_SELF_HOST_PROVIDER_ID],
+  tts: [TENANT_SELF_HOST_PROVIDER_ID],
+};
+
+/** `extraJson.authMode` on a self-hosted endpoint: no key, or a bearer token. Absent means `bearer`. */
+export const PROVIDER_AUTH_MODES = ['none', 'bearer'] as const;
+export type ProviderAuthMode = (typeof PROVIDER_AUTH_MODES)[number];
+
+/** The setting a platform admin uses to withdraw self-hosted inference from a tenant (A-1). */
+export const TENANT_SELF_HOSTED_INFERENCE_GATE = 'tenantSelfHostedInference.enabled';
+
+/**
  * TASK-890 §3.7a — one model DECLARED on a connection. The slug is
  * SERVER-generated and stable; the console never invents one.
  */
@@ -48,7 +70,18 @@ export interface ConnectionModel {
   name: string;
   wireModelId: string;
   taskType: string;
-  capabilities: { supportedGenerationParams?: string[]; supportsSsml?: boolean };
+  capabilities: ModelCapabilities;
+}
+
+/** TASK-1150 C-3 — what a declared model can do. Every field is optional; the admin confirms them. */
+export interface ModelCapabilities {
+  supportedGenerationParams?: string[];
+  supportsSsml?: boolean;
+  contextLength?: number;
+  supportsStreaming?: boolean;
+  structuredOutput?: 'none' | 'json_object' | 'json_schema';
+  voices?: string[];
+  audioFormats?: ('pcm' | 'wav' | 'mp3')[];
 }
 
 /** One entry of `PUT admin/providers/:service/:provider/models`. */
@@ -56,6 +89,8 @@ export interface DeclaredConnectionModel {
   wireModelId: string;
   name: string;
   taskType: string;
+  /** TASK-1150 C-3 — omit to leave the model's capabilities as the server holds them. */
+  capabilities?: ModelCapabilities;
   /** Sent ONLY to accept the `suggestedSlug` a 409 offered. */
   slug?: string;
 }
@@ -135,6 +170,7 @@ export function isValidConnectionSlug(value: string): boolean {
  */
 export const RESERVED_CONNECTION_SLUGS: ReadonlySet<string> = new Set<string>([
   ...Object.values(CLOUD_BYO_PROVIDERS).flat(),
+  ...Object.values(TENANT_SELF_HOST_PROVIDERS).flat(),
   'platform-defaults',
 ]);
 
@@ -184,6 +220,11 @@ export interface ProviderConnection {
   updatedAt?: string;
   /** TASK-890 §3.7a — the models declared on this connection (single-row read only). */
   models?: ConnectionModel[];
+  /**
+   * TASK-1150 AC-35 — `platform` on a built-in service a TENANT is shown read-only. Such an entry
+   * has no endpoint, key state, extras or ceilings; do not render controls for it.
+   */
+  managedBy?: 'platform';
 }
 
 /** The slug a row is addressed by — `provider` for every pre-TASK-958 row. */
@@ -194,6 +235,16 @@ export function connectionSlugOf(row: Pick<ProviderConnection, 'slug' | 'provide
 /** Whether a row is its provider's default. Absent = true: a lone row always was. */
 export function connectionIsDefault(row: Pick<ProviderConnection, 'isDefault'>): boolean {
   return row.isDefault ?? true;
+}
+
+/** How a self-hosted endpoint authenticates. Anything but an explicit `none` is `bearer`, as on the gateway. */
+export function authModeOf(row: Pick<ProviderConnection, 'extraJson'>): ProviderAuthMode {
+  return row.extraJson?.authMode === 'none' ? 'none' : 'bearer';
+}
+
+/** Whether a row is a tenant's own OpenAI-compatible endpoint. */
+export function isTenantSelfHostRow(row: Pick<ProviderConnection, 'provider' | 'managedBy'>): boolean {
+  return row.provider === TENANT_SELF_HOST_PROVIDER_ID && row.managedBy === undefined;
 }
 
 /**
@@ -279,6 +330,8 @@ export interface TestProviderConnectionRequest {
   region?: string;
   apiVersion?: string;
   deploymentName?: string;
+  /** TASK-1150 — how the probed self-hosted endpoint authenticates. Omitted: the stored row, else `bearer`. */
+  authMode?: ProviderAuthMode;
 }
 
 export interface TestProviderConnectionResult {
@@ -293,6 +346,8 @@ export interface TestProviderConnectionResult {
    * ABSENT — never `[]` — when the vendor exposes no listing or the probe failed.
    */
   discoveredModels?: string[];
+  /** TASK-1150 — per discovered id, what the engine reported beyond the OpenAI listing. Best effort; prefill only. */
+  discoveredCapabilities?: Record<string, { contextLength?: number; engineCapabilities?: string[] }>;
 }
 
 /**
