@@ -24,6 +24,8 @@
 import type { AiModelAsrCriticalTermFlags, AiModelAsrProfileDecoding, AiModelAsrProfileQuantization } from './asr-model-profile.js';
 import type { ResolvedAgent } from './agent.js';
 
+import type { InferenceRetryPolicy } from './inference-retry.js';
+
 export const RESOLVED_ASR_SPEC_SCHEMA_VERSION = 1 as const;
 export type ResolvedAsrSpecSchemaVersion = typeof RESOLVED_ASR_SPEC_SCHEMA_VERSION;
 
@@ -553,8 +555,13 @@ export interface AsrSpecAgent {
  * a derived key for a model-level fallback) and must differ between a spec and
  * its fallback so an engine switch is observable.
  */
+/** TASK-1150 — which task default a chain entry is. An agent's own fallback names no kind. */
+export type AsrSpecCandidateKind = 'tenant-default' | 'platform-default';
+
 export interface AsrSpecCore {
   runtimeKey: string;
+  /** TASK-1150 AC-28 — OMIT-WHEN-ABSENT: only a task default says so. */
+  candidateKind?: AsrSpecCandidateKind;
   /**
    * TASK-958 D-4 — WHICH `AiProviderConnection` serves this chain's engine, and the
    * key its credential arrives under in `provider_overrides`.
@@ -610,6 +617,11 @@ export interface AsrSpecFallback {
   kind: 'none' | 'agent' | 'model';
   autoSwitch: boolean;
   switchAfterConsecutiveFailures: number;
+  /**
+   * TASK-1150 — how hard each engine is tried. OMIT-WHEN-ABSENT, matching
+   * `stt.pipeline.spec.AsrSpecFallback.OPTIONAL_FIELDS`. Absent ⇒ the runtime keeps its own retries.
+   */
+  retry?: InferenceRetryPolicy;
   /**
    * Every fallback engine, in switch order. Empty for `kind: 'none'`; exactly one entry
    * for `kind: 'agent'` (naming a fallback agent is the explicit choice, and it supersedes

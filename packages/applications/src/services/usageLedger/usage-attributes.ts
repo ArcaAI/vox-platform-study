@@ -92,8 +92,11 @@ export type ComputeDevice = (typeof COMPUTE_DEVICES)[number];
  * `failed` is deliberately a LEG and not a status: a failed attempt produces a
  * real `CPU_SECOND` row with zero tokens, so it is metered usage, not an error
  * record.
+ *
+ * `tenant-default` and `platform-default` (TASK-1150 AC-28) name the task default
+ * that answered, so a bill can say the agent's own models did not serve.
  */
-export const USAGE_LEGS = ['primary', 'fallback', 'failed'] as const;
+export const USAGE_LEGS = ['primary', 'fallback', 'failed', 'tenant-default', 'platform-default'] as const;
 
 export type UsageLeg = (typeof USAGE_LEGS)[number];
 

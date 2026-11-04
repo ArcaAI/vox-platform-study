@@ -1,9 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { SYSTEM_TENANT_ID } from '@arcaai/domains';
 import { QuotaExceededException } from '@arcaai/exceptions';
 import { AiProviderConnectionService } from './ai-provider-connection.service';
 import { PLATFORM_DEFAULT_CAPABILITY } from './assert-provider-available';
-import { ProviderService, isCloudByoProvider, mayTenantHold } from './constants';
+import { ProviderService, isCloudByoProvider, isTenantSelfHostProvider, mayTenantHold } from './constants';
 import { ProviderFunding, ProviderOverride, ResolveConnectionOptions } from './IProviderConnectionService';
 import { ProviderVetoedException } from './provider-vetoed.exception';
 
@@ -51,6 +51,9 @@ export interface ResolvedProviderBinding {
  *     closed, never another tier, never another provider;
  *   - a cloud provider whose SYSTEM tier the entitlement gate suppressed throws
  *     `QuotaExceededException` (403, `featurePlatformDefaultCredential`);
+ *   - TASK-1150 — a tenant's OWN self-hosted endpoint answers `null` while
+ *     `tenantSelfHostedInference.enabled` is off for that tenant, whether the row
+ *     was saved before or after it went off, so the caller's chain walks on;
  *   - `null` = no row at either tier holds a credential. What that means is
  *     the CALLER's decision (a public model hub proceeds unauthenticated; an
  *     LLM agent fails closed).
@@ -62,6 +65,8 @@ export interface ResolvedProviderBinding {
  */
 @Injectable()
 export class ProviderCredentialResolver {
+  private readonly logger = new Logger(ProviderCredentialResolver.name);
+
   constructor(private readonly connections: AiProviderConnectionService) {}
 
   async resolve(
@@ -86,6 +91,13 @@ export class ProviderCredentialResolver {
     const isCloud = isCloudByoProvider(service, provider);
     // TASK-1150 — a cloud vendor is not the only thing a tenant may hold.
     const tenantMayHold = mayTenantHold(service, provider);
+
+    // TASK-1150 7c — the withdrawal reaches saved connections too. A self-hosted endpoint is
+    // tenant-only, so there is no platform row to widen to: `null`, and the chain walks on.
+    if (isTenantSelfHostProvider(service, provider) && !this.connections.isSelfHostedInferenceEnabled(tenantId)) {
+      this.logger.warn({ message: 'Self-hosted connection not used', tenantId, service, provider, reason: 'tenant-self-hosted-inference-off' });
+      return null;
+    }
 
     // TASK-958 D-3 — "the model row names the connection". With an id the
     // cascade is NOT walked: that row serves, or the candidate fails closed and

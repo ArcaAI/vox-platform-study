@@ -124,7 +124,7 @@ const buildService = (responseFormat: unknown, responses: string[]) => {
     // The tenant's agent-resolved pair. A caller's `options.provider` no longer selects the
     // engine (TASK-1012 item 11), and `response_format` — the thing this file repairs — is only
     // forwarded once a provider is known.
-    { resolveTextSelection: vi.fn().mockResolvedValue({ provider: 'lm-studio', model: 'medgemma' }), resolveTextFallbackSelection: vi.fn().mockResolvedValue(null) } as never,
+    { resolveTextSelection: vi.fn().mockResolvedValue({ provider: 'lm-studio', model: 'medgemma' }), resolveTextFallbackWalk: vi.fn().mockResolvedValue({ selections: [] }) } as never,
   );
   return { service, ctx, http };
 };

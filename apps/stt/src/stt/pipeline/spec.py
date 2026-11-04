@@ -42,6 +42,7 @@ from pydantic import (
 from pydantic.alias_generators import to_camel
 
 from ..models.cache import DENOISE_ENGINE_BY_LIBRARY
+from ..models.served_engine import remote_engine_format
 from .dto import (
     AiModelConfig,
     AiModelDownloadStatus,
@@ -628,10 +629,13 @@ class AsrSpecCore(_Wire):
     """One engine chain. ``runtime_key`` replaces ``pipeline_id`` as the runtime identity."""
 
     OPTIONAL_FIELDS: ClassVar[frozenset[str]] = frozenset(
-        {"connection_id", "connection_slug", "connection_key"}
+        {"connection_id", "connection_slug", "connection_key", "candidate_kind"}
     )
 
     runtime_key: str
+    #: TASK-1150 AC-28 — which task default this chain is. Absent on the primary and on the agent's
+    #: own fallback. Attribution only: nothing branches on it.
+    candidate_kind: Literal["tenant-default", "platform-default"] | None = None
     #: TASK-958 — WHICH ``AiProviderConnection`` row serves this chain's engine, and the
     #: key its credential arrives under in ``provider_overrides``.
     #:
@@ -658,6 +662,23 @@ class AsrSpecCore(_Wire):
     instruction: AsrSpecInstruction
 
 
+class AsrSpecRetryLane(_Wire):
+    """TASK-1150 — retries after the first attempt, and how long a call may keep starting attempts."""
+
+    max_retries: int = Field(ge=0)
+    total_budget_ms: int = Field(ge=1)
+
+    def as_tuple(self) -> tuple[int, float]:
+        return self.max_retries, self.total_budget_ms / 1000.0
+
+
+class AsrSpecRetry(_Wire):
+    """TASK-1150 (OD-6) — the batch and the live lane of the `inference.retry.*` settings."""
+
+    batch: AsrSpecRetryLane
+    live: AsrSpecRetryLane
+
+
 class AsrSpecFallback(_Wire):
     """TASK-985 (M-49) — the ORDERED fallback chain, whole.
 
@@ -672,12 +693,16 @@ class AsrSpecFallback(_Wire):
     accepts both encodings, rather than either field directly.
     """
 
+    OPTIONAL_FIELDS: ClassVar[frozenset[str]] = frozenset({"retry"})
+
     kind: Literal["none", "agent", "model"]
     auto_switch: bool
     switch_after_consecutive_failures: int = Field(ge=1)
-    #: Every fallback engine, in switch order. Empty for ``kind == "none"``; exactly one
-    #: entry for ``kind == "agent"`` (naming a fallback agent is the explicit choice and
-    #: SUPERSEDES the model chain rather than extending it). Defaulted rather than required
+    #: TASK-1150 — OMIT-WHEN-ABSENT: a gateway that predates it sends no key.
+    retry: AsrSpecRetry | None = None
+    #: Every fallback engine, in switch order. Empty for ``kind == "none"``. A named fallback
+    #: agent SUPERSEDES the agent's own model chain, and the task defaults follow either
+    #: (TASK-1150). Defaulted rather than required
     #: so a gateway that predates the field still validates.
     chain: list[AsrSpecCore] = Field(default_factory=list)
     #: .. deprecated:: TASK-985
@@ -786,10 +811,15 @@ def to_ai_model_config(
     try:
         model_format = AiModelFormat(model.format)
     except ValueError:
-        raise UnsupportedAsrSpecError(
-            f"Model '{model.slug}' has format '{model.format}', which the STT runtime does "
-            "not execute (a catalogue-only format). The agent must bind an ASR-capable model."
-        ) from None
+        # TASK-1150 — a tenant-declared row is `CLOUD_API`, "no artifact": its library names the
+        # engine, exactly as a catalogue `SARVAM` row with `libraryName = sarvam` already does.
+        served = remote_engine_format(model.library_name)
+        if served is None:
+            raise UnsupportedAsrSpecError(
+                f"Model '{model.slug}' has format '{model.format}', which the STT runtime does "
+                "not execute (a catalogue-only format). The agent must bind an ASR-capable model."
+            ) from None
+        model_format = served
     try:
         task_type = ModelTaskType(model.task_type)
     except ValueError:
@@ -912,7 +942,9 @@ def _endpoint_config(core: AsrSpecCore) -> EndpointConfig:
     return EndpointConfig(**kwargs)  # type: ignore[arg-type]
 
 
-def pipeline_spec_from_resolved(core: AsrSpecCore) -> tuple[PipelineSpec, dict[str, AiModelConfig]]:
+def pipeline_spec_from_resolved(
+    core: AsrSpecCore, retry: AsrSpecRetry | None = None
+) -> tuple[PipelineSpec, dict[str, AiModelConfig]]:
     """Map one engine chain onto ``PipelineSpec`` + the pre-resolved model configs.
 
     Returns the ``PipelineSpec`` the session manager / batch service already
@@ -986,6 +1018,9 @@ def pipeline_spec_from_resolved(core: AsrSpecCore) -> tuple[PipelineSpec, dict[s
         "code_switching": code_switching,
         "streaming_english_gloss": english_gloss,
     }
+    if retry is not None:
+        inference_kwargs["retry_live"] = retry.live.as_tuple()
+        inference_kwargs["retry_batch"] = retry.batch.as_tuple()
     if decoding.beam_size is not None:
         inference_kwargs["beam_size"] = decoding.beam_size
     if decoding.temperature is not None:
@@ -1157,7 +1192,7 @@ def bundle_from_resolved(raw: dict[str, Any] | ResolvedAsrSpec) -> ResolvedSpecB
     # already generic; what was missing was everything after `fallback.spec`.
     chains: list[AsrSpecCore] = [spec, *fallback_chain(spec)]
     for chain in chains:
-        pipeline_spec, configs = pipeline_spec_from_resolved(chain)
+        pipeline_spec, configs = pipeline_spec_from_resolved(chain, spec.fallback.retry)
         pipeline_specs[chain.runtime_key] = pipeline_spec
         model_configs.update(configs)
     return ResolvedSpecBundle(spec=spec, pipeline_specs=pipeline_specs, model_configs=model_configs)

@@ -10,7 +10,13 @@ import type { IAgentAssignmentService as IAgentAssignmentServicePort } from '../
 import { mayTenantHold } from '../ai-provider-connection/constants';
 import { ProviderCredentialResolver } from '../ai-provider-connection/provider-credential-resolver';
 import { ProviderVetoedException } from '../ai-provider-connection/provider-vetoed.exception';
+import { IAiRoutingPolicyService } from '../ai-routing-policy/IAiRoutingPolicyService';
+import type { IAiRoutingPolicyService as IAiRoutingPolicyServicePort } from '../ai-routing-policy/IAiRoutingPolicyService';
+import { EffectiveSettingsService } from '../settings-registry/effective-settings.service';
 import { AgentResolverService } from './agent-resolver.service';
+import { resolveTaskDefaultModels, unmetNeed, withSupportedGenerationParams } from './inference-chain';
+import type { InferenceNeed } from './inference-chain';
+import { readInferenceRetryPolicy } from './inference-policy';
 import {
   RESOLVED_TEXT_SPEC_SCHEMA_VERSION,
   effectiveAutoSwitch,
@@ -54,12 +60,13 @@ export interface ResolveTextSpecInput {
  *  1. explicit `agentSlug` → a PUBLISHED, ACTIVE `TEXT_GENERATION` agent visible to the tenant,
  *     else the `AgentAssignment` cascade `department → tenant → SYSTEM` — both through
  *     TASK-863's `AgentResolverService`, which owns the 404-over-403 posture;
- *  2. the ORDERED fallback chain (owner decision #4 — fallback is a platform HA capability, ON
- *     by default, to the platform default): the agent's `parameters.fallback.agentSlug` when
- *     it names one (kind `fallback-agent`), else the agent's own `AgentModelFallback` chain
- *     (kind `fallback-model`); and ALWAYS the SYSTEM-assigned agent of the same task as the
- *     terminal `platform-default` unless the primary already is it. A fallback that will not
- *     resolve DEGRADES to the next option — resilience configuration never blocks the primary;
+ *  2. the ORDERED fallback chain (owner decision 2026-11-04, TASK-1150 OD-4, OD-14, OD-15): the
+ *     agent's `parameters.fallback.agentSlug` when it names one (kind `fallback-agent`), else the
+ *     agent's own `AgentModelFallback` chain (kind `fallback-model`); then the tenant's elected
+ *     default for `text.generation` (kind `tenant-default`), then the platform's (kind
+ *     `platform-default`). Those two change ONLY model and provider: the tenant's own agent, prompt
+ *     and output schema stay, and no SYSTEM agent is read. A fallback that will not resolve
+ *     DEGRADES to the next option — resilience configuration never blocks the primary;
  *  3. `autoSwitch` is emitted as the EFFECTIVE value, not the raw toggle: fallback is a platform
  *     HA capability, so a tenant may disable it only for a primary it FUNDS (BYO). On a
  *     platform-funded primary the toggle is IGNORED and the chain is always walked. This class
@@ -122,6 +129,10 @@ export class TextAgentResolverService {
     // Optional so positional test construction and a stack without TASK-862's resolver still
     // work: the agent resolver's own `providerOverride` then serves the primary.
     @Optional() private readonly credentials?: ProviderCredentialResolver,
+    // TASK-1150 — tiers 2 and 3. Unwired, the chain stops at the agent's own fallback.
+    @Optional() @Inject(IAiRoutingPolicyService) private readonly routing?: Pick<IAiRoutingPolicyServicePort, 'resolveDefault'>,
+    // TASK-1150 — the `inference.retry.*` settings. Unwired, the spec states no retry policy.
+    @Optional() private readonly effectiveSettings?: EffectiveSettingsService,
   ) {}
 
   /** A restore rewrote this tenant's agents/assignments from another process; drop its cached specs. */
@@ -205,18 +216,13 @@ export class TextAgentResolverService {
       throw new BadRequestException(`Agent '${agent.slug}' is a ${agent.task} agent; a text-generation spec needs TEXT_GENERATION.`);
     }
     const primaryModel = primaryModelOf(agent);
-    const primary = primaryModel ? await this.candidate(agent, primaryModel, 'primary', tenantId) : null;
-    if (!primary) {
-      throw new ConflictException({
-        code: 'TEXT_AGENT_UNRUNNABLE',
-        message: `Agent '${agent.slug}' v${agent.versionNumber} binds no runnable primary model (no provider-native model id); republish it on a registered model.`,
-      });
-    }
+    const selected = primaryModel ? await this.candidate(agent, primaryModel, 'primary', tenantId) : null;
 
     const governance = readAgentFallbackGovernance(agent.compiledConfig.parameters);
     const chain: ResolvedTextCandidate[] = [];
     const push = (candidate: ResolvedTextCandidate | null): void => {
-      if (candidate && !sameCandidate(candidate, primary) && !chain.some((entry) => sameCandidate(entry, candidate))) chain.push(candidate);
+      if (!candidate || (selected && sameCandidate(candidate, selected)) || chain.some((entry) => sameCandidate(entry, candidate))) return;
+      chain.push(candidate);
     };
 
     if (governance.agentSlug && governance.agentSlug !== agent.slug) {
@@ -227,18 +233,54 @@ export class TextAgentResolverService {
       for (const model of fallbackModelsOf(agent)) push(await this.candidate(agent, model, 'fallback-model', tenantId));
     }
 
-    // TASK-890 OD-M — the terminal SYSTEM-assigned candidate is GONE. The chain is the agent's
-    // OWN governance: its `AgentModelFallback` rows, or the `parameters.fallback.agentSlug` it
-    // names, both resolved in the CALLER's tenant. A platform agent still appears here — as the
-    // tenant's own provisioned clone of it — but it is never appended by reading the SYSTEM
-    // tenant's assignment behind the tenant's back. "Fallback" is the tenant's decision (§1.5),
-    // and a tenant that wants the platform default in its chain says so on the agent.
+    // TASK-1150 (owner decision 2026-11-04, OD-4, OD-15, reversing TASK-890 OD-M's "the chain stops
+    // at the agent") — tiers 2 and 3 are read from the task election, for the model only. The agent
+    // here is the caller's own: an agent stays CONTENT, and no SYSTEM agent or prompt is read.
+    // A primary that could not be built has no funding to gate on, so the raw toggle decides.
+    const autoSwitch = selected ? effectiveAutoSwitch(governance.autoSwitch, selected.fundingTier) : governance.autoSwitch;
+    if (autoSwitch) {
+      for (const { kind, model } of await resolveTaskDefaultModels(this.routing, tenantId, 'text.generation', this.logger)) {
+        push(await this.candidate(agent, model, kind, tenantId));
+      }
+    }
 
+    // TASK-1150 7c — a primary whose named connection cannot serve (disabled, keyless, or the
+    // tenant's self-hosted switch is off) is skipped like any other candidate, so the next one
+    // serves. Only an agent with nothing left to run is unrunnable.
+    const primary = selected ?? (autoSwitch ? chain.shift() : undefined);
+    if (!primary) {
+      throw new ConflictException({
+        code: 'TEXT_AGENT_UNRUNNABLE',
+        message: `Agent '${agent.slug}' v${agent.versionNumber} binds no runnable primary model (no provider-native model id); republish it on a registered model.`,
+      });
+    }
+    if (!selected) {
+      this.logger.warn({
+        message: 'Text primary left out of the chain; the next candidate serves',
+        tenantId,
+        agentSlug: agent.slug,
+        modelSlug: primaryModel?.slug,
+        reason: 'primary-connection-unavailable',
+      });
+    }
+
+    const retry = await readInferenceRetryPolicy(this.effectiveSettings, tenantId, this.logger);
     return {
       schemaVersion: RESOLVED_TEXT_SPEC_SCHEMA_VERSION,
       agent,
       primary,
-      fallback: { autoSwitch: effectiveAutoSwitch(governance.autoSwitch, primary.fundingTier), chain },
+      fallback: { autoSwitch: selected ? autoSwitch : effectiveAutoSwitch(governance.autoSwitch, primary.fundingTier), chain, ...(retry ? { retry } : {}) },
+    };
+  }
+
+  /** What this agent asks of any model that serves it. */
+  private needOf(agent: ResolvedAgent): InferenceNeed {
+    const compiled = agent.compiledConfig;
+    const generation = compiled.parameters?.generation;
+    const maxTokens = generation && typeof generation === 'object' ? (generation as Record<string, unknown>).maxTokens : undefined;
+    return {
+      ...(typeof maxTokens === 'number' ? { minContextTokens: maxTokens } : {}),
+      structuredOutput: Boolean(compiled.outputSchema && typeof compiled.outputSchema === 'object'),
     };
   }
 
@@ -262,6 +304,9 @@ export class TextAgentResolverService {
    * id, or a cloud FALLBACK whose credential is vetoed / un-entitled / absent (it could only
    * 503). The PRIMARY is never dropped for a credential reason — a veto propagates, and "no
    * credential anywhere" stays attributable at the text service rather than being hidden here.
+   *
+   * TASK-1150 AC-26 — a fallback that says it cannot do what the agent asks is skipped too, and a
+   * generation parameter it does not list is dropped. The primary was checked at publish.
    */
   private async candidate(
     agent: ResolvedAgent,
@@ -269,9 +314,17 @@ export class TextAgentResolverService {
     kind: TextCandidateKind,
     tenantId: string,
   ): Promise<ResolvedTextCandidate | null> {
+    if (kind !== 'primary') {
+      const reason = unmetNeed(model, this.needOf(agent));
+      if (reason) {
+        this.logger.warn({ message: 'Text candidate skipped: it cannot serve this request', tenantId, agentSlug: agent.slug, modelSlug: model.slug, kind, reason });
+        return null;
+      }
+    }
     const funding = await this.fundingFor(agent, model, kind, tenantId);
     if (!funding) return null;
-    return toTextCandidate(agent, model, kind, funding);
+    const candidate = toTextCandidate(agent, model, kind, funding);
+    return candidate && kind !== 'primary' ? { ...candidate, parameters: withSupportedGenerationParams(candidate.parameters, model) } : candidate;
   }
 
   private async fundingFor(
@@ -281,7 +334,10 @@ export class TextAgentResolverService {
     tenantId: string,
   ): Promise<CandidateFunding | null> {
     const provider = model.provider;
-    const rowFunding: CandidateFunding = { fundingTier: fundingOfAgentRow(agent) };
+    // A task default keeps the tenant's agent but is served by the MODEL's row, so that row decides
+    // who funds it (TASK-1150 OD-7): a SYSTEM self-hosted row is platform spend billed to the tenant.
+    const fundedBy = kind === 'tenant-default' || kind === 'platform-default' ? model : agent;
+    const rowFunding: CandidateFunding = { fundingTier: fundingOfAgentRow(fundedBy) };
     if (!provider || !mayTenantHold('llm', provider)) return rowFunding;
 
     if (!this.credentials) {

@@ -23,7 +23,7 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from time import perf_counter
+from time import monotonic, perf_counter
 from typing import Any, NamedTuple
 
 from hope_obs import redact_id
@@ -153,9 +153,12 @@ from harness.temporal.claim_check import (
 )
 from harness.temporal.interpreter.nodes._text_fallback import (
     ActivityBudget,
+    TextFallbackCandidate,
+    chain_budget_allows,
     chain_candidates,
     read_text_fallback,
     read_text_primary,
+    retry_config_wire,
     wire_provider,
 )
 from harness.temporal.models import (
@@ -607,6 +610,22 @@ MAX_FAILED_ATTEMPT_STEPS = 16 - FAILED_ATTEMPT_OFFSET_BASE
 #: `primary` | `fallback` | `failed`). Only this member is claimed by a failed attempt — which
 #: of the survivors was primary is already answered elsewhere on the step.
 LEG_FAILED = "failed"
+
+
+def _candidate_call_fields(
+    candidate: TextFallbackCandidate | None, retry_config: dict[str, int] | None
+) -> dict[str, Any]:
+    """What a chain candidate adds to its call (TASK-1150): only what there is to say, so a run with
+    no chain and no policy sends what it always sent."""
+    fields: dict[str, Any] = {}
+    if retry_config:
+        fields["retry_config"] = retry_config
+    if candidate is not None:
+        fields["candidate_kind"] = candidate.kind
+        if candidate.provider_override:
+            # Its own connection: a by-name lookup would answer with the tenant's DEFAULT account.
+            fields["provider_override"] = candidate.provider_override
+    return fields
 
 
 def failed_attempt_stats(
@@ -1812,6 +1831,11 @@ async def generate(payload: GenerateInput) -> TextGenerationResult:
         )
         for candidate in chain_candidates(fallback_block)
     )
+    # TASK-1150 — per index, parallel to `attempts`: what each fallback adds to the call. `None` for
+    # the snapshotted primary, which `TextClient` resolves by provider name as it always did.
+    attempt_candidates = [None, *chain_candidates(fallback_block)]
+    retry_config = retry_config_wire(fallback_block)
+    walk_started = monotonic()
     # The whole walk shares ONE activity budget: a candidate started too late times the activity
     # out mid-call and Temporal re-runs it FROM THE PRIMARY, re-billing a generation that already
     # completed. Never start one whose per-call timeout cannot fit in what is left.
@@ -1838,7 +1862,9 @@ async def generate(payload: GenerateInput) -> TextGenerationResult:
         attempt_funding_tier,
         attempt_deployment_kind,
     ) in enumerate(attempts):
-        if index > 0 and not budget.allows_another():
+        if index > 0 and not (
+            budget.allows_another() and chain_budget_allows(fallback_block, started_at=walk_started)
+        ):
             activity.logger.warning(
                 "harness.text_fallback.budget_exhausted",
                 extra={"provider": attempt_provider, "remaining_s": budget.remaining_seconds},
@@ -1880,6 +1906,7 @@ async def generate(payload: GenerateInput) -> TextGenerationResult:
                 top_p=hp.get("top_p"),
                 response_format=payload.response_format,
                 provider_locality=provider_locality(attempt_provider, attempt_deployment_kind),
+                **_candidate_call_fields(attempt_candidates[index], retry_config),
                 # A deterministic key (workflow_run:activity_id, stable across
                 # worker-crash re-delivery) so Text dedups a replayed generate — the durable half
                 # of the fix on top of the in-process retry narrowing. A FALLBACK attempt is a

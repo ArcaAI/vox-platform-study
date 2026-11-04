@@ -4010,6 +4010,8 @@ class SessionManager:
                 window_s=window,
                 language=language if isinstance(language, str) and language else None,
                 prompt=initial_prompt,
+                # A live session stays on the live budget (TASK-1150 OD-6).
+                retry=getattr(inference_config, "retry_live", None),
             )
 
         run_openai_compatible_inference.declines_carry_forward_prompt = True  # type: ignore[attr-defined]

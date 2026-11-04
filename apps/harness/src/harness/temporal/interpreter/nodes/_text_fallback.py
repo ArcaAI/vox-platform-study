@@ -4,7 +4,7 @@
 ``ResolvedAgent``, the agent's fallback governance and the ORDERED chain the gateway already
 resolved (`packages/applications` ``TextAgentResolverService``): the explicit
 ``parameters.fallback.agentSlug`` agent, else the agent's own ``AgentModelFallback`` chain, then
-the SYSTEM-assigned agent as the platform default. Every candidate carries its provider (as
+the tenant's and the platform's task default (TASK-1150, same agent, another model). Every candidate carries its provider (as
 apps/text registers it), its provider-native model id, its resolved instruction and parameters,
 and the funding tier DERIVED from the row that serves it.
 
@@ -34,9 +34,12 @@ __all__ = [
     "TextFallbackBlock",
     "TextFallbackCandidate",
     "candidate_as_resolved_agent",
+    "chain_budget_allows",
     "chain_candidates",
     "read_text_fallback",
     "read_text_primary",
+    "retry_config_wire",
+    "served_leg",
     "wire_provider",
 ]
 
@@ -105,6 +108,46 @@ class TextFallbackBlock(BaseModel):
     #: failure, so a threshold would have no reader. It stays on the ASR block, whose session
     #: manager does count across calls.
     chain: list[TextFallbackCandidate] = Field(default_factory=list)
+    #: TASK-1150 — the `inference.retry.*` settings the gateway read for this tenant, raw. Absent on
+    #: an older gateway: each call then keeps apps/text's own default.
+    retry: dict[str, Any] | None = None
+
+
+def _batch_lane(block: TextFallbackBlock | None) -> dict[str, int] | None:
+    """The durable lane's retry settings, or ``None`` when absent or malformed."""
+    lane = block.retry.get("batch") if block is not None and block.retry else None
+    if not isinstance(lane, dict):
+        return None
+    retries, budget = lane.get("maxRetries"), lane.get("totalBudgetMs")
+    if not isinstance(retries, int) or not isinstance(budget, int):
+        return None
+    return {"max_retries": retries, "total_budget_ms": budget}
+
+
+def retry_config_wire(block: TextFallbackBlock | None) -> dict[str, int] | None:
+    """The ``retry_config`` of one ``/generate`` body. Every harness lane here is batch work."""
+    return _batch_lane(block)
+
+
+def chain_budget_allows(
+    block: TextFallbackBlock | None, *, started_at: float, now: float | None = None
+) -> bool:
+    """Whether a walk may start its next candidate (AC-23). Both clocks are ``time.monotonic()``.
+
+    Beside `ActivityBudget`, not instead of it: that one protects the Temporal activity, this one
+    is the time limit the tenant configured.
+    """
+    lane = _batch_lane(block)
+    if lane is None:
+        return True
+    current = time.monotonic() if now is None else now
+    return (current - started_at) * 1000.0 < lane["total_budget_ms"]
+
+
+def served_leg(kind: str | None) -> dict[str, str]:
+    """The usage ``leg`` of the candidate that SERVED (TASK-1150 AC-28): a task default says which;
+    anything else stays unstamped, as it always was."""
+    return {"leg": kind} if kind in ("tenant-default", "platform-default") else {}
 
 
 def read_text_fallback(raw: Any) -> TextFallbackBlock:

@@ -13,6 +13,12 @@ import { ArgumentInvalidException, QuotaExceededException } from '@arcaai/except
 import type { AsrSessionWarning, ResolvedAgent, ResolvedAgentModel, ResolvedAsrSpec } from '@arcaai/types';
 import { STT_DIARIZATION_DEFAULT_EMBEDDING_MODEL_SETTING_KEY } from '@arcaai/types';
 import { AgentResolverService, ConnectionIdentityLookup, failedBindingKey, providerOverrideKey } from '../../agent/agent-resolver.service';
+import { resolveTaskDefaultModels } from '../../agent/inference-chain';
+import type { TaskDefaultKind, TaskDefaultModel } from '../../agent/inference-chain';
+import { readInferenceRetryPolicy } from '../../agent/inference-policy';
+import { IAiRoutingPolicyService } from '../../ai-routing-policy/IAiRoutingPolicyService';
+import type { IAiRoutingPolicyService as IAiRoutingPolicyServicePort } from '../../ai-routing-policy/IAiRoutingPolicyService';
+import { readAgentFallbackGovernance } from '@arcaai/workflow-contract';
 import { EffectiveSettingsService } from '../../settings-registry/effective-settings.service';
 import { ProviderCredentialResolver } from '../../ai-provider-connection/provider-credential-resolver';
 import {
@@ -37,6 +43,7 @@ import {
   buildResolvedAsrSpec,
   needsPlatformEmbeddingDefault,
   type AsrConnectionBinding,
+  type BuildResolvedAsrSpecInput,
 } from './build-resolved-asr-spec';
 import {
   GoverningWorkflowAsrReader,
@@ -200,6 +207,9 @@ export class AsrAgentResolverService {
     // Optional and TRAILING for the same arity reason; unwired, an agent that needs the platform
     // default simply degrades (`DIARIZATION_MODEL_MISSING`) — never a substituted literal.
     @Optional() private readonly effectiveSettings?: EffectiveSettingsService,
+    // TASK-1150 — tiers 2 and 3. Optional and TRAILING for the same arity reason; unwired, the chain
+    // stops at the agent's own fallback.
+    @Optional() @Inject(IAiRoutingPolicyService) private readonly routing?: Pick<IAiRoutingPolicyServicePort, 'resolveDefault'>,
   ) {}
 
   /**
@@ -245,7 +255,12 @@ export class AsrAgentResolverService {
     // now CARRIES the identity of the connection each chain authenticates as. The two
     // chains' ASR rows come from `asrChainModels`, the same selection `fallbackOf`
     // applies, so the credential and the core it lands on can never disagree.
-    const { providerOverrides, fundingTier, connections } = await this.resolveCredentials(agent, fallbackAgent, tenantId);
+    // TASK-1150 (OD-4, OD-15) — the task defaults change only the engine. The raw toggle decides,
+    // because that is what `apps/stt` reads: with it off the runtime would not switch anyway.
+    const governance = readAgentFallbackGovernance(agent.compiledConfig.parameters);
+    const elected = governance.autoSwitch ? await resolveTaskDefaultModels(this.routing, tenantId, 'stt.transcribe', this.logger) : [];
+    const { providerOverrides, fundingTier, connections, skipFallbackSlugs, taskDefaults } = await this.resolveCredentials(agent, fallbackAgent, tenantId, elected);
+    const retry = await readInferenceRetryPolicy(this.effectiveSettings, tenantId, this.logger);
 
     let spec: ResolvedAsrSpec;
     try {
@@ -253,6 +268,9 @@ export class AsrAgentResolverService {
         agent,
         fallbackAgent,
         connections,
+        skipFallbackSlugs,
+        taskDefaults,
+        retry,
         defaultEmbeddingModel,
         onWarning: (warning) => warnings.push(warning),
         // TASK-934 — a decode profile the row declared but this gateway cannot act on
@@ -580,18 +598,43 @@ export class AsrAgentResolverService {
     agent: ResolvedAgent,
     fallbackAgent: ResolvedAgent | null,
     tenantId: string,
+    elected: readonly TaskDefaultModel[] = [],
   ): Promise<{
     providerOverrides?: SttProviderOverrides;
     fundingTier?: ProviderFunding;
-    connections?: { primary?: AsrConnectionBinding | null; fallback?: AsrConnectionBinding | null };
+    connections?: NonNullable<BuildResolvedAsrSpecInput['connections']>;
+    skipFallbackSlugs?: ReadonlySet<string>;
+    taskDefaults?: NonNullable<BuildResolvedAsrSpecInput['taskDefaults']>;
   }> {
     const chain = asrChainModels(agent, fallbackAgent);
     const overrides: SttProviderOverrides = {};
-    const bindings: { primary?: AsrConnectionBinding | null; fallback?: AsrConnectionBinding | null } = {};
+    const bindings: NonNullable<BuildResolvedAsrSpecInput['connections']> = {};
     const identities = new ConnectionIdentityLookup(this.connections, 'stt', tenantId);
+    const skipFallbackSlugs = new Set<string>();
+    const taskDefaults: NonNullable<BuildResolvedAsrSpecInput['taskDefaults']> = [];
 
-    for (const position of ['primary', 'fallback'] as const) {
-      const model = chain[position];
+    // Every position of the chain (TASK-1150). The primary and the first fallback keep their
+    // fail-closed posture; a later position or a task default that is refused only leaves the chain.
+    const positions: Array<{ model: ResolvedAgentModel | undefined; place: 'primary' | 'fallback' | 'later' | 'tier'; kind?: TaskDefaultKind }> = [
+      { model: chain.primary, place: 'primary' },
+      ...chain.fallbackChain.map((model, index) => ({ model, place: index === 0 ? ('fallback' as const) : ('later' as const) })),
+      ...elected.map(({ model, kind }) => ({ model, place: 'tier' as const, kind })),
+    ];
+    const seenSlugs = new Set<string>();
+    /** Where one position's binding belongs. */
+    const assign = (place: 'primary' | 'fallback' | 'later' | 'tier', model: ResolvedAgentModel, binding: AsrConnectionBinding): void => {
+      if (place === 'primary') bindings.primary = binding;
+      else if (place === 'fallback') bindings.fallback = binding;
+      else if (place === 'later') bindings.fallbackBySlug = { ...bindings.fallbackBySlug, [model.slug]: binding };
+      else if (taskDefaults.length > 0) taskDefaults[taskDefaults.length - 1] = { ...taskDefaults[taskDefaults.length - 1], connection: binding };
+    };
+
+    for (const { model, place, kind } of positions) {
+      if (place === 'tier' && model) {
+        if (seenSlugs.has(model.slug)) continue;
+        taskDefaults.push({ kind: kind as TaskDefaultKind, model });
+      }
+      if (model) seenSlugs.add(model.slug);
       const provider = model?.provider ?? null;
       // TASK-1021 — a platform self-host ENGINE (`vllm`) rides the same plane as a cloud BYO vendor:
       // its SYSTEM connection row carries WHERE the engine lives and how much it may take, which is
@@ -602,11 +645,28 @@ export class AsrAgentResolverService {
       // none and keeps the provider-NAME cascade (the tenant's DEFAULT connection).
       const connectionId = model.sourceConnectionId ?? null;
       const bound = connectionId ? await identities.byId(connectionId) : null;
-      const binding = this.credentials
-        ? await (connectionId
-            ? this.credentials.resolve('stt', provider, tenantId, { connectionId })
-            : this.credentials.resolve('stt', provider, tenantId))
-        : null;
+      let binding: Awaited<ReturnType<ProviderCredentialResolver['resolve']>> = null;
+      try {
+        binding = this.credentials
+          ? await (connectionId
+              ? this.credentials.resolve('stt', provider, tenantId, { connectionId })
+              : this.credentials.resolve('stt', provider, tenantId))
+          : null;
+      } catch (error) {
+        if (place === 'primary' || place === 'fallback' || !(error instanceof ProviderVetoedException || error instanceof QuotaExceededException)) throw error;
+        this.logger.warn({
+          message: 'STT candidate credential refused; candidate left out of the chain',
+          tenantId,
+          agentSlug: agent.slug,
+          modelSlug: model.slug,
+          provider,
+          kind: kind ?? 'fallback-model',
+          reason: error instanceof ProviderVetoedException ? 'vetoed' : 'platform-default-not-entitled',
+        });
+        if (place === 'tier') taskDefaults.pop();
+        else skipFallbackSlugs.add(model.slug);
+        continue;
+      }
       const entry = binding?.override ?? (this.credentials ? null : (this.overrideFromAgents(provider, agent, fallbackAgent) ?? null));
       if (!entry) {
         // TASK-958 F7 — a NAMED connection that answered nothing is disabled, keyless or
@@ -617,11 +677,11 @@ export class AsrAgentResolverService {
         // with the tenant's DEFAULT account, lending a credential to a binding that never
         // named it. The key is always namespaced, so it can never collide with one.
         if (connectionId) {
-          bindings[position] = {
+          assign(place, model, {
             connectionId,
             ...(bound?.slug ? { connectionSlug: bound.slug } : {}),
             connectionKey: failedBindingKey(provider, bound?.slug, connectionId),
-          };
+          });
         }
         continue;
       }
@@ -636,16 +696,21 @@ export class AsrAgentResolverService {
       const rowId = binding?.connectionId ?? (typeof entry.connection_id === 'string' ? entry.connection_id : null);
       // The core carries the fields only when the row actually identified itself; a
       // one-hop override from an agent resolved without TASK-862's plane may not.
-      if (rowId) bindings[position] = { connectionId: rowId, connectionSlug: slug, connectionKey: key };
+      if (rowId) assign(place, model, { connectionId: rowId, connectionSlug: slug, connectionKey: key });
     }
 
-    if (Object.keys(overrides).length === 0) return { ...(bindings.primary || bindings.fallback ? { connections: bindings } : {}) };
+    const carried = {
+      ...(bindings.primary || bindings.fallback || bindings.fallbackBySlug ? { connections: bindings } : {}),
+      ...(skipFallbackSlugs.size > 0 ? { skipFallbackSlugs } : {}),
+      ...(taskDefaults.length > 0 ? { taskDefaults } : {}),
+    };
+    if (Object.keys(overrides).length === 0) return carried;
     const primaryKey = bindings.primary?.connectionKey ?? chain.primary?.provider ?? null;
     const fundingTier = primaryKey ? overrides[primaryKey]?.funding : undefined;
     return {
       providerOverrides: overrides,
       ...(fundingTier ? { fundingTier } : {}),
-      ...(bindings.primary || bindings.fallback ? { connections: bindings } : {}),
+      ...carried,
     };
   }
 

@@ -90,11 +90,9 @@ function buildService(opts: { generation?: Record<string, unknown>; fallbackGene
   const httpService = { axiosRef: { post: vi.fn() } };
   const harnessPolicyService = {
     resolveTextSelection: vi.fn().mockResolvedValue({ provider: 'primary-provider', model: 'primary-model', generation: opts.generation }),
-    resolveTextFallbackSelection: vi
-      .fn()
-      .mockResolvedValue(
-        opts.fallbackGeneration ? { provider: 'fallback-provider', model: 'fallback-model', generation: opts.fallbackGeneration } : null,
-      ),
+    resolveTextFallbackWalk: vi.fn().mockResolvedValue({
+      selections: opts.fallbackGeneration ? [{ provider: 'fallback-provider', model: 'fallback-model', generation: opts.fallbackGeneration }] : [],
+    }),
   };
 
   const service = new SummaryService(

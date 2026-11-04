@@ -58,6 +58,10 @@ const AI_TASK_KIND_BY_SEEDED_TASK_KEY: Record<string, AiTaskKind> = {
   'guardrail.judge.unsafe_content': 'CONTENT_SAFETY',
   'guardrail.judge.clinical_safety': 'CONTENT_SAFETY',
   'guardrail.judge.leakage': 'CONTENT_SAFETY',
+  // TASK-1150 (OD-4) — the task defaults a failed agent model falls to.
+  'text.generation': 'TEXT_GENERATION',
+  'stt.transcribe': 'SPEECH_TO_TEXT',
+  'tts.synthesize': 'TEXT_TO_SPEECH',
 };
 
 export interface TaskDefaultRoutingSeed {
@@ -152,6 +156,17 @@ export const SYSTEM_TASK_DEFAULT_ROUTING: TaskDefaultRoutingSeed[] = [
   },
 ];
 
+/**
+ * TASK-1150 (OD-4) — the three chain task defaults. Not a slug here: the catalogue already says who
+ * the platform default is (`AiModel.isPlatformDefaultFor`), and a second copy of that answer would
+ * drift. The agent still selects its own model; these are what it falls to.
+ */
+export const SYSTEM_TASK_DEFAULT_FROM_CATALOGUE: ReadonlyArray<{ id: string; taskKey: string; taskKind: AiTaskKind }> = [
+  { id: '89000000-0000-0000-0000-000000000020', taskKey: 'text.generation', taskKind: 'TEXT_GENERATION' },
+  { id: '89000000-0000-0000-0000-000000000021', taskKey: 'stt.transcribe', taskKind: 'SPEECH_TO_TEXT' },
+  { id: '89000000-0000-0000-0000-000000000022', taskKey: 'tts.synthesize', taskKind: 'TEXT_TO_SPEECH' },
+];
+
 export const seedAiRoutingPolicy = async (
   client: CorePrismaClient,
 ): Promise<{ success: true; created: number; skipped: number; unresolved: number }> => {
@@ -160,7 +175,11 @@ export const seedAiRoutingPolicy = async (
   let created = 0;
   let skipped = 0;
   let unresolved = 0;
-  for (const row of SYSTEM_TASK_DEFAULT_ROUTING) {
+  const rows = [
+    ...SYSTEM_TASK_DEFAULT_ROUTING,
+    ...SYSTEM_TASK_DEFAULT_FROM_CATALOGUE.map((row) => ({ ...row, tenantId: SYSTEM_TENANT_ID, modelSlug: undefined })),
+  ];
+  for (const row of rows) {
     const elected = await client.aiRoutingPolicy.findFirst({
       where: { tenantId: row.tenantId, taskKey: row.taskKey, isDefault: true, resourceStatus: { not: 'DELETED' } },
     });
@@ -172,11 +191,15 @@ export const seedAiRoutingPolicy = async (
     }
 
     const model = await client.aiModel.findFirst({
-      where: { tenantId: SYSTEM_TENANT_ID, slug: row.modelSlug, resourceStatus: 'ENABLED' },
+      where: {
+        tenantId: SYSTEM_TENANT_ID,
+        resourceStatus: 'ENABLED',
+        ...(row.modelSlug ? { slug: row.modelSlug } : { isPlatformDefaultFor: { has: AI_TASK_KIND_BY_SEEDED_TASK_KEY[row.taskKey] } }),
+      },
       select: { id: true, slug: true },
     });
     if (!model) {
-      console.warn(`  ⚠️  "${row.taskKey}" → ${row.modelSlug}: no ENABLED SYSTEM AiModel carries that slug — NOT seeded (the task fails closed)`);
+      console.warn(`  ⚠️  "${row.taskKey}" → ${row.modelSlug ?? 'isPlatformDefaultFor'}: no ENABLED SYSTEM AiModel answers — NOT seeded (the task fails closed)`);
       unresolved += 1;
       continue;
     }

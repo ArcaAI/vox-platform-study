@@ -18,7 +18,9 @@ vendor.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
+import random
 import time
 from collections import OrderedDict
 from collections.abc import AsyncGenerator, AsyncIterator
@@ -26,6 +28,7 @@ from contextlib import aclosing
 from dataclasses import replace
 
 from tts.core.config import Settings
+from tts.core.logging import get_logger
 from tts.core.metrics import (
     TTS_ACTIVE_STREAMS,
     TTS_FAILOVER,
@@ -57,8 +60,11 @@ from tts.spec import (
     TtsSpecConnection,
     TtsSpecModel,
     TtsSpecParameters,
+    TtsSpecRetryLane,
     candidate_chain,
 )
+
+logger = get_logger(__name__)
 
 CB_FAILURE_THRESHOLD = 5
 CB_RECOVERY_TIMEOUT_S = 30.0
@@ -68,6 +74,43 @@ CB_RECOVERY_TIMEOUT_S = 30.0
 #: endpoint a tenant ever registered. An evicted engine is just rebuilt from the next request's
 #: spec; it holds no weights and no client, so dropping it releases nothing that matters.
 TENANT_ENGINE_CACHE_MAX = 256
+
+#: The first wait between attempts on one engine, doubled per retry, jittered by a tenth.
+RETRY_BACKOFF_BASE_S = 1.0
+
+
+class _RetryBudget:
+    """TASK-1150 (OD-5, OD-6) — one call's retries, and how long it may keep starting attempts.
+
+    Only an error the adapter marks ``transient`` is retried: a rejected request cannot change, and
+    an engine that says nothing keeps the single attempt it always had. ``None`` for a spec with no
+    retry policy. The budget gates STARTING an attempt; it never cancels one in flight.
+    """
+
+    def __init__(self, lane: TtsSpecRetryLane | None) -> None:
+        self._lane = lane
+        self._started = time.monotonic()
+
+    def _fits(self, wait_s: float) -> bool:
+        if self._lane is None:
+            return True
+        return (time.monotonic() - self._started + wait_s) * 1000.0 < self._lane.total_budget_ms
+
+    def allows_next_candidate(self) -> bool:
+        if self._fits(0.0):
+            return True
+        logger.warning("tts.retry_budget_exhausted", budget_ms=self._lane and self._lane.total_budget_ms)
+        return False
+
+    def retry_delay(self, exc: Exception, attempt: int, breaker: CircuitBreaker) -> float | None:
+        """Seconds to wait before attempt ``attempt + 1`` on this engine, or ``None`` to move on."""
+        if self._lane is None or attempt >= self._lane.max_retries:
+            return None
+        if getattr(exc, "transient", False) is not True or breaker.is_open():
+            return None
+        delay = RETRY_BACKOFF_BASE_S * (2**attempt)
+        delay += random.uniform(0.0, delay * 0.1)
+        return delay if self._fits(delay) else None
 
 
 class AllProvidersUnavailableError(RuntimeError):
@@ -508,7 +551,11 @@ class TTSRouter:
 
         last_exc: Exception | None = None
         failed_from: str | None = None
-        for candidate in candidates:
+        retry = spec.fallback.retry
+        budget = _RetryBudget(retry.batch if retry else None)
+        for index, candidate in enumerate(candidates):
+            if index > 0 and not budget.allows_next_candidate():
+                break
             name = candidate.engine or ""
             req = self._request_for(
                 candidate, text=text, voice_id=voice_id, fmt=fmt, speed=speed, request_id=request_id
@@ -526,62 +573,70 @@ class TTSRouter:
                 failed_from = failed_from or name
                 continue
             breaker = self.breaker(self._breaker_name(candidate))
-            emitted = False
-            audio_bytes = 0
-            started = time.perf_counter()
-            TTS_ACTIVE_STREAMS.labels(provider=name).inc()
-            try:
-                source = (
-                    engine.synthesize(req)
-                    if engine.native_streaming
-                    else self._sentence_adapter(engine, req)
-                )
-                # Per-model (= per-provider) running gauge + inference
-                # latency — cross-service {service, model} pair.
-                with track_model_inference(name):
-                    async with aclosing(source) as stream:
-                        async for chunk in stream:
-                            # TASK-959 — time-to-first-audio, stamped on the FIRST chunk only:
-                            # the one synthesis-timing fact a caller draining the stream
-                            # incrementally (raw/SSE) can report before the total is known.
-                            ttfa_ms: float | None = None
-                            if not emitted:
-                                elapsed = time.perf_counter() - started
-                                TTS_TTFA.labels(provider=name, locale=locale).observe(elapsed)
-                                ttfa_ms = elapsed * 1000.0
-                                emitted = True
-                            audio_bytes += len(chunk.data)
-                            # Stamp the winning provider, its connection (usage attribution) and
-                            # its configured device — a caller doesn't know which candidate won
-                            # until the first byte ships.
-                            yield replace(
-                                chunk,
-                                provider=name,
-                                connection_id=_connection_id(candidate),
-                                device=self._device_for(name),
-                                ttfa_ms=ttfa_ms,
-                            )
-                breaker.record_success()
-                gen_s = time.perf_counter() - started
-                self._observe_rtf(name, req, audio_bytes, gen_s)
-                if timing is not None:
-                    timing["synthesis_ms"] = gen_s * 1000.0
-                TTS_REQUESTS.labels(provider=name, locale=locale, status="ok").inc()
-                return
-            except Exception as exc:
-                breaker.record_failure()
-                TTS_PROVIDER_ERRORS.labels(provider=name, type=type(exc).__name__).inc()
-                last_exc = exc
-                if emitted:
-                    # Audio already flowing — never switch providers mid-stream.
-                    TTS_REQUESTS.labels(
-                        provider=name, locale=locale, status="error_midstream"
-                    ).inc()
-                    raise
-                failed_from = name
-                continue
-            finally:
-                TTS_ACTIVE_STREAMS.labels(provider=name).dec()
+            attempt = 0
+            while True:
+                emitted = False
+                audio_bytes = 0
+                started = time.perf_counter()
+                TTS_ACTIVE_STREAMS.labels(provider=name).inc()
+                try:
+                    source = (
+                        engine.synthesize(req)
+                        if engine.native_streaming
+                        else self._sentence_adapter(engine, req)
+                    )
+                    # Per-model (= per-provider) running gauge + inference
+                    # latency — cross-service {service, model} pair.
+                    with track_model_inference(name):
+                        async with aclosing(source) as stream:
+                            async for chunk in stream:
+                                # TASK-959 — time-to-first-audio, stamped on the FIRST chunk only:
+                                # the one synthesis-timing fact a caller draining the stream
+                                # incrementally (raw/SSE) can report before the total is known.
+                                ttfa_ms: float | None = None
+                                if not emitted:
+                                    elapsed = time.perf_counter() - started
+                                    TTS_TTFA.labels(provider=name, locale=locale).observe(elapsed)
+                                    ttfa_ms = elapsed * 1000.0
+                                    emitted = True
+                                audio_bytes += len(chunk.data)
+                                # Stamp the winning provider, its connection (usage attribution) and
+                                # its configured device — a caller doesn't know which candidate won
+                                # until the first byte ships.
+                                yield replace(
+                                    chunk,
+                                    provider=name,
+                                    connection_id=_connection_id(candidate),
+                                    device=self._device_for(name),
+                                    ttfa_ms=ttfa_ms,
+                                )
+                    breaker.record_success()
+                    gen_s = time.perf_counter() - started
+                    self._observe_rtf(name, req, audio_bytes, gen_s)
+                    if timing is not None:
+                        timing["synthesis_ms"] = gen_s * 1000.0
+                    TTS_REQUESTS.labels(provider=name, locale=locale, status="ok").inc()
+                    return
+                except Exception as exc:
+                    breaker.record_failure()
+                    TTS_PROVIDER_ERRORS.labels(provider=name, type=type(exc).__name__).inc()
+                    last_exc = exc
+                    if emitted:
+                        # Audio already flowing — never switch providers mid-stream.
+                        TTS_REQUESTS.labels(
+                            provider=name, locale=locale, status="error_midstream"
+                        ).inc()
+                        raise
+                    delay = budget.retry_delay(exc, attempt, breaker)
+                    if delay is not None:
+                        attempt += 1
+                        logger.warning("tts.retry", provider=name, attempt=attempt, delay_s=round(delay, 2))
+                        await asyncio.sleep(delay)
+                        continue
+                    failed_from = name
+                    break
+                finally:
+                    TTS_ACTIVE_STREAMS.labels(provider=name).dec()
 
         TTS_REQUESTS.labels(provider="none", locale="", status="unavailable").inc()
         raise AllProvidersUnavailableError(requested_voice) from last_exc
@@ -641,6 +696,7 @@ class TTSRouter:
             speed=speed,
             request_id=request_id,
             provider_overrides=provider_overrides,
+            retry=spec.fallback.retry.live if spec.fallback.retry else None,
         )
         binding = first.binding_for(voice_id)
         locale = (binding.locale if binding else None) or first.parameters.language or ""
@@ -700,8 +756,10 @@ class _ChainSynthesizer:
         speed: float,
         request_id: str,
         provider_overrides: ProviderOverrides | None = None,
+        retry: TtsSpecRetryLane | None = None,
     ) -> None:
         self._router = router
+        self._retry = retry
         self._candidates = candidates
         self._voice_id = voice_id
         self._fmt = fmt
@@ -737,7 +795,10 @@ class _ChainSynthesizer:
 
         last_exc: Exception | None = None
         failed_from: str | None = None
-        for candidate in self._candidates:
+        budget = _RetryBudget(self._retry)
+        for index, candidate in enumerate(self._candidates):
+            if index > 0 and not budget.allows_next_candidate():
+                break
             name = candidate.engine or ""
             if r.breaker(r._breaker_name(candidate)).is_open():
                 continue
@@ -749,30 +810,38 @@ class _ChainSynthesizer:
                 continue
             breaker = r.breaker(r._breaker_name(candidate))
             req = self._req(candidate, sentence)
-            emitted = False
-            started = time.perf_counter()
-            try:
-                with track_model_inference(name):
-                    async with aclosing(engine.synthesize(req)) as stream:
-                        async for chunk in stream:
-                            if not emitted:
-                                TTS_TTFA.labels(provider=name, locale=req.locale).observe(
-                                    time.perf_counter() - started
+            attempt = 0
+            while True:
+                emitted = False
+                started = time.perf_counter()
+                try:
+                    with track_model_inference(name):
+                        async with aclosing(engine.synthesize(req)) as stream:
+                            async for chunk in stream:
+                                if not emitted:
+                                    TTS_TTFA.labels(provider=name, locale=req.locale).observe(
+                                        time.perf_counter() - started
+                                    )
+                                    emitted = True
+                                    self._locked = candidate  # lock the whole stream to this candidate
+                                yield replace(
+                                    chunk, provider=name, connection_id=_connection_id(candidate)
                                 )
-                                emitted = True
-                                self._locked = candidate  # lock the whole stream to this candidate
-                            yield replace(
-                                chunk, provider=name, connection_id=_connection_id(candidate)
-                            )
-                breaker.record_success()
-                return
-            except Exception as exc:
-                breaker.record_failure()
-                TTS_PROVIDER_ERRORS.labels(provider=name, type=type(exc).__name__).inc()
-                last_exc = exc
-                if emitted:
-                    raise  # audio already flowing — no mid-stream switch
-                failed_from = name
-                continue
+                    breaker.record_success()
+                    return
+                except Exception as exc:
+                    breaker.record_failure()
+                    TTS_PROVIDER_ERRORS.labels(provider=name, type=type(exc).__name__).inc()
+                    last_exc = exc
+                    if emitted:
+                        raise  # audio already flowing — no mid-stream switch
+                    delay = budget.retry_delay(exc, attempt, breaker)
+                    if delay is not None:
+                        attempt += 1
+                        logger.warning("tts.retry", provider=name, attempt=attempt, delay_s=round(delay, 2))
+                        await asyncio.sleep(delay)
+                        continue
+                    failed_from = name
+                    break
 
         raise AllProvidersUnavailableError(self._voice_id or "") from last_exc

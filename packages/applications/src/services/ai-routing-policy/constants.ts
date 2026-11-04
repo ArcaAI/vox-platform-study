@@ -39,6 +39,9 @@ import { AiTaskKind, ModelTaskType } from '@arcaai/domains';
  *   - `vlm.extract` — TEXT's vision capability (image → text). No deployable
  *     vision model is loaded; it stays vocabulary because the seed exemption
  *     records that open owner decision.
+ *   - `text.generation` / `stt.transcribe` / `tts.synthesize` — TASK-1150 (OD-4). NOT a selector:
+ *     the agent still selects its model. These elect the model a chain falls to after the agent's
+ *     own fallback list, tenant first, then platform.
  */
 export const AI_TASK_KEYS = [
   'guardrail.validate',
@@ -63,6 +66,10 @@ export const AI_TASK_KEYS = [
   'nlp.intent',
   'harness.judge',
   'vlm.extract',
+  // TASK-1150 (OD-4) — the task defaults a failed agent model falls to.
+  'text.generation',
+  'stt.transcribe',
+  'tts.synthesize',
 ] as const;
 
 export type AiTaskKey = (typeof AI_TASK_KEYS)[number];
@@ -117,6 +124,9 @@ export const AI_TASK_KIND_BY_TASK_KEY: Record<AiTaskKey, AiTaskKind> = {
   // Image + text in, text out. Not TEXT_GENERATION: the binding needs a vision
   // model, and a text-only provider cannot serve it.
   'vlm.extract': AiTaskKind.VISION_EXTRACTION,
+  'text.generation': AiTaskKind.TEXT_GENERATION,
+  'stt.transcribe': AiTaskKind.SPEECH_TO_TEXT,
+  'tts.synthesize': AiTaskKind.TEXT_TO_SPEECH,
 };
 
 /**
@@ -179,6 +189,9 @@ export const AI_TASK_MODEL_TASK_TYPES: Record<AiTaskKey, readonly ModelTaskType[
   'harness.judge': [ModelTaskType.TEXT_GENERATION],
   // Image + text in, text out. A text-only model cannot serve it.
   'vlm.extract': [ModelTaskType.IMAGE_TEXT_TO_TEXT],
+  'text.generation': [ModelTaskType.TEXT_GENERATION],
+  'stt.transcribe': [ModelTaskType.AUTOMATIC_SPEECH_RECOGNITION],
+  'tts.synthesize': [ModelTaskType.TEXT_TO_SPEECH],
 };
 
 /**
@@ -211,6 +224,17 @@ export function resolveAiTaskKind(taskKey: string): AiTaskKind | null {
  * had before TASK-876 moved text selection onto the agent.
  */
 export const SUPER_ADMIN_ONLY_TASK_PREFIXES = ['nlp.', 'harness.', 'guardrail.'] as const;
+
+/**
+ * TASK-1150 AC-38 — the ONLY keys a tenant admin reads and writes, on its OWN tenant. They are the
+ * task defaults a chain falls to (OD-4), so a tenant's opinion here selects a model for itself and
+ * nothing else. Every other key stays a super-admin write, whatever its prefix (`vlm.extract` too).
+ */
+export const TENANT_ELECTABLE_TASK_KEYS = ['text.generation', 'stt.transcribe', 'tts.synthesize'] as const;
+
+export function isTenantElectableTaskKey(taskKey: string): boolean {
+  return (TENANT_ELECTABLE_TASK_KEYS as readonly string[]).includes(taskKey);
+}
 
 /**
  * TASK-1050 (OD-39) — `managedBy` on a listed routing row whose selection is owned by `/guardrails/control`

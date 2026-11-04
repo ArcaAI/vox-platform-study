@@ -4,8 +4,7 @@
  * One resolution from "generate text for tenant T" to a `ResolvedTextGenerationSpec`: the
  * primary (the assigned or explicit agent's model, provider, prompt, parameters, funding) and an
  * ORDERED fallback chain — the explicit `parameters.fallback.agentSlug` if set, else the agent's
- * own `AgentModelFallback` chain, and ALWAYS the SYSTEM-assigned agent as the platform default
- * terminating it (owner decision #4: fallback is a platform HA capability, on by default).
+ * own `AgentModelFallback` chain, then the task defaults (TASK-1150, `...chain.task1150.test.ts`).
  * `autoSwitch` is the tenant's per-agent toggle and is carried, never decided here. Funding is
  * DERIVED per candidate from the row that serves it (rule 09 §Tenant-first resolution & BYO).
  */
@@ -176,10 +175,10 @@ describe('TextAgentResolverService.resolve — the primary', () => {
 
 describe('TextAgentResolverService.resolve — the ordered fallback chain', () => {
   // TASK-890 OD-M — the chain used to END with a candidate built from the SYSTEM tenant's own
-  // TEXT_GENERATION assignment, read behind the caller's back. That tier is GONE: an agent is
-  // CONTENT (§1.5), so "fallback" is the tenant's decision, expressed on the agent — its
-  // `AgentModelFallback` rows, or the `parameters.fallback.agentSlug` it names — and resolved
-  // entirely inside the caller's tenant.
+  // TEXT_GENERATION assignment, read behind the caller's back. That read stays GONE: an agent is
+  // CONTENT (§1.5). TASK-1150 (OD-4, OD-15) adds tiers 2 and 3 back for the MODEL only, keeping the
+  // tenant's agent; these fixtures wire no routing service, so the chain below is the agent's own.
+  // `text-agent-resolver.chain.task1150.test.ts` covers the tiers.
   it('a tenant agent with no fallback of its own has an EMPTY chain, and the SYSTEM assignment tier is never consulted', async () => {
     bySlug({ 'platform-summarization': platformClone() }, agent());
     const spec = await make().resolve({ tenantId: TENANT });

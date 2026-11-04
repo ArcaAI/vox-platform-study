@@ -844,6 +844,10 @@ class InferenceConfig:
     decode_base: dict[str, float | int | bool] = field(default_factory=dict)
     decode_partial: dict[str, float | int | bool] = field(default_factory=dict)
     decode_final: dict[str, float | int | bool] = field(default_factory=dict)
+    # TASK-1150 (OD-5, OD-6) — ``(max retries, total budget seconds)`` per lane, from the spec's
+    # ``fallback.retry``. ``None`` means the gateway stated nothing: the client keeps its own default.
+    retry_live: tuple[int, float] | None = None
+    retry_batch: tuple[int, float] | None = None
     prev_text_context_words: int = 50
     enable_prev_text_context: bool = True
     condition_on_prev_tokens: bool = False

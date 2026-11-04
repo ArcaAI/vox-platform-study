@@ -19,10 +19,15 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Any
 
-from text.core.exceptions import EgressRefusedError
+from text.core.exceptions import (
+    EgressRefusedError,
+    ProviderUnavailableError,
+    ReasoningBudgetExhaustedError,
+)
 from text.core.locality import resolve_locality
 from text.core.logging import get_logger
 from text.core.metrics import (
@@ -61,12 +66,18 @@ from text.services.output_gate import (
 from text.services.pseudonymizer import Pseudonymizer
 from text.services.retry_handler import (
     INVALID_REQUEST_ERROR_TYPE,
+    PROVIDER_UNAVAILABLE_ERROR_TYPE,
     RATE_LIMITED_CODE,
     RATE_LIMITED_ERROR_TYPE,
+    calculate_backoff,
     counts_against_provider_health,
+    is_egress_refusal,
     is_provider_invalid_request,
     is_provider_rate_limited,
     provider_error_code_from,
+    retry_after_from,
+    retry_budget_allows,
+    should_retry,
 )
 from text.services.shutdown_manager import ShutdownManager
 from text.services.task_manager import TaskManager
@@ -96,6 +107,66 @@ _CONTROL_POLL_INTERVAL_S = 0.5
 
 def _update_cb_metric(provider_name: str, cb: CircuitBreaker) -> None:
     CIRCUIT_BREAKER_STATE.labels(provider=provider_name).set(_CB_STATE_MAP.get(cb.state, 0))
+
+
+def _stream_failure_type(exc: BaseException) -> str:
+    """The ``should_retry`` verdict input for a failed stream attempt."""
+    # A reasoning-exhausted call has had its own raised-cap retry: it is a model behaviour, like these.
+    if isinstance(exc, ProviderUnavailableError | ReasoningBudgetExhaustedError) or is_egress_refusal(exc):
+        return PROVIDER_UNAVAILABLE_ERROR_TYPE
+    if is_provider_rate_limited(exc):
+        return RATE_LIMITED_ERROR_TYPE
+    if is_provider_invalid_request(exc):
+        return INVALID_REQUEST_ERROR_TYPE
+    if isinstance(exc, TimeoutError):
+        return "timeout"
+    return "provider_error"
+
+
+async def _stream_with_retry(
+    provider: LLMProvider, request_body: GenerateRequest, generation_id: str
+) -> AsyncIterator[StreamChunk]:
+    """The provider's stream, retried only BEFORE its first chunk (TASK-1150 AC-27).
+
+    Past the first chunk the client already holds output, so a failure there is terminal. A caller
+    that states no ``retry_config`` keeps its single attempt: the gateway states one per lane.
+    """
+    config = request_body.retry_config
+    stated = "retry_config" in request_body.model_fields_set
+    started = time.monotonic()
+    attempt = 0
+    while True:
+        emitted = False
+        try:
+            async for chunk in provider.generate_stream(request_body):
+                emitted = True
+                yield chunk
+            return
+        except Exception as exc:
+            if emitted or not stated:
+                raise
+            error_type = _stream_failure_type(exc)
+            if not should_retry(error_type, config.retry_on, attempt, config.max_retries):
+                raise
+            backoff = calculate_backoff(attempt, retry_after=retry_after_from(exc))
+            if not retry_budget_allows(started, config.total_budget_ms, backoff):
+                logger.warning(
+                    "streaming_generation.retry_budget_exhausted",
+                    generation_id=generation_id,
+                    attempt=attempt + 1,
+                    budget_ms=config.total_budget_ms,
+                )
+                raise
+            logger.warning(
+                "streaming_generation.retry",
+                generation_id=generation_id,
+                attempt=attempt + 1,
+                max_retries=config.max_retries,
+                backoff_s=round(backoff, 2),
+                error_type=error_type,
+            )
+            await asyncio.sleep(backoff)
+            attempt += 1
 
 
 async def run_generation_producer(
@@ -409,7 +480,7 @@ async def run_generation_producer(
         # the record does not.
         with count_provider_bytes(resolved_provider, funding=funding_label(byok)) as counted_bytes:
             byte_counts = counted_bytes
-            async for chunk in provider.generate_stream(request_body):
+            async for chunk in _stream_with_retry(provider, request_body, generation_id):
                 if not first_chunk_recorded:
                     ttft = time.monotonic() - start
                     TTFT_SECONDS.labels(provider=resolved_provider, model=resolved_model).observe(
@@ -621,9 +692,9 @@ async def run_generation_producer(
         )
     except Exception as exc:
         latency_ms = int((time.monotonic() - start) * 1000)
-        # D5: this route has no retry loop of its own (a provider generator
-        # either yields or raises once), so "no retry on a deterministic
-        # 4xx" already holds — the fix here is the terminal frame's `code`,
+        # D5: the retry before the first token (`_stream_with_retry`) refuses a
+        # deterministic 4xx, so "no retry on a deterministic
+        # 4xx" holds — the fix here is the terminal frame's `code`,
         # so a rejected-for-context-size stream reads the same as the
         # blocking `/generate` 422 instead of the opaque "internal error"
         # every other provider failure gets.

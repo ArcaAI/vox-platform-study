@@ -162,9 +162,10 @@ function pickGuardrail(stats: Record<string, unknown>): GuardrailDisposition | u
 /**
  * `leg` — which attempt of a fallback chain this step is (§6.2).
  *
- * The harness stamps `"failed"` and nothing else: a candidate that SERVED
- * carries no `leg` at all, because "the leg that answered" is what every other
- * column on the row already says. Read through the closed vocabulary so a
+ * The harness stamps `"failed"`, and since TASK-1150 the task default that SERVED
+ * (`tenant-default` / `platform-default`). Any other candidate that served carries
+ * no `leg` at all, because "the leg that answered" is what every other column on
+ * the row already says. Read through the closed vocabulary so a
  * future `primary`/`fallback` spelling works and a typo is dropped rather than
  * rejected at emit time.
  */

@@ -19,6 +19,7 @@ import { stampProviderLocality, type ProviderLocalityHints } from './provider-lo
 import { ComposedPromptRecorder } from '../composed-prompt/composed-prompt.recorder';
 import { IGovernedPromptRegistry } from '../governed-prompt/IGovernedPromptRegistry';
 import type { GovernedPieceInput } from '../governed-prompt/IGovernedPromptRegistry';
+import { candidateTier, readInferenceRetryPolicy } from '../agent/inference-policy';
 import { governedSystemWire, type SystemGovernanceHint } from './system-governance';
 import { IAppSettingsService } from '../baseServices/_meta/appSettings/IAppSettingsService';
 import { governedPromptPlatformRegistrationTotal, type GovernedPlatformRegistrationOutcome } from '../governed-prompt/governed-prompt.metrics';
@@ -77,6 +78,11 @@ export interface TextEgressHints extends ProviderLocalityHints {
    * here; a caller-supplied body copy is discarded. Absent ⇒ a clinical response.
    */
   responseUse?: 'extraction' | null;
+  /**
+   * TASK-1150 AC-28 — which candidate of the chain this call is (`ResolvedTextCandidate.kind`). The
+   * only source of `candidate_kind` / `candidate_tier`, which the attempt row reads in `apps/text`.
+   */
+  candidateKind?: string | null;
 }
 
 /** TEXT's bounds on the attribution fields (`GenerateRequest.agent_slug` / `.response_items`). */
@@ -167,6 +173,8 @@ export class TextRequestEnrichmentService {
    *   - `system_governance` (TASK-1047 FC-4) only from the composer's own governance, never from the
    *     body: a client-supplied value is discarded, and the field is attached only when the registry
    *     vouches for every piece of the system prompt actually on the body.
+   *   - `retry_config` (TASK-1150) from the `inference.retry.*` settings for this call's lane, and
+   *     `candidate_kind` / `candidate_tier` from the hints; a body copy of any of them is discarded.
    *   - TASK-1050 guardrail attribution — `region_items`, `agent_slug`, `response_items` (and TASK-1078
    *     `response_use`) — only from
    *     the hints (the gateway's own context); a body copy is always discarded. The matching `X-Hope-*`
@@ -180,6 +188,20 @@ export class TextRequestEnrichmentService {
     // TASK-1094 M10 — `system_trust: 'authored'` is the draft bench's claim alone; live egress never carries it.
     delete body.system_trust;
     await this.attachSystemGovernance(body, hints.systemGovernance ?? null);
+
+    // TASK-1150 (OD-5, OD-6) — how hard this call is tried is the gateway's to state, per lane.
+    delete body.retry_config;
+    const retry = await readInferenceRetryPolicy(this.effectiveSettings, this.clsService.get('tenantId'), this.logger);
+    if (retry) {
+      const lane = hints.phase === 'live' ? retry.live : retry.batch;
+      body.retry_config = { max_retries: lane.maxRetries, total_budget_ms: lane.totalBudgetMs };
+    }
+    delete body.candidate_kind;
+    delete body.candidate_tier;
+    if (hints.candidateKind) {
+      body.candidate_kind = hints.candidateKind;
+      body.candidate_tier = candidateTier(hints.candidateKind);
+    }
 
     // TASK-1050 — guardrail ATTRIBUTION is stated from the gateway's own context only, never passed
     // through from a caller: a forged item or agent would mark (or exonerate) someone else's content.

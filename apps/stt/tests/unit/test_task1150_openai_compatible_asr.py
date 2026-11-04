@@ -670,3 +670,49 @@ async def test_the_batch_engine_dispatches_to_its_body() -> None:
     service._run_openai_compatible_inference.assert_awaited_once_with(
         "samples", SR, "model", "config", None, initial_prompt="agent"
     )
+
+
+class TestRetryLaneTask1150:
+    """`inference.retry.*` governs a retryable status; absent, the module's own retries stand."""
+
+    async def test_the_lane_sets_how_many_retries_a_503_gets(self, wire, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(client_mod.asyncio, "sleep", _no_wait)
+        seen = wire(lambda r: httpx.Response(503))
+        with pytest.raises(CloudASRTranscriptionError):
+            await _call(retry=(0, 60.0))
+        assert len(seen) == 1
+
+    async def test_a_lane_can_ask_for_more_than_the_module_default(self, wire, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(client_mod.asyncio, "sleep", _no_wait)
+        seen = wire(lambda r: httpx.Response(503))
+        with pytest.raises(CloudASRTranscriptionError):
+            await _call(retry=(3, 60.0))
+        assert len(seen) == 4
+
+    async def test_a_spent_budget_starts_no_new_attempt(self, wire, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(client_mod.asyncio, "sleep", _no_wait)
+        seen = wire(lambda r: httpx.Response(503, headers={"Retry-After": "5"}))
+        with pytest.raises(CloudASRTranscriptionError):
+            await _call(retry=(3, 1.0))
+        assert len(seen) == 1
+
+    async def test_no_lane_keeps_the_module_default(self, wire, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(client_mod.asyncio, "sleep", _no_wait)
+        seen = wire(lambda r: httpx.Response(503))
+        with pytest.raises(CloudASRTranscriptionError):
+            await _call()
+        assert len(seen) == client_mod._MAX_RETRIES + 1
+
+    async def test_the_live_callable_uses_the_live_lane(self, wire, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(client_mod.asyncio, "sleep", _no_wait)
+        seen = wire(lambda r: httpx.Response(503))
+        run = SessionManager._make_openai_compatible_callable(
+            _manager(), _loaded(), InferenceConfig(language="en", retry_live=(0, 8.0), retry_batch=(3, 600.0))
+        )
+        with pytest.raises(CloudASRTranscriptionError):
+            await run(np.zeros(SR, dtype=np.float32), SR)
+        assert len(seen) == 1
+
+
+async def _no_wait(_seconds: float) -> None:
+    return None

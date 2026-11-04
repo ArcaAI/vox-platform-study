@@ -165,7 +165,7 @@ describe('SYSTEM routing-election seed', () => {
     };
     const result = await seedAiRoutingPolicy(client as never);
     expect(result.created).toBe(0);
-    expect(result.skipped).toBe(15);
+    expect(result.skipped).toBe(18);
     expect(client.aiRoutingPolicy.create).not.toHaveBeenCalled();
     expect(client.aiRoutingPolicy.update).not.toHaveBeenCalled();
     expect(client.aiModel.findFirst).not.toHaveBeenCalled();
@@ -185,7 +185,8 @@ describe('SYSTEM routing-election seed', () => {
       aiModel: { findFirst: vi.fn(async ({ where }: { where: { slug: string } }) => ({ id: `model:${where.slug}`, slug: where.slug })) },
     };
     const result = await seedAiRoutingPolicy(client as never);
-    expect(result.created).toBe(15);
+    // The fifteen slug elections, plus TASK-1150's three chain task defaults.
+    expect(result.created).toBe(18);
     expect(result.unresolved).toBe(0);
     created.forEach(({ data }) => {
       expect(data.tenantId).toBe(SYSTEM_TENANT_ID);
@@ -204,8 +205,11 @@ describe('SYSTEM routing-election seed', () => {
     const client = {
       aiRoutingPolicy: { findFirst: vi.fn(async () => null), create: vi.fn(async (args: { data: unknown }) => args.data) },
       aiModel: {
-        findFirst: vi.fn(async ({ where }: { where: { slug: string } }) => {
-          const model = enabled.find((m) => m.slug === where.slug);
+        // TASK-1150 — the three chain task defaults ask the catalogue who holds `isPlatformDefaultFor`.
+        findFirst: vi.fn(async ({ where }: { where: { slug?: string; isPlatformDefaultFor?: { has: string } } }) => {
+          const model = where.isPlatformDefaultFor
+            ? enabled.find((m) => (m.isPlatformDefaultFor as readonly string[] | undefined)?.includes(where.isPlatformDefaultFor?.has as string))
+            : enabled.find((m) => m.slug === where.slug);
           return model ? { id: model.id, slug: model.slug } : null;
         }),
       },
@@ -228,7 +232,7 @@ describe('SYSTEM routing-election seed', () => {
     };
     const result = await seedAiRoutingPolicy(client as never);
     expect(result.created).toBe(0);
-    expect(result.unresolved).toBe(15);
+    expect(result.unresolved).toBe(18);
     expect(client.aiRoutingPolicy.create).not.toHaveBeenCalled();
   });
 });

@@ -30,6 +30,7 @@ skips the backoff amplifies the incident for everyone sharing that upstream.
 from __future__ import annotations
 
 import random
+import time
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 
@@ -66,6 +67,21 @@ def calculate_backoff(
         delay = min(base_delay * (2**attempt), max_delay)
     jitter = random.uniform(0.0, delay * _JITTER_FRACTION)
     return min(delay + jitter, max_delay)
+
+
+#: The `code` a call answers with when its time limit stopped it starting another attempt (AC-23).
+RETRY_BUDGET_EXHAUSTED_CODE = "RETRY_BUDGET_EXHAUSTED"
+
+
+def retry_budget_allows(started_at: float, total_budget_ms: int | None, wait_s: float = 0.0) -> bool:
+    """Whether an attempt may START after waiting ``wait_s`` (TASK-1150 OD-5).
+
+    The budget gates starting an attempt. It never cancels one in flight, so a slow answer that
+    would have succeeded is not turned into a failure. ``started_at`` is ``time.monotonic()``.
+    """
+    if total_budget_ms is None:
+        return True
+    return (time.monotonic() - started_at + wait_s) * 1000.0 < total_budget_ms
 
 
 def retry_after_from(exc: BaseException) -> float | None:

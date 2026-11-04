@@ -30,7 +30,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
-from time import perf_counter
+from time import monotonic, perf_counter
 from typing import TYPE_CHECKING, Any
 
 import jsonschema
@@ -125,8 +125,11 @@ from harness.temporal.interpreter.nodes._text_fallback import (
     TextFallbackBlock,
     TextFallbackCandidate,
     candidate_as_resolved_agent,
+    chain_budget_allows,
     chain_candidates,
     read_text_fallback,
+    retry_config_wire,
+    served_leg,
     read_text_primary,
     wire_provider,
 )
@@ -2355,6 +2358,10 @@ async def _run_text_generation(
         ("agent-fallback", candidate_as_resolved_agent(candidate))
         for candidate in chain_candidates(fallback)
     )
+    # TASK-1150 — per index, parallel to `candidates`. The primary states `primary`.
+    candidate_kinds = ["primary", *(c.kind for c in chain_candidates(fallback))]
+    retry_config = retry_config_wire(fallback)
+    walk_started = monotonic()
 
     # The whole walk runs inside ONE activity budget: a switch started too late times the
     # activity out mid-call and Temporal re-runs it FROM THE PRIMARY, re-billing a generation
@@ -2378,7 +2385,9 @@ async def _run_text_generation(
     failed_attempts: list[FailedAttempt] = []
     exhausted = False
     for index, (selection_source, candidate) in enumerate(candidates):
-        if index > 0 and not budget.allows_another():
+        if index > 0 and not (
+            budget.allows_another() and chain_budget_allows(fallback, started_at=walk_started)
+        ):
             exhausted = True
             break
         provider = wire_provider(candidate.model.provider)
@@ -2467,6 +2476,11 @@ async def _run_text_generation(
             call_kwargs["system_governance"] = governance
         if streaming and trace is not None:
             call_kwargs["on_delta"] = trace.delta_sink(index)
+        if retry_config:
+            call_kwargs["retry_config"] = retry_config
+        # The primary states nothing, so a chain-free call sends what it always sent.
+        if index > 0:
+            call_kwargs["candidate_kind"] = candidate_kinds[index]
         generate = (
             _text_client(settings).generate_stream if streaming else _text_client(settings).generate
         )
@@ -2591,12 +2605,15 @@ async def _run_text_generation(
             payload,
             started=started,
             **extras,
-            stats=_generation_stats(
-                result,
-                provider=provider,
-                model=model,
-                funding_tier=candidate.funding_tier,
-            ),
+            stats={
+                **_generation_stats(
+                    result,
+                    provider=provider,
+                    model=model,
+                    funding_tier=candidate.funding_tier,
+                ),
+                **served_leg(candidate_kinds[index]),
+            },
         )
 
         # TASK-932 R-16a — the FINALIZED note becomes the consultation's note.

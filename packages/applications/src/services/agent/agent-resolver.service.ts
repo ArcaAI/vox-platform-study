@@ -608,7 +608,7 @@ export class AgentResolverService {
   }
 }
 
-function toResolvedModel(model: AiModelEntity, role: ResolvedAgentModelRole): ResolvedAgentModel {
+export function toResolvedModel(model: AiModelEntity, role: ResolvedAgentModelRole): ResolvedAgentModel {
   return {
     role,
     slug: model.slug,

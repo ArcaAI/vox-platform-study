@@ -95,13 +95,11 @@ function buildService(opts: { generation?: Record<string, unknown>; fallbackGene
     resolveTextSelection: vi
       .fn()
       .mockResolvedValue({ provider: 'primary-provider', model: 'primary-model', generation: opts.generation, agentSlug: 'primary-agent' }),
-    resolveTextFallbackSelection: vi
-      .fn()
-      .mockResolvedValue(
-        opts.fallbackGeneration
-          ? { provider: 'fallback-provider', model: 'fallback-model', generation: opts.fallbackGeneration, agentSlug: 'fallback-agent' }
-          : null,
-      ),
+    resolveTextFallbackWalk: vi.fn().mockResolvedValue({
+      selections: opts.fallbackGeneration
+        ? [{ provider: 'fallback-provider', model: 'fallback-model', generation: opts.fallbackGeneration, agentSlug: 'fallback-agent' }]
+        : [],
+    }),
   };
 
   const contextItemRepository = createMockContextItemRepository();

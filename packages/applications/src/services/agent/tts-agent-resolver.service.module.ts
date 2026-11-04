@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { CoreDatabaseModule } from '@arcaai/domains';
 import { AgentAssignmentServiceModule } from '../agent-assignment/agent-assignment.service.module';
 import { AiProviderConnectionServiceModule } from '../ai-provider-connection/ai-provider-connection.service.module';
+import { AiRoutingPolicyServiceModule } from '../ai-routing-policy/ai-routing-policy.service.module';
+import { EffectiveSettingsModule } from '../settings-registry/effective-settings.module';
 import { AgentServiceModule } from './agent.service.module';
 import { TtsAgentResolverService } from './tts-agent-resolver.service';
 
@@ -13,7 +15,7 @@ import { TtsAgentResolverService } from './tts-agent-resolver.service';
  * `CoreDatabaseModule` supplies directly.
  */
 @Module({
-  imports: [AgentServiceModule, AgentAssignmentServiceModule, AiProviderConnectionServiceModule, CoreDatabaseModule],
+  imports: [AgentServiceModule, AgentAssignmentServiceModule, AiProviderConnectionServiceModule, CoreDatabaseModule, AiRoutingPolicyServiceModule, EffectiveSettingsModule],
   providers: [TtsAgentResolverService],
   exports: [TtsAgentResolverService],
 })

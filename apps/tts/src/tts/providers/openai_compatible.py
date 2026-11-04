@@ -65,8 +65,27 @@ _ACCEPTED_CONTENT_TYPES: dict[AudioFormat, frozenset[str]] = {
 }
 
 
+#: The 4xx statuses that describe this attempt rather than this request.
+_TRANSIENT_STATUSES = frozenset({408, 429})
+
+
 class OpenAICompatibleSynthesisError(RuntimeError):
-    """The tenant's server could not produce the audio asked for (the router fails over)."""
+    """The tenant's server could not produce the audio asked for (the router fails over).
+
+    ``transient`` is the router's retry verdict (TASK-1150 AC-22): another attempt can succeed.
+    """
+
+    def __init__(self, message: str, *, transient: bool = False) -> None:
+        super().__init__(message)
+        self.transient = transient
+
+    @classmethod
+    def from_status(cls, status: int) -> OpenAICompatibleSynthesisError:
+        # The status only: a server's error body may echo the request or the key.
+        return cls(
+            f"openai-compatible HTTP {status}",
+            transient=status >= 500 or status in _TRANSIENT_STATUSES,
+        )
 
 
 class OpenAICompatibleProvider:
@@ -177,10 +196,7 @@ class OpenAICompatibleProvider:
                     "POST", self._url, json=payload, headers=headers
                 ) as response:
                     if response.status_code >= 400:
-                        # The status only: a server's error body may echo the request or the key.
-                        raise OpenAICompatibleSynthesisError(
-                            f"openai-compatible HTTP {response.status_code}"
-                        )
+                        raise OpenAICompatibleSynthesisError.from_status(response.status_code)
                     content_type = (
                         response.headers.get("content-type", "").split(";")[0].strip().lower()
                     )
@@ -207,7 +223,7 @@ class OpenAICompatibleProvider:
             except httpx.HTTPError as exc:
                 # `from None`: httpx's message carries the request URL.
                 raise OpenAICompatibleSynthesisError(
-                    f"openai-compatible request failed: {type(exc).__name__}"
+                    f"openai-compatible request failed: {type(exc).__name__}", transient=True
                 ) from None
 
 

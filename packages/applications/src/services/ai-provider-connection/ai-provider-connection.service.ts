@@ -2059,7 +2059,7 @@ export class AiProviderConnectionService extends BaseService implements IProvide
   }
 
   /** TASK-1150 A-1 — `open-to-default`, like every feature gate: an unreadable value is ON. */
-  private assertSelfHostedInferenceAvailable(tenantId: string): void {
+  isSelfHostedInferenceEnabled(tenantId: string): boolean {
     let value: unknown = null;
     try {
       value = this.appSettingsService?.getTenantValueFromCache(tenantId, TENANT_SELF_HOSTED_INFERENCE_ENABLED_KEY);
@@ -2067,7 +2067,11 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     } catch {
       value = null;
     }
-    if (value === false || value === 'false') {
+    return !(value === false || value === 'false');
+  }
+
+  private assertSelfHostedInferenceAvailable(tenantId: string): void {
+    if (!this.isSelfHostedInferenceEnabled(tenantId)) {
       throw new ForbiddenException({
         code: CONNECTION_ERROR_CODES.TENANT_SELF_HOSTED_INFERENCE_DISABLED,
         message: 'Self-hosted inference is not available for this tenant. A platform administrator can turn it on.',

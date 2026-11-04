@@ -164,7 +164,7 @@ describe('compute / network / storage dimensions (TASK-959 §10.2)', () => {
   });
 
   it('freezes the three funding-leg values (§6.2 — a failed attempt is its own leg)', () => {
-    expect([...USAGE_LEGS].sort()).toEqual(['failed', 'fallback', 'primary'].sort());
+    expect([...USAGE_LEGS].sort()).toEqual(['failed', 'fallback', 'platform-default', 'primary', 'tenant-default'].sort());
     for (const leg of USAGE_LEGS) expect(validateUsageAttributes({ leg })).toEqual([]);
   });
 

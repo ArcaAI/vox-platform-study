@@ -30,6 +30,8 @@
 
 import type { AgentFundingTier, ResolvedAgent } from './agent.js';
 
+import type { InferenceRetryPolicy } from './inference-retry.js';
+
 export const RESOLVED_TTS_SPEC_SCHEMA_VERSION = 1 as const;
 export type ResolvedTtsSpecSchemaVersion = typeof RESOLVED_TTS_SPEC_SCHEMA_VERSION;
 
@@ -161,7 +163,7 @@ export interface TtsSpecAgent {
 }
 
 /** Where a candidate sits in the chain. `platform-default` = the SYSTEM-assigned agent terminating it. */
-export type TtsCandidateKind = 'primary' | 'fallback-agent' | 'fallback-model' | 'platform-default';
+export type TtsCandidateKind = 'primary' | 'fallback-agent' | 'fallback-model' | 'tenant-default' | 'platform-default';
 
 /**
  * One runnable engine choice. `runtimeKey` is the identity a consumer keys its
@@ -205,8 +207,13 @@ export interface ResolvedTtsFallback {
    * verbatim. `false` means "run the primary and stop"; `true` means "walk the chain".
    */
   autoSwitch: boolean;
-  /** Ordered: the explicit fallback agent | the agent's own model chain, then the platform default. */
+  /** Ordered: the explicit fallback agent | the agent's own model chain, then the tenant's and the platform's task default. */
   chain: ResolvedTtsCandidate[];
+  /**
+   * TASK-1150 — how hard each candidate is tried. OMIT-WHEN-ABSENT, matching
+   * `tts.spec.ResolvedTtsFallback.OPTIONAL_FIELDS`. Absent ⇒ each candidate runs once.
+   */
+  retry?: InferenceRetryPolicy;
 }
 
 export interface ResolvedTtsSpec {

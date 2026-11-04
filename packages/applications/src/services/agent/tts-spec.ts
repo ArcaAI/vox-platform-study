@@ -19,10 +19,12 @@
  */
 import type {
   AgentFundingTier,
+  InferenceRetryPolicy,
   ResolvedAgent,
   ResolvedAgentModel,
   ResolvedTtsCandidate,
   ResolvedTtsSpec,
+  TtsAudioFormat,
   TtsCandidateKind,
   TtsSpecAgent,
   TtsSpecConnection,
@@ -136,6 +138,15 @@ export function fallbackTtsModelsOf(agent: ResolvedAgent): ResolvedAgentModel[] 
   return agent.models.filter((entry) => entry.role === 'fallback').sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0));
 }
 
+const TTS_AUDIO_FORMATS: readonly TtsAudioFormat[] = ['pcm', 'wav', 'mp3'];
+
+/** TASK-1150 C-3 — `_metadata.capabilities.audioFormats`. A format the wire cannot name is dropped. */
+function ttsAudioFormatsOf(metaData: unknown): TtsAudioFormat[] {
+  const declared = rec(rec(metaData).capabilities).audioFormats;
+  if (!Array.isArray(declared)) return [];
+  return declared.filter((format): format is TtsAudioFormat => (TTS_AUDIO_FORMATS as readonly unknown[]).includes(format));
+}
+
 /** Everything one candidate needs that a repository had to fetch. */
 export interface TtsCandidateSource {
   agent: ResolvedAgent;
@@ -159,6 +170,7 @@ function toSpecAgent(agent: ResolvedAgent): TtsSpecAgent {
 }
 
 function toSpecModel(model: ResolvedAgentModel, metaData: unknown): TtsSpecModel {
+  const audioFormats = ttsAudioFormatsOf(metaData);
   return {
     role: model.role === 'fallback' ? 'fallback' : 'primary',
     slug: model.slug,
@@ -174,6 +186,8 @@ function toSpecModel(model: ResolvedAgentModel, metaData: unknown): TtsSpecModel
     tenantId: model.tenantId,
     artifacts: ttsArtifactsOf(metaData),
     voices: ttsVoiceBindingsOf(metaData),
+    // OMIT-WHEN-ABSENT: `tts.spec.TtsSpecModel` is `extra='forbid'`.
+    ...(audioFormats.length > 0 ? { audioFormats } : {}),
   };
 }
 
@@ -182,8 +196,9 @@ export { toSpecModel as toTtsSpecModel };
 
 /**
  * One candidate. The runtime key is the agent VERSION id for anything the agent serves as its
- * primary, and a DERIVED key for a model-level fallback over the same agent — two candidates must
- * never share one, or an engine switch is invisible to metrics and metering.
+ * primary, and a DERIVED key for a fallback model over the same agent, which includes TASK-1150's
+ * task defaults — two candidates must never share one, or an engine switch is invisible to metrics
+ * and metering.
  */
 export function toTtsCandidate(source: TtsCandidateSource): ResolvedTtsCandidate {
   const { agent, model, kind } = source;
@@ -191,7 +206,7 @@ export function toTtsCandidate(source: TtsCandidateSource): ResolvedTtsCandidate
   const parameters = ttsParametersOf(agent.compiledConfig.parameters);
   return {
     kind,
-    runtimeKey: kind === 'fallback-model' ? `${agent.agentVersionId}:fallback:${model.slug}` : agent.agentVersionId,
+    runtimeKey: model.role === 'fallback' ? `${agent.agentVersionId}:fallback:${model.slug}` : agent.agentVersionId,
     agent: toSpecAgent(agent),
     model: specModel,
     parameters,
@@ -242,10 +257,12 @@ export function sameTtsCandidate(a: ResolvedTtsCandidate, b: ResolvedTtsCandidat
 
 export interface BuildResolvedTtsSpecInput {
   primary: TtsCandidateSource;
-  /** Ordered: the explicit fallback agent | the agent's own model chain, then the platform default. */
+  /** Ordered: the explicit fallback agent | the agent's own model chain, then the tenant's and the platform's task default. */
   chain: TtsCandidateSource[];
   /** The RAW per-agent toggle — funding-gating is applied here, once, so no consumer re-derives it. */
   autoSwitch: boolean;
+  /** TASK-1150 — the `inference.retry.*` settings. Absent, `apps/tts` runs each candidate once. */
+  retry?: InferenceRetryPolicy | null;
 }
 
 export function buildResolvedTtsSpec(input: BuildResolvedTtsSpecInput): ResolvedTtsSpec {
@@ -266,7 +283,7 @@ export function buildResolvedTtsSpec(input: BuildResolvedTtsSpecInput): Resolved
     schemaVersion: RESOLVED_TTS_SPEC_SCHEMA_VERSION,
     agent: toSpecAgent(primarySource.agent),
     primary,
-    fallback: { autoSwitch: effectiveAutoSwitch(input.autoSwitch, primary.fundingTier), chain },
+    fallback: { autoSwitch: effectiveAutoSwitch(input.autoSwitch, primary.fundingTier), chain, ...(input.retry ? { retry: input.retry } : {}) },
   };
 }
 

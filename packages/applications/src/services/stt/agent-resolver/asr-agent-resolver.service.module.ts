@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { CoreDatabaseModule } from '@arcaai/domains';
 import { AgentServiceModule } from '../../agent/agent.service.module';
 import { AiProviderConnectionServiceModule } from '../../ai-provider-connection/ai-provider-connection.service.module';
+import { AiRoutingPolicyServiceModule } from '../../ai-routing-policy/ai-routing-policy.service.module';
 import { EffectiveSettingsModule } from '../../settings-registry/effective-settings.module';
 import { AsrAgentResolverService } from './asr-agent-resolver.service';
 import { GoverningWorkflowAsrReader } from './governing-workflow-asr';
@@ -20,7 +21,7 @@ import { GoverningWorkflowAsrReader } from './governing-workflow-asr';
  * (`stt.diarization.defaultEmbeddingModelSlug`, tenant → SYSTEM).
  */
 @Module({
-  imports: [AgentServiceModule, AiProviderConnectionServiceModule, CoreDatabaseModule, EffectiveSettingsModule],
+  imports: [AgentServiceModule, AiProviderConnectionServiceModule, CoreDatabaseModule, EffectiveSettingsModule, AiRoutingPolicyServiceModule],
   providers: [AsrAgentResolverService, GoverningWorkflowAsrReader],
   exports: [AsrAgentResolverService],
 })

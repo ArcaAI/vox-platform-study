@@ -247,6 +247,32 @@ class TestReadTextFallback:
         assert wire_provider(None) is None
 
 
+class TestChainRetryTask1150:
+    @pytest.mark.asyncio
+    async def test_each_call_states_its_candidate_and_the_retry_policy(self, harness) -> None:
+        retry = {"batch": {"maxRetries": 2, "totalBudgetMs": 60000}, "live": {"maxRetries": 1, "totalBudgetMs": 8000}}
+        wire = _wire()
+        wire["textFallback"]["retry"] = retry
+        wire["textFallback"]["chain"][0]["kind"] = "platform-default"
+        text = harness(wire, failing={"azure-openai"})
+
+        result = await core.interpreter_core_agent(_payload(agentRef={"slug": "clinic-summarizer"}))
+
+        assert result.status == "SUCCEEDED"
+        assert [c.get("candidate_kind") for c in text.calls] == [None, "platform-default"]
+        assert all(c["retry_config"] == {"max_retries": 2, "total_budget_ms": 60000} for c in text.calls)
+
+    @pytest.mark.asyncio
+    async def test_a_spent_chain_budget_degrades_rather_than_switching(self, harness, monkeypatch) -> None:
+        text = harness(_wire(), failing={"azure-openai"})
+        monkeypatch.setattr(core, "chain_budget_allows", lambda *_a, **_k: False)
+
+        result = await core.interpreter_core_agent(_payload(agentRef={"slug": "clinic-summarizer"}))
+
+        assert [c["provider"] for c in text.calls] == ["azure-openai"]
+        assert result.status != "SUCCEEDED"
+
+
 class TestFallbackOnPrimaryFailure:
     @pytest.mark.asyncio
     async def test_switches_to_the_next_candidate_and_attributes_the_serving_row(

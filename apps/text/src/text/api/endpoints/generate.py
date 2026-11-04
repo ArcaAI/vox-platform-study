@@ -123,6 +123,8 @@ from text.services.provider_queue import ProviderQueue, QueueFullError
 from text.services.rate_limiter import RateLimitTracker, estimate_tokens
 from text.services.resizable_semaphore import ResizableSemaphore
 from text.services.retry_handler import (
+    RETRY_BUDGET_EXHAUSTED_CODE,
+    retry_budget_allows,
     DEFAULT_RATE_LIMIT_RETRY_AFTER_S,
     INVALID_REQUEST_ERROR_TYPE,
     PROVIDER_UNAVAILABLE_ERROR_TYPE,
@@ -780,6 +782,8 @@ async def generate(
     timeout_s = _get_provider_timeout(runtime_timeouts, request_body.provider)
     max_retries = request_body.retry_config.max_retries
     retry_on = request_body.retry_config.retry_on
+    # TASK-1150 AC-23 — set when the time limit, not the attempt count, ended the loop.
+    retry_budget_spent = False
 
     try:
         last_exc: Exception | None = None
@@ -846,6 +850,18 @@ async def generate(
                 # `Retry-After` hands every limited caller the SAME deadline.
                 asked_for = retry_after_from(last_exc) if last_exc is not None else None
                 backoff = calculate_backoff(attempt, retry_after=asked_for)
+                if not retry_budget_allows(
+                    start, request_body.retry_config.total_budget_ms, backoff
+                ):
+                    retry_budget_spent = True
+                    logger.warning(
+                        "generation.retry_budget_exhausted",
+                        attempt=attempt + 1,
+                        budget_ms=request_body.retry_config.total_budget_ms,
+                        error_type=error_type,
+                        task_id=task.task_id,
+                    )
+                    break
                 logger.warning(
                     "generation.retry",
                     attempt=attempt + 1,
@@ -1305,6 +1321,15 @@ async def generate(
             raise HTTPException(
                 status_code=422,
                 detail={"error": str(exc), "code": code},
+            ) from exc
+
+        if retry_budget_spent:
+            raise HTTPException(
+                status_code=502,
+                detail={
+                    "error": "Generation failed and its time limit for retries is spent.",
+                    "code": RETRY_BUDGET_EXHAUSTED_CODE,
+                },
             ) from exc
 
         raise HTTPException(

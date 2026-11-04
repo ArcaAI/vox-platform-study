@@ -7,11 +7,13 @@ import {
   IAiRoutingPolicyService,
   ProviderConfigurationExport,
   UpdateAiRoutingPolicyRequest,
+  isSuperAdmin,
+  isTenantElectableTaskKey,
 } from '@arcaai/applications';
-import { BadRequestException, Body, Controller, Delete, Get, Inject, Param, Patch, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Inject, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiExtraModels, ApiHeader, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { ClsService } from 'nestjs-cls';
-import { CanManage, ExpectedVersion, ForbidApiKey, ForbidServiceAccount, RequiresIfMatch } from '../../decorators';
+import { CanManage, CanRead, ExpectedVersion, ForbidApiKey, ForbidServiceAccount, RequiresIfMatch } from '../../decorators';
 import { resolveScopedTenantId } from '../../shared/tenant-scope';
 
 /**
@@ -39,6 +41,11 @@ import { resolveScopedTenantId } from '../../shared/tenant-scope';
  * IMPERATIVELY in `AiRoutingPolicyService` — see the per-route `AUTH-NOTE:`
  * markers below and the `SUPER_ADMIN_ONLY_TASK_PREFIXES` precedent in
  * `ai-routing-policy/constants.ts`.
+ *
+ * TASK-1150 AC-38 is the one exception: a tenant admin reads and writes its OWN rows for
+ * `text.generation`, `stt.transcribe` and `tts.synthesize` (`TENANT_ELECTABLE_TASK_KEYS`). Those
+ * routes declare `GlobalSetting`, tenant-scoped, the same permission the provider connection screen
+ * declares, and the service decides the key and the tenant. Promote, export and import stay as above.
  *
  * The two failure modes stay distinct: a caller who is not a super admin gets
  * **403** (a privilege rule on a resource they are addressing legitimately); a
@@ -88,9 +95,8 @@ export class AiRoutingPolicyAdminController {
     private readonly cls: ClsService<IActiveUserContext>,
   ) {}
 
-  // AUTH-NOTE: SUPER_ADMIN-only. `@CanManage('AiRoutingPolicy')` satisfies the
-  // deny-by-default boot audit; `AiRoutingPolicyService.assertSuperAdmin`
-  // enforces the real boundary with a 403. Do not widen without reading it.
+  // AUTH-NOTE: TASK-1150 AC-38 — a tenant admin for the three electable keys on its own tenant; super admin otherwise. Enforced in the service.
+  @CanRead('GlobalSetting')
   @Get()
   @ApiOperation({
     summary: 'List every routing-policy revision owned by one tenant',
@@ -113,10 +119,10 @@ export class AiRoutingPolicyAdminController {
   // resolution — a tenant resolving what serves ITSELF is ordinary work — so
   // the service asserts super admin only when the target tenant differs from
   // the caller's own (a platform-governance read of someone else's config).
-  // In practice this route is still super-admin-only: `manage:AiRoutingPolicy`
-  // is granted by the SUPER_ADMIN `manage:all` rule and by no tenant-admin
-  // policy in the RBAC seed. The route sits BEFORE `:id` so the literal path
-  // is not captured as an id.
+  // TASK-1150 AC-38 — a tenant admin reaches it for the three electable keys only (asserted below,
+  // because the runtime callers of `getEffective` are not this route). The route sits BEFORE `:id`
+  // so the literal path is not captured as an id.
+  @CanRead('GlobalSetting')
   @Get('effective')
   @ApiOperation({
     summary: 'Resolve what actually serves a (tenant, task) right now',
@@ -150,6 +156,9 @@ export class AiRoutingPolicyAdminController {
     @Query('allowFallbacks') allowFallbacks?: string,
   ): Promise<EffectiveRoutingPolicyResponse> {
     this.assertKnownTaskKey(taskKey);
+    if (!isSuperAdmin(this.cls.get('user')) && !isTenantElectableTaskKey(taskKey as string)) {
+      throw new ForbiddenException('Only the text.generation, stt.transcribe and tts.synthesize task defaults are open to a tenant administrator.');
+    }
     const parsedTokens = contextTokens === undefined ? undefined : Number(contextTokens);
     if (parsedTokens !== undefined && !Number.isFinite(parsedTokens)) {
       throw new BadRequestException('`contextTokens` must be a number.');
@@ -162,8 +171,8 @@ export class AiRoutingPolicyAdminController {
     });
   }
 
-  // AUTH-NOTE: SUPER_ADMIN-only, imperatively in the service (403). A policy id
-  // outside the resolved tenant is 404, not 403 (404-over-403).
+  // AUTH-NOTE: TASK-1150 AC-38 — a tenant admin for the three electable keys on its own tenant; super admin otherwise. Enforced in the service.
+  @CanRead('GlobalSetting')
   @Get(':id')
   @ApiOperation({
     summary: 'Get one routing-policy revision',
@@ -178,7 +187,8 @@ export class AiRoutingPolicyAdminController {
     return this.routingPolicyService.getById(id, this.resolveTenantId(tenantId));
   }
 
-  // AUTH-NOTE: SUPER_ADMIN-only, imperatively in the service (403).
+  // AUTH-NOTE: TASK-1150 AC-38 — a tenant admin for the three electable keys on its own tenant; super admin otherwise. Enforced in the service.
+  @CanManage('GlobalSetting')
   @Post()
   @ApiOperation({
     summary: 'Author a new routing-policy revision (DRAFT)',
@@ -198,8 +208,8 @@ export class AiRoutingPolicyAdminController {
     return this.routingPolicyService.create(this.resolveTenantId(tenantId), request);
   }
 
-  // AUTH-NOTE: SUPER_ADMIN-only, imperatively in the service (403); a foreign
-  // policy id is 404.
+  // AUTH-NOTE: TASK-1150 AC-38 — a tenant admin for the three electable keys on its own tenant; super admin otherwise. Enforced in the service.
+  @CanManage('GlobalSetting')
   @Patch(':id')
   @RequiresIfMatch()
   @ApiOperation({
@@ -228,8 +238,8 @@ export class AiRoutingPolicyAdminController {
     return this.routingPolicyService.update(id, this.resolveTenantId(tenantId), dto);
   }
 
-  // AUTH-NOTE: SUPER_ADMIN-only, imperatively in the service (403); a foreign
-  // policy id is 404.
+  // AUTH-NOTE: TASK-1150 AC-38 — a tenant admin for the three electable keys on its own tenant; super admin otherwise. Enforced in the service.
+  @CanManage('GlobalSetting')
   @Post(':id/activate')
   @RequiresIfMatch()
   @ApiOperation({
@@ -255,8 +265,8 @@ export class AiRoutingPolicyAdminController {
     return this.routingPolicyService.activate(id, this.resolveTenantId(tenantId), expectedFromHeader);
   }
 
-  // AUTH-NOTE: SUPER_ADMIN-only, imperatively in the service (403); a foreign
-  // policy id is 404.
+  // AUTH-NOTE: TASK-1150 AC-38 — a tenant admin for the three electable keys on its own tenant; super admin otherwise. Enforced in the service.
+  @CanManage('GlobalSetting')
   @Delete(':id')
   @ApiOperation({
     summary: 'Soft-delete a routing-policy revision',
@@ -271,8 +281,8 @@ export class AiRoutingPolicyAdminController {
     return this.routingPolicyService.deleteById(id, this.resolveTenantId(tenantId));
   }
 
-  // AUTH-NOTE: SUPER_ADMIN-only, imperatively in the service (403); a foreign
-  // configuration id is 404.
+  // AUTH-NOTE: TASK-1150 AC-38 — a tenant admin for the three electable keys on its own tenant; super admin otherwise. Enforced in the service.
+  @CanManage('GlobalSetting')
   @Post(':id/default')
   @RequiresIfMatch()
   @ApiOperation({
@@ -387,8 +397,17 @@ export class AiRoutingPolicyAdminController {
     }
   }
 
-  /** Super admins target `?tenantId=`; anyone else is pinned to their own tenant (and the service then 403s). */
+  /**
+   * Super admins target `?tenantId=`; anyone else is pinned to their own tenant. A tenant admin now
+   * reaches this route (TASK-1150 AC-38), so naming another tenant is the house 404, not a 403 that
+   * would confirm the id means something.
+   */
   private resolveTenantId(queryTenantId?: string): string {
-    return resolveScopedTenantId(this.cls.get('user'), this.cls.get('tenantId'), queryTenantId);
+    const user = this.cls.get('user');
+    const own = this.cls.get('tenantId') ?? user?.tenantId;
+    if (!isSuperAdmin(user) && queryTenantId && queryTenantId !== own) {
+      throw new NotFoundException(`Tenant '${queryTenantId}' was not found.`);
+    }
+    return resolveScopedTenantId(user, this.cls.get('tenantId'), queryTenantId);
   }
 }
