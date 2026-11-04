@@ -1,11 +1,13 @@
 """The fallback walk of ONE NotePlan call — the chain ``generate`` and ``core.agent`` walk,
-narrowed to the candidates that serve the PLAN's model.
+narrowed to the candidates the PLAN fits.
 
 The plan was budgeted against one model: its blocks, call split and output caps were counted
-against that model's declared context window and tokenizer. A candidate on ANOTHER model could
-overflow it, so it is not eligible — serving it would need a plan composed for it. A candidate
-that serves the SAME model through another provider or connection (the platform default of a
-tenant's own key, a second engine) fits the plan exactly, and is walked like any fallback.
+against that model's declared context window and tokenizer. A candidate that serves the SAME model
+through another provider or connection (the platform default of a tenant's own key, a second
+engine) fits the plan exactly, and is walked like any fallback. TASK-1150: a candidate on ANOTHER
+model is walked only when it declares a context length of at least the window the plan was compiled
+against (``plan.budget.context_window``); a smaller one could only overflow, and an undeclared one
+is not assumed to fit.
 
 Same rules as the other two walkers: switch only on a ``TextServiceError``, never START a
 candidate the activity budget cannot fit, and report every leg that lost so its step is
@@ -137,18 +139,40 @@ class FailedLeg:
 AttemptFn = Callable[[NoteCallRequest, PlanAttempt, int], Awaitable[NoteCallResult]]
 
 
+def _unfit_reason(plan: NotePlanV1, candidate: TextFallbackCandidate) -> str | None:
+    """Why this candidate cannot serve the plan, or ``None``. The plan's own model always fits."""
+    if candidate.model_slug == plan.model.slug:
+        return None
+    if candidate.context_length is None:
+        return "context_length_unknown"
+    if candidate.context_length < plan.budget.context_window:
+        return "context_too_small"
+    return None
+
+
 def plan_attempts(
     plan: NotePlanV1, primary: PlanAttempt, chain: Sequence[TextFallbackCandidate]
 ) -> list[PlanAttempt]:
-    """``primary`` then every chain candidate serving ``plan.model.slug``, in chain order.
+    """``primary`` then every chain candidate the plan fits, in chain order.
 
     A candidate with no wire provider or model id is dropped (it could only fail), as is one
-    identical to an attempt already listed.
+    identical to an attempt already listed, or one on another model the plan does not fit
+    (:func:`_unfit_reason`, logged).
     """
     attempts = [primary]
     for candidate in chain:
         provider = wire_provider(candidate.provider)
-        if candidate.model_slug != plan.model.slug or not provider or not candidate.model:
+        if not provider or not candidate.model:
+            continue
+        reason = _unfit_reason(plan, candidate)
+        if reason is not None:
+            _LOGGER.warning(
+                "harness.note_plan.candidate_dropped",
+                model_slug=candidate.model_slug,
+                reason=reason,
+                context_length=candidate.context_length,
+                plan_context_window=plan.budget.context_window,
+            )
             continue
         attempt = PlanAttempt(
             provider=provider,

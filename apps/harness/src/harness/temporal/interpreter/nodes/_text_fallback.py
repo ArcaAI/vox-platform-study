@@ -97,6 +97,10 @@ class TextFallbackCandidate(BaseModel):
     #: TASK-1035 — THIS candidate's own declared output schema. A fallback agent constrains to
     #: its own contract; the primary's applies only when the candidate declares none.
     output_schema: dict[str, Any] | None = Field(default=None, alias="outputSchema")
+    #: TASK-1150 — THIS candidate's declared context window (`AiModel._metadata`), what decides
+    #: whether a note plan sized for another model fits it. Absent ⇒ unknown (an older gateway, or
+    #: a row that declares none).
+    context_length: int | None = Field(default=None, alias="contextLength")
 
 
 class TextFallbackBlock(BaseModel):

@@ -128,9 +128,9 @@ def _candidate(model_slug: str, provider: str, model: str, **extra: Any) -> Text
 PRIMARY = PlanAttempt(provider="lmstudio", model="gemma-4-e2b-it-qat")
 
 
-def test_only_candidates_serving_the_plans_model_are_eligible() -> None:
+def test_candidates_serving_the_plans_model_are_eligible() -> None:
     chain = [
-        _candidate("gpt-4o", "azure", "gpt-4o"),  # another model: the plan was not budgeted for it
+        _candidate("gpt-4o", "azure", "gpt-4o"),  # another model that declares no context length
         _candidate("gemma-4-e2b", "vllm", "google/gemma-4-e2b", fundingTier="platform"),
         _candidate("gemma-4-e2b", "", "x"),  # no wire provider: could only fail
         _candidate("gemma-4-e2b", "lmstudio", "gemma-4-e2b-it-qat"),  # the primary again
