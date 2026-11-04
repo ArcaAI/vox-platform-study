@@ -132,7 +132,7 @@ test.describe('tenant BYO cloud credentials', () => {
     const etag = read.headers()['etag'] ?? '"0"';
     const resp = await request.put(`${BASE}/azure`, {
       headers: { Authorization: `Bearer ${tenantAdminToken}`, 'If-Match': etag },
-      data: { apiKey: 'sk-e2e-probe-value', baseUrl: 'https://probe.openai.azure.com', enabled: false },
+      data: { apiKey: 'sk-e2e-probe-value', baseUrl: 'https://example.com', enabled: false },
     });
     // 400 is a legitimate outcome when the test environment has no Vault Transit
     // provider (the Vault-gate rejects rather than storing plaintext) — the
