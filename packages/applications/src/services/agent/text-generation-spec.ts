@@ -13,7 +13,8 @@
  * `providerOverride` the agent resolver already produces.
  */
 import type { AgentCompiledConfig, AgentFundingTier, InferenceRetryPolicy, ResolvedAgent, ResolvedAgentModel, ResolvedAgentProviderOverride } from '@arcaai/types';
-import { SYSTEM_TENANT_ID } from '@arcaai/domains';
+import { SYSTEM_TENANT_ID, type AiModelEntity } from '@arcaai/domains';
+import { declaredContextLengthOf } from '../ai-model/serving-profile.util';
 
 export const RESOLVED_TEXT_SPEC_SCHEMA_VERSION = 1 as const;
 
@@ -64,6 +65,12 @@ export interface ResolvedTextCandidate {
    * contract; a consumer widens to the primary's schema only when this is `null`.
    */
   outputSchema: Record<string, unknown> | null;
+  /**
+   * TASK-1150 — the context window the serving row declares, which decides whether a note plan
+   * sized for another model fits this candidate. OMITTED when the row declares none: unknown, never
+   * guessed.
+   */
+  contextLength?: number;
 }
 
 export interface ResolvedTextFallback {
@@ -205,6 +212,7 @@ export function toTextCandidate(
   if (!wireModelId) return null;
   const providerOverride = overrideForModel(model, funding.providerOverride);
   const compiled = agent.compiledConfig;
+  const contextLength = declaredContextLengthOf({ metaData: model.metaData as AiModelEntity['metaData'] });
   return {
     kind,
     agent: { slug: agent.slug, versionId: agent.agentVersionId, versionNumber: agent.versionNumber, tenantId: agent.tenantId, source: agent.source },
@@ -220,6 +228,7 @@ export function toTextCandidate(
     ...(providerOverride ? { providerOverride } : {}),
     contextSchema: compiled.contextSchema ?? null,
     outputSchema: compiled.outputSchema && typeof compiled.outputSchema === 'object' ? compiled.outputSchema : null,
+    ...(contextLength !== null ? { contextLength } : {}),
   };
 }
 
