@@ -22,6 +22,7 @@ export * from './tts-spec';
 export * from './tts-agent-resolver.service';
 export * from './tts-agent-resolver.service.module';
 export * from './agent-invocation.service';
+export { usageLegAttribute } from './inference-policy';
 export * from './agent-wire-model';
 // TASK-983 R9 — what an invocation must supply: computed at publish, projected on the read,
 // diffed at request time. One vocabulary, three readers.

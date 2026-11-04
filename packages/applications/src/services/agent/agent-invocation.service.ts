@@ -7,11 +7,12 @@ import {
   Optional,
   ServiceUnavailableException,
   UnprocessableEntityException,
+  HttpException,
 } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
 import { ClsService } from 'nestjs-cls';
-import type { Readable } from 'node:stream';
+import { PassThrough, type Readable } from 'node:stream';
 import { jsonSchemaValueProblems } from '@arcaai/json-schema-subset';
 import {
   buildPromptScope,
@@ -26,7 +27,7 @@ import {
   unresolvedPromptVariables,
   type PromptScopeVariableDeclaration,
 } from '@arcaai/workflow-contract';
-import type { GuardrailNotice, ResolvedAgent } from '@arcaai/types';
+import type { GuardrailNotice, InferenceRetryLane, ResolvedAgent, ResolvedAgentModel } from '@arcaai/types';
 import { TENANTLESS, internalServiceHeaders, resolveInternalAccessToken } from '../../common';
 import type { IActiveUserContext } from '../../interfaces';
 import { SecretsService } from '../baseServices/_meta/secrets';
@@ -50,6 +51,11 @@ import { promptVariableSlot, splitBindings, type PromptVariableSlot } from './ag
 import { guardAgentPreSummary, guardPreSummaryStream, isPreSummaryAgent, preSummaryRecordsFromInput } from './pre-summary-agents';
 import { resolveClinicalGuards } from '../consultation/note-composition/resolve-clinical-guards';
 import { EffectiveSettingsService } from '../settings-registry/effective-settings.service';
+import { textGuardrailStop } from '../consultation/live-documentation/live-guardrail';
+import { INFERENCE_RETRY_BUDGET_EXHAUSTED_CODE, chainBudgetAllows, readInferenceRetryPolicy } from './inference-policy';
+import { TextAgentResolverService } from './text-agent-resolver.service';
+import { primaryModelOf } from './text-generation-spec';
+import type { ResolvedTextCandidate } from './text-generation-spec';
 import { readClinicalTaxonomy } from '../consultation/shared/resolveNerModelSelection';
 import { wireModelIdOf } from './agent-wire-model';
 import {
@@ -74,6 +80,8 @@ function isNarrative(value: unknown): value is string {
 
 export interface AgentTextInvocationResult {
   text: string;
+  /** TASK-1150 AC-28 — the chain candidate that served. Absent when the primary did. */
+  candidateKind?: string;
   provider: string | null;
   model: string | null;
   usage: { promptTokens: number | null; completionTokens: number | null } | null;
@@ -137,6 +145,8 @@ export interface AgentTextInvocationResult {
 /** The `mode: 'stream'` return of {@link AgentInvocationService.invokeText}. */
 export interface AgentTextStreamInvocation {
   stream: Readable;
+  /** TASK-1150 AC-28 — the chain candidate that served. Absent when the primary did. */
+  candidateKind?: string;
   /** Same contract as {@link AgentTextInvocationResult.actingUserId} — resolved before the model call, so it is known at stream START. */
   actingUserId?: string;
 }
@@ -319,6 +329,127 @@ export interface AgentInvocationCallOptions {
 /** TASK-1050 — see {@link AgentInvocationCallOptions.attribution}. */
 export type AgentInvocationAttribution = Pick<TextEgressHints, 'consultationId' | 'regionItems' | 'responseItems' | 'correlation' | 'responseUse'>;
 
+/** A stream attempt whose first frame was a provider failure. Never leaves this service as is. */
+interface FailedStreamAttempt {
+  failedBeforeFirstFrame: true;
+  stream: Readable;
+}
+
+type TextAttemptOutcome =
+  | { served: AgentTextInvocationResult | AgentTextStreamInvocation }
+  | { failedStream: Readable }
+  | { error: unknown };
+
+/**
+ * A chain candidate as the agent the composer reads. A task default keeps this agent's own prompt
+ * and schema (the candidate carries them unchanged); a fallback agent brings its own.
+ */
+function agentOfCandidate(resolved: ResolvedAgent, candidate: ResolvedTextCandidate): ResolvedAgent {
+  const compiled = resolved.compiledConfig;
+  return {
+    ...resolved,
+    slug: candidate.agent.slug,
+    agentVersionId: candidate.agent.versionId,
+    versionNumber: candidate.agent.versionNumber,
+    tenantId: candidate.agent.tenantId,
+    source: candidate.agent.source,
+    providerOverride: candidate.providerOverride,
+    compiledConfig: {
+      ...compiled,
+      model: { ...compiled.model, slug: candidate.modelSlug, provider: candidate.provider },
+      instruction: candidate.instruction as typeof compiled.instruction,
+      resolvedPrompt: candidate.resolvedPrompt,
+      parameters: candidate.parameters,
+      tools: candidate.tools,
+      // A fallback that serves under another agent is held to that agent's contract; one that
+      // declares none widens to the primary's.
+      outputSchema: candidate.outputSchema ?? compiled.outputSchema,
+    },
+    models: [
+      {
+        ...(primaryModelOf(resolved) as ResolvedAgentModel),
+        role: 'primary',
+        slug: candidate.modelSlug,
+        provider: candidate.provider,
+        wireModelId: candidate.model,
+        ...(candidate.deploymentKind ? { deploymentKind: candidate.deploymentKind } : { deploymentKind: undefined }),
+      },
+    ],
+  };
+}
+
+/** A safety stop in a frame is a verdict on the content: no other model gets to answer it. */
+const SAFETY_FRAME_CODE = /^(GUARDRAIL_|CONTENT_|EGRESS_)/;
+
+/** `true` the first frame is a provider failure, `false` it is anything else, `null` none yet. */
+function firstFrameVerdict(text: string): boolean | null {
+  for (const raw of text.replace(/\r\n/g, '\n').split('\n\n').slice(0, -1)) {
+    const lines = raw.split('\n').filter((line) => !line.startsWith(':'));
+    if (lines.length === 0) continue; // an SSE ping is not a frame
+    if (!lines.some((line) => line.trim() === 'event: error' || line.trim() === 'event:error')) return false;
+    try {
+      const data = lines.find((line) => line.startsWith('data:'))?.slice(5) ?? '{}';
+      const payload = JSON.parse(data) as { code?: unknown; error_code?: unknown };
+      return !SAFETY_FRAME_CODE.test(String(payload.code ?? payload.error_code ?? ''));
+    } catch {
+      return true;
+    }
+  }
+  return null;
+}
+
+/**
+ * Reads `upstream` up to its first real frame, at most `boundMs`, and hands back a stream that
+ * replays what was read and carries the rest.
+ */
+function readFirstFrame(upstream: Readable, boundMs: number): Promise<{ stream: Readable; failed: boolean }> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let ended = false;
+    let settled = false;
+    const settle = (failed: boolean, streamError?: Error): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      upstream.off('readable', onReadable);
+      upstream.off('end', onEnd);
+      upstream.off('error', onError);
+      const out = new PassThrough();
+      if (chunks.length > 0) out.write(Buffer.concat(chunks));
+      if (streamError) out.destroy(streamError);
+      else if (ended) out.end();
+      else {
+        upstream.on('error', (error) => out.destroy(error));
+        out.on('close', () => upstream.destroy());
+        upstream.pipe(out);
+      }
+      resolve({ stream: out, failed });
+    };
+    const onReadable = (): void => {
+      let chunk: unknown = upstream.read();
+      while (chunk !== null) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
+        const verdict = firstFrameVerdict(Buffer.concat(chunks).toString('utf8'));
+        if (verdict !== null) {
+          settle(verdict);
+          return;
+        }
+        chunk = upstream.read();
+      }
+    };
+    const onEnd = (): void => {
+      ended = true;
+      settle(false);
+    };
+    const onError = (error: Error): void => settle(false, error);
+    const timer = setTimeout(() => settle(false), boundMs);
+    timer.unref?.();
+    upstream.on('readable', onReadable);
+    upstream.on('end', onEnd);
+    upstream.on('error', onError);
+  });
+}
+
 @Injectable()
 export class AgentInvocationService {
   private readonly logger = new Logger(AgentInvocationService.name);
@@ -351,6 +482,9 @@ export class AgentInvocationService {
     // The pre-summary guard's words (`consultation.note.clinicalGuards`). Optional + trailing for the
     // positional fixtures; unwired ⇒ no drug is read as stopped, and the text is kept as written.
     @Optional() @Inject(EffectiveSettingsService) private readonly effectiveSettings?: EffectiveSettingsService,
+    // TASK-1150 AC-20 — the chain a failed primary walks. Optional + trailing for the positional
+    // fixtures; unwired, a direct invocation runs its primary and stops, as it did.
+    @Optional() private readonly textAgents?: TextAgentResolverService,
   ) {
     // Bootstrap TRANSPORT address (rule 00): the only sanctioned env default.
     this.textServiceUrl = this.configService.get<string>('TEXT_URL') ?? 'http://localhost:8862';
@@ -463,6 +597,92 @@ export class AgentInvocationService {
     const actingUserId = await this.resolveContextUserIdentity(resolved, tenantId, input);
     const actingUser: { actingUserId?: string } = actingUserId ? { actingUserId } : {};
 
+    return this.walkTextChain(resolved, tenantId, input, mode, options, actingUser);
+  }
+
+  /**
+   * TASK-1150 AC-20 — the primary, then the resolved chain. The chain is resolved only after a
+   * failure, so a call that works costs no extra read. Everything before this point (the context
+   * gate, the judge, the acting user) ran once and is not repeated per candidate.
+   */
+  private async walkTextChain(
+    resolved: ResolvedAgent,
+    tenantId: string,
+    input: Record<string, unknown>,
+    mode: 'blocking' | 'stream',
+    options: AgentInvocationCallOptions | undefined,
+    actingUser: { actingUserId?: string },
+  ): Promise<AgentTextInvocationResult | AgentTextStreamInvocation> {
+    const startedAt = Date.now();
+    const attempt = async (agent: ResolvedAgent, kind?: string): Promise<TextAttemptOutcome> => {
+      try {
+        const result = await this.invokeTextOn(agent, tenantId, input, mode, options, actingUser, kind);
+        return 'failedBeforeFirstFrame' in result ? { failedStream: result.stream } : { served: result };
+      } catch (error) {
+        if (!this.mayWalkPast(error, options)) throw error;
+        return { error };
+      }
+    };
+
+    const first = await attempt(resolved);
+    if ('served' in first) return first.served;
+
+    const walk = await this.textChainFor(resolved, tenantId);
+    for (const candidate of walk.chain) {
+      if (!chainBudgetAllows(walk.budget, startedAt)) {
+        this.logger.warn({
+          message: 'Agent invocation chain stopped: the time limit for starting attempts is spent',
+          code: INFERENCE_RETRY_BUDGET_EXHAUSTED_CODE,
+          agentSlug: resolved.slug,
+          nextKind: candidate.kind,
+        });
+        break;
+      }
+      const next = await attempt(agentOfCandidate(resolved, candidate), candidate.kind);
+      if ('served' in next) {
+        this.logger.warn({ message: 'Agent invocation served by a fallback candidate', agentSlug: resolved.slug, kind: candidate.kind, provider: candidate.provider });
+        return next.served;
+      }
+      if ('failedStream' in next) next.failedStream.destroy();
+    }
+    // Every candidate lost. The caller hears about the call it made: the primary's own failure.
+    if ('failedStream' in first) return { stream: first.failedStream, ...actingUser };
+    throw first.error;
+  }
+
+  /** Only an answer FROM TEXT is a reason to try another model; a safety stop never is. */
+  private mayWalkPast(error: unknown, options: AgentInvocationCallOptions | undefined): boolean {
+    if (!this.textAgents || options?.signal?.aborted || error instanceof HttpException) return false;
+    if (textGuardrailStop(error)) return false;
+    return typeof (error as { response?: { status?: unknown } } | null)?.response?.status === 'number';
+  }
+
+  /** Fail-open: a chain that will not resolve leaves the primary's failure as the answer. */
+  private async textChainFor(resolved: ResolvedAgent, tenantId: string): Promise<{ chain: ResolvedTextCandidate[]; budget?: InferenceRetryLane }> {
+    try {
+      const spec = await this.textAgents!.resolveFromAgent(resolved, tenantId);
+      if (!spec.fallback.autoSwitch) return { chain: [] };
+      return { chain: spec.fallback.chain, ...(spec.fallback.retry ? { budget: spec.fallback.retry.batch } : {}) };
+    } catch (error) {
+      this.logger.warn({
+        message: 'Agent invocation chain did not resolve; the primary failure stands',
+        agentSlug: resolved.slug,
+        error: error instanceof Error ? error.name : 'unknown',
+      });
+      return { chain: [] };
+    }
+  }
+
+  /** One candidate: compose, enrich, post. `kind` is absent on the primary. */
+  private async invokeTextOn(
+    resolved: ResolvedAgent,
+    tenantId: string,
+    input: Record<string, unknown>,
+    mode: 'blocking' | 'stream',
+    options: AgentInvocationCallOptions | undefined,
+    actingUser: { actingUserId?: string },
+    candidateKind?: string,
+  ): Promise<AgentTextInvocationResult | AgentTextStreamInvocation | FailedStreamAttempt> {
     const compiled = resolved.compiledConfig;
     const parameters = asRecord(compiled.parameters);
     const generation = asRecord(parameters.generation);
@@ -577,6 +797,7 @@ export class AgentInvocationService {
       deploymentKind: resolved.models.find((entry) => entry.role === 'primary')?.deploymentKind ?? null,
       phase: 'invoke',
       agentSlug: resolved.slug,
+      candidateKind: candidateKind ?? null,
       // TASK-1050 — the caller's attribution; the consultation also feeds `known_phi`.
       ...attribution,
       // TASK-1047 FC-4 — the composer's governance of `system_prompt`; the enrichment sends
@@ -599,8 +820,13 @@ export class AgentInvocationService {
       });
       // TASK-1079 r17 (D16) — the pre-summary recorded-allergy guard covers the stream too (the text is
       // held and released guarded; every other frame passes through unchanged).
-      const upstream = response.data as Readable;
+      // TASK-1150 — TEXT answers 200 before the provider has said anything, so a provider failure
+      // arrives as the first frame. Read that far, so the walk can still move on.
+      const peeked = await this.peekFirstFrame(response.data as Readable, tenantId);
+      if (peeked.failed) return { failedBeforeFirstFrame: true, stream: peeked.stream };
+      const upstream = peeked.stream;
       return {
+        ...(candidateKind ? { candidateKind } : {}),
         stream: isPreSummaryAgent(resolved.slug, resolved.capabilities)
           ? guardPreSummaryStream(upstream, preSummaryRecordsFromInput(input), {
               warnings: true,
@@ -626,6 +852,7 @@ export class AgentInvocationService {
     };
     const text = data.content ?? data.summary ?? '';
     return {
+      ...(candidateKind ? { candidateKind } : {}),
       // TASK-1079 r15 (lane K2) — SAFETY: a pre-summary agent's output never says "no known
       // allergies" over a prior record this invocation was given that states one, and a recorded
       // allergy it never names is added. The records are the (judged) input the model saw.
@@ -648,6 +875,18 @@ export class AgentInvocationService {
       guardrailNotices: textGenerationNotices(response.data),
       ...actingUser,
     };
+  }
+
+  /**
+   * Hold the stream until its first real frame says whether the provider failed, for at most the
+   * live time limit: a slower first frame passes straight through, so a client is never held longer
+   * than that. No walker wired, or no readable limit, means no hold, exactly as before.
+   */
+  private async peekFirstFrame(upstream: Readable, tenantId: string): Promise<{ stream: Readable; failed: boolean }> {
+    if (!this.textAgents || typeof upstream?.read !== 'function') return { stream: upstream, failed: false };
+    const retry = await readInferenceRetryPolicy(this.effectiveSettings, tenantId, this.logger);
+    if (!retry) return { stream: upstream, failed: false };
+    return readFirstFrame(upstream, retry.live.totalBudgetMs);
   }
 
   /**
