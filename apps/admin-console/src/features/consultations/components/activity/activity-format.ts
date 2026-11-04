@@ -1,6 +1,8 @@
 import type { ActivityEntry, ActivityKind, ActivityLifecycleEntry, ConsultationProcessing } from '@arcaai/types';
 import { formatNumber } from '@/shared/format';
 
+export { formatRecordingOffset } from '@/shared/format';
+
 const EM_DASH = '—';
 
 export const KIND_LABEL: Record<ActivityKind, string> = {
@@ -139,11 +141,6 @@ export function formatTokenPair(tokensIn: number, tokensOut: number): string {
   return `${formatNumber(tokensIn)} / ${formatNumber(tokensOut)}`;
 }
 
-/** Milliseconds into the recording as `m:ss`. */
-export function formatRecordingOffset(ms: number): string {
-  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
-  return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, '0')}`;
-}
 
 const clockFormat = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 

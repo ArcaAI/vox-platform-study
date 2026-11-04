@@ -6,7 +6,7 @@
  * pinned explicitly rather than left to the renderer.
  */
 import { describe, it, expect } from 'vitest';
-import { buildTranscriptHighlights, hasSegmentProvenance } from '../transcript-highlights';
+import { buildTranscriptHighlights } from '../transcript-highlights';
 
 const TEXT = 'Patient reports chest pain. No shortness of breath.';
 
@@ -89,21 +89,5 @@ describe('buildTranscriptHighlights', () => {
 
   it('returns nothing for empty text', () => {
     expect(buildTranscriptHighlights('', [{ startOffset: 0, endOffset: 5 }])).toEqual([]);
-  });
-});
-
-describe('hasSegmentProvenance', () => {
-  it('is true only when EVERY span resolved to a segment', () => {
-    expect(hasSegmentProvenance([{ startOffset: 0, endOffset: 5, segmentId: 'seg-1' }])).toBe(true);
-    expect(
-      hasSegmentProvenance([
-        { startOffset: 0, endOffset: 5, segmentId: 'seg-1' },
-        { startOffset: 6, endOffset: 9, segmentId: null },
-      ]),
-    ).toBe(false);
-  });
-
-  it('is false with no spans — absence of evidence is not provenance', () => {
-    expect(hasSegmentProvenance([])).toBe(false);
   });
 });

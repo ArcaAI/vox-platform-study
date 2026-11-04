@@ -130,3 +130,9 @@ export function formatDurationMs(ms: number | null | undefined): string {
   const minutes = Math.floor((totalSeconds % 3_600) / 60);
   return minutes ? `${Math.floor(totalSeconds / 3_600)} h ${minutes} min` : `${totalSeconds / 3_600} h`;
 }
+
+/** Milliseconds into the recording as `m:ss`. */
+export function formatRecordingOffset(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, '0')}`;
+}
