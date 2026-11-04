@@ -124,6 +124,11 @@ fi
 # re-read it so this process launches with the freshly minted credentials.
 load_env_test
 
+# apps/text's guardrail URL defaults to the dev port; the test guardrail is on GUARDRAIL_URL.
+if [ "$TARGET" = "text" ]; then
+    export TEXT_EXTERNAL_GUARDRAIL_BASE_URL="${TEXT_EXTERNAL_GUARDRAIL_BASE_URL:-${GUARDRAIL_URL:-http://localhost:8963}}"
+fi
+
 # ----------------------------------------------------------------------------
 # Resolve the port this target will bind (worker binds none) and refuse to
 # collide with an already-running process.
