@@ -411,6 +411,7 @@ test.describe(' route authorization conformance matrix', () => {
     // and TASK-1050 the 44th: POST /internal/guardrail/evaluations (GuardrailEvaluationInternalController,
     // `@Public()` + InternalServiceTokenGuard + InternalTenantLockGuard). Re-pinned 2026-10-10 (TASK-1057
     // follow-up) after the `assertAll` above returned 401 for all 44 on a live gateway.
-    expect(casesA5Internal.length, 'inventory of @Public() /internal/* routes').toBe(44);
+    // TASK-1150 added the 45th: POST /internal/inference-attempts, on InternalServiceTokenGuard.
+    expect(casesA5Internal.length, 'inventory of @Public() /internal/* routes').toBe(45);
   });
 });
