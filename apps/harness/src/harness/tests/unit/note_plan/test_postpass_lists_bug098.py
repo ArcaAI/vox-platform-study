@@ -17,7 +17,13 @@ import pytest
 
 from harness.services.note_plan.executor import NoteCallRequest, NoteCallResult, execute_plan
 from harness.services.note_plan.models import NotePlanV1
-from harness.services.note_plan.postpass import _normalise, _sentences, _tokens
+from harness.services.note_plan.postpass import (
+    _CLAUSE_SENTENCE_END,
+    _LINE_DATE,
+    _normalise,
+    _sentences,
+    _tokens,
+)
 from harness.services.note_plan.section_form import bullet_lines
 
 FIXTURE = json.loads(
@@ -154,6 +160,40 @@ async def test_a_list_items_group_line_is_not_labelled_an_earlier_record(item: s
         allow_repair=lambda: False,
     )
     assert f"{item}\n" in execution.document["case_note"]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "New isolated thrombocytopenia,? immune thrombocytopenia [S8 E1].",
+        "New isolated thrombocytopenia, ? immune thrombocytopenia [S8 E1].",
+    ],
+)
+def test_a_query_mark_of_doubt_does_not_end_a_sentence(line: str) -> None:
+    assert [sentence.text for sentence in _sentences(line)] == [line]
+
+
+def test_a_real_question_still_ends_a_sentence() -> None:
+    assert len(_sentences("Any bleeding? No bleeding reported [S1 E1].")) == 2
+
+
+def test_the_clause_labeller_does_not_end_a_sentence_after_a_title() -> None:
+    assert not _CLAUSE_SENTENCE_END.search("Refer to the clinic (Dr. Sanjay Varma) for work-up")
+    assert _CLAUSE_SENTENCE_END.search("Stable today. Refer to the clinic")
+
+
+@pytest.mark.parametrize(
+    ("row", "date"),
+    [
+        ("Haemoglobin: 10.6 g/dL (ref 12.0-15.0) [L] — 2026-10-29", "2026-10-29"),
+        ("Haemoglobin: 10.6 g/dL (ref 12.0-15.0)", None),
+        ("Haemoglobin 10.6 on 29/10/2026", "29/10/2026"),
+        ("Haemoglobin 10.6 on 29.10.2026", "29.10.2026"),
+    ],
+)
+def test_a_reference_range_is_not_a_date(row: str, date: str | None) -> None:
+    found = _LINE_DATE.search(row)
+    assert (found.group(0) if found else None) == date
 
 
 def test_the_formatter_leaves_a_numbered_list_and_its_sub_headings_alone() -> None:
