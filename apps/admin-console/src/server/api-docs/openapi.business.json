@@ -3282,6 +3282,10 @@
             "description": "Time to the first token, in milliseconds.",
             "nullable": true,
             "type": "number"
+          },
+          "usageEstimated": {
+            "description": "The token counts are an estimate: the engine reported no usage.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -3295,7 +3299,8 @@
           "operation",
           "provider",
           "startedAt",
-          "status"
+          "status",
+          "usageEstimated"
         ],
         "type": "object"
       },

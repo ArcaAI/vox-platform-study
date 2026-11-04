@@ -777,6 +777,8 @@ export interface AiInferenceAttemptResponse {
   traceId?: string | null;
   /** Time to the first token, in milliseconds. */
   ttftMs?: number | null;
+  /** The token counts are an estimate: the engine reported no usage. */
+  usageEstimated: boolean;
 }
 
 export interface AiProviderConnectionResponse {
