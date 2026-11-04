@@ -427,7 +427,7 @@ export function ConnectionModelsEditor({
               Discard changes
             </Button>
           ) : null}
-          <Button size="sm" onClick={save} disabled={!dirty || incomplete || badContext || declare.isPending} aria-label={`Save the ${label} model list`}>
+          <Button size="sm" onClick={save} disabled={!dirty || incomplete || badContext || declare.isPending} aria-label={`Save model list for ${label}`}>
             {declare.isPending ? <Spinner /> : null}
             Save model list
           </Button>

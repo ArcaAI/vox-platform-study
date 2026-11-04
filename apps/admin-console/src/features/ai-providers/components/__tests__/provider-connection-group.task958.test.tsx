@@ -151,8 +151,8 @@ describe('ProviderCredentialsTab — one card GROUP per provider (33)', () => {
     expect(within(cards[0]!).getByText('Default')).toBeDefined();
     expect(within(cards[1]!).queryByText('Default')).toBeNull();
     // The sibling offers the flip; the default does not (it already is).
-    expect(within(cards[1]!).getByRole('button', { name: /Make .* the default OpenAI connection/ })).toBeDefined();
-    expect(within(cards[0]!).queryByRole('button', { name: /Make .* the default/ })).toBeNull();
+    expect(within(cards[1]!).getByRole('button', { name: /^Make default for / })).toBeDefined();
+    expect(within(cards[0]!).queryByRole('button', { name: /^Make default for / })).toBeNull();
   });
 
   it('leaves a provider with no sibling exactly as it was — one card, no Default badge', async () => {
@@ -296,7 +296,7 @@ describe('ProviderCredentialsTab — removing a connection is never silent (D-1)
     await waitFor(() => expect(within(group).getByRole('heading', { level: 3, name: heading })).toBeDefined());
     const cardElement = within(group).getByRole('heading', { level: 3, name: heading }).closest('[aria-labelledby]') as HTMLElement;
 
-    fireEvent.click(within(cardElement).getByRole('button', { name: /^Remove the/ }));
+    fireEvent.click(within(cardElement).getByRole('button', { name: /^(Remove connection|Use platform default) for / }));
     await act(async () => {
       fireEvent.click(within(cardElement).getByRole('button', { name: 'Confirm remove' }));
     });
