@@ -81,10 +81,51 @@ Lanes stop at stage ②. Orchestrator runs stage ③ once after merge, the five 
 
 ## Implementation Summary
 
-Not started.
+Status: built and verified on `task-1149`, which contains `dev-2.3` at `c93115102`. Not merged: awaiting the owner's confirmation of the target.
+
+### What changed
+- **List:** one `VirtualizedDataGrid` with groups, no tabs. `components/consultations-table.tsx`, `components/consultations-list-model.ts`, `live/live-status.tsx`; `live/consultation-live-screen.tsx` and `live/live-sessions-table.tsx` deleted. `?show=` filter, row links to the page, thin strip, Latest changes toggle.
+- **Detail:** `components/activity/consultation-activity-screen.tsx` has no page tabs: player, timeline, inspector (`?panel=`). Old `?tab=` links are rewritten once. `notes-versions-tab.tsx` deleted.
+- **Session info:** `components/consultation-detail-panel.tsx` opens from the detail header with Overview, Usage and Prompt inspector. "Open session" and developer wording are gone.
+- **API:** additive `autoCloseAt` on the live list. No schema, authz, audit or stream frame change. A frame doesn't carry it, so a row's deadline can be stale until the next list read.
+
+### Gate evidence
+Stage ③ at `d036c9b58`: `pnpm turbo run build lint typecheck test --filter='...[dev-2.3]'`:
+```
+ Tasks:    43 successful, 43 total
+@arcaai/admin-console:test:  Test Files  727 passed (727)
+@arcaai/admin-console:test:       Tests  6565 passed (6565)
+@arcaai/applications:test:       Tests  23606 passed | 4 skipped (23610)
+@arcaai/api:test:       Tests  5900 passed | 5 skipped (5905)
+@arcaai/domains:test:       Tests  2266 passed | 2 skipped | 9 todo (2277)
+```
+Artifact checks: `[openapi-coverage] OK`, `[gen-api-portal] no drift`, `[vox-node-codegen] no drift`. Route manifest left the tree clean.
+
+Affected API e2e on a live gateway, `RESET_DB=false`: `44 passed`, `1 skipped` (`task-1143-session-detail-authz`, `consultation-live-cross-tenant`, `consultation-history-cross-tenant`, `consultation-history-list-cross-tenant`, `consultation-lifecycle-task1045`).
+
+Browser pass on a real gateway and test DB, all passed: no tabs, a new session appears and changes in place with no reload, four groups, columns in order, `?show=`, `?view=live`, row opens the page, default inspector tab while running and after reload, row Play controls, player position unchanged when the timeline scrolls, row detail and Close with focus returning, old `?tab=` links, Session info tabs, no page overflow at 390 wide, inspector sheet on a phone. Screens read in both themes.
+
+Gate ② in L-LIST reported one failure, `harness-tts-internal.controller.test.ts:187`, `recordUsage` called twice. It passed 3 of 3 alone and in stage ③. Cause not investigated.
+
+### NOT RUN
+- A real clinical session with STT, Text and Harness. Transcript and audio were posted through the internal routes, as in TASK-1143. Recaps, summary source times and AI runs with real content were not seen in the browser.
+- `pnpm test:integration`: no integration test changed, and it would truncate the shared test DB.
+- Console Playwright `consultations.spec.ts`: updated by L-LIST but not run; its status labels were already stale.
+- Axe in a browser. Component tests use axe; the manual keyboard and zoom pass was not done.
+
+### For owner review
+- At 1000 px tall the pinned header, totals and player take about 460 px, so the timeline gets the rest. The boards show a taller page. Moving the totals into Session info would give the room back.
+- Timeline rows use the existing `HistoryTimelineList`, so they show full dates rather than the board's time rail.
+- A doctor still gets "Page not found" on `/consultations`, as before: the route is for admins. AC-8's "same table" applies only to a role that passes that guard.
+- Finished is a client filter over the loaded page, so one page can hold fewer rows than its size.
+- Type filter can't judge live rows, because they carry no visit type, so they stay visible under it.
+- Saved column layouts reset once, because the grid has a new persistence key.
+- Running board's recorded-parts strip is not built: parts stay in the Transcript tab.
+- Below `md` the list keeps a three-column table rather than the board's cards.
 
 ## Change History
 
 | Date | Change |
 |---|---|
 | 2026-11-04 | Ticket written after the boards were consolidated and published. Owner direction recorded as OD-1 and OD-2 |
+| 2026-11-04 | Two lanes built and merged on `task-1149`. Session info panel finished. Gates and browser pass recorded |
