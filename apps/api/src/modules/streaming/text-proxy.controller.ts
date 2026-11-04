@@ -26,6 +26,7 @@ import {
   buildLlmUsageBatches,
   composeAssembledPrompt,
   parseTextUsageDetail,
+  providerOverridesBody,
   resolveDeployment,
   tenantHeaderValue,
   toLedgerProvider,
@@ -473,6 +474,8 @@ export class TextProxyController {
       target.provider = selection.provider;
       target.model = selection.model;
       deploymentKind = selection.deploymentKind;
+      // TASK-1150 — the bound connection serves, not the provider's default row.
+      Object.assign(target, providerOverridesBody(selection));
       if (agentSlug) verifiedAgentSlug = agentSlug;
     } else if (!target.provider && this.harnessPolicyService) {
       // Selection is `failMode: closed`, so an unresolvable tenant surfaces an

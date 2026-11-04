@@ -106,6 +106,21 @@ describe('business plane — text-generations/generate[/assembled] refuses calle
     expect(forwarded(http)).toMatchObject(SELECTED);
   });
 
+  it('forwards the selected connection, so a bound endpoint is not replaced by the tenant default (TASK-1150)', async () => {
+    const { proxy, http, selection } = build();
+    selection.resolveTextSelection.mockResolvedValue({
+      provider: 'openai-compatible',
+      model: 'm',
+      providerOverride: { provider: 'openai-compatible', api_key: 'k', base_url: 'https://sibling.example.com/v1', funding: 'tenant' },
+    });
+
+    await proxy.generate({ prompt: 'p', stream: false, agentSlug: 'bound' } as any);
+
+    expect(forwarded(http).provider_overrides).toEqual({
+      'openai-compatible': { api_key: 'k', base_url: 'https://sibling.example.com/v1', funding: 'tenant' },
+    });
+  });
+
   it('no selector at all → the TEXT_GENERATION assignment cascade', async () => {
     const { proxy, http, selection } = build();
 
