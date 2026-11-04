@@ -30,6 +30,11 @@ NOT_AFTER_FORM = (
     r"(?<!\b(?i:tab)\.)(?<!\b(?i:tabs)\.)(?<!\b(?i:cap)\.)(?<!\b(?i:caps)\.)(?<!\b(?i:inj)\.)"
     r"(?<!\b(?i:syp)\.)"
 )
+#: No sentence ends after a person's title: "advised by Dr. Prema", "Mrs. Menon".
+NOT_AFTER_TITLE = (
+    r"(?<!\bMr\.)(?<!\bMs\.)(?<!\bDr\.)(?<!\bMrs\.)(?<!\bSmt\.)(?<!\bMiss\.)"
+    r"(?<!\bShri\.)(?<!\bProf\.)"
+)
 _RECORD_LEAD = re.compile(
     r"^\s*(?:[-*•–—]+\s*)?earlier record(?:\s*\((?P<date>[^)]*)\))?\s*:\s*", re.IGNORECASE
 )

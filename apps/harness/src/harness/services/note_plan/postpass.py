@@ -147,6 +147,7 @@ from harness.services.note_plan.key_changes import (
 )
 from harness.services.note_plan.medication_status_guard import (
     NOT_AFTER_FORM,
+    NOT_AFTER_TITLE,
     is_stopped_drug_gap,
     reviewed_sentence,
     stopped_drug_gaps,
@@ -161,11 +162,16 @@ from harness.services.note_plan.no_change_claims import is_no_change_claim, plan
 from harness.services.note_plan.normalise import canonical_number, canonical_unit, contains
 from harness.services.note_plan.third_party import is_third_party_gap, third_party_out
 
-#: A sentence ends after ``.``/``!``/``?`` — never after a lone capital ("T. NEBICARD", TASK-1076).
-_SENTENCE_SPLIT = re.compile(rf"(?<=[.!?])(?<!\b[A-Z]\.){NOT_AFTER_FORM}(\s+)")
+#: A sentence ends after ``.``/``!``/``?`` — never after a lone capital ("T. NEBICARD", TASK-1076),
+#: a person's title, or a list number at the start of a line (BUG-098: "1. Gum bleeding").
+_SENTENCE_SPLIT = re.compile(
+    rf"(?<=[.!?])(?<!\b[A-Z]\.)(?<!^\d\.)(?<!^\d\d\.){NOT_AFTER_TITLE}{NOT_AFTER_FORM}(\s+)",
+    re.MULTILINE,
+)
 _CITATION = re.compile(r"\[(?P<body>[^\]]*)\]")
 _SOURCE_LABEL = re.compile(r"(?<![\w-])[SAR]\d+(?![\w-])")
 _LIST_MARKER = re.compile(r"^\s*(?:[-*•–—]+|\d+[.)])\s+")
+_LIST_NUMBER = re.compile(r"^\s*\d+[.)]\s+")
 #: A sentence split into its text, its trailing citation brackets and its final punctuation.
 _CITED_TAIL = re.compile(
     r"^(?P<text>.*?)\s*(?P<cites>(?:\[[^\]]*\]\s*)*)(?P<tail>[.!?]*)\s*$", re.DOTALL
@@ -290,6 +296,11 @@ def _sentences(body: str) -> list[_Sentence]:
     return out
 
 
+def _names_a_group(text: str) -> bool:
+    """BUG-098 — a line that only names a group ("Investigations:"), not a statement to cite."""
+    return _CITATION.sub("", text).rstrip().endswith(":")
+
+
 def _render(sentences: Sequence[_Sentence], line_count: int, emptied: Collection[int] = ()) -> str:
     """``sentences`` by line; a line in ``emptied`` left with nothing is not written at all."""
     lines: list[list[_Sentence]] = [[] for _ in range(line_count)]
@@ -351,7 +362,8 @@ def collapse_repeats(body: str) -> str:
 def _tokens(text: str) -> list[str]:
     return [
         word
-        for word in _WORD.findall(_CITATION.sub(" ", text).lower())
+        # BUG-098 — a list number ("2. Gum bleeding") is not a number the sentence states.
+        for word in _WORD.findall(_LIST_NUMBER.sub("", _CITATION.sub(" ", text)).lower())
         if _NUMBER.match(word) or (len(word) >= 3 and word not in _STOPWORDS)
     ]
 
@@ -440,7 +452,7 @@ def _label_history(
             changed = changed or tailed != sentence.text
             sentence.text = tailed
             continue
-        if _PLACEHOLDER_TEXT.match(sentence.text):
+        if _PLACEHOLDER_TEXT.match(sentence.text) or _names_a_group(sentence.text):
             continue
         if _ALREADY_HISTORY.search(sentence.text):
             # TASK-1092 lane NOTE F13 — "previously" is not a record's label.
@@ -2259,6 +2271,8 @@ def _cite_named_encounters(
     current = [line for line in lines if line.seq == last]
     for sentence in sentences:
         seqs = [int(m.group("seq")) for m in _ENCOUNTER_MARK.finditer(sentence.text)]
+        if not seqs and _names_a_group(sentence.text):
+            continue
         if not seqs:
             # A sentence of a multi-encounter note the CURRENT encounter states, written uncited
             # (e2e r6 L2 enc 2 cited nothing): it cites the lines that state it.
@@ -5430,7 +5444,7 @@ def _fragment_lines(text: str, by_label: Mapping[str, _SpokenLine]) -> list[_Spo
     """The transcript lines a short sentence cites, when it is a FRAGMENT of each (its words written
     in the line, the line saying more); ``None`` otherwise."""
     labels = _labels(text)
-    if not labels or not all(label in by_label for label in labels):
+    if not labels or not all(label in by_label for label in labels) or _names_a_group(text):
         return None
     core = _normalise(_CITATION.sub(" ", text)).strip(" .!?;,")
     words = re.findall(r"[a-z0-9']+", core)

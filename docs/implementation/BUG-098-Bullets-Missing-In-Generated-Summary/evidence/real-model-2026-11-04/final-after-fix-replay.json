@@ -1,0 +1,57 @@
+{
+  "case_note": "## Presenting Complaints\n1. Encounter 1: Blue and black marks on thighs and arms, noticed over the last two weeks [S2 E1].\n2. Encounter 1: Gum bleeding when brushing, noted for about two weeks [S4 E1].\n3. Encounter 1: Tiredness, always tired, worse in the evenings [S15 E1].\n4. Encounter 1: Heavy menstrual bleeding since last year, lasting seven days, with lots of clots, requiring six pads a day on the first three days [S12 E1].\n\n## History of Presenting Illness\n1. Blue and black marks on thighs and arms:\n- Onset: New onset over the last two weeks [S2 E1].\n- Progression: Not specified.\n- Aggravating or relieving factors: Not specified.\n- Associated positive symptoms: None reported.\n- Associated negative symptoms: No trauma mentioned.\n2. Gum bleeding:\n- Onset: About two weeks ago [S4 E1].\n\n- Associated positive symptoms: Bleeding only when brushing, some blood in rinse water which stops by itself in a few minutes [S6 E1].\n- Associated negative symptoms: None reported.\n3. Tiredness:\n- Onset: Always tired, worse in the evenings [S15 E1].\n\n- Associated positive symptoms: Improved after iron injection in February [S15 E1].\n\n## Family History\nNot discussed\n\n## Treatment History\nPrior diagnoses and treatments included:\n1. Iron deficiency anaemia (from periods): Treated with iron tablets from November (stopped after two months due to burning in the stomach and constipation), followed by an iron injection in February [S35 E1].\n2. Thalassemia trait: Tested previously but later came back normal [S33 E1].\n\n## General Examination\nRecent Vitals:\n- Encounter 2 (2026-10-30): Pulse 94, BP 180/76, Temperature normal, Saturation 98%, Weight 62 kilograms [S49 E2].\nNotable Findings:\n- Encounter 2: General Exam: Mild pallor of the conjunctiva noted [S49 E2]; no lymphadenopathy or cachexia reported. Open mouth showed a little oozing at the gum margins on the upper side, but no gum swelling or ulcers [S49 E2]. Systemic Exam: Heart sounds normal, chest clear on both sides [S53 E2]. Abdomen soft with no tenderness; liver and spleen not palpable [S53 E2].\n\n## Diagnosis\n1. Isolated low platelet count (Platelets 52 x10³/uL) [R4, R5]\n2. Probable primary immune thrombocytopenia (ITP) [S66 E3]\n3. Mild anaemia (Haemoglobin 10.6 g/dL), mainly from heavy menstrual bleeding, history of iron deficiency anaemia [S78 E3]\n\n## Plan of Care\nInvestigations:\n- Peripheral smear review by me [S78 E3].\n- Reticulocyte count [S78 E3].\n- Direct Coombs test [S78 E3].\n- HIV one and two tests [S78 E3].\n- HBsAg and anti-HCV tests [S78 E3].\n- H. pylori stool antigen test [S78 E3].\n- ANA, lupus anticoagulant and anticardiolipin antibodies [S78 E3].\n- Ultrasound abdomen for spleen size [S68 E3, S78 E3].\n- Repeat CBC in two weeks [S78 E3].\nMedications:\n- No steroid at present [S70 E3, S78 E3].\n- Tablet tranexamic acid five hundred milligrams three times a day during menses only, maximum five days, as advised by Dr. Prema [S78 E3].\n- Tablet methylcobalamin fifteen hundred micrograms once daily for twelve weeks, as B12 is borderline [S78 E3].\n- Tablet paracetamol six fifty milligrams only when required for pain or fever, maximum three tablets a day [S78 E3].\n- No oral iron now [S78 E3].\nPrecautions:\n- Avoid aspirin or NSAIDs [S78 E3].\n- No intramuscular injections [S72 E3, S78 E3].\n- Use a soft toothbrush [S72 E3].\n- Avoid contact sports and the risk of falls [S72 E3].\n- Avoid constipation and straining [S72 E3].\nEmergency Warning Signs: Come to the emergency at once if the patient has black stools, blood in urine, nose bleeding for more than ten minutes, severe headache, vomiting, a fall with head injury, or if the periods flood [S74 E3].\nFollow-up:\n- Repeat CBC in two weeks at the hospital lab [S78 E3].\n- Call if platelet count is less than thirty thousand [S70 E3, S78 E3].\n- Review in six weeks with all reports, earlier if any bleeding [S78 E3].\n- Referral to Gynaecology within four weeks for heavy periods [S78 E3].",
+  "redactions": [],
+  "sources": [
+    {
+      "sectionKey": "presenting_complaints",
+      "refs": [
+        "S2",
+        "S4",
+        "S15",
+        "S12"
+      ]
+    },
+    {
+      "sectionKey": "history_of_presenting_illness",
+      "refs": [
+        "S2",
+        "S4",
+        "S6",
+        "S15"
+      ]
+    },
+    {
+      "sectionKey": "treatment_history",
+      "refs": [
+        "S35",
+        "S33"
+      ]
+    },
+    {
+      "sectionKey": "general_examination",
+      "refs": [
+        "S49",
+        "S53"
+      ]
+    },
+    {
+      "sectionKey": "diagnosis",
+      "refs": [
+        "R4",
+        "R5",
+        "S66",
+        "S78"
+      ]
+    },
+    {
+      "sectionKey": "plan_of_care",
+      "refs": [
+        "S78",
+        "S68",
+        "S70",
+        "S72",
+        "S74"
+      ]
+    }
+  ]
+}
