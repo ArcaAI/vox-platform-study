@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 694 component schemas the generated surface transitively
+ * Only the 696 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -698,6 +698,87 @@ export interface AgenticInstructionsResponse {
   tenantId: string;
 }
 
+export interface AiInferenceAttemptPageResponse {
+  data: AiInferenceAttemptResponse[];
+  hasMore: boolean;
+  limit: number;
+  /** Pass as `cursor` for the next page. */
+  nextCursor?: string | null;
+}
+
+export interface AiInferenceAttemptResponse {
+  /** Retry number within the candidate, from 0. */
+  attempt: number;
+  /** What kind of candidate this attempt called. */
+  candidateKind: string;
+  /** The provider connection that served the attempt, when one did. */
+  connectionId?: string | null;
+  /** CPU seconds. Needs a `cpuSource` other than unavailable. */
+  cpuSeconds?: number | null;
+  /** Where `cpuSeconds` came from. */
+  cpuSource?: string | null;
+  /** How the model is deployed. */
+  deployment?: string | null;
+  /** The host called. A host, never a URL. */
+  endpointHost?: string | null;
+  /** The exception class name, never its message. */
+  errorClass?: string | null;
+  /** Who pays the provider: the tenant or the platform. */
+  fundingTier?: string | null;
+  /** GPU seconds. Needs a `gpuSource` other than unavailable. */
+  gpuSeconds?: number | null;
+  /** Where `gpuSeconds` came from. */
+  gpuSource?: string | null;
+  /** The HTTP status the endpoint answered. */
+  httpStatus?: number | null;
+  id: string;
+  /** Input tokens the provider reported. */
+  inputTokens?: number | null;
+  /** The egress locality the attempt was stamped with. */
+  locality?: string | null;
+  /** Memory in MB. Needs a `memorySource` other than unavailable. */
+  memoryMb?: number | null;
+  /** Where `memoryMb` came from. */
+  memorySource?: string | null;
+  /** The model id. */
+  model?: string | null;
+  /** The bounded operation, for example generate or transcribe.stream. */
+  operation: string;
+  /** Output tokens the provider reported. */
+  outputTokens?: number | null;
+  /** The provider id. */
+  provider: string;
+  /** Time spent queued, in milliseconds. */
+  queueMs?: number | null;
+  /** Request size in bytes. */
+  requestBytes?: number | null;
+  /** Request message length in characters. The length only, never the text. */
+  requestChars?: number | null;
+  /** Shared by every attempt of one request. */
+  requestId: string;
+  /** Response size in bytes. */
+  responseBytes?: number | null;
+  /** Response message length in characters. The length only, never the text. */
+  responseChars?: number | null;
+  /** The inference service: text, stt, tts, nlp, guardrail, harness. */
+  service: string;
+  /** The W3C span id. */
+  spanId?: string | null;
+  /** When the attempt started (ISO 8601). */
+  startedAt: string;
+  /** How the attempt ended. */
+  status: string;
+  tenantId: string;
+  /** Position in the fallback chain. */
+  tier: number;
+  /** Total duration, in milliseconds. */
+  totalMs?: number | null;
+  /** The W3C trace id. */
+  traceId?: string | null;
+  /** Time to the first token, in milliseconds. */
+  ttftMs?: number | null;
+}
+
 export interface AiProviderConnectionResponse {
   /** API version (azure). */
   apiVersion: string | null;
@@ -705,7 +786,7 @@ export interface AiProviderConnectionResponse {
   baseUrl: string | null;
   /** Deployment name (azure). */
   deploymentName: string | null;
-  /** Whether this connection participates in resolution. Three states, per (service, provider), evaluated on your DEFAULT connection for that provider: NO ROW = no opinion, so the platform-provided credential may serve this provider (subject to the tenant holding the platform-default entitlement). ENABLED with a key = your own credential serves it. DISABLED = a VETO: this provider is blocked for your tenant entirely, INCLUDING the platform-provided key, and the call fails rather than falling through to another provider. Disabling is how a tenant refuses a shared vendor account; deleting the row instead returns it to "no opinion". A NON-DEFAULT sibling connection is never read by the provider-name cascade: disabling one disables the models bound to THAT connection (their candidate fails closed and the chain walks on) and vetoes nothing. */
+  /** Whether this connection participates in resolution. Three states, per (service, provider), evaluated on your DEFAULT connection for that provider: NO ROW = no opinion, so the platform-provided credential may serve this provider (subject to the tenant holding the platform-default entitlement). ENABLED with a key = your own credential serves it. DISABLED = a VETO: this provider is blocked for your tenant entirely, INCLUDING the platform-provided key, and the call fails rather than falling through to another provider. Disabling is how a tenant refuses a shared vendor account; deleting the row instead returns it to "no opinion". A NON-DEFAULT sibling connection is never read by the provider-name cascade: disabling one disables the models bound to THAT connection (their candidate fails closed and the chain walks on) and vetoes nothing. A self-hosted `openai-compatible` connection has no platform default behind it, so disabling it only disables it and vetoes nothing either. */
   enabled: boolean;
   /** Provider-specific extras. */
   extraJson: Record<string, unknown> | null;
@@ -717,6 +798,8 @@ export interface AiProviderConnectionResponse {
   isDefault: boolean;
   /** Vault-Transit key version backing the stored ciphertext. */
   keyVersion: number | null;
+  /** TASK-1150 AC-35 — `platform` on a built-in service a TENANT is shown read-only (a self-hosted engine the platform runs). Such an entry carries only its service, provider, label and `enabled`: no endpoint, no key state, no extras and no ceilings. Absent on every row the caller owns, and on every row of the platform tier. */
+  managedBy?: 'platform';
   /** Ceiling — simultaneous in-flight requests. Null = no opinion. */
   maxConcurrent: number | null;
   /** Models DECLARED on this connection (TASK-890 §3.7a). Present on the single-row read and on the declaration response; absent from the list read, which does not join the registry. A SYSTEM row never carries any: platform models are declared in `/admin/ai-models`. */
@@ -1211,7 +1294,7 @@ export interface CatalogueModelResponse {
   pipelineTag: string;
   /** The engine / vendor id — what routing and the usage ledger are keyed on. */
   provider: string | null;
-  providerClass: 'cloud-byo' | 'cloud-platform' | 'engine-served' | 'platform-self-host';
+  providerClass: 'cloud-byo' | 'tenant-self-host' | 'cloud-platform' | 'engine-served' | 'platform-self-host';
   /** The `CatalogueProviderResponse.id` this model sits under. */
   providerId: string;
   /** TASK-1085 — the PROVIDER-NATIVE model id (the routed id the vendor or engine knows the model by): the `model` half of a test override's `{ provider, model }`. NULL when the row declares none — the storage locator is never substituted. */
@@ -1299,7 +1382,7 @@ export interface CatalogueProviderResponse {
   /** Display name. */
   name: string;
   /** How the entry is served. NULL for the `hope` group, whose MODELS carry their own class. */
-  providerClass: 'cloud-byo' | 'cloud-platform' | 'engine-served' | 'platform-self-host' | null;
+  providerClass: 'cloud-byo' | 'tenant-self-host' | 'cloud-platform' | 'engine-served' | 'platform-self-host' | null;
   /** Why not, when `usable` is false. A stable machine token, not prose. */
   reason: string | null;
   /** Whether ANY model under this entry can serve the caller today. */
@@ -2183,7 +2266,8 @@ export interface CreateModelRequest {
     | 'sarvam'
     | 'bedrock'
     | 'anthropic'
-    | 'vertex';
+    | 'vertex'
+    | 'openai-compatible';
   /** Model-card licence identifier (Hub spelling). */
   license?: string;
   /** Estimated memory size in MB */
@@ -2208,7 +2292,8 @@ export interface CreateModelRequest {
     | 'anthropic'
     | 'vertex'
     | 'vllm'
-    | 'llama-cpp';
+    | 'llama-cpp'
+    | 'openai-compatible';
   /** Workload that executes the model. */
   servedBy: 'stt' | 'stt-worker' | 'nlp' | 'tts' | 'tts-worker' | 'lmstudio' | 'text' | 'gateway-proxy' | 'vllm';
   /** URL-friendly unique identifier */
@@ -2647,10 +2732,20 @@ export interface DeclaredConnectionModelDto {
 }
 
 export interface DeclaredModelCapabilitiesDto {
+  /** TASK-1150 — audio formats this speech model can return. */
+  audioFormats?: Array<'pcm' | 'wav' | 'mp3'>;
+  /** TASK-1150 — the context window, in tokens. A self-hosted endpoint rarely reports one; the admin confirms it. */
+  contextLength?: number;
+  /** TASK-1150 — the strongest structured-output form this model honours. */
+  structuredOutput?: 'none' | 'json_object' | 'json_schema';
   /** Generation parameters this deployment honours. Only what `apps/text` can actually deliver reaches a provider. */
   supportedGenerationParams?: string[];
   /** Whether the deployment accepts SSML (speech models). */
   supportsSsml?: boolean;
+  /** TASK-1150 — whether the endpoint streams this model. */
+  supportsStreaming?: boolean;
+  /** TASK-1150 — voice ids this speech model accepts, exactly as the endpoint names them. */
+  voices?: string[];
 }
 
 export interface DeleteTenantBucketObjectResponse {
@@ -4525,6 +4620,7 @@ export interface HubPreviewSuggestionResponse {
     | 'bedrock'
     | 'anthropic'
     | 'vertex'
+    | 'openai-compatible'
     | null;
   /** QUANTIZED_MODEL for GGUF / ggml weights; otherwise not inferred. */
   modelType: 'BASE_MODEL' | 'FINETUNED_MODEL' | 'QUANTIZED_MODEL' | 'UNKNOWN' | null;
@@ -4543,6 +4639,7 @@ export interface HubPreviewSuggestionResponse {
     | 'vertex'
     | 'vllm'
     | 'llama-cpp'
+    | 'openai-compatible'
     | null;
   /** Workload that would run it. */
   servedBy: 'stt' | 'stt-worker' | 'nlp' | 'tts' | 'tts-worker' | 'lmstudio' | 'text' | 'gateway-proxy' | 'vllm' | null;
@@ -5125,6 +5222,7 @@ export interface LocalModelSuggestionResponse {
     | 'bedrock'
     | 'anthropic'
     | 'vertex'
+    | 'openai-compatible'
     | null;
   /** Display name (the repo or folder name). */
   name: string;
@@ -5993,7 +6091,8 @@ export interface ModelResponse {
     | 'sarvam'
     | 'bedrock'
     | 'anthropic'
-    | 'vertex';
+    | 'vertex'
+    | 'openai-compatible';
   /** Model-card licence identifier. */
   license?: string | null;
   /** The model's one-word status with its per-service evidence — being downloaded, serving, failed to load, and so on. Present on the registry reads (`GET admin/ai-models`, `GET admin/ai-models/list`, `GET admin/ai-models/:id`); absent on write responses. */
@@ -6820,7 +6919,7 @@ export interface PlatformDefaultConnectionResponse {
   baseUrl: string | null;
   /** Deployment name (azure). */
   deploymentName: string | null;
-  /** Whether this connection participates in resolution. Three states, per (service, provider), evaluated on your DEFAULT connection for that provider: NO ROW = no opinion, so the platform-provided credential may serve this provider (subject to the tenant holding the platform-default entitlement). ENABLED with a key = your own credential serves it. DISABLED = a VETO: this provider is blocked for your tenant entirely, INCLUDING the platform-provided key, and the call fails rather than falling through to another provider. Disabling is how a tenant refuses a shared vendor account; deleting the row instead returns it to "no opinion". A NON-DEFAULT sibling connection is never read by the provider-name cascade: disabling one disables the models bound to THAT connection (their candidate fails closed and the chain walks on) and vetoes nothing. */
+  /** Whether this connection participates in resolution. Three states, per (service, provider), evaluated on your DEFAULT connection for that provider: NO ROW = no opinion, so the platform-provided credential may serve this provider (subject to the tenant holding the platform-default entitlement). ENABLED with a key = your own credential serves it. DISABLED = a VETO: this provider is blocked for your tenant entirely, INCLUDING the platform-provided key, and the call fails rather than falling through to another provider. Disabling is how a tenant refuses a shared vendor account; deleting the row instead returns it to "no opinion". A NON-DEFAULT sibling connection is never read by the provider-name cascade: disabling one disables the models bound to THAT connection (their candidate fails closed and the chain walks on) and vetoes nothing. A self-hosted `openai-compatible` connection has no platform default behind it, so disabling it only disables it and vetoes nothing either. */
   enabled: boolean;
   /** Provider-specific extras. */
   extraJson: Record<string, unknown> | null;
@@ -6832,6 +6931,8 @@ export interface PlatformDefaultConnectionResponse {
   isDefault: boolean;
   /** Vault-Transit key version backing the stored ciphertext. */
   keyVersion: number | null;
+  /** TASK-1150 AC-35 — `platform` on a built-in service a TENANT is shown read-only (a self-hosted engine the platform runs). Such an entry carries only its service, provider, label and `enabled`: no endpoint, no key state, no extras and no ceilings. Absent on every row the caller owns, and on every row of the platform tier. */
+  managedBy?: 'platform';
   /** Ceiling — simultaneous in-flight requests. Null = no opinion. */
   maxConcurrent: number | null;
   /** Models DECLARED on this connection (TASK-890 §3.7a). Present on the single-row read and on the declaration response; absent from the list read, which does not join the registry. A SYSTEM row never carries any: platform models are declared in `/admin/ai-models`. */
@@ -7689,7 +7790,8 @@ export interface RegisterFromHubRequest {
     | 'sarvam'
     | 'bedrock'
     | 'anthropic'
-    | 'vertex';
+    | 'vertex'
+    | 'openai-compatible';
   /** Estimated memory size in MB. */
   memorySizeMb?: number;
   modelType?: 'BASE_MODEL' | 'FINETUNED_MODEL' | 'QUANTIZED_MODEL' | 'UNKNOWN';
@@ -7708,7 +7810,8 @@ export interface RegisterFromHubRequest {
     | 'anthropic'
     | 'vertex'
     | 'vllm'
-    | 'llama-cpp';
+    | 'llama-cpp'
+    | 'openai-compatible';
   /** Hugging Face repo id, `<org>/<name>`. */
   repoId: string;
   /** Branch, tag or commit to register. Defaults to `main`; the row pins the commit it resolves to. */
@@ -7821,7 +7924,8 @@ export interface RegisterFromPathRequest {
     | 'sarvam'
     | 'bedrock'
     | 'anthropic'
-    | 'vertex';
+    | 'vertex'
+    | 'openai-compatible';
   /** Display name. Defaults to the repo or folder name. */
   name?: string;
   /** A folder or file in the models bucket. Accepted as the mount path (`/mnt/models-bucket/<prefix>`), bucket-qualified (`hope-models/<prefix>`), as an S3 URI (`s3://hope-models/<prefix>`) or bare (`<prefix>`). A file path registers its folder, with the file as the primary object. */
@@ -9095,6 +9199,8 @@ export interface TestProviderConnectionRequest {
   apiKey?: string;
   /** API version (Azure OpenAI). Omit to use the stored row. */
   apiVersion?: string;
+  /** TASK-1150 — how to authenticate to a self-hosted `openai-compatible` endpoint. Omit to use the stored row, else `bearer`. */
+  authMode?: 'none' | 'bearer';
   /** Endpoint / base URL to probe. Omit to use the stored row. */
   baseUrl?: string;
   /** Deployment name (Azure OpenAI) — verified against the listed deployments when given. */
@@ -9106,6 +9212,8 @@ export interface TestProviderConnectionRequest {
 }
 
 export interface TestProviderConnectionResponse {
+  /** TASK-1150 — what a self-hosted engine reports beyond the OpenAI listing, per discovered id: `contextLength` and the engine’s own capability names. Best effort, to prefill the models editor; the admin confirms. ABSENT when nothing answered. */
+  discoveredCapabilities?: Record<string, Record<string, unknown>>;
   /** Model / deployment ids the vendor listed during this probe (TASK-890 §3.7) — the input for "derive models from provider" in the models editor. ABSENT (never `[]`) when the vendor exposes no listing, the probe failed, or the response could not be parsed: an empty array would promise a list that was never obtained. */
   discoveredModels?: string[];
   /** Human-readable probe result */
@@ -9712,7 +9820,8 @@ export interface UpdateModelRequest {
     | 'sarvam'
     | 'bedrock'
     | 'anthropic'
-    | 'vertex';
+    | 'vertex'
+    | 'openai-compatible';
   /** Model-card licence identifier. Send an empty string to clear. */
   license?: string;
   /** Estimated memory size in MB */
@@ -9737,7 +9846,8 @@ export interface UpdateModelRequest {
     | 'anthropic'
     | 'vertex'
     | 'vllm'
-    | 'llama-cpp';
+    | 'llama-cpp'
+    | 'openai-compatible';
   /** Workload that executes the model. */
   servedBy?: 'stt' | 'stt-worker' | 'nlp' | 'tts' | 'tts-worker' | 'lmstudio' | 'text' | 'gateway-proxy' | 'vllm';
   /** Engine sizing facts for a vLLM-served row (`_metadata.serving`, TASK-1021 D-11): `vramGiB` (required, > 0), and optionally `maxNumSeqs` (whole, >= 1) and `enforceEager`. MERGED into the stored facts — a key the PATCH omits keeps its value, and no other `_metadata` key is touched. Omit the field to leave the facts untouched. A row without `vramGiB` is refused `SERVING_FACTS_MISSING` by the serving-spec route. */
@@ -10184,7 +10294,7 @@ export interface UpsertAiProviderConnectionRequest {
   baseUrl?: string;
   /** Deployment name (azure). */
   deploymentName?: string;
-  /** Whether this connection participates in resolution. Three states, per (service, provider), evaluated on your DEFAULT connection for that provider: NO ROW = no opinion, so the platform-provided credential may serve this provider (subject to the tenant holding the platform-default entitlement). ENABLED with a key = your own credential serves it. DISABLED = a VETO: this provider is blocked for your tenant entirely, INCLUDING the platform-provided key, and the call fails rather than falling through to another provider. Disabling is how a tenant refuses a shared vendor account; deleting the row instead returns it to "no opinion". A NON-DEFAULT sibling connection is never read by the provider-name cascade: disabling one disables the models bound to THAT connection (their candidate fails closed and the chain walks on) and vetoes nothing. */
+  /** Whether this connection participates in resolution. Three states, per (service, provider), evaluated on your DEFAULT connection for that provider: NO ROW = no opinion, so the platform-provided credential may serve this provider (subject to the tenant holding the platform-default entitlement). ENABLED with a key = your own credential serves it. DISABLED = a VETO: this provider is blocked for your tenant entirely, INCLUDING the platform-provided key, and the call fails rather than falling through to another provider. Disabling is how a tenant refuses a shared vendor account; deleting the row instead returns it to "no opinion". A NON-DEFAULT sibling connection is never read by the provider-name cascade: disabling one disables the models bound to THAT connection (their candidate fails closed and the chain walks on) and vetoes nothing. A self-hosted `openai-compatible` connection has no platform default behind it, so disabling it only disables it and vetoes nothing either. */
   enabled?: boolean;
   /** Version the client read (optimistic concurrency). The `If-Match` header overrides this when both are present. Use 0 to create. */
   expectedVersion?: number;

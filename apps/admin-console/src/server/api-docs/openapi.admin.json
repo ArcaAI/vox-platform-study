@@ -3087,6 +3087,218 @@
         ],
         "type": "object"
       },
+      "AiInferenceAttemptPageResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AiInferenceAttemptResponse"
+            },
+            "type": "array"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "nextCursor": {
+            "description": "Pass as `cursor` for the next page.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "hasMore",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "AiInferenceAttemptResponse": {
+        "properties": {
+          "attempt": {
+            "description": "Retry number within the candidate, from 0.",
+            "type": "number"
+          },
+          "candidateKind": {
+            "description": "What kind of candidate this attempt called.",
+            "type": "string"
+          },
+          "connectionId": {
+            "description": "The provider connection that served the attempt, when one did.",
+            "nullable": true,
+            "type": "string"
+          },
+          "cpuSeconds": {
+            "description": "CPU seconds. Needs a `cpuSource` other than unavailable.",
+            "nullable": true,
+            "type": "number"
+          },
+          "cpuSource": {
+            "description": "Where `cpuSeconds` came from.",
+            "nullable": true,
+            "type": "string"
+          },
+          "deployment": {
+            "description": "How the model is deployed.",
+            "nullable": true,
+            "type": "string"
+          },
+          "endpointHost": {
+            "description": "The host called. A host, never a URL.",
+            "nullable": true,
+            "type": "string"
+          },
+          "errorClass": {
+            "description": "The exception class name, never its message.",
+            "nullable": true,
+            "type": "string"
+          },
+          "fundingTier": {
+            "description": "Who pays the provider: the tenant or the platform.",
+            "nullable": true,
+            "type": "string"
+          },
+          "gpuSeconds": {
+            "description": "GPU seconds. Needs a `gpuSource` other than unavailable.",
+            "nullable": true,
+            "type": "number"
+          },
+          "gpuSource": {
+            "description": "Where `gpuSeconds` came from.",
+            "nullable": true,
+            "type": "string"
+          },
+          "httpStatus": {
+            "description": "The HTTP status the endpoint answered.",
+            "nullable": true,
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "inputTokens": {
+            "description": "Input tokens the provider reported.",
+            "nullable": true,
+            "type": "number"
+          },
+          "locality": {
+            "description": "The egress locality the attempt was stamped with.",
+            "nullable": true,
+            "type": "string"
+          },
+          "memoryMb": {
+            "description": "Memory in MB. Needs a `memorySource` other than unavailable.",
+            "nullable": true,
+            "type": "number"
+          },
+          "memorySource": {
+            "description": "Where `memoryMb` came from.",
+            "nullable": true,
+            "type": "string"
+          },
+          "model": {
+            "description": "The model id.",
+            "nullable": true,
+            "type": "string"
+          },
+          "operation": {
+            "description": "The bounded operation, for example generate or transcribe.stream.",
+            "type": "string"
+          },
+          "outputTokens": {
+            "description": "Output tokens the provider reported.",
+            "nullable": true,
+            "type": "number"
+          },
+          "provider": {
+            "description": "The provider id.",
+            "type": "string"
+          },
+          "queueMs": {
+            "description": "Time spent queued, in milliseconds.",
+            "nullable": true,
+            "type": "number"
+          },
+          "requestBytes": {
+            "description": "Request size in bytes.",
+            "nullable": true,
+            "type": "number"
+          },
+          "requestChars": {
+            "description": "Request message length in characters. The length only, never the text.",
+            "nullable": true,
+            "type": "number"
+          },
+          "requestId": {
+            "description": "Shared by every attempt of one request.",
+            "type": "string"
+          },
+          "responseBytes": {
+            "description": "Response size in bytes.",
+            "nullable": true,
+            "type": "number"
+          },
+          "responseChars": {
+            "description": "Response message length in characters. The length only, never the text.",
+            "nullable": true,
+            "type": "number"
+          },
+          "service": {
+            "description": "The inference service: text, stt, tts, nlp, guardrail, harness.",
+            "type": "string"
+          },
+          "spanId": {
+            "description": "The W3C span id.",
+            "nullable": true,
+            "type": "string"
+          },
+          "startedAt": {
+            "description": "When the attempt started (ISO 8601).",
+            "type": "string"
+          },
+          "status": {
+            "description": "How the attempt ended.",
+            "type": "string"
+          },
+          "tenantId": {
+            "type": "string"
+          },
+          "tier": {
+            "description": "Position in the fallback chain.",
+            "type": "number"
+          },
+          "totalMs": {
+            "description": "Total duration, in milliseconds.",
+            "nullable": true,
+            "type": "number"
+          },
+          "traceId": {
+            "description": "The W3C trace id.",
+            "nullable": true,
+            "type": "string"
+          },
+          "ttftMs": {
+            "description": "Time to the first token, in milliseconds.",
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "requestId",
+          "tier",
+          "candidateKind",
+          "attempt",
+          "service",
+          "operation",
+          "provider",
+          "startedAt",
+          "status"
+        ],
+        "type": "object"
+      },
       "AiProviderConnectionResponse": {
         "properties": {
           "apiVersion": {
@@ -3105,7 +3317,7 @@
             "type": "string"
           },
           "enabled": {
-            "description": "Whether this connection participates in resolution. Three states, per (service, provider), evaluated on your DEFAULT connection for that provider: NO ROW = no opinion, so the platform-provided credential may serve this provider (subject to the tenant holding the platform-default entitlement). ENABLED with a key = your own credential serves it. DISABLED = a VETO: this provider is blocked for your tenant entirely, INCLUDING the platform-provided key, and the call fails rather than falling through to another provider. Disabling is how a tenant refuses a shared vendor account; deleting the row instead returns it to \"no opinion\". A NON-DEFAULT sibling connection is never read by the provider-name cascade: disabling one disables the models bound to THAT connection (their candidate fails closed and the chain walks on) and vetoes nothing.",
+            "description": "Whether this connection participates in resolution. Three states, per (service, provider), evaluated on your DEFAULT connection for that provider: NO ROW = no opinion, so the platform-provided credential may serve this provider (subject to the tenant holding the platform-default entitlement). ENABLED with a key = your own credential serves it. DISABLED = a VETO: this provider is blocked for your tenant entirely, INCLUDING the platform-provided key, and the call fails rather than falling through to another provider. Disabling is how a tenant refuses a shared vendor account; deleting the row instead returns it to \"no opinion\". A NON-DEFAULT sibling connection is never read by the provider-name cascade: disabling one disables the models bound to THAT connection (their candidate fails closed and the chain walks on) and vetoes nothing. A self-hosted `openai-compatible` connection has no platform default behind it, so disabling it only disables it and vetoes nothing either.",
             "type": "boolean"
           },
           "extraJson": {
@@ -3129,6 +3341,13 @@
             "description": "Vault-Transit key version backing the stored ciphertext.",
             "nullable": true,
             "type": "number"
+          },
+          "managedBy": {
+            "description": "TASK-1150 AC-35 — `platform` on a built-in service a TENANT is shown read-only (a self-hosted engine the platform runs). Such an entry carries only its service, provider, label and `enabled`: no endpoint, no key state, no extras and no ceilings. Absent on every row the caller owns, and on every row of the platform tier.",
+            "enum": [
+              "platform"
+            ],
+            "type": "string"
           },
           "maxConcurrent": {
             "description": "Ceiling — simultaneous in-flight requests. Null = no opinion.",
@@ -5434,6 +5653,7 @@
           "providerClass": {
             "enum": [
               "cloud-byo",
+              "tenant-self-host",
               "cloud-platform",
               "engine-served",
               "platform-self-host"
@@ -5629,6 +5849,7 @@
             "description": "How the entry is served. NULL for the `hope` group, whose MODELS carry their own class.",
             "enum": [
               "cloud-byo",
+              "tenant-self-host",
               "cloud-platform",
               "engine-served",
               "platform-self-host"
@@ -9756,7 +9977,8 @@
               "sarvam",
               "bedrock",
               "anthropic",
-              "vertex"
+              "vertex",
+              "openai-compatible"
             ],
             "example": "whisper.cpp",
             "type": "string"
@@ -9807,7 +10029,8 @@
               "anthropic",
               "vertex",
               "vllm",
-              "llama-cpp"
+              "llama-cpp",
+              "openai-compatible"
             ],
             "example": "lm-studio",
             "type": "string"
@@ -11188,6 +11411,31 @@
       },
       "DeclaredModelCapabilitiesDto": {
         "properties": {
+          "audioFormats": {
+            "description": "TASK-1150 — audio formats this speech model can return.",
+            "items": {
+              "enum": [
+                "pcm",
+                "wav",
+                "mp3"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "contextLength": {
+            "description": "TASK-1150 — the context window, in tokens. A self-hosted endpoint rarely reports one; the admin confirms it.",
+            "type": "number"
+          },
+          "structuredOutput": {
+            "description": "TASK-1150 — the strongest structured-output form this model honours.",
+            "enum": [
+              "none",
+              "json_object",
+              "json_schema"
+            ],
+            "type": "string"
+          },
           "supportedGenerationParams": {
             "description": "Generation parameters this deployment honours. Only what `apps/text` can actually deliver reaches a provider.",
             "items": {
@@ -11198,6 +11446,17 @@
           "supportsSsml": {
             "description": "Whether the deployment accepts SSML (speech models).",
             "type": "boolean"
+          },
+          "supportsStreaming": {
+            "description": "TASK-1150 — whether the endpoint streams this model.",
+            "type": "boolean"
+          },
+          "voices": {
+            "description": "TASK-1150 — voice ids this speech model accepts, exactly as the endpoint names them.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "type": "object"
@@ -18774,7 +19033,8 @@
               "sarvam",
               "bedrock",
               "anthropic",
-              "vertex"
+              "vertex",
+              "openai-compatible"
             ],
             "nullable": true,
             "type": "string"
@@ -18805,7 +19065,8 @@
               "anthropic",
               "vertex",
               "vllm",
-              "llama-cpp"
+              "llama-cpp",
+              "openai-compatible"
             ],
             "nullable": true,
             "type": "string"
@@ -20903,7 +21164,8 @@
               "sarvam",
               "bedrock",
               "anthropic",
-              "vertex"
+              "vertex",
+              "openai-compatible"
             ],
             "nullable": true,
             "type": "string"
@@ -23897,7 +24159,8 @@
               "sarvam",
               "bedrock",
               "anthropic",
-              "vertex"
+              "vertex",
+              "openai-compatible"
             ],
             "type": "string"
           },
@@ -27104,7 +27367,7 @@
             "type": "string"
           },
           "enabled": {
-            "description": "Whether this connection participates in resolution. Three states, per (service, provider), evaluated on your DEFAULT connection for that provider: NO ROW = no opinion, so the platform-provided credential may serve this provider (subject to the tenant holding the platform-default entitlement). ENABLED with a key = your own credential serves it. DISABLED = a VETO: this provider is blocked for your tenant entirely, INCLUDING the platform-provided key, and the call fails rather than falling through to another provider. Disabling is how a tenant refuses a shared vendor account; deleting the row instead returns it to \"no opinion\". A NON-DEFAULT sibling connection is never read by the provider-name cascade: disabling one disables the models bound to THAT connection (their candidate fails closed and the chain walks on) and vetoes nothing.",
+            "description": "Whether this connection participates in resolution. Three states, per (service, provider), evaluated on your DEFAULT connection for that provider: NO ROW = no opinion, so the platform-provided credential may serve this provider (subject to the tenant holding the platform-default entitlement). ENABLED with a key = your own credential serves it. DISABLED = a VETO: this provider is blocked for your tenant entirely, INCLUDING the platform-provided key, and the call fails rather than falling through to another provider. Disabling is how a tenant refuses a shared vendor account; deleting the row instead returns it to \"no opinion\". A NON-DEFAULT sibling connection is never read by the provider-name cascade: disabling one disables the models bound to THAT connection (their candidate fails closed and the chain walks on) and vetoes nothing. A self-hosted `openai-compatible` connection has no platform default behind it, so disabling it only disables it and vetoes nothing either.",
             "type": "boolean"
           },
           "extraJson": {
@@ -27128,6 +27391,13 @@
             "description": "Vault-Transit key version backing the stored ciphertext.",
             "nullable": true,
             "type": "number"
+          },
+          "managedBy": {
+            "description": "TASK-1150 AC-35 — `platform` on a built-in service a TENANT is shown read-only (a self-hosted engine the platform runs). Such an entry carries only its service, provider, label and `enabled`: no endpoint, no key state, no extras and no ceilings. Absent on every row the caller owns, and on every row of the platform tier.",
+            "enum": [
+              "platform"
+            ],
+            "type": "string"
           },
           "maxConcurrent": {
             "description": "Ceiling — simultaneous in-flight requests. Null = no opinion.",
@@ -29793,7 +30063,8 @@
               "sarvam",
               "bedrock",
               "anthropic",
-              "vertex"
+              "vertex",
+              "openai-compatible"
             ],
             "type": "string"
           },
@@ -29828,7 +30099,8 @@
               "anthropic",
               "vertex",
               "vllm",
-              "llama-cpp"
+              "llama-cpp",
+              "openai-compatible"
             ],
             "type": "string"
           },
@@ -29999,7 +30271,8 @@
               "sarvam",
               "bedrock",
               "anthropic",
-              "vertex"
+              "vertex",
+              "openai-compatible"
             ],
             "type": "string"
           },
@@ -35435,6 +35708,14 @@
             "description": "API version (Azure OpenAI). Omit to use the stored row.",
             "type": "string"
           },
+          "authMode": {
+            "description": "TASK-1150 — how to authenticate to a self-hosted `openai-compatible` endpoint. Omit to use the stored row, else `bearer`.",
+            "enum": [
+              "none",
+              "bearer"
+            ],
+            "type": "string"
+          },
           "baseUrl": {
             "description": "Endpoint / base URL to probe. Omit to use the stored row.",
             "type": "string"
@@ -35456,6 +35737,13 @@
       },
       "TestProviderConnectionResponse": {
         "properties": {
+          "discoveredCapabilities": {
+            "additionalProperties": {
+              "type": "object"
+            },
+            "description": "TASK-1150 — what a self-hosted engine reports beyond the OpenAI listing, per discovered id: `contextLength` and the engine’s own capability names. Best effort, to prefill the models editor; the admin confirms. ABSENT when nothing answered.",
+            "type": "object"
+          },
           "discoveredModels": {
             "description": "Model / deployment ids the vendor listed during this probe (TASK-890 §3.7) — the input for \"derive models from provider\" in the models editor. ABSENT (never `[]`) when the vendor exposes no listing, the probe failed, or the response could not be parsed: an empty array would promise a list that was never obtained.",
             "items": {
@@ -37419,7 +37707,8 @@
               "sarvam",
               "bedrock",
               "anthropic",
-              "vertex"
+              "vertex",
+              "openai-compatible"
             ],
             "type": "string"
           },
@@ -37465,7 +37754,8 @@
               "anthropic",
               "vertex",
               "vllm",
-              "llama-cpp"
+              "llama-cpp",
+              "openai-compatible"
             ],
             "type": "string"
           },
@@ -38717,7 +39007,7 @@
           },
           "enabled": {
             "default": false,
-            "description": "Whether this connection participates in resolution. Three states, per (service, provider), evaluated on your DEFAULT connection for that provider: NO ROW = no opinion, so the platform-provided credential may serve this provider (subject to the tenant holding the platform-default entitlement). ENABLED with a key = your own credential serves it. DISABLED = a VETO: this provider is blocked for your tenant entirely, INCLUDING the platform-provided key, and the call fails rather than falling through to another provider. Disabling is how a tenant refuses a shared vendor account; deleting the row instead returns it to \"no opinion\". A NON-DEFAULT sibling connection is never read by the provider-name cascade: disabling one disables the models bound to THAT connection (their candidate fails closed and the chain walks on) and vetoes nothing.",
+            "description": "Whether this connection participates in resolution. Three states, per (service, provider), evaluated on your DEFAULT connection for that provider: NO ROW = no opinion, so the platform-provided credential may serve this provider (subject to the tenant holding the platform-default entitlement). ENABLED with a key = your own credential serves it. DISABLED = a VETO: this provider is blocked for your tenant entirely, INCLUDING the platform-provided key, and the call fails rather than falling through to another provider. Disabling is how a tenant refuses a shared vendor account; deleting the row instead returns it to \"no opinion\". A NON-DEFAULT sibling connection is never read by the provider-name cascade: disabling one disables the models bound to THAT connection (their candidate fails closed and the chain walks on) and vetoes nothing. A self-hosted `openai-compatible` connection has no platform default behind it, so disabling it only disables it and vetoes nothing either.",
             "type": "boolean"
           },
           "expectedVersion": {
@@ -60859,6 +61149,144 @@
         "x-hope-service-account-scopes": []
       }
     },
+    "/api/v1/admin/inference-attempts": {
+      "get": {
+        "description": "One row per attempt against an inference service, failed ones included: tier, connection, provider, model, durations, sizes, tokens, status and trace ids. Ids and numbers only, never a prompt, completion, transcript or audio. Not a cost source: the usage ledger is. Keyset paginated.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:agent-trajectory:read`).\n\n**Abilities** — `read:AgentTrajectory`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "AiInferenceAttemptController_list",
+        "parameters": [
+          {
+            "description": "The tenant to read. Platform admins only; a tenant admin reads its own.",
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only attempts started at or after this time (ISO 8601).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only attempts started before this time (ISO 8601).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only attempts against this inference service.",
+            "in": "query",
+            "name": "service",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only attempts that ended this way.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "ok",
+                "error",
+                "timeout",
+                "cancelled"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only attempts served by this provider connection.",
+            "in": "query",
+            "name": "connectionId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only the attempts of this request.",
+            "in": "query",
+            "name": "requestId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `nextCursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiInferenceAttemptPageResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": "The named tenant is not in the caller`s scope."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "List inference attempts for one tenant, newest first.",
+        "tags": [
+          "admin-inference-attempts"
+        ],
+        "x-hope-abilities": [
+          "read:AgentTrajectory"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:admin:agent-trajectory:read"
+        ]
+      }
+    },
     "/api/v1/admin/inference-engines/lm-studio/models/{modelKey}/load": {
       "post": {
         "description": "Resolves `contextLength` / `flashAttention` request -> model row -> platform default (widening only on absence), refuses an incoherent profile with 400 and an over-budget load with 409 `VRAM_BUDGET_EXCEEDED` unless `force: true`, then loads over LM Studio REST v1 with the DOCUMENTED keys only — the engine answers 400 `unrecognized_keys` to anything else (`ttl`, `identifier`, `gpu`), so this body accepts nothing else either. REST load is NOT idempotent (a second load of a loaded key creates `<key>:2`, a second full copy in VRAM), so the gateway lists first and answers `already_loaded` with the existing instance. Loads are serialised per engine: a concurrent one is 409 `LOAD_IN_PROGRESS`. SYNCHRONOUS — the response is sent when the engine has finished (a 5 GB model took ~100 s), with the configuration the engine reports it applied. Decode slots, KV-cache quantization and GPU placement have no REST key; they are the pod`s own boot values.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:ai-model:manage`).\n\n**Abilities** — `manage:AiModel`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
@@ -64808,7 +65236,7 @@
     },
     "/api/v1/admin/providers/{service}": {
       "get": {
-        "description": "**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:ai-provider:manage`).\n\n**Abilities** — `read:GlobalSetting`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "A tenant sees its own rows. For `llm`, `stt` and `tts` it also sees the platform’s built-in self-hosted services, appended and marked `managedBy: \"platform\"` (TASK-1150 AC-35): only the service, provider, label and `enabled` are returned — no endpoint, no key state, no extras and no ceilings. They cannot be read singly, written or deleted by a tenant. The platform tier lists everything it owns, unmasked.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:ai-provider:manage`).\n\n**Abilities** — `read:GlobalSetting`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "ProviderConnectionController_list",
         "parameters": [
           {
@@ -65128,7 +65556,7 @@
         ]
       },
       "put": {
-        "description": "Optimistic concurrency is enforced: the `If-Match` header (RFC 7232) is REQUIRED and the server runs a Compare-And-Set against the row's `_version`. When present the header overrides the body-field `expectedVersion`. Version drift → `412`; missing header → `428`. Use `expectedVersion: 0` to create. A supplied `apiKey` is Vault-Transit encrypted and never returned; omitting it leaves the stored key intact. **`enabled` is three-state.** Three states, per (service, provider), evaluated on your DEFAULT connection for that provider: NO ROW = no opinion, so the platform-provided credential may serve this provider (subject to the tenant holding the platform-default entitlement). ENABLED with a key = your own credential serves it. DISABLED = a VETO: this provider is blocked for your tenant entirely, INCLUDING the platform-provided key, and the call fails rather than falling through to another provider. Disabling is how a tenant refuses a shared vendor account; deleting the row instead returns it to \"no opinion\". A NON-DEFAULT sibling connection is never read by the provider-name cascade: disabling one disables the models bound to THAT connection (their candidate fails closed and the chain walks on) and vetoes nothing.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:ai-provider:manage`).\n\n**Abilities** — `manage:GlobalSetting`.\n\n**Concurrency** — requires `If-Match`. Omitting it is a `428`; a stale value is a `412`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Optimistic concurrency is enforced: the `If-Match` header (RFC 7232) is REQUIRED and the server runs a Compare-And-Set against the row's `_version`. When present the header overrides the body-field `expectedVersion`. Version drift → `412`; missing header → `428`. Use `expectedVersion: 0` to create. A supplied `apiKey` is Vault-Transit encrypted and never returned; omitting it leaves the stored key intact. **`enabled` is three-state.** Three states, per (service, provider), evaluated on your DEFAULT connection for that provider: NO ROW = no opinion, so the platform-provided credential may serve this provider (subject to the tenant holding the platform-default entitlement). ENABLED with a key = your own credential serves it. DISABLED = a VETO: this provider is blocked for your tenant entirely, INCLUDING the platform-provided key, and the call fails rather than falling through to another provider. Disabling is how a tenant refuses a shared vendor account; deleting the row instead returns it to \"no opinion\". A NON-DEFAULT sibling connection is never read by the provider-name cascade: disabling one disables the models bound to THAT connection (their candidate fails closed and the chain walks on) and vetoes nothing. A self-hosted `openai-compatible` connection has no platform default behind it, so disabling it only disables it and vetoes nothing either.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:ai-provider:manage`).\n\n**Abilities** — `manage:GlobalSetting`.\n\n**Concurrency** — requires `If-Match`. Omitting it is a `428`; a stale value is a `412`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "ProviderConnectionController_upsert",
         "parameters": [
           {
@@ -68660,7 +69088,7 @@
     },
     "/api/v1/admin/routing-policies": {
       "get": {
-        "description": "Includes DRAFT, ACTIVE and ARCHIVED revisions so a super admin can see the supersede-only lineage and pick a rollback target. Pass `?tenantId=` to target a tenant, or the SYSTEM tenant id for the platform default. Super-admin only (403 otherwise).\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `manage:AiRoutingPolicy`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Includes DRAFT, ACTIVE and ARCHIVED revisions so a super admin can see the supersede-only lineage and pick a rollback target. Pass `?tenantId=` to target a tenant, or the SYSTEM tenant id for the platform default. Super-admin only (403 otherwise).\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:GlobalSetting`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "AiRoutingPolicyAdminController_list",
         "parameters": [
           {
@@ -68697,7 +69125,10 @@
                 "nlp.topic",
                 "nlp.intent",
                 "harness.judge",
-                "vlm.extract"
+                "vlm.extract",
+                "text.generation",
+                "stt.transcribe",
+                "tts.synthesize"
               ],
               "type": "string"
             }
@@ -68734,7 +69165,7 @@
           "admin-ai-routing-policies"
         ],
         "x-hope-abilities": [
-          "manage:AiRoutingPolicy"
+          "read:GlobalSetting"
         ],
         "x-hope-api-key-scopes": [],
         "x-hope-credentials": [
@@ -68746,7 +69177,7 @@
         "x-hope-service-account-scopes": []
       },
       "post": {
-        "description": "Always created as a DRAFT: promotion is its own audited transition (`POST :id/activate`) because it is the moment PHI may start reaching a different vendor. Every candidate needs `connectionRef`, `model`, `residency` and a boolean `baaCovered` — the last two are read by the §3A.4 gates and are never defaulted on your behalf. Omitting `fallback` means NO fallback (maxDepth 0); absence is fail-closed.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `manage:AiRoutingPolicy`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Always created as a DRAFT: promotion is its own audited transition (`POST :id/activate`) because it is the moment PHI may start reaching a different vendor. Every candidate needs `connectionRef`, `model`, `residency` and a boolean `baaCovered` — the last two are read by the §3A.4 gates and are never defaulted on your behalf. Omitting `fallback` means NO fallback (maxDepth 0); absence is fail-closed.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `manage:GlobalSetting`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "AiRoutingPolicyAdminController_create",
         "parameters": [
           {
@@ -68797,7 +69228,7 @@
           "admin-ai-routing-policies"
         ],
         "x-hope-abilities": [
-          "manage:AiRoutingPolicy"
+          "manage:GlobalSetting"
         ],
         "x-hope-api-key-scopes": [],
         "x-hope-credentials": [
@@ -68811,7 +69242,7 @@
     },
     "/api/v1/admin/routing-policies/effective": {
       "get": {
-        "description": "Cascade: the request tenant ACTIVE policy → the SYSTEM platform default → none. Within the winning tier the most-specific `match` wins, ties broken by `priority` then by the authored `policyVersion`. Returns the primary candidate, the ALREADY-GATED fallback chain (same residency class, BAA-covered target, same funding tier — a hop crossing any of those is a rejection, not a fallback), every refused candidate with its reason, and a machine-readable `rejection` when nothing may serve. Naming `explicitProvider` engages the STRICT ruling: a named provider that cannot serve returns `provider_unavailable` rather than a silent substitution.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `manage:AiRoutingPolicy`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Cascade: the request tenant ACTIVE policy → the SYSTEM platform default → none. Within the winning tier the most-specific `match` wins, ties broken by `priority` then by the authored `policyVersion`. Returns the primary candidate, the ALREADY-GATED fallback chain (same residency class, BAA-covered target, same funding tier — a hop crossing any of those is a rejection, not a fallback), every refused candidate with its reason, and a machine-readable `rejection` when nothing may serve. Naming `explicitProvider` engages the STRICT ruling: a named provider that cannot serve returns `provider_unavailable` rather than a silent substitution.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:GlobalSetting`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "AiRoutingPolicyAdminController_getEffective",
         "parameters": [
           {
@@ -68838,7 +69269,10 @@
                 "nlp.topic",
                 "nlp.intent",
                 "harness.judge",
-                "vlm.extract"
+                "vlm.extract",
+                "text.generation",
+                "stt.transcribe",
+                "tts.synthesize"
               ],
               "type": "string"
             }
@@ -68917,7 +69351,7 @@
           "admin-ai-routing-policies"
         ],
         "x-hope-abilities": [
-          "manage:AiRoutingPolicy"
+          "read:GlobalSetting"
         ],
         "x-hope-api-key-scopes": [],
         "x-hope-credentials": [
@@ -69036,7 +69470,7 @@
     },
     "/api/v1/admin/routing-policies/{id}": {
       "delete": {
-        "description": "Sets `resourceStatus` to DELETED; the row is retained for the audit trail and is no longer resolved.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `manage:AiRoutingPolicy`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Sets `resourceStatus` to DELETED; the row is retained for the audit trail and is no longer resolved.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `manage:GlobalSetting`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "AiRoutingPolicyAdminController_deleteById",
         "parameters": [
           {
@@ -69086,7 +69520,7 @@
           "admin-ai-routing-policies"
         ],
         "x-hope-abilities": [
-          "manage:AiRoutingPolicy"
+          "manage:GlobalSetting"
         ],
         "x-hope-api-key-scopes": [],
         "x-hope-credentials": [
@@ -69098,7 +69532,7 @@
         "x-hope-service-account-scopes": []
       },
       "get": {
-        "description": "The `version` field is the OCC token the global ETagInterceptor stamps as `ETag` for the matching PATCH.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `manage:AiRoutingPolicy`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "The `version` field is the OCC token the global ETagInterceptor stamps as `ETag` for the matching PATCH.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:GlobalSetting`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "AiRoutingPolicyAdminController_getById",
         "parameters": [
           {
@@ -69148,7 +69582,7 @@
           "admin-ai-routing-policies"
         ],
         "x-hope-abilities": [
-          "manage:AiRoutingPolicy"
+          "read:GlobalSetting"
         ],
         "x-hope-api-key-scopes": [],
         "x-hope-credentials": [
@@ -69160,7 +69594,7 @@
         "x-hope-service-account-scopes": []
       },
       "patch": {
-        "description": "A DRAFT is fully editable. On an ACTIVE or ARCHIVED revision only `killSwitch` may change — a served revision is a rollback target and an audit \"before\", so rewriting it in place would destroy both (§3A.8). To change live routing, author a new revision and activate it. `If-Match` (RFC 7232) carries the version read from the prior GET: drift → 412, missing → 428.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `manage:AiRoutingPolicy`.\n\n**Concurrency** — requires `If-Match`. Omitting it is a `428`; a stale value is a `412`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "A DRAFT is fully editable. On an ACTIVE or ARCHIVED revision only `killSwitch` may change — a served revision is a rollback target and an audit \"before\", so rewriting it in place would destroy both (§3A.8). To change live routing, author a new revision and activate it. `If-Match` (RFC 7232) carries the version read from the prior GET: drift → 412, missing → 428.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `manage:GlobalSetting`.\n\n**Concurrency** — requires `If-Match`. Omitting it is a `428`; a stale value is a `412`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "AiRoutingPolicyAdminController_update",
         "parameters": [
           {
@@ -69239,7 +69673,7 @@
           "admin-ai-routing-policies"
         ],
         "x-hope-abilities": [
-          "manage:AiRoutingPolicy"
+          "manage:GlobalSetting"
         ],
         "x-hope-api-key-scopes": [],
         "x-hope-credentials": [
@@ -69253,7 +69687,7 @@
     },
     "/api/v1/admin/routing-policies/{id}/activate": {
       "post": {
-        "description": "Archives the revision it supersedes (never deletes it — §3A.8 keeps every revision addressable for a one-click rollback), stamps `supersedesVersion` and `activatedAt`, and emits an audit event carrying before/after for both rows. `If-Match` carries the DRAFT version.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `manage:AiRoutingPolicy`.\n\n**Concurrency** — requires `If-Match`. Omitting it is a `428`; a stale value is a `412`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Archives the revision it supersedes (never deletes it — §3A.8 keeps every revision addressable for a one-click rollback), stamps `supersedesVersion` and `activatedAt`, and emits an audit event carrying before/after for both rows. `If-Match` carries the DRAFT version.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `manage:GlobalSetting`.\n\n**Concurrency** — requires `If-Match`. Omitting it is a `428`; a stale value is a `412`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "AiRoutingPolicyAdminController_activate",
         "parameters": [
           {
@@ -69322,7 +69756,7 @@
           "admin-ai-routing-policies"
         ],
         "x-hope-abilities": [
-          "manage:AiRoutingPolicy"
+          "manage:GlobalSetting"
         ],
         "x-hope-api-key-scopes": [],
         "x-hope-credentials": [
@@ -69336,7 +69770,7 @@
     },
     "/api/v1/admin/routing-policies/{id}/default": {
       "post": {
-        "description": "ATOMIC: the incumbent default for the same (tenant, taskKey) is unset and this row set INSIDE ONE transaction, so the selection is never observable without a default — which matters because model selection is fail-closed, making that window an outage rather than a degraded state. A PostgreSQL partial unique index enforces \"at most one default per selection\" in the database, so two administrators electing different rows concurrently cannot both win. Idempotent: re-electing the current default returns 200 and writes nothing. `If-Match` (RFC 7232) carries the version read from the prior GET: drift → 412, missing → 428.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `manage:AiRoutingPolicy`.\n\n**Concurrency** — requires `If-Match`. Omitting it is a `428`; a stale value is a `412`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "ATOMIC: the incumbent default for the same (tenant, taskKey) is unset and this row set INSIDE ONE transaction, so the selection is never observable without a default — which matters because model selection is fail-closed, making that window an outage rather than a degraded state. A PostgreSQL partial unique index enforces \"at most one default per selection\" in the database, so two administrators electing different rows concurrently cannot both win. Idempotent: re-electing the current default returns 200 and writes nothing. `If-Match` (RFC 7232) carries the version read from the prior GET: drift → 412, missing → 428.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `manage:GlobalSetting`.\n\n**Concurrency** — requires `If-Match`. Omitting it is a `428`; a stale value is a `412`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "AiRoutingPolicyAdminController_setDefault",
         "parameters": [
           {
@@ -69405,7 +69839,7 @@
           "admin-ai-routing-policies"
         ],
         "x-hope-abilities": [
-          "manage:AiRoutingPolicy"
+          "manage:GlobalSetting"
         ],
         "x-hope-api-key-scopes": [],
         "x-hope-credentials": [
@@ -98785,6 +99219,10 @@
       "name": "admin-harness"
     },
     {
+      "description": "The per-attempt record of calls to inference services, for audit and analysis. Not a cost source.",
+      "name": "admin-inference-attempts"
+    },
+    {
       "description": "Platform control over the shared GPU serving engine: what is loaded, on which card, on how much VRAM — and the super-admin load/unload surface. Distinct from AI Services, which stays read-only.",
       "name": "admin-inference-engines"
     },
@@ -98963,6 +99401,10 @@
     {
       "description": "The generic model-registry credential resolver every backend service (nlp, tts, harness, stt) uses for s3:// weight sources. Excluded from the public reference; reachable only with an internal service token.",
       "name": "internal-model-registry"
+    },
+    {
+      "description": "Service-to-service batches of per-attempt inference rows. Excluded from the public reference; reachable only with an internal service token.",
+      "name": "internal-inference-attempts"
     },
     {
       "description": "Service-to-service record of the composed messages a harness text call was sent. Excluded from the public reference; reachable only with an internal service token.",

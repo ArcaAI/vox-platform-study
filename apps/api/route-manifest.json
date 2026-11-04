@@ -6048,6 +6048,29 @@
       "apiExcluded": false
     },
     {
+      "controller": "AiInferenceAttemptController",
+      "handler": "list",
+      "method": "GET",
+      "path": "/api/v1/admin/inference-attempts",
+      "routePath": "/admin/inference-attempts",
+      "svcScopes": [
+        "svc:admin:agent-trajectory:read"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "AgentTrajectory"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
       "controller": "InferenceEnginesController",
       "handler": "load",
       "method": "POST",
@@ -8747,8 +8770,8 @@
       "apiKeyScopes": [],
       "requiredPermissions": [
         [
-          "manage",
-          "AiRoutingPolicy"
+          "read",
+          "GlobalSetting"
         ]
       ],
       "isPublic": false,
@@ -8769,7 +8792,7 @@
       "requiredPermissions": [
         [
           "manage",
-          "AiRoutingPolicy"
+          "GlobalSetting"
         ]
       ],
       "isPublic": false,
@@ -8790,7 +8813,7 @@
       "requiredPermissions": [
         [
           "manage",
-          "AiRoutingPolicy"
+          "GlobalSetting"
         ]
       ],
       "isPublic": false,
@@ -8810,8 +8833,8 @@
       "apiKeyScopes": [],
       "requiredPermissions": [
         [
-          "manage",
-          "AiRoutingPolicy"
+          "read",
+          "GlobalSetting"
         ]
       ],
       "isPublic": false,
@@ -8832,7 +8855,7 @@
       "requiredPermissions": [
         [
           "manage",
-          "AiRoutingPolicy"
+          "GlobalSetting"
         ]
       ],
       "isPublic": false,
@@ -8853,7 +8876,7 @@
       "requiredPermissions": [
         [
           "manage",
-          "AiRoutingPolicy"
+          "GlobalSetting"
         ]
       ],
       "isPublic": false,
@@ -8874,7 +8897,7 @@
       "requiredPermissions": [
         [
           "manage",
-          "AiRoutingPolicy"
+          "GlobalSetting"
         ]
       ],
       "isPublic": false,
@@ -8915,8 +8938,8 @@
       "apiKeyScopes": [],
       "requiredPermissions": [
         [
-          "manage",
-          "AiRoutingPolicy"
+          "read",
+          "GlobalSetting"
         ]
       ],
       "isPublic": false,
@@ -16994,6 +17017,22 @@
       "method": "POST",
       "path": "/api/v1/internal/harness/tts/synthesize",
       "routePath": "/internal/harness/tts/synthesize",
+      "svcScopes": [],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [],
+      "requiredPermissions": null,
+      "isPublic": true,
+      "permissionMode": null,
+      "requiresIfMatch": false,
+      "apiExcluded": true
+    },
+    {
+      "controller": "InferenceAttemptInternalController",
+      "handler": "record",
+      "method": "POST",
+      "path": "/api/v1/internal/inference-attempts",
+      "routePath": "/internal/inference-attempts",
       "svcScopes": [],
       "forbidServiceAccount": false,
       "apiKeyForbidden": false,

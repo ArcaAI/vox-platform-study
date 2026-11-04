@@ -11,7 +11,12 @@
 import { encodePathSegment } from '../../core/url';
 import { AdminResource } from './admin-resource';
 import type { AdminRequestOptions } from './admin-resource';
-import type { AgentTrajectorySessionsListResponse, AgentTrajectoryStepsPageResponse, GenerationMetricsAggregateResponse } from './schemas';
+import type {
+  AgentTrajectorySessionsListResponse,
+  AgentTrajectoryStepsPageResponse,
+  AiInferenceAttemptPageResponse,
+  GenerationMetricsAggregateResponse,
+} from './schemas';
 
 /**
  * `hope.admin.agentTrajectory` — the `svc:admin:agent-trajectory:read` administration area.
@@ -20,8 +25,8 @@ import type { AgentTrajectorySessionsListResponse, AgentTrajectoryStepsPageRespo
  * authenticates normally and is then refused here with 403; {@link AdminResource}
  * names the scope in that error's message.
  *
- * Backed by controller AgentTrajectoryController
- * (3 routes). Several controllers sharing one scope share one
+ * Backed by controllers AgentTrajectoryController, AiInferenceAttemptController
+ * (4 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -84,6 +89,37 @@ export class AdminAgentTrajectoryResource extends AdminResource {
     return this.request<AgentTrajectoryStepsPageResponse>({
       method: 'GET',
       path: `admin/agent-trajectory/sessions/${encodePathSegment(String(sessionId))}/steps`,
+      query: options.query,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * List inference attempts for one tenant, newest first.
+   *
+   * One row per attempt against an inference service, failed ones included: tier, connection, provider, model, durations, sizes, tokens, status and trace ids. Ids and numbers only, never a prompt, completion, transcript or audio. Not a cost source: the usage ledger is. Keyset paginated.
+   *
+   * `GET /api/v1/admin/inference-attempts` — `AiInferenceAttemptController.list`.
+   */
+  list(
+    options: AdminRequestOptions & {
+      query?: {
+        connectionId?: string;
+        cursor?: string;
+        from?: string;
+        limit?: number;
+        requestId?: string;
+        service?: string;
+        status?: 'ok' | 'error' | 'timeout' | 'cancelled';
+        tenantId?: string;
+        to?: string;
+      };
+    } = {},
+  ): Promise<AiInferenceAttemptPageResponse> {
+    return this.request<AiInferenceAttemptPageResponse>({
+      method: 'GET',
+      path: 'admin/inference-attempts',
       query: options.query,
       signal: options.signal,
       timeoutMs: options.timeoutMs,
