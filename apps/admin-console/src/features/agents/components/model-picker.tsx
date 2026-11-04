@@ -67,8 +67,27 @@ export function useTaskModelCatalogue(task: AgentTask) {
   return { ...query, providers, models };
 }
 
-function providerLabel(provider: CatalogueProvider): string {
-  return `${provider.name}${provider.group === 'byo' ? ' (BYO)' : ''}${provider.usable ? '' : ` — ${reasonGuidance(provider.reason ?? 'unavailable')}`}`;
+/**
+ * TASK-1150 — a tenant's own OpenAI-compatible endpoint. Declared here rather than imported: a feature
+ * does not import another feature, and the catalogue (`@/shared/catalog`) types its provider class
+ * without this value, so the provider id is the dependable signal.
+ */
+const SELF_HOSTED_PROVIDER = 'openai-compatible';
+
+function isSelfHosted(provider: Pick<CatalogueProvider, 'name' | 'providerClass'>): boolean {
+  return provider.name === SELF_HOSTED_PROVIDER || (provider.providerClass as string | null) === 'tenant-self-host';
+}
+
+/**
+ * The Provider select's label for one entry. A custom endpoint is named after the tenant's own
+ * connection (`Self-hosted · Research GPU box`), because its vendor name is the literal provider id
+ * and tells an author nothing; everything else keeps the vendor name and the BYO marker.
+ */
+export function providerOptionLabel(provider: CatalogueProvider): string {
+  const name = isSelfHosted(provider)
+    ? `Self-hosted · ${provider.connectionName?.trim() || provider.connectionSlug || 'custom endpoint'}`
+    : `${provider.name}${provider.group === 'byo' ? ' (BYO)' : ''}`;
+  return `${name}${provider.usable ? '' : ` — ${reasonGuidance(provider.reason ?? 'unavailable')}`}`;
 }
 
 /**
@@ -81,7 +100,8 @@ function providerLabel(provider: CatalogueProvider): string {
  * payload from a gateway that predates the field.
  */
 export function connectionLabel(provider: CatalogueProvider): string | null {
-  if (!provider.connectionSlug) return null;
+  // A custom endpoint's label already IS the connection (`providerOptionLabel`); naming it twice is noise.
+  if (!provider.connectionSlug || isSelfHosted(provider)) return null;
   const named = provider.connectionName?.trim() || provider.connectionSlug;
   return provider.isDefault ? `${named} · Default` : named;
 }
@@ -100,7 +120,9 @@ export function fallbackModelOptionLabel(model: CatalogueModel, providers: reado
 }
 
 function modelLabel(model: CatalogueModel): string {
-  const readiness = model.providerClass === 'cloud-byo' ? '' : ` · ${modelReadinessLabel(model)}`;
+  // A tenant's own account or server has no platform-measured readiness to show.
+  const tenantOwned = model.providerClass === 'cloud-byo' || (model.providerClass as string) === 'tenant-self-host';
+  const readiness = tenantOwned ? '' : ` · ${modelReadinessLabel(model)}`;
   const unusable = model.usable ? '' : ` — ${reasonGuidance(model.unusableReason ?? 'unavailable')}`;
   return `${model.name}${readiness}${unusable}`;
 }
@@ -172,8 +194,8 @@ export function ModelPicker({ id, label = 'Model', task, value, onChange, disabl
               return (
                 // `textValue` keeps typeahead on the whole label once the item
                 // carries more than one text node.
-                <SelectItem key={provider.id} value={provider.id} textValue={`${providerLabel(provider)}${connection ? ` · ${connection}` : ''}`}>
-                  <span>{providerLabel(provider)}</span>
+                <SelectItem key={provider.id} value={provider.id} textValue={`${providerOptionLabel(provider)}${connection ? ` · ${connection}` : ''}`}>
+                  <span>{providerOptionLabel(provider)}</span>
                   {connection ? <span className="text-muted-foreground text-xs">{` · ${connection}`}</span> : null}
                 </SelectItem>
               );

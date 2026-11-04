@@ -53,21 +53,15 @@ function useCandidates(service: ProviderService, tenantId: string | undefined, e
     })),
   });
 
-  const candidates = useMemo(
-    () =>
-      own.flatMap((row, index) =>
-        (details[index]?.data?.data.models ?? [])
-          .filter((model) => TASK_TYPES[service].includes(model.taskType))
-          .map((model) => ({
-            value: `${row.id}|${model.id}`,
-            connectionId: row.id!,
-            modelId: model.id,
-            label: `${model.name} · ${row.name?.trim() || connectionSlugOf(row)}`,
-          })),
-      ),
-    // `details` is a new array on every render; its data identity is what matters.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [own, service, ...details.map((detail) => detail.data)],
+  const candidates: Candidate[] = own.flatMap((row, index) =>
+    (details[index]?.data?.data.models ?? [])
+      .filter((model) => TASK_TYPES[service].includes(model.taskType))
+      .map((model) => ({
+        value: `${row.id}|${model.id}`,
+        connectionId: row.id!,
+        modelId: model.id,
+        label: `${model.name} · ${row.name?.trim() || connectionSlugOf(row)}`,
+      })),
   );
   return { candidates, isPending: list.isPending || details.some((detail) => detail.isPending) };
 }

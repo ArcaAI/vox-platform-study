@@ -5,6 +5,7 @@ import type { ProviderService, ReadinessEngine } from '../api/types';
 import { useInferenceReadiness } from '../api/hooks';
 import { ProviderCredentialCard } from './provider-credential-card';
 import { ProviderCredentialsTabs } from './provider-credentials-tabs';
+import { ProviderKindTabs } from './provider-kind-tabs';
 import { BUILT_IN_PROVIDER_ENTRIES, MODEL_REGISTRY_CARDS } from './provider-meta';
 
 /**
@@ -60,47 +61,56 @@ export function PlatformProviderSections({ tenantId, enabled = true }: { tenantI
   const readiness = useInferenceReadiness(enabled);
   const engines = readiness.data?.engines;
 
+  const builtIn = (
+    <section className="flex flex-col gap-3" aria-labelledby="built-in-inference">
+      <SectionHeading
+        id="built-in-inference"
+        title="Built-in inference services"
+        description="Engines this platform runs itself — completions and embeddings. Endpoint and availability are platform configuration: tenants see these by name and status only, and no tenant can bring an account for one. A tenant’s own servers are added under that tenant, not here."
+      />
+      <div className="grid gap-4 lg:grid-cols-2">
+        {/*
+          Each card is written against its OWN service (TASK-952 D-1c). This was
+          a literal `service="llm"` while every platform-managed card happened to
+          be an LLM engine; `embeddings:tei-embed` is platform-managed too, and
+          under the old literal its endpoint and model would have been written to
+          an `llm:tei-embed` row that nothing resolves.
+        */}
+        {BUILT_IN_PROVIDER_ENTRIES.map(({ service, meta }) => (
+          <ProviderCredentialCard
+            key={`${service}:${meta.id}`}
+            service={service satisfies ProviderService}
+            meta={meta}
+            tenantId={tenantId}
+            tier="platform"
+            readiness={readinessFor(engines, meta.id)}
+            resettable
+            enabled={enabled}
+          />
+        ))}
+      </div>
+    </section>
+  );
+
+  const cloud = (
+    <section className="flex flex-col gap-3" aria-labelledby="platform-cloud">
+      <SectionHeading
+        id="platform-cloud"
+        title="Platform default cloud connections"
+        description="Vendor accounts the platform pays for. A tenant with no connection of its own inherits these; a tenant with its own key wins outright; a tenant that disables one vetoes it in both tiers."
+      />
+      <ProviderCredentialsTabs tenantId={tenantId} tier="platform" enabled={enabled} />
+    </section>
+  );
+
   return (
     <div className="flex flex-col gap-6">
-      <section className="flex flex-col gap-3" aria-labelledby="built-in-inference">
-        <SectionHeading
-          id="built-in-inference"
-          title="Built-in inference services"
-          description="Engines this platform runs itself — completions and embeddings. Endpoint and availability are platform configuration: no tenant can bring an account for one, and every tenant is served by these."
-        />
-        <div className="grid gap-4 lg:grid-cols-2">
-          {/*
-            Each card is written against its OWN service (TASK-952 D-1c). This was
-            a literal `service="llm"` while every platform-managed card happened to
-            be an LLM engine; `embeddings:tei-embed` is platform-managed too, and
-            under the old literal its endpoint and model would have been written to
-            an `llm:tei-embed` row that nothing resolves.
-          */}
-          {BUILT_IN_PROVIDER_ENTRIES.map(({ service, meta }) => (
-            <ProviderCredentialCard
-              key={`${service}:${meta.id}`}
-              service={service satisfies ProviderService}
-              meta={meta}
-              tenantId={tenantId}
-              tier="platform"
-              readiness={readinessFor(engines, meta.id)}
-              resettable
-              enabled={enabled}
-            />
-          ))}
-        </div>
-      </section>
-
-      <Separator />
-
-      <section className="flex flex-col gap-3" aria-labelledby="platform-cloud">
-        <SectionHeading
-          id="platform-cloud"
-          title="Platform default cloud connections"
-          description="Vendor accounts the platform pays for. A tenant with no connection of its own inherits these; a tenant with its own key wins outright; a tenant that disables one vetoes it in both tiers."
-        />
-        <ProviderCredentialsTabs tenantId={tenantId} tier="platform" enabled={enabled} />
-      </section>
+      {/*
+        TASK-1150 AC-34: Self-hosted or Cloud first. There is no custom-endpoint
+        section on this tier: a tenant's own OpenAI-compatible server is a tenant
+        row, and the gateway refuses it under SYSTEM (`TENANT_SELF_HOST_ONLY`).
+      */}
+      <ProviderKindTabs defaultKind="self-hosted" selfHosted={builtIn} cloud={cloud} />
 
       <Separator />
 

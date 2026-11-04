@@ -170,7 +170,7 @@ export function stubGateway(options: StubOptions = {}): RecordedCall[] {
         if (method === 'PUT') {
           const failure = options.putFails?.[service];
           if (failure) return Response.json(failure.body, { status: failure.status });
-          const saved = { ...endpointRow(service, slug), ...stored[slug], ...(body as Row), slug, hasKey: Boolean((body as Row).apiKey) || Boolean(stored[slug]?.hasKey) };
+          const saved: Row = { ...endpointRow(service, slug), ...stored[slug], ...(body as Row), slug, hasKey: Boolean((body as Row).apiKey) || Boolean(stored[slug]?.hasKey) };
           delete saved.apiKey;
           delete saved.expectedVersion;
           saved.version = Number(stored[slug]?.version ?? 0) + 1;

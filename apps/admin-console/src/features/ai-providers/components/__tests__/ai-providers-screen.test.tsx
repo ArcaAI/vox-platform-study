@@ -168,6 +168,10 @@ interface StubOptions {
   /** Per-provider cascade verdicts the `platform-defaults` read answers with. */
   resolutions?: Record<string, string>;
   probe?: { ok: boolean; message: string; probe: 'auth' | 'reachability'; source: 'request' | 'tenant' | 'platform' };
+  /** The effective feature-availability items `GET admin/settings/features/effective` answers with. */
+  features?: { key: string; value: boolean; sourceScope: string }[];
+  /** TASK-1150 AC-35 — the platform built-ins the tenant list appends, per service. */
+  builtIns?: Record<string, Record<string, unknown>[]>;
   readiness?: { checkedAt: string; engines: { provider: string; status: 'up' | 'down' | 'unknown'; latencyMs: number | null; loadedCount: number; listedCount: number; detail: string | null }[] };
 }
 
@@ -179,6 +183,8 @@ function stubFetch({
   rows = {},
   resolutions,
   probe,
+  builtIns,
+  features,
   readiness,
 }: StubOptions = {}): RecordedCall[] {
   const calls: RecordedCall[] = [];
@@ -205,6 +211,8 @@ function stubFetch({
         return Response.json({ data: [{ id: 'tnt-1', name: 'Sunrise Medical Group', key: 'sunrise' }], count: 1, limit: 500, page: 0 });
       }
 
+      if (path === '/api/hope/admin/settings/features/effective') return Response.json({ items: features ?? [] });
+
       if (path === '/api/hope/admin/ai-services/readiness') {
         return Response.json(readiness ?? { checkedAt: '2026-09-09T00:00:00.000Z', engines: [] });
       }
@@ -223,8 +231,8 @@ function stubFetch({
         // provider's DEFAULT connection, which is what every one of them is.
         if (provider === undefined) {
           const stored = rows[tenantId] ?? {};
-          return Response.json(
-            Object.entries(stored)
+          return Response.json([
+            ...Object.entries(stored)
               .filter(([key]) => key.startsWith(`${service}/`))
               .map(([key, value]) => {
                 const slug = key.slice(`${service}/`.length);
@@ -236,7 +244,8 @@ function stubFetch({
                   id: (value as { id?: string }).id ?? `conn-${tenantId}-${service}-${slug}`,
                 };
               }),
-          );
+            ...(tenantId === SYSTEM_TENANT ? [] : (builtIns?.[service!] ?? [])),
+          ]);
         }
         // TASK-954 — the read-only platform fallback (tenant tier only; 400 on SYSTEM).
         if (provider === 'platform-defaults') {
@@ -441,7 +450,7 @@ describe('AiProvidersScreen — the working tenant decides the scope (R-12)', ()
 
   it('never summarises a platform default on the PLATFORM tier — there is no tier above it', async () => {
     stubFetch();
-    renderWithProviders(<AiProvidersScreen />);
+    renderWithProviders(<AiProvidersScreen />, { searchParams: '?ptype=cloud' });
     await screen.findByRole('heading', { level: 3, name: 'Azure OpenAI' });
     expect(screen.queryByText(/Platform default: /)).toBeNull();
   });
@@ -450,6 +459,10 @@ describe('AiProvidersScreen — the working tenant decides the scope (R-12)', ()
     const calls = stubFetch();
     renderWithProviders(<AiProvidersScreen />);
     await screen.findByRole('heading', { level: 3, name: 'LM Studio' });
+    expect(calls.some((c) => c.url.includes('/platform-defaults'))).toBe(false);
+
+    // And not on the Cloud half either: the platform is the top of the cascade.
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Cloud' }), { button: 0 });
     await screen.findByRole('heading', { level: 3, name: 'Azure OpenAI' });
     expect(calls.some((c) => c.url.includes('/platform-defaults'))).toBe(false);
     expect(screen.queryByRole('region', { name: 'Platform defaults' })).toBeNull();
@@ -457,7 +470,7 @@ describe('AiProvidersScreen — the working tenant decides the scope (R-12)', ()
 });
 
 describe('AiProvidersScreen — the platform view (R-3, R-11)', () => {
-  it('renders the three platform sections, built-ins first', async () => {
+  it('renders the platform sections: Self-hosted built-ins first, Cloud behind its tab, the weight store after both', async () => {
     stubFetch();
     renderWithProviders(<AiProvidersScreen />);
 
@@ -465,12 +478,17 @@ describe('AiProvidersScreen — the platform view (R-3, R-11)', () => {
     // rather than guessing a tier, so only the always-present "Used by" heading
     // exists (which `findAllByRole` would otherwise settle for).
     await screen.findByRole('heading', { level: 2, name: 'Built-in inference services' });
-    const headings = await screen.findAllByRole('heading', { level: 2 });
-    const titles = headings.map((h) => h.textContent);
-    expect(titles).toContain('Built-in inference services');
-    expect(titles).toContain('Platform default cloud connections');
-    expect(titles).toContain('Model registry (built-in)');
-    expect(titles.indexOf('Built-in inference services')).toBeLessThan(titles.indexOf('Platform default cloud connections'));
+    const titles = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(titles()).toContain('Model registry (built-in)');
+    expect(titles().indexOf('Built-in inference services')).toBeLessThan(titles().indexOf('Model registry (built-in)'));
+    // AC-34: one half at a time. The cloud connections are a tab away.
+    expect(titles()).not.toContain('Platform default cloud connections');
+
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Cloud' }), { button: 0 });
+    await screen.findByRole('heading', { level: 2, name: 'Platform default cloud connections' });
+    expect(titles()).not.toContain('Built-in inference services');
+    // The weight store is not part of either half.
+    expect(titles()).toContain('Model registry (built-in)');
   });
 
   it('renders a card for every built-in engine and for the weight store', async () => {
@@ -694,6 +712,89 @@ describe('AiProvidersScreen — used by', () => {
     expect(await screen.findByText('Managed by the platform')).toBeDefined();
     // No bindings table — the read-only platform-defaults table (TASK-954) is a different table.
     expect(screen.queryByRole('table', { name: 'Task configurations bound to a provider' })).toBeNull();
+  });
+});
+
+describe('AiProvidersScreen — Self-hosted or Cloud first (TASK-1150 AC-34, AC-35)', () => {
+  const BUILT_INS = {
+    llm: [
+      {
+        ...row('llm', 'vllm', SYSTEM_TENANT, { enabled: true }),
+        id: '',
+        slug: 'vllm',
+        name: null,
+        isDefault: true,
+        managedBy: 'platform',
+      },
+    ],
+  };
+
+  it('asks a tenant admin to choose Self-hosted or Cloud, and opens on the Cloud cards it always had', async () => {
+    stubFetch({ session: TENANT_SESSION });
+    renderWithProviders(<AiProvidersScreen />);
+
+    const kinds = await screen.findByRole('tablist', { name: 'Provider type' });
+    expect(within(kinds).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Self-hosted', 'Cloud']);
+    expect(within(kinds).getByRole('tab', { name: 'Cloud' }).getAttribute('aria-selected')).toBe('true');
+    await screen.findByRole('heading', { level: 3, name: 'Azure OpenAI' });
+  });
+
+  it('shows the platform’s services read-only beside the tenant’s own endpoints on Self-hosted', async () => {
+    const calls = stubFetch({
+      session: TENANT_SESSION,
+      builtIns: BUILT_INS,
+      rows: { 'tnt-1': { 'llm/lab': { provider: 'openai-compatible', name: 'Research GPU box', baseUrl: 'https://llm.example.org/v1', enabled: true, extraJson: { authMode: 'none' }, version: 2 } } },
+    });
+    renderWithProviders(<AiProvidersScreen />, { searchParams: '?ptype=self-hosted' });
+
+    const platform = await screen.findByRole('region', { name: 'Managed by platform' });
+    expect(within(platform).getByText('vLLM')).toBeDefined();
+    expect(within(platform).queryByRole('button')).toBeNull();
+    expect(await screen.findByRole('heading', { level: 4, name: 'Research GPU box' })).toBeDefined();
+    // The cloud vendor cards are the other half: not mounted, not read.
+    expect(screen.queryByRole('heading', { level: 3, name: 'Azure OpenAI' })).toBeNull();
+    expect(calls.some((call) => call.url.includes('/admin/providers/llm/azure'))).toBe(false);
+  });
+
+  it('honours a ?ptype= deep link, and keeps ?psvc= for the service', async () => {
+    stubFetch({ session: TENANT_SESSION, builtIns: { stt: [{ ...BUILT_INS.llm[0]!, service: 'stt', provider: 'vllm', slug: 'vllm' }] } });
+    renderWithProviders(<AiProvidersScreen />, { searchParams: '?ptype=self-hosted&psvc=stt' });
+
+    const platform = await screen.findByRole('region', { name: 'Managed by platform' });
+    expect(within(platform).getByText('vLLM (speech-to-text)')).toBeDefined();
+    expect(screen.getByRole('tab', { name: 'Speech-to-text', selected: true })).toBeDefined();
+  });
+
+  it('puts the tenant’s task defaults on the screen', async () => {
+    stubFetch({ session: TENANT_SESSION });
+    renderWithProviders(<AiProvidersScreen />);
+    expect(await screen.findByRole('heading', { level: 2, name: 'Task defaults' })).toBeDefined();
+  });
+
+  it('gives the platform admin the built-ins to edit, and never a custom-endpoint section', async () => {
+    stubFetch();
+    renderWithProviders(<AiProvidersScreen />);
+
+    await screen.findByRole('heading', { level: 3, name: 'LM Studio' });
+    expect(screen.getByRole('tab', { name: 'Self-hosted', selected: true })).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'Custom endpoints' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add custom endpoint' })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Task defaults' })).toBeNull();
+
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Cloud' }), { button: 0 });
+    await screen.findByRole('heading', { level: 3, name: 'Azure OpenAI' });
+    expect(screen.queryByRole('region', { name: 'Custom endpoints' })).toBeNull();
+  });
+
+  it('shows a tenant admin an explanation, not an empty list, when the platform has withdrawn self-hosted inference', async () => {
+    stubFetch({ session: TENANT_SESSION, features: [{ key: 'tenantSelfHostedInference.enabled', value: false, sourceScope: 'tenant' }] });
+    renderWithProviders(<AiProvidersScreen />, { searchParams: '?ptype=self-hosted' });
+
+    expect(await screen.findByText('Self-hosted inference is not available')).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'Custom endpoints' })).toBeNull();
+    // Cloud is untouched.
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Cloud' }), { button: 0 });
+    await screen.findByRole('heading', { level: 3, name: 'Azure OpenAI' });
   });
 });
 

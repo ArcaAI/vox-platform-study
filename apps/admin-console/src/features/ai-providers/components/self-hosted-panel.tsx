@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { IconPlus, IconServerOff, IconServerCog } from '@tabler/icons-react';
 import { parseAsString, useQueryState } from 'nuqs';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
@@ -60,22 +60,17 @@ function SelfHostedServicePanel({ service, tenantId, enabled }: { service: Provi
   const builtIns = rows.filter((row) => row.managedBy === 'platform');
   const endpoints = endpointsOf(current);
 
-  const takenSlugs = useMemo(
-    () => [...new Set([llm, stt, tts].flatMap((list) => endpointsOf(list).map((row) => connectionSlugOf(row))))],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [llm.data, stt.data, tts.data],
-  );
+  const takenSlugs = [...new Set([llm, stt, tts].flatMap((list) => endpointsOf(list).map((row) => connectionSlugOf(row))))];
 
-  const editing = useMemo(() => {
-    if (!editingSlug) return undefined;
+  let editing: { slug: string; rows: Partial<Record<ProviderService, ProviderConnection>> } | undefined;
+  if (editingSlug) {
     const byService: Partial<Record<ProviderService, ProviderConnection>> = {};
     for (const svc of TENANT_SELF_HOST_SERVICES) {
       const found = endpointsOf(lists[svc as 'llm' | 'stt' | 'tts']).find((row) => connectionSlugOf(row) === editingSlug);
       if (found) byService[svc] = found;
     }
-    return { slug: editingSlug, rows: byService };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingSlug, llm.data, stt.data, tts.data]);
+    editing = { slug: editingSlug, rows: byService };
+  }
 
   if (current.isPending) return <ServicePanelSkeleton />;
   if (current.error) return <ErrorState title={`The ${SELF_HOST_SERVICE_LABEL[service as 'llm']} endpoints could not be read`} error={current.error} onRetry={() => void current.refetch()} />;

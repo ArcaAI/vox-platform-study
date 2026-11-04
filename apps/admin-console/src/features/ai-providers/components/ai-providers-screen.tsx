@@ -11,7 +11,10 @@ import { ScreenTemplate } from '@/shared/page/screen-template';
 import { StatusFooter } from '@/shared/page/status-footer';
 import { PlatformProviderSections } from './platform-provider-sections';
 import { ProviderCredentialsTabs } from './provider-credentials-tabs';
+import { ProviderKindTabs } from './provider-kind-tabs';
 import { ProviderScopeNotice } from './provider-scope-notice';
+import { SelfHostedPanel } from './self-hosted-panel';
+import { TaskDefaultsPanel } from './task-defaults-panel';
 import { UsedByPanel } from './used-by-panel';
 import { useProviderScope, type ResolvedProviderScope } from './use-provider-scope';
 
@@ -132,13 +135,24 @@ export function AiProvidersScreen() {
                 Connections &amp; credentials
               </h2>
               <p className="text-muted-foreground text-xs">
-                Where each vendor lives and how we authenticate to it. A tenant with no connection inherits the platform default (shown read-only
-                under each capability); a tenant with its own key wins outright; a disabled connection is a veto in both tiers.
+                Choose Self-hosted for the platform’s own services and servers your organization runs, or Cloud for a vendor account. In Cloud, a
+                tenant with no connection inherits the platform default (shown read-only under each capability); a tenant with its own key wins
+                outright; a disabled connection is a veto in both tiers.
               </p>
             </div>
-            <ProviderCredentialsTabs tenantId={tenantId} tier="tenant" enabled={!scope.isLoading} />
+            <ProviderKindTabs
+              defaultKind="cloud"
+              selfHosted={<SelfHostedPanel tenantId={tenantId} enabled={!scope.isLoading} />}
+              cloud={<ProviderCredentialsTabs tenantId={tenantId} tier="tenant" enabled={!scope.isLoading} />}
+            />
           </section>
         )}
+        {scope.tier === 'tenant' && !scope.isLoading ? (
+          <>
+            <Separator />
+            <TaskDefaultsPanel tenantId={tenantId} enabled />
+          </>
+        ) : null}
         <Separator />
         <UsedByPanel scope={scope} />
       </div>
