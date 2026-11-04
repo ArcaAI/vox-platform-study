@@ -238,3 +238,4 @@ Two notes from one small model are not a measure of how often any of this happen
 - 2026-11-04: Owner approved OD-1 to OD-4. Implemented with tests, merged locally into `dev-2.3`, not pushed.
 - 2026-11-04: Real-model check on `gemma-4-e2b-it-qat` found list numbers and sub-headings mangled by the post-pass, then bulleted. Status back to In Progress. No code changed.
 - 2026-11-04: Owner approved the fix. Post-pass sentence splitting, list numbers and group lines fixed test-first, merged locally into `dev-2.3`, not pushed.
+- 2026-11-04: Second real-model note on the fixed code: bullet shape confirmed, other note defects listed. Status Review.
