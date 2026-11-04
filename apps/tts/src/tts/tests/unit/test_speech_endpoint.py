@@ -76,6 +76,32 @@ class TestBatch:
 
 class TestStreaming:
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("stream_format", "live"), [(None, False), ("audio", True), ("sse", True)]
+    )
+    async def test_a_stream_takes_the_live_lane(
+        self, client_with_azure, monkeypatch, stream_format, live
+    ):
+        from tts.routing.router import TTSRouter
+
+        seen: list[bool] = []
+        real = TTSRouter.synthesize
+
+        def spy(self, **kwargs):
+            seen.append(kwargs.get("live", False))
+            return real(self, **kwargs)
+
+        monkeypatch.setattr(TTSRouter, "synthesize", spy)
+        body = {
+            "input": "Hi.",
+            "voice": "en-female-1",
+            "stream_format": stream_format,
+            "resolved_spec": _spec(),
+        }
+        response = await client_with_azure.post("/api/v1/audio/speech", json=body)
+        assert response.status_code == 200
+        assert seen == [live]
+
     async def test_stream_audio_chunks(self, client_with_azure):
         r = await client_with_azure.post(
             "/api/v1/audio/speech",

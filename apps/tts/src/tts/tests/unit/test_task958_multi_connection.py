@@ -31,6 +31,7 @@ import tts.routing.router as router_mod
 from tts.core.config import Settings
 from tts.providers.base import ProviderRegistry
 from tts.routing.router import TTSRouter, _engine_cache_key
+from tts.tests.fakes import candidate as fake_candidate
 from tts.tests.fakes import FakeEngine, candidate, spec, voice_binding
 
 EN = voice_binding("en-female-1", locale="en-IN")
@@ -148,6 +149,22 @@ class TestTwoConnectionsOfOneVendor:
         first = _engine_cache_key(spec_.primary, {"api_key": "key-clinic"})
         second = _engine_cache_key(spec_.fallback.chain[0], {"api_key": "key-research"})
         assert first != second
+
+
+class TestTheEngineCacheKeySeesTheGuard:
+    """TASK-1150 — the guard is built into the engine, so whatever decides it decides the instance."""
+
+    def test_a_revoked_private_host_builds_a_new_engine(self) -> None:
+        tenant = fake_candidate("openai-compatible", base_url="https://a.example/v1", funding="tenant")
+        approved = {"api_key": "k", "egress_allowed_private_hosts": "a.example"}
+        revoked = {"api_key": "k"}
+        assert _engine_cache_key(tenant, approved) != _engine_cache_key(tenant, revoked)
+
+    def test_a_tenant_row_never_shares_a_platform_rows_engine(self) -> None:
+        platform = fake_candidate("azure", base_url="https://a.example/v1", funding="platform")
+        tenant = fake_candidate("azure", base_url="https://a.example/v1", funding="tenant")
+        override = {"api_key": "k"}
+        assert _engine_cache_key(platform, override) != _engine_cache_key(tenant, override)
 
 
 class TestTheSpecCarriesTheConnectionIdentity:

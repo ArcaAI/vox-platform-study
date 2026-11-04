@@ -54,6 +54,7 @@ from tts.routing.attempt_meter import STATUS_CANCELLED, MeteredSynthesisStream, 
 from tts.routing.chunking import chunk_text
 from tts.routing.circuit_breaker import CircuitBreaker
 from tts.routing.sentence_adapter import SentenceAdapter
+from tts.providers.tenant_egress import ALLOWED_PRIVATE_HOSTS_KEY
 from tts.spec import (
     ResolvedTtsCandidate,
     ResolvedTtsSpec,
@@ -201,8 +202,9 @@ def _engine_cache_key(candidate: ResolvedTtsCandidate, override: dict[str, str])
     """Identity of the ENGINE INSTANCE a candidate needs.
 
     Everything that changes what the instance loads or authenticates to is in the key: the engine,
-    the model it loads (source + mirror + artifacts), the endpoint it reaches, and the credential
-    it reaches it with. Two candidates agreeing on all of that share one instance — which is what
+    the model it loads (source + mirror + artifacts), the endpoint it reaches, the credential it
+    reaches it with, and what the egress guard built into it allows (who funds the row, and which
+    private hosts it may reach, so a revoked host is refused from the next request on). Two candidates agreeing on all of that share one instance — which is what
     keeps a resident model resident across requests — and any difference builds a new one rather
     than serving a tenant on another tenant's cached engine.
     """
@@ -219,6 +221,8 @@ def _engine_cache_key(candidate: ResolvedTtsCandidate, override: dict[str, str])
         override.get("api_key", ""),
         override.get("base_url", ""),
         override.get("region", ""),
+        connection.funding if connection else "",
+        override.get(ALLOWED_PRIVATE_HOSTS_KEY, ""),
     ]
     return hashlib.sha256("|".join(part or "" for part in parts).encode("utf-8")).hexdigest()
 
@@ -537,8 +541,11 @@ class TTSRouter:
         request_id: str = "",
         provider_overrides: ProviderOverrides | None = None,
         timing: dict[str, float] | None = None,
+        live: bool = False,
     ) -> AsyncIterator[AudioChunk]:
-        """Failover chain, as before. ``timing`` (TASK-959) is an OUT-parameter: on a successful
+        """Failover chain, as before. ``live`` picks the retry lane: a speech stream is live, a
+        whole-file answer is batch work (the two ``inference.retry.*`` settings say so).
+        ``timing`` (TASK-959) is an OUT-parameter: on a successful
         completion this writes ``timing["synthesis_ms"]`` — the same wall-clock ``gen_s`` already
         fed to ``_observe_rtf``, in milliseconds. It has to be an out-parameter rather than a
         return value or a stamp on the last chunk: the caller only learns which chunk was last
@@ -555,7 +562,8 @@ class TTSRouter:
         last_exc: Exception | None = None
         failed_from: str | None = None
         retry = spec.fallback.retry
-        budget = _RetryBudget(retry.batch if retry else None)
+        lane = (retry.live if live else retry.batch) if retry else None
+        budget = _RetryBudget(lane)
         for index, candidate in enumerate(candidates):
             if index > 0 and not budget.allows_next_candidate():
                 break
