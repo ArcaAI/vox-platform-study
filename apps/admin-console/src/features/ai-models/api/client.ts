@@ -22,6 +22,7 @@ import type {
   ModelUsage,
   ModelRegistryConnectionStatus,
   PaginatedModels,
+  PlatformConnectionStatus,
   RegisterFromHubRequest,
   RegisterFromHubResponse,
   StartModelDownloadResponse,
@@ -126,6 +127,14 @@ export function getModelDownloadState(id: string): Promise<ModelDownloadState> {
  */
 export function getModelRegistryConnectionStatus(): Promise<ModelRegistryConnectionStatus> {
   return getJson('admin/providers/model-registry/s3', { tenantId: SYSTEM_TENANT_ID });
+}
+
+/**
+ * BUG-099 — the SYSTEM connections of one capability, for "does this vendor have a platform key".
+ * Read-only and pinned to SYSTEM for the same reason as above; `features/ai-providers` owns the editor.
+ */
+export function listPlatformConnections(service: string): Promise<PlatformConnectionStatus[]> {
+  return getJson(`admin/providers/${service}`, { tenantId: SYSTEM_TENANT_ID });
 }
 
 // =============================================================================

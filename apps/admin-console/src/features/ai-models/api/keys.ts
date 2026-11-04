@@ -19,6 +19,8 @@ export const aiModelKeys = {
   lifecycle: (id: string) => [...aiModelKeys.root, 'lifecycle', id] as const,
   /** Read-only status of the SYSTEM `model-registry`/`s3` provider connection. */
   modelRegistryConnection: () => [...aiModelKeys.root, 'model-registry-connection'] as const,
+  /** Read-only SYSTEM connections of one capability (the Cloud provider tab's "is there a platform key" check). */
+  platformConnections: (service: string) => [...aiModelKeys.root, 'platform-connections', service] as const,
   /** `GET admin/ai-models/access` — what the caller may do; shared by every consumer. */
   access: () => [...aiModelKeys.root, 'access'] as const,
   /** Read-only registry view (non-managers). */

@@ -1,10 +1,11 @@
 /**
  * TASK-1023 (C1) — the ONE Register model sheet: Hugging Face (repo id only), MLflow (not available yet),
  * Local path (picked from the model bucket). Overrides live behind "Advanced" and are sent only when changed.
+ * BUG-099 added the fourth source, Cloud provider: a platform row with a vendor id, no weights and no key field.
  */
 
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { renderWithProviders } from '@/test/render';
 import type { LocalModelPreview, ModelInventoryReport } from '../../api/types';
@@ -12,6 +13,10 @@ import { RegisterModelSheet } from '../register-model-sheet';
 import { PREVIEW, modelWith, stubFetch } from './fixtures.task1019';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+beforeAll(() => {
+  if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};
+});
 
 afterEach(() => {
   cleanup();
@@ -45,6 +50,13 @@ const LOCAL_PREVIEW: LocalModelPreview = {
   },
 };
 
+/** The SYSTEM `stt` rows: OpenAI is ready, Sarvam is keyless, Azure Speech is switched off, Azure AI Foundry has no row. */
+const STT_CONNECTIONS = [
+  { service: 'stt', provider: 'openai', slug: 'openai', isDefault: true, enabled: true, hasKey: true },
+  { service: 'stt', provider: 'sarvam', slug: 'sarvam', isDefault: true, enabled: true, hasKey: false },
+  { service: 'stt', provider: 'azure-speech', slug: 'azure-speech', isDefault: true, enabled: false, hasKey: true },
+];
+
 const INVENTORY: ModelInventoryReport = {
   checkedAt: '2026-09-30T10:00:00.000Z',
   counts: { available: 0, missing: 0, partial: 0, notApplicable: 0 },
@@ -64,6 +76,9 @@ function routes(overrides: (url: string, method: string) => Response | undefined
       return Response.json({ model: modelWith('m-9', 'Whisper', 'DOWNLOADING'), jobId: 'job-1' }, { status: 202 });
     }
     if (url.endsWith('/admin/ai-models/register-from-path') && method === 'POST') return Response.json(modelWith('m-10', 'Whisper F16', 'DOWNLOADED'), { status: 201 });
+    if (url.includes('/admin/providers/stt')) return Response.json(STT_CONNECTIONS);
+    if (url.includes('/admin/providers/')) return Response.json([]);
+    if (url.endsWith('/admin/ai-models') && method === 'POST') return Response.json(modelWith('m-11', 'GPT Transcribe', 'DOWNLOADED'), { status: 201 });
     return Response.json({});
   });
 }
@@ -206,8 +221,252 @@ describe('RegisterModelSheet — Local path tab', () => {
   });
 });
 
+describe('RegisterModelSheet — Cloud provider tab (BUG-099)', () => {
+  const openCloud = () => openSheet({ initialTab: 'CLOUD' });
+
+  /** Picks one option of a Radix select; `group` narrows a vendor that serves two capabilities. */
+  async function choose(combobox: HTMLElement, option: string, group?: string) {
+    fireEvent.click(combobox);
+    const scope = group ? within(await screen.findByRole('group', { name: group })) : screen;
+    fireEvent.click(await scope.findByRole('option', { name: option }));
+  }
+
+  const chooseProvider = (dialog: HTMLElement, option: string, group: string) => choose(within(dialog).getByRole('combobox', { name: /^provider/i }), option, group);
+
+  function fillIdentity(dialog: HTMLElement, wireId = 'gpt-transcribe', name = 'GPT Transcribe') {
+    fireEvent.change(within(dialog).getByLabelText(/^vendor model id/i), { target: { value: wireId } });
+    fireEvent.change(within(dialog).getByLabelText(/^display name/i), { target: { value: name } });
+  }
+
+  const registerButton = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'Register' }) as HTMLButtonElement;
+
+  it('is the fourth tab of the sheet', async () => {
+    routes();
+    const dialog = await openSheet();
+    expect(within(dialog).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Hugging Face', 'MLflow', 'Local path', 'Cloud provider']);
+  });
+
+  it('opens from the tab and shows the form', async () => {
+    routes();
+    const dialog = await openSheet();
+    const tab = within(dialog).getByRole('tab', { name: 'Cloud provider' });
+    fireEvent.mouseDown(tab, { button: 0 });
+    fireEvent.click(tab);
+    expect(await within(dialog).findByLabelText(/^vendor model id/i)).toBeDefined();
+  });
+
+  it('offers only the cloud vendors of the capabilities a model row can serve, grouped by capability', async () => {
+    routes();
+    const dialog = await openCloud();
+    fireEvent.click(within(dialog).getByRole('combobox', { name: /^provider/i }));
+    const groupOptions = async (group: string) => within(await screen.findByRole('group', { name: group })).getAllByRole('option').map((option) => option.textContent);
+    expect(await groupOptions('Text generation')).toEqual(['Azure OpenAI', 'Amazon Bedrock', 'OpenAI', 'Anthropic', 'Google Vertex AI']);
+    expect(await groupOptions('Speech-to-text')).toEqual(['Azure Speech', 'Azure AI Foundry', 'Sarvam', 'OpenAI']);
+    expect(await groupOptions('Text-to-speech')).toEqual(['Azure Speech', 'Sarvam']);
+    for (const engine of ['LM Studio', 'Ollama', 'vLLM', 'Qdrant Cloud', 'Hugging Face Hub']) expect(screen.queryByRole('option', { name: engine })).toBeNull();
+  });
+
+  it('posts a CLOUD row to the existing route: vendor id on the wire, no weights, a derived slug', async () => {
+    const calls = routes();
+    const onOpenChange = vi.fn();
+    renderWithProviders(<RegisterModelSheet open onOpenChange={onOpenChange} initialTab="CLOUD" />);
+    const dialog = await screen.findByRole('dialog', { name: 'Register model' });
+    await chooseProvider(dialog, 'OpenAI', 'Speech-to-text');
+    fillIdentity(dialog);
+
+    const summary = await within(dialog).findByRole('group', { name: 'Model summary' });
+    expect(within(summary).getByText('openai-gpt-transcribe')).toBeDefined();
+
+    fireEvent.click(registerButton(dialog));
+    await waitFor(() => expect(calls.some((call) => call.method === 'POST')).toBe(true));
+    const post = calls.find((call) => call.method === 'POST')!;
+    expect(post.url).toBe('/api/hope/admin/ai-models');
+    expect(post.body).toEqual({
+      name: 'GPT Transcribe',
+      slug: 'openai-gpt-transcribe',
+      category: 'AUDIO',
+      taskType: 'AUTOMATIC_SPEECH_RECOGNITION',
+      modelType: 'BASE_MODEL',
+      source: 'LOCAL',
+      sourceUri: 'gpt-transcribe',
+      format: 'CLOUD_API',
+      libraryName: 'openai',
+      servedBy: 'stt',
+      deploymentKind: 'CLOUD',
+      wireModelId: 'gpt-transcribe',
+      provider: 'openai',
+      computeType: 'cloud',
+    });
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+
+  it('keeps the task types to what the chosen capability governs, and resets the task when the capability changes', async () => {
+    const calls = routes();
+    const dialog = await openCloud();
+    const taskType = () => within(dialog).getByRole('combobox', { name: /^task type/i });
+
+    await chooseProvider(dialog, 'Azure OpenAI', 'Text generation');
+    expect(taskType().textContent).toMatch(/text generation/i);
+    fireEvent.click(taskType());
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual(['Text generation', 'Text-to-text generation', 'Summarization', 'Translation', 'Guardrail screen']);
+    fireEvent.click(screen.getByRole('option', { name: 'Summarization' }));
+    await waitFor(() => expect(taskType().textContent).toMatch(/summarization/i));
+
+    await chooseProvider(dialog, 'Azure Speech', 'Text-to-speech');
+    await waitFor(() => expect(taskType().textContent).toMatch(/text to speech/i));
+
+    fillIdentity(dialog, 'en-US-Ava', 'Ava');
+    fireEvent.click(registerButton(dialog));
+    await waitFor(() => expect(calls.some((call) => call.method === 'POST')).toBe(true));
+    expect(calls.find((call) => call.method === 'POST')!.body).toMatchObject({ taskType: 'TEXT_TO_SPEECH', provider: 'azure', libraryName: 'azure-speech', servedBy: 'tts', category: 'AUDIO', slug: 'azure-en-us-ava' });
+  });
+
+  it('asks for no credential: no key field exists, and it says where keys live with a link to AI providers', async () => {
+    const calls = routes();
+    const dialog = await openCloud();
+    await chooseProvider(dialog, 'OpenAI', 'Speech-to-text');
+    fillIdentity(dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: /advanced/i }));
+
+    expect(within(dialog).queryByLabelText(/key|secret|token|password|credential/i)).toBeNull();
+    expect(dialog.querySelector('input[type="password"]')).toBeNull();
+    expect(within(dialog).getByRole('link', { name: 'Manage keys on AI providers' }).getAttribute('href')).toBe('/ai-providers');
+
+    fireEvent.click(registerButton(dialog));
+    await waitFor(() => expect(calls.some((call) => call.method === 'POST')).toBe(true));
+    expect(Object.keys(calls.find((call) => call.method === 'POST')!.body as object).filter((field) => /key|secret|token|credential/i.test(field))).toEqual([]);
+  });
+
+  it('keeps Register disabled and says what is missing until every field is usable', async () => {
+    const calls = routes();
+    const dialog = await openCloud();
+    expect(registerButton(dialog).disabled).toBe(true);
+    expect(within(dialog).getByText('Choose a provider.')).toBeDefined();
+
+    await chooseProvider(dialog, 'OpenAI', 'Speech-to-text');
+    expect(await within(dialog).findByText('Enter the vendor model id.')).toBeDefined();
+
+    fireEvent.change(within(dialog).getByLabelText(/^vendor model id/i), { target: { value: '   ' } });
+    expect(within(dialog).getByText('Enter the vendor model id.')).toBeDefined();
+
+    fireEvent.change(within(dialog).getByLabelText(/^vendor model id/i), { target: { value: '***' } });
+    expect(within(dialog).getByText('The vendor model id needs at least one letter or digit.')).toBeDefined();
+
+    fireEvent.change(within(dialog).getByLabelText(/^vendor model id/i), { target: { value: 'gpt-transcribe' } });
+    expect(within(dialog).getByText('Enter a display name.')).toBeDefined();
+    expect(registerButton(dialog).disabled).toBe(true);
+
+    fireEvent.change(within(dialog).getByLabelText(/^display name/i), { target: { value: 'GPT Transcribe' } });
+    expect(registerButton(dialog).disabled).toBe(false);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /advanced/i }));
+    fireEvent.change(within(dialog).getByLabelText(/^slug/i), { target: { value: 'Not A Slug' } });
+    expect(within(dialog).getByText(/slug must be lowercase/i)).toBeDefined();
+    expect(registerButton(dialog).disabled).toBe(true);
+    expect(calls.some((call) => call.method === 'POST')).toBe(false);
+  });
+
+  it('shows a refused registration in the sheet and keeps the form, opening Advanced when the slug is the problem', async () => {
+    routes((url, method) =>
+      url.endsWith('/admin/ai-models') && method === 'POST'
+        ? Response.json({ statusCode: 400, message: "Model with slug 'openai-gpt-transcribe' already exists" }, { status: 400 })
+        : undefined,
+    );
+    const onOpenChange = vi.fn();
+    renderWithProviders(<RegisterModelSheet open onOpenChange={onOpenChange} initialTab="CLOUD" />);
+    const dialog = await screen.findByRole('dialog', { name: 'Register model' });
+    await chooseProvider(dialog, 'OpenAI', 'Speech-to-text');
+    fillIdentity(dialog);
+    fireEvent.click(registerButton(dialog));
+
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert.textContent).toContain("Model with slug 'openai-gpt-transcribe' already exists");
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect((within(dialog).getByLabelText(/^vendor model id/i) as HTMLInputElement).value).toBe('gpt-transcribe');
+    expect(await within(dialog).findByLabelText(/^slug/i)).toBeDefined();
+  });
+
+  it('sends the slug the admin typed under Advanced in place of the derived one', async () => {
+    const calls = routes();
+    const dialog = await openCloud();
+    await chooseProvider(dialog, 'OpenAI', 'Speech-to-text');
+    fillIdentity(dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: /advanced/i }));
+    fireEvent.change(within(dialog).getByLabelText(/^slug/i), { target: { value: 'transcribe-eu' } });
+    fireEvent.click(registerButton(dialog));
+    await waitFor(() => expect(calls.some((call) => call.method === 'POST')).toBe(true));
+    expect(calls.find((call) => call.method === 'POST')!.body).toMatchObject({ slug: 'transcribe-eu' });
+  });
+
+  it('reads the SYSTEM row of the chosen capability and raises no warning when it is enabled and keyed', async () => {
+    const calls = routes();
+    const dialog = await openCloud();
+    await chooseProvider(dialog, 'OpenAI', 'Speech-to-text');
+    expect(await within(dialog).findByText(/openai has a platform key/i)).toBeDefined();
+    expect(within(dialog).queryByRole('link', { name: 'Add a key on AI providers' })).toBeNull();
+    expect(calls.find((call) => call.url.includes('/admin/providers/stt'))?.url).toContain('tenantId=00000000-0000-0000-0000-000000000000');
+  });
+
+  it.each([
+    ['no row', 'Azure AI Foundry'],
+    ['a keyless row', 'Sarvam'],
+    ['a disabled row', 'Azure Speech'],
+  ])('says plainly that %s means no platform key, links to AI providers, and does not block registering', async (_case, vendor) => {
+    routes();
+    const dialog = await openCloud();
+    await chooseProvider(dialog, vendor, 'Speech-to-text');
+    const notice = await within(dialog).findByText(new RegExp(`${vendor} has no enabled platform connection with a key`, 'i'));
+    expect(notice.textContent).toMatch(/only tenants with their own key/i);
+    expect(within(dialog).getByRole('link', { name: 'Add a key on AI providers' }).getAttribute('href')).toBe('/ai-providers');
+    fillIdentity(dialog);
+    expect(registerButton(dialog).disabled).toBe(false);
+  });
+
+  it('does not count a sibling connection as the platform row of the provider', async () => {
+    routes((url) =>
+      url.includes('/admin/providers/stt') ? Response.json([{ service: 'stt', provider: 'openai', slug: 'openai-eu', isDefault: false, enabled: true, hasKey: true }]) : undefined,
+    );
+    const dialog = await openCloud();
+    await chooseProvider(dialog, 'OpenAI', 'Speech-to-text');
+    expect(await within(dialog).findByText(/openai has no enabled platform connection with a key/i)).toBeDefined();
+  });
+
+  it('says it could not check when the connection read fails, rather than claiming either answer', async () => {
+    routes((url) => (url.includes('/admin/providers/stt') ? Response.json({ statusCode: 500, message: 'boom' }, { status: 500 }) : undefined));
+    const dialog = await openCloud();
+    await chooseProvider(dialog, 'OpenAI', 'Speech-to-text');
+    expect(await within(dialog).findByText(/could not check the platform connection/i)).toBeDefined();
+    expect(within(dialog).queryByText(/has a platform key/i)).toBeNull();
+    expect(within(dialog).queryByText(/has no enabled platform connection/i)).toBeNull();
+  });
+
+  it('shows a skeleton while the connection is read', async () => {
+    let release: (response: Response) => void = () => {};
+    const pending = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    stubFetch((url) => (url.includes('/admin/providers/stt') ? pending : Response.json({})));
+    const dialog = await openCloud();
+    await chooseProvider(dialog, 'OpenAI', 'Speech-to-text');
+    expect(await within(dialog).findByRole('status', { name: 'Checking the platform connection' })).toBeDefined();
+    release(Response.json(STT_CONNECTIONS));
+    expect(await within(dialog).findByText(/openai has a platform key/i)).toBeDefined();
+  });
+
+  it('has no axe violations with the form filled and the missing-key notice showing', async () => {
+    routes();
+    const dialog = await openCloud();
+    await chooseProvider(dialog, 'Sarvam', 'Speech-to-text');
+    fillIdentity(dialog, 'saaras:v4', 'Saaras v4');
+    await within(dialog).findByText(/sarvam has no enabled platform connection with a key/i);
+    fireEvent.click(within(dialog).getByRole('button', { name: /advanced/i }));
+    await within(dialog).findByLabelText(/^slug/i);
+    expect((await axe(dialog)).violations).toHaveLength(0);
+  });
+});
+
 describe('RegisterModelSheet — a11y', () => {
-  it.each(['HUGGINGFACE', 'MLFLOW', 'LOCAL'] as const)('has no axe violations on the %s tab', async (tab) => {
+  it.each(['HUGGINGFACE', 'MLFLOW', 'LOCAL', 'CLOUD'] as const)('has no axe violations on the %s tab', async (tab) => {
     routes();
     const dialog = await openSheet({ initialTab: tab });
     await waitFor(async () => expect((await axe(dialog)).violations).toHaveLength(0));
