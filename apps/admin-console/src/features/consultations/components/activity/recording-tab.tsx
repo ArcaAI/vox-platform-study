@@ -1,10 +1,11 @@
 'use client';
 
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { IconMicrophoneOff, IconSearchOff } from '@tabler/icons-react';
+import { IconChevronRight, IconMicrophoneOff, IconSearchOff } from '@tabler/icons-react';
 import type { ConsultationTranscriptSegment, EncounterBlock } from '@arcaai/types';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@arcaai/ui/components/shadcn/collapsible';
 import { Input } from '@arcaai/ui/components/shadcn/input';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
@@ -112,23 +113,12 @@ function TranscriptSkeleton() {
 function SideCard({ title, children }: { title: string; children: React.ReactNode }) {
   const id = useId();
   return (
-    <section role="region" aria-labelledby={id} className="bg-card flex flex-col gap-2 rounded-md border p-3">
+    <section role="region" aria-labelledby={id} className="flex flex-col gap-2">
       <h2 id={id} className="text-sm font-medium">
         {title}
       </h2>
       {children}
     </section>
-  );
-}
-
-function NowPlaying({ segments, positionMs }: { segments: readonly ConsultationTranscriptSegment[]; positionMs: number }) {
-  const current = currentSegmentAt(segments, positionMs) ?? segments[0];
-  return (
-    <SideCard title="Now playing">
-      <p className="text-sm wrap-anywhere">
-        {current ? `${current.speaker ? `${current.speaker}: ` : ''}${current.text ?? 'This line could not be read.'}` : 'No line at this position.'}
-      </p>
-    </SideCard>
   );
 }
 
@@ -172,12 +162,40 @@ function RecordingFacts({ player }: { player: ConsultationPlayerValue }) {
   );
 }
 
+/** The moments and the facts of the recording, folded under the transcript so the lines keep the room. */
+function RecordingDetails({ player }: { player: ConsultationPlayerValue }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} className="shrink-0 border-t">
+      <CollapsibleTrigger asChild>
+        <Button type="button" variant="ghost" size="sm" className="m-1">
+          <IconChevronRight aria-hidden className={open ? 'rotate-90 transition-transform motion-reduce:transition-none' : 'transition-transform motion-reduce:transition-none'} />
+          About this recording
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="flex max-h-48 flex-col gap-3 overflow-y-auto px-3 pb-3">
+        <RecordingMoments player={player} />
+        <RecordingFacts player={player} />
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
 /**
  * AC-14 — the transcript on the recording's clock. The text is encrypted at rest, so search runs in
  * the browser over the pages read so far. Pages load on demand, or when playback moves past them, and
  * "Follow playback" moves this pane only: it sets the pane's own scroll position, never the page's.
  */
-export function RecordingTab({ consultationId, encounters }: { consultationId: string; encounters: readonly EncounterBlock[] }) {
+export function RecordingTab({
+  consultationId,
+  encounters,
+  active = true,
+}: {
+  consultationId: string;
+  encounters: readonly EncounterBlock[];
+  /** False while a row's detail covers this tab: playback moving on must not read pages nobody can see. */
+  active?: boolean;
+}) {
   const player = useConsultationPlayer();
   const positionMs = usePlayerPosition();
   const transcript = useConsultationTranscript(consultationId);
@@ -198,8 +216,8 @@ export function RecordingTab({ consultationId, encounters }: { consultationId: s
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = transcript;
   const hasRead = segments.length > 0;
   useEffect(() => {
-    if (hasRead && hasNextPage && !isFetchingNextPage && !isFetchNextPageError && positionMs >= loadedUntil) void fetchNextPage();
-  }, [hasRead, hasNextPage, isFetchingNextPage, isFetchNextPageError, positionMs, loadedUntil, fetchNextPage]);
+    if (active && hasRead && hasNextPage && !isFetchingNextPage && !isFetchNextPageError && positionMs >= loadedUntil) void fetchNextPage();
+  }, [active, hasRead, hasNextPage, isFetchingNextPage, isFetchNextPageError, positionMs, loadedUntil, fetchNextPage]);
 
   useEffect(() => {
     const pane = paneRef.current;
@@ -249,52 +267,46 @@ export function RecordingTab({ consultationId, encounters }: { consultationId: s
       : plural(segments.length, 'segment');
 
   return (
-    <div className="grid min-h-0 flex-1 grid-rows-[minmax(20rem,1fr)_auto] gap-3 overflow-y-auto lg:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-visible">
-      <section aria-label="Transcript" className="bg-card flex min-h-0 min-w-0 flex-col rounded-md border">
-        <div className="flex flex-wrap items-center gap-2 border-b p-2">
-          <label htmlFor={searchId} className="text-muted-foreground text-xs">
-            Search
-          </label>
-          <Input
-            id={searchId}
-            type="search"
-            aria-label="Search transcript"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            className="h-8 min-w-40 flex-1"
-          />
-          <Button type="button" size="sm" variant={follow ? 'secondary' : 'outline'} aria-pressed={follow} onClick={() => setFollow(!follow)}>
-            Follow playback
-          </Button>
-          <span role="status" className="text-muted-foreground text-xs tabular-nums">
-            {count}
-          </span>
-        </div>
-        <div
-          ref={paneRef}
-          data-testid="transcript-pane"
-          role="group"
-          tabIndex={0}
-          aria-label="Transcript lines"
-          className="focus-visible:ring-ring relative min-h-0 flex-1 overflow-y-auto focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
-        >
-          {lines}
-          {hasNextPage && !transcript.isError ? (
-            <div className="flex flex-col items-center gap-1 p-3">
-              {needle ? <p className="text-muted-foreground text-xs">{`Searching the ${plural(segments.length, 'segment')} read so far.`}</p> : null}
-              <Button type="button" variant="outline" size="sm" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
-                {isFetchingNextPage ? <Spinner /> : null}
-                Load more segments
-              </Button>
-            </div>
-          ) : null}
-        </div>
-      </section>
-      <aside aria-label="Recording details" className="flex min-h-0 flex-col gap-3 lg:overflow-y-auto">
-        <NowPlaying segments={segments} positionMs={positionMs} />
-        {player && ready ? <RecordingMoments player={player} /> : null}
-        {player && ready ? <RecordingFacts player={player} /> : null}
-      </aside>
-    </div>
+    <section aria-label="Transcript" className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex flex-wrap items-center gap-2 border-b p-2">
+        <label htmlFor={searchId} className="text-muted-foreground text-xs">
+          Search
+        </label>
+        <Input
+          id={searchId}
+          type="search"
+          aria-label="Search transcript"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          className="h-8 min-w-40 flex-1"
+        />
+        <Button type="button" size="sm" variant={follow ? 'secondary' : 'outline'} aria-pressed={follow} onClick={() => setFollow(!follow)}>
+          Follow playback
+        </Button>
+        <span role="status" className="text-muted-foreground text-xs tabular-nums">
+          {count}
+        </span>
+      </div>
+      <div
+        ref={paneRef}
+        data-testid="transcript-pane"
+        role="group"
+        tabIndex={0}
+        aria-label="Transcript lines"
+        className="focus-visible:ring-ring relative min-h-0 flex-1 overflow-y-auto focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+      >
+        {lines}
+        {hasNextPage && !transcript.isError ? (
+          <div className="flex flex-col items-center gap-1 p-3">
+            {needle ? <p className="text-muted-foreground text-xs">{`Searching the ${plural(segments.length, 'segment')} read so far.`}</p> : null}
+            <Button type="button" variant="outline" size="sm" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>
+              {isFetchingNextPage ? <Spinner /> : null}
+              Load more segments
+            </Button>
+          </div>
+        ) : null}
+      </div>
+      {player && ready ? <RecordingDetails player={player} /> : null}
+    </section>
   );
 }

@@ -35,6 +35,14 @@ describe('listActive', () => {
   });
 });
 
+describe('listActive, TASK-1149', () => {
+  it('selects the last activity time the auto-close deadline counts from', async () => {
+    db.consultation.findMany.mockResolvedValue([]);
+    await repository.listActive('tenant-a', STATUSES, 500);
+    expect(db.consultation.findMany.mock.calls[0][0].select.lastActivityAt).toBe(true);
+  });
+});
+
 describe('countActive', () => {
   it('counts what listActive lists', async () => {
     db.consultation.count.mockResolvedValue(3);

@@ -2,13 +2,21 @@
  * TASK-1059 lane CC — C-01 (effective identity picks the grid), C-02 (lifecycle DTO in the drawer),
  * C-06 (relations groups) and C-08 (patient mask) on the consultations screen.
  */
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, screen, within } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/render';
 import type { Consultation } from '../../api/types';
+import { ConsultationDetailPanel } from '../consultation-detail-panel';
 import { ConsultationsScreen } from '../consultations-screen';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+// The fill-height grid draws only what fits its measured height.
+beforeAll(() => {
+  Element.prototype.getBoundingClientRect = function () {
+    return { width: 1280, height: 800, top: 0, left: 0, right: 1280, bottom: 800, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+  };
+});
 
 afterEach(() => {
   cleanup();
@@ -82,6 +90,8 @@ function stub(sessionBody: unknown, detail: Consultation = DETAIL) {
         return Response.json({ buckets: [], totals: { total: 0, newVisits: 0, revisits: 0 }, granularity: 'day', refreshedAt: ROW.createdAt });
       if (path === '/api/hope/admin/consultations/c-1') return Response.json(detail);
       if (path === '/api/hope/admin/consultations') return Response.json({ data: [ROW], count: 1, page: 1, limit: 25 });
+      if (path === '/api/hope/admin/consultations/live') return Response.json({ sessions: [], total: 0, truncated: false, seq: 0, silentAfterMs: 180_000 });
+      if (path === '/api/auth/stream-ticket') return Response.json({ message: 'no streams here' }, { status: 503 });
       if (path === '/api/hope/users/me/settings') return Response.json([]);
       throw new Error(`Unhandled fetch: ${path}`);
     }),
@@ -102,22 +112,22 @@ describe('ConsultationsScreen — effective identity (C-01)', () => {
     renderWithProviders(<ConsultationsScreen />);
 
     expect(await screen.findByText('dr.one')).toBeDefined();
-    expect(screen.queryByText(/select a working tenant to browse consultation rows/i)).toBeNull();
+    expect(screen.queryByText(/select a working tenant to browse consultations/i)).toBeNull();
     expect(paths).toContain('/api/hope/admin/consultations');
   });
 
   it('still shows the aggregate for an elevated effective identity with no tenant', async () => {
     stub(session({ effectiveIsElevated: true, effectiveTenantId: null }));
     renderWithProviders(<ConsultationsScreen />);
-    expect(await screen.findByText(/select a working tenant to browse consultation rows/i)).toBeDefined();
+    expect(await screen.findByText(/select a working tenant to browse consultations/i)).toBeDefined();
   });
 });
 
 describe('Consultation drawer — lifecycle DTO, relations, mask', () => {
+  // TASK-1149: the list links to the page and the page mounts this sheet, so it is rendered directly.
   async function openDrawer(detail?: Consultation) {
     stub(session({ workingTenantId: 't-1', effectiveIsElevated: true, effectiveTenantId: 't-1' }), detail);
-    renderWithProviders(<ConsultationsScreen />);
-    fireEvent.click(await screen.findByText('dr.one'));
+    renderWithProviders(<ConsultationDetailPanel consultationId="c-1" onOpenChange={() => undefined} />);
     return await screen.findByRole('dialog');
   }
 
@@ -189,6 +199,8 @@ describe('Consultations grid — encounters and auto-close columns', () => {
         if (path === '/api/hope/admin/consultations/aggregate')
           return Response.json({ buckets: [], totals: { total: 0, newVisits: 0, revisits: 0 }, granularity: 'day', refreshedAt: ROW.createdAt });
         if (path === '/api/hope/admin/consultations') return Response.json({ data: [LISTED], count: 1, page: 1, limit: 25 });
+        if (path === '/api/hope/admin/consultations/live') return Response.json({ sessions: [], total: 0, truncated: false, seq: 0, silentAfterMs: 180_000 });
+        if (path === '/api/auth/stream-ticket') return Response.json({ message: 'no streams here' }, { status: 503 });
         if (path === '/api/hope/users/me/settings') return Response.json([]);
         throw new Error(`Unhandled fetch: ${path}`);
       }),
@@ -196,10 +208,11 @@ describe('Consultations grid — encounters and auto-close columns', () => {
     renderWithProviders(<ConsultationsScreen />);
 
     await screen.findByText('dr.one');
-    expect(screen.getByRole('columnheader', { name: /Encounters/ })).toBeDefined();
+    expect(screen.getByRole('columnheader', { name: /Enc\./ })).toBeDefined();
     expect(screen.getByRole('columnheader', { name: /Auto-close/ })).toBeDefined();
     const row = screen.getByText('dr.one').closest('[role="row"]') as HTMLElement;
-    expect(within(row).getByLabelText('2 encounters')).toBeDefined();
-    expect(within(row).getByLabelText(/^Auto-closes /)).toBeDefined();
+    const cells = within(row).getAllByRole('gridcell').map((cell) => cell.textContent);
+    expect(cells[3]).toBe('2');
+    expect(within(row).getByTitle(/^Auto-closes /)).toBeDefined();
   });
 });

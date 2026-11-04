@@ -43,6 +43,8 @@ export interface RunningSession {
   /** The live state of this consultation, newer than the feed's. Null until read, or once it has left the active set. */
   row: LiveRow | null;
   running: boolean;
+  /** Whether the caller's roles are known, and so whether `running` can be relied on. */
+  resolved: boolean;
   /** Lifecycle and processing moves heard since the feed was last read. Nothing else reaches the stream. */
   stateChanges: number;
   refresh: () => void;
@@ -107,7 +109,7 @@ export function useRunningSession(consultationId: string, feedStatus: Consultati
     hadRow.current = hasRow;
   }, [hasRow, refresh]);
 
-  return { live, row, running, stateChanges: changes - seenChanges, refresh, transcript };
+  return { live, row, running, resolved: !session.isPending, stateChanges: changes - seenChanges, refresh, transcript };
 }
 
 /**
@@ -205,10 +207,10 @@ export function RunningSessionStatus({ session }: { session: RunningSession }) {
   );
 }
 
-function SideCard({ title, children }: { title: string; children: ReactNode }) {
+function SideCard({ title, className, children }: { title: string; className?: string; children: ReactNode }) {
   const id = useId();
   return (
-    <section role="region" aria-labelledby={id} className="bg-card flex min-w-0 flex-col gap-2 rounded-md border p-3">
+    <section role="region" aria-labelledby={id} className={cn('flex min-w-0 flex-col gap-2 p-3', className)}>
       <h2 id={id} className="text-sm font-medium">
         {title}
       </h2>
@@ -268,7 +270,7 @@ function LiveTranscriptCard({ transcript }: { transcript: UseLiveTranscriptResul
   }
 
   return (
-    <SideCard title="Live transcript">
+    <SideCard title="Live transcript" className="min-h-0 flex-1">
       <div
         ref={paneRef}
         data-testid="live-transcript-lines"
@@ -280,7 +282,7 @@ function LiveTranscriptCard({ transcript }: { transcript: UseLiveTranscriptResul
           const pane = event.currentTarget;
           setFollowing(pane.scrollHeight - pane.scrollTop - pane.clientHeight <= FOLLOW_SLACK_PX);
         }}
-        className="focus-visible:ring-ring max-h-64 min-h-16 overflow-y-auto rounded-sm focus-visible:ring-2 focus-visible:outline-none"
+        className="focus-visible:ring-ring min-h-16 flex-1 overflow-y-auto rounded-sm focus-visible:ring-2 focus-visible:outline-none"
       >
         {body}
       </div>
@@ -366,13 +368,15 @@ function AttachmentsCard({ consultationId }: { consultationId: string }) {
   );
 }
 
-/** The column beside the running session's events. */
+/** The inspector's Transcript tab while a session runs: the transcript takes the room, the parts and files sit under it. */
 export function RunningSessionSide({ consultationId, session, encounters }: { consultationId: string; session: RunningSession; encounters: readonly EncounterBlock[] }) {
   return (
-    <div data-slot="running-session-side" className="flex min-w-0 shrink-0 flex-col gap-3 md:min-h-0 md:shrink md:overflow-y-auto">
+    <div data-slot="running-session-side" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <LiveTranscriptCard transcript={session.transcript} />
-      <RecordingPartsCard inProgressSeq={session.row?.currentEncounterSeq ?? encounters.at(-1)?.seq ?? null} />
-      <AttachmentsCard consultationId={consultationId} />
+      <div className="flex max-h-[40%] shrink-0 flex-col divide-y overflow-y-auto border-t">
+        <RecordingPartsCard inProgressSeq={session.row?.currentEncounterSeq ?? encounters.at(-1)?.seq ?? null} />
+        <AttachmentsCard consultationId={consultationId} />
+      </div>
     </div>
   );
 }

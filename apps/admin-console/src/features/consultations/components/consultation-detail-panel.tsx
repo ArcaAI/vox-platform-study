@@ -1,10 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import Link from 'next/link';
-import { IconExternalLink } from '@tabler/icons-react';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
-import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@arcaai/ui/components/shadcn/tabs';
 import { CopyButton } from '@/shared/copy-button';
@@ -171,19 +168,15 @@ function DetailBody({ id }: { id: string }) {
       </dl>
       <ConsultationEncountersSection consultation={consultation} />
       <RelationsSummary consultation={consultation} />
-      <ConsultationTelemetrySection consultationId={id} />
-      <p className="text-muted-foreground border-t pt-3 text-xs">Read-only {'\u2014'} no mutations; a plain DOCTOR never passes this guard.</p>
     </div>
   );
 }
 
 /**
- * Frame 40 (c) — row-click read-only summary (GET /admin/consultations/:id), with "Open session"
- * pinned in the footer as the way into the full session page (TASK-1079 OD-5):
- * masked patient, doctor, department, status, type, timestamps and a compact
- * relations summary of the consultation's context items; plus the Prompt
- * Inspector tab (a dry run of a phase's composed LLM request, and the stored
- * records of what was sent). No mutations exist on this surface.
+ * TASK-1149 OD-4 — Session info, opened from the consultation page's header: masked patient, doctor,
+ * department, status, type, timestamps and a compact relations summary (Overview), the telemetry
+ * (Usage), and a dry run of a phase's composed LLM request with the stored records of what was sent
+ * (Prompt inspector). No mutations exist on this surface.
  */
 export function ConsultationDetailPanel({ consultationId, onOpenChange }: { consultationId: string | null; onOpenChange: (open: boolean) => void }) {
   const [tab, setTab] = useState('overview');
@@ -196,27 +189,13 @@ export function ConsultationDetailPanel({ consultationId, onOpenChange }: { cons
           onOpenChange(open);
         }}
         size="xl"
-        title={<span className="font-mono text-sm break-all">{consultationId}</span>}
+        title="Session info"
+        meta={<span className="font-mono break-all">{consultationId}</span>}
         badges={consultationId ? <CopyButton value={consultationId} label="Copy consultation id" /> : null}
-        footer={
-          consultationId ? (
-            // TASK-1079 OD-5 — the drawer is the triage summary; the session itself is the full page.
-            <Button asChild>
-              <Link href={`/consultations/${encodeURIComponent(consultationId)}`}>
-                <IconExternalLink aria-hidden />
-                Open session
-              </Link>
-            </Button>
-          ) : null
-        }
-        meta={
-          <span>
-            Read-only detail {'\u00b7'} <span className="font-mono">GET /admin/consultations/:id</span>
-          </span>
-        }
         tabs={
           <TabsList variant="line">
             <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="usage">Usage</TabsTrigger>
             <TabsTrigger value="prompt-inspector">Prompt inspector</TabsTrigger>
           </TabsList>
         }
@@ -225,6 +204,9 @@ export function ConsultationDetailPanel({ consultationId, onOpenChange }: { cons
           <>
             <TabsContent value="overview">
               <DetailBody id={consultationId} />
+            </TabsContent>
+            <TabsContent value="usage">
+              <ConsultationTelemetrySection consultationId={consultationId} />
             </TabsContent>
             <TabsContent value="prompt-inspector">
               <PromptInspector consultationId={consultationId} />

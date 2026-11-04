@@ -7198,6 +7198,11 @@
       },
       "ConsultationLiveSessionResponse": {
         "properties": {
+          "autoCloseAt": {
+            "description": "When the tenant`s auto-close policy will close the session if nothing else happens (ISO-8601), as `GET admin/consultations` reports it; null when no policy resolves. Stream frames do not carry it.",
+            "nullable": true,
+            "type": "string"
+          },
           "currentEncounterSeq": {
             "description": "The current encounter`s number",
             "type": "number"

@@ -4,16 +4,14 @@ import { BARE_LABEL, HEADING, LIST_MARKER, PLACEHOLDER, RULE, noteBodyText } fro
 export { noteBodyText };
 
 /**
- * TASK-1079 C1 (D-5) — the text a timeline row previews in its two clamped lines.
+ * TASK-1079 C1 (D-5), TASK-1149 — the text a timeline row previews in its one clamped line.
  *
  * A note opens with a heading line and a blank line (`## Pre-summary\n\n- …`), so previewing the raw
  * content spent the clamp on the heading — which the row title already says — and on the blank line.
  * Here legacy / sectioned JSON is unwrapped first, then headings, horizontal rules, list markers and
- * citation labels are removed, blank lines collapse, and the first two content lines are kept.
+ * citation labels are removed, blank lines collapse, and the first content line is kept.
  * Returns `null` when nothing readable is left.
  */
-const PREVIEW_LINES = 2;
-
 function cleanLine(line: string): string {
   let text = line.trim();
   if (HEADING.test(text) || RULE.test(text)) return '';
@@ -27,11 +25,9 @@ function cleanLine(line: string): string {
 export function previewText(_kind: string, content: string | null | undefined): string | null {
   if (!content) return null;
   const source = stripCitationLabels(noteBodyText(content));
-  const lines: string[] = [];
   for (const raw of source.split(/\r?\n/)) {
     const line = cleanLine(raw);
-    if (line) lines.push(line);
-    if (lines.length === PREVIEW_LINES) break;
+    if (line) return line;
   }
-  return lines.length > 0 ? lines.join('\n') : null;
+  return null;
 }

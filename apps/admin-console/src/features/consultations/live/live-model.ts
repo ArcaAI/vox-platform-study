@@ -188,7 +188,8 @@ function applyList(state: LiveState, list: ConsultationLiveList): LiveState {
   const previous = new Map(state.rows.map((row) => [row.id, row]));
   const rows = list.sessions.map((session): LiveRow => {
     const known = previous.get(session.id);
-    return { ...session, lastChangeAt: known ? later(session.stateSince, known.lastChangeAt) : session.stateSince };
+    // `autoCloseAt` comes only from a read, so a frame's update leaves it as read. `??`: a gateway older than the field.
+    return { ...session, autoCloseAt: session.autoCloseAt ?? null, lastChangeAt: known ? later(session.stateSince, known.lastChangeAt) : session.stateSince };
   });
   const read: LiveState = {
     ...state,

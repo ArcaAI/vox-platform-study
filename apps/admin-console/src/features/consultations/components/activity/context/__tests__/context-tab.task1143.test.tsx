@@ -233,6 +233,14 @@ afterEach(() => {
 });
 
 describe('Section nav (AC-17)', () => {
+  it('wraps as chips in a narrow pane, by the pane and not the viewport (TASK-1149)', async () => {
+    stub();
+    renderTab();
+    const sections = await nav();
+    expect(sections.className).toContain('flex-wrap');
+    expect(sections.closest('.\\@container')).toBeTruthy();
+  });
+
   it('names every section, and marks the one showing', async () => {
     stub();
     renderTab();
@@ -385,11 +393,11 @@ describe('Final summary (AC-17, AC-18)', () => {
     expect(urls.some((url) => url.pathname === `${BASE}/items/note-1/versions/3`)).toBe(true);
   });
 
-  it('opens the note on Notes & versions to compare', async () => {
+  it('opens the note on its Changes to compare', async () => {
     stub();
     const { onOpenItem } = renderTab();
     fireEvent.click(await screen.findByRole('button', { name: 'Compare versions' }));
-    expect(onOpenItem).toHaveBeenCalledWith('note-1', { detailTab: 'changes', tab: 'notes' });
+    expect(onOpenItem).toHaveBeenCalledWith('note-1', { detailTab: 'changes' });
   });
 
   it('explains a summary that is not written yet', async () => {

@@ -63,6 +63,14 @@ export class ConsultationLiveSessionResponse implements ConsultationLiveSession 
     nullable: true,
   })
   governingRunStatus!: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      'When the tenant`s auto-close policy will close the session if nothing else happens (ISO-8601), as `GET admin/consultations` reports it; null when no policy resolves. Stream frames do not carry it.',
+    type: String,
+    nullable: true,
+  })
+  autoCloseAt!: string | null;
 }
 
 export class ConsultationLiveListResponse implements ConsultationLiveList {

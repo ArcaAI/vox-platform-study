@@ -113,7 +113,7 @@ export function FinalSummarySection({
   approval: ActivityLifecycleEntry | undefined;
   status: ConsultationStatus | undefined;
   processing: ConsultationProcessing | undefined;
-  onCompare: (itemId: string, options: { detailTab: ItemDetailTab; tab: 'notes' }) => void;
+  onCompare: (itemId: string, options: { detailTab: ItemDetailTab }) => void;
   onOpenRuns: () => void;
   onOpenTimeline: () => void;
 }) {
@@ -153,7 +153,7 @@ export function FinalSummarySection({
       title="Final summary"
       badge={<Badge variant="secondary">v{note.latestVersion.number}</Badge>}
       actions={
-        <Button type="button" variant="outline" size="sm" onClick={() => onCompare(note.id, { detailTab: 'changes', tab: 'notes' })}>
+        <Button type="button" variant="outline" size="sm" onClick={() => onCompare(note.id, { detailTab: 'changes' })}>
           Compare versions
         </Button>
       }

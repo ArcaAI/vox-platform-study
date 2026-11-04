@@ -1,7 +1,7 @@
 /**
- * TASK-1143 AC-9, AC-10, AC-20 — the Timeline tab: every kind of event in time order, grouped by
+ * TASK-1143 AC-9, AC-10, AC-20 — the timeline: every kind of event in time order, grouped by
  * encounter, each with its actor; "Play from" on what plays; a detail panel for the rows that are
- * not items; and the tab set with Encounters gone. The player stays alive across tabs.
+ * not items. TASK-1149 moved the tabs to an inspector beside it; the player stays through all of them.
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -206,19 +206,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('Tabs (AC-20)', () => {
-  it('offers Timeline, Recording, Context, Notes & versions, AI runs and Guardrail, with no Encounters tab', async () => {
+describe('Inspector tabs (AC-20, TASK-1149)', () => {
+  it('offers Context, Transcript, AI runs and Guardrail, with no Encounters, Timeline or Notes tab', async () => {
     stub();
     renderScreen();
-    await screen.findByRole('tab', { name: 'Timeline' });
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Timeline', 'Recording', 'Context', 'Notes & versions', 'AI runs', 'Guardrail']);
+    await screen.findByRole('tab', { name: 'Context' });
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Context', 'Transcript', 'AI runs', 'Guardrail']);
   });
 
-  it('an old ?tab=encounters link opens the Timeline', async () => {
+  it('an old ?tab=encounters link opens the timeline and the default tab', async () => {
     stub();
     renderScreen('tab=encounters');
     await screen.findByText('Consultation opened');
-    expect(screen.getByRole('tab', { name: 'Timeline' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Context' }).getAttribute('aria-selected')).toBe('true');
   });
 });
 
@@ -244,7 +244,7 @@ describe('The header and the tab list, from the boards', () => {
   });
 });
 
-describe('Focus on a jump between tabs', () => {
+describe('Focus on a jump between inspector tabs', () => {
   it('moves to the tab that opened when a control in the old tab sends the person there', async () => {
     stub();
     renderScreen();
@@ -257,7 +257,7 @@ describe('Focus on a jump between tabs', () => {
     await waitFor(() => expect(document.activeElement).toBe(tab));
   });
 
-  it('does not take focus when the tab was chosen with the tab list or the page first opened', async () => {
+  it('does not take focus when the page first opened on a tab', async () => {
     stub();
     renderScreen('tab=context');
     await screen.findByRole('tab', { name: 'Context' });
@@ -401,65 +401,47 @@ describe('Detail panel for an event that is not an item', () => {
   });
 });
 
-describe('Player across tabs (AC-13, the brief)', () => {
-  it('shows on Timeline, Recording and Context, and on other tabs only while something is playing, keeping one audio element', async () => {
+describe('Player across the inspector (AC-13, TASK-1149 AC-11)', () => {
+  it('stays through every tab, keeping one audio element and playing on', async () => {
     stub();
     renderScreen();
     fireEvent.click(await screen.findByRole('button', { name: 'Play' }));
     const element = document.querySelector('audio');
     await waitFor(() => expect(play).toHaveBeenCalled());
 
-    openTab('Recording');
-    expect(await screen.findByRole('region', { name: 'Consultation recording' })).toBeTruthy();
-    openTab('Context');
-    expect(await screen.findByRole('region', { name: 'Consultation recording' })).toBeTruthy();
-    openTab('Notes & versions');
-    await waitFor(() => expect(screen.getByRole('tab', { name: 'Notes & versions' }).getAttribute('aria-selected')).toBe('true'));
-    expect(screen.getByRole('region', { name: 'Consultation recording' })).toBeTruthy();
+    for (const tab of ['Transcript', 'AI runs', 'Guardrail', 'Context']) {
+      openTab(tab);
+      await waitFor(() => expect(screen.getByRole('tab', { name: tab }).getAttribute('aria-selected')).toBe('true'));
+      expect(screen.getByRole('region', { name: 'Consultation recording' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Pause' })).toBeTruthy();
+    }
 
     expect(document.querySelector('audio')).toBe(element);
     expect(element?.getAttribute('src')).toBe('https://blob.test/a');
     expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled();
   });
 
-  it('gives a Pause on a tab with no player of its own, and the player stays until that tab is left, so focus has somewhere to be', async () => {
+  it('keeps focus on the control when Pause turns back into Play', async () => {
     stub();
     renderScreen();
     fireEvent.click(await screen.findByRole('button', { name: 'Play' }));
     await waitFor(() => expect(play).toHaveBeenCalled());
-    for (const tab of ['AI runs', 'Guardrail', 'Notes & versions']) {
-      openTab(tab);
-      await waitFor(() => expect(screen.getByRole('tab', { name: tab }).getAttribute('aria-selected')).toBe('true'));
-      expect(screen.getByRole('button', { name: 'Pause' })).toBeTruthy();
-    }
-    const pause = screen.getByRole('button', { name: 'Pause' });
+    const pause = await screen.findByRole('button', { name: 'Pause' });
     pause.focus();
     fireEvent.click(pause);
     expect(await screen.findByRole('button', { name: 'Play' })).toBe(pause);
     expect(document.activeElement).toBe(pause);
-
-    openTab('AI runs');
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Consultation recording' })).toBeNull());
-    openTab('Notes & versions');
-    await waitFor(() => expect(screen.getByRole('tab', { name: 'Notes & versions' }).getAttribute('aria-selected')).toBe('true'));
-    expect(screen.queryByRole('region', { name: 'Consultation recording' })).toBeNull();
   });
 
-  it('shows no player on those tabs when nothing has played', async () => {
-    stub();
-    renderScreen('tab=notes');
-    await screen.findByRole('tab', { name: 'Timeline' });
-    expect(screen.queryByRole('region', { name: 'Consultation recording' })).toBeNull();
-  });
-
-  it('does not read the recording on a tab without a player, until one is opened', async () => {
+  it('reads the recording once, however many tabs open', async () => {
     const urls = stub();
-    renderScreen('tab=notes');
-    await waitFor(() => expect(urls.some((url) => url.pathname === `${BASE}/activity`)).toBe(true));
-    await screen.findByRole('tab', { name: 'Timeline' });
-    expect(urls.filter((url) => url.pathname === `${BASE}/recording`)).toHaveLength(0);
-    openTab('Timeline');
-    await waitFor(() => expect(urls.filter((url) => url.pathname === `${BASE}/recording`)).toHaveLength(1));
+    renderScreen('panel=runs');
+    await screen.findByRole('button', { name: 'Play' });
+    for (const tab of ['Guardrail', 'Transcript', 'Context', 'AI runs']) {
+      openTab(tab);
+      await waitFor(() => expect(screen.getByRole('tab', { name: tab }).getAttribute('aria-selected')).toBe('true'));
+    }
+    expect(urls.filter((url) => url.pathname === `${BASE}/recording`)).toHaveLength(1);
   });
 });
 

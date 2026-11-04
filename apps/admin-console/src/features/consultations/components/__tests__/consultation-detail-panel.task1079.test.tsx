@@ -1,6 +1,6 @@
 /**
- * TASK-1079 C2 (OD-5) — a consultations-list row opens a summary DetailDrawer whose primary action,
- * "Open session", goes to the full session page `/consultations/[id]`.
+ * TASK-1149 OD-4 — Session info, opened from the consultation page: the summary, usage and prompt
+ * inspector, with no link back to the page it opened from and no developer wording.
  */
 import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -39,16 +39,15 @@ afterEach(() => {
 });
 
 describe('ConsultationDetailPanel — summary drawer', () => {
-  it('pins an "Open session" primary action that links to the full session page', async () => {
+  it('shows Overview, Usage and Prompt inspector, with no way back to the page it opened from', async () => {
     stub();
     renderWithProviders(<ConsultationDetailPanel consultationId="c_9f2ka7aa11" onOpenChange={() => {}} />);
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findByText('dr.vasquez');
-    const open = within(dialog).getByRole('link', { name: 'Open session' });
-    expect(open.getAttribute('href')).toBe('/consultations/c_9f2ka7aa11');
-    expect(open.getAttribute('data-variant')).toBe('default');
-    // One way into the session: the old header "Open activity" link is gone.
-    expect(within(dialog).queryByRole('link', { name: /open activity/i })).toBeNull();
+    expect(within(dialog).getByRole('heading', { name: 'Session info' })).toBeTruthy();
+    expect(within(dialog).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Overview', 'Usage', 'Prompt inspector']);
+    expect(within(dialog).queryByRole('link', { name: 'Open session' })).toBeNull();
+    expect(dialog.textContent).not.toMatch(/GET \/admin|plain DOCTOR/);
     expect(await axe(dialog)).toHaveNoViolations();
   });
 });

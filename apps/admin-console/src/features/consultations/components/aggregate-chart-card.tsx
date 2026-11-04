@@ -1,16 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { IconChartBar } from '@tabler/icons-react';
-import { MetricChart } from '@arcaai/ui/components/metrics/metric-chart';
 import { Button } from '@arcaai/ui/components/shadcn/button';
-import { Card, CardAction, CardContent, CardHeader } from '@arcaai/ui/components/shadcn/card';
-import { formatNumber, formatRelativeTime } from '@/shared/format';
-import { EmptyState } from '@/shared/state/empty-state';
-import { ErrorBanner } from '@/shared/state/error-state';
+import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
+import { cn } from '@arcaai/ui';
+import { formatNumber } from '@/shared/format';
 import { useConsultationAggregate } from '../api';
 
-/** Frame 40 default window: the last ~90 days (server rolls >70d up to months). */
+/** The window the totals cover: the last ~90 days (the server rolls >70d up to months). */
 const RANGE_DAYS = 90;
 
 function isoDay(date: Date): string {
@@ -25,7 +22,7 @@ type GranularityChoice = 'day' | 'month' | undefined;
 
 function GranularityToggle({ value, onChange }: { value: GranularityChoice; onChange: (next: GranularityChoice) => void }) {
   return (
-    <div role="group" aria-label="Aggregate granularity" className="flex items-center gap-1">
+    <div role="group" aria-label="Aggregate granularity" className="ml-auto flex items-center gap-1">
       {(['day', 'month'] as const).map((option) => (
         <Button
           key={option}
@@ -42,64 +39,97 @@ function GranularityToggle({ value, onChange }: { value: GranularityChoice; onCh
   );
 }
 
+interface Bucket {
+  key: string;
+  label: string;
+  newVisits: number;
+  revisits: number;
+}
+
+/** Stacked bars, new at the base. The totals beside them are the legend, and a hidden table the text view. */
+function Bars({ buckets }: { buckets: readonly Bucket[] }) {
+  const tallest = Math.max(1, ...buckets.map((bucket) => bucket.newVisits + bucket.revisits));
+  const height = (value: number) => `${(value / tallest) * 100}%`;
+  return (
+    <>
+      <div role="img" aria-label="New vs revisit consultations" className="hidden h-8 min-w-16 flex-1 items-stretch gap-0.5 sm:flex">
+        {buckets.map((bucket) => (
+          <div
+            key={bucket.key}
+            title={`${bucket.label}: ${formatNumber(bucket.newVisits)} new, ${formatNumber(bucket.revisits)} revisit`}
+            className="flex max-w-3 min-w-0 flex-1 flex-col justify-end gap-0.5"
+          >
+            {bucket.revisits > 0 ? <span className="bg-chart-2 block rounded-t-xs" style={{ height: height(bucket.revisits) }} /> : null}
+            {bucket.newVisits > 0 ? <span className="bg-chart-1 block rounded-t-xs" style={{ height: height(bucket.newVisits) }} /> : null}
+          </div>
+        ))}
+      </div>
+      <table className="sr-only">
+        <caption>New vs revisit consultations by period</caption>
+        <thead>
+          <tr>
+            <th scope="col">Period</th>
+            <th scope="col">New</th>
+            <th scope="col">Revisit</th>
+          </tr>
+        </thead>
+        <tbody>
+          {buckets.map((bucket) => (
+            <tr key={bucket.key}>
+              <th scope="row">{bucket.label}</th>
+              <td>{bucket.newVisits}</td>
+              <td>{bucket.revisits}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
+function Total({ swatch, children }: { swatch: string; children: React.ReactNode }) {
+  return (
+    <span className="flex items-center gap-1.5 text-sm tabular-nums whitespace-nowrap">
+      <span aria-hidden className={cn('size-2 rounded-xs', swatch)} />
+      <span>{children}</span>
+    </span>
+  );
+}
+
 /**
- * Frame 40 (a) — new-vs-revisit aggregate over the last ~90 days, rendered
- * with the house MetricChart (frame 06) like the platform dashboard. The
- * series are distinguishable beyond color: the legend labels + the sr-only
- * data table MetricChart pairs with the visual. Granularity is auto (server
- * heuristic) unless the day/month toggle forces one; a failed refetch keeps
- * the last loaded buckets behind a stale banner.
+ * New-vs-revisit over the last ~90 days, as a thin strip (TASK-1149 AC-7). Granularity is the server's
+ * unless the toggle forces one; a failed refetch keeps the last loaded numbers, and a failed first read
+ * says so in the strip without taking the page with it.
  */
-export function AggregateChartCard({ className }: { className?: string }) {
+export function AggregateStrip({ className }: { className?: string }) {
   // Computed once per mount so the query key stays stable across renders.
   const [range] = useState(() => defaultAggregateRange());
   const [granularity, setGranularity] = useState<GranularityChoice>(undefined);
   const aggregate = useConsultationAggregate({ ...range, ...(granularity ? { granularity } : {}) });
-
   const data = aggregate.data;
-  const chartData = (data?.buckets ?? []).map((bucket) => ({ label: bucket.label, newVisits: bucket.newVisits, revisits: bucket.revisits }));
-  const isLoading = aggregate.isPending || (aggregate.isError && aggregate.isFetching);
 
   return (
-    <Card className={className ? `gap-4 ${className}` : 'gap-4'}>
-      <CardHeader>
-        <h2 className="text-sm leading-none font-medium">New vs revisit {'\u00b7'} aggregate</h2>
-        <CardAction>
-          <GranularityToggle value={granularity} onChange={setGranularity} />
-        </CardAction>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        {aggregate.isError && data ? <ErrorBanner error={aggregate.error} onRetry={() => void aggregate.refetch()} /> : null}
-        <MetricChart
-          kind="bar"
-          data={chartData}
-          xKey="label"
-          series={[
-            { key: 'newVisits', label: 'New' },
-            { key: 'revisits', label: 'Revisit' },
-          ]}
-          height={240}
-          showLegend
-          isLoading={isLoading}
-          error={aggregate.isError && !data ? aggregate.error : undefined}
-          onRetry={() => void aggregate.refetch()}
-          valueFormatter={(value) => formatNumber(value)}
-          aria-label="New vs revisit consultations"
-          emptyState={
-            <EmptyState icon={IconChartBar} title="No aggregate data" description="Buckets fill in as consultations are created in the range." />
-          }
-        />
-        {data ? (
-          <p className="text-muted-foreground text-sm">
-            {formatNumber(data.totals.newVisits)} new {'\u00b7'} {formatNumber(data.totals.revisits)} revisit {'\u00b7'}{' '}
-            {formatNumber(data.totals.total)} total
-            <span className="font-mono text-xs">
-              {' \u00b7 '}
-              {data.granularity} buckets {'\u00b7'} last {RANGE_DAYS} days {'\u00b7'} refreshed {formatRelativeTime(data.refreshedAt)}
-            </span>
-          </p>
-        ) : null}
-      </CardContent>
-    </Card>
+    <section aria-label="New vs revisit aggregate" className={cn('bg-card flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border px-3 py-2', className)}>
+      <span className="text-muted-foreground text-xs whitespace-nowrap" title={`Last ${RANGE_DAYS} days`}>
+        New vs revisit
+      </span>
+      {data ? (
+        <>
+          <Total swatch="bg-chart-1">{formatNumber(data.totals.newVisits)} new</Total>
+          <Total swatch="bg-chart-2">{formatNumber(data.totals.revisits)} revisit</Total>
+          <Bars buckets={data.buckets} />
+        </>
+      ) : aggregate.isError ? (
+        <span className="text-muted-foreground flex items-center gap-2 text-sm">
+          Couldn’t load these totals.
+          <Button type="button" variant="ghost" size="sm" onClick={() => void aggregate.refetch()}>
+            Try again
+          </Button>
+        </span>
+      ) : (
+        <Skeleton className="h-8 min-w-32 flex-1" />
+      )}
+      <GranularityToggle value={granularity} onChange={setGranularity} />
+    </section>
   );
 }
