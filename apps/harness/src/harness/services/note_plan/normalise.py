@@ -8,7 +8,8 @@ conservative:
   becomes N.5 and a lone "half" / "a half" 0.5;
 * thousands separators are dropped and a leading-dot decimal gains its zero — a value is never
   rounded;
-* a paired reading ("150 over 95", "150 / 95") is written "150/95";
+* a paired reading ("150 over 95", "150 / 95") is written "150/95", and a first value spoken in
+  parts is whole ("one eighteen over 76" → "118/76", "one thirty by 80" → "130 by 80");
 * a duration after a number is singular and unhyphenated ("4-week", "4 weeks" → "4 week");
 * a unit word directly after a number becomes its canonical symbol, by SYNONYM only. Units are
   never converted: 1 g stays 1 g and never equals 1000 mg, because a dose stated in another unit
@@ -63,6 +64,16 @@ _LEADING_DOT = re.compile(r"(?<![\w.])\.(?=\d)")
 #: A paired reading ("150 over 95", "150 / 95") in the written form "150/95". Two- and three-digit
 #: values only, so "5 kg over 3 months" and a "1/2" fraction are left alone.
 _READING = re.compile(r"(?<![\d.])(?P<high>\d{2,3})\s*(?:/|\bover\b)\s*(?P<low>\d{2,3})(?!\d|\.\d)")
+#: TASK-1145 — a first value spoken in parts before "over" or "by": "one eighteen over 76" arrives
+#: here as "1 18 over 76", "one oh five by 70" as "1 oh 5 by 70". Spoken words only: "one 10/40" is
+#: a combination tablet. A measurement ("1 10 by 15 mm") or a span of time ("1 20 over 30 minutes")
+#: is not a reading.
+_SPOKEN_HIGH = re.compile(
+    r"(?<![\w.,/-])(?P<lead>[12])[\s-]+(?:(?:oh|0)\s+(?P<ones>\d)|(?P<rest>\d{2}))"
+    r"(?P<sep>\s+(?:over|by)\s+)(?P<low>\d{2,3})(?!\d|\.\d)"
+    r"(?!\s*(?:mm(?!\s*(?:of\s+)?hg)|cm\b|centimet|millimet(?:re|er)s?\b(?!\s+of)"
+    r"|(?:min(?:ute)?|hour|hr|day|week|wk|month|year|yr)s?\b))"
+)
 
 #: Unit spellings → canonical symbol. Only synonyms: no entry ever crosses a scale.
 _UNIT_SYNONYMS: dict[str, tuple[str, ...]] = {
@@ -121,7 +132,8 @@ _FREQUENCIES: tuple[tuple[str, str], ...] = (
     ("as needed", r"prn|p\.\s?r\.\s?n\.?|as\s+(?:needed|required)|when\s+(?:needed|required)"),
 )  # fmt: skip
 _FREQUENCY = [
-    (re.compile(rf"(?<![\w.])(?:{spelling})(?!\w)"), canonical) for canonical, spelling in _FREQUENCIES
+    (re.compile(rf"(?<![\w.])(?:{spelling})(?!\w)"), canonical)
+    for canonical, spelling in _FREQUENCIES
 ]
 
 
@@ -149,6 +161,15 @@ def _thousand_value(match: re.Match[str]) -> str:
     mult = Decimal(match.group("mult")) if match.group("mult") else Decimal(1)
     value = mult * 1000 + Decimal(match.group("rest") or 0)
     return format(value.normalize(), "f")
+
+
+def _spoken_high(match: re.Match[str]) -> str:
+    high = match.group("lead") + (
+        f"0{match.group('ones')}" if match.group("ones") else match.group("rest")
+    )
+    if int(high) <= int(match.group("low")):
+        return match.group(0)
+    return f"{high}{match.group('sep')}{match.group('low')}"
 
 
 def _duration(match: re.Match[str]) -> str:
@@ -180,6 +201,7 @@ def normalise_text(text: str) -> str:
     out = _HALF.sub("0.5", out)
     out = _THOUSANDS.sub(lambda m: m.group(0).replace(",", ""), out)
     out = _LEADING_DOT.sub("0.", out)
+    out = _SPOKEN_HIGH.sub(_spoken_high, out)
     out = _READING.sub(r"\g<high>/\g<low>", out)
     out = _DURATION_AFTER_NUMBER.sub(_duration, out)
     for pattern, canonical in _FREQUENCY:
