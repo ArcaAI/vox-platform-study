@@ -19,7 +19,9 @@ rule: a SYSTEM connection cannot hold it, so it is always guarded.
   around the guard entirely.
 * WebSocket — :func:`websocket_connect_kwargs` runs the same verdict BEFORE the dial and
   returns the kwargs that pin it: ``host=<validated address>`` (TLS and SNI still name the
-  URL's host) and ``proxy=None`` (``websockets`` otherwise honours ``HTTPS_PROXY``).
+  URL's host), ``proxy=None`` (``websockets`` otherwise honours ``HTTPS_PROXY``), and a
+  connection class that refuses a redirect: ``websockets`` follows one on its own, and an
+  IP-literal URL has no ``host`` override that would make it refuse a cross-origin one.
 
 A refusal is a :class:`CloudASRTranscriptionError` that names the host and the reason — never
 the URL, which can carry a token in its path or query.
@@ -187,6 +189,12 @@ def cloud_http_client(source: Mapping[str, Any] | None, timeout_s: float) -> htt
     return httpx.AsyncClient(timeout=timeout_s)
 
 
+def error_detail(source: Mapping[str, Any] | None, body: str) -> str:
+    """What a failed call may say about the answer. A tenant endpoint's body can echo the request,
+    which may be PHI, so a tenant row keeps only the status the caller already reports."""
+    return "" if is_guarded(source) else body[:500]
+
+
 def _blocked_in_chain(exc: BaseException) -> EgressBlocked | None:
     seen: set[int] = set()
     current: BaseException | None = exc
@@ -226,6 +234,30 @@ def egress_refusals(provider: str) -> Iterator[None]:
 # ---------------------------------------------------------------------------
 
 
+def _no_redirect_connection(provider: str, host: str | None) -> type[Any]:
+    """A ``websockets`` connection whose handshake refuses a redirect instead of raising the
+    error ``connect`` would follow. The verdict was on THIS URL; a redirect has none."""
+    from websockets.asyncio.client import ClientConnection
+    from websockets.exceptions import InvalidStatus
+
+    class _NoRedirect(ClientConnection):
+        async def handshake(self, *args: Any, **kwargs: Any) -> None:
+            try:
+                await super().handshake(*args, **kwargs)
+            except InvalidStatus as exc:
+                if 300 <= exc.response.status_code < 400:
+                    STT_CLOUD_ASR_ERRORS_TOTAL.labels(
+                        provider=provider, **{"class": "transcription"}
+                    ).inc()
+                    raise CloudASRTranscriptionError(
+                        f"{provider} endpoint refused by the egress policy "
+                        f"(host={host or 'unknown'}, reason=redirect)"
+                    ) from None
+                raise
+
+    return _NoRedirect
+
+
 async def websocket_connect_kwargs(
     url: str,
     source: Mapping[str, Any] | None,
@@ -236,7 +268,8 @@ async def websocket_connect_kwargs(
     """Judge ``url`` and return the ``websockets.connect`` kwargs that pin the verdict.
 
     ``{}`` for a platform row. For a tenant row: raises the typed refusal when the host is
-    not allowed; otherwise ``{"host": <validated address>, "proxy": None}``.
+    not allowed; otherwise ``host`` (the validated address), ``proxy=None`` and
+    ``create_connection`` (redirects refused).
     """
     if not is_guarded(source):
         return {}
@@ -262,6 +295,10 @@ async def websocket_connect_kwargs(
         raise refusal(provider, EgressBlocked(decision))
     # Pinning is only meaningful for a wss/ws URL naming a host; an IP literal is its own pin.
     host = urlsplit(url).hostname
+    kwargs: dict[str, Any] = {
+        "proxy": None,
+        "create_connection": _no_redirect_connection(provider, host),
+    }
     if decision.pinned and host and host != decision.pinned[0]:
-        return {"host": decision.pinned[0], "proxy": None}
-    return {"proxy": None}
+        kwargs["host"] = decision.pinned[0]
+    return kwargs

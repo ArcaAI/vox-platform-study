@@ -10,18 +10,23 @@ The actual transcription is performed by the inference path in
 """
 
 import logging
+import re
 
 from azure.cognitiveservices.speech import (
     OutputFormat,
     SpeechConfig,
 )
 
+from ..core import tenant_egress
 from ..core.exceptions import CloudASRAuthError
 from ..pipeline.dto import AiModelConfig, AiModelFormat
 from .base_loader import BaseModelLoader, CredentialPosture, LoadedModel
 from .cloud_asr import resolve_override_key
 
 logger = logging.getLogger(__name__)
+
+#: A region is one DNS label (`eastus`): it names a host under the vendor's domain, nothing else.
+_REGION_LABEL = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 
 # BCP-47 language codes accepted by Azure Speech.
 # Keys are short / common aliases; values are what Azure expects.
@@ -115,7 +120,14 @@ class AzureSpeechLoader(BaseModelLoader):
         )
 
         override_key = override.get("api_key") if override else None
-        override_region = (override.get("region") or override.get("endpoint")) if override else None
+        # TASK-1150 — the region is interpolated into the host the key is sent to, so a tenant row
+        # may only name a region: `endpoint` is never read from it.
+        tenant_row = tenant_egress.is_guarded(tenant_egress.egress_extra(override))
+        override_region = (
+            (override.get("region") or (None if tenant_row else override.get("endpoint")))
+            if override
+            else None
+        )
 
         # Azure Speech is BYOK-only: the subscription KEY comes solely from the
         # per-tenant / SYSTEM provider-connection override (there is no env fallback
@@ -142,6 +154,12 @@ class AzureSpeechLoader(BaseModelLoader):
                     "has_key": bool(speech_key),
                     "has_region": bool(speech_region),
                 },
+            )
+
+        if tenant_row and not _REGION_LABEL.fullmatch(speech_region):
+            raise CloudASRAuthError(
+                "Azure Speech region on a tenant connection must be a single DNS label",
+                details={"has_key": True, "has_region": True},
             )
 
         # Create reusable, thread-safe SpeechConfig

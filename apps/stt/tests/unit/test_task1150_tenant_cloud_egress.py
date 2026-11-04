@@ -13,6 +13,7 @@ MockTransport, and ``websockets.connect`` is replaced by a recorder.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 from typing import Any
 
 import httpx
@@ -323,6 +324,8 @@ async def test_a_tenant_websocket_dials_the_validated_address_with_no_proxy(
         "wss://api.tenant.example.com/v1/realtime", _extra(), provider="openai"
     )
 
+    # Redirects are refused too: `create_connection` is the class that does it.
+    assert kwargs.pop("create_connection") is not None
     assert kwargs == {"host": "203.0.113.30", "proxy": None}
 
 
@@ -408,3 +411,194 @@ async def test_sarvam_realtime_to_a_private_tenant_host_never_connects(
         await session._connect()
 
     assert calls == []
+
+
+# ---------------------------------------------------------------------------
+# review fixes: Sarvam batch, redirects on sockets, Azure region, error bodies, connect logs
+# ---------------------------------------------------------------------------
+
+
+async def _public(host: str) -> list[str]:
+    return ["203.0.113.30"]
+
+
+async def _sarvam_batch(config: CloudRestConfig) -> Any:
+    from stt.transcription.sarvam_batch import sarvam_batch_transcribe
+
+    return await sarvam_batch_transcribe(
+        config, SAMPLES, SR, "ml", deadline_s=60.0, resolve=_public
+    )
+
+
+async def test_sarvam_batch_to_a_private_tenant_endpoint_is_refused(guarded_wire) -> None:
+    seen = guarded_wire(lambda r: httpx.Response(200, json={"job_id": "j"}), PRIVATE)
+
+    with pytest.raises(CloudASRTranscriptionError) as refused:
+        await _sarvam_batch(_rest_config("sarvam", _extra()))
+
+    assert seen == []
+    assert "egress" in str(refused.value)
+
+
+async def test_sarvam_batch_on_a_platform_row_keeps_the_plain_client(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    built: list[Any] = []
+    real = tenant_egress.cloud_http_client
+
+    def recording(source: Any, timeout_s: float) -> httpx.AsyncClient:
+        built.append(source)
+        return real(source, timeout_s)
+
+    monkeypatch.setattr(tenant_egress, "cloud_http_client", recording)
+    monkeypatch.setattr(httpx.AsyncClient, "request", _refuse_request)
+
+    with pytest.raises(CloudASRTranscriptionError):
+        await _sarvam_batch(_rest_config("sarvam", _extra("platform")))
+
+    assert built and built[0][tenant_egress.FUNDING_KEY] == "platform"
+
+
+async def _refuse_request(self: httpx.AsyncClient, *_a: Any, **_k: Any) -> httpx.Response:
+    raise httpx.ConnectError("no network in this test")
+
+
+async def test_a_tenant_socket_refuses_a_cross_origin_redirect() -> None:
+    """A real handshake. An IP-literal URL has no `host` override, so `websockets` alone follows."""
+    from websockets.asyncio.client import connect
+    from websockets.asyncio.server import serve
+    from websockets.datastructures import Headers
+    from websockets.http11 import Response
+
+    reached: list[str] = []
+
+    async def target(_ws: Any) -> None:
+        reached.append("target")
+
+    async with serve(target, "127.0.0.1", 0) as target_server:
+        target_port = target_server.sockets[0].getsockname()[1]
+
+        def redirect(_connection: Any, _request: Any) -> Response:
+            location = f"ws://127.0.0.1:{target_port}/"
+            return Response(302, "Found", Headers({"Location": location}), b"")
+
+        async with serve(target, "127.0.0.1", 0, process_request=redirect) as origin:
+            url = f"ws://127.0.0.1:{origin.sockets[0].getsockname()[1]}/"
+            # The control: left alone, the library follows it.
+            async with connect(url, proxy=None, open_timeout=5):
+                pass
+            await asyncio.sleep(0.05)
+            assert reached == ["target"]
+            reached.clear()
+
+            kwargs = await tenant_egress.websocket_connect_kwargs(
+                "wss://203.0.113.30/v1/realtime", _extra(), provider="openai"
+            )
+            assert "host" not in kwargs  # an IP literal is its own pin
+            with pytest.raises(CloudASRTranscriptionError, match="reason=redirect"):
+                await connect(
+                    url,
+                    proxy=None,
+                    create_connection=kwargs["create_connection"],
+                    open_timeout=5,
+                )
+
+    assert reached == []
+
+
+def _azure_config() -> Any:
+    from tests.unit.test_azure_speech_loader import create_azure_model_config
+
+    return create_azure_model_config(source_uri=None)
+
+
+@pytest.mark.parametrize(
+    "region", ["evil.example.com#", "169.254.169.254", "eastus.attacker.net", "a/b", "EASTUS "]
+)
+async def test_azure_speech_refuses_a_tenant_region_that_is_not_a_dns_label(region: str) -> None:
+    from stt.core.exceptions import CloudASRAuthError
+    from stt.models.azure_speech_loader import AzureSpeechLoader
+
+    override = {"azure-speech": {"api_key": "k", "region": region, "funding": "tenant"}}
+    with pytest.raises(CloudASRAuthError, match="region"):
+        await AzureSpeechLoader().load(_azure_config(), override)
+
+
+async def test_azure_speech_never_reads_endpoint_from_a_tenant_row() -> None:
+    from stt.core.exceptions import CloudASRAuthError
+    from stt.models.azure_speech_loader import AzureSpeechLoader
+
+    override = {"azure-speech": {"api_key": "k", "endpoint": "eastus", "funding": "tenant"}}
+    with pytest.raises(CloudASRAuthError):
+        await AzureSpeechLoader().load(_azure_config(), override)
+
+
+async def test_azure_speech_platform_row_keeps_endpoint_as_its_region() -> None:
+    from stt.models.azure_speech_loader import AzureSpeechLoader
+
+    override = {"azure-speech": {"api_key": "k", "endpoint": "eastus", "funding": "platform"}}
+    loaded = await AzureSpeechLoader().load(_azure_config(), override)
+    assert loaded.extra["region"] == "eastus"
+
+
+_ECHO = "the patient said something private"
+
+
+@pytest.mark.parametrize(
+    ("provider", "module", "fn"),
+    [
+        ("openai", "stt.streaming.openai_asr", "openai_recognize_utterance"),
+        ("sarvam", "stt.streaming.sarvam_asr", "sarvam_recognize_utterance"),
+    ],
+)
+async def test_a_tenant_endpoints_error_body_stays_out_of_the_exception(
+    guarded_wire, provider: str, module: str, fn: str
+) -> None:
+    import importlib
+
+    guarded_wire(lambda r: httpx.Response(500, text=_ECHO), PUBLIC)
+    call = getattr(importlib.import_module(module), fn)
+
+    with pytest.raises(CloudASRTranscriptionError) as failed:
+        await call(_rest_config(provider, _extra()), SAMPLES, SR, "ml")
+
+    assert _ECHO not in str(failed.value)
+    assert "500" in str(failed.value)
+
+
+async def test_a_platform_rows_error_body_is_still_reported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from stt.streaming.openai_asr import openai_recognize_utterance
+
+    async def answer(self: httpx.AsyncClient, *_a: Any, **_k: Any) -> httpx.Response:
+        return httpx.Response(500, text="engine exploded")
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", answer)
+    with pytest.raises(CloudASRTranscriptionError, match="engine exploded"):
+        await openai_recognize_utterance(
+            _rest_config("openai", _extra("platform")), SAMPLES, SR, "ml"
+        )
+
+
+async def test_the_realtime_connect_log_names_the_host_only(
+    guarded_wire, ws_recorder, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from stt.streaming import openai_realtime_asr
+
+    logged: list[dict[str, Any]] = []
+
+    def record(_event: str, *, extra: dict[str, Any]) -> None:
+        logged.append(extra)
+
+    monkeypatch.setattr(openai_realtime_asr.logger, "info", record)
+    guarded_wire(lambda r: httpx.Response(200), PUBLIC)
+
+    config = dataclasses.replace(
+        _rest_config("openai", _extra()),
+        base_url="https://api.tenant.example.com/secret-token/v1",
+    )
+    await openai_realtime_asr._connect_via_intent_query(config)
+
+    assert logged and all("url" not in fields for fields in logged)
+    assert logged[0]["host"] == "api.tenant.example.com"

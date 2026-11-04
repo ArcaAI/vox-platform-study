@@ -46,6 +46,7 @@ import math
 import time
 from collections.abc import AsyncIterator
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 import numpy as np
 
@@ -377,7 +378,10 @@ async def _connect_via_intent_query(config: CloudRestConfig) -> Any:
 
     url = _realtime_ws_url(config.base_url, intent="transcription")
     headers = {"Authorization": f"Bearer {config.api_key.get_secret_value()}"}
-    logger.info("stt.openai_realtime.connect", extra={"strategy": "intent_query", "url": url})
+    logger.info(
+        "stt.openai_realtime.connect",
+        extra={"strategy": "intent_query", "host": urlsplit(url).hostname},
+    )
     # TASK-1150 — a tenant-funded row is judged (and its address pinned) before the dial.
     pinned = await tenant_egress.websocket_connect_kwargs(url, config.extra, provider=PROVIDER)
     return await connect(
@@ -418,7 +422,9 @@ async def _connect_via_rest_session(config: CloudRestConfig) -> Any:
             f"{PROVIDER} transport error creating realtime session: {type(exc).__name__}"
         ) from None
     if response.status_code >= 400:
-        _raise_for_handshake_status(response.status_code, response.text[:500])
+        _raise_for_handshake_status(
+            response.status_code, tenant_egress.error_detail(config.extra, response.text)
+        )
 
     payload: dict[str, Any] = response.json() if response.content else {}
     secret = payload.get("client_secret")
@@ -430,7 +436,10 @@ async def _connect_via_rest_session(config: CloudRestConfig) -> Any:
         if session_id:
             ws_url = f"{ws_url}&session_id={session_id}"
     bearer = token or config.api_key.get_secret_value()
-    logger.info("stt.openai_realtime.connect", extra={"strategy": "rest_session", "url": ws_url})
+    logger.info(
+        "stt.openai_realtime.connect",
+        extra={"strategy": "rest_session", "host": urlsplit(ws_url).hostname},
+    )
     # The server chose `ws_url`, so it is judged like any other tenant-authored URL.
     pinned = await tenant_egress.websocket_connect_kwargs(ws_url, config.extra, provider=PROVIDER)
     return await connect(
