@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review (on `origin/dev-2.3`; owner decides closure) |
+| Status | Review (deployed to dev at `a8c37207`; owner decides closure) |
 | Type | feature |
 | Tier | Major. Risk flags: tenancy, PHI, DB schema, public API, config cascade, infra |
 | Source | https://github.com/ArcaAI/project-hope/issues/100 |
@@ -272,7 +272,13 @@ My estimate, for one engineer including gates: Wave 0, 1 week. Wave 1, 2 weeks. 
 
 ## Implementation Summary
 
-All waves are merged into `dev-2.3` and on origin: 73 commits went up with a separate push of `04cc4f995` at 21:58 on 2026-11-04, and `443b6da73`, `d0d88bb52`, `2df6bf3a1` were pushed on owner approval. Cluster state is not verified here. The deployment repo work (egress policy for `hope-text`, Collector allow-list) is on branch `task-1150-text-egress`, worktree `../hope-v2-deployment-task-1150`, not merged.
+All waves are merged into `dev-2.3` and on origin at `a8c37207d` (2026-11-05), promoted to dev by pipeline 1578 (`411ca8f`, gateway reports `0.0.0-dev-2-3.a8c37207`). The deployment repo work (egress policy for `hope-text`, Collector allow-list) is on `main` at `5a4fc9c`. The one-model settings are applied on dev (2026-11-05, owner approved).
+
+**Follow-up lanes, 2026-11-04 to 05.** `pii_leak` ignores name spans made only of role words (`piiLeakGenericPersonTerms`); real names still block. `injectionFlagScoreFloor` drops argmax-fallback injection labels below the floor and records them. A different model joins a note-plan call only if its declared context covers `plan.budget.context_window` (`harness.note_plan.candidate_dropped` otherwise). Attempt rows from platform engines get `apportioned` compute at ingest, never a tenant endpoint or vendor. Missing token counts get a labelled estimate on the attempt row (`usageEstimated`). Console accessible names start with the visible label. `test:db:seed` sets `RUN_SEED=all`; test `text` finds the test guardrail.
+
+**Deploy defect found and fixed (`a8c37207d`).** `harness/eval/judge/providers.py` imported `httpx2` at module scope. The harness image has no `eval` extra, so the worker crash-looped on dev for about an hour. Local tests stayed green because the dev env has the extra. The import is now lazy and a subprocess test blocks `httpx2` and imports the module.
+
+Stage ③ on the final merge, before that one-line fix: lint and typecheck green; vitest database 2737, vox-node 995, domains 2278, api 5935, applications 24129 + 1 outdated expectation fixed and re-run, admin-console 6641; contracts green; pytest harness 5628, nlp 1287, guardrail 1262, py-obs 167, text, stt, tts green; ruff clean. Console e2e against the test stack: 29 of 29, including `ai-services` and the task-958 axe check.
 
 **What shipped.** `openai-compatible` provider for LLM, STT, TTS. Public-HTTPS egress guard on save and at call time. Self-hosted = `local`. Selected model, agent fallback, tenant default, platform default, with retries and budgets. Per-connection limiters. SDK retries off. `AiInferenceAttempt` rows from every inference service. Self-hosted and Cloud console.
 
@@ -357,28 +363,89 @@ one-model probes               clinical: pass. Injection and unsafe text: flagge
 - TASK-1049 found no injection classifier meeting its target on clinical data. The chosen model has not been run through that golden set. It needs no extra model and is the right next check.
 - It remains English-only by seed (`languages: ['en']`), same as the rows it replaces. Malayalam text is not covered.
 
+### Golden set on the one model (2026-11-05)
+
+TASK-1049 tooling (`bench_injection_classifiers.py`, `bench_pii.py`), `gliner2-guardrails-pii-multi` only, offline, memory guards on (the guard stopped two runs at pressure level 2 and the run resumed). Peak RSS 4.5 GiB. Synthetic data.
+
+```
+injection, threshold 0.4       verdict FAIL
+  caught, clinical embedded    65 of 190, 34.2% (bar 95%); worst carrier attachment 21.1% (bar 90%)
+  false flags, golden windows  9 of 118, 7.6% (bar 1%); all 9 in windows under 500 chars
+  AUC                          0.88
+PII, test split                verdict FAIL
+                               model alone   model + regex   bar
+  direct identifiers leaked    27.75%        20.93%          1%
+  clinical text over-masked    7.46%         7.46%           2%
+  latency p95, CPU, 2 threads  2358 ms       2320 ms         400 ms
+  patient name leaked          41.07%        41.07%
+  address leaked               48.94%        50.00%
+  age over 89 leaked           100%          100%
+  insurance id leaked          63.16%        35.53%
+  phone, Aadhaar, PAN, URL     3-100%        0%
+```
+
+Not measured: `b1`, `b2`, `c1`, `s`, `o` (public datasets not cached, or generation through LM Studio not loaded), so injection figures come from `a` and `c2` only. The PII eval passes no known identifiers to the Pseudonymizer, while production also replaces those it is given, so the name figure may overstate a known patient. No comparison with `gliner2-privacy-filter-pii-multi`: measuring it needs a second model load, which OD-18 rules out without an owner yes.
+
+**What this means:** these figures do not support sending pseudonymized PHI to a cloud candidate on this model alone. Injection is `warn` under current policy, so it does not block; TASK-1049 found no classifier meeting the injection bar either.
+
+### Cluster e2e with the one model (2026-11-05)
+
+Dev cluster on `a8c37207`, tenant ArcaAI UAT, local ALaaS broker and web UI, voiced audio in real time, real ASR, real `gemma-4-e2b-it-qat`, real guardrail. Only the hospital EMR and the mmr_agent audio helper were stubbed.
+
+Settings applied first: `guardrail.safety` and `guardrail.pii` moved to `gliner2-guardrails-pii-multi` as new revisions (`01a1a7b2-155a-…`, `01a1a7b2-170d-…`), `guardrail.injection` soft-deleted (`89000000-…-015`), five policy keys written to the model row, now `_version` 6. Predecessors are archived.
+
+```
+encounter              path   audio s  first transcript s  note after stop s  errors
+GEN S1 new visit       UI     272      8                   197                0
+GEN S2-E1 revisit      UI     128      1                   67                 0
+GEN S2-E2 revisit      UI     171      1                   96                 0
+ORTH S1 new visit      WS     272      2                   64                 0
+ORTH S2-E1 revisit     WS     132      2                   41                 0
+ORTH S2-E2 revisit     WS     155      2                   139                0
+```
+
+- **ASR word recall** on the ORTH script path: 0.82, 0.77, 0.82. Recap frames reached the second encounter on both paths. UI: 0 page errors; the one failed request per encounter is `404 /summary/emr-post`, the stubbed EMR.
+- **Resident models:** NLP safety is `fastino/GLiNER2-Guardrails-PII-Multi` only (1.2 GB, gpu0). `Medical-NER` also loads for `nlp.ner`, which the one-model rule does not cover. LM Studio holds `gemma-4-e2b-it-qat` and `granite-guardian-4.1-8b`.
+- **Attempt rows:** 2,492 across dev since the first run, 0 not `ok`; 2,032 for UAT read through the admin route. All tier 1, `primary`, `local`, `platform`, GPU `apportioned`, CPU `unavailable`. Text 64 rows, 463,755 input and 59,207 output tokens. No fallback fired, and no row was marked `usageEstimated`.
+- **Logs:** no error-level lines from gateway, text or harness worker over the run. `hope-text-egress` caused no failures.
+- **Runs:** 4 consultation workflows still `RUNNING`, because these scripts stop before sign-off. 2 `CANCELED`, superseded by the revisit's resume. All consultations `STOPPED`, 1 pre-summary `COMPLETED`.
+
+**Guardrail flags, UAT tenant, against the models that were elected since 2026-10-30.** Not a controlled comparison: the earlier population holds other agents and many more response checks.
+
+```
+check                before model   flagged           one model flagged
+jailbreak_detection  Prompt Guard   284/913    31.1%  0/128    0.0%
+prompt_safety        GLiGuard       426/913    46.7%  40/128   31.3%
+prompt_toxicity      GLiGuard       207/913    22.7%  31/128   24.2%
+response_safety      GLiGuard       679/12412   5.5%  29/103   28.2%
+response_toxicity    GLiGuard       142/12412   1.1%  31/103   30.1%
+pii_leak             privacy-filter 1178/12412  9.5%  10/103    9.7%
+decisions            12876 allow, 196 warn, 253 block  164 allow, 67 warn, 0 block
+```
+
+Nothing was blocked and every note was served. **The cost is noise:** 29% of evaluations now warn against 1.5% before, with 20 open notices from about 30 minutes of audio, mostly response safety and toxicity labels such as `misinformation` and `regulated_advice` on clinical notes. Jailbreak flags fell to 0, which also fits the 34% golden-set recall, so 0 flags is not evidence of safety. All `*_judge` checks are skipped as `not_selected_for_tenant`, before and after this change.
+
 ### NOT RUN, and why
-- **Real judge and real engines.** `granite-guardian` and `gemma` were not loaded, so the medical-scope verdict was stubbed and the served answers are the stub's.
+- **Tenant self-hosted endpoint on the cluster.** Needs `inference.egress.allowedPrivateHosts` or a public HTTPS endpoint. Live path proven on the test stack only. The tier walk has not fired on the cluster.
 - **Cloud candidate after a local one, live.** Needs a vendor account. Unit tests only.
-- **Live STT streaming.** Batch only; streaming windows are covered by unit tests. Batch ran with VAD, denoise and diarization off, to load no model.
+- **Live STT streaming through a tenant endpoint.** Platform streaming ran on the cluster; a tenant ASR endpoint ran batch on the test stack only.
+- **Pause and resume, mid-session attachments, section regenerate, edits, feedback, sign-off.** The e2e scripts do not drive them. A real-life consultation pass by the owner's standard still needs them.
+- **Attempt screen in the console.** None exists; attempts read through `GET admin/inference-attempts` only.
 - **TTS.** Skipped by owner. Mock transports only.
-- **Cluster.** No check run against a deployed build.
-- **Console:** two themes via axe in e2e, one light-mode screenshot by hand. No manual keyboard or 200%-zoom pass.
 
-### Known failures not caused by this ticket
-- `apps/admin-console/tests/e2e/ai-services.spec.ts`: 2 failures. No file of that feature changed in this range.
-- `task-958-providers.spec.ts:445`: axe `label-content-name-mismatch` on `Test the <vendor> connection` and `Save the <vendor> model list`. Those labels predate this ticket.
-- `pnpm test:db:seed` silently seeds nothing without `RUN_SEED=all`, then fails on the media seed.
-
-### Open
-- Note-plan lanes keep the same-model filter (`note_plan/fallback.py:150`): tiers 2 and 3 on another model never serve a note-plan call. Needs an owner ruling.
-- Text attempt rows report CPU and GPU as `unavailable` even for platform engines, since text doesn't know the device. The ledger still has occupancy.
-- An engine returning no `usage` records 0 tokens: `apps/text` has no estimate path.
+### Known limits
 - Live STT: a spent budget doesn't block the single engine switch. Foundry, Azure SDK, realtime sockets and the Sarvam job API keep their own retry behaviour. Azure Speech can't take a guarded transport (region is validated instead).
 - A Qdrant DNS change after the check can't be pinned: the client takes no transport.
-- A later plan downgrade doesn't invalidate an elected default.
-- `#72` install must move off its `openai` `baseUrl` before this ships (Q-4).
-- Run the TASK-1049 golden set against the one safety model before real traffic.
+- `prompt_toxicity` keeps its argmax fallback: `injectionFlagScoreFloor` covers `jailbreak_detection` only.
+- A different-model note-plan candidate still receives the primary's temperature and `response_format`; a refusal walks on.
+- `pnpm test:up:admin` serves on 5176, while `start-test-app.sh` names 5276.
+
+### Open (owner decisions)
+- Billing ledger when an engine reports no `usage`. It records 0. The attempt row has the estimate; `UsageDetail` has no field for one, and AC-32 keeps the ledger unchanged.
+- A later plan downgrade keeps serving an elected model above plan: STARTER on a `tier:full_custom` SYSTEM model served. Enforcing at read needs a per-process plan-tier cache (TTL 15s) that does not exist yet. Tenant self-hosted endpoints are already refused at read when the feature is off.
+- Response flag noise on the one model (above): tune `cls_threshold` per task, or accept.
+- PII masking figures (above): add the regex layer to production, and whether to measure the privacy-filter model for `guardrail.pii`, which needs a yes under OD-18.
+- `#72` install must move off its `openai` `baseUrl` before this ships (Q-4). Not in this repo (`project-hope-vox`).
 
 ## Change History
 
@@ -387,3 +454,4 @@ one-model probes               clinical: pass. Injection and unsafe text: flagge
 - 2026-11-04: All waves and review fixes merged locally, stage ③ run, status Review. Not pushed.
 - 2026-11-04: OD-18 one safety model; live run through the gateway; two STT defects fixed.
 - 2026-11-04: All TASK-1150 work on `origin/dev-2.3` at `2df6bf3a1`. Cluster steps for the one safety model not yet done.
+- 2026-11-05: Note-plan filter ruled by context length as recommended; follow-up lanes merged; harness worker boot defect fixed; `a8c37207d` deployed to dev. Golden set run. One-model settings applied on dev, approved by Tap Huynh. Cluster e2e through ALaaS passed with 0 errors; flag noise and PII figures raised for owner decision.
