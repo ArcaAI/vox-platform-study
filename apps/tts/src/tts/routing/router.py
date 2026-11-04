@@ -50,6 +50,7 @@ from tts.providers.base import (
     SynthesisStream,
     TTSEngine,
 )
+from tts.routing.attempt_meter import STATUS_CANCELLED, MeteredSynthesisStream, SynthesisAttempt
 from tts.routing.chunking import chunk_text
 from tts.routing.circuit_breaker import CircuitBreaker
 from tts.routing.sentence_adapter import SentenceAdapter
@@ -66,6 +67,8 @@ from tts.spec import (
 
 logger = get_logger(__name__)
 
+OPERATION_SYNTHESIZE = "synthesize"
+OPERATION_DUPLEX = "synthesize.duplex"
 CB_FAILURE_THRESHOLD = 5
 CB_RECOVERY_TIMEOUT_S = 30.0
 
@@ -578,6 +581,15 @@ class TTSRouter:
                 emitted = False
                 audio_bytes = 0
                 started = time.perf_counter()
+                metered = SynthesisAttempt(
+                    candidate,
+                    engine,
+                    operation=OPERATION_SYNTHESIZE,
+                    attempt=attempt,
+                    chars=len(req.text),
+                    device=self._device_for(name),
+                    request_id=request_id,
+                )
                 TTS_ACTIVE_STREAMS.labels(provider=name).inc()
                 try:
                     source = (
@@ -600,6 +612,7 @@ class TTSRouter:
                                     ttfa_ms = elapsed * 1000.0
                                     emitted = True
                                 audio_bytes += len(chunk.data)
+                                metered.audio(chunk)
                                 # Stamp the winning provider, its connection (usage attribution) and
                                 # its configured device — a caller doesn't know which candidate won
                                 # until the first byte ships.
@@ -610,6 +623,7 @@ class TTSRouter:
                                     device=self._device_for(name),
                                     ttfa_ms=ttfa_ms,
                                 )
+                    metered.finish()
                     breaker.record_success()
                     gen_s = time.perf_counter() - started
                     self._observe_rtf(name, req, audio_bytes, gen_s)
@@ -618,6 +632,7 @@ class TTSRouter:
                     TTS_REQUESTS.labels(provider=name, locale=locale, status="ok").inc()
                     return
                 except Exception as exc:
+                    metered.fail(exc)
                     breaker.record_failure()
                     TTS_PROVIDER_ERRORS.labels(provider=name, type=type(exc).__name__).inc()
                     last_exc = exc
@@ -636,6 +651,8 @@ class TTSRouter:
                     failed_from = name
                     break
                 finally:
+                    # Still open only if the caller stopped reading or the task was cancelled.
+                    metered.finish(STATUS_CANCELLED)
                     TTS_ACTIVE_STREAMS.labels(provider=name).dec()
 
         TTS_REQUESTS.labels(provider="none", locale="", status="unavailable").inc()
@@ -682,10 +699,26 @@ class TTSRouter:
             and fmt == AudioFormat.PCM
             and speed == 1.0
         ):
-            return engine0.open_stream(
-                self._request_for(
-                    first, text="", voice_id=voice_id, fmt=fmt, speed=speed, request_id=request_id
-                )
+            return MeteredSynthesisStream(
+                engine0.open_stream(
+                    self._request_for(
+                        first,
+                        text="",
+                        voice_id=voice_id,
+                        fmt=fmt,
+                        speed=speed,
+                        request_id=request_id,
+                    )
+                ),
+                SynthesisAttempt(
+                    first,
+                    engine0,
+                    operation=OPERATION_DUPLEX,
+                    attempt=0,
+                    chars=0,
+                    device=self._device_for(first.engine or ""),
+                    request_id=request_id,
+                ),
             )
 
         synth = _ChainSynthesizer(
@@ -787,10 +820,29 @@ class _ChainSynthesizer:
             engine = r._engine_for(locked, self._overrides)
             if engine is None:  # pragma: no cover — the lock implies it built once
                 raise AllProvidersUnavailableError(self._voice_id or "")
-            with track_model_inference(name):
-                async with aclosing(engine.synthesize(self._req(locked, sentence))) as stream:
-                    async for chunk in stream:
-                        yield replace(chunk, provider=name, connection_id=_connection_id(locked))
+            metered = SynthesisAttempt(
+                locked,
+                engine,
+                operation=OPERATION_DUPLEX,
+                attempt=0,
+                chars=len(sentence),
+                device=r._device_for(name),
+                request_id=self._request_id,
+            )
+            try:
+                with track_model_inference(name):
+                    async with aclosing(engine.synthesize(self._req(locked, sentence))) as stream:
+                        async for chunk in stream:
+                            metered.audio(chunk)
+                            yield replace(
+                                chunk, provider=name, connection_id=_connection_id(locked)
+                            )
+                metered.finish()
+            except Exception as exc:
+                metered.fail(exc)
+                raise
+            finally:
+                metered.finish(STATUS_CANCELLED)
             return
 
         last_exc: Exception | None = None
@@ -814,10 +866,20 @@ class _ChainSynthesizer:
             while True:
                 emitted = False
                 started = time.perf_counter()
+                metered = SynthesisAttempt(
+                    candidate,
+                    engine,
+                    operation=OPERATION_DUPLEX,
+                    attempt=attempt,
+                    chars=len(sentence),
+                    device=r._device_for(name),
+                    request_id=self._request_id,
+                )
                 try:
                     with track_model_inference(name):
                         async with aclosing(engine.synthesize(req)) as stream:
                             async for chunk in stream:
+                                metered.audio(chunk)
                                 if not emitted:
                                     TTS_TTFA.labels(provider=name, locale=req.locale).observe(
                                         time.perf_counter() - started
@@ -827,9 +889,11 @@ class _ChainSynthesizer:
                                 yield replace(
                                     chunk, provider=name, connection_id=_connection_id(candidate)
                                 )
+                    metered.finish()
                     breaker.record_success()
                     return
                 except Exception as exc:
+                    metered.fail(exc)
                     breaker.record_failure()
                     TTS_PROVIDER_ERRORS.labels(provider=name, type=type(exc).__name__).inc()
                     last_exc = exc
@@ -843,5 +907,7 @@ class _ChainSynthesizer:
                         continue
                     failed_from = name
                     break
+                finally:
+                    metered.finish(STATUS_CANCELLED)
 
         raise AllProvidersUnavailableError(self._voice_id or "") from last_exc
