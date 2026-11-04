@@ -56,7 +56,11 @@ def _block(**over: Any) -> dict[str, Any]:
 
 
 class _Traj:
+    def __init__(self) -> None:
+        self.steps: list[Any] = []
+
     async def report_trajectory(self, steps: Any, *, idempotency_key: str | None = None) -> Any:
+        self.steps.extend(steps)
         return TrajectoryReportResponse(accepted=len(steps))
 
 
@@ -83,7 +87,9 @@ def env() -> ActivityEnvironment:
 def wired(monkeypatch: pytest.MonkeyPatch) -> Any:
     def install(text: _Text) -> _Text:
         monkeypatch.setattr(activities, "_text_client", lambda _s: text)
-        monkeypatch.setattr(activities, "_trajectory_api_client", lambda _s: _Traj())
+        traj = _Traj()
+        monkeypatch.setattr(activities, "_trajectory_api_client", lambda _s: traj)
+        text.traj = traj  # type: ignore[attr-defined]
         return text
 
     return install
@@ -161,6 +167,33 @@ class TestTheWalk:
         assert excinfo.value.type == "TextBudgetExhausted"
         assert excinfo.value.non_retryable is True
         assert len(text.calls) == 1
+
+
+class TestTheServedLeg:
+    """AC-28 — the step that served names the task default; the ledger maps it to `leg`."""
+
+    @staticmethod
+    def _served(text: _Text) -> dict[str, Any]:
+        steps = [s for s in text.traj.steps if "leg" not in (s.stats or {}) or s.stats["leg"] != "failed"]  # type: ignore[attr-defined]
+        return steps[-1].stats
+
+    @pytest.mark.asyncio
+    async def test_a_tenant_default_says_so(self, env: Any, wired: Any) -> None:
+        text = wired(_Text({"openai-compatible"}))
+        await env.run(activities.generate, _input(text_fallback=_block()))
+        assert self._served(text)["leg"] == "tenant-default"
+
+    @pytest.mark.asyncio
+    async def test_a_platform_default_says_so(self, env: Any, wired: Any) -> None:
+        text = wired(_Text({"openai-compatible", "openai"}))
+        await env.run(activities.generate, _input(text_fallback=_block()))
+        assert self._served(text)["leg"] == "platform-default"
+
+    @pytest.mark.asyncio
+    async def test_the_primary_stays_unstamped(self, env: Any, wired: Any) -> None:
+        text = wired(_Text(set()))
+        await env.run(activities.generate, _input(text_fallback=_block()))
+        assert "leg" not in self._served(text)
 
 
 class TestTheClientBody:
