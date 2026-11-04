@@ -2430,6 +2430,7 @@ class BatchTranscriptionService:
             window_s=getattr(config, "max_decode_window_sec", None),
             language=language if isinstance(language, str) and language else None,
             prompt=initial_prompt,
+            retry=getattr(config, "retry_batch", None),
         )
         if progress_callback:
             progress_callback(1.0)

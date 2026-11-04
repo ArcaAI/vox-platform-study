@@ -103,6 +103,8 @@ import { IEntitlementsService } from '../../entitlements/IEntitlementsService';
 import { IBillingService } from '../../billing/IBillingService';
 import { HarnessGatewayService } from '../harness/harness-gateway.service';
 import { HarnessPolicyService } from '../../harness-policy/harness-policy.service';
+import type { TextSelection } from '../../harness-policy/harness-policy.service';
+import { INFERENCE_RETRY_BUDGET_EXHAUSTED_CODE, chainBudgetAllows, usageLegOfCandidate } from '../../agent/inference-policy';
 import { TextRequestEnrichmentService } from '../../text-request/text-request-enrichment.service';
 import { guardrailCorrelationHeaders, type GuardrailRegionItems } from '../../text-request/guardrail-correlation';
 import { caseNoteRegionItems } from './case-note-region-items';
@@ -229,6 +231,8 @@ interface TextCallPayload {
 }
 
 type TextCallResult = LegacyTextSummaryResponse & {
+  /** TASK-1150 AC-28 — the chain candidate that answered. Absent when the primary did. */
+  candidateKind?: string;
   stats: TextGenerationStats | null;
   usage: TextUsageDetail | null;
   guardrailUsage: TextUsageDetail | null;
@@ -764,7 +768,7 @@ export class SummaryService extends BaseService implements ISummaryService {
    */
   private async persistSummaryMetaWithUsage(
     summaryMeta: Parameters<SummaryMetaRepository['create']>[0],
-    textResponse: { usage: TextUsageDetail | null; guardrailUsage: TextUsageDetail | null },
+    textResponse: { usage: TextUsageDetail | null; guardrailUsage: TextUsageDetail | null; candidateKind?: string },
     operation: UsageOperation,
     attribution: SummaryUsageAttribution,
   ): Promise<void> {
@@ -806,7 +810,12 @@ export class SummaryService extends BaseService implements ISummaryService {
       : null;
 
     const inputs = [
-      ...stampedBatches(llmPair, { trigger: 'CONSULTATION', ...(guardrail ? { guardrail } : {}) }),
+      ...stampedBatches(llmPair, {
+        trigger: 'CONSULTATION',
+        ...(guardrail ? { guardrail } : {}),
+        // TASK-1150 AC-28 — which candidate answered. Absent on the primary, as it always was.
+        ...(textResponse.candidateKind ? { leg: usageLegOfCandidate(textResponse.candidateKind) } : {}),
+      }),
       ...stampedBatches(guardrailPair, { trigger: 'CONSULTATION' }),
     ];
 
@@ -1908,13 +1917,27 @@ export class SummaryService extends BaseService implements ISummaryService {
       agentSlug = payload.agentSlug ?? selection.agentSlug;
     }
 
+    const startedAt = Date.now();
     try {
       return await this.executeTextGenerate(payload, options, generation, deploymentKind, agentSlug);
     } catch (primaryError) {
       if (tenantId && this.harnessPolicyService && this.isTextFallbackEligible(primaryError)) {
-        const fallback = await this.harnessPolicyService.resolveTextFallbackSelection(tenantId, 'finalize', payload.departmentId ?? null);
+        const walk = await this.harnessPolicyService.resolveTextFallbackWalk(tenantId, 'finalize', payload.departmentId ?? null);
         const primaryProvider = (options as Record<string, unknown> | undefined)?.textProvider;
-        if (fallback && fallback.provider !== primaryProvider) {
+        const primaryModel = (options as Record<string, unknown> | undefined)?.textModel;
+        // TASK-1150 (AC-20) — the WHOLE chain, in order. A different model on the same provider is
+        // a real next candidate; only a repeat of the very pair that failed is not.
+        for (const fallback of walk.selections) {
+          if (fallback.provider === primaryProvider && fallback.model === primaryModel) continue;
+          if (!chainBudgetAllows(walk.retry, startedAt)) {
+            this.logger.warn({
+              message: 'TEXT finalize chain stopped: the time limit for starting attempts is spent',
+              code: INFERENCE_RETRY_BUDGET_EXHAUSTED_CODE,
+              budgetMs: walk.retry?.totalBudgetMs,
+              nextKind: fallback.candidateKind,
+            });
+            break;
+          }
           const fallbackOptions = { ...options, textProvider: fallback.provider, textModel: fallback.model };
           try {
             // TASK-891 — the FALLBACK selection's own `generation`, not the primary's: a
@@ -1925,10 +1948,12 @@ export class SummaryService extends BaseService implements ISummaryService {
               fallback.generation,
               fallback.deploymentKind,
               payload.agentSlug ?? fallback.agentSlug,
+              fallback,
             );
             this.logger.warn({
               message: 'Primary TEXT finalize call failed; served via tenant-configured fallback',
               fallbackProvider: fallback.provider,
+              kind: fallback.candidateKind,
             });
             return result;
           } catch (fallbackError) {
@@ -1936,6 +1961,7 @@ export class SummaryService extends BaseService implements ISummaryService {
             // the one the caller's request actually hit.
             this.logger.warn({
               message: 'Tenant-configured TEXT fallback also failed for finalize',
+              kind: fallback.candidateKind,
               fallbackError: fallbackError instanceof Error ? fallbackError.message : String(fallbackError),
             });
           }
@@ -1992,8 +2018,16 @@ export class SummaryService extends BaseService implements ISummaryService {
     deploymentKind?: string,
     // TASK-1050 — the agent serving this attempt, for the guardrail evaluation's `agent_slug`.
     agentSlug?: string,
+    // TASK-1150 — the chain candidate this attempt is, with its own credential. Absent on the primary.
+    candidate?: Pick<TextSelection, 'candidateKind' | 'provider' | 'providerOverride'>,
   ): Promise<TextCallResult> {
     const textPayload = buildTextGeneratePayload(payload.assembledPrompt, options, payload.context);
+    if (candidate?.providerOverride) {
+      // The RESOLVED candidate's credential is authoritative: without it the enrichment would look
+      // the provider up by name, which answers with the tenant's DEFAULT connection.
+      const { provider: _overrideProvider, ...entry } = candidate.providerOverride;
+      (textPayload as Record<string, unknown>).provider_overrides = { [candidate.provider]: entry };
+    }
     // (OD-9 exemption: credential injection ONLY) — this path reached
     // TEXT with no `provider_overrides` entry at all, so every generation 503'd
     // with PROVIDER_CREDENTIALS_MISSING once lane B (`70eec34d5`)
@@ -2011,6 +2045,7 @@ export class SummaryService extends BaseService implements ISummaryService {
       deploymentKind: deploymentKind ?? null,
       consultationId: payload.consultationId ?? null,
       phase: payload.phase ?? 'finalize',
+      candidateKind: candidate?.candidateKind ?? null,
       // TASK-1050 — guardrail attribution. The PRE_SUMMARY item the output becomes is created only
       // after the response, so no `response_items` can be named here.
       agentSlug: agentSlug ?? null,
@@ -2119,6 +2154,7 @@ export class SummaryService extends BaseService implements ISummaryService {
       usage: finalCall.usage,
       guardrailUsage: finalCall.guardrailUsage,
       guardrailNotices: finalCall.guardrailNotices,
+      ...(candidate?.candidateKind ? { candidateKind: candidate.candidateKind } : {}),
     };
   }
 

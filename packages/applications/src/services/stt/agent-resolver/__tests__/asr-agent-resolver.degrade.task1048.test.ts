@@ -121,7 +121,8 @@ describe('AsrAgentResolverService — OD-2 platform default speaker-embedding mo
   it('never reads the setting when no chain needs it (agent-bound embedding model, or diarization off)', async () => {
     agents.resolve.mockResolvedValueOnce(platformAgent);
     await make().resolve({ tenantId: TENANT, agentSlug: 'platform-transcription' });
-    expect(settings.resolveEffective).not.toHaveBeenCalled();
+    // TASK-1150 — the retry settings are read on every resolve; THIS setting is the conditional one.
+    expect(settings.resolveEffective).not.toHaveBeenCalledWith(STT_DIARIZATION_DEFAULT_EMBEDDING_MODEL_SETTING_KEY, expect.anything());
     expect(agents.resolveModelBySlug).not.toHaveBeenCalled();
   });
 

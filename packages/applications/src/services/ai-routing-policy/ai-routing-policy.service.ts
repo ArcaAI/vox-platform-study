@@ -30,6 +30,7 @@ import {
   AiTaskKey,
   GUARDRAIL_CONTROL_MANAGED_BY,
   GUARDRAIL_CONTROL_TASK_PREFIX,
+  isTenantElectableTaskKey,
 } from './constants';
 import { assertRoutingModelServesJudgeLane } from './judge-lane-capability';
 import { IProviderConnectionService, ProviderService } from '../ai-provider-connection/IProviderConnectionService';
@@ -167,14 +168,17 @@ export class AiRoutingPolicyService extends BaseService implements IAiRoutingPol
   // ──────────────────────────────── reads ────────────────────────────────
 
   async list(tenantId: string, taskKey?: string): Promise<AiRoutingPolicyResponse[]> {
-    this.assertSuperAdmin('list routing policies');
+    this.assertSameTenantUnlessSuperAdmin('list routing policies', tenantId);
     const filters: Record<string, unknown> = { tenantId };
     if (taskKey !== undefined) {
       this.assertKnownTaskKey(taskKey);
+      this.assertMayManage('list routing policies', taskKey, tenantId);
       filters.taskKey = taskKey;
     }
     const rows = await this.readPolicies([tenantId], filters);
-    return rows
+    // TASK-1150 AC-38 — a tenant admin that names no key sees the keys it may read, not a 403.
+    const visible = isSuperAdmin(this.requestUser) ? rows : rows.filter((row) => isTenantElectableTaskKey(row.taskKey));
+    return visible
       .sort((a, b) => (a.taskKey === b.taskKey ? b.policyVersion - a.policyVersion : a.taskKey.localeCompare(b.taskKey)))
       .map((row) => ({
         ...AiRoutingPolicyDtoMapper.toResponse(row),
@@ -184,8 +188,7 @@ export class AiRoutingPolicyService extends BaseService implements IAiRoutingPol
   }
 
   async getById(id: string, tenantId: string): Promise<AiRoutingPolicyResponse> {
-    this.assertSuperAdmin('read a routing policy');
-    return AiRoutingPolicyDtoMapper.toResponse(await this.loadOwnedRow(id, tenantId));
+    return AiRoutingPolicyDtoMapper.toResponse(await this.loadManageableRow('read a routing policy', id, tenantId));
   }
 
   /**
@@ -462,8 +465,9 @@ export class AiRoutingPolicyService extends BaseService implements IAiRoutingPol
   // ─────────────────────────────── writes ────────────────────────────────
 
   async create(tenantId: string, dto: CreateAiRoutingPolicyRequest): Promise<AiRoutingPolicyResponse> {
-    this.assertSuperAdmin('author a routing policy');
     this.assertKnownTaskKey(dto.taskKey);
+    this.assertMayManage('author a routing policy', dto.taskKey, tenantId);
+    await this.assertTenantAdminBinding(dto, tenantId);
     // a configuration must name a model. `candidates` is still
     // accepted for a pre-844 chain revision, and validated the old way when it
     // is the only thing supplied, so an existing caller is not broken.
@@ -535,8 +539,8 @@ export class AiRoutingPolicyService extends BaseService implements IAiRoutingPol
   }
 
   async update(id: string, tenantId: string, dto: UpdateAiRoutingPolicyRequest): Promise<AiRoutingPolicyResponse> {
-    this.assertSuperAdmin('change a routing policy');
-    const existing = await this.loadOwnedRow(id, tenantId);
+    const existing = await this.loadManageableRow('change a routing policy', id, tenantId);
+    await this.assertTenantAdminBinding(dto, tenantId);
     const before = AiRoutingPolicyDtoMapper.toResponse(existing);
     // The task key is the ROW's, never the body's — `update` cannot re-task a
     // revision, so a re-binding is always checked against the task it serves.
@@ -581,8 +585,7 @@ export class AiRoutingPolicyService extends BaseService implements IAiRoutingPol
   }
 
   async activate(id: string, tenantId: string, expectedVersion?: number): Promise<AiRoutingPolicyResponse> {
-    this.assertSuperAdmin('activate a routing policy');
-    const draft = await this.loadOwnedRow(id, tenantId);
+    const draft = await this.loadManageableRow('activate a routing policy', id, tenantId);
     if (draft.status !== AiRoutingPolicyStatus.DRAFT) {
       throw new ArgumentInvalidException(`Routing policy '${id}' is ${draft.status}; only a DRAFT revision can be activated.`);
     }
@@ -666,8 +669,7 @@ export class AiRoutingPolicyService extends BaseService implements IAiRoutingPol
    * default"), not a toggle.
    */
   async setDefault(id: string, tenantId: string, expectedVersion?: number): Promise<AiRoutingPolicyResponse> {
-    this.assertSuperAdmin('elect a default routing configuration');
-    const row = await this.loadOwnedRow(id, tenantId);
+    const row = await this.loadManageableRow('elect a default routing configuration', id, tenantId);
     const before = AiRoutingPolicyDtoMapper.toResponse(row);
 
     if (row.resourceStatus === ResourceStatusType.DELETED) {
@@ -975,8 +977,7 @@ export class AiRoutingPolicyService extends BaseService implements IAiRoutingPol
   }
 
   async deleteById(id: string, tenantId: string): Promise<AiRoutingPolicyResponse> {
-    this.assertSuperAdmin('delete a routing policy');
-    const existing = await this.loadOwnedRow(id, tenantId);
+    const existing = await this.loadManageableRow('delete a routing policy', id, tenantId);
     const before = AiRoutingPolicyDtoMapper.toResponse(existing);
     const deleted = await this.aiRoutingPolicyRepository.softDelete(id, this.requestUserId ?? undefined, this.crossTenantLane(tenantId));
     this.broadcastSysEvent(SysEventType.ResourceDeleted, {
@@ -1311,6 +1312,67 @@ export class AiRoutingPolicyService extends BaseService implements IAiRoutingPol
   private assertSuperAdmin(action: string): void {
     if (!isSuperAdmin(this.requestUser)) {
       throw new ForbiddenException(`Provider routing policies are managed by super administrators only; you may not ${action}.`);
+    }
+  }
+
+  /**
+   * TASK-1150 AC-38 — the second, narrower boundary: a tenant admin on its OWN tenant, for the keys
+   * in {@link TENANT_ELECTABLE_TASK_KEYS}. Anything else asks for what {@link assertSuperAdmin} asks.
+   * The route's permission (`manage:GlobalSetting`, tenant-scoped, the same one the provider
+   * connection screen needs) is what makes the caller an admin; this decides the key and the tenant.
+   */
+  private assertMayManage(action: string, taskKey: string, tenantId: string): void {
+    if (isSuperAdmin(this.requestUser)) return;
+    if (isTenantElectableTaskKey(taskKey) && tenantId === this.tenantId && tenantId !== SYSTEM_TENANT_ID) return;
+    this.assertSuperAdmin(action);
+  }
+
+  private assertSameTenantUnlessSuperAdmin(action: string, tenantId: string): void {
+    if (tenantId !== this.tenantId || tenantId === SYSTEM_TENANT_ID) this.assertSuperAdmin(action);
+  }
+
+  /** Foreign id: 404, before anything is said about it. Own row of a closed key: 403, as it always was. */
+  private async loadManageableRow(action: string, id: string, tenantId: string): Promise<AiRoutingPolicyEntity> {
+    this.assertSameTenantUnlessSuperAdmin(action, tenantId);
+    const row = await this.loadOwnedRow(id, tenantId);
+    this.assertMayManage(action, row.taskKey, tenantId);
+    return row;
+  }
+
+  /**
+   * TASK-1150 AC-38 — what a tenant admin's row may NAME. The model check is
+   * {@link assertModelServesTask}; this closes the ways around it:
+   *   - `modelRef` and `candidates` name things no ownership check can read, so a tenant row names
+   *     a catalogue model or nothing;
+   *   - a connection must be the tenant's own. Another tenant's id is the house 404, and a SYSTEM
+   *     one is refused outright: leaving it empty already reaches the platform credential through
+   *     the cascade, where the veto and the entitlement apply. Naming it would add nothing but a
+   *     way past them.
+   */
+  private async assertTenantAdminBinding(
+    dto: { modelRef?: string | null; candidates?: unknown; providerConnectionId?: string | null },
+    tenantId: string,
+  ): Promise<void> {
+    if (isSuperAdmin(this.requestUser)) return;
+    if (dto.modelRef || dto.candidates !== undefined) {
+      throw new BadRequestException('A tenant task default names a catalogue model: supply `modelId`, not `modelRef` or `candidates`.');
+    }
+    if (!dto.providerConnectionId) return;
+    const connection = await this.aiProviderConnectionRepository.findById(dto.providerConnectionId).catch(
+      fallbackOnNotFound(null, {
+        logger: this.logger,
+        message: 'Routing policy connection lookup failed',
+        meta: { providerConnectionId: dto.providerConnectionId, tenantId },
+      }),
+    );
+    if (connection?.tenantId === SYSTEM_TENANT_ID) {
+      throw new ForbiddenException({
+        code: 'ROUTING_SYSTEM_CONNECTION_NOT_NAMEABLE',
+        message: 'Leave the connection empty to use the platform credential: it is reached through the provider cascade, where your entitlement applies.',
+      });
+    }
+    if (!connection || connection.tenantId !== tenantId) {
+      throw new NotFoundException(`AiProviderConnection '${dto.providerConnectionId}' was not found in this tenant.`);
     }
   }
 

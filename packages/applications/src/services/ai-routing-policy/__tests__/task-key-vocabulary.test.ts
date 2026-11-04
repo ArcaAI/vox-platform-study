@@ -38,7 +38,7 @@ const RETIRED_MODELS_DESCRIPTORS = [
 ] as const;
 
 describe('AI_TASK_KEYS — the routing-policy vocabulary', () => {
-  it('is the non-agent task set: guardrail, nlp, harness.judge and vlm.extract', () => {
+  it('is guardrail, nlp, harness.judge, vlm.extract and the three chain task defaults (TASK-1150)', () => {
     expect([...AI_TASK_KEYS].sort()).toEqual(
       [
         'guardrail.validate',
@@ -63,6 +63,9 @@ describe('AI_TASK_KEYS — the routing-policy vocabulary', () => {
         'nlp.intent',
         'harness.judge',
         'vlm.extract',
+        'text.generation',
+        'stt.transcribe',
+        'tts.synthesize',
       ].sort(),
     );
   });
@@ -72,8 +75,9 @@ describe('AI_TASK_KEYS — the routing-policy vocabulary', () => {
     expect(AI_TASK_KIND_BY_TASK_KEY as Record<string, unknown>).not.toHaveProperty(key);
   });
 
-  it('registers no `smr.`-prefixed key (owner directive 2026-08-17) and no `text.` key at all', () => {
-    expect(AI_TASK_KEYS.filter((k) => k.startsWith('smr.') || k.startsWith('text.'))).toEqual([]);
+  it('registers no `smr.`-prefixed key (owner directive 2026-08-17), and `text.generation` is the only `text.` key (TASK-1150)', () => {
+    expect(AI_TASK_KEYS.filter((k) => k.startsWith('smr.'))).toEqual([]);
+    expect(AI_TASK_KEYS.filter((k) => k.startsWith('text.'))).toEqual(['text.generation']);
   });
 
   it('classifies every declared key', () => {
@@ -100,8 +104,12 @@ describe('governance — who may write, and which tier the runtime reads', () =>
     },
   );
 
-  it('vlm.extract is the one unlocked key — TEXT-plane governance, no owner decision on a model yet', () => {
+  it('vlm.extract is unlocked — TEXT-plane governance, no owner decision on a model yet', () => {
     expect(isSuperAdminOnlyTaskKey('vlm.extract')).toBe(false);
+  });
+
+  it.each(['text.generation', 'stt.transcribe', 'tts.synthesize'])('%s is unlocked: a tenant row wins at run time (TASK-1150 OD-4)', (key) => {
+    expect(isSuperAdminOnlyTaskKey(key)).toBe(false);
   });
 });
 

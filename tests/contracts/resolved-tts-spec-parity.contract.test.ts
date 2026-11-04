@@ -41,15 +41,17 @@ const MODEL_FIELDS = [
   'artifacts',
   'voices',
 ];
+/** TASK-1150 — OMIT-WHEN-ABSENT, matching `tts.spec.TtsSpecModel.OPTIONAL_FIELDS`. */
+const OPTIONAL_MODEL_FIELDS = ['audioFormats'];
 const VOICE_FIELDS = ['id', 'locale', 'providerVoice', 'refAudioPath', 'refText'];
-const CANDIDATE_KINDS = ['primary', 'fallback-agent', 'fallback-model', 'platform-default'];
+const CANDIDATE_KINDS = ['primary', 'fallback-agent', 'fallback-model', 'tenant-default', 'platform-default'];
 
 function assertCandidate(candidate: ResolvedTtsCandidate): void {
   expect(CANDIDATE_KINDS).toContain(candidate.kind);
   expect(candidate.runtimeKey.length).toBeGreaterThan(0);
   expect(TTS_SPEC_MODEL_ROLES).toContain(candidate.model.role);
   expect(candidate.model.taskType).toBe(TTS_SPEC_MODEL_TASK_TYPE);
-  expect(Object.keys(candidate.model).sort()).toEqual([...MODEL_FIELDS].sort());
+  expect(Object.keys(candidate.model).filter((key) => !OPTIONAL_MODEL_FIELDS.includes(key)).sort()).toEqual([...MODEL_FIELDS].sort());
   for (const voice of candidate.model.voices) expect(Object.keys(voice).sort()).toEqual([...VOICE_FIELDS].sort());
   // The selected voice is always one of the bound model's own bindings — never a name invented
   // beside the catalogue.
@@ -83,6 +85,11 @@ describe('ResolvedTtsSpec parity — producer half', () => {
       expect(keys.has(candidate.runtimeKey)).toBe(false);
       keys.add(candidate.runtimeKey);
     }
+  });
+
+  it('carries a declared audioFormats list, and omits the key otherwise (TASK-1150)', () => {
+    expect(fixture.tenantEndpointAudioFormats.expected.primary.model.audioFormats).toEqual(['mp3', 'wav']);
+    expect(fixture.platformDefault.expected.primary.model).not.toHaveProperty('audioFormats');
   });
 
   it('names the CONNECTION a candidate spends, and omits all three fields when it names none (TASK-958)', () => {

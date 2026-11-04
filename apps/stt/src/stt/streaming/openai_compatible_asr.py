@@ -30,6 +30,7 @@ Nothing here logs a URL, a key, a prompt or audio.
 from __future__ import annotations
 
 import asyncio
+import time
 import weakref
 from collections import OrderedDict
 from types import SimpleNamespace
@@ -131,6 +132,7 @@ async def openai_compatible_recognize_utterance(
     *,
     language: str | None,
     prompt: str | None,
+    retry: tuple[int, float] | None = None,
 ) -> dict[str, Any]:
     """Transcribe one window via ``POST {base_url}/audio/transcriptions``.
 
@@ -140,6 +142,10 @@ async def openai_compatible_recognize_utterance(
     ``language`` is optional (the standard route auto-detects) and is sent as the ISO-639-1
     primary subtag when present. ``prompt`` is the agent's configured initial prompt, unchanged;
     this client never adds prior-transcript context (TASK-994).
+
+    ``retry`` is ``(max retries, total budget seconds)`` from ``inference.retry.*`` (TASK-1150): how
+    often a 429 or 503 is retried, and how long this window may keep starting attempts. Absent, the
+    module's own ``_MAX_RETRIES`` stands and there is no time limit.
 
     Raises:
         CloudASRAuthError: 401/403.
@@ -161,6 +167,8 @@ async def openai_compatible_recognize_utterance(
     headers = {"Authorization": f"Bearer {config.api_key.get_secret_value()}"}
     url = config.base_url.rstrip("/") + "/audio/transcriptions"
 
+    max_retries, budget_s = retry if retry is not None else (_MAX_RETRIES, None)
+    started = time.monotonic()
     attempt = 0
     while True:
         async with _limiter(config):
@@ -176,9 +184,18 @@ async def openai_compatible_recognize_utterance(
                 raise_for_cloud_transport(PROVIDER, type(exc).__name__)
             except ResponseTooLarge:
                 raise_for_cloud_transport(PROVIDER, "ResponseTooLarge")
-        if attempt < _MAX_RETRIES and response.status_code in _RETRYABLE_STATUSES:
-            attempt += 1
+        if attempt < max_retries and response.status_code in _RETRYABLE_STATUSES:
             delay = _retry_after_s(response)
+            if budget_s is not None and time.monotonic() - started + delay >= budget_s:
+                logger.warning(
+                    "stt.openai_compatible.retry_budget_exhausted",
+                    model=config.model_name,
+                    status=response.status_code,
+                    attempt=attempt,
+                    budget_s=budget_s,
+                )
+                break
+            attempt += 1
             logger.info(
                 "stt.openai_compatible.retry",
                 model=config.model_name,
@@ -224,6 +241,7 @@ async def openai_compatible_recognize_windows(
     window_s: float | None,
     language: str | None,
     prompt: str | None,
+    retry: tuple[int, float] | None = None,
 ) -> dict[str, Any]:
     """Transcribe audio of any length as <= 30 s windows, decoded concurrently.
 
@@ -247,6 +265,7 @@ async def openai_compatible_recognize_windows(
                         sample_rate,
                         language=language,
                         prompt=prompt,
+                        retry=retry,
                     )
                 )
                 for start, end in spans

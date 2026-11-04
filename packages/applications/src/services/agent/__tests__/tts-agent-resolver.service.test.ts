@@ -211,8 +211,8 @@ describe('TtsAgentResolverService — the fallback chain', () => {
 
     const { spec, providerOverrides } = await h.service.resolveFromAgent(a, TENANT);
     expect(spec.fallback.autoSwitch).toBe(true);
-    // TASK-890 OD-M — the chain is the agent's OWN governance and stops there; the terminal
-    // SYSTEM-assigned candidate this used to append is gone.
+    // TASK-890 OD-M — the SYSTEM-assigned agent this used to append stays gone. TASK-1150 adds the
+    // task defaults for the model only; this harness wires no routing service, so none appear here.
     expect(spec.fallback.chain.map((c) => c.kind)).toEqual(['fallback-model']);
     expect(spec.fallback.chain[0]?.model.provider).toBe('sarvam');
     expect(providerOverrides).toEqual({ azure: { api_key: 'k-azure', funding: 'tenant' }, sarvam: { api_key: 'k-sarvam', funding: 'tenant' } });
@@ -256,7 +256,7 @@ describe('TtsAgentResolverService — the fallback chain', () => {
     expect(spec.fallback.chain).toEqual([]);
   });
 
-  it('never consults the SYSTEM assignment tier for a terminal candidate (TASK-890 OD-M)', async () => {
+  it('never reads a SYSTEM agent for a terminal candidate (TASK-890 OD-M, kept by TASK-1150 OD-15)', async () => {
     const h = harness();
     const { spec } = await h.service.resolveFromAgent(platformClone(), TENANT);
     expect(spec.fallback.chain).toEqual([]);

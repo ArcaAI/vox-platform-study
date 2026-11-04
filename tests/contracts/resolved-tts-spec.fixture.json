@@ -1524,5 +1524,385 @@
         ]
       }
     }
+  },
+  "tenantEndpointAudioFormats": {
+    "input": {
+      "primary": {
+        "agent": {
+          "agentId": "9c000000-0000-0000-0001-000000000007",
+          "agentVersionId": "9c000000-0000-0000-0001-000000000007",
+          "slug": "platform-tts",
+          "versionNumber": 1,
+          "task": "TEXT_TO_SPEECH",
+          "tenantId": "00000000-0000-0000-0000-000000000000",
+          "source": "platform-default",
+          "compiledConfig": {
+            "task": "TEXT_TO_SPEECH",
+            "service": "tts",
+            "model": {
+              "id": "80000000-0000-0000-0007-000000000013",
+              "slug": "kokoro",
+              "provider": "built-in",
+              "taskType": "TEXT_TO_SPEECH"
+            },
+            "fallbacks": [],
+            "instruction": null,
+            "resolvedPrompt": null,
+            "parameters": {
+              "voice": "af_heart",
+              "language": "en",
+              "speed": 1,
+              "format": "wav",
+              "sampleRate": 24000
+            },
+            "inputSchema": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 20000
+                }
+              },
+              "anyOf": [
+                {
+                  "required": [
+                    "text"
+                  ]
+                }
+              ]
+            },
+            "outputSchema": {
+              "type": "object",
+              "required": [
+                "audio"
+              ],
+              "properties": {
+                "audio": {
+                  "type": "object"
+                }
+              }
+            },
+            "tools": [],
+            "protocols": [
+              "http",
+              "http-sse"
+            ]
+          },
+          "models": [
+            {
+              "role": "primary",
+              "slug": "kokoro",
+              "sourceUri": "hexgrad/Kokoro-82M",
+              "sourceRevision": "main",
+              "localPath": null,
+              "checksum": null,
+              "format": "PYTORCH",
+              "computeType": "float32",
+              "provider": "built-in",
+              "tenantId": "00000000-0000-0000-0000-000000000000"
+            }
+          ]
+        },
+        "model": {
+          "role": "primary",
+          "slug": "kokoro",
+          "sourceUri": "hexgrad/Kokoro-82M",
+          "sourceRevision": "main",
+          "localPath": null,
+          "checksum": null,
+          "format": "PYTORCH",
+          "computeType": "float32",
+          "provider": "built-in",
+          "tenantId": "00000000-0000-0000-0000-000000000000"
+        },
+        "kind": "primary",
+        "metaData": {
+          "ttsProvider": "kokoro",
+          "voices": [
+            {
+              "id": "af_heart",
+              "locale": "en-US"
+            },
+            {
+              "id": "am_adam",
+              "locale": "en-US"
+            }
+          ],
+          "capabilities": {
+            "audioFormats": [
+              "mp3",
+              "wav"
+            ]
+          }
+        },
+        "connection": {
+          "provider": "kokoro",
+          "baseUrl": null,
+          "region": null,
+          "timeoutS": null,
+          "funding": "platform"
+        },
+        "fundingTier": "platform"
+      },
+      "chain": [
+        {
+          "agent": {
+            "agentId": "9c000000-0000-0000-0001-000000000007",
+            "agentVersionId": "9c000000-0000-0000-0001-000000000007",
+            "slug": "platform-tts",
+            "versionNumber": 1,
+            "task": "TEXT_TO_SPEECH",
+            "tenantId": "00000000-0000-0000-0000-000000000000",
+            "source": "platform-default",
+            "compiledConfig": {
+              "task": "TEXT_TO_SPEECH",
+              "service": "tts",
+              "model": {
+                "id": "80000000-0000-0000-0007-000000000013",
+                "slug": "kokoro",
+                "provider": "built-in",
+                "taskType": "TEXT_TO_SPEECH"
+              },
+              "fallbacks": [],
+              "instruction": null,
+              "resolvedPrompt": null,
+              "parameters": {
+                "voice": "af_heart",
+                "language": "en",
+                "speed": 1,
+                "format": "wav",
+                "sampleRate": 24000
+              },
+              "inputSchema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20000
+                  }
+                },
+                "anyOf": [
+                  {
+                    "required": [
+                      "text"
+                    ]
+                  }
+                ]
+              },
+              "outputSchema": {
+                "type": "object",
+                "required": [
+                  "audio"
+                ],
+                "properties": {
+                  "audio": {
+                    "type": "object"
+                  }
+                }
+              },
+              "tools": [],
+              "protocols": [
+                "http",
+                "http-sse"
+              ]
+            },
+            "models": [
+              {
+                "role": "primary",
+                "slug": "kokoro",
+                "sourceUri": "hexgrad/Kokoro-82M",
+                "sourceRevision": "main",
+                "localPath": null,
+                "checksum": null,
+                "format": "PYTORCH",
+                "computeType": "float32",
+                "provider": "built-in",
+                "tenantId": "00000000-0000-0000-0000-000000000000"
+              }
+            ]
+          },
+          "model": {
+            "role": "fallback",
+            "slug": "azure-neural-voices",
+            "sourceUri": "azure://neural-voices",
+            "sourceRevision": "main",
+            "localPath": null,
+            "checksum": null,
+            "format": "AZURE_SPEECH",
+            "computeType": "cloud",
+            "provider": "azure",
+            "tenantId": "00000000-0000-0000-0000-000000000000",
+            "priority": 0
+          },
+          "kind": "fallback-model",
+          "metaData": {
+            "voices": [
+              {
+                "id": "en-IN-NeerjaNeural",
+                "locale": "en-IN"
+              },
+              {
+                "id": "ml-IN-SobhanaNeural",
+                "locale": "ml-IN"
+              }
+            ]
+          },
+          "connection": {
+            "provider": "azure",
+            "baseUrl": null,
+            "region": "eastus",
+            "timeoutS": null,
+            "funding": "platform"
+          },
+          "fundingTier": "platform"
+        }
+      ],
+      "autoSwitch": true
+    },
+    "expected": {
+      "schemaVersion": 1,
+      "agent": {
+        "slug": "platform-tts",
+        "versionId": "9c000000-0000-0000-0001-000000000007",
+        "versionNumber": 1,
+        "tenantId": "00000000-0000-0000-0000-000000000000",
+        "source": "platform-default"
+      },
+      "primary": {
+        "kind": "primary",
+        "runtimeKey": "9c000000-0000-0000-0001-000000000007",
+        "agent": {
+          "slug": "platform-tts",
+          "versionId": "9c000000-0000-0000-0001-000000000007",
+          "versionNumber": 1,
+          "tenantId": "00000000-0000-0000-0000-000000000000",
+          "source": "platform-default"
+        },
+        "model": {
+          "role": "primary",
+          "slug": "kokoro",
+          "taskType": "TEXT_TO_SPEECH",
+          "format": "PYTORCH",
+          "sourceUri": "hexgrad/Kokoro-82M",
+          "sourceRevision": "main",
+          "localPath": null,
+          "checksum": null,
+          "computeType": "float32",
+          "provider": "kokoro",
+          "tenantId": "00000000-0000-0000-0000-000000000000",
+          "artifacts": {},
+          "voices": [
+            {
+              "id": "af_heart",
+              "locale": "en-US",
+              "providerVoice": null,
+              "refAudioPath": null,
+              "refText": null
+            },
+            {
+              "id": "am_adam",
+              "locale": "en-US",
+              "providerVoice": null,
+              "refAudioPath": null,
+              "refText": null
+            }
+          ],
+          "audioFormats": [
+            "mp3",
+            "wav"
+          ]
+        },
+        "parameters": {
+          "voice": "af_heart",
+          "language": "en",
+          "speed": 1,
+          "format": "wav",
+          "sampleRate": 24000,
+          "ssml": false
+        },
+        "voice": {
+          "id": "af_heart",
+          "locale": "en-US",
+          "providerVoice": null,
+          "refAudioPath": null,
+          "refText": null
+        },
+        "connection": {
+          "provider": "kokoro",
+          "baseUrl": null,
+          "region": null,
+          "timeoutS": null,
+          "funding": "platform"
+        },
+        "fundingTier": "platform"
+      },
+      "fallback": {
+        "autoSwitch": true,
+        "chain": [
+          {
+            "kind": "fallback-model",
+            "runtimeKey": "9c000000-0000-0000-0001-000000000007:fallback:azure-neural-voices",
+            "agent": {
+              "slug": "platform-tts",
+              "versionId": "9c000000-0000-0000-0001-000000000007",
+              "versionNumber": 1,
+              "tenantId": "00000000-0000-0000-0000-000000000000",
+              "source": "platform-default"
+            },
+            "model": {
+              "role": "fallback",
+              "slug": "azure-neural-voices",
+              "taskType": "TEXT_TO_SPEECH",
+              "format": "AZURE_SPEECH",
+              "sourceUri": "azure://neural-voices",
+              "sourceRevision": "main",
+              "localPath": null,
+              "checksum": null,
+              "computeType": "cloud",
+              "provider": "azure",
+              "tenantId": "00000000-0000-0000-0000-000000000000",
+              "artifacts": {},
+              "voices": [
+                {
+                  "id": "en-IN-NeerjaNeural",
+                  "locale": "en-IN",
+                  "providerVoice": null,
+                  "refAudioPath": null,
+                  "refText": null
+                },
+                {
+                  "id": "ml-IN-SobhanaNeural",
+                  "locale": "ml-IN",
+                  "providerVoice": null,
+                  "refAudioPath": null,
+                  "refText": null
+                }
+              ]
+            },
+            "parameters": {
+              "voice": "af_heart",
+              "language": "en",
+              "speed": 1,
+              "format": "wav",
+              "sampleRate": 24000,
+              "ssml": false
+            },
+            "voice": null,
+            "connection": {
+              "provider": "azure",
+              "baseUrl": null,
+              "region": "eastus",
+              "timeoutS": null,
+              "funding": "platform"
+            },
+            "fundingTier": "platform"
+          }
+        ]
+      }
+    }
   }
 }

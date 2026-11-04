@@ -14,6 +14,7 @@ import { UsageLedgerServiceModule } from '../usageLedger/usage-ledger.service.mo
 import { ContextUserIdentityServiceModule } from '../user/identity';
 import { DocumentTemplateServiceModule } from '../document-template/document-template.service.module';
 import { GovernedPromptServiceModule } from '../governed-prompt/governed-prompt.service.module';
+import { AiRoutingPolicyServiceModule } from '../ai-routing-policy/ai-routing-policy.service.module';
 import { EffectiveSettingsModule } from '../settings-registry/effective-settings.module';
 import { RunMetricsServiceModule } from '../run-metrics/run-metrics.service.module';
 import { AgentDraftTestService } from './agent-draft-test.service';
@@ -77,6 +78,8 @@ import { IAgentService } from './IAgentService';
     ContextMedicalJudgeServiceModule,
     // TASK-1083 — `RunMetricsService`: server-measured latency / ttft / cost estimate on a finalized draft test.
     RunMetricsServiceModule,
+    // TASK-1150 — tiers 2 and 3 of the text chain: `TextAgentResolverService` reads the task election.
+    AiRoutingPolicyServiceModule,
   ],
   providers: [
     AgentService,

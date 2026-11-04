@@ -34,6 +34,8 @@ import type {
   AsrSpecStreaming,
   AsrSpecStreamingSemantic,
   AsrSessionWarning,
+  AsrSpecCandidateKind,
+  InferenceRetryPolicy,
   ResolvedAgent,
   ResolvedAgentModel,
   ResolvedAsrSpec,
@@ -132,7 +134,21 @@ export interface BuildResolvedAsrSpecInput {
    * catalogue row), in which case the core carries no connection fields at all and
    * `apps/stt` falls back to the provider id — the pre-958 behaviour, byte for byte.
    */
-  connections?: { primary?: AsrConnectionBinding | null; fallback?: AsrConnectionBinding | null };
+  connections?: {
+    primary?: AsrConnectionBinding | null;
+    fallback?: AsrConnectionBinding | null;
+    /** TASK-1150 — the connection of each own-fallback row by model slug, past the first position. */
+    fallbackBySlug?: Readonly<Record<string, AsrConnectionBinding>>;
+  };
+  /** TASK-1150 — own-fallback rows whose credential was refused: left out, like any other skip. */
+  skipFallbackSlugs?: ReadonlySet<string>;
+  /**
+   * TASK-1150 (OD-4) — the tenant's and the platform's task default, in order, each with the
+   * connection it authenticates as. They run on THIS agent's front end and instruction (OD-15).
+   */
+  taskDefaults?: ReadonlyArray<{ kind: 'tenant-default' | 'platform-default'; model: ResolvedAgentModel; connection?: AsrConnectionBinding | null }>;
+  /** TASK-1150 — the `inference.retry.*` settings. Absent, the runtime keeps its own retries. */
+  retry?: InferenceRetryPolicy | null;
   /**
    * TASK-934 — called once per engine chain whose ASR row declared something unusable.
    *
@@ -731,6 +747,7 @@ export function buildAsrSpecCore(
   onProfileRejection?: (rejection: AsrProfileRejection) => void,
   connection?: AsrConnectionBinding | null,
   degrade: AsrSpecDegradeOptions = {},
+  candidateKind?: AsrSpecCandidateKind,
 ): AsrSpecCore {
   const parameters = rec(agent.compiledConfig.parameters);
   const asrModel = override?.asr ?? primaryOf(agent);
@@ -781,6 +798,8 @@ export function buildAsrSpecCore(
   if (Object.keys(sources).length > 0) decodingBlock.sources = sources;
   return {
     runtimeKey: override?.runtimeKey ?? agent.agentVersionId,
+    // TASK-1150 AC-28 — which tier this chain is. OMITTED on the primary, like the fields below.
+    ...(candidateKind ? { candidateKind } : {}),
     // OMITTED, never nulled: `stt.pipeline.spec.AsrSpecCore` is `extra='forbid'` and
     // lists all three in its `OPTIONAL_FIELDS`, so an unset optional has to be absent
     // for the two halves to stay independently deployable.
@@ -844,16 +863,35 @@ function fallbackOf(
   onProfileRejection?: (rejection: AsrProfileRejection) => void,
   connection?: AsrConnectionBinding | null,
   degrade: AsrSpecDegradeOptions = {},
+  input: Pick<BuildResolvedAsrSpecInput, 'connections' | 'skipFallbackSlugs' | 'taskDefaults' | 'retry'> = {},
 ): AsrSpecFallback {
   const f = rec(rec(agent.compiledConfig.parameters).fallback);
   const governance = {
     autoSwitch: bool(f.autoSwitch, AGENT_FALLBACK_DEFAULTS.autoSwitch),
     switchAfterConsecutiveFailures: num(f.switchAfterConsecutiveFailures) ?? AGENT_FALLBACK_DEFAULTS.switchAfterConsecutiveFailures,
+    ...(input.retry ? { retry: input.retry } : {}),
   };
   // TASK-1048 (OD-1) — a fallback that cannot be BUILT (not a speech-to-text agent, no ASR model) is
   // SKIPPED and reported; it never refuses the primary session. Its optional stages degrade in place
   // exactly like the primary's, so only a CORE problem of the fallback lands here.
   const skip = (who: { slug: string; versionNumber?: number | null }) => degrade.onWarning?.(asrDegradation('FALLBACK_UNRUNNABLE', who));
+  // TASK-1150 — the task defaults, after whatever the agent itself names. Same agent, so same
+  // front end and instruction; only the engine changes.
+  const primarySlug = primaryOf(agent).slug;
+  const taskDefaultCores = (taken: readonly AsrSpecCore[]): AsrSpecCore[] => {
+    const cores: AsrSpecCore[] = [];
+    for (const { kind, model, connection: bound } of input.taskDefaults ?? []) {
+      const seen = model.slug === primarySlug || [...taken, ...cores].some((core) => core.models.asr.slug === model.slug);
+      if (seen) continue;
+      try {
+        cores.push(buildAsrSpecCore(agent, { asr: model, runtimeKey: `${agent.agentVersionId}:fallback:${model.slug}` }, onProfileRejection, bound, degrade, kind));
+      } catch (error) {
+        if (!(error instanceof AsrSpecBuildError)) throw error;
+        skip(agent);
+      }
+    }
+    return cores;
+  };
   let chainConnection = connection;
   if (fallbackAgent) {
     let core: AsrSpecCore | null = null;
@@ -878,7 +916,7 @@ function fallbackOf(
           rejected: displaced.map((m) => `fallback.models[${m.slug}] (superseded by parameters.fallback.agentSlug)`),
         });
       }
-      return { kind: 'agent', ...governance, chain: [core], spec: core };
+      return { kind: 'agent', ...governance, chain: [core, ...taskDefaultCores([core])], spec: core };
     }
     // The skipped agent's credential binding belonged to ITS engine. Lending it to the model chain
     // below would spend one account on another engine; unbound keeps the pre-958 provider-id read.
@@ -886,17 +924,17 @@ function fallbackOf(
   }
   const chain: AsrSpecCore[] = [];
   asrChainModels(agent).fallbackChain.forEach((model, index) => {
+    if (input.skipFallbackSlugs?.has(model.slug)) return;
     try {
       chain.push(
         buildAsrSpecCore(
           agent,
           { asr: model, runtimeKey: `${agent.agentVersionId}:fallback:${model.slug}` },
           onProfileRejection,
-          // TASK-985 — the caller resolves ONE credential per position, so only the first entry
-          // can claim it. Binding entry 2+ to entry 1's connection would spend the account that
-          // just failed on a different vendor's engine; leaving them unbound keeps the pre-958
-          // provider-id behaviour, which is what an unnamed connection has always meant.
-          index === 0 ? chainConnection : null,
+          // TASK-1150 — each entry carries the connection its own row resolved to. Without one (a
+          // caller that resolved only the first position) entry 2+ stays unbound: lending entry 1's
+          // connection would spend the account that just failed on a different engine.
+          input.connections?.fallbackBySlug?.[model.slug] ?? (index === 0 ? chainConnection : null),
           degrade,
         ),
       );
@@ -905,6 +943,7 @@ function fallbackOf(
       skip(agent);
     }
   });
+  chain.push(...taskDefaultCores(chain));
   if (chain.length > 0) return { kind: 'model', ...governance, chain, spec: chain[0] };
   return { kind: 'none', ...governance, chain: [], spec: null };
 }
@@ -929,6 +968,6 @@ export function buildResolvedAsrSpec(input: BuildResolvedAsrSpecInput): Resolved
   return {
     schemaVersion: RESOLVED_ASR_SPEC_SCHEMA_VERSION,
     ...buildAsrSpecCore(agent, undefined, onProfileRejection, connections?.primary, degrade),
-    fallback: fallbackOf(agent, fallbackAgent, onProfileRejection, connections?.fallback, degrade),
+    fallback: fallbackOf(agent, fallbackAgent, onProfileRejection, connections?.fallback, degrade, input),
   };
 }

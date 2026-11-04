@@ -1,12 +1,11 @@
 /**
  * SummaryService.callTextService — tenant TEXT fallback (`text.finalize.fallback`)
  *
- * `resolveTextFallbackSelection` was configurable in the admin UI but INERT on
+ * `resolveTextFallbackWalk` was configurable in the admin UI but INERT on
  * this service's TEXT path. `callTextService` now applies it: on a provider-side
- * failure, retry EXACTLY ONCE against the tenant's configured fallback
- * selection; propagate the ORIGINAL error when no fallback is configured, the
- * fallback is the same provider as the primary, or the fallback attempt also
- * fails. Driven through `generatePreSummary`, the path's one remaining caller
+ * failure, walk the chain (TASK-1150, was exactly one retry); propagate the ORIGINAL
+ * error when no fallback is configured, the fallback is the very pair that failed,
+ * or every fallback attempt also fails. Driven through `generatePreSummary`, the path's one remaining caller
  * since the synchronous `generateSummary` was removed (TASK-1006).
  */
 
@@ -81,7 +80,7 @@ describe('SummaryService.callTextService — tenant TEXT fallback (B-03)', () =>
   let mockHttpService: { axiosRef: { post: ReturnType<typeof vi.fn> } };
   let mockHarnessPolicyService: {
     resolveTextSelection: ReturnType<typeof vi.fn>;
-    resolveTextFallbackSelection: ReturnType<typeof vi.fn>;
+    resolveTextFallbackWalk: ReturnType<typeof vi.fn>;
   };
   let service: SummaryService;
 
@@ -102,7 +101,7 @@ describe('SummaryService.callTextService — tenant TEXT fallback (B-03)', () =>
     mockHttpService = { axiosRef: { post: vi.fn() } };
     mockHarnessPolicyService = {
       resolveTextSelection: vi.fn().mockResolvedValue({ provider: 'primary-provider', model: 'primary-model' }),
-      resolveTextFallbackSelection: vi.fn().mockResolvedValue(null),
+      resolveTextFallbackWalk: vi.fn().mockResolvedValue({ selections: [] }),
     };
 
     return new SummaryService(
@@ -133,23 +132,23 @@ describe('SummaryService.callTextService — tenant TEXT fallback (B-03)', () =>
     service = buildService();
   });
 
-  it('retries EXACTLY ONCE against the tenant fallback selection on a provider-side failure', async () => {
+  it('retries against the tenant fallback selection on a provider-side failure', async () => {
     mockHttpService.axiosRef.post.mockRejectedValueOnce(providerSideError()).mockResolvedValueOnce({
       data: { summary: 'S (fallback)', modelName: 'fallback-model' },
     });
-    mockHarnessPolicyService.resolveTextFallbackSelection.mockResolvedValue({ provider: 'fallback-provider', model: 'fallback-model' });
+    mockHarnessPolicyService.resolveTextFallbackWalk.mockResolvedValue({ selections: [{ provider: 'fallback-provider', model: 'fallback-model' }] });
 
     await service.generatePreSummary('c-1', {} as any);
 
     expect(mockHttpService.axiosRef.post).toHaveBeenCalledTimes(2);
-    expect(mockHarnessPolicyService.resolveTextFallbackSelection).toHaveBeenCalledWith('tenant-1', 'finalize', null);
+    expect(mockHarnessPolicyService.resolveTextFallbackWalk).toHaveBeenCalledWith('tenant-1', 'finalize', null);
     expect(lastPostBody().provider).toBe('fallback-provider');
     expect(lastPostBody().model).toBe('fallback-model');
   });
 
   it('propagates the ORIGINAL error (BadRequestException) when no fallback is configured', async () => {
     mockHttpService.axiosRef.post.mockRejectedValue(providerSideError());
-    mockHarnessPolicyService.resolveTextFallbackSelection.mockResolvedValue(null);
+    mockHarnessPolicyService.resolveTextFallbackWalk.mockResolvedValue({ selections: [] });
 
     await expect(service.generatePreSummary('c-1', {} as any)).rejects.toThrow(/TEXT provider error/);
 
@@ -158,7 +157,7 @@ describe('SummaryService.callTextService — tenant TEXT fallback (B-03)', () =>
 
   it('does not retry when the fallback resolves to the SAME provider as the primary', async () => {
     mockHttpService.axiosRef.post.mockRejectedValue(providerSideError());
-    mockHarnessPolicyService.resolveTextFallbackSelection.mockResolvedValue({ provider: 'primary-provider', model: 'primary-model' });
+    mockHarnessPolicyService.resolveTextFallbackWalk.mockResolvedValue({ selections: [{ provider: 'primary-provider', model: 'primary-model' }] });
 
     await expect(service.generatePreSummary('c-1', {} as any)).rejects.toThrow();
 
@@ -167,21 +166,76 @@ describe('SummaryService.callTextService — tenant TEXT fallback (B-03)', () =>
 
   it('is NOT eligible for a connect-phase failure (unreachable TEXT) — no fallback attempted', async () => {
     mockHttpService.axiosRef.post.mockRejectedValue(connectPhaseError());
-    mockHarnessPolicyService.resolveTextFallbackSelection.mockResolvedValue({ provider: 'fallback-provider', model: 'fallback-model' });
+    mockHarnessPolicyService.resolveTextFallbackWalk.mockResolvedValue({ selections: [{ provider: 'fallback-provider', model: 'fallback-model' }] });
 
     await expect(service.generatePreSummary('c-1', {} as any)).rejects.toThrow();
 
-    expect(mockHarnessPolicyService.resolveTextFallbackSelection).not.toHaveBeenCalled();
+    expect(mockHarnessPolicyService.resolveTextFallbackWalk).not.toHaveBeenCalled();
     expect(mockHttpService.axiosRef.post).toHaveBeenCalledTimes(1);
   });
 
   it('surfaces the ORIGINAL primary error when the fallback attempt ALSO fails', async () => {
     mockHttpService.axiosRef.post.mockRejectedValueOnce(providerSideError()).mockRejectedValueOnce(new Error('fallback provider also down'));
-    mockHarnessPolicyService.resolveTextFallbackSelection.mockResolvedValue({ provider: 'fallback-provider', model: 'fallback-model' });
+    mockHarnessPolicyService.resolveTextFallbackWalk.mockResolvedValue({ selections: [{ provider: 'fallback-provider', model: 'fallback-model' }] });
 
     await expect(service.generatePreSummary('c-1', {} as any)).rejects.toThrow(/TEXT provider error/);
 
     expect(mockHttpService.axiosRef.post).toHaveBeenCalledTimes(2);
+  });
+
+  // TASK-1150 — the order is the whole chain, not its first entry (AC-20).
+  it('walks every candidate in order until one serves (TASK-1150 AC-20)', async () => {
+    mockHttpService.axiosRef.post
+      .mockRejectedValueOnce(providerSideError())
+      .mockRejectedValueOnce(providerSideError())
+      .mockResolvedValueOnce({ data: { summary: 'S', modelName: 'platform-model' } });
+    mockHarnessPolicyService.resolveTextFallbackWalk.mockResolvedValue({
+      selections: [
+        { provider: 'tenant-provider', model: 'tenant-model', candidateKind: 'tenant-default' },
+        { provider: 'lm-studio', model: 'platform-model', candidateKind: 'platform-default' },
+      ],
+    });
+
+    await service.generatePreSummary('c-1', {} as any);
+
+    expect(mockHttpService.axiosRef.post).toHaveBeenCalledTimes(3);
+    expect(lastPostBody()).toMatchObject({ provider: 'lm-studio', model: 'platform-model' });
+  });
+
+  it('a different model on the same provider is a real next candidate (TASK-1150)', async () => {
+    mockHttpService.axiosRef.post.mockRejectedValueOnce(providerSideError()).mockResolvedValueOnce({ data: { summary: 'S', modelName: 'other' } });
+    mockHarnessPolicyService.resolveTextFallbackWalk.mockResolvedValue({
+      selections: [{ provider: 'primary-provider', model: 'other-model', candidateKind: 'tenant-default' }],
+    });
+
+    await service.generatePreSummary('c-1', {} as any);
+
+    expect(lastPostBody().model).toBe('other-model');
+  });
+
+  it('sends a candidate its own credential, not a by-name lookup (TASK-1150)', async () => {
+    mockHttpService.axiosRef.post.mockRejectedValueOnce(providerSideError()).mockResolvedValueOnce({ data: { summary: 'S', modelName: 'm' } });
+    mockHarnessPolicyService.resolveTextFallbackWalk.mockResolvedValue({
+      selections: [
+        { provider: 'openai', model: 'm', candidateKind: 'tenant-default', providerOverride: { provider: 'openai', api_key: 'own', funding: 'tenant' } },
+      ],
+    });
+
+    await service.generatePreSummary('c-1', {} as any);
+
+    expect(lastPostBody().provider_overrides).toEqual({ openai: { api_key: 'own', funding: 'tenant' } });
+  });
+
+  it('starts no new candidate once the time limit is spent, and the original failure surfaces (TASK-1150 AC-23)', async () => {
+    mockHttpService.axiosRef.post.mockRejectedValue(providerSideError());
+    mockHarnessPolicyService.resolveTextFallbackWalk.mockResolvedValue({
+      selections: [{ provider: 'tenant-provider', model: 'tenant-model', candidateKind: 'tenant-default' }],
+      retry: { maxRetries: 3, totalBudgetMs: 0 },
+    });
+
+    await expect(service.generatePreSummary('c-1', {} as any)).rejects.toThrow(/TEXT provider error/);
+
+    expect(mockHttpService.axiosRef.post).toHaveBeenCalledTimes(1);
   });
 
   it('resolves the primary selection with the CLS tenant + finalize task explicitly', async () => {

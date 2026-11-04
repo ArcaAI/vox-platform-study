@@ -36,6 +36,7 @@ export * from './lmstudio-serving-profile.js';
 
 // TASK-879 — the gateway-resolved TTS runtime contract (gateway → apps/tts), replacing the TenantTtsConfig fold.
 export * from './tts-spec.js';
+export * from './inference-retry.js';
 
 // TASK-1021 — the gateway-resolved engine-build contract for one `AiModel` row (gateway → apps/vllm).
 export * from './serving-spec.js';

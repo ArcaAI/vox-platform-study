@@ -14,14 +14,22 @@ import type {
 import { mayTenantHold } from '../ai-provider-connection/constants';
 import { ProviderCredentialResolver } from '../ai-provider-connection/provider-credential-resolver';
 import { ProviderVetoedException } from '../ai-provider-connection/provider-vetoed.exception';
+import { IAiRoutingPolicyService } from '../ai-routing-policy/IAiRoutingPolicyService';
+import type { IAiRoutingPolicyService as IAiRoutingPolicyServicePort } from '../ai-routing-policy/IAiRoutingPolicyService';
+import { EffectiveSettingsService } from '../settings-registry/effective-settings.service';
 import { AgentResolverService, ConnectionIdentityLookup, providerOverrideKey } from './agent-resolver.service';
-import { fundingOfAgentRow } from './text-generation-spec';
+import { resolveTaskDefaultModels } from './inference-chain';
+import { readInferenceRetryPolicy } from './inference-policy';
+import { effectiveAutoSwitch, fundingOfAgentRow } from './text-generation-spec';
 import {
   TtsSpecBuildError,
   buildResolvedTtsSpec,
   fallbackTtsModelsOf,
   primaryTtsModelOf,
+  selectTtsVoice,
   ttsEngineProvider,
+  ttsParametersOf,
+  ttsVoiceBindingsOf,
   type TtsCandidateSource,
 } from './tts-spec';
 import type { TtsCandidateKind, TtsSpecConnection } from '@arcaai/types';
@@ -70,12 +78,13 @@ export interface ResolvedTtsSession {
  *     else the `AgentAssignment` cascade `department → tenant → SYSTEM` — both through TASK-863's
  *     `AgentResolverService`, which owns the 404-over-403 posture (a foreign / unknown /
  *     unpublished slug is one 404);
- *  2. the ORDERED fallback chain (owner decision TASK-870 #4 — fallback is a platform HA
- *     capability, ON by default): the agent's `parameters.fallback.agentSlug` when it names one
- *     (kind `fallback-agent`), else the agent's own `AgentModelFallback` chain (kind
- *     `fallback-model`); and ALWAYS the SYSTEM-assigned agent as the terminal `platform-default`
- *     unless the primary already is it. A fallback that will not resolve DEGRADES to the next
- *     option — resilience configuration never blocks the primary synthesis;
+ *  2. the ORDERED fallback chain (owner decision 2026-11-04, TASK-1150 OD-4, OD-14, OD-15): the
+ *     agent's `parameters.fallback.agentSlug` when it names one (kind `fallback-agent`), else the
+ *     agent's own `AgentModelFallback` chain (kind `fallback-model`); then the tenant's elected
+ *     default for `tts.synthesize` (kind `tenant-default`), then the platform's (kind
+ *     `platform-default`). Those two change ONLY model and provider: the agent stays, and no SYSTEM
+ *     agent is read. A fallback that will not resolve DEGRADES to the next option — resilience
+ *     configuration never blocks the primary synthesis;
  *  3. every candidate carries the NON-SECRET facts of the `AiProviderConnection` row that serves
  *     its engine — endpoint, region, timeout — with funding DERIVED from the tier that supplied
  *     the row. A self-hosted engine with NO enabled row carries `connection: null`, which is what
@@ -104,6 +113,10 @@ export class TtsAgentResolverService {
     // closed on the candidate rather than inventing an endpoint.
     @Optional() @Inject(IProviderConnectionService) private readonly connections?: IProviderConnectionServicePort,
     @Optional() private readonly credentials?: ProviderCredentialResolver,
+    // TASK-1150 — tiers 2 and 3. Unwired, the chain stops at the agent's own fallback.
+    @Optional() @Inject(IAiRoutingPolicyService) private readonly routing?: Pick<IAiRoutingPolicyServicePort, 'resolveDefault'>,
+    // TASK-1150 — the `inference.retry.*` settings. Unwired, the spec states no retry policy.
+    @Optional() private readonly effectiveSettings?: EffectiveSettingsService,
   ) {}
 
   async resolve(input: ResolveTtsSpecInput): Promise<ResolvedTtsSession> {
@@ -137,15 +150,7 @@ export class TtsAgentResolverService {
     // candidate of this chain. Both are per-request state, so they are built here rather
     // than held on the service: a credential must never outlive the request that resolved it.
     const context: ChainContext = { identities: new ConnectionIdentityLookup(this.connections, 'tts', tenantId), memo: new Map() };
-    const primary = await this.source(agent, primaryModel, 'primary', tenantId, overrides, context);
-    if (!primary) {
-      // Unreachable for `kind: 'primary'` — `source` never returns null there — but stated so a
-      // future edit cannot silently turn a primary failure into an empty spec.
-      throw new ConflictException({
-        code: 'TTS_AGENT_UNRUNNABLE',
-        message: `Agent '${agent.slug}' v${agent.versionNumber} could not be resolved to a runnable engine.`,
-      });
-    }
+    const selected = await this.source(agent, primaryModel, 'primary', tenantId, overrides, context);
 
     const governance = readAgentFallbackGovernance(agent.compiledConfig.parameters);
     const chain: TtsCandidateSource[] = [];
@@ -161,14 +166,37 @@ export class TtsAgentResolverService {
       for (const model of fallbackTtsModelsOf(agent)) push(await this.source(agent, model, 'fallback-model', tenantId, overrides, context));
     }
 
-    // TASK-890 OD-M — the terminal SYSTEM-assigned candidate is GONE, for the reason spelled
-    // out on the TEXT resolver: the chain is the agent's own governance, resolved in the
-    // caller's tenant, and the platform default reaches a tenant as its OWN clone rather than as
-    // a read of the SYSTEM tenant's assignment.
+    // TASK-1150 (owner decision 2026-11-04, OD-4, OD-15, reversing TASK-890 OD-M's "the chain stops
+    // at the agent") — tiers 2 and 3 are read from the task election, for the model only.
+    const autoSwitch = selected ? effectiveAutoSwitch(governance.autoSwitch, selected.fundingTier) : governance.autoSwitch;
+    if (autoSwitch) {
+      for (const { kind, model } of await resolveTaskDefaultModels(this.routing, tenantId, 'tts.synthesize', this.logger)) {
+        push(await this.source(agent, model, kind, tenantId, overrides, context));
+      }
+    }
 
+    // TASK-1150 7c — a primary whose named connection cannot serve is skipped, so the next one serves.
+    const primary = selected ?? (autoSwitch ? chain.shift() : undefined);
+    if (!primary) {
+      throw new ConflictException({
+        code: 'TTS_AGENT_UNRUNNABLE',
+        message: `Agent '${agent.slug}' v${agent.versionNumber} could not be resolved to a runnable engine.`,
+      });
+    }
+    if (!selected) {
+      this.logger.warn({
+        message: 'Speech primary left out of the chain; the next candidate serves',
+        tenantId,
+        agentSlug: agent.slug,
+        modelSlug: primaryModel.slug,
+        reason: 'primary-connection-unavailable',
+      });
+    }
+
+    const retry = await readInferenceRetryPolicy(this.effectiveSettings, tenantId, this.logger);
     let spec: ResolvedTtsSpec;
     try {
-      spec = buildResolvedTtsSpec({ primary, chain, autoSwitch: governance.autoSwitch });
+      spec = buildResolvedTtsSpec({ primary, chain, autoSwitch: governance.autoSwitch, retry });
     } catch (error) {
       if (error instanceof TtsSpecBuildError) throw new ConflictException({ code: 'TTS_AGENT_UNRUNNABLE', message: error.message });
       throw error;
@@ -220,6 +248,24 @@ export class TtsAgentResolverService {
     const metaData = await this.metaDataFor(model, tenantId);
     const engine = ttsEngineProvider(model, metaData);
 
+    // TASK-1150 AC-26 — a task default was not authored against this agent's voice, so one that
+    // declares voices without it is skipped. A model that declares none is unknown, which is allowed.
+    // The agent's own fallback list is walked past at run time (`tts.spec.candidate_chain`).
+    const voices = ttsVoiceBindingsOf(metaData);
+    const voice = ttsParametersOf(agent.compiledConfig.parameters).voice;
+    const isTaskDefault = kind === 'tenant-default' || kind === 'platform-default';
+    if (isTaskDefault && voice && voices.length > 0 && !selectTtsVoice(voices, voice)) {
+      this.logger.warn({
+        message: 'Speech candidate skipped: it cannot serve this request',
+        tenantId,
+        agentSlug: agent.slug,
+        modelSlug: model.slug,
+        kind,
+        reason: 'voice-not-declared',
+      });
+      return null;
+    }
+
     // TASK-958 D-3 — the MODEL ROW names the account. A row declared on a connection
     // resolves THAT connection; a SYSTEM catalogue row names none and keeps the
     // provider-name cascade (B1 narrowed it to the tenant's DEFAULT row).
@@ -236,8 +282,11 @@ export class TtsAgentResolverService {
     // a namespace a provider id can never reach into.
     const connectionKey = credential?.connectionKey ?? engine ?? undefined;
     const connection = engine ? await this.connectionFor(engine, tenantId, credential) : null;
+    // A task default keeps the agent but is served by the MODEL's row, so that row decides who
+    // funds it (TASK-1150 OD-7): a SYSTEM self-hosted engine is platform spend billed to the tenant.
+    const fundedBy = isTaskDefault ? model : agent;
     const fundingTier: AgentFundingTier =
-      (connectionKey ? overrides[connectionKey]?.funding : undefined) ?? (connection ? connection.funding : fundingOfAgentRow(agent));
+      (connectionKey ? overrides[connectionKey]?.funding : undefined) ?? (connection ? connection.funding : fundingOfAgentRow(fundedBy));
 
     return { agent, model, kind, metaData, connection, fundingTier, ...(connectionKey ? { connectionKey } : {}) };
   }

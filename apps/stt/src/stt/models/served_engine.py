@@ -23,6 +23,23 @@ def served_engine_format(model_config: Any) -> AiModelFormat | None:
     return None
 
 
+#: TASK-1150 — the engine each remote library runs as. A tenant-declared row carries the catalogue
+#: format ``CLOUD_API``, "no artifact", which is not an engine: its library says what runs it.
+_ENGINE_FORMAT_BY_REMOTE_LIBRARY: dict[str, AiModelFormat] = {
+    "azure-speech": AiModelFormat.AZURE_SPEECH,
+    "azure-foundry": AiModelFormat.AZURE_FOUNDRY,
+    "sarvam": AiModelFormat.SARVAM,
+    "openai": AiModelFormat.OPENAI,
+    "vllm": AiModelFormat.VLLM,
+    "openai-compatible": AiModelFormat.OPENAI_COMPATIBLE,
+}
+
+
+def remote_engine_format(library_name: str | None) -> AiModelFormat | None:
+    """The engine a remote serving library runs as, or ``None`` for a library that loads weights."""
+    return _ENGINE_FORMAT_BY_REMOTE_LIBRARY.get((library_name or "").strip())
+
+
 def is_library_selected(model_config: Any) -> bool:
     """Whether the row's loader must be picked by ``loader_for`` (library) not by ``format``."""
     return served_engine_format(model_config) is not None

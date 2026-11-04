@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from typing import ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, model_serializer
+from pydantic import BaseModel, ConfigDict, Field, model_serializer
 from pydantic.alias_generators import to_camel
 from pydantic_core.core_schema import SerializerFunctionWrapHandler
 
@@ -87,7 +87,9 @@ class _Wire(BaseModel):
 
 
 TtsFunding = Literal["tenant", "platform"]
-TtsCandidateKind = Literal["primary", "fallback-agent", "fallback-model", "platform-default"]
+TtsCandidateKind = Literal[
+    "primary", "fallback-agent", "fallback-model", "tenant-default", "platform-default"
+]
 TtsSpecModelRole = Literal["primary", "fallback"]
 
 
@@ -239,11 +241,30 @@ class ResolvedTtsCandidate(_Wire):
         return self.model.voice(voice_id) if voice_id else self.voice
 
 
+class TtsSpecRetryLane(_Wire):
+    """TASK-1150 — retries after the first attempt, and how long a call may keep starting attempts."""
+
+    max_retries: int = Field(ge=0)
+    total_budget_ms: int = Field(ge=1)
+
+
+class TtsSpecRetry(_Wire):
+    """TASK-1150 (OD-6) — the batch and the live lane of the `inference.retry.*` settings."""
+
+    batch: TtsSpecRetryLane
+    live: TtsSpecRetryLane
+
+
 class ResolvedTtsFallback(_Wire):
     """The EFFECTIVE switch decision (already funding-gated by the gateway) and the ordered chain."""
 
+    OPTIONAL_FIELDS: ClassVar[frozenset[str]] = frozenset({"retry"})
+
     auto_switch: bool
     chain: list[ResolvedTtsCandidate]
+    #: TASK-1150 — OMIT-WHEN-ABSENT: a gateway that predates it sends no key, and each candidate
+    #: then runs once, which is what this runtime has always done.
+    retry: TtsSpecRetry | None = None
 
 
 class ResolvedTtsSpec(_Wire):

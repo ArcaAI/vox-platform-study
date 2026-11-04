@@ -12,13 +12,16 @@
  * DERIVED from the row that serves it — never a credential of its own beyond the one-hop
  * `providerOverride` the agent resolver already produces.
  */
-import type { AgentCompiledConfig, AgentFundingTier, ResolvedAgent, ResolvedAgentModel, ResolvedAgentProviderOverride } from '@arcaai/types';
+import type { AgentCompiledConfig, AgentFundingTier, InferenceRetryPolicy, ResolvedAgent, ResolvedAgentModel, ResolvedAgentProviderOverride } from '@arcaai/types';
 import { SYSTEM_TENANT_ID } from '@arcaai/domains';
 
 export const RESOLVED_TEXT_SPEC_SCHEMA_VERSION = 1 as const;
 
-/** Where a candidate sits in the chain. `platform-default` = the SYSTEM-assigned agent terminating it. */
-export type TextCandidateKind = 'primary' | 'fallback-agent' | 'fallback-model' | 'platform-default';
+/**
+ * Where a candidate sits in the chain. `tenant-default` and `platform-default` (TASK-1150) are the
+ * task elections: the agent stays, only model and provider change.
+ */
+export type TextCandidateKind = 'primary' | 'fallback-agent' | 'fallback-model' | 'tenant-default' | 'platform-default';
 
 export interface ResolvedTextCandidate {
   kind: TextCandidateKind;
@@ -71,7 +74,8 @@ export interface ResolvedTextFallback {
    */
   autoSwitch: boolean;
   /**
-   * Ordered: explicit fallback agent | the agent's own model chain, then the platform default.
+   * Ordered: explicit fallback agent | the agent's own model chain, then the tenant's task default,
+   * then the platform's (TASK-1150 OD-4).
    *
    * There is no `switchAfterConsecutiveFailures` here, and that is deliberate: both TEXT lanes
    * are per-call (the live flush, and the `core.agent` / `generate` activities) and switch on the
@@ -80,6 +84,11 @@ export interface ResolvedTextFallback {
    * one does not. Owner rule: no dead knobs.
    */
   chain: ResolvedTextCandidate[];
+  /**
+   * TASK-1150 — how hard each candidate is tried and how long the walk may start attempts.
+   * OMITTED when the settings could not be read: the runtime then keeps its own behaviour.
+   */
+  retry?: InferenceRetryPolicy;
 }
 
 export interface ResolvedTextGenerationSpec {

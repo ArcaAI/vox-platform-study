@@ -11,6 +11,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { REQUIRED_PERMISSIONS_KEY } from '@arcaai/applications';
 import 'reflect-metadata';
 import { API_KEY_FORBIDDEN, SERVICE_ACCOUNT_FORBIDDEN, SERVICE_ACCOUNT_REQUIRED_SCOPES } from '@arcaai/applications';
 import { AiRoutingPolicyAdminController } from '../ai-routing-policy-admin.controller';
@@ -83,10 +84,42 @@ describe('tenant scoping', () => {
     expect(service.list).toHaveBeenCalledWith('t1', undefined);
   });
 
-  it('403s a tenant-bound caller reaching for a FOREIGN ?tenantId=', async () => {
+  // TASK-1150 AC-38 — was 403 while no tenant admin could reach this route. Now one can, so it is the
+  // house 404: a 403 here would tell a tenant admin that the id it tried means something.
+  it('404s a tenant-bound caller reaching for a FOREIGN ?tenantId=, including the SYSTEM tier', async () => {
     const { controller, service } = makeController({ user: TENANT_ADMIN('t1'), tenantId: 't1' });
-    await expect(controller.list('t2')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(controller.list('t2')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(controller.list(SYSTEM_TENANT)).rejects.toBeInstanceOf(NotFoundException);
+    await expect(controller.create({} as never, 't2')).rejects.toBeInstanceOf(NotFoundException);
     expect(service.list).not.toHaveBeenCalled();
+    expect(service.create).not.toHaveBeenCalled();
+  });
+
+  it('opens the effective read to a tenant admin for the three electable keys only (TASK-1150 AC-38)', async () => {
+    const { controller, service } = makeController({ user: TENANT_ADMIN('t1'), tenantId: 't1' });
+    await expect(controller.getEffective('text.generation')).resolves.toBeDefined();
+    await expect(controller.getEffective('harness.judge')).rejects.toBeInstanceOf(ForbiddenException);
+    expect(service.getEffective).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('declared authorization (TASK-1150 AC-38)', () => {
+  const permissionsOf = (method: string) =>
+    new Reflector().getAllAndOverride(REQUIRED_PERMISSIONS_KEY, [
+      (AiRoutingPolicyAdminController.prototype as unknown as Record<string, () => unknown>)[method],
+      AiRoutingPolicyAdminController,
+    ]);
+
+  it.each(['list', 'getEffective', 'getById'])('%s is readable with tenant-scoped GlobalSetting', (method) => {
+    expect(permissionsOf(method)).toEqual([expect.objectContaining({ subject: 'GlobalSetting', action: 'read' })]);
+  });
+
+  it.each(['create', 'update', 'activate', 'deleteById', 'setDefault'])('%s is writable with tenant-scoped GlobalSetting', (method) => {
+    expect(permissionsOf(method)).toEqual([expect.objectContaining({ subject: 'GlobalSetting', action: 'manage' })]);
+  });
+
+  it.each(['promote', 'exportConfigurations', 'importConfigurations'])('%s keeps manage:AiRoutingPolicy, which no tenant admin holds', (method) => {
+    expect(permissionsOf(method)).toEqual([expect.objectContaining({ subject: 'AiRoutingPolicy', action: 'manage' })]);
   });
 });
 

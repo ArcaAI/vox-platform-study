@@ -22,6 +22,7 @@ import { NotFoundException } from '@nestjs/common';
 import { IAiRoutingPolicyService } from '../ai-routing-policy/IAiRoutingPolicyService';
 import { TaskSelectionVetoedError } from '../ai-routing-policy/task-selection-veto';
 import { TextAgentResolverService } from '../agent/text-agent-resolver.service';
+import type { InferenceRetryLane, ResolvedAgentProviderOverride } from '@arcaai/types';
 import type { ResolvedTextFallback } from '../agent/text-generation-spec';
 import { SecretsService } from '../baseServices/_meta/secrets';
 import { McpServerDtoMapper } from '../mcp-server/mcp-server.dto.mapper';
@@ -89,6 +90,17 @@ export interface TextSelection {
   generation?: Record<string, unknown>;
   /** TASK-1050 — the slug of the agent that serves, for the guardrail evaluation's `agent_slug`. */
   agentSlug?: string;
+  /** TASK-1150 — which candidate of the chain this is. Absent on the primary selection. */
+  candidateKind?: string;
+  /** TASK-1150 — THIS candidate's own credential, so a chain never spends another row's key. */
+  providerOverride?: ResolvedAgentProviderOverride;
+}
+
+/** TASK-1150 — the walk a caller that is not holding the spec makes: the candidates, and its budget. */
+export interface TextFallbackWalk {
+  selections: TextSelection[];
+  /** The batch lane of `inference.retry.*`; absent when the settings could not be read. */
+  retry?: InferenceRetryLane;
 }
 
 /**
@@ -772,6 +784,49 @@ export class HarnessPolicyService {
         error: error instanceof Error ? error.message : String(error),
       });
       return null;
+    }
+  }
+
+  /**
+   * TASK-1150 (AC-20) — every candidate after the primary, in order, for a caller that walks them
+   * itself. `resolveTextFallbackSelection` above answers with the first one only, and a chain may
+   * now hold several. Fail-open like it: a fault here means "no fallback runs".
+   */
+  async resolveTextFallbackWalk(
+    tenantId?: string,
+    task: Exclude<TextRoutingTask, 'test'> = 'finalize',
+    departmentId?: string | null,
+  ): Promise<TextFallbackWalk> {
+    const tid = tenantId ?? this.callerTenantId;
+    if (!tid || !this.textAgents) return { selections: [] };
+    try {
+      const spec = await this.textAgents.resolve({
+        tenantId: tid,
+        departmentId: departmentId ?? null,
+        selectorTags: textPhaseSelectorTags(task),
+      });
+      if (!spec.fallback.autoSwitch) return { selections: [] };
+      const selections = spec.fallback.chain.map((candidate): TextSelection => {
+        const generation = generationOf(candidate);
+        return {
+          provider: candidate.provider,
+          model: candidate.model,
+          // AC-17 — each candidate's own locality stamp: a cloud tier after a local primary is pseudonymized.
+          ...(candidate.deploymentKind ? { deploymentKind: candidate.deploymentKind } : {}),
+          ...(generation ? { generation } : {}),
+          ...agentSlugOf(candidate),
+          candidateKind: candidate.kind,
+          ...(candidate.providerOverride ? { providerOverride: candidate.providerOverride } : {}),
+        };
+      });
+      return { selections, ...(spec.fallback.retry ? { retry: spec.fallback.retry.batch } : {}) };
+    } catch (error) {
+      this.logger.warn({
+        message: `Text fallback resolution failed for the '${task}' task — no fallback runs`,
+        tenantId: tid,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return { selections: [] };
     }
   }
 

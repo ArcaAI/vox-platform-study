@@ -45,7 +45,17 @@ const RECLASSIFIED_SINCE_SQL: Record<string, string> = {
  * for them and no data migration follows. TASK-1050 (README §12.2): the four safety-judge lanes, and
  * `guardrail.injection` (TASK-1049 R1, §10.3).
  */
-const ADDED_SINCE_SQL = ['guardrail.injection', 'guardrail.judge.injection', 'guardrail.judge.unsafe_content', 'guardrail.judge.clinical_safety', 'guardrail.judge.leakage'] as const;
+const ADDED_SINCE_SQL = [
+  'guardrail.injection',
+  'guardrail.judge.injection',
+  'guardrail.judge.unsafe_content',
+  'guardrail.judge.clinical_safety',
+  'guardrail.judge.leakage',
+  // TASK-1150 (OD-4) — the task defaults a failed agent model falls to.
+  'text.generation',
+  'stt.transcribe',
+  'tts.synthesize',
+] as const;
 
 /**
  * Reads the `CASE` arms of the migration's first backfill UPDATE back into a
@@ -97,11 +107,12 @@ describe('AI task taxonomy', () => {
     expect(resolveAiTaskKind('nlp.intent')).toBe(AiTaskKind.TEXT_GENERATION);
   });
 
-  it('binds TEXT_GENERATION through the judge and the two delegated NLP generations only', () => {
+  it('binds TEXT_GENERATION through the judge, the two delegated NLP generations and the chain default', () => {
     // `text.*` was one KIND and five SELECTIONS until TASK-881; text generation proper selects
-    // through the assigned agent. The routing keys of this kind are the non-agent LLM calls.
+    // through the assigned agent. TASK-1150's `text.generation` selects no agent: it elects the
+    // model that agent falls to.
     const generationKeys = AI_TASK_KEYS.filter((k) => AI_TASK_KIND_BY_TASK_KEY[k] === AiTaskKind.TEXT_GENERATION);
-    expect([...generationKeys].sort()).toEqual(['harness.judge', 'nlp.intent', 'nlp.topic']);
+    expect([...generationKeys].sort()).toEqual(['harness.judge', 'nlp.intent', 'nlp.topic', 'text.generation']);
   });
 
   it('does not collapse NER and PII, which share a ModelTaskType', () => {
@@ -136,7 +147,7 @@ describe('AI task taxonomy', () => {
     expect(arms.slice(0, half)).toEqual(arms.slice(half));
   });
 
-  it('leaves exactly the four unbound kinds unbound, and names them', () => {
+  it('leaves exactly the two unbound kinds unbound, and names them', () => {
     // A new enum member must be either classified against a task key or listed
     // here with a reason — otherwise it can be added and forgotten.
     const bound = new Set<string>(Object.values(AI_TASK_KIND_BY_TASK_KEY));
@@ -146,10 +157,6 @@ describe('AI task taxonomy', () => {
         // No routing key: served by a provider's NATIVE endpoint (Sarvam),
         // not by selecting a model. OD-8, 2026-09-01.
         AiTaskKind.TRANSLATION,
-        // Selected through the SPEECH_TO_TEXT agent (TASK-861).
-        AiTaskKind.SPEECH_TO_TEXT,
-        // Selected through the TEXT_TO_SPEECH agent (TASK-879).
-        AiTaskKind.TEXT_TO_SPEECH,
         // Selected per-connection (`ProviderService = 'embeddings'`); no task
         // key exists yet.
         AiTaskKind.EMBEDDING,

@@ -89,6 +89,7 @@ import { HarnessPolicyService } from '../../harness-policy/harness-policy.servic
 //  — the ONE reader of a node's `llmBinding`, shared with the durable
 // interpreter's Python mirror (`nodes/_shared.py`'s `read_model_slug`).
 import { AgentResolverService } from '../../agent/agent-resolver.service';
+import { INFERENCE_RETRY_BUDGET_EXHAUSTED_CODE, chainBudgetAllows, usageLegOfCandidate } from '../../agent/inference-policy';
 import { TextAgentResolverService } from '../../agent/text-agent-resolver.service';
 import type { ResolvedTextCandidate, ResolvedTextGenerationSpec } from '../../agent/text-generation-spec';
 // TASK-890 §3.2/§3.3 — the ONE prompt grammar and the ONE scope. The realtime and durable lanes
@@ -9045,10 +9046,24 @@ return 0`;
     if (textAgent) {
       // The candidates this call may run, in order: the primary, then — only when the tenant's
       // per-agent HA toggle is ON (owner decision #4, default ON) — the resolved chain: the
-      // explicit fallback agent or the agent's own model chain, then the SYSTEM platform default.
+      // explicit fallback agent or the agent's own model chain, then the tenant's and the
+      // platform's task default (TASK-1150, each candidate with its own locality stamp).
       const candidates = [textAgent.spec.primary, ...(textAgent.spec.fallback.autoSwitch ? textAgent.spec.fallback.chain : [])];
       let lastError: unknown;
+      const startedAt = Date.now();
+      const budget = textAgent.spec.fallback.retry?.live;
       for (const candidate of candidates) {
+        // TASK-1150 AC-23 — the live budget gates STARTING the next candidate; the first always runs.
+        if (candidate !== candidates[0] && !chainBudgetAllows(budget, startedAt)) {
+          this.logger.warn({
+            message: 'Live TEXT chain stopped: the time limit for starting attempts is spent',
+            code: INFERENCE_RETRY_BUDGET_EXHAUSTED_CODE,
+            tenantId,
+            budgetMs: budget?.totalBudgetMs,
+            nextKind: candidate.kind,
+          });
+          break;
+        }
         try {
           return await this.callTextCandidate(
             promptParts,
@@ -9273,6 +9288,7 @@ return 0`;
         agentNode: true,
         systemGovernance: liveSystemGovernance(composed, composed.parts, corrective, tenantId),
         agentSlug: candidate.agent.slug,
+        candidateKind: candidate.kind,
       },
       generation,
     );
@@ -9327,7 +9343,7 @@ return 0`;
    * It is the session's `trajectorySessionId` — the SAME id every `AgentTrajectoryStep` of
    * this session carries — so a ledger row and a trajectory step for one flush join on it.
    */
-  private recordLlmUsage(tenantId: string, data: unknown, consultationId?: string | null, agentNode?: boolean): void {
+  private recordLlmUsage(tenantId: string, data: unknown, consultationId?: string | null, agentNode?: boolean, candidateKind?: string): void {
     if (!this.usageLedger) return;
     const usage = parseTextUsageDetail((data as { usage_detail?: unknown } | null)?.usage_detail);
     if (!usage) return;
@@ -9349,7 +9365,10 @@ return 0`;
         consultationId: consultationId ?? null,
         device: await this.llmDevice(tenantId, usage),
       });
-      for (const input of usageBatches(pair, { trigger: 'CONSULTATION', ...(agentNode ? { guardrail: 'screened' as const } : {}) }, sessionId)) {
+      // TASK-1150 AC-28 — which candidate answered. Absent on the primary, as it always was.
+      const leg = candidateKind && candidateKind !== 'primary' ? usageLegOfCandidate(candidateKind) : undefined;
+      const attributes = { trigger: 'CONSULTATION' as const, ...(agentNode ? { guardrail: 'screened' as const } : {}), ...(leg ? { leg } : {}) };
+      for (const input of usageBatches(pair, attributes, sessionId)) {
         await ledger.recordUsage(input);
       }
     };
@@ -9403,6 +9422,8 @@ return 0`;
       deploymentKind?: string | null;
       context?: Record<string, unknown> | null;
       agentNode?: boolean;
+      /** TASK-1150 AC-28 — which candidate of the chain this call is. */
+      candidateKind?: string;
       systemGovernance?: SystemGovernanceHint;
       // TASK-1050 — the agent that serves this call, for the guardrail evaluation's `agent_slug`.
       agentSlug?: string | null;
@@ -9432,6 +9453,7 @@ return 0`;
       phase: 'live',
       systemGovernance: egress?.systemGovernance ?? null,
       agentSlug: egress?.agentSlug ?? null,
+      candidateKind: egress?.candidateKind ?? null,
     });
     // The gateway→TEXT hop is shared-secret authenticated (`X-Service-Token`).
     // This call omitted it, so wherever TEXT actually enforces a token — i.e.
@@ -9464,7 +9486,7 @@ return 0`;
     }
     // TASK-1050 finding D — this call's output IS the note: its notices may mark a snapshot created later.
     session?.guardrailTurn?.outputNotices?.push(...textResponseNotices(response.data));
-    this.recordLlmUsage(tenantId, response.data, consultationId, egress?.agentNode === true);
+    this.recordLlmUsage(tenantId, response.data, consultationId, egress?.agentNode === true, egress?.candidateKind);
     return { text: mapTextGenerateResponse(response.data).summary, stats: this.parseGenerationStats(response.data) };
   }
 

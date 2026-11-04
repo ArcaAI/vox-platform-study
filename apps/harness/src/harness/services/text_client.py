@@ -340,6 +340,10 @@ def usage_detail_counters(usage_detail: dict[str, Any] | None) -> dict[str, Any]
 CredentialResolver = Callable[[str, str], Awaitable[ProviderCredential]]
 
 
+#: TASK-1150 — 1 is the agent's own choice, 2 the tenant's task default, 3 the platform's.
+_CANDIDATE_TIER = {"tenant-default": 2, "platform-default": 3}
+
+
 class TextClient:
     """Thin async client for the Text synchronous generate endpoint."""
 
@@ -380,6 +384,8 @@ class TextClient:
         provider_locality: Mapping[str, str] | None = None,
         known_phi: list[dict[str, str]] | None = None,
         reasoning: Mapping[str, Any] | None = None,
+        retry_config: Mapping[str, int] | None = None,
+        candidate_kind: str | None = None,
         system_governance: Mapping[str, Any] | None = None,
         correlation: Mapping[str, str] | None = None,
         guardrail_override: str | None = None,
@@ -427,6 +433,8 @@ class TextClient:
             provider_locality=provider_locality,
             known_phi=known_phi,
             reasoning=reasoning,
+            retry_config=retry_config,
+            candidate_kind=candidate_kind,
             system_governance=system_governance,
             correlation=correlation,
             guardrail_override=guardrail_override,
@@ -498,6 +506,8 @@ class TextClient:
         provider_locality: Mapping[str, str] | None = None,
         known_phi: list[dict[str, str]] | None = None,
         reasoning: Mapping[str, Any] | None = None,
+        retry_config: Mapping[str, int] | None = None,
+        candidate_kind: str | None = None,
         system_governance: Mapping[str, Any] | None = None,
         correlation: Mapping[str, str] | None = None,
         guardrail_override: str | None = None,
@@ -530,6 +540,8 @@ class TextClient:
             provider_locality=provider_locality,
             known_phi=known_phi,
             reasoning=reasoning,
+            retry_config=retry_config,
+            candidate_kind=candidate_kind,
             system_governance=system_governance,
             correlation=correlation,
             guardrail_override=guardrail_override,
@@ -590,6 +602,8 @@ class TextClient:
         known_phi: list[dict[str, str]] | None,
         stream: bool,
         reasoning: Mapping[str, Any] | None = None,
+        retry_config: Mapping[str, int] | None = None,
+        candidate_kind: str | None = None,
         system_governance: Mapping[str, Any] | None = None,
         correlation: Mapping[str, str] | None = None,
         guardrail_override: str | None = None,
@@ -642,6 +656,13 @@ class TextClient:
             body["agent_slug"] = agent_slug
         if response_items:
             body["response_items"] = [dict(item) for item in response_items][:_RESPONSE_ITEMS_MAX]
+        # TASK-1150 — stated by the gateway per lane; absent, apps/text keeps its own default.
+        if retry_config:
+            body["retry_config"] = dict(retry_config)
+        # TASK-1150 AC-28 — which candidate of the chain this is, for the attempt row.
+        if candidate_kind:
+            body["candidate_kind"] = candidate_kind
+            body["candidate_tier"] = _CANDIDATE_TIER.get(candidate_kind, 1)
 
         # Text holds no endpoint or credential of its own (/736):
         # every adapter, LM Studio included, reads ``provider_overrides[provider]`` and

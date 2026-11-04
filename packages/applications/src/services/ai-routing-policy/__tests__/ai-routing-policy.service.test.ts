@@ -554,7 +554,8 @@ describe('setDefault — the ELECTION is atomic ', () => {
   });
 
   it('requires super admin (403) and answers 404 for another tenant row', async () => {
-    const forbidden = makeService({ roles: ['TENANT_ADMIN'], rows: [] });
+    // TASK-1150 AC-38 — the caller's own row of a closed key; a missing id is 404 for it too.
+    const forbidden = makeService({ roles: ['TENANT_ADMIN'], rows: [makeConfig({ id: 'p1', tenantId: TENANT })] });
     await expect(forbidden.svc.setDefault('p1', TENANT)).rejects.toBeInstanceOf(ForbiddenException);
 
     const foreign = makeService({ rows: [makeConfig({ tenantId: OTHER_TENANT })] });
@@ -808,12 +809,15 @@ describe('writes — super admin only (403), cross-tenant id (404)', () => {
     ['update', (s: AiRoutingPolicyService) => s.update('p1', TENANT, { killSwitch: true, expectedVersion: 1 })],
     ['activate', (s: AiRoutingPolicyService) => s.activate('p1', TENANT, 1)],
     ['deleteById', (s: AiRoutingPolicyService) => s.deleteById('p1', TENANT)],
-    ['list', (s: AiRoutingPolicyService) => s.list(TENANT)],
+    ['list', (s: AiRoutingPolicyService) => s.list(TENANT, 'harness.judge')],
     ['getById', (s: AiRoutingPolicyService) => s.getById('p1', TENANT)],
     ['setDefault', (s: AiRoutingPolicyService) => s.setDefault('p1', TENANT)],
     ['promote', (s: AiRoutingPolicyService) => s.promote('p1', OTHER_TENANT, TENANT)],
   ])('%s throws ForbiddenException for a non-super-admin — a PRIVILEGE rule, so 403 not 404', async (_name, call) => {
-    const { svc } = makeService({ roles: ['TENANT_ADMIN'], rows: [] });
+    // TASK-1150 AC-38 — on the caller's OWN row of a closed key. A tenant admin now reaches this
+    // service for the three electable keys, so an id that resolves to nothing answers 404 for it too
+    // (see `ai-routing-policy.tenant-admin.task1150.test.ts`); the privilege rule is about the key.
+    const { svc } = makeService({ roles: ['TENANT_ADMIN'], rows: [makeConfig({ id: 'p1', tenantId: TENANT })] });
     await expect(call(svc)).rejects.toBeInstanceOf(ForbiddenException);
   });
 

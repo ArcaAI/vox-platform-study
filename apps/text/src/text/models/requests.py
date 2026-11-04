@@ -21,6 +21,9 @@ from text.core.defaults import PENALTY_MAX, PENALTY_MIN
 class RetryConfig(BaseModel):
     max_retries: int = 3
     retry_on: list[str] = Field(default_factory=lambda: ["timeout", "provider_error"])
+    #: TASK-1150 (OD-5) — how long this call may keep STARTING attempts. An attempt in flight is
+    #: never cancelled by it: the provider timeout bounds that. ``None`` means no limit.
+    total_budget_ms: int | None = Field(default=None, ge=1)
 
 
 class ResponseFormat(BaseModel):
@@ -451,6 +454,11 @@ class GenerateRequest(BaseModel):
     # TASK-1050 (W2a2 wire) — the agent the call runs for, and the context item(s) the
     # response becomes; both ride to guardrail's evaluation record. Absent ⇒ not sent.
     agent_slug: str | None = Field(default=None, max_length=200)
+    #: TASK-1150 AC-28 — which candidate of the gateway's chain this call is, and its tier (1 the
+    #: agent's own, 2 the tenant's default, 3 the platform's). Attribution only: nothing here
+    #: branches on them. With the retry loop's ``attempt`` they are what an attempt row needs.
+    candidate_kind: str | None = Field(default=None, max_length=32)
+    candidate_tier: int | None = Field(default=None, ge=1, le=3)
     response_items: list[RegionItemRef] | None = Field(default=None, max_length=64)
     # TASK-1078 — what the response becomes, as the gateway caller declares it: `extraction` is an
     # internal artifact (the fact ledger), whose outbound classifier warnings guardrail records

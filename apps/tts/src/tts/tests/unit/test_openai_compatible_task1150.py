@@ -571,3 +571,14 @@ class TestSpecAudioFormats:
         dumped["primary"]["model"]["audioFormats"] = ["flac"]
         with pytest.raises(ValueError):  # noqa: PT011 - pydantic ValidationError is a ValueError
             ResolvedTtsSpec.model_validate(dumped)
+
+
+class TestRetryVerdictTask1150:
+    """The router retries only what the adapter marks transient (TASK-1150 AC-22)."""
+
+    @pytest.mark.parametrize(("status", "transient"), [(503, True), (429, True), (408, True), (500, True), (400, False), (401, False), (422, False)])
+    def test_an_http_status_says_whether_it_is_worth_another_attempt(self, status: int, transient: bool) -> None:
+        assert oc.OpenAICompatibleSynthesisError.from_status(status).transient is transient
+
+    def test_the_message_carries_the_status_only(self) -> None:
+        assert str(oc.OpenAICompatibleSynthesisError.from_status(503)) == "openai-compatible HTTP 503"

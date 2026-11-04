@@ -249,7 +249,7 @@ const FEATURES: FeatureSpec[] = [
     key: TENANT_SELF_HOSTED_INFERENCE_ENABLED_KEY,
     label: 'Tenant self-hosted inference',
     description:
-      'Allows this tenant’s admins to add their own OpenAI-compatible endpoints for text, speech-to-text and text-to-speech, and to declare models on them. Those endpoints receive raw PHI with no pseudonymization, so a platform admin can withdraw the capability from one tenant, or platform-wide, without a release. Checked when a connection is saved, tested or given models. Turning it off does not stop connections already saved, and they can always be deleted. Ships ON.',
+      'Allows this tenant’s admins to add their own OpenAI-compatible endpoints for text, speech-to-text and text-to-speech, and to declare models on them. Those endpoints receive raw PHI with no pseudonymization, so a platform admin can withdraw the capability from one tenant, or platform-wide, without a release. Checked when a connection is saved, tested or given models, and on every request: turning it off also stops the connections already saved, so requests skip them and move to the next model in the chain. They can always be deleted. Ships ON.',
     default: true,
   },
 ];
