@@ -19,6 +19,14 @@ TASK-879 replaced the two factories with ONE (``from_spec``): a resolved candida
 the model, the mirror, the endpoint and the region as well as the credential, so a second
 factory would only have been a second place to get a tenant's engine wrong.
 
+TASK-1150 added a THIRD posture, ``TENANT_ENDPOINT`` (an OpenAI-compatible server the tenant runs
+and addresses). It is neither BYOK (a platform-env credential must never stand in) nor SELF_HOST
+(it has no weights), and its key may be a non-secret stand-in, so "is_configured is False without a
+key" is the wrong question for it. Default-deny is unchanged: every adapter still has to declare a
+posture, and section 3b below sweeps every ``TENANT_ENDPOINT`` adapter the same registry-driven way
+section 3 sweeps ``BYOK`` ones — the question it asks is "is this candidate TENANT-funded, keyed
+and addressed?", and the answer must be ``None`` for anything else.
+
 The four guarantees:
 
   1. No settings field anywhere can carry a TTS vendor credential from env.
@@ -180,8 +188,9 @@ def test_every_adapter_declares_a_credential_posture(name: str, cls: type):
     posture = getattr(cls, "credential_posture", None)
     assert isinstance(posture, CredentialPosture), (
         f"provider {name!r} ({cls.__name__}) declares no `credential_posture`. "
-        "Every adapter must state whether it needs a vendor credential (BYOK) or "
-        "is an operator-run engine (SELF_HOST). Declaring nothing is not 'probably "
+        "Every adapter must state whether it needs a vendor credential (BYOK), "
+        "is an operator-run engine (SELF_HOST) or serves a tenant's own endpoint "
+        "(TENANT_ENDPOINT). Declaring nothing is not 'probably "
         "fine' — it is how bedrock and vertex kept ambient credential chains in "
         "apps/text for years."
     )
@@ -229,6 +238,91 @@ def test_config_attr_map_covers_every_byok_adapter():
         f"BYOK adapter(s) {missing} have no entry in _CONFIG_ATTR, so the "
         "fail-closed tests above silently skip them."
     )
+
+
+# ---------------------------------------------------------------------------
+# 3b — TENANT_ENDPOINT adapters fail closed on everything but a tenant-funded, keyed, addressed row
+# ---------------------------------------------------------------------------
+
+
+_TENANT_ENDPOINT = [
+    (n, c)
+    for n, c in _ALL_PROVIDERS
+    if getattr(c, "credential_posture", None) == CredentialPosture.TENANT_ENDPOINT
+]
+_TENANT_ENDPOINT_IDS = [n for n, _ in _TENANT_ENDPOINT]
+
+
+def _tenant_endpoint_candidate(name: str, *, funding: str = "tenant", base_url: str | None):
+    return _candidate(
+        name,
+        slug=f"{name}-voices",
+        source_uri="some-model",
+        voice="af_heart",
+        base_url=base_url,
+        funding=funding,
+        connection_key=f"{name}:gpu",
+    )
+
+
+def test_at_least_one_tenant_endpoint_adapter_exists():
+    """Otherwise the sweep below is vacuous, which is the failure mode this file exists to stop."""
+    assert _TENANT_ENDPOINT_IDS, "no TENANT_ENDPOINT TTS adapter found"
+
+
+def test_the_three_postures_are_partitioned_with_no_adapter_in_two():
+    """BYOK is judged on a missing SECRET, TENANT_ENDPOINT on a missing ENDPOINT or tenant row.
+
+    An adapter cannot be both, and ``BYOK`` must never be quietly widened to cover a tenant server.
+    """
+    assert {n for n, _ in _BYOK}.isdisjoint(_TENANT_ENDPOINT_IDS)
+
+
+@pytest.mark.parametrize(("name", "cls"), _TENANT_ENDPOINT, ids=_TENANT_ENDPOINT_IDS)
+class TestTenantEndpointAdaptersFailClosed:
+    def test_a_keyless_entry_builds_nothing(self, name: str, cls: type):
+        cand = _tenant_endpoint_candidate(name, base_url="https://tts.example/v1")
+        assert _build_spec_engine(_bare_settings(), cand, {}) is None
+        assert _build_spec_engine(_bare_settings(), cand, {"api_key": ""}) is None
+        assert (
+            _build_spec_engine(_bare_settings(), cand, {"base_url": "https://tts.example/v1"})
+            is None
+        )
+
+    def test_a_platform_funded_row_builds_nothing(self, name: str, cls: type):
+        """SYSTEM cannot hold a tenant-endpoint provider (C-1): even a keyed, addressed row fails."""
+        cand = _tenant_endpoint_candidate(
+            name, funding="platform", base_url="https://tts.example/v1"
+        )
+        assert _build_spec_engine(_bare_settings(), cand, {"api_key": "k"}) is None
+
+    def test_a_row_that_names_no_endpoint_builds_nothing(self, name: str, cls: type):
+        """There is no default endpoint: a missing address is a refusal, never a vendor's URL."""
+        cand = _tenant_endpoint_candidate(name, base_url=None)
+        assert _build_spec_engine(_bare_settings(), cand, {"api_key": "k"}) is None
+
+    def test_a_keyed_addressed_tenant_row_builds_a_request_scoped_engine(
+        self, name: str, cls: type
+    ):
+        cand = _tenant_endpoint_candidate(name, base_url="https://tts.example/v1")
+        a = _build_spec_engine(_bare_settings(), cand, {"api_key": "tenant-key"})
+        b = _build_spec_engine(_bare_settings(), cand, {"api_key": "tenant-key"})
+        assert a is not None and a.is_configured is True
+        assert a is not b, "two builds returned one instance; a tenant's engine must not be shared"
+
+    def test_the_built_engine_does_not_print_its_credential(self, name: str, cls: type):
+        cand = _tenant_endpoint_candidate(name, base_url="https://tts.example/v1")
+        engine = _build_spec_engine(_bare_settings(), cand, {"api_key": "super-secret-value"})
+        assert engine is not None
+        assert "super-secret-value" not in repr(engine)
+
+    def test_it_is_not_registered_at_boot(self, name: str, cls: type):
+        """No weights and no warm-up: the router builds it per connection, never at startup."""
+        import inspect
+
+        import tts.main as main_mod
+
+        assert cls.__module__.rsplit(".", 1)[-1] not in inspect.getsource(main_mod)
 
 
 # ---------------------------------------------------------------------------

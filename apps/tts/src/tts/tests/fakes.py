@@ -162,6 +162,8 @@ def candidate(
     connection_id: str | None = None,
     connection_slug: str | None = None,
     connection_key: str | None = None,
+    audio_formats: list[str] | None = None,
+    tenant_id: str = SYSTEM_TENANT_ID,
 ) -> ResolvedTtsCandidate:
     """One resolved candidate, with everything the router reads."""
     from tts.spec import ResolvedTtsCandidate
@@ -189,9 +191,12 @@ def candidate(
             "checksum": None,
             "computeType": None,
             "provider": engine,
-            "tenantId": SYSTEM_TENANT_ID,
+            "tenantId": tenant_id,
             "artifacts": artifacts or {},
             "voices": [b.model_dump(by_alias=True) for b in bindings],
+            # TASK-1150 — OMIT-WHEN-ABSENT, like the wire: a model that declares nothing
+            # serialises with no `audioFormats` key at all.
+            **({"audioFormats": audio_formats} if audio_formats is not None else {}),
         },
         parameters={
             "voice": voice,

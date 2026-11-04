@@ -43,6 +43,18 @@ class CredentialPosture(StrEnum):
     #: Indic F5). No vendor credential is required, so there is nothing to fail
     #: closed on.
     SELF_HOST = "self_host"
+    #: An endpoint the TENANT runs and addresses (TASK-1150): an OpenAI-compatible server the
+    #: tenant admin registered as a connection. It is neither of the above. ``BYOK`` means a vendor
+    #: credential the platform's own env must never supply, and would fail closed on the wrong
+    #: question here — a tenant server that needs no auth still carries a non-secret stand-in key,
+    #: and what makes the candidate unservable is a missing ENDPOINT or a non-tenant row, not a
+    #: missing secret. ``SELF_HOST`` means weights loaded in this process, which this adapter has
+    #: none of (so residency, warm-up and boot registration must not see it).
+    #:
+    #: The default-deny stays: the adapter is built only from a resolved TENANT-funded candidate
+    #: (``from_spec`` returns ``None`` for anything else), it is never boot-registered, and the
+    #: router keys its cache and its circuit breaker by CONNECTION, never by engine name.
+    TENANT_ENDPOINT = "tenant_endpoint"
 
 
 class AudioFormat(StrEnum):

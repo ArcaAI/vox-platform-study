@@ -25,6 +25,7 @@ from tts.providers.base import (
     CredentialPosture,
     SynthesisRequest,
 )
+from tts.providers.tenant_egress import is_tenant_funded, region_is_a_dns_label
 
 logger = get_logger(__name__)
 
@@ -83,6 +84,12 @@ class AzureSpeechProvider:
             candidate.connection.region if candidate.connection else None
         )
         if not region:
+            return None
+        # TASK-1150 C-4 — the native SDK opens its own sockets, so an `httpx` egress transport
+        # cannot sit in front of it. What a TENANT row controls is this one string, which builds
+        # the host (`https://{region}.tts.speech.microsoft.com`): accept it only as a single DNS
+        # label, so it cannot be steered to another host, port, path or address.
+        if is_tenant_funded(candidate) and not region_is_a_dns_label(region):
             return None
         return cls(
             settings.azure.model_copy(update={"api_key": SecretStr(api_key), "region": region})
