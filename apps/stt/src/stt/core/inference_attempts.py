@@ -31,13 +31,12 @@ SERVICE = "stt"
 SPAN_NAME = "hope.inference.attempt"
 WINDOW_FAILURE_SPAN_NAME = "hope.inference.window_failure"
 _ERROR_CLASS_ATTRIBUTE = "hope.inference.error_class"
-_PROVIDER_ATTRIBUTE = "hope.inference.provider"
 _SPAN_ATTRIBUTES = (
     ("hope.inference.tier", "tier"),
     ("hope.inference.candidate_kind", "candidate_kind"),
     ("hope.inference.attempt", "attempt"),
     ("hope.inference.operation", "operation"),
-    (_PROVIDER_ATTRIBUTE, "provider"),
+    ("hope.inference.provider", "provider"),
     ("hope.inference.locality", "locality"),
     ("hope.inference.funding_tier", "funding_tier"),
     ("hope.inference.status", "status"),
@@ -82,7 +81,7 @@ def emit_window_failure(*, provider: str, error_class: str) -> None:
     """One failed streaming window: a span, never a row (A-3). A row per window swamps the table."""
     try:
         span = _tracer.start_span(WINDOW_FAILURE_SPAN_NAME)
-        span.set_attribute(_PROVIDER_ATTRIBUTE, provider)
+        span.set_attribute("hope.inference.provider", provider)
         span.set_attribute(_ERROR_CLASS_ATTRIBUTE, error_class)
         span.set_status(StatusCode.ERROR)
         span.end()

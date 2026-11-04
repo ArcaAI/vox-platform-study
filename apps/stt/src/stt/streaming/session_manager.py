@@ -51,6 +51,7 @@ from stt.core.metrics import (
 )
 from stt.models.served_engine import is_library_selected, served_engine_format
 from stt.models.whisper_kwargs import build_whisper_generate_kwargs
+from stt.pipeline.attempt_legs import leg_of
 from stt.pipeline.dto import AiModelConfig, AiModelFormat, DualCaptureConfig, EndpointConfig
 from stt.pipeline.language_modes import (
     LANGUAGE_MODE_SOURCES,
@@ -63,6 +64,7 @@ from stt.pipeline.language_modes import (
 )
 from stt.pipeline.spec import ResolvedSpecBundle, bundle_from_resolved, fallback_chain
 from stt.storage.blob_service import BlobService
+from stt.streaming.attempt_ledger import SessionAttemptLedger
 from stt.streaming.capacity_guard import CapacityGuard
 from stt.streaming.commit_policy import LocalAgreementPolicy, normalize_for_comparison
 from stt.streaming.denoise_selection import build_streaming_denoiser
@@ -99,7 +101,6 @@ from stt.streaming.schemas import (
 from stt.streaming.segment_outbox import SegmentOutbox, drain_segment_outbox
 from stt.streaming.semantic_endpointer import SemanticEndpointer
 from stt.streaming.session import StreamSession
-from stt.streaming.attempt_ledger import SessionAttemptLedger
 from stt.streaming.usage_segments import (
     EngineUsageAccumulator,
     EngineUsageCounters,
@@ -2542,10 +2543,8 @@ class SessionManager:
 
     def _attempt_leg(self, session_id: str, runtime_key: str | None) -> Any:
         """The leg of ``runtime_key`` for this session, or ``None`` when its spec holds no such key."""
-        from stt.transcription.attempt_legs import leg_of
-
         bundle = _spec_bundles_of(self).get(session_id)
-        if bundle is None or runtime_key is None:
+        if bundle is None or runtime_key not in bundle.pipeline_specs:
             return None
         return leg_of(bundle, runtime_key, self._provider_overrides.get(session_id))
 

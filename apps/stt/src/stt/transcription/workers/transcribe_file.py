@@ -30,6 +30,7 @@ from ...core.job_concurrency import get_job_gate, refresh_job_concurrency_limit
 from ...core.messaging.pubsub import TranscriptionEventPublisher
 from ...core.worker_loop import run_on_worker_loop
 from ...models.served_engine import served_engine_format
+from ...pipeline.attempt_legs import metered_transcribe
 from ...pipeline.dto import AiModelFormat, PipelineConfig
 from ...pipeline.language_modes import (
     LANGUAGE_MODE_SOURCES,
@@ -54,7 +55,6 @@ from ...postprocessing.critical_term_flags import (
     persisted_flags,
 )
 from ...storage.blob_service import get_blob_service
-from ..attempt_legs import metered_transcribe
 from ..batch_service import get_batch_service
 from .job_context import current_trace_carrier, job_context
 

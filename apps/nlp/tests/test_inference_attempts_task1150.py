@@ -256,3 +256,29 @@ class TestEmitter:
             with TestClient(get_app()):
                 start.assert_called_once()
             stop.assert_called_once()
+
+
+class TestARouteCalledDirectly:
+    async def test_a_positional_request_is_still_metered(
+        self, rows: list[InferenceAttempt]
+    ) -> None:
+        from types import SimpleNamespace
+
+        @inference_attempts.metered_route("classify.text")
+        async def route(request: Any) -> Any:
+            return SimpleNamespace(inference_ms=4, device="cpu")
+
+        await route(SimpleNamespace(text="x", model_name=MODEL, tenant_id=TENANT))
+        assert [row.operation for row in rows] == ["classify.text"]
+
+    async def test_a_request_it_cannot_read_still_runs_the_route(
+        self, rows: list[InferenceAttempt]
+    ) -> None:
+        from types import SimpleNamespace
+
+        @inference_attempts.metered_route("classify.text", chars=lambda r: len(r.missing))
+        async def route(request: Any) -> str:
+            return "served"
+
+        assert await route(request=SimpleNamespace(model_name=MODEL)) == "served"
+        assert rows == []

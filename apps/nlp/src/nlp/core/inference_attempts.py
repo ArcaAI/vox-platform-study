@@ -171,6 +171,23 @@ def text_chars(request: Any) -> int:
     return len(request.text)
 
 
+def _open_call(operation: str, chars: Callable[[Any], int], request: Any) -> ModelCall | None:
+    """The call's row, or ``None`` with no selected model: nothing would be asked of one."""
+    try:
+        model = (getattr(request, "model_name", None) or "").strip()
+        if not model:
+            return None
+        return ModelCall(
+            operation=operation,
+            tenant_id=getattr(request, "tenant_id", None),
+            model=model,
+            chars=chars(request),
+        )
+    except Exception as exc:  # noqa: BLE001 — a report on a call must never fail that call
+        logger.warning("nlp.inference_attempts.open_failed", error_type=type(exc).__name__)
+        return None
+
+
 def metered_route(
     operation: str, chars: Callable[[Any], int] = text_chars
 ) -> Callable[[Callable[..., Awaitable[Any]]], Callable[..., Awaitable[Any]]]:
@@ -179,16 +196,9 @@ def metered_route(
     def decorate(route: Callable[..., Awaitable[Any]]) -> Callable[..., Awaitable[Any]]:
         @functools.wraps(route)
         async def metered(*args: Any, **kwargs: Any) -> Any:
-            request = kwargs["request"]
-            model = (getattr(request, "model_name", None) or "").strip()
-            if not model:
+            call = _open_call(operation, chars, kwargs.get("request", args[0] if args else None))
+            if call is None:
                 return await route(*args, **kwargs)
-            call = ModelCall(
-                operation=operation,
-                tenant_id=getattr(request, "tenant_id", None),
-                model=model,
-                chars=chars(request),
-            )
             try:
                 response = await route(*args, **kwargs)
             except asyncio.CancelledError:

@@ -58,25 +58,30 @@ class AttemptMeter:
         tenant_id: str | None,
         request_id: str,
     ) -> None:
-        byok, connection_id = _credential_attribution(request)
-        funding = funding_label(byok)
-        connection = resolve_connection(request)
-        kind = request.candidate_kind
-        self._common: dict[str, Any] = {
-            "tenant_id": tenant_id or "",
-            "request_id": request_id,
-            "operation": operation,
-            "provider": provider,
-            "model": model,
-            "locality": locality,
-            "funding_tier": funding,
-            "deployment": _deployment(funding, locality),
-            "connection_id": connection_id,
-            "endpoint_host": endpoint_host(connection.base_url if connection else None),
-            "tier": request.candidate_tier or 1,
-            "candidate_kind": kind if kind in CANDIDATE_KINDS else "primary",
-            "request_chars": len(request.prompt) + len(request.system_prompt or ""),
-        }
+        #: What every row of this generation shares. ``None`` writes no rows at all.
+        self._common: dict[str, Any] | None = None
+        try:
+            byok, connection_id = _credential_attribution(request)
+            funding = funding_label(byok)
+            connection = resolve_connection(request)
+            kind = request.candidate_kind
+            self._common = {
+                "tenant_id": tenant_id or "",
+                "request_id": request_id,
+                "operation": operation,
+                "provider": provider,
+                "model": model,
+                "locality": locality,
+                "funding_tier": funding,
+                "deployment": _deployment(funding, locality),
+                "connection_id": connection_id,
+                "endpoint_host": endpoint_host(connection.base_url if connection else None),
+                "tier": request.candidate_tier or 1,
+                "candidate_kind": kind if kind in CANDIDATE_KINDS else "primary",
+                "request_chars": len(request.prompt) + len(request.system_prompt or ""),
+            }
+        except Exception as exc:  # noqa: BLE001 — a report on a call must never fail that call
+            logger.warning("text.inference_attempts.open_failed", error_type=type(exc).__name__)
         self._counts: ProviderByteCounts | None = None
         self._open = False
         self._reset(0)
@@ -128,6 +133,8 @@ class AttemptMeter:
 
     def refuse(self, error_class: str) -> None:
         """No call was made, and why: a row with no durations a caller could read as a call."""
+        if self._common is None:
+            return
         emit_attempt(
             started_at=datetime.now(UTC),
             attempt=0,
@@ -140,7 +147,7 @@ class AttemptMeter:
         self, status: str = _STATUS_OK, *, exc: BaseException | None = None, cause: str | None = None
     ) -> None:
         """Close the open attempt and write its row. A no-op when none is open."""
-        if not self._open:
+        if not self._open or self._common is None:
             return
         self._open = False
         try:

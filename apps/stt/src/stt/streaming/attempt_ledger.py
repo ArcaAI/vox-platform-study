@@ -17,8 +17,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from stt.core.inference_attempts import emit_attempt, emit_window_failure
+from stt.pipeline.attempt_legs import AttemptLeg, compute_fields
 from stt.streaming.usage_segments import EngineUsageCounters, segment_device
-from stt.transcription.attempt_legs import AttemptLeg, compute_fields
 
 OPERATION = "transcribe.stream"
 #: `SESSION_FINISHED_STATUSES` → attempt status. `closed` and `recovered` finished normally.

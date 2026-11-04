@@ -26,7 +26,6 @@ from stt.core.inference_attempts import emit_attempt, endpoint_host
 from stt.core.metering import DEVICE_CPU, DEVICE_CUDA, DEVICE_MPS
 from stt.pipeline.dto import AiModelFormat
 from stt.pipeline.spec import AsrSpecCore, ResolvedSpecBundle, fallback_chain
-from stt.transcription.batch_service import resolve_usage_attribution
 
 logger = structlog.get_logger(__name__)
 
@@ -76,6 +75,9 @@ def leg_of(
     bundle: ResolvedSpecBundle, runtime_key: str, overrides: dict[str, Any] | None
 ) -> AttemptLeg:
     """The leg of ``runtime_key``'s chain. Raises ``KeyError`` for a key the spec does not hold."""
+    # Here, not at the top: that module imports this package.
+    from stt.transcription.batch_service import resolve_usage_attribution
+
     core = _chain_of(bundle, runtime_key)
     slug = core.models.asr.slug
     asr_format = bundle.model_configs[slug].format

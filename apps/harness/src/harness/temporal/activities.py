@@ -49,8 +49,8 @@ from harness.core.provider_credentials import (
     resolve_embeddings_credential,
 )
 from harness.eval.config import JudgeProvider
-from harness.eval.judge.base import JudgeClient
 from harness.eval.judge.attempts import JudgeAttribution, attribute_judge
+from harness.eval.judge.base import JudgeClient
 from harness.eval.judge.providers import build_judge_client
 from harness.eval.reasoning import JudgeReasoning, resolve_judge_reasoning
 from harness.guards.phi import (

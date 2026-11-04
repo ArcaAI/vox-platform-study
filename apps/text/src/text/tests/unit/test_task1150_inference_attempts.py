@@ -13,10 +13,10 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from hope_obs.inference_attempt import InferenceAttempt
 from httpx import ASGITransport, AsyncClient
 from openai import APIConnectionError
 
-from hope_obs.inference_attempt import InferenceAttempt
 from text.core import inference_attempts
 from text.core.config import Settings
 from text.core.exceptions import EgressRefusedError
@@ -456,3 +456,24 @@ class TestSpan:
         assert span.attributes["hope.inference.status"] == "ok"
         assert all(key.startswith("hope.inference.") for key in span.attributes)
         assert SECRET not in str(dict(span.attributes))
+
+
+class TestAMeterItCannotBuild:
+    def test_a_request_it_cannot_read_writes_no_row_and_raises_nothing(
+        self, rows: list[InferenceAttempt]
+    ) -> None:
+        from text.services.attempt_meter import AttemptMeter
+
+        meter = AttemptMeter(
+            SimpleNamespace(),  # type: ignore[arg-type]
+            operation="generate",
+            provider=PROVIDER,
+            model="m",
+            locality="local",
+            tenant_id=TENANT,
+            request_id="r",
+        )
+        meter.begin(0)
+        meter.finish()
+        meter.refuse("CircuitOpenError")
+        assert rows == []

@@ -21,8 +21,8 @@ from pydantic import SecretStr
 
 from harness.core.llm_concurrency import call_with_timeout, get_llm_governor_config, limit_endpoint
 from harness.eval.config import JudgeConfig, JudgeProvider
-from harness.eval.judge.attempts import metered_judge_call
 from harness.eval.jsonio import extract_last_object
+from harness.eval.judge.attempts import metered_judge_call
 from harness.eval.judge.base import JudgeClient, JudgeConnectionError, Messages
 
 

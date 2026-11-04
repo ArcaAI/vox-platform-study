@@ -12,16 +12,16 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from hope_obs.inference_attempt import InferenceAttempt
-from tests.unit.test_transcribe_file_fallback_task567 import _harness, _make_result
 
 from stt.core import inference_attempts
 from stt.core.exceptions import CloudASRTranscriptionError
+from stt.pipeline.attempt_legs import AttemptLeg, compute_fields, leg_of
 from stt.pipeline.spec import bundle_from_resolved
 from stt.streaming.attempt_ledger import SessionAttemptLedger
 from stt.streaming.usage_segments import EngineUsageCounters
-from stt.transcription.attempt_legs import AttemptLeg, compute_fields, leg_of
 from stt.transcription.workers.transcribe_file import _transcribe_file_async
 from tests.helpers.resolved_spec import FALLBACK_KEY, PRIMARY_KEY, resolved_spec
+from tests.unit.test_transcribe_file_fallback_task567 import _harness, _make_result
 
 TENANT = "11111111-1111-1111-1111-111111111111"
 SECRET = "SECRET-PATIENT-MRN-0042"
