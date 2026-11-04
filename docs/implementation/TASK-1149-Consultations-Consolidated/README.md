@@ -115,6 +115,11 @@ Gate ② in L-LIST reported one failure, `harness-tts-internal.controller.test.t
 - Console Playwright `consultations.spec.ts`: updated by L-LIST but not run; its status labels were already stale.
 - Axe in a browser. Component tests use axe; the manual keyboard and zoom pass was not done.
 
+### Dev check after deploy (2026-11-04)
+Pipeline 1571 succeeded and `GET /health` reports `0.0.0-dev-2-3.ad940a3d`. On `admin.taphuynh.dev`, as a super admin on the Global working tenant, the one list and the timeline page render.
+
+**Open defect:** live updates do not connect there. The list shows "Live updates stopped" and the rows go stale. `GET admin/consultations/live/events` answers 404, and the gateway logs `reason: origin_tenant_binding_violation`, `origin: https://admin.taphuynh.dev`, `requestTenantId: 50000000-…`. The same route through the BFF, which sends no browser `Origin`, answers 200 `text/event-stream`. Global has no `TenantAllowedOrigin` rows. `OriginTenantBindingGuard` sees the ticket's restored tenant, while its own comment assumes a super admin arrives with an empty tenant on a SYSTEM-granted console origin. This merge changed neither the guard nor the ticket path. The e2e specs send no `Origin`, so they cannot catch it. The transcript stream was not tried but uses the same ticket path. Which tenants hold the origin's grant was not read.
+
 ### For owner review
 - At 1000 px tall the pinned header, totals and player take about 460 px, so the timeline gets the rest. The boards show a taller page. Moving the totals into Session info would give the room back.
 - Timeline rows use the existing `HistoryTimelineList`, so they show full dates rather than the board's time rail.
@@ -132,3 +137,4 @@ Gate ② in L-LIST reported one failure, `harness-tts-internal.controller.test.t
 | 2026-11-04 | Ticket written after the boards were consolidated and published. Owner direction recorded as OD-1 and OD-2 |
 | 2026-11-04 | Two lanes built and merged on `task-1149`. Session info panel finished. Gates and browser pass recorded |
 | 2026-11-04 | Owner approved merge and push. Merged into `dev-2.3` as `99d7d803a`, post-merge gate green, status Review |
+| 2026-11-04 | Deployed to dev by pipeline 1571. Screens confirmed; live stream defect recorded above |
