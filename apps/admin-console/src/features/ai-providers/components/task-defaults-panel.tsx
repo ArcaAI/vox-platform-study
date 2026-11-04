@@ -143,7 +143,7 @@ function TaskDefaultCard({
         </p>
       ) : null}
       <div>
-        <Button size="sm" onClick={submit} disabled={!picked || elect.isPending}>
+        <Button size="sm" onClick={submit} disabled={!picked || elect.isPending} aria-label={`Set default for ${task.label}`}>
           {elect.isPending ? <Spinner /> : null}
           Set default
         </Button>

@@ -97,7 +97,7 @@ describe('TaskDefaultsPanel — what it shows', () => {
 
     const text = await within(await screen.findByRole('group', { name: 'Text generation' })).findByText(/declare a model on one of your connections/i);
     expect(text).toBeDefined();
-    expect((within(card('Text generation')).getByRole('button', { name: 'Set default' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(card('Text generation')).getByRole('button', { name: /^Set default/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 
@@ -115,7 +115,7 @@ describe('TaskDefaultsPanel — electing a default', () => {
     renderWithProviders(<TaskDefaultsPanel tenantId={TENANT} />);
 
     const group = await choose();
-    fireEvent.click(within(group).getByRole('button', { name: 'Set default' }));
+    fireEvent.click(within(group).getByRole('button', { name: /^Set default/ }));
 
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     const [create, activate, elect] = routingCalls(calls);
@@ -147,7 +147,7 @@ describe('TaskDefaultsPanel — electing a default', () => {
     renderWithProviders(<TaskDefaultsPanel tenantId={TENANT} />);
 
     const group = await choose();
-    fireEvent.click(within(group).getByRole('button', { name: 'Set default' }));
+    fireEvent.click(within(group).getByRole('button', { name: /^Set default/ }));
 
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
     const posts = routingCalls(calls);
@@ -164,7 +164,7 @@ describe('TaskDefaultsPanel — when it cannot be done', () => {
 
     expect(await screen.findByText(/set by a platform administrator/i)).toBeDefined();
     expect(screen.queryByLabelText('Default model')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Set default' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Set default/ })).toBeNull();
   });
 
   it('reports a refused write as not saved, in the server’s words', async () => {
@@ -179,7 +179,7 @@ describe('TaskDefaultsPanel — when it cannot be done', () => {
     const select = (await within(group).findByLabelText('Default model')) as HTMLSelectElement;
     await waitFor(() => expect(select.options.length).toBeGreaterThan(1));
     fireEvent.change(select, { target: { value: `${LAB.id}|mdl-qwen` } });
-    fireEvent.click(within(group).getByRole('button', { name: 'Set default' }));
+    fireEvent.click(within(group).getByRole('button', { name: /^Set default/ }));
 
     const alert = await within(group).findByRole('alert');
     expect(alert.textContent).toMatch(/Nothing was saved/);
@@ -198,7 +198,7 @@ describe('TaskDefaultsPanel — when it cannot be done', () => {
     const select = (await within(group).findByLabelText('Default model')) as HTMLSelectElement;
     await waitFor(() => expect(select.options.length).toBeGreaterThan(1));
     fireEvent.change(select, { target: { value: `${LAB.id}|mdl-qwen` } });
-    fireEvent.click(within(group).getByRole('button', { name: 'Set default' }));
+    fireEvent.click(within(group).getByRole('button', { name: /^Set default/ }));
 
     const alert = await within(group).findByRole('alert');
     expect(alert.textContent).toMatch(/created but not activated/i);
