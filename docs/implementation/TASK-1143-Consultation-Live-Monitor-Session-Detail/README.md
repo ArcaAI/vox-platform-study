@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress |
+| Status | Review |
 | Type | feature |
 | Tier | Major. Risk flags: tenancy and authz, PHI, public API routes, config tier |
 | Branch | `task-1143`, off `dev-2.3`; merge target confirmed with the owner before merging |
@@ -171,7 +171,13 @@ Approved 2026-11-04 by the owner, in chat, with lanes or subsessions as needed: 
 
 ## Implementation Summary
 
-Status: built and verified on `task-1143`. Not merged: awaiting the owner's merge target.
+Status: merged into `dev-2.3` as `00d9dc3fc`, target confirmed by the owner on 2026-11-04. Awaiting the owner's closure; the NOT RUN items below still stand.
+
+Post-merge stage ③, `pnpm turbo run build lint typecheck test --filter=...[HEAD^1]`, from the primary checkout:
+
+- Run 1 at `00d9dc3fc`: 42 of 43 tasks passed. `@arcaai/applications#test` failed on one test of 23547: `audit-correlation.test.ts`, `TenantService.updateTenantConfigs`, "Test timed out in 30000ms", with load averages near 50. The merge changes nothing under `tenant/`, and the file then passed 3 of 3 runs alone in about 3 s.
+- Run 2: `@arcaai/applications` 1798 files passed, 1 skipped; 23543 tests passed, 4 skipped. 30 of 30 tasks passed. Commits for TASK-1142 and TASK-1138 landed on `dev-2.3` during this run, so `HEAD^1` moved and the filter covered 13 fewer tasks. Those 13 passed in run 1.
+- Not re-run after the merge: integration, e2e and artifact checks. The merged tree was identical to `task-1143`, whose only later commit is this README, so the evidence below carries over.
 
 ### What shipped
 - **Live monitor:** `/consultations?view=live`. Active sessions in three groups, real-time feed, pause, reconnect from `seq`, silent-session and failed-workflow attention, role-gated tab.
@@ -221,3 +227,4 @@ Opening Timeline reads `recording`, which writes one audit row without Play bein
 |---|---|
 | 2026-11-04 | Ticket drafted from the approved direction on the design boards |
 | 2026-11-04 | Plan approved. Five lanes built. Three independent reviews, then two fix lanes. Browser pass on a real gateway found the recording writer defect, the dead review route and a playback resume bug; all handled |
+| 2026-11-04 | Owner confirmed the target. Merged into `dev-2.3` as `00d9dc3fc`; post-merge gates passed, one timeout under load re-run. Status Review |
