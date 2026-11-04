@@ -68,8 +68,9 @@ export interface RedisChannelSseOptions {
   heartbeatFrames?: () => Promise<string[]>;
   /**
    * End the stream with `setupErrorPayload` when the channel subscription completes (opt-in), since
-   * nothing can arrive after that. `subscribeToChannel` answers with a completed subscription while
-   * Redis is disconnected. Otherwise the stream stays open on heartbeats alone.
+   * nothing can arrive after that. A channel completes when the gateway shuts down or has no Redis
+   * configured, not during a Redis outage, which a subscription survives. Otherwise the stream stays
+   * open on heartbeats alone.
    */
   endOnChannelComplete?: boolean;
   /** Serialized payload emitted (then completed) when setup fails. */

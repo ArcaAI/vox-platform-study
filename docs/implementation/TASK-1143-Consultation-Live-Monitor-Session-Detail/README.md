@@ -214,7 +214,7 @@ Opening Timeline reads `recording`, which writes one audit row without Play bein
 
 ### Follow-ups
 1. Consultation review screen has no API route, and nothing links to it. Needs a new audited route, or the client re-pointed at provenance and transcript.
-2. `redisSubscriber.service.ts:85` stops retrying after about 1.2 s with no re-init: a longer Redis outage leaves that process unable to subscribe until restart, which affects these streams.
+2. `redisSubscriber.service.ts:85` stops retrying after about 1.2 s with no re-init: a longer Redis outage leaves that process unable to subscribe until restart, which affects these streams. Fixed by TASK-1145.
 3. Patient names on the monitor (`patientDisplay`, TASK-1104), then AC-8.
 4. Pre-existing `consultation_history_read` still fires webhooks; per-consultation stream drops lowered `seq`; a superseding RUNNING run sends no frame.
 5. `TranscriptionJob` has no `updatedBy` column; a tracked update would fail.
