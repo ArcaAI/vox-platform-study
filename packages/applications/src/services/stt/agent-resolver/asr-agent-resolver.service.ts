@@ -8,10 +8,10 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { AgentTask } from '@arcaai/domains';
+import { AgentTask, CaptureMode, TenantFrontendConfigRepository } from '@arcaai/domains';
 import { ArgumentInvalidException, QuotaExceededException } from '@arcaai/exceptions';
-import type { AsrSessionWarning, ResolvedAgent, ResolvedAgentModel, ResolvedAsrSpec } from '@arcaai/types';
-import { STT_DIARIZATION_DEFAULT_EMBEDDING_MODEL_SETTING_KEY } from '@arcaai/types';
+import type { AsrSessionWarning, AsrSpecCapture, ResolvedAgent, ResolvedAgentModel, ResolvedAsrSpec } from '@arcaai/types';
+import { STT_DIARIZATION_DEFAULT_EMBEDDING_MODEL_SETTING_KEY, STT_RECORDING_DEFAULT_CAPTURE_MODE_SETTING_KEY } from '@arcaai/types';
 import { AgentResolverService, ConnectionIdentityLookup, failedBindingKey, providerOverrideKey } from '../../agent/agent-resolver.service';
 import { resolveTaskDefaultModels } from '../../agent/inference-chain';
 import type { TaskDefaultKind, TaskDefaultModel } from '../../agent/inference-chain';
@@ -35,6 +35,7 @@ import type {
   IProviderConnectionService as IProviderConnectionServicePort,
   ProviderFunding,
 } from '../../ai-provider-connection/IProviderConnectionService';
+import { captureModeToDualCapture } from '../../tenant-frontend-config/capture-mode.translation';
 import type { SttProviderOverrides } from '../stt-provider-overrides';
 import { normalizeLanguageMode } from '../../../common/language';
 import {
@@ -211,6 +212,9 @@ export class AsrAgentResolverService {
     // TASK-1150 — tiers 2 and 3. Optional and TRAILING for the same arity reason; unwired, the chain
     // stops at the agent's own fallback.
     @Optional() @Inject(IAiRoutingPolicyService) private readonly routing?: Pick<IAiRoutingPolicyServicePort, 'resolveDefault'>,
+    // TASK-1151 — the tenant half of the capture decision. Optional and TRAILING for the same arity
+    // reason; unwired, the spec carries no capture and `apps/stt` stores no audio.
+    @Optional() private readonly frontendConfigs?: TenantFrontendConfigRepository,
   ) {}
 
   /**
@@ -276,6 +280,7 @@ export class AsrAgentResolverService {
     }
     const { providerOverrides, fundingTier, connections, skipFallbackSlugs, taskDefaults } = resolvedCredentials;
     const retry = await readInferenceRetryPolicy(this.effectiveSettings, tenantId, this.logger);
+    const capture = await this.resolveCapture(tenantId);
 
     let spec: ResolvedAsrSpec;
     try {
@@ -288,6 +293,7 @@ export class AsrAgentResolverService {
         autoSwitch,
         retry,
         defaultEmbeddingModel,
+        ...(capture ? { capture } : {}),
         onWarning: (warning) => warnings.push(warning),
         // TASK-934 — a decode profile the row declared but this gateway cannot act on
         // (unknown key, wrong type, out of range) is DROPPED, because tuning is
@@ -330,6 +336,35 @@ export class AsrAgentResolverService {
       ...(consultation ? { consultationLanguageMode: consultation.spokenLanguageMode } : {}),
       ...(warnings.length > 0 ? { warnings } : {}),
     };
+  }
+
+  /**
+   * TASK-1151 — the audio this session stores: the tenant's `captureMode`, else the platform default
+   * (null `captureMode` and no row are both "no opinion"; `NONE` is an opinion and wins).
+   *
+   * `findAll`, not `findByTenant`: that one answers `null` on ANY error, which would read a failed
+   * query as "no opinion" and start capturing for a tenant that chose `NONE`. A setting that cannot be
+   * read turns capture off and never fails the session (OD-4): transcription is the clinical record,
+   * and PHI is not stored without a known setting.
+   */
+  private async resolveCapture(tenantId: string): Promise<AsrSpecCapture | undefined> {
+    if (!this.frontendConfigs || !this.effectiveSettings) return undefined;
+    try {
+      const [config] = await this.frontendConfigs.findAll({ filters: { tenantId } });
+      const mode =
+        config?.captureMode ?? (await this.effectiveSettings.resolveEffective(STT_RECORDING_DEFAULT_CAPTURE_MODE_SETTING_KEY, { tenantId })).value;
+      const flags = captureModeToDualCapture(mode as CaptureMode);
+      if (!flags) throw new Error('the capture mode is not one of the known values');
+      return { raw: flags.captureRaw, processed: flags.captureProcessed };
+    } catch (error) {
+      this.logger.warn({
+        message: 'ASR session runs without capture because its capture setting could not be read',
+        code: 'CAPTURE_SETTING_UNREADABLE',
+        tenantId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return { raw: false, processed: false };
+    }
   }
 
   /**

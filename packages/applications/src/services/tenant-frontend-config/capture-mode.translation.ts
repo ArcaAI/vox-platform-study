@@ -5,14 +5,13 @@ import { CaptureMode } from '@arcaai/domains';
  *
  * The single, table-driven mapping from the tenant-scoped `CaptureMode` enum
  * onto the two capture surfaces that already exist:
- *   - BACKEND (per-pipeline YAML): `preprocessing.dual_capture.capture_raw` +
- *     `postprocessing.dual_capture.capture_processed`.
+ *   - BACKEND (streaming): `ResolvedAsrSpec.capture`, resolved per session by
+ *     `AsrAgentResolverService`.
  *   - LOCAL (frontend): the `captureRawAudio` boolean.
  *
  * `null`/`undefined` (no tenant override) maps to `null` everywhere so callers
- * keep today's per-surface behaviour (back-compat, R-6): the local path falls
- * back to the legacy `captureRawAudio` column; the backend booleans stay the
- * per-pipeline source of truth.
+ * apply their own fallback: the local path falls back to the legacy
+ * `captureRawAudio` column; the backend falls back to the platform default.
  */
 export interface DualCaptureFlags {
   captureRaw: boolean;

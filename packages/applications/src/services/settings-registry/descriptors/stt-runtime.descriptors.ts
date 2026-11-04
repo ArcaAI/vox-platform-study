@@ -60,7 +60,7 @@
 //    deployed and served `null` forever — `resolveKey` catches the "no resolver"
 //    throw and degrades to `env-fallback`. That is assessment RC-5, now closed.)
 
-import { STT_DIARIZATION_DEFAULT_EMBEDDING_MODEL_SETTING_KEY } from '@arcaai/types';
+import { STT_DIARIZATION_DEFAULT_EMBEDDING_MODEL_SETTING_KEY, STT_RECORDING_DEFAULT_CAPTURE_MODE_SETTING_KEY } from '@arcaai/types';
 import { SettingDescriptor } from '../registry.types';
 
 /**
@@ -659,9 +659,40 @@ export const STT_DIARIZATION_DEFAULT_EMBEDDING_MODEL_SETTING: SettingDescriptor 
   },
 };
 
+const CAPTURE_MODES: readonly unknown[] = ['RAW_AND_PROCESSED', 'RAW_ONLY', 'PROCESSED_ONLY', 'NONE'];
+
 /**
- * Everything this file declares: the pull-route knobs, plus the one gateway-read key above.
+ * TASK-1151 (OD-1) — the capture mode of a tenant with no opinion. `maxScope: 'system'` because the
+ * tenant half already has a home, `TenantFrontendConfig.captureMode`; a tenant row here would be a
+ * second control over one value. Read by the gateway, so it declares no `consumedBy`.
+ */
+export const STT_RECORDING_DEFAULT_CAPTURE_MODE_SETTING: SettingDescriptor = {
+  key: STT_RECORDING_DEFAULT_CAPTURE_MODE_SETTING_KEY,
+  tier: 'global-kv',
+  dataType: 'string',
+  sensitivity: 'internal',
+  maxScope: 'system',
+  editableBy: 'GlobalSetting',
+  failMode: 'open-to-default',
+  default: 'RAW_AND_PROCESSED',
+  category: 'STT Audio',
+  label: 'Default consultation recording capture',
+  description:
+    'Which audio a streaming session stores and registers as the consultation recording, for a tenant whose own capture mode is ' +
+    'unset: RAW_AND_PROCESSED, RAW_ONLY, PROCESSED_ONLY or NONE. A tenant that set its capture mode is never affected, NONE included. ' +
+    'The audio is PHI, and a change applies to the next session; audio already stored is not touched.',
+  validate: (value: unknown) => {
+    if (!CAPTURE_MODES.includes(value)) return 'must be one of RAW_AND_PROCESSED, RAW_ONLY, PROCESSED_ONLY, NONE';
+  },
+};
+
+/**
+ * Everything this file declares: the pull-route knobs, plus the two gateway-read keys above.
  * `registry.ts` assembles THIS list; the pull-route governance asserts on
  * {@link STT_RUNTIME_PULL_SETTINGS}.
  */
-export const STT_RUNTIME_SETTINGS: SettingDescriptor[] = [...STT_RUNTIME_PULL_SETTINGS, STT_DIARIZATION_DEFAULT_EMBEDDING_MODEL_SETTING];
+export const STT_RUNTIME_SETTINGS: SettingDescriptor[] = [
+  ...STT_RUNTIME_PULL_SETTINGS,
+  STT_DIARIZATION_DEFAULT_EMBEDDING_MODEL_SETTING,
+  STT_RECORDING_DEFAULT_CAPTURE_MODE_SETTING,
+];
