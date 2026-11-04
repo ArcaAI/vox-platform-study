@@ -120,6 +120,7 @@ async def create_speech(body: SpeechRequest, request: Request) -> Response:
         speed=body.speed,
         provider_overrides=body.provider_overrides,
         timing=timing,
+        live=body.stream_format is not None,
     )
 
     # Prime the generator so provider-availability errors become an HTTP status

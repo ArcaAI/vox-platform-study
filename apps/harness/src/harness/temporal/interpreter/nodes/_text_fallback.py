@@ -36,6 +36,7 @@ __all__ = [
     "candidate_as_resolved_agent",
     "chain_budget_allows",
     "chain_candidates",
+    "declared_primary",
     "read_text_fallback",
     "read_text_primary",
     "retry_config_wire",
@@ -108,6 +109,10 @@ class TextFallbackBlock(BaseModel):
     #: failure, so a threshold would have no reader. It stays on the ASR block, whose session
     #: manager does count across calls.
     chain: list[TextFallbackCandidate] = Field(default_factory=list)
+    #: TASK-1150 — the primary the gateway resolved, for the lanes that receive only the snapshotted
+    #: provider and model (`generate`, `execute_note_plan`). Absent on an older gateway: they then
+    #: resolve by name and let text decide locality, as they always did.
+    primary: TextFallbackCandidate | None = None
     #: TASK-1150 — the `inference.retry.*` settings the gateway read for this tenant, raw. Absent on
     #: an older gateway: each call then keeps apps/text's own default.
     retry: dict[str, Any] | None = None
@@ -171,13 +176,28 @@ def read_text_fallback(raw: Any) -> TextFallbackBlock:
             candidates.append(TextFallbackCandidate.model_validate(entry))
         except ValueError:
             continue
-    governance = {k: v for k, v in block.items() if k != "chain"}
+    governance = {k: v for k, v in block.items() if k not in ("chain", "primary")}
     try:
         parsed = TextFallbackBlock.model_validate(governance)
     except ValueError:
         parsed = TextFallbackBlock()
     parsed.chain = candidates
+    parsed.primary = read_text_primary({"textPrimary": block.get("primary")})
     return parsed
+
+
+def declared_primary(
+    block: TextFallbackBlock | None, provider: str | None, model: str | None
+) -> TextFallbackCandidate | None:
+    """The block's primary when it names exactly this call, else ``None``.
+
+    The snapshot can differ from the agent's own model (the policy overlay chose another), and that
+    call must not spend the agent's account.
+    """
+    primary = block.primary if block is not None else None
+    if primary is None or wire_provider(primary.provider) != provider or primary.model != model:
+        return None
+    return primary
 
 
 def read_text_primary(raw: Any) -> TextFallbackCandidate | None:

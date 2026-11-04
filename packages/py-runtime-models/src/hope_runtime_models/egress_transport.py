@@ -24,6 +24,8 @@ TWO FLAVOURS.
   - A REDIRECT IS REFUSED HERE, as :class:`EgressBlocked`, whatever the client was told. A client
     can be told to follow per request (both vendor SDKs have that option), so this answer must
     not depend on how the client was built.
+  - NO TRACE CONTEXT LEAVES. OpenTelemetry wraps ``httpx.AsyncHTTPTransport`` itself, so it adds
+    ``traceparent`` below anything a client stacks; the only place to stop it is the dial.
 
 IMPORT COST. This package is dependency-free by design and imported by every Python service, so
 this module imports NEITHER library. Each is imported when a transport for it is first asked for,
@@ -33,6 +35,7 @@ which also keeps harness's ``httpx2`` (an optional extra) out of a base install.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import importlib
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Callable, Sequence
@@ -69,6 +72,19 @@ BlockedHook = Callable[[EgressDecision], None]
 
 class ResponseTooLarge(Exception):
     """A server sent more than ``max_response_bytes``; the stream was abandoned."""
+
+
+def _no_http_tracing() -> contextlib.AbstractContextManager[Any]:
+    """A context where the httpx instrumentation neither injects a header nor opens a span.
+
+    The package declares no OpenTelemetry dependency: where the library is absent, so is the
+    instrumentation this suppresses.
+    """
+    try:
+        from opentelemetry.instrumentation.utils import suppress_http_instrumentation
+    except ImportError:
+        return contextlib.nullcontext()
+    return suppress_http_instrumentation()
 
 
 def _library(family: str) -> Any:
@@ -248,7 +264,8 @@ def _guarded_class(family: str) -> Any:
             last = len(decision.pinned) - 1
             for index, address in enumerate(decision.pinned):
                 try:
-                    return await pool.handle_async_request(_pin(lib, request, address))
+                    with _no_http_tracing():
+                        return await pool.handle_async_request(_pin(lib, request, address))
                 except lib.ConnectError:
                     if index == last:
                         raise

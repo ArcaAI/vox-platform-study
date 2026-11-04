@@ -44,6 +44,7 @@ from harness.core.provider_credentials import (
     ProviderCredential,
     apply_embeddings_credential,
     apply_vector_credential,
+    assert_vector_egress,
     connection_provider_for_judge,
     require_embeddings_model,
     resolve_embeddings_credential,
@@ -51,7 +52,7 @@ from harness.core.provider_credentials import (
 from harness.eval.config import JudgeProvider
 from harness.eval.judge.attempts import JudgeAttribution, attribute_judge
 from harness.eval.judge.base import JudgeClient
-from harness.eval.judge.providers import build_judge_client
+from harness.eval.judge.providers import TenantJudgeRow, build_judge_client
 from harness.eval.reasoning import JudgeReasoning, resolve_judge_reasoning
 from harness.guards.phi import (
     PhiEgressBlocked,
@@ -156,6 +157,7 @@ from harness.temporal.interpreter.nodes._text_fallback import (
     ActivityBudget,
     TextFallbackCandidate,
     chain_budget_allows,
+    declared_primary,
     chain_candidates,
     read_text_fallback,
     read_text_primary,
@@ -840,6 +842,15 @@ def _build_runtime_judge(
 
     if updates:
         config = config.model_copy(update=updates)
+    # TASK-1150 — a tenant's row reaches its endpoint guarded and with no platform identity.
+    if credential is not None and credential.funding == "tenant":
+        return build_judge_client(
+            config,
+            tenant_row=TenantJudgeRow(
+                guarded=bool(credential.api_key and credential.base_url),
+                allowed_private_hosts=credential.allowed_private_hosts,
+            ),
+        )
     return build_judge_client(config)
 
 
@@ -1830,8 +1841,17 @@ async def generate(payload: GenerateInput) -> TextGenerationResult:
     # its `provider_locality` stamp. The snapshotted primary is resolved by provider NAME (the
     # policy overlay) and carries none, so it sends no stamp and `apps/text` decides (fail-closed
     # cloud, engine-served ⇒ local).
+    #
+    # TASK-1150 — when the block declares the primary and it names this call, the primary is no
+    # longer anonymous: its own funding, locality and connection apply.
+    primary_candidate = declared_primary(fallback_block, payload.provider, payload.model)
     attempts: list[tuple[str | None, str | None, str | None, str | None]] = [
-        (payload.provider, payload.model, None, None)
+        (
+            payload.provider,
+            payload.model,
+            primary_candidate.funding_tier if primary_candidate else None,
+            primary_candidate.deployment_kind if primary_candidate else None,
+        )
     ]
     attempts.extend(
         (
@@ -1842,9 +1862,9 @@ async def generate(payload: GenerateInput) -> TextGenerationResult:
         )
         for candidate in chain_candidates(fallback_block)
     )
-    # TASK-1150 — per index, parallel to `attempts`: what each fallback adds to the call. `None` for
-    # the snapshotted primary, which `TextClient` resolves by provider name as it always did.
-    attempt_candidates = [None, *chain_candidates(fallback_block)]
+    # TASK-1150 — per index, parallel to `attempts`: what each candidate adds to the call. `None` for
+    # a primary the block does not declare, which `TextClient` resolves by provider name.
+    attempt_candidates = [primary_candidate, *chain_candidates(fallback_block)]
     retry_config = retry_config_wire(fallback_block)
     walk_started = monotonic()
     # The whole walk shares ONE activity budget: a candidate started too late times the activity
@@ -2248,11 +2268,20 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
     budget = ActivityBudget.for_activity(settings.text_timeout_s)
     # The plan's own model first, then the run's fallback candidates that serve THAT model —
     # the plan was budgeted against it, so another model is never switched to.
+    fallback_block = read_text_fallback({"textFallback": payload.text_fallback})
+    primary_candidate = declared_primary(fallback_block, provider, model)
     attempts = plan_attempts(
         plan,
-        PlanAttempt(provider=provider, model=model),
-        chain_candidates(read_text_fallback({"textFallback": payload.text_fallback})),
+        PlanAttempt(
+            provider=provider,
+            model=model,
+            funding_tier=primary_candidate.funding_tier if primary_candidate else None,
+            deployment_kind=primary_candidate.deployment_kind if primary_candidate else None,
+            provider_override=primary_candidate.provider_override if primary_candidate else None,
+        ),
+        chain_candidates(fallback_block),
     )
+    retry_config = retry_config_wire(fallback_block)
 
     reasoning = await effective_reasoning(hp.get("reasoning"))
     # TASK-1078 — a superseding run (regenerate / re-finalise) samples at no less than the platform
@@ -2295,6 +2324,7 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
             # A same-model candidate on another account carries its own credential; the plan's
             # own attempt carries none (`TextClient` then resolves by provider name, as before).
             provider_override=attempt.provider_override,
+            retry_config=retry_config,
             # A posture the assembled hyperparameters carry; absent ⇒ the platform default
             # (TASK-1069: reasoning OFF unless the platform raised it).
             reasoning=reasoning,
@@ -2328,7 +2358,14 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
                 plan,
                 system=plan.system,
                 user_prefix=prefix,
-                generate=walk_attempts(attempts, _generate, allows_another=budget.allows_another),
+                generate=walk_attempts(
+                    attempts,
+                    _generate,
+                    allows_another=budget.allows_another,
+                    chain_allows=lambda started: chain_budget_allows(
+                        fallback_block, started_at=started
+                    ),
+                ),
                 preserved_sections=envelope.preserved_sections,
                 allow_repair=budget.allows_another,
                 remaining_seconds=lambda: budget.remaining_seconds,
@@ -2514,6 +2551,21 @@ async def retrieve_context(payload: RetrieveContextInput) -> RetrievedContext:
     # D-1c — the embeddings MODEL has no code default, so "no tier supplied one"
     # is a real state and it must degrade exactly like an unusable credential
     # does above, not escape as an activity failure and retry-storm.
+    # TASK-1150 — a tenant's own cluster URL is judged now, not only when it was saved.
+    try:
+        await assert_vector_egress(qdrant_credential)
+    except CredentialUnavailable as exc:
+        activity.logger.warning("harness.retrieval.vector_egress_refused", extra={"cause": str(exc)})
+        batch.record(
+            step_type=STEP_RETRIEVAL,
+            name="retrieve_context",
+            status=STATUS_ERROR,
+            started=started,
+            stats={"enabled": True, "chunk_count": 0},
+            error_code="vector_egress_refused",
+        )
+        await batch.flush()
+        return RetrievedContext(degraded=True)
     try:
         retriever = _hybrid_retriever(settings, qdrant_credential, embeddings_credential)
     except CredentialUnavailable as exc:

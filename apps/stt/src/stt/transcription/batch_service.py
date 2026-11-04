@@ -51,7 +51,7 @@ from ..core.metrics import (
 from ..models.azure_speech_loader import normalize_language_for_azure
 from ..models.base_loader import LoadedModel
 from ..models.cache import get_model_cache
-from ..models.cloud_asr import resolve_override_key
+from ..models.cloud_asr import resolve_override_key, with_inference_retry
 from ..models.served_engine import is_library_selected, served_engine_format
 from ..models.whisper_kwargs import build_whisper_generate_kwargs
 from ..pipeline.dto import (
@@ -2273,8 +2273,11 @@ class BatchTranscriptionService:
         duration = len(samples) / float(sample_rate)
         use_sync = isinstance(window, (int, float)) and window > 0 and duration <= window
         if use_sync:
-            result = await sarvam_asr.sarvam_recognize_utterance(
-                model.model, samples, sample_rate, language
+            result = await with_inference_retry(
+                lambda: sarvam_asr.sarvam_recognize_utterance(
+                    model.model, samples, sample_rate, language
+                ),
+                getattr(config, "retry_batch", None),
             )
         else:
             result = await sarvam_batch.sarvam_batch_transcribe(
@@ -2330,7 +2333,10 @@ class BatchTranscriptionService:
         from ..streaming.openai_asr import openai_recognize_utterance
 
         language = getattr(config, "language", None)
-        result = await openai_recognize_utterance(model.model, samples, sample_rate, language)
+        result = await with_inference_retry(
+            lambda: openai_recognize_utterance(model.model, samples, sample_rate, language),
+            getattr(config, "retry_batch", None),
+        )
         if progress_callback:
             progress_callback(1.0)
         return RawTranscription(
@@ -2390,6 +2396,7 @@ class BatchTranscriptionService:
             request_id=None,
             # An unfilled CHANGE_ME is no token at all (hope_env.placeholders).
             service_token=real_secret(get_settings().internal_access_token),
+            retry=getattr(config, "retry_batch", None),
         )
         if progress_callback:
             progress_callback(1.0)

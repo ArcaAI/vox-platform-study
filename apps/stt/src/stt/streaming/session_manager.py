@@ -49,6 +49,7 @@ from stt.core.metrics import (
     streaming_session_finished,
     streaming_session_started,
 )
+from stt.models.cloud_asr import with_inference_retry
 from stt.models.served_engine import is_library_selected, served_engine_format
 from stt.models.whisper_kwargs import build_whisper_generate_kwargs
 from stt.pipeline.attempt_legs import leg_of
@@ -3972,6 +3973,7 @@ class SessionManager:
         config = loaded_model.model
         language = getattr(inference_config, "language", None)
         code_switching = getattr(inference_config, "code_switching", False)
+        retry = getattr(inference_config, "retry_live", None)
 
         async def run_sarvam_inference(
             samples: np.ndarray,
@@ -3979,8 +3981,11 @@ class SessionManager:
             *,
             prompt: str | None = None,  # noqa: ARG001 — not used by Sarvam REST
         ) -> dict[str, Any]:
-            return await sarvam_recognize_utterance(
-                config, samples, sample_rate, language, code_switching=code_switching
+            return await with_inference_retry(
+                lambda: sarvam_recognize_utterance(
+                    config, samples, sample_rate, language, code_switching=code_switching
+                ),
+                retry,
             )
 
         return run_sarvam_inference
@@ -4000,6 +4005,7 @@ class SessionManager:
 
         config = loaded_model.model
         language = getattr(inference_config, "language", None)
+        retry = getattr(inference_config, "retry_live", None)
 
         async def run_openai_inference(
             samples: np.ndarray,
@@ -4007,7 +4013,9 @@ class SessionManager:
             *,
             prompt: str | None = None,  # noqa: ARG001 — not used by OpenAI REST
         ) -> dict[str, Any]:
-            return await openai_recognize_utterance(config, samples, sample_rate, language)
+            return await with_inference_retry(
+                lambda: openai_recognize_utterance(config, samples, sample_rate, language), retry
+            )
 
         return run_openai_inference
 
@@ -4053,6 +4061,7 @@ class SessionManager:
         # `vllm` side), never a credential to present (hope_env.placeholders).
         service_token = real_secret(get_settings().internal_access_token)
         default_window = getattr(inference_config, "max_decode_window_sec", None)
+        retry = getattr(inference_config, "retry_live", None)
 
         async def run_vllm_inference(
             samples: np.ndarray,
@@ -4071,6 +4080,7 @@ class SessionManager:
                 tenant_id=session_tenant,
                 request_id=None,
                 service_token=service_token,
+                retry=retry,
             )
 
         # The missing `prompt` parameter is deliberate (see above): tell the inference

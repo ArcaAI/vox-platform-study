@@ -50,14 +50,19 @@ from stt.models.cloud_asr import (
     wav_bytes_from_samples,
 )
 from stt.models.openai_compatible_loader import OpenAICompatibleAsrConfig
-from stt.streaming.vllm_asr import _first_leaf, _retry_after_s, _slot, split_windows
+from stt.streaming.vllm_asr import (
+    _DEFAULT_RETRY_AFTER_S,
+    _first_leaf,
+    _retry_after_s,
+    _slot,
+    split_windows,
+)
 
 logger = structlog.get_logger(__name__)
 
 PROVIDER = "openai-compatible"
-#: Retries after the first attempt on a 429 (server saturated) or 503 (not ready).
+#: Retries after the first attempt on a timeout, a 429 (saturated) or a 5xx (unwell, not ready).
 _MAX_RETRIES = 2
-_RETRYABLE_STATUSES = frozenset({429, 503})
 #: Connections kept per client when the connection declares no ``max_concurrent``.
 _DEFAULT_POOL = 16
 #: Clients kept per event loop. A resource bound: one per connection a tenant ever used.
@@ -133,6 +138,7 @@ async def openai_compatible_recognize_utterance(
     language: str | None,
     prompt: str | None,
     retry: tuple[int, float] | None = None,
+    started_at: float | None = None,
 ) -> dict[str, Any]:
     """Transcribe one window via ``POST {base_url}/audio/transcriptions``.
 
@@ -144,14 +150,16 @@ async def openai_compatible_recognize_utterance(
     this client never adds prior-transcript context (TASK-994).
 
     ``retry`` is ``(max retries, total budget seconds)`` from ``inference.retry.*`` (TASK-1150): how
-    often a 429 or 503 is retried, and how long this window may keep starting attempts. Absent, the
-    module's own ``_MAX_RETRIES`` stands and there is no time limit.
+    often a timeout, a 429 or a 5xx is retried, and how long after ``started_at`` (the call's start,
+    shared by its windows; else this window's) an attempt may still be started. Absent, the module's
+    own ``_MAX_RETRIES`` stands and there is no time limit.
 
     Raises:
         CloudASRAuthError: 401/403.
         CloudASRQuotaError: 429 after the retries.
-        CloudASRTranscriptionError: 503 after the retries, any other 4xx/5xx, a transport
-            failure, a refused endpoint, or a body that is not the standard JSON.
+        CloudASRTranscriptionError: a 5xx after the retries, any other 4xx, a timeout after the
+            retries, another transport failure, a refused endpoint, or a body that is not the
+            standard JSON.
     """
     primary = (language or "").split("-")[0].strip().lower()
     wav = wav_bytes_from_samples(samples, sample_rate)
@@ -168,9 +176,11 @@ async def openai_compatible_recognize_utterance(
     url = config.base_url.rstrip("/") + "/audio/transcriptions"
 
     max_retries, budget_s = retry if retry is not None else (_MAX_RETRIES, None)
-    started = time.monotonic()
+    started = time.monotonic() if started_at is None else started_at
     attempt = 0
     while True:
+        response: httpx.Response | None = None
+        timed_out: str | None = None
         async with _limiter(config):
             try:
                 with tenant_egress.egress_refusals(PROVIDER):
@@ -180,35 +190,43 @@ async def openai_compatible_recognize_utterance(
                         files={"file": ("audio.wav", wav, "audio/wav")},
                         headers=headers,
                     )
+            except httpx.TimeoutException as exc:
+                timed_out = type(exc).__name__
             except httpx.RequestError as exc:
                 raise_for_cloud_transport(PROVIDER, type(exc).__name__)
             except ResponseTooLarge:
                 raise_for_cloud_transport(PROVIDER, "ResponseTooLarge")
-        if attempt < max_retries and response.status_code in _RETRYABLE_STATUSES:
-            delay = _retry_after_s(response)
-            if budget_s is not None and time.monotonic() - started + delay >= budget_s:
-                logger.warning(
-                    "stt.openai_compatible.retry_budget_exhausted",
+        status = response.status_code if response is not None else None
+        retryable = timed_out is not None or status == 429 or (status or 0) >= 500
+        if attempt < max_retries and retryable:
+            delay = _retry_after_s(response) if response is not None else _DEFAULT_RETRY_AFTER_S
+            if budget_s is None or time.monotonic() - started + delay < budget_s:
+                attempt += 1
+                logger.info(
+                    "stt.openai_compatible.retry",
                     model=config.model_name,
-                    status=response.status_code,
+                    status=status,
+                    timed_out=timed_out is not None,
                     attempt=attempt,
-                    budget_s=budget_s,
+                    delay_s=delay,
                 )
-                break
-            attempt += 1
-            logger.info(
-                "stt.openai_compatible.retry",
+                # Sleep OUTSIDE the slot: a saturated server is exactly when the slot must go to
+                # a request that can use it.
+                await asyncio.sleep(delay)
+                continue
+            logger.warning(
+                "stt.openai_compatible.retry_budget_exhausted",
                 model=config.model_name,
-                status=response.status_code,
+                status=status,
+                timed_out=timed_out is not None,
                 attempt=attempt,
-                delay_s=delay,
+                budget_s=budget_s,
             )
-            # Sleep OUTSIDE the slot: a saturated server is exactly when the slot must go to
-            # a request that can use it.
-            await asyncio.sleep(delay)
-            continue
+        if timed_out is not None:
+            raise_for_cloud_transport(PROVIDER, timed_out)
         break
 
+    assert response is not None  # a timeout left the loop by raising
     if response.status_code >= 400:
         raise_for_cloud_status(PROVIDER, response.status_code, _error_detail(response))
 
@@ -255,6 +273,7 @@ async def openai_compatible_recognize_windows(
     """
     audio = np.asarray(samples, dtype=np.float32)
     spans = split_windows(audio, sample_rate, window_s)
+    started = time.monotonic()
     try:
         async with asyncio.TaskGroup() as group:
             tasks = [
@@ -266,6 +285,7 @@ async def openai_compatible_recognize_windows(
                         language=language,
                         prompt=prompt,
                         retry=retry,
+                        started_at=started,
                     )
                 )
                 for start, end in spans

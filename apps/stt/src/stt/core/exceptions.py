@@ -132,6 +132,9 @@ class CloudASRError(STTServiceError):
     """Base class for cloud ASR service errors."""
 
     error_code = "CLOUD_ASR_ERROR"
+    #: Whether another attempt could succeed (a timeout, a 429, a 5xx). Set where the failure is
+    #: classified; anything else, a refused endpoint included, is final.
+    transient = False
 
 
 class CloudASRAuthError(CloudASRError):

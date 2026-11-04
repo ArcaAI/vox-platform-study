@@ -36,6 +36,7 @@ from harness.core.provider_credentials import (
     ProviderCredential,
     apply_embeddings_credential,
     apply_vector_credential,
+    assert_vector_egress,
     require_embeddings_model,
     resolve_embeddings_credential,
 )
@@ -334,6 +335,7 @@ async def ingest_knowledge(body: IngestRequest, request: Request) -> dict[str, A
         )
 
     try:
+        await assert_vector_egress(qdrant_credential)
         _qdrant_store(settings, qdrant_credential).upsert_chunks(items)
     except Exception as exc:  # noqa: BLE001 — Qdrant outage degrades the job (retryable)
         logger.warning(
@@ -393,6 +395,7 @@ async def delete_knowledge_document(
         )
 
     try:
+        await assert_vector_egress(qdrant_credential)
         _qdrant_store(settings, qdrant_credential).delete_by_document(
             tenant_id=tenant_id, knowledge_document_id=document_id
         )

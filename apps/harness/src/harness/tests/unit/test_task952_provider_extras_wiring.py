@@ -36,13 +36,15 @@ from __future__ import annotations
 
 import json
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
 from pydantic import SecretStr
 
 import harness.api.endpoints.knowledge as knowledge
+from fastapi import HTTPException
+from harness.core import provider_credentials
 from harness.core.config import RetrievalConfig, Settings
 from harness.core.provider_credentials import (
     EMBEDDINGS_PLATFORM_PROVIDER,
@@ -54,6 +56,7 @@ from harness.core.provider_credentials import (
     ProviderCredential,
     apply_embeddings_credential,
     apply_vector_credential,
+    assert_vector_egress,
     prefixed_collection,
     require_embeddings_model,
 )
@@ -642,3 +645,103 @@ class TestTheEmbeddingsModelFailsClosed:
 
         assert out.degraded is True
         assert out.chunks == []
+
+
+class TestATenantVectorUrlIsJudged:
+    """TASK-1150 AC-2 — `public_only`, at call time, before `QdrantClient` exists."""
+
+    @staticmethod
+    def _tenant(url: str = "https://qdrant.tenant.example.com", **over: Any) -> ProviderCredential:
+        return ProviderCredential(
+            outcome=CredentialOutcome.RESOLVED,
+            base_url=url,
+            funding=over.pop("funding", "tenant"),
+            **over,
+        )
+
+    @pytest.fixture
+    def dns(self, monkeypatch: pytest.MonkeyPatch) -> dict[str, list[str]]:
+        answers: dict[str, list[str]] = {}
+        monkeypatch.setattr(
+            provider_credentials, "default_resolver", lambda host: answers.get(host, [])
+        )
+        return answers
+
+    async def test_a_private_answer_is_refused(self, dns: dict[str, list[str]]) -> None:
+        dns["qdrant.tenant.example.com"] = ["10.1.2.3"]
+        with pytest.raises(CredentialUnavailable, match="host=qdrant.tenant.example.com"):
+            await assert_vector_egress(self._tenant())
+
+    async def test_the_url_never_reaches_the_message(self, dns: dict[str, list[str]]) -> None:
+        dns["qdrant.tenant.example.com"] = ["10.1.2.3"]
+        with pytest.raises(CredentialUnavailable) as refused:
+            await assert_vector_egress(self._tenant("https://qdrant.tenant.example.com/s3cret"))
+        assert "s3cret" not in str(refused.value)
+
+    async def test_a_public_answer_passes(self, dns: dict[str, list[str]]) -> None:
+        dns["qdrant.tenant.example.com"] = ["203.0.113.5"]
+        await assert_vector_egress(self._tenant())
+
+    async def test_an_approved_private_host_passes(self, dns: dict[str, list[str]]) -> None:
+        dns["qdrant.tenant.example.com"] = ["10.1.2.3"]
+        await assert_vector_egress(
+            self._tenant(extras={"egress_allowed_private_hosts": "qdrant.tenant.example.com"})
+        )
+
+    @pytest.mark.parametrize(
+        "credential",
+        [
+            None,
+            ProviderCredential(outcome=CredentialOutcome.ABSENT),
+            ProviderCredential(
+                outcome=CredentialOutcome.RESOLVED,
+                base_url="http://qdrant:6333",
+                funding="platform",
+            ),
+        ],
+    )
+    async def test_nothing_to_judge_passes(
+        self, dns: dict[str, list[str]], credential: ProviderCredential | None
+    ) -> None:
+        await assert_vector_egress(credential)
+
+    async def test_the_endpoints_refuse_before_building_a_store(
+        self, dns: dict[str, list[str]], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        dns["qdrant.tenant.example.com"] = ["10.1.2.3"]
+        built: list[Any] = []
+
+        async def resolved(_settings: Any, _tenant: str) -> ProviderCredential:
+            return self._tenant()
+
+        monkeypatch.setattr(knowledge, "_resolve_qdrant_credential", resolved)
+        monkeypatch.setattr(knowledge, "_qdrant_store", lambda *a: built.append(a))
+        monkeypatch.setattr(knowledge, "_settings", lambda _r: Settings())
+        with pytest.raises(HTTPException) as refused:
+            await knowledge.delete_knowledge_document("doc-1", MagicMock(), tenant_id="t-1")
+        assert refused.value.status_code == 503
+        assert built == []
+
+    async def test_the_retrieval_activity_degrades_before_building_one(
+        self, dns: dict[str, list[str]], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from harness.temporal import activities
+        from harness.temporal.models import RetrieveContextInput
+
+        dns["qdrant.tenant.example.com"] = ["10.1.2.3"]
+        built: list[Any] = []
+
+        async def resolved(_settings: Any, service: str, *_a: Any) -> ProviderCredential:
+            return (
+                self._tenant()
+                if service == "vector"
+                else ProviderCredential(outcome=CredentialOutcome.ABSENT)
+            )
+
+        monkeypatch.setattr(activities, "_resolve_provider_credential", resolved)
+        monkeypatch.setattr(activities, "_hybrid_retriever", lambda *a: built.append(a))
+        out = await activities.retrieve_context(
+            RetrieveContextInput(tenant_id="t-1", entities=[], retrieval_enabled=True)
+        )
+        assert out.degraded is True
+        assert built == []

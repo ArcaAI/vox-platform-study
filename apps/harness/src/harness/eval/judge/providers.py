@@ -14,9 +14,13 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from functools import partial
-from typing import Any, cast
+from typing import Any, TypeVar, cast
 
+import httpx2
+from hope_runtime_models.egress import EgressBlocked, default_resolver
+from hope_runtime_models.egress_transport import make_guarded_transport
 from pydantic import SecretStr
 
 from harness.core.llm_concurrency import call_with_timeout, get_llm_governor_config, limit_endpoint
@@ -200,7 +204,23 @@ _TRANSIENT_MARKERS = (
 )
 
 
+def _egress_refusal_in(exc: BaseException) -> EgressBlocked | None:
+    """The guard's refusal behind ``exc``, if there is one: the SDK wraps whatever a transport
+    raises into its own connection error."""
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        if isinstance(current, EgressBlocked):
+            return current
+        seen.add(id(current))
+        current = current.__cause__ or current.__context__
+    return None
+
+
 def _is_transient(exc: Exception) -> bool:
+    # The answer would be the same refusal: the SDK's "Connection error." is not an outage.
+    if _egress_refusal_in(exc) is not None:
+        return False
     # A per-call wall-clock timeout is a transient hang — retry within the
     # judge's budget before the sensor degrades (``asyncio.timeout`` can raise a bare
     # ``TimeoutError`` whose empty message marker-matching would otherwise miss).
@@ -334,10 +354,66 @@ def _openai_compat_response_format(
     return {"type": fmt}
 
 
+@dataclass(frozen=True)
+class TenantJudgeRow:
+    """TASK-1150 — the judge's credential came from the tenant's own connection row.
+
+    ``guarded`` says the row also named the endpoint, so the address is the tenant's choice and is
+    judged per request. Without it the tenant's key goes to the platform's configured endpoint.
+    """
+
+    guarded: bool = False
+    allowed_private_hosts: tuple[str, ...] = ()
+
+
+_SdkClient = TypeVar("_SdkClient")
+
+#: Client attributes the SDK fills from the process environment and sends on every call.
+_ENV_IDENTITY_ATTRIBUTES = ("organization", "project", "_azure_ad_token")
+
+
+def _without_platform_identity(client: _SdkClient, tenant_row: TenantJudgeRow | None) -> _SdkClient:
+    """``client``, with nothing the SDK took from the platform's environment, for a tenant's row.
+
+    AC-16; the rule and its reasons are `apps/text`'s ``pool.without_platform_identity``. The
+    constructors cannot be told to skip the env (``None`` means "read it"), so it is removed after.
+    An organization the judge's own config names is the platform's too, so it goes with them.
+    """
+    if tenant_row is not None:
+        client._custom_headers = {}  # type: ignore[attr-defined]
+        for name in _ENV_IDENTITY_ATTRIBUTES:
+            if hasattr(client, name):
+                setattr(client, name, None)
+    return client
+
+
+def _sdk_options(config: JudgeConfig, tenant_row: TenantJudgeRow | None) -> dict[str, Any]:
+    """What differs in the SDK client for a tenant's row.
+
+    One retry layer (OD-16): ``_create_with_retry`` owns it, so the SDK makes none of its own. A
+    platform row keeps ``config.max_retries``, whose ``Retry-After`` handling it relies on.
+    """
+    if tenant_row is None:
+        return {"max_retries": config.max_retries}
+    options: dict[str, Any] = {"max_retries": 0}
+    if tenant_row.guarded:
+        # `openai>=3` is built on httpx2. `trust_env` off: a proxy from the environment builds a
+        # mount that wins over `transport=`, which would route around the guard.
+        options["http_client"] = httpx2.AsyncClient(
+            transport=make_guarded_transport(
+                "httpx2", tenant_row.allowed_private_hosts, default_resolver
+            ),
+            timeout=config.timeout_s,
+            follow_redirects=False,
+            trust_env=False,
+        )
+    return options
+
+
 class OpenAICompatJudgeClient:
     """Judge served by any OpenAI-compatible endpoint (LM Studio, vLLM, …)."""
 
-    def __init__(self, config: JudgeConfig) -> None:
+    def __init__(self, config: JudgeConfig, *, tenant_row: TenantJudgeRow | None = None) -> None:
         from openai import AsyncOpenAI
 
         self._config = config
@@ -346,12 +422,15 @@ class OpenAICompatJudgeClient:
         # (None until the first call), read by the Phase 2 trajectory ``LLM_CALL`` emitter.
         self.last_stats: dict[str, Any] | None = None
         oc = config.openai_compat
-        self._client = AsyncOpenAI(
-            api_key=_secret_value(oc.api_key) or "not-needed",
-            base_url=oc.base_url,
-            organization=oc.organization,
-            timeout=config.timeout_s,
-            max_retries=config.max_retries,
+        self._client = _without_platform_identity(
+            AsyncOpenAI(
+                api_key=_secret_value(oc.api_key) or "not-needed",
+                base_url=oc.base_url,
+                organization=oc.organization,
+                timeout=config.timeout_s,
+                **_sdk_options(config, tenant_row),
+            ),
+            tenant_row,
         )
 
     @metered_judge_call
@@ -423,7 +502,7 @@ class OpenAICompatJudgeClient:
 class AzureOpenAIJudgeClient:
     """Judge served by Azure OpenAI (deployment-based routing)."""
 
-    def __init__(self, config: JudgeConfig) -> None:
+    def __init__(self, config: JudgeConfig, *, tenant_row: TenantJudgeRow | None = None) -> None:
         from openai import AsyncAzureOpenAI
 
         self._config = config
@@ -431,12 +510,15 @@ class AzureOpenAIJudgeClient:
         self.model = az.deployment or config.model
         # AD-1 stats dict from the most recent ``complete`` call.
         self.last_stats: dict[str, Any] | None = None
-        self._client = AsyncAzureOpenAI(
-            api_key=_secret_value(az.api_key),
-            azure_endpoint=az.endpoint,
-            api_version=az.api_version,
-            timeout=config.timeout_s,
-            max_retries=config.max_retries,
+        self._client = _without_platform_identity(
+            AsyncAzureOpenAI(
+                api_key=_secret_value(az.api_key),
+                azure_endpoint=az.endpoint,
+                api_version=az.api_version,
+                timeout=config.timeout_s,
+                **_sdk_options(config, tenant_row),
+            ),
+            tenant_row,
         )
 
     @metered_judge_call
@@ -560,7 +642,9 @@ class BedrockJudgeClient:
         return cast(str, resp["output"]["message"]["content"][0]["text"])
 
 
-def build_judge_client(config: JudgeConfig | None = None) -> JudgeClient:
+def build_judge_client(
+    config: JudgeConfig | None = None, *, tenant_row: TenantJudgeRow | None = None
+) -> JudgeClient:
     """Construct the configured judge backend (fail-closed on bad config)."""
     if config is None:
         from harness.eval.config import get_judge_config
@@ -582,7 +666,7 @@ def build_judge_client(config: JudgeConfig | None = None) -> JudgeClient:
     ):
         if not config.openai_compat.base_url:
             raise ValueError("openai_compat judge requires HARNESS_JUDGE_OPENAI_COMPAT_BASE_URL")
-        return OpenAICompatJudgeClient(config)
+        return OpenAICompatJudgeClient(config, tenant_row=tenant_row)
 
     if provider == JudgeProvider.AZURE:
         az = config.azure
@@ -592,7 +676,7 @@ def build_judge_client(config: JudgeConfig | None = None) -> JudgeClient:
             raise ValueError("azure judge requires HARNESS_JUDGE_AZURE_API_KEY")
         if not az.deployment:
             raise ValueError("azure judge requires HARNESS_JUDGE_AZURE_DEPLOYMENT")
-        return AzureOpenAIJudgeClient(config)
+        return AzureOpenAIJudgeClient(config, tenant_row=tenant_row)
 
     if provider == JudgeProvider.BEDROCK:
         if not config.model:

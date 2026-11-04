@@ -136,6 +136,24 @@ class TestSynthesize:
         assert first.calls == 1
 
     @pytest.mark.asyncio
+    async def test_a_speech_stream_runs_on_the_live_lane(self) -> None:
+        """The setting says a speech stream is live; a whole-file answer is batch work."""
+        wire = _spec("a", "b", max_retries=5).model_dump(by_alias=True, mode="json")
+        wire["fallback"]["retry"]["live"] = {"maxRetries": 0, "totalBudgetMs": 60000}
+        resolved = ResolvedTtsSpec.model_validate(wire)
+
+        first = _Engine("a", failures=[_Transient("503") for _ in range(9)])
+        second = _Engine("b")
+        got = [
+            chunk.provider
+            async for chunk in _router(first, second).synthesize(
+                spec=resolved, text="hello", live=True
+            )
+        ]
+        assert got == ["b"]
+        assert first.calls == 1
+
+    @pytest.mark.asyncio
     async def test_a_spent_budget_starts_nothing_more_and_fails_by_name(self) -> None:
         class _Slow(_Engine):
             async def synthesize(self, req: SynthesisRequest) -> AsyncIterator[AudioChunk]:

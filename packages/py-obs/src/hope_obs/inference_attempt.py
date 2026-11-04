@@ -35,9 +35,29 @@ from collections import Counter, deque
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlsplit
 from uuid import uuid4
 
+from opentelemetry.trace import StatusCode
+
 _LOGGER = logging.getLogger(__name__)
+
+ATTEMPT_SPAN_NAME = "hope.inference.attempt"
+#: Span attribute → the row's field. A new name here also goes on the telemetry allow-list.
+_ATTEMPT_SPAN_ATTRIBUTES = (
+    ("hope.inference.tier", "tier"),
+    ("hope.inference.candidate_kind", "candidate_kind"),
+    ("hope.inference.attempt", "attempt"),
+    ("hope.inference.operation", "operation"),
+    ("hope.inference.provider", "provider"),
+    ("hope.inference.locality", "locality"),
+    ("hope.inference.funding_tier", "funding_tier"),
+    ("hope.inference.status", "status"),
+    ("hope.inference.error_class", "error_class"),
+    ("hope.inference.http_status", "http_status"),
+    ("hope.inference.ttft_ms", "ttft_ms"),
+    ("hope.inference.total_ms", "total_ms"),
+)
 
 MAX_BATCH = 100
 COMPUTE_SOURCES = ("measured", "apportioned", "unavailable")
@@ -438,6 +458,40 @@ class AttemptEmitter:
 
 
 _emitter: AttemptEmitter | None = None
+
+
+def endpoint_host(url: object) -> str | None:
+    """The bare host of ``url``: no scheme, credentials, port or path. ``None`` if it has none."""
+    if not isinstance(url, str) or not url or " " in url:
+        return None
+    try:
+        host = urlsplit(url).hostname
+    except ValueError:
+        return None
+    if not host:
+        return None
+    return f"[{host}]" if ":" in host else host
+
+
+def stamp_attempt_span(tracer: Any, started_at: datetime, fields: dict[str, Any]) -> None:
+    """Write one attempt's span from its row's ``fields``, and put the span's ids on the row.
+
+    Under ``hope.inference.*``, every name allow-listed in `apps/text`'s `test_phi_safe_telemetry`.
+    Ids and numbers only, no connection or tenant id. It can raise: each service's ``emit_attempt``
+    is the place that keeps a report on a call from failing that call, with its own event name.
+    """
+    span = tracer.start_span(ATTEMPT_SPAN_NAME, start_time=int(started_at.timestamp() * 1e9))
+    for name, field in _ATTEMPT_SPAN_ATTRIBUTES:
+        value = fields.get(field)
+        if value is not None:
+            span.set_attribute(name, value)
+    if fields.get("status") != "ok":
+        span.set_status(StatusCode.ERROR)
+    context = span.get_span_context()
+    span.end()
+    if context.is_valid:
+        fields["trace_id"] = f"{context.trace_id:032x}"
+        fields["span_id"] = f"{context.span_id:016x}"
 
 
 def configure_attempt_emitter(

@@ -61,10 +61,16 @@ async def openai_recognize_utterance(
             with tenant_egress.egress_refusals("openai"):
                 response = await client.post(url, data=data, files=files, headers=headers)
         if response.status_code >= 400:
-            raise_for_cloud_status("openai", response.status_code, response.text[:500])
+            raise_for_cloud_status(
+                "openai", response.status_code, tenant_egress.error_detail(config.extra, response.text)
+            )
         payload = response.json()
     except httpx.HTTPStatusError as exc:  # defensive — status checked above
-        raise_for_cloud_status("openai", exc.response.status_code, exc.response.text[:500])
+        raise_for_cloud_status(
+            "openai",
+            exc.response.status_code,
+            tenant_egress.error_detail(config.extra, exc.response.text),
+        )
     except httpx.RequestError as exc:
         raise_for_cloud_transport("openai", type(exc).__name__)
 

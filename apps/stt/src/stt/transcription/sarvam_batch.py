@@ -27,8 +27,8 @@ one, :func:`_assert_public_https` requires ``https`` and refuses a host that is,
 resolves to, a non-global address (loopback, private, link-local, CGNAT, unspecified,
 reserved, multicast; IPv4-mapped IPv6 unwrapped). A storage-URL failure reports its status
 code only, never the body. Residual risk: httpx re-resolves the name at connect time, so a
-DNS-rebinding answer between check and connect is not closed here (a pinned transport, as
-in ``apps/harness`` ``egress_transport``, would close it).
+DNS-rebinding answer between check and connect is not closed on a PLATFORM row; a tenant row's
+client pins the address (TASK-1150).
 
 Sarvam's job API has no cancel or delete endpoint (initiate / upload / start / status /
 download only; https://docs.sarvam.ai/api-reference/speech-to-text/llms.txt, read
@@ -50,7 +50,9 @@ from urllib.parse import urlsplit
 
 import httpx
 import numpy as np
+from hope_runtime_models.egress_transport import ResponseTooLarge
 
+from stt.core import tenant_egress
 from stt.core.exceptions import CloudASRJobError, CloudASRTranscriptionError
 from stt.core.metering import BYTE_SOURCE_WIRE
 from stt.core.metrics import STT_CLOUD_ASR_ERRORS_TOTAL
@@ -140,7 +142,14 @@ async def sarvam_batch_transcribe(
     received = 0
     over_budget = f"batch job did not finish within the job budget ({deadline_s:.0f}s)"
 
-    async with httpx.AsyncClient(timeout=_REQUEST_TIMEOUT_S, transport=transport) as client:
+    # TASK-1150 — a tenant row is guarded, and that covers the presigned URLs too: each is judged
+    # again and its validated address is the one dialled. `transport` is the wire tests' seam.
+    http_client = (
+        httpx.AsyncClient(timeout=_REQUEST_TIMEOUT_S, transport=transport)
+        if transport is not None
+        else tenant_egress.cloud_http_client(config.extra, _REQUEST_TIMEOUT_S)
+    )
+    async with http_client as client:
 
         async def send(method: str, url: str, label: str, **kwargs: Any) -> httpx.Response:
             """One request, its timeout capped by the deadline. A timeout the deadline cut
@@ -150,9 +159,12 @@ async def sarvam_batch_transcribe(
                 _raise_job_error(f"{over_budget}, before the {label} call")
             capped = remaining < _REQUEST_TIMEOUT_S
             try:
-                return await client.request(
-                    method, url, timeout=min(_REQUEST_TIMEOUT_S, remaining), **kwargs
-                )
+                with tenant_egress.egress_refusals(PROVIDER):
+                    return await client.request(
+                        method, url, timeout=min(_REQUEST_TIMEOUT_S, remaining), **kwargs
+                    )
+            except ResponseTooLarge:
+                raise_for_cloud_transport(PROVIDER, f"{label} ResponseTooLarge")
             except httpx.TimeoutException as exc:
                 if capped:
                     _raise_job_error(f"{over_budget}, during the {label} call")
@@ -169,7 +181,11 @@ async def sarvam_batch_transcribe(
             sent += len(response.request.content or b"")
             received += len(response.content)
             if response.status_code >= 400:
-                raise_for_cloud_status(PROVIDER, response.status_code, response.text[:500])
+                raise_for_cloud_status(
+                    PROVIDER,
+                    response.status_code,
+                    tenant_egress.error_detail(config.extra, response.text),
+                )
             return response
 
         async def storage_call(method: str, url: str, **kwargs: Any) -> httpx.Response:
