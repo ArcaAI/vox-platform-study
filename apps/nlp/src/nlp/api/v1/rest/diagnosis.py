@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from nlp.api.tenant import TENANT_HEADER, assert_tenant_matches_header
 from nlp.core.concurrency import ResizableSemaphore
+from nlp.core.inference_attempts import metered_route
 from nlp.core.logging import get_logger
 from nlp.dependencies import get_inference_bound, pinned_medical_suggester
 from nlp.schemas.diagnosis import DiagnosisSuggestionRequest, DiagnosisSuggestionResponse
@@ -13,6 +14,7 @@ router = APIRouter(prefix="/diagnosis", tags=["NLP REST Diagnosis"])
 
 
 @router.post("/suggestions", response_model=DiagnosisSuggestionResponse)
+@metered_route("diagnosis.suggest")
 async def get_diagnosis_suggestions(
     request: DiagnosisSuggestionRequest,
     http_request: Request,
