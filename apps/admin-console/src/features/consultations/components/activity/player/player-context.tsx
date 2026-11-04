@@ -31,7 +31,7 @@ export function useConsultationPlayer(): ConsultationPlayerValue | null {
   return useContext(PlayerContext);
 }
 
-/** Changes about four times a second while playing; kept apart so a Timeline row does not re-render with it. */
+/** Changes about four times a second while playing; kept apart so a timeline row does not re-render with it. */
 export function usePlayerPosition(): number {
   return useContext(PositionContext);
 }
@@ -46,9 +46,9 @@ function readStatusOf(query: { isSuccess: boolean; isError: boolean; error: unkn
 }
 
 /**
- * Owns the one `<audio>` of a consultation screen. It sits above the tabs, so playback carries on from
- * one tab to the next. The recording is read once, the first time the player shows (`active`): the read
- * hands out signed links and writes an audit row, so it never happens on a tab that has no player.
+ * Owns the one `<audio>` of a consultation screen. It sits above the inspector, so playback carries on
+ * whatever the inspector shows. The recording is read once, the first time the player shows (`active`):
+ * the read hands out signed links and writes an audit row.
  */
 export function ConsultationPlayerProvider({ consultationId, active, children }: { consultationId: string; active: boolean; children: ReactNode }) {
   const queryClient = useQueryClient();
@@ -57,7 +57,7 @@ export function ConsultationPlayerProvider({ consultationId, active, children }:
 
   const feed = useConsultationActivity(consultationId);
   const recording = useConsultationRecording(consultationId, { enabled: opened && feed.isSuccess });
-  // Never fetches from here: this reads whatever pages the Recording tab has loaded.
+  // Never fetches from here: this reads whatever pages the Transcript tab has loaded.
   const transcript = useConsultationTranscript(consultationId, { enabled: false });
 
   const [playback] = useState(() =>

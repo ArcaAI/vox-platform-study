@@ -1,6 +1,6 @@
 /**
- * TASK-1079 C1 — the consultation session page redesign: tabs Timeline / Notes & versions / AI runs /
- * Guardrail (TASK-1143 adds Recording and Context and removes Encounters, OD-3), whole-row selection, two-line previews without headings (D-5), the item
+ * TASK-1079 C1 — the consultation session page redesign (TASK-1149: the tabs moved to an inspector
+ * beside the timeline), whole-row selection, previews without headings (D-5), the item
  * detail with Content / Changes / AI run / Guardrail, no "Not found" for an item without version rows
  * (D-3), provenance in words with display names (D-4 / OD-6), and the 404 / decrypt-cap states.
  */
@@ -260,26 +260,26 @@ const rowButton = (title: string) => {
 };
 
 describe('ConsultationActivityScreen — TASK-1079 redesign', () => {
-  it('offers the screen tabs in order, with a pinned status footer', async () => {
+  it('offers the inspector tabs in order, with a pinned status footer', async () => {
     stub();
     renderScreen(<ConsultationActivityScreen consultationId="c-1" />);
     await screen.findAllByRole('article');
-    const list = screen.getAllByRole('tablist')[0];
+    const list = screen.getByRole('tablist', { name: 'Inspector sections' });
     expect(
       within(list)
         .getAllByRole('tab')
         .map((tab) => tab.textContent),
-    ).toEqual(['Timeline', 'Recording', 'Context', 'Notes & versions', 'AI runs', 'Guardrail']);
+    ).toEqual(['Context', 'Transcript', 'AI runs', 'Guardrail']);
     expect(screen.getByText(/decrypted for this view and the read is audited/i)).toBeTruthy();
   });
 
-  it('previews a pre-summary by its first two content lines, never its heading (D-5)', async () => {
+  it('previews a pre-summary by its first content line, never its heading (D-5)', async () => {
     stub();
     renderScreen(<ConsultationActivityScreen consultationId="c-1" />);
     await screen.findAllByRole('article');
     const pre = screen.getAllByRole('article').find((el) => el.querySelector('[id$="-title"]')?.textContent === 'Pre-summary')!;
     const preview = pre.querySelector('[data-slot="activity-preview"]')!;
-    expect(preview.textContent).toBe('Chest pain for 2 days\nHypertensive, on amlodipine 5 mg');
+    expect(preview.textContent).toBe('Chest pain for 2 days');
     expect(preview.textContent).not.toContain('##');
   });
 
@@ -328,21 +328,15 @@ describe('ConsultationActivityScreen — TASK-1079 redesign', () => {
     expect(panel.textContent).toContain('Edited by clinician');
   });
 
-  it('Notes & versions lists note-like items grouped by encounter; a card opens the item detail', async () => {
+  it('an old Notes & versions link filters the timeline to notes, and a row opens the item with its versions', async () => {
     const activity = stub();
-    renderScreen(<ConsultationActivityScreen consultationId="c-1" />);
+    renderScreen(<ConsultationActivityScreen consultationId="c-1" />, { searchParams: 'tab=notes' });
     await screen.findAllByRole('article');
-    openTab(document.body, 'Notes & versions');
-    await waitFor(() => expect(activity.at(-1)?.get('kinds')).toBe('NOTE,PRE_SUMMARY,CASE_NOTE,ENCOUNTER_RECAP'));
-    expect(activity.at(-1)?.get('grouping')).toBe('none');
-    const enc2 = await screen.findByRole('region', { name: 'Encounter 2 · revisit' });
-    expect(within(enc2).getAllByRole('button').length).toBe(2);
-    const enc1 = screen.getByRole('region', { name: 'Encounter 1 · new' });
-    const card = within(enc1).getByRole('button');
-    expect(card.textContent).toContain('Chest pain for 2 days');
-    fireEvent.click(card);
-    expect(await screen.findByRole('region', { name: 'Pre-summary details' })).toBeTruthy();
-    expect(card.getAttribute('aria-pressed')).toBe('true');
+    await waitFor(() => expect(activity.some((params) => params.get('kinds') === 'NOTE,PRE_SUMMARY,CASE_NOTE')).toBe(true));
+    fireEvent.click(rowButton('Note'));
+    const panel = await screen.findByRole('region', { name: 'Note details' });
+    expect(await within(panel).findAllByRole('button', { name: /^v[12]\b/ })).toHaveLength(2);
+    expect(rowButton('Note').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('AI runs lists AI-produced items only; a run row opens the item on its AI run tab', async () => {
@@ -369,7 +363,6 @@ describe('ConsultationActivityScreen — TASK-1079 redesign', () => {
     await screen.findAllByRole('article');
     await waitFor(() => expect(activity.some((params) => params.get('encounterSeq') === '2')).toBe(true));
     const chip = await screen.findByRole('button', { name: /encounter 2 only/i });
-    expect(screen.getByRole('tab', { name: 'Timeline' }).getAttribute('aria-selected')).toBe('true');
     fireEvent.click(chip);
     await waitFor(() => expect(screen.queryByRole('button', { name: /encounter 2 only/i })).toBeNull());
     await waitFor(() => expect(screen.getAllByRole('article').some((el) => el.textContent?.includes('Chest pain'))).toBe(true));

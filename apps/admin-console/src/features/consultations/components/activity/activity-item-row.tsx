@@ -121,13 +121,13 @@ function ItemContent({ entry, guardrail }: { entry: ActivityItemEntry; guardrail
           <GuardrailItemBadge status={guardrailStatus} warn={guardrail?.warn ?? 0} block={guardrail?.block ?? 0} />
         </div>
       ) : null}
-      {/* TASK-1078 — rows are a two-line preview; the detail column shows everything. */}
+      {/* TASK-1149 — rows are a one-line preview; the inspector shows everything. */}
       {structured ? (
         <div data-slot="activity-preview" className="max-h-11 overflow-hidden">
           <StructuredList data={structured} />
         </div>
       ) : text ? (
-        <p data-slot="activity-preview" className="line-clamp-2 text-sm wrap-anywhere whitespace-pre-line">
+        <p data-slot="activity-preview" className="line-clamp-1 text-sm wrap-anywhere">
           {text}
         </p>
       ) : (
@@ -162,7 +162,7 @@ function EntryContent({ entry, guardrail }: { entry: ActivityEntry; guardrail?: 
     case 'segment_run':
       return (
         <div>
-          <p data-slot="activity-preview" className="line-clamp-2 text-sm wrap-anywhere">
+          <p data-slot="activity-preview" className="line-clamp-1 text-sm wrap-anywhere">
             {entry.preview}
           </p>
           <p className="text-muted-foreground mt-1 text-xs tabular-nums">

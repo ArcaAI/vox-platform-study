@@ -25,17 +25,18 @@ interface NavItem {
   note: string;
 }
 
+/** One row of chips when the pane is narrow; a labelled list of sections when it has the room. */
 function NavGroup({ title, items, section, onSelect }: { title: string; items: NavItem[]; section: string; onSelect: (id: string) => void }) {
   return (
-    <div className="flex shrink-0 flex-col gap-1 whitespace-nowrap">
-      <p className="text-muted-foreground px-2 text-xs font-medium">{title}</p>
+    <div className="contents @3xl:flex @3xl:shrink-0 @3xl:flex-col @3xl:gap-1">
+      <p className="text-muted-foreground hidden px-2 text-xs font-medium @3xl:block">{title}</p>
       {items.map((item) => (
         <button
           key={item.id}
           type="button"
           aria-current={item.id === section ? 'true' : undefined}
           onClick={() => onSelect(item.id)}
-          className="hover:bg-accent aria-[current=true]:bg-accent focus-visible:ring-ring flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-2 py-1 text-left text-sm focus-visible:ring-2 focus-visible:outline-none"
+          className="hover:bg-accent aria-[current=true]:bg-accent aria-[current=true]:border-primary focus-visible:ring-ring flex min-h-8 items-center gap-2 rounded-full border px-3 py-1 text-left text-sm whitespace-nowrap focus-visible:ring-2 focus-visible:outline-none @3xl:w-full @3xl:justify-between @3xl:rounded-md @3xl:border-transparent @3xl:px-2"
         >
           <span>{item.label}</span>
           {item.note ? <span className="text-muted-foreground text-xs tabular-nums">{item.note}</span> : null}
@@ -47,18 +48,16 @@ function NavGroup({ title, items, section, onSelect }: { title: string; items: N
 
 function ContextSkeleton() {
   return (
-    <div role="status" aria-label="Loading the context" className="grid min-h-0 flex-1 gap-3 md:grid-cols-[14rem_minmax(0,1fr)]">
-      <div className="flex flex-col gap-2">
+    <div role="status" aria-label="Loading the context" className="flex min-h-0 flex-1 flex-col gap-3">
+      <div className="flex flex-wrap gap-1.5">
         {Array.from({ length: 6 }, (_, index) => (
-          <Skeleton key={index} className="h-8 w-full" />
+          <Skeleton key={index} className="h-8 w-24 rounded-full" />
         ))}
       </div>
-      <div className="flex flex-col gap-3">
-        <Skeleton className="h-6 w-40" />
-        <Skeleton className="h-16 w-full" />
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-5/6" />
-      </div>
+      <Skeleton className="h-6 w-40" />
+      <Skeleton className="h-16 w-full" />
+      <Skeleton className="h-4 w-full" />
+      <Skeleton className="h-4 w-5/6" />
     </div>
   );
 }
@@ -87,7 +86,7 @@ export function ContextTab({
   processing: ConsultationProcessing | undefined;
   section: string;
   onSectionChange: (section: string) => void;
-  onOpenItem: (itemId: string, options?: { detailTab?: ItemDetailTab; tab?: 'notes' }) => void;
+  onOpenItem: (itemId: string, options?: { detailTab?: ItemDetailTab }) => void;
   onOpenRuns: () => void;
   onOpenTimeline: () => void;
 }) {
@@ -167,13 +166,15 @@ export function ContextTab({
   }
 
   return (
-    <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] gap-3 md:grid-cols-[14rem_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]">
-      <nav aria-label="Context sections" className="flex gap-3 overflow-x-auto md:flex-col md:overflow-x-visible md:overflow-y-auto">
-        <NavGroup title="Outcome" items={outcome} section={section} onSelect={onSectionChange} />
-        <NavGroup title="Before the visit" items={before} section={section} onSelect={onSectionChange} />
-        <NavGroup title="Sent in" items={sentIn} section={section} onSelect={onSectionChange} />
-      </nav>
-      <div className="min-h-0 min-w-0 overflow-y-auto">{pane}</div>
+    <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] gap-3 @3xl:grid-cols-[14rem_minmax(0,1fr)] @3xl:grid-rows-[minmax(0,1fr)]">
+        <nav aria-label="Context sections" className="flex flex-wrap gap-1.5 @3xl:flex-col @3xl:flex-nowrap @3xl:gap-3 @3xl:overflow-y-auto">
+          <NavGroup title="Outcome" items={outcome} section={section} onSelect={onSectionChange} />
+          <NavGroup title="Before the visit" items={before} section={section} onSelect={onSectionChange} />
+          <NavGroup title="Sent in" items={sentIn} section={section} onSelect={onSectionChange} />
+        </nav>
+        <div className="min-h-0 min-w-0 overflow-y-auto">{pane}</div>
+      </div>
     </div>
   );
 }
