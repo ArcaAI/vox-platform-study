@@ -1,0 +1,42 @@
+# BUG-100: Custom inference endpoints
+
+| Field | Value |
+|---|---|
+| Status | In Progress (part C fixed; part B needs an owner decision) |
+| Approval | 2026-11-04, Tap Huynh: "yes please", go-ahead to fix, push, deploy and run cluster e2e. Does not reverse the provider rule in part B |
+| Type | bugfix (C); feature (B) |
+| Tier | Major: config cascade, tenancy |
+| Source | https://github.com/ArcaAI/project-hope/issues/100 |
+
+## Requirement Analysis
+
+- **C, keyless contradiction.** Given a super admin saves an enabled LM Studio, Ollama, vLLM or llama.cpp connection with a blank key, when a request resolves that provider, then it is served instead of failing with a 503.
+- **A, coexistence.** Partly stale. TASK-958 lets a tenant keep the default OpenAI row and add a named sibling, reached through `AiModel.sourceConnectionId`. A sibling needs a key.
+- **B, tenant-owned engines.** Blocked by the owner rule that self-hosted engines are platform-managed (`constants.ts`, `PLATFORM_SELF_HOST_PROVIDERS`). A tenant-supplied internal URL also needs an SSRF review.
+
+Out of scope here: part B, and a dedicated console section.
+
+## Current State Evaluation
+
+`provider-requirements.ts` and the console allow a blank key, but `toOverrideEntry` drops a row with no key, so the save succeeded and the request failed. The seed and `built-in-defaults.ts` avoid this by storing the non-secret stand-in `not-needed`.
+
+## Implementation Plan
+
+The write path stores the stand-in when the row is enabled, has no key, and its built-in default declares the stand-in. The read side is unchanged, because several callers rely on key material being present.
+
+Test list: create, repair on edit, a supplied key wins, disabled and cloud rows stay keyless.
+
+Test impact: `ai-provider-connection.requirements.test.ts` asserted a null key for a keyless save. Updated, because that is the defect.
+
+## Implementation Summary
+
+- `ai-provider-connection.service.ts`: `keyToStore`, used by update, create and revive.
+- Tests added to `ai-provider-connection.multiplicity.task958.test.ts`.
+
+A row already stored without a key is repaired by its next save. On the cluster on 2026-11-04 every enabled self-hosted row already held a key.
+
+Evidence: provider connection tests 348 passed; `vitest related` 1409 files passed (132 of them after building dependencies in the worktree); applications typecheck ok; eslint 0 errors.
+
+## Change History
+
+- 2026-11-04: Part C fixed test-first.

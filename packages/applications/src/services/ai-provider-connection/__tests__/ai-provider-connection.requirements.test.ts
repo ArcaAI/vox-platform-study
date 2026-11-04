@@ -85,7 +85,8 @@ describe('upsertRow — create branch', () => {
     const { svc, repo } = makeService();
     await svc.upsertRow('llm', 'lm-studio', { baseUrl: 'http://localhost:1234/v1', enabled: true, expectedVersion: 0 } as any, SYSTEM_TENANT_ID);
     expect(repo.create).toHaveBeenCalledTimes(1);
-    expect(repo.create.mock.calls[0][0].encryptedApiKey).toBeNull();
+    // BUG-100 C — saved keyless, stored with the non-secret stand-in so the row can serve.
+    expect(repo.create.mock.calls[0][0].encryptedApiKey).not.toBeNull();
   });
 
   it('REFUSES a llama-cpp connection with no model path', async () => {

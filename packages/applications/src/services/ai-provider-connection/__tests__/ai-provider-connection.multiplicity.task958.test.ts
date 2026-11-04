@@ -497,6 +497,53 @@ describe('TASK-958 — the admin list', () => {
   });
 });
 
+// ===========================================================================
+// BUG-100 C — a keyless self-hosted engine saved without a key still serves
+// ===========================================================================
+
+describe('BUG-100 C — a self-hosted row saved with no key is usable', () => {
+  const ADMIN = { roles: ['SUPER_ADMIN'] };
+  const keyless = () => makeRow({ tenantId: SYSTEM_TENANT_ID, provider: 'lm-studio', baseUrl: 'http://engine:1234/v1', keyed: false });
+
+  it('a CREATE stamps the non-secret stand-in, and the credential resolves', async () => {
+    const { svc, repo } = makeService(ADMIN);
+    await svc.upsertRow('llm', 'lm-studio', { baseUrl: 'http://engine:1234/v1', enabled: true, expectedVersion: 0 }, SYSTEM_TENANT_ID);
+    const created = repo.create.mock.calls[0][0];
+    expect(created.encryptedApiKey).not.toBeNull();
+    expect((await svc.toOverrideEntry(created, 'llm'))?.base_url).toBe('http://engine:1234/v1');
+  });
+
+  it('an edit repairs a row stored without a key', async () => {
+    const row = keyless();
+    const { svc } = makeService({ ...ADMIN, rows: [row] });
+    await svc.upsertRow('llm', 'lm-studio', { timeoutS: 30, expectedVersion: row.version }, SYSTEM_TENANT_ID);
+    expect(row.encryptedApiKey).not.toBeNull();
+  });
+
+  it('a key the operator supplies is the one encrypted', async () => {
+    const { svc, repo } = makeService(ADMIN);
+    const secrets = (svc as any).secretsService;
+    await svc.upsertRow(
+      'llm',
+      'lm-studio',
+      { baseUrl: 'http://engine:1234/v1', apiKey: 'real-token', enabled: true, expectedVersion: 0 },
+      SYSTEM_TENANT_ID,
+    );
+    expect(repo.create).toHaveBeenCalledTimes(1);
+    expect(String(secrets.encrypt.mock.calls[0][0])).toBe('real-token');
+  });
+
+  it('a disabled self-hosted row stays keyless, and a cloud row never gets the stand-in', async () => {
+    const { svc, repo } = makeService(ADMIN);
+    await svc.upsertRow('llm', 'lm-studio', { enabled: false, expectedVersion: 0 }, SYSTEM_TENANT_ID);
+    expect(repo.create.mock.calls[0][0].encryptedApiKey).toBeNull();
+
+    const cloud = makeService(ADMIN);
+    await cloud.svc.upsertRow('llm', 'openai', { enabled: false, expectedVersion: 0 }, SYSTEM_TENANT_ID);
+    expect(cloud.repo.create.mock.calls[0][0].encryptedApiKey).toBeNull();
+  });
+});
+
 /** Keep the unused-import lint quiet about the exception types the matchers assert structurally. */
 void BadRequestException;
 void ConflictException;

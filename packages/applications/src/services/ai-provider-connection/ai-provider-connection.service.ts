@@ -64,7 +64,7 @@ import {
   isCloudByoProvider,
   isKnownProviderId,
 } from './constants';
-import { builtInDefaultFor } from './built-in-defaults';
+import { builtInDefaultFor, SELF_HOST_PLACEHOLDER_API_KEY } from './built-in-defaults';
 import { PLATFORM_STORAGE_CREDENTIAL_SOURCE, resolvePlatformStorageCredential } from './platform-storage-credential';
 import { IAppSettingsService } from '../baseServices/_meta/appSettings/IAppSettingsService';
 import {
@@ -574,7 +574,8 @@ export class AiProviderConnectionService extends BaseService implements IProvide
 
     // Encrypt only when the caller actually supplied a key; omitting `apiKey`
     // leaves the stored ciphertext untouched (rotate vs. edit-other-fields).
-    const secret = dto.apiKey !== undefined ? await this.encryptKey(dto.apiKey) : undefined;
+    const key = this.keyToStore(dto, service, provider, dto.enabled ?? existing.enabled, existing.encryptedApiKey);
+    const secret = key !== undefined ? await this.encryptKey(key) : undefined;
 
     const changes: Record<string, unknown> = {};
     if (dto.baseUrl !== undefined) changes.baseUrl = dto.baseUrl;
@@ -943,6 +944,24 @@ export class AiProviderConnectionService extends BaseService implements IProvide
   }
 
   /**
+   * BUG-100 C — the key a write stores, when it stores one. An enabled row of a keyless engine (its
+   * built-in default declares the stand-in) gets that non-secret stand-in: the console and `provider-requirements.ts` both allow a blank key
+   * there, but the credential fold drops a keyless row, so the save succeeded and every request then
+   * failed with a 503. Omitting `apiKey` on any other row still leaves the stored key alone.
+   */
+  private keyToStore(
+    dto: { apiKey?: string },
+    service: ProviderService,
+    provider: string,
+    enabled: boolean,
+    stored?: Uint8Array | null,
+  ): string | undefined {
+    if (dto.apiKey !== undefined) return dto.apiKey;
+    const standIn = builtInDefaultFor(service, provider)?.apiKey === SELF_HOST_PLACEHOLDER_API_KEY;
+    return enabled && !stored?.length && standIn ? SELF_HOST_PLACEHOLDER_API_KEY : undefined;
+  }
+
+  /**
    * F-028 — restore a soft-deleted tombstone and overwrite every field from the
    * create()-intent request, exactly as a fresh `create` would populate them (an
    * omitted `apiKey` means NO key material on the revived row). CAS-gated against
@@ -986,7 +1005,8 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     // Encrypt only when the caller actually supplied a key — and only AFTER
     // the precondition verdict above (encrypting first would turn a
     // stale-If-Match 412 into a 500 whenever Transit was down).
-    const secret = dto.apiKey !== undefined ? await this.encryptKey(dto.apiKey) : undefined;
+    const key = this.keyToStore(dto, service, provider, dto.enabled ?? false);
+    const secret = key !== undefined ? await this.encryptKey(key) : undefined;
     const entity = AiProviderConnectionFactory.CreateAiProviderConnection({
       tenantId: scopedTenantId,
       service,
@@ -1053,7 +1073,8 @@ export class AiProviderConnectionService extends BaseService implements IProvide
       });
     }
 
-    const secret = dto.apiKey !== undefined ? await this.encryptKey(dto.apiKey) : undefined;
+    const key = this.keyToStore(dto, service, provider, dto.enabled ?? false);
+    const secret = key !== undefined ? await this.encryptKey(key) : undefined;
 
     deleted.enable(this.requestUserId ?? undefined);
     await this.updateEntity(deleted, {
