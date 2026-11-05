@@ -253,7 +253,8 @@ class TestBedrockEdgeCases:
                     max_tokens=200,
                     top_p=0.5,
                     provider="bedrock",
-                    model="anthropic.claude-3-sonnet-20240229-v1:0",
+                    # A family that takes sampling. Claude sends none (TASK-1158).
+                    model="meta.llama3-70b-instruct-v1:0",
                 )
             )
         call_kw = mock_client.converse.call_args.kwargs

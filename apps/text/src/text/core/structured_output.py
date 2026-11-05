@@ -1,12 +1,14 @@
-"""What a ``json_schema`` request means on Anthropic's ``output_config.format`` (TASK-1156).
+"""What a ``json_schema`` request means on Claude's constrained output (TASK-1156, TASK-1158).
 
-The route is decided by the SCHEMA, never the model, so no list of Claude models exists:
-``output_config.format`` is available on every model, and what it refuses is a schema shape.
+Two adapters use this: ``output_config.format`` on the direct API, and ``outputConfig.textFormat`` on
+Bedrock Converse. The route is decided by the SCHEMA, never the model, so no list of Claude models
+exists: the constraint is available on every current model, and what it refuses is a schema shape.
 
 Two facts shape this module. ``anthropic.transform_schema`` closes objects and moves unsupported
 keywords into the description, but it raises on the ``type: [X, "null"]`` every note template uses,
-so type arrays become ``anyOf`` first. And a request may hold at most 16 union and 24 optional
-parameters: the seeded live-turn schema has 44 unions, so it can never use this route.
+so type arrays become ``anyOf`` first. And a request may hold at most 16 union parameters, plus 24
+optional ones on the direct API and 12 on Bedrock: the seeded live-turn schema has 44 unions, so it
+can never use this route.
 """
 
 from __future__ import annotations
@@ -24,6 +26,16 @@ logger = structlog.get_logger(__name__)
 #: Vendor wire limits on one request, not tuning values. Over either one the API answers 400.
 MAX_UNION_PARAMETERS = 16
 MAX_OPTIONAL_PARAMETERS = 24
+#: Bedrock counts optional properties across the whole schema, and answers only after compiling it.
+BEDROCK_MAX_OPTIONAL_PARAMETERS = 12
+
+#: The fallback tool for a schema the constraint cannot take. The name is fixed because a template
+#: title is not a legal tool name. `auto` is the only choice that works on every model, and it does
+#: not promise a call, so the system prompt asks for one.
+STRUCTURED_TOOL_NAME = "structured_output"
+STRUCTURED_TOOL_INSTRUCTION = (
+    f"Give your whole answer by calling the {STRUCTURED_TOOL_NAME} tool exactly once."
+)
 
 #: structlog event name for a schema a request named and the engine will not be held to.
 UNCONSTRAINED_EVENT = "text.structured_output.unconstrained"
@@ -53,8 +65,10 @@ def bare_schema(response_format: ResponseFormat | None) -> dict[str, Any] | None
     return declared
 
 
-def constrainable_schema(schema: dict[str, Any]) -> dict[str, Any] | None:
-    """``schema`` as ``output_config.format`` accepts it, or ``None`` when it cannot be sent."""
+def constrainable_schema(
+    schema: dict[str, Any], *, max_optional: int = MAX_OPTIONAL_PARAMETERS
+) -> dict[str, Any] | None:
+    """``schema`` as the vendor's constraint accepts it, or ``None`` when it cannot be sent."""
     expanded = _without_type_arrays(schema)
     if any(_cannot_be_closed(node) for node in _nodes(expanded)):
         return None
@@ -65,7 +79,7 @@ def constrainable_schema(schema: dict[str, Any]) -> dict[str, Any] | None:
     nodes = list(_nodes(converted))
     unions = sum(1 for node in nodes if "anyOf" in node)
     optionals = sum(_optional_count(node) for node in nodes)
-    if unions > MAX_UNION_PARAMETERS or optionals > MAX_OPTIONAL_PARAMETERS:
+    if unions > MAX_UNION_PARAMETERS or optionals > max_optional:
         return None
     return converted
 
