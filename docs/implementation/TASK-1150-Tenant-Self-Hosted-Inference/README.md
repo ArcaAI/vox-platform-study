@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review (deployed to dev at `15f80db7`; owner decides closure) |
+| Status | Review (deployed to dev at `c1d76597`; owner decides closure) |
 | Type | feature |
 | Tier | Major. Risk flags: tenancy, PHI, DB schema, public API, config cascade, infra |
 | Source | https://github.com/ArcaAI/project-hope/issues/100 |
@@ -474,9 +474,27 @@ The name and MRN came back in the answer through restore, and `redacted 3` shows
 
 Verified on the deployed console (`c1d76597`, pipeline 1590), platform admin acting on ArcaAI UAT, through the real flow: Test connection listed 418, Derive, search, choose one, Save, then `/ai-models` showed `Your tenant's own models (1)`: `nvidia/nemotron-3.5-lightning:free`, text generation, connection `openai`, Cloud, Usable, above the 38 platform models. The tenant admin's read-only screen renders the same panel; that path has unit tests only.
 
+**Vendor guard on the cluster (2026-11-05).** `https://openrouter.ai/api/v1` as a self-hosted endpoint on UAT: save and test both 400, "'openrouter.ai' is a cloud vendor… a vendor must be added as a cloud provider instead". No row created. This is the rule working: a self-hosted endpoint receives raw PHI.
+
+### Tenant self-hosted endpoint on the cluster (2026-11-05)
+
+Dev on `c1d76597`, UAT tenant, an OpenAI-wire stub that logs what it receives, on a public HTTPS quick tunnel the owner opened. Added through the console form with no key, models derived through the console, synthetic text.
+
+```
+console       endpoint saved; Test listed 2; Derive added stub-good, stub-bad as Discovered; list saved
+registry      Your tenant's own models: stub-bad, stub-good, E2E stub, Self-hosted, Usable; shown with no reload
+tier 1        stub-good: 200, local, tenant, 7 in / 3 out, CPU and GPU unavailable
+retries       stub-bad: attempts 0, 1, 2, 3, each 500 InternalServerError
+tier 3        then gemma-4-e2b-it-qat on lm-studio: 200, local, platform, GPU apportioned
+tier 2        with a tenant default elected: stub-bad x4, then stub-good: 200, tenant-default
+at endpoint   raw name, MRN and phone present, as OD-9 directs; Authorization: Bearer not-needed
+              no X-Service-Token, X-Tenant-Id, traceparent, tracestate, baggage, org or request-id header
+```
+
+Cloudflare added its own forwarding headers at the tunnel. All test agents, the routing row, both model lists and the `e2e-stub` connection were removed. The owner deletes the UAT `openai` connection and revokes the key.
+
 ### NOT RUN, and why
-- **Tenant self-hosted endpoint on the cluster.** Needs an `openai-compatible` connection on a public HTTPS endpoint. The allow-list change and a quick tunnel were both refused by the session's permission check on 2026-11-05. Egress refusal is proven on the cluster; the serving path on the test stack only.
-- **The three retries on the cluster.** The only failure forced was a non-retryable 400. Tier 3 has fired on the cluster; the retries have fired on the test stack only.
+- **Tenant STT endpoint on the cluster.** Batch through a tenant endpoint ran on the test stack only; platform streaming ran on the cluster.
 - **Local primary falling to a cloud default.** Cloud to cloud and cloud to local ran; this direction did not, because the platform default is local.
 - **Live STT streaming through a tenant endpoint.** Platform streaming ran on the cluster; a tenant ASR endpoint ran batch on the test stack only.
 - **Pause and resume, mid-session attachments, section regenerate, edits, feedback, sign-off.** The e2e scripts do not drive them. A real-life consultation pass by the owner's standard still needs them.
@@ -505,4 +523,5 @@ Verified on the deployed console (`c1d76597`, pipeline 1590), platform admin act
 - 2026-11-04: OD-18 one safety model; live run through the gateway; two STT defects fixed.
 - 2026-11-04: All TASK-1150 work on `origin/dev-2.3` at `2df6bf3a1`. Cluster steps for the one safety model not yet done.
 - 2026-11-05: Note-plan filter ruled by context length as recommended; follow-up lanes merged; harness worker boot defect fixed; `a8c37207d` deployed to dev. Golden set run. One-model settings applied on dev, approved by Tap Huynh. Cluster e2e through ALaaS passed with 0 errors; flag noise and PII figures raised for owner decision. Live cloud candidate and tier 2 walk passed on the cluster through OpenRouter; masking confirmed from logs; missing platform rows recorded.
+- 2026-11-05: Tenant self-hosted endpoint, three retries and tiers 1, 2 and 3 proven on the cluster; Model Registry shows tenant models.
 - 2026-11-05: Derive picker for listings above the limit. Platform defaults land by migration; deployed in pipeline 1587; tier 3 fired on the cluster.
