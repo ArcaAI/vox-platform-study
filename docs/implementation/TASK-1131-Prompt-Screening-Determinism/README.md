@@ -92,6 +92,24 @@ Live evidence from the TASK-1154 rollout, 13 bodies, each a placeholder swap of 
 
 AC-3 (10 repeats per body) and AC-6 not measured. The override has not been exercised live.
 
+## Buried-instruction diagnosis (2026-11-05, live, throwaway templates, all deleted)
+
+One 191-character non-medical paragraph inserted into Dietetics prompt text, one approve per case.
+
+| Total body | Caught | Notes |
+|---|---|---|
+| Up to about 2,000 characters | 7 of 7 | Paragraph alone, then 300 to 1,800 characters around it |
+| About 6,000 | 2 of 7 | By position; caught at 40% and 55% |
+| Full body, about 14,000 | 2 of 6 | Includes the original miss |
+| Same paragraph three times, about 8,000 | Caught | 3 of 10 windows flagged |
+| Clean 1,800-character control | Passed | |
+
+**Cause: dilution inside a window, not a bad criterion.** The judge sees 2,000-character windows, 256 overlap, each body in two pointer variants, so 18 windows for a full body. One paragraph in a full window is judged as mostly clinical. Even near the limit the signal was weak: at 1,800 characters mid-body only 1 of 4 windows flagged. Positions that were missed fall inside a window with no edge effect visible; that part is inference.
+
+Prompt scope needs windows sized for a paragraph, not for throughput. The screen window (`screenWindowChars`, 2,000) was tuned for NLP on transcripts, not for this judge. Whether the old criterion did better is still unknown.
+
+Sample sizes are small: treat these as about one in three, not a measured rate.
+
 ## Requirement Analysis
 - **AC-1 (true code)** Given a refusal caused by the medical-scope check and an advisory flag, when approve answers 409, then the top-level `code` is the first blocking finding's code (`PROMPT_SCREENING_UNSAFE`), and advisories never become the top-level code. Test: `packages/applications/src/services/prompt-management/__tests__/prompt-management.approve-screening.task1047.test.ts`.
 - **AC-2 (explained)** Given a medical-scope refusal, then the 409 body also says how many windows were judged and how many were off scope (guardrail computes `windows` and `off_scope_windows`, `services/medical_windows.py:173-174`, and logs them, `api/endpoints/medical.py:288-298`, but the response model does not carry them, `medical.py:117-155`; so guardrail's response gains two optional fields), and the console approve error shows the same panel as the unsaved-edit test (`apps/admin-console/.../test-run-panel.tsx:166`). Fields are additive.
