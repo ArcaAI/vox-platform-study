@@ -344,7 +344,8 @@ async def test_a_cached_refusal_expires_with_the_configured_ttl(judge: Judged) -
     await judge(_Lane([False]), "prompt", cache=_cache(redis, ttl_s=600))
     keys = await redis.keys("gr:wv:*")
     assert keys
-    assert all(0 < await redis.ttl(key) <= 600 for key in keys)
+    for key in keys:
+        assert 0 < await redis.ttl(key) <= 600
 
 
 @pytest.mark.parametrize(

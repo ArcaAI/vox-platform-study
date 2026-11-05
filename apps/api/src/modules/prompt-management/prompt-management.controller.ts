@@ -489,7 +489,8 @@ export class PromptManagementController {
   @ApiResponse({ status: 401, description: 'An `override` whose step-up re-authentication is missing or incorrect.' })
   @ApiResponse({
     status: 403,
-    description: 'Forbidden — SYSTEM/library approval is SUPER_ADMIN-only; tenant templates require manage:PromptTemplate; `override` is SUPER_ADMIN-only.',
+    description:
+      'Forbidden — SYSTEM/library approval is SUPER_ADMIN-only; tenant templates require manage:PromptTemplate; `override` is SUPER_ADMIN-only.',
   })
   @ApiResponse({ status: 404, description: 'Template not found (or cross-tenant).' })
   @ApiResponse({
