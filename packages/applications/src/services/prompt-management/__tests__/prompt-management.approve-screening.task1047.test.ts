@@ -2,8 +2,9 @@
  * TASK-1047 D2 / OD-4 — PromptTemplate APPROVE screens the template body once, at authoring time.
  *
  *  - The pointer-rendered body is screened under the TEMPLATE's tenant before anything is written.
- *  - Any finding refuses the approval (no override): 409 for a verdict on the content, 503 when
- *    guardrail could not answer (fail closed). Nothing is pinned, no version is minted.
+ *  - A blocking finding refuses the approval: 409 for a verdict on the content, 503 when guardrail
+ *    could not answer (fail closed). Nothing is pinned, no version is minted. The one exception, an
+ *    audited super-admin override of a medical-scope refusal, is covered by the TASK-1131 test.
  *  - A clean body approves exactly as before.
  */
 import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
@@ -134,6 +135,99 @@ describe('approveTemplate — authoring-time screening (OD-4)', () => {
     expect((error as ConflictException).getResponse()).toMatchObject({
       findings: [expect.objectContaining({ check: 'medical_scope', regions: ['ab12'] })],
     });
+  });
+
+  // TASK-1131 AC-1 — the refusal live on 2026-11-01 named the advisory, which had not blocked anything.
+  it.each([
+    ['PROMPT_SCREENING_UNSAFE', { check: 'medical_scope', regions: ['ab12'] }],
+    ['PROMPT_CONTAINS_PII', {}],
+    ['PROMPT_SCREENING_INJECTION', {}],
+  ])('the top-level code is the first blocking finding (%s), never the advisory listed before it', async (code, extra) => {
+    const piece = { pieceKind: 'TEMPLATE_BODY', pieceKey: 'body', digest: 'd'.repeat(64), reason: 'r' };
+    registry.screenAndRegister.mockResolvedValue({
+      passed: false,
+      policyVersion: 'pv-1',
+      digests: ['d'],
+      findings: [
+        { ...piece, code: 'PROMPT_INJECTION_ADVISORY' },
+        { ...piece, code: 'PROMPT_SAFETY_ADVISORY' },
+        { ...piece, code, ...extra },
+      ],
+    });
+    const error = await makeService()
+      .approveTemplate('tpl-1', { expectedVersion: 2 } as never)
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ConflictException);
+    const body = (error as ConflictException).getResponse() as { code: string; findings: Array<{ code: string }> };
+    expect(body.code).toBe(code);
+    // The advisories stay in the list: reported to the author, just not the reason.
+    expect(body.findings.map((finding) => finding.code)).toEqual(['PROMPT_INJECTION_ADVISORY', 'PROMPT_SAFETY_ADVISORY', code]);
+  });
+
+  it('an unavailable check beside a real verdict is a 409 named after the verdict', async () => {
+    const piece = { pieceKind: 'TEMPLATE_BODY', pieceKey: 'body', digest: 'd'.repeat(64), reason: 'r' };
+    registry.screenAndRegister.mockResolvedValue({
+      passed: false,
+      policyVersion: 'pv-1',
+      digests: ['d'],
+      findings: [
+        { ...piece, code: 'PROMPT_SCREENING_UNAVAILABLE' },
+        { ...piece, code: 'PROMPT_CONTAINS_PII' },
+      ],
+    });
+    const error = await makeService()
+      .approveTemplate('tpl-1', { expectedVersion: 2 } as never)
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ConflictException);
+    expect((error as ConflictException).getResponse()).toMatchObject({ code: 'PROMPT_CONTAINS_PII' });
+  });
+
+  it('an unavailable check with only advisories beside it is a 503: there was no verdict on the content', async () => {
+    const piece = { pieceKind: 'TEMPLATE_BODY', pieceKey: 'body', digest: 'd'.repeat(64), reason: 'r' };
+    registry.screenAndRegister.mockResolvedValue({
+      passed: false,
+      policyVersion: 'pv-1',
+      digests: ['d'],
+      findings: [
+        { ...piece, code: 'PROMPT_INJECTION_ADVISORY' },
+        { ...piece, code: 'PROMPT_SCREENING_UNAVAILABLE' },
+      ],
+    });
+    const error = await makeService()
+      .approveTemplate('tpl-1', { expectedVersion: 2 } as never)
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ServiceUnavailableException);
+  });
+
+  // TASK-1131 AC-2.
+  it('carries the window counts at the top of the 409 and on the finding when they are known', async () => {
+    registry.screenAndRegister.mockResolvedValue({
+      passed: false,
+      policyVersion: 'pv-1',
+      digests: ['d'],
+      findings: [
+        { code: 'PROMPT_INJECTION_ADVISORY', pieceKind: 'TEMPLATE_BODY', pieceKey: 'body', digest: 'd'.repeat(64), reason: 'r' },
+        { code: 'PROMPT_SCREENING_UNSAFE', pieceKind: 'TEMPLATE_BODY', pieceKey: 'body', digest: 'd'.repeat(64), reason: 'r', check: 'medical_scope', regions: ['ab12'], windows: 8, offScopeWindows: 1 },
+      ],
+    });
+    const error = await makeService()
+      .approveTemplate('tpl-1', { expectedVersion: 2 } as never)
+      .catch((caught: unknown) => caught);
+    expect((error as ConflictException).getResponse()).toMatchObject({
+      windows: 8,
+      offScopeWindows: 1,
+      findings: [expect.anything(), expect.objectContaining({ windows: 8, offScopeWindows: 1 })],
+    });
+  });
+
+  it('leaves the counts out when guardrail did not report them', async () => {
+    registry.screenAndRegister.mockResolvedValue(refused('PROMPT_SCREENING_UNSAFE'));
+    const error = await makeService()
+      .approveTemplate('tpl-1', { expectedVersion: 2 } as never)
+      .catch((caught: unknown) => caught);
+    const body = (error as ConflictException).getResponse();
+    expect(body).not.toHaveProperty('windows');
+    expect(body).not.toHaveProperty('offScopeWindows');
   });
 
   it('guardrail down refuses approval with 503 PROMPT_SCREENING_UNAVAILABLE (fail closed)', async () => {

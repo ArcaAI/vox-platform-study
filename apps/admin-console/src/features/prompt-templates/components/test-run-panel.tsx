@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { IconBuildingCommunity, IconCheck, IconPlayerPlay, IconPlayerStop, IconPlus, IconRefresh, IconSelector, IconShieldX, IconTrash } from '@tabler/icons-react';
+import { IconBuildingCommunity, IconCheck, IconPlayerPlay, IconPlayerStop, IconPlus, IconRefresh, IconSelector, IconTrash } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import { cn } from '@arcaai/ui';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
@@ -24,7 +24,6 @@ import { ToggleGroup, ToggleGroupItem } from '@arcaai/ui/components/shadcn/toggl
 import { GatewayError } from '@/shared/api';
 import { useModelCatalogue } from '@/shared/catalog';
 import { formatDateTime, formatNumber, formatPercent, formatRelativeTime } from '@/shared/format';
-import { guardrailCategoryLabel, guardrailCheckLabel } from '@/shared/guardrail';
 import { OccConflictAlert } from '@/shared/occ/occ-alert';
 import { formatCostEstimate, formatLatency } from '@/shared/run-metrics';
 import { useTaskStream } from '@/shared/streams';
@@ -52,6 +51,7 @@ import type {
   PromptUsageRecord,
   PromptVariableDeclaration,
 } from '../api/types';
+import { ScreeningRefusalPanel, screeningOutcome } from './approval-pin';
 
 /**
  * TASK-890 J2-10 — the declarations are typed, so the inputs are too: a `date`
@@ -123,77 +123,6 @@ function StatRow({ label, loading, children }: { label: string; loading: boolean
     <div className="flex items-baseline justify-between gap-2 text-sm">
       <dt className="text-muted-foreground text-xs">{label}</dt>
       <dd className="tabular-nums">{loading ? <Skeleton className="h-4 w-14" /> : children}</dd>
-    </div>
-  );
-}
-
-/** Plain words for the authoring-time screening codes (TASK-1047), shown beside the check that fired. */
-const SCREENING_CODE_LABELS: Record<string, string> = {
-  PROMPT_SCREENING_INJECTION: 'Instruction-override attempt',
-  PROMPT_SCREENING_UNSAFE: 'Unsafe content',
-  PROMPT_CONTAINS_PII: 'Patient identifiers in the prompt text',
-  PROMPT_SCREENING_UNAVAILABLE: 'Screening could not run',
-};
-
-type ScreeningFinding = { code: string; reason?: string; check?: string };
-
-/**
- * TASK-1085 — the prompt-screening outcome of an unsaved-edit run (409 `PROMPT_SCREENING_REFUSED` /
- * 503 `PROMPT_SCREENING_UNAVAILABLE`, the same body approve answers), or `null` for any other error.
- */
-function screeningOutcome(error: unknown): { unavailable: boolean; findings: ScreeningFinding[] } | null {
-  if (!(error instanceof GatewayError) || typeof error.details !== 'object' || error.details === null) return null;
-  const body = error.details as Record<string, unknown>;
-  const refused = error.status === 409 && body.reason === 'PROMPT_SCREENING_REFUSED';
-  const unavailable = error.status === 503 && body.code === 'PROMPT_SCREENING_UNAVAILABLE';
-  if (!refused && !unavailable) return null;
-  const findings = Array.isArray(body.findings)
-    ? body.findings.filter((entry): entry is ScreeningFinding => typeof entry === 'object' && entry !== null && typeof (entry as ScreeningFinding).code === 'string')
-    : [];
-  return { unavailable, findings };
-}
-
-function checkWords(value: string): string {
-  const label = guardrailCheckLabel(value);
-  return label === value ? guardrailCategoryLabel(value) : label;
-}
-
-/**
- * A refused (or unscreenable) unsaved edit, as a persistent block rather than a toast — the author
- * needs to read what tripped the check, fix the text, and try again. Same visual language as the
- * shared guardrail block panel.
- */
-function ScreeningRefusalPanel({ outcome, onRetry }: { outcome: { unavailable: boolean; findings: ScreeningFinding[] }; onRetry: () => void }) {
-  const blocking = outcome.findings.filter((finding) => finding.code !== 'PROMPT_SCREENING_UNAVAILABLE');
-  return (
-    <div role="alert" className="bg-destructive/5 border-destructive/30 flex flex-col gap-2 rounded-lg border p-4">
-      <div className="flex items-center gap-2">
-        <IconShieldX aria-hidden className="text-destructive size-4 shrink-0" />
-        <p className="text-destructive text-sm font-medium">
-          {outcome.unavailable ? 'The safety check could not screen your unsaved edit' : 'A safety check stopped your unsaved edit'}
-        </p>
-      </div>
-      <p className="text-sm">
-        {outcome.unavailable
-          ? 'Unsaved edits are screened before they run, and the screen is not answering right now. Nothing ran and nothing was saved. Try again shortly.'
-          : 'Nothing ran and nothing was saved. Change the prompt text the check names below, then test again.'}
-      </p>
-      {blocking.length > 0 ? (
-        <ul className="flex flex-col gap-1">
-          {blocking.map((finding, index) => (
-            <li key={`${finding.code}-${index}`} className="flex flex-wrap items-center gap-1.5 text-sm">
-              <span className="font-medium">{SCREENING_CODE_LABELS[finding.code] ?? checkWords(finding.code)}</span>
-              {finding.check || finding.reason ? <span className="text-muted-foreground">· {checkWords(finding.check ?? finding.reason ?? '')}</span> : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <div className="pt-1">
-        <Button type="button" size="sm" variant="outline" onClick={onRetry}>
-          <IconRefresh aria-hidden />
-          Try again
-        </Button>
-      </div>
     </div>
   );
 }
@@ -920,7 +849,22 @@ export function TestRunPanel({
         <p role="status" aria-label="Test run status" className="sr-only">
           {announcement}
         </p>
-        {screening ? <ScreeningRefusalPanel outcome={screening} onRetry={handleRun} /> : null}
+        {screening ? (
+          <ScreeningRefusalPanel
+            outcome={screening}
+            title={screening.unavailable ? 'The safety check could not screen your unsaved edit' : 'A safety check stopped your unsaved edit'}
+            detail={
+              screening.unavailable
+                ? 'Unsaved edits are screened before they run, and the screen is not answering right now. Nothing ran and nothing was saved. Try again shortly.'
+                : 'Nothing ran and nothing was saved. Change the prompt text the check names below, then test again.'
+            }
+          >
+            <Button type="button" size="sm" variant="outline" onClick={handleRun}>
+              <IconRefresh aria-hidden />
+              Try again
+            </Button>
+          </ScreeningRefusalPanel>
+        ) : null}
         {ack ? (
           <div className="flex flex-col gap-1.5">
             <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-xs">

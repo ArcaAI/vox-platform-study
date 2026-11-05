@@ -444,6 +444,11 @@ export class PromptManagementController {
   //   tenant (or a super admin) may approve; cross-tenant ids stay 404 via
   //   `assertOwnedByTenant` (404-over-403).
   //
+  // AUTH-NOTE (TASK-1131 OD-2): `override` in the body is a third, narrower gate, also imperative
+  // (`assertScreeningOverrideAllowed`). Super admin only for EVERY tenant, plus the step-up password the
+  // setting reveal route takes, so holding `manage:PromptTemplate` is not enough. Service accounts stay
+  // able to approve here, so the machine refusal lives in the service, not in a `@ForbidServiceAccount()`.
+  //
   // Flips the template to `status = APPROVED` — the gate `prompt-resolution`
   // requires for clinical flows — pins a `PromptVersion` snapshot, and writes a
   // WORM-style change row via the existing sys-event.
@@ -465,7 +470,12 @@ export class PromptManagementController {
       'tenant — 403 otherwise. Optimistic ' +
       'concurrency: `If-Match` REQUIRED (folds over body `expectedVersion`); ' +
       'missing header → 428, version drift → 412. Idempotent: approving an ' +
-      'already-APPROVED template returns the current row.',
+      'already-APPROVED template returns the current row. Audited override: a ' +
+      'SUPER_ADMIN may send `override` (a reason of at least 20 characters and ' +
+      "the caller's current password) to approve a template refused by the " +
+      'medical-scope check alone. The screen still runs, and any other blocking ' +
+      'finding, an unavailable screen, the syntax check and the eval gate still ' +
+      'refuse. An override sent with a body that passes is ignored.',
   })
   @ApiHeader({
     name: 'If-Match',
@@ -475,13 +485,21 @@ export class PromptManagementController {
   })
   @ApiParam({ name: 'id', description: 'Prompt template ID', type: String })
   @ApiResponse({ status: 200, description: 'Approved (or already-approved) template', type: PromptTemplateResponse })
+  @ApiResponse({ status: 400, description: 'Template syntax error, or an `override` whose reason is blank or under 20 characters.' })
+  @ApiResponse({ status: 401, description: 'An `override` whose step-up re-authentication is missing or incorrect.' })
   @ApiResponse({
     status: 403,
-    description: 'Forbidden — SYSTEM/library approval is SUPER_ADMIN-only; tenant templates require manage:PromptTemplate.',
+    description: 'Forbidden — SYSTEM/library approval is SUPER_ADMIN-only; tenant templates require manage:PromptTemplate; `override` is SUPER_ADMIN-only.',
   })
   @ApiResponse({ status: 404, description: 'Template not found (or cross-tenant).' })
+  @ApiResponse({
+    status: 409,
+    description:
+      'Refused by prompt screening (`reason: PROMPT_SCREENING_REFUSED`; `code` is the first blocking finding, `findings` lists all, and `windows` / `offScopeWindows` count the medical-scope windows when known), or by the eval gate (`reason: EVAL_GATE_FAILED`).',
+  })
   @ApiResponse({ status: 412, description: 'Optimistic concurrency conflict — re-fetch and retry with the new version.' })
   @ApiResponse({ status: 428, description: 'If-Match header is required for this operation.' })
+  @ApiResponse({ status: 503, description: 'Prompt screening could not answer (`code: PROMPT_SCREENING_UNAVAILABLE`). Never overridable.' })
   async approve(
     @Param('id') id: string,
     @Body() request: ApprovePromptTemplateRequest,

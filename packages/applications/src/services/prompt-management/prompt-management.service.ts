@@ -8,6 +8,7 @@ import {
   ForbiddenException,
   NotFoundException,
   ServiceUnavailableException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
@@ -41,6 +42,11 @@ import {
   GoldenCaseRepository,
   ModelTaskType,
   AiDeploymentKind,
+  AuditAction,
+  AuditLogEntity,
+  AuditLogFactory,
+  AuditLogRepository,
+  UserRepository,
 } from '@arcaai/domains';
 import { IPromptManagementService, ListPromptTemplatesFilters, PaginatedPromptTemplates } from './IPromptManagementService';
 import {
@@ -49,7 +55,10 @@ import {
   CreatePromptTemplateRequest,
   UpdatePromptTemplateRequest,
   AssignDepartmentPromptRequest,
+  ApprovePromptTemplateOverrideRequest,
   ApprovePromptTemplateRequest,
+  PromptScreeningOverrideResponse,
+  SCREENING_OVERRIDE_REASON_MIN_LENGTH,
   TestPromptTemplateRequest,
   PromptTestResultResponse,
   PromptTestAckResponse,
@@ -82,9 +91,15 @@ import { renderTemplate, templateSyntaxProblems, PromptVariableUnresolvedError, 
 import { IUsageLedgerService } from '../usageLedger/IUsageLedgerService';
 import { IComputeDeviceResolver } from '../usageLedger/compute-device.resolver';
 import { ActionConfirmationService } from '../settings-registry/action-confirmation.service';
-import { IGovernedPromptRegistry } from '../governed-prompt/IGovernedPromptRegistry';
-import type { GovernedScreeningResult, IGovernedPromptRegistry as IGovernedPromptRegistryPort } from '../governed-prompt/IGovernedPromptRegistry';
+import { IGovernedPromptRegistry, isBlockingPromptFinding, isOverridableScreeningRefusal, windowCounts } from '../governed-prompt/IGovernedPromptRegistry';
+import type {
+  GovernedPieceInput,
+  GovernedScreeningResult,
+  IGovernedPromptRegistry as IGovernedPromptRegistryPort,
+} from '../governed-prompt/IGovernedPromptRegistry';
 import { templateBodyPieces } from '../governed-prompt/governed-pieces';
+import { ICryptoService } from '../crypto/ICryptoService';
+import { AuditLogEncryptionService } from '../auditLog/auditLog-encryption.service';
 import type { ComputeAugmentedBatch } from '../usageLedger/compute-units';
 import type { UsageEventBatchInput } from '../usageLedger/dto';
 import {
@@ -230,6 +245,16 @@ export function coercePromptVariableValue(type: PromptVariableType, value: unkno
   }
 }
 
+/** TASK-1131 AC-12 — the audit row's event type, and the template `_metadata` key the record is kept under. */
+const PROMPT_SCREENING_OVERRIDDEN = 'PROMPT_SCREENING_OVERRIDDEN';
+const SCREENING_OVERRIDE_METADATA_KEY = 'screeningOverride';
+
+/** What a screen handed to an override: the refused body, and the verdict that is being lifted. */
+interface ScreeningOverrideGrant {
+  readonly pieces: readonly GovernedPieceInput[];
+  readonly screening: GovernedScreeningResult;
+}
+
 const TAG_SUGGESTION_DEFAULT_LIMIT = 20;
 const TAG_SUGGESTION_MAX_LIMIT = 100;
 
@@ -296,9 +321,9 @@ export class PromptManagementService extends BaseService implements IPromptManag
     // appender records no compute row for it rather than guessing one. Optional + trailing like
     // the ledger above it.
     @Optional() @Inject(IComputeDeviceResolver) private readonly computeDevice?: IComputeDeviceResolver,
-    // TASK-1047 D2 — approve screens the template body by guardrail and refuses on any finding
-    // (OD-4: blocking, no override, guardrail down blocks too). Optional + trailing like the
-    // dependencies above; `PromptManagementServiceModule` always wires it.
+    // TASK-1047 D2 — approve screens the template body by guardrail and refuses on a blocking finding;
+    // guardrail down blocks too. TASK-1131 OD-2 reversed OD-4's "no override" for a medical-scope refusal
+    // alone. Optional + trailing like the dependencies above; `PromptManagementServiceModule` always wires it.
     @Optional() @Inject(IGovernedPromptRegistry) private readonly governedPrompts?: IGovernedPromptRegistryPort,
     // TASK-1057 — the platform policy that decides whether create / update / approve demand a
     // reason. TRAILING and @Optional() like every dependency above; the module always wires it,
@@ -307,6 +332,12 @@ export class PromptManagementService extends BaseService implements IPromptManag
     // TASK-1083 — server-measured latency / ttft / tokens / cost estimate for a finalized test run.
     // TRAILING and @Optional() like every dependency above; absent ⇒ no `runMetrics`, no record.
     @Optional() private readonly runMetricsService?: RunMetricsService,
+    // TASK-1131 — the audited override's step-up re-authentication (the setting reveal route's primitives)
+    // and its audit row. TRAILING and @Optional() like every dependency above; absent ⇒ no override (503).
+    @Optional() @Inject(UserRepository) private readonly userRepository?: UserRepository,
+    @Optional() @Inject(ICryptoService) private readonly cryptoService?: ICryptoService,
+    @Optional() @Inject(AuditLogRepository) private readonly auditLogRepository?: AuditLogRepository,
+    @Optional() @Inject(AuditLogEncryptionService) private readonly auditLogEncryption?: AuditLogEncryptionService,
   ) {
     super(eventEmitter, clsService, ResourceType.PromptTemplate);
     this.textServiceUrl = this.configService?.get<string>('TEXT_URL') ?? 'http://localhost:8862';
@@ -709,16 +740,23 @@ export class PromptManagementService extends BaseService implements IPromptManag
    * Both are privilege rules → `ForbiddenException` (403). The cross-tenant 404
    * posture applies to tenant-owned rows only.
    *
+   * TASK-1131 OD-2 — `dto.override` lifts a medical-scope refusal and nothing else. Its gates run here,
+   * before the screen; the screen itself always runs, and the syntax check and the eval gate still block.
+   * Sent with a body that passes, it is ignored: no override is recorded for a refusal that never happened.
+   *
    * @throws ForbiddenException — caller lacks the required privilege (403).
    * @throws NotFoundException — unknown, or cross-tenant, tenant-owned id (404).
    * @throws OptimisticConcurrencyException — version drift; HTTP 412.
+   * @throws UnauthorizedException — an override whose step-up re-authentication failed (401).
    */
   async approveTemplate(id: string, dto: ApprovePromptTemplateRequest): Promise<PromptTemplateResponse> {
     const template = await this.promptTemplateRepository.findById(id);
     if (!template) throw new NotFoundException(`Prompt template ${id} not found`);
 
     this.assertCanApprove(template, id);
-    const confirmation = this.confirmations?.assert('promptTemplate.approve', { value: dto.reason });
+    if (dto.override) await this.assertScreeningOverrideAllowed(dto.override);
+    const approvalReason = dto.reason ?? dto.override?.reason;
+    const confirmation = this.confirmations?.assert('promptTemplate.approve', { value: approvalReason });
 
     // Idempotent — already approved AND pinned: no version-pin, no audit noise.
     //
@@ -744,7 +782,7 @@ export class PromptManagementService extends BaseService implements IPromptManag
 
     // TASK-1047 D2 — the body is screened ONCE, here, before anything is written; the approved text
     // is then governed and is not re-screened per call. Before the eval gate: it is the cheaper check.
-    await this.assertTemplateBodyScreened(template);
+    const overrideGrant = await this.assertTemplateBodyScreened(template, dto.override);
 
     // OD-3 eval promotion gate: if a department agent bound to this template
     // references a golden set, run the eval BEFORE promoting. In block-mode a
@@ -798,7 +836,7 @@ export class PromptManagementService extends BaseService implements IPromptManag
           versionNumber: approvedVersionNumber,
           content: template.content,
           variables: template.variables,
-          changeReason: dto.reason ?? 'Approved for clinical use',
+          changeReason: approvalReason ?? 'Approved for clinical use',
           changedBy: userId ?? null,
         });
         await this.promptVersionRepository.create(version, tx);
@@ -811,7 +849,18 @@ export class PromptManagementService extends BaseService implements IPromptManag
       // editing content on an already-APPROVED template. Set inside the tx so it
       // commits or rolls back atomically with the version-pin + OCC CAS.
       template.approvedVersionNumber = approvedVersionNumber;
-      return this.promptTemplateRepository.updateWithVersion(id, template, dto.expectedVersion, tx);
+      if (!overrideGrant || !dto.override) return this.promptTemplateRepository.updateWithVersion(id, template, dto.expectedVersion, tx);
+
+      // TASK-1131 AC-12/AC-13 — inside the transaction, in this order, so an override can never land half
+      // done: the OCC write decides first (412 leaves no trace), the audit row commits or rolls back with
+      // the approval, and the ledger write, which cannot join this transaction, goes last so that its
+      // failure rolls the other two back. A PASS is therefore never recorded for text this did not approve.
+      const record = this.screeningOverrideRecord(overrideGrant.screening, dto.override, approvedVersionNumber);
+      template.metaData = { ...template.metaData, [SCREENING_OVERRIDE_METADATA_KEY]: record };
+      const saved = await this.promptTemplateRepository.updateWithVersion(id, template, dto.expectedVersion, tx);
+      await this.writeScreeningOverrideAudit(template, overrideGrant.screening, record, tx);
+      await this.governedPrompts!.registerMedicalScopeOverride!(template.tenantId, overrideGrant.pieces, overrideGrant.screening);
+      return saved;
     });
 
     this.broadcastSysEvent(SysEventType.ResourceUpdated, {
@@ -822,7 +871,8 @@ export class PromptManagementService extends BaseService implements IPromptManag
         previousVersion,
         newVersion: updated.version,
         approvedVersionNumber: updated.approvedVersionNumber ?? null,
-        reason: dto.reason ?? null,
+        reason: approvalReason ?? null,
+        ...(overrideGrant ? { screeningOverridden: true } : {}),
         ...(confirmation ? { confirmation } : {}),
       },
     });
@@ -2193,19 +2243,110 @@ export class PromptManagementService extends BaseService implements IPromptManag
    * require `manage:PromptTemplate` for that tenant (or a super admin).
    */
   /**
-   * TASK-1047 D2 (OD-4) — screen the pointer-rendered body under the TEMPLATE's tenant (SYSTEM for a
-   * library template). A content verdict is 409; a guardrail that could not answer is 503 — either
-   * way nothing is approved, and there is no override.
+   * TASK-1047 D2 — screen the pointer-rendered body under the TEMPLATE's tenant (SYSTEM for a library
+   * template). A content verdict is 409; a guardrail that could not answer is 503 — either way nothing is
+   * approved. TASK-1131 OD-2: with an already-gated `override` and a refusal it can lift, the verdict is
+   * handed back for the caller to record instead of thrown. Every other refusal is thrown as before.
    */
-  private async assertTemplateBodyScreened(template: PromptTemplateEntity): Promise<void> {
-    if (!this.governedPrompts || !template.content) return;
-    const result = await this.governedPrompts.screenAndRegister(template.tenantId, templateBodyPieces(template.content, template.id), {
-      judgeMedicalScope: true,
-    });
-    this.throwIfScreeningFailed(result, {
+  private async assertTemplateBodyScreened(
+    template: PromptTemplateEntity,
+    override?: ApprovePromptTemplateOverrideRequest,
+  ): Promise<ScreeningOverrideGrant | null> {
+    if (!this.governedPrompts || !template.content) return null;
+    const pieces = templateBodyPieces(template.content, template.id);
+    const screening = await this.governedPrompts.screenAndRegister(template.tenantId, pieces, { judgeMedicalScope: true });
+    if (override && !screening.passed && this.governedPrompts.registerMedicalScopeOverride && isOverridableScreeningRefusal(screening.findings)) {
+      return { pieces, screening };
+    }
+    this.throwIfScreeningFailed(screening, {
       unavailable: 'Prompt screening is unavailable, so the template cannot be approved yet.',
       refused: 'Prompt screening refused the template — approval blocked.',
     });
+    return null;
+  }
+
+  /**
+   * TASK-1131 AC-11 — who may send an override. Same guards, same order and same answers as
+   * `GlobalSettingService.revealSecret`: super admin (403), then the caller's current password against
+   * the stored hash (401). That route refuses a service account at the decorator; this one cannot, since
+   * a service account may approve, so a machine is refused here: it has no password of its own to give.
+   * The reason (400) is checked before the password, so a malformed request spends no step-up attempt.
+   */
+  private async assertScreeningOverrideAllowed(override: ApprovePromptTemplateOverrideRequest): Promise<void> {
+    if (this.requestServiceAccount || !isSuperAdmin(this.requestUser)) {
+      throw new ForbiddenException('Overriding a prompt screening refusal requires a SUPER_ADMIN user.');
+    }
+    if ((override.reason?.trim().length ?? 0) < SCREENING_OVERRIDE_REASON_MIN_LENGTH) {
+      throw new BadRequestException({
+        message: `An override needs a reason of at least ${SCREENING_OVERRIDE_REASON_MIN_LENGTH} characters.`,
+        code: 'PROMPT_OVERRIDE_REASON_INVALID',
+      });
+    }
+    if (!this.userRepository || !this.cryptoService || !this.auditLogRepository) {
+      throw new ServiceUnavailableException('The audited override is not available.');
+    }
+    const userId = this.requestUserId;
+    if (!userId) throw new UnauthorizedException('No authenticated user in context.');
+    if (!override.password) throw new UnauthorizedException('Step-up re-authentication requires your current password.');
+    const user = await this.userRepository.findById(userId);
+    const passwordOk = await this.cryptoService.verify(override.password, user.password);
+    if (!passwordOk) throw new UnauthorizedException('Step-up re-authentication failed: incorrect password.');
+  }
+
+  /** TASK-1131 AC-12 — the record kept on the template: who, when, what was approved over which findings. */
+  private screeningOverrideRecord(
+    screening: GovernedScreeningResult,
+    override: ApprovePromptTemplateOverrideRequest,
+    versionNumber: number,
+  ): PromptScreeningOverrideResponse {
+    const blocking = screening.findings.filter(isBlockingPromptFinding);
+    return {
+      overriddenBy: this.requestUserId ?? '',
+      overriddenAt: new Date().toISOString(),
+      reason: override.reason.trim(),
+      versionNumber,
+      bodyDigests: [...new Set(screening.digests)],
+      findings: blocking.map(({ code, check, digest, regions }) => ({
+        code,
+        digest,
+        ...(check ? { check } : {}),
+        ...(regions ? { regions: [...regions] } : {}),
+      })),
+      ...windowCounts(blocking[0] ?? {}),
+    };
+  }
+
+  /**
+   * TASK-1131 AC-12 — written through the repository on the approval's own transaction, not as a sys-event:
+   * `SysEventService` queues the row and swallows a queue failure, so an awaited broadcast could return
+   * with no record behind it. The tenant is the template's (a super admin may carry none, and a persisted
+   * owner is the true attribution, as `revealSecret` does). No prompt text and no password: digests,
+   * codes and the reason the admin wrote.
+   */
+  private async writeScreeningOverrideAudit(
+    template: PromptTemplateEntity,
+    screening: GovernedScreeningResult,
+    record: PromptScreeningOverrideResponse,
+    tx: unknown,
+  ): Promise<void> {
+    const impersonatedBy = this.requestUser?.impersonatedBy;
+    const entry = AuditLogFactory.CreateAuditLog({
+      action: AuditAction.UPDATE,
+      eventType: PROMPT_SCREENING_OVERRIDDEN,
+      success: true,
+      responsibleUserId: this.requestUserId,
+      responsibleIp: this.requestIp,
+      resourceId: template.id,
+      resourceType: ResourceType.PromptTemplate,
+      correlationId: this.correlationId,
+      data: { ...record, templateId: template.id, tenantId: template.tenantId, policyVersion: screening.policyVersion } as unknown as AuditLogEntity['data'],
+      previousData: {},
+      metadata: (impersonatedBy ? { impersonatedBy } : null) as unknown as AuditLogEntity['metadata'],
+      createdBy: this.requestUserId,
+      tenantId: template.tenantId,
+    });
+    await this.auditLogEncryption?.encryptIntoEntity(entry);
+    await this.auditLogRepository!.create(entry, tx);
   }
 
   /**
@@ -2232,25 +2373,30 @@ export class PromptManagementService extends BaseService implements IPromptManag
   /** A content verdict is 409 `PROMPT_SCREENING_REFUSED`; a guardrail that could not answer is 503. */
   private throwIfScreeningFailed(result: GovernedScreeningResult, messages: { unavailable: string; refused: string }): void {
     if (result.passed) return;
-    const findings = result.findings.map(({ code, reason, digest, check, regions }) => ({
+    const findings = result.findings.map(({ code, reason, digest, check, regions, windows, offScopeWindows }) => ({
       code,
       reason,
       digest,
       ...(check ? { check } : {}),
       ...(regions ? { regions } : {}),
+      ...windowCounts({ windows, offScopeWindows }),
     }));
-    if (findings.every((finding) => finding.code === 'PROMPT_SCREENING_UNAVAILABLE')) {
+    // TASK-1131 AC-1 — the blocking findings say why; an advisory rides along in `findings` and never names
+    // the refusal. With nothing blocking but an unavailable check there was no verdict on the content at all.
+    const blocking = findings.filter(isBlockingPromptFinding);
+    const first = blocking.find((finding) => finding.code !== 'PROMPT_SCREENING_UNAVAILABLE');
+    if (!first) {
       throw new ServiceUnavailableException({
         message: messages.unavailable,
         code: 'PROMPT_SCREENING_UNAVAILABLE',
         findings,
       });
     }
-    const first = findings.find((finding) => finding.code !== 'PROMPT_SCREENING_UNAVAILABLE') ?? findings[0];
     throw new ConflictException({
       message: messages.refused,
       reason: 'PROMPT_SCREENING_REFUSED',
-      code: first?.code,
+      code: first.code,
+      ...windowCounts(blocking.find((finding) => finding.windows !== undefined || finding.offScopeWindows !== undefined) ?? {}),
       findings,
     });
   }
