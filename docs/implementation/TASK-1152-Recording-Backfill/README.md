@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | In Progress (pushed in `15f80db70`, dry run done on dev; no recording written yet) |
+| **Status** | In Progress (sample consultation backfilled and playing on dev; the tenants are not yet written) |
 | **Type / tier** | feature / **Major** |
 | **Risk flags** | PHI, tenancy, data migration on a live environment |
 | **Branch** | `dev-2.3` |
@@ -211,7 +211,7 @@ No migration, route, env var or generated artifact changed.
 
 ### Rollout state
 
-Steps 1 and 2 are done, and step 3 waits for the owner's go. The dry run was Job `hope-recording-backfill-dry-1`, image `api@sha256:0833b95d…`, exit 0, 21 s, 2026-11-05 02:57 UTC.
+Steps 1 to 3 are done, and step 4 waits for the owner's go. The dry run was Job `hope-recording-backfill-dry-1`, image `api@sha256:0833b95d…`, exit 0, 21 s, 2026-11-05 02:57 UTC.
 
 | Bucket | Folders | Pending sessions | Consultations | Audio | WAV size | Already registered | No consultation | No audio | Job with no audio | Raw chosen, sides differ |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -231,6 +231,24 @@ Reading the numbers:
 - The report does not list individual sessions, so it does not itself confirm that `01a1a58e-…` is among the pending ones. Step 3 shows that.
 - The Job's log also holds Prisma's `prisma:query` lines, which carry SQL text and no values in this run.
 
+**Step 3: the sample (`hope-recording-backfill-sample-1`, `--apply --tenant <UAT> --consultation 01a1a58e-1c6c-72e7-a92d-573e0de26bc5`, 2026-11-05 03:51 UTC).** Report: `registered: 2`, `written: 1`, `failed: 0`, `audioMs: 119744`. The other tenants were not scanned or written.
+
+| Check | Result |
+|---|---|
+| Manifest | One version, `recording_backfill`, `pcm_s16le`, `totalMs: 119744`. Parts `[start 0, 59744 ms, encounter 1]` and `[start 59744, 60000 ms, encounter 2]` |
+| Rows | `AudioRecording` total 5 → 7. Four `Media` rows pointing at the existing WAVs. Processed is primary for both sessions |
+| Timeline | Encounter windows `0–59744` and `59744–119744`. Cursor stays at `119872`: it is above `totalMs` and never moves back |
+| `GET admin/consultations/:id/recording` | 200, through the console's own session |
+| Signed links | Both 206 with a range request, bytes `RIFF`/`WAVE` |
+| Play from 0:10 | First part: `currentTime` runs 10.99 → 16.01, element duration 59.74 s, no error |
+| Play from 1:03 | Second part: `currentTime` 4.2 → 6.19. The 59.744 s part start plus that matches the 1:03 link |
+| Play from 0:59, the second session's first segment | Second part from 0: `currentTime` 0.98 → 5.99 |
+| Part boundary, seeking the element to 58.2 s | Moves on to the second part by itself: 59.14, then 0.03 in the next file |
+| Visible clock | 0:10 → 0:14 in step with the audio; total reads 1:59 |
+| Console errors | None |
+
+Not checked: nobody listened to it, because the audio is PHI and was checked by its timing and headers only. The browser pane was in the background (`document.hidden` true). The slider's `aria-valuetext` changes on a seek and not during playback; it is not recording-specific and was not investigated. AC-11 still needs a sample from each tenant, and an ear on one of ArcaAI's 5 `sideMismatch` sessions (OD-5).
+
 **Template fix after the push.** The plain config map names in the template do not exist, because the generator adds a hash. The dry run used the live names, and the template now has placeholders for them. Committed locally, not pushed.
 
 ## Change History
@@ -241,3 +259,4 @@ Reading the numbers:
 | 2026-11-05 | Plan approved by the owner as written; implementation started |
 | 2026-11-05 | Implementation and local gates finished; uncommitted, awaiting the go to commit and deploy |
 | 2026-11-05 | Pushed and promoted on the owner's go; dry run on dev: 315 sessions across 193 consultations pending. Awaiting the go for step 3 |
+| 2026-11-05 | Sample `01a1a58e-…` backfilled on the owner's go: 200, plays and seeks across its two parts in the console. Awaiting the go for step 4 |
