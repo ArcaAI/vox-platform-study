@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | In Progress (code done and gated locally, uncommitted; not deployed, no write on the cluster) |
+| **Status** | In Progress (pushed in `15f80db70`, dry run done on dev; no recording written yet) |
 | **Type / tier** | feature / **Major** |
 | **Risk flags** | PHI, tenancy, data migration on a live environment |
 | **Branch** | `dev-2.3` |
@@ -174,14 +174,14 @@ Approved by the owner on 2026-11-05, as written: OD-0 TASK-1152, OD-1 app-contex
 
 ## Implementation Summary
 
-The backfill is written and passes locally. It has not been committed, deployed or run on the cluster.
+The backfill is pushed (`15f80db70`, deployment repo `46febda`) and promoted to dev by pipeline #1087 (`2ef3949`). Only the dry run has run on the cluster.
 
 | Where | What |
 |---|---|
 | `packages/applications/.../transcript-record/transcript-record.service.ts` | `rebuildRecordingManifest`: end-to-end parts, one version, nothing written when unchanged, refuses to drop a part |
 | `packages/applications/.../consultation/recording-backfill/` | `recording-backfill.plan.ts` (pure: folder index, WAV header, side choice), `recording-backfill.service.ts`, module |
 | `apps/api/src/recording-backfill.main.ts`, `apps/api/src/recording-backfill/` | One-run entrypoint, strict argument parsing, root module |
-| `hope-v2-deployment` `deployment/k8s/out-of-band/recording-backfill.yaml` | Job template (uncommitted). `--apply` and the image are set per step |
+| `hope-v2-deployment` `deployment/k8s/out-of-band/recording-backfill.yaml` | Job template. `--apply`, the image and the hashed config map names are set per step |
 
 No migration, route, env var or generated artifact changed.
 
@@ -211,7 +211,27 @@ No migration, route, env var or generated artifact changed.
 
 ### Rollout state
 
-Steps 1 to 6 have not started. The cluster has had read-only queries only.
+Steps 1 and 2 are done, and step 3 waits for the owner's go. The dry run was Job `hope-recording-backfill-dry-1`, image `api@sha256:0833b95d…`, exit 0, 21 s, 2026-11-05 02:57 UTC.
+
+| Bucket | Folders | Pending sessions | Consultations | Audio | WAV size | Already registered | No consultation | No audio | Job with no audio | Raw chosen, sides differ |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `hope-recordings-arcaai` | 1,174 | 186 | 103 | 4.6 h | 1.04 GB | 0 | 988 | 0 | 26 | 5 |
+| `hope-recordings-arcaai-uat` | 147 | 88 | 61 | 3.7 h | 0.85 GB | 1 | 57 | 1 | 0 | 0 |
+| `hope-recordings-bcmch-pilot` | 41 | 41 | 29 | 2.3 h | 0.53 GB | 0 | 0 | 0 | 0 | 0 |
+| `hope-recordings-global` | 340 | 0 | 0 | 0 | 0 | 0 | 340 | 0 | 1 | 0 |
+| `hope-recordings-system` | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| **Total** | **1,702** | **315** | **193** | **10.6 h** | **2.42 GB** | **1** | **1,385** | **1** | **27** | **5** |
+
+No tenant was skipped, and there were 0 tenant mismatches, 0 unreadable WAVs, 0 active consultations and 0 failures. Afterwards the database was unchanged: 5 `AudioRecording` rows, 1 manifest, 0 `recording_backfill` versions.
+
+Reading the numbers:
+
+- The already-registered session and the no-audio session are TASK-1151's two e2e sessions, the second on `NONE`.
+- 315 is below the 341 estimated earlier, because 27 sessions with a consultation have no stored audio. They cannot be recovered.
+- The report does not list individual sessions, so it does not itself confirm that `01a1a58e-…` is among the pending ones. Step 3 shows that.
+- The Job's log also holds Prisma's `prisma:query` lines, which carry SQL text and no values in this run.
+
+**Template fix after the push.** The plain config map names in the template do not exist, because the generator adds a hash. The dry run used the live names, and the template now has placeholders for them. Committed locally, not pushed.
 
 ## Change History
 
@@ -220,3 +240,4 @@ Steps 1 to 6 have not started. The cluster has had read-only queries only.
 | 2026-11-05 | Ticket opened: read-only findings from `hope-v2-dev`, plan and open decisions recorded. Awaiting approval |
 | 2026-11-05 | Plan approved by the owner as written; implementation started |
 | 2026-11-05 | Implementation and local gates finished; uncommitted, awaiting the go to commit and deploy |
+| 2026-11-05 | Pushed and promoted on the owner's go; dry run on dev: 315 sessions across 193 consultations pending. Awaiting the go for step 3 |
