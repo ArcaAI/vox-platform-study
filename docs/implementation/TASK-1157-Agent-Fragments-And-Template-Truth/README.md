@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review |
+| Status | Review (merged locally, not pushed or deployed) |
 | Approval | Plan and all recommended decisions approved by the owner (Tap Huynh), 2026-11-05: OD-1 anyone who can edit agents, under Advanced; OD-2 make the agent template real, node slug first; OD-3 ERROR at validate/publish, draft save allowed; OD-4 workflow tier; OD-5 add `workflowCount`; OD-6 separate ticket; OD-7 keep UAT test data until Wave 2 is verified. Ticket number TASK-1157 accepted. |
 | Type | bugfix + feature |
 | Tier | **Major** — crosses admin console, application services and runtime |
@@ -257,7 +257,13 @@ All four waves are implemented in worktree `../hope-v2-task-1157`, branch `task-
 
 An earlier `applications` run reported 1 file failing to load with no failing test, during concurrent edits. It did not recur, and the file was not identified.
 
-**NOT RUN:** stage ③ after merge (no merge yet); API e2e `task-965-lineage-activate.spec.ts` (needs the test infra; owner's shared surface); console runtime check, both themes and axe per screen (not deployed; `owner-no-local-hope-for-e2e`); UAT browser pass and a real consultation note (AC-6 is proven by unit test only); `pnpm harness:test` (no harness files changed).
+### Merge evidence (2026-11-05)
+
+Merged into local `dev-2.3` as `bf241c93e`, not pushed. Branch `task-1157` first took TASK-1158 and was gated clean: workflow-contract 1432, applications 24289 (4 skipped), admin-console 6691, api 5952 (5 skipped), typecheck and lint 26 of 26, artifact checks no drift. TASK-1159 landed after that and touched only `apps/text` and docs.
+
+Stage ③ on merged `dev-2.3`: `pnpm turbo run build lint typecheck test --filter=...[a0ff60fac]` **did not pass cleanly**. `@arcaai/admin-console#test` failed in both parallel runs: the forced rerun failed 2 of 742 files, `ai-providers-screen.test.tsx` (axe test, `Timed out in waitFor`) and `settings-registry-screen.test.tsx` (element not found in time). Neither file is in this diff. Run alone, the whole console suite passes (742 files, 6691 tests) and those two files pass (79 tests). They were not run on the pre-merge base, so "already flaky" is an inference, not a measurement. Artifact checks show no drift.
+
+**NOT RUN:** API e2e `task-965-lineage-activate.spec.ts` (needs the test infra; owner's shared surface); console runtime check, both themes and axe per screen (not deployed; `owner-no-local-hope-for-e2e`); UAT browser pass and a real consultation note (AC-6 is proven by unit test only); `pnpm harness:test` (no harness files changed).
 
 ## Change History
 
@@ -266,3 +272,4 @@ An earlier `applications` run reported 1 file failing to load with no failing te
 | 2026-11-05 | Ticket created from the UAT walkthrough; plan awaiting owner approval |
 | 2026-11-05 | Owner approved the plan and every recommended decision; implementation started |
 | 2026-11-05 | All waves implemented in worktree `task-1157`; two review rounds resolved; stage ② gates green; awaiting commit and merge decision |
+| 2026-11-05 | Owner approved commit and merge; merged into local `dev-2.3` as `bf241c93e`; stage ③ has two load-sensitive console failures outside this diff |
