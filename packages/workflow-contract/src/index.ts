@@ -181,6 +181,7 @@ export {
   selectPromptFragments,
   staticProjection,
   unresolvedPromptVariables,
+  unguardedConditionPaths,
 } from './prompt-composition';
 export type {
   ComposableResolvedPrompt,

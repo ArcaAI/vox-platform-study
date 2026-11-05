@@ -14,9 +14,19 @@ import { GatewayError } from '@/shared/api';
 import { useCreateDocumentTemplate } from '../api/hooks';
 import { DOCUMENT_SECTION_KEY_PATTERN, type DocumentTemplate } from '../api/types';
 
+/** TASK-1157 AC-24 — a template slug is lowercase letters, digits and underscores. */
+function slugFromName(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 48);
+}
+
 export function CreateTemplateForm({ onCreated, onCancel }: { onCreated: (template: DocumentTemplate) => void; onCancel: () => void }) {
   const createTemplate = useCreateDocumentTemplate();
   const [slug, setSlug] = useState('');
+  const [slugTouched, setSlugTouched] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [isDefault, setIsDefault] = useState(false);
@@ -51,8 +61,11 @@ export function CreateTemplateForm({ onCreated, onCancel }: { onCreated: (templa
         <Input
           id="create-template-name"
           value={name}
-          onChange={(event) => setName(event.target.value)}
-          placeholder="Discharge Summary"
+          onChange={(event) => {
+            setName(event.target.value);
+            if (!slugTouched) setSlug(slugFromName(event.target.value));
+          }}
+          placeholder="e.g. Discharge Summary"
           autoComplete="off"
           required
         />
@@ -67,11 +80,14 @@ export function CreateTemplateForm({ onCreated, onCancel }: { onCreated: (templa
         <Input
           id="create-template-slug"
           value={slug}
-          onChange={(event) => setSlug(event.target.value)}
-          placeholder="discharge_summary"
+          onChange={(event) => {
+            setSlug(event.target.value);
+            setSlugTouched(true);
+          }}
+          placeholder="e.g. discharge_summary"
           className="font-mono"
           autoComplete="off"
-          aria-invalid={slug.length > 0 && !slugValid}
+          aria-invalid={(slug.length > 0 || name.trim().length > 0) && !slugValid}
           required
         />
         <p className="text-muted-foreground text-xs">Stable identifier, unique per tenant — lowercase letters, digits, underscores (2-48 chars).</p>

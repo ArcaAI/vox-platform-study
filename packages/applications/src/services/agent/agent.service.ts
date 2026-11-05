@@ -70,6 +70,7 @@ import {
   mapBoundTemplateRefs,
   portableBundleProblems,
   readPromptFragments,
+  unguardedConditionPaths,
   renderTemplate,
   resolvedPromptVariableDeclarations,
   staticProjection,
@@ -96,6 +97,8 @@ import { IActiveUserContext } from '../../interfaces';
 // TASK-889 — the membership-bounded cross-tenant step, declared beside `AgentPromotionService`'s
 // ELEVATED one so the two are read together and neither is mistaken for the other.
 import { runInTenantContext } from '../agentPromotion/tenant-context';
+import { IDocumentTemplateService } from '../document-template/IDocumentTemplateService';
+import type { IDocumentTemplateService as IDocumentTemplateServicePort } from '../document-template/IDocumentTemplateService';
 import { IAgentAssignmentService } from '../agent-assignment/IAgentAssignmentService';
 import type { IAgentAssignmentService as IAgentAssignmentServicePort } from '../agent-assignment/IAgentAssignmentService';
 import { IProviderConnectionService } from '../ai-provider-connection/IProviderConnectionService';
@@ -182,7 +185,7 @@ const TAG_SUGGESTION_DEFAULT_LIMIT = 20;
 const TAG_SUGGESTION_MAX_LIMIT = 100;
 
 /** TASK-965 — what a lineage nothing assigns reports; the console renders it as the "Unassigned" warning. */
-const NO_ASSIGNMENT: AgentLineageAssignmentResponse = { tenantDefault: false, departmentCount: 0, selectorCount: 0 };
+const NO_ASSIGNMENT: AgentLineageAssignmentResponse = { tenantDefault: false, departmentCount: 0, selectorCount: 0, workflowCount: 0 };
 
 const PUBLISHED_OR_DEPRECATED: ReadonlySet<WorkflowDefinitionStatus> = new Set([
   WorkflowDefinitionStatus.PUBLISHED,
@@ -348,6 +351,9 @@ export class AgentService extends BaseService implements IAgentService {
     // TASK-1114 OD-9 — resolves a DRAFT row in memory for a non-text draft test. TRAILING and
     // @Optional() like every dependency above; absent ⇒ that test is a named 503.
     @Optional() private readonly draftResolver?: AgentResolverService,
+    // TASK-1157 — the same answer the runtime gets for a named template. TRAILING and @Optional()
+    // like every dependency above; absent ⇒ the check is skipped, and only a hand-built fixture omits it.
+    @Optional() @Inject(IDocumentTemplateService) private readonly documentTemplates?: IDocumentTemplateServicePort,
   ) {
     super(eventEmitter, clsService, ResourceType.Agent);
   }
@@ -397,7 +403,7 @@ export class AgentService extends BaseService implements IAgentService {
       searchFields: props.searchFields,
     });
 
-    const assignments = await this.assignmentSummaries(tenantId);
+    const [assignments, workflowCounts] = await Promise.all([this.assignmentSummaries(tenantId), this.workflowCounts(tenantId, data.map((lineage) => lineage.slug))]);
     const slugs = await this.modelSlugMap(data.map((lineage) => lineage.task));
 
     this.broadcastSysEvent(SysEventType.ResourceViewed, {
@@ -408,8 +414,24 @@ export class AgentService extends BaseService implements IAgentService {
       count,
       limit: props.limit ?? DEFAULT_PAGE_SIZE,
       page: props.page ?? DEFAULT_PAGE,
-      data: data.map((lineage) => AgentDtoMapper.toLineageResponse(lineage, assignments.get(lineage.slug) ?? NO_ASSIGNMENT, slugs)),
+      data: data.map((lineage) =>
+        AgentDtoMapper.toLineageResponse(lineage, { ...(assignments.get(lineage.slug) ?? NO_ASSIGNMENT), workflowCount: workflowCounts.get(lineage.slug) ?? 0 }, slugs),
+      ),
     });
+  }
+
+  /** TASK-1157 AC-13 — distinct PUBLISHED workflows naming each slug, from ONE read for the whole page. */
+  private async workflowCounts(tenantId: string, slugs: readonly string[]): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    if (!this.workflowDefinitionRepository || slugs.length === 0) return counts;
+    const rows = await this.workflowDefinitionRepository.findAll({
+      filters: { tenantId, status: WorkflowDefinitionStatus.PUBLISHED, isActive: true, resourceStatus: ResourceStatusType.ENABLED },
+    } as never);
+    for (const slug of slugs) {
+      const workflows = new Set(rows.filter((row) => row.tenantId === tenantId && referencesAgentSlug(row.compiledConfig, slug)).map((row) => row.slug));
+      if (workflows.size > 0) counts.set(slug, workflows.size);
+    }
+    return counts;
   }
 
   /**
@@ -2260,6 +2282,8 @@ export class AgentService extends BaseService implements IAgentService {
       // schema a workflow running it binds (inheritance; never frozen into the artifact).
       const pathSchema = context.resolved ?? (entity.contextSchemaId ? null : await this.workflowContextSchema(entity));
       findings.push(...this.promptTemplateFindings(entity, resolvedPrompt, pathSchema, outcome.templateVariables));
+      // Publish only: the test bench never applies the layout, so a template must not refuse a test.
+      if (phase === 'publish') findings.push(...(await this.documentTemplateFindings(entity)));
     }
 
     // TASK-1048 — advisory speech-to-text prerequisites (WARNING only, OD-3).
@@ -2398,7 +2422,8 @@ export class AgentService extends BaseService implements IAgentService {
       finding.code === 'PROMPT_SCREENING_UNAVAILABLE'
         ? `${subject} could not be screened (${finding.reason}); publishing waits until guardrail screening is available.`
         : isBlockingPromptFinding(finding)
-          ? `${subject} was refused by guardrail screening: ${finding.reason}.`
+          ? // TASK-1157 AC-16 — this finding carries `regions` itself, so the sentence need not repeat the hashes.
+            `${subject} was refused by guardrail screening: ${finding.regions ? finding.reason.replace(/; regions: [^)]*/, '') : finding.reason}.`
           : `${subject} — guardrail screening note: ${finding.reason}.`;
     const result: AgentFinding = { severity: isBlockingPromptFinding(finding) ? 'ERROR' : 'WARNING', code: finding.code, path, message };
     // TASK-1059 I-1: a medical-scope refusal carries its check and off-scope region keys through.
@@ -2631,6 +2656,26 @@ export class AgentService extends BaseService implements IAgentService {
    * fragment at run time (OD-5) rather than failing the call. Syntax is a separate, blocking
    * finding the contract already emits (`PROMPT_FRAGMENT_CONDITION_SYNTAX`).
    */
+  private async documentTemplateFindings(entity: AgentEntity): Promise<AgentFinding[]> {
+    const block = asRecord(asRecord(entity.instruction)?.documentTemplate);
+    const slug = typeof block?.slug === 'string' ? block.slug : null;
+    if (!slug || !this.documentTemplates) return [];
+    // `resolveForGeneration` answers the built-in shape for anything it cannot serve, so a template
+    // is usable only when it resolves to ITSELF: the rule the runtime tier chain applies.
+    const resolved = await this.documentTemplates.resolveForGeneration(entity.tenantId, slug);
+    if (resolved.templateId !== null && resolved.slug === slug) return [];
+    return [
+      {
+        // A SYSTEM agent runs in tenants, where the template is a clone, so SYSTEM cannot judge it.
+        severity: entity.tenantId === SYSTEM_TENANT_ID ? 'WARNING' : 'ERROR',
+        code: 'DOCUMENT_TEMPLATE_UNAVAILABLE',
+        path: 'instruction.documentTemplate',
+        // Not more specific: the runtime answer does not say why, and a failed read looks the same.
+        message: `Document template \`${slug}\` is not available: it is missing from this tenant, has no usable published version, or could not be read. Publish it or choose another, then validate again.`,
+      },
+    ];
+  }
+
   private conditionFindings(instruction: Record<string, unknown>, boundNames: readonly string[]): AgentFinding[] {
     const findings: AgentFinding[] = [];
     for (const fragment of readPromptFragments(instruction)) {
@@ -2644,6 +2689,14 @@ export class AgentService extends BaseService implements IAgentService {
           code: 'PROMPT_FRAGMENT_CONDITION_ROOT',
           path: `instruction.fragments[${index}].when`,
           message: `fragment \`${fragment.key}\`: ${problem}`,
+        });
+      }
+      for (const path of unguardedConditionPaths(fragment.when)) {
+        findings.push({
+          severity: 'WARNING',
+          code: 'PROMPT_FRAGMENT_CONDITION_UNGUARDED',
+          path: `instruction.fragments[${index}].when`,
+          message: `fragment \`${fragment.key}\`: \`${path}\` is read with no guard, so the fragment is dropped when that field is missing. Write \`has(${path}) && …\`.`,
         });
       }
     }

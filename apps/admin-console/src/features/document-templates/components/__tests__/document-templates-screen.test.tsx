@@ -194,7 +194,7 @@ describe('DocumentTemplatesScreen', () => {
     stubScreen(catalogHandler([draft], [versionRow()], draft));
     renderWithProviders(<DocumentTemplatesScreen />);
 
-    expect(await screen.findByText('Generating the platform SOAP Note shape')).toBeDefined();
+    expect(await screen.findByText('No tenant default is being served')).toBeDefined();
     expect(screen.getByText(/status is DRAFT, so it is not served/)).toBeDefined();
   });
 
@@ -203,8 +203,11 @@ describe('DocumentTemplatesScreen', () => {
     stubScreen(catalogHandler([notDefault], [versionRow()], notDefault));
     renderWithProviders(<DocumentTemplatesScreen />);
 
-    expect(await screen.findByText('Generating the platform SOAP Note shape')).toBeDefined();
+    // TASK-1157 AC-10 — workflows may name templates, so this must not claim everything is SOAP.
+    expect(await screen.findByText('No tenant default is being served')).toBeDefined();
+    expect(screen.queryByText('Generating the platform SOAP Note shape')).toBeNull();
     expect(screen.getByText(/is marked as the default/)).toBeDefined();
+    expect(screen.getByRole('status').textContent).toMatch(/still use it/);
   });
 
   it('confirms the served template and version when one actually resolves', async () => {

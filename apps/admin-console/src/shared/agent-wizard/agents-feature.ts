@@ -14,6 +14,7 @@ export { ModelPicker, fallbackModelOptionLabel, useTaskModelCatalogue } from '@/
 export {
   ContextSchemaField,
   InstructionBindingForm,
+  fragmentsReplacedBy,
   instructionFromBinding,
   instructionToBinding,
   type InstructionBindingValue,

@@ -5,7 +5,7 @@
  * tenant surface.
  *
  *   - ASR:  voice activity detection, noise suppression, speaker separation (+ an enrollment hint).
- *   - Text: DNA rewrite, document template (always the latest approved version — W3, OD-22),
+ *   - Text: DNA rewrite, document template (always its current published version — W3, OD-22),
  *           structured output, and temperature / max output tokens ONLY when the bound model
  *           supports them (a reasoning model takes no temperature).
  *   - TTS:  a voice picker over the model's own `capabilities.voices`, and a speed.
@@ -25,6 +25,8 @@ import { useId } from 'react';
 import Link from 'next/link';
 import { IconExternalLink, IconShieldCheck } from '@tabler/icons-react';
 import { AGENT_PARAMETER_SCHEMAS, type AgentTask } from '@arcaai/workflow-contract';
+import { Alert, AlertDescription, AlertTitle } from '@arcaai/ui/components/shadcn/alert';
+import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Input } from '@arcaai/ui/components/shadcn/input';
 import { Label } from '@arcaai/ui/components/shadcn/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@arcaai/ui/components/shadcn/select';
@@ -175,7 +177,7 @@ export function AgentSimpleParameters({ task, modelId, value, onChange, document
   const id = (suffix: string) => `${idPrefix}-${suffix}`;
 
   const diarizationOn = effectiveBoolean('audioFrontEnd.diarization.enabled');
-  const servableTemplates = (templates.data ?? []).filter(isServableDocumentTemplate);
+  const servableTemplates = (templates.data ?? []).filter(isServableDocumentTemplate).sort((a, b) => a.name.localeCompare(b.name));
   const knownTemplate = documentTemplateSlug === null || servableTemplates.some((template) => template.slug === documentTemplateSlug);
   const responseFormat = (getPath(value, ['responseFormat']) as string | undefined) ?? 'text';
 
@@ -234,6 +236,15 @@ export function AgentSimpleParameters({ task, modelId, value, onChange, document
               <Label htmlFor={id('document-template')}>Document template</Label>
               {templates.isPending ? (
                 <Skeleton className="h-9 w-full" aria-busy="true" />
+              ) : templates.isError ? (
+                <Alert role="status" variant="destructive">
+                  <AlertTitle>Couldn’t load the document templates</AlertTitle>
+                  <AlertDescription>
+                    <Button type="button" size="sm" variant="outline" onClick={() => void templates.refetch()}>
+                      Retry
+                    </Button>
+                  </AlertDescription>
+                </Alert>
               ) : (
                 <Select
                   value={documentTemplateSlug ?? NO_TEMPLATE}
@@ -255,7 +266,7 @@ export function AgentSimpleParameters({ task, modelId, value, onChange, document
                 </Select>
               )}
               <p id={id('document-template-desc')} className="text-muted-foreground text-xs">
-                The agent always uses the latest approved version of the template; it is never pinned.
+                The agent uses the template’s current published version, so a newly published version applies on the next run.
               </p>
             </div>
           ) : null}

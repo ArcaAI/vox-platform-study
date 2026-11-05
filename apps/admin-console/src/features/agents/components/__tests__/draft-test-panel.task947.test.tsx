@@ -89,6 +89,27 @@ describe('DraftTestPanel — composition (TASK-947)', () => {
     expect(screen.getByText('revisit (condition_false)')).toBeTruthy();
   });
 
+  it('TASK-1157 AC-15 warns by name when a condition could not be evaluated', async () => {
+    stubFetch({
+      mode: 'dry-run',
+      findings: [],
+      assembledSystemPrompt: 'base content',
+      assembledUserPrompt: 'hello',
+      resolved: { provider: 'lm-studio', model: 'gemma-4', fundingTier: 'platform', source: 'row' },
+      composition: { selected: ['base'], excluded: [{ key: 'extra', reason: 'condition_error' }] },
+    });
+    renderWithProviders(<DraftTestPanel agent={agent()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+    expect(await screen.findByText(/Fragment extra was dropped/)).toBeTruthy();
+  });
+
+  it('TASK-1157 AC-11 says a test does not apply the agent’s document template', () => {
+    stubFetch({});
+    renderWithProviders(<DraftTestPanel agent={agent({ instruction: { systemPrompt: 'x', documentTemplate: { slug: 'uat_derm_revisit' } } })} />);
+    expect(screen.getByText(/uat_derm_revisit/)).toBeTruthy();
+    expect(screen.getByText(/does not apply its layout/)).toBeTruthy();
+  });
+
   it('renders nothing extra when the ack carries no composition (forms 1/2, or a pre-TASK-947 server)', async () => {
     stubFetch({
       mode: 'dry-run',

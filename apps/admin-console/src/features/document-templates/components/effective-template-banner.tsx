@@ -62,7 +62,7 @@ export function EffectiveTemplateBanner({
           Generating “{effective.template.name}” (v{effective.versionNumber})
         </AlertTitle>
         <AlertDescription>
-          <p>A generation node that names no template resolves this one, from the pinned version — never simply the latest published one.</p>
+          <p>A step that names no template, on an agent that names none, resolves this one, from the pinned version — never simply the latest published one.</p>
           <p>{TIER_CHAIN_NOTE.serving}</p>
           <ConfidenceNotes mismatch={mismatch} serverUnavailable={serverUnavailable} />
         </AlertDescription>
@@ -70,16 +70,26 @@ export function EffectiveTemplateBanner({
     );
   }
 
+  // TASK-1157 AC-10 — with templates authored, a workflow or an agent may still name one, so only
+  // a tenant with no templates at all can be said to generate the platform shape.
+  const noTemplates = effective.reason === 'NO_TEMPLATES';
   return (
     <Alert role="status">
       <IconInfoCircle aria-hidden />
-      <AlertTitle>Generating the platform SOAP Note shape</AlertTitle>
+      <AlertTitle>{noTemplates ? 'Generating the platform SOAP Note shape' : 'No tenant default is being served'}</AlertTitle>
       <AlertDescription>
         <p>{effective.reason ? FALLBACK_EXPLANATION[effective.reason] : 'The server did not resolve a servable template for this tenant.'}</p>
-        <p>
-          Generation never fails for want of a template — it falls back to the platform shape ({PLATFORM_FALLBACK_SECTION_TITLES.join(', ')}), so
-          consultations keep working. Nothing is broken; this is what is being produced today.
-        </p>
+        {noTemplates ? (
+          <p>
+            Generation never fails for want of a template — it falls back to the platform shape ({PLATFORM_FALLBACK_SECTION_TITLES.join(', ')}), so
+            consultations keep working. Nothing is broken; this is what is being produced today.
+          </p>
+        ) : (
+          <p>
+            Workflow steps and agents that name a template still use it. Anything that names none falls back to the platform shape (
+            {PLATFORM_FALLBACK_SECTION_TITLES.join(', ')}), so consultations keep working.
+          </p>
+        )}
         <p>{TIER_CHAIN_NOTE.fallback}</p>
         <ConfidenceNotes mismatch={mismatch} serverUnavailable={serverUnavailable} />
       </AlertDescription>

@@ -21,10 +21,14 @@
  */
 
 export const DOCUMENT_TEMPLATE_ID_KEY = 'documentTemplateId';
+/** TASK-1157 — the portable form of the binding, and the one the runtime reads. */
+export const DOCUMENT_TEMPLATE_SLUG_KEY = 'documentTemplateSlug';
 export const DOCUMENT_VERSION_NUMBER_KEY = 'documentVersionNumber';
 
 export interface DocumentBinding {
   templateId: string | null;
+  /** The binding by slug, when the node has no id. */
+  templateSlug: string | null;
   /** `null` means "follows the template" — a deliberate configuration, not a missing value. */
   pinnedVersionNumber: number | null;
 }
@@ -46,9 +50,11 @@ function isPin(value: unknown): value is number {
 /** Reads the binding off one node's config, applying the compiler's own acceptance rule. */
 export function readDocumentBinding(config: Record<string, unknown>): DocumentBinding {
   const templateId = config[DOCUMENT_TEMPLATE_ID_KEY];
+  const templateSlug = config[DOCUMENT_TEMPLATE_SLUG_KEY];
   const pinned = config[DOCUMENT_VERSION_NUMBER_KEY];
   return {
     templateId: typeof templateId === 'string' && templateId.length > 0 ? templateId : null,
+    templateSlug: typeof templateSlug === 'string' && templateSlug.length > 0 ? templateSlug : null,
     pinnedVersionNumber: isPin(pinned) ? pinned : null,
   };
 }
@@ -68,7 +74,8 @@ export function documentPinState(pinnedVersionNumber: number | null, templateVer
  * unrelated shape. Re-selecting the same template leaves the pin alone.
  */
 export function withDocumentTemplate(config: Record<string, unknown>, templateId: string | null): Record<string, unknown> {
-  const { [DOCUMENT_TEMPLATE_ID_KEY]: previous, [DOCUMENT_VERSION_NUMBER_KEY]: pin, ...rest } = config;
+  // TASK-1157 — one binding per node: a choice here replaces a slug binding too.
+  const { [DOCUMENT_TEMPLATE_ID_KEY]: previous, [DOCUMENT_TEMPLATE_SLUG_KEY]: _slug, [DOCUMENT_VERSION_NUMBER_KEY]: pin, ...rest } = config;
   if (templateId === null) return rest;
   const keepPin = previous === templateId && isPin(pin);
   return keepPin ? { ...rest, [DOCUMENT_TEMPLATE_ID_KEY]: templateId, [DOCUMENT_VERSION_NUMBER_KEY]: pin } : { ...rest, [DOCUMENT_TEMPLATE_ID_KEY]: templateId };

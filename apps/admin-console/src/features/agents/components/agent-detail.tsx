@@ -114,6 +114,12 @@ function settledStatus(version: Agent): Agent['status'] {
   return version.status === 'VALIDATED' && version.validationReport?.blocking ? 'DRAFT' : version.status;
 }
 
+/** TASK-1157 AC-23 — a draft whose last validation blocked HAS been validated, so it is not called unvalidated. */
+function draftStateLabel(version: Agent): string {
+  if (version.validationReport?.blocking) return 'has problems to fix before it can be published';
+  return settledStatus(version) === 'VALIDATED' ? 'validated and ready to publish' : 'not validated yet';
+}
+
 /** The draft tab and the Versions tab read two queries; take whichever copy of the draft is newer. */
 function freshestDraft(draft: Agent, rows: readonly Agent[]): Agent {
   const other = rows.find((row) => row.id === draft.id);
@@ -869,7 +875,7 @@ export function AgentLineageDrawer({
               ) : (
                 <>
                   <p className="text-muted-foreground text-sm">
-                    Continue draft v{draftAgent.versionNumber} — {settledStatus(freshestDraft(draftAgent, versionRows)) === 'VALIDATED' ? 'validated and ready to publish' : 'not validated yet'}.
+                    Continue draft v{draftAgent.versionNumber} — {draftStateLabel(freshestDraft(draftAgent, versionRows))}.
                   </p>
                   {/* AG-5 — a 412 gets the inline alert, not a toast: only a reload can succeed. */}
                   <OccConflictAlert error={update.error} onReload={() => void reloadAfterConflict()} />

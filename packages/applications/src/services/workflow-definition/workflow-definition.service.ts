@@ -116,6 +116,8 @@ import {
   agentNodeRefs,
   agentPinDeprecatedFinding,
   agentPinUnresolvedFinding,
+  agentDocumentTemplateSlug,
+  agentDocumentTemplateUnavailableFinding,
   agentPromptPins,
   documentPinFindings,
   pinAgentNodes,
@@ -2897,6 +2899,13 @@ export class WorkflowDefinitionService extends BaseService implements IWorkflowD
    * which is the pre-W3 behaviour. A lookup FAILURE (not a miss) propagates: a publish must not
    * silently freeze less than it claims.
    */
+  /** TASK-1157 — the runtime's rule for a named template: published or approved, with a pinned version. */
+  private async documentTemplateServable(tenantId: string, slug: string): Promise<boolean> {
+    if (!this.documentTemplateRepository) return true;
+    const template = await this.documentTemplateRepository.findByTenantAndSlug(tenantId, slug);
+    return !!template && template.pinnedVersionNumber != null && ['PUBLISHED', 'APPROVED'].includes(String(template.status));
+  }
+
   private async resolvePublishPins(
     graph: WorkflowGraph,
     tenantId: string,
@@ -2940,7 +2949,10 @@ export class WorkflowDefinitionService extends BaseService implements IWorkflowD
           continue;
         }
         const promptRefs = agentPromptPins(agent.instruction, agent.compiledConfig);
-        agentPins.set(ref.nodeId, { versionNumber: agent.versionNumber, promptRefs });
+        const templateSlug = agentDocumentTemplateSlug(agent.instruction);
+        const servable = templateSlug === null || (await this.documentTemplateServable(tenantId, templateSlug));
+        if (templateSlug !== null && !servable) findings.push(agentDocumentTemplateUnavailableFinding(ref, templateSlug));
+        agentPins.set(ref.nodeId, { versionNumber: agent.versionNumber, promptRefs, documentTemplateSlug: servable ? templateSlug : null });
         for (const prompt of promptRefs) agentPromptRefs.push({ nodeId: ref.nodeId, ...prompt });
       }
       pinned = pinAgentNodes(pinned, agentPins);

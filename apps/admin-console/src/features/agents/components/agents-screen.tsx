@@ -317,7 +317,11 @@ function AgentsBody() {
       },
       {
         id: 'serves',
-        accessorFn: (row) => (row.assignment.tenantDefault ? 'tenant' : row.assignment.departmentCount > 0 ? 'department' : 'unassigned'),
+        accessorFn: (row) => {
+          if (row.assignment.tenantDefault) return 'tenant';
+          if (row.assignment.departmentCount > 0) return 'department';
+          return (row.assignment.workflowCount ?? 0) > 0 ? 'workflow' : 'unassigned';
+        },
         header: 'Used by',
         enableSorting: false,
         size: 200,

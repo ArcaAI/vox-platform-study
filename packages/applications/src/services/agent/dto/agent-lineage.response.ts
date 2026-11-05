@@ -34,6 +34,7 @@ export class AgentLineageAssignmentResponse {
   @ApiProperty({ description: 'The tenant tier’s UNQUALIFIED assignment for this task names this slug.' }) tenantDefault!: boolean;
   @ApiProperty({ description: 'How many departments assign this slug.' }) departmentCount!: number;
   @ApiProperty({ description: 'How many TAG-QUALIFIED assignments (any tier) name this slug.' }) selectorCount!: number;
+  @ApiProperty({ description: 'How many ACTIVE published workflows run this slug in a step. A workflow step needs no assignment.' }) workflowCount!: number;
 }
 
 /** Reference-set provenance. A SYSTEM `sourceTenantId` is the "from platform" badge. */

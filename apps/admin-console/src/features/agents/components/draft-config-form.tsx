@@ -9,7 +9,7 @@
  * TASK-1036 W2 (§8.6) — four plain sections: about, model, prompt, settings (+ the platform-admin
  * I/O contract).
  */
-import type { Dispatch, SetStateAction } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 import { AGENT_TAG_PATTERN } from '@arcaai/workflow-contract';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Input } from '@arcaai/ui/components/shadcn/input';
@@ -22,7 +22,8 @@ import { TagsField } from '@/shared/tags-field';
 import type { Agent } from '../api';
 import type { DraftForm } from '../lib/draft-patch';
 import { FallbackModelsField } from './fallback-models-field';
-import { InstructionBindingForm, instructionToBinding } from './instruction-binding-form';
+import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
+import { InstructionBindingForm, fragmentsReplacedBy, instructionToBinding } from './instruction-binding-form';
 import { JsonField } from './json-field';
 import { ModelPicker } from './model-picker';
 
@@ -77,12 +78,17 @@ export interface DraftConfigFormProps {
 }
 
 export function DraftConfigForm({ agent, draft, onChange, onSchemaValidityChange, elevated, saveBlockedReason, saving, onSubmit, onCancel }: DraftConfigFormProps) {
+  // TASK-1157 AC-4 — a save that swaps stored fragments for another source is asked first.
+  const [confirmingReplace, setConfirmingReplace] = useState(false);
+  const stored = instructionToBinding(agent.instruction as Record<string, unknown> | null, agent.contextSchemaId, agent.contextSchemaVersionNumber);
+  const replaced = fragmentsReplacedBy(stored, draft.binding);
   return (
     <form
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        onSubmit();
+        if (replaced > 0) setConfirmingReplace(true);
+        else onSubmit();
       }}
     >
       {/* TASK-1036 W2 (§8.6) — four plain sections, nothing else: about, model,
@@ -236,6 +242,18 @@ export function DraftConfigForm({ agent, draft, onChange, onSchemaValidityChange
           Save draft
         </Button>
       </div>
+      <ConfirmDialog
+        open={confirmingReplace}
+        onOpenChange={setConfirmingReplace}
+        title={`Replace ${replaced} fragment${replaced === 1 ? '' : 's'}?`}
+        description="This draft's composable fragments will be replaced by the instruction source you chose. Published versions are not affected."
+        confirmLabel="Replace fragments"
+        destructive
+        onConfirm={() => {
+          setConfirmingReplace(false);
+          onSubmit();
+        }}
+      />
     </form>
   );
 }

@@ -69,6 +69,12 @@ describe('AssignmentBadges', () => {
     expect(title.toLowerCase()).toContain('nothing resolves');
     expect(title.toLowerCase()).not.toContain('platform default');
   });
+
+  it('TASK-1157 AC-13 says where an unassigned agent still runs, instead of warning', () => {
+    renderWithProviders(<AssignmentBadges workflowCount={2} />);
+    expect(screen.getByText('2 workflows')).toBeDefined();
+    expect(screen.queryByText('Unassigned')).toBeNull();
+  });
 });
 
 describe('OriginBadge', () => {

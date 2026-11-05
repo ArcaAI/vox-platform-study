@@ -10,7 +10,8 @@ import { PROMPT_TEMPLATE_ID_KEY, PROMPT_VERSION_NUMBER_KEY } from './node-prompt
  * | Agent, in a `core.agent` node | `agentRef.versionNumber` frozen: an authored pin is kept, an absent one is the ACTIVE version now |
  * | The agent version's own prompt | carried by the pinned agent version; recorded in `policyBindings.promptTemplateRefs` |
  * | A workflow-level `promptTemplateId` (node, `core.action` delegate, grounding policy) | frozen to the template's APPROVED version when unpinned |
- * | Document template, DNA | NOT pinned — latest approved / latest report at run time. A node-level `documentVersionNumber` is a deprecated override |
+ * | Document template, DNA | NOT pinned — current published version / latest report at run time. A node-level `documentVersionNumber` is a deprecated override |
+ * | The agent version's document template | its SLUG is stamped on a node that names no template (TASK-1157), because every note path reads the node |
  *
  * The functions here are PURE: the service resolves the facts (repository reads) and these apply
  * them to a COPY of the graph. The authored graph is never rewritten — a published row's `graph` is
@@ -51,6 +52,20 @@ export interface ResolvedAgentPin {
   versionNumber: number;
   /** The prompt template(s) that agent VERSION runs, each at the version it froze. */
   promptRefs: Array<{ templateId: string; versionNumber: number }>;
+  /** TASK-1157 — the document template that agent VERSION names. Absent or `null` stamps nothing. */
+  documentTemplateSlug?: string | null;
+}
+
+/** TASK-1157 — the `instruction.documentTemplate.slug` of an agent version, or `null`. */
+export function agentDocumentTemplateSlug(instruction: unknown): string | null {
+  const block = isPlainObject(instruction) ? instruction.documentTemplate : undefined;
+  const slug = isPlainObject(block) ? block.slug : undefined;
+  return typeof slug === 'string' && slug.length > 0 ? slug : null;
+}
+
+/** Does this node name its own template? Either form outranks the agent's. */
+function namesDocumentTemplate(config: Record<string, unknown>): boolean {
+  return ['documentTemplateSlug', 'documentTemplateId'].some((key) => typeof config[key] === 'string' && (config[key] as string).length > 0);
 }
 
 /**
@@ -71,15 +86,29 @@ export function agentPromptPins(instruction: unknown, compiledConfig: unknown): 
   return pins;
 }
 
-/** A copy of `graph` with each resolved agent node's `agentRef.versionNumber` set. */
+/**
+ * A copy of `graph` with each resolved agent node's `agentRef.versionNumber` set, and with the
+ * agent's document template stamped where the node names none (OD-2: the node wins).
+ */
 export function pinAgentNodes(graph: WorkflowGraph, pins: ReadonlyMap<string, ResolvedAgentPin>): WorkflowGraph {
   if (pins.size === 0) return graph;
+  // The realtime lane takes the FIRST reachable node naming a template, so stamping an upstream
+  // agent would outrank a template authored further down. One authored node turns stamping off.
+  const graphNamesTemplate = (graph.nodes ?? []).some((node) => isPlainObject(node.config) && namesDocumentTemplate(node.config));
   return {
     ...graph,
     nodes: (graph.nodes ?? []).map((node) => {
       const pin = pins.get(node.id);
       if (node.type !== 'core.agent' || pin === undefined || !isPlainObject(node.config) || !isPlainObject(node.config.agentRef)) return node;
-      return { ...node, config: { ...node.config, agentRef: { ...node.config.agentRef, versionNumber: pin.versionNumber } } };
+      const stampTemplate = typeof pin.documentTemplateSlug === 'string' && !graphNamesTemplate;
+      return {
+        ...node,
+        config: {
+          ...node.config,
+          agentRef: { ...node.config.agentRef, versionNumber: pin.versionNumber },
+          ...(stampTemplate ? { documentTemplateSlug: pin.documentTemplateSlug } : {}),
+        },
+      };
     }),
   };
 }
@@ -139,6 +168,23 @@ export const DOCUMENT_VERSION_PIN_DEPRECATED = 'DOCUMENT_VERSION_PIN_DEPRECATED'
 export const AGENT_PIN_UNRESOLVED = 'AGENT_PIN_UNRESOLVED';
 /** TASK-1038 E2 (fix 9, OD-21) — an explicit pin on a DEPRECATED agent version: kept, with a warning. */
 export const AGENT_PIN_DEPRECATED = 'AGENT_PIN_DEPRECATED';
+export const AGENT_DOCUMENT_TEMPLATE_UNAVAILABLE = 'AGENT_DOCUMENT_TEMPLATE_UNAVAILABLE';
+
+/**
+ * TASK-1157 — the agent names a template this tenant cannot serve, so publish does not stamp it. A
+ * stamped slug that fails to resolve suppresses the tenant default, which would be worse. Never blocks.
+ */
+export function agentDocumentTemplateUnavailableFinding(ref: AgentNodeRef, slug: string): WorkflowFinding {
+  return {
+    ruleId: 'WF-PIN-004',
+    ruleClass: 'schema',
+    severity: 'WARNING',
+    code: AGENT_DOCUMENT_TEMPLATE_UNAVAILABLE,
+    nodeId: ref.nodeId,
+    path: '/agentRef',
+    message: `Step \`${ref.nodeId}\`: agent \`${ref.slug}\` names document template \`${slug}\`, which this tenant cannot serve, so the step does not use it.`,
+  };
+}
 
 /**
  * W3 — a document template follows its latest APPROVED version (OD-22). A node that still names a

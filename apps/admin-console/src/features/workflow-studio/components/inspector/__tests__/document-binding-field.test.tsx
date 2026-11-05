@@ -96,6 +96,35 @@ describe('DocumentBindingField — the picker', () => {
     expect(onConfigChange.mock.calls.at(-1)?.[0]).toEqual({ taskKey: 'text.finalize', documentTemplateId: TEMPLATE_ID });
   });
 
+  it('TASK-1157 AC-8 shows a template bound by slug, never Tenant default', async () => {
+    stubCatalog([template()]);
+    render({ documentTemplateSlug: 'discharge_summary' });
+    const trigger = await screen.findByLabelText('Document template');
+    await waitFor(() => expect(trigger.textContent).toContain('Discharge Summary'));
+  });
+
+  it('TASK-1157 AC-8 says so when a slug-bound template is not in the catalog', async () => {
+    stubCatalog([template()]);
+    render({ documentTemplateSlug: 'gone_template' });
+    const trigger = await screen.findByLabelText('Document template');
+    await waitFor(() => expect(trigger.textContent).toContain('gone_template — not in the catalog'));
+  });
+
+  it('TASK-1157 AC-8 clearing a slug binding removes the slug', async () => {
+    stubCatalog([template()]);
+    const { onConfigChange } = render({ taskKey: 'text.finalize', documentTemplateSlug: 'discharge_summary' });
+    const listbox = await openSelect('Document template');
+    fireEvent.click(within(listbox).getByRole('option', { name: /Tenant default/ }));
+    await waitFor(() => expect(onConfigChange).toHaveBeenCalled());
+    expect(onConfigChange.mock.calls.at(-1)?.[0]).toEqual({ taskKey: 'text.finalize' });
+  });
+
+  it('TASK-1157 AC-7 says a template here wins over the agent', async () => {
+    stubCatalog([template()]);
+    render({});
+    expect(await screen.findByText(/uses its agent’s template/)).toBeTruthy();
+  });
+
   it('clearing the template removes BOTH keys — no orphan pin is left behind', async () => {
     stubCatalog([template()]);
     const { onConfigChange } = render({ taskKey: 'text.finalize', documentTemplateId: TEMPLATE_ID, documentVersionNumber: 3 });

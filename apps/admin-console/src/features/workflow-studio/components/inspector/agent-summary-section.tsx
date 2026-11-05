@@ -182,7 +182,7 @@ export function AgentSummarySection({ agent, config }: AgentSummarySectionProps)
       ) : null}
       {documentTemplateSlug ? (
         <Row label="Document template" testId="agent-document-template">
-          {`${documentTemplateSlug} (latest approved)`}
+          {`${documentTemplateSlug} (current published version)`}
         </Row>
       ) : null}
       {task === 'TEXT_GENERATION' && dnaEnabled ? (

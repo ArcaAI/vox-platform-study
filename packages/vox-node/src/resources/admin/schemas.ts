@@ -246,6 +246,8 @@ export interface AgentLineageAssignmentResponse {
   selectorCount: number;
   /** The tenant tier’s UNQUALIFIED assignment for this task names this slug. */
   tenantDefault: boolean;
+  /** How many ACTIVE published workflows run this slug in a step. A workflow step needs no assignment. */
+  workflowCount: number;
 }
 
 export interface AgentLineageDraftResponse {

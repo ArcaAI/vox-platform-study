@@ -27,6 +27,7 @@ import {
   publishDocumentTemplate,
   updateDocumentTemplate,
 } from './client';
+import { DOCUMENT_TEMPLATE_CATALOG_KEY } from '@/shared/catalog';
 import { documentTemplateKeys } from './keys';
 import type {
   CreateDocumentTemplateAssignmentRequest,
@@ -81,7 +82,11 @@ export function useDocumentTemplatePreview(id: string, versionNumber: number | n
 
 function useInvalidateDocumentTemplates() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: documentTemplateKeys.root });
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: documentTemplateKeys.root }),
+      queryClient.invalidateQueries({ queryKey: DOCUMENT_TEMPLATE_CATALOG_KEY }),
+    ]);
 }
 
 export function useCreateDocumentTemplate() {
