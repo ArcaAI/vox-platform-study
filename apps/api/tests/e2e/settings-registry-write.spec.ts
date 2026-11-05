@@ -99,4 +99,15 @@ test.describe('settings registry write lane cross-tenant posture', () => {
     });
     expect([401, 403]).toContain(res.status());
   });
+
+  // TASK-1153 AC-3 — the key is tenant-writable, so this refusal comes from the SYSTEM scope alone.
+  test('a tenant admin may not change the platform recording retention', async ({ request }) => {
+    const login = await loginUser(request, SEEDED_USERS.admin.username, SEEDED_USERS.admin.password, DEFAULT_TENANT_KEY);
+
+    const res = await request.put('/api/v1/admin/settings/registry/recordings.retentionDays', {
+      headers: { Authorization: `Bearer ${login!.token}` },
+      data: { value: 90, scope: 'system' },
+    });
+    expect(res.status()).toBe(403);
+  });
 });

@@ -60,6 +60,7 @@ import { STORAGE_SETTINGS } from './descriptors/storage.descriptors';
 import { TENANT_STORAGE_LIFECYCLE_SETTINGS } from './descriptors/tenant-storage-lifecycle.descriptors';
 import { TENANT_CHECKPOINT_SETTINGS } from './descriptors/tenant-checkpoint.descriptors';
 import { COMPOSED_PROMPTS_SETTINGS } from './descriptors/composed-prompts.descriptors';
+import { RECORDINGS_SETTINGS } from './descriptors/recordings.descriptors';
 import { WORKFLOW_RUNS_SETTINGS } from './descriptors/workflow-runs.descriptors';
 import { MEDIA_UPLOAD_SETTINGS } from './descriptors/media-upload.descriptors';
 import { WORKFLOW_DEFINITION_SETTINGS } from './descriptors/workflow-definitions.descriptors';
@@ -94,6 +95,8 @@ export const HOPE_SETTINGS_REGISTRY: SettingsRegistry = new SettingsRegistry().r
   ...ACTION_CONFIRMATION_SETTINGS,
   // Composed-prompt incident records (OD-9) — retention of the encrypted per-call prompt copy.
   ...COMPOSED_PROMPTS_SETTINGS,
+  // TASK-1153 — how long stored session audio is kept.
+  ...RECORDINGS_SETTINGS,
   // TASK-1038 — run event/result retention and the delivery plane's tuning knobs.
   ...WORKFLOW_RUNS_SETTINGS,
   // TASK-1038 (F1) — `POST /media` size ceilings (attachment / audio).
