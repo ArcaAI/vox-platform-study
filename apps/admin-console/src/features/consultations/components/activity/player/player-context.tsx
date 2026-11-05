@@ -4,11 +4,11 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef,
 import { useQueryClient } from '@tanstack/react-query';
 import type { ConsultationStatus, EncounterBlock } from '@arcaai/types';
 import { GatewayError } from '@/shared/api';
-import { consultationKeys, getConsultationRecording, isRecordingNotReady, useConsultationActivity, useConsultationRecording, useConsultationTranscript } from '../../../api';
+import { consultationKeys, getConsultationRecording, isRecordingExpired, isRecordingNotReady, useConsultationActivity, useConsultationRecording, useConsultationTranscript } from '../../../api';
 import { offsetHasAudio, playerMoments, speechBars, speechSpans, speechSpansFromFeed, type PlayerMoment } from './recording-timeline';
 import { createRecordingPlayback, type PlaybackState, type RecordingPlayback } from './recording-playback';
 
-export type RecordingReadStatus = 'idle' | 'loading' | 'ready' | 'none' | 'forbidden' | 'error';
+export type RecordingReadStatus = 'idle' | 'loading' | 'expired' | 'ready' | 'none' | 'forbidden' | 'error';
 
 export interface ConsultationPlayerValue extends PlaybackState, Omit<RecordingPlayback, 'subscribe' | 'getState' | 'getPosition' | 'attach' | 'setRecording' | 'media'> {
   readStatus: RecordingReadStatus;
@@ -40,6 +40,7 @@ function readStatusOf(query: { isSuccess: boolean; isError: boolean; error: unkn
   if (query.isSuccess) return playbackHasIt ? 'ready' : 'loading';
   if (query.isError) {
     if (isRecordingNotReady(query.error)) return 'none';
+    if (isRecordingExpired(query.error)) return 'expired';
     return query.error instanceof GatewayError && query.error.status === 403 ? 'forbidden' : 'error';
   }
   return query.fetchStatus === 'idle' ? 'idle' : 'loading';

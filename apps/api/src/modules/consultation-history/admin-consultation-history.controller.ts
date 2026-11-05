@@ -176,6 +176,7 @@ export class AdminConsultationHistoryController {
   @ApiResponse({ status: 200, type: ConsultationRecordingResponse })
   @ApiResponse({ status: 403, description: 'Not a super administrator or a tenant administrator of this tenant (`CONSULTATION_HISTORY_FORBIDDEN`).' })
   @ApiResponse({ status: 404, description: 'No such consultation in this tenant; `RECORDING_NOT_READY` when no audio was stored.' })
+  @ApiResponse({ status: 410, description: '`RECORDING_EXPIRED` — retention removed the audio. The transcript and notes stay.' })
   async getRecording(@Param('id') id: string, @Query() query: AdminConsultationRecordingQuery): Promise<ConsultationRecordingResponse> {
     return this.history.getRecording(id, query) as Promise<ConsultationRecordingResponse>;
   }

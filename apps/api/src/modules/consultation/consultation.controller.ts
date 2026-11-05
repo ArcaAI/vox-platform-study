@@ -1406,6 +1406,7 @@ export class ConsultationController {
   @ApiOkResponse({ type: ConsultationRecordingResponse })
   @ApiResponse({ status: 403, description: 'The caller may not read this consultation.' })
   @ApiResponse({ status: 404, description: 'Consultation not found (or cross-tenant); `RECORDING_NOT_READY` — no audio has been recorded yet.' })
+  @ApiResponse({ status: 410, description: '`RECORDING_EXPIRED` — retention removed the audio. The transcript and notes stay.' })
   @RequiredScopes('consultation:session:read')
   @RequiredSvcScopes('svc:consultation:session:read')
   async getRecording(@Param('id') id: string): Promise<ConsultationRecordingResponse> {

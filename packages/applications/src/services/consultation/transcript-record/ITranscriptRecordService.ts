@@ -91,6 +91,8 @@ export abstract class ITranscriptRecordService {
       durationMs: number;
     }[];
   }): Promise<{ contextItemId: string; versionNumber: number; totalMs: number; changed: boolean }>;
+  /** TASK-1153 — marks these sessions' parts expired in one manifest version; writes nothing when no part changes. */
+  abstract expireRecordingParts(input: { consultationId: string; sttSessionIds: readonly string[] }): Promise<{ expired: number; changed: boolean }>;
   /** Create the item on first write, append a version after (one item per type and encounter). */
   abstract upsertEncounterArtifact(input: {
     consultationId: string;

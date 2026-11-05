@@ -2,7 +2,7 @@
  * TASK-1143 — the admin read plane behind the session detail goes through the BFF, one page at a time.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { chunkSegmentSeqs, getAttachment, getConsultationRecording, getConsultationTranscript, getEncounterRecap, getNoteProvenance, getTranscriptSegmentsBySeq, isRecordingNotReady, listAttachments } from '../session-detail';
+import { isRecordingExpired, chunkSegmentSeqs, getAttachment, getConsultationRecording, getConsultationTranscript, getEncounterRecap, getNoteProvenance, getTranscriptSegmentsBySeq, isRecordingNotReady, listAttachments } from '../session-detail';
 import { GatewayError } from '@/shared/api';
 
 const BASE = '/api/hope/admin/consultations/c%201';
@@ -81,5 +81,15 @@ describe('isRecordingNotReady', () => {
   it('is false for anything else', () => {
     expect(isRecordingNotReady(new GatewayError(500, 'boom'))).toBe(false);
     expect(isRecordingNotReady(new Error('boom'))).toBe(false);
+  });
+});
+
+describe('isRecordingExpired (TASK-1153)', () => {
+  it('is true for a 410 and false for the not-ready 404', () => {
+    const gone = Object.assign(Object.create(GatewayError.prototype), { status: 410 });
+    const missing = Object.assign(Object.create(GatewayError.prototype), { status: 404 });
+    expect(isRecordingExpired(gone)).toBe(true);
+    expect(isRecordingExpired(missing)).toBe(false);
+    expect(isRecordingNotReady(gone)).toBe(false);
   });
 });

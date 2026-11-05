@@ -49925,6 +49925,9 @@
           },
           "404": {
             "description": "Consultation not found (or cross-tenant); `RECORDING_NOT_READY` — no audio has been recorded yet."
+          },
+          "410": {
+            "description": "`RECORDING_EXPIRED` — retention removed the audio. The transcript and notes stay."
           }
         },
         "security": [

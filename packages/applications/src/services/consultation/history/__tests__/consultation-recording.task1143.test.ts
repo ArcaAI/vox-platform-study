@@ -2,9 +2,9 @@
  * TASK-1143 (AC-11, AC-13) — the recording read shared by `GET consultations/:id/recording` and
  * `GET admin/consultations/:id/recording`: one manifest shape, one 404, one signing rule.
  */
-import { NotFoundException } from '@nestjs/common';
+import { GoneException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { readConsultationRecording, recordingManifestOf, RECORDING_NOT_READY_CODE } from '../consultation-recording';
+import { readConsultationRecording, recordingManifestOf, RECORDING_EXPIRED_CODE, RECORDING_NOT_READY_CODE } from '../consultation-recording';
 
 const CID = 'cons-1';
 const manifest = {
@@ -74,5 +74,28 @@ describe('readConsultationRecording', () => {
   it('unwired storage answers nulls rather than failing the read', async () => {
     const result = await readConsultationRecording(CID, [container], { logger });
     expect(result.parts.every((part) => part.url === null)).toBe(true);
+  });
+});
+
+describe('an expired recording (TASK-1153)', () => {
+  const expire = (...ids: string[]) => ({
+    id: 'rec-item',
+    currentVersionNumber: 4,
+    metadata: {
+      manifest: { ...manifest, parts: manifest.parts.map((part) => (ids.includes(part.audioRecordingId) ? { ...part, expiredAt: '2026-11-05T00:00:00.000Z' } : part)) },
+    },
+  });
+
+  it('answers 410 RECORDING_EXPIRED when every part has expired, and signs nothing', async () => {
+    const read = readConsultationRecording(CID, [expire('ar-1', 'ar-2')], { media, blob, logger });
+    await expect(read).rejects.toBeInstanceOf(GoneException);
+    await expect(read).rejects.toMatchObject({ response: { code: RECORDING_EXPIRED_CODE } });
+    expect(blob.presignGet).not.toHaveBeenCalled();
+  });
+
+  it('serves only the live parts, at their own positions, when some have expired', async () => {
+    const result = await readConsultationRecording(CID, [expire('ar-1')], { media, blob, logger });
+    expect(result.parts.map((part) => [part.audioRecordingId, part.startMs])).toEqual([['ar-2', 3_000]]);
+    expect(result.totalMs).toBe(5_000);
   });
 });

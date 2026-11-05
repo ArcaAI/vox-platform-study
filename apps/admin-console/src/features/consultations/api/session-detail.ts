@@ -74,6 +74,11 @@ export function isRecordingNotReady(error: unknown): boolean {
   return error instanceof GatewayError && error.status === 404;
 }
 
+/** The audio existed, and retention has removed it. */
+export function isRecordingExpired(error: unknown): boolean {
+  return error instanceof GatewayError && error.status === 410;
+}
+
 /** One read per consultation view: a new link comes from re-signing, never from a background refetch. */
 export function useConsultationRecording(id: string, options: { enabled?: boolean } = {}) {
   return useQuery({

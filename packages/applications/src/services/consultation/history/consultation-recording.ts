@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { GoneException, NotFoundException } from '@nestjs/common';
 import type { ConsultationRecording } from '@arcaai/types';
 import { parseStorageUri } from '../../../common/storage-uri';
 import type { IBlobStorageService } from '../../baseServices/storage/IBlobStorageService';
@@ -7,6 +7,9 @@ import type { RecordingManifest } from '../transcript-record/transcript-record.s
 
 /** 404 for a consultation with no recorded audio yet (vs a missing consultation). */
 export const RECORDING_NOT_READY_CODE = 'RECORDING_NOT_READY';
+
+/** TASK-1153 — 410 once retention has removed every part of the audio. */
+export const RECORDING_EXPIRED_CODE = 'RECORDING_EXPIRED';
 
 /**
  * Lifetime of a presigned read of a stored consultation file. Mirrors the other presigned media
@@ -38,7 +41,11 @@ export function recordingManifestOf(metadata: Record<string, unknown> | undefine
   };
 }
 
-/** The recording, part by part, each with a fresh presigned URL. 404 `RECORDING_NOT_READY` when there is none. */
+/**
+ * The recording, part by part, each with a fresh presigned URL. 404 `RECORDING_NOT_READY` when there is
+ * none, 410 `RECORDING_EXPIRED` when retention removed all of it. An expired part is left out, and the
+ * others keep their positions.
+ */
 export async function readConsultationRecording(
   consultationId: string,
   containers: readonly RecordingContainer[],
@@ -51,8 +58,13 @@ export async function readConsultationRecording(
     throw new NotFoundException({ code: RECORDING_NOT_READY_CODE, message: `Consultation ${consultationId} has no recorded audio yet.` });
   }
 
+  const liveParts = recording.manifest.parts.filter((part) => !part.expiredAt);
+  if (recording.manifest.parts.length > 0 && liveParts.length === 0) {
+    throw new GoneException({ code: RECORDING_EXPIRED_CODE, message: `The audio of consultation ${consultationId} has passed its retention period and was removed.` });
+  }
+
   const parts = await Promise.all(
-    recording.manifest.parts.map(async (part) => ({
+    liveParts.map(async (part) => ({
       audioRecordingId: part.audioRecordingId,
       encounterSeq: part.encounterSeq,
       startMs: part.startMs,

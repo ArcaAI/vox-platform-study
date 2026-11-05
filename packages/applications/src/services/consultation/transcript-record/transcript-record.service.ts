@@ -78,6 +78,8 @@ export interface RecordingManifestPart {
   /** Position on the consultation-wide recording timeline. */
   startMs: number;
   durationMs: number;
+  /** TASK-1153 — the stored audio was removed by retention. The part keeps its place on the timeline. */
+  expiredAt?: string;
 }
 
 /** `metaData.manifest` of the AUDIO_RECORDING item and of each of its versions. */
@@ -592,7 +594,8 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
 
     let totalMs = 0;
     const parts = input.parts.map((part) => {
-      const placed: RecordingManifestPart = { ...part, startMs: totalMs };
+      const expiredAt = current.parts.find((held) => held.audioRecordingId === part.audioRecordingId)?.expiredAt;
+      const placed: RecordingManifestPart = { ...part, startMs: totalMs, ...(expiredAt ? { expiredAt } : {}) };
       totalMs += part.durationMs;
       return placed;
     });
@@ -633,6 +636,29 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
       { ...(container.metaData ?? {}), manifest },
     );
     return { contextItemId: container.id, versionNumber, totalMs, changed: true };
+  }
+
+  /**
+   * TASK-1153 — retention is about to remove these sessions' audio. Marks their parts in one version,
+   * before the objects go, so a part is never signed after its object is deleted. Positions do not
+   * change, so transcript offsets stay right. Writes nothing when no part changes.
+   */
+  async expireRecordingParts(input: { consultationId: string; sttSessionIds: readonly string[] }): Promise<{ expired: number; changed: boolean }> {
+    const container = (await this.contextItemRepository.findAudioRecordings(input.consultationId))[0] ?? null;
+    const current = this.manifestOf(container);
+    const sessions = new Set(input.sttSessionIds);
+    const expiring = current.parts.filter((part) => part.sttSessionId && sessions.has(part.sttSessionId) && !part.expiredAt);
+    if (!container || expiring.length === 0) return { expired: 0, changed: false };
+
+    const expiredAt = new Date().toISOString();
+    const manifest: RecordingManifest = { ...current, parts: current.parts.map((part) => (expiring.includes(part) ? { ...part, expiredAt } : part)) };
+    await this.appendVersion(
+      container,
+      null,
+      { changeSource: 'system', changeReason: 'recording_expired', changedBy: 'system', metaData: { manifest } },
+      { ...(container.metaData ?? {}), manifest },
+    );
+    return { expired: expiring.length, changed: true };
   }
 
   /** Each encounter's window becomes the span of its parts; an encounter with no part keeps its own. */

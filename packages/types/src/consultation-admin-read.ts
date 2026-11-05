@@ -21,7 +21,11 @@ export interface ConsultationRecordingPart {
   expiresAt: string | null;
 }
 
-/** `GET admin/consultations/:id/recording`. 404 `RECORDING_NOT_READY` when no audio was stored. */
+/**
+ * `GET admin/consultations/:id/recording`. 404 `RECORDING_NOT_READY` when no audio was stored, 410
+ * `RECORDING_EXPIRED` when retention removed it. A part that expired alone is left out, and `totalMs` and
+ * the other parts' positions do not change.
+ */
 export interface ConsultationRecording {
   contextItemId: string;
   versionNumber: number;

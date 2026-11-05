@@ -281,6 +281,24 @@ describe('RecordingBackfillService (TASK-1152)', () => {
     expect(w.containers).toHaveLength(1);
   });
 
+  it('TASK-1153: an expired session is not registered again, whether or not its job remains', async () => {
+    const w = world({ jobs: [job('gone', '2026-11-04T08:00:00Z')], objects: {} });
+    const container = ContextItemFactory.CreateAudioRecording(TENANT, CID);
+    container.metaData = {
+      manifest: {
+        codec: 'opus',
+        totalMs: 20_000,
+        parts: [{ audioRecordingId: 'a', mediaId: 'm', encounterSeq: 1, sttSessionId: 'gone', startMs: 0, durationMs: 20_000, expiredAt: '2026-11-05T00:00:00Z' }],
+      },
+    };
+    w.containers.push(container);
+
+    const report = await one(w, { apply: true });
+    expect(report.sessions).toMatchObject({ pending: 0, registered: 0 });
+    expect(w.rebuilds).toHaveLength(0);
+    expect(w.media).toHaveLength(0);
+  });
+
   it('keeps a part already in the manifest and places a backfilled one before it', async () => {
     const w = world({
       jobs: [job('live', '2026-11-04T20:00:00Z'), job('old', '2026-11-04T08:00:00Z')],

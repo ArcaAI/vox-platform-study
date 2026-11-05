@@ -206,3 +206,45 @@ describe('rebuildRecordingManifest (TASK-1152)', () => {
     await expect(w.service.rebuildRecordingManifest({ consultationId: CID, codec: 'pcm_s16le', parts: [part('a', 1_000)] })).rejects.toThrow(ContextItemType.AUDIO_RECORDING);
   });
 });
+
+describe('expireRecordingParts (TASK-1153)', () => {
+  const placed = (id: string, startMs: number, durationMs: number) => ({ ...part(id, durationMs), startMs });
+  const manifest = (): RecordingManifest => ({ codec: 'pcm_s16le', totalMs: 3_000, parts: [placed('a', 0, 1_000), placed('b', 1_000, 2_000)] });
+
+  it('marks the named parts in one new version, and keeps every position on the timeline', async () => {
+    const w = world({ manifest: manifest() });
+    const result = await w.service.expireRecordingParts({ consultationId: CID, sttSessionIds: ['a'] });
+
+    const after = (w.container.metaData as { manifest: RecordingManifest }).manifest;
+    expect(result).toEqual({ expired: 1, changed: true });
+    expect(after.parts[0].expiredAt).toEqual(expect.any(String));
+    expect(after.parts[1].expiredAt).toBeUndefined();
+    expect(after.parts.map((p) => [p.startMs, p.durationMs])).toEqual([
+      [0, 1_000],
+      [1_000, 2_000],
+    ]);
+    expect(after.totalMs).toBe(3_000);
+    expect(w.versions).toHaveLength(1);
+    expect(w.versions[0].changeReason).toBe('recording_expired');
+  });
+
+  it('writes nothing when the parts are already expired, or the consultation has no manifest', async () => {
+    const w = world({ manifest: manifest() });
+    await w.service.expireRecordingParts({ consultationId: CID, sttSessionIds: ['a', 'b'] });
+    const second = await w.service.expireRecordingParts({ consultationId: CID, sttSessionIds: ['a', 'b'] });
+    expect(second).toEqual({ expired: 0, changed: false });
+    expect(w.versions).toHaveLength(1);
+
+    const none = world({ container: false });
+    expect(await none.service.expireRecordingParts({ consultationId: CID, sttSessionIds: ['a'] })).toEqual({ expired: 0, changed: false });
+  });
+
+  it('a later rebuild keeps the mark', async () => {
+    const w = world({ manifest: manifest() });
+    await w.service.expireRecordingParts({ consultationId: CID, sttSessionIds: ['a'] });
+    await w.service.rebuildRecordingManifest({ consultationId: CID, codec: 'pcm_s16le', parts: [part('b', 2_000), part('a', 1_000), part('c', 500)] });
+    const after = (w.container.metaData as { manifest: RecordingManifest }).manifest;
+    expect(after.parts.find((p) => p.sttSessionId === 'a')?.expiredAt).toEqual(expect.any(String));
+    expect(after.parts.find((p) => p.sttSessionId === 'b')?.expiredAt).toBeUndefined();
+  });
+});

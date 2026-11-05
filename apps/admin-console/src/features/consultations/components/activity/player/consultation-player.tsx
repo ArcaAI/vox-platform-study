@@ -269,6 +269,8 @@ export function ConsultationPlayer() {
       ) : (
         <PlayerMessage title="No recording for this consultation">Nothing was recorded. The transcript and notes may still have been added by hand.</PlayerMessage>
       );
+    case 'expired':
+      return <PlayerMessage title="The recording has expired">This audio passed your organisation’s retention period and was deleted. The transcript and notes are still here.</PlayerMessage>;
     case 'forbidden':
       return (
         <PlayerMessage title="You don’t have access to recordings">Your role can read this consultation’s record but not play its audio. Ask a tenant admin for access.</PlayerMessage>

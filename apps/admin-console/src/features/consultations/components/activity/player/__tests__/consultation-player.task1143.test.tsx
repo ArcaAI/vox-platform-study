@@ -507,6 +507,13 @@ describe('ConsultationPlayer: states with nothing to play (AC-13)', () => {
     await playButton();
   });
 
+  it('says the recording expired on RECORDING_EXPIRED (TASK-1153)', async () => {
+    stub(() => Response.json({ code: 'RECORDING_EXPIRED', message: 'gone' }, { status: 410 }));
+    renderPlayer();
+    expect(await screen.findByText('The recording has expired')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
+  });
+
   it('says there is no recording on RECORDING_NOT_READY', async () => {
     stub(() => Response.json({ code: 'RECORDING_NOT_READY', message: 'none' }, { status: 404 }));
     renderPlayer();

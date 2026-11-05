@@ -114,6 +114,13 @@ describe('offsetHasAudio', () => {
     expect(offsetHasAudio(PARTS, 500_000, NONE)).toBe(false);
   });
 
+  it('TASK-1153: a part that expired leaves a gap, and the parts after it keep their place', () => {
+    const left = [PARTS[0], PARTS[2]];
+    expect(offsetHasAudio(left, 70_000, NONE)).toBe(false);
+    expect(offsetHasAudio(left, 100_000, NONE)).toBe(true);
+    expect(partIndexAt(left, 70_000)).toBe(-1);
+  });
+
   it('counts the very end of the last part as playable, because "Recording stopped" lands there', () => {
     expect(offsetHasAudio(PARTS, 120_000, NONE)).toBe(true);
   });
