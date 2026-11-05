@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending (plan written, awaiting owner approval, no code changed) |
+| Status | Review (built and committed locally, not merged, not pushed, AC-12 not run) |
 | Type | bugfix |
 | Tier | Standard under the recommended options. Major under OD-2 B |
 | Risk flags | Clinical: structured output feeds note generation. Compliance: OD-3 |
@@ -121,7 +121,7 @@ No SDK upgrade is needed.
 
 ## Owner Decisions
 
-Nothing below is decided. Each needs an answer before the build starts.
+All four approved as recommended by the owner, 2026-11-05: OD-1 A, OD-2 A, OD-3 accepted, OD-4 separate ticket.
 
 ### OD-1 — How `json_schema` reaches Anthropic
 
@@ -235,10 +235,79 @@ Separately, the Bedrock question needs an AWS credential.
 
 ## Implementation Summary
 
-Not started.
+Structured output on Anthropic now goes through `output_config.format` on both paths when the schema
+fits the documented limits. Otherwise `generate` offers one non-strict tool with `auto`, and a stream
+sends no tool. Either way a schema that was not enforced logs `text.structured_output.unconstrained`.
+Reasoning OFF still sends `disabled`, and a model that refuses it is retried once.
+
+### Files changed
+
+- `apps/text/src/text/core/structured_output.py` — new: `bare_schema`, `constrainable_schema`, `record_unconstrained`
+- `apps/text/src/text/providers/anthropic.py` — `_apply_output_format`, `_apply_structured_output` rewritten as the fallback, `_create`, `tool_forced` renamed `tool_offered`, the class comment corrected
+- `apps/text/src/text/tests/unit/test_task1156_anthropic_structured_output.py` — new, 42 tests
+
+No migration, API, SDK, fixture, template or prompt-content change. Other adapters are untouched.
+
+### What differs from the plan
+
+| Change | Why |
+|---|---|
+| A free-form object (`additionalProperties` not `false`, or no `properties`) and a `definitions` block also take the fallback | The API requires every object closed, so `transform_schema` would turn a free-form map into an empty object and silently lose the answer. The SDK also leaves `definitions` unconverted, which would dangle its `$ref`s |
+| Three tests run the real `AsyncAnthropic` client over a stubbed HTTP transport | The retry matches `exc.message`, which the SDK builds from the JSON body. Hand-built exceptions could not prove that match |
+| The warning is per call, not once per process | It is a fact about one generation, like `record_unenforceable` |
+
+### Gate evidence (2026-11-05, on top of `c592f596e`)
+
+Commands used the `arcaenv` binaries directly.
+
+RED, before the change. The 13 passes are behaviour that already held, and the 8 errors are the
+fixture importing the module that did not exist yet:
+
+```text
+18 failed, 13 passed, 8 errors in 44.78s
+```
+
+GREEN, after the change:
+
+```text
+test_task1156_anthropic_structured_output.py: 42 passed in 0.53s
+src/text/tests/unit: 2793 passed, 4 skipped, 28 warnings in 45.31s
+src/text/tests (stage 3): 2809 passed, 4 skipped, 16 deselected, 28 warnings in 32.17s
+ruff check apps/text/src/: All checks passed!
+black --check (the 3 changed files): 3 files would be left unchanged.
+mypy --config-file apps/text/pyproject.toml apps/text/src/:
+  apps/text/src/text/providers/pool.py:645: error: Returning Any from function declared to return "httpx._client.AsyncClient | httpx2._client.AsyncClient"  [no-any-return]
+  Found 1 error in 1 file (checked 93 source files)
+```
+
+The mypy error is not from this ticket: the same line failed on a clean tree before any code changed
+(`checked 92 source files`). The 16 deselected tests are excluded by the suite's default marker
+filter, which this run did not change.
+
+### Consumers, read and not run
+
+- Harness streaming: `_read_generation_stream` collects `chunk` text, so JSON arrives the same way as any text.
+- Live documentation on the fallback: clean prose goes to the tolerant parser, and malformed JSON gets a repair retry (`live-documentation.service.ts:5133`, `:5179`). Because the gateway sets `structured` for every non-Ollama provider, a truncated answer here counts as a JSON failure even if it is prose.
+- `apps/harness` and `packages/applications` were not changed, and their suites were not run.
+
+### NOT RUN
+
+| Gate | Reason |
+|---|---|
+| AC-12 live matrix, above | No Anthropic key used. Every vendor rule here comes from the docs, and no 400 was reproduced |
+| Bedrock | Separate ticket (OD-4), needs an AWS credential |
+
+### Known limits
+
+- The live turn schema has no enforcement on Anthropic. `auto` does not promise a tool call, and non-strict input is not validated by the API.
+- A recursive `$ref`, or a schema whose grammar is too large, still answers 400. Neither can be detected by counting.
+- If the vendor rewords the `thinking.type.disabled` error, those models fail as before. Fable's text is undocumented, so Fable may not retry until AC-12 confirms it.
+- On Opus 5.5 and Fable, OFF cannot be honoured. Thinking runs and shares `max_tokens` with the note, and the TASK-1069 budget guard does not cover this adapter.
 
 ## Change History
 
 | Date | Change |
 |---|---|
+| 2026-11-05 | Built test-first and committed locally. Status moved to Review |
+| 2026-11-05 | Plan approved by the owner in session: OD-1 A, OD-2 A, OD-3 accepted, OD-4 separate ticket |
 | 2026-11-05 | Ticket opened and plan written. D-1 and D-2 confirmed from the reference, D-3 to D-5 found. No application code changed. Number taken from `dev-2.3` and all agent branches, highest was TASK-1155. `docs/archive` was not read (off-limits this sprint), so re-check before merging |
