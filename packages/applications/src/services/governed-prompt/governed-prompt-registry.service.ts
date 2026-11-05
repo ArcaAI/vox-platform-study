@@ -11,6 +11,9 @@
  * here, before saving, and never at runtime. Platform pieces are never judged for scope. Off scope
  * refuses the unit: `PROMPT_SCREENING_UNSAFE` with `check: medical_scope` and the off-scope keys.
  *
+ * TASK-1131 OD-2: that one refusal, and no other, can be lifted for a prompt template by an audited
+ * super-admin override (`registerMedicalScopeOverride`); the screen still runs first.
+ *
  * Fail-closed throughout (OD-4): a guardrail that cannot answer, a check that could not run, or an
  * unknown policy version yields `PROMPT_SCREENING_UNAVAILABLE` and registers nothing, so a piece is
  * never governed without a verdict. No text is stored or logged — digests, codes and check names.
@@ -54,7 +57,7 @@ import type {
   GovernedScreeningResult,
   IGovernedPromptRegistry,
 } from './IGovernedPromptRegistry';
-import { isBlockingPromptFinding } from './IGovernedPromptRegistry';
+import { MEDICAL_SCOPE_CHECK, isBlockingPromptFinding, isOverridableScreeningRefusal, windowCounts } from './IGovernedPromptRegistry';
 
 /** FC-3 — how long the guardrail policy version is trusted before it is re-read. */
 const POLICY_VERSION_TTL_MS = 60_000;
@@ -118,9 +121,6 @@ function isAuthoredText(piece: GovernedPieceInput): boolean {
   );
 }
 
-/** TASK-1059 C-3 — the build-time medical-scope judge, reported under this check name. */
-const MEDICAL_SCOPE_CHECK = 'medical_scope';
-
 type FindingCode = GovernedPieceFinding['code'];
 
 /** One code a screen produced for a piece, with the guardrail checks behind it (names only). */
@@ -129,6 +129,9 @@ interface PieceCode {
   readonly checks: readonly string[];
   /** Set for a medical-scope refusal: the off-scope region keys. */
   readonly regions?: readonly string[];
+  /** TASK-1131 AC-2 — set for a medical-scope refusal when guardrail reported them. */
+  readonly windows?: number;
+  readonly offScopeWindows?: number;
 }
 
 interface DistinctPiece {
@@ -341,6 +344,33 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
       await this.register(tenantId, one, policyVersion, pieceFindings);
     }
     return { passed: !findings.some(isBlockingPromptFinding), policyVersion, digests, findings };
+  }
+
+  /**
+   * TASK-1131 AC-13 — the refused pieces of an audited override become PASS under the version they were
+   * refused under, replacing their FAIL rows. Only the pieces the screen actually refused: the rest already
+   * hold a PASS of their own. The screen is the proof, so a result that is not an overridable refusal is
+   * refused here too, whoever calls.
+   */
+  async registerMedicalScopeOverride(tenantId: string, pieces: readonly GovernedPieceInput[], screening: GovernedScreeningResult): Promise<void> {
+    const { policyVersion, findings } = screening;
+    if (policyVersion === null || !isOverridableScreeningRefusal(findings)) {
+      throw new Error('Only a medical-scope refusal under a known policy version can be overridden.');
+    }
+    const refused = new Set(findings.filter(isBlockingPromptFinding).map((finding) => finding.digest));
+    await Promise.all(
+      this.distinct(pieces)
+        .filter((one) => refused.has(one.digest))
+        .map((one) =>
+          this.register(
+            tenantId,
+            one,
+            policyVersion,
+            findings.filter((finding) => finding.digest === one.digest),
+            true,
+          ),
+        ),
+    );
   }
 
   async registerPlatformPieces(pieces: readonly GovernedPieceInput[], tenantId: string = SYSTEM_TENANT_ID): Promise<void> {
@@ -929,7 +959,7 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
     for (const one of pieces) {
       const codes = result.get(one.digest);
       if (codes === 'unavailable' || !isAuthoredText(one.piece)) continue;
-      result.set(one.digest, [...(codes ?? []), { code: 'PROMPT_SCREENING_UNSAFE', checks: [MEDICAL_SCOPE_CHECK], regions }]);
+      result.set(one.digest, [...(codes ?? []), { code: 'PROMPT_SCREENING_UNSAFE', checks: [MEDICAL_SCOPE_CHECK], regions, ...windowCounts(medical) }]);
     }
     return result;
   }
@@ -1012,15 +1042,22 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
                   ? `off medical scope (check: ${MEDICAL_SCOPE_CHECK}; regions: ${entry.regions.join(', ')})`
                   : `unsafe content detected (${entry.checks.join(', ') || 'blocked'})`;
     const base = { code: entry.code, pieceKind: one.piece.kind, pieceKey: one.piece.sourceKey, digest: one.digest, reason };
-    return entry.regions ? { ...base, check: MEDICAL_SCOPE_CHECK, regions: entry.regions } : base;
+    return entry.regions ? { ...base, check: MEDICAL_SCOPE_CHECK, regions: entry.regions, ...windowCounts(entry) } : base;
   }
 
   private unavailable(one: DistinctPiece, reason: string): GovernedPieceFinding {
     return { code: 'PROMPT_SCREENING_UNAVAILABLE', pieceKind: one.piece.kind, pieceKey: one.piece.sourceKey, digest: one.digest, reason };
   }
 
-  private async register(tenantId: string, one: DistinctPiece, policyVersion: string, findings: readonly GovernedPieceFinding[]): Promise<void> {
-    const verdict = findings.some(isBlockingPromptFinding) ? GovernedPromptVerdict.FAIL : GovernedPromptVerdict.PASS;
+  /** `overridden` (TASK-1131): PASS despite a blocking finding, each such finding marked on the row. */
+  private async register(
+    tenantId: string,
+    one: DistinctPiece,
+    policyVersion: string,
+    findings: readonly GovernedPieceFinding[],
+    overridden = false,
+  ): Promise<void> {
+    const verdict = !overridden && findings.some(isBlockingPromptFinding) ? GovernedPromptVerdict.FAIL : GovernedPromptVerdict.PASS;
     const saved = await this.repository.upsertVerdict({
       tenantId,
       digest: one.digest,
@@ -1030,7 +1067,14 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
       sourceId: one.piece.sourceId,
       sourceKey: one.piece.sourceKey,
       verdict,
-      findings: findings.length === 0 ? null : (findings.map(({ code, reason }) => ({ code, reason })) as unknown as JsonValue),
+      findings:
+        findings.length === 0
+          ? null
+          : (findings.map(({ code, reason }) => ({
+              code,
+              reason,
+              ...(overridden && isBlockingPromptFinding({ code }) ? { overridden: true } : {}),
+            })) as unknown as JsonValue),
       textChars: one.piece.text.length,
       screenedAt: new Date(),
       actorId: this.requestUserId ?? null,
@@ -1048,6 +1092,7 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
         sourceType: one.piece.sourceType,
         sourceId: one.piece.sourceId,
         codes: findings.map((finding) => finding.code),
+        ...(overridden ? { overridden: true } : {}),
       },
     });
   }

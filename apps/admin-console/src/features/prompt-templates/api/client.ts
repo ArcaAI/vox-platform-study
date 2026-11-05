@@ -33,6 +33,7 @@ import type {
   PromptUsageStats,
   PromptVersion,
   PromptVersionDiff,
+  ScreeningOverrideInput,
   TestTemplateRequest,
   InlinePromptEdit,
   UpdateTemplateRequest,
@@ -95,11 +96,14 @@ export function activateVersion(id: string, versionNumber: number): Promise<Prom
  * the service, not a decorator — see the AUTH-NOTE on the route). If-Match is
  * REQUIRED: missing → 428, drift → 412, non-super-admin → 403. Idempotent —
  * approving an already-approved row returns it unchanged.
+ *
+ * TASK-1131 — `override` is the audited super-admin path past a medical-scope refusal; it carries the
+ * step-up password, which goes in this one request body and is kept nowhere.
  */
-export async function approveTemplate(id: string, reason: string | undefined, etag: string): Promise<PromptTemplate> {
+export async function approveTemplate(id: string, reason: string | undefined, etag: string, override?: ScreeningOverrideInput): Promise<PromptTemplate> {
   const response = await request<PromptTemplate>(`${templatePath(id)}/approve`, {
     method: 'POST',
-    body: { expectedVersion: versionFromEtag(etag), ...(reason ? { reason } : {}) },
+    body: { expectedVersion: versionFromEtag(etag), ...(reason ? { reason } : {}), ...(override ? { override } : {}) },
     etag,
   });
   return response.data;

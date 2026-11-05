@@ -41,6 +41,24 @@ export interface PromptVariableDeclaration {
   source?: { kind: 'context' | 'static'; path?: string };
 }
 
+/** TASK-1131 AC-12 — the audited override behind the served version (PromptScreeningOverrideResponse). */
+export interface PromptScreeningOverride {
+  overriddenBy: string;
+  overriddenAt: string;
+  reason: string;
+  versionNumber: number;
+  bodyDigests: string[];
+  findings: Array<{ code: string; check?: string; digest: string; regions?: string[] }>;
+  windows?: number;
+  offScopeWindows?: number;
+}
+
+/** TASK-1131 AC-11 — the `override` body of an approve: a reason, and the step-up password. */
+export interface ScreeningOverrideInput {
+  reason: string;
+  password: string;
+}
+
 /**
  * GET /admin/prompt-templates rows (PromptTemplateResponse). `version` is the
  * OCC row token (echo as If-Match), DISTINCT from `currentVersionNumber` —
@@ -74,6 +92,8 @@ export interface PromptTemplate {
    * actually running. Optional here because older gateways omit the field.
    */
   approvedVersionNumber?: number | null;
+  /** TASK-1131 AC-12 — present only while the served version was approved over a medical-scope refusal. */
+  screeningOverride?: PromptScreeningOverride;
   /**
    * TASK-890 §3.4 — reference-set provenance, the prompt counterpart of
    * `Agent.sourceAgentId`. Set = this row was CLONED from the SYSTEM reference

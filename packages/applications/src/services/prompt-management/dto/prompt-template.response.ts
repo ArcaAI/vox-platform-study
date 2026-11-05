@@ -2,6 +2,48 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ResourceStatusType } from '@arcaai/domains';
 import { PromptVariableDeclarationDto } from './prompt-variable-declaration.dto';
 
+/** TASK-1131 AC-12 — one blocking finding an override lifted (codes and digests, never text). */
+export class PromptScreeningOverrideFindingResponse {
+  @ApiProperty({ description: 'The refusal code that was overridden.', example: 'PROMPT_SCREENING_UNSAFE' })
+  code!: string;
+
+  @ApiPropertyOptional({ description: 'The guardrail check behind the refusal.', example: 'medical_scope' })
+  check?: string;
+
+  @ApiProperty({ description: 'sha256 of the refused piece.' })
+  digest!: string;
+
+  @ApiPropertyOptional({ description: 'Off-scope region keys (digest prefixes, never text).', type: [String] })
+  regions?: string[];
+}
+
+/** TASK-1131 AC-12 — the audited override behind the version this template serves. */
+export class PromptScreeningOverrideResponse {
+  @ApiProperty({ description: 'User id of the super admin who overrode the refusal.' })
+  overriddenBy!: string;
+
+  @ApiProperty({ description: 'When the override was recorded (ISO 8601).' })
+  overriddenAt!: string;
+
+  @ApiProperty({ description: 'The reason given for the override.' })
+  reason!: string;
+
+  @ApiProperty({ description: 'The PromptVersion number approved under the override.', example: 3 })
+  versionNumber!: number;
+
+  @ApiProperty({ description: 'sha256 of each rendered body variant that was approved.', type: [String] })
+  bodyDigests!: string[];
+
+  @ApiProperty({ description: 'The blocking findings that were overridden.', type: [PromptScreeningOverrideFindingResponse] })
+  findings!: PromptScreeningOverrideFindingResponse[];
+
+  @ApiPropertyOptional({ description: 'Windows the medical-scope judge read, when known.' })
+  windows?: number;
+
+  @ApiPropertyOptional({ description: 'Windows judged off scope, when known.' })
+  offScopeWindows?: number;
+}
+
 export class PromptTemplateResponse {
   @ApiProperty({ description: 'Template ID' })
   id: string;
@@ -79,6 +121,16 @@ export class PromptTemplateResponse {
     nullable: true,
   })
   approvedVersionNumber?: number | null;
+
+  /**
+   * TASK-1131 AC-12 — present only while the version being served was approved over a medical-scope
+   * refusal. A later approval of other text pins another version, and this goes away.
+   */
+  @ApiPropertyOptional({
+    description: 'The audited override behind the served version. Absent when the served version passed screening.',
+    type: PromptScreeningOverrideResponse,
+  })
+  screeningOverride?: PromptScreeningOverrideResponse;
 
   /**
    * TASK-890 §3.4 — REFERENCE-SET provenance, the prompt counterpart of

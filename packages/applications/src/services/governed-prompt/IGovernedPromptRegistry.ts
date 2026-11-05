@@ -41,6 +41,10 @@ export interface GovernedPieceFinding {
   readonly check?: string;
   /** TASK-1059 C-3: the off-scope region keys (digest prefixes, never text) behind a `medical_scope` refusal. */
   readonly regions?: readonly string[];
+  /** TASK-1131 AC-2: how many windows the judge read for a `medical_scope` refusal, when guardrail said. */
+  readonly windows?: number;
+  /** TASK-1131 AC-2: how many of those windows were off scope, when guardrail said. */
+  readonly offScopeWindows?: number;
 }
 
 export interface GovernedScreeningResult {
@@ -95,6 +99,14 @@ export interface IGovernedPromptRegistry {
    * type, such as a workflow node's binding template). Fail-closed like `screenAndRegister`.
    */
   validateAuthoredPieces?(tenantId: string, pieces: readonly GovernedPieceInput[]): Promise<GovernedScreeningResult>;
+  /**
+   * TASK-1131 AC-13 — a super admin overrode this refusal: register the refused pieces PASS under the
+   * policy version they were screened under, marked overridden on the ledger row, so runtime governs the
+   * approved body. Keyed on the digest, so any change to the text is screened afresh. Refuses (throws)
+   * anything {@link isOverridableScreeningRefusal} does not accept. Optional like the two above; a caller
+   * without it has no override.
+   */
+  registerMedicalScopeOverride?(tenantId: string, pieces: readonly GovernedPieceInput[], screening: GovernedScreeningResult): Promise<void>;
 }
 
 /**
@@ -113,4 +125,25 @@ export const ADVISORY_PROMPT_FINDINGS: ReadonlySet<GovernedPieceFinding['code']>
 
 export function isBlockingPromptFinding(finding: Pick<GovernedPieceFinding, 'code'>): boolean {
   return !ADVISORY_PROMPT_FINDINGS.has(finding.code);
+}
+
+/** TASK-1059 C-3 — the build-time medical-scope judge, reported under this check name. */
+export const MEDICAL_SCOPE_CHECK = 'medical_scope';
+
+/**
+ * TASK-1131 OD-2 (reversing TASK-1047 OD-4) — the ONE refusal an audited override may lift: every
+ * blocking finding is `PROMPT_SCREENING_UNSAFE` from the medical-scope judge. Injection, PII, an unsafe
+ * block with no named check and an unavailable screen are never overridable, alone or alongside it.
+ */
+export function isOverridableScreeningRefusal(findings: readonly Pick<GovernedPieceFinding, 'code' | 'check'>[]): boolean {
+  const blocking = findings.filter(isBlockingPromptFinding);
+  return blocking.length > 0 && blocking.every((finding) => finding.code === 'PROMPT_SCREENING_UNSAFE' && finding.check === MEDICAL_SCOPE_CHECK);
+}
+
+/** TASK-1131 AC-2 — the window counts of a finding or a judge outcome, only those guardrail reported. */
+export function windowCounts(source: Pick<GovernedPieceFinding, 'windows' | 'offScopeWindows'>): Pick<GovernedPieceFinding, 'windows' | 'offScopeWindows'> {
+  return {
+    ...(source.windows !== undefined ? { windows: source.windows } : {}),
+    ...(source.offScopeWindows !== undefined ? { offScopeWindows: source.offScopeWindows } : {}),
+  };
 }

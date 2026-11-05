@@ -39,9 +39,17 @@ import { OccConflictAlert } from '@/shared/occ/occ-alert';
 import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
 import { useAgentEvalRuns, useApproveTemplate, useEvalGoldenSets, useRunGoldenSetEval, useTemplate, useTemplates, useVersionDiff } from '../api';
-import type { PromptTemplate, PromptTemplateStatus } from '../api';
+import type { PromptTemplate, PromptTemplateStatus, ScreeningOverrideInput } from '../api';
 import type { PermissionRule } from '@/shared/auth';
-import { ApprovalPin, TemplateStatusBadge } from './approval-pin';
+import {
+  ApprovalPin,
+  ScreeningOverrideDialog,
+  ScreeningOverrideNotice,
+  ScreeningRefusalPanel,
+  TemplateStatusBadge,
+  isOverridableRefusal,
+  screeningOutcome,
+} from './approval-pin';
 import { SYNTAX_PROBLEM_REASON, hasTemplateSyntaxError } from './template-form-dialog';
 import { PromptDiffView } from './version-timeline';
 import { VersionsPanel } from './versions-panel';
@@ -362,6 +370,9 @@ export function ApprovePanel({
 }) {
   const uid = useId();
   const approve = useApproveTemplate();
+  // TASK-1131 — its own mutation, so the refusal the admin is overriding stays on screen meanwhile.
+  const override = useApproveTemplate();
+  const [overrideOpen, setOverrideOpen] = useState(false);
   const [reason, setReason] = useState('');
   const session = useSession();
   const permissions = usePermissions();
@@ -370,6 +381,26 @@ export function ApprovePanel({
   // TASK-1094 M12 — what is approved is the saved body; one that does not parse is refused by the
   // server too (400), so the button says why instead of failing after the click.
   const syntaxInvalid = hasTemplateSyntaxError(template.content);
+  const screening = screeningOutcome(approve.error);
+  // TASK-1131 — the operator's own super-admin session, not one impersonating somebody else. The server
+  // is the boundary (403 for anyone else); this only keeps the offer away from those it would refuse.
+  const superAdmin = session.data?.isElevated === true && session.data?.effectiveIsElevated !== false;
+
+  function handleOverride(input: ScreeningOverrideInput) {
+    if (!etag) return;
+    override.mutate(
+      { id: template.id, reason: reason.trim() || input.reason, etag, override: input },
+      {
+        onSuccess: () => {
+          toast.success(`"${template.name}" approved with a recorded override`);
+          setOverrideOpen(false);
+          setReason('');
+          approve.reset();
+          onApproved?.();
+        },
+      },
+    );
+  }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -383,8 +414,9 @@ export function ApprovePanel({
           onApproved?.();
         },
         onError: (error) => {
-          // OCC conflicts render the inline reload-merge alert instead.
+          // OCC conflicts render the inline reload-merge alert instead, and a screening refusal its panel.
           if (error instanceof GatewayError && (error.isVersionConflict || error.isMissingPrecondition)) return;
+          if (screeningOutcome(error)) return;
           toast.error(error instanceof GatewayError ? error.message : 'Could not approve the template.');
         },
       },
@@ -429,6 +461,23 @@ export function ApprovePanel({
             onReload?.();
           }}
         />
+        {screening ? (
+          <ScreeningRefusalPanel
+            outcome={screening}
+            title={screening.unavailable ? 'The safety check could not screen this template' : 'A safety check refused this template'}
+            detail={
+              screening.unavailable
+                ? 'Templates are screened before approval, and the screen is not answering right now. Nothing was approved. Try again shortly.'
+                : 'Nothing was approved. Change the prompt text the check names below, then approve again.'
+            }
+          >
+            {superAdmin && isOverridableRefusal(screening) ? (
+              <Button type="button" size="sm" variant="outline" onClick={() => setOverrideOpen(true)}>
+                Approve anyway
+              </Button>
+            ) : null}
+          </ScreeningRefusalPanel>
+        ) : null}
         <div className="flex items-center justify-end gap-3">
           {syntaxInvalid ? <p className="text-destructive text-sm">{SYNTAX_PROBLEM_REASON}</p> : null}
           <Button type="submit" disabled={!allowed || syntaxInvalid || !etag || !reasonPolicy.isSatisfied(reason) || approve.isPending}>
@@ -437,6 +486,18 @@ export function ApprovePanel({
           </Button>
         </div>
       </form>
+      <ScreeningOverrideDialog
+        open={overrideOpen}
+        onOpenChange={(open) => {
+          setOverrideOpen(open);
+          if (!open) override.reset();
+        }}
+        templateName={template.name}
+        versionNumber={template.currentVersionNumber}
+        onSubmit={handleOverride}
+        isPending={override.isPending}
+        errorMessage={override.error ? (override.error instanceof GatewayError ? override.error.message : 'Could not approve the template.') : null}
+      />
     </Card>
   );
 }
@@ -474,6 +535,7 @@ function TemplateGovernanceDetail({ id }: { id: string }) {
           <span className="font-mono">row v{template.version}</span>
           {template.updatedAt ? <> &middot; updated {formatDateTime(template.updatedAt)}</> : null}
         </p>
+        <ScreeningOverrideNotice template={template} />
       </Card>
       <VersionsPanel template={template} />
       <EvalPanel template={template} />

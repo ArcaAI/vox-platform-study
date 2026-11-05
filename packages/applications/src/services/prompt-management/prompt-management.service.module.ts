@@ -15,6 +15,8 @@ import { UsageLedgerServiceModule } from '../usageLedger/usage-ledger.service.mo
 import { GovernedPromptServiceModule } from '../governed-prompt/governed-prompt.service.module';
 import { EffectiveSettingsModule } from '../settings-registry/effective-settings.module';
 import { RunMetricsServiceModule } from '../run-metrics/run-metrics.service.module';
+import { CryptoServiceModule } from '../crypto/crypto.service.module';
+import { AuditLogServiceModule } from '../auditLog/auditLog.service.module';
 
 @Module({
   // HttpModule + ConfigModule wire the TEXT/text-generation client
@@ -46,6 +48,10 @@ import { RunMetricsServiceModule } from '../run-metrics/run-metrics.service.modu
     EffectiveSettingsModule,
     // TASK-1083 — `RunMetricsService`: server-measured latency / ttft / cost estimate for a finalized test run.
     RunMetricsServiceModule,
+    // TASK-1131 — the audited override: `ICryptoService` verifies the step-up password, and
+    // `AuditLogEncryptionService` envelopes the audit row written with the approval.
+    CryptoServiceModule,
+    AuditLogServiceModule,
   ],
   providers: [
     PromptManagementService,

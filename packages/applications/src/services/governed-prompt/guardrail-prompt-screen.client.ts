@@ -44,6 +44,10 @@ export interface PromptMedicalScopeOutcome {
   readonly isMedical: boolean;
   /** The region keys judged off medical scope (`region_verdicts`); empty when none is attributable. */
   readonly offScopeRegions: readonly string[];
+  /** TASK-1131 AC-2: windows the judge read (`windows`). Absent from a guardrail that predates the field. */
+  readonly windows?: number;
+  /** TASK-1131 AC-2: windows judged off scope (`off_scope_windows`). Absent likewise. */
+  readonly offScopeWindows?: number;
 }
 
 export class PromptScreeningUnavailableError extends Error {
@@ -145,7 +149,14 @@ export class GuardrailPromptScreenClient {
       .filter((verdict) => (verdict as { is_medical?: unknown } | null)?.is_medical === false)
       .map((verdict) => (verdict as { key?: unknown }).key)
       .filter((key): key is string => typeof key === 'string');
-    return { isMedical: false, offScopeRegions };
+    const windows = windowCount(body.windows);
+    const offScopeWindows = windowCount(body.off_scope_windows);
+    return {
+      isMedical: false,
+      offScopeRegions,
+      ...(windows !== undefined ? { windows } : {}),
+      ...(offScopeWindows !== undefined ? { offScopeWindows } : {}),
+    };
   }
 
   /**
@@ -202,6 +213,11 @@ export class GuardrailPromptScreenClient {
     for (const region of piiRegions) quasiRegions.delete(region);
     return { decision, reasons, undetermined, piiRegions, quasiRegions };
   }
+}
+
+/** A window count from guardrail's optional response fields; anything but a whole number is unknown. */
+function windowCount(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined;
 }
 
 function spanLabel(raw: unknown): string {

@@ -1,10 +1,16 @@
 import { PromptTemplateEntity, PromptVersionEntity } from '@arcaai/domains';
-import { PromptTemplateResponse } from './dto/prompt-template.response';
+import { PromptScreeningOverrideResponse, PromptTemplateResponse } from './dto/prompt-template.response';
 import { PromptVersionResponse } from './dto/prompt-version.response';
 import { parsePromptVariableDeclarations } from './dto/prompt-variable-declaration.dto';
 
 /** §3.6 — the list/picker projection truncates `content` at this length. */
 const CONTENT_PREVIEW_LENGTH = 400;
+
+/** TASK-1131 AC-12 — the override record, kept only while it describes the version being served. */
+function servedScreeningOverride(entity: PromptTemplateEntity): { screeningOverride?: PromptScreeningOverrideResponse } {
+  const record = entity.metaData?.screeningOverride as PromptScreeningOverrideResponse | undefined;
+  return record && record.versionNumber === entity.approvedVersionNumber ? { screeningOverride: record } : {};
+}
 
 export class PromptManagementDtoMapper {
   static toTemplateResponse(entity: PromptTemplateEntity): PromptTemplateResponse {
@@ -28,6 +34,7 @@ export class PromptManagementDtoMapper {
       // The snapshot resolution actually serves. Without it the console cannot
       // distinguish "approved and running v3" from "edited to v5 since".
       approvedVersionNumber: entity.approvedVersionNumber ?? null,
+      ...servedScreeningOverride(entity),
       // Reference-set provenance — what the console badges "Platform origin"
       // off, and why an edit on a locked clone is refused.
       sourceTemplateId: entity.sourceTemplateId ?? null,

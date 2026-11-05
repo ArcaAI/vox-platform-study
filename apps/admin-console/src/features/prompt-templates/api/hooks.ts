@@ -41,6 +41,7 @@ import type {
   ListEvalGoldenSetsParams,
   ListTemplatesParams,
   ListUsageRecordsParams,
+  ScreeningOverrideInput,
   TestTemplateRequest,
   InlinePromptEdit,
   UpdateTemplateRequest,
@@ -131,7 +132,8 @@ export function useActivateVersion() {
 export function useApproveTemplate() {
   const invalidate = useInvalidateAgents();
   return useMutation({
-    mutationFn: ({ id, reason, etag }: { id: string; reason?: string; etag: string }) => approveTemplate(id, reason, etag),
+    mutationFn: ({ id, reason, etag, override }: { id: string; reason?: string; etag: string; override?: ScreeningOverrideInput }) =>
+      approveTemplate(id, reason, etag, override),
     onSuccess: invalidate,
   });
 }

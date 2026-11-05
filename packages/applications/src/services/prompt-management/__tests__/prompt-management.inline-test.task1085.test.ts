@@ -207,6 +207,25 @@ describe('startPromptTemplateTest — inline override (TASK-1085)', () => {
     );
   });
 
+  it('TASK-1131 — names the blocking finding, never the advisory listed before it, and carries the window counts', async () => {
+    const { service } = makeService({
+      screen: {
+        passed: false,
+        policyVersion: 'p1',
+        digests: ['d'],
+        findings: [
+          { code: 'PROMPT_INJECTION_ADVISORY', pieceKind: 'TEMPLATE_BODY', pieceKey: 'body', digest: 'd', reason: 'advisory' },
+          { code: 'PROMPT_SCREENING_UNSAFE', pieceKind: 'TEMPLATE_BODY', pieceKey: 'body', digest: 'd', reason: 'off scope', check: 'medical_scope', regions: ['ab'], windows: 5, offScopeWindows: 2 },
+        ],
+      },
+    });
+
+    const error = (await service.startPromptTemplateTest('tpl-1', { inline, variables: { topic: 'x' }, dryRun: true, ...PINNED } as never).catch((caught: unknown) => caught)) as ConflictException;
+
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(error.getResponse()).toMatchObject({ reason: 'PROMPT_SCREENING_REFUSED', code: 'PROMPT_SCREENING_UNSAFE', windows: 5, offScopeWindows: 2 });
+  });
+
   it('an unavailable screen fails closed with 503 PROMPT_SCREENING_UNAVAILABLE', async () => {
     const { service, post } = makeService({ screen: UNAVAILABLE });
 
