@@ -37,6 +37,17 @@
       "editable": true
     },
     {
+      "key": "medicalPromptScopeCriteria",
+      "kind": "criteria",
+      "type": "string",
+      "min": null,
+      "max": null,
+      "failMode": "closed",
+      "taskKey": "guardrail.validate",
+      "inPolicyVersion": true,
+      "editable": true
+    },
+    {
       "key": "injectionJudgeCriteria",
       "kind": "criteria",
       "type": "string",

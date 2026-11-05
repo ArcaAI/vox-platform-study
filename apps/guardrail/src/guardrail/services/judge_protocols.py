@@ -85,6 +85,24 @@ LANE_CRITERIA_KEYS: Final[Mapping[str, str]] = {
     "leakage_judge": "outboundLeakageCriteria",
 }
 
+#: TASK-1059 C-1 — what a medical request's regions ARE. ``context``: runtime context items;
+#: ``prompt``: the authored pieces of a prompt being saved.
+SCOPE_CONTEXT: Final = "context"
+SCOPE_PROMPT: Final = "prompt"
+
+#: TASK-1131 AC-8 — the medical lane's criterion on scope ``prompt``. `LANE_CRITERIA_KEYS` names the
+#: encounter criterion, which marks a window off scope when it directs the assistant: every window
+#: of a prompt template does that, so authored text gets a criterion of its own.
+MEDICAL_PROMPT_CRITERIA_KEY: Final = "medicalPromptScopeCriteria"
+
+
+def lane_criteria_key(lane: str, scope: str = SCOPE_CONTEXT) -> str:
+    """The policy key ``lane`` is judged with; only the medical lane varies by ``scope``."""
+    if lane == MEDICAL_LANE and scope == SCOPE_PROMPT:
+        return MEDICAL_PROMPT_CRITERIA_KEY
+    return LANE_CRITERIA_KEYS[lane]
+
+
 # ── template (guardrail-judge-template.ts) ─────────────────────────────────────────
 
 GUARDRAIL_JUDGE_UNTRUSTED_DATA_CLAUSE: Final = (

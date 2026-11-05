@@ -193,7 +193,14 @@ class WindowRunner:
         # No policy version ⇒ no key can be formed safely ⇒ no cache. Computing
         # every window is always correct; reusing one under an unknown policy is not.
         self.cache = cache if policy_version else None
+        #: Windows this request answered from the cache (TASK-1131 AC-5).
+        self.cached_windows = 0
         self._semaphore = asyncio.Semaphore(max(1, int(concurrency)))
+
+    @property
+    def cache_enabled(self) -> bool:
+        """False when no secret, no store or no policy version left this run without a cache."""
+        return self.cache is not None
 
     async def run(
         self,
@@ -205,6 +212,7 @@ class WindowRunner:
         project: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
         complete: Callable[[dict[str, Any]], bool] | None = None,
         retry: Callable[[BaseException], bool] | None = None,
+        once_per_text: bool = False,
     ) -> list[dict[str, Any]]:
         """One verdict per text, in order. Any failing window fails the whole run.
 
@@ -215,6 +223,12 @@ class WindowRunner:
         ``complete`` (TASK-1050 follow-up I; default: everything is complete) says whether a
         verdict answers everything the request asked. An INCOMPLETE computed verdict is used
         for this request but never stored, and an incomplete cached entry is a miss.
+
+        ``once_per_text`` (TASK-1131 AC-10; default: every window is computed) computes identical
+        texts ONCE. It is for a sampled judge: the two pointer variants of a template share their
+        leading windows, and two judgements of one window could disagree, so the request would be
+        refused while the cache kept the pass and the retry passed. A twin takes the projection,
+        exactly as a cache hit would, so its usage is not counted twice.
         """
         family = task.split(":", 1)[0]
         project = project or (lambda value: value)
@@ -237,7 +251,12 @@ class WindowRunner:
         else:
             misses = list(range(len(texts)))
 
-        async def _one(index: int) -> None:
+        pending: dict[str | int, list[int]] = {}
+        for index in misses:
+            pending.setdefault(texts[index] if once_per_text else index, []).append(index)
+
+        async def _one(indices: list[int]) -> None:
+            index, *twins = indices
             attempt = 0
             while True:
                 try:
@@ -254,15 +273,21 @@ class WindowRunner:
                     attempt += 1
                     await asyncio.sleep(SHED_RETRY_BACKOFF_S * attempt)
             results[index] = value
+            for twin in twins:
+                results[twin] = project(value)
             key = keys[index]
             if cache is not None and key is not None and (complete is None or complete(value)):
                 await cache.set(key, project(value))
 
-        outcomes = await asyncio.gather(*(_one(i) for i in misses), return_exceptions=True)
-        record_window_results(
-            family, requested=len(texts), computed=len(misses), cached=len(texts) - len(misses)
+        outcomes = await asyncio.gather(
+            *(_one(indices) for indices in pending.values()), return_exceptions=True
         )
-        record_screen_chars_computed(family, sum(len(texts[i]) for i in misses))
+        cached = len(texts) - len(misses)
+        self.cached_windows += cached
+        record_window_results(family, requested=len(texts), computed=len(pending), cached=cached)
+        record_screen_chars_computed(
+            family, sum(len(texts[indices[0]]) for indices in pending.values())
+        )
         for outcome in outcomes:
             if isinstance(outcome, BaseException):
                 # Fail CLOSED: a partially-screened request is never answered as

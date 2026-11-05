@@ -22,6 +22,10 @@ window, not a matched fragment, not model prose (which may quote the window).
 **Posture.** The secret is a platform `vault-kv` secret. ABSENT ⇒ the cache does
 not exist and every window is computed — never skipped. A Redis error on read is a
 MISS and on write is ignored: the cache may cost latency, never a verdict.
+
+TASK-1131 AC-10: an absent cache also means verdicts are not sticky, so identical text can flip
+between retries. Availability is unaffected, which is why it went unnoticed:
+:meth:`WindowVerdictCache.build` now logs it, once per process and reason.
 """
 
 from __future__ import annotations
@@ -38,6 +42,9 @@ logger = get_logger(__name__)
 
 CACHE_KEY_PREFIX: Final = "gr:wv"
 _SEP: Final = "\x1f"
+
+#: Reasons already logged by this process: `build` runs on every request.
+_disabled_logged: set[str] = set()
 
 
 def _tenant_key(secret: str, tenant_id: str) -> bytes:
@@ -88,6 +95,10 @@ class WindowVerdictCache:
     def build(cls, redis: Any, secret: str | None, *, ttl_s: int) -> WindowVerdictCache | None:
         """The cache, or ``None`` when there is no secret or no store (cache disabled)."""
         if redis is None or not (secret or "").strip():
+            reason = "no_store" if redis is None else "no_secret"
+            if reason not in _disabled_logged:
+                _disabled_logged.add(reason)
+                logger.warning("guardrail.window_cache.disabled", reason=reason)
             return None
         return cls(redis, str(secret), ttl_s)
 

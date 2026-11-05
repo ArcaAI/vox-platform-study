@@ -154,6 +154,14 @@ _SPECS: Final[dict[str, _KeySpec]] = {
     "medicalWindowScopeCriteria": _KeySpec(
         FAIL_CLOSED, kind=KIND_CRITERIA, value_type="string", task_key=_VALIDATE
     ),
+    # TASK-1131 AC-8 / OD-7 — the same per-window question for AUTHORED prompt templates
+    # (`scope: "prompt"`). A template is instructions from end to end, so the encounter criterion
+    # above, which rules a window off scope when it directs the assistant, cannot judge one. Same
+    # posture as its sibling. Its readers are `TextJudgeClient.judge_window_on_scope` and the judge
+    # runner (`judge_protocols.lane_criteria_key`).
+    "medicalPromptScopeCriteria": _KeySpec(
+        FAIL_CLOSED, kind=KIND_CRITERIA, value_type="string", task_key=_VALIDATE
+    ),
     #
     # `injectionScreeningCriteria` was declared here with NO READER — reserved
     # for "a future LLM-judge second opinion on the inbound path" that never

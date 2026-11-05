@@ -32,6 +32,7 @@ from guardrail.core.dependencies import (
 )
 from guardrail.core.errors import GuardrailUndeterminedError
 from guardrail.core.logging import get_logger
+from guardrail.core.metrics import record_screening_verdict
 from guardrail.services.external_text_client import TextJudgeClient
 from guardrail.services.judge_runner import (
     build_judge_runner_for_app,
@@ -152,6 +153,12 @@ class MedicalValidationResponse(BaseModel):
         default=None,
         description="Per-region verdicts (regions requests only), in the order sent",
     )
+    #: TASK-1131 AC-2: counts only, so a refusal can be explained without quoting the window.
+    #: `null` on a legacy `text` request.
+    windows: int | None = Field(default=None, description="Windows judged (regions requests only)")
+    off_scope_windows: int | None = Field(
+        default=None, description="Windows judged off scope (regions requests only)"
+    )
 
 
 class BatchMedicalValidationRequest(BaseModel):
@@ -251,8 +258,12 @@ async def _validate_regions(
     safety-judge lane enabled for the tenant, the medical lane is asked through the judge runner
     (its model row decides the protocol); with none enabled (the seeded default, OD-6) the medical
     judge runs directly. Either way the windows and the verdict rules are the same.
+
+    TASK-1131 AC-5/AC-7: every outcome is counted, and a rendered verdict logs its windows, cache
+    hits and per-stage milliseconds. Counts and timings only, never text.
     """
     regions = [(region.key, region.text) for region in request.regions or []]
+    check = f"medical_scope_{request.scope}"
     try:
         tenant_id = require_tenant_id(http_request)
         app_state = http_request.app.state
@@ -262,11 +273,12 @@ async def _validate_regions(
         skip = screen_policy.medical_judge_config_regions
         safety_lanes = await enabled_inbound_safety_lanes(app_state, tenant_id)
         if safety_lanes:
-            judge_runner = await build_judge_runner_for_app(
+            counted: Any = await build_judge_runner_for_app(
                 app_state, tenant_id, provider_overrides=await _provider_overrides(http_request)
             )
+            judge_started = time.monotonic()
             result = await judge_regions_combined(
-                judge_runner,
+                counted,
                 tenant_id,
                 regions,
                 skip=skip,
@@ -274,13 +286,14 @@ async def _validate_regions(
                 scope=request.scope,
             )
         else:
-            runner, geometry = await build_judge_window_plan(
+            counted, geometry = await build_judge_window_plan(
                 app_state, tenant_id, guardian_provider, settings
             )
+            judge_started = time.monotonic()
             result = await judge_regions(
                 guardian_provider,
                 regions,
-                runner=runner,
+                runner=counted,
                 geometry=geometry,
                 scope=request.scope,
                 skip=skip,
@@ -298,12 +311,35 @@ async def _validate_regions(
                 windows=result.get("windows", 0),
                 context_type=result.get("context_type"),
             )
+        finished = time.monotonic()
+        logger.info(
+            "guardrail.medical_validate.completed",
+            tenant_id=tenant_id,
+            scope=request.scope,
+            is_medical=bool(result["is_medical"]),
+            windows=result.get("windows", 0),
+            off_scope_windows=result.get("off_scope_windows", 0),
+            cache_hits=counted.cached_windows,
+            cache_enabled=counted.cache_enabled,
+            resolve_ms=round((judge_started - start_time) * 1000),
+            judge_ms=round((finished - judge_started) * 1000),
+            total_ms=round((finished - start_time) * 1000),
+        )
+        record_screening_verdict(check, "on_scope" if result["is_medical"] else "off_scope")
     except HTTPException:
         raise
     except GuardrailUndeterminedError as exc:
+        logger.warning(
+            "guardrail.medical_validate.undetermined",
+            scope=request.scope,
+            reason=exc.reason,
+            total_ms=round((time.monotonic() - start_time) * 1000),
+        )
+        record_screening_verdict(check, "undetermined")
         raise HTTPException(status_code=503, detail=exc.as_detail()) from exc
     except Exception as exc:
         logger.exception("guardrail.medical_validate.regions_failed", error_type=type(exc).__name__)
+        record_screening_verdict(check, "undetermined")
         raise HTTPException(
             status_code=503,
             detail="medical validation failed — refusing to report 'is_medical'",
@@ -322,6 +358,8 @@ async def _validate_regions(
         stats=result["stats"],
         screened_regions=[key for key, _text in regions],
         region_verdicts=[RegionVerdict(**verdict) for verdict in result["region_verdicts"]],
+        windows=result["windows"],
+        off_scope_windows=result["off_scope_windows"],
     )
 
 

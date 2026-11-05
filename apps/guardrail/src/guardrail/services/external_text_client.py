@@ -48,6 +48,12 @@ from guardrail.core.metrics import (
     track_model_inference,
 )
 from guardrail.providers.stats import GuardrailCallStats, normalize_stop_reason
+from guardrail.services.judge_protocols import (
+    MEDICAL_LANE,
+    SCOPE_CONTEXT,
+    SCOPE_PROMPT,
+    lane_criteria_key,
+)
 
 logger = get_logger(__name__)
 
@@ -183,6 +189,7 @@ class TextJudgeClient:
         breaker: CircuitBreaker | None = None,
         enabled: bool = True,
         window_criteria: str | None = None,
+        prompt_window_criteria: str | None = None,
         native_chat: bool = False,
     ) -> None:
         resolved_tenant = (tenant_id or "").strip()
@@ -215,6 +222,9 @@ class TextJudgeClient:
         # (`judge_window_on_scope`), so a legacy caller is not 503'd by a key it
         # never uses.
         self.window_criteria = (window_criteria or "").strip() or None
+        # TASK-1131 AC-8: the per-window criterion of scope `prompt` (policy key
+        # `medicalPromptScopeCriteria`). Same posture as `window_criteria`.
+        self.prompt_window_criteria = (prompt_window_criteria or "").strip() or None
         self.policy = policy or JudgePolicy()
         self.min_confidence = (
             self.policy.min_confidence if min_confidence is None else min_confidence
@@ -382,13 +392,19 @@ class TextJudgeClient:
         )
         return self._interpret(payload)
 
-    async def judge_window_on_scope(self, window: str) -> dict[str, Any]:
+    def window_criterion(self, scope: str) -> str | None:
+        """The per-window criterion of ``scope``, or ``None`` when the row has none."""
+        return self.prompt_window_criteria if scope == SCOPE_PROMPT else self.window_criteria
+
+    async def judge_window_on_scope(
+        self, window: str, scope: str = SCOPE_CONTEXT
+    ) -> dict[str, Any]:
         """Judge ONE window `on_scope` (TASK-1047 OD-5). `is_medical` carries the answer.
 
         The caller sizes the window to the judge lane's input cap, so nothing is cut
         here. Same fail-CLOSED interpretation as the whole-text judge — an
-        unparseable or under-confident verdict raises — under the window criterion,
-        which has no code default: absent, nothing can be judged.
+        unparseable or under-confident verdict raises — under ``scope``'s window
+        criterion, which has no code default: absent, nothing can be judged.
         """
         if not self.enabled:
             return {
@@ -397,16 +413,18 @@ class TextJudgeClient:
                 "context_type": "unknown",
                 "reasoning": "Guardian validation disabled",
             }
-        if not self.window_criteria:
+        criterion = self.window_criterion(scope)
+        if not criterion:
             raise GuardrailUndeterminedError(
                 REASON_UNSUPPORTED,
-                "policy key 'medicalWindowScopeCriteria' is unresolved (failMode=closed): "
-                "the per-window judge criterion is configuration with no code default — "
-                "seed it on the guardrail.validate AiModel row's `_metadata.policy`",
+                f"policy key {lane_criteria_key(MEDICAL_LANE, scope)!r} is unresolved "
+                "(failMode=closed): the per-window judge criterion is configuration with no "
+                "code default — seed it on the guardrail.validate AiModel row's "
+                "`_metadata.policy`",
             )
         payload = await self._judge(
             prompt=medical_judge_prompt(window),
-            system_prompt=self.window_criteria,
+            system_prompt=criterion,
         )
         return self._interpret(payload)
 

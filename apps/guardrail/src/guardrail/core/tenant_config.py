@@ -1468,6 +1468,12 @@ def build_judge_client(
             if isinstance(policy.blob.get("medicalWindowScopeCriteria"), str)
             else None
         ),
+        # TASK-1131 AC-8: the same posture, for scope `prompt`.
+        prompt_window_criteria=(
+            policy.blob.get("medicalPromptScopeCriteria")
+            if isinstance(policy.blob.get("medicalPromptScopeCriteria"), str)
+            else None
+        ),
     )
 
 

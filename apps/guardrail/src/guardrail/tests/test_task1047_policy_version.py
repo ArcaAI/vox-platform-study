@@ -97,6 +97,9 @@ async def test_the_route_answers_a_stable_hex_hash() -> None:
         lambda r: r[TASK_KEY_GUARDRAIL_VALIDATE]["policy"].update(
             medicalWindowScopeCriteria="a different criterion"
         ),
+        lambda r: r[TASK_KEY_GUARDRAIL_VALIDATE]["policy"].update(
+            medicalPromptScopeCriteria="a prompt criterion"
+        ),
         lambda r: r[TASK_KEY_GUARDRAIL_VALIDATE].update(model="another-judge"),
     ],
 )
