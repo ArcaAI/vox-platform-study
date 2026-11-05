@@ -34,6 +34,7 @@ Owner: Tap Huynh, 2026-11-04. **The plan below is approved ("Approve, you can al
 | OD-16 | One retry layer: SDK retries off. A deterministic 4xx or an open breaker moves to the next tier at once. |
 | OD-17 | The egress fix (Wave 0) ships before any tenant endpoint. |
 | OD-18 | One NLP model serves guardrails, PII and injection, in every environment: `gliner2-guardrails-pii-multi`. No other NLP guard model is loaded. TTS live check skipped for now. |
+| OD-19 | A tenant endpoint receives OpenAI-wire requests only, so Test connection and Derive send no `/api/show` or `/api/v0/models`. Tenant Ollama and LM Studio users type the context length. Owner, 2026-11-05: "Yes, keep removal". Change is commit `cd0ebf894`, not yet merged. |
 
 ## Requirement Analysis
 
