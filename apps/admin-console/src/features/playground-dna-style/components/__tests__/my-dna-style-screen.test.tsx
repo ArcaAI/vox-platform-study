@@ -273,7 +273,9 @@ describe('MyDnaStyleScreen', () => {
 
     // My-style card: style text + history counter + default + DNA chip.
     expect(await screen.findByText('Formal, concise clinical prose.')).toBeDefined();
-    expect(screen.getAllByText('v3').length).toBeGreaterThanOrEqual(1);
+    // BUG-059: the report-level counter reads as edits, never as a generation number.
+    expect(screen.getAllByText('2 edits').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('heading', { name: 'Current style' })).toBeDefined();
     expect(screen.getAllByText('Default').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('DNA ON')).toBeDefined();
 

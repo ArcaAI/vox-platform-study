@@ -8,6 +8,12 @@ const EM_DASH = '\u2014';
 
 const numberFormat = new Intl.NumberFormat('en-US');
 
+/** BUG-059: a DNA report's `currentVersionNumber` counts manual edits (version 1 = as generated). */
+export function formatDnaEditCount(currentVersionNumber: number): string {
+  const edits = Math.max(0, currentVersionNumber - 1);
+  return edits === 0 ? 'Unedited' : `${edits} ${edits === 1 ? 'edit' : 'edits'}`;
+}
+
 export function formatNumber(value: number | null | undefined): string {
   if (value === null || value === undefined || Number.isNaN(value)) return EM_DASH;
   return numberFormat.format(value);

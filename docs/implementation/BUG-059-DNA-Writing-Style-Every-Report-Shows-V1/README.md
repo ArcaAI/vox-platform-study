@@ -59,3 +59,44 @@ No backend change, so no re-encryption path touched.
 - 2026-10-31: stage ③ on `dev-2.3` @ `d24620ad0` (orchestrator, wave 2 + review fixes, artifacts regenerated in `b5c1cfa95`, no drift after the fix round): `turbo build lint typecheck` 34/34; `turbo test` (ui excluded) — api 477, applications 1678, database 140, domains 206, types 17, utils 6, vox-node 66, vox 248 files green; admin-console 666/667, the one failure (`settings-registry-screen`) is a load flake that passes 44/44 alone, twice; `pytest apps/stt/tests` 4473 passed. e2e (live test gateway :8968 + STT :8961 + harness :8966, full suite): 1520 passed, 67 skipped, 4 failed, all unrelated to this ticket: two need the text/LLM service the test stack does not run (503 `GATEWAY.DOWNSTREAM_UNAVAILABLE`), and two are stale specs (`task-635` sends a random `sttSessionId`, refused since TASK-1045 with 409 `STT_SESSION_NOT_ACTIVE`; `workflow-run-live-audio-cross-tenant` compares 404 messages that embed different ids). All 16 streaming tests passed, including `streaming-resume-after-drop`, now unskipped. Opus correctness + security review findings fixed in the wave-2 review-fix merges.
 
 - 2026-10-31 — TASK-1112 cluster e2e (dev-505fa361): NOT RUN — DNA generation needs a doctor; impersonation refused.
+- 2026-11-06: re-investigation at `de840ad16` (read-only, no code change); see below. Status left unchanged for the owner to decide.
+- 2026-11-06: owner approved finishing Option B. Console only, uncommitted: shared `formatDnaEditCount` (`apps/admin-console/src/shared/format/index.ts`) now drives the report-level label in `my-reports-card.tsx`, `my-style-card.tsx` (row is "Edits"; "· vN" dropped from the heading), `doctor-detail.tsx` and the `dna-writing-styles-screen.tsx` column (header "Edits"). Fixed the literal `’` and the misplaced doc comment. Per-report version timelines keep `vN`. "Avg versions" unchanged (open question 3). RED: `Unable to find an element with the text: 2 edits`; `formatDnaEditCount is not a function`. Runtime check and both-theme pass NOT RUN.
+
+## Re-investigation (2026-11-06, `dev-2.3` @ `de840ad16`)
+Line numbers below replace the older ones above, which have drifted.
+
+**Conclusion:** the root cause stands: the stored value is correct under the current model, and this is not a failed increment. The list fix (`f00b0250e`, on `dev-2.3` through `cd5041be9`) is in the code, but it covers one of several surfaces, so a user still sees `v1` after every generation. Issue #59 is still open.
+
+### Confirmed by code read
+- Generation always inserts a new report with `currentVersionNumber: 1` (`packages/applications/src/services/dna-writing-style/dna-writing-style.processor.ts:531-540`) and a version row with `versionNumber: 1` (`:671-679`), after demoting the previous latest (`:529`, `:664-668`).
+- Only a manual content edit increments: `dna-writing-style.service.ts:1042-1066`. The increment is per report, and the report is tenant-checked (`:1026`) and owner-checked (`:1028`). `@@unique([dnaReportId, versionNumber])` (`packages/database/src/prisma/db_main/dna-writing-style.prisma:98`) plus the `If-Match` CAS in one transaction (`service.ts:1093-1098`) cover concurrent edits.
+- The DB default (`dna-writing-style.prisma:41`) and mapper fallback (`dna-writing-style.dto.mapper.ts:18`) are also 1, but the processor sets the value explicitly, so neither is the cause.
+- Surfaces that still show the raw number, which is `v1` for every unedited generation:
+  - `apps/admin-console/src/features/playground-dna-style/components/my-style-card.tsx:180` and `:219` ("Current style · v1"): the same screen as the issue, and the most visible one.
+  - `my-reports-card.tsx:289` ("current (v1)") and `:94` (timeline; correct as per-report edit history).
+  - Tenant admin: `apps/admin-console/src/features/dna-writing-styles/components/dna-writing-styles-screen.tsx:240`, `doctor-detail.tsx:262`, and "Avg versions" (`dna-writing-styles-screen.tsx:159`), which averages edit history, not generations.
+- Defects left by the fix in `my-reports-card.tsx`:
+  - `:189`: `’` sits in a plain JSX attribute string, where JS escapes are not processed, so the empty state should print a literal `’`. Confirmed from JSX semantics, not seen rendered.
+  - `:28-29`: the new helper was inserted between the `groupByDepartment` doc comment and its function, so that comment now sits on the wrong function.
+
+### Suspected, not verified
+- Two concurrent generations for one owner could both read the same previous latest (`processor.ts:529`), and the partial unique index would then refuse the second, failing that job after the model ran. This is a separate risk from the version label; nothing was run to confirm it.
+- Whether the 2026-10-31 UI is deployed to the environment testers use.
+- Whether TASK-435 / TASK-1064 intended this model. OD-1 settled it by delegated decision; those tickets were not re-read.
+
+### Proposed fix
+OD-1 (Option B) stands unless the owner reverses it. The reporter's expected result (v2, v3) is not what Option B delivers, so the owner should confirm it before closing #59.
+- **Option B completion (recommended):** apply the generation/edit wording to the surfaces above, and fix `:189` and the misplaced comment. Layer: console only. Tier: Trivial to Standard. Risk flags: none. Tests: extend `my-dna-style-screen.test.tsx`, plus the `dna-writing-styles` screen tests that pin `v{n}`.
+- **Alternative, a generation ordinal per owner (`#3`):** derive it from `createdAt` order within (doctor, department). Erasing a report would renumber the rest unless the ordinal is stored.
+- **Option A (append a version per generation):** Major. Crosses processor, reads, erasure, set-default and consumed-sample links; flags: PHI encryption path, tenancy.
+
+### Overlap with `bug-063-implement`
+Worktree `.claude/worktrees/busy-haslett-3a41bc` has uncommitted edits in `dna-writing-style.processor.ts` around lines 1162-1230, away from the version code at `:531-540` and `:671-679`. Option B does not touch that file; Option A would and must be sequenced after it.
+
+### Not checked
+Dev data: the `postgres` MCP timed out on connect, so stored values for the issue's report ids were not read. The running app was not opened.
+
+### Open questions
+1. Does the owner accept "one report per generation" as the answer to #59, given the reporter expected v2, v3?
+2. Should the ticket return to `Review` until the remaining surfaces are done?
+3. Should tenant-admin screens change too, and should "Avg versions" be renamed or dropped?

@@ -15,7 +15,7 @@ import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
 import { CopyButton } from '@/shared/copy-button';
 import { NameWithId } from '@/shared/data/name-with-id';
 import { DetailDrawer } from '@/shared/detail/detail-drawer';
-import { formatDateTime, formatRelativeTime } from '@/shared/format';
+import { formatDateTime, formatDnaEditCount, formatRelativeTime } from '@/shared/format';
 import { OccConflictAlert } from '@/shared/occ/occ-alert';
 import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
@@ -257,9 +257,9 @@ export function DoctorDetailDrawer({
           <DetailRow label="Doctor">
             <NameWithId name={payload.doctorUsername} id={payload.doctorId} />
           </DetailRow>
-          <DetailRow label="Version">
+          <DetailRow label="Edits">
             <span className="flex flex-wrap items-center gap-2">
-              <span className="tabular-nums">v{payload.currentVersionNumber}</span>
+              <span className="tabular-nums">{formatDnaEditCount(payload.currentVersionNumber)}</span>
               {payload.isLatest ? <Badge variant="secondary">Latest</Badge> : null}
             </span>
           </DetailRow>
