@@ -223,6 +223,7 @@ export class S3BlobProvider implements IBlobStorageProvider {
     const objects = (response.Contents ?? []).map((item) => ({
       key: item.Key ?? '',
       size: item.Size ?? 0,
+      etag: item.ETag,
       lastModified: item.LastModified,
     }));
 

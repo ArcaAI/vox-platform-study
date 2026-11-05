@@ -20,6 +20,8 @@ export * from './prompt-preview';
 export * from './visit-type';
 // TASK-1152 — the one-off recording backfill, run by `recording-backfill.main.ts`.
 export * from './recording-backfill';
+// TASK-1153 — the retention sweep, and the one-off cleanup run by `recording-cleanup.main.ts`.
+export * from './recording-retention';
 // apps/api <-> apps/harness gate adapter.
 export * from './harness';
 // Session-timeout sweep worker

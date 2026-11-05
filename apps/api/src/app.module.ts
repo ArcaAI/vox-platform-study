@@ -39,6 +39,7 @@ import {
   SysEventServiceModule,
   // TASK-1025 G2 — scheduled purge of deleted tenants' retained buckets.
   TenantStoragePurgeServiceModule,
+  RecordingRetentionServiceModule,
   UnifiedAuthGuard,
   UsageLedgerServiceModule,
   TenantLockModule,
@@ -389,6 +390,7 @@ const common = [
   AuditLogServiceModule, // Event-driven audit logging (replaces Kafka audit topics)
   AuditRetentionServiceModule, // scheduled AuditLog retention purge (bounds growth)
   TenantStoragePurgeServiceModule, // TASK-1025 G2 — purge deleted tenants' buckets after the retention window
+  RecordingRetentionServiceModule, // TASK-1153 — the daily sweep of session audio past its retention window
   AgentTrajectoryRetentionServiceModule, // scheduled AgentTrajectoryStep hard-retention prune (opt-in)
   //  — scheduled session-timeout sweep:
   // auto-closes idle (or past the daily close time) consultations through the lifecycle

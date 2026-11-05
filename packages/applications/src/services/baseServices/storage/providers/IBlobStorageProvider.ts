@@ -46,6 +46,8 @@ export interface ListObjectsParams {
 export interface BlobObjectSummary {
   key: string;
   size: number;
+  /** As the store reports it. Compare for equality only: its form differs by provider. */
+  etag?: string;
   lastModified?: Date;
 }
 

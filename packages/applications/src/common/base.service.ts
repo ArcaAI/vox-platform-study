@@ -70,8 +70,13 @@ export abstract class BaseService implements IBaseService {
    *               override CLS context; an explicit `tenantId` is IGNORED.
    */
   broadcastSysEvent(type: SysEventType, data: Partial<SysEvent> | Partial<SendContactMessageEvent>): void {
+    this.eventEmitter.emit(type, this.sysEventEnvelope(type, data));
+  }
+
+  /** The event `broadcastSysEvent` sends. For a process that must await its listeners before it exits. */
+  protected sysEventEnvelope(type: SysEventType, data: Partial<SysEvent> | Partial<SendContactMessageEvent>) {
     const impersonatedBy = this.requestUser?.impersonatedBy;
-    this.eventEmitter.emit(type, {
+    return {
       // ENVELOPE IDENTITY. This emits a plain object, never a `SysEvent`
       // instance, so the constructor's `id = props.id || generateId()` never
       // ran and every broadcast event carried `id: undefined`. The webhook
@@ -112,7 +117,7 @@ export abstract class BaseService implements IBaseService {
             },
           }
         : {}),
-    });
+    };
   }
 
   async updateEntity<T extends BaseEntity, K extends object>(

@@ -142,6 +142,7 @@ export class AzureBlobProvider implements IBlobStorageProvider {
     const objects = blobItems.map((item) => ({
       key: item.name,
       size: item.properties?.contentLength ?? 0,
+      etag: item.properties?.etag,
       lastModified: item.properties?.lastModified,
     }));
 
