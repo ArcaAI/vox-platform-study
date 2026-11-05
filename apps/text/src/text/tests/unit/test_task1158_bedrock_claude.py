@@ -1,11 +1,11 @@
-"""TASK-1158 — Claude on Bedrock, with every other family's payload left as it was.
+"""TASK-1158 — Claude on Bedrock. TASK-1159 changed the other families' tool, not their sampling.
 
 Bedrock's Converse API carried the shapes TASK-1155 and TASK-1156 removed from the direct adapter:
 sampling parameters, a forced tool, a template title as the tool name, and the OpenAI envelope as the
 tool schema. It also read only `text` blocks, so a tool answer came back empty on every family.
 
 Claude is recognised by the vendor namespace of the id, never by a list of model names. An id that
-shows no namespace, such as an application inference profile ARN, keeps today's payload.
+shows no namespace, such as an application inference profile ARN, keeps its sampling parameters.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ import pytest
 from botocore.validate import ParamValidator
 
 from text.core.runtime_defaults import PROVIDER_TIMEOUT_FLOOR_S
+from text.core.structured_output import STRUCTURED_TOOL_INSTRUCTION
 from text.models.requests import GenerateRequest, ResponseFormat
 from text.providers import bedrock as bedrock_module
 from text.providers.bedrock import BedrockProvider
@@ -242,37 +243,47 @@ class TestClaudeSendsNoSampling:
         assert "gen_ai.request.temperature" not in attributes
 
 
-class TestOtherFamiliesKeepTheirPayload:
-    """AC-3. Compared whole, because the point is that nothing moved."""
+class TestOtherFamiliesKeepTheirSampling:
+    """AC-3, as TASK-1159 left it: sampling stays, and the tool is that ticket's default route."""
 
-    @pytest.mark.parametrize("streaming", [False, True])
-    def test_the_whole_call_is_unchanged(self, streaming):
+    def test_the_whole_generate_call(self):
+        schema = {"title": "ClinicalNote", "type": "object", "properties": {}}
+
+        params = _build(_request(OTHER, schema, temperature=0.2, top_p=0.8, max_tokens=500))
+
+        assert params == {
+            "modelId": OTHER,
+            "messages": [{"role": "user", "content": [{"text": "hi"}]}],
+            "inferenceConfig": {"temperature": 0.2, "maxTokens": 500, "topP": 0.8},
+            "system": [{"text": STRUCTURED_TOOL_INSTRUCTION}],
+            "toolConfig": {
+                "tools": [
+                    {
+                        "toolSpec": {
+                            "name": TOOL_NAME,
+                            "description": "Structured output schema",
+                            "inputSchema": {"json": schema},
+                        }
+                    }
+                ],
+                "toolChoice": {"auto": {}},
+            },
+        }
+
+    def test_the_whole_stream_call(self):
         schema = {"title": "ClinicalNote", "type": "object", "properties": {}}
 
         params = _build(
-            _request(OTHER, schema, temperature=0.2, top_p=0.8, max_tokens=500),
-            streaming=streaming,
+            _request(OTHER, schema, temperature=0.2, top_p=0.8, max_tokens=500), streaming=True
         )
 
         assert params == {
             "modelId": OTHER,
             "messages": [{"role": "user", "content": [{"text": "hi"}]}],
             "inferenceConfig": {"temperature": 0.2, "maxTokens": 500, "topP": 0.8},
-            "toolConfig": {
-                "tools": [
-                    {
-                        "toolSpec": {
-                            "name": "ClinicalNote",
-                            "description": "Structured output schema",
-                            "inputSchema": {"json": schema},
-                        }
-                    }
-                ],
-                "toolChoice": {"tool": {"name": "ClinicalNote"}},
-            },
         }
 
-    def test_an_opaque_arn_keeps_todays_payload(self):
+    def test_an_opaque_arn_keeps_its_sampling(self):
         arn = "arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/abc123"
 
         params = _build(_request(arn, temperature=0.2))
