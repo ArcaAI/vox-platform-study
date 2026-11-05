@@ -480,7 +480,7 @@ export class ProviderConnectionProbe {
    */
   private async probeTenantSelfHost(t: ProbeTarget, tenantId: string): Promise<ProbeOutcome> {
     if (!t.baseUrl) throw new BadRequestException('Provide `baseUrl` to test this provider');
-    const allowedPrivateHosts = await this.connections.prepareSelfHostProbe(tenantId, t.baseUrl);
+    const allowedPrivateHosts = await this.connections.prepareSelfHostProbe(tenantId);
     if (t.authMode === 'bearer' && !t.apiKey) return this.noKey('key');
 
     const endpoint = await this.assertProbeUrl(t.baseUrl, 'baseUrl', tenantId, allowedPrivateHosts);

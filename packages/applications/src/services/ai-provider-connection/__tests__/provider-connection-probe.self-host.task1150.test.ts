@@ -176,14 +176,14 @@ describe('the guards', () => {
     expect(pinned.mock.calls[0][2]).toEqual(['10.20.0.5']);
   });
 
-  it('the service’s refusal stands: vendor host, or availability off', async () => {
+  it('the service’s refusal stands: availability off', async () => {
     const { probe, connections } = makeProbe(null, {
       prepareSelfHostProbe: vi.fn(async () => {
-        throw new BadRequestException({ code: 'CONNECTION_CLOUD_VENDOR_HOST' });
+        throw new BadRequestException({ code: 'TENANT_SELF_HOSTED_INFERENCE_DISABLED' });
       }),
     });
     await expect(probe.test('llm', 'hospital-gpu', TENANT, { provider: ID, apiKey: 'k', baseUrl: BASE })).rejects.toBeInstanceOf(BadRequestException);
-    expect(connections.prepareSelfHostProbe).toHaveBeenCalledWith(TENANT, BASE);
+    expect(connections.prepareSelfHostProbe).toHaveBeenCalledWith(TENANT);
     expect(pinned).not.toHaveBeenCalled();
   });
 

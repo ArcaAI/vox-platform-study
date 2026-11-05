@@ -31,7 +31,15 @@ const URL_REFUSAL_CODES = ['CONNECTION_CLOUD_VENDOR_HOST', 'CONNECTION_ENDPOINT_
 /** A refusal that is about the address, whichever service answered it. */
 const URL_REFUSAL_WORDS = /\b(url|host|address|https?|private|loopback|link-local|metadata|redirect)\b/i;
 
-type SaveResult = { ok: true } | { ok: false; message: string; urlRelated: boolean };
+type SaveResult = { ok: true } | { ok: false; message: string; urlRelated: boolean; vendorHost?: boolean };
+
+function hostnameOf(address: string): string | null {
+  try {
+    return new URL(address).hostname.toLowerCase().replace(/\.+$/, '');
+  } catch {
+    return null;
+  }
+}
 
 /** A name turned into a legal connection id, as a suggestion only. */
 function suggestSlug(name: string): string {
@@ -42,7 +50,7 @@ function suggestSlug(name: string): string {
     .slice(0, 63);
 }
 
-function describeFailure(error: unknown): { message: string; urlRelated: boolean } {
+function describeFailure(error: unknown): { message: string; urlRelated: boolean; vendorHost?: boolean } {
   const message = error instanceof Error ? error.message : String(error);
   const code = gatewayErrorCode(error);
   if (code === 'TENANT_SELF_HOSTED_INFERENCE_DISABLED') {
@@ -51,7 +59,7 @@ function describeFailure(error: unknown): { message: string; urlRelated: boolean
       urlRelated: false,
     };
   }
-  return { message, urlRelated: (code !== undefined && URL_REFUSAL_CODES.includes(code)) || URL_REFUSAL_WORDS.test(message) };
+  return { message, vendorHost: code === 'CONNECTION_CLOUD_VENDOR_HOST', urlRelated: (code !== undefined && URL_REFUSAL_CODES.includes(code)) || URL_REFUSAL_WORDS.test(message) };
 }
 
 /**
@@ -103,6 +111,7 @@ export function EndpointFormDialog({
   const [baseUrl, setBaseUrl] = useState('');
   const [authMode, setAuthMode] = useState<ProviderAuthMode>('bearer');
   const [token, setToken] = useState('');
+  const [vendorAcknowledged, setVendorAcknowledged] = useState(false);
   const [services, setServices] = useState<ReadonlySet<ProviderService>>(new Set([initialService]));
   const [formError, setFormError] = useState<string | null>(null);
   const [results, setResults] = useState<Partial<Record<ProviderService, SaveResult>>>({});
@@ -122,6 +131,7 @@ export function EndpointFormDialog({
       setBaseUrl(firstRow?.baseUrl ?? '');
       setAuthMode(firstRow ? authModeOf(firstRow) : 'bearer');
       setToken('');
+      setVendorAcknowledged(false);
       setServices(new Set(editing ? served : [initialService]));
       setFormError(null);
       setResults({});
@@ -133,6 +143,7 @@ export function EndpointFormDialog({
 
   const failed = Object.entries(results).filter((entry): entry is [ProviderService, Extract<SaveResult, { ok: false }>] => entry[1]?.ok === false);
   const urlError = failed.find(([, result]) => result.urlRelated);
+  const vendorRefused = failed.some(([, result]) => result.vendorHost);
   const anySaved = Object.values(results).some((result) => result?.ok === true);
   const pending = saving || probe.isPending;
 
@@ -164,7 +175,11 @@ export function EndpointFormDialog({
       name: name.trim(),
       baseUrl: baseUrl.trim(),
       // Echo the stored envelope so saving never wipes an extra this form has no field for.
-      extraJson: { ...(existing?.extraJson ?? {}), authMode },
+      extraJson: {
+        ...(existing?.extraJson ?? {}),
+        authMode,
+        ...(vendorAcknowledged ? { acknowledgedCloudVendorHost: hostnameOf(baseUrl.trim()) ?? '' } : {}),
+      },
       ...(authMode === 'bearer' && token.trim() ? { apiKey: token.trim() } : {}),
     };
   }
@@ -329,7 +344,10 @@ export function EndpointFormDialog({
               placeholder="https://inference.example.org/v1"
               aria-invalid={urlError ? true : undefined}
               aria-describedby={urlError ? `${urlHelpId} ${urlErrorId}` : urlHelpId}
-              onChange={(event) => setBaseUrl(event.target.value)}
+              onChange={(event) => {
+                setBaseUrl(event.target.value);
+                setVendorAcknowledged(false);
+              }}
             />
             <p id={urlHelpId} className="text-muted-foreground text-xs">
               The address that ends in <span className="font-mono">/v1</span>. It must be https and reachable from the internet.
@@ -338,6 +356,14 @@ export function EndpointFormDialog({
               <p id={urlErrorId} className="text-destructive text-xs">
                 {SELF_HOST_SERVICE_LABEL[urlError[0]]}: {urlError[1].message}
               </p>
+            ) : null}
+            {vendorRefused ? (
+              <span className="flex items-start gap-2">
+                <Checkbox id={`${uid}-vendor-ack`} checked={vendorAcknowledged} onCheckedChange={(checked) => setVendorAcknowledged(checked === true)} />
+                <Label htmlFor={`${uid}-vendor-ack`} className="text-xs font-normal">
+                  I understand this is a cloud vendor and it will receive patient data with no pseudonymization.
+                </Label>
+              </span>
             ) : null}
           </div>
 

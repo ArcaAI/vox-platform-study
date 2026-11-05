@@ -261,6 +261,23 @@ describe('AC-9 — http, private and vendor hosts', () => {
     await expect(put(svc, { baseUrl: 'https://api.openai.com/v1', apiKey: 'k' })).rejects.toMatchObject({ response: { code: 'CONNECTION_CLOUD_VENDOR_HOST' } });
   });
 
+  it('a vendor host saves once the admin acknowledges that exact host', async () => {
+    const { svc, repo } = makeService();
+    await put(svc, { baseUrl: 'https://api.openai.com/v1', apiKey: 'k', extraJson: { acknowledgedCloudVendorHost: 'api.openai.com' } });
+    expect(repo.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('an acknowledgement of one vendor does not cover another', async () => {
+    const { svc } = makeService();
+    const refusal = put(svc, { baseUrl: 'https://api.openai.com/v1', apiKey: 'k', extraJson: { acknowledgedCloudVendorHost: 'openrouter.ai' } });
+    await expect(refusal).rejects.toMatchObject({ response: { code: 'CONNECTION_CLOUD_VENDOR_HOST' } });
+  });
+
+  it('Test connection does not need the acknowledgement: it sends no patient data', async () => {
+    const { svc } = makeService();
+    await expect(svc.prepareSelfHostProbe(TENANT)).resolves.toEqual([]);
+  });
+
   it('a cloud row may still point at its own vendor', async () => {
     const { svc, repo } = makeService();
     await svc.upsertRow('llm', 'openai', { baseUrl: 'https://api.openai.com/v1', apiKey: 'k' } as any, TENANT);

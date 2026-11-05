@@ -217,6 +217,25 @@ describe('EndpointFormDialog — saving (AC-36)', () => {
     expect(message.textContent).toMatch(/cloud vendor/);
   });
 
+  it('lets the admin acknowledge a refused vendor host, and sends that host on retry', async () => {
+    const calls = stubGateway({
+      putFails: { llm: { status: 400, body: { statusCode: 400, code: 'CONNECTION_CLOUD_VENDOR_HOST', message: 'openrouter.ai is a cloud vendor.' } } },
+    });
+    renderForm();
+    await screen.findByRole('dialog');
+
+    fill('Name', 'Lab');
+    fill(/Connection id/, 'lab');
+    fill('Base URL', 'https://OpenRouter.ai/api/v1');
+    fireEvent.click(screen.getByRole('radio', { name: 'No key' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save endpoint' }));
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: /no pseudonymization/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry unsaved' }));
+
+    await waitFor(() => expect(JSON.stringify(calls)).toContain('"acknowledgedCloudVendorHost":"openrouter.ai"'));
+  });
+
   it('refuses http:// before it is sent', async () => {
     const calls = stubGateway();
     renderForm();

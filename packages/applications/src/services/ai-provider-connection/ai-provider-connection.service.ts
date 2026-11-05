@@ -84,7 +84,8 @@ import {
   PlatformDefaultResolution,
   UpsertAiProviderConnectionRequest,
 } from './dto';
-import { connectionAuthMode, isKeylessSelfHostConnection, sanitizeProviderExtras } from './provider-extras';
+import {
+  ACKNOWLEDGED_CLOUD_VENDOR_HOST_KEY, connectionAuthMode, isKeylessSelfHostConnection, sanitizeProviderExtras } from './provider-extras';
 import { ConnectionRequirementSubject, validateProviderRequirements } from './provider-requirements';
 
 /**
@@ -2049,8 +2050,8 @@ export class AiProviderConnectionService extends BaseService implements IProvide
   /**
    * TASK-1150 — what a tenant self-host row must say, judged on the row as it will be stored.
    * Unlike `provider-requirements.ts` this holds on a disabled row too: such a row vetoes nothing,
-   * so a blank one has no reason to exist. A vendor's host is refused whatever the allow-list says
-   * (Q-1a): the row would be `local`, and a vendor must be configured as a vendor.
+   * so a blank one has no reason to exist. A vendor's host needs the admin's acknowledgement of that
+   * exact host, whatever the allow-list says: the row is `local`, so the vendor receives raw PHI.
    */
   private assertSelfHostRow(dto: UpsertAiProviderConnectionRequest, existing: AiProviderConnectionEntity | null): void {
     const baseUrl = (dto.baseUrl !== undefined ? dto.baseUrl : existing?.baseUrl)?.trim();
@@ -2060,7 +2061,7 @@ export class AiProviderConnectionService extends BaseService implements IProvide
         message: 'A self-hosted connection needs `baseUrl`, the address of your service.',
       });
     }
-    this.assertNotCloudVendorHost(baseUrl);
+    this.assertVendorHostAcknowledged(baseUrl, dto.extraJson !== undefined ? dto.extraJson : existing?.extraJson);
     if (dto.apiKey !== undefined && connectionAuthMode(dto.extraJson !== undefined ? dto.extraJson : existing?.extraJson) === 'none') {
       throw new BadRequestException({
         code: CONNECTION_ERROR_CODES.AUTH_MODE_KEY_CONFLICT,
@@ -2069,14 +2070,16 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     }
   }
 
-  private assertNotCloudVendorHost(baseUrl: string): void {
-    const host = hostOf(baseUrl);
+  private assertVendorHostAcknowledged(baseUrl: string, extraJson: unknown): void {
+    const host = hostOf(baseUrl)?.replace(/\.+$/, '') ?? null;
     if (host === null || !isKnownCloudVendorHost(host)) return;
+    const acknowledged = (extraJson as Record<string, unknown> | null | undefined)?.[ACKNOWLEDGED_CLOUD_VENDOR_HOST_KEY];
+    if (typeof acknowledged === 'string' && acknowledged.trim().toLowerCase() === host) return;
     throw new BadRequestException({
       code: CONNECTION_ERROR_CODES.CLOUD_VENDOR_HOST,
       message:
         `'${host}' is a cloud vendor. A self-hosted connection is treated as local and receives data with no pseudonymization, ` +
-        'so a vendor must be added as a cloud provider instead.',
+        'so an administrator must acknowledge this host to save it, or add the vendor as a cloud provider.',
       host,
     });
   }
@@ -2119,9 +2122,8 @@ export class AiProviderConnectionService extends BaseService implements IProvide
   }
 
   /** The checks Test connection shares with a save. Returns the allow-list the probe may use. */
-  async prepareSelfHostProbe(tenantId: string, baseUrl: string): Promise<string[]> {
+  async prepareSelfHostProbe(tenantId: string): Promise<string[]> {
     this.assertSelfHostedInferenceAvailable(tenantId);
-    this.assertNotCloudVendorHost(baseUrl);
     return this.allowedPrivateHostsFor(tenantId);
   }
 

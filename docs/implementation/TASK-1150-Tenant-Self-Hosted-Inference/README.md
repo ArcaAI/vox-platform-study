@@ -52,7 +52,7 @@ Owner: Tap Huynh, 2026-11-04. **The plan below is approved ("Approve, you can al
 - AC-6. Given a tenant admin, when they save an `openai-compatible` connection under `llm`, `stt` or `tts` with an HTTPS URL, then it succeeds, and they may hold several named ones.
 - AC-7. Given `embeddings`, `rerank`, `vector` or `model-registry`, then `openai-compatible` is refused for tenants.
 - AC-8. Given auth mode `none`, when saved with no key, then a request resolves and never returns 503. Given `bearer`, a key is required.
-- AC-9. Given an `http://` URL or a known cloud vendor host on `openai-compatible`, then the save is refused, unless the host is on the tenant's platform-written allow-list (`http://` only there).
+- AC-9. Given an `http://` URL or a known cloud vendor host on `openai-compatible`, then the save is refused, unless the host is on the tenant's platform-written allow-list (`http://` only there). A vendor host saves once the admin acknowledges that exact host (owner, 2026-11-05).
 - AC-10. Given a tenant row, then only that tenant's requests can resolve it, and another tenant's id is a 404.
 - AC-11. Given Test connection on an endpoint with `/models`, then discovered ids are offered. Given no `/models`, then the save still succeeds and ids may be typed.
 - AC-12. Given a model is registered on a self-hosted connection, then its row is tenant-owned, `SELF_HOSTED`, bound by `sourceConnectionId`, has no weights, and is `NOT_APPLICABLE` for availability. It never enters the bucket inventory or residency.
@@ -566,3 +566,4 @@ NOT RUN: `reconcile.integration` (not touched; needs its own config), console qu
 - 2026-11-05: OD-19 and OD-20. Console follow-ups and PII rules merged; realistic consultation e2e recorded.
 - 2026-11-05: The model form warns when a text model has no context size, because note planning fails closed without one. Warns only; a save is never blocked.
 - 2026-11-05: `inference.egress.allowedPrivateHosts` read raised on the cluster: fail-closed key with no row. SYSTEM `[]` row added by seed `11f` and create-only migration `20261105160000`. Not deployed.
+- 2026-11-05: Owner decision, replaces the Q-1a refusal: a tenant admin may save a cloud vendor host as self-hosted after acknowledging that exact host (`extraJson.acknowledgedCloudVendorHost`, never forwarded). The row stays `local`, so that vendor receives raw PHI. Test connection no longer refuses vendors.

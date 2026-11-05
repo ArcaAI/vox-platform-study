@@ -225,10 +225,10 @@ export function mayTenantHold(service: ProviderService, provider: string): boole
 }
 
 /**
- * TASK-1150 Q-1a — hosts of known cloud vendors, refused on a tenant self-host connection.
+ * TASK-1150 Q-1a — hosts of known cloud vendors, refused on a tenant self-host connection until the admin acknowledges that host.
  *
  * A row on this provider is `local` (OD-9): raw PHI, no pseudonymization. Pointing one at a vendor
- * would label that vendor local, so a vendor must be configured as a vendor. Matched against a
+ * would label that vendor local, so it takes an explicit, per-host acknowledgement. Matched against a
  * bare hostname; `isKnownCloudVendorHost` lowercases it and drops a trailing dot first.
  *
  * A vendor's domain is matched with every host under it, because vendors publish regional and

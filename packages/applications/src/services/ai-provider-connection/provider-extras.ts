@@ -76,6 +76,12 @@ export const PROVIDER_EXTRA_RESERVED_KEYS: readonly string[] = [
 export const PROVIDER_AUTH_MODES = ['none', 'bearer'] as const;
 export type ProviderAuthMode = (typeof PROVIDER_AUTH_MODES)[number];
 
+/**
+ * TASK-1150 owner decision 2026-11-05 — the vendor host a tenant admin accepted as a self-hosted
+ * endpoint. A record for the write path, so `sanitizeProviderExtras` never forwards it.
+ */
+export const ACKNOWLEDGED_CLOUD_VENDOR_HOST_KEY = 'acknowledgedCloudVendorHost';
+
 /** Keys that would mutate an object's prototype rather than its contents. */
 const UNSAFE_KEYS: readonly string[] = ['__proto__', 'constructor', 'prototype'];
 
@@ -171,7 +177,7 @@ export function sanitizeProviderExtras(value: unknown): Record<string, ProviderE
     if (admitted >= PROVIDER_EXTRA_LIMITS.maxKeys) break;
     const raw = Object.getOwnPropertyDescriptor(value, key)?.value;
     if (rejectionReason(key, raw) !== null) continue;
-    if (raw === '') continue;
+    if (raw === '' || key === ACKNOWLEDGED_CLOUD_VENDOR_HOST_KEY) continue;
     out[key] = (Array.isArray(raw) ? [...raw] : raw) as ProviderExtraValue;
     admitted += 1;
   }
