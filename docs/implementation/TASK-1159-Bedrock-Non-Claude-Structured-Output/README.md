@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress (plan approved by the owner, building test-first) |
+| Status | Review (built and committed locally, not merged, not pushed, AC-14 not run) |
 | Type | bugfix |
 | Tier | Standard under the recommended options. Major under OD-1 B |
 | Risk flags | Clinical: structured output feeds note generation. Compliance: OD-4 |
@@ -258,11 +258,110 @@ been reproduced. AC-14 needs a Bedrock API key, against this matrix:
 
 ## Implementation Summary
 
-Not started. Awaiting approval.
+A non-Claude `json_schema` request now takes one of three routes, read from the id. Text-format
+families send `outputConfig.textFormat`, with no tool. GPT adds the strict field, needs every field
+required, and sends no constraint on a stream. Nova gets a forced tool with a fixed name and a trimmed
+root, and its stream now carries the tool's answer. Every other id gets one `auto` tool on `generate`
+and no tool on a stream. Sampling and guardrails are unchanged on every route, and Claude's calls are
+unchanged.
+
+### Files changed
+
+- `apps/text/src/text/providers/bedrock.py` — namespace patterns, `_nova_tool_schema`, `_apply_output` and its routes, shared `_offer_tool`, `_text_format`, `_tool_config`, tool deltas in `generate_stream`
+- `apps/text/src/text/core/structured_output.py` — docstring only
+- `apps/text/src/text/tests/unit/test_task1159_bedrock_families.py` — new, 101 tests
+- `apps/text/src/text/tests/unit/test_task1158_bedrock_claude.py` — the pinned non-Claude call now states the new routes, as the test-impact map said. Class renamed `TestOtherFamiliesKeepTheirSampling`
+- `apps/text/src/text/tests/unit/test_providers_e1.py` — the tool name assertion, as the map said
+
+No migration, API, SDK, fixture, template or prompt-content change.
+
+### What differs from the plan
+
+| Change | Why |
+|---|---|
+| The Nova pattern is `amazon.nova-`, not all of `amazon` | Titan has no tool rules on any card read, so it takes the default route |
+| Helper names: `_tool_config` and `_offer_tool` rather than `_structured_tool` | Claude's fallback and the default route are the same steps, so they share one method |
+| `_apply_claude_output` now receives the schema | `_apply_output` unwraps it once for every route |
+
+### Gate evidence (2026-11-05, on top of `ad1feb310`)
+
+Commands used the `arcaenv` binaries directly.
+
+Baseline, clean tree, stopped by `-x` at the known flaky test:
+
+```text
+FAILED src/text/tests/unit/test_task818_resumable_streaming.py::TestDurableWritesAreCoalesced::test_xadd_count_is_far_below_the_delta_count
+1 failed, 2482 passed, 4 skipped, 19 warnings in 46.53s
+```
+
+RED, new file plus the two changed test files, before the change:
+
+```text
+79 failed, 101 passed in 7.92s
+```
+
+GREEN, final code:
+
+```text
+test_task1159_bedrock_families.py: 101 passed in 0.31s
+src/text/tests/unit: 2964 passed, 4 skipped, 28 warnings in 51.44s
+src/text/tests (stage 3): 2980 passed, 4 skipped, 16 deselected, 28 warnings in 44.38s
+ruff check apps/text/src/: All checks passed!
+black --check (the 5 changed Python files): 5 files would be left unchanged.
+mypy --config-file apps/text/pyproject.toml apps/text/src/:
+  apps/text/src/text/providers/pool.py:645: error: Returning Any from function declared to return "httpx._client.AsyncClient | httpx2._client.AsyncClient"  [no-any-return]
+  Found 1 error in 1 file (checked 93 source files)
+```
+
+The mypy error is the existing one. The flaky test did not fail in the two final runs. The unit and
+stage 3 runs came before `black` reformatted the new test file; after it, the three affected test
+files were re-run and passed.
+
+**Mutation check.** Each rule was broken on purpose and the new file and the TASK-1158 file run. One
+mutant survived the first round, a Nova root with no `type`, so a test case was added. All 20 are now
+caught:
+
+```text
+strict field dropped             1 failed     nova not type-checked       2 failed
+gpt optional limit 12            1 failed     nova uses auto              6 failed
+gpt stream constrained           1 failed     nova drop not recorded     10 failed
+gpt-oss treated as gpt           3 failed     tool sent on a stream       6 failed
+text format falls back to tool   4 failed     instruction dropped         7 failed
+text format drop not recorded    8 failed     tool deltas ignored         3 failed
+text format limit 24             2 failed     unoffered tool read         1 failed
+nova root not filtered           2 failed     deepseek not listed         2 failed
+nova accepts any root           10 failed     moonshotai not listed       1 failed
+amazon namespace not nova        1 failed     envelope kept              15 failed
+```
+
+These counts are from the first round, except `nova not type-checked`. The second round reported all
+20 failing.
+
+### Consumers, read and not run
+
+`apps/harness` and `packages/applications` were not changed and their suites were not run.
+
+### NOT RUN
+
+| Gate | Reason |
+|---|---|
+| AC-14 live matrix, under Verification limits | No AWS credential. Every vendor rule comes from documents, and no refusal was reproduced |
+
+### Known limits
+
+- **Not verifiable without AWS:** everything in the Verification limits matrix. The largest risk is whether `outputConfig` works on Converse for open-weight families at all: AWS's guide shows `response_format` for them, and the cards never name the API. If it does not, OD-1 must be revisited.
+- Older models in a text-format namespace are routed wrongly and should be refused: Mistral 7B, Small, Mixtral, Pixtral, Large 2402, Qwen VL, Grok 4.6, and possibly DeepSeek R1 and Gemma 3 4B.
+- The live turn schema has no shape on text-format families (OD-2), so a downstream parser may fail.
+- GPT-6.1 Sol streams with no constraint, though its card supports one (OD-3).
+- Nova's forced tool is not schema-validated, and logs no `unconstrained` warning, because AC-7 treats forced as held. Its input can still differ from the schema.
+- A schema with `$defs` at the root has no tool on Nova.
+- `gpt-oss` may wrap its JSON in a Markdown fence, per a community report. Nothing strips it.
+- A Claude row on an opaque ARN gets a working tool but still sends sampling, so it may still be refused.
 
 ## Change History
 
 | Date | Change |
 |---|---|
+| 2026-11-05 | Built test-first and committed locally. Status moved to Review |
 | 2026-11-05 | Plan approved by the owner in session: "Approve all five", so OD-1 to OD-5 as recommended. Status moved to In Progress |
 | 2026-11-05 | Ticket opened and plan written. D-1 to D-3 carried from TASK-1158 OD-5, D-4 to D-7 found in AWS's cards and API reference. Number checked against `docs/implementation`, `docs/archive`, every local branch, all 16 worktrees including uncommitted files, the agent hub and session notes. TASK-1158 confirmed merged into `dev-2.3` at `ad1feb310`. No application code changed |

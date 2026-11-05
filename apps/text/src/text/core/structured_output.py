@@ -1,8 +1,10 @@
-"""What a ``json_schema`` request means on Claude's constrained output (TASK-1156, TASK-1158).
+"""What a ``json_schema`` request means on a vendor's constrained output (TASK-1156, TASK-1158,
+TASK-1159).
 
 Two adapters use this: ``output_config.format`` on the direct API, and ``outputConfig.textFormat`` on
-Bedrock Converse. The route is decided by the SCHEMA, never the model, so no list of Claude models
-exists: the constraint is available on every current model, and what it refuses is a schema shape.
+Bedrock Converse, whose schema rules and limits AWS states for every family. Within a route the
+SCHEMA decides, never the model, so no list of models exists here: what the constraint refuses is a
+schema shape.
 
 Two facts shape this module. ``anthropic.transform_schema`` closes objects and moves unsupported
 keywords into the description, but it raises on the ``type: [X, "null"]`` every note template uses,

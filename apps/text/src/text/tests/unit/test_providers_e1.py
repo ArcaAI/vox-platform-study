@@ -221,7 +221,7 @@ class TestBedrockResponseFormat:
         params = provider._build_converse_params(req)
         assert "toolConfig" in params
         tool = params["toolConfig"]["tools"][0]["toolSpec"]
-        assert tool["name"] == "ClinicalNote"
+        assert tool["name"] == "structured_output"
         assert tool["inputSchema"]["json"] == schema
 
 

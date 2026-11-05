@@ -66,12 +66,39 @@ _BEDROCK_IMAGE_FORMATS: dict[str, str] = {
 # the end of a foundation-model or inference-profile ARN. It is a wire fact, like the image formats
 # above, and names no model, so a new Claude needs no change here. The id itself stays configuration
 # on `AiModel`. An application inference profile or provisioned-model ARN shows no namespace, so it
-# reads as not Claude and keeps the payload it always had.
+# reads as not Claude and keeps its sampling parameters.
 _CLAUDE_NAMESPACE = re.compile(r"(?:^|/)(?:[a-z0-9-]+\.)?anthropic\.")
+
+# TASK-1159 — how a family takes a schema on `bedrock-runtime`, from AWS's model cards. These are
+# wire facts in the same id grammar. Older models inside a namespace can differ from the family, and
+# AWS refuses them rather than this adapter guessing (OD-1). Any id not named here gets a tool it may
+# decline: `tool` is documented only for Claude 3 and Nova, and most text-format families have no
+# tool on this endpoint at all.
+_TEXT_FORMAT_NAMESPACE = re.compile(
+    r"(?:^|/)(?:[a-z0-9-]+\.)?"
+    r"(?:deepseek|google|minimax|mistral|moonshot|moonshotai|nvidia|openai|qwen|xai|zai)\."
+)
+_NOVA_NAMESPACE = re.compile(r"(?:^|/)(?:[a-z0-9-]+\.)?amazon\.nova-")
+# The GPT cards require `text.format.strict` and every field in `required`, and all but GPT-6.1 Sol
+# name non-streaming calls only. `gpt-oss` has none of those rules.
+_GPT_NAMESPACE = re.compile(r"(?:^|/)(?:[a-z0-9-]+\.)?openai\.gpt-(?!oss)")
+_GPT_STRICT_FIELDS = {"text": {"format": {"strict": True}}}
+
+# Nova allows only these at the root of a tool schema. The rest can go without changing what the
+# schema asks for, while a root keyword that holds structure cannot, so that schema gets no tool.
+_NOVA_ROOT_KEYS = frozenset({"type", "properties", "required"})
+_NOVA_DROPPABLE_ROOT_KEYS = frozenset({"$schema", "additionalProperties", "description", "title"})
 
 
 def _is_claude(model_id: str | None) -> bool:
     return bool(model_id and _CLAUDE_NAMESPACE.search(model_id))
+
+
+def _nova_tool_schema(schema: dict[str, Any]) -> dict[str, Any] | None:
+    """``schema`` with only the root keys Nova allows, or ``None`` when that would change it."""
+    if schema.get("type") != "object" or set(schema) - _NOVA_ROOT_KEYS - _NOVA_DROPPABLE_ROOT_KEYS:
+        return None
+    return {key: value for key, value in schema.items() if key in _NOVA_ROOT_KEYS}
 
 
 def _bedrock_image_block(part: ImageContentPart) -> dict[str, Any]:
@@ -319,21 +346,7 @@ class BedrockProvider:
             # TASK-1158 — DROPPED, logged, as on the direct adapter (TASK-1155). Current Claude
             # models refuse these, and there is no replacement.
             record_dropped_sampling(request, provider="bedrock", model=model)
-            self._apply_claude_output(params, request, streaming=streaming)
-        elif request.response_format is not None and request.response_format.type == "json_schema":
-            schema = request.response_format.json_schema or {}
-            params["toolConfig"] = {
-                "tools": [
-                    {
-                        "toolSpec": {
-                            "name": schema.get("title", "output"),
-                            "description": "Structured output schema",
-                            "inputSchema": {"json": schema},
-                        }
-                    }
-                ],
-                "toolChoice": {"tool": {"name": schema.get("title", "output")}},
-            }
+        self._apply_output(params, request, streaming=streaming)
 
         # An AWS Bedrock Guardrail belongs to the AWS ACCOUNT the request
         # authenticates against, so it travels with that account's credential on
@@ -357,33 +370,90 @@ class BedrockProvider:
 
         return params
 
-    def _apply_claude_output(
+    def _apply_output(
         self, params: dict[str, Any], request: GenerateRequest, *, streaming: bool
     ) -> None:
-        """Hold Claude to a ``json_schema``: the route is decided by the schema, as on the direct
-        adapter. A schema the constraint cannot take gets one tool on ``generate``, and nothing on a
-        stream, which reads text deltas and would arrive empty. Forcing the tool is refused."""
+        """Hold the model to a ``json_schema`` by the route its family takes."""
         schema = bare_schema(request.response_format)
         if schema is None:
             return
+        model = params["modelId"] or ""
+        if _is_claude(model):
+            self._apply_claude_output(params, schema, streaming=streaming)
+        elif _TEXT_FORMAT_NAMESPACE.search(model):
+            self._apply_text_format_output(params, schema, streaming=streaming)
+        elif _NOVA_NAMESPACE.search(model):
+            self._apply_nova_output(params, schema)
+        else:
+            self._offer_tool(params, schema, streaming=streaming)
+
+    def _apply_claude_output(
+        self, params: dict[str, Any], schema: dict[str, Any], *, streaming: bool
+    ) -> None:
+        """The route is decided by the schema, as on the direct adapter. Forcing the tool is
+        refused."""
         constrained = constrainable_schema(schema, max_optional=BEDROCK_MAX_OPTIONAL_PARAMETERS)
-        if constrained is not None:
-            params["outputConfig"] = {
-                "textFormat": {
-                    "type": "json_schema",
-                    "structure": {
-                        "jsonSchema": {
-                            "schema": json.dumps(constrained),
-                            "name": STRUCTURED_TOOL_NAME,
-                        }
-                    },
-                }
-            }
+        if constrained is None:
+            self._offer_tool(params, schema, streaming=streaming)
+        else:
+            params["outputConfig"] = self._text_format(constrained)
+
+    def _apply_text_format_output(
+        self, params: dict[str, Any], schema: dict[str, Any], *, streaming: bool
+    ) -> None:
+        """No tool to fall back to here: most of these families have none on this endpoint."""
+        gpt = bool(_GPT_NAMESPACE.search(params["modelId"]))
+        constrained = (
+            None
+            if gpt and streaming
+            else constrainable_schema(
+                schema, max_optional=0 if gpt else BEDROCK_MAX_OPTIONAL_PARAMETERS
+            )
+        )
+        if constrained is None:
+            record_unconstrained(provider="bedrock", model=params["modelId"])
             return
+        params["outputConfig"] = self._text_format(constrained)
+        if gpt:
+            params["additionalModelRequestFields"] = _GPT_STRICT_FIELDS
+
+    def _apply_nova_output(self, params: dict[str, Any], schema: dict[str, Any]) -> None:
+        tool_schema = _nova_tool_schema(schema)
+        if tool_schema is None:
+            record_unconstrained(provider="bedrock", model=params["modelId"])
+            return
+        params["toolConfig"] = self._tool_config(
+            tool_schema, {"tool": {"name": STRUCTURED_TOOL_NAME}}
+        )
+
+    def _offer_tool(
+        self, params: dict[str, Any], schema: dict[str, Any], *, streaming: bool
+    ) -> None:
+        """One tool the model may decline, so the system prompt asks for it. A stream gets none:
+        several cards refuse a tool there, and text deltas would arrive empty."""
         record_unconstrained(provider="bedrock", model=params["modelId"])
         if streaming:
             return
-        params["toolConfig"] = {
+        params["toolConfig"] = self._tool_config(schema, {"auto": {}})
+        params["system"] = [*params.get("system", []), {"text": STRUCTURED_TOOL_INSTRUCTION}]
+
+    @staticmethod
+    def _text_format(constrained: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "textFormat": {
+                "type": "json_schema",
+                "structure": {
+                    "jsonSchema": {
+                        "schema": json.dumps(constrained),
+                        "name": STRUCTURED_TOOL_NAME,
+                    }
+                },
+            }
+        }
+
+    @staticmethod
+    def _tool_config(schema: dict[str, Any], tool_choice: dict[str, Any]) -> dict[str, Any]:
+        return {
             "tools": [
                 {
                     "toolSpec": {
@@ -393,9 +463,8 @@ class BedrockProvider:
                     }
                 }
             ],
-            "toolChoice": {"auto": {}},
+            "toolChoice": tool_choice,
         }
-        params["system"] = [*params.get("system", []), {"text": STRUCTURED_TOOL_INSTRUCTION}]
 
     @staticmethod
     def _extract(blocks: list[dict[str, Any]], *, tool_offered: bool) -> tuple[str, str]:
@@ -520,6 +589,7 @@ class BedrockProvider:
             ttft_ms: int | None = None
             stop_reason: str | None = None
             raw_usage: dict[str, Any] = {}
+            tool_offered = "toolConfig" in params
             try:
                 while True:
                     event = await queue.get()
@@ -536,6 +606,9 @@ class BedrockProvider:
                                 ttft_ms = int((time.monotonic() - start) * 1000)
                             yield StreamChunk(type="reasoning", content=reasoning_text)
                         text = delta.get("text", "")
+                        if not text and tool_offered:
+                            # TASK-1159 — the input arrives as string fragments of the JSON.
+                            text = delta.get("toolUse", {}).get("input", "")
                         if text:
                             if ttft_ms is None:
                                 ttft_ms = int((time.monotonic() - start) * 1000)
