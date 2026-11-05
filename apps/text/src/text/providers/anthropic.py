@@ -36,6 +36,8 @@ from text.core.reasoning import (
 )
 from text.core.runtime_defaults import PROVIDER_TIMEOUT_FLOOR_S
 from text.core.structured_output import (
+    STRUCTURED_TOOL_INSTRUCTION,
+    STRUCTURED_TOOL_NAME,
     bare_schema,
     constrainable_schema,
     record_unconstrained,
@@ -77,14 +79,6 @@ _ANTHROPIC_STOP: dict[str, str] = {
     "tool_use": "tool_call",
     "refusal": "content_filter",
 }
-
-# TASK-1156 — the fallback tool for a schema `output_config.format` cannot take. The name is fixed
-# because a template title is not a legal tool name. `auto` is the only choice that works on every
-# model, and it does not promise a call, so the system prompt asks for one.
-_STRUCTURED_TOOL_NAME = "structured_output"
-_STRUCTURED_TOOL_INSTRUCTION = (
-    f"Give your whole answer by calling the {_STRUCTURED_TOOL_NAME} tool exactly once."
-)
 
 # TASK-1156 — how the 400 for `thinking: {"type": "disabled"}` names itself, and the lowest setting
 # it offers instead on the one model that has one.
@@ -282,7 +276,7 @@ class AnthropicProvider:
             return False
         kwargs["tools"] = [
             {
-                "name": _STRUCTURED_TOOL_NAME,
+                "name": STRUCTURED_TOOL_NAME,
                 "description": "Structured output schema",
                 "input_schema": schema,
             }
@@ -290,9 +284,7 @@ class AnthropicProvider:
         kwargs["tool_choice"] = {"type": "auto", "disable_parallel_tool_use": True}
         system = kwargs.get("system")
         kwargs["system"] = (
-            f"{system}\n\n{_STRUCTURED_TOOL_INSTRUCTION}"
-            if system
-            else _STRUCTURED_TOOL_INSTRUCTION
+            f"{system}\n\n{STRUCTURED_TOOL_INSTRUCTION}" if system else STRUCTURED_TOOL_INSTRUCTION
         )
         return True
 

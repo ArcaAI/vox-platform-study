@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending (plan written, waiting for owner approval. No application code changed) |
+| Status | Review (built and committed locally, not merged, not pushed, AC-11 not run) |
 | Type | bugfix |
 | Tier | Standard under the recommended options. Major under OD-1 B |
 | Risk flags | Clinical: structured output feeds note generation. Compliance: OD-3 |
@@ -139,7 +139,7 @@ The module's docstring says Anthropic and needs to say both.
 
 ## Owner Decisions
 
-Not yet decided. The plan below is written for the recommended options.
+All five approved as recommended by the owner in session, 2026-11-05: OD-1 A, OD-2 A, OD-3 accepted including the AWS grammar cache, OD-4 on every family's client, OD-5 as recommended.
 
 ### OD-1 — How Claude is recognised
 
@@ -196,7 +196,7 @@ The brief says other families keep their payloads, and this plan does. Two conse
 
 ## Implementation Plan
 
-Written for the recommended options. It changes if the owner chooses differently.
+Written for the approved options.
 
 ### File order
 
@@ -284,10 +284,107 @@ regresses, but it stays broken.
 
 ## Implementation Summary
 
-Not started.
+Claude on Bedrock now sends `maxTokens` and no sampling values, on both paths. A schema that fits goes
+through `outputConfig.textFormat`. Otherwise `generate` offers one tool with `auto`, and a stream sends
+none, and either way `text.structured_output.unconstrained` is logged. Non-Claude payloads are unchanged.
+Every family now gets an offered tool's answer back from `generate`, and a 300 second read timeout.
+
+### Files changed
+
+- `apps/text/src/text/core/structured_output.py` — `max_optional` argument, `BEDROCK_MAX_OPTIONAL_PARAMETERS`, the tool name and instruction moved in
+- `apps/text/src/text/providers/bedrock.py` — `_is_claude`, `_apply_claude_output`, `_extract`, `_span_attributes`, the `streaming` argument, `read_timeout`
+- `apps/text/src/text/providers/anthropic.py` — imports the two moved names. No behaviour change
+- `apps/text/src/text/tests/unit/test_task1158_bedrock_claude.py` — new, 70 tests
+- `apps/text/src/text/tests/unit/test_provider_edge_cases.py` — the sampling pin moved to a `meta.` id, as the test-impact map said
+
+No migration, API, SDK, fixture, template or prompt-content change.
+
+### What differs from the plan
+
+| Change | Why |
+|---|---|
+| An offered tool's answer wins over text around it, rather than only filling in when no text exists | Same rule as the direct adapter's `_extract`. A model may write a sentence before calling the tool |
+| The instruction is a second `system` block, not appended to the first | Converse's `system` is a list, and this leaves the caller's block untouched |
+| Black also reformatted one `anthropic.py` line | The shorter name now fits on one line |
+
+### Gate evidence (2026-11-05, on top of `e417405d9`)
+
+Commands used the `arcaenv` binaries directly.
+
+Baseline, clean tree, before any change:
+
+```text
+src/text/tests/unit: 2793 passed, 4 skipped, 28 warnings in 55.00s
+mypy: apps/text/src/text/providers/pool.py:645: error: Returning Any from function declared to return "httpx._client.AsyncClient | httpx2._client.AsyncClient"  [no-any-return]
+Found 1 error in 1 file (checked 93 source files)
+```
+
+RED, before the change. The 7 passes are behaviour that already held. Most failures here are the
+missing `streaming` keyword and `_is_claude`, not the behaviour, so the mutation check below is what
+proves these tests catch a regression:
+
+```text
+63 failed, 7 passed in 8.70s
+```
+
+GREEN, final code:
+
+```text
+test_task1158_bedrock_claude.py: 70 passed in 4.34s
+src/text/tests/unit: 2863 passed, 4 skipped, 28 warnings in 42.43s
+src/text/tests (stage 3): 2879 passed, 4 skipped, 16 deselected, 28 warnings in 39.46s
+ruff check apps/text/src/: All checks passed!
+black --check (the 5 changed Python files): 5 files would be left unchanged.
+mypy --config-file apps/text/pyproject.toml apps/text/src/:
+  apps/text/src/text/providers/pool.py:645: error: Returning Any from function declared to return "httpx._client.AsyncClient | httpx2._client.AsyncClient"  [no-any-return]
+  Found 1 error in 1 file (checked 93 source files)
+```
+
+The mypy error is the one in the baseline. `black --check apps/text/src/` still names 7 files, none
+changed here. The new tests number 70, and unit went from 2793 to 2863, so nothing was lost.
+
+**Mutation check.** Each behaviour was broken on purpose and the new file run. All 16 were caught:
+
+```text
+sampling sent for Claude           4 failed     tool sent on a stream              2 failed
+forced toolChoice                  4 failed     every id is Claude                16 failed
+direct-API optional limit          2 failed     no id is Claude                   32 failed
+schema sent as object              6 failed     span claims temperature            2 failed
+tool answer discarded              4 failed     drop not recorded                  1 failed
+tool block always wins             1 failed     unconstrained not recorded         5 failed
+no read timeout                    1 failed     envelope kept                      3 failed
+instruction replaces system        1 failed     stream call not told it streams    1 failed
+```
+
+**An existing flaky test.** `test_task818_resumable_streaming.py::TestDurableWritesAreCoalesced::test_xadd_count_is_far_below_the_delta_count`
+failed once in a stage 3 run and once in 5 runs alone. It is not from this ticket: it also failed 1 of
+12 runs on the `dev-2.3` checkout without this change, and it does not touch Bedrock.
+
+### Consumers, read and not run
+
+`apps/harness` and `packages/applications` were not changed and their suites were not run. A Bedrock
+structured answer goes from empty to JSON, which their parsers already expect from other providers.
+
+### NOT RUN
+
+| Gate | Reason |
+|---|---|
+| AC-11 live matrix, under Verification limits | No AWS credential. Every vendor rule comes from documents, and no refusal was reproduced |
+
+### Known limits
+
+- **Not verifiable without AWS:** that Bedrock accepts `outputConfig.textFormat` from every model and alongside a guardrail, that `auto` with this tool is accepted on Fable 5.1 and Opus 5, that 16 and 12 are enforced as written, and that Opus 5.5 really refuses the old payload through Converse.
+- An application inference profile or provisioned-model ARN for Claude keeps today's payload, so it fails as it did (OD-1).
+- The live turn schema has no enforcement on Bedrock. `auto` does not promise a tool call, and non-strict input is not validated.
+- Older Claude models that accept sampling lose it too, because no model list exists. They run at the vendor default (TASK-1155 made the same trade).
+- Reasoning OFF cannot be honoured here: nothing renders it. Thinking runs at each model's default and shares `maxTokens` with the note.
+- Non-Claude families still send invalid tool names and the envelope, and their streams still carry no tool answer (OD-5 follow-up).
+- Claude 3 Haiku's card lists no structured outputs, so a schema there should be refused.
 
 ## Change History
 
 | Date | Change |
 |---|---|
+| 2026-11-05 | Built test-first and committed locally. Status moved to Review |
+| 2026-11-05 | Plan approved by the owner in session: OD-1 A, OD-2 A, OD-3 accepted, OD-4 and OD-5 as recommended. Status moved to In Progress |
 | 2026-11-05 | Ticket opened and plan written. D-1 to D-4 restated from TASK-1156, D-5 to D-7 found. D-3 to D-5 and D-7 confirmed by probe or service model. No application code changed. TASK-1156 confirmed merged into `dev-2.3` at `65670a268`. Number taken from every local and `origin` branch, every worktree's `docs/implementation`, `docs/archive` and the agent hub. TASK-1157 is held by another session's uncommitted ticket, so this is TASK-1158 |
