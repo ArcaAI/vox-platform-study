@@ -5,7 +5,7 @@ Owner direction, Tap Huynh, 2026-11-05. It replaces the one-model rule (TASK-115
 ## The two requirements
 
 1. **HOPE MUST use at least one best-performing model for guardrail and safety check tasks.** "Best" means measured here, on our own sets, not a published score.
-2. **HOPE MUST let a platform admin choose between two modes:** one model per task, so tasks can use different models, or one single model for all tasks. This is configuration, never a code change.
+2. **HOPE keeps two kinds of guard model, NLP classifiers and LLM judges.** Within each kind, a platform admin chooses between two modes: one model per task, so tasks can use different models, or one single model for all tasks of that kind. This is configuration, never a code change, and it is platform-only, an owner-decided exception to the tenant-first rule.
 3. **A platform admin MUST be able to test a change quickly before applying it.**
 
 Running several models on one task and combining their verdicts is not a requirement.
@@ -14,14 +14,14 @@ The dev cluster runs one guard model by owner choice (2026-11-05). Other environ
 
 ## Guard tasks
 
-| Task | Route | Job |
-|---|---|---|
-| Content safety | `guardrail.safety` | Unsafe prompts and responses |
-| Prompt injection | `guardrail.injection` | Jailbreak and override attempts |
-| PII | `guardrail.pii`, `guardrail.pii.spans` | Find and mask identifiers |
-| Medical scope, validation | `guardrail.validate` | Prompt approval gate, medical validation |
-| Safety judges | `guardrail.judge.*` | Second-stage LLM judgement by lane |
-| Groundedness | `guardrail.groundedness` | Note claims against sources |
+| Task | Route | Kind | Job |
+|---|---|---|---|
+| Content safety | `guardrail.safety` | NLP | Unsafe prompts and responses |
+| Prompt injection | `guardrail.injection` | NLP | Jailbreak and override attempts |
+| PII | `guardrail.pii`, `guardrail.pii.spans` | NLP | Find and mask identifiers |
+| Medical scope, validation | `guardrail.validate` | LLM | Prompt approval gate, medical validation |
+| Safety judges | `guardrail.judge.*` | LLM | Second-stage judgement by lane |
+| Groundedness | `guardrail.groundedness` | Not yet classified | Note claims against sources |
 
 ## Selecting a model
 
@@ -49,12 +49,12 @@ The dev cluster runs one guard model by owner choice (2026-11-05). Other environ
 
 | Practice | Rule |
 |---|---|
-| Two modes | Per task: each task resolves its own model. Single: one model serves every task it can do. A task a model cannot do is refused, never silently skipped |
+| Two modes per kind | Per task: each task resolves its own model. Single: one model serves every task of that kind. A task a model cannot do is refused, never silently skipped |
 | Cascade | Tenant, then SYSTEM on absence (`00-project-context.md`). No code default |
 | Fail closed | A missing or unusable configuration refuses or degrades visibly. It never passes silently |
 | Deterministic layer stays | Rules such as `piiStructuredRules` run beside models, not instead of them |
 | Change is audited | Who, when, old and new model, reason. A change moves the policy version, so verdicts are not reused |
-| Test before applying | A draft selection is tested on samples and the current selection side by side, with nothing saved. The old selection stays as rollback |
+| Test before applying | A draft selection is tested on the admin's samples and a built-in synthetic set, side by side with the current selection, with nothing saved. A candidate that is not loaded loads on demand after a confirm, and is dropped after 1 minute idle or when resources run short. The old selection stays as rollback |
 | Attributable verdicts | Every verdict names its task, model and policy version |
 | Watch for drift | Verdict counts by task, model and outcome are monitored, with alerts on sudden change |
 
