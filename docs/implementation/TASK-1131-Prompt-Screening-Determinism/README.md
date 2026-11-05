@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress (Phase 0 done; owner decisions next) |
+| Status | In Progress (built and gated on `dev-2.3`; deploy and live measurement next) |
 | Type | bugfix + decision (diagnosis first) |
 | Tier | Major. Risk flags: safety gate behaviour (guardrail medical-scope judge), public API body (409 fields), config tier (judge model, window size, cache) |
 | Priority | P2. A workaround exists (approve the verbatim platform seed text, which passes), but tenant admins cannot predict or explain a refusal and each try costs 45-105 s |
@@ -129,7 +129,33 @@ Research on LLM-as-gate determinism is thin: one source, no numbers. Thresholds 
 - **Re-verify.** `TASK-1118…/scripts/05e-approve-retry.mjs` (unchanged-content retry) and `05c-update-pre-templates.mjs` + `05d-pin-publish.mjs` flows: all 12 bodies approve with 10/10 stable verdicts, and a one-character edit is screened again.
 
 ## Implementation Summary
-Not started.
+
+Built on `dev-2.3`, not deployed. AC-3, AC-6 and AC-9's model behaviour need the cluster.
+
+- **Prompt criterion (AC-8):** `medicalPromptScopeCriteria`, seed plus create-only migration `20261105150000`. Scope `prompt` uses it, scope `context` keeps the old one. Tenant-owned `guardrail.validate` rows are not migrated and fail closed on prompt scope.
+- **Sticky (AC-10):** cache key gains scope and criterion digest. **Live, `GUARDRAIL_WINDOW_CACHE_KEY` is unset on the guardrail pod (checked 2026-11-05), so the verdict cache is off and every window is judged fresh. This explains the flips. AC-10 cannot hold until that secret exists.** Absence now logs `guardrail.window_cache.disabled`.
+- **Explained refusals (AC-1, AC-2, AC-5, AC-7):** true top-level code, window counts, per-stage logs, `guardrail_screening_verdicts_total`.
+- **Override (AC-11 to AC-13):** `override: { reason, password }` on approve. Super admin only, step-up, `medical_scope` only, never on 503. `AuditLog` row `PROMPT_SCREENING_OVERRIDDEN` in the approval transaction, plus template `_metadata.screeningOverride`.
+
+### Security review (independent, static)
+
+No Critical or High. Four Medium findings shared one cause, a reusable PASS. Fixed: an explicit approval always re-judges overridden text; a refusal does not replace the live overridden PASS; a rescreen carries the override mark to the new policy version.
+
+Left open: step-up has no dedicated throttle and failed attempts are unaudited (same as the reveal route; lockout off by default). Advisories are not in the override record. The password stays in the mutation variables after success. `AuditLog` has no database immutability. `agent-promote-to-system.service.ts` has the AC-1 advisory bug.
+
+### Gate evidence (stage 3, `d9fae260f`)
+
+```
+turbo build lint typecheck test   applications 24392, api 5955, database 2746, domains 2278, vox-node 995 passed
+                                  console 6724 passed, 3 timed out under load; the 2 files passed alone (79)
+                                  api lint: 1 formatting error, fixed; 0 errors after
+guardrail                         1372 passed (2 lane test bugs fixed)
+integration                       136 passed; 1 file failed on Vault boot after a stack restart, passed alone (3)
+api e2e                           33 passed, 1 skipped (prompt specs, authz matrix, settings write)
+artifacts                         openapi, portal, vox-node checks clean
+```
+
+NOT RUN: whole console suite after the load timeouts; console override dialog in a browser, both themes, axe; route-level e2e of the override (unit tests only); harness suites (not touched); anything on the cluster.
 
 ## Change History
 | Date | Change |
@@ -137,3 +163,4 @@ Not started.
 | 2026-11-02 | Ticket created from TASK-1118 findings. |
 | 2026-11-02 | Independent code review; its corrections applied. Plan only: nothing built or run. |
 | 2026-11-05 | Phase 0 from live rollout evidence and code read. Criterion mismatch found. |
+| 2026-11-05 | Built in two lanes, reviewed, gated. |
