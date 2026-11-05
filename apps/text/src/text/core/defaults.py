@@ -102,7 +102,16 @@ REASON_ENGINE_CANNOT_TAKE = "engine_cannot_take_penalty"
 #: `PLATFORM_DEFAULT_PENALTY_PROVIDERS`.
 REASON_PLATFORM_DEFAULT_NOT_FORWARDED = "platform_default_not_forwarded"
 
-#: `(provider, penalty)` pairs already warned about in this process. A drop is
+#: The sampling parameters an adapter may be unable to send (TASK-1155), by their
+#: `GenerateRequest` field names.
+SAMPLING_PARAMS: tuple[str, str] = ("temperature", "top_p")
+
+#: Stable event name for a sampling value a request named and an adapter did not send.
+SAMPLING_DROPPED_EVENT = "text.generation.sampling_dropped"
+#: The engine answers an error to the parameter, so it is never sent.
+REASON_ENGINE_REFUSES_SAMPLING = "engine_refuses_sampling"
+
+#: `(provider, parameter)` pairs already warned about in this process. A drop is
 #: warned ONCE per pair: the platform default applies to every request, so a
 #: per-call warning would flood the log with one fact.
 _WARNED_DROPS: set[tuple[str, str]] = set()
@@ -203,6 +212,27 @@ def record_dropped_penalties(
             _warn_dropped_once(
                 provider, name, float(resolved[name]), model, reason=REASON_ENGINE_CANNOT_TAKE
             )
+
+
+def record_dropped_sampling(request: GenerateRequest, *, provider: str, model: str | None) -> None:
+    """The sampling story for an adapter whose engine refuses these parameters.
+
+    Reads the REQUEST, not the resolved values: a floor nobody asked for is not a
+    setting anyone lost. Sends nothing and fails nothing, like a dropped penalty.
+    """
+    for name in SAMPLING_PARAMS:
+        value = getattr(request, name)
+        if value is None or (provider, name) in _WARNED_DROPS:
+            continue
+        _WARNED_DROPS.add((provider, name))
+        logger.warning(
+            SAMPLING_DROPPED_EVENT,
+            provider=provider,
+            model=model or "",
+            parameter=name,
+            value=float(value),
+            reason=REASON_ENGINE_REFUSES_SAMPLING,
+        )
 
 
 def _warn_dropped_once(

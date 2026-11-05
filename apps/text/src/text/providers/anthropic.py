@@ -18,7 +18,11 @@ import structlog
 from anthropic import AsyncAnthropic
 
 from text.core.connection import resolve_connection
-from text.core.defaults import record_dropped_penalties, resolve_request_defaults
+from text.core.defaults import (
+    record_dropped_penalties,
+    record_dropped_sampling,
+    resolve_request_defaults,
+)
 from text.core.exceptions import (
     ProviderConnectionMissingError,
     ProviderCredentialsError,
@@ -201,12 +205,13 @@ class AnthropicProvider:
         kwargs: dict[str, Any] = {
             "model": self._resolve_model(request),
             "max_tokens": resolved["max_tokens"],
-            "temperature": resolved["temperature"],
-            "top_p": resolved["top_p"],
             "messages": [{"role": "user", "content": content}],
         }
         if request.system_prompt:
             kwargs["system"] = request.system_prompt
+        # TASK-1155 — DROPPED, logged. Current Claude models answer 400 to `temperature` and
+        # `top_p`, and API version `2026-10-21` does on every model. There is no replacement.
+        record_dropped_sampling(request, provider=_PROVIDER_NAME, model=kwargs["model"])
         # TASK-1001 OD-10 — DROPPED, logged. The Messages API has no repetition
         # penalty: the pinned SDK's `message_create_params` (anthropic==0.122.0)
         # declares no `frequency_penalty` / `presence_penalty` member, so
@@ -320,7 +325,6 @@ class AnthropicProvider:
                 "gen_ai.system": _PROVIDER_NAME,
                 "gen_ai.request.model": resolved_model,
                 "gen_ai.operation.name": "generate",
-                "gen_ai.request.temperature": resolved["temperature"],
                 "gen_ai.request.max_tokens": resolved["max_tokens"],
             },
         ) as span:
@@ -360,7 +364,6 @@ class AnthropicProvider:
                 "gen_ai.system": _PROVIDER_NAME,
                 "gen_ai.request.model": resolved_model,
                 "gen_ai.operation.name": "generate_stream",
-                "gen_ai.request.temperature": resolved["temperature"],
                 "gen_ai.request.max_tokens": resolved["max_tokens"],
             },
         ) as span:
