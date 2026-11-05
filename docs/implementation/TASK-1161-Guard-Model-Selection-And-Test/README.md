@@ -1,0 +1,90 @@
+# TASK-1161: Platform admin selects and tests guard models
+
+| Field | Value |
+|---|---|
+| Status | Pending (plan awaiting owner approval; no code written) |
+| Type | feature |
+| Tier | Major. Risk flags: config tier, public API, safety gate, model residency, shared GPU |
+| Base branch | `dev-2.3` |
+| Related | `docs/architecture/guardrail-model-policy.md`, TASK-1160 (measurement), TASK-1131 (gate) |
+| Ticket number | TASK-1161. `docs/archive/` could not be listed; re-check before the first commit |
+
+## Decisions Recorded
+
+Owner: Tap Huynh, 2026-11-05.
+
+| # | Decision |
+|---|---|
+| OD-1 | Two kinds of guard model stay: NLP classifiers and LLM judges. |
+| OD-2 | A platform admin chooses one model per task, or one model for all tasks. Applied within each kind (plan's reading of OD-1, confirm at approval). |
+| OD-3 | Combined verdicts from several models on one task are not required. |
+| OD-4 | A candidate that is not loaded loads on demand after a confirm, and is dropped after 1 minute with no activity, or when there are no more resources. |
+| OD-5 | The test runs the admin's samples plus a built-in set. |
+| OD-6 | Selection is platform-only: a deliberate exception to tenant-first. |
+
+## Requirement Analysis
+
+### Acceptance criteria
+
+- AC-1. Given a platform admin, when they open Guardrail control, then every guard task is listed by kind with its current model, and candidates are limited to models that can do that task.
+- AC-2. Given a kind, when the admin chooses "One model for all tasks" and a model, then every task of that kind is set to it together on apply. A model that cannot do one of those tasks is refused, naming the task.
+- AC-3. Given "One model per task", each task is set on its own. The mode shown is worked out from the rows, so the screen can never disagree with what runs.
+- AC-4. Given a draft, when the admin runs a test, then each sample and each built-in case shows the verdict from the current and draft selection side by side, with latency, and for the built-in set caught and false-flag counts. Nothing is saved and live routing is unchanged.
+- AC-5. Given a draft model that is not resident, then the test stops and names it, its size and the capacity left. Only after a confirm is it loaded, through residency with its capacity check.
+- AC-6. Given a load that does not fit, then it is refused with the reason. A test never unloads a live or pinned model to make room.
+- AC-7. Given a test-loaded model, when 60 seconds pass with no test activity, then it is unloaded. It is unloaded sooner when a real load needs the room. The timer survives a gateway restart.
+- AC-8. Given a model that was already resident or is elected, then the test never unloads it.
+- AC-9. Given the test path, a draft model reaches `apps/nlp` only when resident, so its lazy load can never bypass the capacity check.
+- AC-10. Given apply, then all changed tasks commit through the routing lifecycle, the change is audited with who, when, old and new model, kind and reason, guardrail is invalidated, and the old selection can be restored in one action.
+- AC-11. Given a non-platform admin, then read and write are refused, and tenants see no model detail. Existing tenant `guardrail.*` rows are reported on the screen, not changed.
+- AC-12. Given a draft that was not tested, or changed since its test, then apply warns and needs an explicit confirm. It does not block.
+- AC-13. Given the built-in set, then it is synthetic, versioned, shipped with guardrail, and separate from TASK-1160's test split.
+
+### Out of scope
+
+Combined verdicts. Fallback chains for guard tasks. Tenant selection. Groundedness until its kind is settled. Judge window size, which is TASK-1131. Choosing the winning model, which is TASK-1160.
+
+### Assumptions
+
+- "No more resources" (OD-4) means: a load that does not fit is refused, and a test model yields to any real load. Not a GPU memory watermark.
+- The built-in set is about 30 to 60 cases per task, so a test finishes in about a minute.
+
+## Current State Evaluation
+
+| Need | State |
+|---|---|
+| Per-task routing | `AiRoutingPolicy`; `ROUTING_MODEL_TASK_MISMATCH` already refuses a wrong model type |
+| Console picker | Judge lanes only. Safety, PII and injection have none |
+| Judge lane writer | `updateJudgeLanes`: platform-admin only, routing lifecycle, Redis invalidation. No separate audit call |
+| Dry run | Judges only; draft prompts, **no draft model**; 409 `MODEL_NOT_RESIDENT` |
+| Per-request classifier model | `apps/nlp` accepts `model_name` and `model_path` per request, so no routing change is needed |
+| Load, unload, capacity | Residency routes; `OVER_BUDGET`, `INSUFFICIENT_MEMORY` |
+| Idle unload | Shadow unless `residency.enforce=true`, off by default, so it cannot be relied on here |
+| Test data | Dev-tree only, nothing packaged |
+
+## Implementation Plan
+
+**Mode is derived, not stored.** Single means every task of a kind holds the same model. No new setting can drift from the rows.
+
+**Lanes (disjoint, frozen contract first)**
+- **A, guardrail and nlp:** `POST /guardrail/models/dry-run` builds a client for a named draft model, per task; judge dry run takes a draft model; built-in sets under `apps/guardrail`.
+- **B, gateway:** `GET admin/guardrail/model-selection`, `POST .../test`, `PUT .../` apply, `POST .../restore`; test lease service over residency, lease in Redis, sweeper; audit; five generated artifacts after merge.
+- **C, console:** Models section in Guardrail control, mode switch per kind, test panel, load confirm, results comparison, apply and restore.
+
+**Test list:** one test per AC at the lowest layer; AC-6, AC-7, AC-8 in the lease service with a fake clock; AC-9 in guardrail; AC-11 in API e2e and cross-tenant.
+
+**Test-impact map:** `guardrail-policy.service` tests, `dry-run-panel`, `parameters-tab`, `judge_dry_run` tests, residency service tests, `task-776-route-authz-matrix.spec.ts`.
+
+**Gates:** stage 3 once after merge; `test:e2e` for the new routes; console quality gates in both themes with axe, run in a browser.
+
+**Rollout (each needs the owner's go):** deploy; test on dev with the current model; use for TASK-1160's winner. Loading a candidate on the shared GPU during a live consultation is a risk the confirm step must state.
+
+## Implementation Summary
+
+Not started. Plan only.
+
+## Change History
+
+| Date | Change |
+|---|---|
+| 2026-11-05 | Ticket opened from owner direction; decisions recorded, plan written. |

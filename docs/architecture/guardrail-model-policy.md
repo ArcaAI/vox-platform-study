@@ -78,5 +78,5 @@ Until a model passes, pseudonymized PHI on a cloud model is not supported by the
 |---|---|
 | Measurement and model recommendation | TASK-1160 |
 | Prompt approval gate and its windows | TASK-1131 |
-| Mode selection and test before applying | Not yet ticketed |
+| Mode selection and test before applying | TASK-1161 |
 | PII rule layer, flag floors | TASK-1150 |
