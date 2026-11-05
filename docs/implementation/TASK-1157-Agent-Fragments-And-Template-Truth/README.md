@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review (merged locally, not pushed or deployed) |
+| Status | Review (deployed to dev at `ddcbf4dce`; real note proven; API e2e, axe and light theme outstanding; follow-up tests merged locally, not pushed) |
 | Approval | Plan and all recommended decisions approved by the owner (Tap Huynh), 2026-11-05: OD-1 anyone who can edit agents, under Advanced; OD-2 make the agent template real, node slug first; OD-3 ERROR at validate/publish, draft save allowed; OD-4 workflow tier; OD-5 add `workflowCount`; OD-6 separate ticket; OD-7 keep UAT test data until Wave 2 is verified. Ticket number TASK-1157 accepted. |
 | Type | bugfix + feature |
 | Tier | **Major** — crosses admin console, application services and runtime |
