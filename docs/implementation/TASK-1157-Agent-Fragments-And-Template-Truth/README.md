@@ -265,6 +265,36 @@ Stage ③ on merged `dev-2.3`: `pnpm turbo run build lint typecheck test --filte
 
 **NOT RUN:** API e2e `task-965-lineage-activate.spec.ts` (needs the test infra; owner's shared surface); console runtime check, both themes and axe per screen (not deployed; `owner-no-local-hope-for-e2e`); UAT browser pass and a real consultation note (AC-6 is proven by unit test only); `pnpm harness:test` (no harness files changed).
 
+### Deploy evidence (2026-11-05)
+
+`dev-2.3` pushed at `ddcbf4dce`, including TASK-1158, TASK-1159 and a TASK-1154 seed fix. Pipeline 1595 passed; Argo synced deployment `0e9e7038`. Verified on the live cluster in ArcaAI UAT:
+
+| Check | Result |
+|---|---|
+| New agent opens on a provider with models | `Hope provider` |
+| Advanced options reveals fragments; wizard builds and publishes a fragments agent | `zz-claude-test-stamp-agent`, PUBLISHED, source `composite` |
+| Review shows the template name; picker sorted | Yes |
+| Nonexistent template at validate | `DOCUMENT_TEMPLATE_UNAVAILABLE`, blocking, status DRAFT |
+| Unguarded condition | `PROMPT_FRAGMENT_CONDITION_UNGUARDED` warning |
+| Workflow publish stamps the agent's template | Compiled node `documentTemplateSlug: zz_claude_test_template`; authored graph unchanged |
+| Leaving fragments and returning | Option stays, both rows restored, no early red error |
+| `Used by` | 25 agents report workflows |
+| Banner on UAT | `No tenant default is being served` |
+| Inspector on `n_summary_new` | Shows the bound template, not Tenant default |
+| Draft label after a blocking validation | `has problems to fix before it can be published` |
+
+### Real note evidence (2026-11-05, owner approved the model load)
+
+`uat-gen-consultation` was cloned with every template removed from its steps and published. Publish stamped `n_summary_new` with `uat_gen_new_visit` and `n_summary_revisit` with `uat_gen_revisit`, from the agents alone. A synthetic General Medicine new-visit case (TASK-1118 `testdata/GEN.json`, UAT service account) ran on it as consultation `01a1ab26-791a-738a-af38-8ab1d04a0176`.
+
+The note took 42.8 s. It has the template's 10 sections in order, Presenting Complaints to Plan of Care, and no SOAP headings. `GET consultations/:id/document-template` answered `slug: uat_gen_new_visit, resolvedFrom: department, resolvedVia: workflow, enforced: true`. UAT has no tenant default, so the template could only have come from the agent. This proves section structure and provenance. Note content quality was not assessed.
+
+The workflow set needed a non-default sibling row, which cannot change default routing, and it was removed after the run. All UAT test data is soft-deleted (OD-7): 0 live `zz-claude` agents, workflows, templates or assignments; 11 UAT workflows still active. Consultation `01a1ab26-791a…` stays in UAT, STOPPED.
+
+**Still NOT RUN:** API e2e, per-screen axe, light theme, the Studio template note and condition warning in the live console, the live realtime lane with audio.
+
+Follow-up tests added after the merge: `simple-parameters.task1157.test.tsx`, `agent-wizard.task1157.test.tsx` (5 tests, each seen failing against a deliberate break; the AC-4 test covers the publish button only).
+
 ## Change History
 
 | Date | Change |
