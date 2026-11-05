@@ -2,12 +2,12 @@
 
 | Field | Value |
 |---|---|
-| Status | Review (built and committed locally, not merged, not pushed, AC-11 not run) |
+| Status | Review (merged into local `dev-2.3` at `ad1feb310`, not pushed, AC-11 not run) |
 | Type | bugfix |
 | Tier | Standard under the recommended options. Major under OD-1 B |
 | Risk flags | Clinical: structured output feeds note generation. Compliance: OD-3 |
 | Source | Split from TASK-1156 OD-4 |
-| Branch | Target `dev-2.3`, built on `agent/friendly-knuth-783eac` from `fe5d5d493` |
+| Branch | Merged into `dev-2.3` from `agent/friendly-knuth-783eac` |
 
 ## Requirement Analysis
 
@@ -360,6 +360,22 @@ instruction replaces system        1 failed     stream call not told it streams 
 failed once in a stage 3 run and once in 5 runs alone. It is not from this ticket: it also failed 1 of
 12 runs on the `dev-2.3` checkout without this change, and it does not touch Bedrock.
 
+### Gate evidence after the merge (2026-11-05, `ad1feb310` on `dev-2.3`)
+
+The owner named `dev-2.3` as the target. The merge was clean, from the primary checkout, and none of
+that checkout's uncommitted files overlap this ticket.
+
+```text
+test_task1158_bedrock_claude.py: 70 passed in 5.52s
+src/text/tests/unit: 2863 passed, 4 skipped, 28 warnings in 107.05s
+src/text/tests (stage 3): 2879 passed, 4 skipped, 16 deselected, 28 warnings in 106.57s
+ruff check apps/text/src/: All checks passed!
+black --check (the 5 merged Python files): 5 files would be left unchanged.
+mypy: the one baseline error at providers/pool.py:645, checked 93 source files
+```
+
+The worktree `friendly-knuth-783eac` and its branch are kept.
+
 ### Consumers, read and not run
 
 `apps/harness` and `packages/applications` were not changed and their suites were not run. A Bedrock
@@ -385,6 +401,7 @@ structured answer goes from empty to JSON, which their parsers already expect fr
 
 | Date | Change |
 |---|---|
+| 2026-11-05 | Merged into local `dev-2.3` at `ad1feb310` on the owner's instruction, gates re-run on the merged result. Not pushed |
 | 2026-11-05 | Built test-first and committed locally. Status moved to Review |
 | 2026-11-05 | Plan approved by the owner in session: OD-1 A, OD-2 A, OD-3 accepted, OD-4 and OD-5 as recommended. Status moved to In Progress |
 | 2026-11-05 | Ticket opened and plan written. D-1 to D-4 restated from TASK-1156, D-5 to D-7 found. D-3 to D-5 and D-7 confirmed by probe or service model. No application code changed. TASK-1156 confirmed merged into `dev-2.3` at `65670a268`. Number taken from every local and `origin` branch, every worktree's `docs/implementation`, `docs/archive` and the agent hub. TASK-1157 is held by another session's uncommitted ticket, so this is TASK-1158 |
