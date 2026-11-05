@@ -1159,10 +1159,17 @@ export class DnaWritingStyleProcessor extends WorkerHost {
    *
    * The model is told "headings only" but writes sentences; the constrained decoder then cuts the
    * value at `maxLength`, and the renderer's trailing "." produced "(." / "followed by a.". Repair:
-   * drop parenthetical asides and any unbalanced "(" tail, cut at the first sentence end, turn
-   * arrows into commas, strip markup characters, and keep only heading-shaped segments (start with a letter in any script, at most 5 words; case is kept as written). A value longer than
-   * `maxLength` is left untouched so `conformsToSchema` still rejects it (PHI channel, TASK-700).
-   * A clean list cut mid-heading exactly at the cap is undetectable and kept as the model wrote it.
+   * take a list held in parentheses when the text before them is not a list, otherwise drop
+   * parenthetical asides and any unbalanced "(" tail; cut at the first sentence end, turn arrows
+   * into commas, strip markup characters, and keep only heading-shaped segments (start with a
+   * letter in any script, at most 5 words; case is kept as written). Parenthesis contents pass the
+   * same heading filter. A value longer than `maxLength` is left untouched so `conformsToSchema`
+   * still rejects it (PHI channel, TASK-700).
+   *
+   * OD-7: a value exactly at `maxLength` whose list runs to its very end drops the last segment,
+   * because the cap may have cut that heading. Accepted cost: a complete list of exactly that
+   * length loses one heading. A list that ended earlier (sentence or parenthesis tail removed) is
+   * whole, so it keeps every heading.
    */
   private static normaliseSectionOrder(parsed: unknown, schema: Record<string, unknown>): void {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
@@ -1172,11 +1179,9 @@ export class DnaWritingStyleProcessor extends WorkerHost {
     const props = DnaWritingStyleProcessor.asRecord(schema.properties);
     const maxLength = DnaWritingStyleProcessor.asRecord(props?.sectionOrderPreference)?.maxLength;
     if (typeof maxLength === 'number' && raw.length > maxLength) return;
-    const stripped = DnaWritingStyleProcessor.stripSectionOrderSyntax(raw);
+    const { text, reachesEnd } = DnaWritingStyleProcessor.stripSectionOrderSyntax(raw);
 
-    const text = stripped;
-
-    let segments = text
+    const segments = text
       .split(/[,;\n]/)
       .map((segment) =>
         segment
@@ -1185,23 +1190,45 @@ export class DnaWritingStyleProcessor extends WorkerHost {
           .trim(),
       )
       .filter((segment) => segment.length > 0);
+    if (reachesEnd && raw.length === maxLength) segments.pop();
     const headings = segments.filter((segment) => /^\p{L}/u.test(segment) && segment.split(' ').length <= 5);
     // Nothing usable ⇒ store an empty value (the renderer omits the line) rather than reject the report.
     obj.sectionOrderPreference = [...new Set(headings)].join(', ');
   }
 
-  /** Repair step of `normaliseSectionOrder`: asides, sentence tails, arrows and markup out. */
-  private static stripSectionOrderSyntax(raw: string): string {
-    let text = raw.replace(/\([^()]*\)/g, ' ');
-    const open = text.indexOf('(');
-    if (open !== -1) text = text.slice(0, open);
+  /**
+   * Repair step of `normaliseSectionOrder`: asides, sentence tails, arrows and markup out.
+   * `reachesEnd` is false when a tail was removed, so the list did not run into the end of `raw`.
+   */
+  private static stripSectionOrderSyntax(raw: string): { text: string; reachesEnd: boolean } {
+    const isList = (value: string): boolean => /->|=>|→|[,;]/.test(value);
+    const firstParenthesis = /^([^(]*)\(([^()]*)(\)?)/.exec(raw);
+    let text: string;
+    let reachesEnd = true;
+    if (firstParenthesis && !isList(firstParenthesis[1]) && isList(firstParenthesis[2])) {
+      text = firstParenthesis[2];
+      reachesEnd = firstParenthesis[3] === '';
+    } else {
+      text = raw.replace(/\([^()]*\)/g, ' ');
+      const open = text.indexOf('(');
+      if (open !== -1) {
+        text = text.slice(0, open);
+        reachesEnd = false;
+      }
+    }
     const sentenceEnd = text.search(/\.\s/);
-    if (sentenceEnd !== -1) text = text.slice(0, sentenceEnd);
-    return text
-      .replace(/->|=>|→/g, ',')
-      .replace(/[*_#`|"[\]{}<>]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
+    if (sentenceEnd !== -1) {
+      text = text.slice(0, sentenceEnd);
+      reachesEnd = false;
+    }
+    return {
+      text: text
+        .replace(/->|=>|→/g, ',')
+        .replace(/[*_#`|"[\]{}<>]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+      reachesEnd,
+    };
   }
 
   /**
