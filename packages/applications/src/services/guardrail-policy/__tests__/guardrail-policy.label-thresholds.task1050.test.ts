@@ -184,7 +184,9 @@ describe('listing — label thresholds join their row`s group', () => {
     // No `labelTaxonomyDefaults` on this row: the current value IS the default, and the entry says so.
     expect(injection.keys.find((k) => k.key === 'labelTaxonomy.threshold')).toMatchObject({ defaultValue: 0.5, defaultSource: 'current', isDefault: true });
 
-    expect(groups.find((g) => g.taskKey === 'guardrail.pii')?.keys.map((k) => k.key)).toEqual(['piiLeakQuasiIdentifierLabels', 'piiLeakGenericPersonTerms', 'labelTaxonomy.threshold']);
+    expect(groups.find((g) => g.taskKey === 'guardrail.pii')?.keys.map((k) => k.key)).toEqual(['piiLeakQuasiIdentifierLabels', 'piiLeakGenericPersonTerms', 'piiStructuredRules', 'labelTaxonomy.threshold']);
+    // TASK-1150: listed, because the catalogue lists every key of the row, but a pattern is never edited here.
+    expect(groups.find((g) => g.taskKey === 'guardrail.pii')?.keys.find((k) => k.key === 'piiStructuredRules')?.editable).toBe(false);
     // guardrail.pii.spans elects nothing here, so it has no group.
     expect(groups.some((g) => g.taskKey === 'guardrail.pii.spans')).toBe(false);
   });

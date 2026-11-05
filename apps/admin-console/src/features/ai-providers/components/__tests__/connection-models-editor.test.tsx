@@ -63,8 +63,9 @@ describe('ConnectionModelsEditor', () => {
     await waitFor(() => expect(capture.body).toBeDefined());
     expect(capture.body).toEqual({
       models: [
-        { wireModelId: 'gpt-4o-mini', name: 'GPT-4o mini', taskType: 'TEXT_GENERATION' },
-        { wireModelId: 'gpt-4.1', name: 'GPT-4.1', taskType: 'TEXT_GENERATION' },
+        // TASK-1150: a cloud text model sends its capabilities, so a declared context size reaches the row.
+        { wireModelId: 'gpt-4o-mini', name: 'GPT-4o mini', taskType: 'TEXT_GENERATION', capabilities: {} },
+        { wireModelId: 'gpt-4.1', name: 'GPT-4.1', taskType: 'TEXT_GENERATION', capabilities: {} },
       ],
     });
   });
