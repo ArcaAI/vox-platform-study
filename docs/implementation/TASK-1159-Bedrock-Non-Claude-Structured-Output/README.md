@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review (built and committed locally, not merged, not pushed, AC-14 not run) |
+| Status | Review (merged to local `dev-2.3` at `cc816ca01`, not pushed, AC-14 not run) |
 | Type | bugfix |
 | Tier | Standard under the recommended options. Major under OD-1 B |
 | Risk flags | Clinical: structured output feeds note generation. Compliance: OD-4 |
@@ -337,6 +337,17 @@ amazon namespace not nova        1 failed     envelope kept              15 fail
 These counts are from the first round, except `nova not type-checked`. The second round reported all
 20 failing.
 
+### After the merge (2026-11-05, `dev-2.3` at `cc816ca01`, primary checkout)
+
+```text
+src/text/tests (stage 3): 2980 passed, 4 skipped, 16 deselected, 28 warnings in 42.42s
+ruff check apps/text/src/: All checks passed!
+black --check (the 5 changed Python files): 5 files would be left unchanged.
+mypy --config-file apps/text/pyproject.toml apps/text/src/:
+  apps/text/src/text/providers/pool.py:645: error: Returning Any from function declared to return "httpx._client.AsyncClient | httpx2._client.AsyncClient"  [no-any-return]
+  Found 1 error in 1 file (checked 93 source files)
+```
+
 ### Consumers, read and not run
 
 `apps/harness` and `packages/applications` were not changed and their suites were not run.
@@ -362,6 +373,7 @@ These counts are from the first round, except `nova not type-checked`. The secon
 
 | Date | Change |
 |---|---|
+| 2026-11-05 | Owner named `dev-2.3` as the target. Merged at `cc816ca01`, gates re-run after the merge. Not pushed |
 | 2026-11-05 | Built test-first and committed locally. Status moved to Review |
 | 2026-11-05 | Plan approved by the owner in session: "Approve all five", so OD-1 to OD-5 as recommended. Status moved to In Progress |
 | 2026-11-05 | Ticket opened and plan written. D-1 to D-3 carried from TASK-1158 OD-5, D-4 to D-7 found in AWS's cards and API reference. Number checked against `docs/implementation`, `docs/archive`, every local branch, all 16 worktrees including uncommitted files, the agent hub and session notes. TASK-1158 confirmed merged into `dev-2.3` at `ad1feb310`. No application code changed |
