@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending (plan written, awaiting owner approval, no application code changed) |
+| Status | In Progress (plan approved by the owner, building test-first) |
 | Type | bugfix |
 | Tier | Standard under the recommended options. Major under OD-1 B |
 | Risk flags | Clinical: structured output feeds note generation. Compliance: OD-4 |
@@ -130,6 +130,8 @@ field passes at 12 and fails at 0. So template schemas within the union limit re
 | GPT cards say to check for refusals and incomplete responses before parsing. `stopReason` handling is unchanged | TASK-1158 already notes `refusal` degrades to `other` |
 
 ## Owner Decisions
+
+All five approved as recommended by the owner in session, 2026-11-05: OD-1 A, OD-2 A, OD-3 as recommended, OD-4 confirmed for every family, OD-5 as recommended.
 
 ### OD-1 — Which route a request takes
 
@@ -262,4 +264,5 @@ Not started. Awaiting approval.
 
 | Date | Change |
 |---|---|
+| 2026-11-05 | Plan approved by the owner in session: "Approve all five", so OD-1 to OD-5 as recommended. Status moved to In Progress |
 | 2026-11-05 | Ticket opened and plan written. D-1 to D-3 carried from TASK-1158 OD-5, D-4 to D-7 found in AWS's cards and API reference. Number checked against `docs/implementation`, `docs/archive`, every local branch, all 16 worktrees including uncommitted files, the agent hub and session notes. TASK-1158 confirmed merged into `dev-2.3` at `ad1feb310`. No application code changed |
