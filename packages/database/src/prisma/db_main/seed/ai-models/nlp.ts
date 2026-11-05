@@ -1,3 +1,4 @@
+import { PII_STRUCTURED_RULES } from './pii-structured-rules';
 import { SYSTEM_TENANT_ID } from '../00-constants';
 import {
   AiDeploymentKind,
@@ -96,6 +97,7 @@ const ONE_MODEL_POLICY: Record<string, GuardrailPolicySeedValue> = {
   ...GLIGUARD_POLICY,
   ...PII_LEAK_POLICY,
   injectionFlagScoreFloor: 0.4,
+  piiStructuredRules: PII_STRUCTURED_RULES,
 };
 
 /**

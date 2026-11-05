@@ -362,8 +362,11 @@ export type LabelTaxonomyTask = {
  */
 export type GuardrailJudgeBandsSeed = Record<string, { low: number; high: number }>;
 
-/** One `metaData.policy` value: criteria text, a number, a string list, or the band map. */
-export type GuardrailPolicySeedValue = string | number | readonly string[] | GuardrailJudgeBandsSeed;
+/** TASK-1150 — `piiStructuredRules`, the deterministic PII rules on the `guardrail.pii` row. */
+export type GuardrailPiiRulesSeed = { rules: readonly Record<string, string | number | boolean>[] };
+
+/** One `metaData.policy` value: criteria text, a number, a string list, the band map, or the PII rules. */
+export type GuardrailPolicySeedValue = string | number | readonly string[] | GuardrailJudgeBandsSeed | GuardrailPiiRulesSeed;
 
 /**
  * `AiModel._metadata.judge` as the seed writes it — structurally `AiModelJudgeMetadata` of

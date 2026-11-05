@@ -257,6 +257,25 @@ describe('TASK-1150: the one-model false-positive policy keys', () => {
     expect(meta(ONE_MODEL).policy.piiLeakQuasiIdentifierLabels as string[]).not.toContain('person');
   });
 
+  // TASK-1150 — the structured PII rules ship on the one-model row, as the reviewed contract declares them.
+  it('seeds piiStructuredRules on the one-model row only, equal to the contract and the migration', () => {
+    const repoRoot = fileURLToPath(new URL('../../../../../../../', import.meta.url));
+    const contract = JSON.parse(
+      readFileSync(`${repoRoot}apps/guardrail/src/guardrail/tests/contracts/pii-structured-rules.json`, 'utf8'),
+    ) as { value: unknown };
+    expect(meta(ONE_MODEL).policy.piiStructuredRules).toEqual(contract.value);
+    expect(meta(ONE_MODEL).policyDefaults.piiStructuredRules).toEqual(contract.value);
+    for (const m of DEFAULT_AI_MODELS.filter((row) => row.slug !== ONE_MODEL)) {
+      expect(m.metaData?.policy ?? {}, m.slug).not.toHaveProperty('piiStructuredRules');
+    }
+    const sql = readFileSync(
+      `${repoRoot}packages/database/src/prisma/db_main/migrations/20261105120000_task_1150_pii_structured_rules/migration.sql`,
+      'utf8',
+    );
+    const body = /\$rules\$(.*)\$rules\$/s.exec(sql)?.[1];
+    expect(JSON.parse(body ?? 'null')).toEqual(contract.value);
+  });
+
   it('seeds injectionFlagScoreFloor on the one-model row only', () => {
     expect(meta(ONE_MODEL).policy.injectionFlagScoreFloor).toBe(0.4);
     expect(meta(ONE_MODEL).policyDefaults.injectionFlagScoreFloor).toBe(0.4);
