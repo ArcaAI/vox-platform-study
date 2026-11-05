@@ -35,6 +35,7 @@ Owner: Tap Huynh, 2026-11-04. **The plan below is approved ("Approve, you can al
 | OD-17 | The egress fix (Wave 0) ships before any tenant endpoint. |
 | OD-18 | One NLP model serves guardrails, PII and injection, in every environment: `gliner2-guardrails-pii-multi`. No other NLP guard model is loaded. TTS live check skipped for now. |
 | OD-19 | A tenant endpoint receives OpenAI-wire requests only, so Test connection and Derive send no `/api/show` or `/api/v0/models`. Tenant Ollama and LM Studio users type the context length. Owner, 2026-11-05: "Yes, keep removal". Change is commit `cd0ebf894`, not yet merged. |
+| OD-20 | The structured PII rules ship on the one-model row, by seed and create-only migration `20261105120000`. Owner, 2026-11-05: "Yes, ship it". Measured direct PII left is 19.29% against a 1% bar, so this does not support pseudonymized PHI reaching a cloud model on this model alone. |
 
 ## Requirement Analysis
 
@@ -494,6 +495,25 @@ at endpoint   raw name, MRN and phone present, as OD-9 directs; Authorization: B
 
 Cloudflare added its own forwarding headers at the tunnel. All test agents, the routing row, both model lists and the `e2e-stub` connection were removed. The owner deletes the UAT `openai` connection and revokes the key.
 
+### Realistic consultation e2e on the cluster (2026-11-05)
+
+Gateway `c1d76597`, ArcaAI UAT, real ALaaS UI, ASR, model and guardrail; synthetic audio. Workflow passed: pause and resume, 44 mic switches, case notes, live note, whole regenerate, edit, sign-off, revisit with results. Note content failed, and sign-off is gated only by acknowledging notices. 1,086 attempts, all `ok`, tier 1, no fallback fired.
+
+| # | Severity | Defect | Status |
+|---|---|---|---|
+| D-1 | High | Pre-summary showed the prompt example's weights | TASK-1154 |
+| D-2 | High | Notes misstate allergy, medication, vitals, negation, mostly from ASR | Impossible vitals in TASK-1154; the rest open |
+| D-3 | Medium | Finding feedback always `FEEDBACK_INVALID` | Open |
+| D-4 | Medium | A signed note can be edited in ALaaS | Open; seen on an older broker build |
+| D-5 | Medium | No section regenerate control on a healthy note | Open |
+| D-6 to D-8 | Low | Case note missing from note; feedback targets old version; signed version label changes | Open |
+
+Not run: admin console and `GET admin/inference-attempts` (pane signed out), file attachments, auto-closed Continue. The `/summary/emr-post` 404 comes from a stale broker `dist`, not a stubbed EMR. Left on the cluster: 4 synthetic consultations; `01a1aa54-4f38-7063-aa55-8f58fd2f74d2` is OPEN with a RUNNING workflow. Full matrix: commit `5881f14c0`, `e2e-consultation-matrix.md`.
+
+### PII rules and flag floors (2026-11-05)
+
+Direct identifiers left 27.75% to 19.29% (bar 1%), by replaying saved detections, not a fresh model run. Names and addresses are 177 of the 212 direct leaks. Flag floors are built and unseeded; threshold tuning NOT RUN (`/Volumes/aillusion` unmounted, no unsafe set).
+
 ### NOT RUN, and why
 - **Tenant STT endpoint on the cluster.** Batch through a tenant endpoint ran on the test stack only; platform streaming ran on the cluster.
 - **Local primary falling to a cloud default.** Cloud to cloud and cloud to local ran; this direction did not, because the platform default is local.
@@ -526,3 +546,4 @@ Cloudflare added its own forwarding headers at the tunnel. All test agents, the 
 - 2026-11-05: Note-plan filter ruled by context length as recommended; follow-up lanes merged; harness worker boot defect fixed; `a8c37207d` deployed to dev. Golden set run. One-model settings applied on dev, approved by Tap Huynh. Cluster e2e through ALaaS passed with 0 errors; flag noise and PII figures raised for owner decision. Live cloud candidate and tier 2 walk passed on the cluster through OpenRouter; masking confirmed from logs; missing platform rows recorded.
 - 2026-11-05: Tenant self-hosted endpoint, three retries and tiers 1, 2 and 3 proven on the cluster; Model Registry shows tenant models.
 - 2026-11-05: Derive picker for listings above the limit. Platform defaults land by migration; deployed in pipeline 1587; tier 3 fired on the cluster.
+- 2026-11-05: OD-19 and OD-20. Console follow-ups and PII rules merged; realistic consultation e2e recorded.
