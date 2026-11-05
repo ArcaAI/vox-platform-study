@@ -23,12 +23,13 @@ describe('readDocumentBinding', () => {
   it('reads a template id and an integer pin', () => {
     expect(readDocumentBinding({ documentTemplateId: TEMPLATE_ID, documentVersionNumber: 4 })).toEqual({
       templateId: TEMPLATE_ID,
+      templateSlug: null,
       pinnedVersionNumber: 4,
     });
   });
 
   it('reports an absent pin as null rather than 0 — absence is the encoding of "follows the template"', () => {
-    expect(readDocumentBinding({ documentTemplateId: TEMPLATE_ID })).toEqual({ templateId: TEMPLATE_ID, pinnedVersionNumber: null });
+    expect(readDocumentBinding({ documentTemplateId: TEMPLATE_ID })).toEqual({ templateId: TEMPLATE_ID, templateSlug: null, pinnedVersionNumber: null });
   });
 
   it('rejects the values the compiler itself drops (0, negatives, fractions, strings)', () => {

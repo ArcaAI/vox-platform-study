@@ -191,15 +191,17 @@ export function DocumentBindingField({ idPrefix, config, onConfigChange, templat
 
   const templates = catalog.data ?? [];
   const servable = templates.filter(isServableDocumentTemplate);
-  const bound = binding.templateId ? (templates.find((template) => template.id === binding.templateId) ?? null) : null;
-  const boundIsMissing = binding.templateId != null && bound === null && catalog.isSuccess;
+  const bound =
+    templates.find((template) => (binding.templateId ? template.id === binding.templateId : template.slug === binding.templateSlug)) ?? null;
+  const boundReference = binding.templateId ?? binding.templateSlug;
+  const boundIsMissing = boundReference != null && bound === null && catalog.isSuccess;
   // A bound template that is not itself servable is still offered, so the Select shows the truth
   // rather than an empty trigger over a value that is really there.
   const options = bound && !servable.includes(bound) ? [...servable, bound] : servable;
 
   const templatePin = bound?.pinnedVersionNumber ?? null;
   const state = documentPinState(binding.pinnedVersionNumber, templatePin);
-  const showPicker = options.length > 0 || binding.templateId != null;
+  const showPicker = options.length > 0 || boundReference != null;
 
   return (
     <FieldSet data-invalid={(templateErrors?.length ?? 0) + (versionErrors?.length ?? 0) > 0 ? 'true' : undefined}>
@@ -224,32 +226,31 @@ export function DocumentBindingField({ idPrefix, config, onConfigChange, templat
       ) : (
         <>
           {options.length === 0 ? <PlatformFallbackNotice /> : null}
-          {boundIsMissing ? <UnknownTemplateNotice templateId={binding.templateId as string} /> : null}
+          {boundIsMissing ? <UnknownTemplateNotice templateId={boundReference as string} /> : null}
 
           {showPicker ? (
             <>
               <Field data-invalid={(templateErrors?.length ?? 0) > 0 ? 'true' : undefined}>
                 <FieldLabel htmlFor={templateFieldId}>Document template</FieldLabel>
                 <Select
-                  value={binding.templateId ?? TENANT_DEFAULT}
+                  value={bound?.id ?? boundReference ?? TENANT_DEFAULT}
                   onValueChange={(next) => onConfigChange(withDocumentTemplate(config, next === TENANT_DEFAULT ? null : next))}
                 >
                   <SelectTrigger id={templateFieldId}>
                     <SelectValue placeholder="Select a document template…" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={TENANT_DEFAULT}>— Tenant default —</SelectItem>
+                    <SelectItem value={TENANT_DEFAULT}>— Agent’s template, or Tenant default —</SelectItem>
                     {options.map((template) => (
                       <SelectItem key={template.id} value={template.id}>
                         {templateOptionLabel(template)}
                       </SelectItem>
                     ))}
-                    {boundIsMissing ? <SelectItem value={binding.templateId as string}>{binding.templateId} — not in the catalog</SelectItem> : null}
+                    {boundIsMissing ? <SelectItem value={boundReference as string}>{boundReference} — not in the catalog</SelectItem> : null}
                   </SelectContent>
                 </Select>
                 <FieldDescription>
-                  Leave this on the tenant default and generation resolves the tenant’s default template — or the platform SOAP shape when there is
-                  none.
+                  A template chosen here wins. Otherwise this step uses its agent’s template, then the tenant default, then the platform SOAP shape.
                 </FieldDescription>
                 <CatalogLink />
                 <FieldError errors={templateErrors?.map((message) => ({ message }))} />

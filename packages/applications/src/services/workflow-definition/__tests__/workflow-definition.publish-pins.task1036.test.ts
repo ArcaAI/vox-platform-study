@@ -115,7 +115,7 @@ const entity = (g: unknown, overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-function makeService(opts: { settings?: boolean; agents?: boolean; prompts?: boolean } = {}): WorkflowDefinitionService {
+function makeService(opts: { settings?: boolean; agents?: boolean; prompts?: boolean; documentTemplates?: unknown } = {}): WorkflowDefinitionService {
   return new WorkflowDefinitionService(
     mockRepository as never,
     mockEventEmitter as never,
@@ -129,7 +129,7 @@ function makeService(opts: { settings?: boolean; agents?: boolean; prompts?: boo
     undefined, // routingPolicyService
     (opts.agents === false ? undefined : mockAgentRepository) as never,
     undefined, // aiModelRepository
-    undefined, // documentTemplateRepository
+    opts.documentTemplates as never, // documentTemplateRepository
     undefined, // mcpServerRepository
     undefined, // agentPromotionService
     undefined, // evalPromotionGate
@@ -533,5 +533,88 @@ describe('TASK-1038 E2 (fix 9, OD-21) — an explicit pin on a DEPRECATED agent 
       .publish('def-1', {})
       .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(BadRequestException);
+  });
+});
+
+/**
+ * TASK-1157 AC-5 / AC-6 / AC-7 — the agent's document template reaches the runtime through the
+ * compiled node. Every note path reads `node.config.documentTemplateSlug`, and nothing reads the
+ * agent's `instruction.documentTemplate`, so publish stamps it where the node names no template.
+ */
+describe('TASK-1157 the agent document template in the compiled node', () => {
+  const nodeGraph = (config: Record<string, unknown>) => {
+    const authored = graph();
+    return {
+      ...authored,
+      nodes: authored.nodes.map((node) => (node.id === 'a_float' ? { ...node, config: { ...node.config, ...config } } : node)),
+    };
+  };
+
+  beforeEach(() => {
+    mockAgentRepository.findPublishedActiveBySlug.mockImplementation(async (_tenant: string, slug: string) =>
+      agentRow(slug, 4, { systemPrompt: 'Write a note.', documentTemplate: { slug: 'agent_note' } }),
+    );
+  });
+
+  it('AC-6 stamps the agent template on a node that names none', async () => {
+    mockRepository.findById.mockResolvedValue(entity(graph()));
+    await makeService().publish('def-1', {});
+    expect(compiledNode(publishedConfig(), 'a_float')?.config).toMatchObject({ documentTemplateSlug: 'agent_note' });
+  });
+
+  it('AC-7 keeps the node slug when both name a template', async () => {
+    mockRepository.findById.mockResolvedValue(entity(nodeGraph({ documentTemplateSlug: 'node_note' })));
+    await makeService().publish('def-1', {});
+    expect(compiledNode(publishedConfig(), 'a_float')?.config).toMatchObject({ documentTemplateSlug: 'node_note' });
+  });
+
+  it('stamps nothing when ANY node authors a template, so an upstream agent cannot take the first-match lane', async () => {
+    const authored = graph();
+    mockRepository.findById.mockResolvedValue(
+      entity({
+        ...authored,
+        nodes: authored.nodes.map((node) => (node.id === 'a_pinned' ? { ...node, config: { ...node.config, documentTemplateSlug: 'node_note' } } : node)),
+      }),
+    );
+    await makeService().publish('def-1', {});
+    expect(compiledNode(publishedConfig(), 'a_float')?.config).not.toHaveProperty('documentTemplateSlug');
+    expect(compiledNode(publishedConfig(), 'a_pinned')?.config).toMatchObject({ documentTemplateSlug: 'node_note' });
+  });
+
+  it('does not stamp a template the tenant cannot serve, and warns, so the tenant default still applies', async () => {
+    mockRepository.findById.mockResolvedValue(entity(graph()));
+    const documentTemplates = { findByTenantAndSlug: vi.fn(async () => ({ slug: 'agent_note', status: 'DRAFT', pinnedVersionNumber: null })) };
+    await makeService({ documentTemplates }).publish('def-1', {});
+    expect(documentTemplates.findByTenantAndSlug).toHaveBeenCalledWith('tenant-1', 'agent_note');
+    expect(compiledNode(publishedConfig(), 'a_float')?.config).not.toHaveProperty('documentTemplateSlug');
+    const written = mockRepository.update.mock.calls.map((call) => call[1] as { id: string; validationReport?: unknown }).find((row) => row.id === 'def-1');
+    expect(JSON.stringify(written?.validationReport)).toContain('AGENT_DOCUMENT_TEMPLATE_UNAVAILABLE');
+  });
+
+  it('stamps a servable template', async () => {
+    mockRepository.findById.mockResolvedValue(entity(graph()));
+    const documentTemplates = { findByTenantAndSlug: vi.fn(async () => ({ slug: 'agent_note', status: 'PUBLISHED', pinnedVersionNumber: 2 })) };
+    await makeService({ documentTemplates }).publish('def-1', {});
+    expect(compiledNode(publishedConfig(), 'a_float')?.config).toMatchObject({ documentTemplateSlug: 'agent_note' });
+  });
+
+  it('never stamps over a node bound by template id', async () => {
+    mockRepository.findById.mockResolvedValue(entity(nodeGraph({ documentTemplateId: DOC_TEMPLATE })));
+    await makeService().publish('def-1', {});
+    expect(compiledNode(publishedConfig(), 'a_float')?.config).not.toHaveProperty('documentTemplateSlug');
+  });
+
+  it('leaves the node alone when the agent names no template', async () => {
+    mockAgentRepository.findPublishedActiveBySlug.mockImplementation(async (_tenant: string, slug: string) => agentRow(slug, 4, { systemPrompt: 'x' }));
+    mockRepository.findById.mockResolvedValue(entity(graph()));
+    await makeService().publish('def-1', {});
+    expect(compiledNode(publishedConfig(), 'a_float')?.config).not.toHaveProperty('documentTemplateSlug');
+  });
+
+  it('never writes the stamp into the authored graph', async () => {
+    const authored = graph();
+    mockRepository.findById.mockResolvedValue(entity(authored));
+    await makeService().publish('def-1', {});
+    expect(authored.nodes.find((node) => node.id === 'a_float')?.config).not.toHaveProperty('documentTemplateSlug');
   });
 });

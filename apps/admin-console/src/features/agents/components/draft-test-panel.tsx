@@ -21,6 +21,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { IconPlayerPlay, IconPlayerStop } from '@tabler/icons-react';
 import { Badge, Button, Field, FieldContent, FieldDescription, FieldLabel, Input, Label, Skeleton, Spinner, Switch, Textarea } from '@arcaai/ui';
+import { documentTemplateSlugOf } from '@/shared/agent-wizard/instruction-extras';
 import { GatewayError } from '@/shared/api';
 import { GuardrailNoticeBanner } from '@/shared/guardrail';
 import { fromTaskStream, isTerminalTrace, type TaskStreamFrameInput } from '@/shared/run-inspector';
@@ -212,8 +213,15 @@ export function DraftTestPanel({ agent, studio }: DraftTestPanelProps) {
       ? { promptTokens: stream.usage.prompt_tokens, completionTokens: stream.usage.completion_tokens }
       : null;
 
+  const documentTemplateSlug = documentTemplateSlugOf(agent.instruction as Record<string, unknown> | null);
   return (
     <div className="flex flex-col gap-3">
+      {documentTemplateSlug ? (
+        <p className="text-muted-foreground text-xs">
+          Consultations use document template <span className="font-mono">{documentTemplateSlug}</span> unless the workflow step names another. This test
+          shows the prompt and does not apply its layout.
+        </p>
+      ) : null}
       <div className="flex flex-col gap-1.5">
         <FieldLabel htmlFor="draft-test-input">Input text</FieldLabel>
         <Textarea id="draft-test-input" rows={4} value={inputText} onChange={(event) => setInputText(event.target.value)} />
@@ -325,6 +333,13 @@ export function DraftTestPanel({ agent, studio }: DraftTestPanelProps) {
             </span>{' '}
             · {ack.resolved.fundingTier} funding{ack.resolved.source === 'override' ? ' · override for this test' : ''}
           </p>
+          {ack.composition?.excluded
+            .filter((excluded) => excluded.reason === 'condition_error')
+            .map((excluded) => (
+              <p key={excluded.key} role="status" className="text-warning-strong text-xs">
+                Fragment {excluded.key} was dropped: its condition could not be evaluated. Guard the field with has(...).
+              </p>
+            ))}
           {ack.composition ? (
             <p className="text-muted-foreground text-xs">
               Fragments — selected: <span className="font-mono">{ack.composition.selected.join(', ') || '—'}</span>

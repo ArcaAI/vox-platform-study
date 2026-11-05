@@ -149,7 +149,8 @@ describe('AgentLineageDrawer — blocking validation (C-10)', () => {
     renderWithProviders(<AgentLineageDrawer slug="clinic-summarizer" lineage={lineageFor(row)} onOpenChange={vi.fn()} />);
 
     fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Draft' }), { button: 0 });
-    expect(await screen.findByText(/not validated yet/)).toBeTruthy();
+    expect(await screen.findByText(/has problems to fix before it can be published/)).toBeTruthy();
     expect(screen.queryByText(/validated and ready to publish/)).toBeNull();
+    expect(screen.queryByText(/not validated yet/)).toBeNull();
   });
 });

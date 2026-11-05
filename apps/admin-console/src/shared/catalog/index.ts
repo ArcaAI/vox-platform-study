@@ -29,6 +29,7 @@ export {
 } from './hooks';
 export {
   PLATFORM_FALLBACK_SECTION_TITLES,
+  DOCUMENT_TEMPLATE_CATALOG_KEY,
   isServableDocumentTemplate,
   useDocumentTemplateCatalog,
   useDocumentTemplateVersionCatalog,

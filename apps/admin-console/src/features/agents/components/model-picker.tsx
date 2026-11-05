@@ -137,12 +137,17 @@ export interface ModelPickerProps {
   errors?: string[];
 }
 
+/** TASK-1157 AC-17 — the first provider that can serve the task, so a new agent never opens on a dead end. */
+export function defaultProviderId(providers: ReadonlyArray<{ id: string }>, models: ReadonlyArray<{ providerId: string }>): string {
+  return (providers.find((provider) => models.some((model) => model.providerId === provider.id)) ?? providers[0])?.id ?? '';
+}
+
 export function ModelPicker({ id, label = 'Model', task, value, onChange, disabled, errors }: ModelPickerProps) {
   const catalogue = useTaskModelCatalogue(task);
   const { providers, models } = catalogue;
   const selected = models.find((model) => model.id === value) ?? null;
   const [providerOverride, setProviderOverride] = useState<string | null>(null);
-  const providerId = providerOverride ?? selected?.providerId ?? providers[0]?.id ?? '';
+  const providerId = providerOverride ?? selected?.providerId ?? defaultProviderId(providers, models);
   const activeProvider = providers.find((provider) => provider.id === providerId) ?? null;
   const modelsForProvider = models.filter((model) => model.providerId === providerId);
 

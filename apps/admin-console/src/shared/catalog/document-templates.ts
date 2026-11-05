@@ -60,10 +60,13 @@ export function isServableDocumentTemplate(template: CatalogDocumentTemplate): b
  */
 export const PLATFORM_FALLBACK_SECTION_TITLES = ['Subjective', 'Objective', 'Assessment', 'Plan'] as const;
 
+/** The picker catalog's query key: an authoring write invalidates it (TASK-1157 AC-19). */
+export const DOCUMENT_TEMPLATE_CATALOG_KEY = ['catalog', 'document-templates'] as const;
+
 /** Every document template for the caller's tenant. The controller reads tenancy off CLS. */
 export function useDocumentTemplateCatalog() {
   return useQuery({
-    queryKey: ['catalog', 'document-templates'],
+    queryKey: DOCUMENT_TEMPLATE_CATALOG_KEY,
     queryFn: () => getJson<CatalogDocumentTemplate[]>('admin/document-templates'),
     staleTime: CATALOG_STALE_MS,
     retry: false,

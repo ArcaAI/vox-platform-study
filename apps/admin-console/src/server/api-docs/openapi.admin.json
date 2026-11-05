@@ -1365,12 +1365,17 @@
           "tenantDefault": {
             "description": "The tenant tier’s UNQUALIFIED assignment for this task names this slug.",
             "type": "boolean"
+          },
+          "workflowCount": {
+            "description": "How many ACTIVE published workflows run this slug in a step. A workflow step needs no assignment.",
+            "type": "number"
           }
         },
         "required": [
           "tenantDefault",
           "departmentCount",
-          "selectorCount"
+          "selectorCount",
+          "workflowCount"
         ],
         "type": "object"
       },

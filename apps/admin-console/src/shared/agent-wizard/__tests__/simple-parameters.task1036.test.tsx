@@ -157,7 +157,22 @@ describe('AgentSimpleParameters — text generation', () => {
     fireEvent.click(await screen.findByLabelText('Document template'));
     expect(await screen.findByRole('option', { name: /SOAP/ })).toBeTruthy();
     expect(screen.queryByRole('option', { name: /Draft only/ })).toBeNull();
-    expect(screen.getByText(/always uses the latest approved version/i)).toBeTruthy();
+    expect(screen.getByText(/current published version/i)).toBeTruthy();
+    expect(screen.queryByText(/never pinned/i)).toBeNull();
+  });
+
+  it('TASK-1157 AC-21 sorts the templates by name', async () => {
+    stub({
+      models: [model('m1', 'TEXT_GENERATION', BASE)],
+      templates: [
+        { id: 't1', name: 'Rheumatology', slug: 'r', status: 'PUBLISHED', pinnedVersionNumber: 1, isDefault: false },
+        { id: 't2', name: 'Dermatology', slug: 'd', status: 'PUBLISHED', pinnedVersionNumber: 1, isDefault: false },
+      ],
+    });
+    renderWithProviders(<Host task="TEXT_GENERATION" modelId="m1" />);
+    fireEvent.click(await screen.findByLabelText('Document template'));
+    await screen.findByRole('option', { name: 'Dermatology' });
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['None — platform layout', 'Dermatology', 'Rheumatology']);
   });
 
   it('shows a read-only "Guardrails: always on" row (OD-1)', async () => {

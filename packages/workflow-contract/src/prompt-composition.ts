@@ -288,6 +288,22 @@ export function unresolvedPromptVariables(resolvedPrompt: ComposableResolvedProm
     .map((reference) => reference.path);
 }
 
+/**
+ * TASK-1157 AC-14 — the scope paths a `when` reads with no `has(...)` guard. A read of a missing
+ * field is a `condition_error`, which drops the fragment for that call, so publish warns about it.
+ * A guard covers its own path and its parents, never a child: `has(a)` says nothing about `a.b`.
+ * Text in string literals is not a read, a bare bound name is always present, and the method in
+ * `a.b.startsWith('x')` is not a field. This is advisory: it does not reason about `||`.
+ */
+export function unguardedConditionPaths(when: string): string[] {
+  const code = when.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, '""');
+  const guardCall = /\bhas\s*\(\s*([A-Za-z_][\w.]*)\s*\)/g;
+  const guards = [...code.matchAll(guardCall)].map((match) => match[1] as string);
+  const reads = code.replace(guardCall, ' ').match(new RegExp(`\\b(?:${AGENT_CONDITION_ROOTS.join('|')})(?:\\.[A-Za-z_]\\w*)+(?:\\s*\\()?`, 'g')) ?? [];
+  const fields = reads.map((read) => (read.endsWith('(') ? read.replace(/\.\w+\s*\($/, '') : read));
+  return [...new Set(fields)].filter((path) => path.includes('.') && !guards.some((guard) => path === guard || guard.startsWith(`${path}.`)));
+}
+
 /** The unconditional fragments' RAW content joined — what publish stamps as `content` (OD-3). */
 export function staticProjection(fragments: readonly ResolvedPromptFragment[], join: string = PROMPT_COMPOSITION_JOIN): string {
   return fragments

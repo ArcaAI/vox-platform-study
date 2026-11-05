@@ -58,6 +58,12 @@ export type AgentFindingCode =
   | 'PROMPT_FRAGMENT_CONDITION_ROOT'
   | 'PROMPT_COMPOSITION_NO_BASE'
   | 'PROMPT_VARIABLE_CONFLICT'
+  // TASK-1157 — `PROMPT_FRAGMENT_CONDITION_UNGUARDED`: a `when` reads a path with no `has(...)`, so
+  //   a missing field drops the fragment for that call (WARNING).
+  // `DOCUMENT_TEMPLATE_UNAVAILABLE`: `instruction.documentTemplate` names a template this tenant
+  //   cannot serve (OD-3: ERROR at validate/publish; a draft may still be saved).
+  | 'PROMPT_FRAGMENT_CONDITION_UNGUARDED'
+  | 'DOCUMENT_TEMPLATE_UNAVAILABLE'
   // TASK-1047 D2 (OD-4) — authoring-time guardrail screening of every instruction piece, all
   // ERROR with no override: an injection/jailbreak verdict, any other unsafe verdict, personal data
   // in the prompt text, and a guardrail that could not answer (fail closed — an unscreened piece is

@@ -68,7 +68,7 @@ export function effectiveTemplate(templates: DocumentTemplate[]): EffectiveTempl
 /** Plain-language reason a tenant gets the platform shape. Shared by the banner and the save-confirm. */
 export const FALLBACK_EXPLANATION: Record<EffectiveTemplateReason, string> = {
   NO_TEMPLATES: 'This tenant has not authored a document template yet.',
-  NO_DEFAULT: 'None of this tenant’s templates is marked as the default, and a generation node that names no template resolves the default only.',
+  NO_DEFAULT: 'None of this tenant’s templates is marked as the default, so a step that names no template, on an agent that names none, gets the platform shape.',
   NEVER_PUBLISHED: 'The default template has never been published, so it has no version to serve. Publish a shape from its Shape tab.',
   NOT_SERVABLE_STATUS: 'The default template has a published version but its status is DRAFT, so it is not served. Move it to PUBLISHED or APPROVED.',
 };
@@ -151,5 +151,5 @@ export const TIER_CHAIN_NOTE = {
   serving:
     'This is the tenant default, the last template step before the built-in SOAP note. It is used only when nothing nearer applies, and these are tried first: the clinician’s choice for the consultation, a doctor binding, a department binding, the department workflow’s own template, a tenant binding, then the tenant workflow’s own template. Bindings are set in the Assignments tab.',
   fallback:
-    'The platform shape is the last step of the chain and applies only when no binding, workflow template or tenant default applies. A doctor, department or tenant binding (Assignments tab) or a template named by the workflow is tried before it.',
+    'The platform shape is the last step of the chain and applies only when no binding, workflow template or tenant default applies. A doctor, department or tenant binding (Assignments tab) or a template named by the workflow or its agent is tried before it.',
 } as const;

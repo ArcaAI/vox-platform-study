@@ -125,6 +125,8 @@ function agent(overrides: Record<string, unknown> = {}) {
   } as never;
 }
 
+const mockWorkflowRepository = { findAll: vi.fn() };
+
 function makeService() {
   return new AgentService(
     mockAgentRepository as never,
@@ -143,6 +145,7 @@ function makeService() {
     undefined as never,
     undefined as never,
     mockAssignmentRepository as never,
+    mockWorkflowRepository as never,
   );
 }
 
@@ -153,6 +156,7 @@ beforeEach(() => {
   mockClsService.get.mockImplementation((key: string) => clsStore[key]);
   mockAgentRepository.update.mockImplementation(async (_id: string, entity: unknown) => entity);
   mockAssignmentRepository.findAllVisible.mockResolvedValue([]);
+  mockWorkflowRepository.findAll.mockResolvedValue([]);
   mockAiModelRepository.findByTaskTypeSharedRead.mockResolvedValue([{ id: 'model-asr', slug: 'whisper-large-ml-en' }]);
 });
 
@@ -215,7 +219,30 @@ describe('listLineages', () => {
 
     const page = await makeService().listLineages({ page: 1, limit: 10 });
 
-    expect(page.data[0].assignment).toEqual({ tenantDefault: true, departmentCount: 2, selectorCount: 1 });
+    expect(page.data[0].assignment).toEqual({ tenantDefault: true, departmentCount: 2, selectorCount: 1, workflowCount: 0 });
+  });
+
+  it('TASK-1157 AC-13 counts the distinct published workflows that run a slug, in ONE read', async () => {
+    const running = (slug: string, agentSlug: string, versionNumber: number, tenantId = TENANT) => ({
+      tenantId,
+      slug,
+      versionNumber,
+      compiledConfig: { stages: [{ nodes: [{ type: 'core.agent', config: { agentRef: { slug: agentSlug, versionNumber: 2 } } }] }] },
+    });
+    mockAgentRepository.findLineagesForTenant.mockResolvedValue({ data: [lineage(), lineage({ slug: 'idle-agent' })], count: 2 });
+    mockWorkflowRepository.findAll.mockResolvedValue([
+      running('gen-consultation', 'realtime-transcription', 1),
+      running('gen-consultation', 'realtime-transcription', 2),
+      running('derm-consultation', 'realtime-transcription', 1),
+      running('other-tenant', 'realtime-transcription', 1, SYSTEM),
+    ]);
+
+    const page = await makeService().listLineages({ page: 1, limit: 10 });
+
+    expect(page.data.map((row) => row.assignment.workflowCount)).toEqual([2, 0]);
+    expect(mockWorkflowRepository.findAll).toHaveBeenCalledTimes(1);
+    // Live versions only: a superseded version neither runs nor belongs in a per-list read.
+    expect(mockWorkflowRepository.findAll).toHaveBeenCalledWith({ filters: expect.objectContaining({ tenantId: TENANT, isActive: true }) });
   });
 
   it('answers `active: null` and no tenant default for a lineage nothing serves', async () => {
@@ -224,7 +251,7 @@ describe('listLineages', () => {
     const page = await makeService().listLineages({ page: 1, limit: 10 });
 
     expect(page.data[0].active).toBeNull();
-    expect(page.data[0].assignment).toEqual({ tenantDefault: false, departmentCount: 0, selectorCount: 0 });
+    expect(page.data[0].assignment).toEqual({ tenantDefault: false, departmentCount: 0, selectorCount: 0, workflowCount: 0 });
   });
 });
 

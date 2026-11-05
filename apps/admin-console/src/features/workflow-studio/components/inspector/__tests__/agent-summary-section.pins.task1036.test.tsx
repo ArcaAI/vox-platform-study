@@ -42,7 +42,7 @@ describe('AgentSummarySection pins', () => {
   it('lists the prompt pin, the document template (always latest) and DNA, from the agent', () => {
     render(<AgentSummarySection agent={AGENT} config={{}} />);
     expect(screen.getByTestId('agent-prompt-pin').textContent).toMatch(/v3/);
-    expect(screen.getByTestId('agent-document-template').textContent).toMatch(/soap.*latest/i);
+    expect(screen.getByTestId('agent-document-template').textContent).toMatch(/soap.*current published/i);
     expect(screen.getByTestId('agent-dna').textContent).toMatch(/on/i);
   });
 });

@@ -74,6 +74,8 @@ export interface AssignmentSummary {
   departmentCount?: number;
   /** How many of those carry tag selectors (part of the row identity server-side). */
   selectorCount?: number;
+  /** TASK-1157 — how many published workflows run this slug directly (a workflow step needs no assignment). */
+  workflowCount?: number;
 }
 
 export interface AssignmentBadgesProps extends AssignmentSummary {
@@ -86,8 +88,8 @@ export interface AssignmentBadgesProps extends AssignmentSummary {
  * "What serves this task" for a lineage. With nothing assigned it says Unassigned and states the
  * consequence — the resolver does not fall through to a platform default, it refuses (AG-3).
  */
-export function AssignmentBadges({ tenantDefault, departmentCount = 0, selectorCount = 0, departmentName, className }: AssignmentBadgesProps) {
-  const assigned = Boolean(tenantDefault) || departmentCount > 0;
+export function AssignmentBadges({ tenantDefault, departmentCount = 0, selectorCount = 0, workflowCount = 0, departmentName, className }: AssignmentBadgesProps) {
+  const assigned = Boolean(tenantDefault) || departmentCount > 0 || workflowCount > 0;
 
   if (!assigned) {
     return (
@@ -124,6 +126,11 @@ export function AssignmentBadges({ tenantDefault, departmentCount = 0, selectorC
       {selectorCount > 0 ? (
         <Badge variant="outline" title="Assignments narrowed by tag selectors — part of the row identity, so two rows can differ by selector alone.">
           {selectorCount} selector{selectorCount === 1 ? '' : 's'}
+        </Badge>
+      ) : null}
+      {workflowCount > 0 ? (
+        <Badge variant="secondary" title="Published workflows that run this agent directly in a step.">
+          {workflowCount} workflow{workflowCount === 1 ? '' : 's'}
         </Badge>
       ) : null}
     </span>

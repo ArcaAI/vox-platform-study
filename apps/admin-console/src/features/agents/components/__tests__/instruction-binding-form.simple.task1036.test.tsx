@@ -1,8 +1,8 @@
 /**
  * TASK-1036 C5 (W3, §8.6) — the simple prompt binding: a library prompt is PINNED to its current
  * approved version the moment it is chosen (the author may change the pin, never clear it), shown
- * as a badge; "composable fragments" stays an advanced form, offered only to an agent that
- * already uses it.
+ * as a badge; "composable fragments" stays an advanced form: behind Advanced options until the
+ * agent uses it (TASK-1157 reversed "only to an agent that already uses it").
  */
 import { useState } from 'react';
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
@@ -87,7 +87,7 @@ describe('InstructionBindingForm simple', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it('hides composable fragments unless the agent already uses them', async () => {
+  it('keeps composable fragments behind Advanced options until the agent uses them', async () => {
     const { unmount } = renderWithProviders(<Host />);
     await screen.findByLabelText('Prompt');
     expect(screen.queryByLabelText(/Composable fragments/)).toBeNull();

@@ -15,7 +15,7 @@ import { Switch } from '@arcaai/ui/components/shadcn/switch';
 import { Textarea } from '@arcaai/ui/components/shadcn/textarea';
 import { GatewayError } from '@/shared/api';
 import { useSession } from '@/shared/auth';
-import { useContextSchemaOptions } from '@/shared/catalog';
+import { useContextSchemaOptions, useDocumentTemplateCatalog } from '@/shared/catalog';
 import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
 import { DetailDrawer } from '@/shared/detail/detail-drawer';
 import { usePromptTemplateQuickView } from '@/shared/prompt-picker';
@@ -29,6 +29,7 @@ import {
   JsonField,
   ModelPicker,
   fallbackModelOptionLabel,
+  fragmentsReplacedBy,
   generationFacts,
   getAgent,
   instructionFromBinding,
@@ -145,6 +146,7 @@ export function taskSwitchLoses(state: WizardState): boolean {
   return (
     state.modelId !== '' ||
     state.fallbacks.length > 0 ||
+    Boolean(state.documentTemplateSlug) ||
     stableKey(state.binding) !== stableKey(NO_INSTRUCTION) ||
     Object.keys(state.parameters).length > 0 ||
     state.initialPrompt !== '' ||
@@ -359,6 +361,7 @@ function WizardBody({ open, onOpenChange, onCreated, base, offerTest = false }: 
   const editing = base !== null;
   const STEPS: readonly Step[] = editing ? (EDIT_STEPS as readonly Step[]) : CREATE_STEPS;
   const [step, setStep] = useState<Step>(STEPS[0]);
+  const [pendingSubmit, setPendingSubmit] = useState<{ andPublish: boolean; andTest: boolean } | null>(null);
   // Said aloud on a step change (polite); empty until the first change so opening the drawer is not announced twice.
   const [stepAnnouncement, setStepAnnouncement] = useState('');
   // `savedDraft`: a draft row already exists server-side (a refused publish leaves one), which changes what discarding means.
@@ -375,6 +378,7 @@ function WizardBody({ open, onOpenChange, onCreated, base, offerTest = false }: 
   const update = useUpdateAgent();
   const publish = usePublishAgent();
   const catalogue = useTaskModelCatalogue(state.task);
+  const documentTemplates = useDocumentTemplateCatalog();
   // The Review step names the bound prompt by NAME, not by id: a UUID tells the author nothing
   // about what they are about to publish. `enabled` is the id itself, so nothing is fetched
   // until one is chosen (and the picker has usually warmed this query already).
@@ -410,7 +414,9 @@ function WizardBody({ open, onOpenChange, onCreated, base, offerTest = false }: 
   };
   const modelName = (id: string) => catalogue.models.find((model) => model.id === id)?.name ?? id;
   const reviewFacts: Fact[] = [
-    ...taskSwitchFacts(state.task, state.parameters, instructionOf(state) ?? null),
+    ...taskSwitchFacts(state.task, state.parameters, instructionOf(state) ?? null, {
+      documentTemplateName: (slug) => documentTemplates.data?.find((template) => template.slug === slug)?.name,
+    }),
     ...(state.task === 'TEXT_GENERATION'
       ? generationFacts(state.parameters, (path) => hasEditablePath(state.task, capabilitiesOf(catalogue.models.find((model) => model.id === state.modelId) as WithCapabilities | undefined), path))
       : []),
@@ -418,7 +424,7 @@ function WizardBody({ open, onOpenChange, onCreated, base, offerTest = false }: 
 
   /** Every answer that belongs to ONE task goes with it (#22 asks first when there is any). */
   function switchTask(task: AgentTask) {
-    patch({ task, modelId: '', fallbacks: [], binding: NO_INSTRUCTION, parameters: {}, inputSchema: null, outputSchema: null, initialPrompt: '', hotwords: '', labels: '' });
+    patch({ task, modelId: '', fallbacks: [], binding: NO_INSTRUCTION, documentTemplateSlug: null, parameters: {}, inputSchema: null, outputSchema: null, initialPrompt: '', hotwords: '', labels: '' });
   }
 
   function goTo(next: Step) {
@@ -463,6 +469,13 @@ function WizardBody({ open, onOpenChange, onCreated, base, offerTest = false }: 
       }
       throw error;
     }
+  }
+
+  // TASK-1157 AC-4 — a save that swaps stored fragments for another source is asked first.
+  const replacedFragments = base ? fragmentsReplacedBy(stateFromAgent(base).binding, state.binding) : 0;
+  function requestSubmit(andPublish: boolean, andTest = false) {
+    if (replacedFragments > 0) setPendingSubmit({ andPublish, andTest });
+    else void submit(andPublish, andTest);
   }
 
   async function submit(andPublish: boolean, andTest = false) {
@@ -569,16 +582,16 @@ function WizardBody({ open, onOpenChange, onCreated, base, offerTest = false }: 
               </div>
             ) : (
               <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" disabled={busy} onClick={() => void submit(false)}>
+                <Button type="button" variant="outline" disabled={busy} onClick={() => requestSubmit(false)}>
                   {busy && !publish.isPending ? <Spinner /> : null}
                   {editing ? 'Save draft' : 'Create draft'}
                 </Button>
                 {offerTest ? (
-                  <Button type="button" variant="outline" disabled={busy} onClick={() => void submit(false, true)}>
+                  <Button type="button" variant="outline" disabled={busy} onClick={() => requestSubmit(false, true)}>
                     {editing ? 'Save draft and test' : 'Create draft and test'}
                   </Button>
                 ) : null}
-                <Button type="button" disabled={busy} onClick={() => void submit(true)}>
+                <Button type="button" disabled={busy} onClick={() => requestSubmit(true)}>
                   {publish.isPending ? <Spinner /> : null}
                   {editing ? 'Publish new version' : 'Create & publish'}
                 </Button>
@@ -902,6 +915,21 @@ function WizardBody({ open, onOpenChange, onCreated, base, offerTest = false }: 
           </Alert>
         ) : null}
       </DetailDrawer>
+      <ConfirmDialog
+        open={pendingSubmit !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingSubmit(null);
+        }}
+        title={`Replace ${replacedFragments} fragment${replacedFragments === 1 ? '' : 's'}?`}
+        description="This agent's composable fragments will be replaced by the instruction source you chose in the new version. Published versions are not affected."
+        confirmLabel="Replace fragments"
+        destructive
+        onConfirm={() => {
+          const pending = pendingSubmit;
+          setPendingSubmit(null);
+          if (pending) void submit(pending.andPublish, pending.andTest);
+        }}
+      />
       <ConfirmDialog
         open={pendingTask !== null}
         onOpenChange={(next) => !next && setPendingTask(null)}

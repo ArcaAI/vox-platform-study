@@ -498,6 +498,8 @@ export interface AgentLineageAssignment {
   tenantDefault: boolean;
   departmentCount: number;
   selectorCount: number;
+  /** TASK-1157 — distinct published workflows that run this slug in a step. Optional: an older gateway omits it. */
+  workflowCount?: number;
 }
 
 /** Reference-set provenance — a SYSTEM `sourceTenantId` is the "Platform origin" badge. */

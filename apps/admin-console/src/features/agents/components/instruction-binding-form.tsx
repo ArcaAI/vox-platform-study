@@ -19,6 +19,7 @@
  * picker/catalogue, never a copy of either).
  */
 import { useId, useMemo, useState } from 'react';
+import { Button } from '@arcaai/ui/components/shadcn/button';
 import {
   Field,
   FieldDescription,
@@ -92,8 +93,9 @@ export interface InstructionBindingFormProps {
   hideContextSchema?: boolean;
   /**
    * TASK-1036 W2/W3 — the simple editor: a library prompt is pinned to its approved version when
-   * chosen (changeable, never clearable), and composable fragments are offered only to an agent
-   * that already uses them. The advanced form is the default so existing call sites are unchanged.
+   * chosen (changeable, never clearable). TASK-1157 — composable fragments sit behind "Advanced
+   * options" until the agent has some, then stay offered, so leaving them is never a one-way door.
+   * The advanced form is the default so existing call sites are unchanged.
    */
   simple?: boolean;
 }
@@ -177,6 +179,11 @@ export function instructionFromBinding(value: InstructionBindingValue): Record<s
   return { systemPrompt: value.systemPrompt };
 }
 
+/** TASK-1157 AC-4 — how many stored fragments saving `next` would replace; `0` when it keeps them. */
+export function fragmentsReplacedBy(stored: InstructionBindingValue, next: InstructionBindingValue): number {
+  return stored.mode === 'fragments' && next.mode !== 'fragments' ? stored.fragments.length : 0;
+}
+
 const NO_FINDINGS: readonly AgentFinding[] = [];
 
 export function InstructionBindingForm({ value, onChange, disabled, findings = NO_FINDINGS, inheritedContextSchema, hideContextSchema, simple = false }: InstructionBindingFormProps) {
@@ -194,8 +201,11 @@ export function InstructionBindingForm({ value, onChange, disabled, findings = N
   // TASK-1094 — an inline system prompt that HAD text and was emptied says so inline. A fresh,
   // never-typed prompt stays quiet: the wizard already holds Next until one is written.
   const promptEmpty = value.mode === 'inline' && value.systemPrompt.trim().length === 0;
-  const [promptSeen, setPromptSeen] = useState(!promptEmpty);
-  if (!promptEmpty && !promptSeen) setPromptSeen(true);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const fragmentsInUse = value.mode === 'fragments' || value.fragments.length > 0;
+  const promptHasText = value.mode === 'inline' && !promptEmpty;
+  const [promptSeen, setPromptSeen] = useState(promptHasText);
+  if (promptHasText && !promptSeen) setPromptSeen(true);
 
   // TASK-1036 W3 — the approved version is stamped when a template is CHOSEN (never when a stored
   // agent merely loads it), so a saved `null` is not rewritten behind the author's back. Read from
@@ -219,13 +229,18 @@ export function InstructionBindingForm({ value, onChange, disabled, findings = N
             <RadioGroupItem id={`${idPrefix}-mode-inline`} value="inline" disabled={disabled} />
             <Label htmlFor={`${idPrefix}-mode-inline`}>Inline system prompt</Label>
           </div>
-          {!simple || value.mode === 'fragments' ? (
+          {!simple || fragmentsInUse || advancedOpen ? (
             <div className="flex items-center gap-2">
               <RadioGroupItem id={`${idPrefix}-mode-fragments`} value="fragments" disabled={disabled} />
               <Label htmlFor={`${idPrefix}-mode-fragments`}>Composable fragments (conditional)</Label>
             </div>
           ) : null}
         </RadioGroup>
+        {simple && !fragmentsInUse ? (
+          <Button type="button" variant="link" size="sm" className="self-start px-0 underline" aria-expanded={advancedOpen} onClick={() => setAdvancedOpen(!advancedOpen)}>
+            Advanced options
+          </Button>
+        ) : null}
       </fieldset>
 
       {value.mode === 'template' ? (

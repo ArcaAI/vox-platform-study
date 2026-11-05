@@ -116,4 +116,19 @@ describe('InstructionBindingForm — empty system prompt', () => {
     rerender(<InstructionBindingForm value={{ ...base, systemPrompt: '  ' } as never} onChange={vi.fn()} hideContextSchema />);
     expect(await screen.findByText('Enter a system prompt.')).toBeTruthy();
   });
+
+  it('TASK-1157 AC-18 stays quiet on a fresh inline prompt reached from the template mode', () => {
+    const base = {
+      promptTemplateId: null,
+      promptVersionNumber: null,
+      systemPrompt: '',
+      fragments: [],
+      variables: {},
+      contextSchemaId: null,
+      contextSchemaVersionNumber: null,
+    };
+    const { rerender } = renderWithProviders(<InstructionBindingForm value={{ ...base, mode: 'template' } as never} onChange={vi.fn()} hideContextSchema />);
+    rerender(<InstructionBindingForm value={{ ...base, mode: 'inline' } as never} onChange={vi.fn()} hideContextSchema />);
+    expect(screen.queryByText('Enter a system prompt.')).toBeNull();
+  });
 });

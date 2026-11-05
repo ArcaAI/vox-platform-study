@@ -444,3 +444,99 @@ describe('the two pre-947 forms are untouched', () => {
     expect(findings).not.toContainEqual(expect.objectContaining({ code: 'TEMPLATE_NOT_FOUND', path: 'instruction.fragments[0].promptTemplateId' }));
   });
 });
+
+/** TASK-1157 AC-9 — an agent cannot publish with a document template it cannot serve. */
+describe('TASK-1157 the agent document template at validate and publish', () => {
+  const resolveForGeneration = vi.fn();
+  const serviceWithTemplates = () =>
+    new AgentService(
+      mockAgentRepository as never,
+      mockFallbackRepository as never,
+      mockAiModelRepository as never,
+      mockEventEmitter as never,
+      mockClsService as never,
+      mockDatabaseService as never,
+      undefined as never,
+      mockProviderConnections as never,
+      mockPromptTemplateRepository as never,
+      mockPromptVersionRepository as never,
+      ...(Array.from({ length: 11 }, () => undefined) as never[]),
+      { resolveForGeneration } as never,
+    );
+  const instruction = { systemPrompt: 'Write a note.', documentTemplate: { slug: 'derm_note' } };
+  const validate = async () => {
+    mockAgentRepository.findByIdVisible.mockResolvedValue(agent(instruction));
+    const validated = await serviceWithTemplates().validate('agent-1');
+    return validated.validationReport as unknown as { blocking: boolean; findings: Array<{ code: string; path: string; severity: string }> };
+  };
+
+  it('blocks a template that resolves to the platform shape', async () => {
+    resolveForGeneration.mockResolvedValue({ templateId: null, slug: 'soap-note' });
+    const report = await validate();
+    expect(report.blocking).toBe(true);
+    expect(report.findings).toContainEqual(
+      expect.objectContaining({ code: 'DOCUMENT_TEMPLATE_UNAVAILABLE', path: 'instruction.documentTemplate', severity: 'ERROR' }),
+    );
+    expect(resolveForGeneration).toHaveBeenCalledWith(TENANT, 'derm_note');
+  });
+
+  it('accepts a template that resolves to itself', async () => {
+    resolveForGeneration.mockResolvedValue({ templateId: 'tpl-1', slug: 'derm_note' });
+    const report = await validate();
+    expect(report.findings.filter((finding) => finding.code === 'DOCUMENT_TEMPLATE_UNAVAILABLE')).toEqual([]);
+  });
+
+  it('only warns in SYSTEM: a reference agent runs in tenants, where its template is cloned', async () => {
+    resolveForGeneration.mockResolvedValue({ templateId: null, slug: 'soap-note' });
+    mockAgentRepository.findByIdVisible.mockResolvedValue(agent(instruction, { tenantId: SYSTEM_TENANT_ID }));
+    clsStore.tenantId = SYSTEM_TENANT_ID;
+    const validated = await serviceWithTemplates().validate('agent-1');
+    const report = validated.validationReport as unknown as { blocking: boolean; findings: Array<{ code: string; severity: string }> };
+    expect(report.blocking).toBe(false);
+    expect(report.findings).toContainEqual(expect.objectContaining({ code: 'DOCUMENT_TEMPLATE_UNAVAILABLE', severity: 'WARNING' }));
+  });
+
+  it('never blocks the draft test bench, which does not apply the layout', async () => {
+    resolveForGeneration.mockReset();
+    mockAgentRepository.findByIdVisible.mockResolvedValue(agent(instruction));
+    const collect = (serviceWithTemplates() as unknown as { collectFindings: (entity: unknown, phase: string) => Promise<{ report: { findings: unknown[] } }> }).collectFindings;
+    const service = serviceWithTemplates();
+    const { report } = await collect.call(service, agent(instruction), 'draft');
+    expect(report.findings).toEqual([]);
+    expect(resolveForGeneration).not.toHaveBeenCalled();
+  });
+
+  it('asks nothing of an agent that names no template', async () => {
+    resolveForGeneration.mockReset();
+    mockAgentRepository.findByIdVisible.mockResolvedValue(agent({ systemPrompt: 'Write a note.' }));
+    await serviceWithTemplates().validate('agent-1');
+    expect(resolveForGeneration).not.toHaveBeenCalled();
+  });
+});
+
+/** TASK-1157 AC-14 — a condition on a missing field drops its fragment, so publish says so. */
+describe('TASK-1157 unguarded fragment conditions', () => {
+  const conditionFindings = async (when: string) => {
+    const findings = await validateFindings({
+      fragments: [
+        { key: 'base', systemPrompt: 'Write a note.' },
+        { key: 'extra', systemPrompt: 'Add a title.', when },
+      ],
+    });
+    return findings.filter((finding) => finding.code === 'PROMPT_FRAGMENT_CONDITION_UNGUARDED');
+  };
+
+  it('WARNS, naming the fragment and the guarded form', async () => {
+    expect(await conditionFindings('context.visitType == "new-visit"')).toEqual([
+      expect.objectContaining({
+        severity: 'WARNING',
+        path: 'instruction.fragments[1].when',
+        message: expect.stringMatching(/`extra`.*has\(context\.visitType\)/),
+      }),
+    ]);
+  });
+
+  it('stays quiet for a guarded read', async () => {
+    expect(await conditionFindings("has(context.visit_type) && context.visit_type == 'revisit'")).toEqual([]);
+  });
+});

@@ -56,6 +56,10 @@ function assignmentConsequences(assignment: AssignmentSummary | undefined, verb:
   if (selectors > 0) {
     rows.push(`${selectors} of those assignments are narrowed by tag selectors and are carried unchanged.`);
   }
+  const workflows = assignment?.workflowCount ?? 0;
+  if (workflows > 0) {
+    rows.push(`${workflows} published workflow${workflows === 1 ? ' runs' : 's run'} this agent on the version they pin, and that does not change.`);
+  }
   if (rows.length === 0) {
     rows.push('Nothing is assigned to this slug today, so no traffic changes either way.');
   }

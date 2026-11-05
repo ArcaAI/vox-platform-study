@@ -160,6 +160,32 @@ describe('agent publish — authoring-time screening (OD-4)', () => {
     expect(findings).toContainEqual(expect.objectContaining({ check: 'medical_scope', regions: ['ab12'] }));
   });
 
+  it('TASK-1157 AC-16 keeps region hashes out of the words an admin reads, and in the structured finding', async () => {
+    registry.screenAndRegister.mockResolvedValue({
+      passed: false,
+      policyVersion: 'pv-1',
+      digests: ['d'],
+      findings: [
+        {
+          code: 'PROMPT_SCREENING_UNSAFE',
+          pieceKind: 'TEMPLATE_BODY',
+          pieceKey: 'body',
+          digest: 'd'.repeat(64),
+          reason: 'off medical scope (check: medical_scope; regions: ab12, cd34)',
+          check: 'medical_scope',
+          regions: ['ab12', 'cd34'],
+        },
+      ],
+    });
+    mockAgentRepository.findByIdVisible.mockResolvedValue(agent({ systemPrompt: 'Write a note.' }));
+    const validated = await makeService().validate('agent-1');
+    const [finding] = (validated.validationReport as unknown as { findings: Array<{ message: string; regions: string[] }> }).findings.filter(
+      (entry) => entry.regions,
+    );
+    expect(finding?.message).toBe('The instruction was refused by guardrail screening: off medical scope (check: medical_scope).');
+    expect(finding?.regions).toEqual(['ab12', 'cd34']);
+  });
+
   it('screens the POINTER-rendered pieces under the agent tenant', async () => {
     registry.screenAndRegister.mockResolvedValue({ passed: true, policyVersion: 'pv-1', digests: [], findings: [] });
     mockAgentRepository.findByIdVisible.mockResolvedValue(agent({ systemPrompt: 'Vitals: {{context.formatted_vitals}}' }));
