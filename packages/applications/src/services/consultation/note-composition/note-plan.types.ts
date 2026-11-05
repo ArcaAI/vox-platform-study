@@ -400,6 +400,8 @@ export type NoteReduction = z.infer<typeof noteReductionSchema>;
 export type NoteBudget = z.infer<typeof noteBudgetSchema>;
 export type NoteParallel = z.infer<typeof noteParallelSchema>;
 export type NoteEncounterSource = z.infer<typeof noteEncounterSourceSchema>;
+/** One encounter behind a plan as a log line names it: ids and counts only, never transcript text. */
+export type NoteEncounterLogEntry = Pick<NoteEncounterSource, 'seq' | 'segmentCount' | 'rendered'>;
 export type NoteBlock = z.infer<typeof noteBlockSchema>;
 export type NoteBlockItem = z.infer<typeof noteBlockItemSchema>;
 export type NoteHeading = z.infer<typeof noteHeadingSchema>;

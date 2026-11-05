@@ -10943,6 +10943,7 @@ return 0`;
         mode: summary.notePlanRef.mode,
         strategy: summary.strategy,
         callCount: summary.callCount,
+        encounters: summary.encounters,
       });
     } catch (error) {
       const code = refusalCode(error);
