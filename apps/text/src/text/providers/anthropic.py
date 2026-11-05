@@ -15,7 +15,7 @@ from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any
 
 import structlog
-from anthropic import AsyncAnthropic
+from anthropic import AsyncAnthropic, BadRequestError
 
 from text.core.connection import resolve_connection
 from text.core.defaults import (
@@ -29,11 +29,17 @@ from text.core.exceptions import (
 )
 from text.core.reasoning import (
     REASON_EFFORT_NOT_EXPRESSIBLE,
+    REASON_OFF_NOT_EXPRESSIBLE,
     ReasoningSupport,
     posture_to_render,
     record_unenforceable,
 )
 from text.core.runtime_defaults import PROVIDER_TIMEOUT_FLOOR_S
+from text.core.structured_output import (
+    bare_schema,
+    constrainable_schema,
+    record_unconstrained,
+)
 from text.core.telemetry import get_tracer
 from text.models.provider import ProviderInfo
 from text.models.requests import GenerateRequest, ProviderOverride
@@ -72,6 +78,19 @@ _ANTHROPIC_STOP: dict[str, str] = {
     "refusal": "content_filter",
 }
 
+# TASK-1156 — the fallback tool for a schema `output_config.format` cannot take. The name is fixed
+# because a template title is not a legal tool name. `auto` is the only choice that works on every
+# model, and it does not promise a call, so the system prompt asks for one.
+_STRUCTURED_TOOL_NAME = "structured_output"
+_STRUCTURED_TOOL_INSTRUCTION = (
+    f"Give your whole answer by calling the {_STRUCTURED_TOOL_NAME} tool exactly once."
+)
+
+# TASK-1156 — how the 400 for `thinking: {"type": "disabled"}` names itself, and the lowest setting
+# it offers instead on the one model that has one.
+_DISABLED_THINKING_REFUSED = "thinking.type.disabled"
+_BETWEEN_TOOLS_OFFERED = "thinking.type.between_tools"
+
 
 def _get_tracer() -> Tracer:
     return get_tracer(__name__)
@@ -90,9 +109,13 @@ class AnthropicProvider:
     # COUNT rather than an effort rung, so a named effort is recorded rather than
     # translated into a number nobody chose.
     #
-    # Anthropic is also the one engine where "on" cannot be silence: extended
-    # thinking is opt-IN, so an absent `thinking` block means OFF, not "engine
-    # decides".
+    # "On" cannot be silence here: on the older models an absent `thinking` block
+    # means OFF. On Opus 5 and later it means adaptive, so neither silence nor
+    # `disabled` means the same thing everywhere.
+    #
+    # TASK-1156 — OFF is still sent as `disabled`, and honoured wherever the model
+    # takes it. A model that refuses it says so in a 400 and is retried once by
+    # `_create`, without a list of model names here.
     reasoning_support = ReasoningSupport.NATIVE_OFF
     reasoning_parameter = "thinking"
     reasoning_effort_parameter = None
@@ -218,6 +241,7 @@ class AnthropicProvider:
         # `messages.create` has no keyword to carry one.
         record_dropped_penalties(resolved, provider=_PROVIDER_NAME, model=kwargs["model"])
         self._apply_reasoning(kwargs, request)
+        self._apply_output_format(kwargs, request)
         return kwargs
 
     def _apply_reasoning(self, kwargs: dict[str, Any], request: GenerateRequest) -> None:
@@ -237,27 +261,75 @@ class AnthropicProvider:
                 reason=REASON_EFFORT_NOT_EXPRESSIBLE,
             )
 
+    def _apply_output_format(self, kwargs: dict[str, Any], request: GenerateRequest) -> None:
+        """Hold the answer to a ``json_schema`` through ``output_config.format`` when the schema
+        allows it. This is the one constraint that works on every model and on both paths."""
+        schema = bare_schema(request.response_format)
+        if schema is None:
+            return
+        constrained = constrainable_schema(schema)
+        if constrained is None:
+            record_unconstrained(provider=_PROVIDER_NAME, model=kwargs["model"])
+            return
+        kwargs["output_config"] = {"format": {"type": "json_schema", "schema": constrained}}
+
     def _apply_structured_output(self, kwargs: dict[str, Any], request: GenerateRequest) -> bool:
-        """Force a single-tool response for ``json_schema`` requests (the
-        Anthropic-native structured-output path, matching ``bedrock.py``).
-        Returns True when tool-forcing was applied so the caller extracts the
-        tool ``input`` instead of a text block."""
-        rf = request.response_format
-        if rf is None or rf.type != "json_schema" or not rf.json_schema:
+        """Offer one tool for a schema ``output_config.format`` could not take, on ``generate`` only:
+        a stream reads text deltas, so a tool answer there would arrive empty. Returns True when the
+        tool was added, so the caller extracts its ``input`` instead of a text block."""
+        schema = bare_schema(request.response_format)
+        if schema is None or "output_config" in kwargs:
             return False
-        name = rf.json_schema.get("title", "output")
         kwargs["tools"] = [
             {
-                "name": name,
+                "name": _STRUCTURED_TOOL_NAME,
                 "description": "Structured output schema",
-                "input_schema": rf.json_schema,
+                "input_schema": schema,
             }
         ]
-        kwargs["tool_choice"] = {"type": "tool", "name": name}
+        kwargs["tool_choice"] = {"type": "auto", "disable_parallel_tool_use": True}
+        system = kwargs.get("system")
+        kwargs["system"] = (
+            f"{system}\n\n{_STRUCTURED_TOOL_INSTRUCTION}"
+            if system
+            else _STRUCTURED_TOOL_INSTRUCTION
+        )
         return True
 
+    async def _create(self, request: GenerateRequest, kwargs: dict[str, Any]) -> Any:
+        """``messages.create``, retried once when the model refuses ``disabled`` thinking.
+
+        Any other 400 propagates, and so does a second refusal. Should the vendor reword this
+        error, the request fails as it would without the retry.
+        """
+        try:
+            with egress_refusals(_PROVIDER_NAME):
+                return await self._client_for(request).messages.create(**kwargs)
+        except BadRequestError as exc:
+            if (
+                kwargs.get("thinking") != {"type": "disabled"}
+                or _DISABLED_THINKING_REFUSED not in exc.message
+            ):
+                raise
+            between_tools = _BETWEEN_TOOLS_OFFERED in exc.message
+
+        retry = {key: value for key, value in kwargs.items() if key != "thinking"}
+        posture = posture_to_render(request)
+        if between_tools:
+            retry["thinking"] = {"type": "between_tools"}
+        elif posture is not None:
+            # Rule 3 of `core/reasoning.py`: OFF is never approximated onto a low effort.
+            record_unenforceable(
+                provider=_PROVIDER_NAME,
+                model=kwargs["model"],
+                posture=posture,
+                reason=REASON_OFF_NOT_EXPRESSIBLE,
+            )
+        with egress_refusals(_PROVIDER_NAME):
+            return await self._client_for(request).messages.create(**retry)
+
     @staticmethod
-    def _extract(message: Any, tool_forced: bool) -> tuple[str, str]:
+    def _extract(message: Any, tool_offered: bool) -> tuple[str, str]:
         """Return (content, reasoning) from a Messages-API response object."""
         text_parts: list[str] = []
         reasoning_parts: list[str] = []
@@ -270,7 +342,7 @@ class AnthropicProvider:
                 reasoning_parts.append(getattr(block, "thinking", "") or "")
             elif btype == "tool_use" and tool_input is None:
                 tool_input = getattr(block, "input", None)
-        if tool_forced and tool_input is not None:
+        if tool_offered and tool_input is not None:
             return json.dumps(tool_input), "".join(reasoning_parts)
         return "".join(text_parts), "".join(reasoning_parts)
 
@@ -329,14 +401,13 @@ class AnthropicProvider:
             },
         ) as span:
             kwargs = self._build_create_kwargs(request)
-            tool_forced = self._apply_structured_output(kwargs, request)
+            tool_offered = self._apply_structured_output(kwargs, request)
 
             start = time.monotonic()
-            with egress_refusals(_PROVIDER_NAME):
-                message = await self._client_for(request).messages.create(**kwargs)
+            message = await self._create(request, kwargs)
             total_ms = int((time.monotonic() - start) * 1000)
 
-            content, reasoning = self._extract(message, tool_forced)
+            content, reasoning = self._extract(message, tool_offered)
             usage_obj = getattr(message, "usage", None)
             input_tokens = getattr(usage_obj, "input_tokens", 0) or 0
             output_tokens = getattr(usage_obj, "output_tokens", 0) or 0
@@ -385,8 +456,7 @@ class AnthropicProvider:
             # would otherwise overwrite it with a cache-less object.
             stream_usage: dict[str, Any] | None = None
 
-            with egress_refusals(_PROVIDER_NAME):
-                stream = await self._client_for(request).messages.create(**kwargs)
+            stream = await self._create(request, kwargs)
             async for event in stream:
                 etype = getattr(event, "type", None)
                 if etype == "message_start":
