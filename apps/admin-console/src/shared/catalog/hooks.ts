@@ -119,7 +119,7 @@ export function useRoleCatalog() {
 // ---------------------------------------------------------------------------
 
 export type CatalogueProviderGroup = 'byo' | 'hope';
-export type CatalogueProviderClass = 'cloud-byo' | 'cloud-platform' | 'engine-served' | 'platform-self-host';
+export type CatalogueProviderClass = 'cloud-byo' | 'cloud-platform' | 'engine-served' | 'platform-self-host' | 'tenant-self-host';
 export type CatalogueModelReadiness = 'ready' | 'loadable' | 'engine_down' | 'weights_missing' | 'credential_missing' | 'unknown';
 
 /**
@@ -227,10 +227,13 @@ export interface ModelCatalogueParams {
   [key: string]: string | number | boolean | undefined | null;
 }
 
+/** The prefix of every catalogue read, for whoever changes what it would answer. */
+export const MODEL_CATALOGUE_QUERY_KEY = ['catalog', 'model-catalogue'] as const;
+
 /** The tenant catalogue (BYO first, then the single "Hope provider" entry) for a provider>model picker. Read-only — writes stay on `/ai-providers`. */
 export function useModelCatalogue(params?: ModelCatalogueParams) {
   return useQuery({
-    queryKey: ['catalog', 'model-catalogue', params ?? {}],
+    queryKey: [...MODEL_CATALOGUE_QUERY_KEY, params ?? {}],
     queryFn: () => getJson<ModelCatalogue>('admin/ai-models/catalogue', params),
     staleTime: CATALOG_STALE_MS,
     retry: false,

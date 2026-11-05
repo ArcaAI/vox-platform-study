@@ -16,6 +16,7 @@ import { useRegistryPaginated } from '../api/hooks';
 import type { RegistryModelRow } from '../api/types';
 import { LifecycleBadge } from './lifecycle-badge';
 import { humanizeEnum } from './model-meta';
+import { TenantModelsPanel } from './tenant-models-panel';
 
 const SEARCH_FIELDS = ['name', 'slug'];
 const DEFAULT_SORT: SortRule[] = [{ id: 'name', desc: false }];
@@ -118,6 +119,7 @@ export function ReadOnlyRegistryScreen() {
     <ScreenTemplate
       contentMode="fill"
       header={<PageHeader title="AI Model Registry" meta={data ? <span>{formatNumber(total ?? 0)} models in the platform catalogue</span> : null} />}
+      statusBanner={<TenantModelsPanel />}
       footer={
         <StatusFooter
           start={<span>{isFetching && !isLoading ? 'Refreshing' : 'Up to date'}</span>}

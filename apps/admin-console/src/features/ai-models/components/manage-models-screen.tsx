@@ -30,6 +30,7 @@ import { DiscoveryDrawer } from './discovery-drawer';
 import { DownloadJobsDrawer } from './download-jobs-drawer';
 import { LIFECYCLE_META, LifecycleCell } from './lifecycle-badge';
 import { ModelEditSheet } from './model-edit-sheet';
+import { TenantModelsPanel } from './tenant-models-panel';
 import {
   AVAILABILITY_OPTIONS,
   DEPLOYMENT_KIND_LABELS,
@@ -447,6 +448,7 @@ export function ManageModelsScreen() {
             }
           />
         }
+        statusBanner={<TenantModelsPanel />}
         footer={
           <StatusFooter
             start={<span>{isFetching && !isLoading ? 'Refreshing' : 'Up to date'}</span>}

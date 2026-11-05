@@ -1,6 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { MODEL_CATALOGUE_QUERY_KEY } from '@/shared/catalog/hooks';
 import {
   activateRoutingPolicy,
   createRoutingPolicy,
@@ -132,6 +133,7 @@ export function useDeclareConnectionModels() {
     onSuccess: (_data, variables) => {
       void queryClient.invalidateQueries({ queryKey: providerConnectionKeys.row(variables.service, variables.slug, variables.tenantId) });
       void queryClient.invalidateQueries({ queryKey: providerConnectionKeys.service(variables.service, variables.tenantId) });
+      void queryClient.invalidateQueries({ queryKey: MODEL_CATALOGUE_QUERY_KEY });
     },
   });
 }
