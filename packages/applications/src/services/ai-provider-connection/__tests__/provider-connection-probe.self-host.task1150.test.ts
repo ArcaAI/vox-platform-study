@@ -133,43 +133,20 @@ describe('/models', () => {
   });
 });
 
-describe('best-effort extras', () => {
-  it('LM Studio: max_context_length from /api/v0/models, at the root', async () => {
+describe('OpenAI-wire only', () => {
+  it('never sends an engine-native path (/api/show, /api/v0/models) to a tenant server, even when it would answer', async () => {
     route({
-      '/v1/models': answer(200, { data: [{ id: 'llama-3' }, { id: 'nomic' }] }),
-      '/api/v0/models': answer(200, { data: [{ id: 'llama-3', max_context_length: 8192, type: 'llm' }, { id: 'nomic', type: 'embeddings' }, { id: 'unlisted', max_context_length: 1 }] }),
+      '/v1/models': answer(200, { data: [{ id: 'llama-3' }] }),
+      '/api/v0/models': answer(200, { data: [{ id: 'llama-3', max_context_length: 8192, type: 'llm' }] }),
+      '/api/show': answer(200, { capabilities: ['completion'], model_info: { 'gemma3.context_length': 32768 } }),
     });
     const res = await makeProbe().probe.test('llm', 'hospital-gpu', TENANT, { provider: ID, apiKey: 'k', baseUrl: BASE });
-    expect(res.discoveredCapabilities).toEqual({
-      'llama-3': { contextLength: 8192, engineCapabilities: ['llm'] },
-      nomic: { engineCapabilities: ['embeddings'] },
-    });
-    expect(urls()).not.toContain('https://inference.hospital.example.com/api/show');
-  });
-
-  it('Ollama: POST /api/show per id, reading capabilities and context', async () => {
-    route({
-      '/v1/models': answer(200, { data: [{ id: 'gemma3' }] }),
-      '/api/show': answer(200, { capabilities: ['completion', 'tools'], model_info: { 'gemma3.context_length': 32768, 'gemma3.block_count': 3 } }),
-    });
-    const res = await makeProbe().probe.test('llm', 'hospital-gpu', TENANT, { provider: ID, apiKey: 'k', baseUrl: BASE });
-    expect(res.discoveredCapabilities).toEqual({ gemma3: { contextLength: 32768, engineCapabilities: ['completion', 'tools'] } });
-    const show = pinned.mock.calls.find(([target]) => target.pathname === '/api/show')!;
-    expect(show[1].method).toBe('POST');
-    expect(show[1].body).toBe(JSON.stringify({ model: 'gemma3' }));
-    expect(show[1].headers).toMatchObject({ Authorization: 'Bearer k', 'Content-Type': 'application/json' });
-    expect(show[2]).toEqual(['203.0.113.30']);
-  });
-
-  it('stops asking after the first model /api/show does not answer for', async () => {
-    route({ '/v1/models': answer(200, { data: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] }) });
-    const res = await makeProbe().probe.test('llm', 'hospital-gpu', TENANT, { provider: ID, apiKey: 'k', baseUrl: BASE });
-    expect(res.discoveredModels).toEqual(['a', 'b', 'c']);
+    expect(res).toMatchObject({ ok: true, discoveredModels: ['llama-3'] });
     expect(res.discoveredCapabilities).toBeUndefined();
-    expect(urls().filter((u) => u.endsWith('/api/show'))).toHaveLength(1);
+    expect(urls()).toEqual(['https://inference.hospital.example.com/v1/models']);
   });
 
-  it('a failing extra never fails the probe', async () => {
+  it('an endpoint that answers only /models is a plain success', async () => {
     pinned.mockImplementation(async (target: URL) => {
       if (target.pathname === '/v1/models') return answer(200, { data: [{ id: 'a' }] });
       throw new Error('boom');
@@ -179,7 +156,7 @@ describe('best-effort extras', () => {
   });
 
   it('never calls an inference route, on any answer', async () => {
-    route({ '/v1/models': answer(200, { data: [{ id: 'a' }] }), '/api/show': answer(200, {}) });
+    route({ '/v1/models': answer(200, { data: [{ id: 'a' }] }) });
     for (const service of ['llm', 'stt', 'tts'] as const) {
       await makeProbe().probe.test(service, 'hospital-gpu', TENANT, { provider: ID, apiKey: 'k', baseUrl: BASE });
     }

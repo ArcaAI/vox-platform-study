@@ -4,7 +4,7 @@
     "private": true,
     "scripts": {
         "build": "next build",
-        "dev": "next dev -p 5176",
+        "dev": "next dev -p ${ADMIN_PORT:-5176}",
         "start": "next start -p 3000",
         "clean": "rimraf .next tsconfig.tsbuildinfo",
         "lint": "eslint src --max-warnings 0",

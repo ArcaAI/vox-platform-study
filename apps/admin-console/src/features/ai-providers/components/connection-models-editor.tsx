@@ -44,7 +44,7 @@ const STRUCTURED_OUTPUT_OPTIONS: readonly { value: StructuredOutput; label: stri
 /**
  * A row being edited. `slug` is present only on a row the server already named. The capability
  * fields (TASK-1150 C-3) are held as the admin types them — text for the two that are parsed — and
- * are only SENT for a custom endpoint, so a cloud connection's request body is unchanged.
+ * are SENT for a custom endpoint, and for a cloud text model (its context size and the fields it already holds); other cloud rows' request bodies are unchanged.
  */
 interface DraftModel extends DeclaredConnectionModel {
   slug?: string;
@@ -172,7 +172,7 @@ export function ConnectionModelsEditor({
   const defaultTaskType = taskTypes[0]?.value ?? '';
   const dirty = draft !== null;
   const incomplete = rows.some((row) => !row.wireModelId.trim() || !row.name.trim() || !row.taskType);
-  const badContext = selfHost && service === 'llm' && rows.some((row) => parseContext(row.contextText) === null);
+  const badContext = service === 'llm' && rows.some((row) => parseContext(row.contextText) === null);
   const overLimit = rows.length - MAX_DECLARED_MODELS;
   const discoveredSet = new Set(discoveredModels ?? []);
   const showProvenance = selfHost && discoveredSet.size > 0;
@@ -215,7 +215,8 @@ export function ConnectionModelsEditor({
             wireModelId: row.wireModelId.trim(),
             name: row.name.trim(),
             taskType: row.taskType,
-            ...(selfHost ? { capabilities: capabilitiesOf(row, service) } : {}),
+            // A cloud text model sends its context size too: the note-plan fallback check needs it. Other cloud rows send nothing.
+            ...(selfHost || service === 'llm' ? { capabilities: capabilitiesOf(row, service) } : {}),
             ...(row.slug ? { slug: row.slug } : {}),
           })),
         },
@@ -259,7 +260,7 @@ export function ConnectionModelsEditor({
 
       {rows.map((row, index) => {
         const patch = (change: Partial<DraftModel>) => edit(rows.map((r, i) => (i === index ? { ...r, ...change } : r)));
-        const contextInvalid = selfHost && service === 'llm' && parseContext(row.contextText) === null;
+        const contextInvalid = service === 'llm' && parseContext(row.contextText) === null;
         return (
         <div key={row.rowKey} role="group" aria-label={`Model ${row.wireModelId || 'new'}`} className="flex flex-col gap-2">
         <div className="grid grid-cols-1 items-end gap-2 sm:grid-cols-[1fr_1fr_auto]">
@@ -320,6 +321,22 @@ export function ConnectionModelsEditor({
             </Button>
           </div>
         </div>
+        {!selfHost && service === 'llm' ? (
+          <div className="flex flex-col gap-1 sm:max-w-xs">
+            <Label htmlFor={`${uid}-ctx-${index}`} className="text-muted-foreground text-xs">
+              Context size
+            </Label>
+            <Input
+              id={`${uid}-ctx-${index}`}
+              inputMode="numeric"
+              value={row.contextText}
+              onChange={(event) => patch({ contextText: event.target.value })}
+              placeholder="tokens, e.g. 128000"
+              aria-invalid={contextInvalid ? true : undefined}
+              className="h-8 text-xs"
+            />
+          </div>
+        ) : null}
         {selfHost ? (
           <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <div className="flex items-center gap-2 self-end pb-1">
