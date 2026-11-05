@@ -230,7 +230,14 @@ describe('EndpointFormDialog — saving (AC-36)', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'No key' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save endpoint' }));
 
-    fireEvent.click(await screen.findByRole('checkbox', { name: /no pseudonymization/i }));
+    const acknowledgement = await screen.findByRole('checkbox', { name: /no pseudonymization/i });
+    // Beside the buttons and the refusal: in a long dialog the URL field is scrolled out of view.
+    expect(acknowledgement.compareDocumentPosition(screen.getByRole('button', { name: 'Retry unsaved' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: /Text generation/i }).compareDocumentPosition(acknowledgement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const refused = calls.filter((call) => call.method === 'PUT').length;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry unsaved' }));
+    expect(calls.filter((call) => call.method === 'PUT')).toHaveLength(refused);
+    fireEvent.click(acknowledgement);
     fireEvent.click(screen.getByRole('button', { name: 'Retry unsaved' }));
 
     await waitFor(() => expect(JSON.stringify(calls)).toContain('"acknowledgedCloudVendorHost":"openrouter.ai"'));

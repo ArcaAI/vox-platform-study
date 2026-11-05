@@ -59,7 +59,7 @@ function describeFailure(error: unknown): { message: string; urlRelated: boolean
       urlRelated: false,
     };
   }
-  return { message, vendorHost: code === 'CONNECTION_CLOUD_VENDOR_HOST', urlRelated: (code !== undefined && URL_REFUSAL_CODES.includes(code)) || URL_REFUSAL_WORDS.test(message) };
+  return { message, vendorHost: code === 'CONNECTION_CLOUD_VENDOR_HOST' || /\bcloud vendor\b/i.test(message), urlRelated: (code !== undefined && URL_REFUSAL_CODES.includes(code)) || URL_REFUSAL_WORDS.test(message) };
 }
 
 /**
@@ -189,6 +189,10 @@ export function EndpointFormDialog({
     const refusal = validate();
     if (refusal) {
       setFormError(refusal);
+      return;
+    }
+    if (vendorRefused && !vendorAcknowledged) {
+      setFormError('Tick the acknowledgement above the buttons to save this cloud vendor as a self-hosted endpoint.');
       return;
     }
     const connectionSlug = (editing?.slug ?? slug).trim();
@@ -357,14 +361,6 @@ export function EndpointFormDialog({
                 {SELF_HOST_SERVICE_LABEL[urlError[0]]}: {urlError[1].message}
               </p>
             ) : null}
-            {vendorRefused ? (
-              <span className="flex items-start gap-2">
-                <Checkbox id={`${uid}-vendor-ack`} checked={vendorAcknowledged} onCheckedChange={(checked) => setVendorAcknowledged(checked === true)} />
-                <Label htmlFor={`${uid}-vendor-ack`} className="text-xs font-normal">
-                  I understand this is a cloud vendor and it will receive patient data with no pseudonymization.
-                </Label>
-              </span>
-            ) : null}
           </div>
 
           <fieldset className="flex flex-col gap-2">
@@ -444,6 +440,15 @@ export function EndpointFormDialog({
                 );
               })}
             </div>
+          ) : null}
+
+          {vendorRefused ? (
+            <span className="flex items-start gap-2">
+              <Checkbox id={`${uid}-vendor-ack`} checked={vendorAcknowledged} onCheckedChange={(checked) => setVendorAcknowledged(checked === true)} />
+              <Label htmlFor={`${uid}-vendor-ack`} className="text-xs font-normal">
+                I understand this is a cloud vendor and it will receive patient data with no pseudonymization.
+              </Label>
+            </span>
           ) : null}
 
           {probeText ? (
