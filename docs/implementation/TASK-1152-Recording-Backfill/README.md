@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | In Progress (sample consultation backfilled and playing on dev; the tenants are not yet written) |
+| **Status** | Review (applied to all tenants on dev; one wrongly attached session awaits the owner's decision) |
 | **Type / tier** | feature / **Major** |
 | **Risk flags** | PHI, tenancy, data migration on a live environment |
 | **Branch** | `dev-2.3` |
@@ -211,7 +211,7 @@ No migration, route, env var or generated artifact changed.
 
 ### Rollout state
 
-Steps 1 to 3 are done, and step 4 waits for the owner's go. The dry run was Job `hope-recording-backfill-dry-1`, image `api@sha256:0833b95d…`, exit 0, 21 s, 2026-11-05 02:57 UTC.
+Steps 1 to 6 are done, all tenants on the owner's go of 2026-11-05. The first dry run was Job `hope-recording-backfill-dry-1`, image `api@sha256:0833b95d…`, exit 0, 21 s, 2026-11-05 02:57 UTC.
 
 | Bucket | Folders | Pending sessions | Consultations | Audio | WAV size | Already registered | No consultation | No audio | Job with no audio | Raw chosen, sides differ |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -249,6 +249,45 @@ Reading the numbers:
 
 Not checked: nobody listened to it, because the audio is PHI and was checked by its timing and headers only. The browser pane was in the background (`document.hidden` true). The slider's `aria-valuetext` changes on a seek and not during playback; it is not recording-specific and was not investigated. AC-11 still needs a sample from each tenant, and an ear on one of ArcaAI's 5 `sideMismatch` sessions (OD-5).
 
+**Steps 4 to 6: all tenants (2026-11-05, 03:58–04:04 UTC).** Run one tenant at a time, each report read before the next.
+
+| Job | Tenant | Sessions registered | Consultations written | Failed |
+|---|---|---|---|---|
+| `hope-recording-backfill-sample-1` | ArcaAI UAT, sample | 2 | 1 | 0 |
+| `hope-recording-backfill-uat-1` | ArcaAI UAT | 86 | 60 | 0 |
+| `hope-recording-backfill-arcaai-1` | ArcaAI | 186 | 103 | 0 |
+| `hope-recording-backfill-bcmch-1` | BCMCH pilot | 41 | 29 | 0 |
+| **Total** | | **315** | **193** | **0** |
+
+Checks afterwards:
+
+| Check | Result |
+|---|---|
+| `hope-recording-backfill-dry-2`, all tenants | 0 pending, 0 failed: arcaai 186 already registered, UAT 89, BCMCH 41 |
+| Rows | 320 `AudioRecording` (5 + 315), 193 `recording_backfill` versions, 627 `Media` rows |
+| Across all 194 manifests | 0 gaps or overlaps, 0 totals that disagree, 0 zero-length parts |
+| Duplicates | 0 sessions with two rows, 0 `Media` rows sharing a URI |
+| Cursor | 0 consultations with `recordingCursorMs` below `totalMs` |
+
+Samples through the console's own session, with the working tenant set each time:
+
+| Tenant | Consultation | `GET /recording` | Parts, all signed and end to end | Player |
+|---|---|---|---|---|
+| ArcaAI UAT | `01a1a58e-…` | 200 | 2, 1:59 | Played, sought, moved between parts (above) |
+| ArcaAI UAT | `01a1a248-…` | 200 | 4, 1:59 | Link 206 `RIFF` |
+| ArcaAI | `01a17750-…` | 200 | 8, 0:14 | Played through four of the parts in order, clock 0:00 → 0:04 |
+| ArcaAI, raw primary | `01a152ea-…` | 200 | 3, 6:28 | Link 206 |
+| BCMCH | `01a18674-…` | 200 | 8, 4:03 | Not played |
+| BCMCH, the longest session | `01a18c6c-…` | 200 | 1, 70:35 | Played muted: duration 4235.6 s, seek to 50:00 in 595 ms, kept playing |
+
+The 23 console 404 errors in that pass are the previous consultation's requests under the new working tenant: 404 is the expected cross-tenant answer. No recording request failed on its own tenant.
+
+**A wrongly attached session (needs a decision).** Session `01a066e5-44cb-7ac3-9987-a8e140612011`, 3:37 of audio recorded 2026-09-03, is now the one part of `90000000-0000-0000-0001-000000000002` in ArcaAI. That row was re-seeded on 2026-10-18 under the same fixed id and has no segments, so the audio belongs to the earlier incarnation of that id. It is the only session registered through the `metadata.json` fallback, and the only audio recorded before its consultation row existed. The fallback's check, that the consultation exists in the same tenant, cannot tell these apart. It stays in the same tenant and nothing else is affected. Left as it is until the owner decides.
+
+**Unverified.** Nobody has listened to any of it, so whether the speech matches the transcript lines is not checked. That includes the 5 raw-primary sessions of OD-5, which went ahead on the owner's go without the check by ear. OD-6 (other environments) is still open: only `hope-v2-dev` was run.
+
+**Side effects.** Each `GET /recording` writes an audit row, so these checks appear under the owner's console account, including on BCMCH consultations. The working tenant in the browser pane is left on ArcaAI UAT.
+
 **Template fix after the push.** The plain config map names in the template do not exist, because the generator adds a hash. The dry run used the live names, and the template now has placeholders for them. Committed locally, not pushed.
 
 ## Change History
@@ -260,3 +299,4 @@ Not checked: nobody listened to it, because the audio is PHI and was checked by 
 | 2026-11-05 | Implementation and local gates finished; uncommitted, awaiting the go to commit and deploy |
 | 2026-11-05 | Pushed and promoted on the owner's go; dry run on dev: 315 sessions across 193 consultations pending. Awaiting the go for step 3 |
 | 2026-11-05 | Sample `01a1a58e-…` backfilled on the owner's go: 200, plays and seeks across its two parts in the console. Awaiting the go for step 4 |
+| 2026-11-05 | Applied to all tenants on the owner's go: 315 sessions, 193 consultations, 0 failures, final dry run 0 pending. One session wrongly attached to a re-seeded consultation, recorded for decision. Status Review |
