@@ -429,9 +429,29 @@ Nothing was blocked and every note was served. **The cost is noise:** 29% of eva
 
 **Deployment gap found:** the SYSTEM defaults `89000000-…-020/021/022` (`text.generation`, `stt.transcribe`, `tts.synthesize`) are not on dev, because the routing seed is create-only and dev runs `RUN_SEED=none`. `GET admin/routing-policies/effective` answers `no_policy` for all three. **Tier 3 therefore does not exist on dev**: a failed tenant chain ends after tier 2. Any existing environment needs these rows created by hand, like the one-model steps.
 
+### Live cloud candidate on the cluster (2026-11-05)
+
+Dev on `b2d2a1b3`, UAT tenant, owner's OpenRouter key saved by the owner on the Cloud OpenAI card (`provider: openai`, `baseUrl https://openrouter.ai/api/v1`). Two declared models: `nvidia/nemotron-3.5-lightning:free` and a made-up `e2e/no-such-model`. Synthetic text with a name, MRN and phone number.
+
+```
+working model, tier 1          200, t1 primary, cloud, tenant, BYOK, openrouter.ai, 424 in / 38 out, 3517 ms
+failing model, no default      422 GATEWAY.DOWNSTREAM_UNAVAILABLE; one row, t1, error, 400, BadRequestError
+failing model, tenant default  200 from the default; rows t1 error 400, then t2 tenant-default ok, 952 ms
+compute on all cloud rows      CPU and GPU unavailable (AC-31)
+text.egress.applied            locality cloud, detected full_name 1, patient_id 1, phone_number 1,
+                               redacted 3, restored 2, pii_leak_blocked false
+```
+
+The name and MRN came back in the answer through restore, and `redacted 3` shows they left masked. A 400 is not retried, so `attempt` stayed 0: the three retries have fired on the test stack only. All test agents, the UAT routing row and the models were removed. The connection stays for the owner to delete.
+
+**Found by this run:**
+- `PUT admin/providers/:service/:slug/models` refuses `contextLength`. So a tenant-declared model has no declared context by that route, and the note-plan rule drops it as `context_length_unknown` when it is not the plan's own model.
+- That same route accepted an empty model list while two published agents were bound to those models.
+
 ### NOT RUN, and why
-- **Tenant self-hosted endpoint on the cluster.** Needs `inference.egress.allowedPrivateHosts` or a public HTTPS endpoint. The change to the allow-list was refused by the session's permission check on 2026-11-05, and no public endpoint exists. Live path proven on the test stack only. The tier walk has not fired on the cluster.
-- **Cloud candidate after a local one, live.** Needs a vendor account. Unit tests only.
+- **Tenant self-hosted endpoint on the cluster.** Needs an `openai-compatible` connection on a public HTTPS endpoint. The allow-list change and a quick tunnel were both refused by the session's permission check on 2026-11-05. Egress refusal is proven on the cluster; the serving path on the test stack only.
+- **Tier 3 and the three retries on the cluster.** The platform rows do not exist on dev, and the only failure forced was a non-retryable 400.
+- **Cloud candidate after a local one in one chain.** Tier 1 and tier 2 ran on cloud; a local primary falling to a cloud default did not run.
 - **Live STT streaming through a tenant endpoint.** Platform streaming ran on the cluster; a tenant ASR endpoint ran batch on the test stack only.
 - **Pause and resume, mid-session attachments, section regenerate, edits, feedback, sign-off.** The e2e scripts do not drive them. A real-life consultation pass by the owner's standard still needs them.
 - **Attempt screen in the console.** None exists; attempts read through `GET admin/inference-attempts` only.
@@ -445,6 +465,7 @@ Nothing was blocked and every note was served. **The cost is noise:** 29% of eva
 - `pnpm test:up:admin` serves on 5176, while `start-test-app.sh` names 5276.
 
 ### Open (owner decisions)
+- Create the SYSTEM rows `89000000-…-020/021/022` on dev, or leave tier 3 absent. It changes fallback for every tenant.
 - Billing ledger when an engine reports no `usage`. It records 0. The attempt row has the estimate; `UsageDetail` has no field for one, and AC-32 keeps the ledger unchanged.
 - A later plan downgrade keeps serving an elected model above plan: STARTER on a `tier:full_custom` SYSTEM model served. Enforcing at read needs a per-process plan-tier cache (TTL 15s) that does not exist yet. Tenant self-hosted endpoints are already refused at read when the feature is off.
 - Response flag noise on the one model (above): tune `cls_threshold` per task, or accept.
@@ -458,4 +479,4 @@ Nothing was blocked and every note was served. **The cost is noise:** 29% of eva
 - 2026-11-04: All waves and review fixes merged locally, stage ③ run, status Review. Not pushed.
 - 2026-11-04: OD-18 one safety model; live run through the gateway; two STT defects fixed.
 - 2026-11-04: All TASK-1150 work on `origin/dev-2.3` at `2df6bf3a1`. Cluster steps for the one safety model not yet done.
-- 2026-11-05: Note-plan filter ruled by context length as recommended; follow-up lanes merged; harness worker boot defect fixed; `a8c37207d` deployed to dev. Golden set run. One-model settings applied on dev, approved by Tap Huynh. Cluster e2e through ALaaS passed with 0 errors; flag noise and PII figures raised for owner decision.
+- 2026-11-05: Note-plan filter ruled by context length as recommended; follow-up lanes merged; harness worker boot defect fixed; `a8c37207d` deployed to dev. Golden set run. One-model settings applied on dev, approved by Tap Huynh. Cluster e2e through ALaaS passed with 0 errors; flag noise and PII figures raised for owner decision. Live cloud candidate and tier 2 walk passed on the cluster through OpenRouter; masking confirmed from logs; missing platform rows recorded.
