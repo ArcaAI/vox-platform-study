@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Review (deployed and verified; awaiting owner closure) |
+| **Status** | Completed |
 | **Type / tier** | bugfix / **Major** |
 | **Risk flags** | PHI, public contract (`ResolvedAsrSpec`, OpenAPI), config tier or cascade |
 | **Branch** | `dev-2.3` |
@@ -200,3 +200,4 @@ In the console at `admin.taphuynh.dev`: the player loads, plays with no console 
 | 2026-11-05 | Ticket opened: root cause, plan and open decisions recorded. Awaiting approval |
 | 2026-11-05 | Plan approved; implementation started |
 | 2026-11-05 | Deployed and verified on dev; status Review |
+| 2026-11-05 | Owner confirmed closure; status Completed |
