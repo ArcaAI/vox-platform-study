@@ -277,7 +277,15 @@ An earlier `applications` run reported 1 file failing to load with no failing te
 | Inspector on `n_summary_new` | Shows the bound template, not Tenant default |
 | Draft label after a blocking validation | `has problems to fix before it can be published` |
 
-**Still NOT RUN:** a real consultation note through a stamped template (needs a model load), API e2e, per-screen axe, light theme, the Studio template note and condition warning in the live console.
+### Real note evidence (2026-11-05, owner approved the model load)
+
+`uat-gen-consultation` was cloned with every template removed from its steps and published. Publish stamped `n_summary_new` with `uat_gen_new_visit` and `n_summary_revisit` with `uat_gen_revisit`, from the agents alone. A synthetic General Medicine new-visit case (TASK-1118 `testdata/GEN.json`, UAT service account) ran on it as consultation `01a1ab26-791a-738a-af38-8ab1d04a0176`.
+
+The note took 42.8 s. It has the template's 10 sections in order, Presenting Complaints to Plan of Care, and no SOAP headings. `GET consultations/:id/document-template` answered `slug: uat_gen_new_visit, resolvedFrom: department, resolvedVia: workflow, enforced: true`. UAT has no tenant default, so the template could only have come from the agent. This proves section structure and provenance. Note content quality was not assessed.
+
+The workflow set needed a non-default sibling row, which cannot change default routing, and it was removed after the run. All UAT test data is soft-deleted (OD-7): 0 live `zz-claude` agents, workflows, templates or assignments; 11 UAT workflows still active. Consultation `01a1ab26-791a…` stays in UAT, STOPPED.
+
+**Still NOT RUN:** API e2e, per-screen axe, light theme, the Studio template note and condition warning in the live console, the live realtime lane with audio.
 
 Follow-up tests added after the merge: `simple-parameters.task1157.test.tsx`, `agent-wizard.task1157.test.tsx` (5 tests, each seen failing against a deliberate break; the AC-4 test covers the publish button only).
 
