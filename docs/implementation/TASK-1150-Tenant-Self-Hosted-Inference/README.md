@@ -472,6 +472,8 @@ The name and MRN came back in the answer through restore, and `redacted 3` shows
 
 **Owner requirement, 2026-11-05: a registered model MUST show in the Model Registry.** A model declared on a tenant's connection did not: `GET admin/ai-models/registry` and `/list` are pinned to the SYSTEM tenant. Fixed in the console, no API change: `TenantModelsPanel` on both registry screens reads the tenant catalogue, the route the agent picker uses, and lists the tenant's own models with connection, type and status. With no tenant in context it renders nothing. A saved model list now refreshes the catalogue, which held its answer for five minutes.
 
+Verified on the deployed console (`c1d76597`, pipeline 1590), platform admin acting on ArcaAI UAT, through the real flow: Test connection listed 418, Derive, search, choose one, Save, then `/ai-models` showed `Your tenant's own models (1)`: `nvidia/nemotron-3.5-lightning:free`, text generation, connection `openai`, Cloud, Usable, above the 38 platform models. The tenant admin's read-only screen renders the same panel; that path has unit tests only.
+
 ### NOT RUN, and why
 - **Tenant self-hosted endpoint on the cluster.** Needs an `openai-compatible` connection on a public HTTPS endpoint. The allow-list change and a quick tunnel were both refused by the session's permission check on 2026-11-05. Egress refusal is proven on the cluster; the serving path on the test stack only.
 - **The three retries on the cluster.** The only failure forced was a non-retryable 400. Tier 3 has fired on the cluster; the retries have fired on the test stack only.
