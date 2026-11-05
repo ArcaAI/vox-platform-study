@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review (deployed to dev at `a8c37207`; owner decides closure) |
+| Status | Review (deployed to dev at `15f80db7`; owner decides closure) |
 | Type | feature |
 | Tier | Major. Risk flags: tenancy, PHI, DB schema, public API, config cascade, infra |
 | Source | https://github.com/ArcaAI/project-hope/issues/100 |
@@ -439,6 +439,15 @@ admin already elected               INSERT 0 0, their row stays
 drift                               -- This is an empty migration.
 ```
 
+**Verified on dev (2026-11-05).** `95bc4690f` shipped inside pipeline 1587 (`15f80db70`, gateway `0.0.0-dev-2-3.15f80db7`); pipeline 1586 was cancelled when that later push superseded it. `hope-db-migrate` applied the migration at 03:01 UTC and all three rows are `ACTIVE`, default. Tier 3 fired: UAT, tenant cloud primary `e2e/no-such-model`, no tenant default, synthetic text.
+
+```
+t1 primary           openai     e2e/no-such-model    cloud  tenant    openrouter.ai  error 400  attempt 0
+t3 platform-default  lm-studio  gemma-4-e2b-it-qat   local  platform  hope-lmstudio  ok         373 in / 36 out, GPU apportioned
+```
+
+The Derive picker on the deployed console, real OpenRouter listing: `418 listed by provider`, dialog `Choose models from OpenAI`, 418 checkboxes, `0 of 100 chosen`, no rows added behind it. Closed without saving. Test agent and models removed.
+
 The one-model elections stay data on dev, applied by hand on 2026-11-05: dev is the only existing environment, a new one gets them from the seed, and a migration must not overwrite an election an admin made.
 
 ### Live cloud candidate on the cluster (2026-11-05)
@@ -463,8 +472,8 @@ The name and MRN came back in the answer through restore, and `redacted 3` shows
 
 ### NOT RUN, and why
 - **Tenant self-hosted endpoint on the cluster.** Needs an `openai-compatible` connection on a public HTTPS endpoint. The allow-list change and a quick tunnel were both refused by the session's permission check on 2026-11-05. Egress refusal is proven on the cluster; the serving path on the test stack only.
-- **Tier 3 and the three retries on the cluster.** The platform rows do not exist on dev, and the only failure forced was a non-retryable 400.
-- **Cloud candidate after a local one in one chain.** Tier 1 and tier 2 ran on cloud; a local primary falling to a cloud default did not run.
+- **The three retries on the cluster.** The only failure forced was a non-retryable 400. Tier 3 has fired on the cluster; the retries have fired on the test stack only.
+- **Local primary falling to a cloud default.** Cloud to cloud and cloud to local ran; this direction did not, because the platform default is local.
 - **Live STT streaming through a tenant endpoint.** Platform streaming ran on the cluster; a tenant ASR endpoint ran batch on the test stack only.
 - **Pause and resume, mid-session attachments, section regenerate, edits, feedback, sign-off.** The e2e scripts do not drive them. A real-life consultation pass by the owner's standard still needs them.
 - **Attempt screen in the console.** None exists; attempts read through `GET admin/inference-attempts` only.
@@ -492,3 +501,4 @@ The name and MRN came back in the answer through restore, and `redacted 3` shows
 - 2026-11-04: OD-18 one safety model; live run through the gateway; two STT defects fixed.
 - 2026-11-04: All TASK-1150 work on `origin/dev-2.3` at `2df6bf3a1`. Cluster steps for the one safety model not yet done.
 - 2026-11-05: Note-plan filter ruled by context length as recommended; follow-up lanes merged; harness worker boot defect fixed; `a8c37207d` deployed to dev. Golden set run. One-model settings applied on dev, approved by Tap Huynh. Cluster e2e through ALaaS passed with 0 errors; flag noise and PII figures raised for owner decision. Live cloud candidate and tier 2 walk passed on the cluster through OpenRouter; masking confirmed from logs; missing platform rows recorded.
+- 2026-11-05: Derive picker for listings above the limit. Platform defaults land by migration; deployed in pipeline 1587; tier 3 fired on the cluster.
