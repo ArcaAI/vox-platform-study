@@ -325,7 +325,7 @@ To run one bucket, the args in the Job are `--bucket <name> --before 2026-10-18T
 | 1, 2, 3 | `recordings.descriptors.task1153.test.ts`, `tests/cross-tenant/task-1153-recording-retention.test.ts` | Pass |
 | 3 | `settings-registry-write.spec.ts` (tenant admin, SYSTEM scope) | Written, **not run** |
 | 4, 5, 6, 8, 9 | `recording-retention.service.task1153.test.ts`, `transcript-record.rebuild-manifest.task1152.test.ts` | Pass |
-| 6, 9, 10, 11 | `integration/recording-retention.integration.test.ts` | **Not run in the final state:** the test database is empty (0 tenants, 0 users) and seeding it is the orchestrator's job |
+| 6, 9, 10, 11 | `integration/recording-retention.integration.test.ts` | Passed 2026-11-05 on a seeded test DB with MinIO, on its own, 7 passed with the backfill suite |
 | 7 | `consultation-recording.task1143.test.ts`, console player and API tests | Pass. No route e2e, because seeding an expired manifest needs a database write the e2e helpers don't have |
 | 10, 11, 12 | `recording-orphan-cleanup.service.task1153.test.ts`, `recording-cleanup.args.task1153.test.ts` | Pass |
 | Other | `recording-folders.task1153.test.ts`; backfill case for an expired session; console timeline gap case | Pass |

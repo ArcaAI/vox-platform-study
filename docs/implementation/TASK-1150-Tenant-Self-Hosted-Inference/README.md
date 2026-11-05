@@ -514,6 +514,23 @@ Not run: admin console and `GET admin/inference-attempts` (pane signed out), fil
 
 Direct identifiers left 27.75% to 19.29% (bar 1%), by replaying saved detections, not a fresh model run. Names and addresses are 177 of the 212 direct leaks. Flag floors are built and unseeded; threshold tuning NOT RUN (`/Volumes/aillusion` unmounted, no unsafe set).
 
+### Stage ③ on the merged result (2026-11-05)
+
+TASK-1153, TASK-1154, TASK-1155, console follow-ups and PII rules together, in worktree `hope-v2-task-1150-ship`, fast-forwarded to `dev-2.3`.
+
+```
+turbo build lint typecheck test   41 of 43 tasks; applications 24271 passed, 1 failed; console 6660 passed, 1 failed
+                                  both outdated expectations, updated: 25 passed, 10 passed
+                                  the two packages were re-run by those files only, not whole
+guardrail / nlp / harness unit    1320 passed / 1298 passed, 6 skipped / 5624 passed
+pnpm test:integration             15 files passed, 4 skipped; 139 passed, 40 skipped
+recording retention + backfill    7 passed, real PostgreSQL and MinIO, opt-in, on a seeded DB
+api e2e, 5 affected specs         68 passed
+migration 20261105120000          run twice on a throwaway database: right row only, other keys kept
+```
+
+NOT RUN: `reconcile.integration` (not touched; needs its own config), console quality gates in a browser, `@arcaai/ui` (excluded by owner directive), harness replay-compat beyond the unit suite, anything on the cluster.
+
 ### NOT RUN, and why
 - **Tenant STT endpoint on the cluster.** Batch through a tenant endpoint ran on the test stack only; platform streaming ran on the cluster.
 - **Local primary falling to a cloud default.** Cloud to cloud and cloud to local ran; this direction did not, because the platform default is local.

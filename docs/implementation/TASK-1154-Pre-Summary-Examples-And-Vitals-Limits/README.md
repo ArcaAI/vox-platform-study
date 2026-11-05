@@ -139,7 +139,7 @@ RED seen: prompt test `1 failed | 7 passed`; harness collection error; gateway `
 
 ### NOT RUN
 
-- Stage ③, harness replay-compat tests, and any cluster check. Stage ③ waits for the other unmerged branches.
+- Any cluster check. Stage ③ passed with the merged work: see TASK-1150 "Stage ③ on the merged result".
 - The ALaaS banner on a real `implausible_vital` gap: read from `coverageModel.js`, not run.
 
 ### Known limits
