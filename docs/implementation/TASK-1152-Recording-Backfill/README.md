@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Review (applied to all tenants on dev; one wrongly attached session awaits the owner's decision) |
+| **Status** | Review (applied to all tenants on dev; awaiting owner closure) |
 | **Type / tier** | feature / **Major** |
 | **Risk flags** | PHI, tenancy, data migration on a live environment |
 | **Branch** | `dev-2.3` |
@@ -282,7 +282,7 @@ Samples through the console's own session, with the working tenant set each time
 
 The 23 console 404 errors in that pass are the previous consultation's requests under the new working tenant: 404 is the expected cross-tenant answer. No recording request failed on its own tenant.
 
-**A wrongly attached session (needs a decision).** Session `01a066e5-44cb-7ac3-9987-a8e140612011`, 3:37 of audio recorded 2026-09-03, is now the one part of `90000000-0000-0000-0001-000000000002` in ArcaAI. That row was re-seeded on 2026-10-18 under the same fixed id and has no segments, so the audio belongs to the earlier incarnation of that id. It is the only session registered through the `metadata.json` fallback, and the only audio recorded before its consultation row existed. The fallback's check, that the consultation exists in the same tenant, cannot tell these apart. It stays in the same tenant and nothing else is affected. Left as it is until the owner decides.
+**A wrongly attached session (owner decision 2026-11-05: leave it).** Session `01a066e5-44cb-7ac3-9987-a8e140612011`, 3:37 of audio recorded 2026-09-03, is now the one part of `90000000-0000-0000-0001-000000000002` in ArcaAI. That row was re-seeded on 2026-10-18 under the same fixed id and has no segments, so the audio belongs to the earlier incarnation of that id. It is the only session registered through the `metadata.json` fallback, and the only audio recorded before its consultation row existed. The fallback's check, that the consultation exists in the same tenant, cannot tell these apart. It stays in the same tenant and nothing else is affected. The owner chose to leave the part in place, so the fallback's check is also unchanged. The final dry run shows nothing pending, so no further run attaches anything today.
 
 **Unverified.** Nobody has listened to any of it, so whether the speech matches the transcript lines is not checked. That includes the 5 raw-primary sessions of OD-5, which went ahead on the owner's go without the check by ear. OD-6 (other environments) is still open: only `hope-v2-dev` was run.
 
@@ -300,3 +300,4 @@ The 23 console 404 errors in that pass are the previous consultation's requests 
 | 2026-11-05 | Pushed and promoted on the owner's go; dry run on dev: 315 sessions across 193 consultations pending. Awaiting the go for step 3 |
 | 2026-11-05 | Sample `01a1a58e-…` backfilled on the owner's go: 200, plays and seeks across its two parts in the console. Awaiting the go for step 4 |
 | 2026-11-05 | Applied to all tenants on the owner's go: 315 sessions, 193 consultations, 0 failures, final dry run 0 pending. One session wrongly attached to a re-seeded consultation, recorded for decision. Status Review |
+| 2026-11-05 | Owner decision: leave that session attached |
