@@ -425,8 +425,12 @@ decisions            12876 allow, 196 warn, 253 block  164 allow, 67 warn, 0 blo
 
 Nothing was blocked and every note was served. **The cost is noise:** 29% of evaluations now warn against 1.5% before, with 20 open notices from about 30 minutes of audio, mostly response safety and toxicity labels such as `misinformation` and `regulated_advice` on clinical notes. Jailbreak flags fell to 0, which also fits the 34% golden-set recall, so 0 flags is not evidence of safety. All `*_judge` checks are skipped as `not_selected_for_tenant`, before and after this change.
 
+**Egress guard on the cluster (2026-11-05), UAT tenant, allow-list empty:** `http://hope-lmstudio:1234/v1` refused, "must use https"; `https://169.254.169.254/v1` and `https://127.0.0.1/v1` refused as restricted ranges. All 400, no row created.
+
+**Deployment gap found:** the SYSTEM defaults `89000000-…-020/021/022` (`text.generation`, `stt.transcribe`, `tts.synthesize`) are not on dev, because the routing seed is create-only and dev runs `RUN_SEED=none`. `GET admin/routing-policies/effective` answers `no_policy` for all three. **Tier 3 therefore does not exist on dev**: a failed tenant chain ends after tier 2. Any existing environment needs these rows created by hand, like the one-model steps.
+
 ### NOT RUN, and why
-- **Tenant self-hosted endpoint on the cluster.** Needs `inference.egress.allowedPrivateHosts` or a public HTTPS endpoint. Live path proven on the test stack only. The tier walk has not fired on the cluster.
+- **Tenant self-hosted endpoint on the cluster.** Needs `inference.egress.allowedPrivateHosts` or a public HTTPS endpoint. The change to the allow-list was refused by the session's permission check on 2026-11-05, and no public endpoint exists. Live path proven on the test stack only. The tier walk has not fired on the cluster.
 - **Cloud candidate after a local one, live.** Needs a vendor account. Unit tests only.
 - **Live STT streaming through a tenant endpoint.** Platform streaming ran on the cluster; a tenant ASR endpoint ran batch on the test stack only.
 - **Pause and resume, mid-session attachments, section regenerate, edits, feedback, sign-off.** The e2e scripts do not drive them. A real-life consultation pass by the owner's standard still needs them.
