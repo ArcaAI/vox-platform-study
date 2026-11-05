@@ -13,6 +13,7 @@ import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { useDeclareConnectionModels, useDeclaredModelUsage } from '../api/hooks';
+import { DeriveModelsDialog } from './derive-models-dialog';
 import {
   MODEL_TASK_TYPES_BY_SERVICE,
   type ConnectionModel,
@@ -24,6 +25,9 @@ import {
 
 type AudioFormat = NonNullable<ModelCapabilities['audioFormats']>[number];
 type StructuredOutput = NonNullable<ModelCapabilities['structuredOutput']>;
+
+/** The route's own bound (`DeclareConnectionModelsRequest.models`), so the form says it before Save does. */
+const MAX_DECLARED_MODELS = 100;
 
 const AUDIO_FORMATS: readonly { value: AudioFormat; label: string }[] = [
   { value: 'pcm', label: 'PCM' },
@@ -159,6 +163,7 @@ export function ConnectionModelsEditor({
   const declare = useDeclareConnectionModels();
   const [draft, setDraft] = useState<DraftModel[] | null>(null);
   const [removing, setRemoving] = useState<DraftModel | null>(null);
+  const [choosing, setChoosing] = useState<string[] | null>(null);
   const usage = useDeclaredModelUsage(removing?.modelId ?? null);
   const keyCounter = useRef(0);
   const newKey = () => `new-${(keyCounter.current += 1)}`;
@@ -168,6 +173,7 @@ export function ConnectionModelsEditor({
   const dirty = draft !== null;
   const incomplete = rows.some((row) => !row.wireModelId.trim() || !row.name.trim() || !row.taskType);
   const badContext = selfHost && service === 'llm' && rows.some((row) => parseContext(row.contextText) === null);
+  const overLimit = rows.length - MAX_DECLARED_MODELS;
   const discoveredSet = new Set(discoveredModels ?? []);
   const showProvenance = selfHost && discoveredSet.size > 0;
 
@@ -175,17 +181,27 @@ export function ConnectionModelsEditor({
     setDraft(next);
   }
 
+  function addDerived(ids: string[]) {
+    edit([...rows, ...ids.map((id) => blankDraft(newKey(), defaultTaskType, id, discoveredCapabilities?.[id]?.contextLength))]);
+    toast.success(`${ids.length} model${ids.length === 1 ? '' : 's'} added from ${label}. Review the names, then save.`);
+  }
+
   function derive() {
     const known = new Set(rows.map((row) => row.wireModelId.trim()));
-    const added = (discoveredModels ?? [])
-      .filter((id) => !known.has(id))
-      .map((id) => blankDraft(newKey(), defaultTaskType, id, discoveredCapabilities?.[id]?.contextLength));
-    if (added.length === 0) {
+    const candidates = (discoveredModels ?? []).filter((id) => !known.has(id));
+    if (candidates.length === 0) {
       toast.info(`No new models to add — the provider listed nothing this connection does not already declare.`);
       return;
     }
-    edit([...rows, ...added]);
-    toast.success(`${added.length} model${added.length === 1 ? '' : 's'} added from ${label}. Review the names, then save.`);
+    if (rows.length >= MAX_DECLARED_MODELS) {
+      toast.error(`This connection already declares ${rows.length} models, the most it can hold. Remove some before adding more.`);
+      return;
+    }
+    if (candidates.length > MAX_DECLARED_MODELS - rows.length) {
+      setChoosing(candidates);
+      return;
+    }
+    addDerived(candidates);
   }
 
   function save() {
@@ -427,7 +443,12 @@ export function ConnectionModelsEditor({
               Discard changes
             </Button>
           ) : null}
-          <Button size="sm" onClick={save} disabled={!dirty || incomplete || badContext || declare.isPending} aria-label={`Save model list for ${label}`}>
+          <Button
+            size="sm"
+            onClick={save}
+            disabled={!dirty || incomplete || badContext || overLimit > 0 || declare.isPending}
+            aria-label={`Save model list for ${label}`}
+          >
             {declare.isPending ? <Spinner /> : null}
             Save model list
           </Button>
@@ -442,6 +463,24 @@ export function ConnectionModelsEditor({
         <p className="text-destructive text-xs" role="alert">
           Context size must be a whole number above zero, or left blank.
         </p>
+      ) : null}
+      {overLimit > 0 ? (
+        <p className="text-destructive text-xs" role="alert">
+          A connection can declare at most {MAX_DECLARED_MODELS} models. Remove {overLimit} before saving.
+        </p>
+      ) : null}
+      {choosing ? (
+        <DeriveModelsDialog
+          label={label}
+          candidates={choosing}
+          room={MAX_DECLARED_MODELS - rows.length}
+          hasDeclared={rows.length > 0}
+          onAdd={(ids) => {
+            setChoosing(null);
+            addDerived(ids);
+          }}
+          onClose={() => setChoosing(null)}
+        />
       ) : null}
       <ConfirmDialog
         open={removing !== null}

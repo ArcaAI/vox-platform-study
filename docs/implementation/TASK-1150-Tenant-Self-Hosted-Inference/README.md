@@ -445,8 +445,9 @@ text.egress.applied            locality cloud, detected full_name 1, patient_id 
 The name and MRN came back in the answer through restore, and `redacted 3` shows they left masked. A 400 is not retried, so `attempt` stayed 0: the three retries have fired on the test stack only. All test agents, the UAT routing row and the models were removed. The connection stays for the owner to delete.
 
 **Found by this run:**
-- `PUT admin/providers/:service/:slug/models` refuses `contextLength`. So a tenant-declared model has no declared context by that route, and the note-plan rule drops it as `context_length_unknown` when it is not the plan's own model.
-- That same route accepted an empty model list while two published agents were bound to those models.
+- `contextLength` belongs under `capabilities` on `PUT admin/providers/:service/:slug/models`. The console sends `capabilities` only on self-hosted rows, so a cloud model declared there has no context length, and the note-plan rule drops it as `context_length_unknown` when it is not the plan's own model.
+- That same route accepted an empty model list while two published agents were bound to those models. It is documented: an agent still bound fails its next publish.
+- **Fixed, reported by the owner on the live console:** Derive added all 418 ids OpenRouter listed, and Save then failed `models must contain no more than 100 elements`. Derive now opens a picker with search when the listing exceeds the room left, a listing that fits still adds directly, and Save is disabled with a count above 100. The route's limit stays. Evidence: `connection-models-editor` 28 of 28 (6 seen RED), `task-1150-derive-limit.spec.ts` passes in both themes with axe.
 
 ### NOT RUN, and why
 - **Tenant self-hosted endpoint on the cluster.** Needs an `openai-compatible` connection on a public HTTPS endpoint. The allow-list change and a quick tunnel were both refused by the session's permission check on 2026-11-05. Egress refusal is proven on the cluster; the serving path on the test stack only.
