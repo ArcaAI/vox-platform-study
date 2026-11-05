@@ -2,6 +2,8 @@
  * TASK-1150 (OD-4) — the SYSTEM elections for the three chain task keys come from whichever model
  * holds `AiModel.isPlatformDefaultFor`, and a re-seed never replaces an admin's election.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { SYSTEM_TENANT_ID } from '../00-constants';
 import { seedAiRoutingPolicy, SYSTEM_TASK_DEFAULT_FROM_CATALOGUE } from '../16-ai-routing-policy';
@@ -57,5 +59,22 @@ describe('seedAiRoutingPolicy — the chain task defaults', () => {
     const result = await seedAiRoutingPolicy(c as never);
     expect(c.created.some((row) => row.taskKey === 'tts.synthesize')).toBe(false);
     expect(result.unresolved).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('the migration that lands these rows on a database that does not re-seed', () => {
+  const MIGRATION = readFileSync(resolve(__dirname, '../../migrations/20261105090000_task_1150_platform_chain_defaults/migration.sql'), 'utf8');
+
+  it('elects exactly the rows the seed declares', () => {
+    for (const row of SYSTEM_TASK_DEFAULT_FROM_CATALOGUE) {
+      expect(MIGRATION).toContain(`('${row.id}', '${row.taskKey}', '${row.taskKind}')`);
+    }
+    expect(MIGRATION.match(/\('89000000-/g)).toHaveLength(SYSTEM_TASK_DEFAULT_FROM_CATALOGUE.length);
+  });
+
+  it('keeps the seed rule: create-only, so an existing election stays', () => {
+    expect(MIGRATION).toContain('NOT EXISTS');
+    expect(MIGRATION).toContain('ON CONFLICT');
+    expect(MIGRATION).not.toMatch(/\b(UPDATE|DELETE)\b/);
   });
 });

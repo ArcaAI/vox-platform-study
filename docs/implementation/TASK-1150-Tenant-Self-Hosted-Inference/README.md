@@ -427,7 +427,19 @@ Nothing was blocked and every note was served. **The cost is noise:** 29% of eva
 
 **Egress guard on the cluster (2026-11-05), UAT tenant, allow-list empty:** `http://hope-lmstudio:1234/v1` refused, "must use https"; `https://169.254.169.254/v1` and `https://127.0.0.1/v1` refused as restricted ranges. All 400, no row created.
 
-**Deployment gap found:** the SYSTEM defaults `89000000-…-020/021/022` (`text.generation`, `stt.transcribe`, `tts.synthesize`) are not on dev, because the routing seed is create-only and dev runs `RUN_SEED=none`. `GET admin/routing-policies/effective` answers `no_policy` for all three. **Tier 3 therefore does not exist on dev**: a failed tenant chain ends after tier 2. Any existing environment needs these rows created by hand, like the one-model steps.
+**Deployment gap found:** the SYSTEM defaults `89000000-…-020/021/022` (`text.generation`, `stt.transcribe`, `tts.synthesize`) are not on dev, because the routing seed is create-only and dev runs `RUN_SEED=none`. `GET admin/routing-policies/effective` answered `no_policy` for all three, so tier 3 did not exist on dev.
+
+**Fixed by migration, so it lands on deploy (owner, 2026-11-05):** `20261105090000_task_1150_platform_chain_defaults` elects the catalogue's holder of `isPlatformDefaultFor` for each key, create-only like the seed. Proven on a throwaway database replayed from every migration:
+
+```
+fresh database, after migrations    0 rows; the seed then creates them
+seeded before these rows existed    INSERT 0 3: lms-gemma-4-e2b-it-qat, arcaai-whisper-large-ml-en-gguf, kokoro
+run again                           INSERT 0 0
+admin already elected               INSERT 0 0, their row stays
+drift                               -- This is an empty migration.
+```
+
+The one-model elections stay data on dev, applied by hand on 2026-11-05: dev is the only existing environment, a new one gets them from the seed, and a migration must not overwrite an election an admin made.
 
 ### Live cloud candidate on the cluster (2026-11-05)
 
@@ -466,7 +478,6 @@ The name and MRN came back in the answer through restore, and `redacted 3` shows
 - `pnpm test:up:admin` serves on 5176, while `start-test-app.sh` names 5276.
 
 ### Open (owner decisions)
-- Create the SYSTEM rows `89000000-…-020/021/022` on dev, or leave tier 3 absent. It changes fallback for every tenant.
 - Billing ledger when an engine reports no `usage`. It records 0. The attempt row has the estimate; `UsageDetail` has no field for one, and AC-32 keeps the ledger unchanged.
 - A later plan downgrade keeps serving an elected model above plan: STARTER on a `tier:full_custom` SYSTEM model served. Enforcing at read needs a per-process plan-tier cache (TTL 15s) that does not exist yet. Tenant self-hosted endpoints are already refused at read when the feature is off.
 - Response flag noise on the one model (above): tune `cls_threshold` per task, or accept.
