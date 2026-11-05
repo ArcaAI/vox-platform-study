@@ -5,7 +5,10 @@ Owner direction, Tap Huynh, 2026-11-05. It replaces the one-model rule (TASK-115
 ## The two requirements
 
 1. **HOPE MUST use at least one best-performing model for guardrail and safety check tasks.** "Best" means measured here, on our own sets, not a published score.
-2. **HOPE MUST let a platform admin configure guard and safety tasks with one or several models.** This is configuration, never a code change.
+2. **HOPE MUST let a platform admin choose between two modes:** one model per task, so tasks can use different models, or one single model for all tasks. This is configuration, never a code change.
+3. **A platform admin MUST be able to test a change quickly before applying it.**
+
+Running several models on one task and combining their verdicts is not a requirement.
 
 The dev cluster runs one guard model by owner choice (2026-11-05). Other environments may split tasks across models.
 
@@ -46,15 +49,12 @@ The dev cluster runs one guard model by owner choice (2026-11-05). Other environ
 
 | Practice | Rule |
 |---|---|
-| Per-task routing | Each task resolves its own model. One model may serve several tasks |
+| Two modes | Per task: each task resolves its own model. Single: one model serves every task it can do. A task a model cannot do is refused, never silently skipped |
 | Cascade | Tenant, then SYSTEM on absence (`00-project-context.md`). No code default |
 | Fail closed | A missing or unusable configuration refuses or degrades visibly. It never passes silently |
-| One or several | A task accepts one model, or several with a declared combination mode |
-| Safety combines toward caution | For safety, injection and PII, any model flagging counts as a flag, unless an admin chooses otherwise and it is recorded |
-| Availability is not agreement | A fallback serves when a model is down. It does not act as a second opinion |
 | Deterministic layer stays | Rules such as `piiStructuredRules` run beside models, not instead of them |
 | Change is audited | Who, when, old and new model, reason. A change moves the policy version, so verdicts are not reused |
-| Check before activating | A candidate runs on the golden sets, then in shadow on live traffic with no effect, then is activated. The old election stays as rollback |
+| Test before applying | A draft selection is tested on samples and the current selection side by side, with nothing saved. The old selection stays as rollback |
 | Attributable verdicts | Every verdict names its task, model and policy version |
 | Watch for drift | Verdict counts by task, model and outcome are monitored, with alerts on sudden change |
 
@@ -64,9 +64,8 @@ The dev cluster runs one guard model by owner choice (2026-11-05). Other environ
 |---|---|
 | Per-task routing | **Exists.** One `AiRoutingPolicy` row per task, tenant then SYSTEM |
 | Judge lanes in the console | **Exists**, Guardrail control, Parameters |
-| Several models on one task | **Missing.** `resolveDefault` answers "which one": no chain, no combination |
-| Shadow evaluation before activating | **Missing** |
-| Evaluation from the console | **Missing.** Benches are scripts under `apps/nlp/scripts` |
+| Choosing a mode in the console | **Missing** |
+| Test before applying | **Partial.** Dry run covers LLM judge lanes only; none for safety, PII or injection models |
 | Best-performing model elected | **Not met.** `gliner2-guardrails-pii-multi` fails both bars. Injection recall with the deployed 0.4 floor lies between 13.7% and 34.2%, false flags 0 to 7.6%; the 34.2% and 7.6% were measured without the floor (BUG-060 `threshold-sweep.md`). Direct PII left is 19.29% with rules, by replay of saved detections. TASK-1160 is measuring alternatives |
 | Prompt approval gate bar | **Not met.** Buried instruction caught 4 of 13 in long prompts (TASK-1131) |
 | Verdict metric | **Partial.** `guardrail_screening_verdicts_total` covers screening only |
@@ -79,5 +78,5 @@ Until a model passes, pseudonymized PHI on a cloud model is not supported by the
 |---|---|
 | Measurement and model recommendation | TASK-1160 |
 | Prompt approval gate and its windows | TASK-1131 |
-| Multi-model configuration, shadow mode | Not yet ticketed |
+| Mode selection and test before applying | Not yet ticketed |
 | PII rule layer, flag floors | TASK-1150 |
