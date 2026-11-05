@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review (built and committed locally, not merged, not pushed, AC-12 not run) |
+| Status | Review (merged to `dev-2.3`, not pushed, AC-12 not run) |
 | Type | bugfix |
 | Tier | Standard under the recommended options. Major under OD-2 B |
 | Risk flags | Clinical: structured output feeds note generation. Compliance: OD-3 |
@@ -284,6 +284,15 @@ The mypy error is not from this ticket: the same line failed on a clean tree bef
 (`checked 92 source files`). The 16 deselected tests are excluded by the suite's default marker
 filter, which this run did not change.
 
+After the merge into `dev-2.3` (`65670a268`), run from the primary checkout:
+
+```text
+src/text/tests: 2809 passed, 4 skipped, 16 deselected, 28 warnings in 37.71s
+ruff check apps/text/src/: All checks passed!
+black --check (the 3 changed files): 3 files would be left unchanged.
+mypy: the same single error at providers/pool.py:645 (checked 93 source files)
+```
+
 ### Consumers, read and not run
 
 - Harness streaming: `_read_generation_stream` collects `chunk` text, so JSON arrives the same way as any text.
@@ -308,6 +317,7 @@ filter, which this run did not change.
 
 | Date | Change |
 |---|---|
+| 2026-11-05 | Merged into `dev-2.3` on the owner's instruction as `65670a268`, gates re-run on the result. Not pushed |
 | 2026-11-05 | Built test-first and committed locally. Status moved to Review |
 | 2026-11-05 | Plan approved by the owner in session: OD-1 A, OD-2 A, OD-3 accepted, OD-4 separate ticket |
 | 2026-11-05 | Ticket opened and plan written. D-1 and D-2 confirmed from the reference, D-3 to D-5 found. No application code changed. Number taken from `dev-2.3` and all agent branches, highest was TASK-1155. `docs/archive` was not read (off-limits this sprint), so re-check before merging |
