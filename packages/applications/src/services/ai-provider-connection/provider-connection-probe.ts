@@ -7,14 +7,10 @@ import { decryptSecretField } from '../baseServices/_meta/secrets/secret-field.u
 import { AiProviderConnectionService } from './ai-provider-connection.service';
 import { CONNECTION_ERROR_CODES, ProviderService, isKnownProviderId, isTenantSelfHostProvider, mayTenantHold } from './constants';
 import { TestProviderConnectionRequest, TestProviderConnectionResponse } from './dto';
-import type { DiscoveredModelCapabilities } from './dto/test-provider-connection.response';
 import { connectionAuthMode, type ProviderAuthMode } from './provider-extras';
 
 /** Probe timeout — generous enough for a slow link, short enough for a synchronous admin click. */
 export const TEST_CONNECTION_TIMEOUT_MS = 5_000;
-
-/** Bounds the per-model `/api/show` fan-out that one Test connection click can cause. */
-const MAX_ENGINE_DETAIL_LOOKUPS = 32;
 
 /** The fully-resolved inputs one probe runs against. */
 interface ProbeTarget {
@@ -73,30 +69,6 @@ function discoveredIdsOf(body: unknown): string[] | undefined {
   if (!Array.isArray(data)) return undefined;
   const ids = data.map((entry) => (entry as { id?: unknown })?.id).filter((id): id is string => typeof id === 'string' && id.length > 0);
   return ids.length > 0 ? ids : undefined;
-}
-
-/** A positive whole number, or `undefined`: these fields come from a tenant's server. */
-function positiveInt(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined;
-}
-
-function detailOf(contextLength: number | undefined, engineCapabilities: string[]): DiscoveredModelCapabilities | null {
-  if (contextLength === undefined && engineCapabilities.length === 0) return null;
-  return { ...(contextLength !== undefined ? { contextLength } : {}), ...(engineCapabilities.length > 0 ? { engineCapabilities } : {}) };
-}
-
-/** One entry of LM Studio's `GET /api/v0/models`. */
-function lmStudioDetail(entry: { max_context_length?: unknown; type?: unknown }): DiscoveredModelCapabilities | null {
-  return detailOf(positiveInt(entry.max_context_length), typeof entry.type === 'string' && entry.type ? [entry.type] : []);
-}
-
-/** Ollama's `POST /api/show` body: the context length sits under `<architecture>.context_length`. */
-function ollamaDetail(body: unknown): DiscoveredModelCapabilities | null {
-  const shown = (body ?? {}) as { capabilities?: unknown; model_info?: unknown };
-  const info = (shown.model_info ?? {}) as Record<string, unknown>;
-  const contextKey = typeof shown.model_info === 'object' ? Object.keys(info).find((key) => key.endsWith('.context_length')) : undefined;
-  const capabilities = Array.isArray(shown.capabilities) ? shown.capabilities.filter((c): c is string => typeof c === 'string' && c.length > 0) : [];
-  return detailOf(contextKey ? positiveInt(info[contextKey]) : undefined, capabilities);
 }
 
 /** Read a fetch response as JSON without assuming the double is a full `Response`. */
@@ -502,8 +474,9 @@ export class ProviderConnectionProbe {
   /**
    * TASK-1150 AC-11 — a tenant's own OpenAI-compatible service. `GET {base}/models` when it answers;
    * a 404 or a non-standard body is still a reachable endpoint, because ids may be typed, so a save
-   * is never blocked by this. Nothing here reaches a chat, transcription or speech route: those
-   * can load a model.
+   * is never blocked by this. Nothing here reaches a chat, transcription or speech route (those
+   * can load a model), and nothing reaches an engine-native path (`/api/show`, `/api/v0/models`):
+   * a tenant's server is only ever sent OpenAI-wire requests.
    */
   private async probeTenantSelfHost(t: ProbeTarget, tenantId: string): Promise<ProbeOutcome> {
     if (!t.baseUrl) throw new BadRequestException('Provide `baseUrl` to test this provider');
@@ -521,79 +494,15 @@ export class ProviderConnectionProbe {
       const discoveredModels = response.ok ? discoveredIdsOf(await readJson(response)) : undefined;
       if (!discoveredModels) return { ok: true, message: reachable, probe: 'reachability' };
 
-      const discoveredCapabilities = await this.engineDetails(endpoint, `${endpoint.url.origin}${base.replace(/\/v1$/, '')}`, discoveredModels, headers);
       return {
         ok: true,
         message: t.authMode === 'bearer' ? 'Connected — key accepted' : 'Connected — no authentication used',
         probe: t.authMode === 'bearer' ? 'auth' : 'reachability',
         discoveredModels,
-        ...(discoveredCapabilities ? { discoveredCapabilities } : {}),
       };
     } catch (error) {
       return { ok: false, message: `Could not reach endpoint: ${this.errorMessage(error)}`, probe: 'reachability' };
     }
-  }
-
-  /**
-   * What the two common engines report beyond `/models`. Best effort: any failure means no extras,
-   * never a failed probe. Both calls read metadata only and load nothing.
-   */
-  private async engineDetails(
-    endpoint: ProbeEndpoint,
-    root: string,
-    ids: string[],
-    headers: Record<string, string>,
-  ): Promise<Record<string, DiscoveredModelCapabilities> | undefined> {
-    const lmStudio = await this.lmStudioDetails(endpoint, root, ids, headers).catch(() => null);
-    if (lmStudio) return lmStudio;
-    return (await this.ollamaDetails(endpoint, root, ids, headers).catch(() => null)) ?? undefined;
-  }
-
-  private async lmStudioDetails(
-    endpoint: ProbeEndpoint,
-    root: string,
-    ids: string[],
-    headers: Record<string, string>,
-  ): Promise<Record<string, DiscoveredModelCapabilities> | null> {
-    const response = await this.send(endpoint, new URL(`${root}/api/v0/models`), { headers });
-    if (!response.ok) return null;
-    const data = ((await readJson(response)) as { data?: unknown } | null)?.data;
-    if (!Array.isArray(data)) return null;
-    const known = new Set(ids);
-    const out: Record<string, DiscoveredModelCapabilities> = {};
-    for (const entry of data as Array<{ id?: unknown; max_context_length?: unknown; type?: unknown }>) {
-      if (typeof entry?.id !== 'string' || !known.has(entry.id)) continue;
-      const detail = lmStudioDetail(entry);
-      if (detail) out[entry.id] = detail;
-    }
-    return Object.keys(out).length > 0 ? out : null;
-  }
-
-  /** The first id decides: an endpoint that does not answer `/api/show` for it is not asked again. */
-  private async ollamaDetails(
-    endpoint: ProbeEndpoint,
-    root: string,
-    ids: string[],
-    headers: Record<string, string>,
-  ): Promise<Record<string, DiscoveredModelCapabilities> | null> {
-    const show = async (id: string): Promise<DiscoveredModelCapabilities | null> => {
-      const response = await this.send(endpoint, new URL(`${root}/api/show`), {
-        method: 'POST',
-        headers: { ...headers, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: id }),
-      });
-      return response.ok ? ollamaDetail(await readJson(response)) : null;
-    };
-    const [first, ...rest] = ids.slice(0, MAX_ENGINE_DETAIL_LOOKUPS);
-    const firstDetail = await show(first!);
-    if (!firstDetail) return null;
-    const out: Record<string, DiscoveredModelCapabilities> = { [first!]: firstDetail };
-    const details = await Promise.all(rest.map((id) => show(id).catch(() => null)));
-    rest.forEach((id, index) => {
-      const detail = details[index];
-      if (detail) out[id] = detail;
-    });
-    return out;
   }
 
   /** `HEAD` the endpoint — answers "is it there", never "is the key valid". */

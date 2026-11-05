@@ -198,3 +198,41 @@ describe('ConnectionModelsEditor on a custom endpoint — discovery (AC-37)', ()
     expect(await axe(container)).toHaveNoViolations();
   });
 });
+
+describe('ConnectionModelsEditor on a cloud connection — context size', () => {
+  it('sends a typed context size for a cloud text model, so it can be a note-plan fallback', async () => {
+    const capture = stubModelsRoute();
+    renderWithProviders(<ConnectionModelsEditor service="llm" slug="openai" label="OpenAI" models={[{ ...SAVED_LLM, capabilities: {} }]} />);
+
+    fireEvent.change(screen.getByLabelText('Context size'), { target: { value: '128000' } });
+    fireEvent.click(screen.getByRole('button', { name: /save model list for openai/i }));
+    await waitFor(() => expect(capture.body).toBeDefined());
+    expect(capture.body!.models[0]).toMatchObject({ wireModelId: 'qwen3', capabilities: { contextLength: 128000 } });
+  });
+
+  it('keeps showing and resending the context size the server already holds', async () => {
+    const capture = stubModelsRoute();
+    renderWithProviders(<ConnectionModelsEditor service="llm" slug="openai" label="OpenAI" models={[SAVED_LLM]} />);
+
+    expect((screen.getByLabelText('Context size') as HTMLInputElement).value).toBe('32768');
+    // Cloud rows have no streaming or structured-output controls.
+    expect(screen.queryByRole('checkbox', { name: 'Streams responses' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Renamed' } });
+    fireEvent.click(screen.getByRole('button', { name: /save model list for openai/i }));
+    await waitFor(() => expect(capture.body).toBeDefined());
+    expect(capture.body!.models[0]!.capabilities).toMatchObject({ contextLength: 32768 });
+  });
+
+  it('sends no capabilities for a cloud speech model', async () => {
+    const capture = stubModelsRoute();
+    renderWithProviders(
+      <ConnectionModelsEditor service="tts" slug="azure" label="Azure" models={[{ ...SAVED_LLM, taskType: 'TEXT_TO_SPEECH', wireModelId: 'v', capabilities: {} }]} />,
+    );
+
+    expect(screen.queryByLabelText('Context size')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Renamed' } });
+    fireEvent.click(screen.getByRole('button', { name: /save model list for azure/i }));
+    await waitFor(() => expect(capture.body).toBeDefined());
+    expect(capture.body!.models[0]).not.toHaveProperty('capabilities');
+  });
+});

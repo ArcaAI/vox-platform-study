@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress (part C fixed; part B needs an owner decision) |
-| Approval | 2026-11-04, Tap Huynh: "yes please", go-ahead to fix, push, deploy and run cluster e2e. Does not reverse the provider rule in part B |
+| Status | In Progress (part C fixed; part B settled by TASK-1150 OD-1 and delivered there; closure is the owner's) |
+| Approval | 2026-11-04, Tap Huynh: "yes please", go-ahead to fix, push, deploy and run cluster e2e. Did not itself reverse the provider rule in part B; TASK-1150 OD-1 did (see Change History) |
 | Type | bugfix (C); feature (B) |
 | Tier | Major: config cascade, tenancy |
 | Source | https://github.com/ArcaAI/project-hope/issues/100 |
@@ -40,6 +40,7 @@ Evidence: provider connection tests 348 passed; `vitest related` 1409 files pass
 ## Change History
 
 - 2026-11-04: Part C fixed test-first.
-- 2026-11-04: Deployed on `dev-454d4d73`. Not exercised live: the stored platform session had expired. Part B awaits an owner decision.
+- 2026-11-04: Deployed on `dev-454d4d73`. Not exercised live: the stored platform session had expired. Part B awaited an owner decision (settled later, see below).
 - 2026-11-04: Part C verified live on `dev-6085c473`, with owner approval: the SYSTEM `llm/ollama` row (no enabled model uses it) was blanked by SQL, and the console then read "Built-in default" with "Ollama needs none — leave blank". Saving with the key field empty stored an encrypted `vault:` value with `keyVersion` 1, and `_version` went from 1 to 2. Status stays In Progress for part B.
 - 2026-11-04: Owner decided part B: tenants may bring self-hosted endpoints. That work and part A's breaker defect moved to `TASK-1150`. The status line above is left for the owner to close.
+- 2026-11-05: Part B no longer needs an owner decision. `TASK-1150` OD-1 settled it: tenant admins may bring their own key and their own self-hosted service, reversing the tenant half of the 2026-08-24 rule. The work is tracked in `docs/implementation/TASK-1150-Tenant-Self-Hosted-Inference/README.md`. The status line is left for the owner to close.
