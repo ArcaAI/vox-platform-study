@@ -103,6 +103,18 @@ describe('seeded pre-summary bodies still carry all v1 placeholders', () => {
     expect(PRE_SUMMARY_CONTENT).not.toContain(REGRESSION_PHRASE);
   });
 
+  // TASK-1154 — a small model copied the example's weights into a patient's pre-summary as if recorded.
+  it('PRE_SUMMARY_CONTENT shows the required forms with placeholders, never a clinical value', () => {
+    for (const value of ['77.4', '75.5', '70.4', 'CPK 362', 'Methylprednisolone', 'Omnacortil', '98.6', '17/07/26', '-2026', '-2025']) {
+      expect(PRE_SUMMARY_CONTENT, value).not.toContain(value);
+    }
+    for (const rule of ['Provenance date', 'Event date', '(recorded DD-MMM-YYYY)', 'CORRECT', 'WRONG', 'date of test not stated']) {
+      expect(PRE_SUMMARY_CONTENT, rule).toContain(rule);
+    }
+    expect(PRE_SUMMARY_CONTENT).toContain('Weight <value> kg on DD-MMM-YYYY');
+    expect(PRE_SUMMARY_CONTENT).toContain('show layout only');
+  });
+
   // Converted (TASK-890 §3.2) to the ONE `{{context.*}}` grammar.
   it('SYSTEM_PRE_SUMMARY_DEFAULT_CONTENT (07-prompt-template.ts) contains all nine {{context.*}} placeholders and not the regression phrase', () => {
     const found = placeholdersPresentIn(SYSTEM_PRE_SUMMARY_DEFAULT_CONTENT, 'context');
