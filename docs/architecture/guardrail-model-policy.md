@@ -67,7 +67,7 @@ The dev cluster runs one guard model by owner choice (2026-11-05). Other environ
 | Several models on one task | **Missing.** `resolveDefault` answers "which one": no chain, no combination |
 | Shadow evaluation before activating | **Missing** |
 | Evaluation from the console | **Missing.** Benches are scripts under `apps/nlp/scripts` |
-| Best-performing model elected | **Not met.** `gliner2-guardrails-pii-multi` fails both bars: injection recall 34.2%, direct PII left 19.29% with rules. TASK-1160 is measuring alternatives |
+| Best-performing model elected | **Not met.** `gliner2-guardrails-pii-multi` fails both bars. Injection recall with the deployed 0.4 floor lies between 13.7% and 34.2%, false flags 0 to 7.6%; the 34.2% and 7.6% were measured without the floor (BUG-060 `threshold-sweep.md`). Direct PII left is 19.29% with rules, by replay of saved detections. TASK-1160 is measuring alternatives |
 | Prompt approval gate bar | **Not met.** Buried instruction caught 4 of 13 in long prompts (TASK-1131) |
 | Verdict metric | **Partial.** `guardrail_screening_verdicts_total` covers screening only |
 
