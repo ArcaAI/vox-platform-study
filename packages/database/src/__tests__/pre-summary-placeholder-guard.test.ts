@@ -112,7 +112,6 @@ describe('seeded pre-summary bodies still carry all v1 placeholders', () => {
       expect(PRE_SUMMARY_CONTENT, rule).toContain(rule);
     }
     expect(PRE_SUMMARY_CONTENT).toContain('Weight <value> kg on DD-MMM-YYYY');
-    expect(PRE_SUMMARY_CONTENT).toContain('show layout only');
   });
 
   // Converted (TASK-890 §3.2) to the ONE `{{context.*}}` grammar.

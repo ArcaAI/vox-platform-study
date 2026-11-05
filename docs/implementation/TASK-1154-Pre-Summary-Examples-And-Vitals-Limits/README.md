@@ -109,6 +109,21 @@ Stage ② per lane of work, stage ③ once. Extra: harness replay-compat tests, 
 4. Re-snapshot the UAT seed.
 5. Rerun the pre-summary and a note with a spoken impossible vital on the cluster.
 
+## Rollout state (2026-11-05)
+
+Dev agents run a frozen prompt, and ALaaS calls `uat-<dept>-pre-summary` by slug. Each needs: new template text, approve, new agent version with `promptVersionNumber` moved, validate, publish and activate. Old agent versions stay as rollback.
+
+| Item | State |
+|---|---|
+| General Medicine, Breast & Endocrine, Dermatology | Live, agent v2 |
+| Dietetics | Template DRAFT v3 with new text, approved pin v2; agent unchanged |
+| Hematology, Nephrology, Neurology, Orthopedics, Rheumatology, Surgery, Surgical Oncology, probe | Not started |
+| ArcaAI `Clinical Pre-Summary`, `case-notes-pre-summary` | Not started |
+
+The approve gate is inconsistent (TASK-1131): Breast & Endocrine was refused, then passed on identical text. Dietetics was refused twice. The added "layout only" sentence was dropped, so the seed no longer has it; whether it caused the two earlier refusals is unknown.
+
+Pilot output on `uat-gen-pre-summary` v2, synthetic: no weight on record gave no invented weight and no literal placeholder; real weights printed correctly. It also wrote "No known allergies documented", against the prompt's silence rule.
+
 ## Implementation Summary
 
 Code is complete in the primary checkout on `dev-2.3`. Not committed, not deployed.
