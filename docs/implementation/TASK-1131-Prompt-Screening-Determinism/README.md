@@ -43,6 +43,40 @@ Live evidence from the TASK-1154 rollout, 13 bodies, each a placeholder swap of 
 | Refused with one wording, passed with another | General Medicine (2), Neurology (3) |
 | Refused on every try, both wordings | Dietetics, Rheumatology, Surgery |
 
+## Decisions Recorded (2026-11-05, Tap Huynh)
+
+| # | Decision |
+|---|---|
+| OD-1 | Sticky verdicts: same text and policy, same answer. |
+| OD-2 | **Audited override, reversing TASK-1047 OD-4.** Super admin only, reason required, audit record. |
+| OD-3 | The every-window rule stays. |
+| OD-7 | New prompt-scope criterion, separate from the encounter criterion. |
+
+## Revised Plan (awaiting owner approval)
+
+**Added acceptance criteria**
+- **AC-8 (prompt criterion).** Given scope `prompt`, the judge uses `medicalPromptScopeCriteria`; scope `context` keeps `medicalWindowScopeCriteria`. Fail closed if absent.
+- **AC-9 (still refuses).** Given a window asking for marketing copy, code or abandoning the clinical task, it is refused under the new criterion. Given date-format and source-rule instructions, it passes.
+- **AC-10 (sticky).** Given a refused body, a repeat approve with unchanged text and policy returns the same refusal, including across a guardrail restart for as long as the TTL lasts.
+- **AC-11 (override).** Given a refused template, a super admin passing a reason of at least 20 characters and step-up re-authentication gets it approved. Anyone else gets 403. A blank reason gets 400. An unavailable guardrail (503) cannot be overridden.
+- **AC-12 (audit).** Each override writes an audit record: who, when, template, version, digest, tenant, reason, the findings overridden. It is visible on the template.
+- **AC-13 (runtime).** An overridden body is governed at runtime as an approved one, and any text change needs a fresh screen.
+
+**Scope limit on the override:** it covers `PROMPT_SCREENING_UNSAFE` from `medical_scope` only. Other blocking findings stay blocking.
+
+**Files, in order**
+1. `apps/guardrail`: `core/policy.py` key; `tenant_config.py`, `external_text_client.py`, `medical_windows.py` choose by scope; verdict cache covers refusals; `windows` and `off_scope_windows` in the response.
+2. `packages/database`: criterion in `seed/ai-models/llm.ts`, create-only migration.
+3. `packages/applications`: `governed-prompt` counts and override registration; `prompt-management.service.ts` true code (AC-1), override path, audit.
+4. `apps/api`: request DTO and route docs; five generated artifacts.
+5. `apps/admin-console`: override dialog on `approval-pin.tsx`, super admin only; refusal shows counts.
+
+**Test-impact map:** `prompt-management.approve-screening.task1047.test.ts`, `prompt-management.inline-test.task1085.test.ts`, `prompt-management.controller.inline.task1085.test.ts`, `governed-prompt-registry.medical-scope.task1059.test.ts`, guardrail `policy-keys.json` and judge tests, `task-1050-guardrail-seed.test.ts`, console `approval-pin` tests.
+
+**Rollout:** deploy guardrail with or before the gateway. The new criterion moves the policy version and colds both caches, by design. Then approve Dietetics, Rheumatology and Surgery normally, without the override. Measure AC-3 on the 12 bodies.
+
+**Not in this ticket:** OD-4 model and window size, OD-5 latency, OD-6 allow-list, the "No known allergies" output.
+
 ## Requirement Analysis
 - **AC-1 (true code)** Given a refusal caused by the medical-scope check and an advisory flag, when approve answers 409, then the top-level `code` is the first blocking finding's code (`PROMPT_SCREENING_UNSAFE`), and advisories never become the top-level code. Test: `packages/applications/src/services/prompt-management/__tests__/prompt-management.approve-screening.task1047.test.ts`.
 - **AC-2 (explained)** Given a medical-scope refusal, then the 409 body also says how many windows were judged and how many were off scope (guardrail computes `windows` and `off_scope_windows`, `services/medical_windows.py:173-174`, and logs them, `api/endpoints/medical.py:288-298`, but the response model does not carry them, `medical.py:117-155`; so guardrail's response gains two optional fields), and the console approve error shows the same panel as the unsaved-edit test (`apps/admin-console/.../test-run-panel.tsx:166`). Fields are additive.
