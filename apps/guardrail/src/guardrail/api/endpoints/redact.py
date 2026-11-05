@@ -46,6 +46,7 @@ extraction. PHI hygiene: request/response text is never logged, only counts.
 
 from __future__ import annotations
 
+import asyncio
 import time
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -60,7 +61,8 @@ from guardrail.core.dependencies import (
     resolve_screen_policy,
 )
 from guardrail.core.logging import get_logger
-from guardrail.services.pii_extraction import DocumentSpan, extract_spans
+from guardrail.services.pii_extraction import DocumentSpan, extract_spans, with_rule_spans
+from guardrail.services.pii_structured import compile_rules
 
 logger = get_logger(__name__)
 
@@ -227,12 +229,16 @@ async def redact_text(
     chunk_chars = min(chunk_chars, window_chars) if chunk_chars > 0 else window_chars
 
     try:
+        rules = compile_rules(
+            getattr(getattr(analyzer, "policy", None), "pii_structured_rules", None)
+        )
         entities = await _extract_spans(
             analyzer,
             request.text,
             chunk_chars,
             concurrency=screen_policy.screen_window_concurrency,
         )
+        entities = await asyncio.to_thread(with_rule_spans, rules, request.text, entities)
     except ModelUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:

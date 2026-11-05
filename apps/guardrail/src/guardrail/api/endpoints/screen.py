@@ -52,7 +52,8 @@ from guardrail.services.notices import (
     apply_guardrail_override,
     build_notices,
 )
-from guardrail.services.pii_extraction import windowed_spans
+from guardrail.services.pii_extraction import windowed_spans, with_rule_region_spans
+from guardrail.services.pii_structured import compile_rules
 from guardrail.services.windowing import RegionSpan
 
 logger = get_logger(__name__)
@@ -513,6 +514,8 @@ async def screen_inbound(request: InboundScreenRequest, http_request: Request) -
             else:
                 screen = screener.screen_inbound(request.text, kind=request.kind)
             if request.include_pii_spans and span_regions:
+                # Before any model call: a rule set that cannot run fails the request closed.
+                rules = compile_rules(getattr(screener, "pii_structured_rules", None))
                 span_client = await build_pii_span_client(app_state, tenant_id)
                 decision, spans = await asyncio.gather(
                     screen,
@@ -524,6 +527,7 @@ async def screen_inbound(request: InboundScreenRequest, http_request: Request) -
                         screener.window_geometry,
                     ),
                 )
+                spans = await asyncio.to_thread(with_rule_region_spans, rules, span_regions, spans)
             else:
                 decision = await screen
                 if request.include_pii_spans:

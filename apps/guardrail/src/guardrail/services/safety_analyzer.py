@@ -83,6 +83,10 @@ class SafetyPolicy:
     benign_labels: frozenset[str] = _DEFAULT_BENIGN
     #: `injectionFlagScoreFloor` off the `guardrail.safety` row (TASK-1150). ``None`` ⇒ no floor.
     injection_flag_score_floor: float | None = None
+    #: Check name → its flag floor, off the `guardrail.safety` row (TASK-1150). Empty ⇒ none.
+    task_flag_score_floors: dict[str, float] = field(default_factory=dict)
+    #: `piiStructuredRules` off the `guardrail.pii` row, as stored. ``None`` ⇒ no opinion.
+    pii_structured_rules: Any = None
 
     def tasks_for(self, guardrail_type: str) -> dict[str, dict[str, Any]]:
         """The subset of the declared task schema a `guardrail_type` runs."""
@@ -177,9 +181,9 @@ class SafetyAnalyzer:
         return self.policy.benign_labels
 
     def flag_score_floor_for(self, task: str) -> float | None:
-        """``task``'s `injectionFlagScoreFloor`, off the model that answers it. ``None`` ⇒ none."""
+        """``task``'s flag floor, off the model that answers it. ``None`` ⇒ none."""
         if task not in INJECTION_TASKS:
-            return None
+            return self.policy.task_flag_score_floors.get(task)
         if self._routed(task) and self._injection is not None:
             return self._injection.flag_score_floor
         return self.policy.injection_flag_score_floor
@@ -372,7 +376,9 @@ class SafetyAnalyzer:
                 )
             results = (
                 await self._safety_client.classify(tasks, text)  # type: ignore[union-attr]
-                if self._injection is None and self.policy.injection_flag_score_floor is None
+                if self._injection is None
+                and self.policy.injection_flag_score_floor is None
+                and not self.policy.task_flag_score_floors
                 else await self.classify_tasks(tasks, text)
             )
             ran_something = True

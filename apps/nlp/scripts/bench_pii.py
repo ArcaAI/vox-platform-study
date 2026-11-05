@@ -7,16 +7,19 @@ Modes
   score   --data DIR --split dev|test --detector SPEC --out DIR [--max-docs N] [--rss-probe 2000,8000]
           Detect over every document at the production window geometry (2,000 / 256), write
           <out>/<name>.detections.jsonl (resumable) and <name>.meta.json.
+  overlay --data DIR --split dev|test --detections FILE --out DIR
+          Lay the production regex layer over model detections already on disk, through
+          production's own merge (each document matched whole). No model is loaded. Writes <out>/<name>+prodregex.<split>.detections.jsonl and meta.
   report  --data DIR --split dev|test --detections FILE --out PREFIX
           Span P/R/F1 (strict, relaxed), residual PHI after the production Pseudonymizer,
           clinical over-mask, restore round trip, surrogate consistency, latency, OD-30 verdict;
           writes PREFIX.json and PREFIX.md.
 
-Detector SPEC: regex | gliner2:<slug> | presidio | hf:<repo-id> | <spec>+regex
+Detector SPEC: regex | prodregex | gliner2:<slug> | presidio | hf:<repo-id> | <spec>+regex
   gliner2:<slug> takes labels and threshold from the SEEDED row (`seed/ai-models/nlp.ts`),
   e.g. gliner2:gliner2-privacy-filter-pii-multi.
 
-Every spec except `regex` LOADS A MODEL and is refused unless HOPE_1049_ALLOW_MODEL_LOAD=1,
+Every spec except `regex` and `prodregex` LOADS A MODEL and is refused unless HOPE_1049_ALLOW_MODEL_LOAD=1,
 which is set only after the owner approves the load. Model runs sit behind the 1049 memory
 guard (free-memory gate, RSS ceiling, swap growth, macOS pressure), imported from
 bench_injection_classifiers. Synthetic data only; never calls a HOPE service.
@@ -44,6 +47,7 @@ from pii_eval.detectors import (  # noqa: E402
     HfTokenClassDetector,
     HybridDetector,
     PresidioDetector,
+    ProductionRegexDetector,
     RegexDetector,
 )
 from pii_eval.metrics import latency_summary  # noqa: E402
@@ -60,6 +64,8 @@ from pii_eval.taxonomy import seeded_row  # noqa: E402
 
 
 def make_detector(spec: str) -> Detector:
+    if spec == "prodregex":
+        return ProductionRegexDetector()
     if spec.endswith("+regex"):
         return HybridDetector(make_detector(spec[: -len("+regex")]), RegexDetector())
     if spec == "regex":
@@ -172,6 +178,42 @@ def cmd_score(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_overlay(a: argparse.Namespace) -> int:
+    docs = {d["id"]: d for d in load_split(Path(a.data), a.split)}
+    source = Path(a.detections)
+    rules = ProductionRegexDetector()
+    stem = source.name.replace(f".{a.split}.detections.jsonl", "")
+    name = f"{stem}+prodregex.{a.split}"
+    out_dir = Path(a.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rows: list[str] = []
+    timings: list[float] = []
+    for line in source.read_text().splitlines():
+        if not line:
+            continue
+        row = json.loads(line)
+        started = time.perf_counter()
+        modelled = [
+            Detection(x["label"], x["start"], x["end"], x["score"], raw_label=x["raw_label"])
+            for x in row["detections"]
+        ]
+        merged = rules.merge(modelled, rules.detect(docs[row["id"]]["text"]))
+        timings.append(time.perf_counter() - started)
+        row["detections"] = [_dump(d) for d in merged]
+        rows.append(json.dumps(row))
+    (out_dir / f"{name}.detections.jsonl").write_text("\n".join(rows) + "\n")
+    source_meta = source.with_name(source.name.replace(".detections.jsonl", ".meta.json"))
+    meta = json.loads(source_meta.read_text()) if source_meta.exists() else {}
+    meta.update(
+        detector=f"{meta.get('detector', stem)}+prodregex",
+        overlay_of=source.name,
+        overlay_ms_per_document=latency_summary(timings),
+    )
+    (out_dir / f"{name}.meta.json").write_text(json.dumps(meta, indent=2))
+    print(f"[overlay] {name}: {len(rows)} docs")
+    return 0
+
+
 def cmd_report(a: argparse.Namespace) -> int:
     docs = load_split(Path(a.data), a.split)
     det_path = Path(a.detections)
@@ -248,6 +290,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--max-swap-growth-mib", type=float, default=1024)
     s.add_argument("--force", action="store_true")
     s.set_defaults(fn=cmd_score)
+    o = sub.add_parser("overlay")
+    o.add_argument("--data", required=True)
+    o.add_argument("--split", choices=("dev", "test"), required=True)
+    o.add_argument("--detections", required=True)
+    o.add_argument("--out", required=True)
+    o.set_defaults(fn=cmd_overlay)
     r = sub.add_parser("report")
     r.add_argument("--data", required=True)
     r.add_argument("--split", choices=("dev", "test"), required=True)

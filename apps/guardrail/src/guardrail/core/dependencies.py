@@ -504,6 +504,8 @@ async def build_safety_analyzer(app_state: Any, tenant_id: str) -> SafetyAnalyze
 
     safety_policy = _row_policy(safety_cfg)
     policy_kwargs["injection_flag_score_floor"] = safety_policy.injection_flag_score_floor
+    policy_kwargs["task_flag_score_floors"] = safety_policy.task_flag_score_floors
+    policy_kwargs["pii_structured_rules"] = _row_policy(pii_cfg).pii_structured_rules
     policy = SafetyPolicy(**policy_kwargs)
     deadline_s = safety_policy.nlp_deadline_seconds
     # Follow-up G: one classifier budget, on the `guardrail.safety` row, for all three clients.
@@ -749,6 +751,7 @@ async def build_screener(app_state: Any, tenant_id: str) -> Any:
         medical_skip=policy.medical_judge_config_regions,
         pii_leak_quasi_identifier_labels=pii_policy.pii_leak_quasi_identifier_labels,
         pii_leak_generic_person_terms=pii_policy.pii_leak_generic_person_terms,
+        pii_structured_rules=pii_policy.pii_structured_rules,
         injection_data_region_min_words=policy.injection_data_region_min_words,
         policy_version=await _policy_version_or_unavailable(app_state, tenant_id),
     )

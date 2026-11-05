@@ -127,6 +127,15 @@ _MEDICAL_JUDGE_CONFIG_REGIONS: Final[tuple[str, ...]] = (
 )
 
 
+#: The moderation checks that may carry a flag floor, and the key each reads (TASK-1150).
+_TASK_FLAG_SCORE_FLOOR_KEYS: Final[dict[str, str]] = {
+    "prompt_safety": "promptSafetyFlagScoreFloor",
+    "prompt_toxicity": "promptToxicityFlagScoreFloor",
+    "response_safety": "responseSafetyFlagScoreFloor",
+    "response_toxicity": "responseToxicityFlagScoreFloor",
+}
+
+
 #: The whole governed surface. Adding a key here is the ONLY step needed to make it
 #: readable, bounded and declared — there is no second allow-list.
 _SPECS: Final[dict[str, _KeySpec]] = {
@@ -397,6 +406,32 @@ _SPECS: Final[dict[str, _KeySpec]] = {
     "injectionFlagScoreFloor": _KeySpec(
         FAIL_OPEN_TO_DEFAULT, None, 0.0, 1.0, kind=KIND_THRESHOLD, task_key=_SAFETY
     ),
+    # TASK-1150 — the live one-model run flagged 28-31% of clinical text. `cls_threshold` cannot
+    # lower that: gliner2 ignores it on a single-label task (`prompt_safety`, `response_safety`,
+    # always the softmax winner) and on a multi-label task it falls back to the ARGMAX label
+    # (`*_toxicity`), so a non-benign top label flags at any confidence. These floors do what
+    # `injectionFlagScoreFloor` does for injection: a non-benign label below the floor is benign
+    # for that check and stays on the record with its score. Absent ⇒ no opinion: today's
+    # behaviour. Each trades recall for noise, so none is seeded until the owner picks a value.
+    **{
+        key: _KeySpec(FAIL_OPEN_TO_DEFAULT, None, 0.0, 1.0, kind=KIND_THRESHOLD, task_key=_SAFETY)
+        for key in _TASK_FLAG_SCORE_FLOOR_KEYS.values()
+    },
+    # TASK-1150 — structured identifiers (phone, MRN, email, ids, dates) masked by declared rules
+    # beside the model's spans (`services/pii_structured.py`): `{"rules": [{id, label, pattern,
+    # group?, check?}]}`. Absent ⇒ no opinion: the model's spans alone. A value that does not
+    # compile fails closed there rather than here, because a dropped rule leaks that identifier.
+    # OPERATIONAL: it changes what is masked, never a verdict, and the rules run after the window
+    # cache. Not editable: a pattern is code-shaped input, and `re` has no time limit, so only a
+    # reviewed seed or migration writes it. Proposed value:
+    # `tests/contracts/pii-structured-rules.json`.
+    "piiStructuredRules": _KeySpec(
+        FAIL_OPEN_TO_DEFAULT,
+        kind=KIND_OPERATIONAL,
+        value_type="object",
+        task_key=_PII,
+        editable=False,
+    ),
     # TASK-1079 r11 (owner 2026-10-19): "skip tiny/structured context fields" from the injection
     # classifier. An inbound DATA region with fewer than this many letter-bearing words (an age, a
     # sex, an id, a date, a number, an enum value) carries no instruction to detect, and Prompt
@@ -436,6 +471,7 @@ OPERATIONAL_KEYS: Final[frozenset[str]] = frozenset(
         "nlpDeadlineSeconds",
         "classifierTimeoutSeconds",
         "realtimeVerdictTtlSeconds",
+        "piiStructuredRules",
     }
 )
 
@@ -715,6 +751,19 @@ class GuardrailPolicy:
     def injection_flag_score_floor(self) -> float | None:
         """`injectionFlagScoreFloor` (TASK-1150), or ``None`` when the row has no opinion."""
         return self.optional_number("injectionFlagScoreFloor")
+
+    @property
+    def task_flag_score_floors(self) -> dict[str, float]:
+        """Check name → its flag floor (TASK-1150). A check with no opinion is absent."""
+        floors = {
+            task: self.optional_number(key) for task, key in _TASK_FLAG_SCORE_FLOOR_KEYS.items()
+        }
+        return {task: floor for task, floor in floors.items() if floor is not None}
+
+    @property
+    def pii_structured_rules(self) -> Any:
+        """`piiStructuredRules` as stored, or ``None``. `compile_rules` decides if it is valid."""
+        return self.blob.get("piiStructuredRules")
 
     @property
     def retired_keys_present(self) -> tuple[str, ...]:
