@@ -58,21 +58,22 @@ export function useArcaContext() {
   }, [sdkLogger]);
 
   const addCaseNote = useCallback(
-    async (content: string, metadata?: Record<string, unknown>): Promise<ContextItem> => {
+    async (content: string, metadata?: Record<string, unknown>, options?: { consultationId?: string }): Promise<ContextItem> => {
       const logger = getLogger();
       if (!apiClient) throw new Error('SDK not initialized');
-      if (!consultation) throw new Error('No active consultation');
+      const consultationId = options?.consultationId ?? consultation?.id;
+      if (!consultationId) throw new Error('No active consultation');
 
       const timer = logger?.startOperation('addCaseNote', {
         component: 'useArcaContext',
-        sdk: { consultationId: consultation.id },
+        sdk: { consultationId },
       });
 
       setContextLoading(true);
       setContextError(null);
 
       try {
-        const item = await apiClient.post<ContextItem>(CONTEXT_ENDPOINTS.ADD(consultation.id), {
+        const item = await apiClient.post<ContextItem>(CONTEXT_ENDPOINTS.ADD(consultationId), {
           type: 'CASE_NOTE',
           content,
           source: 'USER',

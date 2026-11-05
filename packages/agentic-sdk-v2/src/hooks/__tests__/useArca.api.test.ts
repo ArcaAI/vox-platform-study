@@ -351,6 +351,29 @@ describe('useArca API — context', () => {
       expect(returned.id).toBe('cn-1');
     });
 
+    it('writes to the named consultation, not the one the hook last rendered with (issue #68)', async () => {
+      mockFetch.mockResolvedValueOnce(createMockResponse(createMockContextItem()));
+      const { result } = renderHook(() => useArca());
+
+      await act(async () => {
+        await result.current.context.addCaseNote('note', undefined, { consultationId: 'cons-just-opened' });
+      });
+
+      expect(calledUrl()).toBe('http://test/consultations/cons-just-opened/context');
+    });
+
+    it('accepts a named consultation when none is active yet (issue #68)', async () => {
+      mockStoreData.consultation = null;
+      mockFetch.mockResolvedValueOnce(createMockResponse(createMockContextItem()));
+      const { result } = renderHook(() => useArca());
+
+      await act(async () => {
+        await result.current.context.addCaseNote('note', undefined, { consultationId: 'cons-just-opened' });
+      });
+
+      expect(calledUrl()).toBe('http://test/consultations/cons-just-opened/context');
+    });
+
     it('should forward metadata as the declared `metadata` field', async () => {
       mockFetch.mockResolvedValueOnce(createMockResponse(createMockContextItem()));
       const { result } = renderHook(() => useArca());

@@ -431,6 +431,20 @@ describe('ConsultationDemoScreen — workflow selection and governance', () => {
   });
 
   // BUG-069 — several picked previous visits reach the open body as `previousConsultationIds`.
+  it('saves pasted prior notes on the consultation it just opened (issue #68)', async () => {
+    stubFetch();
+    sdk.arca.context = { addCaseNote: vi.fn(async () => ({ id: 'cn-1' })) };
+    renderWithProviders(<ConsultationDemoScreen />);
+    fireEvent.click(await screen.findByRole('button', { name: /^new$/i }));
+    fireEvent.change(screen.getByLabelText(/patient id/i), { target: { value: 'P-900' } });
+    fireEvent.change(screen.getByLabelText(/previous case notes/i), { target: { value: 'Diabetes since 2019.' } });
+    fireEvent.click(screen.getByRole('button', { name: /^open$/i }));
+
+    await waitFor(() =>
+      expect(sdk.arca.context.addCaseNote).toHaveBeenCalledWith('Diabetes since 2019.', undefined, { consultationId: 'c-new' }),
+    );
+  });
+
   it('forwards several picked previous visits as previousConsultationIds', async () => {
     stubFetch();
     const history = [

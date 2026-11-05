@@ -596,7 +596,7 @@ function ScribeWorkspace() {
        */
       if (options.previousCaseNotes) {
         try {
-          await context.addCaseNote(options.previousCaseNotes);
+          await context.addCaseNote(options.previousCaseNotes, undefined, { consultationId: opened.id });
         } catch (error) {
           toast.error(errorMessage(error, 'The consultation opened, but the previous case notes could not be added'));
         }
