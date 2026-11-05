@@ -18,6 +18,8 @@ export * from './prompt-preview';
 // definition instead of a derived literal in nine places (TASK-882: no longer a
 // tenant-configurable catalogue).
 export * from './visit-type';
+// TASK-1152 — the one-off recording backfill, run by `recording-backfill.main.ts`.
+export * from './recording-backfill';
 // apps/api <-> apps/harness gate adapter.
 export * from './harness';
 // Session-timeout sweep worker

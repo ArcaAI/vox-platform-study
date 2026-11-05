@@ -569,6 +569,94 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
   }
 
   /**
+   * TASK-1152 — the recording backfill's one write per consultation. `parts` are every part the
+   * consultation should hold, in timeline order; they are laid end to end, which the timeline's
+   * `part.startMs + (time within the session)` reads correctly whatever a session's bound offset was.
+   *
+   * The manifest version goes last, and an unchanged manifest writes nothing, so a run stopped at
+   * any point is finished by the next run. Refuses to drop a part the manifest already holds.
+   */
+  async rebuildRecordingManifest(input: {
+    consultationId: string;
+    codec: string | null;
+    parts: readonly Omit<RecordingManifestPart, 'startMs'>[];
+  }): Promise<{ contextItemId: string; versionNumber: number; totalMs: number; changed: boolean }> {
+    const consultation = await this.loadConsultation(input.consultationId);
+    const container = (await this.contextItemRepository.findAudioRecordings(consultation.id))[0];
+    if (!container) throw new NotFoundException(`Consultation ${consultation.id} has no ${ContextItemType.AUDIO_RECORDING} item`);
+
+    const current = this.manifestOf(container);
+    const wanted = new Set(input.parts.map((part) => part.audioRecordingId));
+    const dropped = current.parts.find((part) => !wanted.has(part.audioRecordingId));
+    if (dropped) throw new BadRequestException(`Rebuilding the recording of ${consultation.id} would drop part ${dropped.audioRecordingId}`);
+
+    let totalMs = 0;
+    const parts = input.parts.map((part) => {
+      const placed: RecordingManifestPart = { ...part, startMs: totalMs };
+      totalMs += part.durationMs;
+      return placed;
+    });
+    const manifest: RecordingManifest = { codec: current.codec ?? input.codec, totalMs, parts };
+    const samePart = (a: RecordingManifestPart, b: RecordingManifestPart | undefined) =>
+      !!b &&
+      a.audioRecordingId === b.audioRecordingId &&
+      a.mediaId === b.mediaId &&
+      a.encounterSeq === b.encounterSeq &&
+      a.sttSessionId === b.sttSessionId &&
+      a.startMs === b.startMs &&
+      a.durationMs === b.durationMs;
+    if (
+      manifest.codec === current.codec &&
+      manifest.totalMs === current.totalMs &&
+      parts.length === current.parts.length &&
+      parts.every((part, index) => samePart(part, current.parts[index]))
+    ) {
+      return { contextItemId: container.id, versionNumber: container.currentVersionNumber, totalMs, changed: false };
+    }
+
+    for (const part of parts) {
+      const audio = await this.audioRecordingRepository.findByIdOrNull(part.audioRecordingId);
+      if (!audio) throw new NotFoundException(`Audio recording ${part.audioRecordingId} not found`);
+      audio.encounterSeq = part.encounterSeq;
+      audio.recordingStartMs = part.startMs;
+      audio.sttSessionId = part.sttSessionId;
+      await this.audioRecordingRepository.update(audio.id, audio);
+    }
+    await this.placeEncountersOnParts(consultation.id, parts);
+    const cursorMs = consultation.recordingCursorMs ?? 0;
+    if (totalMs > cursorMs) await this.consultationRepository.advanceRecordingCursor(consultation.id, totalMs - cursorMs);
+
+    const versionNumber = await this.appendVersion(
+      container,
+      null,
+      { changeSource: 'system', changeReason: 'recording_backfill', changedBy: 'system', metaData: { manifest } },
+      { ...(container.metaData ?? {}), manifest },
+    );
+    return { contextItemId: container.id, versionNumber, totalMs, changed: true };
+  }
+
+  /** Each encounter's window becomes the span of its parts; an encounter with no part keeps its own. */
+  private async placeEncountersOnParts(consultationId: string, parts: readonly RecordingManifestPart[]): Promise<void> {
+    if (!this.encounterRepository) return;
+    const windows = new Map<number, { startMs: number; endMs: number }>();
+    for (const part of parts) {
+      const window = windows.get(part.encounterSeq);
+      const endMs = part.startMs + part.durationMs;
+      windows.set(
+        part.encounterSeq,
+        window ? { startMs: Math.min(window.startMs, part.startMs), endMs: Math.max(window.endMs, endMs) } : { startMs: part.startMs, endMs },
+      );
+    }
+    for (const [seq, window] of windows) {
+      const encounter = await this.encounterRepository.findBySeq(consultationId, seq);
+      if (!encounter) continue;
+      encounter.recordingStartMs = window.startMs;
+      encounter.recordingEndMs = window.endMs;
+      await this.encounterRepository.update(encounter.id, encounter);
+    }
+  }
+
+  /**
    * A session whose capture was never stored (dual capture off) still occupied the recording
    * timeline: advance the cursor to the end of its last segment and close its encounter's
    * window there. The advance is recorded on the session job (`recordingSpanMs`) so a recording

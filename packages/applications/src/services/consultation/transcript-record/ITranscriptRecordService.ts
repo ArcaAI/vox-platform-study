@@ -79,6 +79,18 @@ export abstract class ITranscriptRecordService {
     encounterSeq: number;
     sttSessionId: string;
   }): Promise<{ contextItemId: string; versionNumber: number; totalMs: number }>;
+  /** TASK-1152 — lays the given parts end to end in one manifest version; writes nothing when unchanged. */
+  abstract rebuildRecordingManifest(input: {
+    consultationId: string;
+    codec: string | null;
+    parts: readonly {
+      audioRecordingId: string;
+      mediaId: string;
+      encounterSeq: number;
+      sttSessionId: string | null;
+      durationMs: number;
+    }[];
+  }): Promise<{ contextItemId: string; versionNumber: number; totalMs: number; changed: boolean }>;
   /** Create the item on first write, append a version after (one item per type and encounter). */
   abstract upsertEncounterArtifact(input: {
     consultationId: string;
