@@ -30,6 +30,7 @@ import { seedTenantAllowedOrigins } from './11b-tenant-allowed-origins';
 import { seedConsultationGateSettings } from './11c-consultation-gate-settings';
 import { seedSttDiarizationDefaultSetting } from './11d-stt-diarization-default-setting';
 import { seedConsultationSummaryTriggerSetting } from './11e-consultation-summary-trigger-setting';
+import { seedInferenceEgressSetting } from './11f-inference-egress-setting';
 import { seedRateLimitSettings } from './12-rate-limit-settings';
 import { seedHarnessPolicy } from './13-harness-policy';
 import { seedEntitlements } from './15-entitlements';
@@ -304,6 +305,9 @@ export const seed = async () => {
     console.log('');
     // TASK-1101 (OD-1) — platform default of `consultation.summaryTrigger` = 'manual'; no tenant rows.
     await seedConsultationSummaryTriggerSetting(client);
+    console.log('');
+    // TASK-1150 — fail-closed key, so its empty platform list must exist as a row.
+    await seedInferenceEgressSetting(client);
     console.log('');
     // `seedTtsEngineFlagSettings` ran here — five `GlobalSetting` rows for the tts
     // provider/engine enable flags. TASK-879 removed it: "may this engine serve"

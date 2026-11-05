@@ -565,3 +565,4 @@ NOT RUN: `reconcile.integration` (not touched; needs its own config), console qu
 - 2026-11-05: Derive picker for listings above the limit. Platform defaults land by migration; deployed in pipeline 1587; tier 3 fired on the cluster.
 - 2026-11-05: OD-19 and OD-20. Console follow-ups and PII rules merged; realistic consultation e2e recorded.
 - 2026-11-05: The model form warns when a text model has no context size, because note planning fails closed without one. Warns only; a save is never blocked.
+- 2026-11-05: `inference.egress.allowedPrivateHosts` read raised on the cluster: fail-closed key with no row. SYSTEM `[]` row added by seed `11f` and create-only migration `20261105160000`. Not deployed.
