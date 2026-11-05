@@ -31,8 +31,8 @@ Temperature and max tokens are the lane's model row's ``judgeTemperature`` / ``j
 ``criteria_json`` path; a text carrying the closing marker is never sent.
 
 **Sharing.** A process-wide :class:`SingleFlight` plus the FC-7 window-verdict cache, keyed by
-``(tenant, policy version, model, sorted lane set, direction, mode, window)``. Two routes asking
-for the SAME lane set over the SAME window text therefore make one call between them. The two
+``(tenant, policy version, model, sorted lane set, direction, mode, criteria, window)``. Two routes
+asking for the SAME lane set over the SAME window text therefore make one call between them. The two
 routes that matter — ``/api/medical/validate`` (regions) and ``/guardrail/screen/inbound`` — get
 identical lane sets by building their calls with :func:`plan_inbound_judge_calls`, from the same
 inputs:
@@ -269,10 +269,17 @@ class JudgeRunner:
         self._semaphore = asyncio.Semaphore(max(1, int(concurrency)))
         self._draft_policy = dict(draft_policy or {})
         self._draft_meta = dict(draft_judge_meta or {})
-        self._selections: dict[tuple[str, str], _Selection | str] = {}
+        self._selections: dict[tuple[str, str, str], _Selection | str] = {}
         self._stats: list[dict[str, Any]] = []
+        #: Group x window answers this runner took from the cache (TASK-1131 AC-5).
+        self.cached_windows = 0
 
     # -- public --------------------------------------------------------------
+
+    @property
+    def cache_enabled(self) -> bool:
+        """False when no secret, no store or no policy version left this runner without a cache."""
+        return self._cache is not None
 
     def usage_stats(self) -> dict[str, Any] | None:
         """Summed usage of the judge calls THIS runner made (cache hits / followers: none)."""
@@ -287,14 +294,21 @@ class JudgeRunner:
         windows: Sequence[JudgeWindow],
         mode: Mode = "prompt",
         prompt_context: str | None = None,
+        medical_scope: str = jp.SCOPE_CONTEXT,
     ) -> dict[tuple[str, str], LaneVerdict]:
-        """One verdict per ``(lane, window.region_key)``. Never raises (cancellation aside)."""
+        """One verdict per ``(lane, window.region_key)``. Never raises (cancellation aside).
+
+        ``medical_scope`` picks the medical lane's criterion (TASK-1131 AC-8). It is unrelated to
+        ``mode``, which says whether a prompt or a response is being judged.
+        """
         wanted = jp.canonical_lanes(lane for lane in lanes if lane in jp.GUARDRAIL_JUDGE_LANES)
         out: dict[tuple[str, str], LaneVerdict] = {}
         if not wanted or not windows:
             return out
         try:
-            selections = {lane: await self._select(tenant_id, lane) for lane in wanted}
+            selections = {
+                lane: await self._select(tenant_id, lane, medical_scope) for lane in wanted
+            }
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 — the runner never raises past itself
@@ -347,13 +361,15 @@ class JudgeRunner:
 
     # -- selection -----------------------------------------------------------
 
-    async def _select(self, tenant_id: str, lane: str) -> _Selection | str:
-        key = (tenant_id, lane)
+    async def _select(self, tenant_id: str, lane: str, medical_scope: str) -> _Selection | str:
+        key = (tenant_id, lane, medical_scope)
         if key not in self._selections:
-            self._selections[key] = await self._resolve_lane(tenant_id, lane)
+            self._selections[key] = await self._resolve_lane(tenant_id, lane, medical_scope)
         return self._selections[key]
 
-    async def _resolve_lane(self, tenant_id: str, lane: str) -> _Selection | str:
+    async def _resolve_lane(
+        self, tenant_id: str, lane: str, medical_scope: str
+    ) -> _Selection | str:
         try:
             cfg = await self._resolver.resolve(tenant_id, jp.lane_task_key(lane))
         except asyncio.CancelledError:
@@ -400,7 +416,7 @@ class JudgeRunner:
                 else int(cfg.max_tokens)
             )
             criteria = (
-                policy.require_criteria(jp.LANE_CRITERIA_KEYS[lane])
+                policy.require_criteria(jp.lane_criteria_key(lane, medical_scope))
                 if protocol == jp.CRITERIA_JSON
                 else None
             )
@@ -445,13 +461,18 @@ class JudgeRunner:
         cache_key: str | None = None
         cache = self._cache
         if cache is not None and self._policy_version:
-            task = f"judge:{group.protocol}:{'+'.join(lanes)}:{direction}:{mode}"
+            # TASK-1131 AC-8: the criteria are in the key, so one lane set judged under two
+            # criteria (the medical lane's two scopes) never shares a verdict.
+            criteria = sorted((s.lane, s.criteria or "") for s in group.selections)
+            digest = hashlib.sha256(json.dumps(criteria).encode("utf-8")).hexdigest()[:16]
+            task = f"judge:{group.protocol}:{'+'.join(lanes)}:{direction}:{mode}:{digest}"
             cache_key = cache.key(
                 tenant_id, self._policy_version, lead.model, task, f"{window.text}\x1e{context}"
             )
             hit = await cache.get(cache_key)
             restored = _from_cached(hit, lanes) if hit is not None else None
             if restored is not None:
+                self.cached_windows += 1
                 return restored, int((time.monotonic() - started) * 1000)
 
         flight_key = hashlib.sha256(

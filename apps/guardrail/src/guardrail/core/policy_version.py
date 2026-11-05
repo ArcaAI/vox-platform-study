@@ -18,7 +18,8 @@ plus the
 EFFECTIVE window geometry (the resolved pair, so a value that falls back to the
 default hashes like the default), the judge window bound, and the screening task
 names this code consults. The judge criteria (`medicalValidationCriteria`,
-`medicalWindowScopeCriteria`) ride inside the `guardrail.validate` policy blob.
+`medicalWindowScopeCriteria`, `medicalPromptScopeCriteria`) ride inside the `guardrail.validate`
+policy blob.
 
 Resolution is tenant → SYSTEM through the resolver, like every selection. A
 selection that is ABSENT or VETOED is part of the hash (as such); a selection that

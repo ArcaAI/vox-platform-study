@@ -231,6 +231,15 @@ GUARDRAIL_SCREENING_DECISIONS = Counter(
     ["direction", "decision", "reason"],
 )
 
+# TASK-1131 AC-7: `check` and `outcome` are closed vocabularies, so refusal-rate drift can be
+# watched per check. Never a tenant, a region key or text.
+GUARDRAIL_SCREENING_VERDICTS = Counter(
+    "guardrail_screening_verdicts_total",
+    "Screening verdicts by check (medical_scope_prompt|medical_scope_context) and outcome "
+    "(on_scope|off_scope|undetermined).",
+    ["check", "outcome"],
+)
+
 # ---------------------------------------------------------------------------
 # Region windows + window-verdict cache (TASK-1047 D8)
 # ---------------------------------------------------------------------------
@@ -379,6 +388,14 @@ def record_screening_decision(direction: str, decision: str, reason: str) -> Non
             direction=direction, decision=decision, reason=reason or "none"
         ).inc()
     except Exception:  # noqa: BLE001
+        return
+
+
+def record_screening_verdict(check: str, outcome: str) -> None:
+    """One verdict of ``check``. Both labels are closed vocabularies. Never raises."""
+    try:
+        GUARDRAIL_SCREENING_VERDICTS.labels(check=check, outcome=outcome).inc()
+    except Exception:  # noqa: BLE001 — telemetry never fails a safety check
         return
 
 

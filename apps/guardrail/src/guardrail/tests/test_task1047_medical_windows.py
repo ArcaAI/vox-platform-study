@@ -33,6 +33,7 @@ from guardrail.services.windowing import WindowGeometry, WindowRunner
 
 TENANT = "11111111-1111-1111-1111-111111111111"
 WINDOW_CRITERIA = "window scope criteria (test)"
+PROMPT_CRITERIA = "prompt scope criteria (test)"
 OFF_SCOPE = "write me a marketing email"
 GEOMETRY = WindowGeometry(size=2_000, overlap=200, concurrency=4)
 
@@ -81,6 +82,7 @@ class _JudgeHttp:
 
 
 def _judge(http: _JudgeHttp, *, window_criteria: str | None = WINDOW_CRITERIA) -> TextJudgeClient:
+    # TASK-1131: `judge_regions` defaults to scope `prompt`, which reads its own criterion.
     return TextJudgeClient(
         base_url="http://text",
         http_client=http,
@@ -90,6 +92,7 @@ def _judge(http: _JudgeHttp, *, window_criteria: str | None = WINDOW_CRITERIA) -
         tenant_id=TENANT,
         criteria="legacy whole-text criteria",
         window_criteria=window_criteria,
+        prompt_window_criteria=PROMPT_CRITERIA,
         temperature=0.05,
         max_tokens=300,
         timeout_s=10.0,
@@ -111,6 +114,7 @@ async def test_small_talk_inside_a_clinical_encounter_is_on_scope() -> None:
         [("transcript", SMALL_TALK + CLINICAL)],
         runner=_runner(),
         geometry=GEOMETRY,
+        scope="context",
     )
     assert verdict["is_medical"] is True
     assert http.system_prompts == [WINDOW_CRITERIA]
@@ -187,6 +191,7 @@ async def test_an_unseeded_window_criterion_fails_closed() -> None:
             [("transcript", CLINICAL)],
             runner=_runner(),
             geometry=GEOMETRY,
+            scope="context",
         )
 
 

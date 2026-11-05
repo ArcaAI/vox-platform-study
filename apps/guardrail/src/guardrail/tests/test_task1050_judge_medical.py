@@ -53,6 +53,9 @@ def test_the_medical_response_contract_is_unchanged() -> None:
         "screened_regions",
         # TASK-1059 C-1: added, backward compatible.
         "region_verdicts",
+        # TASK-1131 AC-2: added, backward compatible.
+        "windows",
+        "off_scope_windows",
     ]
     assert list(MedicalValidationRequest.model_fields) == [
         "text",

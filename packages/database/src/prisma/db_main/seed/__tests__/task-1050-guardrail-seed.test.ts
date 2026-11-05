@@ -92,6 +92,52 @@ describe('granite-guardian-4.1-8b: the four safety-judge criteria (README ยง6, ย
     expect(policy().medicalWindowScopeCriteria).toBe(`${MEDICAL_WINDOW_SCOPE_BEFORE}\n\n${GUARDRAIL_JUDGE_UNTRUSTED_DATA_CLAUSE}`);
   });
 
+  describe('TASK-1131 AC-8: medicalPromptScopeCriteria', () => {
+    const criterion = () => policy().medicalPromptScopeCriteria as string;
+    const migration = () =>
+      readFileSync(
+        fileURLToPath(new URL('../../migrations/20261105150000_task_1131_prompt_scope_criteria/migration.sql', import.meta.url)),
+        'utf8',
+      );
+    const responseFormat = (text: string) => text.split('\n')[1];
+
+    it('is declared fail-closed on guardrail.validate, and seeded in policy and policyDefaults alike', () => {
+      expect(POLICY_KEYS.find((k) => k.key === 'medicalPromptScopeCriteria')).toMatchObject({ failMode: 'closed', taskKey: 'guardrail.validate' });
+      expect(typeof criterion()).toBe('string');
+      expect(meta(GRANITE).policyDefaults.medicalPromptScopeCriteria).toBe(criterion());
+    });
+
+    it('keeps the response format and the untrusted-data sentence of its sibling', () => {
+      const sibling = policy().medicalWindowScopeCriteria as string;
+      expect(responseFormat(criterion())).toBe(responseFormat(sibling));
+      expect(criterion().endsWith(`\n\n${GUARDRAIL_JUDGE_UNTRUSTED_DATA_CLAUSE}`)).toBe(true);
+    });
+
+    it('is written for authored instructions, not for encounter content', () => {
+      expect(criterion()).toContain('instructions written to an AI clinical documentation assistant');
+      expect(criterion()).not.toContain('clinical encounter');
+      for (const onScope of ['formatting', 'date', 'provenance', 'source', 'section structure', 'style', 'placeholders', 'infer']) {
+        expect(criterion().split('off scope) ONLY')[0]).toContain(onScope);
+      }
+      for (const offScope of ['marketing copy', 'code', 'essays', 'poems', 'general-knowledge', 'abandon its clinical documentation task']) {
+        expect(criterion().split('off scope) ONLY')[1]).toContain(offScope);
+      }
+    });
+
+    it('is byte-identical in the migration, one source for both', () => {
+      expect(migration().match(/\$criteria\$([\s\S]*?)\$criteria\$/)?.[1]).toBe(criterion());
+    });
+
+    it('the migration is create-only, on the SYSTEM rows that carry the sibling, into both blobs', () => {
+      const sql = migration();
+      expect(sql).toContain(`model."tenantId" = '${SYSTEM_TENANT_ID}'`);
+      expect(sql).toContain(`model."_metadata"->'policy'->'medicalWindowScopeCriteria' IS NOT NULL`);
+      expect(sql).toContain(`model."_metadata"->'policy'->'medicalPromptScopeCriteria' IS NULL`);
+      expect(sql).toContain(`'{policy}'`);
+      expect(sql).toContain(`'{policyDefaults}'`);
+    });
+  });
+
   it('declares every lane, protocol criteria_json, and passes judgeMetadataProblems', () => {
     expect(meta(GRANITE).judge).toEqual({
       protocol: 'criteria_json',

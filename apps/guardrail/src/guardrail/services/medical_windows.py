@@ -19,13 +19,19 @@ Cached per window: `is_medical`, `confidence`, `context_type` — never the mode
 TASK-1050: when an inbound safety-judge lane is enabled, :func:`judge_regions_combined` runs the
 medical lane through the judge runner instead (the lane's model row decides the protocol). A
 packed window has no twin on the screen route, so only the medical lane is asked there.
+
+TASK-1131 AC-8: ``scope`` also picks the criterion (`judge_protocols.lane_criteria_key`), and both
+paths put it in the cache key, so a verdict reached under one criterion never answers the other.
 """
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Sequence
+from functools import partial
 from typing import Any, Final
 
+from guardrail.services.judge_protocols import SCOPE_CONTEXT, SCOPE_PROMPT
 from guardrail.services.windowing import (
     PackedWindow,
     WindowGeometry,
@@ -35,11 +41,6 @@ from guardrail.services.windowing import (
 )
 
 MEDICAL_JUDGE_TASK: Final = "medical_judge"
-
-#: TASK-1059 C-1 — what the regions ARE. ``context``: runtime context items (the request is
-#: medical iff one judged item is); ``prompt``: the pieces of a prompt being saved (strict).
-SCOPE_CONTEXT: Final = "context"
-SCOPE_PROMPT: Final = "prompt"
 
 _CACHED_FIELDS: Final = ("is_medical", "confidence", "context_type")
 _STAT_SUMS: Final = ("prompt_tokens", "predicted_tokens", "total_tokens", "total_ms")
@@ -59,6 +60,16 @@ _EMPTY: Final[dict[str, Any]] = {
 
 def _project(verdict: dict[str, Any]) -> dict[str, Any]:
     return {key: verdict.get(key) for key in _CACHED_FIELDS}
+
+
+def _scoped_task(scope: str, criterion: str | None) -> str:
+    """The cache task of one scope and criterion. The family before the first ``:`` is unchanged.
+
+    An absent criterion forms a key nothing is ever stored under: the judge raises before a verdict
+    exists, so the request still fails closed.
+    """
+    digest = hashlib.sha256((criterion or "").encode("utf-8")).hexdigest()[:16]
+    return f"{MEDICAL_JUDGE_TASK}:{scope}:{digest}"
 
 
 def _sum_stats(verdicts: Sequence[dict[str, Any]]) -> dict[str, Any] | None:
@@ -205,12 +216,13 @@ async def judge_regions(
     verdicts: list[dict[str, Any]] = []
     if windows:
         verdicts = await runner.run(
-            MEDICAL_JUDGE_TASK,
+            _scoped_task(scope, judge.window_criterion(scope)),
             str(getattr(judge, "model", "") or ""),
             [w.text for w in windows],
-            judge.judge_window_on_scope,
+            partial(judge.judge_window_on_scope, scope=scope),
             project=_project,
             retry=is_shed_judge_error,
+            once_per_text=True,
         )
     return _verdict_of(
         regions, windows, verdicts, scope=scope, skip=skip, stats=_sum_stats(verdicts)
@@ -246,7 +258,11 @@ async def judge_regions_combined(
         for index, window in enumerate(windows)
     ]
     answers = await runner.judge(
-        tenant_id=tenant_id, direction="inbound", lanes=(MEDICAL_LANE,), windows=judge_windows
+        tenant_id=tenant_id,
+        direction="inbound",
+        lanes=(MEDICAL_LANE,),
+        windows=judge_windows,
+        medical_scope=scope,
     )
     per_window: list[dict[str, Any]] = []
     for window in judge_windows:

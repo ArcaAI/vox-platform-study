@@ -111,6 +111,7 @@ def _judge(http: _JudgeHttp) -> TextJudgeClient:
         tenant_id=TENANT,
         criteria="legacy",
         window_criteria="WINDOW",
+        prompt_window_criteria="PROMPT",
         temperature=0.05,
         max_tokens=300,
         timeout_s=10.0,
