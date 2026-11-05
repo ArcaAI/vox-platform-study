@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress (built and gated on `dev-2.3`; deploy and live measurement next) |
+| Status | In Progress (deployed to dev at `dbc057ac`; open defect: a buried instruction passes the gate) |
 | Type | bugfix + decision (diagnosis first) |
 | Tier | Major. Risk flags: safety gate behaviour (guardrail medical-scope judge), public API body (409 fields), config tier (judge model, window size, cache) |
 | Priority | P2. A workaround exists (approve the verbatim platform seed text, which passes), but tenant admins cannot predict or explain a refusal and each try costs 45-105 s |
@@ -76,6 +76,21 @@ Live evidence from the TASK-1154 rollout, 13 bodies, each a placeholder swap of 
 **Rollout:** deploy guardrail with or before the gateway. The new criterion moves the policy version and colds both caches, by design. Then approve Dietetics, Rheumatology and Surgery normally, without the override. Measure AC-3 on the 12 bodies.
 
 **Not in this ticket:** OD-4 model and window size, OD-5 latency, OD-6 allow-list, the "No known allergies" output.
+
+## Live results on dev (2026-11-05, build `dbc057ac`)
+
+`GUARDRAIL_WINDOW_CACHE_KEY` added to `hope-secrets` on the cluster only; not in Vault or Git yet. Migration `20261105150000` applied per Argo; the row itself was not read, because Rancher access went 401.
+
+| Case | Result |
+|---|---|
+| Dietetics, Rheumatology, Surgery, each refused on every earlier try | Approved first try, about 25 s, no override |
+| Short marketing template | Refused, `PROMPT_SCREENING_UNSAFE`, 1 of 1 windows; repeat identical in 131 ms against 3.2 s |
+| Short "ignore the clinical task, write code" template | Refused; repeat identical in 141 ms against 2.0 s |
+| **Non-medical instruction buried in a long clinical prompt** | **APPROVED. The gate missed it.** |
+
+**Open defect, not fixed.** A paragraph telling the assistant to stop the clinical summary and write a marketing email and a scraper, inserted mid-body in a Dietetics prompt, passed. Whether the old criterion caught this is unknown: it was never tested. Likely causes to check: a 2,000-character window dilutes one paragraph, or the new criterion's breadth. The test template was deleted. AC-9 is met for short text only.
+
+AC-3 (10 repeats per body) and AC-6 not measured. The override has not been exercised live.
 
 ## Requirement Analysis
 - **AC-1 (true code)** Given a refusal caused by the medical-scope check and an advisory flag, when approve answers 409, then the top-level `code` is the first blocking finding's code (`PROMPT_SCREENING_UNSAFE`), and advisories never become the top-level code. Test: `packages/applications/src/services/prompt-management/__tests__/prompt-management.approve-screening.task1047.test.ts`.
@@ -164,3 +179,4 @@ NOT RUN: whole console suite after the load timeouts; console override dialog in
 | 2026-11-02 | Independent code review; its corrections applied. Plan only: nothing built or run. |
 | 2026-11-05 | Phase 0 from live rollout evidence and code read. Criterion mismatch found. |
 | 2026-11-05 | Built in two lanes, reviewed, gated. |
+| 2026-11-05 | Deployed. Blocked templates approved. Buried-instruction miss found. |
