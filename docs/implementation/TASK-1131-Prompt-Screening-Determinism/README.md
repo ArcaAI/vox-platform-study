@@ -52,7 +52,7 @@ Live evidence from the TASK-1154 rollout, 13 bodies, each a placeholder swap of 
 | OD-3 | The every-window rule stays. |
 | OD-7 | New prompt-scope criterion, separate from the encounter criterion. |
 
-## Revised Plan (awaiting owner approval)
+## Revised Plan (approved by Tap Huynh, 2026-11-05: "Approve plan")
 
 **Added acceptance criteria**
 - **AC-8 (prompt criterion).** Given scope `prompt`, the judge uses `medicalPromptScopeCriteria`; scope `context` keeps `medicalWindowScopeCriteria`. Fail closed if absent.
