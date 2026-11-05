@@ -3888,12 +3888,40 @@
         },
         "type": "object"
       },
+      "ApprovePromptTemplateOverrideRequest": {
+        "properties": {
+          "password": {
+            "description": "The caller's current account password (step-up re-authentication). Verified server-side against the stored hash; never logged, never persisted.",
+            "example": "my-current-password",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the refused text is approved anyway. Recorded in the audit log and shown on the template.",
+            "maxLength": 500,
+            "minLength": 20,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "password"
+        ],
+        "type": "object"
+      },
       "ApprovePromptTemplateRequest": {
         "properties": {
           "expectedVersion": {
             "description": "Current row version (from the prior GET). Approve fails 412 if it drifted.",
             "example": 1,
             "type": "number"
+          },
+          "override": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ApprovePromptTemplateOverrideRequest"
+              }
+            ],
+            "description": "Audited override of a medical-scope refusal. SUPER_ADMIN only. The screen still runs: this lifts `PROMPT_SCREENING_UNSAFE` from `medical_scope` and nothing else, and is ignored when the screen passes."
           },
           "reason": {
             "description": "Free-text approval reason, recorded on the pinned PromptVersion + audit event.",
@@ -28368,6 +28396,88 @@
         ],
         "type": "object"
       },
+      "PromptScreeningOverrideFindingResponse": {
+        "properties": {
+          "check": {
+            "description": "The guardrail check behind the refusal.",
+            "example": "medical_scope",
+            "type": "string"
+          },
+          "code": {
+            "description": "The refusal code that was overridden.",
+            "example": "PROMPT_SCREENING_UNSAFE",
+            "type": "string"
+          },
+          "digest": {
+            "description": "sha256 of the refused piece.",
+            "type": "string"
+          },
+          "regions": {
+            "description": "Off-scope region keys (digest prefixes, never text).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "digest"
+        ],
+        "type": "object"
+      },
+      "PromptScreeningOverrideResponse": {
+        "properties": {
+          "bodyDigests": {
+            "description": "sha256 of each rendered body variant that was approved.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "findings": {
+            "description": "The blocking findings that were overridden.",
+            "items": {
+              "$ref": "#/components/schemas/PromptScreeningOverrideFindingResponse"
+            },
+            "type": "array"
+          },
+          "offScopeWindows": {
+            "description": "Windows judged off scope, when known.",
+            "type": "number"
+          },
+          "overriddenAt": {
+            "description": "When the override was recorded (ISO 8601).",
+            "type": "string"
+          },
+          "overriddenBy": {
+            "description": "User id of the super admin who overrode the refusal.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "The reason given for the override.",
+            "type": "string"
+          },
+          "versionNumber": {
+            "description": "The PromptVersion number approved under the override.",
+            "example": 3,
+            "type": "number"
+          },
+          "windows": {
+            "description": "Windows the medical-scope judge read, when known.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "overriddenBy",
+          "overriddenAt",
+          "reason",
+          "versionNumber",
+          "bodyDigests",
+          "findings"
+        ],
+        "type": "object"
+      },
       "PromptTagSuggestionResponse": {
         "properties": {
           "count": {
@@ -28458,6 +28568,14 @@
           "scope": {
             "description": "Template scope (e.g. USER_PERSONAL, DEPARTMENT_DEFAULT, TENANT_DEFAULT)",
             "type": "string"
+          },
+          "screeningOverride": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PromptScreeningOverrideResponse"
+              }
+            ],
+            "description": "The audited override behind the served version. Absent when the served version passed screening."
           },
           "sourceTemplateId": {
             "description": "The SYSTEM reference row this template was cloned from at provisioning. Null = the tenant authored it.",
@@ -64603,7 +64721,7 @@
     },
     "/api/v1/admin/prompt-templates/{id}/approve": {
       "post": {
-        "description": "Sets `status = APPROVED` (required by prompt resolution for clinical flows), pins a PromptVersion snapshot, and records a WORM-style audit change row. OD-3 split gate: SYSTEM/library templates are SUPER_ADMIN-only; tenant-owned templates require `manage:PromptTemplate` for that tenant — 403 otherwise. Optimistic concurrency: `If-Match` REQUIRED (folds over body `expectedVersion`); missing header → 428, version drift → 412. Idempotent: approving an already-APPROVED template returns the current row.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:prompt-template:manage`).\n\n**Abilities** — `manage:PromptTemplate`.\n\n**Concurrency** — requires `If-Match`. Omitting it is a `428`; a stale value is a `412`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Sets `status = APPROVED` (required by prompt resolution for clinical flows), pins a PromptVersion snapshot, and records a WORM-style audit change row. OD-3 split gate: SYSTEM/library templates are SUPER_ADMIN-only; tenant-owned templates require `manage:PromptTemplate` for that tenant — 403 otherwise. Optimistic concurrency: `If-Match` REQUIRED (folds over body `expectedVersion`); missing header → 428, version drift → 412. Idempotent: approving an already-APPROVED template returns the current row. Audited override: a SUPER_ADMIN may send `override` (a reason of at least 20 characters and the caller's current password) to approve a template refused by the medical-scope check alone. The screen still runs, and any other blocking finding, an unavailable screen, the syntax check and the eval gate still refuse. An override sent with a body that passes is ignored.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:prompt-template:manage`).\n\n**Abilities** — `manage:PromptTemplate`.\n\n**Concurrency** — requires `If-Match`. Omitting it is a `428`; a stale value is a `412`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "PromptManagementController_approve",
         "parameters": [
           {
@@ -64647,17 +64765,29 @@
             },
             "description": "Approved (or already-approved) template"
           },
+          "400": {
+            "description": "Template syntax error, or an `override` whose reason is blank or under 20 characters."
+          },
+          "401": {
+            "description": "An `override` whose step-up re-authentication is missing or incorrect."
+          },
           "403": {
-            "description": "Forbidden — SYSTEM/library approval is SUPER_ADMIN-only; tenant templates require manage:PromptTemplate."
+            "description": "Forbidden — SYSTEM/library approval is SUPER_ADMIN-only; tenant templates require manage:PromptTemplate; `override` is SUPER_ADMIN-only."
           },
           "404": {
             "description": "Template not found (or cross-tenant)."
+          },
+          "409": {
+            "description": "Refused by prompt screening (`reason: PROMPT_SCREENING_REFUSED`; `code` is the first blocking finding, `findings` lists all, and `windows` / `offScopeWindows` count the medical-scope windows when known), or by the eval gate (`reason: EVAL_GATE_FAILED`)."
           },
           "412": {
             "description": "Optimistic concurrency conflict — re-fetch and retry with the new version."
           },
           "428": {
             "description": "If-Match header is required for this operation."
+          },
+          "503": {
+            "description": "Prompt screening could not answer (`code: PROMPT_SCREENING_UNAVAILABLE`). Never overridable."
           }
         },
         "security": [

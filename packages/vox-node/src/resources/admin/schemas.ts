@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 696 component schemas the generated surface transitively
+ * Only the 699 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -897,9 +897,18 @@ export interface ApiKeyScopesCatalogResponse {
   presets: ApiKeyScopePresetResponse[];
 }
 
+export interface ApprovePromptTemplateOverrideRequest {
+  /** The caller's current account password (step-up re-authentication). Verified server-side against the stored hash; never logged, never persisted. */
+  password: string;
+  /** Why the refused text is approved anyway. Recorded in the audit log and shown on the template. */
+  reason: string;
+}
+
 export interface ApprovePromptTemplateRequest {
   /** Current row version (from the prior GET). Approve fails 412 if it drifted. */
   expectedVersion?: number;
+  /** Audited override of a medical-scope refusal. SUPER_ADMIN only. The screen still runs: this lifts `PROMPT_SCREENING_UNSAFE` from `medical_scope` and nothing else, and is ignored when the screen passes. */
+  override?: ApprovePromptTemplateOverrideRequest;
   /** Free-text approval reason, recorded on the pinned PromptVersion + audit event. */
   reason?: string;
 }
@@ -7259,6 +7268,36 @@ export interface PromptPreviewTokenEstimateResponse {
   user: number;
 }
 
+export interface PromptScreeningOverrideFindingResponse {
+  /** The guardrail check behind the refusal. */
+  check?: string;
+  /** The refusal code that was overridden. */
+  code: string;
+  /** sha256 of the refused piece. */
+  digest: string;
+  /** Off-scope region keys (digest prefixes, never text). */
+  regions?: string[];
+}
+
+export interface PromptScreeningOverrideResponse {
+  /** sha256 of each rendered body variant that was approved. */
+  bodyDigests: string[];
+  /** The blocking findings that were overridden. */
+  findings: PromptScreeningOverrideFindingResponse[];
+  /** Windows judged off scope, when known. */
+  offScopeWindows?: number;
+  /** When the override was recorded (ISO 8601). */
+  overriddenAt: string;
+  /** User id of the super admin who overrode the refusal. */
+  overriddenBy: string;
+  /** The reason given for the override. */
+  reason: string;
+  /** The PromptVersion number approved under the override. */
+  versionNumber: number;
+  /** Windows the medical-scope judge read, when known. */
+  windows?: number;
+}
+
 export interface PromptTagSuggestionResponse {
   /** How many of the tenant's prompts carry this tag. */
   count: number;
@@ -7297,6 +7336,8 @@ export interface PromptTemplateResponse {
   resourceStatus?: 'ENABLED' | 'DISABLED';
   /** Template scope (e.g. USER_PERSONAL, DEPARTMENT_DEFAULT, TENANT_DEFAULT) */
   scope?: string;
+  /** The audited override behind the served version. Absent when the served version passed screening. */
+  screeningOverride?: PromptScreeningOverrideResponse;
   /** The SYSTEM reference row this template was cloned from at provisioning. Null = the tenant authored it. */
   sourceTemplateId?: string | null;
   /** Publication status */

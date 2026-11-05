@@ -147,7 +147,7 @@ export class AdminPromptTemplateResource extends AdminResource {
   /**
    * Approve a prompt template for clinical use
    *
-   * Sets `status = APPROVED` (required by prompt resolution for clinical flows), pins a PromptVersion snapshot, and records a WORM-style audit change row. OD-3 split gate: SYSTEM/library templates are SUPER_ADMIN-only; tenant-owned templates require `manage:PromptTemplate` for that tenant — 403 otherwise. Optimistic concurrency: `If-Match` REQUIRED (folds over body `expectedVersion`); missing header → 428, version drift → 412. Idempotent: approving an already-APPROVED template returns the current row.
+   * Sets `status = APPROVED` (required by prompt resolution for clinical flows), pins a PromptVersion snapshot, and records a WORM-style audit change row. OD-3 split gate: SYSTEM/library templates are SUPER_ADMIN-only; tenant-owned templates require `manage:PromptTemplate` for that tenant — 403 otherwise. Optimistic concurrency: `If-Match` REQUIRED (folds over body `expectedVersion`); missing header → 428, version drift → 412. Idempotent: approving an already-APPROVED template returns the current row. Audited override: a SUPER_ADMIN may send `override` (a reason of at least 20 characters and the caller's current password) to approve a template refused by the medical-scope check alone. The screen still runs, and any other blocking finding, an unavailable screen, the syntax check and the eval gate still refuse. An override sent with a body that passes is ignored.
    *
    * `POST /api/v1/admin/prompt-templates/{id}/approve` — `PromptManagementController.approve`.
    *

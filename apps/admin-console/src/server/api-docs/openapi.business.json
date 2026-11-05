@@ -3888,12 +3888,40 @@
         },
         "type": "object"
       },
+      "ApprovePromptTemplateOverrideRequest": {
+        "properties": {
+          "password": {
+            "description": "The caller's current account password (step-up re-authentication). Verified server-side against the stored hash; never logged, never persisted.",
+            "example": "my-current-password",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the refused text is approved anyway. Recorded in the audit log and shown on the template.",
+            "maxLength": 500,
+            "minLength": 20,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "password"
+        ],
+        "type": "object"
+      },
       "ApprovePromptTemplateRequest": {
         "properties": {
           "expectedVersion": {
             "description": "Current row version (from the prior GET). Approve fails 412 if it drifted.",
             "example": 1,
             "type": "number"
+          },
+          "override": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ApprovePromptTemplateOverrideRequest"
+              }
+            ],
+            "description": "Audited override of a medical-scope refusal. SUPER_ADMIN only. The screen still runs: this lifts `PROMPT_SCREENING_UNSAFE` from `medical_scope` and nothing else, and is ignored when the screen passes."
           },
           "reason": {
             "description": "Free-text approval reason, recorded on the pinned PromptVersion + audit event.",
@@ -28368,6 +28396,88 @@
         ],
         "type": "object"
       },
+      "PromptScreeningOverrideFindingResponse": {
+        "properties": {
+          "check": {
+            "description": "The guardrail check behind the refusal.",
+            "example": "medical_scope",
+            "type": "string"
+          },
+          "code": {
+            "description": "The refusal code that was overridden.",
+            "example": "PROMPT_SCREENING_UNSAFE",
+            "type": "string"
+          },
+          "digest": {
+            "description": "sha256 of the refused piece.",
+            "type": "string"
+          },
+          "regions": {
+            "description": "Off-scope region keys (digest prefixes, never text).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "digest"
+        ],
+        "type": "object"
+      },
+      "PromptScreeningOverrideResponse": {
+        "properties": {
+          "bodyDigests": {
+            "description": "sha256 of each rendered body variant that was approved.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "findings": {
+            "description": "The blocking findings that were overridden.",
+            "items": {
+              "$ref": "#/components/schemas/PromptScreeningOverrideFindingResponse"
+            },
+            "type": "array"
+          },
+          "offScopeWindows": {
+            "description": "Windows judged off scope, when known.",
+            "type": "number"
+          },
+          "overriddenAt": {
+            "description": "When the override was recorded (ISO 8601).",
+            "type": "string"
+          },
+          "overriddenBy": {
+            "description": "User id of the super admin who overrode the refusal.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "The reason given for the override.",
+            "type": "string"
+          },
+          "versionNumber": {
+            "description": "The PromptVersion number approved under the override.",
+            "example": 3,
+            "type": "number"
+          },
+          "windows": {
+            "description": "Windows the medical-scope judge read, when known.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "overriddenBy",
+          "overriddenAt",
+          "reason",
+          "versionNumber",
+          "bodyDigests",
+          "findings"
+        ],
+        "type": "object"
+      },
       "PromptTagSuggestionResponse": {
         "properties": {
           "count": {
@@ -28458,6 +28568,14 @@
           "scope": {
             "description": "Template scope (e.g. USER_PERSONAL, DEPARTMENT_DEFAULT, TENANT_DEFAULT)",
             "type": "string"
+          },
+          "screeningOverride": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PromptScreeningOverrideResponse"
+              }
+            ],
+            "description": "The audited override behind the served version. Absent when the served version passed screening."
           },
           "sourceTemplateId": {
             "description": "The SYSTEM reference row this template was cloned from at provisioning. Null = the tenant authored it.",
