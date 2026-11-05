@@ -115,10 +115,9 @@ Dev agents run a frozen prompt, and ALaaS calls `uat-<dept>-pre-summary` by slug
 
 | Item | State |
 |---|---|
-| General Medicine, Breast & Endocrine, Dermatology | Live, agent v2 |
-| Dietetics | Template DRAFT v3 with new text, approved pin v2; agent unchanged |
-| Hematology, Nephrology, Neurology, Orthopedics, Rheumatology, Surgery, Surgical Oncology, probe | Not started |
-| ArcaAI `Clinical Pre-Summary`, `case-notes-pre-summary` | Not started |
+| ArcaAI `case-notes-pre-summary`; UAT General Medicine, Breast & Endocrine, Dermatology, Hematology, Nephrology, Neurology, Orthopedics, Surgical Oncology | Live, agent v2. Neurology uses `<lab test> <result>` and `<medication>` wording |
+| UAT Dietetics, Rheumatology, Surgery | Old prompt live; template DRAFT v4 with new text, approved pin v2 |
+| UAT probe template | Approved v2, no agent |
 
 The approve gate is inconsistent (TASK-1131): Breast & Endocrine was refused, then passed on identical text. Dietetics was refused twice. The added "layout only" sentence was dropped, so the seed no longer has it; whether it caused the two earlier refusals is unknown.
 

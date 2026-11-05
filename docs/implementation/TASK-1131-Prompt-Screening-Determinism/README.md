@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending (draft, numbers provisional) |
+| Status | In Progress (Phase 0 done; owner decisions next) |
 | Type | bugfix + decision (diagnosis first) |
 | Tier | Major. Risk flags: safety gate behaviour (guardrail medical-scope judge), public API body (409 fields), config tier (judge model, window size, cache) |
 | Priority | P2. A workaround exists (approve the verbatim platform seed text, which passes), but tenant admins cannot predict or explain a refusal and each try costs 45-105 s |
@@ -27,6 +27,21 @@ Next step: Phase 0 with owner approval for read-only cluster access.
 - **BREN was refused four times, not three:** 101.6 s, 102.2 s (same text, retry), 91.9 s and 27.4 s (a second text, `…1793561395488.json`, `…1793561439016.json`, `_bren-retry.log`). It passed in 0.1 s once the verbatim seed text was restored. The cause "Breast" is **unproven**: no run isolated the phrase.
 - The refusal body (`05-screening-uat-gen-presummary.json`) has `code: PROMPT_INJECTION_ADVISORY` at the top, then two findings per body variant: an injection advisory and `PROMPT_SCREENING_UNSAFE` "off medical scope (check: medical_scope; regions: …)". The advisory does not block; the second finding does.
 - Repeat calls on unchanged text took as long as the first (NEUR 100.5 s then 103.2 s). A working verdict cache would answer faster; this suggests the window cache was not helping at that time (inference; see hypotheses).
+
+## Phase 0 results (2026-11-05, read-only, build `f936c080`)
+
+- **Judge:** `guardrail.validate` and every `guardrail.judge.*` task route to `granite-guardian-4.1-8b` on `lm-studio`, SYSTEM rows only. `judgeTemperature` 0.05.
+- **Likely root cause (code read, not yet measured):** scope `prompt` is judged with `medicalWindowScopeCriteria`, the criterion written for encounter content ("content taken from a clinical encounter"). A prompt template is entirely instructions, and the criterion marks a window off scope when it "directs the assistant". Prompt scope also refuses on one off-scope window (`medical_windows.py`).
+- **Not verified:** which window text was refused; only region hashes reach the caller. `off_scope` appears in no guardrail log line in the window checked.
+
+Live evidence from the TASK-1154 rollout, 13 bodies, each a placeholder swap of an approved body:
+
+| Result | Bodies |
+|---|---|
+| Passed first try | Dermatology, Hematology, Nephrology, Orthopedics, Surgical Oncology, probe |
+| Refused, then passed on identical text | Breast & Endocrine (1 refusal), ArcaAI (2) |
+| Refused with one wording, passed with another | General Medicine (2), Neurology (3) |
+| Refused on every try, both wordings | Dietetics, Rheumatology, Surgery |
 
 ## Requirement Analysis
 - **AC-1 (true code)** Given a refusal caused by the medical-scope check and an advisory flag, when approve answers 409, then the top-level `code` is the first blocking finding's code (`PROMPT_SCREENING_UNSAFE`), and advisories never become the top-level code. Test: `packages/applications/src/services/prompt-management/__tests__/prompt-management.approve-screening.task1047.test.ts`.
@@ -87,3 +102,4 @@ Not started.
 |---|---|
 | 2026-11-02 | Ticket created from TASK-1118 findings. |
 | 2026-11-02 | Independent code review; its corrections applied. Plan only: nothing built or run. |
+| 2026-11-05 | Phase 0 from live rollout evidence and code read. Criterion mismatch found. |
