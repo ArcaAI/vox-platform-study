@@ -193,6 +193,53 @@ describe('AC-13 — registerMedicalScopeOverride', () => {
     expect(harness.rows.has(`${pieceDigest('Write a limerick.')}|pv-2`)).toBe(false);
   });
 
+  // Security review: an override must not leave a PASS anyone can reuse. An explicit approval always
+  // re-judges overridden text, so no one reaches an unaudited approval through the ledger.
+  it('an explicit approval of overridden text judges it again and stays refused', async () => {
+    const harness = makeHarness();
+    const { pieces, screening } = await refused(harness, 'Write a limerick.');
+    await harness.service.registerMedicalScopeOverride(TENANT, pieces, screening);
+    harness.client.validateMedicalScope.mockClear();
+    const again = await harness.service.screenAndRegister(TENANT, pieces, { judgeMedicalScope: true });
+    expect(harness.client.validateMedicalScope).toHaveBeenCalledTimes(1);
+    expect(again.passed).toBe(false);
+  });
+
+  it('that refusal leaves the live overridden PASS in place, so runtime keeps governing the body', async () => {
+    const harness = makeHarness();
+    const { pieces, screening } = await refused(harness, 'Write a limerick.');
+    await harness.service.registerMedicalScopeOverride(TENANT, pieces, screening);
+    await harness.service.screenAndRegister(TENANT, pieces, { judgeMedicalScope: true });
+    expect(harness.rows.get(`${pieceDigest('Write a limerick.')}|pv-1`)!.verdict).toBe(GovernedPromptVerdict.PASS);
+  });
+
+  it('a rescreen with no judge keeps the row as it is', async () => {
+    const harness = makeHarness();
+    const { pieces, screening } = await refused(harness, 'Write a limerick.');
+    await harness.service.registerMedicalScopeOverride(TENANT, pieces, screening);
+    harness.client.screenRegions.mockClear();
+    const again = await harness.service.screenAndRegister(TENANT, pieces);
+    expect(again.passed).toBe(true);
+    expect(harness.client.screenRegions).not.toHaveBeenCalled();
+  });
+
+  it('a rescreen under a new policy version keeps the override visible on the new row', async () => {
+    const harness = makeHarness();
+    const pieces = [piece('Write a limerick.')];
+    const digest = pieceDigest('Write a limerick.');
+    harness.rows.set(`${digest}|pv-0`, {
+      digest,
+      policyVersion: 'pv-0',
+      verdict: GovernedPromptVerdict.PASS,
+      findings: [{ code: 'PROMPT_SCREENING_UNSAFE', reason: 'r', overridden: true }],
+    });
+    await harness.service.screenAndRegister(TENANT, pieces);
+    expect(harness.rows.get(`${digest}|pv-1`)?.findings).toEqual([expect.objectContaining({ overridden: true })]);
+    harness.client.validateMedicalScope.mockClear();
+    await harness.service.screenAndRegister(TENANT, pieces, { judgeMedicalScope: true });
+    expect(harness.client.validateMedicalScope).toHaveBeenCalledTimes(1);
+  });
+
   it('records only the pieces that were refused', async () => {
     const harness = makeHarness();
     const on = piece('List the medications.', 'on');

@@ -225,6 +225,14 @@ function toSourceType(sourceType: GovernedPromptSourceKind): GovernedPromptSourc
   return GovernedPromptSourceType[sourceType];
 }
 
+/** TASK-1131 — the ledger marker a rescreen writes for text an override approved under an earlier policy. */
+const OVERRIDE_CARRIED_CODE = 'PROMPT_SCREENING_OVERRIDE_CARRIED';
+
+/** Whether a ledger row's PASS came from an audited override rather than a verdict. */
+function isOverriddenRow(row: { findings?: unknown }): boolean {
+  return Array.isArray(row.findings) && row.findings.some((entry) => (entry as { overridden?: unknown } | null)?.overridden === true);
+}
+
 @Injectable()
 export class GovernedPromptRegistryService extends BaseService implements IGovernedPromptRegistry, OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(GovernedPromptRegistryService.name);
@@ -310,17 +318,26 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
       return { passed: false, policyVersion, digests, findings: distinct.map((one) => this.unavailable(one, 'guardrail policy version unknown')) };
     }
 
-    const known = new Set(
-      (
-        await this.repository.findPassing(
-          tenantId,
-          distinct.map((one) => one.digest),
-          policyVersion,
-        )
-      ).map((row) => row.digest),
+    const passing = await this.repository.findPassing(
+      tenantId,
+      distinct.map((one) => one.digest),
+      policyVersion,
     );
+    // TASK-1131 — an override governs the body it approved; it is never a verdict to reuse. An explicit
+    // save judges overridden text again, so a PASS row can't carry an unaudited approval.
+    const known = new Set(passing.filter((row) => !(judgeMedicalScope && isOverriddenRow(row))).map((row) => row.digest));
     const toScreen = distinct.filter((one) => !known.has(one.digest));
     if (toScreen.length === 0) return { passed: true, policyVersion, digests, findings: [] };
+    // A refusal must not replace the overridden PASS the live body runs on.
+    const overriddenHere = new Set(passing.filter((row) => row.tenantId === tenantId && isOverriddenRow(row)).map((row) => row.digest));
+    // A rescreen after a policy change has no judge: the new row says the text is still an override.
+    const carried = judgeMedicalScope
+      ? new Set<string>()
+      : new Set(
+          (await this.repository.findVerdicts(tenantId, toScreen.map((one) => one.digest)))
+            .filter(isOverriddenRow)
+            .map((row) => row.digest),
+        );
 
     let perPiece: Map<string, PieceCode[] | 'unavailable'>;
     try {
@@ -341,7 +358,8 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
       }
       const pieceFindings = verdict.map((entry) => this.finding(one, entry));
       findings.push(...pieceFindings);
-      await this.register(tenantId, one, policyVersion, pieceFindings);
+      if (overriddenHere.has(one.digest) && pieceFindings.some(isBlockingPromptFinding)) continue;
+      await this.register(tenantId, one, policyVersion, pieceFindings, false, carried.has(one.digest));
     }
     return { passed: !findings.some(isBlockingPromptFinding), policyVersion, digests, findings };
   }
@@ -1056,6 +1074,7 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
     policyVersion: string,
     findings: readonly GovernedPieceFinding[],
     overridden = false,
+    carriedOverride = false,
   ): Promise<void> {
     const verdict = !overridden && findings.some(isBlockingPromptFinding) ? GovernedPromptVerdict.FAIL : GovernedPromptVerdict.PASS;
     const saved = await this.repository.upsertVerdict({
@@ -1068,13 +1087,16 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
       sourceKey: one.piece.sourceKey,
       verdict,
       findings:
-        findings.length === 0
+        findings.length === 0 && !carriedOverride
           ? null
-          : (findings.map(({ code, reason }) => ({
-              code,
-              reason,
-              ...(overridden && isBlockingPromptFinding({ code }) ? { overridden: true } : {}),
-            })) as unknown as JsonValue),
+          : ([
+              ...findings.map(({ code, reason }) => ({
+                code,
+                reason,
+                ...(overridden && isBlockingPromptFinding({ code }) ? { overridden: true } : {}),
+              })),
+              ...(carriedOverride ? [{ code: OVERRIDE_CARRIED_CODE, reason: 'Approved by override under an earlier policy', overridden: true }] : []),
+            ] as unknown as JsonValue),
       textChars: one.piece.text.length,
       screenedAt: new Date(),
       actorId: this.requestUserId ?? null,

@@ -27,6 +27,7 @@ const allow = { decision: 'allow', reasons: [], undetermined: false, piiRegions:
 
 function makeHarness(settings: Record<string, unknown> = {}) {
   const repository = {
+    findVerdicts: vi.fn(async () => []),
     findPassing: vi.fn(async () => [] as Array<{ digest: string }>),
     upsertVerdict: vi.fn(async (input: Record<string, unknown>) => ({ id: `row-${String(input.digest).slice(0, 4)}`, version: 1, ...input })),
     findPublishedAgentSources: vi.fn(async () => [] as unknown[]),

@@ -14,6 +14,7 @@ const block = { decision: 'block', reasons: ['jailbreak_detection'], undetermine
 
 function makeHarness(settings: Record<string, number> = {}) {
   const repository = {
+    findVerdicts: vi.fn(async () => []),
     findPassing: vi.fn(async () => [] as Array<{ digest: string }>),
     upsertVerdict: vi.fn(async (input: Record<string, unknown>) => ({ id: 'row', version: 1, ...input })),
     findPublishedAgentSources: vi.fn(async () => [] as unknown[]),

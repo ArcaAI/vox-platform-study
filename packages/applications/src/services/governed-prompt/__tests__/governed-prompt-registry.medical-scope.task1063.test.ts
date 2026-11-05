@@ -18,6 +18,7 @@ function piece(text: string, over: Partial<GovernedPieceInput> = {}): GovernedPi
 
 function makeHarness() {
   const repository = {
+    findVerdicts: vi.fn(async () => []),
     findPassing: vi.fn(async () => [] as Array<{ digest: string }>),
     upsertVerdict: vi.fn(async (input: Record<string, unknown>) => ({ id: 'row', version: 1, ...input })),
   };

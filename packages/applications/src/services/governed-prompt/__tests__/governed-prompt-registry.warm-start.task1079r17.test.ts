@@ -34,6 +34,7 @@ const templateAgent = (id: string, tags: string[], templateId: string): AgentRow
 
 function makeHarness(opts: { settings?: Record<string, unknown>; agents?: AgentRow[]; versions?: unknown[] } = {}) {
   const repository = {
+    findVerdicts: vi.fn(async () => []),
     findPassing: vi.fn(async () => [] as Array<{ digest: string }>),
     upsertVerdict: vi.fn(async (input: Record<string, unknown>) => ({ id: 'row', version: 1, ...input })),
     findPublishedAgentSources: vi.fn(async () => (opts.agents ?? []) as unknown[]),
