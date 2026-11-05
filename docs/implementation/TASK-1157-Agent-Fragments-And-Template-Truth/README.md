@@ -259,6 +259,28 @@ An earlier `applications` run reported 1 file failing to load with no failing te
 
 **NOT RUN:** stage ③ after merge (no merge yet); API e2e `task-965-lineage-activate.spec.ts` (needs the test infra; owner's shared surface); console runtime check, both themes and axe per screen (not deployed; `owner-no-local-hope-for-e2e`); UAT browser pass and a real consultation note (AC-6 is proven by unit test only); `pnpm harness:test` (no harness files changed).
 
+### Deploy evidence (2026-11-05)
+
+`dev-2.3` pushed at `ddcbf4dce`, including TASK-1158, TASK-1159 and a TASK-1154 seed fix. Pipeline 1595 passed; Argo synced deployment `0e9e7038`. Verified on the live cluster in ArcaAI UAT:
+
+| Check | Result |
+|---|---|
+| New agent opens on a provider with models | `Hope provider` |
+| Advanced options reveals fragments; wizard builds and publishes a fragments agent | `zz-claude-test-stamp-agent`, PUBLISHED, source `composite` |
+| Review shows the template name; picker sorted | Yes |
+| Nonexistent template at validate | `DOCUMENT_TEMPLATE_UNAVAILABLE`, blocking, status DRAFT |
+| Unguarded condition | `PROMPT_FRAGMENT_CONDITION_UNGUARDED` warning |
+| Workflow publish stamps the agent's template | Compiled node `documentTemplateSlug: zz_claude_test_template`; authored graph unchanged |
+| Leaving fragments and returning | Option stays, both rows restored, no early red error |
+| `Used by` | 25 agents report workflows |
+| Banner on UAT | `No tenant default is being served` |
+| Inspector on `n_summary_new` | Shows the bound template, not Tenant default |
+| Draft label after a blocking validation | `has problems to fix before it can be published` |
+
+**Still NOT RUN:** a real consultation note through a stamped template (needs a model load), API e2e, per-screen axe, light theme, the Studio template note and condition warning in the live console.
+
+Follow-up tests added after the merge: `simple-parameters.task1157.test.tsx`, `agent-wizard.task1157.test.tsx` (5 tests, each seen failing against a deliberate break; the AC-4 test covers the publish button only).
+
 ## Change History
 
 | Date | Change |
