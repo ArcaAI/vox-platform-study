@@ -9,9 +9,14 @@ nothing here can pull weights by accident.
 
 from __future__ import annotations
 
+import importlib.util
+import json
 import os
 import re
+import sys
 from collections.abc import Callable, Sequence
+from pathlib import Path
+from types import ModuleType
 from typing import Any, Protocol, runtime_checkable
 
 from . import labels as L
@@ -138,6 +143,64 @@ class RegexDetector(_Base):
             if verhoeff_valid(digits):
                 found.append(Detection(L.AADHAAR, m.start(), m.end(), 1.0, raw_label=L.AADHAAR))
         return dedupe_longest(found)
+
+
+# ------------------------------------------------------------- production regex layer
+_REPO = Path(__file__).resolve().parents[4]
+PRODUCTION_RULES_MODULE = _REPO / "apps/guardrail/src/guardrail/services/pii_structured.py"
+PRODUCTION_RULES_FILE = (
+    _REPO / "apps/guardrail/src/guardrail/tests/contracts/pii-structured-rules.json"
+)
+#: A production rule's label → the label this evaluation scores it under.
+PRODUCTION_RULE_LABELS: dict[str, str] = {
+    "email": L.EMAIL,
+    "abha_number": L.ABHA,
+    "url": L.URL,
+    "ip_address": L.IP_ADDRESS,
+    "tax_id": L.PAN,
+    "phone_number": L.PHONE,
+    "postal_code": L.PIN_CODE,
+    "medical_record_number": L.MRN,
+    "insurance_id": L.INSURANCE_ID,
+    "device_id": L.DEVICE_ID,
+    "sensitive_date": L.DATE,
+    "national_id_number": L.AADHAAR,
+}
+
+
+def load_production_rules_module() -> ModuleType:
+    """Guardrail's rule matcher, from its own file: it is stdlib-only, so nothing is copied."""
+    name = "_hope_guardrail_pii_structured"
+    module = sys.modules.get(name)
+    if module is not None:
+        return module
+    spec = importlib.util.spec_from_file_location(name, PRODUCTION_RULES_MODULE)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {PRODUCTION_RULES_MODULE}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module  # dataclasses resolve annotations through sys.modules
+    spec.loader.exec_module(module)
+    return module
+
+
+class ProductionRegexDetector(_Base):
+    """Production's matcher and the proposed `piiStructuredRules` value, not `_REGEXES`."""
+
+    name = "prodregex"
+
+    def __init__(self, rules_file: Path = PRODUCTION_RULES_FILE) -> None:
+        self._module = load_production_rules_module()
+        self._rules = self._module.compile_rules(json.loads(rules_file.read_text())["value"])
+
+    def detect(self, text: str) -> list[Detection]:
+        return [
+            Detection(PRODUCTION_RULE_LABELS[m.label], m.start, m.end, 1.0, raw_label=m.label)
+            for m in self._module.find_matches(self._rules, text)
+        ]
+
+    def merge(self, modelled: list[Detection], found: list[Detection]) -> list[Detection]:
+        """Production's merge of model spans and rule spans."""
+        return self._module.merge_overlapping(modelled, found)
 
 
 class HybridDetector(_Base):

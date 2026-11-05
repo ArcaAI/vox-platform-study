@@ -356,6 +356,61 @@
       "editable": true
     },
     {
+      "key": "promptSafetyFlagScoreFloor",
+      "kind": "threshold",
+      "type": "number",
+      "min": 0.0,
+      "max": 1.0,
+      "failMode": "open-to-default",
+      "taskKey": "guardrail.safety",
+      "inPolicyVersion": true,
+      "editable": true
+    },
+    {
+      "key": "promptToxicityFlagScoreFloor",
+      "kind": "threshold",
+      "type": "number",
+      "min": 0.0,
+      "max": 1.0,
+      "failMode": "open-to-default",
+      "taskKey": "guardrail.safety",
+      "inPolicyVersion": true,
+      "editable": true
+    },
+    {
+      "key": "responseSafetyFlagScoreFloor",
+      "kind": "threshold",
+      "type": "number",
+      "min": 0.0,
+      "max": 1.0,
+      "failMode": "open-to-default",
+      "taskKey": "guardrail.safety",
+      "inPolicyVersion": true,
+      "editable": true
+    },
+    {
+      "key": "responseToxicityFlagScoreFloor",
+      "kind": "threshold",
+      "type": "number",
+      "min": 0.0,
+      "max": 1.0,
+      "failMode": "open-to-default",
+      "taskKey": "guardrail.safety",
+      "inPolicyVersion": true,
+      "editable": true
+    },
+    {
+      "key": "piiStructuredRules",
+      "kind": "operational",
+      "type": "object",
+      "min": null,
+      "max": null,
+      "failMode": "open-to-default",
+      "taskKey": "guardrail.pii",
+      "inPolicyVersion": false,
+      "editable": false
+    },
+    {
       "key": "injectionDataRegionMinWords",
       "kind": "geometry",
       "type": "integer",

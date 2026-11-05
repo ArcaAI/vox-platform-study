@@ -836,6 +836,7 @@ class Screener:
         medical_skip: frozenset[str] = frozenset(),
         pii_leak_quasi_identifier_labels: frozenset[str] = frozenset(),
         pii_leak_generic_person_terms: frozenset[str] = frozenset(),
+        pii_structured_rules: Any = None,
         injection_data_region_min_words: int | None = None,
     ) -> None:
         if not (tenant_id or "").strip():
@@ -873,6 +874,8 @@ class Screener:
         self.pii_leak_quasi_identifier_labels = frozenset(
             label.strip().casefold() for label in pii_leak_quasi_identifier_labels if label.strip()
         )
+        #: `piiStructuredRules` (TASK-1150) as stored; compiled where spans are asked for.
+        self.pii_structured_rules = pii_structured_rules
         #: `piiLeakGenericPersonTerms` (TASK-1150), case-folded. Empty ⇒ no filtering.
         self.pii_leak_generic_person_terms = frozenset(
             term.strip().casefold() for term in pii_leak_generic_person_terms if term.strip()

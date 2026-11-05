@@ -20,10 +20,16 @@ partially-extracted document is never answered as if it were complete.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from guardrail.services.pii_structured import (
+    RULE_SCORE,
+    StructuredRule,
+    find_matches,
+    merge_overlapping,
+)
 from guardrail.services.windowing import (
     RegionSpan,
     WindowGeometry,
@@ -124,6 +130,39 @@ async def extract_spans(
             )
     spans.sort(key=lambda span: span.start)
     return spans
+
+
+def with_rule_spans(
+    rules: Sequence[StructuredRule], text: str, spans: list[DocumentSpan]
+) -> list[DocumentSpan]:
+    """`spans` plus what the declared rules find in `text` (the `/guardrail/redact` path)."""
+    if not rules:
+        return spans
+    found = [
+        DocumentSpan(m.label, m.start, m.end, RULE_SCORE) for m in find_matches(rules, text)
+    ]
+    return merge_overlapping(spans, found)
+
+
+def with_rule_region_spans(
+    rules: Sequence[StructuredRule],
+    regions: Sequence[tuple[str | None, str]],
+    spans: list[RegionSpan],
+) -> list[RegionSpan]:
+    """`spans` plus what the declared rules find, region by region (the inbound screen path).
+
+    Each region is matched whole, so an identifier across a window boundary is still found.
+    """
+    if not rules:
+        return spans
+    merged: list[RegionSpan] = []
+    for key, text in regions:
+        own = [span for span in spans if span.region == key]
+        found = [
+            RegionSpan(key, m.label, m.start, m.end, RULE_SCORE) for m in find_matches(rules, text)
+        ]
+        merged.extend(merge_overlapping(own, found))
+    return merged
 
 
 def _span_value(entities: list[Any]) -> dict[str, Any]:
