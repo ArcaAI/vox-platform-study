@@ -134,6 +134,8 @@ export function categorizeCoverageGap(gap: Pick<StoredGap, 'kind' | 'detail' | '
       // A lab value (mmol/l, g/dl) in a medications section is not a dose.
       return bySection === 'vital' || !unit || unit === '%' ? bySection : 'other';
     }
+    case 'implausible_vital':
+      return 'vital';
     case 'unresolved_citation': {
       const cited = CITATION_SOURCE.exec(gap.detail)?.[1];
       return cited && SOURCE_LABEL.test(cited) ? categoryOfSection(gap.sectionKey) : 'other';

@@ -46,6 +46,7 @@ GapKind = Literal[
     "ungrounded",
     "ledger_unavailable",
     "template_conformance",
+    "implausible_vital",
 ]
 
 
@@ -189,12 +190,31 @@ class SourceId(_Wire):
     kind: str
 
 
+class VitalRange(_Wire):
+    min: float
+    max: float
+
+
+class VitalLimits(_Wire):
+    """TASK-1154 — the readings no person can have (``consultation.note.vitalLimits``)."""
+
+    pulse: VitalRange
+    systolic: VitalRange
+    diastolic: VitalRange
+    respiratory_rate: VitalRange
+    spo2: VitalRange
+    temperature_c: VitalRange
+    temperature_f: VitalRange
+
+
 class NotePlanCoverage(_Wire):
     #: ``None`` means the ledger the facts come from was NOT available (the check is then
     #: ``unchecked``); an empty list means it was available and holds no critical fact.
     critical_facts: list[CriticalFact] | None = None
     source_ids: dict[str, SourceId] = Field(default_factory=dict)
     repair_passes: int = Field(default=1, ge=0, le=1)
+    #: ``None`` — a plan composed before TASK-1154, or no usable setting: the check does not run.
+    vital_limits: VitalLimits | None = None
 
 
 class NotePlanPreserve(ItemVersionRef):

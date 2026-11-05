@@ -161,6 +161,7 @@ from harness.services.note_plan.models import (
 from harness.services.note_plan.no_change_claims import is_no_change_claim, plan_changed_today
 from harness.services.note_plan.normalise import canonical_number, canonical_unit, contains
 from harness.services.note_plan.third_party import is_third_party_gap, third_party_out
+from harness.services.note_plan.vital_limits import is_implausible_vital_gap
 
 #: A sentence ends after ``.``/``!``/``?`` — never after a lone capital ("T. NEBICARD", TASK-1076),
 #: a person's title, a list number at the start of a line (BUG-098: "1. Gum bleeding"), or a
@@ -8110,6 +8111,7 @@ def settle_coverage(
             or is_polarity_gap(gap)
             or is_key_change_gap(gap)
             or is_third_party_gap(gap)
+            or is_implausible_vital_gap(gap)
         ]
         if not stopped and not still:
             return coverage

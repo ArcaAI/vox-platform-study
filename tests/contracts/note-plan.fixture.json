@@ -49,7 +49,8 @@
       "unresolved_citation",
       "ungrounded",
       "ledger_unavailable",
-      "template_conformance"
+      "template_conformance",
+      "implausible_vital"
     ],
     "templateConformance": "TASK-1092 lane DT: 'template_conformance' gaps are raised by the GATEWAY when it stores a note (never by the harness): the note was written against another Document template than the consultation's (department + visit type), or text matched no template section and was kept beside the section before it.",
     "finalizerOutput": "{ case_note, redactions, sources: [{ sectionKey, refs: ['S12', 'A1', 'R1'] }] } — case_note shape unchanged",

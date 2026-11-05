@@ -46,6 +46,7 @@ export const NOTE_GAP_KINDS = [
   'ungrounded',
   'ledger_unavailable',
   'template_conformance',
+  'implausible_vital',
 ] as const;
 
 /** Hard ceiling on calls per plan (the harness sequence stride caps section groups at ten). */
@@ -233,12 +234,27 @@ export type NoteSourceKind = (typeof NOTE_SOURCE_KINDS)[number];
 
 export const noteSourceIdSchema = z.object({ id: z.string(), v: z.number().int(), kind: z.enum(NOTE_SOURCE_KINDS) }).strict();
 
+const noteVitalRangeSchema = z.object({ min: z.number(), max: z.number() }).strict();
+const noteVitalLimitsSchema = z
+  .object({
+    pulse: noteVitalRangeSchema,
+    systolic: noteVitalRangeSchema,
+    diastolic: noteVitalRangeSchema,
+    respiratoryRate: noteVitalRangeSchema,
+    spo2: noteVitalRangeSchema,
+    temperatureC: noteVitalRangeSchema,
+    temperatureF: noteVitalRangeSchema,
+  })
+  .strict();
+
 export const noteCoverageSchema = z
   .object({
     /** `null` — a fact ledger was not ready, coverage is `unchecked`; `[]` — checked, no critical fact. */
     criticalFacts: z.array(noteCriticalFactSchema).nullable(),
     sourceIds: z.record(z.string(), noteSourceIdSchema),
     repairPasses: z.number().int().min(0).max(1),
+    /** TASK-1154 — the readings no person can have (`consultation.note.vitalLimits`). Absent = no check. */
+    vitalLimits: noteVitalLimitsSchema.optional(),
   })
   .strict();
 

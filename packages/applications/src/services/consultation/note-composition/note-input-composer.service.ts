@@ -40,12 +40,15 @@ import {
   NOTE_PARALLEL_ENABLED_KEY,
   NOTE_PARALLEL_MAX_GROUPS_KEY,
   NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_KEY,
+  NOTE_VITAL_LIMITS_KEY,
   NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_MAX,
   NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_MIN,
   NOTE_TOKENIZER_ALLOW_ESTIMATE_KEY,
   lateralityVocabularyProblem,
+  vitalLimitsProblem,
   type NoteClinicalGuards,
   type NoteLateralityVocabulary,
+  type NoteVitalLimits,
 } from '../../settings-registry/descriptors/consultation-note-composition.descriptors';
 import {
   LM_STUDIO_FINALIZE_KV_FRACTION_DEFAULT,
@@ -263,6 +266,8 @@ export interface ComposeFromSnapshotOptions {
   counter: (texts: readonly string[]) => Promise<TokenCountResult>;
   /** TASK-1124 — the side check's words; absent or null leaves the check off. */
   lateralityVocabulary?: NoteLateralityVocabulary | null;
+  /** TASK-1154 — the readings no person can have; absent or null leaves the check off. */
+  vitalLimits?: NoteVitalLimits | null;
   planId: string;
   /** Carry the previous AI draft (`draft_ai`); absent ⇒ carried. The clinician's sections always are. */
   carryAiDraft?: boolean;
@@ -1764,7 +1769,12 @@ export async function composeFromSnapshot(snapshot: NoteSourceSnapshot, options:
     blocks,
     headings: [...snapshot.headings],
     calls: options.systemGovernance ? plan.calls.map((call) => ({ ...call, systemGovernance: options.systemGovernance })) : plan.calls,
-    coverage: { criticalFacts: model.criticalFacts, sourceIds: model.sourceIds, repairPasses: settings.repairPasses },
+    coverage: {
+      criticalFacts: model.criticalFacts,
+      sourceIds: model.sourceIds,
+      repairPasses: settings.repairPasses,
+      ...(options.vitalLimits ? { vitalLimits: options.vitalLimits } : {}),
+    },
     preserve,
     ...(stoppedMedications.length > 0 ? { stoppedMedications } : {}),
     ...(options.lateralityVocabulary ? { lateralityVocabulary: options.lateralityVocabulary } : {}),
@@ -2030,6 +2040,7 @@ export class NoteInputComposerService {
       system,
       settings: { ...settings.budget, parallel: await this.resolveParallel(model.provider, model.contextWindow, request.tenantId) },
       lateralityVocabulary: settings.lateralityVocabulary,
+      vitalLimits: settings.vitalLimits,
       planId,
       counter: (texts) =>
         this.tokenCounter.count(texts, {
@@ -2266,6 +2277,7 @@ export class NoteInputComposerService {
     allowEstimate: boolean;
     ledgerWaitSeconds: number;
     lateralityVocabulary: NoteLateralityVocabulary | null;
+    vitalLimits: NoteVitalLimits | null;
   }> {
     const read = async <T>(key: string, fallback: T, accept: (value: unknown) => value is T): Promise<T> => {
       if (!this.effectiveSettings) return fallback;
@@ -2304,6 +2316,11 @@ export class NoteInputComposerService {
         NOTE_LATERALITY_FLAGS_KEY,
         null,
         (value: unknown): value is NoteLateralityVocabulary | null => lateralityVocabularyProblem(value) === undefined && value !== undefined,
+      ),
+      vitalLimits: await read(
+        NOTE_VITAL_LIMITS_KEY,
+        null,
+        (value: unknown): value is NoteVitalLimits | null => vitalLimitsProblem(value) === undefined,
       ),
     };
   }

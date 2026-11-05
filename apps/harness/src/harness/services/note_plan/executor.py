@@ -96,6 +96,7 @@ from harness.services.note_plan.template_rules import (
     record_left_in_today_only_gaps,
 )
 from harness.services.note_plan.third_party import third_party_out
+from harness.services.note_plan.vital_limits import vital_limit_gaps
 from harness.services.text_client import TextGuardrailBlocked, TextServiceError
 from harness.temporal.interpreter.compose_messages import EMPTY_SECTION_MARKER, compose_messages
 
@@ -913,6 +914,8 @@ async def execute_plan(
     denied_findings_out(plan, generated, written, stopped_gaps)
     stopped_gaps = [gap for gap in stopped_gaps if gap not in post.gaps]
     stopped_gaps.extend(key_change_gaps(plan, {**preserved, **generated}, written))
+    # TASK-1154 — and a vital no person can have, which stays as written for the clinician to verify.
+    stopped_gaps.extend(vital_limit_gaps(plan, {**preserved, **generated}, written))
     # TASK-1079 r17 (F1, SAFETY) — a sentence the coverage check calls stale ("states metformin
     # 500 mg as current; this visit changed it to 1000 mg") after the repair and the write-backs is
     # marked as replaced in place (``stale_doses.py``), and the gap it raised closes.

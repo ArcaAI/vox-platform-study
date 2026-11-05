@@ -90,6 +90,51 @@ export function lateralityVocabularyProblem(value: unknown): string | undefined 
   return undefined;
 }
 
+export const NOTE_VITAL_LIMITS_KEY = 'consultation.note.vitalLimits';
+
+export interface NoteVitalRange {
+  min: number;
+  max: number;
+}
+
+/**
+ * TASK-1154 — the readings no person can have (`services/note_plan/vital_limits.py`). These are wide bounds
+ * that catch a misheard value such as a pulse of 808, not clinical alert ranges. A note outside them keeps
+ * its text and raises a gap.
+ */
+export interface NoteVitalLimits {
+  pulse: NoteVitalRange;
+  systolic: NoteVitalRange;
+  diastolic: NoteVitalRange;
+  respiratoryRate: NoteVitalRange;
+  spo2: NoteVitalRange;
+  temperatureC: NoteVitalRange;
+  temperatureF: NoteVitalRange;
+}
+
+export const NOTE_VITAL_LIMITS_DEFAULT: NoteVitalLimits = {
+  pulse: { min: 20, max: 300 },
+  systolic: { min: 40, max: 300 },
+  diastolic: { min: 20, max: 200 },
+  respiratoryRate: { min: 4, max: 80 },
+  spo2: { min: 40, max: 100 },
+  temperatureC: { min: 25, max: 45 },
+  temperatureF: { min: 77, max: 113 },
+};
+
+export function vitalLimitsProblem(value: unknown): string | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return 'Vital limits must be an object';
+  for (const vital of Object.keys(NOTE_VITAL_LIMITS_DEFAULT)) {
+    const range = (value as Record<string, { min?: unknown; max?: unknown } | undefined>)[vital];
+    const { min, max } = range ?? {};
+    if (typeof min !== 'number' || typeof max !== 'number' || !Number.isFinite(min) || !Number.isFinite(max)) {
+      return `Vital limits ${vital} must have a numeric min and max`;
+    }
+    if (min < 0 || min >= max) return `Vital limits ${vital} must have 0 <= min < max`;
+  }
+  return undefined;
+}
+
 export const NOTE_CLINICAL_GUARDS_KEY = 'consultation.note.clinicalGuards';
 
 /**
@@ -328,6 +373,18 @@ export const CONSULTATION_NOTE_COMPOSITION_SETTINGS: SettingDescriptor[] = [
       "The domain words the note's clinical guards read: what stops a drug, who is not a relative, which conditions are named, what denies a finding, and how alike two drug names must be. A tenant's value replaces the platform's as a whole. Set to null, the guards remove nothing from a note.",
     default: NOTE_CLINICAL_GUARDS_DEFAULT,
     validate: clinicalGuardsProblem,
+  },
+  {
+    ...PLATFORM,
+    maxScope: 'tenant',
+    globalOnly: false,
+    key: NOTE_VITAL_LIMITS_KEY,
+    dataType: 'json',
+    label: 'Note vital limits',
+    description:
+      'The readings no person can have, as min and max for pulse, systolic, diastolic, respiratoryRate, spo2, temperatureC and temperatureF. A note stating a value outside them keeps its text and raises a gap for the clinician to verify. These are not clinical alert ranges.',
+    default: NOTE_VITAL_LIMITS_DEFAULT,
+    validate: vitalLimitsProblem,
   },
   {
     ...PLATFORM,
