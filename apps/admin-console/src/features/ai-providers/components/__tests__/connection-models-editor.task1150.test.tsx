@@ -200,6 +200,45 @@ describe('ConnectionModelsEditor on a custom endpoint — discovery (AC-37)', ()
 });
 
 describe('ConnectionModelsEditor on a cloud connection — context size', () => {
+  // A note cannot be planned on a model with no declared window (NOTE_MODEL_CONTEXT_UNDECLARED), and the
+  // listing cannot supply it, so the admin is told at the form, not by a failed note.
+  describe('a text model with no context size', () => {
+    const WARNING = /can't write clinical notes/i;
+    const row = (capabilities: Record<string, unknown>) => ({ ...SAVED_LLM, capabilities });
+
+    it.each(['openai-compatible', 'azure'])('warns on %s, tied to the field, and clears when one is typed', (slug) => {
+      stubModelsRoute();
+      renderWithProviders(
+        <ConnectionModelsEditor service="llm" slug={slug} label="Lab" tenantId="t-1" models={[row({})]} selfHost={slug === 'openai-compatible'} />,
+      );
+      const warning = screen.getByText(WARNING);
+      const field = screen.getByLabelText(/context size/i);
+      expect(field.getAttribute('aria-describedby')).toBe(warning.id);
+      fireEvent.change(field, { target: { value: '32768' } });
+      expect(screen.queryByText(WARNING)).toBeNull();
+      expect(field.getAttribute('aria-describedby')).toBeNull();
+    });
+
+    it('does not warn when one is held, or on a blank new row, and never blocks the save', async () => {
+      const capture = stubModelsRoute();
+      renderWithProviders(<ConnectionModelsEditor service="llm" slug="azure" label="Lab" tenantId="t-1" models={[SAVED_LLM]} />);
+      expect(screen.queryByText(WARNING)).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: /add model/i }));
+      expect(screen.queryByText(WARNING)).toBeNull();
+      cleanup();
+      renderWithProviders(<ConnectionModelsEditor service="llm" slug="azure" label="Lab" tenantId="t-1" models={[row({})]} />);
+      fireEvent.change(screen.getByLabelText(/display name/i), { target: { value: 'Qwen 3 lab' } });
+      fireEvent.click(screen.getByRole('button', { name: /save model list/i }));
+      await waitFor(() => expect(capture.body).toBeDefined());
+    });
+
+    it('does not warn on a speech model', () => {
+      stubModelsRoute();
+      renderWithProviders(<ConnectionModelsEditor service="stt" slug="azure" label="Lab" tenantId="t-1" models={[row({})]} />);
+      expect(screen.queryByText(WARNING)).toBeNull();
+    });
+  });
+
   it('sends a typed context size for a cloud text model, so it can be a note-plan fallback', async () => {
     const capture = stubModelsRoute();
     renderWithProviders(<ConnectionModelsEditor service="llm" slug="openai" label="OpenAI" models={[{ ...SAVED_LLM, capabilities: {} }]} />);

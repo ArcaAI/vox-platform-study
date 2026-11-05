@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
+import re
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from typing import TYPE_CHECKING, Any, Literal
 
 import boto3
@@ -15,9 +17,22 @@ from botocore.config import Config as BotocoreConfig
 from botocore.tokens import FrozenAuthToken
 
 from text.core.connection import resolve_connection
-from text.core.defaults import record_dropped_penalties, resolve_request_defaults
+from text.core.defaults import (
+    record_dropped_penalties,
+    record_dropped_sampling,
+    resolve_request_defaults,
+)
 from text.core.exceptions import InputValidationError, ProviderConnectionMissingError
 from text.core.reasoning import ReasoningSupport, record_unsupported_posture
+from text.core.runtime_defaults import PROVIDER_TIMEOUT_FLOOR_S
+from text.core.structured_output import (
+    BEDROCK_MAX_OPTIONAL_PARAMETERS,
+    STRUCTURED_TOOL_INSTRUCTION,
+    STRUCTURED_TOOL_NAME,
+    bare_schema,
+    constrainable_schema,
+    record_unconstrained,
+)
 from text.core.telemetry import get_tracer
 from text.models.provider import ProviderInfo
 from text.models.requests import GenerateRequest, ImageContentPart, ProviderOverride
@@ -45,6 +60,18 @@ _BEDROCK_IMAGE_FORMATS: dict[str, str] = {
     "image/gif": "gif",
     "image/webp": "webp",
 }
+
+
+# TASK-1158 — the vendor namespace in AWS's own id grammar, `[geo.]<provider>.<model>`, also found at
+# the end of a foundation-model or inference-profile ARN. It is a wire fact, like the image formats
+# above, and names no model, so a new Claude needs no change here. The id itself stays configuration
+# on `AiModel`. An application inference profile or provisioned-model ARN shows no namespace, so it
+# reads as not Claude and keeps the payload it always had.
+_CLAUDE_NAMESPACE = re.compile(r"(?:^|/)(?:[a-z0-9-]+\.)?anthropic\.")
+
+
+def _is_claude(model_id: str | None) -> bool:
+    return bool(model_id and _CLAUDE_NAMESPACE.search(model_id))
 
 
 def _bedrock_image_block(part: ImageContentPart) -> dict[str, Any]:
@@ -172,8 +199,11 @@ def _bearer_client(
             region_name=region,
             # TASK-1150 OD-16: botocore's own default is up to 5 attempts, and `/generate` is the
             # one retry layer.
+            # TASK-1158: botocore's default of 60 seconds is shorter than a first schema compilation
+            # and many a non-streamed note.
             config=BotocoreConfig(
                 signature_version="bearer",
+                read_timeout=PROVIDER_TIMEOUT_FLOOR_S,
                 retries={"total_max_attempts": 1, "mode": "standard"},
             ),
         )
@@ -197,6 +227,10 @@ class BedrockProvider:
     # the call proceeds — the owner decision, and the opposite of today's silent
     # drop. Enabling it needs the bound model to declare its own family
     # vocabulary first.
+    #
+    # TASK-1158 — true of reasoning, not of effort: pinned botocore also has
+    # `outputConfig.effort`. Nothing renders it yet, so thinking stays each
+    # model's default and shares `maxTokens` with the answer.
     reasoning_support = ReasoningSupport.UNSUPPORTED
     reasoning_parameter = None
     reasoning_effort_parameter = None
@@ -256,24 +290,37 @@ class BedrockProvider:
             lambda: _bearer_client("bedrock-runtime", token=token, region=region),
         )
 
-    def _build_converse_params(self, request: GenerateRequest) -> dict[str, Any]:
+    def _build_converse_params(
+        self, request: GenerateRequest, *, streaming: bool = False
+    ) -> dict[str, Any]:
         resolved = resolve_request_defaults(request)
+        model = self._resolve_model(request)
+        claude = _is_claude(model)
         content: list[dict[str, Any]] = [{"text": request.prompt}]
         for image in request.image_parts():
             content.append(_bedrock_image_block(image))
         params: dict[str, Any] = {
-            "modelId": self._resolve_model(request),
+            "modelId": model,
             "messages": [{"role": "user", "content": content}],
-            "inferenceConfig": {
-                "temperature": resolved["temperature"],
-                "maxTokens": resolved["max_tokens"],
-                "topP": resolved["top_p"],
-            },
+            "inferenceConfig": (
+                {"maxTokens": resolved["max_tokens"]}
+                if claude
+                else {
+                    "temperature": resolved["temperature"],
+                    "maxTokens": resolved["max_tokens"],
+                    "topP": resolved["top_p"],
+                }
+            ),
         }
         if request.system_prompt:
             params["system"] = [{"text": request.system_prompt}]
 
-        if request.response_format is not None and request.response_format.type == "json_schema":
+        if claude:
+            # TASK-1158 — DROPPED, logged, as on the direct adapter (TASK-1155). Current Claude
+            # models refuse these, and there is no replacement.
+            record_dropped_sampling(request, provider="bedrock", model=model)
+            self._apply_claude_output(params, request, streaming=streaming)
+        elif request.response_format is not None and request.response_format.type == "json_schema":
             schema = request.response_format.json_schema or {}
             params["toolConfig"] = {
                 "tools": [
@@ -310,18 +357,82 @@ class BedrockProvider:
 
         return params
 
+    def _apply_claude_output(
+        self, params: dict[str, Any], request: GenerateRequest, *, streaming: bool
+    ) -> None:
+        """Hold Claude to a ``json_schema``: the route is decided by the schema, as on the direct
+        adapter. A schema the constraint cannot take gets one tool on ``generate``, and nothing on a
+        stream, which reads text deltas and would arrive empty. Forcing the tool is refused."""
+        schema = bare_schema(request.response_format)
+        if schema is None:
+            return
+        constrained = constrainable_schema(schema, max_optional=BEDROCK_MAX_OPTIONAL_PARAMETERS)
+        if constrained is not None:
+            params["outputConfig"] = {
+                "textFormat": {
+                    "type": "json_schema",
+                    "structure": {
+                        "jsonSchema": {
+                            "schema": json.dumps(constrained),
+                            "name": STRUCTURED_TOOL_NAME,
+                        }
+                    },
+                }
+            }
+            return
+        record_unconstrained(provider="bedrock", model=params["modelId"])
+        if streaming:
+            return
+        params["toolConfig"] = {
+            "tools": [
+                {
+                    "toolSpec": {
+                        "name": STRUCTURED_TOOL_NAME,
+                        "description": "Structured output schema",
+                        "inputSchema": {"json": schema},
+                    }
+                }
+            ],
+            "toolChoice": {"auto": {}},
+        }
+        params["system"] = [*params.get("system", []), {"text": STRUCTURED_TOOL_INSTRUCTION}]
+
+    @staticmethod
+    def _extract(blocks: list[dict[str, Any]], *, tool_offered: bool) -> tuple[str, str]:
+        """Return (content, reasoning). An offered tool's input is the answer when it was called."""
+        # ReasoningContentBlockOutputTypeDef nests the text under "reasoningText"
+        # (unlike the streaming delta variant, which has a flat "text" field).
+        reasoning = "".join(
+            block.get("reasoningContent", {}).get("reasoningText", {}).get("text", "")
+            for block in blocks
+        )
+        if tool_offered:
+            for block in blocks:
+                if "toolUse" in block:
+                    return json.dumps(block["toolUse"].get("input")), reasoning
+        return "".join(block.get("text", "") for block in blocks), reasoning
+
+    @staticmethod
+    def _span_attributes(
+        operation: str, model: str, resolved: Mapping[str, float | int]
+    ) -> dict[str, Any]:
+        attributes: dict[str, Any] = {
+            "gen_ai.system": "aws_bedrock",
+            "gen_ai.request.model": model,
+            "gen_ai.operation.name": operation,
+            "gen_ai.request.max_tokens": resolved["max_tokens"],
+        }
+        # A span must not claim a value that never reached the model.
+        if not _is_claude(model):
+            attributes["gen_ai.request.temperature"] = resolved["temperature"]
+        return attributes
+
     async def generate(self, request: GenerateRequest) -> tuple[str, str, GenerationStats]:
         resolved = resolve_request_defaults(request)
         resolved_model = require_model(self._resolve_model(request), provider="bedrock")
         with _get_tracer().start_as_current_span(
             "gen_ai.generate",
-            attributes={
-                "gen_ai.system": "aws_bedrock",
-                "gen_ai.request.model": resolved_model,
-                "gen_ai.operation.name": "generate",
-                "gen_ai.request.temperature": resolved["temperature"],
-                "gen_ai.request.max_tokens": resolved["max_tokens"],
-            },
+            attributes=self._span_attributes("generate", resolved_model, resolved),
         ) as span:
             params = self._build_converse_params(request)
             client = self._client_for(request)
@@ -342,13 +453,8 @@ class BedrockProvider:
                     guardrail_id=params.get("guardrailConfig", {}).get("guardrailIdentifier"),
                 )
 
-            content_blocks = response["output"]["message"]["content"]
-            content = "".join(block.get("text", "") for block in content_blocks)
-            # ReasoningContentBlockOutputTypeDef nests the text under "reasoningText"
-            # (unlike the streaming delta variant, which has a flat "text" field).
-            reasoning = "".join(
-                block.get("reasoningContent", {}).get("reasoningText", {}).get("text", "")
-                for block in content_blocks
+            content, reasoning = self._extract(
+                response["output"]["message"]["content"], tool_offered="toolConfig" in params
             )
 
             raw_usage: dict[str, Any] = dict(response.get("usage", {}))
@@ -370,15 +476,9 @@ class BedrockProvider:
         resolved_model = require_model(self._resolve_model(request), provider="bedrock")
         with _get_tracer().start_as_current_span(
             "gen_ai.generate_stream",
-            attributes={
-                "gen_ai.system": "aws_bedrock",
-                "gen_ai.request.model": resolved_model,
-                "gen_ai.operation.name": "generate_stream",
-                "gen_ai.request.temperature": resolved["temperature"],
-                "gen_ai.request.max_tokens": resolved["max_tokens"],
-            },
+            attributes=self._span_attributes("generate_stream", resolved_model, resolved),
         ) as span:
-            params = self._build_converse_params(request)
+            params = self._build_converse_params(request, streaming=True)
             client = self._client_for(request)
 
             loop = asyncio.get_running_loop()

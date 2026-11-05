@@ -261,6 +261,14 @@ export function ConnectionModelsEditor({
       {rows.map((row, index) => {
         const patch = (change: Partial<DraftModel>) => edit(rows.map((r, i) => (i === index ? { ...r, ...change } : r)));
         const contextInvalid = service === 'llm' && parseContext(row.contextText) === null;
+        // TASK-1150 — a note cannot be planned on a model with no declared window, and `/models` never says.
+        const contextMissing = service === 'llm' && row.wireModelId.trim() !== '' && row.contextText.trim() === '';
+        const contextHintId = `${uid}-ctx-hint-${index}`;
+        const contextHint = contextMissing ? (
+          <p id={contextHintId} className="text-warning-strong text-xs">
+            Without a context size, this model can&apos;t write clinical notes.
+          </p>
+        ) : null;
         return (
         <div key={row.rowKey} role="group" aria-label={`Model ${row.wireModelId || 'new'}`} className="flex flex-col gap-2">
         <div className="grid grid-cols-1 items-end gap-2 sm:grid-cols-[1fr_1fr_auto]">
@@ -333,8 +341,10 @@ export function ConnectionModelsEditor({
               onChange={(event) => patch({ contextText: event.target.value })}
               placeholder="tokens, e.g. 128000"
               aria-invalid={contextInvalid ? true : undefined}
+              aria-describedby={contextMissing ? contextHintId : undefined}
               className="h-8 text-xs"
             />
+            {contextHint}
           </div>
         ) : null}
         {selfHost ? (
@@ -362,8 +372,10 @@ export function ConnectionModelsEditor({
                     onChange={(event) => patch({ contextText: event.target.value })}
                     placeholder="tokens, e.g. 32768"
                     aria-invalid={contextInvalid ? true : undefined}
+                    aria-describedby={contextMissing ? contextHintId : undefined}
                     className="h-8 text-xs"
                   />
+                  {contextHint}
                 </div>
                 <div className="flex flex-col gap-1">
                   <Label htmlFor={`${uid}-structured-${index}`} className="text-muted-foreground text-xs">
