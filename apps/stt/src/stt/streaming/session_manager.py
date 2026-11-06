@@ -44,6 +44,7 @@ from stt.core.exceptions import (
 )
 from stt.core.metering import BYTE_SOURCE_WIRE, normalize_device
 from stt.core.metrics import (
+    observe_ingest_lag,
     streaming_inference_queue_dropped,
     streaming_session_ended,
     streaming_session_finished,
@@ -5386,6 +5387,7 @@ class SessionManager:
         # reference would keep feeding a socket that is already closed.
 
         async def _on_frame(frame: AudioFrame) -> None:
+            observe_ingest_lag(time.time() - frame.ts)
             if session.status != SessionStatus.ACTIVE:
                 # TASK-985 M-29 — this is a LOSS, not a no-op, and it used to be
                 # silent. `stt:control` and `stt:audio` are two Redis streams
