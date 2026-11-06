@@ -2,6 +2,7 @@ export * from './dto';
 export * from './IGuardrailPolicyService';
 export * from './guardrail-policy.service';
 export * from './guardrail-monitoring.service';
+export * from './guardrail-model-selection.service';
 export * from './guardrail-evaluation-reconciler.service';
 export * from './guardrail-judge-dry-run.client';
 export * from './guardrail-platform-gate';

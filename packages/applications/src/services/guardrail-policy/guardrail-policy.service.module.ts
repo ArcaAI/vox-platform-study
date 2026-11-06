@@ -7,8 +7,11 @@ import { AiRoutingPolicyServiceModule } from '../ai-routing-policy/ai-routing-po
 import { ModelResidencyServiceModule } from '../model-residency/model-residency.service.module';
 import { PlatformMetricsServiceModule } from '../platform-metrics/platform-metrics.service.module';
 import { EffectiveSettingsModule } from '../settings-registry/effective-settings.module';
+import { GuardModelTestClient } from './guard-model-test.client';
+import { GuardModelTestLeaseService } from './guard-model-test-lease.service';
 import { GuardrailEvaluationReconcilerService } from './guardrail-evaluation-reconciler.service';
 import { GuardrailJudgeDryRunClient } from './guardrail-judge-dry-run.client';
+import { GuardrailModelSelectionService, IGuardrailModelSelectionService } from './guardrail-model-selection.service';
 import { GuardrailMonitoringService, IGuardrailMonitoringService } from './guardrail-monitoring.service';
 import { GUARDRAIL_POLICY_KEY_CATALOGUE, GuardrailPolicyService } from './guardrail-policy.service';
 import { IGuardrailPolicyService } from './IGuardrailPolicyService';
@@ -20,7 +23,8 @@ import { loadGuardrailPolicyKeyCatalogue } from './policy-key-catalogue';
  *
  * Imports, each for one fact:
  *  - `AiRoutingPolicyServiceModule` — which SYSTEM model a guardrail task key elects, and the lane → model writes;
- *  - `ModelResidencyServiceModule` — the status-only residency read (dry run, lanes, health). Nothing here loads;
+ *  - `ModelResidencyServiceModule` — the status-only residency read (dry run, lanes, health), and the guard model
+ *    test's load and unload, which only `GuardModelTestLeaseService` makes;
  *  - `PlatformMetricsServiceModule` — `IPrometheusQueryService` for the fixed guardrail PromQL;
  *  - `EffectiveSettingsModule` — `TenantSettingsService` for the reconciler window;
  *  - `HttpModule` + `ConfigModule` — the guardrail dry-run call (`GUARDRAIL_URL`).
@@ -58,7 +62,11 @@ import { loadGuardrailPolicyKeyCatalogue } from './policy-key-catalogue';
     GuardrailMonitoringService,
     { provide: IGuardrailMonitoringService, useExisting: GuardrailMonitoringService },
     GuardrailEvaluationReconcilerService,
+    GuardModelTestClient,
+    GuardModelTestLeaseService,
+    GuardrailModelSelectionService,
+    { provide: IGuardrailModelSelectionService, useExisting: GuardrailModelSelectionService },
   ],
-  exports: [IGuardrailPolicyService, IGuardrailMonitoringService],
+  exports: [IGuardrailPolicyService, IGuardrailMonitoringService, IGuardrailModelSelectionService],
 })
 export class GuardrailPolicyServiceModule {}

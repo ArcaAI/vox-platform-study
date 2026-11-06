@@ -59,6 +59,7 @@ import {
   UpdateGuardrailJudgeMetaRequest,
   UpdateGuardrailPolicyKeyRequest,
 } from './dto';
+import { guardThresholdKeys } from './guard-model-capability';
 import { GuardrailDryRunRejectedError, GuardrailDryRunUnavailableError, GuardrailJudgeDryRunClient } from './guardrail-judge-dry-run.client';
 import { assertGuardrailPlatformAdmin } from './guardrail-platform-gate';
 import type { IGuardrailPolicyService } from './IGuardrailPolicyService';
@@ -454,21 +455,39 @@ export class GuardrailPolicyService extends BaseService implements IGuardrailPol
 
     const changed: string[] = [];
     for (const step of plan) {
-      const current = await this.routing.resolveDefault(SYSTEM_TENANT_ID, step.taskKey, { systemOnly: true });
-      if (current.policy?.modelId === step.model.id) continue;
-      // The routing plane's own revision lifecycle: author a DRAFT, activate it (archives the ACTIVE it
-      // supersedes), elect it. Its write path re-checks the lane capability (`assertModelServesTask`).
-      const draft = await this.routing.create(SYSTEM_TENANT_ID, {
-        taskKey: step.taskKey,
-        modelId: step.model.id,
-        displayName: `${step.lane} → ${step.model.slug}`,
-      });
-      await this.routing.activate(draft.id, SYSTEM_TENANT_ID);
-      await this.routing.setDefault(draft.id, SYSTEM_TENANT_ID);
-      changed.push(step.taskKey);
+      if (await this.electTaskModel(step.taskKey, step.model, `${step.lane} → ${step.model.slug}`)) changed.push(step.taskKey);
     }
     if (changed.length > 0) await this.publishInvalidation(changed);
     return this.buildLanes();
+  }
+
+  /**
+   * The routing plane's own revision lifecycle: author a DRAFT, activate it (archives the ACTIVE it supersedes), elect
+   * it. Its write path re-checks the model (`assertModelServesTask`). False when `taskKey` already elects `model`.
+   * The caller publishes the invalidation, once for all its tasks.
+   */
+  async electTaskModel(taskKey: string, model: AiModelEntity, displayName: string): Promise<boolean> {
+    const current = await this.routing.resolveDefault(SYSTEM_TENANT_ID, taskKey, { systemOnly: true });
+    if (current.policy?.modelId === model.id) return false;
+    const draft = await this.routing.create(SYSTEM_TENANT_ID, { taskKey, modelId: model.id, displayName });
+    await this.routing.activate(draft.id, SYSTEM_TENANT_ID);
+    await this.routing.setDefault(draft.id, SYSTEM_TENANT_ID);
+    return true;
+  }
+
+  /**
+   * TASK-1161 — the keys that decide `taskKey` on one SYSTEM model row (`guardThresholdKeys`), in one write. Named by
+   * row, not by the elected model, because a selection writes this BEFORE the election, so a model never goes live at
+   * a threshold it was not tested at. Recorded as revisions, like any other label-threshold edit.
+   */
+  async writeModelThreshold(modelId: string, taskKey: string, value: number, reason: 'edit' | 'restore'): Promise<void> {
+    const model = await this.aiModels.findByIdOrNull(modelId);
+    if (!model || model.tenantId !== SYSTEM_TENANT_ID) throw new NotFoundException(`AiModel '${modelId}' was not found in the platform catalogue.`);
+    const changes: KeyChange[] = guardThresholdKeys(taskKey, model).map((key) => {
+      const ref: KeyRef = { spec: labelThresholdSpec(key, taskKey), path: guardrailLabelThresholdPath(key) as string[] };
+      return { key, value, path: ref.path, defaultAtEdit: this.defaultOf(ref, model).value };
+    });
+    await this.commit(model, (meta) => applyChanges(meta, changes), changes, reason, null, taskKey);
   }
 
   // ── dry run ──────────────────────────────────────────────────────────────
@@ -810,7 +829,7 @@ export class GuardrailPolicyService extends BaseService implements IGuardrailPol
     return result;
   }
 
-  private async publishInvalidation(taskKeys: readonly string[]): Promise<void> {
+  async publishInvalidation(taskKeys: readonly string[]): Promise<void> {
     if (!this.redis || taskKeys.length === 0) return;
     try {
       await this.redis.publish(GUARDRAIL_CONFIG_INVALIDATE_CHANNEL, JSON.stringify({ taskKeys }));
@@ -995,7 +1014,7 @@ function toRevisionSummary(row: GuardrailPolicyRevisionEntity): GuardrailPolicyR
   return { id: row.id, reason: row.reason, actorId: row.actorId, at: at.toISOString(), valueHash: row.valueHash };
 }
 
-function residencyOf(states: ModelResidencyStateSnapshot | null, modelId: string): string {
+export function residencyOf(states: ModelResidencyStateSnapshot | null, modelId: string): string {
   if (!states) return 'unknown';
   const found = states.services.flatMap((service) => service.models).filter((entry) => entry.aiModelId === modelId);
   if (found.some((entry) => entry.state === 'loaded')) return 'loaded';
