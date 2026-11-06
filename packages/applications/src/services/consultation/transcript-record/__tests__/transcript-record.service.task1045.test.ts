@@ -701,6 +701,34 @@ describe('TranscriptRecordService recording span from the captured audio (no rec
     expect(part.recordingStartMs).toBe(0);
   });
 
+  it('BUG-068: a recording part that lands after the stop moves the encounter window to its end', async () => {
+    const w = world();
+    w.consultation.recordingCursorMs = 4_878;
+    w.encounter.recordingStartMs = 0;
+    w.encounter.recordingEndMs = 4_878;
+    const part = AudioRecordingFactory.CreateAudioRecording({
+      tenantId: TENANT,
+      contextItemId: 'c',
+      mediaId: 'm-2',
+      duration: 20_000,
+      sequenceNumber: 2,
+    } as any);
+    w.audio.set(part.id, part);
+
+    await w.service.appendRecordingPart({
+      consultationId: CID,
+      audioRecordingId: part.id,
+      mediaId: 'm-2',
+      durationMs: 20_000,
+      encounterSeq: 1,
+      sttSessionId: SID,
+    });
+
+    expect(w.consultation.recordingCursorMs).toBe(24_878);
+    expect(w.encounter.recordingEndMs).toBe(24_878);
+    expect(w.encounter.recordingStartMs).toBe(0);
+  });
+
   it('a second session continues after the first on the recording timeline', async () => {
     const w = world();
     w.jobs.push({ id: 'job-1', streamSessionId: SID, metaData: { recordingOffsetMs: 0 }, tenantId: TENANT });
