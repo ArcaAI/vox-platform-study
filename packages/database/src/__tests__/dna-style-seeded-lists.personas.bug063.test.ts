@@ -1,14 +1,15 @@
 /**
  * BUG-063 — the SEEDED `dna-style.*` values on synthetic V1/V2/V3 persona notes. The processor
  * tests use a short test list, so nothing else proves that what the rows hold gives the issue's
- * expected result. The measurement module is pure, so importing it here adds no runtime edge.
+ * expected result. The measurement module is pure, and this folder is outside the package build,
+ * so the import adds no build or runtime edge.
  */
 import { describe, expect, it } from 'vitest';
 import {
   measureStyleFeatures,
   type StyleMeasurementConfig,
-} from '../../../../../../applications/src/services/dna-writing-style/dna-style-measurement';
-import { DNA_STYLE_SETTINGS } from '../08-dna-writing-style';
+} from '../../../applications/src/services/dna-writing-style/dna-style-measurement';
+import { DNA_STYLE_SETTINGS } from '../prisma/db_main/seed/08-dna-writing-style';
 
 const value = (key: string) => DNA_STYLE_SETTINGS.find((setting) => setting.key === key)!.value;
 
