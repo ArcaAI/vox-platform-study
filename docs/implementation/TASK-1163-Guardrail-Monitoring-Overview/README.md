@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress |
+| Status | Review (built on `agent/task-1163-guardrail-monitoring`, not merged; AC-7 not built) |
 | Approval | 2026-11-06, Tap Huynh: "Approve, build it". OD-1 upgrade the Monitoring tab. OD-2 drift alerts are a later ticket. OD-3 policy-change markers depend on the Phase 2 check |
 | Type | feature |
 | Tier | Major: new API route, cross-tenant platform view, authz |
@@ -144,6 +144,29 @@ lint: applications 0 errors, api 0 errors, admin-console clean at --max-warnings
 - The e2e spec needs a live gateway and the test database.
 - The stage 3 UI checks (running app, both themes) were not done. Axe passes in jsdom only.
 
+## Orchestrator verification (2026-11-06)
+
+| Gate | Result |
+|---|---|
+| Stage 3, `turbo build lint typecheck test` on changed packages and dependents, excluding `@arcaai/ui` | Build, lint, typecheck: pass. Tests failed under 30 parallel tasks, mostly 5 s timeouts |
+| Same suites rerun without that load | applications 24,536 passed; API 5,987 passed; console 6,798 passed, 1 failed |
+| The 1 console failure, `settings-registry-screen.test.tsx`, alone | 44 of 44 passed. Folder unchanged by this ticket |
+| API e2e, full run | 1,732 passed, 6 failed, including 2 in this ticket's spec |
+| This ticket's spec after the fix | All passed |
+| Generated artifact checks | No drift |
+| Running app, worktree console on the test gateway | Posture, picker by keyboard, narrowing to seeded tenant Global: all requests 200, no console errors |
+| Themes and axe | Dark and light viewed. Axe covered by component test on both views |
+
+**Bug found by e2e and fixed:** `@IsUUID()` on the metrics queries refused the seeded tenant ids (SYSTEM, Global, ArcaAI), so the picker would have answered 400 for them. This also affected the existing `activity` and `evaluations` routes. The queries now check shape only.
+
+**Other e2e failures, not fixed here:** `agentic-policy`, `task-933-service-account-consultation`, `task-965-lineage-activate`, `tenant-checkpoints`. They still fail when run alone, with a 503 or an upload stuck at `UPLOADING`, and none exercises this ticket's code. Only the gateway was running. They were not run on the base commit, so "not caused by this ticket" comes from reading the diff.
+
+**Not verified:** the populated per-tenant table and monitor-only notice on a running app (test data had no evaluations in the chosen window; both have component tests), and phone width.
+
+**AC-7 is not built.** Availability events hold the whole row with no changed-check list, and routing events hold `taskKey` only, so "which check changed" needs a write-path change, which was out of scope.
+
+**Known limits:** the picker lists 200 tenants, and `perTenant` caps at 50.
+
 ## Change History
 
 - 2026-11-06: Ticket and plan written. No code changed. `docs/archive/` could not be read, so the number TASK-1163 needs confirming against it.
@@ -151,3 +174,4 @@ lint: applications 0 errors, api 0 errors, admin-console clean at --max-warnings
 - 2026-11-06: Plan approved by the owner. Build started in a worktree.
 - 2026-11-06: Built AC-1 to AC-6 and AC-8 to AC-10 test-first. AC-7 left unbuilt, finding recorded above. Generated artifacts, e2e and stage 3 remain.
 - 2026-11-06: Review fix. `GuardrailPostureResponse` gained `directions`. A switched-on check whose every direction is off now reads "Monitor only: recorded, not acted on" (`GUARDRAIL_CHECK_MONITOR_ONLY_LABEL`), with a notice naming the direction. "Off, not protecting" still wins for a disabled check.
+- 2026-11-06: Verified by the orchestrator. Seeded-tenant validation bug found by e2e and fixed.
