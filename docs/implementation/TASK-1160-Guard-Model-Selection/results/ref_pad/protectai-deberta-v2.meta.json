@@ -1,0 +1,14 @@
+{
+  "name": "protectai-deberta-v2",
+  "hf_id": "protectai/deberta-v3-base-prompt-injection-v2",
+  "revision": "90c9989b1a342275dd0d1a95aad283c04e075671",
+  "default_threshold": 0.5,
+  "max_tokens": 512,
+  "granularity": "window",
+  "threads": 4,
+  "load_s": 4.13,
+  "score_s": 500.69,
+  "windows_scored_this_run": 604,
+  "records": 131,
+  "peak_rss_mib": 2031.9
+}

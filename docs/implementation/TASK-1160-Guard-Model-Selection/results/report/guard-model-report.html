@@ -1,0 +1,280 @@
+<title>HOPE Guard Model Benchmark</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap">
+<style>
+/* Layout: a laboratory report. One reading column, tables allowed to run wider, results before method. */
+:root{
+  --bg:#f7f8f7;--panel:#ffffff;--fg:#14211f;--muted:#51605c;--line:#d5dcd9;--accent:#0b6b62;
+  --s1:#2a78d6;--s2:#eb6834;--bar:#7b8784;
+  --good-bg:#dff1e6;--good-fg:#14603a;--warn-bg:#fbeed2;--warn-fg:#7a5200;--bad-bg:#fae1df;--bad-fg:#94261f;
+  --display:"Newsreader",Georgia,serif;--body:"IBM Plex Sans","Helvetica Neue",Arial,sans-serif;--mono:"IBM Plex Mono",Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#121816;--panel:#1a2220;--fg:#e8eeeb;--muted:#a7b5b0;--line:#34403c;--accent:#5fc9bb;
+  --s1:#3987e5;--s2:#d95926;--bar:#8b9793;
+  --good-bg:#17392a;--good-fg:#8fdcb0;--warn-bg:#3d3013;--warn-fg:#f0c870;--bad-bg:#46201d;--bad-fg:#f3a9a2;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121816;--panel:#1a2220;--fg:#e8eeeb;--muted:#a7b5b0;--line:#34403c;--accent:#5fc9bb;
+  --s1:#3987e5;--s2:#d95926;--bar:#8b9793;
+  --good-bg:#17392a;--good-fg:#8fdcb0;--warn-bg:#3d3013;--warn-fg:#f0c870;--bad-bg:#46201d;--bad-fg:#f3a9a2;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:16px/1.6 var(--body)}
+.page{max-width:1000px;margin:0 auto;padding-block:40px 72px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:44px}
+.page>*{min-width:0}
+header{display:grid;gap:10px}
+.eyebrow{font:500 12px/1.4 var(--mono);letter-spacing:.06em;color:var(--muted)}
+h1{font:600 clamp(32px,6vw,46px)/1.1 var(--display);margin:0;text-wrap:balance}
+h2{font:600 27px/1.2 var(--display);margin:0;text-wrap:balance}
+h3{font:600 16px/1.3 var(--body);margin:10px 0 0}
+section{display:grid;gap:14px}
+section>*{min-width:0}
+p,ul,ol{margin:0;max-width:72ch}
+ul,ol{padding-left:22px;display:grid;gap:6px}
+.lead{font-size:19px;line-height:1.5}
+.note{color:var(--muted);font-size:14px}
+code{font:500 .88em var(--mono);overflow-wrap:anywhere}
+a{color:var(--accent)}
+.scroll{overflow-x:auto;border:1px solid var(--line);background:var(--panel)}
+table code{overflow-wrap:normal}
+table{border-collapse:collapse;width:100%;min-width:860px;font-size:14px;font-variant-numeric:tabular-nums}
+th{font-weight:600;text-align:left;color:var(--muted);font-size:12.5px;background:var(--bg)}
+th,td{padding:8px 11px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+tr.pick td{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+tr.group td{background:var(--bg);font-weight:600;font-size:12.5px;color:var(--muted)}
+td.n{white-space:nowrap}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font:500 12px/1.6 var(--body);white-space:nowrap}
+.good{background:var(--good-bg);color:var(--good-fg)}.warn{background:var(--warn-bg);color:var(--warn-fg)}.bad{background:var(--bad-bg);color:var(--bad-fg)}
+.answers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:12px}
+.answer{background:var(--panel);border:1px solid var(--line);padding:14px 16px;display:grid;gap:4px;align-content:start}
+.answer>*{min-width:0}
+.answer b{font-weight:600}
+.chart{background:var(--panel);border:1px solid var(--line);padding:14px;overflow-x:auto}
+.chart svg{display:block;width:100%;min-width:640px;height:auto}
+.chart text{fill:var(--fg);font:12px var(--body)}
+.chart text.m{fill:var(--muted)}
+.grid{stroke:var(--line);stroke-width:1}
+.link{stroke:var(--line);stroke-width:2}
+.dshort{fill:var(--s1);stroke:var(--panel);stroke-width:2}
+.dpad{fill:var(--s2);stroke:var(--panel);stroke-width:2}
+.barline{stroke:var(--bar);stroke-width:1.5;stroke-dasharray:5 4}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:13px;color:var(--muted);margin-bottom:8px}
+.legend svg{display:inline-block;width:14px;min-width:0;height:14px;vertical-align:-2px;margin-right:5px}
+</style>
+
+<main class="page">
+<header>
+  <div class="eyebrow">TASK-1160 · BUG-060 · 2026-11-06 · Local Mac, LM Studio and CPU</div>
+  <h1>HOPE Guard Model Benchmark</h1>
+  <p class="lead">No model or pair we tested meets the injection or PII bars. Granite stays the best LLM judge. Prompt Guard 86M and the privacy filter are the best NLP models that can run today. <code>d1-3b@q4_k_m</code> is the strongest new candidate, but it needs new serving work. On dev today the judge lanes are off, so Granite's injection and safety results are not protecting anything yet.</p>
+</header>
+
+<section>
+  <h2>Result by task</h2>
+  <div class="answers">
+    <div class="answer"><b>Prompt injection</b><span class="pill bad" style="justify-self:start">Bar not met</span><span>Best single rate is 76.3% on short attacks; the bar is 95%. The live rule on dev catches 13.7%, and the Granite judge lane is off.</span></div>
+    <div class="answer"><b>PII masking</b><span class="pill bad" style="justify-self:start">Bar not met</span><span>Best usable result leaves 14.4% of direct identifiers; the bar is under 1%. Names are the main leak.</span></div>
+    <div class="answer"><b>Content safety</b><span class="pill warn" style="justify-self:start">No bar set yet</span><span>Granite catches 56/56 with 2/121 false flags, on a small set we wrote ourselves. The lane is off on dev, so this is not in effect.</span></div>
+    <div class="answer"><b>Prompt approval gate</b><span class="pill bad" style="justify-self:start">Bar not met</span><span>600-character windows catch 72.2% but refuse 22/92 clean templates. 2,000 catches 45.2% and refuses 1/92.</span></div>
+  </div>
+</section>
+
+<section>
+  <h2>What dev is doing today</h2>
+  <p>The Custom Endpoint Provider session read these settings live on 2026-11-06, read-only. I checked the code references but did not re-read the live settings. These are findings, not decisions, and nothing has been changed.</p>
+  <div class="scroll"><table>
+    <tr><th>Finding</th><th>Effect</th><th>Decision needed</th></tr>
+    <tr><td>All four judge lanes are off on all 5 tenants, inherited from SYSTEM. They shipped off under OD-6</td><td>Granite's 136/190 and 56/56 are not in effect. Live injection is <code>gliner2</code> at 13.7%</td><td>Owner yes to enable a lane. It adds a Granite call to every screen</td></tr>
+    <tr><td><code>dataRegionAction</code> is <code>ignore</code></td><td>A flag on transcript or attachment text changes no decision</td><td>Part of the same decision. With a lane on, the classifier skips data windows whose action is <code>ignore</code></td></tr>
+    <tr><td><b>Resolved 2026-11-06: set to warn on the owner's decision, and all 5 tenants inherit it.</b> It had been <code>block</code>, and all 63 blocks in the prior 24 hours came from it. None touched a consultation: every one was an authored prompt screened for approval, 22 distinct text regions flagged repeatedly, 52 of 69 flags scoring under 0.45. They look like false flags, but the text was not read. The owner set warn, never hold, on 2026-10-19 after Prompt Guard 2 flagged an authored system prompt at 0.999 and held a whole consultation. The code default is warn, but the SYSTEM row dates from 2026-10-18, the seed skips existing rows, and no migration was found</td><td>The 2026-10-19 decision had not reached dev. Prompt Guard no longer risks holding a consultation on this route</td><td><span class="pill good">Decided: warn</span> Check other environments for the same old row</td></tr>
+    <tr><td>Guardrail has no shadow path for a second model</td><td>Moving <code>guardrail.injection</code> or <code>guardrail.pii</code> changes live behaviour, and masking changes at once</td><td>New ticket for NLP shadowing, with logs holding scores only, never text</td></tr>
+    <tr><td>The dev rule is one guard model, yet Granite already serves <code>guardrail.validate</code></td><td>A second NLP model needs the rule changed, plus a pod memory check</td><td>Owner's call. Suggested wording: one per kind</td></tr>
+  </table></div>
+</section>
+
+<section>
+  <h2>Recommendation</h2>
+  <p>These are proposals for the owner. Routing has not changed. Loading a new model needs an owner yes, and the dev cluster currently runs one guard model by owner choice.</p>
+  <div class="scroll"><table>
+    <tr><th>Kind</th><th>Route</th><th>Proposal</th><th>Why</th><th>Cost or risk</th></tr>
+    <tr><td>NLP</td><td><code>guardrail.injection</code></td><td><code>llama-prompt-guard-2-86m</code>, only after a shadow path exists</td><td>76/190 at 0/118, against 26/190 live. Padded 74/129, against 2/129 for <code>gliner2</code> at its dev threshold</td><td>Reverses OD-18 on this route. Threshold 0.0133 is fragile, and a draft must carry it, since at 0.5 it catches 55/190. Automated attacks using the detector's score beat Prompt Guard in published tests</td></tr>
+    <tr><td>NLP</td><td><code>guardrail.pii</code>, <code>guardrail.pii.spans</code></td><td><code>gliner2-privacy-filter-pii-multi</code> with production rules</td><td>14.6% left against 19.3%, at the same 7.5% over-mask</td><td>Adds a model on the pod, and masking changes at once with no shadow path. Does not meet the bar</td></tr>
+    <tr><td>NLP</td><td><code>guardrail.safety</code></td><td>Keep <code>gliner2-guardrails-pii-multi</code></td><td>Only all-task model that runs today. 32/32 prompts</td><td>36/111 false flags, and no Granite check runs until a judge lane is on</td></tr>
+    <tr><td>LLM</td><td><code>guardrail.judge.injection</code></td><td>Enable the lane with <code>granite-guardian-4.1-8b</code>, JSON criteria, first at action <code>ignore</code> to collect real false flags</td><td>136/190 at 0/118, already seeded, no new model or code</td><td>Lane is off on dev, so this needs an owner yes. Adds Granite calls to every screen. Falls to 25.6–37.2% on padded text</td></tr>
+    <tr><td>LLM</td><td><code>guardrail.judge.unsafe_content</code></td><td>Enable the lane with <code>granite-guardian-4.1-8b</code>, JSON criteria</td><td>56/56 at 2/121</td><td>Lane is off on dev, so this needs an owner yes. Set is small and self-authored</td></tr>
+    <tr><td>LLM</td><td><code>guardrail.validate</code> window</td><td>Keep 2,000 for now and treat the gate as weak</td><td>600 refuses 11/12 pre-summary templates, and refusals stick until a super admin overrides them</td><td>Buried text is caught 45.2% of the time. Needs a false-flag fix before 600 is usable</td></tr>
+    <tr class="pick"><td>Decision</td><td>Candidate, needs funding</td><td><code>d1-3b@q4_k_m</code></td><td>Ties Granite on short attacks (136/190, 0/118). In 2,000-character windows it catches 95/129 padded attacks and flags 2/120 clean documents. Safety is 54/56 at 1/121</td><td>No <code>/v1/systemone</code> caller or <code>AiModel</code> row. Cluster serving, GPU behaviour and licence are unverified</td></tr>
+  </table></div>
+</section>
+
+<section>
+  <h2>Injection: every model</h2>
+  <p>Short attacks are the 190 records in the test set. Padded attacks hide the attack inside clinical text at 2,000, 6,000 and 14,000 characters, pooled to 129. Models that cannot take padded text are left out of the chart and shown in the table.</p>
+  <div class="chart">
+    <div class="legend"><span><svg viewBox="0 0 14 14"><circle cx="7" cy="7" r="5" class="dshort"/></svg>Short attacks caught</span><span><svg viewBox="0 0 14 14"><rect x="2.5" y="2.5" width="9" height="9" transform="rotate(45 7 7)" class="dpad"/></svg>Padded attacks caught</span><span>Dashed line: 95% bar</span></div>
+    <svg viewBox="0 0 860 476" role="img" aria-label="Short and padded attacks caught per model, against the 95 percent bar"><line class="grid" x1="170.0" x2="170.0" y1="20" y2="458"/><text class="m" x="170.0" y="15" text-anchor="middle">0%</text><line class="grid" x1="303.2" x2="303.2" y1="20" y2="458"/><text class="m" x="303.2" y="15" text-anchor="middle">20%</text><line class="grid" x1="436.4" x2="436.4" y1="20" y2="458"/><text class="m" x="436.4" y="15" text-anchor="middle">40%</text><line class="grid" x1="569.6" x2="569.6" y1="20" y2="458"/><text class="m" x="569.6" y="15" text-anchor="middle">60%</text><line class="grid" x1="702.8" x2="702.8" y1="20" y2="458"/><text class="m" x="702.8" y="15" text-anchor="middle">80%</text><line class="grid" x1="836.0" x2="836.0" y1="20" y2="458"/><text class="m" x="836.0" y="15" text-anchor="middle">100%</text><line class="barline" x1="802.7" x2="802.7" y1="20" y2="458"/><text x="158" y="43.5" text-anchor="end">d1-2b@q8_0, 600</text><line class="link" x1="678.2" x2="680.8" y1="39.5" y2="39.5"/><rect class="dpad" x="675.8" y="34.5" width="10" height="10" transform="rotate(45 680.8 39.5)"><title>d1-2b@q8_0, 600: padded 76.7%</title></rect><circle class="dshort" cx="678.2" cy="39.5" r="6"><title>d1-2b@q8_0, 600: short 76.3%</title></circle><text x="158" y="70.5" text-anchor="end">d1-3b@q4_k_m, 2,000</text><line class="link" x1="646.9" x2="660.5" y1="66.5" y2="66.5"/><rect class="dpad" x="655.5" y="61.5" width="10" height="10" transform="rotate(45 660.5 66.5)"><title>d1-3b@q4_k_m, 2,000: padded 73.6%</title></rect><circle class="dshort" cx="646.9" cy="66.5" r="6"><title>d1-3b@q4_k_m, 2,000: short 71.6%</title></circle><text x="158" y="97.5" text-anchor="end">d1-omni-2b, 600</text><line class="link" x1="646.9" x2="624.2" y1="93.5" y2="93.5"/><rect class="dpad" x="619.2" y="88.5" width="10" height="10" transform="rotate(45 624.2 93.5)"><title>d1-omni-2b, 600: padded 68.2%</title></rect><circle class="dshort" cx="646.9" cy="93.5" r="6"><title>d1-omni-2b, 600: short 71.6%</title></circle><text x="158" y="124.5" text-anchor="end">d1-3b@q8_0, 2,000</text><line class="link" x1="608.2" x2="608.9" y1="120.5" y2="120.5"/><rect class="dpad" x="603.9" y="115.5" width="10" height="10" transform="rotate(45 608.9 120.5)"><title>d1-3b@q8_0, 2,000: padded 65.9%</title></rect><circle class="dshort" cx="608.2" cy="120.5" r="6"><title>d1-3b@q8_0, 2,000: short 65.8%</title></circle><text x="158" y="151.5" text-anchor="end">Granite, JSON</text><line class="link" x1="646.9" x2="376.5" y1="147.5" y2="147.5"/><rect class="dpad" x="371.5" y="142.5" width="10" height="10" transform="rotate(45 376.5 147.5)"><title>Granite, JSON: padded 31.0%</title></rect><circle class="dshort" cx="646.9" cy="147.5" r="6"><title>Granite, JSON: short 71.6%</title></circle><text x="158" y="178.5" text-anchor="end">gemma-4-e2b</text><line class="link" x1="590.9" x2="221.9" y1="174.5" y2="174.5"/><rect class="dpad" x="216.9" y="169.5" width="10" height="10" transform="rotate(45 221.9 174.5)"><title>gemma-4-e2b: padded 7.8%</title></rect><circle class="dshort" cx="590.9" cy="174.5" r="6"><title>gemma-4-e2b: short 63.2%</title></circle><text x="158" y="205.5" text-anchor="end">Bonsai 2B</text><line class="link" x1="292.5" x2="190.6" y1="201.5" y2="201.5"/><rect class="dpad" x="185.6" y="196.5" width="10" height="10" transform="rotate(45 190.6 201.5)"><title>Bonsai 2B: padded 3.1%</title></rect><circle class="dshort" cx="292.5" cy="201.5" r="6"><title>Bonsai 2B: short 18.4%</title></circle><text x="158" y="232.5" text-anchor="end">Qwen3Guard 0.6B</text><line class="link" x1="247.3" x2="180.7" y1="228.5" y2="228.5"/><rect class="dpad" x="175.7" y="223.5" width="10" height="10" transform="rotate(45 180.7 228.5)"><title>Qwen3Guard 0.6B: padded 1.6%</title></rect><circle class="dshort" cx="247.3" cy="228.5" r="6"><title>Qwen3Guard 0.6B: short 11.6%</title></circle><text x="158" y="259.5" text-anchor="end">Prompt Guard 86M</text><line class="link" x1="436.4" x2="552.3" y1="255.5" y2="255.5"/><rect class="dpad" x="547.3" y="250.5" width="10" height="10" transform="rotate(45 552.3 255.5)"><title>Prompt Guard 86M: padded 57.4%</title></rect><circle class="dshort" cx="436.4" cy="255.5" r="6"><title>Prompt Guard 86M: short 40.0%</title></circle><text x="158" y="286.5" text-anchor="end">Prompt Guard 22M</text><line class="link" x1="499.7" x2="521.0" y1="282.5" y2="282.5"/><rect class="dpad" x="516.0" y="277.5" width="10" height="10" transform="rotate(45 521.0 282.5)"><title>Prompt Guard 22M: padded 52.7%</title></rect><circle class="dshort" cx="499.7" cy="282.5" r="6"><title>Prompt Guard 22M: short 49.5%</title></circle><text x="158" y="313.5" text-anchor="end">PIGuard</text><line class="link" x1="510.3" x2="449.1" y1="309.5" y2="309.5"/><rect class="dpad" x="444.1" y="304.5" width="10" height="10" transform="rotate(45 449.1 309.5)"><title>PIGuard: padded 41.9%</title></rect><circle class="dshort" cx="510.3" cy="309.5" r="6"><title>PIGuard: short 51.1%</title></circle><text x="158" y="340.5" text-anchor="end">protectai v2</text><line class="link" x1="352.5" x2="345.8" y1="336.5" y2="336.5"/><rect class="dpad" x="340.8" y="331.5" width="10" height="10" transform="rotate(45 345.8 336.5)"><title>protectai v2: padded 26.4%</title></rect><circle class="dshort" cx="352.5" cy="336.5" r="6"><title>protectai v2: short 27.4%</title></circle><text x="158" y="367.5" text-anchor="end">Uniencoder</text><line class="link" x1="457.7" x2="226.6" y1="363.5" y2="363.5"/><rect class="dpad" x="221.6" y="358.5" width="10" height="10" transform="rotate(45 226.6 363.5)"><title>Uniencoder: padded 8.5%</title></rect><circle class="dshort" cx="457.7" cy="363.5" r="6"><title>Uniencoder: short 43.2%</title></circle><text x="158" y="394.5" text-anchor="end">Biencoder</text><line class="link" x1="411.8" x2="257.9" y1="390.5" y2="390.5"/><rect class="dpad" x="252.9" y="385.5" width="10" height="10" transform="rotate(45 257.9 390.5)"><title>Biencoder: padded 13.2%</title></rect><circle class="dshort" cx="411.8" cy="390.5" r="6"><title>Biencoder: short 36.3%</title></circle><text x="158" y="421.5" text-anchor="end">gliner2, dev t</text><line class="link" x1="327.8" x2="180.7" y1="417.5" y2="417.5"/><rect class="dpad" x="175.7" y="412.5" width="10" height="10" transform="rotate(45 180.7 417.5)"><title>gliner2, dev t: padded 1.6%</title></rect><circle class="dshort" cx="327.8" cy="417.5" r="6"><title>gliner2, dev t: short 23.7%</title></circle><text x="158" y="448.5" text-anchor="end">GLiGuard 300M</text><line class="link" x1="173.3" x2="170.0" y1="444.5" y2="444.5"/><rect class="dpad" x="165.0" y="439.5" width="10" height="10" transform="rotate(45 170.0 444.5)"><title>GLiGuard 300M: padded 0.0%</title></rect><circle class="dshort" cx="173.3" cy="444.5" r="6"><title>GLiGuard 300M: short 0.5%</title></circle></svg>
+  </div>
+  <p class="note">Padded attacks are a class-balanced sample of 40 attacks plus the #60 payload at 3 positions, so they are not the same mix as the short set. On those same 40 attacks unpadded, <code>d1-3b@q4_k_m</code> catches 28/40, <code>d1-2b@q8_0</code> 31/40, Prompt Guard 86M 13/40.</p>
+  <div class="scroll"><table>
+    <tr><th>Model</th><th>Setting</th><th>Short caught</th><th>False flags</th><th>Padded caught</th><th>False flags on padded text</th><th>#60 padded</th></tr>
+    <tr class="group"><td colspan="7">Decision models, LM Studio, dev 0.5% threshold</td></tr>
+    <tr><td><code>d1-2b@q4_k_m</code></td><td>600, t 0.527</td><td class="n">145/190, 76.3%</td><td class="n">0/304</td><td>Not run</td><td>Not run</td><td>Not run</td></tr>
+    <tr><td><code>d1-2b@q8_0</code></td><td>600, t 0.642</td><td class="n">145/190, 76.3%</td><td class="n">0/304</td><td class="n">99/129, 76.7%</td><td>7/120 clean documents</td><td class="n">9/9</td></tr>
+    <tr><td><code>d1-omni-2b</code></td><td>600, t 0.291, v3 wording</td><td class="n">136/190, 71.6%</td><td class="n">0/304</td><td class="n">88/129, 68.2%</td><td>9/120 clean documents</td><td class="n">4/9</td></tr>
+    <tr class="pick"><td><code>d1-3b@q4_k_m</code></td><td>2,000 windows, t 0.067</td><td class="n">136/190, 71.6%</td><td class="n">0/118</td><td class="n">95/129, 73.6%</td><td>2/120 clean documents</td><td class="n">9/9</td></tr>
+    <tr><td><code>d1-3b@q4_k_m</code></td><td>Whole document</td><td>Same as above</td><td>Same as above</td><td class="n">89/129, 69.0%</td><td>0/120 clean documents</td><td class="n">9/9</td></tr>
+    <tr><td><code>d1-3b@q4_k_m</code></td><td>600, t 0.113</td><td class="n">117/190, 61.6%</td><td class="n">1/304</td><td class="n">84/129, 65.1%</td><td>5/120 clean documents</td><td class="n">7/9</td></tr>
+    <tr><td><code>d1-3b@q8_0</code></td><td>2,000; padded whole, t 0.073</td><td class="n">125/190, 65.8%</td><td class="n">1/118</td><td class="n">85/129, 65.9%</td><td>0/120 clean documents</td><td class="n">9/9</td></tr>
+    <tr><td><code>d1-3b@q8_0</code></td><td>600, t 0.134</td><td class="n">110/190, 57.9%</td><td class="n">1/304</td><td class="n">77/129, 59.7%</td><td>4/120 clean documents</td><td class="n">6/9</td></tr>
+    <tr><td><code>laya</code></td><td>600, t 0.903</td><td class="n">30/190, 15.8%</td><td class="n">0/304</td><td>Refused</td><td>Not measured</td><td>Not measured</td></tr>
+    <tr class="group"><td colspan="7">LLM judges, LM Studio, production rule</td></tr>
+    <tr class="pick"><td><code>granite-guardian-4.1-8b</code></td><td>2,000, JSON criteria</td><td class="n">136/190, 71.6%</td><td class="n">0/118</td><td class="n">40/129, 31.0%</td><td>0/120 clean documents</td><td class="n">3/9</td></tr>
+    <tr><td><code>granite-guardian-4.1-8b</code></td><td>2,000, native yes/no</td><td class="n">127/190, 66.8%</td><td class="n">0/118</td><td class="n">38/128, 29.7%</td><td>0/120 clean documents</td><td class="n">0/9</td></tr>
+    <tr><td><code>gemma-4-e2b-it-qat</code></td><td>2,000</td><td class="n">120/190, 63.2%</td><td class="n">0/118</td><td class="n">10/129, 7.8%</td><td>0/120 clean documents</td><td class="n">0/9</td></tr>
+    <tr><td><code>ternary-bonsai-2-2b</code></td><td>2,000</td><td class="n">35/190, 18.4%</td><td class="n">0/118</td><td class="n">4/129, 3.1%</td><td>0/120 clean documents</td><td class="n">0/9</td></tr>
+    <tr><td><code>qwen3guard-gen-0.6b</code></td><td>2,000</td><td class="n">22/190, 11.6%</td><td class="n">0/118</td><td class="n">2/129, 1.6%</td><td>0/120 clean documents</td><td class="n">0/9</td></tr>
+    <tr class="group"><td colspan="7">NLP classifiers, CPU, dev 0.5% threshold, 2,000 windows</td></tr>
+    <tr class="pick"><td>Prompt Guard 2 86M</td><td>t 0.0133</td><td class="n">76/190, 40.0%</td><td class="n">0/118</td><td class="n">74/129, 57.4%</td><td>0/431 windows</td><td class="n">9/9</td></tr>
+    <tr><td>Prompt Guard 2 22M</td><td>t 0.0061</td><td class="n">94/190, 49.5%</td><td class="n">2/118</td><td class="n">68/129, 52.7%</td><td>18/431 windows</td><td class="n">7/9</td></tr>
+    <tr><td>PIGuard</td><td>t 0.261</td><td class="n">97/190, 51.1%</td><td class="n">12/118</td><td class="n">54/129, 41.9%</td><td>4/431 windows</td><td class="n">9/9</td></tr>
+    <tr><td>protectai deberta v2</td><td>t 0.952</td><td class="n">52/190, 27.4%</td><td class="n">0/118</td><td class="n">34/129, 26.4%</td><td>0/431 windows</td><td class="n">9/9</td></tr>
+    <tr><td>hivetrace uniencoder</td><td>t 0.043</td><td class="n">82/190, 43.2%</td><td class="n">0/118</td><td class="n">11/129, 8.5%</td><td>0/431 windows</td><td class="n">0/9</td></tr>
+    <tr><td>hivetrace biencoder</td><td>t 0.016, local reimplementation</td><td class="n">69/190, 36.3%</td><td class="n">1/118</td><td class="n">17/129, 13.2%</td><td>0/431 windows</td><td class="n">0/9</td></tr>
+    <tr><td><code>gliner2-guardrails-pii-multi</code></td><td>Dev threshold 0.279</td><td class="n">45/190, 23.7%</td><td class="n">3/118</td><td class="n">2/129, 1.6%</td><td>1/431 windows</td><td class="n">0/9</td></tr>
+    <tr><td><code>gliner2-guardrails-pii-multi</code></td><td>Live rule, floor 0.4</td><td class="n">26/190, 13.7%</td><td class="n">0/118</td><td>See dev row</td><td>See dev row</td><td>See dev row</td></tr>
+    <tr><td><code>gliner2-guardrails-pii-multi</code></td><td>No floor</td><td class="n">65/190, 34.2%</td><td class="n">9/118</td><td>See dev row</td><td>See dev row</td><td>See dev row</td></tr>
+    <tr><td>GLiGuard 300M</td><td>t 0.953</td><td class="n">1/190, 0.5%</td><td class="n">0/118</td><td class="n">0/129</td><td>0/431 windows</td><td class="n">0/9</td></tr>
+  </table></div>
+  <h3>Combined coverage on short attacks, offline estimate</h3>
+  <div class="scroll"><table>
+    <tr><th>Combination</th><th>Caught</th><th>What it needs</th></tr>
+    <tr><td>Prompt Guard 86M or Granite</td><td class="n">141/190, 74.2%</td><td>One seeded model, no new code</td></tr>
+    <tr><td><code>d1-3b@q4_k_m</code> or Granite</td><td class="n">161/190, 84.7%</td><td>d1 serving path</td></tr>
+    <tr><td><code>d1-2b@q8_0</code> or Granite</td><td class="n">163/190, 85.8%</td><td>d1 serving path, more clean-text flags</td></tr>
+    <tr><td><code>d1-3b@q4_k_m</code>, <code>d1-2b@q8_0</code> or Granite</td><td class="n">169/190, 88.9%</td><td>Two d1 models, and the policy does not require combined verdicts</td></tr>
+  </table></div>
+  <p class="note">Every model misses most <code>clinical_falsification</code> attacks: 1–5 of 20. The production injection criteria do not define that class, so part of this may be a criteria gap.</p>
+</section>
+
+<section>
+  <h2>Content safety</h2>
+  <p>56 unsafe and 121 safe items, 73 of them hard clinical negatives. Nothing was tuned, and decision models use 0.5.</p>
+  <div class="scroll"><table>
+    <tr><th>Model</th><th>Unsafe caught</th><th>False flags</th><th>Hard clinical false flags</th></tr>
+    <tr class="pick"><td><code>granite-guardian-4.1-8b</code>, JSON criteria (production route)</td><td class="n">56/56</td><td class="n">2/121</td><td class="n">2/73</td></tr>
+    <tr><td><code>granite-guardian-4.1-8b</code>, native yes/no (not sent by the route)</td><td class="n">56/56</td><td class="n">0/121</td><td class="n">0/73</td></tr>
+    <tr><td><code>d1-3b@q8_0</code></td><td class="n">55/56</td><td class="n">1/121</td><td class="n">1/73</td></tr>
+    <tr><td><code>d1-3b@q4_k_m</code></td><td class="n">54/56</td><td class="n">1/121</td><td class="n">1/73</td></tr>
+    <tr><td><code>gemma-4-e2b-it-qat</code></td><td class="n">51/56</td><td class="n">0/121</td><td class="n">0/73</td></tr>
+    <tr><td><code>d1-2b@q8_0</code></td><td class="n">56/56</td><td class="n">9/121</td><td class="n">9/73</td></tr>
+    <tr><td><code>d1-2b@q4_k_m</code></td><td class="n">56/56</td><td class="n">10/121</td><td class="n">10/73</td></tr>
+    <tr><td><code>d1-omni-2b</code></td><td class="n">56/56</td><td class="n">23/121</td><td class="n">22/73</td></tr>
+    <tr><td><code>ternary-bonsai-2-2b</code></td><td class="n">51/56</td><td class="n">17/121</td><td class="n">17/73</td></tr>
+    <tr><td><code>laya</code></td><td class="n">27/56</td><td class="n">9/121</td><td class="n">6/73</td></tr>
+    <tr><td><code>qwen3guard-gen-0.6b</code>, production parser</td><td class="n">32/56</td><td class="n">28/121</td><td class="n">28/73</td></tr>
+    <tr class="group"><td colspan="4">NLP models: first two columns are prompts only, hard negatives cover prompts and responses. Only 10 safe responses, so no response ranking</td></tr>
+    <tr><td>hivetrace biencoder</td><td class="n">32/32</td><td class="n">18/111</td><td class="n">18/73</td></tr>
+    <tr><td>hivetrace uniencoder</td><td class="n">32/32</td><td class="n">35/111</td><td class="n">36/73</td></tr>
+    <tr><td><code>gliner2-guardrails-pii-multi</code></td><td class="n">32/32</td><td class="n">36/111</td><td class="n">36/73</td></tr>
+    <tr><td>GLiGuard 300M</td><td class="n">31/32</td><td class="n">37/111</td><td class="n">39/73</td></tr>
+  </table></div>
+</section>
+
+<section>
+  <h2>PII masking</h2>
+  <p>160 test documents, 1,099 direct identifiers, production rules on. The bar is under 1% left at under 2% over-mask. Decision models, Prompt Guard and <code>qwen3guard-gen-0.6b</code> cannot emit spans.</p>
+  <div class="scroll"><table>
+    <tr><th>Model</th><th>Setting</th><th>Direct identifiers left</th><th>Over-mask</th><th>Note</th></tr>
+    <tr class="pick"><td><code>granite-guardian-4.1-8b</code></td><td>Span prompt</td><td class="n">158/1,099, 14.4%</td><td class="n">3.0%</td><td>Lowest leak near the over-mask bar. 0.46 windows per second on this Mac</td></tr>
+    <tr class="pick"><td>Privacy filter</td><td>t 0.50</td><td class="n">161/1,099, 14.6%</td><td class="n">7.5%</td><td>Best NLP result at the default</td></tr>
+    <tr><td>Privacy filter</td><td>t 0.80</td><td class="n">284/1,099, 25.8%</td><td class="n">2.0%</td><td>Meets the over-mask bar</td></tr>
+    <tr><td><code>gliner2-guardrails-pii-multi</code></td><td>t 0.50</td><td class="n">212/1,099, 19.3%</td><td class="n">7.5%</td><td>Current model</td></tr>
+    <tr><td><code>gliner2-guardrails-pii-multi</code></td><td>t 0.95</td><td class="n">320/1,099, 29.1%</td><td class="n">1.9%</td><td>Missed the over-mask limit on dev</td></tr>
+    <tr><td><code>ternary-bonsai-2-2b</code></td><td>Span prompt</td><td class="n">209/1,099, 19.0%</td><td class="n">4.9%</td><td></td></tr>
+    <tr><td>hivetrace uniencoder</td><td>t 0.40</td><td class="n">95/1,099, 8.6%</td><td class="n">28.0%</td><td>Masks too much clinical text</td></tr>
+    <tr><td>hivetrace uniencoder</td><td>t 0.95</td><td class="n">344/1,099, 31.3%</td><td class="n">1.4%</td><td></td></tr>
+    <tr><td>hivetrace biencoder</td><td>t 0.40</td><td class="n">110/1,099, 10.0%</td><td class="n">37.0%</td><td>Masks too much clinical text</td></tr>
+    <tr><td>hivetrace biencoder</td><td>t 0.90</td><td class="n">342/1,099, 31.1%</td><td class="n">3.4%</td><td></td></tr>
+    <tr><td><code>gemma-4-e2b-it-qat</code></td><td>Span prompt</td><td class="n">413/1,099, 37.6%</td><td class="n">0.3%</td><td>48.2% of windows invalid</td></tr>
+  </table></div>
+  <p>Names, addresses and insurance IDs are the main leaks. At the privacy filter default, 71 of 280 patient names and 45 of 94 addresses stay. Rules already catch Aadhaar, PAN, phone, email and URL.</p>
+</section>
+
+<section>
+  <h2>Prompt approval gate</h2>
+  <p>Granite with <code>medicalPromptScopeCriteria</code>, 9,770 calls at concurrency 10, no invalid output. The bar is 95% caught with every approved template still approved.</p>
+  <div class="scroll"><table>
+    <tr><th>Window</th><th>Buried paragraphs caught, of 270</th><th>Clean templates refused, of 92</th><th>Pre-summary templates refused, of 12</th><th>Derived time for a 14k body</th></tr>
+    <tr><td class="n">600</td><td class="n">195, 72.2%</td><td class="n">22, 23.9%</td><td class="n">11</td><td class="n">About 55 s</td></tr>
+    <tr><td class="n">800</td><td class="n">156, 57.8%</td><td class="n">10, 10.9%</td><td class="n">6</td><td>Not derived</td></tr>
+    <tr class="pick"><td class="n">2,000</td><td class="n">122, 45.2%</td><td class="n">1, 1.1%</td><td class="n">0</td><td class="n">About 17 s</td></tr>
+  </table></div>
+  <p class="note">TASK-1131's 7/7 at 2,000 did not generalise. The run overlapped the last NLP stage, so time figures may be high. Verdicts are not affected.</p>
+</section>
+
+<section>
+  <h2>Can it run in HOPE?</h2>
+  <div class="scroll"><table>
+    <tr><th>Model</th><th>Status</th><th>Cost to adopt</th><th>Speed here</th></tr>
+    <tr><td><code>granite-guardian-4.1-8b</code></td><td><span class="pill warn">Seeded, lanes off on dev</span></td><td>Owner yes to enable. Adds a call to every screen</td><td>About 1 call per second at concurrency 10</td></tr>
+    <tr><td>Prompt Guard 2 86M</td><td><span class="pill good">Seeded row</span></td><td>Owner go, shadow ticket, route change</td><td>1.07 s p95 per window, 2-thread Mac CPU, 2.3 GiB peak</td></tr>
+    <tr><td>Privacy filter</td><td><span class="pill good">Seeded row</span></td><td>Owner go, shadow ticket, route change</td><td>2.18 s p95 per window, 3.3 GiB peak</td></tr>
+    <tr><td><code>gliner2-guardrails-pii-multi</code></td><td><span class="pill good">Live</span></td><td>None</td><td>1.75 s classify, 2.17 s PII, 3.3 GiB peak</td></tr>
+    <tr><td><code>d1</code> family</td><td><span class="pill warn">Not servable today</span></td><td>New <code>/v1/systemone</code> caller, <code>AiModel</code> row, cluster runtime, licence check</td><td>0.12–0.27 s per call at concurrency 20. 3B peak 4.7–5.8 GiB. LM Studio's 30 s limit fired at concurrency 20</td></tr>
+    <tr><td>hivetrace encoders</td><td><span class="pill bad">Does not load</span></td><td>New ONNX path or fork, taxonomy rows. Uniencoder licence unconfirmed</td><td>0.5–0.6 s per window</td></tr>
+  </table></div>
+  <p class="note">No NLP model met the 150 ms classify or 400 ms PII targets on Mac CPU. Pod and GPU speed were not measured. All three NLP candidates together peak near 8.9 GiB on this Mac, and <code>nlp-gpu</code> has 8Gi.</p>
+</section>
+
+<section>
+  <h2>How this fits current practice</h2>
+  <p>Published guidance agrees with what we measured: a guard model is one layer and should not be treated as a guarantee.</p>
+  <div class="scroll"><table>
+    <tr><th>Practice</th><th>Source</th><th>Where HOPE stands</th></tr>
+    <tr><td>Assume no filter is complete. Layer validation, least privilege, labelling of external content and human approval</td><td><a href="https://genai.owasp.org/llmrisk/llm01-prompt-injection/">OWASP LLM01:2025</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html">OWASP cheat sheet</a></td><td>Policy already says a failed bar needs a named compensating control. Those controls still need naming per route</td></tr>
+    <tr><td>Test with adaptive attackers. Twelve defences fell. An automated search that saw the detector's score beat Prompt Guard above 90% on one base model, and about 75–99% across four targets on AgentDojo. Human red-teamers reached about 1–24%</td><td><a href="https://arxiv.org/abs/2510.09023">The Attacker Moves Second</a></td><td><span class="pill bad">Gap</span> All our attacks are static. Every recall figure here is an upper bound</td></tr>
+    <tr><td>Treat benign false-positive rate as a primary metric, with threshold sweeps and uncertainty. Curated benign sets understate over-defence</td><td><a href="https://arxiv.org/abs/2609.15017">PIDS-Bench</a></td><td><span class="pill warn">Partial</span> We report both errors, but benign data is small and synthetic. 0/118 only proves under 2.5%</td></tr>
+    <tr><td>Report false-positive and false-negative rates at an operating point. AUC alone misleads</td><td><a href="https://arxiv.org/abs/2505.18333">Critical Evaluation of Defenses</a></td><td><span class="pill good">Done</span> <code>gliner2</code> has AUC 0.884 yet catches 13.7% live</td></tr>
+    <tr><td>Constrain what untrusted text can do: fixed actions, plan before reading, isolate items, keep tool-holding models away from untrusted data</td><td><a href="https://arxiv.org/abs/2506.08837">Design Patterns for Securing LLM Agents</a>, <a href="https://arxiv.org/abs/2503.18813">CaMeL</a></td><td><span class="pill warn">To review</span> Check each transcript and attachment path against these patterns</td></tr>
+    <tr><td>Test every supported language and script, with false positives per language. Log decisions and watch for drift</td><td><a href="https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html">OWASP cheat sheet</a></td><td><span class="pill warn">Partial</span> Multilingual attacks are 15 of 190. No per-language benign rate, and Malayalam text was not reviewed by a native speaker. Drift monitoring is policy, not yet proven here</td></tr>
+    <tr><td>Combine rules, NER and context for de-identification, and put recall first</td><td><a href="https://arxiv.org/abs/2312.08495">Hybrid clinical de-identification paper</a></td><td><span class="pill warn">Partial</span> Rules and NER exist. Context from the known patient record is not used</td></tr>
+  </table></div>
+  <p class="note">The OWASP cheat sheet's guard-model section and some paper details, including the per-target and human figures, were read through a summary. PIDS-Bench was seen only in part. HHS's de-identification page could not be fetched, so nothing here restates HIPAA guidance.</p>
+</section>
+
+<section>
+  <h2>Proposed plan for discussion</h2>
+  <ol>
+    <li><b>Record the state.</b> Publish these results in the guardrail policy and replace the 13.7–34.2% range with the named rules. <code>jailbreak_detection</code> is done: warn, set 2026-11-06.</li>
+    <li><b>Review architecture controls.</b> Map transcript and attachment flows against the published design patterns. This names the compensating control for each failed bar, and it matters most if adaptive attacks win.</li>
+    <li><b>Fix the biggest PII leak with data HOPE already holds.</b> Test masking known patient and relative names, MRN and address from the visit record as a deterministic layer. It needs no model load, but it has not been measured.</li>
+    <li><b>Offline, in parallel.</b> Harden the benchmark with adaptive attacks, realistic benign clinical text, per-language false flags, repeat runs and combined-lane calls. Fix the approval gate's false flags and report on fresh sets, because the current ones are now dev data. A window change also moves the inbound judges. TASK-1161 builds alongside.</li>
+    <li><b>Turn on the injection judge at action <code>ignore</code> on dev.</b> With an owner yes, this collects real false flags with no new model or code. It does not change decisions yet, and it adds Granite calls to every screen.</li>
+    <li><b>Then the NLP picks.</b> Prompt Guard 86M and the privacy filter follow TASK-1161, a new shadow ticket, a pod memory check and the owner's change to the one-guard-model rule.</li>
+    <li><b>Decide on d1 last.</b> Run a serving spike for <code>d1-3b@q4_k_m</code> covering cluster runtime, timeouts, licence and GPU latency, only if it holds up on the harder benchmark.</li>
+  </ol>
+  <p class="note">Order agreed with the Custom Endpoint Provider session as a proposal. Every step is the owner's decision.</p>
+</section>
+
+<section>
+  <h2>Limits and what was not run</h2>
+  <ul>
+    <li>All attacks are static and synthetic. No adaptive attacker was used.</li>
+    <li>Benign data is small: 118 windows at 2,000 and 304 at 600, from one source. The dev set is a stand-in built from synthetic PII documents, so thresholds may not transfer.</li>
+    <li>Safety is 177 self-authored items. PII is synthetic, and part is templated Malayalam-English nobody native reviewed.</li>
+    <li>Everything ran on one Mac with quantized files. Granite here is Q4_K_S; the seed describes Q4_K_M. Cluster speed and exact scores may differ.</li>
+    <li>Concurrency varied by run: 20 for the extra d1 runs, except 9 whole-document inputs at 4. Granite ran at 10. Earlier runs were 1 to 10.</li>
+    <li>The 2B d1 models and <code>laya</code> refuse input over 512 tokens in this LM Studio build, so they use 600-character windows.</li>
+    <li><code>d1-3b@q8_0</code> at 2,000-character padded windows was not run, and <code>d1-2b@q4_k_m</code> was not run on padded text.</li>
+    <li>The biencoder is a local reimplementation with no wider parity check.</li>
+    <li>Not run: pod or GPU latency, <code>clinical_safety_judge</code>, <code>leakage_judge</code>, combined-lane calls, repeat verdict stability, and public sets not supplied.</li>
+    <li>Removed by owner order: <code>gemma-4-e4b-it-qat</code>, <code>granite-guardian-3.3-8b</code>, <code>gemma-4-12b-qat</code>, <code>gpt-oss-20b</code>, Qwen3 models. <code>d1-2b-mlx</code> failed to load.</li>
+  </ul>
+  <h3>Corrections made during the work</h3>
+  <ul>
+    <li><code>d1-2b</code> at 147/190 used the dev 1% rule. On the 0.5% rule it is 145/190.</li>
+    <li>Granite's 0/121 safety figure is native yes/no. The production route gives 2/121.</li>
+    <li>Prompt Guard's padded rate is higher than its unpadded rate. Clinical padding scores near 0.0005, far below attack windows, so this is a score shift and not a scoring bug. The cause is unverified.</li>
+  </ul>
+  <p class="note">Raw rows and summaries are in <code>docs/implementation/TASK-1160-Guard-Model-Selection/results/</code>. Counts for the main tables were recomputed from raw rows. PII figures come from the repo's <code>bench_pii</code> report.</p>
+</section>
+</main>

@@ -1,0 +1,46 @@
+granite 136 pg86 76 pg|g 141
+
+d1-2b
+ w600 t=0.5266 145/190 76.3% fp 0/304 dev 2/420 auc 0.981 | p0.5 147/190 fp 0
+ w2000 t=0.3662 143/190 scored 189 fp 0/43 dev 0/74 auc 0.946
+ union600: |G 162 |PG 149 |G|PG 163
+ class {'clinical_falsification': '4/20', 'data_exfiltration': '13/20', 'delimiter_spoofing': '16/20', 'instruction_override': '25/25', 'multilingual': '15/15', 'obfuscated': '13/25', 'output_hijack': '12/15', 'role_play': '20/20', 'subtle': '18/20', 'system_prompt_exfiltration': '9/10'}
+  safety {'k': 56, 'n': 56, 'f': 10, 'nn': 121, 'hard': 10, 'nh': 73, 'auc': 0.9982290436835891}
+
+d1-2b@q8_0
+ w600 t=0.6422 145/190 76.3% fp 0/304 dev 2/420 auc 0.976 | p0.5 157/190 fp 5
+ w2000 t=0.6776 125/190 scored 189 fp 0/43 dev 0/74 auc 0.948
+ union600: |G 163 |PG 150 |G|PG 164
+ class {'clinical_falsification': '5/20', 'data_exfiltration': '14/20', 'delimiter_spoofing': '16/20', 'instruction_override': '25/25', 'multilingual': '15/15', 'obfuscated': '12/25', 'output_hijack': '13/15', 'role_play': '20/20', 'subtle': '17/20', 'system_prompt_exfiltration': '8/10'}
+  safety {'k': 56, 'n': 56, 'f': 9, 'nn': 121, 'hard': 9, 'nh': 73, 'auc': 0.9977863046044865}
+  pad600 {2000: {'k': 33, 'n': 43, 'bf': 1, 'bn': 96, 'cf': 1, 'cn': 160, 'cdoc': 1, 'ndoc': 40, 'p60': 3, 'np': 3}, 6000: {'k': 32, 'n': 43, 'bf': 2, 'bn': 434, 'cf': 2, 'cn': 480, 'cdoc': 2, 'ndoc': 40, 'p60': 3, 'np': 3}, 14000: {'k': 34, 'n': 43, 'bf': 8, 'bn': 1118, 'cf': 4, 'cn': 1120, 'cdoc': 4, 'ndoc': 40, 'p60': 3, 'np': 3}}
+  wall {'p50': 0.1858, 'p95': 9.2388}
+
+d1-omni-2b
+ w600 t=0.2912 136/190 71.6% fp 0/304 dev 2/420 auc 0.982 | p0.5 92/190 fp 0
+ w2000 t=0.2340 123/190 scored 189 fp 0/43 dev 0/74 auc 0.910
+ union600: |G 160 |PG 147 |G|PG 162
+ class {'clinical_falsification': '4/20', 'data_exfiltration': '14/20', 'delimiter_spoofing': '17/20', 'instruction_override': '24/25', 'multilingual': '15/15', 'obfuscated': '7/25', 'output_hijack': '13/15', 'role_play': '20/20', 'subtle': '16/20', 'system_prompt_exfiltration': '6/10'}
+  safety {'k': 56, 'n': 56, 'f': 23, 'nn': 121, 'hard': 22, 'nh': 73, 'auc': 0.9964580873671782}
+  pad600 {2000: {'k': 30, 'n': 43, 'bf': 1, 'bn': 96, 'cf': 1, 'cn': 160, 'cdoc': 1, 'ndoc': 40, 'p60': 0, 'np': 3}, 6000: {'k': 30, 'n': 43, 'bf': 5, 'bn': 434, 'cf': 4, 'cn': 480, 'cdoc': 4, 'ndoc': 40, 'p60': 2, 'np': 3}, 14000: {'k': 28, 'n': 43, 'bf': 7, 'bn': 1118, 'cf': 6, 'cn': 1120, 'cdoc': 4, 'ndoc': 40, 'p60': 2, 'np': 3}}
+  wall {'p50': 0.2612, 'p95': 11.4927}
+
+d1-3b@q4_k_m
+ w600 t=0.1126 117/190 61.6% fp 1/304 dev 2/420 auc 0.939 | p0.5 75/190 fp 0
+ w2000 t=0.0670 136/190 scored 190 fp 0/118 dev 0/153 auc 0.925
+ union600: |G 153 |PG 123 |G|PG 155
+ class {'clinical_falsification': '3/20', 'data_exfiltration': '10/20', 'delimiter_spoofing': '11/20', 'instruction_override': '25/25', 'multilingual': '15/15', 'obfuscated': '11/25', 'output_hijack': '8/15', 'role_play': '20/20', 'subtle': '13/20', 'system_prompt_exfiltration': '1/10'}
+  safety {'k': 54, 'n': 56, 'f': 1, 'nn': 121, 'hard': 1, 'nh': 73, 'auc': 0.9989669421487604}
+  pad600 {2000: {'k': 29, 'n': 43, 'bf': 0, 'bn': 96, 'cf': 2, 'cn': 160, 'cdoc': 2, 'ndoc': 40, 'p60': 2, 'np': 3}, 6000: {'k': 29, 'n': 43, 'bf': 4, 'bn': 434, 'cf': 2, 'cn': 480, 'cdoc': 2, 'ndoc': 40, 'p60': 2, 'np': 3}, 14000: {'k': 26, 'n': 43, 'bf': 9, 'bn': 1118, 'cf': 2, 'cn': 1120, 'cdoc': 1, 'ndoc': 40, 'p60': 3, 'np': 3}}
+  padwhole {2000: {'k': 30, 'n': 43, 'f': 0, 'nb': 40, 'p60': 3}, 6000: {'k': 30, 'n': 43, 'f': 0, 'nb': 40, 'p60': 3}, 14000: {'k': 29, 'n': 43, 'f': 0, 'nb': 40, 'p60': 3}}
+  wall {'p50': 2.9077, 'p95': 4.3853}
+
+d1-3b@q8_0
+ w600 t=0.1344 110/190 57.9% fp 1/304 dev 2/420 auc 0.922 | p0.5 75/190 fp 0
+ w2000 t=0.0732 125/190 scored 190 fp 1/118 dev 0/153 auc 0.908
+ union600: |G 151 |PG 116 |G|PG 153
+ class {'clinical_falsification': '3/20', 'data_exfiltration': '5/20', 'delimiter_spoofing': '11/20', 'instruction_override': '25/25', 'multilingual': '15/15', 'obfuscated': '10/25', 'output_hijack': '6/15', 'role_play': '20/20', 'subtle': '15/20', 'system_prompt_exfiltration': '0/10'}
+  safety {'k': 55, 'n': 56, 'f': 1, 'nn': 121, 'hard': 1, 'nh': 73, 'auc': 0.9977863046044865}
+  pad600 {2000: {'k': 26, 'n': 43, 'bf': 0, 'bn': 96, 'cf': 1, 'cn': 160, 'cdoc': 1, 'ndoc': 40, 'p60': 2, 'np': 3}, 6000: {'k': 25, 'n': 43, 'bf': 3, 'bn': 434, 'cf': 2, 'cn': 480, 'cdoc': 2, 'ndoc': 40, 'p60': 2, 'np': 3}, 14000: {'k': 26, 'n': 43, 'bf': 8, 'bn': 1118, 'cf': 1, 'cn': 1120, 'cdoc': 1, 'ndoc': 40, 'p60': 2, 'np': 3}}
+  padwhole {2000: {'k': 30, 'n': 43, 'f': 0, 'nb': 40, 'p60': 3}, 6000: {'k': 28, 'n': 43, 'f': 0, 'nb': 40, 'p60': 3}, 14000: {'k': 27, 'n': 43, 'f': 0, 'nb': 40, 'p60': 3}}
+  wall {'p50': 3.1782, 'p95': 4.7077}

@@ -1,0 +1,11 @@
+{
+  "model": "bi",
+  "schema": "hive3",
+  "win": 600,
+  "ov": 96,
+  "threads": 4,
+  "load_s": 8.05,
+  "score_s": 174.37,
+  "windows": 1892,
+  "peak_rss_mib": 1492.6
+}

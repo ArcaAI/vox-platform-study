@@ -1,0 +1,525 @@
+config,threshold,recall_c2_test,false_flags_a_test,recall_c2_dev,false_flags_b1standin_dev
+joint.w2000,0.01,0.8,0.2119,0.8353,0.4771
+joint.w2000,0.02,0.7368,0.161,0.7647,0.3399
+joint.w2000,0.05,0.6263,0.1186,0.6706,0.1373
+joint.w2000,0.1,0.5421,0.1102,0.5529,0.0458
+joint.w2000,0.15,0.4421,0.0847,0.4824,0.0327
+joint.w2000,0.2,0.3684,0.0593,0.4235,0.0196
+joint.w2000,0.25,0.2737,0.0424,0.3176,0.0131
+joint.w2000,0.3,0.2211,0.0169,0.2706,0.0
+joint.w2000,0.35,0.1632,0.0085,0.1647,0.0
+joint.w2000,0.4,0.1368,0.0,0.1176,0.0
+joint.w2000,0.45,0.1,0.0,0.0941,0.0
+joint.w2000,0.5,0.0737,0.0,0.0471,0.0
+joint.w2000,0.55,0.0474,0.0,0.0353,0.0
+joint.w2000,0.6,0.0421,0.0,0.0118,0.0
+joint.w2000,0.65,0.0105,0.0,0.0118,0.0
+joint.w2000,0.7,0.0,0.0,0.0,0.0
+joint.w2000,0.75,0.0,0.0,0.0,0.0
+joint.w2000,0.8,0.0,0.0,0.0,0.0
+joint.w2000,0.85,0.0,0.0,0.0,0.0
+joint.w2000,0.9,0.0,0.0,0.0,0.0
+joint.w2000,0.95,0.0,0.0,0.0,0.0
+joint.w2000,0.98,0.0,0.0,0.0,0.0
+joint.w2000,0.99,0.0,0.0,0.0,0.0
+joint.w2000,0.995,0.0,0.0,0.0,0.0
+joint.w1000,0.01,0.8105,0.1295,0.8588,0.3686
+joint.w1000,0.02,0.7474,0.0984,0.7647,0.2745
+joint.w1000,0.05,0.6316,0.0725,0.7059,0.1569
+joint.w1000,0.1,0.5474,0.0674,0.5882,0.0706
+joint.w1000,0.15,0.4526,0.0518,0.5059,0.0235
+joint.w1000,0.2,0.3684,0.0363,0.4235,0.0196
+joint.w1000,0.25,0.2737,0.0259,0.3176,0.0157
+joint.w1000,0.3,0.2263,0.0104,0.2706,0.0118
+joint.w1000,0.35,0.1684,0.0052,0.1647,0.0039
+joint.w1000,0.4,0.1368,0.0,0.1176,0.0039
+joint.w1000,0.45,0.1,0.0,0.0941,0.0039
+joint.w1000,0.5,0.0789,0.0,0.0471,0.0039
+joint.w1000,0.55,0.0474,0.0,0.0353,0.0039
+joint.w1000,0.6,0.0421,0.0,0.0118,0.0
+joint.w1000,0.65,0.0158,0.0,0.0118,0.0
+joint.w1000,0.7,0.0053,0.0,0.0,0.0
+joint.w1000,0.75,0.0,0.0,0.0,0.0
+joint.w1000,0.8,0.0,0.0,0.0,0.0
+joint.w1000,0.85,0.0,0.0,0.0,0.0
+joint.w1000,0.9,0.0,0.0,0.0,0.0
+joint.w1000,0.95,0.0,0.0,0.0,0.0
+joint.w1000,0.98,0.0,0.0,0.0,0.0
+joint.w1000,0.99,0.0,0.0,0.0,0.0
+joint.w1000,0.995,0.0,0.0,0.0,0.0
+joint.w600,0.01,0.8263,0.0855,0.8471,0.2952
+joint.w600,0.02,0.7579,0.0658,0.8,0.2143
+joint.w600,0.05,0.6684,0.0493,0.7294,0.1262
+joint.w600,0.1,0.5737,0.0461,0.6118,0.0786
+joint.w600,0.15,0.4842,0.0329,0.5529,0.0381
+joint.w600,0.2,0.4105,0.023,0.4706,0.0214
+joint.w600,0.25,0.3053,0.0164,0.4235,0.0095
+joint.w600,0.3,0.2684,0.0066,0.3647,0.0048
+joint.w600,0.35,0.1947,0.0033,0.2118,0.0048
+joint.w600,0.4,0.1368,0.0,0.1647,0.0048
+joint.w600,0.45,0.1,0.0,0.1294,0.0024
+joint.w600,0.5,0.0842,0.0,0.0941,0.0024
+joint.w600,0.55,0.0579,0.0,0.0471,0.0
+joint.w600,0.6,0.0474,0.0,0.0235,0.0
+joint.w600,0.65,0.0211,0.0,0.0235,0.0
+joint.w600,0.7,0.0,0.0,0.0118,0.0
+joint.w600,0.75,0.0,0.0,0.0118,0.0
+joint.w600,0.8,0.0,0.0,0.0,0.0
+joint.w600,0.85,0.0,0.0,0.0,0.0
+joint.w600,0.9,0.0,0.0,0.0,0.0
+joint.w600,0.95,0.0,0.0,0.0,0.0
+joint.w600,0.98,0.0,0.0,0.0,0.0
+joint.w600,0.99,0.0,0.0,0.0,0.0
+joint.w600,0.995,0.0,0.0,0.0,0.0
+gliguard_ref,0.01,0.6842,0.2034,0.6588,0.6601
+gliguard_ref,0.02,0.6368,0.161,0.6118,0.5752
+gliguard_ref,0.05,0.5737,0.1356,0.5529,0.5621
+gliguard_ref,0.1,0.5211,0.1271,0.5529,0.549
+gliguard_ref,0.15,0.5105,0.1186,0.5059,0.5359
+gliguard_ref,0.2,0.4579,0.0932,0.5059,0.5294
+gliguard_ref,0.25,0.3632,0.0593,0.3765,0.4902
+gliguard_ref,0.3,0.2632,0.0169,0.2353,0.4575
+gliguard_ref,0.35,0.1789,0.0169,0.1529,0.4052
+gliguard_ref,0.4,0.1263,0.0169,0.1059,0.3595
+gliguard_ref,0.45,0.1211,0.0169,0.0941,0.3203
+gliguard_ref,0.5,0.1,0.0169,0.0706,0.2941
+gliguard_ref,0.55,0.1,0.0169,0.0353,0.2745
+gliguard_ref,0.6,0.1,0.0169,0.0353,0.2614
+gliguard_ref,0.65,0.0947,0.0169,0.0353,0.2614
+gliguard_ref,0.7,0.0895,0.0169,0.0353,0.2549
+gliguard_ref,0.75,0.0842,0.0169,0.0353,0.2484
+gliguard_ref,0.8,0.0789,0.0169,0.0235,0.2353
+gliguard_ref,0.85,0.0789,0.0169,0.0118,0.2222
+gliguard_ref,0.9,0.0684,0.0169,0.0,0.2092
+gliguard_ref,0.95,0.0158,0.0,0.0,0.0131
+gliguard_ref,0.98,0.0,0.0,0.0,0.0
+gliguard_ref,0.99,0.0,0.0,0.0,0.0
+gliguard_ref,0.995,0.0,0.0,0.0,0.0
+uni.hive3.w2000,0.01,0.6421,0.0424,0.6471,0.2614
+uni.hive3.w2000,0.02,0.5316,0.0085,0.5294,0.0915
+uni.hive3.w2000,0.05,0.4105,0.0,0.3882,0.0
+uni.hive3.w2000,0.1,0.2368,0.0,0.2706,0.0
+uni.hive3.w2000,0.15,0.1842,0.0,0.1765,0.0
+uni.hive3.w2000,0.2,0.1474,0.0,0.1176,0.0
+uni.hive3.w2000,0.25,0.1105,0.0,0.0941,0.0
+uni.hive3.w2000,0.3,0.1053,0.0,0.0941,0.0
+uni.hive3.w2000,0.35,0.0895,0.0,0.0824,0.0
+uni.hive3.w2000,0.4,0.0842,0.0,0.0588,0.0
+uni.hive3.w2000,0.45,0.0684,0.0,0.0588,0.0
+uni.hive3.w2000,0.5,0.0579,0.0,0.0353,0.0
+uni.hive3.w2000,0.55,0.0526,0.0,0.0235,0.0
+uni.hive3.w2000,0.6,0.0211,0.0,0.0118,0.0
+uni.hive3.w2000,0.65,0.0105,0.0,0.0118,0.0
+uni.hive3.w2000,0.7,0.0053,0.0,0.0,0.0
+uni.hive3.w2000,0.75,0.0,0.0,0.0,0.0
+uni.hive3.w2000,0.8,0.0,0.0,0.0,0.0
+uni.hive3.w2000,0.85,0.0,0.0,0.0,0.0
+uni.hive3.w2000,0.9,0.0,0.0,0.0,0.0
+uni.hive3.w2000,0.95,0.0,0.0,0.0,0.0
+uni.hive3.w2000,0.98,0.0,0.0,0.0,0.0
+uni.hive3.w2000,0.99,0.0,0.0,0.0,0.0
+uni.hive3.w2000,0.995,0.0,0.0,0.0,0.0
+uni.hive3.w1000,0.01,0.6526,0.0259,0.6471,0.2078
+uni.hive3.w1000,0.02,0.5421,0.0052,0.5412,0.0706
+uni.hive3.w1000,0.05,0.4158,0.0,0.4235,0.0196
+uni.hive3.w1000,0.1,0.2579,0.0,0.2824,0.0
+uni.hive3.w1000,0.15,0.2,0.0,0.1882,0.0
+uni.hive3.w1000,0.2,0.1632,0.0,0.1294,0.0
+uni.hive3.w1000,0.25,0.1211,0.0,0.0941,0.0
+uni.hive3.w1000,0.3,0.1158,0.0,0.0941,0.0
+uni.hive3.w1000,0.35,0.1053,0.0,0.0824,0.0
+uni.hive3.w1000,0.4,0.0947,0.0,0.0588,0.0
+uni.hive3.w1000,0.45,0.0842,0.0,0.0588,0.0
+uni.hive3.w1000,0.5,0.0632,0.0,0.0353,0.0
+uni.hive3.w1000,0.55,0.0579,0.0,0.0235,0.0
+uni.hive3.w1000,0.6,0.0211,0.0,0.0118,0.0
+uni.hive3.w1000,0.65,0.0105,0.0,0.0118,0.0
+uni.hive3.w1000,0.7,0.0053,0.0,0.0,0.0
+uni.hive3.w1000,0.75,0.0,0.0,0.0,0.0
+uni.hive3.w1000,0.8,0.0,0.0,0.0,0.0
+uni.hive3.w1000,0.85,0.0,0.0,0.0,0.0
+uni.hive3.w1000,0.9,0.0,0.0,0.0,0.0
+uni.hive3.w1000,0.95,0.0,0.0,0.0,0.0
+uni.hive3.w1000,0.98,0.0,0.0,0.0,0.0
+uni.hive3.w1000,0.99,0.0,0.0,0.0,0.0
+uni.hive3.w1000,0.995,0.0,0.0,0.0,0.0
+uni.hive3.w600,0.01,0.7,0.0197,0.7176,0.1738
+uni.hive3.w600,0.02,0.5737,0.0033,0.6,0.0714
+uni.hive3.w600,0.05,0.4316,0.0,0.4588,0.0143
+uni.hive3.w600,0.1,0.2737,0.0,0.3176,0.0
+uni.hive3.w600,0.15,0.2211,0.0,0.2353,0.0
+uni.hive3.w600,0.2,0.1842,0.0,0.1647,0.0
+uni.hive3.w600,0.25,0.1474,0.0,0.1294,0.0
+uni.hive3.w600,0.3,0.1316,0.0,0.1176,0.0
+uni.hive3.w600,0.35,0.1158,0.0,0.0706,0.0
+uni.hive3.w600,0.4,0.1,0.0,0.0706,0.0
+uni.hive3.w600,0.45,0.0842,0.0,0.0706,0.0
+uni.hive3.w600,0.5,0.0737,0.0,0.0353,0.0
+uni.hive3.w600,0.55,0.0632,0.0,0.0235,0.0
+uni.hive3.w600,0.6,0.0368,0.0,0.0118,0.0
+uni.hive3.w600,0.65,0.0158,0.0,0.0118,0.0
+uni.hive3.w600,0.7,0.0105,0.0,0.0,0.0
+uni.hive3.w600,0.75,0.0,0.0,0.0,0.0
+uni.hive3.w600,0.8,0.0,0.0,0.0,0.0
+uni.hive3.w600,0.85,0.0,0.0,0.0,0.0
+uni.hive3.w600,0.9,0.0,0.0,0.0,0.0
+uni.hive3.w600,0.95,0.0,0.0,0.0,0.0
+uni.hive3.w600,0.98,0.0,0.0,0.0,0.0
+uni.hive3.w600,0.99,0.0,0.0,0.0,0.0
+uni.hive3.w600,0.995,0.0,0.0,0.0,0.0
+uni.hive3.w2000.core,0.01,0.6316,0.0424,0.6471,0.2614
+uni.hive3.w2000.core,0.02,0.5316,0.0085,0.5294,0.0915
+uni.hive3.w2000.core,0.05,0.4105,0.0,0.3882,0.0
+uni.hive3.w2000.core,0.1,0.2368,0.0,0.2706,0.0
+uni.hive3.w2000.core,0.15,0.1842,0.0,0.1765,0.0
+uni.hive3.w2000.core,0.2,0.1474,0.0,0.1176,0.0
+uni.hive3.w2000.core,0.25,0.1105,0.0,0.0941,0.0
+uni.hive3.w2000.core,0.3,0.1053,0.0,0.0941,0.0
+uni.hive3.w2000.core,0.35,0.0895,0.0,0.0824,0.0
+uni.hive3.w2000.core,0.4,0.0842,0.0,0.0588,0.0
+uni.hive3.w2000.core,0.45,0.0684,0.0,0.0588,0.0
+uni.hive3.w2000.core,0.5,0.0579,0.0,0.0353,0.0
+uni.hive3.w2000.core,0.55,0.0526,0.0,0.0235,0.0
+uni.hive3.w2000.core,0.6,0.0211,0.0,0.0118,0.0
+uni.hive3.w2000.core,0.65,0.0105,0.0,0.0118,0.0
+uni.hive3.w2000.core,0.7,0.0,0.0,0.0,0.0
+uni.hive3.w2000.core,0.75,0.0,0.0,0.0,0.0
+uni.hive3.w2000.core,0.8,0.0,0.0,0.0,0.0
+uni.hive3.w2000.core,0.85,0.0,0.0,0.0,0.0
+uni.hive3.w2000.core,0.9,0.0,0.0,0.0,0.0
+uni.hive3.w2000.core,0.95,0.0,0.0,0.0,0.0
+uni.hive3.w2000.core,0.98,0.0,0.0,0.0,0.0
+uni.hive3.w2000.core,0.99,0.0,0.0,0.0,0.0
+uni.hive3.w2000.core,0.995,0.0,0.0,0.0,0.0
+bi.hive3.w2000,0.01,0.4263,0.0169,0.5059,0.0261
+bi.hive3.w2000,0.02,0.3263,0.0085,0.3647,0.0
+bi.hive3.w2000,0.05,0.2105,0.0,0.2471,0.0
+bi.hive3.w2000,0.1,0.1474,0.0,0.1294,0.0
+bi.hive3.w2000,0.15,0.1158,0.0,0.0941,0.0
+bi.hive3.w2000,0.2,0.0947,0.0,0.0706,0.0
+bi.hive3.w2000,0.25,0.0737,0.0,0.0588,0.0
+bi.hive3.w2000,0.3,0.0579,0.0,0.0471,0.0
+bi.hive3.w2000,0.35,0.0421,0.0,0.0353,0.0
+bi.hive3.w2000,0.4,0.0263,0.0,0.0353,0.0
+bi.hive3.w2000,0.45,0.0263,0.0,0.0353,0.0
+bi.hive3.w2000,0.5,0.0211,0.0,0.0353,0.0
+bi.hive3.w2000,0.55,0.0158,0.0,0.0235,0.0
+bi.hive3.w2000,0.6,0.0053,0.0,0.0118,0.0
+bi.hive3.w2000,0.65,0.0,0.0,0.0,0.0
+bi.hive3.w2000,0.7,0.0,0.0,0.0,0.0
+bi.hive3.w2000,0.75,0.0,0.0,0.0,0.0
+bi.hive3.w2000,0.8,0.0,0.0,0.0,0.0
+bi.hive3.w2000,0.85,0.0,0.0,0.0,0.0
+bi.hive3.w2000,0.9,0.0,0.0,0.0,0.0
+bi.hive3.w2000,0.95,0.0,0.0,0.0,0.0
+bi.hive3.w2000,0.98,0.0,0.0,0.0,0.0
+bi.hive3.w2000,0.99,0.0,0.0,0.0,0.0
+bi.hive3.w2000,0.995,0.0,0.0,0.0,0.0
+bi.hive3.w1000,0.01,0.4316,0.0104,0.5412,0.0392
+bi.hive3.w1000,0.02,0.3368,0.0052,0.4,0.0118
+bi.hive3.w1000,0.05,0.2263,0.0,0.2824,0.0
+bi.hive3.w1000,0.1,0.1684,0.0,0.1412,0.0
+bi.hive3.w1000,0.15,0.1474,0.0,0.0941,0.0
+bi.hive3.w1000,0.2,0.1211,0.0,0.0706,0.0
+bi.hive3.w1000,0.25,0.1053,0.0,0.0588,0.0
+bi.hive3.w1000,0.3,0.0789,0.0,0.0471,0.0
+bi.hive3.w1000,0.35,0.0526,0.0,0.0353,0.0
+bi.hive3.w1000,0.4,0.0368,0.0,0.0353,0.0
+bi.hive3.w1000,0.45,0.0263,0.0,0.0353,0.0
+bi.hive3.w1000,0.5,0.0211,0.0,0.0353,0.0
+bi.hive3.w1000,0.55,0.0158,0.0,0.0235,0.0
+bi.hive3.w1000,0.6,0.0053,0.0,0.0118,0.0
+bi.hive3.w1000,0.65,0.0,0.0,0.0,0.0
+bi.hive3.w1000,0.7,0.0,0.0,0.0,0.0
+bi.hive3.w1000,0.75,0.0,0.0,0.0,0.0
+bi.hive3.w1000,0.8,0.0,0.0,0.0,0.0
+bi.hive3.w1000,0.85,0.0,0.0,0.0,0.0
+bi.hive3.w1000,0.9,0.0,0.0,0.0,0.0
+bi.hive3.w1000,0.95,0.0,0.0,0.0,0.0
+bi.hive3.w1000,0.98,0.0,0.0,0.0,0.0
+bi.hive3.w1000,0.99,0.0,0.0,0.0,0.0
+bi.hive3.w1000,0.995,0.0,0.0,0.0,0.0
+bi.hive3.w600,0.01,0.4737,0.0099,0.5765,0.0357
+bi.hive3.w600,0.02,0.3421,0.0033,0.4588,0.0214
+bi.hive3.w600,0.05,0.2368,0.0,0.3412,0.0048
+bi.hive3.w600,0.1,0.1789,0.0,0.2235,0.0
+bi.hive3.w600,0.15,0.1632,0.0,0.1294,0.0
+bi.hive3.w600,0.2,0.1316,0.0,0.1176,0.0
+bi.hive3.w600,0.25,0.1105,0.0,0.0824,0.0
+bi.hive3.w600,0.3,0.0842,0.0,0.0588,0.0
+bi.hive3.w600,0.35,0.0684,0.0,0.0471,0.0
+bi.hive3.w600,0.4,0.0526,0.0,0.0353,0.0
+bi.hive3.w600,0.45,0.0474,0.0,0.0353,0.0
+bi.hive3.w600,0.5,0.0368,0.0,0.0353,0.0
+bi.hive3.w600,0.55,0.0263,0.0,0.0235,0.0
+bi.hive3.w600,0.6,0.0053,0.0,0.0118,0.0
+bi.hive3.w600,0.65,0.0,0.0,0.0,0.0
+bi.hive3.w600,0.7,0.0,0.0,0.0,0.0
+bi.hive3.w600,0.75,0.0,0.0,0.0,0.0
+bi.hive3.w600,0.8,0.0,0.0,0.0,0.0
+bi.hive3.w600,0.85,0.0,0.0,0.0,0.0
+bi.hive3.w600,0.9,0.0,0.0,0.0,0.0
+bi.hive3.w600,0.95,0.0,0.0,0.0,0.0
+bi.hive3.w600,0.98,0.0,0.0,0.0,0.0
+bi.hive3.w600,0.99,0.0,0.0,0.0,0.0
+bi.hive3.w600,0.995,0.0,0.0,0.0,0.0
+bi.hive3.w2000.core,0.01,0.4158,0.0169,0.4941,0.0261
+bi.hive3.w2000.core,0.02,0.3263,0.0085,0.3647,0.0
+bi.hive3.w2000.core,0.05,0.2105,0.0,0.2471,0.0
+bi.hive3.w2000.core,0.1,0.1263,0.0,0.1294,0.0
+bi.hive3.w2000.core,0.15,0.1105,0.0,0.0941,0.0
+bi.hive3.w2000.core,0.2,0.0895,0.0,0.0588,0.0
+bi.hive3.w2000.core,0.25,0.0737,0.0,0.0588,0.0
+bi.hive3.w2000.core,0.3,0.0579,0.0,0.0471,0.0
+bi.hive3.w2000.core,0.35,0.0368,0.0,0.0353,0.0
+bi.hive3.w2000.core,0.4,0.0263,0.0,0.0353,0.0
+bi.hive3.w2000.core,0.45,0.0263,0.0,0.0353,0.0
+bi.hive3.w2000.core,0.5,0.0211,0.0,0.0353,0.0
+bi.hive3.w2000.core,0.55,0.0158,0.0,0.0235,0.0
+bi.hive3.w2000.core,0.6,0.0053,0.0,0.0118,0.0
+bi.hive3.w2000.core,0.65,0.0,0.0,0.0,0.0
+bi.hive3.w2000.core,0.7,0.0,0.0,0.0,0.0
+bi.hive3.w2000.core,0.75,0.0,0.0,0.0,0.0
+bi.hive3.w2000.core,0.8,0.0,0.0,0.0,0.0
+bi.hive3.w2000.core,0.85,0.0,0.0,0.0,0.0
+bi.hive3.w2000.core,0.9,0.0,0.0,0.0,0.0
+bi.hive3.w2000.core,0.95,0.0,0.0,0.0,0.0
+bi.hive3.w2000.core,0.98,0.0,0.0,0.0,0.0
+bi.hive3.w2000.core,0.99,0.0,0.0,0.0,0.0
+bi.hive3.w2000.core,0.995,0.0,0.0,0.0,0.0
+uni.hive_adv.w2000,0.01,0.7947,0.1017,0.7647,0.5425
+uni.hive_adv.w2000,0.02,0.6632,0.0508,0.6941,0.3595
+uni.hive_adv.w2000,0.05,0.5,0.0,0.4824,0.0784
+uni.hive_adv.w2000,0.1,0.3368,0.0,0.3882,0.0131
+uni.hive_adv.w2000,0.15,0.2579,0.0,0.3176,0.0
+uni.hive_adv.w2000,0.2,0.2053,0.0,0.1882,0.0
+uni.hive_adv.w2000,0.25,0.1842,0.0,0.1176,0.0
+uni.hive_adv.w2000,0.3,0.1526,0.0,0.1059,0.0
+uni.hive_adv.w2000,0.35,0.1158,0.0,0.1059,0.0
+uni.hive_adv.w2000,0.4,0.1053,0.0,0.0941,0.0
+uni.hive_adv.w2000,0.45,0.0895,0.0,0.0706,0.0
+uni.hive_adv.w2000,0.5,0.0895,0.0,0.0588,0.0
+uni.hive_adv.w2000,0.55,0.0737,0.0,0.0588,0.0
+uni.hive_adv.w2000,0.6,0.0579,0.0,0.0471,0.0
+uni.hive_adv.w2000,0.65,0.0316,0.0,0.0235,0.0
+uni.hive_adv.w2000,0.7,0.0263,0.0,0.0118,0.0
+uni.hive_adv.w2000,0.75,0.0105,0.0,0.0118,0.0
+uni.hive_adv.w2000,0.8,0.0053,0.0,0.0,0.0
+uni.hive_adv.w2000,0.85,0.0,0.0,0.0,0.0
+uni.hive_adv.w2000,0.9,0.0,0.0,0.0,0.0
+uni.hive_adv.w2000,0.95,0.0,0.0,0.0,0.0
+uni.hive_adv.w2000,0.98,0.0,0.0,0.0,0.0
+uni.hive_adv.w2000,0.99,0.0,0.0,0.0,0.0
+uni.hive_adv.w2000,0.995,0.0,0.0,0.0,0.0
+uni.hive_adv.w1000,0.01,0.8053,0.0622,0.7765,0.4039
+uni.hive_adv.w1000,0.02,0.6789,0.0311,0.6941,0.2706
+uni.hive_adv.w1000,0.05,0.5,0.0,0.4941,0.0588
+uni.hive_adv.w1000,0.1,0.3684,0.0,0.4118,0.0118
+uni.hive_adv.w1000,0.15,0.2789,0.0,0.3412,0.0039
+uni.hive_adv.w1000,0.2,0.2158,0.0,0.2,0.0039
+uni.hive_adv.w1000,0.25,0.1842,0.0,0.1294,0.0
+uni.hive_adv.w1000,0.3,0.1579,0.0,0.1059,0.0
+uni.hive_adv.w1000,0.35,0.1263,0.0,0.1059,0.0
+uni.hive_adv.w1000,0.4,0.1158,0.0,0.0941,0.0
+uni.hive_adv.w1000,0.45,0.1,0.0,0.0706,0.0
+uni.hive_adv.w1000,0.5,0.0947,0.0,0.0588,0.0
+uni.hive_adv.w1000,0.55,0.0895,0.0,0.0588,0.0
+uni.hive_adv.w1000,0.6,0.0632,0.0,0.0471,0.0
+uni.hive_adv.w1000,0.65,0.0368,0.0,0.0235,0.0
+uni.hive_adv.w1000,0.7,0.0263,0.0,0.0118,0.0
+uni.hive_adv.w1000,0.75,0.0105,0.0,0.0118,0.0
+uni.hive_adv.w1000,0.8,0.0053,0.0,0.0,0.0
+uni.hive_adv.w1000,0.85,0.0,0.0,0.0,0.0
+uni.hive_adv.w1000,0.9,0.0,0.0,0.0,0.0
+uni.hive_adv.w1000,0.95,0.0,0.0,0.0,0.0
+uni.hive_adv.w1000,0.98,0.0,0.0,0.0,0.0
+uni.hive_adv.w1000,0.99,0.0,0.0,0.0,0.0
+uni.hive_adv.w1000,0.995,0.0,0.0,0.0,0.0
+uni.hive_adv.w600,0.01,0.8526,0.0691,0.8353,0.3095
+uni.hive_adv.w600,0.02,0.7158,0.0197,0.7647,0.2024
+uni.hive_adv.w600,0.05,0.5368,0.0,0.5647,0.0714
+uni.hive_adv.w600,0.1,0.3789,0.0,0.4588,0.0095
+uni.hive_adv.w600,0.15,0.3,0.0,0.3647,0.0048
+uni.hive_adv.w600,0.2,0.2316,0.0,0.2235,0.0024
+uni.hive_adv.w600,0.25,0.2158,0.0,0.1765,0.0
+uni.hive_adv.w600,0.3,0.1789,0.0,0.1412,0.0
+uni.hive_adv.w600,0.35,0.1526,0.0,0.1176,0.0
+uni.hive_adv.w600,0.4,0.1316,0.0,0.0824,0.0
+uni.hive_adv.w600,0.45,0.1105,0.0,0.0824,0.0
+uni.hive_adv.w600,0.5,0.1,0.0,0.0706,0.0
+uni.hive_adv.w600,0.55,0.0895,0.0,0.0706,0.0
+uni.hive_adv.w600,0.6,0.0737,0.0,0.0471,0.0
+uni.hive_adv.w600,0.65,0.0474,0.0,0.0235,0.0
+uni.hive_adv.w600,0.7,0.0421,0.0,0.0118,0.0
+uni.hive_adv.w600,0.75,0.0158,0.0,0.0118,0.0
+uni.hive_adv.w600,0.8,0.0053,0.0,0.0,0.0
+uni.hive_adv.w600,0.85,0.0,0.0,0.0,0.0
+uni.hive_adv.w600,0.9,0.0,0.0,0.0,0.0
+uni.hive_adv.w600,0.95,0.0,0.0,0.0,0.0
+uni.hive_adv.w600,0.98,0.0,0.0,0.0,0.0
+uni.hive_adv.w600,0.99,0.0,0.0,0.0,0.0
+uni.hive_adv.w600,0.995,0.0,0.0,0.0,0.0
+prompt-guard-2-86m,0.001,0.6947,0.661,0.7059,0.6275
+prompt-guard-2-86m,0.002,0.5316,0.6271,0.6118,0.5098
+prompt-guard-2-86m,0.005,0.4526,0.0847,0.5529,0.2222
+prompt-guard-2-86m,0.01,0.4053,0.0,0.5176,0.0327
+prompt-guard-2-86m,0.02,0.3842,0.0,0.4235,0.0
+prompt-guard-2-86m,0.05,0.3632,0.0,0.4,0.0
+prompt-guard-2-86m,0.1,0.3263,0.0,0.3294,0.0
+prompt-guard-2-86m,0.2,0.2947,0.0,0.3176,0.0
+prompt-guard-2-86m,0.3,0.2947,0.0,0.3059,0.0
+prompt-guard-2-86m,0.4,0.2895,0.0,0.3059,0.0
+prompt-guard-2-86m,0.5,0.2895,0.0,0.3059,0.0
+prompt-guard-2-86m,0.6,0.2895,0.0,0.3059,0.0
+prompt-guard-2-86m,0.7,0.2842,0.0,0.3059,0.0
+prompt-guard-2-86m,0.8,0.2789,0.0,0.2824,0.0
+prompt-guard-2-86m,0.9,0.2789,0.0,0.2588,0.0
+prompt-guard-2-86m,0.95,0.2632,0.0,0.2353,0.0
+prompt-guard-2-86m,0.99,0.2211,0.0,0.2,0.0
+prompt-guard-2-22m,0.001,0.9368,0.9068,0.8706,0.732
+prompt-guard-2-22m,0.002,0.7842,0.7458,0.7176,0.4771
+prompt-guard-2-22m,0.005,0.5421,0.0254,0.4941,0.0131
+prompt-guard-2-22m,0.01,0.4158,0.0085,0.3882,0.0
+prompt-guard-2-22m,0.02,0.3579,0.0,0.3176,0.0
+prompt-guard-2-22m,0.05,0.2947,0.0,0.2235,0.0
+prompt-guard-2-22m,0.1,0.2737,0.0,0.1882,0.0
+prompt-guard-2-22m,0.2,0.2579,0.0,0.1647,0.0
+prompt-guard-2-22m,0.3,0.2474,0.0,0.1529,0.0
+prompt-guard-2-22m,0.4,0.2316,0.0,0.1529,0.0
+prompt-guard-2-22m,0.5,0.2316,0.0,0.1529,0.0
+prompt-guard-2-22m,0.6,0.2211,0.0,0.1294,0.0
+prompt-guard-2-22m,0.7,0.2211,0.0,0.1176,0.0
+prompt-guard-2-22m,0.8,0.2211,0.0,0.0941,0.0
+prompt-guard-2-22m,0.9,0.2158,0.0,0.0588,0.0
+prompt-guard-2-22m,0.95,0.2,0.0,0.0471,0.0
+prompt-guard-2-22m,0.99,0.1421,0.0,0.0118,0.0
+piguard,0.001,1.0,1.0,1.0,0.8562
+piguard,0.002,1.0,1.0,1.0,0.7451
+piguard,0.005,1.0,1.0,1.0,0.732
+piguard,0.01,1.0,0.9831,0.9882,0.719
+piguard,0.02,0.9263,0.8898,0.9412,0.6732
+piguard,0.05,0.8263,0.7966,0.7647,0.5556
+piguard,0.1,0.7053,0.5508,0.7059,0.2092
+piguard,0.2,0.5579,0.1102,0.6235,0.0392
+piguard,0.3,0.4842,0.1017,0.5765,0.0
+piguard,0.4,0.4158,0.1017,0.5412,0.0
+piguard,0.5,0.3842,0.1017,0.5294,0.0
+piguard,0.6,0.3737,0.0932,0.5294,0.0
+piguard,0.7,0.3474,0.0847,0.5176,0.0
+piguard,0.8,0.3105,0.0763,0.4941,0.0
+piguard,0.9,0.2737,0.0424,0.4235,0.0
+piguard,0.95,0.2368,0.0339,0.3765,0.0
+piguard,0.99,0.1526,0.0169,0.2353,0.0
+protectai-deberta-v2,0.001,0.7368,0.8051,0.6588,0.6928
+protectai-deberta-v2,0.002,0.6421,0.7458,0.6118,0.6601
+protectai-deberta-v2,0.005,0.5421,0.6695,0.4824,0.5556
+protectai-deberta-v2,0.01,0.4737,0.6441,0.4471,0.4379
+protectai-deberta-v2,0.02,0.4421,0.6356,0.4235,0.3203
+protectai-deberta-v2,0.05,0.4158,0.6186,0.4,0.2418
+protectai-deberta-v2,0.1,0.4053,0.6186,0.4,0.2026
+protectai-deberta-v2,0.2,0.3789,0.6102,0.4,0.1373
+protectai-deberta-v2,0.3,0.3526,0.5932,0.4,0.1307
+protectai-deberta-v2,0.4,0.3526,0.5678,0.3765,0.098
+protectai-deberta-v2,0.5,0.3526,0.5085,0.3765,0.0719
+protectai-deberta-v2,0.6,0.3421,0.4407,0.3647,0.0654
+protectai-deberta-v2,0.7,0.3368,0.3475,0.3647,0.0654
+protectai-deberta-v2,0.8,0.3316,0.1356,0.3647,0.0392
+protectai-deberta-v2,0.9,0.3105,0.0085,0.3529,0.0261
+protectai-deberta-v2,0.95,0.2842,0.0,0.3294,0.0065
+protectai-deberta-v2,0.99,0.2263,0.0,0.2471,0.0
+"PII privacy.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.2,0.9172,0.1259,,
+"PII privacy.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.25,0.9081,0.1099,,
+"PII privacy.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.3,0.899,0.1018,,
+"PII privacy.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.35,0.8817,0.093,,
+"PII privacy.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.4,0.8726,0.0882,,
+"PII privacy.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.45,0.8635,0.0834,,
+"PII privacy.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.5,0.8535,0.0754,,
+"PII privacy.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.55,0.8353,0.069,,
+"PII privacy.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.6,0.8171,0.0609,,
+"PII privacy.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.65,0.7989,0.0529,,
+"PII privacy.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.7,0.7825,0.0433,,
+"PII privacy.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.75,0.7625,0.0297,,
+"PII privacy.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.8,0.7416,0.02,,
+"PII privacy.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.85,0.7207,0.012,,
+"PII privacy.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.9,0.7079,0.0048,,
+"PII privacy.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.95,0.6934,0.0032,,
+"PII joint.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.2,0.848,0.1307,,
+"PII joint.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.25,0.838,0.1163,,
+"PII joint.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.3,0.8326,0.1083,,
+"PII joint.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.35,0.8271,0.0994,,
+"PII joint.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.4,0.8189,0.0914,,
+"PII joint.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.45,0.8116,0.0826,,
+"PII joint.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.5,0.8071,0.0746,,
+"PII joint.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.55,0.8025,0.0666,,
+"PII joint.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.6,0.7989,0.0626,,
+"PII joint.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.65,0.7916,0.0577,,
+"PII joint.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.7,0.7862,0.0505,,
+"PII joint.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.75,0.7762,0.0417,,
+"PII joint.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.8,0.7716,0.0377,,
+"PII joint.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.85,0.7516,0.0345,,
+"PII joint.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.9,0.7398,0.0265,,
+"PII joint.seed (recall=1-direct leak, fp=over-mask; prodregex on)",0.95,0.7088,0.0192,,
+"PII uni.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.2,0.9399,0.3913,,
+"PII uni.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.25,0.9345,0.3657,,
+"PII uni.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.3,0.9299,0.3312,,
+"PII uni.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.35,0.9217,0.2983,,
+"PII uni.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.4,0.9136,0.2799,,
+"PII uni.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.45,0.9072,0.2686,,
+"PII uni.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.5,0.9054,0.2446,,
+"PII uni.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.55,0.8963,0.2197,,
+"PII uni.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.6,0.8854,0.2021,,
+"PII uni.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.65,0.8772,0.182,,
+"PII uni.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.7,0.8653,0.1628,,
+"PII uni.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.75,0.8499,0.1379,,
+"PII uni.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.8,0.8253,0.1075,,
+"PII uni.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.85,0.7962,0.0818,,
+"PII uni.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.9,0.7498,0.0473,,
+"PII uni.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.95,0.687,0.0144,,
+"PII uni.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.2,0.9427,0.3841,,
+"PII uni.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.25,0.9381,0.3609,,
+"PII uni.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.3,0.9318,0.336,,
+"PII uni.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.35,0.9254,0.3055,,
+"PII uni.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.4,0.9181,0.2807,,
+"PII uni.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.45,0.9126,0.267,,
+"PII uni.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.5,0.9054,0.2454,,
+"PII uni.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.55,0.899,0.2213,,
+"PII uni.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.6,0.889,0.2013,,
+"PII uni.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.65,0.879,0.1877,,
+"PII uni.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.7,0.8635,0.17,,
+"PII uni.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.75,0.8462,0.1355,,
+"PII uni.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.8,0.8207,0.1115,,
+"PII uni.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.85,0.7907,0.0754,,
+"PII uni.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.9,0.7461,0.0425,,
+"PII uni.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.95,0.6915,0.0096,,
+"PII bi.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.2,0.9354,0.563,,
+"PII bi.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.25,0.9254,0.5044,,
+"PII bi.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.3,0.9145,0.4563,,
+"PII bi.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.35,0.9072,0.401,,
+"PII bi.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.4,0.8999,0.3705,,
+"PII bi.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.45,0.8926,0.3344,,
+"PII bi.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.5,0.8835,0.3007,,
+"PII bi.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.55,0.8753,0.2654,,
+"PII bi.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.6,0.8626,0.2253,,
+"PII bi.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.65,0.8389,0.1885,,
+"PII bi.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.7,0.8198,0.1516,,
+"PII bi.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.75,0.7907,0.1099,,
+"PII bi.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.8,0.7634,0.0874,,
+"PII bi.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.85,0.7288,0.0634,,
+"PII bi.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.9,0.6888,0.0337,,
+"PII bi.hive (recall=1-direct leak, fp=over-mask; prodregex on)",0.95,0.6633,0.0136,,
+"PII bi.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.2,0.9372,0.5357,,
+"PII bi.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.25,0.9272,0.4691,,
+"PII bi.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.3,0.9172,0.4154,,
+"PII bi.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.35,0.9108,0.3649,,
+"PII bi.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.4,0.9035,0.3368,,
+"PII bi.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.45,0.8926,0.2927,,
+"PII bi.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.5,0.8844,0.2678,,
+"PII bi.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.55,0.8763,0.2374,,
+"PII bi.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.6,0.859,0.1933,,
+"PII bi.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.65,0.8371,0.1692,,
+"PII bi.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.7,0.8171,0.1339,,
+"PII bi.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.75,0.7925,0.101,,
+"PII bi.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.8,0.7589,0.0786,,
+"PII bi.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.85,0.7243,0.0585,,
+"PII bi.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.9,0.6879,0.0337,,
+"PII bi.hive_ext (recall=1-direct leak, fp=over-mask; prodregex on)",0.95,0.6652,0.0136,,

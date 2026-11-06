@@ -1,0 +1,4 @@
+{"model": "joint", "labels": "gliner2-guardrails-pii-multi", "threshold": 0.5, "entities": [{"label": "healthcare_facility", "text": "clinic", "score": 0.9886}]}
+{"model": "uni", "labels": "hive", "threshold": 0.4, "entities": []}
+{"model": "bi", "labels": "hive", "threshold": 0.4, "entities": [{"label": "crypto_wallet", "text": "BP 124/80 mmHg", "score": 0.4116}]}
+{"model": "privacy", "labels": "gliner2-privacy-filter-pii-multi", "threshold": 0.5, "entities": [{"label": "healthcare_facility", "text": "clinic", "score": 0.5634}]}

@@ -1,0 +1,22 @@
+{
+  "model": "gliguard",
+  "threads": 2,
+  "torch_threads": 2,
+  "n_windows": 68,
+  "window_chars": 2000,
+  "load_s": 5.09,
+  "rss_before_load_mib": 259,
+  "rss_after_load_mib": 1472,
+  "classify": {
+    "p50_ms": 1149.9,
+    "p95_ms": 1170.5,
+    "max_ms": 1201.1
+  },
+  "pii": {
+    "p50_ms": 1597.2,
+    "p95_ms": 1623.7,
+    "max_ms": 1664.5
+  },
+  "rss_end_mib": 2887,
+  "peak_rss_mib": 2887
+}

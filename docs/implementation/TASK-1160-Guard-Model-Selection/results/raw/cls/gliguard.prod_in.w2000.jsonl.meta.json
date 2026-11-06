@@ -1,0 +1,11 @@
+{
+  "model": "gliguard",
+  "schema": "prod_in",
+  "win": 2000,
+  "ov": 256,
+  "threads": 4,
+  "load_s": 15.17,
+  "score_s": 309.08,
+  "windows": 445,
+  "peak_rss_mib": 2341.1
+}

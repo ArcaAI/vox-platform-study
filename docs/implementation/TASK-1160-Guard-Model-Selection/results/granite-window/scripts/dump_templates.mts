@@ -1,0 +1,18 @@
+import fs from 'node:fs';
+const R='/Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/';
+const S=R+'packages/database/src/prisma/db_main/seed/';
+const seed=await import(S+'07-prompt-template.ts');
+const b=await import(S+'07b-arcaai-clinical-templates.ts');
+const c=await import(S+'07c-live-agent-defaults.ts');
+const d=await import(S+'07d-dept-free-pre-summary-default.ts');
+const u=await import(S+'30-arcaai-uat-content.generated.ts');
+const out:any[]=[];
+const add=(src:string,t:any)=>{ if(typeof t?.content==='string') out.push({src,id:t.id,name:t.name,slug:t.slug,type:t.templateType??t.type,category:t.category,status:t.status,tags:t.tags,content:t.content}); };
+for(const t of seed.DEFAULT_PROMPT_TEMPLATES) add('seed07',t);
+for(const t of seed.GENERAL_MEDICINE_SUMMARY_TEMPLATES??[]) add('seed07gm',t);
+for(const t of seed.OUTPUT_LANGUAGE_POLICY_TEMPLATES??[]) add('seed07lang',t);
+for(const [k,v] of Object.entries(b)) if(Array.isArray(v)) for(const t of v as any[]) add('seed07b:'+k,t);
+add('seed07c',c.SYSTEM_LIVE_SOAP_TEMPLATE); add('seed07d',d.SYSTEM_DEPT_FREE_PRE_SUMMARY_TEMPLATE);
+for(const t of u.ARCAAI_UAT_PROMPT_TEMPLATES) add('seed30uat',t);
+fs.writeFileSync(process.argv[2],JSON.stringify(out,null,0));
+console.log(out.length);

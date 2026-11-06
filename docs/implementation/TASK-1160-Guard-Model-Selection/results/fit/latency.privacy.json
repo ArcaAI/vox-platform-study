@@ -1,0 +1,22 @@
+{
+  "model": "privacy",
+  "threads": 2,
+  "torch_threads": 2,
+  "n_windows": 68,
+  "window_chars": 2000,
+  "load_s": 12.27,
+  "rss_before_load_mib": 260,
+  "rss_after_load_mib": 2038,
+  "classify": {
+    "p50_ms": 1711.5,
+    "p95_ms": 1738.8,
+    "max_ms": 1760.2
+  },
+  "pii": {
+    "p50_ms": 2141.1,
+    "p95_ms": 2176.1,
+    "max_ms": 2200.8
+  },
+  "rss_end_mib": 3278,
+  "peak_rss_mib": 3278
+}

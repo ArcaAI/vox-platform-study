@@ -1,0 +1,11 @@
+{
+  "model": "uni",
+  "schema": "hive_adv",
+  "win": 2000,
+  "ov": 256,
+  "threads": 4,
+  "load_s": 8.65,
+  "score_s": 89.72,
+  "windows": 612,
+  "peak_rss_mib": 2466.1
+}

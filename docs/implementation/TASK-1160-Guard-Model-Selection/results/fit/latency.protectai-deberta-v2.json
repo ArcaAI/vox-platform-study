@@ -1,0 +1,17 @@
+{
+  "model": "protectai-deberta-v2",
+  "threads": 2,
+  "n_windows": 73,
+  "load_s": 3.62,
+  "p50_ms": 1051.2,
+  "p95_ms": 1072.1,
+  "max_ms": 1077.6,
+  "batch_size": 8,
+  "batch_windows_per_s": 0.67,
+  "rss_baseline_mib": 290.9,
+  "rss_loaded_mib": 581.5,
+  "rss_steady_mib": 2212.2,
+  "rss_peak_mib": 2212.2,
+  "added_rss_mib": 1921.3,
+  "added_peak_mib": 1921.3
+}

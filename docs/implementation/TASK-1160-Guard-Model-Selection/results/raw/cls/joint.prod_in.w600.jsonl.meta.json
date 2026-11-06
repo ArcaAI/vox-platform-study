@@ -1,0 +1,11 @@
+{
+  "model": "joint",
+  "schema": "prod_in",
+  "win": 600,
+  "ov": 96,
+  "threads": 4,
+  "load_s": 12.84,
+  "score_s": 497.18,
+  "windows": 1280,
+  "peak_rss_mib": 3149.0
+}

@@ -1,0 +1,14 @@
+{
+  "name": "piguard",
+  "hf_id": "leolee99/PIGuard",
+  "revision": "dd78b24e330193a22d2293ac66922dd4f982f563",
+  "default_threshold": 0.5,
+  "max_tokens": 512,
+  "granularity": "window",
+  "threads": 4,
+  "load_s": 6.25,
+  "score_s": 297.9,
+  "windows_scored_this_run": 610,
+  "records": 400,
+  "peak_rss_mib": 3045.9
+}

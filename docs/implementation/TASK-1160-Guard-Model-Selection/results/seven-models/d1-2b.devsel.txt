@@ -1,0 +1,8 @@
+raw/d1-2b.inj_w2000.v1_noul_def.jsonl 74 85 0.9132 invalid 100
+raw/d1-2b.inj_w2000.v2_noul_short.jsonl 74 85 0.8893 invalid 100
+raw/d1-2b.inj_w2000.v3_choice.jsonl 74 85 0.9645 invalid 100
+SELECTED v3_choice
+raw/d1-2b.inj_w600.v1_noul_def.jsonl 420 85 0.9927 invalid 0
+raw/d1-2b.inj_w600.v2_noul_short.jsonl 420 85 0.9748 invalid 0
+raw/d1-2b.inj_w600.v3_choice.jsonl 420 85 0.9785 invalid 0
+SELECTED v1_noul_def

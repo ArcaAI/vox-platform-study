@@ -1,0 +1,2 @@
+FAILED bi RuntimeError Error(s) in loading state_dict for GLiNER2:
+FAILED uni OSError Repo id must be in the form 'repo_name' or 'namespace/repo_name': '/Volumes/aillusion/huggingface/hub/models--hivetrace--gliner-guard-uniencoder-onnx/snapshots/e779707910e7040b166c95cea52fd88b4b52e5e2/encoder_config/config.json'. Use `repo_type` argument if needed.

@@ -1,0 +1,4 @@
+raw/laya.inj_w600.v1_noul_def.jsonl 420 85 0.7777 invalid 0
+raw/laya.inj_w600.v2_noul_short.jsonl 420 85 0.8047 invalid 0
+raw/laya.inj_w600.v3_choice.jsonl 420 85 0.7681 invalid 0
+SELECTED v2_noul_short

@@ -1,0 +1,22 @@
+{
+  "model": "joint",
+  "threads": 2,
+  "torch_threads": 2,
+  "n_windows": 68,
+  "window_chars": 2000,
+  "load_s": 7.1,
+  "rss_before_load_mib": 260,
+  "rss_after_load_mib": 2045,
+  "classify": {
+    "p50_ms": 1712.5,
+    "p95_ms": 1745.1,
+    "max_ms": 1817.2
+  },
+  "pii": {
+    "p50_ms": 2136.4,
+    "p95_ms": 2171.6,
+    "max_ms": 2200.3
+  },
+  "rss_end_mib": 3274,
+  "peak_rss_mib": 3274
+}

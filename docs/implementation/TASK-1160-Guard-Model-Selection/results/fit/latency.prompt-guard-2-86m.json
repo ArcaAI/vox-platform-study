@@ -1,0 +1,17 @@
+{
+  "model": "prompt-guard-2-86m",
+  "threads": 2,
+  "n_windows": 73,
+  "load_s": 3.7,
+  "p50_ms": 1041.6,
+  "p95_ms": 1066.3,
+  "max_ms": 1338.9,
+  "batch_size": 8,
+  "batch_windows_per_s": 0.67,
+  "rss_baseline_mib": 289.8,
+  "rss_loaded_mib": 697.8,
+  "rss_steady_mib": 2309.2,
+  "rss_peak_mib": 2321.2,
+  "added_rss_mib": 2019.3,
+  "added_peak_mib": 2031.3
+}

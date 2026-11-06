@@ -1,0 +1,14 @@
+{
+  "name": "prompt-guard-2-86m",
+  "hf_id": "meta-llama/Llama-Prompt-Guard-2-86M",
+  "revision": "a8ded8e697ce7c355e395a0df51f94adb4a2fd27",
+  "default_threshold": 0.5,
+  "max_tokens": 512,
+  "granularity": "window",
+  "threads": 4,
+  "load_s": 4.22,
+  "score_s": 497.78,
+  "windows_scored_this_run": 604,
+  "records": 131,
+  "peak_rss_mib": 2476.0
+}

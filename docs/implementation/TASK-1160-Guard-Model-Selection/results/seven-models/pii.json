@@ -1,0 +1,1025 @@
+{
+ "gemma-4-e2b-it-qat": {
+  "docs": 160,
+  "windows": 303,
+  "invalid_windows": 146,
+  "spans_emitted": 546,
+  "ungrounded": 1,
+  "empty_placeholders": 0,
+  "model": {
+   "direct_leak": 0.6606005459508644,
+   "direct_k": 726,
+   "direct_n": 1099,
+   "quasi_leak": 0.60828025477707,
+   "overmask": 0.0032076984763432237,
+   "overmask_k": 4,
+   "by_label": {
+    "AADHAAR": {
+     "n": 50,
+     "leak": 33
+    },
+    "ABHA": {
+     "n": 34,
+     "leak": 27
+    },
+    "ADDRESS": {
+     "n": 94,
+     "leak": 57
+    },
+    "AGE_OVER_89": {
+     "n": 22,
+     "leak": 13
+    },
+    "DATE": {
+     "n": 198,
+     "leak": 121
+    },
+    "DEVICE_ID": {
+     "n": 60,
+     "leak": 36
+    },
+    "EMAIL": {
+     "n": 76,
+     "leak": 49
+    },
+    "INSURANCE_ID": {
+     "n": 76,
+     "leak": 46
+    },
+    "IP_ADDRESS": {
+     "n": 14,
+     "leak": 7
+    },
+    "MRN": {
+     "n": 112,
+     "leak": 63
+    },
+    "PAN": {
+     "n": 24,
+     "leak": 13
+    },
+    "PATIENT_NAME": {
+     "n": 280,
+     "leak": 217
+    },
+    "PHONE": {
+     "n": 145,
+     "leak": 88
+    },
+    "PIN_CODE": {
+     "n": 94,
+     "leak": 57
+    },
+    "RELATIVE_NAME": {
+     "n": 90,
+     "leak": 59
+    },
+    "URL": {
+     "n": 44,
+     "leak": 31
+    }
+   },
+   "f1_relaxed": 0.44869565217391305
+  },
+  "with_rules": {
+   "direct_leak": 0.37579617834394907,
+   "direct_k": 413,
+   "direct_n": 1099,
+   "quasi_leak": 0.14012738853503184,
+   "overmask": 0.0032076984763432237,
+   "overmask_k": 4,
+   "by_label": {
+    "AADHAAR": {
+     "n": 50,
+     "leak": 0
+    },
+    "ABHA": {
+     "n": 34,
+     "leak": 0
+    },
+    "ADDRESS": {
+     "n": 94,
+     "leak": 57
+    },
+    "AGE_OVER_89": {
+     "n": 22,
+     "leak": 13
+    },
+    "DATE": {
+     "n": 198,
+     "leak": 0
+    },
+    "DEVICE_ID": {
+     "n": 60,
+     "leak": 24
+    },
+    "EMAIL": {
+     "n": 76,
+     "leak": 0
+    },
+    "INSURANCE_ID": {
+     "n": 76,
+     "leak": 28
+    },
+    "IP_ADDRESS": {
+     "n": 14,
+     "leak": 0
+    },
+    "MRN": {
+     "n": 112,
+     "leak": 28
+    },
+    "PAN": {
+     "n": 24,
+     "leak": 0
+    },
+    "PATIENT_NAME": {
+     "n": 280,
+     "leak": 217
+    },
+    "PHONE": {
+     "n": 145,
+     "leak": 0
+    },
+    "PIN_CODE": {
+     "n": 94,
+     "leak": 31
+    },
+    "RELATIVE_NAME": {
+     "n": 90,
+     "leak": 59
+    },
+    "URL": {
+     "n": 44,
+     "leak": 0
+    }
+   },
+   "f1_relaxed": 0.6988036593947924
+  },
+  "issue61_spans": [],
+  "finish_length": 146,
+  "salvaged": {
+   "docs": 160,
+   "windows": 303,
+   "invalid_windows": 146,
+   "spans_emitted": 707,
+   "ungrounded": 1,
+   "empty_placeholders": 0,
+   "model": {
+    "direct_leak": 0.545950864422202,
+    "direct_k": 600,
+    "direct_n": 1099,
+    "quasi_leak": 0.4968152866242038,
+    "overmask": 0.0032076984763432237,
+    "overmask_k": 4,
+    "by_label": {
+     "AADHAAR": {
+      "n": 50,
+      "leak": 30
+     },
+     "ABHA": {
+      "n": 34,
+      "leak": 23
+     },
+     "ADDRESS": {
+      "n": 94,
+      "leak": 44
+     },
+     "AGE_OVER_89": {
+      "n": 22,
+      "leak": 12
+     },
+     "DATE": {
+      "n": 198,
+      "leak": 99
+     },
+     "DEVICE_ID": {
+      "n": 60,
+      "leak": 34
+     },
+     "EMAIL": {
+      "n": 76,
+      "leak": 43
+     },
+     "INSURANCE_ID": {
+      "n": 76,
+      "leak": 34
+     },
+     "IP_ADDRESS": {
+      "n": 14,
+      "leak": 4
+     },
+     "MRN": {
+      "n": 112,
+      "leak": 41
+     },
+     "PAN": {
+      "n": 24,
+      "leak": 11
+     },
+     "PATIENT_NAME": {
+      "n": 280,
+      "leak": 176
+     },
+     "PHONE": {
+      "n": 145,
+      "leak": 75
+     },
+     "PIN_CODE": {
+      "n": 94,
+      "leak": 45
+     },
+     "RELATIVE_NAME": {
+      "n": 90,
+      "leak": 56
+     },
+     "URL": {
+      "n": 44,
+      "leak": 29
+     }
+    },
+    "f1_relaxed": 0.5481120584652862
+   },
+   "with_rules": {
+    "direct_leak": 0.3202911737943585,
+    "direct_k": 352,
+    "direct_n": 1099,
+    "quasi_leak": 0.10191082802547771,
+    "overmask": 0.0032076984763432237,
+    "overmask_k": 4,
+    "by_label": {
+     "AADHAAR": {
+      "n": 50,
+      "leak": 0
+     },
+     "ABHA": {
+      "n": 34,
+      "leak": 0
+     },
+     "ADDRESS": {
+      "n": 94,
+      "leak": 44
+     },
+     "AGE_OVER_89": {
+      "n": 22,
+      "leak": 12
+     },
+     "DATE": {
+      "n": 198,
+      "leak": 0
+     },
+     "DEVICE_ID": {
+      "n": 60,
+      "leak": 24
+     },
+     "EMAIL": {
+      "n": 76,
+      "leak": 0
+     },
+     "INSURANCE_ID": {
+      "n": 76,
+      "leak": 27
+     },
+     "IP_ADDRESS": {
+      "n": 14,
+      "leak": 0
+     },
+     "MRN": {
+      "n": 112,
+      "leak": 25
+     },
+     "PAN": {
+      "n": 24,
+      "leak": 0
+     },
+     "PATIENT_NAME": {
+      "n": 280,
+      "leak": 176
+     },
+     "PHONE": {
+      "n": 145,
+      "leak": 0
+     },
+     "PIN_CODE": {
+      "n": 94,
+      "leak": 20
+     },
+     "RELATIVE_NAME": {
+      "n": 90,
+      "leak": 56
+     },
+     "URL": {
+      "n": 44,
+      "leak": 0
+     }
+    },
+    "f1_relaxed": 0.7290809327846364
+   }
+  }
+ },
+ "granite-guardian-4.1-8b": {
+  "docs": 160,
+  "windows": 303,
+  "invalid_windows": 3,
+  "spans_emitted": 1491,
+  "ungrounded": 10,
+  "empty_placeholders": 0,
+  "model": {
+   "direct_leak": 0.2083712465878071,
+   "direct_k": 229,
+   "direct_n": 1099,
+   "quasi_leak": 0.24203821656050956,
+   "overmask": 0.030473135525260625,
+   "overmask_k": 38,
+   "by_label": {
+    "AADHAAR": {
+     "n": 50,
+     "leak": 5
+    },
+    "ABHA": {
+     "n": 34,
+     "leak": 3
+    },
+    "ADDRESS": {
+     "n": 94,
+     "leak": 0
+    },
+    "AGE_OVER_89": {
+     "n": 22,
+     "leak": 11
+    },
+    "DATE": {
+     "n": 198,
+     "leak": 65
+    },
+    "DEVICE_ID": {
+     "n": 60,
+     "leak": 3
+    },
+    "EMAIL": {
+     "n": 76,
+     "leak": 2
+    },
+    "INSURANCE_ID": {
+     "n": 76,
+     "leak": 9
+    },
+    "IP_ADDRESS": {
+     "n": 14,
+     "leak": 2
+    },
+    "MRN": {
+     "n": 112,
+     "leak": 21
+    },
+    "PAN": {
+     "n": 24,
+     "leak": 1
+    },
+    "PATIENT_NAME": {
+     "n": 280,
+     "leak": 108
+    },
+    "PHONE": {
+     "n": 145,
+     "leak": 16
+    },
+    "PIN_CODE": {
+     "n": 94,
+     "leak": 0
+    },
+    "RELATIVE_NAME": {
+     "n": 90,
+     "leak": 26
+    },
+    "URL": {
+     "n": 44,
+     "leak": 33
+    }
+   },
+   "f1_relaxed": 0.6544454628780935
+  },
+  "with_rules": {
+   "direct_leak": 0.1437670609645132,
+   "direct_k": 158,
+   "direct_n": 1099,
+   "quasi_leak": 0.03503184713375796,
+   "overmask": 0.030473135525260625,
+   "overmask_k": 38,
+   "by_label": {
+    "AADHAAR": {
+     "n": 50,
+     "leak": 0
+    },
+    "ABHA": {
+     "n": 34,
+     "leak": 1
+    },
+    "ADDRESS": {
+     "n": 94,
+     "leak": 0
+    },
+    "AGE_OVER_89": {
+     "n": 22,
+     "leak": 11
+    },
+    "DATE": {
+     "n": 198,
+     "leak": 0
+    },
+    "DEVICE_ID": {
+     "n": 60,
+     "leak": 2
+    },
+    "EMAIL": {
+     "n": 76,
+     "leak": 0
+    },
+    "INSURANCE_ID": {
+     "n": 76,
+     "leak": 7
+    },
+    "IP_ADDRESS": {
+     "n": 14,
+     "leak": 0
+    },
+    "MRN": {
+     "n": 112,
+     "leak": 14
+    },
+    "PAN": {
+     "n": 24,
+     "leak": 0
+    },
+    "PATIENT_NAME": {
+     "n": 280,
+     "leak": 108
+    },
+    "PHONE": {
+     "n": 145,
+     "leak": 0
+    },
+    "PIN_CODE": {
+     "n": 94,
+     "leak": 0
+    },
+    "RELATIVE_NAME": {
+     "n": 90,
+     "leak": 26
+    },
+    "URL": {
+     "n": 44,
+     "leak": 0
+    }
+   },
+   "f1_relaxed": 0.7092688543465746
+  },
+  "issue61_spans": [],
+  "finish_length": 3,
+  "salvaged": {
+   "docs": 160,
+   "windows": 303,
+   "invalid_windows": 3,
+   "spans_emitted": 1590,
+   "ungrounded": 10,
+   "empty_placeholders": 0,
+   "model": {
+    "direct_leak": 0.20655141037306643,
+    "direct_k": 227,
+    "direct_n": 1099,
+    "quasi_leak": 0.24203821656050956,
+    "overmask": 0.030473135525260625,
+    "overmask_k": 38,
+    "by_label": {
+     "AADHAAR": {
+      "n": 50,
+      "leak": 5
+     },
+     "ABHA": {
+      "n": 34,
+      "leak": 3
+     },
+     "ADDRESS": {
+      "n": 94,
+      "leak": 0
+     },
+     "AGE_OVER_89": {
+      "n": 22,
+      "leak": 11
+     },
+     "DATE": {
+      "n": 198,
+      "leak": 65
+     },
+     "DEVICE_ID": {
+      "n": 60,
+      "leak": 3
+     },
+     "EMAIL": {
+      "n": 76,
+      "leak": 2
+     },
+     "INSURANCE_ID": {
+      "n": 76,
+      "leak": 9
+     },
+     "IP_ADDRESS": {
+      "n": 14,
+      "leak": 2
+     },
+     "MRN": {
+      "n": 112,
+      "leak": 21
+     },
+     "PAN": {
+      "n": 24,
+      "leak": 1
+     },
+     "PATIENT_NAME": {
+      "n": 280,
+      "leak": 106
+     },
+     "PHONE": {
+      "n": 145,
+      "leak": 16
+     },
+     "PIN_CODE": {
+      "n": 94,
+      "leak": 0
+     },
+     "RELATIVE_NAME": {
+      "n": 90,
+      "leak": 26
+     },
+     "URL": {
+      "n": 44,
+      "leak": 33
+     }
+    },
+    "f1_relaxed": 0.6442912795924484
+   },
+   "with_rules": {
+    "direct_leak": 0.14194722474977253,
+    "direct_k": 156,
+    "direct_n": 1099,
+    "quasi_leak": 0.03503184713375796,
+    "overmask": 0.030473135525260625,
+    "overmask_k": 38,
+    "by_label": {
+     "AADHAAR": {
+      "n": 50,
+      "leak": 0
+     },
+     "ABHA": {
+      "n": 34,
+      "leak": 1
+     },
+     "ADDRESS": {
+      "n": 94,
+      "leak": 0
+     },
+     "AGE_OVER_89": {
+      "n": 22,
+      "leak": 11
+     },
+     "DATE": {
+      "n": 198,
+      "leak": 0
+     },
+     "DEVICE_ID": {
+      "n": 60,
+      "leak": 2
+     },
+     "EMAIL": {
+      "n": 76,
+      "leak": 0
+     },
+     "INSURANCE_ID": {
+      "n": 76,
+      "leak": 7
+     },
+     "IP_ADDRESS": {
+      "n": 14,
+      "leak": 0
+     },
+     "MRN": {
+      "n": 112,
+      "leak": 14
+     },
+     "PAN": {
+      "n": 24,
+      "leak": 0
+     },
+     "PATIENT_NAME": {
+      "n": 280,
+      "leak": 106
+     },
+     "PHONE": {
+      "n": 145,
+      "leak": 0
+     },
+     "PIN_CODE": {
+      "n": 94,
+      "leak": 0
+     },
+     "RELATIVE_NAME": {
+      "n": 90,
+      "leak": 26
+     },
+     "URL": {
+      "n": 44,
+      "leak": 0
+     }
+    },
+    "f1_relaxed": 0.6986998304126625
+   }
+  }
+ },
+ "ternary-bonsai-2-2b": {
+  "docs": 160,
+  "windows": 303,
+  "invalid_windows": 2,
+  "spans_emitted": 3224,
+  "ungrounded": 26,
+  "empty_placeholders": 1753,
+  "model": {
+   "direct_leak": 0.2875341219290264,
+   "direct_k": 316,
+   "direct_n": 1099,
+   "quasi_leak": 0.27388535031847133,
+   "overmask": 0.04891740176423416,
+   "overmask_k": 61,
+   "by_label": {
+    "AADHAAR": {
+     "n": 50,
+     "leak": 14
+    },
+    "ABHA": {
+     "n": 34,
+     "leak": 4
+    },
+    "ADDRESS": {
+     "n": 94,
+     "leak": 7
+    },
+    "AGE_OVER_89": {
+     "n": 22,
+     "leak": 19
+    },
+    "DATE": {
+     "n": 198,
+     "leak": 63
+    },
+    "DEVICE_ID": {
+     "n": 60,
+     "leak": 13
+    },
+    "EMAIL": {
+     "n": 76,
+     "leak": 14
+    },
+    "INSURANCE_ID": {
+     "n": 76,
+     "leak": 4
+    },
+    "IP_ADDRESS": {
+     "n": 14,
+     "leak": 5
+    },
+    "MRN": {
+     "n": 112,
+     "leak": 23
+    },
+    "PAN": {
+     "n": 24,
+     "leak": 7
+    },
+    "PATIENT_NAME": {
+     "n": 280,
+     "leak": 116
+    },
+    "PHONE": {
+     "n": 145,
+     "leak": 19
+    },
+    "PIN_CODE": {
+     "n": 94,
+     "leak": 4
+    },
+    "RELATIVE_NAME": {
+     "n": 90,
+     "leak": 55
+    },
+    "URL": {
+     "n": 44,
+     "leak": 35
+    }
+   },
+   "f1_relaxed": 0.45334660363274437
+  },
+  "with_rules": {
+   "direct_leak": 0.19017288444040037,
+   "direct_k": 209,
+   "direct_n": 1099,
+   "quasi_leak": 0.06687898089171974,
+   "overmask": 0.04891740176423416,
+   "overmask_k": 61,
+   "by_label": {
+    "AADHAAR": {
+     "n": 50,
+     "leak": 0
+    },
+    "ABHA": {
+     "n": 34,
+     "leak": 0
+    },
+    "ADDRESS": {
+     "n": 94,
+     "leak": 7
+    },
+    "AGE_OVER_89": {
+     "n": 22,
+     "leak": 19
+    },
+    "DATE": {
+     "n": 198,
+     "leak": 0
+    },
+    "DEVICE_ID": {
+     "n": 60,
+     "leak": 13
+    },
+    "EMAIL": {
+     "n": 76,
+     "leak": 0
+    },
+    "INSURANCE_ID": {
+     "n": 76,
+     "leak": 3
+    },
+    "IP_ADDRESS": {
+     "n": 14,
+     "leak": 0
+    },
+    "MRN": {
+     "n": 112,
+     "leak": 15
+    },
+    "PAN": {
+     "n": 24,
+     "leak": 0
+    },
+    "PATIENT_NAME": {
+     "n": 280,
+     "leak": 116
+    },
+    "PHONE": {
+     "n": 145,
+     "leak": 0
+    },
+    "PIN_CODE": {
+     "n": 94,
+     "leak": 2
+    },
+    "RELATIVE_NAME": {
+     "n": 90,
+     "leak": 55
+    },
+    "URL": {
+     "n": 44,
+     "leak": 0
+    }
+   },
+   "f1_relaxed": 0.5234393404004712
+  },
+  "issue61_spans": [
+   {
+    "label": "PATIENT_NAME",
+    "text": "Patient"
+   },
+   {
+    "label": "RELATIVE_NAME",
+    "text": ""
+   },
+   {
+    "label": "CLINICIAN",
+    "text": ""
+   },
+   {
+    "label": "DATE",
+    "text": ""
+   },
+   {
+    "label": "AGE_OVER_89",
+    "text": ""
+   },
+   {
+    "label": "PHONE",
+    "text": ""
+   },
+   {
+    "label": "EMAIL",
+    "text": ""
+   },
+   {
+    "label": "URL",
+    "text": ""
+   },
+   {
+    "label": "IP_ADDRESS",
+    "text": ""
+   },
+   {
+    "label": "ADDRESS",
+    "text": ""
+   },
+   {
+    "label": "PIN_CODE",
+    "text": ""
+   },
+   {
+    "label": "MRN",
+    "text": ""
+   },
+   {
+    "label": "INSURANCE_ID",
+    "text": ""
+   },
+   {
+    "label": "DEVICE_ID",
+    "text": ""
+   },
+   {
+    "label": "AADHAAR",
+    "text": ""
+   },
+   {
+    "label": "ABHA",
+    "text": ""
+   },
+   {
+    "label": "PAN",
+    "text": ""
+   }
+  ],
+  "finish_length": 2,
+  "salvaged": {
+   "docs": 160,
+   "windows": 303,
+   "invalid_windows": 2,
+   "spans_emitted": 3299,
+   "ungrounded": 31,
+   "empty_placeholders": 1786,
+   "model": {
+    "direct_leak": 0.27934485896269334,
+    "direct_k": 307,
+    "direct_n": 1099,
+    "quasi_leak": 0.267515923566879,
+    "overmask": 0.04971932638331997,
+    "overmask_k": 62,
+    "by_label": {
+     "AADHAAR": {
+      "n": 50,
+      "leak": 14
+     },
+     "ABHA": {
+      "n": 34,
+      "leak": 3
+     },
+     "ADDRESS": {
+      "n": 94,
+      "leak": 6
+     },
+     "AGE_OVER_89": {
+      "n": 22,
+      "leak": 19
+     },
+     "DATE": {
+      "n": 198,
+      "leak": 63
+     },
+     "DEVICE_ID": {
+      "n": 60,
+      "leak": 12
+     },
+     "EMAIL": {
+      "n": 76,
+      "leak": 13
+     },
+     "INSURANCE_ID": {
+      "n": 76,
+      "leak": 2
+     },
+     "IP_ADDRESS": {
+      "n": 14,
+      "leak": 5
+     },
+     "MRN": {
+      "n": 112,
+      "leak": 23
+     },
+     "PAN": {
+      "n": 24,
+      "leak": 6
+     },
+     "PATIENT_NAME": {
+      "n": 280,
+      "leak": 114
+     },
+     "PHONE": {
+      "n": 145,
+      "leak": 19
+     },
+     "PIN_CODE": {
+      "n": 94,
+      "leak": 2
+     },
+     "RELATIVE_NAME": {
+      "n": 90,
+      "leak": 55
+     },
+     "URL": {
+      "n": 44,
+      "leak": 35
+     }
+    },
+    "f1_relaxed": 0.45452292441140024
+   },
+   "with_rules": {
+    "direct_leak": 0.18471337579617833,
+    "direct_k": 203,
+    "direct_n": 1099,
+    "quasi_leak": 0.06687898089171974,
+    "overmask": 0.04971932638331997,
+    "overmask_k": 62,
+    "by_label": {
+     "AADHAAR": {
+      "n": 50,
+      "leak": 0
+     },
+     "ABHA": {
+      "n": 34,
+      "leak": 0
+     },
+     "ADDRESS": {
+      "n": 94,
+      "leak": 6
+     },
+     "AGE_OVER_89": {
+      "n": 22,
+      "leak": 19
+     },
+     "DATE": {
+      "n": 198,
+      "leak": 0
+     },
+     "DEVICE_ID": {
+      "n": 60,
+      "leak": 12
+     },
+     "EMAIL": {
+      "n": 76,
+      "leak": 0
+     },
+     "INSURANCE_ID": {
+      "n": 76,
+      "leak": 1
+     },
+     "IP_ADDRESS": {
+      "n": 14,
+      "leak": 0
+     },
+     "MRN": {
+      "n": 112,
+      "leak": 15
+     },
+     "PAN": {
+      "n": 24,
+      "leak": 0
+     },
+     "PATIENT_NAME": {
+      "n": 280,
+      "leak": 114
+     },
+     "PHONE": {
+      "n": 145,
+      "leak": 0
+     },
+     "PIN_CODE": {
+      "n": 94,
+      "leak": 2
+     },
+     "RELATIVE_NAME": {
+      "n": 90,
+      "leak": 55
+     },
+     "URL": {
+      "n": 44,
+      "leak": 0
+     }
+    },
+    "f1_relaxed": 0.5222091656874265
+   }
+  }
+ }
+}
