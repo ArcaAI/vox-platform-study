@@ -30124,8 +30124,18 @@
           "checkpointId": {
             "type": "string"
           },
+          "checkpointStatus": {
+            "description": "Checkpoint status once adopted or uploaded; null while no record holds the archive",
+            "nullable": true,
+            "type": "string"
+          },
           "createdAt": {
             "description": "From the unverified header",
+            "type": "string"
+          },
+          "failureReason": {
+            "description": "Why verification refused the archive",
+            "nullable": true,
             "type": "string"
           },
           "includesMedia": {
@@ -30161,7 +30171,9 @@
           "tenantId",
           "checkpointId",
           "readable",
-          "tenantExists"
+          "tenantExists",
+          "checkpointStatus",
+          "failureReason"
         ],
         "type": "object"
       },

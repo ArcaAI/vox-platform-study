@@ -11,73 +11,68 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { formatBytes, formatDateTime } from '@/shared/format';
 import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
-import { useAdoptArchive, useArchives, useRecoveryCheckpoint } from '../api/hooks';
-import type { RecoverableArchive, TenantCheckpoint } from '../api/types';
+import { useAdoptArchive, useArchives } from '../api/hooks';
+import type { RecoverableArchive } from '../api/types';
 import { RecoverTenantDialog } from './recover-tenant-dialog';
 import { RecoveryUploadDialog } from './recovery-upload-dialog';
 
 const EMPTY = '—';
 
-/** An archive the admin adopted or uploaded this session, waiting for verification. */
-interface PendingRecovery {
-  checkpointId: string;
-  tenantId: string;
-  /** Unverified header value; only a hint. */
-  tenantKey: string | null;
-  tenantExists: boolean;
+function ArchiveStatus({ archive }: { archive: RecoverableArchive }) {
+  const status = archive.checkpointStatus;
+  if (!status) {
+    return (
+      <Badge variant="outline" title="Read from the archive header, which proves nothing until the archive is adopted and verified">
+        Unverified
+      </Badge>
+    );
+  }
+  if (status === 'READY') return <Badge>Verified</Badge>;
+  if (status === 'FAILED' || status === 'CANCELLED') {
+    return (
+      <div className="flex flex-col items-start gap-1">
+        <Badge variant="destructive">Refused</Badge>
+        {archive.failureReason ? <span className="text-muted-foreground font-mono text-xs">{archive.failureReason}</span> : null}
+      </div>
+    );
+  }
+  return <Badge variant="secondary">Verifying</Badge>;
 }
 
-function PendingRow({ pending }: { pending: PendingRecovery }) {
-  const checkpoint = useRecoveryCheckpoint(pending.tenantId, pending.checkpointId);
-  const [recoverOpen, setRecoverOpen] = useState(false);
-  const status = checkpoint.data?.status;
-  // The tenant route may not serve a missing tenant; the recover route enforces READY itself.
-  const unknown = checkpoint.isError;
-  const ready = status === 'READY' || unknown;
-  const failed = status === 'FAILED' || status === 'CANCELLED';
-
-  return (
-    <TableRow>
-      <TableCell className="font-medium">{pending.tenantKey ?? EMPTY}</TableCell>
-      <TableCell className="text-muted-foreground font-mono text-xs">{pending.tenantId}</TableCell>
-      <TableCell>
-        {failed ? (
-          <Badge variant="destructive">Verification failed</Badge>
-        ) : ready ? (
-          <Badge>{unknown ? 'Status unknown' : 'Verified'}</Badge>
-        ) : (
-          <Badge variant="secondary">Verifying</Badge>
-        )}
-      </TableCell>
-      <TableCell className="text-right">
-        {pending.tenantExists ? (
-          <span className="text-muted-foreground text-xs">This tenant exists. Restore it from that tenant&rsquo;s Checkpoints page.</span>
-        ) : ready ? (
-          <>
-            <Button size="sm" onClick={() => setRecoverOpen(true)}>
-              Recover tenant
-            </Button>
-            <RecoverTenantDialog open={recoverOpen} onOpenChange={setRecoverOpen} checkpointId={pending.checkpointId} tenantKeyHint={pending.tenantKey} />
-          </>
-        ) : null}
-      </TableCell>
-    </TableRow>
-  );
-}
-
-function ArchiveRow({ archive, onAdopted }: { archive: RecoverableArchive; onAdopted: (checkpoint: TenantCheckpoint, archive: RecoverableArchive) => void }) {
+function ArchiveAction({ archive }: { archive: RecoverableArchive }) {
   const adopt = useAdoptArchive();
+  const [recoverOpen, setRecoverOpen] = useState(false);
+  const status = archive.checkpointStatus;
+
+  if (status === 'READY') {
+    return archive.tenantExists ? null : (
+      <>
+        <Button size="sm" onClick={() => setRecoverOpen(true)}>
+          Recover tenant
+        </Button>
+        <RecoverTenantDialog open={recoverOpen} onOpenChange={setRecoverOpen} checkpointId={archive.checkpointId} tenantKeyHint={archive.tenantKey ?? null} />
+      </>
+    );
+  }
+  const refused = status === 'FAILED' || status === 'CANCELLED';
+  if (status && !refused) return null;
 
   function handleAdopt() {
     adopt.mutate(archive.objectKey, {
-      onSuccess: (checkpoint) => {
-        toast.success('Archive adopted; verifying');
-        onAdopted(checkpoint, archive);
-      },
+      onSuccess: () => toast.success('Archive adopted; verifying'),
       onError: (error) => toast.error(error.message),
     });
   }
 
+  return (
+    <Button size="sm" variant="outline" onClick={handleAdopt} disabled={adopt.isPending} aria-label={`${refused ? 'Try again for' : 'Adopt'} archive ${archive.checkpointId}`}>
+      {adopt.isPending ? <Spinner /> : <IconDownload aria-hidden />}
+      {refused ? 'Try again' : 'Adopt'}
+    </Button>
+  );
+}
+
+function ArchiveRow({ archive }: { archive: RecoverableArchive }) {
   return (
     <TableRow>
       <TableCell>
@@ -87,19 +82,14 @@ function ArchiveRow({ archive, onAdopted }: { archive: RecoverableArchive; onAdo
         </div>
       </TableCell>
       <TableCell>
-        <Badge variant="outline" title="Read from the archive header, which proves nothing until the archive is adopted and verified">
-          Unverified
-        </Badge>
+        <ArchiveStatus archive={archive} />
       </TableCell>
       <TableCell className="text-muted-foreground">{archive.createdAt ? formatDateTime(archive.createdAt) : EMPTY}</TableCell>
       <TableCell className="text-muted-foreground tabular-nums">{formatBytes(archive.sizeBytes)}</TableCell>
       <TableCell className="text-muted-foreground">{archive.includesMedia === undefined ? EMPTY : archive.includesMedia ? 'With media' : 'No media'}</TableCell>
       <TableCell>{archive.tenantExists ? <Badge variant="outline">Tenant exists</Badge> : <Badge variant="secondary">Tenant missing</Badge>}</TableCell>
       <TableCell className="text-right">
-        <Button size="sm" variant="outline" onClick={handleAdopt} disabled={adopt.isPending} aria-label={`Adopt archive ${archive.checkpointId}`}>
-          {adopt.isPending ? <Spinner /> : <IconDownload aria-hidden />}
-          Adopt
-        </Button>
+        <ArchiveAction archive={archive} />
       </TableCell>
     </TableRow>
   );
@@ -116,17 +106,12 @@ function ArchivesSkeleton() {
 }
 
 /**
- * Section "Recovery": archives that sit in the checkpoint bucket with no record, adopt, and recover
- * a tenant that was deleted. Header details are unverified until the archive is adopted.
+ * Section "Recovery": archives that still need attention. All state comes from the server, so a
+ * reload never loses the way to recovery. Header details are unverified until the archive is adopted.
  */
 export function RecoverySection() {
   const archives = useArchives();
-  const [pending, setPending] = useState<PendingRecovery[]>([]);
   const [uploadOpen, setUploadOpen] = useState(false);
-
-  function track(next: PendingRecovery) {
-    setPending((current) => [next, ...current.filter((entry) => entry.checkpointId !== next.checkpointId)]);
-  }
 
   return (
     <section aria-labelledby="recovery-heading" className="flex flex-col gap-3">
@@ -136,7 +121,7 @@ export function RecoverySection() {
             Recovery
           </h2>
           <p className="text-muted-foreground text-sm">
-            Archives in storage that no checkpoint record points to. Tenant details below come from the archive header and are unverified until adopted.
+            Archives in storage that still need attention. Tenant details come from the archive header and are unverified until adopted.
           </p>
         </div>
         <Button variant="outline" onClick={() => setUploadOpen(true)}>
@@ -144,44 +129,22 @@ export function RecoverySection() {
           Upload archive for a missing tenant
         </Button>
       </div>
-      {pending.length > 0 ? (
-        <div className="flex flex-col gap-2">
-          <h3 className="text-sm font-medium">Adopted and uploaded</h3>
-          <Table aria-label="Adopted and uploaded archives">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Tenant key</TableHead>
-                <TableHead>Tenant id</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {pending.map((entry) => (
-                <PendingRow key={entry.checkpointId} pending={entry} />
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      ) : null}
       {archives.isLoading ? (
         <ArchivesSkeleton />
       ) : archives.isError ? (
         <ErrorState title="Couldn’t load archives" error={archives.error} onRetry={() => void archives.refetch()} />
       ) : (archives.data ?? []).length === 0 ? (
-        <EmptyState icon={IconArchive} title="No unrecorded archives" description="Every archive in storage has a checkpoint record." />
+        <EmptyState icon={IconArchive} title="Nothing to recover" description="Every archive in storage has a verified checkpoint record." />
       ) : (
-        <Table aria-label="Archives without a record">
+        <Table aria-label="Archives that need attention">
           <TableHeader>
             <TableRow>
               <TableHead>Tenant</TableHead>
-              <TableHead>Details</TableHead>
+              <TableHead>Status</TableHead>
               <TableHead>Created</TableHead>
               <TableHead>Size</TableHead>
               <TableHead>Media</TableHead>
-              <TableHead>Tenant</TableHead>
+              <TableHead>Tenant record</TableHead>
               <TableHead>
                 <span className="sr-only">Actions</span>
               </TableHead>
@@ -189,13 +152,7 @@ export function RecoverySection() {
           </TableHeader>
           <TableBody>
             {(archives.data ?? []).map((archive) => (
-              <ArchiveRow
-                key={archive.objectKey}
-                archive={archive}
-                onAdopted={(checkpoint, source) =>
-                  track({ checkpointId: checkpoint.id, tenantId: source.tenantId, tenantKey: source.tenantKey ?? null, tenantExists: source.tenantExists })
-                }
-              />
+              <ArchiveRow key={archive.objectKey} archive={archive} />
             ))}
           </TableBody>
         </Table>
@@ -203,7 +160,7 @@ export function RecoverySection() {
       <RecoveryUploadDialog
         open={uploadOpen}
         onOpenChange={setUploadOpen}
-        onUploaded={(checkpoint, tenantId) => track({ checkpointId: checkpoint.id, tenantId, tenantKey: null, tenantExists: false })}
+        onUploaded={() => void archives.refetch()}
       />
     </section>
   );

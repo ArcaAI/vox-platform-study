@@ -72,12 +72,12 @@ export class TenantCheckpointRepository extends Repository<TenantCheckpointEntit
   }
 
   /** ANY tenant: the object keys rows still name, so the bucket can be compared against them. */
-  async findHeldObjectKeys(): Promise<string[]> {
+  async findHeldObjects(): Promise<{ objectKey: string; status: string; failureReason: string | null }[]> {
     const rows = await this.unscoped.findMany({
       where: { objectKey: { not: null }, resourceStatus: { not: ResourceStatusType.DELETED } },
-      select: { objectKey: true },
+      select: { objectKey: true, status: true, failureReason: true },
     });
-    return (rows as { objectKey: string }[]).map((r) => r.objectKey);
+    return rows as { objectKey: string; status: string; failureReason: string | null }[];
   }
 
   /** ANY tenant: one row by id, for platform recovery where the tenant may not exist yet. */

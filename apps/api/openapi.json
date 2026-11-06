@@ -30124,8 +30124,18 @@
           "checkpointId": {
             "type": "string"
           },
+          "checkpointStatus": {
+            "description": "Checkpoint status once adopted or uploaded; null while no record holds the archive",
+            "nullable": true,
+            "type": "string"
+          },
           "createdAt": {
             "description": "From the unverified header",
+            "type": "string"
+          },
+          "failureReason": {
+            "description": "Why verification refused the archive",
+            "nullable": true,
             "type": "string"
           },
           "includesMedia": {
@@ -30161,7 +30171,9 @@
           "tenantId",
           "checkpointId",
           "readable",
-          "tenantExists"
+          "tenantExists",
+          "checkpointStatus",
+          "failureReason"
         ],
         "type": "object"
       },
@@ -66826,7 +66838,7 @@
     },
     "/api/v1/admin/tenant-checkpoints/archives": {
       "get": {
-        "description": "What a wipe left in the checkpoint bucket. Tenant details come from the unverified archive header and prove nothing until the archive is adopted.",
+        "description": "What a wipe left in the checkpoint bucket: archives with no record, being verified, refused, or verified while their tenant is missing. Tenant details come from the unverified archive header and prove nothing until the archive is verified.",
         "operationId": "TenantCheckpointPlatformController_listArchives",
         "parameters": [],
         "responses": {
@@ -66852,7 +66864,7 @@
             "bearer": []
           }
         ],
-        "summary": "List archives with no checkpoint record",
+        "summary": "List archives that still need attention",
         "tags": [
           "tenant-checkpoints"
         ]

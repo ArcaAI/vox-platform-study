@@ -154,6 +154,9 @@ export interface RecoverableArchive {
   createdAt?: string;
   includesMedia?: boolean;
   tenantExists: boolean;
+  /** Null while no checkpoint record holds the archive. */
+  checkpointStatus: CheckpointStatus | null;
+  failureReason: string | null;
 }
 
 export interface RecoverTenantRequest {

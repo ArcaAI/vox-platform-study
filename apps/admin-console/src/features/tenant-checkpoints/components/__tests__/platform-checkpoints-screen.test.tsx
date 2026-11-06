@@ -30,7 +30,11 @@ const ARCHIVE: RecoverableArchive = {
   createdAt: '2026-10-20T00:00:00.000Z',
   includesMedia: true,
   tenantExists: false,
+  checkpointStatus: null,
+  failureReason: null,
 };
+
+const VERIFIED: RecoverableArchive = { ...ARCHIVE, checkpointStatus: 'READY' };
 
 const CHECKPOINT = { id: 'cp-9', tenantId: 't-9', label: 'Adopted', status: 'READY', kind: 'MANUAL', origin: 'UPLOADED' } as TenantCheckpoint;
 
@@ -157,9 +161,8 @@ describe('PlatformCheckpointsScreen', () => {
     });
 
     it('recovers a missing tenant with the password and the typed key, then lists what was not restored', async () => {
-      const calls = stubFetch();
+      const calls = stubFetch({ archives: [VERIFIED] });
       renderWithProviders(<PlatformCheckpointsScreen />);
-      fireEvent.click(await screen.findByRole('button', { name: /Adopt/ }));
       fireEvent.click(await screen.findByRole('button', { name: /Recover tenant/ }));
       const dialog = await screen.findByRole('dialog');
       const submit = within(dialog).getByRole('button', { name: 'Recover tenant' }) as HTMLButtonElement;
@@ -179,15 +182,44 @@ describe('PlatformCheckpointsScreen', () => {
     });
 
     it('shows a wrong-password rejection inside the dialog', async () => {
-      stubFetch({ recoverResponse: () => Response.json({ statusCode: 401, message: 'Password is incorrect' }, { status: 401 }) });
+      stubFetch({ archives: [VERIFIED], recoverResponse: () => Response.json({ statusCode: 401, message: 'Password is incorrect' }, { status: 401 }) });
       renderWithProviders(<PlatformCheckpointsScreen />);
-      fireEvent.click(await screen.findByRole('button', { name: /Adopt/ }));
       fireEvent.click(await screen.findByRole('button', { name: /Recover tenant/ }));
       const dialog = await screen.findByRole('dialog');
       fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'bad' } });
       fireEvent.change(within(dialog).getByLabelText(/to confirm/), { target: { value: 'lost-clinic' } });
       fireEvent.click(within(dialog).getByRole('button', { name: 'Recover tenant' }));
       expect((await within(dialog).findByRole('alert')).textContent).toContain('Password is incorrect');
+    });
+
+    it('takes every action from the server, so a reload never loses the way to recovery', async () => {
+      stubFetch({ archives: [VERIFIED] });
+      renderWithProviders(<PlatformCheckpointsScreen />);
+      expect(await screen.findByRole('button', { name: /Recover tenant/ })).toBeDefined();
+      expect(screen.getByText('Verified')).toBeDefined();
+      expect(screen.queryByRole('button', { name: /Adopt/ })).toBeNull();
+    });
+
+    it('offers no action while an archive is verifying', async () => {
+      stubFetch({ archives: [{ ...ARCHIVE, checkpointStatus: 'RUNNING' }] });
+      renderWithProviders(<PlatformCheckpointsScreen />);
+      expect(await screen.findByText('Verifying')).toBeDefined();
+      expect(screen.queryByRole('button', { name: /Adopt|Recover tenant|Try again/ })).toBeNull();
+    });
+
+    it('shows why an archive was refused and lets the admin try again', async () => {
+      const calls = stubFetch({ archives: [{ ...ARCHIVE, checkpointStatus: 'FAILED', failureReason: 'SIGNATURE_INVALID' }] });
+      renderWithProviders(<PlatformCheckpointsScreen />);
+      expect(await screen.findByText(/SIGNATURE_INVALID/)).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: /Try again/ }));
+      await waitFor(() => expect(calls.some((call) => call.url.endsWith('/archives/adopt'))).toBe(true));
+    });
+
+    it('offers no recovery for a verified archive whose tenant exists', async () => {
+      stubFetch({ archives: [{ ...VERIFIED, tenantExists: true }] });
+      renderWithProviders(<PlatformCheckpointsScreen />);
+      await screen.findByText('Verified');
+      expect(screen.queryByRole('button', { name: /Recover tenant/ })).toBeNull();
     });
 
     it('offers an upload for a missing tenant', async () => {

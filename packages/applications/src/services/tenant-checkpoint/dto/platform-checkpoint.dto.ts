@@ -88,6 +88,12 @@ export class RecoverableArchiveResponse {
 
   @ApiProperty({ description: 'False when the tenant must be recovered before a restore' })
   tenantExists!: boolean;
+
+  @ApiProperty({ nullable: true, type: String, description: 'Checkpoint status once adopted or uploaded; null while no record holds the archive' })
+  checkpointStatus!: string | null;
+
+  @ApiProperty({ nullable: true, type: String, description: 'Why verification refused the archive' })
+  failureReason!: string | null;
 }
 
 export class AdoptArchiveRequest {

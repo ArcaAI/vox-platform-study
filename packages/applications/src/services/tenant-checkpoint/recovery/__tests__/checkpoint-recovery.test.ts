@@ -10,8 +10,10 @@ const ACTOR = '60000000-0000-0000-0000-000000000099';
 const SNAPSHOT = { id: TENANT_A, key: 'ACME', name: 'Acme Hospital', plan: 'PRO', resourceStatus: 'ENABLED' };
 
 class RecoveryRepo extends FakeCheckpointRepo {
-  async findHeldObjectKeys() {
-    return [...this.rows.values()].filter((r) => r.objectKey && r.resourceStatus !== 'DELETED').map((r) => r.objectKey as string);
+  async findHeldObjects() {
+    return [...this.rows.values()]
+      .filter((r) => r.objectKey && r.resourceStatus !== 'DELETED')
+      .map((r) => ({ objectKey: r.objectKey as string, status: r.status as string, failureReason: (r.failureReason ?? null) as string | null }));
   }
   async findByIdAnyTenant(id: string) {
     const row = this.rows.get(id);
@@ -80,13 +82,47 @@ describe('CheckpointRecoveryService.listArchives', () => {
     const lost = await strandedArchive(s.store, TENANT_A);
     const other = await strandedArchive(s.store, TENANT_B);
     const held = await strandedArchive(s.store, TENANT_B);
-    s.repo.add({ tenantId: TENANT_B, objectKey: held.key });
+    s.repo.add({ tenantId: TENANT_B, status: 'READY' as never, objectKey: held.key });
 
     const list = await s.service.listArchives();
 
     expect(list.map((a) => a.objectKey).sort()).toEqual([lost.key, other.key].sort());
     expect(list.find((a) => a.objectKey === lost.key)).toMatchObject({ tenantId: TENANT_A, tenantKey: expect.any(String), tenantExists: false, readable: true });
     expect(list.find((a) => a.objectKey === other.key)).toMatchObject({ tenantId: TENANT_B, tenantExists: true });
+  });
+
+  it('keeps a held archive listed, with its status, while its tenant is missing: a reload must not lose the way to recovery', async () => {
+    const s = setup();
+    const a = await strandedArchive(s.store, TENANT_A);
+    s.repo.add({ id: a.checkpointId, tenantId: TENANT_A, status: 'READY' as never, objectKey: a.key } as never);
+    expect(await s.service.listArchives()).toEqual([expect.objectContaining({ objectKey: a.key, checkpointStatus: 'READY', tenantExists: false })]);
+  });
+
+  it('keeps a refused adoption listed, with the reason, so it can be retried', async () => {
+    const s = setup({ tenants: [TENANT_A] });
+    const a = await strandedArchive(s.store, TENANT_A);
+    s.repo.add({ id: a.checkpointId, tenantId: TENANT_A, status: 'FAILED' as never, objectKey: a.key, failureReason: 'SIGNATURE_INVALID' } as never);
+    expect(await s.service.listArchives()).toEqual([expect.objectContaining({ checkpointStatus: 'FAILED', failureReason: 'SIGNATURE_INVALID' })]);
+  });
+
+  it('keeps an archive listed while it is verifying', async () => {
+    const s = setup({ tenants: [TENANT_A] });
+    const a = await strandedArchive(s.store, TENANT_A);
+    s.repo.add({ id: a.checkpointId, tenantId: TENANT_A, status: 'RUNNING' as never, objectKey: a.key } as never);
+    expect(await s.service.listArchives()).toEqual([expect.objectContaining({ checkpointStatus: 'RUNNING' })]);
+  });
+
+  it('drops an archive once there is nothing left to do: verified, and its tenant exists', async () => {
+    const s = setup({ tenants: [TENANT_A] });
+    const a = await strandedArchive(s.store, TENANT_A);
+    s.repo.add({ id: a.checkpointId, tenantId: TENANT_A, status: 'READY' as never, objectKey: a.key } as never);
+    expect(await s.service.listArchives()).toEqual([]);
+  });
+
+  it('reports an archive with no record as having no status', async () => {
+    const s = setup();
+    await strandedArchive(s.store, TENANT_A);
+    expect(await s.service.listArchives()).toEqual([expect.objectContaining({ checkpointStatus: null, failureReason: null })]);
   });
 
   it('reports an unreadable object instead of failing the whole list', async () => {

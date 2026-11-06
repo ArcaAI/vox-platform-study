@@ -12,7 +12,6 @@ import { DIALOG_SIZE_CLASS } from '@/shared/dialog/dialog-size';
 import { formatBytes } from '@/shared/format';
 import { useAbortRecoveryUpload, useCompleteRecoveryUpload, useInitRecoveryUpload } from '../api/hooks';
 import { putPartViaFetch, uploadInParts } from '../api/upload';
-import type { TenantCheckpoint } from '../api/types';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -27,7 +26,7 @@ export function RecoveryUploadDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onUploaded: (checkpoint: TenantCheckpoint, tenantId: string) => void;
+  onUploaded: () => void;
 }) {
   const uid = useId();
   const init = useInitRecoveryUpload();
@@ -64,9 +63,9 @@ export function RecoveryUploadDialog({
       uploadId.current = started.uploadId;
       setProgress({ done: 0, total: started.parts.length });
       const parts = await uploadInParts(file, started, putPartViaFetch, { signal, onProgress: (done, total) => setProgress({ done, total }) });
-      const checkpoint = await complete.mutateAsync({ tenantId: trimmedId, uploadId: started.uploadId, parts });
+      await complete.mutateAsync({ tenantId: trimmedId, uploadId: started.uploadId, parts });
       toast.success('Archive uploaded; verifying');
-      onUploaded(checkpoint, trimmedId);
+      onUploaded();
       reset();
       onOpenChange(false);
     } catch (caught) {

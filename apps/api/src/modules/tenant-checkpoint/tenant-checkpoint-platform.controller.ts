@@ -87,8 +87,9 @@ export class TenantCheckpointPlatformController {
   @Get('archives')
   @CanManage('Tenant')
   @ApiOperation({
-    summary: 'List archives with no checkpoint record',
-    description: 'What a wipe left in the checkpoint bucket. Tenant details come from the unverified archive header and prove nothing until the archive is adopted.',
+    summary: 'List archives that still need attention',
+    description:
+      'What a wipe left in the checkpoint bucket: archives with no record, being verified, refused, or verified while their tenant is missing. Tenant details come from the unverified archive header and prove nothing until the archive is verified.',
   })
   @ApiResponse({ status: 200, type: [RecoverableArchiveResponse] })
   @ApiResponse({ status: 403, description: 'Not a platform administrator.' })

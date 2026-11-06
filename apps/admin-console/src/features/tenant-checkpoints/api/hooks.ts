@@ -10,7 +10,6 @@ import {
   createCheckpoint,
   deleteCheckpoint,
   getBulkRun,
-  getCheckpoint,
   getDownloadUrl,
   initRecoveryUpload,
   initUpload,
@@ -150,7 +149,11 @@ export function useStartBulkRun() {
 }
 
 export function useArchives() {
-  return useQuery({ queryKey: platformCheckpointKeys.archives(), queryFn: listArchives });
+  return useQuery({
+    queryKey: platformCheckpointKeys.archives(),
+    queryFn: listArchives,
+    refetchInterval: (query) => (query.state.data?.some((archive) => archive.checkpointStatus && isCheckpointActive(archive.checkpointStatus)) ? POLL_INTERVAL_MS : false),
+  });
 }
 
 export function useAdoptArchive() {
@@ -158,20 +161,6 @@ export function useAdoptArchive() {
   return useMutation({
     mutationFn: (objectKey: string) => adoptArchive(objectKey),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: platformCheckpointKeys.archives() }),
-  });
-}
-
-/**
- * Status of an adopted or uploaded checkpoint of a tenant that may not exist yet. Polls until it
- * settles. An error (the tenant route may not serve a missing tenant) is left to the caller: the
- * recover route enforces READY itself.
- */
-export function useRecoveryCheckpoint(tenantId: string, checkpointId: string) {
-  return useQuery({
-    queryKey: [...platformCheckpointKeys.root, 'checkpoint', checkpointId],
-    queryFn: () => getCheckpoint(tenantId, checkpointId),
-    retry: false,
-    refetchInterval: (query) => (query.state.data && isCheckpointActive(query.state.data.status) ? POLL_INTERVAL_MS : false),
   });
 }
 

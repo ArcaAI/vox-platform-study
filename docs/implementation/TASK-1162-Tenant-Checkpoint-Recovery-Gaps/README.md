@@ -266,7 +266,7 @@ replay migrations, reseed.
 |---|---|
 | All-tenants run, including tenants created at runtime | 5 of 5 `READY`; a second run refused 409 |
 | Wipe | 0 checkpoint rows, 4 seeded tenants |
-| List archives | 5 found; runtime tenants `tenantExists: false` |
+| List archives | 5 found; runtime tenants `tenantExists: false`; after adopt, a runtime tenant stays listed `READY` until recovered |
 | Adopt all, then one again | 5 `READY`, no duplicate |
 | Restore a missing tenant | 404 |
 | Recover: no credentials, wrong key, valid, repeat | 428, 400, 201, 409 |
@@ -283,6 +283,8 @@ unchanged), and any of this on the k8s cluster.
   refused archive would have been deleted.
 - The stale-worker sweep also deleted objects, a second route to the same loss. Fixed.
 - The reconciler overwrote `result.counts` after audit rows were counted. Fixed, seen RED first.
+- The console first kept adopted archives in screen state, so a reload lost the way to Recover tenant.
+  `archives` now reports each archive's status from the server until nothing is left to do.
 - `hope-app` already has decrypt on `hope-checkpoint`, and `hope-platform-rw` already lists and reads
   the bucket, so the gateway needs no new policy.
 

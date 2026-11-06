@@ -2,8 +2,10 @@
  * TASK-1162: getting back what a wipe stranded. `hope-reset` drops the checkpoint rows but not the
  * bucket, so an archive can outlive the row that named it, and even the tenant it belongs to.
  *
- *  - `listArchives`  what is in the bucket with no row. Header fields are UNAUTHENTICATED: they say
- *                    which archive this is, and prove nothing until verification.
+ *  - `listArchives`  every archive with something left to do: no row yet, verifying, refused, or
+ *                    verified while its tenant is still missing. The server holds this state so a
+ *                    reload cannot lose the way to recovery. Header fields are UNAUTHENTICATED: they
+ *                    say which archive this is, and prove nothing until verification.
  *  - `adopt`         gives an archive a row and sends it through the upload verification, with
  *                    `metaData.adopted` so a refusal never deletes it.
  *  - `recoverTenant` re-creates a missing tenant from a verified checkpoint's `tenant.json`, with its
@@ -61,6 +63,9 @@ export interface RecoverableArchive {
   createdAt?: string;
   includesMedia?: boolean;
   tenantExists: boolean;
+  /** The checkpoint status once adopted or uploaded; null while no row holds the archive. */
+  checkpointStatus: string | null;
+  failureReason: string | null;
 }
 
 export interface RecoverTenantCredentials {
@@ -96,22 +101,26 @@ export class CheckpointRecoveryService extends BaseService {
   }
 
   async listArchives(): Promise<RecoverableArchive[]> {
-    const held = new Set(await this.checkpoints.findHeldObjectKeys());
+    const held = new Map((await this.checkpoints.findHeldObjects()).map((row) => [row.objectKey, row]));
     const out: RecoverableArchive[] = [];
     for (const object of await this.store.listArchives()) {
-      if (held.has(object.key)) continue;
       const match = OBJECT_KEY.exec(object.key);
       if (!match) continue;
       const [, tenantId, checkpointId] = match;
-      const header = await this.headerOf(object.key).catch(() => null);
       const tenant = await this.tenants.findByIdOrNull(tenantId);
+      const tenantExists = !!tenant && !tenant.isDeleted;
+      const row = held.get(object.key);
+      if (row?.status === TenantCheckpointStatus.READY && tenantExists) continue; // nothing left to do
+      const header = await this.headerOf(object.key).catch(() => null);
       out.push({
         objectKey: object.key,
         sizeBytes: object.sizeBytes,
         tenantId,
         checkpointId,
         readable: header?.tenantId === tenantId,
-        tenantExists: !!tenant && !tenant.isDeleted,
+        tenantExists,
+        checkpointStatus: row?.status ?? null,
+        failureReason: row?.failureReason ?? null,
         ...(header ? { tenantKey: header.tenantKey, createdAt: header.createdAt, includesMedia: header.includesMedia } : {}),
       });
     }
