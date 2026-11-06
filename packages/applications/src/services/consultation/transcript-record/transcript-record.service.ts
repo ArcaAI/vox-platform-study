@@ -566,8 +566,31 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
       },
       { ...(container.metaData ?? {}), manifest },
     );
+    await this.extendEncounterWindow(consultation.id, input.encounterSeq, span.endMs);
 
     return { contextItemId: container.id, versionNumber, totalMs: manifest.totalMs };
+  }
+
+  /**
+   * BUG-068 — the stop closes the encounter at the cursor as it stands, before this session's part
+   * has landed, so the part's end moves the window. A repeat of the part returns earlier, so this
+   * runs once per part. Never throws: the manifest is written and a retry would return early.
+   */
+  private async extendEncounterWindow(consultationId: string, encounterSeq: number, endMs: number): Promise<void> {
+    if (!this.encounterRepository) return;
+    try {
+      const encounter = await this.encounterRepository.findBySeq(consultationId, encounterSeq);
+      if (!encounter || (encounter.recordingEndMs ?? 0) >= endMs) return;
+      encounter.recordingEndMs = endMs;
+      await this.encounterRepository.update(encounter.id, encounter);
+    } catch (error) {
+      this.logger.warn({
+        message: 'transcript_record.encounter_window_not_extended',
+        consultationId,
+        encounterSeq,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   /**
