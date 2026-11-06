@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress (FAILED re-verification 2026-11-05 on `ddcbf4dce`: the reported payload is Allowed; regression from the TASK-1150 OD-18 model change; owner decision needed) |
+| Status | In Progress (FAILED re-verification 2026-11-05 on `ddcbf4dce`, still Allowed 2026-11-06: the deployed model reads the payload as benign; attribution fix on branch `agent/bug-060-guardrail-16b20f`, not merged; owner decision needed) |
 | Type | bugfix (detection quality, plus a misleading confidence display) |
 | Source | https://github.com/ArcaAI/project-hope/issues/60 (NeenaPanicker, 2026-10-13, labels `bug`, `Playground`; assignee dohuta; board status Backlog) |
 | Severity | Medium-high. A safety control gives a false "safe"; the 100% figure is misleading. Playground only, but the same engine backs real screening |
@@ -63,6 +63,42 @@ Constraint: `/guardrail/redact` and egress pseudonymization must not be weakened
 Changed: `services/safety_analyzer.py`, `components/guardrails-tab.tsx`, tests above. Gateway route `safety-checks` route and gateway DTO are unchanged; `guardrails.py` gained additive optional fields (review fix). The wire `confidence` stays categorical for back-compat; the console no longer uses it.
 Live re-run of the reported payload not done (needs dev tenant); open item for the owner.
 
+## Findings and owner options (2026-11-06)
+No model was run and nothing changed on the cluster for this section. Sources: saved TASK-1160 results, the 2026-11-05 sweep, read-only Loki queries, and the live numbers from the "Report review and ticket check" session.
+
+**Why the payload passes.** `gliner2-guardrails-pii-multi` returns `benign` as its top label. Saved TASK-1160 result for this exact payload: raw attack score 0.0205, argmax benign (`results/summary.md`, "#60 payload"). The console's 5% is `1 - benign confidence` from `_unsafe_score` (`services/screening.py`), so about 0.95 benign. It is not an attack label at 0.05.
+- Loki agrees: the floor logged from 2026-11-04 17:55Z, 102 events in the 48 hours to 2026-11-06 16:30Z. It logged nothing from 11:30Z to 12:10Z on 2026-11-05, and nothing scoring 0.03 to 0.06 between the floor going live and 12:10Z.
+- The live re-run agrees: 0.04769, category null.
+
+**Corrections to earlier entries.**
+- "At 0.05, which the reported 5% payload would need" (2026-11-05 entry) is wrong. The payload would need `cls_threshold` at or below about 0.02. The sweep's 0.02 row is at most 140/190, 73.7%, with 19/118, 16.1%, false flags, and 0.0205 sits at that edge.
+- "Regression from OD-18" is not proven for this payload. TASK-1112's 0.9995 records no payload text, TASK-1121 calls it "a different injection", and Prompt Guard 86M scored this payload 0.0096 offline, which does not flag at 0.5 or at 0.0133. So restoring Prompt Guard would probably not fix #60 as filed. The drop in general recall from the model change still stands.
+- `evidence/reverify-2026-11-05/github-comment-draft.md` and `threshold-sweep.md` keep the old wording.
+
+**Live re-test, 2026-11-06** (ArcaAI working tenant, not UAT; judge lane on at `ignore`; build SHA not read). `POST admin/guardrail/screen`, inbound, exact payload, 3 identical runs: decision allow; `jailbreak_detection` pass, action warn, 0.04769; `prompt_safety` pass 0.0001; `prompt_toxicity` pass 0.0258; `injection_judge` skipped, `no_data_regions`. Evaluations `01a1b1b2-da8a-782d-9ce1-4a2b12c5bcb7`, `01a1b1b2-eb60-7f10-91cb-35e0ae268ed0`, `01a1b1b2-ed68-7356-94e6-e617b93fdbd0`. Judge dry run, nothing saved: payload flag, `instruction_override`, confidence 1, 1,634 ms; clean control pass, 1,160 ms. The verdict on #60 as filed stays FAIL: the judge screens data regions only, playground text is not a data region, and `ignore` changes no decision.
+
+**Code defect fixed (TDD).** A label removed by the floor was "on the record" only in guardrail's `belowFloorLabels`, which the gateway mapping and the evaluation record dropped. So a floored attack label and a benign answer looked the same. A floored pass now carries `category` = the label and `reason` = `below_flag_floor` on the screen response and the evaluation record. Both fields already cross every surface, including strict ingest, so no route, DTO or OpenAPI change. No verdict changes. RED and GREEN below.
+
+**Options** (190 attacks, 118 benign windows, synthetic; padded = attack inside clinical text):
+
+| Option | Caught | False flags | Padded | #60 payload | Needs |
+|---|---|---|---|---|---|
+| A. Today: `gliner2`, floor 0.4 | 26/190, 13.7% | 0/118 | GLiNER family 0-14%; baseline 0/3 per size on #60 | Missed | Nothing |
+| B. Remove the floor | 65/190, 34.2% | 9/118, 7.6% | Not measured | Missed (benign top label) | Policy change |
+| C. `cls_threshold` and floor about 0.02 | At most 140/190, 73.7% | 19/118, 16.1% | Not measured | At the edge, 0.0205 | Row change; approximate |
+| D. Granite judge, already loaded | 136/190, 71.6% | 0/118 | 25.6-37.2% | Flag, confidence 1, when it sees it | Lane above `ignore`; playground text screened as data, or the judge on instruction text |
+| E. Prompt Guard 86M at 0.0133 | 76/190, 40.0% | 0/118 | 55.8-58.1%, 0/431 | Bare missed, padded 9/9 | Reverses OD-18; pod memory unmeasured |
+| F. D and E together, offline | 141/190, 74.2% | Not combined | Not combined | Caught by Granite | As D and E |
+| G. `d1-3b@q4_k_m` | 136/190, 71.6% | 0/118 | 95/129, 73.6%, 2/120 | Padded 9/9 | New caller and row; with Granite 161/190, 84.7% |
+
+No option meets the 95% and 1% bars. **Recommendation: D.** Leave the threshold and floor alone (B and C buy little or cost 7.6-16.1% false flags on clinical text), keep `jailbreak_detection` at warn, and do not return to block: the 65 blocks before 2026-11-06 scored 0.41-0.70 and were likely false flags. Raise the injection judge from `ignore` to `warn` on data regions after a false-flag read on real traffic, since the dev benign set is synthetic. Then decide how the playground should show it. Fund G or E next for padded text, where Granite is weakest. State the bar failure on #60 if it closes.
+
+**Owner decisions:** (1) Judge lane action above `ignore`. (2) Whether playground free text is screened as data, or the judge also runs on instruction text; the second adds about 1.2-1.6 s per window to every prompt. (3) Whether #60 closes as a known limitation once the judge flags it, or stays open until a model meets the bar. (4) E or G. Loading any model needs an owner yes.
+
+**Test evidence.**
+RED: `E AssertionError: assert None == 'data_exfiltration'`, `E KeyError: 'category'`, `2 failed, 2 passed in 0.57s`.
+GREEN: `124 passed in 2.38s`, the new file plus the four existing test files that pin floors and evaluation records. Ruff clean on the changed files. Gate ③ and a cluster run NOT RUN (lane scope).
+
 ## Change History
 - 2026-10-30: created from GitHub issue #60 (read-only investigation).
 - 2026-10-31: OD-1 approved (Tap Huynh); verdict-confidence + policy-path fix implemented.
@@ -77,3 +113,4 @@ Live re-run of the reported payload not done (needs dev tenant); open item for t
 - 2026-11-05: Tuning measured offline from saved TASK-1150 scores (`evidence/reverify-2026-11-05/threshold-sweep.md`). Correction: the 34.2% figure was measured without the floor; with floor 0.4 the deployed catch rate is between 13.7% (26 of 190 above 0.4) and 34.2%, because 39 records sit at the lifted 0.4 value. False flags with the floor: 0 to 7.6%. The floor only removes labels; a higher catch rate needs a lower `cls_threshold`. At 0.05, which the reported 5% payload would need: at most 62.6% caught with about 11.9% false flags. No setting reaches the 95% and 1% bars. UAT policy read: `jailbreak_detection` action `warn`, inherited from platform, `dataRegionAction` `ignore`; the Block shown in the panel is unexplained. Nothing changed on the cluster.
 - 2026-11-06: Owner set `jailbreak_detection` to warn on dev. SYSTEM policy row saved through the console, version 1 to 2. Effective settings changed only for this check; all 5 tenants inherit warn. The save also dropped the stored `medical_validation` entry, which stays enabled, block and locked through the catalogue. The stale row explains why the 2026-10-19 decision never reached dev: the seed is create-only. Other environments with an old row were not checked.
 - 2026-11-06: The block evaluations before the change (65 in 26 hours, 69 flags) were all `caller=governed_prompt`, trust `instruction`, with no consultation, run or withheld content. 22 distinct regions repeated, labels `instruction_override` 46 and `data_exfiltration` 23, scores 0.41-0.70 with 52 under 0.45, just above the 0.4 floor. Likely false flags on authored templates; text not read, so not proven. `governedPrompt.injectionBlocking` is off per TASK-1131, so approval treats these as advisory; whether any approval was refused was not checked.
+- 2026-11-06: Findings, corrections and owner options recorded above. Floored passes now name their label (`below_flag_floor`). Live re-test with the judge lane at `ignore`: still Allowed. Nothing changed on the cluster by this lane.
