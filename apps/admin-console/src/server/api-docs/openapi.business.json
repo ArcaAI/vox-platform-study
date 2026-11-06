@@ -1056,6 +1056,19 @@
         ],
         "type": "object"
       },
+      "AdoptArchiveRequest": {
+        "properties": {
+          "objectKey": {
+            "description": "Key of the archive in the checkpoint bucket",
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "objectKey"
+        ],
+        "type": "object"
+      },
       "AdoptTenantBucketRequest": {
         "properties": {
           "description": {
@@ -5230,6 +5243,110 @@
         "required": [
           "action",
           "jobIds"
+        ],
+        "type": "object"
+      },
+      "BulkRunItemResponse": {
+        "properties": {
+          "checkpointId": {
+            "type": "string"
+          },
+          "failureReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "sizeBytes": {
+            "description": "Archive size in bytes, as a string",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "description": "Checkpoint status",
+            "type": "string"
+          },
+          "tenantId": {
+            "type": "string"
+          },
+          "tenantName": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenantId",
+          "tenantName",
+          "checkpointId",
+          "status",
+          "failureReason",
+          "sizeBytes"
+        ],
+        "type": "object"
+      },
+      "BulkRunResponse": {
+        "properties": {
+          "bulkRunId": {
+            "type": "string"
+          },
+          "includesMedia": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BulkRunItemResponse"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "description": "MANUAL for a run an admin started, SCHEDULED for the schedule",
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "RUNNING",
+              "COMPLETED",
+              "COMPLETED_WITH_FAILURES"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "bulkRunId",
+          "status",
+          "kind",
+          "includesMedia",
+          "startedAt",
+          "items"
+        ],
+        "type": "object"
+      },
+      "BulkRunStartedResponse": {
+        "properties": {
+          "bulkRunId": {
+            "description": "Id of the run",
+            "type": "string"
+          },
+          "failed": {
+            "description": "Tenants that could not join the run",
+            "type": "number"
+          },
+          "queued": {
+            "description": "Tenants queued for a checkpoint",
+            "type": "number"
+          },
+          "skipped": {
+            "description": "Tenants skipped because an export or restore was already running",
+            "type": "number"
+          }
+        },
+        "required": [
+          "bulkRunId",
+          "queued",
+          "skipped",
+          "failed"
         ],
         "type": "object"
       },
@@ -19392,6 +19509,30 @@
         ],
         "type": "object"
       },
+      "InitRecoveryUploadRequest": {
+        "properties": {
+          "filename": {
+            "description": "Name of the .hcp file being uploaded",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "sizeBytes": {
+            "description": "Size of the file in bytes",
+            "minimum": 1,
+            "type": "number"
+          },
+          "tenantId": {
+            "description": "The tenant the archive belongs to. It need not exist yet; verification refuses a mismatch.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenantId",
+          "filename",
+          "sizeBytes"
+        ],
+        "type": "object"
+      },
       "InlinePromptTestOverride": {
         "properties": {
           "content": {
@@ -29965,6 +30106,97 @@
         ],
         "type": "object"
       },
+      "RecoverTenantRequest": {
+        "properties": {
+          "confirmationName": {
+            "description": "The tenant's key, typed to confirm",
+            "type": "string"
+          },
+          "password": {
+            "description": "Caller's CURRENT password (step-up re-authentication; never logged)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RecoverableArchiveResponse": {
+        "properties": {
+          "checkpointId": {
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "From the unverified header",
+            "type": "string"
+          },
+          "includesMedia": {
+            "description": "From the unverified header",
+            "type": "boolean"
+          },
+          "objectKey": {
+            "description": "Key of the archive in the checkpoint bucket",
+            "type": "string"
+          },
+          "readable": {
+            "description": "False when the object has no readable header",
+            "type": "boolean"
+          },
+          "sizeBytes": {
+            "type": "number"
+          },
+          "tenantExists": {
+            "description": "False when the tenant must be recovered before a restore",
+            "type": "boolean"
+          },
+          "tenantId": {
+            "type": "string"
+          },
+          "tenantKey": {
+            "description": "From the unverified header",
+            "type": "string"
+          }
+        },
+        "required": [
+          "objectKey",
+          "sizeBytes",
+          "tenantId",
+          "checkpointId",
+          "readable",
+          "tenantExists"
+        ],
+        "type": "object"
+      },
+      "RecoveredTenantResponse": {
+        "properties": {
+          "checkpointId": {
+            "description": "The checkpoint to restore next",
+            "type": "string"
+          },
+          "notRestored": {
+            "description": "What no restore brings back",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tenantId": {
+            "type": "string"
+          },
+          "tenantKey": {
+            "type": "string"
+          },
+          "tenantName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenantId",
+          "tenantKey",
+          "tenantName",
+          "checkpointId",
+          "notRestored"
+        ],
+        "type": "object"
+      },
       "RedisHealthInfoResponse": {
         "properties": {
           "connectedClients": {
@@ -31068,7 +31300,7 @@
       "RestoreCheckpointRequest": {
         "properties": {
           "categories": {
-            "description": "What to restore. CLINICAL is restricted to platform administrators.",
+            "description": "What to restore. CLINICAL and LOGS (audit history only) are restricted to platform administrators.",
             "example": [
               "CONFIG_CONTENT"
             ],
@@ -31076,7 +31308,8 @@
               "enum": [
                 "CONFIG_CONTENT",
                 "USERS_ACCESS",
-                "CLINICAL"
+                "CLINICAL",
+                "LOGS"
               ],
               "type": "string"
             },
@@ -33680,6 +33913,19 @@
         ],
         "type": "object"
       },
+      "StartBulkRunRequest": {
+        "properties": {
+          "includesMedia": {
+            "description": "Capture media bytes (audio, documents) as well as database rows. This takes more time and storage.",
+            "example": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "includesMedia"
+        ],
+        "type": "object"
+      },
       "StartConsultationRequest": {
         "properties": {
           "sessionId": {
@@ -34888,7 +35134,8 @@
           "kind": {
             "enum": [
               "MANUAL",
-              "SAFETY"
+              "SAFETY",
+              "SCHEDULED"
             ],
             "type": "string"
           },
@@ -34965,7 +35212,8 @@
               "enum": [
                 "CONFIG_CONTENT",
                 "USERS_ACCESS",
-                "CLINICAL"
+                "CLINICAL",
+                "LOGS"
               ],
               "type": "string"
             },

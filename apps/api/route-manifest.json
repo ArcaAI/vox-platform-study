@@ -9932,6 +9932,153 @@
       "apiExcluded": false
     },
     {
+      "controller": "TenantCheckpointPlatformController",
+      "handler": "recoverTenant",
+      "method": "POST",
+      "path": "/api/v1/admin/tenant-checkpoints/{checkpointId}/recover-tenant",
+      "routePath": "/admin/tenant-checkpoints/:checkpointId/recover-tenant",
+      "svcScopes": [],
+      "forbidServiceAccount": true,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "Tenant"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "TenantCheckpointPlatformController",
+      "handler": "listArchives",
+      "method": "GET",
+      "path": "/api/v1/admin/tenant-checkpoints/archives",
+      "routePath": "/admin/tenant-checkpoints/archives",
+      "svcScopes": [],
+      "forbidServiceAccount": true,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "Tenant"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "TenantCheckpointPlatformController",
+      "handler": "adopt",
+      "method": "POST",
+      "path": "/api/v1/admin/tenant-checkpoints/archives/adopt",
+      "routePath": "/admin/tenant-checkpoints/archives/adopt",
+      "svcScopes": [],
+      "forbidServiceAccount": true,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "Tenant"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "TenantCheckpointPlatformController",
+      "handler": "initRecoveryUpload",
+      "method": "POST",
+      "path": "/api/v1/admin/tenant-checkpoints/recovery-uploads",
+      "routePath": "/admin/tenant-checkpoints/recovery-uploads",
+      "svcScopes": [],
+      "forbidServiceAccount": true,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "Tenant"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "TenantCheckpointPlatformController",
+      "handler": "listRuns",
+      "method": "GET",
+      "path": "/api/v1/admin/tenant-checkpoints/runs",
+      "routePath": "/admin/tenant-checkpoints/runs",
+      "svcScopes": [],
+      "forbidServiceAccount": true,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "Tenant"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "TenantCheckpointPlatformController",
+      "handler": "startRun",
+      "method": "POST",
+      "path": "/api/v1/admin/tenant-checkpoints/runs",
+      "routePath": "/admin/tenant-checkpoints/runs",
+      "svcScopes": [],
+      "forbidServiceAccount": true,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "Tenant"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "TenantCheckpointPlatformController",
+      "handler": "getRun",
+      "method": "GET",
+      "path": "/api/v1/admin/tenant-checkpoints/runs/{runId}",
+      "routePath": "/admin/tenant-checkpoints/runs/:runId",
+      "svcScopes": [],
+      "forbidServiceAccount": true,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "Tenant"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
       "controller": "TenantFrontendConfigAdminController",
       "handler": "get",
       "method": "GET",

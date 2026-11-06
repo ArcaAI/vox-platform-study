@@ -14,7 +14,7 @@ const TENANT = '1032a000-0000-4000-8000-000000001032';
 
 function make(roles: string[]) {
   const bulk = { start: vi.fn(async () => ({ bulkRunId: 'r1', queued: 1, skipped: 0, failed: 0 })), getRun: vi.fn(async () => ({})), listRuns: vi.fn(async () => []) };
-  const recovery = { listArchives: vi.fn(async () => []), adopt: vi.fn(async () => ({ id: 'c1' })), recoverTenant: vi.fn(async () => ({})) };
+  const recovery = { listArchives: vi.fn(async () => []), adopt: vi.fn(async () => ({ id: 'c1', label: 'x', kind: 'MANUAL', origin: 'UPLOADED', status: 'PENDING', sizeBytes: null, createdAt: new Date(), updatedAt: new Date() })), recoverTenant: vi.fn(async () => ({})) };
   const checkpoints = { initRecoveryUpload: vi.fn(async () => ({})) };
   const cls = { get: vi.fn((k: string) => (k === 'user' ? { id: ACTOR, tenantId: TENANT, roles } : undefined)) };
   return { controller: new TenantCheckpointPlatformController(bulk as never, recovery as never, checkpoints as never, cls as never), bulk, recovery, checkpoints };
