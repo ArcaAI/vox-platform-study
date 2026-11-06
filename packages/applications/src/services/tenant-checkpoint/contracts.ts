@@ -18,8 +18,18 @@ export { SYSTEM_TENANT_ID } from '../workflow-invariant-rule/system-tenant';
 
 // ---- categories & registry ------------------------------------------------------------------
 export type CheckpointCategory = 'CONFIG_CONTENT' | 'USERS_ACCESS' | 'CLINICAL' | 'LOGS' | 'EXCLUDED';
-export type RestorableCategory = 'CONFIG_CONTENT' | 'USERS_ACCESS' | 'CLINICAL';
+export type RestorableCategory = 'CONFIG_CONTENT' | 'USERS_ACCESS' | 'CLINICAL' | 'LOGS';
+/** Categories a restore reconciles. `LOGS` is not one: it only ever adds back audit history. */
 export const RESTORABLE_CATEGORIES: readonly RestorableCategory[] = ['CONFIG_CONTENT', 'USERS_ACCESS', 'CLINICAL'];
+/** What a restore request may name. */
+export const RESTORE_REQUEST_CATEGORIES: readonly RestorableCategory[] = [...RESTORABLE_CATEGORIES, 'LOGS'];
+/**
+ * The only `LOGS` models a restore writes (TASK-1162 OD-3). Billing, telemetry and guardrail verdicts
+ * share the category and stay capture-only: a restored verdict could outlive the policy behind it.
+ */
+export const AUDIT_RESTORABLE_MODELS: readonly string[] = ['AuditLog', 'HarnessAuditEvent'];
+/** A hash chain: mixing restored and live links would fork it. */
+export const AUDIT_CHAIN_MODELS: readonly string[] = ['HarnessAuditEvent'];
 
 export type CheckpointPolicy = 'RECONCILE' | 'INSERT_ONLY' | 'RETIRE_ONLY' | 'CAPTURE_ONLY' | 'EXCLUDED';
 

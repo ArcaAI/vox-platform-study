@@ -196,6 +196,87 @@ describe.skipIf(!enabled)('tenant checkpoint restore after a wipe (integration)'
     expect(res.warnings).toContainEqual(expect.objectContaining({ code: 'SECRET_REQUIRES_REENTRY' }));
   });
 
+  describe('audit history (OD-3)', () => {
+    const CHAIN = [{ prevHash: '0', hash: 't1162-h1' }, { prevHash: 't1162-h1', hash: 't1162-h2' }];
+    const addChain = async (t: string) => {
+      for (const link of CHAIN) {
+        await run(`INSERT INTO core."HarnessAuditEvent" (id, "tenantId", action, "modelName", "modelVersion", "sensorScores", citations, "prevHash", hash) VALUES ($1, $2, 'GENERATE', 'm', '1', '{}', '[]', $3, $4)`, [randomUUID(), t, link.prevHash, `${link.hash}-${t.slice(0, 5)}`]);
+      }
+    };
+    const chainOf = async (t: string) => (await run(`SELECT hash FROM core."HarnessAuditEvent" WHERE "tenantId" = $1 ORDER BY "createdAt", id`, [t])).rows.map((r) => r.hash);
+    const withLogs = async (cp: Awaited<ReturnType<typeof checkpointOf>>) => {
+      const client = await pool.connect();
+      try {
+        return await reconciler.reconcile(client, { tenantId: WIPED, categories: ['CONFIG_CONTENT', 'USERS_ACCESS', 'CLINICAL', 'LOGS'], reader: await cp.open(), actorId: ACTOR, restoreId: randomUUID(), platformAdmin: true });
+      } finally {
+        client.release();
+      }
+    };
+
+    it('AC-16: audit rows come back unchanged, and rows written since are kept', async () => {
+      const cp = await checkpointOf(c, WIPED);
+      const row = await rowOf('AuditLog', s.audit);
+      await wipe([WIPED]);
+      const later = randomUUID();
+      await run(`INSERT INTO core."AuditLog" (id, "tenantId", "resourceType", action, data, "previousData", "updatedAt") VALUES ($1, $2, 'Department', 'UPDATE', '{}', '{}', now())`, [later, WIPED]);
+
+      const res = await withLogs(cp);
+
+      expect(await rowOf('AuditLog', s.audit)).toEqual(row);
+      expect(await count('AuditLog', later)).toBe(1);
+      expect(res.counts).toContainEqual({ model: 'AuditLog', inserted: 1, updated: 0, retired: 0 });
+    });
+
+    it('AC-16: a second restore changes nothing', async () => {
+      const cp = await checkpointOf(c, WIPED);
+      const again = await checkpointOf(c, WIPED);
+      await wipe([WIPED]);
+      await withLogs(cp);
+      const row = await rowOf('AuditLog', s.audit);
+
+      await withLogs(again);
+
+      expect(await rowOf('AuditLog', s.audit)).toEqual(row);
+    });
+
+    it('AC-16: the hash chain returns whole into a tenant that has none', async () => {
+      await addChain(WIPED);
+      const chain = await chainOf(WIPED);
+      const cp = await checkpointOf(c, WIPED);
+      await wipe([WIPED]);
+
+      await withLogs(cp);
+
+      expect(await chainOf(WIPED)).toEqual(chain);
+    });
+
+    it('AC-16: a live chain is never mixed with a restored one', async () => {
+      await addChain(WIPED);
+      const cp = await checkpointOf(c, WIPED);
+      await wipe([WIPED]);
+      await addChain(NEIGHBOUR);
+      await run(`INSERT INTO core."HarnessAuditEvent" (id, "tenantId", action, "modelName", "modelVersion", "sensorScores", citations, "prevHash", hash) VALUES ($1, $2, 'GENERATE', 'm', '1', '{}', '[]', '0', 't1162-new')`, [randomUUID(), WIPED]);
+
+      const res = await withLogs(cp);
+
+      expect(await chainOf(WIPED)).toEqual(['t1162-new']);
+      expect(res.warnings).toContainEqual(expect.objectContaining({ code: 'AUDIT_CHAIN_HELD' }));
+    });
+
+    it('never restores billing, telemetry or guardrail verdicts, which share the LOGS category', async () => {
+      const hourly = randomUUID();
+      await run(`INSERT INTO core."AiActivityRun" (id, "tenantId", "updatedAt") VALUES ($1, $2, now())`, [hourly, WIPED]).catch(() => undefined);
+      const cp = await checkpointOf(c, WIPED);
+      await wipe([WIPED]);
+
+      const res = await withLogs(cp);
+
+      expect(res.counts.map((x) => x.model)).not.toContain('AiActivityRun');
+      expect(res.counts.map((x) => x.model)).not.toContain('BillingInvoice');
+      expect(await count('AiActivityRun', hourly)).toBe(0);
+    });
+  });
+
   it('loses clinical media when a fresh bucket holds the slug, which is why recovery must not provision new buckets', async () => {
     const cp = await checkpointOf(c, WIPED);
     await wipe([WIPED]);

@@ -10,6 +10,7 @@ export {
   CHECKPOINT_UPLOAD_PART_BYTES,
   TENANT_LOCK_CHANNEL,
   RESTORABLE_CATEGORIES,
+  RESTORE_REQUEST_CATEGORIES,
   ICheckpointSealing,
   ICheckpointStore,
   ITenantLockService,

@@ -1,21 +1,21 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ArrayMinSize, ArrayUnique, IsArray, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
-import { RESTORABLE_CATEGORIES, type RestorableCategory } from '../contracts';
+import { RESTORE_REQUEST_CATEGORIES, type RestorableCategory } from '../contracts';
 
 export const RESTORE_REASON_MIN = 10;
 export const RESTORE_REASON_MAX = 1000;
 
 export class RestoreCheckpointRequest {
   @ApiProperty({
-    description: 'What to restore. CLINICAL is restricted to platform administrators.',
-    enum: RESTORABLE_CATEGORIES,
+    description: 'What to restore. CLINICAL and LOGS (audit history only) are restricted to platform administrators.',
+    enum: RESTORE_REQUEST_CATEGORIES,
     isArray: true,
     example: ['CONFIG_CONTENT'],
   })
   @IsArray()
   @ArrayMinSize(1)
   @ArrayUnique()
-  @IsIn([...RESTORABLE_CATEGORIES], { each: true })
+  @IsIn([...RESTORE_REQUEST_CATEGORIES], { each: true })
   categories!: RestorableCategory[];
 
   // Optional at the DTO layer since TASK-1057: whether it is required (and its minimum length) is the
