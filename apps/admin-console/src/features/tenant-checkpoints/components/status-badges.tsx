@@ -1,5 +1,5 @@
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
-import type { CheckpointStatus, RestoreStatus, TenantCheckpoint } from '../api/types';
+import { CHECKPOINT_KIND_LABELS, type CheckpointKind, type CheckpointStatus, type RestoreStatus, type TenantCheckpoint } from '../api/types';
 
 const CHECKPOINT_LABELS: Record<CheckpointStatus, string> = {
   PENDING: 'Pending',
@@ -47,4 +47,9 @@ export function RestoreStatusBadge({ status }: { status: RestoreStatus }) {
   if (status === 'COMPLETED') return <Badge>{RESTORE_LABELS[status]}</Badge>;
   if (status === 'FAILED') return <Badge variant="destructive">{RESTORE_LABELS[status]}</Badge>;
   return <Badge variant="secondary">{RESTORE_LABELS[status]}</Badge>;
+}
+
+/** "Manual", "Safety" or "Scheduled" — the one place a checkpoint kind is labelled. */
+export function CheckpointKindBadge({ kind }: { kind: CheckpointKind }) {
+  return <Badge variant={kind === 'MANUAL' ? 'outline' : 'secondary'}>{CHECKPOINT_KIND_LABELS[kind]}</Badge>;
 }

@@ -107,6 +107,13 @@ describe('CheckpointsScreen', () => {
     expect(screen.getByText('export 3/12 tables')).toBeDefined();
   });
 
+  it('labels a scheduled checkpoint "Scheduled"', async () => {
+    stubFetch({ checkpoints: [checkpoint({ id: 'cp-3', label: 'Weekly', kind: 'SCHEDULED' })] });
+    renderWithProviders(<CheckpointsScreen />);
+    expect(await screen.findByText('Weekly')).toBeDefined();
+    expect(screen.getByText('Scheduled')).toBeDefined();
+  });
+
   it('shows the persistent read-only banner when the gateway answers 423', async () => {
     stubFetch({ listStatus: 423 });
     renderWithProviders(<CheckpointsScreen />);
