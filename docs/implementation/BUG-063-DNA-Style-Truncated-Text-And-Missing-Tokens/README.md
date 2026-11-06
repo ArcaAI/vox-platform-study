@@ -307,7 +307,12 @@ Findings:
 
 Seed change: `DNA_ANALYSIS_CONTENT_V3` carries the reworded rule. P-1 and P-3 are out, and `25-agents.ts` is back to its earlier text. Test `seed/__tests__/bug-063-style-prompts.test.ts`. RED: `Tests 2 failed | 1 passed (3)`. GREEN: `Tests 3 passed (3)`, run with a scratch Vitest alias for `@arcaai/types`. Existing suites that import these constants were not run (lane rule); gate ③ covers them.
 
-Cluster step, not made, needs owner approval: update the Global analyst from `DNA_ANALYSIS_CONTENT_V3`, then `POST admin/agents/promote-to-system`. Nothing is needed on the finalizer.
+**OD-17 (owner, in chat, 2026-11-06):** promote the reworded analyst prompt on dev once this branch is merged. Not done yet. Steps, after `33841ede7` is on `dev-2.3`:
+1. In Global, create a new `dna-writing-style-analyst` version with `instruction.systemPrompt` set to `DNA_ANALYSIS_CONTENT_V3`, and publish it. Promotion refuses a version that is not PUBLISHED.
+2. `POST admin/agents/promote-to-system`, as a platform admin in an elevated tenant-less context. It adds a new SYSTEM version; the old one stays as history.
+3. Read `GET admin/agents/dna-writing-style-analyst/export` and confirm the prompt holds the new rule. The analyst is read at runtime, so no tenant sync is needed.
+
+Nothing is needed on the finalizer.
 
 ## Rollout notes (OD-8 step 4; nothing here has been run, each cluster step needs owner approval)
 1. Normaliser and measurement reach dev through the normal pipeline promote. Neither needs a migration.
@@ -318,6 +323,7 @@ Cluster step, not made, needs owner approval: update the Global analyst from `DN
 6. Acceptance: regenerate V1/V2/V3 with synthetic notes, confirm V2 = `low` and both lab lines, then confirm V1 and V3 with the reporter (OD-6).
 
 ## Change History
+- 2026-11-06: owner approved promoting the analyst prompt after the merge (OD-17); waiting on the merge.
 - 2026-11-06: prompt comparison run on dev with owner approval. P-1 and P-3 rejected on the evidence and removed from the seed; the analyst headings rule reworded without an example.
 - 2026-11-06: owner asked to draft the suggestions; P-1 and P-3 edited in the seed with tests. No cluster row changed, and no model called.
 - 2026-11-06: branch merged to `dev-2.3` as `a105a1a5c`. Owner direction to prefer the prompt and harness layers recorded; suggestions P-1 to P-3 proposed, none applied.
