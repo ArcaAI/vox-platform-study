@@ -22,6 +22,11 @@ describe('tenant checkpoint descriptors', () => {
       maxRetained: 10,
       maxUploadSizeGb: 50,
       maxLockMinutes: 60,
+      scheduleEnabled: true,
+      scheduleIntervalDays: 7,
+      scheduleHourUtc: 1,
+      scheduleIncludesMedia: true,
+      scheduleIncludeTenant: true,
     });
   });
 

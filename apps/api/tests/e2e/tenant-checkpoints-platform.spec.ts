@@ -16,7 +16,12 @@ const ROUTES: { name: string; method: 'get' | 'post'; path: string; data?: unkno
   { name: 'get a run', method: 'get', path: `${BASE}/runs/01900000-0000-7000-8000-00000000c0de` },
   { name: 'list archives', method: 'get', path: `${BASE}/archives` },
   { name: 'adopt', method: 'post', path: `${BASE}/archives/adopt`, data: { objectKey: 'x' } },
-  { name: 'recovery upload', method: 'post', path: `${BASE}/recovery-uploads`, data: { tenantId: '01900000-0000-7000-8000-00000000c0de', filename: 'a.hcp', sizeBytes: 1 } },
+  {
+    name: 'recovery upload',
+    method: 'post',
+    path: `${BASE}/recovery-uploads`,
+    data: { tenantId: '01900000-0000-7000-8000-00000000c0de', filename: 'a.hcp', sizeBytes: 1 },
+  },
   { name: 'recover a tenant', method: 'post', path: `${BASE}/01900000-0000-7000-8000-00000000c0de/recover-tenant`, data: {} },
 ];
 
