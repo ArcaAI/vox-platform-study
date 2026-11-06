@@ -24,6 +24,7 @@ import type {
   GuardrailPolicyKeysResponse,
   GuardrailPolicyLaneResetResponse,
   GuardrailPolicyRevisionsResponse,
+  GuardrailPostureResponse,
   UpdateGuardrailJudgeLanesRequest,
   UpdateGuardrailJudgeMetaRequest,
   UpdateGuardrailPolicyKeyRequest,
@@ -37,7 +38,7 @@ import type {
  * names the scope in that error's message.
  *
  * Backed by controllers GuardrailMetricsController, GuardrailPolicyController
- * (17 routes). Several controllers sharing one scope share one
+ * (18 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -241,6 +242,23 @@ export class AdminGuardrailResource extends AdminResource {
     return this.request<GuardrailPerformanceResponse>({
       method: 'GET',
       path: 'admin/guardrail/metrics/performance',
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Guardrail posture
+   *
+   * Each check's state in force for the chosen tenant, or the platform default (SYSTEM) without one, and whether it is inherited, overridden or the catalogue default, beside a platform summary: tenants, tenants with overrides, and how many tenants have each check off. An unknown tenant reads as a tenant with no row. Policy configuration only: no content is read.
+   *
+   * `GET /api/v1/admin/guardrail/metrics/posture` — `GuardrailMetricsController.posture`.
+   */
+  posture(options: AdminRequestOptions & { query?: { tenantId?: string } } = {}): Promise<GuardrailPostureResponse> {
+    return this.request<GuardrailPostureResponse>({
+      method: 'GET',
+      path: 'admin/guardrail/metrics/posture',
+      query: options.query,
       signal: options.signal,
       timeoutMs: options.timeoutMs,
     });

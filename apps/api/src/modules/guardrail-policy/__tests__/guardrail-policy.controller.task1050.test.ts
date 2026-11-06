@@ -46,6 +46,7 @@ const METRICS_ROUTES: Array<[string, string]> = [
   ['performance', 'performance'],
   ['health', 'health'],
   ['evaluations', 'evaluations'],
+  ['posture', 'posture'],
 ];
 
 describe('GuardrailPolicyController — the declarative layer', () => {
@@ -149,7 +150,7 @@ describe('every route refuses a non-platform-admin with 403, through the REAL se
     { emit: vi.fn() },
     tenantAdminCls,
   );
-  const monitoringService = new (GuardrailMonitoringService as any)(untouched, untouched, untouched, { emit: vi.fn() }, tenantAdminCls);
+  const monitoringService = new (GuardrailMonitoringService as any)(untouched, untouched, untouched, untouched, untouched, { emit: vi.fn() }, tenantAdminCls);
   const policy = new GuardrailPolicyController(policyService);
   const metrics = new GuardrailMetricsController(monitoringService);
 
@@ -171,6 +172,7 @@ describe('every route refuses a non-platform-admin with 403, through the REAL se
     ['GET metrics/performance', () => metrics.performance()],
     ['GET metrics/health', () => metrics.health()],
     ['GET metrics/evaluations', () => metrics.evaluations({})],
+    ['GET metrics/posture', () => metrics.posture({})],
   ])('%s → 403', async (_route, call) => {
     await expect(call()).rejects.toBeInstanceOf(ForbiddenException);
   });

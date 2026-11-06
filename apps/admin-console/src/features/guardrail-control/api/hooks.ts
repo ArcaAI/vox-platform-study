@@ -10,6 +10,8 @@ import {
   getGuardrailJudgeMeta,
   getGuardrailModelSummary,
   getGuardrailPerformance,
+  getGuardrailPosture,
+  listGuardrailTenantOptions,
   listGuardrailEvaluations,
   listGuardrailPolicyKeys,
   listGuardrailPolicyRevisions,
@@ -189,6 +191,14 @@ export function useGuardrailPerformance() {
 
 export function useGuardrailHealth() {
   return useQuery({ queryKey: guardrailControlKeys.health(), queryFn: getGuardrailHealth, refetchInterval: 30_000 });
+}
+
+export function useGuardrailPosture(tenantId: string, asOf: string) {
+  return useQuery({ queryKey: guardrailControlKeys.posture(tenantId, asOf), queryFn: () => getGuardrailPosture(tenantId) });
+}
+
+export function useGuardrailTenantOptions() {
+  return useQuery({ queryKey: guardrailControlKeys.tenantOptions(), queryFn: listGuardrailTenantOptions, staleTime: 5 * 60 * 1000 });
 }
 
 export function useGuardrailEvaluations(query: GuardrailEvaluationQuery) {

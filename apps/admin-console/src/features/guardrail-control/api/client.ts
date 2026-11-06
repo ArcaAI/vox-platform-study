@@ -24,7 +24,9 @@ import type {
   GuardrailPolicyKeys,
   GuardrailPolicyKeyWriteResult,
   GuardrailPolicyRevisions,
+  GuardrailPosture,
   GuardrailStoredPolicy,
+  GuardrailTenantOption,
 } from './types';
 
 const AVAILABILITY = 'admin/guardrail/availability';
@@ -162,6 +164,16 @@ export function getGuardrailPerformance(): Promise<GuardrailPerformance> {
 
 export function getGuardrailHealth(): Promise<GuardrailHealth> {
   return getJson(`${METRICS}/health`);
+}
+
+export function getGuardrailPosture(tenantId: string): Promise<GuardrailPosture> {
+  return getJson(`${METRICS}/posture`, { tenantId: tenantId || undefined });
+}
+
+/** The console's tenant list read. Beyond this page a tenant shows by its short id and is not in the picker. */
+export async function listGuardrailTenantOptions(): Promise<GuardrailTenantOption[]> {
+  const page = await getJson<{ data: GuardrailTenantOption[] }>('admin/tenants', { limit: 200, sort: 'name:asc' });
+  return (page.data ?? []).map(({ id, name, key }) => ({ id, name, key }));
 }
 
 export function listGuardrailEvaluations(query: GuardrailEvaluationQuery): Promise<GuardrailEvaluationPage> {

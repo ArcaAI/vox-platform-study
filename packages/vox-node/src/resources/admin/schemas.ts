@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 700 component schemas the generated surface transitively
+ * Only the 706 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -4335,6 +4335,57 @@ export interface GuardrailPolicyRevisionsResponse {
   modelId: string | null;
   /** Newest first. */
   revisions: GuardrailPolicyRevisionResponse[];
+}
+
+export interface GuardrailPostureCheck {
+  /** `ignore` | `warn` | `block`. */
+  action: string;
+  checkId: string;
+  /** What a flag on an inbound data region does; `null` where the check screens none. */
+  dataRegionAction: string | null;
+  directions: Array<'inbound' | 'outbound'>;
+  enabled: boolean;
+  label: string;
+  locked: boolean;
+  /** `override`: the viewed tier states it (on the platform default, SYSTEM over the catalogue). `inherited`: it follows SYSTEM. `catalogue`: no tier states it. */
+  source: 'inherited' | 'override' | 'catalogue';
+}
+
+export interface GuardrailPostureCheckOff {
+  checkId: string;
+  label: string;
+  /** Customer tenants this check is off for, tenants inheriting it included. */
+  tenantsOff: number;
+}
+
+export interface GuardrailPostureDirectionState {
+  /** False: monitor only, so this direction is screened and recorded but not acted on. */
+  enabled: boolean;
+}
+
+export interface GuardrailPostureDirections {
+  inbound: GuardrailPostureDirectionState;
+  outbound: GuardrailPostureDirectionState;
+}
+
+export interface GuardrailPostureResponse {
+  at: string;
+  /** The chosen tenant's checks in force, or the platform default. */
+  checks: GuardrailPostureCheck[];
+  /** The chosen tenant's directions in force, or the platform default. */
+  directions: GuardrailPostureDirections;
+  /** Platform-wide, whichever tenant is chosen. */
+  summary: GuardrailPostureSummary;
+  tenantId: string | null;
+}
+
+export interface GuardrailPostureSummary {
+  /** Checks off for at least one tenant, in catalogue order. */
+  checksOff: GuardrailPostureCheckOff[];
+  /** Customer tenants that are not deleted. SYSTEM is a tier and does not count. */
+  tenants: number;
+  /** Customer tenants whose policy row states at least one check or direction. */
+  tenantsWithOverrides: number;
 }
 
 export interface GuardrailWithheldContentResponse {

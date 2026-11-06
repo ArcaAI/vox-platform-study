@@ -5,10 +5,15 @@
 
 import type { GuardrailJudgePromptParts } from '@arcaai/types';
 import { GatewayError } from '@/shared/api';
+import { formatNumber } from '@/shared/format';
 import type {
   GuardrailAction,
+  GuardrailActivity,
   GuardrailDirection,
   GuardrailEffectivePolicy,
+  GuardrailMetricsBoundedWindow,
+  GuardrailPostureCheck,
+  GuardrailPostureDirections,
   GuardrailStatedCheck,
   GuardrailStoredPolicy,
   ModelNotResidentDetails,
@@ -217,4 +222,104 @@ export function withoutCheck(stored: GuardrailStoredPolicy, checkId: string): Gu
 
 export function sameDraft(a: PolicyDraft, b: PolicyDraft): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+// ── Monitoring overview ──────────────────────────────────────────────────────
+
+/** The one wording for a check that is switched off. Reused by TASK-1161. */
+export const GUARDRAIL_CHECK_OFF_LABEL = 'Off, not protecting';
+
+/** The one wording for a switched-on check whose every direction is monitor only. */
+export const GUARDRAIL_CHECK_MONITOR_ONLY_LABEL = 'Monitor only: recorded, not acted on';
+
+export type GuardrailPostureCheckState = 'on' | 'off' | 'monitor';
+
+/** A disabled check is off whatever its directions; a check with any direction still acting is on. */
+export function postureCheckState(check: Pick<GuardrailPostureCheck, 'enabled' | 'directions'>, directions: GuardrailPostureDirections): GuardrailPostureCheckState {
+  if (!check.enabled) return 'off';
+  return check.directions.every((direction) => !directions[direction].enabled) ? 'monitor' : 'on';
+}
+
+export function monitorOnlyDirections(directions: GuardrailPostureDirections): GuardrailDirection[] {
+  return DIRECTIONS.filter((direction) => !directions[direction].enabled);
+}
+
+/** The authored-prompt screen. `warn` here reads as `allow` on its contract, so it raises no advisory at approval. */
+export const GOVERNED_PROMPT_CALLER = 'governed_prompt';
+
+/** The equal window that ends where `window` starts. */
+export function previousWindow(window: GuardrailMetricsBoundedWindow): GuardrailMetricsBoundedWindow {
+  const from = Date.parse(window.from);
+  return { ...window, from: new Date(from - (Date.parse(window.to) - from)).toISOString(), to: window.from };
+}
+
+export function tenantLabel(tenantId: string, names: ReadonlyMap<string, string>): string {
+  return names.get(tenantId) ?? tenantId.slice(0, 8);
+}
+
+type TenantCounts = GuardrailActivity['perTenant'][number];
+type CheckCount = GuardrailActivity['checks'][number];
+
+export interface TenantActivityRow extends TenantCounts {
+  flagRate: number | null;
+  /** Against the previous window: counts, and the flag rate in points. `null` without a previous window. */
+  change: { evaluations: number; warn: number; block: number; unverified: number; flagRate: number | null } | null;
+}
+
+export type CheckActivityRow = CheckCount & { change: number | null };
+
+const flagRateOf = (row: TenantCounts) => (row.evaluations === 0 ? null : (row.warn + row.block) / row.evaluations);
+
+/** The change between two ratios, in percentage points to one decimal. */
+export function rateChange(current: number, previous: number): number {
+  return Number(((current - previous) * 100).toFixed(1));
+}
+
+/** Every tenant of either window, most blocks first. A tenant that went quiet stays, at zero, so the drop shows. */
+export function tenantActivityRows(current: readonly TenantCounts[], previous?: readonly TenantCounts[]): TenantActivityRow[] {
+  const zero = (tenantId: string): TenantCounts => ({ tenantId, evaluations: 0, warn: 0, block: 0, unverified: 0 });
+  const now = new Map(current.map((row) => [row.tenantId, row]));
+  const before = new Map(previous?.map((row) => [row.tenantId, row]));
+  return [...new Set([...now.keys(), ...before.keys()])]
+    .map((tenantId) => {
+      const row = now.get(tenantId) ?? zero(tenantId);
+      const past = before.get(tenantId) ?? zero(tenantId);
+      const flagRate = flagRateOf(row);
+      const pastRate = flagRateOf(past);
+      return {
+        ...row,
+        flagRate,
+        change: previous
+          ? {
+              evaluations: row.evaluations - past.evaluations,
+              warn: row.warn - past.warn,
+              block: row.block - past.block,
+              unverified: row.unverified - past.unverified,
+              flagRate: flagRate === null || pastRate === null ? null : rateChange(flagRate, pastRate),
+            }
+          : null,
+      };
+    })
+    .sort((a, b) => b.block - a.block || b.evaluations - a.evaluations || a.tenantId.localeCompare(b.tenantId));
+}
+
+/** Rows are one check × direction × verdict × action. A row that fell to zero stays, so the drop shows. */
+export function checkActivityRows(current: readonly CheckCount[], previous?: readonly CheckCount[]): CheckActivityRow[] {
+  const keyOf = (row: CheckCount) => [row.checkId, row.direction, row.verdict, row.actionTaken].join('|');
+  const before = new Map(previous?.map((row) => [keyOf(row), row]));
+  const keys = new Set(current.map(keyOf));
+  return [
+    ...current.map((row) => ({ ...row, change: previous ? row.count - (before.get(keyOf(row))?.count ?? 0) : null })),
+    ...(previous ?? []).filter((row) => !keys.has(keyOf(row))).map((row) => ({ ...row, count: 0, change: -row.count })),
+  ];
+}
+
+const signOf = (value: number) => (value > 0 ? '+' : value < 0 ? '\u2212' : '');
+
+export function formatChange(value: number): string {
+  return `${signOf(value)}${formatNumber(Math.abs(value))}`;
+}
+
+export function formatRateChange(points: number): string {
+  return `${signOf(points)}${Math.abs(points).toFixed(1)} pts`;
 }

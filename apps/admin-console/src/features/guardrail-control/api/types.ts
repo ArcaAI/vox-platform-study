@@ -253,6 +253,9 @@ export interface GuardrailMetricsWindow {
   tenantId?: string;
 }
 
+/** A window with both ends fixed, as the Monitoring tab always asks for one. */
+export type GuardrailMetricsBoundedWindow = GuardrailMetricsWindow & { from: string; to: string };
+
 export interface GuardrailActivity {
   from: string;
   to: string;
@@ -295,6 +298,38 @@ export interface GuardrailHealth {
   undeterminedRate: number | null;
   lastEvaluationAt: string | null;
   secondsSinceLastEvaluation: number | null;
+}
+
+export type GuardrailPostureSource = 'inherited' | 'override' | 'catalogue';
+
+export type GuardrailPostureDirections = Record<GuardrailDirection, { enabled: boolean }>;
+
+export interface GuardrailPostureCheck {
+  checkId: string;
+  label: string;
+  directions: GuardrailDirection[];
+  enabled: boolean;
+  action: string;
+  dataRegionAction: string | null;
+  locked: boolean;
+  source: GuardrailPostureSource;
+}
+
+export interface GuardrailPosture {
+  at: string;
+  tenantId: string | null;
+  /** Platform-wide, whichever tenant is chosen. */
+  summary: { tenants: number; tenantsWithOverrides: number; checksOff: { checkId: string; label: string; tenantsOff: number }[] };
+  /** A direction off is monitor only: screened and recorded, not acted on. */
+  directions: GuardrailPostureDirections;
+  checks: GuardrailPostureCheck[];
+}
+
+/** A row of `GET admin/tenants`, for naming tenants and choosing one. */
+export interface GuardrailTenantOption {
+  id: string;
+  name: string;
+  key: string;
 }
 
 export interface GuardrailEvaluationQuery extends GuardrailMetricsWindow {

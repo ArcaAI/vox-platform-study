@@ -47,7 +47,7 @@ function makeService(opts: { roles?: string[]; clsTenantId?: string | null; prom
   };
   const roles = opts.roles ?? ['SUPER_ADMIN'];
   const cls = { get: vi.fn((k: string) => (k === 'user' ? { id: 'admin-1', roles } : k === 'tenantId' ? (opts.clsTenantId ?? null) : undefined)) };
-  const service = new GuardrailMonitoringService(evaluations as any, routing as any, prometheus as any, { emit: vi.fn() } as any, cls as any, residency as any);
+  const service = new GuardrailMonitoringService(evaluations as any, {} as any, {} as any, routing as any, prometheus as any, { emit: vi.fn() } as any, cls as any, residency as any);
   service.now = () => NOW;
   return { service, evaluations, prometheus, routing };
 }
