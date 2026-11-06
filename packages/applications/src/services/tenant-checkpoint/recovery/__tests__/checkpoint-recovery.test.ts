@@ -234,7 +234,7 @@ describe('CheckpointRecoveryService.recoverTenant', () => {
     expect(inserts(s)).toHaveLength(1);
     expect(JSON.parse(inserts(s)[0].params[0] as string)).toMatchObject({ id: TENANT_A, key: 'ACME', name: 'Acme Hospital' });
     expect(result).toMatchObject({ tenantId: TENANT_A, tenantKey: 'ACME', tenantName: 'Acme Hospital' });
-    expect(result.notRestored).toEqual(expect.arrayContaining(['TenantEntitlement']));
+    expect(result.notRestored).toEqual(expect.arrayContaining(['Tenant entitlements']));
   });
 
   it('AC-15: does not provision fresh buckets, which would hold the slugs the checkpoint needs', async () => {

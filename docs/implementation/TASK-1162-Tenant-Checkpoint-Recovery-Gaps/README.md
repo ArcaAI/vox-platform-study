@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress |
+| Status | Review (merged to `dev-2.3` and deployment `main`, committed locally, not pushed or deployed) |
 | Type | feature |
 | Tier | Major. Risk flags: tenancy and authz, PHI, DB schema, public API, config tier, infra docs |
 | Base branch | `dev-2.3` |
@@ -253,8 +253,43 @@ console and the deployment repo could run in parallel once the API contract is f
 
 ## Implementation Summary
 
-In progress on `agent/task-1162-checkpoint-recovery`; nothing merged yet. Gate evidence goes here
-after the merge.
+A platform admin can checkpoint every tenant, a weekly schedule does so with media, and a wipe is
+recoverable per tenant: adopt the stranded archives, recover a missing tenant, restore. Audit history
+is restorable. `hope-reset` refuses to run without recent checkpoints.
+
+| Layer | Change |
+|---|---|
+| Database | Migration `20261106100000_task_1162_checkpoint_recovery`: kind `SCHEDULED`, category `LOGS`, `TenantCheckpoint.bulkRunId`. Expand only |
+| Domain | `TenantCheckpointRepository` cross-tenant reads, `TenantRepository.findActiveTenants`, factory passes `id` and `metaData` |
+| Services | `bulk/` (run, scheduler), `recovery/` (list, adopt, recover), retention pools, audit restore, media from archive buckets, 5 settings |
+| API | `TenantCheckpointPlatformController`, 7 routes under `admin/tenant-checkpoints`, platform admin and human session only; 5 artifacts regenerated |
+| Console | New `/tenant-checkpoints` screen; `Scheduled` label; Audit history in the restore dialog |
+| Deployment repo | `hope-reset` guard, runbook section 6b |
+
+Settings: `tenantCheckpoint.schedule.enabled`, `.intervalDays` (7), `.hourUtc` (1), `.includesMedia`,
+`.includeTenant`. Defaults apply with no database row, so a deploy needs no data migration.
+
+### Gate evidence
+
+| Gate | Result |
+|---|---|
+| Stage 3 turbo, build lint typecheck test, changed packages and dependents | 33 of 36 first run; see below |
+| After fixes: build lint typecheck for domains, applications, api, admin-console | `Tasks: 26 successful, 26 total` |
+| Checkpoint and settings tests | applications 1062 passed; api 63 passed; console 117 passed |
+| Restore integration, real Postgres | 38 passed; wipe suite also passed on a migrated, seeded database with triggers |
+| E2E: tenant checkpoints and route authz matrix | 56 passed |
+| `gen:check`, `api:openapi:check`, `api:portal:check`, `gen:admin:check` | no drift |
+| Migration | drift diff empty; compat OK, one warning: the index is not built concurrently, on a small table |
+| `hope-reset` guard, 6 paths on real Postgres | refuse, override, wrong-namespace override, protected, stale, empty database all correct |
+| axe, WCAG 2.2 AA: page and run dialog in light and dark; recover and result dialogs in light | 0 violations |
+
+First stage 3 run: 5 failures were this ticket's (descriptor defaults test, 4 Prettier errors), all
+fixed. The other 23 did not reproduce: 2 applications and 21 console test failures pass when rerun
+alone. `settings-registry-screen` was also run on the pre-merge commit and passes there too. They
+look like load flakes from a 23-minute parallel run. `@arcaai/ui` is excluded by owner directive.
+
+Not run: `pnpm test:integration` root suite, which truncates tables; recover and result dialogs in
+dark; the full console suite after the final console fix (feature and navigation tests were rerun).
 
 ### Live drill, 2026-11-06
 
@@ -275,7 +310,11 @@ replay migrations, reseed.
 | Media: bucket deleted, tenant removed, recover, restore | `COMPLETED`, no warnings; bucket re-created, original bytes read back |
 
 Not proved live: PHI decrypting after a restore (ciphertext returns byte-identical, and Vault is
-unchanged), and any of this on the k8s cluster.
+unchanged), a run started from the console button (the dialog opened; runs were started through the
+API), the recovery upload through the console, and any of this on the k8s cluster.
+
+Before the first scheduled run: bucket capacity is unmeasured, and OD-2 and OD-7 mean the first
+all-tenants run with media starts unattended at the next 01:00 UTC after deploy.
 
 ### Findings while building
 
@@ -285,6 +324,13 @@ unchanged), and any of this on the k8s cluster.
 - The reconciler overwrote `result.counts` after audit rows were counted. Fixed, seen RED first.
 - The console first kept adopted archives in screen state, so a reload lost the way to Recover tenant.
   `archives` now reports each archive's status from the server until nothing is left to do.
+- Recovering removed the archive from the list, which unmounted the row and the dialog inside it, so
+  the "what is not restored" result vanished. Only the browser showed this. The dialog now sits above
+  the rows.
+- `hope-reset` keeps Redis, so a finished job outlives its row, and an adoption job id reused after a
+  second wipe was silently ignored by BullMQ, leaving the archive stuck on Verifying. Job ids are now
+  unique per attempt, re-adopting re-queues, and the scheduler rescues adoptions PENDING for 10
+  minutes. The real stuck row recovered on its own at the next tick.
 - `hope-app` already has decrypt on `hope-checkpoint`, and `hope-platform-rw` already lists and reads
   the bucket, so the gateway needs no new policy.
 
@@ -300,3 +346,4 @@ test was seen RED first.
 |---|---|
 | 2026-11-06 | Ticket drafted from a review of backup and restore after deployment. Live cluster state was not checked because Rancher credentials were rejected. |
 | 2026-11-06 | Owner approved with OD-2 and OD-7. AC-1 and AC-16 rewritten from what the code and drills showed. |
+| 2026-11-06 | Merged, gates run, status Review. |
