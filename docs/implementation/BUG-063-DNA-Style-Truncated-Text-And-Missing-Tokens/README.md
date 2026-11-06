@@ -314,6 +314,41 @@ Seed change: `DNA_ANALYSIS_CONTENT_V3` carries the reworded rule. P-1 and P-3 ar
 
 Nothing is needed on the finalizer.
 
+## Cluster QA 2026-11-07 (build `dev-734675c8`, `dev-2.3` at `734675c82`)
+Through `admin.taphuynh.dev`, working tenant ArcaAI, on the real **Generate my style** screen, acting as test doctor `auto_6e31d82375c4b924` (no report before this run). Synthetic notes, the same text as the persona test. One run each.
+
+Rows: all six `dna-style.*` keys read `sourceScope: system`, `version: 1`; lists 94 and 75 terms, thresholds 2, 8, 50 and 2. The migration worked.
+
+| Persona | `styleText` on dev |
+|---|---|
+| V1 | `Sentence structure: mixed. Verbosity: moderate. Lists vs narrative: mixed. Preferred section order: Subjective, Objective, Data/Labs, Commentary, Assessment, Plan. Abbreviation frequency: high. Lab Representation: Markdown Table. Tone: formal.` |
+| V2 | `Sentence structure: mixed. Verbosity: moderate. Lists vs narrative: mixed. Preferred section order: History/Subjective, Objective Exam Findings, Plan/Discussion of Next Steps. Abbreviation frequency: low. Tone: formal.` |
+| V3 | `Sentence structure: active. Verbosity: moderate. Lists vs narrative: list. Abbreviation frequency: high. Lab Representation: Inline Slash Notation. Tone: formal.` |
+
+| Symptom | Result | Evidence |
+|---|---|---|
+| Missing layout tokens | PASS | V1 Markdown Table, V3 Inline Slash Notation, and V2 no lab line although it has `128/76`. `reportData.labRepresentation` is `inline_slash` on V3 |
+| Abbreviation frequency | PASS | V2 `low`, V1 and V3 `high` (OD-6) |
+| Truncation and syntax leak | PASS | No cut sentence, stray `(`, arrow or dangling word in any report |
+
+Observations, not defects in this issue:
+- V3 has no section order line: the model's value failed the heading filter, so `sectionOrderPreference` is `''`. By design (2026-10-31), but that information is lost. The reworded prompt also returned a phrase for V3 in the comparison, so promotion may not fix it.
+- V2 reads `Lists vs narrative: mixed` for a purely narrative note. This is the model's own answer; the issue reported `narrative`.
+- Generated style does not change note layout on the current finalizer model (Prompt comparison).
+
+NOT RUN: the reporter's own notes (OD-6); labelled slash values such as `Na 138/K 4.6/Cl 102`; a note with one slash group, below the minimum of 2; ArcaAI UAT and other tenants; a tenant override of a list; the analyst promotion, excluded from this pass; a read of the Global analyst row.
+
+Test data left in ArcaAI: three reports on `auto_6e31d82375c4b924` (`01a1b29f-3d18-797c-ab0e-bec60187b38c`, `01a1b29f-987d-7280-aba9-3093a3dbe346`, `01a1b29f-f6ed-766a-b8be-2950b29b728c`). The V3 report is that doctor's active style. Impersonation audit entries also remain. No patient or consultation was created, so no `QA-1107-` id was needed.
+
+Word lists: the clinician review (OD-13) need not block closure. OD-16 already moved it after the rows, the issue's symptoms pass on the DRAFT lists, and later edits go through the registry. It stays open as its own task. The lists have been measured on three synthetic notes only.
+
+Analyst promotion: unblocked by the merge (`33841ede7` is on `dev-2.3`; dev's SYSTEM row is still version 1, 807 chars). The steps under OD-17 now read, in order:
+1. Working tenant Global: `POST admin/agents/<Global analyst id>/versions`, then `PATCH admin/agents/<new id>` with `instruction.systemPrompt` = `DNA_ANALYSIS_CONTENT_V3`, then `POST admin/agents/<new id>/publish`.
+2. Clear the working tenant, as a platform admin: `POST admin/agents/promote-to-system` with `{ "sourceSlug": "dna-writing-style-analyst" }`.
+3. `GET admin/agents/dna-writing-style-analyst/export`: expect SYSTEM version 2 and the new rule. Then regenerate V1, V2 and V3 and compare.
+
+Risks: the Global row was not read, so its existence and state are unconfirmed. Rollback is unverified: promotion keeps SYSTEM version 1 as history, but whether `activate` works on a SYSTEM row was not checked.
+
 ## Rollout notes (OD-8 step 4; nothing here has been run, each cluster step needs owner approval)
 1. Normaliser and measurement reach dev through the normal pipeline promote. Neither needs a migration.
 2. Read the SYSTEM analyst row. If it lacks the headings-only rule, author in Global and call `POST admin/agents/promote-to-system`, or reseed. Not needed for OQ-6 as recommended, but the 2026-10-31 prompt rule still depends on it.
@@ -323,6 +358,7 @@ Nothing is needed on the finalizer.
 6. Acceptance: regenerate V1/V2/V3 with synthetic notes, confirm V2 = `low` and both lab lines, then confirm V1 and V3 with the reporter (OD-6).
 
 ## Change History
+- 2026-11-07: cluster QA on `dev-734675c8`: rows present, V1, V2 and V3 pass on the real screen. Analyst promotion not run. Status left In Progress for the owner.
 - 2026-11-06: owner approved promoting the analyst prompt after the merge (OD-17); waiting on the merge.
 - 2026-11-06: prompt comparison run on dev with owner approval. P-1 and P-3 rejected on the evidence and removed from the seed; the analyst headings rule reworded without an example.
 - 2026-11-06: owner asked to draft the suggestions; P-1 and P-3 edited in the seed with tests. No cluster row changed, and no model called.
