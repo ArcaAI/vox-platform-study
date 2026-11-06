@@ -4,9 +4,10 @@
  * job retries its writes, the heartbeat drops a clash (the next beat retries).
  */
 import { DataNotFoundException, OptimisticConcurrencyException } from '@arcaai/exceptions';
-import type { TenantCheckpointEntity, TenantCheckpointRepository } from '@arcaai/domains';
+import type { Queue } from 'bullmq';
+import { generateId, JobQueue, type TenantCheckpointEntity, type TenantCheckpointRepository } from '@arcaai/domains';
 
-import { CheckpointError } from '../contracts';
+import { CheckpointError, type CheckpointExportJob } from '../contracts';
 
 export type CheckpointRows = Pick<TenantCheckpointRepository, 'findById' | 'updateWithVersion'>;
 
@@ -115,4 +116,14 @@ function firstLine(message: string): string {
 /** An archive found in the bucket rather than uploaded: it may be the only copy, so nothing deletes it on failure. */
 export function isAdopted(row: Pick<TenantCheckpointEntity, 'metaData'>): boolean {
   return (row.metaData as { adopted?: unknown } | null | undefined)?.adopted === true;
+}
+
+/**
+ * Queues the verification of an adopted archive. The job id is new on every call: a wipe keeps Redis,
+ * so a finished job can outlive its row, and BullMQ silently ignores an id it already holds. A surplus
+ * job is harmless, because the runner only acts on a row still awaiting verification.
+ */
+export async function enqueueAdoptionVerify(queue: Pick<Queue, 'add'>, checkpointId: string, tenantId: string): Promise<void> {
+  const job: CheckpointExportJob = { kind: 'verify-upload', checkpointId, tenantId };
+  await queue.add(JobQueue.TenantCheckpointExport, job, { jobId: `adopt-${generateId()}`, attempts: 1, removeOnComplete: 100, removeOnFail: 100 });
 }

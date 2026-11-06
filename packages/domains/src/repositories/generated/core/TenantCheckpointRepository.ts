@@ -139,6 +139,15 @@ export class TenantCheckpointRepository extends Repository<TenantCheckpointEntit
     return this.toEntities(rows as TenantCheckpoint[]);
   }
 
+  /** ANY tenant: adopted archives waiting for verification. */
+  async findPendingAdopted(): Promise<TenantCheckpointEntity[]> {
+    const rows = await this.unscoped.findMany({
+      where: { status: TenantCheckpointStatus.PENDING, metaData: { path: ['adopted'], equals: true }, resourceStatus: { not: ResourceStatusType.DELETED } },
+      orderBy: { createdAt: 'asc' },
+    });
+    return this.toEntities(rows as TenantCheckpoint[]);
+  }
+
   /** ANY tenant (worker sweep): RUNNING checkpoints whose heartbeat is older than `heartbeatBefore`. */
   async findStale(heartbeatBefore: Date, tx?: Prisma.TransactionClient | any): Promise<TenantCheckpointEntity[]> {
     const rows = await (tx ? this.delegateFor(tx) : this.unscoped).findMany({

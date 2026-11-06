@@ -42,8 +42,8 @@ import { IActiveUserContext } from '../../../interfaces';
 import { ICryptoService } from '../../crypto/ICryptoService';
 import { checkBreakGlass } from '../../rbac/breakGlass';
 import { openArchive, readHeader } from '../archive';
-import { CheckpointError, ICheckpointSealing, ICheckpointStore, SYSTEM_TENANT_ID, type CheckpointExportJob, type CheckpointHeader, type KeyEnvelope, type SqlQuery } from '../contracts';
-import { patchCheckpoint } from '../export/checkpoint-row';
+import { CheckpointError, ICheckpointSealing, ICheckpointStore, SYSTEM_TENANT_ID, type CheckpointHeader, type KeyEnvelope, type SqlQuery } from '../contracts';
+import { enqueueAdoptionVerify, patchCheckpoint } from '../export/checkpoint-row';
 
 const ID = '[0-9a-fA-F-]{36}';
 const OBJECT_KEY = new RegExp(`^(${ID})/(${ID})\\.hcp$`);
@@ -139,11 +139,10 @@ export class CheckpointRecoveryService extends BaseService {
 
     return this.asTenant(tenantId, async () => {
       const existing = await this.checkpoints.findByIdAnyTenant(checkpointId);
-      if (existing && existing.status !== TenantCheckpointStatus.FAILED) return existing;
+      const retryable: readonly string[] = [TenantCheckpointStatus.FAILED, TenantCheckpointStatus.PENDING];
+      if (existing && !retryable.includes(existing.status)) return existing;
       const row = existing ? await this.retry(existing) : await this.checkpoints.create(this.adoptedRow(tenantId, checkpointId, objectKey));
-      const job: CheckpointExportJob = { kind: 'verify-upload', checkpointId, tenantId };
-      // Not the upload's job id: a retry must not be swallowed by the kept job of the refused attempt.
-      await this.exportQueue.add(JobQueue.TenantCheckpointExport, job, { jobId: `adopt-${checkpointId}-${row.version}`, attempts: 1, removeOnComplete: 100, removeOnFail: 100 });
+      await enqueueAdoptionVerify(this.exportQueue, checkpointId, tenantId);
       this.audit(tenantId, checkpointId, { action: 'TENANT_CHECKPOINT_ADOPTED', objectKey });
       return row;
     });
@@ -234,7 +233,7 @@ export class CheckpointRecoveryService extends BaseService {
 
   private async retry(row: TenantCheckpointEntity): Promise<TenantCheckpointEntity> {
     const patched = await patchCheckpoint(this.checkpoints, row.id, (live) => {
-      if (live.status !== TenantCheckpointStatus.FAILED) return false;
+      if (live.status !== TenantCheckpointStatus.FAILED) return false; // already PENDING: only the job was lost
       live.status = TenantCheckpointStatus.PENDING;
       live.failureReason = null;
       live.failureDetail = null;

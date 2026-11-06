@@ -40,6 +40,9 @@ class BulkRepo extends FakeCheckpointRepo {
   async findPendingBulk() {
     return this.findAll({ where: { status: 'PENDING' } }).then((rows) => rows.filter((r) => r.bulkRunId));
   }
+  async findPendingAdopted() {
+    return this.findAll({ where: { status: 'PENDING' } }).then((rows) => rows.filter((r) => (r.metaData as { adopted?: boolean } | null)?.adopted === true));
+  }
 }
 
 function setup(opts: { tenants?: string[]; busy?: string[]; settings?: Record<string, unknown>; byTenant?: Record<string, Record<string, unknown>> } = {}) {
@@ -194,6 +197,16 @@ describe('CheckpointScheduler', () => {
     expect(s.queue.add).toHaveBeenCalledTimes(1);
     expect(s.queue.add).toHaveBeenCalledWith(expect.anything(), { kind: 'create', checkpointId: row.id, tenantId: TENANT_A }, expect.objectContaining({ jobId: row.id }));
     expect(s.repo.created).toHaveLength(0);
+  });
+
+  it('re-queues an adoption left PENDING for ten minutes, under a fresh job id', async () => {
+    const s = setup();
+    const stale = s.repo.add({ tenantId: TENANT_A, status: 'PENDING' as never, metaData: { adopted: true }, updatedAt: new Date(NOW.getTime() - 11 * 60_000), createdAt: NOW } as never);
+    s.repo.add({ tenantId: TENANT_B, status: 'PENDING' as never, metaData: { adopted: true }, updatedAt: new Date(NOW.getTime() - 60_000) } as never);
+    await s.scheduler.requeuePending();
+
+    expect(s.queue.add).toHaveBeenCalledTimes(1);
+    expect(s.queue.add).toHaveBeenCalledWith(expect.anything(), { kind: 'verify-upload', checkpointId: stale.id, tenantId: TENANT_A }, expect.objectContaining({ jobId: expect.stringContaining('adopt-') }));
   });
 
   it('fails a PENDING run row stuck for two days, so one lost job cannot block every later run', async () => {
