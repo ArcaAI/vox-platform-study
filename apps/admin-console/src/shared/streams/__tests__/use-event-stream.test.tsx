@@ -86,7 +86,7 @@ afterEach(() => {
 });
 
 const OPTIONS = { path: 'admin/dna-writing-styles/jobs/j-1/stream', scope: 'dna_job:j-1' };
-const EXPECTED_API_HOST = process.env.NEXT_PUBLIC_API_HOST ?? 'http://localhost:8868';
+const EXPECTED_API_HOST = window.location.origin;
 
 describe('useEventStream', () => {
   it('mints a scope-bound ticket via the BFF and connects directly to the gateway with ?ticket=', async () => {

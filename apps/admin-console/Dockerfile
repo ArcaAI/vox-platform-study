@@ -52,11 +52,6 @@ FROM dependencies AS builder
 COPY packages/ ./packages/
 COPY apps/admin-console/ ./apps/admin-console/
 
-# Browser-reachable gateway origin for DIRECT SSE/WS connections — inlined
-# into the client bundle at build time (rule 13: non-secret NEXT_PUBLIC_* only).
-ARG NEXT_PUBLIC_API_HOST
-ENV NEXT_PUBLIC_API_HOST=${NEXT_PUBLIC_API_HOST}
-
 ENV NODE_ENV=production
 ENV NODE_OPTIONS="--max-old-space-size=4096"
 
@@ -64,6 +59,10 @@ ENV NODE_OPTIONS="--max-old-space-size=4096"
 # src/config/env.ts is validated lazily at request time.
 RUN --mount=type=cache,id=pnpm-store-admin-console,target=/pnpm/store \
     turbo run build --filter=@arcaai/admin-console
+
+# The image must run in any environment: no environment host in the browser
+# bundle (BUG-101). The gateway origin is CONSOLE_GATEWAY_ORIGIN at runtime.
+RUN ! grep -rlE 'taphuynh\.dev|localhost:8868' apps/admin-console/.next/static
 
 # -- PRODUCTION STAGE --
 FROM node:${NODE_VERSION}-alpine AS production
