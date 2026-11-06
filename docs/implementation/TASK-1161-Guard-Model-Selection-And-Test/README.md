@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending (plan awaiting owner approval; no code written) |
+| Status | In Progress (plan approved 2026-11-06, Tap Huynh) |
 | Type | feature |
 | Tier | Major. Risk flags: config tier, public API, safety gate, model residency, shared GPU |
 | Base branch | `dev-2.3` |
@@ -16,7 +16,7 @@ Owner: Tap Huynh, 2026-11-05.
 | # | Decision |
 |---|---|
 | OD-1 | Two kinds of guard model stay: NLP classifiers and LLM judges. |
-| OD-2 | A platform admin chooses one model per task, or one model for all tasks. Applied within each kind (plan's reading of OD-1, confirm at approval). |
+| OD-2 | A platform admin chooses one model per task, or one model for all tasks. Applied within each kind (confirmed by plan approval, 2026-11-06). |
 | OD-3 | Combined verdicts from several models on one task are not required. |
 | OD-4 | A candidate that is not loaded loads on demand after a confirm, and is dropped after 1 minute with no activity, or when there are no more resources. |
 | OD-5 | The test runs the admin's samples plus a built-in set. |
@@ -110,3 +110,4 @@ Not started. Plan only.
 | 2026-11-06 | Extra d1 benchmark reviewed: plan unchanged. |
 | 2026-11-06 | TASK-1160 report reviewed: AC-16 and AC-17 added, still awaiting approval. |
 | 2026-11-06 | TASK-1163 merged first: AC-17 reuses its posture read and wording. |
+| 2026-11-06 | Owner approved the plan. |
