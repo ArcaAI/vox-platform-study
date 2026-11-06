@@ -6,6 +6,8 @@ import {
 } from '../note-composition/note-plan.types';
 import { splitHeadedNote } from '../summary/final-note-sections';
 import { TEMPLATE_MISMATCH_DETAIL } from '../summary/note-template-conformance';
+import type { FactLedgerV1 } from '../fact-ledger/fact-ledger.schema';
+import { unstatedFacts } from './note-unstated-facts';
 
 /**
  * A generated note's coverage gaps, shaped for the clinician or administrator reviewing it.
@@ -178,6 +180,8 @@ export function buildNoteCoverageGaps(input: {
   encounterSeq: number | null;
   report: unknown;
   noteContent: string | null;
+  /** BUG-068 — the note's encounter's ledger, for the warn-only `unstated_fact` gaps. */
+  ledger?: FactLedgerV1 | null;
 }): NoteCoverageGaps {
   const head = { noteId: input.noteId, consultationId: input.consultationId, encounterSeq: input.encounterSeq };
   const parsed = input.report == null ? null : coverageResultV1Schema.safeParse(input.report);
@@ -212,7 +216,19 @@ export function buildNoteCoverageGaps(input: {
     return { mapped, order, position };
   });
   ranked.sort((a, b) => Number(b.mapped.safetyCritical) - Number(a.mapped.safetyCritical) || a.order - b.order || a.position - b.position);
-  const gaps = ranked.map((entry) => entry.mapped);
+  const unstated: NoteCoverageGap[] =
+    input.ledger && input.noteContent
+      ? unstatedFacts(input.ledger, input.noteContent).map((fact) => ({
+          kind: 'unstated_fact',
+          category: 'other',
+          safetyCritical: false,
+          sectionKey: null,
+          sectionTitle: null,
+          detail: `${fact.kind} may not be in the note: ${fact.statement}`,
+          source: null,
+        }))
+      : [];
+  const gaps = [...ranked.map((entry) => entry.mapped), ...unstated];
   return {
     ...head,
     available: true,
