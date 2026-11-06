@@ -40,6 +40,18 @@ export class CheckpointStore implements ICheckpointStore {
     return this.factory.getProvider();
   }
 
+  async listArchives(): Promise<{ key: string; sizeBytes: number }[]> {
+    const p = await this.provider();
+    const out: { key: string; sizeBytes: number }[] = [];
+    let continuationToken: string | undefined;
+    do {
+      const page = await p.listObjects({ bucket: CHECKPOINT_BUCKET, continuationToken });
+      for (const object of page.objects) out.push({ key: object.key, sizeBytes: object.size });
+      continuationToken = page.isTruncated ? page.nextContinuationToken : undefined;
+    } while (continuationToken);
+    return out;
+  }
+
   async ensureBucket(): Promise<void> {
     const p = await this.provider();
     if (!(await p.bucketExists(CHECKPOINT_BUCKET))) await p.createBucket(CHECKPOINT_BUCKET);

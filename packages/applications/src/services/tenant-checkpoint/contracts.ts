@@ -154,6 +154,8 @@ export interface ICheckpointStore {
   completeUpload(key: string, uploadId: string, parts: { partNumber: number; etag: string }[]): Promise<{ sizeBytes: number }>;
   abortUpload(key: string, uploadId: string): Promise<void>;
   delete(key: string): Promise<void>;
+  /** Every archive in the bucket, whether or not a row names it. */
+  listArchives(): Promise<{ key: string; sizeBytes: number }[]>;
 }
 export const ICheckpointStore = Symbol('ICheckpointStore');
 

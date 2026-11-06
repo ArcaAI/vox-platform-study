@@ -113,6 +113,9 @@ export class FakeStore implements ICheckpointStore {
   deleted: string[] = [];
 
   async ensureBucket() {}
+  async listArchives() {
+    return [...this.objects.entries()].map(([key, body]) => ({ key, sizeBytes: body.length }));
+  }
   objectKey(tenantId: string, checkpointId: string) {
     return `${tenantId}/${checkpointId}.hcp`;
   }

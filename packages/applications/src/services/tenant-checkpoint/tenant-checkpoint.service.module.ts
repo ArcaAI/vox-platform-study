@@ -9,6 +9,7 @@ import { ICheckpointSealing, ICheckpointStore } from './contracts';
 import { CheckpointSealing } from './sealing/checkpoint-sealing';
 import { CheckpointStore } from './store/checkpoint-store';
 import { ITenantCheckpointService } from './ITenantCheckpointService';
+import { CheckpointRecoveryService } from './recovery/checkpoint-recovery.service';
 import { TenantCheckpointService } from './tenant-checkpoint.service';
 
 /**
@@ -32,7 +33,8 @@ import { TenantCheckpointService } from './tenant-checkpoint.service';
     TenantCheckpointService,
     { provide: ITenantCheckpointService, useExisting: TenantCheckpointService },
     CheckpointBulkService,
+    CheckpointRecoveryService,
   ],
-  exports: [ITenantCheckpointService, TenantCheckpointService, CheckpointBulkService, ICheckpointSealing, ICheckpointStore],
+  exports: [ITenantCheckpointService, TenantCheckpointService, CheckpointBulkService, CheckpointRecoveryService, ICheckpointSealing, ICheckpointStore],
 })
 export class TenantCheckpointServiceModule {}

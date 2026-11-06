@@ -39,6 +39,35 @@ async function archive(rows: MediaRow[], objects: { entry: string; bytes: string
   return { manifest, reader: () => openArchive(Readable.from([file]), Buffer.from(plaintext)) };
 }
 
+/** The same archive with the checkpoint's TenantBucket rows ahead of Media, as a recovered tenant has them. */
+async function recoveredArchive(buckets: { id: string; tenantId: string; name: string }[], rows: MediaRow[], objects: { entry: string; bytes: string }[]) {
+  const sealing = fakeSealing();
+  const { plaintext, platformWrapped } = await sealing.generateDataKey();
+  const sink = new PassThrough();
+  const done = collect(sink);
+  const writer = createArchiveWriter({ header: baseHeader({ keys: { platform: platformWrapped } }), dataKey: plaintext, sink, sealing });
+  const bucketCsv = ['id,tenantId,name', ...buckets.map((b) => `${b.id},${b.tenantId},${b.name}`)].join('\n') + '\n';
+  const tb = await writer.writeEntry(tableEntryName('TenantBucket'), gzipSync(Buffer.from(bucketCsv)));
+  const csv = ['id,tenantId,bucketId,uri', ...rows.map((r) => `${r.id},${r.tenantId ?? TENANT_A},${r.bucketId ?? ''},"${r.uri}"`)].join('\n') + '\n';
+  const t = await writer.writeEntry(tableEntryName('Media'), gzipSync(Buffer.from(csv)));
+  const media: CheckpointManifest['media'] = [];
+  for (const o of objects) {
+    const r = await writer.writeEntry(o.entry, Buffer.from(o.bytes));
+    const [, bucketId, ...key] = o.entry.split('/');
+    media.push({ entry: o.entry, size: r.bytes, sha256: r.sha256, bucketId, key: key.join('/') });
+  }
+  const manifest = manifestFor(
+    [
+      { model: 'TenantBucket', sha256: tb.sha256, rowCount: buckets.length, columns: ['id', 'tenantId', 'name'] },
+      { model: 'Media', sha256: t.sha256, rowCount: rows.length, columns: ['id', 'tenantId', 'bucketId', 'uri'] },
+    ],
+    { media },
+  );
+  await writer.finish(manifest);
+  const file = await done;
+  return { manifest, reader: () => openArchive(Readable.from([file]), Buffer.from(plaintext)) };
+}
+
 function provider(existing: string[]) {
   const puts: { bucket: string; key: string; body: string }[] = [];
   return {
@@ -65,6 +94,43 @@ async function run(rows: MediaRow[], objects: { entry: string; bytes: string }[]
 }
 
 describe('CheckpointMediaRestorer', () => {
+  const LOST_BUCKET = '01900000-0000-7000-8000-00000000b003';
+  const media = [{ id: 'm1', bucketId: LOST_BUCKET, uri: 's3://hope-lost-acme/audio/a.wav' }];
+  const objects = [{ entry: `media/${LOST_BUCKET}/audio/a.wav`, bytes: 'AAA' }];
+
+  async function recovered(query: unknown, bucketExists: boolean, tenantId = TENANT_A) {
+    const a = await recoveredArchive([{ id: LOST_BUCKET, tenantId, name: 'hope-lost-acme' }], media, objects);
+    const p = { ...provider([]), bucketExists: vi.fn(async () => bucketExists), createBucket: vi.fn(async () => undefined) };
+    const restorer = new CheckpointMediaRestorer({ getProviderForBucket: vi.fn(async () => p) } as never);
+    return { out: await restorer.reupload(TENANT_A, a.manifest, await a.reader(), query as never), p };
+  }
+
+  it('AC-15: a recovered tenant has no live bucket rows, so the checkpoint names them and missing buckets are created', async () => {
+    const { out, p } = await recovered(vi.fn(async () => []), false);
+    expect(p.createBucket).toHaveBeenCalledWith('hope-lost-acme');
+    expect(p.puts).toEqual([{ bucket: 'hope-lost-acme', key: 'audio/a.wav', body: 'AAA' }]);
+    expect(out).toMatchObject({ uploaded: 1, warnings: [] });
+  });
+
+  it('AC-15: an existing physical bucket is reused', async () => {
+    const { p } = await recovered(vi.fn(async () => []), true);
+    expect(p.createBucket).not.toHaveBeenCalled();
+    expect(p.puts).toHaveLength(1);
+  });
+
+  it("AC-15: never writes into a physical bucket another tenant now holds", async () => {
+    const query = vi.fn(async (sql: string) => (sql.includes('<>') ? [{ name: 'hope-lost-acme' }] : []));
+    const { out, p } = await recovered(query, true);
+    expect(p.puts).toEqual([]);
+    expect(out.warnings).toEqual([expect.objectContaining({ code: 'MEDIA_BUCKET_UNRESOLVED' })]);
+  });
+
+  it("AC-15: ignores a bucket row that belongs to another tenant", async () => {
+    const { out, p } = await recovered(vi.fn(async () => []), true, TENANT_B);
+    expect(p.puts).toEqual([]);
+    expect(out.warnings).toEqual([expect.objectContaining({ code: 'MEDIA_BUCKET_UNRESOLVED' })]);
+  });
+
   it('uploads a missing object into a TenantBucket the tenant owns', async () => {
     const { out, p } = await run([{ id: 'm1', bucketId: OWN_BUCKET, uri: 's3://hope-files-acme/audio/a.wav' }], [{ entry: `media/${OWN_BUCKET}/audio/a.wav`, bytes: 'AAA' }]);
     expect(p.puts).toEqual([{ bucket: 'hope-files-acme', key: 'audio/a.wav', body: 'AAA' }]);

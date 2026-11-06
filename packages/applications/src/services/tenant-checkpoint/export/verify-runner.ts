@@ -26,7 +26,7 @@ import { TENANT_CHECKPOINT_RETENTION_DAYS_KEY } from '../../settings-registry/de
 import { TenantSettingsService } from '../../settings-registry/tenant-settings.service';
 import { verifyArchive } from '../archive';
 import { ICheckpointSealing, ICheckpointStore, type ICheckpointVerifyRunner, type ManifestSummary } from '../contracts';
-import { describeFailure, findCheckpoint, patchCheckpoint, RowHeartbeat, writeHeartbeat } from './checkpoint-row';
+import { describeFailure, findCheckpoint, isAdopted, patchCheckpoint, RowHeartbeat, writeHeartbeat } from './checkpoint-row';
 
 const DAY_MS = 86_400_000;
 const AWAITING_VERIFICATION: readonly string[] = [TenantCheckpointStatus.UPLOADING, TenantCheckpointStatus.PENDING];
@@ -129,14 +129,17 @@ export class CheckpointVerifyRunner extends BaseService implements ICheckpointVe
         row.failureDetail = detail;
         row.finishedAt = this.now();
       });
-      // The object is untrusted bytes nothing can use; a retry is a fresh upload.
-      await this.store.delete(key).catch((e) =>
-        this.logger.warn({
-          message: 'Deleting a refused checkpoint upload failed',
-          checkpointId: id,
-          error: e instanceof Error ? e.name : 'Error',
-        }),
-      );
+      // An upload is untrusted bytes nothing can use, and a retry is a fresh upload. An adopted archive
+      // may be the only copy, and a refusal may only mean Vault is wrong, so it stays (TASK-1162 AC-10).
+      if (!isAdopted(initial)) {
+        await this.store.delete(key).catch((e) =>
+          this.logger.warn({
+            message: 'Deleting a refused checkpoint upload failed',
+            checkpointId: id,
+            error: e instanceof Error ? e.name : 'Error',
+          }),
+        );
+      }
       this.broadcastSysEvent(SysEventType.ResourceUpdated, {
         resourceId: id,
         data: { status: TenantCheckpointStatus.FAILED, failureReason: reason },

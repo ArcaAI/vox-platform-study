@@ -71,6 +71,21 @@ export class TenantCheckpointRepository extends Repository<TenantCheckpointEntit
     return this.toEntities(rows as TenantCheckpoint[]);
   }
 
+  /** ANY tenant: the object keys rows still name, so the bucket can be compared against them. */
+  async findHeldObjectKeys(): Promise<string[]> {
+    const rows = await this.unscoped.findMany({
+      where: { objectKey: { not: null }, resourceStatus: { not: ResourceStatusType.DELETED } },
+      select: { objectKey: true },
+    });
+    return (rows as { objectKey: string }[]).map((r) => r.objectKey);
+  }
+
+  /** ANY tenant: one row by id, for platform recovery where the tenant may not exist yet. */
+  async findByIdAnyTenant(id: string): Promise<TenantCheckpointEntity | null> {
+    const row = await this.unscoped.findFirst({ where: { id, resourceStatus: { not: ResourceStatusType.DELETED } } });
+    return row ? this.toEntities([row as TenantCheckpoint])[0] : null;
+  }
+
   /** ANY tenant: the all-tenants run still in flight, if one is. */
   async findActiveBulkRunId(): Promise<string | null> {
     const row = await this.unscoped.findFirst({

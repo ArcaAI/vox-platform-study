@@ -48,11 +48,21 @@ export class CheckpointMediaRestorer {
     );
     const byId = new Map(owned.map((b) => [b.id, b.name]));
     const ownedNames = new Set(owned.map((b) => b.name));
+    /** Buckets only the checkpoint knows: a recovered tenant has no rows until the reconcile (TASK-1162). */
+    const fromArchive = new Set<string>();
     /** entry name → ids of this tenant's checkpoint Media rows that reference it */
     const referencedBy = new Map<string, string[]>();
     const unresolved: string[] = [];
 
     for await (const entry of reader.entries()) {
+      if (entry.name === tableEntryName('TenantBucket')) {
+        for (const b of await archiveBuckets(entry.body, tenantId, query)) {
+          if (byId.has(b.id) || ownedNames.has(b.name)) continue;
+          byId.set(b.id, b.name);
+          fromArchive.add(b.id);
+        }
+        continue;
+      }
       if (entry.name === tableEntryName('Media')) {
         for (const [name, ids] of await mediaReferences(entry.body, tenantId)) referencedBy.set(name, ids);
         continue;
@@ -73,6 +83,7 @@ export class CheckpointMediaRestorer {
         continue;
       }
       const provider = await this.blobs.getProviderForBucket(tenantId, bucket);
+      if (fromArchive.has(seg) && !(await provider.bucketExists(bucket))) await provider.createBucket(bucket);
       const listed = await provider.listObjects({ bucket, prefix: key, maxKeys: 1 });
       if (listed.objects.some((o) => o.key === key)) {
         outcome.present++;
@@ -92,11 +103,28 @@ export class CheckpointMediaRestorer {
   }
 }
 
-/** The checkpoint's Media rows of `tenantId`, keyed by the media entry name the exporter gives them. */
-async function mediaReferences(body: Readable, tenantId: string): Promise<Map<string, string[]>> {
+async function tableRecords(body: Readable): Promise<(string | null)[][]> {
   const parts: Buffer[] = [];
   for await (const chunk of body.pipe(createGunzip())) parts.push(chunk as Buffer);
-  const [header, ...rows] = parseCsvRecords(Buffer.concat(parts).toString('utf8'));
+  return parseCsvRecords(Buffer.concat(parts).toString('utf8'));
+}
+
+/** The checkpoint's buckets of `tenantId`, minus any physical bucket another tenant now holds. */
+async function archiveBuckets(body: Readable, tenantId: string, query: SqlQuery): Promise<{ id: string; name: string }[]> {
+  const [header, ...rows] = await tableRecords(body);
+  if (!header) return [];
+  const [iId, iTenant, iName] = [header.indexOf('id'), header.indexOf('tenantId'), header.indexOf('name')];
+  if (iId < 0 || iTenant < 0 || iName < 0) return [];
+  const own = rows.filter((r) => r[iTenant] === tenantId && r[iId] && r[iName]).map((r) => ({ id: r[iId] as string, name: r[iName] as string }));
+  if (!own.length) return [];
+  const taken = await query<{ name: string }>(`SELECT "name" FROM core."TenantBucket" WHERE "name" = ANY($1) AND "tenantId" <> $2`, [own.map((b) => b.name), tenantId]);
+  const held = new Set(taken.map((b) => b.name));
+  return own.filter((b) => !held.has(b.name));
+}
+
+/** The checkpoint's Media rows of `tenantId`, keyed by the media entry name the exporter gives them. */
+async function mediaReferences(body: Readable, tenantId: string): Promise<Map<string, string[]>> {
+  const [header, ...rows] = await tableRecords(body);
   const out = new Map<string, string[]>();
   if (!header) return out;
   const col = (name: string) => header.indexOf(name);

@@ -111,3 +111,8 @@ export function describeFailure(error: unknown, fallback: 'EXPORT_FAILED' | 'RES
 function firstLine(message: string): string {
   return (message.split('\n')[0] ?? '').slice(0, 500);
 }
+
+/** An archive found in the bucket rather than uploaded: it may be the only copy, so nothing deletes it on failure. */
+export function isAdopted(row: Pick<TenantCheckpointEntity, 'metaData'>): boolean {
+  return (row.metaData as { adopted?: unknown } | null | undefined)?.adopted === true;
+}

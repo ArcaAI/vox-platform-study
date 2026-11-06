@@ -7,6 +7,9 @@ import { TenantCheckpointKind, TenantCheckpointOrigin, TenantCheckpointStatus } 
 import { generateId } from '../../../utils';
 
 export interface CreateTenantCheckpointProps extends BaseEntityFactoryCreateProps {
+  /** Only for an archive that already has an id: adopting it keeps it, so a repeat cannot duplicate. */
+  id?: string;
+  metaData?: ITenantCheckpointEntity['metaData'];
   tenantId: ITenantCheckpointEntity['tenantId'];
   label: ITenantCheckpointEntity['label'];
   kind?: ITenantCheckpointEntity['kind'];
@@ -41,11 +44,12 @@ export interface CreateTenantCheckpointProps extends BaseEntityFactoryCreateProp
 
 export class TenantCheckpointFactory {
   static CreateTenantCheckpoint(props: CreateTenantCheckpointProps): TenantCheckpointEntity {
-    const id = generateId();
+    const id = props.id ?? generateId();
     const now = new Date();
 
     return new TenantCheckpointEntity({
       id,
+      metaData: props.metaData,
 
       createdAt: props.createdAt || now,
       updatedAt: props.updatedAt || now,

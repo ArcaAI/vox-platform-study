@@ -29,7 +29,7 @@ import { IRedisCacheService } from '../../baseServices/redis/redis-cache.service
 import { TENANT_CHECKPOINT_MAX_RETAINED_KEY } from '../../settings-registry/descriptors/tenant-checkpoint.descriptors';
 import { TenantSettingsService } from '../../settings-registry/tenant-settings.service';
 import { ICheckpointStore } from '../contracts';
-import { patchCheckpoint } from './checkpoint-row';
+import { isAdopted, patchCheckpoint } from './checkpoint-row';
 
 export const RETENTION_LOCK_KEY = 'tenant-checkpoint-retention:lock';
 const RETENTION_LOCK_TTL_SECONDS = 30 * 60;
@@ -78,7 +78,7 @@ export class CheckpointSweeper extends BaseService {
         });
         if (!failed) return;
         // An unfinished upload never became an object; deleting the key is the idempotent cleanup.
-        if (failed.objectKey) {
+        if (failed.objectKey && !isAdopted(failed)) {
           await this.store
             .delete(failed.objectKey)
             .catch((error) =>

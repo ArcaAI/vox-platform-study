@@ -21,6 +21,14 @@ function setup(opts: { held?: boolean; maxRetained?: number } = {}) {
 }
 
 describe('CheckpointSweeper', () => {
+  it('AC-10: a stale ADOPTED verification fails but keeps the archive', async () => {
+    const s = setup();
+    const row = s.repo.add({ tenantId: TENANT_A, status: 'RUNNING' as never, heartbeatAt: ago(3 * MIN), objectKey: `${TENANT_A}/kept.hcp`, metaData: { adopted: true } } as never);
+    await s.sweeper.sweepStaleExports();
+    expect(s.repo.get(row.id)).toMatchObject({ status: 'FAILED', failureReason: 'WORKER_LOST' });
+    expect(s.store.deleted).toEqual([]);
+  });
+
   it('AC-8: scheduled checkpoints are counted on their own and never push out a manual or safety checkpoint', async () => {
     const s = setup({ maxRetained: 2 });
     const add = (daysAgo: number, kind: string) =>
