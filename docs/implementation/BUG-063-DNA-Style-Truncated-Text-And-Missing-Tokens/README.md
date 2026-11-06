@@ -261,7 +261,7 @@ Cluster row changes named, none made by this session:
 1. Six SYSTEM `GlobalSetting` rows `dna-style.*`: the migration writes them at the next `hope-db-migrate` run.
 2. SYSTEM `dna-writing-style-analyst`: bring `instruction.systemPrompt` to `DNA_ANALYSIS_CONTENT_V3` (author in Global, `POST admin/agents/promote-to-system`). Not needed for `dna-style.*`; the normaliser covers the gap meanwhile. Global's copy was not read.
 
-## Prompt-layer suggestions 2026-11-06 (P-1 and P-3 drafted in the seed, see below)
+## Prompt-layer suggestions 2026-11-06 (superseded in part by Prompt comparison below)
 Owner direction, 2026-11-06: keep the architecture, data flow and agent and workflow process flow as they are, and fix through prompts, prompt structure and the harness where that can work.
 
 Impact of the fix as merged (`a105a1a5c` and `4e4823f1e`):
@@ -280,17 +280,34 @@ Limits: P-1 and P-3 are untested. Both need a run on the three personas, which m
 
 Not suggested: moving detection to the prompt in place of OD-5. It would need a schema field (reversing OD-9), a promotion, and a small model (`lms-gemma-4-e2b-it-qat`) judging layout, which is what failed in the issue.
 
-### Draft of P-1 and P-3 (owner asked, 2026-11-06)
-Seed text only: `CASENOTE_FINALIZATION_SYSTEM_PROMPT` gains the lab layout item, and `DNA_ANALYSIS_CONTENT_V3` gains the abbreviation sentence. No logic, schema, workflow or harness file changed, and a deploy does not change any cluster row.
+### Prompt comparison 2026-11-06 (owner approved, dev cluster, synthetic notes)
+Method: `POST admin/text-generations/generate`, the LLM playground route, 30 calls in working tenant ArcaAI. `gemma-4-e2b-it-qat`, temperature 0, one run per cell, so small differences may not repeat. The analyst calls used dev's own prompt and output schema, and the finalizer calls used dev's own `clinical_note` fragment, with variables filled by hand and no language fragment. No agent, template or setting row changed; usage metering and any guardrail records from the calls remain. Raw model output, without the normaliser or measurement.
 
-- Test `seed/__tests__/bug-063-style-prompts.test.ts`. RED: `Tests 2 failed | 2 passed (4)`, for example `expected '\nThe clinician`s own documentation s…' to contain 'how lab results are laid out'`. GREEN: `Tests 4 passed (4)`. Run with a scratch Vitest alias for `@arcaai/types`, which is not built in this worktree.
-- Not run: the existing suites that import these constants (lane rule). A grep found none pinning the changed sentences; gate ③ should cover them.
-- Not measured: whether a note model follows P-1, or the analyst follows P-3. No model was called.
+Analyst, `abbreviationFrequency` and `sectionOrderPreference`:
+| Note | Dev prompt | + seeded headings rule | + P-3 | + headings rule, no example |
+|---|---|---|---|---|
+| V1 | high; 200 chars, cut | high; `Subjective, Objective, Assessment, Plan` | **low** | high; `Subjective, Objective, Test Results Table, Trend Commentary, Assessment, Plan` |
+| V2 | low; 200 chars, cut | low; same SOAP list | low | low; `Subjective history, Objective findings, Assessment and plan` |
+| V2 short | low; 83 chars, a phrase | low; `Subjective Objective Assessment Plan` | low | low; `chief complaint history examination plan` |
+| V3 | high; 200 chars, cut | high; `Problem list followed by disposition summary` | **low** | high; `problem list followed by specific findings and disposition` |
+| V3 short | high; 84 chars, a phrase | high; SOAP list | **low** | high; `Assessment and Plan summary` |
 
-Cluster steps, none made; each needs owner approval:
-1. Compare a before and after note and a V1/V2/V3 report on synthetic notes, before any promotion. P-1 is in the prompt for every note, though it only matters when the style text has a lab line.
-2. Analyst (P-2 and P-3 together): update the Global row from `DNA_ANALYSIS_CONTENT_V3`, then `POST admin/agents/promote-to-system`.
-3. Finalizer (P-1): update `casenote-finalization` in Global, promote it, run reference-set sync, and update each tenant's own row, including ArcaAI and ArcaAI UAT. A tenant that edited its finalizer needs a manual merge, because sync may not carry the change over.
+Finalizer, one synthetic transcript with serial labs:
+| Style line | Current prompt | P-1 list item | P-1 plus explicit layout instruction |
+|---|---|---|---|
+| None | Prose, all 10 values kept | Same | Same |
+| Markdown Table | Prose, values kept | Prose, values kept | Prose, values kept |
+| Inline Slash Notation | Prose, values kept | Prose, values kept | Prose, values kept |
+
+Findings:
+- **P-3 rejected.** It turned three correct `high` answers into `low`. Dev's prompt alone was right on all five, so the V2 `high` in the issue did not reproduce on this input.
+- **P-2 reworded.** The seeded rule stops the cut sentences, but the model copies its example, so V1 loses `Trend Commentary` and V2 gets SOAP headings it never used. Removing the example kept the note's own headings and left abbreviation answers unchanged. Some output is still a phrase, not a list (V3); the normaliser handles those.
+- **P-1 rejected.** It did no harm, but neither wording produced a table or slash values, so a rollout to every tenant buys nothing on this model.
+- **Limit that remains:** the style text can report the lab layout, which is what the issue asks, but the current finalizer model will not write notes in that layout. A prompt did not change this. The options are a stronger finalizer model, which needs a comparison and an owner yes, or accepting it.
+
+Seed change: `DNA_ANALYSIS_CONTENT_V3` carries the reworded rule. P-1 and P-3 are out, and `25-agents.ts` is back to its earlier text. Test `seed/__tests__/bug-063-style-prompts.test.ts`. RED: `Tests 2 failed | 1 passed (3)`. GREEN: `Tests 3 passed (3)`, run with a scratch Vitest alias for `@arcaai/types`. Existing suites that import these constants were not run (lane rule); gate ③ covers them.
+
+Cluster step, not made, needs owner approval: update the Global analyst from `DNA_ANALYSIS_CONTENT_V3`, then `POST admin/agents/promote-to-system`. Nothing is needed on the finalizer.
 
 ## Rollout notes (OD-8 step 4; nothing here has been run, each cluster step needs owner approval)
 1. Normaliser and measurement reach dev through the normal pipeline promote. Neither needs a migration.
@@ -301,6 +318,7 @@ Cluster steps, none made; each needs owner approval:
 6. Acceptance: regenerate V1/V2/V3 with synthetic notes, confirm V2 = `low` and both lab lines, then confirm V1 and V3 with the reporter (OD-6).
 
 ## Change History
+- 2026-11-06: prompt comparison run on dev with owner approval. P-1 and P-3 rejected on the evidence and removed from the seed; the analyst headings rule reworded without an example.
 - 2026-11-06: owner asked to draft the suggestions; P-1 and P-3 edited in the seed with tests. No cluster row changed, and no model called.
 - 2026-11-06: branch merged to `dev-2.3` as `a105a1a5c`. Owner direction to prefer the prompt and harness layers recorded; suggestions P-1 to P-3 proposed, none applied.
 - 2026-11-06: owner chose OQ-12 option A (OD-16); row migration and parity test applied to this branch. Clinician review of the lists still open.
