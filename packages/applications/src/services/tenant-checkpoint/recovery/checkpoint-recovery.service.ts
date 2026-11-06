@@ -50,7 +50,7 @@ const OBJECT_KEY = new RegExp(`^(${ID})/(${ID})\\.hcp$`);
 const RECOVER_BREAK_GLASS_OPERATION = 'Recovering a tenant from a checkpoint';
 
 /** What a recovered tenant does not get back, whatever is restored next. */
-const NOT_RESTORED = ['TenantEntitlement', 'PlanEntitlement', 'User passwords', 'API keys', 'Service accounts', 'Storage access keys', 'Provider and webhook secrets', 'SUPER_ADMIN assignments'];
+const NOT_RESTORED = ['Tenant entitlements', 'User passwords', 'API keys', 'Service accounts', 'Storage access keys', 'Provider and webhook secrets', 'Platform administrator assignments'];
 
 export interface RecoverableArchive {
   objectKey: string;
