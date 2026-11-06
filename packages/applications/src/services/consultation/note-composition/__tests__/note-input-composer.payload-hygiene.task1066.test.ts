@@ -180,9 +180,9 @@ describe('finalizer payload — one occurrence per fact, history labelled, today
     expect(lines).toContain('E1-F8 medication: Aspirin 75 mg once daily started. [S21]');
     expect(today.content).toContain('BP 152/94 mmHg [S17 E1]');
     expect(today.content).toContain('HR 88 bpm [S17 E1]');
-    // A superseded fact is not today's; a non-safety fact stays in the transcript only.
+    // A superseded fact is not today's. BUG-068: behind a pre-summary, today's complaint is stated too.
     expect(today.content).not.toContain('Amlodipine 5 mg');
-    expect(today.content).not.toContain('Chest tightness');
+    expect(lines).toContain('E1-F1 complaint: Chest tightness for about two weeks on exertion. [S2]');
     expect(today.content).not.toContain('ECG, troponin');
     // The ledger's own vital fact restates the spoken readings: not repeated.
     expect(today.content).not.toContain('E1-F5');
