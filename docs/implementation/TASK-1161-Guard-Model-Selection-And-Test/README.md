@@ -93,7 +93,7 @@ Results from `results/seven-models/summary.md` and `results/summary.md`.
 - **Granite can't take over PII masking here.** `guardrail.pii` and `.pii.spans` accept a different model task type, and TASK-1160 advises against replacing the masking path on this evidence.
 - **Thresholds are part of a selection.** `llama-prompt-guard-2-86m` is recommended at 0.0133, and catches 55/190 rather than 76/190 at its usual 0.5. Hence AC-16.
 - **A selected model may not be running.** All four judge lanes are off on all five dev tenants (read live 2026-11-06). Hence AC-17.
-- **Overlap with TASK-1163.** AC-17 and its AC-3 and AC-4 show the same fact on two screens. Both read check state through the same availability resolver and use the same wording. Model changes applied here should appear as its AC-7 change markers. Both add generated API artifacts, so they merge one after the other, with artifacts regenerated after each.
+- **TASK-1163 merged first (local `61d4bcbc1`).** AC-17 reuses its `GET admin/guardrail/metrics/posture` read and the "Off, not protecting" constant in `guardrail-control-logic.ts`, and adds neither. This ticket merges second and regenerates the API artifacts after it. Its AC-7 change markers are not built, so model changes applied here appear there only if the owner funds that write-path work. Any tenant id this ticket accepts must allow the seeded ids, which `@IsUUID()` refuses.
 - **The recommendation would use per-task mode.** TASK-1160 proposes three NLP models, none of which it recommends for every NLP task. It estimates all three may not fit the 8Gi `nlp-gpu` pod, not measured on the pod. The capacity refusal in AC-6 and the pod's real limit therefore matter on first use. The recommendation awaits the owner.
 
 ## Implementation Summary
@@ -109,4 +109,4 @@ Not started. Plan only.
 | 2026-11-06 | TASK-1160 recommendation reviewed: pod memory risk noted, plan unchanged. |
 | 2026-11-06 | Extra d1 benchmark reviewed: plan unchanged. |
 | 2026-11-06 | TASK-1160 report reviewed: AC-16 and AC-17 added, still awaiting approval. |
-| 2026-11-06 | Overlap with TASK-1163 recorded. |
+| 2026-11-06 | TASK-1163 merged first: AC-17 reuses its posture read and wording. |
