@@ -1,0 +1,77 @@
+{
+  "runTag": "ui-GEN-1793814937692",
+  "dept": "GEN",
+  "ui": "http://localhost:5173",
+  "stubs": [
+    "EMR",
+    "audio helper (mmr_agent)"
+  ],
+  "maxSeconds": null,
+  "encounters": [
+    {
+      "label": "S1-E1",
+      "regNo": "UIGEN4937969",
+      "eventId": "ui-GEN-1793814937692-S1-E1",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": true,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": false,
+        "jobRequestsBeforeClick": 0,
+        "notGeneratedMessage": true,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "preSummaryJobStatus": 201,
+        "preSummaryButtonWhileRunning": "Generating pre-summary…",
+        "preSummaryStillPreparing": false,
+        "preSummaryAfterClickS": 2.4,
+        "preSummaryContentOnScreen": true,
+        "upToDateMessage": false,
+        "recapLabelsAtLaunch": [],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 4371
+      },
+      "preSummaryPanel": {
+        "chars": 17,
+        "words": 3,
+        "estTokens": 5
+      },
+      "audioSeconds": 271.7,
+      "transcript": {
+        "chars": 6440,
+        "words": 1246,
+        "estTokens": 1610,
+        "fidelity": 0.793
+      },
+      "note": {
+        "chars": 3278,
+        "words": 502,
+        "estTokens": 820
+      },
+      "noteAfterStopS": 196.6,
+      "firstTranscriptS": 7.9,
+      "recapFrames": [],
+      "launchState": "new_visit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 3.2,
+        "preSummaryClicked": 9.3,
+        "preSummaryOnScreen": 11.7,
+        "recording": 27.8,
+        "firstTranscript": 35.7,
+        "audioDone": 299.5,
+        "stopClicked": 299.6,
+        "noteFinal": 496.2,
+        "reviewPhase": 496.3
+      },
+      "pageErrors": [],
+      "failedRequests": [
+        "404 /api/v1/summary/emr-post/ui-GEN-1793814937692-S1-E1-s/ui-GEN-1793814937692-S1-E1"
+      ]
+    }
+  ]
+}

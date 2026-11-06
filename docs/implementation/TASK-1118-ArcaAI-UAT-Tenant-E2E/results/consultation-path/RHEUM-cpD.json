@@ -1,0 +1,157 @@
+{
+  "tag": "cpD",
+  "dept": "RHEUM",
+  "visit": "revisit",
+  "encounters": 2,
+  "steps": {
+    "open": {
+      "status": 201,
+      "ms": 1600,
+      "id": "01a19af8-bb50-79c3-9ccd-25d1c53c5d95",
+      "departmentId": "01a1987c-9536-7f57-a683-dd8acc186e40",
+      "visitType": "revisit",
+      "clinicianUserId": "01a19ad2-de7b-7ef1-bcd2-0f6b05069438",
+      "summaryTrigger": {
+        "mode": "manual",
+        "source": "code-default",
+        "resolvedAt": "2026-11-02T06:35:54.576Z"
+      }
+    },
+    "preSummaryEnqueue": {
+      "status": 201,
+      "ms": 190,
+      "job": "01a19af8-c042-7e30-a25f-a458218dac80"
+    },
+    "preSummary": {
+      "waitedMs": 17414,
+      "chars": 1890,
+      "words": 299,
+      "estTokens": 473
+    },
+    "start": {
+      "status": 200,
+      "ms": 346
+    },
+    "transcripts": [
+      {
+        "status": 201,
+        "ms": 465,
+        "words": 303
+      },
+      {
+        "status": 201,
+        "ms": 194,
+        "words": 296
+      }
+    ],
+    "stop": {
+      "status": 200,
+      "ms": 360
+    },
+    "summaryEnqueue": {
+      "status": 201,
+      "ms": 9518,
+      "job": "harness-doc-434839aa-3e5a-4bbe-83e1-c0d778acb989"
+    },
+    "summary": {
+      "waitedMs": 35970,
+      "sections": 10,
+      "chars": 2487,
+      "words": 376,
+      "estTokens": 622
+    }
+  },
+  "preSummary": "Pre-Summary of Medical History\n\n- Allergies & Contraindications: No known allergies documented\n\n- Confirmed & Provisional Diagnoses:\n    - Psoriatic arthritis (revised diagnosis from seronegative RA)\n    - Plaque psoriasis with nail involvement\n\n- Family History: Not discussed\n\n- Plan of Care (Latest Note):\n    - Continue Methotrexate 15 mg weekly with folic acid.\n    - Consider increasing MTX to 20 mg or subcutaneous MTX at the next visit if ALT allows.\n    - Continue Etoricoxib 60 mg only when required, maximum 2 weeks at a time, taken after food.\n    - Topical treatment for skin plaques should continue under dermatology guidance.\n    - Discussed biologic options regarding cost, injections, TB screening, and infection risk; patient to decide if opting for them.\n    - Physiotherapy recommended for hand exercises and ankle strengthening, with advice to maintain weight.\n    - Review scheduled in 8-10 weeks with CBC, LFT, ESR, and CRP checks.\n\n- Investigations (Latest Note):\n    - Recent vital signs: BP 118/76 mmHg, HR 80 bpm, RR 16 /min, Temp 36.7 °C, SpO2 98 %, Wt 62 kg, Ht 156 cm, BMI 25.5, Glucose 96 mg/dL, Pain 5/10 (recorded 2026-11-02).\n    - Previous labs included: CBC, LFT, creatinine, ESR, and CRP drawn on 2026-10-30.\n\n- Medications Prescribed (Latest Note):\n    - Tab Methotrexate 15 mg once weekly (Saturday) with Folic acid 5 mg once weekly (Monday).\n    - Tab Hydroxychloroquine 200 mg BD.\n    - Tab Etoricoxib 60 mg OD prn.\n\n- Diagnostics & Trends:\n    - Persistent joint symptoms include pain in both wrists and PIPs of the left hand, right 2nd MCP, and intermittent swelling of the right ankle.\n    - Morning stiffness is reported as about 45 minutes.\n    - Scalp and elbow plaques are present and treated with topical therapy.\n    - Nail pitting is noted on 6 fingernails.\n    - Previous lab results showed ESR 40 and CRP 16 mg/L (from 2025-11-25 visit).",
+  "summary": {
+    "id": "01a19af9-b5b6-7704-a927-42f1cf447a4b",
+    "consultationId": "01a19af8-bb50-79c3-9ccd-25d1c53c5d95",
+    "type": "RAW_SUMMARY",
+    "content": "## Diagnosis\nPsoriatic arthritis with axial and peripheral involvement, HLA-B27 positive. Earlier record (2026-02-24): Diagnosis revised from seronegative RA in February 2026 due to scalp and elbow plaque psoriasis confirmed by dermatology (Jan-2026).\n\n## Disease Activity\nDisease activity is now low, close to remission. Inflammation markers have come down nicely: ESR decreased from 46 mm/hr (2026-10-30 result) to 22 (2026-11-02 record), and CRP decreased from 22 mg/L (2026-10-30 result) to 6 (2026-11-02 record). Joint symptoms improved: morning stiffness reduced to twenty minutes, right wrist mild tenderness by evening, left third PIPs no tenderness now, and left Achilles not tender now.\n\n## Current Issues\nPatient reports much better overall; can make a fist in the morning with only twenty minutes of stiffness. Scalp is clearer, elbows nearly gone, and nails remain pitted. Back pain reduced from seven out of ten to two out of ten.\n\n## Medication Review (Rx)\nContinue adalimumab 40 mg subcutaneously every two weeks; next dose on December 21st, then fortnightly. Continue methotrexate 15 mg weekly and folic acid 5 mg weekly. Etoricoxib is stopped as it was not needed now.\n\n## Review On\nReview scheduled in three months on March 15, 2027.\n\n## Tests to Do\nCBC, LFT, creatinine, ESR, CRP to be done before the next visit. Ophthalmology review in January. Continue exercises and skin ointments; avoid alcohol. Report fever, persistent cough, boils, or red eye. Do not take live vaccines.\n\n## Advice\nContinue the prescribed regimen. Avoid alcohol with methotrexate. Earlier record (2026-04-14): Effective contraception is required while on methotrexate; Infection warning signs are explained. Flu vaccine is fine.\n\n## Plan\nContinue adalimumab 40 mg subcutaneously every two weeks; next dose on December 21st, then fortnightly. Continue methotrexate 15 mg weekly and folic acid 5 mg weekly. Review in three months, on March 15, 2027.\n\n## Consultation Notes\nPatient presented for follow-up. Patient reports significant improvement in symptoms; morning stiffness is now only twenty minutes. Physical examination showed mild tenderness in the right wrist by evening and no swelling noted. Screening tests (Mantoux, IGRA, Chest X-ray) were negative. Inflammation markers have decreased significantly.\n\n## Lab Reports\nESR: 22 (previously 46 mm/hr). CRP: 6 mg/L (previously 22 mg/L). Hemoglobin: 12.1 g/dL (previously 11.4 g/dL). SGPT: 28 U/L (normal). Creatinine: 0.7 mg/dL (normal).",
+    "createdAt": "2026-11-02T06:36:58.678Z",
+    "updatedAt": "2026-11-02T06:36:58.678Z",
+    "version": 1,
+    "noteId": "01a19af9-b5b6-7704-a927-42f1cf447a4b",
+    "noteVersion": 1,
+    "encounterSeq": 1,
+    "reason": "initial",
+    "sections": [
+      {
+        "sectionKey": "diagnosis",
+        "title": "Diagnosis",
+        "start": 13,
+        "end": 251
+      },
+      {
+        "sectionKey": "disease_activity",
+        "title": "Disease Activity",
+        "start": 273,
+        "end": 696
+      },
+      {
+        "sectionKey": "current_issues",
+        "title": "Current Issues",
+        "start": 716,
+        "end": 944
+      },
+      {
+        "sectionKey": "medication_review_rx",
+        "title": "Medication Review (Rx)",
+        "start": 972,
+        "end": 1186
+      },
+      {
+        "sectionKey": "review_on",
+        "title": "Review On",
+        "start": 1201,
+        "end": 1252
+      },
+      {
+        "sectionKey": "tests_to_do",
+        "title": "Tests to Do",
+        "start": 1269,
+        "end": 1498
+      },
+      {
+        "sectionKey": "advice",
+        "title": "Advice",
+        "start": 1510,
+        "end": 1723
+      },
+      {
+        "sectionKey": "plan",
+        "title": "Plan",
+        "start": 1733,
+        "end": 1942,
+        "annotations": [
+          {
+            "kind": "duplicate",
+            "start": 0,
+            "end": 166,
+            "duplicateOf": "medication_review_rx",
+            "duplicateOfTitle": "Medication Review (Rx)"
+          }
+        ]
+      },
+      {
+        "sectionKey": "consultation_notes",
+        "title": "Consultation Notes",
+        "start": 1966,
+        "end": 2305
+      },
+      {
+        "sectionKey": "lab_reports",
+        "title": "Lab Reports",
+        "start": 2322,
+        "end": 2487
+      }
+    ],
+    "keyFindings": [],
+    "keyFindingsEncounterSeq": 1
+  },
+  "summaryText": "## Diagnosis\nPsoriatic arthritis with axial and peripheral involvement, HLA-B27 positive. Earlier record (2026-02-24): Diagnosis revised from seronegative RA in February 2026 due to scalp and elbow plaque psoriasis confirmed by dermatology (Jan-2026).\n\n## Disease Activity\nDisease activity is now low, close to remission. Inflammation markers have come down nicely: ESR decreased from 46 mm/hr (2026-10-30 result) to 22 (2026-11-02 record), and CRP decreased from 22 mg/L (2026-10-30 result) to 6 (2026-11-02 record). Joint symptoms improved: morning stiffness reduced to twenty minutes, right wrist mild tenderness by evening, left third PIPs no tenderness now, and left Achilles not tender now.\n\n## Current Issues\nPatient reports much better overall; can make a fist in the morning with only twenty minutes of stiffness. Scalp is clearer, elbows nearly gone, and nails remain pitted. Back pain reduced from seven out of ten to two out of ten.\n\n## Medication Review (Rx)\nContinue adalimumab 40 mg subcutaneously every two weeks; next dose on December 21st, then fortnightly. Continue methotrexate 15 mg weekly and folic acid 5 mg weekly. Etoricoxib is stopped as it was not needed now.\n\n## Review On\nReview scheduled in three months on March 15, 2027.\n\n## Tests to Do\nCBC, LFT, creatinine, ESR, CRP to be done before the next visit. Ophthalmology review in January. Continue exercises and skin ointments; avoid alcohol. Report fever, persistent cough, boils, or red eye. Do not take live vaccines.\n\n## Advice\nContinue the prescribed regimen. Avoid alcohol with methotrexate. Earlier record (2026-04-14): Effective contraception is required while on methotrexate; Infection warning signs are explained. Flu vaccine is fine.\n\n## Plan\nContinue adalimumab 40 mg subcutaneously every two weeks; next dose on December 21st, then fortnightly. Continue methotrexate 15 mg weekly and folic acid 5 mg weekly. Review in three months, on March 15, 2027.\n\n## Consultation Notes\nPatient presented for follow-up. Patient reports significant improvement in symptoms; morning stiffness is now only twenty minutes. Physical examination showed mild tenderness in the right wrist by evening and no swelling noted. Screening tests (Mantoux, IGRA, Chest X-ray) were negative. Inflammation markers have decreased significantly.\n\n## Lab Reports\nESR: 22 (previously 46 mm/hr). CRP: 6 mg/L (previously 22 mg/L). Hemoglobin: 12.1 g/dL (previously 11.4 g/dL). SGPT: 28 U/L (normal). Creatinine: 0.7 mg/dL (normal).",
+  "totalMs": 66058,
+  "input": {
+    "transcriptWords": 607,
+    "notes": 8
+  }
+}

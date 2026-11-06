@@ -1,0 +1,81 @@
+{
+  "tag": "edge-all",
+  "case": "SU-5",
+  "dept": "HEME",
+  "label": "EDGE-long: 5 encounters ≈1.5k words each",
+  "agent": "uat-heme-summary-new-visit",
+  "status": 200,
+  "ms": 133852,
+  "concurrency": 4,
+  "input": {
+    "encounters": 5,
+    "transcriptWords": 7481,
+    "preSummaryWords": 0,
+    "messageStats": {
+      "chars": 45866,
+      "words": 7515,
+      "estTokens": 11467
+    },
+    "variableChars": 2385
+  },
+  "runId": "a8235f7b-aeb1-8d6a-b558-5d5f19b78a31",
+  "sse": {
+    "status": 200,
+    "events": 142,
+    "ttfbMs": 1232,
+    "firstTokenMs": 16159,
+    "terminal": "run.completed",
+    "terminalAtMs": 133027,
+    "deltas": 138
+  },
+  "output": "**Presenting Complaints**\n\n1. Tiredness: Duration of three months, started after low blood, associated with reduced ability to manage household tasks and leg swelling by evening.\n2. Breathlessness: Occurred recently; previously could climb two floors at a sister's house, now limited to one floor. Woke up suddenly gasping once last week for about ten minutes.\n3. Dizziness: New symptom for three weeks, occurring when standing up from bed or chair, causing room to spin and vision to go dark.\n4. Leg Swelling: Affecting both legs, up to the ankle and little above; increased by two kilos over a period of time.\n5. Pain in right great toe: Lasted ten days, described as red and swollen, similar to gout, with difficulty walking.\n\n**History of Presenting Illness**\n\n*   **Tiredness:**\n    *   Onset: Three months ago, started after blood was low in July.\n    *   Progression: Improved slightly after receiving iron injections for two weeks, but returned. Patient now lies down in the afternoon more often than before.\n    *   Aggravating/Relieving Factors: Not specified beyond general worsening.\n    *   Associated Symptoms: None specific mentioned besides fatigue.\n    *   Negative Symptoms: None explicitly noted regarding this complaint.\n*   **Leg Swelling:**\n    *   Onset: Started around the time of tiredness, associated with low blood in July.\n    *   Progression: A little worse than a month ago; gained two kilos. Morning swelling is less than evening swelling.\n    *   Aggravating/Relieving Factors: Not specified.\n    *   Associated Symptoms: None specific mentioned besides the swelling itself.\n    *   Negative Symptoms: None explicitly noted regarding this complaint.\n*   **Breathlessness:**\n    *   Onset: Recent; previously could climb two floors at a sister's house, now limited to one floor.\n    *   Progression: Woke up gasping once last week for about ten minutes.\n    *   Aggravating/Relieving Factors: Not specified.\n    *   Associated Symptoms: None specific mentioned besides the exertion limitation.\n    *   Negative Symptoms: None explicitly noted regarding this complaint.\n*   **Dizziness:**\n    *   Onset: New symptom for three weeks, occurring when standing up from bed or chair.\n    *   Progression: Causes room to spin and vision to go dark; required holding the wall.\n    *   Aggravating/Relieving Factors: Standing up.\n    *   Associated Symptoms: None specific mentioned besides dizziness and visual disturbance.\n    *   Negative Symptoms: None explicitly noted regarding this complaint.\n*   **Pain in right great toe:**\n    *   Onset: Last ten days.\n    *   Progression: Red, warm, swollen, and very tender; difficulty walking.\n    *   Aggravating/Relieving Factors: Not specified.\n    *   Associated Symptoms: None specific mentioned besides the pain characteristics.\n    *   Negative Symptoms: None explicitly noted regarding this complaint.\n\n**Family History**\n\n*   Mother had diabetes and heart attack.\n*   Elder sister was on dialysis for two years and diabetic; she passed away in 2019.\n*   Father had high blood pressure and stroke at age seventy.\n*   Brother is alive and has diabetes.\n\n**Treatment History**\n\n*   Iron injections: Administered five times in the vein, felt better for two weeks initially, but symptoms returned.\n*   Heart medications started: Spironolactone and dapagliflozin were started in February; Metformin was stopped in March; Insulin glargine was started in May.\n*   Other treatments discontinued: Glimepiride (stopped January), Naproxen (stopped April), Clopidogrel (stopped August due to Candida infection), Dapagliflozin (stopped August due to Candida infection), Iron tablets, and Nitrofurantoin were all stopped at various times.\n\n**General Examination**\n\n*   **Vital Signs:**\n    *   BP: Sitting 118/64 mmHg; Standing 1 min 104/60 mmHg; 3 min 96/56 mmHg with dizziness. Pulse irregularly irregular. Temp 37.1 °C; SpO2 94 %.\n*   **General Exam:** Thin, alert, oriented, speaking full sentences. Mild pallor of the conjunctiva. No icterus or cyanosis. Mild pitting oedema (grade one) up to the lower third of both shins. Scratch marks over the back and shins; no rash or petechiae. No lymph nodes in the neck, armpit, or groin.\n*   **Systemic Exam:** Jugular venous pressure was raised with the head at forty-five degrees, suggesting some congestion. Mild mitral regurgitation noted on echo. Chest examination showed fine crepitations at both bases, more pronounced on the right up to the lower fourth, and a small right pleural effusion. Right great toe joint was red, warm, swollen, and very tender (acute gout flare). Left knee had crepitus only. Dorsalis pedis pulses were palpable bilaterally; vibration sense was reduced at the great toes, and ankle jerks were reduced.\n\n**Diagnosis**\n\n1. Chronic Kidney Disease, Stage G4 A3, primarily due to diabetic kidney disease with a cardiorenal component.\n2. Heart Failure with preserved ejection fraction with mild congestion.\n3. Orthostatic hypotension, likely multifactorial, with consideration for autonomic neuropathy.\n4. Paroxysmal atrial fibrillation on apixaban.\n5. Mild hyperkalaemia, metabolic acidosis, and mild hyponatraemia.\n6. Iron deficiency anaemia secondary to gastric erosions (improving after IV iron).\n7. Acute gout of the right first metatarsophalangeal joint.\n8. Recurrent urinary tract infection (current episode).\n9. Type 2 Diabetes Mellitus with nephropathy and retinopathy.\n10. Hypothyroidism.\n11. Osteoporosis.\n12. Coronary artery disease post PCI to LAD in March 2022.\n\n**Plan of Care**\n\n*   **Investigations/Evaluations:**\n    *   Blood tests scheduled for October 26: Creatinine (expected 2.2 mg/dL, eGFR ~24), Urea (82), Sodium (133, slightly low), Potassium (5.3), Chloride (100), Bicarbonate (19). Calcium (8.7), Phosphate (4.9), Intact PTH (148), Uric acid (7.8), Albumin (3.3), Haemoglobin (10.4), Platelets (2.3 lakhs), MCV (82), Ferritin (96), Transferrin Saturation (19%).\n    *   Urine routine from lab today; culture pending tomorrow.\n    *   Kidney ultrasound: Right kidney 8.6 cm, Left kidney 8.9 cm; both echogenic, no hydronephrosis or stones. Renal artery Doppler showed no significant narrowing.\n    *   Echocardiogram on October 18: Ejection fraction 52%, thick heart muscle, grade two diastolic dysfunction, mild mitral leak, pulmonary pressure 38, and a large vena cava (1.9 cm) suggesting right-sided congestion.\n    *   ECG performed today: Atrial fibrillation, ventricular rate 88, LVH voltage, T waves not tall, no ST depression. Chest X-ray ordered to check for small right pleural effusion.\n    *   Follow-up labs scheduled on November 12: KFT with electrolytes, CBC, magnesium, Vitamin D, Hepatitis B surface antibody. Repeat NT-proBNP in six weeks and repeat chest X-ray in four weeks.\n*   **Medications:**\n    *   Continue: Apixaban 2.5 mg orally twice daily; Carvedilol 3.125 mg twice daily; Atorvastatin 40 mg at night; Insulin glargine 12 units subcutaneously at 10 p.m.; Linagliptin 5 mg once daily in the morning; Levothyroxine 75 micrograms on an empty stomach; Allopurinol 100 mg after dinner; Pantoprazole 40 mg before breakfast; Sodium bicarbonate 500 mg twice daily; Vitamin D 60,000 units once a month.\n    *   Hold: Telmisartan for ten days until November 12th to monitor potassium and standing pressure; Spironolactone, Dapagliflozin, Clopidogrel, Metformin, and any NSAIDs are stopped.\n    *   New Medications: Colchicine 0.5 mg once daily for three days (for gout); Cefixime 200 mg orally once daily for five days (for UTI); Lactulose 10 ml at bedtime for two weeks; Class one compression stockings to be worn in the morning and taken off at night.\n    *   Pain Management: Paracetamol 500 mg as needed for toe pain, maximum three tablets a day. No other painkillers or Volini.\n*   **Patient/Family Education:**\n    *   Discussed that her kidneys are Stage G4 A3; dialysis is not immediately necessary but depends on decline rate and patient choice.\n    *   Advised slow movement inside the house with a stick, avoiding climbing stairs alone.\n    *   Dietary modifications: Stop tender coconut water and reduce banana due to high potassium content. Limit high-potassium foods (banana, coconut water, tapioca, jackfruit, potato, tomato). Target protein of about 0.8 grams per kilo; salt intake two grams. Fluid intake limited to one and a half litres including tea and rice kanji.\n    *   Instructions for Furosemide: Use the skip rule—if sitting systolic BP is below 100 or she is dizzy, skip that day's dose. Call if weight rises by two kilos in three days or breathlessness increases.\n    *   Instructions for Gout: Take colchicine as prescribed; use local ice packs and rest the foot. Target uric acid below six, increasing slowly over two months.\n    *   Instructions for UTI: Complete Cefixime course (five days); stop if rash or severe diarrhea occurs.\n    *   Follow-up appointments scheduled on November 12th with labs; review in six weeks on December 14th.\n\n**Referrals**\n\n*   Dietitian\n*   Kidney-care nurse educator for a session on kidney failure options (conservative care, dialysis, transplant).\n*   Gynaecology for the vaginal oestrogen cream for recurrent infections.\n*   Orthopaedics for osteoporosis plan and knee issues.\n*   Physiotherapist for balance training due to near fall.\n\n**Follow-up Timing**\n\n*   Labs on November 12th: KFT with electrolytes, CBC, magnesium, Vitamin D, Hepatitis B surface antibody.\n*   Urine culture follow-up tomorrow.\n*   Repeat chest X-ray in four weeks.\n*   Review appointment scheduled for December 14th with labs one week prior; earlier if red-flag symptoms occur.",
+  "outputStats": {
+    "chars": 9608,
+    "words": 1402,
+    "estTokens": 2402
+  },
+  "score": {
+    "recall": 0,
+    "factsSupplied": 4,
+    "factsHit": 0,
+    "missed": [
+      "Orthostatic dizziness for 3 weeks with a near-fall in the bathroom, no loss of consciousness",
+      "Poor appetite, morning nausea and metallic taste for about a month; constipation; nocturia x3; dysuria and urgency x4 days; right great toe pain and swelling x10 days; nocturnal itching and calf cramps",
+      "Allergy: sulfonamide (Septran) rash; no penicillin or contrast reaction",
+      "BP 118/64 sitting, 104/60 at 1 min, 96/56 at 3 min standing with dizziness; pulse 88 irregularly irregular; SpO2 94%; temp 37.1; weight 58 kg"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "26",
+      "2.2",
+      "24",
+      "82",
+      "133",
+      "5.3",
+      "100",
+      "19",
+      "8.7",
+      "4.9",
+      "148",
+      "7.8",
+      "3.3",
+      "10.4",
+      "2.3",
+      "8.6",
+      "8.9",
+      "18",
+      "52",
+      "38",
+      "1.9",
+      "2.5",
+      "3.125",
+      "40",
+      "75"
+    ],
+    "unsupportedNumberCount": 31,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

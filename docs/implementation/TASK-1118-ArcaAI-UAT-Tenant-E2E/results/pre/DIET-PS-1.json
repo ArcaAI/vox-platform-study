@@ -1,0 +1,52 @@
+{
+  "tag": "matrix",
+  "case": "PS-1",
+  "dept": "DIET",
+  "label": "1 note (latest)",
+  "agent": "uat-diet-pre-summary",
+  "status": 200,
+  "ms": 66901,
+  "concurrency": 4,
+  "input": {
+    "notes": 1,
+    "notesWords": 170,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 2376
+  },
+  "runId": "305600eb-7b15-84dd-abb3-ad8c5dab9549",
+  "sse": {
+    "status": 200,
+    "events": 48,
+    "ttfbMs": 99,
+    "firstTokenMs": 8441,
+    "terminal": "run.completed",
+    "terminalAtMs": 66554,
+    "deltas": 44
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented (context_formatted_previous_visits)\n\nConfirmed & Provisional Diagnoses:\n* Type 2 Diabetes Mellitus since 2019 (context_formatted_previous_visits)\n* Primary hypothyroidism since 2017 (context_formatted_previous_visits)\n* Polycystic Ovary Syndrome (PCOS) (context_formatted_previous_visits)\n* Obesity (context_formatted_previous_visits)\n\nFamily History:\nNot discussed\n\nInvestigations (Latest Dept Note):\n* HbA1c 8.9 % (ref <5.7) [H] (recorded 2026-10-24)\n* Fasting plasma glucose: 168 mg/dL (ref 70-100) [H] (recorded 2026-10-24)\n* Post-prandial plasma glucose: 246 mg/dL (ref <140) [H] (recorded 2026-10-24)\n* LDL cholesterol: 128 mg/dL (ref <100) [H] (recorded 2026-10-24)\n* HDL cholesterol: 42 mg/dL (ref >50) [L] (recorded 2026-10-24)\n* Triglycerides: 198 mg/dL (ref <150) [H] (recorded 2026-10-24)\n* ALT: 52 U/L (ref 7-35) [H] (recorded 2026-10-24)\n* TSH: 3.2 mIU/L (ref 0.4-4.0) (recorded 2026-10-24)\n* Vitamin B12: 310 pg/mL (ref 200-900) (recorded 2026-10-24)\n* 25-OH vitamin D: 24 ng/mL (ref 30-100) [L] (recorded 2026-10-24)\n* Haemoglobin: 11.8 g/dL (ref 12.0-15.0) [L] (recorded 2026-10-24)\n* Serum creatinine: 0.8 mg/dL (ref 0.5-1.1) (recorded 2026-10-24)\n\nDiagnostics & Trends:\n* HbA1c trend shows a value of 8.9 % on 2026-10-24, which is higher than the reference range (<5.7) (context_formatted_previous_visits)\n* Fasting plasma glucose was 168 mg/dL on 2026-10-24, which is higher than the reference range (70-100) (context_formatted_previous_visits)\n* Post-prandial plasma glucose was 246 mg/dL on 2026-10-24, which is higher than the reference range (<140) (context_formatted_previous_visits)\n* LDL cholesterol was 128 mg/dL on 2026-10-24, which is higher than the reference range (<100) (context_formatted_previous_visits)\n* HDL cholesterol was 42 mg/dL on 2026-10-24, which is lower than the reference range (>50) (context_formatted_previous_visits)\n* Triglycerides were 198 mg/dL on 2026-10-24, which is higher than the reference range (<150) (context_formatted_previous_visits)\n\nPlan of Care (Latest Dept Note):\n* Increase gliclazide MR to 60 mg oral once daily before breakfast (context_formatted_previous_visits)\n* Start atorvastatin 10 mg oral at night (context_formatted_previous_visits)\n* Continue other medicines (context_formatted_previous_visits)\n* Referred to clinical dietitian for individual medical nutrition therapy (context_formatted_previous_visits)\n* Target weight loss of 5 to 7 percent in 6 months (context_formatted_previous_visits)\n* Advised brisk walking 30 minutes daily (context_formatted_previous_visits)\n* Review in 3 months with HbA1c; earlier if hypoglycaemia (context_formatted_previous_visits)\n\nMedications Prescribed (Latest Dept Note):\n* Sitagliptin 100 mg oral once daily after breakfast (context_formatted_previous_visits)\n* Gliclazide MR 30 mg oral once daily before breakfast (context_formatted_previous_visits)\n* Levothyroxine 100 mcg oral once daily on empty stomach (context_formatted_previous_visits)\n* Pantoprazole 40 mg oral once daily before breakfast (context_formatted_previous_visits)\n* Cholecalciferol 60,000 IU oral once weekly (context_formatted_previous_visits)\n* Methylcobalamin 1500 mcg oral once daily (context_formatted_previous_visits)",
+  "outputStats": {
+    "chars": 3270,
+    "words": 406,
+    "estTokens": 818
+  },
+  "score": {
+    "recall": 0,
+    "factsSupplied": 2,
+    "factsHit": 0,
+    "missed": [
+      "Atorvastatin 10 mg at night started by endocrinology 2026-10-27 (LDL 128, TG 198); grade 1 fatty liver, ALT 52",
+      "Doctor referral: Dr. Rekha Menon referred for individual medical nutrition therapy on 2026-10-27"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

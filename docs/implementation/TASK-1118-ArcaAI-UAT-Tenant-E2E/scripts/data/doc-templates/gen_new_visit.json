@@ -1,0 +1,72 @@
+{
+  "slug": "uat_gen_new_visit",
+  "name": "General Medicine – New / Referral note",
+  "description": "Running-note shape for a General Medicine new / referral visit: the headings of the ALaaSDocs reference prompt, verbatim and in order. source: ALaaSDocs medicine_new_referral.md",
+  "shape": {
+    "schemaVersion": "1.0",
+    "title": "General Medicine Consultation Note — New / Referral Visit",
+    "globalInstruction": "Write the clinical note in English only, in the third person and past tense, using the section headings exactly as declared. Record only what the doctor or patient stated in the consultation; add no recommendations, interpretations, diagnoses, plans or findings of your own. Never invent identifiers (names, hospital or visit numbers, dates), signatures or signatories; record them only where stated. State medication names and doses precisely. Document a negative history only when it was explicitly stated. Leave a section empty (null) when nothing relevant was stated, and write no placeholder text. Do not carry over information from any other patient. Follow SAIL documentation guidelines: logical organisation, clinical relevance and clarity, omitting irrelevant detail. Use any contextual inputs for continuity only; do not repeat them verbatim.",
+    "sections": [
+      {
+        "key": "presenting_complaints",
+        "title": "Presenting Complaints",
+        "form": "BULLETS",
+        "instruction": "- List all chief complaints with: Onset, Duration, Severity, Associated features"
+      },
+      {
+        "key": "past_history",
+        "title": "Past History",
+        "form": "PROSE",
+        "instruction": "- Relevant medical, surgical, and hospital admission history."
+      },
+      {
+        "key": "family_history",
+        "title": "Family History",
+        "form": "BULLETS",
+        "instruction": "- Document familial illnesses (e.g., hypertension, diabetes) with degree of relation."
+      },
+      {
+        "key": "drug_history",
+        "title": "Drug History",
+        "form": "BULLETS",
+        "instruction": "- List current and past medications with: Dose, Duration, Adherence"
+      },
+      {
+        "key": "hospital_admissions",
+        "title": "Hospital Admissions",
+        "form": "BULLETS",
+        "instruction": "- Record prior inpatient stays with: Dates, Diagnoses, Procedures"
+      },
+      {
+        "key": "general_examination_and_vitals",
+        "title": "General Examination & Vitals",
+        "form": "PROSE",
+        "instruction": "- HR, BP, RR, Temperature, Weight, and systemic findings. Include trend data if available."
+      },
+      {
+        "key": "previous_diagnosis",
+        "title": "Previous Diagnosis",
+        "form": "BULLETS",
+        "instruction": "- Chronic or pre-existing diagnoses (e.g., COPD, CKD)."
+      },
+      {
+        "key": "reports",
+        "title": "Reports",
+        "form": "BULLETS",
+        "instruction": "- Summarize key investigations: Imaging (CXR, ECG, ECHO, CT/MRI), Labs (CBC, LFTs, RFTs)."
+      },
+      {
+        "key": "current_diagnosis",
+        "title": "Current Diagnosis",
+        "form": "PROSE",
+        "instruction": "- Working or confirmed diagnosis with diagnostic code(s) if stated by the clinician."
+      },
+      {
+        "key": "plan_of_care",
+        "title": "Plan of Care",
+        "form": "PROSE",
+        "instruction": "Treatment Orders:\n- Medications prescribed with: Name, Dosage, Route, Duration\nInvestigations Ordered:\n- List all tests/imaging with brief rationale.\nFollow-up Arrangements:\n- Next review interval; Specialist referrals (if any).\nDiabetes-Specific:\n- Last retinopathy screening date; Last podiatry assessment date.\nPreventive Care:\n- Vaccination updates or reminders provided during the visit."
+      }
+    ]
+  }
+}

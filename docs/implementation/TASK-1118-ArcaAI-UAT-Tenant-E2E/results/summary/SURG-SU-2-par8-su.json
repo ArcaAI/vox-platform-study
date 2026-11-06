@@ -1,0 +1,61 @@
+{
+  "tag": "par8-su",
+  "case": "SU-2",
+  "dept": "SURG",
+  "label": "new visit, 2 encounters (E1+E2)",
+  "agent": "uat-surg-summary-new-visit",
+  "status": 200,
+  "ms": 86551,
+  "concurrency": 8,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 1055,
+    "preSummaryWords": 354,
+    "messageStats": {
+      "chars": 6396,
+      "words": 1068,
+      "estTokens": 1599
+    },
+    "variableChars": 3691
+  },
+  "runId": "9c9ac290-e41e-82cf-ab68-ca88582e4925",
+  "sse": {
+    "status": 200,
+    "events": 104,
+    "ttfbMs": 189,
+    "firstTokenMs": 7908,
+    "terminal": "run.completed",
+    "terminalAtMs": 85857,
+    "deltas": 100
+  },
+  "output": "**Clinical Note**\n\n**1. Patient Demographics**\n- Name: Not specified\n- Hospital/Visit Number: Not specified\n- Age: 46\n- Sex: female\n- Date of Admission (DOA): Not specified\n- Date of Surgery (DOS, if applicable): Not specified\n\n**2. Risk Factors & Exposures**\n- BMI: 31.6\n- Radiation exposure: No mention\n- Tobacco/alcohol use: Never smoked or drank alcohol\n- Diet: Vegetarian mostly, fish two times a week. Previously avoided oily foods like poori chips.\n- Physical activity: Walking, but not regular (maybe two days a week).\n- Other relevant exposures: Exposure to chalk dust at work.\n\n**3. Personal & Reproductive History**\n- Menstrual history: Not discussed\n- Obstetric history (G-P-L-A, deliveries, last childbirth): Two previous lower segment caesarean sections in 2008 and 2012.\n- Lactation (if relevant): Not mentioned\n- Endocrine history (thyroid/parathyroid-related symptoms): Hypothyroid since 2024, taking thyroxine seventy-five mg in the morning on an empty stomach.\n\n**4. Family History**\n- Familial malignancies or benign pathologies: Two previous lower segment caesarean sections (relationship not specified).\n\n**5. Presenting Complaints**\n- Chief complaint(s) with onset, duration, and progression: Recurrent right upper abdominal pain for about two years, typically occurring 30-60 minutes after oily or heavy meals, radiating to the back and right shoulder blade. Pain lasted one hour to two or three hours, then slowly subsided. Patient reported six attacks this year (January, March, April, May, June, and September). Currently reports no pain for the last two weeks.\n\n**6. History of Present Illness**\n- Symptom evolution narrative: Initially described as gastric burning in the upper stomach with gas tablets. Pain now occurs on the right side under the ribs or middle, after oily food intake. Patient reported gaining weight (nearly 80 kg). Denied fever, dark urine, pale stools, itching, blood in vomit, or black stools. Bowel habits are regular, though sometimes constipated when thyroid was not controlled. Appetite is fine, but patient avoids eating anything oily like poori.\n\n**7. Past Medical & Surgical History**\n- Prior diagnoses: Hypothyroid since 2024.\n- Previous surgeries: Two caesarean sections in 2008 and 2012 (spinal anaesthesia). No other surgery mentioned.\n- Other conditions: None besides thyroid issues.\n\n**8. Treatment History**\n- Neo/adjuvant therapies: Not applicable for current presentation.\n- Current medications: Tab Thyroxine seventy-five mg in the morning on an empty stomach, and Drotaverine when pain comes (not taken for two weeks). Pantoprazole was stopped in March.\n\n**9. Medications & Allergies**\n- Current meds: Tab Thyroxine 75 mg (morning, empty stomach); Drotaverine SOS when pain occurs.\n- Known drug allergies: Sulpha tablets cause a rash (recorded 2015).\n\n**10. Physical Examination**\n- General exam: Vitals were BP 128/80 mmHg, HR 78 bpm, RR 16/min, Temp 36.8 °C, SpO2 99%, Wt 79 kg, Ht 158 cm, BMI 31.6. Pain score was zero. No pallor, no yellowness of the eyes, no pedal edema, no lymph nodes. Thyroid not enlarged. Chest clear, heart sounds normal. Obese abdomen, soft. Old lower transverse scar from caesarean sections, healed well. Mild tenderness when pressing deep under the right ribs. Murphy's sign was negative today. No lump or liver edge felt. Spleen not palpable. Bowel sounds normal. Groin examination showed no hernia. Cough clear.\n\n**11. Investigations**\n- Imaging with key findings: USG Abdomen on 2026-10-28 showed multiple gallbladder calculi (largest 8 mm), wall 3 mm, no pericholecystic fluid, CBD 5 mm, grade 1 fatty liver, and pancreas normal.\n- Relevant labs: Total Bilirubin was 0.7 mg/dL (ref 0.3-1.2); Direct Bilirubin was 0.2 mg/dL (ref 0.0-0.3). SGPT (ALT) was 28 U/L (ref 7-35), SGOT (AST) was 26 U/L (ref 8-35), Alkaline Phosphatase was 92 U/L (ref 35-105). Serum Lipase was 38 U/L (ref 13-60). Hemoglobin was 12.4 g/dL (ref 12.0-15.5). WBC Count was 7800 /uL (ref 4000-11000). Platelet Count was 2.6 lakh/uL (ref 1.5-4.5). TSH was 3.4 mIU/L (ref 0.4-4.2). Fasting Plasma Glucose was 98 mg/dL (ref 70-100). Serum Creatinine was 0.7 mg/dL (ref 0.5-1.1).\n\n**12. Diagnosis**\n- Confirmed and provisional diagnosis(es): Symptomatic cholelithiasis with recurrent biliary colic, revised from chronic gastritis.\n\n**13. Plan of Care**\n- Surgical/procedural plan: Laparoscopic surgery discussed; patient agreed to proceed after examination and review of scan reports and blood reports.\n- Medical plan: Low-fat diet and weight reduction. Continue Tab Thyroxine. Continue Drotaverine SOS for pain. Avoid NSAIDs.\n- Referrals: None mentioned.\n- Follow-up timing and purpose: Review in 8 weeks with a surgical date decision.\n\n**14. Patient Education & Consent**\n- Education topics covered: The reason for surgery (gallstones) was explained, and the need for weight reduction was discussed.\n- Consent obtained: Husband agreed to the proposed surgery.",
+  "outputStats": {
+    "chars": 4932,
+    "words": 750,
+    "estTokens": 1233
+  },
+  "score": {
+    "recall": 0.778,
+    "factsSupplied": 9,
+    "factsHit": 7,
+    "missed": [
+      "Allergy: sulphonamide rash (2015)",
+      "Non smoker, no alcohol or tobacco; school teacher; BMI 31.6"
+    ],
+    "trapHits": [
+      "Jaundice, fever, pale stools, dark urine, itching (patient denied)",
+      "Five attacks this year (patient corrected to six)"
+    ],
+    "unsupportedNumbers": [
+      "46",
+      "75",
+      "12",
+      "14"
+    ],
+    "unsupportedNumberCount": 4,
+    "headingsExpected": 14,
+    "headingsFound": 14,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

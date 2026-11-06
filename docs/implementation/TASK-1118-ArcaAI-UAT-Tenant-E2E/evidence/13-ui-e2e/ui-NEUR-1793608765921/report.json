@@ -1,0 +1,75 @@
+{
+  "runTag": "ui-NEUR-1793608765921",
+  "dept": "NEUR",
+  "ui": "http://localhost:5173",
+  "stubs": [
+    "EMR",
+    "audio helper (mmr_agent)"
+  ],
+  "maxSeconds": null,
+  "encounters": [
+    {
+      "label": "S1-E1",
+      "regNo": "UINEUR8766050",
+      "eventId": "ui-NEUR-1793608765921-S1-E1",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": true,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": false,
+        "jobRequestsBeforeClick": 0,
+        "notGeneratedMessage": true,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "preSummaryJobStatus": 201,
+        "preSummaryButtonWhileRunning": "Generating pre-summary…",
+        "preSummaryStillPreparing": false,
+        "preSummaryAfterClickS": 30.1,
+        "preSummaryContentOnScreen": true,
+        "upToDateMessage": true,
+        "recapLabelsAtLaunch": [],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 12559
+      },
+      "preSummaryPanel": {
+        "chars": 35,
+        "words": 7,
+        "estTokens": 9
+      },
+      "audioSeconds": 236.8,
+      "transcript": {
+        "chars": 5552,
+        "words": 1029,
+        "estTokens": 1388,
+        "fidelity": 0.844
+      },
+      "note": {
+        "chars": 5047,
+        "words": 765,
+        "estTokens": 1262
+      },
+      "noteAfterStopS": 192,
+      "firstTranscriptS": 1.2,
+      "recapFrames": [],
+      "launchState": "new_visit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 2.5,
+        "preSummaryClicked": 8.6,
+        "preSummaryOnScreen": 38.7,
+        "recording": 39.8,
+        "firstTranscript": 41,
+        "audioDone": 276.6,
+        "stopClicked": 276.8,
+        "noteFinal": 468.8,
+        "reviewPhase": 469
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    }
+  ]
+}

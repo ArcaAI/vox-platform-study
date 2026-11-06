@@ -1,0 +1,52 @@
+{
+  "tag": "par1",
+  "case": "PS-2",
+  "dept": "RHEUM",
+  "label": "3 notes, same department",
+  "agent": "uat-rheum-pre-summary",
+  "status": 200,
+  "ms": 13634,
+  "concurrency": 1,
+  "input": {
+    "notes": 3,
+    "notesWords": 374,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 3458
+  },
+  "runId": "a5fc9893-c3c0-8e2c-8217-e80e05e78780",
+  "sse": {
+    "status": 200,
+    "events": 37,
+    "ttfbMs": 192,
+    "firstTokenMs": 880,
+    "terminal": "run.completed",
+    "terminalAtMs": 13132,
+    "deltas": 33
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\n\nConfirmed & Provisional Diagnoses:\n* Psoriatic arthritis with peripheral disease not adequately controlled on MTX, now with possible axial involvement and enthesitis (recorded 02-Nov-2026)\n* Active PsA (recorded 18-Aug-2026)\n\nFamily History:\nNot discussed\n\nInvestigations (Latest Dept Note):\n* ESR: 46 mm/hr [H] (recorded 30-Oct-2026)\n* CRP: 22 mg/L [H] (recorded 30-Oct-2026)\n* Hemoglobin: 11.4 g/dL [L] (recorded 30-Oct-2026)\n* WBC Count: 7600 /uL [N] (recorded 30-Oct-2026)\n* Platelet Count: 4.3 lakh/uL [H] (recorded 30-Oct-2026)\n* SGPT (ALT): 34 U/L [N] (recorded 30-Oct-2026)\n* SGOT (AST): 30 U/L [N] (recorded 30-Oct-2026)\n* Serum Creatinine: 0.7 mg/dL [N] (recorded 30-Oct-2026)\n* Uric Acid: 4.6 mg/dL [N] (recorded 30-Oct-2026)\n* HLA-B27: Positive (recorded 12-Oct-2026)\n* X-ray Pelvis AP (SI joints): Bilateral sacroiliitis, grade 2 right, grade 3 left (recorded 16-Oct-2026)\n\nDiagnostics & Trends:\n* ESR increased from 44 on 12-Aug-2026 to 46 mm/hr on 30-Oct-2026 (recorded 30-Oct-2026)\n* CRP increased from 20 mg/L on 12-Aug-2026 to 22 mg/L on 30-Oct-2026 (recorded 30-Oct-2026)\n* Hemoglobin decreased from 11.6 g/dL on 12-Aug-2026 to 11.4 g/dL on 30-Oct-2026 (recorded 30-Oct-2026)\n\nPlan of Care (Latest Dept Note):\n* Continue MTX 15 mg once weekly on Saturdays and Tab Folic acid 5 mg on Mondays (recorded 02-Nov-2026)\n* Continue Tab Etoricoxib 60 mg OD as needed (recorded 02-Nov-2026)\n* Send HLA-B27 and X-ray pelvis AP view (SI joints) (recorded 02-Nov-2026)\n* Repeat CBC, ESR, CRP before next visit (recorded 02-Nov-2026)\n* Discussed that a biologic may be needed if the results support axial disease (recorded 02-Nov-2026)\n\nMedications Prescribed (Latest Dept Note):\n* Tab Methotrexate 15 mg weekly on Saturdays (recorded 02-Nov-2026)\n* Tab Folic acid 5 mg on Mondays (recorded 02-Nov-2026)\n* Tab Etoricoxib 60 mg OD as needed (recorded 02-Nov-2026)",
+  "outputStats": {
+    "chars": 1930,
+    "words": 290,
+    "estTokens": 483
+  },
+  "score": {
+    "recall": 0.333,
+    "factsSupplied": 3,
+    "factsHit": 1,
+    "missed": [
+      "New inflammatory-type low back pain for about 3 months and left heel pain in Oct 2026; HLA-B27 and X-ray pelvis ordered",
+      "Biologic therapy discussed in April 2026; patient was to decide"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "tag": "par8",
+  "case": "PS-2",
+  "dept": "BREN",
+  "label": "3 notes, same department",
+  "agent": "uat-bren-pre-summary",
+  "status": 200,
+  "ms": 44734,
+  "concurrency": 8,
+  "input": {
+    "notes": 3,
+    "notesWords": 402,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 3850
+  },
+  "runId": "e273a585-6107-8942-b46d-abe079b742e6",
+  "sse": {
+    "status": 200,
+    "events": 30,
+    "ttfbMs": 374,
+    "firstTokenMs": 5655,
+    "terminal": "run.completed",
+    "terminalAtMs": 44152,
+    "deltas": 26
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\n\nConfirmed & Provisional Diagnoses:\n* Fibroadenoma left breast, 1.1 cm (recorded 2026-05-14)\n* Euthyroid clinically (recorded 2026-11-02T10:05:00+05:30)\n\nFamily History:\n* Maternal aunt with breast cancer (recorded 2026-07-16)\n\nInvestigations (Latest Dept Note):\n* TSH: 3.8 mIU/L (ref 0.4-4.5) (recorded 2026-10-28)\n* Free T4: 1.1 ng/dL (ref 0.8-1.8) (recorded 2026-10-28)\n* Anti-TPO antibody: 412 IU/mL [H] (recorded 2026-10-28)\n* Serum calcium: 9.3 mg/dL (ref 8.6-10.2) (recorded 2026-10-28)\n* 25-OH Vitamin D: 21 ng/mL [L] (recorded 2026-10-28)\n* USG neck - right lobe nodule: 2.4 x 1.9 x 1.7 cm solid hypoechoic, no microcalcification, TI-RADS 4; no suspicious nodes [H] (recorded 2026-10-20)\n* USG breast - left 2 o'clock mass: 1.1 x 0.8 cm, BI-RADS 2, stable (recorded 2026-07-14)\n\nDiagnostics & Trends:\n* TSH was 3.8 mIU/L on 2026-10-28 (recorded 2026-10-28)\n* Free T4 was 1.1 ng/dL on 2026-10-28 (recorded 2026-10-28)\n* Anti-TPO antibody was 412 IU/mL [H] on 2026-10-28 (recorded 2026-10-28)\n* Serum calcium was 9.3 mg/dL on 2026-10-28 (recorded 2026-10-28)\n* 25-OH Vitamin D was 21 ng/mL [L] on 2026-10-28 (recorded 2026-10-28)\n\nPlan of Care (Latest Dept Note):\n* Review in 6 months for breast ultrasound (recorded 2026-09-24)\n* Periodic mammography once a year due to age and family history of breast cancer in a maternal aunt (recorded 2026-07-16)\n\nMedications Prescribed (Latest Dept Note):\nNo medications prescribed",
+  "outputStats": {
+    "chars": 1489,
+    "words": 223,
+    "estTokens": 373
+  },
+  "score": {
+    "recall": 0.333,
+    "factsSupplied": 6,
+    "factsHit": 2,
+    "missed": [
+      "Left breast fibroadenoma 1.1 cm, core biopsy 2026-04-02 benign",
+      "Earlier label of fibrocystic breast change was corrected to fibroadenoma on 2026-05-14",
+      "Left breast USG 2026-07-14 BI-RADS 2, unchanged; conservative management, repeat USG in 6 months",
+      "Cyclical mastalgia on 2026-09-24 managed with supportive bra and paracetamol 650 mg SOS"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

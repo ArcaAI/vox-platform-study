@@ -1,0 +1,11 @@
+{
+  "status": 403,
+  "body": {
+    "message": "Missing permissions: manage:ServiceAccount",
+    "error": "Forbidden",
+    "statusCode": 403,
+    "code": "HTTP.FORBIDDEN",
+    "correlationId": "01a19876-e4c9-72e0-abac-0a8f3ad3aa72"
+  },
+  "tenantsVisible": 1
+}

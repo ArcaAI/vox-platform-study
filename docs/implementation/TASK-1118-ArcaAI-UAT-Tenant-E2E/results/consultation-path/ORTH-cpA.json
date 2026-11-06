@@ -1,0 +1,153 @@
+{
+  "tag": "cpA",
+  "dept": "ORTH",
+  "visit": "new-visit",
+  "encounters": 3,
+  "steps": {
+    "open": {
+      "status": 201,
+      "ms": 2303,
+      "id": "01a198c4-874c-7462-b9aa-ea75dcfdd4bb",
+      "departmentId": "01a1987c-9634-71c7-9121-5bec8b3d7b1a",
+      "visitType": "new-visit",
+      "clinicianUserId": "01a198c4-85e6-7e9c-8557-22ec63bb1e50",
+      "summaryTrigger": {
+        "mode": "manual",
+        "source": "code-default",
+        "resolvedAt": "2026-11-01T20:19:38.956Z"
+      }
+    },
+    "preSummaryEnqueue": {
+      "status": 201,
+      "ms": 115,
+      "job": "01a198c4-8e17-7d08-a893-db2ecdc7123a"
+    },
+    "preSummary": {
+      "waitedMs": 24900,
+      "chars": 2012,
+      "words": 314,
+      "estTokens": 503
+    },
+    "start": {
+      "status": 200,
+      "ms": 294
+    },
+    "transcripts": [
+      {
+        "status": 201,
+        "ms": 197,
+        "words": 787
+      },
+      {
+        "status": 201,
+        "ms": 197,
+        "words": 560
+      },
+      {
+        "status": 201,
+        "ms": 157,
+        "words": 556
+      }
+    ],
+    "stop": {
+      "status": 200,
+      "ms": 153
+    },
+    "summaryEnqueue": {
+      "status": 201,
+      "ms": 29030,
+      "job": "harness-doc-09ac68e2-d0eb-4124-8a2d-cfe2de2bfb90"
+    },
+    "summary": {
+      "waitedMs": 107859,
+      "sections": 10,
+      "chars": 3759,
+      "words": 594,
+      "estTokens": 940
+    }
+  },
+  "preSummary": "Pre-Summary of Medical History\n\n- Allergies & Contraindications: No known allergies documented.\n- Confirmed & Provisional Diagnoses:\n    - Type 2 diabetes mellitus (since 2023)\n    - Hypertension (since 2025)\n    - Degenerative disc disease L3-4 to L5-S1\n    - L4-5 moderate central canal stenosis with bilateral lateral recess narrowing and ligamentum flavum hypertrophy\n    - L5 radiculopathy probably due to PIVD L4-5 with degenerative lumbar spondylosis (provisional)\n    - Left plantar fasciitis (treated earlier this year)\n- Family History: Not discussed.\n- Plan of Care (Latest Note):\n    - Metformin increased from 500 mg BD to 1000 mg BD with meals for glycemic control above target.\n    - Diet counselling included reducing rice portion and increasing vegetables, along with a daily 30-minute walk.\n    - Oral NSAIDs are to be avoided due to diabetes and hypertension; paracetamol is permitted only until seen by Orthopaedics.\n    - Continue tab telmisartan 40 mg OD and tab atorvastatin 20 mg HS.\n    - Continue tab pregabalin 75 mg BD (or 150 mg/day).\n    - Physiotherapy for core strengthening to continue.\n    - Avoid heavy lifting and forward bending.\n    - Review in 3 months with HbA1c.\n- Investigations (Latest Note):\n    - HbA1c: 8.1%\n    - FBS: 142 mg/dL\n    - Creatinine: 1.0 mg/dL\n    - eGFR: 84\n    - 25-OH vitamin D: 14 ng/mL (low)\n    - X-ray lumbosacral spine (standing): Reduced disc height at L4-5 and L5-S1, anterior osteophytes, facetal arthropathy.\n- Medications Prescribed (Latest Note):\n    - Tab telmisartan 40 mg OD\n    - Tab atorvastatin 20 mg HS\n    - Metformin 1000 mg BD with meals\n    - Pregabalin 75 mg BD\n    - Paracetamol 650 mg SOS up to three times a day (as needed)\n- Diagnostics & Trends:\n    - Blood pressure was recorded at 138/86 mmHg.\n    - Random blood glucose on the day was 168 mg/dL.\n    - HbA1c is above target, prompting metformin increase.\n    - Vitamin D level is low (14 ng/mL).\n    - Right knee pain noted for about 4 months, worse on climbing stairs.",
+  "summary": {
+    "id": "01a198c7-0840-74f8-abce-ef4b277b2e42",
+    "consultationId": "01a198c4-874c-7462-b9aa-ea75dcfdd4bb",
+    "type": "RAW_SUMMARY",
+    "content": "## Patient Details\nMr. Suresh Kurup, 58-year-old male.\n\n## Chief Complaints\nRight knee pain on the inner side of the knee, worse when walking and climbing stairs, started about four months ago in July. Stiffness in the morning for up to ten minutes. Sometimes puffy in the evening after walking a lot. Grinding sound when bending, mostly when getting up from the floor.\n\n## History of Illness\nRight knee pain on the inner side, starting around the beginning of July due to heavy rains. Pain is worse after sitting for some time and upon getting up the first few steps. Morning stiffness lasts about ten minutes. Earlier could walk as long as desired but now slows down after about three hundred metres due to knee pain. Sitting on the floor is difficult; toilet at home is Indian type is also a problem.\n\n## Past History\nEarlier record (2026-10-30): Type 2 diabetes mellitus since 2023, managed with Metformin. Earlier record (2026-04-17): Hypertension since 2025, managed with Telmisartan 40 mg OD; Dyslipidaemia on Atorvastatin 20 mg HS; Left plantar fasciitis treated earlier this year; No previous spinal surgery or history of malignancy or tuberculosis. Mother had bad knees and both her knees were operated.\n\n## Personal History\nEarlier record (2026-04-17): Non-smoker, occasional alcohol, vegetarian diet; Lives with wife in a two-storey house, uses stairs. Weight was 76 kg previously, now measured at 74 kg.\n\n## Examination\nStanding X-rays of both knees were done today. On the right side, there is slight bow-leg and varus; mild fullness over the right knee with no redness or scar. The left knee looks normal. Medial joint line tenderness on the right was noted. Patella tap showed a trace effusion only. Crepitus felt over the joint when bending. Range of motion: Right knee full extension zero degrees, flexion up to one twenty degrees with pain at the end; Left knee flexion up to one thirty-five degrees, painless. Ligament tests (Lachman, anterior drawer, varus and valgus stress) were negative for laxity. McMurray test was negative for a click, though some pain on the medial side was noted.\n\n## Provisional Diagnosis\nPrimary osteoarthritis right knee, medial compartment, Kellgren-Lawrence grade three (ICD-10 M17.11).\n\n## Investigations Ordered\nStanding X-ray both knees done today. Serum calcium, phosphorus and alkaline phosphatase, with CRP repeat ordered before the next visit.\n\n## Treatment Plan\n1. Earlier record (2026-04-17): Tablet paracetamol 650 mg three times a day after food for two weeks, then only when required.\nEarlier record (2026-10-30): 2. Diclofenac one percent gel, apply a thin layer on the right knee three times a day for four weeks; wash hands after use.\nEarlier record (2026-10-30): 3. Cholecalciferol sixty thousand IU one sachet once a week with milk for eight weeks because vitamin D is low.\nEarlier record (2026-10-30): 4. Tablet calcium citrate five hundred milligrams once daily after lunch for three months.\nEarlier record (2026-09-18): 5. Continue duloxetine thirty milligrams, metformin, telmisartan and atorvastatin as prescribed by the physician; no change from their side.\nEarlier record (2026-09-18): 6. Physiotherapy: quadriceps strengthening, static quadriceps and straight leg raises, ten repetitions, three sets, twice daily, and hamstring stretching. Avoid squatting and sitting cross-legged on the floor; use a western-type commode or a raised seat. Use a walking stick in the left hand, the opposite side, outside the house. Walk on flat ground for twenty minutes.\n7. Weight reduction: target sixty-eight kilograms, about six kilograms over six months, with dietitian advice.\n\n## Review Date\nReview in six weeks with reports, earlier if there is swelling, fever, redness, or if the knee locks",
+    "createdAt": "2026-11-01T20:22:23.040Z",
+    "updatedAt": "2026-11-01T20:22:23.040Z",
+    "version": 1,
+    "noteId": "01a198c7-0840-74f8-abce-ef4b277b2e42",
+    "noteVersion": 1,
+    "encounterSeq": 1,
+    "reason": "initial",
+    "sections": [
+      {
+        "sectionKey": "patient_details",
+        "title": "Patient Details",
+        "start": 19,
+        "end": 54
+      },
+      {
+        "sectionKey": "chief_complaints",
+        "title": "Chief Complaints",
+        "start": 76,
+        "end": 369
+      },
+      {
+        "sectionKey": "history_of_illness",
+        "title": "History of Illness",
+        "start": 393,
+        "end": 803
+      },
+      {
+        "sectionKey": "past_history",
+        "title": "Past History",
+        "start": 821,
+        "end": 1213
+      },
+      {
+        "sectionKey": "personal_history",
+        "title": "Personal History",
+        "start": 1235,
+        "end": 1416
+      },
+      {
+        "sectionKey": "examination",
+        "title": "Examination",
+        "start": 1433,
+        "end": 2109
+      },
+      {
+        "sectionKey": "provisional_diagnosis",
+        "title": "Provisional Diagnosis",
+        "start": 2136,
+        "end": 2237
+      },
+      {
+        "sectionKey": "investigations_ordered",
+        "title": "Investigations Ordered",
+        "start": 2265,
+        "end": 2401
+      },
+      {
+        "sectionKey": "treatment_plan",
+        "title": "Treatment Plan",
+        "start": 2421,
+        "end": 3642
+      },
+      {
+        "sectionKey": "review_date",
+        "title": "Review Date",
+        "start": 3659,
+        "end": 3759
+      }
+    ],
+    "keyFindings": [],
+    "keyFindingsEncounterSeq": 1
+  },
+  "summaryText": "## Patient Details\nMr. Suresh Kurup, 58-year-old male.\n\n## Chief Complaints\nRight knee pain on the inner side of the knee, worse when walking and climbing stairs, started about four months ago in July. Stiffness in the morning for up to ten minutes. Sometimes puffy in the evening after walking a lot. Grinding sound when bending, mostly when getting up from the floor.\n\n## History of Illness\nRight knee pain on the inner side, starting around the beginning of July due to heavy rains. Pain is worse after sitting for some time and upon getting up the first few steps. Morning stiffness lasts about ten minutes. Earlier could walk as long as desired but now slows down after about three hundred metres due to knee pain. Sitting on the floor is difficult; toilet at home is Indian type is also a problem.\n\n## Past History\nEarlier record (2026-10-30): Type 2 diabetes mellitus since 2023, managed with Metformin. Earlier record (2026-04-17): Hypertension since 2025, managed with Telmisartan 40 mg OD; Dyslipidaemia on Atorvastatin 20 mg HS; Left plantar fasciitis treated earlier this year; No previous spinal surgery or history of malignancy or tuberculosis. Mother had bad knees and both her knees were operated.\n\n## Personal History\nEarlier record (2026-04-17): Non-smoker, occasional alcohol, vegetarian diet; Lives with wife in a two-storey house, uses stairs. Weight was 76 kg previously, now measured at 74 kg.\n\n## Examination\nStanding X-rays of both knees were done today. On the right side, there is slight bow-leg and varus; mild fullness over the right knee with no redness or scar. The left knee looks normal. Medial joint line tenderness on the right was noted. Patella tap showed a trace effusion only. Crepitus felt over the joint when bending. Range of motion: Right knee full extension zero degrees, flexion up to one twenty degrees with pain at the end; Left knee flexion up to one thirty-five degrees, painless. Ligament tests (Lachman, anterior drawer, varus and valgus stress) were negative for laxity. McMurray test was negative for a click, though some pain on the medial side was noted.\n\n## Provisional Diagnosis\nPrimary osteoarthritis right knee, medial compartment, Kellgren-Lawrence grade three (ICD-10 M17.11).\n\n## Investigations Ordered\nStanding X-ray both knees done today. Serum calcium, phosphorus and alkaline phosphatase, with CRP repeat ordered before the next visit.\n\n## Treatment Plan\n1. Earlier record (2026-04-17): Tablet paracetamol 650 mg three times a day after food for two weeks, then only when required.\nEarlier record (2026-10-30): 2. Diclofenac one percent gel, apply a thin layer on the right knee three times a day for four weeks; wash hands after use.\nEarlier record (2026-10-30): 3. Cholecalciferol sixty thousand IU one sachet once a week with milk for eight weeks because vitamin D is low.\nEarlier record (2026-10-30): 4. Tablet calcium citrate five hundred milligrams once daily after lunch for three months.\nEarlier record (2026-09-18): 5. Continue duloxetine thirty milligrams, metformin, telmisartan and atorvastatin as prescribed by the physician; no change from their side.\nEarlier record (2026-09-18): 6. Physiotherapy: quadriceps strengthening, static quadriceps and straight leg raises, ten repetitions, three sets, twice daily, and hamstring stretching. Avoid squatting and sitting cross-legged on the floor; use a western-type commode or a raised seat. Use a walking stick in the left hand, the opposite side, outside the house. Walk on flat ground for twenty minutes.\n7. Weight reduction: target sixty-eight kilograms, about six kilograms over six months, with dietitian advice.\n\n## Review Date\nReview in six weeks with reports, earlier if there is swelling, fever, redness, or if the knee locks",
+  "totalMs": 165205,
+  "input": {
+    "transcriptWords": 1915,
+    "notes": 8
+  }
+}

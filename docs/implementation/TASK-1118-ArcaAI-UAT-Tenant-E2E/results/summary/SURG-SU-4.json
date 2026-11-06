@@ -1,0 +1,59 @@
+{
+  "tag": "matrix",
+  "case": "SU-4",
+  "dept": "SURG",
+  "label": "revisit, 2 encounters",
+  "agent": "uat-surg-summary-revisit",
+  "status": 200,
+  "ms": 41732,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 661,
+    "preSummaryWords": 354,
+    "messageStats": {
+      "chars": 4065,
+      "words": 674,
+      "estTokens": 1017
+    },
+    "variableChars": 3689
+  },
+  "runId": "38cf7535-315e-8377-b0bd-a6cdb9a57e7e",
+  "sse": {
+    "status": 200,
+    "events": 63,
+    "ttfbMs": 89,
+    "firstTokenMs": 9392,
+    "terminal": "run.completed",
+    "terminalAtMs": 41474,
+    "deltas": 59
+  },
+  "output": "**Surgery Consultation Note**\n\n**1. Patient Identifiers**\n* Name: [Not provided]\n* Hospital/Visit Number: [Not provided]\n* Date of Review: 2026-11-02 (Based on latest vitals and context)\n* Primary Diagnosis: Symptomatic cholelithiasis with recurrent biliary colic\n\n**2. Interval Since Last Visit**\n* Time elapsed: One month since the laparoscopic cholecystectomy performed on November 18th.\n* Interim events: Patient reported no pain at the time of review, wound healing was noted as complete and clean in the second encounter.\n\n**3. Review of Previous Plan & Adherence**\n* The previous plan included low-fat diet and weight reduction, continuation of Tab Thyroxine (75 mcg) every morning, and continuation of Drotaverine SOS for pain management. Patient reported adherence to these instructions, including reducing rice intake and avoiding fried items.\n\n**4. Presenting Complaints & Updates**\n* The patient reported being very well with no pain at the time of review. She noted that loose stools after consuming food with oil had resolved last week.\n\n**5. Clinical Examination Updates**\n* General exam: Vitals were BP 128/80 mmHg, HR 78 bpm, RR 16/min, Temp 36.8 °C, SpO2 99%, and Weight was 79 kg (down to 77.5 kg in the second encounter).\n* Local exam: Umbilical wound healed completely with no redness or discharge. Upper midline port site healed cleanly and dryly. Right side ports were clean and dry with no swelling or hernia noted upon coughing. Abdomen was soft, non-tender, and showed no collection or mass. No yellowness of eyes was present.\n\n**6. Investigations Compared**\n* Histopathology of the gallbladder confirmed chronic cholecystitis with cholelithiasis and no dysplasia/malignancy.\n* Blood tests from December 12th showed Bilirubin at 0.6 mg/dL (earlier 0.7), SGPT at 24 U/L (earlier 28 U/L), ALP at 88 U/L (earlier 92 U/L), and Haemoglobin at 12.6 g/dL (earlier 12.4 g/dL). Liver function tests were noted as normal, indicating recovery.\n\n**7. Treatment History & Response**\n* Ongoing therapies: Continue Tab Thyroxine 75 microgram every morning and Drotaverine SOS for pain.\n* Diet: Advised to continue a normal diet while keeping fat intake moderate to protect the fatty liver.\n\n**8. New Findings & Complications**\n* No new surgical complications, wound issues, or adverse events were reported since the prior encounter. The patient had no fever, yellowness, severe abdominal pain, vomiting, or wound swelling/discharge.\n\n**9. Plan of Care – Current**\n* No further surgical treatment was deemed necessary.\n* Continue normal diet with moderate fat intake.\n* Weight management goal set at around 70 kilos over one year.\n* Repeat ultrasound of the liver and LFTs in six months with the family doctor.\n* Return immediately if fever, yellowness, severe abdominal pain, vomiting, or wound swelling/discharge occurs.\n\n**10. Follow-Up & Monitoring Strategy**\n* Next review: Routine surgical follow-up is not required at this time; monitoring plan involves repeat ultrasound of the liver and LFTs in six months with the family doctor. Parameters to monitor include signs of fever, yellowness, severe abdominal pain, vomiting, or wound swelling/discharge.\n\n**11. Patient Education & Consent**\n* The patient was advised to gradually return to a normal diet while maintaining moderate fat intake. She was instructed on when to seek immediate follow-up care (fever, yellowness, severe abdominal pain, etc.).\n\n**12. Prepared By & Signatories**\n* Prepared By: [Not provided]\n* Signatories: [Not provided]",
+  "outputStats": {
+    "chars": 3512,
+    "words": 540,
+    "estTokens": 878
+  },
+  "score": {
+    "recall": 0.5,
+    "factsSupplied": 8,
+    "factsHit": 4,
+    "missed": [
+      "Mild redness at the umbilical port on day 5 settled with dressing; no discharge, no antibiotic needed for it",
+      "Loose stools once or twice daily for about 2 weeks after oily food, now normal",
+      "Returned to school after 2 weeks; walking 30 min daily; seen dietitian twice",
+      "BP 124/78, pulse 74, temperature 36.7, weight 77.5 kg (down from 79)"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "18",
+      "75",
+      "12"
+    ],
+    "unsupportedNumberCount": 3,
+    "headingsExpected": 12,
+    "headingsFound": 12,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

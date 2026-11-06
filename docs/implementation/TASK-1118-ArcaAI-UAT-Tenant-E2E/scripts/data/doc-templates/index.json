@@ -1,0 +1,203 @@
+{
+  "count": 22,
+  "templates": [
+    {
+      "slug": "uat_gen_new_visit",
+      "file": "gen_new_visit.json",
+      "department": "General Medicine",
+      "code": "GEN",
+      "visitType": "new-visit",
+      "source": "medicine_new_referral.md",
+      "sectionCount": 10
+    },
+    {
+      "slug": "uat_gen_revisit",
+      "file": "gen_revisit.json",
+      "department": "General Medicine",
+      "code": "GEN",
+      "visitType": "revisit",
+      "source": "medicine_followup.md",
+      "sectionCount": 10
+    },
+    {
+      "slug": "uat_surg_new_visit",
+      "file": "surg_new_visit.json",
+      "department": "Surgery",
+      "code": "SURG",
+      "visitType": "new-visit",
+      "source": "surgery_new_referral.md",
+      "sectionCount": 14
+    },
+    {
+      "slug": "uat_surg_revisit",
+      "file": "surg_revisit.json",
+      "department": "Surgery",
+      "code": "SURG",
+      "visitType": "revisit",
+      "source": "surgery_followup.md",
+      "sectionCount": 12
+    },
+    {
+      "slug": "uat_rheum_new_visit",
+      "file": "rheum_new_visit.json",
+      "department": "Rheumatology",
+      "code": "RHEUM",
+      "visitType": "new-visit",
+      "source": "rheumatology_new_referral.md",
+      "sectionCount": 12
+    },
+    {
+      "slug": "uat_rheum_revisit",
+      "file": "rheum_revisit.json",
+      "department": "Rheumatology",
+      "code": "RHEUM",
+      "visitType": "revisit",
+      "source": "rheumatology_followup.md",
+      "sectionCount": 10
+    },
+    {
+      "slug": "uat_neur_new_visit",
+      "file": "neur_new_visit.json",
+      "department": "Neurology",
+      "code": "NEUR",
+      "visitType": "new-visit",
+      "source": "neurology_new_referral.md",
+      "sectionCount": 8
+    },
+    {
+      "slug": "uat_neur_revisit",
+      "file": "neur_revisit.json",
+      "department": "Neurology",
+      "code": "NEUR",
+      "visitType": "revisit",
+      "source": "neurology_followup.md",
+      "sectionCount": 14
+    },
+    {
+      "slug": "uat_orth_new_visit",
+      "file": "orth_new_visit.json",
+      "department": "Orthopedics",
+      "code": "ORTH",
+      "visitType": "new-visit",
+      "source": "orthopedics_new_referral.md",
+      "sectionCount": 10
+    },
+    {
+      "slug": "uat_orth_revisit",
+      "file": "orth_revisit.json",
+      "department": "Orthopedics",
+      "code": "ORTH",
+      "visitType": "revisit",
+      "source": "orthopedics_review.md",
+      "sectionCount": 6
+    },
+    {
+      "slug": "uat_heme_new_visit",
+      "file": "heme_new_visit.json",
+      "department": "Hematology",
+      "code": "HEME",
+      "visitType": "new-visit",
+      "source": "hematology_new_referral.md",
+      "sectionCount": 7
+    },
+    {
+      "slug": "uat_heme_revisit",
+      "file": "heme_revisit.json",
+      "department": "Hematology",
+      "code": "HEME",
+      "visitType": "revisit",
+      "source": "hematology_revisit.md",
+      "sectionCount": 13
+    },
+    {
+      "slug": "uat_bren_new_visit",
+      "file": "bren_new_visit.json",
+      "department": "Breast & Endocrine",
+      "code": "BREN",
+      "visitType": "new-visit",
+      "source": "breast_endocrine_new_referral.md",
+      "sectionCount": 14
+    },
+    {
+      "slug": "uat_bren_revisit",
+      "file": "bren_revisit.json",
+      "department": "Breast & Endocrine",
+      "code": "BREN",
+      "visitType": "revisit",
+      "source": "breast_endocrine_followup.md",
+      "sectionCount": 12
+    },
+    {
+      "slug": "uat_derm_new_visit",
+      "file": "derm_new_visit.json",
+      "department": "Dermatology",
+      "code": "DERM",
+      "visitType": "new-visit",
+      "source": "dermatology_new_referral.md",
+      "sectionCount": 16
+    },
+    {
+      "slug": "uat_derm_revisit",
+      "file": "derm_revisit.json",
+      "department": "Dermatology",
+      "code": "DERM",
+      "visitType": "revisit",
+      "source": "dermatology_followup.md",
+      "sectionCount": 8
+    },
+    {
+      "slug": "uat_diet_new_visit",
+      "file": "diet_new_visit.json",
+      "department": "Dietetics",
+      "code": "DIET",
+      "visitType": "new-visit",
+      "source": "dietetics_new_referral.md",
+      "sectionCount": 7
+    },
+    {
+      "slug": "uat_diet_revisit",
+      "file": "diet_revisit.json",
+      "department": "Dietetics",
+      "code": "DIET",
+      "visitType": "revisit",
+      "source": "dietetics_followup.md",
+      "sectionCount": 5
+    },
+    {
+      "slug": "uat_neph_new_visit",
+      "file": "neph_new_visit.json",
+      "department": "Nephrology",
+      "code": "NEPH",
+      "visitType": "new-visit",
+      "source": "nephrology_new_referral.md",
+      "sectionCount": 8
+    },
+    {
+      "slug": "uat_neph_revisit",
+      "file": "neph_revisit.json",
+      "department": "Nephrology",
+      "code": "NEPH",
+      "visitType": "revisit",
+      "source": "nephrology_followup.md",
+      "sectionCount": 8
+    },
+    {
+      "slug": "uat_sonc_new_visit",
+      "file": "sonc_new_visit.json",
+      "department": "Surgical Oncology",
+      "code": "SONC",
+      "visitType": "new-visit",
+      "source": "surgical_oncology_new_referral.md",
+      "sectionCount": 23
+    },
+    {
+      "slug": "uat_sonc_revisit",
+      "file": "sonc_revisit.json",
+      "department": "Surgical Oncology",
+      "code": "SONC",
+      "visitType": "revisit",
+      "source": "surgical_oncology_followup.md",
+      "sectionCount": 13
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+{
+  "runTag": "ui-SONC-1793605006462",
+  "dept": "SONC",
+  "ui": "http://localhost:5173",
+  "stubs": [
+    "EMR",
+    "audio helper (mmr_agent)"
+  ],
+  "maxSeconds": null,
+  "encounters": [
+    {
+      "label": "S1-E1",
+      "regNo": "UISONC5006571",
+      "eventId": "ui-SONC-1793605006462-S1-E1",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": true,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": false,
+        "jobRequestsBeforeClick": 0,
+        "notGeneratedMessage": true,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "preSummaryJobStatus": 201,
+        "preSummaryButtonWhileRunning": "Generating pre-summary…",
+        "preSummaryStillPreparing": false,
+        "preSummaryAfterClickS": 12.5,
+        "preSummaryContentOnScreen": true,
+        "upToDateMessage": true,
+        "recapLabelsAtLaunch": [],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 13778
+      },
+      "preSummaryPanel": {
+        "chars": 35,
+        "words": 7,
+        "estTokens": 9
+      },
+      "audioSeconds": 254.2,
+      "transcript": {
+        "chars": 5548,
+        "words": 1009,
+        "estTokens": 1387,
+        "fidelity": 0.795
+      },
+      "note": {
+        "chars": 5687,
+        "words": 840,
+        "estTokens": 1422
+      },
+      "noteAfterStopS": 163.8,
+      "firstTranscriptS": 8,
+      "recapFrames": [],
+      "launchState": "new_visit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 2.4,
+        "preSummaryClicked": 8.4,
+        "preSummaryOnScreen": 20.9,
+        "recording": 22.1,
+        "presummary:running": 29.8,
+        "firstTranscript": 30.1,
+        "presummary:ready": 45,
+        "audioDone": 276.3,
+        "stopClicked": 276.4,
+        "noteFinal": 440.2,
+        "reviewPhase": 440.8
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    }
+  ]
+}

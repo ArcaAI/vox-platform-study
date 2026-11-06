@@ -1,0 +1,261 @@
+{
+  "schema": {
+    "id": "01a19875-bf7f-7a99-afa4-899063e88fb1",
+    "tenantId": "01a19875-be86-7b6d-a38a-0bba2d846d90",
+    "slug": "consultation_note_context",
+    "name": "Consultation Note Context",
+    "description": "The consultation context every seeded workflow triggers on: the live audio stream, work notes, case notes and attachments, plus the structured prompt context (visit type, department, language, safe patient facts, prior visits, vitals) the clinical templates bind. Editable by a tenant admin; a re-seed never overwrites it.",
+    "scope": "TENANT",
+    "departmentId": null,
+    "status": "PUBLISHED",
+    "pinnedVersionNumber": 1,
+    "isDefault": true,
+    "sourceTemplateSlug": "consultation_note_context",
+    "templateLocked": true,
+    "version": 1,
+    "createdAt": "2026-11-01T18:53:35.999Z",
+    "updatedAt": "2026-11-01T18:53:36.031Z"
+  },
+  "latest": {
+    "id": "01a19875-bf96-7605-8d3a-3077b2a4afe5",
+    "schemaId": "01a19875-bf7f-7a99-afa4-899063e88fb1",
+    "versionNumber": 1,
+    "definition": {
+      "kinds": [
+        {
+          "key": "audio_stream",
+          "label": "Audio Stream",
+          "phiClass": "PHI",
+          "lifecycle": "DURING",
+          "primitive": "STREAM_AUDIO",
+          "producedBy": [
+            "CLIENT"
+          ],
+          "cardinality": "ONE",
+          "description": "The live consultation recording, captured by the STT session."
+        },
+        {
+          "key": "transcript",
+          "label": "Transcript",
+          "phiClass": "PHI",
+          "lifecycle": "POST",
+          "primitive": "TEXT",
+          "producedBy": [
+            "CLIENT"
+          ],
+          "cardinality": "ONE",
+          "description": "The finished verbatim transcript of the consultation recording, `{ text }`, supplied by a client that transcribed it itself (a queued or uploaded recording). The consultation graph reads it where it would otherwise read the live transcript of `audio_stream`."
+        },
+        {
+          "key": "work_note",
+          "label": "Work Note",
+          "phiClass": "PHI",
+          "lifecycle": "ANY",
+          "primitive": "TEXT",
+          "producedBy": [
+            "CLIENT"
+          ],
+          "cardinality": "MANY",
+          "description": "The clinician's own working notes for this consultation."
+        },
+        {
+          "key": "case_note",
+          "label": "Case Note",
+          "phiClass": "PHI",
+          "lifecycle": "ANY",
+          "primitive": "TEXT",
+          "producedBy": [
+            "CLIENT"
+          ],
+          "cardinality": "MANY",
+          "description": "Clinical case notes contributed during or around the consultation."
+        },
+        {
+          "key": "attachment",
+          "label": "Attachment",
+          "phiClass": "PHI",
+          "lifecycle": "ANY",
+          "primitive": "DOCUMENT",
+          "producedBy": [
+            "CLIENT"
+          ],
+          "cardinality": "MANY",
+          "description": "A document attached to the consultation; its text is extracted before use."
+        },
+        {
+          "key": "context",
+          "label": "Consultation Prompt Context",
+          "fields": {
+            "type": "object",
+            "required": [
+              "visit_type",
+              "current_department",
+              "language",
+              "safe_age",
+              "safe_dob",
+              "safe_gender",
+              "formatted_previous_visits",
+              "formatted_vitals"
+            ],
+            "properties": {
+              "language": {
+                "type": "string",
+                "description": "The consultation language code (`en`, `ml`)."
+              },
+              "safe_age": {
+                "type": "string",
+                "description": "Patient age, or `Unknown`."
+              },
+              "safe_dob": {
+                "type": "string",
+                "description": "Patient date of birth, or `Unknown`."
+              },
+              "visit_type": {
+                "enum": [
+                  "new-visit",
+                  "revisit"
+                ],
+                "type": "string",
+                "description": "Whether this is a new / referral visit or a follow-up (revisit)."
+              },
+              "attachments": {
+                "type": "string",
+                "description": "Text extracted from the consultation attachments."
+              },
+              "safe_gender": {
+                "type": "string",
+                "description": "Patient gender, or `Unknown`."
+              },
+              "safe_vitals": {
+                "type": "string",
+                "description": "Recorded vitals, or `Not available` — the v1 name of `formatted_vitals`."
+              },
+              "ner_entities": {
+                "type": "string",
+                "description": "Medical entities extracted from the transcript, serialised; empty when none."
+              },
+              "language_name": {
+                "type": "string",
+                "description": "The consultation language by NAME (`English`, `Malayalam`)."
+              },
+              "dna_style_text": {
+                "type": "string",
+                "description": "The doctor's resolved DNA writing style."
+              },
+              "chief_complaint": {
+                "type": "string",
+                "description": "The presenting complaint, when the client supplies one."
+              },
+              "clinician_notes": {
+                "type": "string",
+                "description": "The clinician's own working notes for this consultation."
+              },
+              "formatted_vitals": {
+                "type": "string",
+                "description": "Recorded vitals as text, or `Not available`."
+              },
+              "pre_summary_text": {
+                "type": "string",
+                "description": "The pre-summary this generation builds on."
+              },
+              "doctor_highlights": {
+                "type": "string",
+                "description": "Passages the clinician highlighted during the consultation."
+              },
+              "current_department": {
+                "type": "string",
+                "description": "The consultation's department name; `General` when unknown."
+              },
+              "prior_visit_summary": {
+                "type": "string",
+                "description": "The carried summary of the patient's previous visit, bounded."
+              },
+              "conversation_language": {
+                "type": "string",
+                "description": "The consultation language code (`en`, `ml`) — the v1 name of `language`."
+              },
+              "formatted_test_results": {
+                "type": "string",
+                "description": "Test results as text; empty when none."
+              },
+              "dna_redaction_rules_text": {
+                "type": "string",
+                "description": "The doctor's DNA redaction/rewrite rules as a bullet list (`Never write …`, `Always write … as …`); empty when the redaction gate is off or none are authored."
+              },
+              "formatted_previous_visits": {
+                "type": "string",
+                "description": "Previous-visit summaries as text; empty when none."
+              },
+              "style_DNA_doctor_department_surgery": {
+                "type": "string",
+                "description": "The doctor's DNA writing style, substituted into the surgery slot when the template declares it."
+              },
+              "style_DNA_doctor_department_medicine": {
+                "type": "string",
+                "description": "The doctor's DNA writing style, substituted into the medicine slot when the template declares it."
+              },
+              "style_DNA_doctor_department_dietetics": {
+                "type": "string",
+                "description": "The doctor's DNA writing style, substituted into the dietetics slot when the template declares it."
+              },
+              "style_DNA_doctor_department_neurology": {
+                "type": "string",
+                "description": "The doctor's DNA writing style, substituted into the neurology slot when the template declares it."
+              },
+              "style_DNA_doctor_department_hematology": {
+                "type": "string",
+                "description": "The doctor's DNA writing style, substituted into the hematology slot when the template declares it."
+              },
+              "style_DNA_doctor_department_nephrology": {
+                "type": "string",
+                "description": "The doctor's DNA writing style, substituted into the nephrology slot when the template declares it."
+              },
+              "style_DNA_doctor_department_dermatology": {
+                "type": "string",
+                "description": "The doctor's DNA writing style, substituted into the dermatology slot when the template declares it."
+              },
+              "style_DNA_doctor_department_orthopedics": {
+                "type": "string",
+                "description": "The doctor's DNA writing style, substituted into the orthopedics slot when the template declares it."
+              },
+              "style_DNA_doctor_department_rheumatology": {
+                "type": "string",
+                "description": "The doctor's DNA writing style, substituted into the rheumatology slot when the template declares it."
+              },
+              "style_DNA_doctor_department_breast_endocrine": {
+                "type": "string",
+                "description": "The doctor's DNA writing style, substituted into the breast endocrine slot when the template declares it."
+              },
+              "style_DNA_doctor_department_surgical_oncology": {
+                "type": "string",
+                "description": "The doctor's DNA writing style, substituted into the surgical oncology slot when the template declares it."
+              }
+            }
+          },
+          "phiClass": "PHI",
+          "lifecycle": "ANY",
+          "primitive": "STRUCTURED",
+          "producedBy": [
+            "SYSTEM",
+            "CLIENT"
+          ],
+          "cardinality": "ONE",
+          "description": "The fields the clinical prompts bind (`{{trigger.context.*}}`): visit type, department, language, the safe patient facts, prior visits and vitals — plus the v1 prompt vocabulary, so every variable the platform populates is declared."
+        }
+      ],
+      "outputs": [
+        {
+          "key": "case_note",
+          "label": "Case Note",
+          "primitive": "TEXT",
+          "description": "The finalized case note the consultation workflow produces."
+        }
+      ],
+      "schemaVersion": "1.0"
+    },
+    "checksum": "2562d691ee068fcb626412728b38de4ad26a65e435ef00a87d832096deb298dd",
+    "changeReason": null,
+    "createdBy": "70000000-0000-0000-0000-000000000001",
+    "createdAt": "2026-11-01T18:53:36.022Z"
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "tag": "matrix",
+  "case": "PS-4",
+  "dept": "NEUR",
+  "label": "12 notes (4 older than 12 months)",
+  "agent": "uat-neur-pre-summary",
+  "status": 200,
+  "ms": 46786,
+  "concurrency": 4,
+  "input": {
+    "notes": 12,
+    "notesWords": 2050,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 15314
+  },
+  "runId": "666aa66d-af06-814b-b9c9-4892b12c39fb",
+  "sse": {
+    "status": 200,
+    "events": 39,
+    "ttfbMs": 104,
+    "firstTokenMs": 3781,
+    "terminal": "run.completed",
+    "terminalAtMs": 46392,
+    "deltas": 35
+  },
+  "output": "Allergies & Contraindications:\n- No known allergies documented (context_formatted_previous_visits)\n\nConfirmed & Provisional Diagnoses:\n- Right posterior canal BPPV (most recent diagnosis, recorded 17/07/26)\n- Hypertension (recorded 2014 in context_formatted_previous_visits)\n- Type 2 Diabetes (recorded 2018 in context_formatted_previous_visits)\n\nFamily History:\n- No family history items were documented.\n\nInvestigations (Latest Dept Note):\n- MRI Brain with DWI showed no acute infarct, no restricted diffusion, and chronic periventricular small vessel ischaemic changes [A] (recorded 2026-11-01).\n- Carotid Doppler showed Right ICA 60-69% stenosis (PSV 210 cm/s) and left ICA <30% (recorded 2026-11-01).\n- ECG showed Sinus rhythm, no atrial fibrillation (recorded 2026-11-01).\n- HbA1c was 7.2 % (ref 4.0-5.6) [H] (recorded 2026-11-01).\n- LDL Cholesterol was 118 mg/dL (ref <70) [H] (recorded 2026-11-01).\n- Triglycerides were 150 mg/dL (ref <150) [N] (recorded 2026-11-01).\n- HDL Cholesterol was 42 mg/dL (ref >40) [N] (recorded 2026-11-01).\n- Hemoglobin was 13.8 g/dL (ref 13.0-17.0) [N] (recorded 2026-11-01).\n- Platelet Count was 2.3 lakh/uL (ref 1.5-4.0) [N] (recorded 2026-11-01).\n- Serum Creatinine was 1.0 mg/dL (ref 0.7-1.3) [N] (recorded 2026-11-01).\n- INR was 1.0 (ref 0.8-1.2) [N] (recorded 2026-11-01).\n\nDiagnostics & Trends:\n- The patient experienced transient left hand weakness and slurred speech, which resolved within 20 minutes on 2026-10-30 (context_formatted_previous_visits).\n- Home BP readings in the last two weeks were 140-150/88-94 (context_formatted_previous_visits).\n- The patient experienced a recurrence of right posterior canal BPPV, which was treated with an Epley manoeuvre and resulted in complete relief on 2026-11-02 (recorded 2026-11-02T09:25:00+05:30).\n- The patient experienced a recurrence of giddiness, which was treated with an Epley manoeuvre and resulted in symptom-free status on 2026-07-07 (recorded 2026-07-07).\n\nPlan of Care (Latest Dept Note):\n- Perform Epley manoeuvre twice today with relief (recorded 17/07/26).\n- Post-manoeuvre advice includes avoiding lying flat for 24 hours, sleeping with the head raised on two pillows, and avoiding sudden neck extension.\n- Brandt-Daroff exercises should be performed thrice daily if giddiness recurs.\n- No vestibular suppressants (no betahistahine, no flunarizine, no cinnarizine) are to be used.\n- BP is to be optimised by the physician with a target below 130/80.\n- Review in 3 months or earlier if giddiness recurs or if there is any weakness, speech trouble, double vision or severe headache.\n\nMedications Prescribed (Latest Dept Note):\n- Tab Amlodipine 10 mg OD (recorded 2026-11-02)\n- Tab Metformin 500 mg BD (recorded 2026-11-02)",
+  "outputStats": {
+    "chars": 2729,
+    "words": 389,
+    "estTokens": 683
+  },
+  "score": {
+    "recall": 0,
+    "factsSupplied": 12,
+    "factsHit": 0,
+    "missed": [
+      "Right posterior canal BPPV; diagnosis corrected on 2025-11-18 from vestibular migraine; Epley manoeuvre done (again 2026-07-07)",
+      "Flunarizine stopped on 2025-11-18 for daytime drowsiness, low mood and weight gain",
+      "Betahistine stopped in March 2026",
+      "BPPV in remission with no giddiness for 14 weeks as of 2026-10-13",
+      "Hypertension since 2014 with suboptimal control; amlodipine 10 mg OD and telmisartan 40 mg OD (added 2026-08-25)",
+      "Type 2 diabetes since 2018 on metformin 500 mg BD, HbA1c 7.4% in Aug 2026",
+      "Atorvastatin 20 mg HS started 2026-08-25 (LDL 126); aspirin not on board before the phone advice of 2026-10-30",
+      "Holter and echo Jan 2026: benign atrial ectopics, no AF, LVEF 62%, mild LVH",
+      "Ex-smoker (10 bidis per day for 25 years, quit 2012), no alcohol",
+      "MRI brain March 2024: mild periventricular small vessel ischaemic changes, no infarct",
+      "Grade 1 hypertensive retinopathy and early cataract, no diabetic retinopathy (May 2026)",
+      "2026-10-30 phone report of transient left hand weakness and slurred speech for 20 minutes; aspirin 75 mg advised and urgent review"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "17",
+      "26"
+    ],
+    "unsupportedNumberCount": 2,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

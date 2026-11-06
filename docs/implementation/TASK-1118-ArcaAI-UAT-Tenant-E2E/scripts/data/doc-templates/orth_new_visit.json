@@ -1,0 +1,72 @@
+{
+  "slug": "uat_orth_new_visit",
+  "name": "Orthopedics – New / Referral note",
+  "description": "Running-note shape for a Orthopedics new / referral visit: the headings of the ALaaSDocs reference prompt, verbatim and in order. source: ALaaSDocs orthopedics_new_referral.md",
+  "shape": {
+    "schemaVersion": "1.0",
+    "title": "Orthopedics Consultation Note — New / Referral Visit",
+    "globalInstruction": "Write the clinical note in English only, in the third person and past tense, using the section headings exactly as declared. Record only what the doctor or patient stated in the consultation; add no recommendations, interpretations, diagnoses, plans or findings of your own. Never invent identifiers (names, hospital or visit numbers, dates), signatures or signatories; record them only where stated. State medication names and doses precisely. Document a negative history only when it was explicitly stated. Leave a section empty (null) when nothing relevant was stated, and write no placeholder text. Do not carry over information from any other patient. Follow SAIL documentation guidelines: logical organisation, clinical relevance and clarity, omitting irrelevant detail. Use any contextual inputs for continuity only; do not repeat them verbatim.",
+    "sections": [
+      {
+        "key": "patient_details",
+        "title": "Patient Details",
+        "form": "BULLETS",
+        "instruction": "- Name, Age, Sex, Hospital Number, Date of Injury."
+      },
+      {
+        "key": "chief_complaints",
+        "title": "Chief Complaints",
+        "form": "BULLETS",
+        "instruction": "- List all presenting symptoms with dates and durations."
+      },
+      {
+        "key": "history_of_illness",
+        "title": "History of Illness",
+        "form": "BULLETS",
+        "instruction": "- Describe onset, mechanism of injury, progression, and prior treatments."
+      },
+      {
+        "key": "past_history",
+        "title": "Past History",
+        "form": "PROSE",
+        "instruction": "- Summarize relevant medical, surgical, and orthopedic history."
+      },
+      {
+        "key": "personal_history",
+        "title": "Personal History",
+        "form": "BULLETS",
+        "instruction": "- Note lifestyle factors, occupation, tobacco/alcohol use, and activity level."
+      },
+      {
+        "key": "examination",
+        "title": "Examination",
+        "form": "BULLETS",
+        "instruction": "- Inspection: Deformities, swelling, scars.\n- Palpation: Tenderness, temperature changes.\n- Range of Motion (ROM): Active and passive measurements.\n- Special Tests: E.g., Lachman, McMurray.\n- Neurovascular Status: Pulses, sensation, motor function."
+      },
+      {
+        "key": "provisional_diagnosis",
+        "title": "Provisional Diagnosis",
+        "form": "BULLETS",
+        "instruction": "- State provisional diagnosis and corresponding diagnostic code(s) if stated by the clinician."
+      },
+      {
+        "key": "investigations_ordered",
+        "title": "Investigations Ordered",
+        "form": "BULLETS",
+        "instruction": "- List imaging and lab tests with reasons and dates."
+      },
+      {
+        "key": "treatment_plan",
+        "title": "Treatment Plan",
+        "form": "PROSE",
+        "instruction": "- Detail interventions planned (e.g., immobilization, surgery, physiotherapy)."
+      },
+      {
+        "key": "review_date",
+        "title": "Review Date",
+        "form": "BULLETS",
+        "instruction": "- Specify next appointment interval (☐1 Week ☐2 Weeks ☐6 Weeks ☐3 Months ☐6 Months ☐1 Year ☐Other)."
+      }
+    ]
+  }
+}

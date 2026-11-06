@@ -1,0 +1,60 @@
+{
+  "slug": "uat_neph_new_visit",
+  "name": "Nephrology – New / Referral note",
+  "description": "Running-note shape for a Nephrology new / referral visit: the headings of the ALaaSDocs reference prompt, verbatim and in order. source: ALaaSDocs nephrology_new_referral.md",
+  "shape": {
+    "schemaVersion": "1.0",
+    "title": "Nephrology Consultation Note — New / Referral Visit",
+    "globalInstruction": "Write the clinical note in English only, in the third person and past tense, using the section headings exactly as declared. Record only what the doctor or patient stated in the consultation; add no recommendations, interpretations, diagnoses, plans or findings of your own. Never invent identifiers (names, hospital or visit numbers, dates), signatures or signatories; record them only where stated. State medication names and doses precisely. Document a negative history only when it was explicitly stated. Leave a section empty (null) when nothing relevant was stated, and write no placeholder text. Do not carry over information from any other patient. Medication and supplement details must be complete: name, dose, route, frequency and duration. Do not suppress a section unless it is explicitly empty or negated. Use any contextual inputs for continuity only; do not repeat them verbatim.",
+    "sections": [
+      {
+        "key": "diagnosis",
+        "title": "Diagnosis",
+        "form": "BULLETS",
+        "instruction": "- Working diagnosis/differentials; diagnostic code(s) if stated by the clinician"
+      },
+      {
+        "key": "history",
+        "title": "History",
+        "form": "BULLETS",
+        "instruction": "- Chief complaints/duration; HPI; associated symptoms; systemic illnesses; nephrotoxic exposures; family/lifestyle history"
+      },
+      {
+        "key": "examination",
+        "title": "Examination",
+        "form": "BULLETS",
+        "instruction": "- General exam (vitals, edema, pallor, hydration) and systemic exam (CVS/RS/abdomen/CNS as stated)"
+      },
+      {
+        "key": "investigations",
+        "title": "Investigations",
+        "form": "BULLETS",
+        "instruction": "- KFT/eGFR trends; urinalysis; electrolytes; imaging; serology; biopsy (if available)"
+      },
+      {
+        "key": "medicine",
+        "title": "Medicine",
+        "form": "BULLETS",
+        "instruction": "- Current medications and recent changes (full dosing details)"
+      },
+      {
+        "key": "remarks",
+        "title": "Remarks",
+        "form": "BULLETS",
+        "instruction": "- Clinical reasoning/impression; education/consent discussion if stated"
+      },
+      {
+        "key": "vaccination",
+        "title": "Vaccination",
+        "form": "BULLETS",
+        "instruction": "- Hep B/Influenza/Pneumococcal status if discussed"
+      },
+      {
+        "key": "plan_of_care",
+        "title": "Plan of Care",
+        "form": "PROSE",
+        "instruction": "- Investigations planned; dialysis/access planning; biopsy scheduling; admission/observation; dietary/lifestyle advice"
+      }
+    ]
+  }
+}

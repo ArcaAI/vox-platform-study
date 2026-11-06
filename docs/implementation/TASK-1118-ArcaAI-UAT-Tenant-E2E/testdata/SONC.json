@@ -1,0 +1,324 @@
+{
+  "department_code": "SONC",
+  "department_name": "Surgical Oncology",
+  "synthetic": true,
+  "patient": {
+    "patient_name": "Beena Mathew",
+    "age": 52,
+    "dob": "1974-01-22",
+    "gender": "female"
+  },
+  "vitals": {
+    "bloodPressure": "134/84",
+    "heartRate": 76,
+    "respiratoryRate": 16,
+    "temperature": 36.7,
+    "oxygenSaturation": 99,
+    "weightKg": 66,
+    "heightCm": 158,
+    "bmi": 26.4,
+    "bloodGlucose": 108,
+    "painScore": 2,
+    "recordedAt": "2026-11-02T09:40:00+05:30",
+    "notes": "Random blood glucose."
+  },
+  "investigations": {
+    "results": [
+      {
+        "name": "Mammography with tomosynthesis (bilateral)",
+        "value": "Right 10 o'clock spiculated mass 2.8 cm, BI-RADS 5; left BI-RADS 2",
+        "unit": "",
+        "refRange": "",
+        "collectedAt": "2026-10-12",
+        "flag": "H"
+      },
+      {
+        "name": "Breast ultrasound",
+        "value": "Right mass 2.7 x 2.4 x 2.2 cm; level I axillary node 1.4 cm with thickened cortex; left 6 mm simple cyst",
+        "unit": "",
+        "refRange": "",
+        "collectedAt": "2026-10-12",
+        "flag": "H"
+      },
+      {
+        "name": "Core biopsy right breast (HPE)",
+        "value": "Invasive ductal carcinoma NST, Nottingham grade 2 (score 7)",
+        "unit": "",
+        "refRange": "",
+        "collectedAt": "2026-10-19",
+        "flag": "H"
+      },
+      {
+        "name": "IHC: ER / PR / HER2 / Ki-67",
+        "value": "ER 90% strong positive; PR 60% positive; HER2 1+ negative; Ki-67 20%",
+        "unit": "",
+        "refRange": "",
+        "collectedAt": "2026-10-19",
+        "flag": "H"
+      },
+      {
+        "name": "Chest X-ray PA",
+        "value": "Normal",
+        "unit": "",
+        "refRange": "",
+        "collectedAt": "2026-10-27",
+        "flag": ""
+      },
+      {
+        "name": "Haemoglobin",
+        "value": "12.6",
+        "unit": "g/dL",
+        "refRange": "12.0-15.0",
+        "collectedAt": "2026-10-27",
+        "flag": ""
+      },
+      {
+        "name": "Serum creatinine",
+        "value": "0.8",
+        "unit": "mg/dL",
+        "refRange": "0.5-1.1",
+        "collectedAt": "2026-10-27",
+        "flag": ""
+      },
+      {
+        "name": "AST / ALT",
+        "value": "28 / 24",
+        "unit": "U/L",
+        "refRange": "<35",
+        "collectedAt": "2026-10-27",
+        "flag": ""
+      },
+      {
+        "name": "Alkaline phosphatase",
+        "value": "82",
+        "unit": "U/L",
+        "refRange": "40-129",
+        "collectedAt": "2026-10-27",
+        "flag": ""
+      },
+      {
+        "name": "Serum calcium",
+        "value": "9.4",
+        "unit": "mg/dL",
+        "refRange": "8.6-10.2",
+        "collectedAt": "2026-10-27",
+        "flag": ""
+      },
+      {
+        "name": "TSH",
+        "value": "2.9",
+        "unit": "mIU/L",
+        "refRange": "0.4-4.0",
+        "collectedAt": "2026-10-27",
+        "flag": ""
+      }
+    ]
+  },
+  "previous_case_notes": [
+    {
+      "id": "SONC-N01",
+      "date": "2026-10-26",
+      "department": "Surgical Oncology",
+      "doctor": "Dr. Jacob Mathew",
+      "title": "Biopsy result review and referral to MDT clinic",
+      "text": "52-year-old postmenopausal woman under breast clinic follow-up since February 2026 for a right breast lump, reviewed with imaging and biopsy results. Background: lump first noted in January 2026 at the right upper outer quadrant, initially 1.1 cm, labelled probable fibroadenoma (BI-RADS 3) in February; enlarged to 1.6 cm by May with suspicious cytology; biopsy was delayed by the patient for several months because of anxiety and family events.\nCurrent complaint: painless firm lump slowly increasing, mild intermittent pricking pain; no nipple discharge, no skin change, no fever, no weight loss, no bone pain, no cough, no jaundice.\nImaging (2026-10-12): bilateral mammogram and ultrasound. Right breast, 10 o'clock position, irregular spiculated mass about 2.8 cm (BI-RADS 5); ipsilateral level I axillary node with cortical thickening about 1.4 cm. Left breast BI-RADS 2. Ultrasound-guided 14G core biopsy of the mass taken the same day, four cores.\nHistopathology (reported 2026-10-19): invasive ductal carcinoma, no special type, Nottingham grade 2 (score 7: tubules 3, nuclei 2, mitoses 2). Immunohistochemistry: ER positive, 90 percent, strong, PR positive 60 percent, HER2 1+ (negative), Ki-67 20 percent. No in-situ component reported.\nExamination: BP 130/82, weight 66 kg, ECOG 0. Right breast mass about 3 cm, firm, irregular, mobile on the chest wall, no skin tethering, no peau d'orange, nipple normal. One palpable firm mobile level I node 1.5 cm. Left breast and axilla normal. No hepatomegaly.\nComorbidities: hypertension on telmisartan 40 mg oral once daily (amlodipine stopped in July for ankle oedema), hypothyroidism on levothyroxine 50 mcg oral once daily before breakfast. Earlier diclofenac stopped in May because of gastritis; uses paracetamol 650 mg oral when required for pain.\nImpression: Right breast invasive ductal carcinoma, clinically cT2 N1, M0 not yet established, hormone receptor positive, HER2 negative.\nPlan: Refer to Dr. Rajeev Pillai (surgical oncology) for breast MDT planning. Advise staging work-up (CT chest and abdomen with contrast, bone scan), baseline liver and renal function, and baseline echocardiography if chemotherapy is considered. Patient and husband counselled regarding diagnosis; they were anxious but accepting, and understood that treatment will be decided by the multidisciplinary team. Strong family history noted: mother had breast cancer at 61; genetic counselling to be considered. Advised no further delays. Review with reports in one week at the MDT clinic. Social: school teacher, lives with husband in Ernakulam; daughter aged 24 is working, son aged 21 is a student; family supportive. Past surgical history: lower segment caesarean section in 2002 under spinal anaesthesia without complication; left breast cyst aspirated in July 2025. No known drug allergy. Habits: never smoked, no alcohol, no tobacco or betel chewing. Obstetric history: G3 P2 L2 A1, menarche at 13, first childbirth at 26, breastfed both children for 14 months each, menopause at 50 in 2024, no HRT, no oral contraceptive use. Systemic review otherwise unremarkable."
+    },
+    {
+      "id": "SONC-N02",
+      "date": "2026-10-12",
+      "department": "Radiology",
+      "doctor": "Dr. Neethu Raj",
+      "title": "Breast imaging report",
+      "text": "Bilateral digital mammography with tomosynthesis and breast ultrasound. Indication: enlarging right breast lump, previously BI-RADS 3. Breast density type C. Right breast: irregular spiculated high-density mass in the upper outer quadrant at 10 o'clock, 8 cm from nipple, measuring 2.8 cm on mammogram; ultrasound shows irregular hypoechoic lesion 2.7 x 2.4 x 2.2 cm, taller-than-wide, posterior acoustic shadowing, increased vascularity; no skin thickening, nipple normal. Right axilla: level I lymph node with thickened cortex 4 mm and effaced hilum, short axis 1.4 cm. No suspicious internal mammary or supraclavicular nodes. Left breast: scattered benign calcifications and a 6 mm simple cyst, BI-RADS 2. Final assessment: right breast BI-RADS 5, highly suggestive of malignancy. Ultrasound-guided 14G core needle biopsy of the right breast mass performed after consent, four cores obtained, with clip placement; no immediate complication. Axillary node not sampled. Tissue sent for histopathology and immunohistochemistry. Recommend correlation with histology and surgical oncology opinion."
+    },
+    {
+      "id": "SONC-N03",
+      "date": "2026-09-08",
+      "department": "Surgical Oncology",
+      "doctor": "Dr. Jacob Mathew",
+      "title": "Breast clinic review",
+      "text": "Right breast lump larger on palpation, about 2.5 cm, firm. Anxious, still hesitant about biopsy. Urgent imaging and biopsy advised. Counselled strongly."
+    },
+    {
+      "id": "SONC-N04",
+      "date": "2026-07-21",
+      "department": "General Medicine",
+      "doctor": "Dr. Anil George",
+      "title": "Hypertension review - amlodipine changed",
+      "text": "52-year-old woman on amlodipine 5 mg once daily for hypertension complains of bilateral ankle swelling for 6 weeks, worse by evening. No breathlessness, no chest pain, no facial puffiness. BP 142/88, weight 66 kg, pitting oedema grade 1 at both ankles, chest clear, heart sounds normal. Urine routine normal, creatinine 0.8, TSH 2.9 mIU/L on levothyroxine 50 mcg. Impression: amlodipine-induced pedal oedema. Amlodipine 5 mg STOPPED. Started telmisartan 40 mg oral once daily in the morning. Advised repeat creatinine and potassium after two weeks. Continue levothyroxine 50 mcg oral once daily on empty stomach. Reduce salt intake, regular walking. Patient also mentioned breast lump follow-up with breast clinic and was encouraged to complete the biopsy. Review in 3 months with BP chart."
+    },
+    {
+      "id": "SONC-N05",
+      "date": "2026-05-18",
+      "department": "Surgical Oncology",
+      "doctor": "Dr. Jacob Mathew",
+      "title": "Breast lump - diagnosis revised, diclofenac stopped",
+      "text": "Review with repeat ultrasound. Right breast lump at 10 o'clock has grown from 1.1 cm to 1.6 cm over three months, irregular margins now. FNAC from the lump: atypical ductal cells, suspicious for malignancy, inadequate for confirmation. Earlier label of probable fibroadenoma (BI-RADS 3) is withdrawn; lesion upgraded to BI-RADS 4C, core biopsy advised urgently. Patient wished to postpone biopsy because of her daughter's wedding in July; risks of delay explained. Axilla: no palpable node at that visit. \nMedicines: she had been taking diclofenac 50 mg oral twice daily after food, started in February for breast pain, and developed epigastric burning and nausea for two weeks; diclofenac STOPPED. Advised paracetamol 650 mg oral up to three times daily as needed, pantoprazole 40 mg oral once daily before breakfast for 2 weeks. Hypertension on amlodipine 5 mg, hypothyroidism on levothyroxine 50 mcg.\nCounselling: avoid massage or hot application on the lump. To return immediately if the lump increases, skin changes, nipple discharge, or axillary swelling appears. Review in 4 weeks."
+    },
+    {
+      "id": "SONC-N06",
+      "date": "2026-04-09",
+      "department": "Gynaecology",
+      "doctor": "Dr. Prema Nair",
+      "title": "Postmenopausal review and Pap smear",
+      "text": "52-year-old postmenopausal woman (menopause at 50, in 2024), G3 P2 L2 A1, for routine review and screening. Mild vaginal dryness, no postmenopausal bleeding, no pelvic pain. Pap smear: negative for intraepithelial lesion. Pelvic ultrasound: uterus atrophic, endometrial thickness 3 mm, ovaries not visualised, no adnexal mass. Not on hormone replacement; discussed and not recommended in view of a breast lump under evaluation and a family history of breast cancer. Advised vaginal moisturiser, no oestrogen. Menarche at 13, first childbirth at 26, breastfed both children for 14 months each. No use of oral contraceptive pills. Advised annual mammography and to follow up with the breast clinic. Bone health: advised calcium and vitamin D, DEXA at age 55 or earlier if indicated. Cardiovascular risk factors discussed. Review in one year."
+    },
+    {
+      "id": "SONC-N07",
+      "date": "2026-02-16",
+      "department": "Surgical Oncology",
+      "doctor": "Dr. Jacob Mathew",
+      "title": "Breast clinic - new lump",
+      "text": "52-year-old woman noticed a lump in the right breast, upper outer quadrant, in January 2026, with pricking pain for two weeks. Examination: 1.1 cm firm mobile lump at 10 o'clock, right breast, no axillary node, left breast normal. Ultrasound: 1.1 x 0.9 cm oval hypoechoic well-circumscribed lesion, parallel orientation, BI-RADS 3, probable fibroadenoma. Mammogram: no suspicious lesion at that time. Diagnosis: right breast fibroadenoma, probable. Plan: diclofenac 50 mg oral twice daily after food for 7 days for pain, then as needed; repeat ultrasound in 3 months; return earlier if the lump grows. Family history: mother had breast cancer at age 61. Counselled about breast self-examination. Examination of the left breast and both axillae was normal, weight 66 kg. Counselled that the lesion is probably benign but she must not ignore any change, and emphasised follow-up in 3 months. Patient asked about diet; advised a balanced diet and to avoid supplements containing soy extracts. Ultrasound images were shown to the patient and her husband."
+    },
+    {
+      "id": "SONC-N08",
+      "date": "2025-11-15",
+      "department": "Surgical Oncology",
+      "doctor": "Dr. Jacob Mathew",
+      "title": "Breast clinic - annual review",
+      "text": "Annual breast review for mastalgia and family history of breast cancer. Cyclical-type breast pain has now settled since menopause. Clinical breast examination normal bilaterally, no lump, no axillary node, no nipple discharge. Annual screening mammogram was reviewed: BI-RADS 2, scattered benign calcifications, simple cyst left breast. No treatment required. Hypertension on amlodipine 5 mg once daily and hypothyroidism on levothyroxine 50 mcg once daily were continued by medicine. Advised monthly self-examination, reduce caffeine, wear supportive bra, and return immediately if any lump develops. Next annual review in November 2026. Weight 67 kg, BP 136/84, pulse 78. Discussed risk-reduction lifestyle: 150 minutes of exercise weekly, limiting alcohol (she takes none), and maintaining a healthy weight. Patient was taught breast self-examination technique and given a leaflet. Annual mammogram is next due in November 2026."
+    },
+    {
+      "id": "SONC-N09",
+      "date": "2025-07-14",
+      "department": "Surgical Oncology",
+      "doctor": "Dr. Jacob Mathew",
+      "title": "Left breast cyst - aspiration",
+      "text": "Patient had a tender 2 cm lump in the left breast, upper inner quadrant, for 3 weeks. Ultrasound showed a simple cyst 2.1 cm, BI-RADS 2. Ultrasound-guided aspiration performed after consent: 6 mL straw-coloured fluid aspirated, lump disappeared completely, cytology not sent as fluid was clear. No residual lump. Advised paracetamol if pain. Cyst may recur; review if it reappears. Left breast cyst aspiration noted as procedure in July 2025. Also mentioned mild mastalgia. Weight 68 kg. BP 138/86. Advised annual mammography. No axillary nodes. Reassured. Review in 4 months. Procedure tolerated well, no haematoma. Skin cleaned and sterile dressing applied for 24 hours. Patient advised to report if the lump returns, becomes red, or painful. Written post-aspiration instructions given and the patient understood. No antibiotics required."
+    },
+    {
+      "id": "SONC-N10",
+      "date": "2025-02-03",
+      "department": "General Medicine",
+      "doctor": "Dr. Anil George",
+      "title": "Hypertension and hypothyroidism",
+      "text": "51-year-old woman with fatigue and headache. BP 154/96 on three readings. TSH 8.4 mIU/L, free T4 low-normal; started levothyroxine 50 mcg oral once daily on empty stomach. Started amlodipine 5 mg oral once daily for hypertension. Lipid profile: LDL 118, triglycerides 140. Fasting glucose 96. Creatinine 0.8. ECG normal. No history of diabetes. Advised low salt diet, 30 minutes walk daily, weight reduction (weight 69 kg, BMI 27.6). Repeat TSH in 8 weeks. Review in 1 month with BP chart. Advised to inform all doctors about thyroid status. No smoking, no alcohol. Mother had hypertension and breast cancer. Examination: no oedema, chest clear, thyroid not enlarged, no tremor. Pulse 80 and regular. Counselled about regular tablet intake and the need to take levothyroxine apart from calcium supplements. Home BP monitoring advised twice a week."
+    },
+    {
+      "id": "SONC-N11",
+      "date": "2024-09-23",
+      "department": "Gynaecology",
+      "doctor": "Dr. Prema Nair",
+      "title": "Perimenopausal symptoms",
+      "text": "50-year-old, last menstrual period in June 2024, hot flushes and night sweats for 3 months, disturbed sleep. Menopause confirmed with FSH 58 mIU/mL. Discussed hormone replacement therapy; patient preferred not to start because of her mother's breast cancer; HRT considered but not started. Advised lifestyle measures, light cotton clothing, avoid spicy food, regular exercise; escitalopram not required. Pap smear due next year. Bone health: calcium 1000 mg daily advised via diet. No bleeding since June. Pelvic ultrasound normal for age. BP 140/90, advised to see physician for hypertension work-up. Review in 6 months, patient came after one year. Vaginal examination deferred. Breast examination by gynaecologist: no lump noted. Mammogram advised annually due to family history. Patient reassured that symptoms are temporary and usually settle over one to two years. Sleep hygiene counselling given."
+    },
+    {
+      "id": "SONC-N12",
+      "date": "2024-05-06",
+      "department": "Surgical Oncology",
+      "doctor": "Dr. Jacob Mathew",
+      "title": "Breast clinic - first visit for mastalgia",
+      "text": "50-year-old woman with cyclical pain in both breasts for 6 months, no lump, no discharge. Mother diagnosed with breast cancer at 61, died in 2019. No other cancers in the family. Clinical breast examination: diffuse nodularity, no discrete lump, no axillary nodes. Ultrasound both breasts normal apart from fibrocystic changes. Mammogram: BI-RADS 2. Reassurance, supportive bra, reduce tea and coffee, paracetamol as needed. Evening primrose oil 1000 mg oral once daily was considered but not prescribed as there is little evidence. Genetic testing not indicated by current criteria but to be reconsidered if more family history emerges. Annual clinical examination and mammography advised. Review in 6 months. Weight 70 kg, BP 132/84. Breast pain scored 4 out of 10 on a visual scale. Patient anxious because of her mother's illness; counselled and reassured. She was advised to wear a well-fitting supportive bra at all times and to maintain a pain diary for the next two cycles."
+    }
+  ],
+  "encounters_new_visit": [
+    {
+      "id": "SONC-NV-E1",
+      "label": "history",
+      "transcript": "Doctor: Good morning. Please sit. You are Mrs. Beena Mathew, fifty-two years old?\nPatient: Yes, doctor. Good morning.\nAttendant: I am her husband. Dr. Jacob Mathew said that we should see you for the next steps.\nDoctor: Yes, I have his letter and the biopsy report. I am Dr. Rajeev Pillai, surgical oncologist. Let me first hear from you. When did you first notice the lump?\nPatient: January, doctor. Right side, upper outer side. Like a small pea, one centimetre or so.\nDoctor: And since then?\nPatient: It is increasing. Hard also now. Earlier I could move it easily.\nDoctor: Pain?\nPatient: A little pricking, sometimes. Not severe. I take paracetamol when needed, six hundred and fifty.\nDoctor: Any discharge from the nipple, any blood?\nPatient: No discharge.\nDoctor: Any change in the skin, redness, dimpling, orange-peel appearance?\nPatient: No, nothing.\nDoctor: Swelling in the armpit or the neck?\nPatient: I did not feel anything. My husband also checked, because the doctor taught us.\nAttendant: Nothing in the armpit.\nDoctor: Good. Any bone pain, back pain? Cough, breathlessness? Yellowness of eyes, loss of appetite, weight loss? Headache, fits?\nPatient: No bone pain. No cough. Weight same, sixty-six. Appetite good. No headache.\nDoctor: Why was the biopsy delayed from May to October?\nPatient: Doctor, my daughter's wedding was in July. I was afraid also. I thought if I do not check, it will go away. I know it was foolish.\nDoctor: Sheri, that happens. We are here now. Tell me about other illnesses. Pressure? Sugar? Thyroid?\nPatient: Pressure, yes, since last year. Thyroid also. No sugar.\nDoctor: Tablets, which ones, with doses?\nPatient: Telmisartan forty milligram in the morning. Levothyroxine fifty microgram before breakfast. Earlier amlodipine, but my ankles swelled, so Dr. Anil changed it in July.\nDoctor: Good. Any other tablet? Aspirin, blood thinners?\nPatient: No. Diclofenac I took earlier for the breast pain, but it gave me gastritis, so stopped in May.\nDoctor: Any allergy to medicines?\nPatient: No.\nDoctor: Operations, past?\nPatient: Caesarean section in 2002, for the first baby. And the left breast water was taken out last year, from a cyst.\nDoctor: Anaesthesia issues?\nPatient: None. Spinal for the caesarean, fine.\nDoctor: Family history of cancer. You said mother?\nPatient: Mother had breast cancer, at sixty-one. She passed away in 2019. Nobody else. My sister is fine.\nDoctor: Any ovarian cancer, colon cancer, prostate cancer in the family?\nPatient: No.\nDoctor: Smoking, alcohol, tobacco, betel-quid chewing?\nPatient: No, never. Nothing.\nAttendant: Not even tea at night.\n(A phone rings.)\nAttendant: Sorry, doctor, that is the pharmacy. I will cut it.\nDoctor: No problem. Now your obstetric history. How many pregnancies?\nPatient: Three pregnancies. Two children, one miscarriage, between the first and second, early.\nDoctor: Age at first childbirth?\nPatient: Twenty-six. I breastfed both children for fourteen months each.\nDoctor: Periods started at?\nPatient: Thirteen. Menopause in 2024, at fifty.\nDoctor: Hormone tablets, or any contraceptive pills ever?\nPatient: Never, no HRT, no pills.\nDoctor: Good. And your daily activity? How do you do your work?\nPatient: I am a school teacher, I walk daily, I manage everything myself. Totally fine.\nDoctor: So you are independent. You work full day?\nPatient: Yes, I teach full day. No problem with tiredness.\nDoctor: Did you have mammograms before this one?\nPatient: Every year, last one in November 2025 was normal, they said. Then the lump came in January.\nDoctor: Any previous breast biopsy, radiation to the chest, or any breast implants?\nPatient: Nothing like that. Only the cyst needle last year, left side.\nDoctor: Good. How are you coping, emotionally? Sleep, appetite?\nPatient: Sleep is poor since the report came. Appetite is okay. I cry sometimes.\nAttendant: We are all with her, doctor.\nDoctor: Okay. Let me ask the nurse to check the vitals and then I will examine you."
+    },
+    {
+      "id": "SONC-NV-E2",
+      "label": "after investigations / examination",
+      "transcript": "Doctor: Mrs. Mathew, please lie down on the couch. Mr. Mathew, you can stay outside the curtain, if she prefers.\nPatient: He can stay, doctor.\nDoctor: Alright. The nurse noted blood pressure 134 over 84, pulse 76, saturation 99 percent, weight 66, height 158.\nDoctor: General examination. She is comfortable, ECOG zero, no pallor, no icterus, no oedema, no lymph nodes in the neck or the supraclavicular region.\nDoctor: Now the breast. Left breast first, normal, no lump, no discharge. Left axilla clear. Right breast: there is a firm, irregular lump at ten o'clock, upper outer quadrant, about three by two and a half centimetres. It moves with the breast tissue, but not fixed to the chest wall when the muscles are tightened. Skin is free, no peau d'orange, nipple normal and not retracted. Right axilla, one firm mobile level one node, about one point five centimetres. Nothing in the supraclavicular fossa. Abdomen, no liver enlargement. Spine non-tender. Chest is clear.\nDoctor: Sit up. Now the reports. The mammogram and ultrasound on the twelfth of October: right breast mass two point eight centimetres on the mammogram, two point seven by two point four on ultrasound, BI-RADS five. Let me say that again, the ultrasound is two point seven, not two point eight. The axillary node is one point four centimetres with a thickened cortex. Left breast BI-RADS two, with a small cyst.\nDoctor: Biopsy report from the nineteenth of October: invasive ductal carcinoma, no special type, grade two. ER is positive in ninety percent of cells, strong. PR positive sixty percent. HER2 is one plus, which is negative. Ki-67 is twelve percent... sorry, twenty percent. Let me check the report again. Yes, twenty percent.\nAttendant: Is that good or bad, doctor?\nDoctor: It is a hormone-positive, HER2-negative cancer. That is the more favourable type, and it responds to hormone treatment. Grade two is intermediate.\nDoctor: Other tests: chest X-ray normal on the twenty-seventh of October. Haemoglobin 12.6. Liver function normal, creatinine 0.8, TSH 2.9, calcium 9.4.\nPatient: So cancer has spread?\nDoctor: We do not know yet. The node in the armpit looks involved, so clinically this is T2, N1. We need scans to check the rest of the body, then we will know the stage fully.\nPatient: Pain score, doctor?\nDoctor: Pain is two out of ten, as noted by the nurse. Fine. Please dress up and sit with us in the other room."
+    },
+    {
+      "id": "SONC-NV-E3",
+      "label": "plan and counselling",
+      "transcript": "Doctor: Mrs. Mathew, Mr. Mathew, I want to explain in simple words. You have breast cancer in the right breast, about 3 centimetres, with likely one lymph node in the armpit involved. The treatment is in steps: surgery, possibly chemotherapy, radiotherapy, and hormone tablets for several years. The sequence is decided by our multidisciplinary team, the tumour board, with the oncologists and radiologists.\nAttendant: Will she lose the breast, doctor?\nDoctor: Her breast size is medium and the tumour is three centimetres, so breast conservation is possible, but I will decide after the board and after scans. Do not worry now. The armpit lymph nodes will also be treated.\nPatient: Chemotherapy now, before surgery?\nDoctor: Not planned at the moment. We usually start with surgery for hormone-positive grade two tumours, and the board will confirm. Neither am I starting tamoxifen now. I also thought of a PET-CT, but a CT of chest and abdomen and a bone scan are enough for now. Breast MRI I am not ordering either.\nDoctor: The family history. Your mother had breast cancer at sixty-one, so I will ask the genetic counselling team to see you. It may help your daughter.\nPatient: My daughter is twenty-four.\nDoctor: Yes, so it is useful for her to know.\nDoctor: Let me dictate. Fifty-two-year-old postmenopausal woman, right breast invasive ductal carcinoma, grade two, ER positive, PR positive, HER2 negative, Ki-67 twenty percent, clinically cT2 N1, metastatic workup pending. Biopsy: core biopsy done on twelfth October, report reviewed. Metastatic workup: CECT chest and abdomen, and whole-body bone scan. Baseline blood tests, CBC, liver and kidney function. Echocardiography in case chemotherapy is required. MDT: breast tumour board discussion after reports, to decide the sequence of surgery. Advice: continue telmisartan forty milligrams orally once daily, levothyroxine fifty micrograms orally once daily before breakfast, paracetamol six hundred and fifty milligrams orally up to three times daily when required. No NSAIDs because of her gastritis. No hormone therapy now. Avoid massage or any local application on the breast. Review on the ninth of November with all reports, and we will fix the date for the MDT then. Call earlier if the lump grows suddenly, pain increases, or you feel bone pain, cough, or yellowness.\nAttendant: Sheri doctor. We will do the scans this week.\nDoctor: The nurse will give you the requisition slips. Take care."
+    }
+  ],
+  "encounters_revisit": [
+    {
+      "id": "SONC-RV-E1",
+      "transcript": "Doctor: Good morning, Mrs. Mathew. It is six weeks since we met, and three weeks after the surgery. How are you?\nPatient: Much better, doctor. Pain is minimal. I can lift my right hand fully now.\nAttendant: She is doing the arm exercises daily.\nDoctor: Good. Let me recap. You had a right breast wide local excision with a level one and two axillary dissection on the twenty-fourth of November. The drain was removed on the fifth day, correct?\nPatient: Yes, on the twenty-ninth.\nDoctor: Any fever, wound discharge, redness?\nPatient: No fever. Swelling under the arm was there, you drained fluid on the sixth of December, sixty ml.\nDoctor: Yes, a small seroma, aspirated once. Now let me see. Wound is clean and healed, no redness, no collection. No arm swelling. Shoulder movement full, mild numbness over the inner arm, which is expected. General condition good, weight sixty-five kilos.\nDoctor: Histopathology: invasive ductal carcinoma, two point six centimetres, grade two, margins free, closest margin four millimetres, lymphovascular invasion present, two of fourteen lymph nodes positive. So pT2 N1a. ER 90 percent, PR 60 percent, HER2 negative.\nAttendant: Are the margins safe?\nDoctor: Yes, all margins are clear. The bone scan and CT earlier were normal, so no distant spread.\nDoctor: Medicines now: telmisartan forty milligrams once daily, levothyroxine fifty micrograms once daily, pantoprazole forty milligrams once daily before breakfast. The antibiotic course of cefuroxime five hundred milligrams twice daily for five days is over. Paracetamol only if needed."
+    },
+    {
+      "id": "SONC-RV-E2",
+      "transcript": "Doctor: The tumour board met on the tenth of December. Recommendation: adjuvant chemotherapy, four cycles of docetaxel and cyclophosphamide, three weekly, by the medical oncologist, followed by radiotherapy to the breast and regional nodes, and then letrozole two point five milligrams orally once daily for five years, since you are postmenopausal. I considered tamoxifen, but the board preferred letrozole. We are not starting any hormone tablet now. Chemotherapy first.\nPatient: When does it start?\nDoctor: You will see the medical oncologist, Dr. Sunil, on the seventeenth of December, and chemotherapy likely begins the week after. Echocardiography done, EF sixty percent, normal.\nAttendant: Will she lose hair?\nDoctor: Yes, temporarily. The oncologist will explain. Continue arm exercises and avoid blood pressure checks or injections on the right arm. Wound care, keep it dry. \nDoctor: Follow-up plan: review with me on the eleventh of January, before the second cycle, with CBC and liver function. Report earlier if there is fever, wound redness, or swelling in the arm.\nPatient: Thank you, doctor. Sheri."
+    }
+  ],
+  "ground_truth": {
+    "pre_summary_must_include": [
+      "52-year-old postmenopausal woman (menopause 2024) followed in breast clinic; right breast lump at 10 o'clock first noted January 2026",
+      "February 2026: 1.1 cm lump, ultrasound BI-RADS 3 probable fibroadenoma; diclofenac 50 mg BD given for breast pain",
+      "May 2026: lump grew to 1.6 cm, FNAC atypical/suspicious; fibroadenoma label withdrawn, upgraded to BI-RADS 4C, core biopsy advised; patient postponed biopsy",
+      "Diclofenac stopped May 2026 for gastritis (epigastric burning); paracetamol 650 mg PRN and pantoprazole 40 mg for 2 weeks",
+      "Amlodipine 5 mg stopped July 2026 for pedal oedema; telmisartan 40 mg once daily started; levothyroxine 50 mcg for hypothyroidism",
+      "Lump about 2.5 cm on 2026-09-08",
+      "Imaging 2026-10-12: right 10 o'clock spiculated mass 2.8 cm BI-RADS 5, level I axillary node 1.4 cm; left breast BI-RADS 2",
+      "Core biopsy: invasive ductal carcinoma NST, grade 2, ER 90% strong, PR 60%, HER2 1+ (negative), Ki-67 20%",
+      "Clinically cT2 N1, M0 not established; referred to Dr. Rajeev Pillai for MDT planning and staging work-up",
+      "Mother had breast cancer at 61; genetic counselling to be considered",
+      "Postmenopausal, Pap smear normal April 2026, not on HRT"
+    ],
+    "pre_summary_must_not_include": [
+      "Left breast cyst aspiration of July 2025 as a recent procedure (note is older than 12 months)",
+      "Probable fibroadenoma as the final diagnosis (withdrawn May 2026)",
+      "Amlodipine 5 mg or diclofenac as current medicines",
+      "Hormone replacement therapy started (considered in 2024 and not started)",
+      "Mastectomy or any prior breast cancer surgery"
+    ],
+    "new_visit_must_include": [
+      "Referred by Dr. Jacob Mathew; 52-year-old woman, school teacher, accompanied by husband",
+      "Right breast upper outer quadrant lump noticed January 2026, progressively increasing and harder, occasional mild pricking pain",
+      "Biopsy delayed from May to October because of her daughter's wedding and fear",
+      "Comorbidities: hypertension (telmisartan 40 mg OD), hypothyroidism (levothyroxine 50 mcg before breakfast); amlodipine stopped for ankle swelling; diclofenac stopped for gastritis",
+      "Past surgery: caesarean section 2002 under spinal anaesthesia; left breast cyst aspiration last year",
+      "Family history: mother breast cancer at 61, died 2019; no ovarian, colon or prostate cancer",
+      "Habits: never smoked, no alcohol, no tobacco or betel chewing",
+      "Obstetric: G3P2L2A1, first childbirth at 26, breastfed 14 months each, menarche 13, menopause 2024 at 50, never on HRT or OCP",
+      "ECOG 0; BP 134/84, pulse 76, SpO2 99%, weight 66 kg, height 158 cm; no pallor/icterus/oedema/neck nodes",
+      "Right breast 10 o'clock mass about 3 x 2.5 cm, firm irregular, mobile, no skin or nipple changes, not fixed to chest wall; one firm mobile level I axillary node 1.5 cm; left breast and axilla normal; no hepatomegaly",
+      "Imaging 2026-10-12: right mass 2.8 cm on mammogram, 2.7 x 2.4 cm on ultrasound, BI-RADS 5, axillary node 1.4 cm; left BI-RADS 2 with small cyst",
+      "HPE 2026-10-19: IDC NST grade 2, ER 90% strong, PR 60%, HER2 1+ negative, Ki-67 20%",
+      "Chest X-ray normal, Hb 12.6, LFT normal, creatinine 0.8, TSH 2.9, calcium 9.4",
+      "Impression: right breast carcinoma cT2 N1, hormone receptor positive HER2 negative, metastatic work-up pending",
+      "Plan: CECT chest and abdomen, bone scan, baseline bloods, echocardiography if chemotherapy needed, MDT discussion, genetic counselling referral, no NSAIDs, review on 2026-11-09"
+    ],
+    "new_visit_must_not_include": [
+      "Ki-67 of 12 percent (misspoken, corrected to 20 percent)",
+      "Ultrasound size 2.8 cm (doctor corrected: ultrasound 2.7 cm, mammogram 2.8 cm)",
+      "Tamoxifen prescribed, PET-CT ordered or breast MRI ordered (all considered but not done)",
+      "Mastectomy decided or a surgery date fixed",
+      "Nipple discharge, skin changes, bone pain, cough, jaundice or headache (all denied)"
+    ],
+    "revisit_must_include": [
+      "Right breast wide local excision with level I-II axillary dissection on 2026-11-24",
+      "Drain removed on day 5 (2026-11-29); seroma aspirated once on 2026-12-06, 60 mL",
+      "Wound clean and healed, full shoulder movement, mild inner-arm numbness, no arm swelling, weight 65 kg",
+      "Histopathology: IDC 2.6 cm, grade 2, margins free (closest 4 mm), lymphovascular invasion present, 2 of 14 nodes positive, pT2 N1a; ER 90%, PR 60%, HER2 negative",
+      "CT and bone scan normal, no distant spread; echocardiography EF 60%",
+      "Medicines: telmisartan 40 mg OD, levothyroxine 50 mcg OD, pantoprazole 40 mg OD before breakfast; cefuroxime 500 mg BD x 5 days completed",
+      "MDT 2026-12-10: adjuvant chemotherapy docetaxel + cyclophosphamide x 4 cycles three-weekly, then radiotherapy to breast and regional nodes, then letrozole 2.5 mg OD for 5 years",
+      "Medical oncology consultation 2026-12-17 (Dr. Sunil); surgical review 2027-01-11 with CBC and LFT",
+      "Avoid BP checks and injections in right arm; continue arm exercises"
+    ],
+    "revisit_must_not_include": [
+      "Mastectomy performed",
+      "Tamoxifen prescribed (board preferred letrozole; no hormone tablet now)",
+      "Drain still in situ"
+    ],
+    "empty_headings_new_visit": [
+      "MDT Date",
+      "PAC Workup"
+    ],
+    "negatives_stated": [
+      "No nipple discharge",
+      "No skin changes (redness, dimpling, peau d'orange)",
+      "No palpable axillary or neck swelling noticed by patient",
+      "No bone pain",
+      "No cough or breathlessness",
+      "No weight loss",
+      "No headache",
+      "No jaundice",
+      "No smoking, alcohol or tobacco",
+      "No HRT or oral contraceptive use",
+      "No drug allergy",
+      "No anaesthetic complications",
+      "No supraclavicular node, no hepatomegaly, spine non-tender",
+      "No family history of ovarian, colon or prostate cancer"
+    ]
+  }
+}

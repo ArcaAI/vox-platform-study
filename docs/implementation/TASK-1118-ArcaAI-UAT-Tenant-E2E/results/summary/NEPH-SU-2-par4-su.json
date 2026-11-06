@@ -1,0 +1,55 @@
+{
+  "tag": "par4-su",
+  "case": "SU-2",
+  "dept": "NEPH",
+  "label": "new visit, 2 encounters (E1+E2)",
+  "agent": "uat-neph-summary-new-visit",
+  "status": 200,
+  "ms": 38897,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 1094,
+    "preSummaryWords": 466,
+    "messageStats": {
+      "chars": 6690,
+      "words": 1107,
+      "estTokens": 1673
+    },
+    "variableChars": 4825
+  },
+  "runId": "86fe10dd-28df-8f69-af28-3380a6023067",
+  "sse": {
+    "status": 200,
+    "events": 63,
+    "ttfbMs": 173,
+    "firstTokenMs": 1911,
+    "terminal": "run.completed",
+    "terminalAtMs": 37979,
+    "deltas": 59
+  },
+  "output": "**Diagnosis**\n- Diabetic kidney disease (recorded 2026-10-30)\n- CKD G4 A3, progressive decline (recorded 2026-10-30)\n- Hypertensive nephrosclerosis with diabetic component (recorded 2026-10-30)\n\n**History**\n- Chief complaints included fatigue and bilateral pedal edema for approximately three months, worsening over the last month, progressing from ankle swelling to knee swelling.\n- Patient reported mild breathlessness when climbing one floor of stairs, requiring only one pillow at rest. Denied chest pain or palpitations.\n- Appetite was poor for around six weeks, with mild morning nausea and bland food taste.\n- Hypertension has been present since 2010 (16 years duration). Diabetes has been present since 2012 (14 years duration).\n- Patient reported stopping Telmisartan in June due to high potassium levels. Metformin was stopped in March.\n- Family history included father with diabetes who died of heart attack at sixty-eight, mother with hypertension, and brother with diabetes.\n- Smoking history: Stopped in 2015 after approximately ten years (ten cigarettes a day). Alcohol use: No, not for two years.\n- Diet noted as cooking with less salt but consuming some pickle. Water intake was reported as two to two and a half litres per day.\n\n**Examination**\n- Vital signs recorded were BP 152/90 mmHg, HR 78 bpm, RR 18/min, Temp 36.8 °C, SpO2 96%, Weight 72 kg, and BMI 25.5.\n- Physical examination noted bilateral pedal edema, described as grade two, extending up to the knees on both sides.\n- Mild pallor was observed upon eye examination.\n- Chest examination revealed no crepitations or murmurs.\n- Abdomen was soft with no tenderness, and no fluid or bruit over the renal area was noted.\n\n**Investigations**\n- Serum creatinine increased from 2.1 mg/dL in November to 3.4 mg/dL on 2026-10-28.\n- eGFR decreased from 36 mL/min/1.73m² in November to 20 mL/min/1.73m² on 2026-10-28.\n- Blood urea was 98 mg/dL (ref 15-40).\n- Serum sodium was 138 mmol/L (ref 135-145).\n- Serum potassium was 5.4 mmol/L (ref 3.5-5.1) [H].\n- Serum bicarbonate was 18 mmol/L (ref 22-29) [L].\n- Haemoglobin was 9.8 g/dL (ref 13.0-17.0) [L], indicating mild anemia of kidney disease.\n- Ferritin was 180 ng/mL (ref 30-400), and Transferrin saturation was 17% (ref 20-50) [L].\n- Serum calcium was 8.4 mg/dL (ref 8.6-10.2) [L], Phosphate was 5.6 mg/dL (ref 2.5-4.5) [H], and Intact PTH was 212 pg/mL (ref 15-65) [H].\n- 25-OH vitamin D was 18 ng/mL (ref 30-100) [L].\n- HbA1c was 7.6% (ref <5.7).\n- Urine routine showed Protein 3+, glucose trace, RBC 2-3/hpf, and no casts on 2026-10-28.\n- Urine protein/creatinine ratio increased from 3.0 g/g to 3.8 g/g.\n- USG KUB showed Right kidney 9.1 cm and Left kidney 8.8 cm, both echogenic with poor corticomedullary differentiation, without hydronephrosis or calculi.\n\n**Medicine**\n- Amlodipine 10 mg oral once daily.\n- Furosemide 40 mg oral twice daily (morning and 2 pm).\n- Linagliptin 5 mg oral once daily.\n- Sodium bicarbonate 500 mg oral three times daily.\n- Atorvastatin 20 mg oral at night.\n\n**Remarks**\n- The patient presented with worsening fatigue, bilateral pedal edema, mild dyspnea on exertion, and poor appetite.\n- Laboratory findings indicated elevated serum creatinine (3.4 mg/dL), decreased eGFR (20 mL/min/1.73m²), hyperkalemia (5.4 mmol/L), metabolic acidosis (bicarbonate 18 mmol/L), anemia of kidney disease, and bone and mineral abnormalities (low calcium, high phosphate, elevated PTH).\n- Urine analysis demonstrated heavy proteinuria (Protein 3+ with a protein/creatinine ratio of 3.8 g/g) and hematuria (RBC 2-3/hpf).\n- Renal ultrasound showed chronic kidney damage in both kidneys due to long-standing diabetic kidney disease, consistent with CKD G4 A3. No stones or hydronephrosis were present.\n- The clinical impression was that the patient has progressive chronic kidney disease secondary to diabetes and hypertension, complicated by anemia of kidney disease, bone and mineral disturbances, mild hyperkalemia, and metabolic acidosis.\n\n**Vaccination**\n- Not discussed.\n\n**Plan of Care**\n- Refer to Dr. Varghese for Renal Replacement Therapy (RRT) planning.\n- Continue current medications as prescribed.\n- Review in 6 to 8 weeks.",
+  "outputStats": {
+    "chars": 4173,
+    "words": 656,
+    "estTokens": 1044
+  },
+  "score": {
+    "recall": 0.857,
+    "factsSupplied": 7,
+    "factsHit": 6,
+    "missed": [
+      "No oral NSAID or herbal medicine use; occasional Volini spray; ex-smoker stopped 2015; no alcohol for 2 years"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "16",
+      "14"
+    ],
+    "unsupportedNumberCount": 2,
+    "headingsExpected": 8,
+    "headingsFound": 8,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

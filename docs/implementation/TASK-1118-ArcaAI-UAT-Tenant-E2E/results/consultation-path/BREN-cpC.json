@@ -1,0 +1,177 @@
+{
+  "tag": "cpC",
+  "dept": "BREN",
+  "visit": "new-visit",
+  "encounters": 3,
+  "steps": {
+    "open": {
+      "status": 201,
+      "ms": 1307,
+      "id": "01a19af6-952c-733d-9206-3cc8493ad35f",
+      "departmentId": "01a1987c-9721-70fe-86fa-221e9c88fddd",
+      "visitType": "new-visit",
+      "clinicianUserId": "01a19aca-a7ad-7817-a402-5b0059b08c45",
+      "summaryTrigger": {
+        "mode": "manual",
+        "source": "code-default",
+        "resolvedAt": "2026-11-02T06:33:33.740Z"
+      }
+    },
+    "preSummaryEnqueue": {
+      "status": 201,
+      "ms": 342,
+      "job": "01a19af6-9a7b-73e1-a44a-2dc2e20e4214"
+    },
+    "preSummary": {
+      "waitedMs": 17970,
+      "chars": 1950,
+      "words": 301,
+      "estTokens": 488
+    },
+    "start": {
+      "status": 200,
+      "ms": 236
+    },
+    "transcripts": [
+      {
+        "status": 201,
+        "ms": 238,
+        "words": 676
+      },
+      {
+        "status": 201,
+        "ms": 226,
+        "words": 486
+      },
+      {
+        "status": 201,
+        "ms": 417,
+        "words": 443
+      }
+    ],
+    "stop": {
+      "status": 200,
+      "ms": 179
+    },
+    "summaryEnqueue": {
+      "status": 201,
+      "ms": 24017,
+      "job": "harness-doc-29ee393f-3034-48f1-9377-b4e780084772"
+    },
+    "summary": {
+      "waitedMs": 95182,
+      "sections": 14,
+      "chars": 5251,
+      "words": 779,
+      "estTokens": 1313
+    }
+  },
+  "preSummary": "Pre-Summary of Medical History\n\n- Allergies & Contraindications: No known allergies documented.\n- Confirmed & Provisional Diagnoses:\n    - Hashimoto's thyroiditis (on tab levothyroxine)\n    - Solitary thyroid nodule in a background of Hashimoto's thyroiditis (right lobe)\n    - Left breast fibroadenoma (confirmed by biopsy)\n    - Fibrocystic breast change (less likely than fibroadenoma)\n- Family History:\n    - Maternal aunt had breast cancer at age 55 years.\n    - Mother has a goitre.\n- Plan of Care (Latest Note):\n    - Continue levothyroxine 75 mcg once daily on an empty stomach.\n    - Repeat TSH after 6 to 8 weeks.\n    - Review in 3 months with TSH and free T4.\n- Investigations (Latest Note):\n    - USG neck (20/10/2026): Right lobe solid hypoechoic nodule (2.4 x 1.9 x 1.7 cm), well defined margins, no microcalcification, TI-RADS 4; left lobe normal in size with heterogeneous echotexture; no suspicious cervical lymph nodes.\n    - Labs (28/10/2026): TSH 3.8 mIU/L, free T4 1.1 ng/dL, anti-TPO 412 IU/mL, serum calcium 9.3 mg/dL, 25-OH vitamin D 21 ng/mL (low), haemoglobin 12.8 g/dL.\n    - Breast ultrasound (25/02/2026): Left breast 1.1 x 0.8 cm oval, circumscribed, hypoechoic mass at 2 o'clock left breast, BI-RADS 3; Mammography showed heterogeneously dense breasts with a corresponding well-defined oval mass, no calcification, no architectural distortion (BI-RADS 3).\n    - Blood tests for coagulation profile and platelet count were advised before the core needle biopsy.\n- Medications Prescribed (Latest Note):\n    - Levothyroxine 75 mcg once daily on an empty stomach.\n    - Tab paracetamol 650 mg SOS for discomfort after biopsy.\n- Diagnostics & Trends:\n    - Recent vital signs show BP 124/78 mmHg, HR 76 bpm, Temp 36.7 °C, SpO2 99 %, Wt 68 kg, Ht 156 cm, BMI 27.9, Glucose 104 mg/dL.\n    - Thyroid function is euthyroid clinically.\n    - Previous history included weight gain of 2 kg and constipation on levothyroxine 50 mcg.",
+  "summary": {
+    "id": "01a19af8-afc1-7186-91ee-9405a0c57094",
+    "consultationId": "01a19af6-952c-733d-9206-3cc8493ad35f",
+    "type": "RAW_SUMMARY",
+    "content": "## Patient Demographics\nNot specified in provided data.\n\n## Risk Factors & Exposures\nEarlier record (2026-03-03): Family history of breast cancer; maternal aunt had breast cancer at age 55 years.\n\n## Personal & Reproductive History\nEarlier record (2026-03-03): Menarche at age 13; Cycle is regular, 28 to 30 days; No oral contraceptive use. Paracetamol used sometimes for pre-menstrual breast pain. Earlier record (2026-03-03): Diet: vegetarian; Walks 20 minutes most days.\n\n## Family History\nEarlier record (2026-03-03): Maternal aunt had breast cancer at age 55 years; mother has a goitre.\n\n## Presenting Complaints\nSwelling in the right side of the neck noticed about three months back, around the end of August. The swelling is increasing slowly and is felt when tilting the head back. No pain, no difficulty swallowing or breathing, no hoarseness, palpitations, tremors, sweating, or weight loss reported.\n\n## History of Present Illness\nPatient reports a painless swelling in the right side of her neck noticed around the end of August and increasing slowly. She denies pain, difficulty swallowing, breathing difficulty, hoarseness, palpitations, tremors, sweating, or weight loss. She notes gaining two kilos when thyroid was low but is now stable.\n\n## Past Medical & Surgical History\nEarlier record (2026-08-06): Hashimoto's thyroiditis diagnosed in December 2025 on levothyroxine 50 mcg. Earlier record (20/10/2026): Previous USG neck (20/10/2026) showed a right lobe solid hypoechoic nodule (2.4 x 1.9 x 1.7 cm), well-defined margins, no microcalcification, TI-RADS 4; left lobe normal in size with heterogeneous echotexture. Earlier record (2026-05-14): Left breast fibroadenoma confirmed benign on core biopsy (dated 02/04/2026).\nEarlier record (2026-08-06): Patient advised to take levothyroxine on an empty stomach, thirty minutes before breakfast.\nEarlier record (2026-03-03): Left breast shows a one centimetre firm lump at the two o'clock position, smooth, mobile, with no skin tethering or nipple discharge.\n\n## Treatment History\nEarlier record (2026-08-06): Hashimoto's thyroiditis treatment: Started on tab levothyroxine 50 mcg once daily on empty stomach, 30 minutes before breakfast. Earlier record (2026-10-30): Increased to 75 mcg once daily on empty stomach in August. Earlier record (2026-03-03): Paracetamol 650 mg SOS for discomfort after biopsy.\n\n## Medications & Allergies\nEarlier record (2026-08-06): Levothyroxine 75 mcg once daily on an empty stomach, thirty minutes before breakfast. Vitamin D: Start cholecalciferol sixty thousand international units, one sachet once a week with milk, for six weeks due to low levels. Earlier record (2026-03-03): Paracetamol 650 mg SOS as required for pre-menstrual breast pain, maximum three a day.\n\n## Physical Examination\nNeck examination: Right lobe shows a nodule, described as two point five by two centimetres, firm, smooth surface, mobile, and non-tender. Left lobe is not enlarged and no nodule felt there. The isthmus is normal. Trachea is central. Pemberton's sign was negative. Breast examination: Right breast is normal. Axilla on both sides are free of lymph nodes.\n\n## Investigations\nEarlier record (20/10/2026): Ultrasound of the neck (20/10/2026): Right lobe solid hypoechoic nodule, 2.4 x 1.9 x 1.7 cm, margins well-defined, no microcalcification, TI-RADS four; left lobe normal in size with heterogeneous texture due to Hashimoto's. Earlier record (28/10/2026): Labs (28/10/2026): TSH 3.8 mIU/L, free T4 1.1 ng/dL, anti-TPO 412 IU/mL, serum calcium 9.3 mg/dL, 25-OH vitamin D 21 ng/dL (low), haemoglobin 12.8 g/dL.\n\n## Diagnosis\nOne: Solitary thyroid nodule in the right lobe of the thyroid, two point four centimetres on ultrasound, TI-RADS four, ICD-10 E04.1; differentials in order of likelihood: benign colloid nodule, follicular neoplasm, and papillary thyroid carcinoma. Two: Hashimoto's thyroiditis, ICD-10 E06.3, euthyroid on levothyroxine. Earlier record (2026-05-14): Three: Left breast fibroadenoma, benign on core biopsy, stable, ICD-10 D24.\n\n## Plan of Care\nInvestigations: Ultrasound-guided FNAC of the right thyroid nodule with Bethesda reporting to be done this week. Serum intact PTH ordered. No thyroglobulin, no calcitonin, or radioiodine scan at present. Surgery is not planned today and will be decided after the FNAC result. Medical: Continue levothyroxine 75 micrograms once daily on an empty stomach, thirty minutes before breakfast; dose not changed. Earlier record (2026-08-06): Repeat TSH and free T4 in six weeks. Start cholecalciferol sixty thousand international units, one sachet once a week with milk, for six weeks because vitamin D is twenty-one. Tablet paracetamol 650 milligrams as required for pre-menstrual breast pain, maximum three a day. Referrals: Continues with Dr. Hari for thyroid hormone and with Dr. Jacob for the breast; repeat breast ultrasound due in January. Follow-up: Review in six weeks with FNAC report, PTH, and TSH; sooner if the swelling increases quickly, the voice changes, or there is difficulty in swallowing or breathing.\n\n## Patient Education & Consent\nDo not take calcium or iron within four hours of levothyroxine. Patient and husband counselled regarding the plan for FNAC and follow-up schedule.",
+    "createdAt": "2026-11-02T06:35:51.617Z",
+    "updatedAt": "2026-11-02T06:35:51.617Z",
+    "version": 1,
+    "noteId": "01a19af8-afc1-7186-91ee-9405a0c57094",
+    "noteVersion": 1,
+    "encounterSeq": 1,
+    "reason": "initial",
+    "sections": [
+      {
+        "sectionKey": "patient_demographics",
+        "title": "Patient Demographics",
+        "start": 24,
+        "end": 55
+      },
+      {
+        "sectionKey": "risk_factors_exposures",
+        "title": "Risk Factors & Exposures",
+        "start": 85,
+        "end": 195
+      },
+      {
+        "sectionKey": "personal_reproductive_history",
+        "title": "Personal & Reproductive History",
+        "start": 232,
+        "end": 473
+      },
+      {
+        "sectionKey": "family_history",
+        "title": "Family History",
+        "start": 493,
+        "end": 591
+      },
+      {
+        "sectionKey": "presenting_complaints",
+        "title": "Presenting Complaints",
+        "start": 618,
+        "end": 910
+      },
+      {
+        "sectionKey": "history_of_present_illness",
+        "title": "History of Present Illness",
+        "start": 942,
+        "end": 1254
+      },
+      {
+        "sectionKey": "past_medical_surgical_history",
+        "title": "Past Medical & Surgical History",
+        "start": 1291,
+        "end": 2024
+      },
+      {
+        "sectionKey": "treatment_history",
+        "title": "Treatment History",
+        "start": 2047,
+        "end": 2373
+      },
+      {
+        "sectionKey": "medications_allergies",
+        "title": "Medications & Allergies",
+        "start": 2402,
+        "end": 2768
+      },
+      {
+        "sectionKey": "physical_examination",
+        "title": "Physical Examination",
+        "start": 2794,
+        "end": 3148
+      },
+      {
+        "sectionKey": "investigations",
+        "title": "Investigations",
+        "start": 3168,
+        "end": 3602
+      },
+      {
+        "sectionKey": "diagnosis",
+        "title": "Diagnosis",
+        "start": 3617,
+        "end": 4041
+      },
+      {
+        "sectionKey": "plan_of_care",
+        "title": "Plan of Care",
+        "start": 4059,
+        "end": 5072
+      },
+      {
+        "sectionKey": "patient_education_consent",
+        "title": "Patient Education & Consent",
+        "start": 5105,
+        "end": 5251
+      }
+    ],
+    "keyFindings": [],
+    "keyFindingsEncounterSeq": 1
+  },
+  "summaryText": "## Patient Demographics\nNot specified in provided data.\n\n## Risk Factors & Exposures\nEarlier record (2026-03-03): Family history of breast cancer; maternal aunt had breast cancer at age 55 years.\n\n## Personal & Reproductive History\nEarlier record (2026-03-03): Menarche at age 13; Cycle is regular, 28 to 30 days; No oral contraceptive use. Paracetamol used sometimes for pre-menstrual breast pain. Earlier record (2026-03-03): Diet: vegetarian; Walks 20 minutes most days.\n\n## Family History\nEarlier record (2026-03-03): Maternal aunt had breast cancer at age 55 years; mother has a goitre.\n\n## Presenting Complaints\nSwelling in the right side of the neck noticed about three months back, around the end of August. The swelling is increasing slowly and is felt when tilting the head back. No pain, no difficulty swallowing or breathing, no hoarseness, palpitations, tremors, sweating, or weight loss reported.\n\n## History of Present Illness\nPatient reports a painless swelling in the right side of her neck noticed around the end of August and increasing slowly. She denies pain, difficulty swallowing, breathing difficulty, hoarseness, palpitations, tremors, sweating, or weight loss. She notes gaining two kilos when thyroid was low but is now stable.\n\n## Past Medical & Surgical History\nEarlier record (2026-08-06): Hashimoto's thyroiditis diagnosed in December 2025 on levothyroxine 50 mcg. Earlier record (20/10/2026): Previous USG neck (20/10/2026) showed a right lobe solid hypoechoic nodule (2.4 x 1.9 x 1.7 cm), well-defined margins, no microcalcification, TI-RADS 4; left lobe normal in size with heterogeneous echotexture. Earlier record (2026-05-14): Left breast fibroadenoma confirmed benign on core biopsy (dated 02/04/2026).\nEarlier record (2026-08-06): Patient advised to take levothyroxine on an empty stomach, thirty minutes before breakfast.\nEarlier record (2026-03-03): Left breast shows a one centimetre firm lump at the two o'clock position, smooth, mobile, with no skin tethering or nipple discharge.\n\n## Treatment History\nEarlier record (2026-08-06): Hashimoto's thyroiditis treatment: Started on tab levothyroxine 50 mcg once daily on empty stomach, 30 minutes before breakfast. Earlier record (2026-10-30): Increased to 75 mcg once daily on empty stomach in August. Earlier record (2026-03-03): Paracetamol 650 mg SOS for discomfort after biopsy.\n\n## Medications & Allergies\nEarlier record (2026-08-06): Levothyroxine 75 mcg once daily on an empty stomach, thirty minutes before breakfast. Vitamin D: Start cholecalciferol sixty thousand international units, one sachet once a week with milk, for six weeks due to low levels. Earlier record (2026-03-03): Paracetamol 650 mg SOS as required for pre-menstrual breast pain, maximum three a day.\n\n## Physical Examination\nNeck examination: Right lobe shows a nodule, described as two point five by two centimetres, firm, smooth surface, mobile, and non-tender. Left lobe is not enlarged and no nodule felt there. The isthmus is normal. Trachea is central. Pemberton's sign was negative. Breast examination: Right breast is normal. Axilla on both sides are free of lymph nodes.\n\n## Investigations\nEarlier record (20/10/2026): Ultrasound of the neck (20/10/2026): Right lobe solid hypoechoic nodule, 2.4 x 1.9 x 1.7 cm, margins well-defined, no microcalcification, TI-RADS four; left lobe normal in size with heterogeneous texture due to Hashimoto's. Earlier record (28/10/2026): Labs (28/10/2026): TSH 3.8 mIU/L, free T4 1.1 ng/dL, anti-TPO 412 IU/mL, serum calcium 9.3 mg/dL, 25-OH vitamin D 21 ng/dL (low), haemoglobin 12.8 g/dL.\n\n## Diagnosis\nOne: Solitary thyroid nodule in the right lobe of the thyroid, two point four centimetres on ultrasound, TI-RADS four, ICD-10 E04.1; differentials in order of likelihood: benign colloid nodule, follicular neoplasm, and papillary thyroid carcinoma. Two: Hashimoto's thyroiditis, ICD-10 E06.3, euthyroid on levothyroxine. Earlier record (2026-05-14): Three: Left breast fibroadenoma, benign on core biopsy, stable, ICD-10 D24.\n\n## Plan of Care\nInvestigations: Ultrasound-guided FNAC of the right thyroid nodule with Bethesda reporting to be done this week. Serum intact PTH ordered. No thyroglobulin, no calcitonin, or radioiodine scan at present. Surgery is not planned today and will be decided after the FNAC result. Medical: Continue levothyroxine 75 micrograms once daily on an empty stomach, thirty minutes before breakfast; dose not changed. Earlier record (2026-08-06): Repeat TSH and free T4 in six weeks. Start cholecalciferol sixty thousand international units, one sachet once a week with milk, for six weeks because vitamin D is twenty-one. Tablet paracetamol 650 milligrams as required for pre-menstrual breast pain, maximum three a day. Referrals: Continues with Dr. Hari for thyroid hormone and with Dr. Jacob for the breast; repeat breast ultrasound due in January. Follow-up: Review in six weeks with FNAC report, PTH, and TSH; sooner if the swelling increases quickly, the voice changes, or there is difficulty in swallowing or breathing.\n\n## Patient Education & Consent\nDo not take calcium or iron within four hours of levothyroxine. Patient and husband counselled regarding the plan for FNAC and follow-up schedule.",
+  "totalMs": 140114,
+  "input": {
+    "transcriptWords": 1617,
+    "notes": 8
+  }
+}

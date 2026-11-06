@@ -1,0 +1,96 @@
+{
+  "slug": "uat_bren_new_visit",
+  "name": "Breast & Endocrine – New / Referral note",
+  "description": "Running-note shape for a Breast & Endocrine new / referral visit: the headings of the ALaaSDocs reference prompt, verbatim and in order. source: ALaaSDocs breast_endocrine_new_referral.md",
+  "shape": {
+    "schemaVersion": "1.0",
+    "title": "Breast & Endocrine Consultation Note — New / Referral Visit",
+    "globalInstruction": "Write the clinical note in English only, in the third person and past tense, using the section headings exactly as declared. Record only what the doctor or patient stated in the consultation; add no recommendations, interpretations, diagnoses, plans or findings of your own. Never invent identifiers (names, hospital or visit numbers, dates), signatures or signatories; record them only where stated. State medication names and doses precisely. Document a negative history only when it was explicitly stated. Leave a section empty (null) when nothing relevant was stated, and write no placeholder text. Do not carry over information from any other patient.",
+    "sections": [
+      {
+        "key": "patient_demographics",
+        "title": "Patient Demographics",
+        "form": "BULLETS",
+        "instruction": "- Name, Hospital/Visit Number, Age, Sex, Date of Admission (DOA), Date of Surgery (DOS, if applicable)"
+      },
+      {
+        "key": "risk_factors_and_exposures",
+        "title": "Risk Factors & Exposures",
+        "form": "BULLETS",
+        "instruction": "- BMI; prior chest/neck radiation; tobacco/alcohol use; diet; physical activity; endocrine disruptors (if relevant)"
+      },
+      {
+        "key": "personal_and_reproductive_history",
+        "title": "Personal & Reproductive History",
+        "form": "BULLETS",
+        "instruction": "- Menstrual history (menarche, LMP, cycle regularity, menopause, flow, dysmenorrhea, OCP/HRT)\n- Obstetric history (G-P-L-A, deliveries, age at last childbirth)\n- Lactation history (duration, difficulties)\n- Endocrine symptoms (thyroid: hypo/hyper features, compressive symptoms; parathyroid: bone pain, nephrolithiasis, fractures, neurocognitive symptoms)"
+      },
+      {
+        "key": "family_history",
+        "title": "Family History",
+        "form": "BULLETS",
+        "instruction": "- Breast/thyroid/endocrine malignancies or benign disease; relationship and age at diagnosis; known genetic syndromes (e.g., BRCA, MEN)"
+      },
+      {
+        "key": "presenting_complaints",
+        "title": "Presenting Complaints",
+        "form": "BULLETS",
+        "instruction": "- Chief complaint(s) with onset, duration, progression, associated positives/negatives"
+      },
+      {
+        "key": "history_of_present_illness",
+        "title": "History of Present Illness",
+        "form": "BULLETS",
+        "instruction": "- Symptom evolution narrative, organ-specific details (e.g., breast lump changes, nipple discharge, skin changes; thyroid nodule growth, voice change, dysphagia/dyspnea; hyper/hypocalcemic symptoms)"
+      },
+      {
+        "key": "past_medical_and_surgical_history",
+        "title": "Past Medical & Surgical History",
+        "form": "BULLETS",
+        "instruction": "- Prior diagnoses (DM, HTN, CAD, CKD, etc.), surgeries/procedures with dates, complications/outcomes"
+      },
+      {
+        "key": "treatment_history",
+        "title": "Treatment History",
+        "form": "BULLETS",
+        "instruction": "- Neoadjuvant/adjuvant therapies (chemo, hormonal, radioiodine, external-beam RT): regimen, cycles, response, last cycle/date; previous RAI doses, prior thyroid hormone therapy (dose/titration)"
+      },
+      {
+        "key": "medications_and_allergies",
+        "title": "Medications & Allergies",
+        "form": "BULLETS",
+        "instruction": "- Current medications (name, dose, route, frequency, duration), adherence/tolerance\n- Drug/contrast allergies; reactions"
+      },
+      {
+        "key": "physical_examination",
+        "title": "Physical Examination",
+        "form": "BULLETS",
+        "instruction": "- General Exam: vitals (HR, BP, RR, T, SpO₂, Wt/BMI), systemic findings\n- Local Exam:\n  - Breast: side/site, size (L×W×D), margins, mobility, consistency, tenderness, skin tethering/peau d’orange, nipple retraction/discharge; axillary/supraclavicular nodes (size, mobility, fixation)\n  - Thyroid/Parathyroid: goiter size (WHO/clinical), nodules (number, size, consistency), tenderness, tracheal deviation, Pemberton’s sign; cervical nodes (levels, size, fixity); voice/stridor"
+      },
+      {
+        "key": "investigations",
+        "title": "Investigations",
+        "form": "BULLETS",
+        "instruction": "- Imaging: Mammogram/US breast, MRI breast; Neck US; CT/MRI/PET-CT (include BI-RADS/TIRADS, size, characteristics, node status, extrathyroidal extension, metastasis; with dates)\n- Biopsy/Pathology: FNAC/core/HPE (grade, margins, LVI/PNI, nodes, extrathyroidal extension; ER/PR/HER2, Ki-67; molecular if available; with dates)\n- Laboratory: CBC, LFTs; Thyroid (TSH, FT4/T3, anti-TPO/TgAb); Parathyroid/Calcium (Ca, iCa, PTH, Vit D, phosphate, 24-hr Ca); tumor markers if any (CEA, CA 15-3), with dates"
+      },
+      {
+        "key": "diagnosis",
+        "title": "Diagnosis",
+        "form": "BULLETS",
+        "instruction": "- Confirmed and provisional diagnosis(es) with diagnostic code(s) if stated by the clinician; list all differentials in order of likelihood if provisional"
+      },
+      {
+        "key": "plan_of_care",
+        "title": "Plan of Care",
+        "form": "PROSE",
+        "instruction": "- Surgical/Procedural: planned operation (e.g., breast-conserving surgery/mastectomy; hemithyroidectomy/total thyroidectomy; parathyroidectomy), timing, consent status\n- Medical: medications (e.g., levothyroxine titration, anti-thyroid drugs, calcium/vit D), systemic therapy plans (chemo/hormonal, targeted, RAI)\n- Referrals: medical oncology, radiation oncology, endocrinology, genetics, physiotherapy\n- Follow-Up: timeframe and purpose; required pre-op optimization steps"
+      },
+      {
+        "key": "patient_education_and_consent",
+        "title": "Patient Education & Consent",
+        "form": "BULLETS",
+        "instruction": "- Risks/benefits discussed, expectations, wound/voice/hypocalcemia precautions, teaching materials provided; consent obtained"
+      }
+    ]
+  }
+}

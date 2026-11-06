@@ -1,0 +1,61 @@
+{
+  "tag": "matrix",
+  "case": "PS-4",
+  "dept": "RHEUM",
+  "label": "12 notes (4 older than 12 months)",
+  "agent": "uat-rheum-pre-summary",
+  "status": 200,
+  "ms": 68169,
+  "concurrency": 4,
+  "input": {
+    "notes": 12,
+    "notesWords": 2078,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 15015
+  },
+  "runId": "ea07d55f-083d-8fa3-9364-487218c1b86d",
+  "sse": {
+    "status": 200,
+    "events": 48,
+    "ttfbMs": 105,
+    "firstTokenMs": 3746,
+    "terminal": "run.completed",
+    "terminalAtMs": 67812,
+    "deltas": 44
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\n\nConfirmed & Provisional Diagnoses:\n* Psoriatic arthritis (recorded 2026-10-30)\n* Seronegative rheumatoid arthritis (recorded 2024-02-27)\n\nFamily History:\nNot discussed\n\nInvestigations (Latest Dept Note):\n* ESR: 46 mm/hr [H] on 2026-10-30 (recorded 2026-10-30)\n* CRP: 22 mg/L [H] on 2026-10-30 (recorded 2026-10-30)\n* Hemoglobin: 11.4 g/dL [L] on 2026-10-30 (recorded 2026-10-30)\n* WBC Count: 7600 /uL [N] on 2026-10-30 (recorded 2026-10-30)\n* Platelet Count: 4.3 lakh/uL [H] on 2026-10-30 (recorded 2026-10-30)\n* SGPT (ALT): 34 U/L [N] on 2026-10-30 (recorded 2026-10-30)\n* SGOT (AST): 30 U/L [N] on 2026-10-30 (recorded 2026-10-30)\n* Serum Creatinine: 0.7 mg/dL [N] on 2026-10-30 (recorded 2026-10-30)\n* Uric Acid: 4.6 mg/dL [N] on 2026-10-30 (recorded 2026-10-30)\n* HLA-B27: Positive (ref Negative) on 2026-10-12 (recorded 2026-10-12)\n* X-ray Pelvis AP (SI joints): Bilateral sacroiliitis, grade 2 right, grade 3 left on 2026-10-16 (recorded 2026-10-16)\n\nDiagnostics & Trends:\n* ESR increased from 40 mm/hr on 10-Apr-2026 to 46 mm/hr on 2026-10-30 (recorded 2026-10-30).\n* CRP increased from 16 mg/L on 10-Apr-2026 to 22 mg/L on 2026-10-30 (recorded 2026-10-30).\n* ALT was raised to 64 U/L on 12-Aug-2026 (recorded 2026-10-30), which was about 1.6 times the upper limit, likely from methotrexate (recorded 2026-10-30).\n* Weight decreased from 61 kg on 23-Mar-2026 to 62 kg on 2026-11-02T09:40:00+05:30 (recorded 2026-11-02T09:40:00+05:30).\n\nPlan of Care (Latest Dept Note):\n* Continue MTX 15 mg weekly with folic acid.\n* Consider increase to 20 mg or subcutaneous MTX at next visit if ALT allows.\n* Continue Etoricoxib 60 mg only when required, maximum 2 weeks at a time, take after food.\n* Topical treatment to continue under dermatology.\n* Biologic options discussed (cost, injections, TB screening, infection risk). Patient to think; will inform if she opts for it.\n* Physiotherapy: hand exercises and ankle strengthening; maintain weight.\n\nMedications Prescribed (Latest Dept Note):\n* Tab Methotrexate 15 mg once weekly on Saturdays (recorded 2026-11-02T09:40:00+05:30)\n* Tab Folic acid 5 mg once weekly on Mondays (recorded 2026-11-02T09:40:00+05:30)\n* Tab Etoricoxib 60 mg OD as needed (recorded 2026-11-02T09:40:00+05:30)\n\nPrior Encounters Summary:\n* On 2026-10-30, a lab visit was conducted for CBC, LFT, creatinine, ESR and CRP with no change in medicines (recorded 2026-10-30).\n* On 2026-10-06, the patient had a follow-up noting persistent pain and swelling of both wrists and right 2nd MCP, morning stiffness of 45 minutes, and new dull low back pain with early morning stiffness for about 3 months (recorded 2026-10-06).\n* On 2026-08-18, the patient had a follow-up noting a flare for 3 weeks with pain and swelling of both wrists and right 2nd MCP, morning stiffness of 60 minutes, fatigue (recorded 2026-08-18).\n* On 2026-04-14, the patient had a follow-up noting joint symptoms moderate: pain in both wrists and PIPs of left hand, right 2nd MCP, intermittent swelling right ankle, morning stiffness about 40 minutes (recorded 2026-04-14).\n* On 2025-11-25, the patient had a follow-up noting painful swelling of the right 2nd toe for 3 weeks with diffuse sausage-like swelling, plus persisting wrist and MCP pain, morning stiffness 45 minutes, fatigue (recorded 2025-11-25).\n* On 2026-02-24, a follow-up noted a generalized itchy erythematous maculopapular rash for 4 days after starting Tab Sulfasalazine, with no fever or eye symptoms (recorded 2026-02-24).\n* On 2025-11-08, the patient had an examination noting tenderness in both wrists and several MCPs, mild swelling of the right wrist, and morning stiffness lasting about an hour (recorded 2023-11-08).",
+  "outputStats": {
+    "chars": 3738,
+    "words": 565,
+    "estTokens": 935
+  },
+  "score": {
+    "recall": 0.25,
+    "factsSupplied": 12,
+    "factsHit": 3,
+    "missed": [
+      "Diagnosis revised in Feb 2026 from seronegative RA to psoriatic arthritis (CASPAR met)",
+      "Plaque psoriasis with nail pitting confirmed by dermatology 2026-01-13; earlier seborrhoeic dermatitis label withdrawn",
+      "Sulfasalazine stopped on 2026-02-24 for generalised drug rash; recorded as intolerance",
+      "Hydroxychloroquine stopped in April 2026 (no benefit in PsA)",
+      "ALT rose to 64 in August 2026; MTX not increased to 20 mg; ALT normal (34) by October",
+      "Acute anterior uveitis left eye in June 2026, resolved after steroid drops in about 4 weeks",
+      "Dactylitis of right 2nd toe since Nov 2025, resolved by Jan 2026",
+      "Etoricoxib 60 mg OD as needed; calcipotriol-betamethasone ointment and scalp lotion for psoriasis",
+      "RF and anti-CCP negative; HBsAg and anti-HCV negative"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "23"
+    ],
+    "unsupportedNumberCount": 1,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

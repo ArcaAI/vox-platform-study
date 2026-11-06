@@ -1,0 +1,348 @@
+{
+ "department_code": "GEN",
+ "department_name": "General Medicine",
+ "synthetic": true,
+ "patient": {
+  "patient_name": "Mohanan K. P.",
+  "age": 58,
+  "dob": "1968-03-14",
+  "gender": "male"
+ },
+ "vitals": {
+  "bloodPressure": "138/86",
+  "heartRate": 82,
+  "respiratoryRate": 16,
+  "temperature": 36.9,
+  "oxygenSaturation": 97,
+  "weightKg": 74,
+  "heightCm": 168,
+  "bmi": 26.2,
+  "bloodGlucose": 182,
+  "painScore": 3,
+  "recordedAt": "2026-11-02T09:10:00+05:30",
+  "notes": "Burning pain both soles"
+ },
+ "investigations": {
+  "results": [
+   {
+    "name": "HbA1c",
+    "value": "8.4",
+    "unit": "%",
+    "refRange": "4.0-5.6",
+    "collectedAt": "2026-10-28",
+    "flag": "H"
+   },
+   {
+    "name": "Fasting Plasma Glucose",
+    "value": "162",
+    "unit": "mg/dL",
+    "refRange": "70-100",
+    "collectedAt": "2026-10-28",
+    "flag": "H"
+   },
+   {
+    "name": "Post-prandial Plasma Glucose",
+    "value": "238",
+    "unit": "mg/dL",
+    "refRange": "<140",
+    "collectedAt": "2026-10-28",
+    "flag": "H"
+   },
+   {
+    "name": "Serum Creatinine",
+    "value": "1.0",
+    "unit": "mg/dL",
+    "refRange": "0.7-1.3",
+    "collectedAt": "2026-10-28",
+    "flag": "N"
+   },
+   {
+    "name": "eGFR",
+    "value": "82",
+    "unit": "mL/min/1.73m2",
+    "refRange": ">90",
+    "collectedAt": "2026-10-28",
+    "flag": "L"
+   },
+   {
+    "name": "Hemoglobin",
+    "value": "13.2",
+    "unit": "g/dL",
+    "refRange": "13.0-17.0",
+    "collectedAt": "2026-10-28",
+    "flag": "N"
+   },
+   {
+    "name": "Vitamin B12",
+    "value": "182",
+    "unit": "pg/mL",
+    "refRange": "200-900",
+    "collectedAt": "2026-10-28",
+    "flag": "L"
+   },
+   {
+    "name": "TSH",
+    "value": "2.8",
+    "unit": "mIU/L",
+    "refRange": "0.4-4.2",
+    "collectedAt": "2026-10-28",
+    "flag": "N"
+   },
+   {
+    "name": "LDL Cholesterol",
+    "value": "98",
+    "unit": "mg/dL",
+    "refRange": "<70",
+    "collectedAt": "2026-10-28",
+    "flag": "H"
+   },
+   {
+    "name": "Triglycerides",
+    "value": "168",
+    "unit": "mg/dL",
+    "refRange": "<150",
+    "collectedAt": "2026-10-28",
+    "flag": "H"
+   },
+   {
+    "name": "HDL Cholesterol",
+    "value": "38",
+    "unit": "mg/dL",
+    "refRange": ">40",
+    "collectedAt": "2026-10-28",
+    "flag": "L"
+   },
+   {
+    "name": "SGPT (ALT)",
+    "value": "48",
+    "unit": "U/L",
+    "refRange": "7-40",
+    "collectedAt": "2026-10-28",
+    "flag": "H"
+   },
+   {
+    "name": "Sodium",
+    "value": "139",
+    "unit": "mmol/L",
+    "refRange": "135-145",
+    "collectedAt": "2026-10-28",
+    "flag": "N"
+   },
+   {
+    "name": "Potassium",
+    "value": "4.4",
+    "unit": "mmol/L",
+    "refRange": "3.5-5.1",
+    "collectedAt": "2026-10-28",
+    "flag": "N"
+   }
+  ]
+ },
+ "previous_case_notes": [
+  {
+   "id": "GEN-N01",
+   "date": "2026-10-30",
+   "department": "General Medicine",
+   "doctor": "Dr. Rekha Nair",
+   "title": "Pharmacy refill visit",
+   "text": "Refill visit. BP 140/88. Home fasting sugars 160-170. Medicines refilled, no change. Review OPD 02-Nov-2026 with fresh HbA1c, lipid, creatinine reports."
+  },
+  {
+   "id": "GEN-N02",
+   "date": "2026-09-23",
+   "department": "General Medicine",
+   "doctor": "Dr. Rekha Nair",
+   "title": "Follow-up",
+   "text": "K/c/o T2DM (2015), HTN (2017), dyslipidemia. Came for 10-week review after medicine change in July.\n\nC/o occasional tingling in both soles, mostly at night, since about August. No burning, no wound, no weakness. No hypoglycaemic spells since glimepiride was stopped. Home fasting sugars 150-170, PP around 210-230. Appetite normal. Wt 75 kg today (76 kg in July).\n\nO/E: BP 142/88, PR 80/min, afebrile. Chest clear, CVS S1 S2 normal. Foot: skin dry, pulses palpable both DP, no ulcer. Monofilament not done today (nurse station busy) - to be done next visit.\n\nRx continued: Tab Metformin 1000 mg BD after food, Tab Sitagliptin 100 mg OD, Tab Amlodipine 5 mg OD, Tab Telmisartan 40 mg OD, Tab Atorvastatin 40 mg HS, Tab Aspirin 75 mg OD after lunch.\n\nAdv: HbA1c, FBS/PPBS, lipid profile, creatinine, B12 before next visit (end October). Foot care and diet reinforced. Eye review overdue - reminded to see ophthalmology (was due July). \nReview in 5-6 weeks with reports."
+  },
+  {
+   "id": "GEN-N03",
+   "date": "2026-07-14",
+   "department": "General Medicine",
+   "doctor": "Dr. Rekha Nair",
+   "title": "Follow-up - hypoglycaemia",
+   "text": "K/c/o T2DM, HTN, dyslipidemia.\n\nC/o 3 episodes in last 4 weeks of sweating, palpitations, tremors and weakness around 4 pm, relieved by sugar water. One episode when he skipped lunch during a wedding trip. Documented capillary glucose 58 mg/dl on one occasion by his son (glucometer). No loss of consciousness, no fall.\n\nCurrent Rx before visit: Metformin 1000 mg BD, Glimepiride 2 mg OD before breakfast, Amlodipine 5 mg OD, Telmisartan 40 mg OD, Atorvastatin 40 mg HS, Aspirin 75 mg OD.\n\nO/E: BP 134/82, PR 78/min, wt 76 kg. Systemic exam NAD.\n\nAssessment: Sulphonylurea-induced hypoglycaemia in a patient with variable meal timing. HbA1c from 06-July: 7.9%.\n\nPlan:\n1. STOP Tab Glimepiride 2 mg (hypoglycaemia).\n2. START Tab Sitagliptin 100 mg OD after breakfast (eGFR adequate, no dose reduction needed).\n3. Continue Metformin 1000 mg BD, rest same.\n4. Hypoglycaemia awareness explained, advised to carry glucose tablets, not to skip meals.\n5. Review in 10 weeks with sugar chart. Eye check pending - ophthalmology review due this month, patient told to book."
+  },
+  {
+   "id": "GEN-N04",
+   "date": "2026-05-05",
+   "department": "General Medicine",
+   "doctor": "Dr. Rekha Nair",
+   "title": "Annual comprehensive review",
+   "text": "ANNUAL REVIEW - 58 yr old gentleman, k/c/o Type 2 diabetes mellitus since 2015, hypertension since 2017 and dyslipidemia since 2019.\n\nComplaints: No fresh complaints. No chest pain after cardiology work-up in December. Occasional headache in the mornings for last 2 weeks, no vomiting, no visual symptoms. No polyuria. Appetite and sleep normal. Walks 25 minutes, 4 days a week. Non smoker, non alcoholic. Diet - rice twice a day, tea with 2 spoons sugar, advised to reduce.\n\nCurrent medicines: Tab Metformin 1000 mg BD, Tab Glimepiride 2 mg OD (increased from 1 mg on 10-Mar-2026), Tab Amlodipine 5 mg OD, Tab Atorvastatin 40 mg HS, Tab Aspirin 75 mg OD. Not on levothyroxine (stopped 20-Nov-2025 after normal repeat thyroid profile). No NSAID use, no OTC steroid.\n\nO/E: Wt 77 kg, ht 168 cm, BMI 27.3. BP 150/94 mmHg on repeat after 10 min rest (first reading 154/96), PR 80/min regular, RR 16, SpO2 98% RA. No pallor, no oedema, no thyromegaly. Chest clear. CVS S1 S2 normal, no murmur. Abdomen soft, no organomegaly. Feet: skin normal, pulses palpable, no ulcer. Monofilament sensation intact all points.\n\nInvestigations (collected 02-May-2026): HbA1c 8.0%, FBS 158, PPBS 232 mg/dl. S. creatinine 0.9 mg/dl, eGFR 90. Na 139, K 4.3. LDL 84, TG 150, HDL 40 mg/dl. ALT 46 U/L, AST 38 U/L (mild fatty liver on earlier USG, grade 1). Urine routine - no protein, glucose 2+. Urine ACR 18 mg/g (normal). Hb 13.4 g/dl. TSH 3.0.\n\nAssessment:\n1. Type 2 DM, suboptimally controlled on metformin + glimepiride. No microvascular complication clinically except mild NPDR on fundus screen in January.\n2. Hypertension - uncontrolled on monotherapy (BP persistently >140/90 over last 3 visits).\n3. Dyslipidemia - LDL 84 on atorvastatin 40, acceptable, continue.\n4. Grade 1 fatty liver with mildly raised ALT - lifestyle modification.\n\nPlan:\n- ADD Tab Telmisartan 40 mg OD in the morning to Amlodipine 5 mg OD. Check creatinine and potassium after 2-3 weeks (done on 28-May: creatinine 0.9, K 4.4 - fine).\n- Continue Metformin 1000 mg BD, Glimepiride 2 mg OD for now, Atorvastatin 40 mg HS, Aspirin 75 mg OD.\n- Dietitian counselling; reduce rice and sugar, increase vegetable and protein, walk 30-40 minutes daily.\n- Home BP monitoring twice a week, bring record.\n- Influenza vaccine given today; pneumococcal vaccine advised, to be taken next visit.\n- Pending: ophthalmology 6-month review due in July.\n- Review in 10 weeks, or earlier if headache persists or sugar below 70 at any time.\n\nCounselling regarding blood pressure goal below 130/80, foot care, sick day rules and regular HbA1c every 3 months explained to patient and wife. They verbalised understanding.\n\nAdditional notes: Patient's wife reports he forgets the evening metformin about once a week when he returns late from the shop; pill box and phone alarm suggested. Foot care education given with a demonstration; advised to wear closed footwear and avoid walking barefoot at home. Vaccination card updated. No history of hospital admission in the last one year. Patient was also told about warning symptoms of hyperglycaemia and of low sugar, and about stopping metformin during dehydrating illness."
+  },
+  {
+   "id": "GEN-N05",
+   "date": "2026-03-10",
+   "department": "General Medicine",
+   "doctor": "Dr. Rekha Nair",
+   "title": "Follow-up",
+   "text": "K/c/o T2DM, HTN, dyslipidemia. Came for 3-month review.\n\nNo new complaints. Occasional fatigue. Home FBS 150-165. HbA1c (07-Mar-2026): 8.2%. S. creatinine 0.9. BP 144/90, PR 82, wt 77 kg.\n\nOn Metformin 1000 mg BD, Glimepiride 1 mg OD, Amlodipine 5 mg OD, Atorvastatin 40 mg HS (increased by cardiology in December), Aspirin 75 mg OD (started by cardiology).\n\nPlan: Glimepiride increased from 1 mg to 2 mg OD before breakfast. Rest same. Diet advice repeated, walking encouraged. Hypoglycaemia symptoms explained. Review 8 weeks with FBS/PPBS. BP to be rechecked - if still high, add second drug.\n\nAdditional notes: No history of chest pain since cardiology evaluation, no breathlessness. Sleep and appetite normal. Feet examined by nurse - skin intact, no callus. Patient and wife counselled that missed meals with glimepiride can cause low sugar; advised to eat on time. Urine routine from today - glucose 2+, no protein. Weight and BMI recorded. Next HbA1c planned for June."
+  },
+  {
+   "id": "GEN-N06",
+   "date": "2026-01-22",
+   "department": "Ophthalmology",
+   "doctor": "Dr. Maya Iyer",
+   "title": "Diabetic retinopathy screening",
+   "text": "Referred by Gen Med for annual diabetic eye screening. K/c/o T2DM 11 years.\n\nVA 6/9 OD, 6/9 OS with glasses, N6 both eyes. IOP 14/15 mmHg. Anterior segment normal, early lens opacity (cortical) both eyes - not visually significant.\n\nDilated fundus: few microaneurysms and dot haemorrhages in both eyes, no hard exudates, no macular oedema on OCT (central subfield thickness normal), no neovascularisation, optic disc normal.\n\nImpression: Mild non-proliferative diabetic retinopathy both eyes, no diabetic macular oedema. Early cataract.\n\nAdvice: Strict control of sugar, BP and lipids. No laser or injection needed now. Review in 6 months (July 2026) with repeat fundus and OCT. Report to Gen Med.\n\nAdditional notes: Patient counselled that retinopathy is a diabetes complication that can progress silently, hence regular eye visits matter. He was shown the fundus photograph. Spectacle prescription updated - reading addition +1.75 both eyes. Told to attend earlier if sudden blurring, floaters, curtain-like shadow or eye pain occurs. Copy of report given to patient."
+  },
+  {
+   "id": "GEN-N07",
+   "date": "2025-12-18",
+   "department": "Cardiology",
+   "doctor": "Dr. Suresh Babu",
+   "title": "Cardiology OPD - chest discomfort",
+   "text": "58 yr male, k/c/o DM, HTN, dyslipidemia, referred by Gen Med for exertional chest discomfort for 3 weeks, left chest heaviness on climbing two floors, relieved on rest in 2-3 min. No palpitations, no syncope.\n\nO/E: BP 138/84, PR 76, no murmur, chest clear.\nECG: sinus rhythm, no ST-T changes. Echo: EF 60%, mild concentric LVH, no regional wall motion abnormality, grade 1 diastolic dysfunction. TMT (Bruce): completed 9 min, 10.1 METs, no ST changes, no symptoms - negative for inducible ischaemia.\n\nImpression: Chest discomfort - ?angina initially, but negative TMT and normal echo wall motion make an ischaemic cause unlikely; probably non-cardiac (musculoskeletal/GERD). However high risk profile.\n\nAdvice: Start Tab Aspirin 75 mg OD (primary prevention, high risk diabetic). Increase Atorvastatin from 20 mg to 40 mg HS. BP control. Review if exertional symptoms recur, then CT coronary angiography."
+  },
+  {
+   "id": "GEN-N08",
+   "date": "2025-11-20",
+   "department": "General Medicine",
+   "doctor": "Dr. Rekha Nair",
+   "title": "Follow-up - thyroid review",
+   "text": "K/c/o T2DM, HTN. Was started on Tab Levothyroxine 25 mcg in Nov-2024 for TSH 7.2 mIU/L recorded during a fatigue work-up.\n\nRepeat thyroid profile (18-Nov-2025): TSH 2.9 mIU/L, FT4 1.2 ng/dl, anti-TPO negative. USG neck - normal thyroid.\n\nImpression: Diagnosis CORRECTED - earlier label of hypothyroidism is not supported; transient TSH elevation (non-thyroidal illness/recovery phase). No hypothyroidism.\nPlan: STOP Tab Levothyroxine 25 mcg. Repeat TSH after 3 months (done 02-May-2026: 3.0, normal).\n\nDiabetes: HbA1c 8.1% (Oct). On Metformin 1000 mg BD + Glimepiride 1 mg OD. BP 140/86. Continue same. Diet counselling. Review 3 months.\n\nAdditional notes: Vitamin D was rechecked in Nov - 31 ng/ml, now sufficient, cholecalciferol course completed earlier. No fatigue now. Weight 77 kg. Foot examination normal. Urine routine - sugar 2+, no protein. Patient was relieved that thyroid tablet is no longer needed and was told not to restart it from the medical shop. Hospital file label for hypothyroidism to be removed."
+  },
+  {
+   "id": "GEN-N09",
+   "date": "2025-10-10",
+   "department": "General Medicine",
+   "doctor": "Dr. Rekha Nair",
+   "title": "Follow-up",
+   "text": "T2DM, HTN, hypothyroidism (on Levothyroxine 25 mcg), dyslipidemia. HbA1c 8.1%, FBS 154. BP 142/88.\nOn Metformin 1000 mg BD, Amlodipine 5 mg OD, Atorvastatin 20 mg HS, Levothyroxine 25 mcg OD.\nPlan: START Tab Glimepiride 1 mg OD before breakfast. Continue others. Diet and exercise advice. Review 2 months with HbA1c.\n\nAdditional notes: Patient counselled on hypoglycaemia symptoms with glimepiride, to take the tablet only with the first meal. No chest pain, no breathlessness at that time. Lipid profile pending. Foot examination normal. Fasting sugar chart brought, readings 140-165. Wife present and reinforced the diet instructions. Creatinine 0.9 mg/dl, urine routine - glucose 2+, no protein. Patient asked about stopping medicines once sugar is normal - explained that diabetes needs lifelong treatment and regular follow-up."
+  },
+  {
+   "id": "GEN-N10",
+   "date": "2024-11-19",
+   "department": "General Medicine",
+   "doctor": "Dr. Rekha Nair",
+   "title": "Fatigue evaluation",
+   "text": "C/o fatigue and sleepiness for 6 weeks. Wt stable. No cold intolerance, no constipation. \n\nO/E: BP 136/82, PR 70, no goitre, no oedema.\nInvestigations: TSH 7.2 mIU/L (ref 0.4-4.2), FT4 0.9 ng/dl (borderline low). Hb 12.9. Vit D 18 ng/ml (low). HbA1c 7.7%.\n\nImpression: Hypothyroidism (?subclinical) with vitamin D deficiency.\nPlan: START Tab Levothyroxine 25 mcg OD empty stomach. Cholecalciferol 60,000 IU once weekly for 8 weeks. Continue Metformin 1000 mg BD, Amlodipine 5 mg OD, Atorvastatin 20 mg HS. Repeat TSH in 3 months. Review 3 months.\n\nAdditional notes: No history of fever or weight change. Patient works as a shop owner with long hours and irregular meals. Appetite normal. He was asked to bring thyroid profile again after three months. Foot exam normal. Diet chart given. Fundus screening was advised and the patient was told to book an ophthalmology appointment."
+  },
+  {
+   "id": "GEN-N11",
+   "date": "2024-02-06",
+   "department": "General Medicine",
+   "doctor": "Dr. Rekha Nair",
+   "title": "Follow-up",
+   "text": "K/c/o T2DM since 2015 and HTN since 2017. HbA1c 7.9%, FBS 148, PPBS 215. BP 138/86. LDL 128 mg/dl, TG 190.\nWas on Tab Metformin 500 mg BD, Tab Amlodipine 5 mg OD.\nPlan: Metformin INCREASED from 500 mg BD to 1000 mg BD after food. START Tab Atorvastatin 20 mg HS (dyslipidemia, diabetic age >40). Continue Amlodipine 5 mg. Diet advice. Fasting lipid profile and LFT in 3 months. Review 3 months.\n\nAdditional notes: Patient tolerated metformin 500 mg without GI upset, so dose escalation planned. Renal function normal (creatinine 0.9). No complaints of chest pain, breathlessness or leg swelling. Urine microalbumin normal. Foot examination normal, monofilament intact. Daily walking encouraged, diet advice given by dietitian. Annual influenza vaccine advised."
+  },
+  {
+   "id": "GEN-N12",
+   "date": "2023-04-10",
+   "department": "General Medicine",
+   "doctor": "Dr. Rekha Nair",
+   "title": "Follow-up",
+   "text": "54 yr male, k/c/o T2DM (2015) and HTN (2017). Past surgical history - appendicectomy in 1995. Dengue fever in Sept 2022, recovered fully.\nHbA1c 7.6%, FBS 138. BP 144/90, wt 73 kg.\nOn Tab Metformin 500 mg BD, Tab Amlodipine 5 mg OD. No complaints. Dietary advice, walking. Foot exam normal. Review 6 months with HbA1c, creatinine, lipid.\n\nAdditional notes: Patient complains only of mild tiredness in the afternoons. No polyuria or polydipsia. Creatinine 0.9, lipid profile LDL 132 mg/dl. Eye screening and foot exam advised annually. Wife accompanies him and manages medicines. Weight 73 kg, BMI 25.9. Counselled about regular HbA1c every three months. Advised to bring home glucometer readings next time. Urine routine - no albumin. BP rechecked after rest: 140/88. Patient is a non smoker and does not take alcohol. Medication adherence good according to wife."
+  }
+ ],
+ "encounters_new_visit": [
+  {
+   "id": "GEN-NV-E1",
+   "label": "history",
+   "transcript": "Doctor: Good morning, Mr. Mohanan. Please sit, sit. How are you today?\nPatient: Good morning, doctor. Not too good, doctor. My feet are burning and I feel tired all the time.\nDoctor: Okay. Tell me about the feet. Which part exactly?\nPatient: Both feet, mostly the soles. It started like tingling around August, doctor. Last one month it has become burning, especially at night. I cannot keep the blanket on my feet.\nDoctor: Is it equal on both sides?\nPatient: The right one is a little worse.\nDoctor: Any weakness? Tripping while walking, or dropping your slippers?\nPatient: No weakness. Walking is fine. But sometimes I feel like I am walking on cotton.\nDoctor: Any wounds, blisters, colour change on the feet?\nPatient: No, no wounds.\nAttendant: He keeps rubbing his feet at night, doctor. He cannot sleep properly, I also get disturbed.\nDoctor: I see. On a scale of zero to ten, how bad is the burning right now?\nPatient: Now it is about three. At night it goes to six, seven.\nDoctor: Alright. And the tiredness, since when?\nPatient: Two, three months maybe. And I am passing urine too much also. At night I wake up three times. Earlier it was only once.\nDoctor: Excessive thirst?\nPatient: Yes, yes, I drink a lot of water these days.\nDoctor: Any weight loss? Your clothes loose?\nPatient: Wife says I have become thin. I was around 78 kilo, now I think... I lost about six kilo, no no, four kilo only. 78 to 74.\nDoctor: Four kilo over how long?\nPatient: Since June, so five months.\nDoctor: Okay. Blurring of vision?\nPatient: A little. Reading the newspaper is difficult. I thought it is age.\nDoctor: You were supposed to see the eye doctor in July. Did you go?\nPatient: Ah, I forgot, doctor. Sorry.\nDoctor: We will come to that. Chest pain, breathlessness, palpitations?\nPatient: No chest pain now. That was last year only, the tests were normal.\nDoctor: Fever, cough, vomiting, loose motion, pain in the abdomen?\nPatient: Nothing like that.\nDoctor: Burning while passing urine?\nPatient: No, no burning.\nDoctor: Any sweating spells or giddiness in the evenings, like earlier?\nPatient: No, after that tablet was stopped, no more of that. Good, sheri.\nDoctor: Good. Now let me confirm your background. Diabetes since 2015?\nPatient: Yes, 2015.\nDoctor: Pressure since 2017, and cholesterol since 2019. Any heart attack, stroke, kidney problem, liver problem, asthma, TB?\nPatient: None of these, doctor.\nDoctor: Now tell me exactly what tablets you take. Not from the file, from your memory.\nPatient: Metformin one thousand, morning and night. Sitagliptin in the morning. For pressure amlodipine and telmisartan, morning. At night the cholesterol one, atorvastatin. And the small aspirin after lunch.\nDoctor: Telmisartan how much?\nPatient: Forty, I think. Yes, forty.\nDoctor: Atorvastatin?\nPatient: Forty also, at night.\nDoctor: Glimepiride?\nPatient: Stopped in July. Not taking.\nDoctor: Do you miss any doses?\nPatient: Sometimes the night metformin, when I come back late from the shop. Maybe twice in a week.\nDoctor: Okay, please try not to. Any allergy to any medicine?\nPatient: No allergy.\nDoctor: Smoking, alcohol, tobacco chewing?\nPatient: Never smoked, never drank. Nothing.\nDoctor: Diet? What do you eat in a day?\nPatient: Rice morning, afternoon and night. Appam sometimes. Tea three times, with two spoon sugar each. I know, doctor, I know.\nDoctor: Exercise?\nPatient: I walk twenty minutes, four days a week.\nDoctor: Do you check sugar at home?\nPatient: Yes, my son has the machine. Fasting one sixty, one seventy. After food, around two twenty.\nDoctor: Do you check your feet every day?\nPatient: Not every day. Wife looks sometimes.\nDoctor: Do you wear footwear inside the house?\nPatient: Mostly barefoot inside. \nDoctor: That we have to change. Any numbness in hands?\nPatient: Fingers a little, at times, I am not sure.\nDoctor: Okay. Pain killers, like diclofenac or any tablet from medical shop?\nPatient: No, no. I take only what you gave.\nDoctor: Sleep, appetite?\nPatient: Sleep is poor because of the feet. Appetite is okay, actually I eat more than before.\nDoctor: Alright. Mood okay? Any feeling low?\nPatient: A bit worried only, doctor. My father also had sugar and lost his leg.\nDoctor: Let us make sure that does not happen to you. We will examine you now, please come to the couch, and remove the socks.\nPatient: Okay, doctor."
+  },
+  {
+   "id": "GEN-NV-E2",
+   "label": "after investigations / examination",
+   "transcript": "Doctor: Mohanan, lie down. First let me check the pressure. It is 148 by 90... sorry, I misread. It is 138 by 86.\nNurse: Pulse 82, SpO2 97 percent, temperature 36.9, weight 74 kilos, height 168. Random sugar 182.\nDoctor: Thank you, sister. Mr. Mohanan, any chest pain while lying down? No. Okay. Heart sounds normal, no murmur. Chest is clear. Abdomen is soft, no tenderness, liver not enlarged. No swelling of the legs, no pallor.\nPatient: Doctor, is it very bad?\nDoctor: Wait, let me look at the feet. Skin is dry, no ulcers, no fungal infection between the toes. Pulses are well felt on both feet. Now I will touch with this thin nylon thread, tell me when you feel it. \nPatient: Yes. Yes. Hmm... not here. Yes.\nDoctor: Reduced sensation on both soles, right worse than left. Now the tuning fork on the big toe. Do you feel it vibrating?\nPatient: Only a little. Now it stopped.\nDoctor: Vibration reduced at the toes. Ankle jerks are diminished on both sides, knee jerks present. Power is normal in both legs. Alright, you can sit up and wear your socks.\nPatient: What is the problem, doctor?\nDoctor: Let me see your reports first. Sister, give me the file. So HbA1c is... 7.4. No wait, 8.4 percent. That is high, the target for you is around seven. Fasting sugar 162, post-meal 238.\nPatient: Last time it was lower, no?\nDoctor: In March it was 8.2, so it has been above target for a while. Creatinine is 1.0, eGFR 82. Kidneys are fine for now. Sodium and potassium are normal. Hemoglobin 13.2, good.\nAttendant: And the B12, doctor? You asked for it.\nDoctor: Yes, B12 is low, 182 picogram per ml. Normal starts at 200. Long-term metformin can do that, and it can add to the nerve problem.\nPatient: Hmm. Sheri.\nDoctor: Thyroid TSH is 2.8, normal, so there is no thyroid problem, we have already corrected that. Cholesterol: LDL is 98, triglycerides 168, HDL 38, which is low. For your risk the LDL should be below 70, so we need to work on that. SGPT is 48, mildly raised, due to fatty liver.\nPatient: Is that serious?\nDoctor: Not serious, it improves with weight loss and sugar control. Do you have your previous eye report?\nAttendant: He did not go for the repeat, doctor. The January report is there. It said mild changes.\nDoctor: Yes, mild retinopathy in January, no macular edema. Now with blurred vision and sugar this high, the eye check cannot wait. I will send you this week.\nPatient: Okay, doctor.\nDoctor: One more thing. Any pain in the calves when you walk, which stops when you rest?\nPatient: No, nothing like that.\nDoctor: Good. Do you feel dizzy when you stand up quickly?\nPatient: No, doctor.\nDoctor: Good. Let me think what to do. Please wait outside for a minute while I write the orders, then I will explain to both of you."
+  },
+  {
+   "id": "GEN-NV-E3",
+   "label": "plan and counselling",
+   "transcript": "Doctor: Please sit. I am dictating now, sister, please type along. Mr. Mohanan, 58 male. Diagnosis: Type 2 diabetes mellitus, uncontrolled, HbA1c 8.4 percent, with painful peripheral neuropathy, probably diabetic, with vitamin B12 deficiency also contributing. Hypertension, dyslipidemia, fatty liver. Mild NPDR from January.\nDoctor: Now the plan. One, continue metformin 1000 mg twice daily after food. I thought about reducing it because of B12 but no, we will continue and replace B12. Continue sitagliptin 100 mg once daily, telmisartan 40 mg once daily, amlodipine 5 mg once daily, atorvastatin 40 mg at night, aspirin 75 mg once daily.\nDoctor: Two, new medicine, tablet empagliflozin 10 mg once daily in the morning. It will help sugar, weight and the heart and kidney.\nPatient: Another tablet, doctor?\nDoctor: Yes, one more, but it helps. It makes you pass more urine in the beginning, so drink enough water. Keep the genital area clean and dry, because fungal itching can happen. If you have vomiting, loose motions or fever, stop it and call us.\nDoctor: Three, tablet pregabalin 75 mg at bedtime for the burning pain. It may cause sleepiness or a little giddiness, so do not drive at night. If pain is not controlled, we may increase to twice daily next time.\nPatient: Can I take amitriptyline? My neighbour took it.\nDoctor: I am not going to give that. At your age and with your heart risk profile it is not a good choice. Pregabalin is safer for you.\nDoctor: Four, methylcobalamin 1500 microgram once daily for three months. Five, I am not restarting glimepiride, because of the sugar drops in July. And I am not starting insulin today. Let us see how the new tablets work.\nPatient: Insulin means injection, doctor? I am afraid.\nDoctor: Not today, do not worry. Only if the sugars stay high.\nDoctor: Investigations, sister note: urine albumin creatinine ratio, nerve conduction study of both lower limbs, and a repeat fasting and post-meal sugar at the next visit. HbA1c again after three months. Urgent ophthalmology review, fundus and OCT, within two weeks. Dietitian referral today.\nDoctor: Follow up in six weeks with all reports. Sister, put the date, the second of November plus six weeks, so the fourteenth of December.\nNurse: Fourteenth December, doctor, noted.\nDoctor: Now counselling. Foot care: inspect both feet every day, preferably evening, with a mirror or ask your wife. Never walk barefoot, even inside the house. Wear soft closed footwear. Cut nails straight. Do not use hot water bags for the burning. Moisturise the dry skin but not between the toes.\nPatient: Sheri, doctor.\nDoctor: Diet: cut sugar in the tea, reduce rice to half the portion, add vegetables, dal, fish. Walk thirty minutes daily, five days a week. Check your sugar at home, fasting and two hours after the main meal, three days a week, and write it down.\nAttendant: Doctor, should he stop the aspirin?\nDoctor: No, continue the aspirin. Anything else? Questions?\nPatient: When will the burning reduce?\nDoctor: Pregabalin may help within a week; the nerve itself takes months. Sugar control is the key.\nAttendant: Thank you, doctor.\nDoctor: Come earlier if you have any wound on the foot, fever, vomiting, or sugar below 70. Take care."
+  }
+ ],
+ "encounters_revisit": [
+  {
+   "id": "GEN-RV-E1",
+   "transcript": "Doctor: Good morning, Mr. Mohanan, come in. It is six weeks, how are the feet?\nPatient: Much better, doctor. The burning is less. Now it is only two or three out of ten, even at night. I am sleeping through.\nDoctor: That is good news. Any drowsiness or giddiness from the pregabalin?\nPatient: First week I felt sleepy in the morning, a little heavy. Now it is gone.\nDoctor: Any swelling of the feet?\nPatient: No swelling.\nDoctor: And the new sugar tablet, empagliflozin? Passing urine more?\nPatient: First few days yes, now normal. Night urination only once. Actually, doctor, in the middle of November I had itching in the private area for three days. I washed regularly as you said, and used the cream from the medical shop, it went.\nDoctor: Any burning while passing urine, fever, or pain in the loin?\nPatient: No, nothing like that.\nDoctor: Did you stop the tablet at that time?\nPatient: No, I continued.\nDoctor: Fine. Itching is settled now?\nPatient: Yes, fully.\nDoctor: Any sweating spells, shaking, or sugar below 70?\nPatient: No, never. Lowest was one hundred and ten.\nDoctor: Good. What are your home readings?\nPatient: Fasting around one twenty-eight, after food one seventy-six, average.\nAttendant: He writes it in the book, doctor, here.\nDoctor: Excellent, very disciplined. Did you see the eye doctor?\nPatient: Yes, on the twentieth of November. They said same as before, mild changes, no injection needed. Review after six months.\nDoctor: Good, I have that letter. Did you meet the dietitian?\nPatient: Yes, twice. I reduced the rice. No sugar in tea now, I use the sweetener.\nDoctor: Wonderful. Are you taking the B12 tablet daily?\nPatient: Daily, every morning.\nDoctor: Missing any dose of metformin at night?\nPatient: Very rarely now. Maybe once.\nDoctor: Alright. Weight, I think you have come down. Chest pain, breathlessness?\nPatient: None, doctor.\nDoctor: Cough, fever, any other complaints?\nPatient: Nothing. Only the left little finger is tingling sometimes, but that was there before also.\nDoctor: Okay, we will watch that. Let me examine you after this. Sister, vitals please."
+  },
+  {
+   "id": "GEN-RV-E2",
+   "transcript": "Nurse: Doctor, BP 132 by 82, pulse 76, weight 72.5 kilos, sugar random 148.\nDoctor: Thank you. Weight is down from 74 to 72.5, that is good. Let me look at the feet, Mr. Mohanan. Skin is better, no ulcer. Monofilament now, you feel it here? Yes? Here? Mostly feeling. Better than before on the right side. Vibration at the toes still reduced. Ankle jerks still sluggish. Heart and chest normal, no pedal edema.\nPatient: Is the nerve damage permanent, doctor?\nDoctor: Partly. Control will prevent it from worsening. Now the reports. Nerve conduction study: mild sensorimotor axonal polyneuropathy, lower limbs, so it confirms diabetic neuropathy. Urine albumin creatinine ratio is 48 milligram per gram, earlier it was 18. That is mildly raised albuminuria.\nAttendant: Is it the kidney, doctor?\nDoctor: Early stage kidney involvement from diabetes and pressure, it is reversible with treatment. Creatinine on the twelfth is 1.0, eGFR 80, potassium 4.4, so kidneys are working fine. Fasting sugar today 128 in lab, post-meal 172. \nPatient: Is that fine?\nDoctor: Better than before; HbA1c we repeat in February, to complete three months. Now plan. Dictating, sister. Diagnosis: Type 2 diabetes mellitus with diabetic peripheral neuropathy, early diabetic kidney disease, albuminuria stage A2, hypertension, dyslipidemia, B12 deficiency on replacement, mild NPDR unchanged.\nDoctor: One, increase telmisartan from 40 mg to 80 mg once daily, for albuminuria and pressure. Check creatinine and potassium in two weeks. Two, continue empagliflozin 10 mg once daily, metformin 1000 mg twice daily, sitagliptin 100 mg once daily, amlodipine 5 mg, atorvastatin 40 mg at night, aspirin 75 mg, methylcobalamin 1500 microgram daily, pregabalin 75 mg at night.\nDoctor: I am not increasing pregabalin since pain is controlled, and I am not stopping metformin. I thought about it for the B12, but the level will be rechecked in three months.\nPatient: Sheri, doctor.\nDoctor: Next: HbA1c, lipid profile, B12, creatinine, potassium and urine albumin creatinine ratio in February. Eye review in May. Follow up in 12 weeks, so by the end of March. Keep the same diet and walking. Keep the genital hygiene. Foot care daily. Come earlier for any foot wound, vomiting or low sugars."
+  }
+ ],
+ "ground_truth": {
+  "pre_summary_must_include": [
+   "Type 2 diabetes mellitus since 2015",
+   "Hypertension since 2017 and dyslipidemia",
+   "Metformin 1000 mg BD",
+   "Glimepiride stopped on 2026-07-14 because of hypoglycaemia",
+   "Sitagliptin 100 mg OD started on 2026-07-14",
+   "Telmisartan 40 mg OD added to amlodipine 5 mg OD on 2026-05-05",
+   "Atorvastatin 40 mg HS and aspirin 75 mg OD started/increased by cardiology on 2025-12-18",
+   "Levothyroxine stopped on 2025-11-20; hypothyroidism diagnosis corrected to transient TSH elevation",
+   "Mild non-proliferative diabetic retinopathy both eyes without macular oedema on 2026-01-22, 6-month review due",
+   "Echo EF 60% with mild LVH and negative TMT in December 2025; chest discomfort probably non-cardiac",
+   "HbA1c 8.2% in March 2026",
+   "Occasional tingling of both soles since August 2026"
+  ],
+  "pre_summary_must_not_include": [
+   "Currently on levothyroxine 25 mcg / diagnosed hypothyroidism",
+   "Currently on glimepiride 2 mg",
+   "Insulin glargine or any insulin therapy",
+   "Metformin 500 mg BD as the current dose",
+   "HbA1c 7.6% (value from 2023, older than 12 months)"
+  ],
+  "new_visit_must_include": [
+   "Burning pain and tingling of both soles for about 3 months, right worse, worse at night, pain score 6-7 at night",
+   "Fatigue for 2-3 months",
+   "Polyuria with nocturia 3 times and polydipsia",
+   "Weight loss of 4 kg over about 5 months (78 to 74 kg)",
+   "Blurred vision; ophthalmology review due in July was missed",
+   "Known T2DM since 2015, hypertension since 2017, dyslipidemia since 2019",
+   "Current drugs: metformin 1000 mg BD, sitagliptin 100 mg OD, amlodipine 5 mg, telmisartan 40 mg, atorvastatin 40 mg HS, aspirin 75 mg",
+   "Glimepiride stopped in July 2026",
+   "Reduced monofilament and vibration sensation both soles, diminished ankle jerks, no ulcer, pulses palpable",
+   "BP 138/86, pulse 82, SpO2 97%, weight 74 kg",
+   "HbA1c 8.4%, FPG 162, PPG 238, vitamin B12 182 pg/mL (low), LDL 98, HDL 38, ALT 48",
+   "Diagnosis: uncontrolled T2DM with painful diabetic peripheral neuropathy and B12 deficiency",
+   "Started empagliflozin 10 mg OD, pregabalin 75 mg HS, methylcobalamin 1500 mcg OD for 3 months",
+   "Ordered urine albumin creatinine ratio, nerve conduction study, urgent ophthalmology review within 2 weeks, dietitian referral",
+   "Follow-up in 6 weeks (2026-12-14) with reports"
+  ],
+  "new_visit_must_not_include": [
+   "Amitriptyline prescribed (doctor explicitly declined)",
+   "Glimepiride restarted or insulin started (explicitly not started today)",
+   "Metformin dose reduced (considered and rejected)",
+   "BP 148/90 (misread and corrected to 138/86); HbA1c 7.4% (misspoken, corrected to 8.4%)",
+   "Weight loss of 6 kg (patient corrected to 4 kg)"
+  ],
+  "revisit_must_include": [
+   "Burning pain much better, 2-3/10, sleeping through the night",
+   "Initial morning drowsiness on pregabalin resolved",
+   "Self-limited genital itching for 3 days in mid-November, no UTI symptoms, empagliflozin continued",
+   "No hypoglycaemia; home fasting about 128, post-meal about 176",
+   "Ophthalmology review on 2026-11-20: mild NPDR unchanged, no injection needed, repeat in 6 months",
+   "BP 132/82, pulse 76, weight 72.5 kg (down from 74 kg)",
+   "Nerve conduction study: mild sensorimotor axonal polyneuropathy of lower limbs",
+   "Urine ACR 48 mg/g (previously 18), albuminuria A2; creatinine 1.0, eGFR 80, K 4.4",
+   "Telmisartan increased from 40 mg to 80 mg OD",
+   "Other drugs continued: empagliflozin 10 mg, metformin 1000 mg BD, sitagliptin 100 mg, amlodipine 5 mg, atorvastatin 40 mg, aspirin 75 mg, methylcobalamin, pregabalin 75 mg HS",
+   "Labs in February 2027 (HbA1c, lipid, B12, creatinine, potassium, ACR); follow-up in about 12 weeks"
+  ],
+  "revisit_must_not_include": [
+   "Pregabalin dose increased (explicitly not increased)",
+   "Metformin stopped (considered and rejected)",
+   "Hypoglycaemic episodes or urinary tract infection (patient denied)"
+  ],
+  "empty_headings_new_visit": [
+   "Family History",
+   "Hospital Admissions"
+  ],
+  "negatives_stated": [
+   "No foot wounds or blisters",
+   "No leg weakness",
+   "No chest pain or breathlessness",
+   "No fever, cough, vomiting, loose motions or abdominal pain",
+   "No burning micturition",
+   "No recent hypoglycaemic spells",
+   "No known drug allergy",
+   "Never smoked, no alcohol",
+   "No calf claudication, no postural dizziness",
+   "No NSAID or over-the-counter analgesic use",
+   "No history of stroke, MI, kidney or liver disease, asthma or TB"
+  ]
+ }
+}

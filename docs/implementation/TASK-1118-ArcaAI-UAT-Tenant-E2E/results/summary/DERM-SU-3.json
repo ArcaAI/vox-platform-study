@@ -1,0 +1,57 @@
+{
+  "tag": "matrix",
+  "case": "SU-3",
+  "dept": "DERM",
+  "label": "new visit, 3 encounters (full)",
+  "agent": "uat-derm-summary-new-visit",
+  "status": 200,
+  "ms": 94962,
+  "concurrency": 4,
+  "input": {
+    "encounters": 3,
+    "transcriptWords": 1646,
+    "preSummaryWords": 250,
+    "messageStats": {
+      "chars": 10041,
+      "words": 1666,
+      "estTokens": 2511
+    },
+    "variableChars": 2661
+  },
+  "runId": "daf82c60-34dd-8c18-b920-1578e2d3d782",
+  "sse": {
+    "status": 200,
+    "events": 81,
+    "ttfbMs": 115,
+    "firstTokenMs": 30676,
+    "terminal": "run.completed",
+    "terminalAtMs": 94654,
+    "deltas": 76
+  },
+  "output": "**Presenting Complaints**\n* Patient presented with hair loss on her head. She reported two bald patches: one at the back on the right side and one at the top. The patch at the back had become larger, described as \"like a big coin or more,\" while the top patch was smaller. No new patches were noted in the last two weeks.\n* Patient denied any itching, burning, pain, or scaling of the scalp. She reported only a slight tingling feeling on the top one day before noticing the patches.\n\n**Evolution of Symptoms**\n* The back patch appeared around eight weeks prior to the visit (first noticed in early September). The top patch developed after two or three weeks.\n* No new hair loss was noted in the last two weeks.\n\n**Aggravating and Relieving Factors**\n* Patient reported no specific aggravating factors, stating she did not know what made it worse, though she mentioned exam stress as a possibility.\n\n**Past History of Similar Complaints**\n* The patient had previously experienced hives, which were mostly under control.\n\n**Preceding Illnesses / New Exposures**\n* The patient noted that the thyroid problem was found in September. She reported using a 5% minoxidil lotion for two weeks without change before stopping use.\n\n**History of Atopy**\n* Patient reported allergic rhinitis (sneezing and running nose in the dust). No history of asthma or eczema was reported.\n\n**Treatment History**\n* The patient was previously treated for chronic spontaneous urticaria, managed with levocetirizine 5 mg once daily at night. She had been taking levothyroxine 25 mcg every morning for her Hashimoto's thyroiditis. Minoxidil use was discontinued after two weeks without change.\n\n**Occupation**\n* Not discussed in the provided context.\n\n**Personal History**\n* Patient reported no changes to her routine regarding hygiene or cosmetics. She noted that Vitamin D levels were low (17 ng/mL).\n\n**Past Medical History**\n* Confirmed diagnoses include Chronic spontaneous urticaria and Hashimoto's thyroiditis. Other relevant findings included:\n    * TSH: 3.6 mIU/L (recorded 2026-10-28)\n    * Free T4: 1.2 ng/dL (recorded 2026-10-28)\n    * Anti-TPO antibody: 380 IU/mL (recorded 2026-10-28)\n    * Haemoglobin: 12.4 g/dL (recorded 2026-10-28)\n    * Ferritin: 28 ng/mL (recorded 2026-10-28)\n    * Total IgE: 210 IU/mL (recorded 2026-10-28)\n\n**Family History**\n* Mother has vitiligo (white patches on the hands). Father has diabetes. No family history of hair loss like this was reported.\n\n**Clinical Examination**\n* **Scalp:** Round to oval bald patch at the back right side, measuring approximately three by 2.5 cm. Skin appeared smooth, skin-coloured, with no scale, redness, scarring, or broken stubs. A second patch was noted on the vertex, around two by 2 cm, with similar features. The rest of the scalp showed normal density without diffuse thinning.\n* **Hair Pull Test:** Four hairs were positive at the edge of the back patch; two hairs were negative away from the patches.\n* **Dermatoscope Findings (on patches):** Yellow dots and a few black dots were seen inside the patch, along with short tapering hairs and exclamation-mark hairs at the margin. No scale or broken hairs of unequal length were noted.\n* **Other Skin:** Skin on the trunk and thighs showed no wheals today; faint dermographism was present. Oral mucosa was normal. No white patches elsewhere on the body were observed. Neck showed no thyroid enlargement.\n\n**Impression**\n* Patchy alopecia areata, mild, involving two patches (occipital and vertex), with scalp involvement under five percent. Associated conditions include Hashimoto's thyroiditis, chronic spontaneous urticaria, and allergic rhinitis. Differentials considered and not supported included tinea capitis, telogen effluvium, and trichotillomania.\n\n**Investigations Ordered**\n* KOH mount and fungal culture from the margin of the occipital patch were ordered for today.\n* Repeat TSH in six weeks was planned with the medicine review.\n\n**Treatment Plan**\n1. **Intralesional triamcinolone acetonide:** 5 mg/mL, 0.1 mL per site, injected about one centimeter apart into the dermis of both patches, administered today at a dose of twelve points. Repeat every four to six weeks, with a maximum of twenty milligrams per session.\n2. **Mometasone furoate lotion:** Apply a thin layer on both patches at night once daily for six weeks.\n3. **Cholecalciferol:** 2000 international units capsule once daily for three months.\n4. **Continue current medications:** Tablet levocetirizine 5 mg at night and tablet levothyroxine 25 micrograms in the morning as prescribed by the physician.\n* No oral minoxidil, no oral steroid, and no biotin were prescribed.\n\n**Follow-Up Advice**\n* Patient was advised to avoid plucking, pulling, and tight hairstyles; sun protection for the scalp. Follow-up was scheduled in six weeks for the second injection session and assessment of regrowth, or earlier if new patches or scalp symptoms appeared.",
+  "outputStats": {
+    "chars": 4934,
+    "words": 763,
+    "estTokens": 1234
+  },
+  "score": {
+    "recall": 0.7,
+    "factsSupplied": 10,
+    "factsHit": 7,
+    "missed": [
+      "No preceding fever, illness, weight loss; no new hair products, dye or medicines",
+      "Investigation ordered: KOH mount and fungal culture from patch margin; repeat TSH in 6 weeks",
+      "Review in 6 weeks for second session and regrowth assessment"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "2.5",
+      "0.1"
+    ],
+    "unsupportedNumberCount": 2,
+    "headingsExpected": 16,
+    "headingsFound": 16,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

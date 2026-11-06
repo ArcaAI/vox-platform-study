@@ -1,0 +1,60 @@
+{
+  "slug": "uat_neur_new_visit",
+  "name": "Neurology – New / Referral note",
+  "description": "Running-note shape for a Neurology new / referral visit: the headings of the ALaaSDocs reference prompt, verbatim and in order. source: ALaaSDocs neurology_new_referral.md",
+  "shape": {
+    "schemaVersion": "1.0",
+    "title": "Neurology Consultation Note — New / Referral Visit",
+    "globalInstruction": "Write the clinical note in English only, in the third person and past tense, using the section headings exactly as declared. Record only what the doctor or patient stated in the consultation; add no recommendations, interpretations, diagnoses, plans or findings of your own. Never invent identifiers (names, hospital or visit numbers, dates), signatures or signatories; record them only where stated. State medication names and doses precisely. Document a negative history only when it was explicitly stated. Leave a section empty (null) when nothing relevant was stated, and write no placeholder text. Do not carry over information from any other patient. Follow SAIL documentation guidelines: logical organisation, clinical relevance and clarity, omitting irrelevant detail. Use any contextual inputs for continuity only; do not repeat them verbatim.",
+    "sections": [
+      {
+        "key": "presenting_complaints",
+        "title": "Presenting Complaints",
+        "form": "BULLETS",
+        "instruction": "- List the patient’s chief complaints, including onset, duration, severity, and any associated symptoms."
+      },
+      {
+        "key": "history",
+        "title": "History",
+        "form": "BULLETS",
+        "instruction": "- Provide a concise narrative of symptom evolution: timeline, triggers, progression, and any prior interventions."
+      },
+      {
+        "key": "clinical_examination",
+        "title": "Clinical Examination",
+        "form": "BULLETS",
+        "instruction": "- Detail key neurologic exam findings:\n  - Mental Status (orientation, speech, cognition)\n  - Cranial Nerves (deficits, e.g., facial weakness)\n  - Motor System (tone, strength, involuntary movements)\n  - Sensory System (light touch, pinprick, proprioception)\n  - Reflexes (deep tendon, pathological)\n  - Coordination/Gait (ataxia, Romberg)"
+      },
+      {
+        "key": "investigations",
+        "title": "Investigations",
+        "form": "BULLETS",
+        "instruction": "- Summarize relevant labs and imaging ordered or reviewed, with dates and key results (e.g., MRI, EEG, CSF analysis)."
+      },
+      {
+        "key": "diagnosis",
+        "title": "Diagnosis",
+        "form": "BULLETS",
+        "instruction": "- State the working or confirmed diagnosis, including diagnostic code(s) if stated by the clinician, and any differentials."
+      },
+      {
+        "key": "treatment_advice",
+        "title": "Treatment Advice",
+        "form": "BULLETS",
+        "instruction": "- Capture all instructions provided by the doctor: medications (dose, frequency), lifestyle advice, referrals."
+      },
+      {
+        "key": "remarks",
+        "title": "Remarks",
+        "form": "BULLETS",
+        "instruction": "- Note clinician observations or contextual comments (e.g., social factors, compliance concerns)."
+      },
+      {
+        "key": "plan_of_care",
+        "title": "Plan of Care",
+        "form": "PROSE",
+        "instruction": "- Outline next steps: scheduled tests, follow-up timing, rehabilitation, and monitoring strategy."
+      }
+    ]
+  }
+}

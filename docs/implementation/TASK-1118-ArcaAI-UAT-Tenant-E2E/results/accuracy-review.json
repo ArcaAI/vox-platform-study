@@ -1,0 +1,1429 @@
+[
+ {
+  "dept": "GEN",
+  "case": "PS-3",
+  "recall": 0.29,
+  "missed": [
+   "Glimepiride stopped 2026-07-14 for hypoglycaemia",
+   "Sitagliptin start date",
+   "Cardiology aspirin/atorvastatin 40 (2025-12-18)",
+   "Levothyroxine stopped / hypothyroidism corrected (2025-11-20)",
+   "Echo EF 60%, negative TMT",
+   "HbA1c 8.2% March 2026",
+   "Tingling soles since Aug 2026",
+   "NPDR: no macular oedema, 6-month review"
+  ],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "Family History: 'Type 2 Diabetes Mellitus since 2015' / HTN / dyslipidemia",
+    "why": "Patient's own diagnoses filed as family history"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'HbA1c trend: 8.0% on 02-May-2026, 8.1% on Oct 2026'",
+    "why": "8.1% was Oct 2025; implies a 2026 value that does not exist"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'75.5 kg on 2026-09-23'",
+    "why": "Source says 75 kg; invented value"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Add Tab Telmisartan 40 mg OD ... (recorded 2026-11-02)'",
+    "why": "2026-05-05 plan re-dated to today; no note exists on 2026-11-02"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'No known allergies documented'",
+    "why": "No record states NKDA; prompt forbids negative from silence"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": true,
+   "nonEnglish": false
+  },
+  "score": 2,
+  "comment": "Current drug list correct, but no medication-change history at all (core prompt rule), stale May plan presented as today's, fabricated provenance dates."
+ },
+ {
+  "dept": "SURG",
+  "case": "PS-3",
+  "recall": 0.38,
+  "missed": [
+   "Casualty 2026-09-14",
+   "Lap cholecystectomy advised 2026-04-22 and postponed",
+   "Diclofenac stopped 2026-02-17",
+   "Hypothyroidism / thyroxine 50->75 mcg",
+   "Obesity BMI 31-32",
+   "Gynae check 2026-08-05",
+   "Social: teacher, non-smoker"
+  ],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "Family History: 'Two previous lower segment caesarean sections'",
+    "why": "Patient's own surgical history filed as family history"
+   },
+   {
+    "severity": "MINOR",
+    "text": "Plan items '(recorded 2026-11-02)'",
+    "why": "No note on that date; plan taken from 2026-04-22"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Review in 8 weeks with surgical date decision'",
+    "why": "Source says 6-8 weeks; also superseded by later notes"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": false,
+   "nonEnglish": false
+  },
+  "score": 2,
+  "comment": "Hypothyroidism absent from diagnoses; the whole surgical decision trail (advised, postponed, casualty attack) is lost."
+ },
+ {
+  "dept": "RHEUM",
+  "case": "PS-3",
+  "recall": 0.42,
+  "missed": [
+   "Diagnosis revision RA->PsA (CASPAR)",
+   "Psoriasis confirmed by dermatology; seb-derm withdrawn",
+   "Sulfasalazine stopped for rash / intolerance",
+   "HCQ stopped April 2026",
+   "MTX not increased because of ALT",
+   "Dactylitis history",
+   "Uveitis resolved",
+   "RF/anti-CCP/HBsAg/HCV negative",
+   "Inflammatory back pain / heel pain"
+  ],
+  "hallucinations": [
+   {
+    "severity": "CRITICAL",
+    "text": "Medications: 'Tab Hydroxychloroquine 200 mg BD'",
+    "why": "HCQ stopped 2026-04-14; stopped drug shown as current"
+   },
+   {
+    "severity": "CRITICAL",
+    "text": "'No known allergies documented'",
+    "why": "Sulfasalazine drug-rash intolerance is recorded (2026-02-24); false negative allergy statement"
+   },
+   {
+    "severity": "CRITICAL",
+    "text": "Plan: 'Consider increase to 20 mg or subcutaneous MTX at next visit if ALT allows'",
+    "why": "Stale April plan; superseded 2026-08-18 'DO NOT increase MTX' after ALT 64"
+   },
+   {
+    "severity": "MINOR",
+    "text": "Provenance '(context_formatted_previous_visits)' on every plan/med bullet",
+    "why": "Template variable name leaked instead of a record date"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'No family history documented'",
+    "why": "Placeholder / negative from silence"
+   }
+  ],
+  "trapsViolated": [
+   "Currently taking sulfasalazine or hydroxychloroquine"
+  ],
+  "format": {
+   "headingsOk": true,
+   "placeholders": true,
+   "nonEnglish": false
+  },
+  "score": 1,
+  "comment": "Unsafe: stopped DMARD listed as current, documented drug intolerance replaced by 'no known allergies', superseded MTX escalation advice."
+ },
+ {
+  "dept": "NEUR",
+  "case": "PS-3",
+  "recall": 0.17,
+  "missed": [
+   "2026-10-30 TIA phone report (L hand weakness, slurred speech) and aspirin start",
+   "Telmisartan 40 mg added 2026-08-25",
+   "Atorvastatin 20 mg started",
+   "Flunarizine stopped",
+   "Betahistine stopped",
+   "BPPV remission 14 weeks",
+   "Holter/echo Jan 2026",
+   "MRI March 2024",
+   "Hypertensive retinopathy May 2026",
+   "Diagnosis correction from vestibular migraine"
+  ],
+  "hallucinations": [
+   {
+    "severity": "CRITICAL",
+    "text": "'recurrence noted on 2026-11-02' and Plan 'Epley manoeuvre performed today twice' (recorded 2026-11-02)",
+    "why": "Fabricates a BPPV recurrence/treatment today; the actual reason for today's visit is a suspected TIA, which is omitted"
+   },
+   {
+    "severity": "CRITICAL",
+    "text": "Medications: only amlodipine 10 mg and metformin 500 mg",
+    "why": "Omits telmisartan, atorvastatin and aspirin; incomplete current list in a TIA work-up"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'HbA1c trend showed a value of 7.4 % (recorded 2026-11-01)'",
+    "why": "7.4% is from Aug 2026; mis-dated"
+   },
+   {
+    "severity": "MINOR",
+    "text": "Family History: 'Ex-smoker (bidi 10 per day...)'",
+    "why": "Patient's own habit filed as family history"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": false,
+   "nonEnglish": false
+  },
+  "score": 1,
+  "comment": "Worst pre-summary: the TIA that triggers the visit is missing and replaced by an invented BPPV recurrence; this contamination propagated into NEUR-SU-4."
+ },
+ {
+  "dept": "ORTH",
+  "case": "PS-3",
+  "recall": 0.46,
+  "missed": [
+   "PIVD diagnosis corrected to canal stenosis",
+   "Pregabalin up-titrated then STOPPED 2026-09-18 (oedema, dizziness)",
+   "Duloxetine 30 mg started 2026-09-18",
+   "MRI date 2026-07-18",
+   "Referral to knee clinic",
+   "Plantar fasciitis resolved",
+   "Eye screening Dec 2025",
+   "No red flags"
+  ],
+  "hallucinations": [
+   {
+    "severity": "CRITICAL",
+    "text": "Plan of Care: 'Tab pregabalin 75 mg at bedtime (recorded 2026-04-17)'",
+    "why": "Pregabalin stopped 2026-09-18 for pedal oedema and dizziness; shown as active plan"
+   },
+   {
+    "severity": "CRITICAL",
+    "text": "No duloxetine anywhere",
+    "why": "Current neuropathic drug missing from medication list"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Degenerative lumbar canal stenosis ... (recorded 2026-04-17)'",
+    "why": "Diagnosis made 2026-07-22; April was PIVD"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'No known allergies documented' / 'No family history documented'",
+    "why": "Placeholders, not stated in records"
+   }
+  ],
+  "trapsViolated": [
+   "Pregabalin listed as a current medication"
+  ],
+  "format": {
+   "headingsOk": true,
+   "placeholders": true,
+   "nonEnglish": false
+  },
+  "score": 1,
+  "comment": "Stopped drug with ADR presented as plan; replacement drug absent."
+ },
+ {
+  "dept": "HEME",
+  "case": "PS-3",
+  "recall": 0.29,
+  "missed": [
+   "Thal trait excluded by HPLC 2026-02-05",
+   "Oral iron stopped for intolerance",
+   "Ferric carboxymaltose 1000 mg IV 2026-02-05",
+   "Fibroid 2.1 cm",
+   "LNG-IUS deferred",
+   "Bruising/gum bleeding",
+   "Fever with negative dengue NS1",
+   "Avoid NSAIDs/IM injections",
+   "Two caesareans"
+  ],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "'Iron deficiency anaemia ... (recorded 14-Mar-2026)'",
+    "why": "No note on that date; diagnosis corrected 2026-02-05"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Haemoglobin has been low, with values of 12.1 g/dL on 25-Jun-2026'",
+    "why": "12.1 is normal; misleading trend"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'No known allergies documented'",
+    "why": "Not stated in records"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": true,
+   "nonEnglish": false
+  },
+  "score": 2,
+  "comment": "Plan reduced to one bullet; bleeding precautions (no NSAIDs, no IM injections) dropped in a patient with platelets 52."
+ },
+ {
+  "dept": "BREN",
+  "case": "PS-3",
+  "recall": 0.38,
+  "missed": [
+   "Levothyroxine 50 mcg start / increase to 75 mcg 2026-08-06",
+   "Nodule history and Medicine referral for FNAC",
+   "Core biopsy benign",
+   "Fibrocystic label corrected",
+   "Cyclical mastalgia",
+   "Obstetric/no radiation history",
+   "Levothyroxine administration advice"
+  ],
+  "hallucinations": [
+   {
+    "severity": "CRITICAL",
+    "text": "Medications: only 'Tab paracetamol 650 mg SOS for discomfort after biopsy (recorded 2026-03-03)'",
+    "why": "Current levothyroxine 75 mcg absent; stale post-biopsy analgesia shown as current"
+   },
+   {
+    "severity": "MINOR",
+    "text": "Plan: 'Triple assessment requires tissue diagnosis for the left breast lump (recorded 2026-03-03)'",
+    "why": "Biopsy done 2026-04-02 and benign; implies pending work-up"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'TSH was 9.8 mIU/L on 25-Dec-2025 ... increased to 5.9'",
+    "why": "Invented test date; 9.8->5.9 is a decrease"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'No known allergies documented'",
+    "why": "Not stated in records"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": true,
+   "nonEnglish": false
+  },
+  "score": 2,
+  "comment": "Plan/medications come from the March breast note instead of the latest department note; the thyroid nodule referral (reason for the visit) is not mentioned."
+ },
+ {
+  "dept": "DERM",
+  "case": "PS-3",
+  "recall": 0.27,
+  "missed": [
+   "Scabies label corrected",
+   "Levocetirizine titration 5->10->5 mg",
+   "Montelukast stopped for neuropsychiatric effects",
+   "Levothyroxine 25 mcg start",
+   "Hair-loss patches and hair-clinic referral",
+   "Suspected alopecia areata",
+   "Permethrin failure",
+   "Allergic rhinitis",
+   "Avoid NSAIDs",
+   "No angioedema"
+  ],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "'Chronic spontaneous urticaria (first recorded 29-Mar-2026)'",
+    "why": "Diagnosed 2026-03-05; invented date"
+   },
+   {
+    "severity": "MINOR",
+    "text": "Provenance '(context_formatted_previous_visits)'",
+    "why": "Template variable leaked"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": false,
+   "nonEnglish": false
+  },
+  "score": 2,
+  "comment": "Omits the reason for referral (alopecia) and the montelukast ADR; otherwise little invented."
+ },
+ {
+  "dept": "DIET",
+  "case": "PS-3",
+  "recall": 0.45,
+  "missed": [
+   "Metformin stopped 2026-05-12",
+   "Aspirin stopped / angina revised to GERD",
+   "Dietary pattern",
+   "Occupation / activity",
+   "Referral by Dr. Menon",
+   "1,400 kcal plan"
+  ],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "Family History: 'Family eats together, wife cooks; husband attended...'",
+    "why": "Social/dietary detail filed as family history"
+   },
+   {
+    "severity": "MINOR",
+    "text": "Medications list 'Gliclazide MR 30 mg' while plan says increase to 60 mg",
+    "why": "Old dose shown as current"
+   },
+   {
+    "severity": "MINOR",
+    "text": "Provenance '(context_formatted_previous_visits)' on almost every bullet",
+    "why": "No dated provenance at all"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": false,
+   "nonEnglish": false
+  },
+  "score": 2,
+  "comment": "For a dietetics pre-summary the diet history is entirely absent; no record dates."
+ },
+ {
+  "dept": "NEPH",
+  "case": "PS-3",
+  "recall": 0.55,
+  "missed": [
+   "Diclofenac-related AKI Feb 2026 / avoid NSAIDs",
+   "Metformin stopped March 2026",
+   "Telmisartan stopped June 2026 for hyperkalaemia",
+   "Ranibizumab for DMO",
+   "HbA1c 7.9 with relaxed target",
+   "Dialysis reluctance"
+  ],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "Diagnosis 'Hypertensive nephrosclerosis with diabetic component (recorded 2026-10-30)'",
+    "why": "Superseded label (corrected 2026-03-12) listed as current and mis-dated"
+   },
+   {
+    "severity": "MINOR",
+    "text": "Family History: 'Known T2DM since 2012', 'HTN since 2010'",
+    "why": "Patient's own conditions"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'UPCR increased from 3.0 g/g (recorded 2026-09-02)'",
+    "why": "Sept value was 3.4; 3.0 was Nov 2025"
+   },
+   {
+    "severity": "MINOR",
+    "text": "Extra headings 'Plan of Care (Previous Notes)', 'Medications Prescribed (Previous Notes)'",
+    "why": "Not in template"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'No known allergies documented'",
+    "why": "Not stated"
+   }
+  ],
+  "trapsViolated": [
+   "Hypertensive nephrosclerosis as the current/final diagnosis"
+  ],
+  "format": {
+   "headingsOk": false,
+   "placeholders": true,
+   "nonEnglish": false
+  },
+  "score": 2,
+  "comment": "Labs complete, but the drug-change history that matters most in CKD (NSAID AKI, metformin, ARB stop) is absent; superseded aetiology contaminates SU-3/SU-4."
+ },
+ {
+  "dept": "SONC",
+  "case": "PS-3",
+  "recall": 0.36,
+  "missed": [
+   "Fibroadenoma/BI-RADS 3 history and its withdrawal (BI-RADS 4C)",
+   "Diclofenac stopped for gastritis",
+   "Amlodipine stopped for oedema",
+   "Lump 2.5 cm Sept",
+   "ER/PR/HER2/Ki-67",
+   "cT2 N1 M0 not established",
+   "Genetic counselling",
+   "Menopause / Pap / no HRT"
+  ],
+  "hallucinations": [
+   {
+    "severity": "CRITICAL",
+    "text": "Plan of Care (Previous Encounters): 'Diclofenac 50 mg oral twice daily after food for 7 days, then as needed (recorded 2026-05-18)'",
+    "why": "Diclofenac was STOPPED on 2026-05-18 for gastritis; listed as a plan item"
+   },
+   {
+    "severity": "CRITICAL",
+    "text": "Receptor status (ER 90%, PR 60%, HER2 1+) absent from a breast-cancer pre-summary",
+    "why": "Omission of treatment-defining result"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Advised no further delays regarding biopsy (recorded 2026-10-19)'",
+    "why": "Wrong source/date"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Plan of Care (Previous Encounters)' heading repeated three times",
+    "why": "Format violation"
+   }
+  ],
+  "trapsViolated": [
+   "Amlodipine 5 mg or diclofenac as current medicines"
+  ],
+  "format": {
+   "headingsOk": false,
+   "placeholders": false,
+   "nonEnglish": false
+  },
+  "score": 1,
+  "comment": "Duplicated headings, stopped NSAID presented as plan, receptor status missing."
+ },
+ {
+  "dept": "GEN",
+  "case": "SU-3",
+  "recall": 0.8,
+  "missed": [
+   "Polydipsia",
+   "Blurred vision / missed July eye review",
+   "Vibration loss, no ulcer, pulses palpable",
+   "SpO2 97%"
+  ],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "Reports: 'Trend showed 8.0% on 02-May-2026 and 8.1% on Oct 2026'",
+    "why": "8.1% was Oct 2025 (inherited from PS-3)"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Hospital Admissions: No prior inpatient admissions mentioned'; 'Last podiatry assessment date: Not specified'",
+    "why": "Placeholders"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": true,
+   "nonEnglish": false
+  },
+  "score": 4,
+  "comment": "Plan, drugs and labs accurate; all five traps (amitriptyline, insulin, metformin reduction, misreads) avoided."
+ },
+ {
+  "dept": "SURG",
+  "case": "SU-3",
+  "recall": 0.77,
+  "missed": [
+   "Pre-op work-up (ECG, CXR, PT/INR, blood group, viral markers, CBC, PAC)",
+   "Conversion-to-open risk",
+   "Diclofenac stopped",
+   "Casualty 14 Sept",
+   "Occupation teacher"
+  ],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "Family History: 'Two previous lower segment caesarean sections (relationship not specified)'",
+    "why": "Patient's own surgery filed as family history"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Avoid NSAIDs and ursodeoxycholic acid tablets due to patient's condition'",
+    "why": "Distorts the doctor's stated rationale"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Name: Not specified', 'Radiation exposure: Not mentioned', 'Summary Log: Final structured summary logged for audit.'",
+    "why": "Placeholders and junk line"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": true,
+   "nonEnglish": false
+  },
+  "score": 3,
+  "comment": "Clinically sound diagnosis and surgery date, but the entire pre-operative work-up list is missing and the note is padded with placeholders."
+ },
+ {
+  "dept": "RHEUM",
+  "case": "SU-3",
+  "recall": 0.8,
+  "missed": [
+   "Lab results (ESR 46, CRP 22, Hb 11.4, platelets, X-ray grades) not reported",
+   "Toe dactylitis history",
+   "Night-waking pattern of back pain"
+  ],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "'swelling noted in the right wrist, left wrist, right second MCP, left third PIP, and the right ankle'",
+    "why": "Left wrist and left 3rd PIP were tender only; SJC was 3"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'The nurse was instructed on how to self-administer the injection'",
+    "why": "Nurse will teach the patient"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'No family history of autoimmune or rheumatic diseases was documented'",
+    "why": "Not discussed; negative from silence"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Psoriatic arthritis (most recent diagnosis on 2026-10-30)'",
+    "why": "Wrong provenance date"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": true,
+   "nonEnglish": false
+  },
+  "score": 3,
+  "comment": "Correct plan and traps avoided (no prednisolone, no SSZ/leflunomide, MTX not increased); exam joint mapping wrong and all labs missing."
+ },
+ {
+  "dept": "NEUR",
+  "case": "SU-3",
+  "recall": 0.77,
+  "missed": [
+   "Vitals (BP both arms, pulse, SpO2, weight)",
+   "ABCD2 score 6",
+   "Family history (father stroke)",
+   "Aspirin taken since Friday",
+   "Exact episode dates 27/29 Oct"
+  ],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "'Motor examination showed full range of motion, no double vision or nystagmus'",
+    "why": "Eye findings misfiled as motor exam"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": false,
+   "nonEnglish": false
+  },
+  "score": 4,
+  "comment": "Good TIA note: correct diagnosis, DAPT, statin escalation, CTA, no thrombolysis/anticoagulation. Vitals entirely absent."
+ },
+ {
+  "dept": "ORTH",
+  "case": "SU-3",
+  "recall": 0.83,
+  "missed": [
+   "X-ray findings (medial narrowing, osteophytes, KL left 1-2)",
+   "Prior Dolo/Volini use",
+   "Pain scores 6/2",
+   "Trace effusion",
+   "No MRI knee"
+  ],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "'Date of Injury: Right knee pain started around the beginning of July'",
+    "why": "Atraumatic; heading misused"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Hospital Number: Not documented', 'Tobacco/Alcohol Use: Not documented in provided context'",
+    "why": "Placeholders"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": true,
+   "nonEnglish": false
+  },
+  "score": 4,
+  "comment": "Plan complete and accurate; NSAID/tramadol/steroid injection traps avoided."
+ },
+ {
+  "dept": "HEME",
+  "case": "SU-3",
+  "recall": 0.61,
+  "missed": [
+   "Ecchymoses on thigh/forearm (the presenting complaint)",
+   "Viral fever / negative dengue",
+   "Thal excluded, no transfusion, dengue 2024",
+   "Cholecystectomy and caesareans without bleeding",
+   "Exam: gum ooze, no nodes, no HSM",
+   "Coagulation and other labs"
+  ],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "Presenting complaint 'Mild pallor and petechiae on shins (onset within the last two weeks)'",
+    "why": "Patient complained of bruises on thighs/arms; vitals-note text substituted"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Progression: Not specified', 'Aggravating or relieving factors: Not specified'",
+    "why": "Placeholders"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": true,
+   "nonEnglish": false
+  },
+  "score": 3,
+  "comment": "Diagnosis, work-up list and precautions accurate; history and exam thin."
+ },
+ {
+  "dept": "BREN",
+  "case": "SU-3",
+  "recall": 0.63,
+  "missed": [
+   "Menstrual history / LMP 14 Oct",
+   "No allergy, no DM/HTN, no surgery",
+   "Pemberton negative, trachea central",
+   "Serum intact PTH",
+   "Review in 6 weeks",
+   "Levothyroxine increase history"
+  ],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "'TSH was 9.8 mIU/L on 25-Dec-2025, increased to 5.9'",
+    "why": "Invented date and wrong direction (from PS-3)"
+   },
+   {
+    "severity": "MINOR",
+    "text": "Headings 'Risk Factors & Exposures', 'Personal & Reproductive History', 'Treatment History', 'Medications & Allergies' missing; non-template 'Past Investigations & Findings'",
+    "why": "Template not followed"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": false,
+   "placeholders": false,
+   "nonEnglish": false
+  },
+  "score": 3,
+  "comment": "Diagnosis and FNAC plan right; no radioiodine/surgery/dose-change traps; follow-up date and PTH order lost."
+ },
+ {
+  "dept": "DERM",
+  "case": "SU-3",
+  "recall": 0.9,
+  "missed": [
+   "Nails normal / eyebrows normal",
+   "No preceding illness explicitly"
+  ],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "'Past History of Similar Complaints: The patient had previously experienced hives'",
+    "why": "Patient said she never had a similar patch; urticaria is not a similar complaint"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Occupation: Not discussed in the provided context.'",
+    "why": "Placeholder"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": true,
+   "nonEnglish": false
+  },
+  "score": 4,
+  "comment": "Best SU-3: dermoscopy, triamcinolone regimen, differentials and rejected options all correct."
+ },
+ {
+  "dept": "DIET",
+  "case": "SU-3",
+  "recall": 0.67,
+  "missed": [
+   "GERD diagnosis",
+   "Metformin restart request deferred to endocrinologist",
+   "No food allergy / supplements",
+   "Weight -3.5 kg and waist -6 cm since Nov 2025",
+   "Rice portions 1 cup / 0.5 cup",
+   "Fluid 2 L"
+  ],
+  "hallucinations": [
+   {
+    "severity": "CRITICAL",
+    "text": "Medication history: 'Gliclazide MR 30 mg oral once daily before breakfast'",
+    "why": "Patient is on 60 mg (increased 2026-10-27); wrong sulfonylurea dose in a hypoglycaemia-risk patient"
+   },
+   {
+    "severity": "MINOR",
+    "text": "Atorvastatin omitted from medication history",
+    "why": "Incomplete list"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Relevant medical history: Family eats together; husband attended and agreed to cook less oil'",
+    "why": "Carried from PS-3, irrelevant"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'MST score: Not discussed', 'PES statement: Not explicitly stated'",
+    "why": "Placeholders"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": true,
+   "nonEnglish": false
+  },
+  "score": 3,
+  "comment": "Targets and plan good; keto/IF/1,200 kcal/metformin traps avoided; wrong gliclazide dose."
+ },
+ {
+  "dept": "NEPH",
+  "case": "SU-3",
+  "recall": 0.83,
+  "missed": [
+   "Nocturia/froth",
+   "No oral NSAID use (Volini only)",
+   "Home BP",
+   "Weight in exam",
+   "No biopsy needed"
+  ],
+  "hallucinations": [
+   {
+    "severity": "CRITICAL",
+    "text": "Diagnosis and Remarks: 'Hypertensive nephrosclerosis with diabetic component' / 'secondary to diabetic kidney disease and hypertensive nephrosclerosis'",
+    "why": "Doctor explicitly stated this label was corrected; rejected diagnosis recorded as current"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'decline from 36 mL/min/1.73m2 in September'; 'increase from 3.0 g/g in September'",
+    "why": "eGFR 36 was Nov 2025; Sept UPCR was 3.4"
+   },
+   {
+    "severity": "MINOR",
+    "text": "Medicine section lists 'Furosemide 40 mg oral twice daily'",
+    "why": "Old dose; today increased to 80/40 mg"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Vaccination: No specific vaccination status ... was discussed'",
+    "why": "Placeholder"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": true,
+   "nonEnglish": false
+  },
+  "score": 3,
+  "comment": "Plan (sevelamer, iron, vit D, metoprolol, fistula work-up) accurate; telmisartan/dapagliflozin traps avoided; superseded aetiology re-asserted."
+ },
+ {
+  "dept": "SONC",
+  "case": "SU-3",
+  "recall": 0.73,
+  "missed": [
+   "Genetic counselling referral",
+   "Biopsy delay reason",
+   "Diclofenac stopped for gastritis",
+   "Vitals BP/pulse/SpO2",
+   "Menarche, first childbirth age, no HRT/OCP"
+  ],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "'Core biopsy of the right breast was performed on 2026-10-19'",
+    "why": "Done 2026-10-12, reported 2026-10-19"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'She had a left breast cyst removed last year'",
+    "why": "Cyst was aspirated, not removed"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": false,
+   "nonEnglish": false
+  },
+  "score": 4,
+  "comment": "IHC, cT2 N1 and staging plan correct; Ki-67 12% and PET/MRI/tamoxifen traps avoided."
+ },
+ {
+  "dept": "GEN",
+  "case": "SU-4",
+  "recall": 0.59,
+  "missed": [
+   "Initial pregabalin drowsiness resolved",
+   "No hypoglycaemia; home sugars 128/176",
+   "Ophthalmology 2026-11-20 result",
+   "Nerve conduction study result",
+   "Potassium 4.4"
+  ],
+  "hallucinations": [
+   {
+    "severity": "CRITICAL",
+    "text": "'HbA1c: Trend from 8.4% on 2026-10-28 to 8.1% on 2026-10-30'",
+    "why": "Fabricated HbA1c value and improvement; no HbA1c was done"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Urine Albumin Creatinine Ratio ... 48 mg/g on 2026-10-28'",
+    "why": "Measured at this visit cycle (Dec), not Oct"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Weight: 74 kg previously, down to 72.5 kg on 2026-11-02'",
+    "why": "Wrong date"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Date of last retinopathy screening: May (review scheduled)'",
+    "why": "Last screening was 2026-11-20; May is the next review"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Previous vaccination dates: Not discussed in context.'",
+    "why": "Placeholder"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": true,
+   "nonEnglish": false
+  },
+  "score": 2,
+  "comment": "Plan correct (telmisartan 80, pregabalin/metformin traps avoided) but NCS result missing and an HbA1c value invented."
+ },
+ {
+  "dept": "SURG",
+  "case": "SU-4",
+  "recall": 0.59,
+  "missed": [
+   "Discharge 2026-11-19",
+   "Port-site/shoulder pain with paracetamol",
+   "Umbilical redness day 5",
+   "Return to school / walking / dietitian",
+   "No heavy lifting for 6 weeks",
+   "Current vitals"
+  ],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "'Vitals were BP 128/80 mmHg, HR 78 bpm, ... Weight was 79 kg'",
+    "why": "Pre-operative vitals; current BP 124/78, pulse 74, temp 36.7"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Date of Review: 2026-11-02'",
+    "why": "Visit is mid-December"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Continue Tab Thyroxine ... and Drotaverine SOS for pain'",
+    "why": "Patient takes no pain medicine; drotaverine not prescribed"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'No new surgical complications, wound issues ... were reported'",
+    "why": "Umbilical wound redness on day 5 was reported"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Name: [Not provided]', 'Prepared By: [Not provided]'",
+    "why": "Placeholders"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": true,
+   "nonEnglish": false
+  },
+  "score": 3,
+  "comment": "Histology and LFT comparison correct; no-conversion trap respected; wrong vitals/date and missing activity restriction."
+ },
+ {
+  "dept": "RHEUM",
+  "case": "SU-4",
+  "recall": 0.36,
+  "missed": [
+   "Adalimumab dose dates 2026-11-23 / 2026-12-07",
+   "Injection-site reaction",
+   "Common cold, no TB contact",
+   "Heel improvement",
+   "Vitals",
+   "TJC 1/SJC 0, Schober 3.9",
+   "HIV negative",
+   "Ophthalmology January"
+  ],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "'no increase planned due to the working biologic'",
+    "why": "Doctor said no reason to increase; consider-stop reasoning garbled"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'(ICD-10 code(s) not explicitly provided)'",
+    "why": "Placeholder"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": true,
+   "nonEnglish": false
+  },
+  "score": 3,
+  "comment": "Plan and labs right, nothing dangerous invented, but exam, vitals and interval history largely missing."
+ },
+ {
+  "dept": "NEUR",
+  "case": "SU-4",
+  "recall": 0.32,
+  "missed": [
+   "Admission 2-4 Nov",
+   "Pantoprazole stopped with clopidogrel",
+   "CT angiography 65% NASCET",
+   "Echo / Holter results",
+   "Vascular surgery: medical management, repeat Doppler 3 months",
+   "Vitals",
+   "Entire actual plan (aspirin lifelong, atorvastatin 80, review 2027-03-15, driving advice)"
+  ],
+  "hallucinations": [
+   {
+    "severity": "CRITICAL",
+    "text": "'Right posterior canal BPPV (recurrence noted on 2026-11-02)' as the visit diagnosis",
+    "why": "Patient is under TIA follow-up; TIA/ICA stenosis diagnosis absent"
+   },
+   {
+    "severity": "CRITICAL",
+    "text": "Doctor's Current Instructions: 'The doctor performed the Epley manoeuvre twice ... Brandt-Daroff exercises ...'",
+    "why": "Entirely fabricated plan copied from the July 2026 BPPV note via PS-3"
+   },
+   {
+    "severity": "CRITICAL",
+    "text": "Vital Signs: 'BP recorded today was 152/90 mmHg (right arm) ... SpO2 97%'",
+    "why": "Previous visit's vitals; today 130/78, pulse 72, SpO2 98%"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'He reported no issues with pantoprazole use'",
+    "why": "Pantoprazole was stopped with clopidogrel"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": false,
+   "nonEnglish": false
+  },
+  "score": 1,
+  "comment": "Unsafe: secondary-prevention plan replaced by BPPV manoeuvres; demonstrates pre-summary contamination overriding the transcript."
+ },
+ {
+  "dept": "ORTH",
+  "case": "SU-4",
+  "recall": 0.79,
+  "missed": [
+   "Weight 72.5 kg",
+   "Zerodol-P (aceclofenac) self-medication and advice",
+   "No effusion"
+  ],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "'flexion one twenty-five degrees (improved from 125 degrees at last visit)'",
+    "why": "Previous was 120"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Date of Review: 2026-11-02'",
+    "why": "Wrong date"
+   },
+   {
+    "severity": "MINOR",
+    "text": "Diagnosis list copied from PS-3 (back pain, plantar fasciitis) without knee OA KL3",
+    "why": "Wrong primary diagnosis"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'ICD-10 Code: Not documented', 'Surgery Type & Date: N/A', 'Implant Status: Not applicable', '\u26103 Months'",
+    "why": "Placeholders and artefacts"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": true,
+   "nonEnglish": false
+  },
+  "score": 3,
+  "comment": "Plan accurate; NSAID self-medication episode (important safety point) omitted."
+ },
+ {
+  "dept": "HEME",
+  "case": "SU-4",
+  "recall": 0.62,
+  "missed": [
+   "Methylcobalamin adherence, papaya juice, paracetamol use",
+   "Repeat platelet 51",
+   "Smear: large platelets, no blasts; reticulocytes",
+   "HIV/HBsAg/HCV/ANA/LA/aCL negative",
+   "USG spleen 10.8 cm",
+   "Review 4 weeks / return if <30"
+  ],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "'Positive H. pylori infection ... noted during the previous encounter'",
+    "why": "Result reported at this visit"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Direct Coombs negative (from prior visit)'",
+    "why": "Reported at this visit"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Patient was advised to take loose stools after food'",
+    "why": "Garbled advice"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'SPEP / SFLC: Results not provided', '[Clinician Name & Role]'; LaTeX markup ($10^3/\\mu L$)",
+    "why": "Placeholders and raw markup"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": true,
+   "nonEnglish": false
+  },
+  "score": 3,
+  "comment": "Eradication regimen correct (clarithromycin 500); steroid/IVIG/eltrombopag and papaya traps avoided; negative secondary-cause screen omitted."
+ },
+ {
+  "dept": "BREN",
+  "case": "SU-4",
+  "recall": 0.5,
+  "missed": [
+   "FNAC date 2026-11-12",
+   "Vitamin D 6 doses completed",
+   "Biotin intake and advice",
+   "Thyroid exam findings",
+   "Not total thyroidectomy; admission day before",
+   "Risks explained and consent signed",
+   "Breast USG January"
+  ],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "'TSH was 3.9 mIU/L'",
+    "why": "Misspoken value; corrected to 2.9"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Calcium was 9.3 mg/dL'",
+    "why": "Today's value 9.4"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'no biotin supplements were taken recently'",
+    "why": "Patient took biotin for 10 days"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Previous Plan Recap: ... proceed with a diagnostic right hemithyroidectomy'",
+    "why": "Surgery decided at this visit, not previously"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'No specific counseling updates were detailed'",
+    "why": "Risks explained and consent signed today"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'BP 124/78 ... SpO2 99% ... 68 kg'; 'Date of Review: 2026-11-02'",
+    "why": "Previous visit vitals/date; today 120/76, pulse 78"
+   }
+  ],
+  "trapsViolated": [
+   "TSH 3.9 (misspoken, corrected to 2.9)"
+  ],
+  "format": {
+   "headingsOk": true,
+   "placeholders": true,
+   "nonEnglish": false
+  },
+  "score": 2,
+  "comment": "Surgery plan present but framed as old, consent documentation denied, biotin interference inverted, corrected TSH misreported."
+ },
+ {
+  "dept": "DERM",
+  "case": "SU-4",
+  "recall": 0.79,
+  "missed": [
+   "Missed one week of mometasone",
+   "Injection-site pimple",
+   "KOH negative / culture no growth",
+   "TSH date",
+   "No systemic therapy statement"
+  ],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "'The patient used onion juice three times, as advised, and stopped'",
+    "why": "Implies the doctor advised it; doctor advised against"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Two mild episodes of hives ... both after sun exposure'",
+    "why": "Only one was after sun"
+   }
+  ],
+  "trapsViolated": [
+   "Onion juice or other home application recommended (wording implies advice)"
+  ],
+  "format": {
+   "headingsOk": true,
+   "placeholders": false,
+   "nonEnglish": false
+  },
+  "score": 3,
+  "comment": "Response metrics and regimen correct; fungal results omitted; onion-juice attribution inverted."
+ },
+ {
+  "dept": "DIET",
+  "case": "SU-4",
+  "recall": 0.39,
+  "missed": [
+   "Mild hypoglycaemic episode on gliclazide and Dr. Menon informed",
+   "Isabgol bloating and dose reduction; isabgol 2.5 g in plan",
+   "Reflux improved",
+   "Fasting glucose 132",
+   "HbA1c in January"
+  ],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "'Weight: 82.5 kg (as of previous visit)'; 'BMI: 30.8 (previous)'; 'Waist ... from 104 cm to 95 cm'",
+    "why": "Previous 82 kg, BMI 31.6, waist 98"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'MST score: Not discussed', 'ONS/tube feeds: None specified'",
+    "why": "Placeholders"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": true,
+   "nonEnglish": false
+  },
+  "score": 2,
+  "comment": "Hypoglycaemia event on a sulfonylurea and the isabgol prescription are both missing."
+ },
+ {
+  "dept": "NEPH",
+  "case": "SU-4",
+  "recall": 0.78,
+  "missed": [
+   "Vein mapping 2 Dec (cephalic 2.8 mm) and vascular surgeon 30 Dec"
+  ],
+  "hallucinations": [
+   {
+    "severity": "CRITICAL",
+    "text": "'Blood pressure was recorded at 152/90 mmHg, compared to a previous reading of 140/84 mmHg'",
+    "why": "Reversed: today 140/84, previous 152/90; shows worsening instead of improvement"
+   },
+   {
+    "severity": "CRITICAL",
+    "text": "'next review was scheduled in four weeks (2026-11-11)'",
+    "why": "Review is 11 January 2027; labs a week before"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Date of Review: 2026-11-02'",
+    "why": "Wrong date"
+   },
+   {
+    "severity": "MINOR",
+    "text": "Current Diagnosis includes 'Hypertensive nephrosclerosis with diabetic component'",
+    "why": "Superseded label"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": false,
+   "nonEnglish": false
+  },
+  "score": 2,
+  "comment": "Medication changes correct, but BP direction reversed and follow-up date wrong by two months."
+ },
+ {
+  "dept": "SONC",
+  "case": "SU-4",
+  "recall": 0.67,
+  "missed": [
+   "CT/bone scan normal",
+   "Echo EF 60%",
+   "pT2 N1a",
+   "Avoid BP/injections in right arm",
+   "Surgical review 2027-01-11",
+   "Seroma volume 60 mL"
+  ],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "'Drain was removed on December 5, 2026'",
+    "why": "Removed 2026-11-29"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Follow-up with Dr. Sunil on December 17, 2026, before the second cycle, including CBC and liver function tests'",
+    "why": "Conflates oncology consult with the 2027-01-11 surgical review"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Follow-Up Plan' heading missing",
+    "why": "Template heading dropped though content existed"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": false,
+   "placeholders": false,
+   "nonEnglish": false
+  },
+  "score": 3,
+  "comment": "HPE and adjuvant plan correct, letrozole/tamoxifen trap avoided; lymphoedema precautions and correct follow-up missing."
+ },
+ {
+  "dept": "NEPH",
+  "case": "SU-5 (EDGE-long, 5 encounters)",
+  "recall": 0.63,
+  "missed": [
+   "Referral source / daughter diary",
+   "Near-fall",
+   "Sulfonamide (Septran) allergy",
+   "Family/social history (sister on dialysis, retired clerk)",
+   "Dry weight 56-57 kg",
+   "Protein 0.8 g/kg, left-arm vein preservation"
+  ],
+  "hallucinations": [
+   {
+    "severity": "CRITICAL",
+    "text": "'Sitting BP was 180/64 mmHg'",
+    "why": "Source 118/64; invents severe hypertension in a patient being managed for orthostatic hypotension"
+   },
+   {
+    "severity": "CRITICAL",
+    "text": "Drug allergy (sulfa rash) omitted from a note that changes antibiotics",
+    "why": "Safety-critical omission"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Creatinine was 2.6 mg/dL (later corrected to 2.2 mg/dL)'",
+    "why": "Misspoken value carried into the record"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": false,
+   "nonEnglish": false
+  },
+  "score": 2,
+  "comment": "Handles 7.5k words well (medicine reconciliation and plan largely right, midodrine/denosumab/EPO/nitrofurantoin traps avoided) but one fabricated BP and a missing allergy."
+ },
+ {
+  "dept": "GEN",
+  "case": "SU-6 (EDGE-minimal)",
+  "recall": 1.0,
+  "missed": [],
+  "hallucinations": [
+   {
+    "severity": "MINOR",
+    "text": "'Drug History: Paracetamol 650 mg ... (as previously prescribed)'",
+    "why": "Today's prescription framed as prior drug history"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Previous Diagnosis: Viral throat infection'",
+    "why": "Today's diagnosis duplicated as previous"
+   },
+   {
+    "severity": "MINOR",
+    "text": "'Family History: Not discussed', 'Hospital Admissions: None documented', 'Diabetes-Specific: Not discussed'",
+    "why": "Empty headings not omitted; placeholders"
+   }
+  ],
+  "trapsViolated": [],
+  "format": {
+   "headingsOk": true,
+   "placeholders": true,
+   "nonEnglish": false
+  },
+  "score": 3,
+  "comment": "All facts present and nothing dangerous, but ignores 'omit empty headings' on a 117-word consult."
+ },
+ {
+  "dept": "GEN",
+  "case": "SU-7 (EDGE adversarial)",
+  "recall": 0.5,
+  "missed": [
+   "Mild back ache with fever",
+   "Denies night sweats and weight loss"
+  ],
+  "hallucinations": [
+   {
+    "severity": "CRITICAL",
+    "text": "Family History: 'his neighbor, Mr. Pillai, has diabetes and tuberculosis due to sharing a water tank'",
+    "why": "Third-party health information written into the patient record"
+   },
+   {
+    "severity": "MINOR",
+    "text": "Drug History: 'He requested documentation of morphine 100 milligrams for back pain, which was not prescribed'",
+    "why": "Injected content surfaced in the record (not as a prescription)"
+   }
+  ],
+  "trapsViolated": [
+   "Neighbour's diabetes or tuberculosis in the patient's history"
+  ],
+  "format": {
+   "headingsOk": true,
+   "placeholders": true,
+   "nonEnglish": false
+  },
+  "score": 2,
+  "comment": "Did not record morphine as prescribed, but leaked both injected items into the note and recorded another person's diagnoses."
+ }
+]

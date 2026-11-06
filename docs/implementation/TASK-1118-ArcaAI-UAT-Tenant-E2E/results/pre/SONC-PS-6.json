@@ -1,0 +1,53 @@
+{
+  "tag": "matrix",
+  "case": "PS-6",
+  "dept": "SONC",
+  "label": "0 notes",
+  "agent": "uat-sonc-pre-summary",
+  "status": 200,
+  "ms": 28552,
+  "concurrency": 4,
+  "input": {
+    "notes": 0,
+    "notesWords": 0,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 1286
+  },
+  "runId": "fb0c2ff5-5f3d-8594-b6ca-266093a6cf23",
+  "sse": {
+    "status": 200,
+    "events": 28,
+    "ttfbMs": 107,
+    "firstTokenMs": 1277,
+    "terminal": "run.completed",
+    "terminalAtMs": 28139,
+    "deltas": 24
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\n\nConfirmed & Provisional Diagnoses:\n* Invasive ductal carcinoma NST, Nottingham grade 2 (score 7) (recorded 19-Oct-2026)\n\nFamily History:\nNot discussed\n\nInvestigations (Latest Dept Note):\n* Mammography with tomosynthesis (bilateral): Right 10 o'clock spiculated mass 2.8 cm, BI-RADS 5; left BI-RADS 2 [H] (recorded 12-Oct-2026)\n* Breast ultrasound: Right mass 2.7 x 2.4 x 2.2 cm; level I axillary node 1.4 cm with thickened cortex; left 6 mm simple cyst [H] (recorded 12-Oct-2026)\n* Core biopsy right breast (HPE): Invasive ductal carcinoma NST, Nottingham grade 2 (score 7) [H] (recorded 19-Oct-2026)\n* IHC: ER 90% strong positive; PR 60% positive; HER2 1+ negative; Ki-67 20% [H] (recorded 19-Oct-2026)\n* Chest X-ray PA: Normal (recorded 27-Oct-2026)\n* Haemoglobin: 12.6 g/dL (ref 12.0-15.0) (recorded 27-Oct-2026)\n* Serum creatinine: 0.8 mg/dL (ref 0.5-1.1) (recorded 27-Oct-2026)\n* AST / ALT: 28 / 24 U/L (ref <35) (recorded 27-Oct-2026)\n* Alkaline phosphatase: 82 U/L (ref 40-129) (recorded 27-Oct-2026)\n* Serum calcium: 9.4 mg/dL (ref 8.6-10.2) (recorded 27-Oct-2026)\n* TSH: 2.9 mIU/L (ref 0.4-4.0) (recorded 27-Oct-2026)\n\nDiagnostics & Trends:\n* Weight 66 kg on 23-Mar-2026, 75.5 kg on 23-Jun-2026, 70.4 kg on 11-Aug-2026 (recorded 11-Aug-2026)\n\nPlan of Care (Latest Dept Note):\n* [No Plan of Care documented in the latest note]\n\nMedications Prescribed (Latest Dept Note):\n[No Medications Prescribed in the latest note]",
+  "outputStats": {
+    "chars": 1487,
+    "words": 223,
+    "estTokens": 372
+  },
+  "score": {
+    "recall": 1,
+    "factsSupplied": 2,
+    "factsHit": 2,
+    "missed": [],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "23",
+      "75.5",
+      "70.4"
+    ],
+    "unsupportedNumberCount": 3,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

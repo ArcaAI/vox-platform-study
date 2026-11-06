@@ -1,0 +1,80 @@
+{
+  "tag": "edge-all",
+  "case": "SU-5",
+  "dept": "DERM",
+  "label": "EDGE-long: 5 encounters ≈1.5k words each",
+  "agent": "uat-derm-summary-new-visit",
+  "status": 200,
+  "ms": 121304,
+  "concurrency": 4,
+  "input": {
+    "encounters": 5,
+    "transcriptWords": 7481,
+    "preSummaryWords": 0,
+    "messageStats": {
+      "chars": 45866,
+      "words": 7515,
+      "estTokens": 11467
+    },
+    "variableChars": 2385
+  },
+  "runId": "0d9af357-7e09-86cb-96d4-1fb62b94e873",
+  "sse": {
+    "status": 200,
+    "events": 141,
+    "ttfbMs": 384,
+    "firstTokenMs": 11931,
+    "terminal": "run.completed",
+    "terminalAtMs": 120422,
+    "deltas": 137
+  },
+  "output": "**Presenting Complaints**\n- The patient reported tiredness for three months, which worsened after blood levels were low in July.\n- She experienced leg swelling up to the ankle and little above, worse in the evening, and noted a gain of two kilograms (from 56 kg to 58 kg).\n- She reported breathlessness, being able to climb only one floor at her sister's house, and waking suddenly gasping for about ten minutes once last week.\n- She experienced dizziness when standing up from bed or chair, causing the room to spin and vision to go dark, which started three weeks prior.\n- Appetite was very poor, eating half of what she normally would.\n- She reported nausea and sometimes vomited bile type fluid for about one month.\n- She had constipation, going once every two to three days, which persisted after stopping iron tablets.\n- She experienced pain in the right great toe for ten days, described as red, swollen, and tender, similar to gout.\n- She reported itching of the skin at night on her back and legs, and cramps in the calf at night sometimes.\n\n**Evolution of Symptoms**\n- The patient's history included a period where stool was black for two months in July, which resolved after stopping stomach tablets.\n- Her urine quantity decreased to about five or six times a day, and she experienced burning sensation at the end of urination for the last four days.\n- She had recurrent urinary tract infections (UTIs), including one in November with nitrofurantoin, one in September with fosfomycin, and another current episode.\n\n**Aggravating and Relieving Factors**\n- Aggravating factors included standing up from bed or chair causing dizziness, the presence of pillows leading to poor sleep, and urine at night.\n- The right great toe pain was exacerbated by walking with difficulty.\n\n**Past History of Similar Complaints**\n- She had a heart attack in March 2022 involving the LAD vessel.\n- She experienced episodes of palpitations where her heart went fast and irregular for a few minutes, perhaps twice a week.\n- She had previous history of gout flares (three flares in all during 2024).\n\n**Preceding Illnesses / New Exposures**\n- The patient was treated with iron injections following low blood counts.\n- She had an infection in the private part in August, which led to the stopping of dapagliflozin and clopidogrel.\n- She reported a rash years ago related to sulfa tablets.\n\n**History of Atopy**\n- No personal history of eczema or asthma was mentioned.\n\n**Treatment History**\n- Treatments included iron injections (five times), various medications for heart conditions (spironolactone, dapagliflozin, clopidogrel, metformin, insulin glargine, carvedilol, telmisartan, apixaban, atorvastatin), and treatments for UTIs (nitrofurantoin, fosfomycin, cefixime).\n- She had previously taken naproxen for knee pain but stopped due to kidney issues.\n\n**Occupation**\n- She was a bank clerk and retired at sixty. Currently, she does some tuition at home managing accounts for children.\n\n**Personal History**\n- Hygiene and daily routine were not detailed beyond the use of soft chappals and Anjana checking her feet on Sundays.\n\n**Past Medical History**\n- Type 2 Diabetes Mellitus since 2004 (22 years).\n- Heart attack in March 2022 with a stent in the LAD vessel.\n- Atrial fibrillation since June 2024.\n- Hypothyroidism since 2012.\n- Osteoporosis since last year, no fracture.\n\n**Family History**\n- Her elder sister had diabetes and heart attack and was on dialysis for two years before passing away in 2019.\n- Her mother had diabetes and a heart attack.\n- Her father had high blood pressure and stroke at seventy.\n- Her brother has diabetes.\n\n**Clinical Examination**\n- **General:** She appeared thin, alert, oriented, speaking full sentences, with mild pallor of the conjunctiva. No icterus or cyanosis noted. Mild pitting oedema (grade one) was present up to the lower third of both shins. Skin showed scratch marks over the back and shins; no rash or petechiae.\n- **Cardiovascular:** Jugular venous pressure was raised with the head at forty-five degrees, showing pulsation about five centimetres above the sternal angle, suggesting some congestion. Hepatojugular reflux was mildly positive. Heart sounds included a soft two by six pansystolic murmur at the apex consistent with mild mitral regurgitation on echo. Chest examination revealed fine crepitations at both bases, more pronounced on the right up to the lower fourth, and a slightly dull percussion note at the right base.\n- **Abdomen:** Soft, with mild suprapubic tenderness but no guarding. The liver was palpable one finger below the costal margin, soft and not tender. Spleen was not palpable. Both renal angles were non-tender, and the bladder was not palpable. There was a firm area with lipohypertrophy on the left lower quadrant injection site.\n- **Musculoskeletal/Extremities:** The right great toe showed redness, warmth, swelling, and tenderness at the first metatarsophalangeal joint, consistent with an acute gout flare. The right knee had crepitus and a small effusion; the left knee only had crepitus. Dorsalis pedis pulses were palpable on both sides, but vibration sense was reduced at the great toes, and ankle jerks were reduced.\n- **Neurological:** Alert, no asterixis noted when stretching hands. Power was normal in upper and lower limbs.\n- **Skin/Other:** Skin was dry with no fungal infection between the toes.\n\n**Impression**\n1. Chronic Kidney Disease (CKD) Stage G4 A3 due to diabetic kidney disease with a cardiorenal component, where weak, stiff heart and congestion reduce kidney flow.\n2. Heart Failure with Preserved Ejection Fraction (HFpEF) with mild congestion.\n3. Orthostatic Hypotension, likely multifactorial, autonomic neuropathy to be considered.\n4. Paroxysmal Atrial Fibrillation on apixaban.\n5. Mild Hyperkalaemia, low bicarbonate, and mild hyponatraemia.\n6. Iron Deficiency Anaemia secondary to gastric erosions, improving after intravenous iron.\n7. Acute Gout of the right first metatarsophalangeal joint.\n8. Recurrent Urinary Tract Infection (current episode).\n9. Type 2 Diabetes Mellitus with nephropathy and retinopathy.\n10. Hypothyroidism.\n11. Osteoporosis.\n12. Coronary Artery Disease post PCI to LAD in 2022.\n\n**Investigations Ordered**\n- Blood tests on October 26th: Creatinine (2.2 mg/dL), eGFR (approx. 24 mL/min/1.73m²), Urea (82 mg/dL), Sodium (133 mEq/L, slightly low), Potassium (5.3 mEq/L, mildly high), Chloride (100 mEq/L), Bicarbonate (19 mEq/L).\n- Calcium (8.7 mg/dL), Phosphate (4.9 mg/dL), Intact PTH (148 pg/mL), Uric Acid (7.8 mg/dL), Albumin (3.3 g/dL), Haemoglobin (10.4 g/dL), Platelets (2.3 lakhs), White Cell Count (7,900).\n- HbA1c (7.8%).\n- TSH (3.1 mIU/L - normal on 75 $\\mu$g dose).\n- Urine Protein Creatinine Ratio (1.2 g/g) and previous value of 1.3 g/g in September.\n- NT-proBNP (214 pg/mL), which is expected to be high in kidney disease but consistent with heart failure.\n- Kidney Ultrasound: Right kidney 8.6 cm, Left kidney 8.9 cm; both echogenic, no hydronephrosis or stones. Renal artery Doppler showed no significant narrowing.\n- Echocardiogram (October 18th): Ejection Fraction 52%, thick heart muscle, grade two diastolic dysfunction, mild mitral leak, pulmonary pressure 38 mmHg, and a large vena cava (1.9 cm) that collapses less than half.\n- ECG: Atrial fibrillation, ventricular rate 88 bpm, left ventricular hypertrophy voltage, T waves not tall, no ST depression.\n- Chest X-ray: Heart size enlarged with cardiothoracic ratio of 56%, upper lobe vessels prominent, and a small right costophrenic angle blunted indicating a small right pleural effusion.\n\n**Treatment Plan**\n1. **Cardiorenal Management:** Continue Apixaban (2.5 mg twice daily), Carvedilol (3.125 mg twice daily), Atorvastatin (40 mg at night), Insulin Glargine (12 units at 10 p.m.), Linagliptin (5 mg once daily in the morning), Levothyroxine (75 $\\mu$g once daily on an empty stomach), Allopurinol (100 mg after dinner), Pantoprazole (40 mg before breakfast), and Sodium Bicarbonate (500 mg twice daily).\n2. **Furosemide Management:** Continue Furosemide (40 mg in the morning) with a rule to skip that day's dose if sitting systolic BP is below 100 or if the patient is dizzy, weighing her weight first.\n3. **Blood Pressure Medication Adjustment:** Hold Telmisartan for ten days until November 12th to monitor potassium and standing pressure before restarting at 20 mg if potassium is below five.\n4. **Gout Treatment:** Start Colchicine (0.5 mg once daily) for three days only, stopping if loose stools occur. Uric acid target is below six; increase slowly later.\n5. **Urinary Infection Treatment:** Initiate Cefixime (200 mg orally once daily for five days), kidney-adjusted until culture results are available.\n6. **Constipation Management:** Start Lactulose (10 ml at bedtime) for two weeks, then as needed.\n7. **Symptom Control/Support:** Prescribe Class one compression stockings to be worn in the morning and removed at night. Paracetamol 500 mg as needed for toe pain (maximum three tablets daily).\n8. **Dietary Modifications:** Limit high-potassium foods: banana, coconut water, tapioca, jackfruit, potato, tomato. Reduce salt intake to two grams per day. Fluid intake limited to one and a half litres, including tea and rice kanji. Stop tender coconut water.\n9. **Referrals:** Refer to Dietitian, Kidney-care nurse educator for sessions on conservative care options (including dialysis/transplant discussion), Gynaecology for low-dose vaginal oestrogen cream for recurrent infections, Orthopaedics for osteoporosis plan and knee issues, and Physiotherapy for balance training due to near fall.\n10. **Lifestyle Modifications:** Encourage slow movement inside the house with a stick; advise against climbing stairs alone.\n\n**Follow-Up Advice**\n- Daily monitoring of weights and home readings (sitting blood pressure log).\n- Follow up on urine culture tomorrow.\n- Labs scheduled for November 12th: KFT, electrolytes, CBC, magnesium, vitamin D, hepatitis B surface antibody. Repeat NT-proBNP in six weeks. Repeat chest X-ray in four weeks to check the right-sided effusion.\n- Review appointment in six weeks on December 14th with labs one week prior if red-flag symptoms occur.",
+  "outputStats": {
+    "chars": 10194,
+    "words": 1580,
+    "estTokens": 2549
+  },
+  "score": {
+    "recall": 0.25,
+    "factsSupplied": 4,
+    "factsHit": 1,
+    "missed": [
+      "Orthostatic dizziness for 3 weeks with a near-fall in the bathroom, no loss of consciousness",
+      "Allergy: sulfonamide (Septran) rash; no penicillin or contrast reaction",
+      "BP 118/64 sitting, 104/60 at 1 min, 96/56 at 3 min standing with dizziness; pulse 88 irregularly irregular; SpO2 94%; temp 37.1; weight 58 kg"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "22",
+      "26",
+      "2.2",
+      "24",
+      "1.73",
+      "82",
+      "133",
+      "5.3",
+      "100",
+      "19",
+      "8.7",
+      "4.9",
+      "148",
+      "7.8",
+      "3.3",
+      "10.4",
+      "2.3",
+      "900",
+      "3.1",
+      "75",
+      "1.2",
+      "1.3",
+      "214",
+      "8.6",
+      "8.9"
+    ],
+    "unsupportedNumberCount": 36,
+    "headingsExpected": 16,
+    "headingsFound": 16,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "tag": "matrix",
+  "case": "SU-1",
+  "dept": "NEUR",
+  "label": "new visit, 1 encounter (E1)",
+  "agent": "uat-neur-summary-new-visit",
+  "status": 200,
+  "ms": 47937,
+  "concurrency": 4,
+  "input": {
+    "encounters": 1,
+    "transcriptWords": 626,
+    "preSummaryWords": 356,
+    "messageStats": {
+      "chars": 3964,
+      "words": 632,
+      "estTokens": 991
+    },
+    "variableChars": 3663
+  },
+  "runId": "d02f2969-efd1-81ee-95cc-ab0a734d3d81",
+  "sse": {
+    "status": 200,
+    "events": 43,
+    "ttfbMs": 107,
+    "firstTokenMs": 13994,
+    "terminal": "run.completed",
+    "terminalAtMs": 47685,
+    "deltas": 39
+  },
+  "output": "**Clinical Summary**\n\n**1. Presenting Complaints**\nThe patient presented with two distinct episodes of weakness and speech difficulty: on Tuesday morning around 7:30 AM, his left hand became weak and clumsy for about fifteen minutes before returning to normal; and on Thursday evening around 6:00 PM, he experienced thick speech (dysarthria) and facial drooping on the left side lasting approximately twenty to twenty-five minutes.\n\n**2. History**\nThe patient reported no prior history of stroke, heart attack, or heart rhythm problems, although his father had a stroke at age seventy. He denied any episodes of loss of consciousness, shaking of limbs, tongue biting, wetting the bed, chest pain, palpitations, breathlessness, difficulty swallowing, or choking on water during these events. The patient reported taking aspirin 75 mg on Friday for these episodes.\n\n**3. Clinical Examination**\nThe clinical examination details were not provided in the current encounter data.\n\n**4. Investigations**\nRelevant investigations from prior encounters included:\n*   MRI Brain with DWI showed no acute infarct or restricted diffusion but chronic periventricular small vessel ischaemic changes (recorded 2026-11-01).\n*   Carotid Doppler showed Right ICA 60-69% stenosis (PSV 210 cm/s); left ICA <30% (recorded 2026-11-01).\n*   ECG showed Sinus rhythm, no atrial fibrillation (recorded 2026-11-01).\n*   HbA1c was 7.2 % (ref 4.0-5.6) (recorded 2026-11-01).\n*   LDL Cholesterol was 118 mg/dL (ref <70) (recorded 2026-11-01).\n\n**5. Diagnosis**\nConfirmed diagnoses include Right posterior canal BPPV, Hypertension (since 2014), and Type 2 Diabetes (since 2018). The acute episodes of weakness and speech difficulty were noted in the history but no specific diagnosis was provided in the current context for these events.\n\n**6. Treatment Advice**\nThe patient's current medications include Tab Amlodipine 10 mg OD, Tab Metformin 500 mg BD, Atorvastatin 20 mg at night, and Aspirin (75 mg). The doctor advised optimizing blood pressure with a target below 130/80 mmHg.\n\n**7. Remarks**\nThe patient reported mild snoring as noted by his wife. He stopped smoking in 2012 after 25 years of bidi use. His home blood pressure was noted to be around one-forty some days prior to the visit.\n\n**8. Plan of Care**\nThe plan included performing Epley maneuvers twice, which resulted in relief (recorded 2026-11-02T09:25:00+05:30). Post-maneuver advice included avoiding lying flat for 24 hours, sleeping with the head raised on two pillows, and avoiding sudden neck extension. Brandt-Daroff exercises were advised thrice daily if giddiness recurs. Follow-up was scheduled in 3 months or earlier if giddiness recurs or if there is any weakness, speech trouble, double vision or severe headache.",
+  "outputStats": {
+    "chars": 2762,
+    "words": 412,
+    "estTokens": 691
+  },
+  "score": {
+    "recall": 0.667,
+    "factsSupplied": 6,
+    "factsHit": 4,
+    "missed": [
+      "Ex-smoker quit 2012 (10 bidis/day, 25 years), no alcohol; father had stroke at 70, mother diabetic; no drug allergy; mild snoring",
+      "HbA1c 7.2%, LDL 118, HDL 42, TG 150, Hb 13.8, creatinine 1.0"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "75",
+      "20"
+    ],
+    "unsupportedNumberCount": 2,
+    "headingsExpected": 8,
+    "headingsFound": 8,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

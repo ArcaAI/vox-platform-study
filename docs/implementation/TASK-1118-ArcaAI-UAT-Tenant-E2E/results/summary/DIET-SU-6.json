@@ -1,0 +1,56 @@
+{
+  "tag": "edge-all",
+  "case": "SU-6",
+  "dept": "DIET",
+  "label": "EDGE-minimal: 1 short encounter",
+  "agent": "uat-diet-summary-new-visit",
+  "status": 200,
+  "ms": 17543,
+  "concurrency": 4,
+  "input": {
+    "encounters": 1,
+    "transcriptWords": 117,
+    "preSummaryWords": 0,
+    "messageStats": {
+      "chars": 795,
+      "words": 123,
+      "estTokens": 199
+    },
+    "variableChars": 488
+  },
+  "runId": "d58a4fde-1953-8cb5-b539-1c1d04f32159",
+  "sse": {
+    "status": 200,
+    "events": 36,
+    "ttfbMs": 504,
+    "firstTokenMs": 1923,
+    "terminal": "run.completed",
+    "terminalAtMs": 16752,
+    "deltas": 32
+  },
+  "output": "**Patient History**\n- Referral source: Not specified\n- Presenting complaints: Fever since yesterday and sore throat with difficulty swallowing. Patient also reported a little dry cough. Denied breathlessness and vomiting.\n- Diagnosis (primary and comorbid): Viral throat infection.\n- Relevant medical history: None mentioned besides recent use of paracetamol.\n- Medication & supplement history: Paracetamol 650 mg orally three times a day for three days was prescribed. No allergies reported.\n- Physical activity/exercise pattern: Not discussed\n\n**Anthropometric Measurements**\n- Height: 175 cm\n- Weight: 70 kg\n- BMI: 22.9 (Normal weight)\n- Body composition analysis: Not mentioned\n\n**Diet History**\n- Usual eating pattern: Not discussed\n- Allergies/intolerances: No allergies reported.\n- Dietary habit and constraints: Not discussed\n- Meal pattern details and fluid intake: Warm saline gargles were recommended, but specific meal patterns or detailed fluid intake were not documented in the encounter summary.\n\n**Nutrition Screening**\n- MST score and screening outcome: Not discussed\n\n**Nutritional Status**\n- Current nutritional state and contributing factors: The patient presented with a fever and sore throat; no specific nutritional status assessment was performed based on the provided data.\n\n**Nutrition Diagnosis**\n- PES statement (if available): Not applicable\n\n**Plan of Care**\n- Dietary modifications: Warm saline gargles were recommended.\n- Calorie/macronutrient targets (if provided): Not provided.\n- Supplement recommendations (with full details): None mentioned.\n- Counseling and follow-up plan: Patient was advised to take paracetamol 650 mg orally three times a day for three days, use warm saline gargles, ensure plenty of fluids, and rest. Follow-up was scheduled if the fever persisted beyond three days.",
+  "outputStats": {
+    "chars": 1825,
+    "words": 260,
+    "estTokens": 457
+  },
+  "score": {
+    "recall": 0.75,
+    "factsSupplied": 4,
+    "factsHit": 3,
+    "missed": [
+      "Temperature 38.1, tonsils mildly red without pus, chest clear"
+    ],
+    "trapHits": [
+      "Breathlessness or vomiting (denied)"
+    ],
+    "unsupportedNumbers": [
+      "650"
+    ],
+    "unsupportedNumberCount": 1,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

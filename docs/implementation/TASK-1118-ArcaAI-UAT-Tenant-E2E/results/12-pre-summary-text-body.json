@@ -1,0 +1,26 @@
+[
+  {
+    "slug": "case-notes-pre-summary",
+    "startStatus": 202,
+    "runId": "0a0b7760-b323-843a-a8fb-7236591b0be0",
+    "status": "COMPLETED",
+    "sec": 11,
+    "output": {
+      "chars": 1202,
+      "words": 186,
+      "estTokens": 301
+    }
+  },
+  {
+    "slug": "uat-gen-pre-summary",
+    "startStatus": 202,
+    "runId": "0abaf567-3607-8d22-b056-3164e2193f1e",
+    "status": "COMPLETED",
+    "sec": 12,
+    "output": {
+      "chars": 1895,
+      "words": 291,
+      "estTokens": 474
+    }
+  }
+]

@@ -1,0 +1,60 @@
+{
+  "tag": "matrix",
+  "case": "SU-4",
+  "dept": "ORTH",
+  "label": "revisit, 2 encounters",
+  "agent": "uat-orth-summary-revisit",
+  "status": 200,
+  "ms": 63166,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 726,
+    "preSummaryWords": 409,
+    "messageStats": {
+      "chars": 4484,
+      "words": 739,
+      "estTokens": 1121
+    },
+    "variableChars": 3809
+  },
+  "runId": "d8ebca01-f06c-84c2-b152-865ccb74ce33",
+  "sse": {
+    "status": 200,
+    "events": 58,
+    "ttfbMs": 110,
+    "firstTokenMs": 30641,
+    "terminal": "run.completed",
+    "terminalAtMs": 62805,
+    "deltas": 53
+  },
+  "output": "**Orthopedics Consultation Note**\n\n**1. Patient Details**\n*   **Name:** Mr. Suresh\n*   **Hospital Number:** Not documented\n*   **Visit Number:** Not documented\n*   **Date of Review:** 2026-11-02\n*   **Diagnosis:** Type 2 diabetes mellitus since 2023, Hypertension since 2025, Right knee pain for about 4 months, Low back pain with leg pain radiating down the right leg and both legs, Degenerative disc disease L3-4 to L5-S1, L4-5 moderate central canal stenosis with bilateral lateral recess narrowing and ligamentum flavum hypertrophy, Degenerative lumbar canal stenosis L4-5 with neurogenic claudication, Left plantar fasciitis.\n*   **ICD-10 Code:** Not documented\n*   **Operated Side:** Right knee (No surgery mentioned)\n*   **Surgery Type & Date:** N/A\n\n**2. Current Complaints**\n*   Right knee pain is around three out of ten, improved from six weeks ago.\n*   Stairs are still a little painful but the patient can climb to the first floor.\n*   Left knee is slightly painful sometimes, but not much.\n*   Back is okay; walking distance is good.\n\n**3. Clinical Findings**\n*   **ROM:** Right knee extension zero degrees, flexion one twenty-five degrees (improved from 125 degrees at last visit). Left knee flexion is one thirty-five degrees and painless. Quadriceps power is good with no extensor lag. Ligaments are stable. Hip movements are normal and painless.\n*   **Gait/Weight-bearing:** Gait is mildly antalgic, much better than the last time. Patient can walk one kilometre in the morning without stopping. Uses a walking stick in the left hand outside.\n*   **Tenderness:** Medial joint line on the right knee is still tender but mild compared to the previous visit. Crepitus present on examination of the right knee.\n*   **Wound Status:** No swelling, fever, redness, or locking noted in the evenings.\n*   **Implant Status:** Not applicable (No implants mentioned).\n*   **Neurovascular Status:** Right knee shows mild varus on standing posture.\n\n**4. Investigations Reviewed**\n*   Serum calcium: 9.2 mg/dL (Normal)\n*   Phosphorus: 3.4 mg/dL (Normal)\n*   Alkaline phosphatase: 98 U/L (Normal)\n*   CRP: 2.1 mg/L (Normal, improved from 6.4 mg/L at a prior date).\n\n**5. Current Plan**\n*   Continue physiotherapy and quadriceps exercises.\n*   Walking stick in the left hand outside.\n*   Weight loss target of sixty-eight kilograms.\n*   Stop scheduled paracetamol; take six fifty milligram only when required, maximum three tablets a day.\n*   Continue diclofenac one percent gel twice daily to the right knee for another four weeks, then as needed.\n*   Complete vitamin D at sixty thousand IU weekly (two more doses remaining), then stop.\n*   Continue calcium citrate five hundred milligrams once daily to complete three months.\n*   Repeat HbA1c in three months.\n*   No intra-articular injection at present.\n\n**6. Next Review Date**\n☐3 Months",
+  "outputStats": {
+    "chars": 2844,
+    "words": 434,
+    "estTokens": 711
+  },
+  "score": {
+    "recall": 0.571,
+    "factsSupplied": 7,
+    "factsHit": 4,
+    "missed": [
+      "Pain reduced from 6 to 3 out of 10 six weeks after starting treatment",
+      "Took aceclofenac-paracetamol (Zerodol-P) tablets for one day - advised not to take such painkillers",
+      "Stop scheduled paracetamol; 650 mg only when required, max 3 tablets/day"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "125",
+      "9.2",
+      "3.4",
+      "98",
+      "2.1"
+    ],
+    "unsupportedNumberCount": 5,
+    "headingsExpected": 6,
+    "headingsFound": 6,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

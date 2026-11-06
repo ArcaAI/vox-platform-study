@@ -1,0 +1,213 @@
+{
+  "runTag": "ui-HEME-1793597168472",
+  "dept": "HEME",
+  "ui": "http://localhost:5173",
+  "stubs": [
+    "EMR",
+    "audio helper (mmr_agent)"
+  ],
+  "maxSeconds": null,
+  "encounters": [
+    {
+      "label": "S0-no-notes",
+      "regNo": "UI97168804",
+      "eventId": "ui-HEME-1793597168472-S0-no-notes",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": false,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": true,
+        "preSummaryButtonEnabledBeforeClick": false,
+        "recapLabelsAtLaunch": [],
+        "ready": true
+      },
+      "marks": {
+        "ready": 2.4
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    {
+      "label": "S1-E1",
+      "regNo": "UI97173963",
+      "eventId": "ui-HEME-1793597168472-S1-E1",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": false,
+        "preSummaryButtonText": "Generating pre-summary…",
+        "noNotesHintVisible": false,
+        "autoJobRunningOnLaunch": true,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "preSummaryJobStatus": 201,
+        "preSummaryButtonWhileRunning": "Generate pre-summary",
+        "preSummaryStillPreparing": false,
+        "preSummaryAfterClickS": 0.8,
+        "recapLabelsAtLaunch": [],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 11456
+      },
+      "preSummaryPanel": {
+        "chars": 35,
+        "words": 7,
+        "estTokens": 9
+      },
+      "audioSeconds": 255.9,
+      "transcript": {
+        "chars": 6355,
+        "words": 1179,
+        "estTokens": 1589,
+        "fidelity": 0.803
+      },
+      "note": {
+        "chars": 2839,
+        "words": 443,
+        "estTokens": 710
+      },
+      "noteAfterStopS": 224,
+      "firstTranscriptS": 2.2,
+      "recapFrames": [],
+      "launchState": "new_visit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 2.6,
+        "autoJobFinished": 58.3,
+        "preSummaryClicked": 58.4,
+        "preSummaryOnScreen": 59.2,
+        "recording": 60.3,
+        "presummary:running": 61.1,
+        "firstTranscript": 62.5,
+        "presummary:ready": 85,
+        "audioDone": 316.2,
+        "stopClicked": 316.3,
+        "noteFinal": 540.3,
+        "reviewPhase": 540.6
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    {
+      "label": "S2-E1",
+      "regNo": "UI97716857",
+      "eventId": "ui-HEME-1793597168472-S2-E1",
+      "visit": "revisit",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": false,
+        "preSummaryButtonText": "Generating pre-summary…",
+        "noNotesHintVisible": false,
+        "autoJobRunningOnLaunch": true,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "preSummaryJobStatus": 201,
+        "preSummaryButtonWhileRunning": "Generating pre-summary…",
+        "preSummaryStillPreparing": false,
+        "preSummaryAfterClickS": 0.9,
+        "recapLabelsAtLaunch": [],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 8977
+      },
+      "preSummaryPanel": {
+        "chars": 35,
+        "words": 7,
+        "estTokens": 9
+      },
+      "audioSeconds": 139.3,
+      "transcript": {
+        "chars": 3647,
+        "words": 646,
+        "estTokens": 912,
+        "fidelity": 0.747
+      },
+      "note": {
+        "chars": 4358,
+        "words": 659,
+        "estTokens": 1090
+      },
+      "noteAfterStopS": 127.9,
+      "firstTranscriptS": 1.2,
+      "recapFrames": [],
+      "launchState": "revisit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 1.5,
+        "autoJobFinished": 35.2,
+        "preSummaryClicked": 35.2,
+        "preSummaryOnScreen": 36.1,
+        "recording": 37.1,
+        "presummary:running": 37.6,
+        "firstTranscript": 38.3,
+        "presummary:ready": 48.2,
+        "audioDone": 176.4,
+        "stopClicked": 176.5,
+        "noteFinal": 304.4,
+        "reviewPhase": 304.9
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    {
+      "label": "S2-E2",
+      "regNo": "UI97716857",
+      "eventId": "ui-HEME-1793597168472-S2-E2",
+      "visit": "revisit",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": true,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": false,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "recapLabelsAtLaunch": [
+          "Recap · Encounter 1"
+        ],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 13286
+      },
+      "audioSeconds": 157.8,
+      "transcript": {
+        "chars": 3078,
+        "words": 524,
+        "estTokens": 770,
+        "fidelity": 0.704
+      },
+      "note": {
+        "chars": 5354,
+        "words": 850,
+        "estTokens": 1339
+      },
+      "noteAfterStopS": 130.3,
+      "firstTranscriptS": 2.7,
+      "recapFrames": [
+        1
+      ],
+      "launchState": "revisit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 4.1,
+        "recapFrame": 4.2,
+        "recording": 6.8,
+        "presummary:running": 7.6,
+        "firstTranscript": 9.5,
+        "presummary:ready": 17,
+        "audioDone": 164.6,
+        "stopClicked": 164.7,
+        "noteFinal": 295,
+        "reviewPhase": 295.3
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    }
+  ]
+}

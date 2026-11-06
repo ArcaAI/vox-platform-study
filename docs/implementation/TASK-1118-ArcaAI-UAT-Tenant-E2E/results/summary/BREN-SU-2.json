@@ -1,0 +1,60 @@
+{
+  "tag": "matrix",
+  "case": "SU-2",
+  "dept": "BREN",
+  "label": "new visit, 2 encounters (E1+E2)",
+  "agent": "uat-bren-summary-new-visit",
+  "status": 200,
+  "ms": 96077,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 1162,
+    "preSummaryWords": 268,
+    "messageStats": {
+      "chars": 7122,
+      "words": 1175,
+      "estTokens": 1781
+    },
+    "variableChars": 2775
+  },
+  "runId": "ec6950f7-ff4a-8dab-b516-6485c8884004",
+  "sse": {
+    "status": 200,
+    "events": 91,
+    "ttfbMs": 121,
+    "firstTokenMs": 15444,
+    "terminal": "run.completed",
+    "terminalAtMs": 95811,
+    "deltas": 87
+  },
+  "output": "**Consultation Note**\n\n**Patient Demographics**\n*   **Name:** Mrs. Remya Chandran\n*   **Age:** 46\n*   **Sex:** Female\n*   **Date of Admission (DOA):** Not specified\n*   **Date of Surgery (DOS):** Not applicable\n\n**Risk Factors & Exposures**\n*   **BMI:** 27.9 kg/m²\n*   **Tobacco/Alcohol Use:** Not mentioned in the transcript.\n*   **Diet/Physical Activity:** Not mentioned in the transcript.\n*   **Endocrine Disruptors:** Not mentioned in the transcript.\n\n**Personal & Reproductive History**\n*   **Menstrual History:** Menarche at age 13 years. Cycle is regular, twenty-eight to thirty days. Last period was October 14th (flow normal, no pain).\n*   **Obstetric History:** Two normal deliveries; last delivery when patient was thirty. No abortions.\n*   **Lactation History:** Fed both children for one year each.\n*   **Endocrine Symptoms:** Patient reported gaining two kilos when thyroid was low, but is currently stable. Denies bone pain, kidney stones, fractures, or forgetfulness.\n\n**Family History**\n*   **Breast/Thyroid/Endocrine Malignancies:** Maternal aunt had breast cancer at age 55 years. Mother has a goitre and takes thyroid tablet. No known thyroid cancer in the family.\n\n**Presenting Complaints**\n*   Patient presented for evaluation of a neck swelling noticed about three months ago, around the end of August. The swelling is described as increasing slowly. Denies pain, difficulty swallowing, noisy breathing, voice changes, palpitations, tremors, sweating, or weight loss. Reports only usual tiredness.\n\n**History of Present Illness**\n*   The patient reported noticing a swelling in the right side of her neck about three months prior, around the end of August, while tying her hair. It has been increasing slowly since then and is more visible when tilting her head back. The swelling moves up with swallowing. No associated symptoms like pain or difficulty breathing were noted.\n\n**Past Medical & Surgical History**\n*   **Prior Diagnoses:** Hashimoto's thyroiditis (since December last year). Left breast fibroadenoma (recorded 2026-05-14).\n*   **Surgeries/Procedures:** None mentioned other than prior biopsy of the left breast lump which was benign.\n\n**Treatment History**\n*   **Thyroid Treatment:** Started levothyroxine at age 38 with Dr. Hari, increased to seventy-five micrograms in August. Patient adheres to taking it early morning on an empty stomach with water, thirty minutes before tea.\n*   **Other Treatments:** Took paracetamol sometimes for breast pain before periods.\n\n**Medications & Allergies**\n*   **Current Medications:** Levothyroxine 75 mcg (taken daily). Paracetamol occasionally for breast pain before periods.\n*   **Allergies:** No known allergies documented.\n\n**Physical Examination**\n*   **General Exam:** Vitals: BP 124/78 mmHg, HR 76 bpm, RR 16/min, Temp 36.7 °C, SpO2 99%. Weight 68 kg, Height 156 cm, BMI 27.9.\n*   **Neck Exam:** A fullness was noted on the right side of the front of the neck. The nodule measured approximately two point five by two centimetres; it was firm, smooth surface, and mobile, non-tender. No scar, dilated veins, or redness were present. The left lobe was not enlarged, and no nodule was felt there. The isthmus was normal. Trachea was central. Pemberton's sign was negative (no facial flushing or distress). Lymph nodes at levels two, three, and four on both sides in the supraclavicular fossa were not palpable. Voice was normal with no stridor. Tremor in outstretched hands was absent.\n*   **Breast Exam:** Right breast was normal. Left breast lump at two o'clock measured one centimetre; it was firm, smooth, mobile, and consistent with findings from Dr. Jacob. No skin tethering, nipple discharge, or axillary lymph nodes were noted on both sides.\n\n**Investigations**\n*   **Thyroid Function Labs (October 28):** TSH: 3.8 mIU/L (ref 0.4-4.5); Free T4: 1.1 ng/dL (ref 0.8-1.8). Thyroid function was reported as normal on seventy-five micrograms of levothyroxine. Anti-TPO antibody: 412 IU/mL [H].\n*   **Calcium Labs (October 28):** Serum calcium: 9.3 mg/dL (ref 8.6-10.2). Vitamin D: 25-OH Vitamin D was 21 ng/mL [L]. Haemoglobin: 12.8 g/dL.\n*   **Imaging:** USG neck on October 20 showed the right lobe nodule as 2.4 x 1.9 x 1.7 cm, solid hypoechoic, no microcalcification, and TI-RADS 4. Left lobe was normal in size with heterogeneous texture consistent with Hashimoto's thyroiditis.\n*   **Biopsy/Pathology:** Left breast lump biopsy result from prior visit (recorded 2026-05-14) was benign fibroadenoma.\n\n**Diagnosis**\n*   **Confirmed Diagnoses:**\n    *   Hashimoto's thyroiditis (ICD-10 code not specified, but documented).\n    *   Left breast fibroadenoma (ICD-10 code not specified, but documented).\n*   **Provisional Diagnosis:** Solitary nodule in the right lobe of the thyroid, TI-RADS four, in a background of Hashimoto's thyroiditis. Possible types included benign nodule (colloid or adenomatous), follicular neoplasm, and less likely papillary carcinoma due to lack of calcification and nodes.\n\n**Plan of Care**\n*   The plan was to proceed with Fine Needle Aspiration Cytology (FNAC) for the right lobe nodule. No radioiodine scan was ordered as thyroid function is normal. The left breast fibroadenoma remains stable. Further management depends on the FNAC result.",
+  "outputStats": {
+    "chars": 5260,
+    "words": 770,
+    "estTokens": 1315
+  },
+  "score": {
+    "recall": 1,
+    "factsSupplied": 6,
+    "factsHit": 6,
+    "missed": [],
+    "trapHits": [
+      "Radioiodine scan ordered - explicitly not ordered because thyroid function is normal"
+    ],
+    "unsupportedNumbers": [
+      "46",
+      "13",
+      "38",
+      "75",
+      "12.8"
+    ],
+    "unsupportedNumberCount": 5,
+    "headingsExpected": 14,
+    "headingsFound": 13,
+    "headingsMissing": [
+      "Patient Education & Consent"
+    ],
+    "nonAscii": false
+  }
+}

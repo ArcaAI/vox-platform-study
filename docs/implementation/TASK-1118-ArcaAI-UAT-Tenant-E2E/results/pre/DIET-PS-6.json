@@ -1,0 +1,51 @@
+{
+  "tag": "matrix",
+  "case": "PS-6",
+  "dept": "DIET",
+  "label": "0 notes",
+  "agent": "uat-diet-pre-summary",
+  "status": 200,
+  "ms": 33073,
+  "concurrency": 4,
+  "input": {
+    "notes": 0,
+    "notesWords": 0,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 1155
+  },
+  "runId": "832cbb5e-9095-8459-9a6e-310649b27122",
+  "sse": {
+    "status": 200,
+    "events": 35,
+    "ttfbMs": 95,
+    "firstTokenMs": 994,
+    "terminal": "run.completed",
+    "terminalAtMs": 32701,
+    "deltas": 31
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented (context_formatted_previous_visits)\n\nConfirmed & Provisional Diagnoses:\n*   Type 2 diabetes mellitus (context_formatted_test_results)\n\nFamily History:\nNot discussed (context_formatted_previous_visits)\n\nInvestigations (Latest Dept Note):\n*   HbA1c: 8.9 % [H] (recorded 2026-10-24)\n*   Fasting plasma glucose: 168 mg/dL [H] (recorded 2026-10-24)\n*   Post-prandial plasma glucose: 246 mg/dL [H] (recorded 2026-10-24)\n*   LDL cholesterol: 128 mg/dL [H] (recorded 2026-10-24)\n*   HDL cholesterol: 42 mg/dL [L] (recorded 2026-10-24)\n*   Triglycerides: 198 mg/dL [H] (recorded 2026-10-24)\n*   ALT: 52 U/L [H] (recorded 2026-10-24)\n*   TSH: 3.2 mIU/L (recorded 2026-10-24)\n*   Vitamin B12: 310 pg/mL (recorded 2026-10-24)\n*   25-OH vitamin D: 24 ng/mL [L] (recorded 2026-10-24)\n*   Haemoglobin: 11.8 g/dL [L] (recorded 2026-10-24)\n*   Serum creatinine: 0.8 mg/dL (recorded 2026-10-24)\n\nDiagnostics & Trends:\n*   HbA1c trend shows a high value of 8.9 % compared to the reference range of <5.7 % (recorded 2026-10-24).\n*   Fasting plasma glucose is elevated at 168 mg/dL compared to the reference range of 70-100 mg/dL (recorded 2026-10-24).\n*   Post-prandial plasma glucose is elevated at 246 mg/dL compared to the reference range of <140 mg/dL (recorded 2026-10-24).\n*   LDL cholesterol is high at 128 mg/dL compared to the reference range of <100 mg/dL (recorded 2026-10-24).\n*   HDL cholesterol is low at 42 mg/dL compared to the reference range of >50 mg/dL (recorded 2026-10-24).\n*   Triglycerides are high at 198 mg/dL compared to the reference range of <150 mg/dL (recorded 2026-10-24).\n*   ALT is elevated at 52 U/L compared to the reference range of 7-35 U/L (recorded 2026-10-24).\n*   Vitamin D level is low at 24 ng/mL compared to the reference range of 30-100 ng/mL (recorded 2026-10-24).\n*   Haemoglobin is low at 11.8 g/dL compared to the reference range of 12.0-15.0 g/dL (recorded 2026-10-24).\n\nPlan of Care (Latest Dept Note):\n*   Dietary consultation scheduled for new visit (context_visit_type)",
+  "outputStats": {
+    "chars": 2065,
+    "words": 299,
+    "estTokens": 517
+  },
+  "score": {
+    "recall": null,
+    "factsSupplied": 0,
+    "factsHit": 0,
+    "missed": [],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 6,
+    "headingsMissing": [
+      "Medications Prescribed (Latest Dept Note)"
+    ],
+    "nonAscii": false
+  }
+}

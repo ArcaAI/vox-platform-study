@@ -1,0 +1,91 @@
+Skip to consultation
+
+Suresh Kurup · Follow-up
+
+Orthopedics · Dr Orthopedics UAT · 2 Nov, 15:22
+
+10
+RETURN VISIT
+Recap · Encounter 1AI · from 9 lines + 10 results
+Reason
+In still a little painful.
+E1 00:17
+Any swelling in the evenings? very little
+E1 00:22
+Sometimes fever
+E1 00:24
+no redness
+E1 00:25
+No lock
+E1 00:26
+no
+S71
+Findings
+Pain is around 3.5 out of 10.
+E1 00:08
+75 weight
+S88
+Phosphorus 3.5 alkaline 5, 1
+S139
+5th phosphatase 98 on normal
+S143
+CRP is now 2.1 normal good
+S145
+Medicines
+Vitamin D
+E1 00:31
+Calcium
+E1 00:32
+Vitamin D I have taken six weeks 2 more left.
+E1 00:40
+Please do not Acercliffe anac, or any such pain killers with your sugar and pressure and tablets you get layer layer to use the gel and peracetamol I will not.
+S57
+Sent for
+start blood sugar to 1.5 or 30 or 20 after the new M.
+S110
+Since then
+—
+Still open
+Exercise daily morning and evening.
+S76
+taught twice in a week
+S80
+I did not do HbA1c yet after 3 months.
+S117
+Show encounter 1 transcript
+BEFORE THIS VISIT
+Last visit today
+Generate pre-summary
+
+No pre-summary yet. Press Generate pre-summary to create one.
+
+Show full pre-summary
+AUDIO CHECK
+Remembered for this workstation
+Microphone
+Desk mic
+Add a second microphone…
+Level
+Level unavailable
+Room
+Quiet room (recommended)
+Busy ward
+Phone or speaker
+Soft voice / far away
+
+Say a few words to check the level. Presets are set by your clinic.
+
+Language
+English
+Malayalam
+Malayalam + English
+Vietnamese
+Vietnamese + English
+Auto-detect
+
+Tell the patient you’re using AI scribing before you start.
+
+Start consultation
+Desk mic · Quiet room
+Connected
+Download All Chunks

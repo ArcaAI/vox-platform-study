@@ -1,0 +1,42 @@
+[
+  {
+    "key": "pre:neur",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 89,
+    "status": "APPROVED",
+    "latestVersion": 3
+  },
+  {
+    "key": "pre:heme",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 84,
+    "status": "APPROVED",
+    "latestVersion": 3
+  },
+  {
+    "key": "pre:bren",
+    "patch": 200,
+    "approve": 409,
+    "approveSec": 91.9,
+    "latestVersion": 3,
+    "findings": "PROMPT_INJECTION_ADVISORY: ; PROMPT_SCREENING_UNSAFE:3307f4572f24f220 ; PROMPT_INJECTION_ADVISORY: ; PROMPT_SCREENING_UNSAFE:3307f4572f24f220"
+  },
+  {
+    "key": "pre:neph",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 91.8,
+    "status": "APPROVED",
+    "latestVersion": 3
+  },
+  {
+    "key": "pre:sonc",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 29.2,
+    "status": "APPROVED",
+    "latestVersion": 3
+  }
+]

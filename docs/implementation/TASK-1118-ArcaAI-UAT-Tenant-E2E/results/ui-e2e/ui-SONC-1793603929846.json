@@ -1,0 +1,57 @@
+{
+  "runTag": "ui-SONC-1793603929846",
+  "dept": "SONC",
+  "ui": "http://localhost:5173",
+  "stubs": [
+    "EMR",
+    "audio helper (mmr_agent)"
+  ],
+  "maxSeconds": null,
+  "encounters": [
+    {
+      "label": "S1-E1",
+      "regNo": "UISONC3929987",
+      "eventId": "ui-SONC-1793603929846-S1-E1",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": true,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": false,
+        "jobRequestsBeforeClick": 0,
+        "notGeneratedMessage": true,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "preSummaryJobStatus": 201,
+        "preSummaryButtonWhileRunning": "Generating pre-summary…",
+        "preSummaryStillPreparing": false,
+        "preSummaryAfterClickS": 54.3,
+        "preSummaryContentOnScreen": true,
+        "upToDateMessage": true,
+        "recapLabelsAtLaunch": [],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true
+      },
+      "preSummaryPanel": {
+        "chars": 35,
+        "words": 7,
+        "estTokens": 9
+      },
+      "audioSeconds": 254.2,
+      "failure": "locator.waitFor: Timeout 480000ms exceeded.\nCall log:\n  - waiting for locator('.alaas-shell[data-phase=\"review\"]') to be visible\n",
+      "marks": {
+        "ready": 4.5,
+        "preSummaryClicked": 10.6,
+        "preSummaryOnScreen": 64.9,
+        "recording": 66,
+        "presummary:running": 67.4,
+        "firstTranscript": 71,
+        "presummary:ready": 77.7,
+        "audioDone": 342.4,
+        "stopClicked": 342.7
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    }
+  ]
+}

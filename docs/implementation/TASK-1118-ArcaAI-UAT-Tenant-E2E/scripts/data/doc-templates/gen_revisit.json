@@ -1,0 +1,72 @@
+{
+  "slug": "uat_gen_revisit",
+  "name": "General Medicine – Follow-up note",
+  "description": "Running-note shape for a General Medicine follow-up visit: the headings of the ALaaSDocs reference prompt, verbatim and in order. source: ALaaSDocs medicine_followup.md",
+  "shape": {
+    "schemaVersion": "1.0",
+    "title": "General Medicine Consultation Note — Follow-up Visit",
+    "globalInstruction": "Write the clinical note in English only, in the third person and past tense, using the section headings exactly as declared. Record only what the doctor or patient stated in the consultation; add no recommendations, interpretations, diagnoses, plans or findings of your own. Never invent identifiers (names, hospital or visit numbers, dates), signatures or signatories; record them only where stated. State medication names and doses precisely. Document a negative history only when it was explicitly stated. Leave a section empty (null) when nothing relevant was stated, and write no placeholder text. Do not carry over information from any other patient. Write as the treating physician would, in neutral, professional clinical language, with no AI opinions, commentary, reassurance, sycophantic or speculative statements. Introduce no facts, diagnoses, plans or interpretations that the clinician did not state or clearly imply. Omit a sub-item for which no information exists. Use context to improve coherence and continuity, not to restate history unless clinically relevant to this visit. Follow SAIL documentation guidelines: logical organisation, clinical relevance and clarity, omitting irrelevant detail.",
+    "sections": [
+      {
+        "key": "last_visit_complaints",
+        "title": "Last Visit Complaints",
+        "form": "BULLETS",
+        "instruction": "- List symptoms reviewed since the prior visit."
+      },
+      {
+        "key": "previous_diagnosis",
+        "title": "Previous Diagnosis",
+        "form": "BULLETS",
+        "instruction": "- Reiterate chronic or pre-existing diagnoses."
+      },
+      {
+        "key": "current_medications",
+        "title": "Current Medications",
+        "form": "BULLETS",
+        "instruction": "- Detail all medications, adherence, and any changes since last visit."
+      },
+      {
+        "key": "investigations_previous_vs_current",
+        "title": "Investigations (Previous vs Current)",
+        "form": "BULLETS",
+        "instruction": "- Compare prior and recent investigations; include trend descriptions for labs and vitals when discussed."
+      },
+      {
+        "key": "general_examination_and_vitals",
+        "title": "General Examination & Vitals",
+        "form": "PROSE",
+        "instruction": "- Report HR, BP, RR, temperature, weight, and systemic findings when stated.\n- Include home BP readings (if discussed) for hypertensive patients and home GRBS (if discussed) for diabetic patients."
+      },
+      {
+        "key": "current_diagnosis",
+        "title": "Current Diagnosis",
+        "form": "PROSE",
+        "instruction": "- State working or confirmed diagnosis with diagnostic code(s) if stated by the clinician."
+      },
+      {
+        "key": "treatment_plan",
+        "title": "Treatment Plan",
+        "form": "PROSE",
+        "instruction": "- Summarize any medication adjustments, new therapies, or procedures."
+      },
+      {
+        "key": "follow_up_plan",
+        "title": "Follow-up Plan",
+        "form": "PROSE",
+        "instruction": "- Specify next review interval and any referrals."
+      },
+      {
+        "key": "additional_data",
+        "title": "Additional Data",
+        "form": "BULLETS",
+        "instruction": "- For diabetic patients: date of last retinopathy screening/podiatry testing (if discussed).\n- Include previous vaccination dates (if discussed)."
+      },
+      {
+        "key": "doctors_instructions_and_orders",
+        "title": "Doctor’s Instructions & Orders",
+        "form": "BULLETS",
+        "instruction": "- Document prescriptions issued (medication names, dosages, routes, durations).\n- Record laboratory tests and imaging ordered, with brief rationale when stated.\n- Capture any additional advice or instructions provided by the doctor."
+      }
+    ]
+  }
+}

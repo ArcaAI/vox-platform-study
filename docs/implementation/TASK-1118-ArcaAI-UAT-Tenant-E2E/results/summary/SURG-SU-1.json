@@ -1,0 +1,59 @@
+{
+  "tag": "matrix2",
+  "case": "SU-1",
+  "dept": "SURG",
+  "label": "new visit, 1 encounter (E1)",
+  "agent": "uat-surg-summary-new-visit",
+  "status": 200,
+  "ms": 48252,
+  "concurrency": 3,
+  "input": {
+    "encounters": 1,
+    "transcriptWords": 658,
+    "preSummaryWords": 354,
+    "messageStats": {
+      "chars": 4000,
+      "words": 664,
+      "estTokens": 1000
+    },
+    "variableChars": 3691
+  },
+  "runId": "fc833e3c-03b4-8685-b098-d6c1659f9169",
+  "sse": {
+    "status": 200,
+    "events": 85,
+    "ttfbMs": 97,
+    "firstTokenMs": 2488,
+    "terminal": "run.completed",
+    "terminalAtMs": 47939,
+    "deltas": 81
+  },
+  "output": "**Surgery Consultation Note**\n\n**1. Patient Demographics**\n- Name: Not specified\n- Hospital/Visit Number: Not specified\n- Age: 46\n- Sex: Female\n- Date of Admission (DOA): Not specified\n- Date of Surgery (DOS, if applicable): Not specified\n\n**2. Risk Factors & Exposures**\n- BMI: 31.6\n- Radiation exposure: Chalk dust at work\n- Tobacco/Alcohol use: No\n- Diet: Vegetarian mostly, fish two times a week, rice, sheri, fried banana chips (stopped)\n- Physical activity: Walking, not regular (maybe two days a week)\n- Other relevant exposures: None mentioned besides occupational exposure to chalk dust.\n\n**3. Personal & Reproductive History**\n- Menstrual history: Not specified\n- Obstetric history (G-P-L-A, deliveries, last childbirth): Two previous lower segment caesarean sections in 2008 and 2012.\n- Lactation (if relevant): Not mentioned\n- Endocrine history (thyroid/parathyroid-related symptoms): Hypothyroid since 2024, taking thyroxine seventy-five mg in the morning on an empty stomach.\n\n**4. Family History**\n- Familial malignancies or benign pathologies: Two previous lower segment caesarean sections (mother's history).\n\n**5. Presenting Complaints**\n- Chief complaint(s) with onset, duration, and progression: Recurrent right upper abdominal pain for about two years, typically occurring 30-60 minutes after oily or heavy meals, radiating to the back and right shoulder blade. Pain lasts one hour, sometimes two or three hours, then slowly subsides. Patient reports six attacks in the past year, including a major episode on September 14th involving vomiting twice at night.\n\n**6. History of Present Illness**\n- Symptom evolution narrative: Initially described as gastric burning in the upper stomach with gas tablets. Pain has progressed to the right side under the ribs and sometimes the middle after oily food intake. Patient avoids oily foods like poori. No fever was reported during the September episode. Denies itching or weight loss; reports gaining approximately eighty kilos. Reports regular bowel habits, though occasional constipation when thyroid was not controlled. Appetite is fine.\n\n**7. Past Medical & Surgical History**\n- Prior diagnoses: Hypothyroidism since 2024.\n- Previous surgeries: Two lower segment caesarean sections in 2008 and 2012. No other surgery mentioned.\n- Other conditions: None reported besides thyroid issues.\n\n**8. Treatment History**\n- Neo/adjuvant therapies (chemo, hormonal, radiation): Not specified for current presentation.\n- Last therapy dates: Thyroxine seventy-five mg in the morning on an empty stomach; Drotaverine SOS when pain occurs. Pantoprazole stopped in March. Diclofenac stopped as per doctor's advice due to negative test results for black stools.\n\n**9. Medications & Allergies**\n- Current meds: Tab Thyroxine seventy-five mg in the morning on an empty stomach; Drotaverine 80 mg SOS when pain occurs.\n- Known drug allergies: Sulpha tablets cause a rash (recorded 2015).\n\n**10. Physical Examination**\n- General exam: BP 128/80 mmHg, HR 78 bpm, RR 16 /min, Temp 36.8 °C, SpO2 99 %. Pain reported as 0/10 for the last two weeks.\n- Local exam: Not specified in transcript.\n\n**11. Investigations**\n- Imaging with key findings + dates: USG Abdomen on 2026-10-28 showed multiple gallbladder calculi (largest 8 mm), wall 3 mm, no pericholecystic fluid, CBD 5 mm, grade 1 fatty liver, and pancreas normal.\n- Relevant labs: Total Bilirubin was 0.7 mg/dL (ref 0.3-1.2) on 2026-10-28; Direct Bilirubin was 0.2 mg/dL (ref 0.0-0.3) on 2026-10-28; SGPT (ALT) was 28 U/L (ref 7-35) on 2026-10-28; SGOT (AST) was 26 U/L (ref 8-35) on 2026-10-28; Alkaline Phosphatase was 92 U/L (ref 35-105) on 2026-10-28; Serum Lipase was 38 U/L (ref 13-60) on 2026-10-28; Hemoglobin was 12.4 g/dL (ref 12.0-15.5) on 2026-10-28; WBC Count was 7800 /uL (ref 4000-11000) on 2026-10-28; Platelet Count was 2.6 lakh/uL (ref 1.5-4.5) on 2026-10-28; TSH was 3.4 mIU/L (ref 0.4-4.2) on 2026-10-28; Fasting Plasma Glucose was 98 mg/dL (ref 70-100) on 2026-10-28; Serum Creatinine was 0.7 mg/dL (ref 0.5-1.1) on 2026-10-28.\n\n**12. Diagnosis**\n- Confirmed and provisional diagnosis(es): Symptomatic cholelithiasis with recurrent biliary colic, revised from chronic gastritis.\n\n**13. Plan of Care**\n- Surgical/procedural plan: Keyhole surgery (laparoscopic) planned after examination and review of scan reports and blood reports.\n- Medical plan: Low-fat diet and weight reduction initiated on 2026-11-02. Continue Tab Thyroxine. Continue Drotaverine SOS when pain occurs. Avoid NSAIDs.\n- Referrals: None mentioned.\n- Follow-up timing and purpose: Review in 8 weeks with a decision regarding the surgical date.\n\n**14. Patient Education & Consent**\n- Education topics covered: The reason for surgery (gallstones) was explained, and the need for operation due to increasing attacks was discussed.\n- Consent obtained: Husband agreed to the proposed surgery.",
+  "outputStats": {
+    "chars": 4874,
+    "words": 732,
+    "estTokens": 1219
+  },
+  "score": {
+    "recall": 0.714,
+    "factsSupplied": 7,
+    "factsHit": 5,
+    "missed": [
+      "Allergy: sulphonamide rash (2015)",
+      "Non smoker, no alcohol or tobacco; school teacher; BMI 31.6"
+    ],
+    "trapHits": [
+      "Five attacks this year (patient corrected to six)"
+    ],
+    "unsupportedNumbers": [
+      "46",
+      "14",
+      "12"
+    ],
+    "unsupportedNumberCount": 3,
+    "headingsExpected": 14,
+    "headingsFound": 14,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

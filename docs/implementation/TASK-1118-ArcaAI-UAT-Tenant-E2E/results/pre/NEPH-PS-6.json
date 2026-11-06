@@ -1,0 +1,52 @@
+{
+  "tag": "matrix",
+  "case": "PS-6",
+  "dept": "NEPH",
+  "label": "0 notes",
+  "agent": "uat-neph-pre-summary",
+  "status": 200,
+  "ms": 36441,
+  "concurrency": 4,
+  "input": {
+    "notes": 0,
+    "notesWords": 0,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 1618
+  },
+  "runId": "cd3857ea-9a3b-8935-a350-89c3968e278b",
+  "sse": {
+    "status": 200,
+    "events": 40,
+    "ttfbMs": 117,
+    "firstTokenMs": 1079,
+    "terminal": "run.completed",
+    "terminalAtMs": 36108,
+    "deltas": 36
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\n\nConfirmed & Provisional Diagnoses:\n* Chronic Kidney Disease (recorded 2026-10-28)\n* Hyperglycemia (recorded 2026-10-28)\n\nFamily History:\nNot discussed\n\nInvestigations (Latest Dept Note):\n* Serum creatinine: 3.4 mg/dL [H] (recorded 2026-10-28)\n* eGFR (CKD-EPI 2021): 20 mL/min/1.73m2 [L] (recorded 2026-10-28)\n* Blood urea: 98 mg/dL [H] (recorded 2026-10-28)\n* Serum sodium: 138 mmol/L (ref 135-145) (recorded 2026-10-28)\n* Serum potassium: 5.4 mmol/L [H] (ref 3.5-5.1) (recorded 2026-10-28)\n* Serum bicarbonate: 18 mmol/L [L] (ref 22-29) (recorded 2026-10-28)\n* Haemoglobin: 9.8 g/dL [L] (ref 13.0-17.0) (recorded 2026-10-28)\n* Ferritin: 180 ng/mL (ref 30-400) (recorded 2026-10-28)\n* Transferrin saturation: 17 % (ref 20-50) [L] (recorded 2026-10-28)\n* Serum calcium: 8.4 mg/dL [L] (ref 8.6-10.2) (recorded 2026-10-28)\n* Serum phosphate: 5.6 mg/dL [H] (ref 2.5-4.5) (recorded 2026-10-28)\n* Intact PTH: 212 pg/mL [H] (ref 15-65) (recorded 2026-10-28)\n* 25-OH vitamin D: 18 ng/mL [L] (ref 30-100) (recorded 2026-10-28)\n* Serum albumin: 3.4 g/dL [L] (ref 3.5-5.0) (recorded 2026-10-28)\n* HbA1c: 7.6 % [H] (ref <5.7) (recorded 2026-10-28)\n* Urine protein/creatinine ratio: 3.8 g/g [H] (recorded 2026-10-28)\n* Urine routine: Protein 3+, glucose trace, RBC 2-3/hpf, no casts [H] (recorded 2026-10-28)\n* USG KUB: Right kidney 9.1 cm, left 8.8 cm, echogenic, poor corticomedullary differentiation, no hydronephrosis or calculi [H] (recorded 2026-10-26)\n\nDiagnostics & Trends:\n* Trend in weight: Weight decreased from 75.5 kg on 23-Jun-2026 to 72 kg on 2026-11-02 (recorded 2026-11-02).\n* Trend in HbA1c: HbA1c is 7.6 % [H] (recorded 2026-10-28).\n\nPlan of Care (Latest Dept Note):\n* Initiate treatment for hyperkalemia and metabolic acidosis (recorded 2026-11-02).\n* Optimize glycemic control (recorded 2026-11-02).\n* Monitor renal function closely (recorded 2026-11-02).\n\nMedications Prescribed (Latest Dept Note):\n* Initiate treatment for hyperkalemia and metabolic acidosis (recorded 2026-11-02).\n* Optimize glycemic control (recorded 2026-11-02).",
+  "outputStats": {
+    "chars": 2104,
+    "words": 296,
+    "estTokens": 526
+  },
+  "score": {
+    "recall": null,
+    "factsSupplied": 0,
+    "factsHit": 0,
+    "missed": [],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "75.5",
+      "23"
+    ],
+    "unsupportedNumberCount": 2,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

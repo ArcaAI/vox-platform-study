@@ -1,0 +1,75 @@
+{
+  "runTag": "ui-RHEUM-1793598871907",
+  "dept": "RHEUM",
+  "ui": "http://localhost:5173",
+  "stubs": [
+    "EMR",
+    "audio helper (mmr_agent)"
+  ],
+  "maxSeconds": null,
+  "encounters": [
+    {
+      "label": "S1-E1",
+      "regNo": "UI98872060",
+      "eventId": "ui-RHEUM-1793598871907-S1-E1",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": false,
+        "preSummaryButtonText": "Generating pre-summary…",
+        "noNotesHintVisible": false,
+        "autoJobRunningOnLaunch": true,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "preSummaryJobStatus": 201,
+        "preSummaryButtonWhileRunning": "Generate pre-summary",
+        "preSummaryStillPreparing": false,
+        "preSummaryAfterClickS": 0.8,
+        "recapLabelsAtLaunch": [],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 11687
+      },
+      "preSummaryPanel": {
+        "chars": 35,
+        "words": 7,
+        "estTokens": 9
+      },
+      "audioSeconds": 220.8,
+      "transcript": {
+        "chars": 3689,
+        "words": 686,
+        "estTokens": 923,
+        "fidelity": 0.739
+      },
+      "note": {
+        "chars": 4459,
+        "words": 660,
+        "estTokens": 1115
+      },
+      "noteAfterStopS": 214.4,
+      "firstTranscriptS": 2.2,
+      "recapFrames": [],
+      "launchState": "new_visit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 3,
+        "autoJobFinished": 27.6,
+        "preSummaryClicked": 27.7,
+        "preSummaryOnScreen": 28.5,
+        "recording": 29.6,
+        "presummary:running": 30.3,
+        "firstTranscript": 31.8,
+        "presummary:ready": 42.5,
+        "audioDone": 250.4,
+        "stopClicked": 250.5,
+        "noteFinal": 464.9,
+        "reviewPhase": 465.2
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    }
+  ]
+}

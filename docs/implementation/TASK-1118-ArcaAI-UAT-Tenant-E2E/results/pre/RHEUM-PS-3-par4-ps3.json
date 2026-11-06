@@ -1,0 +1,58 @@
+{
+  "tag": "par4-ps3",
+  "case": "PS-3",
+  "dept": "RHEUM",
+  "label": "8 notes ≤12 months, mixed departments",
+  "agent": "uat-rheum-pre-summary",
+  "status": 200,
+  "ms": 58071,
+  "concurrency": 4,
+  "input": {
+    "notes": 8,
+    "notesWords": 1455,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 10804
+  },
+  "runId": "ce55e39b-cba1-8528-a446-dafa5961f488",
+  "sse": {
+    "status": 200,
+    "events": 51,
+    "ttfbMs": 171,
+    "firstTokenMs": 8016,
+    "terminal": "run.completed",
+    "terminalAtMs": 56992,
+    "deltas": 47
+  },
+  "output": "Allergies & Contraindications:\n- No known allergies documented (context_formatted_previous_visits)\n\nConfirmed & Provisional Diagnoses:\n- Psoriatic arthritis (diagnosis revised in Feb-2026, based on scalp and elbow plaque psoriasis confirmed by dermatology (Jan-2026), nail pitting, dactylitis right 2nd toe (Nov-2025), RF and anti-CCP negative, inflammatory pattern with DIP/PIP involvement. CASPAR criteria met) (recorded 2026-02-24)\n- Psoriatic arthritis (earlier labelled seronegative RA) (recorded 2026-10-06)\n\nFamily History:\n- No family history documented (context_formatted_previous_visits)\n\nInvestigations (Latest Dept Note):\n- ESR: 46 mm/hr [H] (recorded 2026-10-30)\n- CRP: 22 mg/L [H] (recorded 2026-10-30)\n- Hemoglobin: 11.4 g/dL [L] (recorded 2026-10-30)\n- WBC Count: 7600 /uL [N] (recorded 2026-10-30)\n- Platelet Count: 4.3 lakh/uL [H] (recorded 2026-10-30)\n- SGPT (ALT): 34 U/L [N] (recorded 2026-10-30)\n- SGOT (AST): 30 U/L [N] (recorded 2026-10-30)\n- Serum Creatinine: 0.7 mg/dL [N] (recorded 2026-10-30)\n- Uric Acid: 4.6 mg/dL [N] (recorded 2026-10-30)\n- HLA-B27: Positive (recorded 2026-10-12)\n- X-ray Pelvis AP (SI joints): Bilateral sacroiliitis, grade 2 right, grade 3 left (recorded 2026-10-16)\n\nDiagnostics & Trends:\n- ESR increased from 40 on 10-Apr-2026 to 46 mm/hr on 30-Oct-2026 (recorded 2026-10-30).\n- CRP increased from 16 mg/L on 10-Apr-2026 to 22 mg/L on 30-Oct-2026 (recorded 2026-10-30).\n- ALT was raised to 64 U/L on 12-Aug-2026 and 34 U/L on 30-Oct-2026 (recorded 2026-10-30).\n\nPlan of Care (Latest Dept Note):\n- Continue MTX 15 mg weekly with folic acid.\n- Consider increase to 20 mg or subcutaneous MTX at next visit if ALT allows.\n- Continue Etoricoxib 60 mg only when required, maximum 2 weeks at a time, take after food.\n- Topical treatment to continue under dermatology.\n- Physiotherapy: hand exercises and ankle strengthening; maintain weight.\n\nMedications Prescribed (Latest Dept Note):\n- Tab Methotrexate 15 mg weekly with folic acid (recorded 2026-11-02)\n- Tab Etoricoxib 60 mg OD prn (recorded 2026-11-02)\n\nPrior Encounters Summary:\n- On 2026-10-30, labs included CBC, LFT, creatinine, ESR and CRP drawn; no change in medicines were noted (recorded 2026-10-30).\n- On 2026-10-06, patient was on Tab Methotrexate 15 mg weekly. She reported persistent pain and swelling of the right wrist and right 2nd MCP, morning stiffness for 45 minutes, and new dull low back pain with early morning stiffness for about 3 months (recorded 2026-10-06).\n- On 2026-08-18, patient was on Tab Methotrexate 15 mg weekly, Tab Folic acid 5 mg weekly, and Tab Etoricoxib 60 mg OD prn. She reported a flare for 3 weeks with pain and swelling of both wrists and right 2nd MCP, morning stiffness of 60 minutes, and fatigue (recorded 2026-08-18).\n- On 2026-04-14, patient was on Tab Methotrexate 15 mg weekly, Hydroxychloroquine 200 mg BD, and Etoricoxib 60 mg OD prn. She reported moderate joint symptoms (pain in both wrists and PIPs of left hand, right 2nd MCP, intermittent swelling right ankle) and scalp/elbow plaques treated by topical therapy (recorded 2026-04-14).\n- On 2025-11-25, patient was on Tab Methotrexate 15 mg weekly, Folic acid 5 mg weekly, Hydroxychloroquine 200 mg BD. She reported painful swelling of the right 2nd toe for 3 weeks with diffuse sausage-like swelling, plus persisting wrist and MCP pain (recorded 2025-11-25).\n- On 2026-02-24, diagnosis was revised to Psoriatic Arthritis based on scalp and elbow plaque psoriasis confirmed by dermatology (Jan-2026), nail pitting, dactylitis right 2nd toe (Nov-2025), RF and anti-CCP negative, inflammatory pattern with DIP/PIP involvement (recorded 2026-02-24).\n- On 2026-01-13, patient was on Methotrexate. Examination noted well demarcated erythematous plaques with silvery scales on the scalp (extending beyond hairline), both elbows and the natal cleft, and nail pitting in 6 nails, onycholysis in 2 (recorded 2026-01-13).\n- On 2025-11-25, patient reported scalp scaling treated by skin department as dandruff/seborrhoeic dermatitis (recorded 2025-11-25).",
+  "outputStats": {
+    "chars": 4051,
+    "words": 607,
+    "estTokens": 1013
+  },
+  "score": {
+    "recall": 0.333,
+    "factsSupplied": 12,
+    "factsHit": 4,
+    "missed": [
+      "Methotrexate 15 mg once weekly (Saturday) with folic acid 5 mg weekly (Monday)",
+      "Sulfasalazine stopped on 2026-02-24 for generalised drug rash; recorded as intolerance",
+      "Hydroxychloroquine stopped in April 2026 (no benefit in PsA)",
+      "ALT rose to 64 in August 2026; MTX not increased to 20 mg; ALT normal (34) by October",
+      "Acute anterior uveitis left eye in June 2026, resolved after steroid drops in about 4 weeks",
+      "Etoricoxib 60 mg OD as needed; calcipotriol-betamethasone ointment and scalp lotion for psoriasis",
+      "RF and anti-CCP negative; HBsAg and anti-HCV negative",
+      "Biologic therapy discussed in April 2026; patient was to decide"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

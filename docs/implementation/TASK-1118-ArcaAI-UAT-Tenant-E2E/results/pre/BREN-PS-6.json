@@ -1,0 +1,49 @@
+{
+  "tag": "matrix",
+  "case": "PS-6",
+  "dept": "BREN",
+  "label": "0 notes",
+  "agent": "uat-bren-pre-summary",
+  "status": 200,
+  "ms": 29474,
+  "concurrency": 4,
+  "input": {
+    "notes": 0,
+    "notesWords": 0,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 969
+  },
+  "runId": "c38bd54a-540c-8b30-82fa-080736b49903",
+  "sse": {
+    "status": 200,
+    "events": 26,
+    "ttfbMs": 97,
+    "firstTokenMs": 2113,
+    "terminal": "run.completed",
+    "terminalAtMs": 29167,
+    "deltas": 22
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\n\nConfirmed & Provisional Diagnoses:\n* Euthyroid clinically (recorded 2026-11-02)\n\nFamily History:\nNot discussed\n\nInvestigations (Latest Dept Note):\n* TSH: 3.8 mIU/L (ref 0.4-4.5) (recorded 2026-10-28)\n* Free T4: 1.1 ng/dL (ref 0.8-1.8) (recorded 2026-10-28)\n* Anti-TPO antibody: 412 IU/mL [H] (recorded 2026-10-28)\n* Serum calcium: 9.3 mg/dL (ref 8.6-10.2) (recorded 2026-10-28)\n* 25-OH Vitamin D: 21 ng/mL [L] (recorded 2026-10-28)\n* Haemoglobin: 12.8 g/dL (ref 12.0-15.0) (recorded 2026-10-28)\n* USG neck - right lobe nodule: 2.4 x 1.9 x 1.7 cm solid hypoechoic, no microcalcification, TI-RADS 4; no suspicious nodes [H] (recorded 2026-10-20)\n* USG breast - left 2 o'clock mass: 1.1 x 0.8 cm, BI-RADS 2, stable (recorded 2026-07-14)\n\nDiagnostics & Trends:\n* Anti-TPO antibody level is elevated at 412 IU/mL [H] (recorded 2026-10-28)\n* 25-OH Vitamin D level is low at 21 ng/mL [L] (recorded 2026-10-28)\n\nPlan of Care (Latest Dept Note):\n* Continue current management for thyroid condition (recorded 2026-11-02)\n\nMedications Prescribed (Latest Dept Note):\nNo medications prescribed in the latest department note",
+  "outputStats": {
+    "chars": 1172,
+    "words": 173,
+    "estTokens": 293
+  },
+  "score": {
+    "recall": 1,
+    "factsSupplied": 2,
+    "factsHit": 2,
+    "missed": [],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

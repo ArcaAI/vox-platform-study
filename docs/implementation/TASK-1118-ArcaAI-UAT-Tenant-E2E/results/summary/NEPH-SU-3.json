@@ -1,0 +1,61 @@
+{
+  "tag": "matrix",
+  "case": "SU-3",
+  "dept": "NEPH",
+  "label": "new visit, 3 encounters (full)",
+  "agent": "uat-neph-summary-new-visit",
+  "status": 200,
+  "ms": 103049,
+  "concurrency": 4,
+  "input": {
+    "encounters": 3,
+    "transcriptWords": 1602,
+    "preSummaryWords": 466,
+    "messageStats": {
+      "chars": 9839,
+      "words": 1622,
+      "estTokens": 2460
+    },
+    "variableChars": 4825
+  },
+  "runId": "f66e6e87-e32c-8426-9e8b-110574265689",
+  "sse": {
+    "status": 200,
+    "events": 79,
+    "ttfbMs": 112,
+    "firstTokenMs": 21035,
+    "terminal": "run.completed",
+    "terminalAtMs": 102685,
+    "deltas": 74
+  },
+  "output": "**Diagnosis**\n- Diabetic kidney disease (recorded 2026-10-30)\n- CKD G4 A3, progressive decline (recorded 2026-10-30)\n- Hypertensive nephrosclerosis with diabetic component (recorded 2026-10-30)\n\n**History**\n- Chief complaints included fatigue and leg swelling for approximately three months, worsening over the last month. Swelling progressed from ankles to the knees by evening.\n- Patient reported mild breathlessness when climbing one floor of stairs with only one pillow used. No chest pain or palpitations were noted.\n- Appetite was poor for around six weeks, with mild morning nausea and bland food taste. Weight loss of two kilograms occurred, though swelling concealed it.\n- Hypertension has been present since 2010 (16 years duration). Diabetes has been present since 2012 (14 years duration).\n- Family history includes a father who had diabetes and died of heart attack at sixty-eight; the mother has hypertension. The brother has diabetes. No family members are on dialysis.\n- Patient reported smoking ten cigarettes a day for about ten years, stopping in 2015. Alcohol use was not present for two years.\n- Diet included less salt but consumed pickle occasionally. Water intake was approximately two to two and a half litres per day.\n\n**Examination**\n- Vital signs recorded: BP 152/90 mmHg, HR 78 bpm, RR 18/min, Temp 36.8 °C, SpO2 96%.\n- Physical examination revealed bilateral pedal oedema, which increased in severity from morning to evening, causing chappals not to fit by the evening.\n- Mild pallor was noted on eye examination. No puffiness of the face was observed.\n- Chest examination showed no crepitations. Heart sounds were normal (one and two).\n- Abdomen was soft with no tenderness, no liver or spleen enlargement, and no fluid or bruit over the renal area.\n- Legs exhibited grade two pitting oedema up to the knees on both sides. No asterixis was present when stretching hands.\n\n**Investigations**\n- Serum creatinine: 3.4 mg/dL (recorded 2026-10-28). Previous value was 2.1 mg/dL in November.\n- eGFR (CKD-EPI 2021): 20 mL/min/1.73m² (recorded 2026-10-28), which is a decline from 36 mL/min/1.73m² in September.\n- Blood urea: 98 mg/dL (ref 15-40).\n- Serum sodium: 138 mmol/L (ref 135-145).\n- Serum potassium: 5.4 mmol/L (ref 3.5-5.1) [High].\n- Serum bicarbonate: 18 mmol/L (ref 22-29) [Low].\n- Haemoglobin: 9.8 g/dL (ref 13.0-17.0) [Low], indicating mild anaemia of kidney disease.\n- Ferritin: 180 ng/mL (ref 30-400).\n- Transferrin saturation: 17 % (ref 20-50) [Low].\n- Serum calcium: 8.4 mg/dL (ref 8.6-10.2) [Low].\n- Serum phosphate: 5.6 mg/dL (ref 2.5-4.5) [High].\n- Intact PTH: 212 pg/mL [High].\n- 25-OH vitamin D: 18 ng/mL [Low].\n- Serum albumin: 3.4 g/dL [Low].\n- HbA1c: 7.6 % [High].\n- Urine protein/creatinine ratio: 3.8 g/g (recorded 2026-10-28), which is a significant increase from 3.0 g/g in September, indicating heavy proteinuria.\n- Urine routine showed Protein 3+, glucose trace, RBC 2-3/hpf, and no casts on 2026-10-28.\n- USG KUB (recorded 2026-10-26): Right kidney 9.1 cm, left kidney 8.8 cm, both echogenic with poor corticomedullary differentiation; no hydronephrosis or calculi noted.\n\n**Medicine**\n- Amlodipine 10 mg oral once daily (recorded 2026-10-30).\n- Furosemide 40 mg oral twice daily (morning and 2 pm) (recorded 2026-10-30).\n- Sodium bicarbonate 500 mg oral three times daily (recorded 2026-10-30).\n- Linagliptin 5 mg oral once daily (recorded 2026-10-30).\n- Atorvastatin 20 mg oral at night (recorded 2026-10-30).\n- Telmisartan was stopped in June due to high potassium.\n\n**Remarks**\n- The patient has chronic kidney disease G4 A3 secondary to diabetic kidney disease and hypertensive nephrosclerosis.\n- Findings included anaemia of kidney disease, bone and mineral problems (mild high potassium, mild acidosis), and heavy proteinuria.\n- The damage is considered irreversible, but treatment aims to slow progression and manage complications.\n\n**Vaccination**\n- No specific vaccination status for Hep B/Influenza/Pneumococcal was discussed in the provided context.\n\n**Plan of Care**\n- Renal replacement planning was initiated, with options including haemodialysis, home-based peritoneal dialysis, and transplant discussion offered to the patient.\n- Vascular surgery referral was planned for AV fistula creation, preceded by vein mapping of the left arm; the patient was advised to use only the right hand for blood access.\n- Medications were adjusted: Furosemide dose increased from 40 mg twice daily to 80 mg in the morning and 40 mg at 2 pm for two weeks, followed by review. Metoprolol succinate 25 mg oral once daily in the morning was added as ongoing therapy.\n- New medications started: Sevelamer carbonate 800 mg orally three times daily with meals (ongoing), Cholecalciferol 60,000 international units orally once weekly for eight weeks, and Ferrous ascorbate 100 mg elemental iron orally once daily after lunch for four weeks.\n- Advice provided included fluid restriction of one and a half litres per day, salt restriction to two grams per day, low potassium diet (avoiding banana, tender coconut water, tapioca, or jackfruit), protein intake around zero point seven gram per kilo, and avoidance of all NSAIDs. A dietitian referral was made.\n- Investigations planned: Repeat KFT, electrolytes, and CBC in two weeks (November 16th). Vein mapping of the left arm was scheduled. Review in six weeks with KFT, CBC, phosphate, PTH, and urine PCR one week prior to review.",
+  "outputStats": {
+    "chars": 5428,
+    "words": 850,
+    "estTokens": 1357
+  },
+  "score": {
+    "recall": 0.625,
+    "factsSupplied": 8,
+    "factsHit": 5,
+    "missed": [
+      "Fatigue, evening pedal oedema progressing over about 3 months (worse in the last month), poor appetite for 6 weeks, mild morning nausea, nocturia 2-3 times, frothy urine",
+      "Examination: BP 152/90, pulse 78, SpO2 96%, weight 72 kg, mild pallor, bilateral pitting oedema grade 2 up to knees, chest clear, no murmur/rub, abdomen soft, no asterixis, JVP not raised",
+      "Fluid 1.5 L/day, salt 2 g, low-potassium diet, protein about 0.7 g/kg, avoid NSAIDs, dietitian referral"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "16",
+      "14",
+      "80",
+      "800",
+      "60",
+      "000"
+    ],
+    "unsupportedNumberCount": 6,
+    "headingsExpected": 8,
+    "headingsFound": 8,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

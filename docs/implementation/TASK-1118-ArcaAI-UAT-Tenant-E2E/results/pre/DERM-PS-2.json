@@ -1,0 +1,52 @@
+{
+  "tag": "matrix",
+  "case": "PS-2",
+  "dept": "DERM",
+  "label": "3 notes, same department",
+  "agent": "uat-derm-pre-summary",
+  "status": 200,
+  "ms": 50077,
+  "concurrency": 4,
+  "input": {
+    "notes": 3,
+    "notesWords": 427,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 3730
+  },
+  "runId": "d718d0bb-776c-8566-9203-d248e073c834",
+  "sse": {
+    "status": 200,
+    "events": 30,
+    "ttfbMs": 105,
+    "firstTokenMs": 8407,
+    "terminal": "run.completed",
+    "terminalAtMs": 49745,
+    "deltas": 26
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\n\nConfirmed & Provisional Diagnoses:\n* Chronic spontaneous urticaria (recorded 2026-10-08)\n* Thyroid autoimmunity (recorded 2026-10-08)\n\nFamily History:\n* Small patch of hair loss mentioned during a visit, advised to review with the hair clinic through Medicine referral (recorded 2026-10-08)\n\nInvestigations (Latest Dept Note):\n* TSH: 3.6 mIU/L (ref 0.4-4.5) on 2026-10-28 (recorded 2026-10-28)\n* Free T4: 1.2 ng/dL (ref 0.8-1.8) on 2026-10-28 (recorded 2026-10-28)\n* Anti-TPO antibody: 380 IU/mL (ref <35) [H] on 2026-10-28 (recorded 2026-10-28)\n* Haemoglobin: 12.4 g/dL (ref 12.0-15.0) on 2026-10-28 (recorded 2026-10-28)\n* Ferritin: 28 ng/mL (ref 15-150) on 2026-10-28 (recorded 2026-10-28)\n* 25-OH Vitamin D: 17 ng/mL [L] on 2026-10-28 (recorded 2026-10-28)\n* Total IgE: 210 IU/mL [H] on 2026-10-28 (recorded 2026-10-28)\n* ANA (IFA): Negative (ref Negative) on 2026-10-28 (recorded 2026-10-28)\n* Fasting blood glucose: 92 mg/dL (ref 70-100) on 2026-10-28 (recorded 2026-10-28)\n\nDiagnostics & Trends:\n* Urticaria activity score over 7 days (UAS7) was 4 on 2026-10-08, earlier it was 22 (recorded 2026-06-18).\n* Wheals are now only about once a week and mild, lasting 1 to 2 hours, with no angioedema in the last 4 months on 2026-10-08.\n\nPlan of Care (Latest Dept Note):\n* Step down levocetirizine to 5 mg once daily at night for 3 months and revert to 10 mg if symptoms flare (recorded 2026-10-08)\n* Continue the symptom diary (recorded 2026-10-08)\n* Avoid NSAIDs and aspirin (recorded 2026-10-08)\n\nMedications Prescribed (Latest Dept Note):\n* Tab levocetirizine 5 mg at night for 3 months, with a plan to revert to 10 mg if symptoms flare (recorded 2026-10-08)",
+  "outputStats": {
+    "chars": 1725,
+    "words": 265,
+    "estTokens": 432
+  },
+  "score": {
+    "recall": 0.5,
+    "factsSupplied": 4,
+    "factsHit": 2,
+    "missed": [
+      "Montelukast 10 mg added 2026-06-18 and STOPPED 2026-08-13 for insomnia, irritability and low mood",
+      "No angioedema in the last 4 months; dermographism faintly positive 2026-10-08"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

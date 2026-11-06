@@ -1,0 +1,75 @@
+{
+  "runTag": "ui-DIET-1793598333258",
+  "dept": "DIET",
+  "ui": "http://localhost:5173",
+  "stubs": [
+    "EMR",
+    "audio helper (mmr_agent)"
+  ],
+  "maxSeconds": null,
+  "encounters": [
+    {
+      "label": "S1-E1",
+      "regNo": "UI98333526",
+      "eventId": "ui-DIET-1793598333258-S1-E1",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": false,
+        "preSummaryButtonText": "Generating pre-summary…",
+        "noNotesHintVisible": false,
+        "autoJobRunningOnLaunch": true,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "preSummaryJobStatus": 201,
+        "preSummaryButtonWhileRunning": "Generate pre-summary",
+        "preSummaryStillPreparing": false,
+        "preSummaryAfterClickS": 0.9,
+        "recapLabelsAtLaunch": [],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 12962
+      },
+      "preSummaryPanel": {
+        "chars": 35,
+        "words": 7,
+        "estTokens": 9
+      },
+      "audioSeconds": 242.8,
+      "transcript": {
+        "chars": 5300,
+        "words": 960,
+        "estTokens": 1325,
+        "fidelity": 0.77
+      },
+      "note": {
+        "chars": 7721,
+        "words": 1192,
+        "estTokens": 1931
+      },
+      "noteAfterStopS": 218.8,
+      "firstTranscriptS": 1.3,
+      "recapFrames": [],
+      "launchState": "new_visit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 3.6,
+        "autoJobFinished": 35.3,
+        "preSummaryClicked": 35.4,
+        "preSummaryOnScreen": 36.3,
+        "recording": 37.3,
+        "presummary:running": 38.1,
+        "firstTranscript": 38.6,
+        "presummary:ready": 55.2,
+        "audioDone": 280.1,
+        "stopClicked": 280.2,
+        "noteFinal": 499,
+        "reviewPhase": 499.4
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    }
+  ]
+}

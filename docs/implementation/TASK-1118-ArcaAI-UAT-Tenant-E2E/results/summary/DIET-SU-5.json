@@ -1,0 +1,67 @@
+{
+  "tag": "edge-all",
+  "case": "SU-5",
+  "dept": "DIET",
+  "label": "EDGE-long: 5 encounters ≈1.5k words each",
+  "agent": "uat-diet-summary-new-visit",
+  "status": 200,
+  "ms": 64693,
+  "concurrency": 4,
+  "input": {
+    "encounters": 5,
+    "transcriptWords": 7481,
+    "preSummaryWords": 0,
+    "messageStats": {
+      "chars": 45866,
+      "words": 7515,
+      "estTokens": 11467
+    },
+    "variableChars": 2385
+  },
+  "runId": "c448057a-4a6b-81ce-a58d-7f6dd6682034",
+  "sse": {
+    "status": 200,
+    "events": 56,
+    "ttfbMs": 313,
+    "firstTokenMs": 11738,
+    "terminal": "run.completed",
+    "terminalAtMs": 63550,
+    "deltas": 52
+  },
+  "output": "**Patient History**\n- Referral source: Dr. Mathew Joseph\n- Presenting complaints: Tiredness (since July), leg swelling (both legs up to ankle/above), breathlessness (difficulty climbing floors, waking up gasping at night), dizziness (new for three weeks when standing), appetite decrease (eating half), nausea in the morning, vomiting bile type once a month, metallic taste, constipation (once every two or three days), burning sensation at the end of urination, right great toe pain (red, swollen, tender like gout), and mild skin itching at night on back and legs.\n- Diagnosis (primary and comorbid): Chronic Kidney Disease Stage G4 A3 due to diabetic kidney disease with a cardiorenal component; Heart Failure with preserved ejection fraction with mild congestion; Orthostatic hypotension (likely multifactorial, autonomic neuropathy); Paroxysmal Atrial Fibrillation on apixaban; Mild hyperkalaemia, metabolic acidosis, mild hyponatraemia; Iron deficiency anaemia secondary to gastric erosions; Acute gout of the right first metatarsophalangeal joint; Recurrent urinary tract infection.\n- Relevant medical history: History of heart attack in 2022 (LAD stent); Atrial fibrillation since June 2024; Hypothyroidism since 2012; Osteoporosis since last year; Hysterectomy in 2008 for fibroid. Previous episodes of urine infection treated with nitrofurantoin, fosfomycin, and now cefixime.\n- Medication & supplement history: Apixaban (2.5 mg orally twice daily), Carvedilol (3.125 mg orally twice daily), Atorvastatin (40 mg at night), Insulin glargine (12 units subcutaneously at 10 p.m.), Linagliptin (5 mg once daily in the morning), Levothyroxine (75 mcg on an empty stomach before tea), Allopurinol (100 mg after dinner), Pantoprazole (40 mg before breakfast), Sodium bicarbonate (500 mg twice daily). Vitamin D (60,000 units once a month).\n- Physical activity/exercise pattern: Previously managed the whole house and cooked; currently limited to sitting after ten minutes due to tiredness. Uses a stick for outside mobility due to knee issues.\n\n**Anthropometric Measurements**\n- Height: 152 cm\n- Weight: 58 kg\n- BMI: 25.1 (Overweight)\n- Body composition analysis: Mild pitting oedema, grade one, up to the lower third of the shin on both sides noted during examination.\n\n**Diet History**\n- Usual eating pattern: Non-vegetarian; fish daily, chicken once a week, eggs three times a week, milk in tea (two cups). Breakfast: puttu or idli. Lunch: rice (one cup). Dinner: chappathi (two) or kanji. Vegetables included thoran and avial.\n- Allergies/intolerances: Sulfa tablets caused a rash many years ago.\n- Dietary habit and constraints: Patient was advised to stop tender coconut water, reduce banana, and cook with less salt due to concerns about potassium intake related to kidney function.\n\n**Nutrition Screening**\n- MST score and screening outcome: Not discussed in the provided transcript.\n\n**Nutritional Status**\n- Current nutritional state and contributing factors: Patient is described as thin but alert and oriented. Iron stores are partially replete (Ferritin 96, TSAT 19%), indicating improvement after iron injections. Appetite is very low (eating half).\n\n**Nutrition Diagnosis**\n- PES statement (if available): Not explicitly stated in the transcript.\n\n**Plan of Care**\n- Dietary modifications: Stop tender coconut water and reduce banana intake due to high potassium content. Limit high-potassium foods including banana, coconut water, tapioca, jackfruit, potato, and tomato. Protein target is approximately 0.8 grams per kilo (around 46 grams daily). Salt intake limited to two grams. Fluid intake advised to be around one and a half litres, including tea and rice kanji.\n- Calorie/macronutrient targets: Not explicitly provided in detail beyond protein and salt recommendations.\n- Supplement recommendations (with full details): Vitamin D (60,000 units once a month). Iron sucrose (200 mg two doses) considered after the infection settles to bring ferritin above 100 and TSAT above 20%. Calcium tablet can be restarted at 500 mg daily with food if constipation is managed. Lactulose (10 ml at bedtime for two weeks, then as needed).\n- Counseling and follow-up plan: Patient advised to walk inside the house slowly with a stick and not climb stairs alone. Daily monitoring of weights and home readings (sitting BP log) is required. Follow-up labs scheduled for November 12th (KFT with electrolytes, CBC, magnesium, Vitamin D, hepatitis B surface antibody). Referrals made to Dietitian, kidney-care nurse educator, gynaecology (for vaginal oestrogen cream), orthopaedics (for osteoporosis plan and knee), and physiotherapy (for balance training).\n\n---\n**Summary of Key Clinical Findings for Review:**\nThe patient is a 66-year-old female with multiple comorbidities including Stage G4 A3 Chronic Kidney Disease secondary to diabetic kidney disease, Heart Failure with preserved ejection fraction, orthostatic hypotension, Atrial Fibrillation on apixaban, and iron deficiency anaemia. Current management involves complex medication adjustments due to the interplay between fluid status (edema/congestion), blood pressure control, and electrolyte imbalances (hyperkalaemia, low sodium). The plan focuses on conservative management, including holding telmisartan temporarily pending potassium and standing pressure stabilization, adjusting furosemide dosing based on sitting BP, initiating targeted treatments for acute gout and urinary tract infection, and addressing nutritional deficiencies.",
+  "outputStats": {
+    "chars": 5504,
+    "words": 791,
+    "estTokens": 1376
+  },
+  "score": {
+    "recall": 0.25,
+    "factsSupplied": 4,
+    "factsHit": 1,
+    "missed": [
+      "Orthostatic dizziness for 3 weeks with a near-fall in the bathroom, no loss of consciousness",
+      "Allergy: sulfonamide (Septran) rash; no penicillin or contrast reaction",
+      "BP 118/64 sitting, 104/60 at 1 min, 96/56 at 3 min standing with dizziness; pulse 88 irregularly irregular; SpO2 94%; temp 37.1; weight 58 kg"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "2.5",
+      "3.125",
+      "40",
+      "75",
+      "100",
+      "500",
+      "000",
+      "19",
+      "0.8",
+      "46",
+      "200",
+      "66"
+    ],
+    "unsupportedNumberCount": 12,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

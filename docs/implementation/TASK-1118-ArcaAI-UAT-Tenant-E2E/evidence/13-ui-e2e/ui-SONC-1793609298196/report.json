@@ -1,0 +1,75 @@
+{
+  "runTag": "ui-SONC-1793609298196",
+  "dept": "SONC",
+  "ui": "http://localhost:5173",
+  "stubs": [
+    "EMR",
+    "audio helper (mmr_agent)"
+  ],
+  "maxSeconds": null,
+  "encounters": [
+    {
+      "label": "S1-E1",
+      "regNo": "UISONC9298370",
+      "eventId": "ui-SONC-1793609298196-S1-E1",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": true,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": false,
+        "jobRequestsBeforeClick": 0,
+        "notGeneratedMessage": true,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "preSummaryJobStatus": 201,
+        "preSummaryButtonWhileRunning": "Generating pre-summary…",
+        "preSummaryStillPreparing": false,
+        "preSummaryAfterClickS": 18.5,
+        "preSummaryContentOnScreen": true,
+        "upToDateMessage": true,
+        "recapLabelsAtLaunch": [],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 17725
+      },
+      "preSummaryPanel": {
+        "chars": 35,
+        "words": 7,
+        "estTokens": 9
+      },
+      "audioSeconds": 254.2,
+      "transcript": {
+        "chars": 5463,
+        "words": 992,
+        "estTokens": 1366,
+        "fidelity": 0.798
+      },
+      "note": {
+        "chars": 9501,
+        "words": 1381,
+        "estTokens": 2376
+      },
+      "noteAfterStopS": 207.3,
+      "firstTranscriptS": 1.1,
+      "recapFrames": [],
+      "launchState": "new_visit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 2.5,
+        "preSummaryClicked": 8.5,
+        "preSummaryOnScreen": 27,
+        "recording": 28.1,
+        "firstTranscript": 29.2,
+        "audioDone": 282.3,
+        "stopClicked": 282.5,
+        "noteFinal": 489.8,
+        "reviewPhase": 490
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    }
+  ]
+}

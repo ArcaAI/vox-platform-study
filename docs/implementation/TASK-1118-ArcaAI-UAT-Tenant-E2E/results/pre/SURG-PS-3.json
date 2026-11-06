@@ -1,0 +1,58 @@
+{
+  "tag": "matrix",
+  "case": "PS-3",
+  "dept": "SURG",
+  "label": "8 notes ≤12 months, mixed departments",
+  "agent": "uat-surg-pre-summary",
+  "status": 200,
+  "ms": 44505,
+  "concurrency": 4,
+  "input": {
+    "notes": 8,
+    "notesWords": 1404,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 10990
+  },
+  "runId": "780aeded-f1ab-8840-9be8-5dcc86b76ba0",
+  "sse": {
+    "status": 200,
+    "events": 37,
+    "ttfbMs": 118,
+    "firstTokenMs": 4975,
+    "terminal": "run.completed",
+    "terminalAtMs": 44103,
+    "deltas": 33
+  },
+  "output": "Allergies & Contraindications:\n* Sulphonamide drugs (skin rash) (recorded 2026-04-22)\n\nConfirmed & Provisional Diagnoses:\n* Symptomatic cholelithiasis with recurrent biliary colic (revised from chronic gastritis) (recorded 2025-11-20)\n\nFamily History:\n* Two previous lower segment caesarean sections (2008 and 2012) (recorded 2026-04-22)\n\nInvestigations (Latest Dept Note):\n* USG Abdomen on 2026-10-28 showed multiple gallbladder calculi (largest 8 mm), wall 3 mm, no pericholecystic fluid, CBD 5 mm, grade 1 fatty liver, and pancreas normal (recorded 2026-10-28)\n* Total Bilirubin was 0.7 mg/dL (ref 0.3-1.2) on 2026-10-28 (recorded 2026-10-28)\n* Direct Bilirubin was 0.2 mg/dL (ref 0.0-0.3) on 2026-10-28 (recorded 2026-10-28)\n* SGPT (ALT) was 28 U/L (ref 7-35) on 2026-10-28 (recorded 2026-10-28)\n* SGOT (AST) was 26 U/L (ref 8-35) on 2026-10-28 (recorded 2026-10-28)\n* Alkaline Phosphatase was 92 U/L (ref 35-105) on 2026-10-28 (recorded 2026-10-28)\n* Serum Lipase was 38 U/L (ref 13-60) on 2026-10-28 (recorded 2026-10-28)\n* Hemoglobin was 12.4 g/dL (ref 12.0-15.5) on 2026-10-28 (recorded 2026-10-28)\n* WBC Count was 7800 /uL (ref 4000-11000) on 2026-10-28 (recorded 2026-10-28)\n* Platelet Count was 2.6 lakh/uL (ref 1.5-4.5) on 2026-10-28 (recorded 2026-10-28)\n* TSH was 3.4 mIU/L (ref 0.4-4.2) on 2026-10-28 (recorded 2026-10-28)\n* Fasting Plasma Glucose was 98 mg/dL (ref 70-100) on 2026-10-28 (recorded 2026-10-28)\n* Serum Creatinine was 0.7 mg/dL (ref 0.5-1.1) on 2026-10-28 (recorded 2026-10-28)\n\nDiagnostics & Trends:\n* The patient experienced recurrent right upper abdominal pain for about 2 years, typically occurring 30-60 minutes after oily or heavy meals and radiating to the back and right shoulder blade (recorded 2026-04-22).\n* Pain episodes were associated with nausea and relieved by lying still and Drotaverine (recorded 2026-04-22).\n* The patient had experienced three attacks in two months, one of which involved vomiting (recorded 2025-11-20).\n\nPlan of Care (Latest Dept Note):\n* Low-fat diet and weight reduction (recorded 2026-11-02)\n* Continue Tab Thyroxine (recorded 2026-11-02)\n* Continue Drotaverine SOS (recorded 2026-11-02)\n* Avoid NSAIDs (recorded 2026-11-02)\n* Review in 8 weeks with surgical date decision (recorded 2026-11-02)\n\nMedications Prescribed (Latest Dept Note):\n* Tab Drotaverine 80 mg SOS for pain (recorded 2026-11-02)\n* Tab Paracetamol 650 mg SOS for pain (recorded 2026-11-02)",
+  "outputStats": {
+    "chars": 2428,
+    "words": 354,
+    "estTokens": 607
+  },
+  "score": {
+    "recall": 0.333,
+    "factsSupplied": 12,
+    "factsHit": 4,
+    "missed": [
+      "Casualty attendance 2026-09-14 with severe biliary colic and vomiting, treated and discharged, not admitted",
+      "Elective laparoscopic cholecystectomy advised 2026-04-22; patient postponed it (daughter's board exams, family function)",
+      "Diclofenac stopped on 2026-02-17 for NSAID-induced gastric burning; NSAIDs to be avoided",
+      "Primary hypothyroidism (Hashimoto) on thyroxine; dose increased from 50 mcg to 75 mcg OD on 2025-12-30",
+      "Allergy to sulphonamide drugs (rash, 2015)",
+      "Obesity, BMI about 31-32, with mild fatty liver",
+      "Gynaecology check 2026-08-05: Pap smear NILM, normal pelvic USG",
+      "Non smoker, no alcohol; works as a school teacher"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

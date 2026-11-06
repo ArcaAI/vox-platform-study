@@ -1,0 +1,62 @@
+{
+  "tag": "par8-su",
+  "case": "SU-2",
+  "dept": "DIET",
+  "label": "new visit, 2 encounters (E1+E2)",
+  "agent": "uat-diet-summary-new-visit",
+  "status": 200,
+  "ms": 41954,
+  "concurrency": 8,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 966,
+    "preSummaryWords": 355,
+    "messageStats": {
+      "chars": 5996,
+      "words": 979,
+      "estTokens": 1499
+    },
+    "variableChars": 4032
+  },
+  "runId": "f0db6418-d5d8-80ca-8cd2-b0bb72d21484",
+  "sse": {
+    "status": 200,
+    "events": 47,
+    "ttfbMs": 179,
+    "firstTokenMs": 2512,
+    "terminal": "run.completed",
+    "terminalAtMs": 41224,
+    "deltas": 43
+  },
+  "output": "**Patient History**\n- Referral source: Dr. Rekha Menon\n- Presenting complaints: Poor glycemic control (HbA1c 8.9%), difficulty reducing weight despite efforts, evening tiredness, bloating after dinner, and burning sensation (reflux).\n- Diagnosis (primary and comorbid): Type 2 diabetes mellitus since 2019; Primary hypothyroidism since 2017; Polycystic ovary syndrome since 2012; Obesity. Fatty liver grade one was noted on scan.\n- Relevant medical history: History of fatty liver, borderline cholesterol, and previous management plan for weight loss (target 5 to 7 percent in 6 months). Family history includes a pattern where the wife cooks and the husband agreed to reduce oil intake.\n- Medication & supplement history: Gliclazide MR 30 mg oral once daily before breakfast; Sitagliptin 100 mg oral once daily after breakfast; Levothyroxine 100 mcg oral once daily on empty stomach; Pantoprazole 40 mg oral once daily before breakfast; Cholecalciferol 60,000 IU oral once weekly; Methylcobalamin 1500 mcg oral once daily; Atorvastatin 10 mg oral at night (newly started). Metformin was stopped in May due to loose motion.\n- Physical activity/exercise pattern: Patient walks approximately twenty minutes three days a week in the evening. Works as a school clerk, resulting in prolonged sitting. Sleep duration is six hours or less sometimes.\n\n**Anthropometric Measurements**\n- Height: 161 cm\n- Weight: 82 kg\n- BMI: 31.6 (Obesity class one)\n- Body composition analysis: Body fat percentage was 41%; Visceral fat level was high at thirteen. Waist circumference was 98 cm.\n\n**Diet History**\n- Usual eating pattern: Breakfast around 8:30 AM consisted of Puttu with kadala curry, appam, or idli sambar (two idlis sometimes dosa). Mid-morning snack included tea and two biscuits in the staff room. Lunch at 1:30 PM was rice (one and a half cups), fish curry, thoran, and pickle/sambar or moru. Dinner was around 9:00 PM with one cup or two to three chappathi with curry. Snacking after dinner occurred sometimes twice a week with biscuits. Fried food was consumed three times a week; biryani or parotta and beef roast were eaten once every two weeks. Fruit intake was approximately one piece per day (guava or apple). Vegetables included thoran and avial, with coconut added to everything. Fluid intake was about 1.5 liters of water daily, no juice.\n\n**Nutrition Screening**\n- MST score: Not discussed in the provided context.\n\n**Nutritional Status**\n- Current nutritional state: Over-nourished with central obesity and poor glycemic control.\n- Contributing factors: Large portions of rice and refined carbohydrates at three meals, late dinner around 9 PM, consumption of sugary tea, fried snacks, low physical activity, stress eating, and short sleep duration.\n\n**Nutrition Diagnosis**\n- PES statement: Not explicitly stated in the provided context.\n\n**Plan of Care**\n- Dietary modifications: Focus on reducing intake of rice and refined carbohydrates at three meals, adjusting dinner timing (aiming for earlier than 9 PM), limiting sugary tea consumption, reducing fried snacks, and increasing fruit and vegetable intake.\n- Calorie/macronutrient targets: Not provided in the context.\n- Supplement recommendations: Continue current regimen including Gliclazide MR 30 mg oral once daily before breakfast, Sitagliptin 100 mg oral once daily after breakfast, Levothyroxine 100 mcg oral once daily on empty stomach, Pantoprazole 40 mg oral once daily before breakfast, Cholecalciferol 60,000 IU oral once weekly, and Methylcobalamin 1500 mcg oral once daily. Atorvastatin 10 mg oral at night was started.\n- Counseling and follow-up plan: Patient was advised that weight loss of five to ten percent of body weight (four to eight kilos) would be helpful for sugar, liver, reflux, and periods. Follow-up with HbA1c review in three months or earlier if hypoglycemia occurs.",
+  "outputStats": {
+    "chars": 3861,
+    "words": 593,
+    "estTokens": 966
+  },
+  "score": {
+    "recall": 0.2,
+    "factsSupplied": 10,
+    "factsHit": 2,
+    "missed": [
+      "Presenting: HbA1c 8.9% not coming down, weight loss stuck after 3 kg, evening tiredness, post-dinner bloating and burning",
+      "Medicines: gliclazide 60 mg before breakfast, sitagliptin 100 mg after breakfast, levothyroxine 100 mcg empty stomach, pantoprazole 40 mg before breakfast, vitamin D3 60,000 IU weekly, methylcobalamin 1500 mcg daily, atorvastatin 10 mg at night (new)",
+      "Metformin stopped in May for loose stools 5 times a day; patient asked to restart, dietitian deferred to endocrinologist",
+      "Sedentary school clerk, walks 20 minutes 3 days a week, sleeps 6 hours; no alcohol or smoking",
+      "No food allergies, milk tolerated; no herbal or protein supplements (tried methi water earlier)",
+      "Emotional eating when stressed",
+      "Rice 1 cup at lunch and 0.5 cup at dinner, half plate vegetables, red/parboiled rice or ragi/oats puttu; tea sugar stopped; dinner by 8 pm; brisk walk 30 min 5 days/week",
+      "Isabgol 5 g in water orally once daily at night for 3 months; continue vitamin D3 and methylcobalamin; physiotherapy referral; food diary; review in 6 weeks, HbA1c at 3 months by Dr. Menon"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "41",
+      "1.5"
+    ],
+    "unsupportedNumberCount": 2,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "tag": "matrix",
+  "case": "PS-2",
+  "dept": "NEPH",
+  "label": "3 notes, same department",
+  "agent": "uat-neph-pre-summary",
+  "status": 200,
+  "ms": 75439,
+  "concurrency": 4,
+  "input": {
+    "notes": 3,
+    "notesWords": 634,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 5998
+  },
+  "runId": "d2b4a218-c082-8ca2-bdf4-a5aa574a475c",
+  "sse": {
+    "status": 200,
+    "events": 50,
+    "ttfbMs": 109,
+    "firstTokenMs": 21806,
+    "terminal": "run.completed",
+    "terminalAtMs": 75097,
+    "deltas": 45
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\n\nConfirmed & Provisional Diagnoses:\n* Diabetic kidney disease (recorded 2026-09-02)\n* CKD G4 A3, progressive decline (recorded 2026-10-30)\n\nFamily History:\n* Known T2DM since 2012 (recorded 2026-09-02)\n* HTN since 2010 (recorded 2026-09-02)\n\nInvestigations (Latest Dept Note):\n* Serum creatinine: 3.4 mg/dL (ref 0.7-1.3) [H] (recorded 2026-10-28)\n* eGFR (CKD-EPI 2021): 20 mL/min/1.73m2 (ref >90) [L] (recorded 2026-10-28)\n* Blood urea: 98 mg/dL (ref 15-40) [H] (recorded 2026-10-28)\n* Serum sodium: 138 mmol/L (ref 135-145) (recorded 2026-10-28)\n* Serum potassium: 5.4 mmol/L (ref 3.5-5.1) [H] (recorded 2026-10-28)\n* Serum bicarbonate: 18 mmol/L (ref 22-29) [L] (recorded 2026-10-28)\n* Haemoglobin: 9.8 g/dL (ref 13.0-17.0) [L] (recorded 2026-10-28)\n* Ferritin: 180 ng/mL (ref 30-400) (recorded 2026-10-28)\n* Transferrin saturation: 17 % (ref 20-50) [L] (recorded 2026-10-28)\n* Serum calcium: 8.4 mg/dL (ref 8.6-10.2) [L] (recorded 2026-10-28)\n* Serum phosphate: 5.6 mg/dL (ref 2.5-4.5) [H] (recorded 2026-10-28)\n* Intact PTH: 212 pg/mL (ref 15-65) [H] (recorded 2026-10-28)\n* 25-OH vitamin D: 18 ng/mL (ref 30-100) [L] (recorded 2026-10-28)\n* Serum albumin: 3.4 g/dL (ref 3.5-5.0) [L] (recorded 2026-10-28)\n* HbA1c: 7.6 % (ref <5.7) [H] (recorded 2026-10-28)\n* Urine protein/creatinine ratio: 3.8 g/g (ref <0.15) [H] (recorded 2026-10-28)\n* Urine routine: Protein 3+, glucose trace, RBC 2-3/hpf, no casts [H] (recorded 2026-10-28)\n* USG KUB: Right kidney 9.1 cm, left 8.8 cm, echogenic, poor corticomedullary differentiation, no hydronephrosis or calculi [H] (recorded 2026-10-26)\n\nDiagnostics & Trends:\n* Creatinine declined from 2.6 in March to 3.1 in June and is now 3.4 mg/dL (recorded 2026-10-30)\n* eGFR decreased from 22 in August to 20 mL/min/1.73m2 (recorded 2026-10-30)\n\nPlan of Care (Latest Dept Note):\n* Continue all current medicines unchanged (recorded 2026-10-30)\n* Low potassium, 2 g salt diet reinforced (recorded 2026-10-30)\n* Fluid about 1.5 litres (recorded 2026-10-30)\n* Repeat renal ultrasound (recorded 2026-10-30)\n* Repeat iron studies (recorded 2026-10-30)\n* Repeat vitamin D levels (recorded 2026-10-30)\n* Review again in 6 to 8 weeks (recorded 2026-10-30)\n* Eye review with ophthalmology done (recorded 2026-10-30)\n\nMedications Prescribed (Latest Dept Note):\n* Amlodipine 10 mg oral once daily (recorded 2026-10-30)\n* Furosemide 40 mg oral twice daily (morning and 2 pm) (recorded 2026-10-30)\n* Sodium bicarbonate 500 mg oral three times daily (recorded 2026-10-30)\n* Linagliptin 5 mg oral once daily (recorded 2026-10-30)\n* Atorvastatin 20 mg oral at night (recorded 2026-10-30)",
+  "outputStats": {
+    "chars": 2669,
+    "words": 394,
+    "estTokens": 668
+  },
+  "score": {
+    "recall": 0,
+    "factsSupplied": 5,
+    "factsHit": 0,
+    "missed": [
+      "Metformin stopped March 2026 because eGFR below 30; linagliptin 5 mg once daily started by endocrinology",
+      "Telmisartan 40 mg stopped June 2026 for hyperkalaemia (potassium 6.1, repeat 5.9); amlodipine increased 5 mg to 10 mg once daily",
+      "Sodium bicarbonate 500 mg TDS for metabolic acidosis and furosemide 40 mg BD for oedema",
+      "Anaemia (Hb about 10), raised PTH (168) and phosphate (5.1) in Sept 2026",
+      "Patient reluctant about dialysis in Sept 2026; referred to Dr. Varghese on 2026-10-30 for renal replacement/vascular access planning"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

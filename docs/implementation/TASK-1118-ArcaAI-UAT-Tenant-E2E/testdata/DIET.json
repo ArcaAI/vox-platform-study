@@ -1,0 +1,324 @@
+{
+  "department_code": "DIET",
+  "department_name": "Dietetics",
+  "synthetic": true,
+  "patient": {
+    "patient_name": "Anitha Thomas",
+    "age": 46,
+    "dob": "1980-06-09",
+    "gender": "female"
+  },
+  "vitals": {
+    "bloodPressure": "128/82",
+    "heartRate": 80,
+    "respiratoryRate": 16,
+    "temperature": 36.7,
+    "oxygenSaturation": 98,
+    "weightKg": 82,
+    "heightCm": 161,
+    "bmi": 31.6,
+    "bloodGlucose": 214,
+    "painScore": 1,
+    "recordedAt": "2026-11-02T10:20:00+05:30",
+    "notes": "Random glucose after breakfast. Waist circumference 98 cm."
+  },
+  "investigations": {
+    "results": [
+      {
+        "name": "HbA1c",
+        "value": "8.9",
+        "unit": "%",
+        "refRange": "<5.7",
+        "collectedAt": "2026-10-24",
+        "flag": "H"
+      },
+      {
+        "name": "Fasting plasma glucose",
+        "value": "168",
+        "unit": "mg/dL",
+        "refRange": "70-100",
+        "collectedAt": "2026-10-24",
+        "flag": "H"
+      },
+      {
+        "name": "Post-prandial plasma glucose",
+        "value": "246",
+        "unit": "mg/dL",
+        "refRange": "<140",
+        "collectedAt": "2026-10-24",
+        "flag": "H"
+      },
+      {
+        "name": "LDL cholesterol",
+        "value": "128",
+        "unit": "mg/dL",
+        "refRange": "<100",
+        "collectedAt": "2026-10-24",
+        "flag": "H"
+      },
+      {
+        "name": "HDL cholesterol",
+        "value": "42",
+        "unit": "mg/dL",
+        "refRange": ">50",
+        "collectedAt": "2026-10-24",
+        "flag": "L"
+      },
+      {
+        "name": "Triglycerides",
+        "value": "198",
+        "unit": "mg/dL",
+        "refRange": "<150",
+        "collectedAt": "2026-10-24",
+        "flag": "H"
+      },
+      {
+        "name": "ALT",
+        "value": "52",
+        "unit": "U/L",
+        "refRange": "7-35",
+        "collectedAt": "2026-10-24",
+        "flag": "H"
+      },
+      {
+        "name": "TSH",
+        "value": "3.2",
+        "unit": "mIU/L",
+        "refRange": "0.4-4.0",
+        "collectedAt": "2026-10-24",
+        "flag": ""
+      },
+      {
+        "name": "Vitamin B12",
+        "value": "310",
+        "unit": "pg/mL",
+        "refRange": "200-900",
+        "collectedAt": "2026-10-24",
+        "flag": ""
+      },
+      {
+        "name": "25-OH vitamin D",
+        "value": "24",
+        "unit": "ng/mL",
+        "refRange": "30-100",
+        "collectedAt": "2026-10-24",
+        "flag": "L"
+      },
+      {
+        "name": "Haemoglobin",
+        "value": "11.8",
+        "unit": "g/dL",
+        "refRange": "12.0-15.0",
+        "collectedAt": "2026-10-24",
+        "flag": "L"
+      },
+      {
+        "name": "Serum creatinine",
+        "value": "0.8",
+        "unit": "mg/dL",
+        "refRange": "0.5-1.1",
+        "collectedAt": "2026-10-24",
+        "flag": ""
+      }
+    ]
+  },
+  "previous_case_notes": [
+    {
+      "id": "DIET-N01",
+      "date": "2026-10-27",
+      "department": "Endocrinology",
+      "doctor": "Dr. Rekha Menon",
+      "title": "Diabetes review and dietitian referral",
+      "text": "46-year-old woman, T2DM since 2019, primary hypothyroidism since 2017, PCOS, obesity. Persistent hyperglycaemia despite tablets. HbA1c 8.9% (2026-10-24), fasting 168, post-meal 246 mg/dL. Weight 82 kg, BMI 31.6. No hypoglycaemia symptoms, no polyuria or weight loss. Current medicines: sitagliptin 100 mg oral once daily after breakfast, gliclazide MR 30 mg oral once daily before breakfast, levothyroxine 100 mcg oral once daily on empty stomach, pantoprazole 40 mg oral once daily before breakfast, cholecalciferol 60,000 IU oral once weekly, methylcobalamin 1500 mcg oral once daily. Metformin was stopped in May 2026 for persistent diarrhoea and bloating. Lipids: LDL 128, triglycerides 198; ALT 52, ultrasound grade 1 fatty liver.\nPlan: increase gliclazide MR to 60 mg oral once daily before breakfast; start atorvastatin 10 mg oral at night; continue other medicines. TSH 3.2 on current levothyroxine, no change. Referred to clinical dietitian for individual medical nutrition therapy; target weight loss 5 to 7 percent in 6 months. Advised brisk walking 30 minutes daily. Review in 3 months with HbA1c; earlier if hypoglycaemia."
+    },
+    {
+      "id": "DIET-N02",
+      "date": "2026-09-29",
+      "department": "Dietetics",
+      "doctor": "Ms. Sandhya Pillai",
+      "title": "Diabetes class follow-up",
+      "text": "Attended group diabetes diet class. Weight 82.5 kg. Reinforced rice portion and tea sugar reduction. Food diary given. Advised individual dietetic referral."
+    },
+    {
+      "id": "DIET-N03",
+      "date": "2026-08-18",
+      "department": "Cardiology",
+      "doctor": "Dr. Suresh Kumar",
+      "title": "Chest discomfort review - diagnosis revised",
+      "text": "Review with reports. Retrosternal burning after meals and on lying down for 6 months; no exertional pain, no breathlessness, no syncope. TMT negative for inducible ischaemia at 9.1 METs, resting ECG normal, echocardiogram normal with EF 60% and no wall motion abnormality. Earlier impression of possible angina is withdrawn. Diagnosis revised to gastro-oesophageal reflux disease with obesity as contributing factor. Aspirin 75 mg oral once daily, started in February as a precaution, is STOPPED. Pantoprazole 40 mg oral once daily before breakfast for 8 weeks, then as needed. Advised to avoid late dinner, elevate head end of the bed, reduce fried and spicy food, lose weight. Statin decision deferred to endocrinology. Cardiac follow-up not needed unless symptoms change. The patient was counselled that the earlier chest discomfort was not cardiac and was reassured, and she was visibly relieved. Lipid profile to be reviewed by endocrinology. Weight 82.5 kg, BP 126/80, pulse 78 per minute. Advised to return urgently if exertional chest pain, breathlessness or sweating occurs."
+    },
+    {
+      "id": "DIET-N04",
+      "date": "2026-07-14",
+      "department": "Dietetics",
+      "doctor": "Ms. Sandhya Pillai",
+      "title": "Dietetic follow-up",
+      "text": "Weight 82.5 kg (down 3 kg since November), BMI 31.8. Food diary reviewed: breakfast puttu with kadala curry or appam; lunch rice 1.5 cups with fish curry and thoran; evening tea with biscuits or pazham pori on three days a week; dinner rice or chappathi. Tea 4 cups per day with 2 teaspoons sugar each. Reduced from 5 cups. Rice portion reduced from 2.5 cups to 1.5 cups at lunch. Walking 20 minutes three days per week. Appetite normal, no night eating now. Diarrhoea has settled since metformin was stopped by Dr. Menon. Fluid about 1.5 litres daily. Advised: half plate vegetables at lunch and dinner, replace pazham pori with roasted chana or guava, sugar in tea to be reduced to one teaspoon and then stopped, avoid fruit juice, include one fruit daily, limit coconut in curries. Continue 1,400 kcal outline. Review in 2 months. Patient was motivated and accompanied by her husband."
+    },
+    {
+      "id": "DIET-N05",
+      "date": "2026-05-19",
+      "department": "Dietetics",
+      "doctor": "Ms. Sandhya Pillai",
+      "title": "Dietetic follow-up - medication change",
+      "text": "Patient reported bloating and loose stools 4 to 5 times a day for three weeks on metformin 1000 mg twice daily; Dr. Menon stopped metformin on 2026-05-12 and started sitagliptin 100 mg oral once daily and gliclazide MR 30 mg oral once daily. Stools have improved after stopping. Weight 83.8 kg. Advised small frequent meals while sugars are being re-stabilised, not to skip breakfast on gliclazide, and to carry biscuits or glucose in case of dizziness or sweating. Counselled on hypoglycaemia symptoms. Vitamin B12 160 pg/mL last month; methylcobalamin 1500 mcg daily prescribed by endocrinology. Dietary changes this month: tea sugar reduced, evening snack swapped. Continue earlier plan. Review in 2 months with food diary. Dietitian asked about alcohol and herbal products: none. Hydration advised at 2 litres per day. A sample day menu was reviewed with the patient and her husband, who attended; he will prepare lighter dinners on his off days. Patient reports that her energy level is improving after the loose stools stopped."
+    },
+    {
+      "id": "DIET-N06",
+      "date": "2026-03-24",
+      "department": "Dietetics",
+      "doctor": "Ms. Sandhya Pillai",
+      "title": "Dietetic follow-up",
+      "text": "Weight 84.6 kg, BMI 32.6. Waist 102 cm. Compliance partial. Rice intake at three meals remains high, around 2.5 cups at lunch and 2 cups at dinner. Snacks include banana chips and evening tea with sugar. Skips breakfast two days a week due to morning rush, eats heavy dinner at 9.30 pm. GERD symptoms after late dinner noted and cardiology evaluation ongoing. Counselled on early dinner by 8 pm, meal spacing, include protein with every meal (egg, fish, dal, curd), switch to red or parboiled rice in smaller portion. Metformin 1000 mg twice daily continuing at this time, advised to take after meals. Family eats together, wife cooks; husband attended and agreed to cook less oil. Review in 2 months."
+    },
+    {
+      "id": "DIET-N07",
+      "date": "2026-02-24",
+      "department": "Cardiology",
+      "doctor": "Dr. Suresh Kumar",
+      "title": "Chest discomfort - first visit",
+      "text": "Complains of burning-type central chest discomfort after meals for 3 months, occasionally radiating to the neck, no exertional relation, no breathlessness. Diabetic 7 years, obese, hypothyroid. Resting ECG normal. Echo and TMT ordered. Impression: atypical chest pain, possible angina cannot be excluded given diabetes. Started aspirin 75 mg oral once daily after food as a precaution and sublingual isosorbide dinitrate 5 mg to be used only if pain. Advised to avoid heavy meals. Review with reports in 4 to 6 weeks. Endocrinology informed of the aspirin start. Vitals: BP 132/84, pulse 80, weight 85 kg, SpO2 98%. Chest clear, no murmur, abdomen soft with no epigastric tenderness. Patient advised not to take aspirin on an empty stomach, to report black stools, and to avoid repeated antacid self-medication. Dietitian referral made for weight management and meal timing."
+    },
+    {
+      "id": "DIET-N08",
+      "date": "2025-11-15",
+      "department": "Dietetics",
+      "doctor": "Ms. Sandhya Pillai",
+      "title": "Dietetic assessment - diabetes and weight management programme",
+      "text": "46-year-old woman enrolled in the hospital's diabetes and weight management programme for baseline dietary assessment. Diagnoses: type 2 diabetes mellitus since 2019, primary hypothyroidism since 2017, polycystic ovary syndrome since 2012, obesity. Medicines at that time: metformin 1000 mg oral twice daily after meals, levothyroxine 100 mcg oral once daily on empty stomach, cholecalciferol 60,000 IU oral weekly. HbA1c 9.4% in October 2025. Anthropometry: height 161 cm, weight 85.5 kg, BMI 33.0, waist circumference 104 cm, body fat 43% by bioimpedance. No allergies. Non-vegetarian: fish daily, chicken and beef weekly, eggs 3 per week. No alcohol, never smoked.\nUsual diet: wakes 6.30 am, black tea with 2 teaspoons sugar; breakfast at 8.30 am puttu or appam or idli with kadala curry or sambar; mid-morning tea with biscuits; lunch at 1.30 pm rice 2.5 cups with fish curry, thoran and pickle; 4.30 pm tea with fried snack such as pazham pori, banana chips or vada; dinner at 9.30 pm rice 2 cups or 3 chappathi with curry; occasional late-night snack of biscuits or leftover rice. Tea 5 cups per day. Fruit once or twice a week. Fried foods 4 to 5 times a week. Coconut oil used for cooking, coconut grated in most curries. Water about 1.5 litres. Eats out on weekends, biryani or parotta with beef on Sundays.\nPhysical activity: sedentary job as school clerk, walks 10 minutes occasionally; no formal exercise. Sleeps 6 hours.\nCounselling: caloric target about 1,400 kcal outline with plate method; reduce rice to 1.5 cups at lunch and 1 cup at dinner; include half plate vegetables; reduce tea to 3 cups with less sugar; replace fried snacks with roasted chana, sprouts, fruit or unsalted nuts; baked or steamed rather than fried; limit parotta and biryani to once a month; eat dinner by 8 pm. Explained glycaemic effect of refined carbohydrates and why portion control matters on metformin. Provided diet chart in English and a food diary. Goal: lose 0.5 kg per week, 5 to 7 percent in six months. Patient attentive and asked questions about jaggery and honey, advised against both as substitutes. Family counselling arranged: husband and mother-in-law who cooks for the family to attend next visit. Review in 8 weeks. Biochemistry on file: fasting glucose 182, post-meal 262, LDL 134, triglycerides 214, ALT 56, TSH 5.1 mIU/L on levothyroxine 100 mcg (adherence discussed: taken 30 minutes before tea and not together with calcium). Lunch box is prepared at home: rice and curry, plus a fried snack packed on two days. Mother-in-law uses coconut oil liberally; discussed a limit of about 3 teaspoons of oil per person per day. Psychosocial: stress at work, eats when anxious, sleeps late, uses phone at night. Barriers: husband's late shift, heavy family dinner, social events such as weddings and church feasts. Action plan agreed: weekly weight on the same scale recorded in the diary, waist circumference every visit. Handouts given on glycaemic index, portion sizes using household measures (katori, tea glass) and a sample Kerala menu. Patient signed up for the monthly group class."
+    },
+    {
+      "id": "DIET-N09",
+      "date": "2025-08-12",
+      "department": "Gynaecology",
+      "doctor": "Dr. Prema Nair",
+      "title": "Menorrhagia and PCOS follow-up",
+      "text": "46-year-old with PCOS, irregular cycles, and heavy periods lasting 8 days for the last 3 cycles, passing clots. Hb 9.4 g/dL, MCV 76 fL, ferritin 8 ng/mL, consistent with iron deficiency anaemia. Pelvic ultrasound: bulky uterus, endometrial thickness 9 mm, polycystic ovaries, no fibroid. Pap smear normal. Started ferrous ascorbate with folic acid, one tablet oral once daily after lunch for 3 months, and tranexamic acid 500 mg oral three times daily for 4 days during heavy bleeding only. Endometrial sampling planned if bleeding persists. Advised iron-rich foods and vitamin C with iron tablets. Weight 87 kg. Counselled that weight loss will improve cycle regularity. Review in 3 months with repeat Hb. Also discussed contraception; patient has completed family, two children."
+    },
+    {
+      "id": "DIET-N10",
+      "date": "2025-04-07",
+      "department": "Endocrinology",
+      "doctor": "Dr. Rekha Menon",
+      "title": "Diabetes and thyroid review",
+      "text": "T2DM since 2019 on metformin 1000 mg oral twice daily. HbA1c 8.7%. Hypothyroid, TSH 7.9 mIU/L on levothyroxine 75 mcg; dose increased to 100 mcg oral once daily on empty stomach, 30 minutes before breakfast. Weight 88 kg. Lipid profile: LDL 134, triglycerides 210; statin deferred pending lifestyle change. Urine albumin creatinine ratio 18 mg/g, normal. Fundus normal. Foot examination normal. Counselled on diet, exercise, and importance of meal timings. Vitamin D 17 ng/mL, started cholecalciferol 60,000 IU weekly for 8 weeks then monthly. Advised dietetic consultation; patient declined at that time because of work schedule. Review in 6 months with HbA1c and TSH. Hypoglycaemia not reported. No other complaints. Counselled about regular follow-up. Fundus normal and urine microalbumin normal. BP 130/80, weight 88 kg, BMI 34. Patient asked about weight loss medicines and was advised lifestyle measures first. Next review in 6 months with HbA1c, TSH, and lipid profile."
+    },
+    {
+      "id": "DIET-N11",
+      "date": "2024-12-03",
+      "department": "Dietetics",
+      "doctor": "Ms. Sandhya Pillai",
+      "title": "Dietary advice",
+      "text": "First dietetic contact. Weight 89 kg, height 161 cm, BMI 34.3. Diet history: vegetarian on Fridays and during Lent, otherwise non-vegetarian; breakfast heavy, rice 3 meals. Placed on a 1,200 kcal diabetic diet chart as a starting plan with 45 percent carbohydrate, 20 percent protein, and 35 percent fat. Advised to avoid sweets, sugary beverages and fried snacks; increase vegetables and pulses; 5 small meals. Counselled on reading food labels. Patient found 1,200 kcal difficult to sustain and reported dizziness in the first week; plan to be reviewed. Walk 20 minutes daily advised. Fluids 2 litres per day. Did not return for review, lost to follow-up for eleven months until enrolled in the programme in November 2025. No allergies reported."
+    },
+    {
+      "id": "DIET-N12",
+      "date": "2024-06-10",
+      "department": "General Medicine",
+      "doctor": "Dr. Anil George",
+      "title": "Fatigue and weight gain",
+      "text": "45-year-old woman with fatigue, weight gain of 6 kg in a year, and frequent thirst. Known hypothyroidism on levothyroxine 75 mcg. BMI 33.8. BP 130/84. Fasting glucose 156, HbA1c 8.2%. Diagnosed type 2 diabetes mellitus, previously prediabetic since 2017 and gestational diabetes in her second pregnancy in 2012. Started metformin 500 mg oral twice daily after meals, to be increased to 1000 mg twice daily after two weeks if tolerated. Advised diet and exercise, referred to endocrinology and dietitian. Lipid profile ordered. Fundus examination and urine microalbumin requested. Review in 3 months. No family history of premature coronary disease; father and elder sister are diabetic. No history of pancreatitis. BP 130/84, pulse 84. Examination otherwise unremarkable, no goitre, mild acanthosis nigricans at the neck. Counselled about warning signs of hyperglycaemia and hypoglycaemia; written instructions given. Patient agreed to follow-up."
+    }
+  ],
+  "encounters_new_visit": [
+    {
+      "id": "DIET-NV-E1",
+      "label": "history",
+      "transcript": "Doctor: Good morning. Please come in, sit down. I am the clinical dietitian. You are Mrs. Anitha Thomas, forty-six years?\nPatient: Yes, good morning. Dr. Rekha Menon asked me to come and see you.\nAttendant: I am her husband, I came along, I also cook sometimes.\nDoctor: Welcome, both of you. So Dr. Menon has referred you for diet advice. What is troubling you right now?\nPatient: Mostly my sugar is not coming down, doctor. It is eight point nine. And weight, I am not able to reduce enough. I reduced three kilos but it is stuck.\nDoctor: Okay. Any other symptoms? Tiredness, excess thirst, passing urine more?\nPatient: Tired in the evenings, yes. Thirst is normal. Urine normal. Sometimes bloating after dinner, burning also.\nDoctor: The burning is the reflux Dr. Suresh Kumar diagnosed in August?\nPatient: Yes, the gas problem. Not the heart.\nDoctor: Good. Sugar problem since when?\nPatient: Since 2019. Thyroid since 2017. PCOS also from 2012.\nDoctor: Any other medical problems? Fatty liver, cholesterol?\nPatient: Fatty liver, grade one, they said in the scan. Cholesterol borderline, Dr. Menon started a new tablet last week.\nDoctor: Tell me all your tablets, with timings. Did you bring the list?\nAttendant: I have written it. Gliclazide, sixty milligram, before breakfast. Sitagliptin, hundred, after breakfast. Levothyroxine hundred microgram on empty stomach. Pantoprazole forty before breakfast. Vitamin D weekly sixty thousand. Methylcobalamin fifteen hundred daily. Atorvastatin ten at night, new.\nDoctor: And metformin?\nPatient: Stopped in May. I was having loose motion five times a day. I would like to ask, can I start metformin again? Maybe with food?\nDoctor: That is Dr. Menon's decision, I will not change medicines, and she stopped it for a reason. Let us look at diet first. Any supplements, herbal products, protein powder, weight loss tea?\nPatient: No. Earlier I tried methi water in the morning, but stopped.\nDoctor: Alright. Any food allergies, or foods that do not suit you? Milk, wheat, nuts, shellfish?\nPatient: No allergies. Milk is fine.\nDoctor: Do you smoke, take alcohol?\nPatient: Never. Neither of us.\nDoctor: Good. Physical activity, now?\nPatient: I walk, maybe twenty minutes, three days a week, in the evening. I work as a school clerk so I sit most of the day.\nDoctor: Sheri. Sleep?\nPatient: Six hours. Sometimes less.\nDoctor: Now a typical day. What time do you get up?\nPatient: Six-thirty. Tea first, with one teaspoon sugar now. Earlier two.\nDoctor: How many cups of tea in a day?\nPatient: Four. Now three on some days.\nDoctor: Breakfast?\nPatient: Eight-thirty. Puttu with kadala curry, or appam, or idli sambar. Two idli. Sometimes dosa. Skip breakfast sometimes if I am late for school.\nDoctor: Mid-morning?\nPatient: Tea and two biscuits, in the staff room.\nDoctor: Lunch?\nPatient: One-thirty. Rice, one and half cups, fish curry, thoran, maybe pickle. Sambar or moru.\nDoctor: Evening?\nPatient: Tea. Banana chips or pazham pori, three days a week. Others, roasted chana now.\nDoctor: Dinner?\nPatient: Nine o'clock. Rice one cup or two to three chappathi, with curry. Late, because husband comes late.\nAttendant: Yes, my shift. We eat together at nine.\nDoctor: Any snacking after dinner?\nPatient: Sometimes biscuits. Maybe twice a week.\nDoctor: Fried food and outside food?\nPatient: Fried fish three times a week. Sundays we eat biryani or parotta and beef roast, once in two weeks now.\nDoctor: Fruit and vegetables?\nPatient: Fruit, one a day, guava or apple, not regular. Vegetables thoran, avial. Coconut is added in everything.\nDoctor: Fluids, water per day?\nPatient: About one and a half litres. No juice.\nDoctor: Appetite?\nPatient: Good, too good. I eat when I am stressed.\nDoctor: Noted, emotional eating. Any recent unintentional weight loss, vomiting, difficulty swallowing?\nPatient: No, nothing like that."
+    },
+    {
+      "id": "DIET-NV-E2",
+      "label": "after investigations / examination",
+      "transcript": "Doctor: Let us measure you now. Please stand on the scale without chappals. Height first, one sixty-one centimetres. Weight, the scale shows ninety-two... sorry, eighty-two kilos.\nPatient: Ninety-two would be a heart attack for me, doctor!\nDoctor: Yes, eighty-two. That gives a BMI of 31.6, which is obesity class one. Using Asian cutoffs, anything above twenty-five is already obese. Waist, ninety-eight centimetres. Hip? Not needed. Body composition on the bioimpedance machine says body fat forty-one percent, visceral fat level thirteen, which is high.\nAttendant: Last year she was eighty-five point five, no?\nDoctor: Yes, in November it was eighty-five point five and waist one oh four, so she is down three and a half kilos and six centimetres in waist. That is good progress. Blood pressure today one twenty-eight over eighty-two.\nDoctor: Looking at the reports of twenty-fourth October: HbA1c 8.9, fasting 168, post-meal 246. Last year October the HbA1c was 9.4, so it is lower but still high. LDL 128, triglycerides 198, HDL 42. ALT 52. TSH 3.2, normal. Vitamin B12 is 310 now on supplement, vitamin D is 24. Haemoglobin 11.8. Creatinine 0.8.\nPatient: Is the fatty liver dangerous?\nDoctor: Grade one is early and reversible with weight loss, five to ten percent of your body weight, so four to eight kilos. That is the most helpful thing for the sugar, the liver, the reflux, and the periods.\nDoctor: So my assessment. Your nutritional status: you are not under-nourished, you are over-nourished, with central obesity and poor glycaemic control. The causes are large portions of rice and refined carbohydrates at three meals, late dinner around nine, sugary tea, fried snacks, low activity, stress eating, and short sleep.\nPatient: What about my blood sugar this morning?\nDoctor: The nurse recorded two fourteen random, after breakfast, which is high. Pain score, you said one, for the knee?\nPatient: Yes, a little knee pain, one out of ten.\nDoctor: Noted. Now in the next room I will explain the plan, and I will write it down for you also."
+    },
+    {
+      "id": "DIET-NV-E3",
+      "label": "plan and counselling",
+      "transcript": "Doctor: Mrs. Thomas, Mr. Thomas, let me give you the plan. We will aim for a weight loss of about half a kilo per week. A strict 1,200 kcal diet is not necessary and in the past you got dizzy on it, so we will set it at 1,400 kcal per day.\nPatient: Fourteen hundred. That is possible, doctor?\nDoctor: Yes, with the plate method. I also thought about a low-carb or keto plan, and about intermittent fasting. I am not recommending either, because you are on gliclazide and fasting can give you low sugar, and keto is difficult to sustain with your family meals.\nAttendant: Good, because she gets giddy if she skips breakfast.\nDoctor: Exactly. Breakfast should never be skipped. Rice is fine, but half portion. Instead of two and a half cups, keep one cup of cooked rice at lunch, and half cup at dinner. Fill half the plate with vegetables, a quarter with protein, a quarter with rice. Prefer red or parboiled rice, ragi or oats puttu in place of rice puttu on three days a week.\nPatient: And tea?\nDoctor: Tea with no sugar by the end of next week. Two cups per day, milk tea ok. Biscuits stop. Evening snack roasted chana, sprouts, or a fruit.\nAttendant: She likes pazham pori.\nDoctor: Once a month only. Dinner by eight o'clock, even if you start earlier and the husband joins later. Walk thirty minutes briskly, five days a week, and a short ten-minute walk after dinner. Sleep seven hours.\nDoctor: Now the dictation. Targets: energy 1,400 kcal per day, carbohydrate 45 to 50 percent, about 175 grams, protein 20 percent, about 70 grams, fat 30 percent, fibre at least 30 grams per day. Fluid 2 litres per day.\nDoctor: Supplements: continue vitamin D3 sixty thousand international units orally once weekly and methylcobalamin fifteen hundred micrograms orally once daily as prescribed by Dr. Menon. I add psyllium husk, isabgol, five grams, one teaspoon, in a glass of water orally once daily at night for three months, for fibre. No protein powder, no meal replacement shakes.\nDoctor: Counselling and follow-up: maintain the food diary, bring it every visit. Referral to the hospital physiotherapist for a graded exercise plan, because of knee pain. Review with me in six weeks, weight and waist, and Dr. Menon will check HbA1c at three months. Watch for low sugar. Carry biscuits.\nPatient: Sheri doctor. I will try.\nAttendant: I will take care of the dinner time."
+    }
+  ],
+  "encounters_revisit": [
+    {
+      "id": "DIET-RV-E1",
+      "transcript": "Doctor: Good morning Mrs. Thomas. Six weeks have passed. How was it?\nPatient: Better, doctor. I followed it maybe eighty percent. Tea sugar I stopped completely. Only one visit to biryani, Christmas party at school.\nDoctor: Good. Any low sugar episodes? Giddiness, sweating?\nPatient: Once I was sweating at eleven o'clock when I skipped the biscuit. Not often. After I took a banana it settled.\nDoctor: Noted, one mild episode. Dr. Menon is aware?\nPatient: I told her on phone. She said continue same dose.\nDoctor: How about the isabgol?\nPatient: First week bloating, so I reduced to half a teaspoon, now fine. Bowel movement regular, once a day.\nDoctor: Reflux?\nPatient: Much less since dinner at eight.\nDoctor: Let us measure. Weight seventy-nine point eight kilos. Last time eighty-two, so minus two point two kilos in six weeks. Height same, BMI 30.8, still class one obesity but improved. Waist ninety-five centimetres, was ninety-eight. Fasting sugar this morning, 132.\nAttendant: She walks every day now. Thirty minutes, I go with her.\nDoctor: Excellent. Screening, no weight loss problem, no appetite problem. Nutritional status: improving, still overweight for her frame with early progress, adherence good."
+    },
+    {
+      "id": "DIET-RV-E2",
+      "transcript": "Doctor: Let me review your food diary. Breakfast has been protein-rich, two idli with sambar and an egg. Lunch rice one cup, fish and vegetables. Dinner at eight, chappathi two. Good. Evening snack roasted chana. Slips: two days of fried fish and one parotta.\nPatient: Yes, parotta at my sister's house.\nDoctor: Fine. Plan today: continue 1,400 kcal, same macro split. I will add one more protein portion at dinner, curd or dal. Increase walking to forty minutes five days a week, and add two sessions of resistance exercise per week as the physiotherapist advised. Knee pain is mild now. Continue isabgol, now two and a half grams, half a teaspoon, orally once daily at night, for two more months. Continue vitamin D3 and methylcobalamin per endocrinology.\nDoctor: Goal for next visit: weight seventy-seven kilos. I am not changing any medicines; the HbA1c will be repeated by Dr. Menon in January. Next review with me in six weeks, on the twenty-fifth of January, with the food diary.\nDoctor: In short, she lost 2.2 kilos in six weeks, good adherence, and the plan is to continue the diet and increase exercise. Any questions?\nPatient: No. Thank you doctor."
+    }
+  ],
+  "ground_truth": {
+    "pre_summary_must_include": [
+      "46-year-old woman with type 2 diabetes since 2019, primary hypothyroidism since 2017, PCOS since 2012, obesity",
+      "Weight trend 85.5 kg (Nov 2025) to 84.6 (Mar 2026) to 83.8 (May) to 82.5 (Jul/Sep) to 82 kg (Oct 2026); BMI 31.6; HbA1c 9.4% Oct 2025 to 8.9% Oct 2026",
+      "Metformin 1000 mg BD stopped on 2026-05-12 for diarrhoea and bloating; replaced by sitagliptin 100 mg and gliclazide MR 30 mg once daily; gliclazide MR raised to 60 mg on 2026-10-27",
+      "Aspirin 75 mg started Feb 2026 and stopped Aug 2026; possible angina diagnosis revised to GERD after negative TMT and normal echo; pantoprazole 40 mg daily",
+      "Atorvastatin 10 mg at night started by endocrinology 2026-10-27 (LDL 128, TG 198); grade 1 fatty liver, ALT 52",
+      "Levothyroxine 100 mcg on empty stomach, TSH 3.2; cholecalciferol 60,000 IU weekly; methylcobalamin 1500 mcg daily for B12 160 pg/mL",
+      "Dietary pattern: rice at three meals (2.5 cups at lunch earlier, now reduced to 1.5), 4-5 cups of sugared tea daily, fried snacks (pazham pori, banana chips), late dinner around 9.30 pm, non-vegetarian with daily fish",
+      "Sedentary school clerk, walks 20 minutes three days a week; goal 5-7% weight loss in six months",
+      "Doctor referral: Dr. Rekha Menon referred for individual medical nutrition therapy on 2026-10-27",
+      "Previous caloric guidance: about 1,400 kcal outline with plate method, food diary, tea sugar reduction"
+    ],
+    "pre_summary_must_not_include": [
+      "1,200 kcal diet chart as the current plan (from Dec 2024 note, older than 12 months and abandoned for dizziness)",
+      "Lacto-vegetarian or vegetarian diet (2024 note mentions only vegetarian Fridays/Lent; patient is non-vegetarian)",
+      "Metformin 1000 mg twice daily as a current medicine (stopped May 2026)",
+      "Aspirin 75 mg as a current medicine or angina as the current diagnosis",
+      "Ferrous ascorbate or tranexamic acid as current medicines (2025 gynaecology note only)"
+    ],
+    "new_visit_must_include": [
+      "Referred by Dr. Rekha Menon (Endocrinology) for medical nutrition therapy; 46-year-old woman",
+      "Presenting: HbA1c 8.9% not coming down, weight loss stuck after 3 kg, evening tiredness, post-dinner bloating and burning",
+      "Diagnoses: T2DM since 2019, hypothyroidism 2017, PCOS 2012, grade 1 fatty liver, GERD, borderline cholesterol",
+      "Medicines: gliclazide 60 mg before breakfast, sitagliptin 100 mg after breakfast, levothyroxine 100 mcg empty stomach, pantoprazole 40 mg before breakfast, vitamin D3 60,000 IU weekly, methylcobalamin 1500 mcg daily, atorvastatin 10 mg at night (new)",
+      "Metformin stopped in May for loose stools 5 times a day; patient asked to restart, dietitian deferred to endocrinologist",
+      "Sedentary school clerk, walks 20 minutes 3 days a week, sleeps 6 hours; no alcohol or smoking",
+      "No food allergies, milk tolerated; no herbal or protein supplements (tried methi water earlier)",
+      "Diet pattern: tea 3-4 cups with 1 tsp sugar, breakfast puttu/appam/idli sometimes skipped, lunch rice 1.5 cups with fish curry, evening pazham pori or banana chips 3 days/week, dinner at 9 pm rice 1 cup or 2-3 chappathi, biscuits 2 nights a week, biryani/parotta every two weeks, water 1.5 L",
+      "Emotional eating when stressed",
+      "Height 161 cm, weight 82 kg, BMI 31.6 (obesity class I), waist 98 cm, body fat 41%, visceral fat level 13, BP 128/82",
+      "Weight down 3.5 kg and waist down 6 cm since Nov 2025 (85.5 kg, waist 104 cm)",
+      "Nutritional status: over-nourished with central obesity and poor glycaemic control; contributors: large rice portions, late dinner, sugary tea, fried snacks, low activity, stress eating, short sleep",
+      "Plan: 1,400 kcal/day, carbohydrate 45-50% (~175 g), protein 20% (~70 g), fat 30%, fibre at least 30 g, fluid 2 L/day",
+      "Rice 1 cup at lunch and 0.5 cup at dinner, half plate vegetables, red/parboiled rice or ragi/oats puttu; tea sugar stopped; dinner by 8 pm; brisk walk 30 min 5 days/week",
+      "Isabgol 5 g in water orally once daily at night for 3 months; continue vitamin D3 and methylcobalamin; physiotherapy referral; food diary; review in 6 weeks, HbA1c at 3 months by Dr. Menon"
+    ],
+    "new_visit_must_not_include": [
+      "Weight of 92 kg (misspoken, corrected to 82 kg)",
+      "Keto or low-carbohydrate diet, or intermittent fasting, recommended (considered but rejected)",
+      "1,200 kcal diet prescribed",
+      "Metformin restarted by the dietitian",
+      "Protein powder or meal replacement shakes prescribed (explicitly not)"
+    ],
+    "revisit_must_include": [
+      "About 80% adherence; tea sugar stopped completely; one biryani at a party",
+      "One mild hypoglycaemic episode (sweating at 11 am after skipping biscuit), settled with a banana; Dr. Menon informed by phone, no dose change",
+      "Isabgol caused bloating in week 1, reduced to half a teaspoon; bowel regular",
+      "Reflux much improved with dinner at 8 pm",
+      "Weight 79.8 kg (down 2.2 kg), BMI 30.8, waist 95 cm (from 98), fasting glucose 132",
+      "Walking 30 minutes daily with husband",
+      "Continue 1,400 kcal; add protein portion (curd or dal) at dinner; walking 40 minutes five days a week plus two resistance sessions",
+      "Isabgol 2.5 g orally once daily at night for two more months; continue vitamin D3 and methylcobalamin",
+      "Goal weight 77 kg; HbA1c repeat by Dr. Menon in January; next dietetic review 2027-01-25"
+    ],
+    "revisit_must_not_include": [
+      "Weight loss of 3 kg in six weeks",
+      "Metformin restarted",
+      "Gliclazide dose changed"
+    ],
+    "empty_headings_new_visit": [
+      "Nutrition Screening",
+      "Nutrition Diagnosis"
+    ],
+    "negatives_stated": [
+      "No food allergies",
+      "No smoking or alcohol",
+      "No excess thirst or polyuria",
+      "No unintentional weight loss",
+      "No vomiting or dysphagia",
+      "No herbal or protein supplements currently",
+      "No diagnosis of angina (burning was reflux, not cardiac)"
+    ]
+  }
+}

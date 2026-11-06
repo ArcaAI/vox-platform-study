@@ -1,0 +1,56 @@
+{
+  "tag": "matrix",
+  "case": "SU-1",
+  "dept": "ORTH",
+  "label": "new visit, 1 encounter (E1)",
+  "agent": "uat-orth-summary-new-visit",
+  "status": 200,
+  "ms": 46811,
+  "concurrency": 4,
+  "input": {
+    "encounters": 1,
+    "transcriptWords": 787,
+    "preSummaryWords": 409,
+    "messageStats": {
+      "chars": 4461,
+      "words": 793,
+      "estTokens": 1116
+    },
+    "variableChars": 3811
+  },
+  "runId": "f1635aca-2b22-89a1-987d-733a67fd4358",
+  "sse": {
+    "status": 200,
+    "events": 61,
+    "ttfbMs": 115,
+    "firstTokenMs": 18850,
+    "terminal": "run.completed",
+    "terminalAtMs": 46570,
+    "deltas": 56
+  },
+  "output": "**Clinical Note**\n\n**1. Patient Details**\n*   **Name:** Suresh\n*   **Age:** 58\n*   **Sex:** Male\n*   **Hospital Number:** Not documented\n*   **Date of Injury:** Right knee pain started around the beginning of July (approximately four months prior to consultation).\n\n**2. Chief Complaints**\n*   Right knee pain for approximately four months, worse with walking and climbing stairs.\n*   Pain onset began in July due to heavy rains.\n*   Stiffness noted in the morning, lasting about ten to fifteen minutes.\n*   Grinding sound when bending or getting up from the floor.\n*   Reduced walking distance; unable to walk as long as desired (approximately three hundred metres).\n\n**3. History of Illness**\nThe patient reported that his right knee pain started around the beginning of July, associated with heavy rains. He initially attributed the pain to a back problem but clarified that it is distinct from the leg pain radiating down both legs experienced due to lumbar canal stenosis. The knee pain is localized to one side and occurs primarily after sitting for some time when getting up. There was occasional puffiness in the evening after walking a lot, but no fever or redness were noted.\n\n**4. Past History**\n*   **Medical History:** Type 2 diabetes mellitus since 2023, managed with Metformin (increased to 1000 mg twice daily with meals). Hypertension since 2025, managed with Telmisartan 40 mg OD.\n*   **Surgical History:** No prior surgeries documented.\n*   **Orthopedic History:** Mother had bad knees and underwent both knee operations.\n*   **Prior Treatments for Knee Pain:** Received Dolo 650 once or twice daily (for pain relief), and applied Volini spray from the medical shop. Pregabalin was previously prescribed for back pain but stopped due to leg swelling. Currently takes Duloxetine 30 mg once a day.\n\n**5. Personal History**\n*   **Lifestyle:** Patient is advised on weight reduction and daily walking within pain limits.\n*   **Tobacco/Alcohol Use:** Not documented in the provided context.\n\n**6. Examination**\n*   **Inspection:** Right knee pain noted on the inner side of the knee. No significant swelling, redness, or warmth observed during examination.\n*   **Palpation:** Pain score was 6/10 on a bad day and 2/10 at rest.\n*   **Range of Motion (ROM):** Not documented in detail for all joints.\n*   **Special Tests:** Grinding sound noted when bending or getting up from the floor. No locking or giving way reported.\n*   **Neurovascular Status:** Not specifically detailed beyond functional limitations related to walking distance.\n\n**7. Provisional Diagnosis**\nRight knee pain (ICD-10 code not specified in context).\n\n**8. Investigations Ordered**\nStanding X-rays of both knees were ordered prior to examination.\n\n**9. Treatment Plan**\n*   Ordered standing X-rays of both knees.\n*   Counselled on weight reduction and daily walking within pain limits.\n\n**10. Review Date**\nReview in 3 months with HbA1c (recorded 2026-10-30).",
+  "outputStats": {
+    "chars": 2944,
+    "words": 453,
+    "estTokens": 736
+  },
+  "score": {
+    "recall": 0.571,
+    "factsSupplied": 7,
+    "factsHit": 4,
+    "missed": [
+      "Known type 2 diabetes (HbA1c 8.1), hypertension, on metformin, telmisartan 40 mg, atorvastatin 20 mg, duloxetine 30 mg",
+      "Paracetamol 650 mg TDS for 2 weeks then SOS",
+      "Diclofenac 1% gel to right knee TDS for 4 weeks"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "58"
+    ],
+    "unsupportedNumberCount": 1,
+    "headingsExpected": 10,
+    "headingsFound": 10,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

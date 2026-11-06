@@ -1,0 +1,596 @@
+{
+  "department_code": "NEPH",
+  "department_name": "Nephrology",
+  "synthetic": true,
+  "patient": {
+    "patient_name": "Kamalamma Warrier",
+    "age": 66,
+    "dob": "1960-05-27",
+    "gender": "female"
+  },
+  "vitals": {
+    "bloodPressure": "118/64",
+    "heartRate": 88,
+    "respiratoryRate": 20,
+    "temperature": 37.1,
+    "oxygenSaturation": 94,
+    "weightKg": 58,
+    "heightCm": 152,
+    "bmi": 25.1,
+    "bloodGlucose": 142,
+    "painScore": 4,
+    "recordedAt": "2026-11-02T09:30:00+05:30",
+    "notes": "Sitting BP; standing 1 min 104/60, 3 min 96/56 with dizziness. Pulse irregularly irregular. Pain in right great toe."
+  },
+  "investigations": {
+    "results": [
+      {
+        "name": "Serum creatinine",
+        "value": "2.2",
+        "unit": "mg/dL",
+        "refRange": "0.5-1.1",
+        "collectedAt": "2026-10-26",
+        "flag": "H"
+      },
+      {
+        "name": "eGFR (CKD-EPI 2021)",
+        "value": "24",
+        "unit": "mL/min/1.73m2",
+        "refRange": ">90",
+        "collectedAt": "2026-10-26",
+        "flag": "L"
+      },
+      {
+        "name": "Blood urea",
+        "value": "82",
+        "unit": "mg/dL",
+        "refRange": "15-40",
+        "collectedAt": "2026-10-26",
+        "flag": "H"
+      },
+      {
+        "name": "Serum sodium",
+        "value": "133",
+        "unit": "mmol/L",
+        "refRange": "135-145",
+        "collectedAt": "2026-10-26",
+        "flag": "L"
+      },
+      {
+        "name": "Serum potassium",
+        "value": "5.3",
+        "unit": "mmol/L",
+        "refRange": "3.5-5.1",
+        "collectedAt": "2026-10-26",
+        "flag": "H"
+      },
+      {
+        "name": "Serum chloride",
+        "value": "100",
+        "unit": "mmol/L",
+        "refRange": "98-107",
+        "collectedAt": "2026-10-26",
+        "flag": ""
+      },
+      {
+        "name": "Serum bicarbonate",
+        "value": "19",
+        "unit": "mmol/L",
+        "refRange": "22-29",
+        "collectedAt": "2026-10-26",
+        "flag": "L"
+      },
+      {
+        "name": "Serum calcium",
+        "value": "8.7",
+        "unit": "mg/dL",
+        "refRange": "8.6-10.2",
+        "collectedAt": "2026-10-26",
+        "flag": ""
+      },
+      {
+        "name": "Serum phosphate",
+        "value": "4.9",
+        "unit": "mg/dL",
+        "refRange": "2.5-4.5",
+        "collectedAt": "2026-10-26",
+        "flag": "H"
+      },
+      {
+        "name": "Intact PTH",
+        "value": "148",
+        "unit": "pg/mL",
+        "refRange": "15-65",
+        "collectedAt": "2026-10-26",
+        "flag": "H"
+      },
+      {
+        "name": "Uric acid",
+        "value": "7.8",
+        "unit": "mg/dL",
+        "refRange": "2.4-6.0",
+        "collectedAt": "2026-10-26",
+        "flag": "H"
+      },
+      {
+        "name": "Serum albumin",
+        "value": "3.3",
+        "unit": "g/dL",
+        "refRange": "3.5-5.0",
+        "collectedAt": "2026-10-26",
+        "flag": "L"
+      },
+      {
+        "name": "Haemoglobin",
+        "value": "10.4",
+        "unit": "g/dL",
+        "refRange": "12.0-15.0",
+        "collectedAt": "2026-10-26",
+        "flag": "L"
+      },
+      {
+        "name": "MCV",
+        "value": "82",
+        "unit": "fL",
+        "refRange": "80-100",
+        "collectedAt": "2026-10-26",
+        "flag": ""
+      },
+      {
+        "name": "Platelets",
+        "value": "230000",
+        "unit": "/uL",
+        "refRange": "150000-410000",
+        "collectedAt": "2026-10-26",
+        "flag": ""
+      },
+      {
+        "name": "Ferritin",
+        "value": "96",
+        "unit": "ng/mL",
+        "refRange": "15-150",
+        "collectedAt": "2026-10-26",
+        "flag": ""
+      },
+      {
+        "name": "Transferrin saturation",
+        "value": "19",
+        "unit": "%",
+        "refRange": "20-50",
+        "collectedAt": "2026-10-26",
+        "flag": "L"
+      },
+      {
+        "name": "HbA1c",
+        "value": "7.8",
+        "unit": "%",
+        "refRange": "<5.7",
+        "collectedAt": "2026-10-26",
+        "flag": "H"
+      },
+      {
+        "name": "TSH",
+        "value": "3.1",
+        "unit": "mIU/L",
+        "refRange": "0.4-4.0",
+        "collectedAt": "2026-10-26",
+        "flag": ""
+      },
+      {
+        "name": "Urine protein/creatinine ratio",
+        "value": "1.2",
+        "unit": "g/g",
+        "refRange": "<0.15",
+        "collectedAt": "2026-10-26",
+        "flag": "H"
+      },
+      {
+        "name": "NT-proBNP",
+        "value": "2140",
+        "unit": "pg/mL",
+        "refRange": "<300",
+        "collectedAt": "2026-10-26",
+        "flag": "H"
+      },
+      {
+        "name": "Urine routine",
+        "value": "Protein 2+, pus cells 20-25/hpf, nitrite positive, no RBC, glucose negative",
+        "unit": "",
+        "refRange": "",
+        "collectedAt": "2026-11-02",
+        "flag": "H"
+      },
+      {
+        "name": "Echocardiogram",
+        "value": "LVEF 52%, concentric LVH, grade 2 diastolic dysfunction, mild MR, RVSP 38 mmHg, IVC 1.9 cm <50% collapse",
+        "unit": "",
+        "refRange": "",
+        "collectedAt": "2026-10-18",
+        "flag": "H"
+      },
+      {
+        "name": "USG KUB",
+        "value": "Right kidney 8.6 cm, left 8.9 cm, echogenic, no hydronephrosis or calculi, post-void residual 40 mL",
+        "unit": "",
+        "refRange": "",
+        "collectedAt": "2026-10-24",
+        "flag": "H"
+      },
+      {
+        "name": "ECG",
+        "value": "Atrial fibrillation, ventricular rate 88, LVH voltage, no peaked T waves",
+        "unit": "",
+        "refRange": "",
+        "collectedAt": "2026-11-02",
+        "flag": "H"
+      },
+      {
+        "name": "Chest X-ray PA",
+        "value": "Cardiomegaly (CTR 56%), upper lobe diversion, blunted right costophrenic angle (small effusion)",
+        "unit": "",
+        "refRange": "",
+        "collectedAt": "2026-11-02",
+        "flag": "H"
+      }
+    ]
+  },
+  "previous_case_notes": [
+    {
+      "id": "NEPHL-N01",
+      "date": "2026-10-29",
+      "department": "Nephrology",
+      "doctor": "Dr. Mathew Joseph",
+      "title": "Referral for cardiorenal and RRT planning",
+      "text": "66-year-old woman, CKD G4 A3 (diabetic kidney disease with cardiorenal component), heart failure with preserved ejection fraction, paroxysmal atrial fibrillation on apixaban, T2DM 22 years, previous NSTEMI with PCI in 2022. Creatinine 2.2 mg/dL (eGFR 24) on 2026-10-26, up from 1.7 in November 2025. Potassium 5.3, bicarbonate 19, Hb 10.4 after IV iron. Fatigue, leg swelling, dizziness on standing for three weeks, burning micturition for four days. Multiple recent medication changes by several departments (spironolactone stopped, dapagliflozin stopped, clopidogrel stopped, metformin stopped, naproxen stopped). BP 118/64 sitting. Referred to Dr. Thomas Varghese for combined review of volume status, medication reconciliation, anticoagulant dosing, and renal replacement therapy planning. Urine culture sent. Advised patient to bring all medicine strips and reports. Daughter will accompany."
+    },
+    {
+      "id": "NEPHL-N02",
+      "date": "2026-10-20",
+      "department": "Cardiology",
+      "doctor": "Dr. Suresh Kumar",
+      "title": "HFpEF and AF review",
+      "text": "Echocardiogram (2026-10-18): LVEF 52 percent, concentric LVH, grade 2 diastolic dysfunction, mild mitral regurgitation, RVSP 38 mmHg, IVC 1.9 cm with less than 50 percent collapse, no pericardial effusion. NT-proBNP 2,140 pg/mL (renal function confounds). Rhythm: atrial fibrillation with controlled ventricular rate 84. NYHA class II to III. Weight 58 kg, edema grade 1 at ankles. Plan: continue apixaban 2.5 mg oral twice daily (age below 80 but weight 58 kg and creatinine above 1.5 meet dose-reduction criteria), carvedilol 3.125 mg oral twice daily, furosemide 40 mg oral once daily in the morning, atorvastatin 40 mg oral at night, telmisartan 20 mg oral once daily. Spironolactone remains off after hyperkalaemia; SGLT2 inhibitor remains off after genital candidiasis. Advised daily weights, fluid 1.5 litres. Review 3 months or after nephrology opinion."
+    },
+    {
+      "id": "NEPHL-N03",
+      "date": "2026-10-06",
+      "department": "Endocrinology",
+      "doctor": "Dr. Rekha Menon",
+      "title": "Diabetes review",
+      "text": "T2DM 22 years with nephropathy and mild non-proliferative retinopathy. HbA1c 7.8 percent (2026-10-02). Fasting sugars 110 to 150, no hypoglycaemia since glimepiride was stopped. On insulin glargine 12 units subcutaneous at 10 pm and linagliptin 5 mg oral once daily. Metformin off since March because eGFR below 30. Feet: sensation reduced, pulses present, no ulcer. Weight 58 kg. Target HbA1c 7.5 to 8 percent in view of CKD, heart disease, and hypoglycaemia risk. No dose change. Reinforced insulin injection technique, rotation of sites, sick-day rules. Annual eye exam due. Continue levothyroxine per medicine. Review in 3 months."
+    },
+    {
+      "id": "NEPHL-N04",
+      "date": "2026-09-22",
+      "department": "General Medicine",
+      "doctor": "Dr. Anil George",
+      "title": "Recurrent UTI",
+      "text": "Dysuria and frequency for 3 days, no fever, no flank pain, no haematuria. Urine routine: pus cells 20 to 25 per hpf, nitrite positive. Urine culture: E. coli greater than 100,000 CFU/mL, sensitive to fosfomycin, nitrofurantoin, and amikacin; resistant to ciprofloxacin and cotrimoxazole. Nitrofurantoin avoided because eGFR is below 30. Fosfomycin 3 g oral single dose given in clinic. Advised fluids as permitted by cardiology (1.5 litres), perineal hygiene, and to avoid fluoroquinolones. Prior sulfa allergy (rash) noted. Symptoms settled in 3 days. Prophylaxis not started. Review if recurs; consider urology review. Post-void residual 40 mL on earlier scan."
+    },
+    {
+      "id": "NEPHL-N05",
+      "date": "2026-09-08",
+      "department": "Nephrology",
+      "doctor": "Dr. Mathew Joseph",
+      "title": "CKD follow-up",
+      "text": "Creatinine 2.0, potassium 5.1 on telmisartan 20 mg once daily without spironolactone. Hb 10.1 after IV iron. Renal artery Doppler (2026-09-04): no significant stenosis, resistive index 0.74, kidney sizes right 8.7 cm, left 9.0 cm, echogenic. Ischaemic nephropathy therefore unlikely. Urine PCR 1.3 g/g. Continued telmisartan 20 mg. Low potassium diet reinforced. Sodium bicarbonate 500 mg oral twice daily continued. BP 122/66. Edema trace. Ask patient to avoid NSAIDs permanently, including topical and over-the-counter ones. Review in 8 weeks."
+    },
+    {
+      "id": "NEPHL-N06",
+      "date": "2026-08-25",
+      "department": "Nephrology",
+      "doctor": "Dr. Mathew Joseph",
+      "title": "IV iron completed",
+      "text": "Completed five doses of iron sucrose 200 mg intravenous on alternate days (total 1,000 mg) between 2026-08-11 and 2026-08-21, tolerated well. Hb now 9.8 g/dL from 8.9. Ferritin 120, TSAT 17 percent post-infusion. Reticulocyte response good. Oral iron not needed and was stopped to reduce constipation and gastric irritation. Diagnosis for anaemia stands as iron deficiency anaemia from gastric erosions on dual therapy, not anaemia of CKD alone; erythropoietin not required at present. Continue pantoprazole 40 mg oral twice daily to complete 8 weeks. Repeat Hb in 4 weeks."
+    },
+    {
+      "id": "NEPHL-N07",
+      "date": "2026-08-11",
+      "department": "Cardiology",
+      "doctor": "Dr. Suresh Kumar",
+      "title": "Antiplatelet and SGLT2 inhibitor review",
+      "text": "Patient developed genital candidiasis on 2026-08-05 and recurrent UTI. Dapagliflozin 10 mg STOPPED. Gastroscopy showed gastric erosions with ooze and anaemia; clopidogrel 75 mg oral once daily STOPPED today because she is more than 4 years after PCI and on apixaban; anticoagulant monotherapy accepted for stable coronary disease with AF. Continue apixaban 2.5 mg twice daily, carvedilol 3.125 mg twice daily, atorvastatin 40 mg at night. Informed endocrinology and nephrology. No angina."
+    },
+    {
+      "id": "NEPHL-N08",
+      "date": "2026-07-28",
+      "department": "Gastroenterology",
+      "doctor": "Dr. Joseph Kurian",
+      "title": "Upper GI endoscopy",
+      "text": "Referred for iron deficiency anaemia on antiplatelet and anticoagulant therapy. Dark stools intermittently for 2 months. Gastroscopy: four antral erosions with a fresh ooze at one site, no ulcer, no varices, oesophagus normal. Rapid urease test negative. Colonoscopy normal to caecum, no polyp. Biopsy: reactive gastropathy. Plan: pantoprazole 40 mg oral twice daily before meals for 8 weeks, then once daily. Avoid NSAIDs. Antiplatelet review by cardiology advised. Repeat Hb in 4 weeks. Iron replacement to be given intravenously due to intolerance of oral iron and CKD."
+    },
+    {
+      "id": "NEPHL-N09",
+      "date": "2026-07-14",
+      "department": "Nephrology",
+      "doctor": "Dr. Mathew Joseph",
+      "title": "Anaemia work-up - diagnosis corrected",
+      "text": "Hb 8.9 g/dL, MCV 74 fL, ferritin 14 ng/mL, TSAT 6 percent, vitamin B12 520, folate 9. Reticulocytes low. Stool occult blood positive. Earlier anaemia was labelled anaemia of CKD (Hb 9.2 in April). The diagnosis is now corrected: iron deficiency anaemia from occult gastrointestinal blood loss on clopidogrel plus apixaban, with a contribution from CKD. Referred to gastroenterology for endoscopy. Oral iron not recommended because of intolerance and pantoprazole. Plan IV iron sucrose after endoscopy. No erythropoietin until iron replete. Creatinine 2.1, potassium 5.2, bicarbonate 19. BP 124/68.\nFatigue and exertional breathlessness have worsened over the past month, no chest pain. No haematemesis. Medicines reviewed: telmisartan 20 mg once daily, carvedilol 3.125 mg twice daily, apixaban 2.5 mg twice daily, clopidogrel 75 mg once daily (cardiology to review), atorvastatin 40 mg, furosemide 40 mg once daily, dapagliflozin 10 mg once daily, insulin glargine 12 units, linagliptin 5 mg, levothyroxine 75 mcg, allopurinol 100 mg, pantoprazole 40 mg once daily, sodium bicarbonate 500 mg twice daily. Counselled about black stools, to report immediately. Review after endoscopy."
+    },
+    {
+      "id": "NEPHL-N10",
+      "date": "2026-07-07",
+      "department": "Ophthalmology",
+      "doctor": "Dr. Lakshmi Nair",
+      "title": "Annual diabetic eye check",
+      "text": "VA 6/12 both eyes with correction. IOP normal. Early cortical cataract. Fundus: mild non-proliferative diabetic retinopathy both eyes, few dot haemorrhages, no macular oedema on OCT, no neovascularisation. No treatment. Review in 12 months. Advised BP and sugar control."
+    },
+    {
+      "id": "NEPHL-N11",
+      "date": "2026-06-23",
+      "department": "General Medicine",
+      "doctor": "Dr. Anil George",
+      "title": "Hypothyroidism review",
+      "text": "TSH 7.2 mIU/L on levothyroxine 50 mcg. Fatigue, cold intolerance, constipation. Dose increased to 75 mcg oral once daily on empty stomach, 30 minutes before breakfast, and separate from calcium or iron by 4 hours. Repeat TSH in 8 weeks. Weight stable, pulse 78 irregular, BP 126/70. Advised to avoid taking pantoprazole at the same time. Informed that constipation may also be from iron and CKD."
+    },
+    {
+      "id": "NEPHL-N12",
+      "date": "2026-05-19",
+      "department": "Nephrology",
+      "doctor": "Dr. Mathew Joseph",
+      "title": "Hyperkalaemia - spironolactone stopped",
+      "text": "Weakness and cramps for 5 days. Potassium 6.0 mmol/L (repeat 5.9 on non-haemolysed sample), creatinine 2.1. ECG: tall T waves, no QRS widening. Treated with calcium gluconate and insulin-dextrose in casualty; potassium 5.1 next day. Cause: spironolactone 25 mg once daily added in February to telmisartan 20 mg in CKD G4. Earlier impression of hyperkalaemia due to ARB alone is corrected. Spironolactone STOPPED. Telmisartan 20 mg continued with close monitoring. Low potassium diet re-explained. Avoid salt substitutes containing potassium chloride."
+    },
+    {
+      "id": "NEPHL-N13",
+      "date": "2026-04-28",
+      "department": "Nephrology",
+      "doctor": "Dr. Mathew Joseph",
+      "title": "AKI after NSAID",
+      "text": "Creatinine 2.6 mg/dL (eGFR 20), up from 1.9 in March. Potassium 5.8, attributed at that time to the ARB together with the AKI. History of naproxen 250 mg twice daily for 7 days prescribed by orthopaedics for knee pain, plus reduced oral intake. BP 104/60, orthostatic dizziness. Naproxen STOPPED, furosemide held for 3 days, hydration advised, telmisartan held 5 days then restarted at 20 mg. Creatinine settled at 2.1 in 2 weeks. Patient counselled on avoiding NSAIDs. Orthopaedics informed in writing. Paracetamol 500 mg oral up to three times daily for pain. Diagnosis: AKI on CKD, prerenal and NSAID-related."
+    },
+    {
+      "id": "NEPHL-N14",
+      "date": "2026-04-14",
+      "department": "Orthopaedics",
+      "doctor": "Dr. Biju Thomas",
+      "title": "Knee osteoarthritis",
+      "text": "Right knee pain for 4 months worse on stairs and walking. Osteoarthritis grade 3 on X-ray. Examination: crepitus, mild effusion. Started naproxen 250 mg oral twice daily with food for 7 days, pantoprazole already on board, knee brace, and physiotherapy. Creatinine from last report not available at visit. Advised walking stick. Intra-articular injection deferred. Review after 2 weeks."
+    },
+    {
+      "id": "NEPHL-N15",
+      "date": "2026-03-31",
+      "department": "Endocrinology",
+      "doctor": "Dr. Rekha Menon",
+      "title": "Metformin stopped, insulin started",
+      "text": "eGFR 29 mL/min/1.73 m2, creatinine 1.9. Metformin 500 mg twice daily STOPPED for eGFR below 30. HbA1c 8.4 percent. Started insulin glargine 10 units subcutaneous at 10 pm with titration by 2 units every 3 days to fasting 100 to 140. Continue linagliptin 5 mg once daily. Glimepiride already stopped in January. Taught injection technique and glucometer use to patient and daughter. Hypoglycaemia plan explained. Review in 3 months."
+    },
+    {
+      "id": "NEPHL-N16",
+      "date": "2026-03-10",
+      "department": "Dietetics",
+      "doctor": "Ms. Sandhya Pillai",
+      "title": "Renal diet counselling",
+      "text": "CKD G3b to G4, diabetes, heart failure. Weight 59 kg, BMI 25.5. Diet: rice twice a day, fish curry, vegetables, coconut-rich curries, tea 3 cups. Advised protein 0.8 g/kg (about 46 g), salt 2 g, potassium restriction (limit banana, tender coconut water, tapioca, jackfruit, potato), fluid 1.5 litres, consistent carbohydrate. Leaching method for potatoes demonstrated. Handouts in English and Malayalam provided. Review in 3 months."
+    },
+    {
+      "id": "NEPHL-N17",
+      "date": "2026-02-12",
+      "department": "Cardiology",
+      "doctor": "Dr. Suresh Kumar",
+      "title": "HFpEF - new medicines",
+      "text": "Exertional breathlessness NYHA II, edema, BNP raised. Echo: EF 54 percent. Started spironolactone 25 mg oral once daily and dapagliflozin 10 mg oral once daily for HFpEF; eGFR 33 then. Continue telmisartan 20 mg, carvedilol 3.125 mg twice daily, apixaban 2.5 mg twice daily, clopidogrel 75 mg once daily, atorvastatin 40 mg. Furosemide 40 mg once daily. Potassium and creatinine to be checked in one week and one month; nephrology to be informed. Advised daily weight."
+    },
+    {
+      "id": "NEPHL-N18",
+      "date": "2026-01-20",
+      "department": "Endocrinology",
+      "doctor": "Dr. Rekha Menon",
+      "title": "Hypoglycaemia - glimepiride stopped",
+      "text": "Two episodes of sweating, tremor, and confusion in early morning with sugar 52 and 58 mg/dL. Glimepiride 2 mg oral twice daily STOPPED. Metformin 500 mg twice daily continued. Continue linagliptin 5 mg. Advised to carry glucose tablets, to eat regular meals, and daughter to learn glucagon-free hypoglycaemia management. HbA1c 7.4 percent. Review in 2 months."
+    },
+    {
+      "id": "NEPHL-N19",
+      "date": "2025-12-09",
+      "department": "Nephrology",
+      "doctor": "Dr. Mathew Joseph",
+      "title": "CKD review - detailed",
+      "text": "CKD G3b A3 under follow-up, creatinine 1.7 mg/dL (eGFR 33), potassium 4.9, bicarbonate 22, Hb 10.8, urine PCR 1.4 g/g, HbA1c 7.9. Fatigue and ankle swelling. BP 132/76, weight 59.5 kg. Medicines: telmisartan 20 mg once daily, carvedilol 3.125 mg twice daily, apixaban 2.5 mg twice daily, clopidogrel 75 mg once daily, atorvastatin 40 mg, furosemide 40 mg once daily, metformin 500 mg twice daily, glimepiride 2 mg twice daily, linagliptin 5 mg, levothyroxine 50 mcg, allopurinol 100 mg once daily, pantoprazole 40 mg. Plan: metformin continue until eGFR below 30. Renal ultrasound R 9.0, L 9.3 cm. Review in 3 months with labs."
+    },
+    {
+      "id": "NEPHL-N20",
+      "date": "2025-11-14",
+      "department": "General Medicine",
+      "doctor": "Dr. Anil George",
+      "title": "UTI",
+      "text": "Dysuria and urgency for 2 days. Urine culture E. coli. Nitrofurantoin 100 mg oral twice daily for 5 days prescribed (eGFR 33 at that time). Advised oral fluids and to review if fever. Symptoms resolved. Told that nitrofurantoin should be avoided if eGFR falls below 30. Sulfa drugs avoided due to past rash."
+    },
+    {
+      "id": "NEPHL-N21",
+      "date": "2025-08-26",
+      "department": "Nephrology",
+      "doctor": "Dr. Mathew Joseph",
+      "title": "CKD review",
+      "text": "Creatinine 1.6 mg/dL, eGFR 36. Urine PCR 1.1 g/g. Potassium 4.7. HbA1c 7.6. Hb 11.2. Continue telmisartan 20 mg, metformin 1000 mg twice daily reduced to 500 mg twice daily today for eGFR 36. BP 130/74. Avoid NSAIDs. Diet advice. Review in 3 months."
+    },
+    {
+      "id": "NEPHL-N22",
+      "date": "2025-06-17",
+      "department": "Orthopaedics",
+      "doctor": "Dr. Biju Thomas",
+      "title": "Osteoporosis",
+      "text": "DEXA T-score -2.9 at lumbar spine. Alendronate 70 mg weekly had been started; eGFR now 36 and borderline for bisphosphonates, alendronate STOPPED. Calcium and vitamin D3 continued, denosumab to be considered later. Weight-bearing exercises advised. No fractures."
+    },
+    {
+      "id": "NEPHL-N23",
+      "date": "2025-04-08",
+      "department": "Cardiology",
+      "doctor": "Dr. Suresh Kumar",
+      "title": "AF follow-up",
+      "text": "Paroxysmal atrial fibrillation, rate controlled. Apixaban reduced from 5 mg to 2.5 mg twice daily because weight 59 kg and creatinine 1.6, meeting two dose-reduction criteria. Carvedilol 3.125 mg twice daily. Clopidogrel 75 mg once daily continued. Echo: EF 55 percent."
+    },
+    {
+      "id": "NEPHL-N24",
+      "date": "2025-02-11",
+      "department": "Endocrinology",
+      "doctor": "Dr. Rekha Menon",
+      "title": "Diabetes review",
+      "text": "HbA1c 7.4 percent. Metformin 1000 mg oral twice daily, glimepiride 2 mg oral twice daily, linagliptin 5 mg once daily. Weight 61 kg. No hypoglycaemia reported. Urine ACR 480 mg/g. Foot examination: loss of vibration. Review 3 months."
+    },
+    {
+      "id": "NEPHL-N25",
+      "date": "2024-12-03",
+      "department": "Nephrology",
+      "doctor": "Dr. Mathew Joseph",
+      "title": "CKD follow-up",
+      "text": "Creatinine 1.5 mg/dL, eGFR 38. Urine PCR 0.9. Telmisartan 20 mg once daily. BP 134/78. Avoid NSAIDs. Review in 6 months."
+    },
+    {
+      "id": "NEPHL-N26",
+      "date": "2024-09-10",
+      "department": "Urology",
+      "doctor": "Dr. Rohit Menon",
+      "title": "Recurrent UTI evaluation",
+      "text": "Three UTIs in 12 months. Cystoscopy normal, ultrasound post-void residual 30 mL, no stones. Advised hydration, perineal hygiene, vaginal oestrogen cream considered, not started. No prophylaxis. Culture-based treatment."
+    },
+    {
+      "id": "NEPHL-N27",
+      "date": "2024-06-18",
+      "department": "Cardiology",
+      "doctor": "Dr. Suresh Kumar",
+      "title": "New AF",
+      "text": "Palpitations and ECG: atrial fibrillation, CHA2DS2-VASc 4. Apixaban 5 mg oral twice daily started. Aspirin 75 mg stopped. Clopidogrel 75 mg continued. Carvedilol 3.125 mg twice daily started for rate control."
+    },
+    {
+      "id": "NEPHL-N28",
+      "date": "2024-03-12",
+      "department": "General Medicine",
+      "doctor": "Dr. Anil George",
+      "title": "Gout flare",
+      "text": "Acute right great toe pain and swelling for 2 days, uric acid 8.8. Colchicine 0.5 mg once daily for 3 days (renal dose). Avoid NSAIDs. After flare, allopurinol 100 mg oral once daily started."
+    },
+    {
+      "id": "NEPHL-N29",
+      "date": "2023-10-24",
+      "department": "Nephrology",
+      "doctor": "Dr. Mathew Joseph",
+      "title": "Ramipril cough",
+      "text": "Dry cough on ramipril 2.5 mg. Ramipril stopped and replaced by telmisartan 20 mg once daily. Creatinine 1.4. Potassium 4.6."
+    },
+    {
+      "id": "NEPHL-N30",
+      "date": "2022-03-21",
+      "department": "Cardiology",
+      "doctor": "Dr. Suresh Kumar",
+      "title": "NSTEMI - PCI",
+      "text": "Admitted with NSTEMI. Angiography: 90 percent LAD lesion, drug-eluting stent placed. Aspirin 75 mg, clopidogrel 75 mg, atorvastatin 80 mg, ramipril 2.5 mg started. EF 50 percent at discharge."
+    }
+  ],
+  "encounters_new_visit": [
+    {
+      "id": "NEPHL-NV-E1",
+      "label": "history of present illness and systems review",
+      "transcript": "Doctor: Good morning. Please come in and sit down. Mrs. Kamalamma Warrier, sixty-six years old?\nPatient: Yes, doctor, that is me.\nAttendant: Good morning, doctor. I am her daughter, Anjana. Dr. Mathew Joseph asked us to come to you. He said you will look at everything together, the heart, the kidney, the sugar.\nDoctor: Yes, I have his letter, and the stack of reports you have brought, which is very good. This will be a long consultation, because there are many problems. I will ask many questions, some of them twice. Please bear with me.\nPatient: Sheri, doctor. We have time. I have taken leave from work today, Anjana also.\nDoctor: Good. Tell me first in your own words, what is the main problem that worries you the most?\nPatient: Tiredness, doctor. I cannot do anything. Earlier I used to manage the whole house and cook, now after ten minutes I have to sit down. And my legs, they swell by evening.\nDoctor: Since when has the tiredness been like this?\nPatient: Three months, maybe more. It started after the blood was low, in July. Then they gave injections in the vein for iron, five times, and I felt a little better for two weeks. Again it is back.\nAttendant: Mother says it is better, but it is not really better. She lies down in the afternoon now, which she never did.\nDoctor: Okay. And the leg swelling, which side, how high?\nPatient: Both legs. Up to here, the ankle and little above. Morning it is less.\nDoctor: Is the swelling worse than a month ago?\nPatient: A little more. Two kilos I gained also. The weighing machine in our house showed fifty-six, now fifty-eight.\nAttendant: Fifty-six was when the doctor said her good weight. Now fifty-eight.\nDoctor: Good, that is useful. Breathlessness?\nPatient: Yes. Earlier I could climb two floors at my sister's house. Now one floor and I have to stop. At night I use two pillows, sometimes three. Once last week I woke up suddenly gasping and sat at the window.\nDoctor: How long did that gasping last?\nPatient: Maybe ten minutes. Then it settled.\nDoctor: Any chest pain, pressure, sweating during that?\nPatient: No chest pain. I know the chest pain, I had it in 2022, the heart attack. This is not that type.\nDoctor: Palpitations?\nPatient: Sometimes the heart goes fast and irregular for few minutes. Maybe twice a week.\nDoctor: Dizziness?\nPatient: This is new, three weeks. When I stand up from the bed or from the chair, the room spins, the vision goes dark. I have to hold the wall.\nAttendant: Last Tuesday she nearly fell in the bathroom. I caught her.\nDoctor: Did she faint, lose consciousness?\nAttendant: No, she did not lose consciousness.\nDoctor: Any injury, head strike?\nPatient: No. Only fright.\nDoctor: Okay. Appetite?\nPatient: Very less. I eat half. In the morning I have nausea, some days I vomit once, bile type, not blood. Taste also is not good, metallic.\nDoctor: For how long?\nPatient: One month, little more.\nDoctor: Any black stools or blood in the stool now?\nPatient: In July the stool was black, for two months. After the stomach tablets it is normal now. Today also normal, brown.\nAttendant: Dr. Joseph Kurian did the endoscopy and colonoscopy. There were small erosions in the stomach.\nDoctor: I have that report. Any vomiting of blood, coffee-ground vomit?\nPatient: No.\nDoctor: Bowel habit?\nPatient: Constipation, I go once in two or three days. Earlier it was the iron tablets, now I stopped them but it is still there.\nDoctor: Urine. How much do you pass, any change?\nPatient: Quantity is less, I feel. Maybe five or six times in the day, and three times in the night. And for the last four days there is burning at the end, and I feel I have to rush to the bathroom.\nDoctor: Fever or chills?\nPatient: No fever. Little discomfort in the lower belly. No back pain.\nDoctor: Blood in the urine, foamy urine?\nPatient: No blood. A little froth, yes.\nDoctor: This is the fourth urine infection this year or so?\nAttendant: Third one since November, doctor. November nitrofurantoin, September one-time medicine, fosfomycin, and now again.\nDoctor: And did the doctors send a culture each time?\nAttendant: Yes, and one more is sent day before yesterday, the report will come tomorrow.\nDoctor: Good. Joint pains?\nPatient: The right big toe is paining for ten days, red and swollen. Like gout. I walk with difficulty. And my right knee, old problem.\nDoctor: Did you take any painkiller for the toe?\nPatient: Only paracetamol. After the last time with the knee, naproxen, I never take other painkillers. The kidney went bad that time.\nDoctor: Good. Itching of the skin?\nPatient: A little at night, back and legs.\nDoctor: Cramps, restless legs, twitching?\nPatient: Cramps in the calf, at night, sometimes.\nDoctor: Sleep?\nPatient: Poor. Because of the pillows, and the urine at night.\nDoctor: Any fever, cough, sputum, wheeze recently?\nPatient: Little dry cough at night, no sputum. No fever.\nDoctor: Any rash, mouth ulcers, hair loss, red eyes?\nPatient: No.\nDoctor: Any recent travel, new medicine from outside, ayurvedic, homeopathy?\nPatient: No. Nothing outside. Only what the doctors gave. We brought all the boxes in this bag.\nAttendant: I wrote the list also, I will give you later.\nDoctor: Excellent. Now let me ask about the last one year in brief, so that I understand the story. Anjana, you can tell me.\nAttendant: In November last year Mother had a urine infection, nitrofurantoin. In December Dr. Joseph reviewed, creatinine 1.7. In January sugar went low twice, glimepiride stopped by Dr. Menon. In February Dr. Suresh Kumar started two new medicines for the heart, spironolactone and dapagliflozin. In March metformin stopped and insulin started. In April knee pain, naproxen from orthopaedics, then she became very weak, creatinine rose to 2.6 and she was admitted for three days for drip.\nPatient: Four days, I think.\nAttendant: Maybe four. In May potassium was six, the heart ECG changed, they gave the injections and stopped spironolactone. In July blood count low, endoscopy, in August clopidogrel stopped and dapagliflozin stopped because of an infection in the private part, the candida. Then iron injections. September another urine infection.\nDoctor: That is a very clear history, thank you. You should be a doctor, Anjana.\nAttendant: I keep a diary, doctor. I do not want to miss anything.\nDoctor: Your diary is more valuable than a lot of reports. Now home readings. Blood pressure?\nAttendant: Morning around one-twenty over seventy. When she is dizzy it was ninety-eight over fifty-eight once.\nDoctor: Sugar readings?\nPatient: Fasting hundred and ten to hundred and fifty. No low sugar after the tablet was stopped. One time hundred and fifty-eight after meals... no, two hundred and two after a wedding feast.\nDoctor: And do you check your weight daily?\nAttendant: Not daily. Three times a week. \nDoctor: From today, daily. Same time, after the toilet, before breakfast.\nPatient: Sheri.\nDoctor: Pulse at home?\nAttendant: The machine shows seventy to ninety, sometimes it says irregular heartbeat.\nDoctor: Good. Fluid intake in a day?\nPatient: About one and a half litres. The cardiologist said so. Some days more because of the tea.\nDoctor: Salt?\nAttendant: I cook with less salt now. But she likes pickle and papad. \nPatient: Little only.\nDoctor: We will talk about the diet again later. Now let me see, anything else you want to tell me before I move to the medicines, which will take some time?\nDoctor: Vision? Numbness or burning in the feet?\nPatient: Vision is same, the cataract they said. Feet, tingling at night, both sides, since many years.\nDoctor: Any wound on the feet that does not heal?\nPatient: None.\nDoctor: How is your mood? Do you feel low, lose interest in things?\nPatient: A little low, because I cannot cook for the family. Not depressed.\nAttendant: She cries sometimes at night, doctor.\nPatient: Anjana, why do you tell that?\nDoctor: It is alright, it helps me. Daily activity, can you walk inside the house, bathe, and dress alone?\nPatient: Yes, slowly. For stairs I need support. Outside I use a stick since the knee became bad.\nDoctor: Thirst?\nPatient: Moderate, and the mouth is dry in the morning.\nDoctor: Did the four-day admission in April have any ICU stay, or any dialysis?\nPatient: No ICU, no dialysis. Only drips and tablets stopped. They said it was the painkiller and dehydration.\nDoctor: Good. That is an important point.\nPatient: Only that I am afraid, doctor. They say the kidney is getting worse and dialysis may come.\nDoctor: We will talk about it, honestly, but not at the cost of fear. I will first complete the picture. Let us go ahead with the medicines and your older illnesses now."
+    },
+    {
+      "id": "NEPHL-NV-E2",
+      "label": "medication reconciliation, past, family and social history",
+      "transcript": "Doctor: Let us go through the medicines, one by one. Anjana, please pass me the bag. I will take out each box and you tell me how she takes it, and I will cross-check with Dr. Joseph's list.\nAttendant: Yes, doctor. First is the heart one, apixaban, two and a half milligram, one tablet in the morning and one at night, at eight o'clock.\nDoctor: Any missed doses in the last month?\nAttendant: One dose missed, when she was dizzy and slept through the night dose. Only once.\nDoctor: Any bleeding, nose, gums, urine, black stools since?\nPatient: No bleeding.\nDoctor: Good. Next?\nAttendant: Carvedilol three point one two five, morning and night, after food. Telmisartan twenty milligram, one tablet in the morning. Furosemide forty milligram in the morning, at seven. Atorvastatin forty at night.\nDoctor: The water tablet, furosemide, did she take it even on the days she was dizzy?\nAttendant: Mostly yes. Twice I skipped it because the BP was ninety-eight.\nDoctor: Noted. Next?\nAttendant: Insulin glargine, twelve units, at ten at night, in the abdomen, rotating the place. Linagliptin five milligram in the morning. \nDoctor: Do you do the injection, or does the daughter?\nPatient: I do it myself, Anjana watches.\nDoctor: Show me the sites later. Next?\nAttendant: Levothyroxine seventy-five microgram on empty stomach, thirty minutes before tea. Allopurinol hundred milligram after dinner. Pantoprazole forty before breakfast, once daily now, the twice-daily course is over. Sodium bicarbonate five hundred milligram twice daily.\nDoctor: Is the bicarbonate taken near the levothyroxine?\nAttendant: No, after lunch and after dinner.\nDoctor: Good. Calcium, vitamin D?\nAttendant: Vitamin D sixty thousand units once a month. The calcium tablet we stopped because of the constipation.\nDoctor: Which doctor advised stopping calcium?\nAttendant: Nobody. We stopped.\nDoctor: Alright, I will address it. Any painkiller now? Paracetamol?\nPatient: Paracetamol five hundred, only when the toe pains. In the last ten days, maybe six tablets.\nDoctor: Colchicine for the gout?\nPatient: Not now. Earlier, in 2024, three days only.\nDoctor: And the following are all stopped, let me confirm by listing them. Spironolactone, stopped in May for potassium six point zero.\nAttendant: Yes.\nDoctor: Dapagliflozin, stopped on the eleventh of August by Dr. Suresh Kumar, because of candida infection.\nAttendant: Yes. Also clopidogrel stopped the same day.\nDoctor: Metformin stopped in March. Glimepiride in January. Naproxen in April. Alendronate in June last year. Nitrofurantoin, and iron tablets.\nAttendant: Yes, all stopped. The iron tablets gave her constipation and black stools, so the doctor changed to injection.\nDoctor: Which is right. Any medicine from a medical shop, vitamins, cough syrup, antacids, eye drops?\nPatient: Eno sometimes, for the acidity. Two or three times a month.\nDoctor: Eno contains a lot of sodium, so please avoid it. I will give you an alternative if you need. Anything else, herbal, kashayam, Ayurvedic?\nPatient: No. My neighbour gave me one herbal powder for swelling but I did not take it.\nDoctor: Good decision. Drug allergies?\nPatient: Sulfa tablets, I got a rash all over. Septran. Many years ago.\nDoctor: Any allergy to penicillin, contrast dye, iodine?\nPatient: No. For the angiogram in 2022, no problem with the dye.\nDoctor: Did anyone say about kidney damage after the contrast?\nPatient: No.\nDoctor: Let me check the insulin technique now. Which pen do you use, and how many units did you dial this morning? Not this morning, last night.\nPatient: Twelve units, the pen is the blue one. I wait ten seconds after pressing.\nDoctor: Good. Do you prime the pen with two units?\nPatient: Yes, always. And I change the needle every day.\nDoctor: Excellent. Where is the pen stored?\nAttendant: In the fridge door when not opened, the one in use is on the table.\nDoctor: Perfect. Any lumps at the injection sites?\nPatient: Little hardness on the left side of the abdomen.\nDoctor: Please avoid that area and rotate. Hypoglycaemia in the last three months, any?\nPatient: Not after glimepiride was stopped. One time I felt shaky at five in the morning, the machine showed seventy-four, I took biscuit.\nDoctor: Good that you checked. Tell Dr. Menon about it also.\nDoctor: How do you get the medicines? Hospital pharmacy, outside?\nAttendant: Mostly from the hospital pharmacy and the Jan Aushadhi store near home. The insulin and apixaban are costly, around three thousand a month, but we manage with the insurance on a few.\nDoctor: Any months you could not afford and skipped?\nAttendant: No, doctor. Never skipped because of money.\nDoctor: Alright. Now the past illnesses, we will make a timeline. Diabetes since?\nPatient: Two thousand and four. Twenty-two years.\nDoctor: Blood pressure?\nPatient: From two thousand and two.\nDoctor: Heart attack, the date?\nPatient: March two thousand and twenty-two. Stent in one vessel, the front one.\nDoctor: LAD. Dr. Suresh Kumar's notes say the same. Atrial fibrillation since June 2024. Thyroid?\nPatient: Hypothyroid since 2012.\nDoctor: Gout?\nPatient: First time 2024 March. Three flares in all.\nDoctor: Osteoporosis? Any fracture?\nPatient: Osteoporosis since last year, no fracture.\nDoctor: Any stroke, TIA, bleeding disorder, tuberculosis, hepatitis, jaundice?\nPatient: None.\nDoctor: Operations?\nPatient: Hysterectomy in 2008, for fibroid. And cataract is not done yet.\nDoctor: Any blood transfusion?\nPatient: No. Even in July they did not give blood, only the iron.\nDoctor: Kidney stones?\nPatient: Never.\nDoctor: Cancer in the past?\nPatient: No.\nDoctor: Now the family. Anyone with kidney disease, dialysis?\nPatient: My elder sister was on dialysis for two years, diabetic also. She passed away in 2019.\nDoctor: I am sorry. Others?\nPatient: Mother had diabetes and heart attack. Father, pressure, stroke at seventy. Brother, alive, diabetes.\nDoctor: Children?\nPatient: Two children. Anjana, and my son in Dubai. \nAttendant: He is calling every day.\nDoctor: Social, where do you stay? Who cooks, who helps?\nPatient: I stay with Anjana's family, in Thrissur. Earlier I stayed alone after husband passed away, in 2018.\nAttendant: She stays with us from this year after the kidney problems. There is a maid for the cooking now.\nDoctor: Smoking, alcohol, tobacco, in the past?\nPatient: Never.\nDoctor: Occupation?\nPatient: I was a bank clerk. I retired at sixty. Now I do some tuition at home, accounts, for children.\nDoctor: Good. Education and who manages the medicines?\nAttendant: I fill the weekly pill box on Sundays.\nDoctor: That is perfect. Diet. Vegetarian or non-vegetarian?\nPatient: Non-vegetarian, fish daily, chicken once a week. Eggs three in a week. Milk in tea, two cups.\nDoctor: Rice per meal?\nPatient: Breakfast, puttu or idli. Lunch rice one cup. Dinner chappathi two or kanji.\nDoctor: Vegetables and fruits?\nPatient: Thoran, avial. Fruit, banana almost daily, papaya, and sometimes tender coconut water because of the burning urine.\nDoctor: Please stop the tender coconut water and reduce banana. They are rich in potassium.\nPatient: Everyone says tender coconut water is good for kidneys.\nDoctor: It is good for kidneys with normal function. In your case it can raise the potassium dangerously.\nAttendant: We will stop.\nDoctor: One more point. Immunisations?\nPatient: The flu injection, I took last month. Pneumonia injection in 2023.\nDoctor: Noted. Hepatitis B?\nPatient: I do not remember.\nDoctor: We will check the titre. Okay. Mrs. Warrier, how do you sleep on the bed, flat or inclined?\nPatient: Inclined with pillows.\nDoctor: Do you wear compression stockings?\nPatient: No.\nDoctor: Any sleep apnoea history, snoring?\nAttendant: She snores a lot. Never tested.\nDoctor: Noted. Let me also ask about your home environment. Bathroom with a western commode?\nAttendant: Indian type in the old bathroom, but we put a stool. After the near fall, I am planning a western seat and a grab bar.\nDoctor: Excellent idea. Please do it this week.\nAttendant: Yes, doctor.\nDoctor: Dental problems, any recent dental procedure, gum bleeding?\nPatient: I got a cap for a tooth in August. No bleeding problem after that.\nDoctor: Did the dentist know about the apixaban?\nAttendant: Yes, we showed him the list.\nDoctor: Good. Footwear? Do you inspect your feet daily?\nPatient: I wear soft chappals. Anjana checks my feet on Sundays.\nDoctor: Every day is better. Please also wash and dry between the toes.\nDoctor: Have you used any eye drops, ear drops, creams, ointments, like Volini or diclofenac gel?\nPatient: Volini spray on the knee, sometimes. I did not know about gel.\nDoctor: Volini contains an anti-inflammatory component and can be absorbed, so please do not use it anymore. Warm fomentation is fine.\nAttendant: We will remove it from the cupboard.\nDoctor: Now we will check your vitals and examine you. Nurse, please measure the blood pressure sitting, then after standing for one and three minutes. Also weight, height, saturation.\nNurse: Yes, doctor.\nDoctor: Mrs. Warrier, if you feel dizzy while standing, tell the nurse immediately.\nPatient: Okay, doctor."
+    },
+    {
+      "id": "NEPHL-NV-E3",
+      "label": "vitals, examination and investigation review",
+      "transcript": "Nurse: Doctor, the readings. Sitting blood pressure one eighteen over sixty-four, pulse eighty-eight, irregular. After standing one minute, one hundred and four over sixty. After three minutes, ninety-six over fifty-six, and she reported dizziness at that point.\nDoctor: Thank you. So there is a drop of twenty-two in the systolic after three minutes, that is orthostatic hypotension. Temperature?\nNurse: Thirty-seven point one. Respiratory rate twenty. Saturation ninety-four percent on room air. Weight fifty-eight kilos, height one fifty-two centimetres. Random sugar one forty-two.\nDoctor: Pain score?\nNurse: She says four out of ten, in the right toe.\nDoctor: Noted. Mrs. Warrier, please lie down on the couch with the head end raised, as you are comfortable. Anjana, you can stand here.\nPatient: Okay, doctor.\nDoctor: General look first. She is thin, alert, oriented, speaking full sentences. Mild pallor of the conjunctiva. No icterus. No cyanosis. No clubbing. Mild pitting oedema, grade one, up to the lower third of the shin on both sides. No facial puffiness. Skin, scratch marks over the back and the shins, no rash, no petechiae. No lymph nodes in the neck, armpit, groin.\nDoctor: Jugular venous pressure, with the head at forty-five degrees. I see the pulsation about five centimetres above the sternal angle, so it is raised. Hepatojugular reflux, mildly positive.\nAttendant: Is that the heart failure?\nDoctor: It suggests some congestion, yes. But on the other side her blood pressure falls on standing, so she is not simply overloaded. That is the puzzle we will discuss.\nDoctor: Pulse, irregularly irregular, rate about eighty-eight, no pulse deficit. Apex beat in the fifth space, mid-clavicular line, not displaced. Heart sounds, first sound variable, second sound normal, a soft two by six pansystolic murmur at the apex, which fits with the mild mitral regurgitation on the echo. No rub.\nDoctor: Chest. Breathe in and out. Air entry is good, but I hear fine crepitations at both bases, more on the right, up to the lower fourth. Percussion note is a little dull at the right base. No wheeze.\nDoctor: Abdomen. Soft. Mild suprapubic tenderness, no guarding. Liver is just palpable, one finger below the costal margin, soft, not tender. Spleen not palpable. No ascites. Both renal angles non-tender. Bladder not palpable. I do not hear any renal bruit.\nPatient: The suprapubic tenderness, that is the urine infection?\nDoctor: Probably, yes.\nDoctor: Injection sites on the abdomen, there is a firm area, lipohypertrophy, on the left lower quadrant. Please avoid that. Now the legs. Right great toe, the first metatarsophalangeal joint is red, warm, swollen and very tender. This looks like an acute gout flare. The right knee has crepitus and a small effusion, no warmth. Left knee crepitus only.\nDoctor: Feet. Dorsalis pedis pulses are palpable on both sides. Vibration sense is reduced at the great toes, ankle jerks are reduced. No ulcers. Skin is dry, no fungal infection between the toes.\nDoctor: Neurological. Alert, no asterixis when you stretch your hands out. No focal deficit. Power is normal in the upper and lower limbs.\nDoctor: With your permission, I would like to look at the perineum, since you had candida in August. The nurse will assist.\nPatient: Yes, doctor.\nNurse: Doctor, no redness or discharge. The skin is dry, healed.\nDoctor: Good. Please get dressed and sit.\nDoctor: Now let me read the reports properly. Anjana, I would like you to follow with me. The blood tests of the twenty-sixth of October. Creatinine, two point six... no, I should be careful, two point two milligram per decilitre. That corresponds to an eGFR of about twenty-four. Urea eighty-two. Sodium one thirty-three, a little low. Potassium five point three. Chloride one hundred. Bicarbonate nineteen.\nPatient: Is that bad, doctor?\nDoctor: The kidney function is in stage four, and it has dropped slowly from one point seven last November. The acid level is low, the potassium is mildly high, and the sodium is a bit diluted, which tells me there is some water retention.\nDoctor: Calcium eight point seven, phosphate four point nine, intact PTH one forty-eight, uric acid seven point eight, albumin three point three. Haemoglobin ten point four, platelets two point three lakhs, white cell count seven thousand nine hundred. MCV eighty-two. Ferritin ninety-six, transferrin saturation nineteen percent.\nAttendant: Ferritin was fourteen in July?\nDoctor: Yes, so the iron injections have worked, the stores are filling, but they are not yet full, as the saturation is only nineteen. We will see about that.\nDoctor: HbA1c seven point eight, which I think is acceptable for your situation. TSH three point one, normal on the seventy-five microgram dose. Urine protein creatinine ratio one point two grams per gram, which is moderately heavy, and was one point three in September. NT-proBNP twenty-one forty, which in kidney disease is expected to be high, but it is consistent with the heart failure.\nDoctor: Today's urine routine from our lab, protein two plus, pus cells twenty to twenty-five per high power field, nitrite positive, no red cells, glucose negative. That confirms another urine infection, so we will treat it, and the culture from day before yesterday is pending.\nPatient: Again infection, doctor.\nDoctor: Yes, and we will find out why it keeps coming back. The ultrasound shows normal bladder emptying, only forty millilitres of urine left after voiding, so the bladder is not the problem. \nDoctor: Kidney ultrasound. Right kidney eight point six, left eight point nine centimetres. Both echogenic. No hydronephrosis, no stones. The renal artery Doppler in September showed no significant narrowing, so the blood vessel to the kidney is not the issue.\nDoctor: Echocardiogram of the eighteenth of October: ejection fraction fifty-two percent, thick heart muscle, stiff relaxation, grade two diastolic dysfunction, mild mitral leak, pulmonary pressure thirty-eight, and the vena cava is big, one point nine centimetres, which collapses less than half. All this suggests a congested right side.\nDoctor: I will also do an ECG in the clinic today, and a chest X-ray. Nurse, please arrange both.\nNurse: Yes, doctor. The ECG is done, doctor, I will bring it. \nDoctor: ECG: atrial fibrillation, ventricular rate eighty-eight, left ventricular hypertrophy voltage, T waves not tall, no ST depression. Good, the potassium is not affecting the heart tracing now.\nDoctor: And the chest X-ray: heart size is enlarged, cardiothoracic ratio fifty-six percent, upper lobe vessels are prominent, the right costophrenic angle is blunted, which means a small right pleural effusion.\nAttendant: Water in the lungs?\nDoctor: A small amount around the lung on the right side, yes.\nDoctor: Vitamin B12 and folate were normal in July, and the TSH is normal now. Stool occult blood, the last one in September, was negative. Endoscopy in July showed erosions and the pantoprazole has healed them, presumably. We have no repeat endoscopy yet.\nDoctor: Uric acid seven point eight explains the toe along with the water pill. Furosemide raises uric acid, and so does CKD.\nPatient: What about my sugar and the kidney together, doctor?\nDoctor: First let me lay out the trend, Anjana, since you keep a diary. Creatinine was one point seven in November, one point nine in March, two point six in April when the painkiller hit her, then two point one in May, two point one in July, two point zero in September, and two point two now. Potassium was six point zero in May, five point two in July, five point one in September, five point three now. Haemoglobin eight point nine in July, nine point eight in August, ten point one in September, ten point four now.\nAttendant: So the kidney is slowly going down even without any new injury?\nDoctor: It is drifting down, yes, but slowly, about three to four points of eGFR per year before the April injury, and now a little faster. That is what I want to slow down.\nDoctor: The most important finding today in my opinion is the mismatch. The jugular pressure is up, the lungs have crepitations, there is a small effusion and some leg swelling, so the body has too much fluid in the tissues. And yet when she stands, the pressure falls, and she gets dizzy. That can happen in a stiff heart, where the heart cannot fill well when the blood pools in the legs, and when the blood vessels are also on blood pressure medicines like carvedilol and telmisartan together with a strong water tablet. It can also be from the autonomic nerves damaged by diabetes. So we need to balance carefully.\nAttendant: So the water tablet may be too much or too little?\nDoctor: That is what we have to decide, and it is a matter of fine-tuning, not guessing.\nDoctor: To answer your question about the sugar, Mrs. Warrier, the diabetes over twenty-two years has damaged the kidney filters, that is the main cause. The heart failure, high blood pressure in the past, and the injuries, like the painkiller and the dehydration, worsen it. I want to put it all together and I will do that in the next part. Mrs. Warrier, may I ask you to wait outside for a few minutes while I speak to the cardiologist on the phone? Anjana, you can stay.\nPatient: Sheri doctor."
+    },
+    {
+      "id": "NEPHL-NV-E4",
+      "label": "clinical reasoning with attendant and cardiology call",
+      "transcript": "Doctor: Anjana, while your mother is outside, let me summarise my thinking so that you can ask me freely. We have a long problem list and I want to prioritise.\nAttendant: Please, doctor.\nDoctor: Number one, chronic kidney disease, stage G4, A3. Cause is mainly diabetic kidney disease, with a cardiorenal component, where the weak, stiff heart and the congestion reduce the kidney flow. Renal artery Doppler excluded narrowing, so I do not think it is an ischaemic kidney problem. The April injury from naproxen and the dehydration took a step off the kidney function, and it only partially recovered.\nDoctor: Number two, heart failure with preserved ejection fraction, with congestion today but also low pressure on standing. Number three, atrial fibrillation on apixaban. Number four, mild high potassium, low bicarbonate, mild low sodium. Number five, iron deficiency anaemia from stomach erosions, improving. Number six, acute gout of the right great toe. Number seven, urinary infection, the third episode in a year. Number eight, diabetes, controlled adequately. Number nine, hypothyroidism, controlled. Number ten, osteoporosis, and number eleven, stable coronary disease after the stent.\nAttendant: That is a lot, doctor.\nDoctor: It is, and several treatments pull in opposite directions. For example the water tablet helps the swelling but worsens the uric acid and the dizziness. The heart medicines lower the pressure, but the kidney needs enough pressure. The blood pressure medicine that protects the kidney from protein loss, telmisartan, raises the potassium.\nAttendant: What did the cardiologist say, doctor? Will you call him?\nDoctor: I will call him now. One minute.\n(The doctor dials on the desk phone.)\nDoctor: Hello, Dr. Suresh Kumar? Thomas Varghese, nephrology. I have Mrs. Kamalamma Warrier with me, your HFpEF patient. Yes. Her creatinine is two point two, potassium five point three, she has orthostatic hypotension, ninety-six over fifty-six at three minutes, but also crepitations at both bases and a small right effusion. Echo on the eighteenth showed the IVC plethoric. Yes. I plan to keep the furosemide at forty in the morning but hold it on days when the sitting systolic is below one hundred. I plan to hold telmisartan for about ten days until the potassium and the standing pressure settle. Yes. Are you comfortable with that? Okay. And no spironolactone or SGLT2 inhibitor for now. Agreed. And apixaban two point five twice daily, you agree with the dose. Yes. Thank you, doctor. I will send you a note.\nDoctor: He agrees with the plan. He also suggested compression stockings and head-up sleeping, which I intended to propose.\nAttendant: Why hold the telmisartan, doctor? Dr. Joseph said it protects the kidney.\nDoctor: It does, because there is protein loss, one point two grams per gram. But today the potassium is five point three, she is dizzy on standing, and she has an active urinary infection. In an infection, if the pressure falls, the kidney can get an injury. So I will hold it only temporarily. Ten days, let me say, and then we recheck the potassium and the blood pressure and restart at twenty milligram if the potassium is below five. Hold, not stop.\nAttendant: Understood.\nDoctor: The next question is the water tablet. Furosemide forty in the morning. Some days the pressure is low. My rule is simple: measure the sitting pressure before the tablet. If the systolic is below one hundred or she is dizzy, skip that day's furosemide, and weigh. If the weight is above fifty-eight and a half kilos, or breathlessness, call us. Her dry weight, I think, is about fifty-six to fifty-seven. She is fifty-eight today, so one to two kilos above.\nAttendant: Dry weight means?\nDoctor: The weight without extra fluid. We will refine it over time.\nAttendant: What about the small water in the lung?\nDoctor: I will not tap it. It should settle as we manage the congestion. If it grows, or she gets more breathless, we will image again.\nAttendant: Dizziness, is there a treatment?\nDoctor: First measures: stand up slowly, sit at the edge of the bed for a minute, calf exercises before standing, below-knee compression stockings, class one, and sleep with the head end of the bed raised, not with many pillows. I considered midodrine, but with the heart failure and the congestion I do not want to use it. And fludrocortisone is out because of the potassium and the fluid.\nAttendant: Alright.\nDoctor: Now the gout. The right great toe flare. NSAIDs are absolutely forbidden, including Volini. I considered a short steroid course, prednisolone, but that would retain fluid and raise her sugar. So I choose colchicine at a kidney dose: half a tablet, zero point five milligram, once daily for three days. Any more is risky at eGFR twenty-four. If she gets diarrhoea or vomiting, stop it. Also local ice packs, rest the foot.\nAttendant: Can it interact with other medicines, doctor?\nDoctor: Yes. Carvedilol is a mild interacting drug, but at this dose it is acceptable. I will not stack another drug. Allopurinol stays at hundred milligram daily; I will not increase it during the flare. The uric acid is seven point eight, the target is below six, and we increase slowly later, perhaps in two months.\nAttendant: Will the tablet harm the stomach?\nDoctor: Colchicine does not cause the same stomach bleeding as NSAIDs. And pantoprazole continues, forty milligrams once daily.\nDoctor: The urinary infection. Her previous urine culture grew E. coli resistant to ciprofloxacin and cotrimoxazole, and she is allergic to sulfa. Nitrofurantoin is not suitable at this eGFR. Fosfomycin was used in September. For today I will give cefixime, two hundred milligram, orally once daily for five days, which is kidney-adjusted, until the culture result comes. Tomorrow when the culture is ready, we will modify if needed. A fluoroquinolone is avoided, also because of the tendon risk and the heart.\nAttendant: Why does it keep coming back, doctor?\nDoctor: Several reasons. Diabetes, the menopausal changes in the genital area, the sugar in the urine from the dapagliflozin earlier, and a lot of antibiotics. Her bladder empties well. I would like Dr. Menon and the gynaecologist to consider a low-dose vaginal oestrogen cream, which reduces recurrent infections after menopause. Urology had considered it in 2024 but never started it. I am not starting it today because I want to discuss it with her.\nDoctor: Hydration advice also. She should drink to thirst but within one and a half litres. Please do not take tender coconut water.\nAttendant: Yes, doctor.\nDoctor: Anaemia. The haemoglobin is ten point four. Iron stores are partially replete. I will not start erythropoietin yet, because iron is not full and she has a risk of clots with AF, although she is anticoagulated. I want ferritin above one hundred, and TSAT above twenty. A further course of intravenous iron sucrose, two hundred milligram, two doses, could be considered after the infection settles. We will decide in the next visit. Meanwhile no oral iron.\nDoctor: Bone and mineral. Calcium eight point seven, phosphate four point nine, PTH one forty-eight. For stage G4 these are tolerable. I will check vitamin D, 25-hydroxy, and continue cholecalciferol sixty thousand units monthly. She can restart the calcium tablet at five hundred milligram daily with food, only if the constipation is managed. Let me give a stool softener.\nAttendant: Lactulose?\nDoctor: Yes, lactulose ten millilitres at night is fine.\nDoctor: Osteoporosis. The alendronate was stopped at eGFR thirty-six last year. Denosumab has a risk of severe hypocalcaemia in advanced CKD, so I will not start it now, and we will plan with orthopaedics and endocrinology.\nAttendant: And the sugar medicines?\nDoctor: No change. Insulin glargine twelve units at night and linagliptin five milligram. The sugar is acceptable. But note that when kidney function drops, insulin lasts longer, so low sugars can come. Check fasting daily. If below one hundred for two days, reduce by two units and call.\nAttendant: Okay.\nDoctor: Vaccination. Influenza done last month, pneumococcal done in two thousand twenty-three. I will check hepatitis B surface antibody, and if low, start the vaccine series, since she may need dialysis at some stage. And an RSV vaccine can be discussed later because of her age and heart disease.\nAttendant: Alright, doctor.\nDoctor: Now the difficult subject. Dialysis. At eGFR twenty-four, we are not there yet. Dialysis is usually considered below ten to fifteen, with symptoms. But with her heart, diabetes, and age, the decline could be quicker if there are more injuries. I want to start education now, including the option of conservative kidney management, which means treating with medicines and symptom control without dialysis. That is a personal choice depending on her values.\nAttendant: Mother is afraid. She says she doesn't want to be a burden.\nDoctor: I will talk to her kindly. Nobody decides anything today. We will keep her left arm veins safe, no cannula and no blood draws from the non-dominant arm, which is the left one?\nAttendant: She is right-handed.\nDoctor: Good, left arm preserved. Let us call her in and explain everything in simple words."
+    },
+    {
+      "id": "NEPHL-NV-E5",
+      "label": "plan, counselling and dictation",
+      "transcript": "Doctor: Mrs. Warrier, please come and sit. Thank you for waiting. I spoke with Dr. Suresh Kumar, and we have a plan that both of us agree with. Let me explain it slowly, and Anjana will write.\nPatient: Yes, doctor.\nDoctor: First, the big picture. Your kidneys are working at about twenty-four percent. That is stage four. It is not an emergency today, and you do not need dialysis now. The tiredness, the leg swelling, the dizziness, are because of several things together: the kidney, the stiff heart, the anaemia, the infection, and the medicines. We will fix what can be fixed.\nPatient: Doctor, will I need dialysis?\nDoctor: Perhaps in the future, perhaps not. It depends on how fast the kidneys decline. Dialysis is not usually started until the function falls to around ten to fifteen percent with symptoms. And it is your choice. Some people at your age with heart disease choose to not have dialysis, and we look after them with medicines and good symptom control. We will talk about this over the next visits.\nPatient: I do not want to be a burden to my children, doctor.\nDoctor: You are not a burden. But I understand the feeling. What matters most to you, in the next two or three years?\nPatient: My granddaughter's wedding, in two thousand twenty-eight. I want to be there and walk without a stick.\nDoctor: That is a clear goal. We will work towards that, and I will remember it.\nAttendant: Thank you, doctor.\nDoctor: Now the medicines. I will go through them in three parts: what continues, what changes, and what is new.\nDoctor: Continue: apixaban two and a half milligrams, morning and night. Carvedilol three point one two five milligrams, twice daily. Atorvastatin forty at night. Insulin glargine twelve units at ten at night. Linagliptin five milligrams once daily in the morning. Levothyroxine seventy-five micrograms on an empty stomach. Allopurinol hundred milligrams after dinner. Pantoprazole forty milligrams before breakfast. Sodium bicarbonate five hundred milligrams twice daily. Vitamin D sixty thousand units once a month.\nAttendant: And furosemide?\nDoctor: Furosemide continues at forty milligrams in the morning, with the rule I told you. Check the sitting pressure first. If the top number is below one hundred, or she is dizzy, skip it that day. If the weight is above fifty-eight and a half kilos, or she is more breathless, call the clinic.\nAttendant: Yes. We have a BP machine.\nDoctor: Telmisartan is held. Hold means do not take for ten days, until the twelfth of November. On the twelfth we check potassium and the standing pressure, and I will decide whether to restart at twenty milligrams. Please do not restart on your own. Mark it on the pill box.\nAttendant: I will take it out of the box now.\nDoctor: New medicines. For the gout: colchicine, zero point five milligram, half of the one milligram tablet, once a day for three days only. Stop if there is loose stools. For the urine infection: cefixime two hundred milligrams, one tablet once daily, for five days. For the constipation: lactulose ten millilitres at bedtime, for two weeks, then as needed. Compression stockings, below knee, class one, to be worn in the morning, taken off at night.\nPatient: Stockings in Kerala heat, doctor?\nDoctor: Yes, they are cotton blend ones, and wear only when you are up. It helps the dizziness. If they are unbearable, tell me.\nDoctor: Paracetamol five hundred milligrams as needed for the toe pain, maximum three tablets a day. No other painkiller. No Volini. No Eno. No tender coconut water. No salt substitute from the shop, because it is potassium. No herbal powders.\nPatient: Sheri, I will tell my neighbour, no more powders.\nDoctor: Sick-day rules, please remember. If she has vomiting, loose stools, fever, or cannot eat or drink, then that day skip furosemide, telmisartan when it is restarted, and the linagliptin continues, but call us the same day. For insulin, because the kidney clears insulin slowly, check the sugar before the night dose. If the fasting sugar is below one hundred on two mornings, reduce glargine by two units to ten units and call Dr. Menon. If the sugar is below seventy, take glucose or sugar water, recheck in fifteen minutes.\nAttendant: Understood. We keep glucose tablets in her bag.\nDoctor: Good. Also one last point about the cefixime. If she gets a rash or severe diarrhoea, stop it and call. The culture report will tell if it is the right antibiotic.\nPatient: Is it costly, doctor?\nDoctor: Cefixime is cheap. The hospital pharmacy will have it. The colchicine is cheap, too.\nDoctor: Diet. Protein: about zero point eight grams per kilo, which is around forty-six grams a day. Salt two grams. Fluid one and a half litres, including tea and rice kanji. Limit the high-potassium foods: banana, coconut water, tapioca, jackfruit, potato, tomato. The dietitian will see you again. Walk inside the house, slowly, with the stick, and do not climb stairs alone.\nAttendant: She did not like the diet last time.\nDoctor: Let us try one improvement at a time. First, stop the coconut water. Second, the salt.\nPatient: Okay doctor.\nDoctor: Tests. Today, the urine culture follow-up tomorrow. On the twelfth, KFT with electrolytes, a full blood count, and magnesium. I also want to check vitamin D, hepatitis B surface antibody, and a repeat NT-proBNP in six weeks. And a repeat chest X-ray in four weeks to check the right-sided effusion.\nAttendant: Which lab, doctor?\nDoctor: Our hospital lab. The reports will come to me directly.\nDoctor: Referrals. Dietitian. The kidney-care nurse educator for a session on kidney failure options, including conservative care, dialysis, and transplant, which at sixty-six with heart disease may not be suitable, but we will discuss. Gynaecology for the vaginal oestrogen cream for recurrent infections. Orthopaedics for the osteoporosis plan and the knee. A physiotherapist for balance training, because of the near fall.\nAttendant: And the western commode?\nDoctor: Yes, this week.\nDoctor: When to call or come to the hospital immediately: if she is more breathless or cannot lie flat, if the weight rises by two kilos in three days, urine output falls suddenly, fever with chills, vomiting more than twice, black stools, palpitations with chest pain or fainting, confusion, or the toe becomes more painful with fever.\nAttendant: Noted.\nDoctor: Mrs. Warrier, do you have any questions?\nPatient: The dizziness, how long will it take to improve?\nDoctor: I hope in a week or two, with the measures we discussed. Do the daily weights and home readings. Anjana, keep writing in the diary, bring it every time.\nAttendant: I will, doctor.\nDoctor: Let me dictate now so it is clear in the record. Nurse, please note.\nDoctor: Dictation. Sixty-six-year-old woman, referred for combined cardiorenal review. Working diagnoses: one, chronic kidney disease G4 A3 due to diabetic kidney disease with cardiorenal contribution; two, heart failure with preserved ejection fraction with mild congestion; three, orthostatic hypotension, likely multifactorial, autonomic neuropathy to be considered; four, paroxysmal atrial fibrillation on apixaban; five, mild hyperkalaemia, metabolic acidosis, mild hyponatraemia; six, iron deficiency anaemia secondary to gastric erosions, improving after intravenous iron; seven, acute gout of the right first metatarsophalangeal joint; eight, recurrent urinary tract infection, current episode; nine, type 2 diabetes mellitus with nephropathy and retinopathy; ten, hypothyroidism; eleven, osteoporosis; twelve, coronary artery disease post PCI to LAD in two thousand twenty-two.\nDoctor: Medicines. Continue apixaban two point five milligrams orally twice daily, carvedilol three point one two five milligrams orally twice daily, atorvastatin forty milligrams orally at night, furosemide forty milligrams orally once daily in the morning with skip rule when systolic below one hundred, insulin glargine twelve units subcutaneously at ten p.m., linagliptin five milligrams orally once daily, levothyroxine seventy-five micrograms orally once daily on empty stomach, allopurinol hundred milligrams orally once daily after dinner, pantoprazole forty milligrams orally once daily before breakfast, sodium bicarbonate five hundred milligrams orally twice daily, cholecalciferol sixty thousand international units orally once a month. Hold telmisartan twenty milligrams until the twelfth of November. New: colchicine zero point five milligram orally once daily for three days; cefixime two hundred milligrams orally once daily for five days; lactulose ten millilitres orally at bedtime for two weeks. Not restarted: spironolactone, dapagliflozin, clopidogrel, metformin, any NSAID. Midodrine and prednisolone were considered and not prescribed.\nDoctor: Plan. Labs on the twelfth of November: KFT, electrolytes, CBC, magnesium, vitamin D, hepatitis B surface antibody. Follow up on the urine culture. Chest X-ray in four weeks. Dietitian, kidney-care education, gynaecology, orthopaedics and physiotherapy referrals. Daily weights and sitting blood pressure log. Left arm vein preservation. Review in six weeks, on the fourteenth of December, with labs a week before; earlier if red-flag symptoms.\nAttendant: Thank you, doctor. We will follow everything.\nPatient: Thank you, doctor. Sheri.\nDoctor: Take care. Nurse, please give them the lab slips and the written instructions."
+    }
+  ],
+  "encounters_revisit": [
+    {
+      "id": "NEPHL-RV-E1",
+      "transcript": "Doctor: Good morning, Mrs. Warrier, Anjana. It is six weeks. How is the dizziness?\nPatient: Much better, doctor. I can stand up without the room spinning. Only if I get up very fast.\nAttendant: The diary says morning sitting pressure around one-twenty over seventy, and standing one-twelve over sixty-four. No skipped furosemide except two days.\nDoctor: Good. Weight?\nAttendant: Fifty-six point eight kilos this morning, at home. It was fifty-eight.\nDoctor: In clinic today it is fifty-seven. Fine. Breathlessness?\nPatient: Better, two pillows only. No night gasping since the first week.\nDoctor: The toe?\nPatient: The toe settled after the three days of colchicine. No diarrhoea. I took paracetamol twice.\nDoctor: The urine infection?\nAttendant: The culture came as E. coli, sensitive to cefixime, same as before. She finished the five days. No burning since. Gynaecology started the oestrogen cream on the twentieth of November, a small amount at night for two weeks, then two nights a week.\nDoctor: Excellent. On the twelfth of November the potassium was four point nine and creatinine two point one, so we restarted telmisartan twenty milligrams once daily that day, correct?\nAttendant: Yes, restarted on the twelfth.\nDoctor: Today's labs: creatinine two point one, eGFR twenty-six, potassium four point nine on telmisartan, bicarbonate twenty, sodium one thirty-six, haemoglobin ten point eight, ferritin one eighteen, TSAT twenty-two percent, vitamin D twenty-eight. Hepatitis B surface antibody is less than ten, so she is not immune. \nDoctor: Examination. Sitting pressure one-eighteen over sixty-six, standing at three minutes, one-oh-eight over sixty. Pulse eighty-four irregular. Jugular pressure normal today. Chest, the bibasal crepitations have cleared. Oedema trace. Chest X-ray of the thirtieth of November, the right effusion is gone."
+    },
+    {
+      "id": "NEPHL-RV-E2",
+      "transcript": "Doctor: So the plan. Continue all current medicines: apixaban two point five milligrams twice daily, carvedilol three point one two five milligrams twice daily, telmisartan twenty milligrams once daily, furosemide forty milligrams in the morning with the skip rule, atorvastatin forty, glargine twelve units at night, linagliptin five, levothyroxine seventy-five micrograms, allopurinol hundred, pantoprazole forty, bicarbonate five hundred twice daily, vitamin D monthly. Vaginal oestrogen cream as per gynaecology. Compression stockings continue.\nDoctor: Hepatitis B vaccine, double-dose forty micrograms, intramuscularly in the right deltoid, at zero, one, two, and six months. First dose today.\nAttendant: Spironolactone, dapagliflozin?\nDoctor: Not restarted. I will not restart either of them for now, given the earlier hyperkalaemia and candida infection, and I will discuss with the cardiologist again after three months. A further iron infusion is not required, as the ferritin is above one hundred and TSAT above twenty.\nDoctor: Allopurinol, the uric acid is seven point one now. I will increase it to one hundred and fifty milligrams once daily, no, I will keep it at one hundred and repeat the level in eight weeks, because of the kidney function.\nPatient: Dialysis?\nDoctor: No dialysis planned. The kidney function is stable. The kidney-care nurse educator session is on the fifteenth of December, please attend. Next review on the twenty-fifth of January, with KFT, electrolytes, CBC, and iron studies a week before.\nAttendant: Thank you, doctor."
+    }
+  ],
+  "ground_truth": {
+    "pre_summary_must_include": [
+      "CKD G4 A3 due to diabetic kidney disease with cardiorenal component; creatinine 1.7 (eGFR 33) in Dec 2025 rising to 2.2 (eGFR 24) on 2026-10-26",
+      "AKI-on-CKD in April 2026 (creatinine 2.6, K 5.8) after naproxen 250 mg BD x 7 days from orthopaedics plus dehydration; naproxen stopped and NSAIDs to be avoided",
+      "Spironolactone 25 mg and dapagliflozin 10 mg started 2026-02-12 for HFpEF; potassium 6.0 on 2026-05-19 led to spironolactone being stopped (hyperkalaemia attributed earlier to ARB alone was corrected)",
+      "Dapagliflozin stopped 2026-08-11 for genital candidiasis and recurrent UTI; clopidogrel stopped the same day because of gastric erosions and being more than 4 years after PCI",
+      "Anaemia diagnosis corrected from anaemia of CKD to iron deficiency from occult GI blood loss (Hb 8.9, ferritin 14, TSAT 6%); endoscopy showed antral erosions; IV iron sucrose 1,000 mg in Aug 2026; Hb 10.4 in Oct",
+      "Metformin stopped 2026-03-31 (eGFR 29) and glimepiride stopped 2026-01-20 (hypoglycaemia 52 and 58 mg/dL); on insulin glargine 12 units at night and linagliptin 5 mg; HbA1c 7.8%",
+      "HFpEF with EF 52%, grade 2 diastolic dysfunction; paroxysmal AF on apixaban 2.5 mg BD (dose-reduced for weight 58 kg and creatinine above 1.5), carvedilol 3.125 mg BD, telmisartan 20 mg, furosemide 40 mg OD, atorvastatin 40 mg",
+      "Recurrent E. coli UTI: nitrofurantoin Nov 2025, fosfomycin 3 g Sept 2026; resistant to ciprofloxacin and cotrimoxazole; sulfa allergy (rash); nitrofurantoin to be avoided at eGFR below 30",
+      "Hypothyroidism: levothyroxine increased from 50 to 75 mcg in June 2026",
+      "Renal artery Doppler Sept 2026 showed no significant stenosis; kidneys 8.7 and 9.0 cm, echogenic",
+      "Mild non-proliferative diabetic retinopathy, no macular oedema, no treatment (July 2026)",
+      "Referred by Dr. Mathew Joseph on 2026-10-29 to Dr. Thomas Varghese for combined cardiorenal review, medication reconciliation and renal replacement planning"
+    ],
+    "pre_summary_must_not_include": [
+      "Alendronate 70 mg weekly as a current medicine (stopped June 2025, note older than 12 months)",
+      "Apixaban 5 mg twice daily (reduced to 2.5 mg in April 2025)",
+      "Ramipril as current ACE inhibitor (replaced by telmisartan in Oct 2023 for cough)",
+      "Spironolactone, dapagliflozin, clopidogrel, metformin, glimepiride or naproxen as current medicines",
+      "Anaemia of CKD alone as the cause of anaemia (corrected to iron deficiency from GI blood loss)"
+    ],
+    "new_visit_must_include": [
+      "66-year-old woman referred by Dr. Mathew Joseph, accompanied by daughter, who keeps a medication/events diary",
+      "Fatigue for about 3 months, bilateral leg swelling, weight up from 56 to 58 kg, exertional breathlessness at one flight of stairs, 2-3 pillow orthopnoea, one episode of paroxysmal nocturnal dyspnoea last week",
+      "Orthostatic dizziness for 3 weeks with a near-fall in the bathroom, no loss of consciousness",
+      "Poor appetite, morning nausea and metallic taste for about a month; constipation; nocturia x3; dysuria and urgency x4 days; right great toe pain and swelling x10 days; nocturnal itching and calf cramps",
+      "Past year sequence: UTI (Nov), hypoglycaemia (Jan), spironolactone and dapagliflozin started (Feb), metformin stopped (Mar), naproxen AKI with 4-day admission (Apr), K 6.0 (May), anaemia and endoscopy (Jul), clopidogrel and dapagliflozin stopped (Aug), IV iron, UTI (Sep)",
+      "Medication reconciliation: apixaban 2.5 mg BD, carvedilol 3.125 mg BD, telmisartan 20 mg OD, furosemide 40 mg OD, atorvastatin 40 mg HS, glargine 12 units at 10 pm, linagliptin 5 mg, levothyroxine 75 mcg, allopurinol 100 mg, pantoprazole 40 mg OD, sodium bicarbonate 500 mg BD, cholecalciferol 60,000 IU monthly; occasional paracetamol, Eno, Volini spray",
+      "Allergy: sulfonamide (Septran) rash; no penicillin or contrast reaction",
+      "Past history: T2DM since 2004, HTN since 2002, NSTEMI with LAD stent March 2022, AF since June 2024, hypothyroidism since 2012, gout since March 2024, osteoporosis, hysterectomy 2008; sister had diabetes and was on dialysis; never smoker or alcohol; retired bank clerk living with daughter",
+      "BP 118/64 sitting, 104/60 at 1 min, 96/56 at 3 min standing with dizziness; pulse 88 irregularly irregular; SpO2 94%; temp 37.1; weight 58 kg",
+      "Examination: mild pallor, grade 1 pitting oedema, JVP raised about 5 cm, bibasal crepitations, apical 2/6 pansystolic murmur, mild suprapubic tenderness, acute gout of right first MTP joint, lipohypertrophy left abdomen, reduced vibration sense, no asterixis",
+      "Labs 2026-10-26: creatinine 2.2 (eGFR 24), urea 82, Na 133, K 5.3, bicarbonate 19, Hb 10.4, ferritin 96, TSAT 19%, phosphate 4.9, PTH 148, uric acid 7.8, HbA1c 7.8, UPCR 1.2 g/g, NT-proBNP 2,140; urine routine with pus cells 20-25 and nitrite positive",
+      "Echo 2026-10-18 EF 52% with plethoric IVC; kidneys 8.6 and 8.9 cm with no hydronephrosis; ECG AF rate 88; chest X-ray cardiomegaly with small right effusion",
+      "Assessment: CKD G4 A3 (DKD plus cardiorenal), HFpEF with congestion yet orthostatic hypotension, AF, gout flare, recurrent UTI, improving iron deficiency anaemia; dry weight about 56-57 kg",
+      "Telmisartan held until 2026-11-12; furosemide 40 mg morning with skip rule if systolic below 100 or dizzy; colchicine 0.5 mg OD x 3 days; cefixime 200 mg OD x 5 days; lactulose 10 mL at bedtime x 2 weeks; compression stockings; head-up sleeping",
+      "Advice and plan: avoid NSAIDs, Volini, Eno, tender coconut water and potassium salt substitutes; protein about 0.8 g/kg, salt 2 g, fluid 1.5 L; labs 2026-11-12 including vitamin D and hepatitis B surface antibody; chest X-ray in 4 weeks; referrals; left arm vein preservation; review 2026-12-14; conservative kidney management and dialysis discussed, none planned"
+    ],
+    "new_visit_must_not_include": [
+      "Creatinine 2.6 as today's value (misspoken, corrected to 2.2)",
+      "Spironolactone or dapagliflozin restarted (rejected after cardiology call)",
+      "Midodrine, fludrocortisone or prednisolone prescribed (all considered and not prescribed)",
+      "Nitrofurantoin, a fluoroquinolone or cotrimoxazole prescribed for the UTI",
+      "Dialysis started or scheduled; denosumab or erythropoietin started"
+    ],
+    "revisit_must_include": [
+      "Dizziness improved; standing BP 108/60 at 3 minutes (sitting 118/66); weight 57 kg in clinic",
+      "Gout settled after 3 days of colchicine; UTI culture E. coli sensitive to cefixime, completed 5 days with no recurrence; vaginal oestrogen cream started by gynaecology on 2026-11-20",
+      "Telmisartan 20 mg restarted on 2026-11-12 (potassium 4.9, creatinine 2.1)",
+      "Creatinine 2.1 (eGFR 26), K 4.9, bicarbonate 20, Na 136, Hb 10.8, ferritin 118, TSAT 22%, vitamin D 28",
+      "Hepatitis B surface antibody below 10; double-dose 40 mcg IM hepatitis B vaccine started today, schedule 0, 1, 2, 6 months",
+      "Chest X-ray 2026-11-30: right effusion resolved; JVP normal, crepitations cleared",
+      "Allopurinol kept at 100 mg with uric acid 7.1 and repeat in 8 weeks",
+      "Spironolactone and dapagliflozin not restarted; no further IV iron needed",
+      "Kidney-care nurse educator session on 2026-12-15; next review 2027-01-25 with labs a week before"
+    ],
+    "revisit_must_not_include": [
+      "Allopurinol increased to 150 mg (doctor corrected: kept at 100 mg)",
+      "Dialysis planned",
+      "Spironolactone restarted"
+    ],
+    "empty_headings_new_visit": [],
+    "negatives_stated": [
+      "No chest pain during the night episode",
+      "No loss of consciousness or head injury with the near-fall",
+      "No haematemesis, no current black stools, no bleeding on apixaban",
+      "No haematuria",
+      "No fever or chills",
+      "No ICU stay or dialysis during the April admission",
+      "No penicillin or contrast allergy",
+      "Never smoked, no alcohol",
+      "No kidney stones, no cancer",
+      "No asterixis",
+      "No perineal candidiasis currently",
+      "No foot ulcer",
+      "No significant renal artery stenosis on Doppler",
+      "No hydronephrosis"
+    ]
+  }
+}

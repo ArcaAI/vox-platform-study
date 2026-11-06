@@ -1,0 +1,52 @@
+{
+  "slug": "uat_derm_revisit",
+  "name": "Dermatology – Follow-up note",
+  "description": "Running-note shape for a Dermatology follow-up visit: the headings of the ALaaSDocs reference prompt, verbatim and in order. source: ALaaSDocs dermatology_followup.md",
+  "shape": {
+    "schemaVersion": "1.0",
+    "title": "Dermatology Consultation Note — Follow-up Visit",
+    "globalInstruction": "Write the clinical note in English only, in the third person and past tense, using the section headings exactly as declared. Record only what the doctor or patient stated in the consultation; add no recommendations, interpretations, diagnoses, plans or findings of your own. Never invent identifiers (names, hospital or visit numbers, dates), signatures or signatories; record them only where stated. State medication names and doses precisely. Document a negative history only when it was explicitly stated. Leave a section empty (null) when nothing relevant was stated, and write no placeholder text. Do not carry over information from any other patient. Medication and supplement details must be complete: name, dose, route, frequency and duration. Reflect only changes, new findings or updated plans since the previous visit; do not repeat prior content unless it was reaffirmed or changed today; include only sections where updates were made. Use any contextual inputs for continuity only; do not repeat them verbatim.",
+    "sections": [
+      {
+        "key": "response_to_treatment",
+        "title": "Response to Treatment",
+        "form": "BULLETS"
+      },
+      {
+        "key": "medication_adherence",
+        "title": "Medication Adherence",
+        "form": "BULLETS"
+      },
+      {
+        "key": "new_symptoms_or_lesions",
+        "title": "New Symptoms or Lesions",
+        "form": "BULLETS"
+      },
+      {
+        "key": "follow_up_investigations",
+        "title": "Follow-Up Investigations",
+        "form": "BULLETS"
+      },
+      {
+        "key": "clinical_examination",
+        "title": "Clinical Examination",
+        "form": "BULLETS"
+      },
+      {
+        "key": "updated_diagnosis_or_assessment",
+        "title": "Updated Diagnosis / Assessment",
+        "form": "BULLETS"
+      },
+      {
+        "key": "updated_treatment_plan",
+        "title": "Updated Treatment Plan",
+        "form": "BULLETS"
+      },
+      {
+        "key": "next_follow_up_advice",
+        "title": "Next Follow-Up Advice",
+        "form": "BULLETS"
+      }
+    ]
+  }
+}

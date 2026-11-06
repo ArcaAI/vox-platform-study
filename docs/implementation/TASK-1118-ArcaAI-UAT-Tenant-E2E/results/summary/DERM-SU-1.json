@@ -1,0 +1,55 @@
+{
+  "tag": "matrix",
+  "case": "SU-1",
+  "dept": "DERM",
+  "label": "new visit, 1 encounter (E1)",
+  "agent": "uat-derm-summary-new-visit",
+  "status": 200,
+  "ms": 46609,
+  "concurrency": 4,
+  "input": {
+    "encounters": 1,
+    "transcriptWords": 631,
+    "preSummaryWords": 250,
+    "messageStats": {
+      "chars": 3652,
+      "words": 637,
+      "estTokens": 913
+    },
+    "variableChars": 2661
+  },
+  "runId": "6b05c9bd-6e24-8665-8773-5d237fa5f955",
+  "sse": {
+    "status": 200,
+    "events": 49,
+    "ttfbMs": 92,
+    "firstTokenMs": 14254,
+    "terminal": "run.completed",
+    "terminalAtMs": 46244,
+    "deltas": 45
+  },
+  "output": "**Presenting Complaints**\n- Patient presented with hair loss characterized by two bald patches on the head: one at the back on the right side, which had become larger, resembling a coin or more, and another patch at the top, which was smaller.\n- The patient reported no itching, burning, pain, or scaling of the scalp associated with the patches.\n\n**Evolution of Symptoms**\n- The hair loss on the back patch first appeared around eight weeks prior to the consultation, in the first week of September.\n- The patch at the top developed after two or three weeks.\n- There had been no new patches in the last two weeks.\n- Hair loss was noted only from these specific patches when combing or washing.\n\n**Aggravating and Relieving Factors**\n- Patient reported that oil, shampoo, sun, and stress did not seem to aggravate the condition.\n- The patient mentioned a slight tingling feeling on top one day before noticing the patch, but this was uncertain.\n\n**Past History of Similar Complaints**\n- The patient stated they had never had a similar hair loss patch before in their life.\n\n**Preceding Illnesses / New Exposures**\n- The patient noted that her mother noticed hair changes when she was oiling her hair about six weeks prior to the consultation.\n- The patient reported using a five percent minoxidil lotion for two weeks without observing any change, and subsequently stopped use.\n- The patient had previously experienced urticaria, which is mostly under control now, with perhaps one or two wheals per week.\n\n**History of Atopy**\n- Patient reported allergic rhinitis due to dust.\n- Patient denied having asthma or eczema.\n\n**Treatment History**\n- For hair loss, the patient used a five percent minoxidil lotion for two weeks and stopped it as there was no change.\n- For urticaria, the patient takes levocetirizine 5 mg once daily at night.\n- The patient continues to take levothyroxine 25 mcg every morning.\n\n**Occupation**\n- Not discussed in the provided context.\n\n**Personal History**\n- Patient reported no changes in routine regarding hygiene or cosmetics, other than the use of minoxidil lotion mentioned above.\n\n**Past Medical History**\n- Confirmed diagnoses include chronic spontaneous urticaria (first recorded 29-Mar-2026) and Hashimoto's thyroiditis (first recorded 2026-10-30).\n- The patient has a history of allergic rhinitis.\n- Family history includes mother with vitiligo on the hands and father with diabetes.\n\n**Family History**\n- Mother has vitiligo on the hands.\n- Father has diabetes.\n- No family history reported for hair loss like this.\n\n**Clinical Examination**\n- The examination included a scalp assessment using a dermatoscope, as instructed by the doctor.\n\n**Impression**\n- Not discussed in the provided context.\n\n**Investigations Ordered**\n- Not discussed in the provided context.\n\n**Treatment Plan**\n- Step down levocetirizine to 5 mg once daily at night for 3 months, with a plan to revert to 10 mg if symptoms flare.\n- Continue symptom diary.",
+  "outputStats": {
+    "chars": 2968,
+    "words": 482,
+    "estTokens": 742
+  },
+  "score": {
+    "recall": 0.667,
+    "factsSupplied": 6,
+    "factsHit": 4,
+    "missed": [
+      "No preceding fever, illness, weight loss; no new hair products, dye or medicines",
+      "Known urticaria on levocetirizine 5 mg at night and Hashimoto's on levothyroxine 25 mcg; vitamin D 17"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 16,
+    "headingsFound": 15,
+    "headingsMissing": [
+      "Follow-Up Advice"
+    ],
+    "nonAscii": false
+  }
+}

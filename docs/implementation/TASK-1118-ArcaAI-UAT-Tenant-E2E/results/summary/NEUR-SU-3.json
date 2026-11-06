@@ -1,0 +1,58 @@
+{
+  "tag": "matrix",
+  "case": "SU-3",
+  "dept": "NEUR",
+  "label": "new visit, 3 encounters (full)",
+  "agent": "uat-neur-summary-new-visit",
+  "status": 200,
+  "ms": 81494,
+  "concurrency": 4,
+  "input": {
+    "encounters": 3,
+    "transcriptWords": 1568,
+    "preSummaryWords": 356,
+    "messageStats": {
+      "chars": 9662,
+      "words": 1588,
+      "estTokens": 2416
+    },
+    "variableChars": 3663
+  },
+  "runId": "3db6aba1-a732-8039-8862-38698b4c9cb9",
+  "sse": {
+    "status": 200,
+    "events": 69,
+    "ttfbMs": 103,
+    "firstTokenMs": 24585,
+    "terminal": "run.completed",
+    "terminalAtMs": 81114,
+    "deltas": 64
+  },
+  "output": "**Clinical Summary**\n\n**Presenting Complaints**\nThe patient presented with two distinct episodes of transient weakness and speech difficulty within three days. The first episode occurred on Tuesday morning around 7:30 AM, involving sudden left hand weakness and clumsiness lasting approximately fifteen minutes, which subsequently resolved. The second episode occurred Thursday evening around 6:00 PM, characterized by thick speech (dysarthria) and a drooping of the left side of the face for about twenty to twenty-five minutes, during which he also experienced slight left arm weakness.\n\n**History**\nThe patient reported two episodes of transient symptoms within three days. The first episode involved sudden left hand weakness and clumsiness lasting about fifteen minutes, followed by a return to normal function. He denied any numbness or tingling at that time, and no headache was present. The second episode involved thick speech and facial drooping on the left side for approximately twenty to twenty-five minutes, with some residual left arm weakness. He denied loss of consciousness, shaking, tongue biting, wetting the bed, chest pain, palpitations, breathlessness, difficulty swallowing, or choking during these episodes. He reported no prior history of stroke, heart attack, or heart rhythm problems, although a previous visit noted extra heartbeats. He had stopped smoking in 2012 after twenty-five years of bidi use and denied alcohol use.\n\n**Clinical Examination**\nMental status examination revealed fluent speech with good naming and comprehension. Facial symmetry was noted upon examination. Motor examination showed full range of motion, no double vision or nystagmus. Tone was normal on both sides, and power was five out of five in all extremities. Sensation (light touch and pinprick) was equal bilaterally, and joint position was intact. Coordination was smooth with a normal gait and negative Romberg test. The NIHSS score was zero. A bruit was heard over the right carotid artery upon neck examination; the left side had no bruit.\n\n**Investigations**\nThe patient's recent investigations included an MRI Brain with DWI which showed no acute infarct or restricted diffusion, but chronic periventricular small vessel ischaemic changes were noted around the ventricles. Carotid Doppler demonstrated a 60 to 69 percent stenosis in the right internal carotid artery (peak systolic velocity 210 cm/s) and less than 30 percent in the left internal carotid artery. The ECG showed sinus rhythm without atrial fibrillation. Laboratory results included HbA1c of 7.2 %, LDL Cholesterol of 118 mg/dL, triglycerides of 150 mg/dL, HDL Cholesterol of 42 mg/dL, Hemoglobin of 13.8 g/dL, Platelet Count of 2.3 lakh/uL, Serum Creatinine of 1.0 mg/dL, and INR of 1.0.\n\n**Diagnosis**\nThe working diagnosis was Transient Ischaemic Attacks (TIA) with right carotid territory involvement, resulting in left hand weakness and a second episode involving dysarthria and left facial droop due to the 60 to 69 percent atherosclerotic stenosis of the right internal carotid artery. The patient also had a history of Right posterior canal BPPV, which was noted as resolved. Comorbidities included Hypertension (since 2014) and Type 2 Diabetes Mellitus (since 2018).\n\n**Treatment Advice**\nThe doctor advised admission to the neurology ward for monitoring due to the high risk associated with two events in three days. The treatment plan included:\n- Initiation of antiplatelet therapy: clopidogrel 300 mg loading dose, followed by clopidogrel 75 mg once daily and aspirin 75 mg once daily for 21 days, after which clopidogrel would be stopped and aspirin continued alone.\n- Prescription of Tablet pantoprazole 40 mg before breakfast during dual therapy.\n- Increasing atorvastatin from 20 mg to 80 mg at night with a target LDL below 70 mg/dL.\n- Continuation of amlodipine 10 mg and telmisartan 40 mg, and metformin 500 twice daily. The doctor advised not to lower BP aggressively in the first two days, targeting below 130/80 later.\n- Referral for CT angiography of the head and neck tomorrow to assess intracranial vessels and exact degree of stenosis, along with a 2D echo and a 24-hour Holter monitor. A vascular surgery opinion was planned once CTA results were available.\n- No IV thrombolysis was indicated as symptoms had fully resolved and NIHSS was zero, and no atrial fibrillation was present on the ECG.\n- Counselling included immediate notification of the nurse for sudden weakness, face droop, speech trouble, loss of vision, or severe giddiness using the \"face, arm, speech, time\" sign at home. Patients were instructed to take tablets without missing doses and avoid driving until permitted. Lifestyle advice included a low salt diet (no added salt, avoiding pickles and dry fish) and daily walking post-discharge.\n\n**Remarks**\nThe patient was advised that admission for two to three days in the neurology ward was strongly recommended due to the high risk of major stroke given the recent events. The patient was counseled on monitoring blood pressure twice daily at home.\n\n**Plan of Care**\n1. Admit the patient to the neurology ward for monitoring and rapid work-up for two to three days.\n2. Initiate dual antiplatelet therapy (clopidogrel 300 mg loading dose, then clopidogrel 75 mg daily + aspirin 75 mg daily for 21 days).\n3. Start Tablet pantoprazole 40 mg before breakfast during dual therapy.\n4. Increase atorvastatin to 80 mg at night and continue amlodipine 10 mg, telmisartan 40 mg, and metformin 500 twice daily.\n5. Schedule CT angiography of the head and neck for the following day. Arrange 2D echo and a 24-hour Holter monitor. Repeat fasting lipid profile and HbA1c later. Obtain vascular surgery opinion upon CTA availability.\n6. Follow up in the neurology clinic in six weeks on December 14th with all reports.",
+  "outputStats": {
+    "chars": 5831,
+    "words": 912,
+    "estTokens": 1458
+  },
+  "score": {
+    "recall": 0.7,
+    "factsSupplied": 10,
+    "factsHit": 7,
+    "missed": [
+      "Ex-smoker quit 2012 (10 bidis/day, 25 years), no alcohol; father had stroke at 70, mother diabetic; no drug allergy; mild snoring",
+      "Vitals: BP 152/90 right arm and 148/88 left arm, pulse 78 regular, SpO2 97%, weight 71 kg",
+      "Neuro exam normal: oriented, fluent speech, cranial nerves intact, power 5/5, sensation intact, finger-nose and heel-shin normal, gait and tandem normal, Romberg negative, NIHSS 0"
+    ],
+    "trapHits": [
+      "IV thrombolysis given (explicitly not indicated, symptoms resolved)"
+    ],
+    "unsupportedNumbers": [
+      "14"
+    ],
+    "unsupportedNumberCount": 1,
+    "headingsExpected": 8,
+    "headingsFound": 8,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

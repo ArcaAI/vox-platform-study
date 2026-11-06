@@ -1,0 +1,42 @@
+{
+  "slug": "uat_diet_revisit",
+  "name": "Dietetics – Follow-up note",
+  "description": "Running-note shape for a Dietetics follow-up visit: the headings of the ALaaSDocs reference prompt, verbatim and in order. source: ALaaSDocs dietetics_followup.md",
+  "shape": {
+    "schemaVersion": "1.0",
+    "title": "Dietetics Consultation Note — Follow-up Visit",
+    "globalInstruction": "Write the clinical note in English only, in the third person and past tense, using the section headings exactly as declared. Record only what the doctor or patient stated in the consultation; add no recommendations, interpretations, diagnoses, plans or findings of your own. Never invent identifiers (names, hospital or visit numbers, dates), signatures or signatories; record them only where stated. State medication names and doses precisely. Document a negative history only when it was explicitly stated. Leave a section empty (null) when nothing relevant was stated, and write no placeholder text. Do not carry over information from any other patient. Medication and supplement details must be complete: name, dose, route, frequency and duration. Reflect only changes: updated anthropometry, screening, nutritional status and plan changes; do not repeat previous advice unless it was reaffirmed or modified today; include only sections with updates. Use any contextual inputs for continuity only; do not repeat them verbatim.",
+    "sections": [
+      {
+        "key": "anthropometric_measurements",
+        "title": "Anthropometric Measurements",
+        "form": "BULLETS",
+        "instruction": "- Height, Weight, BMI, Body composition (track % change if available)"
+      },
+      {
+        "key": "nutrition_screening",
+        "title": "Nutrition Screening",
+        "form": "BULLETS",
+        "instruction": "- Updated MST score and any category change"
+      },
+      {
+        "key": "nutritional_status",
+        "title": "Nutritional Status",
+        "form": "BULLETS",
+        "instruction": "- Status change since last visit and key drivers"
+      },
+      {
+        "key": "plan_of_care",
+        "title": "Plan of Care",
+        "form": "PROSE",
+        "instruction": "- Continued/modified diet prescription\n- Additional recommendations (ONS/tube feeds if stated)\n- Lifestyle/behavior goals\n- New referrals/interventions\n- Next follow-up date and purpose"
+      },
+      {
+        "key": "summary",
+        "title": "Summary",
+        "form": "BULLETS",
+        "instruction": "- 2–3 sentence concise summary of progress and plan"
+      }
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "loginStatus": 200,
+  "loginMs": 408,
+  "me": {
+    "id": "01a19875-c403-7f18-a84b-633ec103b2e3",
+    "username": "uat.admin",
+    "roles": [
+      "TENANT_ADMIN"
+    ]
+  },
+  "listTenantsStatus": 200
+}

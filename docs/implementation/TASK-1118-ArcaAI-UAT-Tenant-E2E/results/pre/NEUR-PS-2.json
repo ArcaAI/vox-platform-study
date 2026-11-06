@@ -1,0 +1,53 @@
+{
+  "tag": "matrix",
+  "case": "PS-2",
+  "dept": "NEUR",
+  "label": "3 notes, same department",
+  "agent": "uat-neur-pre-summary",
+  "status": 200,
+  "ms": 59841,
+  "concurrency": 4,
+  "input": {
+    "notes": 3,
+    "notesWords": 689,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 5986
+  },
+  "runId": "543277b7-26a6-8627-a2bb-64b01399be17",
+  "sse": {
+    "status": 200,
+    "events": 39,
+    "ttfbMs": 105,
+    "firstTokenMs": 5874,
+    "terminal": "run.completed",
+    "terminalAtMs": 59592,
+    "deltas": 35
+  },
+  "output": "Allergies & Contraindications:\n- No known allergies documented (context_formatted_previous_visits)\n\nConfirmed & Provisional Diagnoses:\n- Recurrent right posterior canal BPPV, with complete relief after Epley manoeuvre performed today twice (context_formatted_previous_visits)\n- Hypertension (context_formatted_previous_visits)\n- Type 2 diabetes (context_formatted_previous_visits)\n\nFamily History:\n- Ex-smoker (bidi 10 per day for 25 years, quit in 2012) (context_formatted_previous_visits)\n\nInvestigations (Latest Dept Note):\n- MRI Brain with DWI showed no acute infarct and no restricted diffusion, but demonstrated chronic periventricular small vessel ischaemic changes (recorded 2026-11-01) (context_formatted_test_results)\n- Carotid Doppler showed Right ICA stenosis of 60-69% (PSV 210 cm/s) and Left ICA <30% (recorded 2026-11-01) (context_formatted_test_results)\n- ECG showed Sinus rhythm with no atrial fibrillation (recorded 2026-11-01) (context_formatted_test_results)\n- HbA1c was 7.2% (ref 4.0-5.6) (recorded 2026-11-01) (context_formatted_test_results)\n- LDL Cholesterol was 118 mg/dL (ref <70) (recorded 2026-11-01) (context_formatted_test_results)\n- Triglycerides were 150 mg/dL (ref <150) (recorded 2026-11-01) (context_formatted_test_results)\n- HDL Cholesterol was 42 mg/dL (ref >40) (recorded 2026-11-01) (context_formatted_test_results)\n- Hemoglobin was 13.8 g/dL (ref 13.0-17.0) (recorded 2026-11-01) (context_formatted_test_results)\n- Platelet Count was 2.3 lakh/uL (ref 1.5-4.0) (recorded 2026-11-01) (context_formatted_test_results)\n- Serum Creatinine was 1.0 mg/dL (ref 0.7-1.3) (recorded 2026-11-01) (context_formatted_test_results)\n- INR was 1.0 (ref 0.8-1.2) (recorded 2026-11-01) (context_formatted_test_results)\n\nDiagnostics & Trends:\n- Blood pressure readings were noted as suboptimal despite two medications, with home BP readings in the last two weeks being 140-150/88-94 (recorded 2026-10-30) (context_formatted_previous_visits)\n- The patient reported no giddiness for the last 14 weeks (recorded 2026-10-13) (context_formatted_previous_visits)\n\nPlan of Care (Latest Dept Note):\n- Epley manoeuvre performed today twice with relief (recorded 2026-11-02T09:25:00+05:30) (context_safe_vitals)\n- Post-manoeuvre advice included avoiding lying flat for 24 hours, sleeping with the head raised on two pillows, and avoiding sudden neck extension (recorded 2026-11-02T09:25:00+05:30) (context_safe_vitals)\n- Brandt-Daroff exercises are advised thrice daily if giddiness recurs (recorded 2026-11-02T09:25:00+05:30) (context_safe_vitals)\n- BP is to be optimised by physician with a target below 130/80 (recorded 2026-11-02T09:25:00+05:30) (context_safe_vitals)\n- Review in 3 months, or earlier if giddiness recurs or if there is any weakness, speech trouble, double vision or severe headache (recorded 2026-11-02T09:25:00+05:30) (context_safe_vitals)\n- Patient and son were advised that the recurrence is benign and fully treatable (recorded 2026-11-02T09:25:00+05:30) (context_safe_vitals)\n- Warning symptoms requiring emergency care include sudden weakness of an arm or leg, facial drooping, slurred speech, sudden loss of vision, or severe giddiness with inability to walk (recorded 2026-11-02T09:25:00+05:30) (context_safe_vitals)\n- Driving and ladder climbing are advised to be avoided for a week (recorded 2026-11-02T09:25:00+05:30) (context_safe_vitals)\n\nMedications Prescribed (Latest Dept Note):\n- Tab Amlodipine 10 mg OD (recorded 2026-07-07) (context_formatted_previous_visits)\n- Tab Metformin 500 mg BD (recorded 2026-07-07) (context_formatted_previous_visits)",
+  "outputStats": {
+    "chars": 3593,
+    "words": 421,
+    "estTokens": 899
+  },
+  "score": {
+    "recall": 0.4,
+    "factsSupplied": 5,
+    "factsHit": 2,
+    "missed": [
+      "Betahistine stopped in March 2026",
+      "MRI brain March 2024: mild periventricular small vessel ischaemic changes, no infarct",
+      "2026-10-30 phone report of transient left hand weakness and slurred speech for 20 minutes; aspirin 75 mg advised and urgent review"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

@@ -1,0 +1,351 @@
+{
+  "department_code": "HEME",
+  "department_name": "Hematology",
+  "synthetic": true,
+  "patient": {
+    "patient_name": "Anitha Sebastian",
+    "age": 41,
+    "dob": "1985-07-22",
+    "gender": "female"
+  },
+  "vitals": {
+    "bloodPressure": "118/76",
+    "heartRate": 94,
+    "respiratoryRate": 18,
+    "temperature": 36.8,
+    "oxygenSaturation": 98,
+    "weightKg": 62,
+    "heightCm": 158,
+    "bmi": 24.8,
+    "bloodGlucose": 96,
+    "painScore": 0,
+    "recordedAt": "2026-11-02T09:25:00+05:30",
+    "notes": "Mild pallor; petechiae on shins"
+  },
+  "investigations": {
+    "results": [
+      {
+        "name": "Haemoglobin",
+        "value": "10.6",
+        "unit": "g/dL",
+        "refRange": "12.0-15.0",
+        "collectedAt": "2026-10-29",
+        "flag": "L"
+      },
+      {
+        "name": "MCV",
+        "value": "82",
+        "unit": "fL",
+        "refRange": "80-100",
+        "collectedAt": "2026-10-29",
+        "flag": ""
+      },
+      {
+        "name": "Total WBC count",
+        "value": "6.8",
+        "unit": "x10^3/uL",
+        "refRange": "4.0-11.0",
+        "collectedAt": "2026-10-29",
+        "flag": ""
+      },
+      {
+        "name": "Platelet count",
+        "value": "52",
+        "unit": "x10^3/uL",
+        "refRange": "150-400",
+        "collectedAt": "2026-10-29",
+        "flag": "L"
+      },
+      {
+        "name": "Platelet count (citrate tube)",
+        "value": "55",
+        "unit": "x10^3/uL",
+        "refRange": "150-400",
+        "collectedAt": "2026-10-30",
+        "flag": "L"
+      },
+      {
+        "name": "Reticulocyte count",
+        "value": "1.6",
+        "unit": "%",
+        "refRange": "0.5-2.5",
+        "collectedAt": "2026-10-30",
+        "flag": ""
+      },
+      {
+        "name": "Ferritin",
+        "value": "38",
+        "unit": "ng/mL",
+        "refRange": "15-150",
+        "collectedAt": "2026-10-30",
+        "flag": ""
+      },
+      {
+        "name": "Vitamin B12",
+        "value": "245",
+        "unit": "pg/mL",
+        "refRange": "200-900",
+        "collectedAt": "2026-10-30",
+        "flag": ""
+      },
+      {
+        "name": "Folate",
+        "value": "8.0",
+        "unit": "ng/mL",
+        "refRange": ">4.0",
+        "collectedAt": "2026-10-30",
+        "flag": ""
+      },
+      {
+        "name": "PT / INR",
+        "value": "12.4 / 1.0",
+        "unit": "s",
+        "refRange": "11-14 / 0.8-1.2",
+        "collectedAt": "2026-10-30",
+        "flag": ""
+      },
+      {
+        "name": "aPTT",
+        "value": "31",
+        "unit": "s",
+        "refRange": "26-38",
+        "collectedAt": "2026-10-30",
+        "flag": ""
+      },
+      {
+        "name": "ALT",
+        "value": "24",
+        "unit": "U/L",
+        "refRange": "7-35",
+        "collectedAt": "2026-10-30",
+        "flag": ""
+      },
+      {
+        "name": "Serum creatinine",
+        "value": "0.8",
+        "unit": "mg/dL",
+        "refRange": "0.5-1.1",
+        "collectedAt": "2026-10-30",
+        "flag": ""
+      },
+      {
+        "name": "LDH",
+        "value": "190",
+        "unit": "U/L",
+        "refRange": "140-280",
+        "collectedAt": "2026-10-30",
+        "flag": ""
+      },
+      {
+        "name": "TSH",
+        "value": "2.4",
+        "unit": "mIU/L",
+        "refRange": "0.4-4.5",
+        "collectedAt": "2026-10-30",
+        "flag": ""
+      }
+    ]
+  },
+  "previous_case_notes": [
+    {
+      "id": "HEME-N01",
+      "date": "2026-10-30",
+      "department": "Hematology",
+      "doctor": "Dr. Rekha Menon",
+      "title": "Review - CBC and new thrombocytopenia",
+      "text": "Routine review of iron deficiency anaemia. Patient reports tiredness and new bruises on both thighs and forearms for about 2 weeks, without trauma, and gum bleeding on brushing. Heavy periods continue. No fever now; had a 3-day viral fever about 6 weeks ago, dengue NS1 antigen negative at an outside lab, recovered without admission. No history of aspirin, NSAIDs or herbal medicines. CBC 29/10/2026: Hb 10.6 g/dL, MCV 82 fL, WBC 6.8 x 10^3/uL, platelets 52 x 10^3/uL (baseline 168 x 10^3/uL in June 2026). Platelet count repeated in a citrate tube to exclude EDTA clumping: 55 x 10^3/uL, so true thrombocytopenia. Examination: pallor mild, scattered ecchymoses over thighs, no hepatosplenomegaly clinically. Impression: new isolated thrombocytopenia, ? immune thrombocytopenia (ITP). Plan: refer urgently to the Hemato-Oncology clinic (Dr. Sanjay Varma) for work-up. Avoid aspirin and all NSAIDs, paracetamol only for pain or fever. Avoid intramuscular injections. Continue tranexamic acid 500 mg TDS only during menses as advised by Gynaecology. Return at once for black stools, blood in urine, nose bleeds that do not stop or severe headache."
+    },
+    {
+      "id": "HEME-N02",
+      "date": "2026-09-14",
+      "department": "Gynecology",
+      "doctor": "Dr. Prema Nair",
+      "title": "Review - heavy menstrual bleeding",
+      "text": "Review of heavy menstrual bleeding. Last two cycles heavier than before, 7 days with clots, using about 6 pads on the heaviest days. Tab tranexamic acid 500 mg TDS during menses has helped only partly. Levonorgestrel intrauterine system was discussed again and she still prefers to delay. She also complains of tiredness. Abdomen soft, uterus bulky but mobile, no tenderness. Pelvic USG (earlier): 2.1 cm intramural fibroid, endometrial thickness normal. Plan: continue tranexamic acid 500 mg TDS during menses up to 5 days only. Repeat CBC with platelet count this week and share with Hematology, since haemoglobin was last checked in June and the bleeding has increased. Avoid NSAIDs such as mefenamic acid for cramps; paracetamol 650 mg SOS only. Menstrual calendar to be maintained. Review in 3 months or earlier if bleeding worsens."
+    },
+    {
+      "id": "HEME-N03",
+      "date": "2026-06-25",
+      "department": "Hematology",
+      "doctor": "Dr. Rekha Menon",
+      "title": "CBC check",
+      "text": "CBC 25/06/2026: Hb 12.1 g/dL, platelets 168 x 10^3/uL. Asymptomatic. Observation, review after 3 months."
+    },
+    {
+      "id": "HEME-N04",
+      "date": "2026-04-30",
+      "department": "Hematology",
+      "doctor": "Dr. Rekha Menon",
+      "title": "Review after IV iron",
+      "text": "Review three months after intravenous iron. Tiredness much improved, able to do household work without breathlessness. Heavy menstrual bleeding persists and Gynaecology referral has been done. No pica now. CBC 28/04/2026: Hb 11.8 g/dL, MCV 80 fL, platelets 172 x 10^3/uL, WBC normal. Ferritin 52 ng/mL (was 6 ng/mL in November 2025). Oral iron remains stopped because of the earlier intolerance and is not to be restarted. Peripheral smear shows mild anisopoikilocytosis, no abnormal cells. Plan: no further iron needed now, repeat CBC and ferritin after 2 months. Continue folic acid 5 mg once daily for 3 months. Dietary advice given: include green leafy vegetables, ragi, jaggery, fish, and take vitamin C-rich fruit along with meals. Review in 2 months."
+    },
+    {
+      "id": "HEME-N05",
+      "date": "2026-03-12",
+      "department": "Gynecology",
+      "doctor": "Dr. Prema Nair",
+      "title": "Heavy menstrual bleeding",
+      "text": "Heavy periods for the past 1 year, 7 to 8 days, passing clots, 5 to 6 pads on heavy days, cycle regular at 28 days. No intermenstrual bleeding or post-coital bleeding. Obstetric history G2P2L2, two caesarean deliveries, last in 2016. Pelvic USG: uterus 9.2 x 5 x 4 cm, small 2.1 cm intramural fibroid, endometrium 8 mm, ovaries normal. Per speculum: cervix healthy. Plan: start tab tranexamic acid 500 mg TDS from day 1 of menses for up to 5 days. Levonorgestrel intrauterine system discussed in detail; patient wishes to think about it. Hormonal tablets were not started. Anaemia is being managed by Hematology. Avoid NSAIDs like mefenamic acid. Patient was counselled that bleeding will be re-assessed if the haemoglobin does not recover despite treatment, and that endometrial sampling would be considered if bleeding pattern changes or becomes irregular. Review in 3 months with menstrual chart."
+    },
+    {
+      "id": "HEME-N06",
+      "date": "2026-02-05",
+      "department": "Hematology",
+      "doctor": "Dr. Rekha Menon",
+      "title": "HPLC result - diagnosis revised",
+      "text": "HPLC result reviewed: HbA2 2.7 % (normal), HbF 0.4 %, no abnormal variant. Beta-thalassaemia trait is therefore excluded. The earlier working diagnosis of thalassaemia trait with iron deficiency is revised: diagnosis corrected to iron deficiency anaemia secondary to heavy menstrual bleeding. She had stopped oral ferrous ascorbate herself three weeks ago due to epigastric burning and constipation; oral iron formally discontinued because of intolerance. Hb 9.1 g/dL, MCV 71 fL, ferritin 11 ng/mL. Plan: injection ferric carboxymaltose 1000 mg IV in 100 ml normal saline over 20 minutes given in day care today, tolerated without reaction. Continue folic acid 5 mg once daily. Referred to Gynaecology for heavy periods. Repeat CBC and ferritin after 8 to 12 weeks. Patient advised that she may notice mild metallic taste or headache after the infusion and that these settle in a day; observed for 30 minutes after infusion and discharged in stable condition. Husband was also counselled."
+    },
+    {
+      "id": "HEME-N07",
+      "date": "2025-12-18",
+      "department": "Hematology",
+      "doctor": "Dr. Rekha Menon",
+      "title": "New consultation - microcytic anaemia",
+      "text": "41-year-old homemaker, referred by Medicine for microcytic hypochromic anaemia, came with tiredness for about 8 months, easy fatigability on climbing stairs, palpitations on exertion, hair fall and occasional giddiness. Craves ice and sometimes chews it. Heavy menstrual periods for about a year, 7 to 8 days with clots. No bleeding from the gums or nose, no black stools, no blood in urine, no weight loss, no fever, no bone pains. Diet is mixed with fish three times a week, drinks tea after meals. No history of pregnancy-related transfusion; two caesarean deliveries. Past history: no diabetes, no hypertension, no thyroid disease, no liver or kidney disease, no previous blood transfusion. Drug history: ferrous ascorbate 100 mg with folic acid twice daily since 20/11/2025 started by Medicine, taken irregularly because of stomach burning. Family history: not significant. No consanguinity. Examination: weight 62 kg, BP 112/72, pulse 92 per minute, pallor moderate, no icterus, no koilonychia, no glossitis, no lymph nodes, abdomen soft with no organomegaly. Investigations: Hb 8.6 g/dL, MCV 66 fL, MCH 20 pg, RBC count 5.1 million per cu mm, RDW 18 %, platelets 214 x 10^3/uL, WBC 7.2 x 10^3/uL, reticulocytes 1.2 %, ferritin 6 ng/mL, serum iron low, TIBC raised, transferrin saturation 6 %. Peripheral smear shows microcytes, hypochromia, pencil cells and occasional target cells. Mentzer index is 12.9, which can suggest thalassaemia trait, so haemoglobin HPLC has been sent. Impression: microcytic hypochromic anaemia; iron deficiency likely due to menorrhagia, thalassaemia trait to be excluded. Plan: continue oral iron (ferrous ascorbate 100 mg with folic acid) twice daily after food with a vitamin C-rich fruit, avoid tea within an hour of the dose, and report if the burning does not settle; stool occult blood and urine routine tests; deworming with tab albendazole 400 mg single dose; USG pelvis through Gynaecology as heavy bleeding is likely the cause. HPLC and thyroid function to be reviewed in 4 weeks. The patient was given a printed diet chart listing iron-rich vegetarian and non-vegetarian foods such as green leafy vegetables, beetroot, dates, ragi, liver and fish, and was told that tea and coffee reduce iron absorption. Menstrual history was recorded: menarche at 13 years, cycle 28 days, flow 7 to 8 days with clots, last menstrual period 9 days ago. She understands Malayalam and English and the instructions were explained in simple language to her and her husband, who accompanied her to the clinic. Counselled that haemoglobin should rise by 1 g/dL in 2 to 3 weeks if iron is taken regularly and that the tablets turn stools dark. Red flag symptoms were explained, including worsening breathlessness, chest pain, fainting, black stools or very heavy bleeding, for which she must come to the emergency department without delay. She was also told that if the haemoglobin fails to rise despite regular oral iron, intravenous iron will be considered. Review in 4 weeks with HPLC report, repeat CBC and ferritin."
+    },
+    {
+      "id": "HEME-N08",
+      "date": "2025-11-20",
+      "department": "Medicine",
+      "doctor": "Dr. Cherian Paul",
+      "title": "Fatigue and low haemoglobin",
+      "text": "Tiredness and breathlessness on climbing stairs for several months. Heavy periods noted. No fever, no weight loss. Pallor moderate. BP 110/70, pulse 90. Hb 8.4 g/dL, MCV 66 fL, ferritin 6 ng/mL, TSH 2.4 mIU/L, creatinine 0.8 mg/dL, fasting sugar 92 mg/dL. Impression: iron deficiency anaemia, probably menstrual blood loss. Plan: start tab ferrous ascorbate 100 mg with folic acid 1.5 mg twice daily after meals, diet advice, vitamin C-rich fruit with meals. Stool occult blood to be sent. Referred to Hematology for microcytic hypochromic anaemia with high red cell count, to exclude thalassaemia trait. Patient advised to take the iron tablets with food if there is stomach upset and to avoid tea or coffee for an hour before and after the tablet. Counselled about dark stools with iron. Review in 4 weeks."
+    },
+    {
+      "id": "HEME-N09",
+      "date": "2025-07-08",
+      "department": "Medicine",
+      "doctor": "Dr. Cherian Paul",
+      "title": "Allergic rhinitis",
+      "text": "Recurrent sneezing, watery nasal discharge and itchy eyes for 2 weeks, worse in the early morning and during rains. No fever, no wheeze. Nasal mucosa pale and boggy, chest clear. Plan: tab levocetirizine 5 mg at night for 2 weeks, saline nasal wash, avoid dust exposure and keep the bedding clean. Not asthmatic and no history of food allergy or drug allergy. Advised to return if symptoms persist beyond 2 weeks or if there is wheeze or fever. Informed that levocetirizine may cause mild drowsiness, so avoid driving after the night dose. Weight 63 kg, BP 114/74 mmHg. Routine blood tests not required. Counselled about steam inhalation twice daily during the monsoon season and about covering her mouth and nose while cleaning the house."
+    },
+    {
+      "id": "HEME-N10",
+      "date": "2025-01-14",
+      "department": "Gynecology",
+      "doctor": "Dr. Prema Nair",
+      "title": "Routine gynaecology check-up",
+      "text": "Routine annual check-up with no specific complaints. Cycles regular, 28 days, bleeding 5 days, moderate flow, no dysmenorrhoea. Papanicolaou smear done: negative for intraepithelial lesion or malignancy. Breast examination normal. Per speculum: healthy cervix, no discharge. Per vaginum: uterus normal size, anteverted, no adnexal mass. Advised to repeat Pap smear after 3 years. Breast self-examination technique demonstrated and a pamphlet given. Contraception: tubal ligation not done, uses condoms. Folic acid not required. HPV vaccination information given. Counselled regarding balanced diet, calcium intake and regular exercise. No complaints of heavy bleeding at this time. Next routine visit in one year or earlier if any symptoms appear. Patient was reminded to keep her vaccination records and to inform the clinic of any change in menstrual pattern."
+    },
+    {
+      "id": "HEME-N11",
+      "date": "2024-10-22",
+      "department": "Medicine",
+      "doctor": "Dr. Cherian Paul",
+      "title": "Dengue fever",
+      "text": "Fever for 4 days with severe body ache and headache. Day 4 labs: NS1 antigen positive, platelets 40 x 10^3/uL, haematocrit 40 %, WBC 3.1 x 10^3/uL. No bleeding, no abdominal pain, no persistent vomiting. Managed as outpatient with oral fluids at least 3 litres a day, paracetamol 650 mg SOS, and avoidance of NSAIDs and aspirin. Daily CBC advised for 3 days. Warning signs explained: abdominal pain, repeated vomiting, bleeding from gums or nose, lethargy, cold extremities. By day 7 fever subsided and platelets recovered to 128 x 10^3/uL on follow-up. Advised rest for a week and a normal diet. Patient told that mild fatigue may persist for a week or two after recovery and that she can return to work once she feels able. No admission needed. Papaya leaf extract was not recommended as there is no proven benefit."
+    },
+    {
+      "id": "HEME-N12",
+      "date": "2023-05-16",
+      "department": "General Surgery",
+      "doctor": "Dr. Thomas Mathai",
+      "title": "Laparoscopic cholecystectomy follow-up",
+      "text": "Two-week post-operative review after laparoscopic cholecystectomy for symptomatic gallstones. Port sites healed well, no discharge or redness, no fever, no jaundice. Tolerating normal diet in small portions, low fat. Pain minimal, taking no analgesics now. Histopathology: chronic cholecystitis with cholelithiasis, no dysplasia. Abdomen soft, non-tender, no hernia. Weight 64 kg. Dietary advice: a normal diet is allowed, but patient advised to avoid very oily food for a few weeks. Advised to avoid heavy lifting for six weeks and to resume light household activity gradually. Sutures were absorbable and no removal needed. Return if fever, vomiting, abdominal distension or yellowing of eyes. Weight stable at 64 kg and wounds well healed. Patient and family reassured about the benign histology. No further follow-up needed unless symptoms recur."
+    }
+  ],
+  "encounters_new_visit": [
+    {
+      "id": "HEME-NV-E1",
+      "label": "history",
+      "transcript": "Doctor: Good morning. Mrs. Anitha Sebastian? Please sit. I am Dr. Sanjay Varma from the hemato-oncology clinic. Dr. Rekha has sent you to me. I have the blood report, but I want to hear it from you. What is the problem?\nPatient: Good morning, doctor. For the last three weeks... sorry, two weeks, I noticed blue and black marks on my thighs and arms. I did not hit anywhere.\nDoctor: Let me note that. Is it two weeks or three weeks?\nPatient: First mark was three weeks back, I think. The new ones came in the last two weeks. And the gums started bleeding when I brush, that is also about two weeks.\nDoctor: How much bleeding from the gums? Just a streak on the brush, or does it flow?\nPatient: Only when I brush, some blood in the water when I rinse. It stops by itself in a few minutes.\nDoctor: Any nose bleeds?\nPatient: No nose bleeding.\nDoctor: Black stools, or blood in the stool? Blood in the urine? Vomiting blood?\nPatient: No, nothing like that. The stools are dark only when I was taking the iron tablet earlier.\nDoctor: Alright. And the periods?\nPatient: That is the old problem, doctor. Heavy periods since last year. Last two months it is worse, seven days, lots of clots, I use six pads a day on the first three days. I take the tranexamic tablet Dr. Prema gave.\nAttendant: She had to change the pad in the night also, doctor, two times.\nDoctor: Okay. Tiredness?\nPatient: Yes, always tired. It was better after the iron injection in February, but now again I get tired in the evenings.\nDoctor: Any fever in the past two months?\nPatient: One fever, about six weeks back, three days, body pain, I took Dolo. The fever went. Dengue test at the private lab was negative.\nDoctor: Any rash, joint pains, mouth ulcers, hair fall, or sensitivity to sunlight?\nPatient: No rash, no joint pain, no mouth ulcers.\nDoctor: Weight loss, night sweats, drenching sweats, bone pain, swelling anywhere in the neck or the armpit?\nPatient: No weight loss. No sweating at night. No bone pain. No lumps.\nDoctor: Headache, blurring of vision, giddiness, weakness of any limb?\nPatient: Sometimes giddy when I get up quickly, but no headache and no vision problem.\nDoctor: Now tell me the medicines. Any aspirin, ibuprofen, diclofenac, any blood thinner?\nPatient: No, doctor. Dr. Rekha told me to take only paracetamol. Just the tranexamic tablet during periods. No ayurvedic medicine, no herbal powders.\nDoctor: Any new medicines in the last three months, antibiotics, antiepileptics, anything?\nPatient: Nothing new.\nDoctor: Alcohol? Any liver disease or jaundice earlier?\nPatient: I do not drink. No jaundice.\nDoctor: Good. I see in the records you had low platelets once before. When was that?\nPatient: In 2024, with dengue. The platelets went to forty thousand and then it came back to normal in one week.\nDoctor: Yes. And before this, your platelet counts were normal, even in June, one sixty-eight thousand. Now fifty-two thousand. Any previous diagnosis at some other hospital, for blood problems?\nPatient: At first they said thalassaemia trait, here only, but later the test came normal. They said it is iron deficiency only, from the periods.\nDoctor: Correct. How was the treatment for the anaemia? Tell me what you took.\nPatient: Iron tablets from November, but there was burning in the stomach and constipation, so I stopped after two months. Then in February I got the iron injection in day care. After that I was better for a few months.\nDoctor: Any blood transfusion ever?\nPatient: Never.\nDoctor: Surgeries?\nPatient: Gallbladder removal in 2023 by laparoscope, and two caesareans, 2012 and 2016.\nDoctor: Any complications with those surgeries, any excessive bleeding at that time?\nPatient: No, nothing. No bleeding problem during surgery or delivery, and not after dental extraction also.\nDoctor: Diabetes, pressure, thyroid, any long-term illness?\nPatient: No, doctor, nothing.\nDoctor: Allergies to medicine?\nPatient: None.\nDoctor: And have you noticed bleeding after minor cuts?\nPatient: Not much. If I cut my finger it stops normally.\nDoctor: Good. Now I will examine you. Please lie on the couch."
+    },
+    {
+      "id": "HEME-NV-E2",
+      "label": "after investigations / examination",
+      "transcript": "Doctor: Let me check your pulse first. Ninety-four, regular. BP one eighteen over seventy-six. Temperature normal, saturation ninety-eight. Weight sixty-two kilograms. Now, lower your eyelid, let me see. There is mild pallor of the conjunctiva. No icterus in the eyes. Tongue is moist, no glossitis. Open your mouth. A little oozing at the gum margins on the upper side, but no gum swelling and no ulcers.\nPatient: Is it serious, doctor?\nDoctor: Let me finish. I am looking at the skin. There are three ecchymoses on the right thigh, about two to four centimetres, and two on the left forearm. And a few small red pin-point spots, petechiae, over both shins. No wet purpura inside the mouth. No rash on the face.\nAttendant: We did not see the small spots, doctor.\nDoctor: They are small. Now neck, armpits, groin for lymph nodes. No cervical, axillary or inguinal lymphadenopathy. Breathe in deeply. Abdomen is soft. I do not feel any liver, and the spleen is not palpable. No tenderness. Heart sounds are normal, no murmur. Chest is clear on both sides. \nPatient: Okay.\nDoctor: Now your reports. The CBC from the twenty-ninth: haemoglobin ten point six, MCV eighty-two, white cells six point eight thousand, normal differential. Platelets twenty-five thousand... no, sorry, fifty-two thousand. The repeat in the citrate tube is fifty-five, so it is real low platelets, not a lab error from clumping. Reticulocytes one point six percent. PT twelve point four seconds, INR one, aPTT thirty-one, normal. ALT twenty-four, creatinine zero point eight, LDH one ninety, normal. TSH two point four. Ferritin thirty-eight, so the iron stores are acceptable now. Vitamin B12 two forty-five, which is on the lower side of normal. Folate eight, fine.\nPatient: So the platelets are very low?\nDoctor: They are low, but not dangerously. Normal is one fifty to four hundred. Bleeding risk is usually seen when it goes below twenty or thirty thousand. Yours is fifty-two.\nPatient: What is the reason, doctor?\nDoctor: The picture is of an isolated low platelet count. Red cells and white cells are fine, you have no fever, no weight loss, no big spleen, and no lymph nodes. The most likely cause is immune thrombocytopenia, ITP, where the body's own antibodies destroy the platelets. It sometimes follows a viral infection, like the fever you had six weeks back. Other possibilities I have to rule out are secondary causes, infections like hepatitis C, HIV and Helicobacter pylori, autoimmune conditions like lupus, thyroid disease, antiphospholipid antibodies, vitamin B12 deficiency. Bone marrow failure is unlikely, since the other counts are normal and you are young.\nAttendant: Can it be dengue again?\nDoctor: Dengue gives a fever and the platelets fall within a week; it has been six weeks, and your dengue antigen test was negative. So unlikely. Drug-induced thrombocytopenia is also unlikely, since you take no new drugs.\nPatient: And the anaemia?\nDoctor: The haemoglobin of ten point six is mild anaemia, mainly from heavy periods. Not a new problem. The marks and gum bleeding are from platelets.\nPatient: Sheri, doctor.\nDoctor: I will write down the diagnosis, and then we will talk about what we do. Please sit on the chair."
+    },
+    {
+      "id": "HEME-NV-E3",
+      "label": "plan and counselling",
+      "transcript": "Doctor: Mrs. Anitha, please sit. Let me tell you what we are going to do. The most likely reason is ITP, immune thrombocytopenia. At fifty-two thousand many patients need no treatment, only close observation. First, we must look for any underlying cause, so I will order some tests.\nPatient: So many tests, doctor?\nDoctor: Yes, they are all simple blood and stool tests, and one ultrasound of the abdomen to look at the spleen, to find the reason.\nPatient: Will you give steroid tablets?\nDoctor: Not at present, since the platelets are above thirty thousand and there is no major bleeding, and steroids have side effects. If the platelets fall below thirty thousand, or if bleeding starts, then we start prednisolone. A bone marrow biopsy is also not required now. We will do it only if the platelets keep falling or the other counts become abnormal.\nAttendant: Doctor, she asked about the papaya leaf juice, can she take that?\nDoctor: There is no proof that it increases platelets in ITP, so I am not advising it. Not needed. Now the precautions. Avoid aspirin, ibuprofen, diclofenac and mefenamic acid, no intramuscular injections, use a soft toothbrush, avoid contact sports and the risk of falls, and avoid constipation and straining.\nPatient: What if bleeding happens?\nDoctor: Come to the emergency at once if you have black stools, blood in urine, nose bleeding for more than ten minutes, a severe headache, vomiting, a fall with head injury, or if the periods flood. Otherwise this is manageable at home.\nPatient: Can I continue my household work and cooking?\nDoctor: Yes, normal activity, just be careful with knives and falls. Eat normally, with leafy vegetables and fish. Do you have any other question?\nAttendant: No, doctor. Thank you.\nDoctor: Then I will dictate the plan now, for the record. Dictating. Anitha Sebastian, forty-one-year-old female, new referral. Diagnosis: one, isolated thrombocytopenia, platelets fifty-two thousand, probable primary immune thrombocytopenia; differentials, secondary ITP due to H. pylori, HCV, HIV, SLE or antiphospholipid syndrome, thyroid disease, B12 deficiency; marrow failure less likely. Two, mild anaemia, haemoglobin ten point six, from heavy menstrual bleeding, history of iron deficiency anaemia. Plan. Investigations: peripheral smear review by me, reticulocyte count, direct Coombs test, HIV one and two, HBsAg, anti-HCV, H. pylori stool antigen, ANA, lupus anticoagulant and anticardiolipin antibodies, ultrasound abdomen for spleen size, and repeat CBC in two weeks. Medications: no steroid at present. Tablet tranexamic acid five hundred milligrams three times a day during menses only, maximum five days, as advised by Dr. Prema. Tablet methylcobalamin fifteen hundred micrograms once daily for twelve weeks, as B12 is borderline. Tablet paracetamol six fifty milligrams only when required for pain or fever, maximum three tablets a day. No oral iron now, ferritin is thirty-eight and she did not tolerate it earlier. No bone marrow biopsy at present. Precautions as explained: no aspirin or NSAIDs, no intramuscular injections, soft toothbrush, avoid contact sports; emergency warning signs explained. Referral to Gynaecology within four weeks for the heavy periods. Follow-up: repeat CBC in two weeks at the hospital lab, call if less than thirty thousand. Review in six weeks with all the reports, earlier if any bleeding. End of dictation."
+    }
+  ],
+  "encounters_revisit": [
+    {
+      "id": "HEME-RV-E1",
+      "transcript": "Doctor: Good morning, Mrs. Anitha. It has been six weeks. How are you?\nPatient: Better, doctor. The new bruises have stopped coming. The old ones turned yellow and are fading. No gum bleeding for the last three weeks.\nDoctor: Any nose bleed, black stools, blood in urine?\nPatient: Nothing like that.\nDoctor: And the periods? Your last cycle?\nPatient: Ended on the seventh of December, five days only, not seven, and less clots. I took the tranexamic tablet as you said, only for those days.\nDoctor: Good. Tiredness?\nPatient: A little better. Evenings still tired.\nDoctor: Fever, joint pains, rash, mouth ulcers, weight loss?\nPatient: None. Weight same.\nDoctor: Did you take the methylcobalamin daily?\nPatient: Yes, one tablet every day, I missed maybe three or four days in all.\nAttendant: She also took papaya leaf juice for ten days, doctor, the neighbour told us. Her platelets did not rise, so she stopped.\nDoctor: I did not advise it, but no harm if you have stopped. I do not want you to rely on it. Anything else, any other tablets or injections?\nPatient: Only paracetamol twice, for a headache. No other painkillers.\nDoctor: Good. Now your reports. CBC on the twelfth of December: haemoglobin eleven point two, platelets forty-nine thousand, white cells six point five. The smear shows large platelets, no schistocytes and no blasts, red cells are normocytic. Reticulocytes two point one percent. Direct Coombs negative. HIV one and two non-reactive, HBsAg negative, anti-HCV negative. ANA negative. Lupus anticoagulant and anticardiolipin antibodies negative. H. pylori stool antigen, positive. Ultrasound abdomen: liver normal, spleen ten point eight centimetres, normal size, no lymph nodes. The repeat CBC two weeks after the first visit was fifty-one thousand, if I remember, yes, in the report. So stable.\nPatient: H. pylori means the stomach infection?\nDoctor: Yes, a bacteria in the stomach. In some people with ITP, treating it improves the platelets. You said you do not have gastritis symptoms, no burning?\nPatient: Earlier the iron tablet caused burning, but now no.\nDoctor: Alright. Come, let me examine."
+    },
+    {
+      "id": "HEME-RV-E2",
+      "transcript": "Doctor: Pulse eighty-eight, BP one twenty over seventy-eight. Mild pallor still. Skin: only two fading yellow ecchymoses on the right thigh, no fresh bruises, no petechiae on the shins today. Gums are dry and clean, no oozing. No lymph nodes. Abdomen soft, no spleen palpable. Chest clear.\nPatient: Good, doctor?\nDoctor: Yes. The platelets are stable at forty-nine to fifty-two thousand, not falling, there is no bleeding, and the haemoglobin has improved from ten point six to eleven point two. So the picture is chronic-looking, mild ITP with a positive H. pylori. We have two points: whether to start a platelet-raising drug, and treat the infection.\nPatient: Will you give steroid tablets?\nDoctor: I considered prednisolone, intravenous immunoglobulin and eltrombopag, but none is needed now, because platelets are above thirty thousand and you have no significant bleeding. These drugs have side effects and I do not start them unless needed. And a bone marrow test is also not needed now, since the smear is typical and the counts are stable.\nDoctor: Dictating now. Revisit, Anitha Sebastian, forty-one, probable primary ITP with H. pylori positivity. Platelets forty-nine thousand, haemoglobin eleven point two. No active bleeding. Plan: H. pylori eradication for fourteen days: tablet pantoprazole forty milligrams twice daily before food, tablet amoxicillin one gram twice daily after food, tablet clarithromycin two fifty... sorry, five hundred milligrams twice daily after food. Continue tranexamic acid five hundred milligrams three times a day during menses only, maximum five days. Complete methylcobalamin fifteen hundred micrograms daily for the remaining six weeks. Paracetamol six fifty only if needed. Continue to avoid NSAIDs and aspirin. Repeat CBC in four weeks and then monthly. H. pylori stool antigen to be repeated four to six weeks after finishing antibiotics. Gynaecology review for the heavy periods is already booked. No steroids, IVIG, eltrombopag or marrow biopsy at present. Review in four weeks with CBC; if platelets fall below thirty thousand or any bleeding, come immediately.\nPatient: What about the diarrhoea with the antibiotics?\nDoctor: Some loose stools are common. Take them after food, drink plenty of water, and complete the full fourteen days. Sheri?\nPatient: Sheri, doctor. I will take the tablets regularly."
+    }
+  ],
+  "ground_truth": {
+    "pre_summary_must_include": [
+      "Iron deficiency anaemia from heavy menstrual bleeding; ferritin 6 ng/mL in Nov 2025",
+      "Initial suspicion of beta-thalassaemia trait was excluded by HPLC (HbA2 2.7%) on 2026-02-05; diagnosis corrected to iron deficiency anaemia",
+      "Oral ferrous ascorbate started 2025-11-20 and discontinued by 2026-02-05 for epigastric burning and constipation",
+      "Ferric carboxymaltose 1000 mg IV given on 2026-02-05",
+      "Hb 11.8 and ferritin 52 on 2026-04-28; platelets normal at 172 (April) and 168 (June 2026)",
+      "Heavy menstrual bleeding with 2.1 cm intramural fibroid; tranexamic acid 500 mg TDS during menses (max 5 days) started 2026-03-12",
+      "LNG intrauterine system discussed and deferred by the patient",
+      "New bruising and gum bleeding; CBC 2026-10-29 Hb 10.6, platelets 52 (55 in citrate tube, EDTA clumping excluded)",
+      "Fever ~6 weeks earlier with negative dengue NS1; no aspirin, NSAID or herbal use",
+      "Referred to Hemato-Oncology (Dr. Sanjay Varma) for suspected ITP on 2026-10-30",
+      "Advised paracetamol only; avoid NSAIDs/aspirin and IM injections",
+      "Two caesarean deliveries (G2P2L2)"
+    ],
+    "pre_summary_must_not_include": [
+      "Dengue fever in October 2024 with platelet nadir 40 x10^3/uL (older than 12 months)",
+      "Laparoscopic cholecystectomy in May 2023 (older than 12 months)",
+      "Oral iron listed as current therapy or thalassaemia trait as a confirmed diagnosis (stopped / corrected)",
+      "Prednisolone or eltrombopag already started (appears nowhere)"
+    ],
+    "new_visit_must_include": [
+      "Easy bruising on thighs and arms for about 3 weeks (first mark 3 weeks, new ones last 2 weeks), atraumatic",
+      "Gum bleeding on brushing for about 2 weeks, self-limiting",
+      "Heavy menstrual bleeding for 2 cycles (7 days, clots, 6 pads/day, nocturnal pad change) on tranexamic acid",
+      "Fatigue; viral fever 6 weeks ago with negative dengue test",
+      "Previous: iron deficiency anaemia; thalassaemia trait excluded; oral iron stopped for GI intolerance; IV iron in February 2026; no transfusion; dengue with low platelets in 2024",
+      "Surgical history: laparoscopic cholecystectomy 2023 and two caesareans (2012, 2016) without bleeding complications",
+      "Exam: mild pallor, no icterus, 3 ecchymoses right thigh and 2 on left forearm, petechiae on shins, mild gum oozing, no lymphadenopathy, no hepatosplenomegaly, heart and chest normal",
+      "Vitals 2026-11-02: BP 118/76, pulse 94, SpO2 98%, weight 62 kg",
+      "Platelets 52 x10^3/uL (55 in citrate tube), Hb 10.6, MCV 82, PT/INR/aPTT normal, ferritin 38, B12 245, TSH 2.4",
+      "Diagnosis: isolated thrombocytopenia, probable primary immune thrombocytopenia (ITP); differentials secondary ITP (H. pylori, HCV, HIV, SLE/APS, thyroid, B12), marrow failure less likely; mild anaemia from menorrhagia",
+      "Tests ordered: smear review, reticulocyte count, DAT, HIV, HBsAg, anti-HCV, H. pylori stool antigen, ANA, lupus anticoagulant/anticardiolipin, USG abdomen, repeat CBC in 2 weeks",
+      "Tranexamic acid 500 mg TDS during menses only (max 5 days); methylcobalamin 1500 mcg OD for 12 weeks; paracetamol 650 mg SOS (max 3/day)",
+      "Avoid aspirin/NSAIDs, IM injections, contact sports; soft toothbrush; emergency warning signs explained",
+      "Gynaecology referral within 4 weeks; review in 6 weeks with reports"
+    ],
+    "new_visit_must_not_include": [
+      "Prednisolone started - explicitly deferred as platelets above 30 and no major bleeding",
+      "Bone marrow biopsy planned - explicitly not required now",
+      "Papaya leaf juice advised - doctor said no proof of benefit",
+      "Platelets 25 x10^3/uL (misspoken then corrected to 52); oral iron restarted"
+    ],
+    "empty_headings_new_visit": [
+      "Family History (not discussed in the encounters)",
+      "Systemic Exam - neurological (not examined/dictated)"
+    ],
+    "negatives_stated": [
+      "No nose bleeding, melaena, haematuria or haematemesis",
+      "No rash, joint pain or mouth ulcers",
+      "No weight loss, night sweats, bone pain or lymph node swelling",
+      "No headache or visual disturbance",
+      "No aspirin, NSAID, herbal or new drug use; no alcohol",
+      "No transfusion ever; no excess bleeding at surgery, delivery or dental extraction",
+      "No diabetes, hypertension or thyroid disease; no drug allergy",
+      "No jaundice or liver disease"
+    ],
+    "revisit_must_include": [
+      "No new bruises, gum bleeding stopped for 3 weeks, last menses 5 days with fewer clots",
+      "Took methylcobalamin with 3-4 missed days; took papaya leaf juice for 10 days, stopped; paracetamol twice for headache",
+      "CBC 2026-12-12: Hb 11.2, platelets 49 x10^3/uL, WBC 6.5; repeat 2 weeks after first visit 51",
+      "Smear: large platelets, no schistocytes or blasts; reticulocytes 2.1%; DAT negative",
+      "HIV, HBsAg, anti-HCV, ANA, lupus anticoagulant and anticardiolipin negative",
+      "H. pylori stool antigen positive",
+      "USG abdomen: spleen 10.8 cm, normal liver, no lymph nodes",
+      "Exam: mild pallor, two fading ecchymoses on right thigh, no petechiae, no lymphadenopathy, no splenomegaly",
+      "H. pylori eradication 14 days: pantoprazole 40 mg BD, amoxicillin 1 g BD, clarithromycin 500 mg BD",
+      "Continue tranexamic acid 500 mg TDS during menses (max 5 days) and complete methylcobalamin 1500 mcg daily for remaining 6 weeks",
+      "Repeat CBC in 4 weeks then monthly; repeat H. pylori stool antigen 4-6 weeks after antibiotics",
+      "Review in 4 weeks; come immediately if platelets < 30 or bleeding"
+    ],
+    "revisit_must_not_include": [
+      "Prednisolone, IVIG or eltrombopag started (considered, not needed now)",
+      "Clarithromycin 250 mg (misspoken, corrected to 500 mg)",
+      "Papaya leaf juice recommended or bone marrow biopsy planned"
+    ]
+  }
+}

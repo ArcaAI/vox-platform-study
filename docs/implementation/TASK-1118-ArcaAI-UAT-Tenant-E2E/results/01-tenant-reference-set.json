@@ -1,0 +1,86 @@
+{
+  "users": {
+    "status": 200,
+    "count": 1,
+    "sample": [
+      "uat.admin"
+    ]
+  },
+  "agents": {
+    "status": 200,
+    "count": 7,
+    "sample": [
+      "case-notes-pre-summary",
+      "casenote-finalization",
+      "fact-ledger-extraction",
+      "general-medicine-summarization",
+      "medical-ner",
+      "realtime-transcription",
+      "text-to-speech"
+    ]
+  },
+  "workflows": {
+    "status": 200,
+    "count": 2,
+    "sample": [
+      "general-medicine-consultation",
+      "platform-default-summarization"
+    ]
+  },
+  "schemas": {
+    "status": 200,
+    "count": 2,
+    "sample": [
+      "consultation_note_context",
+      "default_io"
+    ]
+  },
+  "departments": {
+    "status": 200,
+    "count": 9,
+    "sample": [
+      "BEH",
+      "RAD",
+      "ER",
+      "OPD",
+      "GEN",
+      "IPD",
+      "LAB",
+      "PEDS",
+      "PERI"
+    ]
+  },
+  "promptTemplates": {
+    "status": 200,
+    "count": 19,
+    "sample": [
+      "Behavioral Health - Initial Assessment",
+      "Catch-All SOAP",
+      "Clinical Note Corrections (platform default)",
+      "Emergency - Encounter Note",
+      "General Medicine Consultation Summary",
+      "Grounding Policy (platform default)",
+      "Imaging - Diagnostic Report",
+      "Important Findings Extraction (platform default)",
+      "Inpatient - Admission Note",
+      "Laboratory - Interpretive Report",
+      "Live Consultation Suggestions (platform default)",
+      "Live SOAP Running Note — System Default",
+      "Live Transcript Corrections (platform default)",
+      "Outpatient - New Consultation",
+      "Output language policy",
+      "Pediatrics - New Consultation",
+      "Perioperative - Pre-Procedure Assessment",
+      "Pre-Summary Default Template",
+      "Pre-Summary Default Template (Department-Free)"
+    ]
+  },
+  "documentTemplates": {
+    "status": 200,
+    "count": 2,
+    "sample": [
+      "consultation_note_new_visit",
+      "consultation_note_revisit"
+    ]
+  }
+}

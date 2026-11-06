@@ -1,0 +1,34 @@
+Pre-Summary of Medical History
+
+- Allergies & Contraindications: No known allergies documented.
+- Confirmed & Provisional Diagnoses:
+    - Type 2 diabetes mellitus (since 2023)
+    - Hypertension
+    - Degenerative disc disease L3-4 to L5-S1
+    - L4-5 moderate central canal stenosis with bilateral lateral recess narrowing and ligamentum flavum hypertrophy
+    - L5 radiculopathy probably due to PIVD L4-5 with degenerative lumbar spondylosis
+- Family History: Not discussed.
+- Plan of Care (Latest Note):
+    - Metformin increased from 500 mg BD to 1000 mg BD with meals for glycemic control.
+    - Diet counselling included reducing rice portion and increasing vegetables, along with a daily 30-minute walk.
+    - Avoid oral NSAIDs due to diabetes and hypertension; paracetamol is permitted only until Orthopaedic review.
+    - Continue tab telmisartan 40 mg OD and tab atorvastatin 20 mg HS.
+    - Referral to Orthopaedics for right knee pain evaluation.
+    - Review in 3 months with HbA1c.
+- Investigations (Latest Note):
+    - Random blood glucose: 182 mg/dL on 2026-11-02T09:10:00+05:30.
+    - X-ray lumbosacral spine (standing) showed reduced disc height at L4-5 and L5-S1, anterior osteophytes, facetal arthropathy, no listhesis, no destructive lesion.
+- Medications Prescribed (Latest Note):
+    - Tab telmisartan 40 mg OD.
+    - Tab atorvastatin 20 mg HS.
+    - Metformin increased to 1000 mg BD with meals.
+    - Paracetamol 650 mg SOS up to three times a day.
+- Diagnostics & Trends:
+    - HbA1c is 8.1% (ref 4.0-5.6) [H].
+    - Fasting blood sugar is 142 mg/dL (ref 70-100) [H].
+    - Serum creatinine is 1.0 mg/dL (ref 0.7-1.3).
+    - eGFR is 84 mL/min/1.73m2 (ref >90) [L].
+    - 25-OH Vitamin D is 14 ng/mL (ref 30-100) [L].
+    - ESR is 22 mm/hr (ref 0-15) [H].
+    - C-reactive protein is 6.4 mg/L (ref <5) [H].
+    - LDL cholesterol is 102 mg/dL (ref <100) [H].

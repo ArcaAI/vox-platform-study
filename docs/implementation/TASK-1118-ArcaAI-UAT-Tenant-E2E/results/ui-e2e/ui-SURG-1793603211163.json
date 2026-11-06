@@ -1,0 +1,32 @@
+{
+  "runTag": "ui-SURG-1793603211163",
+  "dept": "SURG",
+  "ui": "http://localhost:5173",
+  "stubs": [
+    "EMR",
+    "audio helper (mmr_agent)"
+  ],
+  "maxSeconds": null,
+  "encounters": [
+    {
+      "label": "S0-no-notes",
+      "regNo": "UI03211255",
+      "eventId": "ui-SURG-1793603211163-S0-no-notes",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": false,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": true,
+        "preSummaryButtonEnabledBeforeClick": false,
+        "recapLabelsAtLaunch": [],
+        "ready": true
+      },
+      "marks": {
+        "ready": 2.7
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    }
+  ]
+}

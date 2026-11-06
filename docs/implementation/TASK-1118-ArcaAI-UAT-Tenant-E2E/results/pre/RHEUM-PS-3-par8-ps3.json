@@ -1,0 +1,59 @@
+{
+  "tag": "par8-ps3",
+  "case": "PS-3",
+  "dept": "RHEUM",
+  "label": "8 notes ≤12 months, mixed departments",
+  "agent": "uat-rheum-pre-summary",
+  "status": 200,
+  "ms": 56800,
+  "concurrency": 8,
+  "input": {
+    "notes": 8,
+    "notesWords": 1455,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 10804
+  },
+  "runId": "2df6e1cf-b976-837d-99d2-97cebde56a07",
+  "sse": {
+    "status": 200,
+    "events": 39,
+    "ttfbMs": 252,
+    "firstTokenMs": 8252,
+    "terminal": "run.completed",
+    "terminalAtMs": 55783,
+    "deltas": 35
+  },
+  "output": "Allergies & Contraindications:\n- No known allergies documented (context_formatted_previous_visits)\n\nConfirmed & Provisional Diagnoses:\n- Psoriatic arthritis (diagnosis revised in Feb-2026, based on scalp and elbow plaque psoriasis confirmed by dermatology (Jan-2026), nail pitting, dactylitis right 2nd toe (Nov-2025), RF and anti-CCP negative, inflammatory pattern with DIP/PIP involvement. CASPAR criteria met) (recorded 2026-02-24)\n- Psoriatic arthritis (earlier labelled seronegative RA) (recorded 2026-10-06)\n\nFamily History:\n- No family history documented (context_formatted_previous_visits)\n\nInvestigations (Latest Dept Note):\n- ESR: 46 mm/hr [H] (recorded 2026-10-30)\n- CRP: 22 mg/L [H] (recorded 2026-10-30)\n- Hemoglobin: 11.4 g/dL [L] (recorded 2026-10-30)\n- WBC Count: 7600 /uL [N] (recorded 2026-10-30)\n- Platelet Count: 4.3 lakh/uL [H] (recorded 2026-10-30)\n- SGPT (ALT): 34 U/L [N] (recorded 2026-10-30)\n- SGOT (AST): 30 U/L [N] (recorded 2026-10-30)\n- Serum Creatinine: 0.7 mg/dL [N] (recorded 2026-10-30)\n- Uric Acid: 4.6 mg/dL [N] (recorded 2026-10-30)\n- HLA-B27: Positive (ref Negative) [A] (recorded 2026-10-12)\n- X-ray Pelvis AP (SI joints): Bilateral sacroiliitis, grade 2 right, grade 3 left (recorded 2026-10-16)\n\nDiagnostics & Trends:\n- ESR was 40 on 10-Apr-2026 and 44 on 12-Aug-2026 (context_formatted_previous_visits).\n- CRP was 16 mg/L on 10-Apr-2026 and 20 on 12-Aug-2026 (context_formatted_previous_visits).\n- ALT was 33 U/L on 10-Apr-2026 and 34 U/L on 10-Oct-2026 (context_formatted_test_results).\n\nPlan of Care (Latest Dept Note):\n- Continue MTX 15 mg weekly with folic acid.\n- Consider increase to 20 mg or subcutaneous MTX at next visit if ALT allows.\n- Continue Etoricoxib 60 mg only when required, maximum 2 weeks at a time, take after food.\n- Topical treatment to continue under dermatology.\n- Biologic options discussed (cost, injections, TB screening, infection risk). Patient to think; will inform if she opts for it.\n- Physiotherapy: hand exercises and ankle strengthening; maintain weight.\n\nMedications Prescribed (Latest Dept Note):\n- Tab Methotrexate 15 mg weekly with folic acid 5 mg weekly (recorded 2026-11-02)\n- Tab Etoricoxib 60 mg OD prn (recorded 2026-11-02)",
+  "outputStats": {
+    "chars": 2210,
+    "words": 316,
+    "estTokens": 553
+  },
+  "score": {
+    "recall": 0.25,
+    "factsSupplied": 12,
+    "factsHit": 3,
+    "missed": [
+      "Plaque psoriasis with nail pitting confirmed by dermatology 2026-01-13; earlier seborrhoeic dermatitis label withdrawn",
+      "Methotrexate 15 mg once weekly (Saturday) with folic acid 5 mg weekly (Monday)",
+      "Sulfasalazine stopped on 2026-02-24 for generalised drug rash; recorded as intolerance",
+      "Hydroxychloroquine stopped in April 2026 (no benefit in PsA)",
+      "ALT rose to 64 in August 2026; MTX not increased to 20 mg; ALT normal (34) by October",
+      "Acute anterior uveitis left eye in June 2026, resolved after steroid drops in about 4 weeks",
+      "Etoricoxib 60 mg OD as needed; calcipotriol-betamethasone ointment and scalp lotion for psoriasis",
+      "New inflammatory-type low back pain for about 3 months and left heel pain in Oct 2026; HLA-B27 and X-ray pelvis ordered",
+      "RF and anti-CCP negative; HBsAg and anti-HCV negative"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

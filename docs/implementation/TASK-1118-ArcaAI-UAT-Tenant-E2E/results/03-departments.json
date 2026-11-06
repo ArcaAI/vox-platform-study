@@ -1,0 +1,90 @@
+[
+  {
+    "code": "GEN",
+    "name": "General Medicine",
+    "id": "01a19875-bf22-7dd0-ab11-fecf16b36e5d",
+    "action": "rename from \"General Practice\"",
+    "status": 400,
+    "ms": 226,
+    "err": "Validation error"
+  },
+  {
+    "code": "SURG",
+    "name": "Surgery",
+    "id": "01a1987c-54e5-7373-8747-b903984a331f",
+    "action": "exists",
+    "status": 200
+  },
+  {
+    "code": "RHEUM",
+    "name": "Rheumatology",
+    "id": "01a1987c-9536-7f57-a683-dd8acc186e40",
+    "action": "create",
+    "status": 201,
+    "ms": 124
+  },
+  {
+    "code": "NEUR",
+    "name": "Neurology",
+    "id": "01a1987c-95b7-78e9-87d5-89ea42dede3d",
+    "action": "create",
+    "status": 201,
+    "ms": 117
+  },
+  {
+    "code": "ORTH",
+    "name": "Orthopedics",
+    "id": "01a1987c-9634-71c7-9121-5bec8b3d7b1a",
+    "action": "create",
+    "status": 201,
+    "ms": 124
+  },
+  {
+    "code": "HEME",
+    "name": "Hematology",
+    "id": "01a1987c-96aa-7b21-906e-30c5b235bef4",
+    "action": "create",
+    "status": 201,
+    "ms": 116
+  },
+  {
+    "code": "BREN",
+    "name": "Breast & Endocrine",
+    "id": "01a1987c-9721-70fe-86fa-221e9c88fddd",
+    "action": "create",
+    "status": 201,
+    "ms": 122
+  },
+  {
+    "code": "DERM",
+    "name": "Dermatology",
+    "id": "01a1987c-9793-7986-b3c0-d79c7b2d897c",
+    "action": "create",
+    "status": 201,
+    "ms": 114
+  },
+  {
+    "code": "DIET",
+    "name": "Dietetics",
+    "id": "01a1987c-9806-7d40-9bed-ebd99c1a5ddc",
+    "action": "create",
+    "status": 201,
+    "ms": 120
+  },
+  {
+    "code": "NEPH",
+    "name": "Nephrology",
+    "id": "01a1987c-987b-77ec-ab2c-f218f72ed15e",
+    "action": "create",
+    "status": 201,
+    "ms": 115
+  },
+  {
+    "code": "SONC",
+    "name": "Surgical Oncology",
+    "id": "01a1987c-98fe-7f92-a344-2274bff7354a",
+    "action": "create",
+    "status": 201,
+    "ms": 128
+  }
+]

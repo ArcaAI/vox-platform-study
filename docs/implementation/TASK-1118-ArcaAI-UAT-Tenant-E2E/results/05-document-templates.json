@@ -1,0 +1,156 @@
+[
+  {
+    "slug": "uat_bren_new_visit",
+    "id": "01a19886-0d19-7f3c-bdb4-d31bafa43cf1",
+    "create": 201,
+    "publish": 201,
+    "sections": 14
+  },
+  {
+    "slug": "uat_bren_revisit",
+    "id": "01a19886-0e66-7027-bb46-e00c1d762c85",
+    "create": 201,
+    "publish": 201,
+    "sections": 12
+  },
+  {
+    "slug": "uat_derm_new_visit",
+    "id": "01a19886-0f48-73f6-93ab-eef1b150188f",
+    "create": 201,
+    "publish": 201,
+    "sections": 16
+  },
+  {
+    "slug": "uat_derm_revisit",
+    "id": "01a19886-1022-7b6c-883f-9729ae90f20e",
+    "create": 201,
+    "publish": 201,
+    "sections": 8
+  },
+  {
+    "slug": "uat_diet_new_visit",
+    "id": "01a19886-1128-7b45-9d69-21d7d0a58c73",
+    "create": 201,
+    "publish": 201,
+    "sections": 7
+  },
+  {
+    "slug": "uat_diet_revisit",
+    "id": "01a19886-1250-72dd-887b-7da7bd959785",
+    "create": 201,
+    "publish": 201,
+    "sections": 5
+  },
+  {
+    "slug": "uat_gen_new_visit",
+    "id": "01a19886-132e-774a-b13d-c3e7db4b45d1",
+    "create": 201,
+    "publish": 201,
+    "sections": 10
+  },
+  {
+    "slug": "uat_gen_revisit",
+    "id": "01a19886-1419-7b1f-a324-8b566024a25e",
+    "create": 201,
+    "publish": 201,
+    "sections": 10
+  },
+  {
+    "slug": "uat_heme_new_visit",
+    "id": "01a19886-150d-7a9c-8366-40499ad43c94",
+    "create": 201,
+    "publish": 201,
+    "sections": 7
+  },
+  {
+    "slug": "uat_heme_revisit",
+    "id": "01a19886-15dd-74ed-9edd-47411acc017b",
+    "create": 201,
+    "publish": 201,
+    "sections": 13
+  },
+  {
+    "slug": "uat_neph_new_visit",
+    "id": "01a19886-16c1-7386-9ab3-4278c33d46aa",
+    "create": 201,
+    "publish": 201,
+    "sections": 8
+  },
+  {
+    "slug": "uat_neph_revisit",
+    "id": "01a19886-178e-7d57-97db-70cdd838e808",
+    "create": 201,
+    "publish": 201,
+    "sections": 8
+  },
+  {
+    "slug": "uat_neur_new_visit",
+    "id": "01a19886-1855-7bfc-9955-590d553249e5",
+    "create": 201,
+    "publish": 201,
+    "sections": 8
+  },
+  {
+    "slug": "uat_neur_revisit",
+    "id": "01a19886-1925-7599-b907-71845b2b318f",
+    "create": 201,
+    "publish": 201,
+    "sections": 14
+  },
+  {
+    "slug": "uat_orth_new_visit",
+    "id": "01a19886-19fc-7c2c-8f24-e64b45292e8d",
+    "create": 201,
+    "publish": 201,
+    "sections": 10
+  },
+  {
+    "slug": "uat_orth_revisit",
+    "id": "01a19886-1ad3-716f-ab25-09e2626336ca",
+    "create": 201,
+    "publish": 201,
+    "sections": 6
+  },
+  {
+    "slug": "uat_rheum_new_visit",
+    "id": "01a19886-1ba6-7bdb-aa96-ac5ed79c9190",
+    "create": 201,
+    "publish": 201,
+    "sections": 12
+  },
+  {
+    "slug": "uat_rheum_revisit",
+    "id": "01a19886-1c73-724c-9570-641f32c8680c",
+    "create": 201,
+    "publish": 201,
+    "sections": 10
+  },
+  {
+    "slug": "uat_sonc_new_visit",
+    "id": "01a19886-1d42-7e02-9918-0b7333a37bbc",
+    "create": 201,
+    "publish": 201,
+    "sections": 23
+  },
+  {
+    "slug": "uat_sonc_revisit",
+    "id": "01a19886-1e2f-71ba-af16-93039fe609a5",
+    "create": 201,
+    "publish": 201,
+    "sections": 13
+  },
+  {
+    "slug": "uat_surg_new_visit",
+    "id": "01a19886-1f1c-79e5-8d26-409729995fa1",
+    "create": 201,
+    "publish": 201,
+    "sections": 14
+  },
+  {
+    "slug": "uat_surg_revisit",
+    "id": "01a19886-1ff7-7bcd-b073-49935ca0a555",
+    "create": 201,
+    "publish": 201,
+    "sections": 12
+  }
+]

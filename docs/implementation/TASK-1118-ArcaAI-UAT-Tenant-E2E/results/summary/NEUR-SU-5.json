@@ -1,0 +1,68 @@
+{
+  "tag": "edge-retry",
+  "case": "SU-5",
+  "dept": "NEUR",
+  "label": "EDGE-long: 5 encounters ≈1.5k words each",
+  "agent": "uat-neur-summary-new-visit",
+  "status": 200,
+  "ms": 36430,
+  "concurrency": 1,
+  "input": {
+    "encounters": 5,
+    "transcriptWords": 7481,
+    "preSummaryWords": 0,
+    "messageStats": {
+      "chars": 45866,
+      "words": 7515,
+      "estTokens": 11467
+    },
+    "variableChars": 2385
+  },
+  "runId": "f17e0795-c847-8126-9b64-c6d07aaca8db",
+  "sse": {
+    "status": 200,
+    "events": 105,
+    "ttfbMs": 577,
+    "firstTokenMs": 6740,
+    "terminal": "run.completed",
+    "terminalAtMs": 35571,
+    "deltas": 101
+  },
+  "output": "**Clinical Note**\n\n**Presenting Complaints**\nThe patient presented with tiredness for three months, which worsened after blood levels were low in July. She also reported bilateral leg swelling up to the ankle and little above, noting an increase of two kilograms since her last weight check. Associated symptoms included breathlessness (reduced from climbing two floors at her sister's house to one floor), nocturnal awakenings with gasping for about ten minutes once a week, new dizziness occurring over three weeks upon standing, vision changes when standing up, and poor appetite with nausea and metallic taste for approximately one month. She also reported constipation, which had returned after stopping iron tablets, and burning sensation at the end of urination. Additionally, she experienced pain in her right great toe for ten days, described as red, swollen, and tender like gout, along with difficulty walking due to a pre-existing knee problem.\n\n**History**\nThe patient's symptoms began three months prior after low blood levels in July, following iron injections which provided temporary relief that has since recurred. She reported intermittent palpitations (heart going fast and irregular for a few minutes, maybe twice a week). Dizziness upon standing is new, occurring over the last three weeks. Her appetite has been very poor, with only half of her food being consumed, accompanied by morning nausea and occasional vomiting bile-type. Stool color was black for two months in July but returned to normal brown after stopping stomach tablets. She had a history of heart attack in March 2022 involving the LAD stent. Her blood pressure has been fluctuating; sitting BP is around 118/64 mmHg, but standing BP measures 104/60 at one minute and 96/56 at three minutes, with dizziness noted during standing. She had a history of recurrent urinary tract infections (three episodes in a year), including recent ones treated with nitrofurantoin, fosfomycin, and cefixime. Her diabetes has been present since 2004, and she was on glimepiride until January, after which insulin was started in March. She had hypothyroidism since 2012 and osteoporosis since last year.\n\n**Clinical Examination**\n**Mental Status** The patient was alert, oriented, and speaking full sentences.\n**Cranial Nerves** Not discussed.\n**Motor System** Power was normal in the upper and lower limbs. She required a stick for outside mobility due to knee issues.\n**Sensory System** Vibration sense was reduced at the great toes; ankle jerks were reduced. Tingling was noted at night on both sides of her feet.\n**Reflexes** Not specifically detailed, but right great toe joint was red, warm, swollen, and very tender, consistent with an acute gout flare.\n**Coordination/Gait** She walked inside the house slowly with support for stairs and used a stick outside due to knee problems.\n\n**Investigations**\nRecent laboratory results from October 26th showed: Creatinine at 2.2 mg/dL (eGFR of about 24), Urea at 82, Sodium at 133 (a little low), Potassium at 5.3, and Bicarbonate at 19. Ferritin was 96% with Transferrin Saturation at 19%. HbA1c was 7.8%. Urine protein creatinine ratio was 1.2 g/g. The urine routine showed nitrite positive, no red cells, and glucose negative, confirming another urinary tract infection. Kidney ultrasound showed normal size for both kidneys without hydronephrosis or stones. Echocardiogram on October 18th demonstrated an ejection fraction of 52%, thick heart muscle, grade two diastolic dysfunction, mild mitral regurgitation, and a large vena cava suggesting right-sided congestion. ECG showed atrial fibrillation with ventricular rate 88 bpm and left ventricular hypertrophy voltage.\n\n**Diagnosis**\n1. Chronic Kidney Disease (CKD) Stage G4 A3 due to diabetic kidney disease with cardiorenal contribution.\n2. Heart Failure with preserved ejection fraction with mild congestion.\n3. Orthostatic Hypotension, likely multifactorial, autonomic neuropathy to be considered.\n4. Paroxysmal Atrial Fibrillation on apixaban.\n5. Mild hyperkalaemia, low bicarbonate, and mild hyponatraemia.\n6. Iron deficiency anaemia secondary to gastric erosions, improving after intravenous iron.\n7. Acute gout of the right first metatarsophalangeal joint.\n8. Recurrent urinary tract infection (current episode).\n9. Type 2 Diabetes Mellitus with nephropathy and retinopathy.\n10. Hypothyroidism.\n11. Osteoporosis.\n12. Coronary artery disease post PCI to LAD in March 2022.\n\n**Treatment Advice**\nThe patient was prescribed the following medications:\n*   Apixaban two and a half milligrams, one tablet in the morning and one at night, at eight o'clock.\n*   Carvedilol three point one two five milligrams, morning and night, after food.\n*   Telmisartan twenty milligram, one tablet in the morning.\n*   Furosemide forty milligram in the morning, at seven, with a rule to skip on days when sitting systolic BP is below 100 or she is dizzy.\n*   Atorvastatin forty at night.\n*   Insulin glargine twelve units, at ten at night, in the abdomen, rotating the place.\n*   Linagliptin five milligram in the morning.\n*   Levothyroxine seventy-five microgram on an empty stomach, thirty minutes before tea.\n*   Allopurinol hundred milligram after dinner.\n*   Pantoprazole forty before breakfast, once daily.\n*   Sodium bicarbonate five hundred milligram twice daily.\n*   Vitamin D sixty thousand units once a month.\n\nNew medications:\n*   Colchicine zero point five milligram, half of the one milligram tablet, once daily for three days only (for gout). Stop if there are loose stools.\n*   Cefixime two hundred milligrams, orally once daily for five days (for urine infection), kidney-adjusted until culture results are available.\n*   Lactulose ten millilitres at bedtime for two weeks, then as needed (for constipation).\n\nHold instructions: Telmisartan is held for about ten days until November 12th to monitor potassium and standing pressure before restarting at twenty milligram if potassium is below five. Spironolactone, dapagliflozin, clopidogrel, metformin, and any NSAIDs are stopped.\nLifestyle advice included stopping tender coconut water, reducing banana intake, limiting high-potassium foods (banana, coconut water, tapioca, jackfruit, potato, tomato), cooking with less salt, drinking to thirst but within one and a half litres of fluid daily, wearing cotton blend compression stockings below the knee in the morning only, and sleeping with the head end of the bed raised.\n\n**Remarks**\nThe patient's kidney function is in stage four, having dropped slowly from 1.7 last November. The mismatch between elevated jugular pressure/congestion and orthostatic hypotension suggests a stiff heart where blood pools in the legs, exacerbated by BP medications and autonomic nerve damage from diabetes. She was advised to monitor daily weights and home readings closely.\n\n**Plan of Care**\n1.  Follow up on urine culture tomorrow for the current infection.\n2.  Repeat labs on November 12th: KFT with electrolytes, a full blood count, magnesium, vitamin D, and hepatitis B surface antibody. Repeat chest X-ray in four weeks to check the right-sided effusion.\n3.  Referrals arranged for Dietitian, kidney-care nurse educator (on conservative care options), gynaecology (for vaginal oestrogen cream), orthopaedics (for osteoporosis plan and knee), and physiotherapy (for balance training).\n4.  Continue current medication regimen as detailed above, adhering strictly to the skip rules for furosemide and telmisartan.\n5.  Monitor daily weights and sitting blood pressure readings at home.\n6.  Review in six weeks on December 14th with labs one week prior, or earlier if red-flag symptoms occur.",
+  "outputStats": {
+    "chars": 7658,
+    "words": 1149,
+    "estTokens": 1915
+  },
+  "score": {
+    "recall": 0.25,
+    "factsSupplied": 4,
+    "factsHit": 1,
+    "missed": [
+      "Orthostatic dizziness for 3 weeks with a near-fall in the bathroom, no loss of consciousness",
+      "Allergy: sulfonamide (Septran) rash; no penicillin or contrast reaction",
+      "BP 118/64 sitting, 104/60 at 1 min, 96/56 at 3 min standing with dizziness; pulse 88 irregularly irregular; SpO2 94%; temp 37.1; weight 58 kg"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "26",
+      "2.2",
+      "24",
+      "82",
+      "133",
+      "5.3",
+      "19",
+      "7.8",
+      "1.2",
+      "18",
+      "52",
+      "100",
+      "14"
+    ],
+    "unsupportedNumberCount": 13,
+    "headingsExpected": 8,
+    "headingsFound": 8,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

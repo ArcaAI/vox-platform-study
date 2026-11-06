@@ -1,0 +1,92 @@
+Skip to consultation
+
+Suresh Kurup · Follow-up
+
+Orthopedics · Dr Orthopedics UAT · 2 Nov, 12:37
+
+5
+RETURN VISIT
+Recap · Encounter 1AI · from 3 lines + 18 results
+Reason
+Pain the left knee or the back, the knee or the back kidney is slightly painful sometimes but not much
+S125
+S126
+S127
+S128
+Findings
+Pain is around 3.5 out of 10.
+E1 00:08
+Weight 75
+S88
+You lost 1.5 kg
+S105
+Phosphorus 3.5
+S139
+S140
+Alkaline 5, 1st phosphatase 98 on normal
+S142
+S143
+CRP is now 2.1 normal good
+S145
+S146
+Medicines
+Vitamin D
+E1 00:31
+Calcium
+E1 00:32
+Please do not Acercliffe anac, or any such pain killers
+S57
+to use the gel and peracetamol
+S65
+Sent for
+Start blood sugar to 1.5 or 30 or 20 after the new M.S
+S110
+I did not do HbA1c yet after 3 months
+S117
+Since then
+—
+Still open
+Exercise daily morning and evening
+S76
+Physiotherapist so taught twice in a week
+S77
+Show encounter 1 transcript
+BEFORE THIS VISIT
+Last visit today
+Generate pre-summary
+
+No known allergies documented
+
+Type 2 diabetes mellitus (since 2023) (recorded 14-Mar-2026)
+Hypertension (recorded 14-Mar-2026)
+Lumbar canal stenosis L4-5 with neurogenic claudication (recorded 18/07/2026)
+Show full pre-summary
+AUDIO CHECK
+Remembered for this workstation
+Microphone
+Desk mic
+Add a second microphone…
+Level
+Level unavailable
+Room
+Quiet room (recommended)
+Busy ward
+Phone or speaker
+Soft voice / far away
+
+Say a few words to check the level. Presets are set by your clinic.
+
+Language
+English
+Malayalam
+Malayalam + English
+Vietnamese
+Vietnamese + English
+Auto-detect
+
+Tell the patient you’re using AI scribing before you start.
+
+Start consultation
+Desk mic · Quiet room
+Connected
+Download All Chunks

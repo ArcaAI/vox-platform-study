@@ -1,0 +1,179 @@
+[
+  {
+    "key": "sum:gen:new_visit",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 0.1,
+    "status": "APPROVED",
+    "latestVersion": 2
+  },
+  {
+    "key": "sum:gen:revisit",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 0.1,
+    "status": "APPROVED",
+    "latestVersion": 2
+  },
+  {
+    "key": "sum:surg:new_visit",
+    "patch": 400,
+    "patchErr": "\"No changes to write to.\"",
+    "approve": 200,
+    "approveSec": 0.1,
+    "status": "APPROVED",
+    "latestVersion": 2
+  },
+  {
+    "key": "sum:surg:revisit",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 0.1,
+    "status": "APPROVED",
+    "latestVersion": 2
+  },
+  {
+    "key": "sum:rheum:new_visit",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 0.1,
+    "status": "APPROVED",
+    "latestVersion": 2
+  },
+  {
+    "key": "sum:rheum:revisit",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 0.1,
+    "status": "APPROVED",
+    "latestVersion": 2
+  },
+  {
+    "key": "sum:neur:new_visit",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 0.1,
+    "status": "APPROVED",
+    "latestVersion": 2
+  },
+  {
+    "key": "sum:neur:revisit",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 0.1,
+    "status": "APPROVED",
+    "latestVersion": 2
+  },
+  {
+    "key": "sum:orth:new_visit",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 0.1,
+    "status": "APPROVED",
+    "latestVersion": 2
+  },
+  {
+    "key": "sum:orth:revisit",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 0.1,
+    "status": "APPROVED",
+    "latestVersion": 2
+  },
+  {
+    "key": "sum:heme:new_visit",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 0.1,
+    "status": "APPROVED",
+    "latestVersion": 2
+  },
+  {
+    "key": "sum:heme:revisit",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 0.1,
+    "status": "APPROVED",
+    "latestVersion": 2
+  },
+  {
+    "key": "sum:bren:new_visit",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 0.1,
+    "status": "APPROVED",
+    "latestVersion": 2
+  },
+  {
+    "key": "sum:bren:revisit",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 0.1,
+    "status": "APPROVED",
+    "latestVersion": 2
+  },
+  {
+    "key": "sum:derm:new_visit",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 0.1,
+    "status": "APPROVED",
+    "latestVersion": 2
+  },
+  {
+    "key": "sum:derm:revisit",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 0.1,
+    "status": "APPROVED",
+    "latestVersion": 2
+  },
+  {
+    "key": "sum:diet:new_visit",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 0.1,
+    "status": "APPROVED",
+    "latestVersion": 2
+  },
+  {
+    "key": "sum:diet:revisit",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 0.1,
+    "status": "APPROVED",
+    "latestVersion": 2
+  },
+  {
+    "key": "sum:neph:new_visit",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 0.1,
+    "status": "APPROVED",
+    "latestVersion": 2
+  },
+  {
+    "key": "sum:neph:revisit",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 0.1,
+    "status": "APPROVED",
+    "latestVersion": 2
+  },
+  {
+    "key": "sum:sonc:new_visit",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 0.1,
+    "status": "APPROVED",
+    "latestVersion": 2
+  },
+  {
+    "key": "sum:sonc:revisit",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 0.1,
+    "status": "APPROVED",
+    "latestVersion": 2
+  }
+]

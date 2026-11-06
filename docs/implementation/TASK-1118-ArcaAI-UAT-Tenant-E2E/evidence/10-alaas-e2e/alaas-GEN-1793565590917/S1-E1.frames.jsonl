@@ -1,0 +1,2 @@
+{"seq":0,"event":"status","status":"idle","tMs":17}
+{"seq":0,"event":"error","code":"BAD_MESSAGE","message":"`open.departmentId` is required","tMs":17}

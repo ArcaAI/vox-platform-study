@@ -1,0 +1,35 @@
+{
+  "status": 201,
+  "body": {
+    "apiKey": {
+      "id": "01a19a0d-aacc-77b1-b020-9424510c4862",
+      "projectId": null,
+      "createdAt": "2026-11-02T02:19:09.388Z",
+      "updatedAt": "2026-11-02T02:19:09.388Z",
+      "resourceStatus": "ENABLED",
+      "resourceStatusUpdatedAt": "",
+      "resourceStatusUpdatedBy": "",
+      "createdBy": "01a19875-c403-7f18-a84b-633ec103b2e3",
+      "updatedBy": null,
+      "keyName": "ALaaSv3 codegen (UAT, read-only)",
+      "keyPrefix": "hope_sk_379a",
+      "keyType": "SDK",
+      "keyStatus": "ACTIVE",
+      "scopes": [
+        "tenant:context-schema:read",
+        "agent:definition:read",
+        "workflow:definition:read"
+      ],
+      "allowedIps": null,
+      "rateLimit": 0,
+      "expiresAt": null,
+      "lastUsedAt": null,
+      "usageCount": 0,
+      "description": "vox-codegen catalogue mode for ALaaSv3 — TASK-1118",
+      "environment": null,
+      "userId": "01a19875-c403-7f18-a84b-633ec103b2e3",
+      "tenantId": "01a19875-be86-7b6d-a38a-0bba2d846d90"
+    },
+    "rawKey": "***"
+  }
+}

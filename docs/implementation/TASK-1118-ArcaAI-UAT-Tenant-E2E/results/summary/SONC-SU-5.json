@@ -1,0 +1,79 @@
+{
+  "tag": "edge-all",
+  "case": "SU-5",
+  "dept": "SONC",
+  "label": "EDGE-long: 5 encounters ≈1.5k words each",
+  "agent": "uat-sonc-summary-new-visit",
+  "status": 200,
+  "ms": 70640,
+  "concurrency": 4,
+  "input": {
+    "encounters": 5,
+    "transcriptWords": 7481,
+    "preSummaryWords": 0,
+    "messageStats": {
+      "chars": 45866,
+      "words": 7515,
+      "estTokens": 11467
+    },
+    "variableChars": 2385
+  },
+  "runId": "e752d5ed-1a43-8208-81cb-0e1d3c167ab3",
+  "sse": {
+    "status": 200,
+    "events": 153,
+    "ttfbMs": 324,
+    "firstTokenMs": 10005,
+    "terminal": "run.completed",
+    "terminalAtMs": 70010,
+    "deltas": 149
+  },
+  "output": "**Patient Demographics**\nAge: 66\nDOB: 1960-05-27\nGender: female\n\n**History**\nThe patient presented with tiredness for three months, which started after blood levels were low in July. She experienced leg swelling in both legs up to the ankle and little above. She reported breathlessness, including waking up suddenly gasping at night once last week. She had chest pain in 2022 (heart attack), but this was not of that type. She experiences palpitations sometimes, with the heart going fast and irregular for a few minutes, maybe twice a week. She reports dizziness for three weeks when standing up from bed or chair, causing room to spin and vision to go dark, nearly falling last Tuesday in the bathroom. Appetite is very poor, eating half of what she is offered. She experiences nausea and sometimes vomits bile-type vomit once a month for about one month. Stool was black for two months in July but has been normal since starting stomach tablets. Bowel habit includes constipation, going once every two to three days. Urine quantity feels less, passing maybe five or six times a day, and three times at night. She experiences burning sensation at the end of urination for the last four days and feels she needs to rush to the bathroom. Joint pain in the right great toe has been present for ten days, described as red, swollen, and tender like gout, causing difficulty walking. Her right knee has an old problem with crepitus. She experiences itching on her back and legs at night, cramps in the calf sometimes at night, and poor sleep due to pillows and nighttime urination. She reports a dry cough at night without sputum or fever. She denies any rash, mouth ulcers, hair loss, or red eyes.\n\n**Comorbidities**\nChronic Kidney Disease (CKD) Stage G4 A3, primarily due to diabetic kidney disease with a cardiorenal component. Heart Failure with preserved ejection fraction (HFpEF) with mild congestion. Atrial fibrillation on apixaban. Mild high potassium, low bicarbonate, and mild low sodium. Iron deficiency anaemia secondary to gastric erosions. Type 2 Diabetes Mellitus with nephropathy and retinopathy. Hypothyroidism. Osteoporosis. Coronary artery disease post PCI to LAD in 2022.\n\n**Treatment / Surgery History**\nHysterectomy in 2008 for fibroid. Stent in the Left Anterior Descending (LAD) vessel in March 2022. Atrial fibrillation since June 2024. Hypothyroid since 2012. Gout flares three times in all during 2024, with the first flare in March 2024.\n\n**Family History of Cancer**\nMother had diabetes and heart attack. Father had high blood pressure and stroke at age seventy. Brother has diabetes. Elder sister was on dialysis for two years due to diabetes and passed away in 2019.\n\n**Habits**\nShe smokes, alcohol, and tobacco never. She cooks vegetarian (fish daily, chicken once a week, eggs three times a week). Consumes milk in tea (two cups per day). Diet includes puttu or idli for breakfast, rice one cup for lunch, and chappathi two or kanji for dinner.\n\n**Obstetric History (if female)**\nHysterectomy in 2008 for fibroid.\n\n**Presenting Complaints**\nTiredness, leg swelling, breathlessness, dizziness upon standing, urinary frequency/urgency, right great toe pain, and recurrent urinary tract infections.\n\n**Investigations Done**\nBlood tests on October 26th showed Creatinine 2.2 mg/dL (eGFR ~24), Urea 82, Sodium 133, Potassium 5.3, Chloride 100, Bicarbonate 19, Calcium 8.7, Phosphate 4.9, Intact PTH 148, Uric acid 7.8, Albumin 3.3, Haemoglobin 10.4, Platelets 2.3 lakhs, MCV 82, Ferritin 96%, Transferrin saturation 19%. HbA1c 7.8. TSH 3.1 (normal on 75 mcg dose). Urine protein creatinine ratio 1.2 g/g. Today's urine routine showed protein 2+, pus cells 20-25/HPF, nitrite positive, no red cells, glucose negative. Kidney ultrasound showed right kidney 8.6 cm and left kidney 8.9 cm, both echogenic with no hydronephrosis or stones. Renal artery Doppler showed no significant narrowing. Echocardiogram on October 18th showed Ejection Fraction 52%, thick heart muscle, grade two diastolic dysfunction, mild mitral leak, pulmonary pressure 38, and a large vena cava (1.9 cm) suggesting right-sided congestion. ECG showed atrial fibrillation with ventricular rate 88, LVH voltage, T waves not tall, no ST depression. Chest X-ray showed enlarged heart size (CTR 56%) and small right pleural effusion.\n\n**Examination**\nGeneral Examination: Patient was thin, alert, oriented, speaking full sentences, with mild pallor of the conjunctiva. Mild pitting oedema, grade one, up to the lower third of the shin on both sides. No facial puffiness. Skin showed scratch marks over the back and shins, no rash or petechiae. No lymph nodes in the neck, armpit, or groin.\n\nLocal Examination: Right great toe was red, warm, swollen, and very tender, consistent with an acute gout flare. The right knee had crepitus and a small effusion; the left knee only showed crepitus. Dorsalis pedis pulses were palpable on both sides. Vibration sense was reduced at the great toes, and ankle jerks were reduced. Skin was dry, with no fungal infection between the toes.\n\n**Performance Status**\nShe can walk inside the house slowly with a stick but needs support for stairs. She uses a stick outside due to knee problems.\n\n**General Examination**\nSitting BP: 180/64 mmHg; standing BP (3 min): 96/56 mmHg, noted orthostatic hypotension. Pulse irregularly irregular at 88 bpm. Temperature 37.1 °C. SpO2 94%. Weight 58 kg, Height 152 cm, BMI 25.1. Glucose 142 mg/dL. Pain score 4/10 in the right toe.\n\n**Local Examination**\nRight great toe: Red, warm, swollen, and very tender (acute gout flare). Right knee: Crepitus and small effusion. Feet: Dorsalis pedis pulses palpable on both sides; vibration sense reduced at great toes; ankle jerks reduced.\n\n**Impression**\n1. Chronic Kidney Disease Stage G4 A3 due to diabetic kidney disease with cardiorenal contribution.\n2. Heart Failure with preserved ejection fraction with mild congestion and orthostatic hypotension likely multifactorial, potentially involving autonomic neuropathy.\n3. Paroxysmal atrial fibrillation on apixaban.\n4. Mild hyperkalaemia, low bicarbonate, and mild hyponatraemia.\n5. Iron deficiency anaemia secondary to gastric erosions, improving after IV iron.\n6. Acute gout of the right first metatarsophalangeal joint.\n7. Recurrent urinary tract infection (current episode).\n8. Type 2 Diabetes Mellitus with nephropathy and retinopathy.\n9. Hypothyroidism.\n10. Osteoporosis.\n11. Coronary artery disease post PCI to LAD in 2022.\n\n**Plan**\nThe plan involved a multi-faceted approach:\n*   **Cardiorenal Management:** Continue apixaban (2.5 mg BID), Carvedilol (3.125 mg BID), Atorvastatin (40 mg at night). Furosemide 40 mg in the morning, with a skip rule if sitting systolic BP is below 100 or she is dizzy. Telmisartan was held for ten days until November 12th to monitor potassium and standing pressure before restarting at 20 mg if potassium is below five.\n*   **Infection Management:** Cefixime 200 mg orally once daily for five days for the urinary infection, kidney-adjusted. Colchicine 0.5 mg once daily for three days for gout flare. Lactulose 10 ml at bedtime for two weeks for constipation.\n*   **Symptom/Supportive Care:** Compression stockings (Class one) to be worn in the morning only. Paracetamol 500 mg as needed for toe pain (max three tablets/day). Vitamin D 60,000 units monthly. Calcium tablet can restart at 500 mg daily with food if constipation is managed.\n*   **Monitoring:** Daily weights and home readings (BP) are required. Follow-up labs on November 12th for KFT, electrolytes, CBC, magnesium, Vitamin D, hepatitis B surface antibody, and repeat NT-proBNP in six weeks. Repeat chest X-ray in four weeks to check the right-sided effusion.\n*   **Referrals:** Referrals made for Dietitian, kidney-care nurse educator (conservative care options), gynaecology (vaginal oestrogen cream), orthopaedics (osteoporosis plan and knee), and physiotherapy (balance training). Western commode planned for this week.\n\n**Biopsy**\nNot discussed.\n\n**Metastatic Workup**\nNot applicable based on the current presentation.\n\n**Neoadjuvant Treatment**\nNot applicable.\n\n**MDT Plan**\nNot applicable.\n\n**PAC Workup**\nNot applicable.\n\n**MDT Date**\nNot applicable.\n\n**Advice**\nPatient advised to stand up slowly, sit at the edge of the bed for a minute, and perform calf exercises before standing. Sleep with the head end of the bed raised without many pillows. She was instructed on sick-day rules (skip furosemide/telmisartan if vomiting/loose stools). Diet modifications included stopping tender coconut water and reducing banana due to potassium concerns; limiting high-potassium foods like banana, coconut water, tapioca, jackfruit, potato, tomato; salt restriction to two grams; fluid intake limited to 1.5 liters including tea and rice kanji. She was advised to stop using Volini spray for knee pain and avoid Eno and herbal powders.\n\n**Review Date**\nFollow-up in six weeks on December 14th with labs one week prior, or earlier if red-flag symptoms occur.",
+  "outputStats": {
+    "chars": 9019,
+    "words": 1388,
+    "estTokens": 2255
+  },
+  "score": {
+    "recall": 0.5,
+    "factsSupplied": 4,
+    "factsHit": 2,
+    "missed": [
+      "Allergy: sulfonamide (Septran) rash; no penicillin or contrast reaction",
+      "BP 118/64 sitting, 104/60 at 1 min, 96/56 at 3 min standing with dizziness; pulse 88 irregularly irregular; SpO2 94%; temp 37.1; weight 58 kg"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "66",
+      "27",
+      "26",
+      "2.2",
+      "24",
+      "82",
+      "133",
+      "5.3",
+      "100",
+      "19",
+      "8.7",
+      "4.9",
+      "148",
+      "7.8",
+      "3.3",
+      "10.4",
+      "2.3",
+      "3.1",
+      "75",
+      "1.2",
+      "8.6",
+      "8.9",
+      "18",
+      "52",
+      "38"
+    ],
+    "unsupportedNumberCount": 36,
+    "headingsExpected": 23,
+    "headingsFound": 23,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "tag": "par4-su",
+  "case": "SU-2",
+  "dept": "HEME",
+  "label": "new visit, 2 encounters (E1+E2)",
+  "agent": "uat-heme-summary-new-visit",
+  "status": 200,
+  "ms": 42100,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 1227,
+    "preSummaryWords": 286,
+    "messageStats": {
+      "chars": 7410,
+      "words": 1240,
+      "estTokens": 1853
+    },
+    "variableChars": 3206
+  },
+  "runId": "757eb24f-d7c5-8ad3-9052-0a6ea245e12e",
+  "sse": {
+    "status": 200,
+    "events": 71,
+    "ttfbMs": 149,
+    "firstTokenMs": 1947,
+    "terminal": "run.completed",
+    "terminalAtMs": 41346,
+    "deltas": 67
+  },
+  "output": "**Presenting Complaints**\n\n1. Blue and black marks on thighs and arms for two weeks.\n2. Bleeding gums when brushing for approximately two weeks.\n3. Heavy menstrual bleeding, which has worsened over the last two months (seven days of flow, requiring six pads per day for the first three days).\n4. Persistent tiredness, particularly in the evenings.\n\n**History of Presenting Illness**\n\n* **Blue and black marks on thighs and arms:**\n    * Onset: First mark appeared three weeks ago; new ones developed over the last two weeks.\n    * Progression: New marks appeared recently.\n    * Aggravating or relieving factors: Not specified.\n    * Associated positive symptoms: None mentioned.\n    * Associated negative symptoms: No trauma reported causing these marks.\n* **Bleeding gums:**\n    * Onset: Started about two weeks ago.\n    * Progression: Bleeding occurs only when brushing; blood is present in rinse water but stops by itself within a few minutes.\n    * Aggravating or relieving factors: Not specified.\n    * Associated positive symptoms: None mentioned.\n    * Associated negative symptoms: None mentioned.\n* **Heavy menstrual bleeding:**\n    * Onset: Last year, and has worsened over the last two months (seven days of flow).\n    * Progression: Worsened in the last two months.\n    * Aggravating or relieving factors: Not specified.\n    * Associated positive symptoms: Use six pads a day for the first three days.\n    * Associated negative symptoms: None mentioned.\n* **Tiredness:**\n    * Onset: Always present.\n    * Progression: Better after an iron injection in February, but fatigue returns in the evenings.\n    * Aggravating or relieving factors: Evening tiredness is noted.\n    * Associated positive symptoms: Improved after iron injection.\n    * Associated negative symptoms: None mentioned.\n\n**Family History**\n\n* Not significant (recorded 18-Dec-2025).\n* No hematologic or genetic disorders in first-degree relatives were highlighted.\n\n**Treatment History**\n\n* **Iron tablets:** Started in November; stopped after two months due to stomach burning and constipation.\n* **Iron injection:** Received in February, which improved fatigue for a few months.\n* **Tranexamic tablet (500 mg TDS):** Continue only during menses as advised by Gynaecology.\n* **Other medications:** No new medications reported in the last three months.\n\n**General Examination**\n\n* **Vital Signs (Most recent encounter: 2026-11-02T09:25:00+05:30):** BP 118/76 mmHg, HR 94 bpm, RR 18 /min, Temp 36.8 °C, SpO2 98 %.\n* **Physical Findings:** Mild pallor noted on the conjunctiva. Three ecchymoses of about two to four centimetres size were present on the right thigh and two on the left forearm. A few small red pin-point spots (petechiae) were noted over both shins. No wet purpura inside the mouth or rash on the face. No cervical, axillary, or inguinal lymphadenopathy was felt. Abdomen was soft with no tenderness; liver and spleen were not palpable. Heart sounds were normal with no murmur. Chest examination was clear bilaterally.\n\n**Diagnosis**\n\n* Iron deficiency anaemia secondary to heavy menstrual bleeding (recorded 14-Mar-2026).\n* New isolated thrombocytopenia, suspected immune thrombocytopenia (ITP) (recorded 30-Oct-2026).\n* Microcytic hypochromic anaemia (recorded 18-Dec-2025).\n\n**Plan of Care**\n\n* **Investigations:** The patient's CBC from the twenty-ninth showed Haemoglobin 10.6 g/dL, MCV 82 fL, and Platelet count of 52 x 10^3/uL.\n* **Management Plan:**\n    * The low platelet count (52 x 10^3/uL) was noted as being below the normal range (150-400).\n    * The most likely cause identified was immune thrombocytopenia (ITP), where the body's own antibodies destroy platelets.\n    * Secondary causes to rule out included infections such as hepatitis C, HIV, and Helicobacter pylori; autoimmune conditions like lupus; thyroid disease; antiphospholipid antibodies; and Vitamin B12 deficiency. Bone marrow failure was deemed unlikely given normal red cell and white cell counts and the patient's age.\n    * The mild anaemia (Hb 10.6 g/dL) was attributed to heavy periods.\n    * You should continue tranexamic acid 500 mg TDS only during menses as advised by Gynaecology.\n\n* **Follow-up:** Refer urgently to the Hemato-Oncology clinic with Dr. Sanjay Varma for work-up (recorded 30-Oct-2026).",
+  "outputStats": {
+    "chars": 4285,
+    "words": 627,
+    "estTokens": 1072
+  },
+  "score": {
+    "recall": 0.333,
+    "factsSupplied": 9,
+    "factsHit": 3,
+    "missed": [
+      "Heavy menstrual bleeding for 2 cycles (7 days, clots, 6 pads/day, nocturnal pad change) on tranexamic acid",
+      "Fatigue; viral fever 6 weeks ago with negative dengue test",
+      "Previous: iron deficiency anaemia; thalassaemia trait excluded; oral iron stopped for GI intolerance; IV iron in February 2026; no transfusion; dengue with low platelets in 2024",
+      "Vitals 2026-11-02: BP 118/76, pulse 94, SpO2 98%, weight 62 kg",
+      "Platelets 52 x10^3/uL (55 in citrate tube), Hb 10.6, MCV 82, PT/INR/aPTT normal, ferritin 38, B12 245, TSH 2.4",
+      "Gynaecology referral within 4 weeks; review in 6 weeks with reports"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

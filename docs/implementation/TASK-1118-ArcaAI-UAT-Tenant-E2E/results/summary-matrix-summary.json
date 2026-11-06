@@ -1,0 +1,112 @@
+{
+  "tag": "matrix",
+  "mode": "summary",
+  "concurrency": 3,
+  "wallMs": 1202,
+  "cases": [
+    {
+      "tag": "matrix",
+      "case": "SU-1",
+      "dept": "GEN",
+      "status": 204,
+      "sec": 0.6,
+      "inWords": 734,
+      "outWords": 0,
+      "recall": 0,
+      "traps": 0,
+      "unsupNums": 0,
+      "headings": "0/10"
+    },
+    {
+      "tag": "matrix",
+      "case": "SU-2",
+      "dept": "GEN",
+      "status": 204,
+      "sec": 0.6,
+      "inWords": 1231,
+      "outWords": 0,
+      "recall": 0,
+      "traps": 0,
+      "unsupNums": 0,
+      "headings": "0/10"
+    },
+    {
+      "tag": "matrix",
+      "case": "SU-3",
+      "dept": "GEN",
+      "status": 204,
+      "sec": 0.5,
+      "inWords": 1770,
+      "outWords": 0,
+      "recall": 0,
+      "traps": 0,
+      "unsupNums": 0,
+      "headings": "0/10"
+    },
+    {
+      "tag": "matrix",
+      "case": "SU-1",
+      "dept": "SURG",
+      "status": 200,
+      "sec": 0.4,
+      "inWords": 658,
+      "outWords": 723,
+      "recall": 0.714,
+      "traps": 1,
+      "unsupNums": 3,
+      "headings": "14/14"
+    },
+    {
+      "tag": "matrix",
+      "case": "SU-2",
+      "dept": "SURG",
+      "status": 200,
+      "sec": 0.3,
+      "inWords": 1055,
+      "outWords": 844,
+      "recall": 0.778,
+      "traps": 1,
+      "unsupNums": 3,
+      "headings": "14/14"
+    },
+    {
+      "tag": "matrix",
+      "case": "SU-3",
+      "dept": "SURG",
+      "status": 204,
+      "sec": 0.4,
+      "inWords": 1570,
+      "outWords": 0,
+      "recall": 0,
+      "traps": 0,
+      "unsupNums": 0,
+      "headings": "0/14"
+    },
+    {
+      "tag": "matrix",
+      "case": "SU-6",
+      "dept": "GEN",
+      "status": 204,
+      "sec": 0.3,
+      "inWords": 117,
+      "outWords": 0,
+      "recall": 0,
+      "traps": 0,
+      "unsupNums": 0,
+      "headings": "0/10"
+    },
+    {
+      "tag": "matrix",
+      "case": "SU-7",
+      "dept": "GEN",
+      "status": 204,
+      "sec": 0.3,
+      "inWords": 117,
+      "outWords": 0,
+      "recall": null,
+      "traps": 0,
+      "unsupNums": 0,
+      "headings": "0/10"
+    }
+  ]
+}

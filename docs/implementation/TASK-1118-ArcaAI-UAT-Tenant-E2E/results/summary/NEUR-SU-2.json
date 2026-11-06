@@ -1,0 +1,55 @@
+{
+  "tag": "matrix",
+  "case": "SU-2",
+  "dept": "NEUR",
+  "label": "new visit, 2 encounters (E1+E2)",
+  "agent": "uat-neur-summary-new-visit",
+  "status": 200,
+  "ms": 62853,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 1087,
+    "preSummaryWords": 356,
+    "messageStats": {
+      "chars": 6699,
+      "words": 1100,
+      "estTokens": 1675
+    },
+    "variableChars": 3663
+  },
+  "runId": "bebfe549-d36a-8d61-8fde-870df5cb8cb1",
+  "sse": {
+    "status": 200,
+    "events": 55,
+    "ttfbMs": 105,
+    "firstTokenMs": 22288,
+    "terminal": "run.completed",
+    "terminalAtMs": 62507,
+    "deltas": 50
+  },
+  "output": "**Neurology Consultation Note**\n\n**Presenting Complaints**\nThe patient presented with two distinct episodes:\n1. On Tuesday morning (around 7:30 AM), the left hand became weak and clumsy for about fifteen minutes, followed by a return to normal strength. There was no associated headache or giddiness.\n2. On Thursday evening (around 6:00 PM), speech became thick (\"like drunk\"), with difficulty articulating words properly, and the left side of the face appeared pulled down, accompanied by some drooling for about twenty to twenty-five minutes before improvement.\n\n**History**\nThe patient reported no prior history of stroke, heart attack, or heart rhythm problems, although a previous visit noted extra heartbeats. He had stopped smoking in 2012 after 25 years of bidi use (10 per day). His mother had diabetes. The patient reported occasional mild snoring.\n\n**Clinical Examination**\n*   **Mental Status:** Speech was fluent with good naming and comprehension. Orientation, memory, and cognition were normal.\n*   **Cranial Nerves:** Facial symmetry was noted to be symmetrical on examination today. Tongue position was midline. Hearing was normal.\n*   **Motor System:** Tone was normal bilaterally. Power strength was five out of five in both arms and legs. No involuntary movements or tremors were noted.\n*   **Sensory System:** Sensation (pinprick) was equal on both sides. Joint position was intact, and vibration was normal.\n*   **Reflexes:** Not specifically detailed but generally unremarkable based on the exam findings.\n*   **Coordination/Gait:** Gait was normal with a tandem walk being fine. Romberg test was negative. NIHSS score was zero.\n\n**Investigations**\nThe following investigations were reviewed:\n*   **MRI Brain with DWI (recorded 2026-11-01):** Showed no acute infarct or restricted diffusion; chronic periventricular small vessel ischaemic changes were noted around the ventricles, consistent with prior findings.\n*   **Carotid Doppler (recorded 2026-11-01):** Right internal carotid artery showed 60-69% stenosis with a peak systolic velocity of 210 cm/s; left internal carotid was less than 30%.\n*   **ECG (recorded 2026-11-01):** Showed sinus rhythm, no atrial fibrillation.\n*   **Blood Tests (recorded 2026-11-01):** HbA1c was 7.2% (ref 4.0-5.6), LDL Cholesterol was 118 mg/dL (ref <70), Triglycerides were 150 mg/dL (ref <150), HDL Cholesterol was 42 mg/dL (ref >40), Hemoglobin was 13.8 g/dL, Platelet Count was 2.3 lakh/uL, Serum Creatinine was 1.0 mg/dL, and INR was 1.0.\n\n**Diagnosis**\n*   Right posterior canal BPPV with recurrence (first noted in Nov-2025).\n*   Hypertension (k/c/o since 2014).\n*   Type 2 Diabetes (since 2018).\n*   Chronic periventricular small vessel ischaemic changes.\n\n**Treatment Advice**\nThe following instructions were provided:\n*   Epley manoeuvre was performed twice today with relief.\n*   Post-manoeuvre advice included avoiding lying flat for 24 hours, sleeping with the head raised on two pillows, and avoiding sudden neck extension.\n*   Brandt-Daroff exercises should be performed thrice daily if giddiness recurs.\n*   Blood pressure was to be optimized by the physician with a target below 130/80 mmHg.\n\n**Remarks**\nThe doctor noted that the right carotid artery narrowing (60-69% stenosis) was very likely related to the patient's symptoms, as the left hand and face are controlled by the right side of the brain supplied by the right carotid artery. A bruit over the right carotid artery was heard on examination.\n\n**Plan of Care**\n*   Follow-up in 3 months or earlier if giddiness recurs or if there is any weakness, speech trouble, double vision, or severe headache.",
+  "outputStats": {
+    "chars": 3634,
+    "words": 539,
+    "estTokens": 909
+  },
+  "score": {
+    "recall": 0.5,
+    "factsSupplied": 8,
+    "factsHit": 4,
+    "missed": [
+      "Hypertension since 2014, type 2 diabetes since 2018; no prior stroke, MI or arrhythmia; palpitations in January found benign",
+      "Ex-smoker quit 2012 (10 bidis/day, 25 years), no alcohol; father had stroke at 70, mother diabetic; no drug allergy; mild snoring",
+      "Vitals: BP 152/90 right arm and 148/88 left arm, pulse 78 regular, SpO2 97%, weight 71 kg",
+      "Neuro exam normal: oriented, fluent speech, cranial nerves intact, power 5/5, sensation intact, finger-nose and heel-shin normal, gait and tandem normal, Romberg negative, NIHSS 0"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 8,
+    "headingsFound": 8,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

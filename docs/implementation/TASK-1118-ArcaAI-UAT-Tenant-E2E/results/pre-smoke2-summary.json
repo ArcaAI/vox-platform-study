@@ -1,0 +1,21 @@
+{
+  "tag": "smoke2",
+  "mode": "pre",
+  "concurrency": 1,
+  "wallMs": 16780,
+  "cases": [
+    {
+      "tag": "smoke2",
+      "case": "PS-6",
+      "dept": "GEN",
+      "status": 200,
+      "sec": 16.8,
+      "inWords": 0,
+      "outWords": 293,
+      "recall": null,
+      "traps": 0,
+      "unsupNums": 0,
+      "headings": "7/7"
+    }
+  ]
+}

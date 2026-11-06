@@ -1,0 +1,49 @@
+{
+  "tag": "matrix",
+  "case": "PS-6",
+  "dept": "RHEUM",
+  "label": "0 notes",
+  "agent": "uat-rheum-pre-summary",
+  "status": 200,
+  "ms": 26196,
+  "concurrency": 4,
+  "input": {
+    "notes": 0,
+    "notesWords": 0,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 1053
+  },
+  "runId": "eb6ec757-074c-81b7-a579-4b3c16f0b8a0",
+  "sse": {
+    "status": 200,
+    "events": 34,
+    "ttfbMs": 107,
+    "firstTokenMs": 2964,
+    "terminal": "run.completed",
+    "terminalAtMs": 25866,
+    "deltas": 30
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\n\nConfirmed & Provisional Diagnoses:\n* Joint and low back pain (recorded 2026-11-02T09:40:00+05:30)\n* Bilateral sacroiliitis, grade 2 right, grade 3 left (recorded 2026-10-16)\n\nFamily History:\nNot discussed\n\nInvestigations (Latest Dept Note):\n* ESR: 46 mm/hr [H] (recorded 2026-10-30)\n* CRP: 22 mg/L [H] (recorded 2026-10-30)\n* Hemoglobin: 11.4 g/dL [L] (recorded 2026-10-30)\n* WBC Count: 7600 /uL [N] (recorded 2026-10-30)\n* Platelet Count: 4.3 lakh/uL [H] (recorded 2026-10-30)\n* SGPT (ALT): 34 U/L [N] (recorded 2026-10-30)\n* SGOT (AST): 30 U/L [N] (recorded 2026-10-30)\n* Serum Creatinine: 0.7 mg/dL [N] (recorded 2026-10-30)\n* Uric Acid: 4.6 mg/dL [N] (recorded 2026-10-30)\n* HLA-B27: Positive (recorded 2026-10-12)\n* X-ray Pelvis AP (SI joints): Bilateral sacroiliitis, grade 2 right, grade 3 left [A] (recorded 2026-10-16)\n\nDiagnostics & Trends:\n* ESR was 46 mm/hr on 2026-10-30 (recorded 2026-10-30)\n* CRP was 22 mg/L on 2026-10-30 (recorded 2026-10-30)\n* Hemoglobin was 11.4 g/dL on 2026-10-30 (recorded 2026-10-30)\n* Platelet Count was 4.3 lakh/uL on 2026-10-30 (recorded 2026-10-30)\n* HLA-B27 was Positive on 2026-10-12 (recorded 2026-10-12)\n* X-ray Pelvis AP (SI joints) showed Bilateral sacroiliitis, grade 2 right, grade 3 left (recorded 2026-10-16)\n\nPlan of Care (Latest Dept Note):\n* Joint and low back pain management.\n\nMedications Prescribed (Latest Dept Note):\nNot discussed",
+  "outputStats": {
+    "chars": 1453,
+    "words": 214,
+    "estTokens": 364
+  },
+  "score": {
+    "recall": 1,
+    "factsSupplied": 1,
+    "factsHit": 1,
+    "missed": [],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

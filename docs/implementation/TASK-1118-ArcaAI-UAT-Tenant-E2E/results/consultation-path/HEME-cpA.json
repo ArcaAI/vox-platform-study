@@ -1,0 +1,135 @@
+{
+  "tag": "cpA",
+  "dept": "HEME",
+  "visit": "new-visit",
+  "encounters": 3,
+  "steps": {
+    "open": {
+      "status": 201,
+      "ms": 2328,
+      "id": "01a198c4-8765-7d9c-9872-c1c03128bf84",
+      "departmentId": "01a1987c-96aa-7b21-906e-30c5b235bef4",
+      "visitType": "new-visit",
+      "clinicianUserId": "01a198c4-85f5-79aa-ab6f-4b2aa75d6de2",
+      "summaryTrigger": {
+        "mode": "manual",
+        "source": "code-default",
+        "resolvedAt": "2026-11-01T20:19:38.981Z"
+      }
+    },
+    "preSummaryEnqueue": {
+      "status": 201,
+      "ms": 122,
+      "job": "01a198c4-8e35-70a0-9815-115cd8dfbbd9"
+    },
+    "preSummary": {
+      "waitedMs": 25075,
+      "chars": 1807,
+      "words": 289,
+      "estTokens": 452
+    },
+    "start": {
+      "status": 200,
+      "ms": 319
+    },
+    "transcripts": [
+      {
+        "status": 201,
+        "ms": 194,
+        "words": 697
+      },
+      {
+        "status": 201,
+        "ms": 184,
+        "words": 530
+      },
+      {
+        "status": 201,
+        "ms": 154,
+        "words": 535
+      }
+    ],
+    "stop": {
+      "status": 200,
+      "ms": 319
+    },
+    "summaryEnqueue": {
+      "status": 201,
+      "ms": 28741,
+      "job": "harness-doc-d878cf15-a474-44a5-a608-d493835ad195"
+    },
+    "summary": {
+      "waitedMs": 149371,
+      "sections": 7,
+      "chars": 3972,
+      "words": 624,
+      "estTokens": 993
+    }
+  },
+  "preSummary": "Pre-Summary of Medical History\n\n- Allergies & Contraindications: No known allergies documented.\n- Confirmed & Provisional Diagnoses:\n    - Iron deficiency anaemia secondary to heavy menstrual bleeding (based on multiple reviews).\n    - New isolated thrombocytopenia, possibly immune thrombocytopenia (ITP) (from 2026-10-30 note).\n    - Microcytic hypochromic anaemia (from 2025-12-18 and 2025-11-20 notes).\n- Family History: Not significant.\n- Plan of Care (Latest Note):\n    - Continue tranexamic acid 500 mg TDS only during menses as advised by Gynaecology (from 2026-10-30 note).\n    - Avoid aspirin and all NSAIDs, paracetamol only for pain or fever (from 2026-10-30 note).\n    - Continue folic acid 5 mg once daily (from 2026-02-05 note).\n    - Review in 4 weeks with HPLC report, repeat CBC and ferritin (from 2025-12-18 note).\n- Investigations (Latest Note):\n    - CBC results from 2026-11-02 showed BP 118/76 mmHg, HR 94 bpm, RR 18 /min, Temp 36.8 °C, SpO2 98 %, Wt 62 kg, Ht 158 cm, BMI 24.8, Glucose 96 mg/dL, with mild pallor and petechiae on shins (recorded 2026-11-02).\n    - Previous CBC results showed Hb 10.6 g/dL and platelets 52 x 10^3/uL in October 2026.\n- Medications Prescribed (Latest Note):\n    - Tranexamic acid 500 mg TDS only during menses (from 2026-10-30 note).\n    - Folic acid 5 mg once daily (from 2026-02-05 note).\n- Diagnostics & Trends:\n    - Previous CBC showed a drop in platelets from 168 x 10^3/uL to 52 x 10^3/uL, with a repeat count of 55 x 10^3/uL.\n    - Hb levels have been low (e.g., 10.6 g/dL in Oct 2026; 8.4 g/dL in Nov 2025).\n    - Ferritin has been very low, with values as low as 6 ng/mL and 11 ng/mL reported.\n    - Patient reports tiredness, easy fatigability on climbing stairs, palpitations on exertion, hair fall, and gum bleeding (from previous notes).",
+  "summary": {
+    "id": "01a198c7-9fdd-7f97-9457-51cc11ac1ec7",
+    "consultationId": "01a198c4-8765-7d9c-9872-c1c03128bf84",
+    "type": "RAW_SUMMARY",
+    "content": "## Presenting Complaints\nPatient reports blue and black marks on her thighs and arms for two weeks, which are new. Earlier record (2025-12-18): She also notes that her gums started bleeding when brushing about two weeks ago. Earlier record (2026-03-12): Her heavy menstrual bleeding has worsened over the last two months, lasting seven days with lots of clots, requiring six pads per day on the first three days. Patient reports persistent tiredness, worse in the evenings, and occasional giddiness when getting up quickly.\n\n## History of Presenting Illness\nEarlier record (2026-03-12): Patient has a history of heavy menstrual bleeding for about one year, lasting 7 to 8 days with clots, using 5 to 6 pads on heavy days. She reports persistent tiredness and difficulty climbing stairs. She had one fever approximately six weeks ago, lasting three days, with body pain; Dengue test was negative. She denies rash, joint pain, mouth ulcers, hair fall, or sensitivity to sunlight. She denies weight loss, night sweats, drenching sweats, bone pain, or lumps. She reports occasional giddiness when getting up quickly but no headache or vision problems. Stools are dark only when taking the iron tablet earlier.\n\n## Family History\nEarlier record (2025-12-18): Not significant.\n\n## Treatment History\nPatient has been advised to continue tranexamic acid 500 mg TDS only during menses as previously advised by Dr. Prema. She was previously on oral iron, which she stopped after two months due to stomach burning and constipation. Earlier record (2026-02-05): In February, she received an intravenous iron injection of 1000 mg in 100 ml normal saline over 20 minutes, which she tolerated without reaction.\nEarlier record: Vitals noted during the consultation (R1): BP 118/76 mmHg · HR 94 bpm · RR 18 /min · Temp 36.8 °C · SpO2 98 % · Wt 62 kg · Ht 158 cm · BMI 24.8 · Glucose 96 mg/dL · Pain 0/10 [R1].\nEarlier record (2026-10-30): Examination revealed mild pallor of the conjunctiva.\n\n## General Examination\nThere were three ecchymoses on the right thigh, about two to four centimetres, and two on the left forearm, along with a few small red pin-point spots (petechiae) over both shins. The tongue was moist, with no glossitis noted. Open mouth examination showed a little oozing at the gum margins on the upper side, but no gum swelling or ulcers. Neck, armpits, and groin lymph nodes were non-tender and not palpable. Abdomen was soft, and there was no palpable liver or spleen. Heart sounds were normal with no murmur, and the chest was clear on both sides.\n\n## Diagnosis\nOne. Isolated thrombocytopenia, platelets fifty-two thousand, probable primary immune thrombocytopenia; differentials include secondary ITP due to H. pylori, HCV, HIV, SLE or antiphospholipid syndrome, thyroid disease, B12 deficiency; marrow failure less likely. Two. Earlier record (2026-10-30): Mild anaemia, haemoglobin ten point six, from heavy menstrual bleeding, history of iron deficiency anaemia.\n\n## Plan of Care\nInvestigations ordered include peripheral smear review by the physician, reticulocyte count, direct Coombs test, HIV one and two, HBsAg, anti-HCV, H. pylori stool antigen, ANA, lupus anticoagulant and anticardiolipin antibodies, and ultrasound abdomen for spleen size. A repeat CBC is planned in two weeks at the hospital lab. Medications include: Tablet tranexamic acid five hundred milligrams three times a day during menses only, maximum five days, as advised by Dr. Prema; Tablet methylcobalamin fifteen hundred micrograms once daily for twelve weeks due to borderline B12 levels; Tablet paracetamol six fifty milligrams only when required for pain or fever, maximum three tablets a day. Precautions include avoiding aspirin or NSAIDs, no intramuscular injections, using a soft toothbrush, avoiding contact sports, and avoiding falls; emergency warning signs were explained. Earlier record (2025-12-18): Referral to Gynaecology is planned within four weeks for the heavy periods.",
+    "createdAt": "2026-11-01T20:23:01.853Z",
+    "updatedAt": "2026-11-01T20:23:01.853Z",
+    "version": 1,
+    "noteId": "01a198c7-9fdd-7f97-9457-51cc11ac1ec7",
+    "noteVersion": 1,
+    "encounterSeq": 1,
+    "reason": "initial",
+    "sections": [
+      {
+        "sectionKey": "presenting_complaints",
+        "title": "Presenting Complaints",
+        "start": 25,
+        "end": 523
+      },
+      {
+        "sectionKey": "history_of_presenting_illness",
+        "title": "History of Presenting Illness",
+        "start": 558,
+        "end": 1205
+      },
+      {
+        "sectionKey": "family_history",
+        "title": "Family History",
+        "start": 1225,
+        "end": 1270
+      },
+      {
+        "sectionKey": "treatment_history",
+        "title": "Treatment History",
+        "start": 1293,
+        "end": 1974
+      },
+      {
+        "sectionKey": "general_examination",
+        "title": "General Examination",
+        "start": 1999,
+        "end": 2552
+      },
+      {
+        "sectionKey": "diagnosis",
+        "title": "Diagnosis",
+        "start": 2567,
+        "end": 2971
+      },
+      {
+        "sectionKey": "plan_of_care",
+        "title": "Plan of Care",
+        "start": 2989,
+        "end": 3972
+      }
+    ],
+    "keyFindings": [],
+    "keyFindingsEncounterSeq": 1
+  },
+  "summaryText": "## Presenting Complaints\nPatient reports blue and black marks on her thighs and arms for two weeks, which are new. Earlier record (2025-12-18): She also notes that her gums started bleeding when brushing about two weeks ago. Earlier record (2026-03-12): Her heavy menstrual bleeding has worsened over the last two months, lasting seven days with lots of clots, requiring six pads per day on the first three days. Patient reports persistent tiredness, worse in the evenings, and occasional giddiness when getting up quickly.\n\n## History of Presenting Illness\nEarlier record (2026-03-12): Patient has a history of heavy menstrual bleeding for about one year, lasting 7 to 8 days with clots, using 5 to 6 pads on heavy days. She reports persistent tiredness and difficulty climbing stairs. She had one fever approximately six weeks ago, lasting three days, with body pain; Dengue test was negative. She denies rash, joint pain, mouth ulcers, hair fall, or sensitivity to sunlight. She denies weight loss, night sweats, drenching sweats, bone pain, or lumps. She reports occasional giddiness when getting up quickly but no headache or vision problems. Stools are dark only when taking the iron tablet earlier.\n\n## Family History\nEarlier record (2025-12-18): Not significant.\n\n## Treatment History\nPatient has been advised to continue tranexamic acid 500 mg TDS only during menses as previously advised by Dr. Prema. She was previously on oral iron, which she stopped after two months due to stomach burning and constipation. Earlier record (2026-02-05): In February, she received an intravenous iron injection of 1000 mg in 100 ml normal saline over 20 minutes, which she tolerated without reaction.\nEarlier record: Vitals noted during the consultation (R1): BP 118/76 mmHg · HR 94 bpm · RR 18 /min · Temp 36.8 °C · SpO2 98 % · Wt 62 kg · Ht 158 cm · BMI 24.8 · Glucose 96 mg/dL · Pain 0/10 [R1].\nEarlier record (2026-10-30): Examination revealed mild pallor of the conjunctiva.\n\n## General Examination\nThere were three ecchymoses on the right thigh, about two to four centimetres, and two on the left forearm, along with a few small red pin-point spots (petechiae) over both shins. The tongue was moist, with no glossitis noted. Open mouth examination showed a little oozing at the gum margins on the upper side, but no gum swelling or ulcers. Neck, armpits, and groin lymph nodes were non-tender and not palpable. Abdomen was soft, and there was no palpable liver or spleen. Heart sounds were normal with no murmur, and the chest was clear on both sides.\n\n## Diagnosis\nOne. Isolated thrombocytopenia, platelets fifty-two thousand, probable primary immune thrombocytopenia; differentials include secondary ITP due to H. pylori, HCV, HIV, SLE or antiphospholipid syndrome, thyroid disease, B12 deficiency; marrow failure less likely. Two. Earlier record (2026-10-30): Mild anaemia, haemoglobin ten point six, from heavy menstrual bleeding, history of iron deficiency anaemia.\n\n## Plan of Care\nInvestigations ordered include peripheral smear review by the physician, reticulocyte count, direct Coombs test, HIV one and two, HBsAg, anti-HCV, H. pylori stool antigen, ANA, lupus anticoagulant and anticardiolipin antibodies, and ultrasound abdomen for spleen size. A repeat CBC is planned in two weeks at the hospital lab. Medications include: Tablet tranexamic acid five hundred milligrams three times a day during menses only, maximum five days, as advised by Dr. Prema; Tablet methylcobalamin fifteen hundred micrograms once daily for twelve weeks due to borderline B12 levels; Tablet paracetamol six fifty milligrams only when required for pain or fever, maximum three tablets a day. Precautions include avoiding aspirin or NSAIDs, no intramuscular injections, using a soft toothbrush, avoiding contact sports, and avoiding falls; emergency warning signs were explained. Earlier record (2025-12-18): Referral to Gynaecology is planned within four weeks for the heavy periods.",
+  "totalMs": 206809,
+  "input": {
+    "transcriptWords": 1774,
+    "notes": 8
+  }
+}

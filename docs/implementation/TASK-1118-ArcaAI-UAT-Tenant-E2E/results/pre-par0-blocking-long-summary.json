@@ -1,0 +1,23 @@
+{
+  "tag": "par0-blocking-long",
+  "mode": "pre",
+  "concurrency": 1,
+  "wallMs": 21084,
+  "cases": [
+    {
+      "tag": "par0-blocking-long",
+      "case": "PS-4",
+      "dept": "NEPH",
+      "status": 200,
+      "sec": 21.1,
+      "inWords": 1805,
+      "outWords": 339,
+      "recall": 0.091,
+      "traps": 0,
+      "unsupNums": 0,
+      "headings": "7/7",
+      "tokensIn": 8083,
+      "tokensOut": 1170
+    }
+  ]
+}

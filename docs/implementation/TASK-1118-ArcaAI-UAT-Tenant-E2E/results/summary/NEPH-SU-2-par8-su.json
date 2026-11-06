@@ -1,0 +1,57 @@
+{
+  "tag": "par8-su",
+  "case": "SU-2",
+  "dept": "NEPH",
+  "label": "new visit, 2 encounters (E1+E2)",
+  "agent": "uat-neph-summary-new-visit",
+  "status": 200,
+  "ms": 48283,
+  "concurrency": 8,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 1094,
+    "preSummaryWords": 466,
+    "messageStats": {
+      "chars": 6690,
+      "words": 1107,
+      "estTokens": 1673
+    },
+    "variableChars": 4825
+  },
+  "runId": "c7d053f6-01b8-8c34-9084-4db301d7673b",
+  "sse": {
+    "status": 200,
+    "events": 73,
+    "ttfbMs": 398,
+    "firstTokenMs": 2351,
+    "terminal": "run.completed",
+    "terminalAtMs": 46427,
+    "deltas": 69
+  },
+  "output": "**Diagnosis**\n- Diabetic kidney disease (recorded 2026-10-30)\n- CKD G4 A3, progressive decline (recorded 2026-10-30)\n- Hypertensive nephrosclerosis with diabetic component (recorded 2026-10-30)\n\n**History**\n- The patient presented with fatigue and bilateral pedal edema for approximately three months, worsening over the last month, progressing from ankle swelling to knee swelling. Morning swelling was reduced by evening; chappals did not fit in the evening.\n- He reported mild breathlessness when climbing one floor of stairs but no chest pain or palpitations.\n- Appetite had been poor for around six weeks, with a loss of two kilograms noted, though this was masked by swelling. Mild morning nausea and bland taste were present.\n- Hypertension has been present since 2010 (16 years). Diabetes has been present since 2012 (14 years).\n- He stopped Telmisartan in June due to high potassium levels. Metformin was stopped in March.\n- He reported smoking ten cigarettes a day for about ten years, stopping in 2015. Alcohol use was not noted for two years.\n- Diet included some pickle; he cooked with less salt but consumed it occasionally. Fluid intake was approximately two to two and a half litres per day.\n\n**Examination**\n- **Vitals:** BP recorded as 152/90 mmHg, HR 78 bpm, RR 18/min, Temp 36.8 °C, SpO2 96%.\n- **Physical Exam:** Bilateral pedal edema noted, which included fluid weight. Mild pallor was observed on examination. No puffiness of the face was noted. Neck jugular vein pulse (JVP) was not raised. Chest examination revealed no crepitations or murmurs. Abdomen was soft with no tenderness, and no hepatosplenomegaly or renal bruit was detected. Legs exhibited grade two pitting edema up to the knees bilaterally. No asterixis was present when stretching hands.\n\n**Investigations**\n- **Laboratory Results (from 2026-10-28):**\n    - Serum creatinine: 3.4 mg/dL (Reference range 0.7-1.3) [High]\n    - eGFR (CKD-EPI 2021): 20 mL/min/1.73m² [Low]\n    - Blood urea: 98 mg/dL [High]\n    - Serum sodium: 138 mmol/L (Reference range 135-145)\n    - Serum potassium: 5.4 mmol/L [High]\n    - Serum bicarbonate: 18 mmol/L [Low]\n    - Haemoglobin: 9.8 g/dL [Low]\n    - Ferritin: 180 ng/mL (Reference range 30-400)\n    - Transferrin saturation: 17 % [Low]\n    - Serum calcium: 8.4 mg/dL [Low]\n    - Serum phosphate: 5.6 mg/dL [High]\n    - Intact PTH: 212 pg/mL [High]\n    - 25-OH vitamin D: 18 ng/mL [Low]\n    - Serum albumin: 3.4 g/dL [Low]\n    - HbA1c: 7.6 % [High]\n    - Urine protein/creatinine ratio: 3.8 g/g [High]\n    - Urine routine showed Protein 3+, glucose trace, RBC 2-3/hpf, no casts.\n- **Imaging (USG KUB from 2026-10-26):** Right kidney measured 9.1 cm; left kidney measured 8.8 cm. Both kidneys were echogenic with poor corticomedullary differentiation; no hydronephrosis or calculi were seen.\n\n**Medicine**\n- Amlodipine: 10 mg oral once daily.\n- Furosemide: 40 mg oral twice daily (morning and 2 pm).\n- Linagliptin: 5 mg oral once daily.\n- Sodium bicarbonate: 500 mg oral three times daily.\n- Atorvastatin: 20 mg oral at night.\n\n**Remarks**\n- The patient has developed chronic kidney disease, stage G4 A3 due to diabetic kidney disease, with progressive decline. He also has hypertensive nephrosclerosis with a diabetic component.\n- Findings included anemia of kidney disease, bone and mineral problems (mild high potassium, mild acidosis), and low functional iron stores. Heavy proteinuria was noted on urinalysis.\n- The ultrasound showed long-standing chronic damage to both kidneys without hydronephrosis or stones. A kidney biopsy was deemed unnecessary due to retinopathy, long diabetes, and heavy proteinuria.\n\n**Vaccination**\n- No specific vaccination status for Hep B/Influenza/Pneumococcal was discussed in the provided context.\n\n**Plan of Care**\n- The plan included referral to Dr. Varghese for Renal Replacement Therapy (RRT) planning.\n- Continue current medications as prescribed.\n- Review scheduled after a specified period.",
+  "outputStats": {
+    "chars": 3956,
+    "words": 604,
+    "estTokens": 989
+  },
+  "score": {
+    "recall": 0.571,
+    "factsSupplied": 7,
+    "factsHit": 4,
+    "missed": [
+      "Fatigue, evening pedal oedema progressing over about 3 months (worse in the last month), poor appetite for 6 weeks, mild morning nausea, nocturia 2-3 times, frothy urine",
+      "No oral NSAID or herbal medicine use; occasional Volini spray; ex-smoker stopped 2015; no alcohol for 2 years",
+      "Examination: BP 152/90, pulse 78, SpO2 96%, weight 72 kg, mild pallor, bilateral pitting oedema grade 2 up to knees, chest clear, no murmur/rub, abdomen soft, no asterixis, JVP not raised"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "16",
+      "14"
+    ],
+    "unsupportedNumberCount": 2,
+    "headingsExpected": 8,
+    "headingsFound": 8,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

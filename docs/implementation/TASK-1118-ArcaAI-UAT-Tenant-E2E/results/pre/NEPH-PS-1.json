@@ -1,0 +1,49 @@
+{
+  "tag": "matrix",
+  "case": "PS-1",
+  "dept": "NEPH",
+  "label": "1 note (latest)",
+  "agent": "uat-neph-pre-summary",
+  "status": 200,
+  "ms": 67940,
+  "concurrency": 4,
+  "input": {
+    "notes": 1,
+    "notesWords": 24,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 1816
+  },
+  "runId": "f24e4684-0c7d-81dc-a835-924a1b8dd0cb",
+  "sse": {
+    "status": 200,
+    "events": 44,
+    "ttfbMs": 119,
+    "firstTokenMs": 7245,
+    "terminal": "run.completed",
+    "terminalAtMs": 67546,
+    "deltas": 40
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\n\nConfirmed & Provisional Diagnoses:\n* Chronic Kidney Disease (recorded 2026-10-30)\n\nFamily History:\nNot discussed\n\nInvestigations (Latest Dept Note):\n* Serum creatinine of 3.4 mg/dL on 2026-10-28 (recorded 2026-10-28)\n* eGFR of 20 mL/min/1.73m2 (ref >90) on 2026-10-28 (recorded 2026-10-28)\n* Blood urea of 98 mg/dL (ref 15-40) on 2026-10-28 (recorded 2026-10-28)\n* Serum sodium of 138 mmol/L (ref 135-145) on 2026-10-28 (recorded 2026-10-28)\n* Serum potassium of 5.4 mmol/L (ref 3.5-5.1) on 2026-10-28 (recorded 2026-10-28)\n* Serum bicarbonate of 18 mmol/L (ref 22-29) on 2026-10-28 (recorded 2026-10-28)\n* Haemoglobin of 9.8 g/dL (ref 13.0-17.0) on 2026-10-28 (recorded 2026-10-28)\n* Ferritin of 180 ng/mL (ref 30-400) on 2026-10-28 (recorded 2026-10-28)\n* Transferrin saturation of 17 % (ref 20-50) on 2026-10-28 (recorded 2026-10-28)\n* Serum calcium of 8.4 mg/dL (ref 8.6-10.2) on 2026-10-28 (recorded 2026-10-28)\n* Serum phosphate of 5.6 mg/dL (ref 2.5-4.5) on 2026-10-28 (recorded 2026-10-28)\n* Intact PTH of 212 pg/mL (ref 15-65) on 2026-10-28 (recorded 2026-10-28)\n* 25-OH vitamin D of 18 ng/mL (ref 30-100) on 2026-10-28 (recorded 2026-10-28)\n* Serum albumin of 3.4 g/dL (ref 3.5-5.0) on 2026-10-28 (recorded 2026-10-28)\n* HbA1c of 7.6 % (ref <5.7) on 2026-10-28 (recorded 2026-10-28)\n* Urine protein/creatinine ratio of 3.8 g/g (ref <0.15) on 2026-10-28 (recorded 2026-10-28)\n* Urine routine: Protein 3+, glucose trace, RBC 2-3/hpf, no casts on 2026-10-28 (recorded 2026-10-28)\n* USG KUB of Right kidney 9.1 cm, left 8.8 cm, echogenic, poor corticomedullary differentiation, no hydronephrosis or calculi on 2026-10-26 (recorded 2026-10-26)\n\nDiagnostics & Trends:\n* Bilateral pedal oedema with weight including fluid on 2026-11-02T09:10:00+05:30 (recorded 2026-11-02T09:10:00+05:30)\n* Weight trend: 72 kg on 2026-11-02, 72 kg on 2026-10-30 (recorded 2026-10-30), and 72 kg on 2026-10-28 (recorded 2026-10-28)\n\nPlan of Care (Latest Dept Note):\n* Follow-up CKD. BP 142/88, wt 72 kg, edema ++. (recorded 2026-10-30)\n* Continue same medicines. (recorded 2026-10-30)\n* Refer Dr. Varghese for RRT planning. (recorded 2026-10-30)\n\nMedications Prescribed (Latest Dept Note):\n* Continue same medicines. (recorded 2026-10-30)",
+  "outputStats": {
+    "chars": 2285,
+    "words": 330,
+    "estTokens": 572
+  },
+  "score": {
+    "recall": null,
+    "factsSupplied": 0,
+    "factsHit": 0,
+    "missed": [],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

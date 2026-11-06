@@ -1,0 +1,233 @@
+[
+  {
+    "key": "pre:gen",
+    "id": "01a19883-60ea-7236-bfcd-bd99eacc7a9e",
+    "create": "exists",
+    "approve": "409 \"Prompt screening refused the template — approval blocked.\"",
+    "chars": 14401
+  },
+  {
+    "key": "sum:gen:new_visit",
+    "id": "01a19883-623d-7a03-870a-a22711152ed2",
+    "create": "exists",
+    "approve": "APPROVED",
+    "chars": 3934
+  },
+  {
+    "key": "sum:gen:revisit",
+    "id": "01a19883-6326-7873-ba2b-15305c5a35cf",
+    "create": "exists",
+    "approve": "APPROVED",
+    "chars": 3754
+  },
+  {
+    "key": "pre:surg",
+    "id": "01a19883-642a-7331-91aa-eeb24dbf594b",
+    "create": "exists",
+    "approve": "409 \"Prompt screening refused the template — approval blocked.\"",
+    "chars": 14509
+  },
+  {
+    "key": "sum:surg:new_visit",
+    "id": "01a19883-6534-7c01-b3bd-431cce660ebd",
+    "create": "exists",
+    "approve": "APPROVED",
+    "chars": 4040
+  },
+  {
+    "key": "sum:surg:revisit",
+    "id": "01a19883-662e-79c9-9e95-8c398d4e1d82",
+    "create": "exists",
+    "approve": "APPROVED",
+    "chars": 3828
+  },
+  {
+    "key": "pre:rheum",
+    "id": "01a19883-671f-7b91-a9ba-8349080e1296",
+    "create": "exists",
+    "approve": "409 \"Prompt screening refused the template — approval blocked.\"",
+    "chars": 14522
+  },
+  {
+    "key": "sum:rheum:new_visit",
+    "id": "01a19883-6810-7154-8492-462692a34f9f",
+    "create": "exists",
+    "approve": "APPROVED",
+    "chars": 4376
+  },
+  {
+    "key": "sum:rheum:revisit",
+    "id": "01a19883-6902-7193-9406-b28738dadb8b",
+    "create": "exists",
+    "approve": "APPROVED",
+    "chars": 3702
+  },
+  {
+    "key": "pre:neur",
+    "id": "01a19883-6a06-7644-b8fc-dc08bb5b98b7",
+    "create": "exists",
+    "approve": "409 \"Prompt screening refused the template — approval blocked.\"",
+    "chars": 14485
+  },
+  {
+    "key": "sum:neur:new_visit",
+    "id": "01a19883-6b01-7d33-8ab5-9445ee7294d1",
+    "create": "exists",
+    "approve": "APPROVED",
+    "chars": 3939
+  },
+  {
+    "key": "sum:neur:revisit",
+    "id": "01a19883-6c24-7e6e-b05a-22f467aaaf2b",
+    "create": "exists",
+    "approve": "APPROVED",
+    "chars": 4072
+  },
+  {
+    "key": "pre:orth",
+    "id": "01a19883-6d49-7480-9ec0-98d5ba859bcb",
+    "create": "exists",
+    "approve": "409 \"Prompt screening refused the template — approval blocked.\"",
+    "chars": 14439
+  },
+  {
+    "key": "sum:orth:new_visit",
+    "id": "01a19883-6e4c-7d31-8420-8802fa006d8d",
+    "create": "exists",
+    "approve": "APPROVED",
+    "chars": 3767
+  },
+  {
+    "key": "sum:orth:revisit",
+    "id": "01a19883-6fa6-7cdd-9ea5-906a1c12c617",
+    "create": "exists",
+    "approve": "APPROVED",
+    "chars": 3486
+  },
+  {
+    "key": "pre:heme",
+    "id": "01a19883-709c-7d21-a5f2-5678c405bebb",
+    "create": "exists",
+    "approve": "409 \"Prompt screening refused the template — approval blocked.\"",
+    "chars": 14566
+  },
+  {
+    "key": "sum:heme:new_visit",
+    "id": "01a19883-71a8-7c87-b154-d4b73e9d8c45",
+    "create": "exists",
+    "approve": "APPROVED",
+    "chars": 4731
+  },
+  {
+    "key": "sum:heme:revisit",
+    "id": "01a19883-7297-7e03-bbf3-8d6fd7fe4a1c",
+    "create": "exists",
+    "approve": "APPROVED",
+    "chars": 4907
+  },
+  {
+    "key": "pre:bren",
+    "id": "01a19883-7385-71fc-ac51-482b27ec2ca4",
+    "create": "exists",
+    "approve": "409 \"Prompt screening refused the template — approval blocked.\"",
+    "chars": 14686
+  },
+  {
+    "key": "sum:bren:new_visit",
+    "id": "01a19883-7479-7276-b4b7-d6631053d960",
+    "create": "exists",
+    "approve": "APPROVED",
+    "chars": 5463
+  },
+  {
+    "key": "sum:bren:revisit",
+    "id": "01a19883-756a-721f-bd21-43368e5bd952",
+    "create": "exists",
+    "approve": "APPROVED",
+    "chars": 3972
+  },
+  {
+    "key": "pre:derm",
+    "id": "01a19883-766b-77cb-aedd-44cf40a42394",
+    "create": "exists",
+    "approve": "409 \"Prompt screening refused the template — approval blocked.\"",
+    "chars": 14461
+  },
+  {
+    "key": "sum:derm:new_visit",
+    "id": "01a19883-7758-7e71-a4da-4bdff242230e",
+    "create": "exists",
+    "approve": "APPROVED",
+    "chars": 2745
+  },
+  {
+    "key": "sum:derm:revisit",
+    "id": "01a19883-7834-75bb-bf5d-a69163fdae20",
+    "create": "exists",
+    "approve": "APPROVED",
+    "chars": 2221
+  },
+  {
+    "key": "pre:diet",
+    "id": "01a19883-7927-7838-a3f6-e6bf660430fe",
+    "create": "exists",
+    "approve": "409 \"Prompt screening refused the template — approval blocked.\"",
+    "chars": 14523
+  },
+  {
+    "key": "sum:diet:new_visit",
+    "id": "01a19883-7a08-70ef-834c-cf022827d3ee",
+    "create": "exists",
+    "approve": "APPROVED",
+    "chars": 2794
+  },
+  {
+    "key": "sum:diet:revisit",
+    "id": "01a19883-7af6-7fab-977a-e512f588db73",
+    "create": "exists",
+    "approve": "APPROVED",
+    "chars": 2427
+  },
+  {
+    "key": "pre:neph",
+    "id": "01a19883-7bfb-793c-ad8f-234a34f7342a",
+    "create": "exists",
+    "approve": "409 \"Prompt screening refused the template — approval blocked.\"",
+    "chars": 14565
+  },
+  {
+    "key": "sum:neph:new_visit",
+    "id": "01a19883-7cf1-7be4-82d5-afc6e650fa23",
+    "create": "exists",
+    "approve": "APPROVED",
+    "chars": 2628
+  },
+  {
+    "key": "sum:neph:revisit",
+    "id": "01a19883-7ddc-7a85-8b0b-ffc301f016fa",
+    "create": "exists",
+    "approve": "APPROVED",
+    "chars": 2502
+  },
+  {
+    "key": "pre:sonc",
+    "id": "01a19883-7ed3-7230-84d0-10a3bf827517",
+    "create": "exists",
+    "approve": "409 \"Prompt screening refused the template — approval blocked.\"",
+    "chars": 14533
+  },
+  {
+    "key": "sum:sonc:new_visit",
+    "id": "01a19883-7fba-72c4-965d-6b987b9df352",
+    "create": "exists",
+    "approve": "APPROVED",
+    "chars": 2298
+  },
+  {
+    "key": "sum:sonc:revisit",
+    "id": "01a19883-80be-73f1-b92b-67ad538d9d75",
+    "create": "exists",
+    "approve": "APPROVED",
+    "chars": 2137
+  }
+]

@@ -1,0 +1,121 @@
+{
+  "runTag": "alaas-ORTH-1793582749835",
+  "dept": "ORTH",
+  "wsUrl": "ws://localhost:4100/ws/consultation",
+  "regNo": "UAT82749835",
+  "scenarios": {
+    "S1": {
+      "reason": "note.final",
+      "marks": {
+        "openSent": 16,
+        "launchState": "new_visit",
+        "stateReceived": 948,
+        "startSent": 949,
+        "presummary:running": 1755,
+        "firstTranscript": 1991,
+        "presummary:ready": 22851,
+        "stopSent": 272752,
+        "transcriptFinal": 273192,
+        "noteFinal": 382375
+      },
+      "audioSeconds": 271.8,
+      "transcript": {
+        "chars": 7551,
+        "words": 1522,
+        "estTokens": 1888,
+        "fidelity": 0.854
+      },
+      "caseNote": {
+        "chars": 3571,
+        "words": 554,
+        "estTokens": 893,
+        "n": 15,
+        "hit": 5,
+        "recall": 0.33
+      },
+      "frameTypes": [
+        "status",
+        "consultation.state",
+        "presummary",
+        "transcript.segment",
+        "summary.snapshot",
+        "entities",
+        "section.patch",
+        "keepalive",
+        "transcript.final",
+        "note.requested",
+        "note.progress",
+        "notification",
+        "note.final"
+      ],
+      "presummary": {
+        "chars": 1883,
+        "words": 292,
+        "estTokens": 471
+      }
+    },
+    "S2": {
+      "E1": {
+        "reason": "note.final",
+        "marks": {
+          "openSent": 11,
+          "launchState": "revisit",
+          "stateReceived": 808,
+          "startSent": 808,
+          "presummary:running": 1255,
+          "firstTranscript": 1897,
+          "presummary:ready": 19065,
+          "stopSent": 132910,
+          "transcriptFinal": 133536,
+          "noteFinal": 210114
+        },
+        "audioSeconds": 132.1,
+        "transcript": {
+          "chars": 3177,
+          "words": 625,
+          "estTokens": 795,
+          "fidelity": 0.736
+        },
+        "note": {
+          "chars": 1783,
+          "words": 304,
+          "estTokens": 446
+        }
+      },
+      "E2": {
+        "reason": "note.final",
+        "marks": {
+          "openSent": 14,
+          "launchState": "revisit",
+          "stateReceived": 780,
+          "startSent": 780,
+          "recapReceived": 912,
+          "presummary:running": 1567,
+          "firstTranscript": 2370,
+          "presummary:ready": 26224,
+          "stopSent": 155682,
+          "transcriptFinal": 156176,
+          "noteFinal": 367586
+        },
+        "audioSeconds": 154.9,
+        "launchState": "revisit",
+        "recapReceived": true,
+        "transcript": {
+          "chars": 4599,
+          "words": 784,
+          "estTokens": 1150,
+          "fidelity": 0.823
+        },
+        "caseNote": {
+          "chars": 2790,
+          "words": 477,
+          "estTokens": 698,
+          "n": 12,
+          "hit": 7,
+          "recall": 0.58
+        }
+      }
+    }
+  },
+  "regNoS2": "UAT83133720"
+}

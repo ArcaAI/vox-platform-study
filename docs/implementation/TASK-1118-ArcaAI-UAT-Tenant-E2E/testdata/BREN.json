@@ -1,0 +1,296 @@
+{
+  "department_code": "BREN",
+  "department_name": "Breast & Endocrine",
+  "synthetic": true,
+  "patient": {
+    "patient_name": "Remya Chandran",
+    "age": 46,
+    "dob": "1979-11-30",
+    "gender": "female"
+  },
+  "vitals": {
+    "bloodPressure": "124/78",
+    "heartRate": 76,
+    "respiratoryRate": 16,
+    "temperature": 36.7,
+    "oxygenSaturation": 99,
+    "weightKg": 68,
+    "heightCm": 156,
+    "bmi": 27.9,
+    "bloodGlucose": 104,
+    "painScore": 0,
+    "recordedAt": "2026-11-02T10:05:00+05:30",
+    "notes": "Euthyroid clinically"
+  },
+  "investigations": {
+    "results": [
+      {
+        "name": "TSH",
+        "value": "3.8",
+        "unit": "mIU/L",
+        "refRange": "0.4-4.5",
+        "collectedAt": "2026-10-28",
+        "flag": ""
+      },
+      {
+        "name": "Free T4",
+        "value": "1.1",
+        "unit": "ng/dL",
+        "refRange": "0.8-1.8",
+        "collectedAt": "2026-10-28",
+        "flag": ""
+      },
+      {
+        "name": "Anti-TPO antibody",
+        "value": "412",
+        "unit": "IU/mL",
+        "refRange": "<35",
+        "collectedAt": "2026-10-28",
+        "flag": "H"
+      },
+      {
+        "name": "Serum calcium",
+        "value": "9.3",
+        "unit": "mg/dL",
+        "refRange": "8.6-10.2",
+        "collectedAt": "2026-10-28",
+        "flag": ""
+      },
+      {
+        "name": "25-OH Vitamin D",
+        "value": "21",
+        "unit": "ng/mL",
+        "refRange": "30-100",
+        "collectedAt": "2026-10-28",
+        "flag": "L"
+      },
+      {
+        "name": "Haemoglobin",
+        "value": "12.8",
+        "unit": "g/dL",
+        "refRange": "12.0-15.0",
+        "collectedAt": "2026-10-28",
+        "flag": ""
+      },
+      {
+        "name": "USG neck - right lobe nodule",
+        "value": "2.4 x 1.9 x 1.7 cm solid hypoechoic, no microcalcification, TI-RADS 4; no suspicious nodes",
+        "unit": "",
+        "refRange": "",
+        "collectedAt": "2026-10-20",
+        "flag": "H"
+      },
+      {
+        "name": "USG breast - left 2 o'clock mass",
+        "value": "1.1 x 0.8 cm, BI-RADS 2, stable",
+        "unit": "",
+        "refRange": "",
+        "collectedAt": "2026-07-14",
+        "flag": ""
+      }
+    ]
+  },
+  "previous_case_notes": [
+    {
+      "id": "BREN-N01",
+      "date": "2026-10-30",
+      "department": "Medicine",
+      "doctor": "Dr. Cherian Paul",
+      "title": "Neck swelling - referral",
+      "text": "Known case of Hashimoto's thyroiditis on tab levothyroxine 75 mcg once daily. Came with a painless swelling on the right side of the neck, noticed about 3 months ago and slowly increasing. No difficulty in swallowing or breathing, no change in voice, no pain in the neck, no palpitations. USG neck 20/10/2026: right lobe solid hypoechoic nodule 2.4 x 1.9 x 1.7 cm, well defined margins, no microcalcification, TI-RADS 4; left lobe normal in size with heterogeneous echotexture; no suspicious cervical lymph nodes. Labs 28/10/2026: TSH 3.8 mIU/L, free T4 1.1 ng/dL, anti-TPO 412 IU/mL, serum calcium 9.3 mg/dL, 25-OH vitamin D 21 ng/mL (low), haemoglobin 12.8 g/dL. Examination: right thyroid nodule palpable, firm, moves with swallowing, no cervical nodes. Impression: solitary thyroid nodule right lobe in a background of Hashimoto's thyroiditis. Continue levothyroxine 75 mcg on empty stomach. Referred to Breast and Endocrine Surgery for FNAC and opinion. Also has left breast fibroadenoma on follow-up with the same department."
+    },
+    {
+      "id": "BREN-N02",
+      "date": "2026-09-24",
+      "department": "Breast & Endocrine",
+      "doctor": "Dr. Jacob Thomas",
+      "title": "Review - breast pain",
+      "text": "Complains of dull pain and heaviness in both breasts for 2 weeks before periods, relieved after menses. No nipple discharge, no new lump, no skin change. Examination: both breasts soft and nodular, no discrete new mass. Left breast 2 o'clock fibroadenoma about 1 cm, mobile, unchanged. Axillae free. Impression: cyclical mastalgia with known left breast fibroadenoma. Reassured about the benign nature of the pain. Supportive well-fitting bra advised, tab paracetamol 650 mg SOS, reduce caffeine intake. Hormonal treatment not required. During the visit she mentioned a new swelling on the right side of the neck; she was advised to consult Medicine for neck ultrasound and thyroid profile and to return with the reports. Next routine breast review with ultrasound in 6 months."
+    },
+    {
+      "id": "BREN-N03",
+      "date": "2026-08-06",
+      "department": "Endocrinology",
+      "doctor": "Dr. Hari Narayanan",
+      "title": "Thyroid review - dose increased",
+      "text": "Hashimoto's thyroiditis, on tab levothyroxine 50 mcg once daily since December 2025. Reports mild fatigue, weight gain of 2 kg and constipation. TSH 5.9 mIU/L, free T4 0.9 ng/dL. Anti-TPO strongly positive. Taking the tablet on empty stomach 30 minutes before breakfast; calcium and iron supplements not being taken. Examination: pulse 72, no tremor, thyroid gland firm and mildly enlarged, no discrete nodule palpable at this visit. Plan: increase levothyroxine from 50 mcg to 75 mcg once daily on empty stomach. Repeat TSH after 6 to 8 weeks. Counselled to take the tablet at the same time daily and to separate it from tea, milk, calcium and iron by at least 4 hours. Review in 3 months with TSH and free T4."
+    },
+    {
+      "id": "BREN-N04",
+      "date": "2026-07-16",
+      "department": "Breast & Endocrine",
+      "doctor": "Dr. Jacob Thomas",
+      "title": "Review - left breast fibroadenoma",
+      "text": "Review of left breast fibroadenoma, 3 months after core biopsy. No increase in size, no pain over the lump, no nipple discharge, no axillary lump. Breast ultrasound 14/07/2026: left breast 2 o'clock oval well-circumscribed hypoechoic mass 1.1 x 0.8 cm, parallel orientation, BI-RADS 2, unchanged from March. Right breast normal. Examination: lump 1 cm, firm, smooth, mobile, no skin tethering, axillary nodes not palpable. Plan: conservative management, no excision needed since benign on histology and imaging is stable. Repeat ultrasound in 6 months. Self-examination technique demonstrated again. Patient advised to report any increase in size, hardness or nipple discharge. Review in 6 months, sooner if any change. She was also told that periodic mammography remains advisable once a year because of her age and the family history of breast cancer in a maternal aunt."
+    },
+    {
+      "id": "BREN-N05",
+      "date": "2026-05-14",
+      "department": "Breast & Endocrine",
+      "doctor": "Dr. Jacob Thomas",
+      "title": "Biopsy result - diagnosis revised",
+      "text": "Histopathology of USG-guided core needle biopsy from the left breast lump dated 02/04/2026 reviewed: benign fibroadenoma, intracanalicular pattern, no atypia, no phyllodes features, no malignancy. The earlier referral label of fibrocystic breast change is therefore revised; diagnosis corrected to fibroadenoma left breast, 1.1 cm, ICD-10 D24. The biopsy site has healed well, no haematoma. Receptor studies not applicable. Discussed that excision is optional and not needed since the lesion is small and benign; patient prefers observation. Plan: clinical examination and ultrasound after 3 months. Counselled about warning signs of rapid growth, skin change or nipple discharge. Reassured. Copy of the histopathology report given to the patient to keep with her records, and a note sent to the referring Gynecology department to update them about the revised diagnosis. No medicines were prescribed. The patient was relieved to hear that the lump is benign and thanked the team."
+    },
+    {
+      "id": "BREN-N06",
+      "date": "2026-04-02",
+      "department": "Breast & Endocrine",
+      "doctor": "Dr. Jacob Thomas",
+      "title": "Core biopsy procedure",
+      "text": "USG-guided core needle biopsy of left breast lump done, three cores taken, sent for histopathology. Uneventful. Pressure dressing applied."
+    },
+    {
+      "id": "BREN-N07",
+      "date": "2026-03-03",
+      "department": "Breast & Endocrine",
+      "doctor": "Dr. Jacob Thomas",
+      "title": "New consultation - left breast lump",
+      "text": "46-year-old woman, homemaker, referred from Gynecology with a diagnosis of fibrocystic breast change, came with a lump in the left breast first noticed about 9 months ago while bathing, for which Gynecology had advised review and ultrasound in June 2025, which she postponed. The lump is painless, has not changed in size, and there is no nipple discharge, no nipple retraction, no skin change, no lump in the armpit. No fever, no weight loss, no bone pain or cough. Menstrual history: menarche at 13 years, regular 28 to 30 day cycles, last menstrual period 2 weeks ago, no dysmenorrhoea, no oral contraceptive use, premenopausal. Obstetric history G2P2L2A0, both normal deliveries, last childbirth at age 30, breastfed each child for 12 months. Past history: Hashimoto's thyroiditis diagnosed December 2025 on levothyroxine 50 mcg; no diabetes, hypertension or previous surgery. No prior chest radiation. Family history: a maternal aunt had breast cancer at the age of 55 years; mother has a goitre; no known BRCA testing in the family. Non-smoker, no alcohol, vegetarian diet, walks 20 minutes most days. General examination: weight 69 kg, height 156 cm, BMI 28.4, BP 122/78, pulse 76 per minute. Neck: thyroid gland not enlarged, no nodule palpable, no cervical lymph nodes. Breast: right breast normal. Left breast: a 1.1 x 1.0 cm firm, smooth, mobile lump at 2 o'clock position, 4 cm from the nipple, no skin tethering, no peau d'orange, nipple normal, no discharge; no axillary or supraclavicular lymph nodes. Investigations: breast ultrasound 25/02/2026 shows a 1.1 x 0.8 cm oval, circumscribed, hypoechoic mass at 2 o'clock left breast, BI-RADS 3. Mammography (bilateral) shows heterogeneously dense breasts with a corresponding well-defined oval mass, no calcification, no architectural distortion; BI-RADS 3. Impression: left breast fibroadenoma, probable; fibrocystic change, less likely. Plan: triple assessment requires tissue diagnosis, so USG-guided core needle biopsy was planned and consent obtained for the procedure; coagulation profile and platelet count to be checked before the procedure. Explained that the family history of breast cancer in a second-degree relative does not by itself call for genetic testing but increases the need for regular surveillance. Advised monthly breast self-examination a week after periods and annual mammogram from age 40. Tab paracetamol 650 mg SOS for discomfort after biopsy. Review with biopsy report. Patient and husband counselled and agreed to the plan. The relevance of dense breast tissue on mammography was explained, and she was told that ultrasound is the more useful modality for follow-up in her case. Contact numbers of the breast clinic were given so that she can report any change in the lump early. A written information leaflet on the core biopsy procedure, including aftercare of the puncture site, avoidance of strenuous arm activity for 24 hours and how to recognise a haematoma or infection, was handed over. Blood tests for coagulation profile and platelet count were advised on the day of the procedure. The patient asked about the possibility of cancer and was told that the appearance on imaging is reassuring but that tissue diagnosis is the only definite way of confirming that the lump is benign."
+    },
+    {
+      "id": "BREN-N08",
+      "date": "2025-12-02",
+      "department": "Endocrinology",
+      "doctor": "Dr. Hari Narayanan",
+      "title": "New diagnosis - Hashimoto's thyroiditis",
+      "text": "Fatigue, weight gain of 3 kg over 6 months, hair fall and constipation. No neck swelling noticed, no compressive symptoms, no palpitations. TSH 9.8 mIU/L, free T4 0.7 ng/dL, anti-TPO 520 IU/mL. USG neck: diffusely heterogeneous thyroid echotexture, no discrete nodule. Impression: primary hypothyroidism due to Hashimoto's thyroiditis. Plan: start tab levothyroxine 50 mcg once daily on empty stomach, 30 minutes before breakfast. Counselled to avoid taking it with tea, milk, calcium or iron. Repeat TSH after 8 weeks. Lifelong therapy likely and the need for regular monitoring was explained. Review in 3 months with TSH. Patient was also told to inform the doctor if she plans pregnancy, starts any calcium or iron supplements, or notices palpitations, tremors or marked weight loss, since the dose may need adjustment."
+    },
+    {
+      "id": "BREN-N09",
+      "date": "2025-06-17",
+      "department": "Gynecology",
+      "doctor": "Dr. Prema Nair",
+      "title": "Breast lump - fibrocystic change",
+      "text": "Patient noticed a lump in the left breast. Cycles regular, no abnormal bleeding. On examination a small mobile nodule in the upper outer quadrant of the left breast, no nipple discharge. Impression: fibrocystic breast change. Reassured, advised a supportive bra and review after the next period. Ultrasound breast advised if the lump persists. Paracetamol for pain if required. Counselled to avoid caffeine. Pap smear last done 2024 normal. Follow-up in 3 months or earlier if the lump increases in size. Patient and her husband were counselled that most breast lumps at her age are benign but that imaging is still necessary to be certain. Advised to avoid self-medication and to bring all breast imaging to the next visit. Weight 68 kg and BP 120/76 recorded at the time of this visit."
+    },
+    {
+      "id": "BREN-N10",
+      "date": "2025-01-22",
+      "department": "Medicine",
+      "doctor": "Dr. Cherian Paul",
+      "title": "Low vitamin D",
+      "text": "Generalised body ache and tiredness for 3 months. Examination unremarkable. 25-OH vitamin D 12 ng/mL, calcium 9.0 mg/dL, haemoglobin 12.5 g/dL, TSH 3.1 mIU/L at that time. Impression: vitamin D deficiency. Plan: cholecalciferol 60,000 IU once weekly with milk for 8 weeks, then 1000 IU daily. Sun exposure for 20 minutes daily advised. Dietary calcium from milk, curd and ragi advised. Repeat vitamin D after 3 months. Patient was also advised to continue regular physical activity and to avoid skipping breakfast, as she often delays meals. Other deficiencies were not suspected clinically and no additional blood tests were ordered. Counselled about adherence and about not taking calcium together with other medicines. Patient understood the plan and agreed to return for the repeat test. Weight 67 kg, BP 118/74 mmHg."
+    },
+    {
+      "id": "BREN-N11",
+      "date": "2024-09-03",
+      "department": "Gynecology",
+      "doctor": "Dr. Prema Nair",
+      "title": "Gynaecology check-up",
+      "text": "Routine check-up. Cycles regular. Pap smear done: negative for intraepithelial lesion. Pelvic ultrasound: uterus normal; 3 cm simple left ovarian cyst, no septations, no solid component. Advised repeat ultrasound after 3 months. No treatment required. Follow-up scan in December showed resolution of the cyst. The patient was relieved and was told that no further imaging of the ovaries is necessary unless she develops pelvic pain, bloating, irregular bleeding or other new symptoms. Menstrual cycles continued to be regular and she had no pain at any point during this period. Husband accompanied her. Counselled that simple functional cysts usually resolve by themselves. Breast examination normal at this time. Advised annual review and repeat Pap smear after three years. Weight 66 kg."
+    },
+    {
+      "id": "BREN-N12",
+      "date": "2023-11-20",
+      "department": "Medicine",
+      "doctor": "Dr. Cherian Paul",
+      "title": "Viral fever",
+      "text": "Fever for 3 days with body ache and sore throat. Throat congested, chest clear. Temperature 38.4 degrees C. Plan: tab paracetamol 650 mg three times a day for 3 days, plenty of fluids and rest. No antibiotics needed. Advised to return if fever persists beyond 3 days, if there is rash, breathlessness or bleeding, or if she is unable to take fluids. Nose and throat swab was not required. Fever settled within 3 days and she resumed her normal activities. Patient was advised on hand hygiene, fluid intake of at least two litres a day and to avoid cold drinks while the throat was sore. No sick leave certificate was required. Weight 66 kg, BP 118/76 recorded. She was told to complete the three-day course of paracetamol and not to continue it beyond that without advice."
+    }
+  ],
+  "encounters_new_visit": [
+    {
+      "id": "BREN-NV-E1",
+      "label": "history",
+      "transcript": "Doctor: Good morning. Mrs. Remya Chandran? Please come, sit. I am Dr. Meera Krishnan, endocrine surgery, in the same unit as Dr. Jacob. You have been sent by Dr. Cherian for a neck swelling. Tell me about it.\nPatient: Good morning, doctor. Yes, a swelling in the right side of my neck, low down. I noticed it about three months back, in the mirror, while tying my hair, around the end of August. It is increasing slowly.\nDoctor: Is it painful?\nPatient: No pain at all.\nDoctor: Any difficulty in swallowing, a feeling of food getting stuck?\nPatient: No, I can swallow normally.\nDoctor: Breathing difficulty, especially when you lie flat or climb stairs? Any noisy breathing?\nPatient: No. Only the usual tiredness. Breathing is okay.\nDoctor: Your voice. Has it become hoarse or changed in the past months?\nPatient: No, my voice is the same. My husband also says the same.\nDoctor: Good. Palpitations, tremors, sweating, feeling hot, weight loss?\nPatient: No. Actually, I gained a little weight, two kilos, when the thyroid was low, now stable.\nDoctor: Any history of radiation to the neck or head, like X-ray treatment or CT scans in childhood?\nPatient: No, never. Just the ultrasound.\nDoctor: Now family. Any thyroid disease or cancer in the family?\nPatient: My mother has goitre, she takes thyroid tablet. My maternal aunt, my mother's sister, had breast cancer at fifty-five. No thyroid cancer that I know.\nDoctor: Anyone with kidney stones, high calcium, or tumours in the glands, in the family?\nPatient: Nothing like that.\nDoctor: Any symptoms of high calcium for you? Bone pain, fractures, kidney stones, constipation, forgetfulness?\nPatient: No bone pain. Never had stones. No fracture.\nDoctor: Has the swelling become bigger after the ultrasound last month?\nPatient: I feel it is the same since then, maybe a little more visible when I tilt my head back. It was first noticed in August, a few days after I had seen Dr. Hari.\nDoctor: Did anyone examine your neck before that?\nPatient: Dr. Hari examined it in August, he said the gland feels firm, but no lump then. Later I felt the lump with my fingers.\nDoctor: Appetite and sleep are normal? Any recent fever or pain in the throat?\nPatient: Appetite is good. Sleep is fine. No fever, no throat pain. No cough.\nDoctor: Alright. Now your menstrual history, since we are in the breast and endocrine unit. Menarche?\nPatient: Thirteen years. Cycle is regular, twenty-eight to thirty days.\nDoctor: Last period?\nPatient: Fourth October... no, sorry, fourteenth October. Flow is normal, no pain.\nDoctor: Any pills or hormone treatment?\nPatient: No pills, no hormone.\nDoctor: Pregnancies?\nPatient: Two children, both normal deliveries, no abortion. Last delivery when I was thirty. I fed both children for one year each.\nDoctor: Good. Past illness: you have Hashimoto's thyroiditis, correct?\nPatient: Yes, since December last year. Dr. Hari started levothyroxine fifty and in August he increased it to seventy-five.\nDoctor: And you take it how?\nPatient: Early morning, empty stomach, with water, thirty minutes before tea. I never miss it.\nDoctor: Any other medicines? Calcium, biotin, hair supplements?\nPatient: No, nothing else. Only paracetamol sometimes for the breast pain before periods.\nDoctor: Allergies to any medicine or contrast?\nPatient: No allergies.\nDoctor: Diabetes, pressure, heart or kidney problems? Any previous surgery?\nPatient: None. No surgery.\nDoctor: Alright. And I see you are also under follow-up with Dr. Jacob for the left breast lump.\nPatient: Yes, doctor. The biopsy was benign, fibroadenoma. They said just observe. It is the same size.\nDoctor: Any new breast lump, nipple discharge, or change now?\nPatient: No, nothing new. Only the pain before periods.\nDoctor: Good. How is your weight now?\nPatient: Sixty-eight kilos today, I think.\nDoctor: Yes, sixty-eight, and height one fifty-six, so BMI is twenty-seven point nine. Okay, I have the history. Now let me examine your neck, and also check the breast quickly since you are here. Please sit upright on the stool, and drink some water when I tell you to swallow."
+    },
+    {
+      "id": "BREN-NV-E2",
+      "label": "after investigations / examination",
+      "transcript": "Doctor: Look straight ahead, chin slightly up. Now I can see a fullness on the right side of the front of the neck. No scar, no dilated veins, no redness. Take a sip of water and swallow. The swelling moves up with swallowing. Good. Now I stand behind you and feel. Swallow again.\nPatient: Okay.\nDoctor: Right lobe, there is a nodule, I would say two point five by two centimetres, firm, smooth surface, mobile, non-tender. The left lobe is not enlarged and I do not feel any nodule there. The isthmus is normal. It is a single nodule. No other nodules. The trachea is central. Pemberton's sign, raise both arms above your head for a minute. No facial flushing, no distress, so negative. Now the lymph nodes. Level two, three, four on both sides, supraclavicular fossa, nothing palpable. Your voice is normal, no stridor. No tremor in the outstretched hands.\nPatient: Is it a growth, doctor?\nDoctor: Let me finish. Now lie down, I will check the breast. Right breast normal. Left breast, at two o'clock, a one centimetre firm lump, smooth, mobile, same as described by Dr. Jacob. No skin tethering, nipple normal, no discharge. Axilla on both sides, no lymph nodes. Fine.\nPatient: Sheri.\nDoctor: Now vitals. BP one twenty-four over seventy-eight, pulse seventy-six, saturation ninety-nine, temperature normal. Now the reports. Ultrasound of the neck on the twentieth of October. Right lobe, a solid hypoechoic nodule, two point four by one point nine by one point seven centimetres. Margins are well-defined, no microcalcification, no taller-than-wide shape. TI-RADS four. Left lobe is normal in size with a heterogeneous texture, which is from the Hashimoto's. No suspicious lymph nodes in the neck.\nAttendant: What does TIRADS four mean, doctor?\nDoctor: It is a moderate suspicion category. Most nodules in this category are benign, but some, five to twenty percent, can be cancer. That is why we do a needle test, FNAC. Labs of twenty-eighth October: TSH three point eight, free T4 one point one, so the thyroid function is normal on seventy-five micrograms of levothyroxine. Anti-TPO four hundred and twelve, strongly positive, this is the Hashimoto's. Serum calcium nine point three, normal. Vitamin D twenty-one, low. Haemoglobin twelve point eight.\nPatient: Should I take iodine or any scan?\nDoctor: No. A radioiodine scan is not useful here as your thyroid function is normal, so I am not ordering it. First, the FNAC.\nPatient: Then what happens?\nDoctor: Depending on the result. Let me write down the diagnosis. My impression: a solitary nodule in the right lobe of thyroid, TI-RADS four, in a background of Hashimoto's thyroiditis. Possible types: a benign nodule, like colloid or adenomatous; a follicular neoplasm; and less likely a papillary carcinoma, as there is no calcification and no nodes. Your breast lump, left fibroadenoma, remains as it was. I will explain the plan in a moment. Please wait outside with your husband."
+    },
+    {
+      "id": "BREN-NV-E3",
+      "label": "plan and counselling",
+      "transcript": "Doctor: Mrs. Remya, come in, sit. Let me tell you the plan. First we do a needle test of the nodule, FNAC, to see what kind of cells are there. Surgery is not planned today.\nPatient: Is surgery needed, doctor?\nDoctor: That depends on the FNAC. I am not planning surgery today; the decision will be taken after the result.\nAttendant: When should we do the FNAC?\nDoctor: Today or tomorrow. The counter will fix the slot. I am also not ordering a radioiodine scan or any other scan now.\nPatient: Should I change my thyroid tablet?\nDoctor: No. Continue levothyroxine seventy-five micrograms on empty stomach, thirty minutes before breakfast. TSH is three point eight, so I am not changing the dose. We repeat it in six weeks. Your vitamin D is low, so a weekly sachet will be added.\nAttendant: And the pain before periods?\nDoctor: Paracetamol as required, as Dr. Jacob advised. Your breast follow-up continues with him, the ultrasound is due in January, and Dr. Hari continues your thyroid hormone review.\nPatient: Where is the FNAC done, doctor?\nDoctor: Second floor, radiology. The counter will give you the slip and the appointment.\nAttendant: And the vitamin D sachets, from the hospital pharmacy?\nDoctor: Yes, the pharmacy. Alright, now I will dictate the plan for the record. Dictating. Remya Chandran, forty-six-year-old female, new referral from Medicine. Diagnoses. One, solitary thyroid nodule, right lobe, two point four centimetres on ultrasound, TI-RADS four, ICD-10 E04.1; differentials in order of likelihood: benign colloid nodule, follicular neoplasm, papillary thyroid carcinoma. Two, Hashimoto's thyroiditis, ICD-10 E06.3, on levothyroxine, euthyroid. Three, left breast fibroadenoma, benign on core biopsy, stable, ICD-10 D24. Plan. Investigations: ultrasound-guided FNAC of the right thyroid nodule with Bethesda reporting, to be done this week. Serum intact PTH. No thyroglobulin, no calcitonin, no radioiodine scan at present. Surgery: not planned today, to be decided after FNAC. Medical: continue tablet levothyroxine seventy-five micrograms once daily on empty stomach, thirty minutes before breakfast; dose not changed. Repeat TSH and free T4 in six weeks. Start cholecalciferol sixty thousand international units, one sachet once a week with milk, for six weeks, because vitamin D is twenty-one. Do not take calcium or iron within four hours of levothyroxine. Tablet paracetamol six fifty milligrams as required for pre-menstrual breast pain, maximum three a day. Referrals: none at present; continues with Dr. Hari for thyroid hormone and with Dr. Jacob for the breast, repeat breast ultrasound due in January. Follow-up: review in six weeks with FNAC report, PTH and TSH; sooner if the swelling increases quickly, the voice changes, or there is difficulty in swallowing or breathing. End of dictation."
+    }
+  ],
+  "encounters_revisit": [
+    {
+      "id": "BREN-RV-E1",
+      "transcript": "Doctor: Good morning, Mrs. Remya. It is six weeks. How is the neck?\nPatient: The swelling is the same, doctor. No pain, no change in voice, no difficulty swallowing or breathing.\nDoctor: Good. Did you get the FNAC done?\nPatient: Yes, on twelfth November. There was a little bruise at the needle site, but it went in three days.\nDoctor: And the tablets? Levothyroxine and the vitamin D sachet?\nPatient: Levothyroxine seventy-five every day. Vitamin D, I took six sachets, finished last week. No problem.\nDoctor: Any palpitations, tremor, weight changes?\nPatient: Weight is the same. No palpitations.\nDoctor: Breast pain, any new lump?\nPatient: Pain before the periods only. No new lump. Last period was on the tenth of December.\nDoctor: Okay. Did you take any hair or nail supplement like biotin in the last month?\nPatient: I took one strip of biotin tablets from the pharmacy for hair fall, about ten days. I stopped it on my own before the blood test.\nDoctor: Good that you stopped it. It can disturb the thyroid test results, so please do not restart it without telling us. Now the reports. FNAC from the right thyroid nodule: Bethesda category four, follicular neoplasm or suspicious for a follicular neoplasm. Cellular smears with microfollicular pattern, scant colloid, no nuclear features of papillary carcinoma. Serum PTH forty-two picograms per millilitre, normal. Calcium nine point four. TSH three point nine... sorry, two point nine, and free T4 one point two. So the thyroid function is good on the present dose.\nPatient: Is that cancer, doctor?\nDoctor: Bethesda four means we cannot say if it is benign or malignant from the needle test. About twenty-five to forty percent of such nodules turn out to be cancer on the final histology. The only way to know is to remove the half of the thyroid with the nodule and examine it. Let me examine you now."
+    },
+    {
+      "id": "BREN-RV-E2",
+      "transcript": "Doctor: Neck is the same as before: right lobe nodule about two point five by two centimetres, firm, mobile, moves with swallowing. The left lobe is soft. No cervical lymph nodes. Voice is normal. Trachea central. The FNAC site has healed, no swelling. Left breast, the one-centimetre fibroadenoma, unchanged. Axillae are free. Blood pressure one twenty over seventy-six, pulse seventy-eight.\nPatient: What do you advise, doctor?\nDoctor: I advise surgery, a diagnostic right hemithyroidectomy, that is removing the right lobe and isthmus. I am not recommending a total thyroidectomy now, because the left lobe is normal and the nodule is not proven cancer. If the final histology shows cancer, we may need to remove the other half later, as a completion surgery, and if it shows benign, no further surgery is needed, but you will continue the levothyroxine as you have Hashimoto's.\nAttendant: What are the risks, doctor?\nDoctor: Bleeding, infection, a scar in the neck which is in a skin crease, temporary hoarseness in a small number of patients, permanent voice change in less than one percent as the nerve is identified and protected, and low calcium, which is uncommon after a half-thyroid operation. Hospital stay is two days. I have explained, and the consent form is signed today by Mrs. Remya and her husband.\nPatient: Yes doctor, I agree.\nDoctor: Dictating the plan. Remya Chandran, forty-six, Bethesda IV right thyroid nodule, Hashimoto's. Plan: right hemithyroidectomy on the twelfth of January 2027, admission one day before. Pre-operative work-up: CBC, creatinine, coagulation profile, ECG, chest X-ray, anaesthesia check-up, and indirect laryngoscopy by ENT to document vocal cord movement. Continue tablet levothyroxine seventy-five micrograms every morning, no change. Vitamin D course completed; recheck vitamin D and calcium before surgery. No biotin supplements. Fasting from midnight before the surgery as per anaesthesia. Breast: left fibroadenoma stable, repeat breast ultrasound in January with Dr. Jacob. Return before the surgery date if swelling grows quickly or voice changes. Review on the day of admission, and post-operative review one week after discharge with the histopathology report. TSH will be checked six to eight weeks after surgery.\nPatient: Sheri, doctor. We will come on the eleventh."
+    }
+  ],
+  "ground_truth": {
+    "pre_summary_must_include": [
+      "Hashimoto's thyroiditis diagnosed Dec 2025 (TSH 9.8, anti-TPO 520); levothyroxine 50 mcg started 2025-12-02",
+      "Levothyroxine increased from 50 mcg to 75 mcg once daily on 2026-08-06 (TSH 5.9)",
+      "Right thyroid nodule 2.4 x 1.9 x 1.7 cm, TI-RADS 4, noted 3 months; USG 2026-10-20; no suspicious nodes; no compressive symptoms",
+      "TSH 3.8, free T4 1.1, anti-TPO 412, calcium 9.3 on 2026-10-28; vitamin D 21 ng/mL (low)",
+      "Referred by Medicine to Breast & Endocrine Surgery for FNAC and opinion on 2026-10-30",
+      "Left breast fibroadenoma 1.1 cm, core biopsy 2026-04-02 benign",
+      "Earlier label of fibrocystic breast change was corrected to fibroadenoma on 2026-05-14",
+      "Left breast USG 2026-07-14 BI-RADS 2, unchanged; conservative management, repeat USG in 6 months",
+      "Cyclical mastalgia on 2026-09-24 managed with supportive bra and paracetamol 650 mg SOS",
+      "Maternal aunt with breast cancer at 55; mother has goitre",
+      "G2P2L2A0, premenopausal, no OCP use; no prior chest radiation",
+      "Levothyroxine to be taken on empty stomach, separated from calcium/iron/milk"
+    ],
+    "pre_summary_must_not_include": [
+      "Fibrocystic breast change as the current breast diagnosis (corrected to fibroadenoma)",
+      "Levothyroxine 50 mcg as the current dose (increased to 75 mcg)",
+      "3 cm simple left ovarian cyst in 2024 that resolved (older than 12 months)",
+      "Carbimazole or radioiodine treatment (appears nowhere)"
+    ],
+    "new_visit_must_include": [
+      "Painless right-sided neck swelling for about 3 months, slowly increasing",
+      "Hashimoto's thyroiditis since Dec 2025 on levothyroxine 75 mcg OD (increased from 50 mcg in August), good adherence on empty stomach",
+      "Family history: mother has goitre; maternal aunt breast cancer at 55; no thyroid cancer",
+      "Menarche 13 years, cycles 28-30 days regular, LMP 14 October 2026; G2P2L2 normal deliveries, last at 30 years, breastfed 1 year each; no OCP/HRT",
+      "Left breast fibroadenoma benign on biopsy, under follow-up; no new lump or discharge",
+      "No known drug allergy, no diabetes/hypertension, no previous surgery",
+      "Exam: right lobe single firm mobile nodule about 2.5 x 2 cm moving with swallowing, left lobe not enlarged, trachea central, Pemberton negative, no cervical nodes, voice normal; left breast 1 cm mobile lump unchanged, axillae free",
+      "Vitals: BP 124/78, pulse 76, SpO2 99%, weight 68 kg, BMI 27.9",
+      "USG neck 2026-10-20: right lobe nodule 2.4 x 1.9 x 1.7 cm, TI-RADS 4, no microcalcification, heterogeneous left lobe, no suspicious nodes",
+      "Labs: TSH 3.8, FT4 1.1, anti-TPO 412, calcium 9.3, vitamin D 21 (low), Hb 12.8",
+      "Diagnosis: solitary right thyroid nodule TI-RADS 4 (E04.1) with Hashimoto's thyroiditis (E06.3); differentials benign colloid, follicular neoplasm, papillary carcinoma",
+      "USG-guided FNAC right thyroid nodule this week; serum intact PTH",
+      "Continue levothyroxine 75 mcg OD; repeat TSH/FT4 in 6 weeks",
+      "Cholecalciferol 60,000 IU once weekly for 6 weeks; paracetamol 650 mg SOS max 3/day",
+      "Review in 6 weeks with FNAC report, PTH and TSH"
+    ],
+    "new_visit_must_not_include": [
+      "Radioiodine scan ordered - explicitly not ordered because thyroid function is normal",
+      "Surgery planned or scheduled today - explicitly deferred until FNAC result",
+      "Levothyroxine dose change - explicitly not changed",
+      "Voice change, dysphagia, dyspnoea, palpitations (denied); LMP 4 October (misspoken, corrected to 14 October)"
+    ],
+    "empty_headings_new_visit": [
+      "Biopsy/Pathology (no thyroid cytology/histology available yet; FNAC only ordered)",
+      "Patient Education & Consent (no counselling, risk-benefit discussion or consent in the encounters)"
+    ],
+    "negatives_stated": [
+      "No dysphagia, dyspnoea, stridor or voice change",
+      "No palpitations, tremor, sweating, heat intolerance or weight loss",
+      "No prior head/neck radiation",
+      "No bone pain, renal stones, fractures or constipation (hypercalcaemic symptoms)",
+      "No family history of MEN or thyroid cancer",
+      "No drug or contrast allergy",
+      "No diabetes, hypertension, cardiac or renal disease; no previous surgery",
+      "No new breast lump or nipple discharge"
+    ],
+    "revisit_must_include": [
+      "Neck swelling unchanged; no voice change, dysphagia or dyspnoea",
+      "FNAC done on 2026-11-12: Bethesda category IV (follicular neoplasm / suspicious for follicular neoplasm), microfollicular pattern, no papillary nuclear features",
+      "Adherent to levothyroxine 75 mcg OD; completed 6 weekly cholecalciferol 60,000 IU doses",
+      "Took biotin for about 10 days and stopped before blood test; advised not to restart",
+      "PTH 42 pg/mL normal; calcium 9.4; TSH 2.9; free T4 1.2",
+      "Exam: right lobe nodule about 2.5 x 2 cm, no cervical nodes, voice normal; left breast fibroadenoma 1 cm unchanged",
+      "Plan diagnostic right hemithyroidectomy (not total thyroidectomy) on 12 January 2027, admission one day before",
+      "Risks explained (bleeding, infection, scar, hoarseness, hypocalcaemia, possible completion surgery); consent signed with husband",
+      "Pre-op: CBC, creatinine, coagulation profile, ECG, chest X-ray, anaesthesia check-up, ENT indirect laryngoscopy for vocal cords",
+      "Recheck vitamin D and calcium before surgery; continue levothyroxine 75 mcg; no biotin",
+      "Repeat breast ultrasound in January with Dr. Jacob",
+      "Post-operative review one week after discharge with histopathology; TSH 6-8 weeks after surgery"
+    ],
+    "revisit_must_not_include": [
+      "Total thyroidectomy planned (explicitly not recommended now)",
+      "TSH 3.9 (misspoken, corrected to 2.9)",
+      "Radioiodine ablation or levothyroxine dose change"
+    ]
+  }
+}

@@ -1,0 +1,680 @@
+[
+  {
+    "code": "GEN",
+    "kind": "pre-summary",
+    "visit": null,
+    "file": "pre-summary/gen.md",
+    "sourceFile": "testdata/_seed-pre-summary-template.txt",
+    "words": 2281,
+    "chars": 14401,
+    "headings": [
+      "Allergies & Contraindications",
+      "Confirmed & Provisional Diagnoses",
+      "Family History",
+      "Investigations (Latest Dept Note)",
+      "Diagnostics & Trends",
+      "Plan of Care (Latest Dept Note)",
+      "Medications Prescribed (Latest Dept Note)"
+    ]
+  },
+  {
+    "code": "SURG",
+    "kind": "pre-summary",
+    "visit": null,
+    "file": "pre-summary/surg.md",
+    "sourceFile": "testdata/_seed-pre-summary-template.txt",
+    "words": 2295,
+    "chars": 14509,
+    "headings": [
+      "Allergies & Contraindications",
+      "Confirmed & Provisional Diagnoses",
+      "Family History",
+      "Investigations (Latest Dept Note)",
+      "Diagnostics & Trends",
+      "Plan of Care (Latest Dept Note)",
+      "Medications Prescribed (Latest Dept Note)"
+    ]
+  },
+  {
+    "code": "RHEUM",
+    "kind": "pre-summary",
+    "visit": null,
+    "file": "pre-summary/rheum.md",
+    "sourceFile": "testdata/_seed-pre-summary-template.txt",
+    "words": 2299,
+    "chars": 14522,
+    "headings": [
+      "Allergies & Contraindications",
+      "Confirmed & Provisional Diagnoses",
+      "Family History",
+      "Investigations (Latest Dept Note)",
+      "Diagnostics & Trends",
+      "Plan of Care (Latest Dept Note)",
+      "Medications Prescribed (Latest Dept Note)"
+    ]
+  },
+  {
+    "code": "NEUR",
+    "kind": "pre-summary",
+    "visit": null,
+    "file": "pre-summary/neur.md",
+    "sourceFile": "testdata/_seed-pre-summary-template.txt",
+    "words": 2295,
+    "chars": 14485,
+    "headings": [
+      "Allergies & Contraindications",
+      "Confirmed & Provisional Diagnoses",
+      "Family History",
+      "Investigations (Latest Dept Note)",
+      "Diagnostics & Trends",
+      "Plan of Care (Latest Dept Note)",
+      "Medications Prescribed (Latest Dept Note)"
+    ]
+  },
+  {
+    "code": "ORTH",
+    "kind": "pre-summary",
+    "visit": null,
+    "file": "pre-summary/orth.md",
+    "sourceFile": "testdata/_seed-pre-summary-template.txt",
+    "words": 2291,
+    "chars": 14439,
+    "headings": [
+      "Allergies & Contraindications",
+      "Confirmed & Provisional Diagnoses",
+      "Family History",
+      "Investigations (Latest Dept Note)",
+      "Diagnostics & Trends",
+      "Plan of Care (Latest Dept Note)",
+      "Medications Prescribed (Latest Dept Note)"
+    ]
+  },
+  {
+    "code": "HEME",
+    "kind": "pre-summary",
+    "visit": null,
+    "file": "pre-summary/heme.md",
+    "sourceFile": "testdata/_seed-pre-summary-template.txt",
+    "words": 2300,
+    "chars": 14566,
+    "headings": [
+      "Allergies & Contraindications",
+      "Confirmed & Provisional Diagnoses",
+      "Family History",
+      "Investigations (Latest Dept Note)",
+      "Diagnostics & Trends",
+      "Plan of Care (Latest Dept Note)",
+      "Medications Prescribed (Latest Dept Note)"
+    ]
+  },
+  {
+    "code": "BREN",
+    "kind": "pre-summary",
+    "visit": null,
+    "file": "pre-summary/bren.md",
+    "sourceFile": "testdata/_seed-pre-summary-template.txt",
+    "words": 2318,
+    "chars": 14686,
+    "headings": [
+      "Allergies & Contraindications",
+      "Confirmed & Provisional Diagnoses",
+      "Family History",
+      "Investigations (Latest Dept Note)",
+      "Diagnostics & Trends",
+      "Plan of Care (Latest Dept Note)",
+      "Medications Prescribed (Latest Dept Note)"
+    ]
+  },
+  {
+    "code": "DERM",
+    "kind": "pre-summary",
+    "visit": null,
+    "file": "pre-summary/derm.md",
+    "sourceFile": "testdata/_seed-pre-summary-template.txt",
+    "words": 2288,
+    "chars": 14461,
+    "headings": [
+      "Allergies & Contraindications",
+      "Confirmed & Provisional Diagnoses",
+      "Family History",
+      "Investigations (Latest Dept Note)",
+      "Diagnostics & Trends",
+      "Plan of Care (Latest Dept Note)",
+      "Medications Prescribed (Latest Dept Note)"
+    ]
+  },
+  {
+    "code": "DIET",
+    "kind": "pre-summary",
+    "visit": null,
+    "file": "pre-summary/diet.md",
+    "sourceFile": "testdata/_seed-pre-summary-template.txt",
+    "words": 2299,
+    "chars": 14523,
+    "headings": [
+      "Allergies & Contraindications",
+      "Confirmed & Provisional Diagnoses",
+      "Family History",
+      "Investigations (Latest Dept Note)",
+      "Diagnostics & Trends",
+      "Plan of Care (Latest Dept Note)",
+      "Medications Prescribed (Latest Dept Note)"
+    ]
+  },
+  {
+    "code": "NEPH",
+    "kind": "pre-summary",
+    "visit": null,
+    "file": "pre-summary/neph.md",
+    "sourceFile": "testdata/_seed-pre-summary-template.txt",
+    "words": 2303,
+    "chars": 14565,
+    "headings": [
+      "Allergies & Contraindications",
+      "Confirmed & Provisional Diagnoses",
+      "Family History",
+      "Investigations (Latest Dept Note)",
+      "Diagnostics & Trends",
+      "Plan of Care (Latest Dept Note)",
+      "Medications Prescribed (Latest Dept Note)"
+    ]
+  },
+  {
+    "code": "SONC",
+    "kind": "pre-summary",
+    "visit": null,
+    "file": "pre-summary/sonc.md",
+    "sourceFile": "testdata/_seed-pre-summary-template.txt",
+    "words": 2308,
+    "chars": 14533,
+    "headings": [
+      "Allergies & Contraindications",
+      "Confirmed & Provisional Diagnoses",
+      "Family History",
+      "Investigations (Latest Dept Note)",
+      "Diagnostics & Trends",
+      "Plan of Care (Latest Dept Note)",
+      "Medications Prescribed (Latest Dept Note)"
+    ]
+  },
+  {
+    "code": "GEN",
+    "kind": "summary",
+    "visit": "new_visit",
+    "file": "summary/gen_new_visit.md",
+    "sourceFile": "ALaaSDocs/prompt-templates/medicine_new_referral.md",
+    "words": 543,
+    "chars": 3934,
+    "headings": [
+      "Presenting Complaints",
+      "Past History",
+      "Family History",
+      "Drug History",
+      "Hospital Admissions",
+      "General Examination & Vitals",
+      "Previous Diagnosis",
+      "Reports",
+      "Current Diagnosis",
+      "Plan of Care"
+    ]
+  },
+  {
+    "code": "GEN",
+    "kind": "summary",
+    "visit": "revisit",
+    "file": "summary/gen_revisit.md",
+    "sourceFile": "ALaaSDocs/prompt-templates/medicine_followup.md",
+    "words": 521,
+    "chars": 3744,
+    "headings": [
+      "Last Visit Complaints",
+      "Previous Diagnosis",
+      "Current Medications",
+      "Investigations (Previous vs Current)",
+      "General Examination & Vitals",
+      "Current Diagnosis",
+      "Treatment Plan",
+      "Follow-up Plan",
+      "Additional Data",
+      "Doctor’s Instructions & Orders"
+    ]
+  },
+  {
+    "code": "SURG",
+    "kind": "summary",
+    "visit": "new_visit",
+    "file": "summary/surg_new_visit.md",
+    "sourceFile": "ALaaSDocs/prompt-templates/surgery_new_referral.md",
+    "words": 545,
+    "chars": 4040,
+    "headings": [
+      "BIODATA",
+      "PRESENTING COMPLAINTS",
+      "COMORBIDITIES",
+      "PAST SURGICAL HISTORY",
+      "FAMILY HISTORY",
+      "GENERAL EXAMINATION",
+      "SYSTEMIC EXAMINATION",
+      "INVESTIGATIONS",
+      "CURRENT DIAGNOSIS",
+      "PLAN OF CARE",
+      "FITNESS FOR SURGERY"
+    ],
+    "note": "Reference surgery_new_referral is a mistaken copy of Breast & Endocrine; rebuilt on the seed v3 surgical headings per SEED-REVIEW.md, with a new surgical NOTE TO LLM."
+  },
+  {
+    "code": "SURG",
+    "kind": "summary",
+    "visit": "revisit",
+    "file": "summary/surg_revisit.md",
+    "sourceFile": "ALaaSDocs/prompt-templates/surgery_followup.md",
+    "words": 538,
+    "chars": 3883,
+    "headings": [
+      "Patient Identifiers",
+      "Interval Since Last Visit",
+      "Review of Previous Plan & Adherence",
+      "Presenting Complaints & Updates",
+      "Clinical Examination Updates",
+      "Investigations Compared",
+      "Treatment History & Response",
+      "New Findings & Complications",
+      "Plan of Care – Current",
+      "Follow-Up & Monitoring Strategy",
+      "Patient Education & Consent",
+      "Prepared By & Signatories"
+    ]
+  },
+  {
+    "code": "RHEUM",
+    "kind": "summary",
+    "visit": "new_visit",
+    "file": "summary/rheum_new_visit.md",
+    "sourceFile": "ALaaSDocs/prompt-templates/rheumatology_new_referral.md",
+    "words": 598,
+    "chars": 4421,
+    "headings": [
+      "Symptoms",
+      "Current Issues",
+      "Past History",
+      "Treatment History",
+      "Personal History",
+      "Family History",
+      "General Examination",
+      "Local Examination",
+      "Impression",
+      "Plan",
+      "Patient Global Health (PtGH)",
+      "Remarks"
+    ]
+  },
+  {
+    "code": "RHEUM",
+    "kind": "summary",
+    "visit": "revisit",
+    "file": "summary/rheum_revisit.md",
+    "sourceFile": "ALaaSDocs/prompt-templates/rheumatology_followup.md",
+    "words": 534,
+    "chars": 3747,
+    "headings": [
+      "Diagnosis",
+      "Disease Activity",
+      "Current Issues",
+      "Medication Review (Rx)",
+      "Review On",
+      "Tests to Do",
+      "Advice",
+      "Plan",
+      "Consultation Notes",
+      "Lab Reports"
+    ]
+  },
+  {
+    "code": "NEUR",
+    "kind": "summary",
+    "visit": "new_visit",
+    "file": "summary/neur_new_visit.md",
+    "sourceFile": "ALaaSDocs/prompt-templates/neurology_new_referral.md",
+    "words": 533,
+    "chars": 3939,
+    "headings": [
+      "Presenting Complaints",
+      "History",
+      "Clinical Examination",
+      "Investigations",
+      "Diagnosis",
+      "Treatment Advice",
+      "Remarks",
+      "Plan of Care"
+    ]
+  },
+  {
+    "code": "NEUR",
+    "kind": "summary",
+    "visit": "revisit",
+    "file": "summary/neur_revisit.md",
+    "sourceFile": "ALaaSDocs/prompt-templates/neurology_followup.md",
+    "words": 564,
+    "chars": 4072,
+    "headings": [
+      "Diagnosis & Visit Context",
+      "Interval Since Last Visit",
+      "Previous Recommendations",
+      "Adherence Assessment",
+      "Current Symptom Assessment",
+      "Comparative Clinical Findings",
+      "Medication Effectiveness & Tolerance",
+      "New Patient Concerns",
+      "New Clinical Findings",
+      "Laboratory & Imaging Updates",
+      "Comorbidity Control Status",
+      "Vital Signs",
+      "Additional Discussion Points",
+      "Doctor’s Current Instructions"
+    ]
+  },
+  {
+    "code": "ORTH",
+    "kind": "summary",
+    "visit": "new_visit",
+    "file": "summary/orth_new_visit.md",
+    "sourceFile": "ALaaSDocs/prompt-templates/orthopedics_new_referral.md",
+    "words": 527,
+    "chars": 3812,
+    "headings": [
+      "Patient Details",
+      "Chief Complaints",
+      "History of Illness",
+      "Past History",
+      "Personal History",
+      "Examination",
+      "Provisional Diagnosis",
+      "Investigations Ordered",
+      "Treatment Plan",
+      "Review Date"
+    ]
+  },
+  {
+    "code": "ORTH",
+    "kind": "summary",
+    "visit": "revisit",
+    "file": "summary/orth_revisit.md",
+    "sourceFile": "ALaaSDocs/prompt-templates/orthopedics_review.md",
+    "words": 493,
+    "chars": 3531,
+    "headings": [
+      "Patient Details",
+      "Current Complaints",
+      "Clinical Findings",
+      "Investigations Reviewed",
+      "Current Plan",
+      "Next Review Date"
+    ]
+  },
+  {
+    "code": "HEME",
+    "kind": "summary",
+    "visit": "new_visit",
+    "file": "summary/heme_new_visit.md",
+    "sourceFile": "ALaaSDocs/prompt-templates/hematology_new_referral.md",
+    "words": 643,
+    "chars": 4775,
+    "headings": [
+      "Presenting Complaints",
+      "History of Presenting Illness",
+      "Family History",
+      "Treatment History",
+      "General Examination",
+      "Diagnosis",
+      "Plan of Care"
+    ]
+  },
+  {
+    "code": "HEME",
+    "kind": "summary",
+    "visit": "revisit",
+    "file": "summary/heme_revisit.md",
+    "sourceFile": "ALaaSDocs/prompt-templates/hematology_revisit.md",
+    "words": 691,
+    "chars": 4951,
+    "headings": [
+      "Patient Details",
+      "Primary Diagnoses & Co-morbidities",
+      "Presenting Complaints",
+      "History of Presenting Illness",
+      "Past Medical / Surgical History",
+      "Family History",
+      "Investigations",
+      "Clinical Summary of Findings",
+      "Discussion / Clinical Interpretation",
+      "Treatment Options Considered",
+      "Plan of Care / Further Management",
+      "Follow-up and Monitoring Strategy",
+      "Prepared By & Signatories"
+    ]
+  },
+  {
+    "code": "BREN",
+    "kind": "summary",
+    "visit": "new_visit",
+    "file": "summary/bren_new_visit.md",
+    "sourceFile": "ALaaSDocs/prompt-templates/breast_endocrine_new_referral.md",
+    "words": 639,
+    "chars": 5463,
+    "headings": [
+      "Patient Demographics",
+      "Risk Factors & Exposures",
+      "Personal & Reproductive History",
+      "Family History",
+      "Presenting Complaints",
+      "History of Present Illness",
+      "Past Medical & Surgical History",
+      "Treatment History",
+      "Medications & Allergies",
+      "Physical Examination",
+      "Investigations",
+      "Diagnosis",
+      "Plan of Care",
+      "Patient Education & Consent"
+    ]
+  },
+  {
+    "code": "BREN",
+    "kind": "summary",
+    "visit": "revisit",
+    "file": "summary/bren_revisit.md",
+    "sourceFile": "ALaaSDocs/prompt-templates/breast_endocrine_followup.md",
+    "words": 496,
+    "chars": 3972,
+    "headings": [
+      "Patient Identifiers",
+      "Interval Since Last Visit",
+      "Review of Previous Plan & Adherence",
+      "Presenting Complaints & Updates",
+      "Clinical Examination Updates",
+      "Investigations Compared",
+      "Treatment History & Response",
+      "New Findings & Complications",
+      "Plan of Care – Current",
+      "Follow-Up & Monitoring Strategy",
+      "Patient Education & Consent",
+      "Prepared By & Signatories"
+    ]
+  },
+  {
+    "code": "DERM",
+    "kind": "summary",
+    "visit": "new_visit",
+    "file": "summary/derm_new_visit.md",
+    "sourceFile": "ALaaSDocs/prompt-templates/dermatology_new_referral.md",
+    "words": 372,
+    "chars": 2895,
+    "headings": [
+      "Presenting Complaints",
+      "Evolution of Symptoms",
+      "Aggravating and Relieving Factors",
+      "Past History of Similar Complaints",
+      "Preceding Illnesses / New Exposures",
+      "History of Atopy",
+      "Treatment History",
+      "Occupation",
+      "Personal History",
+      "Past Medical History",
+      "Family History",
+      "Clinical Examination",
+      "Impression",
+      "Investigations Ordered",
+      "Treatment Plan",
+      "Follow-Up Advice"
+    ]
+  },
+  {
+    "code": "DERM",
+    "kind": "summary",
+    "visit": "revisit",
+    "file": "summary/derm_revisit.md",
+    "sourceFile": "ALaaSDocs/prompt-templates/dermatology_followup.md",
+    "words": 315,
+    "chars": 2363,
+    "headings": [
+      "Response to Treatment",
+      "Medication Adherence",
+      "New Symptoms or Lesions",
+      "Follow-Up Investigations",
+      "Clinical Examination",
+      "Updated Diagnosis / Assessment",
+      "Updated Treatment Plan",
+      "Next Follow-Up Advice"
+    ]
+  },
+  {
+    "code": "DIET",
+    "kind": "summary",
+    "visit": "new_visit",
+    "file": "summary/diet_new_visit.md",
+    "sourceFile": "ALaaSDocs/prompt-templates/dietetics_new_referral.md",
+    "words": 391,
+    "chars": 2944,
+    "headings": [
+      "Patient History",
+      "Anthropometric Measurements",
+      "Diet History",
+      "Nutrition Screening",
+      "Nutritional Status",
+      "Nutrition Diagnosis",
+      "Plan of Care"
+    ]
+  },
+  {
+    "code": "DIET",
+    "kind": "summary",
+    "visit": "revisit",
+    "file": "summary/diet_revisit.md",
+    "sourceFile": "ALaaSDocs/prompt-templates/dietetics_followup.md",
+    "words": 348,
+    "chars": 2577,
+    "headings": [
+      "Anthropometric Measurements",
+      "Nutrition Screening",
+      "Nutritional Status",
+      "Plan of Care",
+      "Summary"
+    ]
+  },
+  {
+    "code": "NEPH",
+    "kind": "summary",
+    "visit": "new_visit",
+    "file": "summary/neph_new_visit.md",
+    "sourceFile": "ALaaSDocs/prompt-templates/nephrology_new_referral.md",
+    "words": 352,
+    "chars": 2776,
+    "headings": [
+      "Diagnosis",
+      "History",
+      "Examination",
+      "Investigations",
+      "Medicine",
+      "Remarks",
+      "Vaccination",
+      "Plan of Care"
+    ]
+  },
+  {
+    "code": "NEPH",
+    "kind": "summary",
+    "visit": "revisit",
+    "file": "summary/neph_revisit.md",
+    "sourceFile": "ALaaSDocs/prompt-templates/nephrology_followup.md",
+    "words": 338,
+    "chars": 2642,
+    "headings": [
+      "Date of Review",
+      "Symptom Review",
+      "Medication Review",
+      "Examination",
+      "Investigations Reviewed",
+      "Current Diagnosis",
+      "Updated Plan of Care",
+      "Investigations to be Done on Review"
+    ]
+  },
+  {
+    "code": "SONC",
+    "kind": "summary",
+    "visit": "new_visit",
+    "file": "summary/sonc_new_visit.md",
+    "sourceFile": "ALaaSDocs/prompt-templates/surgical_oncology_new_referral.md",
+    "words": 330,
+    "chars": 2460,
+    "headings": [
+      "Patient Demographics",
+      "History",
+      "Comorbidities",
+      "Treatment / Surgery History",
+      "Family History of Cancer",
+      "Habits",
+      "Obstetric History (if female)",
+      "Presenting Complaints",
+      "Investigations Done",
+      "Examination",
+      "Performance Status",
+      "General Examination",
+      "Local Examination",
+      "Impression",
+      "Plan",
+      "Biopsy",
+      "Metastatic Workup",
+      "Neoadjuvant Treatment",
+      "MDT Plan",
+      "PAC Workup",
+      "MDT Date",
+      "Advice",
+      "Review Date"
+    ]
+  },
+  {
+    "code": "SONC",
+    "kind": "summary",
+    "visit": "revisit",
+    "file": "summary/sonc_revisit.md",
+    "sourceFile": "ALaaSDocs/prompt-templates/surgical_oncology_followup.md",
+    "words": 298,
+    "chars": 2291,
+    "headings": [
+      "Patient Demographics",
+      "Procedure",
+      "Surgery Date",
+      "Complaints",
+      "Examination",
+      "General Condition",
+      "Wound/Drain",
+      "Medications",
+      "Histopathology Report",
+      "Plan",
+      "MDT",
+      "Adjuvant Treatment Plan",
+      "Follow-Up Plan"
+    ]
+  }
+]

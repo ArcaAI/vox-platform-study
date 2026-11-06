@@ -1,0 +1,135 @@
+{
+  "tag": "cpC",
+  "dept": "DIET",
+  "visit": "new-visit",
+  "encounters": 3,
+  "steps": {
+    "open": {
+      "status": 201,
+      "ms": 1551,
+      "id": "01a19af6-95cd-75b3-9afe-6878cacfbedc",
+      "departmentId": "01a1987c-9806-7d40-9bed-ebd99c1a5ddc",
+      "visitType": "new-visit",
+      "clinicianUserId": "01a19aca-a7a7-7861-807c-1bc4f422db1c",
+      "summaryTrigger": {
+        "mode": "manual",
+        "source": "code-default",
+        "resolvedAt": "2026-11-02T06:33:33.901Z"
+      }
+    },
+    "preSummaryEnqueue": {
+      "status": 201,
+      "ms": 190,
+      "job": "01a19af6-9ad7-7b5a-9176-254a1be9775d"
+    },
+    "preSummary": {
+      "waitedMs": 17589,
+      "chars": 1797,
+      "words": 276,
+      "estTokens": 450
+    },
+    "start": {
+      "status": 200,
+      "ms": 391
+    },
+    "transcripts": [
+      {
+        "status": 201,
+        "ms": 391,
+        "words": 628
+      },
+      {
+        "status": 201,
+        "ms": 339,
+        "words": 338
+      },
+      {
+        "status": 201,
+        "ms": 229,
+        "words": 414
+      }
+    ],
+    "stop": {
+      "status": 200,
+      "ms": 197
+    },
+    "summaryEnqueue": {
+      "status": 201,
+      "ms": 23656,
+      "job": "harness-doc-807d84f1-cb61-44a3-baaf-449666edc75f"
+    },
+    "summary": {
+      "waitedMs": 56312,
+      "sections": 7,
+      "chars": 3941,
+      "words": 631,
+      "estTokens": 986
+    }
+  },
+  "preSummary": "Pre-Summary of Medical History\n\n- Allergies & Contraindications: No known allergies documented.\n- Confirmed & Provisional Diagnoses:\n    - Type 2 Diabetes Mellitus (T2DM) since 2019.\n    - Primary Hypothyroidism since 2017.\n    - Polycystic Ovary Syndrome (PCOS) since 2012.\n    - Obesity.\n    - Gastroesophageal reflux disease (GERD).\n- Family History: Not discussed in the provided notes.\n- Plan of Care (Latest Note):\n    - Increase gliclazide MR to 60 mg oral once daily before breakfast.\n    - Start atorvastatin 10 mg oral at night.\n    - Continue other prescribed medications.\n    - Refer to clinical dietitian for individual medical nutrition therapy targeting a weight loss of 5 to 7 percent in six months.\n    - Advised brisk walking 30 minutes daily.\n    - Review in 3 months with HbA1c, or earlier if hypoglycaemia occurs.\n- Investigations (Latest Note):\n    - TSH 3.2 on current levothyroxine, no change.\n    - Random glucose after breakfast: 214 mg/dL.\n    - Waist circumference: 98 cm.\n- Medications Prescribed (Latest Note):\n    - Sitagliptin 100 mg oral once daily after breakfast.\n    - Gliclazide MR 60 mg oral once daily before breakfast.\n    - Levothyroxine 100 mcg oral once daily on empty stomach.\n    - Pantoprazole 40 mg oral once daily before breakfast.\n    - Atorvastatin 10 mg oral at night (newly started).\n    - Cholecalciferol 60,000 IU oral once weekly.\n    - Methylcobalamin 1500 mcg oral once daily.\n- Diagnostics & Trends:\n    - HbA1c was 8.9% on 2026-10-24 (previous visit).\n    - Fasting glucose was 168 mg/dL and post-meal 246 mg/dL on 2026-10-27.\n    - Weight is 82 kg with BMI of 31.6, and waist circumference is 98 cm.\n    - Lipids: LDL 128, triglycerides 198; ALT 52, ultrasound grade 1 fatty liver.\n    - TSH was 3.2 on current levothyroxine (no change).",
+  "summary": {
+    "id": "01a19af8-1ba8-7271-9b61-c77f0357a31e",
+    "consultationId": "01a19af6-95cd-75b3-9afe-6878cacfbedc",
+    "type": "RAW_SUMMARY",
+    "content": "## Patient History\nEarlier record (2026-10-27): 46-year-old woman, T2DM since 2019, primary hypothyroidism since 2017, PCOS, obesity; Persistent hyperglycaemia despite tablets; HbA1c 8.9% (2026-10-24), fasting 168, post-meal 246 mg/dL; Weight 82 kg, BMI 31.6; No hypoglycaemia symptoms, no polyuria or weight loss; Current medicines: sitagliptin 100 mg oral once daily after breakfast, gliclazide MR 30 mg oral once daily before breakfast, levothyroxine 100 mcg oral once daily on empty stomach, pantoprazole 40 mg oral once daily before breakfast, cholecalciferol 60,000 IU oral once weekly, methylcobalamin 1500 mcg oral once daily; Metformin was stopped in May 2026 for persistent diarrhoea and bloating. Lipids: LDL 128, triglycerides 198; ALT 52, ultrasound grade 1 fatty liver.\n\n## Anthropometric Measurements\nEarlier record (2026-10-24): Weight 82 kg with BMI of 31.6, and waist circumference is 98 cm. Earlier record (2026-11-02): Measured vitals: BP 128/82 mmHg · HR 80 bpm · RR 16 /min · Temp 36.7 °C · SpO2 98 % · Wt 82 kg · Ht 161 cm · BMI 31.6 · Glucose 214 mg/dL · Pain 1/10 · recorded 2026-11-02T10:20:00+05:30 Random glucose after breakfast. Earlier record (2025-11-15): Waist circumference 98 cm.\n\n## Diet History\nEarlier record (2026-09-29): Weight 82.5 kg. Earlier record (2026-07-14): Food diary reviewed: breakfast puttu with kadala curry or appam; lunch rice 1.5 cups with fish curry and thoran; evening tea with biscuits or pazham pori on three days a week; dinner rice or chappathi; Tea 4 cups per day with 2 teaspoons sugar each; Reduced from 5 cups; Rice portion reduced from 2.5 cups to 1.5 cups at lunch. Walking 20 minutes three days per week. Earlier record (2026-07-14): Advised: half plate vegetables at lunch and dinner, replace pazham pori with roasted chana or guava, sugar in tea to be reduced to one teaspoon and then stopped, avoid fruit juice, include one fruit daily, limit coconut in curries; Continue 1,400 kcal outline.\n\n## Nutrition Screening\nThe patient's nutritional status is assessed as over-nourished with central obesity\n\n## Nutritional Status\nThe patient is over-nourished with central obesity\n\n## Nutrition Diagnosis\nThe patient exhibits poor glycaemic control due to large portions of rice and refined carbohydrates at three meals, late dinner around nine, sugary tea, fried snacks, low activity, stress eating, and short sleep\n\n## Plan of Care\nMedications with formulation, drug name, dose, frequency, duration:\n* Earlier record (2026-10-27): Gliclazide MR 60 mg oral once daily before breakfast; Sitagliptin 100 mg oral after breakfast; Levothyroxine 100 mcg oral on empty stomach; Pantoprazole 40 mg oral before breakfast; Vitamin D weekly 60,000 IU oral; Atorvastatin 10 mg oral at night (newly started)\n* Psyllium husk, isabgol, five grams, one teaspoon, in a glass of water orally once daily at night for fibre\nInvestigations ordered or planned:\n* Referral to the hospital physiotherapist for a graded exercise plan, because of knee pain\nEarlier record (2025-11-15): Patient/family education provided:\n* Aim for a weight loss of about half a kilo per week\n* Set caloric target at 1,400 kcal per day using the plate method\n* Breakfast should never be skipped\n* Earlier record (2025-11-15): Rice portion modification: Keep one cup of cooked rice at lunch and half cup at dinner. Fill half the plate with vegetables, a quarter with protein, a quarter with rice\n* Tea modification: Tea with no sugar by the end of next week\n* Evening snack: Roasted chana, sprouts, or a fruit\n* Dinner timing: Dinner by eight o'clock, even if the patient starts earlier and the husband joins later\n* Earlier record (2025-11-15): Physical activity: Walk thirty minutes briskly, five days a week, and a short ten-minute walk after dinner\n* Sleep duration: Aim for seven hours of sleep\n* Follow-up instructions: Maintain the food diary and bring it every visit\n* Follow-up instructions: Watch for low sugar",
+    "createdAt": "2026-11-02T06:35:13.704Z",
+    "updatedAt": "2026-11-02T06:35:13.704Z",
+    "version": 1,
+    "noteId": "01a19af8-1ba8-7271-9b61-c77f0357a31e",
+    "noteVersion": 1,
+    "encounterSeq": 1,
+    "reason": "initial",
+    "sections": [
+      {
+        "sectionKey": "patient_history",
+        "title": "Patient History",
+        "start": 19,
+        "end": 783
+      },
+      {
+        "sectionKey": "anthropometric_measurements",
+        "title": "Anthropometric Measurements",
+        "start": 816,
+        "end": 1213
+      },
+      {
+        "sectionKey": "diet_history",
+        "title": "Diet History",
+        "start": 1231,
+        "end": 1962
+      },
+      {
+        "sectionKey": "nutrition_screening",
+        "title": "Nutrition Screening",
+        "start": 1987,
+        "end": 2070
+      },
+      {
+        "sectionKey": "nutritional_status",
+        "title": "Nutritional Status",
+        "start": 2094,
+        "end": 2144
+      },
+      {
+        "sectionKey": "nutrition_diagnosis",
+        "title": "Nutrition Diagnosis",
+        "start": 2169,
+        "end": 2380
+      },
+      {
+        "sectionKey": "plan_of_care",
+        "title": "Plan of Care",
+        "start": 2398,
+        "end": 3941
+      }
+    ],
+    "keyFindings": [],
+    "keyFindingsEncounterSeq": 1
+  },
+  "summaryText": "## Patient History\nEarlier record (2026-10-27): 46-year-old woman, T2DM since 2019, primary hypothyroidism since 2017, PCOS, obesity; Persistent hyperglycaemia despite tablets; HbA1c 8.9% (2026-10-24), fasting 168, post-meal 246 mg/dL; Weight 82 kg, BMI 31.6; No hypoglycaemia symptoms, no polyuria or weight loss; Current medicines: sitagliptin 100 mg oral once daily after breakfast, gliclazide MR 30 mg oral once daily before breakfast, levothyroxine 100 mcg oral once daily on empty stomach, pantoprazole 40 mg oral once daily before breakfast, cholecalciferol 60,000 IU oral once weekly, methylcobalamin 1500 mcg oral once daily; Metformin was stopped in May 2026 for persistent diarrhoea and bloating. Lipids: LDL 128, triglycerides 198; ALT 52, ultrasound grade 1 fatty liver.\n\n## Anthropometric Measurements\nEarlier record (2026-10-24): Weight 82 kg with BMI of 31.6, and waist circumference is 98 cm. Earlier record (2026-11-02): Measured vitals: BP 128/82 mmHg · HR 80 bpm · RR 16 /min · Temp 36.7 °C · SpO2 98 % · Wt 82 kg · Ht 161 cm · BMI 31.6 · Glucose 214 mg/dL · Pain 1/10 · recorded 2026-11-02T10:20:00+05:30 Random glucose after breakfast. Earlier record (2025-11-15): Waist circumference 98 cm.\n\n## Diet History\nEarlier record (2026-09-29): Weight 82.5 kg. Earlier record (2026-07-14): Food diary reviewed: breakfast puttu with kadala curry or appam; lunch rice 1.5 cups with fish curry and thoran; evening tea with biscuits or pazham pori on three days a week; dinner rice or chappathi; Tea 4 cups per day with 2 teaspoons sugar each; Reduced from 5 cups; Rice portion reduced from 2.5 cups to 1.5 cups at lunch. Walking 20 minutes three days per week. Earlier record (2026-07-14): Advised: half plate vegetables at lunch and dinner, replace pazham pori with roasted chana or guava, sugar in tea to be reduced to one teaspoon and then stopped, avoid fruit juice, include one fruit daily, limit coconut in curries; Continue 1,400 kcal outline.\n\n## Nutrition Screening\nThe patient's nutritional status is assessed as over-nourished with central obesity\n\n## Nutritional Status\nThe patient is over-nourished with central obesity\n\n## Nutrition Diagnosis\nThe patient exhibits poor glycaemic control due to large portions of rice and refined carbohydrates at three meals, late dinner around nine, sugary tea, fried snacks, low activity, stress eating, and short sleep\n\n## Plan of Care\nMedications with formulation, drug name, dose, frequency, duration:\n* Earlier record (2026-10-27): Gliclazide MR 60 mg oral once daily before breakfast; Sitagliptin 100 mg oral after breakfast; Levothyroxine 100 mcg oral on empty stomach; Pantoprazole 40 mg oral before breakfast; Vitamin D weekly 60,000 IU oral; Atorvastatin 10 mg oral at night (newly started)\n* Psyllium husk, isabgol, five grams, one teaspoon, in a glass of water orally once daily at night for fibre\nInvestigations ordered or planned:\n* Referral to the hospital physiotherapist for a graded exercise plan, because of knee pain\nEarlier record (2025-11-15): Patient/family education provided:\n* Aim for a weight loss of about half a kilo per week\n* Set caloric target at 1,400 kcal per day using the plate method\n* Breakfast should never be skipped\n* Earlier record (2025-11-15): Rice portion modification: Keep one cup of cooked rice at lunch and half cup at dinner. Fill half the plate with vegetables, a quarter with protein, a quarter with rice\n* Tea modification: Tea with no sugar by the end of next week\n* Evening snack: Roasted chana, sprouts, or a fruit\n* Dinner timing: Dinner by eight o'clock, even if the patient starts earlier and the husband joins later\n* Earlier record (2025-11-15): Physical activity: Walk thirty minutes briskly, five days a week, and a short ten-minute walk after dinner\n* Sleep duration: Aim for seven hours of sleep\n* Follow-up instructions: Maintain the food diary and bring it every visit\n* Follow-up instructions: Watch for low sugar",
+  "totalMs": 100848,
+  "input": {
+    "transcriptWords": 1392,
+    "notes": 8
+  }
+}

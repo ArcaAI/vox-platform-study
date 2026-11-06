@@ -1,0 +1,75 @@
+{
+  "runTag": "ui-DIET-1793608226976",
+  "dept": "DIET",
+  "ui": "http://localhost:5173",
+  "stubs": [
+    "EMR",
+    "audio helper (mmr_agent)"
+  ],
+  "maxSeconds": null,
+  "encounters": [
+    {
+      "label": "S1-E1",
+      "regNo": "UIDIET8227111",
+      "eventId": "ui-DIET-1793608226976-S1-E1",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": true,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": false,
+        "jobRequestsBeforeClick": 0,
+        "notGeneratedMessage": true,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "preSummaryJobStatus": 201,
+        "preSummaryButtonWhileRunning": "Generating pre-summary…",
+        "preSummaryStillPreparing": false,
+        "preSummaryAfterClickS": 22.1,
+        "preSummaryContentOnScreen": true,
+        "upToDateMessage": true,
+        "recapLabelsAtLaunch": [],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 9042
+      },
+      "preSummaryPanel": {
+        "chars": 35,
+        "words": 7,
+        "estTokens": 9
+      },
+      "audioSeconds": 242.8,
+      "transcript": {
+        "chars": 5160,
+        "words": 938,
+        "estTokens": 1290,
+        "fidelity": 0.765
+      },
+      "note": {
+        "chars": 3790,
+        "words": 613,
+        "estTokens": 948
+      },
+      "noteAfterStopS": 221.4,
+      "firstTranscriptS": 1.1,
+      "recapFrames": [],
+      "launchState": "new_visit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 3.1,
+        "preSummaryClicked": 9.2,
+        "preSummaryOnScreen": 31.3,
+        "recording": 32.4,
+        "firstTranscript": 33.5,
+        "audioDone": 275.2,
+        "stopClicked": 275.3,
+        "noteFinal": 496.7,
+        "reviewPhase": 497
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    }
+  ]
+}

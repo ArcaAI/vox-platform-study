@@ -1,0 +1,7 @@
+{
+  "message": "The model registry is platform-wide; clear the working tenant to read the model registry.",
+  "error": "Forbidden",
+  "statusCode": 403,
+  "correlationId": "01a19851-f383-71bf-bc52-e7a1b5246ca0",
+  "code": "HTTP.FORBIDDEN"
+}

@@ -1,0 +1,38 @@
+Pre-Summary of Medical History
+
+- Allergies & Contraindications: No known allergies documented.
+- Confirmed & Provisional Diagnoses:
+    - Iron deficiency anaemia secondary to heavy menstrual bleeding.
+    - New isolated thrombocytopenia, ? immune thrombocytopenia (ITP) (from 2026-10-30 review).
+    - Microcytic hypochromic anaemia (from 2025-12-18 consultation).
+- Family History: Not significant.
+- Plan of Care (Latest Note):
+    - Continue tranexamic acid 500 mg TDS only during menses as advised by Gynaecology (from previous notes).
+    - Avoid aspirin and all NSAIDs, paracetamol only for pain or fever (from 2026-10-30 review).
+    - Refer urgently to the Hemato-Oncology clinic (Dr. Sanjay Varma) for work-up due to new isolated thrombocytopenia (from 2026-10-30 review).
+    - Avoid intramuscular injections (from 2026-10-30 review).
+    - Return at once for black stools, blood in urine, nose bleeds that do not stop or severe headache (from 2026-10-30 review).
+- Investigations (Latest Note):
+    - Haemoglobin: 10.6 g/dL (ref 12.0-15.0) [L] (2026-10-29)
+    - MCV: 82 fL (ref 80-100) (2026-10-29)
+    - Total WBC count: 6.8 x10^3/uL (ref 4.0-11.0) (2026-10-29)
+    - Platelet count: 52 x10^3/uL (ref 150-400) (2026-10-29); 55 x10^3/uL in citrate tube (ref 150-400) (2026-10-30)
+    - Ferritin: 38 ng/mL (ref 15-150) (2026-10-30)
+    - Vitamin B12: 245 pg/mL (ref 200-900) (2026-10-30)
+    - Folate: 8.0 ng/mL (ref >4.0) (2026-10-30)
+    - PT / INR: 12.4 / 1.0 s (ref 11-14 / 0.8-1.2) (2026-10-30)
+    - aPTT: 31 s (ref 26-38) (2026-10-30)
+    - ALT: 24 U/L (ref 7-35) (2026-10-30)
+    - Serum creatinine: 0.8 mg/dL (ref 0.5-1.1) (2026-10-30)
+    - LDH: 190 U/L (ref 140-280) (2026-10-30)
+    - TSH: 2.4 mIU/L (ref 0.4-4.5) (2026-10-30)
+- Medications Prescribed (Latest Note):
+    - Tranexamic acid 500 mg TDS only during menses (from previous notes).
+    - Paracetamol 650 mg SOS only for pain or fever (from 2026-09-14 note).
+    - Injection ferric carboxymaltose 1000 mg IV in 100 ml normal saline over 20 minutes given in day care today, tolerated without reaction (from 2026-02-05 note).
+    - Folic acid 5 mg once daily (from 2026-02-05 and 2025-11-20 notes).
+- Diagnostics & Trends:
+    - Mild pallor; petechiae on shins noted in recent vitals.
+    - Platelet count showed a trend of thrombocytopenia from baseline (168 x 10^3/uL in June 2026) to 52 x 10^3/uL, with a repeat citrate tube count of 55 x 10^3/uL.
+    - Haemoglobin has been low (e.g., 10.6 g/dL as of 2026-10-29).
+    - Ferritin is low (38 ng/mL as of 2026-10-30).

@@ -1,0 +1,90 @@
+{
+  "slug": "uat_heme_revisit",
+  "name": "Hematology – Follow-up note",
+  "description": "Running-note shape for a Hematology follow-up visit: the headings of the ALaaSDocs reference prompt, verbatim and in order. source: ALaaSDocs hematology_revisit.md",
+  "shape": {
+    "schemaVersion": "1.0",
+    "title": "Hematology Consultation Note — Follow-up Visit",
+    "globalInstruction": "Write the clinical note in English only, in the third person and past tense, using the section headings exactly as declared. Record only what the doctor or patient stated in the consultation; add no recommendations, interpretations, diagnoses, plans or findings of your own. Never invent identifiers (names, hospital or visit numbers, dates), signatures or signatories; record them only where stated. State medication names and doses precisely. Document a negative history only when it was explicitly stated. Leave a section empty (null) when nothing relevant was stated, and write no placeholder text. Do not carry over information from any other patient. Exception to the third-person rule: the doctor's recommendations are rendered in the first-person voice as the reference template specifies (e.g. \"You should…\"). Exclude any heading or subheading without relevant content, and add no explanatory text outside the structured headings. Follow SAIL documentation guidelines: logical organisation, clinical relevance and clarity, omitting irrelevant detail. Use any contextual inputs for continuity only; do not repeat them verbatim.",
+    "sections": [
+      {
+        "key": "patient_details",
+        "title": "Patient Details",
+        "form": "BULLETS",
+        "instruction": "- Name\n- Age\n- Gender\n- UHID"
+      },
+      {
+        "key": "primary_diagnoses_and_comorbidities",
+        "title": "Primary Diagnoses & Co-morbidities",
+        "form": "BULLETS",
+        "instruction": "- List all hematologic diagnoses and co-morbid conditions mentioned in current and past case notes (do not omit any), with their initial diagnosis dates (most recent first)."
+      },
+      {
+        "key": "presenting_complaints",
+        "title": "Presenting Complaints",
+        "form": "BULLETS",
+        "instruction": "- Bullet current symptoms or concerns since the last visit."
+      },
+      {
+        "key": "history_of_presenting_illness",
+        "title": "History of Presenting Illness",
+        "form": "BULLETS",
+        "instruction": "- Describe changes since last visit (new, improved, worsened)."
+      },
+      {
+        "key": "past_medical_and_surgical_history",
+        "title": "Past Medical / Surgical History",
+        "form": "BULLETS",
+        "instruction": "- Summarize other relevant medical conditions and surgeries with dates, referencing prior case notes as needed."
+      },
+      {
+        "key": "family_history",
+        "title": "Family History",
+        "form": "BULLETS",
+        "instruction": "- Update any newly reported familial diagnoses or genetic disorders."
+      },
+      {
+        "key": "investigations",
+        "title": "Investigations",
+        "form": "BULLETS",
+        "instruction": "- CBC: latest hemoglobin and platelet values + date\n- Bone Marrow Aspiration & Biopsy: findings + date\n- Immunohistochemistry / Flow Cytometry: key markers\n- SPEP / SFLC & 24 h Urine IFE: results\n- Other labs/imaging: any additional tests with dates and results"
+      },
+      {
+        "key": "clinical_summary_of_findings",
+        "title": "Clinical Summary of Findings",
+        "form": "BULLETS",
+        "instruction": "- Synthesize the most recent examination and investigation results into a concise paragraph."
+      },
+      {
+        "key": "discussion",
+        "title": "Discussion / Clinical Interpretation",
+        "form": "BULLETS",
+        "instruction": "- Interpret trends, treatment responses, or evidence of disease progression."
+      },
+      {
+        "key": "treatment_options_considered",
+        "title": "Treatment Options Considered",
+        "form": "BULLETS",
+        "instruction": "- List any therapies evaluated during this visit, with brief rationale."
+      },
+      {
+        "key": "plan_of_care",
+        "title": "Plan of Care / Further Management",
+        "form": "BULLETS",
+        "instruction": "- Document the new management plan from this encounter, including:\n  - Medications, doses, routes, and schedules\n  - Procedures or referrals arranged"
+      },
+      {
+        "key": "follow_up_and_monitoring",
+        "title": "Follow-up and Monitoring Strategy",
+        "form": "BULLETS",
+        "instruction": "- Specify timing of the next appointment, required labs, and parameters to monitor."
+      },
+      {
+        "key": "prepared_by_and_signatories",
+        "title": "Prepared By & Signatories",
+        "form": "BULLETS",
+        "instruction": "- Prepared By: [Clinician Name & Role]\n- Signatories: [Co-signing Consultants & Dates]"
+      }
+    ]
+  }
+}

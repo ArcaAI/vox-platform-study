@@ -1,0 +1,96 @@
+{
+  "slug": "uat_surg_new_visit",
+  "name": "Surgery – New / Referral note",
+  "description": "Running-note shape for a Surgery new / referral visit: the headings of the ALaaSDocs reference prompt, verbatim and in order. source: ALaaSDocs surgery_new_referral.md",
+  "shape": {
+    "schemaVersion": "1.0",
+    "title": "Surgery Consultation Note — New / Referral Visit",
+    "globalInstruction": "Write the clinical note in English only, in the third person and past tense, using the section headings exactly as declared. Record only what the doctor or patient stated in the consultation; add no recommendations, interpretations, diagnoses, plans or findings of your own. Never invent identifiers (names, hospital or visit numbers, dates), signatures or signatories; record them only where stated. State medication names and doses precisely. Document a negative history only when it was explicitly stated. Leave a section empty (null) when nothing relevant was stated, and write no placeholder text. Do not carry over information from any other patient. Follow SAIL documentation guidelines: logical organisation, clinical relevance and clarity, omitting irrelevant detail. Use any contextual inputs for continuity only; do not repeat them verbatim.",
+    "sections": [
+      {
+        "key": "patient_demographics",
+        "title": "Patient Demographics",
+        "form": "BULLETS",
+        "instruction": "- Name, Hospital/Visit Number, Age, Sex, Date of Admission (DOA), Date of Surgery (DOS, if applicable)"
+      },
+      {
+        "key": "risk_factors_and_exposures",
+        "title": "Risk Factors & Exposures",
+        "form": "BULLETS",
+        "instruction": "- BMI; radiation exposure; tobacco/alcohol use; diet; physical activity; other relevant exposures"
+      },
+      {
+        "key": "personal_and_reproductive_history",
+        "title": "Personal & Reproductive History",
+        "form": "BULLETS",
+        "instruction": "- Menstrual history; obstetric history (G-P-L-A, deliveries, last childbirth); lactation (if relevant); endocrine history (thyroid/parathyroid-related symptoms)"
+      },
+      {
+        "key": "family_history",
+        "title": "Family History",
+        "form": "BULLETS",
+        "instruction": "- Familial malignancies or benign pathologies (relationship + diagnosis)"
+      },
+      {
+        "key": "presenting_complaints",
+        "title": "Presenting Complaints",
+        "form": "BULLETS",
+        "instruction": "- Chief complaint(s) with onset, duration, and progression"
+      },
+      {
+        "key": "history_of_present_illness",
+        "title": "History of Present Illness",
+        "form": "BULLETS",
+        "instruction": "- Symptom evolution narrative, including organ-specific details when relevant"
+      },
+      {
+        "key": "past_medical_and_surgical_history",
+        "title": "Past Medical & Surgical History",
+        "form": "BULLETS",
+        "instruction": "- Prior diagnoses, surgeries, therapies, with dates"
+      },
+      {
+        "key": "treatment_history",
+        "title": "Treatment History",
+        "form": "BULLETS",
+        "instruction": "- Neo/adjuvant therapies (chemo, hormonal, radiation): regimen, cycles, response, last cycle date"
+      },
+      {
+        "key": "medications_and_allergies",
+        "title": "Medications & Allergies",
+        "form": "BULLETS",
+        "instruction": "- Current meds (name, dose, route, schedule) with tolerance; known drug allergies"
+      },
+      {
+        "key": "physical_examination",
+        "title": "Physical Examination",
+        "form": "BULLETS",
+        "instruction": "- General exam: vitals, systemic findings\n- Local exam: site-specific findings (e.g., breast/thyroid/parathyroid/other local signs)"
+      },
+      {
+        "key": "investigations",
+        "title": "Investigations",
+        "form": "BULLETS",
+        "instruction": "- Imaging with key findings + dates; Biopsy/HPE results; relevant labs (CBC, LFTs, TSH/T3/T4, PTH, etc.)"
+      },
+      {
+        "key": "diagnosis",
+        "title": "Diagnosis",
+        "form": "BULLETS",
+        "instruction": "- Confirmed and provisional diagnosis(es), with diagnostic code(s) if stated by the clinician"
+      },
+      {
+        "key": "plan_of_care",
+        "title": "Plan of Care",
+        "form": "PROSE",
+        "instruction": "- Surgical/procedural plan; medical plan; referrals; follow-up timing and purpose"
+      },
+      {
+        "key": "patient_education_and_consent",
+        "title": "Patient Education & Consent",
+        "form": "BULLETS",
+        "instruction": "- Education topics covered; consent obtained"
+      }
+    ]
+  }
+}

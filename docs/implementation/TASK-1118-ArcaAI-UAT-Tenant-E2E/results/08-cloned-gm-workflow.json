@@ -1,0 +1,306 @@
+{
+  "id": "01a19875-c333-7a2f-bd7b-89124f2b6a38",
+  "tenantId": "01a19875-be86-7b6d-a38a-0bba2d846d90",
+  "slug": "general-medicine-consultation",
+  "name": "General Medicine Consultation",
+  "description": "Realtime transcription, medical NER and the per-turn General Medicine running note; case-note finalization at the close, a clinician review, and the {case_note, redactions} output. Governs consultations and is exposed on the API plane.",
+  "paletteKey": "core",
+  "versionNumber": 1,
+  "parentVersionId": null,
+  "status": "DRAFT",
+  "graph": {
+    "edges": [
+      {
+        "id": "e1",
+        "to": "n_presummary",
+        "from": "n_trigger",
+        "toPort": "after",
+        "fromPort": "next"
+      },
+      {
+        "id": "e2",
+        "to": "n_presummary",
+        "from": "n_trigger",
+        "toPort": "context",
+        "fromPort": "out"
+      },
+      {
+        "id": "e3",
+        "to": "n_finalize",
+        "from": "n_presummary",
+        "toPort": "after",
+        "fromPort": "next"
+      },
+      {
+        "id": "e4",
+        "to": "n_asr",
+        "from": "n_trigger",
+        "toPort": "after",
+        "fromPort": "next"
+      },
+      {
+        "id": "e5",
+        "to": "n_ner",
+        "from": "n_asr",
+        "toPort": "in",
+        "fromPort": "transcript"
+      },
+      {
+        "id": "e6",
+        "to": "n_summary",
+        "from": "n_trigger",
+        "toPort": "context",
+        "fromPort": "out"
+      },
+      {
+        "id": "e7",
+        "to": "n_summary",
+        "from": "n_ner",
+        "toPort": "in",
+        "fromPort": "out"
+      },
+      {
+        "id": "e8",
+        "to": "n_finalize",
+        "from": "n_summary",
+        "toPort": "in",
+        "fromPort": "out"
+      },
+      {
+        "id": "e9",
+        "to": "n_review",
+        "from": "n_finalize",
+        "toPort": "in",
+        "fromPort": "out"
+      },
+      {
+        "id": "e10",
+        "to": "n_output",
+        "from": "n_finalize",
+        "toPort": "in",
+        "fromPort": "data"
+      },
+      {
+        "id": "e11",
+        "to": "n_output",
+        "from": "n_review",
+        "toPort": "after",
+        "fromPort": "next"
+      },
+      {
+        "id": "e12",
+        "to": "n_transcript",
+        "from": "n_trigger",
+        "toPort": "in",
+        "fromPort": "out"
+      },
+      {
+        "id": "e13",
+        "to": "n_ner",
+        "from": "n_transcript",
+        "toPort": "in",
+        "fromPort": "text"
+      }
+    ],
+    "nodes": [
+      {
+        "id": "n_trigger",
+        "type": "core.trigger",
+        "config": {
+          "kinds": [
+            "consultation",
+            "api"
+          ],
+          "contextSchema": {
+            "contextSchemaId": "79000000-0000-0000-0002-000000000001"
+          }
+        }
+      },
+      {
+        "id": "n_presummary",
+        "type": "core.agent",
+        "config": {
+          "onError": "degrade",
+          "agentRef": {
+            "slug": "case-notes-pre-summary"
+          },
+          "execution": {
+            "lane": "realtime",
+            "cadence": "onStart"
+          }
+        }
+      },
+      {
+        "id": "n_asr",
+        "type": "core.agent",
+        "config": {
+          "onError": "fail",
+          "agentRef": {
+            "slug": "realtime-transcription"
+          },
+          "execution": {
+            "lane": "realtime",
+            "cadence": "perTurn"
+          }
+        }
+      },
+      {
+        "id": "n_transcript",
+        "type": "core.data",
+        "config": {
+          "mappings": [
+            {
+              "to": "text",
+              "from": "in.transcript.text"
+            }
+          ]
+        }
+      },
+      {
+        "id": "n_ner",
+        "type": "core.agent",
+        "config": {
+          "onError": "degrade",
+          "agentRef": {
+            "slug": "medical-ner"
+          },
+          "execution": {
+            "lane": "realtime",
+            "cadence": "perTurn"
+          }
+        }
+      },
+      {
+        "id": "n_summary",
+        "type": "core.agent",
+        "config": {
+          "onError": "degrade",
+          "agentRef": {
+            "slug": "general-medicine-summarization"
+          },
+          "execution": {
+            "lane": "realtime",
+            "cadence": "perTurn"
+          }
+        }
+      },
+      {
+        "id": "n_finalize",
+        "type": "core.agent",
+        "config": {
+          "dna": {
+            "enabled": true
+          },
+          "onError": "fail",
+          "agentRef": {
+            "slug": "casenote-finalization"
+          },
+          "execution": {
+            "lane": "durable",
+            "cadence": "onEnd"
+          },
+          "timeoutSeconds": 3600
+        }
+      },
+      {
+        "id": "n_review",
+        "type": "core.humanReview",
+        "config": {
+          "allowEdit": true,
+          "assignRole": "DOCTOR",
+          "reviewType": "clinical_finalization",
+          "instructions": "Review the finalized case note. Approve to sign it off, or edit it and approve; reject to discard this finalization.",
+          "timeoutSeconds": 3600
+        }
+      },
+      {
+        "id": "n_output",
+        "type": "core.output",
+        "config": {
+          "protocols": [
+            "http",
+            "http-sse",
+            "socket"
+          ],
+          "outputSchema": {
+            "type": "object",
+            "required": [
+              "case_note"
+            ],
+            "properties": {
+              "case_note": {
+                "type": "string"
+              },
+              "redactions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "text",
+                    "label"
+                  ],
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "onSchemaViolation": "fail"
+        }
+      }
+    ],
+    "version": 1
+  },
+  "graphChecksum": "c520a0f7b89d782cf22ffa82688066b488092f2731e6b3236577881243c13d74",
+  "compiledConfig": null,
+  "compiledConfigChecksum": null,
+  "registryChecksum": null,
+  "validationReport": {
+    "ok": false,
+    "findings": [
+      {
+        "code": "CONTEXT_SCHEMA_NOT_FOUND",
+        "path": "/contextSchema/contextSchemaId",
+        "nodeId": "n_trigger",
+        "ruleId": "WF-PUB",
+        "message": "node `n_trigger`: context schema `79000000-0000-0000-0002-000000000001` is not visible to this tenant. A schema is CLONED into a tenant, never shared from SYSTEM.",
+        "severity": "ERROR",
+        "ruleClass": "schema"
+      },
+      {
+        "code": "INPUT_MULTIPLE_PRODUCERS",
+        "path": "/inputs/message",
+        "nodeId": "n_ner",
+        "ruleId": "WF-PUB",
+        "message": "node `n_ner`: `message` of step `n_ner` is fed by 2 steps (`nodes.n_transcript.outputs.text`, `nodes.n_asr.outputs.transcript`); only one value can arrive. Today the latest producer that ran wins. Bind the input explicitly, or combine the values with a Merge step.",
+        "severity": "WARNING",
+        "ruleClass": "schema"
+      }
+    ],
+    "evaluatedAt": "2026-11-01T18:53:36.922Z",
+    "reportVersion": 1,
+    "ruleSetVersion": 0,
+    "registryChecksum": "52a0cfd5613bd1b9f708908a5ac6d62c819367be67f685cf94efe52738fec8e1"
+  },
+  "currentRegistryChecksum": "52a0cfd5613bd1b9f708908a5ac6d62c819367be67f685cf94efe52738fec8e1",
+  "needsReview": false,
+  "validatedAt": "2026-11-01T18:53:36.947Z",
+  "publishedAt": null,
+  "deprecatedAt": null,
+  "isActive": false,
+  "sourceTemplateSlug": "general-medicine-consultation",
+  "templateLocked": true,
+  "resourceStatus": "ENABLED",
+  "createdAt": "2026-11-01T18:53:36.947Z",
+  "updatedAt": "2026-11-01T18:53:36.947Z",
+  "createdBy": "70000000-0000-0000-0000-000000000001",
+  "updatedBy": null,
+  "version": 1,
+  "tags": []
+}

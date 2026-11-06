@@ -1,0 +1,136 @@
+{
+  "tag": "cpB",
+  "dept": "DERM",
+  "visit": "revisit",
+  "encounters": 2,
+  "steps": {
+    "open": {
+      "status": 201,
+      "ms": 1744,
+      "id": "01a198c8-5509-7db6-a892-fe5ef6c08eaa",
+      "departmentId": "01a1987c-9793-7986-b3c0-d79c7b2d897c",
+      "visitType": "revisit",
+      "clinicianUserId": "01a198c8-5466-7fc7-9ce4-2c99989e4e41",
+      "summaryTrigger": {
+        "mode": "manual",
+        "source": "code-default",
+        "resolvedAt": "2026-11-01T20:23:48.233Z"
+      }
+    },
+    "preSummaryEnqueue": {
+      "status": 201,
+      "ms": 309,
+      "job": "01a198c8-5a55-7244-9bb7-4c7fb995956b"
+    },
+    "preSummary": {
+      "waitedMs": 17097,
+      "chars": 1634,
+      "words": 256,
+      "estTokens": 409
+    },
+    "start": {
+      "status": 200,
+      "ms": 260
+    },
+    "transcripts": [
+      {
+        "status": 201,
+        "ms": 251,
+        "words": 373
+      },
+      {
+        "status": 201,
+        "ms": 167,
+        "words": 337
+      }
+    ],
+    "stop": {
+      "status": 200,
+      "ms": 175
+    },
+    "summaryEnqueue": {
+      "status": 201,
+      "ms": 18047,
+      "job": "harness-doc-117ced4c-5cfc-4ce7-8b4f-9b473251bad9"
+    },
+    "summary": {
+      "waitedMs": 37231,
+      "sections": 8,
+      "chars": 2631,
+      "words": 415,
+      "estTokens": 658
+    }
+  },
+  "preSummary": "Pre-Summary of Medical History\n\n- Allergies & Contraindications:\n    - No drug allergy documented.\n\n- Confirmed & Provisional Diagnoses:\n    - Hashimoto's thyroiditis (confirmed by anti-TPO positive in September 2026).\n    - Chronic spontaneous urticaria (corrected diagnosis from initial scabies suspicion).\n\n- Family History:\n    - Not significant for urticaria.\n\n- Plan of Care (Latest Note):\n    - Continue tab levothyroxine 25 mcg once daily on empty stomach, 30 minutes before breakfast, avoiding tea, milk, or calcium tablets.\n    - Continue step-down of levocetirizine to 5 mg once daily at night for 3 months, reverting to 10 mg if symptoms flare.\n    - Avoid NSAIDs and aspirin; avoid alcohol and hot showers.\n    - Symptom and trigger diary advised.\n    - Review in 6 weeks with the diary and UAS7 chart.\n\n- Investigations (Latest Note):\n    - Repeat TSH after 6 weeks (following thyroid initiation).\n\n- Medications Prescribed (Latest Note):\n    - tab levothyroxine 25 mcg once daily on empty stomach, 30 minutes before breakfast.\n    - levocetirizine 10 mg at night (current dose mentioned in previous notes; step-down plan is active).\n\n- Diagnostics & Trends:\n    - Thyroid function was adequate on the present dose of levothyroxine.\n    - Previous labs showed TSH 3.6 mIU/L, free T4 1.2 ng/dL, anti-TPO 380 IU/mL, haemoglobin 12.4 g/dL, ferritin 28 ng/mL, and low 25-OH vitamin D (17 ng/mL).\n    - Recent vitals show BP 108/70 mmHg, HR 78 bpm, Temp 36.7 °C, SpO2 99 %, Wt 54 kg, Ht 158 cm, BMI 21.6, and Glucose 92 mg/dL.\n    - Hair loss noted as two well-defined smooth bald patches on the scalp (occipital and vertex).",
+  "summary": {
+    "id": "01a198c9-745d-741a-89a1-9d9ac21ab62e",
+    "consultationId": "01a198c8-5509-7db6-a892-fe5ef6c08eaa",
+    "type": "RAW_SUMMARY",
+    "content": "## Response to Treatment\nThe patient reported improvement in hair loss since the first session. The occipital patch showed regrowth of fine white vellus hairs covering approximately forty percent, and the vertex patch showed about sixty to seventy percent regrowth with only a small central area bald, about one centimetre. Urticaria remained controlled, with two mild episodes noted in six weeks, both occurring after sun exposure.\n\n## Medication Adherence\nThe patient reported using Mometasone once at night daily, noting she missed about one week due to travel but used it otherwise every night without burning or itching. She continued taking Vitamin D capsules daily without missing a dose. Onion juice was used three times and then stopped because of the smell, as advised by the doctor.\n\n## New Symptoms or Lesions\nThe patient reported no new lesions or loss from the eyebrows. She experienced two mild episodes of hives in six weeks, both occurring after sun exposure and lasting only a few hours.\n\n## Follow-Up Investigations\nKOH mount from the scalp margin was negative for fungal elements. Fungal culture showed no growth at three weeks. Earlier record (2026-09-10): TSH was noted as two point eight on twenty-five of levothyroxine. Zero point one millilitre per site, to the residual bald areas today, about six points on the occipital patch and two on the vertex. A follow-up review in six weeks for a third session if hair is still present and to review TSH done by Medicine was planned.\n\n## Clinical Examination\nDermatoscope examination showed fewer yellow dots and many vellus hairs, with no exclamation-mark hairs noted. Hair pull test at the margins was negative. Earlier record (2026-03-05): The patient's general condition was good.\n\n## Updated Diagnosis / Assessment\nAlopecia areata patchy type, six weeks after first intralesional triamcinolone. Disease appears stable now with regrowth of fine hair in both patches. Thyroid function is stable with TSH at two point eight on levothyroxine.\n\n## Updated Treatment Plan\nContinue mometasone furoate zero point one percent lotion once daily at night for four more weeks, then on alternate nights for four weeks. Continue cholecalciferol two thousand international units daily to complete three months. Earlier record (2026-10-30): Continue levocetirizine five milligrams at night and levothyroxine twenty-five micrograms. No oral steroids or other systemic drugs are needed now. Avoid onion juice and other home applications.\n\n## Next Follow-Up Advice\nNext follow-up in six weeks for a third session if there is still bald skin, and to review TSH done by Medicine.",
+    "createdAt": "2026-11-01T20:25:01.789Z",
+    "updatedAt": "2026-11-01T20:25:01.789Z",
+    "version": 1,
+    "noteId": "01a198c9-745d-741a-89a1-9d9ac21ab62e",
+    "noteVersion": 1,
+    "encounterSeq": 1,
+    "reason": "initial",
+    "sections": [
+      {
+        "sectionKey": "response_to_treatment",
+        "title": "Response to Treatment",
+        "start": 25,
+        "end": 432
+      },
+      {
+        "sectionKey": "medication_adherence",
+        "title": "Medication Adherence",
+        "start": 458,
+        "end": 793
+      },
+      {
+        "sectionKey": "new_symptoms_or_lesions",
+        "title": "New Symptoms or Lesions",
+        "start": 822,
+        "end": 1005
+      },
+      {
+        "sectionKey": "follow_up_investigations",
+        "title": "Follow-Up Investigations",
+        "start": 1035,
+        "end": 1501
+      },
+      {
+        "sectionKey": "clinical_examination",
+        "title": "Clinical Examination",
+        "start": 1527,
+        "end": 1752
+      },
+      {
+        "sectionKey": "updated_diagnosis_assessment",
+        "title": "Updated Diagnosis / Assessment",
+        "start": 1788,
+        "end": 2011
+      },
+      {
+        "sectionKey": "updated_treatment_plan",
+        "title": "Updated Treatment Plan",
+        "start": 2039,
+        "end": 2492
+      },
+      {
+        "sectionKey": "next_follow_up_advice",
+        "title": "Next Follow-Up Advice",
+        "start": 2519,
+        "end": 2631
+      }
+    ],
+    "keyFindings": [],
+    "keyFindingsEncounterSeq": 1
+  },
+  "summaryText": "## Response to Treatment\nThe patient reported improvement in hair loss since the first session. The occipital patch showed regrowth of fine white vellus hairs covering approximately forty percent, and the vertex patch showed about sixty to seventy percent regrowth with only a small central area bald, about one centimetre. Urticaria remained controlled, with two mild episodes noted in six weeks, both occurring after sun exposure.\n\n## Medication Adherence\nThe patient reported using Mometasone once at night daily, noting she missed about one week due to travel but used it otherwise every night without burning or itching. She continued taking Vitamin D capsules daily without missing a dose. Onion juice was used three times and then stopped because of the smell, as advised by the doctor.\n\n## New Symptoms or Lesions\nThe patient reported no new lesions or loss from the eyebrows. She experienced two mild episodes of hives in six weeks, both occurring after sun exposure and lasting only a few hours.\n\n## Follow-Up Investigations\nKOH mount from the scalp margin was negative for fungal elements. Fungal culture showed no growth at three weeks. Earlier record (2026-09-10): TSH was noted as two point eight on twenty-five of levothyroxine. Zero point one millilitre per site, to the residual bald areas today, about six points on the occipital patch and two on the vertex. A follow-up review in six weeks for a third session if hair is still present and to review TSH done by Medicine was planned.\n\n## Clinical Examination\nDermatoscope examination showed fewer yellow dots and many vellus hairs, with no exclamation-mark hairs noted. Hair pull test at the margins was negative. Earlier record (2026-03-05): The patient's general condition was good.\n\n## Updated Diagnosis / Assessment\nAlopecia areata patchy type, six weeks after first intralesional triamcinolone. Disease appears stable now with regrowth of fine hair in both patches. Thyroid function is stable with TSH at two point eight on levothyroxine.\n\n## Updated Treatment Plan\nContinue mometasone furoate zero point one percent lotion once daily at night for four more weeks, then on alternate nights for four weeks. Continue cholecalciferol two thousand international units daily to complete three months. Earlier record (2026-10-30): Continue levocetirizine five milligrams at night and levothyroxine twenty-five micrograms. No oral steroids or other systemic drugs are needed now. Avoid onion juice and other home applications.\n\n## Next Follow-Up Advice\nNext follow-up in six weeks for a third session if there is still bald skin, and to review TSH done by Medicine.",
+  "totalMs": 75281,
+  "input": {
+    "transcriptWords": 718,
+    "notes": 8
+  }
+}

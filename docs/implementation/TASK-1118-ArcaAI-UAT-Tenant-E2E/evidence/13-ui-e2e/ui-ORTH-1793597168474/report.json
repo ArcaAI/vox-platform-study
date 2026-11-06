@@ -1,0 +1,213 @@
+{
+  "runTag": "ui-ORTH-1793597168474",
+  "dept": "ORTH",
+  "ui": "http://localhost:5173",
+  "stubs": [
+    "EMR",
+    "audio helper (mmr_agent)"
+  ],
+  "maxSeconds": null,
+  "encounters": [
+    {
+      "label": "S0-no-notes",
+      "regNo": "UI97168804",
+      "eventId": "ui-ORTH-1793597168474-S0-no-notes",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": false,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": true,
+        "preSummaryButtonEnabledBeforeClick": false,
+        "recapLabelsAtLaunch": [],
+        "ready": true
+      },
+      "marks": {
+        "ready": 1.9
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    {
+      "label": "S1-E1",
+      "regNo": "UI97173473",
+      "eventId": "ui-ORTH-1793597168474-S1-E1",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": false,
+        "preSummaryButtonText": "Generating pre-summary…",
+        "noNotesHintVisible": false,
+        "autoJobRunningOnLaunch": true,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "preSummaryJobStatus": 201,
+        "preSummaryButtonWhileRunning": "Generate pre-summary",
+        "preSummaryStillPreparing": false,
+        "preSummaryAfterClickS": 0.8,
+        "recapLabelsAtLaunch": [],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 13120
+      },
+      "preSummaryPanel": {
+        "chars": 35,
+        "words": 7,
+        "estTokens": 9
+      },
+      "audioSeconds": 271.8,
+      "transcript": {
+        "chars": 7318,
+        "words": 1461,
+        "estTokens": 1830,
+        "fidelity": 0.848
+      },
+      "note": {
+        "chars": 4307,
+        "words": 656,
+        "estTokens": 1077
+      },
+      "noteAfterStopS": 231.8,
+      "firstTranscriptS": 1.5,
+      "recapFrames": [],
+      "launchState": "new_visit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 3,
+        "autoJobFinished": 26.7,
+        "preSummaryClicked": 26.8,
+        "preSummaryOnScreen": 27.6,
+        "recording": 28.6,
+        "presummary:running": 29.7,
+        "firstTranscript": 30.1,
+        "presummary:ready": 51.4,
+        "audioDone": 300.5,
+        "stopClicked": 300.6,
+        "noteFinal": 532.4,
+        "reviewPhase": 532.9
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    {
+      "label": "S2-E1",
+      "regNo": "UI97708719",
+      "eventId": "ui-ORTH-1793597168474-S2-E1",
+      "visit": "revisit",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": false,
+        "preSummaryButtonText": "Generating pre-summary…",
+        "noNotesHintVisible": false,
+        "autoJobRunningOnLaunch": true,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "preSummaryJobStatus": 201,
+        "preSummaryButtonWhileRunning": "Generate pre-summary",
+        "preSummaryStillPreparing": false,
+        "preSummaryAfterClickS": 0.9,
+        "recapLabelsAtLaunch": [],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 4934
+      },
+      "preSummaryPanel": {
+        "chars": 35,
+        "words": 7,
+        "estTokens": 9
+      },
+      "audioSeconds": 132.1,
+      "transcript": {
+        "chars": 3121,
+        "words": 614,
+        "estTokens": 781,
+        "fidelity": 0.807
+      },
+      "note": {
+        "chars": 1458,
+        "words": 250,
+        "estTokens": 365
+      },
+      "noteAfterStopS": 63.7,
+      "firstTranscriptS": 1.5,
+      "recapFrames": [],
+      "launchState": "revisit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 1.5,
+        "autoJobFinished": 21.1,
+        "preSummaryClicked": 21.2,
+        "preSummaryOnScreen": 22.1,
+        "recording": 23.1,
+        "presummary:running": 24,
+        "firstTranscript": 24.6,
+        "presummary:ready": 38.1,
+        "audioDone": 155.2,
+        "stopClicked": 155.3,
+        "noteFinal": 219,
+        "reviewPhase": 219.3
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    {
+      "label": "S2-E2",
+      "regNo": "UI97708719",
+      "eventId": "ui-ORTH-1793597168474-S2-E2",
+      "visit": "revisit",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": true,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": false,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "recapLabelsAtLaunch": [
+          "Recap · Encounter 1"
+        ],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 8653
+      },
+      "audioSeconds": 154.9,
+      "transcript": {
+        "chars": 4626,
+        "words": 781,
+        "estTokens": 1157,
+        "fidelity": 0.815
+      },
+      "note": {
+        "chars": 2527,
+        "words": 442,
+        "estTokens": 632
+      },
+      "noteAfterStopS": 75.7,
+      "firstTranscriptS": 1.9,
+      "recapFrames": [
+        1
+      ],
+      "launchState": "revisit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 2.5,
+        "recapFrame": 2.6,
+        "recording": 5.3,
+        "presummary:running": 6.4,
+        "firstTranscript": 7.2,
+        "presummary:ready": 25.1,
+        "audioDone": 160.2,
+        "stopClicked": 160.3,
+        "noteFinal": 236,
+        "reviewPhase": 236.5
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    }
+  ]
+}

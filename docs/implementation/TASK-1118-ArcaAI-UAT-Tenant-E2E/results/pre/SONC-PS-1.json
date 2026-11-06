@@ -1,0 +1,52 @@
+{
+  "tag": "matrix",
+  "case": "PS-1",
+  "dept": "SONC",
+  "label": "1 note (latest)",
+  "agent": "uat-sonc-pre-summary",
+  "status": 200,
+  "ms": 60577,
+  "concurrency": 4,
+  "input": {
+    "notes": 1,
+    "notesWords": 467,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 4498
+  },
+  "runId": "c659e5d6-92ce-8c26-97a6-048a79ec49ca",
+  "sse": {
+    "status": 200,
+    "events": 35,
+    "ttfbMs": 124,
+    "firstTokenMs": 14484,
+    "terminal": "run.completed",
+    "terminalAtMs": 60230,
+    "deltas": 31
+  },
+  "output": "Allergies & Contraindications:\n- No known drug allergy documented (context_formatted_previous_visits)\n\nConfirmed & Provisional Diagnoses:\n- Invasive ductal carcinoma, no special type, Nottingham grade 2 (score 7): ER positive, 90 percent, strong; PR positive 60 percent; HER2 1+ negative; Ki-67 20 percent (recorded 2026-10-19)\n\nFamily History:\n- Mother had breast cancer at 61 (context_formatted_previous_visits)\n\nInvestigations (Latest Dept Note):\n- Mammography with tomosynthesis (bilateral): Right 10 o'clock spiculated mass 2.8 cm, BI-RADS 5; left BI-RADS 2 [H] (recorded 2026-10-12)\n- Breast ultrasound: Right mass 2.7 x 2.4 x 2.2 cm; level I axillary node 1.4 cm with thickened cortex; left 6 mm simple cyst [H] (recorded 2026-10-12)\n- Core biopsy right breast (HPE): Invasive ductal carcinoma NST, Nottingham grade 2 (score 7) [H] (recorded 2026-10-19)\n- IHC: ER 90% strong positive; PR 60% positive; HER2 1+ negative; Ki-67 20% (recorded 2026-10-19)\n- Chest X-ray PA: Normal (recorded 2026-10-27)\n- Haemoglobin: 12.6 g/dL (ref 12.0-15.0) (recorded 2026-10-27)\n- Serum creatinine: 0.8 mg/dL (ref 0.5-1.1) (recorded 2026-10-27)\n- AST / ALT: 28 / 24 U/L (ref <35) (recorded 2026-10-27)\n- Alkaline phosphatase: 82 U/L (ref 40-129) (recorded 2026-10-27)\n- Serum calcium: 9.4 mg/dL (ref 8.6-10.2) (recorded 2026-10-27)\n- TSH: 2.9 mIU/L (ref 0.4-4.0) (recorded 2026-10-27)\n\nDiagnostics & Trends:\n- Right breast mass was noted in January 2026, initially 1.1 cm, labelled probable fibroadenoma (BI-RADS 3) in February; enlarged to 1.6 cm by May with suspicious cytology (context_formatted_previous_visits)\n\nPlan of Care (Latest Dept Note):\n- Refer to Dr. Rajeev Pillai (surgical oncology) for breast MDT planning (context_formatted_previous_visits)\n- Advise staging work-up (CT chest and abdomen with contrast, bone scan), baseline liver and renal function, and baseline echocardiography if chemotherapy is considered (context_formatted_previous_visits)\n- Patient and husband counselled regarding diagnosis; they were anxious but accepting, and understood that treatment will be decided by the multidisciplinary team (context_formatted_previous_visits)\n- Genetic counselling to be considered due to strong family history of breast cancer in mother at 61 (context_formatted_previous_visits)\n- Review with reports in one week at the MDT clinic (context_formatted_previous_visits)\n\nMedications Prescribed (Latest Dept Note):\n- Telmisartan 40 mg oral once daily for hypertension (context_formatted_previous_visits)\n- Levothyroxine 50 mcg oral once daily before breakfast for hypothyroidism (context_formatted_previous_visits)\n- Paracetamol 650 mg oral when required for pain (context_formatted_previous_visits)",
+  "outputStats": {
+    "chars": 2706,
+    "words": 369,
+    "estTokens": 677
+  },
+  "score": {
+    "recall": 0.714,
+    "factsSupplied": 7,
+    "factsHit": 5,
+    "missed": [
+      "52-year-old postmenopausal woman (menopause 2024) followed in breast clinic; right breast lump at 10 o'clock first noted January 2026",
+      "Amlodipine 5 mg stopped July 2026 for pedal oedema; telmisartan 40 mg once daily started; levothyroxine 50 mcg for hypothyroidism"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

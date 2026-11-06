@@ -1,0 +1,56 @@
+{
+  "tag": "matrix",
+  "case": "SU-4",
+  "dept": "GEN",
+  "label": "revisit, 2 encounters",
+  "agent": "uat-gen-summary-revisit",
+  "status": 200,
+  "ms": 75264,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 712,
+    "preSummaryWords": 389,
+    "messageStats": {
+      "chars": 4444,
+      "words": 725,
+      "estTokens": 1111
+    },
+    "variableChars": 3817
+  },
+  "runId": "4c3f7976-e41b-8905-8f41-7bd313396781",
+  "sse": {
+    "status": 200,
+    "events": 62,
+    "ttfbMs": 118,
+    "firstTokenMs": 32847,
+    "terminal": "run.completed",
+    "terminalAtMs": 74822,
+    "deltas": 57
+  },
+  "output": "**Last Visit Complaints**\n- Burning pain both soles (improved to 2-3/10, even at night)\n- Itching in the private area for three days in mid-November (resolved with cream)\n- Tingling in the left little finger sometimes\n\n**Previous Diagnosis**\n- Type 2 Diabetes Mellitus (recorded 2026-10-30)\n- Hypertension (recorded 2026-09-23)\n- Dyslipidemia (recorded 2026-09-23)\n- Mild non-proliferative diabetic retinopathy both eyes (recorded 2026-01-22)\n\n**Current Medications**\n- Tab Metformin 1000 mg BD after food\n- Tab Sitagliptin 100 mg OD after breakfast\n- Tab Amlodipine 5 mg OD\n- Tab Telmisartan 40 mg OD in the morning (increased to 80 mg once daily)\n- Tab Atorvastatin 40 mg HS at night\n- Tab Aspirin 75 mg OD after lunch\n- Methylcobalamin 1500 microgram daily\n- Pregabalin 75 mg OD at night\n\n**Investigations (Previous vs Current)**\n- **HbA1c:** Trend from 8.4% on 2026-10-28 to 8.1% on 2026-10-30. Repeat in February.\n- **Fasting Plasma Glucose:** Previous readings included 162 mg/dL (2026-10-28) and 128 mg/dL (current lab). Post-meal was 238 mg/dL previously, now 172 mg/dL.\n- **Serum Creatinine:** 1.0 mg/dL on 2026-10-28; 1.0 mg/dL on 2026-11-02 (check in two weeks). eGFR was 82 mL/min/1.73m2 previously, now 80 mL/min/1.73m2.\n- **Urine Albumin Creatinine Ratio:** Mildly raised at 48 mg/g on 2026-10-28 (earlier was 18 mg/g).\n- **Hemoglobin:** 13.2 g/dL on 2026-10-28.\n\n**General Examination & Vitals**\n- BP: 138/86 mmHg (recorded 2026-11-02) / 132/82 mmHg (current reading).\n- HR: 82 bpm / 76 bpm.\n- RR: 16 /min.\n- Temperature: 36.9 °C.\n- Weight: 74 kg previously, down to 72.5 kg on 2026-11-02.\n- Height: 168 cm.\n- BMI: 26.2.\n\n**Current Diagnosis**\n- Type 2 Diabetes Mellitus with diabetic peripheral neuropathy, early diabetic kidney disease (albuminuria stage A2), hypertension, dyslipidemia, B12 deficiency on replacement, mild NPDR unchanged.\n\n**Treatment Plan**\n- Increase Telmisartan from 40 mg to 80 mg once daily for albuminuria and pressure.\n- Continue Empagliflozin 10 mg once daily.\n- Continue Metformin 1000 mg twice daily.\n- Continue Sitagliptin 100 mg once daily.\n- Continue Amlodipine 5 mg OD.\n- Continue Atorvastatin 40 mg HS at night.\n- Continue Aspirin 75 mg OD after lunch.\n- Continue Methylcobalamin 1500 microgram daily.\n- Pregabalin 75 mg OD at night (not increased as pain is controlled).\n\n**Follow-up Plan**\n- Repeat HbA1c, lipid profile, B12, creatinine, potassium, and urine albumin creatinine ratio in February.\n- Eye review in May.\n- Follow up in 12 weeks, by the end of March.\n- Continue current diet and walking regimen.\n- Maintain genital hygiene and daily foot care.\n- Return earlier for any foot wound, vomiting, or low sugars.\n\n**Additional Data**\n- Date of last retinopathy screening: May (review scheduled).\n- Previous vaccination dates: Not discussed in context.",
+  "outputStats": {
+    "chars": 2809,
+    "words": 447,
+    "estTokens": 703
+  },
+  "score": {
+    "recall": 0.571,
+    "factsSupplied": 7,
+    "factsHit": 4,
+    "missed": [
+      "Burning pain much better, 2-3/10, sleeping through the night",
+      "Nerve conduction study: mild sensorimotor axonal polyneuropathy of lower limbs",
+      "Urine ACR 48 mg/g (previously 18), albuminuria A2; creatinine 1.0, eGFR 80, K 4.4"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 10,
+    "headingsFound": 9,
+    "headingsMissing": [
+      "Doctor’s Instructions & Orders"
+    ],
+    "nonAscii": false
+  }
+}

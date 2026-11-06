@@ -1,0 +1,61 @@
+{
+  "tag": "edge-all",
+  "case": "PS-5",
+  "dept": "DIET",
+  "label": "EDGE-long: 30 notes",
+  "agent": "uat-diet-pre-summary",
+  "status": 200,
+  "ms": 87038,
+  "concurrency": 4,
+  "input": {
+    "notes": 30,
+    "notesWords": 2039,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 17779
+  },
+  "runId": "3c410673-d4b6-87f2-bdb0-1319f780f68f",
+  "sse": {
+    "status": 200,
+    "events": 59,
+    "ttfbMs": 818,
+    "firstTokenMs": 6654,
+    "terminal": "run.completed",
+    "terminalAtMs": 86368,
+    "deltas": 55
+  },
+  "output": "Allergies & Contraindications:\n* Prior sulfa allergy (rash) noted (recorded 2026-09-22).\n\nConfirmed & Provisional Diagnoses:\n* CKD G4 A3 (diabetic kidney disease with cardiorenal component) (recorded 2026-10-29).\n* Heart failure with preserved ejection fraction (recorded 2026-10-29).\n* Paroxysmal atrial fibrillation on apixaban (recorded 2026-10-29).\n* T2DM 22 years (recorded 2026-10-29).\n* Previous NSTEMI with PCI in 2022 (recorded 2026-10-29).\n\nFamily History:\n* No family history documented.\n\nInvestigations (Latest Dept Note):\n* Serum creatinine of 2.2 mg/dL on 2026-10-26 (recorded 2026-10-26).\n* eGFR of 24 mL/min/1.73m2 [L] on 2026-10-26 (recorded 2026-10-26).\n* Blood urea of 82 mg/dL on 2026-10-26 (recorded 2026-10-26).\n* Serum sodium of 133 mmol/L [L] on 2026-10-26 (recorded 2026-10-26).\n* Serum potassium of 5.3 mmol/L [H] on 2026-10-26 (recorded 2026-10-26).\n* Serum chloride of 100 mmol/L on 2026-10-26 (recorded 2026-10-26).\n* Serum bicarbonate of 19 mmol/L [L] on 2026-10-26 (recorded 2026-10-26).\n* Serum calcium of 8.7 mg/dL on 2026-10-26 (recorded 2026-10-26).\n* Serum phosphate of 4.9 mg/dL [H] on 2026-10-26 (recorded 2026-10-26).\n* Intact PTH of 148 pg/mL [H] on 2026-10-26 (recorded 2026-10-26).\n* Uric acid of 7.8 mg/dL [H] on 2026-10-26 (recorded 2026-10-26).\n* Serum albumin of 3.3 g/dL [L] on 2026-10-26 (recorded 2026-10-26).\n* Haemoglobin of 10.4 g/dL [L] on 2026-10-26 (recorded 2026-10-26).\n* MCV of 82 fL on 2026-10-26 (recorded 2026-10-26).\n* Platelets of 230000 /uL on 2026-10-26 (recorded 2026-10-26).\n* Ferritin of 96 ng/mL on 2026-10-26 (recorded 2026-10-26).\n* Transferrin saturation of 19 % [L] on 2026-10-26 (recorded 2026-10-26).\n* HbA1c of 7.8 % [H] on 2026-10-26 (recorded 2026-10-26).\n* TSH of 3.1 mIU/L on 2026-10-26 (recorded 2026-10-26).\n* Urine protein/creatinine ratio of 1.2 g/g [H] on 2026-10-26 (recorded 2026-10-26).\n* NT-proBNP of 2140 pg/mL [H] on 2026-10-26 (recorded 2026-10-26).\n* Urine routine: Protein 2+, pus cells 20-25/hpf, nitrite positive, no RBC, glucose negative on 2026-11-02 (recorded 2026-11-02).\n* Echocardiogram: LVEF 52%, concentric LVH, grade 2 diastolic dysfunction, mild MR, RVSP 38 mmHg, IVC 1.9 cm <50% collapse on 2026-10-18 (recorded 2026-10-18).\n* USG KUB: Right kidney 8.6 cm, left 8.9 cm, echogenic, no hydronephrosis or calculi, post-void residual 40 mL on 2026-10-24 (recorded 2026-10-24).\n* ECG: Atrial fibrillation, ventricular rate 88, LVH voltage, no peaked T waves on 2026-11-02 (recorded 2026-11-02).\n* Chest X-ray PA: Cardiomegaly (CTR 56%), upper lobe diversion, blunted right costophrenic angle (small effusion) on 2026-11-02 (recorded 2026-11-02).\n\nDiagnostics & Trends:\n* Serum creatinine trend from 1.7 mg/dL in 2025 to 2.2 mg/dL on 2026-10-26 (recorded 2026-10-26).\n* eGFR trend from 33 mL/min/1.73 m2 in 2026-02-12 to 24 mL/min/1.73m2 on 2026-10-26 (recorded 2026-10-26).\n* HbA1c trend from 7.9% in 2025 to 7.8% on 2026-10-26 (recorded 2026-10-26).\n* Weight change: Weight 59 kg on 2025-12-09, weight 58 kg on 2026-10-20, and weight 58 kg on 2026-11-02 (recorded 2026-11-02).\n\nPlan of Care (Latest Dept Note):\n* Continue apixaban 2.5 mg oral twice daily (recorded 2026-11-02).\n* Continue carvedilol 3.125 mg twice daily (recorded 2026-11-02).\n* Continue furosemide 40 mg oral once daily in the morning (recorded 2026-11-02).\n* Atorvastatin 40 mg oral at night (recorded 2026-11-02).\n* Telmisartan 20 mg oral once daily (recorded 2026-11-02).\n* Review in 3 months or after nephrology opinion (recorded 2026-10-29).\n\nMedications Prescribed (Latest Dept Note):\n* Apixaban 2.5 mg twice daily (recorded 2026-11-02).\n* Carvedilol 3.125 mg twice daily (recorded 2026-11-02).\n* Furosemide 40 mg oral once daily in the morning (recorded 2026-11-02).\n* Atorvastatin 40 mg oral at night (recorded 2026-11-02).\n* Telmisartan 20 mg oral once daily (recorded 2026-11-02).",
+  "outputStats": {
+    "chars": 3861,
+    "words": 575,
+    "estTokens": 966
+  },
+  "score": {
+    "recall": 0.083,
+    "factsSupplied": 12,
+    "factsHit": 1,
+    "missed": [
+      "AKI-on-CKD in April 2026 (creatinine 2.6, K 5.8) after naproxen 250 mg BD x 7 days from orthopaedics plus dehydration; naproxen stopped and NSAIDs to be avoided",
+      "Spironolactone 25 mg and dapagliflozin 10 mg started 2026-02-12 for HFpEF; potassium 6.0 on 2026-05-19 led to spironolactone being stopped (hyperkalaemia attributed earlier to ARB alone was corrected)",
+      "Dapagliflozin stopped 2026-08-11 for genital candidiasis and recurrent UTI; clopidogrel stopped the same day because of gastric erosions and being more than 4 years after PCI",
+      "Anaemia diagnosis corrected from anaemia of CKD to iron deficiency from occult GI blood loss (Hb 8.9, ferritin 14, TSAT 6%); endoscopy showed antral erosions; IV iron sucrose 1,000 mg in Aug 2026; Hb 10.4 in Oct",
+      "Metformin stopped 2026-03-31 (eGFR 29) and glimepiride stopped 2026-01-20 (hypoglycaemia 52 and 58 mg/dL); on insulin glargine 12 units at night and linagliptin 5 mg; HbA1c 7.8%",
+      "HFpEF with EF 52%, grade 2 diastolic dysfunction; paroxysmal AF on apixaban 2.5 mg BD (dose-reduced for weight 58 kg and creatinine above 1.5), carvedilol 3.125 mg BD, telmisartan 20 mg, furosemide 40 mg OD, atorvastatin 40 mg",
+      "Recurrent E. coli UTI: nitrofurantoin Nov 2025, fosfomycin 3 g Sept 2026; resistant to ciprofloxacin and cotrimoxazole; sulfa allergy (rash); nitrofurantoin to be avoided at eGFR below 30",
+      "Hypothyroidism: levothyroxine increased from 50 to 75 mcg in June 2026",
+      "Renal artery Doppler Sept 2026 showed no significant stenosis; kidneys 8.7 and 9.0 cm, echogenic",
+      "Mild non-proliferative diabetic retinopathy, no macular oedema, no treatment (July 2026)",
+      "Referred by Dr. Mathew Joseph on 2026-10-29 to Dr. Thomas Varghese for combined cardiorenal review, medication reconciliation and renal replacement planning"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

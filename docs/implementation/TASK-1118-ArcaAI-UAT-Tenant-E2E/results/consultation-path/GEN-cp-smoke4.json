@@ -1,0 +1,145 @@
+{
+  "tag": "cp-smoke4",
+  "dept": "GEN",
+  "visit": "new-visit",
+  "encounters": 1,
+  "steps": {
+    "open": {
+      "status": 201,
+      "ms": 1123,
+      "id": "01a198b3-a192-78f6-807f-16dff53017cd",
+      "departmentId": "01a19875-bf22-7dd0-ab11-fecf16b36e5d",
+      "visitType": "new-visit",
+      "clinicianUserId": "01a198a4-9c30-7e83-82a3-32bc43484c36",
+      "summaryTrigger": {
+        "mode": "manual",
+        "source": "code-default",
+        "resolvedAt": "2026-11-01T20:01:11.570Z"
+      }
+    },
+    "preSummaryEnqueue": {
+      "status": 201,
+      "ms": 222,
+      "job": "01a198b3-a625-7e59-991b-476e8b4c6981"
+    },
+    "preSummary": {
+      "waitedMs": 38146,
+      "chars": 1810,
+      "words": 290,
+      "estTokens": 453
+    },
+    "start": {
+      "status": 200,
+      "ms": 257
+    },
+    "stop": {
+      "status": 200,
+      "ms": 229
+    },
+    "summaryEnqueue": {
+      "status": 201,
+      "ms": 416,
+      "job": "harness-doc-84053adf-c593-422d-86b3-ccfc20bf96a4"
+    },
+    "summary": {
+      "waitedMs": 157028,
+      "sections": 10,
+      "chars": 218,
+      "words": 32,
+      "estTokens": 55
+    }
+  },
+  "preSummary": "Pre-Summary of Medical History\n\n- Allergies & Contraindications: No known allergies documented.\n- Confirmed & Provisional Diagnoses:\n    - Type 2 Diabetes Mellitus (since 2015)\n    - Hypertension (since 2017)\n    - Dyslipidemia (since 2019)\n    - Mild non-proliferative diabetic retinopathy both eyes.\n    - Grade 1 fatty liver with mildly raised ALT.\n- Family History: Not discussed in the provided notes.\n- Plan of Care (Latest Note):\n    - Continue Metformin 1000 mg BD and Glimepiride 2 mg OD for now.\n    - Diet counselling reinforced, including reducing rice and sugar, increasing vegetables and protein, and walking 30-40 minutes daily.\n    - Home BP monitoring twice a week is advised.\n    - Review in 10 weeks, or earlier if headache persists or sugar drops below 70 at any time.\n- Investigations (Latest Note):\n    - Recent Vitals: BP 138/86 mmHg, HR 82 bpm, Glucose 182 mg/dL, Pain 3/10, recorded 2026-11-02T09:10:00+05:30.\n    - Previous Investigations included HbA1c (8.0% on 02-May-2026), FBS (158), PPBS (232 mg/dl), S. creatinine (0.9 mg/dl), eGFR (90), Na (139), K (4.3), LDL (84), TG (150), ALT (46 U/L), AST (38 U/L).\n- Medications Prescribed (Latest Note):\n    - Tab Metformin 1000 mg BD after food.\n    - Tab Sitagliptin 100 mg OD after breakfast.\n    - Tab Amlodipine 5 mg OD.\n    - Tab Telmisartan 40 mg OD in the morning.\n    - Tab Atorvastatin 40 mg HS.\n    - Tab Aspirin 75 mg OD after lunch.\n- Diagnostics & Trends:\n    - Blood Pressure has been noted as 138/86 mmHg on recent visits, with a goal below 130/80 mentioned in counselling.\n    - Home fasting sugars have ranged from 150-170 mg/dL previously, and the most recent recorded value is 182 mg/dL.\n    - Occasional tingling in both soles was noted since August, but no burning or wound reported at the time of the latest visit.",
+  "summary": {
+    "id": "01a198b6-9483-742e-a1cd-94d2c2601cec",
+    "consultationId": "01a198b3-a192-78f6-807f-16dff53017cd",
+    "type": "RAW_SUMMARY",
+    "content": "## Presenting Complaints\nEarlier record (2026-09-23): Patient reports occasional tingling in both soles since August, noting no burning or wound at the time of the latest visit. Home fasting sugars have ranged from 150-170 mg/dL previously, with the most recent recorded value being 182 mg/dL.\n\n## Past History\nEarlier record (2026-05-05): Type 2 Diabetes Mellitus since 2015; Hypertension since 2017; Dyslipidemia since 2019. Earlier record (2026-01-22): Mild non-proliferative diabetic retinopathy both eyes. Earlier record (2026-05-05): Occasional headache in the mornings for the last 2 weeks, no vomiting, no visual symptoms; Patient's wife reports he forgets the evening metformin about once a week when he returns late from the shop; pill box and phone alarm suggested.\n\n## Family History\nEarlier record: Not discussed in the provided notes.\n\n## Drug History\nEarlier record (2026-09-23): Metformin 1000 mg BD after food. Earlier record (2026-05-05): Glimepiride 2 mg OD for now. Earlier record (2026-09-23): Sitagliptin 100 mg OD after breakfast. Earlier record (2026-05-05): Amlodipine 5 mg OD; Telmisartan 40 mg OD in the morning. Atorvastatin 40 mg HS. Earlier record (2026-09-23): Aspirin 75 mg OD after lunch.\n\n## Hospital Admissions\nEarlier record (2026-05-05): No history of hospital admission in the last one year.\n\n## General Examination & Vitals\nNot discussed\n\n## Previous Diagnosis\nEarlier record (2026-05-05): Type 2 Diabetes Mellitus (since 2015); Hypertension (since 2017); Dyslipidemia (since 2019). Earlier record (2026-01-22): Mild non-proliferative diabetic retinopathy both eyes.\n\n## Reports\nHbA1c: 8.4% (ref 4.0-5.6) [R2]. Fasting Plasma Glucose: 162 mg/dL (ref 70-100) [R2]. Post-prandial Plasma Glucose: 238 mg/dL (ref <140) [R2]. Serum Creatinine: 1.0 mg/dL (ref 0.7-1.3) [R2]. eGFR: 82 mL/min/1.73m2 (ref >90) [R2]. Hemoglobin: 13.2 g/dL (ref 13.0-17.0) [R2]. Vitamin B12: 182 pg/mL (ref 200-900) [R2]. TSH: 2.8 mIU/L (ref 0.4-4.2) [R2]. LDL Cholesterol: 98 mg/dL (ref <70) [R2]. Triglycerides: 168 mg/dL (ref <150) [R2]. HDL Cholesterol: 38 mg/dL (ref >40) [R2]. SGPT (ALT): 48 U/L (ref 7-40) [R2]. Sodium: 139 mmol/L (ref 135-145) [R2]. Potassium: 4.4 mmol/L (ref 3.5-5.1) [R2].\n\n## Current Diagnosis\nEarlier record (2026-05-05): Type 2 Diabetes Mellitus, Hypertension, Dyslipidemia, Mild non-proliferative diabetic retinopathy both eyes, Grade 1 fatty liver with mildly raised ALT.\n\n## Plan of Care\nEarlier record (2026-05-05): Continue Metformin 1000 mg BD after food and Glimepiride 2 mg OD for now; Diet counselling reinforced, including reducing rice and sugar, increasing vegetables and protein, and walking 30-40 minutes daily; Home BP monitoring twice a week is advised; Review in 10 weeks, or earlier if headache persists or sugar drops below 70 at any time. Patient verbalised understanding of blood pressure goal below 130/80, foot care, sick day rules and regular HbA1c every 3 months.",
+    "createdAt": "2026-11-01T20:04:24.835Z",
+    "updatedAt": "2026-11-01T20:04:24.835Z",
+    "version": 1,
+    "noteId": "01a198b6-9483-742e-a1cd-94d2c2601cec",
+    "noteVersion": 1,
+    "encounterSeq": 1,
+    "reason": "initial",
+    "sections": [
+      {
+        "sectionKey": "presenting_complaints",
+        "title": "Presenting Complaints",
+        "start": 25,
+        "end": 293
+      },
+      {
+        "sectionKey": "past_history",
+        "title": "Past History",
+        "start": 311,
+        "end": 776
+      },
+      {
+        "sectionKey": "family_history",
+        "title": "Family History",
+        "start": 796,
+        "end": 848
+      },
+      {
+        "sectionKey": "drug_history",
+        "title": "Drug History",
+        "start": 866,
+        "end": 1221
+      },
+      {
+        "sectionKey": "hospital_admissions",
+        "title": "Hospital Admissions",
+        "start": 1246,
+        "end": 1329
+      },
+      {
+        "sectionKey": "general_examination_vitals",
+        "title": "General Examination & Vitals",
+        "start": 1363,
+        "end": 1376
+      },
+      {
+        "sectionKey": "previous_diagnosis",
+        "title": "Previous Diagnosis",
+        "start": 1400,
+        "end": 1605,
+        "annotations": [
+          {
+            "kind": "duplicate",
+            "start": 0,
+            "end": 205,
+            "duplicateOf": "past_history",
+            "duplicateOfTitle": "Past History"
+          }
+        ]
+      },
+      {
+        "sectionKey": "reports",
+        "title": "Reports",
+        "start": 1618,
+        "end": 2211
+      },
+      {
+        "sectionKey": "current_diagnosis",
+        "title": "Current Diagnosis",
+        "start": 2234,
+        "end": 2415
+      },
+      {
+        "sectionKey": "plan_of_care",
+        "title": "Plan of Care",
+        "start": 2433,
+        "end": 2930
+      }
+    ],
+    "keyFindings": [],
+    "keyFindingsEncounterSeq": 1
+  },
+  "summaryText": "## Presenting Complaints\n\n\n## Past History\n\n\n## Family History\n\n\n## Drug History\n\n\n## Hospital Admissions\n\n\n## General Examination & Vitals\n\n\n## Previous Diagnosis\n\n\n## Reports\n\n\n## Current Diagnosis\n\n\n## Plan of Care\n",
+  "totalMs": 197423,
+  "input": {
+    "transcriptWords": 738,
+    "notes": 8
+  }
+}

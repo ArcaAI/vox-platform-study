@@ -1,0 +1,84 @@
+{
+  "slug": "uat_bren_revisit",
+  "name": "Breast & Endocrine – Follow-up note",
+  "description": "Running-note shape for a Breast & Endocrine follow-up visit: the headings of the ALaaSDocs reference prompt, verbatim and in order. source: ALaaSDocs breast_endocrine_followup.md",
+  "shape": {
+    "schemaVersion": "1.0",
+    "title": "Breast & Endocrine Consultation Note — Follow-up Visit",
+    "globalInstruction": "Write the clinical note in English only, in the third person and past tense, using the section headings exactly as declared. Record only what the doctor or patient stated in the consultation; add no recommendations, interpretations, diagnoses, plans or findings of your own. Never invent identifiers (names, hospital or visit numbers, dates), signatures or signatories; record them only where stated. State medication names and doses precisely. Document a negative history only when it was explicitly stated. Leave a section empty (null) when nothing relevant was stated, and write no placeholder text. Do not carry over information from any other patient.",
+    "sections": [
+      {
+        "key": "patient_identifiers",
+        "title": "Patient Identifiers",
+        "form": "BULLETS",
+        "instruction": "- Name, Hospital/Visit Number, Date of Review, Primary Diagnosis"
+      },
+      {
+        "key": "interval_since_last_visit",
+        "title": "Interval Since Last Visit",
+        "form": "BULLETS",
+        "instruction": "- Time elapsed and interim events (surgery performed, RAI/chemo cycles, complications, admissions)"
+      },
+      {
+        "key": "review_of_previous_plan_and_adherence",
+        "title": "Review of Previous Plan & Adherence",
+        "form": "BULLETS",
+        "instruction": "- Last plan recap (surgery/systemic/RAI/thyroxine/calcium regimen), adherence, tolerance, side effects"
+      },
+      {
+        "key": "presenting_complaints_and_updates",
+        "title": "Presenting Complaints & Updates",
+        "form": "BULLETS",
+        "instruction": "- New or ongoing issues since prior visit (e.g., pain, swelling, wound issues, voice change, hypocalcemic symptoms)"
+      },
+      {
+        "key": "clinical_examination_updates",
+        "title": "Clinical Examination Updates",
+        "form": "BULLETS",
+        "instruction": "- General Exam: updated vitals/systemic exam\n- Local Exam:\n  - Breast: operative site status, seroma, infection, ROM of shoulder, lymphedema; axillary basin\n  - Thyroid/Parathyroid: neck scar/wound, voice quality, signs of hypocalcemia, cervical nodes"
+      },
+      {
+        "key": "investigations_compared",
+        "title": "Investigations Compared",
+        "form": "BULLETS",
+        "instruction": "- Imaging: new vs. prior mammogram/US/MRI/PET-CT; neck US (nodule/bed, nodes) with trend\n- Pathology addenda if any; margins, nodes, receptor conversions\n- Labs: thyroid panel (TSH/FT4/T3), Tg/TgAb if applicable; Ca/iCa/PTH/Vit D; tumor markers; show trend (↑/↓/stable) with dates"
+      },
+      {
+        "key": "treatment_history_and_response",
+        "title": "Treatment History & Response",
+        "form": "BULLETS",
+        "instruction": "- Ongoing systemic therapy (chemo/hormonal/targeted), RAI doses, levothyroxine/anti-thyroid meds, calcium/vit D; clinical/lab response and AEs"
+      },
+      {
+        "key": "new_findings_and_complications",
+        "title": "New Findings & Complications",
+        "form": "BULLETS",
+        "instruction": "- Recurrence/suspicion, contralateral lesions, metastasis; post-op issues (infection, hematoma, seroma, hypocalcemia, vocal cord palsy)"
+      },
+      {
+        "key": "plan_of_care_current",
+        "title": "Plan of Care – Current",
+        "form": "BULLETS",
+        "instruction": "- Management plan from this encounter: further surgery/procedures, systemic therapy changes, RAI plans, thyroid hormone adjustments, calcium/vit D changes, investigations ordered today"
+      },
+      {
+        "key": "follow_up_and_monitoring_strategy",
+        "title": "Follow-Up & Monitoring Strategy",
+        "form": "BULLETS",
+        "instruction": "- Next review interval; monitoring parameters (labs/imaging), survivorship/rehab referrals; patient-reported outcome tracking"
+      },
+      {
+        "key": "patient_education_and_consent",
+        "title": "Patient Education & Consent",
+        "form": "BULLETS",
+        "instruction": "- Counseling provided, return precautions, wound/voice/hypocalcemia instructions, therapy-specific counseling; consent updates"
+      },
+      {
+        "key": "prepared_by_and_signatories",
+        "title": "Prepared By & Signatories",
+        "form": "BULLETS",
+        "instruction": "- Prepared By: [Clinician Name & Role]\n- Signatories: [Co-signers & Dates]"
+      }
+    ]
+  }
+}

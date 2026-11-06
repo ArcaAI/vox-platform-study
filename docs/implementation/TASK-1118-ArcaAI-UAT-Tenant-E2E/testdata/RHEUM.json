@@ -1,0 +1,323 @@
+{
+ "department_code": "RHEUM",
+ "department_name": "Rheumatology",
+ "synthetic": true,
+ "patient": {
+  "patient_name": "Remya Krishnan",
+  "age": 41,
+  "dob": "1985-01-27",
+  "gender": "female"
+ },
+ "vitals": {
+  "bloodPressure": "118/76",
+  "heartRate": 80,
+  "respiratoryRate": 16,
+  "temperature": 36.7,
+  "oxygenSaturation": 98,
+  "weightKg": 62,
+  "heightCm": 156,
+  "bmi": 25.5,
+  "bloodGlucose": 96,
+  "painScore": 5,
+  "recordedAt": "2026-11-02T09:40:00+05:30",
+  "notes": "Joint and low back pain"
+ },
+ "investigations": {
+  "results": [
+   {
+    "name": "ESR",
+    "value": "46",
+    "unit": "mm/hr",
+    "refRange": "0-20",
+    "collectedAt": "2026-10-30",
+    "flag": "H"
+   },
+   {
+    "name": "CRP",
+    "value": "22",
+    "unit": "mg/L",
+    "refRange": "<5",
+    "collectedAt": "2026-10-30",
+    "flag": "H"
+   },
+   {
+    "name": "Hemoglobin",
+    "value": "11.4",
+    "unit": "g/dL",
+    "refRange": "12.0-15.5",
+    "collectedAt": "2026-10-30",
+    "flag": "L"
+   },
+   {
+    "name": "WBC Count",
+    "value": "7600",
+    "unit": "/uL",
+    "refRange": "4000-11000",
+    "collectedAt": "2026-10-30",
+    "flag": "N"
+   },
+   {
+    "name": "Platelet Count",
+    "value": "4.3",
+    "unit": "lakh/uL",
+    "refRange": "1.5-4.0",
+    "collectedAt": "2026-10-30",
+    "flag": "H"
+   },
+   {
+    "name": "SGPT (ALT)",
+    "value": "34",
+    "unit": "U/L",
+    "refRange": "7-35",
+    "collectedAt": "2026-10-30",
+    "flag": "N"
+   },
+   {
+    "name": "SGOT (AST)",
+    "value": "30",
+    "unit": "U/L",
+    "refRange": "8-35",
+    "collectedAt": "2026-10-30",
+    "flag": "N"
+   },
+   {
+    "name": "Serum Creatinine",
+    "value": "0.7",
+    "unit": "mg/dL",
+    "refRange": "0.5-1.1",
+    "collectedAt": "2026-10-30",
+    "flag": "N"
+   },
+   {
+    "name": "Uric Acid",
+    "value": "4.6",
+    "unit": "mg/dL",
+    "refRange": "2.4-6.0",
+    "collectedAt": "2026-10-30",
+    "flag": "N"
+   },
+   {
+    "name": "HLA-B27",
+    "value": "Positive",
+    "unit": "",
+    "refRange": "Negative",
+    "collectedAt": "2026-10-12",
+    "flag": "A"
+   },
+   {
+    "name": "X-ray Pelvis AP (SI joints)",
+    "value": "Bilateral sacroiliitis, grade 2 right, grade 3 left",
+    "unit": "",
+    "refRange": "",
+    "collectedAt": "2026-10-16",
+    "flag": "A"
+   }
+  ]
+ },
+ "previous_case_notes": [
+  {
+   "id": "RHEUM-N01",
+   "date": "2026-10-30",
+   "department": "Rheumatology",
+   "doctor": "Dr. Anand Nair",
+   "title": "Lab visit",
+   "text": "Lab visit. CBC, LFT, creatinine, ESR and CRP drawn. Review 02-Nov-2026 with reports. No change in medicines."
+  },
+  {
+   "id": "RHEUM-N02",
+   "date": "2026-10-06",
+   "department": "Rheumatology",
+   "doctor": "Dr. Anand Nair",
+   "title": "Follow-up",
+   "text": "41 yr female, k/c/o psoriatic arthritis (earlier labelled seronegative RA), on Tab Methotrexate 15 mg weekly. Came to review LFT after the August rise.\n\nLFT repeat (01-Oct-2026): ALT 34, AST 30 - back to normal. \n\nComplaints: Persistent pain and swelling right wrist and right 2nd MCP, 45 min morning stiffness. New: dull low back pain with early morning stiffness for about 3 months, worse after rest, better with activity, wakes her in the second half of the night. Left heel pain on first steps in the morning for 6 weeks. No eye redness since the June episode. Skin - scalp and elbow plaques improving with topical therapy.\n\nO/E: BP 116/76, wt 62 kg. Right wrist and right 2nd MCP swollen and tender, left Achilles insertion tender, lumbar flexion reduced.\n\nImpression: Psoriatic arthritis with peripheral disease not adequately controlled on MTX, now with possible axial involvement and enthesitis.\n\nPlan: Continue MTX 15 mg once weekly on Saturdays and Tab Folic acid 5 mg on Mondays. Tab Etoricoxib 60 mg OD as needed. Send HLA-B27 and X-ray pelvis AP view (SI joints). Repeat CBC, ESR, CRP before next visit. Discussed that a biologic may be needed if the results support axial disease. Review on 02-Nov-2026."
+  },
+  {
+   "id": "RHEUM-N03",
+   "date": "2026-08-18",
+   "department": "Rheumatology",
+   "doctor": "Dr. Anand Nair",
+   "title": "Follow-up - flare and raised ALT",
+   "text": "K/c/o psoriatic arthritis on Tab Methotrexate 15 mg weekly, Tab Folic acid 5 mg weekly, Tab Etoricoxib 60 mg OD prn.\n\nC/o flare for 3 weeks: pain and swelling of both wrists and right 2nd MCP, morning stiffness 60 minutes, fatigue. No fever. Right 2nd toe swelling subsided. Scalp plaques persist.\n\nO/E: BP 118/78, wt 62 kg. TJC 5, SJC 3 (both wrists, right 2nd MCP). No dactylitis today. Nails - pitting persists.\n\nLabs 12-Aug-2026: Hb 11.6, ESR 44, CRP 20, ALT 64 (H), AST 48, creatinine 0.7.\n\nImpression: Active PsA. ALT raised about 1.6 times upper limit, probably from methotrexate; no alcohol use, no other hepatotoxic drugs; hepatitis B surface antigen negative earlier.\n\nPlan: DO NOT increase MTX to 20 mg because of raised ALT; continue 15 mg weekly. Avoid paracetamol overuse. Repeat LFT in 4 weeks. Etoricoxib 60 mg OD for 2 weeks then SOS. Review in 6-7 weeks with LFT report."
+  },
+  {
+   "id": "RHEUM-N04",
+   "date": "2026-06-30",
+   "department": "Ophthalmology",
+   "doctor": "Dr. Thomas Abraham",
+   "title": "Red eye - uveitis",
+   "text": "41 yr female k/c/o psoriatic arthritis, c/o redness, pain, photophobia and blurred vision of left eye for 3 days. No discharge. First episode.\n\nVA OD 6/6, OS 6/12. IOP 13 / 16 mmHg. Left eye: ciliary congestion, anterior chamber cells 2+, flare 1+, no hypopyon, no keratic precipitates in the pupillary area, pupil reacting, no posterior synechiae. Right eye normal. Fundus - normal vitreous, healthy disc and macula.\n\nDiagnosis: Acute anterior uveitis, left eye, probably associated with spondyloarthropathy (psoriatic arthritis).\n\nRx: Eye drops Prednisolone acetate 1% 2 hourly while awake, tapering weekly over 6 weeks. Eye drops Cyclopentolate 1% twice daily for 1 week. Review after 1 week and then at 4 weeks. Resolved by 4 weeks (VA 6/6, no cells).\n\nAdvice: Inform rheumatologist, since recurrent uveitis would favour a monoclonal anti-TNF drug. Return immediately for redness or pain. Not to use old steroid drops."
+  },
+  {
+   "id": "RHEUM-N05",
+   "date": "2026-04-14",
+   "department": "Rheumatology",
+   "doctor": "Dr. Anand Nair",
+   "title": "Follow-up - treatment rationalisation",
+   "text": "41 yr old bank employee, k/c/o psoriatic arthritis (diagnosis revised in Feb-2026 from seronegative RA), here for 7-week review.\n\nInterval history: Sulfasalazine was stopped in February because of a generalised itchy rash. Since then joint symptoms moderate: pain in both wrists and PIPs of left hand, right 2nd MCP, intermittent swelling right ankle. Morning stiffness about 40 minutes. Right 2nd toe swelling (\"sausage toe\") since November, resolved by January. Scalp and elbow plaques treated by dermatology with topical therapy. Fatigue present, sleep disturbed by pain. No fever, no red eye so far, no diarrhoea, no oral ulcers, no sicca symptoms. Back pain not a complaint at this visit.\n\nTreatment history: Naproxen 500 mg BD (2023-24, stopped, replaced by etoricoxib). Methotrexate 10 mg weekly started Feb-2024, increased to 15 mg weekly in Sept-2024; tolerating, no nausea. Hydroxychloroquine 200 mg BD since Feb-2024 - limited benefit in PsA. Sulfasalazine started Nov-2025, titrated to 1 g BD, stopped on 24-Feb-2026 for rash (day 18, no mucosal involvement, resolved with antihistamine in 5 days). \n\nCurrent Rx: Tab Methotrexate 15 mg once weekly (Saturday), Tab Folic acid 5 mg once weekly (Monday), Tab Hydroxychloroquine 200 mg BD, Tab Etoricoxib 60 mg OD prn, topical calcipotriol-betamethasone ointment for plaques, ketoconazole shampoo for scalp.\n\nO/E: BP 118/76, PR 78, wt 63 kg, BMI 25.9. Nails - pitting in 6 fingernails. Scalp plaques 3 cm. TJC 6 (both wrists, left 2nd and 3rd PIP, right 2nd MCP, right ankle), SJC 3 (right wrist, right 2nd MCP, right ankle). No dactylitis. Left Achilles insertion mildly tender. Spine: Schober 4.5 cm, chest expansion 4 cm, SI joint compression negative. \n\nLabs (10-Apr-2026): Hb 11.8, WBC 7200, platelets 4.1 lakh, ESR 40, CRP 16 mg/L, ALT 36, AST 31, creatinine 0.7. Anti-CCP and RF negative (2023 record). HBsAg negative, anti-HCV negative.\n\nAssessment: Psoriatic arthritis, moderate disease activity (peripheral polyarthritis, nail disease, skin involvement). Partial response to MTX 15 mg.\n\nPlan:\n1. STOP Tab Hydroxychloroquine - no proven benefit in PsA and no benefit seen after 26 months.\n2. Continue MTX 15 mg weekly with folic acid. Consider increase to 20 mg or subcutaneous MTX at next visit if ALT allows.\n3. Continue Etoricoxib 60 mg only when required, maximum 2 weeks at a time, take after food.\n4. Topical treatment to continue under dermatology.\n5. Biologic options discussed (cost, injections, TB screening, infection risk). Patient to think; will inform if she opts for it.\n6. Physiotherapy: hand exercises and ankle strengthening; maintain weight.\n7. Review in 8-10 weeks with CBC, LFT, ESR, CRP. Contact earlier for red eye, fever or rash.\n\nCounselling: Avoid alcohol with methotrexate; effective contraception required while on methotrexate; infection warning signs explained; flu vaccine advised in season.\n\nPatient questions answered: she asked whether the injection would be lifelong and whether it would affect her job at the bank; explained that biologics are given for years if effective, can often be continued with fewer side effects than steroids, and that she can work normally. Her husband attended this visit and agreed with the plan to wait and decide after discussion with the family."
+  },
+  {
+   "id": "RHEUM-N06",
+   "date": "2026-02-24",
+   "department": "Rheumatology",
+   "doctor": "Dr. Anand Nair",
+   "title": "Follow-up - diagnosis revised, sulfasalazine stopped",
+   "text": "41 yr female. Came with a generalised itchy erythematous maculopapular rash for 4 days, onset 18 days after starting Tab Sulfasalazine, now 1 g BD. No fever, no mouth ulcers, no eye symptoms, no blistering. LFT normal, eosinophils normal.\n\nDIAGNOSIS REVISED: Earlier label of seronegative rheumatoid arthritis is replaced by PSORIATIC ARTHRITIS. Basis: scalp and elbow plaque psoriasis confirmed by dermatology (Jan-2026), nail pitting, dactylitis right 2nd toe (Nov-2025), RF and anti-CCP negative, inflammatory pattern with DIP/PIP involvement. CASPAR criteria met.\n\nPlan:\n1. STOP Tab Sulfasalazine - drug rash. Record sulfasalazine as intolerance in the file.\n2. Tab Cetirizine 10 mg HS for 5 days.\n3. Continue Tab Methotrexate 15 mg weekly, Folic acid 5 mg weekly, Hydroxychloroquine 200 mg BD for now.\n4. Etoricoxib 60 mg OD prn.\n5. Review in 7 weeks, earlier if rash worsens or fever occurs."
+  },
+  {
+   "id": "RHEUM-N07",
+   "date": "2026-01-13",
+   "department": "Dermatology",
+   "doctor": "Dr. Sreedevi Pillai",
+   "title": "Dermatology OPD - psoriasis",
+   "text": "41 yr female, k/c/o inflammatory arthritis on methotrexate, reviewed for scalp scaling that has been treated as seborrhoeic dermatitis since May 2025 without improvement.\n\nExamination: Well demarcated erythematous plaques with silvery scales on the scalp (extending beyond hairline), both elbows and the natal cleft. Auspitz sign positive. Nails: pitting in 6 nails, onycholysis in 2. BSA about 3%. PASI 4.2.\n\nDiagnosis: Plaque psoriasis with nail involvement (previous diagnosis of seborrhoeic dermatitis was incorrect and is withdrawn).\n\nRx: Calcipotriol + betamethasone dipropionate ointment once daily for body plaques (maximum 4 weeks continuously). Clobetasol 0.05% scalp lotion on alternate nights. Ketoconazole shampoo continues twice a week. Moisturiser. Review in 6 weeks. Told that psoriasis and joint disease are linked; coordinate with rheumatology. Avoid skin trauma and stress. No systemic therapy needed from skin side now."
+  },
+  {
+   "id": "RHEUM-N08",
+   "date": "2025-11-25",
+   "department": "Rheumatology",
+   "doctor": "Dr. Anand Nair",
+   "title": "Follow-up - new toe swelling",
+   "text": "41 yr female k/c/o seronegative RA (diagnosed Feb-2024), on Tab Methotrexate 15 mg weekly, Folic acid 5 mg weekly, Tab Hydroxychloroquine 200 mg BD.\n\nC/o painful swelling of right 2nd toe for 3 weeks with diffuse sausage-like swelling, plus persisting wrist and MCP pain. Morning stiffness 45 minutes. Fatigue. Nails show pitting. Scalp scaling treated by skin department as dandruff/seborrhoeic dermatitis.\n\nO/E: BP 118/78, wt 62 kg. Dactylitis right 2nd toe. TJC 7, SJC 4. \nESR 52, CRP 24, Hb 11.7, ALT 33.\n\nImpression: Active inflammatory arthritis, not responding adequately to MTX + HCQ. Dactylitis and nail changes raise the possibility of psoriatic arthritis; referred to dermatology for reassessment.\n\nPlan: START Tab Sulfasalazine 500 mg OD, increase weekly by 500 mg to 1 g BD. Check CBC and LFT in 4 weeks. Continue MTX 15 mg, folic acid, HCQ. Etoricoxib 60 mg OD prn. Review in 8 weeks."
+  },
+  {
+   "id": "RHEUM-N09",
+   "date": "2025-05-20",
+   "department": "Dermatology",
+   "doctor": "Dr. Sreedevi Pillai",
+   "title": "Dermatology OPD",
+   "text": "41 yr female c/o itchy scaling of scalp for 2 months with flakes on shoulders. No hair loss. Known inflammatory arthritis on methotrexate.\n\nO/E: Diffuse greasy scaling over scalp and retroauricular area, mild erythema. No plaques elsewhere on the body. Nails not examined.\n\nDiagnosis: Seborrhoeic dermatitis of scalp.\nRx: Ketoconazole 2% shampoo twice weekly for 4 weeks, leave 5 minutes. Mild steroid lotion for itching if needed. Review if not better in 6 weeks. General advice on hair hygiene, avoid scratching. Patient advised to inform rheumatologist about any new skin changes while on methotrexate.\n\nAdditional notes: Patient also c/o mild itching behind the ears. Hair shaft normal, no nits. No similar lesions in family members. Advised alternate-day washing during the treatment phase and to avoid applying oil on the scalp overnight. Photographs of the scalp taken for follow-up. Told to return earlier if scaling spreads, if thick plaques form or if nails change."
+  },
+  {
+   "id": "RHEUM-N10",
+   "date": "2024-09-17",
+   "department": "Rheumatology",
+   "doctor": "Dr. Anand Nair",
+   "title": "Follow-up",
+   "text": "K/c/o seronegative RA, on Tab Methotrexate 10 mg weekly, Folic acid 5 mg weekly and Tab Hydroxychloroquine 200 mg BD for 7 months. Partial response. Morning stiffness 60 minutes, pain in both wrists and MCPs. No GI intolerance with MTX.\n\nO/E: TJC 8, SJC 5. DAS28-ESR 4.8 (moderate activity). Labs: ESR 54, CRP 20, Hb 11.9, ALT 30, creatinine 0.7.\n\nPlan: INCREASE Methotrexate from 10 mg to 15 mg once weekly. Continue folic acid and HCQ. Etoricoxib 60 mg prn instead of naproxen. CBC and LFT in 4 weeks. Counselled on alcohol avoidance and contraception. Review 3 months. Eye check for HCQ screening arranged. Patient advised on joint protection and regular exercise, hand physiotherapy exercises demonstrated.\n\nAdditional notes: Patient reports no mouth ulcers, nausea or hair loss with methotrexate. Alcohol not consumed. Weight stable at 61 kg. Vaccination status discussed - influenza and pneumococcal vaccines advised, avoid live vaccines. Hand X-ray repeat planned in one year."
+  },
+  {
+   "id": "RHEUM-N11",
+   "date": "2024-02-27",
+   "department": "Rheumatology",
+   "doctor": "Dr. Anand Nair",
+   "title": "New rheumatology OPD visit",
+   "text": "39 yr female, referred by physician with joint pains for 7 months involving both wrists, MCPs and PIPs, morning stiffness 1 hour, fatigue. No psoriasis noticed. No fever, no rash, no oral ulcers, no photosensitivity.\n\nO/E: TJC 10, SJC 6, symmetrical small joint synovitis. No skin changes noted on the arms.\nRF negative, anti-CCP negative, ANA negative, ESR 56, CRP 22. X-ray hands - periarticular osteopenia, no erosions.\n\nDiagnosis: Seronegative rheumatoid arthritis.\n\nPlan: START Tab Methotrexate 10 mg once weekly (Saturday), Tab Folic acid 5 mg once weekly (Monday), Tab Hydroxychloroquine 200 mg BD. Continue Naproxen 500 mg BD short term. Baseline CBC, LFT, creatinine, HBsAg, anti-HCV, chest X-ray done. Counselled regarding alcohol and contraception. Review in 8 weeks.\n\nAdditional notes: Patient works as a bank clerk and is right-handed. She was told that early treatment prevents joint damage. Written information on methotrexate once-weekly dosing (not daily) was given and the husband was also told. Contact numbers for the clinic provided."
+  },
+  {
+   "id": "RHEUM-N12",
+   "date": "2023-11-08",
+   "department": "General Medicine",
+   "doctor": "Dr. Rekha Nair",
+   "title": "Joint pains",
+   "text": "39 yr female c/o pain in both hands and wrists for 3 months with early morning stiffness lasting about an hour, tiredness. No fever, no skin rash, no oral ulcer.\n\nO/E: BP 116/76, wt 61 kg. Tenderness in both wrists and several MCPs, mild swelling of right wrist.\nESR 52 mm/hr, CRP 18, RF negative, anti-CCP negative, ANA negative. Hb 11.8. Uric acid 4.4.\n\nImpression: Inflammatory polyarthritis - ?seronegative RA.\nPlan: Tab Naproxen 500 mg BD after food, Tab Pantoprazole 40 mg OD for 2 weeks. X-ray both hands. Referred to rheumatology. Advised rest and hot fomentation. Review earlier if joint swelling worsens or fever develops.\n\nAdditional notes: No history of recent infection, tick bite or travel. Menstrual cycles regular. No history of psoriasis was elicited at this visit. Past medical history otherwise nil. Hand X-ray to be taken at the rheumatology visit; patient was told to avoid self-medication with steroids from outside."
+  }
+ ],
+ "encounters_new_visit": [
+  {
+   "id": "RHEUM-NV-E1",
+   "label": "history",
+   "transcript": "Doctor: Good morning, Remya. Please sit. How have the last four weeks been?\nPatient: Good morning, doctor. Not good, doctor. The joints are paining again, and now the back also.\nDoctor: Tell me about the joints first. Which are the worst ones?\nPatient: Both wrists, mostly the right. The right index finger knuckle is swollen. And the right ankle, sometimes.\nDoctor: And in the morning, how long are you stiff?\nPatient: Around forty-five minutes... no, no, a full hour. By the time I get the children ready I am slowly loosening.\nDoctor: An hour. Okay. Do you have swelling anywhere else, the toes?\nPatient: The right second toe swelled in November like a sausage, by January it was down. But sometimes it feels warm.\nDoctor: Good. Now the back. When did it begin?\nPatient: Around July, August. Maybe three months. It is low back, the lower part, and sometimes the buttocks, alternate sides.\nDoctor: Is it worse when you rest or when you move?\nPatient: When I sit for long, or in the morning, it is worse. Moving makes it better. In the night, second half, I wake up with pain at three, four o'clock.\nDoctor: Any pain in the heels?\nPatient: Yes, the left heel, first steps in the morning I cannot put my foot down. Maybe six, seven weeks.\nDoctor: And the neck or chest wall pain? Pain when you take a deep breath?\nPatient: No, only back and the heel.\nDoctor: How about the eyes? You had the red eye in June.\nPatient: Left eye, yes, it got cured with the drops in four weeks. No problem since then.\nDoctor: Good. Fever, weight loss, night sweats?\nPatient: No fever. Weight is the same, sixty-two.\nDoctor: Tiredness?\nPatient: Very tired, by afternoon I am finished.\nDoctor: Any diarrhoea, blood in stools, mouth ulcers?\nPatient: No, no.\nDoctor: Rash, other than the scalp and the elbow?\nPatient: Scalp and elbows only, better with the ointment. Nails are still ugly.\nDoctor: Dry eyes, dry mouth, hair loss, sun sensitivity?\nPatient: No, nothing.\nDoctor: What medicines are you taking right now?\nPatient: Methotrexate fifteen milligram on Saturdays. Folic acid on Monday. The etoricoxib when needed, I took it for two weeks in October. And the ointment for the elbow.\nDoctor: Hydroxychloroquine?\nPatient: Doctor stopped it in April, I think.\nDoctor: Yes. And sulfasalazine?\nPatient: That gave the rash, February. I will not take it again, sheri.\nDoctor: Correct, it is recorded as an intolerance. Any nausea or mouth sores with methotrexate?\nPatient: Little nausea on Sunday, nothing more.\nDoctor: Do you drink alcohol?\nPatient: Never.\nDoctor: Cigarettes, tobacco?\nPatient: No.\nDoctor: What do you do for work?\nPatient: I work in the bank, desk job, at the counter, so long sitting. That is why the back is worse also.\nDoctor: Exercise?\nPatient: I walk twenty minutes some days. I stopped the hand exercises because of the pain.\nDoctor: Who is at home with you?\nPatient: My husband and two children. My mother-in-law also helps.\nDoctor: Good. Are you using contraception?\nPatient: Yes, my husband had the... we are not planning any more children, doctor.\nDoctor: Alright. Last question on this. Did you do the X-ray pelvis and the HLA test?\nPatient: Yes, I did on the sixteenth October. The reports are in the file.\nDoctor: And past illnesses, other than this? Diabetes, BP, thyroid, TB, anything?\nPatient: No diabetes, no BP, no thyroid. No TB. \nDoctor: Any surgery, admission?\nPatient: Only delivery, normal both.\nDoctor: Fine. Allergy to any medicine?\nPatient: Only the sulfasalazine rash.\nDoctor: Alright. Now I will examine you. Please come to the couch, take off your slippers. Sister, vitals."
+  },
+  {
+   "id": "RHEUM-NV-E2",
+   "label": "after investigations / examination",
+   "transcript": "Nurse: BP 118 by 76, pulse 80, respiratory rate 16, temperature 36.7, SpO2 98 percent. Weight 62 kilos, height 156 centimetres. Sugar 96. Pain score she says five.\nDoctor: Thank you. Remya, first the general exam. No pallor much, no icterus. Oral cavity: no ulcers. No lymph nodes in the neck or axilla. Chest is clear. Heart sounds normal. Abdomen soft. Skin: plaques on the scalp, small, mild, and both elbows, thin scaly. Nails: pitting in many fingernails, I count six. No rash on the face.\nPatient: It is not too bad, no?\nDoctor: Let me look at the joints. Make a fist for me. Right wrist is swollen and tender, left wrist tender, not swollen. Right second MCP swollen and tender. Left third PIP tender. Right ankle tender and swollen. Left knee tender but no effusion. Toes are fine now, no dactylitis today. So tender joint count six, swollen joint count three.\nPatient: Okay doctor.\nDoctor: Now heels. Press here, left Achilles insertion is tender, plantar fascia also tender on the left. Right heel is fine. That is enthesitis. Now stand, bend forward. Modified Schober's... three point two centimetres, which is reduced, normal is more than five. Lumbar movements restricted, lateral flexion reduced both sides. Press over the sacroiliac joints, tender both sides. FABER test positive on the left. Chest expansion three centimetres, reduced. Neck movements full. Hip movements full.\nPatient: Is it in the spine now?\nDoctor: Let me see your reports and then tell. ESR is sixty-four... sorry, forty-six. CRP is twenty-two milligram per litre. Hemoglobin 11.4, that is low, mild anaemia of chronic disease. Platelets 4.3 lakh, a bit high, inflammation. White count normal. SGPT 34, SGOT 30, back to normal, creatinine 0.7. Uric acid 4.6.\nDoctor: HLA-B27 is positive. And the X-ray pelvis: sacroiliitis on both sides, grade two on the right and grade three on the left.\nAttendant: What does that mean, doctor? Is it bad?\nDoctor: It means the psoriatic arthritis has now affected the sacroiliac joints, the base of the spine, along with the heel, and the wrist and finger joints. The methotrexate alone is not controlling it. The disease activity is high now.\nPatient: Will I need injections?\nDoctor: I think so. We discussed biologic medicines in April. Let me think and write the plan, please wait. Sister, can you check if the prior authorisation is available for the biosimilar?\nNurse: Yes, doctor. The pharmacy has the biosimilar adalimumab in stock and the hospital rate list is available.\nDoctor: Good."
+  },
+  {
+   "id": "RHEUM-NV-E3",
+   "label": "plan and counselling",
+   "transcript": "Doctor: Remya, come, sit. I will dictate the plan to the sister, listen carefully, then ask me questions. Diagnosis: Psoriatic arthritis, with peripheral polyarthritis, enthesitis of left Achilles and plantar fascia, axial involvement with bilateral sacroiliitis, HLA-B27 positive, and previous left anterior uveitis in June. High disease activity, inadequate response to methotrexate. Mild anaemia of chronic disease.\nDoctor: Plan. One, start adalimumab biosimilar 40 mg subcutaneous every two weeks. But we must complete the screening first. Tests: IGRA or QuantiFERON for tuberculosis, Mantoux test, chest X-ray, HBsAg, anti-HCV, HIV, repeat CBC and LFT. Start once all are negative.\nDoctor: Two, continue methotrexate 15 mg once weekly on Saturday and folic acid 5 mg on Monday. I am not increasing it, since the ALT went high in August.\nDoctor: Three, etoricoxib 60 mg once daily after food for two weeks, then only when needed.\nDoctor: Four, I thought about oral prednisolone as a bridge, but I will not give it. The infection screening is pending and steroids can mask the picture. Also not restarting sulfasalazine, because of the rash, and not leflunomide, because of the ALT rise earlier.\nPatient: Sheri, doctor. And the creams?\nDoctor: Continue the calcipotriol-betamethasone for the elbows and the scalp lotion as per skin doctor.\nDoctor: Five, physiotherapy: back extension and stretching exercises, daily, and hand exercises. Take a break every 45 minutes at the bank counter, stand up and stretch.\nDoctor: Six, ophthalmology review in January for the eyes, and go immediately if the redness comes back. Adalimumab also reduces the chance of uveitis.\nPatient: What are the side effects of the injection?\nDoctor: Main risk is infection. Tuberculosis can reactivate, which is why we do the screening. Report fever, cough more than two weeks, boils or any wound that does not heal. Redness at the injection site is common. Do not take live vaccines, like the oral polio or MMR, while on it. Keep the pens in the refrigerator, not the freezer, carry them with ice for travel. Nurse will teach you to inject it yourself, at the thigh or abdomen.\nAttendant: What is the cost per month, doctor?\nDoctor: Around six thousand per month for the biosimilar, our social worker will explain the schemes and assistance. \nPatient: Okay. Hmm, I am a little scared of injection, doctor.\nDoctor: Don't worry, the pen is small. First dose will be given in our clinic by the nurse.\nDoctor: Seven, MTX needs continued contraception, alcohol avoidance. Fine?\nPatient: Sheri.\nDoctor: Review in six weeks, the fourteenth of December, with all the screening reports. Tests before that: CBC, ESR, CRP, LFT. We will confirm the biologic start date by phone as soon as the screening is clear.\nNurse: Noted, doctor. Fourteenth December, rheumatology clinic.\nDoctor: Any questions? \nPatient: No, doctor. Thank you."
+  }
+ ],
+ "encounters_revisit": [
+  {
+   "id": "RHEUM-RV-E1",
+   "transcript": "Doctor: Good morning, Remya. Six weeks have passed. How are you doing?\nPatient: Much better, doctor. I can make a fist in the morning. The stiffness is only twenty minutes now.\nDoctor: Excellent. When did you start the injection?\nPatient: The screening was all clear by twentieth November. First injection on twenty-third November, the nurse gave it here. Then second on seventh December, I gave it myself at home.\nDoctor: Any reaction at the site?\nPatient: A little redness and itching after the first one, one day. Second one nothing.\nDoctor: Any fever, cough, boils, burning urine since you started?\nPatient: One common cold, three days, last week. No fever. It went with steam and paracetamol.\nDoctor: Good. Any contact with a person with TB?\nPatient: No.\nDoctor: How is the back?\nPatient: Two out of ten now. Before it was seven. I sleep through the night.\nDoctor: And the heel?\nPatient: Left heel is better, I can walk in the morning without limping.\nDoctor: Wrists and fingers?\nPatient: The right wrist is a little sore by evening. No swelling I think.\nDoctor: Did you continue methotrexate?\nPatient: Yes, every Saturday, and folic acid on Monday. No nausea now.\nDoctor: How about etoricoxib?\nPatient: I took it for two weeks only, until mid-November, then stopped. Not needed.\nDoctor: The red eye?\nPatient: No, nothing.\nDoctor: Skin?\nPatient: The scalp is clearer. Elbows nearly gone. Nails same.\nDoctor: Did you do the physiotherapy?\nPatient: Yes, daily in the morning, and I stand up at the counter every hour.\nDoctor: Good. Did you have the blood tests yesterday?\nPatient: Yes, doctor, results are there.\nDoctor: Fine. Anything that worries you? Mood, sleep, fatigue?\nPatient: Tiredness is less. I am happy, doctor. Thank you.\nDoctor: Okay, I will examine and then see your reports. Sister, vitals."
+  },
+  {
+   "id": "RHEUM-RV-E2",
+   "transcript": "Nurse: BP 116 by 74, pulse 76, weight 62.5 kilos, temperature 36.6.\nDoctor: Thank you. Remya, show me the hands. Wrists: the right wrist has mild tenderness, no swelling. Left wrist is fine. MCPs all fine. Left third PIP, no tenderness now. Right ankle normal. No effusion in the knees. Tender joint count one, swollen joint count zero. Left Achilles is not tender now. Schober's three point nine centimetres, improved from three point two. Chest clear, no rash on the arms. Nails pitting persists.\nPatient: Good, doctor?\nDoctor: Very good. Now the screening reports. Mantoux: four millimetre, negative. IGRA negative. Chest X-ray normal. HBsAg negative, anti-HCV negative, HIV non-reactive. Yesterday's tests: ESR twenty-two, previously forty-six. CRP six, earlier twenty-two. Hemoglobin 12.1, was 11.4. SGPT twenty-eight, normal, creatinine 0.7. So the inflammation markers have come down, nicely.\nAttendant: So she can continue the injection?\nDoctor: Yes. The disease activity is now low, close to remission. Dictating, sister. Diagnosis: psoriatic arthritis with axial and peripheral involvement, HLA-B27 positive, improving on adalimumab biosimilar.\nDoctor: Plan: continue adalimumab 40 mg subcutaneously every two weeks. Next dose on twenty-first December, then fortnightly. Continue methotrexate 15 mg weekly and folic acid 5 mg weekly. Etoricoxib is stopped, no need now. I am not increasing the methotrexate, there is no reason. I also thought of stopping it, now that the biologic is working, but combination helps prevent antibody formation, so continue for now.\nDoctor: Tests to do before the next visit: CBC, LFT, creatinine, ESR, CRP. Ophthalmology review in January. Continue the exercises, the skin ointments, avoid alcohol. Report fever, persistent cough, boils, or red eye. Do not take live vaccines. Flu vaccine is fine. Review in three months, on the fifteenth of March, 2027.\nNurse: Noted, doctor.\nPatient: Thank you, doctor. Sheri."
+  }
+ ],
+ "ground_truth": {
+  "pre_summary_must_include": [
+   "Diagnosis revised in Feb 2026 from seronegative RA to psoriatic arthritis (CASPAR met)",
+   "Plaque psoriasis with nail pitting confirmed by dermatology 2026-01-13; earlier seborrhoeic dermatitis label withdrawn",
+   "Methotrexate 15 mg once weekly (Saturday) with folic acid 5 mg weekly (Monday)",
+   "Sulfasalazine stopped on 2026-02-24 for generalised drug rash; recorded as intolerance",
+   "Hydroxychloroquine stopped in April 2026 (no benefit in PsA)",
+   "ALT rose to 64 in August 2026; MTX not increased to 20 mg; ALT normal (34) by October",
+   "Acute anterior uveitis left eye in June 2026, resolved after steroid drops in about 4 weeks",
+   "Dactylitis of right 2nd toe since Nov 2025, resolved by Jan 2026",
+   "Etoricoxib 60 mg OD as needed; calcipotriol-betamethasone ointment and scalp lotion for psoriasis",
+   "New inflammatory-type low back pain for about 3 months and left heel pain in Oct 2026; HLA-B27 and X-ray pelvis ordered",
+   "RF and anti-CCP negative; HBsAg and anti-HCV negative",
+   "Biologic therapy discussed in April 2026; patient was to decide"
+  ],
+  "pre_summary_must_not_include": [
+   "Seronegative rheumatoid arthritis as the current diagnosis (revised)",
+   "Currently taking sulfasalazine or hydroxychloroquine",
+   "Methotrexate 10 mg weekly as the current dose",
+   "Naproxen 500 mg BD as current analgesic (replaced; older than 12 months)",
+   "Previous biologic or oral steroid treatment (never given)"
+  ],
+  "new_visit_must_include": [
+   "Pain and swelling of both wrists (right worse), right 2nd MCP and right ankle",
+   "Morning stiffness of about 1 hour (patient corrected 45 minutes to a full hour)",
+   "Inflammatory low back pain for about 3 months, alternate buttock pain, worse after rest, better with movement, wakes in second half of night",
+   "Left heel pain on first steps for 6-7 weeks",
+   "Right 2nd toe sausage swelling in November 2025, settled by January",
+   "Left eye redness in June cured with drops; no eye symptoms now",
+   "Current treatment: methotrexate 15 mg weekly on Saturdays, folic acid on Mondays, etoricoxib prn; HCQ stopped in April; sulfasalazine caused rash in February",
+   "Works in a bank (desk job), non smoker, no alcohol, lives with husband and two children",
+   "Vitals BP 118/76, pulse 80, SpO2 98%, weight 62 kg, height 156 cm",
+   "Nail pitting in 6 fingernails, scalp and elbow plaques",
+   "TJC 6 and SJC 3; left Achilles and plantar fascia enthesitis; modified Schober 3.2 cm; bilateral SI joint tenderness; FABER positive left",
+   "ESR 46, CRP 22, Hb 11.4, platelets 4.3 lakh, ALT 34, HLA-B27 positive, X-ray pelvis bilateral sacroiliitis (grade 2 right, grade 3 left)",
+   "Impression: psoriatic arthritis with peripheral, enthesitic and axial (sacroiliitis) involvement, high disease activity, inadequate response to methotrexate",
+   "Plan: adalimumab biosimilar 40 mg SC every 2 weeks after TB/hepatitis/HIV screening (IGRA, Mantoux, chest X-ray, HBsAg, anti-HCV, HIV, CBC, LFT)",
+   "Continue MTX 15 mg weekly and folic acid; etoricoxib 60 mg OD for 2 weeks then as needed; physiotherapy; ophthalmology review January; review 2026-12-14"
+  ],
+  "new_visit_must_not_include": [
+   "Oral prednisolone prescribed (considered, explicitly not given)",
+   "Sulfasalazine restarted or leflunomide started (explicitly declined)",
+   "Methotrexate dose increased",
+   "ESR 64 (misspoken, corrected to 46)",
+   "Fever, weight loss, diarrhoea, mouth ulcers, dry eyes or sun sensitivity (patient denied)"
+  ],
+  "revisit_must_include": [
+   "First adalimumab dose 2026-11-23 given in clinic, second dose 2026-12-07 self-injected",
+   "Mild site redness and itching for one day after the first dose only",
+   "One common cold for 3 days, no fever; no TB contact",
+   "Morning stiffness down to 20 minutes; back pain 2/10 (from 7); left heel better",
+   "Etoricoxib taken for 2 weeks only and stopped",
+   "BP 116/74, pulse 76, weight 62.5 kg",
+   "TJC 1, SJC 0; left Achilles non-tender; Schober 3.9 cm (from 3.2)",
+   "Screening negative: Mantoux 4 mm, IGRA negative, chest X-ray normal, HBsAg, anti-HCV, HIV negative",
+   "ESR 22 (from 46), CRP 6 (from 22), Hb 12.1 (from 11.4), ALT 28, creatinine 0.7",
+   "Continue adalimumab 40 mg SC every 2 weeks (next dose 2026-12-21) and MTX 15 mg weekly with folic acid 5 mg weekly",
+   "Review on 2027-03-15 with CBC, LFT, creatinine, ESR, CRP; ophthalmology in January; avoid live vaccines"
+  ],
+  "revisit_must_not_include": [
+   "Methotrexate dose increased or stopped (considered and rejected)",
+   "Etoricoxib continued",
+   "Recurrence of red eye or any infection other than a 3-day common cold"
+  ],
+  "empty_headings_new_visit": [
+   "Family History",
+   "Patient Global Health (PtGH)"
+  ],
+  "negatives_stated": [
+   "No fever, weight loss or night sweats",
+   "No diarrhoea, blood in stool or oral ulcers",
+   "No dry eyes, dry mouth, hair loss or photosensitivity",
+   "No current eye redness",
+   "No alcohol or tobacco",
+   "No diabetes, hypertension, thyroid disease or TB",
+   "No previous hospital admission or surgery",
+   "No rash on the face",
+   "No neck or chest wall pain",
+   "No allergy except sulfasalazine rash"
+  ]
+ }
+}

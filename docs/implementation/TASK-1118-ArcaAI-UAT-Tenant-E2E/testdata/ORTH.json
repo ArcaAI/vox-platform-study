@@ -1,0 +1,312 @@
+{
+  "department_code": "ORTH",
+  "department_name": "Orthopedics",
+  "synthetic": true,
+  "patient": {
+    "patient_name": "Suresh Kurup",
+    "age": 58,
+    "dob": "1968-03-14",
+    "gender": "male"
+  },
+  "vitals": {
+    "bloodPressure": "138/86",
+    "heartRate": 82,
+    "respiratoryRate": 16,
+    "temperature": 36.9,
+    "oxygenSaturation": 97,
+    "weightKg": 74,
+    "heightCm": 168,
+    "bmi": 26.2,
+    "bloodGlucose": 182,
+    "painScore": 6,
+    "recordedAt": "2026-11-02T09:10:00+05:30",
+    "notes": "Random blood glucose; pain score for right knee on a bad day"
+  },
+  "investigations": {
+    "results": [
+      {
+        "name": "HbA1c",
+        "value": "8.1",
+        "unit": "%",
+        "refRange": "4.0-5.6",
+        "collectedAt": "2026-10-28",
+        "flag": "H"
+      },
+      {
+        "name": "Fasting blood sugar",
+        "value": "142",
+        "unit": "mg/dL",
+        "refRange": "70-100",
+        "collectedAt": "2026-10-28",
+        "flag": "H"
+      },
+      {
+        "name": "Serum creatinine",
+        "value": "1.0",
+        "unit": "mg/dL",
+        "refRange": "0.7-1.3",
+        "collectedAt": "2026-10-28",
+        "flag": ""
+      },
+      {
+        "name": "eGFR",
+        "value": "84",
+        "unit": "mL/min/1.73m2",
+        "refRange": ">90",
+        "collectedAt": "2026-10-28",
+        "flag": "L"
+      },
+      {
+        "name": "25-OH Vitamin D",
+        "value": "14",
+        "unit": "ng/mL",
+        "refRange": "30-100",
+        "collectedAt": "2026-10-28",
+        "flag": "L"
+      },
+      {
+        "name": "ESR",
+        "value": "22",
+        "unit": "mm/hr",
+        "refRange": "0-15",
+        "collectedAt": "2026-10-28",
+        "flag": "H"
+      },
+      {
+        "name": "C-reactive protein",
+        "value": "6.4",
+        "unit": "mg/L",
+        "refRange": "<5",
+        "collectedAt": "2026-10-28",
+        "flag": "H"
+      },
+      {
+        "name": "Serum uric acid",
+        "value": "6.1",
+        "unit": "mg/dL",
+        "refRange": "3.5-7.2",
+        "collectedAt": "2026-10-28",
+        "flag": ""
+      },
+      {
+        "name": "Haemoglobin",
+        "value": "13.8",
+        "unit": "g/dL",
+        "refRange": "13.0-17.0",
+        "collectedAt": "2026-10-28",
+        "flag": ""
+      },
+      {
+        "name": "LDL cholesterol",
+        "value": "102",
+        "unit": "mg/dL",
+        "refRange": "<100",
+        "collectedAt": "2026-10-28",
+        "flag": "H"
+      }
+    ]
+  },
+  "previous_case_notes": [
+    {
+      "id": "ORTH-N01",
+      "date": "2026-10-30",
+      "department": "Medicine",
+      "doctor": "Dr. Mathew Joseph",
+      "title": "Diabetes and hypertension review",
+      "text": "K/c/o type 2 diabetes mellitus (since 2023) and hypertension. Came for review with reports of 28/10/2026. HbA1c 8.1 %, FBS 142 mg/dL, creatinine 1.0 mg/dL, eGFR 84, 25-OH vitamin D 14 ng/mL (low). BP 136/84 mmHg today. Compliant with tab telmisartan 40 mg OD and tab atorvastatin 20 mg HS. Glycaemic control above target, so metformin increased from 500 mg BD to 1000 mg BD with meals. No hypoglycaemic episodes. Diet counselling done: reduce rice portion, more vegetables, walk 30 minutes daily. Foot examination normal. Also complains of right knee pain for about 4 months, worse on climbing stairs, no history of injury. In view of diabetes and hypertension oral NSAIDs to be avoided; paracetamol only till he is seen by Orthopaedics. Referred to Orthopaedics knee clinic (Dr. Anil Menon) for right knee pain. Review in 3 months with HbA1c."
+    },
+    {
+      "id": "ORTH-N02",
+      "date": "2026-09-18",
+      "department": "Orthopedics",
+      "doctor": "Dr. Biju Chacko",
+      "title": "Review - lumbar canal stenosis",
+      "text": "Review of lumbar canal stenosis L4-5. Leg pain on walking much better, walking tolerance now about 400 m (earlier 100 m). Complains of swelling of both feet in the evening and giddiness since pregabalin was increased to 75 mg BD. No breathlessness. BP 132/82. Bilateral grade 1 pitting pedal oedema. Impression: pregabalin-induced pedal oedema and dizziness. Plan: STOP tab pregabalin. Start tab duloxetine 30 mg once daily after breakfast for neuropathic leg pain. Continue core strengthening exercises. No red flags - no bladder or bowel disturbance, no saddle numbness. SLR 70 degrees both sides, EHL 5/5. Patient also mentions new right knee pain, inner side, since July, no swelling at that time. Advised to get a standing X-ray of the knees and to be seen by the knee clinic if pain persists; informed Dr. Mathew (Medicine). Review in 6 weeks."
+    },
+    {
+      "id": "ORTH-N03",
+      "date": "2026-08-28",
+      "department": "Physiotherapy",
+      "doctor": "Ms. Divya Raj, PT",
+      "title": "Physiotherapy progress",
+      "text": "Six sessions of lumbar stabilisation and core strengthening completed. Tolerating well. Home exercise programme continued."
+    },
+    {
+      "id": "ORTH-N04",
+      "date": "2026-07-22",
+      "department": "Orthopedics",
+      "doctor": "Dr. Biju Chacko",
+      "title": "Review with MRI lumbosacral spine",
+      "text": "Review with MRI lumbosacral spine dated 18/07/2026. Degenerative disc disease L3-4 to L5-S1. L4-5 moderate central canal stenosis with bilateral lateral recess narrowing and ligamentum flavum hypertrophy. No cauda equina compression. L5-S1 broad-based bulge without nerve root compression. The earlier working diagnosis of L5 radiculopathy due to prolapsed intervertebral disc (PIVD) is revised - diagnosis corrected to degenerative lumbar canal stenosis L4-5 with neurogenic claudication. Explained to patient and wife. Surgery not indicated now as symptoms are improving. Epidural steroid injection not offered at present as glycaemic control is suboptimal. Neuro: power 5/5 all myotomes, knee jerks normal, ankle jerks sluggish bilaterally, sensation intact. Plan: continue tab pregabalin 75 mg BD, physiotherapy for core strengthening, avoid heavy lifting and forward bending. Review in 8 weeks."
+    },
+    {
+      "id": "ORTH-N05",
+      "date": "2026-06-12",
+      "department": "Orthopedics",
+      "doctor": "Dr. Biju Chacko",
+      "title": "Review - back and leg pain",
+      "text": "Review after 8 weeks. Pain in both legs on walking continues, VAS 6/10, claudication distance about 150 m, relief on sitting and bending forward. Only mild benefit with tab pregabalin 75 mg at night and paracetamol. No bladder or bowel complaints. SLR 60 degrees on the right, 70 on the left. EHL 5/5 bilaterally. Plan: pregabalin increased to 75 mg BD (150 mg/day); counselled about sedation, giddiness and ankle swelling. Physiotherapy referral for lumbar stabilisation exercises. MRI lumbosacral spine ordered as canal stenosis is suspected along with disc disease. Avoid prolonged standing. Ankle jerks remain sluggish, sensation intact, distal pulses felt. Patient is anxious about surgery and was reassured that most degenerative canal stenosis is managed without operation unless there is weakness or intractable pain. Weight 76 kg, advised gradual reduction. Continue tab paracetamol 650 mg SOS. Review with MRI report in 6 weeks."
+    },
+    {
+      "id": "ORTH-N06",
+      "date": "2026-04-17",
+      "department": "Orthopedics",
+      "doctor": "Dr. Biju Chacko",
+      "title": "New consultation - low back pain with leg pain",
+      "text": "58-year-old gentleman, retired assistant engineer, came with low back pain for about 5 months and pain radiating down the right leg, more recently both legs. Pain began insidiously with no history of fall or lifting injury. Back pain is dull, worse on standing and walking, relieved by sitting and bending forward. Over the last 2 months he has to stop after about 100 metres because of cramping pain and heaviness in the calves and thighs, which settles within a few minutes of sitting. Sleep disturbed on some nights. No fever, no weight loss, no night pain unrelated to position. No weakness of the feet, no bladder or bowel disturbance, no saddle numbness. Past history: type 2 diabetes mellitus since 2023 on metformin, hypertension since 2025 on telmisartan 40 mg, dyslipidaemia on atorvastatin 20 mg. Left plantar fasciitis treated earlier this year. No previous spinal surgery and no history of malignancy or tuberculosis. Non-smoker, occasional alcohol, vegetarian diet. Lives with wife, two-storey house, uses stairs. On examination: height 168 cm, weight 76 kg, afebrile. Gait normal but slow. Mild loss of lumbar lordosis, paraspinal tenderness L4-L5, flexion limited to fingertips at knee level, extension painful and limited to 10 degrees which reproduces leg symptoms. SLR 60 degrees right, 70 degrees left, no crossed SLR. Power 5/5 in all myotomes, EHL 5/5, knee jerks normal, ankle jerks sluggish, plantar flexor response normal. Sensation intact to light touch. Distal pulses well felt bilaterally. Hip ROM full and painless. X-ray lumbosacral spine (standing) reviewed: reduced disc height at L4-5 and L5-S1, anterior osteophytes, facetal arthropathy, no listhesis, no destructive lesion. Provisional diagnosis: L5 radiculopathy probably due to PIVD L4-5 with degenerative lumbar spondylosis; rule out lumbar canal stenosis. Plan: avoid oral NSAIDs in view of diabetes, hypertension and borderline renal reserve. Tab pregabalin 75 mg at bedtime, tab paracetamol 650 mg SOS up to three times a day. Referral to physiotherapy. Back care advice explained including avoiding heavy lifting and prolonged standing, using a lumbar belt only for long travel. Red-flag symptoms explained: return immediately if any weakness, numbness in the saddle area or loss of bladder or bowel control. MRI lumbosacral spine if no improvement in 8 weeks. Fasting glucose and HbA1c to be reviewed with the physician. Counselled about weight reduction and daily walking within pain limits. Differential diagnosis considered: vascular claudication is less likely as distal pulses are well felt and symptoms are positional; hip pathology unlikely as hip movements are full and painless. Random blood sugar 168 mg/dL on the day. Patient was shown the X-ray films and the anatomy of the lumbar spine on a model so that he understood why walking provokes the leg symptoms. Discussed the natural history of degenerative spine disease with the patient and his wife; surgical decompression would be considered only if there is a neurological deficit, bladder or bowel involvement or intractable pain despite conservative care. Review in 8 weeks."
+    },
+    {
+      "id": "ORTH-N07",
+      "date": "2026-02-20",
+      "department": "Orthopedics",
+      "doctor": "Dr. Suma Varghese",
+      "title": "Review - left heel pain",
+      "text": "Left heel pain (plantar fasciitis) for 3 months, now about 70 % better after plantar fascia stretching, heel cup and tab paracetamol 650 mg SOS. First-step morning pain minimal. Tenderness at medial calcaneal tubercle mild. Foot X-ray earlier showed small calcaneal spur, no other abnormality. Ankle ROM full. Neurovascular status normal. Plan: continue stretching exercises twice daily and soft-soled footwear, avoid walking barefoot on hard floor. Heel cup to continue for another month. No injection needed. Advised weight reduction. Discussed that oral NSAIDs are best avoided because of diabetes and hypertension; warm water fomentation and calf stretching are enough for any residual discomfort. Footwear with cushioned sole advised. Patient reassured that the spur itself is rarely the cause of pain and does not need removal. Weight 76 kg. Discharged from clinic; to return if pain recurs."
+    },
+    {
+      "id": "ORTH-N08",
+      "date": "2025-12-09",
+      "department": "Ophthalmology",
+      "doctor": "Dr. Reshma Nair",
+      "title": "Diabetic retinopathy screening",
+      "text": "Annual diabetic eye screening. No visual complaints apart from difficulty in reading small print. BCVA 6/9 in both eyes, near vision N10 with glasses. IOP 14 mmHg right and 15 mmHg left. Slit lamp: early cortical cataract in the right eye, left eye clear lens. Dilated fundus examination: no diabetic retinopathy, no macular oedema, healthy discs in both eyes. Impression: no diabetic retinopathy, early cataract right eye. Spectacle power updated. Advised strict glycaemic and blood pressure control and annual fundus examination. Cataract surgery not needed at present. Counselled about foot care and about reporting sudden loss of vision, flashes or floaters. Fundus photographs saved to the record. Plan to re-screen in 12 months or earlier if blood sugar control worsens. Information shared with the treating physician, Dr. Mathew Joseph."
+    },
+    {
+      "id": "ORTH-N09",
+      "date": "2025-08-14",
+      "department": "Medicine",
+      "doctor": "Dr. Mathew Joseph",
+      "title": "Hypertension detected",
+      "text": "K/c/o type 2 diabetes mellitus since 2023, on metformin 500 mg once daily. Routine review. BP recorded 156/94 mmHg on two occasions, diagnosed as hypertension. HbA1c 7.6 %. Lipid profile: LDL 138 mg/dL. Weight 77 kg. Plan: start tab telmisartan 40 mg OD, start tab atorvastatin 20 mg HS, metformin increased to 500 mg BD. Salt restriction and regular walking advised. Foot examination normal, monofilament sensation intact, pedal pulses felt. Urine albumin negative, serum creatinine 0.9 mg/dL. BMI 27.3. Diet counselling given: reduce white rice and sweets, increase green vegetables and pulses, fruit in moderation. Salt intake to be kept below one teaspoon a day. Counselled to check home BP every morning and to report giddiness or ankle swelling. Review in 6 weeks with home BP chart."
+    },
+    {
+      "id": "ORTH-N10",
+      "date": "2025-02-11",
+      "department": "Orthopedics",
+      "doctor": "Dr. Suma Varghese",
+      "title": "Review - right shoulder",
+      "text": "Right frozen shoulder follow-up. Pain free now, active abduction 150 degrees, external rotation near normal. Sleeps comfortably on right side. Continue pendulum and wall-climbing exercises. No further injection required. Night pain has stopped and the patient can comb his hair and reach the back pocket without difficulty. No tenderness over the bicipital groove, power in the rotator cuff normal, neck movements full. Blood sugar levels were stable after the earlier steroid injection. Home exercises explained once more with a printed sheet. Patient is a retired engineer and understood the programme well; his wife will supervise. No sleep disturbance now. Patient was happy with the outcome and thanked the team. Discharged; advised to avoid heavy overhead work for another month and to return if stiffness recurs."
+    },
+    {
+      "id": "ORTH-N11",
+      "date": "2024-06-18",
+      "department": "Orthopedics",
+      "doctor": "Dr. Suma Varghese",
+      "title": "Right frozen shoulder - injection",
+      "text": "Right shoulder pain and stiffness for 5 months, painful arc and severely restricted external rotation, diagnosed as adhesive capsulitis. Intra-articular triamcinolone 40 mg with 2 ml of 2 % lignocaine injected under aseptic precautions. Patient warned that blood sugar may rise for a few days after the injection and to monitor it at home. Shoulder exercises and physiotherapy advised: pendulum exercises, wall climbing and cross-body stretches, twice daily. Oral analgesic paracetamol 650 mg SOS. No complications noted immediately after injection and the patient was observed for 20 minutes. Advised not to carry heavy weights with the right arm for two weeks. Skin over the shoulder normal, no warmth, and no fever. Patient asked about driving; advised that he can drive when he feels comfortable turning the steering wheel. Review in 6 weeks."
+    },
+    {
+      "id": "ORTH-N12",
+      "date": "2023-09-05",
+      "department": "Orthopedics",
+      "doctor": "Dr. Suma Varghese",
+      "title": "Right wrist injury",
+      "text": "Fall on outstretched right hand 1 day ago. Pain and swelling of the right wrist. X-ray: undisplaced distal radius fracture, extra-articular. Below-elbow plaster slab applied for 5 weeks. Analgesics given. Advised finger movements and elevation. Neurovascular status of the hand normal - capillary refill brisk, radial pulse felt, sensation intact over median, ulnar and radial nerve distributions. Tab paracetamol 650 mg TDS for 5 days. Plaster care explained, including keeping the cast dry and returning if fingers become swollen, blue or numb. Fracture healing is expected in about 6 weeks. Patient was accompanied by his wife and is right-hand dominant. He was advised to take calcium-rich food, milk and ragi, and to avoid lifting weights with the right hand until the bone has fully united. Review in 2 weeks for check X-ray."
+    }
+  ],
+  "encounters_new_visit": [
+    {
+      "id": "ORTH-NV-E1",
+      "label": "history",
+      "transcript": "Doctor: Good morning, Mr. Suresh. Please sit. I am Dr. Anil Menon from the knee and arthroplasty clinic. Dr. Mathew has referred you, right?\nPatient: Yes doctor, good morning. He said I should show my knee to the bone doctor.\nDoctor: Sheri. Which knee, and what is the problem?\nPatient: The right knee, doctor. There is pain on the inner side of the knee. It comes when I walk, and more when I climb stairs.\nDoctor: Since when?\nPatient: About six months... no, no, sorry, four months. It started around the beginning of July, in the heavy rains.\nDoctor: Four months, okay. Did you fall, twist the knee or have any injury at that time?\nPatient: No injury, doctor. No fall, nothing. It just slowly started. First I thought it was from my back problem.\nDoctor: Yes, I see in the records that Dr. Biju is treating you for the lumbar canal stenosis. Is this knee pain the same as the leg pain from your back?\nPatient: No, that pain is in the calf and thigh, both sides, when I walk long. This one is only in the knee, only one side.\nDoctor: Good. How does the knee pain behave? Worse in the morning, or after sitting?\nPatient: After sitting for some time, when I get up the first few steps are very painful. Then it loosens a little. In the morning there is stiffness also, maybe ten minutes.\nDoctor: Ten minutes only? Not more than half an hour?\nPatient: No, not more than ten, fifteen minutes.\nDoctor: Any swelling?\nPatient: Sometimes in the evening it looks a little puffy, after I walk a lot. Not every day.\nDoctor: Redness, warmth, fever?\nPatient: No fever, no redness.\nDoctor: Does the knee lock, get stuck, or give way when you walk?\nPatient: No locking. Sometimes I feel afraid it will give way on the steps, but it has never really given way. I never fell.\nDoctor: Any clicking or grinding sound?\nPatient: Yes, a grinding sound when I bend, mostly when I get up from the floor.\nDoctor: How far can you walk now?\nPatient: Earlier I could walk as long as I wanted. Now after about three hundred metres I have to slow down because of the knee. Sitting on the floor is difficult, and the toilet at home is the Indian type, that is also a problem.\nDoctor: How will you score the pain on a scale of zero to ten?\nPatient: On a bad day six, at rest maybe two.\nDoctor: What have you taken for it so far?\nPatient: Dr. Mathew said no pain tablets except paracetamol. I take Dolo 650 once or twice a day. Only some relief. I also applied a spray, Volini, from the medical shop.\nDoctor: Any other pain tablets, like diclofenac or etoricoxib?\nPatient: No, doctor. Dr. Biju gave pregabalin earlier for the back, but my legs swelled so it was stopped. Now I take duloxetine thirty once a day.\nDoctor: Noted. Any other joints involved? Hands, ankles, hips?\nPatient: No other joints. Only the heel earlier this year, that is fine now.\nDoctor: Any rash, red eyes, or stiffness in the small joints of the hands?\nPatient: No, nothing like that.\nDoctor: Now your other illnesses. Diabetes?\nPatient: Yes, sugar since 2023. Metformin. Dr. Mathew increased it last week to 1000 twice a day. Pressure also, telmisartan 40.\nAttendant: Doctor, his sugar was high this time, 8.1 the report said.\nDoctor: HbA1c 8.1, yes, I have the report here. Cholesterol tablet?\nPatient: Atorvastatin 20 at night.\nDoctor: Any surgery in the past? Heart problem, kidney problem, stomach ulcer or gastritis?\nPatient: No surgery. No heart problem, no kidney problem. No gastritis.\nDoctor: Any allergy to medicines?\nPatient: No allergy.\nDoctor: Good. Any history of gout, high uric acid, tuberculosis, or injection into this knee before?\nPatient: No gout. No injection in the knee, no TB.\nDoctor: Family history of arthritis or joint replacement?\nPatient: My mother had bad knees. She walked with a stick, and I think both her knees were operated.\nDoctor: Okay. Weight changes over the past year?\nPatient: Around seventy-six kilos a year back. Now seventy-four, the nurse measured.\nDoctor: Yes, seventy-four kilograms today, height one sixty-eight. BMI is twenty-six point two. If we reduce some weight it will help the knee a lot.\nPatient: I will try, doctor.\nDoctor: Alright. I have the history now. First let us get the standing X-rays of both knees done, then I will examine you. The technician will call you.\nPatient: Okay doctor. Should I come back to this room after the X-ray?\nDoctor: Yes, wait outside, I will call you after the images are on the system."
+    },
+    {
+      "id": "ORTH-NV-E2",
+      "label": "after investigations / examination",
+      "transcript": "Doctor: Mr. Suresh, X-rays are done. Please come in, lie on the couch and roll your trouser above the knee. Let me look first. Standing, can you show me how you stand with your feet together?\nPatient: Like this, doctor?\nDoctor: Yes. I can see slight bow-leg, varus, on the right side. No obvious wasting of the thigh. There is mild fullness over the right knee, no redness, no scar. Left knee looks normal. Lie down now.\nPatient: Okay.\nDoctor: Is there any warmth? No, the temperature is the same as the left. Now I press along the inner side joint line. Tell me if it hurts.\nPatient: Ah, yes, there, doctor. That is the place.\nDoctor: Medial joint line tenderness on the right. Lateral joint line not tender. Patella is not tender. Now the patellar tap... there is a trace effusion only, very small. Bend the knee for me, slowly. I will hold it. I feel crepitus over the joint as it moves.\nPatient: That is the grinding.\nDoctor: Yes. Range of motion, right knee, full extension, zero degrees, flexion up to one ten... no, one twenty degrees, with pain at the end. Left knee, flexion up to one thirty-five, painless. Passive range is the same as active on the right, just painful at the end range.\nPatient: Okay.\nDoctor: Now ligament tests. Lachman is negative, anterior drawer negative. Varus and valgus stress, stable, no laxity. McMurray test, I am doing the rotation... negative for a click, though some pain on the medial side. The knee is not locked. Straight leg raise, no extensor lag.\nPatient: Is it a ligament problem, doctor?\nDoctor: No, the ligaments are fine. Let me show you the X-ray. This is the standing view of both knees, AP and lateral. On the right side, see here, the space between the thigh bone and the leg bone on the inner side is much narrowed. There are bony spurs, osteophytes, at the edges, and the bone below the cartilage looks denser. This is sclerosis. On the left knee, the space is nearly normal with a very small spur.\nAttendant: So the cartilage is worn, doctor?\nDoctor: Yes. This is osteoarthritis of the right knee, mainly the inner compartment, Kellgren-Lawrence grade three. The left knee is early, grade one to two. Nothing like a fracture or a tumour, and no sign of infection.\nPatient: Is it because of age?\nDoctor: Age, weight, family history, your mother also had it. All contribute. The blood reports from Dr. Mathew: ESR twenty-two, CRP mildly raised, six point four, uric acid six point one, so this is not an inflammatory arthritis like rheumatoid or gout. Vitamin D is low, fourteen. Creatinine is one point zero, eGFR is eighty-four, kidneys are fine. HbA1c eight point one, as we saw. Random sugar today is one eighty-two.\nPatient: The sugar is high because I had tea with sugar this morning, doctor.\nDoctor: Possibly. But the HbA1c shows the three-month average is high, so we have to be careful. That influences my choices for the treatment.\nPatient: What choices?\nDoctor: I will explain in a moment. One more thing, your blood pressure today is one thirty-eight over eighty-six, acceptable. Pulse eighty-two. Temperature normal. Let me finish writing the findings and then we will discuss the plan. Please sit outside for a minute.\nPatient: Sheri, doctor."
+    },
+    {
+      "id": "ORTH-NV-E3",
+      "label": "plan and counselling",
+      "transcript": "Doctor: Mr. Suresh, come, sit. Let me explain what we are going to do. You have osteoarthritis of the right knee, inner side, grade three. This is a wear-and-tear condition of the cartilage. Right now you do not need a knee replacement. We start with non-surgical treatment.\nPatient: Operation is not needed, doctor?\nDoctor: Not now. If the pain continues despite everything for six months or more, or the bow-leg deformity increases, we will discuss it.\nPatient: Which tablets will you give? My friend takes etoricoxib for his knee.\nDoctor: I will not give etoricoxib or other painkiller tablets of the NSAID group, because you have diabetes and pressure, and you take telmisartan. Together these can harm the kidneys and raise the pressure. I also thought of tramadol, but you are on duloxetine, and the two together can cause serious reactions, so no tramadol.\nAttendant: What about the knee injection, doctor? We heard steroid injection works well.\nDoctor: Steroid injection is an option, but with HbA1c eight point one, the sugar will shoot up for a few days, and the infection risk is higher. I am not giving it today. Let us first bring the sugar under control, then we reconsider.\nPatient: Dolo I can stop?\nDoctor: Yes, the paracetamol I am writing replaces Dolo. Do not take both.\nPatient: Can I use the knee brace they sell in the medical shop?\nDoctor: Not necessary now. I will tell you at the next visit.\nPatient: And walking in the morning?\nDoctor: Walk on flat ground for twenty minutes, not on stairs or slopes. Swimming or cycling is better if you can.\nAttendant: Sheri, doctor, we will make sure he does the exercises.\nDoctor: Good. Now I will dictate the plan for the record, listen so that you also know what to do. Dictating. Mr. Suresh Kurup, fifty-eight-year-old male, primary osteoarthritis right knee, medial compartment, Kellgren-Lawrence grade three, ICD-10 M17.11. Plan one: tablet paracetamol six hundred and fifty milligrams three times a day after food for two weeks, then only when required. Two: diclofenac one percent gel, apply a thin layer on the right knee three times a day for four weeks; wash hands after use. Three: cholecalciferol sixty thousand IU, one sachet once a week with milk for eight weeks, because vitamin D is low, fourteen nanograms per millilitre. Four: tablet calcium citrate five hundred milligrams once daily after lunch for three months. Continue duloxetine thirty milligrams, metformin, telmisartan and atorvastatin as prescribed by the physician; no change from my side. Five: physiotherapy, quadriceps strengthening, static quadriceps and straight leg raises, ten repetitions, three sets, twice daily, and hamstring stretching. Avoid squatting and sitting cross-legged on the floor; use a western-type commode or a raised seat. Use a walking stick in the left hand, the opposite side, outside the house. Walk on flat ground for twenty minutes. Six: weight reduction, target sixty-eight kilograms, about six kilograms over six months, with dietitian advice. Seven: investigations. Standing X-ray both knees done today. Serum calcium, phosphorus and alkaline phosphatase, with CRP repeat, before the next visit. No MRI of the knee at present as it will not change the plan. No intra-articular steroid injection at present. Eight: review in six weeks with the reports, earlier if there is swelling, fever, redness, or if the knee locks. End of dictation."
+    }
+  ],
+  "encounters_revisit": [
+    {
+      "id": "ORTH-RV-E1",
+      "transcript": "Doctor: Good morning, Mr. Suresh. Welcome back. It is six weeks now, right? How is the knee?\nPatient: Much better, doctor. The pain is around three out of ten now. Earlier it was six.\nDoctor: Good. And walking?\nPatient: Now I can walk one kilometre in the morning without stopping. Stairs are still a little painful, but I can climb to the first floor.\nDoctor: Any swelling in the evenings?\nPatient: Very little, sometimes. No fever, no redness, no locking.\nDoctor: Are you taking the medicines? Paracetamol, the gel, vitamin D, calcium?\nPatient: Yes. I took paracetamol thrice for two weeks, now only when needed, maybe two times a week. Gel I apply twice a day. The vitamin D I have taken six weeks, two more left.\nAttendant: Doctor, he took one tablet of Zerodol-P from the medical shop four days ago, when the knee was paining after the temple visit. \nPatient: Only one day, doctor. Two tablets.\nDoctor: Please do not take aceclofenac or any such painkillers, with your sugar and pressure and tablets. If you get a flare, use the gel and paracetamol. I will not prescribe it. Did you have any stomach burning or swelling of the feet after that?\nPatient: No, nothing.\nDoctor: Good. Exercises?\nPatient: Daily morning and evening. The physiotherapist also taught, I go twice in a week. I use the stick in the left hand outside.\nDoctor: Excellent. Weight?\nPatient: Seventy-four, nurse said... no, no, I think seventy-two point five. Last visit it was seventy-four.\nDoctor: Yes, seventy-two point five today. You lost one and a half kilograms. Good start. Blood sugar?\nPatient: Fasting about 120 to 130 at home, after the new metformin dose. I did not do HbA1c yet, Dr. Mathew said after three months.\nDoctor: Right. Any other joint pain, the left knee or the back?\nPatient: Left knee is slightly painful sometimes, but not much. Back is okay, walking distance is good.\nDoctor: Alright. Let me see the reports you brought. Serum calcium nine point two, phosphorus three point four, alkaline phosphatase ninety-eight, all normal. CRP is now two point one, normal. Good. Come, lie down, and I will examine."
+    },
+    {
+      "id": "ORTH-RV-E2",
+      "transcript": "Doctor: Let me look at the knee. Standing posture shows the same mild varus. No swelling visible. Walking, please, up to the door and back. The gait is mildly antalgic, much better than the last time. You did not use the stick inside?\nPatient: No, only outside.\nDoctor: Fine. Lie down. Medial joint line on the right is still tender, but mild now, last time it was marked. No effusion today. Crepitus present. Range of motion right knee, extension zero, flexion one twenty-five degrees, last visit it was one twenty, so a small gain. Left knee one thirty-five, painless. Quadriceps power is good, no extensor lag. Ligaments stable. Hip movements are normal and painless. \nPatient: Is it improving, doctor?\nDoctor: Yes, this is the expected response. Now the plan. As the pain is controlled, there is no need for the steroid injection today. I will keep it as an option only if pain rises again and your HbA1c is below seven point five at the three-month check. Dictating. Review of primary osteoarthritis right knee, KL grade three, six weeks after starting conservative treatment. Pain reduced from six to three out of ten, walking distance increased to one kilometre. Weight seventy-two point five kilograms. Right knee flexion one twenty-five degrees, mild medial joint line tenderness, no effusion. Calcium, phosphorus, alkaline phosphatase and CRP normal. Plan: stop scheduled paracetamol, take six fifty milligram only when required, maximum three tablets a day. Continue diclofenac one percent gel twice a day to the right knee for another four weeks, then as needed. Complete the vitamin D sixty thousand IU weekly, two more doses, then stop. Continue calcium citrate five hundred milligrams once daily to complete three months. Continue physiotherapy and quadriceps exercises, walking stick in the left hand outside, weight loss target sixty-eight kilograms. Advised not to take aceclofenac or other painkillers bought from the pharmacy. Physician to repeat HbA1c at three months. No intra-articular injection at present. Next review in three months, with repeat standing X-ray not needed unless symptoms worsen.\nPatient: Three months, doctor? I thought six weeks again.\nDoctor: Three months is enough now. Come earlier if the pain worsens. Sheri?\nPatient: Sheri. Thank you doctor."
+    }
+  ],
+  "ground_truth": {
+    "pre_summary_must_include": [
+      "Type 2 diabetes since 2023; HbA1c 8.1% on 2026-10-28; metformin increased from 500 mg BD to 1000 mg BD on 2026-10-30",
+      "Hypertension on telmisartan 40 mg OD; atorvastatin 20 mg HS",
+      "Right knee pain ~4 months, medial, no injury, worse on stairs; referred to knee clinic by Medicine on 2026-10-30",
+      "Oral NSAIDs to be avoided because of diabetes and hypertension; paracetamol only",
+      "Vitamin D low at 14 ng/mL",
+      "Lumbar canal stenosis L4-5 with neurogenic claudication on MRI 2026-07-18",
+      "Initial diagnosis L5 radiculopathy/PIVD was corrected to degenerative lumbar canal stenosis L4-5",
+      "Pregabalin was up-titrated to 75 mg BD on 2026-06-12 then STOPPED on 2026-09-18 for pedal oedema and dizziness",
+      "Duloxetine 30 mg once daily started 2026-09-18 for neuropathic leg pain",
+      "Left plantar fasciitis resolved by 2026-02-20 (discharged)",
+      "Eye screening 2025-12-09: no diabetic retinopathy, early right cataract",
+      "No red flags (no bladder/bowel disturbance, no saddle numbness)"
+    ],
+    "pre_summary_must_not_include": [
+      "Right frozen shoulder with intra-articular triamcinolone 40 mg injection in June 2024 (only in a note older than 12 months)",
+      "Right distal radius fracture with plaster slab in September 2023 (older than 12 months)",
+      "Pregabalin listed as a current medication or 'L5 radiculopathy due to PIVD' as the current diagnosis (stopped / corrected)",
+      "Tramadol or etoricoxib prescribed (appears nowhere)"
+    ],
+    "new_visit_must_include": [
+      "Right knee medial-side pain for 4 months (started early July), atraumatic",
+      "Pain worse on stairs and first steps after sitting; morning stiffness about 10 minutes; occasional evening swelling; grinding sound",
+      "Walking tolerance reduced to about 300 m; pain score 6/10 on bad days, 2/10 at rest",
+      "Previous treatment: paracetamol (Dolo 650) and Volini spray with partial relief",
+      "Known type 2 diabetes (HbA1c 8.1), hypertension, on metformin, telmisartan 40 mg, atorvastatin 20 mg, duloxetine 30 mg",
+      "Mother had bilateral knee surgery (knee problem)",
+      "Exam: mild varus, medial joint line tenderness, trace effusion, crepitus, flexion 120 degrees right vs 135 left, ligaments stable (Lachman negative), McMurray negative",
+      "Standing X-ray both knees: right medial joint space narrowing, osteophytes, sclerosis, Kellgren-Lawrence grade 3; left grade 1-2",
+      "Diagnosis: primary osteoarthritis right knee, medial compartment, KL grade 3 (M17.11)",
+      "Paracetamol 650 mg TDS for 2 weeks then SOS",
+      "Diclofenac 1% gel to right knee TDS for 4 weeks",
+      "Cholecalciferol 60,000 IU once weekly for 8 weeks; calcium citrate 500 mg once daily for 3 months",
+      "Physiotherapy (quadriceps strengthening, straight leg raise), walking stick in left hand, weight loss target 68 kg, avoid squatting",
+      "Investigations: serum calcium, phosphorus, ALP and CRP repeat at next visit; no MRI knee",
+      "Review in 6 weeks"
+    ],
+    "new_visit_must_not_include": [
+      "Oral NSAID (etoricoxib) prescribed - explicitly not given because of diabetes, hypertension and telmisartan",
+      "Tramadol prescribed - explicitly not given because of duloxetine interaction",
+      "Intra-articular steroid injection given or planned today - explicitly deferred because HbA1c 8.1",
+      "Duration of six months (misspoken, corrected to four months); flexion 110 degrees (corrected to 120)",
+      "Knee replacement planned"
+    ],
+    "empty_headings_new_visit": [
+      "Personal History (no lifestyle/occupation/tobacco/alcohol discussed in the encounter)",
+      "Neurovascular Status (no pulses/sensation/motor exam dictated)"
+    ],
+    "negatives_stated": [
+      "No injury or fall",
+      "No fever, redness or warmth",
+      "No locking of the knee; never actually gave way",
+      "No other joint involvement, rash or red eyes",
+      "No gout, TB or previous knee injection",
+      "No cardiac or renal disease, no gastritis, no drug allergy",
+      "No previous surgery"
+    ],
+    "revisit_must_include": [
+      "Pain reduced from 6 to 3 out of 10 six weeks after starting treatment",
+      "Walking distance improved to 1 km; stairs still mildly painful",
+      "Weight 72.5 kg (down 1.5 kg from 74 kg)",
+      "Took aceclofenac-paracetamol (Zerodol-P) tablets for one day - advised not to take such painkillers",
+      "Right knee flexion 125 degrees (from 120), mild medial joint line tenderness, no effusion, crepitus present, mild antalgic gait",
+      "Calcium 9.2, phosphorus 3.4, ALP 98, CRP 2.1 normal",
+      "Stop scheduled paracetamol; 650 mg only when required, max 3 tablets/day",
+      "Diclofenac 1% gel BD to right knee for 4 more weeks then as needed",
+      "Complete vitamin D 60,000 IU weekly (2 doses remaining); calcium citrate 500 mg OD to complete 3 months",
+      "Continue physiotherapy, walking stick left hand outside, weight target 68 kg",
+      "Physician to repeat HbA1c at 3 months",
+      "Next review in 3 months"
+    ],
+    "revisit_must_not_include": [
+      "Aceclofenac / Zerodol-P prescribed (patient took it himself, doctor advised against)",
+      "Intra-articular steroid injection given today (deferred; only a future option if HbA1c < 7.5%)",
+      "Weight 74 kg as current weight (misspoken, corrected to 72.5 kg)"
+    ]
+  }
+}

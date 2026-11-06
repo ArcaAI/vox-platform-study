@@ -1,0 +1,19 @@
+
+> @arcaai/vox-node@5.2.0 test /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/vox-node
+> vitest run --passWithNoTests
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.0.5 /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/vox-node
+
+
+ Test Files  80 passed (80)
+      Tests  992 passed (992)
+   Start at  01:46:56
+   Duration  1.10s (import 38%, tests 33%, transform 24%, worker 4%)
+
+    Isolate  80 workers spawned · ~77ms startup each (spawn + environment, per file)
+             at least ~335ms faster with isolate: false — reuses workers across files instead of one per file
+

@@ -1,0 +1,1661 @@
+[
+  {
+    "dept": "BREN",
+    "encounter": "S1-E1",
+    "consultationId": "01a19aca-a8fd-75bf-ab29-71aa77011f84",
+    "consultationStatus": "PENDING_REVIEW",
+    "engine": "tenant-workflow",
+    "workflowTier": "department",
+    "runId": "01a19aca-ae2a-78f5-99a2-60fbca8fa4ab",
+    "statusBefore": "COMPLETED",
+    "slug": "uat-bren-consultation",
+    "status": "COMPLETED",
+    "startedAt": "2026-11-02T05:45:36.626937+00:00",
+    "endedAt": "2026-11-02T06:11:41.734572+00:00",
+    "nodeCount": 11,
+    "failedNodeCount": 0,
+    "degradedNodeCount": 0,
+    "skippedNodeCount": 5,
+    "nodes": [
+      {
+        "stage": 0,
+        "node": "n_trigger",
+        "type": "core.trigger",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 1,
+        "node": "n_presummary",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_scribe",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_transcript",
+        "type": "core.data",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 2,
+        "node": "n_ner",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 3,
+        "node": "n_visit",
+        "type": "core.condition",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_new",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_revisit",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 5,
+        "node": "n_finalize",
+        "type": "core.agent",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 6,
+        "node": "n_review",
+        "type": "core.humanReview",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 7,
+        "node": "n_output",
+        "type": "core.output",
+        "status": "SUCCEEDED",
+        "reason": ""
+      }
+    ]
+  },
+  {
+    "dept": "DERM",
+    "encounter": "S1-E1",
+    "consultationId": "01a19aca-aa34-78f0-b239-8a6ae99b6a8a",
+    "consultationStatus": "PENDING_REVIEW",
+    "engine": "tenant-workflow",
+    "workflowTier": "department",
+    "runId": "01a19aca-aebc-7097-a348-86aa0885b428",
+    "statusBefore": "COMPLETED",
+    "slug": "uat-derm-consultation",
+    "status": "COMPLETED",
+    "startedAt": "2026-11-02T05:45:36.731710+00:00",
+    "endedAt": "2026-11-02T06:11:49.106495+00:00",
+    "nodeCount": 11,
+    "failedNodeCount": 0,
+    "degradedNodeCount": 0,
+    "skippedNodeCount": 5,
+    "nodes": [
+      {
+        "stage": 0,
+        "node": "n_trigger",
+        "type": "core.trigger",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 1,
+        "node": "n_presummary",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_scribe",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_transcript",
+        "type": "core.data",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 2,
+        "node": "n_ner",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 3,
+        "node": "n_visit",
+        "type": "core.condition",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_new",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_revisit",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 5,
+        "node": "n_finalize",
+        "type": "core.agent",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 6,
+        "node": "n_review",
+        "type": "core.humanReview",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 7,
+        "node": "n_output",
+        "type": "core.output",
+        "status": "SUCCEEDED",
+        "reason": ""
+      }
+    ]
+  },
+  {
+    "dept": "DIET",
+    "encounter": "S1-E1",
+    "consultationId": "01a19aca-a92d-7222-bc70-9f8b4178c83d",
+    "consultationStatus": "PENDING_REVIEW",
+    "engine": "tenant-workflow",
+    "workflowTier": "department",
+    "runId": "01a19aca-ae59-7b96-b900-057062bb2774",
+    "statusBefore": "COMPLETED",
+    "slug": "uat-diet-consultation",
+    "status": "COMPLETED",
+    "startedAt": "2026-11-02T05:45:36.674499+00:00",
+    "endedAt": "2026-11-02T06:11:57.069608+00:00",
+    "nodeCount": 11,
+    "failedNodeCount": 0,
+    "degradedNodeCount": 0,
+    "skippedNodeCount": 5,
+    "nodes": [
+      {
+        "stage": 0,
+        "node": "n_trigger",
+        "type": "core.trigger",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 1,
+        "node": "n_presummary",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_scribe",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_transcript",
+        "type": "core.data",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 2,
+        "node": "n_ner",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 3,
+        "node": "n_visit",
+        "type": "core.condition",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_new",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_revisit",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 5,
+        "node": "n_finalize",
+        "type": "core.agent",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 6,
+        "node": "n_review",
+        "type": "core.humanReview",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 7,
+        "node": "n_output",
+        "type": "core.output",
+        "status": "SUCCEEDED",
+        "reason": ""
+      }
+    ]
+  },
+  {
+    "dept": "GEN",
+    "encounter": "S1-E1",
+    "consultationId": "01a19aa1-c657-712e-b15a-e8148c152331",
+    "consultationStatus": "PENDING_REVIEW",
+    "engine": "tenant-workflow",
+    "workflowTier": "department",
+    "runId": "01a19aa1-c946-7e7d-8419-8b8a8dfdfa29",
+    "statusBefore": "COMPLETED",
+    "slug": "uat-gen-consultation",
+    "status": "COMPLETED",
+    "startedAt": "2026-11-02T05:00:56.555921+00:00",
+    "endedAt": "2026-11-02T06:11:02.432884+00:00",
+    "nodeCount": 11,
+    "failedNodeCount": 0,
+    "degradedNodeCount": 1,
+    "skippedNodeCount": 5,
+    "nodes": [
+      {
+        "stage": 0,
+        "node": "n_trigger",
+        "type": "core.trigger",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 1,
+        "node": "n_presummary",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_scribe",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_transcript",
+        "type": "core.data",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 2,
+        "node": "n_ner",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 3,
+        "node": "n_visit",
+        "type": "core.condition",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_new",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_revisit",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 5,
+        "node": "n_finalize",
+        "type": "core.agent",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 6,
+        "node": "n_review",
+        "type": "core.humanReview",
+        "status": "DEGRADED",
+        "reason": "review_timed_out"
+      },
+      {
+        "stage": 7,
+        "node": "n_output",
+        "type": "core.output",
+        "status": "SUCCEEDED",
+        "reason": ""
+      }
+    ]
+  },
+  {
+    "dept": "GEN",
+    "encounter": "S2-E1",
+    "consultationId": "01a19aab-1f06-7a46-9722-31598898a0ea",
+    "consultationStatus": "PENDING_REVIEW",
+    "engine": "tenant-workflow",
+    "workflowTier": "department",
+    "runId": "01a19ab4-f2c6-71ae-b7f5-7c9b8244ebb3",
+    "supersededRunId": "01a19aab-20f7-7299-8051-0cdd94d700c0",
+    "statusBefore": "COMPLETED",
+    "slug": "uat-gen-consultation",
+    "status": "COMPLETED",
+    "startedAt": "2026-11-02T05:21:52.386581+00:00",
+    "endedAt": "2026-11-02T06:12:08.316688+00:00",
+    "nodeCount": 11,
+    "failedNodeCount": 0,
+    "degradedNodeCount": 0,
+    "skippedNodeCount": 5,
+    "nodes": [
+      {
+        "stage": 0,
+        "node": "n_trigger",
+        "type": "core.trigger",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 1,
+        "node": "n_presummary",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_scribe",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_transcript",
+        "type": "core.data",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 2,
+        "node": "n_ner",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 3,
+        "node": "n_visit",
+        "type": "core.condition",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_new",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_revisit",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 5,
+        "node": "n_finalize",
+        "type": "core.agent",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 6,
+        "node": "n_review",
+        "type": "core.humanReview",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 7,
+        "node": "n_output",
+        "type": "core.output",
+        "status": "SUCCEEDED",
+        "reason": ""
+      }
+    ]
+  },
+  {
+    "dept": "GEN",
+    "encounter": "S2-E2",
+    "consultationId": "01a19aab-1f06-7a46-9722-31598898a0ea",
+    "consultationStatus": "PENDING_REVIEW",
+    "engine": "tenant-workflow",
+    "workflowTier": "department",
+    "runId": "01a19ab4-f2c6-71ae-b7f5-7c9b8244ebb3",
+    "supersededRunId": "01a19aab-20f7-7299-8051-0cdd94d700c0",
+    "statusBefore": "COMPLETED",
+    "slug": "uat-gen-consultation",
+    "status": "COMPLETED",
+    "startedAt": "2026-11-02T05:21:52.386581+00:00",
+    "endedAt": "2026-11-02T06:12:08.316688+00:00",
+    "nodeCount": 11,
+    "failedNodeCount": 0,
+    "degradedNodeCount": 0,
+    "skippedNodeCount": 5,
+    "nodes": [
+      {
+        "stage": 0,
+        "node": "n_trigger",
+        "type": "core.trigger",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 1,
+        "node": "n_presummary",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_scribe",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_transcript",
+        "type": "core.data",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 2,
+        "node": "n_ner",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 3,
+        "node": "n_visit",
+        "type": "core.condition",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_new",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_revisit",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 5,
+        "node": "n_finalize",
+        "type": "core.agent",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 6,
+        "node": "n_review",
+        "type": "core.humanReview",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 7,
+        "node": "n_output",
+        "type": "core.output",
+        "status": "SUCCEEDED",
+        "reason": ""
+      }
+    ]
+  },
+  {
+    "dept": "HEME",
+    "encounter": "S1-E1",
+    "consultationId": "01a19ab8-f539-7953-9002-5a3ef5b0671a",
+    "consultationStatus": "PENDING_REVIEW",
+    "engine": "tenant-workflow",
+    "workflowTier": "department",
+    "runId": "01a19ab8-f926-7828-a6e8-dc9b8294dcec",
+    "statusBefore": "COMPLETED",
+    "slug": "uat-heme-consultation",
+    "status": "COMPLETED",
+    "startedAt": "2026-11-02T05:26:16.131827+00:00",
+    "endedAt": "2026-11-02T06:12:18.068882+00:00",
+    "nodeCount": 11,
+    "failedNodeCount": 0,
+    "degradedNodeCount": 0,
+    "skippedNodeCount": 5,
+    "nodes": [
+      {
+        "stage": 0,
+        "node": "n_trigger",
+        "type": "core.trigger",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 1,
+        "node": "n_presummary",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_scribe",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_transcript",
+        "type": "core.data",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 2,
+        "node": "n_ner",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 3,
+        "node": "n_visit",
+        "type": "core.condition",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_new",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_revisit",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 5,
+        "node": "n_finalize",
+        "type": "core.agent",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 6,
+        "node": "n_review",
+        "type": "core.humanReview",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 7,
+        "node": "n_output",
+        "type": "core.output",
+        "status": "SUCCEEDED",
+        "reason": ""
+      }
+    ]
+  },
+  {
+    "dept": "HEME",
+    "encounter": "S2-E1",
+    "consultationId": "01a19ac1-3be2-7c46-8218-3461241309fd",
+    "consultationStatus": "PENDING_REVIEW",
+    "engine": "tenant-workflow",
+    "workflowTier": "department",
+    "runId": "01a19ac8-ad8d-780f-9ee9-a16e67d2135a",
+    "supersededRunId": "01a19ac1-3dfd-7435-b43d-6229bc203997",
+    "statusBefore": "COMPLETED",
+    "slug": "uat-heme-consultation",
+    "status": "COMPLETED",
+    "startedAt": "2026-11-02T05:43:25.377506+00:00",
+    "endedAt": "2026-11-02T06:12:25.401307+00:00",
+    "nodeCount": 11,
+    "failedNodeCount": 0,
+    "degradedNodeCount": 0,
+    "skippedNodeCount": 5,
+    "nodes": [
+      {
+        "stage": 0,
+        "node": "n_trigger",
+        "type": "core.trigger",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 1,
+        "node": "n_presummary",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_scribe",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_transcript",
+        "type": "core.data",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 2,
+        "node": "n_ner",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 3,
+        "node": "n_visit",
+        "type": "core.condition",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_new",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_revisit",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 5,
+        "node": "n_finalize",
+        "type": "core.agent",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 6,
+        "node": "n_review",
+        "type": "core.humanReview",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 7,
+        "node": "n_output",
+        "type": "core.output",
+        "status": "SUCCEEDED",
+        "reason": ""
+      }
+    ]
+  },
+  {
+    "dept": "HEME",
+    "encounter": "S2-E2",
+    "consultationId": "01a19ac1-3be2-7c46-8218-3461241309fd",
+    "consultationStatus": "PENDING_REVIEW",
+    "engine": "tenant-workflow",
+    "workflowTier": "department",
+    "runId": "01a19ac8-ad8d-780f-9ee9-a16e67d2135a",
+    "supersededRunId": "01a19ac1-3dfd-7435-b43d-6229bc203997",
+    "statusBefore": "COMPLETED",
+    "slug": "uat-heme-consultation",
+    "status": "COMPLETED",
+    "startedAt": "2026-11-02T05:43:25.377506+00:00",
+    "endedAt": "2026-11-02T06:12:25.401307+00:00",
+    "nodeCount": 11,
+    "failedNodeCount": 0,
+    "degradedNodeCount": 0,
+    "skippedNodeCount": 5,
+    "nodes": [
+      {
+        "stage": 0,
+        "node": "n_trigger",
+        "type": "core.trigger",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 1,
+        "node": "n_presummary",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_scribe",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_transcript",
+        "type": "core.data",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 2,
+        "node": "n_ner",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 3,
+        "node": "n_visit",
+        "type": "core.condition",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_new",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_revisit",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 5,
+        "node": "n_finalize",
+        "type": "core.agent",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 6,
+        "node": "n_review",
+        "type": "core.humanReview",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 7,
+        "node": "n_output",
+        "type": "core.output",
+        "status": "SUCCEEDED",
+        "reason": ""
+      }
+    ]
+  },
+  {
+    "dept": "NEPH",
+    "encounter": "S1-E1",
+    "consultationId": "01a19ad2-debe-70b6-b508-d36f3e34156f",
+    "consultationStatus": "PENDING_REVIEW",
+    "engine": "tenant-workflow",
+    "workflowTier": "department",
+    "runId": "01a19ad2-e385-7b04-9376-29eb9a29ab05",
+    "statusBefore": "COMPLETED",
+    "slug": "uat-neph-consultation",
+    "status": "COMPLETED",
+    "startedAt": "2026-11-02T05:54:34.633141+00:00",
+    "endedAt": "2026-11-02T06:12:34.230833+00:00",
+    "nodeCount": 11,
+    "failedNodeCount": 0,
+    "degradedNodeCount": 0,
+    "skippedNodeCount": 5,
+    "nodes": [
+      {
+        "stage": 0,
+        "node": "n_trigger",
+        "type": "core.trigger",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 1,
+        "node": "n_presummary",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_scribe",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_transcript",
+        "type": "core.data",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 2,
+        "node": "n_ner",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 3,
+        "node": "n_visit",
+        "type": "core.condition",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_new",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_revisit",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 5,
+        "node": "n_finalize",
+        "type": "core.agent",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 6,
+        "node": "n_review",
+        "type": "core.humanReview",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 7,
+        "node": "n_output",
+        "type": "core.output",
+        "status": "SUCCEEDED",
+        "reason": ""
+      }
+    ]
+  },
+  {
+    "dept": "NEUR",
+    "encounter": "S1-E1",
+    "consultationId": "01a19ad2-e0f3-73fc-b8fe-a080ade5561f",
+    "consultationStatus": "PENDING_REVIEW",
+    "engine": "tenant-workflow",
+    "workflowTier": "department",
+    "runId": "01a19ad2-e5c3-7ff3-a97a-36e297266ceb",
+    "statusBefore": "COMPLETED",
+    "slug": "uat-neur-consultation",
+    "status": "COMPLETED",
+    "startedAt": "2026-11-02T05:54:35.109515+00:00",
+    "endedAt": "2026-11-02T06:12:39.773601+00:00",
+    "nodeCount": 11,
+    "failedNodeCount": 0,
+    "degradedNodeCount": 0,
+    "skippedNodeCount": 5,
+    "nodes": [
+      {
+        "stage": 0,
+        "node": "n_trigger",
+        "type": "core.trigger",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 1,
+        "node": "n_presummary",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_scribe",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_transcript",
+        "type": "core.data",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 2,
+        "node": "n_ner",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 3,
+        "node": "n_visit",
+        "type": "core.condition",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_new",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_revisit",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 5,
+        "node": "n_finalize",
+        "type": "core.agent",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 6,
+        "node": "n_review",
+        "type": "core.humanReview",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 7,
+        "node": "n_output",
+        "type": "core.output",
+        "status": "SUCCEEDED",
+        "reason": ""
+      }
+    ]
+  },
+  {
+    "dept": "ORTH",
+    "encounter": "S1-E1",
+    "consultationId": "01a19ab8-f496-7f21-ab0a-5a6a47eb1237",
+    "consultationStatus": "PENDING_REVIEW",
+    "engine": "tenant-workflow",
+    "workflowTier": "department",
+    "runId": "01a19ab8-f8a8-72c3-a5a2-7501ca9a1550",
+    "statusBefore": "COMPLETED",
+    "slug": "uat-orth-consultation",
+    "status": "COMPLETED",
+    "startedAt": "2026-11-02T05:26:16.008182+00:00",
+    "endedAt": "2026-11-02T06:12:45.719074+00:00",
+    "nodeCount": 11,
+    "failedNodeCount": 0,
+    "degradedNodeCount": 0,
+    "skippedNodeCount": 5,
+    "nodes": [
+      {
+        "stage": 0,
+        "node": "n_trigger",
+        "type": "core.trigger",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 1,
+        "node": "n_presummary",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_scribe",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_transcript",
+        "type": "core.data",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 2,
+        "node": "n_ner",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 3,
+        "node": "n_visit",
+        "type": "core.condition",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_new",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_revisit",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 5,
+        "node": "n_finalize",
+        "type": "core.agent",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 6,
+        "node": "n_review",
+        "type": "core.humanReview",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 7,
+        "node": "n_output",
+        "type": "core.output",
+        "status": "SUCCEEDED",
+        "reason": ""
+      }
+    ]
+  },
+  {
+    "dept": "ORTH",
+    "encounter": "S2-E1",
+    "consultationId": "01a19ac1-1c55-753e-8ae3-7abcec6ece40",
+    "consultationStatus": "PENDING_REVIEW",
+    "engine": "tenant-workflow",
+    "workflowTier": "department",
+    "runId": "01a19ac7-0560-7204-bf54-4219fa9405c5",
+    "supersededRunId": "01a19ac1-1e50-7ed1-af1d-ebb37e81a82f",
+    "statusBefore": "COMPLETED",
+    "slug": "uat-orth-consultation",
+    "status": "COMPLETED",
+    "startedAt": "2026-11-02T05:41:36.799767+00:00",
+    "endedAt": "2026-11-02T06:12:51.764560+00:00",
+    "nodeCount": 11,
+    "failedNodeCount": 0,
+    "degradedNodeCount": 0,
+    "skippedNodeCount": 5,
+    "nodes": [
+      {
+        "stage": 0,
+        "node": "n_trigger",
+        "type": "core.trigger",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 1,
+        "node": "n_presummary",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_scribe",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_transcript",
+        "type": "core.data",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 2,
+        "node": "n_ner",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 3,
+        "node": "n_visit",
+        "type": "core.condition",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_new",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_revisit",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 5,
+        "node": "n_finalize",
+        "type": "core.agent",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 6,
+        "node": "n_review",
+        "type": "core.humanReview",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 7,
+        "node": "n_output",
+        "type": "core.output",
+        "status": "SUCCEEDED",
+        "reason": ""
+      }
+    ]
+  },
+  {
+    "dept": "ORTH",
+    "encounter": "S2-E2",
+    "consultationId": "01a19ac1-1c55-753e-8ae3-7abcec6ece40",
+    "consultationStatus": "PENDING_REVIEW",
+    "engine": "tenant-workflow",
+    "workflowTier": "department",
+    "runId": "01a19ac7-0560-7204-bf54-4219fa9405c5",
+    "supersededRunId": "01a19ac1-1e50-7ed1-af1d-ebb37e81a82f",
+    "statusBefore": "COMPLETED",
+    "slug": "uat-orth-consultation",
+    "status": "COMPLETED",
+    "startedAt": "2026-11-02T05:41:36.799767+00:00",
+    "endedAt": "2026-11-02T06:12:51.764560+00:00",
+    "nodeCount": 11,
+    "failedNodeCount": 0,
+    "degradedNodeCount": 0,
+    "skippedNodeCount": 5,
+    "nodes": [
+      {
+        "stage": 0,
+        "node": "n_trigger",
+        "type": "core.trigger",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 1,
+        "node": "n_presummary",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_scribe",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_transcript",
+        "type": "core.data",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 2,
+        "node": "n_ner",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 3,
+        "node": "n_visit",
+        "type": "core.condition",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_new",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_revisit",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 5,
+        "node": "n_finalize",
+        "type": "core.agent",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 6,
+        "node": "n_review",
+        "type": "core.humanReview",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 7,
+        "node": "n_output",
+        "type": "core.output",
+        "status": "SUCCEEDED",
+        "reason": ""
+      }
+    ]
+  },
+  {
+    "dept": "RHEUM",
+    "encounter": "S1-E1",
+    "consultationId": "01a19ad2-df09-7642-bf42-5860bfc48a3a",
+    "consultationStatus": "PENDING_REVIEW",
+    "engine": "tenant-workflow",
+    "workflowTier": "department",
+    "runId": "01a19ad2-e42b-785f-ade3-f6e433a315ef",
+    "statusBefore": "COMPLETED",
+    "slug": "uat-rheum-consultation",
+    "status": "COMPLETED",
+    "startedAt": "2026-11-02T05:54:34.722523+00:00",
+    "endedAt": "2026-11-02T06:13:03.633565+00:00",
+    "nodeCount": 11,
+    "failedNodeCount": 0,
+    "degradedNodeCount": 0,
+    "skippedNodeCount": 5,
+    "nodes": [
+      {
+        "stage": 0,
+        "node": "n_trigger",
+        "type": "core.trigger",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 1,
+        "node": "n_presummary",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_scribe",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_transcript",
+        "type": "core.data",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 2,
+        "node": "n_ner",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 3,
+        "node": "n_visit",
+        "type": "core.condition",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_new",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_revisit",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 5,
+        "node": "n_finalize",
+        "type": "core.agent",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 6,
+        "node": "n_review",
+        "type": "core.humanReview",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 7,
+        "node": "n_output",
+        "type": "core.output",
+        "status": "SUCCEEDED",
+        "reason": ""
+      }
+    ]
+  },
+  {
+    "dept": "SONC",
+    "encounter": "S1-E1",
+    "consultationId": "01a19b30-7a7b-7783-8f3b-f2f68dc09a67",
+    "consultationStatus": "PENDING_REVIEW",
+    "engine": "tenant-workflow",
+    "workflowTier": "department",
+    "runId": "01a19b30-7d4e-7b49-ba9d-2944c2bb60ab",
+    "statusBefore": "RUNNING",
+    "decideStatus": 200,
+    "afterApprovalS": 3.5,
+    "slug": "uat-sonc-consultation",
+    "status": "COMPLETED",
+    "startedAt": "2026-11-02T07:36:48.766326+00:00",
+    "endedAt": "2026-11-02T07:45:04.971665+00:00",
+    "nodeCount": 11,
+    "failedNodeCount": 0,
+    "degradedNodeCount": 0,
+    "skippedNodeCount": 5,
+    "nodes": [
+      {
+        "stage": 0,
+        "node": "n_trigger",
+        "type": "core.trigger",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 1,
+        "node": "n_presummary",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_scribe",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_transcript",
+        "type": "core.data",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 2,
+        "node": "n_ner",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 3,
+        "node": "n_visit",
+        "type": "core.condition",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_new",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_revisit",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 5,
+        "node": "n_finalize",
+        "type": "core.agent",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 6,
+        "node": "n_review",
+        "type": "core.humanReview",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 7,
+        "node": "n_output",
+        "type": "core.output",
+        "status": "SUCCEEDED",
+        "reason": ""
+      }
+    ]
+  },
+  {
+    "dept": "SURG",
+    "encounter": "S1-E1",
+    "consultationId": "01a19b30-796b-7764-a865-af10d3a4af38",
+    "consultationStatus": "PENDING_REVIEW",
+    "engine": "tenant-workflow",
+    "workflowTier": "department",
+    "runId": "01a19b30-7bf2-74eb-ba64-e2826c7b67d1",
+    "statusBefore": "RUNNING",
+    "decideStatus": 200,
+    "afterApprovalS": 17.2,
+    "slug": "uat-surg-consultation",
+    "status": "COMPLETED",
+    "startedAt": "2026-11-02T07:36:48.405418+00:00",
+    "endedAt": "2026-11-02T07:45:09.640799+00:00",
+    "nodeCount": 11,
+    "failedNodeCount": 0,
+    "degradedNodeCount": 0,
+    "skippedNodeCount": 5,
+    "nodes": [
+      {
+        "stage": 0,
+        "node": "n_trigger",
+        "type": "core.trigger",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 1,
+        "node": "n_presummary",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_scribe",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 1,
+        "node": "n_transcript",
+        "type": "core.data",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 2,
+        "node": "n_ner",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 3,
+        "node": "n_visit",
+        "type": "core.condition",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_new",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 4,
+        "node": "n_summary_revisit",
+        "type": "core.agent",
+        "status": "SKIPPED",
+        "reason": "realtime_lane"
+      },
+      {
+        "stage": 5,
+        "node": "n_finalize",
+        "type": "core.agent",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 6,
+        "node": "n_review",
+        "type": "core.humanReview",
+        "status": "SUCCEEDED",
+        "reason": ""
+      },
+      {
+        "stage": 7,
+        "node": "n_output",
+        "type": "core.output",
+        "status": "SUCCEEDED",
+        "reason": ""
+      }
+    ]
+  }
+]

@@ -1,0 +1,59 @@
+{
+  "tag": "par4-su",
+  "case": "SU-2",
+  "dept": "ORTH",
+  "label": "new visit, 2 encounters (E1+E2)",
+  "agent": "uat-orth-summary-new-visit",
+  "status": 200,
+  "ms": 40972,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 1347,
+    "preSummaryWords": 409,
+    "messageStats": {
+      "chars": 7722,
+      "words": 1360,
+      "estTokens": 1931
+    },
+    "variableChars": 3811
+  },
+  "runId": "870296de-2e14-8f63-865e-b7448867167d",
+  "sse": {
+    "status": 200,
+    "events": 70,
+    "ttfbMs": 167,
+    "firstTokenMs": 1794,
+    "terminal": "run.completed",
+    "terminalAtMs": 39999,
+    "deltas": 66
+  },
+  "output": "**Clinical Note**\n\n**1. Patient Details**\n*   **Name:** Suresh\n*   **Age:** 58\n*   **Sex:** Male\n*   **Hospital Number:** Not documented\n*   **Date of Injury:** Right knee pain started around the beginning of July (approximately four months prior to the first encounter).\n\n**2. Chief Complaints**\n*   Pain in the right knee on the inner side, occurring when walking and more when climbing stairs. Duration: Approximately four months.\n*   Stiffness in the morning for about ten to fifteen minutes.\n*   Grinding sound when bending, mostly when getting up from the floor.\n*   Reduced walking distance; unable to walk as long as desired due to knee pain (reduced to about three hundred metres).\n\n**3. History of Illness**\nThe patient reported that the right knee pain started around the beginning of July in the heavy rains and initially thought it might be related to his back problem. He noted that the pain is localized to the right knee, unlike the leg pain radiating from his back which occurs when walking long distances.\n\n**4. Past History**\n*   **Medical History:** Type 2 diabetes mellitus since 2023; Hypertension since 2025. Previous diagnoses included low back pain with leg pain radiating down both legs (recorded 2026-04-17), Degenerative disc disease L3-4 to L5-S1 (recorded 2026-07-22), L4-5 moderate central canal stenosis with bilateral lateral recess narrowing and ligamentum flavum hypertrophy (recorded 2026-07-22), and Degenerative lumbar canal stenosis L4-5 with neurogenic claudication (recorded 2026-04-17).\n*   **Orthopedic History:** Left plantar fasciitis (recorded 2026-02-20). Mother had bad knees, walked with a stick, and both her knees were operated. No prior knee injections or history of injection in the knee was reported.\n*   **Surgical History:** No prior surgeries reported.\n*   **Medications:** Telmisartan 40 mg OD, Atorvastatin 20 mg HS, Metformin increased to 1000 mg BD with meals, Duloxetine 30 mg once a day.\n\n**5. Personal History**\n*   **Lifestyle:** Patient was counseled about weight reduction and daily walking within pain limits.\n*   **Activity Level:** Reduced walking distance due to knee pain.\n*   **Tobacco/Alcohol Use:** Not documented in the provided context.\n\n**6. Examination**\n*   **Inspection:** Slight bow-leg and varus noted on the right side during standing. Mild fullness over the right knee, no redness or scar observed. Left knee appeared normal.\n*   **Palpation:** Medial joint line tenderness was present on the right knee. Lateral joint line was not tender. Patella was not tender. Crepitus was felt over the joint upon movement.\n*   **Range of Motion (ROM):** Right knee full extension achieved zero degrees; flexion up to 120 degrees with pain at the end range. Left knee flexion up to 135 degrees, painless. Passive ROM on the right was similar to active ROM, painful only at the end range.\n*   **Special Tests:** Lachman test negative, anterior drawer negative. Varus and valgus stress tests were stable with no laxity. McMurray test was negative for a click, though some pain was noted on the medial side. Straight leg raise was negative for extensor lag.\n*   **Neurovascular Status:** No locking or giving way reported.\n\n**7. Provisional Diagnosis**\nOsteoarthritis of the right knee, mainly in the inner compartment (Kellgren-Lawrence grade three). ICD-10 code not specified in context.\n\n**8. Investigations Ordered**\nStanding X-rays of both knees (AP and lateral views) were ordered to be performed. Blood reports reviewed included HbA1c 8.1%, Fasting blood sugar 142 mg/dL, Serum creatinine 1.0 mg/dL, eGFR 84 mL/min/1.73m², 25-OH Vitamin D 14 ng/mL, ESR 22 mm/hr, and C-reactive protein 6.4 mg/L.\n\n**9. Treatment Plan**\n*   Avoid oral NSAIDs due to diabetes, hypertension, and borderline renal reserve.\n*   Continue current medications: Telmisartan 40 mg OD, Atorvastatin 20 mg HS, Metformin 1000 mg BD with meals, Duloxetine 30 mg once a day.\n*   Patient was advised on weight reduction efforts.\n\n**10. Review Date**\nReview in 3 months with HbA1c (recorded 2026-10-30).",
+  "outputStats": {
+    "chars": 4046,
+    "words": 621,
+    "estTokens": 1012
+  },
+  "score": {
+    "recall": 0.5,
+    "factsSupplied": 8,
+    "factsHit": 4,
+    "missed": [
+      "Pain worse on stairs and first steps after sitting; morning stiffness about 10 minutes; occasional evening swelling; grinding sound",
+      "Previous treatment: paracetamol (Dolo 650) and Volini spray with partial relief",
+      "Paracetamol 650 mg TDS for 2 weeks then SOS",
+      "Diclofenac 1% gel to right knee TDS for 4 weeks"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "58",
+      "120",
+      "135"
+    ],
+    "unsupportedNumberCount": 3,
+    "headingsExpected": 10,
+    "headingsFound": 10,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

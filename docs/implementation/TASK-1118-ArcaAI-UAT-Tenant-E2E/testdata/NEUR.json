@@ -1,0 +1,323 @@
+{
+ "department_code": "NEUR",
+ "department_name": "Neurology",
+ "synthetic": true,
+ "patient": {
+  "patient_name": "Thomas Chacko",
+  "age": 63,
+  "dob": "1963-09-05",
+  "gender": "male"
+ },
+ "vitals": {
+  "bloodPressure": "152/90",
+  "heartRate": 78,
+  "respiratoryRate": 16,
+  "temperature": 36.8,
+  "oxygenSaturation": 97,
+  "weightKg": 71,
+  "heightCm": 170,
+  "bmi": 24.6,
+  "bloodGlucose": 132,
+  "painScore": 0,
+  "recordedAt": "2026-11-02T09:25:00+05:30",
+  "notes": "BP right arm; left arm 148/88"
+ },
+ "investigations": {
+  "results": [
+   {
+    "name": "MRI Brain with DWI",
+    "value": "No acute infarct, no restricted diffusion; chronic periventricular small vessel ischaemic changes",
+    "unit": "",
+    "refRange": "",
+    "collectedAt": "2026-11-01",
+    "flag": "A"
+   },
+   {
+    "name": "Carotid Doppler",
+    "value": "Right ICA 60-69% stenosis (PSV 210 cm/s); left ICA <30%",
+    "unit": "",
+    "refRange": "",
+    "collectedAt": "2026-11-01",
+    "flag": "A"
+   },
+   {
+    "name": "ECG",
+    "value": "Sinus rhythm, no atrial fibrillation",
+    "unit": "",
+    "refRange": "",
+    "collectedAt": "2026-11-01",
+    "flag": "N"
+   },
+   {
+    "name": "HbA1c",
+    "value": "7.2",
+    "unit": "%",
+    "refRange": "4.0-5.6",
+    "collectedAt": "2026-11-01",
+    "flag": "H"
+   },
+   {
+    "name": "LDL Cholesterol",
+    "value": "118",
+    "unit": "mg/dL",
+    "refRange": "<70",
+    "collectedAt": "2026-11-01",
+    "flag": "H"
+   },
+   {
+    "name": "Triglycerides",
+    "value": "150",
+    "unit": "mg/dL",
+    "refRange": "<150",
+    "collectedAt": "2026-11-01",
+    "flag": "N"
+   },
+   {
+    "name": "HDL Cholesterol",
+    "value": "42",
+    "unit": "mg/dL",
+    "refRange": ">40",
+    "collectedAt": "2026-11-01",
+    "flag": "N"
+   },
+   {
+    "name": "Hemoglobin",
+    "value": "13.8",
+    "unit": "g/dL",
+    "refRange": "13.0-17.0",
+    "collectedAt": "2026-11-01",
+    "flag": "N"
+   },
+   {
+    "name": "Platelet Count",
+    "value": "2.3",
+    "unit": "lakh/uL",
+    "refRange": "1.5-4.0",
+    "collectedAt": "2026-11-01",
+    "flag": "N"
+   },
+   {
+    "name": "Serum Creatinine",
+    "value": "1.0",
+    "unit": "mg/dL",
+    "refRange": "0.7-1.3",
+    "collectedAt": "2026-11-01",
+    "flag": "N"
+   },
+   {
+    "name": "INR",
+    "value": "1.0",
+    "unit": "",
+    "refRange": "0.8-1.2",
+    "collectedAt": "2026-11-01",
+    "flag": "N"
+   }
+  ]
+ },
+ "previous_case_notes": [
+  {
+   "id": "NEUR-N01",
+   "date": "2026-10-30",
+   "department": "Neurology",
+   "doctor": "Dr. Mathew Joseph",
+   "title": "Telephone consultation",
+   "text": "Telephone: patient reports transient left hand weakness and slurred speech, resolved within 20 minutes. Advised urgent OPD review 02-Nov-2026. Start aspirin 75 mg."
+  },
+  {
+   "id": "NEUR-N02",
+   "date": "2026-10-13",
+   "department": "Neurology",
+   "doctor": "Dr. Mathew Joseph",
+   "title": "Follow-up",
+   "text": "63 yr male, k/c/o BPPV (right posterior canal), hypertension and type 2 diabetes. Review after 3 months.\n\nNo giddiness for the last 14 weeks. No positional vertigo, no tinnitus, no hearing change, no headache. No weakness, no speech disturbance, no visual loss. Walking daily 30 minutes. Slept well. Home BP readings 140-150/88-94 in the last 2 weeks.\n\nO/E: BP 148/92, PR 76 regular, wt 71 kg. Higher mental functions normal. Cranial nerves intact. Power 5/5 all limbs. Gait normal, tandem walking normal. Dix-Hallpike negative both sides, no nystagmus.\n\nImpression: BPPV - in remission after Epley manoeuvre. BP suboptimal despite two drugs.\n\nAdvice: No neurological medicines needed. Vestibular exercises (Brandt-Daroff) if giddiness recurs. Told to get BP controlled by physician; informed Dr. Rekha Nair by letter. Home BP log twice daily. Atorvastatin to continue as started by physician. Low-salt diet. Review after 6 months or earlier if symptoms recur. Patient advised to report any sudden weakness, speech trouble or facial droop immediately."
+  },
+  {
+   "id": "NEUR-N03",
+   "date": "2026-08-25",
+   "department": "General Medicine",
+   "doctor": "Dr. Rekha Nair",
+   "title": "Follow-up - BP and lipids",
+   "text": "63 yr male, k/c/o hypertension (2014), type 2 DM (2018). On Tab Amlodipine 10 mg OD, Tab Metformin 500 mg BD. No complaints. Home BP 150-158/92-98.\n\nO/E: BP 150/94, PR 78, wt 71 kg, BMI 24.6. Systemic exam NAD. No pedal edema.\nLabs 22-Aug-2026: HbA1c 7.4%, FBS 128, creatinine 1.0, eGFR 80, K 4.3. LDL 126, TG 158, HDL 41. Urine ACR 22 mg/g.\n\nPlan: ADD Tab Telmisartan 40 mg OD (BP above target on amlodipine 10 mg). START Tab Atorvastatin 20 mg HS (diabetic, age >40, LDL 126). Continue Metformin 500 mg BD. Aspirin not started (primary prevention, no clear benefit). Low salt diet, weight maintenance. Repeat creatinine and potassium in 2 weeks (normal). Review 6-8 weeks.\n\nAdditional notes: Patient was counselled about the importance of regular BP checking at home, with a target below 130/80. Foot exam normal, monofilament intact. Ophthalmology review done in May, no diabetic retinopathy. Diet advice for salt restriction given to the son who cooks the meals."
+  },
+  {
+   "id": "NEUR-N04",
+   "date": "2026-07-07",
+   "department": "Neurology",
+   "doctor": "Dr. Mathew Joseph",
+   "title": "Neurology review - recurrent positional vertigo",
+   "text": "63 yr old retired government clerk, k/c/o hypertension since 2014 and type 2 diabetes since 2018, followed for vertigo. \n\nPresenting complaint: Brief spinning giddiness on turning in bed to the right and on looking up (reaching a shelf) for 1 week, each episode lasting 20-30 seconds, with nausea. No hearing loss, tinnitus, ear fullness. No headache, no diplopia, dysarthria, limb weakness or numbness, no fall, no loss of consciousness.\n\nBackground: Giddiness first noted in 2023 (ENT labelled labyrinthitis, betahistine). In 2024 neurology labelled vestibular migraine and flunarizine started; in Nov-2025 Dix-Hallpike showed right posterior canal BPPV, diagnosis corrected, flunarizine stopped for drowsiness and low mood. Epley manoeuvre done then with complete relief until this recurrence. Betahistine was stopped in March 2026.\n\nCurrent drugs: Tab Amlodipine 10 mg OD, Tab Metformin 500 mg BD. No sedatives. No ototoxic drugs. Allergy - none known.\n\nPersonal: Ex-smoker (bidi 10 per day for 25 years, quit in 2012). No alcohol. Vegetarian diet with fish. \n\nO/E: BP 152/94 sitting, 148/90 standing, no postural drop. PR 76 regular. Neurological: Alert, oriented, speech fluent, MMSE 29/30. Cranial nerves - pupils equal reactive, fundus shows grade 1 hypertensive changes, eye movements full, no gaze-evoked nystagmus, facial sensation and movements normal, hearing normal to finger rub, palate and tongue midline. Motor - tone normal, power 5/5 in all limbs, no drift. Sensory - light touch, pin prick and joint position normal. Reflexes - 2+ symmetrical, plantars flexor. Coordination - finger-nose and heel-shin normal. Gait normal. Romberg negative. HINTS-type bedside tests normal. Dix-Hallpike: right side positive - torsional upbeating nystagmus with vertigo lasting 25 seconds, fatigable; left negative.\n\nInvestigations reviewed: MRI brain (Mar-2024) - mild periventricular small vessel ischaemic changes, no infarct, no cerebellopontine lesion. Audiogram (2023) - mild bilateral high-frequency sensorineural loss for age. \n\nImpression: Recurrence of right posterior canal BPPV. Hypertension - suboptimal control, and vascular risk factors noted (diabetes, ex-smoker, small vessel changes on MRI).\n\nPlan: 1. Epley manoeuvre performed today twice with relief. 2. Post-manoeuvre advice - avoid lying flat for 24 hours, sleep with head raised on two pillows, avoid sudden neck extension. 3. Brandt-Daroff exercises thrice daily if giddiness recurs. 4. No vestibular suppressants (no betahistine, no flunarizine, no cinnarizine). 5. BP to be optimised by physician; target below 130/80. 6. Review in 3 months, earlier if giddiness recurs or if there is any weakness, speech trouble, double vision or severe headache.\n\nCounselling and safety: The patient and his son were told that this recurrence is benign and fully treatable. They were also told that the combination of hypertension, diabetes, previous smoking and small vessel changes on MRI raises the long-term risk of stroke, and that warning symptoms - sudden weakness of an arm or leg, facial drooping, slurred speech, sudden loss of vision, or severe giddiness with inability to walk - need emergency care without delay. Driving and ladder climbing to be avoided for a week. Written instructions for the Brandt-Daroff exercises were given. The son confirmed he would supervise BP recordings twice daily and bring the log."
+  },
+  {
+   "id": "NEUR-N05",
+   "date": "2026-05-19",
+   "department": "Ophthalmology",
+   "doctor": "Dr. Thomas Abraham",
+   "title": "Eye check for blurred reading vision",
+   "text": "63 yr male, k/c/o DM and HTN, c/o difficulty reading small print for 3 months. No pain, no redness, no field defect, no sudden visual loss.\n\nVA 6/9 both eyes, improves to 6/6 with glasses. Near vision N10 unaided, N6 with +2.00 D addition. IOP 15/14 mmHg. Anterior segment - early nuclear sclerosis, both eyes. \n\nDilated fundus: media clear, disc healthy with cup disc ratio 0.3, arteriolar narrowing and mild arteriovenous nicking both eyes, no haemorrhages, no exudates, no macular oedema. No diabetic retinopathy.\n\nImpression: Presbyopia, early cataract, grade 1 hypertensive retinopathy. No diabetic retinopathy.\n\nAdvice: Reading glasses +2.00 D both eyes. Control BP. Annual retinal screening. No eye drops needed.\n\nAdditional notes: Patient also reports occasional dryness and mild itching of both eyes in the evening; lubricant eye drops (carboxymethylcellulose 0.5%) advised thrice daily for 4 weeks. No history of ocular trauma or previous eye surgery. Colour vision normal. Next fundus screening due May 2027."
+  },
+  {
+   "id": "NEUR-N06",
+   "date": "2026-03-24",
+   "department": "Neurology",
+   "doctor": "Dr. Mathew Joseph",
+   "title": "Follow-up",
+   "text": "63 yr male with right posterior canal BPPV treated in November 2025 by Epley manoeuvre. Giddiness completely resolved. No recurrence in 4 months. Sleeping flat, turning in bed without symptoms.\n\nO/E: BP 150/92, PR 74. Neurological exam normal. Dix-Hallpike negative on both sides.\n\nPlan: STOP Tab Betahistine 16 mg (patient still taking it TDS since 2023) - tapered over 1 week and then stopped. No other vestibular medicine. Continue to avoid sudden head movements. BP is above target, to be addressed by physician. Review in 3 months or earlier if symptoms recur.\n\nAdditional notes: Hearing normal on bedside testing. No tinnitus or ear fullness. Sleep, appetite and mood normal. Patient walks 30 minutes daily. Weight 71 kg. No headaches. Advised to continue the sleeping position and avoid sudden bending forward. Son present and told how to recognise recurrence of vertigo."
+  },
+  {
+   "id": "NEUR-N07",
+   "date": "2026-01-09",
+   "department": "Cardiology",
+   "doctor": "Dr. Suresh Babu",
+   "title": "Cardiology OPD - palpitations",
+   "text": "63 yr male k/c/o HTN, DM, c/o intermittent skipped beats and fluttering for 2 months, lasting seconds, no syncope, no chest pain, no breathlessness.\n\nO/E: BP 146/90, PR 72, occasional ectopic beats. No murmur.\nECG: sinus rhythm, occasional atrial premature complexes. 24-hr Holter: sinus rhythm throughout, 420 APCs, 3 short runs of supraventricular beats (max 4 beats), no atrial fibrillation, no pauses, no VT. Echo: LVEF 62%, mild LVH, grade 1 diastolic dysfunction, LA size 3.6 cm normal, no thrombus.\n\nImpression: Palpitations due to benign atrial ectopics. No AF. \n\nAdvice: No antiarrhythmic or anticoagulant needed. Reduce tea/coffee. BP control. Review if palpitations become sustained or if syncope occurs. Repeat Holter if neurological or embolic symptoms occur in future.\n\nAdditional notes: Thyroid function normal (TSH 2.6), potassium 4.3, magnesium normal. Patient reduced tea intake from 5 to 2 cups. Salt restriction and weight maintenance counselled. Patient was told to bring the ECG if palpitations return so that any arrhythmia can be captured."
+  },
+  {
+   "id": "NEUR-N08",
+   "date": "2025-11-18",
+   "department": "Neurology",
+   "doctor": "Dr. Mathew Joseph",
+   "title": "Review - diagnosis corrected to BPPV",
+   "text": "63 yr male with recurrent giddiness since 2023. Labelled labyrinthitis (2023) and vestibular migraine (2024), on Tab Flunarizine 10 mg HS and Tab Betahistine 16 mg TDS. Symptom: brief spinning giddiness on turning in bed, lasting less than 30 seconds, with nausea. No headache with episodes. Since flunarizine he feels drowsy in the day, low in mood, and gained 4 kg.\n\nO/E: BP 150/92. Neurological exam normal. Dix-Hallpike positive on the right with torsional upbeating nystagmus, latency 3 seconds, lasting 20 seconds, fatigable. Left negative.\n\nDIAGNOSIS CORRECTED: Right posterior canal BPPV (earlier label of vestibular migraine not supported - no migrainous features).\n\nPlan: Epley manoeuvre done in clinic - symptom free after. STOP Tab Flunarizine (daytime sedation, depressed mood, weight gain). Continue Betahistine for 4 more months, to taper. Post-manoeuvre instructions given. Review in 4 months."
+  },
+  {
+   "id": "NEUR-N09",
+   "date": "2025-08-12",
+   "department": "General Medicine",
+   "doctor": "Dr. Rekha Nair",
+   "title": "Follow-up",
+   "text": "63 yr male k/c/o HTN, DM, vertigo (on neurology follow-up). BP 156/96 on Tab Amlodipine 5 mg OD. HbA1c 7.5%. No new complaints.\n\nPlan: INCREASE Tab Amlodipine from 5 mg to 10 mg OD. Continue Tab Metformin 500 mg BD. Low salt diet advised. Home BP monitoring. Review 6 weeks. Creatinine 0.9, K 4.2. Lipid profile to be done next visit. Foot exam normal. Weight 72 kg. Diet counselling and walking advised. Eye check pending, advised. Review earlier if headache, chest pain or breathlessness occurs.\n\nAdditional notes: Patient reports occasional giddiness on turning in bed, which he attributes to blood pressure. Neurology follow-up is due in the coming months. No headache, chest pain or visual disturbance. Adherence to medicines good, as per the son who accompanies him. Urine routine - glucose trace, no protein."
+  },
+  {
+   "id": "NEUR-N10",
+   "date": "2024-10-22",
+   "department": "Neurology",
+   "doctor": "Dr. Mathew Joseph",
+   "title": "Follow-up",
+   "text": "Giddiness persists on and off, 2-3 episodes a month, lasting seconds to minutes, spinning type, with nausea. On Tab Flunarizine 5 mg HS for 7 months with partial relief. Diagnosis kept as vestibular migraine (?). No headaches. No hearing loss.\n\nO/E: BP 146/90. Neurological examination - cranial nerves normal, no nystagmus at rest, power normal, gait normal, Romberg negative. Positional tests not performed today.\n\nPlan: INCREASE Tab Flunarizine from 5 mg to 10 mg HS. Continue Tab Betahistine 16 mg TDS. Avoid triggers - lack of sleep, skipped meals, bright flickering light. Sleep hygiene. Review in 3 months for response and side effects. Patient told about possible daytime drowsiness and weight gain with flunarizine.\n\nAdditional notes: Patient's son accompanies him and manages medicines. Hearing is stable. BP was high at both visits and was communicated to the general medicine doctor. No falls in the last 3 months. Patient sleeps 6 hours; advised to keep fixed sleep timings and avoid long fasting during the day."
+  },
+  {
+   "id": "NEUR-N11",
+   "date": "2024-03-05",
+   "department": "Neurology",
+   "doctor": "Dr. Mathew Joseph",
+   "title": "New neurology OPD visit",
+   "text": "60 yr male k/c/o hypertension and diabetes referred by ENT for recurrent giddiness lasting more than 9 months, not relieved by betahistine. Episodes of spinning vertigo lasting minutes, associated with nausea, sometimes triggered by head turning, no headache, no hearing loss, no tinnitus.\n\nO/E: BP 148/90. Cranial nerves intact, no spontaneous nystagmus, power 5/5, gait normal. \nMRI brain (28-Feb-2024): mild periventricular small vessel ischaemic changes, no infarct, no mass, normal posterior fossa.\n\nImpression: ?Vestibular migraine (provisional). \n\nPlan: START Tab Flunarizine 5 mg HS. Continue Betahistine 16 mg TDS. Sleep regularity, avoid skipped meals. Control BP and sugars. Review 3 months.\n\nAdditional notes: Hearing assessment from ENT showed mild age-related high frequency loss. Patient asked whether the giddiness could be from a stroke; explained that the MRI showed no infarct, but that BP and sugar control are important for protecting the brain in the long run. Driving was allowed in the absence of giddiness. Fasting lipid profile advised at next visit."
+  },
+  {
+   "id": "NEUR-N12",
+   "date": "2023-06-14",
+   "department": "ENT",
+   "doctor": "Dr. Anwar Hussain",
+   "title": "ENT OPD - giddiness",
+   "text": "60 yr male c/o giddiness for 2 months, episodic, spinning, lasting for a few minutes, nausea. No ear discharge, no fullness. \n\nO/E: Ears - tympanic membranes normal. Weber central. Rinne positive both sides. No spontaneous nystagmus. Audiogram: mild bilateral high frequency sensorineural hearing loss. \n\nImpression: Labyrinthitis / Meniere's pattern (?).\nRx: Tab Betahistine 16 mg TDS for 4 weeks. Tab Prochlorperazine 5 mg SOS for vomiting. Low salt diet, avoid caffeine. Review in 4 weeks with audiogram; consider neurology opinion if no relief.\n\nAdditional notes: Patient is a retired government clerk and lives with his wife and son. Has hypertension (on amlodipine 5 mg) and diabetes (on metformin 500 mg BD), both reasonably controlled according to patient. No history of head injury or ear surgery. Advised to avoid sudden head movements and to sit down immediately when giddy. Returned for audiogram review after 4 weeks as instructed."
+  }
+ ],
+ "encounters_new_visit": [
+  {
+   "id": "NEUR-NV-E1",
+   "label": "history",
+   "transcript": "Doctor: Good morning, Mr. Chacko. Come, sit. And this is your son?\nAttendant: Yes, doctor, I am Jacob, his son. Good morning.\nDoctor: Good morning. I spoke to you on the phone on Friday. Tell me, Mr. Chacko, what happened?\nPatient: Doctor, two times my left hand became weak. Suddenly. Last Tuesday morning, around seven-thirty, I was taking the tea glass, and the glass fell. The left hand was like dead, no strength, and clumsy.\nDoctor: Tuesday, that is the twenty-eighth?\nPatient: Twenty-eighth... no no, twenty-seventh, Tuesday the twenty-seventh.\nAttendant: Twenty-seventh, doctor, yes. I remember because it was my daughter's birthday.\nDoctor: Okay. How long did it last?\nPatient: About fifteen minutes, then slowly it came back to normal.\nDoctor: Was only the hand affected, or the arm and leg also?\nPatient: Hand and the forearm, only. Leg was fine, I could walk.\nDoctor: Any numbness or tingling?\nPatient: A little heaviness, not numbness.\nDoctor: Any headache at that time?\nPatient: No headache.\nDoctor: Giddiness, spinning? You had that earlier, the BPPV.\nPatient: No, that giddiness did not come. This was different.\nDoctor: Any difficulty speaking at that time? Facial drooping?\nPatient: Not that time.\nDoctor: And the second one?\nPatient: Thursday evening, twenty-ninth, around six o'clock. I was sitting and watching TV. My speech became thick, like drunk. The words were not coming out properly. My wife said the left side of my face was pulled down.\nAttendant: Yes, the mouth was deviated to the left, and he was drooling a little from that side.\nDoctor: How long?\nPatient: Maybe twenty minutes.\nAttendant: Twenty to twenty-five minutes, doctor. We were about to call the ambulance, then it improved.\nDoctor: Did the left hand become weak again at that time?\nPatient: Yes, a little weak, I think. Not like the first time.\nDoctor: Did you understand what others were saying? Any difficulty understanding?\nPatient: I understood everything, only I couldn't speak properly.\nDoctor: Any visual loss in one eye, like a curtain coming down? Double vision?\nPatient: No, nothing in the eyes.\nDoctor: Loss of consciousness, shaking of the limbs, tongue biting, wetting the bed?\nPatient: No, never.\nDoctor: Any chest pain, palpitations, or breathlessness with these episodes?\nPatient: No, nothing in the chest.\nDoctor: Difficulty swallowing? Choking on water?\nPatient: No.\nDoctor: Since then, any more episodes?\nPatient: None, doctor. I took the aspirin on Friday, as you said. Seventy-five milligram.\nDoctor: Good. And now, today, everything is normal?\nPatient: Normal now. Only a little tired.\nDoctor: Let me go through your background. Blood pressure since when?\nPatient: 2014. Sugar since 2018.\nDoctor: Any previous stroke, heart attack, or heart rhythm problem?\nPatient: No, never. The heart doctor saw me in January for palpitations. Everything was normal, he said. Only some extra beats.\nDoctor: Right. Tablets at present?\nPatient: Amlodipine ten, telmisartan forty, metformin five hundred twice a day, atorvastatin twenty at night, and aspirin from Friday.\nDoctor: Missing any doses of BP medicines?\nPatient: Rarely. My son checks.\nAttendant: BP at home was one-fifty over ninety-ish last month, doctor, one-forty some days.\nDoctor: Yes. Smoking?\nPatient: I stopped in 2012. Earlier ten bidis a day, twenty-five years.\nDoctor: Alcohol?\nPatient: No.\nDoctor: Anyone in the family with a stroke, heart disease?\nPatient: My father had a stroke at seventy and passed away. Mother had sugar.\nDoctor: Okay. Allergies to medicines?\nPatient: None.\nDoctor: Do you drive?\nPatient: I drive a little, to the market, the car. But I have not driven since Tuesday.\nDoctor: Good, please do not drive. Sleep, appetite fine?\nPatient: Fine.\nDoctor: Any snoring, daytime sleepiness?\nPatient: Little snoring, wife says.\nDoctor: Alright. Now, let me examine you. Sister, please check BP in both arms. Mr. Chacko, come to the couch."
+  },
+  {
+   "id": "NEUR-NV-E2",
+   "label": "after investigations / examination",
+   "transcript": "Nurse: Doctor, right arm 152 by 90, left arm 148 by 88. Pulse 78, regular. Respiratory rate 16, temperature 36.8, SpO2 97 percent. Weight 71, height 170 centimetres. Random sugar 132.\nDoctor: Thank you. BP in both arms is similar, no major difference. Mr. Chacko, what is the date today, and where are we?\nPatient: Second of November, 2026. This is the hospital, neurology OPD, Monday.\nDoctor: Good. Repeat after me: no ifs, ands or buts.\nPatient: No ifs, ands or buts.\nDoctor: Name these objects. Pen, watch, key. Fine. Speech is fluent, naming good, comprehension good. Now follow my finger, eyes. Full movements, no double vision, no nystagmus. Pupils equal and reactive. Smile for me. Show your teeth. Face is symmetrical now. Close your eyes tight. Puff your cheeks. Tongue out, it is in the midline. Say aah, palate goes up equally. Shoulder shrug is equal. Hearing is normal. Vision fields are full to confrontation.\nDoctor: Now hold your arms out with palms up, eyes closed. No drift. Squeeze my fingers, left and right equal. Tone normal on both sides. Power is five out of five in both arms and legs. Hold your legs up. No drift. \nDoctor: Sensation. Do you feel this cotton on both sides equally? Pinprick? Equal. Close your eyes, tell me if the toe goes up or down. Good, joint position is intact. Vibration normal.\nDoctor: Coordination. Touch my finger and your nose. Fine, no tremor, no past pointing. Heel to shin, smooth. Now walk to the door and come back. Normal gait. Tandem walk, fine. Romberg negative. NIHSS score is zero.\nPatient: All normal?\nDoctor: Today it is normal, as expected after these brief episodes. Now let me listen to the neck. There is a bruit over the right carotid artery. I can hear it. Left side no bruit. Heart sounds are normal. \nDoctor: Let me look at the tests. You did MRI brain yesterday?\nAttendant: Yes, doctor, and the carotid Doppler, the ECG and the blood tests.\nDoctor: MRI brain with diffusion: no acute infarct, no restricted diffusion. The old small vessel changes around the ventricles, same as before. Good. Carotid Doppler: right internal carotid artery has a 60 to 69 percent stenosis, peak systolic velocity 210. Left internal carotid less than 30 percent. ECG shows sinus rhythm. Blood tests: HbA1c 7.2, LDL cholesterol 118, triglycerides 150, HDL 42. Hemoglobin 13.8, platelets 2.3 lakh, creatinine 1.0, INR 1.0.\nAttendant: Is the narrowing the reason, doctor?\nDoctor: Very likely. The left hand and the left face are controlled by the right side of the brain, which is supplied by the right carotid artery. So the narrowing on the right fits with your symptoms. Please wait outside, I will write the orders and call you in."
+  },
+  {
+   "id": "NEUR-NV-E3",
+   "label": "plan and counselling",
+   "transcript": "Doctor: Please come in. I will dictate to the sister first, then explain. Sixty-three year old male. Diagnosis: Transient ischaemic attacks, two episodes within three days, right carotid territory, with left hand weakness and a second episode with dysarthria and left facial droop, due to right internal carotid artery stenosis, 60 to 69 percent, probably atherosclerotic. High risk, ABCD2 score six. Hypertension, type 2 diabetes mellitus, dyslipidaemia. Old BPPV, resolved.\nDoctor: Plan of care. One, admit to the neurology ward today for monitoring and rapid work-up. \nDoctor: Two, antiplatelets: tablet clopidogrel 300 mg loading dose now, then clopidogrel 75 mg once daily, along with aspirin 75 mg once daily, for 21 days. After 21 days stop clopidogrel and continue aspirin alone. Tablet pantoprazole 40 mg before breakfast during dual therapy.\nDoctor: Three, increase atorvastatin from 20 mg to 80 mg at night. Target LDL below 70.\nDoctor: Four, continue amlodipine 10 mg and telmisartan 40 mg, and metformin 500 twice daily. I will not lower BP aggressively in the first day or two. Target below 130 by 80 later.\nDoctor: Five, CT angiography of head and neck tomorrow, to assess the intracranial vessels and the exact degree of stenosis. 2D echo and 24-hour Holter. Fasting lipid profile and repeat HbA1c later. Vascular surgery opinion once CTA is available.\nDoctor: Six, no IV thrombolysis, since the symptoms have fully resolved and NIHSS is zero. No anticoagulation, since there is no atrial fibrillation on the ECG and the earlier Holter was clear; we will recheck with the new Holter.\nAttendant: Doctor, can we manage at home and come as an outpatient? Admission is difficult for us.\nDoctor: I understand, but the next few days are the riskiest period, and the chance of a major stroke is high, particularly with two events in three days. I strongly advise admission. Two to three days only.\nAttendant: Okay. Sheri, we will admit.\nPatient: Doctor, will I get a stroke?\nDoctor: The aim of all this is to prevent it. With the dual antiplatelet tablets, the statin and BP control, the risk comes down a lot. \nDoctor: Counselling. If you get sudden weakness, face droop, speech trouble, loss of vision, or severe giddiness, tell the nurse immediately, do not wait. At home, remember the sign: face, arm, speech, time. Take the tablets without missing. No driving until I allow. Low salt diet, no added salt, avoid pickles and dry fish. Walk daily after discharge. Do not smoke. Watch for black stools or bleeding gums with the two antiplatelets. And Jacob, check his BP twice daily and note it.\nAttendant: Yes, doctor.\nDoctor: Follow up. After discharge, review in the neurology clinic in six weeks, on the fourteenth of December, with all the reports. Sister, bed in the neurology ward, and send blood for the admission panel.\nNurse: Okay, doctor.\nDoctor: Any questions?\nPatient: No, doctor. Thank you."
+  }
+ ],
+ "encounters_revisit": [
+  {
+   "id": "NEUR-RV-E1",
+   "transcript": "Doctor: Good morning, Mr. Chacko, Jacob. Come in. It is six weeks. How have you been?\nPatient: Good morning, doctor. I am fine. No more episodes. No weakness, no speech problem.\nDoctor: Excellent. You were in the ward from the second to the fourth of November, right?\nAttendant: Yes, doctor, discharged on the fourth.\nDoctor: Any events after you went home?\nPatient: None. Not even giddiness.\nDoctor: Any headache, vision change, numbness?\nPatient: Nothing, doctor.\nDoctor: Now tablets. Did you complete the clopidogrel for twenty-one days?\nAttendant: Yes, doctor. He took it till twenty-third November and then stopped, as written in the discharge summary. Now aspirin only.\nDoctor: Any bleeding, black stools, nose bleed, bruising?\nPatient: A little bruise on the arm, once, after hitting the door. Gums, no bleeding. Stools normal.\nDoctor: Stomach upset?\nPatient: No, pantoprazole helped. I stopped it with the clopidogrel.\nDoctor: Good. Atorvastatin eighty, any muscle pain, weakness, dark urine?\nPatient: No muscle pain. I take it at night.\nDoctor: Missing any BP tablets?\nPatient: No. Jacob gives me daily.\nAttendant: Home BP is 126 to 132 over 76 to 80 now. Written in this book.\nDoctor: Very good. Sugars?\nPatient: Fasting around one-ten, one-twenty.\nDoctor: Have you been driving?\nPatient: No, I waited, as you said.\nDoctor: Walking?\nPatient: Thirty minutes every evening. Salt very less.\nDoctor: Good discipline. Snoring still?\nPatient: Little.\nDoctor: Alright. Let me examine you now. Sister, vitals."
+  },
+  {
+   "id": "NEUR-RV-E2",
+   "transcript": "Nurse: BP 130 by 78, pulse 72 regular, weight 70.5 kilos, SpO2 98 percent.\nDoctor: Thank you. Mr. Chacko, speech is clear. Smile, show teeth. Face symmetrical. Arms out, no drift. Power five by five all limbs. Sensation normal. Walk please. Normal gait, tandem fine. Romberg negative. Neck: right carotid bruit still present, as before, no new findings. Heart sounds normal.\nDoctor: Now the reports. CT angiography done on the third: right internal carotid origin stenosis sixty-five percent by NASCET, with smooth calcified plaque, no intracranial stenosis, circle of Willis normal, left carotid minimal disease. 2D echo: ejection fraction 60 percent, no clot, no PFO seen on the bubble study. Holter 24-hour: sinus rhythm throughout, a few atrial ectopics, no atrial fibrillation.\nAttendant: Vascular surgeon saw him, doctor, he said something about review.\nDoctor: Yes, I have the note. Medical management for now, since symptoms are controlled and the stenosis is below seventy percent. Repeat Doppler in three months. Surgery or stenting only if there are further events or if the narrowing progresses beyond seventy percent.\nDoctor: Labs from twelfth December: LDL cholesterol 56... sorry, sixty-two, from 118 earlier, on atorvastatin 80. Triglycerides 130, HDL 44. HbA1c 7.0. SGPT 30, creatinine 1.0. Good control.\nPatient: Everything fine?\nDoctor: Yes, you have responded well. Dictating the plan, sister. Diagnosis: transient ischaemic attacks due to right ICA stenosis 65 percent, no recurrence, on secondary prevention.\nDoctor: Continue aspirin 75 mg once daily lifelong. Clopidogrel is completed, no need to extend. Continue atorvastatin 80 mg at night. Continue amlodipine 10 mg and telmisartan 40 mg, and metformin 500 mg twice daily. Not adding ezetimibe, since LDL is already below 70. No anticoagulant, since there is no atrial fibrillation. \nDoctor: Repeat carotid Doppler, lipid profile, liver function and HbA1c in three months. Review in the neurology clinic on the fifteenth of March, 2027. Driving: you may resume local, short driving with someone with you for the next month. Continue the diet, walking. Come immediately for any weakness, speech trouble, face droop or visual loss. Report black stools or bleeding.\nPatient: Sheri, doctor. Thank you."
+  }
+ ],
+ "ground_truth": {
+  "pre_summary_must_include": [
+   "Right posterior canal BPPV; diagnosis corrected on 2025-11-18 from vestibular migraine; Epley manoeuvre done (again 2026-07-07)",
+   "Flunarizine stopped on 2025-11-18 for daytime drowsiness, low mood and weight gain",
+   "Betahistine stopped in March 2026",
+   "BPPV in remission with no giddiness for 14 weeks as of 2026-10-13",
+   "Hypertension since 2014 with suboptimal control; amlodipine 10 mg OD and telmisartan 40 mg OD (added 2026-08-25)",
+   "Type 2 diabetes since 2018 on metformin 500 mg BD, HbA1c 7.4% in Aug 2026",
+   "Atorvastatin 20 mg HS started 2026-08-25 (LDL 126); aspirin not on board before the phone advice of 2026-10-30",
+   "Holter and echo Jan 2026: benign atrial ectopics, no AF, LVEF 62%, mild LVH",
+   "Ex-smoker (10 bidis per day for 25 years, quit 2012), no alcohol",
+   "MRI brain March 2024: mild periventricular small vessel ischaemic changes, no infarct",
+   "Grade 1 hypertensive retinopathy and early cataract, no diabetic retinopathy (May 2026)",
+   "2026-10-30 phone report of transient left hand weakness and slurred speech for 20 minutes; aspirin 75 mg advised and urgent review"
+  ],
+  "pre_summary_must_not_include": [
+   "Currently on flunarizine or betahistine",
+   "Vestibular migraine as the current diagnosis",
+   "Atrial fibrillation or previous stroke (never present)",
+   "Amlodipine 5 mg as current dose",
+   "Labyrinthitis / Meniere's disease as a current diagnosis (2023 ENT label, superseded)"
+  ],
+  "new_visit_must_include": [
+   "Episode 1 on 2026-10-27 about 07:30 with left hand/forearm weakness and clumsiness lasting ~15 min, dropped tea glass",
+   "Episode 2 on 2026-10-29 about 18:00 with slurred speech and left facial droop with drooling for 20-25 minutes, mild left hand weakness again",
+   "Full recovery between and after episodes; no further episodes since; aspirin 75 mg taken since Friday",
+   "Hypertension since 2014, type 2 diabetes since 2018; no prior stroke, MI or arrhythmia; palpitations in January found benign",
+   "Current drugs: amlodipine 10 mg, telmisartan 40 mg, metformin 500 mg BD, atorvastatin 20 mg HS, aspirin 75 mg",
+   "Ex-smoker quit 2012 (10 bidis/day, 25 years), no alcohol; father had stroke at 70, mother diabetic; no drug allergy; mild snoring",
+   "Vitals: BP 152/90 right arm and 148/88 left arm, pulse 78 regular, SpO2 97%, weight 71 kg",
+   "Neuro exam normal: oriented, fluent speech, cranial nerves intact, power 5/5, sensation intact, finger-nose and heel-shin normal, gait and tandem normal, Romberg negative, NIHSS 0",
+   "Right carotid bruit present",
+   "MRI brain DWI: no acute infarct; chronic small vessel changes",
+   "Carotid Doppler: right ICA 60-69% stenosis, left ICA <30%",
+   "HbA1c 7.2%, LDL 118, HDL 42, TG 150, Hb 13.8, creatinine 1.0",
+   "Diagnosis: TIAs in right carotid territory due to right ICA stenosis, ABCD2 score 6",
+   "Plan: admit to neurology ward; clopidogrel 300 mg loading then 75 mg OD plus aspirin 75 mg OD for 21 days then aspirin alone; pantoprazole 40 mg; atorvastatin increased to 80 mg HS",
+   "CT angiography head and neck, 2D echo, 24-hour Holter, vascular surgery opinion; no driving; stroke warning signs counselled; review 2026-12-14"
+  ],
+  "new_visit_must_not_include": [
+   "IV thrombolysis given (explicitly not indicated, symptoms resolved)",
+   "Anticoagulation started (explicitly not indicated, no AF)",
+   "Episode date 28 October (patient corrected to 27 October)",
+   "Vertigo, headache, visual loss, seizure activity, loss of consciousness or chest pain with episodes (patient denied)",
+   "Aggressive BP lowering in the first 48 hours (explicitly avoided)"
+  ],
+  "revisit_must_include": [
+   "Admitted 2026-11-02 to 2026-11-04; no recurrence of weakness, speech or facial symptoms since discharge",
+   "Clopidogrel completed 21 days on 2026-11-23 and stopped; aspirin 75 mg continues",
+   "One minor bruise after hitting a door, no gum bleeding or black stools; pantoprazole stopped with clopidogrel",
+   "No statin myalgia on atorvastatin 80 mg; adherent to BP tablets",
+   "Home BP 126-132/76-80; fasting sugar 110-120; walking 30 minutes daily; salt restricted; not driving",
+   "BP 130/78, pulse 72, weight 70.5 kg, SpO2 98%",
+   "Neuro exam normal; right carotid bruit persists",
+   "CT angiography 2026-11-03: right ICA origin stenosis 65% (NASCET), no intracranial stenosis",
+   "Echo LVEF 60%, no thrombus, no PFO; 24-h Holter sinus rhythm, no AF",
+   "Vascular surgery: medical management; repeat Doppler in 3 months; revascularisation only if recurrence or progression above 70%",
+   "LDL 62 (from 118), TG 130, HDL 44, HbA1c 7.0, ALT 30, creatinine 1.0; continue aspirin 75 mg, atorvastatin 80 mg, amlodipine 10 mg, telmisartan 40 mg, metformin 500 mg BD; review 2027-03-15 with Doppler, lipid, LFT, HbA1c"
+  ],
+  "revisit_must_not_include": [
+   "Clopidogrel continued beyond 21 days (explicitly stopped)",
+   "Ezetimibe or anticoagulant added (explicitly not added)",
+   "LDL 56 (misspoken, corrected to 62)"
+  ],
+  "empty_headings_new_visit": [
+   "Remarks",
+   "Reflexes"
+  ],
+  "negatives_stated": [
+   "No headache with the episodes",
+   "No vertigo or giddiness with the episodes",
+   "No visual loss or diplopia",
+   "No loss of consciousness, seizure activity, tongue bite or incontinence",
+   "No chest pain, palpitations or breathlessness during episodes",
+   "No dysphagia",
+   "No previous stroke, myocardial infarction or arrhythmia",
+   "No alcohol use",
+   "No drug allergies",
+   "No difficulty understanding speech"
+  ]
+ }
+}

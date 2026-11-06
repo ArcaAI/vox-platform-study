@@ -1,0 +1,54 @@
+{
+  "tag": "par4-su",
+  "case": "SU-2",
+  "dept": "RHEUM",
+  "label": "new visit, 2 encounters (E1+E2)",
+  "agent": "uat-rheum-summary-new-visit",
+  "status": 200,
+  "ms": 35673,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 1031,
+    "preSummaryWords": 354,
+    "messageStats": {
+      "chars": 6203,
+      "words": 1044,
+      "estTokens": 1551
+    },
+    "variableChars": 3712
+  },
+  "runId": "ba9908ac-29b0-86b6-a649-184fca840839",
+  "sse": {
+    "status": 200,
+    "events": 61,
+    "ttfbMs": 194,
+    "firstTokenMs": 4798,
+    "terminal": "run.completed",
+    "terminalAtMs": 34541,
+    "deltas": 57
+  },
+  "output": "**Rheumatology Consultation Note**\n\n**Symptoms**\nThe patient reported joint pain again, affecting both wrists, with the right index finger knuckle being swollen and the right ankle sometimes feeling warm. Morning stiffness lasted around one hour. The lower back and buttocks experienced pain alternating sides, beginning around July/August (approximately three months prior). Pain was worse when sitting for long periods or in the morning; movement provided relief. She woke up at 3-4 o'clock at night with pain. There was no reported fever, weight loss, or night sweats. The patient also noted scalp and elbow rash, which improved with ointment application.\n\n**Current Issues**\nThe primary concerns were recurrent joint pain in the wrists and back, along with morning stiffness. The doctor noted that the disease activity was high, and methotrexate alone was not controlling the condition.\n\n**Past History**\nThe patient had a confirmed diagnosis of Psoriatic Arthritis (most recent diagnosis on 2026-10-30) and Acute anterior uveitis of the left eye in June, which resolved with drops within four weeks. Prior to this visit, she was taking Methotrexate 15 mg weekly on Saturdays and Folic acid 5 mg weekly on Mondays. She had previously taken Etoricoxib for two weeks in October. She also noted a history of sulfasalazine use in February, which caused a rash, leading her to discontinue it.\n\n**Treatment History**\nThe patient was prescribed Methotrexate 15 mg once weekly on Saturdays and Folic acid 5 mg once weekly on Mondays. Etoricoxib was mentioned as being taken for two weeks in October. The doctor discussed biologic medicines previously, and the patient expressed interest but needed to think about opting for them.\n\n**Personal History**\nThe patient reported working a desk job in a bank, which contributes to her back pain due to prolonged sitting. She walked twenty minutes some days for exercise but stopped hand exercises due to pain. She denied alcohol use and tobacco use. Her support system includes her husband and two children, with her mother-in-law also providing assistance.\n\n**Family History**\nNo family history of autoimmune or rheumatic diseases was documented.\n\n**General Examination**\nVital signs were recorded as BP 118/76 mmHg, HR 80 bpm, RR 16/min, Temp 36.7 °C, SpO2 98%, Weight 62 kg, and BMI 25.5. The patient reported a pain score of 5/10. General examination revealed plaques on the scalp and small, mild, thin scaly lesions on both elbows. Nail pitting was noted in many fingernails (count: six). No lymphadenopathy was present in the neck or axilla.\n\n**Local Examination**\nTender Joint Count (TJC): Six (Right wrist swollen and tender, left wrist tender; Right second MCP swollen and tender; Left third PIP tender; Right ankle tender and swollen). Swollen Joint Count (SJC): Three. Enthesitis was noted on the left Achilles insertion and plantar fascia. Lumbar movements were restricted, and lateral flexion was reduced bilaterally. The FABER test was positive on the left.\n\n**Impression**\nPsoriatic arthritis with involvement of sacroiliac joints (grade 2 right, grade 3 left), affecting the base of the spine, heel, wrist, and finger joints. Disease activity was noted as high despite current methotrexate therapy. Differential diagnosis included other spondyloarthropathies. ICD-10 codes were not explicitly stated in the note but related to Psoriatic Arthritis and sacroiliitis.\n\n**Plan**\nThe plan included considering biologic medicines due to high disease activity. The doctor discussed options for injections, and prior authorization was checked for biosimilar adalimumab which was found in stock with hospital rate list. Further management steps were pending the patient's decision regarding biologics. Physiotherapy recommendations included hand exercises and ankle strengthening, while maintaining weight.\n\n**Patient Global Health (PtGH)**\nThe patient reported feeling very tired, finishing her day by the afternoon. Her self-rated health status was not explicitly provided beyond reporting symptoms.\n\n**Remarks**\nInflammatory markers were noted as ESR 46 mm/hr [H] and CRP 22 mg/L [H]. Hemoglobin was low at 11.4 g/dL [L], consistent with mild anemia of chronic disease. The X-ray pelvis confirmed sacroiliitis on both sides (grade 2 right, grade 3 left).",
+  "outputStats": {
+    "chars": 4303,
+    "words": 653,
+    "estTokens": 1076
+  },
+  "score": {
+    "recall": 0.625,
+    "factsSupplied": 8,
+    "factsHit": 5,
+    "missed": [
+      "Vitals BP 118/76, pulse 80, SpO2 98%, weight 62 kg, height 156 cm",
+      "ESR 46, CRP 22, Hb 11.4, platelets 4.3 lakh, ALT 34, HLA-B27 positive, X-ray pelvis bilateral sacroiliitis (grade 2 right, grade 3 left)",
+      "Plan: adalimumab biosimilar 40 mg SC every 2 weeks after TB/hepatitis/HIV screening (IGRA, Mantoux, chest X-ray, HBsAg, anti-HCV, HIV, CBC, LFT)"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 12,
+    "headingsFound": 12,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

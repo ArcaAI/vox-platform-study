@@ -1,0 +1,172 @@
+{
+  "tag": "cpD",
+  "dept": "NEUR",
+  "visit": "revisit",
+  "encounters": 2,
+  "steps": {
+    "open": {
+      "status": 201,
+      "ms": 1178,
+      "id": "01a19af8-ba2f-7393-b53d-0d6af2219a9b",
+      "departmentId": "01a1987c-95b7-78e9-87d5-89ea42dede3d",
+      "visitType": "revisit",
+      "clinicianUserId": "01a19ad2-e035-78ec-a5d8-47412768bd8b",
+      "summaryTrigger": {
+        "mode": "manual",
+        "source": "code-default",
+        "resolvedAt": "2026-11-02T06:35:54.287Z"
+      }
+    },
+    "preSummaryEnqueue": {
+      "status": 201,
+      "ms": 700,
+      "job": "01a19af8-c07b-753c-98f8-adaa368063e7"
+    },
+    "preSummary": {
+      "waitedMs": 17882,
+      "chars": 2120,
+      "words": 323,
+      "estTokens": 530
+    },
+    "start": {
+      "status": 200,
+      "ms": 327
+    },
+    "transcripts": [
+      {
+        "status": 201,
+        "ms": 246,
+        "words": 238
+      },
+      {
+        "status": 201,
+        "ms": 242,
+        "words": 350
+      }
+    ],
+    "stop": {
+      "status": 200,
+      "ms": 317
+    },
+    "summaryEnqueue": {
+      "status": 201,
+      "ms": 9763,
+      "job": "harness-doc-03c8a9cd-e112-4cd0-9bbc-65b1e3b83b77"
+    },
+    "summary": {
+      "waitedMs": 66323,
+      "sections": 14,
+      "chars": 3130,
+      "words": 464,
+      "estTokens": 783
+    }
+  },
+  "preSummary": "Pre-Summary of Medical History\n\n- Allergies & Contraindications: No known allergies documented.\n- Confirmed & Provisional Diagnoses:\n    - BPPV (right posterior canal) - Recurrent, resolved with Epley manoeuvre in multiple instances.\n    - Hypertension\n    - Type 2 Diabetes\n    - Mild periventricular small vessel ischaemic changes on MRI.\n- Family History: Not documented.\n- Plan of Care (Latest Note):\n    - Perform Epley manoeuvre twice today for BPPV, resulting in symptom-free relief.\n    - Post-manoeuvre advice includes avoiding lying flat for 24 hours, sleeping with head raised on two pillows, and avoiding sudden neck extension.\n    - Brandt-Daroff exercises are advised thrice daily if giddiness recurs.\n    - BP to be optimized by the physician; target below 130/80 mmHg.\n    - Review in 3 months or earlier if symptoms recur or if there is any weakness, speech trouble, double vision, or severe headache.\n    - Patient and son counseled on warning signs for stroke (sudden weakness of an arm or leg, facial drooping, slurred speech, sudden loss of vision, or severe giddiness with inability to walk) requiring emergency care.\n    - Driving and ladder climbing are advised to be avoided for one week.\n- Investigations (Latest Note):\n    - MRI brain (Mar-2024): Mild periventricular small vessel ischaemic changes, no infarct, no cerebellopontine lesion.\n    - Audiogram (2023): Mild bilateral high-frequency sensorineural loss for age.\n- Medications Prescribed (Latest Note):\n    - Tab Amlodipine 10 mg OD: Continue as started by physician.\n    - Tab Metformin 500 mg BD: Continue.\n    - Atorvastatin 20 mg HS: Start (for diabetic, LDL 126).\n    - Aspirin: Not started.\n    - Betahistine: Continue for 4 more months to taper.\n- Diagnostics & Trends:\n    - Recent Vitals (2026-11-02): BP 152/90 mmHg, HR 78 bpm, Temp 36.8 °C, SpO2 97 %, Wt 71 kg, Ht 170 cm, BMI 24.6, Glucose 132 mg/dL.\n    - Home BP readings in the last two weeks: 140-150/88-94 mmHg.\n    - HbA1c (22-Aug-2026): 7.4%.\n    - LDL (22-Aug-2026): 126 mg/dL.\n    - Trends: BP remains suboptimal despite medication; weight is maintained at 71 kg.",
+  "summary": {
+    "id": "01a19afa-2fb9-7a04-a393-403b541f0145",
+    "consultationId": "01a19af8-ba2f-7393-b53d-0d6af2219a9b",
+    "type": "RAW_SUMMARY",
+    "content": "## Diagnosis & Visit Context\nEarlier record (2026-07-07): The patient presents following a period of symptom control related to recurrent right posterior canal BPPV. The focus is on managing chronic conditions including hypertension, Type 2 Diabetes, and secondary prevention for transient ischaemic attacks due to right ICA stenosis.\n\n## Interval Since Last Visit\nThe patient reports no recurrence of giddiness or other neurological symptoms since the last visit. The patient has been walking 30 minutes daily and maintaining a low-salt diet.\n\n## Previous Recommendations\nEarlier record (2026-07-07): Prior management included performing Epley manoeuvres for BPPV, avoiding lying flat for 24 hours post-manoeuvre, sleeping with the head raised on two pillows, and avoiding sudden neck extension. Earlier record (2026-10-13): The patient was advised to continue Brandt-Daroff exercises thrice daily if giddiness recurs.\n\n## Adherence Assessment\nThe patient reports good discipline regarding diet and walking. He continues to take his prescribed medications as directed.\n\n## Current Symptom Assessment\nPatient denies any current episodes of giddiness, headache, vision changes, numbness, or weakness.\n\n## Comparative Clinical Findings\nPrior imaging showed mild periventricular small vessel ischaemic changes on MRI (Mar-2024), and Carotid Doppler demonstrated right ICA 65% stenosis with smooth calcified plaque, no intracranial stenosis, and left carotid minimal disease (Encounter 1 transcript line S<1> E<encounter_1> Doctor mm:38].\n\n## Medication Effectiveness & Tolerance\nEarlier record (2026-08-25): Medications: Tab Amlodipine 10 mg OD, Tab Metformin 500 mg BD, and Atorvastatin 20 mg HS. Aspirin is continued at 75 mg once daily lifelong for secondary prevention of TIA due to right ICA stenosis 65%. The patient reports no muscle pain with Atorvastatin and good control on HbA1c (7.0%).\n\n## New Patient Concerns\nNot discussed\n\n## New Clinical Findings\nNot discussed\n\n## Laboratory & Imaging Updates\nPrior labs from December 2026 showed LDL cholesterol at 56 mg/dL and HbA1c at 7.0%.\n\n## Comorbidity Control Status\nBlood pressure remains suboptimal despite medication, with home readings noted as 126 to 132/76 to 80 mmHg.\n\n## Vital Signs\nNot discussed\n\n## Additional Discussion Points\nEarlier record (2026-07-07): The patient and son were counseled on warning signs for stroke, including sudden weakness of an arm or leg, facial drooping, slurred speech, sudden loss of vision, or severe giddiness with inability to walk, requiring emergency care; Driving and ladder climbing are advised to be avoided for one week.\n\n## Doctor’s Current Instructions\nContinue aspirin 75 mg once daily lifelong. Continue atorvastatin 80 mg at night, amlodipine 10 mg, telmisartan 40 mg, and metformin 500 mg twice daily. Repeat carotid Doppler, lipid profile, liver function, and HbA1c in three months. Review in the neurology clinic on March 15, 2027. Driving may resume local, short driving with someone present for one month. Come immediately for any weakness, speech trouble, face droop, or visual loss. Report black stools or bleeding.",
+    "createdAt": "2026-11-02T06:37:29.913Z",
+    "updatedAt": "2026-11-02T06:37:29.913Z",
+    "version": 1,
+    "noteId": "01a19afa-2fb9-7a04-a393-403b541f0145",
+    "noteVersion": 1,
+    "encounterSeq": 1,
+    "reason": "initial",
+    "sections": [
+      {
+        "sectionKey": "diagnosis_visit_context",
+        "title": "Diagnosis & Visit Context",
+        "start": 29,
+        "end": 334
+      },
+      {
+        "sectionKey": "interval_since_last_visit",
+        "title": "Interval Since Last Visit",
+        "start": 365,
+        "end": 543
+      },
+      {
+        "sectionKey": "previous_recommendations",
+        "title": "Previous Recommendations",
+        "start": 573,
+        "end": 919
+      },
+      {
+        "sectionKey": "adherence_assessment",
+        "title": "Adherence Assessment",
+        "start": 945,
+        "end": 1069
+      },
+      {
+        "sectionKey": "current_symptom_assessment",
+        "title": "Current Symptom Assessment",
+        "start": 1101,
+        "end": 1199
+      },
+      {
+        "sectionKey": "comparative_clinical_findings",
+        "title": "Comparative Clinical Findings",
+        "start": 1234,
+        "end": 1534
+      },
+      {
+        "sectionKey": "medication_effectiveness_tolerance",
+        "title": "Medication Effectiveness & Tolerance",
+        "start": 1576,
+        "end": 1894
+      },
+      {
+        "sectionKey": "new_patient_concerns",
+        "title": "New Patient Concerns",
+        "start": 1920,
+        "end": 1933
+      },
+      {
+        "sectionKey": "new_clinical_findings",
+        "title": "New Clinical Findings",
+        "start": 1960,
+        "end": 1973
+      },
+      {
+        "sectionKey": "laboratory_imaging_updates",
+        "title": "Laboratory & Imaging Updates",
+        "start": 2007,
+        "end": 2090
+      },
+      {
+        "sectionKey": "comorbidity_control_status",
+        "title": "Comorbidity Control Status",
+        "start": 2122,
+        "end": 2229
+      },
+      {
+        "sectionKey": "vital_signs",
+        "title": "Vital Signs",
+        "start": 2246,
+        "end": 2259
+      },
+      {
+        "sectionKey": "additional_discussion_points",
+        "title": "Additional Discussion Points",
+        "start": 2293,
+        "end": 2623
+      },
+      {
+        "sectionKey": "doctor_s_current_instructions",
+        "title": "Doctor’s Current Instructions",
+        "start": 2658,
+        "end": 3130
+      }
+    ],
+    "keyFindings": [],
+    "keyFindingsEncounterSeq": 1
+  },
+  "summaryText": "## Diagnosis & Visit Context\nEarlier record (2026-07-07): The patient presents following a period of symptom control related to recurrent right posterior canal BPPV. The focus is on managing chronic conditions including hypertension, Type 2 Diabetes, and secondary prevention for transient ischaemic attacks due to right ICA stenosis.\n\n## Interval Since Last Visit\nThe patient reports no recurrence of giddiness or other neurological symptoms since the last visit. The patient has been walking 30 minutes daily and maintaining a low-salt diet.\n\n## Previous Recommendations\nEarlier record (2026-07-07): Prior management included performing Epley manoeuvres for BPPV, avoiding lying flat for 24 hours post-manoeuvre, sleeping with the head raised on two pillows, and avoiding sudden neck extension. Earlier record (2026-10-13): The patient was advised to continue Brandt-Daroff exercises thrice daily if giddiness recurs.\n\n## Adherence Assessment\nThe patient reports good discipline regarding diet and walking. He continues to take his prescribed medications as directed.\n\n## Current Symptom Assessment\nPatient denies any current episodes of giddiness, headache, vision changes, numbness, or weakness.\n\n## Comparative Clinical Findings\nPrior imaging showed mild periventricular small vessel ischaemic changes on MRI (Mar-2024), and Carotid Doppler demonstrated right ICA 65% stenosis with smooth calcified plaque, no intracranial stenosis, and left carotid minimal disease (Encounter 1 transcript line S<1> E<encounter_1> Doctor mm:38].\n\n## Medication Effectiveness & Tolerance\nEarlier record (2026-08-25): Medications: Tab Amlodipine 10 mg OD, Tab Metformin 500 mg BD, and Atorvastatin 20 mg HS. Aspirin is continued at 75 mg once daily lifelong for secondary prevention of TIA due to right ICA stenosis 65%. The patient reports no muscle pain with Atorvastatin and good control on HbA1c (7.0%).\n\n## New Patient Concerns\nNot discussed\n\n## New Clinical Findings\nNot discussed\n\n## Laboratory & Imaging Updates\nPrior labs from December 2026 showed LDL cholesterol at 56 mg/dL and HbA1c at 7.0%.\n\n## Comorbidity Control Status\nBlood pressure remains suboptimal despite medication, with home readings noted as 126 to 132/76 to 80 mmHg.\n\n## Vital Signs\nNot discussed\n\n## Additional Discussion Points\nEarlier record (2026-07-07): The patient and son were counseled on warning signs for stroke, including sudden weakness of an arm or leg, facial drooping, slurred speech, sudden loss of vision, or severe giddiness with inability to walk, requiring emergency care; Driving and ladder climbing are advised to be avoided for one week.\n\n## Doctor’s Current Instructions\nContinue aspirin 75 mg once daily lifelong. Continue atorvastatin 80 mg at night, amlodipine 10 mg, telmisartan 40 mg, and metformin 500 mg twice daily. Repeat carotid Doppler, lipid profile, liver function, and HbA1c in three months. Review in the neurology clinic on March 15, 2027. Driving may resume local, short driving with someone present for one month. Come immediately for any weakness, speech trouble, face droop, or visual loss. Report black stools or bleeding.",
+  "totalMs": 96979,
+  "input": {
+    "transcriptWords": 596,
+    "notes": 8
+  }
+}

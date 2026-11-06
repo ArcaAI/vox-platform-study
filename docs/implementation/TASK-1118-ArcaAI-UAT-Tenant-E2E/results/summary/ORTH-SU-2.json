@@ -1,0 +1,60 @@
+{
+  "tag": "matrix",
+  "case": "SU-2",
+  "dept": "ORTH",
+  "label": "new visit, 2 encounters (E1+E2)",
+  "agent": "uat-orth-summary-new-visit",
+  "status": 200,
+  "ms": 64084,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 1347,
+    "preSummaryWords": 409,
+    "messageStats": {
+      "chars": 7722,
+      "words": 1360,
+      "estTokens": 1931
+    },
+    "variableChars": 3811
+  },
+  "runId": "b7e16630-818b-83ab-a4a1-430eb9e9eacf",
+  "sse": {
+    "status": 200,
+    "events": 72,
+    "ttfbMs": 91,
+    "firstTokenMs": 16141,
+    "terminal": "run.completed",
+    "terminalAtMs": 63705,
+    "deltas": 68
+  },
+  "output": "**Orthopedics Consultation Note**\n\n**1. Patient Details**\n*   **Name:** Mr. Suresh\n*   **Age:** 58\n*   **Sex:** Male\n*   **Hospital Number:** Not documented\n*   **Date of Injury:** Right knee pain started around the beginning of July (approximately four months prior to consultation).\n\n**2. Chief Complaints**\n*   Pain in the right knee on the inner side, occurring when walking and more when climbing stairs.\n*   Morning stiffness lasting up to ten to fifteen minutes after sitting for some time.\n*   Grinding sound when bending, mostly when getting up from the floor.\n*   Reduced walking distance; unable to walk as long as desired due to knee pain.\n\n**3. History of Illness**\nThe patient reported that the right knee pain started around the beginning of July and initially felt related to back problems. The pain is localized to the inner side of the right knee. He noted stiffness in the morning, lasting up to fifteen minutes after sitting. There was occasional puffiness in the evening after walking a lot. No falls or specific injuries were reported causing the onset of this knee issue.\n\n**4. Past History**\n*   **Orthopedic:** Previous history includes low back pain with leg pain radiating down both legs (recorded 2026-04-17), degenerative disc disease L3-4 to L5-S1 (recorded 2026-07-22), and L4-5 moderate central canal stenosis with bilateral lateral recess narrowing and ligamentum flavum hypertrophy (recorded 2026-07-22). He also had left plantar fasciitis (recorded 2026-02-20). His mother had bad knees, and he believed both her knees were operated on.\n*   **Medical:** Diagnosed with Type 2 diabetes mellitus since 2023 (recorded 2026-10-30) and Hypertension since 2025 (recorded 2026-10-30). He was previously treated for back issues with pregabalin, which was stopped due to leg swelling.\n*   **Surgical:** No prior surgeries reported.\n\n**5. Personal History**\n*   **Lifestyle:** Patient mentioned trying to reduce weight; current weight is 74 kg (down from around 76 kg a year ago). He was advised on daily walking within pain limits.\n*   **Tobacco/Alcohol Use:** Not documented in the provided context.\n\n**6. Examination**\n*   **Inspection:** Slight bow-leg and varus noted on the right side during standing. Mild fullness over the right knee, no redness or scar observed. Left knee appeared normal.\n*   **Palpation:** Medial joint line tenderness was present on the right knee. Lateral joint line was not tender. Patella was not tender; a trace effusion was noted upon patellar tap. Crepitus was felt over the joint during movement.\n*   **Range of Motion (ROM):** Right knee full extension achieved zero degrees, flexion up to 120 degrees with pain at the end range. Left knee flexion up to 135 degrees was painless. Passive range on the right was similar to active range, painful only at the end range.\n*   **Special Tests:** Lachman test and anterior drawer test were negative for ligament laxity. Varus and valgus stress tests showed stability with no laxity. McMurray test was negative for a click, though some medial side pain was noted. Straight leg raise was negative for extensor lag.\n*   **Neurovascular Status:** No locking or giving way reported.\n\n**7. Provisional Diagnosis**\nOsteoarthritis of the right knee, mainly in the inner compartment (Kellgren-Lawrence grade three). Left knee showed early osteoarthritis (grade one to two).\n\n**8. Investigations Ordered**\nStanding X-rays of both knees were performed (AP and lateral views). Blood reports reviewed included HbA1c 8.1%, Fasting blood sugar 142 mg/dL, Serum creatinine 1.0 mg/dL, eGFR 84 mL/min/1.73m², ESR 22 mm/hr, CRP 6.4 mg/L, and 25-OH Vitamin D 14 ng/mL.\n\n**9. Treatment Plan**\nThe plan included discussing treatment options with the patient regarding his elevated HbA1c. The doctor advised on weight reduction as it would help the knee. Specific medication choices were discussed in detail during the consultation.\n\n**10. Review Date**\nReview scheduled in 3 months, with follow-up focusing on HbA1c (recorded 2026-10-30).",
+  "outputStats": {
+    "chars": 4021,
+    "words": 620,
+    "estTokens": 1006
+  },
+  "score": {
+    "recall": 0.5,
+    "factsSupplied": 8,
+    "factsHit": 4,
+    "missed": [
+      "Previous treatment: paracetamol (Dolo 650) and Volini spray with partial relief",
+      "Known type 2 diabetes (HbA1c 8.1), hypertension, on metformin, telmisartan 40 mg, atorvastatin 20 mg, duloxetine 30 mg",
+      "Paracetamol 650 mg TDS for 2 weeks then SOS",
+      "Diclofenac 1% gel to right knee TDS for 4 weeks"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "58",
+      "76",
+      "120",
+      "135"
+    ],
+    "unsupportedNumberCount": 4,
+    "headingsExpected": 10,
+    "headingsFound": 10,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

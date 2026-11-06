@@ -1,0 +1,80 @@
+{
+  "tag": "edge-retry",
+  "case": "SU-5",
+  "dept": "GEN",
+  "label": "EDGE-long: 5 encounters ≈1.5k words each",
+  "agent": "uat-gen-summary-new-visit",
+  "status": 200,
+  "ms": 43032,
+  "concurrency": 1,
+  "input": {
+    "encounters": 5,
+    "transcriptWords": 7481,
+    "preSummaryWords": 0,
+    "messageStats": {
+      "chars": 45866,
+      "words": 7515,
+      "estTokens": 11467
+    },
+    "variableChars": 2385
+  },
+  "runId": "3357336f-568f-8ba2-b579-56ca3017169a",
+  "sse": {
+    "status": 200,
+    "events": 129,
+    "ttfbMs": 740,
+    "firstTokenMs": 6213,
+    "terminal": "run.completed",
+    "terminalAtMs": 42148,
+    "deltas": 125
+  },
+  "output": "**Presenting Complaints**\n- Tiredness: Duration of three months, started after low blood, associated with reduced ability to manage household tasks.\n- Leg swelling: Affects both legs up to the ankle and little above; increased by two kilos in weight over a period.\n- Breathlessness: Reduced from climbing two floors at a sister's house to one floor, requiring two pillows at night.\n- Dizziness: New symptom for three weeks, causing room to spin when standing up from bed or chair, requiring holding onto the wall.\n- Appetite: Very less, eating half of meals.\n- Nausea/Vomiting: Occasional nausea in the morning and occasional vomiting once a day with bile type, not blood.\n- Taste alteration: Metallic taste for about one month.\n- Constipation: Occurs once every two to three days, persistent despite stopping iron tablets.\n- Urinary frequency/urgency: Feeling like needing to rush to the bathroom, with quantity feeling less (about five or six times a day, and three times at night).\n- Right great toe pain: Pain for ten days, described as red and swollen, similar to gout, causing difficulty walking.\n- Skin itching: Occasional itching at night on the back and legs.\n- Cramps: Occasional cramps in the calf at night.\n\n**Past History**\n- Heart attack: March 2022 (LAD stent placed).\n- Atrial fibrillation: Since June 2024.\n- Hypertension: From 2002.\n- Hypothyroidism: Since 2012.\n- Hysterectomy: 2008 for fibroid.\n- Previous treatments/medications include iron injections, various blood pressure and heart medications (Spironolactone, Dapagliflozin, Metformin, Glimepiride, Naproxen), and multiple urinary tract infections treated with Nitrofurantoin, Fosfomycin, and Ciprofloxacin/Cotrimoxazole.\n\n**Family History**\n- Mother had diabetes and a heart attack.\n- Father had hypertension and stroke at age seventy.\n- Elder sister was on dialysis for two years due to diabetes and passed away in 2019.\n- Brother has diabetes.\n\n**Drug History**\n- Apixaban: 2.5 mg, one tablet morning and night (as per current plan).\n- Carvedilol: 3.125 mg, morning and night after food.\n- Telmisartan: 20 mg, one tablet in the morning.\n- Atorvastatin: 40 mg at night.\n- Furosemide: 40 mg in the morning (with skip rule).\n- Insulin glargine: 12 units at ten p.m., rotating site.\n- Linagliptin: 5 mg once daily in the morning.\n- Levothyroxine: 75 micrograms on an empty stomach, thirty minutes before tea.\n- Allopurinol: 100 mg after dinner.\n- Pantoprazole: 40 mg before breakfast, once daily (twice-daily course is over).\n- Sodium bicarbonate: 500 mg twice daily.\n- Vitamin D: 60,000 units once a month.\n- Calcium tablet: Stopped due to constipation.\n- Other stopped medications include Spironolactone, Dapagliflozin, Clopidogrel, Metformin, and Naproxen (in April).\n\n**Hospital Admissions**\n- Prior admission in April for three days due to painkiller use and dehydration following knee pain. No ICU stay or dialysis during that time.\n\n**General Examination & Vitals**\n- HR: 88 bpm, irregularly irregular.\n- BP: Sitting 118/64 mmHg; Standing (1 min) 104/60 mmHg; Standing (3 min) 96/56 mmHg with dizziness noted at the 3-minute mark.\n- RR: 20/min.\n- Temp: 37.1 °C.\n- Weight: 58 kg (increased from 56 kg).\n- Height: 152 cm; BMI: 25.1.\n- Glucose: Fasting 142 mg/dL, post-meal 158 mg/dL (after a wedding feast).\n- Pain: 4/10 in the right great toe.\n- Systemic findings: Mild pitting oedema, grade one, up to the lower third of both shins. No facial puffiness. Skin shows scratch marks over the back and shins; no rash or petechiae noted.\n\n**Previous Diagnosis**\n- Chronic Kidney Disease (CKD) Stage G4 A3 due to diabetic kidney disease with cardiorenal contribution.\n- Heart Failure with Preserved Ejection Fraction (HFpEF) with mild congestion.\n- Atrial Fibrillation on Apixaban.\n- Mild high potassium, low bicarbonate, and mild low sodium.\n- Iron deficiency anaemia secondary to gastric erosions (improving after IV iron).\n- Acute gout of the right first metatarsophalangeal joint.\n- Recurrent urinary tract infection (current episode).\n- Type 2 Diabetes Mellitus with nephropathy and retinopathy.\n- Hypothyroidism.\n- Osteoporosis.\n- Coronary artery disease post PCI to LAD in March 2022.\n\n**Reports**\n- Blood tests from October 26th showed: Creatinine 2.2 mg/dL (eGFR approx. 24), Urea 82, Sodium 133 (low), Potassium 5.3, Chloride 100, Bicarbonate 19. Calcium 8.7, Phosphate 4.9, Intact PTH 148, Uric acid 7.8, Albumin 3.3, Haemoglobin 10.4, Platelets 2.3 lakhs, MCV 82, Ferritin 96 (improving), HbA1c 7.8, TSH 3.1 (normal). Urine protein creatinine ratio 1.2 g/g.\n- Kidney ultrasound showed normal right kidney size (8.6 cm) and no hydronephrosis or stones. Renal artery Doppler showed no significant narrowing.\n- Echocardiogram on October 18th: Ejection fraction 50%, thick heart muscle, grade two diastolic dysfunction, mild mitral leak, pulmonary pressure 38, vena cava 1.9 cm (collapses less than half). ECG showed atrial fibrillation with ventricular rate 88 and left ventricular hypertrophy voltage. Chest X-ray showed enlarged heart size (CTR 56%) and a small right pleural effusion.\n\n**Current Diagnosis**\n- Chronic Kidney Disease Stage G4 A3 due to diabetic kidney disease with cardiorenal contribution.\n- Heart Failure with Preserved Ejection Fraction with mild congestion.\n- Orthostatic Hypotension, likely multifactorial, autonomic neuropathy to be considered.\n- Paroxysmal Atrial Fibrillation on Apixaban.\n- Mild Hyperkalaemia, Metabolic Acidosis, and Mild Hyponatraemia.\n- Iron Deficiency Anaemia secondary to gastric erosions (improving).\n- Acute Gout of the right first metatarsophalangeal joint.\n- Recurrent Urinary Tract Infection (current episode).\n- Type 2 Diabetes Mellitus with nephropathy and retinopathy.\n- Hypothyroidism.\n- Osteoporosis.\n- Coronary Artery Disease post PCI to LAD in 2022.\n\n**Plan of Care**\n* Treatment Orders*\n- Apixaban: 2.5 mg, twice daily (morning and night).\n- Carvedilol: 3.125 mg, twice daily after food.\n- Atorvastatin: 40 mg at night.\n- Furosemide: 40 mg once daily in the morning, with a skip rule if sitting systolic BP is below 100 or patient is dizzy.\n- Insulin glargine: 12 units at ten p.m., rotating site.\n- Linagliptin: 5 mg once daily in the morning.\n- Levothyroxine: 75 micrograms on an empty stomach, thirty minutes before tea.\n- Allopurinol: 100 mg after dinner.\n- Pantoprazole: 40 mg before breakfast, once daily.\n- Sodium bicarbonate: 500 mg twice daily.\n- Vitamin D: 60,000 units once a month.\n- Telmisartan: Hold for ten days until November 12th to monitor potassium and standing pressure; restart at 20 mg if potassium is below five.\n- Colchicine: 0.5 mg, once daily for three days only (for gout).\n- Cefixime: 200 mg orally once daily for five days (kidney-adjusted) until culture results are available.\n- Lactulose: 10 ml at bedtime for two weeks, then as needed (for constipation).\n- Compression stockings: Class one, worn in the morning and taken off at night.\n- Paracetamol: 500 mg as needed for toe pain, maximum three tablets a day. No other painkillers or Volini/Eno/tender coconut water.\n\n* Investigations Ordered*\n- KFT with electrolytes, CBC, magnesium, Vitamin D, Hepatitis B surface antibody on November 12th.\n- Follow up on the urine culture tomorrow.\n- Chest X-ray in four weeks to check for right-sided effusion.\n- Repeat NT-proBNP in six weeks.\n\n* Follow-up Arrangements*\n- Review in six weeks, on December 14th, with labs one week prior; earlier if red-flag symptoms occur.\n- Referrals: Dietitian, kidney-care nurse educator for a session on conservative care options (including dialysis and transplant), Gynaecology for vaginal oestrogen cream, Orthopaedics for osteoporosis plan and knee, and Physiotherapist for balance training due to near fall.\n\n* Diabetes-Specific*\n- Fasting sugar check daily; if below 100 mg/dL for two days, reduce glargine by two units and call Dr. Menon.\n\n* Preventive Care*\n- Hepatitis B surface antibody check; start vaccine series if low. RSV vaccine can be discussed later due to age and heart disease.\n\n---",
+  "outputStats": {
+    "chars": 8005,
+    "words": 1260,
+    "estTokens": 2002
+  },
+  "score": {
+    "recall": 0.25,
+    "factsSupplied": 4,
+    "factsHit": 1,
+    "missed": [
+      "Orthostatic dizziness for 3 weeks with a near-fall in the bathroom, no loss of consciousness",
+      "Allergy: sulfonamide (Septran) rash; no penicillin or contrast reaction",
+      "BP 118/64 sitting, 104/60 at 1 min, 96/56 at 3 min standing with dizziness; pulse 88 irregularly irregular; SpO2 94%; temp 37.1; weight 58 kg"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "2.5",
+      "3.125",
+      "40",
+      "75",
+      "100",
+      "500",
+      "000",
+      "158",
+      "26",
+      "2.2",
+      "24",
+      "82",
+      "133",
+      "5.3",
+      "19",
+      "8.7",
+      "4.9",
+      "148",
+      "7.8",
+      "3.3",
+      "10.4",
+      "2.3",
+      "3.1",
+      "1.2",
+      "8.6"
+    ],
+    "unsupportedNumberCount": 32,
+    "headingsExpected": 10,
+    "headingsFound": 10,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

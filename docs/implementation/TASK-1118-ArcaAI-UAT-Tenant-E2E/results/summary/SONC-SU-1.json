@@ -1,0 +1,58 @@
+{
+  "tag": "matrix",
+  "case": "SU-1",
+  "dept": "SONC",
+  "label": "new visit, 1 encounter (E1)",
+  "agent": "uat-sonc-summary-new-visit",
+  "status": 200,
+  "ms": 79792,
+  "concurrency": 4,
+  "input": {
+    "encounters": 1,
+    "transcriptWords": 641,
+    "preSummaryWords": 380,
+    "messageStats": {
+      "chars": 4010,
+      "words": 647,
+      "estTokens": 1003
+    },
+    "variableChars": 4425
+  },
+  "runId": "ecc05db9-8bac-8e84-a3ae-39ce343d9ec5",
+  "sse": {
+    "status": 200,
+    "events": 78,
+    "ttfbMs": 107,
+    "firstTokenMs": 13600,
+    "terminal": "run.completed",
+    "terminalAtMs": 79465,
+    "deltas": 74
+  },
+  "output": "**Patient Demographics**\nAge: 52\nDOB: 1974-01-22\nGender: female\n\n**History**\nThe patient reported noticing a lump on the right side, upper outer side in January of the current year. The lump was described as being like a small pea and had become hard over time; it was previously easily movable. She experienced occasional mild pricking pain, for which she took paracetamol as needed. There were no reports of nipple discharge, skin changes such as redness or dimpling, swelling in the armpit or neck, bone pain, cough, breathlessness, yellowness of eyes, loss of appetite, headache, or fits. The patient reported having pressure since last year and thyroid issues. She was taking Telmisartan 40 mg orally once daily in the morning and Levothyroxine 50 mcg orally before breakfast. She had previously taken Diclofenac for breast pain but stopped it due to gastritis in May.\n\n**Comorbidities**\nHypertension (pressure) since last year. Thyroid issues.\n\n**Treatment / Surgery History**\nCaesarean section in 2002 for the first baby. The left breast cyst was removed last year.\n\n**Family History of Cancer**\nMother had breast cancer at age 61 and passed away in 2019. No other family members had ovarian, colon, or prostate cancer.\n\n**Habits**\nThe patient reported no smoking, alcohol use, tobacco use, or betel-quid chewing. She did not smoke even tea at night.\n\n**Obstetric History (if female)**\nThree pregnancies: two children and one miscarriage between the first and second pregnancy, which occurred early. The patient breastfed both children for fourteen months each. Menopause occurred in 2024 at age fifty. No hormone tablets or contraceptive pills were ever used.\n\n**Presenting Complaints**\nA hard, increasing lump on the right side of the upper outer breast noticed in January, associated with mild pricking pain. Poor sleep since receiving the report and occasional crying.\n\n**Investigations Done**\nMammography with tomosynthesis (bilateral) was performed on 2026-10-12, showing a 2.8 cm spiculated mass at the right 10 o'clock position (BI-RADS 5); left breast was BI-RADS 2 [H]. Breast ultrasound showed a right mass measuring 2.7 x 2.4 x 2.2 cm with level I axillary node of 1.4 cm and thickened cortex, and a left 6 mm simple cyst. Core biopsy of the right breast was performed on 2026-10-19, yielding Invasive ductal carcinoma NST, Nottingham grade 2 (score 7). Chest X-ray PA was normal (recorded 2026-10-27). Laboratory results included Haemoglobin: 12.6 g/dL (ref 12.0-15.0), Serum creatinine: 0.8 mg/dL (ref 0.5-1.1), AST / ALT: 28 / 24 U/L (ref <35), Alkaline phosphatase: 82 U/L (ref 40-129), and Serum calcium: 9.4 mg/dL (ref 8.6-10.2). TSH was 2.9 mIU/L (ref 0.4-4.0).\n\n**Examination**\nVitals recorded on 2026-11-02 at 09:40:00+05:30: BP 134/84 mmHg, HR 76 bpm, RR 16 /min, Temp 36.7 °C, SpO2 99 %, Weight 66 kg, Height 158 cm, BMI 26.4. Pain reported as 2/10.\n\n**Performance Status**\nPatient stated she is independent and works full day without problems with tiredness.\n\n**General Examination**\nNot discussed in detail beyond vitals and general appearance noted during the encounter setup.\n\n**Local Examination**\nRight breast mass was noted to be increasing and hard. No discharge, redness, or dimpling were reported.\n\n**Impression**\nInvasive ductal carcinoma, Nottingham grade 2 (score 7), confirmed by core biopsy. Previous findings included a spiculated mass on the right breast identified on mammography.\n\n**Plan**\nReferral to Dr. Rajeev Pillai for breast MDT planning. Advised staging work-up including CT chest and abdomen with contrast, bone scan, baseline liver and renal function tests, and baseline echocardiography if chemotherapy is considered.\n\n**Biopsy**\nCore biopsy of the right breast performed on 2026-10-19, resulting in Invasive ductal carcinoma NST, Nottingham grade 2 (score 7).\n\n**Metastatic Workup**\nStaging work-up including CT chest and abdomen with contrast and bone scan was advised. Baseline liver and renal function tests were advised.\n\n**Neoadjuvant Treatment**\nNot discussed.\n\n**MDT Plan**\nReferral to Dr. Rajeev Pillai for breast MDT planning.\n\n**PAC Workup**\nBaseline liver and renal function, and baseline echocardiography if chemotherapy is considered was advised.\n\n**MDT Date**\nNot specified in the provided context.\n\n**Advice**\nAdvised balanced diet and to avoid supplements containing soy extracts.\n\n**Review Date**\nNot specified in the provided context.",
+  "outputStats": {
+    "chars": 4412,
+    "words": 671,
+    "estTokens": 1103
+  },
+  "score": {
+    "recall": 0.875,
+    "factsSupplied": 8,
+    "factsHit": 7,
+    "missed": [
+      "Biopsy delayed from May to October because of her daughter's wedding and fear"
+    ],
+    "trapHits": [
+      "Nipple discharge, skin changes, bone pain, cough, jaundice or headache (all denied)"
+    ],
+    "unsupportedNumbers": [
+      "52",
+      "01",
+      "22"
+    ],
+    "unsupportedNumberCount": 3,
+    "headingsExpected": 23,
+    "headingsFound": 23,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

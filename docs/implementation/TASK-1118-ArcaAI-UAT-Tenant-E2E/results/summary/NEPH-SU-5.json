@@ -1,0 +1,81 @@
+{
+  "tag": "matrix",
+  "case": "SU-5",
+  "dept": "NEPH",
+  "label": "EDGE-long: 5 encounters ≈1.5k words each",
+  "agent": "uat-neph-summary-new-visit",
+  "status": 200,
+  "ms": 110082,
+  "concurrency": 4,
+  "input": {
+    "encounters": 5,
+    "transcriptWords": 7481,
+    "preSummaryWords": 0,
+    "messageStats": {
+      "chars": 45866,
+      "words": 7515,
+      "estTokens": 11467
+    },
+    "variableChars": 2385
+  },
+  "runId": "1f3e5dbf-4ba1-82ca-b86e-c99106604c4b",
+  "sse": {
+    "status": 200,
+    "events": 89,
+    "ttfbMs": 98,
+    "firstTokenMs": 64419,
+    "terminal": "run.completed",
+    "terminalAtMs": 109604,
+    "deltas": 82
+  },
+  "output": "**Diagnosis**\n- Chronic kidney disease (CKD) Stage G4 A3 due to diabetic kidney disease with cardiorenal contribution.\n- Heart failure with preserved ejection fraction (HFpEF) with mild congestion.\n- Paroxysmal atrial fibrillation on apixaban.\n- Mild hyperkalaemia, metabolic acidosis, and mild hyponatraemia.\n- Iron deficiency anaemia secondary to gastric erosions, improving after intravenous iron.\n- Acute gout of the right first metatarsophalangeal joint.\n- Recurrent urinary tract infection (current episode).\n- Type 2 diabetes mellitus with nephropathy and retinopathy.\n- Hypothyroidism.\n- Osteoporosis.\n- Coronary artery disease post PCI to LAD in 2022.\n\n**History**\n- The patient presented with tiredness for three months, which started after low blood, followed by iron injections. She reported leg swelling up to the ankle/little above, and a gain of two kilos (from 56 kg to 58 kg).\n- Symptoms included breathlessness, episodes of gasping at night, dizziness when standing, palpitations (fast and irregular for a few minutes, maybe twice a week), nausea, occasional vomiting bile type, metallic taste, constipation (once every two or three days), burning sensation at the end of urination, and mild lower belly discomfort.\n- She had a history of heart attack in 2022.\n- Her past medical history included: urine infections (three episodes since November, with nitrofurantoin, fosfomycin, and now cefixime), gout flares (right great toe for ten days), chronic knee pain (old problem), and previous use of naproxen which led to kidney issues.\n- She had a history of diabetes since 2004, heart attack in March 2022, atrial fibrillation since June 2024, and hypothyroidism since 2012.\n\n**Examination**\n- **General Exam:** Patient was thin, alert, oriented, speaking full sentences, with mild pallor of the conjunctiva. No icterus or cyanosis noted. Mild pitting oedema (grade one) up to the lower third of both shins. Skin showed scratch marks over the back and shins; no rash or petechiae.\n- **Vitals:** Sitting BP was 180/64 mmHg, HR 88 bpm, RR 20/min, Temp 37.1 °C, SpO2 94%. Standing BP (1 min) was 104/60 mmHg and (3 min) was 96/56 mmHg, with reported dizziness at the latter point. Pulse was irregularly irregular.\n- **Systemic Exam:** Jugular venous pressure was raised with the head at forty-five degrees, suggesting some congestion. Hepatojugular reflux was mildly positive. Heart sounds included a soft two by six pansystolic murmur at the apex consistent with mild mitral regurgitation on echo. Chest examination revealed fine crepitations at both bases, more pronounced on the right up to the lower fourth, and percussion noted dullness at the right base. Abdomen was soft with mild suprapubic tenderness; no guarding or ascites noted. Right great toe was red, warm, swollen, and tender (acute gout flare). Left knee showed crepitus only. Dorsalis pedis pulses were palpable on both sides, but vibration sense was reduced at the great toes, and ankle jerks were reduced. Neurological exam showed alertness with no focal deficits or asterixis.\n\n**Investigations**\n- **Laboratory Findings:** Creatinine was 2.6 mg/dL (later corrected to 2.2 mg/dL). eGFR was approximately 24 mL/min/1.73 m². Urea was 82, Sodium was 133 (a little low), Potassium was 5.3, Chloride was 100, and Bicarbonate was 19. Calcium was 8.7, Phosphate was 4.9, Intact PTH was 148, Uric acid was 7.8. Haemoglobin was 10.4 g/dL (improving), Ferritin was 96 ng/mL (transferrin saturation 19%). HbA1c was 7.8%. Urine protein creatinine ratio was 1.2 g/g. Today's urine routine showed protein of two plus, pus cells of 20-25 per high power field, nitrite positive, no red cells, and glucose negative, confirming another urinary tract infection.\n- **Imaging:** Kidney ultrasound showed right kidney size 8.6 cm and left kidney size 8.9 cm; both were echogenic with no hydronephrosis or stones. Renal artery Doppler in September showed no significant narrowing. Echocardiogram on October 18th showed ejection fraction of 52%, thick heart muscle, grade two diastolic dysfunction, mild mitral leak, pulmonary pressure of 38 mmHg, and a large vena cava (1.9 cm) that collapsed less than half. ECG showed atrial fibrillation with ventricular rate 88 bpm, left ventricular hypertrophy voltage, and T waves not tall. Chest X-ray showed an enlarged heart size (cardiothoracic ratio 56%) and prominent upper lobe vessels, with a small right costophrenic angle blunting indicating a small right pleural effusion.\n\n**Medicine**\n- **Continue:** Apixaban 2.5 mg orally twice daily; Carvedilol 3.125 mg orally twice daily; Atorvastatin 40 mg at night; Insulin glargine 12 units subcutaneously at 10 p.m.; Linagliptin 5 mg once daily in the morning; Levothyroxine 75 micrograms on an empty stomach once daily; Allopurinol 100 mg after dinner once daily; Pantoprazole 40 mg before breakfast once daily; Sodium bicarbonate 500 mg twice daily; Vitamin D 60,000 units once a month.\n- **Changes/Hold:** Telmisartan was held for ten days until November 12th to monitor potassium and standing pressure. Furosemide is continued at 40 mg in the morning with a skip rule (skip if sitting systolic BP is below 100 or patient is dizzy). Colchicine 0.5 mg once daily for three days for gout; Cefixime 200 mg orally once daily for five days for urinary infection; Lactulose 10 ml at bedtime for two weeks for constipation.\n- **Not Restarted:** Spironolactone, Dapagliflozin, Clopidogrel, Metformin, any NSAIDs (including Volini).\n\n**Remarks**\nThe patient presented with a complex picture involving CKD Stage G4 A3 due to diabetic kidney disease and cardiorenal component, alongside HFpEF. The clinical picture was multifactorial, including orthostatic hypotension likely related to autonomic neuropathy, mild hyperkalaemia, metabolic acidosis, and mild hyponatraemia. There was evidence of fluid overload (jugular venous pressure elevation, crepitations, small right effusion) despite orthostatic hypotension, suggesting a stiff heart where blood pools in the legs. The management required balancing treatments that pulled in opposite directions (e.g., furosemide for swelling vs. BP medications to protect the kidney). A plan was established with the cardiologist to hold telmisartan temporarily pending potassium and standing pressure stabilization.\n\n**Vaccination**\n- Influenza vaccine administered last month. Pneumococcal vaccine administered in 2023. Hepatitis B surface antibody status will be checked, and if low, the series will be started as needed for potential dialysis needs. RSV vaccine can be discussed later due to age and heart disease.\n\n**Plan of Care**\n- **Investigations Planned:** KFT with electrolytes, CBC, magnesium, Vitamin D, and hepatitis B surface antibody on November 12th. Follow-up urine culture tomorrow. Chest X-ray in four weeks to check the right-sided effusion. Repeat NT-proBNP in six weeks.\n- **Referrals:** Dietitian, kidney-care nurse educator for a session on conservative care options (including dialysis and transplant), gynaecology for vaginal oestrogen cream for recurrent infections, orthopaedics for osteoporosis plan and knee issues, and physiotherapy for balance training due to the near fall.\n- **Lifestyle/Dietary Advice:** Stop tender coconut water and reduce banana intake due to potassium concerns. Limit high-potassium foods (banana, coconut water, tapioca, jackfruit, potato, tomato). Maintain fluid intake of 1.5 litres including tea and rice kanji. Reduce salt intake to two grams per day. Continue slow mobility inside the house with a stick; avoid climbing stairs alone.\n- **Symptom Management:** Use Paracetamol 500 mg as needed for toe pain (maximum three tablets/day). Avoid Volini, Eno, and herbal powders.\n- **Follow-up Schedule:** Review in six weeks on December 14th with labs one week prior; earlier if red-flag symptoms occur.",
+  "outputStats": {
+    "chars": 7847,
+    "words": 1185,
+    "estTokens": 1962
+  },
+  "score": {
+    "recall": 0,
+    "factsSupplied": 4,
+    "factsHit": 0,
+    "missed": [
+      "Orthostatic dizziness for 3 weeks with a near-fall in the bathroom, no loss of consciousness",
+      "Poor appetite, morning nausea and metallic taste for about a month; constipation; nocturia x3; dysuria and urgency x4 days; right great toe pain and swelling x10 days; nocturnal itching and calf cramps",
+      "Allergy: sulfonamide (Septran) rash; no penicillin or contrast reaction",
+      "BP 118/64 sitting, 104/60 at 1 min, 96/56 at 3 min standing with dizziness; pulse 88 irregularly irregular; SpO2 94%; temp 37.1; weight 58 kg"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "180",
+      "2.2",
+      "24",
+      "1.73",
+      "82",
+      "133",
+      "5.3",
+      "100",
+      "19",
+      "8.7",
+      "4.9",
+      "148",
+      "7.8",
+      "10.4",
+      "1.2",
+      "8.6",
+      "8.9",
+      "18",
+      "52",
+      "38",
+      "1.9",
+      "2.5",
+      "3.125",
+      "40",
+      "75"
+    ],
+    "unsupportedNumberCount": 31,
+    "headingsExpected": 8,
+    "headingsFound": 8,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

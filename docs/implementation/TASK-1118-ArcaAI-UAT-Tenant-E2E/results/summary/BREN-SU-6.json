@@ -1,0 +1,55 @@
+{
+  "tag": "edge-all",
+  "case": "SU-6",
+  "dept": "BREN",
+  "label": "EDGE-minimal: 1 short encounter",
+  "agent": "uat-bren-summary-new-visit",
+  "status": 200,
+  "ms": 32409,
+  "concurrency": 4,
+  "input": {
+    "encounters": 1,
+    "transcriptWords": 117,
+    "preSummaryWords": 0,
+    "messageStats": {
+      "chars": 795,
+      "words": 123,
+      "estTokens": 199
+    },
+    "variableChars": 488
+  },
+  "runId": "839a9683-d58f-88d9-a122-0eb15dd2519f",
+  "sse": {
+    "status": 200,
+    "events": 70,
+    "ttfbMs": 347,
+    "firstTokenMs": 1520,
+    "terminal": "run.completed",
+    "terminalAtMs": 30878,
+    "deltas": 66
+  },
+  "output": "**Clinical Documentation Note**\n\n**Patient Demographics**\n*   **Name:** Not provided\n*   **Hospital/Visit Number:** Not provided\n*   **Age:** 34\n*   **Sex:** Male\n*   **Date of Admission (DOA):** Not provided\n*   **Date of Surgery (DOS):** Not applicable\n\n**Risk Factors & Exposures**\n*   **BMI:** 22.9\n*   **Prior chest/neck radiation:** Not mentioned\n*   **Tobacco/alcohol use:** Neither\n*   **Diet:** Not mentioned\n*   **Physical activity:** Not mentioned\n*   **Endocrine disruptors:** Not mentioned\n\n**Personal & Reproductive History**\n*   **Menstrual history:** Not discussed\n*   **Obstetric history:** Not discussed\n*   **Lactation history:** Not discussed\n*   **Endocrine symptoms:** Not discussed\n\n**Family History**\n*   **Breast/thyroid/endocrine malignancies or benign disease:** Not discussed\n*   **Known genetic syndromes:** Not discussed\n\n**Presenting Complaints**\n*   Fever since yesterday.\n*   Sore throat, painful to swallow.\n*   Little dry cough.\n*   No breathlessness.\n*   No vomiting.\n\n**History of Present Illness**\nThe patient presented with fever and sore throat starting the previous day, noting difficulty swallowing. He reported a little dry cough but denied any breathlessness or vomiting. The temperature was recorded at 38.1 °C.\n\n**Past Medical & Surgical History**\n*   No prior medical history provided in the transcript.\n\n**Treatment History**\n*   Patient took one paracetamol last night for fever/sore throat.\n\n**Medications & Allergies**\n*   **Current medications:** None mentioned besides the recent paracetamol use.\n*   **Allergies:** No drug allergies reported.\n\n**Physical Examination**\n*   **General Exam:**\n    *   **Vitals:** BP 118/76 mmHg, HR 94 bpm, RR 18/min, Temp 38.1 °C, SpO2 98 %.\n    *   **Systemic Findings:** Sore throat pain rated 3/10.\n*   **Local Exam:**\n    *   **Throat:** Tonsils were mildly red with no pus noted.\n    *   **Chest:** Clear.\n\n**Investigations**\n*   No investigations documented in the transcript.\n\n**Diagnosis**\n*   Viral throat infection (Provisional).\n\n**Plan of Care**\nThe doctor recommended:\n1.  Paracetamol 650 milligrams orally three times a day for three days.\n2.  Warm saline gargles.\n3.  Plenty of fluids.\n4.  Rest.\n5.  Follow-up if fever persists beyond three days.\n\nNo antibiotic was deemed necessary at this time.\n\n**Patient Education & Consent**\nThe plan included instructions regarding medication, hydration, rest, and follow-up criteria for returning to the clinic.",
+  "outputStats": {
+    "chars": 2452,
+    "words": 333,
+    "estTokens": 613
+  },
+  "score": {
+    "recall": 1,
+    "factsSupplied": 4,
+    "factsHit": 4,
+    "missed": [],
+    "trapHits": [
+      "Breathlessness or vomiting (denied)"
+    ],
+    "unsupportedNumbers": [
+      "34",
+      "650"
+    ],
+    "unsupportedNumberCount": 2,
+    "headingsExpected": 14,
+    "headingsFound": 14,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

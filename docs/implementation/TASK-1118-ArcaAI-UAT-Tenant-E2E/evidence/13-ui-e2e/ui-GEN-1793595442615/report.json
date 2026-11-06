@@ -1,0 +1,64 @@
+{
+  "runTag": "ui-GEN-1793595442615",
+  "dept": "GEN",
+  "ui": "http://localhost:5173",
+  "stubs": [
+    "EMR",
+    "audio helper (mmr_agent)"
+  ],
+  "maxSeconds": 30,
+  "encounters": [
+    {
+      "label": "S1-E1",
+      "regNo": "UI95442819",
+      "eventId": "ui-GEN-1793595442615-S1-E1",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": true,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": false,
+        "preSummaryButtonWhileRunning": "Generate pre-summary",
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": false,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 4116
+      },
+      "audioSeconds": 30,
+      "transcript": {
+        "chars": 814,
+        "words": 159,
+        "estTokens": 204,
+        "fidelity": null
+      },
+      "note": {
+        "chars": 3262,
+        "words": 486,
+        "estTokens": 816
+      },
+      "noteAfterStopS": 50.4,
+      "firstTranscriptS": 9,
+      "recapFrames": [],
+      "launchState": "new_visit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 0.6,
+        "preSummaryClicked": 3.1,
+        "recording": 4.2,
+        "presummary:running": 12.6,
+        "firstTranscript": 13.2,
+        "presummary:ready": 32.8,
+        "audioDone": 34.2,
+        "stopClicked": 34.3,
+        "noteFinal": 84.7,
+        "reviewPhase": 84.9
+      },
+      "pageErrors": [],
+      "failedRequests": [
+        "400 /api/v1/patient/storePatientData"
+      ]
+    }
+  ]
+}

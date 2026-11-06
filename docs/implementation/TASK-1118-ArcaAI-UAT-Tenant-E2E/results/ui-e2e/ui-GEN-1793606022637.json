@@ -1,0 +1,75 @@
+{
+  "runTag": "ui-GEN-1793606022637",
+  "dept": "GEN",
+  "ui": "http://localhost:5173",
+  "stubs": [
+    "EMR",
+    "audio helper (mmr_agent)"
+  ],
+  "maxSeconds": 25,
+  "encounters": [
+    {
+      "label": "S1-E1",
+      "regNo": "UIGEN6022839",
+      "eventId": "ui-GEN-1793606022637-S1-E1",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": true,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": false,
+        "jobRequestsBeforeClick": 0,
+        "notGeneratedMessage": true,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "preSummaryJobStatus": 201,
+        "preSummaryButtonWhileRunning": "Generating pre-summary…",
+        "preSummaryStillPreparing": false,
+        "preSummaryAfterClickS": 26.2,
+        "preSummaryContentOnScreen": true,
+        "upToDateMessage": true,
+        "recapLabelsAtLaunch": [],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 4019
+      },
+      "preSummaryPanel": {
+        "chars": 35,
+        "words": 7,
+        "estTokens": 9
+      },
+      "audioSeconds": 25,
+      "transcript": {
+        "chars": 694,
+        "words": 135,
+        "estTokens": 174,
+        "fidelity": null
+      },
+      "note": {
+        "chars": 3095,
+        "words": 484,
+        "estTokens": 774
+      },
+      "noteAfterStopS": 74.7,
+      "firstTranscriptS": 7.8,
+      "recapFrames": [],
+      "launchState": "new_visit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 2.2,
+        "preSummaryClicked": 8.3,
+        "preSummaryOnScreen": 34.5,
+        "recording": 35.7,
+        "firstTranscript": 43.5,
+        "audioDone": 60.7,
+        "stopClicked": 60.8,
+        "noteFinal": 135.5,
+        "reviewPhase": 135.9
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "slug": "uat_orth_revisit",
+  "name": "Orthopedics – Follow-up note",
+  "description": "Running-note shape for a Orthopedics follow-up visit: the headings of the ALaaSDocs reference prompt, verbatim and in order. source: ALaaSDocs orthopedics_review.md",
+  "shape": {
+    "schemaVersion": "1.0",
+    "title": "Orthopedics Consultation Note — Follow-up Visit",
+    "globalInstruction": "Write the clinical note in English only, in the third person and past tense, using the section headings exactly as declared. Record only what the doctor or patient stated in the consultation; add no recommendations, interpretations, diagnoses, plans or findings of your own. Never invent identifiers (names, hospital or visit numbers, dates), signatures or signatories; record them only where stated. State medication names and doses precisely. Document a negative history only when it was explicitly stated. Leave a section empty (null) when nothing relevant was stated, and write no placeholder text. Do not carry over information from any other patient. Follow SAIL documentation guidelines: logical organisation, clinical relevance and clarity, omitting irrelevant detail. Use any contextual inputs for continuity only; do not repeat them verbatim.",
+    "sections": [
+      {
+        "key": "patient_details",
+        "title": "Patient Details",
+        "form": "BULLETS",
+        "instruction": "- Name, Hospital Number, Visit Number, Date of Review, Diagnosis, diagnostic code(s) if stated by the clinician, Operated Side, Surgery Type & Date (if applicable)."
+      },
+      {
+        "key": "current_complaints",
+        "title": "Current Complaints",
+        "form": "BULLETS",
+        "instruction": "- List new or ongoing symptoms since last visit."
+      },
+      {
+        "key": "clinical_findings",
+        "title": "Clinical Findings",
+        "form": "BULLETS",
+        "instruction": "- ROM: Measured values and changes.\n- Gait/Weight-bearing: Status and assistive devices.\n- Tenderness: Locations and severity.\n- Wound Status: Healing, signs of infection.\n- Implant Status: Integrity, concerns.\n- Neurovascular Status: Pulses, motor/sensory exam."
+      },
+      {
+        "key": "investigations_reviewed",
+        "title": "Investigations Reviewed",
+        "form": "BULLETS",
+        "instruction": "- Summarize recent imaging and lab results with dates."
+      },
+      {
+        "key": "current_plan",
+        "title": "Current Plan",
+        "form": "BULLETS",
+        "instruction": "- Detail ongoing treatment, rehabilitation, or further procedures."
+      },
+      {
+        "key": "next_review_date",
+        "title": "Next Review Date",
+        "form": "BULLETS",
+        "instruction": "- Specify next appointment interval (☐1 Week ☐2 Weeks ☐6 Weeks ☐3 Months ☐6 Months ☐1 Year ☐Other)."
+      }
+    ]
+  }
+}

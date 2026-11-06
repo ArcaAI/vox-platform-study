@@ -1,0 +1,61 @@
+{
+  "tag": "par8-ps3",
+  "case": "PS-3",
+  "dept": "NEUR",
+  "label": "8 notes ≤12 months, mixed departments",
+  "agent": "uat-neur-pre-summary",
+  "status": 200,
+  "ms": 63171,
+  "concurrency": 8,
+  "input": {
+    "notes": 8,
+    "notesWords": 1445,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 11204
+  },
+  "runId": "a589009f-ac41-8151-acb0-bc517ffea965",
+  "sse": {
+    "status": 200,
+    "events": 40,
+    "ttfbMs": 224,
+    "firstTokenMs": 7613,
+    "terminal": "run.completed",
+    "terminalAtMs": 62310,
+    "deltas": 36
+  },
+  "output": "Allergies & Contraindications:\n- No known allergies documented (context_formatted_previous_visits)\n\nConfirmed & Provisional Diagnoses:\n- Right posterior canal BPPV (most recent diagnosis, recorded 2026-11-01)\n- Hypertension (recorded 2026-10-13)\n- Type 2 diabetes (recorded 2026-10-13)\n\nFamily History:\n- Ex-smoker (bidi 10 per day for 25 years, quit in 2012) (context_formatted_previous_visits)\n\nInvestigations (Latest Dept Note):\n- MRI Brain with DWI showed no acute infarct or restricted diffusion but chronic periventricular small vessel ischaemic changes [A] (recorded 2026-11-01)\n- Carotid Doppler showed Right ICA 60-69% stenosis (PSV 210 cm/s); left ICA <30% (recorded 2026-11-01)\n- ECG showed Sinus rhythm, no atrial fibrillation (recorded 2026-11-01)\n- HbA1c was 7.2 % (ref 4.0-5.6) [H] (recorded 2026-11-01)\n- LDL Cholesterol was 118 mg/dL (ref <70) [H] (recorded 2026-11-01)\n- Triglycerides were 150 mg/dL (ref <150) [N] (recorded 2026-11-01)\n- HDL Cholesterol was 42 mg/dL (ref >40) [N] (recorded 2026-11-01)\n- Hemoglobin was 13.8 g/dL (ref 13.0-17.0) (recorded 2026-11-01)\n- Platelet Count was 2.3 lakh/uL (ref 1.5-4.0) (recorded 2026-11-01)\n- Serum Creatinine was 1.0 mg/dL (ref 0.7-1.3) (recorded 2026-11-01)\n- INR was 1.0 (ref 0.8-1.2) (recorded 2026-11-01)\n\nDiagnostics & Trends:\n- Blood pressure readings have been suboptimal, with home BP readings in the last two weeks being 140-150/88-94 (context_formatted_previous_visits).\n- HbA1c has been elevated at 7.2 % (ref 4.0-5.6) [H] (recorded 2026-11-01).\n- LDL Cholesterol is high at 118 mg/dL (ref <70) [H] (recorded 2026-11-01).\n- Platelet Count is low at 2.3 lakh/uL (ref 1.5-4.0) (recorded 2026-11-01).\n\nPlan of Care (Latest Dept Note):\n- Epley manoeuvre performed today twice with relief (recorded 2026-11-02T09:25:00+05:30).\n- Post-manoeuvre advice includes avoiding lying flat for 24 hours, sleeping with head raised on two pillows, and avoiding sudden neck extension.\n- Brandt-Daroff exercises should be performed thrice daily if giddiness recurs.\n- BP needs to be optimized by the physician to a target below 130/80.\n- Review in 3 months or earlier if symptoms recur or if there is any weakness, speech trouble, double vision, or severe headache.\n\nMedications Prescribed (Latest Dept Note):\n- Tab Amlodipine 10 mg OD (context_formatted_previous_visits)\n- Tab Metformin 500 mg BD (context_formatted_previous_visits)\n- Atorvastatin 20 mg HS (recorded 2026-08-25)\n- Aspirin not started (primary prevention, no clear benefit) (recorded 2026-08-25)",
+  "outputStats": {
+    "chars": 2520,
+    "words": 362,
+    "estTokens": 630
+  },
+  "score": {
+    "recall": 0.083,
+    "factsSupplied": 12,
+    "factsHit": 1,
+    "missed": [
+      "Right posterior canal BPPV; diagnosis corrected on 2025-11-18 from vestibular migraine; Epley manoeuvre done (again 2026-07-07)",
+      "Flunarizine stopped on 2025-11-18 for daytime drowsiness, low mood and weight gain",
+      "Betahistine stopped in March 2026",
+      "BPPV in remission with no giddiness for 14 weeks as of 2026-10-13",
+      "Hypertension since 2014 with suboptimal control; amlodipine 10 mg OD and telmisartan 40 mg OD (added 2026-08-25)",
+      "Type 2 diabetes since 2018 on metformin 500 mg BD, HbA1c 7.4% in Aug 2026",
+      "Atorvastatin 20 mg HS started 2026-08-25 (LDL 126); aspirin not on board before the phone advice of 2026-10-30",
+      "Holter and echo Jan 2026: benign atrial ectopics, no AF, LVEF 62%, mild LVH",
+      "MRI brain March 2024: mild periventricular small vessel ischaemic changes, no infarct",
+      "Grade 1 hypertensive retinopathy and early cataract, no diabetic retinopathy (May 2026)",
+      "2026-10-30 phone report of transient left hand weakness and slurred speech for 20 minutes; aspirin 75 mg advised and urgent review"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

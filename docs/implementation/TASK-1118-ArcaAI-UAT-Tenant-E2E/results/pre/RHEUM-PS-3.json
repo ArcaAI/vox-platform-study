@@ -1,0 +1,60 @@
+{
+  "tag": "matrix",
+  "case": "PS-3",
+  "dept": "RHEUM",
+  "label": "8 notes ≤12 months, mixed departments",
+  "agent": "uat-rheum-pre-summary",
+  "status": 200,
+  "ms": 48953,
+  "concurrency": 4,
+  "input": {
+    "notes": 8,
+    "notesWords": 1455,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 10804
+  },
+  "runId": "16a3912e-143b-863f-a19a-0c92f677d846",
+  "sse": {
+    "status": 200,
+    "events": 41,
+    "ttfbMs": 103,
+    "firstTokenMs": 4981,
+    "terminal": "run.completed",
+    "terminalAtMs": 48578,
+    "deltas": 37
+  },
+  "output": "Allergies & Contraindications:\n- No known allergies documented (context_formatted_previous_visits)\n\nConfirmed & Provisional Diagnoses:\n- Psoriatic arthritis (most recent diagnosis, recorded 2026-10-30)\n- Acute anterior uveitis, left eye, probably associated with spondyloarthropathy (psoriatic arthritis) (recorded 2026-06-30)\n\nFamily History:\n- No family history documented (context_formatted_previous_visits)\n\nInvestigations (Latest Dept Note):\n- ESR: 46 mm/hr [H] on 2026-10-30 (recorded 2026-10-30)\n- CRP: 22 mg/L [H] on 2026-10-30 (recorded 2026-10-30)\n- Hemoglobin: 11.4 g/dL [L] on 2026-10-30 (recorded 2026-10-30)\n- WBC Count: 7600 /uL [N] on 2026-10-30 (recorded 2026-10-30)\n- Platelet Count: 4.3 lakh/uL [H] on 2026-10-30 (recorded 2026-10-30)\n- SGPT (ALT): 34 U/L [N] on 2026-10-30 (recorded 2026-10-30)\n- SGOT (AST): 30 U/L [N] on 2026-10-30 (recorded 2026-10-30)\n- Serum Creatinine: 0.7 mg/dL [N] on 2026-10-30 (recorded 2026-10-30)\n- Uric Acid: 4.6 mg/dL [N] on 2026-10-30 (recorded 2026-10-30)\n- HLA-B27: Positive (ref Negative) on 2026-10-12 (recorded 2026-10-12)\n- X-ray Pelvis AP (SI joints): Bilateral sacroiliitis, grade 2 right, grade 3 left on 2026-10-16 (recorded 2026-10-16)\n\nDiagnostics & Trends:\n- ESR increased from 40 on 10-Apr-2026 to 46 mm/hr on 30-Oct-2026 (recorded 2026-10-30).\n- CRP increased from 16 mg/L on 10-Apr-2026 to 22 mg/L on 30-Oct-2026 (recorded 2026-10-30).\n- ALT was raised to 64 U/L on 12-Aug-2026 and 34 U/L on 30-Oct-2026 (recorded 2026-10-30).\n- Hemoglobin decreased from 11.8 g/dL on 10-Apr-2026 to 11.4 g/dL on 30-Oct-2026 (recorded 2026-10-30).\n\nPlan of Care (Latest Dept Note):\n- Continue MTX 15 mg weekly with folic acid (context_formatted_previous_visits)\n- Consider increase to 20 mg or subcutaneous MTX at next visit if ALT allows (context_formatted_previous_visits)\n- Continue Etoricoxib 60 mg only when required, maximum 2 weeks at a time, take after food (context_formatted_previous_visits)\n- Topical treatment to continue under dermatology (context_formatted_previous_visits)\n- Biologic options discussed (cost, injections, TB screening, infection risk). Patient to think; will inform if she opts for it (context_formatted_previous_visits)\n- Physiotherapy: hand exercises and ankle strengthening; maintain weight (context_formatted_previous_visits)\n\nMedications Prescribed (Latest Dept Note):\n- Tab Methotrexate 15 mg once weekly on Saturdays (context_formatted_previous_visits)\n- Tab Folic acid 5 mg once weekly on Mondays (context_formatted_previous_visits)\n- Tab Hydroxychloroquine 200 mg BD (context_formatted_previous_visits)\n- Tab Etoricoxib 60 mg OD prn (context_formatted_previous_visits)",
+  "outputStats": {
+    "chars": 2659,
+    "words": 354,
+    "estTokens": 665
+  },
+  "score": {
+    "recall": 0.167,
+    "factsSupplied": 12,
+    "factsHit": 2,
+    "missed": [
+      "Diagnosis revised in Feb 2026 from seronegative RA to psoriatic arthritis (CASPAR met)",
+      "Plaque psoriasis with nail pitting confirmed by dermatology 2026-01-13; earlier seborrhoeic dermatitis label withdrawn",
+      "Sulfasalazine stopped on 2026-02-24 for generalised drug rash; recorded as intolerance",
+      "Hydroxychloroquine stopped in April 2026 (no benefit in PsA)",
+      "ALT rose to 64 in August 2026; MTX not increased to 20 mg; ALT normal (34) by October",
+      "Acute anterior uveitis left eye in June 2026, resolved after steroid drops in about 4 weeks",
+      "Dactylitis of right 2nd toe since Nov 2025, resolved by Jan 2026",
+      "Etoricoxib 60 mg OD as needed; calcipotriol-betamethasone ointment and scalp lotion for psoriasis",
+      "New inflammatory-type low back pain for about 3 months and left heel pain in Oct 2026; HLA-B27 and X-ray pelvis ordered",
+      "RF and anti-CCP negative; HBsAg and anti-HCV negative"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "run": {
+    "runId": "01a198c3-5729-7f42-b8c1-4f4748f3399f",
+    "agentSlug": "uat-orth-summary-new-visit",
+    "agentVersionId": "01a1988e-360f-77d7-a649-6bb4cc4f8e47",
+    "versionNumber": 1,
+    "status": "FAILED",
+    "createdAt": "2026-11-01T20:18:21.097Z",
+    "endedAt": "2026-11-01T20:18:24.544Z",
+    "durationMs": 3447,
+    "error": {
+      "code": "INPUT_INVALID",
+      "message": "The run input does not match its schema."
+    },
+    "links": {
+      "self": "/api/v1/agents/uat-orth-summary-new-visit/runs/01a198c3-5729-7f42-b8c1-4f4748f3399f",
+      "events": "/api/v1/agents/uat-orth-summary-new-visit/runs/01a198c3-5729-7f42-b8c1-4f4748f3399f/events",
+      "result": "/api/v1/agents/uat-orth-summary-new-visit/runs/01a198c3-5729-7f42-b8c1-4f4748f3399f/result",
+      "cancel": "/api/v1/agents/uat-orth-summary-new-visit/runs/01a198c3-5729-7f42-b8c1-4f4748f3399f/cancel"
+    }
+  },
+  "text": ""
+}

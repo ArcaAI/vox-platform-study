@@ -1,0 +1,57 @@
+{
+  "tag": "matrix",
+  "case": "SU-3",
+  "dept": "ORTH",
+  "label": "new visit, 3 encounters (full)",
+  "agent": "uat-orth-summary-new-visit",
+  "status": 200,
+  "ms": 77961,
+  "concurrency": 4,
+  "input": {
+    "encounters": 3,
+    "transcriptWords": 1903,
+    "preSummaryWords": 409,
+    "messageStats": {
+      "chars": 11183,
+      "words": 1923,
+      "estTokens": 2796
+    },
+    "variableChars": 3811
+  },
+  "runId": "f8574dd9-8abe-8b1b-b31e-4aa1cded612f",
+  "sse": {
+    "status": 200,
+    "events": 83,
+    "ttfbMs": 96,
+    "firstTokenMs": 31524,
+    "terminal": "run.completed",
+    "terminalAtMs": 77580,
+    "deltas": 78
+  },
+  "output": "**Clinical Note**\n\n**1. Patient Details**\n*   **Name:** Suresh\n*   **Age:** 58\n*   **Sex:** Male\n*   **Hospital Number:** Not documented\n*   **Date of Injury:** Right knee pain started around the beginning of July (approximately four months prior to this visit).\n\n**2. Chief Complaints**\n*   Right knee pain on the inner side, occurring when walking and more when climbing stairs for about four months.\n*   Stiffness in the morning lasting up to fifteen minutes.\n*   Grinding sound when bending, especially when getting up from the floor.\n*   Difficulty walking long distances (about three hundred metres) due to knee pain.\n\n**3. History of Illness**\nThe patient reported that the right knee pain started around July and initially thought it was related to his back problem. He noted that the pain is localized to one side of the knee, unlike the leg pain associated with his lumbar canal stenosis. The pain is worse after sitting for some time when getting up. There has been occasional puffiness in the evening after walking a lot.\n\n**4. Past History**\n*   **Orthopedic:** Right knee pain for four months; history of mother having bad knees and both operated on them (details not specified). No prior surgery mentioned.\n*   **Musculoskeletal:** Degenerative disc disease L3-4 to L5-S1, L4-5 moderate central canal stenosis with bilateral lateral recess narrowing and ligamentum flavum hypertrophy, and degenerative lumbar canal stenosis L4-5 with neurogenic claudication. Left plantar fasciitis (recorded 2026-02-20).\n*   **Metabolic:** Type 2 diabetes mellitus since 2023; Hypertension since 2025.\n\n**5. Personal History**\n*   **Lifestyle:** Patient was counseled on weight reduction and daily walking within pain limits. He is advised to avoid squatting and sitting cross-legged on the floor, using a western-type commode or raised seat instead.\n*   **Tobacco/Alcohol Use:** Not documented in provided context.\n\n**6. Examination**\n*   **Inspection:** Slight bow-leg and varus deformity noted on the right side during standing. Mild fullness over the right knee; no redness or scar observed. Left knee appeared normal.\n*   **Palpation:** Medial joint line tenderness noted on the right knee. Lateral joint line was not tender, and the patella was not tender. Crepitus felt over the joint upon movement.\n*   **Range of Motion (ROM):** Right knee full extension achieved zero degrees; flexion up to 120 degrees with pain at the end range. Left knee flexion up to 135 degrees, painless. Passive ROM on the right was similar to active ROM, painful only at the end range.\n*   **Special Tests:** Lachman test negative (anterior drawer negative). Varus and valgus stress tests stable with no laxity. McMurray test negative for a click, though some medial side pain was noted. Straight leg raise negative for extensor lag.\n\n**7. Provisional Diagnosis**\n*   Primary osteoarthritis of the right knee, inner compartment, Kellgren-Lawrence grade three (ICD-10 M17.11).\n\n**8. Investigations Ordered**\n*   Standing X-rays of both knees performed today (AP and lateral views).\n*   Serum calcium, phosphorus, and alkaline phosphatase ordered.\n*   C-reactive protein repeat ordered.\n\n**9. Treatment Plan**\nThe following plan was dictated:\n1.  Paracetamol 650 mg three times a day after food for two weeks, then only when required.\n2.  Diclofenac one percent gel applied to the right knee three times a day for four weeks; wash hands after use.\n3.  Cholecalciferol sixty thousand IU once a week with milk for eight weeks due to low Vitamin D (14 ng/mL).\n4.  Calcium citrate five hundred milligrams once daily after lunch for three months.\n5.  Continue duloxetine thirty milligrams, metformin, telmisartan and atorvastatin as prescribed.\n6.  Physiotherapy: Quadriceps strengthening, static quadriceps and straight leg raises (ten repetitions, three sets, twice daily), and hamstring stretching. Avoid squatting and sitting cross-legged on the floor; use a western-type commode or raised seat. Use a walking stick in the left hand for outside walks. Walk on flat ground for twenty minutes.\n7.  Weight reduction target of sixty-eight kilograms over six months with dietitian advice.\n\n**10. Review Date**\nReview in six weeks with reports, earlier if there is swelling, fever, redness, or if the knee locks.",
+  "outputStats": {
+    "chars": 4287,
+    "words": 657,
+    "estTokens": 1072
+  },
+  "score": {
+    "recall": 0.818,
+    "factsSupplied": 11,
+    "factsHit": 9,
+    "missed": [
+      "Previous treatment: paracetamol (Dolo 650) and Volini spray with partial relief",
+      "Known type 2 diabetes (HbA1c 8.1), hypertension, on metformin, telmisartan 40 mg, atorvastatin 20 mg, duloxetine 30 mg"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "58",
+      "120",
+      "135"
+    ],
+    "unsupportedNumberCount": 3,
+    "headingsExpected": 10,
+    "headingsFound": 10,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

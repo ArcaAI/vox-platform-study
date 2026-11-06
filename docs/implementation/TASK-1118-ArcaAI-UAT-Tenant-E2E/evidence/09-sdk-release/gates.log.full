@@ -1,0 +1,519 @@
+
+> hope-monorepo@1.0.0 sdk:build /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2
+> turbo run build --filter=@arcaai/vox...
+
+
+   • turbo 2.11.10
+   • Packages in scope: @arcaai/config-eslint, @arcaai/config-rollup, @arcaai/config-ts, @arcaai/json-schema-subset, @arcaai/room, @arcaai/stt, @arcaai/types, @arcaai/vox, eslint-plugin-arcaai-internal
+   • Running build in 9 packages
+   • Remote caching disabled
+
+@arcaai/room:build: cache bypass, force executing 0adc1ed850525cd9
+@arcaai/json-schema-subset:build: cache bypass, force executing 5da35718fa44330f
+@arcaai/types:build: cache bypass, force executing d3f1c7688f9b4c82
+@arcaai/types:build: 
+@arcaai/types:build: > @arcaai/types@5.2.0 build /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/types
+@arcaai/types:build: > tsc --build
+@arcaai/types:build: 
+@arcaai/json-schema-subset:build: 
+@arcaai/json-schema-subset:build: > @arcaai/json-schema-subset@0.1.0 build /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/json-schema-subset
+@arcaai/json-schema-subset:build: > tsup
+@arcaai/json-schema-subset:build: 
+@arcaai/room:build: 
+@arcaai/room:build: > @arcaai/room@5.2.0 build /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/room
+@arcaai/room:build: > tsup
+@arcaai/room:build: 
+@arcaai/room:build: CLI Building entry: {"index":"src/index.ts"}
+@arcaai/room:build: CLI Using tsconfig: tsconfig.json
+@arcaai/room:build: CLI Building entry: {"react-server-stub":"src/react-server-stub.ts"}
+@arcaai/room:build: CLI Using tsconfig: tsconfig.json
+@arcaai/room:build: CLI tsup v8.5.1
+@arcaai/room:build: CLI Using tsup config: /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/room/tsup.config.ts
+@arcaai/room:build: CLI tsup v8.5.1
+@arcaai/room:build: CLI Using tsup config: /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/room/tsup.config.ts
+@arcaai/room:build: CLI Target: es2022
+@arcaai/json-schema-subset:build: CLI Building entry: src/index.ts
+@arcaai/json-schema-subset:build: CLI Using tsconfig: tsconfig.build.json
+@arcaai/json-schema-subset:build: CLI tsup v8.5.1
+@arcaai/json-schema-subset:build: CLI Using tsup config: /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/json-schema-subset/tsup.config.ts
+@arcaai/room:build: CLI Target: es2022
+@arcaai/room:build: ESM Build start
+@arcaai/json-schema-subset:build: CLI Target: node16
+@arcaai/json-schema-subset:build: CLI Cleaning output folder
+@arcaai/json-schema-subset:build: CJS Build start
+@arcaai/json-schema-subset:build: ESM Build start
+@arcaai/room:build: CLI Cleaning output folder
+@arcaai/room:build: ESM Build start
+@arcaai/room:build: CJS Build start
+@arcaai/room:build: ESM dist/react-server-stub.mjs 191.00 B
+@arcaai/room:build: ESM ⚡️ Build success in 9ms
+@arcaai/room:build: dist/index.mjs (1:0): Module level directives cause errors when bundled, "use client" in "dist/index.mjs" was ignored.
+@arcaai/json-schema-subset:build: ESM dist/index.mjs     8.51 KB
+@arcaai/json-schema-subset:build: ESM dist/index.mjs.map 23.17 KB
+@arcaai/json-schema-subset:build: ESM ⚡️ Build success in 51ms
+@arcaai/json-schema-subset:build: CJS dist/index.js     8.63 KB
+@arcaai/json-schema-subset:build: CJS dist/index.js.map 23.17 KB
+@arcaai/json-schema-subset:build: CJS ⚡️ Build success in 51ms
+@arcaai/room:build: dist/index.cjs (1:0): Module level directives cause errors when bundled, "use client" in "dist/index.cjs" was ignored.
+@arcaai/room:build: ESM dist/index.mjs     102.66 KB
+@arcaai/room:build: ESM dist/index.mjs.map 277.69 KB
+@arcaai/room:build: ESM ⚡️ Build success in 159ms
+@arcaai/room:build: CJS dist/index.cjs     105.52 KB
+@arcaai/room:build: CJS dist/index.cjs.map 277.80 KB
+@arcaai/room:build: CJS ⚡️ Build success in 159ms
+@arcaai/json-schema-subset:build: DTS Build start
+@arcaai/room:build: DTS Build start
+@arcaai/json-schema-subset:build: DTS ⚡️ Build success in 450ms
+@arcaai/json-schema-subset:build: DTS dist/index.d.ts  4.11 KB
+@arcaai/json-schema-subset:build: DTS dist/index.d.mts 4.11 KB
+@arcaai/room:build: DTS ⚡️ Build success in 713ms
+@arcaai/room:build: DTS dist/index.d.ts  85.69 KB
+@arcaai/room:build: DTS dist/index.d.cts 85.69 KB
+@arcaai/stt:build: cache bypass, force executing b14acb5c625f2f5e
+@arcaai/stt:build: 
+@arcaai/stt:build: > @arcaai/stt@5.2.0 build /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/stt
+@arcaai/stt:build: > tsup
+@arcaai/stt:build: 
+@arcaai/stt:build: CLI Building entry: {"react-server-stub":"src/react-server-stub.ts"}
+@arcaai/stt:build: CLI Using tsconfig: tsconfig.json
+@arcaai/stt:build: CLI tsup v8.5.1
+@arcaai/stt:build: CLI Using tsup config: /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/stt/tsup.config.ts
+@arcaai/stt:build: CLI Building entry: src/index.ts
+@arcaai/stt:build: CLI Using tsconfig: tsconfig.json
+@arcaai/stt:build: CLI tsup v8.5.1
+@arcaai/stt:build: CLI Using tsup config: /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/stt/tsup.config.ts
+@arcaai/stt:build: CLI Target: es2020
+@arcaai/stt:build: ESM Build start
+@arcaai/stt:build: CLI Target: es2020
+@arcaai/stt:build: CLI Cleaning output folder
+@arcaai/stt:build: CJS Build start
+@arcaai/stt:build: ESM Build start
+@arcaai/stt:build: ESM dist/react-server-stub.mjs 190.00 B
+@arcaai/stt:build: ESM ⚡️ Build success in 5ms
+@arcaai/stt:build: dist/index.js (1:0): Module level directives cause errors when bundled, "use client" in "dist/index.js" was ignored.
+@arcaai/stt:build: dist/index.mjs (1:0): Module level directives cause errors when bundled, "use client" in "dist/index.mjs" was ignored.
+@arcaai/stt:build: ESM dist/index.mjs     72.44 KB
+@arcaai/stt:build: ESM dist/index.mjs.map 211.77 KB
+@arcaai/stt:build: ESM ⚡️ Build success in 124ms
+@arcaai/stt:build: CJS dist/index.js     74.29 KB
+@arcaai/stt:build: CJS dist/index.js.map 211.98 KB
+@arcaai/stt:build: CJS ⚡️ Build success in 124ms
+@arcaai/stt:build: DTS Build start
+@arcaai/stt:build: DTS ⚡️ Build success in 448ms
+@arcaai/stt:build: DTS dist/index.d.ts  74.20 KB
+@arcaai/stt:build: DTS dist/index.d.mts 74.20 KB
+@arcaai/vox:build: cache bypass, force executing edfb85f9f8f51b74
+@arcaai/vox:build: 
+@arcaai/vox:build: > @arcaai/vox@5.2.0 build /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/agentic-sdk-v2
+@arcaai/vox:build: > tsup && pnpm build:dts
+@arcaai/vox:build: 
+@arcaai/vox:build: CLI Building entry: {"core":"src/core.ts"}
+@arcaai/vox:build: CLI Using tsconfig: tsconfig.json
+@arcaai/vox:build: CLI Building entry: {"plugins":"src/plugins.ts"}
+@arcaai/vox:build: CLI Using tsconfig: tsconfig.json
+@arcaai/vox:build: CLI Building entry: {"e2e-bundle":"e2e/fixtures/e2e-entry.ts"}
+@arcaai/vox:build: CLI Using tsconfig: tsconfig.json
+@arcaai/vox:build: CLI tsup v8.5.1
+@arcaai/vox:build: CLI Using tsup config: /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/agentic-sdk-v2/tsup.config.ts
+@arcaai/vox:build: CLI tsup v8.5.1
+@arcaai/vox:build: CLI Using tsup config: /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/agentic-sdk-v2/tsup.config.ts
+@arcaai/vox:build: CLI tsup v8.5.1
+@arcaai/vox:build: CLI Using tsup config: /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/agentic-sdk-v2/tsup.config.ts
+@arcaai/vox:build: CLI Building entry: src/index.ts
+@arcaai/vox:build: CLI Using tsconfig: tsconfig.json
+@arcaai/vox:build: CLI tsup v8.5.1
+@arcaai/vox:build: CLI Using tsup config: /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/agentic-sdk-v2/tsup.config.ts
+@arcaai/vox:build: CLI Target: es6
+@arcaai/vox:build: CJS Build start
+@arcaai/vox:build: ESM Build start
+@arcaai/vox:build: CLI Target: es6
+@arcaai/vox:build: CJS Build start
+@arcaai/vox:build: ESM Build start
+@arcaai/vox:build: CLI Target: es6
+@arcaai/vox:build: CLI Target: es2022
+@arcaai/vox:build: ESM Build start
+@arcaai/vox:build: CLI Cleaning output folder
+@arcaai/vox:build: CJS Build start
+@arcaai/vox:build: ESM Build start
+@arcaai/vox:build: dist/plugins.mjs (1:0): Module level directives cause errors when bundled, "use client" in "dist/plugins.mjs" was ignored.
+@arcaai/vox:build: "jsx" is imported from external module "react/jsx-runtime" but never used in "dist/plugins.mjs".
+@arcaai/vox:build: dist/plugins.js (1:0): Module level directives cause errors when bundled, "use client" in "dist/plugins.js" was ignored.
+@arcaai/vox:build: "jsx" is imported from external module "react/jsx-runtime" but never used in "dist/plugins.js".
+@arcaai/vox:build: CJS dist/plugins.js     307.43 KB
+@arcaai/vox:build: CJS dist/plugins.js.map 904.38 KB
+@arcaai/vox:build: CJS ⚡️ Build success in 448ms
+@arcaai/vox:build: ESM dist/plugins.mjs     306.76 KB
+@arcaai/vox:build: ESM dist/plugins.mjs.map 904.08 KB
+@arcaai/vox:build: ESM ⚡️ Build success in 449ms
+@arcaai/vox:build: dist/core.js (1:0): Module level directives cause errors when bundled, "use client" in "dist/core.js" was ignored.
+@arcaai/vox:build: dist/core.mjs (1:0): Module level directives cause errors when bundled, "use client" in "dist/core.mjs" was ignored.
+@arcaai/vox:build: CJS dist/core.js     799.65 KB
+@arcaai/vox:build: CJS dist/core.js.map 2.12 MB
+@arcaai/vox:build: CJS ⚡️ Build success in 1079ms
+@arcaai/vox:build: ESM dist/core.mjs     789.43 KB
+@arcaai/vox:build: ESM dist/core.mjs.map 2.12 MB
+@arcaai/vox:build: ESM ⚡️ Build success in 1079ms
+@arcaai/vox:build: dist/index.mjs (1:0): Module level directives cause errors when bundled, "use client" in "dist/index.mjs" was ignored.
+@arcaai/vox:build: dist/index.js (1:0): Module level directives cause errors when bundled, "use client" in "dist/index.js" was ignored.
+@arcaai/vox:build: ESM dist/index.mjs     835.26 KB
+@arcaai/vox:build: ESM dist/index.mjs.map 2.26 MB
+@arcaai/vox:build: ESM ⚡️ Build success in 1566ms
+@arcaai/vox:build: CJS dist/index.js     845.87 KB
+@arcaai/vox:build: CJS dist/index.js.map 2.26 MB
+@arcaai/vox:build: CJS ⚡️ Build success in 1566ms
+@arcaai/vox:build: e2e/fixtures/dist/e2e-bundle.mjs (1:0): Module level directives cause errors when bundled, "use client" in "e2e/fixtures/dist/e2e-bundle.mjs" was ignored.
+@arcaai/vox:build: ESM e2e/fixtures/dist/e2e-bundle.mjs     2.03 MB
+@arcaai/vox:build: ESM e2e/fixtures/dist/e2e-bundle.mjs.map 4.87 MB
+@arcaai/vox:build: ESM ⚡️ Build success in 2379ms
+@arcaai/vox:build: 
+@arcaai/vox:build: > @arcaai/vox@5.2.0 build:dts /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/agentic-sdk-v2
+@arcaai/vox:build: > tsc -p tsconfig.json --emitDeclarationOnly --declaration
+@arcaai/vox:build: 
+
+ Tasks:    5 successful, 5 total
+Cached:    0 cached, 5 total
+  Time:    8.411s 
+
+
+> hope-monorepo@1.0.0 sdk-node:build /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2
+> turbo run build --filter=@arcaai/vox-node...
+
+
+   • turbo 2.11.10
+   • Packages in scope: @arcaai/config-eslint, @arcaai/config-rollup, @arcaai/config-ts, @arcaai/types, @arcaai/vox-node, @arcaai/vox-node-codegen, eslint-plugin-arcaai-internal
+   • Running build in 7 packages
+   • Remote caching disabled
+
+@arcaai/types:build: cache bypass, force executing d3f1c7688f9b4c82
+@arcaai/vox-node-codegen:build: cache bypass, force executing c24dd4b63acca98e
+@arcaai/types:build: 
+@arcaai/types:build: > @arcaai/types@5.2.0 build /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/types
+@arcaai/types:build: > tsc --build
+@arcaai/types:build: 
+@arcaai/vox-node-codegen:build: 
+@arcaai/vox-node-codegen:build: > @arcaai/vox-node-codegen@5.2.0 build /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/vox-node-codegen
+@arcaai/vox-node-codegen:build: > tsup
+@arcaai/vox-node-codegen:build: 
+@arcaai/vox-node-codegen:build: CLI Building entry: {"cli":"src/cli.ts"}
+@arcaai/vox-node-codegen:build: CLI Using tsconfig: tsconfig.json
+@arcaai/vox-node-codegen:build: CLI tsup v8.5.1
+@arcaai/vox-node-codegen:build: CLI Using tsup config: /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/vox-node-codegen/tsup.config.ts
+@arcaai/vox-node-codegen:build: CLI Building entry: src/index.ts
+@arcaai/vox-node-codegen:build: CLI Using tsconfig: tsconfig.json
+@arcaai/vox-node-codegen:build: CLI tsup v8.5.1
+@arcaai/vox-node-codegen:build: CLI Using tsup config: /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/vox-node-codegen/tsup.config.ts
+@arcaai/vox-node-codegen:build: CLI Target: node22
+@arcaai/vox-node-codegen:build: CJS Build start
+@arcaai/vox-node-codegen:build: CLI Target: node22
+@arcaai/vox-node-codegen:build: CLI Cleaning output folder
+@arcaai/vox-node-codegen:build: ESM Build start
+@arcaai/vox-node-codegen:build: CJS Build start
+@arcaai/vox-node-codegen:build: CJS dist/cli.js     40.20 KB
+@arcaai/vox-node-codegen:build: CJS dist/cli.js.map 95.49 KB
+@arcaai/vox-node-codegen:build: CJS ⚡️ Build success in 123ms
+@arcaai/vox-node-codegen:build: ESM dist/index.mjs     40.34 KB
+@arcaai/vox-node-codegen:build: ESM dist/index.mjs.map 95.32 KB
+@arcaai/vox-node-codegen:build: ESM ⚡️ Build success in 120ms
+@arcaai/vox-node-codegen:build: CJS dist/index.js     40.66 KB
+@arcaai/vox-node-codegen:build: CJS dist/index.js.map 95.47 KB
+@arcaai/vox-node-codegen:build: CJS ⚡️ Build success in 120ms
+@arcaai/vox-node-codegen:build: DTS Build start
+@arcaai/vox-node-codegen:build: DTS ⚡️ Build success in 380ms
+@arcaai/vox-node-codegen:build: DTS dist/index.d.mts 16.93 KB
+@arcaai/vox-node-codegen:build: DTS dist/index.d.ts  16.93 KB
+@arcaai/vox-node:build: cache bypass, force executing f3351050bd782f19
+@arcaai/vox-node:build: 
+@arcaai/vox-node:build: > @arcaai/vox-node@5.2.0 build /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/vox-node
+@arcaai/vox-node:build: > tsup
+@arcaai/vox-node:build: 
+@arcaai/vox-node:build: CLI Building entry: src/index.ts
+@arcaai/vox-node:build: CLI Using tsconfig: tsconfig.json
+@arcaai/vox-node:build: CLI tsup v8.5.1
+@arcaai/vox-node:build: CLI Using tsup config: /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/vox-node/tsup.config.ts
+@arcaai/vox-node:build: CLI Target: node22
+@arcaai/vox-node:build: CLI Cleaning output folder
+@arcaai/vox-node:build: ESM Build start
+@arcaai/vox-node:build: CJS Build start
+@arcaai/vox-node:build: "existsSync" and "readFileSync" are imported from external module "fs" but never used in "dist/index.js".
+@arcaai/vox-node:build: DTS Build start
+@arcaai/vox-node:build: "existsSync" and "readFileSync" are imported from external module "fs" but never used in "dist/index.mjs".
+@arcaai/vox-node:build: CJS dist/index.js     653.02 KB
+@arcaai/vox-node:build: CJS dist/index.js.map 1.51 MB
+@arcaai/vox-node:build: CJS ⚡️ Build success in 456ms
+@arcaai/vox-node:build: ESM dist/index.mjs     647.90 KB
+@arcaai/vox-node:build: ESM dist/index.mjs.map 1.51 MB
+@arcaai/vox-node:build: ESM ⚡️ Build success in 456ms
+@arcaai/vox-node:build: DTS ⚡️ Build success in 1431ms
+@arcaai/vox-node:build: DTS dist/index.d.mts 1.23 MB
+@arcaai/vox-node:build: DTS dist/index.d.ts  1.23 MB
+
+ Tasks:    3 successful, 3 total
+Cached:    0 cached, 3 total
+  Time:    3.184s 
+
+
+> @arcaai/vox-codegen@5.2.0 build /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/vox-codegen
+> tsup
+
+CLI Building entry: {"cli":"src/cli.ts"}
+CLI Using tsconfig: tsconfig.json
+CLI tsup v8.5.1
+CLI Using tsup config: /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/vox-codegen/tsup.config.ts
+CLI Building entry: src/index.ts
+CLI Using tsconfig: tsconfig.json
+CLI tsup v8.5.1
+CLI Using tsup config: /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/vox-codegen/tsup.config.ts
+CLI Target: node22
+CJS Build start
+CLI Target: node22
+CLI Cleaning output folder
+ESM Build start
+CJS Build start
+CJS dist/cli.js     45.18 KB
+CJS dist/cli.js.map 123.05 KB
+CJS ⚡️ Build success in 114ms
+ESM dist/index.mjs     32.08 KB
+ESM dist/index.mjs.map 100.24 KB
+ESM ⚡️ Build success in 111ms
+CJS dist/index.js     32.68 KB
+CJS dist/index.js.map 100.28 KB
+CJS ⚡️ Build success in 111ms
+DTS Build start
+DTS ⚡️ Build success in 370ms
+DTS dist/index.d.mts 24.29 KB
+DTS dist/index.d.ts  24.29 KB
+
+> @arcaai/pipeline@5.2.0 build /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/pipeline
+> tsup
+
+CLI Building entry: src/index.ts
+CLI Using tsconfig: tsconfig.json
+CLI tsup v8.5.1
+CLI Using tsup config: /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/pipeline/tsup.config.ts
+CLI Target: node16
+CLI Cleaning output folder
+ESM Build start
+CJS Build start
+ESM dist/index.mjs     50.38 KB
+ESM dist/index.mjs.map 119.76 KB
+ESM ⚡️ Build success in 105ms
+CJS dist/index.cjs     50.66 KB
+CJS dist/index.cjs.map 119.76 KB
+CJS ⚡️ Build success in 105ms
+DTS Build start
+DTS ⚡️ Build success in 461ms
+DTS dist/index.d.ts  27.02 KB
+DTS dist/index.d.cts 27.02 KB
+
+> hope-monorepo@1.0.0 sdk-node:typecheck /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2
+> turbo run typecheck --filter=@arcaai/vox-node
+
+
+   • turbo 2.11.10
+   • Packages in scope: @arcaai/vox-node
+   • Running typecheck in 1 package
+   • Remote caching disabled
+
+@arcaai/types:build: cache bypass, force executing d3f1c7688f9b4c82
+@arcaai/vox-node-codegen:build: cache bypass, force executing c24dd4b63acca98e
+@arcaai/vox-node-codegen:build: 
+@arcaai/vox-node-codegen:build: > @arcaai/vox-node-codegen@5.2.0 build /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/vox-node-codegen
+@arcaai/vox-node-codegen:build: > tsup
+@arcaai/vox-node-codegen:build: 
+@arcaai/types:build: 
+@arcaai/types:build: > @arcaai/types@5.2.0 build /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/types
+@arcaai/types:build: > tsc --build
+@arcaai/types:build: 
+@arcaai/vox-node-codegen:build: CLI Building entry: {"cli":"src/cli.ts"}
+@arcaai/vox-node-codegen:build: CLI Using tsconfig: tsconfig.json
+@arcaai/vox-node-codegen:build: CLI tsup v8.5.1
+@arcaai/vox-node-codegen:build: CLI Using tsup config: /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/vox-node-codegen/tsup.config.ts
+@arcaai/vox-node-codegen:build: CLI Building entry: src/index.ts
+@arcaai/vox-node-codegen:build: CLI Using tsconfig: tsconfig.json
+@arcaai/vox-node-codegen:build: CLI tsup v8.5.1
+@arcaai/vox-node-codegen:build: CLI Using tsup config: /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/vox-node-codegen/tsup.config.ts
+@arcaai/vox-node-codegen:build: CLI Target: node22
+@arcaai/vox-node-codegen:build: CJS Build start
+@arcaai/vox-node-codegen:build: CLI Target: node22
+@arcaai/vox-node-codegen:build: CLI Cleaning output folder
+@arcaai/vox-node-codegen:build: ESM Build start
+@arcaai/vox-node-codegen:build: CJS Build start
+@arcaai/vox-node-codegen:build: ESM dist/index.mjs     40.34 KB
+@arcaai/vox-node-codegen:build: ESM dist/index.mjs.map 95.32 KB
+@arcaai/vox-node-codegen:build: ESM ⚡️ Build success in 128ms
+@arcaai/vox-node-codegen:build: CJS dist/index.js     40.66 KB
+@arcaai/vox-node-codegen:build: CJS dist/index.js.map 95.47 KB
+@arcaai/vox-node-codegen:build: CJS ⚡️ Build success in 128ms
+@arcaai/vox-node-codegen:build: CJS dist/cli.js     40.20 KB
+@arcaai/vox-node-codegen:build: CJS dist/cli.js.map 95.49 KB
+@arcaai/vox-node-codegen:build: CJS ⚡️ Build success in 130ms
+@arcaai/vox-node-codegen:build: DTS Build start
+@arcaai/vox-node-codegen:build: DTS ⚡️ Build success in 413ms
+@arcaai/vox-node-codegen:build: DTS dist/index.d.mts 16.93 KB
+@arcaai/vox-node-codegen:build: DTS dist/index.d.ts  16.93 KB
+@arcaai/vox-node:typecheck: cache miss, executing c642c7dad0705200
+@arcaai/vox-node:typecheck: 
+@arcaai/vox-node:typecheck: > @arcaai/vox-node@5.2.0 typecheck /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/vox-node
+@arcaai/vox-node:typecheck: > tsc --noEmit && tsc --noEmit -p tsconfig.examples.json
+@arcaai/vox-node:typecheck: 
+
+ Tasks:    3 successful, 3 total
+Cached:    0 cached, 3 total
+  Time:    3.726s 
+
+
+> hope-monorepo@1.0.0 sdk-node:check:exports /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2
+> pnpm --filter @arcaai/vox-node check:exports
+
+
+> @arcaai/vox-node@5.2.0 check:exports /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/vox-node
+> attw --pack . && publint
+
+
+@arcaai/vox-node v5.2.0
+
+Build tools:
+- @arethetypeswrong/cli@^0.18.5
+- typescript@^6.0.3
+- tsup@^8.5.1
+
+ No problems found 🌟
+
+
+┌───────────────────┬────────────────────┐
+│                   │ "@arcaai/vox-node" │
+├───────────────────┼────────────────────┤
+│ node10            │ 🟢                 │
+├───────────────────┼────────────────────┤
+│ node16 (from CJS) │ 🟢 (CJS)           │
+├───────────────────┼────────────────────┤
+│ node16 (from ESM) │ 🟢 (ESM)           │
+├───────────────────┼────────────────────┤
+│ bundler           │ 🟢                 │
+└───────────────────┴────────────────────┘
+Running publint v0.3.25 for @arcaai/vox-node...
+Packing files with `pnpm pack`...
+Linting...
+All good!
+
+> hope-monorepo@1.0.0 sdk-codegen:test /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2
+> turbo run test --filter=@arcaai/vox-codegen
+
+
+   • turbo 2.11.10
+   • Packages in scope: @arcaai/vox-codegen
+   • Running test in 1 package
+   • Remote caching disabled
+
+@arcaai/vox-codegen:build: cache bypass, force executing df791ab0780b6c00
+@arcaai/vox-codegen:build: 
+@arcaai/vox-codegen:build: > @arcaai/vox-codegen@5.2.0 build /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/vox-codegen
+@arcaai/vox-codegen:build: > tsup
+@arcaai/vox-codegen:build: 
+@arcaai/vox-codegen:build: CLI Building entry: {"cli":"src/cli.ts"}
+@arcaai/vox-codegen:build: CLI Using tsconfig: tsconfig.json
+@arcaai/vox-codegen:build: CLI tsup v8.5.1
+@arcaai/vox-codegen:build: CLI Using tsup config: /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/vox-codegen/tsup.config.ts
+@arcaai/vox-codegen:build: CLI Building entry: src/index.ts
+@arcaai/vox-codegen:build: CLI Using tsconfig: tsconfig.json
+@arcaai/vox-codegen:build: CLI tsup v8.5.1
+@arcaai/vox-codegen:build: CLI Using tsup config: /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/vox-codegen/tsup.config.ts
+@arcaai/vox-codegen:build: CLI Target: node22
+@arcaai/vox-codegen:build: CJS Build start
+@arcaai/vox-codegen:build: CLI Target: node22
+@arcaai/vox-codegen:build: CLI Cleaning output folder
+@arcaai/vox-codegen:build: ESM Build start
+@arcaai/vox-codegen:build: CJS Build start
+@arcaai/vox-codegen:build: ESM dist/index.mjs     32.08 KB
+@arcaai/vox-codegen:build: ESM dist/index.mjs.map 100.24 KB
+@arcaai/vox-codegen:build: ESM ⚡️ Build success in 115ms
+@arcaai/vox-codegen:build: CJS dist/index.js     32.68 KB
+@arcaai/vox-codegen:build: CJS dist/index.js.map 100.28 KB
+@arcaai/vox-codegen:build: CJS ⚡️ Build success in 115ms
+@arcaai/vox-codegen:build: CJS dist/cli.js     45.18 KB
+@arcaai/vox-codegen:build: CJS dist/cli.js.map 123.05 KB
+@arcaai/vox-codegen:build: CJS ⚡️ Build success in 117ms
+@arcaai/vox-codegen:build: DTS Build start
+@arcaai/vox-codegen:build: DTS ⚡️ Build success in 357ms
+@arcaai/vox-codegen:build: DTS dist/index.d.mts 24.29 KB
+@arcaai/vox-codegen:build: DTS dist/index.d.ts  24.29 KB
+@arcaai/vox-codegen:test: cache miss, executing d990d946ef770a13
+@arcaai/vox-codegen:test: 
+@arcaai/vox-codegen:test: > @arcaai/vox-codegen@5.2.0 test /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/vox-codegen
+@arcaai/vox-codegen:test: > vitest run
+@arcaai/vox-codegen:test: 
+@arcaai/vox-codegen:test: (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+@arcaai/vox-codegen:test:   - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+@arcaai/vox-codegen:test: Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+@arcaai/vox-codegen:test: 
+@arcaai/vox-codegen:test: [1m[30m[46m RUN [49m[39m[22m [36mv5.0.5 [39m[90m/Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/vox-codegen[39m
+@arcaai/vox-codegen:test: 
+@arcaai/vox-codegen:test:  [32m✓[39m src/__tests__/check.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+@arcaai/vox-codegen:test:  [32m✓[39m src/__tests__/schema-to-ts.test.ts [2m([22m[2m21 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+@arcaai/vox-codegen:test:  [32m✓[39m src/__tests__/fetch-schema.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 3[2mms[22m[39m
+@arcaai/vox-codegen:test:  [32m✓[39m src/__tests__/run.test.ts [2m([22m[2m1 test[22m[2m)[22m[32m 5[2mms[22m[39m
+@arcaai/vox-codegen:test:  [32m✓[39m src/__tests__/watch.test.ts [2m([22m[2m2 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+@arcaai/vox-codegen:test:  [32m✓[39m src/__tests__/cli.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+@arcaai/vox-codegen:test:  [32m✓[39m src/__tests__/task933-service-account.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+@arcaai/vox-codegen:test:  [32m✓[39m src/__tests__/check-mode.task982.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 27[2mms[22m[39m
+@arcaai/vox-codegen:test:  [32m✓[39m src/__tests__/generate.user-identity.task950.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 182[2mms[22m[39m
+@arcaai/vox-codegen:test:  [32m✓[39m src/__tests__/generate.open-context.task982.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 290[2mms[22m[39m
+@arcaai/vox-codegen:test:  [32m✓[39m src/__tests__/generate.test.ts [2m([22m[2m6 tests[22m[2m)[22m[33m 302[2mms[22m[39m
+@arcaai/vox-codegen:test:  [32m✓[39m src/__tests__/catalogue.task931.test.ts [2m([22m[2m16 tests[22m[2m)[22m[33m 314[2mms[22m[39m
+@arcaai/vox-codegen:test:  [32m✓[39m src/__tests__/generate.roles.task951.test.ts [2m([22m[2m9 tests[22m[2m)[22m[33m 377[2mms[22m[39m
+@arcaai/vox-codegen:test: 
+@arcaai/vox-codegen:test: [2m Test Files [22m [1m[32m13 passed[39m[22m[90m (13)[39m
+@arcaai/vox-codegen:test: [2m      Tests [22m [1m[32m106 passed[39m[22m[90m (106)[39m
+@arcaai/vox-codegen:test: [2m   Start at [22m 01:45:40
+@arcaai/vox-codegen:test: [2m   Duration [22m 743ms[2m (tests 42%, transform 28%, import 27%, worker 2%)[22m
+@arcaai/vox-codegen:test: 
+
+ Tasks:    2 successful, 2 total
+Cached:    0 cached, 2 total
+  Time:    2.826s 
+
+
+> @arcaai/vox@5.2.0 test /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/agentic-sdk-v2
+> vitest run
+
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - ESM syntax in a file loaded as CommonJS (vitest.config.ts:1:1). Use a `.mjs` extension or set `"type": "module"` in the closest package.json
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+ RUN  v5.0.5 /Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/agentic-sdk-v2
+
+ ❯ src/core/__tests__/telemetry.task1071.test.ts (18 tests | 1 failed) 15ms
+   ❯ SDK identity (1)
+     × names the tracer after the package and pins the version to package.json 7ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/core/__tests__/telemetry.task1071.test.ts > SDK identity > names the tracer after the package and pins the version to package.json
+AssertionError: expected '5.1.0' to be '5.2.0' // Object.is equality
+
+Expected: "5.2.0"
+Received: "5.1.0"
+
+ ❯ src/core/__tests__/telemetry.task1071.test.ts:13:25
+     11|     const manifest = JSON.parse(readFileSync(join(__dirname, '../../..…
+     12|     expect(SDK_NAME).toBe(manifest.name);
+     13|     expect(SDK_VERSION).toBe(manifest.version);
+       |                         ^
+     14|   });
+     15| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 254 passed (255)
+      Tests  1 failed | 3613 passed (3614)
+   Start at  01:45:41
+   Duration  18.26s (environment 65%, setup 19%, tests 10%, import 3%, transform 3%, worker 1%)
+
+Environment  jsdom was created 255 times · 161.42s total, 65% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+
+/Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/agentic-sdk-v2:
+ ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  @arcaai/vox@5.2.0 test: `vitest run`
+Exit status 1

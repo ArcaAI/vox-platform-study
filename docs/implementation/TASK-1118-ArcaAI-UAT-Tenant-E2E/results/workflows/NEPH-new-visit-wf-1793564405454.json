@@ -1,0 +1,51 @@
+{
+  "tag": "wf-1793564405454",
+  "slug": "uat-neph-consultation",
+  "visit": "new-visit",
+  "start": {
+    "status": 202,
+    "ms": 235
+  },
+  "polls": [],
+  "reviews": [],
+  "run": {
+    "runId": "7b40e8cc-55d6-8d3b-84da-5a14fd781a57",
+    "slug": "uat-neph-consultation",
+    "workflowVersionNumber": 1,
+    "status": "FAILED",
+    "stages": [
+      {
+        "stage_index": 0,
+        "nodes": [
+          {
+            "node_id": "n_trigger",
+            "node_type": "core.trigger",
+            "status": "FAILED",
+            "reason": "activity_error: ContextSchemaViolation: core.trigger: run payload violates the declared context schema: (root): 'encounter' is a required property"
+          }
+        ]
+      }
+    ],
+    "startedAt": "2026-11-01T20:20:05.615837+00:00",
+    "endedAt": "2026-11-01T20:20:05.981151+00:00",
+    "resultRef": null,
+    "actingUserId": null,
+    "nodeCount": 1,
+    "failedNodeCount": 1,
+    "degradedNodeCount": 0,
+    "skippedNodeCount": 0,
+    "degraded": false
+  },
+  "result": null,
+  "caseNote": "",
+  "metrics": {
+    "totalSec": 6,
+    "status": "FAILED",
+    "transcriptWords": 1608,
+    "caseNote": {
+      "chars": 0,
+      "words": 0,
+      "estTokens": 0
+    }
+  }
+}

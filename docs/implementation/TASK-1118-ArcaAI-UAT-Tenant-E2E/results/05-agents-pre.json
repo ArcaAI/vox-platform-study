@@ -1,0 +1,101 @@
+[
+  {
+    "slug": "uat-gen-pre-summary",
+    "action": "create+publish",
+    "id": "01a19888-9dc9-7215-978b-80c97ee0ca59",
+    "create": 201,
+    "publish": 400,
+    "ms": 354,
+    "err": "\"The agent cannot be published.\""
+  },
+  {
+    "slug": "uat-surg-pre-summary",
+    "action": "create+publish",
+    "id": "01a19888-9f29-765c-80db-f4965a3184df",
+    "create": 201,
+    "publish": 400,
+    "ms": 268,
+    "err": "\"The agent cannot be published.\""
+  },
+  {
+    "slug": "uat-rheum-pre-summary",
+    "action": "create+publish",
+    "id": "01a19888-a047-7e66-ae7b-4df6b3e6e1f7",
+    "create": 201,
+    "publish": 400,
+    "ms": 271,
+    "err": "\"The agent cannot be published.\""
+  },
+  {
+    "slug": "uat-neur-pre-summary",
+    "action": "create+publish",
+    "id": "01a19888-a151-784b-b30b-fbddf57162cb",
+    "create": 201,
+    "publish": 400,
+    "ms": 300,
+    "err": "\"The agent cannot be published.\""
+  },
+  {
+    "slug": "uat-orth-pre-summary",
+    "action": "create+publish",
+    "id": "01a19888-a26e-7eb5-bf0c-1e0f7a0e2395",
+    "create": 201,
+    "publish": 400,
+    "ms": 231,
+    "err": "\"The agent cannot be published.\""
+  },
+  {
+    "slug": "uat-heme-pre-summary",
+    "action": "create+publish",
+    "id": "01a19888-a36b-77e9-b456-876313fa34e6",
+    "create": 201,
+    "publish": 400,
+    "ms": 282,
+    "err": "\"The agent cannot be published.\""
+  },
+  {
+    "slug": "uat-bren-pre-summary",
+    "action": "create+publish",
+    "id": "01a19888-a46d-7058-92e9-16d741f61d3b",
+    "create": 201,
+    "publish": 400,
+    "ms": 261,
+    "err": "\"The agent cannot be published.\""
+  },
+  {
+    "slug": "uat-derm-pre-summary",
+    "action": "create+publish",
+    "id": "01a19888-a588-7021-b6c7-e7519c1862f8",
+    "create": 201,
+    "publish": 400,
+    "ms": 256,
+    "err": "\"The agent cannot be published.\""
+  },
+  {
+    "slug": "uat-diet-pre-summary",
+    "action": "create+publish",
+    "id": "01a19888-a673-7111-8440-809f82219f8f",
+    "create": 201,
+    "publish": 400,
+    "ms": 319,
+    "err": "\"The agent cannot be published.\""
+  },
+  {
+    "slug": "uat-neph-pre-summary",
+    "action": "create+publish",
+    "id": "01a19888-a7d4-78b0-91e2-4cc22f2cf873",
+    "create": 201,
+    "publish": 400,
+    "ms": 266,
+    "err": "\"The agent cannot be published.\""
+  },
+  {
+    "slug": "uat-sonc-pre-summary",
+    "action": "create+publish",
+    "id": "01a19888-a8d1-750b-8289-d95ad2a51609",
+    "create": 201,
+    "publish": 400,
+    "ms": 256,
+    "err": "\"The agent cannot be published.\""
+  }
+]

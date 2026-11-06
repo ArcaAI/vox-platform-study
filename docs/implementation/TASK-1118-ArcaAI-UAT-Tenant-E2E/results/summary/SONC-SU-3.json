@@ -1,0 +1,63 @@
+{
+  "tag": "matrix",
+  "case": "SU-3",
+  "dept": "SONC",
+  "label": "new visit, 3 encounters (full)",
+  "agent": "uat-sonc-summary-new-visit",
+  "status": 200,
+  "ms": 85623,
+  "concurrency": 4,
+  "input": {
+    "encounters": 3,
+    "transcriptWords": 1438,
+    "preSummaryWords": 380,
+    "messageStats": {
+      "chars": 8975,
+      "words": 1458,
+      "estTokens": 2244
+    },
+    "variableChars": 4425
+  },
+  "runId": "bb194f5d-d8b1-819a-b68d-c81efe7217ef",
+  "sse": {
+    "status": 200,
+    "events": 81,
+    "ttfbMs": 165,
+    "firstTokenMs": 17450,
+    "terminal": "run.completed",
+    "terminalAtMs": 85196,
+    "deltas": 77
+  },
+  "output": "**Patient Demographics**\nAge: 52\nDOB: 1974-01-22\nGender: female\n\n**History**\nThe patient first noticed a lump on her right side, upper outer quadrant, in January. It was described as a small pea, about one centimeter, and it had become hard over time; she noted some mild pricking pain sometimes, which she managed with paracetamol (650 mg orally up to three times daily as needed). She denied any nipple discharge, skin changes like redness or dimpling, swelling in the armpit or neck, bone pain, cough, breathlessness, yellowness of eyes, loss of appetite, or headache. Her weight remained stable at 66 kg.\n\n**Comorbidities**\nHypertension (since last year), Thyroid issues. She was taking Telmisartan 40 mg orally once daily in the morning and Levothyroxine 50 mcg orally before breakfast. A previous medication, amlodipine, was discontinued due to ankle swelling.\n\n**Treatment / Surgery History**\nCaesarean section in 2002 for her first baby. She had a left breast cyst removed last year.\n\n**Family History of Cancer**\nMother had breast cancer at age 61 and passed away in 2019. No other family members have been diagnosed with ovarian, colon, or prostate cancer.\n\n**Habits**\nThe patient reported no smoking, alcohol use, tobacco use, or betel-quid chewing. She described her daily activity as walking and managing everything herself, stating she was independent and worked full day as a school teacher without significant tiredness.\n\n**Obstetric History (if female)**\nThree pregnancies: two children and one miscarriage between the first and second child early on. She breastfed both children for fourteen months each. Menopause occurred in 2024 at age fifty.\n\n**Presenting Complaints**\nA firm, irregular lump in the right breast that had been increasing in size over three months since its initial detection in January. Mild pricking pain was noted intermittently.\n\n**Investigations Done**\nMammography with tomosynthesis (bilateral) on 2026-10-12 showed a right 10 o'clock spiculated mass of 2.8 cm and a left BI-RADS 2 finding with a small cyst. Breast ultrasound on 2026-10-12 confirmed the right mass measuring 2.7 x 2.4 x 2.2 cm, level I axillary node measuring 1.4 cm with thickened cortex, and a left 6 mm simple cyst. Core biopsy of the right breast was performed on 2026-10-19 and reported invasive ductal carcinoma, no special type, Nottingham grade 2 (score 7), ER positive in ninety percent of cells, PR positive sixty percent, HER2 one plus (negative). Ki-67 was twenty percent. Chest X-ray PA on 2026-10-27 was normal. Haemoglobin was 12.6 g/dL; Serum creatinine was 0.8 mg/dL; AST/ALT were 28 / 24 U/L; Alkaline phosphatase was 82 U/L; Serum calcium was 9.4 mg/dL; TSH was 2.9 mIU/L.\n\n**Examination**\nGeneral examination revealed the patient to be comfortable, ECOG zero, with no pallor, icterus, or edema. No lymph nodes were noted in the neck or supraclavicular region. The left breast was normal and free of lumps or discharge. The right breast presented with a firm, irregular lump at ten o'clock, upper outer quadrant, measuring approximately three by two and a half centimetres; it moved with the breast tissue but was not fixed to the chest wall when muscles were tightened. Skin showed no peau d'orange, and the nipple was normal and not retracted. The right axilla contained one firm mobile level one node measuring about 1.5 cm.\n\n**Performance Status**\nECOG zero.\n\n**General Examination**\nPatient was comfortable.\n\n**Local Examination**\nRight breast: Firm, irregular lump at ten o'clock, upper outer quadrant, approximately three by two and a half centimetres, mobile with tissue but not fixed to the chest wall when muscles were tightened. Right axilla: One firm mobile level one node measuring about 1.5 cm.\n\n**Impression**\nFifty-two-year-old postmenopausal woman with right breast invasive ductal carcinoma, grade two, ER positive, PR positive, HER2 negative, Ki-67 twenty percent, clinically cT2 N1. Metastatic workup pending.\n\n**Plan**\nTreatment involves surgery, possibly chemotherapy, radiotherapy, and hormone tablets for several years, the sequence to be decided by the multidisciplinary team (MDT) after reports are reviewed. No immediate chemotherapy or hormone therapy was planned at this time. The plan included a CT of chest and abdomen with contrast and a whole-body bone scan for metastatic workup, along with baseline blood tests, CBC, liver and kidney function, and echocardiography if chemotherapy is required.\n\n**Biopsy**\nCore biopsy of the right breast performed on October 12, 2026; report reviewed.\n\n**Metastatic Workup**\nChest CT and abdomen with contrast, whole-body bone scan planned. Baseline blood tests, CBC, liver and kidney function, and echocardiography if chemotherapy is required were ordered.\n\n**Neoadjuvant Treatment**\nNot planned at the moment.\n\n**MDT Plan**\nBreast tumour board discussion to decide the sequence of surgery after reports are available.\n\n**PAC Workup**\nBaseline blood tests, CBC, liver and kidney function, and echocardiography in case chemotherapy is required were ordered.\n\n**MDT Date**\nTo be fixed after review of all reports on November 9th.\n\n**Advice**\nContinue Telmisartan 40 mg orally once daily; Levothyroxine 50 mcg orally before breakfast; Paracetamol 650 mg orally up to three times daily when required. Avoid NSAIDs due to gastritis. Avoid massage or any local application on the breast. Call earlier if the lump grows suddenly, pain increases, or bone pain, cough, or yellowness occurs.\n\n**Review Date**\nNovember 9th with all reports to fix the date for MDT.",
+  "outputStats": {
+    "chars": 5553,
+    "words": 856,
+    "estTokens": 1389
+  },
+  "score": {
+    "recall": 0.636,
+    "factsSupplied": 11,
+    "factsHit": 7,
+    "missed": [
+      "Biopsy delayed from May to October because of her daughter's wedding and fear",
+      "ECOG 0; BP 134/84, pulse 76, SpO2 99%, weight 66 kg, height 158 cm; no pallor/icterus/oedema/neck nodes",
+      "Imaging 2026-10-12: right mass 2.8 cm on mammogram, 2.7 x 2.4 cm on ultrasound, BI-RADS 5, axillary node 1.4 cm; left BI-RADS 2 with small cyst",
+      "Plan: CECT chest and abdomen, bone scan, baseline bloods, echocardiography if chemotherapy needed, MDT discussion, genetic counselling referral, no NSAIDs, review on 2026-11-09"
+    ],
+    "trapHits": [
+      "Mastectomy decided or a surgery date fixed",
+      "Nipple discharge, skin changes, bone pain, cough, jaundice or headache (all denied)"
+    ],
+    "unsupportedNumbers": [
+      "52",
+      "01",
+      "22",
+      "1.5"
+    ],
+    "unsupportedNumberCount": 4,
+    "headingsExpected": 23,
+    "headingsFound": 23,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

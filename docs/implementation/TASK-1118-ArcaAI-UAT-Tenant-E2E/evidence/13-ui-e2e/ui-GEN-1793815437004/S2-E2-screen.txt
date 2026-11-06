@@ -1,0 +1,459 @@
+Skip to consultation
+
+The note is ready for review.
+
+Mohanan K. P. · Follow-up
+
+General Medicine · 5 Nov, 01:07 · Draft v1 · not signed
+
+Sign to EMR
+3
+Safety check ×7
+A safety check flagged this content. Review it before you rely on it.×7
+(7 notices)
+Acknowledge
+Note
+Transcript
+Versions
+Regenerate
+Show AI changes
+Audio Player
+0:00 / 2:51
+AI Summary
+4 safety items need checking: medications
+Show details
+Case-note ready
+Copy note
+Last Visit Complaints
+Earlier record (2026-09-23): K/c/o T2DM (2015), HTN (2017), dyslipidemia.
+Previous Diagnosis
+Earlier record (2026-05-05): Type 2 DM, suboptimally controlled on metformin + glimepiride
+Earlier record (2026-05-05): Hypertension - uncontrolled on monotherapy (BP persistently >140/90 over last 3 visits)
+Earlier record (2026-05-05): Dyslipidemia - LDL 84 on atorvastatin 40, acceptable, continue
+Earlier record (2026-05-05): Grade 1 fatty liver with mildly raised ALT.
+Current Medications
+Earlier record (2026-09-23): Tab Metformin 2 mg twice daily after food, Tab Sitagliptin 100 mg once daily, Tab Amlodipine 5 mg at night, Tab Telmisartan 40 mg OD, Tab Atorvastatin 40 mg HS at night, Tab Aspirin 75 mg OD after lunch.
+Metformin two milligram twice daily S181 E2.
+Amlodipine five milligrams at night S183 E2.
+Investigations (Previous vs Current)
+HbA1c from 06-July: 7.9% (Previous record 2026-09-23).
+HbA1c 8.0% (Previous record 2026-05-05).
+FBS 158, PPBS 232 mg/dl (Previous record 2026-05-05).
+S. creatinine 0.9 mg/dl, eGFR 90 (Previous record 2026-05-05).
+Urine albumin creatinine ratio is 48mg/gmg S146 E2.
+Weight is down from 74 to 72.5 S122 E2.
+General Examination & Vitals
+Earlier record (2026-11-02): BP 138/86 mmHg · HR 82 bpm · RR 16 /min · Temp 36.9 °C · SpO2 97 %. Encounter 1 (2026-11-05 01:04): Vitals stated in this consultation: none.
+Current Diagnosis
+Earlier record (2026-05-05): Type 2 DM, suboptimally controlled on metformin; Dyslipidemia - LDL 84 on atorvastatin 40, acceptable, continue; Grade 1 fatty liver with mildly raised ALT.
+Treatment Plan
+Earlier record (2026-05-05): Continue Metformin 2 mg twice daily after food, Atorvastatin 40 mg HS at night, Aspirin 75 mg OD after lunch. Follow up albumin, U, R, and pressure creatinine and potassium in two weeks.
+B12 deficiency on replacement S174 E2.
+Keep the genital hygiene S208 E2.
+Food cure daily S209 E2.
+Keep the vomiting or low sugars S212 E2. Earlier record (2026-09-23): Foot care and diet reinforced. Earlier record (2026-09-23): Home BP monitoring twice a week, bring record.
+Follow-up Plan
+Follow up in 12 weeks S205 E2. Earlier record (2026-05-05): Review in 10 weeks, or earlier if headache persists or sugar below 70 at any time. Earlier record (2026-07-14): Eye check pending - ophthalmology review due this month, patient told to book.
+Additional Data
+Earlier record (2026-05-05): Patient's wife reports he forgets the evening metformin about once a week when he returns late from the shop
+Earlier record (2026-05-05): pill box and phone alarm suggested
+Earlier record (2026-05-05): Foot care education given with a demonstration
+Earlier record (2026-05-05): advised to wear closed footwear and avoid walking barefoot at home
+Earlier record (2026-05-05): Vaccination card updated
+Earlier record (2026-05-05): Patient was also told about warning symptoms of hyperglycaemia and of low sugar, and about stopping metformin during dehydrating illness.
+Doctor’s Instructions & Orders
+Follow up albumin, U, R, and pressure creatinine and potassium in two weeks S179 E2.
+Follow up in 12 weeks S205 E2.
+Today's Recorded Facts
+Listed by code from a model's extraction of this visit's transcript — verify before signing.
+Medications:
+Metformin two milligram twice daily. S181 E2
+Amlodipine five milligrams at night. S183 E2
+Unclear, check the recording:
+B12 deficiency on replacement. S174 E2
+Earlier today (Encounter 1):
+Unclear, check the recording:
+M. Pgliflazin, cream S28 E1
+KEY FINDINGS · 28
+Diagnostic Procedure
+
+skin
+
+DIAGNOSTIC PROCEDURE
+Jump to transcript
+
+creatinine Patassium
+
+DIAGNOSTIC PROCEDURE
+Jump to transcript
+
+urein albumin creatinine ratio
+
+DIAGNOSTIC PROCEDURE
+Jump to transcript
+Detailed Description
+
+right side
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ആൽബ്യൂ
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ഹൈപ്പർട
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ക്രൊഫൈൽ ബീ ട്വെൽവ് ൽ
+
+DETAILED DESCRIPTION
+Jump to transcript
+Symptom
+
+vibration
+
+SYMPTOM
+Jump to transcript
+
+NPD
+
+SYMPTOM
+Jump to transcript
+
+vomiting
+
+SYMPTOM
+Jump to transcript
+
+low sugars
+
+SYMPTOM
+Jump to transcript
+Biological Structure
+
+toes
+
+BIOLOGICAL STRUCTURE
+Jump to transcript
+Lab Value
+
+reduced
+
+LAB VALUE
+Jump to transcript
+Disease Disorder
+
+diabetes mellitis
+
+DISEASE DISORDER
+Jump to transcript
+
+diabetic
+
+DISEASE DISORDER
+Jump to transcript
+
+peripheral neuropathy
+
+DISEASE DISORDER
+Jump to transcript
+Date
+
+February
+
+DATE
+Jump to transcript
+
+end of March
+
+DATE
+Jump to transcript
+
+12 weeks
+
+DATE
+Jump to transcript
+
+May
+
+DATE
+Jump to transcript
+Medication
+
+B12
+
+MEDICATION
+Jump to transcript
+
+Metformin
+
+MEDICATION
+Jump to transcript
+
+amlodipine
+
+MEDICATION
+Jump to transcript
+Dosage
+
+one hundred milligrams once daily
+
+DOSAGE
+Jump to transcript
+
+five milligrams at night
+
+DOSAGE
+Jump to transcript
+Therapeutic Procedure
+
+genital hygiene food
+
+THERAPEUTIC PROCEDURE
+Jump to transcript
+
+walking
+
+THERAPEUTIC PROCEDURE
+Jump to transcript
+Nonbiological Location
+
+ർണ്ണം
+
+NONBIOLOGICAL LOCATION
+Jump to transcript
+00:00 / 02:51
+Live Transcript
+This recording was attached to an existing consultation from earlier today.
+×
+Visit 1 · 01:04 AM
+Doctor
+Good Morning
+Mr. Mohan-ആണ്ട്
+റെങ്കിൽ വീണ്ട്യം
+ന്റെ വീണ്ട്യം
+ന്റെ വീട്ട്യം
+ലേക്ക് Much better, Dr
+The burning is last
+Now it is only 2 odd
+10 even at night
+I am sleeping through
+and that is good news
+നെ any drowsiness or gidden is from the pregabulin
+First week I felt sleepy in the morning a little heavy
+്ങ്ങ് ആണ്. Now it is gone
+Any swelling of the feet?
+to the swelling
+and the new sugar tablet
+എം. പഗ്ലിഫ്ലാസിൻ
+ലോട്ട് വേണ്ടി
+to-a few days yes
+now normal
+Night യോഡനേഷൻ only once
+Actually, Dr. In the middle of November, I had itching in the
+്ങ്ങ്ങൾ private area for
+ലേക്ക് 3 days
+ആ. I washed regularly as you said
+And use the
+ൽ cream
+ലോട് ചെയ്യുന്നുണ്ട്
+്കിൽ
+Any burning while passing you are in
+ൽ fever
+or pain in the loin?
+or pain in the vein
+Nothing like that
+did you stop the tablet at that?
+ലേം?
+നോ?
+I continued
+ൽ fine
+itching is
+settled now
+yes
+Fully. Fully. Fully
+്ങ് എനി sweating spells
+ലേക്ക്
+് ഒരു ഷുഗർ ബിലോ സെവന്റി
+്ങൾ നോ
+never
+based was 100
+And 10
+good
+what
+are your home read?
+to start
+ൻ spacing around 128
+you know, you have to take a
+്ങില്ല
+177
+6.6 average
+He writes
+ല്ലേക്ക
+Mr. Kerala, I'm still here
+Excellent!
+Very disciplined
+ന്ന്റെങ്കിൽ നിന്റെങ്കിൽ
+Dr
+yes on the
+20th
+or November?
+that's
+ത്തേക്ക്ക് വേണ്ട്ട് വ
+changes
+ന്ന്റെ മുന്നേഡ്
+Dr
+6 months
+Good
+I have that letter
+did you meet the detitian?
+yes
+Twice
+I reduce the
+to the rice
+No sugar in tea now
+I use this
+to be done
+wonderful
+Are you taking the beat?
+Twelve to the
+a tablet daily
+daily
+every morning
+missing any dose of Met
+on the phone
+Very rarely now
+maybe once
+All right
+wait, wait
+I think you have
+a few hours come down
+Chase. Chase
+Spain, Spain
+Bretton
+listeners, listeners
+നൺ
+Dr
+Dr
+cough. cough
+Any other complaints?
+Nothing
+ൻ്റെങ്കിൽ onlyൻസ്റെ
+little finger is
+ൽ ന്ന് വെച്ചിരിക്കുന്നത്
+so
+okay
+we will watch that
+let me examine you after
+this
+sister
+vitals please
+Visit 2 · This visit
+Doctor
+Thank you
+weight. Weight. Weight is down from 74 to 72.5
+5.5 സ്റ്റ്ലേ
+Doctor
+ലെട്ട് മി ലൂക് അട് ദ ഫീഡ്
+് മിസ്റ്റർ മുഹാന്നൻ
+skin is better
+No ulcer
+monofilament now
+you feel it here
+yes
+Hear me
+mostly feeling
+1/having better than before on the right side
+vibration at the toes still reduced
+്ലെല്ലാഗേഷ്
+ആൻഡ് ചേസ്റ്റ് നോർമൽ
+ൻ എടീമ
+ലോർ ഈസ് ദ നോർവ് ദാമേജ് പെർമനന്റ് ഡോക്ടർ
+പാർട്ട്ലി
+ന്റെ control will prevent it from worsening
+now the reports
+നെ nerve conduction study
+ലേക്ക് വായില്ലേക്ക്
+ൽ ലോവർ ലേംസ്
+്ങൾ. So it confirms diabetic neuropathy
+്ങ. Urine albumin creatinine ratio is 48mg/gmg
+Earlier it was 18
+000. That is mildly raised albumin aneuria
+to the body. Is it the kidney, Dr?
+Doctor
+ന്റെ ചെയ്യും? Early stage kidney involvement from diabetes and pressure
+it is reversible with treatment
+on the 12th is 1.0
+E. G. F. R. A. T
+Doctor
+P.S.I.M. 4.4
+so kidneys are working fine
+Doctor
+on the day. Fasting sugar today one hundred and twenty-eight in lab
+a while
+Is that fine?
+ന് better than before
+H. B. A. 1. C. വി repeat in February
+Doctor
+to complete
+ലെല്ലാൻ പോയും കൊണ്ടും
+no plan
+dictating, dictating
+and sister, sister
+ന്ന് വരെയ്ക്കാൻ പറ്റിയും കൂട്ടിയും കൂട്
+Type
+to diabetes mellitis with diabetic
+to peripheral neuropathy
+്ങ്ങിലേക്ക് കിഡ്നി ഡിസീസ്
+ർ ആൽബ്യൂ മിന്യുവരിയ സ്റ്റേജ് എ ടു
+ഹൈപ്പർടെൻഷൻ
+ലിപിദീമിയെയാ
+B12, Deficiency on Replacement
+Mild, NPD, R, Unchanged
+Won
+്ങ്യാനം കൂട്ടിയാനം കൂട്യാനം കൂട്യാന്മും
+FOR albumin, U, R, and pressure
+creatinine and potassium in two weeks
+Continue എംപഗ്ലിഫ്ലാസ് ഇന് ടെൻ മില്ലിറാം once daily
+ആയി. Metformin വത്ത്നന്റ് മില്ലിറാം ട്വൈസ് ദൈലി
+Sit agliptin one hundred milligrams once daily
+amlodipine five milligrams
+ന്റെ അട്ടോവാസ്റ്റെട്ടിൻ 40 milligrams at night
+ലേക്ക് വർഷം
+ന്റെ മിഥിൽ കബാലാമിൻ ഒത്തിന്റെ ഫയ്വൺരാം ദയിലി
+Pregablilin seventy-five milligrams at night
+I am not increasing pregabulin since pain is controlled
+and I am not stopping metformin
+I thought about it
+for the B12
+but the level will be rechecked
+in three months
+്ലേ
+ലേക്ക് Dr
+Dr
+next, next
+HbA1c
+lipid
+നിന്റെ ക്രൊഫൈൽ
+ബീ ട്വെൽവ്
+ൽ creatinine
+Patassium and urein albumin creatinine ratio in February
+on May
+follow up in 12 weeks
+so by the end of March
+keep the same diet and walking
+്ങി keep the genital hygiene
+food
+Cure daily
+纵്റെ വർണ്ണം
+ന്റെ vomiting or low sugars
+Draft v1 · not signed
+This model may write some words in Malayalam script. The text is shown as it was decoded. Check names, doses and numbers against what was said.
+English
+·
+Connected
+Download All Chunks

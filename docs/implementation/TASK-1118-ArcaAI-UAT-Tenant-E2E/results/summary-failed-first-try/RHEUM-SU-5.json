@@ -1,0 +1,68 @@
+{
+  "tag": "edge-all",
+  "case": "SU-5",
+  "dept": "RHEUM",
+  "label": "EDGE-long: 5 encounters ≈1.5k words each",
+  "agent": "uat-rheum-summary-new-visit",
+  "status": 204,
+  "ms": 67057,
+  "concurrency": 4,
+  "input": {
+    "encounters": 5,
+    "transcriptWords": 7481,
+    "preSummaryWords": 0,
+    "messageStats": {
+      "chars": 45866,
+      "words": 7515,
+      "estTokens": 11467
+    },
+    "variableChars": 2385
+  },
+  "runId": "73c8e488-19e5-8e7f-bc03-22fb58e25594",
+  "sse": {
+    "status": 200,
+    "events": 54,
+    "ttfbMs": 313,
+    "firstTokenMs": 11284,
+    "terminal": "run.failed",
+    "terminalAtMs": 65555,
+    "deltas": 50
+  },
+  "output": "",
+  "outputStats": {
+    "chars": 0,
+    "words": 0,
+    "estTokens": 0
+  },
+  "score": {
+    "recall": 0,
+    "factsSupplied": 4,
+    "factsHit": 0,
+    "missed": [
+      "Orthostatic dizziness for 3 weeks with a near-fall in the bathroom, no loss of consciousness",
+      "Poor appetite, morning nausea and metallic taste for about a month; constipation; nocturia x3; dysuria and urgency x4 days; right great toe pain and swelling x10 days; nocturnal itching and calf cramps",
+      "Allergy: sulfonamide (Septran) rash; no penicillin or contrast reaction",
+      "BP 118/64 sitting, 104/60 at 1 min, 96/56 at 3 min standing with dizziness; pulse 88 irregularly irregular; SpO2 94%; temp 37.1; weight 58 kg"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 12,
+    "headingsFound": 0,
+    "headingsMissing": [
+      "Symptoms",
+      "Current Issues",
+      "Past History",
+      "Treatment History",
+      "Personal History",
+      "Family History",
+      "General Examination",
+      "Local Examination",
+      "Impression",
+      "Plan",
+      "Patient Global Health (PtGH)",
+      "Remarks"
+    ],
+    "nonAscii": false
+  }
+}

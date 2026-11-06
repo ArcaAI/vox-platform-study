@@ -1,0 +1,59 @@
+{
+  "tag": "matrix",
+  "case": "PS-4",
+  "dept": "BREN",
+  "label": "12 notes (4 older than 12 months)",
+  "agent": "uat-bren-pre-summary",
+  "status": 200,
+  "ms": 66172,
+  "concurrency": 4,
+  "input": {
+    "notes": 12,
+    "notesWords": 1863,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 13678
+  },
+  "runId": "7c535524-f6eb-8c95-a955-fb91f4f318ab",
+  "sse": {
+    "status": 200,
+    "events": 34,
+    "ttfbMs": 112,
+    "firstTokenMs": 22989,
+    "terminal": "run.completed",
+    "terminalAtMs": 65786,
+    "deltas": 29
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\n\nConfirmed & Provisional Diagnoses:\n* Hashimoto's thyroiditis (recorded 2025-12-02)\n* Solitary thyroid nodule right lobe in a background of Hashimoto's thyroiditis (recorded 2026-10-30)\n* Left breast fibroadenoma (recorded 2026-05-14)\n\nFamily History:\n* A maternal aunt had breast cancer at the age of 55 years (recorded 2023-03-03)\n* Mother has a goitre (recorded 2023-03-03)\n\nInvestigations (Latest Dept Note):\n* TSH: 3.8 mIU/L (ref 0.4-4.5) (recorded 2026-10-28)\n* Free T4: 1.1 ng/dL (ref 0.8-1.8) (recorded 2026-10-28)\n* Anti-TPO antibody: 412 IU/mL (ref <35) [H] (recorded 2026-10-28)\n* Serum calcium: 9.3 mg/dL (ref 8.6-10.2) (recorded 2026-10-28)\n* 25-OH Vitamin D: 21 ng/mL (ref 30-100) [L] (recorded 2026-10-28)\n* USG neck - right lobe nodule: 2.4 x 1.9 x 1.7 cm solid hypoechoic, no microcalcification, TI-RADS 4; no suspicious nodes [H] (recorded 2026-10-20)\n* USG breast - left 2 o'clock mass: 1.1 x 0.8 cm, BI-RADS 2, stable (recorded 2026-07-14)\n\nDiagnostics & Trends:\n* TSH was 9.8 mIU/L on 2025-12-02 (recorded 2025-12-02), which was later reduced to 3.8 mIU/L on 2026-10-28 (recorded 2026-10-28).\n* Anti-TPO antibody increased from 520 IU/mL on 2025-12-02 (recorded 2025-12-02) to 412 IU/mL on 2026-10-28 (recorded 2026-10-28).\n* Serum calcium was 9.3 mg/dL on 2026-10-28 (recorded 2026-10-28), which was previously 9.0 mg/dL on 2025-01-22 (recorded 2025-01-22).\n* 25-OH Vitamin D decreased from 12 ng/mL on 2025-01-22 (recorded 2025-01-22) to 21 ng/mL on 2026-10-28 (recorded 2026-10-28).\n* Weight decreased from 69 kg on 2023-03-03 (recorded 2023-03-03) to 67 kg on 2025-01-22 (recorded 2025-01-22).\n\nPlan of Care (Latest Dept Note):\n* Triple assessment required for left breast lump (recorded 2026-10-30)\n* Advised monthly breast self-examination a week after periods (recorded 2026-10-30)\n* Annual mammogram advised from age 40 (recorded 2026-10-30)\n\nMedications Prescribed (Latest Dept Note):\n* Levothyroxine 75 mcg once daily on empty stomach (recorded 2026-10-30)",
+  "outputStats": {
+    "chars": 2048,
+    "words": 301,
+    "estTokens": 512
+  },
+  "score": {
+    "recall": 0.25,
+    "factsSupplied": 12,
+    "factsHit": 3,
+    "missed": [
+      "Hashimoto's thyroiditis diagnosed Dec 2025 (TSH 9.8, anti-TPO 520); levothyroxine 50 mcg started 2025-12-02",
+      "Levothyroxine increased from 50 mcg to 75 mcg once daily on 2026-08-06 (TSH 5.9)",
+      "Referred by Medicine to Breast & Endocrine Surgery for FNAC and opinion on 2026-10-30",
+      "Left breast fibroadenoma 1.1 cm, core biopsy 2026-04-02 benign",
+      "Earlier label of fibrocystic breast change was corrected to fibroadenoma on 2026-05-14",
+      "Left breast USG 2026-07-14 BI-RADS 2, unchanged; conservative management, repeat USG in 6 months",
+      "Cyclical mastalgia on 2026-09-24 managed with supportive bra and paracetamol 650 mg SOS",
+      "G2P2L2A0, premenopausal, no OCP use; no prior chest radiation",
+      "Levothyroxine to be taken on empty stomach, separated from calcium/iron/milk"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

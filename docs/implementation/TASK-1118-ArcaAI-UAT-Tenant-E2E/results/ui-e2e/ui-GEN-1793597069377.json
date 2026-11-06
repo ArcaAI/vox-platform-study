@@ -1,0 +1,75 @@
+{
+  "runTag": "ui-GEN-1793597069377",
+  "dept": "GEN",
+  "ui": "http://localhost:5173",
+  "stubs": [
+    "EMR",
+    "audio helper (mmr_agent)"
+  ],
+  "maxSeconds": 15,
+  "encounters": [
+    {
+      "label": "S1-E1",
+      "regNo": "UI97069574",
+      "eventId": "ui-GEN-1793597069377-S1-E1",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": false,
+        "preSummaryButtonText": "Generating pre-summary…",
+        "noNotesHintVisible": false,
+        "autoJobRunningOnLaunch": true,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "preSummaryJobStatus": 201,
+        "preSummaryButtonWhileRunning": "Generate pre-summary",
+        "preSummaryStillPreparing": false,
+        "preSummaryAfterClickS": 0.8,
+        "recapLabelsAtLaunch": [],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 3435
+      },
+      "preSummaryPanel": {
+        "chars": 35,
+        "words": 7,
+        "estTokens": 9
+      },
+      "audioSeconds": 15,
+      "transcript": {
+        "chars": 517,
+        "words": 102,
+        "estTokens": 130,
+        "fidelity": null
+      },
+      "note": {
+        "chars": 2787,
+        "words": 416,
+        "estTokens": 697
+      },
+      "noteAfterStopS": 39.6,
+      "firstTranscriptS": 1.5,
+      "recapFrames": [],
+      "launchState": "new_visit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 3.8,
+        "autoJobFinished": 21.4,
+        "preSummaryClicked": 21.5,
+        "preSummaryOnScreen": 22.3,
+        "recording": 23.4,
+        "presummary:running": 24.4,
+        "firstTranscript": 24.9,
+        "presummary:ready": 33.5,
+        "audioDone": 38.4,
+        "stopClicked": 38.4,
+        "noteFinal": 78,
+        "reviewPhase": 78.3
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    }
+  ]
+}

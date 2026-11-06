@@ -1,0 +1,49 @@
+{
+  "tag": "matrix",
+  "case": "PS-6",
+  "dept": "DERM",
+  "label": "0 notes",
+  "agent": "uat-derm-pre-summary",
+  "status": 200,
+  "ms": 29043,
+  "concurrency": 4,
+  "input": {
+    "notes": 0,
+    "notesWords": 0,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 914
+  },
+  "runId": "7ca600b7-d8ba-86f6-97ac-4c78b50bfa17",
+  "sse": {
+    "status": 200,
+    "events": 30,
+    "ttfbMs": 108,
+    "firstTokenMs": 4423,
+    "terminal": "run.completed",
+    "terminalAtMs": 28682,
+    "deltas": 26
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\n\nConfirmed & Provisional Diagnoses:\n* Hypothyroidism (recorded 2026-10-28)\n\nFamily History:\nNot discussed\n\nInvestigations (Latest Dept Note):\n* TSH: 3.6 mIU/L (ref 0.4-4.5) (recorded 2026-10-28)\n* Free T4: 1.2 ng/dL (ref 0.8-1.8) (recorded 2026-10-28)\n* Anti-TPO antibody: 380 IU/mL [H] (recorded 2026-10-28)\n* Haemoglobin: 12.4 g/dL (ref 12.0-15.0) (recorded 2026-10-28)\n* Ferritin: 28 ng/mL (ref 15-150) (recorded 2026-10-28)\n* 25-OH Vitamin D: 17 ng/mL [L] (ref 30-100) (recorded 2026-10-28)\n* Total IgE: 210 IU/mL [H] (recorded 2026-10-28)\n* ANA (IFA): Negative (ref Negative) (recorded 2026-10-28)\n* Fasting blood glucose: 92 mg/dL (ref 70-100) (recorded 2026-10-28)\n\nDiagnostics & Trends:\n* Anti-TPO antibody is elevated at 380 IU/mL [H] (recorded 2026-10-28)\n* 25-OH Vitamin D level is low at 17 ng/mL [L] (recorded 2026-10-28)\n\nPlan of Care (Latest Dept Note):\n* Review thyroid function tests and anti-TPO antibody results.\n* Discuss management plan for hypothyroidism with the patient.\n* Address Vitamin D deficiency.\n* Discuss management plan for elevated Total IgE.\n\nMedications Prescribed (Latest Dept Note):\nNo medications prescribed in the latest department note",
+  "outputStats": {
+    "chars": 1237,
+    "words": 178,
+    "estTokens": 310
+  },
+  "score": {
+    "recall": 1,
+    "factsSupplied": 1,
+    "factsHit": 1,
+    "missed": [],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

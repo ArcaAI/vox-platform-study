@@ -1,0 +1,49 @@
+{
+  "tag": "matrix",
+  "case": "PS-6",
+  "dept": "ORTH",
+  "label": "0 notes",
+  "agent": "uat-orth-pre-summary",
+  "status": 200,
+  "ms": 38398,
+  "concurrency": 4,
+  "input": {
+    "notes": 0,
+    "notesWords": 0,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 1046
+  },
+  "runId": "76f53c41-e9d5-8b35-bc55-05d98dbd3183",
+  "sse": {
+    "status": 200,
+    "events": 37,
+    "ttfbMs": 99,
+    "firstTokenMs": 1492,
+    "terminal": "run.completed",
+    "terminalAtMs": 37947,
+    "deltas": 33
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\n\nConfirmed & Provisional Diagnoses:\n*   Pain score for right knee on a bad day (recorded 2026-11-02T09:10:00+05:30)\n\nFamily History:\nNot discussed\n\nInvestigations (Latest Dept Note):\n*   HbA1c of 8.1 % (ref 4.0-5.6) [H] (recorded 2026-10-28)\n*   Fasting blood sugar of 142 mg/dL (ref 70-100) [H] (recorded 2026-10-28)\n*   Serum creatinine of 1.0 mg/dL (ref 0.7-1.3) (recorded 2026-10-28)\n*   eGFR of 84 mL/min/1.73m2 (ref >90) [L] (recorded 2026-10-28)\n*   25-OH Vitamin D of 14 ng/mL (ref 30-100) [L] (recorded 2026-10-28)\n*   ESR of 22 mm/hr (ref 0-15) [H] (recorded 2026-10-28)\n*   C-reactive protein of 6.4 mg/L (ref <5) [H] (recorded 2026-10-28)\n*   Serum uric acid of 6.1 mg/dL (ref 3.5-7.2) (recorded 2026-10-28)\n*   Haemoglobin of 13.8 g/dL (ref 13.0-17.0) (recorded 2026-10-28)\n*   LDL cholesterol of 102 mg/dL (ref <100) [H] (recorded 2026-10-28)\n\nDiagnostics & Trends:\n*   Trend in HbA1c from 8.1 % on 2026-10-28 compared to a reference range of 4.0-5.6 % (recorded 2026-10-28)\n*   Trend in Fasting blood sugar of 142 mg/dL on 2026-10-28 compared to a reference range of 70-100 mg/dL (recorded 2026-10-28)\n*   Trend in eGFR of 84 mL/min/1.73m2 [L] on 2026-10-28 compared to a reference >90 mL/min/1.73m2 (recorded 2026-10-28)\n*   Trend in 25-OH Vitamin D of 14 ng/mL [L] on 2026-10-28 compared to a reference 30-100 ng/mL (recorded 2026-10-28)\n*   Trend in ESR of 22 mm/hr [H] on 2026-10-28 compared to a reference 0-15 mm/hr (recorded 2026-10-28)\n*   Trend in C-reactive protein of 6.4 mg/L [H] on 2026-10-28 compared to a reference <5 mg/L (recorded 2026-10-28)\n*   Trend in LDL cholesterol of 102 mg/dL [H] on 2026-10-28 compared to a reference <100 mg/dL (recorded 2026-10-28)\n\nPlan of Care (Latest Dept Note):\n*   Continue current management for pain.\n*   Monitor blood glucose levels.\n*   Monitor renal function.\n*   Monitor Vitamin D levels.\n*   Monitor lipid profile.\n\nMedications Prescribed (Latest Dept Note):\n*   No medications prescribed in the latest department note.",
+  "outputStats": {
+    "chars": 2052,
+    "words": 318,
+    "estTokens": 513
+  },
+  "score": {
+    "recall": 1,
+    "factsSupplied": 1,
+    "factsHit": 1,
+    "missed": [],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

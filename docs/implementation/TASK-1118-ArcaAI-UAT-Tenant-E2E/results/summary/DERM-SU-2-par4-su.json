@@ -1,0 +1,52 @@
+{
+  "tag": "par4-su",
+  "case": "SU-2",
+  "dept": "DERM",
+  "label": "new visit, 2 encounters (E1+E2)",
+  "agent": "uat-derm-summary-new-visit",
+  "status": 200,
+  "ms": 38531,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 1098,
+    "preSummaryWords": 250,
+    "messageStats": {
+      "chars": 6565,
+      "words": 1111,
+      "estTokens": 1642
+    },
+    "variableChars": 2661
+  },
+  "runId": "ab2c7010-aab6-80b6-9be1-88263f17b97a",
+  "sse": {
+    "status": 200,
+    "events": 65,
+    "ttfbMs": 191,
+    "firstTokenMs": 1836,
+    "terminal": "run.completed",
+    "terminalAtMs": 38086,
+    "deltas": 61
+  },
+  "output": "**Presenting Complaints**\n- The patient presented with hair loss involving two bald patches on the head; one at the back and one on top.\n- The patch at the back had become larger over time, described as resembling a coin or more.\n- The patch on top was smaller.\n- No new patches were noted in the last two weeks.\n\n**Evolution of Symptoms**\n- The hair loss began around eight weeks prior to the consultation, in the first week of September.\n- The back patch developed first, followed by the top patch after two or three weeks.\n- The patient reported no itching, burning, pain, or scaling of the scalp associated with the patches.\n\n**Aggravating and Relieving Factors**\n- No specific aggravating factors were identified by the patient; stress was mentioned as a possible factor but not confirmed.\n\n**Past History of Similar Complaints**\n- The patient had previously experienced hives, which are mostly under control now, occurring maybe one or two wheals per week.\n\n**Preceding Illnesses / New Exposures**\n- The patient noted a thyroid problem in September.\n- No new medications, hair dyes, straighteners, shampoos, or oils were used recently.\n\n**History of Atopy**\n- The patient reported sneezing and a runny nose due to dust, consistent with allergic rhinitis. There was no mention of asthma or eczema.\n\n**Treatment History**\n- For hives, the patient took levocetirizine 5 mg at night.\n- Minoxidil lotion (5 percent) was used for two weeks but stopped as there was no change.\n- The patient continues to take levothyroxine 25 mcg once daily in the morning.\n\n**Occupation**\n- Not discussed.\n\n**Personal History**\n- No specific details provided regarding hygiene or cosmetics beyond general routine.\n\n**Past Medical History**\n- Chronic spontaneous urticaria (first recorded March 29, 2026).\n- Hashimoto's thyroiditis (first recorded October 30, 2026).\n- Allergic rhinitis.\n- Low Vitamin D level (17 ng/mL).\n\n**Family History**\n- Mother has vitiligo (white patches on the hands).\n- Father has diabetes.\n- No family history of hair loss like this was reported.\n\n**Clinical Examination**\n- **General:** Pulse 78 bpm, BP 108/70 mmHg, Weight 54 kg, Height 158 cm, BMI 21.6. General examination was normal.\n- **Scalp Examination:** A round to oval bald patch on the back right side of the scalp, measuring approximately three by two and a half centimetres. The skin appeared smooth, skin-coloured, with no scale, redness, scarring, or broken stubs. Another patch was noted on the vertex, around two by two centimetres, with similar features. The rest of the scalp showed normal density without diffuse thinning.\n- **Hair Pull Test:** Four hairs were positive at the edge of the back patch when pulling about fifty hairs gently; two hairs were negative away from the patches.\n- **Dermatoscope Findings (Scalp Patches):** Yellow dots, a few black dots, and short tapering hairs, as well as exclamation-mark hairs at the margin were observed inside the patch. No scale or broken hairs of unequal length were noted.\n- **Other Skin/Mucosa:** Skin on the trunk and thighs showed no wheals today; faint dermographism was present. Oral mucosa was normal. No white patches elsewhere on the body were seen. Neck showed no thyroid enlargement.\n\n**Impression**\n- Patchy alopecia areata, mild, involving two patches on the scalp. The involvement is limited to under five percent of the scalp and is considered mild due to the lack of scarring, allowing for hair regrowth as follicles remain viable. The condition was noted to be more common in individuals with Hashimoto's thyroiditis, chronic urticaria, or an allergic tendency, especially when a family member has vitiligo.\n\n**Investigations Ordered**\n- Reports from October 28, 2026, were reviewed: TSH 3.6 mIU/L (on levothyroxine), Free T4 1.2 ng/dL, Anti-TPO antibody 380 IU/mL, Haemoglobin 12.4 g/dL, Ferritin 28 ng/mL, and Vitamin D 17 ng/mL.\n\n**Treatment Plan**\n- The patient was advised to continue the current management plan for chronic spontaneous urticaria (levocetirizine 5 mg once daily at night) as symptoms were mostly under control.\n- Levothyroxine dosage was confirmed: 25 mcg once daily in the morning on an empty stomach.\n\n**Follow-Up Advice**\n- The patient was advised to continue a symptom diary.",
+  "outputStats": {
+    "chars": 4247,
+    "words": 684,
+    "estTokens": 1062
+  },
+  "score": {
+    "recall": 0.875,
+    "factsSupplied": 8,
+    "factsHit": 7,
+    "missed": [
+      "Treatment so far: minoxidil 5% lotion for 2 weeks without benefit; no injections"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 16,
+    "headingsFound": 16,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

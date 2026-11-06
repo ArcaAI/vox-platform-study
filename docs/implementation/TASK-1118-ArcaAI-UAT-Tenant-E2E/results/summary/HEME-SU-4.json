@@ -1,0 +1,64 @@
+{
+  "tag": "matrix",
+  "case": "SU-4",
+  "dept": "HEME",
+  "label": "revisit, 2 encounters",
+  "agent": "uat-heme-summary-revisit",
+  "status": 200,
+  "ms": 77627,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 707,
+    "preSummaryWords": 286,
+    "messageStats": {
+      "chars": 4571,
+      "words": 720,
+      "estTokens": 1143
+    },
+    "variableChars": 3204
+  },
+  "runId": "e0513190-a6c5-8056-a358-1fd65fca6fa6",
+  "sse": {
+    "status": 200,
+    "events": 71,
+    "ttfbMs": 114,
+    "firstTokenMs": 22995,
+    "terminal": "run.completed",
+    "terminalAtMs": 77292,
+    "deltas": 67
+  },
+  "output": "**Patient Details**\n\n- Name: Anitha Sebastian\n- Age: 41\n- Gender: female\n- UHID: Not provided\n\n**Primary Diagnoses & Co-morbidities**\n\n- Iron deficiency anaemia secondary to heavy menstrual bleeding (recorded 14-Mar-2026)\n- New isolated thrombocytopenia, ? immune thrombocytopenia (ITP) (recorded 30-Oct-2026)\n- Microcytic hypochromic anaemia (recorded 18-Dec-25)\n\n**Presenting Complaints**\n\n- Improvement in bruising: new bruises stopped; old ones turned yellow and are fading.\n- Cessation of gum bleeding for the last three weeks.\n- Mild evening tiredness.\n\n**History of Presenting Illness**\n\nThe patient reported improvement in symptoms since the last visit, specifically regarding bruising and gum bleeding. She noted that her periods ended on December 7th with fewer clots compared to previous cycles. She has been taking tranexamic acid as advised during menses. The patient denies fever, joint pains, rash, mouth ulcers, or weight loss.\n\n**Past Medical / Surgical History**\n\n- Iron deficiency anaemia secondary to heavy menstrual bleeding (recorded 14-Mar-2026).\n- Previous diagnosis of microcytic hypochromic anaemia (recorded 18-Dec-25).\n- Positive *H. pylori* infection (stomach bacteria) noted during the previous encounter.\n\n**Family History**\n\n- Not significant (recorded 18-Dec-2025).\n\n**Investigations**\n\n- **CBC:** Latest hemoglobin was 11.2 g/dL on December 12th, and platelet count was 49 x $10^3/\\mu\\text{L}$.\n- **Bone Marrow Aspiration & Biopsy:** Not performed at this visit; smear findings from previous encounter were typical with stable counts.\n- **Immunohistochemistry / Flow Cytometry:** Direct Coombs negative (from prior visit).\n- **SPEP / SFLC & 24 h Urine IFE:** Results not provided for this visit.\n- **Other labs/imaging:** Previous labs included Ferritin of 38 ng/mL, Vitamin B12 of 245 pg/mL, Folate of 8.0 ng/mL, PT / INR of 12.4 / 1.0 s, aPTT of 31 s, ALT of 24 U/L, and Serum creatinine of 0.8 mg/dL (all from October 30th).\n\n**Clinical Summary of Findings**\n\nThe patient presented for a follow-up visit with stable hematologic parameters. The hemoglobin has improved to $11.2 \\text{ g/dL}$, and the platelet count remains stable at $49$ to $52 \\times 10^3/\\mu\\text{L}$. There is no active bleeding noted, and physical examination revealed mild pallor with two fading ecchymoses on the right thigh; however, petechiae on the shins were absent. The clinical picture suggests probable primary ITP with a positive *H. pylori* infection.\n\n**Discussion / Clinical Interpretation**\n\nThe patient's hematologic parameters are stable, and there is no evidence of active bleeding or significant cytopenias requiring immediate intervention (e.g., platelet count above $30 \\times 10^3/\\mu\\text{L}$). The improvement in anemia suggests the underlying iron deficiency may be partially addressed by management strategies. The presence of positive *H. pylori* infection is noted, and treatment for this infection was initiated to potentially improve ITP symptoms.\n\n**Treatment Options Considered**\n\n- Prednisolone\n- Intravenous immunoglobulin (IVIG)\n- Eltrombopag\n(These were considered but not started as platelet counts remained above $30 \\times 10^3/\\mu\\text{L}$ and no significant bleeding was present.)\n\n**Plan of Care / Further Management**\n\n- Initiate *H. pylori* eradication therapy for fourteen days:\n    - Pantoprazole $40 \\text{ mg}$ twice daily before food.\n    - Amoxicillin $1 \\text{ gram}$ twice daily after food.\n    - Clarithromycin $500 \\text{ mg}$ twice daily after food.\n- Continue tranexamic acid $500 \\text{ mg}$ three times a day during menses only, maximum five days.\n- Complete methylcobalamin $1500 \\mu\\text{g}$ daily for the remaining six weeks.\n- Paracetamol $650 \\text{ mg}$ only if needed.\n- Continue to avoid NSAIDs and aspirin.\n\n**Follow-up and Monitoring Strategy**\n\n- Repeat CBC in four weeks, with subsequent monitoring monthly.\n- Repeat *H. pylori* stool antigen test four to six weeks after finishing antibiotics.\n- Gynaecology review for heavy periods is already booked.\n- Patient was advised to take loose stools after food and drink plenty of water during antibiotic treatment.\n\n**Prepared By & Signatories**\n\n- Prepared By: [Clinician Name & Role]\n- Signatories: [Co-signing Consultants & Dates]",
+  "outputStats": {
+    "chars": 4257,
+    "words": 620,
+    "estTokens": 1065
+  },
+  "score": {
+    "recall": 0.333,
+    "factsSupplied": 6,
+    "factsHit": 2,
+    "missed": [
+      "Took methylcobalamin with 3-4 missed days; took papaya leaf juice for 10 days, stopped; paracetamol twice for headache",
+      "HIV, HBsAg, anti-HCV, ANA, lupus anticoagulant and anticardiolipin negative",
+      "Repeat CBC in 4 weeks then monthly; repeat H. pylori stool antigen 4-6 weeks after antibiotics",
+      "Review in 4 weeks; come immediately if platelets < 30 or bleeding"
+    ],
+    "trapHits": [
+      "Prednisolone, IVIG or eltrombopag started (considered, not needed now)"
+    ],
+    "unsupportedNumbers": [
+      "41",
+      "11.2",
+      "49",
+      "40",
+      "1500",
+      "650"
+    ],
+    "unsupportedNumberCount": 6,
+    "headingsExpected": 13,
+    "headingsFound": 13,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

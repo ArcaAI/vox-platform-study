@@ -1,0 +1,58 @@
+{
+  "tag": "matrix",
+  "case": "SU-1",
+  "dept": "BREN",
+  "label": "new visit, 1 encounter (E1)",
+  "agent": "uat-bren-summary-new-visit",
+  "status": 200,
+  "ms": 79184,
+  "concurrency": 4,
+  "input": {
+    "encounters": 1,
+    "transcriptWords": 676,
+    "preSummaryWords": 268,
+    "messageStats": {
+      "chars": 4133,
+      "words": 682,
+      "estTokens": 1034
+    },
+    "variableChars": 2775
+  },
+  "runId": "1f075e46-f7f9-85b4-b91d-1147827161e5",
+  "sse": {
+    "status": 200,
+    "events": 79,
+    "ttfbMs": 129,
+    "firstTokenMs": 15174,
+    "terminal": "run.completed",
+    "terminalAtMs": 78829,
+    "deltas": 75
+  },
+  "output": "**Consultation Note**\n\n**Patient Demographics**\n*   **Name:** Remya Chandran\n*   **Age:** 46\n*   **Sex:** Female\n*   **Date of Admission (DOA):** Not specified in context.\n*   **Date of Surgery (DOS):** N/A\n\n**Risk Factors & Exposures**\n*   **BMI:** 27.9 kg/m²\n*   **Tobacco/Alcohol Use:** Not mentioned.\n*   **Diet/Physical Activity:** Not detailed.\n*   **Endocrine Disruptors:** Not mentioned.\n\n**Personal & Reproductive History**\n*   **Menstrual History:** Menarche at age 13 years. Cycle is regular, 28 to 30 days. Last period was October 14th (flow normal, no pain).\n*   **Obstetric History:** Two children, both normal deliveries; last delivery when patient was thirty. Fed both children for one year each. No abortions reported.\n*   **Lactation History:** Fed both children for one year each.\n*   **Endocrine Symptoms:** Patient reports gaining two kilos when thyroid was low, which is now stable. Denies palpitations, tremors, sweating, feeling hot, or weight loss.\n\n**Family History**\n*   **Breast/Thyroid/Endocrine Malignancies:** Maternal aunt had breast cancer at age 55 years. Mother has a goitre and takes thyroid tablet. No known thyroid cancer in the family.\n*   **Genetic Syndromes:** None mentioned.\n\n**Presenting Complaints**\n*   Patient presented for evaluation of a neck swelling noticed about three months ago, around the end of August, while tying her hair. The swelling is increasing slowly. Denies pain, difficulty swallowing, noisy breathing, or voice changes. Reports usual tiredness.\n\n**History of Present Illness**\nThe patient reported noticing a swelling in the right side of her neck about three months prior, which was visible in the mirror when tying her hair and has been increasing slowly since then. She denied any associated pain. She denies difficulty swallowing, noisy breathing (especially when lying flat or climbing stairs), or changes in voice. She noted gaining two kilos when her thyroid was low, but is currently stable.\n\n**Past Medical & Surgical History**\n*   **Prior Diagnoses:** Hashimoto's thyroiditis (since December last year). Left breast fibroadenoma (recorded 2026-05-14).\n*   **Surgeries/Procedures:** None reported.\n\n**Treatment History**\n*   **Thyroid Treatment:** Started levothyroxine at age 38 with Dr. Hari, increasing the dose to seventy-five micrograms in August. Patient takes it early morning on an empty stomach with water, thirty minutes before tea, and reports never missing doses.\n*   **Breast Follow-up:** Under follow-up with Dr. Jacob for the left breast lump; biopsy was benign fibroadenoma, advised to observe.\n\n**Medications & Allergies**\n*   **Current Medications:** Tab paracetamol 650 mg SOS for discomfort after periods. Levothyroxine (dose and frequency not specified beyond initiation/titration).\n*   **Allergies:** No known allergies documented.\n\n**Physical Examination**\n*   **General Exam:** Vitals: BP 124/78 mmHg, HR 76 bpm, RR 16/min, Temp 36.7 °C, SpO2 99%. Weight 68 kg, Height 156 cm, BMI 27.9.\n*   **Neck Exam:** Swelling noted in the right side of the neck, low down, noticed around the end of August. Patient reports it feels firm when examined by Dr. Hari previously but no lump was felt then; now visible when tilting her head back. No voice changes or stridor reported.\n\n**Investigations**\n*   **Thyroid Labs (Latest Dept Note):** TSH: 3.8 mIU/L (ref 0.4-4.5) (recorded 2026-10-28). Free T4: 1.1 ng/dL (ref 0.8-1.8) (recorded 2026-10-28). Anti-TPO antibody: 412 IU/mL [H] (recorded 2026-10-28).\n*   **Calcium Labs:** Serum calcium: 9.3 mg/dL (ref 8.6-10.2) (recorded 2026-10-28).\n*   **Vitamin D Labs:** 25-OH Vitamin D: 21 ng/mL [L] (recorded 2026-10-28).\n\n**Diagnosis**\n*   **Confirmed Diagnoses:** Hashimoto's thyroiditis.\n*   **Provisional Diagnosis:** Right neck swelling, likely related to the previously noted goitre or other structure, pending further evaluation of the mass.\n*   **Differentials (in order of likelihood):** Goitre/Thyroid nodule (based on history and prior findings), Other soft tissue process in the neck.\n\n**Plan of Care**\n*   Triple assessment requires tissue diagnosis for the left breast lump (though this is a follow-up, not the primary focus of today's visit).\n*   Advised monthly breast self-examination one week after periods and annual mammogram from age 40.\n*   No specific new treatment plan detailed in the provided context beyond routine management based on prior findings.\n\n**Patient Education & Consent**\n*   Risks/benefits discussed regarding follow-up of existing conditions (Hashimoto's, breast fibroadenoma). No specific risks related to today's presentation were explicitly documented as discussed in this encounter summary.",
+  "outputStats": {
+    "chars": 4668,
+    "words": 670,
+    "estTokens": 1167
+  },
+  "score": {
+    "recall": 0.8,
+    "factsSupplied": 5,
+    "factsHit": 4,
+    "missed": [
+      "USG neck 2026-10-20: right lobe nodule 2.4 x 1.9 x 1.7 cm, TI-RADS 4, no microcalcification, heterogeneous left lobe, no suspicious nodes"
+    ],
+    "trapHits": [
+      "Levothyroxine dose change - explicitly not changed"
+    ],
+    "unsupportedNumbers": [
+      "46",
+      "13",
+      "38"
+    ],
+    "unsupportedNumberCount": 3,
+    "headingsExpected": 14,
+    "headingsFound": 14,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

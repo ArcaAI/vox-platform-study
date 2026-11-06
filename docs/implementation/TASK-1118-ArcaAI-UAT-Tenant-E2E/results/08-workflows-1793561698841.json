@@ -1,0 +1,92 @@
+[
+  {
+    "slug": "uat-surg-consultation",
+    "id": "01a1989b-88d5-7df4-9479-8d0bd213a6dc",
+    "create": 201,
+    "validate": 200,
+    "validateErrors": 0,
+    "publish": 200,
+    "assign": 201
+  },
+  {
+    "slug": "uat-rheum-consultation",
+    "id": "01a1989b-8c2d-706e-a712-10259ee7d12d",
+    "create": 201,
+    "validate": 200,
+    "validateErrors": 0,
+    "publish": 200,
+    "assign": 201
+  },
+  {
+    "slug": "uat-neur-consultation",
+    "id": "01a1989b-8e8c-7565-a0ca-52eacba2b6e6",
+    "create": 201,
+    "validate": 200,
+    "validateErrors": 0,
+    "publish": 200,
+    "assign": 201
+  },
+  {
+    "slug": "uat-orth-consultation",
+    "id": "01a1989b-90ee-7ed6-99e9-fc7b8879950c",
+    "create": 201,
+    "validate": 200,
+    "validateErrors": 0,
+    "publish": 200,
+    "assign": 201
+  },
+  {
+    "slug": "uat-heme-consultation",
+    "id": "01a1989b-94a5-7bd2-9732-8568b19169ba",
+    "create": 201,
+    "validate": 200,
+    "validateErrors": 0,
+    "publish": 200,
+    "assign": 201
+  },
+  {
+    "slug": "uat-bren-consultation",
+    "id": "01a1989b-96f5-701b-98bc-f010273e0a00",
+    "create": 201,
+    "validate": 200,
+    "validateErrors": 0,
+    "publish": 200,
+    "assign": 201
+  },
+  {
+    "slug": "uat-derm-consultation",
+    "id": "01a1989b-9952-79a7-be11-6cf61d603801",
+    "create": 201,
+    "validate": 200,
+    "validateErrors": 0,
+    "publish": 200,
+    "assign": 201
+  },
+  {
+    "slug": "uat-diet-consultation",
+    "id": "01a1989b-9b84-7d17-969c-7fa331d0d335",
+    "create": 201,
+    "validate": 200,
+    "validateErrors": 0,
+    "publish": 200,
+    "assign": 201
+  },
+  {
+    "slug": "uat-neph-consultation",
+    "id": "01a1989b-9deb-7b81-8afe-5733fd6ecad8",
+    "create": 201,
+    "validate": 200,
+    "validateErrors": 0,
+    "publish": 200,
+    "assign": 201
+  },
+  {
+    "slug": "uat-sonc-consultation",
+    "id": "01a1989b-a01c-7d5d-98dd-23b148e829ad",
+    "create": 201,
+    "validate": 200,
+    "validateErrors": 0,
+    "publish": 200,
+    "assign": 201
+  }
+]

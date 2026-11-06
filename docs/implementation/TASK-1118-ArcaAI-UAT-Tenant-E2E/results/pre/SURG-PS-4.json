@@ -1,0 +1,59 @@
+{
+  "tag": "matrix",
+  "case": "PS-4",
+  "dept": "SURG",
+  "label": "12 notes (4 older than 12 months)",
+  "agent": "uat-surg-pre-summary",
+  "status": 200,
+  "ms": 53725,
+  "concurrency": 4,
+  "input": {
+    "notes": 12,
+    "notesWords": 2002,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 15001
+  },
+  "runId": "a1d7af98-1380-8f3a-9954-bd1346952c57",
+  "sse": {
+    "status": 200,
+    "events": 40,
+    "ttfbMs": 93,
+    "firstTokenMs": 5816,
+    "terminal": "run.completed",
+    "terminalAtMs": 53345,
+    "deltas": 36
+  },
+  "output": "Allergies & Contraindications:\n*   Sulphonamide drugs caused a skin rash (2015) (recorded 2024-09-03).\n\nConfirmed & Provisional Diagnoses:\n*   Recurrent biliary colic due to cholelithiasis (6th documented attack this year) (recorded 2026-10-30).\n*   Symptomatic cholelithiasis with recurrent biliary colic (recorded 2025-11-20).\n*   Primary hypothyroidism, Hashimoto thyroiditis (recorded 2024-09-03).\n\nFamily History:\n*   Mother has thyroid disease (recorded 2024-09-03).\n\nInvestigations (Latest Dept Note):\n*   USG Abdomen on 17-Nov-2025 showed multiple gallbladder calculi (largest 7 mm), gallbladder wall 2.5 mm, CBD 5 mm, and mild fatty liver (recorded 2026-10-30).\n*   Total Bilirubin was 0.7 mg/dL (ref 0.3-1.2) on 2026-10-28 (recorded 2026-10-30).\n*   Direct Bilirubin was 0.2 mg/dL (ref 0.0-0.3) on 2026-10-28 (recorded 2026-10-30).\n*   SGPT (ALT) was 28 U/L (ref 7-35) on 2026-10-28 (recorded 2026-10-30).\n*   SGOT (AST) was 26 U/L (ref 8-35) on 2026-10-28 (recorded 2026-10-30).\n*   Alkaline Phosphatase was 92 U/L (ref 35-105) on 2026-10-28 (recorded 2026-10-30).\n*   Serum Lipase was 38 U/L (ref 13-60) on 2026-10-28 (recorded 2026-10-30).\n*   Hemoglobin was 12.4 g/dL (ref 12.0-15.5) on 2026-10-28 (recorded 2026-10-30).\n*   WBC Count was 7800 /uL (ref 4000-11000) on 2026-10-28 (recorded 2026-10-30).\n*   Platelet Count was 2.6 lakh/uL (ref 1.5-4.5) on 2026-10-28 (recorded 2026-10-30).\n*   TSH was 3.4 mIU/L (ref 0.4-4.2) on 2026-10-28 (recorded 2026-10-30).\n*   Fasting Plasma Glucose was 98 mg/dL (ref 70-100) on 2026-10-28 (recorded 2026-10-30).\n*   Serum Creatinine was 0.7 mg/dL (ref 0.5-1.1) on 2026-10-28 (recorded 2026-10-30).\n\nDiagnostics & Trends:\n*   Weight decreased from 80 kg on 2024-09-03 to 79 kg on 2025-12-30, and then to 78 kg on 2026-06-09 (recorded 2026-10-30).\n*   Weight decreased from 79 kg on 2026-11-02 to 79 kg on 2026-10-30, and then to 78 kg on 2026-06-09 (recorded 2026-10-30).\n\nPlan of Care (Latest Dept Note):\n*   Tab Drotaverine 80 mg SOS for pain (recorded 2026-11-02).\n*   Tab Paracetamol 650 mg SOS (recorded 2026-11-02).\n*   Strict low-fat diet (recorded 2026-11-02).\n*   Avoid fried and heavy meals (recorded 2026-11-02).\n*   Avoid NSAIDs (recorded 2026-11-02).\n*   Repeat USG abdomen and LFT in 6 weeks to document stone burden and CBD before listing (recorded 2026-11-02).\n*   Return immediately for fever, yellowness of eyes or pain lasting more than 6 hours (recorded 2026-11-02).\n\nMedications Prescribed (Latest Dept Note):\n*   Tab Drotaverine 80 mg SOS (recorded 2026-11-02).\n*   Tab Paracetamol 650 mg SOS (recorded 2026-11-02).",
+  "outputStats": {
+    "chars": 2589,
+    "words": 375,
+    "estTokens": 648
+  },
+  "score": {
+    "recall": 0.25,
+    "factsSupplied": 12,
+    "factsHit": 3,
+    "missed": [
+      "Symptomatic cholelithiasis with recurrent biliary colic; earlier diagnosis of chronic gastritis revised on 2025-11-20 after USG",
+      "Casualty attendance 2026-09-14 with severe biliary colic and vomiting, treated and discharged, not admitted",
+      "Elective laparoscopic cholecystectomy advised 2026-04-22; patient postponed it (daughter's board exams, family function)",
+      "Diclofenac stopped on 2026-02-17 for NSAID-induced gastric burning; NSAIDs to be avoided",
+      "Primary hypothyroidism (Hashimoto) on thyroxine; dose increased from 50 mcg to 75 mcg OD on 2025-12-30",
+      "Two previous lower segment caesarean sections (2008, 2012)",
+      "Obesity, BMI about 31-32, with mild fatty liver",
+      "Gynaecology check 2026-08-05: Pap smear NILM, normal pelvic USG",
+      "Non smoker, no alcohol; works as a school teacher"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

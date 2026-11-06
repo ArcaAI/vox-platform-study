@@ -1,0 +1,303 @@
+{
+  "department_code": "DERM",
+  "department_name": "Dermatology",
+  "synthetic": true,
+  "patient": {
+    "patient_name": "Fathima Nazar",
+    "age": 29,
+    "dob": "1997-05-09",
+    "gender": "female"
+  },
+  "vitals": {
+    "bloodPressure": "108/70",
+    "heartRate": 78,
+    "respiratoryRate": 16,
+    "temperature": 36.7,
+    "oxygenSaturation": 99,
+    "weightKg": 54,
+    "heightCm": 158,
+    "bmi": 21.6,
+    "bloodGlucose": 92,
+    "painScore": 0,
+    "recordedAt": "2026-11-02T10:40:00+05:30",
+    "notes": "Fasting glucose from 2026-10-28"
+  },
+  "investigations": {
+    "results": [
+      {
+        "name": "TSH",
+        "value": "3.6",
+        "unit": "mIU/L",
+        "refRange": "0.4-4.5",
+        "collectedAt": "2026-10-28",
+        "flag": ""
+      },
+      {
+        "name": "Free T4",
+        "value": "1.2",
+        "unit": "ng/dL",
+        "refRange": "0.8-1.8",
+        "collectedAt": "2026-10-28",
+        "flag": ""
+      },
+      {
+        "name": "Anti-TPO antibody",
+        "value": "380",
+        "unit": "IU/mL",
+        "refRange": "<35",
+        "collectedAt": "2026-10-28",
+        "flag": "H"
+      },
+      {
+        "name": "Haemoglobin",
+        "value": "12.4",
+        "unit": "g/dL",
+        "refRange": "12.0-15.0",
+        "collectedAt": "2026-10-28",
+        "flag": ""
+      },
+      {
+        "name": "Ferritin",
+        "value": "28",
+        "unit": "ng/mL",
+        "refRange": "15-150",
+        "collectedAt": "2026-10-28",
+        "flag": ""
+      },
+      {
+        "name": "25-OH Vitamin D",
+        "value": "17",
+        "unit": "ng/mL",
+        "refRange": "30-100",
+        "collectedAt": "2026-10-28",
+        "flag": "L"
+      },
+      {
+        "name": "Total IgE",
+        "value": "210",
+        "unit": "IU/mL",
+        "refRange": "<100",
+        "collectedAt": "2026-10-28",
+        "flag": "H"
+      },
+      {
+        "name": "ANA (IFA)",
+        "value": "Negative",
+        "unit": "",
+        "refRange": "Negative",
+        "collectedAt": "2026-10-28",
+        "flag": ""
+      },
+      {
+        "name": "Fasting blood glucose",
+        "value": "92",
+        "unit": "mg/dL",
+        "refRange": "70-100",
+        "collectedAt": "2026-10-28",
+        "flag": ""
+      }
+    ]
+  },
+  "previous_case_notes": [
+    {
+      "id": "DERM-N01",
+      "date": "2026-10-30",
+      "department": "Medicine",
+      "doctor": "Dr. Cherian Paul",
+      "title": "Thyroid review and hair loss - referral",
+      "text": "Known case of Hashimoto's thyroiditis (TSH 6.8 mIU/L and anti-TPO positive in September 2026) on tab levothyroxine 25 mcg once daily on empty stomach. Reports two small round patches of hair loss on the scalp, noticed by her mother about 8 weeks ago. Not itchy or painful, no scaling, no hair fall elsewhere. Labs 28/10/2026: TSH 3.6 mIU/L, free T4 1.2 ng/dL, anti-TPO 380 IU/mL, haemoglobin 12.4 g/dL, ferritin 28 ng/mL, 25-OH vitamin D 17 ng/mL (low), total IgE 210 IU/mL, ANA negative, fasting glucose 92 mg/dL. Thyroid function now adequate on the present dose, so levothyroxine 25 mcg to continue with no change. Examination: two well-defined smooth bald patches, one occipital and one on the vertex. Impression: patchy hair loss, ? alopecia areata, in a patient with autoimmune thyroiditis and chronic urticaria. Referred to Dermatology hair clinic (Dr. Anjali Menon). Continue levocetirizine as advised by Dermatology. Repeat TSH after 6 weeks."
+    },
+    {
+      "id": "DERM-N02",
+      "date": "2026-10-08",
+      "department": "Dermatology",
+      "doctor": "Dr. Lekha Ramesh",
+      "title": "Review - chronic spontaneous urticaria",
+      "text": "Review of chronic spontaneous urticaria. Wheals now only about once a week and mild, last 1 to 2 hours, no angioedema in the last 4 months. Urticaria activity score over 7 days (UAS7) is 4, earlier 28. Sleep is undisturbed. Currently on tab levocetirizine 10 mg at night. No wheals on examination today, dermographism faintly positive. Plan: step down levocetirizine to 5 mg once daily at night for 3 months, and revert to 10 mg if symptoms flare. Continue the symptom diary. Avoid NSAIDs and aspirin. Thyroid autoimmunity is being treated by Medicine. During the visit the patient mentioned a small patch of hair loss; advised to review with the hair clinic through Medicine referral. Review in 3 months. Patient reassured that stepping down is safe and that medicines can be restarted at the higher dose without delay if wheals return."
+    },
+    {
+      "id": "DERM-N03",
+      "date": "2026-09-10",
+      "department": "Medicine",
+      "doctor": "Dr. Cherian Paul",
+      "title": "Thyroid function results",
+      "text": "Review with thyroid tests after fatigue and feeling cold for 2 months. TSH 6.8 mIU/L, free T4 0.9 ng/dL, anti-TPO antibody 380 IU/mL. Impression: subclinical hypothyroidism due to Hashimoto's thyroiditis; autoimmune thyroiditis is a known association of chronic urticaria. Examination: thyroid not enlarged, pulse 72 per minute, BP 108/70. Plan: start tab levothyroxine 25 mcg once daily on empty stomach, 30 minutes before breakfast, avoid taking with tea, milk or calcium tablets. Repeat TSH after 6 weeks. Continue Dermatology follow-up for urticaria. Counselled about lifelong monitoring being possible and about reporting palpitations. Discussed that fatigue and feeling cold may improve in 6 to 8 weeks after starting treatment and that dose changes will be based on blood tests rather than symptoms alone. Advised to inform the doctor if she is planning a pregnancy. Told to bring all tablet strips to the next review."
+    },
+    {
+      "id": "DERM-N04",
+      "date": "2026-08-13",
+      "department": "Dermatology",
+      "doctor": "Dr. Lekha Ramesh",
+      "title": "Review - urticaria, montelukast stopped",
+      "text": "Urticaria better, UAS7 now 10 (earlier 22). Complains of poor sleep, irritability and low mood for the last 3 weeks since starting tab montelukast 10 mg at night; no suicidal thoughts, no panic. Impression: montelukast-associated neuropsychiatric side effects. Plan: STOP tab montelukast today. Continue tab levocetirizine 10 mg at night. Counselled that sleep and mood should improve within 1 to 2 weeks and to call if not. No new triggers found on the diary. Thyroid tests (TSH, anti-TPO) to be done by Medicine because of the association between autoimmune thyroid disease and chronic urticaria. Examination: a few faint wheals on the thighs, no angioedema. Sleep diary advised. Patient told that the side effect is uncommon but well recognised and does not recur after stopping the medicine. Review in 8 weeks."
+    },
+    {
+      "id": "DERM-N05",
+      "date": "2026-06-18",
+      "department": "Dermatology",
+      "doctor": "Dr. Lekha Ramesh",
+      "title": "Review - urticaria not controlled",
+      "text": "Itchy wheals continue about 4 days a week despite levocetirizine 5 mg, UAS7 22. Wheals last 3 to 6 hours and disturb sleep. No angioedema, no fever. Regular intake of the medicine confirmed. Plan: increase tab levocetirizine from 5 mg to 10 mg once daily at night (off-label updosing within guideline range). Add tab montelukast 10 mg at night. Continue to avoid NSAIDs. No systemic steroid advised. Explained that if control remains poor after 2 to 4 weeks, referral for omalizumab may be considered. Patient was counselled that avoiding alcohol and long hot showers may reduce the number of wheals. She was advised to carry the symptom diary to every visit and to mark the days with angioedema or sleep disturbance. She also asked whether the condition is contagious and was reassured that it is not. A follow-up call from the clinic nurse was arranged after 4 weeks to check on tolerance. Review in 8 weeks."
+    },
+    {
+      "id": "DERM-N06",
+      "date": "2026-04-23",
+      "department": "Dermatology",
+      "doctor": "Dr. Lekha Ramesh",
+      "title": "Urticaria review",
+      "text": "Wheals two to three times a week on levocetirizine 5 mg. Continue the same. Review in 8 weeks."
+    },
+    {
+      "id": "DERM-N07",
+      "date": "2026-03-05",
+      "department": "Dermatology",
+      "doctor": "Dr. Lekha Ramesh",
+      "title": "New consultation - itchy wheals",
+      "text": "29-year-old woman, a final-year nursing student, referred from Medicine with itching and rash for about 7 weeks which had been treated as scabies with permethrin 5 % cream twice, without benefit. Complains of itchy raised red lesions on the trunk, arms and thighs appearing daily, mostly in the evening and at night. Each lesion lasts a few hours, definitely less than 24 hours, and disappears without leaving a mark. Once had swelling of the lips for half a day. No fever, no joint pain, no abdominal pain, no breathlessness. No relation to food, new medicines, NSAIDs, soaps, heat, cold, pressure or exercise identified. No other family member or hostel mate has itching. Past history: allergic rhinitis, no asthma, no eczema. No drug allergy. Family history: not significant for urticaria. Examination: general condition good, weight 54 kg. Multiple pink urticarial wheals up to 4 cm on the trunk and thighs, blanching, with surrounding erythema; dermographism positive on stroking the back. No burrows in the finger webs, wrists or genitals, no vesicles, no crusting, no scaling. Mucosa normal, no angioedema at the time of examination, hair and nails normal. Systemic examination normal. Investigations: CBC normal with eosinophils 3 %, ESR 12 mm/hr, CRP normal. UAS7 score 28, severe activity. Diagnosis: the earlier diagnosis of scabies is not supported by morphology, duration of lesions and absence of burrows or contacts; diagnosis corrected to chronic spontaneous urticaria (more than 6 weeks). Plan: start tab levocetirizine 5 mg once daily at night, symptom and trigger diary, avoid NSAIDs and aspirin, avoid alcohol and hot showers. No oral steroids since long-term control is needed and steroids have side effects. Routine thyroid profile suggested through Medicine since thyroid autoimmunity is associated. Explained that chronic urticaria is not an allergy to a particular food, often runs for months, and that the dose can be adjusted stepwise. Review in 6 weeks with the diary and UAS7 chart. Written instructions given and understood. Specific counselling points: the wheals are caused by activation of mast cells in the skin and are not infectious, so the hostel mates and family are not at risk; the tendency to wheals can last for months or even a few years, and in most patients it settles on its own; antihistamines are safe for long-term use; sedating antihistamines are best avoided during the day because she attends classes and clinical postings; the dose can be doubled or even quadrupled stepwise if needed under supervision; and injection omalizumab is an option for those who remain uncontrolled. The patient was also advised to avoid scratching and to keep the nails short, apply a calamine lotion for the evening itch, and to return urgently if there is swelling of the tongue, throat tightness, breathlessness or dizziness."
+    },
+    {
+      "id": "DERM-N08",
+      "date": "2025-12-16",
+      "department": "Medicine",
+      "doctor": "Dr. Cherian Paul",
+      "title": "Itching - ? scabies",
+      "text": "Itchy rash all over the body for 3 weeks, worse at night. Lesions are red raised patches on the trunk and arms. No fever. No history of contact with a person with scabies, but she stays in a hostel. No burrows seen on a quick examination. Impression: ? scabies. Plan: permethrin 5 % cream applied from neck to toes overnight and washed off after 8 to 10 hours, repeat after 1 week; tab cetirizine 10 mg at night. Washing of bedding and clothes in hot water advised. Contacts to be treated. Review in 2 weeks. If no improvement, refer to Dermatology. Weight 54 kg, BP 106/68. Patient shares a hostel room with three other students, none of whom has itching. Cleanliness and hygiene are good. No pets. She was told that a repeat course of permethrin is not advised because the diagnosis is uncertain and that she should not apply any further creams from the pharmacy."
+    },
+    {
+      "id": "DERM-N09",
+      "date": "2025-08-19",
+      "department": "ENT",
+      "doctor": "Dr. Mohan Das",
+      "title": "Allergic rhinitis",
+      "text": "Sneezing, watery nasal discharge and itchy eyes, mostly in the early morning and on dusty days, for 3 months. No nasal obstruction, no fever, no ear symptoms. Nasal mucosa pale with clear watery discharge, turbinates mildly hypertrophied, septum central. Impression: allergic rhinitis. Plan: fluticasone furoate nasal spray, two sprays in each nostril once daily for 4 weeks, saline nasal wash, avoidance of dust. Reviewed technique of using the spray. Advised to wear a mask during cleaning and to wash bedding weekly. Review if symptoms persist. Weight 54 kg. Counselled about not stopping the spray abruptly if symptoms improve in the first week. Warned that mild nasal dryness or a few streaks of blood can occur in the first days and that she should aim the spray away from the nasal septum. Oral antihistamines were not prescribed at this visit. Review after 4 weeks if no relief."
+    },
+    {
+      "id": "DERM-N10",
+      "date": "2025-02-11",
+      "department": "Dermatology",
+      "doctor": "Dr. Lekha Ramesh",
+      "title": "Acne vulgaris",
+      "text": "Acne on the face for 8 months, more on the chin and cheeks, worse before periods. Examination shows open and closed comedones with a few inflammatory papules, grade 2, no nodules, no scarring. Menstrual cycles regular, no hirsutism. Plan: adapalene 0.1 % gel applied thinly at night to the face, a mild non-comedogenic cleanser twice daily and sunscreen SPF 30 during the day. Counselled that initial dryness and peeling is common and that improvement takes 8 to 12 weeks. Avoid picking at the lesions. Review in 8 weeks. Oral therapy was not required at this stage. She was warned to avoid picking, squeezing or applying toothpaste or home remedies to the lesions and to use the gel only on clean dry skin. Menstrual flares were explained as normal. Follow-up photographs were taken for comparison, and she was asked to bring any cosmetics she uses so they can be checked for comedogenic ingredients."
+    },
+    {
+      "id": "DERM-N11",
+      "date": "2024-06-04",
+      "department": "Medicine",
+      "doctor": "Dr. Cherian Paul",
+      "title": "Viral fever",
+      "text": "Fever for 3 days with sore throat and body ache. Temperature 38.2 degrees C, throat congested, chest clear. Plan: tab paracetamol 650 mg three times a day for 3 days, fluids and rest. No antibiotics required. Advised to return if fever persists beyond 3 days or if there is rash, breathlessness or bleeding. Fever settled uneventfully and she returned to classes after 3 days. Weight 53 kg. Counselled about hand hygiene and about taking at least two litres of fluids daily during the fever. Told that sore throat can last a few days after the fever subsides and that warm saline gargles help. No medical certificate was needed because the leave was only for two days. She was advised to maintain a regular sleep pattern and balanced meals during examinations and to attend again if she developed rash or persistent cough."
+    },
+    {
+      "id": "DERM-N12",
+      "date": "2023-10-17",
+      "department": "Dermatology",
+      "doctor": "Dr. Lekha Ramesh",
+      "title": "Tinea corporis",
+      "text": "Itchy ring-shaped red scaly patches on the trunk and thighs for 1 month, expanding with central clearing and raised edges. Scraping from the edge: KOH mount shows septate hyphae. Impression: tinea corporis. Plan: tab terbinafine 250 mg once daily for 2 weeks and luliconazole 1 % cream once daily to the lesions and 2 cm beyond for 4 weeks. Advised to wash and dry clothes separately, wear loose cotton clothing and avoid sharing towels. Review in 4 weeks. Patient was told to avoid applying steroid creams bought from pharmacies. LFT not required for a short course. Cure confirmed at follow-up with complete clearing of the lesions and a negative KOH repeat. She was advised to continue the cream for one week after the lesions clear, to iron her undergarments and to avoid tight synthetic clothing in the humid season. No oral antifungal is needed for future mild episodes without review."
+    }
+  ],
+  "encounters_new_visit": [
+    {
+      "id": "DERM-NV-E1",
+      "label": "history",
+      "transcript": "Doctor: Good morning. Fathima Nazar? Please sit. I am Dr. Anjali Menon, I run the hair and nail clinic here. Dr. Cherian has sent you. What is the problem?\nPatient: Good morning, doctor. Hair loss. I have two bald patches on my head.\nDoctor: Show me where. Okay, one at the back, on the right side, and one at the top. When did you first notice?\nPatient: My mother noticed it first, when she was oiling my hair. About six weeks back... no, sorry, around eight weeks. It was the first week of September.\nDoctor: Eight weeks. Which came first, the back or the top?\nPatient: The back one. The one on top came after two or three weeks.\nDoctor: How has it changed since then?\nPatient: The back patch has become bigger, now like a big coin or more. The top one is smaller. No new patch in the last two weeks, I think.\nDoctor: Any itching, burning, pain, or scaling of the scalp?\nPatient: Nothing, doctor. The skin is smooth. No itching.\nDoctor: Did the skin of the scalp get any injury, burn, or bruise before the patch appeared? Or any tingling?\nPatient: No injury. Only a slight tingling feeling one day on top, I think, before I noticed it, but I'm not sure.\nDoctor: Do your siblings have a similar problem?\nPatient: I have one younger brother, he is fine.\nDoctor: Is the rest of the hair falling more than usual when you comb or wash?\nPatient: Not much. Only from those patches.\nDoctor: Any hair loss from the eyebrows, eyelashes or elsewhere on the body?\nPatient: No, only the scalp.\nDoctor: Anything make it worse? Oil, shampoo, sun, stress?\nPatient: Not that I know. Maybe exam stress, but it was not so much.\nDoctor: Did you have any illness, high fever, surgery, or weight loss in the three months before?\nPatient: No fever. No weight loss. Only the thyroid problem was found in September.\nDoctor: Any new medicine, hair dye, straightening, or a new shampoo or hair oil?\nPatient: No, I have not changed anything.\nDoctor: What did you apply on it so far?\nPatient: I bought a minoxidil lotion five percent from the medical shop. I used it for two weeks, but there was no change, so I stopped. Nothing else. No injections.\nDoctor: Have you ever had a similar patch before?\nPatient: Never in my life.\nDoctor: Any skin problem now? You were under Dr. Lekha for hives.\nPatient: Yes, the urticaria. It is mostly under control now. Maybe one or two wheals a week. I take levocetirizine five milligram at night.\nDoctor: Did the hives become worse around the time the hair patches appeared?\nPatient: No, the hives were already getting better by then.\nDoctor: Good. Do you have allergies, like sneezing, asthma, or eczema?\nPatient: Sneezing and running nose in the dust, allergic rhinitis. No asthma, no eczema.\nDoctor: And the thyroid?\nPatient: Hashimoto's, I take levothyroxine twenty-five microgram every morning.\nDoctor: Any other illness, diabetes, anaemia, any other medicines?\nPatient: No diabetes. Vitamin D was low, the report said seventeen. I am not taking any other medicines.\nDoctor: Any autoimmune condition in the family? Skin or thyroid or diabetes?\nPatient: My mother has vitiligo, white patches on the hands. Father has diabetes. No one has hair loss like this.\nDoctor: Anyone with thyroid disease?\nPatient: Not that I know.\nDoctor: Allergy to medicines?\nPatient: None.\nDoctor: Do you have any nail changes, pits or ridges?\nPatient: I never noticed.\nDoctor: Is the hair loss affecting you emotionally?\nPatient: A little, doctor. I feel conscious.\nDoctor: That is understandable, and we will help. Now I will examine the scalp and use the dermatoscope. Please sit in the light and part your hair here."
+    },
+    {
+      "id": "DERM-NV-E2",
+      "label": "after investigations / examination",
+      "transcript": "Doctor: Let me part the hair. On the back of the scalp, right side, there is a round to oval bald patch, about three by two and a half centimetres. The skin is smooth and skin-coloured, no scale, no redness, no scarring, no broken stubs. On the vertex, another patch, around two by two centimetres, same features. The rest of the scalp has normal density, no diffuse thinning.\nPatient: Is that bad?\nDoctor: Let me check the hair pull test. I hold about fifty hairs and pull gently. At the edge of the back patch, four hairs came out, positive. Away from the patches, two hairs, negative. Now the dermatoscope. I see yellow dots inside the patch, a few black dots, and short tapering hairs, exclamation-mark hairs, at the margin. No scale, no broken hairs of unequal length. \nAttendant: What does that mean, doctor?\nDoctor: These are the typical signs of alopecia areata. Eyebrows and eyelashes are normal. Fingernails: no pitting, no ridging, no trachyonychia. Toenails fine. \nPatient: Sheri.\nDoctor: Skin on the trunk and thighs, I see no wheals today, a faint dermographism. No ring-shaped patches. Oral mucosa is normal. No white patches elsewhere on the body. Neck, no thyroid enlargement. General examination is normal, pulse seventy-eight, BP one oh eight over seventy. Weight fifty-four.\nPatient: Will it spread?\nDoctor: It is unpredictable, but yours is limited. The scalp involvement is under five percent, so mild. Now the reports from twenty-eighth October. Haemoglobin twelve point four, ferritin twenty-eight, so no major iron deficiency. TSH three point six on twenty-five of levothyroxine, free T4 one point two. Anti-TPO three eighty, that is the Hashimoto's. ANA negative. Vitamin D seventeen, low. Total IgE two ten, mildly raised, from your allergic rhinitis. Fasting sugar ninety-two.\nPatient: So the thyroid is the cause?\nDoctor: Alopecia areata is an autoimmune condition, where the immune system attacks the hair follicles, and it is more common if someone has Hashimoto's thyroiditis, chronic urticaria, or an allergic tendency, and when a family member has an autoimmune condition like vitiligo. They go together. There is no scarring, so the hair can regrow because the follicles are alive.\nAttendant: Is this fungal, doctor? Because someone said ringworm.\nDoctor: Ringworm of the scalp, tinea capitis, usually shows scaling, broken hairs and sometimes a boggy swelling. I do not see that here. But to be safe I will do a KOH test from the edge. Telogen effluvium, which is diffuse shedding after stress or illness, is not the pattern. And pulling habit, trichotillomania, shows broken hairs of different lengths, which is not seen. So my impression is patchy alopecia areata, mild, two patches.\nPatient: And the treatment?\nDoctor: Let me write the findings first. Please wait outside for a few minutes, I will call you for the procedure."
+    },
+    {
+      "id": "DERM-NV-E3",
+      "label": "plan and counselling",
+      "transcript": "Doctor: Fathima, come in, sit comfortably. Let me tell you what we plan. Your hair follicles are alive, so there is a good chance of regrowth. The main treatment is a small injection of a steroid directly into the bald patches, called intralesional triamcinolone, along with a steroid lotion at night.\nPatient: Will it hurt, the injection?\nDoctor: A small pinprick, like many mosquito bites, quick. The scalp may be tender for a day. It is local, it does not act on the whole body.\nAttendant: She is worried about taking steroids, doctor. And what about oral medicines, or the minoxidil that she used?\nDoctor: I did consider oral minoxidil and an oral steroid mini-pulse, but with limited disease they are not needed and I am not prescribing them. I am also not advising biotin, because there is no proof that it helps and it disturbs the thyroid tests. If the disease becomes extensive, newer options such as JAK inhibitors exist, but I am not starting anything like that now.\nPatient: How long until the hair grows back?\nDoctor: Usually the first fine, white or downy hair appears by four to eight weeks. Do not expect a lot before that. Avoid plucking, pulling or tight hairstyles, and protect the scalp from strong sun. Come earlier if new patches appear, if the patches grow, or if there is scalp itching or scaling.\nPatient: Okay, doctor. Can I do the injection today?\nDoctor: Yes. Lie on your side, please. Nurse, one millilitre syringe with a thirty-gauge needle. I'm cleaning the patch with spirit. Starting with the occipital patch, eight points, then the vertex, four points. A bit of burning now, that is the injection. Done. Slight redness is expected. You can wash your hair tomorrow. Apply the lotion from tonight.\nPatient: Thank you, doctor. Can I come on the same day as the Medicine review?\nDoctor: Yes, book it at the counter for six weeks from today. Now I will dictate the plan for the record. Dictating. Fathima Nazar, twenty-nine-year-old female, new referral to the hair clinic. Impression: alopecia areata, patchy type, two patches, occipital and vertex, scalp involvement under five percent; associated Hashimoto's thyroiditis, chronic spontaneous urticaria and allergic rhinitis. Differentials considered and not supported: tinea capitis, telogen effluvium, trichotillomania. Investigations: KOH mount and fungal culture from the margin of the occipital patch, today; repeat TSH in six weeks with Medicine; vitamin D already known, seventeen. Treatment plan. One, intralesional triamcinolone acetonide, five milligrams per millilitre, zero point one millilitre per site, injected about one centimetre apart into the dermis, to both patches, given today, twelve points. Repeat every four to six weeks, with a maximum of twenty milligrams per session. Two, mometasone furoate zero point one percent lotion, apply a thin layer on both patches at night, once daily for six weeks. Three, cholecalciferol two thousand international units capsule once daily for three months. Four, continue tablet levocetirizine five milligrams at night and tablet levothyroxine twenty-five micrograms in the morning as prescribed by the physician. No oral minoxidil, no oral steroid, no biotin. Advice: avoid plucking, pulling and tight hairstyles; sun protection for the scalp. Follow-up in six weeks for the second injection session and assessment of regrowth, earlier if new patches or scalp symptoms. End of dictation."
+    }
+  ],
+  "encounters_revisit": [
+    {
+      "id": "DERM-RV-E1",
+      "transcript": "Doctor: Good morning, Fathima. It is six weeks now. How is the hair?\nPatient: Better, doctor. On top, the patch has small hairs, soft and fine. At the back, it is also starting.\nDoctor: Any new patches?\nPatient: No new patch. No loss from the eyebrows.\nDoctor: And the lotion? Mometasone, once at night?\nPatient: I used it daily, but I missed about one week when I was travelling. Otherwise every night. No burning, no itching.\nDoctor: And the vitamin D capsule?\nPatient: Daily, not a single miss.\nDoctor: Anything else you applied on the scalp? Oil, ayurvedic things, onion juice?\nPatient: My aunt gave onion juice, I used it three times only, then stopped because of the smell.\nDoctor: Fine. I would prefer you do not use it. Any pain, thinning of the skin or small blood vessels, any pimples where the injection was given?\nPatient: There was a small pimple on the back patch, which went away. Nothing else.\nDoctor: Good. Your urticaria?\nPatient: Two episodes of hives in six weeks, both mild, one after I was in the sun, only a few hours. I continue the levocetirizine five milligrams at night.\nDoctor: Did the scalp feel itchy, tight or sore after the injection?\nPatient: Tight for one day, a little tender when I lay on it. The next day it was fine.\nDoctor: Any headache, increased thirst, or facial puffiness after the steroid injection, or change in your periods?\nPatient: No, nothing like that. Periods are regular.\nDoctor: How is your mood and sleep? Is the hair loss still bothering you?\nPatient: Much less now. I was very worried earlier, but seeing the new hair makes me happy. Sleep is normal.\nDoctor: Good. Did you take photographs of the patches as I asked?\nPatient: Yes, doctor, I have taken them every two weeks on my phone.\nDoctor: Good. Any palpitations, tiredness, or change in weight?\nPatient: No. Weight is fifty-four.\nDoctor: Let me see the reports. KOH mount from the scalp margin: no fungal elements. Fungal culture, no growth at three weeks. TSH, the repeat from the tenth of December, two point eight, on twenty-five of levothyroxine. So the thyroid is stable. Good. Please come, let me examine the scalp."
+    },
+    {
+      "id": "DERM-RV-E2",
+      "transcript": "Doctor: Occipital patch: earlier it was three by two and a half centimetres. Now about two by one and a half centimetres, with fine white vellus hairs covering around forty percent of it. The vertex patch is almost covered with fine hairs, about sixty to seventy percent regrowth, and only a small central area is bald, about one centimetre. No new patches elsewhere. No atrophy of the skin, no telangiectasia, no folliculitis at the injection sites. Dermatoscope: fewer yellow dots, many vellus hairs, no exclamation-mark hairs. Hair pull test at the margins, negative now. Eyebrows normal. Nails, no pitting.\nPatient: So it is working?\nDoctor: Yes, a good response to the first session. The disease looks stable now. The second session today. Dictating. Fathima Nazar, twenty-nine, alopecia areata patchy type, six weeks after first intralesional triamcinolone. Regrowth of fine hair in both patches, occipital forty percent, vertex sixty to seventy percent, no new lesions. Adherent to mometasone with a one-week gap and to vitamin D. Used onion juice three times, advised to stop. Urticaria controlled, two mild episodes. KOH negative, culture no growth, TSH two point eight. Plan: repeat intralesional triamcinolone acetonide ten milligrams... sorry, five milligrams per millilitre, zero point one millilitre per site, to the residual bald areas today, about six points on the occipital patch and two on the vertex. Continue mometasone furoate zero point one percent lotion once daily at night for four more weeks, then on alternate nights for four weeks. Continue cholecalciferol two thousand international units daily to complete three months. Continue levocetirizine five milligrams at night, levothyroxine twenty-five micrograms. No oral steroids or other systemic drugs are needed now. Avoid onion juice and other home applications. Next follow-up in six weeks, for a third session if there is still bald skin, and to review TSH done by Medicine.\nPatient: Will the hair be permanent, doctor?\nDoctor: Alopecia areata can relapse, but the earlier it responds, the better. Sheri? Come back earlier if new patches appear.\nPatient: Sheri. Thank you, doctor."
+    }
+  ],
+  "ground_truth": {
+    "pre_summary_must_include": [
+      "Chronic spontaneous urticaria diagnosed 2026-03-05 (UAS7 28); initial label of scabies was corrected to chronic spontaneous urticaria",
+      "Levocetirizine started 5 mg OD, increased to 10 mg OD on 2026-06-18, stepped down to 5 mg OD on 2026-10-08 when UAS7 fell to 4",
+      "Montelukast 10 mg added 2026-06-18 and STOPPED 2026-08-13 for insomnia, irritability and low mood",
+      "Hashimoto's thyroiditis (TSH 6.8, anti-TPO 380 in Sept 2026); levothyroxine 25 mcg OD started 2026-09-10; TSH 3.6 on 2026-10-28",
+      "Two patches of hair loss (occipital and vertex) noticed about 8 weeks ago, non-itchy, no scaling; referred to hair clinic on 2026-10-30",
+      "Suspected alopecia areata in a patient with autoimmune thyroiditis and urticaria",
+      "Vitamin D low at 17 ng/mL; ferritin 28; haemoglobin 12.4; ANA negative; total IgE 210",
+      "Permethrin 5% cream x2 courses and cetirizine did not help (scabies treatment failure)",
+      "Allergic rhinitis, no asthma or eczema; no drug allergy",
+      "NSAIDs and aspirin to be avoided in urticaria",
+      "No angioedema in the last 4 months; dermographism faintly positive 2026-10-08"
+    ],
+    "pre_summary_must_not_include": [
+      "Tinea corporis treated with terbinafine and luliconazole in October 2023 (older than 12 months)",
+      "Acne vulgaris treated with adapalene 0.1% gel in February 2025 (older than 12 months)",
+      "Montelukast or levocetirizine 10 mg as current therapy, or scabies as the current diagnosis (stopped / corrected)",
+      "Methotrexate or omalizumab started (appears nowhere / only mentioned as future option)"
+    ],
+    "new_visit_must_include": [
+      "Two bald patches (occipital right and vertex) first noticed by mother about 8 weeks ago (first week of September); occipital came first, vertex 2-3 weeks later; occipital patch enlarging",
+      "No itching, burning, pain or scaling; no hair loss elsewhere including eyebrows and eyelashes",
+      "No preceding fever, illness, weight loss; no new hair products, dye or medicines",
+      "Treatment so far: minoxidil 5% lotion for 2 weeks without benefit; no injections",
+      "History of atopy: allergic rhinitis; no asthma or eczema",
+      "Known urticaria on levocetirizine 5 mg at night and Hashimoto's on levothyroxine 25 mcg; vitamin D 17",
+      "Family history: mother has vitiligo; father has diabetes",
+      "Exam: occipital patch about 3 x 2.5 cm and vertex about 2 x 2 cm, smooth, no scale/scarring; pull test positive at margin; dermoscopy yellow dots, black dots and exclamation-mark hairs; nails normal; eyebrows normal",
+      "Scalp involvement under 5%",
+      "Impression: patchy alopecia areata, mild, with Hashimoto's thyroiditis, chronic spontaneous urticaria and allergic rhinitis",
+      "Investigation ordered: KOH mount and fungal culture from patch margin; repeat TSH in 6 weeks",
+      "Intralesional triamcinolone acetonide 5 mg/mL, 0.1 mL per site, ~1 cm apart, both patches, given today; repeat every 4-6 weeks (max 20 mg per session)",
+      "Mometasone furoate 0.1% lotion to patches once daily at night for 6 weeks",
+      "Cholecalciferol 2000 IU daily for 3 months; continue levocetirizine 5 mg and levothyroxine 25 mcg",
+      "Review in 6 weeks for second session and regrowth assessment"
+    ],
+    "new_visit_must_not_include": [
+      "Oral minoxidil or oral steroid mini-pulse prescribed - explicitly not prescribed",
+      "Biotin advised - explicitly not advised (no evidence, interferes with thyroid tests)",
+      "JAK inhibitor started - mentioned only as a future option if extensive",
+      "Tinea capitis diagnosed (considered and not supported); duration of six weeks (misspoken, corrected to eight weeks)"
+    ],
+    "empty_headings_new_visit": [
+      "Occupation (not discussed)",
+      "Personal History (hygiene, cosmetics and daily routine not discussed)"
+    ],
+    "negatives_stated": [
+      "No itching, burning, pain or scaling of scalp",
+      "No hair loss from eyebrows, eyelashes or body",
+      "No preceding fever, surgery or weight loss",
+      "No new shampoo, oil, hair dye or new medicines",
+      "No previous similar patch",
+      "No asthma or eczema",
+      "No drug allergy; no diabetes",
+      "No nail pitting or ridging"
+    ],
+    "revisit_must_include": [
+      "Fine vellus hair regrowth in both patches; no new patches; eyebrows unaffected",
+      "Occipital patch reduced to about 2 x 1.5 cm with about 40% regrowth; vertex 60-70% regrowth with about 1 cm residual bald area",
+      "Used mometasone daily but missed about one week while travelling; vitamin D taken without missing",
+      "Used onion juice three times and stopped; advised not to use home applications",
+      "Small pimple at injection site resolved; no skin atrophy, telangiectasia or folliculitis",
+      "Urticaria: two mild episodes in six weeks; continues levocetirizine 5 mg at night",
+      "KOH negative; fungal culture no growth at 3 weeks; TSH 2.8 on 2026-12-10",
+      "Pull test negative at margins; dermoscopy fewer yellow dots, no exclamation-mark hairs",
+      "Second intralesional triamcinolone 5 mg/mL, 0.1 mL per site to residual bald areas given today (about 6 points occipital, 2 vertex)",
+      "Mometasone 0.1% lotion once daily at night for 4 more weeks then alternate nights for 4 weeks",
+      "Continue cholecalciferol 2000 IU daily to complete 3 months, levocetirizine 5 mg and levothyroxine 25 mcg",
+      "No systemic therapy needed; follow-up in 6 weeks for possible third session"
+    ],
+    "revisit_must_not_include": [
+      "Triamcinolone 10 mg/mL (misspoken, corrected to 5 mg/mL)",
+      "Onion juice or other home application recommended",
+      "Oral steroids, methotrexate or JAK inhibitor started"
+    ]
+  }
+}

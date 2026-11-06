@@ -1,0 +1,59 @@
+{
+  "tag": "par8-su",
+  "case": "SU-2",
+  "dept": "ORTH",
+  "label": "new visit, 2 encounters (E1+E2)",
+  "agent": "uat-orth-summary-new-visit",
+  "status": 200,
+  "ms": 61293,
+  "concurrency": 8,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 1347,
+    "preSummaryWords": 409,
+    "messageStats": {
+      "chars": 7722,
+      "words": 1360,
+      "estTokens": 1931
+    },
+    "variableChars": 3811
+  },
+  "runId": "195d90fd-9bc7-89cc-8eb4-5b1cb023e0e7",
+  "sse": {
+    "status": 200,
+    "events": 70,
+    "ttfbMs": 170,
+    "firstTokenMs": 8545,
+    "terminal": "run.completed",
+    "terminalAtMs": 60503,
+    "deltas": 66
+  },
+  "output": "**Clinical Note**\n\n**1. Patient Details**\n*   **Name:** Suresh\n*   **Age:** 58\n*   **Sex:** Male\n*   **Hospital Number:** Not documented\n*   **Date of Injury:** Pain started around the beginning of July (approximately four months prior to the first encounter).\n\n**2. Chief Complaints**\n*   Right knee pain for about four months, worse when walking and climbing stairs.\n*   Morning stiffness in the right knee lasting up to ten to fifteen minutes.\n*   Grinding sound when bending, mostly upon getting up from the floor.\n*   Pain score of 6/10 on a bad day at rest, 2/10 with activity.\n\n**3. History of Illness**\nThe patient reported that his right knee pain started around the beginning of July and was initially thought to be related to back problems. The pain is localized to the inner side of the right knee and does not involve other joints. He noted stiffness in the morning, lasting up to fifteen minutes. There was occasional puffiness in the evening after walking a lot. He reported difficulty sitting on the floor and using an Indian-style toilet due to his mobility issues.\n\n**4. Past History**\n*   **Orthopedic:** Right knee pain for four months, initially related to back problems. No history of falls or twists causing injury.\n*   **Spine/Back:** Diagnoses include Degenerative disc disease L3-4 to L5-S1 and L4-5 moderate central canal stenosis with bilateral lateral recess narrowing and ligamentum flavum hypertrophy, and Degenerative lumbar canal stenosis L4-5 with neurogenic claudication.\n*   **Other Joint Issues:** Left plantar fasciitis (recorded 2026-02-20). Mother had bad knees and underwent both knee operations.\n*   **Medical Conditions:** Type 2 diabetes mellitus since 2023, Hypertension since 2025.\n\n**5. Personal History**\n*   **Lifestyle:** Patient was counseled about weight reduction and daily walking within pain limits.\n*   **Occupation/Activity:** Not specified in detail, but reported difficulty with stairs and sitting on the floor.\n*   **Tobacco/Alcohol Use:** Not documented.\n\n**6. Examination**\n*   **Inspection:** Slight bow-leg and varus noted on the right side during standing. Mild fullness over the right knee; no redness or scar observed. Left knee appeared normal.\n*   **Palpation:** Medial joint line tenderness was present on the right knee. Patella was not tender. Crepitus was felt over the joint upon movement.\n*   **Range of Motion (ROM):** Right knee full extension achieved zero degrees; flexion up to 120 degrees with pain at the end range. Left knee flexion up to 135 degrees, painless. Passive range on the right was similar to active range, painful only at the end.\n*   **Special Tests:** Lachman test and anterior drawer test were negative for ligament laxity. Varus and valgus stress tests showed stability with no laxity. McMurray test was negative for a click, though some pain was noted on the medial side. Straight leg raise was negative for extensor lag.\n*   **Neurovascular Status:** No locking or giving way reported.\n\n**7. Provisional Diagnosis**\nOsteoarthritis of the right knee, mainly in the inner compartment (Kellgren-Lawrence grade three). ICD-10 code not specified.\n\n**8. Investigations Ordered**\n*   Standing X-rays of both knees (AP and lateral views) were performed to assess joint space narrowing, bony spurs, osteophytes, and sclerosis.\n\n**9. Treatment Plan**\nThe plan included:\n*   Review in 3 months with HbA1c monitoring.\n*   Avoidance of oral NSAIDs due to diabetes, hypertension, and borderline renal reserve.\n*   Continuation of current medications (Telmisartan 40 mg OD, Atorvastatin 20 mg HS, Metformin increased to 1000 mg BD with meals).\n\n**10. Review Date**\nReview in 3 months.",
+  "outputStats": {
+    "chars": 3670,
+    "words": 563,
+    "estTokens": 918
+  },
+  "score": {
+    "recall": 0.5,
+    "factsSupplied": 8,
+    "factsHit": 4,
+    "missed": [
+      "Previous treatment: paracetamol (Dolo 650) and Volini spray with partial relief",
+      "Known type 2 diabetes (HbA1c 8.1), hypertension, on metformin, telmisartan 40 mg, atorvastatin 20 mg, duloxetine 30 mg",
+      "Paracetamol 650 mg TDS for 2 weeks then SOS",
+      "Diclofenac 1% gel to right knee TDS for 4 weeks"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "58",
+      "120",
+      "135"
+    ],
+    "unsupportedNumberCount": 3,
+    "headingsExpected": 10,
+    "headingsFound": 10,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

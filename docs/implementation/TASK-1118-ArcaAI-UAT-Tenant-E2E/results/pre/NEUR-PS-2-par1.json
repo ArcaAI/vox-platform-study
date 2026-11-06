@@ -1,0 +1,54 @@
+{
+  "tag": "par1",
+  "case": "PS-2",
+  "dept": "NEUR",
+  "label": "3 notes, same department",
+  "agent": "uat-neur-pre-summary",
+  "status": 200,
+  "ms": 10827,
+  "concurrency": 1,
+  "input": {
+    "notes": 3,
+    "notesWords": 689,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 5986
+  },
+  "runId": "2f7e425e-d761-825a-b21c-67d26e6ff60b",
+  "sse": {
+    "status": 200,
+    "events": 29,
+    "ttfbMs": 197,
+    "firstTokenMs": 1008,
+    "terminal": "run.completed",
+    "terminalAtMs": 10406,
+    "deltas": 25
+  },
+  "output": "Allergies & Contraindications:\n- No known allergies documented (context_formatted_previous_visits)\n\nConfirmed & Provisional Diagnoses:\n- Recurrent right posterior canal BPPV, with complete relief after Epley manoeuvre performed today twice (context_formatted_previous_visits)\n- Hypertension (context_formatted_previous_visits)\n- Type 2 diabetes (context_formatted_previous_visits)\n\nFamily History:\n- Ex-smoker (bidi 10 per day for 25 years, quit in 2012) (context_formatted_previous_visits)\n\nInvestigations (Latest Dept Note):\n- MRI Brain with DWI showed no acute infarct and no restricted diffusion, but demonstrated chronic periventricular small vessel ischaemic changes (recorded 2026-11-01) (context_formatted_test_results)\n- Carotid Doppler showed Right ICA 60-69% stenosis (PSV 210 cm/s) and left ICA <30% (recorded 2026-11-01) (context_formatted_test_results)\n- ECG showed sinus rhythm with no atrial fibrillation (recorded 2026-11-01) (context_formatted_test_results)\n- HbA1c was 7.2 % (ref 4.0-5.6) (recorded 2026-11-01)\n\nDiagnostics & Trends:\n- Blood pressure readings have been suboptimal despite two drugs, with home BP readings in the last two weeks being 140-150/88-94 (context_formatted_previous_visits)\n- The patient has a history of hypertension since 2014 and type 2 diabetes since 2018 (context_formatted_previous_visits)\n\nPlan of Care (Latest Dept Note):\n- Epley manoeuvre performed today twice with relief (context_formatted_previous_visits)\n- Post-manoeuvre advice includes avoiding lying flat for 24 hours, sleeping with the head raised on two pillows, and avoiding sudden neck extension (context_formatted_previous_visits)\n- Brandt-Daroff exercises should be done thrice daily if giddiness recurs (context_formatted_previous_visits)\n- BP needs to be optimised by a physician with a target below 130/80 (context_formatted_previous_visits)\n- Review in 3 months, or earlier if symptoms recur or if there is any weakness, speech trouble, double vision or severe headache (context_formatted_previous_visits)\n\nMedications Prescribed (Latest Dept Note):\n- Tab Amlodipine 10 mg OD (context_formatted_previous_visits)\n- Tab Metformin 500 mg BD (context_formatted_previous_visits)",
+  "outputStats": {
+    "chars": 2194,
+    "words": 270,
+    "estTokens": 549
+  },
+  "score": {
+    "recall": 0.2,
+    "factsSupplied": 5,
+    "factsHit": 1,
+    "missed": [
+      "Betahistine stopped in March 2026",
+      "BPPV in remission with no giddiness for 14 weeks as of 2026-10-13",
+      "MRI brain March 2024: mild periventricular small vessel ischaemic changes, no infarct",
+      "2026-10-30 phone report of transient left hand weakness and slurred speech for 20 minutes; aspirin 75 mg advised and urgent review"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

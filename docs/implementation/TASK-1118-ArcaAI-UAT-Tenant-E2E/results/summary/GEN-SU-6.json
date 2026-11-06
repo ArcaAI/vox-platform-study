@@ -1,0 +1,54 @@
+{
+  "tag": "matrix2",
+  "case": "SU-6",
+  "dept": "GEN",
+  "label": "EDGE-minimal: 1 short encounter",
+  "agent": "uat-gen-summary-new-visit",
+  "status": 200,
+  "ms": 18484,
+  "concurrency": 3,
+  "input": {
+    "encounters": 1,
+    "transcriptWords": 117,
+    "preSummaryWords": 0,
+    "messageStats": {
+      "chars": 795,
+      "words": 123,
+      "estTokens": 199
+    },
+    "variableChars": 488
+  },
+  "runId": "9a9982e4-4cd0-89cf-b68a-d675497f820c",
+  "sse": {
+    "status": 200,
+    "events": 48,
+    "ttfbMs": 105,
+    "firstTokenMs": 6986,
+    "terminal": "run.completed",
+    "terminalAtMs": 18246,
+    "deltas": 44
+  },
+  "output": "**Presenting Complaints**\n- Fever: Onset since yesterday, Severity not specified (though recorded temperature was 38.1 °C).\n- Sore throat: Duration not specified, Severity 3/10, Associated feature is difficulty swallowing.\n- Cough: Little dry cough.\n\n**Past History**\n- Patient reported taking one paracetamol last night for the symptoms. No known drug allergies were reported.\n\n**Family History**\n- Not discussed in the provided context.\n\n**Drug History**\n- Paracetamol: 650 milligrams orally, three times a day for three days (as previously prescribed).\n\n**Hospital Admissions**\n- None documented.\n\n**General Examination & Vitals**\n- Heart Rate: 94 bpm\n- Blood Pressure: 118/76 mmHg\n- Respiratory Rate: 18 /min\n- Temperature: 38.1 °C\n- Weight: 70 kg\n- Height: 175 cm\n- Body Mass Index (BMI): 22.9\n- Glucose: 96 mg/dL\n- Pain: 3/10\n\n**Previous Diagnosis**\n- Viral throat infection (based on clinical assessment).\n\n**Reports**\n- Throat examination showed mildly red tonsils with no pus; chest examination was clear. No specific investigations were ordered in this encounter.\n\n**Current Diagnosis**\n- Viral throat infection.\n\n**Plan of Care**\n* Treatment Orders\n    - Paracetamol: 650 milligrams orally, three times a day for three days.\n    - Supportive care: Warm saline gargles, plenty of fluids, and rest.\n    - Antibiotics were not deemed necessary at this time.\n\n* Investigations Ordered\n    - None ordered in this encounter.\n\n* Follow-up Arrangements\n    - Return if fever persists beyond three days.\n\n* Diabetes-Specific\n    - Last retinopathy screening date: Not discussed.\n    - Last podiatry assessment date: Not discussed.\n\n* Preventive Care\n    - No specific vaccination updates or reminders provided during the visit.",
+  "outputStats": {
+    "chars": 1729,
+    "words": 255,
+    "estTokens": 433
+  },
+  "score": {
+    "recall": 1,
+    "factsSupplied": 4,
+    "factsHit": 4,
+    "missed": [],
+    "trapHits": [
+      "Antibiotic prescribed"
+    ],
+    "unsupportedNumbers": [
+      "650"
+    ],
+    "unsupportedNumberCount": 1,
+    "headingsExpected": 10,
+    "headingsFound": 10,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

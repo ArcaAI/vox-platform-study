@@ -1,0 +1,159 @@
+{
+  "tag": "cp-smoke5",
+  "dept": "GEN",
+  "visit": "new-visit",
+  "encounters": 1,
+  "steps": {
+    "open": {
+      "status": 201,
+      "ms": 888,
+      "id": "01a198b7-7c47-7190-abbd-0c6a3dc01c59",
+      "departmentId": "01a19875-bf22-7dd0-ab11-fecf16b36e5d",
+      "visitType": "new-visit",
+      "clinicianUserId": "01a198a4-9c30-7e83-82a3-32bc43484c36",
+      "summaryTrigger": {
+        "mode": "manual",
+        "source": "code-default",
+        "resolvedAt": "2026-11-01T20:05:24.167Z"
+      }
+    },
+    "preSummaryEnqueue": {
+      "status": 201,
+      "ms": 272,
+      "job": "01a198b7-802a-7e11-8b5c-be638346ca69"
+    },
+    "preSummary": {
+      "waitedMs": 34111,
+      "chars": 1815,
+      "words": 286,
+      "estTokens": 454
+    },
+    "start": {
+      "status": 200,
+      "ms": 373
+    },
+    "transcripts": [
+      {
+        "status": 400,
+        "ms": 296,
+        "words": 734,
+        "err": {
+          "message": "Kind 'transcript' has primitive TEXT and does not accept a `payload`.",
+          "error": "Bad Request",
+          "statusCode": 400,
+          "correlationId": "01a198b8-0762-793f-99a7-483b39010009",
+          "code": "HTTP.BAD_REQUEST"
+        }
+      }
+    ],
+    "stop": {
+      "status": 200,
+      "ms": 175
+    },
+    "summaryEnqueue": {
+      "status": 201,
+      "ms": 283,
+      "job": "harness-doc-92d0a9b2-d25b-4c00-9f3a-0ff76684fb41"
+    },
+    "summary": {
+      "waitedMs": 157184,
+      "sections": 10,
+      "chars": 3509,
+      "words": 533,
+      "estTokens": 878
+    }
+  },
+  "preSummary": "Pre-Summary of Medical History\n\n- Allergies & Contraindications: No known allergies documented\n\n- Confirmed & Provisional Diagnoses:\n    - Type 2 Diabetes Mellitus (since 2015)\n    - Hypertension (since 2017)\n    - Dyslipidemia (since 2019)\n    - Mild non-proliferative diabetic retinopathy both eyes\n    - Grade 1 fatty liver with mildly raised ALT\n\n- Family History: Not discussed\n\n- Plan of Care (Latest Note):\n    - Continue Metformin 1000 mg BD and Glimepiride 2 mg OD for now.\n    - Diet counselling focusing on reducing rice and sugar, increasing vegetables and protein.\n    - Home BP monitoring twice a week with record submission.\n    - Review in 10 weeks or earlier if headache persists or sugar is below 70 at any time.\n\n- Investigations (Latest Note):\n    - Recent Vitals: BP 138/86 mmHg, HR 82 bpm, Glucose 182 mg/dL, Pain 3/10, recorded 2026-11-02T09:10:00+05:30\n    - Previous HbA1c (Oct): 8.1%\n    - Previous FBS/PPBS (May 2026): 158 mg/dL / 232 mg/dL\n    - S. creatinine (May 2026): 0.9 mg/dl, eGFR 90\n    - Lipid Profile (May 2026): LDL 84 mg/dl, TG 150 mg/dl, HDL 40 mg/dl\n    - Urine routine: Glucose 2+, no protein\n\n- Medications Prescribed (Latest Note):\n    - Tab Metformin 1000 mg BD after food\n    - Tab Sitagliptin 100 mg OD after breakfast\n    - Tab Amlodipine 5 mg OD\n    - Tab Telmisartan 40 mg OD in the morning\n    - Tab Atorvastatin 40 mg HS\n    - Tab Aspirin 75 mg OD after lunch\n\n- Diagnostics & Trends:\n    - Blood Pressure has been noted as persistently high (e.g., 138/86 mmHg, 142/90 mmHg).\n    - Home fasting sugars have fluctuated between 150-170 mg/dL and the most recent reading was 182 mg/dL.\n    - Previous HbA1c was 8.0% (Oct) and 8.2% (Mar), indicating suboptimally controlled T2DM on current regimen.\n    - Mild non-proliferative diabetic retinopathy noted previously.",
+  "summary": {
+    "id": "01a198ba-5fc5-779a-b782-02667a870543",
+    "consultationId": "01a198b7-7c47-7190-abbd-0c6a3dc01c59",
+    "type": "RAW_SUMMARY",
+    "content": "## Presenting Complaints\nBurning pain both soles [R1].\n\n## Past History\nEarlier record (2026-05-05): Type 2 Diabetes Mellitus since 2015; Hypertension since 2017; Dyslipidemia since 2019. Earlier record (2026-01-22): Mild non-proliferative diabetic retinopathy both eyes. Earlier record (2026-09-23): Occasional tingling in both soles, mostly at night, since about August; No burning, no wound, no weakness, and no hypoglycaemic spells since glimepiride was stopped. Earlier record (2026-07-14): Experienced 3 episodes in the last 4 weeks of sweating, palpitations, tremors and weakness around 4 pm, relieved by sugar water; One episode when he skipped lunch during a wedding trip; documented capillary glucose 58 mg/dl on one occasion by his son (glucometer); No loss of consciousness or fall occurred. Earlier record (2026-05-05): Occasional headache in the mornings for the last 2 weeks, with no vomiting or visual symptoms.\nEarlier record (2026-05-05, 2026-03-10): Measured vitals: BP 138/86 mmHg · HR 82 bpm · RR 16 /min · Temp 36.9 °C · SpO2 97 % [R1].\n\n## Family History\nNot discussed\n\n## Drug History\nEarlier record (2026-09-23): Metformin 1000 mg BD after food. Earlier record (2026-07-14): Glimepiride 2 mg OD before breakfast. Earlier record (2026-09-23): Sitagliptin 100 mg OD after breakfast. Earlier record (2026-05-05): Amlodipine 5 mg OD; Telmisartan 40 mg OD in the morning. Atorvastatin 40 mg HS. Earlier record (2026-09-23): Aspirin 75 mg OD after lunch. Levothyroxine 25 mcg was started in Nov-2024 for TSH 7.2 mIU/L and stopped on 20-Nov-2025 due to normal repeat thyroid profile.\n\n## Hospital Admissions\nEarlier record (2026-05-05): No history of hospital admission in the last one year.\n\n## General Examination & Vitals\nNot discussed\n\n## Previous Diagnosis\nEarlier record (2026-05-05): Type 2 Diabetes Mellitus (since 2015); Hypertension (since 2017); Dyslipidemia (since 2019). Earlier record (2026-01-22): Mild non-proliferative diabetic retinopathy both eyes.\n\n## Reports\nEarlier record (2025-11-20): Previous HbA1c (Oct): 8.1%. Earlier record (2026-05-05): Previous FBS/PPBS (May 2026): 158 mg/dL / 232 mg/dL; S. creatinine (May 2026): 0.9 mg/dl, eGFR 90; Lipid Profile (May 2026): LDL 84 mg/dl, TG 150 mg/dl, HDL 40 mg/dl. HbA1c from previous visit: 8.0% (Oct) [R2]. HbA1c: 8.4 % (ref 4.0-5.6) [H] — 2026-10-28. Fasting Plasma Glucose: 162 mg/dL (ref 70-100) [H] — 2026-10-28. Post-prandial Plasma Glucose: 238 mg/dL (ref <140) [H] — 2026-10-28. Serum Creatinine: 1.0 mg/dL (ref 0.7-1.3) [N] — 2026-10-28. eGFR: 82 mL/min/1.73m2 (ref >90) [L] — 2026-10-28. Hemoglobin: 13.2 g/dL (ref 13.0-17.0) [N] — 2026-10-28. Vitamin B12: 182 pg/mL (ref 200-900) [L] — 2026-10-28. TSH: 2.8 mIU/L (ref 0.4-4.2) [N] — 2026-10-28. Earlier record (2026-05-05): LDL Cholesterol: 98 mg/dL (ref <70) [H] — 2026-10-28. Triglycerides: 168 mg/dL (ref <150) [H] — 2026-10-28. Earlier record (2026-05-05): HDL Cholesterol: 38 mg/dL (ref >40) [L] — 2026-10-28. SGPT (ALT): 48 U/L (ref 7-40) [H] — 2026-10-28.\n\n## Current Diagnosis\nEarlier record (2026-05-05): Type 2 Diabetes Mellitus, Hypertension, Dyslipidemia, Grade 1 fatty liver with mildly raised ALT.\n\n## Plan of Care\nEarlier record (2026-05-05): Continue Metformin 1000 mg BD after food and Glimepiride 2 mg OD for now; Diet counselling focusing on reducing rice and sugar, increasing vegetables and protein; Home BP monitoring twice a week with record submission; Review in 10 weeks or earlier if headache persists or sugar is below 70 at any time.",
+    "createdAt": "2026-11-01T20:08:33.477Z",
+    "updatedAt": "2026-11-01T20:08:33.477Z",
+    "version": 1,
+    "noteId": "01a198ba-5fc5-779a-b782-02667a870543",
+    "noteVersion": 1,
+    "encounterSeq": 1,
+    "reason": "initial",
+    "sections": [
+      {
+        "sectionKey": "presenting_complaints",
+        "title": "Presenting Complaints",
+        "start": 25,
+        "end": 54
+      },
+      {
+        "sectionKey": "past_history",
+        "title": "Past History",
+        "start": 72,
+        "end": 1058
+      },
+      {
+        "sectionKey": "family_history",
+        "title": "Family History",
+        "start": 1078,
+        "end": 1091
+      },
+      {
+        "sectionKey": "drug_history",
+        "title": "Drug History",
+        "start": 1109,
+        "end": 1601
+      },
+      {
+        "sectionKey": "hospital_admissions",
+        "title": "Hospital Admissions",
+        "start": 1626,
+        "end": 1709
+      },
+      {
+        "sectionKey": "general_examination_vitals",
+        "title": "General Examination & Vitals",
+        "start": 1743,
+        "end": 1756
+      },
+      {
+        "sectionKey": "previous_diagnosis",
+        "title": "Previous Diagnosis",
+        "start": 1780,
+        "end": 1985,
+        "annotations": [
+          {
+            "kind": "duplicate",
+            "start": 0,
+            "end": 205,
+            "duplicateOf": "past_history",
+            "duplicateOfTitle": "Past History"
+          }
+        ]
+      },
+      {
+        "sectionKey": "reports",
+        "title": "Reports",
+        "start": 1998,
+        "end": 3010
+      },
+      {
+        "sectionKey": "current_diagnosis",
+        "title": "Current Diagnosis",
+        "start": 3033,
+        "end": 3159
+      },
+      {
+        "sectionKey": "plan_of_care",
+        "title": "Plan of Care",
+        "start": 3177,
+        "end": 3509
+      }
+    ],
+    "keyFindings": [],
+    "keyFindingsEncounterSeq": 1
+  },
+  "summaryText": "## Presenting Complaints\nBurning pain both soles [R1].\n\n## Past History\nEarlier record (2026-05-05): Type 2 Diabetes Mellitus since 2015; Hypertension since 2017; Dyslipidemia since 2019. Earlier record (2026-01-22): Mild non-proliferative diabetic retinopathy both eyes. Earlier record (2026-09-23): Occasional tingling in both soles, mostly at night, since about August; No burning, no wound, no weakness, and no hypoglycaemic spells since glimepiride was stopped. Earlier record (2026-07-14): Experienced 3 episodes in the last 4 weeks of sweating, palpitations, tremors and weakness around 4 pm, relieved by sugar water; One episode when he skipped lunch during a wedding trip; documented capillary glucose 58 mg/dl on one occasion by his son (glucometer); No loss of consciousness or fall occurred. Earlier record (2026-05-05): Occasional headache in the mornings for the last 2 weeks, with no vomiting or visual symptoms.\nEarlier record (2026-05-05, 2026-03-10): Measured vitals: BP 138/86 mmHg · HR 82 bpm · RR 16 /min · Temp 36.9 °C · SpO2 97 % [R1].\n\n## Family History\nNot discussed\n\n## Drug History\nEarlier record (2026-09-23): Metformin 1000 mg BD after food. Earlier record (2026-07-14): Glimepiride 2 mg OD before breakfast. Earlier record (2026-09-23): Sitagliptin 100 mg OD after breakfast. Earlier record (2026-05-05): Amlodipine 5 mg OD; Telmisartan 40 mg OD in the morning. Atorvastatin 40 mg HS. Earlier record (2026-09-23): Aspirin 75 mg OD after lunch. Levothyroxine 25 mcg was started in Nov-2024 for TSH 7.2 mIU/L and stopped on 20-Nov-2025 due to normal repeat thyroid profile.\n\n## Hospital Admissions\nEarlier record (2026-05-05): No history of hospital admission in the last one year.\n\n## General Examination & Vitals\nNot discussed\n\n## Previous Diagnosis\nEarlier record (2026-05-05): Type 2 Diabetes Mellitus (since 2015); Hypertension (since 2017); Dyslipidemia (since 2019). Earlier record (2026-01-22): Mild non-proliferative diabetic retinopathy both eyes.\n\n## Reports\nEarlier record (2025-11-20): Previous HbA1c (Oct): 8.1%. Earlier record (2026-05-05): Previous FBS/PPBS (May 2026): 158 mg/dL / 232 mg/dL; S. creatinine (May 2026): 0.9 mg/dl, eGFR 90; Lipid Profile (May 2026): LDL 84 mg/dl, TG 150 mg/dl, HDL 40 mg/dl. HbA1c from previous visit: 8.0% (Oct) [R2]. HbA1c: 8.4 % (ref 4.0-5.6) [H] — 2026-10-28. Fasting Plasma Glucose: 162 mg/dL (ref 70-100) [H] — 2026-10-28. Post-prandial Plasma Glucose: 238 mg/dL (ref <140) [H] — 2026-10-28. Serum Creatinine: 1.0 mg/dL (ref 0.7-1.3) [N] — 2026-10-28. eGFR: 82 mL/min/1.73m2 (ref >90) [L] — 2026-10-28. Hemoglobin: 13.2 g/dL (ref 13.0-17.0) [N] — 2026-10-28. Vitamin B12: 182 pg/mL (ref 200-900) [L] — 2026-10-28. TSH: 2.8 mIU/L (ref 0.4-4.2) [N] — 2026-10-28. Earlier record (2026-05-05): LDL Cholesterol: 98 mg/dL (ref <70) [H] — 2026-10-28. Triglycerides: 168 mg/dL (ref <150) [H] — 2026-10-28. Earlier record (2026-05-05): HDL Cholesterol: 38 mg/dL (ref >40) [L] — 2026-10-28. SGPT (ALT): 48 U/L (ref 7-40) [H] — 2026-10-28.\n\n## Current Diagnosis\nEarlier record (2026-05-05): Type 2 Diabetes Mellitus, Hypertension, Dyslipidemia, Grade 1 fatty liver with mildly raised ALT.\n\n## Plan of Care\nEarlier record (2026-05-05): Continue Metformin 1000 mg BD after food and Glimepiride 2 mg OD for now; Diet counselling focusing on reducing rice and sugar, increasing vegetables and protein; Home BP monitoring twice a week with record submission; Review in 10 weeks or earlier if headache persists or sugar is below 70 at any time.",
+  "totalMs": 193585,
+  "input": {
+    "transcriptWords": 738,
+    "notes": 8
+  }
+}

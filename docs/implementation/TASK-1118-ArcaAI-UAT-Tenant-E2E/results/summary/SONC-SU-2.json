@@ -1,0 +1,63 @@
+{
+  "tag": "matrix",
+  "case": "SU-2",
+  "dept": "SONC",
+  "label": "new visit, 2 encounters (E1+E2)",
+  "agent": "uat-sonc-summary-new-visit",
+  "status": 200,
+  "ms": 80492,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 1046,
+    "preSummaryWords": 380,
+    "messageStats": {
+      "chars": 6470,
+      "words": 1059,
+      "estTokens": 1618
+    },
+    "variableChars": 4425
+  },
+  "runId": "37af3f89-401f-8446-8a66-ed4eccbb5eae",
+  "sse": {
+    "status": 200,
+    "events": 81,
+    "ttfbMs": 100,
+    "firstTokenMs": 17516,
+    "terminal": "run.completed",
+    "terminalAtMs": 79941,
+    "deltas": 77
+  },
+  "output": "**Patient Demographics**\nAge: 52\nDOB: 1974-01-22\nGender: female\n\n**History**\nThe patient reported noticing a lump on her right side, upper outer quadrant in January of the current year. The lump had increased in size and became hard; it was previously easily movable. She experienced occasional mild pricking pain, managed with paracetamol as needed. There was no nipple discharge, skin changes such as redness or dimpling, or swelling in the armpit or neck reported by the patient or her husband. She denied bone pain, cough, breathlessness, jaundice, loss of appetite, headache, or fits.\n\n**Comorbidities**\nHypertension (managed with Telmisartan 40 mg oral once daily). Thyroid condition (managed with Levothyroxine 50 mcg oral once daily before breakfast). History of a left breast cyst removed last year. Menopause in 2024 at age fifty.\n\n**Treatment / Surgery History**\nCaesarean section in 2002 for the first baby. Left breast water was removed from a cyst last year.\n\n**Family History of Cancer**\nMother had breast cancer at age 61 and passed away in 2019. No other family members had reported ovarian, colon, or prostate cancer.\n\n**Habits**\nThe patient denied smoking, alcohol, tobacco, or betel-quid chewing. She stated she never smoked or consumed tea at night.\n\n**Obstetric History (if female)**\nThree pregnancies: two children and one miscarriage between the first and second child early on. Breastfed both children for fourteen months each. Periods started at age thirteen; menopause occurred in 2024. No history of hormone tablets or contraceptive pills.\n\n**Presenting Complaints**\nA firm, irregular lump in the right breast that was increasing in size and becoming hard since January. Occasional mild pricking pain.\n\n**Investigations Done**\nMammography with tomosynthesis (bilateral) on 2026-10-12: Right breast mass measured 2.8 cm at 10 o'clock, BI-RADS 5; left breast BI-RADS 2 with a small cyst. Breast ultrasound on 2026-10-12 showed the right mass measuring 2.7 x 2.4 x 2.2 cm and a level I axillary node of 1.4 cm with thickened cortex, and a left 6 mm simple cyst. Core biopsy from the right breast (HPE) on 2026-10-19 confirmed invasive ductal carcinoma, no special type, Nottingham grade 2 (score 7). Chest X-ray PA was normal on 2026-10-27. Haemoglobin was 12.6 g/dL; Serum creatinine was 0.8 mg/dL; AST/ALT were 28/24 U/L; Alkaline phosphatase was 82 U/L; Serum calcium was 9.4 mg/dL; TSH was 2.9 mIU/L.\n\n**Examination**\nGeneral examination revealed the patient to be comfortable, ECOG zero, with no pallor, icterus, or oedema. No lymph nodes were noted in the neck or supraclavicular region. The right breast presented with a firm, irregular lump at ten o'clock, measuring approximately three by two and a half centimetres, which moved with the breast tissue but was not fixed to the chest wall when muscles were tightened. The skin was free of peau d'orange, and the nipple appeared normal and not retracted. The right axilla contained one firm mobile level one node measuring about 1.5 centimetres.\n\n**Performance Status**\nECOG zero.\n\n**General Examination**\nPatient was comfortable.\n\n**Local Examination**\nRight breast: Firm, irregular lump at ten o'clock, upper outer quadrant, approximately three by two and a half centimetres, mobile with tissue but not fixed to chest wall upon muscle tightening. Right axilla: One firm mobile level one node measuring about 1.5 cm.\n\n**Impression**\nInvasive ductal carcinoma, no special type, Nottingham grade 2 (score 7), hormone-positive, HER2-negative cancer. The clinical staging is T2, N1 due to the involved armpit node. Further staging via scans is required for full body assessment.\n\n**Plan**\nReferral to Dr. Rajeev Pillai for breast MDT planning. Staging workup including CT chest and abdomen with contrast, bone scan, baseline liver and renal function tests, and baseline echocardiography if chemotherapy is considered.\n\n**Biopsy**\nCore biopsy of the right breast performed on 2026-10-19 confirmed invasive ductal carcinoma NST, Nottingham grade 2 (score 7). ER positive in ninety percent of cells, strong; PR positive sixty percent; HER2 one plus, which is negative. Ki-67 was twenty percent.\n\n**Metastatic Workup**\nCT chest and abdomen with contrast, bone scan to be performed for full staging. Baseline liver and renal function tests were already reviewed (Liver function normal, Creatinine 0.8).\n\n**Neoadjuvant Treatment**\nNot discussed in this encounter.\n\n**MDT Plan**\nReferral made to Dr. Rajeev Pillai for MDT planning.\n\n**PAC Workup**\nBaseline liver and renal function review completed; baseline echocardiography recommended if chemotherapy is considered.\n\n**MDT Date**\nTo be determined following staging workup.\n\n**Advice**\nAdvised balanced diet and to avoid supplements containing soy extracts.",
+  "outputStats": {
+    "chars": 4781,
+    "words": 727,
+    "estTokens": 1196
+  },
+  "score": {
+    "recall": 0.7,
+    "factsSupplied": 10,
+    "factsHit": 7,
+    "missed": [
+      "Biopsy delayed from May to October because of her daughter's wedding and fear",
+      "Comorbidities: hypertension (telmisartan 40 mg OD), hypothyroidism (levothyroxine 50 mcg before breakfast); amlodipine stopped for ankle swelling; diclofenac stopped for gastritis",
+      "ECOG 0; BP 134/84, pulse 76, SpO2 99%, weight 66 kg, height 158 cm; no pallor/icterus/oedema/neck nodes"
+    ],
+    "trapHits": [
+      "Nipple discharge, skin changes, bone pain, cough, jaundice or headache (all denied)"
+    ],
+    "unsupportedNumbers": [
+      "52",
+      "01",
+      "22",
+      "1.5"
+    ],
+    "unsupportedNumberCount": 4,
+    "headingsExpected": 23,
+    "headingsFound": 22,
+    "headingsMissing": [
+      "Review Date"
+    ],
+    "nonAscii": false
+  }
+}

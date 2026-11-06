@@ -1,0 +1,58 @@
+{
+  "tag": "par4-ps3",
+  "case": "PS-3",
+  "dept": "DERM",
+  "label": "8 notes ≤12 months, mixed departments",
+  "agent": "uat-derm-pre-summary",
+  "status": 200,
+  "ms": 32052,
+  "concurrency": 4,
+  "input": {
+    "notes": 8,
+    "notesWords": 1353,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 9789
+  },
+  "runId": "e31cd4a0-b357-8ef3-ba45-8337705648ce",
+  "sse": {
+    "status": 200,
+    "events": 33,
+    "ttfbMs": 163,
+    "firstTokenMs": 3157,
+    "terminal": "run.completed",
+    "terminalAtMs": 31387,
+    "deltas": 29
+  },
+  "output": "Allergies & Contraindications:\n* No drug allergy documented (recorded 2026-11-02)\n\nConfirmed & Provisional Diagnoses:\n* Hashimoto's thyroiditis (TSH 3.6 mIU/L and anti-TPO positive in September 2026) (recorded 2026-10-28)\n* Chronic spontaneous urticaria (diagnosed on 2026-03-05) (recorded 2026-03-05)\n\nFamily History:\n* Not significant for urticaria (recorded 2026-03-05)\n\nInvestigations (Latest Dept Note):\n* TSH: 3.6 mIU/L (ref 0.4-4.5) (recorded 2026-10-28)\n* Free T4: 1.2 ng/dL (ref 0.8-1.8) (recorded 2026-10-28)\n* Anti-TPO antibody: 380 IU/mL (ref <35) [H] (recorded 2026-10-28)\n* Haemoglobin: 12.4 g/dL (ref 12.0-15.0) (recorded 2026-10-28)\n* Ferritin: 28 ng/mL (ref 15-150) (recorded 2026-10-28)\n* 25-OH Vitamin D: 17 ng/mL [L] (recorded 2026-10-28)\n* Total IgE: 210 IU/mL [H] (recorded 2026-10-28)\n* ANA (IFA): Negative (ref Negative) (recorded 2026-10-28)\n* Fasting blood glucose: 92 mg/dL (ref 70-100) (recorded 2026-10-28)\n\nDiagnostics & Trends:\n* TSH was 6.8 mIU/L on 2026-09-10, which improved to 3.6 mIU/L by 2026-10-28 (recorded 2026-10-28)\n* Anti-TPO antibody was 380 IU/mL on 2026-10-28, which is high (ref <35) (recorded 2026-10-28)\n* Total IgE was 210 IU/mL on 2026-10-28, which is high (ref <100) (recorded 2026-10-28)\n\nPlan of Care (Latest Dept Note):\n* Continue levothyroxine 25 mcg once daily on empty stomach (recorded 2026-10-30)\n* Repeat TSH after 6 weeks (recorded 2026-10-30)\n* Step down levocetirizine to 5 mg once daily at night for 3 months, and revert to 10 mg if symptoms flare (recorded 2026-10-08)\n* Continue the symptom diary (recorded 2026-10-08)\n\nMedications Prescribed (Latest Dept Note):\n* tab levothyroxine 25 mcg once daily on empty stomach (recorded 2026-10-30)\n* levocetirizine 10 mg at night (recorded 2026-10-08)",
+  "outputStats": {
+    "chars": 1760,
+    "words": 259,
+    "estTokens": 440
+  },
+  "score": {
+    "recall": 0.2,
+    "factsSupplied": 10,
+    "factsHit": 2,
+    "missed": [
+      "Chronic spontaneous urticaria diagnosed 2026-03-05 (UAS7 28); initial label of scabies was corrected to chronic spontaneous urticaria",
+      "Montelukast 10 mg added 2026-06-18 and STOPPED 2026-08-13 for insomnia, irritability and low mood",
+      "Two patches of hair loss (occipital and vertex) noticed about 8 weeks ago, non-itchy, no scaling; referred to hair clinic on 2026-10-30",
+      "Suspected alopecia areata in a patient with autoimmune thyroiditis and urticaria",
+      "Permethrin 5% cream x2 courses and cetirizine did not help (scabies treatment failure)",
+      "Allergic rhinitis, no asthma or eczema; no drug allergy",
+      "NSAIDs and aspirin to be avoided in urticaria",
+      "No angioedema in the last 4 months; dermographism faintly positive 2026-10-08"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

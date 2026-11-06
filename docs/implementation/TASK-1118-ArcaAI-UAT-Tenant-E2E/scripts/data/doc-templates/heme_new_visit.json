@@ -1,0 +1,54 @@
+{
+  "slug": "uat_heme_new_visit",
+  "name": "Hematology – New / Referral note",
+  "description": "Running-note shape for a Hematology new / referral visit: the headings of the ALaaSDocs reference prompt, verbatim and in order. source: ALaaSDocs hematology_new_referral.md",
+  "shape": {
+    "schemaVersion": "1.0",
+    "title": "Hematology Consultation Note — New / Referral Visit",
+    "globalInstruction": "Write the clinical note in English only, in the third person and past tense, using the section headings exactly as declared. Record only what the doctor or patient stated in the consultation; add no recommendations, interpretations, diagnoses, plans or findings of your own. Never invent identifiers (names, hospital or visit numbers, dates), signatures or signatories; record them only where stated. State medication names and doses precisely. Document a negative history only when it was explicitly stated. Leave a section empty (null) when nothing relevant was stated, and write no placeholder text. Do not carry over information from any other patient. Exception to the third-person rule: the doctor's recommendations are rendered in the first-person voice as the reference template specifies (e.g. \"You should…\"). Exclude any heading or subheading without relevant content, and add no explanatory text outside the structured headings. Follow SAIL documentation guidelines: logical organisation, clinical relevance and clarity, omitting irrelevant detail. Use any contextual inputs for continuity only; do not repeat them verbatim.",
+    "sections": [
+      {
+        "key": "presenting_complaints",
+        "title": "Presenting Complaints",
+        "form": "BULLETS",
+        "instruction": "- Number the patient's chief complaints in descending order of recency.\n- For each complaint, include duration and key characteristics."
+      },
+      {
+        "key": "history_of_presenting_illness",
+        "title": "History of Presenting Illness",
+        "form": "BULLETS",
+        "instruction": "- For each complaint, use bullet points to document:\n  - Onset\n  - Duration\n  - Progression\n  - Aggravating or relieving factors\n  - Associated positive symptoms\n  - Associated negative symptoms"
+      },
+      {
+        "key": "family_history",
+        "title": "Family History",
+        "form": "BULLETS",
+        "instruction": "- Summarize significant familial medical or surgical conditions with relationships and durations.\n- Highlight any hematologic or genetic disorders in first-degree relatives."
+      },
+      {
+        "key": "treatment_history",
+        "title": "Treatment History",
+        "form": "BULLETS",
+        "instruction": "- List prior hematology-related therapies with dates, responses, adverse effects, and patient-reported outcomes.\n- Document any diagnoses made at other centers, specifying the diagnosis and location."
+      },
+      {
+        "key": "general_examination",
+        "title": "General Examination",
+        "form": "BULLETS",
+        "instruction": "- Report vital signs from the two most recent encounters with date/time.\n- Summarize notable findings in:\n  - General Exam: pallor, lymphadenopathy, cachexia\n  - Systemic Exam: cardiovascular, respiratory, abdominal, neurological"
+      },
+      {
+        "key": "diagnosis",
+        "title": "Diagnosis",
+        "form": "BULLETS",
+        "instruction": "- Document every diagnosis or provisional diagnosis provided by the doctor; do not omit any.\n- If multiple differentials were offered, list them in order of likelihood."
+      },
+      {
+        "key": "plan_of_care",
+        "title": "Plan of Care",
+        "form": "PROSE",
+        "instruction": "- Outline immediate evaluations or investigations planned/discussed.\n- Detail management plan with justifications, including:\n  - Medications (name, dosage, route, timing, duration)\n  - Patient/family education provided\n- Specify follow-up timing, purpose, and any referrals."
+      }
+    ]
+  }
+}

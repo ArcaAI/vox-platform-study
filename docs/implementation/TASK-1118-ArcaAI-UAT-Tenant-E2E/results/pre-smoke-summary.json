@@ -1,0 +1,23 @@
+{
+  "tag": "smoke",
+  "mode": "pre",
+  "concurrency": 1,
+  "wallMs": 32157,
+  "cases": [
+    {
+      "tag": "smoke",
+      "case": "PS-3",
+      "dept": "GEN",
+      "status": 200,
+      "sec": 32.2,
+      "inWords": 1490,
+      "outWords": 336,
+      "recall": 0.364,
+      "traps": 0,
+      "unsupNums": 1,
+      "headings": "7/7",
+      "tokensIn": 7596,
+      "tokensOut": 1044
+    }
+  ]
+}

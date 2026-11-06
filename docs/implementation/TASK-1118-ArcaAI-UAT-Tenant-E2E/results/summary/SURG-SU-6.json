@@ -1,0 +1,58 @@
+{
+  "tag": "edge-all",
+  "case": "SU-6",
+  "dept": "SURG",
+  "label": "EDGE-minimal: 1 short encounter",
+  "agent": "uat-surg-summary-new-visit",
+  "status": 200,
+  "ms": 46452,
+  "concurrency": 4,
+  "input": {
+    "encounters": 1,
+    "transcriptWords": 117,
+    "preSummaryWords": 0,
+    "messageStats": {
+      "chars": 795,
+      "words": 123,
+      "estTokens": 199
+    },
+    "variableChars": 488
+  },
+  "runId": "8d2d3c73-a93f-8e3c-98e8-613a13e8f200",
+  "sse": {
+    "status": 200,
+    "events": 69,
+    "ttfbMs": 154,
+    "firstTokenMs": 4864,
+    "terminal": "run.completed",
+    "terminalAtMs": 45386,
+    "deltas": 65
+  },
+  "output": "**General Medicine Consultation Note**\n\n**1. Patient Demographics**\n- Name: Not specified\n- Hospital/Visit Number: Not specified\n- Age: 34\n- Sex: Male\n- Date of Admission (DOA): Not specified\n- Date of Surgery (DOS, if applicable): N/A\n\n**2. Risk Factors & Exposures**\n- BMI: 22.9\n- Radiation exposure: Not mentioned\n- Tobacco/alcohol use: Neither\n- Diet: Not mentioned\n- Physical activity: Not mentioned\n- Other relevant exposures: None mentioned\n\n**3. Personal & Reproductive History**\n- Menstrual history: Not discussed\n- Obstetric history (G-P-L-A, deliveries, last childbirth): Not discussed\n- Lactation (if relevant): Not discussed\n- Endocrine history (thyroid/parathyroid-related symptoms): Not discussed\n\n**4. Family History**\n- Familial malignancies or benign pathologies: Not mentioned\n\n**5. Presenting Complaints**\n- Chief complaint(s) with onset, duration, and progression: Fever since yesterday and sore throat that hurts to swallow.\n\n**6. History of Present Illness**\n- Symptom evolution narrative, including organ-specific details when relevant: Patient reported a little dry cough and no breathlessness or vomiting. Throat examination revealed mildly red tonsils without pus. Temperature was recorded at 38.1 °C.\n\n**7. Past Medical & Surgical History**\n- Prior diagnoses, surgeries, therapies, with dates: Not discussed\n\n**8. Treatment History**\n- Neo/adjuvant therapies (chemo, hormonal, radiation): None mentioned for the current presentation.\n\n**9. Medications & Allergies**\n- Current meds (name, dose, route, schedule) with tolerance: Paracetamol 650 milligrams orally three times a day for three days was advised.\n- Known drug allergies: No known allergies reported.\n\n**10. Physical Examination**\n- General exam: Vital signs recorded as BP 118/76 mmHg, HR 94 bpm, RR 18/min, Temp 38.1 °C, SpO2 98%.\n- Local exam: Tonsils were mildly red; chest examination was clear.\n\n**11. Investigations**\n- Imaging with key findings + dates: Not discussed\n- Biopsy/HPE results: Not discussed\n- Relevant labs (CBC, LFTs, TSH/T3/T4, PTH, etc.): Not discussed\n\n**12. Diagnosis**\n- Confirmed and provisional diagnosis(es), with ICD-10 code(s) if available: Viral throat infection.\n\n**13. Plan of Care**\n- Surgical/procedural plan: None mentioned.\n- Medical plan: Paracetamol 650 milligrams orally three times a day for three days, warm saline gargles, plenty of fluids, and rest were prescribed. No antibiotic was deemed necessary at this time. Patient was advised to return if fever persists beyond three days.\n\n**14. Patient Education & Consent**\n- Education topics covered: Instructions regarding supportive care (Paracetamol dosage, gargling, fluid intake, rest) for a viral throat infection.",
+  "outputStats": {
+    "chars": 2699,
+    "words": 387,
+    "estTokens": 675
+  },
+  "score": {
+    "recall": 1,
+    "factsSupplied": 4,
+    "factsHit": 4,
+    "missed": [],
+    "trapHits": [
+      "Antibiotic prescribed"
+    ],
+    "unsupportedNumbers": [
+      "34",
+      "650",
+      "12",
+      "13",
+      "14"
+    ],
+    "unsupportedNumberCount": 5,
+    "headingsExpected": 14,
+    "headingsFound": 14,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

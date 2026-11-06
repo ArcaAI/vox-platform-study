@@ -1,0 +1,54 @@
+{
+  "tag": "par8",
+  "case": "PS-2",
+  "dept": "HEME",
+  "label": "3 notes, same department",
+  "agent": "uat-heme-pre-summary",
+  "status": 200,
+  "ms": 57023,
+  "concurrency": 8,
+  "input": {
+    "notes": 3,
+    "notesWords": 312,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 3426
+  },
+  "runId": "267c43ad-7cf4-8a17-89a0-379e772f80e4",
+  "sse": {
+    "status": 200,
+    "events": 40,
+    "ttfbMs": 365,
+    "firstTokenMs": 5981,
+    "terminal": "run.completed",
+    "terminalAtMs": 56503,
+    "deltas": 36
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\n\nConfirmed & Provisional Diagnoses:\n* New isolated thrombocytopenia, ? immune thrombocytopenia (ITP) (recorded 29-Oct-2026)\n\nFamily History:\n* Heavy periods continue (recorded 29-Oct-2026)\n\nInvestigations (Latest Dept Note):\n* Haemoglobin: 10.6 g/dL (ref 12.0-15.0) (recorded 29-Oct-2026)\n* MCV: 82 fL (ref 80-100) (recorded 29-Oct-2026)\n* Total WBC count: 6.8 x10^3/uL (ref 4.0-11.0) (recorded 29-Oct-2026)\n* Platelet count: 52 x10^3/uL (ref 150-400) [L] (recorded 29-Oct-2026)\n* Platelet count (citrate tube): 55 x10^3/uL (ref 150-400) [L] (recorded 30-Oct-2026)\n* Reticulocyte count: 1.6 % (ref 0.5-2.5) (recorded 30-Oct-2026)\n* Ferritin: 38 ng/mL (ref 15-150) (recorded 30-Oct-2026)\n* Vitamin B12: 245 pg/mL (ref 200-900) (recorded 30-Oct-2026)\n* Folate: 8.0 ng/mL (ref >4.0) (recorded 30-Oct-2026)\n* PT / INR: 12.4 / 1.0 s (ref 11-14 / 0.8-1.2) (recorded 30-Oct-2026)\n* aPTT: 31 s (ref 26-38) (recorded 30-Oct-2026)\n* ALT: 24 U/L (ref 7-35) (recorded 30-Oct-2026)\n* Serum creatinine: 0.8 mg/dL (ref 0.5-1.1) (recorded 30-Oct-2026)\n* LDH: 190 U/L (ref 140-280) (recorded 30-Oct-2026)\n* TSH: 2.4 mIU/L (ref 0.4-4.5) (recorded 30-Oct-2026)\n\nDiagnostics & Trends:\n* Haemoglobin decreased from 12.1 g/dL on 25-Jun-2026 to 10.6 g/dL on 29-Oct-2026 (recorded 29-Oct-2026)\n* Platelet count decreased from 168 x 10^3/uL on 25-Jun-2026 to 52 x 10^3/uL on 29-Oct-2026 (recorded 29-Oct-2026)\n* Ferritin increased from 6 ng/mL in November 2025 to 38 ng/mL on 30-Oct-2026 (recorded 30-Oct-2026)\n\nPlan of Care (Latest Dept Note):\n* Refer urgently to the Hemato-Oncology clinic (Dr. Sanjay Varma) for work-up (recorded 29-Oct-2026)\n* Avoid aspirin and all NSAIDs, paracetamol only for pain or fever (recorded 29-Oct-2026)\n* Avoid intramuscular injections (recorded 29-Oct-2026)\n* Continue tranexamic acid 500 mg TDS only during menses as advised by Gynaecology (recorded 29-Oct-2026)\n* Return at once for black stools, blood in urine, nose bleeds that do not stop or severe headache (recorded 29-Oct-2026)\n\nMedications Prescribed (Latest Dept Note):\n* Tranexamic acid 500 mg TDS only during menses as advised by Gynaecology (recorded 29-Oct-2026)",
+  "outputStats": {
+    "chars": 2196,
+    "words": 319,
+    "estTokens": 549
+  },
+  "score": {
+    "recall": 0.333,
+    "factsSupplied": 6,
+    "factsHit": 2,
+    "missed": [
+      "Iron deficiency anaemia from heavy menstrual bleeding; ferritin 6 ng/mL in Nov 2025",
+      "Hb 11.8 and ferritin 52 on 2026-04-28; platelets normal at 172 (April) and 168 (June 2026)",
+      "New bruising and gum bleeding; CBC 2026-10-29 Hb 10.6, platelets 52 (55 in citrate tube, EDTA clumping excluded)",
+      "Fever ~6 weeks earlier with negative dengue NS1; no aspirin, NSAID or herbal use"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

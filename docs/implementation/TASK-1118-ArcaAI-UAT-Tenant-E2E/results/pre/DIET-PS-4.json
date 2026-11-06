@@ -1,0 +1,60 @@
+{
+  "tag": "matrix",
+  "case": "PS-4",
+  "dept": "DIET",
+  "label": "12 notes (4 older than 12 months)",
+  "agent": "uat-diet-pre-summary",
+  "status": 200,
+  "ms": 67938,
+  "concurrency": 4,
+  "input": {
+    "notes": 12,
+    "notesWords": 1969,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 14523
+  },
+  "runId": "c66d980b-b6e6-8330-8845-45f062010756",
+  "sse": {
+    "status": 200,
+    "events": 44,
+    "ttfbMs": 110,
+    "firstTokenMs": 33196,
+    "terminal": "run.completed",
+    "terminalAtMs": 67547,
+    "deltas": 39
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented (context_formatted_previous_visits)\n\nConfirmed & Provisional Diagnoses:\n* Type 2 diabetes mellitus since 2019 (context_formatted_previous_visits)\n* Primary hypothyroidism since 2017 (context_formatted_previous_visits)\n* Polycystic ovary syndrome since 2012 (context_formatted_previous_visits)\n* Obesity (context_formatted_previous_visits)\n\nFamily History:\n* Father and elder sister are diabetic (context_current_department)\n\nInvestigations (Latest Dept Note):\n* HbA1c: 8.9 % (recorded 2026-10-24)\n* Fasting plasma glucose: 168 mg/dL (recorded 2026-10-24)\n* Post-prandial plasma glucose: 246 mg/dL (recorded 2026-10-24)\n* LDL cholesterol: 128 mg/dL (recorded 2026-10-24)\n* HDL cholesterol: 42 mg/dL (recorded 2026-10-24)\n* Triglycerides: 198 mg/dL (recorded 2026-10-24)\n* ALT: 52 U/L (recorded 2026-10-24)\n* TSH: 3.2 mIU/L (recorded 2026-10-24)\n* Vitamin B12: 310 pg/mL (recorded 2026-10-24)\n* 25-OH vitamin D: 24 ng/mL (recorded 2026-10-24)\n* Haemoglobin: 11.8 g/dL (recorded 2026-10-24)\n* Serum creatinine: 0.8 mg/dL (recorded 2026-10-24)\n\nDiagnostics & Trends:\n* HbA1c trend: 9.4% on October 25, 2025 (context_formatted_previous_visits) to 8.9% on October 24, 2026 (context_formatted_test_results).\n* Fasting plasma glucose trend: 182 mg/dL (recorded 2025-11-15) to 168 mg/dL (recorded 2026-10-24).\n* Post-prandial plasma glucose trend: 262 mg/dL (recorded 2025-11-15) to 246 mg/dL (recorded 2026-10-24).\n* Weight trend: 89 kg on December 3, 2024 (context_formatted_previous_visits) to 82.5 kg on August 18, 2026 (context_formatted_previous_visits), and 82 kg on November 2, 2026 (context_safe_vitals).\n* Waist circumference trend: 104 cm on November 15, 2025 (context_formatted_previous_visits) to 98 cm on November 2, 2026 (context_safe_vitals).\n\nPlan of Care (Latest Dept Note):\n* Increase gliclazide MR to 60 mg oral once daily before breakfast (context_formatted_previous_visits)\n* Start atorvastatin 10 mg oral at night (context_formatted_previous_visits)\n* Continue other medicines (context_formatted_previous_visits)\n* Target weight loss of 5 to 7 percent in 6 months (context_formatted_previous_visits)\n* Advised brisk walking 30 minutes daily (context_formatted_previous_visits)\n\nMedications Prescribed (Latest Dept Note):\n* Sitagliptin 100 mg oral once daily after breakfast (context_formatted_previous_visits)\n* Gliclazide MR 60 mg oral once daily before breakfast (context_formatted_previous_visits)\n* Levothyroxine 100 mcg oral once daily on empty stomach (context_formatted_previous_visits)\n* Pantoprazole 40 mg oral once daily before breakfast (context_formatted_previous_visits)",
+  "outputStats": {
+    "chars": 2658,
+    "words": 325,
+    "estTokens": 665
+  },
+  "score": {
+    "recall": 0,
+    "factsSupplied": 10,
+    "factsHit": 0,
+    "missed": [
+      "46-year-old woman with type 2 diabetes since 2019, primary hypothyroidism since 2017, PCOS since 2012, obesity",
+      "Weight trend 85.5 kg (Nov 2025) to 84.6 (Mar 2026) to 83.8 (May) to 82.5 (Jul/Sep) to 82 kg (Oct 2026); BMI 31.6; HbA1c 9.4% Oct 2025 to 8.9% Oct 2026",
+      "Metformin 1000 mg BD stopped on 2026-05-12 for diarrhoea and bloating; replaced by sitagliptin 100 mg and gliclazide MR 30 mg once daily; gliclazide MR raised to 60 mg on 2026-10-27",
+      "Aspirin 75 mg started Feb 2026 and stopped Aug 2026; possible angina diagnosis revised to GERD after negative TMT and normal echo; pantoprazole 40 mg daily",
+      "Atorvastatin 10 mg at night started by endocrinology 2026-10-27 (LDL 128, TG 198); grade 1 fatty liver, ALT 52",
+      "Levothyroxine 100 mcg on empty stomach, TSH 3.2; cholecalciferol 60,000 IU weekly; methylcobalamin 1500 mcg daily for B12 160 pg/mL",
+      "Dietary pattern: rice at three meals (2.5 cups at lunch earlier, now reduced to 1.5), 4-5 cups of sugared tea daily, fried snacks (pazham pori, banana chips), late dinner around 9.30 pm, non-vegetarian with daily fish",
+      "Sedentary school clerk, walks 20 minutes three days a week; goal 5-7% weight loss in six months",
+      "Doctor referral: Dr. Rekha Menon referred for individual medical nutrition therapy on 2026-10-27",
+      "Previous caloric guidance: about 1,400 kcal outline with plate method, food diary, tea sugar reduction"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

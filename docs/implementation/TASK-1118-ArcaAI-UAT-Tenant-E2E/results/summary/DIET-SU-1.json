@@ -1,0 +1,59 @@
+{
+  "tag": "matrix",
+  "case": "SU-1",
+  "dept": "DIET",
+  "label": "new visit, 1 encounter (E1)",
+  "agent": "uat-diet-summary-new-visit",
+  "status": 200,
+  "ms": 62919,
+  "concurrency": 4,
+  "input": {
+    "encounters": 1,
+    "transcriptWords": 628,
+    "preSummaryWords": 355,
+    "messageStats": {
+      "chars": 3897,
+      "words": 634,
+      "estTokens": 975
+    },
+    "variableChars": 4032
+  },
+  "runId": "13081b38-3fb3-8063-be82-fb9497c1838b",
+  "sse": {
+    "status": 200,
+    "events": 60,
+    "ttfbMs": 94,
+    "firstTokenMs": 13569,
+    "terminal": "run.completed",
+    "terminalAtMs": 62578,
+    "deltas": 56
+  },
+  "output": "**Patient History**\n- Referral source: Dr. Rekha Menon\n- Presenting complaints: Difficulty with blood sugar control (HbA1c of 8.9%), weight management challenges (reduced three kilos but stuck), evening tiredness, and occasional bloating/burning after dinner.\n- Diagnosis (primary and comorbid): Type 2 diabetes mellitus since 2019; Primary hypothyroidism since 2017; Polycystic ovary syndrome since 2012; Obesity. Fatty liver grade one was noted on scan.\n- Relevant medical history: History of fatty liver (grade one). Family history includes a pattern where the wife cooks and the husband has reduced oil intake.\n- Medication & supplement history:\n    - Gliclazide: 60 mg oral once daily before breakfast.\n    - Sitagliptin: 100 mg oral once daily after breakfast.\n    - Levothyroxine: 100 mcg oral once daily on an empty stomach.\n    - Pantoprazole: 40 mg oral once daily before breakfast.\n    - Vitamin D (Cholecalciferol): 60,000 IU oral once weekly.\n    - Methylcobalamin: 1500 mcg oral once daily.\n    - Atorvastatin: 10 mg oral at night (newly started).\n    - Metformin: Stopped in May due to loose motions five times a day. Patient inquired about restarting with food, which was deferred to Dr. Menon's decision.\n- Physical activity/exercise pattern: Walks approximately twenty minutes three days a week in the evening. Works as a school clerk and sits most of the day. Sleep is six hours or less sometimes.\n\n**Anthropometric Measurements**\n- Height: 161 cm\n- Weight: 82 kg\n- BMI: 31.6 (Obese)\n- Waist circumference: 98 cm\n\n**Diet History**\n- Usual eating pattern: Breakfast around 8:30 AM (Puttu with kadala curry, appam, or idli sambar; sometimes dosa). Mid-morning snack consisted of tea and two biscuits in the staff room. Lunch at 1:30 PM (one and a half cups of rice, fish curry, thoran, pickle, sambar, or moru). Dinner around 9:00 PM (one cup or two to three chappathi with curry). Occasional snacking after dinner included biscuits twice a week.\n- Fluid intake: Approximately one and a half litres of water per day; no juice consumed.\n- Dietary habit and constraints: Consumes coconut in everything. Fruit intake is inconsistent, sometimes one piece daily (guava or apple), not regular. Vegetables include thoran and avial. Fried fish was eaten three times a week. Sundays included biryani or parotta with beef roast once every two weeks.\n- Allergies/intolerances: No known allergies documented. Milk is fine.\n\n**Nutrition Screening**\n- MST score and screening outcome: Not discussed in the provided context.\n\n**Nutritional Status**\n- Current nutritional state and contributing factors: Patient reported good appetite, noting that she eats when stressed (emotional eating). She expressed difficulty with weight loss despite efforts to reduce intake.\n\n**Nutrition Diagnosis**\n- PES statement (if available): Not explicitly stated in the provided context.\n\n**Plan of Care**\n- Dietary modifications: No specific dietary modifications were detailed in this encounter summary, though lifestyle factors like reducing fried food and outside food were discussed.\n- Calorie/macronutrient targets (if provided): Not provided in the context.\n- Supplement recommendations (with full details): Current regimen includes Gliclazide 60 mg OD before breakfast, Sitagliptin 100 mg OD after breakfast, Levothyroxine 100 mcg OD on an empty stomach, Pantoprazole 40 mg OD before breakfast, Vitamin D 60,000 IU weekly, and Methylcobalamin 1500 mcg OD. Atorvastatin 10 mg OD at night.\n- Counseling and follow-up plan: The focus of the visit was on diet first. Follow-up with Dr. Menon is scheduled in three months to review HbA1c levels, or earlier if hypoglycemia occurs.",
+  "outputStats": {
+    "chars": 3667,
+    "words": 560,
+    "estTokens": 917
+  },
+  "score": {
+    "recall": 0.111,
+    "factsSupplied": 9,
+    "factsHit": 1,
+    "missed": [
+      "Presenting: HbA1c 8.9% not coming down, weight loss stuck after 3 kg, evening tiredness, post-dinner bloating and burning",
+      "Diagnoses: T2DM since 2019, hypothyroidism 2017, PCOS 2012, grade 1 fatty liver, GERD, borderline cholesterol",
+      "Medicines: gliclazide 60 mg before breakfast, sitagliptin 100 mg after breakfast, levothyroxine 100 mcg empty stomach, pantoprazole 40 mg before breakfast, vitamin D3 60,000 IU weekly, methylcobalamin 1500 mcg daily, atorvastatin 10 mg at night (new)",
+      "Metformin stopped in May for loose stools 5 times a day; patient asked to restart, dietitian deferred to endocrinologist",
+      "Sedentary school clerk, walks 20 minutes 3 days a week, sleeps 6 hours; no alcohol or smoking",
+      "No food allergies, milk tolerated; no herbal or protein supplements (tried methi water earlier)",
+      "Rice 1 cup at lunch and 0.5 cup at dinner, half plate vegetables, red/parboiled rice or ragi/oats puttu; tea sugar stopped; dinner by 8 pm; brisk walk 30 min 5 days/week",
+      "Isabgol 5 g in water orally once daily at night for 3 months; continue vitamin D3 and methylcobalamin; physiotherapy referral; food diary; review in 6 weeks, HbA1c at 3 months by Dr. Menon"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

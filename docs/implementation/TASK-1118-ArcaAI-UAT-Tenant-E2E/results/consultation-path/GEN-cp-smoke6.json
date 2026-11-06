@@ -1,0 +1,143 @@
+{
+  "tag": "cp-smoke6",
+  "dept": "GEN",
+  "visit": "new-visit",
+  "encounters": 1,
+  "steps": {
+    "open": {
+      "status": 201,
+      "ms": 1025,
+      "id": "01a198ba-8691-7d7a-8c4a-66345d207204",
+      "departmentId": "01a19875-bf22-7dd0-ab11-fecf16b36e5d",
+      "visitType": "new-visit",
+      "clinicianUserId": "01a198a4-9c30-7e83-82a3-32bc43484c36",
+      "summaryTrigger": {
+        "mode": "manual",
+        "source": "code-default",
+        "resolvedAt": "2026-11-01T20:08:43.409Z"
+      }
+    },
+    "preSummaryEnqueue": {
+      "status": 201,
+      "ms": 225,
+      "job": "01a198ba-8ab7-7eb3-9594-414938828d54"
+    },
+    "preSummary": {
+      "waitedMs": 12902,
+      "chars": 1818,
+      "words": 293,
+      "estTokens": 455
+    },
+    "start": {
+      "status": 200,
+      "ms": 255
+    },
+    "transcripts": [
+      {
+        "status": 201,
+        "ms": 235,
+        "words": 734
+      }
+    ],
+    "stop": {
+      "status": 200,
+      "ms": 229
+    },
+    "summaryEnqueue": {
+      "status": 201,
+      "ms": 6837,
+      "job": "harness-doc-eab23687-3aa5-4550-8070-8352dda22ad5"
+    },
+    "summary": {
+      "waitedMs": 51099,
+      "sections": 10,
+      "chars": 3418,
+      "words": 536,
+      "estTokens": 855
+    }
+  },
+  "preSummary": "Pre-Summary of Medical History\n\n- Allergies & Contraindications: No known allergies documented.\n- Confirmed & Provisional Diagnoses:\n    - Type 2 Diabetes Mellitus (since 2015)\n    - Hypertension (since 2017)\n    - Dyslipidemia (since 2019)\n    - Mild non-proliferative diabetic retinopathy both eyes (from January 2026 screening)\n    - Grade 1 fatty liver with mildly raised ALT (from May 2026 review)\n- Family History: Not documented in the provided notes.\n- Plan of Care (Latest Note):\n    - Continue Metformin 1000 mg BD and Glimepiride 2 mg OD for now.\n    - Diet counselling focusing on reducing rice and sugar, increasing vegetables and protein.\n    - Encourage daily walking (30-40 minutes).\n    - Home BP monitoring twice a week; bring records.\n    - Review in 10 weeks, or earlier if headache persists or sugar drops below 70 mg/dL at any time.\n- Investigations (Latest Note):\n    - Recent Vitals: BP 138/86 mmHg, HR 82 bpm, Glucose 182 mg/dL, Pain 3/10.\n    - Previous Labs (May 2026): HbA1c 8.0%, FBS 158, PPBS 232 mg/dl, S. creatinine 0.9 mg/dl, eGFR 90, LDL 84, TG 150, HDL 40 mg/dl, ALT 46 U/L, AST 38 U/L.\n    - Recent Vitals (Nov 2026): BP 138/86 mmHg, Glucose 182 mg/dL.\n- Medications Prescribed (Latest Note):\n    - Tab Metformin 1000 mg BD after food.\n    - Tab Sitagliptin 100 mg OD after breakfast.\n    - Tab Amlodipine 5 mg OD.\n    - Tab Telmisartan 40 mg OD in the morning.\n    - Tab Atorvastatin 40 mg HS.\n    - Tab Aspirin 75 mg OD after lunch.\n- Diagnostics & Trends:\n    - Blood Pressure has been persistently high (e.g., 142/88, 138/86).\n    - Home fasting sugars have fluctuated between 150-170 mg/dL and recently recorded at 182 mg/dL.\n    - Previous HbA1c was 8.0% (May 2026) and 8.1% (Oct 2026).\n    - Mild non-proliferative diabetic retinopathy noted on fundus screen in January 2026.",
+  "summary": {
+    "id": "01a198bb-9aff-7dbe-85e7-de778f136657",
+    "consultationId": "01a198ba-8691-7d7a-8c4a-66345d207204",
+    "type": "RAW_SUMMARY",
+    "content": "## Presenting Complaints\nPatient reports burning sensation in both feet, mostly the soles, which started around August and has become worse at night, reaching a level of three to six or seven on a scale of ten. Patient also reports increased frequency of urination at night (three times) compared to before. Reports excessive thirst and drinks a lot of water. Wife notes weight loss from 78 kg to 74 kg over five months since June.\n\n## Past History\nEarlier record (2026-05-05): Type 2 Diabetes Mellitus since 2015, Hypertension since 2017, and Dyslipidemia since 2019. Earlier record (2026-01-22): Mild non-proliferative diabetic retinopathy both eyes noted from January 2026 screening. Earlier record (2026-05-05): Grade 1 fatty liver with mildly raised ALT noted from May 2026 review.\nEarlier record (2026-05-05, 2026-03-10): Vitals recorded during consultation: BP 138/86 mmHg, HR 82 bpm, RR 16 /min, Temp 36.9 °C, SpO2 97 % [R1].\n\n## Family History\nEarlier record: Not documented in the provided notes.\n\n## Drug History\nEarlier record (2026-09-23): Metformin 1000 mg BD after food, Sitagliptin 100 mg OD after breakfast, Amlodipine 5 mg OD, Telmisartan 40 mg OD in the morning, Atorvastatin 40 mg HS at night, and Aspirin 75 mg OD after lunch. Glimepiride was stopped in July. Patient reports sometimes missing the night metformin dose when returning late from the shop.\n\n## Hospital Admissions\nEarlier record (2026-05-05): No history of hospital admission in the last one year.\n\n## General Examination & Vitals\nExamination revealed burning sensation in both feet, right foot worse. No wounds or blisters noted on the feet. Patient reports some numbness in hands at times.\n\n## Previous Diagnosis\nEarlier record (2026-05-05): Type 2 Diabetes Mellitus (since 2015), Hypertension (since 2017), Dyslipidemia (since 2019), Mild non-proliferative diabetic retinopathy both eyes (from January 2026 screening), Grade 1 fatty liver with mildly raised ALT (from May 2026 review).\n\n## Reports\nEarlier record (2026-05-05, 2026-03-10): Measured vitals included BP 138/86 mmHg, HR 82 bpm, RR 16 /min, Temp 36.9 °C, SpO2 97 %, Weight 74 kg, Height 168 cm, BMI 26.2, Glucose 182 mg/dL, Pain 3/10, and Burning pain both soles [R1]. Laboratory results from 2026-10-28 showed HbA1c: 8.4 % [H], Fasting Plasma Glucose: 162 mg/dL [H], Post-prandial Plasma Glucose: 238 mg/dL [H], Serum Creatinine: 1.0 mg/dL [N], eGFR: 82 mL/min/1.73m2 [L], Hemoglobin: 13.2 g/dL [N], Vitamin B12: 182 pg/mL [L], TSH: 2.8 mIU/L [N], LDL Cholesterol: 98 mg/dL [H], Triglycerides: 168 mg/dL [H], HDL Cholesterol: 38 mg/dL [L], SGPT (ALT): 48 U/L [H] [R2].\n\n## Current Diagnosis\nEarlier record (2026-05-05): Type 2 Diabetes Mellitus, Hypertension, Dyslipidemia, Mild non-proliferative diabetic retinopathy both eyes, Grade 1 fatty liver with mildly raised ALT.\n\n## Plan of Care\nEarlier record (2026-09-23): Continue Metformin 1000 mg BD after food and Sitagliptin 100 mg OD after breakfast; Continue Amlodipine 5 mg OD, Telmisartan 40 mg OD in the morning, Atorvastatin 40 mg HS at night, and Aspirin 75 mg OD after lunch. Earlier record (2026-05-05): Diet counselling focusing on reducing rice and sugar, increasing vegetables and protein; Encourage daily walking (30-40 minutes); Patient advised to monitor home blood pressure twice a week and bring records; Review in 10 weeks, or earlier if headache persists or sugar drops below 70 mg/dL at any time.",
+    "createdAt": "2026-11-01T20:09:54.175Z",
+    "updatedAt": "2026-11-01T20:09:54.175Z",
+    "version": 1,
+    "noteId": "01a198bb-9aff-7dbe-85e7-de778f136657",
+    "noteVersion": 1,
+    "encounterSeq": 1,
+    "reason": "initial",
+    "sections": [
+      {
+        "sectionKey": "presenting_complaints",
+        "title": "Presenting Complaints",
+        "start": 25,
+        "end": 431
+      },
+      {
+        "sectionKey": "past_history",
+        "title": "Past History",
+        "start": 449,
+        "end": 933
+      },
+      {
+        "sectionKey": "family_history",
+        "title": "Family History",
+        "start": 953,
+        "end": 1006
+      },
+      {
+        "sectionKey": "drug_history",
+        "title": "Drug History",
+        "start": 1024,
+        "end": 1374
+      },
+      {
+        "sectionKey": "hospital_admissions",
+        "title": "Hospital Admissions",
+        "start": 1399,
+        "end": 1482
+      },
+      {
+        "sectionKey": "general_examination_vitals",
+        "title": "General Examination & Vitals",
+        "start": 1516,
+        "end": 1676
+      },
+      {
+        "sectionKey": "previous_diagnosis",
+        "title": "Previous Diagnosis",
+        "start": 1700,
+        "end": 1973
+      },
+      {
+        "sectionKey": "reports",
+        "title": "Reports",
+        "start": 1986,
+        "end": 2619
+      },
+      {
+        "sectionKey": "current_diagnosis",
+        "title": "Current Diagnosis",
+        "start": 2642,
+        "end": 2823
+      },
+      {
+        "sectionKey": "plan_of_care",
+        "title": "Plan of Care",
+        "start": 2841,
+        "end": 3418
+      }
+    ],
+    "keyFindings": [],
+    "keyFindingsEncounterSeq": 1
+  },
+  "summaryText": "## Presenting Complaints\nPatient reports burning sensation in both feet, mostly the soles, which started around August and has become worse at night, reaching a level of three to six or seven on a scale of ten. Patient also reports increased frequency of urination at night (three times) compared to before. Reports excessive thirst and drinks a lot of water. Wife notes weight loss from 78 kg to 74 kg over five months since June.\n\n## Past History\nEarlier record (2026-05-05): Type 2 Diabetes Mellitus since 2015, Hypertension since 2017, and Dyslipidemia since 2019. Earlier record (2026-01-22): Mild non-proliferative diabetic retinopathy both eyes noted from January 2026 screening. Earlier record (2026-05-05): Grade 1 fatty liver with mildly raised ALT noted from May 2026 review.\nEarlier record (2026-05-05, 2026-03-10): Vitals recorded during consultation: BP 138/86 mmHg, HR 82 bpm, RR 16 /min, Temp 36.9 °C, SpO2 97 % [R1].\n\n## Family History\nEarlier record: Not documented in the provided notes.\n\n## Drug History\nEarlier record (2026-09-23): Metformin 1000 mg BD after food, Sitagliptin 100 mg OD after breakfast, Amlodipine 5 mg OD, Telmisartan 40 mg OD in the morning, Atorvastatin 40 mg HS at night, and Aspirin 75 mg OD after lunch. Glimepiride was stopped in July. Patient reports sometimes missing the night metformin dose when returning late from the shop.\n\n## Hospital Admissions\nEarlier record (2026-05-05): No history of hospital admission in the last one year.\n\n## General Examination & Vitals\nExamination revealed burning sensation in both feet, right foot worse. No wounds or blisters noted on the feet. Patient reports some numbness in hands at times.\n\n## Previous Diagnosis\nEarlier record (2026-05-05): Type 2 Diabetes Mellitus (since 2015), Hypertension (since 2017), Dyslipidemia (since 2019), Mild non-proliferative diabetic retinopathy both eyes (from January 2026 screening), Grade 1 fatty liver with mildly raised ALT (from May 2026 review).\n\n## Reports\nEarlier record (2026-05-05, 2026-03-10): Measured vitals included BP 138/86 mmHg, HR 82 bpm, RR 16 /min, Temp 36.9 °C, SpO2 97 %, Weight 74 kg, Height 168 cm, BMI 26.2, Glucose 182 mg/dL, Pain 3/10, and Burning pain both soles [R1]. Laboratory results from 2026-10-28 showed HbA1c: 8.4 % [H], Fasting Plasma Glucose: 162 mg/dL [H], Post-prandial Plasma Glucose: 238 mg/dL [H], Serum Creatinine: 1.0 mg/dL [N], eGFR: 82 mL/min/1.73m2 [L], Hemoglobin: 13.2 g/dL [N], Vitamin B12: 182 pg/mL [L], TSH: 2.8 mIU/L [N], LDL Cholesterol: 98 mg/dL [H], Triglycerides: 168 mg/dL [H], HDL Cholesterol: 38 mg/dL [L], SGPT (ALT): 48 U/L [H] [R2].\n\n## Current Diagnosis\nEarlier record (2026-05-05): Type 2 Diabetes Mellitus, Hypertension, Dyslipidemia, Mild non-proliferative diabetic retinopathy both eyes, Grade 1 fatty liver with mildly raised ALT.\n\n## Plan of Care\nEarlier record (2026-09-23): Continue Metformin 1000 mg BD after food and Sitagliptin 100 mg OD after breakfast; Continue Amlodipine 5 mg OD, Telmisartan 40 mg OD in the morning, Atorvastatin 40 mg HS at night, and Aspirin 75 mg OD after lunch. Earlier record (2026-05-05): Diet counselling focusing on reducing rice and sugar, increasing vegetables and protein; Encourage daily walking (30-40 minutes); Patient advised to monitor home blood pressure twice a week and bring records; Review in 10 weeks, or earlier if headache persists or sugar drops below 70 mg/dL at any time.",
+  "totalMs": 72811,
+  "input": {
+    "transcriptWords": 738,
+    "notes": 8
+  }
+}

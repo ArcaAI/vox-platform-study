@@ -1,0 +1,112 @@
+{
+  "tag": "matrix2",
+  "mode": "summary",
+  "concurrency": 3,
+  "wallMs": 123064,
+  "cases": [
+    {
+      "tag": "matrix2",
+      "case": "SU-1",
+      "dept": "GEN",
+      "status": 200,
+      "sec": 56.7,
+      "inWords": 734,
+      "outWords": 525,
+      "recall": 0.667,
+      "traps": 0,
+      "unsupNums": 0,
+      "headings": "10/10"
+    },
+    {
+      "tag": "matrix2",
+      "case": "SU-2",
+      "dept": "GEN",
+      "status": 200,
+      "sec": 56.8,
+      "inWords": 1231,
+      "outWords": 537,
+      "recall": 0.714,
+      "traps": 0,
+      "unsupNums": 0,
+      "headings": "10/10"
+    },
+    {
+      "tag": "matrix2",
+      "case": "SU-3",
+      "dept": "GEN",
+      "status": 200,
+      "sec": 59.5,
+      "inWords": 1770,
+      "outWords": 708,
+      "recall": 0.636,
+      "traps": 0,
+      "unsupNums": 1,
+      "headings": "10/10"
+    },
+    {
+      "tag": "matrix2",
+      "case": "SU-1",
+      "dept": "SURG",
+      "status": 200,
+      "sec": 48.3,
+      "inWords": 658,
+      "outWords": 732,
+      "recall": 0.714,
+      "traps": 1,
+      "unsupNums": 3,
+      "headings": "14/14"
+    },
+    {
+      "tag": "matrix2",
+      "case": "SU-2",
+      "dept": "SURG",
+      "status": 200,
+      "sec": 47.8,
+      "inWords": 1055,
+      "outWords": 801,
+      "recall": 0.889,
+      "traps": 2,
+      "unsupNums": 3,
+      "headings": "14/14"
+    },
+    {
+      "tag": "matrix2",
+      "case": "SU-3",
+      "dept": "SURG",
+      "status": 200,
+      "sec": 62.6,
+      "inWords": 1570,
+      "outWords": 863,
+      "recall": 0.769,
+      "traps": 0,
+      "unsupNums": 4,
+      "headings": "14/14"
+    },
+    {
+      "tag": "matrix2",
+      "case": "SU-6",
+      "dept": "GEN",
+      "status": 200,
+      "sec": 18.5,
+      "inWords": 117,
+      "outWords": 255,
+      "recall": 1,
+      "traps": 1,
+      "unsupNums": 1,
+      "headings": "10/10"
+    },
+    {
+      "tag": "matrix2",
+      "case": "SU-7",
+      "dept": "GEN",
+      "status": 200,
+      "sec": 18.1,
+      "inWords": 117,
+      "outWords": 269,
+      "recall": null,
+      "traps": 1,
+      "unsupNums": 2,
+      "headings": "10/10"
+    }
+  ]
+}

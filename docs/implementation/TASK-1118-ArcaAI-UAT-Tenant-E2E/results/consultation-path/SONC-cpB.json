@@ -1,0 +1,166 @@
+{
+  "tag": "cpB",
+  "dept": "SONC",
+  "visit": "revisit",
+  "encounters": 2,
+  "steps": {
+    "open": {
+      "status": 201,
+      "ms": 1732,
+      "id": "01a198c8-550d-7da4-ac66-54a0e17d4cdc",
+      "departmentId": "01a1987c-98fe-7f92-a344-2274bff7354a",
+      "visitType": "revisit",
+      "clinicianUserId": "01a198c8-546f-7986-8ca7-24eb67b95e71",
+      "summaryTrigger": {
+        "mode": "manual",
+        "source": "code-default",
+        "resolvedAt": "2026-11-01T20:23:48.237Z"
+      }
+    },
+    "preSummaryEnqueue": {
+      "status": 201,
+      "ms": 321,
+      "job": "01a198c8-5a4f-7969-ae4d-b946dc4c1a11"
+    },
+    "preSummary": {
+      "waitedMs": 16948,
+      "chars": 1651,
+      "words": 244,
+      "estTokens": 413
+    },
+    "start": {
+      "status": 200,
+      "ms": 355
+    },
+    "transcripts": [
+      {
+        "status": 201,
+        "ms": 260,
+        "words": 249
+      },
+      {
+        "status": 201,
+        "ms": 177,
+        "words": 170
+      }
+    ],
+    "stop": {
+      "status": 200,
+      "ms": 186
+    },
+    "summaryEnqueue": {
+      "status": 201,
+      "ms": 16202,
+      "job": "harness-doc-171bd2fe-7ca7-4800-91a9-b79d571ee651"
+    },
+    "summary": {
+      "waitedMs": 161622,
+      "sections": 13,
+      "chars": 2462,
+      "words": 359,
+      "estTokens": 616
+    }
+  },
+  "preSummary": "Pre-Summary of Medical History\n\n- Allergies & Contraindications: No known allergies documented.\n- Confirmed & Provisional Diagnoses:\n    - Invasive ductal carcinoma, no special type, Nottingham grade 2 (ER positive, PR positive, HER2 negative).\n    - Right breast invasive ductal carcinoma (from biopsy report dated 2026-10-19).\n- Family History:\n    - Mother had breast cancer at age 61.\n- Plan of Care (Latest Note):\n    - Refer to Dr. Rajeev Pillai (surgical oncology) for breast MDT planning.\n    - Advise staging work-up including CT chest and abdomen with contrast, bone scan, baseline liver and renal function tests, and baseline echocardiography if chemotherapy is considered.\n    - Review reports in one week at the MDT clinic.\n- Investigations (Latest Note):\n    - Right breast imaging showed an irregular spiculated mass about 2.8 cm (BI-RADS 5) on mammogram (2026-10-12).\n    - Ultrasound-guided 14G core biopsy of the right breast mass was performed and four cores obtained (2026-10-12).\n    - Histopathology reported invasive ductal carcinoma, Nottingham grade 2.\n- Medications Prescribed (Latest Note):\n    - Telmisartan 40 mg oral once daily for hypertension.\n    - Levothyroxine 50 mcg oral once daily before breakfast for hypothyroidism.\n    - Paracetamol 650 mg oral when required for pain.\n- Diagnostics & Trends:\n    - Recent vital signs show BP 134/84 mmHg, HR 76 bpm, and Glucose 108 mg/dL on 2026-11-02.\n    - Previous blood pressure was 130/82 mmHg (2026-10-26).\n    - Weight has been 66 kg (2026-10-26) and 67 kg (2025-11-15).\n    - History of amlodipine-induced pedal oedema resolved by stopping the medication in July 2026.",
+  "summary": {
+    "id": "01a198cb-4950-7fa1-9f88-c448bda55962",
+    "consultationId": "01a198c8-550d-7da4-ac66-54a0e17d4cdc",
+    "type": "RAW_SUMMARY",
+    "content": "## Patient Demographics\n52-year-old postmenopausal woman.\n\n## Procedure\nRight breast wide local excision with level one and two axillary dissection performed on November 24,. Drain was removed on December 5.\n\n## Surgery Date\nNovember 24,\n\n## Complaints\nMinimal pain since surgery; mild numbness over the inner arm, which is expected post-operatively.\n\n## Examination\nWound clean and healed, no redness, no collection. No fever. General condition good, weight sixty-five kilos. Shoulder movement full, mild numbness over the inner arm, which is expected.\n\n## General Condition\nGeneral condition good.\n\n## Wound/Drain\nDrain was removed on December 5. Wound clean and healed, no redness, no collection. No arm swelling.\n\n## Medications\nEarlier record (2026-10-26): Telmisartan forty milligrams once daily; Levothyroxine fifty micrograms once daily before breakfast; Pantoprazole forty milligrams once daily before breakfast. The antibiotic course of cefuroxime five hundred milligrams twice daily for five days is over. Paracetamol only if needed.\n\n## Histopathology Report\nInvasive ductal carcinoma, two point six centimetres, grade two, margins free, closest margin four millimetres, lymphovascular invasion present, two of fourteen lymph nodes positive. pT2 N1a. ER 90 percent strong positive; PR 60 percent positive; HER2 negative.\n\n## Plan\nAdjuvant chemotherapy: four cycles of docetaxel and cyclophosphamide, three weekly, by the medical oncologist, followed by radiotherapy to the breast and regional nodes, and then letrozole two point five milligrams orally once daily for five years since the patient is postmenopausal.\n\n## MDT\nThe tumour board met on December 10. Recommendation: adjuvant chemotherapy, four cycles of docetaxel and cyclophosphamide, three weekly, by the medical oncologist, followed by radiotherapy to the breast and regional nodes, and then letrozole two point five milligrams orally once daily for five years since the patient is postmenopausal.\n\n## Adjuvant Treatment Plan\nAdjuvant chemotherapy: four cycles of docetaxel and cyclophosphamide, three weekly, by the medical oncologist, followed by radiotherapy to the breast and regional nodes, and then letrozole two point five milligrams orally once daily for five years since the patient is postmenopausal.\n\n## Follow-Up Plan\nReview with them on January 11 before the second cycle, with CBC and liver function. Report earlier if there is fever, wound redness, or swelling in the arm.",
+    "createdAt": "2026-11-01T20:27:01.840Z",
+    "updatedAt": "2026-11-01T20:27:01.840Z",
+    "version": 1,
+    "noteId": "01a198cb-4950-7fa1-9f88-c448bda55962",
+    "noteVersion": 1,
+    "encounterSeq": 1,
+    "reason": "initial",
+    "sections": [
+      {
+        "sectionKey": "patient_demographics",
+        "title": "Patient Demographics",
+        "start": 24,
+        "end": 57
+      },
+      {
+        "sectionKey": "procedure",
+        "title": "Procedure",
+        "start": 72,
+        "end": 207
+      },
+      {
+        "sectionKey": "surgery_date",
+        "title": "Surgery Date",
+        "start": 225,
+        "end": 237
+      },
+      {
+        "sectionKey": "complaints",
+        "title": "Complaints",
+        "start": 253,
+        "end": 350
+      },
+      {
+        "sectionKey": "examination",
+        "title": "Examination",
+        "start": 367,
+        "end": 553
+      },
+      {
+        "sectionKey": "general_condition",
+        "title": "General Condition",
+        "start": 576,
+        "end": 599
+      },
+      {
+        "sectionKey": "wound_drain",
+        "title": "Wound/Drain",
+        "start": 616,
+        "end": 716
+      },
+      {
+        "sectionKey": "medications",
+        "title": "Medications",
+        "start": 733,
+        "end": 1044
+      },
+      {
+        "sectionKey": "histopathology_report",
+        "title": "Histopathology Report",
+        "start": 1071,
+        "end": 1332
+      },
+      {
+        "sectionKey": "plan",
+        "title": "Plan",
+        "start": 1342,
+        "end": 1626
+      },
+      {
+        "sectionKey": "mdt",
+        "title": "MDT",
+        "start": 1635,
+        "end": 1972
+      },
+      {
+        "sectionKey": "adjuvant_treatment_plan",
+        "title": "Adjuvant Treatment Plan",
+        "start": 2001,
+        "end": 2285
+      },
+      {
+        "sectionKey": "follow_up_plan",
+        "title": "Follow-Up Plan",
+        "start": 2305,
+        "end": 2462
+      }
+    ],
+    "keyFindings": [],
+    "keyFindingsEncounterSeq": 1
+  },
+  "summaryText": "## Patient Demographics\n52-year-old postmenopausal woman.\n\n## Procedure\nRight breast wide local excision with level one and two axillary dissection performed on November 24,. Drain was removed on December 5.\n\n## Surgery Date\nNovember 24,\n\n## Complaints\nMinimal pain since surgery; mild numbness over the inner arm, which is expected post-operatively.\n\n## Examination\nWound clean and healed, no redness, no collection. No fever. General condition good, weight sixty-five kilos. Shoulder movement full, mild numbness over the inner arm, which is expected.\n\n## General Condition\nGeneral condition good.\n\n## Wound/Drain\nDrain was removed on December 5. Wound clean and healed, no redness, no collection. No arm swelling.\n\n## Medications\nEarlier record (2026-10-26): Telmisartan forty milligrams once daily; Levothyroxine fifty micrograms once daily before breakfast; Pantoprazole forty milligrams once daily before breakfast. The antibiotic course of cefuroxime five hundred milligrams twice daily for five days is over. Paracetamol only if needed.\n\n## Histopathology Report\nInvasive ductal carcinoma, two point six centimetres, grade two, margins free, closest margin four millimetres, lymphovascular invasion present, two of fourteen lymph nodes positive. pT2 N1a. ER 90 percent strong positive; PR 60 percent positive; HER2 negative.\n\n## Plan\nAdjuvant chemotherapy: four cycles of docetaxel and cyclophosphamide, three weekly, by the medical oncologist, followed by radiotherapy to the breast and regional nodes, and then letrozole two point five milligrams orally once daily for five years since the patient is postmenopausal.\n\n## MDT\nThe tumour board met on December 10. Recommendation: adjuvant chemotherapy, four cycles of docetaxel and cyclophosphamide, three weekly, by the medical oncologist, followed by radiotherapy to the breast and regional nodes, and then letrozole two point five milligrams orally once daily for five years since the patient is postmenopausal.\n\n## Adjuvant Treatment Plan\nAdjuvant chemotherapy: four cycles of docetaxel and cyclophosphamide, three weekly, by the medical oncologist, followed by radiotherapy to the breast and regional nodes, and then letrozole two point five milligrams orally once daily for five years since the patient is postmenopausal.\n\n## Follow-Up Plan\nReview with them on January 11 before the second cycle, with CBC and liver function. Report earlier if there is fever, wound redness, or swelling in the arm.",
+  "totalMs": 197804,
+  "input": {
+    "transcriptWords": 427,
+    "notes": 8
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "tag": "edge-all",
+  "case": "SU-6",
+  "dept": "SONC",
+  "label": "EDGE-minimal: 1 short encounter",
+  "agent": "uat-sonc-summary-new-visit",
+  "status": 200,
+  "ms": 19625,
+  "concurrency": 4,
+  "input": {
+    "encounters": 1,
+    "transcriptWords": 117,
+    "preSummaryWords": 0,
+    "messageStats": {
+      "chars": 795,
+      "words": 123,
+      "estTokens": 199
+    },
+    "variableChars": 488
+  },
+  "runId": "5eff4b26-3a16-819e-9fbe-567321a47865",
+  "sse": {
+    "status": 200,
+    "events": 58,
+    "ttfbMs": 634,
+    "firstTokenMs": 1691,
+    "terminal": "run.completed",
+    "terminalAtMs": 18570,
+    "deltas": 54
+  },
+  "output": "**Patient Demographics**\nAge: 34\nDOB: 1992-07-19\nGender: Male\n\n**History**\nThe patient presented with fever since the previous day and sore throat causing difficulty swallowing. He reported a little dry cough but denied any breathlessness, vomiting, or smoking/alcohol use. The patient had taken one paracetamol last night for the symptoms.\n\n**Comorbidities**\nNot discussed\n\n**Treatment / Surgery History**\nNo prior surgical history was mentioned in the encounter summary.\n\n**Family History of Cancer**\nNot discussed\n\n**Habits**\nThe patient denied smoking or alcohol use.\n\n**Obstetric History (if female)**\nNot applicable\n\n**Presenting Complaints**\nFever since yesterday, sore throat causing difficulty swallowing, and a little dry cough.\n\n**Investigations Done**\nNo specific investigations were performed during this encounter.\n\n**Examination**\nThroat examination revealed mildly red tonsils with no pus noted. Chest was clear. Temperature was 38.1 °C.\n\n**Performance Status**\nNot discussed\n\n**General Examination**\nWeight: 70 kg, Height: 175 cm, BMI: 22.9.\n\n**Local Examination**\nTonsils were mildly red with no pus noted.\n\n**Impression**\nThe findings suggested a viral throat infection.\n\n**Plan**\nThe plan included prescribing paracetamol 650 mg orally three times a day for three days, warm saline gargles, plenty of fluids, and rest. No antibiotics were deemed necessary at this time. The patient was advised to return if the fever persisted beyond three days.\n\n**Biopsy**\nNot discussed\n\n**Metastatic Workup**\nNot discussed\n\n**Neoadjuvant Treatment**\nNot discussed\n\n**MDT Plan**\nNot discussed\n\n**PAC Workup**\nNot discussed\n\n**MDT Date**\nNot discussed\n\n**Advice**\nThe patient was advised to return if the fever persists beyond three days.\n\n**Review Date**\nFollow up scheduled if symptoms persist beyond three days.",
+  "outputStats": {
+    "chars": 1818,
+    "words": 254,
+    "estTokens": 455
+  },
+  "score": {
+    "recall": 1,
+    "factsSupplied": 4,
+    "factsHit": 4,
+    "missed": [],
+    "trapHits": [
+      "Breathlessness or vomiting (denied)"
+    ],
+    "unsupportedNumbers": [
+      "34",
+      "07",
+      "19",
+      "650"
+    ],
+    "unsupportedNumberCount": 4,
+    "headingsExpected": 23,
+    "headingsFound": 23,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

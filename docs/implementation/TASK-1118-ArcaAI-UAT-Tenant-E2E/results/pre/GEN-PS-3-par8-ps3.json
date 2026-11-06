@@ -1,0 +1,57 @@
+{
+  "tag": "par8-ps3",
+  "case": "PS-3",
+  "dept": "GEN",
+  "label": "8 notes ≤12 months, mixed departments",
+  "agent": "uat-gen-pre-summary",
+  "status": 200,
+  "ms": 65495,
+  "concurrency": 8,
+  "input": {
+    "notes": 8,
+    "notesWords": 1490,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 11095
+  },
+  "runId": "89f2edb8-5569-87cc-b2a3-b2fd83948784",
+  "sse": {
+    "status": 200,
+    "events": 42,
+    "ttfbMs": 619,
+    "firstTokenMs": 7546,
+    "terminal": "run.completed",
+    "terminalAtMs": 64899,
+    "deltas": 38
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented (context_safe_vitals)\n\nConfirmed & Provisional Diagnoses:\n* Type 2 Diabetes Mellitus since 2015 (recorded 2026-09-23)\n* Hypertension since 2017 (recorded 2026-09-23)\n* Dyslipidemia since 2019 (recorded 2026-09-23)\n\nFamily History:\n* No family history documented.\n\nInvestigations (Latest Dept Note):\n* HbA1c of 8.4 % on 2026-10-28 (recorded 2026-10-28)\n* Fasting Plasma Glucose of 162 mg/dL on 2026-10-28 (recorded 2026-10-28)\n* Post-prandial Plasma Glucose of 238 mg/dL on 2026-10-28 (recorded 2026-10-28)\n* Serum Creatinine of 1.0 mg/dL on 2026-10-28 (recorded 2026-10-28)\n* eGFR of 82 mL/min/1.73m2 on 2026-10-28 (recorded 2026-10-28)\n* Hemoglobin of 13.2 g/dL on 2026-10-28 (recorded 2026-10-28)\n* Vitamin B12 of 182 pg/mL on 2026-10-28 (recorded 2026-10-28)\n* TSH of 2.8 mIU/L on 2026-10-28 (recorded 2026-10-28)\n* LDL Cholesterol of 98 mg/dL on 2026-10-28 (recorded 2026-10-28)\n* Triglycerides of 168 mg/dL on 2026-10-28 (recorded 2026-10-28)\n* HDL Cholesterol of 38 mg/dL on 2026-10-28 (recorded 2026-10-28)\n* SGPT (ALT) of 48 U/L on 2026-10-28 (recorded 2026-10-28)\n* Sodium of 139 mmol/L on 2026-10-28 (recorded 2026-10-28)\n* Potassium of 4.4 mmol/L on 2026-10-28 (recorded 2026-10-28)\n\nDiagnostics & Trends:\n* HbA1c trend: 8.0 % on 2026-05-05, 8.1% on 2026-10-30, and 8.4% on 2026-10-28 (recorded 2026-10-28)\n* Weight trend: 77 kg on 2026-05-05, 76 kg in July, and 74 kg on 2026-11-02 (recorded 2026-11-02).\n\nPlan of Care (Latest Dept Note):\n* Add Tab Telmisartan 40 mg OD in the morning to Amlodipine 5 mg OD (latest note)\n* Continue Metformin 1000 mg BD, Glimepiride 2 mg OD for now, Atorvastatin 40 mg HS, Aspirin 75 mg OD (latest note)\n* Dietitian counselling; reduce rice and sugar, increase vegetable and protein, walk 30-40 minutes daily (latest note)\n* Home BP monitoring twice a week, bring record (latest note)\n\nMedications Prescribed (Latest Dept Note):\n* Tab Metformin 1000 mg BD after food (recorded 2026-11-02)\n* Tab Sitagliptin 100 mg OD (recorded 2026-11-02)\n* Tab Amlodipine 5 mg OD (recorded 2026-11-02)\n* Tab Telmisartan 40 mg OD (latest note)\n* Tab Atorvastatin 40 mg HS (recorded 2026-11-02)\n* Tab Aspirin 75 mg OD after lunch (recorded 2026-11-02)",
+  "outputStats": {
+    "chars": 2239,
+    "words": 346,
+    "estTokens": 560
+  },
+  "score": {
+    "recall": 0.364,
+    "factsSupplied": 11,
+    "factsHit": 4,
+    "missed": [
+      "Glimepiride stopped on 2026-07-14 because of hypoglycaemia",
+      "Sitagliptin 100 mg OD started on 2026-07-14",
+      "Atorvastatin 40 mg HS and aspirin 75 mg OD started/increased by cardiology on 2025-12-18",
+      "Levothyroxine stopped on 2025-11-20; hypothyroidism diagnosis corrected to transient TSH elevation",
+      "Mild non-proliferative diabetic retinopathy both eyes without macular oedema on 2026-01-22, 6-month review due",
+      "Echo EF 60% with mild LVH and negative TMT in December 2025; chest discomfort probably non-cardiac",
+      "Occasional tingling of both soles since August 2026"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

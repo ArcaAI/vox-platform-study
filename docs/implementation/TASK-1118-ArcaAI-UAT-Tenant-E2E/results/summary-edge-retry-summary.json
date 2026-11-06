@@ -1,0 +1,60 @@
+{
+  "tag": "edge-retry",
+  "mode": "summary",
+  "concurrency": 1,
+  "wallMs": 206011,
+  "cases": [
+    {
+      "tag": "edge-retry",
+      "case": "SU-5",
+      "dept": "GEN",
+      "status": 200,
+      "sec": 43,
+      "inWords": 7481,
+      "outWords": 1260,
+      "recall": 0.25,
+      "traps": 0,
+      "unsupNums": 32,
+      "headings": "10/10"
+    },
+    {
+      "tag": "edge-retry",
+      "case": "SU-5",
+      "dept": "SURG",
+      "status": 200,
+      "sec": 85.6,
+      "inWords": 7481,
+      "outWords": 2875,
+      "recall": 0.25,
+      "traps": 0,
+      "unsupNums": 8,
+      "headings": "14/14"
+    },
+    {
+      "tag": "edge-retry",
+      "case": "SU-5",
+      "dept": "RHEUM",
+      "status": 200,
+      "sec": 40.9,
+      "inWords": 7481,
+      "outWords": 1284,
+      "recall": 0.25,
+      "traps": 0,
+      "unsupNums": 1,
+      "headings": "12/12"
+    },
+    {
+      "tag": "edge-retry",
+      "case": "SU-5",
+      "dept": "NEUR",
+      "status": 200,
+      "sec": 36.4,
+      "inWords": 7481,
+      "outWords": 1149,
+      "recall": 0.25,
+      "traps": 0,
+      "unsupNums": 13,
+      "headings": "8/8"
+    }
+  ]
+}

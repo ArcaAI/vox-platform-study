@@ -1,0 +1,51 @@
+{
+  "tag": "matrix",
+  "case": "PS-1",
+  "dept": "DERM",
+  "label": "1 note (latest)",
+  "agent": "uat-derm-pre-summary",
+  "status": 200,
+  "ms": 41238,
+  "concurrency": 4,
+  "input": {
+    "notes": 1,
+    "notesWords": 152,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 1948
+  },
+  "runId": "925dc4c5-08f6-856e-b3eb-aa794a314988",
+  "sse": {
+    "status": 200,
+    "events": 34,
+    "ttfbMs": 95,
+    "firstTokenMs": 9114,
+    "terminal": "run.completed",
+    "terminalAtMs": 40942,
+    "deltas": 30
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\n\nConfirmed & Provisional Diagnoses:\n* Hashimoto's thyroiditis (TSH 6.8 mIU/L and anti-TPO positive in September 2026) (recorded 30-Oct-2026)\n* Patchy hair loss, ? alopecia areata, in a patient with autoimmune thyroiditis and chronic urticaria (recorded 30-Oct-2026)\n\nFamily History:\n* Known case of Hashimoto's thyroiditis (TSH 6.8 mIU/L and anti-TPO positive in September 2026) (recorded 30-Oct-2026)\n\nInvestigations (Latest Dept Note):\n* TSH: 3.6 mIU/L (ref 0.4-4.5) (recorded 10-Oct-2026)\n* Free T4: 1.2 ng/dL (ref 0.8-1.8) (recorded 10-Oct-2026)\n* Anti-TPO antibody: 380 IU/mL [H] (recorded 10-Oct-2026)\n* Haemoglobin: 12.4 g/dL (ref 12.0-15.0) (recorded 10-Oct-2026)\n* Ferritin: 28 ng/mL (ref 15-150) (recorded 10-Oct-2026)\n* 25-OH Vitamin D: 17 ng/mL [L] (recorded 10-Oct-2026)\n* Total IgE: 210 IU/mL [H] (recorded 10-Oct-2026)\n* ANA (IFA): Negative (ref Negative) (recorded 10-Oct-2026)\n* Fasting blood glucose: 92 mg/dL (ref 70-100) (recorded 10-Oct-2026)\n\nDiagnostics & Trends:\n* TSH was 3.6 mIU/L on 10-Oct-2026, which is adequate on the present dose of levothyroxine 25 mcg once daily (recorded 30-Oct-2026).\n* Anti-TPO antibody was 380 IU/mL [H] (recorded 10-Oct-2026).\n* Free T4 was 1.2 ng/dL on 10-Oct-2026 (recorded 10-Oct-2026).\n* Total IgE was 210 IU/mL [H] (recorded 10-Oct-2026).\n* 25-OH Vitamin D was 17 ng/mL [L] (recorded 10-Oct-2026).\n\nPlan of Care (Latest Dept Note):\n* Continue levothyroxine 25 mcg once daily with no change as thyroid function is adequate on the present dose (recorded 30-Oct-2026).\n* Continue levocetirizine as advised by Dermatology (recorded 30-Oct-2026).\n* Repeat TSH after 6 weeks (recorded 30-Oct-2026).\n\nMedications Prescribed (Latest Dept Note):\n* Levothyroxine 25 mcg once daily on empty stomach (recorded 30-Oct-2026)",
+  "outputStats": {
+    "chars": 1831,
+    "words": 265,
+    "estTokens": 458
+  },
+  "score": {
+    "recall": 0.667,
+    "factsSupplied": 3,
+    "factsHit": 2,
+    "missed": [
+      "Two patches of hair loss (occipital and vertex) noticed about 8 weeks ago, non-itchy, no scaling; referred to hair clinic on 2026-10-30"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

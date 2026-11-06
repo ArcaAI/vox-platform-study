@@ -1,0 +1,77 @@
+{
+  "runTag": "ui-ORTH-1793603816355",
+  "dept": "ORTH",
+  "ui": "http://localhost:5173",
+  "stubs": [
+    "EMR",
+    "audio helper (mmr_agent)"
+  ],
+  "maxSeconds": 10,
+  "encounters": [
+    {
+      "label": "S1-E1",
+      "regNo": "UIORTH3816576",
+      "eventId": "ui-ORTH-1793603816355-S1-E1",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": true,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": false,
+        "jobRequestsBeforeClick": 0,
+        "notGeneratedMessage": true,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "preSummaryJobStatus": 201,
+        "preSummaryButtonWhileRunning": "Generating pre-summary…",
+        "preSummaryStillPreparing": false,
+        "preSummaryAfterClickS": 24.1,
+        "preSummaryContentOnScreen": true,
+        "upToDateMessage": true,
+        "recapLabelsAtLaunch": [],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 2819
+      },
+      "preSummaryPanel": {
+        "chars": 35,
+        "words": 7,
+        "estTokens": 9
+      },
+      "audioSeconds": 10,
+      "transcript": {
+        "chars": 279,
+        "words": 52,
+        "estTokens": 70,
+        "fidelity": null
+      },
+      "note": {
+        "chars": 2619,
+        "words": 387,
+        "estTokens": 655
+      },
+      "noteAfterStopS": 46.5,
+      "firstTranscriptS": 4.8,
+      "recapFrames": [],
+      "launchState": "new_visit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 3.8,
+        "preSummaryClicked": 9.9,
+        "preSummaryOnScreen": 34,
+        "recording": 35.1,
+        "presummary:running": 38.5,
+        "firstTranscript": 39.9,
+        "audioDone": 45.1,
+        "stopClicked": 45.2,
+        "presummary:ready": 49,
+        "noteFinal": 91.7,
+        "reviewPhase": 92
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    }
+  ]
+}

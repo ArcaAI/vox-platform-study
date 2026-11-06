@@ -1,0 +1,55 @@
+{
+  "tag": "matrix",
+  "case": "SU-2",
+  "dept": "NEPH",
+  "label": "new visit, 2 encounters (E1+E2)",
+  "agent": "uat-neph-summary-new-visit",
+  "status": 200,
+  "ms": 78416,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 1094,
+    "preSummaryWords": 466,
+    "messageStats": {
+      "chars": 6690,
+      "words": 1107,
+      "estTokens": 1673
+    },
+    "variableChars": 4825
+  },
+  "runId": "95d7c2cc-3f59-898d-9934-fde31b920086",
+  "sse": {
+    "status": 200,
+    "events": 73,
+    "ttfbMs": 121,
+    "firstTokenMs": 21529,
+    "terminal": "run.completed",
+    "terminalAtMs": 78008,
+    "deltas": 68
+  },
+  "output": "**Diagnosis**\n- Diabetic kidney disease (recorded 2026-10-30)\n- CKD G4 A3, progressive decline (recorded 2026-10-30)\n- Hypertensive nephrosclerosis with diabetic component (recorded 2026-10-30)\n\n**History**\n- The patient presented with fatigue and bilateral pedal edema for approximately three months, worsening over the last month, progressing from ankle swelling to knee involvement. Morning swelling was reduced by evening; chappals did not fit in the evening.\n- He reported mild breathlessness when climbing one floor of stairs but no breathlessness at rest.\n- Associated symptoms included poor appetite (eating half what he used to), mild morning nausea, and bland food taste for about six weeks. He also noted itching.\n- Hypertension has been present since 2010 (16 years duration). Diabetes has been present since 2012 (14 years duration).\n- Family history includes a father who had diabetes and died of heart attack at sixty-eight, and a brother with diabetes. The mother has hypertension. No family members are on dialysis.\n- He reported smoking ten cigarettes a day until 2015 and no alcohol use for two years. He consumes little pickle.\n- Dietary habits include drinking about two to two and a half litres of water daily.\n\n**Examination**\n- **Vitals:** BP was recorded as 152/90 mmHg, HR 78 bpm, RR 18/min, Temp 36.8 °C, SpO2 96%. Weight was 72 kg and Height was 168 cm (BMI 25.5).\n- **Physical Exam:** Bilateral pedal edema noted, which included fluid weight. Mild pallor was observed on examination. No puffiness of the face was noted. Chest was clear with no crepitations. Heart sounds were normal (one and two), without murmur or rub. Abdomen was soft, non-tender, with no evidence of liver or spleen enlargement, no fluid, and no bruit over the renal area. Legs showed pitting edema of grade two up to the knees on both sides. No asterixis was noted when stretching hands.\n\n**Investigations**\n- **Laboratory Findings (from 2026-10-28):**\n    - Serum creatinine: 3.4 mg/dL (Reference range 0.7-1.3) [High]\n    - eGFR (CKD-EPI 2021): 20 mL/min/1.73m² [Low] (Previous value was 36 mL/min/1.73m²)\n    - Blood urea: 98 mg/dL [High]\n    - Serum sodium: 138 mmol/L (Reference range 135-145)\n    - Serum potassium: 5.4 mmol/L [High]\n    - Serum bicarbonate: 18 mmol/L [Low]\n    - Haemoglobin: 9.8 g/dL [Low]\n    - Ferritin: 180 ng/mL (Reference range 30-400)\n    - Transferrin saturation: 17 % [Low]\n    - Serum calcium: 8.4 mg/dL [Low]\n    - Serum phosphate: 5.6 mg/dL [High]\n    - Intact PTH: 212 pg/mL [High]\n    - 25-OH vitamin D: 18 ng/mL [Low]\n    - Serum albumin: 3.4 g/dL [Low]\n    - HbA1c: 7.6 % [High]\n    - Urine protein/creatinine ratio: 3.8 g/g [High] (Previous value was 3.0 g/g)\n    - Urine routine showed Protein 3+, glucose trace, RBC 2-3/hpf, no casts on 2026-10-28.\n- **Imaging:** USG KUB from 2026-10-26 showed the right kidney measuring 9.1 cm and the left kidney measuring 8.8 cm; both were echogenic with poor corticomedullary differentiation, without hydronephrosis or calculi.\n\n**Medicine**\n- Amlodipine 10 mg oral once daily (recorded 2026-10-30)\n- Furosemide 40 mg oral twice daily (morning and 2 pm) (recorded 2026-10-30)\n- Linagliptin 5 mg oral once daily (recorded 2026-10-30)\n- Sodium bicarbonate 500 mg oral three times daily (recorded 2026-10-30)\n- Atorvastatin 20 mg oral at night (recorded 2026-10-30)\n\n**Remarks**\n- The patient has long-standing chronic kidney disease, stage G4 A3 due to diabetic kidney disease. There is evidence of retinopathy and heavy proteinuria. No need for a kidney biopsy was deemed necessary based on the findings. The patient presented with anemia of kidney disease, bone and mineral problems, mild high potassium, and mild acidosis.\n\n**Vaccination**\n- Not discussed.\n\n**Plan of Care**\n- Refer to Dr. Varghese for Renal Replacement Therapy (RRT) planning.\n- Continue current medications as prescribed.\n- Review in 6 to 8 weeks.\n- The patient was advised to change the advice regarding water intake.",
+  "outputStats": {
+    "chars": 3970,
+    "words": 621,
+    "estTokens": 993
+  },
+  "score": {
+    "recall": 0.857,
+    "factsSupplied": 7,
+    "factsHit": 6,
+    "missed": [
+      "No oral NSAID or herbal medicine use; occasional Volini spray; ex-smoker stopped 2015; no alcohol for 2 years"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "16",
+      "14"
+    ],
+    "unsupportedNumberCount": 2,
+    "headingsExpected": 8,
+    "headingsFound": 8,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

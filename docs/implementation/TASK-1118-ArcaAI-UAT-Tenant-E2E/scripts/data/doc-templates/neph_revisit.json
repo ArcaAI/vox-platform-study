@@ -1,0 +1,59 @@
+{
+  "slug": "uat_neph_revisit",
+  "name": "Nephrology – Follow-up note",
+  "description": "Running-note shape for a Nephrology follow-up visit: the headings of the ALaaSDocs reference prompt, verbatim and in order. source: ALaaSDocs nephrology_followup.md",
+  "shape": {
+    "schemaVersion": "1.0",
+    "title": "Nephrology Consultation Note — Follow-up Visit",
+    "globalInstruction": "Write the clinical note in English only, in the third person and past tense, using the section headings exactly as declared. Record only what the doctor or patient stated in the consultation; add no recommendations, interpretations, diagnoses, plans or findings of your own. Never invent identifiers (names, hospital or visit numbers, dates), signatures or signatories; record them only where stated. State medication names and doses precisely. Document a negative history only when it was explicitly stated. Leave a section empty (null) when nothing relevant was stated, and write no placeholder text. Do not carry over information from any other patient. Medication and supplement details must be complete: name, dose, route, frequency and duration. Focus on disease evolution, adherence, investigation review and therapy adjustments; avoid repeating earlier summaries unless explicitly referenced today; include only sections with updates. Use any contextual inputs for continuity only; do not repeat them verbatim.",
+    "sections": [
+      {
+        "key": "date_of_review",
+        "title": "Date of Review",
+        "form": "BULLETS"
+      },
+      {
+        "key": "symptom_review",
+        "title": "Symptom Review",
+        "form": "BULLETS",
+        "instruction": "- Changes since last visit; ongoing complaints; compliance to salt/fluid restrictions"
+      },
+      {
+        "key": "medication_review",
+        "title": "Medication Review",
+        "form": "BULLETS",
+        "instruction": "- Adherence; adjustments; side effects/substitutions"
+      },
+      {
+        "key": "examination",
+        "title": "Examination",
+        "form": "BULLETS",
+        "instruction": "- General/systemic findings; BP/weight/edema/JVP changes"
+      },
+      {
+        "key": "investigations_reviewed",
+        "title": "Investigations Reviewed",
+        "form": "BULLETS",
+        "instruction": "- Creatinine/eGFR trend; electrolytes/urinalysis; special tests; imaging"
+      },
+      {
+        "key": "current_diagnosis",
+        "title": "Current Diagnosis",
+        "form": "PROSE",
+        "instruction": "- CKD staging/progression assessment if stated"
+      },
+      {
+        "key": "updated_plan_of_care",
+        "title": "Updated Plan of Care",
+        "form": "BULLETS",
+        "instruction": "- Medication changes; dialysis/transplant planning; lifestyle/diet; next review date"
+      },
+      {
+        "key": "investigations_to_be_done_on_review",
+        "title": "Investigations to be Done on Review",
+        "form": "BULLETS",
+        "instruction": "- Tests ordered for next visit"
+      }
+    ]
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "tag": "par1",
+  "case": "PS-2",
+  "dept": "SURG",
+  "label": "3 notes, same department",
+  "agent": "uat-surg-pre-summary",
+  "status": 200,
+  "ms": 13404,
+  "concurrency": 1,
+  "input": {
+    "notes": 3,
+    "notesWords": 333,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 3593
+  },
+  "runId": "65fa78f1-08dd-8322-90d0-99dcc8f7a128",
+  "sse": {
+    "status": 200,
+    "events": 36,
+    "ttfbMs": 182,
+    "firstTokenMs": 889,
+    "terminal": "run.completed",
+    "terminalAtMs": 12932,
+    "deltas": 32
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\n\nConfirmed & Provisional Diagnoses:\n* Recurrent biliary colic due to cholelithiasis (6th documented attack this year) (recorded 2026-10-30)\n\nFamily History:\n* k/c/o hypothyroidism (recorded 2026-09-15)\n\nInvestigations (Latest Dept Note):\n* USG Abdomen showed multiple gallbladder calculi (largest 8 mm), wall 3 mm, no pericholecystic fluid, CBD 5 mm, grade 1 fatty liver, pancreas normal (recorded 2026-10-28)\n* Total Bilirubin was 0.7 mg/dL (ref 0.3-1.2) (recorded 2026-10-28)\n* Direct Bilirubin was 0.2 mg/dL (ref 0.0-0.3) (recorded 2026-10-28)\n* SGPT (ALT) was 28 U/L (ref 7-35) (recorded 2026-10-28)\n* SGOT (AST) was 26 U/L (ref 8-35) (recorded 2026-10-28)\n* Alkaline Phosphatase was 92 U/L (ref 35-105) (recorded 2026-10-28)\n* Serum Lipase was 38 U/L (ref 13-60) (recorded 2026-10-28)\n* Hemoglobin was 12.4 g/dL (ref 12.0-15.5) (recorded 2026-10-28)\n* WBC Count was 7800 /uL (ref 4000-11000) (recorded 2026-10-28)\n* Platelet Count was 2.6 lakh/uL (ref 1.5-4.5) (recorded 2026-10-28)\n* TSH was 3.4 mIU/L (ref 0.4-4.2) (recorded 2026-10-28)\n* Fasting Plasma Glucose was 98 mg/dL (ref 70-100) (recorded 2026-10-28)\n* Serum Creatinine was 0.7 mg/dL (ref 0.5-1.1) (recorded 2026-10-28)\n\nDiagnostics & Trends:\n* The patient has experienced recurrent right upper abdominal pain after oily food on two occasions, each lasting about an hour (one in May and one on 01-Jun) (recorded 2026-06-09).\n\nPlan of Care (Latest Dept Note):\n* Tab Drotaverine 80 mg SOS for pain (recorded 2026-10-30)\n* Tab Paracetamol 650 mg SOS (recorded 2026-10-30)\n* Strict low-fat diet (recorded 2026-10-30)\n* Avoid fried and heavy meals (recorded 2026-10-30)\n* Avoid NSAIDs (recorded 2026-10-30)\n* Repeat USG abdomen and LFT in 6 weeks to document stone burden and CBD before listing (recorded 2026-10-30)\n* Return immediately for fever, yellowness of eyes or pain lasting more than 6 hours (recorded 2026-10-30)\n\nMedications Prescribed (Latest Dept Note):\n* Tab Drotaverine 80 mg SOS (recorded 2026-10-30)",
+  "outputStats": {
+    "chars": 2039,
+    "words": 307,
+    "estTokens": 510
+  },
+  "score": {
+    "recall": 0.5,
+    "factsSupplied": 4,
+    "factsHit": 2,
+    "missed": [
+      "Casualty attendance 2026-09-14 with severe biliary colic and vomiting, treated and discharged, not admitted",
+      "Obesity, BMI about 31-32, with mild fatty liver"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

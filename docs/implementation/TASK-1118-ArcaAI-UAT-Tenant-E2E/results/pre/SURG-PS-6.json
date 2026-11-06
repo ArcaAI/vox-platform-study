@@ -1,0 +1,49 @@
+{
+  "tag": "matrix",
+  "case": "PS-6",
+  "dept": "SURG",
+  "label": "0 notes",
+  "agent": "uat-surg-pre-summary",
+  "status": 200,
+  "ms": 26599,
+  "concurrency": 4,
+  "input": {
+    "notes": 0,
+    "notesWords": 0,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 1263
+  },
+  "runId": "f242ac23-4098-89a5-913e-eec54f9968f7",
+  "sse": {
+    "status": 200,
+    "events": 30,
+    "ttfbMs": 119,
+    "firstTokenMs": 1007,
+    "terminal": "run.completed",
+    "terminalAtMs": 26234,
+    "deltas": 26
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\n\nConfirmed & Provisional Diagnoses:\n* Multiple gallbladder calculi (largest 8 mm), wall 3 mm, no pericholecystic fluid, CBD 5 mm, grade 1 fatty liver, pancreas normal (recorded 2026-10-28)\n\nFamily History:\nNot discussed\n\nInvestigations (Latest Dept Note):\n* USG Abdomen showed multiple gallbladder calculi (largest 8 mm), wall 3 mm, no pericholecystic fluid, CBD 5 mm, grade 1 fatty liver, and normal pancreas (recorded 2026-10-28)\n* Total Bilirubin was 0.7 mg/dL (ref 0.3-1.2) (recorded 2026-10-28)\n* Direct Bilirubin was 0.2 mg/dL (ref 0.0-0.3) (recorded 2026-10-28)\n* SGPT (ALT) was 28 U/L (ref 7-35) (recorded 2026-10-28)\n* SGOT (AST) was 26 U/L (ref 8-35) (recorded 2026-10-28)\n* Alkaline Phosphatase was 92 U/L (ref 35-105) (recorded 2026-10-28)\n* Serum Lipase was 38 U/L (ref 13-60) (recorded 2026-10-28)\n* Hemoglobin was 12.4 g/dL (ref 12.0-15.5) (recorded 2026-10-28)\n* WBC Count was 7800 /uL (ref 4000-11000) (recorded 2026-10-28)\n* Platelet Count was 2.6 lakh/uL (ref 1.5-4.5) (recorded 2026-10-28)\n* TSH was 3.4 mIU/L (ref 0.4-4.2) (recorded 2026-10-28)\n* Fasting Plasma Glucose was 98 mg/dL (ref 70-100) (recorded 2026-10-28)\n* Serum Creatinine was 0.7 mg/dL (ref 0.5-1.1) (recorded 2026-10-28)\n\nDiagnostics & Trends:\n* No significant trends were documented for the lab results provided (recorded 2026-10-28).\n\nPlan of Care (Latest Dept Note):\n* Pain free for 2 weeks (recorded 2026-11-02T10:05:00+05:30)\n\nMedications Prescribed (Latest Dept Note):\nNo medications prescribed in the latest department note.",
+  "outputStats": {
+    "chars": 1579,
+    "words": 233,
+    "estTokens": 395
+  },
+  "score": {
+    "recall": 1,
+    "factsSupplied": 1,
+    "factsHit": 1,
+    "missed": [],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

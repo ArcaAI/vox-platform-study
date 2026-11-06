@@ -1,0 +1,212 @@
+[
+  {
+    "slug": "uat-bren-pre-summary",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-bren-summary-new-visit",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-bren-summary-revisit",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-derm-pre-summary",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-derm-summary-new-visit",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-derm-summary-revisit",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-diet-pre-summary",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-diet-summary-new-visit",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-diet-summary-revisit",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-gen-pre-summary",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-gen-summary-new-visit",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-gen-summary-revisit",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-heme-pre-summary",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-heme-summary-new-visit",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-heme-summary-revisit",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-medical-ner",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-neph-pre-summary",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-neph-summary-new-visit",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-neph-summary-revisit",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-neur-pre-summary",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-neur-summary-new-visit",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-neur-summary-revisit",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-orth-pre-summary",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-orth-summary-new-visit",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-orth-summary-revisit",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-realtime-scribe",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-rheum-pre-summary",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-rheum-summary-new-visit",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-rheum-summary-revisit",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-sonc-pre-summary",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-sonc-summary-new-visit",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-sonc-summary-revisit",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-surg-pre-summary",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-surg-summary-new-visit",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  },
+  {
+    "slug": "uat-surg-summary-revisit",
+    "status": "PUBLISHED",
+    "active": true,
+    "version": 1
+  }
+]

@@ -1,0 +1,550 @@
+{
+ "review": "TASK-1118 ALaaSv3 voiced e2e clinical accuracy review",
+ "runs": [
+  "alaas-GEN-1793581863118",
+  "alaas-HEME-1793582747823",
+  "alaas-ORTH-1793582749835"
+ ],
+ "totals": {
+  "critical_by_cause": {
+   "a": 7,
+   "b": 4,
+   "c": 0,
+   "d": 2
+  },
+  "minor_by_cause": {
+   "a": 27,
+   "b": 13,
+   "c": 14,
+   "d": 14
+  },
+  "mean_recall": 0.29,
+  "mean_score": 1.2
+ },
+ "cases": [
+  {
+   "dept": "GEN",
+   "note": "S1",
+   "recall": 0.5,
+   "recall_raw": 0.33,
+   "achievable": "10/15",
+   "critical": [],
+   "minor": [
+    {
+     "quote": "Earlier record (2026-05-05): On examination on 2026-11-02, BP was 138/86 mmHg",
+     "cause": "c"
+    },
+    {
+     "quote": "come to the couch and remove the socks to the other side",
+     "cause": "a"
+    },
+    {
+     "quote": "Earlier record (2026-09-23): Review in 5-6 weeks with reports ... pneumococcal vaccine advised for next visit (in today's Plan of Care)",
+     "cause": "d"
+    },
+    {
+     "quote": "Current Diagnosis: Earlier record (2026-05-05): Type 2 Diabetes Mellitus, Hypertension ... (no neuropathy)",
+     "cause": "d"
+    }
+   ],
+   "missed": [
+    "polyuria/nocturia x3/polydipsia",
+    "4 kg weight loss",
+    "blurred vision + missed July eye review",
+    "night pain 6-7/10, right worse",
+    "fatigue duration"
+   ],
+   "format": [
+    "General Examination & Vitals: Not discussed (vitals were supplied)",
+    "no demographics"
+   ],
+   "score": 2
+  },
+  {
+   "dept": "GEN",
+   "note": "S2-E1 (encounter 2; file also holds recap of encounter 1)",
+   "recall": 0.3,
+   "achievable": "5/11",
+   "critical": [
+    {
+     "quote": "Earlier record (2026-07-14): Continue Glimepiride 2 mg OD before breakfast (Treatment Plan + Orders; stopped 2026-07-14 for hypoglycaemia)",
+     "cause": "d"
+    },
+    {
+     "quote": "recap: There is no weight loss, clothes are loose, and the patient has become thin",
+     "cause": "b"
+    }
+   ],
+   "minor": [
+    {
+     "quote": "recap: The patient was around 78kg, now about 366kg",
+     "cause": "a"
+    },
+    {
+     "quote": "Hypertension (since 2006)",
+     "cause": "a"
+    },
+    {
+     "quote": "No drowsiness or giddiness from pregabulin in the first week",
+     "cause": "b"
+    },
+    {
+     "quote": "Home readings are around 100 and 10",
+     "cause": "b"
+    },
+    {
+     "quote": "burning sensation is last and now only occurs twice at night",
+     "cause": "a"
+    },
+    {
+     "quote": "Encounter 1 (2026-11-02 01:11 UTC): Advised to wear closed footwear and avoid walking barefoot",
+     "cause": "c"
+    },
+    {
+     "quote": "Earlier record (2026-05-05): Measured vitals on 2026-11-02",
+     "cause": "c"
+    },
+    {
+     "quote": "Review in 6 months with repeat fundus and OCT for diabetic retinopathy (2026-11-02)",
+     "cause": "c"
+    },
+    {
+     "quote": "Review in 10 weeks, or earlier if headache persists",
+     "cause": "d"
+    },
+    {
+     "quote": "recap: kidney pain live in a life",
+     "cause": "a"
+    }
+   ],
+   "missed": [
+    "no hypoglycaemia; home fasting 128 / post-meal 176",
+    "ophthalmology 2026-11-20 mild NPDR unchanged",
+    "pain 2-3/10"
+   ],
+   "format": [
+    "Malayalam script: എം ... പഗ്ലിഫ്ലാസിൻ",
+    "no demographics"
+   ],
+   "score": 1
+  },
+  {
+   "dept": "GEN",
+   "note": "S2-E2 (encounter 3)",
+   "recall": 0.32,
+   "achievable": "11/11",
+   "critical": [
+    {
+     "quote": "Metformin with ten milligram twice daily. [S479 E3] (Today's Recorded Facts)",
+     "cause": "a"
+    }
+   ],
+   "minor": [
+    {
+     "quote": "Hypertension (since 2006)",
+     "cause": "a"
+    },
+    {
+     "quote": "The patient is not increasing pregabulin since pain is controlled",
+     "cause": "b"
+    },
+    {
+     "quote": "Cure daily vomiting or low sugars",
+     "cause": "a"
+    },
+    {
+     "quote": "albumin, U, R, and pressure creatinine and potassium in two weeks",
+     "cause": "a"
+    },
+    {
+     "quote": "Keep the same diet and walking by the end of March",
+     "cause": "b"
+    },
+    {
+     "quote": "Earlier record (2026-05-05): Measured vitals: BP 138/86 mmHg",
+     "cause": "c"
+    },
+    {
+     "quote": "Dietitian counselling regarding blood pressure goal below 130/80 ... explained to patient and wife (2026-05-05 content, unlabelled)",
+     "cause": "d"
+    },
+    {
+     "quote": "The burning pain was about three out of ten at night",
+     "cause": "b"
+    },
+    {
+     "quote": "[S410-S432] cited for encounter-1 content",
+     "cause": "c"
+    },
+    {
+     "quote": "New sugar tablet (M. Paglifazin)",
+     "cause": "a"
+    }
+   ],
+   "missed": [
+    "telmisartan increased 40 -> 80 mg OD (only drug change; telmisartan absent entirely)",
+    "BP 132/82, pulse 76",
+    "eGFR 80, K 4.4, ACR previously 18, A2",
+    "ophthalmology result",
+    "itching / no UTI",
+    "methylcobalamin continued"
+   ],
+   "format": [
+    "Malayalam script: എം. പഗ്ലിഫ്ലാസിൻ",
+    "encounter 2 reduced to two 'Earlier today' lines",
+    "no demographics"
+   ],
+   "score": 1
+  },
+  {
+   "dept": "HEME",
+   "note": "S1",
+   "recall": 0.25,
+   "recall_raw": 0.14,
+   "achievable": "8/14",
+   "critical": [
+    {
+     "quote": "Patient also reported body pain, new bone pain, a new lump",
+     "cause": "a"
+    },
+    {
+     "quote": "...headache, and blaring of vision (patient denied; ASR had 'no headache and no vision problem')",
+     "cause": "b"
+    },
+    {
+     "quote": "Taking the iron tablet a layer [S67 E1] (Treatment History + Plan of Care; oral iron discontinued)",
+     "cause": "a"
+    }
+   ],
+   "minor": [
+    {
+     "quote": "blue and black discoloration on mitral areas and arms",
+     "cause": "a"
+    },
+    {
+     "quote": "No 1 got the ion injection",
+     "cause": "a"
+    },
+    {
+     "quote": "taking the Trentonics, the Trenton, the Trenton tablet",
+     "cause": "a"
+    },
+    {
+     "quote": "no herbal medicines, no lavender",
+     "cause": "a"
+    },
+    {
+     "quote": "Refer urgently to the Hemato-Oncology clinic (Dr; Sanjay Varma) (this is that visit)",
+     "cause": "d"
+    },
+    {
+     "quote": "Microcytic hypochromic anaemia (from 2025-12-18 consultation) as diagnosis",
+     "cause": "d"
+    },
+    {
+     "quote": "Earlier record: Mild pallor; petechiae on shins noted in recent vitals (under Treatment History)",
+     "cause": "c"
+    }
+   ],
+   "missed": [
+    "heavy menstrual bleeding 7 d, clots, 6 pads, nocturnal change",
+    "IDA history, thal trait excluded, oral iron intolerance, IV iron Feb 2026, dengue 2024",
+    "surgical history",
+    "input vitals",
+    "input labs incl. platelets 52"
+   ],
+   "format": [
+    "General Examination: Not discussed",
+    "no Reports section",
+    "no demographics"
+   ],
+   "score": 1
+  },
+  {
+   "dept": "HEME",
+   "note": "S2-E1",
+   "recall": 0.07,
+   "achievable": "7/12",
+   "critical": [
+    {
+     "quote": "Mild joint pains and rash on mouth. Weight loss. (patient answered 'None. Weight same.')",
+     "cause": "b"
+    },
+    {
+     "quote": "New bruises have been present for about 6 weeks (new bruises had stopped)",
+     "cause": "a"
+    }
+   ],
+   "minor": [
+    {
+     "quote": "low ferritin (38 ng/mL)",
+     "cause": "b"
+    },
+    {
+     "quote": "The lab results showed low haemoglobin (10.6 g/dL) (October value as today's)",
+     "cause": "d"
+    },
+    {
+     "quote": "Earlier record (2025-12-18): Measured vitals on 2026-11-02",
+     "cause": "c"
+    },
+    {
+     "quote": "Repeat CBC and ferritin after 4 weeks (2025-11-20 plan)",
+     "cause": "c"
+    },
+    {
+     "quote": "Avoid intramuscular injections (Today block)",
+     "cause": "c"
+    },
+    {
+     "quote": "The patient will try to treat ultrasound, abdomen",
+     "cause": "a"
+    },
+    {
+     "quote": "Earlier record (2025-12-18): ... exclusion of thalassaemia trait",
+     "cause": "c"
+    },
+    {
+     "quote": "recap: December liver enzyme / cells, cells 0.5 5, 6",
+     "cause": "a"
+    }
+   ],
+   "missed": [
+    "CBC Hb 11.2, platelets 49, WBC 6.5; repeat 51",
+    "smear, retic 2.1, DAT negative",
+    "HIV/HBsAg/HCV/ANA/APS negative",
+    "H. pylori stool antigen positive",
+    "USG spleen 10.8 cm",
+    "methylcobalamin adherence, papaya leaf juice, paracetamol"
+   ],
+   "format": [
+    "Patient Details: not explicitly provided beyond metadata",
+    "Prepared By & Signatories: Not specified",
+    "Malayalam in recap frame"
+   ],
+   "score": 1
+  },
+  {
+   "dept": "HEME",
+   "note": "S2-E2",
+   "recall": 0.21,
+   "achievable": "12/12",
+   "critical": [
+    {
+     "quote": "Come immediately if platelets fall below 30,000,000 or any bleeding on the wall",
+     "cause": "a"
+    }
+   ],
+   "minor": [
+    {
+     "quote": "BP, 120/7",
+     "cause": "a"
+    },
+    {
+     "quote": "Recent vital signs showed mild pallor and petechiae on shins (no petechiae today)",
+     "cause": "d"
+    },
+    {
+     "quote": "Presenting Complaints: Earlier record (2026-10-30): New bruises on both thighs and forearms",
+     "cause": "d"
+    },
+    {
+     "quote": "Earlier record: Liver enzymes were noted on December 2026",
+     "cause": "a"
+    },
+    {
+     "quote": "Ultrasound and abdomen treatment was planned",
+     "cause": "a"
+    },
+    {
+     "quote": "These drugs have side effects and the patient does not start them unless needed",
+     "cause": "b"
+    },
+    {
+     "quote": "History of heavy menstrual bleeding ... [S3 E1] (prior-note content)",
+     "cause": "c"
+    },
+    {
+     "quote": "Whether to start a platelet-raising drug and treat the infection (no decision)",
+     "cause": "b"
+    },
+    {
+     "quote": "Review in 4 weeks with CBC if platelets fall below 30,000,000",
+     "cause": "b"
+    }
+   ],
+   "missed": [
+    "H. pylori eradication: pantoprazole 40 BD, amoxicillin 1 g BD, clarithromycin 500 BD x14 d",
+    "all E1 results",
+    "methylcobalamin completion",
+    "repeat H. pylori antigen",
+    "no steroids/IVIG/eltrombopag"
+   ],
+   "format": [
+    "Patient Details: Not discussed",
+    "Prepared By & Signatories: Not discussed",
+    "E1 reduced to junk lines"
+   ],
+   "score": 1
+  },
+  {
+   "dept": "ORTH",
+   "note": "S1",
+   "recall": 0.42,
+   "recall_raw": 0.17,
+   "achievable": "6/15",
+   "critical": [
+    {
+     "quote": "Earlier record (2026-04-17): Continue tab pregabalin 75 mg BD ... (from previous encounter) (stopped 2026-09-18 for oedema)",
+     "cause": "d"
+    }
+   ],
+   "minor": [
+    {
+     "quote": "Pain is also present in the back, and it loosens after sitting",
+     "cause": "b"
+    },
+    {
+     "quote": "to apply this to the aortic valve",
+     "cause": "a"
+    },
+    {
+     "quote": "Now the patient takes Dulox 16th 30 once a day",
+     "cause": "a"
+    },
+    {
+     "quote": "X-ray lumbosacral spine (standing) was reviewed ... [R2] (Investigations Ordered)",
+     "cause": "d"
+    },
+    {
+     "quote": "Review Date: Earlier record: 2026-11-02",
+     "cause": "c"
+    },
+    {
+     "quote": "Earlier record (2026-04-17): Avoid oral NSAIDs ... paracetamol is permitted only until Orthopaedic review (from 2026-10-30)",
+     "cause": "c"
+    }
+   ],
+   "missed": [
+    "walking 300 m",
+    "pain 6/10 bad day, 2/10 rest",
+    "grinding",
+    "mother bilateral knee surgery",
+    "HbA1c 8.1 and input labs/vitals"
+   ],
+   "format": [
+    "Patient Details: Not discussed",
+    "Examination: Not discussed"
+   ],
+   "score": 1
+  },
+  {
+   "dept": "ORTH",
+   "note": "S2-E1",
+   "recall": 0.36,
+   "achievable": "7/12",
+   "critical": [],
+   "minor": [
+    {
+     "quote": "Weight 75 4 [S87 E1]",
+     "cause": "a"
+    },
+    {
+     "quote": "Swelling in the evenings is very little, sometimes fever, no redness",
+     "cause": "a"
+    },
+    {
+     "quote": "Calcium: take 1 tablet of P5 now only when needed maybe 2 times a week",
+     "cause": "b"
+    },
+    {
+     "quote": "Continue core strengthening exercises",
+     "cause": "d"
+    },
+    {
+     "quote": "Right knee pain is around 3.5 out of 10",
+     "cause": "a"
+    },
+    {
+     "quote": "C-reactive protein is 6.4 mg/L (today's spoken CRP 2.1 absent)",
+     "cause": "d"
+    },
+    {
+     "quote": "recap: start blood sugar to 1.5 30 or 20 after the new M M.S",
+     "cause": "a"
+    }
+   ],
+   "missed": [
+    "walking 1 km; stairs mildly painful",
+    "weight 72.5 kg",
+    "Zerodol-P self-medication + advice",
+    "calcium 9.2, phosphorus 3.4, ALP 98, CRP 2.1"
+   ],
+   "format": [
+    "Patient Details: not explicitly provided beyond metadata"
+   ],
+   "score": 2
+  },
+  {
+   "dept": "ORTH",
+   "note": "S2-E2",
+   "recall": 0.21,
+   "achievable": "12/12",
+   "critical": [
+    {
+     "quote": "Vitamin D6 000 IU weekly for 5 more doses (60,000 IU, 2 doses left)",
+     "cause": "a"
+    },
+    {
+     "quote": "Stop tab lumstelax 6.5 mg, 650, 650, all three tablets a day continued for 4 weeks then as needed",
+     "cause": "a"
+    },
+    {
+     "quote": "Review of left knee KL grade 2 in 3 weeks starting conservative treatment, pain reduced to 6/10",
+     "cause": "b"
+    }
+   ],
+   "minor": [
+    {
+     "quote": "Right knee range of motion extension is 15 degrees",
+     "cause": "a"
+    },
+    {
+     "quote": "Weight 75 4 [S87 E1]",
+     "cause": "a"
+    },
+    {
+     "quote": "Earlier record (2026-10-30): ... Increase metformin to 1000 mg BD",
+     "cause": "d"
+    },
+    {
+     "quote": "hip movements are stable",
+     "cause": "b"
+    },
+    {
+     "quote": "Add the 3 [S207 E2]",
+     "cause": "a"
+    },
+    {
+     "quote": "C-reactive protein: 6.4 mg/L (as of 2026-10-28)",
+     "cause": "d"
+    },
+    {
+     "quote": "Right knee pain reported as 3.5 out of 10 on a bad day",
+     "cause": "b"
+    }
+   ],
+   "missed": [
+    "Zerodol-P",
+    "normal bone profile and CRP",
+    "diclofenac gel BD 4 more weeks",
+    "68 kg target, stick",
+    "physician HbA1c at 3 months"
+   ],
+   "format": [
+    "Patient Details: Not discussed"
+   ],
+   "score": 1
+  }
+ ]
+}

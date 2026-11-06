@@ -1,0 +1,299 @@
+[
+ {
+  "dept": "BREN",
+  "label": "nv-e1",
+  "encounterId": "BREN-NV-E1",
+  "file": "testdata/audio/BREN-nv-e1.wav",
+  "seconds": 259.9,
+  "words": 676,
+  "patientVoice": "Tara"
+ },
+ {
+  "dept": "BREN",
+  "label": "rv-e1",
+  "encounterId": "BREN-RV-E1",
+  "file": "testdata/audio/BREN-rv-e1.wav",
+  "seconds": 118.7,
+  "words": 317,
+  "patientVoice": "Tara"
+ },
+ {
+  "dept": "BREN",
+  "label": "rv-e2",
+  "encounterId": "BREN-RV-E2",
+  "file": "testdata/audio/BREN-rv-e2.wav",
+  "seconds": 159.9,
+  "words": 360,
+  "patientVoice": "Tara"
+ },
+ {
+  "dept": "DERM",
+  "label": "nv-e1",
+  "encounterId": "DERM-NV-E1",
+  "file": "testdata/audio/DERM-nv-e1.wav",
+  "seconds": 221.9,
+  "words": 631,
+  "patientVoice": "Tara"
+ },
+ {
+  "dept": "DERM",
+  "label": "rv-e1",
+  "encounterId": "DERM-RV-E1",
+  "file": "testdata/audio/DERM-rv-e1.wav",
+  "seconds": 132.2,
+  "words": 373,
+  "patientVoice": "Tara"
+ },
+ {
+  "dept": "DERM",
+  "label": "rv-e2",
+  "encounterId": "DERM-RV-E2",
+  "file": "testdata/audio/DERM-rv-e2.wav",
+  "seconds": 146.4,
+  "words": 337,
+  "patientVoice": "Tara"
+ },
+ {
+  "dept": "DIET",
+  "label": "nv-e1",
+  "encounterId": "DIET-NV-E1",
+  "file": "testdata/audio/DIET-nv-e1.wav",
+  "seconds": 242.8,
+  "words": 628,
+  "patientVoice": "Tara"
+ },
+ {
+  "dept": "DIET",
+  "label": "rv-e1",
+  "encounterId": "DIET-RV-E1",
+  "file": "testdata/audio/DIET-rv-e1.wav",
+  "seconds": 80.8,
+  "words": 194,
+  "patientVoice": "Tara"
+ },
+ {
+  "dept": "DIET",
+  "label": "rv-e2",
+  "encounterId": "DIET-RV-E2",
+  "file": "testdata/audio/DIET-rv-e2.wav",
+  "seconds": 81.4,
+  "words": 197,
+  "patientVoice": "Tara"
+ },
+ {
+  "dept": "NEPH",
+  "label": "nv-e1",
+  "encounterId": "NEPH-NV-E1",
+  "file": "testdata/audio/NEPH-nv-e1.wav",
+  "seconds": 229.3,
+  "words": 601,
+  "patientVoice": "Aman"
+ },
+ {
+  "dept": "NEPH",
+  "label": "rv-e1",
+  "encounterId": "NEPH-RV-E1",
+  "file": "testdata/audio/NEPH-rv-e1.wav",
+  "seconds": 157.4,
+  "words": 369,
+  "patientVoice": "Aman"
+ },
+ {
+  "dept": "NEPH",
+  "label": "rv-e2",
+  "encounterId": "NEPH-RV-E2",
+  "file": "testdata/audio/NEPH-rv-e2.wav",
+  "seconds": 112.5,
+  "words": 281,
+  "patientVoice": "Aman"
+ },
+ {
+  "dept": "NEUR",
+  "label": "nv-e1",
+  "encounterId": "NEUR-NV-E1",
+  "file": "testdata/audio/NEUR-nv-e1.wav",
+  "seconds": 236.8,
+  "words": 626,
+  "patientVoice": "Aman"
+ },
+ {
+  "dept": "NEUR",
+  "label": "rv-e1",
+  "encounterId": "NEUR-RV-E1",
+  "file": "testdata/audio/NEUR-rv-e1.wav",
+  "seconds": 96.5,
+  "words": 238,
+  "patientVoice": "Aman"
+ },
+ {
+  "dept": "NEUR",
+  "label": "rv-e2",
+  "encounterId": "NEUR-RV-E2",
+  "file": "testdata/audio/NEUR-rv-e2.wav",
+  "seconds": 167.7,
+  "words": 350,
+  "patientVoice": "Aman"
+ },
+ {
+  "dept": "RHEUM",
+  "label": "nv-e1",
+  "encounterId": "RHEUM-NV-E1",
+  "file": "testdata/audio/RHEUM-nv-e1.wav",
+  "seconds": 220.8,
+  "words": 612,
+  "patientVoice": "Tara"
+ },
+ {
+  "dept": "RHEUM",
+  "label": "rv-e1",
+  "encounterId": "RHEUM-RV-E1",
+  "file": "testdata/audio/RHEUM-rv-e1.wav",
+  "seconds": 108.1,
+  "words": 303,
+  "patientVoice": "Tara"
+ },
+ {
+  "dept": "RHEUM",
+  "label": "rv-e2",
+  "encounterId": "RHEUM-RV-E2",
+  "file": "testdata/audio/RHEUM-rv-e2.wav",
+  "seconds": 144.9,
+  "words": 296,
+  "patientVoice": "Tara"
+ },
+ {
+  "dept": "SONC",
+  "label": "nv-e1",
+  "encounterId": "SONC-NV-E1",
+  "file": "testdata/audio/SONC-nv-e1.wav",
+  "seconds": 254.1,
+  "words": 641,
+  "patientVoice": "Tara"
+ },
+ {
+  "dept": "SONC",
+  "label": "rv-e1",
+  "encounterId": "SONC-RV-E1",
+  "file": "testdata/audio/SONC-rv-e1.wav",
+  "seconds": 106.6,
+  "words": 249,
+  "patientVoice": "Tara"
+ },
+ {
+  "dept": "SONC",
+  "label": "rv-e2",
+  "encounterId": "SONC-RV-E2",
+  "file": "testdata/audio/SONC-rv-e2.wav",
+  "seconds": 74.9,
+  "words": 170,
+  "patientVoice": "Tara"
+ },
+ {
+  "dept": "SURG",
+  "label": "nv-e1",
+  "encounterId": "SURG-NV-E1",
+  "file": "testdata/audio/SURG-nv-e1.wav",
+  "seconds": 249.3,
+  "words": 658,
+  "patientVoice": "Tara"
+ },
+ {
+  "dept": "SURG",
+  "label": "rv-e1",
+  "encounterId": "SURG-RV-E1",
+  "file": "testdata/audio/SURG-rv-e1.wav",
+  "seconds": 115.5,
+  "words": 317,
+  "patientVoice": "Tara"
+ },
+ {
+  "dept": "SURG",
+  "label": "rv-e2",
+  "encounterId": "SURG-RV-E2",
+  "file": "testdata/audio/SURG-rv-e2.wav",
+  "seconds": 142.6,
+  "words": 344,
+  "patientVoice": "Tara"
+ },
+ {
+  "dept": "GEN",
+  "label": "nv-e1",
+  "encounterId": "GEN-NV-E1",
+  "file": "testdata/audio/GEN-nv-e1.wav",
+  "seconds": 271.7,
+  "words": 734,
+  "patientVoice": "Aman"
+ },
+ {
+  "dept": "GEN",
+  "label": "rv-e1",
+  "encounterId": "GEN-RV-E1",
+  "file": "testdata/audio/GEN-rv-e1.wav",
+  "seconds": 127.4,
+  "words": 351,
+  "patientVoice": "Aman"
+ },
+ {
+  "dept": "GEN",
+  "label": "rv-e2",
+  "encounterId": "GEN-RV-E2",
+  "file": "testdata/audio/GEN-rv-e2.wav",
+  "seconds": 171,
+  "words": 361,
+  "patientVoice": "Aman"
+ },
+ {
+  "dept": "HEME",
+  "label": "nv-e1",
+  "encounterId": "HEME-NV-E1",
+  "file": "testdata/audio/HEME-nv-e1.wav",
+  "seconds": 255.8,
+  "words": 697,
+  "patientVoice": "Tara"
+ },
+ {
+  "dept": "HEME",
+  "label": "rv-e1",
+  "encounterId": "HEME-RV-E1",
+  "file": "testdata/audio/HEME-rv-e1.wav",
+  "seconds": 139.3,
+  "words": 344,
+  "patientVoice": "Tara"
+ },
+ {
+  "dept": "HEME",
+  "label": "rv-e2",
+  "encounterId": "HEME-RV-E2",
+  "file": "testdata/audio/HEME-rv-e2.wav",
+  "seconds": 157.8,
+  "words": 363,
+  "patientVoice": "Tara"
+ },
+ {
+  "dept": "ORTH",
+  "label": "nv-e1",
+  "encounterId": "ORTH-NV-E1",
+  "file": "testdata/audio/ORTH-nv-e1.wav",
+  "seconds": 271.7,
+  "words": 787,
+  "patientVoice": "Aman"
+ },
+ {
+  "dept": "ORTH",
+  "label": "rv-e1",
+  "encounterId": "ORTH-RV-E1",
+  "file": "testdata/audio/ORTH-rv-e1.wav",
+  "seconds": 132.1,
+  "words": 361,
+  "patientVoice": "Aman"
+ },
+ {
+  "dept": "ORTH",
+  "label": "rv-e2",
+  "encounterId": "ORTH-RV-E2",
+  "file": "testdata/audio/ORTH-rv-e2.wav",
+  "seconds": 154.9,
+  "words": 365,
+  "patientVoice": "Aman"
+ }
+]

@@ -1,0 +1,2 @@
+{"seq":0,"event":"status","status":"idle","tMs":15}
+{"seq":0,"event":"error","code":"BAD_MESSAGE","message":"`open.visitType` must be 'new' or 'revisit'","tMs":15}

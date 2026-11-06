@@ -1,0 +1,11 @@
+[
+  {
+    "slug": "uat-gen-consultation",
+    "id": "01a1989b-70dc-7acc-a8a2-b60c01742687",
+    "create": 201,
+    "validate": 200,
+    "validateErrors": 0,
+    "publish": 200,
+    "assign": 201
+  }
+]

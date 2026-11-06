@@ -1,0 +1,87 @@
+Skip to consultation
+
+Anitha Sebastian · Follow-up
+
+Hematology · Dr Hematology UAT · 2 Nov, 12:38
+
+5
+RETURN VISIT
+Recap · Encounter 1AI · from 6 lines + 10 results
+Reason
+it has been six weeks
+E1 00:02
+new bruises have coming
+E1 00:06
+The old ones turned and yellow and are fading
+E1 00:08
+no gum bleeding for the last
+E1 00:10
+Any nose bleed
+E1 00:12
+the periods of your last cycle ended on the 7th of December
+E1 00:20
+Findings
+now your reports to the 12th December of the leukocyte count
+S84
+two platelets forty-ന്റെ നിന്റെ cells, cells
+S88
+0.5 5, 6
+S93
+The smear shows large platelets
+S95
+no shistocytes
+S96
+and no blast cells are normal sastic reticulosites
+S97
+Medicines
+—
+Sent for
+—
+Since then
+—
+Still open
+but no harm if you have stopped
+S70
+I do not want you to rely on it anything else
+S72
+I will try to treat ultrasound, abdomen
+S113
+let me examine
+S154
+Show encounter 1 transcript
+BEFORE THIS VISIT
+Last visit today
+Generate pre-summary
+Avoid aspirin and all NSAIDs (2026-10-30)
+Iron deficiency anaemia secondary to heavy menstrual bleeding (2026-02-05, 2026-04-30, 2026-06-25, 2026-10-30)
+No history of consanguinity (2025-12-18)
+Show full pre-summary
+AUDIO CHECK
+Remembered for this workstation
+Microphone
+Desk mic
+Add a second microphone…
+Level
+Level unavailable
+Room
+Quiet room (recommended)
+Busy ward
+Phone or speaker
+Soft voice / far away
+
+Say a few words to check the level. Presets are set by your clinic.
+
+Language
+English
+Malayalam
+Malayalam + English
+Vietnamese
+Vietnamese + English
+Auto-detect
+
+Tell the patient you’re using AI scribing before you start.
+
+Start consultation
+Desk mic · Quiet room
+Connected
+Download All Chunks

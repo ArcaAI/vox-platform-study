@@ -1,0 +1,53 @@
+{
+  "tag": "par4-su",
+  "case": "SU-2",
+  "dept": "NEUR",
+  "label": "new visit, 2 encounters (E1+E2)",
+  "agent": "uat-neur-summary-new-visit",
+  "status": 200,
+  "ms": 40650,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 1087,
+    "preSummaryWords": 356,
+    "messageStats": {
+      "chars": 6699,
+      "words": 1100,
+      "estTokens": 1675
+    },
+    "variableChars": 3663
+  },
+  "runId": "8a56a134-e38b-8d46-b8e4-218ca3e48ade",
+  "sse": {
+    "status": 200,
+    "events": 58,
+    "ttfbMs": 181,
+    "firstTokenMs": 5022,
+    "terminal": "run.completed",
+    "terminalAtMs": 39730,
+    "deltas": 54
+  },
+  "output": "**Neurology Consultation Note**\n\n**Presenting Complaints**\nThe patient presented with two distinct episodes:\n1. On Tuesday morning (around 7:30 AM), the left hand became weak and clumsy for about fifteen minutes, followed by a return to normal. Associated symptoms included a feeling of heaviness but no numbness or tingling, and no headache.\n2. On Thursday evening (around 6:00 PM), speech became thick and slurred, with difficulty articulating words properly, and the left side of the face was pulled down, accompanied by some drooling for about twenty to twenty-five minutes before improving.\n\n**History**\nThe patient reported two episodes of transient weakness/clumsiness in the left hand on Tuesday morning that resolved spontaneously. The second episode involved dysarthria (thick speech) and facial drooping on Thursday evening, which also improved within approximately twenty to twenty-five minutes. He denied any loss of consciousness, shaking, tongue biting, wetting the bed, chest pain, palpitations, breathlessness, or difficulty swallowing during these episodes. He reported no prior history of such events. The patient had a family history significant for his father who suffered a stroke at age seventy and passed away; his mother had diabetes. He reported stopping smoking in 2012 after twenty-five years of bidi use.\n\n**Clinical Examination**\n*   **Mental Status:** Speech was fluent, naming was good, and comprehension was good.\n*   **Cranial Nerves:** Facial symmetry was noted upon examination; the tongue was midline when protruded. No visual loss or double vision was present. Pupils were equal and reactive.\n*   **Motor System:** Tone was normal on both sides. Power strength was five out of five in both arms and legs. There was no tremor, and coordination (heel-to-shin) was smooth. Gait was normal with a tandem walk being fine. Romberg test was negative. NIHSS score was zero.\n*   **Sensory System:** Sensation to light touch and pinprick was equal on both sides. Joint position was intact. Vibration was normal.\n*   **Reflexes:** Deep tendon reflexes were not explicitly detailed in the examination summary provided, but general tone was noted as normal.\n\n**Investigations**\nThe following investigations were reviewed:\n*   **MRI Brain with DWI (recorded 2026-11-01):** Showed no acute infarct or restricted diffusion; chronic periventricular small vessel ischaemic changes around the ventricles were noted, consistent with prior findings.\n*   **Carotid Doppler (recorded 2026-11-01):** Right internal carotid artery showed 60-69% stenosis with a peak systolic velocity of 210 cm/s; left internal carotid artery was less than 30%.\n*   **ECG (recorded 2026-11-01):** Showed sinus rhythm, no atrial fibrillation.\n*   **Blood Tests (recorded 2026-11-01):** HbA1c was 7.2% (ref 4.0-5.6), LDL Cholesterol was 118 mg/dL (ref <70), Triglycerides were 150 mg/dL (ref <150), HDL Cholesterol was 42 mg/dL (ref >40), Hemoglobin was 13.8 g/dL (ref 13.0-17.0), Platelet Count was 2.3 lakh/uL (ref 1.5-4.0), Serum Creatinine was 1.0 mg/dL (ref 0.7-1.3), and INR was 1.0 (ref 0.8-1.2).\n\n**Diagnosis**\n*   Right posterior canal BPPV, recurrence noted on the day of consultation.\n*   Hypertension (k/c/o since 2014).\n*   Type 2 Diabetes (since 2018).\n*   Chronic periventricular small vessel ischaemic changes.\n\n**Treatment Advice**\nThe following instructions were provided:\n*   Epley manoeuvre was performed twice today with relief for the BPPV symptoms.\n*   Post-manoeuvre advice included avoiding lying flat for 24 hours, sleeping with the head raised on two pillows, and avoiding sudden neck extension.\n*   Brandt-Daroff exercises should be performed thrice daily if giddiness recurs.\n*   Blood pressure was to be optimized by the physician with a target below 130/80 mmHg.\n\n**Remarks**\nThe right carotid artery narrowing was noted as very likely the cause of the patient's symptoms, given that the left hand and face are controlled by the right side of the brain supplied by the right carotid artery. The patient reported feeling slightly tired today.\n\n**Plan of Care**\n*   Continue Epley manoeuvre twice daily if giddiness recurs.\n*   Optimize blood pressure to a target below 130/80 mmHg.\n*   Review in 3 months or earlier if any recurrence of giddiness, weakness, speech trouble, double vision, or severe headache occurs.",
+  "outputStats": {
+    "chars": 4339,
+    "words": 648,
+    "estTokens": 1085
+  },
+  "score": {
+    "recall": 0.75,
+    "factsSupplied": 8,
+    "factsHit": 6,
+    "missed": [
+      "Ex-smoker quit 2012 (10 bidis/day, 25 years), no alcohol; father had stroke at 70, mother diabetic; no drug allergy; mild snoring",
+      "Vitals: BP 152/90 right arm and 148/88 left arm, pulse 78 regular, SpO2 97%, weight 71 kg"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 8,
+    "headingsFound": 8,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "tag": "matrix",
+  "case": "PS-3",
+  "dept": "NEPH",
+  "label": "8 notes ≤12 months, mixed departments",
+  "agent": "uat-neph-pre-summary",
+  "status": 200,
+  "ms": 102252,
+  "concurrency": 4,
+  "input": {
+    "notes": 8,
+    "notesWords": 1282,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 10654
+  },
+  "runId": "2add113f-7eeb-8315-bf9f-e6ac88b15906",
+  "sse": {
+    "status": 200,
+    "events": 57,
+    "ttfbMs": 122,
+    "firstTokenMs": 36093,
+    "terminal": "run.completed",
+    "terminalAtMs": 101894,
+    "deltas": 52
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\n\nConfirmed & Provisional Diagnoses:\n* Diabetic kidney disease (recorded 2026-10-30)\n* CKD G4 A3, progressive decline (recorded 2026-10-30)\n* Hypertensive nephrosclerosis with diabetic component (recorded 2026-10-30)\n\nFamily History:\n* Known T2DM since 2012 (recorded 2026-09-02)\n* HTN since 2010 (recorded 2026-09-02)\n\nInvestigations (Latest Dept Note):\n* Serum creatinine: 3.4 mg/dL (ref 0.7-1.3) [H] (recorded 2026-10-28)\n* eGFR (CKD-EPI 2021): 20 mL/min/1.73m2 (ref >90) [L] (recorded 2026-10-28)\n* Blood urea: 98 mg/dL (ref 15-40) [H] (recorded 2026-10-28)\n* Serum sodium: 138 mmol/L (ref 135-145) (recorded 2026-10-28)\n* Serum potassium: 5.4 mmol/L (ref 3.5-5.1) [H] (recorded 2026-10-28)\n* Serum bicarbonate: 18 mmol/L (ref 22-29) [L] (recorded 2026-10-28)\n* Haemoglobin: 9.8 g/dL (ref 13.0-17.0) [L] (recorded 2026-10-28)\n* Ferritin: 180 ng/mL (ref 30-400) (recorded 2026-10-28)\n* Transferrin saturation: 17 % (ref 20-50) [L] (recorded 2026-10-28)\n* Serum calcium: 8.4 mg/dL (ref 8.6-10.2) [L] (recorded 2026-10-28)\n* Serum phosphate: 5.6 mg/dL (ref 2.5-4.5) [H] (recorded 2026-10-28)\n* Intact PTH: 212 pg/mL (ref 15-65) [H] (recorded 2026-10-28)\n* 25-OH vitamin D: 18 ng/mL (ref 30-100) [L] (recorded 2026-10-28)\n* Serum albumin: 3.4 g/dL (ref 3.5-5.0) [L] (recorded 2026-10-28)\n* HbA1c: 7.6 % (ref <5.7) [H] (recorded 2026-10-28)\n* Urine protein/creatinine ratio: 3.8 g/g (ref <0.15) [H] (recorded 2026-10-28)\n* Urine routine: Protein 3+, glucose trace, RBC 2-3/hpf, no casts [H] (recorded 2026-10-28)\n* USG KUB: Right kidney 9.1 cm, left 8.8 cm, echogenic, poor corticomedullary differentiation, no hydronephrosis or calculi [H] (recorded 2026-10-26)\n\nDiagnostics & Trends:\n* Serum creatinine increased from 2.1 mg/dL in November to 3.4 mg/dL on 2026-10-28 (recorded 2026-10-28)\n* eGFR decreased from 36 mL/min/1.73m2 in November to 20 mL/min/1.73m2 on 2026-10-28 (recorded 2026-10-28)\n* Urine protein/creatinine ratio increased from 3.0 g/g (recorded 2026-09-02) to 3.8 g/g on 2026-10-28 (recorded 2026-10-28)\n* Urine routine showed Protein 3+, glucose trace, RBC 2-3/hpf, no casts on 2026-10-28 (recorded 2026-10-28)\n\nPlan of Care (Latest Dept Note):\n* Refer Dr. Varghese for RRT planning (recorded 2026-10-30)\n* Continue same medicines (recorded 2026-10-30)\n* Review after (recorded 2026-10-30)\n\nMedications Prescribed (Latest Dept Note):\n* Amlodipine 10 mg oral once daily (recorded 2026-10-30)\n* Furosemide 40 mg oral twice daily (morning and 2 pm) (recorded 2026-10-30)\n\nPlan of Care (Previous Notes):\n* Continue same medicines (recorded 2026-10-30)\n* Low potassium, 2 g salt diet reinforced (recorded 2026-09-02)\n* Fluid about 1.5 litres (recorded 2026-09-02)\n* Repeat renal ultrasound, iron studies, vitamin D, and review again in 6 to 8 weeks (recorded 2026-09-02)\n\nMedications Prescribed (Previous Notes):\n* Amlodipine 10 mg oral once daily (recorded 2026-10-30)\n* Furosemide 40 mg oral twice daily (morning and 2 pm) (recorded 2026-10-30)\n* Sodium bicarbonate 500 mg oral three times daily (recorded 2026-09-02)\n* Linagliptin 5 mg oral once daily (recorded 2026-09-02)\n* Atorvastatin 20 mg oral at night (recorded 2026-09-02)",
+  "outputStats": {
+    "chars": 3207,
+    "words": 466,
+    "estTokens": 802
+  },
+  "score": {
+    "recall": 0,
+    "factsSupplied": 11,
+    "factsHit": 0,
+    "missed": [
+      "Diabetic kidney disease is the final aetiology; earlier label of hypertensive nephrosclerosis was corrected in March 2026 (retinopathy, heavy proteinuria, long diabetes)",
+      "CKD progressed from G3b (creatinine 2.1, eGFR 36, Nov 2025) to G4 (creatinine 3.4, eGFR 20, Oct 2026)",
+      "Heavy proteinuria (UPCR about 3 g/g)",
+      "Diclofenac 50 mg BD for 10 days prescribed by orthopaedics in Feb 2026 preceded an acute-on-chronic creatinine rise; all NSAIDs to be avoided",
+      "Metformin stopped March 2026 because eGFR below 30; linagliptin 5 mg once daily started by endocrinology",
+      "Telmisartan 40 mg stopped June 2026 for hyperkalaemia (potassium 6.1, repeat 5.9); amlodipine increased 5 mg to 10 mg once daily",
+      "Sodium bicarbonate 500 mg TDS for metabolic acidosis and furosemide 40 mg BD for oedema",
+      "Moderate NPDR both eyes with clinically significant macular oedema in left eye; intravitreal ranibizumab started 2026-10-09, second dose due 2026-11-06",
+      "HbA1c 7.9% in July 2026 with target relaxed to 7.5-8%",
+      "Anaemia (Hb about 10), raised PTH (168) and phosphate (5.1) in Sept 2026",
+      "Patient reluctant about dialysis in Sept 2026; referred to Dr. Varghese on 2026-10-30 for renal replacement/vascular access planning"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

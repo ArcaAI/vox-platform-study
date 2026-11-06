@@ -1,0 +1,58 @@
+{
+  "tag": "matrix",
+  "case": "SU-4",
+  "dept": "DERM",
+  "label": "revisit, 2 encounters",
+  "agent": "uat-derm-summary-revisit",
+  "status": 200,
+  "ms": 45024,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 710,
+    "preSummaryWords": 250,
+    "messageStats": {
+      "chars": 4385,
+      "words": 723,
+      "estTokens": 1097
+    },
+    "variableChars": 2659
+  },
+  "runId": "5a347f62-4824-81b3-98b5-58cb7cc91dfc",
+  "sse": {
+    "status": 200,
+    "events": 39,
+    "ttfbMs": 98,
+    "firstTokenMs": 14319,
+    "terminal": "run.completed",
+    "terminalAtMs": 44687,
+    "deltas": 35
+  },
+  "output": "**Response to Treatment**\nThe patient demonstrated a good response to the first intralesional triamcinolone injection for alopecia areata patchy type six weeks prior. Regrowth of fine hair was noted in both patches: approximately forty percent regrowth on the occipital patch and sixty to seventy percent regrowth on the vertex patch, with only a small central area remaining bald (about one centimeter) on the vertex. No new patches were observed elsewhere. The disease appeared stable at the second session.\n\n**Medication Adherence**\nThe patient adhered to using mometasone furoate 0.1% lotion once daily at night for four more weeks, with a planned change to alternate nights for four weeks thereafter. She also continued cholecalciferol (Vitamin D) two thousand international units daily to complete three months. Levothyroxine was continued at twenty-five micrograms once daily. Levocetirizine was continued at five milligrams once daily at night. The patient used onion juice three times, as advised, and stopped use due to smell.\n\n**New Symptoms or Lesions**\nNo new patches were noted elsewhere on the scalp. No atrophy of the skin, telangiectasia, or folliculitis at injection sites was present. Two mild episodes of hives occurred during this period, both after sun exposure. The patient reported no burning or itching related to the treatment application.\n\n**Follow-Up Investigations**\nThe TSH level was reviewed and found to be two point eight mIU/L. No new investigations were ordered at this visit.\n\n**Clinical Examination**\nThe occipital patch size decreased from three by two and a half centimeters to about two by one and a half centimeters, with fine white vellus hairs covering around forty percent of the area. The vertex patch was almost covered with fine hairs, approximately sixty to seventy percent regrowth, leaving only a small central bald area of about one centimeter. Dermatoscope examination showed fewer yellow dots and many vellus hairs, with no exclamation-mark hairs noted. Hair pull tests at the margins were negative. Eyebrows appeared normal.\n\n**Updated Diagnosis / Assessment**\nThe diagnosis remained alopecia areata patchy type. The disease was assessed as stable following the second session of intralesional triamcinolone acetonide treatment. Urticaria remained controlled with two mild episodes.\n\n**Updated Treatment Plan**\nThe plan included repeating the intralesional triamcinolone injection (five milligrams per milliliter, 0.1 milliliters per site) on the residual bald areas today: about six points on the occipital patch and two points on the vertex. The patient was instructed to continue mometasone furoate 0.1% lotion once daily at night for four more weeks, then switch to alternate nights for four weeks. Cholecalciferol continued daily for three months. Levothyroxine and levocetirizine regimens were maintained as previously directed. A follow-up appointment was scheduled in six weeks to assess the hair regrowth and review TSH with Medicine.",
+  "outputStats": {
+    "chars": 2997,
+    "words": 448,
+    "estTokens": 750
+  },
+  "score": {
+    "recall": 0.571,
+    "factsSupplied": 7,
+    "factsHit": 4,
+    "missed": [
+      "Used mometasone daily but missed about one week while travelling; vitamin D taken without missing",
+      "Urticaria: two mild episodes in six weeks; continues levocetirizine 5 mg at night",
+      "No systemic therapy needed; follow-up in 6 weeks for possible third session"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "0.1"
+    ],
+    "unsupportedNumberCount": 1,
+    "headingsExpected": 8,
+    "headingsFound": 7,
+    "headingsMissing": [
+      "Next Follow-Up Advice"
+    ],
+    "nonAscii": false
+  }
+}

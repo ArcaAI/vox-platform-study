@@ -1,0 +1,54 @@
+{
+  "tag": "par8",
+  "case": "PS-2",
+  "dept": "NEUR",
+  "label": "3 notes, same department",
+  "agent": "uat-neur-pre-summary",
+  "status": 200,
+  "ms": 52559,
+  "concurrency": 8,
+  "input": {
+    "notes": 3,
+    "notesWords": 689,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 5986
+  },
+  "runId": "c3acff12-5d76-8cfa-8e12-c27928fb0986",
+  "sse": {
+    "status": 200,
+    "events": 37,
+    "ttfbMs": 372,
+    "firstTokenMs": 5932,
+    "terminal": "run.completed",
+    "terminalAtMs": 52138,
+    "deltas": 33
+  },
+  "output": "Allergies & Contraindications:\n* No known allergies documented (context_formatted_previous_visits)\n\nConfirmed & Provisional Diagnoses:\n* Recurrent right posterior canal BPPV, in remission after Epley manoeuvre performed today twice with relief (context_formatted_previous_visits)\n* Hypertension (context_formatted_previous_visits)\n* Type 2 diabetes (context_formatted_previous_visits)\n\nFamily History:\n* Ex-smoker (bidi 10 per day for 25 years, quit in 2012) (context_formatted_previous_visits)\n\nInvestigations (Latest Dept Note):\n* MRI Brain with DWI showed no acute infarct, no restricted diffusion; chronic periventricular small vessel ischaemic changes [A] (recorded 2026-11-01)\n* Carotid Doppler showed Right ICA 60-69% stenosis (PSV 210 cm/s); left ICA <30% [A] (recorded 2026-11-01)\n* ECG showed Sinus rhythm, no atrial fibrillation [N] (recorded 2026-11-01)\n* HbA1c was 7.2 % (ref 4.0-5.6) [H] (recorded 2026-11-01)\n* LDL Cholesterol was 118 mg/dL (ref <70) [H] (recorded 2026-11-01)\n* Triglycerides were 150 mg/dL (ref <150) [N] (recorded 2026-11-01)\n* HDL Cholesterol was 42 mg/dL (ref >40) [N] (recorded 2026-11-01)\n* Hemoglobin was 13.8 g/dL (ref 13.0-17.0) [N] (recorded 2026-11-01)\n* Platelet Count was 2.3 lakh/uL (ref 1.5-4.0) [N] (recorded 2026-11-01)\n* Serum Creatinine was 1.0 mg/dL (ref 0.7-1.3) [N] (recorded 2026-11-01)\n* INR was 1.0 (ref 0.8-1.2) [N] (recorded 2026-11-01)\n\nDiagnostics & Trends:\n* Chronic periventricular small vessel ischaemic changes on MRI brain (recorded 2026-11-01)\n* HbA1c trend: 7.2 % (ref 4.0-5.6) [H] (recorded 2026-11-01)\n\nPlan of Care (Latest Dept Note):\n* Epley manoeuvre performed today twice with relief (context_formatted_previous_visits)\n* Post-manoeuvre advice: avoid lying flat for 24 hours, sleep with head raised on two pillows, avoid sudden neck extension (context_formatted_previous_visits)\n* Brandt-Daroff exercises thrice daily if giddiness recurs (context_formatted_previous_visits)\n* No vestibular suppressants (no betahistine, no flunarizine, no cinnarizine) (context_formatted_previous_visits)\n* BP to be optimised by physician; target below 130/80 (context_formatted_previous_visits)\n* Review in 3 months, earlier if giddiness recurs or if there is any weakness, speech trouble, double vision or severe headache (context_formatted_previous_visits)\n\nMedications Prescribed (Latest Dept Note):\n* Tab Amlodipine 10 mg OD (context_formatted_previous_visits)\n* Tab Metformin 500 mg BD (context_formatted_previous_visits)",
+  "outputStats": {
+    "chars": 2484,
+    "words": 323,
+    "estTokens": 621
+  },
+  "score": {
+    "recall": 0.2,
+    "factsSupplied": 5,
+    "factsHit": 1,
+    "missed": [
+      "Betahistine stopped in March 2026",
+      "BPPV in remission with no giddiness for 14 weeks as of 2026-10-13",
+      "MRI brain March 2024: mild periventricular small vessel ischaemic changes, no infarct",
+      "2026-10-30 phone report of transient left hand weakness and slurred speech for 20 minutes; aspirin 75 mg advised and urgent review"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

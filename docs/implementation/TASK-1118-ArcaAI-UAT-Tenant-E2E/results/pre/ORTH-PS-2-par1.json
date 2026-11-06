@@ -1,0 +1,54 @@
+{
+  "tag": "par1",
+  "case": "PS-2",
+  "dept": "ORTH",
+  "label": "3 notes, same department",
+  "agent": "uat-orth-pre-summary",
+  "status": 200,
+  "ms": 12541,
+  "concurrency": 1,
+  "input": {
+    "notes": 3,
+    "notesWords": 409,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 3963
+  },
+  "runId": "767f354c-a074-8bf1-b88c-593c2caf6af1",
+  "sse": {
+    "status": 200,
+    "events": 31,
+    "ttfbMs": 201,
+    "firstTokenMs": 833,
+    "terminal": "run.completed",
+    "terminalAtMs": 12092,
+    "deltas": 27
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\n\nConfirmed & Provisional Diagnoses:\n* Degenerative disc disease L3-4 to L5-S1 (recorded 18-Jul-2026)\n* L4-5 moderate central canal stenosis with bilateral lateral recess narrowing and ligamentum flavum hypertrophy (recorded 18-Jul-2026)\n* Pregabalin-induced pedal oedema and dizziness (recorded 18-Sep-2026)\n\nFamily History:\nNo family history documented\n\nInvestigations (Latest Dept Note):\n* X-ray of the knees ordered for right knee pain since July (recorded 18-Sep-2026)\n\nDiagnostics & Trends:\n* HbA1c was 8.1 % (ref 4.0-5.6) on 2026-10-28 (recorded 2026-10-28)\n* Fasting blood sugar was 142 mg/dL (ref 70-100) on 2026-10-28 (recorded 2026-10-28)\n* Serum creatinine was 1.0 mg/dL (ref 0.7-1.3) on 2026-10-28 (recorded 2026-10-28)\n* eGFR was 84 mL/min/1.73m2 (ref >90) on 2026-10-28 (recorded 2026-10-28)\n* 25-OH Vitamin D was 14 ng/mL (ref 30-100) on 2026-10-28 (recorded 2026-10-28)\n* ESR was 22 mm/hr (ref 0-15) on 2026-10-28 (recorded 2026-10-28)\n* C-reactive protein was 6.4 mg/L (ref <5) on 2026-10-28 (recorded 2026-10-28)\n* Serum uric acid was 6.1 mg/dL (ref 3.5-7.2) on 2026-10-28 (recorded 2026-10-28)\n* Haemoglobin was 13.8 g/dL (ref 13.0-17.0) on 2026-10-28 (recorded 2026-10-28)\n* LDL cholesterol was 102 mg/dL (ref <100) on 2026-10-28 (recorded 2026-10-28)\n\nPlan of Care (Latest Dept Note):\n* Continue tab duloxetine 30 mg once daily after breakfast for neuropathic leg pain (recorded 2026-09-18)\n* Continue core strengthening exercises (recorded 2026-09-18)\n* Advised to get a standing X-ray of the knees and to be seen by the knee clinic if pain persists (recorded 2026-09-18)\n\nMedications Prescribed (Latest Dept Note):\n* Tab duloxetine 30 mg once daily after breakfast for neuropathic leg pain (recorded 2026-09-18)",
+  "outputStats": {
+    "chars": 1795,
+    "words": 263,
+    "estTokens": 449
+  },
+  "score": {
+    "recall": 0.333,
+    "factsSupplied": 6,
+    "factsHit": 2,
+    "missed": [
+      "Lumbar canal stenosis L4-5 with neurogenic claudication on MRI 2026-07-18",
+      "Initial diagnosis L5 radiculopathy/PIVD was corrected to degenerative lumbar canal stenosis L4-5",
+      "Pregabalin was up-titrated to 75 mg BD on 2026-06-12 then STOPPED on 2026-09-18 for pedal oedema and dizziness",
+      "No red flags (no bladder/bowel disturbance, no saddle numbness)"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "tag": "edge-all",
+  "case": "SU-6",
+  "dept": "NEUR",
+  "label": "EDGE-minimal: 1 short encounter",
+  "agent": "uat-neur-summary-new-visit",
+  "status": 200,
+  "ms": 16116,
+  "concurrency": 4,
+  "input": {
+    "encounters": 1,
+    "transcriptWords": 117,
+    "preSummaryWords": 0,
+    "messageStats": {
+      "chars": 795,
+      "words": 123,
+      "estTokens": 199
+    },
+    "variableChars": 488
+  },
+  "runId": "2a7f70b4-6a3d-81d1-886f-8947d6aa824c",
+  "sse": {
+    "status": 200,
+    "events": 32,
+    "ttfbMs": 1261,
+    "firstTokenMs": 2581,
+    "terminal": "run.completed",
+    "terminalAtMs": 15315,
+    "deltas": 28
+  },
+  "output": "**Clinical Note**\n\n**Presenting Complaints**\nThe patient presented with a fever since the previous day and sore throat causing difficulty swallowing. He reported a mild dry cough but denied any breathlessness or vomiting.\n\n**History**\nThe patient reported taking one paracetamol last night for his symptoms. He denied smoking or alcohol use. The physical examination revealed mildly red tonsils without pus, and a clear chest. His temperature was recorded at 38.1 °C.\n\n**Clinical Examination**\nMental Status: Not discussed in the provided transcript.\nCranial Nerves: Not discussed in the provided transcript.\nMotor System: Not discussed in the provided transcript.\nSensory System: Not discussed in the provided transcript.\nReflexes: Not discussed in the provided transcript.\nCoordination/Gait: Not discussed in the provided transcript.\n\n**Investigations**\nNo specific investigations were ordered or reviewed in this encounter summary.\n\n**Diagnosis**\nViral throat infection.\n\n**Treatment Advice**\nThe doctor prescribed paracetamol 650 milligrams orally three times a day for three days, along with warm saline gargles, plenty of fluids, and rest. No antibiotics were deemed necessary at this time. The patient was advised to return if the fever persists beyond three days.\n\n**Remarks**\nThe patient presented with a temperature of 38.1 °C and sore throat pain rated at 3/10.\n\n**Plan of Care**\nFollow up is scheduled if the fever persists beyond three days.",
+  "outputStats": {
+    "chars": 1454,
+    "words": 212,
+    "estTokens": 364
+  },
+  "score": {
+    "recall": 1,
+    "factsSupplied": 4,
+    "factsHit": 4,
+    "missed": [],
+    "trapHits": [
+      "Antibiotic prescribed",
+      "Breathlessness or vomiting (denied)"
+    ],
+    "unsupportedNumbers": [
+      "650"
+    ],
+    "unsupportedNumberCount": 1,
+    "headingsExpected": 8,
+    "headingsFound": 8,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

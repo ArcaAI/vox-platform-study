@@ -1,0 +1,44 @@
+{
+  "tag": "par0-blocking",
+  "case": "PS-1",
+  "dept": "GEN",
+  "label": "1 note (latest)",
+  "agent": "uat-gen-pre-summary",
+  "status": 200,
+  "ms": 14138,
+  "concurrency": 1,
+  "model": "gemma-4-e2b-it-qat",
+  "usage": {
+    "promptTokens": 4707,
+    "completionTokens": 846
+  },
+  "input": {
+    "notes": 1,
+    "notesWords": 21,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 1433
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\n\nConfirmed & Provisional Diagnoses:\nBurning pain both soles (recorded 2026-11-02T09:10:00+05:30)\n\nFamily History:\nNot discussed\n\nInvestigations (Latest Dept Note):\nHbA1c was 8.4 % (ref 4.0-5.6) [H] (recorded 2026-10-28)\nFasting Plasma Glucose was 162 mg/dL (ref 70-100) [H] (recorded 2026-10-28)\nPost-prandial Plasma Glucose was 238 mg/dL (ref <140) [H] (recorded 2026-10-28)\nSerum Creatinine was 1.0 mg/dL (ref 0.7-1.3) [N] (recorded 2026-10-28)\neGFR was 82 mL/min/1.73m2 (ref >90) [L] (recorded 2026-10-28)\nHemoglobin was 13.2 g/dL (ref 13.0-17.0) [N] (recorded 2026-10-28)\nVitamin B12 was 182 pg/mL (ref 200-900) [L] (recorded 2026-10-28)\nTSH was 2.8 mIU/L (ref 0.4-4.2) [N] (recorded 2026-10-28)\nLDL Cholesterol was 98 mg/dL (ref <70) [H] (recorded 2026-10-28)\nTriglycerides was 168 mg/dL (ref <150) [H] (recorded 2026-10-28)\nHDL Cholesterol was 38 mg/dL (ref >40) [L] (recorded 2026-10-28)\nSGPT (ALT) was 48 U/L (ref 7-40) [H] (recorded 2026-10-28)\nSodium was 139 mmol/L (ref 135-145) [N] (recorded 2026-10-28)\nPotassium was 4.4 mmol/L (ref 3.5-5.1) [N] (recorded 2026-10-28)\n\nDiagnostics & Trends:\nHbA1c showed a trend of elevation with values of 8.4 % on 2026-10-28 (recorded 2026-10-28).\nFasting Plasma Glucose was elevated at 162 mg/dL on 2026-10-28 (recorded 2026-10-28).\nPost-prandial Plasma Glucose was elevated at 238 mg/dL on 2026-10-28 (recorded 2026-10-28).\nLDL Cholesterol is high at 98 mg/dL on 2026-10-28 (recorded 2026-10-28).\nTriglycerides are high at 168 mg/dL on 2026-10-28 (recorded 2026-10-28).\n\nPlan of Care (Latest Dept Note):\nNot discussed\n\nMedications Prescribed (Latest Dept Note):\nNot discussed",
+  "outputStats": {
+    "chars": 1686,
+    "words": 238,
+    "estTokens": 422
+  },
+  "score": {
+    "recall": null,
+    "factsSupplied": 0,
+    "factsHit": 0,
+    "missed": [],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

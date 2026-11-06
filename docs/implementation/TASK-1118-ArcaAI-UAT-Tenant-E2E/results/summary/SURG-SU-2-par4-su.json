@@ -1,0 +1,59 @@
+{
+  "tag": "par4-su",
+  "case": "SU-2",
+  "dept": "SURG",
+  "label": "new visit, 2 encounters (E1+E2)",
+  "agent": "uat-surg-summary-new-visit",
+  "status": 200,
+  "ms": 52909,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 1055,
+    "preSummaryWords": 354,
+    "messageStats": {
+      "chars": 6396,
+      "words": 1068,
+      "estTokens": 1599
+    },
+    "variableChars": 3691
+  },
+  "runId": "2047bbcd-c645-8ea8-9002-ac108dbba869",
+  "sse": {
+    "status": 200,
+    "events": 102,
+    "ttfbMs": 206,
+    "firstTokenMs": 4865,
+    "terminal": "run.completed",
+    "terminalAtMs": 51593,
+    "deltas": 98
+  },
+  "output": "**Clinical Note**\n\n**1. Patient Demographics**\n- Name: Not specified\n- Hospital/Visit Number: Not specified\n- Age: 46\n- Sex: female\n- Date of Admission (DOA): Not specified\n- Date of Surgery (DOS, if applicable): Not specified\n\n**2. Risk Factors & Exposures**\n- BMI: 31.6\n- Radiation exposure: No specific information provided\n- Tobacco/Alcohol use: Never smoked or drank alcohol\n- Diet: Vegetarian mostly, fish two times a week; previously avoided oily foods like poori chips.\n- Physical activity: Walking, but not regular (maybe two days a week).\n- Other relevant exposures: Exposure to chalk dust at work.\n\n**3. Personal & Reproductive History**\n- Menstrual history: Not discussed\n- Obstetric history (G-P-L-A, deliveries, last childbirth): Two previous lower segment caesarean sections in 2008 and 2012.\n- Lactation (if relevant): Not discussed\n- Endocrine history (thyroid/parathyroid-related symptoms): Hypothyroid since 2024, taking thyroxine seventy-five mg in the morning.\n\n**4. Family History**\n- Familial malignancies or benign pathologies: Two previous lower segment caesarean sections (mother's history).\n\n**5. Presenting Complaints**\n- Chief complaint(s) with onset, duration, and progression: Patient reported no pain for the last two weeks. Previously experienced recurrent right upper abdominal pain for about 2 years, typically occurring 30-60 minutes after oily or heavy meals, radiating to the back and right shoulder blade, lasting one to three hours. The patient reported six attacks this year, including a significant episode in September which involved vomiting twice at night; no fever was present during that event.\n\n**6. History of Present Illness**\nThe patient presented with recurrent right upper abdominal pain associated with oily or heavy meals for approximately 30-60 minutes, radiating to the back and right shoulder blade, lasting one to three hours. The attacks were sometimes accompanied by nausea. The patient reported no itching, weight loss, blood in vomit, or black stools. Appetite was fine, but she avoided eating anything oily.\n\n**7. Past Medical & Surgical History**\n- Prior diagnoses: Hypothyroid since 2024.\n- Previous surgeries: Two lower segment caesarean sections (2008 and 2012).\n- Other conditions: No history of sugar, pressure, asthma, or heart problems reported.\n\n**8. Treatment History**\n- Neo/adjuvant therapies: None mentioned for the current presentation.\n- Current treatments: Continue Tab Thyroxine seventy-five mg in the morning; continue Drotaverine SOS when pain occurs. Pantoprazole was stopped in March. Avoidance of NSAIDs was advised.\n\n**9. Medications & Allergies**\n- Current meds: Tab Thyroxine seventy-five mg (morning), Drotaverine 80 mg SOS for pain.\n- Known drug allergies: Sulphonamide drugs (causes skin rash, recorded 2026-04-22).\n\n**10. Physical Examination**\n- General exam: Vitals were BP 128/80 mmHg, HR 78 bpm, RR 16/min, Temp 36.8 °C, SpO2 99%. Weight 79 kg, Height 158 cm, BMI 31.6. No pallor, no yellowness of the eyes, no pedal edema, no lymph nodes. Thyroid not enlarged. Chest clear, heart sounds normal.\n- Local exam: Obese abdomen, soft. Old lower transverse scar from caesarean sections healed well. Mild tenderness noted when pressing deep under the right ribs. Murphy's sign was negative today. No lump or liver edge felt; spleen not palpable. Bowel sounds were normal. Groin examination showed no hernia. Cough was fine with no swelling.\n\n**11. Investigations**\n- Imaging: USG Abdomen on 2026-10-28 showed multiple gallbladder calculi (largest 8 mm), gallbladder wall thickness 3 mm, no pericholecystic fluid. Common bile duct measured 5 mm. Grade 1 fatty liver noted. Pancreas was normal.\n- Laboratory results: Total Bilirubin 0.7 mg/dL (ref 0.3-1.2); Direct Bilirubin 0.2 mg/dL (ref 0.0-0.3). SGPT (ALT) 28 U/L (ref 7-35), SGOT (AST) 26 U/L (ref 8-35), Alkaline Phosphatase 92 U/L (ref 35-105). Serum Lipase 38 U/L (ref 13-60). Hemoglobin 12.4 g/dL (ref 12.0-15.5); WBC Count 7800 /uL (ref 4000-11000); Platelet Count 2.6 lakh/uL (ref 1.5-4.5). TSH 3.4 mIU/L (normal on current dose). Fasting Plasma Glucose 98 mg/dL (ref 70-100). Serum Creatinine 0.7 mg/dL (ref 0.5-1.1).\n- Other findings: Liver function was normal; no evidence of pancreatitis. The common bile duct was not dilated, and bilirubin and enzymes were normal, suggesting no stone in the duct requiring MRCP or ERCP.\n\n**12. Diagnosis**\n- Symptomatic cholelithiasis with recurrent biliary colic (revised from chronic gastritis).\n\n**13. Plan of Care**\n- Surgical/procedural plan: Laparoscopic surgery discussed; patient agreed to proceed after review of scan reports and blood reports.\n- Medical plan: Low-fat diet and weight reduction advised. Continue Tab Thyroxine seventy-five mg in the morning. Continue Drotaverine SOS when pain occurs. Avoid NSAIDs.\n- Referrals: None mentioned.\n- Follow-up timing and purpose: Review scheduled in 8 weeks with a decision regarding surgery.\n\n**14. Patient Education & Consent**\nThe patient was informed that stones were the reason for the discussion and that medicines could control symptoms temporarily, but the stones remain in the gallbladder necessitating operation due to increasing attacks. The proposed procedure was keyhole laparoscopic surgery.",
+  "outputStats": {
+    "chars": 5250,
+    "words": 785,
+    "estTokens": 1313
+  },
+  "score": {
+    "recall": 0.778,
+    "factsSupplied": 9,
+    "factsHit": 7,
+    "missed": [
+      "Allergy: sulphonamide rash (2015)",
+      "Non smoker, no alcohol or tobacco; school teacher; BMI 31.6"
+    ],
+    "trapHits": [
+      "Five attacks this year (patient corrected to six)"
+    ],
+    "unsupportedNumbers": [
+      "46",
+      "12",
+      "14"
+    ],
+    "unsupportedNumberCount": 3,
+    "headingsExpected": 14,
+    "headingsFound": 14,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

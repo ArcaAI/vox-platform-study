@@ -1,0 +1,177 @@
+[
+  {
+    "slug": "uat-bren-pre-summary",
+    "patch": 200,
+    "publish": 400,
+    "err": "[\"Prompt template `UAT Breast & Endocrine – Pre-summary` is DRAFT; an agent instruction must bind an APPROVED template.\"]"
+  },
+  {
+    "slug": "uat-bren-summary-new-visit",
+    "publish": 400,
+    "err": "[\"prompt template 01a19883-7479-7276-b4b7-d6631053d960 v1: `{{context.formatted_vitals}}`: `formatted_vitals` is not declared by the schema bound to `context`.\",\"prompt template 01a19883-7479-7276-b4b7-d6631053d960 v1: `"
+  },
+  {
+    "slug": "uat-bren-summary-revisit",
+    "publish": 400,
+    "err": "[\"prompt template 01a19883-756a-721f-bd21-43368e5bd952 v1: `{{context.formatted_vitals}}`: `formatted_vitals` is not declared by the schema bound to `context`.\",\"prompt template 01a19883-756a-721f-bd21-43368e5bd952 v1: `"
+  },
+  {
+    "slug": "uat-derm-pre-summary",
+    "patch": 200,
+    "publish": 400,
+    "err": "[\"Prompt template `UAT Dermatology – Pre-summary` is DRAFT; an agent instruction must bind an APPROVED template.\"]"
+  },
+  {
+    "slug": "uat-derm-summary-new-visit",
+    "publish": 400,
+    "err": "[\"prompt template 01a19883-7758-7e71-a4da-4bdff242230e v1: `{{context.formatted_vitals}}`: `formatted_vitals` is not declared by the schema bound to `context`.\",\"prompt template 01a19883-7758-7e71-a4da-4bdff242230e v1: `"
+  },
+  {
+    "slug": "uat-derm-summary-revisit",
+    "publish": 400,
+    "err": "[\"prompt template 01a19883-7834-75bb-bf5d-a69163fdae20 v1: `{{context.formatted_vitals}}`: `formatted_vitals` is not declared by the schema bound to `context`.\",\"prompt template 01a19883-7834-75bb-bf5d-a69163fdae20 v1: `"
+  },
+  {
+    "slug": "uat-diet-pre-summary",
+    "patch": 200,
+    "publish": 400,
+    "err": "[\"Prompt template `UAT Dietetics – Pre-summary` is DRAFT; an agent instruction must bind an APPROVED template.\"]"
+  },
+  {
+    "slug": "uat-diet-summary-new-visit",
+    "publish": 400,
+    "err": "[\"prompt template 01a19883-7a08-70ef-834c-cf022827d3ee v1: `{{context.formatted_vitals}}`: `formatted_vitals` is not declared by the schema bound to `context`.\",\"prompt template 01a19883-7a08-70ef-834c-cf022827d3ee v1: `"
+  },
+  {
+    "slug": "uat-diet-summary-revisit",
+    "publish": 400,
+    "err": "[\"prompt template 01a19883-7af6-7fab-977a-e512f588db73 v1: `{{context.formatted_vitals}}`: `formatted_vitals` is not declared by the schema bound to `context`.\",\"prompt template 01a19883-7af6-7fab-977a-e512f588db73 v1: `"
+  },
+  {
+    "slug": "uat-gen-pre-summary",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-gen-summary-new-visit",
+    "publish": 400,
+    "err": "[\"prompt template 01a19883-623d-7a03-870a-a22711152ed2 v1: `{{context.formatted_vitals}}`: `formatted_vitals` is not declared by the schema bound to `context`.\",\"prompt template 01a19883-623d-7a03-870a-a22711152ed2 v1: `"
+  },
+  {
+    "slug": "uat-gen-summary-revisit",
+    "publish": 400,
+    "err": "[\"prompt template 01a19883-6326-7873-ba2b-15305c5a35cf v1: `{{context.formatted_vitals}}`: `formatted_vitals` is not declared by the schema bound to `context`.\",\"prompt template 01a19883-6326-7873-ba2b-15305c5a35cf v1: `"
+  },
+  {
+    "slug": "uat-heme-pre-summary",
+    "patch": 200,
+    "publish": 400,
+    "err": "[\"Prompt template `UAT Hematology – Pre-summary` is DRAFT; an agent instruction must bind an APPROVED template.\"]"
+  },
+  {
+    "slug": "uat-heme-summary-new-visit",
+    "publish": 400,
+    "err": "[\"prompt template 01a19883-71a8-7c87-b154-d4b73e9d8c45 v1: `{{context.formatted_vitals}}`: `formatted_vitals` is not declared by the schema bound to `context`.\",\"prompt template 01a19883-71a8-7c87-b154-d4b73e9d8c45 v1: `"
+  },
+  {
+    "slug": "uat-heme-summary-revisit",
+    "publish": 400,
+    "err": "[\"prompt template 01a19883-7297-7e03-bbf3-8d6fd7fe4a1c v1: `{{context.formatted_vitals}}`: `formatted_vitals` is not declared by the schema bound to `context`.\",\"prompt template 01a19883-7297-7e03-bbf3-8d6fd7fe4a1c v1: `"
+  },
+  {
+    "slug": "uat-neph-pre-summary",
+    "patch": 200,
+    "publish": 400,
+    "err": "[\"Prompt template `UAT Nephrology – Pre-summary` is DRAFT; an agent instruction must bind an APPROVED template.\"]"
+  },
+  {
+    "slug": "uat-neph-summary-new-visit",
+    "publish": 400,
+    "err": "[\"prompt template 01a19883-7cf1-7be4-82d5-afc6e650fa23 v1: `{{context.formatted_vitals}}`: `formatted_vitals` is not declared by the schema bound to `context`.\",\"prompt template 01a19883-7cf1-7be4-82d5-afc6e650fa23 v1: `"
+  },
+  {
+    "slug": "uat-neph-summary-revisit",
+    "publish": 400,
+    "err": "[\"prompt template 01a19883-7ddc-7a85-8b0b-ffc301f016fa v1: `{{context.formatted_vitals}}`: `formatted_vitals` is not declared by the schema bound to `context`.\",\"prompt template 01a19883-7ddc-7a85-8b0b-ffc301f016fa v1: `"
+  },
+  {
+    "slug": "uat-neur-pre-summary",
+    "patch": 200,
+    "publish": 400,
+    "err": "[\"Prompt template `UAT Neurology – Pre-summary` is DRAFT; an agent instruction must bind an APPROVED template.\"]"
+  },
+  {
+    "slug": "uat-neur-summary-new-visit",
+    "publish": 400,
+    "err": "[\"prompt template 01a19883-6b01-7d33-8ab5-9445ee7294d1 v1: `{{context.formatted_vitals}}`: `formatted_vitals` is not declared by the schema bound to `context`.\",\"prompt template 01a19883-6b01-7d33-8ab5-9445ee7294d1 v1: `"
+  },
+  {
+    "slug": "uat-neur-summary-revisit",
+    "publish": 400,
+    "err": "[\"prompt template 01a19883-6c24-7e6e-b05a-22f467aaaf2b v1: `{{context.formatted_vitals}}`: `formatted_vitals` is not declared by the schema bound to `context`.\",\"prompt template 01a19883-6c24-7e6e-b05a-22f467aaaf2b v1: `"
+  },
+  {
+    "slug": "uat-orth-pre-summary",
+    "patch": 200,
+    "publish": 400,
+    "err": "[\"Prompt template `UAT Orthopedics – Pre-summary` is DRAFT; an agent instruction must bind an APPROVED template.\"]"
+  },
+  {
+    "slug": "uat-orth-summary-new-visit",
+    "publish": 400,
+    "err": "[\"prompt template 01a19883-6e4c-7d31-8420-8802fa006d8d v1: `{{context.formatted_vitals}}`: `formatted_vitals` is not declared by the schema bound to `context`.\",\"prompt template 01a19883-6e4c-7d31-8420-8802fa006d8d v1: `"
+  },
+  {
+    "slug": "uat-orth-summary-revisit",
+    "publish": 400,
+    "err": "[\"prompt template 01a19883-6fa6-7cdd-9ea5-906a1c12c617 v1: `{{context.formatted_vitals}}`: `formatted_vitals` is not declared by the schema bound to `context`.\",\"prompt template 01a19883-6fa6-7cdd-9ea5-906a1c12c617 v1: `"
+  },
+  {
+    "slug": "uat-rheum-pre-summary",
+    "patch": 200,
+    "publish": 400,
+    "err": "[\"Prompt template `UAT Rheumatology – Pre-summary` is DRAFT; an agent instruction must bind an APPROVED template.\"]"
+  },
+  {
+    "slug": "uat-rheum-summary-new-visit",
+    "publish": 400,
+    "err": "[\"prompt template 01a19883-6810-7154-8492-462692a34f9f v1: `{{context.formatted_vitals}}`: `formatted_vitals` is not declared by the schema bound to `context`.\",\"prompt template 01a19883-6810-7154-8492-462692a34f9f v1: `"
+  },
+  {
+    "slug": "uat-rheum-summary-revisit",
+    "publish": 400,
+    "err": "[\"prompt template 01a19883-6902-7193-9406-b28738dadb8b v1: `{{context.formatted_vitals}}`: `formatted_vitals` is not declared by the schema bound to `context`.\",\"prompt template 01a19883-6902-7193-9406-b28738dadb8b v1: `"
+  },
+  {
+    "slug": "uat-sonc-pre-summary",
+    "patch": 200,
+    "publish": 400,
+    "err": "[\"Prompt template `UAT Surgical Oncology – Pre-summary` is DRAFT; an agent instruction must bind an APPROVED template.\"]"
+  },
+  {
+    "slug": "uat-sonc-summary-new-visit",
+    "publish": 400,
+    "err": "[\"prompt template 01a19883-7fba-72c4-965d-6b987b9df352 v1: `{{context.formatted_vitals}}`: `formatted_vitals` is not declared by the schema bound to `context`.\",\"prompt template 01a19883-7fba-72c4-965d-6b987b9df352 v1: `"
+  },
+  {
+    "slug": "uat-sonc-summary-revisit",
+    "publish": 400,
+    "err": "[\"prompt template 01a19883-80be-73f1-b92b-67ad538d9d75 v1: `{{context.formatted_vitals}}`: `formatted_vitals` is not declared by the schema bound to `context`.\",\"prompt template 01a19883-80be-73f1-b92b-67ad538d9d75 v1: `"
+  },
+  {
+    "slug": "uat-surg-pre-summary",
+    "patch": 200,
+    "publish": 400,
+    "err": "[\"Prompt template `UAT Surgery – Pre-summary` is DRAFT; an agent instruction must bind an APPROVED template.\"]"
+  },
+  {
+    "slug": "uat-surg-summary-new-visit",
+    "publish": 400,
+    "err": "[\"Prompt template 01a19883-6534-7c01-b3bd-431cce660ebd has no version 2.\"]"
+  },
+  {
+    "slug": "uat-surg-summary-revisit",
+    "publish": 400,
+    "err": "[\"prompt template 01a19883-662e-79c9-9e95-8c398d4e1d82 v1: `{{context.formatted_vitals}}`: `formatted_vitals` is not declared by the schema bound to `context`.\",\"prompt template 01a19883-662e-79c9-9e95-8c398d4e1d82 v1: `"
+  }
+]

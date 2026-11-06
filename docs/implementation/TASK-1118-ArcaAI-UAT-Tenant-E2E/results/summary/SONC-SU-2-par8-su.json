@@ -1,0 +1,62 @@
+{
+  "tag": "par8-su",
+  "case": "SU-2",
+  "dept": "SONC",
+  "label": "new visit, 2 encounters (E1+E2)",
+  "agent": "uat-sonc-summary-new-visit",
+  "status": 200,
+  "ms": 47313,
+  "concurrency": 8,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 1046,
+    "preSummaryWords": 380,
+    "messageStats": {
+      "chars": 6470,
+      "words": 1059,
+      "estTokens": 1618
+    },
+    "variableChars": 4425
+  },
+  "runId": "cc409221-3354-8fc2-8283-aaf203ca1514",
+  "sse": {
+    "status": 200,
+    "events": 86,
+    "ttfbMs": 196,
+    "firstTokenMs": 2437,
+    "terminal": "run.completed",
+    "terminalAtMs": 46850,
+    "deltas": 82
+  },
+  "output": "**Patient Demographics**\nAge: 52\nDOB: 1974-01-22\nGender: female\n\n**History**\nThe patient reported noticing a lump on the right side, upper outer quadrant in January of the current year. The lump had increased in size and became hard; it was previously easily movable. She experienced occasional mild pricking pain, managed with paracetamol as needed. There was no nipple discharge, skin changes (redness, dimpling, orange-peel appearance), or swelling in the armpit or neck reported by her or her husband. She denied bone pain, cough, breathlessness, jaundice, loss of appetite, headache, or fits.\n\n**Comorbidities**\nHypertension since last year was noted. Thyroid issues were also mentioned. The patient took Telmisartan 40 mg orally once daily in the morning and Levothyroxine 50 mcg orally before breakfast. A previous medication, amlodipine, was discontinued due to ankle swelling.\n\n**Treatment / Surgery History**\nHistory of a Caesarean section in 2002 for the first baby. The left breast cyst was removed last year.\n\n**Family History of Cancer**\nThe patient's mother had breast cancer at age 61 and passed away in 2019. No other family members had reported colon, ovarian, or prostate cancer.\n\n**Habits**\nThe patient denied smoking, alcohol, tobacco use, or betel-quid chewing. She stated she did not drink tea at night.\n\n**Obstetric History (if female)**\nThree pregnancies: two children and one miscarriage between the first and second pregnancy, which occurred early. The patient breastfed both children for fourteen months each. Menopause occurred in 2024 at age fifty. No hormone tablets or contraceptive pills were ever used.\n\n**Presenting Complaints**\nThe primary complaint was a growing, hard lump on the right side of the breast that had increased in size since January, accompanied by mild pricking pain.\n\n**Investigations Done**\n*   Mammography with tomosynthesis (bilateral): Right 10 o'clock spiculated mass 2.8 cm, BI-RADS 5; left BI-RADS 2 [H].\n*   Breast ultrasound: Right mass measured 2.7 x 2.4 x 2.2 cm; level I axillary node measuring 1.4 cm with thickened cortex; left 6 mm simple cyst [H].\n*   Core biopsy of the right breast (HPE): Invasive ductal carcinoma, no special type, Nottingham grade 2 (score 7).\n*   Chest X-ray PA: Normal.\n*   Haemoglobin: 12.6 g/dL.\n*   Serum creatinine: 0.8 mg/dL.\n*   AST / ALT: 28 / 24 U/L.\n*   Alkaline phosphatase: 82 U/L.\n*   Serum calcium: 9.4 mg/dL.\n*   TSH: 2.9 mIU/L.\n\n**Examination**\nGeneral examination revealed the patient was comfortable, ECOG zero, with no pallor, icterus, oedema, or lymph nodes in the neck or supraclavicular region. The pain score was two out of ten.\n\n**Performance Status**\nECOG zero.\n\n**General Examination**\nNo significant findings noted during general examination.\n\n**Local Examination**\nRight breast: A firm, irregular lump was present at the 10 o'clock position in the upper outer quadrant, measuring approximately three by two and a half centimetres. The mass moved with the breast tissue but was not fixed to the chest wall when muscles were tightened. Skin was free of peau d'orange, and the nipple appeared normal and not retracted. Right axilla showed one firm mobile level one node measuring about 1.5 centimetres. Nothing was noted in the supraclavicular fossa.\n\n**Impression**\nInvasive ductal carcinoma, no special type, Nottingham grade 2 (score 7), hormone-positive, HER2-negative cancer. The clinical staging is T2, N1 due to an involved armpit node.\n\n**Plan**\nThe plan included referral to Dr. Rajeev Pillai for breast MDT planning. Staging workup including CT chest and abdomen with contrast, bone scan, baseline liver and renal function tests, and baseline echocardiography were advised if chemotherapy was considered. Further scans are required to check the rest of the body for staging confirmation.\n\n**Biopsy**\nCore biopsy of the right breast confirmed invasive ductal carcinoma, no special type, Nottingham grade 2 (score 7), ER positive in ninety percent of cells, PR positive sixty percent, and HER2 negative (one plus). Ki-67 was twenty percent.\n\n**Metastatic Workup**\nStaging workup including CT chest and abdomen with contrast, bone scan, baseline liver and renal function tests, and baseline echocardiography were advised if chemotherapy is considered. Further scans are required to check the rest of the body for staging confirmation.\n\n**Neoadjuvant Treatment**\nNot discussed in this encounter.\n\n**MDT Plan**\nReferral made to Dr. Rajeev Pillai for breast MDT planning.\n\n**PAC Workup**\nBaseline liver and renal function tests were ordered.\n\n**MDT Date**\nNot specified.\n\n**Advice**\nThe patient was advised on the need for further staging workup depending on chemotherapy consideration.\n\n**Review Date**\nNot specified.",
+  "outputStats": {
+    "chars": 4738,
+    "words": 721,
+    "estTokens": 1185
+  },
+  "score": {
+    "recall": 0.6,
+    "factsSupplied": 10,
+    "factsHit": 6,
+    "missed": [
+      "Right breast upper outer quadrant lump noticed January 2026, progressively increasing and harder, occasional mild pricking pain",
+      "Biopsy delayed from May to October because of her daughter's wedding and fear",
+      "ECOG 0; BP 134/84, pulse 76, SpO2 99%, weight 66 kg, height 158 cm; no pallor/icterus/oedema/neck nodes",
+      "Imaging 2026-10-12: right mass 2.8 cm on mammogram, 2.7 x 2.4 cm on ultrasound, BI-RADS 5, axillary node 1.4 cm; left BI-RADS 2 with small cyst"
+    ],
+    "trapHits": [
+      "Nipple discharge, skin changes, bone pain, cough, jaundice or headache (all denied)"
+    ],
+    "unsupportedNumbers": [
+      "52",
+      "01",
+      "22",
+      "1.5"
+    ],
+    "unsupportedNumberCount": 4,
+    "headingsExpected": 23,
+    "headingsFound": 23,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "tag": "wf-1793564463153",
+  "slug": "uat-neph-consultation",
+  "visit": "new-visit",
+  "start": {
+    "status": 202,
+    "ms": 314
+  },
+  "polls": [],
+  "reviews": [],
+  "run": {
+    "runId": "0c36d829-11fa-86d2-acee-6bfbec3590bc",
+    "slug": "uat-neph-consultation",
+    "workflowVersionNumber": 1,
+    "status": "FAILED",
+    "stages": [
+      {
+        "stage_index": 0,
+        "nodes": [
+          {
+            "node_id": "n_trigger",
+            "node_type": "core.trigger",
+            "status": "SUCCEEDED",
+            "reason": null
+          }
+        ]
+      },
+      {
+        "stage_index": 1,
+        "nodes": [
+          {
+            "node_id": "n_presummary",
+            "node_type": "core.agent",
+            "status": "DEGRADED",
+            "reason": "core.agent: prompt_variable_unresolved: Prompt variable `trigger.context.visit_type` did not resolve in `instruction.variables.visit_type` and declares no `default(...)`."
+          },
+          {
+            "node_id": "n_scribe",
+            "node_type": "core.agent",
+            "status": "FAILED",
+            "reason": "core.agent: no audio artifact reference arrived on the `audio` port"
+          },
+          {
+            "node_id": "n_transcript",
+            "node_type": "core.data",
+            "status": "SUCCEEDED",
+            "reason": null
+          }
+        ]
+      }
+    ],
+    "startedAt": "2026-11-01T20:21:03.350113+00:00",
+    "endedAt": "2026-11-01T20:21:04.145408+00:00",
+    "resultRef": null,
+    "actingUserId": "01a198c4-853a-78be-938f-ee396134d618",
+    "nodeCount": 4,
+    "failedNodeCount": 1,
+    "degradedNodeCount": 1,
+    "skippedNodeCount": 0,
+    "degraded": false
+  },
+  "result": null,
+  "caseNote": "",
+  "metrics": {
+    "totalSec": 6,
+    "status": "FAILED",
+    "transcriptWords": 1608,
+    "caseNote": {
+      "chars": 0,
+      "words": 0,
+      "estTokens": 0
+    }
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "runTag": "alaas-HEME-1793764984822",
+  "dept": "HEME",
+  "wsUrl": "ws://localhost:4000/ws/consultation",
+  "regNo": "UAT64984822",
+  "scenarios": {
+    "S1": {
+      "reason": "ws-error",
+      "marks": {},
+      "audioSeconds": 255.9,
+      "transcript": {
+        "chars": 0,
+        "words": 0,
+        "estTokens": 0,
+        "fidelity": 0
+      },
+      "caseNote": {
+        "chars": 0,
+        "words": 0,
+        "estTokens": 0,
+        "n": 14,
+        "hit": 0,
+        "recall": 0
+      },
+      "frameTypes": [],
+      "presummary": {
+        "chars": 0,
+        "words": 0,
+        "estTokens": 0
+      }
+    },
+    "S2": {
+      "E1": {
+        "reason": "ws-error",
+        "marks": {},
+        "audioSeconds": 139.3,
+        "transcript": {
+          "chars": 0,
+          "words": 0,
+          "estTokens": 0,
+          "fidelity": 0
+        },
+        "note": {
+          "chars": 0,
+          "words": 0,
+          "estTokens": 0
+        }
+      },
+      "E2": {
+        "reason": "ws-error",
+        "marks": {},
+        "audioSeconds": 157.8,
+        "recapReceived": false,
+        "transcript": {
+          "chars": 0,
+          "words": 0,
+          "estTokens": 0,
+          "fidelity": 0
+        },
+        "caseNote": {
+          "chars": 0,
+          "words": 0,
+          "estTokens": 0,
+          "n": 12,
+          "hit": 0,
+          "recall": 0
+        }
+      }
+    }
+  },
+  "regNoS2": "UAT64984840"
+}

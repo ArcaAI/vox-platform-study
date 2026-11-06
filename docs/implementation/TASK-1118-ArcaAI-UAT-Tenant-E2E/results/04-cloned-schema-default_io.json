@@ -1,0 +1,91 @@
+{
+  "schema": {
+    "id": "01a19875-bfb3-7726-881e-ec8f5beb9c85",
+    "tenantId": "01a19875-be86-7b6d-a38a-0bba2d846d90",
+    "slug": "default_io",
+    "name": "Default input and output",
+    "description": "A message with optional documents and images in, text out. A starting point for any workflow that is not a consultation: bind it to a trigger, or copy and extend it. Editable by a tenant admin; a re-seed never overwrites it.",
+    "scope": "TENANT",
+    "departmentId": null,
+    "status": "PUBLISHED",
+    "pinnedVersionNumber": 1,
+    "isDefault": false,
+    "sourceTemplateSlug": "default_io",
+    "templateLocked": true,
+    "version": 1,
+    "createdAt": "2026-11-01T18:53:36.051Z",
+    "updatedAt": "2026-11-01T18:53:36.086Z"
+  },
+  "latest": {
+    "id": "01a19875-bfd0-76dc-8271-bb18d9cc538f",
+    "schemaId": "01a19875-bfb3-7726-881e-ec8f5beb9c85",
+    "versionNumber": 1,
+    "definition": {
+      "kinds": [
+        {
+          "key": "message",
+          "label": "Message",
+          "phiClass": "PHI",
+          "lifecycle": "ANY",
+          "primitive": "TEXT",
+          "producedBy": [
+            "CLIENT"
+          ],
+          "cardinality": "ONE",
+          "description": "The user turn the workflow operates on. Optional: a run may carry only attachments."
+        },
+        {
+          "key": "documents",
+          "label": "Documents",
+          "phiClass": "PHI",
+          "lifecycle": "ANY",
+          "primitive": "DOCUMENT",
+          "producedBy": [
+            "CLIENT"
+          ],
+          "cardinality": "MANY",
+          "constraints": {
+            "mimeTypes": [
+              "text/plain",
+              "text/markdown",
+              "application/pdf"
+            ]
+          },
+          "description": "Documents attached to the run (plain text, Markdown or PDF); their text is extracted before use."
+        },
+        {
+          "key": "images",
+          "label": "Images",
+          "phiClass": "PHI",
+          "lifecycle": "ANY",
+          "primitive": "IMAGE",
+          "producedBy": [
+            "CLIENT"
+          ],
+          "cardinality": "MANY",
+          "constraints": {
+            "mimeTypes": [
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ]
+          },
+          "description": "Images attached to the run (JPEG, PNG or WebP). Used only by a model that accepts images."
+        }
+      ],
+      "outputs": [
+        {
+          "key": "text",
+          "label": "Text",
+          "primitive": "TEXT",
+          "description": "The text the workflow produces."
+        }
+      ],
+      "schemaVersion": "1.0"
+    },
+    "checksum": "27f7fef4215abf61520c75be9a79155e54c6e50f9f82ac0e4349decd2e64f45e",
+    "changeReason": null,
+    "createdBy": "70000000-0000-0000-0000-000000000001",
+    "createdAt": "2026-11-01T18:53:36.081Z"
+  }
+}

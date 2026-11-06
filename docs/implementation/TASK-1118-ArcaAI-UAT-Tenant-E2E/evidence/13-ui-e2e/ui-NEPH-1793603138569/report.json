@@ -1,0 +1,32 @@
+{
+  "runTag": "ui-NEPH-1793603138569",
+  "dept": "NEPH",
+  "ui": "http://localhost:5173",
+  "stubs": [
+    "EMR",
+    "audio helper (mmr_agent)"
+  ],
+  "maxSeconds": null,
+  "encounters": [
+    {
+      "label": "S0-no-notes",
+      "regNo": "UI03138843",
+      "eventId": "ui-NEPH-1793603138569-S0-no-notes",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": false,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": true,
+        "preSummaryButtonEnabledBeforeClick": false,
+        "recapLabelsAtLaunch": [],
+        "ready": true
+      },
+      "marks": {
+        "ready": 5.3
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    }
+  ]
+}

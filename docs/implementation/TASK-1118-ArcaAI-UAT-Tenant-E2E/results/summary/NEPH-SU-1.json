@@ -1,0 +1,57 @@
+{
+  "tag": "matrix",
+  "case": "SU-1",
+  "dept": "NEPH",
+  "label": "new visit, 1 encounter (E1)",
+  "agent": "uat-neph-summary-new-visit",
+  "status": 200,
+  "ms": 66464,
+  "concurrency": 4,
+  "input": {
+    "encounters": 1,
+    "transcriptWords": 601,
+    "preSummaryWords": 466,
+    "messageStats": {
+      "chars": 3718,
+      "words": 607,
+      "estTokens": 930
+    },
+    "variableChars": 4825
+  },
+  "runId": "7c31a7fc-b6be-8b47-86bb-068a88484b3b",
+  "sse": {
+    "status": 200,
+    "events": 63,
+    "ttfbMs": 100,
+    "firstTokenMs": 11209,
+    "terminal": "run.completed",
+    "terminalAtMs": 66063,
+    "deltas": 59
+  },
+  "output": "**Diagnosis**\n- Diabetic kidney disease (recorded 2026-10-30)\n- CKD G4 A3, progressive decline (recorded 2026-10-30)\n- Hypertensive nephrosclerosis with diabetic component (recorded 2026-10-30)\n\n**History**\n- Chief complaints included fatigue and bilateral pedal edema for approximately three months, worsening over the last month. Edema progressed from ankles to knees. Morning reduction in swelling was noted, but evening swelling made chappals fit poorly.\n- Patient reported mild breathlessness when climbing one floor of stairs with only one pillow. Denied chest pain or palpitations.\n- Appetite had been poor for around six weeks, with a loss of two kilograms, though weight gain was masked by swelling. Mild morning nausea and bland food taste were noted.\n- Hypertension has been present since 2010 (16 years duration). Diabetes has been present since 2012 (14 years duration).\n- Family history included father who died of heart attack at sixty-eight due to diabetes, mother with hypertension, and brother with diabetes. No family members on dialysis were noted.\n- Patient had a smoking history: stopped in 2015 after approximately ten years of smoking ten cigarettes a day. Alcohol use was reported as none for the past two years.\n- Dietary habits included consuming pickle occasionally but cooking with less salt recently. Fluid intake was approximately two to two and a half liters per day.\n\n**Examination**\n- Vitals: BP 152/90 mmHg, HR 78 bpm, RR 18/min, Temp 36.8 °C, SpO2 96%.\n- Physical findings included bilateral pedal edema, with weight gain attributed to fluid retention.\n\n**Investigations**\n- Serum creatinine was 3.4 mg/dL (reference range 0.7-1.3).\n- eGFR (CKD-EPI 2021) was 20 mL/min/1.73m$^2$ (reference >90).\n- Blood urea nitrogen was 98 mg/dL (reference range 15-40).\n- Serum sodium was 138 mmol/L (reference range 135-145).\n- Serum potassium was 5.4 mmol/L (reference range 3.5-5.1) [High].\n- Serum bicarbonate was 18 mmol/L (reference range 22-29) [Low].\n- Haemoglobin was 9.8 g/dL (reference range 13.0-17.0) [Low].\n- Ferritin was 180 ng/mL (reference range 30-400).\n- Transferrin saturation was 17 % (reference range 20-50) [Low].\n- Serum calcium was 8.4 mg/dL (reference range 8.6-10.2) [Low].\n- Serum phosphate was 5.6 mg/dL (reference range 2.5-4.5) [High].\n- Intact PTH was 212 pg/mL (reference range 15-65) [High].\n- 25-OH vitamin D level was 18 ng/mL (reference range 30-100) [Low].\n- Serum albumin was 3.4 g/dL (reference range 3.5-5.0) [Low].\n- HbA1c was 7.6 % (reference range <5.7) [High].\n- Urine routine showed Protein 3+, glucose trace, RBC 2-3/hpf, and no casts.\n- USG KUB revealed right kidney size of 9.1 cm and left kidney size of 8.8 cm, both echogenic with poor corticomedullary differentiation; no hydronephrosis or calculi were noted.\n\n**Medicine**\n- Amlodipine 10 mg oral once daily.\n- Furosemide 40 mg oral twice daily (morning and 2 pm).\n- Linagliptin 5 mg oral once daily.\n- Sodium bicarbonate 500 mg oral three times daily.\n- Atorvastatin 20 mg oral at night.\n- Telmisartan was stopped in June due to high potassium levels.\n- Metformin was stopped in March.\n\n**Remarks**\n- The patient presented with worsening symptoms of fatigue and bilateral pedal edema, along with mild orthopnea (limited to one floor) and poor appetite for six weeks. Laboratory findings indicated significant renal impairment (Creatinine 3.4 mg/dL, eGFR 20 mL/min/1.73m$^2$) and electrolyte abnormalities including hyperkalemia (5.4 mmol/L), metabolic acidosis (bicarbonate 18 mmol/L), anemia (Hb 9.8 g/dL), hypocalcemia (8.4 mg/dL), hyperphosphatemia (5.6 mg/dL), elevated PTH (212 pg/mL), and low Vitamin D status. Urine analysis showed proteinuria (3.8 g/g) and hematuria (RBC 2-3/hpf). The patient has a history of diabetic kidney disease, hypertension, and hypertensive nephrosclerosis.\n\n**Plan of Care**\n- Referral to Dr. Varghese for Renal Replacement Therapy (RRT) planning was made.\n- Current medications were to be continued.\n- Review scheduled in 6 to 8 weeks.",
+  "outputStats": {
+    "chars": 3997,
+    "words": 618,
+    "estTokens": 1000
+  },
+  "score": {
+    "recall": 0.833,
+    "factsSupplied": 6,
+    "factsHit": 5,
+    "missed": [
+      "No oral NSAID or herbal medicine use; occasional Volini spray; ex-smoker stopped 2015; no alcohol for 2 years"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "16",
+      "14"
+    ],
+    "unsupportedNumberCount": 2,
+    "headingsExpected": 8,
+    "headingsFound": 7,
+    "headingsMissing": [
+      "Vaccination"
+    ],
+    "nonAscii": false
+  }
+}

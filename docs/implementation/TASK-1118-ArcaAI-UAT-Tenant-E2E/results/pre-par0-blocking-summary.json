@@ -1,0 +1,53 @@
+{
+  "tag": "par0-blocking",
+  "mode": "pre",
+  "concurrency": 1,
+  "wallMs": 40587,
+  "cases": [
+    {
+      "tag": "par0-blocking",
+      "case": "PS-1",
+      "dept": "GEN",
+      "status": 200,
+      "sec": 14.1,
+      "inWords": 21,
+      "outWords": 238,
+      "recall": null,
+      "traps": 0,
+      "unsupNums": 0,
+      "headings": "7/7",
+      "tokensIn": 4707,
+      "tokensOut": 846
+    },
+    {
+      "tag": "par0-blocking",
+      "case": "PS-1",
+      "dept": "ORTH",
+      "status": 200,
+      "sec": 11.5,
+      "inWords": 140,
+      "outWords": 206,
+      "recall": 0.4,
+      "traps": 0,
+      "unsupNums": 0,
+      "headings": "7/7",
+      "tokensIn": 4768,
+      "tokensOut": 629
+    },
+    {
+      "tag": "par0-blocking",
+      "case": "PS-1",
+      "dept": "HEME",
+      "status": 200,
+      "sec": 15,
+      "inWords": 177,
+      "outWords": 277,
+      "recall": 0.5,
+      "traps": 0,
+      "unsupNums": 0,
+      "headings": "7/7",
+      "tokensIn": 4848,
+      "tokensOut": 926
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "tag": "matrix",
+  "case": "SU-4",
+  "dept": "NEPH",
+  "label": "revisit, 2 encounters",
+  "agent": "uat-neph-summary-revisit",
+  "status": 200,
+  "ms": 38360,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 650,
+    "preSummaryWords": 466,
+    "messageStats": {
+      "chars": 4043,
+      "words": 663,
+      "estTokens": 1011
+    },
+    "variableChars": 4823
+  },
+  "runId": "e5a56ad7-c776-8351-a3a2-79ffce9b8779",
+  "sse": {
+    "status": 200,
+    "events": 34,
+    "ttfbMs": 116,
+    "firstTokenMs": 9580,
+    "terminal": "run.completed",
+    "terminalAtMs": 38010,
+    "deltas": 30
+  },
+  "output": "**Date of Review**\n2026-11-02\n\n**Symptom Review**\nThe patient reported feeling better, with tiredness being less and swelling reduced to only at the ankles. Appetite had improved. The patient noted constipation related to iron tablets and black stool, which was attributed to the iron supplementation. Furosemide adherence was noted as having missed one day due to travel.\n\n**Medication Review**\nThe plan included reducing furosemide back to 40 mg orally twice daily (morning and 2 pm). Metoprolol succinate 25 mg once daily, Amlodipine 10 mg once daily, Sevelamer 800 mg three times daily with meals, and Sodium bicarbonate 500 mg three times daily were continued. Lactulose 15 ml orally at bedtime was added for constipation management over four weeks. Ferrous ascorbate 100 mg once daily after lunch was to continue for another four weeks. Vitamin D supplementation required completion of the remaining two weekly doses. Telmisartan and dapagliflozin restart were deferred pending potassium levels.\n\n**Examination**\nBlood pressure was recorded at 152/90 mmHg, compared to a previous reading of 140/84 mmHg. Weight was noted as 70.5 kg, representing a decrease of 1.5 kg from the last visit's 72 kg, primarily fluid loss. Edema remained grade one at both ankles. The patient exhibited mild pallor, and JVP was not raised. Chest examination revealed clear lungs bilaterally with normal heart sounds.\n\n**Investigations Reviewed**\nThe serum creatinine was noted as 3.2 mg/dL, potassium as 5.1 mmol/L, bicarbonate as 20 mmol/L, hemoglobin as 10.4 g/dL, phosphate as 4.8 mg/dL, and PTH as 190 pg/mL. The urine output remained the same as before, with nocturia occurring only once now.\n\n**Current Diagnosis**\nDiabetic kidney disease (CKD G4 A3) with progressive decline, Hypertensive nephrosclerosis with diabetic component.\n\n**Updated Plan of Care**\nThe plan included continuing current medications: Amlodipine 10 mg oral once daily, Furosemide 40 mg oral twice daily (morning and 2 pm), Metoprolol succinate 25 mg once daily, Sevelamer 800 mg three times daily with meals, Sodium bicarbonate 500 mg three times daily, Lactulose 15 ml orally at bedtime for four weeks, Ferrous ascorbate 100 mg once daily after lunch for another four weeks, and Vitamin D supplementation to complete the remaining two doses. The patient was advised to continue fluid intake of one and a half litres.\n\n**Investigations to be Done on Review**\nThe next review was scheduled in four weeks (2026-11-11), with KFT, electrolytes, CBC, and iron studies to be performed one week prior to the appointment.",
+  "outputStats": {
+    "chars": 2575,
+    "words": 400,
+    "estTokens": 644
+  },
+  "score": {
+    "recall": 0.857,
+    "factsSupplied": 7,
+    "factsHit": 6,
+    "missed": [
+      "Left arm vein mapping on 2 December: cephalic vein 2.8 mm at wrist, adequate for radiocephalic AV fistula; vascular surgeon on 30 December"
+    ],
+    "trapHits": [
+      "Telmisartan restarted (deferred, potassium 5.1)"
+    ],
+    "unsupportedNumbers": [
+      "800"
+    ],
+    "unsupportedNumberCount": 1,
+    "headingsExpected": 8,
+    "headingsFound": 8,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

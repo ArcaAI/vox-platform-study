@@ -1,0 +1,56 @@
+{
+  "tag": "par8-su",
+  "case": "SU-2",
+  "dept": "HEME",
+  "label": "new visit, 2 encounters (E1+E2)",
+  "agent": "uat-heme-summary-new-visit",
+  "status": 200,
+  "ms": 80659,
+  "concurrency": 8,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 1227,
+    "preSummaryWords": 286,
+    "messageStats": {
+      "chars": 7410,
+      "words": 1240,
+      "estTokens": 1853
+    },
+    "variableChars": 3206
+  },
+  "runId": "ef640571-c66d-8b74-ba95-bc783a04e887",
+  "sse": {
+    "status": 200,
+    "events": 79,
+    "ttfbMs": 158,
+    "firstTokenMs": 8446,
+    "terminal": "run.completed",
+    "terminalAtMs": 79772,
+    "deltas": 75
+  },
+  "output": "**Presenting Complaints**\n\n1. Blue and black marks on thighs and arms for two weeks.\n2. Bleeding gums when brushing for approximately two weeks.\n3. Heavy menstrual bleeding, which has worsened over the last two months (seven days of flow, requiring six pads per day for the first three days).\n4. Persistent tiredness, particularly in the evenings.\n\n**History of Presenting Illness**\n\n* **Blue and black marks on thighs and arms:**\n    * Onset: First mark appeared three weeks ago; new ones developed over the last two weeks.\n    * Progression: New marks appeared recently.\n    * Aggravating or relieving factors: Not specified.\n    * Associated positive symptoms: None mentioned.\n    * Associated negative symptoms: No history of trauma reported for these marks.\n* **Bleeding gums:**\n    * Onset: Started about two weeks ago.\n    * Duration: Approximately two weeks.\n    * Progression: Bleeding occurs only when brushing; blood is present in rinse water but stops by itself within a few minutes.\n    * Aggravating or relieving factors: Not specified.\n    * Associated positive symptoms: None mentioned.\n    * Associated negative symptoms: No gum swelling or ulcers reported.\n* **Heavy menstrual bleeding:**\n    * Onset: Last year, worsening over the last two months.\n    * Duration: Seven days of flow, requiring six pads per day for the first three days.\n    * Progression: Worsened in the last two months.\n    * Aggravating or relieving factors: Not specified.\n    * Associated positive symptoms: None mentioned.\n    * Associated negative symptoms: Use of tranexamic tablet prescribed by Gynaecology.\n* **Tiredness:**\n    * Onset: Always present, worse in the evenings.\n    * Duration: Ongoing.\n    * Progression: Not specified.\n    * Aggravating or relieving factors: None mentioned.\n    * Associated positive symptoms: Improved after iron injection in February.\n    * Associated negative symptoms: No weight loss, night sweats, or bone pain reported.\n\n**Family History**\n\n* Significant familial medical or surgical conditions: Not significant.\n* Hematologic or genetic disorders in first-degree relatives: Not mentioned.\n\n**Treatment History**\n\n* Prior hematology-related therapies:\n    * Tranexamic acid 500 mg TDS only during menses, as advised by Gynaecology (recorded 30-Oct-2026).\n    * Iron tablets started in November; stopped after two months due to stomach burning and constipation.\n    * Iron injection administered in February, which improved symptoms for a few months.\n* Diagnoses made at other centers: Previously diagnosed with thalassaemia trait at one hospital, but testing returned normal. Later diagnosis was iron deficiency solely from periods.\n\n**General Examination**\n\n* **Vital Signs:** BP 118/76 mmHg, HR 94 bpm, RR 18 /min, Temp 36.8 °C, SpO2 98 %, Wt 62 kg, Ht 158 cm, BMI 24.8, Glucose 96 mg/dL.\n* **General Exam:** Mild pallor noted; petechiae present on shins. No lymphadenopathy or cachexia noted in neck or armpit.\n* **Systemic Exam:** Cardiovascular exam showed normal heart sounds with no murmur. Respiratory exam revealed clear chest sounds. Abdomen was soft with no tenderness, and the spleen was not palpable. Neurological examination noted giddiness when getting up quickly but no headache or vision problems.\n\n**Diagnosis**\n\n1. Iron deficiency anaemia secondary to heavy menstrual bleeding (current).\n2. New isolated thrombocytopenia, most likely Immune Thrombocytopenia (ITP), given the clinical picture of isolated low platelet count with otherwise normal red cell and white cell counts.\n3. Mild pallor and petechiae consistent with thrombocytopenia.\n\n**Plan of Care**\n\n* **Investigations:** The patient's CBC was reviewed: Haemoglobin 10.6 g/dL, MCV 82 fL, Total WBC count $6.8 \\times 10^3/\\mu\\text{L}$, and Platelet count $52 \\times 10^3/\\mu\\text{L}$ (citrate tube: $55 \\times 10^3/\\mu\\text{L}$). Other labs including Reticulocyte count, PT/INR, aPTT, ALT, Creatinine, LDH, TSH, Ferritin, Vitamin B12, and Folate were reviewed.\n* **Management Plan:**\n    * The low platelet count ($52 \\times 10^3/\\mu\\text{L}$) was noted to be below the threshold for bleeding risk (normal range $150-400 \\times 10^3/\\mu\\text{L}$).\n    * Management focused on monitoring and ruling out secondary causes of thrombocytopenia, including viral infections (e.g., Dengue antigen test negative), Hepatitis C, HIV, *Helicobacter pylori*, autoimmune conditions like lupus, thyroid disease, antiphospholipid antibodies, and Vitamin B12 deficiency. Bone marrow failure was deemed unlikely given other normal counts and patient age.\n    * The iron deficiency anaemia is considered mild and mainly due to heavy periods.\n    * Continue tranexamic acid 500 mg TDS only during menses as advised by Gynaecology.\n* **Patient/Family Education:** Discussed the low platelet count and bleeding risk with the patient.\n\n**Follow-up**\n\n* Follow-up was planned for urgent referral to the Hemato-Oncology clinic (Dr. Sanjay Varma) for further work-up, as per the latest department note.",
+  "outputStats": {
+    "chars": 4988,
+    "words": 714,
+    "estTokens": 1247
+  },
+  "score": {
+    "recall": 0.444,
+    "factsSupplied": 9,
+    "factsHit": 4,
+    "missed": [
+      "Heavy menstrual bleeding for 2 cycles (7 days, clots, 6 pads/day, nocturnal pad change) on tranexamic acid",
+      "Previous: iron deficiency anaemia; thalassaemia trait excluded; oral iron stopped for GI intolerance; IV iron in February 2026; no transfusion; dengue with low platelets in 2024",
+      "Exam: mild pallor, no icterus, 3 ecchymoses right thigh and 2 on left forearm, petechiae on shins, mild gum oozing, no lymphadenopathy, no hepatosplenomegaly, heart and chest normal",
+      "Vitals 2026-11-02: BP 118/76, pulse 94, SpO2 98%, weight 62 kg",
+      "Platelets 52 x10^3/uL (55 in citrate tube), Hb 10.6, MCV 82, PT/INR/aPTT normal, ferritin 38, B12 245, TSH 2.4"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

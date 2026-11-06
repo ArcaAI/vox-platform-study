@@ -1,0 +1,55 @@
+{
+  "tag": "edge-all",
+  "case": "SU-6",
+  "dept": "DERM",
+  "label": "EDGE-minimal: 1 short encounter",
+  "agent": "uat-derm-summary-new-visit",
+  "status": 200,
+  "ms": 25222,
+  "concurrency": 4,
+  "input": {
+    "encounters": 1,
+    "transcriptWords": 117,
+    "preSummaryWords": 0,
+    "messageStats": {
+      "chars": 795,
+      "words": 123,
+      "estTokens": 199
+    },
+    "variableChars": 488
+  },
+  "runId": "93a3fd82-c14c-8a8b-a085-8548356398e1",
+  "sse": {
+    "status": 200,
+    "events": 43,
+    "ttfbMs": 332,
+    "firstTokenMs": 2901,
+    "terminal": "run.completed",
+    "terminalAtMs": 24627,
+    "deltas": 39
+  },
+  "output": "**Presenting Complaints**\n- The patient presented with fever since the previous day and sore throat causing difficulty swallowing.\n\n**Evolution of Symptoms**\n- The patient reported a little dry cough but denied any breathlessness or vomiting.\n\n**Aggravating and Relieving Factors**\n- Not discussed in detail, though treatment included warm saline gargles and plenty of fluids for symptom relief.\n\n**Past History of Similar Complaints**\n- Not discussed.\n\n**Preceding Illnesses / New Exposures**\n- The patient reported taking one paracetamol the previous night. No other medications or exposures were mentioned.\n\n**History of Atopy**\n- Not discussed.\n\n**Treatment History**\n- The patient had taken one paracetamol last night. Treatment initiated included paracetamol 650 mg orally three times a day for three days, warm saline gargles, plenty of fluids, and rest. No antibiotics were prescribed at this time.\n\n**Occupation**\n- Not discussed.\n\n**Personal History**\n- The patient reported no smoking or alcohol use. Hygiene and daily routine details were not specified beyond the current presentation.\n\n**Past Medical History**\n- Not discussed.\n\n**Family History**\n- Not discussed.\n\n**Clinical Examination**\n- Throat examination revealed mildly red tonsils with no pus noted. Chest was clear. Temperature measured at 38.1 °C.\n\n**Impression**\n- The clinical presentation suggested a viral throat infection.\n\n**Investigations Ordered**\n- No investigations were ordered during this visit.\n\n**Treatment Plan**\n- Treatment included paracetamol 650 mg orally three times a day for three days, warm saline gargles, plenty of fluids, and rest. Follow-up was advised if the fever persisted beyond three days.\n\n**Follow-Up Advice**\n- The patient was advised to return if the fever persists beyond three days.",
+  "outputStats": {
+    "chars": 1794,
+    "words": 262,
+    "estTokens": 449
+  },
+  "score": {
+    "recall": 1,
+    "factsSupplied": 4,
+    "factsHit": 4,
+    "missed": [],
+    "trapHits": [
+      "Antibiotic prescribed",
+      "Breathlessness or vomiting (denied)"
+    ],
+    "unsupportedNumbers": [
+      "650"
+    ],
+    "unsupportedNumberCount": 1,
+    "headingsExpected": 16,
+    "headingsFound": 16,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

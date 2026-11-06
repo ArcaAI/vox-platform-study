@@ -1,0 +1,49 @@
+{
+  "tag": "matrix",
+  "case": "PS-1",
+  "dept": "SURG",
+  "label": "1 note (latest)",
+  "agent": "uat-surg-pre-summary",
+  "status": 200,
+  "ms": 33670,
+  "concurrency": 4,
+  "input": {
+    "notes": 1,
+    "notesWords": 23,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 1473
+  },
+  "runId": "0dc481b7-71de-895c-a1b4-8778254e16fa",
+  "sse": {
+    "status": 200,
+    "events": 29,
+    "ttfbMs": 120,
+    "firstTokenMs": 1308,
+    "terminal": "run.completed",
+    "terminalAtMs": 33338,
+    "deltas": 25
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\nConfirmed & Provisional Diagnoses:\nMultiple gallbladder calculi (largest 8 mm), wall 3 mm, no pericholecystic fluid, CBD 5 mm, grade 1 fatty liver, pancreas normal [A] (recorded 2026-10-28)\nFamily History:\nNot discussed\nInvestigations (Latest Dept Note):\nUSG Abdomen showed multiple gallbladder calculi (largest 8 mm), wall 3 mm, no pericholecystic fluid, CBD 5 mm, grade 1 fatty liver, and normal pancreas [A] (recorded 2026-10-28)\nDiagnostics & Trends:\nTotal Bilirubin was 0.7 mg/dL (ref 0.3-1.2) [N] (recorded 2026-10-28)\nDirect Bilirubin was 0.2 mg/dL (ref 0.0-0.3) [N] (recorded 2026-10-28)\nSGPT (ALT) was 28 U/L (ref 7-35) [N] (recorded 2026-10-28)\nSGOT (AST) was 26 U/L (ref 8-35) [N] (recorded 2026-10-28)\nAlkaline Phosphatase was 92 U/L (ref 35-105) [N] (recorded 2026-10-28)\nSerum Lipase was 38 U/L (ref 13-60) [N] (recorded 2026-10-28)\nHemoglobin was 12.4 g/dL (ref 12.0-15.5) [N] (recorded 2026-10-28)\nWBC Count was 7800 /uL (ref 4000-11000) [N] (recorded 2026-10-28)\nPlatelet Count was 2.6 lakh/uL (ref 1.5-4.5) [N] (recorded 2026-10-28)\nTSH was 3.4 mIU/L (ref 0.4-4.2) [N] (recorded 2026-10-28)\nFasting Plasma Glucose was 98 mg/dL (ref 70-100) [N] (recorded 2026-10-28)\nSerum Creatinine was 0.7 mg/dL (ref 0.5-1.1) [N] (recorded 2026-10-28)\nPlan of Care (Latest Dept Note):\nAdvised to attend surgical OPD on 02-Nov-2026 with USG abdomen and LFT reports (recorded 2026-10-30)\nMedications Prescribed (Latest Dept Note):\nDrotaverine SOS only (recorded 2026-10-30)",
+  "outputStats": {
+    "chars": 1535,
+    "words": 224,
+    "estTokens": 384
+  },
+  "score": {
+    "recall": 1,
+    "factsSupplied": 1,
+    "factsHit": 1,
+    "missed": [],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

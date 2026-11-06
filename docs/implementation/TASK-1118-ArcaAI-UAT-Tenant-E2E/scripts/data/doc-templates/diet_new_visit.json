@@ -1,0 +1,54 @@
+{
+  "slug": "uat_diet_new_visit",
+  "name": "Dietetics – New / Referral note",
+  "description": "Running-note shape for a Dietetics new / referral visit: the headings of the ALaaSDocs reference prompt, verbatim and in order. source: ALaaSDocs dietetics_new_referral.md",
+  "shape": {
+    "schemaVersion": "1.0",
+    "title": "Dietetics Consultation Note — New / Referral Visit",
+    "globalInstruction": "Write the clinical note in English only, in the third person and past tense, using the section headings exactly as declared. Record only what the doctor or patient stated in the consultation; add no recommendations, interpretations, diagnoses, plans or findings of your own. Never invent identifiers (names, hospital or visit numbers, dates), signatures or signatories; record them only where stated. State medication names and doses precisely. Document a negative history only when it was explicitly stated. Leave a section empty (null) when nothing relevant was stated, and write no placeholder text. Do not carry over information from any other patient. Medication and supplement details must be complete: name, dose, route, frequency and duration. Omit a heading with no relevant content, but include a negative history if explicitly mentioned. Use any contextual inputs for continuity only; do not repeat them verbatim.",
+    "sections": [
+      {
+        "key": "patient_history",
+        "title": "Patient History",
+        "form": "BULLETS",
+        "instruction": "- Referral source\n- Presenting complaints\n- Diagnosis (primary and comorbid)\n- Relevant medical history\n- Medication & supplement history (with full details)\n- Physical activity/exercise pattern"
+      },
+      {
+        "key": "anthropometric_measurements",
+        "title": "Anthropometric Measurements",
+        "form": "BULLETS",
+        "instruction": "- Height (cm), Weight (kg), BMI (with interpretation)\n- Body composition analysis (if stated)"
+      },
+      {
+        "key": "diet_history",
+        "title": "Diet History",
+        "form": "BULLETS",
+        "instruction": "- Usual eating pattern\n- Allergies/intolerances\n- Dietary habit and constraints\n- Meal pattern details and fluid intake"
+      },
+      {
+        "key": "nutrition_screening",
+        "title": "Nutrition Screening",
+        "form": "BULLETS",
+        "instruction": "- MST score and screening outcome"
+      },
+      {
+        "key": "nutritional_status",
+        "title": "Nutritional Status",
+        "form": "BULLETS",
+        "instruction": "- Current nutritional state and contributing factors"
+      },
+      {
+        "key": "nutrition_diagnosis",
+        "title": "Nutrition Diagnosis",
+        "form": "BULLETS",
+        "instruction": "- PES statement (if available)"
+      },
+      {
+        "key": "plan_of_care",
+        "title": "Plan of Care",
+        "form": "PROSE",
+        "instruction": "- Dietary modifications\n- Calorie/macronutrient targets (if provided)\n- Supplement recommendations (with full details)\n- Counseling and follow-up plan"
+      }
+    ]
+  }
+}

@@ -1,0 +1,112 @@
+{
+  "tag": "par8",
+  "mode": "pre",
+  "concurrency": 8,
+  "wallMs": 57356,
+  "cases": [
+    {
+      "tag": "par8",
+      "case": "PS-2",
+      "dept": "GEN",
+      "status": 200,
+      "sec": 57.4,
+      "inWords": 354,
+      "outWords": 337,
+      "recall": 0.5,
+      "traps": 0,
+      "unsupNums": 0,
+      "headings": "7/7"
+    },
+    {
+      "tag": "par8",
+      "case": "PS-2",
+      "dept": "SURG",
+      "status": 200,
+      "sec": 52.7,
+      "inWords": 333,
+      "outWords": 308,
+      "recall": 0.5,
+      "traps": 0,
+      "unsupNums": 0,
+      "headings": "7/7"
+    },
+    {
+      "tag": "par8",
+      "case": "PS-2",
+      "dept": "RHEUM",
+      "status": 200,
+      "sec": 51.6,
+      "inWords": 374,
+      "outWords": 302,
+      "recall": 0.333,
+      "traps": 0,
+      "unsupNums": 0,
+      "headings": "7/7"
+    },
+    {
+      "tag": "par8",
+      "case": "PS-2",
+      "dept": "NEUR",
+      "status": 200,
+      "sec": 52.6,
+      "inWords": 689,
+      "outWords": 323,
+      "recall": 0.2,
+      "traps": 0,
+      "unsupNums": 0,
+      "headings": "7/7"
+    },
+    {
+      "tag": "par8",
+      "case": "PS-2",
+      "dept": "ORTH",
+      "status": 200,
+      "sec": 49.6,
+      "inWords": 409,
+      "outWords": 265,
+      "recall": 0.333,
+      "traps": 0,
+      "unsupNums": 0,
+      "headings": "7/7"
+    },
+    {
+      "tag": "par8",
+      "case": "PS-2",
+      "dept": "HEME",
+      "status": 200,
+      "sec": 57,
+      "inWords": 312,
+      "outWords": 319,
+      "recall": 0.333,
+      "traps": 0,
+      "unsupNums": 0,
+      "headings": "7/7"
+    },
+    {
+      "tag": "par8",
+      "case": "PS-2",
+      "dept": "BREN",
+      "status": 200,
+      "sec": 44.7,
+      "inWords": 402,
+      "outWords": 223,
+      "recall": 0.333,
+      "traps": 0,
+      "unsupNums": 0,
+      "headings": "7/7"
+    },
+    {
+      "tag": "par8",
+      "case": "PS-2",
+      "dept": "DERM",
+      "status": 200,
+      "sec": 44.8,
+      "inWords": 427,
+      "outWords": 236,
+      "recall": 0.25,
+      "traps": 0,
+      "unsupNums": 0,
+      "headings": "7/7"
+    }
+  ]
+}

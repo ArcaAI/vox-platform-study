@@ -1,0 +1,215 @@
+{
+  "runTag": "ui-HEME-1793607205574",
+  "dept": "HEME",
+  "ui": "http://localhost:5173",
+  "stubs": [
+    "EMR",
+    "audio helper (mmr_agent)"
+  ],
+  "maxSeconds": null,
+  "encounters": [
+    {
+      "label": "S0-no-notes",
+      "regNo": "UIHEME7205700",
+      "eventId": "ui-HEME-1793607205574-S0-no-notes",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": false,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": true,
+        "jobRequestsBeforeClick": 0,
+        "notGeneratedMessage": false,
+        "preSummaryButtonEnabledBeforeClick": false,
+        "recapLabelsAtLaunch": [],
+        "ready": true
+      },
+      "marks": {
+        "ready": 1.9
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    {
+      "label": "S1-E1",
+      "regNo": "UIHEME7213733",
+      "eventId": "ui-HEME-1793607205574-S1-E1",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": true,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": false,
+        "jobRequestsBeforeClick": 0,
+        "notGeneratedMessage": true,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "preSummaryJobStatus": 201,
+        "preSummaryButtonWhileRunning": "Generating pre-summary…",
+        "preSummaryStillPreparing": false,
+        "preSummaryAfterClickS": 36.3,
+        "preSummaryContentOnScreen": true,
+        "upToDateMessage": true,
+        "recapLabelsAtLaunch": [],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 11507
+      },
+      "preSummaryPanel": {
+        "chars": 35,
+        "words": 7,
+        "estTokens": 9
+      },
+      "audioSeconds": 255.9,
+      "transcript": {
+        "chars": 6530,
+        "words": 1214,
+        "estTokens": 1633,
+        "fidelity": 0.8
+      },
+      "note": {
+        "chars": 3446,
+        "words": 542,
+        "estTokens": 862
+      },
+      "noteAfterStopS": 115.5,
+      "firstTranscriptS": 1,
+      "recapFrames": [],
+      "launchState": "new_visit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 2.1,
+        "preSummaryClicked": 8.2,
+        "preSummaryOnScreen": 44.5,
+        "recording": 45.6,
+        "firstTranscript": 46.6,
+        "audioDone": 301.5,
+        "stopClicked": 301.6,
+        "noteFinal": 417.1,
+        "reviewPhase": 417.4
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    {
+      "label": "S2-E1",
+      "regNo": "UIHEME7633479",
+      "eventId": "ui-HEME-1793607205574-S2-E1",
+      "visit": "revisit",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": true,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": false,
+        "jobRequestsBeforeClick": 0,
+        "notGeneratedMessage": true,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "preSummaryJobStatus": 201,
+        "preSummaryButtonWhileRunning": "Generating pre-summary…",
+        "preSummaryStillPreparing": false,
+        "preSummaryAfterClickS": 20.5,
+        "preSummaryContentOnScreen": true,
+        "upToDateMessage": true,
+        "recapLabelsAtLaunch": [],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 7559
+      },
+      "preSummaryPanel": {
+        "chars": 35,
+        "words": 7,
+        "estTokens": 9
+      },
+      "audioSeconds": 139.3,
+      "transcript": {
+        "chars": 3687,
+        "words": 649,
+        "estTokens": 922,
+        "fidelity": 0.741
+      },
+      "note": {
+        "chars": 2868,
+        "words": 448,
+        "estTokens": 717
+      },
+      "noteAfterStopS": 99.7,
+      "firstTranscriptS": 1,
+      "recapFrames": [],
+      "launchState": "revisit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 1.5,
+        "preSummaryClicked": 7.6,
+        "preSummaryOnScreen": 28.1,
+        "recording": 29.2,
+        "firstTranscript": 30.2,
+        "audioDone": 168.5,
+        "stopClicked": 168.7,
+        "noteFinal": 268.4,
+        "reviewPhase": 269
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    {
+      "label": "S2-E2",
+      "regNo": "UIHEME7633479",
+      "eventId": "ui-HEME-1793607205574-S2-E2",
+      "visit": "revisit",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": true,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": false,
+        "jobRequestsBeforeClick": 0,
+        "notGeneratedMessage": true,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "recapLabelsAtLaunch": [
+          "Recap · Encounter 1"
+        ],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 13212
+      },
+      "audioSeconds": 157.8,
+      "transcript": {
+        "chars": 4850,
+        "words": 838,
+        "estTokens": 1213,
+        "fidelity": 0.782
+      },
+      "note": {
+        "chars": 4877,
+        "words": 755,
+        "estTokens": 1220
+      },
+      "noteAfterStopS": 151.1,
+      "firstTranscriptS": 1.2,
+      "recapFrames": [
+        1
+      ],
+      "launchState": "revisit",
+      "errorFrames": 0,
+      "marks": {
+        "recapFrame": 1.8,
+        "ready": 2,
+        "recording": 8.3,
+        "firstTranscript": 9.5,
+        "audioDone": 166.1,
+        "stopClicked": 166.2,
+        "noteFinal": 317.3,
+        "reviewPhase": 317.4
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "tag": "edge-all",
+  "case": "SU-6",
+  "dept": "NEPH",
+  "label": "EDGE-minimal: 1 short encounter",
+  "agent": "uat-neph-summary-new-visit",
+  "status": 200,
+  "ms": 10827,
+  "concurrency": 4,
+  "input": {
+    "encounters": 1,
+    "transcriptWords": 117,
+    "preSummaryWords": 0,
+    "messageStats": {
+      "chars": 795,
+      "words": 123,
+      "estTokens": 199
+    },
+    "variableChars": 488
+  },
+  "runId": "cfaee639-8c29-87bb-affd-8e9d32bc6155",
+  "sse": {
+    "status": 200,
+    "events": 28,
+    "ttfbMs": 311,
+    "firstTokenMs": 1411,
+    "terminal": "run.completed",
+    "terminalAtMs": 10097,
+    "deltas": 24
+  },
+  "output": "**Diagnosis**\n- Viral throat infection\n\n**History**\n- The patient presented with a fever since the previous day and sore throat causing difficulty swallowing. He reported a little dry cough but denied breathlessness, vomiting, smoking, or alcohol use. He had taken one paracetamol last night for the symptoms.\n\n**Examination**\n- Temperature was recorded at 38.1 °C. The doctor examined the throat, noting that tonsils were mildly red with no pus present. The chest examination revealed a clear finding.\n\n**Investigations**\n- No specific investigations were performed during this encounter.\n\n**Medicine**\n- Paracetamol 650 mg orally three times a day for three days was prescribed for fever and sore throat. Warm saline gargles, plenty of fluids, and rest were advised.\n\n**Remarks**\n- The patient's presentation was consistent with a viral throat infection. Antibiotics were not deemed necessary at this time. The patient was instructed to return if the fever persists beyond three days.\n\n**Vaccination**\n- Not discussed.\n\n**Plan of Care**\n- Advised warm saline gargles, plenty of fluids, and rest. Instructed the patient to return if the fever persists beyond three days.",
+  "outputStats": {
+    "chars": 1171,
+    "words": 179,
+    "estTokens": 293
+  },
+  "score": {
+    "recall": 1,
+    "factsSupplied": 4,
+    "factsHit": 4,
+    "missed": [],
+    "trapHits": [
+      "Antibiotic prescribed",
+      "Breathlessness or vomiting (denied)"
+    ],
+    "unsupportedNumbers": [
+      "650"
+    ],
+    "unsupportedNumberCount": 1,
+    "headingsExpected": 8,
+    "headingsFound": 8,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

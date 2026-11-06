@@ -1,0 +1,49 @@
+{
+  "tag": "matrix",
+  "case": "PS-6",
+  "dept": "HEME",
+  "label": "0 notes",
+  "agent": "uat-heme-pre-summary",
+  "status": 200,
+  "ms": 32946,
+  "concurrency": 4,
+  "input": {
+    "notes": 0,
+    "notesWords": 0,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 1214
+  },
+  "runId": "9e5c893e-d05f-8604-b15d-a794b7b9acdc",
+  "sse": {
+    "status": 200,
+    "events": 35,
+    "ttfbMs": 116,
+    "firstTokenMs": 3104,
+    "terminal": "run.completed",
+    "terminalAtMs": 32623,
+    "deltas": 31
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\n\nConfirmed & Provisional Diagnoses:\nAnemia (recorded 2026-10-29)\nThrombocytopenia (recorded 2026-10-29)\n\nFamily History:\nNot discussed\n\nInvestigations (Latest Dept Note):\n*   Haemoglobin: 10.6 g/dL [L] (recorded 2026-10-29)\n*   MCV: 82 fL (recorded 2026-10-29)\n*   Total WBC count: 6.8 x10^3/uL (recorded 2026-10-29)\n*   Platelet count: 52 x10^3/uL [L] (recorded 2026-10-29)\n*   Platelet count (citrate tube): 55 x10^3/uL [L] (recorded 2026-10-30)\n*   Reticulocyte count: 1.6 % (recorded 2026-10-30)\n*   Ferritin: 38 ng/mL (recorded 2026-10-30)\n*   Vitamin B12: 245 pg/mL (recorded 2026-10-30)\n*   Folate: 8.0 ng/mL (recorded 2026-10-30)\n*   PT / INR: 12.4 / 1.0 s (recorded 2026-10-30)\n*   aPTT: 31 s (recorded 2026-10-30)\n*   ALT: 24 U/L (recorded 2026-10-30)\n*   Serum creatinine: 0.8 mg/dL (recorded 2026-10-30)\n*   LDH: 190 U/L (recorded 2026-10-30)\n*   TSH: 2.4 mIU/L (recorded 2026-10-30)\n\nDiagnostics & Trends:\n*   Haemoglobin decreased from 15.0 g/dL to 10.6 g/dL between 2026-10-29 and 2026-10-30 (recorded 2026-10-30)\n*   Platelet count decreased from 55 x10^3/uL on 2026-10-30 compared to 52 x10^3/uL on 2026-10-29 (recorded 2026-10-30)\n\nPlan of Care (Latest Dept Note):\n*   Monitor haemoglobin and platelet count.\n*   Follow up in 4 weeks.\n\nMedications Prescribed (Latest Dept Note):\nNo medications prescribed",
+  "outputStats": {
+    "chars": 1383,
+    "words": 192,
+    "estTokens": 346
+  },
+  "score": {
+    "recall": null,
+    "factsSupplied": 0,
+    "factsHit": 0,
+    "missed": [],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

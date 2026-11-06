@@ -1,0 +1,80 @@
+{
+  "tag": "edge-all",
+  "case": "SU-5",
+  "dept": "BREN",
+  "label": "EDGE-long: 5 encounters ≈1.5k words each",
+  "agent": "uat-bren-summary-new-visit",
+  "status": 200,
+  "ms": 133546,
+  "concurrency": 4,
+  "input": {
+    "encounters": 5,
+    "transcriptWords": 7481,
+    "preSummaryWords": 0,
+    "messageStats": {
+      "chars": 45866,
+      "words": 7515,
+      "estTokens": 11467
+    },
+    "variableChars": 2385
+  },
+  "runId": "3e936786-dd1f-8161-971a-1466708f99d9",
+  "sse": {
+    "status": 200,
+    "events": 154,
+    "ttfbMs": 301,
+    "firstTokenMs": 10533,
+    "terminal": "run.completed",
+    "terminalAtMs": 132874,
+    "deltas": 150
+  },
+  "output": "**Consultation Note**\n\n**Department:** Nephrology | **Visit Type:** new-visit\n**Patient Demographics:** Age 66, Sex female, DOB 1960-05-27\n\n**Presenting Complaints:** Patient presented with tiredness for three months, worsening after iron injections. She reported leg swelling in both legs up to the ankle and little above, increasing by two kilos (from 58 kg at visit) since her previous good weight of 56 kg. She also experienced breathlessness, particularly at night, waking up gasping once last week for about ten minutes. New symptoms included dizziness when standing from bed or chair, causing room to spin and vision to go dark, occurring over the last three weeks. Appetite was very poor with nausea and metallic taste for one month. She reported constipation (once every two to three days) and burning sensation at the end of urination for the last four days. The right great toe had been painful, red, and swollen for ten days, resembling gout.\n\n**History of Present Illness:**\nThe patient's tiredness began approximately three months ago following low blood levels in July, which prompted five iron injections with temporary improvement lasting two weeks. Leg swelling has increased by two kilos since the last visit. Breathlessness is present, limiting her ability to climb floors at her sister's house and requiring multiple pillows at night. Dizziness upon standing from bed or chair was noted over the last three weeks. She experienced occasional palpitations described as the heart going fast and irregular for a few minutes, perhaps twice a week. Appetite has been poor with nausea and metallic taste for about one month. Stool color changed to black in July for two months but is now normal brown. Urine quantity decreased, feeling five or six times a day, and three times at night, with burning sensation at the end of urination recently. She reported mild discomfort in the lower belly without back pain. The right great toe has been painful, red, and swollen for ten days.\n\n**Past Medical & Surgical History:**\n*   Heart attack in March 2022 involving a stent in the LAD vessel (Dr. Suresh Kumar's notes).\n*   Atrial fibrillation since June 2024.\n*   Hypothyroidism since 2012.\n*   Hysterectomy in 2008 for fibroid.\n*   Cataract surgery has not been performed yet.\n\n**Past Medical History Summary:**\nThe patient had a history of Type 2 Diabetes Mellitus (since 2004), Hypertension (since 2002), and Coronary Artery Disease post-PCI in March 2022. She also had recurrent urinary tract infections, gout flares, and osteoporosis since last year.\n\n**Medications & Allergies:**\n*   Apixaban: two and a half milligram, one tablet morning and one at night at eight o'clock. (One dose missed once due to dizziness).\n*   Carvedilol: three point one two five milligrams morning and night after food.\n*   Telmisartan: twenty milligram one tablet in the morning.\n*   Furosemide: forty milligram in the morning at seven.\n*   Atorvastatin: forty at night.\n*   Insulin glargine: twelve units at ten p.m. in the abdomen, rotating site.\n*   Linagliptin: five milligram in the morning.\n*   Levothyroxine: seventy-five microgram on an empty stomach thirty minutes before tea.\n*   Allopurinol: hundred milligram after dinner.\n*   Pantoprazole: forty before breakfast once daily (twice-daily course is over).\n*   Sodium bicarbonate: five hundred milligram twice daily, taken after lunch and after dinner.\n*   Vitamin D: sixty thousand units once a month.\n*   Calcium tablet: stopped due to constipation.\n*   Paracetamol: five hundred when toe pains, maximum three tablets a day.\n*   Colchicine: not started recently; previously used for gout (three days in 2024).\n*   Spironolactone: stopped in May for potassium six point zero.\n*   Dapagliflozin: stopped on August eleventh due to Candida infection.\n*   Clopidogrel: stopped the same day as dapagliflozin.\n*   Metformin: stopped in March.\n*   Iron tablets: stopped due to constipation and black stools; switched to injections.\n*   Eno: sometimes used for acidity (two or three times a month).\n\n**Allergies:** Sulfa tablets caused a rash many years ago. No known allergies to penicillin, contrast dye, or iodine.\n\n**Physical Examination:**\n*   **General Exam:** Vitals: BP 118/64 mmHg sitting; standing BP 1 min 104/60, 3 min 96/56 with dizziness. HR 88 bpm, RR 20/min, Temp 37.1 °C, SpO2 94%. Weight 58 kg (BMI 25.1). Patient appeared thin, alert, oriented, speaking full sentences with mild pallor of the conjunctiva. Mild pitting oedema, grade one, up to the lower third of the shin on both sides. No facial puffiness or cyanosis. Skin showed scratch marks over the back and shins; no rash or petechiae noted. No lymph nodes in the neck, armpit, or groin.\n*   **Local Exam:** Right great toe was red, warm, swollen, and very tender, consistent with an acute gout flare. Right knee had crepitus and a small effusion; left knee showed only crepitus. Dorsalis pedis pulses were palpable on both sides. Skin was dry, no fungal infection between the toes.\n*   **Thyroid/Parathyroid:** Not discussed in detail in this encounter summary.\n\n**Investigations:**\n*   **Laboratory (from Encounter 3):** Creatinine 2.6 mg/dL (eGFR approx. 24). Urea 82, Sodium 133 (low), Potassium 5.3 (mildly high), Chloride 100, Bicarbonate 19. Calcium 8.7, Phosphate 4.9. Haemoglobin 10.4, Platelets 2.3 lakhs, MCV 82. Ferritin 96%, Transferrin saturation 19%. HbA1c 7.8. TSH 3.1 (normal on current dose). Urine protein creatinine ratio 1.2 g/g. Today's urine routine showed protein two plus, pus cells 20-25 per high power field, nitrite positive, no red cells, glucose negative, confirming another UTI.\n*   **Imaging:** Kidney ultrasound: Right kidney 8.6 cm, Left kidney 8.9 cm; both echogenic, no hydronephrosis or stones. Renal artery Doppler showed no significant narrowing in September. Echocardiogram (October 18): Ejection fraction 52%, thick heart muscle, stiff relaxation, grade two diastolic dysfunction, mild mitral leak, pulmonary pressure 38, vena cava 1.9 cm, suggesting a congested right side. ECG: Atrial fibrillation, ventricular rate 88 bpm, left ventricular hypertrophy voltage, T waves not tall, no ST depression. Chest X-ray showed enlarged heart size (CTR 56%), prominent upper lobe vessels, and a small right costophrenic angle blunted indicating a small right pleural effusion/water around the lung on the right side.\n\n**Diagnosis:**\n1. Chronic Kidney Disease Stage G4 A3 due to diabetic kidney disease with cardiorenal contribution.\n2. Heart failure with preserved ejection fraction with mild congestion.\n3. Orthostatic hypotension, likely multifactorial, autonomic neuropathy to be considered.\n4. Paroxysmal atrial fibrillation on apixaban.\n5. Mild hyperkalaemia, low bicarbonate, and mild hyponatraemia.\n6. Iron deficiency anaemia secondary to gastric erosions, improving after intravenous iron.\n7. Acute gout of the right first metatarsophalangeal joint.\n8. Recurrent urinary tract infection (current episode).\n9. Type 2 Diabetes Mellitus with nephropathy and retinopathy.\n10. Hypothyroidism.\n11. Osteoporosis.\n12. Coronary artery disease post PCI to LAD in March 2022.\n\n**Plan of Care:**\n*   **Surgical/Procedural:** Planning for a western commode this week.\n*   **Medical:**\n    *   Continue Apixaban two and a half milligrams twice daily.\n    *   Continue Carvedilol three point one two five milligrams twice daily.\n    *   Continue Atorvastatin forty milligrams at night.\n    *   Continue Insulin glargine twelve units at ten p.m.\n    *   Continue Linagliptin five milligram once daily in the morning.\n    *   Continue Levothyroxine seventy-five microgram once daily on an empty stomach.\n    *   Continue Allopurinol hundred milligram after dinner.\n    *   Continue Pantoprazole forty milligrams before breakfast once daily.\n    *   Continue Sodium bicarbonate five hundred milligram twice daily.\n    *   Continue Vitamin D sixty thousand units once a month.\n    *   Furosemide continues at forty milligrams in the morning, with the rule to skip that day's dose if sitting systolic BP is below one hundred or if the patient is dizzy; call clinic if weight rises by two kilos in three days or breathlessness occurs.\n    *   Telmisartan will be held for ten days until November twelfth to monitor potassium and standing pressure before restarting at twenty milligrams, contingent on potassium levels being below five.\n    *   New: Colchicine zero point five milligram once daily for three days only for gout; stop if loose stools occur.\n    *   New: Cefixime two hundred milligrams once daily for five days for the urine infection.\n    *   New: Lactulose ten milliliters at bedtime for two weeks, then as needed for constipation.\n    *   Compression stockings (class one) to be worn in the morning and taken off at night.\n    *   Paracetamol five hundred when toe pains, maximum three tablets a day; no other painkillers or Volini.\n    *   Diet: Protein about zero point eight grams per kilo (around forty-six grams/day), salt two grams. Fluid one and a half litres including tea and rice kanji. Limit high-potassium foods: banana, coconut water, tapioca, jackfruit, potato, tomato. Stop tender coconut water and reduce banana.\n    *   Follow up on iron stores (Ferritin above 100, TSAT above 20) with a further course of intravenous iron sucrose after the infection settles.\n    *   Calcium: Restart calcium tablet at five hundred milligram daily with food only if constipation is managed.\n    *   Insulin management: Check fasting sugar daily; reduce glargine by two units to ten units and call Dr. Menon if below one hundred for two days. If below seventy, take glucose or sugar water and recheck in fifteen minutes.\n    *   Vaccinations: Hepatitis B surface antibody check; discuss RSV vaccine later.\n*   **Referrals:** Dietitian, kidney-care nurse educator (conservative care options), gynaecology (vaginal oestrogen cream for recurrent infections), orthopaedics (osteoporosis plan and knee), physiotherapist (balance training).\n\n**Follow-Up:** Labs on the twelfth of November: KFT with electrolytes, CBC, magnesium, vitamin D, hepatitis B surface antibody. Follow up on urine culture. Chest X-ray in four weeks to check right-sided effusion. Review in six weeks on December fourteenth with labs a week prior or earlier if red-flag symptoms occur.\n\n**Patient Education & Consent:** Risks/benefits of conservative kidney management discussed. Patient expressed fear regarding dialysis, stating she did not want to be a burden. Left arm vein preservation was confirmed as safe.",
+  "outputStats": {
+    "chars": 10538,
+    "words": 1595,
+    "estTokens": 2635
+  },
+  "score": {
+    "recall": 0.5,
+    "factsSupplied": 4,
+    "factsHit": 2,
+    "missed": [
+      "Orthostatic dizziness for 3 weeks with a near-fall in the bathroom, no loss of consciousness",
+      "Allergy: sulfonamide (Septran) rash; no penicillin or contrast reaction"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "66",
+      "27",
+      "24",
+      "82",
+      "133",
+      "5.3",
+      "100",
+      "19",
+      "8.7",
+      "4.9",
+      "10.4",
+      "2.3",
+      "7.8",
+      "3.1",
+      "1.2",
+      "8.6",
+      "8.9",
+      "18",
+      "52",
+      "38",
+      "1.9"
+    ],
+    "unsupportedNumberCount": 21,
+    "headingsExpected": 14,
+    "headingsFound": 10,
+    "headingsMissing": [
+      "Risk Factors & Exposures",
+      "Personal & Reproductive History",
+      "Family History",
+      "Treatment History"
+    ],
+    "nonAscii": false
+  }
+}

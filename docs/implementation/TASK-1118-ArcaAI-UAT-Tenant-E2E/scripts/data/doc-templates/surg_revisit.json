@@ -1,0 +1,84 @@
+{
+  "slug": "uat_surg_revisit",
+  "name": "Surgery – Follow-up note",
+  "description": "Running-note shape for a Surgery follow-up visit: the headings of the ALaaSDocs reference prompt, verbatim and in order. source: ALaaSDocs surgery_followup.md",
+  "shape": {
+    "schemaVersion": "1.0",
+    "title": "Surgery Consultation Note — Follow-up Visit",
+    "globalInstruction": "Write the clinical note in English only, in the third person and past tense, using the section headings exactly as declared. Record only what the doctor or patient stated in the consultation; add no recommendations, interpretations, diagnoses, plans or findings of your own. Never invent identifiers (names, hospital or visit numbers, dates), signatures or signatories; record them only where stated. State medication names and doses precisely. Document a negative history only when it was explicitly stated. Leave a section empty (null) when nothing relevant was stated, and write no placeholder text. Do not carry over information from any other patient. Follow SAIL documentation guidelines: logical organisation, clinical relevance and clarity, omitting irrelevant detail. Use any contextual inputs for continuity only; do not repeat them verbatim.",
+    "sections": [
+      {
+        "key": "patient_identifiers",
+        "title": "Patient Identifiers",
+        "form": "BULLETS",
+        "instruction": "- Name, Hospital/Visit Number, Date of Review, Primary Diagnosis"
+      },
+      {
+        "key": "interval_since_last_visit",
+        "title": "Interval Since Last Visit",
+        "form": "BULLETS",
+        "instruction": "- Time elapsed and interim events (surgeries, therapies)"
+      },
+      {
+        "key": "review_of_previous_plan_and_adherence",
+        "title": "Review of Previous Plan & Adherence",
+        "form": "BULLETS",
+        "instruction": "- Summary of last visit’s plan and patient compliance"
+      },
+      {
+        "key": "presenting_complaints_and_updates",
+        "title": "Presenting Complaints & Updates",
+        "form": "BULLETS",
+        "instruction": "- New or ongoing issues since prior visit"
+      },
+      {
+        "key": "clinical_examination_updates",
+        "title": "Clinical Examination Updates",
+        "form": "BULLETS",
+        "instruction": "- General exam: vitals, systemic findings\n- Local exam: wound/healing or lesion/exam status changes"
+      },
+      {
+        "key": "investigations_compared",
+        "title": "Investigations Compared",
+        "form": "BULLETS",
+        "instruction": "- Compare current vs prior imaging, labs, and HPE results when discussed"
+      },
+      {
+        "key": "treatment_history_and_response",
+        "title": "Treatment History & Response",
+        "form": "BULLETS",
+        "instruction": "- Ongoing therapies, response, side effects, last cycle date (if applicable)"
+      },
+      {
+        "key": "new_findings_and_complications",
+        "title": "New Findings & Complications",
+        "form": "BULLETS",
+        "instruction": "- Newly identified diagnoses, adverse events, metastases, surgical complications"
+      },
+      {
+        "key": "plan_of_care_current",
+        "title": "Plan of Care – Current",
+        "form": "BULLETS",
+        "instruction": "- New management plan from this encounter: surgical/medical plan and investigations ordered"
+      },
+      {
+        "key": "follow_up_and_monitoring_strategy",
+        "title": "Follow-Up & Monitoring Strategy",
+        "form": "BULLETS",
+        "instruction": "- Next review interval, labs/imaging to track, parameters to monitor"
+      },
+      {
+        "key": "patient_education_and_consent",
+        "title": "Patient Education & Consent",
+        "form": "BULLETS",
+        "instruction": "- Additional instructions, questions answered, consent updates"
+      },
+      {
+        "key": "prepared_by_and_signatories",
+        "title": "Prepared By & Signatories",
+        "form": "BULLETS",
+        "instruction": "- Prepared By: [Clinician Name & Role]\n- Signatories: [Co-signers & Dates]"
+      }
+    ]
+  }
+}

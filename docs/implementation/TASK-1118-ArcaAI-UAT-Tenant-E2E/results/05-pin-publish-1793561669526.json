@@ -1,0 +1,156 @@
+[
+  {
+    "slug": "uat-bren-pre-summary",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-bren-summary-new-visit",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-bren-summary-revisit",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-derm-pre-summary",
+    "publish": 200
+  },
+  {
+    "slug": "uat-derm-summary-new-visit",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-derm-summary-revisit",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-diet-pre-summary",
+    "publish": 200
+  },
+  {
+    "slug": "uat-diet-summary-new-visit",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-diet-summary-revisit",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-gen-summary-new-visit",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-gen-summary-revisit",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-heme-pre-summary",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-heme-summary-new-visit",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-heme-summary-revisit",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-neph-pre-summary",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-neph-summary-new-visit",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-neph-summary-revisit",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-neur-pre-summary",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-neur-summary-new-visit",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-neur-summary-revisit",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-orth-pre-summary",
+    "publish": 200
+  },
+  {
+    "slug": "uat-orth-summary-new-visit",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-orth-summary-revisit",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-rheum-pre-summary",
+    "publish": 200
+  },
+  {
+    "slug": "uat-rheum-summary-new-visit",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-rheum-summary-revisit",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-sonc-pre-summary",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-sonc-summary-new-visit",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-sonc-summary-revisit",
+    "patch": 200,
+    "publish": 200
+  },
+  {
+    "slug": "uat-surg-pre-summary",
+    "publish": 200
+  },
+  {
+    "slug": "uat-surg-summary-new-visit",
+    "publish": 200
+  },
+  {
+    "slug": "uat-surg-summary-revisit",
+    "patch": 200,
+    "publish": 200
+  }
+]

@@ -1,0 +1,282 @@
+[
+{
+"id": "1.1",
+"part": "1 Pipeline",
+"requirement": "Fix the failed pipeline and promote it",
+"status": "Done",
+"result": "Pipeline 1559 green through promote-dev",
+"gap": ""
+},
+{
+"id": "1.2",
+"part": "1 Pipeline",
+"requirement": "Latest build deployed and healthy",
+"status": "Done",
+"result": "Argo synced 638b753; readiness returns 200",
+"gap": "Redis and Argo needed repairs first (approved). Local SDK version commit is not deployed"
+},
+{
+"id": "2.1",
+"part": "2 Admin console",
+"requirement": "UAT tenant and tenant admin",
+"status": "Done",
+"result": "Created in the console, with screenshots",
+"gap": ""
+},
+{
+"id": "2.2",
+"part": "2 Admin console",
+"requirement": "Service account for ALaaSv3",
+"status": "Partial",
+"result": "Created; scope probe passed 8 of 8 (4 granted, 4 refused)",
+"gap": "The super admin had to create it: tenant admins cannot (F-04)"
+},
+{
+"id": "2.3",
+"part": "2 Admin console",
+"requirement": "Departments",
+"status": "Done",
+"result": "11 of 11 ALaaSDocs departments",
+"gap": ""
+},
+{
+"id": "2.4",
+"part": "2 Admin console",
+"requirement": "Context schema",
+"status": "Done",
+"result": "alaasv3_consultation v1 published, 12 kinds",
+"gap": ""
+},
+{
+"id": "2.5a",
+"part": "2 Admin console",
+"requirement": "Pre-summary agents per department",
+"status": "Done",
+"result": "11 of 11 created and published",
+"gap": ""
+},
+{
+"id": "2.5b",
+"part": "2 Admin console",
+"requirement": "Pre-summary tests with 0, 1, 3, 8 and 12 notes",
+"status": "Done",
+"result": "55 runs across 11 departments, all completed",
+"gap": ""
+},
+{
+"id": "2.5c",
+"part": "2 Admin console",
+"requirement": "Pre-summary with 30 notes",
+"status": "Done",
+"result": "11 of 11 departments",
+"gap": "Accuracy on long notes is poor: recall 22% in the 3 reviewed"
+},
+{
+"id": "2.5d",
+"part": "2 Admin console",
+"requirement": "Pre-summary parallel at 4x and 8x with 8 notes",
+"status": "Done",
+"result": "1x and 8x on 3 notes; 4x and 8x on 8 notes in 11 departments",
+"gap": "0 failures"
+},
+{
+"id": "2.5e",
+"part": "2 Admin console",
+"requirement": "Agent Studio test in at least 3 departments",
+"status": "Done",
+"result": "NEPH, BREN and GEN completed on the server",
+"gap": "The panel never shows the result (F-15); it also hides the reason when input is refused (F-18)"
+},
+{
+"id": "2.5f",
+"part": "2 Admin console",
+"requirement": "Blocking API call channel",
+"status": "Done",
+"result": "4 short calls worked, 11\u201321 s",
+"gap": "Long calls still hit Cloudflare 502 (F-16); use runs + SSE"
+},
+{
+"id": "2.6a",
+"part": "2 Admin console",
+"requirement": "Summary agents per department and visit type",
+"status": "Done",
+"result": "22 of 22, with 22 frozen templates",
+"gap": ""
+},
+{
+"id": "2.6b",
+"part": "2 Admin console",
+"requirement": "Summary tests, 1 to 3 encounters and revisit",
+"status": "Done",
+"result": "44 runs across 11 departments, all completed",
+"gap": ""
+},
+{
+"id": "2.6c",
+"part": "2 Admin console",
+"requirement": "Summary edge cases: long, minimal, adversarial",
+"status": "Done",
+"result": "Long, minimal and adversarial in 11 departments",
+"gap": "4 long runs failed at 4x and passed one at a time (F-36)"
+},
+{
+"id": "2.6d",
+"part": "2 Admin console",
+"requirement": "Summary parallel at 4x and 8x",
+"status": "Done",
+"result": "4x and 8x on 2 encounters in 11 departments",
+"gap": "0 failures"
+},
+{
+"id": "2.7",
+"part": "2 Admin console",
+"requirement": "Medical NER agent: types and offsets on samples",
+"status": "Done",
+"result": "Invoked directly in 11 departments; every offset exact",
+"gap": "Denied symptoms are marked present, and lab labels are 43% correct (F-38)"
+},
+{
+"id": "2.8a",
+"part": "2 Admin console",
+"requirement": "Consultation workflow per department",
+"status": "Done",
+"result": "11 of 11 created, assigned and published",
+"gap": ""
+},
+{
+"id": "2.8b",
+"part": "2 Admin console",
+"requirement": "Run workflows: scribe, abstractor, NER in parallel",
+"status": "Done",
+"result": "14 runs in all 11 departments COMPLETED on v2, 0 failed nodes",
+"gap": "Consultations stay in review after approval (F-37). An unreviewed gate times out after an hour (F-35)"
+},
+{
+"id": "2.8c",
+"part": "2 Admin console",
+"requirement": "Consultation path per department, text input",
+"status": "Done",
+"result": "11 of 11 departments",
+"gap": "GEN came from the setup runs, not a batch"
+},
+{
+"id": "2.8d",
+"part": "2 Admin console",
+"requirement": "Workflow on the API trigger, transcript as text",
+"status": "Partial",
+"result": "2 runs in NEPH, both FAILED",
+"gap": "Fails by design without audio (F-20). Needs your decision"
+},
+{
+"id": "2.9a",
+"part": "2 Admin console",
+"requirement": "Length, words, characters and time",
+"status": "Done",
+"result": "Recorded on every agent and consultation run",
+"gap": ""
+},
+{
+"id": "2.9b",
+"part": "2 Admin console",
+"requirement": "Accuracy and hallucination",
+"status": "Partial",
+"result": "109 outputs reviewed by hand, covering every test type",
+"gap": "Other runs of the same types have keyword checks only, which are unreliable"
+},
+{
+"id": "3.1",
+"part": "3 ALaaS",
+"requirement": "Publish Vox and Vox-node",
+"status": "Done",
+"result": "7 packages at 5.2.0",
+"gap": ""
+},
+{
+"id": "3.2",
+"part": "3 ALaaS",
+"requirement": "Update ALaaS to the new SDK",
+"status": "Done",
+"result": "Merged on the design branch",
+"gap": "Not pushed"
+},
+{
+"id": "3.3",
+"part": "3 ALaaS",
+"requirement": "Local ALaaS connected through the service account",
+"status": "Done",
+"result": "Consultations, notes, guardrail notices and coverage gaps all work",
+"gap": "F-32 fixed and verified live"
+},
+{
+"id": "3.4",
+"part": "3 ALaaS",
+"requirement": "Codegen: agents, workflows, context types",
+"status": "Done",
+"result": "No drift in tenant and catalogue modes",
+"gap": ""
+},
+{
+"id": "3.5a",
+"part": "3 ALaaS",
+"requirement": "Generate pre-summary button",
+"status": "Done",
+"result": "Button only, no automatic generation on launch or at recording start, verified in all 11 departments",
+"gap": "By owner decision the result is for the clinician to read and does not reach the note (F-47)"
+},
+{
+"id": "3.5b",
+"part": "3 ALaaS",
+"requirement": "Stop recording generates the summary",
+"status": "Done",
+"result": "17 of 17 live encounters on the final build",
+"gap": "The stop button has a 5-second undo first. A connection loss can leave the screen waiting (F-45)"
+},
+{
+"id": "3.5c",
+"part": "3 ALaaS",
+"requirement": "Case-note and Recap labels",
+"status": "Done",
+"result": "Seen in the browser: Case-note on 17 of 17, Recap on all 3 return visits",
+"gap": ""
+},
+{
+"id": "3.6a",
+"part": "3 ALaaS",
+"requirement": "3 departments: transcript, 1 encounter, 2 encounters",
+"status": "Done",
+"result": "All 11 departments; GEN, HEME and ORTH also with 2 encounters",
+"gap": "Voiced synthetic audio"
+},
+{
+"id": "3.6b",
+"part": "3 ALaaS",
+"requirement": "The same flows in the ALaaS web UI",
+"status": "Done",
+"result": "Real browser, broker, HOPE, ASR and model",
+"gap": "Hospital EMR and microphone helper are stubbed (F-42)"
+},
+{
+"id": "3.6c",
+"part": "3 ALaaS",
+"requirement": "Re-run on the final merged build",
+"status": "Done",
+"result": "All 17 encounters rerun on the final build and v2 workflows",
+"gap": ""
+},
+{
+"id": "3.7",
+"part": "3 ALaaS",
+"requirement": "Same metadata for live runs",
+"status": "Done",
+"result": "All metrics recorded; 17 final notes reviewed by hand, and compared with the earlier 17",
+"gap": ""
+},
+{
+"id": "3.8",
+"part": "3 ALaaS",
+"requirement": "Real microphone helper, hospital EMR and Sign to EMR",
+"status": "Not run",
+"result": "Not available on this machine",
+"gap": "Needs a workstation with the helper and EMR access"
+}
+]

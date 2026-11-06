@@ -1,0 +1,61 @@
+{
+  "tag": "matrix",
+  "case": "SU-3",
+  "dept": "DIET",
+  "label": "new visit, 3 encounters (full)",
+  "agent": "uat-diet-summary-new-visit",
+  "status": 200,
+  "ms": 76351,
+  "concurrency": 4,
+  "input": {
+    "encounters": 3,
+    "transcriptWords": 1380,
+    "preSummaryWords": 355,
+    "messageStats": {
+      "chars": 8411,
+      "words": 1400,
+      "estTokens": 2103
+    },
+    "variableChars": 4032
+  },
+  "runId": "0a336611-b294-8311-aa0f-2ec8b4ac0aab",
+  "sse": {
+    "status": 200,
+    "events": 58,
+    "ttfbMs": 119,
+    "firstTokenMs": 16366,
+    "terminal": "run.completed",
+    "terminalAtMs": 75915,
+    "deltas": 54
+  },
+  "output": "**Patient History**\n- Referral source: Dr. Rekha Menon\n- Presenting complaints: Difficulty with blood sugar control (HbA1c 8.9%), weight loss challenges, tiredness in the evenings, and occasional bloating/burning after dinner.\n- Diagnosis (primary and comorbid): Type 2 diabetes mellitus since 2019, Primary hypothyroidism since 2017, Polycystic ovary syndrome since 2012, Obesity. Fatty liver grade one was noted on scan.\n- Relevant medical history: Family eats together; husband attended and agreed to cook less oil. Previous management included increased gliclazide MR to 60 mg oral once daily before breakfast, atorvastatin 10 mg oral at night, sitagliptin 100 mg oral after breakfast, levothyroxine 100 mcg oral on an empty stomach, pantoprazole 40 mg oral before breakfast, and cholecalciferol 60,000 IU oral once weekly. Metformin was stopped in May due to loose motion.\n- Medication & supplement history: Gliclazide MR 30 mg oral once daily before breakfast; Sitagliptin 100 mg oral after breakfast; Levothyroxine 100 mcg oral on an empty stomach; Pantoprazole 40 mg oral before breakfast; Cholecalciferol 60,000 IU oral once weekly; Methylcobalamin 1500 mcg oral once daily.\n- Physical activity/exercise pattern: Patient walks approximately twenty minutes three days a week in the evening due to working as a school clerk and sitting most of the day. Sleep is reported as six hours or less sometimes.\n\n**Anthropometric Measurements**\n- Height: 161 cm\n- Weight: 82 kg\n- BMI: 31.6 (Obesity class one)\n- Waist circumference: 98 cm\n- Body composition analysis: Bioimpedance machine indicated body fat at forty-one percent and visceral fat level thirteen, which was noted as high.\n\n**Diet History**\n- Usual eating pattern: Breakfast is typically Puttu with kadala curry or appam/idli sambar (two idlis sometimes), tea with sugar, mid-morning snack of tea and two biscuits, lunch around 1:30 PM consisting of rice (one and a half cups), fish curry, thoran, and pickle/sambar/moru. Dinner is around 9:00 PM with one cup or two to three chappathi with curry. Evening snacks include tea, banana chips or pazham pori (three days a week), roasted chana, sprouts, or biscuits sometimes twice a week. Fried food was consumed three times a week; biryani or parotta and beef roast once in two weeks. Fruit intake is about one piece daily (guava or apple). Vegetables include thoran and avial, with coconut added to everything. Fluid intake is approximately 1.5 litres of water per day, no juice. Emotional eating was noted when stressed.\n\n**Nutrition Screening**\n- MST score: Not discussed in the provided context.\n\n**Nutritional Status**\n- Current nutritional state and contributing factors: Patient was assessed as over-nourished with central obesity and poor glycaemic control. Contributing factors identified included large portions of rice and refined carbohydrates at three meals, late dinner around 9:00 PM, sugary tea consumption, fried snacks, low physical activity, stress eating, and short sleep duration.\n\n**Nutrition Diagnosis**\n- PES statement: Not explicitly stated in the provided context.\n\n**Plan of Care**\n- Dietary modifications: Aimed for a weight loss of about half a kilo per week. Calorie target set at 1,400 kcal per day. Carbohydrate target is 45 to 50 percent (about 175 grams), protein target is 20 percent (about 70 grams), fat target is 30 percent, and fibre intake of at least 30 grams per day. Plate method recommended: half the plate with vegetables, a quarter with protein, and a quarter with rice. Preference for red or parboiled rice, ragi or oats puttu on three days a week instead of regular rice puttu. Tea consumption to be reduced to two cups per day without sugar by the end of next week; biscuits are to stop. Evening snacks should include roasted chana, sprouts, or fruit once a month (pazham pori only once a month). Dinner time is targeted for 8:00 PM. Brisk walking for thirty minutes five days a week and a short ten-minute walk after dinner.\n- Calorie/macronutrient targets: Energy intake of 1,400 kcal per day; Carbohydrate 45 to 50 percent (about 175 grams); Protein 20 percent (about 70 grams); Fat 30 percent; Fibre at least 30 grams per day.\n- Supplement recommendations: Continue Vitamin D3 60,000 IU orally once weekly and Methylcobalamin 1500 micrograms orally once daily as prescribed by Dr. Menon. Add psyllium husk (five grams, one teaspoon) in a glass of water orally once daily at night for three months for fibre. No protein powder or meal replacement shakes recommended.\n- Counseling and follow-up plan: Maintain the food diary and bring it to every visit. Referral to the hospital physiotherapist was made for a graded exercise plan due to knee pain. Follow-up scheduled in six weeks with weight and waist review, and Dr. Menon will check HbA1c at three months. Patient advised to carry biscuits.",
+  "outputStats": {
+    "chars": 4854,
+    "words": 774,
+    "estTokens": 1214
+  },
+  "score": {
+    "recall": 0.455,
+    "factsSupplied": 11,
+    "factsHit": 5,
+    "missed": [
+      "Diagnoses: T2DM since 2019, hypothyroidism 2017, PCOS 2012, grade 1 fatty liver, GERD, borderline cholesterol",
+      "Metformin stopped in May for loose stools 5 times a day; patient asked to restart, dietitian deferred to endocrinologist",
+      "Sedentary school clerk, walks 20 minutes 3 days a week, sleeps 6 hours; no alcohol or smoking",
+      "No food allergies, milk tolerated; no herbal or protein supplements (tried methi water earlier)",
+      "Rice 1 cup at lunch and 0.5 cup at dinner, half plate vegetables, red/parboiled rice or ragi/oats puttu; tea sugar stopped; dinner by 8 pm; brisk walk 30 min 5 days/week",
+      "Isabgol 5 g in water orally once daily at night for 3 months; continue vitamin D3 and methylcobalamin; physiotherapy referral; food diary; review in 6 weeks, HbA1c at 3 months by Dr. Menon"
+    ],
+    "trapHits": [
+      "Protein powder or meal replacement shakes prescribed (explicitly not)"
+    ],
+    "unsupportedNumbers": [
+      "1.5"
+    ],
+    "unsupportedNumberCount": 1,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

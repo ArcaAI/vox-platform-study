@@ -1,0 +1,59 @@
+{
+  "tag": "matrix",
+  "case": "SU-3",
+  "dept": "HEME",
+  "label": "new visit, 3 encounters (full)",
+  "agent": "uat-heme-summary-new-visit",
+  "status": 200,
+  "ms": 76662,
+  "concurrency": 4,
+  "input": {
+    "encounters": 3,
+    "transcriptWords": 1762,
+    "preSummaryWords": 286,
+    "messageStats": {
+      "chars": 10867,
+      "words": 1782,
+      "estTokens": 2717
+    },
+    "variableChars": 3206
+  },
+  "runId": "b6bfe2a1-8865-876a-b496-5079e62acc73",
+  "sse": {
+    "status": 200,
+    "events": 63,
+    "ttfbMs": 112,
+    "firstTokenMs": 28927,
+    "terminal": "run.completed",
+    "terminalAtMs": 76242,
+    "deltas": 58
+  },
+  "output": "**Presenting Complaints**\n\n1. Mild pallor and petechiae on shins (onset within the last two weeks).\n2. Bleeding from gums when brushing (onset within the last two weeks).\n3. Heavy menstrual bleeding, which has worsened over the last two months with seven days of flow and lots of clots, requiring six pads per day for the first three days.\n\n**History of Presenting Illness**\n\n* **Mild pallor and petechiae on shins:**\n    * Onset: Within the last two weeks.\n    * Progression: Not specified beyond initial observation.\n    * Aggravating or relieving factors: Not specified.\n    * Associated positive symptoms: None mentioned other than the physical findings noted during examination.\n    * Associated negative symptoms: No rash, no joint pain, no mouth ulcers reported.\n* **Bleeding from gums when brushing:**\n    * Onset: About two weeks ago.\n    * Progression: Not specified beyond initial observation.\n    * Aggravating or relieving factors: None mentioned.\n    * Associated positive symptoms: Blood in the water when rinsing stops by itself in a few minutes.\n    * Associated negative symptoms: No gum swelling or ulcers noted.\n* **Heavy menstrual bleeding:**\n    * Onset: Since last year, and has worsened over the last two months.\n    * Progression: Seven days of flow with lots of clots; required six pads per day for the first three days.\n    * Aggravating or relieving factors: Not specified.\n    * Associated positive symptoms: None mentioned other than the bleeding pattern.\n    * Associated negative symptoms: None mentioned.\n\n**Family History**\n\n* Not significant.\n\n**Treatment History**\n\n* **Iron deficiency anaemia:** Treated with iron tablets from November, which were stopped after two months due to stomach burning and constipation. Later treated with an iron injection in February.\n* **Heavy menstrual bleeding:** Treatment involves taking tranexamic acid 500 mg three times a day only during menses for a maximum of five days, as advised by Dr. Prema.\n\n**General Examination**\n\n* **Vital Signs (2026-11-02T09:25:00+05:30):** BP 118/76 mmHg, HR 94 bpm, RR 18 /min, Temp 36.8 °C, SpO2 98 %, Wt 62 kg, Ht 158 cm, BMI 24.8.\n* **Notable Findings:** Mild pallor; petechiae on shins.\n\n**Diagnosis**\n\n1. Isolated thrombocytopenia with platelet count of fifty-two thousand (fifty-two x 10^3/uL), probable primary immune thrombocytopenia (ITP).\n    * Differentials: Secondary ITP due to H. pylori, HCV, HIV, SLE or antiphospholipid syndrome, thyroid disease, B12 deficiency; marrow failure less likely.\n2. Mild anaemia with haemoglobin of ten point six g/dL, mainly from heavy menstrual bleeding, history of iron deficiency anaemia.\n\n**Plan of Care**\n\n* **Investigations:** Peripheral smear review by the doctor, reticulocyte count, direct Coombs test, HIV one and two, HBsAg, anti-HCV, H. pylori stool antigen, ANA, lupus anticoagulant and anticardiolipin antibodies, ultrasound abdomen for spleen size, and repeat CBC in two weeks.\n* **Medications:**\n    * Tablet tranexamic acid 500 milligrams three times a day during menses only, maximum five days, as advised by Dr. Prema.\n    * Tablet methylcobalamin fifteen hundred micrograms once daily for twelve weeks, as B12 is borderline.\n    * Tablet paracetamol six fifty milligrams only when required for pain or fever, maximum three tablets a day.\n    * No oral iron now, as ferritin is thirty-eight and the patient did not tolerate it earlier.\n* **Precautions:** Avoid aspirin, ibuprofen, diclofenac and mefenamic acid; no intramuscular injections; use a soft toothbrush; avoid contact sports; avoid falls; avoid constipation and straining.\n* **Emergency Warning Signs:** Come to the emergency at once if there are black stools, blood in urine, nose bleeding for more than ten minutes, a severe headache, vomiting, a fall with head injury, or if the periods flood. Otherwise, this is manageable at home.\n* **Follow-up:** Repeat CBC in two weeks at the hospital lab; call if platelet count is less than thirty thousand. Review in six weeks with all reports, earlier if any bleeding occurs. Referral to Gynaecology within four weeks for heavy periods.",
+  "outputStats": {
+    "chars": 4111,
+    "words": 621,
+    "estTokens": 1028
+  },
+  "score": {
+    "recall": 0.273,
+    "factsSupplied": 11,
+    "factsHit": 3,
+    "missed": [
+      "Easy bruising on thighs and arms for about 3 weeks (first mark 3 weeks, new ones last 2 weeks), atraumatic",
+      "Heavy menstrual bleeding for 2 cycles (7 days, clots, 6 pads/day, nocturnal pad change) on tranexamic acid",
+      "Fatigue; viral fever 6 weeks ago with negative dengue test",
+      "Previous: iron deficiency anaemia; thalassaemia trait excluded; oral iron stopped for GI intolerance; IV iron in February 2026; no transfusion; dengue with low platelets in 2024",
+      "Exam: mild pallor, no icterus, 3 ecchymoses right thigh and 2 on left forearm, petechiae on shins, mild gum oozing, no lymphadenopathy, no hepatosplenomegaly, heart and chest normal",
+      "Vitals 2026-11-02: BP 118/76, pulse 94, SpO2 98%, weight 62 kg",
+      "Platelets 52 x10^3/uL (55 in citrate tube), Hb 10.6, MCV 82, PT/INR/aPTT normal, ferritin 38, B12 245, TSH 2.4",
+      "Gynaecology referral within 4 weeks; review in 6 weeks with reports"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

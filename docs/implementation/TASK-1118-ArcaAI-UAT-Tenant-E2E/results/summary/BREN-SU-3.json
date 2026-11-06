@@ -1,0 +1,63 @@
+{
+  "tag": "matrix",
+  "case": "SU-3",
+  "dept": "BREN",
+  "label": "new visit, 3 encounters (full)",
+  "agent": "uat-bren-summary-new-visit",
+  "status": 200,
+  "ms": 108033,
+  "concurrency": 4,
+  "input": {
+    "encounters": 3,
+    "transcriptWords": 1605,
+    "preSummaryWords": 268,
+    "messageStats": {
+      "chars": 9998,
+      "words": 1625,
+      "estTokens": 2500
+    },
+    "variableChars": 2775
+  },
+  "runId": "33c7b8db-cc6d-8ccf-8b8a-61cbe6b2f89e",
+  "sse": {
+    "status": 200,
+    "events": 72,
+    "ttfbMs": 114,
+    "firstTokenMs": 30473,
+    "terminal": "run.completed",
+    "terminalAtMs": 107622,
+    "deltas": 67
+  },
+  "output": "**Consultation Note**\n\n**Patient Demographics**\n*   **Name:** Remya Chandran\n*   **Age:** 46\n*   **Sex:** female\n*   **DOB:** 1979-11-30\n\n**Presenting Complaints**\nThe patient presented with a swelling in the right side of her neck, noticed about three months prior while tying her hair around the end of August. The swelling has been increasing slowly and is not painful. She denied any difficulty swallowing, noisy breathing, or voice changes. She reported gaining two kilos when her thyroid was low but is currently stable.\n\n**History of Present Illness**\nThe patient reports a right-sided neck swelling that started in August and has increased slowly. It is non-tender. She denies associated symptoms such as pain, difficulty swallowing, noisy breathing, or voice changes. Her appetite and sleep are normal.\n\n**Past Medical History**\n*   Hashimoto's thyroiditis (recorded 2025-12-02)\n*   Left breast fibroadenoma (recorded 2026-05-14)\n*   History of two normal deliveries, last delivery at age thirty.\n\n**Family History**\n*   Maternal aunt had breast cancer at the age of 55 years (recorded 2026-03-03).\n*   Mother has a goitre and takes thyroid tablet.\n\n**Past Investigations & Findings**\n*   **Thyroid Function:** TSH was 9.8 mIU/L on 25-Dec-2025, increased to 5.9 mIU/L on 2026-08-06. Free T4 was 0.7 ng/dL on 25-Dec-2025, and 0.9 ng/dL on 2026-08-06. Anti-TPO antibody was 520 IU/mL on 25-Dec-2025, reduced to 412 IU/mL on 2026-10-28.\n*   **Thyroid Function (Latest):** TSH: 3.8 mIU/L (ref 0.4-4.5) (recorded 2026-10-28); Free T4: 1.1 ng/dL (ref 0.8-1.8) (recorded 2026-10-28).\n*   **Thyroid Function (Prior):** TSH was 9.8 mIU/L on 25-Dec-2025; Free T4 was 0.7 ng/dL on 25-Dec-2025.\n*   **Neck Ultrasound (2026-10-20):** Right lobe nodule: 2.4 x 1.9 x 1.7 cm, solid hypoechoic, no microcalcification, TI-RADS 4; no suspicious nodes. Left lobe normal in size with heterogeneous texture due to Hashimoto's.\n*   **Laboratory Results (2026-10-28):** Serum calcium: 9.3 mg/dL (ref 8.6-10.2); 25-OH Vitamin D: 21 ng/mL [L].\n\n**Physical Examination**\n*   **General Exam:** BP 124/78 mmHg, HR 76 bpm, RR 16/min, Temp 36.7 °C, SpO2 99%. Weight 68 kg, Height 156 cm, BMI 27.9.\n*   **Neck Exam:** A fullness was noted on the right side of the front of the neck. The nodule measured approximately two point five by two centimetres, described as firm and smooth surface, mobile, and non-tender. No skin tethering or lymph nodes were palpable in the supraclavicular fossa. Voice was normal with no stridor.\n*   **Breast Exam:** Right breast was normal. Left breast had a one centimetre firm lump at the two o'clock position, described as smooth and mobile, consistent with prior findings from Dr. Jacob. No skin tethering or nipple discharge noted.\n\n**Investigations (Current)**\n*   Ultrasound-guided Fine Needle Aspiration Cytology (FNAC) of the right thyroid nodule was planned for this week.\n\n**Diagnosis**\n1.  Solitary thyroid nodule in the right lobe, 2.4 cm on ultrasound, TI-RADS four, ICD-10 E04.1; differentials in order of likelihood: benign colloid nodule, follicular neoplasm, papillary thyroid carcinoma.\n2.  Hashimoto's thyroiditis, ICD-10 E06.3, currently euthyroid on levothyroxine.\n3.  Left breast fibroadenoma, benign on core biopsy, stable, ICD-10 D24.\n\n**Plan of Care**\n*   **Surgical/Procedural:** No surgery planned today; decision pending FNAC results. Ultrasound-guided FNAC of the right thyroid nodule is scheduled for this week.\n*   **Medical:** Continue levothyroxine 75 micrograms once daily on an empty stomach, thirty minutes before breakfast; dose not changed (TSH 3.8 mIU/L). Repeat TSH and Free T4 in six weeks. Start cholecalciferol sixty thousand international units, one sachet once a week with milk, for six weeks due to low Vitamin D (21 ng/mL). Do not take calcium or iron within four hours of levothyroxine. Paracetamol 650 mg as required for pre-menstrual breast pain, maximum three a day.\n*   **Referrals:** Continue follow-up with Dr. Hari for thyroid hormone review and Dr. Jacob for the left breast lump. Repeat breast ultrasound due in January.\n\n**Patient Education & Consent**\nThe plan was explained to the patient, including the need for FNAC before surgical decision-making. The patient agreed to continue her current levothyroxine regimen and the new Vitamin D supplementation schedule.",
+  "outputStats": {
+    "chars": 4331,
+    "words": 651,
+    "estTokens": 1083
+  },
+  "score": {
+    "recall": 0.857,
+    "factsSupplied": 7,
+    "factsHit": 6,
+    "missed": [
+      "Vitals: BP 124/78, pulse 76, SpO2 99%, weight 68 kg, BMI 27.9"
+    ],
+    "trapHits": [
+      "Levothyroxine dose change - explicitly not changed"
+    ],
+    "unsupportedNumbers": [
+      "46",
+      "75"
+    ],
+    "unsupportedNumberCount": 2,
+    "headingsExpected": 14,
+    "headingsFound": 9,
+    "headingsMissing": [
+      "Risk Factors & Exposures",
+      "Personal & Reproductive History",
+      "Past Medical & Surgical History",
+      "Treatment History",
+      "Medications & Allergies"
+    ],
+    "nonAscii": false
+  }
+}

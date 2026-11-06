@@ -1,0 +1,59 @@
+{
+  "runTag": "alaas-HEME-1793768088371",
+  "dept": "HEME",
+  "wsUrl": "ws://localhost:4000/ws/consultation",
+  "regNo": "UAT68088372",
+  "scenarios": {
+    "S1": {
+      "reason": "note.final",
+      "marks": {
+        "openSent": 20,
+        "launchState": "new_visit",
+        "stateReceived": 2638,
+        "startSent": 2639,
+        "firstTranscript": 16332,
+        "stopSent": 258539,
+        "transcriptFinal": 259476,
+        "noteFinal": 391290
+      },
+      "audioSeconds": 255.9,
+      "transcript": {
+        "chars": 6223,
+        "words": 1139,
+        "estTokens": 1556,
+        "fidelity": 0.795
+      },
+      "caseNote": {
+        "chars": 3955,
+        "words": 641,
+        "estTokens": 989,
+        "n": 14,
+        "hit": 6,
+        "recall": 0.43
+      },
+      "frameTypes": [
+        "status",
+        "consultation.state",
+        "transcript.segment",
+        "summary.snapshot",
+        "entities",
+        "section.patch",
+        "keepalive",
+        "transcript.notice",
+        "error",
+        "transcript.final",
+        "guardrail.notice",
+        "note.requested",
+        "note.progress",
+        "notification",
+        "note.final",
+        "note.coverage"
+      ],
+      "presummary": {
+        "chars": 0,
+        "words": 0,
+        "estTokens": 0
+      }
+    }
+  }
+}

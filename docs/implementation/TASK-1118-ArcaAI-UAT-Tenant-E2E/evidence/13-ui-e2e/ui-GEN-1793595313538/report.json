@@ -1,0 +1,32 @@
+{
+  "runTag": "ui-GEN-1793595313538",
+  "dept": "GEN",
+  "ui": "http://127.0.0.1:5180",
+  "stubs": [
+    "EMR",
+    "audio helper (mmr_agent)"
+  ],
+  "maxSeconds": 30,
+  "encounters": [
+    {
+      "label": "S1-E1",
+      "regNo": "UI95313625",
+      "eventId": "ui-GEN-1793595313538-S1-E1",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": true,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": false,
+        "preSummaryButtonWhileRunning": "Generate pre-summary"
+      },
+      "failure": "locator.waitFor: Timeout 90000ms exceeded.\nCall log:\n  - waiting for locator('.alaas-shell[data-phase=\"recording\"]') to be visible\n",
+      "marks": {
+        "ready": 0.4,
+        "preSummaryClicked": 2.9
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    }
+  ]
+}

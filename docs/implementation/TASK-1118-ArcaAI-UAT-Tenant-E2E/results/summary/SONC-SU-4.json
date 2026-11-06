@@ -1,0 +1,64 @@
+{
+  "tag": "matrix",
+  "case": "SU-4",
+  "dept": "SONC",
+  "label": "revisit, 2 encounters",
+  "agent": "uat-sonc-summary-revisit",
+  "status": 200,
+  "ms": 34029,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 419,
+    "preSummaryWords": 380,
+    "messageStats": {
+      "chars": 2778,
+      "words": 432,
+      "estTokens": 695
+    },
+    "variableChars": 4423
+  },
+  "runId": "e761b2d5-8cd8-8c19-b75b-b81d040ef0d8",
+  "sse": {
+    "status": 200,
+    "events": 43,
+    "ttfbMs": 116,
+    "firstTokenMs": 8900,
+    "terminal": "run.completed",
+    "terminalAtMs": 33614,
+    "deltas": 39
+  },
+  "output": "**Patient Demographics**\nAge 52, Female, DOB 1974-01-22\n\n**Procedure**\nRight breast wide local excision with level one and two axillary dissection performed on November 24, 2026. Drain was removed on December 5, 2026.\n\n**Surgery Date**\nNovember 24, 2026\n\n**Complaints**\nPatient reported minimal pain; able to lift right hand fully. Mild numbness over the inner arm was noted as expected post-surgery. No fever or wound discharge reported.\n\n**Examination**\nWound examination revealed a clean and healed site with no redness or collection. Swelling under the arm resolved. Shoulder movement was full.\n\n**General Condition**\nGood. Weight was 65 kg at the time of the visit.\n\n**Wound/Drain**\nThe wound was clean and healed; no redness or collection noted. A small seroma was aspirated on December 6, 2026.\n\n**Medications**\nTelmisartan 40 mg oral once daily before breakfast. Levothyroxine 50 mcg oral once daily before breakfast. Pantoprazole 40 mg oral once daily before breakfast. Cefuroxime 500 mg twice daily for five days was completed. Paracetamol as needed.\n\n**Histopathology Report**\nInvasive ductal carcinoma, two point six centimetres, grade two, margins free, closest margin four millimetres, lymphovascular invasion present, two of fourteen lymph nodes positive. ER 90 percent, PR 60 percent, HER2 negative.\n\n**Plan**\nAdjuvant chemotherapy recommended: four cycles of docetaxel and cyclophosphamide three weekly by the medical oncologist. Follow-up with Dr. Sunil on December 17, 2026, before the second cycle, including CBC and liver function tests. Patient advised to continue arm exercises and keep the wound dry.\n\n**MDT**\nTumour board met on December 10, 2026, recommending adjuvant chemotherapy followed by radiotherapy to the breast and regional nodes, and then letrozole for five years postmenopausal status.\n\n**Adjuvant Treatment Plan**\nFour cycles of docetaxel and cyclophosphamide three weekly by medical oncologist, followed by radiotherapy to the breast and regional nodes, and then letrozole 2.5 mg orally once daily for five years due to postmenopausal status.",
+  "outputStats": {
+    "chars": 2082,
+    "words": 305,
+    "estTokens": 521
+  },
+  "score": {
+    "recall": 0,
+    "factsSupplied": 3,
+    "factsHit": 0,
+    "missed": [
+      "Right breast wide local excision with level I-II axillary dissection on 2026-11-24",
+      "CT and bone scan normal, no distant spread; echocardiography EF 60%",
+      "Avoid BP checks and injections in right arm; continue arm exercises"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "52",
+      "01",
+      "22",
+      "65",
+      "500",
+      "17",
+      "2.5"
+    ],
+    "unsupportedNumberCount": 7,
+    "headingsExpected": 13,
+    "headingsFound": 12,
+    "headingsMissing": [
+      "Follow-Up Plan"
+    ],
+    "nonAscii": false
+  }
+}

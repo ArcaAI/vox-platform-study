@@ -1,0 +1,57 @@
+{
+  "tag": "matrix",
+  "case": "SU-2",
+  "dept": "HEME",
+  "label": "new visit, 2 encounters (E1+E2)",
+  "agent": "uat-heme-summary-new-visit",
+  "status": 200,
+  "ms": 64569,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 1227,
+    "preSummaryWords": 286,
+    "messageStats": {
+      "chars": 7410,
+      "words": 1240,
+      "estTokens": 1853
+    },
+    "variableChars": 3206
+  },
+  "runId": "6fe1cfc2-6aa9-899a-adb1-f70812a6105e",
+  "sse": {
+    "status": 200,
+    "events": 74,
+    "ttfbMs": 122,
+    "firstTokenMs": 15987,
+    "terminal": "run.completed",
+    "terminalAtMs": 64115,
+    "deltas": 70
+  },
+  "output": "**Presenting Complaints**\n\n1. Blue and black marks on thighs and arms for two weeks.\n2. Bleeding gums when brushing for approximately two weeks.\n3. Heavy menstrual bleeding, worsening over the last two months (seven days of flow, requiring six pads per day for the first three days).\n4. Persistent tiredness, worse in the evenings.\n\n**History of Presenting Illness**\n\n* **Blue and black marks on thighs and arms:**\n    * Onset: First mark appeared three weeks ago; new ones developed over the last two weeks.\n    * Progression: Not specified beyond appearance.\n    * Aggravating or relieving factors: Not specified.\n    * Associated positive symptoms: None mentioned.\n    * Associated negative symptoms: None mentioned.\n* **Bleeding gums:**\n    * Onset: Started about two weeks ago.\n    * Duration: Approximately two weeks.\n    * Progression: Bleeding occurs only when brushing; blood is present in rinse water but stops by itself within a few minutes.\n    * Aggravating or relieving factors: Not specified.\n    * Associated positive symptoms: None mentioned.\n    * Associated negative symptoms: None mentioned.\n* **Heavy menstrual bleeding:**\n    * Onset: Last year, worsening over the last two months.\n    * Duration: Seven days of flow for the first three days; required six pads per day during those initial days.\n    * Progression: Worsened in the last two months.\n    * Aggravating or relieving factors: Not specified.\n    * Associated positive symptoms: None mentioned.\n    * Associated negative symptoms: Use of tranexamic tablet prescribed by Gynaecology.\n* **Tiredness:**\n    * Onset: Present, worse in the evenings.\n    * Duration: Ongoing.\n    * Progression: Better after iron injection in February; returned to tiredness recently.\n    * Aggravating or relieving factors: Not specified.\n    * Associated positive symptoms: None mentioned.\n    * Associated negative symptoms: None mentioned.\n\n**Family History**\n\n* No significant family medical or surgical conditions were reported.\n* No hematologic or genetic disorders in first-degree relatives were highlighted.\n\n**Treatment History**\n\n* **Iron deficiency anaemia:** Treated with iron tablets starting in November, but discontinued after two months due to stomach burning and constipation. Received an iron injection in February.\n* **Heavy Menstrual Bleeding:** Treatment involves taking tranexamic acid 500 mg TDS only during menses as advised by Gynaecology.\n\n**General Examination**\n\n* **Vital Signs (Most Recent Encounter):** BP 118/76 mmHg, HR 94 bpm, RR 18 /min, Temp 36.8 °C, SpO2 98 %.\n* **Notable Findings:** Mild pallor of the conjunctiva noted. Three ecchymoses on the right thigh (about two to four centimetres) and two on the left forearm. A few small red pin-point spots (petechiae) over both shins. No wet purpura inside the mouth or rash on the face. No cervical, axillary, or inguinal lymphadenopathy noted. Abdomen was soft with no tenderness; liver and spleen were not palpable. Heart sounds were normal, and the chest was clear on both sides.\n\n**Diagnosis**\n\n* Iron deficiency anaemia secondary to heavy menstrual bleeding (recorded 14-Mar-2026).\n* New isolated thrombocytopenia, suspected immune thrombocytopenia (ITP) (recorded 30-Oct-2026).\n* Microcytic hypochromic anaemia (recorded 18-Dec-2025).\n\n**Plan of Care**\n\n* **Investigations:** The patient's CBC from the twenty-ninth showed Haemoglobin 10.6 g/dL, MCV 82 fL, and Platelet count 52 x 10^3/uL.\n* **Management Plan:**\n    * The low platelet count (52 x 10^3/uL) was noted as being below the threshold of twenty or thirty thousand, which is typically associated with bleeding risk.\n    * The most likely cause identified was immune thrombocytopenia (ITP), where the body's own antibodies destroy platelets.\n    * Secondary causes to rule out included infections such as hepatitis C, HIV, and Helicobacter pylori; autoimmune conditions like lupus; thyroid disease; antiphospholipid antibodies; and Vitamin B12 deficiency. Bone marrow failure was deemed unlikely given normal red cell and white cell counts and the patient's age. Dengue was ruled out due to a negative antigen test six weeks prior. Drug-induced thrombocytopenia was also considered unlikely as no new medications were started.\n    * The iron deficiency anaemia is noted as mild, mainly from heavy periods, and not a new problem.\n    * You should monitor the platelet count closely given its current level of fifty-two thousand.\n\n* **Follow-up:** Refer urgently to the Hemato-Oncology clinic (Dr. Sanjay Varma) for work-up.",
+  "outputStats": {
+    "chars": 4531,
+    "words": 661,
+    "estTokens": 1133
+  },
+  "score": {
+    "recall": 0.333,
+    "factsSupplied": 9,
+    "factsHit": 3,
+    "missed": [
+      "Heavy menstrual bleeding for 2 cycles (7 days, clots, 6 pads/day, nocturnal pad change) on tranexamic acid",
+      "Fatigue; viral fever 6 weeks ago with negative dengue test",
+      "Previous: iron deficiency anaemia; thalassaemia trait excluded; oral iron stopped for GI intolerance; IV iron in February 2026; no transfusion; dengue with low platelets in 2024",
+      "Vitals 2026-11-02: BP 118/76, pulse 94, SpO2 98%, weight 62 kg",
+      "Platelets 52 x10^3/uL (55 in citrate tube), Hb 10.6, MCV 82, PT/INR/aPTT normal, ferritin 38, B12 245, TSH 2.4",
+      "Gynaecology referral within 4 weeks; review in 6 weeks with reports"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

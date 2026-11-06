@@ -1,0 +1,96 @@
+{
+  "slug": "uat_neur_revisit",
+  "name": "Neurology – Follow-up note",
+  "description": "Running-note shape for a Neurology follow-up visit: the headings of the ALaaSDocs reference prompt, verbatim and in order. source: ALaaSDocs neurology_followup.md",
+  "shape": {
+    "schemaVersion": "1.0",
+    "title": "Neurology Consultation Note — Follow-up Visit",
+    "globalInstruction": "Write the clinical note in English only, in the third person and past tense, using the section headings exactly as declared. Record only what the doctor or patient stated in the consultation; add no recommendations, interpretations, diagnoses, plans or findings of your own. Never invent identifiers (names, hospital or visit numbers, dates), signatures or signatories; record them only where stated. State medication names and doses precisely. Document a negative history only when it was explicitly stated. Leave a section empty (null) when nothing relevant was stated, and write no placeholder text. Do not carry over information from any other patient. Follow SAIL documentation guidelines: logical organisation, clinical relevance and clarity, omitting irrelevant detail. Use any contextual inputs for continuity only; do not repeat them verbatim.",
+    "sections": [
+      {
+        "key": "diagnosis_and_visit_context",
+        "title": "Diagnosis & Visit Context",
+        "form": "BULLETS",
+        "instruction": "- Confirmed or working diagnosis (diagnostic code(s) if stated by the clinician) and note follow-up encounter."
+      },
+      {
+        "key": "interval_since_last_visit",
+        "title": "Interval Since Last Visit",
+        "form": "BULLETS",
+        "instruction": "- Time since prior visit (e.g., “Last seen 6 weeks ago on [date]”)."
+      },
+      {
+        "key": "previous_recommendations",
+        "title": "Previous Recommendations",
+        "form": "BULLETS",
+        "instruction": "- Instructions provided during the last encounter."
+      },
+      {
+        "key": "adherence_assessment",
+        "title": "Adherence Assessment",
+        "form": "BULLETS",
+        "instruction": "- Whether patient followed previous advice; reasons for non-adherence."
+      },
+      {
+        "key": "current_symptom_assessment",
+        "title": "Current Symptom Assessment",
+        "form": "BULLETS",
+        "instruction": "- Status of symptoms compared to baseline (improved, unchanged, worsened)."
+      },
+      {
+        "key": "comparative_clinical_findings",
+        "title": "Comparative Clinical Findings",
+        "form": "BULLETS",
+        "instruction": "- Compare neurological exam today vs. last visit (motor strength, reflexes, coordination)."
+      },
+      {
+        "key": "medication_effectiveness_and_tolerance",
+        "title": "Medication Effectiveness & Tolerance",
+        "form": "BULLETS",
+        "instruction": "- Efficacy, side effects, and patient tolerance for prescribed medications."
+      },
+      {
+        "key": "new_patient_concerns",
+        "title": "New Patient Concerns",
+        "form": "BULLETS",
+        "instruction": "- Any new complaints or issues since the last visit."
+      },
+      {
+        "key": "new_clinical_findings",
+        "title": "New Clinical Findings",
+        "form": "BULLETS",
+        "instruction": "- Newly identified exam findings or status changes."
+      },
+      {
+        "key": "laboratory_and_imaging_updates",
+        "title": "Laboratory & Imaging Updates",
+        "form": "BULLETS",
+        "instruction": "- Results of new tests or note pending investigations with dates."
+      },
+      {
+        "key": "comorbidity_control_status",
+        "title": "Comorbidity Control Status",
+        "form": "BULLETS",
+        "instruction": "- Latest control parameters for comorbidities (diabetes, hypertension, lipids)."
+      },
+      {
+        "key": "vital_signs",
+        "title": "Vital Signs",
+        "form": "BULLETS",
+        "instruction": "- Today’s blood pressure reading with date/time."
+      },
+      {
+        "key": "additional_discussion_points",
+        "title": "Additional Discussion Points",
+        "form": "BULLETS",
+        "instruction": "- Other topics raised by patient or clinician."
+      },
+      {
+        "key": "doctors_current_instructions",
+        "title": "Doctor’s Current Instructions",
+        "form": "BULLETS",
+        "instruction": "- All fresh advice or management plans given during this visit."
+      }
+    ]
+  }
+}

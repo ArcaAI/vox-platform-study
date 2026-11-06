@@ -1,0 +1,72 @@
+{
+  "slug": "uat_rheum_revisit",
+  "name": "Rheumatology – Follow-up note",
+  "description": "Running-note shape for a Rheumatology follow-up visit: the headings of the ALaaSDocs reference prompt, verbatim and in order. source: ALaaSDocs rheumatology_followup.md",
+  "shape": {
+    "schemaVersion": "1.0",
+    "title": "Rheumatology Consultation Note — Follow-up Visit",
+    "globalInstruction": "Write the clinical note in English only, in the third person and past tense, using the section headings exactly as declared. Record only what the doctor or patient stated in the consultation; add no recommendations, interpretations, diagnoses, plans or findings of your own. Never invent identifiers (names, hospital or visit numbers, dates), signatures or signatories; record them only where stated. State medication names and doses precisely. Document a negative history only when it was explicitly stated. Leave a section empty (null) when nothing relevant was stated, and write no placeholder text. Do not carry over information from any other patient. Follow SAIL documentation guidelines: logical organisation, clinical relevance and clarity, omitting irrelevant detail. Use any contextual inputs for continuity only; do not repeat them verbatim. Recognise both expanded and abbreviated forms of laboratory tests as listed in the section guidance.",
+    "sections": [
+      {
+        "key": "diagnosis",
+        "title": "Diagnosis",
+        "form": "BULLETS",
+        "instruction": "- Confirmed or working diagnosis with diagnostic code(s) if stated by the clinician."
+      },
+      {
+        "key": "disease_activity",
+        "title": "Disease Activity",
+        "form": "BULLETS",
+        "instruction": "- Describe current activity level (e.g., low, moderate, high) based on clinical indices or exam."
+      },
+      {
+        "key": "current_issues",
+        "title": "Current Issues",
+        "form": "BULLETS",
+        "instruction": "- List ongoing or new symptoms since last visit."
+      },
+      {
+        "key": "medication_review_rx",
+        "title": "Medication Review (Rx)",
+        "form": "BULLETS",
+        "instruction": "- Detail current treatments, doses, adherence, effectiveness, and side effects."
+      },
+      {
+        "key": "review_on",
+        "title": "Review On",
+        "form": "BULLETS",
+        "instruction": "- Specify next follow-up interval (e.g., “Review in 6 weeks”)."
+      },
+      {
+        "key": "tests_to_do",
+        "title": "Tests to Do",
+        "form": "BULLETS",
+        "instruction": "- List investigations to be ordered (CBC, ESR, CRP, Creatinine, SGPT, SGOT, A:G ratio, Vitamin D, Uric Acid)."
+      },
+      {
+        "key": "advice",
+        "title": "Advice",
+        "form": "BULLETS",
+        "instruction": "- Capture all new instructions given by the doctor."
+      },
+      {
+        "key": "plan",
+        "title": "Plan",
+        "form": "BULLETS",
+        "instruction": "- Outline management steps and referrals."
+      },
+      {
+        "key": "consultation_notes",
+        "title": "Consultation Notes",
+        "form": "BULLETS",
+        "instruction": "- Summarize key discussion points."
+      },
+      {
+        "key": "lab_reports",
+        "title": "Lab Reports",
+        "form": "BULLETS",
+        "instruction": "- Summarize latest values for CBC, ESR, CRP, Creatinine, SGPT, SGOT, A:G ratio, Vitamin D, Uric Acid."
+      }
+    ]
+  }
+}

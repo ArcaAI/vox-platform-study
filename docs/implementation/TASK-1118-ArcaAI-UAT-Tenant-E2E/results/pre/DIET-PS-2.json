@@ -1,0 +1,49 @@
+{
+  "tag": "matrix",
+  "case": "PS-2",
+  "dept": "DIET",
+  "label": "3 notes, same department",
+  "agent": "uat-diet-pre-summary",
+  "status": 200,
+  "ms": 58646,
+  "concurrency": 4,
+  "input": {
+    "notes": 3,
+    "notesWords": 341,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 3456
+  },
+  "runId": "406da169-3a9d-8dd1-9a24-9aaeb13f3f98",
+  "sse": {
+    "status": 200,
+    "events": 49,
+    "ttfbMs": 114,
+    "firstTokenMs": 8273,
+    "terminal": "run.completed",
+    "terminalAtMs": 58280,
+    "deltas": 45
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented (context_formatted_previous_visits)\n\nConfirmed & Provisional Diagnoses:\n* Diabetes (context_formatted_test_results)\n\nFamily History:\n* No family history documented (context_formatted_previous_visits)\n\nInvestigations (Latest Dept Note):\n* HbA1c of 8.9 % (ref <5.7) [H] (recorded 2026-10-24)\n* Fasting plasma glucose of 168 mg/dL (ref 70-100) [H] (recorded 2026-10-24)\n* Post-prandial plasma glucose of 246 mg/dL (ref <140) [H] (recorded 2026-10-24)\n* LDL cholesterol of 128 mg/dL (ref <100) [H] (recorded 2026-10-24)\n* HDL cholesterol of 42 mg/dL (ref >50) [L] (recorded 2026-10-24)\n* Triglycerides of 198 mg/dL (ref <150) [H] (recorded 2026-10-24)\n* ALT of 52 U/L (ref 7-35) [H] (recorded 2026-10-24)\n* TSH of 3.2 mIU/L (ref 0.4-4.0) (recorded 2026-10-24)\n* Vitamin B12 of 310 pg/mL (ref 200-900) (recorded 2026-10-24)\n* 25-OH vitamin D of 24 ng/mL (ref 30-100) [L] (recorded 2026-10-24)\n* Haemoglobin of 11.8 g/dL (ref 12.0-15.0) [L] (recorded 2026-10-24)\n* Serum creatinine of 0.8 mg/dL (ref 0.5-1.1) (recorded 2026-10-24)\n\nDiagnostics & Trends:\n* Weight decreased from 83.8 kg on 2026-05-19 to 82.5 kg on 2026-09-29 (context_formatted_previous_visits)\n* BMI was 31.8 on 2026-07-14 and 31.6 on 2026-11-02 (context_safe_vitals)\n\nPlan of Care (Latest Dept Note):\n* Reinforced rice portion and tea sugar reduction (recorded 2026-09-29)\n* Food diary given (recorded 2026-09-29)\n* Advised individual dietetic referral (recorded 2026-09-29)\n\nMedications Prescribed (Latest Dept Note):\n* Sitagliptin 100 mg oral once daily (context_formatted_previous_visits)\n* Gliclazide MR 30 mg oral once daily (context_formatted_previous_visits)\n* Methylcobalamin 1500 mcg daily prescribed by endocrinology (context_formatted_previous_visits)\n\nPlan of Care (Previous Notes):\n* Reinforced rice portion and tea sugar reduction (recorded 2026-09-29)\n* Food diary given (recorded 2026-09-29)\n* Advised individual dietetic referral (recorded 2026-09-29)\n* Reduced tea from 5 cups to one teaspoon sugar and then stopped (context_formatted_previous_visits)\n* Avoid fruit juice (context_formatted_previous_visits)\n* Include one fruit daily (context_formatted_previous_visits)\n* Limit coconut in curries (context_formatted_previous_visits)\n* Continue 1,400 kcal outline (context_formatted_previous_visits)\n\nPlan of Care (Previous Notes):\n* Advised small frequent meals while sugars are being re-stabilised (context_formatted_previous_visits)\n* Not to skip breakfast on gliclazide (context_formatted_previous_visits)\n* To carry biscuits or glucose in case of dizziness or sweating (context_formatted_previous_visits)\n\nPlan of Care (Previous Notes):\n* Hydration advised at 2 litres per day (context_formatted_previous_visits)",
+  "outputStats": {
+    "chars": 2757,
+    "words": 358,
+    "estTokens": 690
+  },
+  "score": {
+    "recall": 1,
+    "factsSupplied": 1,
+    "factsHit": 1,
+    "missed": [],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

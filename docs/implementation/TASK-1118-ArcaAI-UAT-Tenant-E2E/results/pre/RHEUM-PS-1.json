@@ -1,0 +1,49 @@
+{
+  "tag": "matrix",
+  "case": "PS-1",
+  "dept": "RHEUM",
+  "label": "1 note (latest)",
+  "agent": "uat-rheum-pre-summary",
+  "status": 200,
+  "ms": 23559,
+  "concurrency": 4,
+  "input": {
+    "notes": 1,
+    "notesWords": 17,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 1216
+  },
+  "runId": "fb737e2f-dcce-8350-b86f-d819197e42d3",
+  "sse": {
+    "status": 200,
+    "events": 30,
+    "ttfbMs": 125,
+    "firstTokenMs": 1007,
+    "terminal": "run.completed",
+    "terminalAtMs": 23232,
+    "deltas": 26
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\n\nConfirmed & Provisional Diagnoses:\n* Joint and low back pain (date not stated)\n* Bilateral sacroiliitis, grade 2 right, grade 3 left (recorded 16-Oct-2026)\n\nFamily History:\nNot discussed\n\nInvestigations (Latest Dept Note):\n* ESR: 46 mm/hr [H] (recorded 30-Oct-2026)\n* CRP: 22 mg/L [H] (recorded 30-Oct-2026)\n* Hemoglobin: 11.4 g/dL [L] (recorded 30-Oct-2026)\n* WBC Count: 7600 /uL [N] (recorded 30-Oct-2026)\n* Platelet Count: 4.3 lakh/uL [H] (recorded 30-Oct-2026)\n* SGPT (ALT): 34 U/L [N] (recorded 30-Oct-2026)\n* SGOT (AST): 30 U/L [N] (recorded 30-Oct-2026)\n* Serum Creatinine: 0.7 mg/dL [N] (recorded 30-Oct-2026)\n* Uric Acid: 4.6 mg/dL [N] (recorded 30-Oct-2026)\n* HLA-B27: Positive (recorded 12-Oct-2026)\n* X-ray Pelvis AP (SI joints): Bilateral sacroiliitis, grade 2 right, grade 3 left (recorded 16-Oct-2026)\n\nDiagnostics & Trends:\n* ESR increased from a reference range of 0-20 to 46 mm/hr (recorded 30-Oct-2026)\n* CRP increased from a reference range of <5 mg/L to 22 mg/L (recorded 30-Oct-2026)\n\nPlan of Care (Latest Dept Note):\n* Review with reports on 02-Nov-2026 (recorded 30-Oct-2026)\n\nMedications Prescribed (Latest Dept Note):\nNot discussed",
+  "outputStats": {
+    "chars": 1219,
+    "words": 182,
+    "estTokens": 305
+  },
+  "score": {
+    "recall": 1,
+    "factsSupplied": 1,
+    "factsHit": 1,
+    "missed": [],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

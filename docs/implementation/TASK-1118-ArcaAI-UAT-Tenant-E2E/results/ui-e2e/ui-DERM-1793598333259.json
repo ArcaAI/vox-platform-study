@@ -1,0 +1,75 @@
+{
+  "runTag": "ui-DERM-1793598333259",
+  "dept": "DERM",
+  "ui": "http://localhost:5173",
+  "stubs": [
+    "EMR",
+    "audio helper (mmr_agent)"
+  ],
+  "maxSeconds": null,
+  "encounters": [
+    {
+      "label": "S1-E1",
+      "regNo": "UI98333499",
+      "eventId": "ui-DERM-1793598333259-S1-E1",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": false,
+        "preSummaryButtonText": "Generating pre-summary…",
+        "noNotesHintVisible": false,
+        "autoJobRunningOnLaunch": true,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "preSummaryJobStatus": 201,
+        "preSummaryButtonWhileRunning": "Generate pre-summary",
+        "preSummaryStillPreparing": false,
+        "preSummaryAfterClickS": 0.9,
+        "recapLabelsAtLaunch": [],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 10401
+      },
+      "preSummaryPanel": {
+        "chars": 35,
+        "words": 7,
+        "estTokens": 9
+      },
+      "audioSeconds": 222,
+      "transcript": {
+        "chars": 5654,
+        "words": 1101,
+        "estTokens": 1414,
+        "fidelity": 0.812
+      },
+      "note": {
+        "chars": 4297,
+        "words": 654,
+        "estTokens": 1075
+      },
+      "noteAfterStopS": 214,
+      "firstTranscriptS": 1.7,
+      "recapFrames": [],
+      "launchState": "new_visit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 3.7,
+        "autoJobFinished": 97.6,
+        "preSummaryClicked": 97.6,
+        "preSummaryOnScreen": 98.5,
+        "recording": 99.6,
+        "presummary:running": 100.6,
+        "firstTranscript": 101.3,
+        "presummary:ready": 109.7,
+        "audioDone": 321.6,
+        "stopClicked": 321.7,
+        "noteFinal": 535.7,
+        "reviewPhase": 535.8
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    }
+  ]
+}

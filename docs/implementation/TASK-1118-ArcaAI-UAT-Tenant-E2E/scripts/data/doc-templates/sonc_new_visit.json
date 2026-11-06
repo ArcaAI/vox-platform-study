@@ -1,0 +1,127 @@
+{
+  "slug": "uat_sonc_new_visit",
+  "name": "Surgical Oncology – New / Referral note",
+  "description": "Running-note shape for a Surgical Oncology new / referral visit: the headings of the ALaaSDocs reference prompt, verbatim and in order. source: ALaaSDocs surgical_oncology_new_referral.md",
+  "shape": {
+    "schemaVersion": "1.0",
+    "title": "Surgical Oncology Consultation Note — New / Referral Visit",
+    "globalInstruction": "Write the clinical note in English only, in the third person and past tense, using the section headings exactly as declared. Record only what the doctor or patient stated in the consultation; add no recommendations, interpretations, diagnoses, plans or findings of your own. Never invent identifiers (names, hospital or visit numbers, dates), signatures or signatories; record them only where stated. State medication names and doses precisely. Document a negative history only when it was explicitly stated. Leave a section empty (null) when nothing relevant was stated, and write no placeholder text. Do not carry over information from any other patient. Medication and supplement details must be complete: name, dose, route, frequency and duration. Omit empty sections unless the absence was explicitly stated. Use any contextual inputs for continuity only; do not repeat them verbatim.",
+    "sections": [
+      {
+        "key": "patient_demographics",
+        "title": "Patient Demographics",
+        "form": "BULLETS"
+      },
+      {
+        "key": "history",
+        "title": "History",
+        "form": "BULLETS"
+      },
+      {
+        "key": "comorbidities",
+        "title": "Comorbidities",
+        "form": "BULLETS"
+      },
+      {
+        "key": "treatment_or_surgery_history",
+        "title": "Treatment / Surgery History",
+        "form": "BULLETS"
+      },
+      {
+        "key": "family_history_of_cancer",
+        "title": "Family History of Cancer",
+        "form": "BULLETS"
+      },
+      {
+        "key": "habits",
+        "title": "Habits",
+        "form": "BULLETS"
+      },
+      {
+        "key": "obstetric_history",
+        "title": "Obstetric History (if female)",
+        "form": "BULLETS"
+      },
+      {
+        "key": "presenting_complaints",
+        "title": "Presenting Complaints",
+        "form": "BULLETS"
+      },
+      {
+        "key": "investigations_done",
+        "title": "Investigations Done",
+        "form": "BULLETS"
+      },
+      {
+        "key": "examination",
+        "title": "Examination",
+        "form": "BULLETS"
+      },
+      {
+        "key": "performance_status",
+        "title": "Performance Status",
+        "form": "BULLETS"
+      },
+      {
+        "key": "general_examination",
+        "title": "General Examination",
+        "form": "BULLETS"
+      },
+      {
+        "key": "local_examination",
+        "title": "Local Examination",
+        "form": "BULLETS"
+      },
+      {
+        "key": "impression",
+        "title": "Impression",
+        "form": "BULLETS"
+      },
+      {
+        "key": "plan",
+        "title": "Plan",
+        "form": "BULLETS"
+      },
+      {
+        "key": "biopsy",
+        "title": "Biopsy",
+        "form": "BULLETS"
+      },
+      {
+        "key": "metastatic_workup",
+        "title": "Metastatic Workup",
+        "form": "BULLETS"
+      },
+      {
+        "key": "neoadjuvant_treatment",
+        "title": "Neoadjuvant Treatment",
+        "form": "BULLETS"
+      },
+      {
+        "key": "mdt_plan",
+        "title": "MDT Plan",
+        "form": "BULLETS"
+      },
+      {
+        "key": "pac_workup",
+        "title": "PAC Workup",
+        "form": "BULLETS"
+      },
+      {
+        "key": "mdt_date",
+        "title": "MDT Date",
+        "form": "BULLETS"
+      },
+      {
+        "key": "advice",
+        "title": "Advice",
+        "form": "BULLETS"
+      },
+      {
+        "key": "review_date",
+        "title": "Review Date",
+        "form": "BULLETS"
+      }
+    ]
+  }
+}

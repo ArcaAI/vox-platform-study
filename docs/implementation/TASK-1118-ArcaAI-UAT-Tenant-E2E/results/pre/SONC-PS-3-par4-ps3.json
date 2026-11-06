@@ -1,0 +1,57 @@
+{
+  "tag": "par4-ps3",
+  "case": "PS-3",
+  "dept": "SONC",
+  "label": "8 notes ≤12 months, mixed departments",
+  "agent": "uat-sonc-pre-summary",
+  "status": 200,
+  "ms": 31783,
+  "concurrency": 4,
+  "input": {
+    "notes": 8,
+    "notesWords": 1357,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 11028
+  },
+  "runId": "8e3eb2f7-b9e0-838f-9d38-90d893bff9a9",
+  "sse": {
+    "status": 200,
+    "events": 35,
+    "ttfbMs": 159,
+    "firstTokenMs": 1907,
+    "terminal": "run.completed",
+    "terminalAtMs": 31441,
+    "deltas": 31
+  },
+  "output": "Allergies & Contraindications:\n- No known allergies documented (context_formatted_previous_visits)\n\nConfirmed & Provisional Diagnoses:\n- Invasive ductal carcinoma, no special type, Nottingham grade 2 (score 7): reported on 2026-10-19 (context_formatted_test_results)\n- Right breast invasive ductal carcinoma, clinically cT2 N1, M0 not yet established, hormone receptor positive, HER2 negative: first noted in review on 2026-10-26 (context_formatted_previous_visits)\n\nFamily History:\n- Mother had breast cancer at age 61 (context_formatted_previous_visits)\n\nInvestigations (Latest Dept Note):\n- Mammography with tomosynthesis (bilateral): Right 10 o'clock spiculated mass 2.8 cm, BI-RADS 5; left BI-RADS 2 [H] (recorded 2026-10-12) (context_formatted_test_results)\n- Breast ultrasound: Right mass 2.7 x 2.4 x 2.2 cm; level I axillary node 1.4 cm with thickened cortex; left 6 mm simple cyst [H] (recorded 2026-10-12) (context_formatted_test_results)\n- Core biopsy right breast (HPE): Invasive ductal carcinoma NST, Nottingham grade 2 (score 7) (recorded 2026-10-19) (context_formatted_test_results)\n- IHC: ER 90% strong positive; PR 60% positive; HER2 1+ negative; Ki-67 20% (recorded 2026-10-19) (context_formatted_test_results)\n- Chest X-ray PA: Normal (recorded 2026-10-27) (context_formatted_test_results)\n- Haemoglobin: 12.6 g/dL (ref 12.0-15.0) (recorded 2026-10-27) (context_formatted_test_results)\n- Serum creatinine: 0.8 mg/dL (ref 0.5-1.1) (recorded 2026-10-27) (context_formatted_test_results)\n- AST / ALT: 28 / 24 U/L (ref <35) (recorded 2026-10-27) (context_formatted_test_results)\n- Alkaline phosphatase: 82 U/L (ref 40-129) (recorded 2026-10-27) (context_formatted_test_results)\n- Serum calcium: 9.4 mg/dL (ref 8.6-10.2) (recorded 2026-10-27) (context_formatted_test_results)\n- TSH: 2.9 mIU/L (ref 0.4-4.0) (recorded 2026-10-27) (context_formatted_test_results)\n\nDiagnostics & Trends:\n- Right breast mass increased from 1.1 cm in January 2026 to 1.6 cm by May, with irregular margins noted on 2026-05-18 (context_formatted_previous_visits)\n- Weight decreased from 67 kg on 2025-11-15 to 66 kg on 2026-10-26 (recorded 2026-11-02T09:40:00+05:30)\n\nPlan of Care (Latest Dept Note):\n- Refer to Dr. Rajeev Pillai (surgical oncology) for breast MDT planning (context_formatted_previous_visits)\n- Advise staging work-up (CT chest and abdomen with contrast, bone scan), baseline liver and renal function, and baseline echocardiography if chemotherapy is considered (context_formatted_previous_visits)\n\nMedications Prescribed (Latest Dept Note):\n- Telmisartan 40 mg oral once daily (recorded 2026-11-02T09:40:00+05:30)\n- Levothyroxine 50 mcg oral once daily before breakfast (recorded 2026-11-02T09:40:00+05:30)\n\nPlan of Care (Previous Notes):\n- Advised staging work-up (CT chest and abdomen with contrast, bone scan), baseline liver and renal function, and baseline echocardiography if chemotherapy is considered (recorded 2026-10-26)",
+  "outputStats": {
+    "chars": 2939,
+    "words": 364,
+    "estTokens": 735
+  },
+  "score": {
+    "recall": 0.364,
+    "factsSupplied": 11,
+    "factsHit": 4,
+    "missed": [
+      "52-year-old postmenopausal woman (menopause 2024) followed in breast clinic; right breast lump at 10 o'clock first noted January 2026",
+      "February 2026: 1.1 cm lump, ultrasound BI-RADS 3 probable fibroadenoma; diclofenac 50 mg BD given for breast pain",
+      "May 2026: lump grew to 1.6 cm, FNAC atypical/suspicious; fibroadenoma label withdrawn, upgraded to BI-RADS 4C, core biopsy advised; patient postponed biopsy",
+      "Diclofenac stopped May 2026 for gastritis (epigastric burning); paracetamol 650 mg PRN and pantoprazole 40 mg for 2 weeks",
+      "Amlodipine 5 mg stopped July 2026 for pedal oedema; telmisartan 40 mg once daily started; levothyroxine 50 mcg for hypothyroidism",
+      "Lump about 2.5 cm on 2026-09-08",
+      "Postmenopausal, Pap smear normal April 2026, not on HRT"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

@@ -1,0 +1,141 @@
+{
+  "tag": "cpA",
+  "dept": "NEPH",
+  "visit": "new-visit",
+  "encounters": 3,
+  "steps": {
+    "open": {
+      "status": 201,
+      "ms": 1872,
+      "id": "01a198c4-859a-7462-9697-ce6592981bb7",
+      "departmentId": "01a1987c-987b-77ec-ab2c-f218f72ed15e",
+      "visitType": "new-visit",
+      "clinicianUserId": "01a198c4-853a-78be-938f-ee396134d618",
+      "summaryTrigger": {
+        "mode": "manual",
+        "source": "code-default",
+        "resolvedAt": "2026-11-01T20:19:38.522Z"
+      }
+    },
+    "preSummaryEnqueue": {
+      "status": 201,
+      "ms": 228,
+      "job": "01a198c4-8ccc-7e2a-adb9-97c7367bfcaf"
+    },
+    "preSummary": {
+      "waitedMs": 16573,
+      "chars": 1600,
+      "words": 247,
+      "estTokens": 400
+    },
+    "start": {
+      "status": 200,
+      "ms": 245
+    },
+    "transcripts": [
+      {
+        "status": 201,
+        "ms": 182,
+        "words": 601
+      },
+      {
+        "status": 201,
+        "ms": 134,
+        "words": 493
+      },
+      {
+        "status": 201,
+        "ms": 238,
+        "words": 508
+      }
+    ],
+    "stop": {
+      "status": 200,
+      "ms": 134
+    },
+    "summaryEnqueue": {
+      "status": 201,
+      "ms": 33613,
+      "job": "harness-doc-6669c3bb-3cd6-48ad-aeed-0c369b0b8414"
+    },
+    "summary": {
+      "waitedMs": 195486,
+      "sections": 8,
+      "chars": 7130,
+      "words": 1108,
+      "estTokens": 1783
+    }
+  },
+  "preSummary": "Pre-Summary of Medical History\n\n- Allergies & Contraindications: No known allergies documented.\n- Confirmed & Provisional Diagnoses:\n    - Chronic Kidney Disease (CKD) with Diabetic Kidney Disease (DKD).\n    - Type 2 Diabetes Mellitus (T2DM) for 14 years.\n    - Hypertension (HTN).\n    - Diabetic Retinopathy (moderate NPDR both eyes).\n    - Early CKD-MBD.\n- Family History: Not discussed in the provided notes.\n- Plan of Care (Latest Note):\n    - Continue all current medicines unchanged.\n    - Reinforce low potassium diet, limiting banana, tender coconut water, tapioca, jackfruit, and potato.\n    - Maintain fluid intake around 1.5 litres per day.\n    - Avoid nephrotoxins strictly.\n    - Review in 6 to 8 weeks for repeat KFT, urine PCR, HbA1c, and haemoglobin.\n    - Eye review with ophthalmology is planned.\n- Investigations (Latest Note):\n    - Recent Vitals: BP 152/90 mmHg, HR 78 bpm, RR 18 /min, Temp 36.8 °C, SpO2 96 %, Weight 72 kg, BMI 25.5, Glucose 164 mg/dL, Pain 3/10.\n    - Bilateral pedal oedema noted; weight includes fluid.\n- Medications Prescribed (Latest Note):\n    - Amlodipine 10 mg oral once daily.\n    - Furosemide 40 mg oral twice daily (morning and 2 pm).\n    - Sodium bicarbonate 500 mg oral three times daily.\n    - Linagliptin 5 mg oral once daily.\n    - Atorvastatin 20 mg oral at night.\n- Diagnostics & Trends:\n    - Creatinine has progressed from 2.1 mg/dL (eGFR 36) to 3.4 mg/dL (eGFR 20).\n    - Potassium levels have been monitored, with a previous hyperkalaemia episode requiring telmisartan discontinuation.\n    - HbA1c is 7.9% at one point and 8.1% previously.",
+  "summary": {
+    "id": "01a198c8-418c-7850-be38-4cf20eb75654",
+    "consultationId": "01a198c4-859a-7462-9697-ce6592981bb7",
+    "type": "RAW_SUMMARY",
+    "content": "## Diagnosis\nChronic Kidney Disease G4 A3 due to Diabetic Kidney Disease\n\n## History\nPresenting complaints include fatigue, bilateral pedal oedema worsening over the last month. Earlier record (2026-10-30): Bilateral pedal oedema noted; weight includes fluid. Patient reports mild evening swelling that increases in severity (Encounter 1 transcript: 'Swelling is there since maybe three months. But last one month it is more.' ). Patient reports frothing urine and nocturia x2 per night (Encounter 1 transcript: 'Froth is there, always, like soap bubbles. Earlier record (2026-09-02): Night the patient gets up two, three times. Quantity is less than before, the patient thinks.' ). Appetite poor for around six weeks, with mild morning nausea but no vomiting (Encounter 1 transcript: 'Appetite poor, the patient eats half of what the patient used to. Mild nausea in the morning, no vomiting.' ). Patient reports mild decrease in appetite and weight loss of two kilos due to swelling (Encounter 1 transcript: 'He lost two kilos also, but the swelling hides it.' ). Patient denies breathlessness at rest but reports little breathlessness when climbing one floor of stairs (Encounter 1 transcript: 'Climbing one floor of stairs the patient gets little breathless.' ). Patient reports mild decrease in appetite and bland taste (Encounter 1 transcript: 'Appetite poor, the patient eats half of what the patient used to. Itching no. Food tastes bland.' ). Earlier record (2026-09-02): Patient denies chest pain or palpitations (Encounter 1 transcript: 'No chest pain, no palpitations.' ). Patient reports mild knee pain when climbing stairs, rated three out of ten (Encounter 1 transcript: 'Little, when the patient climbs. The patient rates it three out of ten.' ). Patient denies fever, joint pain, rash, or mouth ulcers (Encounter 1 transcript: 'No fever, joint pain, rash, mouth ulcers?' ). Patient reports mild blurriness in the left eye due to injection (Encounter 1 transcript: 'A little blurry, that is why the injection.' ). Patient denies history of kidney stones, urine infections, or prostate problems (Encounter 1 transcript: 'No stones. No infection. Prostate no.' ). Family history includes father with diabetes who died of heart attack at sixty-eight and brother with diabetes (Encounter 1 transcript: 'Father had diabetes, died of heart attack at sixty-eight. Mother is alive, pressure. Brother has diabetes.' ). Patient reports smoking cessation in 2015 after ten years of smoking ten cigarettes a day; no alcohol use for two years (Encounter 1 transcript: 'Smoking the patient stopped in 2015, before that around ten years, ten cigarettes a day. Alcohol, no, not for two years.' ). Patient reports cooking with less salt but still eats pickle little (Encounter 1 transcript: 'I cook with less salt now, but he eats pickle.' ). Earlier record (2026-09-02): Diet recall: rice twice daily, chapati at night, fish curry, coconut used in curries; reported fluid intake about two litres a day, advised to reduce; Patient reports adherence to follow-up visits has been good and brings all reports (Encounter 1 transcript: 'Adherence to follow-up visits has been good, and he brings all reports in a file.' ).\n\n## Examination\nExamination findings explicitly stated during the encounter are not detailed beyond general observations. Examination noted pitting oedema grade two, up to the knees on both sides (Encounter 1 transcript: 'Legs, pitting oedema, grade two, up to the knees on both sides.' ).\n\n## Investigations\nEarlier record (2026-10-28): - Serum creatinine: 3.4 mg/dL (ref 0.7-1.3) [H] — 2026-10-28 - eGFR (CKD-EPI 2021): 20 mL/min/1.73m2 (ref >90) [L]. Serum potassium was 5.4 mmol/L ([R2]). Serum bicarbonate was 18 mmol/L ([R2]). Haemoglobin was 9.8 g/dL ([R2]), Ferritin was 180 ng/mL ([R2]), Transferrin saturation was 17 % ([R2]), and Intact PTH was 212 pg/mL ([R2]). Urine routine: Protein 3+, glucose trace, RBC 2-3/hpf, no casts [R2]. Ultrasound from the twenty-sixth showed Right kidney 9.1 cm and Left kidney 8.8 cm, both echogenic with poor corticomedullary differentiation, no hydronephrosis or calculi. USG KUB: Right kidney 9.1 cm, left 8.8 cm, echogenic, poor corticomedullary differentiation, no hydronephrosis or calculi [R2].\n\n## Medicine\nCurrent medications include Amlodipine 10 mg oral once daily. Earlier record (2026-09-02): Furosemide 40 mg oral twice daily (morning and 2 pm), Linagliptin 5 mg oral once daily. Earlier record (2026-07-24): linagliptin 5 mg oral once daily since April. Earlier record (2026-09-02): sodium bicarbonate 500 mg oral three times daily. Atorvastatin 20 mg oral at night. Telmisartan was stopped in June due to hyperkalaemia (Encounter 1 transcript: 'Telmisartan, are the patient taking?' ).\n\n## Remarks\nEarlier record (2026-09-02): Clinician noted that kidney function is about twenty percent and preparation for renal replacement therapy must start now. The patient expressed a desire not to start dialysis immediately; options including haemodialysis, home-based peritoneal dialysis, and transplant were discussed (Encounter 1 transcript: 'Your kidney function is about twenty percent. At some point, maybe in one to two years, maybe sooner, the patient may need dialysis or a transplant. We will not wait for the emergency.' ). The plan involves vascular access planning via vein mapping of the left arm before AV fistula creation (Encounter 1 transcript: 'For dialysis the patient need a fistula, which takes six to eight weeks to mature. So the doctor wants the vascular surgeon to see the patient, and before that a vein mapping of the left arm.' ).\n\n## Vaccination\nCholecalciferol 60 thousand international units orally once weekly for eight weeks (Dictated plan in Encounter 1 transcript).\n\n## Plan of Care\nMedications: Continue Amlodipine 10 mg oral once daily. Increase Furosemide from 40 mg twice daily to 80 mg in the morning and 40 mg at two p.m., orally, for two weeks, then review (Dictated plan in Encounter 1 transcript). Add Metoprolol succinate 25 mg orally once daily in the morning, ongoing. Earlier record (2026-09-02): Continue Sodium bicarbonate 500 mg three times daily. Continue Linagliptin 5 mg oral once daily. Continue Atorvastatin 20 mg at night. New: Sevelamer carbonate 800 mg orally three times daily with meals, ongoing. New: Cholecalciferol 60 thousand international units orally once weekly for eight weeks (Dictated plan in Encounter 1 transcript). New: Ferrous ascorbate 100 mg elemental iron orally once daily after lunch for four weeks (Dictated plan in Encounter 1 transcript). Earlier record (2026-09-02): Advice: Fluid restriction one and a half litres per day; Salt two grams per day. Low potassium diet, no banana, tender coconut water, tapioca, or jackfruit. Protein about zero point seven gram per kilo. Avoid all NSAIDs. Dietitian referral. Investigations: Repeat KFT, electrolytes, and CBC in two weeks (November 16th). Vein mapping of left arm. Vascular surgery referral for AV fistula. Review in six weeks with KFT, CBC, phosphate, PTH, and urine PCR one week before (Dictated plan in Encounter 1 transcript).",
+    "createdAt": "2026-11-01T20:23:43.244Z",
+    "updatedAt": "2026-11-01T20:23:43.244Z",
+    "version": 1,
+    "noteId": "01a198c8-418c-7850-be38-4cf20eb75654",
+    "noteVersion": 1,
+    "encounterSeq": 1,
+    "reason": "initial",
+    "sections": [
+      {
+        "sectionKey": "diagnosis",
+        "title": "Diagnosis",
+        "start": 13,
+        "end": 72
+      },
+      {
+        "sectionKey": "history",
+        "title": "History",
+        "start": 85,
+        "end": 3215
+      },
+      {
+        "sectionKey": "examination",
+        "title": "Examination",
+        "start": 3232,
+        "end": 3505
+      },
+      {
+        "sectionKey": "investigations",
+        "title": "Investigations",
+        "start": 3525,
+        "end": 4260
+      },
+      {
+        "sectionKey": "medicine",
+        "title": "Medicine",
+        "start": 4274,
+        "end": 4760
+      },
+      {
+        "sectionKey": "remarks",
+        "title": "Remarks",
+        "start": 4773,
+        "end": 5625
+      },
+      {
+        "sectionKey": "vaccination",
+        "title": "Vaccination",
+        "start": 5642,
+        "end": 5767
+      },
+      {
+        "sectionKey": "plan_of_care",
+        "title": "Plan of Care",
+        "start": 5785,
+        "end": 7130
+      }
+    ],
+    "keyFindings": [],
+    "keyFindingsEncounterSeq": 1
+  },
+  "summaryText": "## Diagnosis\nChronic Kidney Disease G4 A3 due to Diabetic Kidney Disease\n\n## History\nPresenting complaints include fatigue, bilateral pedal oedema worsening over the last month. Earlier record (2026-10-30): Bilateral pedal oedema noted; weight includes fluid. Patient reports mild evening swelling that increases in severity (Encounter 1 transcript: 'Swelling is there since maybe three months. But last one month it is more.' ). Patient reports frothing urine and nocturia x2 per night (Encounter 1 transcript: 'Froth is there, always, like soap bubbles. Earlier record (2026-09-02): Night the patient gets up two, three times. Quantity is less than before, the patient thinks.' ). Appetite poor for around six weeks, with mild morning nausea but no vomiting (Encounter 1 transcript: 'Appetite poor, the patient eats half of what the patient used to. Mild nausea in the morning, no vomiting.' ). Patient reports mild decrease in appetite and weight loss of two kilos due to swelling (Encounter 1 transcript: 'He lost two kilos also, but the swelling hides it.' ). Patient denies breathlessness at rest but reports little breathlessness when climbing one floor of stairs (Encounter 1 transcript: 'Climbing one floor of stairs the patient gets little breathless.' ). Patient reports mild decrease in appetite and bland taste (Encounter 1 transcript: 'Appetite poor, the patient eats half of what the patient used to. Itching no. Food tastes bland.' ). Earlier record (2026-09-02): Patient denies chest pain or palpitations (Encounter 1 transcript: 'No chest pain, no palpitations.' ). Patient reports mild knee pain when climbing stairs, rated three out of ten (Encounter 1 transcript: 'Little, when the patient climbs. The patient rates it three out of ten.' ). Patient denies fever, joint pain, rash, or mouth ulcers (Encounter 1 transcript: 'No fever, joint pain, rash, mouth ulcers?' ). Patient reports mild blurriness in the left eye due to injection (Encounter 1 transcript: 'A little blurry, that is why the injection.' ). Patient denies history of kidney stones, urine infections, or prostate problems (Encounter 1 transcript: 'No stones. No infection. Prostate no.' ). Family history includes father with diabetes who died of heart attack at sixty-eight and brother with diabetes (Encounter 1 transcript: 'Father had diabetes, died of heart attack at sixty-eight. Mother is alive, pressure. Brother has diabetes.' ). Patient reports smoking cessation in 2015 after ten years of smoking ten cigarettes a day; no alcohol use for two years (Encounter 1 transcript: 'Smoking the patient stopped in 2015, before that around ten years, ten cigarettes a day. Alcohol, no, not for two years.' ). Patient reports cooking with less salt but still eats pickle little (Encounter 1 transcript: 'I cook with less salt now, but he eats pickle.' ). Earlier record (2026-09-02): Diet recall: rice twice daily, chapati at night, fish curry, coconut used in curries; reported fluid intake about two litres a day, advised to reduce; Patient reports adherence to follow-up visits has been good and brings all reports (Encounter 1 transcript: 'Adherence to follow-up visits has been good, and he brings all reports in a file.' ).\n\n## Examination\nExamination findings explicitly stated during the encounter are not detailed beyond general observations. Examination noted pitting oedema grade two, up to the knees on both sides (Encounter 1 transcript: 'Legs, pitting oedema, grade two, up to the knees on both sides.' ).\n\n## Investigations\nEarlier record (2026-10-28): - Serum creatinine: 3.4 mg/dL (ref 0.7-1.3) [H] — 2026-10-28 - eGFR (CKD-EPI 2021): 20 mL/min/1.73m2 (ref >90) [L]. Serum potassium was 5.4 mmol/L ([R2]). Serum bicarbonate was 18 mmol/L ([R2]). Haemoglobin was 9.8 g/dL ([R2]), Ferritin was 180 ng/mL ([R2]), Transferrin saturation was 17 % ([R2]), and Intact PTH was 212 pg/mL ([R2]). Urine routine: Protein 3+, glucose trace, RBC 2-3/hpf, no casts [R2]. Ultrasound from the twenty-sixth showed Right kidney 9.1 cm and Left kidney 8.8 cm, both echogenic with poor corticomedullary differentiation, no hydronephrosis or calculi. USG KUB: Right kidney 9.1 cm, left 8.8 cm, echogenic, poor corticomedullary differentiation, no hydronephrosis or calculi [R2].\n\n## Medicine\nCurrent medications include Amlodipine 10 mg oral once daily. Earlier record (2026-09-02): Furosemide 40 mg oral twice daily (morning and 2 pm), Linagliptin 5 mg oral once daily. Earlier record (2026-07-24): linagliptin 5 mg oral once daily since April. Earlier record (2026-09-02): sodium bicarbonate 500 mg oral three times daily. Atorvastatin 20 mg oral at night. Telmisartan was stopped in June due to hyperkalaemia (Encounter 1 transcript: 'Telmisartan, are the patient taking?' ).\n\n## Remarks\nEarlier record (2026-09-02): Clinician noted that kidney function is about twenty percent and preparation for renal replacement therapy must start now. The patient expressed a desire not to start dialysis immediately; options including haemodialysis, home-based peritoneal dialysis, and transplant were discussed (Encounter 1 transcript: 'Your kidney function is about twenty percent. At some point, maybe in one to two years, maybe sooner, the patient may need dialysis or a transplant. We will not wait for the emergency.' ). The plan involves vascular access planning via vein mapping of the left arm before AV fistula creation (Encounter 1 transcript: 'For dialysis the patient need a fistula, which takes six to eight weeks to mature. So the doctor wants the vascular surgeon to see the patient, and before that a vein mapping of the left arm.' ).\n\n## Vaccination\nCholecalciferol 60 thousand international units orally once weekly for eight weeks (Dictated plan in Encounter 1 transcript).\n\n## Plan of Care\nMedications: Continue Amlodipine 10 mg oral once daily. Increase Furosemide from 40 mg twice daily to 80 mg in the morning and 40 mg at two p.m., orally, for two weeks, then review (Dictated plan in Encounter 1 transcript). Add Metoprolol succinate 25 mg orally once daily in the morning, ongoing. Earlier record (2026-09-02): Continue Sodium bicarbonate 500 mg three times daily. Continue Linagliptin 5 mg oral once daily. Continue Atorvastatin 20 mg at night. New: Sevelamer carbonate 800 mg orally three times daily with meals, ongoing. New: Cholecalciferol 60 thousand international units orally once weekly for eight weeks (Dictated plan in Encounter 1 transcript). New: Ferrous ascorbate 100 mg elemental iron orally once daily after lunch for four weeks (Dictated plan in Encounter 1 transcript). Earlier record (2026-09-02): Advice: Fluid restriction one and a half litres per day; Salt two grams per day. Low potassium diet, no banana, tender coconut water, tapioca, or jackfruit. Protein about zero point seven gram per kilo. Avoid all NSAIDs. Dietitian referral. Investigations: Repeat KFT, electrolytes, and CBC in two weeks (November 16th). Vein mapping of left arm. Vascular surgery referral for AV fistula. Review in six weeks with KFT, CBC, phosphate, PTH, and urine PCR one week before (Dictated plan in Encounter 1 transcript).",
+  "totalMs": 248709,
+  "input": {
+    "transcriptWords": 1614,
+    "notes": 8
+  }
+}

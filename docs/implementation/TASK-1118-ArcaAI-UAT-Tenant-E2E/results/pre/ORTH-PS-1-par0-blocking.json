@@ -1,0 +1,48 @@
+{
+  "tag": "par0-blocking",
+  "case": "PS-1",
+  "dept": "ORTH",
+  "label": "1 note (latest)",
+  "agent": "uat-orth-pre-summary",
+  "status": 200,
+  "ms": 11463,
+  "concurrency": 1,
+  "model": "gemma-4-e2b-it-qat",
+  "usage": {
+    "promptTokens": 4768,
+    "completionTokens": 629
+  },
+  "input": {
+    "notes": 1,
+    "notesWords": 140,
+    "messageStats": {
+      "chars": 25,
+      "words": 3,
+      "estTokens": 7
+    },
+    "variableChars": 1966
+  },
+  "output": "Allergies & Contraindications:\nNo known allergies documented\n\nConfirmed & Provisional Diagnoses:\n* Type 2 diabetes mellitus (since 2023) (recorded 14-Mar-2026)\n* Hypertension (recorded 14-Mar-2026)\n\nFamily History:\nNot discussed\n\nInvestigations (Latest Dept Note):\n* HbA1c: 8.1 % (ref 4.0-5.6) [H] (recorded 28-Oct-2026)\n* Fasting blood sugar: 142 mg/dL (ref 70-100) [H] (recorded 28-Oct-2026)\n* Serum creatinine: 1.0 mg/dL (ref 0.7-1.3) (recorded 28-Oct-2026)\n* eGFR: 84 mL/min/1.73m2 (ref >90) [L] (recorded 28-Oct-2026)\n* 25-OH Vitamin D: 14 ng/mL (ref 30-100) [L] (recorded 28-Oct-2026)\n* ESR: 22 mm/hr (ref 0-15) [H] (recorded 28-Oct-2026)\n* C-reactive protein: 6.4 mg/L (ref <5) [H] (recorded 28-Oct-2026)\n* Serum uric acid: 6.1 mg/dL (ref 3.5-7.2) (recorded 28-Oct-2026)\n* Haemoglobin: 13.8 g/dL (ref 13.0-17.0) (recorded 28-Oct-2026)\n* LDL cholesterol: 102 mg/dL (ref <100) [H] (recorded 28-Oct-2026)\n\nDiagnostics & Trends:\n* HbA1c trend: Increased from 500 mg BD to 1000 mg BD with meals due to above target control (recorded 30-Oct-2026)\n* Right knee pain for about 4 months, worse on climbing stairs, no history of injury (recorded 30-Oct-2026)\n\nPlan of Care (Latest Dept Note):\n* Review in 3 months with HbA1c (recorded 30-Oct-2026)\n\nMedications Prescribed (Latest Dept Note):\n* Tab Telmisartan 40 mg OD (recorded 30-Oct-2026)\n* Tab Atorvastatin 20 mg HS (recorded 30-Oct-2026)",
+  "outputStats": {
+    "chars": 1389,
+    "words": 206,
+    "estTokens": 348
+  },
+  "score": {
+    "recall": 0.4,
+    "factsSupplied": 5,
+    "factsHit": 2,
+    "missed": [
+      "Type 2 diabetes since 2023; HbA1c 8.1% on 2026-10-28; metformin increased from 500 mg BD to 1000 mg BD on 2026-10-30",
+      "Right knee pain ~4 months, medial, no injury, worse on stairs; referred to knee clinic by Medicine on 2026-10-30",
+      "Oral NSAIDs to be avoided because of diabetes and hypertension; paracetamol only"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

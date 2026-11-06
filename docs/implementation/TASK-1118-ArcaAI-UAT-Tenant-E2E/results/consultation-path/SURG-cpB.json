@@ -1,0 +1,160 @@
+{
+  "tag": "cpB",
+  "dept": "SURG",
+  "visit": "revisit",
+  "encounters": 2,
+  "steps": {
+    "open": {
+      "status": 201,
+      "ms": 1593,
+      "id": "01a198c8-53ef-76b6-b45d-8005afc1e878",
+      "departmentId": "01a1987c-54e5-7373-8747-b903984a331f",
+      "visitType": "revisit",
+      "clinicianUserId": "01a198c8-53ab-7374-baa5-62359346e884",
+      "summaryTrigger": {
+        "mode": "manual",
+        "source": "code-default",
+        "resolvedAt": "2026-11-01T20:23:47.950Z"
+      }
+    },
+    "preSummaryEnqueue": {
+      "status": 201,
+      "ms": 251,
+      "job": "01a198c8-5a1e-7b65-b9e9-6e1d066dc8ca"
+    },
+    "preSummary": {
+      "waitedMs": 17168,
+      "chars": 1365,
+      "words": 204,
+      "estTokens": 342
+    },
+    "start": {
+      "status": 200,
+      "ms": 183
+    },
+    "transcripts": [
+      {
+        "status": 201,
+        "ms": 218,
+        "words": 317
+      },
+      {
+        "status": 201,
+        "ms": 245,
+        "words": 344
+      }
+    ],
+    "stop": {
+      "status": 200,
+      "ms": 165
+    },
+    "summaryEnqueue": {
+      "status": 201,
+      "ms": 14890,
+      "job": "harness-doc-0ab41107-2755-4e53-886c-a6eb811e72df"
+    },
+    "summary": {
+      "waitedMs": 136356,
+      "sections": 12,
+      "chars": 3418,
+      "words": 520,
+      "estTokens": 855
+    }
+  },
+  "preSummary": "Pre-Summary of Medical History\n\n- Allergies & Contraindications:\n    - Sulphonamide drugs: skin rash (2015).\n\n- Confirmed & Provisional Diagnoses:\n    - Symptomatic cholelithiasis with recurrent biliary colic.\n    - Recurrent biliary colic due to cholelithiasis (6th documented attack this year).\n    - Hypothyroidism since September 2024.\n    - NSAID induced gastropathy superimposed on biliary symptoms (previous finding).\n\n- Family History:\n    - Two previous lower segment caesarean sections (2008 and 2012).\n\n- Plan of Care (Latest Note):\n    - Tab Drotaverine 80 mg SOS for pain.\n    - Avoid NSAIDs.\n    - Low-fat diet.\n    - Surgical option (laparoscopic cholecystectomy) explained; patient wishes to think.\n    - Review in 6-8 weeks with surgical date decision.\n\n- Investigations (Latest Note):\n    - USG abdomen (18-Apr-2026): multiple gallbladder calculi (largest 8 mm), wall thickness 3 mm, CBD 5 mm, mild fatty liver.\n    - LFT normal (bilirubin 0.7, ALT 30, ALP 94).\n\n- Medications Prescribed (Latest Note):\n    - Tab Thyroxine 75 mcg OD (taken on empty stomach, 30-45 minutes before breakfast, at least 4 hours apart from calcium or iron).\n    - Tab Drotaverine 80 mg SOS.\n\n- Diagnostics & Trends:\n    - Recent vital signs show BP 128/80 mmHg and Glucose 112 mg/dL.\n    - Patient reports being pain free for two weeks.\n    - Weight is 79 kg, BMI 31.6.",
+  "summary": {
+    "id": "01a198ca-e1d2-7e11-b53c-6ee7b5612e96",
+    "consultationId": "01a198c8-53ef-76b6-b45d-8005afc1e878",
+    "type": "RAW_SUMMARY",
+    "content": "## Patient Identifiers\nNot discussed\n\n## Interval Since Last Visit\nThe latest documented consultation is 'today'. The previous significant follow-up was on 2026-11-02, where the patient reported being pain-free for two weeks post-laparoscopic cholecystectomy. No specific date for 'today's' visit is provided in the context.\n\n## Review of Previous Plan & Adherence\nEarlier record (2026-10-30): Advised to attend surgical OPD on 02-Nov-2026 with USG abdomen and LFT reports; Drotaverine SOS only. Adherence to the plan included taking Tab Drotaverine 80 mg SOS for pain, strict low-fat diet, avoiding NSAIDs, and continuing Thyroxine 75 mcg OD. The patient reported following these instructions.\n\n## Presenting Complaints & Updates\nEarlier record (2026-04-22): Patient reports being pain free for two weeks since the laparoscopic cholecystectomy on November 18, 2026. She noted little gas pain at the navel and right side holes during the first week post-surgery, which resolved. She reported no fever, no jaundice, and no abdominal swelling or discharge following surgery.\n\n## Clinical Examination Updates\nExamination of port sites showed the umbilical wound healed completely with no redness or discharge; upper midline port was clean and dry. Abdomen was soft, non-tender, with no collection or mass noted.\n\n## Investigations Compared\nEarlier record (2026-04-22): USG Abdomen showed multiple gallbladder calculi (largest 8 mm), wall thickness 3 mm, CBD 5 mm, grade 1 fatty liver. LFTs were normal: Total Bilirubin 0.7 mg/dL [N], Direct Bilirubin 0.2 mg/dL [N], SGPT 28 U/L [N], SGOT 26 U/L [N], ALP 92 U/L [N]. Serum Lipase was normal at 38 U/L [N]. Hemoglobin and WBC were within normal limits.\nEarlier record (2026-11-02): Vitals recorded BP 128/80 mmHg, HR 78 bpm, Temp 36.8 °C, Wt 79 kg.\n\n## Treatment History & Response\nEarlier record (2025-12-30): Medications include Tab Thyroxine 75 mcg OD (taken on empty stomach, 30-45 minutes before breakfast, at least 4 hours apart from calcium or iron). Earlier record (2026-09-15): Tab Drotaverine 80 mg SOS was used for pain. The patient continued taking Thyroxine 75 mcg OD as advised in Encounter 1.\n\n## New Findings & Complications\nHistopathology of the gallbladder from the operation showed chronic cholecystitis with cholelithiasis and no dysplasia or malignancy, confirming a benign finding. The patient recovered well; liver function tests improved (Bilirubin 0.6 mg/dL vs 0.7 mg/dL previously).\n\n## Plan of Care – Current\nNo further surgical treatment is needed. Continue normal diet, keeping fat moderate to protect the fatty liver. Avoid heavy lifting until six weeks from surgery (up to the end of December). Earlier record (2026-06-09): Continue Thyroxine 75 microgram daily. Return immediately if fever, yellowness, severe abdominal pain, vomiting, or wound swelling/discharge occurs.\n\n## Follow-Up & Monitoring Strategy\nRepeat TSH in the endocrinology clinic as scheduled in February. Repeat ultrasound of the liver and LFTs in six months with the family doctor.\n\n## Patient Education & Consent\nPatient was counselled to gradually return to normal food intake while keeping fat moderate. She was advised not to take heavy lifting until December end. Warning signs for immediate reporting include fever, yellowness of eyes, severe abdominal pain, vomiting, or wound swelling/discharge.\n\n## Prepared By & Signatories\nNot specified in the provided context.",
+    "createdAt": "2026-11-01T20:26:35.346Z",
+    "updatedAt": "2026-11-01T20:26:35.346Z",
+    "version": 1,
+    "noteId": "01a198ca-e1d2-7e11-b53c-6ee7b5612e96",
+    "noteVersion": 1,
+    "encounterSeq": 1,
+    "reason": "initial",
+    "sections": [
+      {
+        "sectionKey": "patient_identifiers",
+        "title": "Patient Identifiers",
+        "start": 23,
+        "end": 36
+      },
+      {
+        "sectionKey": "interval_since_last_visit",
+        "title": "Interval Since Last Visit",
+        "start": 67,
+        "end": 324
+      },
+      {
+        "sectionKey": "review_of_previous_plan_adherence",
+        "title": "Review of Previous Plan & Adherence",
+        "start": 365,
+        "end": 694
+      },
+      {
+        "sectionKey": "presenting_complaints_updates",
+        "title": "Presenting Complaints & Updates",
+        "start": 731,
+        "end": 1072
+      },
+      {
+        "sectionKey": "clinical_examination_updates",
+        "title": "Clinical Examination Updates",
+        "start": 1106,
+        "end": 1308
+      },
+      {
+        "sectionKey": "investigations_compared",
+        "title": "Investigations Compared",
+        "start": 1337,
+        "end": 1793
+      },
+      {
+        "sectionKey": "treatment_history_response",
+        "title": "Treatment History & Response",
+        "start": 1827,
+        "end": 2152
+      },
+      {
+        "sectionKey": "new_findings_complications",
+        "title": "New Findings & Complications",
+        "start": 2186,
+        "end": 2453
+      },
+      {
+        "sectionKey": "plan_of_care_current",
+        "title": "Plan of Care – Current",
+        "start": 2481,
+        "end": 2848
+      },
+      {
+        "sectionKey": "follow_up_monitoring_strategy",
+        "title": "Follow-Up & Monitoring Strategy",
+        "start": 2885,
+        "end": 3027
+      },
+      {
+        "sectionKey": "patient_education_consent",
+        "title": "Patient Education & Consent",
+        "start": 3060,
+        "end": 3349
+      },
+      {
+        "sectionKey": "prepared_by_signatories",
+        "title": "Prepared By & Signatories",
+        "start": 3380,
+        "end": 3418
+      }
+    ],
+    "keyFindings": [],
+    "keyFindingsEncounterSeq": 1
+  },
+  "summaryText": "## Patient Identifiers\nNot discussed\n\n## Interval Since Last Visit\nThe latest documented consultation is 'today'. The previous significant follow-up was on 2026-11-02, where the patient reported being pain-free for two weeks post-laparoscopic cholecystectomy. No specific date for 'today's' visit is provided in the context.\n\n## Review of Previous Plan & Adherence\nEarlier record (2026-10-30): Advised to attend surgical OPD on 02-Nov-2026 with USG abdomen and LFT reports; Drotaverine SOS only. Adherence to the plan included taking Tab Drotaverine 80 mg SOS for pain, strict low-fat diet, avoiding NSAIDs, and continuing Thyroxine 75 mcg OD. The patient reported following these instructions.\n\n## Presenting Complaints & Updates\nEarlier record (2026-04-22): Patient reports being pain free for two weeks since the laparoscopic cholecystectomy on November 18, 2026. She noted little gas pain at the navel and right side holes during the first week post-surgery, which resolved. She reported no fever, no jaundice, and no abdominal swelling or discharge following surgery.\n\n## Clinical Examination Updates\nExamination of port sites showed the umbilical wound healed completely with no redness or discharge; upper midline port was clean and dry. Abdomen was soft, non-tender, with no collection or mass noted.\n\n## Investigations Compared\nEarlier record (2026-04-22): USG Abdomen showed multiple gallbladder calculi (largest 8 mm), wall thickness 3 mm, CBD 5 mm, grade 1 fatty liver. LFTs were normal: Total Bilirubin 0.7 mg/dL [N], Direct Bilirubin 0.2 mg/dL [N], SGPT 28 U/L [N], SGOT 26 U/L [N], ALP 92 U/L [N]. Serum Lipase was normal at 38 U/L [N]. Hemoglobin and WBC were within normal limits.\nEarlier record (2026-11-02): Vitals recorded BP 128/80 mmHg, HR 78 bpm, Temp 36.8 °C, Wt 79 kg.\n\n## Treatment History & Response\nEarlier record (2025-12-30): Medications include Tab Thyroxine 75 mcg OD (taken on empty stomach, 30-45 minutes before breakfast, at least 4 hours apart from calcium or iron). Earlier record (2026-09-15): Tab Drotaverine 80 mg SOS was used for pain. The patient continued taking Thyroxine 75 mcg OD as advised in Encounter 1.\n\n## New Findings & Complications\nHistopathology of the gallbladder from the operation showed chronic cholecystitis with cholelithiasis and no dysplasia or malignancy, confirming a benign finding. The patient recovered well; liver function tests improved (Bilirubin 0.6 mg/dL vs 0.7 mg/dL previously).\n\n## Plan of Care – Current\nNo further surgical treatment is needed. Continue normal diet, keeping fat moderate to protect the fatty liver. Avoid heavy lifting until six weeks from surgery (up to the end of December). Earlier record (2026-06-09): Continue Thyroxine 75 microgram daily. Return immediately if fever, yellowness, severe abdominal pain, vomiting, or wound swelling/discharge occurs.\n\n## Follow-Up & Monitoring Strategy\nRepeat TSH in the endocrinology clinic as scheduled in February. Repeat ultrasound of the liver and LFTs in six months with the family doctor.\n\n## Patient Education & Consent\nPatient was counselled to gradually return to normal food intake while keeping fat moderate. She was advised not to take heavy lifting until December end. Warning signs for immediate reporting include fever, yellowness of eyes, severe abdominal pain, vomiting, or wound swelling/discharge.\n\n## Prepared By & Signatories\nNot specified in the provided context.",
+  "totalMs": 171070,
+  "input": {
+    "transcriptWords": 669,
+    "notes": 8
+  }
+}

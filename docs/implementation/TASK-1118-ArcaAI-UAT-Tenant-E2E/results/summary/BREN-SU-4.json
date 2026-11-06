@@ -1,0 +1,58 @@
+{
+  "tag": "matrix",
+  "case": "SU-4",
+  "dept": "BREN",
+  "label": "revisit, 2 encounters",
+  "agent": "uat-bren-summary-revisit",
+  "status": 200,
+  "ms": 74594,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 677,
+    "preSummaryWords": 268,
+    "messageStats": {
+      "chars": 4278,
+      "words": 690,
+      "estTokens": 1070
+    },
+    "variableChars": 2773
+  },
+  "runId": "23f002d0-245a-8204-aa99-3c97123e7168",
+  "sse": {
+    "status": 200,
+    "events": 50,
+    "ttfbMs": 110,
+    "firstTokenMs": 23544,
+    "terminal": "run.completed",
+    "terminalAtMs": 74245,
+    "deltas": 46
+  },
+  "output": "**Consultation Note**\n\n**Patient Identifiers**\n*   **Name:** Remya Chandran\n*   **Date of Review:** 2026-11-02\n*   **Primary Diagnosis:** Hashimoto's thyroiditis, Left breast fibroadenoma\n\n**Interval Since Last Visit**\nThe review occurred six weeks after the previous visit. The patient reported no new symptoms regarding neck swelling, pain, voice changes, or difficulty swallowing/breathing since the last encounter.\n\n**Review of Previous Plan & Adherence**\n*   **Previous Plan Recap:** The plan from the prior encounter was to proceed with a diagnostic right hemithyroidectomy on January 12, 2027, following pre-operative work-up (CBC, creatinine, coagulation profile, ECG, chest X-ray, anaesthesia check-up, and indirect laryngoscopy by ENT). The patient was instructed to continue taking levothyroxine at seventy-five micrograms every morning. Vitamin D course had been completed previously, and no biotin supplements were taken recently.\n*   **Adherence/Tolerance:** The patient reported taking levothyroxine as prescribed without issue.\n\n**Presenting Complaints & Updates**\nThe patient reported that the neck swelling remained the same, with no pain or change in voice quality. She denied any new breast lumps since her last period on December 10th.\n\n**Clinical Examination Updates**\n*   **General Exam:** Vitals were BP 124/78 mmHg, HR 76 bpm, RR 16/min, Temp 36.7 °C, SpO2 99%. Weight was 68 kg and Height was 156 cm (BMI 27.9).\n*   **Local Exam:**\n    *   **Breast:** The left one-centimetre fibroadenoma remained unchanged. Axillae were free of lymph nodes.\n    *   **Thyroid/Parathyroid:** No specific updates on the neck scar or voice quality were provided beyond the patient's report that they were the same as before.\n\n**Investigations Compared**\nThe previous encounter included a FNAC from the right thyroid nodule, which was categorized as Bethesda category four (follicular neoplasm or suspicious for a follicular neoplasm) with cellular smears showing a microfollicular pattern and scant colloid, lacking nuclear features of papillary carcinoma. Serum PTH was 42 picograms per millilitre (normal), Calcium was 9.3 mg/dL, and TSH was 3.9 mIU/L (previous note recorded as 3.8 mIU/L). Free T4 was 1.2 ng/dL (previous note recorded as 1.1 ng/dL).\n\n**Treatment History & Response**\nThe patient continued to take levothyroxine at seventy-five micrograms every morning. The vitamin D course had been completed, and rechecking of Vitamin D and calcium before surgery was planned. No specific response or adverse effects related to the current regimen were reported since the last visit.\n\n**New Findings & Complications**\nNo new findings or complications were noted during this review.\n\n**Plan of Care – Current**\nThe plan remains focused on proceeding with the scheduled right hemithyroidectomy on January 12, 2027. Pre-operative work-up items include CBC, creatinine, coagulation profile, ECG, chest X-ray, anaesthesia check-up, and indirect laryngoscopy by ENT to document vocal cord movement. The patient was instructed to continue taking levothyroxine at seventy-five micrograms every morning. Vitamin D and calcium levels were to be rechecked before surgery.\n\n**Follow-Up & Monitoring Strategy**\nThe plan included a post-operative review one week after discharge with the histopathology report, and TSH will be checked six to eight weeks after surgery. The patient was advised to return before the surgery date if swelling grows quickly or voice changes occur.\n\n**Patient Education & Consent**\nNo specific counseling updates were detailed in this encounter beyond confirming adherence to levothyroxine and Vitamin D instructions.\n\n**Prepared By & Signatories**\n*   **Prepared By:** [Clinician Name & Role]\n*   **Signatories:** [Co-signers & Dates]",
+  "outputStats": {
+    "chars": 3763,
+    "words": 539,
+    "estTokens": 941
+  },
+  "score": {
+    "recall": 0.571,
+    "factsSupplied": 7,
+    "factsHit": 4,
+    "missed": [
+      "Took biotin for about 10 days and stopped before blood test; advised not to restart",
+      "Risks explained (bleeding, infection, scar, hoarseness, hypocalcaemia, possible completion surgery); consent signed with husband",
+      "Repeat breast ultrasound in January with Dr. Jacob"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "42",
+      "3.9",
+      "1.2"
+    ],
+    "unsupportedNumberCount": 3,
+    "headingsExpected": 12,
+    "headingsFound": 12,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

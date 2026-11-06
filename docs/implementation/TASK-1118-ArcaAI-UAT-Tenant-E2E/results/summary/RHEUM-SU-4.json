@@ -1,0 +1,61 @@
+{
+  "tag": "matrix",
+  "case": "SU-4",
+  "dept": "RHEUM",
+  "label": "revisit, 2 encounters",
+  "agent": "uat-rheum-summary-revisit",
+  "status": 200,
+  "ms": 36401,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 599,
+    "preSummaryWords": 354,
+    "messageStats": {
+      "chars": 3855,
+      "words": 612,
+      "estTokens": 964
+    },
+    "variableChars": 3710
+  },
+  "runId": "dc0faca2-ad6f-8e05-add6-2ffad3e53652",
+  "sse": {
+    "status": 200,
+    "events": 50,
+    "ttfbMs": 129,
+    "firstTokenMs": 12417,
+    "terminal": "run.completed",
+    "terminalAtMs": 36060,
+    "deltas": 46
+  },
+  "output": "**Diagnosis**\n\n- Psoriatic arthritis with axial and peripheral involvement, HLA-B27 positive (ICD-10 code(s) not explicitly provided).\n\n**Disease Activity**\n\n- Low, close to remission.\n\n**Current Issues**\n\n- Joint and low back pain, which has improved; stiffness is now only twenty minutes in the morning.\n- Right wrist soreness by evening.\n- Persistent nail pitting.\n\n**Medication Review (Rx)**\n\n- Adalimumab biosimilar: 40 mg subcutaneously every two weeks. Next dose scheduled for December 21st, then fortnightly.\n- Methotrexate: 15 mg weekly and Folic acid 5 mg weekly. Continue as prescribed; no increase planned due to the working biologic, but continued for antibody formation prevention.\n- Etoricoxib: Stopped, not needed at this time.\n\n**Review On**\n\n- Review in three months, on March 15th, 2027.\n\n**Tests to Do**\n\n- CBC\n- LFT\n- Creatinine\n- ESR\n- CRP\n\n**Advice**\n\n- Continue the exercises and skin ointments.\n- Avoid alcohol.\n- Report fever, persistent cough, boils, or red eye.\n- Do not take live vaccines; flu vaccine is fine.\n\n**Plan**\n\n- Continue Adalimumab 40 mg subcutaneously every two weeks.\n- Continue Methotrexate 15 mg weekly and Folic acid 5 mg weekly.\n- Stop Etoricoxib as it is no longer needed.\n- Review in three months on March 15th, 2027.\n\n**Consultation Notes**\n\n- The patient reported significant improvement in joint stiffness (now only twenty minutes) and low back pain (two out of ten). Right wrist soreness was noted by the doctor during examination, but no swelling was present.\n- Screening tests showed negative Mantoux (four millimetre), IGRA, Chest X-ray, HBsAg, and anti-HCV.\n- Inflammation markers have decreased: ESR is 22 mm/hr (previously 46 mm/hr) and CRP is 6 mg/L (previously 22 mg/L). Hemoglobin improved to 12.1 g/dL (from 11.4 g/dL). SGPT was normal at 28 U/L.\n- The disease activity was assessed as low, close to remission.\n\n**Lab Reports**\n\n- ESR: 22 mm/hr\n- CRP: 6 mg/L\n- Hemoglobin: 12.1 g/dL\n- SGPT: 28 U/L\n- Creatinine: 0.7 mg/dL",
+  "outputStats": {
+    "chars": 1984,
+    "words": 322,
+    "estTokens": 496
+  },
+  "score": {
+    "recall": 0,
+    "factsSupplied": 5,
+    "factsHit": 0,
+    "missed": [
+      "Mild site redness and itching for one day after the first dose only",
+      "One common cold for 3 days, no fever; no TB contact",
+      "Etoricoxib taken for 2 weeks only and stopped",
+      "BP 116/74, pulse 76, weight 62.5 kg",
+      "Screening negative: Mantoux 4 mm, IGRA negative, chest X-ray normal, HBsAg, anti-HCV, HIV negative"
+    ],
+    "trapHits": [
+      "Etoricoxib continued"
+    ],
+    "unsupportedNumbers": [
+      "21",
+      "28"
+    ],
+    "unsupportedNumberCount": 2,
+    "headingsExpected": 10,
+    "headingsFound": 10,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

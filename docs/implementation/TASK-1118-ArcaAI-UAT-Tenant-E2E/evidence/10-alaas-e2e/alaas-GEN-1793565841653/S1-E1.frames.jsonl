@@ -1,0 +1,8 @@
+{"seq":0,"event":"status","status":"idle","tMs":14}
+{"seq":1,"event":"consultation.state","consultationId":"01a198da-daa2-7b6c-9fe6-1aee6c289d18","status":"OPEN","processing":"IDLE","launchState":"new_visit","encounter":{"seq":1,"visitType":"new-visit","externalRef":"alaas-GEN-1793565841653-nv1","startedAt":"2026-11-01T20:44:02.082Z"},"encounterCount":1,"readOnly":false,"reopenAllowed":false,"lastActivityAt":"2026-11-01T20:44:02.082Z","pausedTotalMs":0,"serverNow":"2026-11-01T20:44:03.030Z","tMs":1378}
+{"seq":0,"event":"error","code":"BAD_MESSAGE","message":"`mic.hint.micId` must be an integer 0..255","tMs":1381}
+{"seq":2,"event":"status","status":"starting","consultationId":"01a198da-daa2-7b6c-9fe6-1aee6c289d18","tMs":1381}
+{"seq":3,"event":"consultation.state","consultationId":"01a198da-daa2-7b6c-9fe6-1aee6c289d18","status":"OPEN","processing":"IDLE","launchState":"new_visit","encounter":{"seq":1,"visitType":"new-visit","externalRef":"alaas-GEN-1793565841653-nv1","startedAt":"2026-11-01T20:44:02.082Z"},"encounterCount":1,"readOnly":false,"reopenAllowed":false,"lastActivityAt":"2026-11-01T20:44:02.082Z","pausedTotalMs":0,"serverNow":"2026-11-01T20:44:03.217Z","tMs":1566}
+{"seq":4,"event":"error","code":"HOPE_STT_FAILED","message":"STT streaming service at capacity","tMs":1832}
+{"seq":5,"event":"status","status":"error","detail":"HOPE_STT_FAILED","tMs":1833}
+{"seq":6,"event":"error","code":"NOT_RECORDING","message":"nothing is being recorded","tMs":273083}

@@ -1,0 +1,84 @@
+{
+  "slug": "uat_rheum_new_visit",
+  "name": "Rheumatology – New / Referral note",
+  "description": "Running-note shape for a Rheumatology new / referral visit: the headings of the ALaaSDocs reference prompt, verbatim and in order. source: ALaaSDocs rheumatology_new_referral.md",
+  "shape": {
+    "schemaVersion": "1.0",
+    "title": "Rheumatology Consultation Note — New / Referral Visit",
+    "globalInstruction": "Write the clinical note in English only, in the third person and past tense, using the section headings exactly as declared. Record only what the doctor or patient stated in the consultation; add no recommendations, interpretations, diagnoses, plans or findings of your own. Never invent identifiers (names, hospital or visit numbers, dates), signatures or signatories; record them only where stated. State medication names and doses precisely. Document a negative history only when it was explicitly stated. Leave a section empty (null) when nothing relevant was stated, and write no placeholder text. Do not carry over information from any other patient. Follow SAIL documentation guidelines: logical organisation, clinical relevance and clarity, omitting irrelevant detail. Use any contextual inputs for continuity only; do not repeat them verbatim. Recognise both expanded and abbreviated forms of joints and laboratory tests as listed in the section guidance.",
+    "sections": [
+      {
+        "key": "symptoms",
+        "title": "Symptoms",
+        "form": "BULLETS",
+        "instruction": "- List all patient-reported symptoms (joint pain, stiffness, swelling), with onset, duration, pattern (e.g., morning stiffness), and systemic features (fever, fatigue)."
+      },
+      {
+        "key": "current_issues",
+        "title": "Current Issues",
+        "form": "BULLETS",
+        "instruction": "- Highlight today’s primary concerns (e.g., difficulty walking, hand function limitations)."
+      },
+      {
+        "key": "past_history",
+        "title": "Past History",
+        "form": "PROSE",
+        "instruction": "- Summarize prior rheumatologic diagnoses, surgeries, and comorbid conditions."
+      },
+      {
+        "key": "treatment_history",
+        "title": "Treatment History",
+        "form": "BULLETS",
+        "instruction": "- Document previous/current therapies (NSAIDs, DMARDs, biologics), including dose, duration, response, and adverse effects."
+      },
+      {
+        "key": "personal_history",
+        "title": "Personal History",
+        "form": "BULLETS",
+        "instruction": "- Note lifestyle factors, occupation, tobacco/alcohol use, exercise habits, and support system."
+      },
+      {
+        "key": "family_history",
+        "title": "Family History",
+        "form": "BULLETS",
+        "instruction": "- Record any familial autoimmune or rheumatic diseases (relationship and diagnosis)."
+      },
+      {
+        "key": "general_examination",
+        "title": "General Examination",
+        "form": "BULLETS",
+        "instruction": "- Provide key vitals and systemic findings (rash, lymphadenopathy, organomegaly)."
+      },
+      {
+        "key": "local_examination",
+        "title": "Local Examination",
+        "form": "BULLETS",
+        "instruction": "- Tender Joint Count (TJC): total tender joints.\n- Swollen Joint Count (SJC): total swollen joints.\n- Specify counts per joint type if mentioned (TMJ, SCJ, ACJ, SHO, ELB, WRIST, MCP, PIP, DIP, IP, CMC, HIP, KNEE, ANKLE, MTP, PIP [toe], DIP [toe], SIJ)."
+      },
+      {
+        "key": "impression",
+        "title": "Impression",
+        "form": "BULLETS",
+        "instruction": "- State working/confirmed diagnosis and differential, with diagnostic code(s) if stated by the clinician."
+      },
+      {
+        "key": "plan",
+        "title": "Plan",
+        "form": "BULLETS",
+        "instruction": "- Outline investigations (ESR, CRP, autoantibody panels, imaging) and management steps (medications, referrals, physiotherapy)."
+      },
+      {
+        "key": "patient_global_health",
+        "title": "Patient Global Health (PtGH)",
+        "form": "BULLETS",
+        "instruction": "- Record the patient’s self-rated health status if provided."
+      },
+      {
+        "key": "remarks",
+        "title": "Remarks",
+        "form": "BULLETS",
+        "instruction": "- Note additional clinician observations or contextual factors."
+      }
+    ]
+  }
+}

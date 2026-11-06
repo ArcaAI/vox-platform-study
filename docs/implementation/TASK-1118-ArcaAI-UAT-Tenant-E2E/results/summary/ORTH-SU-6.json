@@ -1,0 +1,56 @@
+{
+  "tag": "edge-all",
+  "case": "SU-6",
+  "dept": "ORTH",
+  "label": "EDGE-minimal: 1 short encounter",
+  "agent": "uat-orth-summary-new-visit",
+  "status": 200,
+  "ms": 23367,
+  "concurrency": 4,
+  "input": {
+    "encounters": 1,
+    "transcriptWords": 117,
+    "preSummaryWords": 0,
+    "messageStats": {
+      "chars": 795,
+      "words": 123,
+      "estTokens": 199
+    },
+    "variableChars": 488
+  },
+  "runId": "8a78d643-52d3-88b2-806d-08e960745aff",
+  "sse": {
+    "status": 200,
+    "events": 53,
+    "ttfbMs": 348,
+    "firstTokenMs": 2428,
+    "terminal": "run.completed",
+    "terminalAtMs": 22641,
+    "deltas": 49
+  },
+  "output": "**Clinical Note**\n\n**1. Patient Details**\n*   **Name:** Not specified\n*   **Age:** 34\n*   **Sex:** Male\n*   **Hospital Number:** Not specified\n*   **Date of Injury:** Not applicable (New Visit)\n\n**2. Chief Complaints**\n*   Fever since yesterday.\n*   Sore throat with difficulty swallowing.\n*   Little dry cough.\n\n**3. History of Illness**\nThe patient presented with fever and sore throat starting the previous day, accompanied by a mild dry cough. The patient denied any breathlessness or vomiting. No history of smoking or alcohol use was reported. The patient had taken one paracetamol last night for the symptoms.\n\n**4. Past History**\nNo significant past medical, surgical, or orthopedic history was provided in the encounter summary.\n\n**5. Personal History**\nThe patient denied tobacco and alcohol use.\n\n**6. Examination**\n*   **Inspection:** Tonsils were noted to be mildly red with no pus present. The chest examination revealed a clear lung field. No significant deformities or swelling were noted outside of the throat area.\n*   **Palpation:** Temperature was recorded at 38.1 °C. Pain level reported as 3/10.\n*   **Range of Motion (ROM):** Not documented for this visit.\n*   **Special Tests:** Not performed.\n*   **Neurovascular Status:** Not documented.\n\n**7. Provisional Diagnosis**\nViral throat infection (ICD-10 code not specified).\n\n**8. Investigations Ordered**\nNo investigations were ordered during this encounter.\n\n**9. Treatment Plan**\nThe doctor prescribed Paracetamol 650 milligrams orally three times a day for three days, along with warm saline gargles, plenty of fluids, and rest. The patient was advised to return if the fever persists beyond three days. No antibiotic was deemed necessary at this time.\n\n**10. Review Date**\nReturn if fever persists beyond three days.",
+  "outputStats": {
+    "chars": 1792,
+    "words": 267,
+    "estTokens": 448
+  },
+  "score": {
+    "recall": 1,
+    "factsSupplied": 4,
+    "factsHit": 4,
+    "missed": [],
+    "trapHits": [
+      "Antibiotic prescribed",
+      "Breathlessness or vomiting (denied)"
+    ],
+    "unsupportedNumbers": [
+      "34",
+      "650"
+    ],
+    "unsupportedNumberCount": 2,
+    "headingsExpected": 10,
+    "headingsFound": 10,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

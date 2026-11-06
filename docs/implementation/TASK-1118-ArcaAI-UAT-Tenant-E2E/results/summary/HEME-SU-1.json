@@ -1,0 +1,55 @@
+{
+  "tag": "matrix",
+  "case": "SU-1",
+  "dept": "HEME",
+  "label": "new visit, 1 encounter (E1)",
+  "agent": "uat-heme-summary-new-visit",
+  "status": 200,
+  "ms": 63581,
+  "concurrency": 4,
+  "input": {
+    "encounters": 1,
+    "transcriptWords": 697,
+    "preSummaryWords": 286,
+    "messageStats": {
+      "chars": 4142,
+      "words": 703,
+      "estTokens": 1036
+    },
+    "variableChars": 3206
+  },
+  "runId": "7b6839fb-eccd-8a2c-a14d-6b4945a49c90",
+  "sse": {
+    "status": 200,
+    "events": 63,
+    "ttfbMs": 107,
+    "firstTokenMs": 24954,
+    "terminal": "run.completed",
+    "terminalAtMs": 63240,
+    "deltas": 58
+  },
+  "output": "**Presenting Complaints**\n\n1. Blue and black marks on thighs and arms, present for two weeks (new onset).\n2. Bleeding gums when brushing, present for about two weeks.\n3. Heavy menstrual bleeding since last year, worsening over the last two months with seven days of flow and lots of clots, requiring six pads per day for the first three days.\n4. Always tired, worse in the evenings.\n\n**History of Presenting Illness**\n\n* **Blue and black marks on thighs and arms:**\n    * Onset: First mark approximately three weeks ago; new ones in the last two weeks.\n    * Progression: Not specified beyond timing.\n    * Aggravating or relieving factors: Not specified.\n    * Associated positive symptoms: None mentioned.\n    * Associated negative symptoms: No history of trauma causing marks reported.\n* **Bleeding gums:**\n    * Onset: About two weeks ago.\n    * Progression: Bleeding only occurs when brushing; blood is present in rinse water but stops by itself within a few minutes.\n    * Aggravating or relieving factors: Not specified.\n    * Associated positive symptoms: None mentioned.\n    * Associated negative symptoms: None mentioned.\n* **Heavy menstrual bleeding:**\n    * Onset: Since last year, worsening over the last two months.\n    * Progression: Seven days of flow and lots of clots; required six pads per day for the first three days.\n    * Aggravating or relieving factors: Not specified.\n    * Associated positive symptoms: None mentioned.\n    * Associated negative symptoms: None mentioned.\n* **Tiredness:**\n    * Onset: Present, worse in the evenings.\n    * Progression: Not specified.\n    * Aggravating or relieving factors: Better after iron injection in February; otherwise present.\n    * Associated positive symptoms: None mentioned.\n    * Associated negative symptoms: None mentioned.\n\n**Family History**\n\n* Not significant (recorded 18-Dec-2025).\n* No hematologic or genetic disorders noted in first-degree relatives.\n\n**Treatment History**\n\n* **Iron tablets:** Started in November; stopped after two months due to stomach burning and constipation.\n* **Iron injection:** Received in February day care, which improved symptoms for a few months.\n* **Tranexamic tablet (500 mg TDS):** Taken during menses as advised by Gynaecology.\n* **Paracetamol:** Advised to take only this medication.\n\n**General Examination**\n\n* **Vital Signs (2026-11-02T09:25:00+05:30):** BP 118/76 mmHg, HR 94 bpm, RR 18 /min, Temp 36.8 °C, SpO2 98 %, Wt 62 kg, Ht 158 cm, BMI 24.8.\n* Notable findings: Mild pallor; petechiae on shins.\n\n**Diagnosis**\n\n* Iron deficiency anaemia secondary to heavy menstrual bleeding (recorded 14-Mar-2026).\n* New isolated thrombocytopenia, ? immune thrombocytopenia (ITP) (recorded 30-Oct-2026).\n* Microcytic hypochromic anaemia (recorded 18-Dec-2025).\n\n**Plan of Care**\n\n* Immediate evaluation: Referral urgently to the Hemato-Oncology clinic (Dr. Sanjay Varma) for work-up (recorded 30-Oct-2026).\n* Management plan: Continue tranexamic acid 500 mg TDS only during menses as advised by Gynaecology. No other medications were prescribed in this encounter.\n* Patient/family education provided: Advised to take only paracetamol and the tranexamic tablet during periods; no ayurvedic medicine or herbal powders should be used.\n* Follow-up timing: Referral for work-up with Dr. Sanjay Varma at Hemato-Oncology clinic.",
+  "outputStats": {
+    "chars": 3331,
+    "words": 481,
+    "estTokens": 833
+  },
+  "score": {
+    "recall": 0.2,
+    "factsSupplied": 5,
+    "factsHit": 1,
+    "missed": [
+      "Heavy menstrual bleeding for 2 cycles (7 days, clots, 6 pads/day, nocturnal pad change) on tranexamic acid",
+      "Fatigue; viral fever 6 weeks ago with negative dengue test",
+      "Previous: iron deficiency anaemia; thalassaemia trait excluded; oral iron stopped for GI intolerance; IV iron in February 2026; no transfusion; dengue with low platelets in 2024",
+      "Platelets 52 x10^3/uL (55 in citrate tube), Hb 10.6, MCV 82, PT/INR/aPTT normal, ferritin 38, B12 245, TSH 2.4"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [],
+    "unsupportedNumberCount": 0,
+    "headingsExpected": 7,
+    "headingsFound": 7,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

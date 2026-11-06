@@ -1,0 +1,19 @@
+[
+  {
+    "slug": "uat-gen-consultation",
+    "activeId": "01a1989b-70dc-7acc-a8a2-b60c01742687",
+    "lineageKeys": "slug,name,paletteKey,versionCount,latestVersionNumber,deprecatedCount,active,draft,assignment,origin,tags,updatedAt",
+    "activeVersion": 1,
+    "activeStatus": "PUBLISHED",
+    "draftStatus": 201,
+    "patch": 200,
+    "validate": 200,
+    "validateErrors": 0,
+    "publish": 200,
+    "newId": "01a19b3f-cd0b-7ba7-a006-a94771fa2cf0",
+    "newVersion": 2,
+    "newStatus": "PUBLISHED",
+    "nodes": 10,
+    "hasPresummary": false
+  }
+]

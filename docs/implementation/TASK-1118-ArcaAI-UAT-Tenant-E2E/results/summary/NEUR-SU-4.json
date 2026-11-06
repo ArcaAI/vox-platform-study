@@ -1,0 +1,59 @@
+{
+  "tag": "matrix",
+  "case": "SU-4",
+  "dept": "NEUR",
+  "label": "revisit, 2 encounters",
+  "agent": "uat-neur-summary-revisit",
+  "status": 200,
+  "ms": 53060,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 588,
+    "preSummaryWords": 356,
+    "messageStats": {
+      "chars": 3875,
+      "words": 601,
+      "estTokens": 969
+    },
+    "variableChars": 3661
+  },
+  "runId": "93bb412d-7abd-8355-8bb2-c6ae7aa26ae9",
+  "sse": {
+    "status": 200,
+    "events": 47,
+    "ttfbMs": 111,
+    "firstTokenMs": 17764,
+    "terminal": "run.completed",
+    "terminalAtMs": 52683,
+    "deltas": 43
+  },
+  "output": "**Diagnosis & Visit Context**\nThe patient was seen for a follow-up visit in the Neurology department. The confirmed diagnoses included Right posterior canal BPPV (recurrence noted on 2026-11-02) and Hypertension, along with Type 2 Diabetes.\n\n**Interval Since Last Visit**\nThe last documented encounter prior to this revisit was six weeks ago.\n\n**Previous Recommendations**\nDuring the previous visit, recommendations included performing Epley manoeuvre twice for BPPV relief, avoiding lying flat for 24 hours post-manoeuvre, sleeping with the head raised on two pillows, and avoiding sudden neck extension. Brandt-Daroff exercises were advised thrice daily if giddiness recurred. The plan also targeted BP optimization to below 130/80 mmHg.\n\n**Adherence Assessment**\nThe patient reported no recurrence of episodes or symptoms such as weakness, speech problems, or headache since the last visit. No specific adherence issues regarding previous advice were noted for this encounter.\n\n**Current Symptom Assessment**\nThe patient reported no more episodes of giddiness, weakness, speech problems, or other neurological symptoms compared to the baseline.\n\n**Comparative Clinical Findings**\nNeurological examination today showed clear speech, symmetrical face, and normal power five by five in all limbs with normal sensation. Gait was normal, and Romberg test was negative. The right carotid bruit remained present without new findings.\n\n**Medication Effectiveness & Tolerance**\nThe patient was prescribed Tab Amlodipine 10 mg OD (recorded 2026-07-07). He reported no muscle pain while taking Atorvastatin 80 mg at night. No specific issues with the current medications were noted, other than adherence to previous instructions regarding clopidogrel cessation and aspirin use.\n\n**New Patient Concerns**\nThe patient denied any new complaints since the last visit, including giddiness, headache, vision changes, or numbness.\n\n**New Clinical Findings**\nNo new neurological findings were identified during this revisit beyond the status of the BPPV recurrence which was managed with Epley manoeuvre twice on 2026-11-02.\n\n**Laboratory & Imaging Updates**\nThe patient's laboratory results from December 12, 2026, showed good control: HbA1c was 7.0%, LDL Cholesterol was 62 mg/dL (down from 118 mg/dL), Triglycerides were 130 mg/dL, and Creatinine was 1.0 mg/dL.\n\n**Comorbidity Control Status**\nBlood pressure was noted at 152/90 mmHg on the day of the visit. The patient reported good discipline regarding diet (very less salt) and walking (thirty minutes every evening).\n\n**Vital Signs**\nBP recorded today was 152/90 mmHg (right arm); left arm BP was 148/88 mmHg. Heart rate was 78 bpm, Respiratory Rate was 16/min, Temperature was 36.8 °C, and SpO2 was 97%.\n\n**Additional Discussion Points**\nThe patient confirmed that he had completed the clopidogrel as written in the discharge summary and was now taking aspirin only. He reported no issues with pantoprazole use for stomach upset.\n\n**Doctor’s Current Instructions**\nThe doctor performed the Epley manoeuvre twice, which provided relief. Post-manoeuvre advice included avoiding lying flat for 24 hours, sleeping with the head raised on two pillows, and avoiding sudden neck extension. Brandt-Daroff exercises were advised thrice daily if giddiness recurs. The plan was to optimize BP by physician with a target below 130/80 mmHg. A review in three months or earlier was scheduled if giddiness recurs or if there is any weakness, speech trouble, double vision, or severe headache.",
+  "outputStats": {
+    "chars": 3520,
+    "words": 515,
+    "estTokens": 880
+  },
+  "score": {
+    "recall": 0.167,
+    "factsSupplied": 6,
+    "factsHit": 1,
+    "missed": [
+      "One minor bruise after hitting a door, no gum bleeding or black stools; pantoprazole stopped with clopidogrel",
+      "No statin myalgia on atorvastatin 80 mg; adherent to BP tablets",
+      "BP 130/78, pulse 72, weight 70.5 kg, SpO2 98%",
+      "Echo LVEF 60%, no thrombus, no PFO; 24-h Holter sinus rhythm, no AF",
+      "Vascular surgery: medical management; repeat Doppler in 3 months; revascularisation only if recurrence or progression above 70%"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "12",
+      "62"
+    ],
+    "unsupportedNumberCount": 2,
+    "headingsExpected": 14,
+    "headingsFound": 14,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

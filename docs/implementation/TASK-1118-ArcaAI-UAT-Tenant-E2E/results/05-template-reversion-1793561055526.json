@@ -1,0 +1,79 @@
+[
+  {
+    "key": "pre:surg",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 102.1,
+    "status": "APPROVED"
+  },
+  {
+    "key": "pre:rheum",
+    "patch": 200,
+    "approve": 409,
+    "approveSec": 102.3,
+    "findings": "PROMPT_INJECTION_ADVISORY: ; PROMPT_SCREENING_UNSAFE:3201865d4cd7f659 ; PROMPT_INJECTION_ADVISORY: ; PROMPT_SCREENING_UNSAFE:3201865d4cd7f659"
+  },
+  {
+    "key": "pre:neur",
+    "patch": 200,
+    "approve": 409,
+    "approveSec": 100.5,
+    "findings": "PROMPT_INJECTION_ADVISORY: ; PROMPT_SCREENING_UNSAFE:4ea8341fc874e1e5|2c381e1a67e948c7 ; PROMPT_INJECTION_ADVISORY: ; PROMPT_SCREENING_UNSAFE:4ea8341fc874e1e5|2c381e1a67e948c7"
+  },
+  {
+    "key": "pre:orth",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 97.3,
+    "status": "APPROVED"
+  },
+  {
+    "key": "pre:heme",
+    "patch": 200,
+    "approve": 409,
+    "approveSec": 99.9,
+    "findings": "PROMPT_INJECTION_ADVISORY: ; PROMPT_SCREENING_UNSAFE:2013a34b27f47d7e|5bc7336f46095ee8 ; PROMPT_INJECTION_ADVISORY: ; PROMPT_SCREENING_UNSAFE:2013a34b27f47d7e|5bc7336f46095ee8"
+  },
+  {
+    "key": "pre:bren",
+    "patch": 200,
+    "approve": 409,
+    "approveSec": 101.6,
+    "findings": "PROMPT_INJECTION_ADVISORY: ; PROMPT_SCREENING_UNSAFE:2c4ec50bd246e325 ; PROMPT_INJECTION_ADVISORY: ; PROMPT_SCREENING_UNSAFE:2c4ec50bd246e325"
+  },
+  {
+    "key": "pre:derm",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 103.5,
+    "status": "APPROVED"
+  },
+  {
+    "key": "pre:diet",
+    "patch": 200,
+    "approve": 409,
+    "approveSec": 103.7,
+    "findings": "PROMPT_INJECTION_ADVISORY: ; PROMPT_SCREENING_UNSAFE:ceb365d0752deede ; PROMPT_INJECTION_ADVISORY: ; PROMPT_SCREENING_UNSAFE:ceb365d0752deede"
+  },
+  {
+    "key": "pre:neph",
+    "patch": 200,
+    "approve": 409,
+    "approveSec": 52.4,
+    "findings": "PROMPT_INJECTION_ADVISORY: ; PROMPT_SCREENING_UNSAFE:3bc6e636a36ca66f|08c9dbf4ba70089d ; PROMPT_INJECTION_ADVISORY: ; PROMPT_SCREENING_UNSAFE:3bc6e636a36ca66f|08c9dbf4ba70089d"
+  },
+  {
+    "key": "pre:sonc",
+    "patch": 200,
+    "approve": 409,
+    "approveSec": 52.8,
+    "findings": "PROMPT_INJECTION_ADVISORY: ; PROMPT_SCREENING_UNSAFE:21e49e1505130e1a ; PROMPT_INJECTION_ADVISORY: ; PROMPT_SCREENING_UNSAFE:21e49e1505130e1a"
+  },
+  {
+    "key": "sum:surg:new_visit",
+    "patch": 200,
+    "approve": 200,
+    "approveSec": 0.1,
+    "status": "APPROVED"
+  }
+]

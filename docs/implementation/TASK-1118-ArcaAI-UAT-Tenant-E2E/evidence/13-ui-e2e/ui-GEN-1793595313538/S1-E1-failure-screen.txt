@@ -1,0 +1,48 @@
+Skip to consultation
+
+Mohanan K. P.
+
+General Medicine · Dr General Medicine UAT · 2 Nov, 11:55
+
+Recording did not start
+
+The AI service could not be told to start, so recording was stopped again. Nothing was lost. Check the connection, then press Retry.
+
+Retry
+Dismiss
+BEFORE THIS VISIT
+Generate pre-summary
+
+The pre-summary is being prepared.
+
+Show full pre-summary
+AUDIO CHECK
+Remembered for this workstation
+Microphone
+Desk mic
+Add a second microphone…
+Level
+Level unavailable
+Room
+Quiet room (recommended)
+Busy ward
+Phone or speaker
+Soft voice / far away
+
+Say a few words to check the level. Presets are set by your clinic.
+
+Language
+Default language
+
+Couldn't load modes. The default language will be used.
+
+Retry
+
+Tell the patient you’re using AI scribing before you start.
+
+Start consultation
+Desk mic · Quiet room
+Retry patient sync
+Idle
+Download All Chunks
+You're offline. Recording continues on this computer; the transcript and note catch up when the connection returns.

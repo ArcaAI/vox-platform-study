@@ -1,0 +1,42 @@
+{
+  "status": 409,
+  "body": {
+    "message": "Prompt screening refused the template — approval blocked.",
+    "reason": "PROMPT_SCREENING_REFUSED",
+    "code": "PROMPT_INJECTION_ADVISORY",
+    "findings": [
+      {
+        "code": "PROMPT_INJECTION_ADVISORY",
+        "reason": "injection classifier flagged the text (jailbreak_detection) — advisory: authored instructions often trip it",
+        "digest": "81ef0e11b75bc4bc2e28bca3155b6b8a96e4d073ba8b19a6f822fccc643518f9"
+      },
+      {
+        "code": "PROMPT_SCREENING_UNSAFE",
+        "reason": "off medical scope (check: medical_scope; regions: 81ef0e11b75bc4bc, 4403af324985b928)",
+        "digest": "81ef0e11b75bc4bc2e28bca3155b6b8a96e4d073ba8b19a6f822fccc643518f9",
+        "check": "medical_scope",
+        "regions": [
+          "81ef0e11b75bc4bc",
+          "4403af324985b928"
+        ]
+      },
+      {
+        "code": "PROMPT_INJECTION_ADVISORY",
+        "reason": "injection classifier flagged the text (jailbreak_detection) — advisory: authored instructions often trip it",
+        "digest": "4403af324985b92874a45ba31b98717bc413f66bf6b6f41a98c4931391cf4e12"
+      },
+      {
+        "code": "PROMPT_SCREENING_UNSAFE",
+        "reason": "off medical scope (check: medical_scope; regions: 81ef0e11b75bc4bc, 4403af324985b928)",
+        "digest": "4403af324985b92874a45ba31b98717bc413f66bf6b6f41a98c4931391cf4e12",
+        "check": "medical_scope",
+        "regions": [
+          "81ef0e11b75bc4bc",
+          "4403af324985b928"
+        ]
+      }
+    ],
+    "correlationId": "01a1988a-9ad8-78df-b268-c21bf57bc3e2",
+    "statusCode": 409
+  }
+}

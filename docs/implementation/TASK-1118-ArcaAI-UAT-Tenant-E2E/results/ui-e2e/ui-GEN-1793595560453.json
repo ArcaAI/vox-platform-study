@@ -1,0 +1,60 @@
+{
+  "runTag": "ui-GEN-1793595560453",
+  "dept": "GEN",
+  "ui": "http://localhost:5173",
+  "stubs": [
+    "EMR",
+    "audio helper (mmr_agent)"
+  ],
+  "maxSeconds": 20,
+  "encounters": [
+    {
+      "label": "S1-E1",
+      "regNo": "UI95560694",
+      "eventId": "ui-GEN-1793595560453-S1-E1",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": false,
+        "preSummaryButtonText": "Generating pre-summary…",
+        "noNotesHintVisible": false,
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": false,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 3388
+      },
+      "audioSeconds": 20,
+      "transcript": {
+        "chars": 556,
+        "words": 107,
+        "estTokens": 139,
+        "fidelity": null
+      },
+      "note": {
+        "chars": 2681,
+        "words": 395,
+        "estTokens": 671
+      },
+      "noteAfterStopS": 40.2,
+      "firstTranscriptS": 1.4,
+      "recapFrames": [],
+      "launchState": "new_visit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 2.8,
+        "recording": 5.6,
+        "presummary:running": 6.4,
+        "firstTranscript": 7,
+        "audioDone": 25.6,
+        "stopClicked": 25.7,
+        "presummary:ready": 30.2,
+        "noteFinal": 65.9,
+        "reviewPhase": 66.2
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    }
+  ]
+}

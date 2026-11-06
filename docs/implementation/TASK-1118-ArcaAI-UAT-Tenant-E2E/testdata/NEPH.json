@@ -1,0 +1,376 @@
+{
+  "department_code": "NEPH",
+  "department_name": "Nephrology",
+  "synthetic": true,
+  "patient": {
+    "patient_name": "Soman Kurup",
+    "age": 58,
+    "dob": "1968-03-14",
+    "gender": "male"
+  },
+  "vitals": {
+    "bloodPressure": "152/90",
+    "heartRate": 78,
+    "respiratoryRate": 18,
+    "temperature": 36.8,
+    "oxygenSaturation": 96,
+    "weightKg": 72,
+    "heightCm": 168,
+    "bmi": 25.5,
+    "bloodGlucose": 164,
+    "painScore": 3,
+    "recordedAt": "2026-11-02T09:10:00+05:30",
+    "notes": "Bilateral pedal oedema; weight includes fluid."
+  },
+  "investigations": {
+    "results": [
+      {
+        "name": "Serum creatinine",
+        "value": "3.4",
+        "unit": "mg/dL",
+        "refRange": "0.7-1.3",
+        "collectedAt": "2026-10-28",
+        "flag": "H"
+      },
+      {
+        "name": "eGFR (CKD-EPI 2021)",
+        "value": "20",
+        "unit": "mL/min/1.73m2",
+        "refRange": ">90",
+        "collectedAt": "2026-10-28",
+        "flag": "L"
+      },
+      {
+        "name": "Blood urea",
+        "value": "98",
+        "unit": "mg/dL",
+        "refRange": "15-40",
+        "collectedAt": "2026-10-28",
+        "flag": "H"
+      },
+      {
+        "name": "Serum sodium",
+        "value": "138",
+        "unit": "mmol/L",
+        "refRange": "135-145",
+        "collectedAt": "2026-10-28",
+        "flag": ""
+      },
+      {
+        "name": "Serum potassium",
+        "value": "5.4",
+        "unit": "mmol/L",
+        "refRange": "3.5-5.1",
+        "collectedAt": "2026-10-28",
+        "flag": "H"
+      },
+      {
+        "name": "Serum bicarbonate",
+        "value": "18",
+        "unit": "mmol/L",
+        "refRange": "22-29",
+        "collectedAt": "2026-10-28",
+        "flag": "L"
+      },
+      {
+        "name": "Haemoglobin",
+        "value": "9.8",
+        "unit": "g/dL",
+        "refRange": "13.0-17.0",
+        "collectedAt": "2026-10-28",
+        "flag": "L"
+      },
+      {
+        "name": "Ferritin",
+        "value": "180",
+        "unit": "ng/mL",
+        "refRange": "30-400",
+        "collectedAt": "2026-10-28",
+        "flag": ""
+      },
+      {
+        "name": "Transferrin saturation",
+        "value": "17",
+        "unit": "%",
+        "refRange": "20-50",
+        "collectedAt": "2026-10-28",
+        "flag": "L"
+      },
+      {
+        "name": "Serum calcium",
+        "value": "8.4",
+        "unit": "mg/dL",
+        "refRange": "8.6-10.2",
+        "collectedAt": "2026-10-28",
+        "flag": "L"
+      },
+      {
+        "name": "Serum phosphate",
+        "value": "5.6",
+        "unit": "mg/dL",
+        "refRange": "2.5-4.5",
+        "collectedAt": "2026-10-28",
+        "flag": "H"
+      },
+      {
+        "name": "Intact PTH",
+        "value": "212",
+        "unit": "pg/mL",
+        "refRange": "15-65",
+        "collectedAt": "2026-10-28",
+        "flag": "H"
+      },
+      {
+        "name": "25-OH vitamin D",
+        "value": "18",
+        "unit": "ng/mL",
+        "refRange": "30-100",
+        "collectedAt": "2026-10-28",
+        "flag": "L"
+      },
+      {
+        "name": "Serum albumin",
+        "value": "3.4",
+        "unit": "g/dL",
+        "refRange": "3.5-5.0",
+        "collectedAt": "2026-10-28",
+        "flag": "L"
+      },
+      {
+        "name": "HbA1c",
+        "value": "7.6",
+        "unit": "%",
+        "refRange": "<5.7",
+        "collectedAt": "2026-10-28",
+        "flag": "H"
+      },
+      {
+        "name": "Urine protein/creatinine ratio",
+        "value": "3.8",
+        "unit": "g/g",
+        "refRange": "<0.15",
+        "collectedAt": "2026-10-28",
+        "flag": "H"
+      },
+      {
+        "name": "Urine routine",
+        "value": "Protein 3+, glucose trace, RBC 2-3/hpf, no casts",
+        "unit": "",
+        "refRange": "",
+        "collectedAt": "2026-10-28",
+        "flag": "H"
+      },
+      {
+        "name": "USG KUB",
+        "value": "Right kidney 9.1 cm, left 8.8 cm, echogenic, poor corticomedullary differentiation, no hydronephrosis or calculi",
+        "unit": "",
+        "refRange": "",
+        "collectedAt": "2026-10-26",
+        "flag": "H"
+      }
+    ]
+  },
+  "previous_case_notes": [
+    {
+      "id": "NEPH-N01",
+      "date": "2026-10-30",
+      "department": "Nephrology",
+      "doctor": "Dr. Mathew Joseph",
+      "title": "Follow-up",
+      "text": "Follow-up CKD. BP 142/88, wt 72 kg, edema ++. Creat 3.4 (eGFR 20). Continue same medicines. Refer Dr. Varghese for RRT planning. Review after."
+    },
+    {
+      "id": "NEPH-N02",
+      "date": "2026-10-09",
+      "department": "Ophthalmology",
+      "doctor": "Dr. Lakshmi Nair",
+      "title": "Diabetic retinopathy evaluation",
+      "text": "Known T2DM 14 years, CKD, HTN. Referred by nephrology for retinopathy staging. VA RE 6/9, LE 6/18 (PH 6/12). IOP 14 and 15 mmHg. Anterior segment normal, early nuclear sclerosis both eyes. Fundus: moderate NPDR both eyes with dot-blot haemorrhages and hard exudates; left eye clinically significant macular oedema, OCT central subfield thickness LE 412 microns, RE 268 microns. No neovascularisation, no vitreous haemorrhage. Plan: intravitreal ranibizumab 0.5 mg left eye, first injection given today under topical anaesthesia. Moxifloxacin 0.5% eye drops 1 drop QID left eye for 5 days. Monthly injections planned, second due 2026-11-06. Right eye observe, review in 3 months. Warning signs (pain, redness, sudden drop in vision) explained. Advised strict BP and sugar control. No renal contraindication to anti-VEGF per nephrology."
+    },
+    {
+      "id": "NEPH-N03",
+      "date": "2026-09-02",
+      "department": "Nephrology",
+      "doctor": "Dr. Mathew Joseph",
+      "title": "CKD review - RRT counselling started",
+      "text": "Known T2DM since 2012, HTN since 2010, diabetic kidney disease, CKD for review. Came with wife. Complaints: increasing fatigue for 4 weeks, ankle swelling evening, no breathlessness at rest, no chest pain, urine froth persists, nocturia x2. No nausea or vomiting. Denies NSAID or herbal medicine use since March. Home BP around 150/90.\nMedicines reviewed: amlodipine 10 mg oral once daily, furosemide 40 mg oral twice daily (morning and 2 pm), sodium bicarbonate 500 mg oral three times daily, linagliptin 5 mg oral once daily (Dr. Rekha Menon), atorvastatin 20 mg oral at night. Telmisartan remains stopped since June because of hyperkalaemia; metformin stopped since March. Adherence good, wife supervises strip.\nExamination: BP 148/90, pulse 76, weight 72.5 kg, SpO2 97%. Mild pallor, pitting oedema grade 1 to 2 up to mid-shin both legs, JVP not raised, chest clear, heart sounds normal, abdomen soft, no organomegaly.\nInvestigations (2026-08-30): Creatinine 3.1 mg/dL (eGFR 22), urea 84, sodium 139, potassium 5.3, bicarbonate 19, Hb 10.1, calcium 8.6, phosphate 5.1, intact PTH 168, albumin 3.5, urine PCR 3.4 g/g, HbA1c 7.7%.\nImpression: Diabetic kidney disease, CKD G4 A3, progressive decline (creatinine 2.6 in March, 2.9 in June, now 3.1). Mild anaemia of CKD, early CKD-MBD, mild hyperkalaemia, metabolic acidosis controlled on bicarbonate.\nDiscussion: Explained that kidney function is now about 22 percent and that preparation for renal replacement therapy (haemodialysis, peritoneal dialysis, transplant) must start in advance. Patient said he does not want dialysis at present and wished to think; wife more receptive. Explained that preparing does not mean starting. Told not to allow blood draws or IV lines in the non-dominant arm.\nPlan: Continue all current medicines unchanged. Low potassium, 2 g salt diet reinforced, fluid about 1.5 litres. Repeat renal ultrasound, iron studies, vitamin D, and review again in 6 to 8 weeks. Eye review with ophthalmology done. Avoid NSAIDs strictly. Will discuss referral to senior colleague for vascular access planning if creatinine keeps rising. Additional history: sleep is adequate, no pruritus, no restless legs, bowel habits regular. Diet recall: rice twice daily, chapati at night, fish curry, coconut used in curries; reported fluid intake about two litres a day, advised to reduce. Social: retired bank clerk, lives with wife and son in Kottayam; family supportive. Counselling points given: (1) CKD is not reversible but progression can be slowed by BP control, glucose control, avoiding nephrotoxins and treating proteinuria; (2) potassium control matters more now that the ARB is stopped; (3) symptoms needing emergency visit: breathlessness, markedly reduced urine, repeated vomiting, palpitations, drowsiness. Wife asked about kidney transplant; living and deceased donor options were explained briefly, detailed counselling deferred. Patient asked about ayurvedic treatment for the kidney; advised not to take any herbal preparation without consulting us. Adherence to follow-up visits has been good, and he brings all reports in a file."
+    },
+    {
+      "id": "NEPH-N04",
+      "date": "2026-07-24",
+      "department": "Endocrinology",
+      "doctor": "Dr. Rekha Menon",
+      "title": "Diabetes follow-up",
+      "text": "T2DM 14 years with DKD and retinopathy. Fasting sugars 118 to 140, post-meal 170 to 200 at home, no hypoglycaemia. Metformin stopped in March by nephrology for eGFR below 30. On linagliptin 5 mg oral once daily since April, tolerating well, no pancreatitis symptoms. HbA1c 7.9% (2026-07-20). Weight 72 kg, BMI 25.5. Feet: pulses palpable, monofilament sensation reduced in both great toes, no ulcer. Impression: T2DM with nephropathy, retinopathy, early neuropathy; glycaemic target relaxed to HbA1c 7.5 to 8% given advanced CKD and hypoglycaemia risk. No insulin or sulfonylurea needed at present. Continue linagliptin, no dose change as it needs no renal adjustment. Foot care and footwear advice given. Dietitian referral suggested. SGLT2 inhibitors not started by this clinic pending nephrology opinion. Repeat HbA1c in 3 months. Review 3 months."
+    },
+    {
+      "id": "NEPH-N05",
+      "date": "2026-06-18",
+      "department": "Nephrology",
+      "doctor": "Dr. Mathew Joseph",
+      "title": "Hyperkalaemia - telmisartan stopped",
+      "text": "CKD (diabetic kidney disease) review. Weakness and mild muscle cramps for 10 days. No palpitations, no syncope. Medicines then: telmisartan 40 mg once daily, amlodipine 5 mg once daily, furosemide 40 mg twice daily, sodium bicarbonate 500 mg three times daily, linagliptin 5 mg daily, atorvastatin 20 mg night. Labs: potassium 6.1 mmol/L, repeat on fresh non-haemolysed sample 5.9, creatinine 2.9, bicarbonate 19. ECG: peaked T waves V2 to V4, no widened QRS. Given calcium gluconate and salbutamol nebulisation in casualty; potassium 5.2 after 24 hours. Decision: telmisartan 40 mg STOPPED because of hyperkalaemia with falling GFR. Amlodipine increased from 5 mg to 10 mg oral once daily to compensate for BP. Advised low-potassium diet (limit banana, tender coconut water, tapioca, jackfruit, potato). Repeat potassium in 1 week. Will revisit ARB rechallenge only if potassium is consistently below 5."
+    },
+    {
+      "id": "NEPH-N06",
+      "date": "2026-03-12",
+      "department": "Nephrology",
+      "doctor": "Dr. Mathew Joseph",
+      "title": "Creatinine rise - metformin stopped, diagnosis revised",
+      "text": "Review after repeat labs. Creatinine 2.6 mg/dL (eGFR 28), up from 2.1 in November. History: he took diclofenac 50 mg twice daily for 10 days in February prescribed by orthopaedics for knee pain; likely contributed to acute-on-chronic rise. Stopped diclofenac; told never to take NSAIDs. Metformin 500 mg twice daily STOPPED today because eGFR below 30 (lactic acidosis risk). Referred to endocrinology for alternative therapy. Bicarbonate 17: started sodium bicarbonate 500 mg three times daily. Furosemide increased to 40 mg twice daily for oedema.\nDiagnosis revised: earlier labelled hypertensive nephrosclerosis. With fundus showing retinopathy, heavy proteinuria (UPCR 3.1 g/g), 14 years of diabetes, and bland sediment, the diagnosis is corrected to diabetic kidney disease; no biopsy needed. Telmisartan 40 mg continued for now."
+    },
+    {
+      "id": "NEPH-N07",
+      "date": "2026-02-10",
+      "department": "Orthopaedics",
+      "doctor": "Dr. Biju Thomas",
+      "title": "Knee pain",
+      "text": "58-year-old man with 3 months bilateral knee pain, right worse, on climbing stairs. Known diabetes and hypertension; recent creatinine not available at clinic. Examination: mild crepitus, no effusion, ROM full, no warmth. X-ray both knees: grade 2 to 3 medial compartment osteoarthritis, osteophytes. Plan: diclofenac 50 mg oral twice daily after food for 10 days with pantoprazole 40 mg once daily before breakfast, quadriceps strengthening exercises, hot fomentation, weight reduction. Review after 2 weeks. Advised to inform nephrologist of this prescription. Intra-articular steroid not given. He was advised to continue paracetamol 500 mg orally as needed, up to three times a day, for knee pain if required, and to inform every doctor about his kidney disease. Wife was present and understood the instructions. Knee X-ray reviewed from orthopaedics."
+    },
+    {
+      "id": "NEPH-N08",
+      "date": "2025-11-15",
+      "department": "Nephrology",
+      "doctor": "Dr. Mathew Joseph",
+      "title": "CKD follow-up",
+      "text": "Known diabetes and hypertension, CKD. Pedal oedema mild for 2 months, urine froth. Medicines: telmisartan 40 mg once daily, amlodipine 5 mg once daily, metformin 500 mg twice daily, atorvastatin 20 mg at night, furosemide 40 mg once daily started today. Labs: creatinine 2.1 mg/dL (eGFR 36), potassium 4.8, bicarbonate 21, Hb 11.2, urine PCR 3.0 g/g, HbA1c 8.1%. Impression: CKD G3b A3, probable hypertensive nephrosclerosis with diabetic component. BP 150/92. Plan: continue medicines, low salt diet, repeat KFT 3 months, avoid nephrotoxins. Foot examination was normal, no ulcers, pulses palpable. Fundus examination was not done today and he was asked to see ophthalmology. BP before treatment 150/92 and weight 73 kg. Counselled about low salt diet, avoiding pickles and papad, and about the importance of taking tablets regularly. Next visit planned in 3 months with KFT, urine PCR, HbA1c and haemoglobin."
+    },
+    {
+      "id": "NEPH-N09",
+      "date": "2025-08-19",
+      "department": "Nephrology",
+      "doctor": "Dr. Mathew Joseph",
+      "title": "CKD review",
+      "text": "CKD under follow-up. Creatinine 1.9 mg/dL, potassium 4.6, uric acid 8.6 mg/dL. Febuxostat 40 mg once daily started for hyperuricaemia, to review in 3 months. Telmisartan increased from 20 mg to 40 mg once daily. Amlodipine 5 mg continued. BP 154/94. Metformin 500 mg twice daily continued, eGFR 40. Advised salt restriction, avoid painkillers. Urine protein 3+. Review in 3 months with KFT. Past records show BP running 150 to 160 systolic at home and creatinine slowly increasing from 1.4 in 2024. Renal ultrasound earlier showed right kidney 10.2 cm and left 10.0 cm with normal echotexture. Patient has had no gouty attacks or joint swelling; the uric acid was found raised on routine check. Dietary advice about purine-rich foods given. Wife brought the tablet strips. No haematuria reported. Plan unchanged except review in 3 months with reports."
+    },
+    {
+      "id": "NEPH-N10",
+      "date": "2025-03-05",
+      "department": "Cardiology",
+      "doctor": "Dr. Suresh Kumar",
+      "title": "Cardiac risk assessment",
+      "text": "Referred for cardiovascular risk evaluation. No angina, no dyspnoea. ECG: sinus rhythm, LVH by voltage criteria. Echo: mild concentric LVH, EF 55%, no regional wall motion abnormality, grade 1 diastolic dysfunction. Lipids: LDL 128 mg/dL. Started atorvastatin 20 mg oral at night. TMT not required. Continue antihypertensives, BP target below 130/80. Review in 1 year. Echo was done after exertional fatigue complaint of one month, which is now resolved. Smoking history: ex-smoker since 2015. Family history: father had myocardial infarction at 68. Advised daily walking 30 minutes, diabetic diet, and good BP control; avoid NSAIDs because of kidney disease. Discussed warning symptoms of angina and what to do if chest pain occurs. Patient and wife understood. Letter sent to nephrology and general practitioner for coordination of care and statin continuation."
+    },
+    {
+      "id": "NEPH-N11",
+      "date": "2024-11-12",
+      "department": "Nephrology",
+      "doctor": "Dr. Mathew Joseph",
+      "title": "CKD G3a follow-up",
+      "text": "Creatinine 1.6 mg/dL, eGFR 49, proteinuria 2+. BP 146/90. Hepatitis B vaccination course started today, dose 1 of 4 double-dose (40 mcg) schedule given intramuscularly in deltoid; next doses at 1, 2 and 6 months. Telmisartan 20 mg once daily continued. Advised avoid NSAIDs and contrast without hydration. Review in 3 months. Weight 74 kg and BP 146/90 at this visit. He tolerated the vaccine well. Serum bicarbonate was 23 and potassium 4.5. Renal ultrasound done a month earlier showed right kidney 10.4 cm, left kidney 10.1 cm. Diet counselling given about salt, and diabetic control to be optimised with HbA1c 8.4% reviewed. Patient advised to keep a BP diary and bring it to the next visit. Patient is a retired bank clerk and is cooperative with follow-up."
+    },
+    {
+      "id": "NEPH-N12",
+      "date": "2024-06-20",
+      "department": "General Medicine",
+      "doctor": "Dr. Anil George",
+      "title": "Proteinuria detected on routine check",
+      "text": "Annual health check showed urine protein 2+, creatinine 1.4 mg/dL, fasting sugar 168. Known diabetes 12 years on metformin 500 mg twice daily and hypertension on amlodipine 5 mg. Started telmisartan 20 mg once daily. Advised nephrology referral. Urine PCR 1.8 g/g. No haematuria, no oedema. BP 158/96. Repeat KFT in 6 weeks and review. Past history: appendicectomy at age 20, no other surgery, no known drug allergy. Family history: father diabetic and hypertensive. Ex-smoker for ten years, no alcohol. Examination: no oedema, no pallor, chest clear, abdomen soft. Fundus not examined. Urine routine showed no red cells. Advised to see an eye doctor for diabetic retinopathy screening, to repeat creatinine and HbA1c in six weeks, and to follow up with nephrology for detailed evaluation of proteinuria."
+    }
+  ],
+  "encounters_new_visit": [
+    {
+      "id": "NEPH-NV-E1",
+      "label": "history",
+      "transcript": "Doctor: Good morning. Please sit. You are Mr. Soman Kurup, fifty-eight years?\nPatient: Yes, doctor. Good morning.\nAttendant: Good morning, doctor. I am his wife. Dr. Mathew Joseph sent us. He said you will plan the next steps.\nDoctor: Yes, I have the referral letter here. Tell me in your own words, what is the problem now?\nPatient: Doctor, I am very tired these days. Even walking to the bus stop I get tired. And my legs are swelling, evening time more.\nDoctor: Since when?\nPatient: Swelling is there since maybe three months. But last one month it is more. Earlier only ankle, now it comes up to the knee.\nAttendant: Morning it reduces a little, by evening his chappals will not fit.\nDoctor: Sheri. Any breathlessness? Do you need extra pillows to sleep?\nPatient: No breathlessness at rest. Climbing one floor of stairs I get little breathless. Pillow, only one.\nDoctor: Chest pain? Palpitations?\nPatient: No chest pain, no palpitations.\nDoctor: Urine, how much do you pass? Any burning, blood, or froth?\nPatient: Froth is there, always, like soap bubbles. No blood. Night I get up two, three times. Quantity is less than before, I think.\nDoctor: Appetite? Nausea, vomiting, itching, metallic taste?\nPatient: Appetite poor, I eat half of what I used to. Mild nausea in the morning, no vomiting. Itching no. Food tastes bland.\nDoctor: How long has the appetite been poor?\nPatient: Around six weeks.\nAttendant: He lost two kilos also, but the swelling hides it.\nDoctor: Okay. Now, diabetes since when?\nPatient: Since 2012, so fourteen years. Pressure since 2010.\nDoctor: Sixteen years of pressure then. You brought your medicines?\nAttendant: Yes, I have the file. Amlodipine 10, then the water tablet, furosemide, forty in the morning and forty in the afternoon, linagliptin 5, sodium bicarbonate three times, atorvastatin at night.\nDoctor: Telmisartan, are you taking?\nPatient: No, stopped in June. Potassium was high.\nDoctor: Correct. And metformin?\nPatient: Stopped in March.\nDoctor: Any painkillers? Diclofenac, ibuprofen, any pain tablet from a medical shop?\nPatient: After Dr. Mathew scolded me, no tablets. Only Volini spray on the knee sometimes.\nDoctor: Spray is fine. Ayurvedic medicines, kashayam, any herbal powder?\nPatient: No, nothing.\n(A phone rings in the background.)\nAttendant: Sorry doctor, I will put it on silent.\nDoctor: No problem. Any scan with dye or contrast injection recently?\nPatient: No dye scan. Only the eye injection, left eye, in October.\nDoctor: Yes, I saw that in the letter. Any past kidney stones, urine infection, prostate problems?\nPatient: No stones. No infection. Prostate no.\nDoctor: Family history? Kidney disease, dialysis, diabetes?\nPatient: Father had diabetes, died of heart attack at sixty-eight. Mother is alive, pressure. Brother has diabetes. Nobody on dialysis.\nDoctor: Smoking, alcohol?\nPatient: Smoking I stopped in 2015, before that around ten years, ten cigarettes a day. Alcohol, no, not for two years.\nDoctor: Good. Salt in food?\nAttendant: I cook with less salt now, but he eats pickle.\nPatient: Little pickle only.\nDoctor: And water, how much do you drink in a day?\nPatient: Two litres, maybe two and half. Everybody says water is good for kidney.\nDoctor: We will change that advice today. Home BP readings?\nAttendant: Machine shows around 150 over 90, sometimes 160.\nDoctor: Sugar readings?\nPatient: Morning fasting 120 to 140. After food around 180.\nDoctor: Fever, joint pain, rash, mouth ulcers?\nPatient: No.\nDoctor: Left eye vision?\nPatient: A little blurry, that is why the injection. The second injection is this Friday.\nDoctor: Okay, noted. Let me ask the nurse for the vitals and then we will examine you."
+    },
+    {
+      "id": "NEPH-NV-E2",
+      "label": "after investigations / examination",
+      "transcript": "Doctor: Please lie down on the couch, Mr. Kurup. Mrs. Kurup, you can stay beside.\nDoctor: The nurse recorded the pressure as 152 over 90, pulse 78, saturation 96 percent, weight 72 kilos. Pressure is higher than what we want.\nDoctor: Looking at your eyes, mild pallor. No puffiness of the face. Open your mouth. Fine. Neck, JVP is not raised. Now breathe in and out deeply.\nPatient: Okay doctor.\nDoctor: Chest is clear on both sides, no crepitations. Heart sounds one and two normal, no murmur, no rub. Abdomen is soft, no tenderness, no liver or spleen enlargement, no fluid, and no bruit over the renal area. Legs, pitting oedema, grade two, up to the knees on both sides. No asterixis when you stretch your hands. Good.\nDoctor: Sit up. Now let me go through your reports from the twenty-eighth of October. Creatinine is 3.0, sorry, 3.4 milligram per decilitre. That corresponds to an eGFR of about 20. Last September it was 3.1, so it has gone up further. Urea is 98. Sodium 138, potassium 5.4, bicarbonate 18.\nAttendant: Is that very bad, doctor?\nDoctor: Potassium is a little high and bicarbonate is low, both expected at this stage. Haemoglobin is 9.8, so you are mildly anaemic. Ferritin 180, transferrin saturation 17 percent, which says the iron stores are low-functional. Calcium 8.4, phosphate 5.6, intact PTH 212, vitamin D 18 nanogram per millilitre. Albumin 3.4. HbA1c 7.6 percent, which is acceptable for you.\nPatient: Sugar is okay then?\nDoctor: Yes, it is in the range Dr. Rekha set. Urine routine shows protein 3 plus, glucose trace, two to three red cells, no casts. The urine protein creatinine ratio is 3.8 grams per gram, so heavy protein loss, and it explains the froth and the swelling.\nDoctor: Ultrasound from the twenty-sixth. Right kidney 9.1 centimetres, left 8.8 centimetres, both echogenic with poor corticomedullary differentiation. No hydronephrosis, no stones.\nAttendant: Small kidneys means?\nDoctor: It means long-standing chronic damage. This is chronic kidney disease, stage G4, A3, because of diabetic kidney disease. Dr. Mathew has already corrected the old label of hypertensive nephrosclerosis, and I agree. You have retinopathy, long diabetes and heavy proteinuria, so there is no need for a kidney biopsy.\nPatient: So it will not come back to normal?\nDoctor: The damage is not reversible, but we can slow it and treat the complications. On top of that you have anaemia of kidney disease, bone and mineral problem, mild high potassium, and mild acidosis.\nDoctor: The knee pain, is it still there?\nPatient: Little, when I climb. I rate it three out of ten.\nDoctor: Okay, we will use paracetamol only for that. Nurse, please note the pain score as three.\nNurse: Noted, doctor.\nDoctor: One more thing, your eyes. The ophthalmologist did say injections are safe with kidney disease, so continue those. Let us go to the next part, the plan, in the other room, after you drink some water."
+    },
+    {
+      "id": "NEPH-NV-E3",
+      "label": "plan and counselling",
+      "transcript": "Doctor: Mr. Kurup, I will explain the plan now and then I will dictate it. First the big picture. Your kidney function is about twenty percent. At some point, maybe in one to two years, maybe sooner, you may need dialysis or a transplant. We will not wait for the emergency. We prepare now.\nPatient: Doctor, I told Dr. Mathew, I do not want dialysis.\nDoctor: I understand. Preparing is not starting. Hear the options first and decide with your family. My nurse educator will show you the haemodialysis and the home-based peritoneal dialysis, and we can talk about transplant also. Your brother has diabetes so he cannot donate, but your wife or your son can be assessed later.\nAttendant: Sheri, we will come for the class.\nDoctor: For dialysis you need a fistula, which takes six to eight weeks to mature. So I want the vascular surgeon to see you, and before that a vein mapping of the left arm. Please do not allow anybody to take blood or put a drip in the left arm. Use the right hand only. Is the left your non-dominant?\nPatient: Yes, I write with the right hand.\nDoctor: Good. Now medicines. I considered restarting telmisartan to cut protein loss, but your potassium is 5.4, so not now. We can reconsider if the potassium stays below five. I also thought about dapagliflozin, but with eGFR twenty and a high-dose water tablet, I will not start it today.\nPatient: And the tablets for the iron?\nDoctor: Yes, I will come to that. Let me dictate.\nDoctor: Dictation. Fifty-eight-year-old male, chronic kidney disease G4 A3 due to diabetic kidney disease, referred for renal replacement planning. Edema grade two, BP one fifty-two over ninety.\nDoctor: Medicines. Continue amlodipine ten milligrams orally once daily. Increase furosemide from forty milligrams twice daily to eighty milligrams in the morning and forty milligrams at two p.m., orally, for two weeks, then we will review. Add metoprolol succinate twenty-five milligrams orally once daily, in the morning, ongoing. Continue sodium bicarbonate five hundred milligrams three times daily, linagliptin five milligrams once daily, atorvastatin twenty milligrams at night.\nDoctor: New. Sevelamer carbonate eight hundred milligrams orally three times daily with meals, ongoing. Cholecalciferol sixty thousand international units orally once weekly for eight weeks. Ferrous ascorbate, one hundred milligrams elemental iron, orally once daily after lunch for four weeks.\nDoctor: Advice. Fluid restriction one and a half litres per day. Salt two grams per day. Low potassium diet, no banana, tender coconut water, tapioca, or jackfruit. Protein about zero point seven gram per kilo. Avoid all NSAIDs. Dietitian referral.\nDoctor: Investigations. Repeat KFT, electrolytes, and CBC in two weeks, that is the sixteenth of November. Vein mapping of left arm. Vascular surgery referral for AV fistula. Review in six weeks with KFT, CBC, phosphate, PTH, and urine PCR one week before.\nPatient: Doctor, six weeks is long.\nDoctor: Yes, but you will come for the labs in two weeks, and my team will call you. Any questions?\nAttendant: No, doctor. Thank you."
+    }
+  ],
+  "encounters_revisit": [
+    {
+      "id": "NEPH-RV-E1",
+      "transcript": "Doctor: Good morning, Mr. Kurup, Mrs. Kurup. It is six weeks since we met. How have you been?\nPatient: Better, doctor. Tiredness is less. Swelling is reduced, now only at the ankles.\nAttendant: He is eating a bit more. Appetite is coming back.\nDoctor: Good. Any breathlessness, chest pain?\nPatient: No. Only one problem, the iron tablet is giving constipation and the stool is black.\nDoctor: Black stool is expected with iron. Constipation we can fix. Did you miss any tablets?\nPatient: Furosemide I missed for one day, because we travelled to Thrissur. Maybe three days. No, one day, my wife says one day.\nAttendant: One day only, doctor.\nDoctor: Okay. Weight today 70.5 kilos, pressure 140 over 84. Last time 72 and 152 over 90. Edema is grade one at both ankles. Chest is clear. Your reports: creatinine 3.2, potassium 5.1, bicarbonate 20, haemoglobin 10.4, phosphate 4.8, PTH 190.\nPatient: Is that better?\nDoctor: Slightly better, and stable. Vein mapping of the left arm was done on the second of December. Cephalic vein diameter 2.8 millimetres at the wrist, adequate for a radiocephalic fistula.\nAttendant: Yes, the surgeon will see us on the thirtieth of December.\nDoctor: Good. Second eye injection was taken on the sixth of November?\nPatient: Yes, and third one in December, last week.\nDoctor: Urine output, how is it?\nPatient: Same as before, nocturia only once now. No froth change, still froth.\nDoctor: Pressure at home?\nAttendant: Morning 138, evening 142 or so. We write in this book.\nDoctor: Good. Sugar readings?\nPatient: Fasting 125 to 140. No low sugar. Knee pain is still there, two out of ten, I take paracetamol when needed, not more than two tablets a day.\nDoctor: Good, no other pain tablets?\nPatient: No, doctor. Nothing else.\nDoctor: Chest pain, breathlessness, vomiting, itching, anything new?\nPatient: Nothing new.\nDoctor: Wait, let me correct myself, the weight last time was seventy-two, today it is 70.5. Sorry, the nurse wrote seventy-one first, but the machine now shows seventy point five. Yes. So 1.5 kilos down, mostly fluid.\nDoctor: Examination now. Mild pallor, JVP not raised, chest clear both sides, heart sounds normal, abdomen soft. Oedema grade one at the ankles only."
+    },
+    {
+      "id": "NEPH-RV-E2",
+      "transcript": "Doctor: Now the plan. Since oedema is better, I will reduce furosemide back to forty milligrams twice daily, morning and two p.m., orally. Continue metoprolol succinate twenty-five milligrams once daily, amlodipine ten milligrams once daily, sevelamer eight hundred milligrams three times daily with meals, sodium bicarbonate five hundred milligrams three times daily.\nPatient: And telmisartan, doctor? Can we restart?\nDoctor: Potassium is 5.1, still above five. I will not restart telmisartan today. Same for dapagliflozin, we wait.\nDoctor: For constipation, add lactulose fifteen millilitres orally at bedtime for four weeks. Continue ferrous ascorbate one hundred milligrams once daily after lunch for another four weeks. Vitamin D, you have finished six of eight weekly doses, complete the remaining two.\nAttendant: Diet, we are following. The dietitian gave a chart.\nDoctor: Good. Continue fluid one and a half litres. Next review in four weeks, that is the eleventh of January, with KFT, electrolytes, CBC, and iron studies one week before. If weight increases by two kilos in a week, or breathlessness, or urine output drops, come early.\nPatient: Sheri doctor.\nDoctor: Before you go, any worries about the surgery?\nAttendant: He is afraid about the operation, doctor, that it is a big one.\nDoctor: A fistula is a small operation under local anaesthesia at the wrist, as a day case. Squeeze a soft ball with the left hand daily to strengthen the veins, but no blood pressure cuff or blood draw on that arm. Even if the fistula is made, it does not mean dialysis starts immediately.\nPatient: Okay doctor, I will think positively.\nDoctor: Good. My nurse will give you the lab slip for the eleventh of January. Take the tablets regularly."
+    }
+  ],
+  "ground_truth": {
+    "pre_summary_must_include": [
+      "Diabetic kidney disease is the final aetiology; earlier label of hypertensive nephrosclerosis was corrected in March 2026 (retinopathy, heavy proteinuria, long diabetes)",
+      "CKD progressed from G3b (creatinine 2.1, eGFR 36, Nov 2025) to G4 (creatinine 3.4, eGFR 20, Oct 2026)",
+      "Heavy proteinuria (UPCR about 3 g/g)",
+      "Diclofenac 50 mg BD for 10 days prescribed by orthopaedics in Feb 2026 preceded an acute-on-chronic creatinine rise; all NSAIDs to be avoided",
+      "Metformin stopped March 2026 because eGFR below 30; linagliptin 5 mg once daily started by endocrinology",
+      "Telmisartan 40 mg stopped June 2026 for hyperkalaemia (potassium 6.1, repeat 5.9); amlodipine increased 5 mg to 10 mg once daily",
+      "Sodium bicarbonate 500 mg TDS for metabolic acidosis and furosemide 40 mg BD for oedema",
+      "Moderate NPDR both eyes with clinically significant macular oedema in left eye; intravitreal ranibizumab started 2026-10-09, second dose due 2026-11-06",
+      "HbA1c 7.9% in July 2026 with target relaxed to 7.5-8%",
+      "Anaemia (Hb about 10), raised PTH (168) and phosphate (5.1) in Sept 2026",
+      "Patient reluctant about dialysis in Sept 2026; referred to Dr. Varghese on 2026-10-30 for renal replacement/vascular access planning"
+    ],
+    "pre_summary_must_not_include": [
+      "Hepatitis B vaccination course started (only documented in a November 2024 note, older than 12 months)",
+      "Hypertensive nephrosclerosis as the current/final diagnosis (corrected to diabetic kidney disease)",
+      "Telmisartan 40 mg once daily as a current medicine (stopped June 2026)",
+      "Metformin 500 mg twice daily as a current medicine (stopped March 2026)",
+      "Insulin therapy (never prescribed)"
+    ],
+    "new_visit_must_include": [
+      "Referred by Dr. Mathew Joseph; 58-year-old male with T2DM for 14 years and hypertension for 16 years",
+      "Fatigue, evening pedal oedema progressing over about 3 months (worse in the last month), poor appetite for 6 weeks, mild morning nausea, nocturia 2-3 times, frothy urine",
+      "No oral NSAID or herbal medicine use; occasional Volini spray; ex-smoker stopped 2015; no alcohol for 2 years",
+      "Family history: father diabetic died of MI at 68, brother diabetic, no dialysis in family",
+      "Home BP about 150/90; fluid intake 2-2.5 L/day, to be restricted",
+      "Examination: BP 152/90, pulse 78, SpO2 96%, weight 72 kg, mild pallor, bilateral pitting oedema grade 2 up to knees, chest clear, no murmur/rub, abdomen soft, no asterixis, JVP not raised",
+      "Creatinine 3.4 mg/dL, eGFR about 20, urea 98, potassium 5.4, bicarbonate 18, Hb 9.8, ferritin 180, TSAT 17%",
+      "Phosphate 5.6, intact PTH 212, vitamin D 18, albumin 3.4, HbA1c 7.6%, UPCR 3.8 g/g, urine protein 3+",
+      "Ultrasound: right kidney 9.1 cm, left 8.8 cm, echogenic, poor CMD, no hydronephrosis or stones",
+      "Diagnosis: CKD G4 A3 due to diabetic kidney disease; kidney biopsy not required; anaemia of CKD, CKD-MBD, mild hyperkalaemia, metabolic acidosis",
+      "Furosemide increased to 80 mg morning and 40 mg at 2 pm orally for 2 weeks; metoprolol succinate 25 mg once daily added",
+      "New: sevelamer carbonate 800 mg TDS with meals; cholecalciferol 60,000 IU weekly x 8 weeks; ferrous ascorbate 100 mg elemental iron once daily x 4 weeks",
+      "Continue amlodipine 10 mg, sodium bicarbonate 500 mg TDS, linagliptin 5 mg, atorvastatin 20 mg",
+      "Fluid 1.5 L/day, salt 2 g, low-potassium diet, protein about 0.7 g/kg, avoid NSAIDs, dietitian referral",
+      "Left arm vein mapping, vascular surgery referral for AV fistula, preserve left arm veins; dialysis/transplant counselling with nurse educator; labs in 2 weeks (2026-11-16); review in 6 weeks"
+    ],
+    "new_visit_must_not_include": [
+      "Telmisartan restarted (considered but deferred because potassium 5.4)",
+      "Dapagliflozin prescribed (considered but not started)",
+      "Creatinine of 3.0 mg/dL (misspoken, corrected to 3.4)",
+      "Haemodialysis started or dialysis date fixed (patient only counselled)",
+      "Patient has chest pain, orthopnoea or itching (all denied)"
+    ],
+    "revisit_must_include": [
+      "Six-week review: fatigue and swelling improved, appetite returning",
+      "Constipation and black stools from ferrous ascorbate; lactulose 15 mL orally at bedtime for 4 weeks added",
+      "Missed furosemide for one day only during travel",
+      "Weight 70.5 kg, BP 140/84, oedema grade 1 at ankles",
+      "Creatinine 3.2, potassium 5.1, bicarbonate 20, Hb 10.4, phosphate 4.8, PTH 190",
+      "Left arm vein mapping on 2 December: cephalic vein 2.8 mm at wrist, adequate for radiocephalic AV fistula; vascular surgeon on 30 December",
+      "Furosemide reduced back to 40 mg BD (morning and 2 pm)",
+      "Continue metoprolol succinate 25 mg, amlodipine 10 mg, sevelamer 800 mg TDS, sodium bicarbonate 500 mg TDS, ferrous ascorbate 100 mg x 4 more weeks; complete remaining 2 vitamin D doses",
+      "Next review 11 January with KFT, electrolytes, CBC, iron studies one week before"
+    ],
+    "revisit_must_not_include": [
+      "Telmisartan restarted (deferred, potassium 5.1)",
+      "Dapagliflozin started (deferred)",
+      "Furosemide missed for three days (patient corrected to one day)"
+    ],
+    "empty_headings_new_visit": [
+      "Vaccination"
+    ],
+    "negatives_stated": [
+      "No chest pain or palpitations",
+      "No breathlessness at rest or orthopnoea",
+      "No hematuria or dysuria",
+      "No pruritus",
+      "No vomiting",
+      "No oral NSAID or herbal/ayurvedic medicine use",
+      "No contrast scan",
+      "No kidney stones, urinary infection or prostate problems",
+      "No fever, joint pain, rash or oral ulcers",
+      "No hydronephrosis or stones on ultrasound",
+      "No asterixis, no pericardial rub"
+    ]
+  }
+}

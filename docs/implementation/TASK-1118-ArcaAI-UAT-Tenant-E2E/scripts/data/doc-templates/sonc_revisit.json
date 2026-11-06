@@ -1,0 +1,77 @@
+{
+  "slug": "uat_sonc_revisit",
+  "name": "Surgical Oncology – Follow-up note",
+  "description": "Running-note shape for a Surgical Oncology follow-up visit: the headings of the ALaaSDocs reference prompt, verbatim and in order. source: ALaaSDocs surgical_oncology_followup.md",
+  "shape": {
+    "schemaVersion": "1.0",
+    "title": "Surgical Oncology Consultation Note — Follow-up Visit",
+    "globalInstruction": "Write the clinical note in English only, in the third person and past tense, using the section headings exactly as declared. Record only what the doctor or patient stated in the consultation; add no recommendations, interpretations, diagnoses, plans or findings of your own. Never invent identifiers (names, hospital or visit numbers, dates), signatures or signatories; record them only where stated. State medication names and doses precisely. Document a negative history only when it was explicitly stated. Leave a section empty (null) when nothing relevant was stated, and write no placeholder text. Do not carry over information from any other patient. Medication and supplement details must be complete: name, dose, route, frequency and duration. Prioritise today's transcript and use history only for continuity; include only sections with updates. Use any contextual inputs for continuity only; do not repeat them verbatim.",
+    "sections": [
+      {
+        "key": "patient_demographics",
+        "title": "Patient Demographics",
+        "form": "BULLETS"
+      },
+      {
+        "key": "procedure",
+        "title": "Procedure",
+        "form": "BULLETS"
+      },
+      {
+        "key": "surgery_date",
+        "title": "Surgery Date",
+        "form": "BULLETS"
+      },
+      {
+        "key": "complaints",
+        "title": "Complaints",
+        "form": "BULLETS"
+      },
+      {
+        "key": "examination",
+        "title": "Examination",
+        "form": "BULLETS"
+      },
+      {
+        "key": "general_condition",
+        "title": "General Condition",
+        "form": "BULLETS"
+      },
+      {
+        "key": "wound_or_drain",
+        "title": "Wound/Drain",
+        "form": "BULLETS"
+      },
+      {
+        "key": "medications",
+        "title": "Medications",
+        "form": "BULLETS"
+      },
+      {
+        "key": "histopathology_report",
+        "title": "Histopathology Report",
+        "form": "BULLETS"
+      },
+      {
+        "key": "plan",
+        "title": "Plan",
+        "form": "BULLETS"
+      },
+      {
+        "key": "mdt",
+        "title": "MDT",
+        "form": "BULLETS"
+      },
+      {
+        "key": "adjuvant_treatment_plan",
+        "title": "Adjuvant Treatment Plan",
+        "form": "BULLETS"
+      },
+      {
+        "key": "follow_up_plan",
+        "title": "Follow-Up Plan",
+        "form": "PROSE"
+      }
+    ]
+  }
+}

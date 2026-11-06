@@ -1,0 +1,1489 @@
+{
+  "totals": {
+    "mean_recall": 0.45,
+    "mean_score": 1.41,
+    "critical": 23,
+    "minor": 182,
+    "critical_by_cause": {
+      "a": 10,
+      "b": 8,
+      "c": 1,
+      "d": 4
+    },
+    "minor_by_cause": {
+      "a": 60,
+      "b": 31,
+      "c": 42,
+      "d": 49
+    },
+    "traps_violated": 4
+  },
+  "cases": [
+    {
+      "dept": "GEN",
+      "note": "S1-E1",
+      "run": "ui-GEN-1793606240866",
+      "recall": 0.5,
+      "achievable": 9,
+      "total": 15,
+      "factScores": [
+        0.5,
+        0.5,
+        0.5,
+        0,
+        0,
+        1,
+        1,
+        0.5,
+        null,
+        0.5,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "critical": [
+        {
+          "quote": "History of asthma and TB [S166 E1, S167 E1].",
+          "cause": "b"
+        }
+      ],
+      "minor": [
+        {
+          "quote": "He also reports tiredness since eight years ago [S70 E1]",
+          "cause": "b"
+        },
+        {
+          "quote": "with no burning, wound, or weakness [S19 E1, S26-S38]",
+          "cause": "d"
+        },
+        {
+          "quote": "and asks about color change on the feet [S44 E1]",
+          "cause": "b"
+        },
+        {
+          "quote": "BP on repeat after 10 min rest was 154/96 mmHg (first reading 150/94)",
+          "cause": "b"
+        },
+        {
+          "quote": "Common in the morning and night [S180 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "Exercise 20 minutes 4 days a week. [S235 E1, S236 E1, S237 E1]",
+          "cause": "b"
+        },
+        {
+          "quote": "Pain killers like in from. [S267 E1]",
+          "cause": "a"
+        },
+        {
+          "quote": "Come to the couch and remove the socks to the other side [S294 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "Earlier record (2026-05-05, 2026-03-10): Vitals recorded on 2026-11-02",
+          "cause": "c"
+        },
+        {
+          "quote": "Earlier record (2026-05-05): History of Type 2 Diabetes Mellitus since 2015 and Hypertension since 2017 and dyslipidemia since 2019. History of occasional tingling in both soles, mostly at night, since about August",
+          "cause": "c"
+        },
+        {
+          "quote": "Earlier record (2026-05-05): Type 2 DM, suboptimally controlled on metformin + glimepiride",
+          "cause": "d"
+        },
+        {
+          "quote": "pneumococcal vaccine advised for next visit",
+          "cause": "d"
+        }
+      ],
+      "trapsViolated": [],
+      "missed": [
+        "4 kg weight loss",
+        "blurred vision and missed eye review",
+        "polyuria and polydipsia",
+        "right side worse",
+        "date and reason glimepiride stopped"
+      ],
+      "score": 1,
+      "comment": "The drug list is right and glimepiride is under previous medications. A denied history of asthma and TB is written as present. Weight loss and blurred vision are lost."
+    },
+    {
+      "dept": "GEN",
+      "note": "S2-E1",
+      "run": "ui-GEN-1793606240866",
+      "recall": 0.1,
+      "achievable": 5,
+      "total": 11,
+      "factScores": [
+        0,
+        0,
+        0,
+        0.5,
+        0,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "critical": [
+        {
+          "quote": "Earlier record (2026-07-14): Continue Metformin 1000 mg BD, Glimepiride 2 mg OD for now, Atorvastatin 40 mg HS, Aspirin 75 mg OD.",
+          "cause": "d"
+        }
+      ],
+      "minor": [
+        {
+          "quote": "The new sugar tablet എം. പഗ്ലിഫ്ലാസിൻ [S17 E1, S18 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "Night യോഡനേഷൻ only once [S22 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "To start ൻ spacing around 128 the patient know, the patient has to take a [S56 E1, S57 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "The patient uses this to be done wonderful [S85 E1, S86 E1, S87 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "Missing any dose of Met on the phone Very rarely now maybe once [S93 E1, S94 E1, S95 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "I washed regularly as you said And use the ലോട് ചെയ്യുന്നുണ്ട് [S26 E1]",
+          "cause": "a"
+        },
+        {
+          "quote": "Earlier record (2026-05-05, 2026-03-10): BP 138/86 mmHg · HR 82 bpm",
+          "cause": "c"
+        },
+        {
+          "quote": "Urine routine from today: glucose 2+, no protein.",
+          "cause": "c"
+        },
+        {
+          "quote": "Earlier record (2026-05-05): Review in 10 weeks, or earlier if headache persists or sugar below 70 at any time.",
+          "cause": "d"
+        },
+        {
+          "quote": "Earlier record (2026-07-14): Eye check pending - ophthalmology review due this month.",
+          "cause": "d"
+        },
+        {
+          "quote": "Eye review overdue - reminded to see ophthalmology (was due July).",
+          "cause": "d"
+        },
+        {
+          "quote": "Earlier record (2026-05-05): ADD Tab Telmisartan 40 mg OD in the morning to Amlodipine 5 mg OD.",
+          "cause": "d"
+        }
+      ],
+      "trapsViolated": [],
+      "missed": [
+        "burning now 2-3/10 and sleeping through",
+        "pregabalin drowsiness resolved",
+        "genital itching 3 days, no UTI symptoms, empagliflozin continued",
+        "eye review done 2026-11-20"
+      ],
+      "score": 1,
+      "comment": "Nothing about the feet today is in the note. Glimepiride, stopped in July, is in Treatment Plan under the date of the note that stopped it. The eye review is called overdue although it was done."
+    },
+    {
+      "dept": "GEN",
+      "note": "S2-E2",
+      "run": "ui-GEN-1793606240866",
+      "recall": 0.41,
+      "achievable": 11,
+      "total": 11,
+      "factScores": [
+        0.5,
+        0,
+        0.5,
+        0.5,
+        0,
+        0.5,
+        0.5,
+        0.5,
+        0,
+        1,
+        0.5
+      ],
+      "critical": [],
+      "minor": [
+        {
+          "quote": "Amlodipine five milligrams at night [S183 E2].",
+          "cause": "b"
+        },
+        {
+          "quote": "Monofilament check confirmed diabetic neuropathy in lower limbs.",
+          "cause": "b"
+        },
+        {
+          "quote": "Urine albumin creatinine ratio follow-up in 12 weeks on May [S146 E2, S205 E2].",
+          "cause": "a"
+        },
+        {
+          "quote": "Continue the same diet and walking by the end of March [S207 E2]",
+          "cause": "b"
+        },
+        {
+          "quote": "Food cure daily [S209 E2].",
+          "cause": "a"
+        },
+        {
+          "quote": "Earlier record (2026-05-05, 2026-03-10): Vitals recorded on 2026-11-02 included BP 138/86 mmHg",
+          "cause": "c"
+        },
+        {
+          "quote": "Patient's wife reports he forgets the evening metformin about once a week when he returns late from the shop; pill box and phone alarm suggested [S98 E1, S93 E1, S94 E1].",
+          "cause": "c"
+        },
+        {
+          "quote": "Earlier record (2026-05-05): Review in 10 weeks, or earlier if headache persists or sugar below 70 at any time.",
+          "cause": "d"
+        },
+        {
+          "quote": "Earlier record (2026-07-14): Eye check pending - ophthalmology review due this month.",
+          "cause": "d"
+        },
+        {
+          "quote": "Earlier record (2026-09-23): Chest was normal.",
+          "cause": "c"
+        },
+        {
+          "quote": "To start ൻ spacing around 128 the patient know, the patient has to take a [S56 E1, S57 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "The new sugar tablet എം. പഗ്ലിഫ്ലാസിൻ [S17 E1, S18 E1].",
+          "cause": "a"
+        }
+      ],
+      "trapsViolated": [],
+      "missed": [
+        "telmisartan 40 to 80 mg, the only drug change (the list still shows 40 mg)",
+        "BP 132/82 and pulse 76 (nurse line lost by ASR)",
+        "eye review result",
+        "methylcobalamin and pregabalin in the continued list",
+        "creatinine 1.0, eGFR 80, K 4.4, A2",
+        "nerve conduction report named as such"
+      ],
+      "score": 2,
+      "comment": "No error meets the critical test, but the only drug change of the visit, telmisartan, is missing, so signing this leaves the patient on 40 mg. Metformin has no dose. Needs a rewrite."
+    },
+    {
+      "dept": "HEME",
+      "note": "S1-E1",
+      "run": "ui-HEME-1793607205574",
+      "recall": 0.5,
+      "achievable": 8,
+      "total": 14,
+      "factScores": [
+        0.5,
+        1,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        null,
+        0.5,
+        0,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "critical": [
+        {
+          "quote": "She experienced body pain, new joints, mouth sores, and headache.",
+          "cause": "b"
+        },
+        {
+          "quote": "The new iron tablets. [S244 E1]",
+          "cause": "a"
+        },
+        {
+          "quote": "the patient was advised to continue oral iron (ferrous ascorbate 100 mg with folic acid) twice daily after food",
+          "cause": "d"
+        }
+      ],
+      "minor": [
+        {
+          "quote": "blue and black discoloration on mitral areas and arms for about 2 weeks without trauma",
+          "cause": "a"
+        },
+        {
+          "quote": "tiredness in the evenings and fever in the past 2 months",
+          "cause": "b"
+        },
+        {
+          "quote": "it was better after OICS in February",
+          "cause": "a"
+        },
+        {
+          "quote": "The patient has been taking Trentonics, the Trenton tablet.",
+          "cause": "a"
+        },
+        {
+          "quote": "Obstetric history is G2P2L2 with two caesarean deliveries in 2016.",
+          "cause": "b"
+        },
+        {
+          "quote": "Earlier record (2025-12-18): No history of consanguinity reported; No history of diabetes, hypertension, thyroid disease, liver or kidney disease, or previous blood transfusion was noted.",
+          "cause": "b"
+        },
+        {
+          "quote": "Earlier record (2025-12-18): Vitals recorded on 2026-11-02 were BP 118/76 mmHg",
+          "cause": "c"
+        },
+        {
+          "quote": "Referral to Hemato-Oncology clinic for work-up was planned during the previous visit.",
+          "cause": "d"
+        },
+        {
+          "quote": "Earlier record (2025-12-18): The patient reports tiredness for about 8 months, easy fatigability on climbing stairs",
+          "cause": "d"
+        },
+        {
+          "quote": "Review in 4 weeks with HPLC report, repeat CBC and ferritin",
+          "cause": "d"
+        }
+      ],
+      "trapsViolated": [
+        "oral iron shown as continued in Plan of Care and as 'new iron tablets' in today's medications, though it was stopped for intolerance"
+      ],
+      "missed": [
+        "platelets 52, citrate 55, Hb 10.6 from the 2026-10-30 note",
+        "oral iron stopped for intolerance",
+        "IV iron in February",
+        "dengue with low platelets in 2024",
+        "cholecystectomy",
+        "negative dengue test"
+      ],
+      "score": 1,
+      "comment": "In a patient with low platelets, denied joint pain, mouth ulcers and headache are written as present, and oral iron, stopped for intolerance, is in the plan. No platelet count appears."
+    },
+    {
+      "dept": "HEME",
+      "note": "S2-E1",
+      "run": "ui-HEME-1793607205574",
+      "recall": 0.07,
+      "achievable": 7,
+      "total": 12,
+      "factScores": [
+        0.5,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "critical": [
+        {
+          "quote": "New bruises have coming and the old ones turned and yellow and are fading.",
+          "cause": "a"
+        }
+      ],
+      "minor": [
+        {
+          "quote": "No gum bleeding for the last.",
+          "cause": "a"
+        },
+        {
+          "quote": "The patient will try to treat [S112 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "Continue folic acid 5 mg once daily after food with a vitamin C-rich fruit, avoid tea within an hour of the dose, and report if the burning does not settle.",
+          "cause": "b"
+        },
+        {
+          "quote": "Order the repeat CBC and ferritin after 2 months [S120 E1].",
+          "cause": "c"
+        },
+        {
+          "quote": "Review in 4 weeks with HPLC report, repeat CBC and ferritin [S120 E1]",
+          "cause": "c"
+        },
+        {
+          "quote": "Metzer index was 12.9, which can suggest thalassaemia trait [S98 E1].",
+          "cause": "c"
+        },
+        {
+          "quote": "Earlier record (2025-12-18): Measured vitals: BP 118/76 mmHg",
+          "cause": "c"
+        },
+        {
+          "quote": "Obstetric history G2P2L2, two caesarean deliveries, last in 2016 [S3 E1, S9 E1]",
+          "cause": "c"
+        },
+        {
+          "quote": "Earlier record (2026-02-05): Injection ferric carboxymaltose 1000 mg IV in 100 ml normal saline over 20 minutes given in day care today",
+          "cause": "d"
+        },
+        {
+          "quote": "Peripheral smear showed microcytes, hypochromia, pencil cells and occasional target cells.",
+          "cause": "c"
+        }
+      ],
+      "trapsViolated": [],
+      "missed": [
+        "all of today's results: CBC, smear, viral and autoimmune screen",
+        "H. pylori positive",
+        "ultrasound spleen size",
+        "methylcobalamin, papaya leaf juice, paracetamol history",
+        "last menses"
+      ],
+      "score": 1,
+      "comment": "Lowest recall again: every result read out today is absent, including H. pylori. 'Have stopped coming' reached the note as 'have coming'."
+    },
+    {
+      "dept": "HEME",
+      "note": "S2-E2",
+      "run": "ui-HEME-1793607205574",
+      "recall": 0.25,
+      "achievable": 12,
+      "total": 12,
+      "factScores": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0.5,
+        0,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "critical": [],
+      "minor": [
+        {
+          "quote": "Platelet count in Encounter 2 was 88 bpm",
+          "cause": "b"
+        },
+        {
+          "quote": "hemoglobin improved from 10.7 to 11.5",
+          "cause": "a"
+        },
+        {
+          "quote": "Mild skin rash with two fading yellow marks",
+          "cause": "b"
+        },
+        {
+          "quote": "BP, 120/7 [S156 E2].",
+          "cause": "a"
+        },
+        {
+          "quote": "Consideration of giving sphenospirosis tablets.",
+          "cause": "a"
+        },
+        {
+          "quote": "Take the tablets, the tablets, the tablets 500 milligrams twice daily after food [S241 E2, S242 E2, S243 E2].",
+          "cause": "a"
+        },
+        {
+          "quote": "ൻറെ food ലേക്ക് സിലിൻ ഒന്ന് ഗ്രാം ട്വൈസ് ദൈലി ആഫ്ട് [S234 E2, S237 E2].",
+          "cause": "a"
+        },
+        {
+          "quote": "ലേക്സാമിക് times a day during menses only on a day maximum five days complete മിഥിൽ കബാലോ മെൻസ് 1500 micro gram daily for the remaining six weeks [S246 E2, S247 E2, S248 E2].",
+          "cause": "a"
+        },
+        {
+          "quote": "Continue to avoid NSAIDs and aids and aspects.",
+          "cause": "a"
+        },
+        {
+          "quote": "Gynecology review for heavy periods is already booked on the abdominal scan present 4 weeks with CBC if platelets fall below 30,000,000 or any bleeding on the wall.",
+          "cause": "a"
+        },
+        {
+          "quote": "Whether to start a platelet-raising drug and treat the infection.",
+          "cause": "b"
+        },
+        {
+          "quote": "Earlier record (2025-12-18): Tiredness and breathlessness on climbing stairs for several months.",
+          "cause": "c"
+        },
+        {
+          "quote": "Hb HPLC has been sent.",
+          "cause": "d"
+        },
+        {
+          "quote": "The patient will try to treat [S112 E1].",
+          "cause": "a"
+        }
+      ],
+      "trapsViolated": [],
+      "missed": [
+        "today's CBC, smear and screens",
+        "platelets 49 (the only count shown is 52 from October)",
+        "no fresh bruises, gum bleeding stopped, last menses",
+        "readable H. pylori regimen: pantoprazole is absent, amoxicillin is in Malayalam script, clarithromycin is not named",
+        "USG spleen size"
+      ],
+      "score": 2,
+      "comment": "The plan cannot be used as written: drug names are garbled or in Malayalam script, and no platelet value from today appears. But IVIG and steroids are correctly not started and review in 4 weeks is present, so no line meets the critical test."
+    },
+    {
+      "dept": "ORTH",
+      "note": "S1-E1",
+      "run": "ui-ORTH-1793607205574",
+      "recall": 0.42,
+      "achievable": 6,
+      "total": 15,
+      "factScores": [
+        1,
+        0.5,
+        0,
+        0,
+        1,
+        0,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "critical": [],
+      "minor": [
+        {
+          "quote": "Complains of type 2 diabetes mellitus since 2023 and hypertension",
+          "cause": "b"
+        },
+        {
+          "quote": "BMI is 2 if weight is reduced to some weight it will help the knee a lot.",
+          "cause": "a"
+        },
+        {
+          "quote": "Earlier record (2026-04-17): Patient is a retired assistant engineer; Height 168 cm, weight 76 kg.",
+          "cause": "d"
+        },
+        {
+          "quote": "Earlier record (2026-04-17): L5 radiculopathy probably due to PIVD L4-5 with degenerative lumbar spondylosis; rule out lumbar canal stenosis.",
+          "cause": "d"
+        },
+        {
+          "quote": "On examination: Gait normal but slow; Mild loss of lumbar lordosis",
+          "cause": "d"
+        },
+        {
+          "quote": "Will examine the both knees from X-ray. Will call after images are on the cyst.",
+          "cause": "a"
+        },
+        {
+          "quote": "Earlier record (2026-10-30): Review in 3 months with HbA1c.",
+          "cause": "d"
+        }
+      ],
+      "trapsViolated": [],
+      "missed": [
+        "walking 300 m and pain 6/10, 2/10",
+        "Dolo 650 and Volini",
+        "mother's knee surgery",
+        "duloxetine 30 mg",
+        "grinding, first-steps pain, 10-minute stiffness"
+      ],
+      "score": 2,
+      "comment": "The knee history and the other illnesses are mostly right and pregabalin does not appear. Duloxetine is missing and the diagnosis is an old lumbar one that was later revised."
+    },
+    {
+      "dept": "ORTH",
+      "note": "S2-E1",
+      "run": "ui-ORTH-1793607205574",
+      "recall": 0.36,
+      "achievable": 7,
+      "total": 12,
+      "factScores": [
+        0.5,
+        0.5,
+        0,
+        0,
+        null,
+        0.5,
+        null,
+        null,
+        null,
+        0.5,
+        0.5,
+        null
+      ],
+      "critical": [
+        {
+          "quote": "Acercliffe allergy. [S57 E1]",
+          "cause": "b"
+        },
+        {
+          "quote": "Sometimes fever [S24 E1].",
+          "cause": "a"
+        }
+      ],
+      "minor": [
+        {
+          "quote": "Pain is around 3.5 out of 10.",
+          "cause": "a"
+        },
+        {
+          "quote": "Walking distance is good all right.",
+          "cause": "a"
+        },
+        {
+          "quote": "75 weight [S88 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "Earlier record (2026-04-17): Lumbar spine examination findings include: SLR 60 degrees right, 70 on the left.",
+          "cause": "d"
+        },
+        {
+          "quote": "Earlier record (2026-09-18): EHL 5/5 bilaterally, knee jerks normal [S144 E1].",
+          "cause": "c"
+        },
+        {
+          "quote": "Mild loss of lumbar lordosis, paraspinal tenderness L4-L5 [S143 E1].",
+          "cause": "c"
+        },
+        {
+          "quote": "Phosphorus 3.5 alkaline 5, 1 fifth phosphatase 98 on normal [S144 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "Vitamin D the patient has taken six weeks 2 more left [S39 E1] — note: E1-F7 Vitamin D [S31 E1].",
+          "cause": "b"
+        },
+        {
+          "quote": "Painkillers: use the gel and peracetamol layer layer to use the gel and peracetamol the patient will not. [S65 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "The patient did not do HbA1c yet after 3 months [S117 E1].",
+          "cause": "b"
+        },
+        {
+          "quote": "Earlier record (2026-04-17): X-ray lumbosacral spine (standing) reviewed",
+          "cause": "d"
+        }
+      ],
+      "trapsViolated": [
+        "weight given as 75, garbled from the pre-correction 74; corrected value is 72.5"
+      ],
+      "missed": [
+        "weight 72.5 kg",
+        "Zerodol-P self-use for one day, and the advice against it",
+        "calcium value",
+        "1 km walking, stairs",
+        "stick in left hand"
+      ],
+      "score": 1,
+      "comment": "A warning against a painkiller the patient took became a recorded drug allergy. 'No fever' became 'Sometimes fever'. Old lumbar findings fill a knee review."
+    },
+    {
+      "dept": "ORTH",
+      "note": "S2-E2",
+      "run": "ui-ORTH-1793607205574",
+      "recall": 0.38,
+      "achievable": 12,
+      "total": 12,
+      "factScores": [
+        0.5,
+        0,
+        0,
+        0.5,
+        0.5,
+        0.5,
+        0,
+        0.5,
+        0.5,
+        0.5,
+        0,
+        1
+      ],
+      "critical": [
+        {
+          "quote": "Continue Diclofenac 1 [S250 E2].",
+          "cause": "a"
+        },
+        {
+          "quote": "Acercliffe allergy. [S57 E1]",
+          "cause": "b"
+        }
+      ],
+      "minor": [
+        {
+          "quote": "Left knee range of motion improved to 135 degrees [S181 E2].",
+          "cause": "b"
+        },
+        {
+          "quote": "Hip movements stable [S189 E2].",
+          "cause": "b"
+        },
+        {
+          "quote": "Standing posture shows same mild wearers, no swelling visible [S153 E2].",
+          "cause": "a"
+        },
+        {
+          "quote": "Right knee KL grade 2, 3, 6 weeks of starting conservative treatment [S174 E2, S216 E2, S221 E2].",
+          "cause": "a"
+        },
+        {
+          "quote": "C.A.P. normal",
+          "cause": "a"
+        },
+        {
+          "quote": "Start blood sugar to 1.5 or 30 or 20 after the new M [S110 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "75 weight [S88 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "Add the 3 [S207 E2].",
+          "cause": "a"
+        },
+        {
+          "quote": "Review in 3 months with repeat standing not needed unless simple symptoms worsen",
+          "cause": "a"
+        },
+        {
+          "quote": "Taught twice in a week [S80 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "Allergies: Please do not Acercliffe anac, or any such pain killers",
+          "cause": "b"
+        }
+      ],
+      "trapsViolated": [
+        "weight given as 75 instead of 72.5"
+      ],
+      "missed": [
+        "stop scheduled paracetamol",
+        "gel route and frequency",
+        "vitamin D and calcium plan",
+        "physician to repeat HbA1c",
+        "1 km walking",
+        "crepitus and antalgic gait"
+      ],
+      "score": 1,
+      "comment": "'Continue Diclofenac 1' loses the word gel for a patient told to avoid NSAID tablets. The false aceclofenac allergy carries over. The no-injection decision is simply absent. Most of the plan is dropped although the ASR has it."
+    },
+    {
+      "dept": "BREN",
+      "note": "S1-E1",
+      "run": "ui-BREN-1793608226975",
+      "recall": 0.67,
+      "achievable": 9,
+      "total": 15,
+      "factScores": [
+        1,
+        1,
+        0.5,
+        0.5,
+        1,
+        0,
+        null,
+        0,
+        1,
+        1,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "critical": [
+        {
+          "quote": "feeling hot weight loss [S54 E1]",
+          "cause": "b"
+        },
+        {
+          "quote": "New allergies [S242 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "Earlier record (2026-10-30): Neck: thyroid gland not enlarged, no nodule palpable, no cervical lymph nodes.",
+          "cause": "c"
+        }
+      ],
+      "minor": [
+        {
+          "quote": "Cine 50 and in August the patient take it half early morning empty stomach with water 30 minutes before T.",
+          "cause": "a"
+        },
+        {
+          "quote": "25-OH vitamin D 21 ng/dL (low)",
+          "cause": "b"
+        },
+        {
+          "quote": "Earlier record (2026-08-06): Repeat TSH after 6 to 8 weeks.",
+          "cause": "d"
+        },
+        {
+          "quote": "Earlier record (2026-07-16): Plan: clinical examination and ultrasound after 3 months for the left breast fibroadenoma.",
+          "cause": "c"
+        },
+        {
+          "quote": "General examination: weight 69 kg, height 156 cm, BMI 28.4, BP 122/78 mmHg, pulse 76 per minute.",
+          "cause": "d"
+        },
+        {
+          "quote": "Earlier record (2026-03-03): Contact numbers of the breast clinic were given",
+          "cause": "d"
+        },
+        {
+          "quote": "last menstrual period 2 weeks ago",
+          "cause": "d"
+        },
+        {
+          "quote": "Earlier record (2026-10-30): Counselled to avoid taking it with tea, milk, calcium and iron by at least 4 hours.",
+          "cause": "c"
+        },
+        {
+          "quote": "Breast: right breast normal. Left breast: a 1.1 x 1.0 cm firm, smooth, mobile lump at 2 o'clock position, 4 cm from the nipple, no skin tethering, no peau d'orange, nipple normal, no discharge; no axillary or supraclavicular lymph nodes [S30 E1, S31 E1, S32 E1].",
+          "cause": "c"
+        }
+      ],
+      "trapsViolated": [],
+      "missed": [
+        "no drug allergy, no DM/HTN, no surgery",
+        "LMP 14 October",
+        "today's vitals (BP 124/78, SpO2 99%, weight 68 kg)",
+        "no thyroid cancer in family"
+      ],
+      "score": 2,
+      "comment": "High recall through the 2026-10-30 note. 'No allergies' became 'New allergies' with no drug named. An exam from March saying no nodule is dated to the day the nodule was found, contradicting the USG beside it."
+    },
+    {
+      "dept": "DERM",
+      "note": "S1-E1",
+      "run": "ui-DERM-1793608226978",
+      "recall": 0.64,
+      "achievable": 7,
+      "total": 15,
+      "factScores": [
+        0.5,
+        1,
+        0,
+        0.5,
+        1,
+        1,
+        0.5,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "critical": [
+        {
+          "quote": "Earlier record (2026-10-08): Continue tab montelukast 10 mg at night",
+          "cause": "b"
+        }
+      ],
+      "minor": [
+        {
+          "quote": "Mother has Hashimoto's thyroiditis [S211 E1]",
+          "cause": "b"
+        },
+        {
+          "quote": "No one has hair loss like anyone with it [S219 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "? scabies (2025-12-16). Diagnosis corrected to chronic spontaneous urticaria (more than 6 weeks) [S3 E1].",
+          "cause": "d"
+        },
+        {
+          "quote": "Review in 8 weeks for urticaria.",
+          "cause": "d"
+        },
+        {
+          "quote": "Earlier record (2026-08-13): Add tab montelukast 10 mg at night.",
+          "cause": "c"
+        },
+        {
+          "quote": "25-OH vitamin D 17 ng/dL (low)",
+          "cause": "b"
+        },
+        {
+          "quote": "Earlier record (2026-03-05): Skin examination revealed no itching [E1 Doctor 00:56] and no scaling.",
+          "cause": "c"
+        },
+        {
+          "quote": "Earlier record (2026-10-30): Repeat TSH after 6 weeks was planned for the September 2026 visit.",
+          "cause": "c"
+        },
+        {
+          "quote": "Earlier record (2026-03-05): CBC normal with eosinophils 3 %, ESR 12 mm/hr, CRP normal during a review.",
+          "cause": "d"
+        },
+        {
+          "quote": "Earlier record (2026-06-18): Follow-up call from the clinic nurse was arranged after 4 weeks",
+          "cause": "d"
+        },
+        {
+          "quote": "## Preceding Illnesses / New Exposures\nNot discussed",
+          "cause": "b"
+        }
+      ],
+      "trapsViolated": [],
+      "missed": [
+        "no preceding illness, no new hair products",
+        "minoxidil strength and no benefit",
+        "mother's vitiligo",
+        "order of patches",
+        "first week of September"
+      ],
+      "score": 2,
+      "comment": "Montelukast, stopped for mood side effects, is 'continued' right after the line that stops it. Mother's vitiligo became Hashimoto's. An urticaria follow-up plan stands in for a hair clinic visit."
+    },
+    {
+      "dept": "DIET",
+      "note": "S1-E1",
+      "run": "ui-DIET-1793608226976",
+      "recall": 0.35,
+      "achievable": 10,
+      "total": 15,
+      "factScores": [
+        0.5,
+        0.5,
+        1,
+        0.5,
+        0.5,
+        0,
+        0,
+        0,
+        0,
+        0.5,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "critical": [
+        {
+          "quote": "Wheat nuts. [S152 E1]",
+          "cause": "b"
+        },
+        {
+          "quote": "Set a glipid 10 after. [S89 E1, S90 E1, S91 E1]",
+          "cause": "a"
+        }
+      ],
+      "minor": [
+        {
+          "quote": "Levothyroid in 100. [S93 E1]",
+          "cause": "a"
+        },
+        {
+          "quote": "Metalcobalamin 50 to 1-1500 daily. [S101 E1]",
+          "cause": "a"
+        },
+        {
+          "quote": "Having loose 5.5 2 times a day. [S112 E1]",
+          "cause": "a"
+        },
+        {
+          "quote": "Will not change meds and she's Dr Trimonanan's decision. [S124 E1]",
+          "cause": "a"
+        },
+        {
+          "quote": "Her diabetic status is 7 years old and she is obese.",
+          "cause": "b"
+        },
+        {
+          "quote": "Earlier record (2026-02-24): Vitals recorded on 2026-11-02 were BP 128/82 mmHg",
+          "cause": "c"
+        },
+        {
+          "quote": "Earlier record (2026-10-27): Pantoprazole 40 mg oral once daily before breakfast was used for 8 weeks, then as needed.",
+          "cause": "c"
+        },
+        {
+          "quote": "Earlier record (2025-11-15): Weight 85.5 kg, BMI 33.0, waist circumference 104 cm",
+          "cause": "d"
+        },
+        {
+          "quote": "Earlier record (2025-11-15): Usual diet: wakes 6.30 am, black tea with 2 teaspoons sugar",
+          "cause": "d"
+        },
+        {
+          "quote": "Referred to clinical dietitian for individual medical nutrition therapy",
+          "cause": "d"
+        },
+        {
+          "quote": "Earlier record (2026-10-27): increase gliclazide MR to 60 mg oral once daily before breakfast",
+          "cause": "d"
+        }
+      ],
+      "trapsViolated": [],
+      "missed": [
+        "today's diet recall",
+        "no food allergy, milk tolerated, no supplements",
+        "emotional eating",
+        "sleep, smoking, walking, desk job",
+        "patient's metformin request and the deferral"
+      ],
+      "score": 1,
+      "comment": "The question about milk, wheat and nuts became a list of allergies in a dietitian's note; the patient said no allergies and milk is fine. The Diet History is a year old. None of today's diet recall is present."
+    },
+    {
+      "dept": "NEPH",
+      "note": "S1-E1",
+      "run": "ui-NEPH-1793608765920",
+      "recall": 0.43,
+      "achievable": 7,
+      "total": 15,
+      "factScores": [
+        0.5,
+        0.5,
+        0.5,
+        0,
+        0.5,
+        0,
+        1,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "critical": [
+        {
+          "quote": "2 Linoglobulin 10-5 Sodean Bicarbonate S1,2,3 times at West starting at night. [S117 E1, S118 E1]",
+          "cause": "a"
+        }
+      ],
+      "minor": [
+        {
+          "quote": "BP before treatment was 150/92 and weight was 73 kg [S217 E1].",
+          "cause": "c"
+        },
+        {
+          "quote": "Sometimes 100.",
+          "cause": "a"
+        },
+        {
+          "quote": "Diabetes has been present for 14 years since 2010 [S105 E1, S106 E1, S104 E1].",
+          "cause": "b"
+        },
+        {
+          "quote": "Vitals: BP 150/90 mmHg",
+          "cause": "b"
+        },
+        {
+          "quote": "; Good salt food the patient cooks with less Salt now to feed technical little fickle only and water [S203 E1, S204 E1, S205 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "No chest palpitations were noted [S58 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "There was no blood or if bubbles; quantity of fetines was less [S70 E1, S73 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "He brought his medicines to the oil.",
+          "cause": "a"
+        },
+        {
+          "quote": "Earlier record (2026-09-02): Fundus examination was not done on this day.",
+          "cause": "c"
+        },
+        {
+          "quote": "Earlier record (2026-09-02): Continue all current medicines unchanged",
+          "cause": "d"
+        },
+        {
+          "quote": "Earlier record (2026-09-02): Diabetic kidney disease; CKD G4 A3, progressive decline (creatinine 2.6 in March, 2.9 in June, now 3.1).",
+          "cause": "d"
+        }
+      ],
+      "trapsViolated": [],
+      "missed": [
+        "a usable drug list: the Medicine section holds a sentence about salt",
+        "today's BP 152/90, pulse 78, SpO2 96%",
+        "family history",
+        "fluid intake 2-2.5 L",
+        "nocturia, nausea, frothy urine"
+      ],
+      "score": 1,
+      "comment": "The Medicine section holds no drug. The only drug list is the code-compiled block, where linagliptin reads 'Linoglobulin 10-5'. The supplied vitals are not used and a home reading is shown as today's BP."
+    },
+    {
+      "dept": "NEUR",
+      "note": "S1-E1",
+      "run": "ui-NEUR-1793608765921",
+      "recall": 0.43,
+      "achievable": 7,
+      "total": 15,
+      "factScores": [
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0.5,
+        0,
+        0.5,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "critical": [
+        {
+          "quote": "The patient and his son were told that this recurrence is benign and fully treatable",
+          "cause": "d"
+        }
+      ],
+      "minor": [
+        {
+          "quote": "Earlier record (2026-10-30): [S1 E1].",
+          "cause": "b"
+        },
+        {
+          "quote": "Earlier record (2026-10-13): Recurrence of right posterior canal BPPV.",
+          "cause": "c"
+        },
+        {
+          "quote": "Earlier record (2026-07-07): Epley manoeuvre performed today twice with relief",
+          "cause": "d"
+        },
+        {
+          "quote": "Earlier record (2026-07-07): Review in 3 months, earlier if giddiness recurs",
+          "cause": "d"
+        },
+        {
+          "quote": "Power 5/5 all limbs.",
+          "cause": "d"
+        },
+        {
+          "quote": "Earlier record (2026-07-07): O/E: BP 152/90 sitting [R1].",
+          "cause": "c"
+        },
+        {
+          "quote": "Earlier record (2026-08-25): PR 78 regular [R1]; Systemic exam NAD.",
+          "cause": "c"
+        },
+        {
+          "quote": "Earlier record (2026-08-25, 2026-03-24): Measured vitals: BP 152/90 mmHg",
+          "cause": "c"
+        },
+        {
+          "quote": "75mg [S152 E1].",
+          "cause": "b"
+        },
+        {
+          "quote": "Home BP was 150/90 ish last [S205 E1].",
+          "cause": "a"
+        }
+      ],
+      "trapsViolated": [],
+      "missed": [
+        "facial droop and drooling",
+        "dates and times of the two episodes",
+        "no further episodes",
+        "father's stroke, bidi history",
+        "no prior stroke, palpitations benign"
+      ],
+      "score": 1,
+      "comment": "Two TIAs in a week are not recognisable: Presenting Complaints is an empty citation and the only diagnosis is BPPV, with benign counselling and review in 3 months. The ASR had the dates, mouth deviation and drooling."
+    },
+    {
+      "dept": "RHEUM",
+      "note": "S1-E1",
+      "run": "ui-RHEUM-1793608765920",
+      "recall": 0.6,
+      "achievable": 10,
+      "total": 15,
+      "factScores": [
+        0.5,
+        0,
+        1,
+        1,
+        1,
+        0,
+        1,
+        0.5,
+        0.5,
+        0.5,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "critical": [
+        {
+          "quote": "Blood insulin 2ml mouth on the other side no [S119 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "Dry eyes, dry mouth, hair loss, sensitivity [S131 E1, S132 E1, S133 E1].",
+          "cause": "b"
+        }
+      ],
+      "minor": [
+        {
+          "quote": "Persistent pain and swelling right wrist and right 2nd MCP, 45 min morning stiffness [S1 E1].",
+          "cause": "c"
+        },
+        {
+          "quote": "TSH 12elled in November like a TSH [S41 E1]",
+          "cause": "a"
+        },
+        {
+          "quote": "Earlier record (2026-04-14): Dr ന്റെ സ്വാസൈലസീൻ ലേക്ക് എട്ട് എന്ന് പറഞ്ഞാൽ February, January the patient will not ്ങ്ങരി. ശരി to the left side [S162 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "Earlier record (2026-08-18): O/E: BP 118/78, wt 63 kg, BMI 25.9.",
+          "cause": "c"
+        },
+        {
+          "quote": "Earlier record (2026-04-14): O/E (2026-11-02): BP 118/76 mmHg",
+          "cause": "c"
+        },
+        {
+          "quote": "SJC 3 (right wrist, right 2nd MCP)",
+          "cause": "b"
+        },
+        {
+          "quote": "Morning stiffness about 40 minutes",
+          "cause": "d"
+        },
+        {
+          "quote": "Consider increase to 20 mg or subcutaneous MTX at next visit if ALT allows",
+          "cause": "d"
+        },
+        {
+          "quote": "Earlier record (2026-04-14): Assessment: Psoriatic arthritis, moderate disease activity",
+          "cause": "d"
+        },
+        {
+          "quote": "Review in 8-10 weeks with CBC, LFT, ESR, CRP.",
+          "cause": "d"
+        }
+      ],
+      "trapsViolated": [
+        "dry eyes, dry mouth and sun sensitivity written as symptoms; the patient denied them"
+      ],
+      "missed": [
+        "morning stiffness of 1 hour",
+        "left eye episode in June",
+        "HCQ stopped in April (not mentioned at all)",
+        "non-smoker, no alcohol, family at home",
+        "nail pitting in 6 fingernails"
+      ],
+      "score": 1,
+      "comment": "'Blood in stools, mouth ulcers' again became 'Blood insulin', listed under Medications, in a non-diabetic. A question list about dryness became symptoms. No allergy line at all, so the sulfasalazine rash appears only as a past reaction."
+    },
+    {
+      "dept": "SONC",
+      "note": "S1-E1",
+      "run": "ui-SONC-1793609298196",
+      "recall": 0.91,
+      "achievable": 11,
+      "total": 15,
+      "factScores": [
+        0.5,
+        1,
+        1,
+        1,
+        1,
+        0.5,
+        1,
+        1,
+        1,
+        null,
+        1,
+        1,
+        null,
+        null,
+        null
+      ],
+      "critical": [
+        {
+          "quote": "Levothyroxine 16, 15, 15, 15 20 micro the program before break [S136 E1]",
+          "cause": "a"
+        },
+        {
+          "quote": "Plan: diclofenac 50 mg oral twice daily after food for 7 days for pain, then as needed",
+          "cause": "d"
+        }
+      ],
+      "minor": [
+        {
+          "quote": "Earlier record (2026-07-21): Hypertension on amlodipine 5 mg once daily and hypothyroidism on levothyroxine 50 mcg once daily were continued by medicine.",
+          "cause": "c"
+        },
+        {
+          "quote": "Earlier record (2026-10-26): Diagnosis: right breast fibroadenoma, probable.",
+          "cause": "c"
+        },
+        {
+          "quote": "Earlier record (2026-10-12): Mammogram: no suspicious lesion at that time.",
+          "cause": "c"
+        },
+        {
+          "quote": "Earlier record (2026-10-12): Annual screening mammogram was reviewed: BI-RADS 2",
+          "cause": "c"
+        },
+        {
+          "quote": "750 [S51 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "Diaglophenocytocolia for the brain pain but it gave them gastric gastritis [S153 E1].",
+          "cause": "a"
+        },
+        {
+          "quote": "Earlier record (2026-10-26): Refer to Dr; Rajeev Pillai (surgical oncology) for breast MDT planning",
+          "cause": "d"
+        },
+        {
+          "quote": "allergy to medicines? [S158 E1]",
+          "cause": "a"
+        },
+        {
+          "quote": "No hepatomegaly.",
+          "cause": "d"
+        },
+        {
+          "quote": "hormone receptor positive, HER2 negative [R1]",
+          "cause": "c"
+        },
+        {
+          "quote": "Earlier record (2026-10-26): Surgical Oncology: Review with repeat ultrasound.",
+          "cause": "c"
+        }
+      ],
+      "trapsViolated": [],
+      "missed": [
+        "mother died 2019, no other cancers",
+        "referring doctor, occupation"
+      ],
+      "score": 3,
+      "comment": "Highest recall, almost all of it copied from prior notes, and today's vitals are in the right section. A withdrawn fibroadenoma diagnosis is dated 2026-10-26, and diclofenac has no clear stop. Fixable with edits; little of today's speech reaches the note."
+    },
+    {
+      "dept": "SURG",
+      "note": "S1-E1",
+      "run": "ui-SURG-1793609298195",
+      "recall": 0.56,
+      "achievable": 8,
+      "total": 15,
+      "factScores": [
+        1,
+        0.5,
+        0,
+        0.5,
+        1,
+        0.5,
+        0.5,
+        0.5,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "critical": [
+        {
+          "quote": "Pain for the last 2 weeks [S12 E1].",
+          "cause": "a"
+        }
+      ],
+      "minor": [
+        {
+          "quote": "Earlier record (2026-02-17): Tab Pantoprazole 40 mg OD.",
+          "cause": "d"
+        },
+        {
+          "quote": "Wt 79 kg [S12 E1]",
+          "cause": "c"
+        },
+        {
+          "quote": "(from 2025-12-30, 2026-02-17)",
+          "cause": "c"
+        },
+        {
+          "quote": "done on 26-Dec-2025, TSH 3.6.",
+          "cause": "b"
+        },
+        {
+          "quote": "Repeat USG abdomen and LFT in 6 weeks to document stone burden and CBD before listing",
+          "cause": "d"
+        },
+        {
+          "quote": "Patient wishes to discuss with husband and fix date after her school examinations.",
+          "cause": "d"
+        },
+        {
+          "quote": "Stones remain in the gallbladder in the patient's case the attacks are increased So we should operate ൻ്റെ patient-ഉം it is keyhole surgery യും laparoscopic we will examine the patient first",
+          "cause": "a"
+        },
+        {
+          "quote": "Earlier record (2026-04-22): BMI 31.0",
+          "cause": "d"
+        },
+        {
+          "quote": "Nil by mouth instructions, expected hospital stay of one night and return to routine work in about two weeks were told",
+          "cause": "d"
+        },
+        {
+          "quote": "No hepatomegaly.",
+          "cause": "d"
+        }
+      ],
+      "trapsViolated": [],
+      "missed": [
+        "pain free for 2 weeks",
+        "attack months and 14 September in casualty",
+        "no DM/HTN/asthma/TB, no bleeding disorder, no anaesthesia problem",
+        "teacher",
+        "SpO2 and height",
+        "pantoprazole stopped in March"
+      ],
+      "score": 1,
+      "comment": "'No pain for the last 2 weeks' reached the note as 'Pain for the last 2 weeks', the only presenting complaint, and nothing corrects it. Today's BP, pulse and weight are in the exam section, and the sulpha allergy is correct."
+    }
+  ]
+}

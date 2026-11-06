@@ -1,0 +1,10 @@
+[
+  {
+    "slug": "uat-medical-ner",
+    "action": "create+publish",
+    "id": "01a19882-6599-739d-879f-40808037ab1b",
+    "create": 201,
+    "publish": 200,
+    "ms": 364
+  }
+]

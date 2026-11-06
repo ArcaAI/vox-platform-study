@@ -1,0 +1,675 @@
+Skip to consultation
+
+The note is ready for review.
+
+Mohanan K. P. · Follow-up
+
+General Medicine · 2 Nov, 15:09 · Draft v1 · not signed
+
+Sign to EMR
+15
+Safety check 1 of 2
+A safety check flagged this content. Review it before you rely on it.
+Acknowledge
+Safety check 2 of 2
+A safety check flagged this content. Review it before you rely on it.
+Acknowledge
+Note
+Transcript
+Versions
+Regenerate
+Show AI changes
+Audio Player
+0:00 / 2:51
+AI Summary
+6 safety items need checking: medications, vitals
+Show details
+Case-note ready
+Copy note
+Last Visit Complaints
+Encounter 1 (2026-11-02 15:05): The patient reported improvement regarding burning sensation, noting it was 'much better' and only occurred 2 times at night S6 E1, S9 E1, S8 E1. It was also noted that itching in private area had settled after regular washing and use of cream S23 E1, S24 E1, S25 E1. No sweating spells were reported S45 E1.
+Previous Diagnosis
+Earlier record (2026-05-05): Type 2 Diabetes Mellitus (since 2015), Hypertension (since 2017), and Dyslipidemia (since 2019); Previous assessment noted Type 2 DM was suboptimally controlled on metformin + glimepiride, with mild NPDR on fundus screen in January.
+Current Medications
+Earlier record (2026-09-23): Tab Metformin 1000 mg BD after food, Tab Sitagliptin 100 mg OD, Tab Amlodipine 5 mg OD, Tab Telmisartan 40 mg OD, Tab Atorvastatin 40 mg HS, Tab Aspirin 75 mg OD after lunch. Current medications include Empagliflozin 10 milligram once daily S181 E2, Metformin two times daily S181 E2, Amlodipine five milligrams at night S183 E2. Earlier record (2026-09-23): Sitagliptin one hundred milligrams once daily; Atorvastatin 40 milligrams at night.
+The new sugar tablet എം. പഗ്ലിഫ്ലാസിൻ S17 E1, S18 E1.
+To start ൻ spacing around 128 the patient know, the patient has to take a S56 E1, S57 E1.
+The patient reduces the to the rice No sugar in tea now S82 E1, S83 E1, S84 E1.
+Missing any dose of Met on the phone Very rarely now maybe once S93 E1, S94 E1, S95 E1.
+Investigations (Previous vs Current)
+Earlier record (2026-07-14): HbA1c from 06-July was 7.9%. Earlier record (2026-05-05): Investigations collected on 02-May-2026 included HbA1c 8.0%, FBS 158, PPBS 232 mg/dl, S. creatinine 0.9 mg/dl, eGFR 90, Na 139, K 4.3, LDL 84, TG 150, HDL 40 mg/dl, ALT 46 U/L, AST 38 U/L (Grade 1 fatty liver), Urine routine showed glucose 2+, no protein, ACR 18 mg/g; On 28-May: creatinine 0.9, K 4.4 were fine.
+Urine albumin creatinine ratio is 48mg/gmg S146 E2.
+General Examination & Vitals
+Earlier record (2026-05-05, 2026-03-10): Vitals recorded on 2026-11-02 included BP 138/86 mmHg · HR 82 bpm · RR 16 /min · Temp 36.9 °C · SpO2 97 % R1. Weight was down from 74 to 72.5 S122 E2. Skin is better, no ulcer S126 E2. Monofilament check confirmed diabetic neuropathy in lower limbs. Earlier record (2026-09-23): Chest was normal.
+Current Diagnosis
+Type 2 Diabetes Mellitus with diabetic peripheral neuropathy and early stage kidney involvement from diabetes and pressure, which is reversible with treatment S150 E2, S151 E2, S169 E2. Hypertension S172 E2. Dyslipidemia S173 E2. Earlier record (2026-05-05): Grade 1 fatty liver with mildly raised ALT.
+Treatment Plan
+Metformin two times daily S181 E2. Amlodipine five milligrams at night S183 E2. Continue the same diet and walking by the end of March S207 E2, keep genital hygiene S208 E2, and food cure daily S209 E2.
+Follow-up Plan
+HbA1c repeat in February to complete S203 E2, S160 E2. Urine albumin creatinine ratio follow-up in 12 weeks on May S146 E2, S205 E2. Earlier record (2026-05-05): Review in 10 weeks, or earlier if headache persists or sugar below 70 at any time. Earlier record (2026-07-14): Eye check pending - ophthalmology review due this month.
+Additional Data
+Patient's wife reports he forgets the evening metformin about once a week when he returns late from the shop; pill box and phone alarm suggested S98 E1, S93 E1, S94 E1. Earlier record (2026-05-05): Foot care education given with a demonstration; advised to wear closed footwear and avoid walking barefoot at home; Vaccination card updated; Patient was also told about warning symptoms of hyperglycaemia and of low sugar, and about stopping metformin during dehydrating illness.
+Doctor’s Instructions & Orders
+Keep the same diet and walking by the end of March S207 E2. Keep the genital hygiene S208 E2. Food cure daily S209 E2.
+Today's Recorded Facts
+From this visit's transcript, compiled by code (not the AI) — verify before signing.
+Medications:
+Continue empagliflozin in ten milligram once daily. Metformin two times daily. S181 E2
+Amlodipine five milligrams at night. S183 E2
+Earlier today (Encounter 1):
+Medications:
+the new sugar tablet എം. പഗ്ലിഫ്ലാസിൻ S17 E1
+എം. പഗ്ലിഫ്ലാസിൻ ലോട്ട് വേണ്ടി S19 E1, S28 E1
+Night യോഡനേഷൻ only once S22 E1
+I washed regularly as you said And use the ലോട് ചെയ്യുന്നുണ്ട് S26 E1
+to start ൻ spacing around 128 you know, you have to take a S56 E1, S57 E1
+KEY FINDINGS · 98
+Diagnostic Procedure
+
+skin
+
+DIAGNOSTIC PROCEDURE
+Jump to transcript
+
+nerve conduction study
+
+DIAGNOSTIC PROCEDURE
+Jump to transcript
+
+Urine
+
+DIAGNOSTIC PROCEDURE
+Jump to transcript
+
+albumin creatinine ratio
+
+DIAGNOSTIC PROCEDURE
+Jump to transcript
+
+Fasting sugar
+
+DIAGNOSTIC PROCEDURE
+Jump to transcript
+
+B12
+
+DIAGNOSTIC PROCEDURE
+Jump to transcript
+
+potassium
+
+DIAGNOSTIC PROCEDURE
+Jump to transcript
+
+U, R
+
+DIAGNOSTIC PROCEDURE
+Jump to transcript
+
+HbA1c lipid
+
+DIAGNOSTIC PROCEDURE
+Jump to transcript
+
+creatinine Patassium
+
+DIAGNOSTIC PROCEDURE
+Jump to transcript
+
+urein albumin creatinine ratio
+
+DIAGNOSTIC PROCEDURE
+Jump to transcript
+Lab Value
+
+down
+
+LAB VALUE
+Jump to transcript
+
+1/having better than before
+
+LAB VALUE
+Jump to transcript
+
+reduced
+
+LAB VALUE
+Jump to transcript
+
+്ലെല്ലാഗേഷ്
+
+LAB VALUE
+Jump to transcript
+
+48mg/gmg
+
+LAB VALUE
+Jump to transcript
+
+18 000
+
+LAB VALUE
+Jump to transcript
+
+one hundred and twenty-eight
+
+LAB VALUE
+Jump to transcript
+
+െല്ല
+
+LAB VALUE
+Jump to transcript
+
+ല്ല
+
+LAB VALUE
+Jump to transcript
+
+1/
+
+LAB VALUE
+Jump to transcript
+
+raised
+
+LAB VALUE
+Jump to transcript
+Detailed Description
+
+്റ്റ്ല
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+right side vibration
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+സ്റ്റ്ല
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+മി ലൂക് അട് ദ ഫീഡ് ് മിസ്റ്റർ മുഹാന്നൻ
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ി ലൂക് അട് ദ ഫീഡ് ് മിസ്റ്റർ മുഹാന്നൻ
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ഗേഷ് ആൻഡ് ചേസ്റ്റ് നോർമൽ
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ടീമ
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ലോർ ഈസ് ദ നോർവ് ദാമേജ് പെർമനന്റ് ഡോക്ടർ പാർട്ട്ലി
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+േഷ് ആൻഡ് ചേസ്റ്റ് നോർമൽ
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+എടീമ
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ഷ് ആൻഡ് ചേസ്റ്റ് നോർമൽ
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+.0 E.
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+് ആൻഡ് ചേസ്റ്റ് നോർമൽ
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ിസീസ്
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ആൽബ്യൂ
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+മിന്യുവരിയ സ്റ്റേജ്
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ിഡ്
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ൽബ്യ
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ിന്യു
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ൈപ്പ
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ിപിദ
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ിന്യുവരി
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ംപഗ്ലിഫ്ലാസ്
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ഇന് ടെൻ മില്ലിറാം
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ൽബ്യൂ
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+സ്റ്റേജ
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ിപിദീ
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ംപഗ്ലിഫ്ല
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ില്ലി
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+night
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+്റ്റ
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+പ്പ
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ിഥി
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ബാല
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ക്രൊഫൈൽ ബീ ട്വെൽവ്
+
+DETAILED DESCRIPTION
+Jump to transcript
+
+ക്രൊഫൈൽ ബീ ട്വെൽവ് ൽ
+
+DETAILED DESCRIPTION
+Jump to transcript
+Disease Disorder
+
+ulcer
+
+DISEASE DISORDER
+Jump to transcript
+
+diabetic neuropathy
+
+DISEASE DISORDER
+Jump to transcript
+
+diabetes
+
+DISEASE DISORDER
+Jump to transcript
+
+diabetes mellitis
+
+DISEASE DISORDER
+Jump to transcript
+
+peripheral neuropathy
+
+DISEASE DISORDER
+Jump to transcript
+
+NPD
+
+DISEASE DISORDER
+Jump to transcript
+Symptom
+
+monofilament
+
+SYMPTOM
+Jump to transcript
+
+െല്ലാഗ
+
+SYMPTOM
+Jump to transcript
+
+െല്ലാ
+
+SYMPTOM
+Jump to transcript
+
+albumin aneuria
+
+SYMPTOM
+Jump to transcript
+
+involvement
+
+SYMPTOM
+Jump to transcript
+
+െല്ലാഗേ
+
+SYMPTOM
+Jump to transcript
+
+Deficiency
+
+SYMPTOM
+Jump to transcript
+
+euria
+
+SYMPTOM
+Jump to transcript
+
+vomiting
+
+SYMPTOM
+Jump to transcript
+
+low sugars
+
+SYMPTOM
+Jump to transcript
+Biological Structure
+
+toes
+
+BIOLOGICAL STRUCTURE
+Jump to transcript
+
+kidney
+
+BIOLOGICAL STRUCTURE
+Jump to transcript
+Date
+
+12th
+
+DATE
+Jump to transcript
+
+February
+
+DATE
+Jump to transcript
+
+three months
+
+DATE
+Jump to transcript
+
+May
+
+DATE
+Jump to transcript
+
+12 weeks
+
+DATE
+Jump to transcript
+
+end of March
+
+DATE
+Jump to transcript
+Duration
+
+two weeks
+
+DURATION
+Jump to transcript
+Dosage
+
+daily
+
+DOSAGE
+Jump to transcript
+
+one hundred milligrams once daily
+
+DOSAGE
+Jump to transcript
+
+five milligrams
+
+DOSAGE
+Jump to transcript
+
+40 milligrams
+
+DOSAGE
+Jump to transcript
+
+seventy-five milligrams at night
+
+DOSAGE
+Jump to transcript
+Medication
+
+Metformin
+
+MEDICATION
+Jump to transcript
+
+Sit agliptin
+
+MEDICATION
+Jump to transcript
+
+amlodipine
+
+MEDICATION
+Jump to transcript
+
+Pregablilin
+
+MEDICATION
+Jump to transcript
+
+pregabulin
+
+MEDICATION
+Jump to transcript
+Nonbiological Location
+
+്രൊഫൈൽ
+
+NONBIOLOGICAL LOCATION
+Jump to transcript
+
+വർണ്ണം
+
+NONBIOLOGICAL LOCATION
+Jump to transcript
+Therapeutic Procedure
+
+walking
+
+THERAPEUTIC PROCEDURE
+Jump to transcript
+
+genital hygiene
+
+THERAPEUTIC PROCEDURE
+Jump to transcript
+
+genital hygiene food
+
+THERAPEUTIC PROCEDURE
+Jump to transcript
+00:00 / 02:51
+Live Transcript
+This recording was attached to an existing consultation from earlier today.
+×
+Doctor
+Thank you
+weight. Weight. Weight is down from 74 to 72.5
+5.5 സ്റ്റ്ലേ
+Doctor
+ലെട്ട് മി ലൂക് അട് ദ ഫീഡ്
+് മിസ്റ്റർ മുഹാന്നൻ
+skin is better
+No ulcer
+monofilament now
+you feel it here
+yes
+Hear me
+mostly feeling
+1/having better than before on the right side
+vibration at the toes still reduced
+്ലെല്ലാഗേഷ്
+ആൻഡ് ചേസ്റ്റ് നോർമൽ
+ൻ എടീമ
+ലോർ ഈസ് ദ നോർവ് ദാമേജ് പെർമനന്റ് ഡോക്ടർ
+പാർട്ട്ലി
+ന്റെ control will prevent it from worsening
+now the reports
+നെ nerve conduction study
+ലേക്ക് വായില്ലേക്ക്
+ൽ ലോവർ ലേംസ്
+്ങൾ. So it confirms diabetic neuropathy
+്ങ. Urine albumin creatinine ratio is 48mg/gmg
+Earlier it was 18
+000. That is mildly raised albumin aneuria
+to the body. Is it the kidney, Dr?
+Doctor
+ന്റെ ചെയ്യും? Early stage kidney involvement from diabetes and pressure
+it is reversible with treatment
+on the 12th is 1.0
+E. G. F. R. A. T
+Doctor
+P.S.I.M. 4.4
+so kidneys are working fine
+Doctor
+on the day. Fasting sugar today one hundred and twenty-eight in lab
+a while
+Is that fine?
+ന് better than before
+H. B. A. 1. C. വി repeat in February
+Doctor
+to complete
+ലെല്ലാൻ പോയും കൊണ്ടും
+no plan
+dictating, dictating
+and sister, sister
+ന്ന് വരെയ്ക്കാൻ പറ്റിയും കൂട്ടിയും കൂട്
+Type
+to diabetes mellitis with diabetic
+to peripheral neuropathy
+്ങ്ങിലേക്ക് കിഡ്നി ഡിസീസ്
+ർ ആൽബ്യൂ മിന്യുവരിയ സ്റ്റേജ് എ ടു
+ഹൈപ്പർടെൻഷൻ
+ലിപിദീമിയെയാ
+B12, Deficiency on Replacement
+Mild, NPD, R, Unchanged
+Won
+്ങ്യാനം കൂട്ടിയാനം കൂട്യാനം കൂട്യാന്മും
+FOR albumin, U, R, and pressure
+creatinine and potassium in two weeks
+Continue എംപഗ്ലിഫ്ലാസ് ഇന് ടെൻ മില്ലിറാം once daily
+ആയി. Metformin വത്ത്നന്റ് മില്ലിറാം ട്വൈസ് ദൈലി
+Sit agliptin one hundred milligrams once daily
+amlodipine five milligrams
+ന്റെ അട്ടോവാസ്റ്റെട്ടിൻ 40 milligrams at night
+ലേക്ക് വർഷം
+ന്റെ മിഥിൽ കബാലാമിൻ ഒത്തിന്റെ ഫയ്വൺരാം ദയിലി
+Pregablilin seventy-five milligrams at night
+I am not increasing pregabulin since pain is controlled
+and I am not stopping metformin
+I thought about it
+for the B12
+but the level will be rechecked
+in three months
+്ലേ
+ലേക്ക് Dr
+Dr
+next, next
+HbA1c
+lipid
+നിന്റെ ക്രൊഫൈൽ
+ബീ ട്വെൽവ്
+ൽ creatinine
+Patassium and urein albumin creatinine ratio in February
+on May
+follow up in 12 weeks
+so by the end of March
+keep the same diet and walking
+്ങി keep the genital hygiene
+food
+Cure daily
+纵്റെ വർണ്ണം
+ന്റെ vomiting or low sugars
+Draft v1 · not signed
+English
+·
+Connected
+Download All Chunks

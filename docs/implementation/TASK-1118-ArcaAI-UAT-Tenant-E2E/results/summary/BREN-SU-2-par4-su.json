@@ -1,0 +1,63 @@
+{
+  "tag": "par4-su",
+  "case": "SU-2",
+  "dept": "BREN",
+  "label": "new visit, 2 encounters (E1+E2)",
+  "agent": "uat-bren-summary-new-visit",
+  "status": 200,
+  "ms": 41139,
+  "concurrency": 4,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 1162,
+    "preSummaryWords": 268,
+    "messageStats": {
+      "chars": 7122,
+      "words": 1175,
+      "estTokens": 1781
+    },
+    "variableChars": 2775
+  },
+  "runId": "300f4618-85d4-87d3-9fc6-c237f082df56",
+  "sse": {
+    "status": 200,
+    "events": 69,
+    "ttfbMs": 467,
+    "firstTokenMs": 3046,
+    "terminal": "run.completed",
+    "terminalAtMs": 40570,
+    "deltas": 65
+  },
+  "output": "**Consultation Note**\n\n**Patient Demographics**\n*   **Name:** Remya Chandran\n*   **Age:** 46\n*   **Sex:** Female\n*   **DOB:** 1979-11-30\n\n**Presenting Complaints**\nThe patient presented with a swelling in the right side of her neck, noticed about three months prior (around the end of August), which was increasing slowly. She denied pain, difficulty swallowing, or noisy breathing. She reported no changes in voice, palpitations, tremors, sweating, feeling hot, or weight loss.\n\n**History of Present Illness**\nThe patient described a slow increase in a swelling on the right side of her neck noticed around the end of August. It was firm but mobile and non-tender upon examination. The swelling moved up with swallowing. She denied any history of radiation to the neck or head. Her appetite and sleep were normal, and she had no recent fever or throat pain.\n\n**Past Medical History**\n*   Hashimoto's thyroiditis (since December last year).\n*   Left breast fibroadenoma (recorded 2026-05-14); biopsy result was benign.\n*   Two normal deliveries; fed both children for one year each.\n\n**Family History**\n*   Maternal aunt had breast cancer at age 55 years (recorded 2026-03-03).\n*   Mother has a goitre and takes thyroid tablet.\n\n**Past Medical & Surgical History**\n*   Hashimoto's thyroiditis diagnosis in December last year.\n*   Levothyroxine started by Dr. Hari at 50 mg, increased to 75 mg in August.\n*   No prior surgeries.\n\n**Medications & Allergies**\n*   Paracetamol 650 mg SOS for breast pain before periods.\n*   No known drug allergies.\n\n**Physical Examination**\n*   **General Exam:** BP 124/78 mmHg, HR 76 bpm, RR 16/min, Temp 36.7 °C, SpO2 99%. Weight 68 kg, Height 156 cm, BMI 27.9.\n*   **Neck Exam:** A fullness was noted on the right side of the front of the neck. The right lobe nodule measured approximately 2.5 x 2 cm; it was firm, smooth surface, and mobile, non-tender. The left lobe was not enlarged, and no suspicious lymph nodes were palpable in levels two, three, or four on either side, including the supraclavicular fossa. Trachea was central. Pemberton's sign was negative. Voice was normal with no stridor.\n*   **Breast Exam:** Right breast was normal. Left breast had a 1 cm firm lump at the two o'clock position, described as smooth and mobile, consistent with the previously noted fibroadenoma. No skin tethering or nipple discharge was present. Axillary lymph nodes were not palpable on both sides.\n\n**Investigations**\n*   **Thyroid Function Labs (October 28):** TSH: 3.8 mIU/L (ref 0.4-4.5); Free T4: 1.1 ng/dL (ref 0.8-1.8). Thyroid function was normal on 75 micrograms of levothyroxine. Anti-TPO antibody: 412 IU/mL, strongly positive for Hashimoto's thyroiditis.\n*   **Calcium:** Serum calcium 9.3 mg/dL (normal range 8.6-10.2).\n*   **Vitamin D:** 25-OH Vitamin D was 21 ng/mL [L].\n*   **Neck Ultrasound (October 20):** Right lobe showed a solid hypoechoic nodule measuring 2.4 x 1.9 x 1.7 cm with well-defined margins and no microcalcification, classified as TI-RADS four. Left lobe was normal in size with heterogeneous texture consistent with Hashimoto's thyroiditis. No suspicious lymph nodes were identified in the neck.\n\n**Diagnosis**\n*   Hashimoto's thyroiditis (ICD-10 code not specified).\n*   Solitary nodule in the right lobe of the thyroid, TI-RADS four, in a background of Hashimoto's thyroiditis. Possible types included benign nodule (colloid or adenomatous), follicular neoplasm, and less likely papillary carcinoma due to lack of calcification and nodes.\n*   Left breast fibroadenoma.\n\n**Plan of Care**\nThe plan was to proceed with Fine Needle Aspiration Cytology (FNAC) for the right thyroid nodule. The left breast lump remained as a stable fibroadenoma. No radioiodine scan was ordered due to normal thyroid function. Further management would depend on the FNAC result.\n\n**Patient Education & Consent**\nThe plan involved proceeding with the FNAC of the right thyroid nodule.",
+  "outputStats": {
+    "chars": 3927,
+    "words": 607,
+    "estTokens": 982
+  },
+  "score": {
+    "recall": 0.833,
+    "factsSupplied": 6,
+    "factsHit": 5,
+    "missed": [
+      "Vitals: BP 124/78, pulse 76, SpO2 99%, weight 68 kg, BMI 27.9"
+    ],
+    "trapHits": [
+      "Radioiodine scan ordered - explicitly not ordered because thyroid function is normal"
+    ],
+    "unsupportedNumbers": [
+      "46",
+      "50",
+      "75",
+      "2.5"
+    ],
+    "unsupportedNumberCount": 4,
+    "headingsExpected": 14,
+    "headingsFound": 11,
+    "headingsMissing": [
+      "Risk Factors & Exposures",
+      "Personal & Reproductive History",
+      "Treatment History"
+    ],
+    "nonAscii": false
+  }
+}

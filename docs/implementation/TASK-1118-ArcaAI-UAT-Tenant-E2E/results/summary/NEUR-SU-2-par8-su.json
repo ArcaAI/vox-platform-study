@@ -1,0 +1,56 @@
+{
+  "tag": "par8-su",
+  "case": "SU-2",
+  "dept": "NEUR",
+  "label": "new visit, 2 encounters (E1+E2)",
+  "agent": "uat-neur-summary-new-visit",
+  "status": 200,
+  "ms": 60482,
+  "concurrency": 8,
+  "input": {
+    "encounters": 2,
+    "transcriptWords": 1087,
+    "preSummaryWords": 356,
+    "messageStats": {
+      "chars": 6699,
+      "words": 1100,
+      "estTokens": 1675
+    },
+    "variableChars": 3663
+  },
+  "runId": "359efecb-f5f5-8d8e-a770-2d58f8ff3758",
+  "sse": {
+    "status": 200,
+    "events": 52,
+    "ttfbMs": 202,
+    "firstTokenMs": 7722,
+    "terminal": "run.completed",
+    "terminalAtMs": 59699,
+    "deltas": 48
+  },
+  "output": "**Neurology Consultation Note**\n\n**Presenting Complaints**\nThe patient presented with two distinct episodes:\n1. On Tuesday morning (around 7:30 AM), the left hand became suddenly weak and clumsy, lasting approximately fifteen minutes before returning to normal. Associated symptoms included a feeling of heaviness but no numbness or tingling, and no headache.\n2. On Thursday evening (around 6:00 PM), speech became thick (\"like drunk\"), with difficulty articulating words properly, and the left side of the face was pulled down, accompanied by some drooling from that side, lasting about twenty to twenty-five minutes before improving. The patient also reported a slight increase in weakness in the left hand during this episode.\n\n**History**\nThe patient reported two episodes of focal neurological symptoms: sudden left hand weakness on Tuesday morning and dysarthria/facial drooping on Thursday evening. He denied any loss of consciousness, shaking of limbs, tongue biting, wetting the bed, chest pain, palpitations, breathlessness, difficulty swallowing, or choking during these events. He took 75 milligram aspirin on Friday following the episodes. The patient reported no prior history of stroke or heart attack; his father had a stroke at age seventy.\n\n**Clinical Examination**\n*   **Mental Status:** Speech was fluent with good naming and comprehension.\n*   **Cranial Nerves:** Facial symmetry was noted upon examination, and tongue position was midline. Hearing was normal.\n*   **Motor System:** Tone was normal on both sides. Power strength was five out of five in both arms and legs. No tremor or past pointing was observed.\n*   **Sensory System:** Sensation to light touch and pinprick was equal bilaterally. Joint position was intact, and vibration sense was normal.\n*   **Reflexes:** Not explicitly detailed beyond general findings; coordination appeared smooth with a normal gait (tandem walk). Romberg test was negative. NIHSS score was zero.\n\n**Investigations**\nThe following investigations were reviewed:\n*   **MRI Brain with DWI:** Showed no acute infarct or restricted diffusion, but noted chronic periventricular small vessel ischaemic changes around the ventricles.\n*   **Carotid Doppler:** Right internal carotid artery showed 60-69% stenosis (PSV 210 cm/s); left internal carotid was less than 30%.\n*   **ECG:** Showed sinus rhythm, no atrial fibrillation.\n*   **Blood Tests:** HbA1c was 7.2 % (ref 4.0-5.6), LDL Cholesterol was 118 mg/dL (ref <70), Triglycerides were 150 mg/dL (ref <150), HDL Cholesterol was 42 mg/dL (ref >40), Hemoglobin was 13.8 g/dL, Platelet Count was 2.3 lakh/uL, Serum Creatinine was 1.0 mg/dL, and INR was 1.0.\n\n**Diagnosis**\n*   Right posterior canal BPPV with recurrence (first noted in Nov-2025).\n*   Hypertension (k/c/o since 2014).\n*   Type 2 Diabetes (since 2018).\n*   Chronic periventricular small vessel ischaemic changes.\n\n**Treatment Advice**\nThe following instructions were provided:\n*   Epley manoeuvre was performed twice today with relief for the BPPV symptoms. Post-manoeuvre advice included avoiding lying flat for 24 hours, sleeping with the head raised on two pillows, and avoiding sudden neck extension.\n*   Brandt-Daroff exercises should be performed thrice daily if giddiness recurs.\n*   Blood pressure was to be optimized by the physician with a target below 130/80 mmHg.\n\n**Remarks**\nThe doctor noted that the right carotid artery narrowing was very likely related to the patient's symptoms, as the left hand and face are controlled by the right side of the brain supplied by the right carotid artery. The patient reported feeling slightly tired today.\n\n**Plan of Care**\n*   Follow-up in 3 months or earlier if giddiness recurs or if there is any weakness, speech trouble, double vision, or severe headache.",
+  "outputStats": {
+    "chars": 3780,
+    "words": 564,
+    "estTokens": 945
+  },
+  "score": {
+    "recall": 0.625,
+    "factsSupplied": 8,
+    "factsHit": 5,
+    "missed": [
+      "Ex-smoker quit 2012 (10 bidis/day, 25 years), no alcohol; father had stroke at 70, mother diabetic; no drug allergy; mild snoring",
+      "Vitals: BP 152/90 right arm and 148/88 left arm, pulse 78 regular, SpO2 97%, weight 71 kg",
+      "Neuro exam normal: oriented, fluent speech, cranial nerves intact, power 5/5, sensation intact, finger-nose and heel-shin normal, gait and tandem normal, Romberg negative, NIHSS 0"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "75"
+    ],
+    "unsupportedNumberCount": 1,
+    "headingsExpected": 8,
+    "headingsFound": 8,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

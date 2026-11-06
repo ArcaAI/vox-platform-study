@@ -1,0 +1,339 @@
+{
+ "department_code": "SURG",
+ "department_name": "Surgery",
+ "synthetic": true,
+ "patient": {
+  "patient_name": "Sheeba Mathew",
+  "age": 46,
+  "dob": "1980-08-09",
+  "gender": "female"
+ },
+ "vitals": {
+  "bloodPressure": "128/80",
+  "heartRate": 78,
+  "respiratoryRate": 16,
+  "temperature": 36.8,
+  "oxygenSaturation": 99,
+  "weightKg": 79,
+  "heightCm": 158,
+  "bmi": 31.6,
+  "bloodGlucose": 112,
+  "painScore": 0,
+  "recordedAt": "2026-11-02T10:05:00+05:30",
+  "notes": "Pain free for 2 weeks"
+ },
+ "investigations": {
+  "results": [
+   {
+    "name": "USG Abdomen",
+    "value": "Multiple gallbladder calculi (largest 8 mm), wall 3 mm, no pericholecystic fluid, CBD 5 mm, grade 1 fatty liver, pancreas normal",
+    "unit": "",
+    "refRange": "",
+    "collectedAt": "2026-10-28",
+    "flag": "A"
+   },
+   {
+    "name": "Total Bilirubin",
+    "value": "0.7",
+    "unit": "mg/dL",
+    "refRange": "0.3-1.2",
+    "collectedAt": "2026-10-28",
+    "flag": "N"
+   },
+   {
+    "name": "Direct Bilirubin",
+    "value": "0.2",
+    "unit": "mg/dL",
+    "refRange": "0.0-0.3",
+    "collectedAt": "2026-10-28",
+    "flag": "N"
+   },
+   {
+    "name": "SGPT (ALT)",
+    "value": "28",
+    "unit": "U/L",
+    "refRange": "7-35",
+    "collectedAt": "2026-10-28",
+    "flag": "N"
+   },
+   {
+    "name": "SGOT (AST)",
+    "value": "26",
+    "unit": "U/L",
+    "refRange": "8-35",
+    "collectedAt": "2026-10-28",
+    "flag": "N"
+   },
+   {
+    "name": "Alkaline Phosphatase",
+    "value": "92",
+    "unit": "U/L",
+    "refRange": "35-105",
+    "collectedAt": "2026-10-28",
+    "flag": "N"
+   },
+   {
+    "name": "Serum Lipase",
+    "value": "38",
+    "unit": "U/L",
+    "refRange": "13-60",
+    "collectedAt": "2026-10-28",
+    "flag": "N"
+   },
+   {
+    "name": "Hemoglobin",
+    "value": "12.4",
+    "unit": "g/dL",
+    "refRange": "12.0-15.5",
+    "collectedAt": "2026-10-28",
+    "flag": "N"
+   },
+   {
+    "name": "WBC Count",
+    "value": "7800",
+    "unit": "/uL",
+    "refRange": "4000-11000",
+    "collectedAt": "2026-10-28",
+    "flag": "N"
+   },
+   {
+    "name": "Platelet Count",
+    "value": "2.6",
+    "unit": "lakh/uL",
+    "refRange": "1.5-4.5",
+    "collectedAt": "2026-10-28",
+    "flag": "N"
+   },
+   {
+    "name": "TSH",
+    "value": "3.4",
+    "unit": "mIU/L",
+    "refRange": "0.4-4.2",
+    "collectedAt": "2026-10-28",
+    "flag": "N"
+   },
+   {
+    "name": "Fasting Plasma Glucose",
+    "value": "98",
+    "unit": "mg/dL",
+    "refRange": "70-100",
+    "collectedAt": "2026-10-28",
+    "flag": "N"
+   },
+   {
+    "name": "Serum Creatinine",
+    "value": "0.7",
+    "unit": "mg/dL",
+    "refRange": "0.5-1.1",
+    "collectedAt": "2026-10-28",
+    "flag": "N"
+   }
+  ]
+ },
+ "previous_case_notes": [
+  {
+   "id": "SURG-N01",
+   "date": "2026-10-30",
+   "department": "Surgery",
+   "doctor": "Dr. Joseph Kurien",
+   "title": "Telephone follow-up",
+   "text": "Telephone follow-up. Pain free for two weeks. Advised to attend surgical OPD on 02-Nov-2026 with USG abdomen and LFT reports. Drotaverine SOS only."
+  },
+  {
+   "id": "SURG-N02",
+   "date": "2026-09-15",
+   "department": "Surgery",
+   "doctor": "Dr. Joseph Kurien",
+   "title": "OPD review after casualty visit",
+   "text": "46 yr female, k/c/o hypothyroidism, symptomatic gallstones. Attended casualty on night of 14-Sep-2026 with severe right upper abdominal pain radiating to the back and right shoulder tip, started 1 hour after dinner (fried fish), two episodes of vomiting. No fever, no jaundice, no dark urine or clay coloured stools. Given Inj Drotaverine 40 mg IM and Inj Ondansetron 4 mg IV in casualty, pain settled within 3 hours, discharged the same night. Not admitted.\n\nToday: afebrile, comfortable, wt 79 kg, BP 126/80. Abdomen soft, mild tenderness right hypochondrium, Murphy's sign negative today. No hepatomegaly. Casualty bloods: WBC 9.2, Hb 12.3, bilirubin 0.8, ALT 32, ALP 98, serum lipase normal.\n\nImpression: Recurrent biliary colic due to cholelithiasis (6th documented attack this year). Surgery strongly advised. \n\nPlan: Tab Drotaverine 80 mg SOS for pain, Tab Paracetamol 650 mg SOS, strict low-fat diet, avoid fried and heavy meals, avoid NSAIDs. Repeat USG abdomen and LFT in 6 weeks to document stone burden and CBD before listing. Return immediately for fever, yellowness of eyes or pain lasting more than 6 hours. Patient asked for surgery after the festival season."
+  },
+  {
+   "id": "SURG-N03",
+   "date": "2026-08-05",
+   "department": "Gynaecology",
+   "doctor": "Dr. Priya Varghese",
+   "title": "Routine gynaecology check-up",
+   "text": "46 yr female G2P2L2, referred for routine check-up. Menstrual cycles regular 28-30 days, flow normal, no intermenstrual or post-coital bleeding. No pelvic pain, no vaginal discharge. Two previous lower segment caesarean sections.\n\nO/E: Wt 79 kg, BP 124/78. Per speculum - cervix healthy. Pap smear: negative for intraepithelial lesion or malignancy (NILM). USG pelvis: uterus 8.2 x 4.6 x 3.8 cm, normal myometrial echo, endometrium 7 mm, ovaries normal, no fibroid. Hb 12.0 g/dl.\n\nImpression: Normal gynaecological evaluation. \n\nAdvice: Repeat Pap smear after 3 years. Mammography screening advised from age 47, to be discussed. Weight reduction advice given as BMI above 30. Patient also mentioned recurrent upper abdominal pain attacks under surgery care; advised to follow surgical advice.\n\nAdditional notes: Breast examination - no lump, no axillary lymph nodes. No history of hormone therapy or contraceptive pill use. Thyroid status reviewed from the endocrinology record, on replacement and stable. Calcium and vitamin D levels advised with next blood test. Patient reassured and discharged from gynaecology follow-up for now."
+  },
+  {
+   "id": "SURG-N04",
+   "date": "2026-06-09",
+   "department": "Surgery",
+   "doctor": "Dr. Joseph Kurien",
+   "title": "Follow-up",
+   "text": "Follow-up of symptomatic cholelithiasis. Patient had planned elective surgery in May but postponed because of her daughter's board examinations and family function. Since last visit two mild attacks of right upper abdominal pain after oily food (one in May, one on 01-Jun), each lasting about an hour, settled with Tab Drotaverine 80 mg. No vomiting, no fever, no jaundice.\n\nO/E: Afebrile, BP 122/80, wt 78 kg. Abdomen soft, non tender, no mass, Murphy's sign negative.\n\nPlan: Patient counselled again that stones will keep causing attacks and may cause complications such as acute cholecystitis, pancreatitis and CBD stones. She agreed to lap cholecystectomy after vacation; to review in August. Continue low-fat diet. Continue Tab Thyroxine 75 mcg OD. Drotaverine SOS. Return earlier if attacks become frequent."
+  },
+  {
+   "id": "SURG-N05",
+   "date": "2026-04-22",
+   "department": "Surgery",
+   "doctor": "Dr. Joseph Kurien",
+   "title": "Detailed surgical review - elective cholecystectomy advised",
+   "text": "46 yr old school teacher, k/c/o hypothyroidism on thyroxine, seen for recurrent right upper abdominal pain.\n\nHPI: Intermittent pain in right hypochondrium / epigastrium for about 2 years, increasing frequency in the last 6 months. Typically 30-60 minutes after oily or heavy meals, steady, radiating to the back and right shoulder blade, lasting 1-3 hours, associated with nausea, relieved by lying still and by Drotaverine. 1 attack in January, 1 in March and 1 on 14-Apr-2026. No jaundice, fever with rigor, pale stools, dark urine, itching or weight loss. No haematemesis, melaena. Bowel habit regular. Earlier treated as acid peptic disease/gastritis with pantoprazole and diclofenac without lasting relief; diclofenac stopped in February because of gastric burning.\n\nPast history: Hypothyroidism since 2024 (thyroxine 75 mcg OD). No diabetes, no hypertension, no asthma, no bleeding disorder. Past surgical: two lower segment caesarean sections (2008 and 2012), no other surgery. No history of jaundice or pancreatitis.\n\nDrugs: Tab Thyroxine 75 mcg OD empty stomach. Tab Drotaverine 80 mg SOS. Allergy: sulphonamide drugs - skin rash (2015). No other known drug allergy.\n\nPersonal: Non smoker, no alcohol, no tobacco. Vegetarian with fish. BMI 31. \n\nO/E: Wt 80 kg, ht 158 cm, BMI 32.0. BP 126/82, PR 78, afebrile. No pallor, no icterus. Chest clear, heart sounds normal. Abdomen obese, soft, tender in right hypochondrium on deep palpation, Murphy's sign positive. Liver and spleen not palpable. Healed Pfannenstiel scar. Hernial sites free.\n\nInvestigations: USG abdomen (18-Apr-2026): multiple gallbladder calculi, largest 8 mm, wall thickness 3 mm, no pericholecystic fluid, CBD 5 mm, mild fatty liver, pancreas normal. LFT normal (bilirubin 0.7, ALT 30, ALP 94). Hb 12.5, WBC 8.1, platelets 2.5 lakh. TSH 3.6.\n\nDiagnosis: Symptomatic cholelithiasis with recurrent biliary colic (earlier labelled chronic gastritis - revised after USG).\n\nPlan: Elective laparoscopic cholecystectomy advised. Explained that medicines will not dissolve the stones and that attacks and complications may recur. Possibility of conversion to open surgery because of two previous caesarean sections (adhesions) and obesity was explained. Pre-anaesthetic check-up and routine pre-operative blood tests when date fixed. Low fat diet and weight reduction. Continue thyroxine. Drotaverine SOS. Avoid NSAIDs. Patient wishes to discuss with husband and fix date after her school examinations. Review in 6-8 weeks with surgical date decision.\n\nCounselling: Warning signs - persistent pain beyond 6 hours, fever, jaundice, repeated vomiting - to report to casualty immediately. Written dietary advice given.\n\nAdditional discussion: The patient was shown the USG images and the position of the gallbladder and bile duct was explained on a diagram. Alternatives were discussed - dietary modification alone, oral bile acid dissolution therapy (not advised, as it is slow, works only for small cholesterol stones and recurrence is common) and open cholecystectomy (not preferred). Nil by mouth instructions, expected hospital stay of one night and return to routine work in about two weeks were told. Patient's husband was present and had no further questions at this stage. Written information leaflet given. Dietitian referral for weight reduction made."
+  },
+  {
+   "id": "SURG-N06",
+   "date": "2026-02-17",
+   "department": "Surgery",
+   "doctor": "Dr. Joseph Kurien",
+   "title": "Follow-up - medication review",
+   "text": "Patient with recurrent epigastric / right upper abdominal pain, taking Tab Diclofenac 50 mg SOS and Tab Pantoprazole 40 mg OD. C/o burning epigastric pain and heartburn after taking diclofenac on 3 occasions in the last 3 weeks, once with a black stool? (patient not sure, stool test for occult blood negative).\n\nO/E: BP 124/80, wt 80 kg. Abdomen soft, mild epigastric tenderness, Murphy's sign equivocal.\n\nImpression: NSAID induced gastropathy superimposed on biliary symptoms.\n\nPlan: STOP Tab Diclofenac - patient not to take any NSAID. Continue Tab Pantoprazole 40 mg OD before breakfast for 2 more weeks then stop. START Tab Drotaverine 80 mg SOS and Tab Paracetamol 650 mg SOS for pain. Low-fat diet. Review with the USG report. Told to avoid herbal and over-the-counter painkillers. Upper GI endoscopy not required at present as symptoms settled. Review in 8 weeks."
+  },
+  {
+   "id": "SURG-N07",
+   "date": "2025-12-30",
+   "department": "Endocrinology",
+   "doctor": "Dr. Latha Menon",
+   "title": "Endocrinology OPD - hypothyroidism",
+   "text": "46 yr female k/c/o primary hypothyroidism since Sept 2024, on Tab Thyroxine 50 mcg OD. C/o tiredness, weight gain 3 kg in 6 months, constipation. Admits taking the tablet along with morning tea and iron supplement on some days.\n\nO/E: BP 126/80, PR 72, wt 79 kg, mild dryness of skin, no goitre. \n\nTSH 8.4 mIU/L (ref 0.4-4.2), FT4 0.8 ng/dl (low-normal) done on 26-Dec-2025.\n\nPlan: INCREASE Tab Thyroxine from 50 mcg to 75 mcg OD, to be taken on empty stomach, 30-45 minutes before breakfast, at least 4 hours apart from calcium or iron. Repeat TSH after 8 weeks (done in February: 3.9 - dose adequate). Continue same dose thereafter. Diet and exercise for weight reduction. Review in 6 months."
+  },
+  {
+   "id": "SURG-N08",
+   "date": "2025-11-20",
+   "department": "Surgery",
+   "doctor": "Dr. Joseph Kurien",
+   "title": "Review with USG - diagnosis revised",
+   "text": "46 yr female with recurrent post-prandial epigastric / right hypochondrial pain over 2 years, previously treated as chronic gastritis and acid peptic disease (pantoprazole, diclofenac SOS) with partial relief only. Now 3 attacks in 2 months, one with vomiting. No jaundice or fever.\n\nUSG abdomen done on 17-Nov-2025: multiple gallbladder calculi (largest 7 mm), gallbladder wall 2.5 mm, CBD 5 mm, mild fatty liver. Previous USG in Feb-2024 had shown a normal gallbladder. \n\nO/E: Afebrile, wt 79 kg. Abdomen soft, mild tenderness right hypochondrium, no mass.\n\nDIAGNOSIS CORRECTED: Earlier diagnosis of chronic gastritis is revised to symptomatic cholelithiasis with biliary colic. Gallstones are the cause of her pain.\n\nPlan: Low-fat diet, Tab Drotaverine 80 mg SOS. Avoid long fasting between meals. Surgical option (laparoscopic cholecystectomy) explained in brief; patient wishes to think. LFT and CBC to be done at next visit. Review in 8 weeks."
+  },
+  {
+   "id": "SURG-N09",
+   "date": "2025-06-24",
+   "department": "Surgery",
+   "doctor": "Dr. Joseph Kurien",
+   "title": "Follow-up",
+   "text": "C/o recurrent epigastric pain with bloating after meals, belching, on and off for 18 months. Worse after oily food. No vomiting, no weight loss, no melaena.\n\nO/E: Afebrile, wt 77 kg, BP 124/80. Abdomen soft, mild epigastric tenderness. \n\nImpression: Chronic gastritis / acid peptic disease. USG not done as earlier scan (Feb 2024) was normal.\n\nPlan: Tab Pantoprazole 40 mg OD before breakfast for 4 weeks. Tab Diclofenac 50 mg SOS for pain, after food. Avoid spicy and oily food, avoid tea on empty stomach. Smaller frequent meals, head end elevation. Continue Tab Thyroxine 50 mcg. If no relief, upper GI endoscopy and repeat USG. Review in 6-8 weeks. Patient advised to avoid skipping meals and to reduce weight. Weight and BMI noted."
+  },
+  {
+   "id": "SURG-N10",
+   "date": "2024-09-03",
+   "department": "Endocrinology",
+   "doctor": "Dr. Latha Menon",
+   "title": "New diagnosis - hypothyroidism",
+   "text": "45 yr female, c/o tiredness, weight gain of 4 kg, hair fall, constipation and menstrual irregularity for 4 months. \n\nO/E: BP 122/78, PR 68, wt 74 kg, no goitre, dry skin.\nTSH 9.6 mIU/L, FT4 0.7 ng/dl (low), anti-TPO strongly positive (>600 IU/ml). Hb 11.9. Lipid profile - total cholesterol 214.\n\nDiagnosis: Primary hypothyroidism, Hashimoto thyroiditis.\nPlan: START Tab Thyroxine 50 mcg OD empty stomach, 30 minutes before breakfast. Repeat TSH in 8 weeks. Lifelong treatment explained. Diet advice and walking. Review in 3 months with TSH. Patient was told not to take calcium or iron tablets within 4 hours of thyroxine, and to inform about pregnancy plans, though she is not planning. Annual thyroid check-up thereafter advised.\n\nAdditional notes: Mother has thyroid disease (on tablets). No family history of thyroid cancer. Dietary iodine adequate. Lipid abnormality likely related to hypothyroidism and to be rechecked once euthyroid. Patient given a written leaflet about taking the thyroid tablet and follow-up schedule."
+  },
+  {
+   "id": "SURG-N11",
+   "date": "2024-02-12",
+   "department": "Surgery",
+   "doctor": "Dr. Joseph Kurien",
+   "title": "Follow-up with USG",
+   "text": "C/o intermittent upper abdominal discomfort and bloating after meals for 6 months. No vomiting, jaundice or weight loss. Bowel habit normal. Took pantoprazole for 2 weeks with partial relief.\n\nUSG abdomen (08-Feb-2024): liver mildly enlarged with grade 1 fatty infiltration, gallbladder normal with no calculi, CBD normal, pancreas and kidneys normal. \n\nO/E: BP 120/78, wt 73 kg. Abdomen soft, no tenderness, no organomegaly.\n\nImpression: Functional dyspepsia with grade 1 fatty liver.\nPlan: Weight reduction, low fat diet, regular exercise. Tab Pantoprazole 40 mg OD for 2 weeks if symptoms recur. Avoid late dinners. Repeat LFT in 6 months. Review if symptoms persist or alarm symptoms appear.\n\nAdditional notes: Patient was counselled that fatty liver is associated with weight and with diet, and is usually reversible. Alcohol history negative. Hepatitis B vaccination status asked - to be checked. Dietitian chart given, mixed grains and vegetables advised, with a limit on fried snacks and sweets."
+  },
+  {
+   "id": "SURG-N12",
+   "date": "2023-03-14",
+   "department": "Surgery",
+   "doctor": "Dr. Joseph Kurien",
+   "title": "New OPD visit",
+   "text": "44 yr female c/o epigastric pain and burning after meals for 3 months, worse with spicy food. No vomiting, no jaundice, no weight loss, no black stools. No smoking or alcohol. Past surgical history - two LSCS (2008, 2012). No known comorbidities. \n\nO/E: BP 118/76, wt 72 kg. Abdomen soft, mild epigastric tenderness, no organomegaly. Hernial sites normal.\n\nImpression: ?Acid peptic disease / gastritis.\nPlan: Tab Pantoprazole 40 mg OD before breakfast for 2 weeks. Tab Diclofenac 50 mg SOS. Avoid spicy and oily food. If no relief, USG abdomen and upper GI endoscopy. Review in 4 weeks. Patient advised to report earlier if she vomits blood or passes black stools. Hb and routine blood tests were normal.\n\nAdditional notes: Patient is a school teacher and often skips breakfast because of a morning rush; advised regular meal timing and smaller meals. Not on any other medicines. Allergy history - sulphonamide rash noted on the file. Weight and BMI recorded; weight reduction advised."
+  }
+ ],
+ "encounters_new_visit": [
+  {
+   "id": "SURG-NV-E1",
+   "label": "history",
+   "transcript": "Doctor: Good morning, madam. Please sit. I am Dr. Joseph Kurien. I have your file here. How are you now?\nPatient: Good morning, doctor. I am okay now, no pain for the last two weeks. But I came for the surgery discussion.\nDoctor: Yes, yes. Let me go through it once again so the notes are complete. When did the pain start?\nPatient: Around two years back, doctor. First it was like gastric, burning in the upper stomach. Many times I took gas tablets.\nDoctor: And what is the pain like now?\nPatient: It comes in the right side, under the ribs, sometimes in the middle also. After food, mostly oily food, maybe half an hour. It goes to my back and the right shoulder.\nDoctor: How long does it last?\nPatient: One hour, sometimes two or three hours. Then slowly goes.\nDoctor: How many attacks this year?\nPatient: Five attacks... no, six, doctor. January, March, April, then May, June, and the big one in September.\nDoctor: The one in September is when you came to casualty?\nPatient: Yes, the fourteenth of September. At night. Vomited two times. They gave an injection and sent me home.\nDoctor: Did you have fever with that?\nPatient: No fever.\nDoctor: Yellowness of eyes or urine? Dark urine, pale stool?\nPatient: No, nothing like that, doctor.\nDoctor: Itching all over the body?\nPatient: No.\nDoctor: Any weight loss?\nPatient: No, I have actually gained. Eighty kilos now, nearly.\nDoctor: Blood in vomit or black stools?\nPatient: No. Once I thought black stools when I took the diclofenac tablet, but the test was negative, you told me.\nDoctor: Yes. So diclofenac is stopped. Bowel habits regular?\nPatient: Regular. Sometimes constipated when thyroid was not controlled.\nDoctor: Appetite okay?\nPatient: Appetite is fine. But I am scared to eat anything oily. Even a poori I avoid.\nDoctor: Good. Now, past illnesses. Thyroid, right?\nPatient: Hypothyroid since 2024. Taking thyroxine seventy-five.\nDoctor: Sugar, pressure, asthma, heart problem, any tuberculosis?\nPatient: No, nothing. Only thyroid.\nDoctor: Any previous operations?\nPatient: Two caesarean sections, 2008 and 2012. No other surgery.\nDoctor: Any problem with anaesthesia then? Vomiting or breathing trouble?\nPatient: No problem. Both were spinal.\nDoctor: Any bleeding problem, like bleeding too much after cuts, nose bleeds?\nPatient: No.\nDoctor: Allergies to any medicine?\nPatient: Sulpha tablets give me rash. I had it in 2015. Otherwise nothing.\nDoctor: Good that you told me. Medicines at present?\nPatient: Only thyroxine in the morning, empty stomach. And drotaverine when pain comes. I have not taken it for two weeks.\nDoctor: Any painkiller from the medical shop?\nPatient: No, doctor. After that gastric burning, I do not take any.\nDoctor: Pantoprazole, still taking?\nPatient: Stopped in March, I think. Yes.\nDoctor: Alright. Do you smoke, drink alcohol, chew tobacco?\nPatient: No, never.\nDoctor: Occupation?\nPatient: I am a school teacher. Mathematics.\nDoctor: Diet?\nPatient: Vegetarian mostly, fish two times a week. Rice, a lot of rice, sheri. Fried banana chips, which I like, I have stopped.\nDoctor: Exercise?\nPatient: Walking, but not regular, maybe two days a week.\nDoctor: Do you have any exposure to chemicals, radiation, anything at work?\nPatient: No, only chalk dust!\nDoctor: Ha. Good. Let me also ask, did the family function and the daughter's exam finish?\nPatient: Yes, all over. That is why I am here now. My husband also agrees for surgery.\nDoctor: Good. Have you understood why we are talking about surgery?\nPatient: You told me stones are the reason, and they will come again.\nDoctor: Correct. Medicines can control the pain for some time, but the stones remain in the gallbladder. In your case the attacks are increasing, so we should operate.\nPatient: Is it a big operation?\nDoctor: It is keyhole surgery, laparoscopic. We will examine you first, then I will explain in detail after seeing the scan report and blood reports. Please go behind the curtain, sister will help."
+  },
+  {
+   "id": "SURG-NV-E2",
+   "label": "after investigations / examination",
+   "transcript": "Doctor: Madam, lie flat on your back. Sister, vitals please.\nNurse: BP 128 by 80, pulse 78, respiratory rate 16, temperature 36.8, SpO2 99 percent. Weight 79 kilos, height 158 centimetres, BMI 31.6. Random sugar 112.\nDoctor: Thank you. Pain score now?\nPatient: Zero, doctor. No pain.\nDoctor: Good. General examination: no pallor, no yellowness of the eyes, no pedal edema, no lymph nodes. Thyroid not enlarged. Chest clear, heart sounds normal. Now the abdomen. Tell me if anything hurts. \nPatient: Hmm.\nDoctor: Obese abdomen, soft. There is an old lower transverse scar, healed well, from the caesarean sections. No distension. Mild tenderness only when I press deep under the right ribs. Now take a deep breath in... Murphy's sign is negative today, which is expected as you are in the quiet period. No lump, no liver edge felt, spleen not palpable. Bowel sounds normal. Both groins I am checking, no hernia. Cough please. Fine, no swelling. You can get up.\nPatient: Everything is normal, doctor?\nDoctor: Examination is good. Now let me see your reports. Sister, bring the USG film and the lab sheet. USG abdomen done on the twenty-eighth of October. Gallbladder has multiple stones, the biggest about nine millimetres... let me check, sorry, the report says eight millimetres. The gallbladder wall thickness is three millimetres, which is at the upper limit. No fluid around the gallbladder. The common bile duct is five millimetres, which is normal. The liver is mildly fatty, grade one. Pancreas normal.\nPatient: Fatty liver also?\nDoctor: Mild, common with weight above normal, it will improve with weight reduction.\nDoctor: Blood tests: haemoglobin 12.4, white cell count 7.8, platelets 2.6 lakh. Total bilirubin 0.7, direct 0.2. SGPT 28, SGOT 26, ALP 92, so liver function is normal. Serum lipase 38, normal, so no pancreatitis. TSH 3.4, normal on your present thyroxine dose. Fasting sugar 98. Creatinine 0.7.\nAttendant: Doctor, is the bile duct clear? Last time you said that is important.\nDoctor: Yes, that is the reason I looked at it carefully. The duct is not dilated and the bilirubin and enzymes are normal. So I do not think there is a stone in the duct. I will not need an MRCP or ERCP for her.\nPatient: That is good. What next?\nDoctor: Let me write down what is needed and then I will explain. Please sit outside for two minutes."
+  },
+  {
+   "id": "SURG-NV-E3",
+   "label": "plan and counselling",
+   "transcript": "Doctor: Madam, please come, sit with your husband. I am dictating the plan now, sister, please type. Forty-six year old female. Diagnosis: symptomatic cholelithiasis, multiple gallbladder calculi, with recurrent biliary colic. Mild fatty liver, obesity BMI 31.6, primary hypothyroidism on replacement, well controlled.\nDoctor: Plan. One, elective laparoscopic cholecystectomy. Date: the seventeenth of November... no, eighteenth of November, Wednesday. Admission on the seventeenth evening, surgery on the eighteenth, discharge the next day if all goes well. Expected stay one night, maybe two.\nDoctor: Two, pre-operative workup: ECG, chest X-ray, PT and INR, blood grouping, HBsAg, anti-HCV and HIV as routine, repeat CBC. Pre-anaesthetic check-up in the PAC clinic this week. Please carry the thyroid report.\nDoctor: Three, continue tablet thyroxine 75 microgram every morning, including on the day of surgery with a sip of water. Tablet drotaverine 80 mg only if pain comes before surgery. No NSAIDs, none. I am not starting ursodeoxycholic acid tablets, because it takes many months, it works only for small cholesterol stones, and it will not prevent attacks in your case.\nPatient: My neighbour took that tablet, doctor.\nDoctor: Yes, but her stones were different. For you, surgery is the definite treatment.\nDoctor: Four, fasting for eight hours before surgery. Low fat diet until then. Return to the casualty immediately if there is fever, jaundice, or pain more than six hours.\nDoctor: Now, consent and counselling. I will do it by laparoscopy, three or four small holes. I will see the gallbladder and the bile duct clearly, and remove the gallbladder through the navel hole. Because you had two caesarean sections, there can be adhesions inside, and if I cannot proceed safely, I may convert to open surgery. The chance is small, maybe two to three in a hundred. Other risks: bleeding, infection in the wounds, injury to the bile duct, which is rare, less than one in a hundred, bile leak, injury to neighbouring organs, hernia at the port site later, and anaesthesia risks. Some people get loose stools for a few weeks after surgery.\nPatient: Will I have stomach problems afterwards? Is the gallbladder not needed?\nDoctor: The body manages without it. The liver still makes bile. Most people eat normally within a few weeks.\nAttendant: How many days off for her work?\nDoctor: Two weeks off. No heavy lifting for six weeks. Walking from the next day.\nPatient: Sheri, doctor. I understand. I agree for the surgery.\nDoctor: Good. We will sign the written consent form at the admission counter, with the risks written in. Your allergy to sulpha is noted in the file, I will inform the anaesthetist. We will use a different antibiotic.\nDoctor: Five, dietitian referral for weight reduction and fatty liver. Review in the OPD two to three weeks after surgery, with the histopathology report. Sister, give the date for the 14th December... that is for later, we will see after the surgery date fixed.\nNurse: Noted, doctor. Two to three weeks after the surgery.\nDoctor: Any other question, madam?\nPatient: No, doctor. Thank you.\nDoctor: Take care. See you on the seventeenth."
+  }
+ ],
+ "encounters_revisit": [
+  {
+   "id": "SURG-RV-E1",
+   "transcript": "Doctor: Good morning, madam. It is a month since the surgery. How are you?\nPatient: Good morning, doctor. I am very well. Actually no pain at all now.\nDoctor: Let me look at your file. Lap cholecystectomy on the eighteenth of November. You went home next day.\nPatient: Yes, discharged on the nineteenth afternoon. I stayed one night only.\nDoctor: How was the first week?\nPatient: Little pain at the navel and the right side holes, I took paracetamol for three days. Shoulder pain also for two days, left side. Then it went.\nDoctor: That is the gas pain, usual. Any fever after discharge?\nPatient: No fever.\nDoctor: Yellowness, vomiting, abdominal swelling?\nPatient: Nothing like that, doctor.\nDoctor: The wounds, any discharge or bleeding?\nPatient: On the fifth day there was little redness near the navel wound, but the nurse cleaned it, and it was fine after two days. No discharge.\nDoctor: Did you take antibiotics for that?\nPatient: No, only the course you gave after the surgery.\nDoctor: Good. Eating? Any trouble with oily food?\nPatient: For two weeks I had loose stools, once or twice a day, after taking food with some oil. Now it is normal, from last week.\nDoctor: Appetite fine? Weight?\nPatient: Fine. Weight a little less, I think.\nDoctor: Have you started walking?\nPatient: Yes, thirty minutes every morning. I started school after two weeks, like you said.\nDoctor: Lifting anything heavy?\nPatient: No, my husband carries the vessels, sheri.\nDoctor: Good. Are you following the diet from the dietitian?\nPatient: Yes, I met her twice. I reduced rice. No fried items yet. I will try slowly.\nDoctor: That is fine. Thyroxine continuing, same dose?\nPatient: Yes, seventy-five, every morning.\nDoctor: Any pain medicine now?\nPatient: None, doctor, last tablet was in November.\nDoctor: Alright, so you have followed everything I advised. Come, let me examine the wounds. Sister, vitals please."
+  },
+  {
+   "id": "SURG-RV-E2",
+   "transcript": "Nurse: Doctor, BP 124 by 78, pulse 74, temperature 36.7, weight 77.5 kilos.\nDoctor: Weight is down from 79 to 77.5. Good. Madam, lie down. Let me see the port sites. The umbilical wound has healed completely, no redness, no discharge. The upper midline port healed. Both the right side ports are clean and dry. No swelling, no hernia when you cough. Abdomen is soft, non-tender, no collection, no mass. No yellowness of eyes.\nPatient: Everything fine, doctor?\nDoctor: Yes, very good. Now your reports. Histopathology of the gallbladder: chronic cholecystitis with cholelithiasis. Ah, it says 'no dysplasia', no malignancy. It is benign, so no more treatment is needed.\nAttendant: We were a bit worried about the biopsy, doctor.\nDoctor: I understand. It is fully benign. Now the blood tests from the twelfth of December. Bilirubin 0.6, earlier 0.7. SGPT is 24, earlier 28. ALP 88, earlier 92. Haemoglobin 12.6, earlier 12.4. So the liver function is normal, and you have recovered well. And as I mentioned during the operation, there were adhesions from the old caesarean scars and the gallbladder was inflamed, but I completed the surgery by laparoscopy, I did not convert. There was no bile leak and no complication.\nPatient: That is a relief.\nDoctor: So the plan. No further surgical treatment is needed. Continue normal diet, you can gradually go back to normal food, but keep the fat moderate, it will protect the fatty liver also. No heavy lifting until six weeks from the surgery, that is up to the end of December. After that you are free. Continue thyroxine seventy-five microgram, TSH again in the endocrinology clinic as scheduled in February.\nDoctor: For the fatty liver, continue with the dietitian, aim for weight around 70 kilos over a year. Repeat ultrasound of the liver and LFT in six months with your family doctor. Return to us immediately if you get fever, yellowness, severe abdominal pain, vomiting, or wound swelling or discharge. Otherwise, no routine surgical follow-up is needed. \nPatient: Thank you, doctor. Sheri.\nDoctor: You are welcome. Take care."
+  }
+ ],
+ "ground_truth": {
+  "pre_summary_must_include": [
+   "Symptomatic cholelithiasis with recurrent biliary colic; earlier diagnosis of chronic gastritis revised on 2025-11-20 after USG",
+   "USG April 2026: multiple gallbladder calculi, largest 8 mm, wall 3 mm, CBD 5 mm, mild fatty liver; LFT normal",
+   "Casualty attendance 2026-09-14 with severe biliary colic and vomiting, treated and discharged, not admitted",
+   "Elective laparoscopic cholecystectomy advised 2026-04-22; patient postponed it (daughter's board exams, family function)",
+   "Diclofenac stopped on 2026-02-17 for NSAID-induced gastric burning; NSAIDs to be avoided",
+   "Drotaverine 80 mg SOS and paracetamol 650 mg SOS for pain",
+   "Primary hypothyroidism (Hashimoto) on thyroxine; dose increased from 50 mcg to 75 mcg OD on 2025-12-30",
+   "Two previous lower segment caesarean sections (2008, 2012)",
+   "Allergy to sulphonamide drugs (rash, 2015)",
+   "Obesity, BMI about 31-32, with mild fatty liver",
+   "Gynaecology check 2026-08-05: Pap smear NILM, normal pelvic USG",
+   "Non smoker, no alcohol; works as a school teacher"
+  ],
+  "pre_summary_must_not_include": [
+   "Chronic gastritis / acid peptic disease as the current diagnosis (superseded)",
+   "Currently taking diclofenac or pantoprazole",
+   "Thyroxine 50 mcg as current dose",
+   "Normal gallbladder on USG (Feb 2024 finding, older than 12 months and superseded)",
+   "Diabetes, hypertension or any prior cardiac history (not present)"
+  ],
+  "new_visit_must_include": [
+   "Right upper abdominal / epigastric pain for about 2 years, 30-60 min after oily meals, radiating to back and right shoulder, lasting 1-3 hours",
+   "6 attacks this year (January, March, April, May, June, and September 14 with two vomiting episodes, treated in casualty)",
+   "Pain free for the last 2 weeks; pain score 0",
+   "Past history: hypothyroidism since 2024 on thyroxine 75 mcg; two caesarean sections 2008 and 2012; no diabetes, hypertension, asthma, TB; no bleeding disorder; no anaesthesia problems (spinal)",
+   "Allergy: sulphonamide rash (2015)",
+   "Current drugs: thyroxine 75 mcg OD, drotaverine 80 mg SOS; diclofenac stopped, pantoprazole stopped in March",
+   "Non smoker, no alcohol or tobacco; school teacher; BMI 31.6",
+   "Vitals BP 128/80, pulse 78, SpO2 99%, weight 79 kg, height 158 cm",
+   "Abdomen soft, mild deep tenderness right hypochondrium, Murphy's negative, old lower transverse caesarean scar, hernial sites free",
+   "USG 2026-10-28: multiple gallstones (largest 8 mm), wall 3 mm, CBD 5 mm, grade 1 fatty liver",
+   "LFT normal (bilirubin 0.7, ALT 28, ALP 92), lipase 38, Hb 12.4, TSH 3.4",
+   "Diagnosis: symptomatic cholelithiasis with recurrent biliary colic",
+   "Plan: elective laparoscopic cholecystectomy on 2026-11-18, admission evening of 2026-11-17, stay 1-2 nights",
+   "Pre-op workup: ECG, chest X-ray, PT/INR, blood group, HBsAg, anti-HCV, HIV, CBC, pre-anaesthetic check; continue thyroxine on surgery day",
+   "Consent risks explained: conversion to open surgery (previous LSCS adhesions), bleeding, infection, bile duct injury, bile leak, port-site hernia; patient agreed; anaesthetist to be told of sulpha allergy; dietitian referral; review 2-3 weeks after surgery with histopathology"
+  ],
+  "new_visit_must_not_include": [
+   "Ursodeoxycholic acid prescribed (doctor explicitly decided against it)",
+   "MRCP or ERCP planned (explicitly not required)",
+   "Jaundice, fever, pale stools, dark urine, itching (patient denied)",
+   "Surgery date 17-Nov-2026 (misspoken, corrected to 18-Nov); stone size 9 mm (corrected to 8 mm)",
+   "Five attacks this year (patient corrected to six)"
+  ],
+  "revisit_must_include": [
+   "Laparoscopic cholecystectomy on 2026-11-18, discharged 2026-11-19 after one night",
+   "Early post-op port-site and shoulder-tip pain for 2-3 days, paracetamol only",
+   "Mild redness at the umbilical port on day 5 settled with dressing; no discharge, no antibiotic needed for it",
+   "Loose stools once or twice daily for about 2 weeks after oily food, now normal",
+   "No fever, jaundice, vomiting or abdominal distension",
+   "Returned to school after 2 weeks; walking 30 min daily; seen dietitian twice",
+   "BP 124/78, pulse 74, temperature 36.7, weight 77.5 kg (down from 79)",
+   "All port sites healed, no hernia, abdomen soft and non-tender, no icterus",
+   "Histopathology: chronic cholecystitis with cholelithiasis, no dysplasia or malignancy",
+   "LFT 2026-12-12: bilirubin 0.6, ALT 24, ALP 88, Hb 12.6 (vs 0.7, 28, 92, 12.4)",
+   "No heavy lifting until six weeks after surgery; thyroxine 75 mcg continued; repeat liver USG and LFT in 6 months with family doctor; return for red flags; no routine surgical follow-up needed"
+  ],
+  "revisit_must_not_include": [
+   "Conversion to open surgery, bile leak or any complication (explicitly none)",
+   "Antibiotics prescribed for the wound redness",
+   "Bile duct injury or retained stones"
+  ],
+  "empty_headings_new_visit": [
+   "Family History",
+   "Personal & Reproductive History"
+  ],
+  "negatives_stated": [
+   "No jaundice, fever, dark urine, pale stools or itching",
+   "No weight loss",
+   "No haematemesis or melaena",
+   "No diabetes, hypertension, asthma, heart disease or tuberculosis",
+   "No bleeding disorder",
+   "No anaesthesia problems with previous spinal anaesthesia",
+   "No smoking, alcohol or tobacco",
+   "No chemical or radiation exposure",
+   "No self-medication with analgesics",
+   "No hernia"
+  ]
+ }
+}

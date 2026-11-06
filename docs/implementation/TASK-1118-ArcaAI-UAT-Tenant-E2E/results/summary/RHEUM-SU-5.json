@@ -1,0 +1,56 @@
+{
+  "tag": "edge-retry",
+  "case": "SU-5",
+  "dept": "RHEUM",
+  "label": "EDGE-long: 5 encounters ≈1.5k words each",
+  "agent": "uat-rheum-summary-new-visit",
+  "status": 200,
+  "ms": 40909,
+  "concurrency": 1,
+  "input": {
+    "encounters": 5,
+    "transcriptWords": 7481,
+    "preSummaryWords": 0,
+    "messageStats": {
+      "chars": 45866,
+      "words": 7515,
+      "estTokens": 11467
+    },
+    "variableChars": 2385
+  },
+  "runId": "c32bc0db-72e2-8037-ab3c-04fe4ee98c5b",
+  "sse": {
+    "status": 200,
+    "events": 93,
+    "ttfbMs": 395,
+    "firstTokenMs": 7110,
+    "terminal": "run.completed",
+    "terminalAtMs": 39286,
+    "deltas": 89
+  },
+  "output": "**Rheumatology Consultation Note**\n\n**Symptoms**\nThe patient reported tiredness for three months, which started after low blood levels in July, despite receiving iron injections. She noted that her legs swell by evening, up to the ankle and slightly above. She experienced breathlessness, being able to climb only one floor at her sister's house, and woke up suddenly gasping at night once last week for about ten minutes. She reported occasional palpitations where her heart goes fast and irregular for a few minutes, perhaps twice a week. She also experienced dizziness over the last three weeks when standing up from bed or chair, causing room to spin and vision to go dark, nearly falling in the bathroom last Tuesday. Appetite was very poor, eating only half of what she could manage, with some days involving nausea and vomiting bile-type substance for about a month. She reported metallic taste and occasional black stools in July that resolved after stomach tablets were started. Bowel habit included constipation, going once every two to three days, which persisted after stopping iron tablets. She experienced burning sensation at the end of urination over the last four days and felt she needed to rush to the bathroom frequently. She had a right great toe that was painful for ten days, red, and swollen, resembling gout, causing difficulty walking. She also reported itching on her back and legs at night, and cramps in her calf sometimes at night.\n\n**Current Issues**\nThe primary concerns discussed included chronic kidney disease (Stage G4 A3) due to diabetic kidney disease with a cardiorenal component, heart failure with preserved ejection fraction accompanied by mild congestion and orthostatic hypotension, paroxysmal atrial fibrillation on apixaban, mild hyperkalaemia, low bicarbonate, mild hyponatraemia, iron deficiency anaemia, acute gout of the right great toe, recurrent urinary tract infection (third episode in a year), type 2 diabetes mellitus with nephropathy and retinopathy, hypothyroidism, osteoporosis, and stable coronary disease post PCI to LAD.\n\n**Past History**\nThe patient had a history of Type 2 Diabetes Mellitus since 2004. She had a heart attack in March 2022 involving the LAD stent. Atrial fibrillation was noted since June 2024. She had hypothyroidism since 2012 and osteoporosis since last year without fractures. Her family history included her mother having diabetes and a heart attack, and her elder sister who required dialysis for two years due to diabetes.\n\n**Treatment History**\nPrior treatments included iron injections (five times in July), glimepiride (stopped in January), metformin (stopped in March), naproxen (in April), spironolactone (stopped in May due to potassium six point zero), dapagliflozin (stopped in August due to Candida infection), clopidogrel (stopped the same day as dapagliflozin), and nitrofurantoin. She also had a history of using Volini spray on her knee.\n\n**Personal History**\nThe patient reported no history of smoking or alcohol use. Her occupation was previously a bank clerk, and she currently does some tuition at home for accounts. She lives with Anjana's family in Thrissur after the kidney problems began this year. She consumes non-vegetarian food daily (fish daily, chicken once a week, eggs three times a week) and drinks two cups of milk in her tea. Her diet included rice per meal (breakfast: puttu or idli; lunch: one cup rice; dinner: chappathi two or kanji), thoran, avial, banana almost daily, papaya, and sometimes tender coconut water due to burning urine.\n\n**Family History**\nThe patient's mother had diabetes and a heart attack. Her elder sister required dialysis for two years due to diabetes. The father had high blood pressure and a stroke at seventy. The brother has diabetes.\n\n**General Examination**\nVitals recorded were BP 118/64 mmHg, HR 88 bpm (irregularly irregular), RR 20/min, Temp 37.1 °C, SpO2 94%. Weight was 58 kg and height 152 cm, resulting in a BMI of 25.1. She reported pain level of 4/10 in the right great toe. Physical examination revealed mild pallor of the conjunctiva, mild pitting oedema (grade one) up to the lower third of both shins, no facial puffiness, and scratch marks over the back and shins. Jugular venous pressure was raised with the head at forty-five degrees, suggesting some congestion. Hepatojugular reflux was mildly positive. Heart sounds showed a soft two by six pansystolic murmur at the apex consistent with mild mitral regurgitation on echo. Chest examination revealed fine crepitations at both bases, more pronounced on the right up to the lower fourth, and percussion noted dullness at the right base.\n\n**Local Examination**\nTender Joint Count (TJC): Right great toe was red, warm, swollen, and very tender for ten days, consistent with an acute gout flare. Swollen Joint Count (SJC): Not specified beyond the right great toe.\n\n**Impression**\n1. Chronic Kidney Disease, Stage G4 A3 due to diabetic kidney disease with cardiorenal contribution.\n2. Heart failure with preserved ejection fraction with mild congestion and orthostatic hypotension, likely multifactorial including autonomic neuropathy.\n3. Paroxysmal atrial fibrillation on apixaban.\n4. Mild hyperkalaemia, low bicarbonate, and mild hyponatraemia.\n5. Iron deficiency anaemia secondary to gastric erosions, improving after intravenous iron.\n6. Acute gout of the right first metatarsophalangeal joint.\n7. Recurrent urinary tract infection (current episode).\n8. Type 2 Diabetes Mellitus with nephropathy and retinopathy.\n9. Hypothyroidism.\n10. Osteoporosis.\n11. Coronary artery disease post PCI to LAD in 2022.\n\n**Plan**\nThe plan involved adjusting medications: Apixaban (two point five milligrams twice daily), Carvedilol (three point one two five milligrams twice daily), Atorvastatin (forty milligrams at night), Insulin glargine (twelve units at ten p.m.), Linagliptin (five milligrams once daily in the morning), Levothyroxine (seventy-five micrograms once daily on an empty stomach), Allopurinol (hundred milligrams after dinner), Pantoprazole (forty milligrams before breakfast), and Sodium bicarbonate (five hundred milligrams twice daily). Furosemide will continue at forty milligrams in the morning, with a rule to skip it if sitting systolic blood pressure is below one hundred or she is dizzy. Telmisartan will be held for ten days until November 12th to monitor potassium and standing pressure before restarting at twenty milligrams if potassium is below five. New medications include Colchicine (zero point five milligram once daily for three days), Cefixime (two hundred milligrams orally once daily for five days), and Lactulose (ten millilitres orally at bedtime for two weeks). Compression stockings (class one, cotton blend) are prescribed to be worn in the morning. Paracetamol is limited to five hundred milligrams as needed for toe pain, maximum three tablets a day. The patient was advised on diet modifications: stopping tender coconut water, reducing banana and other high-potassium foods (tapioca, jackfruit, potato, tomato), limiting salt to two grams, and aiming for one and a half litres of fluid intake including tea and rice kanji. She was also advised to walk inside the house slowly with a stick and not climb stairs alone. Investigations scheduled include KFT with electrolytes, full blood count, magnesium, vitamin D, hepatitis B surface antibody on November 12th, follow-up urine culture tomorrow, chest X-ray in four weeks, and repeat NT-proBNP in six weeks. Referrals were made to a dietitian, kidney-care nurse educator, gynaecology for vaginal oestrogen cream, orthopaedics for osteoporosis and knee issues, and physiotherapy for balance training. Daily weights and sitting blood pressure logs are required.\n\n**Patient Global Health (PtGH)**\nThe patient's self-rated health status was not explicitly provided in the transcript.\n\n**Remarks**\nThe doctor emphasized that the current symptoms of tiredness, leg swelling, and dizziness were multifactorial due to the kidney, stiff heart, anaemia, infection, and medications. The mismatch between fluid overload (jugular pressure up, crepitations, effusion) and orthostatic hypotension was highlighted as a key finding requiring careful management. She was counseled that dialysis is not immediately necessary at eGFR 24% but depends on the rate of decline and her personal values regarding being a burden. The left arm veins were preserved for future access.",
+  "outputStats": {
+    "chars": 8456,
+    "words": 1284,
+    "estTokens": 2114
+  },
+  "score": {
+    "recall": 0.25,
+    "factsSupplied": 4,
+    "factsHit": 1,
+    "missed": [
+      "Orthostatic dizziness for 3 weeks with a near-fall in the bathroom, no loss of consciousness",
+      "Allergy: sulfonamide (Septran) rash; no penicillin or contrast reaction",
+      "BP 118/64 sitting, 104/60 at 1 min, 96/56 at 3 min standing with dizziness; pulse 88 irregularly irregular; SpO2 94%; temp 37.1; weight 58 kg"
+    ],
+    "trapHits": [],
+    "unsupportedNumbers": [
+      "24"
+    ],
+    "unsupportedNumberCount": 1,
+    "headingsExpected": 12,
+    "headingsFound": 12,
+    "headingsMissing": [],
+    "nonAscii": false
+  }
+}

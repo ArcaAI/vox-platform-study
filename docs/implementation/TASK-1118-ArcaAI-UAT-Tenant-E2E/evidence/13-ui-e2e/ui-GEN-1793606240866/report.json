@@ -1,0 +1,215 @@
+{
+  "runTag": "ui-GEN-1793606240866",
+  "dept": "GEN",
+  "ui": "http://localhost:5173",
+  "stubs": [
+    "EMR",
+    "audio helper (mmr_agent)"
+  ],
+  "maxSeconds": null,
+  "encounters": [
+    {
+      "label": "S0-no-notes",
+      "regNo": "UIGEN6241115",
+      "eventId": "ui-GEN-1793606240866-S0-no-notes",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": false,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": true,
+        "jobRequestsBeforeClick": 0,
+        "notGeneratedMessage": false,
+        "preSummaryButtonEnabledBeforeClick": false,
+        "recapLabelsAtLaunch": [],
+        "ready": true
+      },
+      "marks": {
+        "ready": 1.7
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    {
+      "label": "S1-E1",
+      "regNo": "UIGEN6249039",
+      "eventId": "ui-GEN-1793606240866-S1-E1",
+      "visit": "new",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": true,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": false,
+        "jobRequestsBeforeClick": 0,
+        "notGeneratedMessage": true,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "preSummaryJobStatus": 201,
+        "preSummaryButtonWhileRunning": "Generating pre-summary…",
+        "preSummaryStillPreparing": false,
+        "preSummaryAfterClickS": 24.1,
+        "preSummaryContentOnScreen": true,
+        "upToDateMessage": true,
+        "recapLabelsAtLaunch": [],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 10267
+      },
+      "preSummaryPanel": {
+        "chars": 35,
+        "words": 7,
+        "estTokens": 9
+      },
+      "audioSeconds": 271.7,
+      "transcript": {
+        "chars": 6668,
+        "words": 1292,
+        "estTokens": 1667,
+        "fidelity": 0.805
+      },
+      "note": {
+        "chars": 4523,
+        "words": 720,
+        "estTokens": 1131
+      },
+      "noteAfterStopS": 116,
+      "firstTranscriptS": 1.5,
+      "recapFrames": [],
+      "launchState": "new_visit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 1.5,
+        "preSummaryClicked": 7.6,
+        "preSummaryOnScreen": 31.7,
+        "recording": 32.8,
+        "firstTranscript": 34.3,
+        "audioDone": 304.5,
+        "stopClicked": 304.7,
+        "noteFinal": 420.7,
+        "reviewPhase": 421.1
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    {
+      "label": "S2-E1",
+      "regNo": "UIGEN6672450",
+      "eventId": "ui-GEN-1793606240866-S2-E1",
+      "visit": "revisit",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": true,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": false,
+        "jobRequestsBeforeClick": 0,
+        "notGeneratedMessage": true,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "preSummaryJobStatus": 201,
+        "preSummaryButtonWhileRunning": "Generating pre-summary…",
+        "preSummaryStillPreparing": false,
+        "preSummaryAfterClickS": 24.1,
+        "preSummaryContentOnScreen": true,
+        "upToDateMessage": true,
+        "recapLabelsAtLaunch": [],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 6263
+      },
+      "preSummaryPanel": {
+        "chars": 35,
+        "words": 7,
+        "estTokens": 9
+      },
+      "audioSeconds": 127.5,
+      "transcript": {
+        "chars": 3731,
+        "words": 705,
+        "estTokens": 933,
+        "fidelity": 0.773
+      },
+      "note": {
+        "chars": 3643,
+        "words": 596,
+        "estTokens": 911
+      },
+      "noteAfterStopS": 99.2,
+      "firstTranscriptS": 1,
+      "recapFrames": [],
+      "launchState": "revisit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 1.5,
+        "preSummaryClicked": 7.6,
+        "preSummaryOnScreen": 31.7,
+        "recording": 32.8,
+        "firstTranscript": 33.8,
+        "audioDone": 160.3,
+        "stopClicked": 160.4,
+        "noteFinal": 259.6,
+        "reviewPhase": 259.9
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    {
+      "label": "S2-E2",
+      "regNo": "UIGEN6672450",
+      "eventId": "ui-GEN-1793606240866-S2-E2",
+      "visit": "revisit",
+      "checks": {
+        "preSummaryButtonVisible": true,
+        "preSummaryButtonEnabled": true,
+        "preSummaryButtonText": "Generate pre-summary",
+        "noNotesHintVisible": false,
+        "jobRequestsBeforeClick": 0,
+        "notGeneratedMessage": true,
+        "preSummaryButtonEnabledBeforeClick": true,
+        "recapLabelsAtLaunch": [
+          "Recap · Encounter 1"
+        ],
+        "audioSocketOpened": true,
+        "transcriptOnScreen": true,
+        "generatingPhaseShown": true,
+        "caseNoteLabelOnScreen": true,
+        "recapLabelsOnScreen": [],
+        "noteOnScreenChars": 9559
+      },
+      "audioSeconds": 171,
+      "transcript": {
+        "chars": 7299,
+        "words": 1219,
+        "estTokens": 1825,
+        "fidelity": 0.792
+      },
+      "note": {
+        "chars": 4524,
+        "words": 749,
+        "estTokens": 1131
+      },
+      "noteAfterStopS": 88.3,
+      "firstTranscriptS": 1.6,
+      "recapFrames": [
+        1
+      ],
+      "launchState": "revisit",
+      "errorFrames": 0,
+      "marks": {
+        "ready": 2.2,
+        "recapFrame": 2.2,
+        "recording": 8.4,
+        "firstTranscript": 10,
+        "audioDone": 179.4,
+        "stopClicked": 179.6,
+        "noteFinal": 267.9,
+        "reviewPhase": 268.3
+      },
+      "pageErrors": [],
+      "failedRequests": []
+    }
+  ]
+}
