@@ -1,0 +1,45 @@
+{
+  "log": [
+    {
+      "what": "delete user ckpt_nurse",
+      "status": 200
+    },
+    {
+      "what": "delete agent uat-gen-pre-summary",
+      "status": 409,
+      "err": "\"This is the ACTIVE published version of its slug — deprecate it (or activate another version) before deleting.\""
+    },
+    {
+      "what": "edit department GEN",
+      "status": 400,
+      "err": "[\"expectedVersion must not be less than 1\",\"expectedVersion must be an integer number\"]"
+    },
+    {
+      "what": "add department LATE",
+      "status": 409,
+      "err": "\"Plan limit reached for 'maxDepartments' (8/8). Existing items are unaffected — raise the plan or per-tenant override to add more.\""
+    },
+    {
+      "what": "add user ckpt_late",
+      "status": 201
+    },
+    {
+      "what": "delete consultation",
+      "status": 404,
+      "err": "\"Cannot DELETE /api/v1/admin/consultations/01a1b117-a3c7-7e9a-b0e0-0c0a26a9a23b\""
+    }
+  ],
+  "counts": {
+    "users": 5,
+    "departments": 8,
+    "agents": 12,
+    "promptTemplates": 22,
+    "documentTemplates": 4,
+    "workflows": 2,
+    "workflowAssignments": 1,
+    "contextSchemas": 3,
+    "apiKeys": 1,
+    "serviceAccounts": 1,
+    "consultations": 2
+  }
+}

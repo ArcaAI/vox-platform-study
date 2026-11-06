@@ -1,0 +1,30 @@
+{
+  "log": [
+    {
+      "what": "edit department GEN",
+      "status": 200
+    },
+    {
+      "what": "edit agent uat-medical-ner",
+      "status": 400,
+      "err": "\"Agent 01a1b110-dca0-7dcf-ae60-a5c679c6c01a is PUBLISHED and can no longer be edited. Branch a new version instead.\""
+    },
+    {
+      "what": "add prompt template",
+      "status": 201
+    }
+  ],
+  "counts": {
+    "users": 5,
+    "departments": 8,
+    "agents": 12,
+    "promptTemplates": 23,
+    "documentTemplates": 4,
+    "workflows": 2,
+    "workflowAssignments": 1,
+    "contextSchemas": 3,
+    "apiKeys": 1,
+    "serviceAccounts": 1,
+    "consultations": 2
+  }
+}

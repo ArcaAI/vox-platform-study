@@ -1,0 +1,48 @@
+{
+  "doctorLogin": 200,
+  "deletedUserLogin": 401,
+  "serviceToken": 200,
+  "saReadAgents": 200,
+  "departmentDescription": "General medical consultations and primary care",
+  "writeAfterRestore": 409,
+  "checkpoints": [
+    {
+      "label": "Safety checkpoint before restore 01a1b123-3fa7-77e1-8d2f-b1fe206be1dc",
+      "kind": "SAFETY",
+      "origin": "CREATED",
+      "status": "READY",
+      "failureReason": null,
+      "sizeBytes": 4566027
+    },
+    {
+      "label": "tampered.hcp",
+      "kind": "MANUAL",
+      "origin": "UPLOADED",
+      "status": "FAILED",
+      "failureReason": "SIGNATURE_INVALID",
+      "sizeBytes": 4547217
+    },
+    {
+      "label": "restored-from-laptop.hcp",
+      "kind": "MANUAL",
+      "origin": "UPLOADED",
+      "status": "READY",
+      "failureReason": null,
+      "sizeBytes": 4547217
+    },
+    {
+      "label": "duplicate-attempt.hcp",
+      "kind": "MANUAL",
+      "origin": "UPLOADED",
+      "status": "FAILED",
+      "failureReason": "DUPLICATE",
+      "sizeBytes": 4547217
+    }
+  ],
+  "restore": {
+    "status": "COMPLETED",
+    "lockAcquiredAt": "2026-11-06T13:53:59.734Z",
+    "lockReleasedAt": "2026-11-06T13:54:37.423Z",
+    "warnings": []
+  }
+}

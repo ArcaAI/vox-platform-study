@@ -1,0 +1,61 @@
+[
+  {
+    "kind": "document-template",
+    "slug": "uat_gen_new_visit",
+    "publish": 201
+  },
+  {
+    "kind": "document-template",
+    "slug": "uat_gen_revisit",
+    "publish": 201
+  },
+  {
+    "kind": "prompt-template",
+    "key": "sum:gen:new_visit",
+    "status": "APPROVED",
+    "version": 1
+  },
+  {
+    "kind": "prompt-template",
+    "key": "sum:gen:revisit",
+    "status": "APPROVED",
+    "version": 1
+  },
+  {
+    "kind": "prompt-template",
+    "key": "pre:gen",
+    "status": "APPROVED",
+    "version": 1
+  },
+  {
+    "kind": "agent",
+    "slug": "uat-gen-pre-summary",
+    "publish": 200
+  },
+  {
+    "kind": "agent",
+    "slug": "uat-gen-summary-new-visit",
+    "publish": 200
+  },
+  {
+    "kind": "agent",
+    "slug": "uat-gen-summary-revisit",
+    "publish": 200
+  },
+  {
+    "kind": "agent",
+    "slug": "uat-medical-ner",
+    "publish": 200
+  },
+  {
+    "kind": "agent",
+    "slug": "uat-realtime-scribe",
+    "publish": 200
+  },
+  {
+    "kind": "workflow",
+    "slug": "uat-gen-consultation",
+    "publish": 200,
+    "assign": 201
+  }
+]

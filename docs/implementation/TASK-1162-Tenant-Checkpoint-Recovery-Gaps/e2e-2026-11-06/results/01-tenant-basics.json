@@ -1,0 +1,63 @@
+{
+  "tenantId": "01a1b10e-06e4-7b23-9b30-48de572ecb58",
+  "tenantKey": "ckpt-e2e-1106",
+  "departmentId": "01a1b10e-075e-78c9-94f0-3a51302a9600",
+  "users": [
+    {
+      "username": "ckpt_doctor_a",
+      "id": "01a1b10e-73ee-7496-b626-6f1989a6c0fa",
+      "externalId": "CK-DR-1",
+      "status": 201
+    },
+    {
+      "username": "ckpt_doctor_b",
+      "id": "01a1b10e-75dd-7b08-a7c7-1177f7dc0305",
+      "externalId": "CK-DR-2",
+      "status": 201
+    },
+    {
+      "username": "ckpt_nurse",
+      "id": "01a1b10e-7718-7f5b-8ed7-ba3b016fb0a9",
+      "externalId": "CK-RN-1",
+      "status": 201
+    }
+  ],
+  "serviceAccount": {
+    "id": "01a1b10e-132e-7e6d-a068-d23aee4f3b1f",
+    "scopes": 20,
+    "hasSecret": true,
+    "keys": [
+      "id",
+      "tenantId",
+      "clientId",
+      "displayName",
+      "description",
+      "scopes",
+      "allowedTenantIds",
+      "allowedIps",
+      "superAdmin",
+      "tokenTtlSeconds",
+      "credentialsRef",
+      "rotationOverlapActive",
+      "previousCredentialExpiresAt",
+      "rotatedAt",
+      "lastUsedAt",
+      "resourceStatus",
+      "version",
+      "createdAt",
+      "updatedAt",
+      "clientSecret",
+      "provisionAt"
+    ]
+  },
+  "apiKey": {
+    "id": "01a1b10e-77d2-7c16-a0e1-9041dfaf5303",
+    "hasKey": true,
+    "keys": [
+      "apiKey",
+      "rawKey"
+    ]
+  },
+  "schemaId": "01a1b10e-1423-760e-aee8-48d9cad7071c",
+  "rows": []
+}

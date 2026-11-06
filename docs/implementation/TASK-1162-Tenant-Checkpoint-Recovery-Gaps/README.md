@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review (merged to `dev-2.3` and deployment `main`, committed locally, not pushed or deployed) |
+| Status | Review (deployed to `hope-v2-dev` as `dev-8019b6ec`, cluster e2e passed with finding E-1 open) |
 | Type | feature |
 | Tier | Major. Risk flags: tenancy and authz, PHI, DB schema, public API, config tier, infra docs |
 | Base branch | `dev-2.3` |
@@ -317,6 +317,41 @@ API), the recovery upload through the console, and any of this on the k8s cluste
 Accepted risk (OD-8): bucket capacity is unmeasured, and the first all-tenants run with media starts
 unattended at the next 01:00 UTC after deploy. Check that run and the bucket's size the next morning.
 
+### Cluster e2e, 2026-11-06
+
+Build `dev-8019b6ec` (pipeline 1609, promote `869e839`), Argo Synced and Healthy, 179 resources OK. Scripts and raw results: `e2e-2026-11-06/`. Run against `api-dev.taphuynh.dev` on a new tenant, "Checkpoint E2E 2026-11-06" (`01a1b10e-06e4-7b23-9b30-48de572ecb58`, key `ckpt-e2e-1106`), which is still on the cluster.
+
+| Step | Result | Evidence |
+|---|---|---|
+| Tenant data | 5 users, 8 departments, 12 agents, 22 prompt templates, 4 document templates, 2 workflows, 3 schemas, 1 service account, 1 API key | `results/01-tenant-basics.json`, `03a-baseline.json` |
+| ALaaS consultations | Local broker on the tenant's service account, real voiced audio: new visit and a two-encounter revisit, all ended `note.final` | `results/02b-alaas-consultations.json` |
+| Create | 103 tables, READY in 5 s, 4,547,217 bytes, with media and passphrase | `results/03b-checkpoint-created.json` |
+| Verify backed up | Opened offline with `pnpm checkpoint:open`. All 11 record types: 0 live ids missing. 510 transcript segments, 3 encounters, 6 recordings. Password, API key hash and secret verifier columns empty | `results/03d-archive-contents.json` |
+| Download | Presigned URL, HTTP 200, size equals the row | `results/03c-download.json` |
+| Upload | Same file while the original exists: `DUPLICATE`. One flipped byte: `SIGNATURE_INVALID`. After deleting the original: READY | `results/03e-*.json`, `03f-*.json`, `03g-*.json` |
+| Restore guards | No password or name 428, wrong name 400, tenant admin asking for clinical 403 | `results/03i-restore-guards.json` |
+| Restore | From the uploaded file, all three categories: COMPLETED in 38 s, safety checkpoint READY, lock released, no warnings. Department edit undone, stray prompt template retired, stray user's memberships retired | `results/03j-restore.json`, `03k-compare.json` |
+| After restore | Doctor login 200, service token 200, new voiced consultation ended `note.final` with a 537-word note | `results/04-post-restore.json`, `05-alaas-after-restore.json` |
+
+Findings:
+
+| # | Severity | Finding |
+|---|---|---|
+| E-1 | Medium, owner decision | A user deleted after the checkpoint stays deleted, and the restore says nothing. `User` is global and "existing means untouched". `USER_DELETED_MEMBERSHIP_RESTORED` only fires when a membership row changes, and deleting a user changed none. The restore reported COMPLETED, no warnings, with the user gone and login 401 |
+| E-2 | Medium | A new tenant defaults to `STARTER`, whose limits its own reference set exceeds: prompt templates 19 of 10, workflows 1 of 1, departments 8 of 8. It cannot add content until a platform admin sets an override, which this run did for the test tenant |
+| E-3 | Low | Four Trivy image scans failed pipeline 1609 because the database download used the whole 5 minute timeout. A retry passed. It can recur on any push |
+| E-4 | Low | A short `reason` returns 400 before the break-glass check, unlike the order the controller's AUTH-NOTE states. No security effect |
+
+Not proven by this run:
+
+- Clinical restore over damaged data. The API has no route to delete a consultation, so clinical rows were intact before the restore. They were unchanged afterwards, which shows no harm, not repair. Media restore was not exercised for the same reason.
+- Wipe and tenant recovery on the cluster. That drill has only run locally.
+- A wrong password on restore (401), skipped so as not to risk locking the platform admin.
+- Offline signature check: the report says "present, not verified" because no public key was supplied.
+- The API key after restore: its raw value was not kept, so only its record was compared.
+- Pod and log checks, because Rancher credentials are rejected. Status comes from Argo, GitLab and the API.
+- The first scheduled run and bucket size, due at the next 01:00 UTC.
+
 ### Findings while building
 
 - `TenantCheckpointFactory` silently dropped `metaData`. Fixed; without it `adopted` was lost and a
@@ -348,3 +383,4 @@ test was seen RED first.
 | 2026-11-06 | Ticket drafted from a review of backup and restore after deployment. Live cluster state was not checked because Rancher credentials were rejected. |
 | 2026-11-06 | Owner approved with OD-2 and OD-7. AC-1 and AC-16 rewritten from what the code and drills showed. |
 | 2026-11-06 | Merged, gates run, status Review. |
+| 2026-11-06 | Pushed and deployed as `dev-8019b6ec`. Cluster e2e passed create, verify, download, upload and restore. Findings E-1 to E-4 recorded. |

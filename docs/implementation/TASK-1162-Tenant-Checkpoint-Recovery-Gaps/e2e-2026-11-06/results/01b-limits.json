@@ -1,0 +1,15 @@
+{
+  "plan": "STARTER",
+  "before": [
+    "users 4/5",
+    "promptTemplates 19/10",
+    "apiKeys 1/2",
+    "workflowDefinitions 1/1"
+  ],
+  "after": [
+    "users 4/50",
+    "promptTemplates 19/100",
+    "apiKeys 1/10",
+    "workflowDefinitions 1/20"
+  ]
+}

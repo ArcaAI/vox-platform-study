@@ -1,0 +1,13 @@
+{
+  "users": 5,
+  "departments": 8,
+  "agents": 12,
+  "promptTemplates": 22,
+  "documentTemplates": 4,
+  "workflows": 2,
+  "workflowAssignments": 1,
+  "contextSchemas": 3,
+  "apiKeys": 1,
+  "serviceAccounts": 1,
+  "consultations": 2
+}

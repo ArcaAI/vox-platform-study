@@ -1,0 +1,23 @@
+[
+  {
+    "name": "no password or name",
+    "status": 428,
+    "expect": 428,
+    "code": "HTTP.PRECONDITION_REQUIRED",
+    "pass": true
+  },
+  {
+    "name": "wrong tenant name",
+    "status": 400,
+    "expect": 400,
+    "code": "HTTP.BAD_REQUEST",
+    "pass": true
+  },
+  {
+    "name": "tenant admin asks for CLINICAL",
+    "status": 403,
+    "expect": 403,
+    "code": "CLINICAL_RESTORE_REQUIRES_PLATFORM_ADMIN",
+    "pass": true
+  }
+]

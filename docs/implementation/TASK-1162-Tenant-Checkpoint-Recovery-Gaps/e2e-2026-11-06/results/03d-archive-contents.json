@@ -1,0 +1,114 @@
+{
+ "lists": {
+  "users": {
+   "model": "User",
+   "archived": 5,
+   "live": 5,
+   "liveMissingFromArchive": 0
+  },
+  "departments": {
+   "model": "Department",
+   "archived": 8,
+   "live": 8,
+   "liveMissingFromArchive": 0
+  },
+  "agents": {
+   "model": "Agent",
+   "archived": 12,
+   "live": 12,
+   "liveMissingFromArchive": 0
+  },
+  "promptTemplates": {
+   "model": "PromptTemplate",
+   "archived": 22,
+   "live": 22,
+   "liveMissingFromArchive": 0
+  },
+  "documentTemplates": {
+   "model": "DocumentTemplate",
+   "archived": 4,
+   "live": 4,
+   "liveMissingFromArchive": 0
+  },
+  "workflows": {
+   "model": "WorkflowDefinition",
+   "archived": 2,
+   "live": 2,
+   "liveMissingFromArchive": 0
+  },
+  "workflowAssignments": {
+   "model": "WorkflowAssignment",
+   "archived": 1,
+   "live": 1,
+   "liveMissingFromArchive": 0
+  },
+  "contextSchemas": {
+   "model": "ConsultationContextSchema",
+   "archived": 3,
+   "live": 3,
+   "liveMissingFromArchive": 0
+  },
+  "apiKeys": {
+   "model": "ApiKey",
+   "archived": 1,
+   "live": 1,
+   "liveMissingFromArchive": 0
+  },
+  "serviceAccounts": {
+   "model": "ServiceAccount",
+   "archived": 1,
+   "live": 1,
+   "liveMissingFromArchive": 0
+  },
+  "consultations": {
+   "model": "Consultation",
+   "archived": 2,
+   "live": 2,
+   "liveMissingFromArchive": 0
+  }
+ },
+ "tablesWithRows": 49,
+ "tablesTotal": 103,
+ "clinicalTables": {
+  "Consultation": 2,
+  "SummaryMeta": 3,
+  "TranscriptSegment": 510,
+  "TranscriptionJob": 3,
+  "ConsultationEncounter": 3,
+  "WorkflowRun": 3
+ },
+ "mediaFiles": 6,
+ "notCaptured": [],
+ "secretColumns": {
+  "User": [
+   "password",
+   "passwordChangedAt",
+   "secret1",
+   "secret1Expiry",
+   "secret2",
+   "secret2Expiry"
+  ],
+  "User_populated": {
+   "password": 0,
+   "passwordChangedAt": 4,
+   "secret1": 0,
+   "secret1Expiry": 5,
+   "secret2": 0,
+   "secret2Expiry": 5
+  },
+  "ApiKey": [
+   "keyHash"
+  ],
+  "ApiKey_populated": {
+   "keyHash": 0
+  },
+  "ServiceAccount": [
+   "secretVerifier",
+   "previousSecretVerifier"
+  ],
+  "ServiceAccount_populated": {
+   "secretVerifier": 0,
+   "previousSecretVerifier": 0
+  }
+ }
+}

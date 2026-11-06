@@ -1,0 +1,472 @@
+{
+  "id": "01a1b123-3fa7-77e1-8d2f-b1fe206be1dc",
+  "checkpointId": "01a1b122-3b9b-7777-b24d-5ee0fd999c4f",
+  "categories": [
+    "CONFIG_CONTENT",
+    "USERS_ACCESS",
+    "CLINICAL"
+  ],
+  "reason": "TASK-1162 cluster e2e",
+  "status": "COMPLETED",
+  "safetyCheckpointId": "01a1b123-54a3-7a05-af4a-8bfa9033eff6",
+  "counts": [
+    {
+      "model": "AgentAssignment",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "WorkflowDefinition",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "WorkflowAssignment",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "DocumentTemplateAssignment",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "WorkflowTestFixture",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "WorkflowWebhookSecret",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "WorkflowInvariantRule",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "DocumentTemplate",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "DocumentTemplateVersion",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "Department",
+      "retired": 0,
+      "updated": 1,
+      "inserted": 0
+    },
+    {
+      "model": "ConsultationContextSchema",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "ConsultationContextSchemaVersion",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "GoldenSet",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "GoldenCase",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "KnowledgeDocument",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "TenantNlpTaskInstructions",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "Tag",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "AiProviderConnection",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "GlobalSetting",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "TenantGuardrailPolicy",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "TenantBucket",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "TenantStorageConfig",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "TenantFrontendConfig",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "TenantAllowedOrigin",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "TenantIdentityProvider",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "TenantIdentityProviderDomain",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "HarnessPolicy",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "RateLimitRule",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "Webhook",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "McpServer",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "AiModel",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "Agent",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "AgentModelFallback",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "AiRoutingPolicy",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "User",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "PromptTemplate",
+      "retired": 1,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "PromptVersion",
+      "retired": 1,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "UserProfile",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "UserSettings",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "ApiKey",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "ServiceAccount",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "StorageAccessKey",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "FederatedIdentity",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "UserDepartment",
+      "retired": 1,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "Role",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "UserRoleAssignment",
+      "retired": 1,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "RolePolicy",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "Consultation",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "ContextItem",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "ContextItemVersion",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "AudioRecording",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "SummaryMeta",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "NamedEntity",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "Highlight",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "TranscriptSegment",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "DocumentSection",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "TranscriptionJob",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "Media",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "UserMedia",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "UserVoiceProfile",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "ConsentGrant",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "DnaWritingStyleReport",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "DnaHouseStyle",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "DnaWritingStyleVersion",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "DnaWritingSample",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "EvalRun",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "EvalScore",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "GateEditExemplar",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "ConsultationEncounter",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "ConsultationApproval",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "ConsultationAttachment",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "ConsultationFeedback",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "ResourceSubscription",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "Notification",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    },
+    {
+      "model": "GuardrailNotice",
+      "retired": 0,
+      "updated": 0,
+      "inserted": 0
+    }
+  ],
+  "warnings": [],
+  "requestedBy": "70000000-0000-0000-0000-000000000001",
+  "createdAt": "2026-11-06T13:53:59.719Z",
+  "lockAcquiredAt": "2026-11-06T13:53:59.734Z",
+  "lockReleasedAt": "2026-11-06T13:54:37.423Z",
+  "failureReason": null,
+  "failureDetail": null,
+  "version": 7
+}

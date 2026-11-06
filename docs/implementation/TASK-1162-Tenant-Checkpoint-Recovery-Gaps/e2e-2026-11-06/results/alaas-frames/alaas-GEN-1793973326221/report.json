@@ -1,0 +1,58 @@
+{
+  "runTag": "alaas-GEN-1793973326221",
+  "dept": "GEN",
+  "wsUrl": "ws://localhost:4100/ws/consultation",
+  "regNo": "UAT73326221",
+  "scenarios": {
+    "S1": {
+      "reason": "note.final",
+      "marks": {
+        "openSent": 15,
+        "launchState": "new_visit",
+        "stateReceived": 1481,
+        "startSent": 1481,
+        "firstTranscript": 2666,
+        "stopSent": 273183,
+        "transcriptFinal": 273708,
+        "noteFinal": 369913
+      },
+      "audioSeconds": 271.7,
+      "transcript": {
+        "chars": 6727,
+        "words": 1300,
+        "estTokens": 1682,
+        "fidelity": 0.805
+      },
+      "caseNote": {
+        "chars": 3474,
+        "words": 537,
+        "estTokens": 869,
+        "n": 15,
+        "hit": 5,
+        "recall": 0.33
+      },
+      "frameTypes": [
+        "status",
+        "consultation.state",
+        "transcript.segment",
+        "summary.snapshot",
+        "entities",
+        "keepalive",
+        "section.patch",
+        "transcript.notice",
+        "transcript.final",
+        "note.requested",
+        "guardrail.notice",
+        "note.progress",
+        "notification",
+        "note.final",
+        "note.coverage"
+      ],
+      "presummary": {
+        "chars": 0,
+        "words": 0,
+        "estTokens": 0
+      }
+    }
+  }
+}

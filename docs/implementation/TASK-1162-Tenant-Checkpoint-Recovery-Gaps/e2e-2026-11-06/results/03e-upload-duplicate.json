@@ -1,0 +1,13 @@
+{
+  "id": "01a1b122-1d2e-7f88-8f0a-d4c160e0fc95",
+  "label": "duplicate-attempt.hcp",
+  "kind": "MANUAL",
+  "origin": "UPLOADED",
+  "status": "FAILED",
+  "includesMedia": true,
+  "passphraseProtected": false,
+  "sizeBytes": 4547217,
+  "failureReason": "DUPLICATE",
+  "failureDetail": "This checkpoint is already present for the tenant",
+  "createdAt": "2026-11-06T13:52:45.358Z"
+}

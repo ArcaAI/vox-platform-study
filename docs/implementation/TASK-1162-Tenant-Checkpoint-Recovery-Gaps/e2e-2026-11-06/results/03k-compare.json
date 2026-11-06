@@ -1,0 +1,103 @@
+[
+  {
+    "list": "users",
+    "baseline": 5,
+    "damaged": 5,
+    "after": 4,
+    "missing": [
+      "ckpt_nurse"
+    ],
+    "extra": [],
+    "changed": []
+  },
+  {
+    "list": "departments",
+    "baseline": 8,
+    "damaged": 8,
+    "after": 8,
+    "missing": [],
+    "extra": [],
+    "changed": []
+  },
+  {
+    "list": "agents",
+    "baseline": 12,
+    "damaged": 12,
+    "after": 12,
+    "missing": [],
+    "extra": [],
+    "changed": []
+  },
+  {
+    "list": "promptTemplates",
+    "baseline": 22,
+    "damaged": 23,
+    "after": 22,
+    "missing": [],
+    "extra": [],
+    "changed": []
+  },
+  {
+    "list": "documentTemplates",
+    "baseline": 4,
+    "damaged": 4,
+    "after": 4,
+    "missing": [],
+    "extra": [],
+    "changed": []
+  },
+  {
+    "list": "workflows",
+    "baseline": 2,
+    "damaged": 2,
+    "after": 2,
+    "missing": [],
+    "extra": [],
+    "changed": []
+  },
+  {
+    "list": "workflowAssignments",
+    "baseline": 1,
+    "damaged": 1,
+    "after": 1,
+    "missing": [],
+    "extra": [],
+    "changed": []
+  },
+  {
+    "list": "contextSchemas",
+    "baseline": 3,
+    "damaged": 3,
+    "after": 3,
+    "missing": [],
+    "extra": [],
+    "changed": []
+  },
+  {
+    "list": "apiKeys",
+    "baseline": 1,
+    "damaged": 1,
+    "after": 1,
+    "missing": [],
+    "extra": [],
+    "changed": []
+  },
+  {
+    "list": "serviceAccounts",
+    "baseline": 1,
+    "damaged": 1,
+    "after": 1,
+    "missing": [],
+    "extra": [],
+    "changed": []
+  },
+  {
+    "list": "consultations",
+    "baseline": 2,
+    "damaged": 2,
+    "after": 2,
+    "missing": [],
+    "extra": [],
+    "changed": []
+  }
+]

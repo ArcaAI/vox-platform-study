@@ -1,0 +1,13 @@
+{
+  "id": "01a1b122-b8ea-742f-a595-98184db5316e",
+  "label": "tampered.hcp",
+  "kind": "MANUAL",
+  "origin": "UPLOADED",
+  "status": "FAILED",
+  "includesMedia": true,
+  "passphraseProtected": false,
+  "sizeBytes": 4547217,
+  "failureReason": "SIGNATURE_INVALID",
+  "failureDetail": "Checkpoint digest does not match its trailer",
+  "createdAt": "2026-11-06T13:53:25.226Z"
+}
