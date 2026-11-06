@@ -35,6 +35,7 @@ import { guardPreSummaryRecords, preSummaryToday } from '../../summary/pre-summa
 import { resolveClinicalGuards } from '../../note-composition/resolve-clinical-guards';
 import { guardPreSummaryStartedMedications, resolveStartedMedications } from '../../summary/pre-summary-started-medications';
 import { resolveEarlierEncounters, resolveSameDayPrequelTimeZone } from '../../harness/same-day-prequel';
+import { resolvePreSummaryHistory } from '../../summary/pre-summary-history';
 import { markGeneratedItemFromNotices, textGenerationNotices } from '../../../guardrail-notice/guardrail-generated-item';
 import type { GuardrailNotice } from '@arcaai/types';
 import { ConfigResolver } from '../../../config-resolver';
@@ -249,8 +250,26 @@ export class PreSummaryProcessor extends WorkerHost {
           caseNoteTexts = caseNotes.map((c) => c.content ?? '');
         }
 
-        if (!caseNoteTexts.join('\n\n').trim()) {
-          throw new Error('No case notes available for pre-summary generation');
+        // BUG-069 — the previous visits this call names: the visits chosen at open, or exactly the
+        // caller's `previousConsultationIds` (`[]` = none). The same read the warm start makes
+        // (`SummaryService.generatePreSummary`); a revisit has no case notes of its own (BUG-009).
+        const prequelTimeZone = await resolveSameDayPrequelTimeZone(this.effectiveSettings, tenantId);
+        const { history, namesPreviousVisit } = await resolvePreSummaryHistory(
+          { consultationRepository: this.consultationRepository, contextItemRepository: this.contextItemRepository },
+          tenantId,
+          consultation,
+          request,
+          { timeZone: prequelTimeZone },
+        );
+        const hasHistory = history.prequel.hasSameDayPrequel || history.previousVisits.length > 0;
+        const explicitSelection = Boolean(request.caseNoteIds?.length);
+
+        if (!caseNoteTexts.join('\n\n').trim() && (explicitSelection || !hasHistory)) {
+          throw new Error(
+            namesPreviousVisit && !explicitSelection
+              ? 'The previous visit has no saved note for pre-summary generation'
+              : 'No case notes available for pre-summary generation',
+          );
         }
 
         // What the CLIENT stated at `open` — measured vitals and a prior-visit history. Read
@@ -275,15 +294,17 @@ export class PreSummaryProcessor extends WorkerHost {
         // TASK-1092 W4-B (N11) — the consultation's OWN earlier encounters (their recaps): a revisit's
         // briefing otherwise lists the clinic's record and leaves out what encounter 1 just started. The
         // direct path (`SummaryService.generatePreSummary`) carries the same block. Never throws.
-        const earlierEncounters = await resolveEarlierEncounters(this.contextItemRepository, consultation, {
-          timeZone: await resolveSameDayPrequelTimeZone(this.effectiveSettings, tenantId),
-        });
+        const earlierEncounters = await resolveEarlierEncounters(this.contextItemRepository, consultation, { timeZone: prequelTimeZone });
+        const prequelSummary = [history.prequel.summary, earlierEncounters].filter((part) => part.trim().length > 0).join('\n\n');
+        // The chain's records lead the history block (newest first), so the budget trim drops the
+        // client's oldest record before a visit the integrator selected.
+        const previousVisitsText = [...history.previousVisits, previousVisits ?? ''].filter((part) => part.trim().length > 0).join('\n\n');
 
         const assembledPrompt = await this.promptAssemblyService.assemble({
           departmentId: consultation.departmentId ?? undefined,
-          ...(earlierEncounters.trim() ? { sameDayPrequelSummary: earlierEncounters } : {}),
+          ...(prequelSummary.trim() ? { sameDayPrequelSummary: prequelSummary } : {}),
           vitals: client.vitals,
-          previousVisits,
+          previousVisits: previousVisitsText.length > 0 ? previousVisitsText : undefined,
           // Same reason as the resolve() above — assemble() runs its OWN
           // resolution, and that is the one whose body reaches the LLM.
           tenantId: consultation.tenantId,

@@ -87,6 +87,8 @@ export interface GeneratePreSummaryRequest {
   dnaStyleId?: string;
   /** Specific case note IDs to use; if omitted, uses all case notes. */
   caseNoteIds?: string[];
+  /** Previous consultations (same patient, at most 5) feeding this pre-summary; omit for the visits named at open, `[]` for none. */
+  previousConsultationIds?: string[];
   /** Additional options for pre-summarization. */
   options?: Record<string, unknown>;
   /**

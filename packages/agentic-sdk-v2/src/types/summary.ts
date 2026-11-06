@@ -166,6 +166,11 @@ export interface DNAStyleData {
 export interface PreSummaryOptions {
   /** DNA style ID to use */
   dnaStyleId?: string;
+  /**
+   * Previous consultations (same patient, at most 5) whose notes feed THIS pre-summary. Omit to use
+   * the visits named at open; `[]` uses no previous visit.
+   */
+  previousConsultationIds?: string[];
   /** Additional options */
   options?: Record<string, unknown>;
 }
@@ -463,6 +468,12 @@ export interface SummaryGenerationOptions {
    */
   documentTemplateSlug?: string | null;
   includeNER?: boolean;
+  /**
+   * Pre-summary only (`pre-summary/async`): the previous consultations (same patient, at most 5)
+   * whose notes feed THIS call. Omit to use the visits named at open; `[]` uses no previous visit.
+   * Dropped (with a one-time warning) on the final-note route, which has no such field.
+   */
+  previousConsultationIds?: string[];
   /**
    * @deprecated Never sent. The gateway refuses transcript text on `summary/async` (400
    * `SUMMARY_TRANSCRIPTION_NOT_ACCEPTED`); add the encounter text as a TRANSCRIPT context item

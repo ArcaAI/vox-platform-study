@@ -19,6 +19,8 @@ export interface GeneratePreSummaryJobPayload {
   request: {
     dnaStyleId?: string;
     caseNoteIds?: string[];
+    /** BUG-069 — per-call selection of the previous visits that feed this pre-summary. */
+    previousConsultationIds?: string[];
     options?: Record<string, unknown>;
   };
   callbackUrl?: string;
