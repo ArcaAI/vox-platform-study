@@ -167,6 +167,38 @@ describe('CheckpointRecoveryService.adopt', () => {
     expect(s.queue.add).toHaveBeenCalledTimes(1);
   });
 
+  it('never reuses a job id: a wipe keeps Redis, and BullMQ silently ignores an id it already holds', async () => {
+    const s = setup({ tenants: [TENANT_A] });
+    const a = await strandedArchive(s.store, TENANT_A);
+    await s.service.adopt(a.key);
+    s.repo.rows.clear(); // the wipe: the row is gone, the finished job is not
+    await s.service.adopt(a.key);
+
+    const ids = s.queue.add.mock.calls.map((call: unknown[]) => (call[2] as { jobId: string }).jobId);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+  });
+
+  it('re-queues an adoption stuck in PENDING, so a lost job is never a dead end', async () => {
+    const s = setup({ tenants: [TENANT_A] });
+    const a = await strandedArchive(s.store, TENANT_A);
+    s.repo.add({ id: a.checkpointId, tenantId: TENANT_A, status: 'PENDING' as never, objectKey: a.key, metaData: { adopted: true } } as never);
+
+    await s.service.adopt(a.key);
+
+    expect(s.queue.add).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves an adoption alone while it is verifying', async () => {
+    const s = setup({ tenants: [TENANT_A] });
+    const a = await strandedArchive(s.store, TENANT_A);
+    s.repo.add({ id: a.checkpointId, tenantId: TENANT_A, status: 'RUNNING' as never, objectKey: a.key, metaData: { adopted: true } } as never);
+
+    await s.service.adopt(a.key);
+
+    expect(s.queue.add).not.toHaveBeenCalled();
+  });
+
   it('refuses a key outside the archive layout, and the SYSTEM tenant', async () => {
     const s = setup();
     await expect(s.service.adopt('../../etc/passwd')).rejects.toMatchObject({ status: 400 });

@@ -21,7 +21,7 @@ import {
 } from '../../settings-registry/descriptors/tenant-checkpoint.descriptors';
 import { TenantSettingsService } from '../../settings-registry/tenant-settings.service';
 import type { CheckpointExportJob } from '../contracts';
-import { patchCheckpoint } from '../export/checkpoint-row';
+import { enqueueAdoptionVerify, patchCheckpoint } from '../export/checkpoint-row';
 import { bulkExportJobOptions, CheckpointBulkService } from './checkpoint-bulk.service';
 
 export const SCHEDULE_LOCK_KEY = 'tenant-checkpoint-schedule:lock';
@@ -29,6 +29,8 @@ const SCHEDULE_LOCK_TTL_SECONDS = 15 * 60;
 const DAY_MS = 24 * 60 * 60_000;
 /** A row can wait hours behind other tenants, but not this long: its job is gone. */
 const STUCK_PENDING_MS = 2 * DAY_MS;
+/** A verification normally starts in seconds; past this its job was lost. */
+const STALE_ADOPTION_MS = 10 * 60_000;
 
 @Injectable()
 export class CheckpointScheduler {
@@ -93,6 +95,10 @@ export class CheckpointScheduler {
       }
       const job: CheckpointExportJob = { kind: 'create', checkpointId: row.id, tenantId: row.tenantId };
       await this.exportQueue.add(JobQueue.TenantCheckpointExport, job, bulkExportJobOptions(row.id));
+    }
+    const staleAdoption = this.now().getTime() - STALE_ADOPTION_MS;
+    for (const row of await this.checkpoints.findPendingAdopted()) {
+      if (row.updatedAt.getTime() < staleAdoption) await enqueueAdoptionVerify(this.exportQueue, row.id, row.tenantId);
     }
   }
 
