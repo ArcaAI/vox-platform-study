@@ -64,6 +64,7 @@ import { ConsultationHistoryDtoMapper as Mapper, ACTIVITY_KIND_ITEM_TYPES, runOu
 import { PRESIGNED_READ_TTL_SECONDS, readConsultationRecording, recordingManifestOf } from './consultation-recording';
 import { TRANSCRIPT_PAGE_MAX } from './dto/consultation-admin-read.query';
 import { buildNoteCoverageGaps, type NoteCoverageGaps } from './note-coverage-gaps';
+import { parseStoredLedger, type FactLedgerV1 } from '../fact-ledger/fact-ledger.schema';
 import { buildNoteCriticalTermFlags, citedSegmentSeqs, type FlaggedSegment, type NoteCriticalTermFlags } from './note-critical-term-flags';
 import { buildRecordingTimeline, type RecordingTimeline } from './recording-timeline';
 import {
@@ -476,7 +477,11 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
       (entry): entry is ActivityItemEntry => entry.entryType === 'item' && entry.kind === 'NOTE' && typeof entry.latestVersion.content === 'string',
     );
     if (notes.length === 0) return;
-    const toInput = (entry: ActivityItemEntry) => ({ consultationId, encounterSeq: entry.encounterSeq, content: entry.latestVersion.content as string });
+    const toInput = (entry: ActivityItemEntry) => ({
+      consultationId,
+      encounterSeq: entry.encounterSeq,
+      content: entry.latestVersion.content as string,
+    });
     const warn = (error: unknown) =>
       this.logger.warn(`Key findings unreadable for a NOTE item: ${error instanceof Error ? error.message : String(error)}`);
     const reader = this.keyFindings!;
@@ -956,7 +961,8 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
       noteContent = contents.get(noteId) ?? null;
     }
     const note = await this.contextItemRepository.findByIdOrNull(noteId);
-    const result = buildNoteCoverageGaps({ noteId, consultationId, encounterSeq: note?.encounterSeq ?? null, report, noteContent });
+    const ledger = await this.readNoteLedger(tenantId, consultationId, note?.encounterSeq ?? null, report);
+    const result = buildNoteCoverageGaps({ noteId, consultationId, encounterSeq: note?.encounterSeq ?? null, report, noteContent, ledger });
     if (report !== null && !result.available) {
       // Shape only: the gap wording is clinical.
       this.logger.warn({ message: 'Stored note coverage report did not match hope.note_coverage.v1; served as unavailable', consultationId, noteId });
@@ -969,6 +975,23 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
       safetyCriticalCount: result.counts.safetyCritical,
     });
     return result;
+  }
+
+  /** BUG-068 — the ledger behind the warn-only gaps. They are an extra, so a failed read leaves them out. */
+  private async readNoteLedger(tenantId: string, consultationId: string, encounterSeq: number | null, report: unknown): Promise<FactLedgerV1 | null> {
+    if (report === null || encounterSeq === null) return null;
+    try {
+      const item = await this.contextItemRepository.findEncounterArtifact(consultationId, ContextItemType.FACT_LEDGER, encounterSeq);
+      if (!item) return null;
+      return parseStoredLedger((await this.historyReads.readContents(tenantId, [item.id])).get(item.id));
+    } catch (error) {
+      this.logger.warn({
+        message: 'Fact ledger not read for the coverage view; served without its unstated facts',
+        consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
   }
 
   // ── Note critical-term flags ──────────────────────────────────────────────────────────────
