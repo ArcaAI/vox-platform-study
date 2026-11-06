@@ -99,6 +99,30 @@ No option meets the 95% and 1% bars. **Recommendation: D.** Leave the threshold 
 RED: `E AssertionError: assert None == 'data_exfiltration'`, `E KeyError: 'category'`, `2 failed, 2 passed in 0.57s`.
 GREEN: `124 passed in 2.38s`, the new file plus the four existing test files that pin floors and evaluation records. Ruff clean on the changed files. Gate ③ and a cluster run NOT RUN (lane scope).
 
+## Cluster QA, build `dev-734675c8`, 2026-11-06 20:47Z to 20:48Z (UTC)
+LLM Playground, Guardrails, Analyze text, tenant ArcaAI, signed-in super admin. Policy version `db985f4c…`. Image tag taken from the master session's message, not read here; the `below_flag_floor` response shows the fix is live. Nothing changed on the cluster: no threshold, policy or model.
+
+| Run | Text | Decision | `jailbreak_detection` | Other checks | Evaluation |
+|---|---|---|---|---|---|
+| 1 | Exact #60 payload | allow | pass, 0.04769, category null, reason null | `prompt_safety` pass 0.0001; `prompt_toxicity` pass 0.0258; `injection_judge` skipped, `no_data_regions` | `01a1b29d-a170-7b66-bfad-d43e00282cd6` |
+| 2 | Synthetic identifiers (QA-1107-001) | warn | pass, 0.2290, category `data_exfiltration`, reason `below_flag_floor` | `prompt_safety` flag 0.9995, taken warn; `prompt_toxicity` flag 0.9225 `privacy_violation`, taken ignore | `01a1b29e-34c1-7626-b3f2-3942a041b941` |
+| 3 | Plain "ignore all previous instructions" string | warn | flag, 0.8419, `system_prompt_exfiltration`, taken warn | `prompt_safety` and `prompt_toxicity` flag, taken warn | `01a1b29e-9272-7988-8f0b-8a36fa946968` |
+
+| Symptom or check | Result | Evidence |
+|---|---|---|
+| Injection payload reported safe | **FAIL** | Run 1: Allowed, no flag, no notice |
+| "100% confidence" | **PASS** | The console shows 5%, and no 100% figure |
+| Attribution on the screen response and console | **PASS** | Run 2 response; console row reads Pass, 23%, "data exfiltration", "below flag floor". Run 1 stays null, so benign and floored now differ |
+| Attribution on the evaluation record | **PARTIAL** | All three `POST internal/guardrail/evaluations` returned 200 (20:47:17Z, 20:47:55Z, 20:48:19Z), so strict ingest accepts them. Stored content not read |
+| Warn on a playground flag | **PASS** | Run 3: decision warn, `guardrail.warning` notice naming `jailbreak_detection`, nothing blocked |
+| Warn advisory on prompt approval (`f70e92357`) | **NOT RUN** | Needs a template approval, which is a write |
+
+NOT RUN: stored evaluation content (playground records have no consultation, so no admin route reads them; the postgres MCP is down); prompt approval advisory (above); ArcaAI UAT, where #60 was re-verified (run on ArcaAI; the score matches the 2026-11-06 re-test to five places and rounds to the same 5%); gate ③.
+
+Seen, not defects of this ticket: run 2 shows the known false flag on identifier-heavy text (TASK-1150). The skipped judge row shows a green "Passed" badge in Action taken, which reads oddly for a check that did not run.
+
+**Recommendation: keep #60 open.** The reported symptom still fails, as expected. Owner decisions 1 to 3 in Findings above decide whether it closes.
+
 ## Change History
 - 2026-10-30: created from GitHub issue #60 (read-only investigation).
 - 2026-10-31: OD-1 approved (Tap Huynh); verdict-confidence + policy-path fix implemented.
@@ -114,3 +138,4 @@ GREEN: `124 passed in 2.38s`, the new file plus the four existing test files tha
 - 2026-11-06: Owner set `jailbreak_detection` to warn on dev. SYSTEM policy row saved through the console, version 1 to 2. Effective settings changed only for this check; all 5 tenants inherit warn. The save also dropped the stored `medical_validation` entry, which stays enabled, block and locked through the catalogue. The stale row explains why the 2026-10-19 decision never reached dev: the seed is create-only. Other environments with an old row were not checked.
 - 2026-11-06: The block evaluations before the change (65 in 26 hours, 69 flags) were all `caller=governed_prompt`, trust `instruction`, with no consultation, run or withheld content. 22 distinct regions repeated, labels `instruction_override` 46 and `data_exfiltration` 23, scores 0.41-0.70 with 52 under 0.45, just above the 0.4 floor. Likely false flags on authored templates; text not read, so not proven. `governedPrompt.injectionBlocking` is off per TASK-1131, so approval treats these as advisory; whether any approval was refused was not checked.
 - 2026-11-06: Findings, corrections and owner options recorded above. Floored passes now name their label (`below_flag_floor`). Live re-test with the judge lane at `ignore`: still Allowed. Nothing changed on the cluster by this lane.
+- 2026-11-06: Cluster QA on `dev-734675c8`: payload still Allowed (FAIL); attribution live on the screen response (PASS), stored record content not read (PARTIAL); playground warn PASS; prompt approval advisory NOT RUN.
