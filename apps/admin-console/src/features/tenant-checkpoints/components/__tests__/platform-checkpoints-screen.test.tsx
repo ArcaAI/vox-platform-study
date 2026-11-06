@@ -47,12 +47,14 @@ interface Call {
 interface Stub {
   runs?: BulkRun[];
   archives?: RecoverableArchive[];
+  /** What the list returns once a recovery has run, as the real API drops a recovered archive. */
+  archivesAfterRecovery?: RecoverableArchive[];
   startResponse?: () => Response;
   recoverResponse?: () => Response;
   hang?: boolean;
 }
 
-function stubFetch({ runs = [RUN], archives = [ARCHIVE], startResponse, recoverResponse, hang = false }: Stub = {}): Call[] {
+function stubFetch({ runs = [RUN], archives = [ARCHIVE], archivesAfterRecovery, startResponse, recoverResponse, hang = false }: Stub = {}): Call[] {
   const calls: Call[] = [];
   vi.stubGlobal(
     'fetch',
@@ -68,7 +70,7 @@ function stubFetch({ runs = [RUN], archives = [ARCHIVE], startResponse, recoverR
       }
       if (url.endsWith('/admin/tenant-checkpoints/runs')) return Response.json(runs);
       if (url.includes('/admin/tenant-checkpoints/runs/run-1')) return Response.json(RUN);
-      if (url.endsWith('/admin/tenant-checkpoints/archives')) return Response.json(archives);
+      if (url.endsWith('/admin/tenant-checkpoints/archives')) return Response.json(calls.some((call) => call.url.includes('/recover-tenant')) ? archivesAfterRecovery ?? archives : archives);
       if (url.endsWith('/admin/tenant-checkpoints/archives/adopt')) return Response.json(CHECKPOINT, { status: 202 });
       if (url.includes('/recover-tenant')) {
         return recoverResponse
@@ -179,6 +181,19 @@ describe('PlatformCheckpointsScreen', () => {
         url: '/api/hope/admin/tenant-checkpoints/cp-9/recover-tenant',
         body: { password: 'pw', confirmationName: 'lost-clinic' },
       });
+    });
+
+    it('keeps the result on screen after the recovered archive leaves the list', async () => {
+      stubFetch({ archives: [VERIFIED], archivesAfterRecovery: [] });
+      renderWithProviders(<PlatformCheckpointsScreen />);
+      fireEvent.click(await screen.findByRole('button', { name: /Recover tenant/ }));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.change(within(dialog).getByLabelText('Your password'), { target: { value: 'pw' } });
+      fireEvent.change(within(dialog).getByLabelText(/to confirm/), { target: { value: 'lost-clinic' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Recover tenant' }));
+      await screen.findByText('Nothing to recover');
+      expect(screen.getByText('Tenant recovered')).toBeDefined();
+      expect(screen.getByText('Provider secrets')).toBeDefined();
     });
 
     it('shows a wrong-password rejection inside the dialog', async () => {

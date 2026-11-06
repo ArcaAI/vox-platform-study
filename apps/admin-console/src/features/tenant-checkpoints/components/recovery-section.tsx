@@ -39,19 +39,15 @@ function ArchiveStatus({ archive }: { archive: RecoverableArchive }) {
   return <Badge variant="secondary">Verifying</Badge>;
 }
 
-function ArchiveAction({ archive }: { archive: RecoverableArchive }) {
+function ArchiveAction({ archive, onRecover }: { archive: RecoverableArchive; onRecover: (archive: RecoverableArchive) => void }) {
   const adopt = useAdoptArchive();
-  const [recoverOpen, setRecoverOpen] = useState(false);
   const status = archive.checkpointStatus;
 
   if (status === 'READY') {
     return archive.tenantExists ? null : (
-      <>
-        <Button size="sm" onClick={() => setRecoverOpen(true)}>
-          Recover tenant
-        </Button>
-        <RecoverTenantDialog open={recoverOpen} onOpenChange={setRecoverOpen} checkpointId={archive.checkpointId} tenantKeyHint={archive.tenantKey ?? null} />
-      </>
+      <Button size="sm" onClick={() => onRecover(archive)}>
+        Recover tenant
+      </Button>
     );
   }
   const refused = status === 'FAILED' || status === 'CANCELLED';
@@ -72,7 +68,7 @@ function ArchiveAction({ archive }: { archive: RecoverableArchive }) {
   );
 }
 
-function ArchiveRow({ archive }: { archive: RecoverableArchive }) {
+function ArchiveRow({ archive, onRecover }: { archive: RecoverableArchive; onRecover: (archive: RecoverableArchive) => void }) {
   return (
     <TableRow>
       <TableCell>
@@ -89,7 +85,7 @@ function ArchiveRow({ archive }: { archive: RecoverableArchive }) {
       <TableCell className="text-muted-foreground">{archive.includesMedia === undefined ? EMPTY : archive.includesMedia ? 'With media' : 'No media'}</TableCell>
       <TableCell>{archive.tenantExists ? <Badge variant="outline">Tenant exists</Badge> : <Badge variant="secondary">Tenant missing</Badge>}</TableCell>
       <TableCell className="text-right">
-        <ArchiveAction archive={archive} />
+        <ArchiveAction archive={archive} onRecover={onRecover} />
       </TableCell>
     </TableRow>
   );
@@ -112,6 +108,8 @@ function ArchivesSkeleton() {
 export function RecoverySection() {
   const archives = useArchives();
   const [uploadOpen, setUploadOpen] = useState(false);
+  // Held here, not in a row: a recovered archive leaves the list, and the result must stay on screen.
+  const [recovering, setRecovering] = useState<RecoverableArchive | null>(null);
 
   return (
     <section aria-labelledby="recovery-heading" className="flex flex-col gap-3">
@@ -152,11 +150,14 @@ export function RecoverySection() {
           </TableHeader>
           <TableBody>
             {(archives.data ?? []).map((archive) => (
-              <ArchiveRow key={archive.objectKey} archive={archive} />
+              <ArchiveRow key={archive.objectKey} archive={archive} onRecover={setRecovering} />
             ))}
           </TableBody>
         </Table>
       )}
+      {recovering ? (
+        <RecoverTenantDialog open onOpenChange={(open) => !open && setRecovering(null)} checkpointId={recovering.checkpointId} tenantKeyHint={recovering.tenantKey ?? null} />
+      ) : null}
       <RecoveryUploadDialog
         open={uploadOpen}
         onOpenChange={setUploadOpen}
