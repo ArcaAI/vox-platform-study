@@ -11,7 +11,7 @@ import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { GatewayError } from '@/shared/api';
 import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
-import { formatDateTime, formatDnaEditCount } from '@/shared/format';
+import { formatDateTime, formatDnaEditCount, formatDnaVersionKind } from '@/shared/format';
 import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
 import { useEraseMyReport, useMyReports, useMyVersions, useSetDefaultReport } from '../api';
@@ -86,6 +86,7 @@ function VersionTimeline({
             )}
           >
             <span className="font-medium tabular-nums">v{version.versionNumber}</span>
+            <span className="text-muted-foreground shrink-0">{formatDnaVersionKind(version.versionNumber)}</span>
             <time dateTime={version.createdAt} className="text-muted-foreground shrink-0">
               {formatDateTime(version.createdAt, 'date')}
             </time>

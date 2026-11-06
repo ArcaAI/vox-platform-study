@@ -15,7 +15,7 @@ import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
 import { CopyButton } from '@/shared/copy-button';
 import { NameWithId } from '@/shared/data/name-with-id';
 import { DetailDrawer } from '@/shared/detail/detail-drawer';
-import { formatDateTime, formatDnaEditCount, formatRelativeTime } from '@/shared/format';
+import { formatDateTime, formatDnaEditCount, formatDnaVersionKind, formatRelativeTime } from '@/shared/format';
 import { OccConflictAlert } from '@/shared/occ/occ-alert';
 import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
@@ -64,6 +64,7 @@ function VersionTimeline({ reportId }: { reportId: string }) {
       {rows.map((version) => (
         <li key={version.id} className="flex items-baseline gap-2 border-b py-1.5 text-xs last:border-0">
           <span className="font-medium tabular-nums">v{version.versionNumber}</span>
+          <span className="text-muted-foreground shrink-0">{formatDnaVersionKind(version.versionNumber)}</span>
           <time dateTime={version.createdAt} className="text-muted-foreground shrink-0">
             {formatDateTime(version.createdAt, 'date')}
           </time>

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Completed |
+| Status | Review |
 | Type | bugfix (possibly a product-semantics decision, see OD-1) |
 | Source | https://github.com/ArcaAI/project-hope/issues/59 (NeenaPanicker, 2026-10-13, labels `bug`, `Playground`; assignee dohuta; board status Backlog) |
 | Severity | Low. Cosmetic/semantic; the generated style text itself is correct. No data loss |
@@ -61,6 +61,8 @@ No backend change, so no re-encryption path touched.
 - 2026-10-31 — TASK-1112 cluster e2e (dev-505fa361): NOT RUN — DNA generation needs a doctor; impersonation refused.
 - 2026-11-06: re-investigation at `de840ad16` (read-only, no code change); see below. Status left unchanged for the owner to decide.
 - 2026-11-06: owner approved finishing Option B. Console only, uncommitted: shared `formatDnaEditCount` (`apps/admin-console/src/shared/format/index.ts`) now drives the report-level label in `my-reports-card.tsx`, `my-style-card.tsx` (row is "Edits"; "· vN" dropped from the heading), `doctor-detail.tsx` and the `dna-writing-styles-screen.tsx` column (header "Edits"). Fixed the literal `’` and the misplaced doc comment. Per-report version timelines keep `vN`. "Avg versions" unchanged (open question 3). RED: `Unable to find an element with the text: 2 edits`; `formatDnaEditCount is not a function`. Runtime check and both-theme pass NOT RUN.
+- 2026-11-06 (lane BUG-059): status returned to Review. Version timelines (`my-reports-card.tsx`, `doctor-detail.tsx`) now name each row via shared `formatDnaVersionKind` (`v1 As generated`, `v2 Edit 1`, ...), so a new report no longer reads as a bare `v1` in version history. Aria labels and "Avg versions" unchanged. RED: `expected 'v3Jul 1, 2026manual edit' to contain 'Edit 2'` (both screen tests); GREEN: playground-dna-style + dna-writing-styles 144/144, `tsc --noEmit` clean. Runtime check and both-theme pass NOT RUN. The edit path was not exercised on a cluster.
+- Owner recommendations: (1) accept "one report per generation" (Option B) but tell the reporter the expectation differs; (2) stays in Review until cluster QA confirms the list, My style card and timelines on dev; (3) tenant-admin screens already changed; rename "Avg versions" to "Avg edits per report" and compute `avgVersions - 1` (or drop it) since it averages edit history, not generations.
 
 ## Re-investigation (2026-11-06, `dev-2.3` @ `de840ad16`)
 Line numbers below replace the older ones above, which have drifted.
