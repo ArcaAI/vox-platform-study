@@ -232,15 +232,46 @@ Evidence.
 - Test-impact map held: no existing assertion changed. `seed-global-settings.test.ts` gained the new rows in its duplicate check; `dna-phi-scan.test.ts` was extended.
 - NOT RUN: gate ③ (after merge); `pnpm --filter @arcaai/ui` tests (out of scope); live regenerate and any cluster or DB step.
 
+## Cluster check 2026-11-06 (read-only, build `dev-16723c51`, no cluster change)
+Read with GETs through the signed-in admin console, working tenant ArcaAI.
+
+| Check | Result |
+|---|---|
+| Six `dna-style.*` keys, `GET admin/settings/registry/:key` | All `sourceScope: code-default`, `version: 0`, both lists empty: **no rows exist** |
+| Control: `dna-regen.enabled`, `dna-regen.cron` | `sourceScope: system`, `version: 1` |
+| `b0cce4c24` in the build | Yes, so the code is live and turned off by the empty lists |
+| SYSTEM analyst row, `GET admin/agents/dna-writing-style-analyst/export` | `source.tenantKind: system`, version 1, model `lms-gemma-4-e2b-it-qat`. Prompt is 807 chars and **lacks the 2026-10-31 "HEADINGS ONLY" paragraph**; the schema carries the headings description |
+| Tenant `DNA_ANALYSIS` template, ArcaAI | None listed by `GET admin/prompt-templates?type=DNA_ANALYSIS`. ArcaAI UAT not read |
+
+- **Cause confirmed.** The rows are in the seed only, and neither seed path runs on a seeded cluster. The missing lab line is expected with no rows: an empty lab list returns "not measured" (AC-6).
+- **The validation's V2 `low` is not evidence for this fix.** Measurement is off on dev, so `low` was the model's own answer. Clean text comes from the normaliser, not the prompt, which dev lacks. V2 must be rechecked after the rows land.
+- Settings plumbing read and sound: `Array` rows parse in `GlobalSettingEntity.parsedValue`, the platform cache admits the `dna-style` namespace, and the registry write lane adopts seeded rows.
+
+### Seeded lists on persona notes
+`packages/database/src/__tests__/dna-style-seeded-lists.personas.bug063.test.ts` runs the real seeded values on synthetic V1/V2/V3 notes, closing the gap noted in step 3. V1 `markdown_table`; V2 `low` and `none`; V3 `high` and `inline_slash`, also after the screen's blank-line split. No measurement code changed. The only RED was the test's own fixture: V3 was under `abbreviation-min-words`, so it was lengthened. GREEN: `Tests 4 passed (4)`.
+
+Known limit, not changed: only bare numeric groups count (`Na/K/Cl 138/4.6/102`). A labelled form such as `Na 138/K 4.6/Cl 102` is not inline slash notation to the code. The reporter's `X/Y/Z` does not settle which form their notes use.
+
+### Delivery: OQ-12, decided
+**OD-16 (owner, in chat, 2026-11-06): option A.** Ship the DRAFT lists now by a create-only data migration, the TASK-1150 precedent, because a deploy never re-seeds. This changes the order in OD-13: the clinician review still happens, but after the rows land, and its edits go through the settings registry. The lists stay DRAFT until that review. Merging puts them on every cluster at its next Argo sync, so hold the promote for any environment that should not get them yet.
+
+The migration `20261106170000_bug_063_dna_style_settings` (six rows, the seed's ids and values) and its parity test `seed/__tests__/dna-style-settings-migration.bug063.test.ts` are on this branch. Evidence. RED: `Tests 7 failed (7)`, `ENOENT` on the migration. GREEN: `Tests 7 passed (7)`. Applied in an in-memory PGlite with the real table DDL: 0 rows with no SYSTEM tenant, 6 after, and a re-apply kept an admin-changed value. Not run on a real Prisma ledger (`db:migrate` is out of bounds in this lane).
+
+Cluster row changes named, none made by this session:
+1. Six SYSTEM `GlobalSetting` rows `dna-style.*`: the migration writes them at the next `hope-db-migrate` run.
+2. SYSTEM `dna-writing-style-analyst`: bring `instruction.systemPrompt` to `DNA_ANALYSIS_CONTENT_V3` (author in Global, `POST admin/agents/promote-to-system`). Not needed for `dna-style.*`; the normaliser covers the gap meanwhile. Global's copy was not read.
+
 ## Rollout notes (OD-8 step 4; nothing here has been run, each cluster step needs owner approval)
 1. Normaliser and measurement reach dev through the normal pipeline promote. Neither needs a migration.
 2. Read the SYSTEM analyst row. If it lacks the headings-only rule, author in Global and call `POST admin/agents/promote-to-system`, or reseed. Not needed for OQ-6 as recommended, but the 2026-10-31 prompt rule still depends on it.
-3. Have a clinician review the two draft word lists (OD-13), then write the `dna-style.*` SYSTEM rows (seed or settings registry). Until then measurement stays off and the symptoms remain. A reseed creates the rows but never overwrites an existing `value`, so later list changes go through the settings registry.
+3. The `dna-style.*` SYSTEM rows arrive by migration (OD-16). A reseed is not a route on a seeded cluster: `hope-db-seed` exits 0 once the SYSTEM tenant exists and `hope-db-migrate` runs `RUN_SEED=none`. A clinician then reviews the two draft lists (OD-13), and changes go through the settings registry.
 4. Check for a tenant `DNA_ANALYSIS` template on the tester's tenant. Measured values apply either way, but its prompt keeps its own wording.
 5. Regeneration. Reports do not self-heal, and there is no backfill route: `POST .../schedule/run` queues only clinicians with `dna-regen.min-new-samples` new memory samples, so it will skip most. **Reports generated from pasted text cannot be regenerated at all, because `textSamples` are not stored; they need the note pasted again.** The one-off is therefore per clinician through **Generate my style**, or a small admin job if the owner wants one.
 6. Acceptance: regenerate V1/V2/V3 with synthetic notes, confirm V2 = `low` and both lab lines, then confirm V1 and V3 with the reporter (OD-6).
 
 ## Change History
+- 2026-11-06: owner chose OQ-12 option A (OD-16); row migration and parity test applied to this branch. Clinician review of the lists still open.
+- 2026-11-06: cluster check on `dev-16723c51` (read-only): `dna-style.*` rows absent, analyst prompt lacks the headings rule. Added the seeded-list persona test. Row delivery migration prepared as a patch, not merged, pending OQ-12. Status stays In Progress.
 - 2026-11-06: owner named `dev-2.3`; merged as `4e4823f1e` (parents `df1b92702`, `b0cce4c24`; not pushed). Post-merge on that commit: `vitest related` 1548 files, 0 failed, 19935 passed, 1 skipped; typecheck exit 0 for applications, database and vox. Gate ③ NOT RUN. Rollout steps not started.
 - 2026-11-06: owner approved the step 3 plan as recommended (OD-9 to OD-15); deterministic features implemented on `agent/bug-063-dna-style-967e47`; gates ① and ② green; word lists await clinician review.
 - 2026-11-06: baseline recorded (DB checks NOT RUN); normaliser fixed under OD-7; step 3 plan, OQ-6 to OQ-11 and rollout notes written, awaiting owner approval.
