@@ -9,9 +9,11 @@ row, which is what lets a draft run before anything is saved.
   flags (AC-14). Across a case's windows, worst wins: flag, then not_judged, then pass.
 * **Residency is the caller's statement** (AC-9). `apps/nlp` loads an unknown model lazily, so a
   draft the caller did not state as resident never reaches it. The capacity check is the gateway's.
-* **The draft's own threshold** (AC-16): the request's, then the row's. A sequence classifier takes
-  it on the call; GLiNER2 reads ``cls_threshold`` per task, and with no draft threshold its wire is
-  the live one. The row's flag floors apply as they do live, through `SafetyAnalyzer`.
+* **The draft's own threshold** (AC-16): the request's, then the row's. It rides each task's
+  ``cls_threshold``, the key both runtimes read first and the key apply writes, so the row's own
+  value cannot outrank it. With no draft threshold the wire is the live one. A threshold GLiNER2
+  cannot honour (a single-label task) is refused at the gateway. The row's flag floors apply as they
+  do live, through `SafetyAnalyzer`.
 * **Shares nothing with live traffic.** No cache, no record, no breaker: a failing draft must not
   open the breaker live screening depends on.
 * **The model alone.** The deterministic PII rules are off here, so a PII result is the model's.
@@ -41,11 +43,7 @@ from guardrail.core.errors import REASON_ENGINE_ERROR, GuardrailUndeterminedErro
 from guardrail.core.logging import get_logger
 from guardrail.core.tenant_config import _SLUG_TASK_KEY_PREFIX, TenantConfigUnavailableError
 from guardrail.services import judge_protocols as jp
-from guardrail.services.external_nlp_client import (
-    SEQ_CLS_LIBRARY,
-    NlpGuardClient,
-    NlpInputRefusedError,
-)
+from guardrail.services.external_nlp_client import NlpGuardClient, NlpInputRefusedError
 from guardrail.services.judge_runner import (
     JudgeWindow,
     build_judge_runner_for_app,
@@ -173,8 +171,7 @@ def _task_specs(
         and isinstance(declared.get(name), dict)
         and declared[name].get("labels")
     }
-    library = (getattr(cfg, "library_name", None) or "").lower()
-    if threshold is not None and library != SEQ_CLS_LIBRARY:
+    if threshold is not None:
         for spec in specs.values():
             spec["cls_threshold"] = threshold
     return specs

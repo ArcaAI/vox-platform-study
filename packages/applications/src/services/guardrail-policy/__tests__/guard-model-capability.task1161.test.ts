@@ -1,7 +1,7 @@
 /** TASK-1161 — which key decides a task on a row, the row's flag floor, and the guardrail refusals of a test. */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, expect, it, vi } from 'vitest';
-import { guardFlagFloor, guardModelThreshold, guardThresholdKeys } from '../guard-model-capability';
+import { guardFlagFloor, guardModelThreshold, guardThresholdKeys, guardThresholdRefusal } from '../guard-model-capability';
 import { GuardModelDryRunRefusedError, GuardModelTestClient } from '../guard-model-test.client';
 import { GuardrailDryRunUnavailableError } from '../guardrail-judge-dry-run.client';
 
@@ -38,6 +38,51 @@ describe('TASK-1161 threshold keys (AC-16)', () => {
     expect(guardFlagFloor('guardrail.safety', ROW)).toEqual({ key: 'responseSafetyFlagScoreFloor', value: 0.6 });
     expect(guardFlagFloor('guardrail.pii', ROW)).toBeNull();
     expect(guardFlagFloor('guardrail.injection', { metaData: {} } as any)).toBeNull();
+  });
+});
+
+describe('TASK-1161 a threshold the runtime can honour (AC-16)', () => {
+  // The seeded rows, trimmed: `packages/database/.../seed/ai-models/nlp.ts`.
+  const PROMPT_GUARD: any = {
+    libraryName: 'transformers',
+    metaData: { labelTaxonomy: { threshold: 0.5, tasks: { jailbreak_detection: { labels: ['BENIGN', 'MALICIOUS'], multi_label: false, cls_threshold: 0.5, benign_labels: ['BENIGN'] } } } },
+  };
+  const GLINER2: any = {
+    libraryName: 'gliner2',
+    metaData: {
+      labelTaxonomy: {
+        threshold: 0.5,
+        labels: ['person'],
+        tasks: {
+          prompt_safety: { labels: ['safe', 'unsafe'], multi_label: false },
+          prompt_toxicity: { labels: ['a', 'b'], multi_label: true, cls_threshold: 0.4 },
+          jailbreak_detection: { labels: ['benign', 'jailbreak'], multi_label: true, cls_threshold: 0.4 },
+        },
+      },
+    },
+  };
+
+  it('a sequence classifier honours it, on the key its runtime reads first', () => {
+    expect(guardThresholdRefusal('guardrail.injection', PROMPT_GUARD)).toBeNull();
+    expect(guardThresholdKeys('guardrail.injection', PROMPT_GUARD)).toEqual(['labelTaxonomy.tasks.jailbreak_detection.cls_threshold']);
+  });
+
+  it('gliner2 always returns the top label of a single-label task, so it cannot honour one there', () => {
+    expect(guardThresholdRefusal('guardrail.safety', GLINER2)).toContain('prompt_safety');
+    expect(guardThresholdRefusal('guardrail.safety', GLINER2)).not.toContain('prompt_toxicity');
+  });
+
+  it('no library is gliner2, as on the nlp route', () => {
+    expect(guardThresholdRefusal('guardrail.safety', { ...GLINER2, libraryName: null })).toContain('prompt_safety');
+  });
+
+  it('gliner2 honours it on a multi-label task, and PII extraction takes it on the call', () => {
+    expect(guardThresholdRefusal('guardrail.injection', GLINER2)).toBeNull();
+    expect(guardThresholdRefusal('guardrail.pii', GLINER2)).toBeNull();
+  });
+
+  it('a row with no task for the threshold to land on cannot honour one', () => {
+    expect(guardThresholdRefusal('guardrail.safety', PROMPT_GUARD)).toContain('no task');
   });
 });
 

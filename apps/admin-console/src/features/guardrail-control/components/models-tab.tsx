@@ -29,6 +29,7 @@ import {
   formatBytes,
   loadConfirmFrom,
   offChecks,
+  selectionErrorMessage,
   selectionProblems,
   unionCandidates,
 } from './models-logic';
@@ -270,7 +271,7 @@ export function ModelsTab() {
         },
         onError: (error) => {
           if (errorCode(error) === 'GUARD_SELECTION_UNTESTED') setTested(null);
-          toast.error(writeErrorMessage(error));
+          toast.error(selectionErrorMessage(error));
         },
       },
     );
@@ -339,13 +340,14 @@ export function ModelsTab() {
             <h4 id={`${uid}-load`} className="font-medium">
               Load a model to test it
             </h4>
+            {loadConfirm.models.map((model) => (
+              <p key={model.modelSlug}>
+                <span className="font-mono">{model.modelSlug}</span> is not loaded. Size {formatBytes(model.sizeBytes)}; capacity left {formatBytes(model.capacityLeftBytes)}.
+              </p>
+            ))}
             <p>
-              <span className="font-mono">{loadConfirm.modelSlug}</span> is not loaded. Size {formatBytes(loadConfirm.sizeBytes)}; capacity left{' '}
-              {formatBytes(loadConfirm.capacityLeftBytes)}.
-            </p>
-            <p>
-              Loading puts it on the shared GPU. During a live consultation that can slow live guarding or push other work off the GPU. It is dropped after 1
-              minute with no test activity, and a live or pinned model is never unloaded to make room.
+              Loading puts it on the shared GPU. During a live consultation that can slow live guarding or push other work off the GPU. It is dropped once no
+              test has used it for a short while, and a live or pinned model is never unloaded to make room.
             </p>
             <div className="flex gap-2">
               <Button type="button" size="sm" onClick={() => runTest(true)}>
@@ -362,7 +364,7 @@ export function ModelsTab() {
           <Alert variant="destructive" role="alert">
             <IconAlertTriangle aria-hidden />
             <AlertTitle>The test could not run</AlertTitle>
-            <AlertDescription>{writeErrorMessage(otherTestError)}</AlertDescription>
+            <AlertDescription>{selectionErrorMessage(otherTestError)}</AlertDescription>
           </Alert>
         ) : null}
 

@@ -8,10 +8,10 @@ import { IAiRoutingPolicyService } from '../ai-routing-policy/IAiRoutingPolicySe
 import { IRedisCacheService } from '../baseServices/redis/redis-cache.service';
 import { IModelResidencyService } from '../model-residency/IModelResidencyService';
 import type { ResidencyControlledService } from '../model-residency/model-residency.types';
+import { GUARDRAIL_JUDGE_DEFAULTS, GUARDRAIL_MODEL_TEST_IDLE_SECONDS_KEY } from '../settings-registry/descriptors/guardrail-judge.descriptors';
+import { TenantSettingsService } from '../settings-registry/tenant-settings.service';
 import { GUARD_TASK_KEYS } from './guard-model-capability';
 
-/** OD-4 — a test-loaded model is dropped after one minute with no test activity. */
-export const GUARD_TEST_LEASE_IDLE_MS = 60_000;
 export const GUARD_TEST_LEASE_PREFIX = 'guardrail:model-test-lease:';
 const SWEEP_INTERVAL_MS = 5_000;
 const LOAD_POLL_MS = 1_000;
@@ -62,6 +62,7 @@ export class GuardModelTestLeaseService extends BaseService implements OnModuleI
     @Inject(IRedisCacheService) private readonly redis: IRedisCacheService,
     @Inject(IModelResidencyService) private readonly residency: IModelResidencyService,
     @Inject(IAiRoutingPolicyService) private readonly routing: IAiRoutingPolicyService,
+    private readonly settings: TenantSettingsService,
     protected override readonly eventEmitter: EventEmitter2,
     protected override readonly clsService: ClsService<IActiveUserContext>,
   ) {
@@ -122,8 +123,9 @@ export class GuardModelTestLeaseService extends BaseService implements OnModuleI
   }
 
   /**
-   * AC-7 — a test model yields to a real load on its service. Residency reports a load it accepted or that failed
-   * (`model-residency.load`, `.replace`, and their `.succeeded` / `.failed`); a load of a leased model is a test's own.
+   * AC-7 — a test model yields to a real load on its service. Residency reports a load it accepted, that failed, or
+   * that admission refused (`model-residency.load`, `.replace`, their `.succeeded` / `.failed`, and `.load.refused`); a
+   * load of a leased model is a test's own. Only a leased model is touched, and `end` still re-checks it (AC-8).
    */
   @OnEvent(SysEventType.ResourceUpdated)
   async onResidencyEvent(event: { data?: Record<string, unknown> }): Promise<void> {
@@ -137,7 +139,18 @@ export class GuardModelTestLeaseService extends BaseService implements OnModuleI
   }
 
   private expiry(): number {
-    return this.now() + GUARD_TEST_LEASE_IDLE_MS;
+    return this.now() + this.idleSeconds() * 1_000;
+  }
+
+  /** OD-4 — the platform setting. Open-to-default: a settings outage must not leave a model on the GPU with no timer. */
+  private idleSeconds(): number {
+    try {
+      const value = this.settings.resolvePlatform<number>(GUARDRAIL_MODEL_TEST_IDLE_SECONDS_KEY).value;
+      if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 1) return value;
+    } catch {
+      // open-to-default
+    }
+    return GUARDRAIL_JUDGE_DEFAULTS[GUARDRAIL_MODEL_TEST_IDLE_SECONDS_KEY];
   }
 
   private async open(target: GuardTestTarget): Promise<void> {

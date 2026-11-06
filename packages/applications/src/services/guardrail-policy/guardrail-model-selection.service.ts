@@ -49,6 +49,7 @@ import {
   guardModelRefusal,
   guardModelThreshold,
   guardThresholdKeys,
+  guardThresholdRefusal,
   type GuardModelKind,
 } from './guard-model-capability';
 import { GuardModelTestLeaseService, type GuardTestTarget } from './guard-model-test-lease.service';
@@ -354,7 +355,19 @@ export class GuardrailModelSelectionService extends BaseService implements IGuar
         }
         return { taskKey, kind, model, threshold: null };
       }
-      const threshold = selection.threshold ?? guardModelThreshold(taskKey, model);
+      const stated = guardModelThreshold(taskKey, model);
+      const ignored = guardThresholdRefusal(taskKey, model);
+      if (ignored) {
+        if (selection.threshold === undefined || selection.threshold === stated) return { taskKey, kind, model, threshold: stated };
+        throw new BadRequestException({
+          code: 'GUARD_SELECTION_THRESHOLD_NOT_HONOURED',
+          message: `Model '${model.slug}' cannot apply a threshold to '${taskKey}': it ${ignored}.`,
+          taskKey,
+          modelSlug: model.slug,
+          threshold: selection.threshold,
+        });
+      }
+      const threshold = selection.threshold ?? stated;
       if (threshold === null) {
         throw new BadRequestException({
           code: 'GUARD_SELECTION_THRESHOLD_REQUIRED',
@@ -433,10 +446,15 @@ export class GuardrailModelSelectionService extends BaseService implements IGuar
     return { taskKey: step.taskKey, cases, summary: { current: countsOf(cases, 'current'), draft: countsOf(cases, 'draft') } };
   }
 
-  /** A model that could not answer is `not_judged`, never a pass, and the other side of the comparison still stands. */
+  /**
+   * A model that could not answer is `not_judged`, never a pass, and the other side of the comparison still stands.
+   * A threshold rides only when it differs from the row's: at the row's own, the wire must be the live one, because one
+   * number sent over a row whose tasks hold different values would test it at something it does not run at (AC-16).
+   */
   private async judge(taskKey: string, model: AiModelEntity, threshold: number | null, cases: readonly GuardDryRunCase[]): Promise<Map<string, GuardVerdictResponse>> {
+    const drafted = threshold !== null && threshold !== guardModelThreshold(taskKey, model);
     try {
-      const results = await this.client.dryRun({ taskKey, modelSlug: model.slug, ...(threshold !== null ? { threshold } : {}), cases });
+      const results = await this.client.dryRun({ taskKey, modelSlug: model.slug, ...(drafted ? { threshold } : {}), cases });
       const byCase = new Map(results.map((result) => [result.caseId, result]));
       return new Map(cases.map(({ caseId }) => [caseId, toVerdict(byCase.get(caseId))]));
     } catch (error) {

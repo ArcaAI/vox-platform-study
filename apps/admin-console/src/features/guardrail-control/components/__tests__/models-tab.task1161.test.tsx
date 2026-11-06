@@ -65,7 +65,7 @@ interface Calls {
   restores: Record<string, unknown>[];
 }
 
-function stub({ nonResidentOnce = false }: { nonResidentOnce?: boolean } = {}): Calls {
+function stub({ nonResidentOnce = false, testRefusal, applyRefusal }: { nonResidentOnce?: boolean; testRefusal?: Record<string, unknown>; applyRefusal?: Record<string, unknown> } = {}): Calls {
   const calls: Calls = { tests: [], puts: [], restores: [] };
   vi.stubGlobal(
     'fetch',
@@ -75,6 +75,7 @@ function stub({ nonResidentOnce = false }: { nonResidentOnce?: boolean } = {}): 
       if (path === 'admin/guardrail/model-selection' && (init?.method ?? 'GET') === 'GET') return Response.json(VIEW);
       if (path === 'admin/guardrail/model-selection/test') {
         calls.tests.push(body);
+        if (testRefusal) return Response.json(testRefusal, { status: Number(testRefusal.statusCode) });
         if (nonResidentOnce && !body.confirmLoad) {
           return Response.json(
             { statusCode: 409, message: 'Model not resident', code: 'MODEL_NOT_RESIDENT', modelSlug: 'slug-J2', sizeBytes: 4_000_000_000, capacityLeftBytes: 6_000_000_000 },
@@ -85,6 +86,7 @@ function stub({ nonResidentOnce = false }: { nonResidentOnce?: boolean } = {}): 
       }
       if (path === 'admin/guardrail/model-selection' && init?.method === 'PUT') {
         calls.puts.push(body);
+        if (applyRefusal) return Response.json(applyRefusal, { status: Number(applyRefusal.statusCode) });
         return Response.json({ ...VIEW, restorable: true });
       }
       if (path === 'admin/guardrail/model-selection/restore') {
@@ -173,6 +175,56 @@ describe('Models tab (TASK-1161 lane C)', () => {
     fireEvent.click(within(confirm).getByRole('button', { name: 'Load and test' }));
     await screen.findByRole('region', { name: 'Test results' });
     expect(calls.tests[1]).toMatchObject({ confirmLoad: true });
+  });
+
+  it('AC-5: a confirm names every model the test would load, from `models[]`', async () => {
+    stub({
+      testRefusal: {
+        statusCode: 409,
+        message: 'slug-J2, slug-J3 must be loaded to run this test.',
+        code: 'MODEL_NOT_RESIDENT',
+        modelSlug: 'slug-J2',
+        sizeBytes: 4_000_000_000,
+        capacityLeftBytes: 6_000_000_000,
+        models: [
+          { modelSlug: 'slug-J2', sizeBytes: 4_000_000_000, capacityLeftBytes: 6_000_000_000 },
+          { modelSlug: 'slug-J3', sizeBytes: 2_000_000_000, capacityLeftBytes: 6_000_000_000 },
+        ],
+      },
+    });
+    await open();
+    choose('Model for guardrail.judge.injection', 'J2');
+    fireEvent.click(screen.getByRole('button', { name: 'Run test' }));
+    const confirm = await screen.findByRole('alertdialog', { name: 'Load a model to test it' });
+    expect(confirm.textContent).toMatch(re('slug-J2'));
+    expect(confirm.textContent).toMatch(re('slug-J3'));
+    expect(confirm.textContent).toMatch(re('1.9 GiB'));
+  });
+
+  it('AC-7: the confirm does not state an idle time the platform setting may have changed', async () => {
+    stub({ nonResidentOnce: true });
+    await open();
+    choose('Model for guardrail.judge.injection', 'J2');
+    fireEvent.click(screen.getByRole('button', { name: 'Run test' }));
+    const confirm = await screen.findByRole('alertdialog', { name: 'Load a model to test it' });
+    expect(confirm.textContent).not.toMatch(/1\s+minute/);
+  });
+
+  it('AC-16: a threshold refused on test reads in plain words, without the internal key', async () => {
+    stub({
+      testRefusal: {
+        statusCode: 400,
+        code: 'GUARD_SELECTION_THRESHOLD_SHARED',
+        message: "'guardrail.pii' and 'guardrail.pii.spans' read one threshold on 'slug-A'; select them together at one value.",
+        taskKey: 'guardrail.pii',
+        sharedWith: 'guardrail.pii.spans',
+      },
+    });
+    await open();
+    choose('Model for guardrail.judge.injection', 'J2');
+    fireEvent.click(screen.getByRole('button', { name: 'Run test' }));
+    await screen.findByText('guardrail.pii and guardrail.pii.spans share one threshold on this model. Select them together at the same value.');
+    expect(screen.queryByText(/read one threshold/)).toBeNull();
   });
 
   it('AC-12 / AC-10: an untested draft needs an explicit confirm and a reason; a tested one sends its hash', async () => {

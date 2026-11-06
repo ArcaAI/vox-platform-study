@@ -86,6 +86,31 @@ export function guardThresholdKeys(taskKey: string, model: Pick<AiModelEntity, '
     .map(clsThresholdKey);
 }
 
+/** `/guard/classify` runs GLiNER2 when a row names no library (`apps/nlp` `_classify_runtime`). */
+function runsOnGliner2(model: Pick<AiModelEntity, 'libraryName'>): boolean {
+  const library = model.libraryName?.trim().toLowerCase();
+  return !library || library === 'gliner2';
+}
+
+/**
+ * Why a threshold on this task of this row would change nothing, or `null` when the runtime honours it (AC-16). GLiNER2
+ * always answers a single-label task with its top label, whatever `cls_threshold` says, so a task holding one cannot
+ * take a threshold. On a multi-label task it filters, and a sequence classifier and PII extraction apply it outright.
+ */
+export function guardThresholdRefusal(taskKey: string, model: Pick<AiModelEntity, 'metaData' | 'libraryName'>): string | null {
+  const keys = guardThresholdKeys(taskKey, model);
+  if (keys.length === 0) return 'declares no task for a threshold to apply to';
+  if (keys[0] === LABEL_THRESHOLD_KEY || !runsOnGliner2(model)) return null;
+  const { tasks } = taxonomyOf(model);
+  const singleLabel = keys
+    .map((key) => key.split('.')[2] as string)
+    .filter((task) => {
+      const entry = isRec(tasks) ? tasks[task] : undefined;
+      return !isRec(entry) || entry.multi_label !== true;
+    });
+  return singleLabel.length > 0 ? `runs ${singleLabel.join(', ')} as single-label on gliner2, which always answers with its top label` : null;
+}
+
 /** The threshold this task runs at on this row: its `cls_threshold`, else the row's `threshold`; `null` when it has neither. */
 export function guardModelThreshold(taskKey: string, model: Pick<AiModelEntity, 'metaData'> | null | undefined): number | null {
   if (!model || guardKindOf(taskKey) !== 'nlp') return null;

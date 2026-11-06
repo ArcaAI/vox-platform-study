@@ -9,9 +9,12 @@
 import { ConflictException } from '@nestjs/common';
 import { SysEventType } from '@arcaai/domains';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { GUARD_TEST_LEASE_IDLE_MS, GUARD_TEST_LEASE_PREFIX, GuardModelTestLeaseService, type GuardTestTarget } from '../guard-model-test-lease.service';
+import { GUARDRAIL_MODEL_TEST_IDLE_SECONDS_KEY } from '../../settings-registry/descriptors/guardrail-judge.descriptors';
+import { GUARD_TEST_LEASE_PREFIX, GuardModelTestLeaseService, type GuardTestTarget } from '../guard-model-test-lease.service';
 
 const T0 = Date.parse('2026-11-06T10:00:00Z');
+/** OD-4's minute, the setting's default. */
+const IDLE_MS = 60_000;
 const DRAFT: GuardTestTarget = { aiModelId: 'model-draft', slug: 'draft', service: 'nlp', modelRef: 'hub/draft' };
 const OTHER: GuardTestTarget = { aiModelId: 'model-other', slug: 'other', service: 'nlp', modelRef: 'hub/other' };
 
@@ -27,7 +30,7 @@ function fakeRedis() {
   };
 }
 
-function harness(opts: { redis?: ReturnType<typeof fakeRedis>; elected?: string[]; catalogue?: any[] } = {}) {
+function harness(opts: { redis?: ReturnType<typeof fakeRedis>; elected?: string[]; catalogue?: any[]; idleSeconds?: unknown } = {}) {
   const redis = opts.redis ?? fakeRedis();
   const store = new Map<string, unknown>([['user', { id: 'admin-1', roles: ['SUPER_ADMIN'] }]]);
   const cls = {
@@ -63,11 +66,12 @@ function harness(opts: { redis?: ReturnType<typeof fakeRedis>; elected?: string[
     })),
   };
   const events = { emit: vi.fn() };
-  const service = new GuardModelTestLeaseService(redis as any, residency as any, routing as any, events as any, cls as any);
+  const settings = { resolvePlatform: vi.fn(() => ({ value: 'idleSeconds' in opts ? opts.idleSeconds : 60 })) };
+  const service = new GuardModelTestLeaseService(redis as any, residency as any, routing as any, settings as any, events as any, cls as any);
   let clock = T0;
   service.now = () => clock;
   service.sleep = async () => undefined;
-  return { service, redis, residency, routing, events, cls, unloadedAs, advance: (ms: number) => (clock += ms) };
+  return { service, redis, residency, routing, settings, events, cls, unloadedAs, advance: (ms: number) => (clock += ms) };
 }
 
 describe('TASK-1161 test lease', () => {
@@ -142,7 +146,7 @@ describe('TASK-1161 test lease', () => {
   describe('the idle timer (AC-7)', () => {
     it('keeps the model through 59 s and unloads it at 60 s', async () => {
       await h.service.load(DRAFT);
-      h.advance(GUARD_TEST_LEASE_IDLE_MS - 1000);
+      h.advance(IDLE_MS - 1000);
       await h.service.sweep();
       expect(h.residency.unload).not.toHaveBeenCalled();
       h.advance(1000);
@@ -161,10 +165,43 @@ describe('TASK-1161 test lease', () => {
       expect(h.redis.data.size).toBe(1);
     });
 
+    it('the idle time is the platform setting, not a constant', async () => {
+      const slow = harness({ idleSeconds: 120 });
+      await slow.service.load(DRAFT);
+      slow.advance(119_000);
+      await slow.service.sweep();
+      expect(slow.residency.unload).not.toHaveBeenCalled();
+      slow.advance(1_000);
+      await slow.service.sweep();
+      expect(slow.residency.unload).toHaveBeenCalledTimes(1);
+      expect(slow.settings.resolvePlatform).toHaveBeenCalledWith(GUARDRAIL_MODEL_TEST_IDLE_SECONDS_KEY);
+    });
+
+    it.each([[0], [-5], [1.5], ['60'], [null]])('an unusable setting (%j) falls back to the 60 s default', async (idleSeconds) => {
+      const fallback = harness({ idleSeconds });
+      await fallback.service.load(DRAFT);
+      fallback.advance(IDLE_MS - 1000);
+      await fallback.service.sweep();
+      expect(fallback.residency.unload).not.toHaveBeenCalled();
+      fallback.advance(1000);
+      await fallback.service.sweep();
+      expect(fallback.residency.unload).toHaveBeenCalledTimes(1);
+    });
+
+    it('an unreadable setting falls back too: the timer never stops', async () => {
+      h.settings.resolvePlatform.mockImplementation(() => {
+        throw new Error('cache cold');
+      });
+      await h.service.load(DRAFT);
+      h.advance(IDLE_MS);
+      await h.service.sweep();
+      expect(h.residency.unload).toHaveBeenCalledTimes(1);
+    });
+
     it('survives a restart: a new process with the same Redis unloads it, and sweeps on boot', async () => {
       await h.service.load(DRAFT);
       const restarted = harness({ redis: h.redis });
-      restarted.advance(GUARD_TEST_LEASE_IDLE_MS);
+      restarted.advance(IDLE_MS);
       restarted.service.onModuleInit();
       await vi.waitFor(() => expect(restarted.residency.unload).toHaveBeenCalledTimes(1));
       await restarted.service.onModuleDestroy();
@@ -177,14 +214,14 @@ describe('TASK-1161 test lease', () => {
 
     it('runs the unload as the admin who opened the lease, tenant-less, because residency gates every caller', async () => {
       await h.service.load(DRAFT);
-      h.advance(GUARD_TEST_LEASE_IDLE_MS);
+      h.advance(IDLE_MS);
       await h.service.sweep();
       expect(h.unloadedAs).toEqual([{ id: 'admin-1', roles: ['SUPER_ADMIN'] }]);
     });
 
     it('audits the expiry', async () => {
       await h.service.load(DRAFT);
-      h.advance(GUARD_TEST_LEASE_IDLE_MS);
+      h.advance(IDLE_MS);
       await h.service.sweep();
       expect(h.events.emit).toHaveBeenCalledWith(
         SysEventType.ResourceUpdated,
@@ -204,6 +241,44 @@ describe('TASK-1161 test lease', () => {
       expect(h.residency.unload).toHaveBeenCalledTimes(1);
     });
 
+    it('a real load refused at admission makes a test model yield', async () => {
+      await h.service.load(DRAFT);
+      await h.service.onResidencyEvent({ data: { action: 'model-residency.load.refused', service: 'nlp', modelRef: 'hub/real', code: 'OVER_BUDGET' } });
+      expect(h.residency.unload).toHaveBeenCalledWith({ service: 'nlp', modelRef: 'hub/draft' });
+      expect(h.redis.data.size).toBe(0);
+    });
+
+    it.each([
+      ['elected', { elected: [DRAFT.aiModelId] }],
+      ['pinned', { catalogue: [{ aiModelId: DRAFT.aiModelId, status: 'loaded', keepPolicy: { kind: 'on_demand' }, residency: { adminPinned: true } }] }],
+      ['kept always', { catalogue: [{ aiModelId: DRAFT.aiModelId, status: 'loaded', keepPolicy: { kind: 'always' }, residency: { adminPinned: false } }] }],
+    ])('AC-8: an admission refusal never unloads a %s model', async (_name, opts) => {
+      const held = harness(opts);
+      await held.service.load(DRAFT);
+      await held.service.onResidencyEvent({ data: { action: 'model-residency.load.refused', service: 'nlp', modelRef: 'hub/real', code: 'OVER_BUDGET' } });
+      expect(held.residency.unload).not.toHaveBeenCalled();
+    });
+
+    it('AC-8: an admission refusal never unloads a live-path model: residency`s own refusal stands', async () => {
+      await h.service.load(DRAFT);
+      h.residency.unload.mockRejectedValueOnce(new ConflictException({ code: 'LIVE_PATH_REASON_REQUIRED' }));
+      await h.service.onResidencyEvent({ data: { action: 'model-residency.load.refused', service: 'nlp', modelRef: 'hub/real', code: 'OVER_BUDGET' } });
+      expect(h.residency.unload).toHaveBeenCalledWith({ service: 'nlp', modelRef: 'hub/draft' });
+      expect(h.redis.data.size).toBe(0);
+    });
+
+    it('AC-8: with no lease there is nothing to yield: an already resident model is never touched', async () => {
+      await h.service.onResidencyEvent({ data: { action: 'model-residency.load.refused', service: 'nlp', modelRef: 'hub/real', code: 'OVER_BUDGET' } });
+      expect(h.residency.unload).not.toHaveBeenCalled();
+    });
+
+    it('a test load refused at admission is the test`s own: another test model stays', async () => {
+      await h.service.load(DRAFT);
+      await h.service.load(OTHER);
+      await h.service.onResidencyEvent({ data: { action: 'model-residency.load.refused', service: 'nlp', modelRef: OTHER.modelRef, code: 'OVER_BUDGET' } });
+      expect(h.residency.unload).not.toHaveBeenCalled();
+    });
+
     it('a load on another service, a test load, or an unrelated event changes nothing', async () => {
       await h.service.load(DRAFT);
       await h.service.load(OTHER);
@@ -219,7 +294,7 @@ describe('TASK-1161 test lease', () => {
     it('a model elected since the test keeps running: the lease is dropped, nothing is unloaded', async () => {
       h = harness({ elected: [DRAFT.aiModelId] });
       await h.service.load(DRAFT);
-      h.advance(GUARD_TEST_LEASE_IDLE_MS);
+      h.advance(IDLE_MS);
       await h.service.sweep();
       expect(h.residency.unload).not.toHaveBeenCalled();
       expect(h.redis.data.size).toBe(0);
@@ -231,7 +306,7 @@ describe('TASK-1161 test lease', () => {
     ])('a model %s is left loaded', async (_name, fields) => {
       h = harness({ catalogue: [{ aiModelId: DRAFT.aiModelId, status: 'loaded', ...fields }] });
       await h.service.load(DRAFT);
-      h.advance(GUARD_TEST_LEASE_IDLE_MS);
+      h.advance(IDLE_MS);
       await h.service.sweep();
       expect(h.residency.unload).not.toHaveBeenCalled();
       expect(h.redis.data.size).toBe(0);
@@ -240,7 +315,7 @@ describe('TASK-1161 test lease', () => {
     it('a model already gone needs no unload', async () => {
       h = harness({ catalogue: [{ aiModelId: DRAFT.aiModelId, status: 'not_loaded', keepPolicy: { kind: 'on_demand' }, residency: null }] });
       await h.service.load(DRAFT);
-      h.advance(GUARD_TEST_LEASE_IDLE_MS);
+      h.advance(IDLE_MS);
       await h.service.sweep();
       expect(h.residency.unload).not.toHaveBeenCalled();
       expect(h.redis.data.size).toBe(0);
@@ -248,7 +323,7 @@ describe('TASK-1161 test lease', () => {
 
     it('never gives residency a reason or force, so its live-path refusal stands, and that refusal ends the lease', async () => {
       await h.service.load(DRAFT);
-      h.advance(GUARD_TEST_LEASE_IDLE_MS);
+      h.advance(IDLE_MS);
       h.residency.unload.mockRejectedValueOnce(new ConflictException({ code: 'LIVE_PATH_REASON_REQUIRED', message: 'live' }));
       await h.service.sweep();
       expect(h.residency.unload).toHaveBeenCalledWith({ service: 'nlp', modelRef: 'hub/draft' });
@@ -257,7 +332,7 @@ describe('TASK-1161 test lease', () => {
 
     it('a model still serving a request keeps its lease and is retried on the next sweep', async () => {
       await h.service.load(DRAFT);
-      h.advance(GUARD_TEST_LEASE_IDLE_MS);
+      h.advance(IDLE_MS);
       h.residency.unload.mockRejectedValueOnce(new ConflictException({ code: 'IN_FLIGHT', message: 'busy' }));
       await h.service.sweep();
       expect(h.redis.data.size).toBe(1);
@@ -268,7 +343,7 @@ describe('TASK-1161 test lease', () => {
 
     it('an unreadable election keeps the lease rather than risk unloading a live model', async () => {
       await h.service.load(DRAFT);
-      h.advance(GUARD_TEST_LEASE_IDLE_MS);
+      h.advance(IDLE_MS);
       h.routing.resolveDefault.mockRejectedValueOnce(new Error('db down'));
       await h.service.sweep();
       expect(h.residency.unload).not.toHaveBeenCalled();

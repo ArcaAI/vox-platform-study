@@ -23,11 +23,18 @@ import { GuardrailModelSelectionService } from '../guardrail-model-selection.ser
 
 const CLASSIFIER_TAXONOMY = { threshold: 0.5, labels: ['person'], tasks: { jailbreak_detection: { labels: ['jailbreak'] }, prompt_safety: { labels: ['unsafe'] } } };
 
+/** The seeded gliner2 shape: `prompt_safety` ignores any threshold, `prompt_toxicity` runs at its own. */
+const GLINER2_TAXONOMY = {
+  threshold: 0.5,
+  tasks: { prompt_safety: { labels: ['safe', 'unsafe'], multi_label: false }, prompt_toxicity: { labels: ['a', 'b'], multi_label: true, cls_threshold: 0.4 } },
+};
+
 const nlp = (id: string, metaData: unknown = { labelTaxonomy: CLASSIFIER_TAXONOMY }, taskType = ModelTaskType.TEXT_CLASSIFICATION): any => ({
   id,
   slug: `slug-${id}`,
   tenantId: SYSTEM_TENANT_ID,
   taskType,
+  libraryName: 'transformers',
   servedBy: 'nlp',
   sourceUri: `hub/${id}`,
   memorySizeMb: 100,
@@ -345,12 +352,73 @@ describe('TASK-1161 guard model selection', () => {
       await run();
       const calls = h.client.dryRun.mock.calls.map(([call]) => call);
       expect(calls.find((call: any) => call.modelSlug === 'slug-draft')).toMatchObject({ taskKey: 'guardrail.injection', threshold: 0.0133 });
-      expect(calls.find((call: any) => call.modelSlug === 'slug-safety')).toMatchObject({ threshold: 0.5 });
+      // At its own row, the current model's wire is the live one: nothing is flattened over its per-task values.
+      expect(calls.find((call: any) => call.modelSlug === 'slug-safety')).not.toHaveProperty('threshold');
     });
 
     it('AC-16: with no threshold given, the draft runs at the one on its row', async () => {
       await run({ selections: [{ taskKey: 'guardrail.injection', modelId: 'draft' }] });
-      expect(h.client.dryRun.mock.calls.find(([call]: any) => call.modelSlug === 'slug-draft')?.[0]).toMatchObject({ threshold: 0.3 });
+      expect(h.client.dryRun.mock.calls.find(([call]: any) => call.modelSlug === 'slug-draft')?.[0]).not.toHaveProperty('threshold');
+    });
+
+    it('AC-16: a row`s differing per-task values are not flattened into one test threshold', async () => {
+      const gliner = nlp('gliner', { labelTaxonomy: GLINER2_TAXONOMY });
+      gliner.libraryName = 'gliner2';
+      CATALOGUE.push(gliner);
+      try {
+        h.resident.add('gliner');
+        await run({ selections: [{ taskKey: 'guardrail.safety', modelId: 'gliner' }] });
+        expect(h.client.dryRun.mock.calls.find(([call]: any) => call.modelSlug === 'slug-gliner')?.[0]).not.toHaveProperty('threshold');
+      } finally {
+        CATALOGUE.pop();
+      }
+    });
+
+    describe('a threshold the model cannot honour (AC-16)', () => {
+      const withGliner = async (work: () => Promise<void>, taxonomy: unknown = GLINER2_TAXONOMY) => {
+        const gliner = nlp('gliner', { labelTaxonomy: taxonomy });
+        gliner.libraryName = 'gliner2';
+        CATALOGUE.push(gliner);
+        try {
+          h.resident.add('gliner');
+          await work();
+        } finally {
+          CATALOGUE.pop();
+        }
+      };
+      const refused = {
+        status: 400,
+        response: { code: 'GUARD_SELECTION_THRESHOLD_NOT_HONOURED', taskKey: 'guardrail.safety', modelSlug: 'slug-gliner', threshold: 0.2 },
+      };
+
+      it('is refused by name before a test runs', () =>
+        withGliner(async () => {
+          await expect(run({ selections: [{ taskKey: 'guardrail.safety', modelId: 'gliner', threshold: 0.2 }] })).rejects.toMatchObject(refused);
+          expect(h.client.dryRun).not.toHaveBeenCalled();
+        }));
+
+      it('is refused by name before anything is applied', () =>
+        withGliner(async () => {
+          await expect(h.service.apply({ selections: [{ taskKey: 'guardrail.safety', modelId: 'gliner', threshold: 0.2 }], reason: 'r', confirmUntested: true })).rejects.toMatchObject(refused);
+          expect(h.policy.writeModelThreshold).not.toHaveBeenCalled();
+          expect(h.policy.electTaskModel).not.toHaveBeenCalled();
+        }));
+
+      it('the model may still be selected at the value it states', () =>
+        withGliner(async () => {
+          await h.service.apply({ selections: [{ taskKey: 'guardrail.safety', modelId: 'gliner', threshold: 0.5 }], reason: 'r', confirmUntested: true });
+          expect(h.policy.electTaskModel).toHaveBeenCalledTimes(1);
+          expect(h.policy.writeModelThreshold).not.toHaveBeenCalled();
+        }));
+
+      it('a model that takes no threshold is not asked for one it would then refuse', () =>
+        withGliner(
+          async () => {
+            await h.service.apply({ selections: [{ taskKey: 'guardrail.safety', modelId: 'gliner' }], reason: 'r', confirmUntested: true });
+            expect(h.policy.electTaskModel).toHaveBeenCalledTimes(1);
+          },
+          { tasks: { prompt_safety: { labels: ['safe', 'unsafe'], multi_label: false } } },
+        ));
     });
 
     it('AC-16: a classifier with no threshold anywhere is refused rather than run at a default', async () => {

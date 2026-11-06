@@ -51,12 +51,16 @@ export const GUARDRAIL_EVALUATION_RECONCILE_LOOKBACK_HOURS_KEY = 'guardrail.eval
 /** TASK-1050 — the admin "Test my rules" screen call (`POST admin/guardrail/screen`). */
 export const GUARDRAIL_PLAYGROUND_SCREEN_TIMEOUT_MS_KEY = 'guardrail.playground.screenTimeoutMs';
 
+/** TASK-1161 OD-4 — how long a model a guard test loaded stays with no test activity before it is unloaded. */
+export const GUARDRAIL_MODEL_TEST_IDLE_SECONDS_KEY = 'guardrail.modelTest.idleSeconds';
+
 export const GUARDRAIL_JUDGE_DEFAULTS = {
   [GUARDRAIL_JUDGE_TIMEOUT_KEY]: 90, // TASK-1059 OD-6 (was 60): the text judge lane now queues up to 30 s
   [GUARDRAIL_HOLD_TIMEOUT_SECONDS_KEY]: 86_400,
   [GUARDRAIL_EVALUATION_RECONCILE_GRACE_MINUTES_KEY]: 10,
   [GUARDRAIL_EVALUATION_RECONCILE_LOOKBACK_HOURS_KEY]: 24,
   [GUARDRAIL_PLAYGROUND_SCREEN_TIMEOUT_MS_KEY]: 60_000,
+  [GUARDRAIL_MODEL_TEST_IDLE_SECONDS_KEY]: 60,
 } as const;
 
 function wholeNumberBetween(min: number, max: number): (value: unknown) => string | undefined {
@@ -144,5 +148,15 @@ export const GUARDRAIL_JUDGE_SETTINGS: SettingDescriptor[] = [
       'answering 503. A playground knob only: production screening timeouts live in `apps/text`. 5–120 s.',
     default: GUARDRAIL_JUDGE_DEFAULTS[GUARDRAIL_PLAYGROUND_SCREEN_TIMEOUT_MS_KEY],
     validate: wholeNumberBetween(5_000, 120_000),
+  },
+  {
+    ...GATEWAY_GUARDRAIL_KNOB,
+    key: GUARDRAIL_MODEL_TEST_IDLE_SECONDS_KEY,
+    label: 'Guard model test idle time (s)',
+    description:
+      'How long a model loaded for a guard model test stays on the shared GPU with no test activity before it is unloaded. ' +
+      'A running lease keeps the expiry it was given until the next test activity. 10 s to 1 hour.',
+    default: GUARDRAIL_JUDGE_DEFAULTS[GUARDRAIL_MODEL_TEST_IDLE_SECONDS_KEY],
+    validate: wholeNumberBetween(10, 3_600),
   },
 ];

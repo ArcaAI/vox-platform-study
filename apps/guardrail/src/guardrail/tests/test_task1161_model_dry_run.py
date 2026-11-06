@@ -7,6 +7,7 @@ and AC-16.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any
 
@@ -15,6 +16,7 @@ import httpx
 import pytest
 
 from guardrail.core.config import Settings
+from guardrail.core.dependencies import _resolve_injection_route
 from guardrail.core.tenant_config import GuardrailTenantConfig, TenantConfigResolver
 
 SYSTEM = "00000000-0000-0000-0000-000000000000"
@@ -31,6 +33,24 @@ SEQ_CLS = GuardrailTenantConfig(
     model="meta/prompt-guard",
     library_name="transformers",
     label_taxonomy=INJECTION_TAXONOMY,
+)
+#: The seeded `llama-prompt-guard-2-86m` row: the task spec carries its own `cls_threshold`.
+SEEDED_PROMPT_GUARD = GuardrailTenantConfig(
+    provider="hf",
+    model="meta-llama/Llama-Prompt-Guard-2-86M",
+    library_name="transformers",
+    label_taxonomy={
+        "threshold": 0.5,
+        "benignLabels": ["BENIGN"],
+        "tasks": {
+            "jailbreak_detection": {
+                "labels": ["BENIGN", "MALICIOUS"],
+                "multi_label": False,
+                "cls_threshold": 0.5,
+                "benign_labels": ["BENIGN"],
+            },
+        },
+    },
 )
 GLINER = GuardrailTenantConfig(
     provider="hf",
@@ -78,6 +98,7 @@ ELECTED_JUDGE = GuardrailTenantConfig(
 )
 ROWS = {
     "prompt-guard": SEQ_CLS,
+    "llama-prompt-guard-2-86m": SEEDED_PROMPT_GUARD,
     "gliner2": GLINER,
     "floored": FLOORED,
     "pii": PII,
@@ -422,6 +443,63 @@ async def test_a_sequence_classifier_is_sent_the_drafts_threshold() -> None:
         _app(peers), _body("guardrail.injection", "prompt-guard", "text", threshold=0.0133)
     )
     assert peers.calls[0][1]["threshold"] == 0.0133
+
+
+async def test_a_draft_threshold_overrides_the_cls_threshold_read_first() -> None:
+    """`seq_cls_guard` reads a task's `cls_threshold` before the request `threshold`, so a draft
+    sent only as `threshold` would run at the row's 0.5 while reading as 0.0133."""
+    peers = _Peers()
+    await _dry_run(
+        _app(peers),
+        _body("guardrail.injection", "llama-prompt-guard-2-86m", "text", threshold=0.0133),
+    )
+    sent = peers.calls[0][1]
+    assert sent["tasks"]["jailbreak_detection"]["cls_threshold"] == 0.0133
+    assert sent["threshold"] == 0.0133
+    row = SEEDED_PROMPT_GUARD.label_taxonomy["tasks"]["jailbreak_detection"]
+    assert row["cls_threshold"] == 0.5
+
+
+async def test_with_no_draft_a_sequence_classifier_runs_at_its_rows_cls_threshold() -> None:
+    peers = _Peers()
+    await _dry_run(_app(peers), _body("guardrail.injection", "llama-prompt-guard-2-86m", "text"))
+    assert peers.calls[0][1]["tasks"]["jailbreak_detection"]["cls_threshold"] == 0.5
+
+
+async def test_the_key_apply_writes_is_the_one_live_screening_sends() -> None:
+    """Apply writes `labelTaxonomy.tasks.jailbreak_detection.cls_threshold`; live must send it, and
+    the tested wire and the live wire must agree on it."""
+    tasks = SEEDED_PROMPT_GUARD.label_taxonomy["tasks"]
+    applied = replace(
+        SEEDED_PROMPT_GUARD,
+        label_taxonomy={
+            **SEEDED_PROMPT_GUARD.label_taxonomy,
+            "tasks": {
+                "jailbreak_detection": {**tasks["jailbreak_detection"], "cls_threshold": 0.0133}
+            },
+        },
+    )
+
+    class _Elected:
+        async def resolve(self, tenant_id: str, task_key: str) -> Any:
+            return applied
+
+    peers = _Peers()
+    app = _app(peers)
+    app.state.tenant_config_resolver = _Elected()
+    route = await _resolve_injection_route(app.state, SYSTEM)
+    await route.client.classify_scored(route.tasks, "text")
+    live = peers.calls[0][1]
+
+    tested_peers = _Peers()
+    await _dry_run(
+        _app(tested_peers),
+        _body("guardrail.injection", "llama-prompt-guard-2-86m", "text", threshold=0.0133),
+    )
+    tested = tested_peers.calls[0][1]
+
+    assert live["tasks"]["jailbreak_detection"]["cls_threshold"] == 0.0133
+    assert live["tasks"] == tested["tasks"]
 
 
 async def test_with_no_draft_threshold_the_rows_own_threshold_is_used() -> None:

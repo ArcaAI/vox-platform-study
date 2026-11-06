@@ -239,6 +239,8 @@ export const RESIDENCY_AUDIT_ACTIONS = [
   'model-residency.replace',
   'model-residency.load.succeeded',
   'model-residency.load.failed',
+  // TASK-1161 — admission refused it for room, so nothing started. A guard test's loaded model yields on this.
+  'model-residency.load.refused',
   'model-residency.replace.succeeded',
   'model-residency.replace.failed',
   'model-residency.unload',
@@ -1011,6 +1013,7 @@ export class ModelResidencyService extends BaseService implements IModelResidenc
     if (admission.refusal === 'EXCEEDS_DEVICE') {
       // OD-5 — not even a forced load: the need is larger than the card's free memory outright.
       residencyAdmissionRejectionsTotal.inc({ reason: 'exceeds_device' });
+      this.audit('model-residency.load.refused', { service, modelRef, code: 'EXCEEDS_DEVICE' });
       throw new ConflictException({
         code: 'EXCEEDS_DEVICE',
         message:
@@ -1023,6 +1026,7 @@ export class ModelResidencyService extends BaseService implements IModelResidenc
     }
     if (overBudget && !(force && !reasonMissing)) {
       residencyAdmissionRejectionsTotal.inc({ reason: 'over_budget' });
+      this.audit('model-residency.load.refused', { service, modelRef, code: 'OVER_BUDGET' });
       throw new ConflictException({
         code: 'OVER_BUDGET',
         message:
