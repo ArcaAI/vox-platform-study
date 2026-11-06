@@ -178,6 +178,54 @@ export class GuardrailHealthResponse {
   @ApiProperty({ nullable: true, type: Number }) secondsSinceLastEvaluation!: number | null;
 }
 
+export class GuardrailPostureQuery {
+  @ApiPropertyOptional({ description: 'The tenant whose checks to answer. Absent = the platform default (SYSTEM).' })
+  @IsOptional()
+  @IsUUID()
+  tenantId?: string;
+}
+
+/** Which tier stated a check: the viewed tier itself, the tier it follows, or none (the catalogue default). */
+export const GUARDRAIL_POSTURE_SOURCES = ['inherited', 'override', 'catalogue'] as const;
+export type GuardrailPostureSource = (typeof GUARDRAIL_POSTURE_SOURCES)[number];
+
+export class GuardrailPostureCheckOff {
+  @ApiProperty() checkId!: string;
+  @ApiProperty() label!: string;
+  @ApiProperty({ description: 'Customer tenants this check is off for, tenants inheriting it included.' }) tenantsOff!: number;
+}
+
+export class GuardrailPostureSummary {
+  @ApiProperty({ description: 'Customer tenants that are not deleted. SYSTEM is a tier and does not count.' }) tenants!: number;
+  @ApiProperty({ description: 'Customer tenants whose policy row states at least one check or direction.' }) tenantsWithOverrides!: number;
+  @ApiProperty({ type: [GuardrailPostureCheckOff], description: 'Checks off for at least one tenant, in catalogue order.' })
+  checksOff!: GuardrailPostureCheckOff[];
+}
+
+export class GuardrailPostureCheck {
+  @ApiProperty() checkId!: string;
+  @ApiProperty() label!: string;
+  @ApiProperty({ enum: GUARDRAIL_DIRECTIONS, isArray: true }) directions!: string[];
+  @ApiProperty() enabled!: boolean;
+  @ApiProperty({ description: '`ignore` | `warn` | `block`.' }) action!: string;
+  @ApiProperty({ nullable: true, type: String, description: 'What a flag on an inbound data region does; `null` where the check screens none.' })
+  dataRegionAction!: string | null;
+  @ApiProperty() locked!: boolean;
+  @ApiProperty({
+    enum: GUARDRAIL_POSTURE_SOURCES,
+    description: '`override`: the viewed tier states it (on the platform default, SYSTEM over the catalogue). `inherited`: it follows SYSTEM. `catalogue`: no tier states it.',
+  })
+  source!: GuardrailPostureSource;
+}
+
+export class GuardrailPostureResponse {
+  @ApiProperty() at!: string;
+  @ApiProperty({ nullable: true, type: String }) tenantId!: string | null;
+  @ApiProperty({ type: GuardrailPostureSummary, description: 'Platform-wide, whichever tenant is chosen.' }) summary!: GuardrailPostureSummary;
+  @ApiProperty({ type: [GuardrailPostureCheck], description: "The chosen tenant's checks in force, or the platform default." })
+  checks!: GuardrailPostureCheck[];
+}
+
 /** One evaluation row for the drill-down. No content: the `checks` array carries none by contract. */
 export class GuardrailEvaluationListItem {
   @ApiProperty() id!: string;

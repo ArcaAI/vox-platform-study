@@ -1,7 +1,14 @@
 import { BadRequestException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
-import { GuardrailEvaluationRepository, ResourceType, SYSTEM_TENANT_ID } from '@arcaai/domains';
+import {
+  GuardrailEvaluationRepository,
+  ResourceStatusType,
+  ResourceType,
+  SYSTEM_TENANT_ID,
+  TenantGuardrailPolicyRepository,
+  TenantRepository,
+} from '@arcaai/domains';
 import { GUARDRAIL_JUDGE_TASK_KEYS, GUARDRAIL_MEDICAL_JUDGE_TASK_KEY } from '@arcaai/types';
 import { BaseService } from '../../common/base.service';
 import type { IActiveUserContext } from '../../interfaces';
@@ -20,9 +27,12 @@ import {
   GuardrailMetricSample,
   GuardrailMetricsWindowQuery,
   GuardrailPerformanceResponse,
+  GuardrailPostureQuery,
+  GuardrailPostureResponse,
   type GuardrailMetricsBucket,
 } from './dto';
 import { assertGuardrailPlatformAdmin } from './guardrail-platform-gate';
+import { guardrailPostureChecks, guardrailPostureSummary, type GuardrailPolicyBlobs } from './guardrail-posture';
 
 export const IGuardrailMonitoringService = Symbol('IGuardrailMonitoringService');
 
@@ -31,6 +41,7 @@ export interface IGuardrailMonitoringService {
   performance(): Promise<GuardrailPerformanceResponse>;
   health(): Promise<GuardrailHealthResponse>;
   evaluations(query: GuardrailMetricsEvaluationListQuery): Promise<GuardrailEvaluationListResponse>;
+  posture(query: GuardrailPostureQuery): Promise<GuardrailPostureResponse>;
 }
 
 const BUCKET_SECONDS: Readonly<Record<GuardrailMetricsBucket, number>> = Object.freeze({ '5m': 300, '1h': 3600, '1d': 86_400 });
@@ -80,6 +91,8 @@ export class GuardrailMonitoringService extends BaseService implements IGuardrai
 
   constructor(
     private readonly evaluationRows: GuardrailEvaluationRepository,
+    private readonly policyRows: TenantGuardrailPolicyRepository,
+    private readonly tenantRows: TenantRepository,
     @Inject(IAiRoutingPolicyService) private readonly routing: IAiRoutingPolicyService,
     @Inject(IPrometheusQueryService) private readonly prometheus: IPrometheusQueryService,
     protected override readonly eventEmitter: EventEmitter2,
@@ -210,6 +223,39 @@ export class GuardrailMonitoringService extends BaseService implements IGuardrai
       hasMore: page.hasMore,
       nextCursor: page.hasMore && page.last ? encodeCursor(page.last) : null,
     };
+  }
+
+  async posture(query: GuardrailPostureQuery): Promise<GuardrailPostureResponse> {
+    assertGuardrailPlatformAdmin(this.requestUser, this.tenantId, 'read guardrail posture');
+    const { tenantIds, blobs } = await this.readPolicies();
+    const chosen = query.tenantId && query.tenantId !== SYSTEM_TENANT_ID ? query.tenantId : null;
+    return {
+      at: this.now().toISOString(),
+      tenantId: query.tenantId ?? null,
+      summary: guardrailPostureSummary(blobs, tenantIds),
+      checks: guardrailPostureChecks(blobs, chosen),
+    };
+  }
+
+  /**
+   * Customer tenants and every policy row, one query each. The tenant-scope extension pins `TenantGuardrailPolicy`
+   * to the CLS tenant and the gate admits the SYSTEM context, so the read runs with the same user and no tenant:
+   * the extension's own super-admin pass-through, as `FeatureAvailabilityService` reads its matrix.
+   */
+  private readPolicies(): Promise<{ tenantIds: string[]; blobs: GuardrailPolicyBlobs }> {
+    const user = this.clsService.get('user');
+    return this.clsService.run(async () => {
+      if (user) this.clsService.set('user', user);
+      this.clsService.set('tenantId', undefined as never);
+      const [tenants, rows] = await Promise.all([
+        this.tenantRows.findActiveTenants(),
+        this.policyRows.findAll({ filters: { resourceStatus: ResourceStatusType.ENABLED } }),
+      ]);
+      return {
+        tenantIds: tenants.map((tenant) => tenant.id).filter((id) => id !== SYSTEM_TENANT_ID),
+        blobs: new Map(rows.map((row) => [row.tenantId, row.policies])),
+      };
+    });
   }
 
   private window(query: GuardrailMetricsWindowQuery): { from: Date; to: Date; tenantId?: string } {
