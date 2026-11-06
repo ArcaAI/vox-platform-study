@@ -32,7 +32,7 @@ import {
   type GuardrailMetricsBucket,
 } from './dto';
 import { assertGuardrailPlatformAdmin } from './guardrail-platform-gate';
-import { guardrailPostureChecks, guardrailPostureSummary, type GuardrailPolicyBlobs } from './guardrail-posture';
+import { guardrailPostureSummary, guardrailPostureView, type GuardrailPolicyBlobs } from './guardrail-posture';
 
 export const IGuardrailMonitoringService = Symbol('IGuardrailMonitoringService');
 
@@ -233,7 +233,7 @@ export class GuardrailMonitoringService extends BaseService implements IGuardrai
       at: this.now().toISOString(),
       tenantId: query.tenantId ?? null,
       summary: guardrailPostureSummary(blobs, tenantIds),
-      checks: guardrailPostureChecks(blobs, chosen),
+      ...guardrailPostureView(blobs, chosen),
     };
   }
 

@@ -110,7 +110,6 @@ Missing: the platform plane records no changed-check list, and that is the plane
 
 **Known limits.**
 
-- The contract carries no direction state, so a direction set to monitor only does not show in the posture panel.
 - The picker and names cover the first 200 tenants of `GET admin/tenants`; later ones show a short id.
 - `activity.perTenant` is capped at 50 by evaluations, so past 50 tenants the block sort sees only those.
 - The `skipped` verdict in Per-check results stays raw, because it has reasons other than a check being off.
@@ -151,3 +150,4 @@ lint: applications 0 errors, api 0 errors, admin-console clean at --max-warnings
 - 2026-11-06: Aligned with TASK-1161 after peer review.
 - 2026-11-06: Plan approved by the owner. Build started in a worktree.
 - 2026-11-06: Built AC-1 to AC-6 and AC-8 to AC-10 test-first. AC-7 left unbuilt, finding recorded above. Generated artifacts, e2e and stage 3 remain.
+- 2026-11-06: Review fix. `GuardrailPostureResponse` gained `directions`. A switched-on check whose every direction is off now reads "Monitor only: recorded, not acted on" (`GUARDRAIL_CHECK_MONITOR_ONLY_LABEL`), with a notice naming the direction. "Off, not protecting" still wins for a disabled check.

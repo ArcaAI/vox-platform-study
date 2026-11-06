@@ -219,10 +219,21 @@ export class GuardrailPostureCheck {
   source!: GuardrailPostureSource;
 }
 
+export class GuardrailPostureDirectionState {
+  @ApiProperty({ description: 'False: monitor only, so this direction is screened and recorded but not acted on.' }) enabled!: boolean;
+}
+
+export class GuardrailPostureDirections {
+  @ApiProperty({ type: GuardrailPostureDirectionState }) inbound!: GuardrailPostureDirectionState;
+  @ApiProperty({ type: GuardrailPostureDirectionState }) outbound!: GuardrailPostureDirectionState;
+}
+
 export class GuardrailPostureResponse {
   @ApiProperty() at!: string;
   @ApiProperty({ nullable: true, type: String }) tenantId!: string | null;
   @ApiProperty({ type: GuardrailPostureSummary, description: 'Platform-wide, whichever tenant is chosen.' }) summary!: GuardrailPostureSummary;
+  @ApiProperty({ type: GuardrailPostureDirections, description: "The chosen tenant's directions in force, or the platform default." })
+  directions!: GuardrailPostureDirections;
   @ApiProperty({ type: [GuardrailPostureCheck], description: "The chosen tenant's checks in force, or the platform default." })
   checks!: GuardrailPostureCheck[];
 }

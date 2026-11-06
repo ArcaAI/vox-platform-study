@@ -3,10 +3,13 @@
 import { describe, expect, it } from 'vitest';
 import type { GuardrailActivity } from '../../api/types';
 import {
+  GUARDRAIL_CHECK_MONITOR_ONLY_LABEL,
   GUARDRAIL_CHECK_OFF_LABEL,
   checkActivityRows,
   formatChange,
   formatRateChange,
+  monitorOnlyDirections,
+  postureCheckState,
   previousWindow,
   rateChange,
   tenantActivityRows,
@@ -25,6 +28,36 @@ const check = (checkId: string, count: number, verdict = 'flag'): GuardrailActiv
 describe('GUARDRAIL_CHECK_OFF_LABEL', () => {
   it('is the exact wording TASK-1161 reuses', () => {
     expect(GUARDRAIL_CHECK_OFF_LABEL).toBe('Off, not protecting');
+  });
+});
+
+describe('postureCheckState', () => {
+  const on = { enabled: true };
+  const off = { enabled: false };
+
+  it('has the exact monitor-only wording', () => {
+    expect(GUARDRAIL_CHECK_MONITOR_ONLY_LABEL).toBe('Monitor only: recorded, not acted on');
+  });
+
+  it('is monitor only when every direction of the check is off', () => {
+    expect(postureCheckState({ enabled: true, directions: ['inbound'] }, { inbound: off, outbound: on })).toBe('monitor');
+    expect(postureCheckState({ enabled: true, directions: ['inbound', 'outbound'] }, { inbound: off, outbound: off })).toBe('monitor');
+  });
+
+  it('stays on while any direction of the check still acts', () => {
+    expect(postureCheckState({ enabled: true, directions: ['inbound', 'outbound'] }, { inbound: off, outbound: on })).toBe('on');
+    expect(postureCheckState({ enabled: true, directions: ['outbound'] }, { inbound: off, outbound: on })).toBe('on');
+  });
+
+  it('a disabled check is off, even in a monitor-only direction', () => {
+    expect(postureCheckState({ enabled: false, directions: ['inbound'] }, { inbound: off, outbound: on })).toBe('off');
+  });
+});
+
+describe('monitorOnlyDirections', () => {
+  it('lists the directions that are off', () => {
+    expect(monitorOnlyDirections({ inbound: { enabled: false }, outbound: { enabled: true } })).toEqual(['inbound']);
+    expect(monitorOnlyDirections({ inbound: { enabled: true }, outbound: { enabled: true } })).toEqual([]);
   });
 });
 

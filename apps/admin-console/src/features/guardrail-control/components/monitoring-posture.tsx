@@ -1,6 +1,7 @@
 'use client';
 
 import { StatCard } from '@arcaai/ui/components/metrics/stat-card';
+import { Alert, AlertDescription } from '@arcaai/ui/components/shadcn/alert';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@arcaai/ui/components/shadcn/table';
@@ -8,12 +9,32 @@ import { formatNumber } from '@/shared/format';
 import { useGuardrailPosture } from '../api/hooks';
 import type { GuardrailPosture, GuardrailPostureSource } from '../api/types';
 import { ControlErrorState } from './control-states';
-import { GUARDRAIL_CHECK_OFF_LABEL, tenantLabel } from './guardrail-control-logic';
+import {
+  GUARDRAIL_CHECK_MONITOR_ONLY_LABEL,
+  GUARDRAIL_CHECK_OFF_LABEL,
+  monitorOnlyDirections,
+  postureCheckState,
+  tenantLabel,
+  type GuardrailPostureCheckState,
+} from './guardrail-control-logic';
 
 const SOURCE_LABEL: Record<GuardrailPostureSource, string> = { inherited: 'Inherited', override: 'Overridden', catalogue: 'Catalogue default' };
 
 function OffBadge() {
   return <Badge variant="destructive">{GUARDRAIL_CHECK_OFF_LABEL}</Badge>;
+}
+
+function CheckStateBadge({ state }: { state: GuardrailPostureCheckState }) {
+  if (state === 'off') return <OffBadge />;
+  if (state === 'monitor') return <Badge variant="outline">{GUARDRAIL_CHECK_MONITOR_ONLY_LABEL}</Badge>;
+  return <Badge variant="secondary">On</Badge>;
+}
+
+/** Says which direction is monitor only, in a sentence: `Inbound is…`, `Inbound and outbound are…`. */
+function monitorOnlyNotice(directions: readonly string[]): string {
+  const [first = '', ...rest] = directions;
+  const subject = [first.charAt(0).toUpperCase() + first.slice(1), ...rest].join(' and ');
+  return `${subject} ${rest.length > 0 ? 'are monitor only: their' : 'is monitor only: its'} checks are recorded, not acted on.`;
 }
 
 function PlatformSummary({ summary }: { summary: GuardrailPosture['summary'] }) {
@@ -71,9 +92,15 @@ export function PostureSection({ tenantId, tenantNames, asOf }: { tenantId: stri
       </div>
     );
   }
+  const monitorOnly = monitorOnlyDirections(posture.directions);
   return (
     <div className="flex flex-col gap-3">
       {tenantId ? null : <PlatformSummary summary={posture.summary} />}
+      {monitorOnly.length > 0 ? (
+        <Alert>
+          <AlertDescription>{monitorOnlyNotice(monitorOnly)}</AlertDescription>
+        </Alert>
+      ) : null}
       <Table aria-label={tenantId ? `Checks in force for ${tenantLabel(tenantId, tenantNames)}` : 'Platform default checks'}>
         <TableHeader>
           <TableRow>
@@ -91,7 +118,7 @@ export function PostureSection({ tenantId, tenantNames, asOf }: { tenantId: stri
               <TableCell>{check.label}</TableCell>
               <TableCell>{check.directions.join(', ')}</TableCell>
               <TableCell>
-                {check.enabled ? <Badge variant="secondary">On</Badge> : <OffBadge />}
+                <CheckStateBadge state={postureCheckState(check, posture.directions)} />
                 {check.locked ? (
                   <Badge variant="outline" className="ml-1">
                     Locked

@@ -302,10 +302,12 @@ export interface GuardrailHealth {
 
 export type GuardrailPostureSource = 'inherited' | 'override' | 'catalogue';
 
+export type GuardrailPostureDirections = Record<GuardrailDirection, { enabled: boolean }>;
+
 export interface GuardrailPostureCheck {
   checkId: string;
   label: string;
-  directions: string[];
+  directions: GuardrailDirection[];
   enabled: boolean;
   action: string;
   dataRegionAction: string | null;
@@ -318,6 +320,8 @@ export interface GuardrailPosture {
   tenantId: string | null;
   /** Platform-wide, whichever tenant is chosen. */
   summary: { tenants: number; tenantsWithOverrides: number; checksOff: { checkId: string; label: string; tenantsOff: number }[] };
+  /** A direction off is monitor only: screened and recorded, not acted on. */
+  directions: GuardrailPostureDirections;
   checks: GuardrailPostureCheck[];
 }
 

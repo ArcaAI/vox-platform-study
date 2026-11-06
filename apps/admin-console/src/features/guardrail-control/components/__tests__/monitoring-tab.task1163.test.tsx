@@ -12,7 +12,7 @@ import * as React from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { renderWithProviders } from '@/test/render';
-import { GUARDRAIL_CHECK_OFF_LABEL } from '../guardrail-control-logic';
+import { GUARDRAIL_CHECK_MONITOR_ONLY_LABEL, GUARDRAIL_CHECK_OFF_LABEL } from '../guardrail-control-logic';
 import { MonitoringTab } from '../monitoring-tab';
 
 vi.mock('recharts', async (importOriginal) => {
@@ -130,6 +130,8 @@ const CHECKS = [
   },
 ];
 
+const ALL_ON = { inbound: { enabled: true }, outbound: { enabled: true } };
+
 const SUMMARY = { tenants: 5, tenantsWithOverrides: 2, checksOff: [{ checkId: 'pii_leak', label: 'PII leak', tenantsOff: 3 }] };
 
 const EVALUATION = {
@@ -155,6 +157,7 @@ interface Stub {
   tenantsStatus?: number;
   items?: unknown[];
   hasMore?: boolean;
+  directions?: typeof ALL_ON;
 }
 
 function stubFetch({
@@ -162,6 +165,7 @@ function stubFetch({
   tenantsStatus = 200,
   items = [EVALUATION, { ...EVALUATION, id: 'ev-2', tenantId: STRANGER, caller: 'text.generate' }],
   hasMore = false,
+  directions = ALL_ON,
 }: Stub = {}) {
   const urls: URL[] = [];
   vi.stubGlobal(
@@ -180,7 +184,7 @@ function stubFetch({
         return previousStatus === 200 ? Response.json(PREVIOUS) : Response.json({ message: 'nope' }, { status: previousStatus });
       }
       if (path === 'admin/guardrail/metrics/posture') {
-        return Response.json({ at: PERFORMANCE.at, tenantId: url.searchParams.get('tenantId'), summary: SUMMARY, checks: CHECKS });
+        return Response.json({ at: PERFORMANCE.at, tenantId: url.searchParams.get('tenantId'), directions, summary: SUMMARY, checks: CHECKS });
       }
       if (path === 'admin/guardrail/metrics/performance') return Response.json(PERFORMANCE);
       if (path === 'admin/guardrail/metrics/health') return Response.json(HEALTH);
@@ -306,7 +310,7 @@ describe('posture (AC-3, AC-4, AC-5)', () => {
       vi.fn(async (input: string | URL | Request) => {
         const url = new URL(String(input), 'http://test.local');
         if (url.pathname.endsWith('/metrics/posture')) {
-          return Response.json({ at: PERFORMANCE.at, tenantId: null, summary: { ...SUMMARY, checksOff: [] }, checks: CHECKS });
+          return Response.json({ at: PERFORMANCE.at, tenantId: null, directions: ALL_ON, summary: { ...SUMMARY, checksOff: [] }, checks: CHECKS });
         }
         return Response.json({ message: 'nope' }, { status: 500 });
       }),
@@ -325,6 +329,36 @@ describe('posture (AC-3, AC-4, AC-5)', () => {
     expect(cells(overridden!)).toEqual(['PII leak', 'outbound', GUARDRAIL_CHECK_OFF_LABEL, 'block', '—', 'Overridden']);
     expect(cells(locked!)).toEqual(['Medical-domain validation', 'inbound, outbound', 'OnLocked', 'block', '—', 'Catalogue default']);
     expect(screen.queryByText('Tenants with overrides')).toBeNull();
+  });
+
+  it('shows no monitor-only notice while both directions act', async () => {
+    stubFetch();
+    renderWithProviders(<MonitoringTab />);
+    await screen.findByRole('table', { name: 'Platform default checks' });
+    expect(screen.queryByText(/monitor only/i)).toBeNull();
+  });
+
+  it('a monitor-only direction: its checks say so, a check with another direction stays on, a disabled one stays off', async () => {
+    stubFetch({ directions: { inbound: { enabled: false }, outbound: { enabled: true } } });
+    renderWithProviders(<MonitoringTab />);
+    const table = await screen.findByRole('table', { name: 'Platform default checks' });
+    const [jailbreak, pii, medical] = within(table).getAllByRole('row').slice(1);
+    expect(cells(jailbreak!)[2]).toBe(GUARDRAIL_CHECK_MONITOR_ONLY_LABEL);
+    expect(cells(pii!)[2]).toBe(GUARDRAIL_CHECK_OFF_LABEL);
+    expect(cells(medical!)[2]).toBe('OnLocked');
+    expect(within(screen.getByRole('region', { name: 'Posture' })).getByRole('alert').textContent).toContain('Inbound is monitor only: its checks');
+  });
+
+  it('both directions monitor only: "Off, not protecting" still wins for a disabled check', async () => {
+    stubFetch({ directions: { inbound: { enabled: false }, outbound: { enabled: false } } });
+    renderWithProviders(<MonitoringTab />);
+    await chooseTenant('Acme Hospital');
+    const table = await screen.findByRole('table', { name: 'Checks in force for Acme Hospital' });
+    const [jailbreak, pii, medical] = within(table).getAllByRole('row').slice(1);
+    expect(cells(jailbreak!)[2]).toBe(GUARDRAIL_CHECK_MONITOR_ONLY_LABEL);
+    expect(cells(pii!)[2]).toBe(GUARDRAIL_CHECK_OFF_LABEL);
+    expect(cells(medical!)[2]).toBe(`${GUARDRAIL_CHECK_MONITOR_ONLY_LABEL}Locked`);
+    expect(within(screen.getByRole('region', { name: 'Posture' })).getByRole('alert').textContent).toContain('Inbound and outbound are monitor only: their checks');
   });
 
   it('a failed posture read offers a retry and leaves the activity standing', async () => {

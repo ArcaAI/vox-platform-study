@@ -12,6 +12,8 @@ import type {
   GuardrailDirection,
   GuardrailEffectivePolicy,
   GuardrailMetricsBoundedWindow,
+  GuardrailPostureCheck,
+  GuardrailPostureDirections,
   GuardrailStatedCheck,
   GuardrailStoredPolicy,
   ModelNotResidentDetails,
@@ -226,6 +228,21 @@ export function sameDraft(a: PolicyDraft, b: PolicyDraft): boolean {
 
 /** The one wording for a check that is switched off. Reused by TASK-1161. */
 export const GUARDRAIL_CHECK_OFF_LABEL = 'Off, not protecting';
+
+/** The one wording for a switched-on check whose every direction is monitor only. */
+export const GUARDRAIL_CHECK_MONITOR_ONLY_LABEL = 'Monitor only: recorded, not acted on';
+
+export type GuardrailPostureCheckState = 'on' | 'off' | 'monitor';
+
+/** A disabled check is off whatever its directions; a check with any direction still acting is on. */
+export function postureCheckState(check: Pick<GuardrailPostureCheck, 'enabled' | 'directions'>, directions: GuardrailPostureDirections): GuardrailPostureCheckState {
+  if (!check.enabled) return 'off';
+  return check.directions.every((direction) => !directions[direction].enabled) ? 'monitor' : 'on';
+}
+
+export function monitorOnlyDirections(directions: GuardrailPostureDirections): GuardrailDirection[] {
+  return DIRECTIONS.filter((direction) => !directions[direction].enabled);
+}
 
 /** The authored-prompt screen. `warn` here reads as `allow` on its contract, so it raises no advisory at approval. */
 export const GOVERNED_PROMPT_CALLER = 'governed_prompt';

@@ -43,7 +43,8 @@ test.describe('TASK-1163 — guardrail posture', () => {
     const response = await request.get(POSTURE, { headers: await platformAdmin(request) });
     expect(response.status()).toBe(200);
     const body = await response.json();
-    expect(Object.keys(body).sort()).toEqual(['at', 'checks', 'summary', 'tenantId']);
+    expect(Object.keys(body).sort()).toEqual(['at', 'checks', 'directions', 'summary', 'tenantId']);
+    expect(Object.keys(body.directions).sort()).toEqual(['inbound', 'outbound']);
     expect(body.tenantId).toBeNull();
     expect(body.summary.tenants).toBeGreaterThan(0);
     expect(body.summary.tenantsWithOverrides).toBeGreaterThanOrEqual(0);

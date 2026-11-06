@@ -430,7 +430,7 @@ function stubFetch({
       if (path === 'admin/guardrail/metrics/health') return Response.json(HEALTH);
       if (path === 'admin/guardrail/metrics/evaluations') return Response.json({ items: [], nextCursor: null, hasMore: false });
       if (path === 'admin/guardrail/metrics/posture') {
-        return Response.json({ at: '2026-11-06T12:00:00.000Z', tenantId: null, summary: { tenants: 1, tenantsWithOverrides: 0, checksOff: [] }, checks: [] });
+        return Response.json({ at: '2026-11-06T12:00:00.000Z', tenantId: null, directions: { inbound: { enabled: true }, outbound: { enabled: true } }, summary: { tenants: 1, tenantsWithOverrides: 0, checksOff: [] }, checks: [] });
       }
       if (path === 'admin/tenants') return Response.json({ data: [], count: 0, limit: 200, page: 0 });
       return Response.json({ message: `unstubbed ${method} ${path}` }, { status: 500 });

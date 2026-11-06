@@ -164,6 +164,29 @@ describe('posture — checks (AC-3, AC-4)', () => {
   });
 });
 
+describe('posture — direction state', () => {
+  const rows = [
+    { tenantId: SYSTEM_TENANT_ID, policies: { directions: { outbound: { enabled: false } }, checks: {} } },
+    { tenantId: ACME, policies: { directions: { inbound: { enabled: false }, outbound: { enabled: true } }, checks: {} } },
+  ];
+
+  it('the platform default answers the directions SYSTEM puts in force', async () => {
+    const { directions } = await makeService({ rows }).service.posture({});
+    expect(directions).toEqual({ inbound: { enabled: true }, outbound: { enabled: false } });
+  });
+
+  it("a chosen tenant answers its own, and the resolver's cascade decides each direction", async () => {
+    const { service } = makeService({ rows });
+    expect((await service.posture({ tenantId: ACME })).directions).toEqual({ inbound: { enabled: false }, outbound: { enabled: true } });
+    expect((await service.posture({ tenantId: BETA })).directions).toEqual({ inbound: { enabled: true }, outbound: { enabled: false } });
+  });
+
+  it('a direction left unstated by every tier is on', async () => {
+    const { directions } = await makeService().service.posture({ tenantId: ACME });
+    expect(directions).toEqual({ inbound: { enabled: true }, outbound: { enabled: true } });
+  });
+});
+
 describe('posture — platform summary (AC-5)', () => {
   it('counts customer tenants, never SYSTEM, and the tenants whose row states anything', async () => {
     const { summary } = await makeService().service.posture({});
@@ -201,7 +224,7 @@ describe('posture — platform summary (AC-5)', () => {
 describe('posture — content-free (AC-9)', () => {
   it('answers the frozen shape and nothing else, and touches no evaluation row', async () => {
     const response = await makeService().service.posture({ tenantId: ACME });
-    expect(Object.keys(response).sort()).toEqual(['at', 'checks', 'summary', 'tenantId']);
+    expect(Object.keys(response).sort()).toEqual(['at', 'checks', 'directions', 'summary', 'tenantId']);
     expect(response.at).toBe(NOW.toISOString());
     expect(Object.keys(response.summary).sort()).toEqual(['checksOff', 'tenants', 'tenantsWithOverrides']);
     expect(Object.keys(response.checks[0]!).sort()).toEqual(
