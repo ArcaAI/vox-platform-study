@@ -1,5 +1,6 @@
 import 'server-only';
 import { gatewayUrl } from '@/server/gateway';
+import { renewImpersonation } from '@/server/impersonation';
 import { refreshSession } from '@/server/refresh';
 import { clearSession, getSession, isElevated, setSession, type SessionPayload } from '@/server/session';
 
@@ -72,6 +73,25 @@ function isPlatformWide(path: readonly string[]): boolean {
  */
 function sessionLost(message: string, requestId: string): Response {
   return Response.json({ message }, { status: 401, headers: { 'x-session-expired': '1', [REQUEST_ID_HEADER]: requestId } });
+}
+
+/**
+ * Not a lost session: the operator stays signed in, so `x-session-expired` is deliberately absent.
+ * The reader of this response is whoever pressed the button, so the message says what to do.
+ */
+async function endImpersonation(session: SessionPayload, requestId: string): Promise<Response> {
+  if (session.impersonation) {
+    await setSession({
+      ...session,
+      accessToken: session.impersonation.originalAccessToken,
+      refreshToken: session.impersonation.originalRefreshToken,
+      impersonation: undefined,
+    });
+  }
+  return Response.json(
+    { code: 'IMPERSONATION_EXPIRED', message: 'Impersonation has ended and could not be renewed. Impersonate the user again, then retry.' },
+    { status: 401, headers: { [REQUEST_ID_HEADER]: requestId } },
+  );
 }
 
 function buildHeaders(request: Request, path: readonly string[], session: SessionPayload, requestId: string): Headers {
@@ -161,18 +181,13 @@ export async function handleProxy(request: Request, path: string[]): Promise<Res
     return toClientResponse(first, requestId);
   }
 
-  // Impersonation tokens are non-refreshable: recovery means ending the
-  // impersonation and retrying as the original admin. Otherwise rotate the
-  // refresh token (single-flight — refresh tokens are single-use).
+  // An act-as token is renewed as the same target. If that is refused the impersonation ends, and
+  // the request is NEVER replayed as the operator: a clinical write must not land under another
+  // identity (BUG-103). Otherwise rotate the refresh token (single-flight — single-use tokens).
   let recovered: SessionPayload | null;
   if (session.impersonation) {
-    recovered = {
-      ...session,
-      accessToken: session.impersonation.originalAccessToken,
-      refreshToken: session.impersonation.originalRefreshToken,
-      impersonation: undefined,
-    };
-    await setSession(recovered);
+    recovered = await renewImpersonation(session);
+    if (!recovered) return await endImpersonation(session, requestId);
   } else {
     recovered = await refreshSession(session);
   }

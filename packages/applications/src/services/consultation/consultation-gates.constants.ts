@@ -129,6 +129,18 @@ export const CONSULTATION_SESSION_TIMEOUT_SWEEP_CRON_KEY = 'consultation.state.s
 export const CONSULTATION_RECORDING_STALE_MINUTES_KEY = 'consultation.state.recordingStaleMinutes';
 
 /**
+ * BUG-103 (OD-3) — how long a PAUSED consultation may sit with no activity before the sweep stops
+ * and drains it through the same path as a clinician's Stop. 0 turns this leg off.
+ */
+export const CONSULTATION_PAUSED_AUTO_STOP_MINUTES_KEY = 'consultation.state.pausedAutoStopMinutes';
+
+/**
+ * BUG-103 (OD-3) — the hard ceiling on one encounter's recording, for a client that keeps sending
+ * heartbeats so the activity window never elapses. 0 turns this leg off.
+ */
+export const CONSULTATION_RECORDING_MAX_MINUTES_KEY = 'consultation.state.recordingMaxMinutes';
+
+/**
  * TASK-972 Lane 8 (OD-6) — how long a consultation may sit in `PENDING_REVIEW`
  * with no clinician activity before the sweep transitions it to `TIMED_OUT`.
  *
@@ -217,6 +229,8 @@ export const CONSULTATION_GATE_DEFAULTS = {
   [CONSULTATION_SESSION_TIMEOUT_MINUTES_KEY]: 1440,
   [CONSULTATION_SESSION_TIMEOUT_SWEEP_CRON_KEY]: '*/15 * * * *',
   [CONSULTATION_RECORDING_STALE_MINUTES_KEY]: 30,
+  [CONSULTATION_PAUSED_AUTO_STOP_MINUTES_KEY]: 60,
+  [CONSULTATION_RECORDING_MAX_MINUTES_KEY]: 240,
   // TASK-972 Lane 8 (OD-6 / OD-7) — the two stranding states, each 2 h.
   [CONSULTATION_REVIEW_TIMEOUT_MINUTES_KEY]: 120,
   [CONSULTATION_OPEN_TIMEOUT_MINUTES_KEY]: 120,

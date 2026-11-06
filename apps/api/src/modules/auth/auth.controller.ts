@@ -16,6 +16,8 @@ import {
   PolicyEngine,
   WorkflowRunTraceAccessService,
   SecretsService,
+  AUTH_IMPERSONATION_MAX_SESSION_MINUTES_DEFAULT,
+  AUTH_IMPERSONATION_MAX_SESSION_MINUTES_KEY,
   createJwt,
   DEFAULT_IMPERSONATION_REASON,
   // Password rotation surfaced at login() (warning-only).
@@ -62,6 +64,7 @@ import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagg
 import { Throttle } from '@nestjs/throttler';
 import * as bcrypt from 'bcryptjs';
 import { randomBytes } from 'crypto';
+import * as jwt from 'jsonwebtoken';
 import { ClsService } from 'nestjs-cls';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
@@ -80,6 +83,8 @@ import {
   ImpersonateUserResponse,
   RefreshTokenRequest,
   RefreshTokenResponse,
+  RenewImpersonationRequest,
+  RenewImpersonationResponse,
   RevokeImpersonationResponse,
   IssueStreamTicketRequest,
   IssueStreamTicketResponse,
@@ -101,6 +106,20 @@ const SUPER_ADMIN_ROLE = 'SUPER_ADMIN';
 // each handler that needs a non-default limit; `/me`, `/logout`,
 // `/stream-ticket`, and `/revoke-impersonation` ride the app-wide default
 // throttler instead.
+/** The forced-audit action code of an impersonation renewal (BUG-103). */
+export const USER_IMPERSONATION_RENEWED = 'USER_IMPERSONATION_RENEWED';
+
+interface ImpersonationClaims {
+  id: string;
+  tenantId: string;
+  impersonatedBy?: string;
+  /** Set on renewed tokens: when the impersonation began, in seconds. */
+  impersonationStartedAt?: number;
+  jti?: string;
+  iat: number;
+  exp: number;
+}
+
 @ApiTags('auth')
 @Controller('auth')
 // API-KEY-NOTE — REASONED EXEMPTION from policy A1 (JWT + API key on the
@@ -855,6 +874,132 @@ export class AuthController {
       token,
       impersonatedBy: adminUser.id,
     };
+  }
+
+  @Post('impersonate/renew')
+  // Each console tab renews on its own schedule, and a page load can 401 a dozen calls at once.
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
+  @HttpCode(HttpStatus.OK)
+  @Authorize()
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Renew an impersonation with a new act-as token',
+    description:
+      "Called with the OPERATOR's bearer token, never the act-as token, and carrying the act-as token in the body. It may already have expired, but must be genuine, " +
+      'unrevoked and minted for this operator. Every impersonation rule is checked again against the current roles and target, and the total length is capped by ' +
+      '`auth.impersonation.maxSessionMinutes`. The new token keeps the original target, tenant and lifetime. Force-audited.',
+  })
+  @ApiResponse({ status: 200, description: 'Act-as token renewed', type: RenewImpersonationResponse })
+  @ApiResponse({ status: 401, description: 'Unauthorized' })
+  @ApiResponse({
+    status: 403,
+    description:
+      "Renewal refused: the token is not this operator's, is revoked, has reached the maximum length, or the operator or target no longer qualifies",
+  })
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  async renewImpersonation(@Body() request: RenewImpersonationRequest, @Request() req: any): Promise<RenewImpersonationResponse> {
+    const actor = this.clsService.get('user');
+    if (!actor) {
+      throw new UnauthorizedException('User not found in context');
+    }
+    // The operator authenticates this call; an act-as token cannot extend itself.
+    if (actor.impersonatedBy) {
+      throw new ForbiddenException('An impersonated session cannot renew impersonation');
+    }
+    const jwtSecretKey = await this.resolveJwtSecretKey();
+    if (!jwtSecretKey) {
+      throw new UnauthorizedException('Authentication system not configured');
+    }
+
+    let claims: ImpersonationClaims;
+    try {
+      claims = jwt.verify(request.impersonationToken, jwtSecretKey, { ignoreExpiration: true }) as ImpersonationClaims;
+    } catch {
+      // swallow-ok: a bad token is the refusal below
+      throw new ForbiddenException('Impersonation cannot be renewed');
+    }
+    if (claims.impersonatedBy !== actor.id || !claims.jti?.startsWith('impersonate-') || (await this.jwtRevocationService.isRevoked(claims.jti))) {
+      throw new ForbiddenException('Impersonation cannot be renewed');
+    }
+
+    // A first token has no start claim: it was issued when the impersonation began.
+    const startedAt = claims.impersonationStartedAt ?? claims.iat;
+    const maxMinutes = this.appSettingsService.getValueWithDefault<number>(
+      AUTH_IMPERSONATION_MAX_SESSION_MINUTES_KEY,
+      AUTH_IMPERSONATION_MAX_SESSION_MINUTES_DEFAULT,
+    );
+    const remainingSeconds = startedAt + maxMinutes * 60 - Math.floor(Date.now() / 1000);
+    if (remainingSeconds <= 0) {
+      throw new ForbiddenException('Impersonation has reached its maximum length');
+    }
+
+    // The same rules as starting one, against today's roles: a revoked role outlives its JWT.
+    const actorRoleNames = (await this.getUserRoles(actor.id)).map((role) => role.name);
+    const isSuperAdmin = actorRoleNames.includes(SUPER_ADMIN_ROLE);
+    const isTenantAdmin = actorRoleNames.some((role) => ['TENANT_ADMIN', 'admin', 'system-admin'].includes(role));
+    if (!isSuperAdmin && (!isTenantAdmin || actor.tenantId !== claims.tenantId)) {
+      throw new ForbiddenException('Impersonation cannot be renewed');
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- same as impersonate(): repository find props aren't narrowed to UserEntity
+    let targetUser: any = null;
+    try {
+      targetUser = await this.userRepository.findFirst({
+        filters: { id: claims.id, resourceStatus: { equals: ResourceStatusType.ENABLED } },
+        relations: { UserProfile: true },
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      } as any);
+    } catch (error) {
+      if (!this.isLookupMiss(error)) throw error;
+    }
+    if (!targetUser || targetUser.isServiceAccount) {
+      throw new ForbiddenException('Impersonation cannot be renewed');
+    }
+    const targetRoles = await this.getUserRoles(targetUser.id);
+    const targetRoleNames = targetRoles.map((role) => role.name);
+    const targetIsTenantAdmin = targetRoleNames.some((role) => ['TENANT_ADMIN', 'admin', 'system-admin'].includes(role));
+    const targetTenantIds = await this.userRoleAssignmentService.findActiveTenantIdsForUser(targetUser.id);
+    if (targetRoleNames.includes(SUPER_ADMIN_ROLE) || (!isSuperAdmin && targetIsTenantAdmin) || !targetTenantIds.includes(claims.tenantId)) {
+      throw new ForbiddenException('Impersonation cannot be renewed');
+    }
+
+    const token = createJwt({
+      id: targetUser.id,
+      username: targetUser.username,
+      email: targetUser.UserProfile?.email || '',
+      roles: targetRoleNames,
+      permissions: await this.getUserPermissions(targetRoles),
+      tenantId: claims.tenantId,
+      impersonatedBy: actor.id,
+      impersonationStartedAt: startedAt,
+      jti: `impersonate-${randomBytes(16).toString('hex')}`,
+      jwtSecretKey,
+      // The lifetime this impersonation already had, never past the ceiling.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      expiresIn: `${Math.min(claims.exp - claims.iat, remainingSeconds)}s` as any,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any);
+    const { exp } = jwt.decode(token) as { exp: number };
+    const expiresAt = new Date(exp * 1000).toISOString();
+
+    this.eventEmitter?.emit(SysEventType.ResourceViewed, {
+      responsibleEntityId: actor.id,
+      responsibleIp: req.ip || '127.0.0.1',
+      resourceType: ResourceType.User,
+      resourceId: targetUser.id,
+      correlationId: this.clsService.get('correlationId') ?? undefined,
+      tenantId: this.clsService.get('tenantId') || claims.tenantId,
+      forceAuditLog: true,
+      data: {
+        action: USER_IMPERSONATION_RENEWED,
+        impersonatorUserId: actor.id,
+        targetUserId: targetUser.id,
+        tenantId: claims.tenantId,
+        startedAt: new Date(startedAt * 1000).toISOString(),
+        expiresAt,
+      },
+    });
+
+    return { token, expiresAt };
   }
 
   @Post('refresh')

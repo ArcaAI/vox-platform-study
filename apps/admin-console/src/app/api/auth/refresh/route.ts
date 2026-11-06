@@ -1,3 +1,4 @@
+import { renewImpersonation } from '@/server/impersonation';
 import { refreshSession } from '@/server/refresh';
 import { toSafeSession } from '@/server/safe-user';
 import { getSession } from '@/server/session';
@@ -12,5 +13,8 @@ export async function POST(): Promise<Response> {
   if (!refreshed) {
     return Response.json({ message: 'Session expired' }, { status: 401 });
   }
-  return Response.json(toSafeSession(refreshed));
+  // The heartbeat also renews an act-as token, so a recording never meets its expiry. A refusal
+  // waits for the next proxied call, which ends the impersonation and says so.
+  const current = refreshed.impersonation ? ((await renewImpersonation(refreshed)) ?? refreshed) : refreshed;
+  return Response.json(toSafeSession(current));
 }

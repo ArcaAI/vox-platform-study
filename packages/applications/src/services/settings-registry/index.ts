@@ -51,6 +51,7 @@ export * from './setting-lock';
 export * from './catalog-visibility';
 export * from './feature-availability.service';
 export * from './descriptors/action-confirmation.descriptors';
+export * from './descriptors/auth-impersonation.descriptors';
 export * from './action-confirmation.service';
 export * from './tenant-clamp';
 export * from './tenant-settings.service';

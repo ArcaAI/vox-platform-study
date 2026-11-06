@@ -28,6 +28,7 @@ import { CONSULTATION_REALTIME_SETTINGS } from './descriptors/consultation-realt
 import { ENTITLEMENT_SETTINGS } from './descriptors/entitlements.descriptors';
 import { FEATURE_AVAILABILITY_SETTINGS } from './descriptors/feature-availability.descriptors';
 import { ACTION_CONFIRMATION_SETTINGS } from './descriptors/action-confirmation.descriptors';
+import { AUTH_IMPERSONATION_SETTINGS } from './descriptors/auth-impersonation.descriptors';
 import { GUARDRAIL_JUDGE_SETTINGS } from './descriptors/guardrail-judge.descriptors';
 import { HARNESS_LOOP_SETTINGS } from './descriptors/harness-loop.descriptors';
 import { HARNESS_CLAIM_CHECK_MIN_BYTES, HARNESS_SENSOR_SETTINGS } from './descriptors/harness-sensor.descriptors';
@@ -93,6 +94,7 @@ export const HOPE_SETTINGS_REGISTRY: SettingsRegistry = new SettingsRegistry().r
   ...TENANT_CHECKPOINT_SETTINGS,
   // TASK-1057 — platform-only policy for every reason / evidence / typed-confirmation prompt.
   ...ACTION_CONFIRMATION_SETTINGS,
+  ...AUTH_IMPERSONATION_SETTINGS,
   // Composed-prompt incident records (OD-9) — retention of the encrypted per-call prompt copy.
   ...COMPOSED_PROMPTS_SETTINGS,
   // TASK-1153 — how long stored session audio is kept.

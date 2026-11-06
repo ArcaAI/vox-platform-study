@@ -14079,6 +14079,22 @@
     },
     {
       "controller": "AuthController",
+      "handler": "renewImpersonation",
+      "method": "POST",
+      "path": "/api/v1/auth/impersonate/renew",
+      "routePath": "/auth/impersonate/renew",
+      "svcScopes": [],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AuthController",
       "handler": "login",
       "method": "POST",
       "path": "/api/v1/auth/login",

@@ -4,6 +4,7 @@ export * from './logout.response';
 export * from './me.response';
 export * from './impersonate.dto';
 export * from './refresh.request';
+export * from './renew-impersonation.dto';
 export * from './refresh.response';
 export * from './revoke-impersonation.response';
 export * from './stream-ticket.request';

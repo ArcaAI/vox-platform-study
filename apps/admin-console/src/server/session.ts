@@ -23,7 +23,7 @@ export interface SessionUser {
 }
 
 export interface ImpersonationState {
-  /** Short-lived (~15m) token acting as the target user. */
+  /** Short-lived token acting as the target user, renewed by `renewImpersonation`. */
   accessToken: string;
   originalAccessToken: string;
   originalRefreshToken: string;

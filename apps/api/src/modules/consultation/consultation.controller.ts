@@ -58,6 +58,9 @@ import {
   // The consultation lifecycle (start / pause / stop / approve / close / reopen) and the episode reads.
   IConsultationLifecycleService,
   IConsultationLifecycleServiceToken,
+  // BUG-103 — the one stop sequence, shared with the timeout sweep.
+  stopAndDrain,
+  StopAndDrainDeps,
   // TASK-1100 — a capture-group start (`sessionIds`).
   LifecycleBadRequestCode,
   lifecycleBadRequest,
@@ -1316,15 +1319,9 @@ export class ConsultationController {
     if (lifecycleStatusOf(consultation) === 'STOPPED') {
       return this.wired(this.lifecycleService, 'IConsultationLifecycleService').stop(id, { waitForFinal });
     }
-    await this.liveDocumentationService.markHandoffPending(id);
-    let result: StopResultResponse;
-    try {
-      result = await this.wired(this.lifecycleService, 'IConsultationLifecycleService').stop(id, { waitForFinal });
-    } catch (error) {
-      this.finishRecordingStop(id, request ?? {}, { signalEnding: false });
-      throw error;
-    }
-    this.finishRecordingStop(id, request ?? {}, { signalEnding: true });
+    const { result } = await stopAndDrain(this.stopDeps(), id, request ?? {}, () =>
+      this.wired(this.lifecycleService, 'IConsultationLifecycleService').stop(id, { waitForFinal }),
+    );
     return result;
   }
 
@@ -1771,16 +1768,7 @@ export class ConsultationController {
     // The live-note drain and the loop signal finish in the background; completion is pushed (the
     // live-summary stream's `closed: true` frame, the harness progress stream). The handoff is
     // marked pending FIRST, so the durable run keeps waiting for that drain.
-    await this.liveDocumentationService.markHandoffPending(id);
-    let consultation: ConsultationResponse;
-    try {
-      consultation = await this.consultationService.stopRecording(id);
-    } catch (error) {
-      // The live session still stops, as it did when the drain ran first; the loop is not told.
-      this.finishRecordingStop(id, request, { signalEnding: false });
-      throw error;
-    }
-    this.finishRecordingStop(id, request, { signalEnding: true });
+    const { result: consultation } = await stopAndDrain(this.stopDeps(), id, request ?? {}, () => this.consultationService.stopRecording(id));
     return {
       consultationId: id,
       status: consultation.status ?? 'OPEN',
@@ -1791,49 +1779,9 @@ export class ConsultationController {
     };
   }
 
-  /**
-   * The slow half of `recording/stop`, off the request path, in the order it always ran: drain the
-   * live note (the terminal `closed` frame and the live handoff are written there), then tell the
-   * consultation loop the recording stopped so it can run its ending actions and finalize. A second
-   * stop while a drain runs joins it (`LiveDocumentationService.stop` is single-flight).
-   *
-   * Runs in a COPY of the request's CLS context (`ifNested: 'inherit'`, taken synchronously here),
-   * so tenant-scoped reads and writes keep the caller's tenant and user after the response is sent,
-   * whatever happens to the request's own context. Never rejects: each failure is logged.
-   */
-  private finishRecordingStop(id: string, request: StopRecordingRequest, opts: { signalEnding: boolean }): void {
-    const tenantId = this.cls.get('tenantId');
-    const work = async (): Promise<void> => {
-      try {
-        await this.liveDocumentationService.stop(id, { persistSnapshot: request?.persistSnapshot });
-      } catch (error) {
-        this.logger.error({
-          message: 'recording/stop: the live-note drain failed after the response — the consultation is DRAINING without its final live note',
-          consultationId: id,
-          tenantId,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-      if (!opts.signalEnding) return;
-      try {
-        // Best-effort (a no-op when the tenant is not entitled to the loop or the platform
-        // emergency stop is engaged). Accepted corrections ride along so `feedback.capture` has
-        // something to promote; omitted, not empty, when the clinician accepted nothing.
-        await this.loopContextSignalService.signalConsultationEnding(id, {
-          reason: 'recording_stopped',
-          persistSnapshot: request?.persistSnapshot ?? true,
-          ...(request?.acceptedProposals?.length ? { acceptedProposals: request.acceptedProposals } : {}),
-        });
-      } catch (error) {
-        this.logger.warn({
-          message: 'recording/stop: the loop consultation-ending signal failed after the response',
-          consultationId: id,
-          tenantId,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-    };
-    void Promise.resolve(this.cls.run({ ifNested: 'inherit' }, work)).catch(() => undefined);
+  /** What `stopAndDrain` needs from this controller; the sweep supplies its own. */
+  private stopDeps(): StopAndDrainDeps {
+    return { live: this.liveDocumentationService, loop: this.loopContextSignalService, cls: this.cls, logger: this.logger };
   }
 
   @Get(':id/live-summary/stream')

@@ -53,6 +53,9 @@ export interface StartCaptureOptions {
   capturePrincipal?: CapturePrincipal;
 }
 
+/** Why the sweep stopped a consultation; recorded as the transition reason (BUG-103). */
+export type ConsultationAutoStopReason = 'auto_stop_stale' | 'auto_stop_max_duration';
+
 /**
  * The consultation lifecycle commands. Every method resolves the consultation inside the
  * caller's tenant (404 otherwise) and refuses an illegal transition with
@@ -83,7 +86,7 @@ export abstract class IConsultationLifecycleService {
    */
   abstract captureView(consultationId: string, options?: { capturePrincipal?: CapturePrincipal }): Promise<ConsultationCaptureView | undefined>;
   /** Idempotent on STOPPED: returns the current `finalTranscript` state. */
-  abstract stop(consultationId: string, options?: { waitForFinal?: boolean }): Promise<StopResult>;
+  abstract stop(consultationId: string, options?: { waitForFinal?: boolean; autoReason?: ConsultationAutoStopReason }): Promise<StopResult>;
   /**
    * Approve the whole consultation (snapshot of every item's current version; locks content).
    * On CLOSED_INCOMPLETE (a late sign-off) it reopens, approves and closes atomically.

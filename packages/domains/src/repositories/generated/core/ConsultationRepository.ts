@@ -654,6 +654,33 @@ export class ConsultationRepository extends Repository<ConsultationEntity, Consu
    * heartbeat advance), oldest first. Backs the stale-recording auto-pause.
    * Deliberately cross-tenant, like {@link findAutoCloseEligible}.
    */
+  async findStalePaused(cutoff: Date): Promise<ConsultationEntity[]> {
+    return this.findAll({
+      filters: {
+        status: ConsultationStatus.PAUSED,
+        lastActivityAt: { lt: cutoff },
+        resourceStatus: ResourceStatusType.ENABLED,
+      },
+      sort: [{ lastActivityAt: 'asc' }],
+    });
+  }
+
+  /**
+   * BUG-103 — RECORDING rows whose open encounter started before `cutoff`, whatever their activity
+   * says. Deliberately cross-tenant, like {@link findStaleRecording}.
+   */
+  async findOverlongRecording(cutoff: Date): Promise<ConsultationEntity[]> {
+    const models = await (this as any).db.findMany({
+      where: {
+        status: ConsultationStatus.RECORDING,
+        Encounters: { some: { endedAt: null, startedAt: { lt: cutoff } } },
+        resourceStatus: ResourceStatusType.ENABLED,
+      },
+      orderBy: { lastActivityAt: 'asc' },
+    });
+    return models.map((model: Consultation) => (this as any)._mapper.toDomainEntity(model));
+  }
+
   async findStaleRecording(cutoff: Date): Promise<ConsultationEntity[]> {
     return this.findAll({
       filters: {

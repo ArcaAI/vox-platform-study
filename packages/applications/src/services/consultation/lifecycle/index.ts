@@ -8,3 +8,4 @@ export * from './lifecycle-errors';
 export * from './lifecycle-event.publisher';
 export * from './lifecycle.module';
 export * from './session-note-signer';
+export * from './stop-and-drain';

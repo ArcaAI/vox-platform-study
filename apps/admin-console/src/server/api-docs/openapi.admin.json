@@ -30700,6 +30700,35 @@
         ],
         "type": "object"
       },
+      "RenewImpersonationRequest": {
+        "properties": {
+          "impersonationToken": {
+            "description": "The act-as token being renewed. It may already have expired.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "impersonationToken"
+        ],
+        "type": "object"
+      },
+      "RenewImpersonationResponse": {
+        "properties": {
+          "expiresAt": {
+            "description": "ISO timestamp at which the new token expires",
+            "type": "string"
+          },
+          "token": {
+            "description": "The new act-as token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
       "ReopenConsultationRequest": {
         "properties": {
           "clinicianUserId": {
@@ -85131,6 +85160,59 @@
           }
         ],
         "summary": "Impersonate another user (admin only)",
+        "tags": [
+          "auth"
+        ],
+        "x-hope-abilities": [],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "business",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": []
+      }
+    },
+    "/api/v1/auth/impersonate/renew": {
+      "post": {
+        "description": "Called with the OPERATOR's bearer token, never the act-as token, and carrying the act-as token in the body. It may already have expired, but must be genuine, unrevoked and minted for this operator. Every impersonation rule is checked again against the current roles and target, and the total length is capped by `auth.impersonation.maxSessionMinutes`. The new token keeps the original target, tenant and lifetime. Force-audited.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "AuthController_renewImpersonation",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenewImpersonationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenewImpersonationResponse"
+                }
+              }
+            },
+            "description": "Act-as token renewed"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Renewal refused: the token is not this operator's, is revoked, has reached the maximum length, or the operator or target no longer qualifies"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Renew an impersonation with a new act-as token",
         "tags": [
           "auth"
         ],

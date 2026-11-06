@@ -1,4 +1,5 @@
 import { BadRequestException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import type { ConsultationAutoStopReason } from './IConsultationLifecycleService';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
 import {
@@ -625,8 +626,8 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
    * `pending` the transcript-record service completes the stop when the final transcript lands.
    * Idempotent on STOPPED (D-28): the current state, nothing written.
    */
-  async stop(consultationId: string, options: { waitForFinal?: boolean } = {}): Promise<StopResult> {
-    const consultation = await this.load(consultationId);
+  async stop(consultationId: string, options: { waitForFinal?: boolean; autoReason?: ConsultationAutoStopReason } = {}): Promise<StopResult> {
+    const consultation = await this.load(consultationId, { allowTenantless: options.autoReason !== undefined });
     if (consultation.status === ConsultationStatus.STOPPED) {
       const finalizing = consultation.processing === ConsultationProcessing.FINALIZING_TRANSCRIPT;
       return this.stopResult(consultation, finalizing ? 'pending' : 'complete', consultation.processing);
@@ -639,7 +640,7 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
         to: ConsultationStatus.STOPPED,
       });
     }
-    applyLifecycleTransition(consultation, ConsultationStatus.STOPPED, this.actor(), 'stop');
+    applyLifecycleTransition(consultation, ConsultationStatus.STOPPED, this.actor(), options.autoReason ?? 'stop');
     const previous =
       consultation.processing === ConsultationProcessing.FINALIZING_TRANSCRIPT ? (consultation.processingPrior ?? null) : consultation.processing;
     // Only work still in flight survives a stop. A note outcome (AWAITING_REVIEW, FAILED, IDLE +

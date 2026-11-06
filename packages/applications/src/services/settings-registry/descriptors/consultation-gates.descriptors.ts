@@ -27,6 +27,8 @@
 import {
   CONSULTATION_GATE_DEFAULTS,
   CONSULTATION_OCR_ENABLED_KEY,
+  CONSULTATION_PAUSED_AUTO_STOP_MINUTES_KEY,
+  CONSULTATION_RECORDING_MAX_MINUTES_KEY,
   CONSULTATION_RECORDING_STALE_MINUTES_KEY,
   CONSULTATION_REQUIRE_PRIMED_BEFORE_RECORDING_KEY,
   CONSULTATION_SESSION_TIMEOUT_MINUTES_KEY,
@@ -239,5 +241,35 @@ export const CONSULTATION_GATE_SETTINGS: SettingDescriptor[] = [
     description:
       'Minutes a consultation may sit in RECORDING with no activity (no transcript segment, no capture heartbeat) before the scheduled sweep auto-pauses it through the lifecycle service. Nothing is stopped or lost: the clinician resumes the capture. Default 30 minutes. Consumed by `ConsultationTimeoutSweepService.sweepStaleRecordings`.',
     default: CONSULTATION_GATE_DEFAULTS[CONSULTATION_RECORDING_STALE_MINUTES_KEY],
+  },
+  {
+    key: CONSULTATION_PAUSED_AUTO_STOP_MINUTES_KEY,
+    tier: 'global-kv',
+    dataType: 'number',
+    sensitivity: 'internal',
+    maxScope: 'system',
+    editableBy: 'GlobalSetting',
+    globalOnly: true,
+    failMode: 'open-to-default',
+    category: CONSULTATION_PIPELINE_CATEGORY,
+    label: 'Paused recording auto-stop after (minutes)',
+    description:
+      'Minutes a paused consultation may sit with no activity before the scheduled sweep stops it and drains the live note, exactly as if the clinician had pressed Stop. The transcript and audio are kept. 0 turns this off. Default 60 minutes. Consumed by `ConsultationTimeoutSweepService.sweepAutoStop`.',
+    default: CONSULTATION_GATE_DEFAULTS[CONSULTATION_PAUSED_AUTO_STOP_MINUTES_KEY],
+  },
+  {
+    key: CONSULTATION_RECORDING_MAX_MINUTES_KEY,
+    tier: 'global-kv',
+    dataType: 'number',
+    sensitivity: 'internal',
+    maxScope: 'system',
+    editableBy: 'GlobalSetting',
+    globalOnly: true,
+    failMode: 'open-to-default',
+    category: CONSULTATION_PIPELINE_CATEGORY,
+    label: 'Maximum recording length (minutes)',
+    description:
+      'Hard ceiling on one recording. A consultation still RECORDING this long after its encounter started is stopped and drained by the scheduled sweep, even if it still reports activity. 0 turns this off. Default 240 minutes. Consumed by `ConsultationTimeoutSweepService.sweepAutoStop`.',
+    default: CONSULTATION_GATE_DEFAULTS[CONSULTATION_RECORDING_MAX_MINUTES_KEY],
   },
 ];

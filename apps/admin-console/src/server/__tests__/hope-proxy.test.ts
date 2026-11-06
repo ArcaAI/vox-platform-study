@@ -233,6 +233,52 @@ describe('handleProxy', () => {
     expect(calls[0].headers.get('authorization')).toBe('Bearer impersonation-token');
   });
 
+  describe('an expired act-as token (BUG-103)', () => {
+    const impersonating = (token: string): SessionPayload => ({
+      ...baseSession,
+      workingTenantId: 'tenant-1',
+      impersonation: { accessToken: token, originalAccessToken: 'access-1', originalRefreshToken: 'refresh-1', targetUserId: 'user-2' },
+    });
+    const stop = () =>
+      handleProxy(new Request('http://console.local/api/hope/consultations/c/recording/stop', { method: 'POST' }), [
+        'consultations',
+        'c',
+        'recording',
+        'stop',
+      ]);
+
+    it('renews and retries as the same target', async () => {
+      await seedSession(impersonating('act-as-renewable'));
+      const calls = installFetchMock((call) => {
+        if (call.url.endsWith('/auth/impersonate/renew')) return Response.json({ token: 'act-as-new' });
+        return call.headers.get('authorization') === 'Bearer act-as-new' ? Response.json({ ok: true }) : new Response(null, { status: 401 });
+      });
+      const response = await stop();
+      expect(response.status).toBe(200);
+      const renewal = calls.find((call) => call.url.endsWith('/auth/impersonate/renew'));
+      expect(renewal?.headers.get('authorization')).toBe('Bearer access-1');
+      expect(JSON.parse(renewal?.body ?? '{}')).toEqual({ impersonationToken: 'act-as-renewable' });
+      expect((await getSession())?.impersonation?.accessToken).toBe('act-as-new');
+    });
+
+    it('never replays the request as the operator when renewal is refused', async () => {
+      await seedSession(impersonating('act-as-refused'));
+      const calls = installFetchMock((call) =>
+        call.url.endsWith('/auth/impersonate/renew') ? Response.json({ message: 'no' }, { status: 403 }) : new Response(null, { status: 401 }),
+      );
+      const response = await stop();
+      expect(response.status).toBe(401);
+      expect(((await response.json()) as { code: string }).code).toBe('IMPERSONATION_EXPIRED');
+      expect(response.headers.get('x-session-expired')).toBeNull();
+      expect(calls.filter((call) => call.url.endsWith('/recording/stop')).map((call) => call.headers.get('authorization'))).toEqual([
+        'Bearer act-as-refused',
+      ]);
+      const session = await getSession();
+      expect(session?.impersonation).toBeUndefined();
+      expect(session?.accessToken).toBe('access-1');
+    });
+  });
+
   // (latent bug folded in): if the operator had a working
   // tenant selected BEFORE impersonating, and it differs from the target's
   // own (resolved) tenant, the gateway's ContextInterceptor 400s every

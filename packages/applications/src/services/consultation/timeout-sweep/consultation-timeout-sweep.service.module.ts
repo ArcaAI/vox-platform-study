@@ -4,6 +4,7 @@ import { CommonServiceModule } from '../../baseServices';
 import { EffectiveSettingsModule } from '../../settings-registry/effective-settings.module';
 import { ConsultationTimeoutSweepService } from './consultation-timeout-sweep.service';
 import { ConsultationLifecycleModule } from '../lifecycle/lifecycle.module';
+import { LiveDocumentationServiceModule } from '../live-documentation/live-documentation.service.module';
 
 /**
  * Registers the self-scheduling {@link ConsultationTimeoutSweepService}.
@@ -19,7 +20,7 @@ import { ConsultationLifecycleModule } from '../lifecycle/lifecycle.module';
  * free of an import cycle with the lifecycle service.
  */
 @Module({
-  imports: [ConsultationLifecycleModule, CommonServiceModule, CoreDatabaseModule, EffectiveSettingsModule],
+  imports: [ConsultationLifecycleModule, LiveDocumentationServiceModule, CommonServiceModule, CoreDatabaseModule, EffectiveSettingsModule],
   providers: [ConsultationTimeoutSweepService],
   exports: [ConsultationTimeoutSweepService],
 })

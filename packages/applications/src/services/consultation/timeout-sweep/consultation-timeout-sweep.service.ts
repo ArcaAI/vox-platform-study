@@ -11,6 +11,8 @@ import { EffectiveSettingsService } from '../../settings-registry/effective-sett
 import { IConsultationLifecycleService, IConsultationLifecycleServiceToken } from '../lifecycle/IConsultationLifecycleService';
 import {
   CONSULTATION_GATE_DEFAULTS,
+  CONSULTATION_PAUSED_AUTO_STOP_MINUTES_KEY,
+  CONSULTATION_RECORDING_MAX_MINUTES_KEY,
   CONSULTATION_RECORDING_STALE_MINUTES_KEY,
   CONSULTATION_SESSION_TIMEOUT_SWEEP_CRON_KEY,
 } from '../consultation-gates.constants';
@@ -27,6 +29,10 @@ import {
 } from '../../settings-registry/descriptors/consultation-lifecycle.descriptors';
 import { IWorkflowRunCompletionPort } from '../../workflow-run/IWorkflowRunCompletionPort';
 import { readGoverningEngineMarker } from '../governing-engine';
+import { LiveDocumentationService } from '../live-documentation/live-documentation.service';
+import { ConsultationAutoStopReason } from '../lifecycle/IConsultationLifecycleService';
+import { stopAndDrain } from '../lifecycle/stop-and-drain';
+import { LoopContextSignalService } from '../loop/loop-context-signal.service';
 
 const JOB_NAME = 'consultation-timeout-sweep';
 const MS_PER_MINUTE = 60_000;
@@ -47,6 +53,12 @@ export interface ConsultationTimeoutSweepConfig {
   cron: string;
   /** Minutes without activity before a RECORDING consultation is auto-paused. */
   recordingStaleMinutes: number;
+}
+
+export interface ConsultationAutoStopResult {
+  eligible: number;
+  stopped: number;
+  failed: number;
 }
 
 export interface ConsultationAutoCloseResult {
@@ -127,6 +139,10 @@ export class ConsultationTimeoutSweepService implements OnModuleInit, OnModuleDe
     // `@Optional()`: absent, consultations still close; a governing run that ended unobserved then
     // keeps reading RUNNING until something reads its status.
     @Optional() @Inject(IWorkflowRunCompletionPort) private readonly runCompletion?: IWorkflowRunCompletionPort,
+    // BUG-103 — the drain and loop signal of a real Stop. Without them the auto-stop leg stands down:
+    // a stop that skipped them would close out a consultation with no final note.
+    @Optional() private readonly liveDocumentation?: LiveDocumentationService,
+    @Optional() private readonly loopSignal?: LoopContextSignalService,
   ) {}
 
   onModuleInit(): void {
@@ -178,6 +194,13 @@ export class ConsultationTimeoutSweepService implements OnModuleInit, OnModuleDe
     }
 
     try {
+      const stopped = await this.sweepAutoStop();
+      this.logger.log({ message: 'Auto-stop sweep completed', ...stopped });
+    } catch (error) {
+      this.logger.error(`Auto-stop sweep failed: ${error}`);
+    }
+
+    try {
       const closed = await this.sweepAutoClose();
       this.logger.log({ message: 'Auto-close sweep completed', ...closed });
     } catch (error) {
@@ -194,6 +217,57 @@ export class ConsultationTimeoutSweepService implements OnModuleInit, OnModuleDe
         this.logger.error(`Governing-run reconcile failed: ${error}`);
       }
     }
+  }
+
+  /**
+   * BUG-103 — stops and drains what nobody will stop: PAUSED rows with no activity for
+   * `consultation.state.pausedAutoStopMinutes`, and RECORDING rows past
+   * `consultation.state.recordingMaxMinutes`. Each goes through `stopAndDrain`, the clinician's own
+   * Stop sequence, attributed to the system with the reason as the transition reason. Activity
+   * (transcript, heartbeat) moves `lastActivityAt`, so a live PAUSED row is not eligible. A window
+   * of 0 turns that leg off. A single row's failure is logged and retried next tick.
+   */
+  async sweepAutoStop(overrides?: { pausedMinutes?: number; maxMinutes?: number }): Promise<ConsultationAutoStopResult> {
+    const result: ConsultationAutoStopResult = { eligible: 0, stopped: 0, failed: 0 };
+    const live = this.liveDocumentation;
+    const loop = this.loopSignal;
+    if (!live || !loop) {
+      this.logger.warn('Auto-stop sweep skipped: live documentation is not wired');
+      return result;
+    }
+    const pausedMinutes = overrides?.pausedMinutes ?? this.minutesSetting(CONSULTATION_PAUSED_AUTO_STOP_MINUTES_KEY);
+    const maxMinutes = overrides?.maxMinutes ?? this.minutesSetting(CONSULTATION_RECORDING_MAX_MINUTES_KEY);
+    const now = Date.now();
+    const [paused, overlong] = await Promise.all([
+      pausedMinutes >= 1 ? this.consultationRepository.findStalePaused(new Date(now - pausedMinutes * MS_PER_MINUTE)) : [],
+      maxMinutes >= 1 ? this.consultationRepository.findOverlongRecording(new Date(now - maxMinutes * MS_PER_MINUTE)) : [],
+    ]);
+    const due: Array<{ id: string; tenantId: string; autoReason: ConsultationAutoStopReason }> = [
+      ...overlong.map((row) => ({ id: row.id, tenantId: row.tenantId, autoReason: 'auto_stop_max_duration' as const })),
+      ...paused.map((row) => ({ id: row.id, tenantId: row.tenantId, autoReason: 'auto_stop_stale' as const })),
+    ].slice(0, CONSULTATION_SWEEP_BATCH_LIMIT);
+
+    result.eligible = due.length;
+    for (const { id, tenantId, autoReason } of due) {
+      try {
+        await this.inTenant(tenantId, async () => {
+          const { drained } = await stopAndDrain({ live, loop, cls: this.clsService, logger: this.logger }, id, {}, () =>
+            this.lifecycle.stop(id, { waitForFinal: false, autoReason }),
+          );
+          await drained;
+        });
+        result.stopped++;
+        this.logger.log({ message: 'Consultation stopped automatically', consultationId: id, tenantId, reason: autoReason });
+      } catch (error) {
+        result.failed++;
+        this.logSkipped('auto-stop', id, tenantId, error);
+      }
+    }
+    return result;
+  }
+
+  private minutesSetting(key: typeof CONSULTATION_PAUSED_AUTO_STOP_MINUTES_KEY | typeof CONSULTATION_RECORDING_MAX_MINUTES_KEY): number {
+    return this.appSettingsService.getValueWithDefault<number>(key, CONSULTATION_GATE_DEFAULTS[key]);
   }
 
   /**
@@ -250,7 +324,9 @@ export class ConsultationTimeoutSweepService implements OnModuleInit, OnModuleDe
     const result: ConsultationAutoCloseResult = { eligible: 0, closed: 0, failed: 0 };
     for (const tenantId of tenantIds) {
       const cutoff =
-        overrides?.idleMinutes !== undefined ? new Date(now.getTime() - overrides.idleMinutes * MS_PER_MINUTE) : await this.resolveCutoff(tenantId, now);
+        overrides?.idleMinutes !== undefined
+          ? new Date(now.getTime() - overrides.idleMinutes * MS_PER_MINUTE)
+          : await this.resolveCutoff(tenantId, now);
       if (cutoff === null) continue;
 
       let after: { lastActivityAt: Date; id: string } | undefined;
