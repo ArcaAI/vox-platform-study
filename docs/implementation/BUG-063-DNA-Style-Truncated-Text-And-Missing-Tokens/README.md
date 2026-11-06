@@ -241,7 +241,8 @@ Evidence.
 6. Acceptance: regenerate V1/V2/V3 with synthetic notes, confirm V2 = `low` and both lab lines, then confirm V1 and V3 with the reporter (OD-6).
 
 ## Change History
-- 2026-11-06: owner approved the step 3 plan as recommended (OD-9 to OD-15); deterministic features implemented on `agent/bug-063-dna-style-967e47`; gates ① and ② green; word lists await clinician review; not merged.
+- 2026-11-06: owner named `dev-2.3`; merged as `4e4823f1e` (parents `df1b92702`, `b0cce4c24`; not pushed). Post-merge on that commit: `vitest related` 1548 files, 0 failed, 19935 passed, 1 skipped; typecheck exit 0 for applications, database and vox. Gate ③ NOT RUN. Rollout steps not started.
+- 2026-11-06: owner approved the step 3 plan as recommended (OD-9 to OD-15); deterministic features implemented on `agent/bug-063-dna-style-967e47`; gates ① and ② green; word lists await clinician review.
 - 2026-11-06: baseline recorded (DB checks NOT RUN); normaliser fixed under OD-7; step 3 plan, OQ-6 to OQ-11 and rollout notes written, awaiting owner approval.
 - 2026-11-06: owner approved OD-4 to OD-8; implementation handed to its own session.
 - 2026-11-06: owner reopened this ticket (answers OQ-5); Status back to In Progress. OQ-1 to OQ-4 still open; no fix started.
