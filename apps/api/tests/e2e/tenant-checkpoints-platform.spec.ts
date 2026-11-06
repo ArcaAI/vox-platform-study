@@ -25,8 +25,12 @@ test.describe('platform checkpoint routes', () => {
   let tenantAdminToken: string;
 
   test.beforeAll(async ({ request }) => {
-    superAdminToken = await loginUser(request, SEEDED_USERS.superAdmin.username, SEEDED_USERS.superAdmin.password);
-    tenantAdminToken = await loginUser(request, SEEDED_USERS.tenantAdmin.username, SEEDED_USERS.tenantAdmin.password, DEFAULT_TENANT_KEY);
+    const sa = await loginUser(request, SEEDED_USERS.superAdmin.username, SEEDED_USERS.superAdmin.password);
+    expect(sa).not.toBeNull();
+    superAdminToken = sa!.token;
+    const ta = await loginUser(request, SEEDED_USERS.admin.username, SEEDED_USERS.admin.password, DEFAULT_TENANT_KEY);
+    expect(ta).not.toBeNull();
+    tenantAdminToken = ta!.token;
   });
 
   for (const route of ROUTES) {
