@@ -5,6 +5,8 @@ import {
   GuardrailHealthResponse,
   GuardrailMetricsWindowQuery,
   GuardrailPerformanceResponse,
+  GuardrailPostureQuery,
+  GuardrailPostureResponse,
   IGuardrailMonitoringService,
 } from '@arcaai/applications';
 import { Controller, Get, Inject, Query } from '@nestjs/common';
@@ -97,5 +99,23 @@ export class GuardrailMetricsController {
   @ApiResponse({ status: 403, description: FORBIDDEN })
   async evaluations(@Query() query: GuardrailMetricsEvaluationListQuery): Promise<GuardrailEvaluationListResponse> {
     return this.service.evaluations(query);
+  }
+
+  // AUTH-NOTE: platform-admin only, imperatively — see the class note.
+  @Get('posture')
+  @CanRead('AiModel')
+  @RequiredSvcScopes(SCOPE)
+  @ApiOperation({
+    summary: 'Guardrail posture',
+    description:
+      "Each check's state in force for the chosen tenant, or the platform default (SYSTEM) without one, and whether it is inherited, overridden " +
+      'or the catalogue default, beside a platform summary: tenants, tenants with overrides, and how many tenants have each check off. An ' +
+      'unknown tenant reads as a tenant with no row. Policy configuration only: no content is read.',
+  })
+  @ApiResponse({ status: 200, type: GuardrailPostureResponse })
+  @ApiResponse({ status: 400, description: '`tenantId` is not a UUID.' })
+  @ApiResponse({ status: 403, description: FORBIDDEN })
+  async posture(@Query() query: GuardrailPostureQuery): Promise<GuardrailPostureResponse> {
+    return this.service.posture(query);
   }
 }
