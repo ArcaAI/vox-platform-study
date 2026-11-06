@@ -203,22 +203,9 @@ build-admin-console:
     # No LFS smudge: the console's only LFS dependency (rnnoise.wasm via
     # @arcaai/noise-filter) was deleted with SDK 4.0.0 (TASK-1006), so the
     # global GIT_LFS_SKIP_SMUDGE: "1" in .gitlab-ci.yml applies here too.
-    # Browser-reachable gateway origin, inlined into the client bundle.
-    # The gateway host baked into the client bundle. Environment identity lives
-    # in the deployment repo's overlays (overlays/dev sets NEXT_PUBLIC_API_HOST =
-    # api.taphuynh.dev at RUNTIME, which a Next.js client bundle cannot read) —
-    # so the dev pipeline pins the dev gateway host `api-dev.taphuynh.dev` here, by rule, instead of trusting
-    # a project variable that shipped `vox-api-dev.taphuynh.dev` (no DNS record)
-    # into every dev console build. Other pipeline types keep the variable.
-    CONSOLE_GATEWAY_HOST: "$NEXT_PUBLIC_API_HOST"
-    BUILD_ARGS: "--build-arg NEXT_PUBLIC_API_HOST=$CONSOLE_GATEWAY_HOST"
   before_script:
     - !reference [.buildx-registry-login, before_script]
-    - echo "gateway host baked into the console bundle — $CONSOLE_GATEWAY_HOST"
   rules:
-    - if: $PIPELINE_TYPE == "dev"
-      variables:
-        CONSOLE_GATEWAY_HOST: "https://api-dev.taphuynh.dev"
     - !reference [.build-common-rules, rules]
     - if: $CI_COMMIT_TAG =~ /^ADMIN-/ || $CI_COMMIT_TAG =~ /^ALL-/
 

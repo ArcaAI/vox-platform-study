@@ -18,9 +18,6 @@
                 "public/dist/**",
                 "storybook-static/**",
                 "pkg/**"
-            ],
-            "env": [
-                "NEXT_PUBLIC_API_HOST"
             ]
         },
         "@arcaai/database#build": {
@@ -193,6 +190,7 @@
         "CERT_CHECK",
         "CI",
         "CI_COMMIT_TAG",
+        "CONSOLE_GATEWAY_ORIGIN",
         "CORS_ORIGINS",
         "DATABASE_URL",
         "DEBUG",
@@ -472,7 +470,6 @@
         "MQTT_PORT",
         "MQTT_USER",
         "NEST_DEBUG",
-        "NEXT_PUBLIC_API_HOST",
         "NEXT_RUNTIME",
         "NLP_ENTAILMENT_N_GPU_LAYERS",
         "NLP_ENVIRONMENT",

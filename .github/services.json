@@ -61,9 +61,6 @@
       "platforms": [
         "linux/amd64"
       ],
-      "buildArgs": {
-        "NEXT_PUBLIC_API_HOST": "env:NEXT_PUBLIC_API_HOST"
-      },
       "paths": [
         "apps/admin-console/**",
         "packages/ui/**",

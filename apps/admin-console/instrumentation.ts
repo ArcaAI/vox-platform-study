@@ -179,6 +179,8 @@ let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
 export function register(): void {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return;
 
+  console.warn(`[admin-console] browser gateway origin: ${process.env.CONSOLE_GATEWAY_ORIGIN || 'same-origin (CONSOLE_GATEWAY_ORIGIN not set)'}`);
+
   // Fire-and-forget initial registration.
   void registerOnce();
 

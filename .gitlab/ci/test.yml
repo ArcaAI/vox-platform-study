@@ -199,7 +199,7 @@ test-sdk:
 # This job runs `vitest run` directly with `pnpm --filter`, NOT via
 # `pnpm turbo test` — turbo's `test` task `dependsOn: ["build"]`, which for
 # this Next.js app would force a full `next build` (needs
-# NEXT_PUBLIC_API_HOST and other build-time env not provisioned in the test
+# build-time env not provisioned in the test
 # stage) purely to reach the test task; that build is already covered
 # separately by the `build-admin-console` Docker job. Scope is UNIT TESTS
 # ONLY: the ~37-file Playwright e2e suite needs a composed stack (API + BFF +
@@ -309,7 +309,7 @@ test-admin-console-a11y:
     SKIP_DB_PRECHECK: "true"
     PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION: "yes"
     ADMIN_CONSOLE_URL: "http://localhost:5176"
-    NEXT_PUBLIC_API_HOST: "http://localhost:8868"
+    CONSOLE_GATEWAY_ORIGIN: "http://localhost:8868"
     # The CLI `--reporter=json` writes to STDOUT unless this is set; the guard
     # below reads the file, so without it the check would always fail open.
     # Relative to cwd, which `pnpm --filter … exec` sets to apps/admin-console.

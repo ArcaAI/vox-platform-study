@@ -30,7 +30,7 @@ beforeEach(() => {
   FakeEventSource.instances = [];
   vi.stubGlobal('EventSource', FakeEventSource);
   // This project runs in node; the stream listens on `window` for the network coming back.
-  vi.stubGlobal('window', new EventTarget());
+  vi.stubGlobal('window', Object.assign(new EventTarget(), { location: { origin: 'http://localhost:8868' } }));
 });
 
 afterEach(() => {

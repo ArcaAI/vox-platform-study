@@ -1,10 +1,8 @@
 // The admin console's declared environment surface
 // (schema is the source of truth, example files are generated).
 //
-// ONE declaration, three consumers:
+// ONE declaration, two consumers:
 //   * `env.ts`              builds the zod schema for the SERVER-scoped vars.
-//   * `public-env.ts`       reads the CLIENT-scoped var by literal member access
-//                           (required so Next.js can inline it into the bundle).
 //   * `scripts/env-sync.ts` generates `apps/admin-console/.env.sample` and the
 //                           `turbo.json#globalEnv` entries.
 //
@@ -56,14 +54,13 @@ export const ADMIN_CONSOLE_ENV_SETTINGS: readonly AdminConsoleEnvVar[] = [
       'Secret the encrypted session cookie (jose JWE, dir + A256GCM) is keyed from; the 32-byte AES key is derived via SHA-256 in `src/server/session.ts`. Minimum 32 characters — the console refuses to start without it.',
   },
   {
-    name: 'NEXT_PUBLIC_API_HOST',
+    name: 'CONSOLE_GATEWAY_ORIGIN',
     type: 'string',
     required: false,
-    default: 'http://localhost:8868',
-    scope: 'client',
+    scope: 'server',
     label: 'Gateway origin (browser side)',
     description:
-      'Origin the BROWSER connects to directly for SSE/WS streams (authenticated with single-use stream tickets). Inlined into the client bundle by Next.js, so it must be non-secret (`src/config/public-env.ts`).',
+      'Origin the BROWSER connects to directly for SSE/WS streams (authenticated with single-use stream tickets). Read at request time and passed to the page (`src/app/layout.tsx`), so it must be non-secret. Unset means the page origin, for an ingress that routes `/ws` and `/api/v1` to the gateway.',
   },
   {
     name: 'ADMIN_PORT',

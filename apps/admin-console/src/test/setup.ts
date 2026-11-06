@@ -52,3 +52,6 @@ if (typeof Element !== 'undefined' && typeof HTMLElement !== 'undefined') {
  * do not work under Vitest 4.
  */
 expect.extend(axeMatchers);
+
+// Node-environment tests have no page origin to fall back on.
+process.env.CONSOLE_GATEWAY_ORIGIN = 'http://localhost:8868';
