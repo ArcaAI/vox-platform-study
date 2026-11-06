@@ -213,8 +213,11 @@ describe('DnaWritingStylesScreen', () => {
 
     // Dashboard stats from GET /dashboard.
     expect(screen.getByText('Doctors covered')).toBeDefined();
+    // BUG-059: the API's avgVersions averages currentVersionNumber; the tile shows it as edits per report (avgVersions - 1).
+    expect(screen.getByText('Avg edits per report')).toBeDefined();
+    expect(screen.queryByText('Avg versions')).toBeNull();
     expect(screen.getByText('17')).toBeDefined();
-    expect(screen.getByText('2.4')).toBeDefined();
+    expect(screen.getByText('1.4')).toBeDefined();
     expect(screen.getByText(/Usage \u00b7 30d/)).toBeDefined();
     expect(screen.getByText('42')).toBeDefined();
 

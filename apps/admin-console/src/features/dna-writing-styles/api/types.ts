@@ -62,7 +62,7 @@ export interface DnaDashboardRecentActivity {
 export interface DnaDashboard {
   /** Distinct doctors that have a latest report. */
   usersWithStyle: number;
-  /** Average currentVersionNumber across latest reports. */
+  /** Average currentVersionNumber across latest reports; the console shows it as avgVersions - 1 (edits per report, BUG-059). */
   avgVersions: number;
   recentActivity: DnaDashboardRecentActivity;
 }

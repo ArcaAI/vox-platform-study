@@ -156,7 +156,7 @@ function DashboardCard({
               hint="in current filter"
             />
             <StatCard density="compact" label="Doctors covered" value={data ? formatNumber(data.usersWithStyle) : null} isLoading={isLoading} />
-            <StatCard density="compact" label="Avg versions" value={data ? formatNumber(data.avgVersions) : null} isLoading={isLoading} />
+            <StatCard density="compact" label="Avg edits per report" value={data ? formatNumber(Math.max(0, data.avgVersions - 1)) : null} isLoading={isLoading} />
             <StatCard
               density="compact"
               label={data ? `Usage \u00b7 ${data.recentActivity.windowDays}d` : 'Usage'}
