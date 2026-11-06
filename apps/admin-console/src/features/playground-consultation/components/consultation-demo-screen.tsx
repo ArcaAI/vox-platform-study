@@ -753,7 +753,7 @@ function ScribeWorkspace() {
             return;
           }
           if (code === 'CONSULTATION_APPROVED') {
-            toast.error('This consultation is approved, so its note template can no longer be changed.');
+            toast.error('This consultation is signed, so its note can no longer be regenerated.');
             return;
           }
           if (code === 'TEMPLATE_NOT_SELECTABLE') {

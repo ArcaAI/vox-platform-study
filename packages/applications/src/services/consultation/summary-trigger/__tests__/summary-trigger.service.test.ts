@@ -144,9 +144,24 @@ describe('TASK-1101 OD-4 — assertRequestable', () => {
     expect((refusal as ConflictException).getResponse()).toMatchObject({ code: CONSULTATION_NOT_STOPPED });
   });
 
-  it.each(['STOPPED', 'APPROVED', 'CLOSED_COMPLETE', 'CLOSED_INCOMPLETE'])('manual + %s passes', async (status) => {
+  it('manual + STOPPED passes', async () => {
     const { service } = build({});
-    await expect(service.assertRequestable({ tenantId: TENANT, departmentId: null, status, metadata: manual })).resolves.toBeUndefined();
+    await expect(service.assertRequestable({ tenantId: TENANT, departmentId: null, status: 'STOPPED', metadata: manual })).resolves.toBeUndefined();
+  });
+
+  // BUG-009 OD-B — the note on a locked consultation is never replaced, so the job would be thrown
+  // away. Refused in either trigger mode, with the codes every other content write answers.
+  it.each([
+    ['APPROVED', 'CONSULTATION_APPROVED'],
+    ['CLOSED_COMPLETE', 'CONSULTATION_APPROVED'],
+    ['CLOSED_INCOMPLETE', 'CONSULTATION_CLOSED'],
+  ])('%s → 409 %s in both trigger modes', async (status, code) => {
+    const { service } = build({});
+    for (const metadata of [manual, auto]) {
+      const refusal = await service.assertRequestable({ tenantId: TENANT, departmentId: null, status, metadata }).catch((e: unknown) => e);
+      expect(refusal).toBeInstanceOf(ConflictException);
+      expect((refusal as ConflictException).getResponse()).toMatchObject({ code, status });
+    }
   });
 
   it('auto_on_stop + OPEN passes (unchanged)', async () => {
