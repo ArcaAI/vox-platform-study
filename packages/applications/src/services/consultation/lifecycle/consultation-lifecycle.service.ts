@@ -263,6 +263,7 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
 
       if (changed && from === ConsultationStatus.STOPPED) {
         await this.continueCurrentEncounter(current);
+        await this.releaseEmptyEncounterStopped(current);
       }
       if (changed && from === ConsultationStatus.PAUSED) {
         await this.sendControl(await this.liveBoundSessions(consultation), 'resume', consultationId);
@@ -942,6 +943,26 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     } catch (error) {
       this.logger.warn({
         message: 'Re-opening the current encounter failed (the recording start stands)',
+        consultationId: entity.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  /**
+   * BUG-068 — a stop that captured no speech announced an encounter with nothing to build from, and
+   * the claim then blocks the announcement of the stop that does have speech, so that encounter gets
+   * no fact ledger. Recording resumed with no segments: the claim is released. Never throws.
+   */
+  private async releaseEmptyEncounterStopped(entity: ConsultationEntity): Promise<void> {
+    if (!this.markers) return;
+    try {
+      const segments = await this.contextItemRepository.findSegments(entity.id, { encounterSeq: entity.currentEncounterSeq });
+      if (segments.length > 0) return;
+      await this.markers.eval("return redis.call('DEL', KEYS[1])", 1, encounterStoppedRedisKey(entity.id, entity.currentEncounterSeq));
+    } catch (error) {
+      this.logger.warn({
+        message: 'EncounterStopped claim not released (the recording start stands)',
         consultationId: entity.id,
         error: error instanceof Error ? error.message : String(error),
       });

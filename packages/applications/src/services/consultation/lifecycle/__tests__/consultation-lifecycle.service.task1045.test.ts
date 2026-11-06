@@ -574,6 +574,70 @@ describe('ConsultationLifecycleService — stop', () => {
   });
 });
 
+describe('ConsultationLifecycleService — a stop that captured no speech (BUG-068)', () => {
+  /** The SET NX / DEL marker store, shared between the harnesses of one scenario. */
+  const markerStore = (claimed: string[] = []) => {
+    const keys = new Set(claimed);
+    const evalScript = vi.fn(async (script: string, _n: number, key: string) => {
+      if (script.includes("'DEL'")) return keys.delete(key) ? 1 : 0;
+      if (keys.has(key)) return null;
+      keys.add(key);
+      return 'OK';
+    });
+    return { keys, evalScript };
+  };
+  const stopped = () => consultation({ status: ConsultationStatus.STOPPED });
+  const announced = (h: ReturnType<typeof makeHarness>) =>
+    h.eventEmitter.emit.mock.calls.some(([name]) => name === ConsultationPipelineEvent.EncounterStopped);
+
+  it('announces the next stop when recording restarts on an encounter with no segments', async () => {
+    const store = markerStore([encounterStoppedRedisKey(ID, 1)]);
+    const restart = makeHarness(stopped());
+    restart.markers.eval = store.evalScript as never;
+    (restart.contextItems as Record<string, unknown>).findSegments = vi.fn(async () => []);
+
+    await restart.service.start(ID, { sttSessionId: 'stt-a' });
+
+    expect((restart.contextItems as unknown as { findSegments: ReturnType<typeof vi.fn> }).findSegments).toHaveBeenCalledWith(ID, { encounterSeq: 1 });
+    const stop = makeHarness(consultation({ status: ConsultationStatus.RECORDING }));
+    stop.markers.eval = store.evalScript as never;
+    await stop.service.stop(ID);
+    expect(announced(stop)).toBe(true);
+  });
+
+  it('keeps the claim when the encounter already has speech, so it is announced once', async () => {
+    const store = markerStore([encounterStoppedRedisKey(ID, 1)]);
+    const restart = makeHarness(stopped());
+    restart.markers.eval = store.evalScript as never;
+    (restart.contextItems as Record<string, unknown>).findSegments = vi.fn(async () => [{ id: 'seg-1' }]);
+
+    await restart.service.start(ID, { sttSessionId: 'stt-a' });
+
+    expect(store.keys.has(encounterStoppedRedisKey(ID, 1))).toBe(true);
+  });
+
+  it('keeps the claim when the segments cannot be read, and the start stands', async () => {
+    const store = markerStore([encounterStoppedRedisKey(ID, 1)]);
+    const restart = makeHarness(stopped());
+    restart.markers.eval = store.evalScript as never;
+    (restart.contextItems as Record<string, unknown>).findSegments = vi.fn(async () => {
+      throw new Error('db down');
+    });
+
+    await expect(restart.service.start(ID, { sttSessionId: 'stt-a' })).resolves.toMatchObject({ status: 'RECORDING' });
+    expect(store.keys.has(encounterStoppedRedisKey(ID, 1))).toBe(true);
+  });
+
+  it('does not touch the claim on a first start', async () => {
+    const h = makeHarness(consultation());
+    (h.contextItems as Record<string, unknown>).findSegments = vi.fn(async () => []);
+
+    await h.service.start(ID, { sttSessionId: 'stt-a' });
+
+    expect((h.contextItems as unknown as { findSegments: ReturnType<typeof vi.fn> }).findSegments).not.toHaveBeenCalled();
+  });
+});
+
 describe('ConsultationLifecycleService — close', () => {
   it('STOPPED → CLOSED_INCOMPLETE (MANUAL), ends the current encounter, emits closed', async () => {
     const h = makeHarness(consultation({ status: ConsultationStatus.STOPPED }));
