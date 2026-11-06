@@ -337,12 +337,12 @@ Findings:
 
 | # | Severity | Finding |
 |---|---|---|
-| E-1 | Medium, decided 2026-11-06: warning only, not deployed yet | A user deleted after the checkpoint stays deleted, and the restore said nothing. `User` is global and "existing means untouched". `USER_DELETED_MEMBERSHIP_RESTORED` only fires when a membership row changes, and deleting a user changed none. The restore reported COMPLETED, no warnings, with the user gone and login 401 |
+| E-1 | Medium, decided 2026-11-06: warning only, deployed and proven on the cluster | A user deleted after the checkpoint stays deleted, and the restore said nothing. `User` is global and "existing means untouched". `USER_DELETED_MEMBERSHIP_RESTORED` only fires when a membership row changes, and deleting a user changed none. The restore reported COMPLETED, no warnings, with the user gone and login 401 |
 | E-2 | Medium | A new tenant defaults to `STARTER`, whose limits its own reference set exceeds: prompt templates 19 of 10, workflows 1 of 1, departments 8 of 8. It cannot add content until a platform admin sets an override, which this run did for the test tenant |
 | E-3 | Low | Four Trivy image scans failed pipeline 1609 because the database download used the whole 5 minute timeout. A retry passed. It can recur on any push |
 | E-4 | Low | A short `reason` returns 400 before the break-glass check, unlike the order the controller's AUTH-NOTE states. No security effect |
 
-Owner decision on E-1, 2026-11-06: keep the behaviour and add a warning. A restore now reports `USER_DELETED_NOT_RESTORED` with the user ids when a user live in the checkpoint is deleted now. It skips users already deleted at checkpoint time and users `USER_DELETED_MEMBERSHIP_RESTORED` already names. The restore history showed only a count, so it now opens the warning text and user ids. Old code failed with `expected [] to deep equally contain`; with the fix, `vitest.restore.config.ts` ran 40 of 40 and `vitest related` ran 1,428 files, 18,476 passed and 1 skipped. Not seen on the cluster or in a browser yet.
+Owner decision on E-1, 2026-11-06: keep the behaviour and add a warning. A restore now reports `USER_DELETED_NOT_RESTORED` with the user ids when a user live in the checkpoint is deleted now. It skips users already deleted at checkpoint time and users `USER_DELETED_MEMBERSHIP_RESTORED` already names. The restore history showed only a count, so it now opens the warning text and user ids. Old code failed with `expected [] to deep equally contain`; with the fix, `vitest.restore.config.ts` ran 40 of 40 and `vitest related` ran 1,428 files, 18,476 passed and 1 skipped. Deployed as `dev-b81fd039` (pipeline 1613). On the cluster, a user deleted after a checkpoint gave `COMPLETED_WITH_WARNINGS` naming only that user, and `ckpt_nurse`, deleted before it, was not named (`results/06-deleted-user-warning.json`). The console popover shows the text and id (`results/06-console-warning-popover.jpg`). The button overflowed the 240px status column by 34px, so the column is now 320px; that width is not deployed yet.
 
 Not proven by this run:
 
@@ -387,3 +387,4 @@ test was seen RED first.
 | 2026-11-06 | Merged, gates run, status Review. |
 | 2026-11-06 | Pushed and deployed as `dev-8019b6ec`. Cluster e2e passed create, verify, download, upload and restore. Findings E-1 to E-4 recorded. |
 | 2026-11-06 | E-1 decided: warning only. `USER_DELETED_NOT_RESTORED` added, restore history shows warning text. Committed locally, not deployed. |
+| 2026-11-06 | E-1 warning deployed as `dev-b81fd039` and proven on the cluster and in the console. Status column widened after the button clipped. |

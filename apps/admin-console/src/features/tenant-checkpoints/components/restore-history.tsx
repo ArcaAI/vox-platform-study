@@ -50,7 +50,7 @@ const COLUMNS: ColumnDef<TenantCheckpointRestore>[] = [
         <RestoreWarnings warnings={row.original.warnings} />
       </span>
     ),
-    size: 240,
+    size: 320,
   },
   {
     id: 'categories',

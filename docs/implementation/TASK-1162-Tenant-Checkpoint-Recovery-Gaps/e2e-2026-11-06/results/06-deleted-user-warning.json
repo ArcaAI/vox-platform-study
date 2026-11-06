@@ -1,0 +1,13 @@
+{
+  "status": "COMPLETED_WITH_WARNINGS",
+  "restoreId": "01a1b178-e742-716a-b7ef-e382db16b118",
+  "warningCodes": [
+    "USER_DELETED_NOT_RESTORED"
+  ],
+  "message": "Users deleted after this checkpoint were not restored and cannot sign in",
+  "namesDeletedUser": true,
+  "userIdCount": 1,
+  "controlNamed": false,
+  "userStillDeleted": true,
+  "pass": true
+}
