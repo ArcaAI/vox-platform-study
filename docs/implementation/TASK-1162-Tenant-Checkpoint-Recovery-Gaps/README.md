@@ -22,6 +22,7 @@ Owner: Tap Huynh, 2026-11-06. Plan approved ("Now go").
 | OD-5 | Recovery works from the bucket and from upload, sharing one verify path | OQ-5, recommendation stood |
 | OD-6 | `hope-reset` refuses without recent checkpoints on shared dev and UAT, with an explicit override | OQ-6, recommendation stood |
 | OD-7 | The scheduler is on by default and runs weekly | Owner answer, replaces the off-by-default draft of AC-6 |
+| OD-8 | The schedule stays on for the next deploy, before bucket capacity is measured | Owner answer, 2026-11-06, accepting the risk below |
 
 The owner changed only OQ-2 and the cadence, then approved. OD-1 and OD-3 to OD-6 are the drafted
 recommendations, not separately confirmed; any of them can still be overruled.
@@ -313,8 +314,8 @@ Not proved live: PHI decrypting after a restore (ciphertext returns byte-identic
 unchanged), a run started from the console button (the dialog opened; runs were started through the
 API), the recovery upload through the console, and any of this on the k8s cluster.
 
-Before the first scheduled run: bucket capacity is unmeasured, and OD-2 and OD-7 mean the first
-all-tenants run with media starts unattended at the next 01:00 UTC after deploy.
+Accepted risk (OD-8): bucket capacity is unmeasured, and the first all-tenants run with media starts
+unattended at the next 01:00 UTC after deploy. Check that run and the bucket's size the next morning.
 
 ### Findings while building
 
