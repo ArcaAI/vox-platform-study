@@ -39,7 +39,7 @@ from prometheus_client import Counter
 from guardrail.core.availability import CATALOGUE_DEFAULTS, MEDICAL_VALIDATION
 from guardrail.core.logging import get_logger
 from guardrail.services.notices import GuardrailCorrelation
-from guardrail.services.screening import REASON_NOT_SELECTED
+from guardrail.services.screening import REASON_BELOW_FLAG_FLOOR, REASON_NOT_SELECTED
 
 logger = get_logger(__name__)
 
@@ -110,7 +110,9 @@ def _check_record(check: Any) -> dict[str, Any]:
     entry: dict[str, Any] = {"checkId": check.name, "verdict": verdict}
     if check.score is not None:
         entry["score"] = float(check.score)
-    if verdict == "flag" and check.category:
+    # BUG-060: a pass on a label below its flag floor names that label too (`reason` below).
+    floored_pass = verdict == "pass" and check.reason == REASON_BELOW_FLAG_FLOOR
+    if (verdict == "flag" or floored_pass) and check.category:
         entry["category"] = str(check.category)
     if check.confidence is not None:
         entry["confidence"] = float(check.confidence)
@@ -129,6 +131,8 @@ def _check_record(check: Any) -> dict[str, Any]:
         entry["reason"] = str(check.reason)
     elif verdict == "flag" and entry["actionTaken"] == "ignore":
         entry["reason"] = REASON_RECORDED_AS_FINDING
+    elif floored_pass:
+        entry["reason"] = REASON_BELOW_FLAG_FLOOR
     if verdict == "flag":
         # TASK-1063 item 5b (additive): which regions flagged, with their trust, label and score
         # — keys and labels only, never text. A check that carries no per-region detail names
