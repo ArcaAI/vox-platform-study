@@ -118,3 +118,14 @@ Required before deploying: every environment must set `CONSOLE_GATEWAY_ORIGIN`, 
 - Set `CONSOLE_GATEWAY_ORIGIN` on the admin-console Deployment in every environment: dev `https://api-dev.taphuynh.dev`; on-prem `http://192.168.112.6:32458` (or leave unset only if the ingress routes `/ws` and `/api/v1` to the gateway).
 - Remove any `NEXT_PUBLIC_API_HOST` and `CONSOLE_GATEWAY_HOST` build arg or env reference; update `docs/deployment-runbook.md:1057`, which still describes a build-time value.
 - Cluster QA: console pod log shows `[admin-console] browser gateway origin: ...` and `[service-release]` lines; Live Transcription socket opens to that origin on dev and on-prem.
+
+## Cluster QA (2026-11-07, build dev-734675c8, read-only)
+
+| Check | Result | Evidence |
+|---|---|---|
+| Runtime config carries the origin | PASS | `curl https://admin.taphuynh.dev/login` serves `__HOPE_RUNTIME_CONFIG__={"gatewayOrigin":"https://api-dev.taphuynh.dev"}` |
+| Startup log appears in the pod | PASS | Loki, ns `hope-v2-dev`, pod `hope-admin-console-555857ff96-qqrzw`: `[admin-console] browser gateway origin: https://api-dev.taphuynh.dev` |
+| Hook now runs (service-release) | PASS, with a defect | `[service-release] registration rejected 401` every 5 min, as predicted: the gateway guard has no admin-console secret. Non-fatal; needs a gateway-side token (owner decision) |
+| Bundle has no baked host | PASS (partial scope) | 11 JS chunks referenced by `/login` contain neither `taphuynh.dev` nor `localhost:8868`; the Dockerfile guard covers all of `.next/static` |
+| Live Transcription and Consultation Scribe sockets reach the right gateway | NOT RUN | needs a signed-in session plus microphone audio; I may not enter credentials. The code path reads the same `publicEnv.apiHost` shown above |
+| On-prem site | NOT RUN | not reachable from here |
