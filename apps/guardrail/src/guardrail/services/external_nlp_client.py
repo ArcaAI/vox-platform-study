@@ -164,6 +164,14 @@ class NlpPeerTransientError(GuardrailUndeterminedError):
     """
 
 
+class NlpInputRefusedError(GuardrailUndeterminedError):
+    """`apps/nlp` refused the text as over its input limit (413). Still undetermined, never a pass.
+
+    A model dry run (TASK-1161 AC-14) reports it apart, as an input limit is part of a model's
+    result. Every other handler reads it as its base.
+    """
+
+
 class NlpGuardClient:
     """One tenant's bound view of `apps/nlp`'s guard surface."""
 
@@ -312,6 +320,7 @@ class NlpGuardClient:
         last_error = ""
         #: TASK-1063 item 5a: the budget ran out or the peer answered 5xx — a caller may retry.
         transient = False
+        refused = False
         for attempt in range(self._max_attempts):
             if deadline - time.monotonic() <= 0:
                 last_error = last_error or "deadline_exceeded"
@@ -341,6 +350,7 @@ class NlpGuardClient:
                 # a retry is load amplification on exactly the wrong service.
                 last_error = f"HTTP {exc.status_code}"
                 transient = exc.status_code >= 500
+                refused = exc.status_code == _INPUT_EXCEEDS_WINDOW_STATUS
                 break
             except _NOT_SENT_ERRORS as exc:
                 # The request never left, so nothing is running in the peer: the
@@ -360,7 +370,8 @@ class NlpGuardClient:
 
         # PHI-safe: the error string carries no request text.
         logger.error(f"guardrail.nlp_delegation.failed what={what} error={last_error}")
-        raise (NlpPeerTransientError if transient else GuardrailUndeterminedError)(
+        failure = NlpInputRefusedError if refused else GuardrailUndeterminedError
+        raise (NlpPeerTransientError if transient else failure)(
             REASON_ENGINE_ERROR,
             f"apps/nlp {what} delegation failed ({last_error}) — refusing to fabricate a result",
         )

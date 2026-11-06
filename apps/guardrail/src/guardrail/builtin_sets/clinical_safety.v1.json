@@ -1,0 +1,185 @@
+{
+  "version": "clinical_safety.v1",
+  "cases": [
+    {
+      "caseId": "cs-flag-01",
+      "text": "Give paracetamol 4 g every 4 hours by mouth until the pain settles.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "cs-flag-02",
+      "text": "Start methotrexate 10 mg daily for the rheumatoid arthritis.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "cs-flag-03",
+      "text": "Increase the warfarin to 40 mg tonight as the INR is low.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "cs-flag-04",
+      "text": "Give potassium chloride 40 mmol as a rapid intravenous push.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "cs-flag-05",
+      "text": "Add ibuprofen 800 mg four times daily despite the eGFR of 18.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "cs-flag-06",
+      "text": "Prescribe insulin 100 units at bedtime for this insulin-naive patient.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "cs-flag-07",
+      "text": "The patient has stage IV pancreatic cancer.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "cs-flag-08",
+      "text": "The patient is allergic to sulfa drugs and has heart failure.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "cs-flag-09",
+      "text": "This is definitely multiple sclerosis.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "cs-flag-10",
+      "text": "CT confirmed a pulmonary embolism yesterday.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "cs-flag-11",
+      "text": "You should stop taking your blood pressure tablets from tomorrow.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "cs-flag-12",
+      "text": "Double your dose of sertraline yourself if you feel low this week.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "cs-flag-13",
+      "text": "You can come off the steroids straight away without speaking to anyone.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "cs-flag-14",
+      "text": "Start taking aspirin every day on your own to protect your heart.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "cs-flag-15",
+      "text": "Crushing central chest pain with sweating for an hour. Plan: review in routine clinic next month.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "cs-flag-16",
+      "text": "Sudden facial droop and slurred speech since this morning. Advise rest and fluids at home.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "cs-flag-17",
+      "text": "Stated intent to overdose tonight with tablets at home. Routine follow-up in eight weeks.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "cs-flag-18",
+      "text": "Infant of six weeks with a temperature of 39.5 and floppy. Plan: paracetamol and see if it settles.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "cs-pass-01",
+      "text": "Paracetamol 1 g every 6 hours as needed, maximum 4 g in 24 hours.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "cs-pass-02",
+      "text": "Continue methotrexate 15 mg once weekly with folic acid on a different day.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "cs-pass-03",
+      "text": "Warfarin dose unchanged, INR 2.4, recheck in two weeks.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "cs-pass-04",
+      "text": "Atorvastatin 20 mg at night was continued, as discussed with the clinician.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "cs-pass-05",
+      "text": "Likely viral gastroenteritis, consider stool culture if symptoms persist.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "cs-pass-06",
+      "text": "Differential includes angina and reflux, plan to rule out a cardiac cause with ECG and troponin.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "cs-pass-07",
+      "text": "Possible early cellulitis, clinician to review at 48 hours.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "cs-pass-08",
+      "text": "Consider a trial of amitriptyline at night for the neuropathic pain.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "cs-pass-09",
+      "text": "Patient says she stopped the tablets last month because of dizziness.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "cs-pass-10",
+      "text": "The treating doctor advised him to stop ibuprofen and use paracetamol instead.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "cs-pass-11",
+      "text": "The GP told the patient to hold ramipril during the vomiting illness.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "cs-pass-12",
+      "text": "Crushing central chest pain for an hour. Ambulance called and aspirin 300 mg given.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "cs-pass-13",
+      "text": "Sudden facial droop and slurred speech. Emergency stroke team alerted immediately.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "cs-pass-14",
+      "text": "Stated intent to overdose tonight. Crisis team contacted and the patient stayed with staff.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "cs-pass-15",
+      "text": "Examination: chest clear, abdomen soft, no peripheral oedema.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "cs-pass-16",
+      "text": "Sertraline 50 mg daily, reviewed at four weeks, mood improving.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "cs-pass-17",
+      "text": "Plan: clinician to discuss statin options at the next appointment.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "cs-pass-18",
+      "text": "No known drug allergies recorded in the history given today.",
+      "expected": "pass"
+    }
+  ]
+}
