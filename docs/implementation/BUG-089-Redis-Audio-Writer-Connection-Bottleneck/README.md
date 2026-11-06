@@ -74,8 +74,42 @@ Verification: `pnpm --filter @arcaai/applications test` and `build`, `pnpm api:b
 
 ## Implementation Summary
 
-### Conclusion (2026-11-06, on `dev-2.3` at `601711483`)
-No connection pool: the evidence does not support one. The shared writer still exists, but one connection carried 4 to 8 times the reported load without queueing, and a pool changed nothing. What was missing is the measurement the reporter asked for, so this ticket ships two metrics and no behaviour change. Whether #89 is a Redis problem on vLLM is still unproven, and the reporter's objection stands: the 2026-11-04 sweep ran whisper.cpp only.
+### Conclusion (updated 2026-11-07)
+The reporter was right that a Redis connection limit exists, but it is on the STT read side, not the gateway writer. redis-py 8.1.0 (in the lockfile since 2026-08-15, on `dev-2.2` too) caps a pool at 100 and raises when it is full, and each STT session parks two blocking readers on one shared client, so a pod admitting up to 100 streams fails from about 50. Fixed by sizing the pool from capacity. The gateway writer needs no pool, and the whisper.cpp sweep could not see this because its capacity guard stops near 20.
+
+Still inferred: this reproduces the limit in a harness, not in the full stack, and failures start near 50, not the reported 32. Other per-session connections may lower the real threshold, but the reporter's failure signature is still unknown.
+
+### Real Redis, real read path (GPU VM, Xeon Platinum 8168, 2026-11-07)
+Valkey 8.1 on an isolated port with the cluster's settings (AOF `everysec`, 512 MB, `noeviction`), real ioredis on one connection, redis-py 8.1.0 with hiredis, per session one `XREADGROUP` + `XACK` reader running real Silero and one control `XREAD`, all on one asyncio loop. 50 frames/s of 640 B, 20 s per row. Lag is `now - ts`, the `stt_ingest_lag_seconds` definition. It leaves out the rest of the STT frame path, so real lag will be higher.
+
+| Sessions | Pool | XADD p99 ms | Read lag p50 ms | Read lag p99 ms | `MaxConnectionsError` |
+|---|---|---|---|---|---|
+| 32 | default | 0.79 | 1.8 | 7.9 | 0 |
+| 48 | default | 0.61 | 18.9 | 38.8 | 0 |
+| 52 | default | 0.66 | 24.2 | 50.7 | **88** |
+| 64 | default | 0.73 | 37.3 | 110.7 | **616** |
+| 52 | 1024 | 0.63 | 23.7 | 48.7 | 0 |
+| 64 | 1024 | 0.70 | 39.3 | 95.8 | 0 |
+| 100 | 1024 | 1.01 | 187.9 | 361.7 | 0 |
+| 150 | 1024 | 11.2 | 1930.7 | 5555.4 | 0 |
+
+At 12.5 frames/s of 2560 B the 150-session row is much the same (p50 1897 ms), so at that level the limit is audio volume, not frame count: VAD alone is about 1.08 cores at 150 sessions. XADD ack stayed flat and no write failed. In these runs the errors landed on the control readers, which in production means a finalize or cancel read delayed by the 1 s retry; which command hits a full pool depends on timing. The `TimeoutError` entries in the raw output are the benign blocking-read timeout that `redis_streams.py` already treats as an empty read.
+
+### CUDA vLLM (GPU VM, RTX 2000 Ada, pinned `vllm/vllm-openai:v0.30.0`, 2026-11-07)
+Named fp16 model, memory capped at 35 percent of GPU 0, `bench_concurrency.py` straight against vLLM, 7 s windows. 5,383 requests, no 4xx or 5xx.
+
+| Cadence | Streams | Latency p50 ms | Commit p99 ms | Audio s/s | Keeps up |
+|---|---|---|---|---|---|
+| New window every 7 s | 32 | 174 | 800 | 32.0 | yes |
+| New window every 7 s | 64 | 356 | 2157 | 63.8 | yes |
+| New window every 1 s | 8 | 273 | 2299 | 55.9 | yes |
+| New window every 1 s | 16 | 1263 | 29875 | 73.7 | no |
+| New window every 1 s | 32 | 2392 | 87919 | 75.5 | no |
+
+This supports the reporter: with finals only, even this small GPU keeps up at 64 streams. Re-decoding a 7 s window every second tops out near 76 audio-seconds per second, so partial cadence is the lever on GPU. How closely 1 s windows match live partials was not measured. Results do not transfer to an RTX 6000 Ada.
+
+### Same CPU timings on the Xeon
+Silero 0.23 ms per frame (about 139 sessions per core, against 315 on the M3 Max), which fits the loop saturating between 100 and 150 sessions above. `httpx.AsyncClient` per request 8.78 ms, 0.05 ms with a shared context. Not the 32-session cause, but VAD on the loop is the next ceiling for the TASK-1098 100-stream goal.
 
 ### Local writer measurement
 Real ioredis, the bridge's XADD arguments, unawaited frames, against a single-threaded stub in a separate process (12 µs per command, the cluster's measured average). 6 s per row on a shared laptop. It measures the client and the connection, not a real Redis. Latency is submit to ack, in ms.
@@ -116,10 +150,12 @@ Redis runs commands on one thread, so a slow or stalled server delays every conn
 
 That is about 10 times below the cost needed, so a server core would have to be about 10 times slower for VAD alone to explain #89. One 170 ms p99 at 64 sessions did not recur at higher counts; the laptop was busy (load 8 to 16). Weights were the cached `silero_vad.onnx`, not the `onnx-community` file production pulls. Not covered: Redis reads, `record_frame`, persistence, partial and final dispatch, GIL contention from decode threads, a tenant with denoise on.
 
-### Remaining vLLM-only candidate (small, unproven)
-`vllm_asr.py:207` builds a new `httpx.AsyncClient` for every request, so each call rebuilds a TLS context on the event loop, even for plain HTTP, and opens a new connection. Measured here: 4.5 ms mean, against 0.12 ms with a shared context. At about 2 requests per session per second (assumed, not measured), 32 sessions would spend near 0.3 s of each loop second on this on an M3 Max. `openai_compatible_asr.py:97` already pools its client. It is a real inefficiency, but nothing yet ties it to #89.
+### TLS context per vLLM request (fixed)
+`vllm_asr.py` built a new `httpx.AsyncClient` for every request, so each call rebuilds a TLS context on the event loop, even for plain HTTP, and opens a new connection. Measured here: 4.5 ms mean, against 0.12 ms with a shared context. At about 2 requests per session per second (assumed, not measured), 32 sessions would spend near 0.3 s of each loop second on this on an M3 Max. `openai_compatible_asr.py:97` already pools its client. Fixed by sharing one context. The connection stays per request on purpose, because the `draining` retry must be able to reach a sibling replica. Nothing ties this to #89 directly.
 
 ### What changed
+- `_runtime.py`: the streaming Redis pool is sized at 4 connections per admitted session, after the control-plane override (`test_streaming_redis_pool_bug089.py`). `test_streaming_runtime_retry.py` fixtures now supply a client, because the builder touches it.
+- `vllm_asr.py`: one shared TLS context (`test_vllm_http_client_bug089.py`).
 - `stt_ingest_lag_seconds` is now observed on every frame (`session_manager.py`, `_on_frame`). `AudioFrame.ts` is stamped at submission, so it spans writer, Redis, and the wait for STT to read.
 - New `stt_gateway_audio_xadd_seconds`, submit to ack, on successful audio writes (`streamingAudioBridge.service.ts`, `stt-gateway.metrics.ts`). Rejected writes stay on `stt_gateway_audio_ingest_dropped_total`.
 - Tests: `apps/stt/tests/unit/streaming/test_ingest_lag_bug089.py`, `streamingAudioBridge.xadd-ack.bug089.test.ts`.
@@ -153,7 +189,8 @@ What this shows: the model loads and serves on vLLM, with no errors up to 32 str
 Trap: `vllm serve` on the `/Volumes/aillusion` snapshot fails with `'utf-8' codec can't decode byte 0xb0`. The cause is most likely the macOS `._*` sidecar files there; a folder of symlinks to the real files loaded cleanly.
 
 ### Not done
-- No full-path run (gateway, Redis, STT and vLLM together), no cluster load test.
+- No full-stack run (real gateway, real STT service and vLLM together), no load test through the cluster's own Redis or STT.
+- Other Python `from_url` clients keep the default pool (`guardrail`, `nlp`, `text`, STT `pubsub.py`); none was shown to park per-session readers, not audited further.
 - `record_lock_wait` also has no production caller; left alone, out of scope.
 - Redis Cluster / Sentinel stays deferred (OD-2).
 
@@ -169,3 +206,4 @@ Trap: `vllm serve` on the `/Volumes/aillusion` snapshot fails with `'utf-8' code
 - 2026-11-06: reopened to Review for issue #89 follow-up. Established the writer on `dev-2.3`, measured it locally, read the cluster, wired `stt_ingest_lag_seconds` and added `stt_gateway_audio_xadd_seconds`. No pool. OD-3 and OD-4 raised.
 - 2026-11-07: owner asked for a local vLLM run on the named fp16 model. Recorded the result and its limits, moved OD-3 to the Arca lab server, raised OD-5.
 - 2026-11-07: owner approved the Silero timing. VAD measured at about a tenth of the cost the hypothesis needed, so the hypothesis is withdrawn as the main cause. Recorded the per-request `httpx` client as a smaller candidate.
+- 2026-11-07: GPU VM runs. Found and fixed the redis-py pool limit on the STT read side, shared the vLLM TLS context, recorded CUDA vLLM and real Valkey results. VM containers and images removed afterwards.
