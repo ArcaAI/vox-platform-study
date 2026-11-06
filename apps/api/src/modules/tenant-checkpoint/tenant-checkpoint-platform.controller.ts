@@ -53,7 +53,10 @@ export class TenantCheckpointPlatformController {
   @Post('runs')
   @HttpCode(HttpStatus.ACCEPTED)
   @CanManage('Tenant')
-  @ApiOperation({ summary: 'Checkpoint every tenant', description: 'Queues one checkpoint per tenant, except SYSTEM. A busy tenant is skipped and recorded. Exports run one at a time.' })
+  @ApiOperation({
+    summary: 'Checkpoint every tenant',
+    description: 'Queues one checkpoint per tenant, except SYSTEM. A busy tenant is skipped and recorded. Exports run one at a time.',
+  })
   @ApiResponse({ status: 202, type: BulkRunStartedResponse })
   @ApiResponse({ status: 403, description: 'Not a platform administrator.' })
   @ApiResponse({ status: 409, description: 'TENANT_CHECKPOINT_BULK_BUSY: a run is already in progress.' })
@@ -103,7 +106,8 @@ export class TenantCheckpointPlatformController {
   @CanManage('Tenant')
   @ApiOperation({
     summary: 'Adopt an archive',
-    description: 'Gives an archive a checkpoint record and verifies it like an upload. Adopting twice makes no duplicate, and a refused archive is never deleted.',
+    description:
+      'Gives an archive a checkpoint record and verifies it like an upload. Adopting twice makes no duplicate, and a refused archive is never deleted.',
   })
   @ApiResponse({ status: 202, type: TenantCheckpointResponse })
   @ApiResponse({ status: 400, description: 'Not a checkpoint archive key, or the SYSTEM tenant.' })
@@ -118,7 +122,8 @@ export class TenantCheckpointPlatformController {
   @CanManage('Tenant')
   @ApiOperation({
     summary: 'Start uploading an archive for a missing tenant',
-    description: "As the tenant upload, for a tenant that no longer exists. Complete it with the tenant's upload routes. Verification refuses another tenant's archive.",
+    description:
+      "As the tenant upload, for a tenant that no longer exists. Complete it with the tenant's upload routes. Verification refuses another tenant's archive.",
   })
   @ApiResponse({ status: 201, type: InitCheckpointUploadResponse })
   @ApiResponse({ status: 403, description: 'Not a platform administrator, or the SYSTEM tenant.' })
