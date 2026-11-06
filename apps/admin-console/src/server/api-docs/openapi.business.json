@@ -15457,6 +15457,14 @@
           "options": {
             "description": "Additional options for pre-summarization. Engine-selecting keys (`provider`, `textProvider`, `model`, `textModel`) are ignored — the model is the tenant`s TEXT_GENERATION agent.",
             "type": "object"
+          },
+          "previousConsultationIds": {
+            "description": "Previous consultations (same patient, at most 5) whose notes feed THIS pre-summary. Omit to use the visits named when the consultation was opened; send [] to use no previous visit.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "type": "array"
           }
         },
         "type": "object"
