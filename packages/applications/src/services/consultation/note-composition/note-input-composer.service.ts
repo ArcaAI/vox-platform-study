@@ -514,6 +514,12 @@ function cutOffSegmentIds(encounters: readonly NoteSnapshotEncounter[]): Set<str
 
 /** TASK-1077 item 5 — the plan kinds of the current encounter the Today block restates (the follow-up). */
 const TODAY_PLAN_KINDS: ReadonlySet<string> = new Set(['follow_up', 'plan']);
+/**
+ * BUG-068 — on a revisit, what today's conversation said beyond the safety and plan lines. Behind an
+ * earlier record the model kept what the Today block states and dropped these. Prompt input only:
+ * coverage still reads critical facts, so none of them raises a gap or is restored.
+ */
+const TODAY_REVISIT_KINDS: ReadonlySet<string> = new Set(['complaint', 'history', 'exam', 'result']);
 
 function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): InputModel {
   const sourceIds: Record<string, NoteSourceId> = {};
@@ -560,6 +566,10 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
   const currentEncounter = [...encounters].reverse().find((encounter) => encounter.segments.length > 0);
   const todayPlanFacts = (currentEncounter?.ledger?.ledger.facts ?? []).filter(
     (fact) => TODAY_PLAN_KINDS.has(normaliseFactKind(fact.key, fact.kind)) && !superseded.has(fact.factId) && !citesOnly(fact, cutOff),
+  );
+  const todayRevisitFacts = (currentEncounter?.ledger?.ledger.facts ?? []).filter(
+    (fact) =>
+      TODAY_REVISIT_KINDS.has(normaliseFactKind(fact.key, fact.kind)) && !fact.critical && !superseded.has(fact.factId) && !citesOnly(fact, cutOff),
   );
   const todayFactIds = new Set([...todayFacts.map((entry) => entry.fact.factId), ...todayPlanFacts.map((fact) => fact.factId)]);
 
@@ -782,6 +792,9 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
     ...earlierReadingsLines(encounters, statedReadings),
     ...todayFacts.filter((entry) => entry.fact.kind === 'vital').map((entry) => renderLedgerFact(entry.fact, labelsFor(entry.fact.citations), null)),
     ...todayPlanFacts.map((fact) => renderLedgerFact(fact, labelsFor(fact.citations), null)),
+    ...(head.some((block) => block.role === 'pre_summary') ? todayRevisitFacts : []).map((fact) =>
+      renderLedgerFact(fact, labelsFor(fact.citations), null),
+    ),
   ];
   // TASK-1074 item 2 — no vital stated: say so, or the clinic's dated exam reads as today's (L3: PR 84,
   // B.P 100/80, SpO2 97 written under Physical Examination). Only when there IS an earlier record.
