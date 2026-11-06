@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review (implemented on `agent/bug-103-impersonation-renewal`, committed; not verified in a running stack) |
+| Status | Review (implemented on `agent/bug-103-impersonation-renewal`, merged to `dev-2.3`; the Stop flow with a real recording is not verified) |
 | Type | bugfix |
 | Tier | Major (risk flag: authz / impersonation session handling) |
 | Source | https://github.com/ArcaAI/project-hope/issues/103 |
@@ -151,7 +151,9 @@ First failing tests: a 401 while impersonating never replays as the operator (`h
 
 - Stage ②: `vitest related` 19864 passed, 6 failed, 12 files failed, all in `packages/stt`, which this change does not touch (see the report). API `tsc --noEmit` clean; API lint 0 errors; BFF tests 71 passed.
 - RED seen: both new proxy tests fail on the old `hope-proxy.ts` (`Tests 2 failed | 18 passed`). The sweep and renewal tests were written with the code, so their RED was not observed.
-- NOT RUN: e2e (`task-776-route-authz-matrix`), a running-stack check of the console, stage ③.
+- E2E on the test stack, 2026-11-06: `task-776`, `user-impersonation`, `auth-advanced`, `task-950-consultation-identity`, `task-972-consultation-finish-plane`, `task-932-settings-visibility`: 189 passed. New `bug-103-impersonation-renewal.spec.ts`: 6 passed, with a token that had really expired.
+- Console on the test stack, 2026-11-06: all three limits appear on Settings Registry with their defaults, and editing `consultation.state.pausedAutoStopMinutes` to 75 saved at system scope. No console errors.
+- NOT RUN: the BFF renew-and-retry in a browser session, Stop on a real recording, the sweep against live rows, the full stage ③ command. `packages/stt` failures in the worktree are unexplained.
 
 ## Change History
 
@@ -159,3 +161,4 @@ First failing tests: a 401 while impersonating never replays as the operator (`h
 - 2026-11-06: Root cause confirmed from cluster logs and code: impersonation token expiry and silent downgrade to the operator. Fix proposed, awaiting decision.
 - 2026-11-06: Owner decisions OD-1 to OD-4 recorded; renewal and auto-stop design proposed.
 - 2026-11-06: Implemented on `agent/bug-103-impersonation-renewal` (OD-1 to OD-5), committed on that branch.
+- 2026-11-06: Merged to `dev-2.3`. Added the renewal e2e spec and recorded the e2e and console results.
