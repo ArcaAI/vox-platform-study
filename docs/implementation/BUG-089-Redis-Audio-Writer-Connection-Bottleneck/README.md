@@ -124,13 +124,29 @@ Redis runs commands on one thread, so a slow or stalled server delays every conn
 
 Replayed frames after a worker recovery inflate ingest lag, so read it on runs without a restart.
 
+### Local vLLM run (2026-11-07, owner-requested, Apple M3 Max)
+Model `taphuynh/whisper-turbo-ml-en-codeswitch-fullft-2607.29.1-fp16`, loaded by name at the owner's request. vLLM 0.33.0 with the `vllm-metal` 0.33.0 plugin in a throwaway venv, not `arcaenv`; the repo pins 0.30.0 on CUDA, so this is a different engine build. `apps/vllm/scripts/bench_concurrency.py` straight against vLLM, 7 s windows every 7 s, 40 s per step, one WAV, no `hope_vllm` shell.
+
+| Streams | OK | Latency p50 ms | Commit p99 ms | Audio s/s | Final lag s | Keeps up |
+|---|---|---|---|---|---|---|
+| 1 | 5/5 | 567 | 1661 | 1.22 | 0.004 | yes |
+| 4 | 20/20 | 518 | 1307 | 4.13 | 0.004 | yes |
+| 8 | 40/40 | 512 | 1229 | 8.05 | 0.004 | yes |
+| 16 | 80/80 | 6478 | 11556 | 12.13 | 3.36 | yes |
+| 32 | 160/160 | 16042 | 50341 | 13.09 | 34.93 | no |
+
+What this shows: the model loads and serves on vLLM, with no errors up to 32 streams. What it does not show: anything about Redis, because this path has no gateway, Redis or STT in it, and nothing about CUDA throughput. `vllm_metal/v1/stt_model_runner.py` loops over requests and transcribes each in one shot, with no continuous batching, so the ceiling near 13 audio-seconds per second is this plugin on this Mac. It neither supports nor contradicts the reporter's "vLLM is fast" on an RTX 6000 Ada.
+
+Trap: `vllm serve` on the `/Volumes/aillusion` snapshot fails with `'utf-8' codec can't decode byte 0xb0`. The cause is most likely the macOS `._*` sidecar files there; a folder of symlinks to the real files loaded cleanly.
+
 ### Not done
-- No vLLM run, no cluster load test, no Silero cost measurement.
+- No full-path run (gateway, Redis, STT and vLLM together), no cluster load test, no Silero cost measurement.
 - `record_lock_wait` also has no production caller; left alone, out of scope.
 - Redis Cluster / Sentinel stays deferred (OD-2).
 
 ### Owner decisions
-- OD-3: approve one vLLM sweep at 16, 32 and 48 streams on the reporter's architecture, reading the table above. It needs both a load-test yes and a model-load yes. Recommended.
+- OD-3: run the sweep at 16, 32 and 48 streams on the Arca lab server after deploying these metrics, reading the table above. That is the reporter's real architecture. The dev cluster is the wrong place: its vLLM ships at `replicas: 0`, and results do not transfer between GPUs. Recommended.
+- OD-5: approve a local Silero VAD timing run. One number, milliseconds per 32 ms frame, turns the event-loop hypothesis into arithmetic without a cluster.
 - OD-4: if ingest lag is the hop that climbs, open a ticket to move per-frame preprocessing off the event loop, keeping per-session order. Recommended only on that evidence.
 
 ## Change History
@@ -138,3 +154,4 @@ Replayed frames after a worker recovery inflate ingest lag, so read it on runs w
 - 2026-10-30: created from GitHub issue #89 (read-only investigation).
 - 2026-10-31: OD-1 decided by the orchestrator under owner delegation: measure first. This ticket is absorbed into TASK-1098 (W0 measures the Redis audio writer against the 32+ concurrent failure; W1 sizes the pool/scale-out only on that evidence). OD-2 (Redis Cluster/Sentinel vs single instance) stays deferred, as TASK-1098 already records. No code change under this ticket; the open reporter questions (environment, failure signature) move to TASK-1098 W0.
 - 2026-11-06: reopened to Review for issue #89 follow-up. Established the writer on `dev-2.3`, measured it locally, read the cluster, wired `stt_ingest_lag_seconds` and added `stt_gateway_audio_xadd_seconds`. No pool. OD-3 and OD-4 raised.
+- 2026-11-07: owner asked for a local vLLM run on the named fp16 model. Recorded the result and its limits, moved OD-3 to the Arca lab server, raised OD-5.
