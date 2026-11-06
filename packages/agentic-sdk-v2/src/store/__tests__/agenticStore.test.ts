@@ -118,6 +118,58 @@ describe('agenticStore', () => {
       expect(useAgenticStore.getState().consultation).toBeNull();
     });
 
+    describe('BUG-009 — the live transcript belongs to one consultation', () => {
+      const line = { id: 's1', text: 'Visit one line', startTime: 0, endTime: 1, isFinal: true };
+
+      function captureOn(id: string) {
+        const store = useAgenticStore.getState();
+        store.setConsultation({ id, status: 'STOPPED' } as any);
+        store.addTranscriptSegment(line as any);
+        store.setCurrentTranscript('in flight');
+        store.setCurrentInterim({ text: 'in flight' } as any);
+      }
+
+      function expectTranscriptCleared() {
+        const state = useAgenticStore.getState();
+        expect(state.transcriptSegments).toEqual([]);
+        expect(state.currentTranscript).toBe('');
+        expect(state.currentInterim).toBeNull();
+      }
+
+      it('clears it when another consultation is bound', () => {
+        captureOn('visit-1');
+
+        useAgenticStore.getState().setConsultation({ id: 'revisit-2', status: 'OPEN' } as any);
+
+        expectTranscriptCleared();
+      });
+
+      it('clears it when the consultation is unbound', () => {
+        captureOn('visit-1');
+
+        useAgenticStore.getState().setConsultation(null);
+
+        expectTranscriptCleared();
+      });
+
+      it('keeps it when the same consultation is refreshed', () => {
+        captureOn('visit-1');
+
+        useAgenticStore.getState().setConsultation({ id: 'visit-1', status: 'RECORDING' } as any);
+
+        expect(useAgenticStore.getState().transcriptSegments).toEqual([line]);
+        expect(useAgenticStore.getState().currentTranscript).toBe('in flight');
+      });
+
+      it('keeps what was captured before the first consultation was bound', () => {
+        useAgenticStore.getState().addTranscriptSegment(line as any);
+
+        useAgenticStore.getState().setConsultation({ id: 'visit-1', status: 'OPEN' } as any);
+
+        expect(useAgenticStore.getState().transcriptSegments).toEqual([line]);
+      });
+    });
+
     it('should set related consultations', () => {
       const consultations = [{ id: '1' }, { id: '2' }];
 

@@ -557,7 +557,15 @@ const agenticStoreInitializer: StateCreator<AgenticState & AgenticActions> = (se
     }),
 
   // Consultation actions
-  setConsultation: (consultation) => set({ consultation }),
+  // BUG-009 — the live transcript belongs to one consultation: binding another one, or none, must
+  // not leave the previous visit's lines (or the previous patient's) on screen. A refresh of the
+  // same consultation keeps them, and so does the first bind: nothing was captured for another visit.
+  setConsultation: (consultation) =>
+    set((state) =>
+      state.consultation && state.consultation.id !== consultation?.id
+        ? { consultation, currentTranscript: '', currentInterim: null, transcriptSegments: [] }
+        : { consultation },
+    ),
   setRelatedConsultations: (consultations) => set({ relatedConsultations: consultations }),
   setSessionLoading: (loading) => set({ sessionLoading: loading }),
   setSessionError: (error) => set({ sessionError: error }),
