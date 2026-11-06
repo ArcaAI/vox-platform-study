@@ -471,15 +471,29 @@ export class CheckpointReconciler {
           warn('MEDIA_NOT_CAPTURED', 'Restored media rows whose bytes are not in the checkpoint', { mediaIds: [...new Set(missing)].sort() });
         }
       }
+      const reportedDeleted = new Set<string>();
       if (revivedMembers.size) {
         const deleted = await query<{ id: string }>(
           `SELECT "id"::text AS id FROM core."User" WHERE "id" = ANY($1) AND "resourceStatus" = 'DELETED'`,
           [[...revivedMembers]],
         );
         if (deleted.length) {
+          for (const r of deleted) reportedDeleted.add(r.id);
           warn('USER_DELETED_MEMBERSHIP_RESTORED', 'Memberships were restored for users whose account is deleted; they cannot sign in', {
             userIds: deleted.map((r) => r.id).sort(),
           });
+        }
+      }
+      // A User row is global, so a restore never un-deletes one. Say so even when no membership changed.
+      const stagedUsers = staged.get('User');
+      if (stagedUsers) {
+        const deleted = await query<{ id: string }>(
+          `SELECT s."id"::text AS id FROM ${stagingTable(stagedUsers.d)} s JOIN core."User" u ON u."id" = s."id" ` +
+            `WHERE u."resourceStatus" = 'DELETED' AND s."resourceStatus" <> 'DELETED'`,
+        );
+        const userIds = deleted.map((r) => r.id).filter((id) => !reportedDeleted.has(id));
+        if (userIds.length) {
+          warn('USER_DELETED_NOT_RESTORED', 'Users deleted after this checkpoint were not restored and cannot sign in', { userIds: userIds.sort() });
         }
       }
 

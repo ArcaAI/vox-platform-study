@@ -690,6 +690,29 @@ describe.skipIf(!enabled)('tenant checkpoint restore — reconcile against Postg
     expect(res.warnings).toContainEqual(expect.objectContaining({ code: 'USER_DELETED_MEMBERSHIP_RESTORED', detail: { userIds: [s.user2] } }));
   });
 
+  it('E-1 — a user deleted after the checkpoint stays deleted and the restore reports it', async () => {
+    const s = seeded[A];
+    const cp = await checkpointOf(c, A);
+    await run(`UPDATE core."User" SET "resourceStatus" = 'DELETED' WHERE id = $1`, [s.user2]);
+    await mark();
+
+    const res = await restore(cp, A, ['USERS_ACCESS']);
+
+    expect(res.warnings).toContainEqual(expect.objectContaining({ code: 'USER_DELETED_NOT_RESTORED', detail: { userIds: [s.user2] } }));
+    expect((await one(`SELECT "resourceStatus" FROM core."User" WHERE id = $1`, [s.user2])).resourceStatus).toBe('DELETED');
+  });
+
+  it('E-1 — a user already deleted when the checkpoint was taken is not reported', async () => {
+    const s = seeded[A];
+    await run(`UPDATE core."User" SET "resourceStatus" = 'DELETED' WHERE id = $1`, [s.user2]);
+    const cp = await checkpointOf(c, A);
+    await mark();
+
+    const res = await restore(cp, A, ['USERS_ACCESS']);
+
+    expect(res.warnings.map((w) => w.code)).not.toContain('USER_DELETED_NOT_RESTORED');
+  });
+
   it('R2 M-3 — a restored Media row whose bytes are not in the checkpoint is reported', async () => {
     const s = seeded[A];
     const cp = await checkpointOf(c, A);

@@ -2,7 +2,8 @@
 
 import { IconHistory } from '@tabler/icons-react';
 import type { ColumnDef } from '@arcaai/ui';
-import { Badge } from '@arcaai/ui/components/shadcn/badge';
+import { Button } from '@arcaai/ui/components/shadcn/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@arcaai/ui/components/shadcn/popover';
 import { AdminDataGrid, useAdminGridParams } from '@/shared/data/admin-data-grid';
 import { normalizeList } from '@/shared/data/envelopes';
 import { formatDateTime, formatRelativeTime } from '@/shared/format';
@@ -10,6 +11,32 @@ import { EmptyState } from '@/shared/state/empty-state';
 import { useRestores } from '../api/hooks';
 import { RESTORE_CATEGORY_LABELS, type TenantCheckpointRestore } from '../api/types';
 import { RestoreStatusBadge } from './status-badges';
+
+function RestoreWarnings({ warnings }: { warnings: TenantCheckpointRestore['warnings'] }) {
+  if (warnings.length === 0) return null;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="outline" size="sm">
+          {warnings.length === 1 ? '1 warning' : `${warnings.length} warnings`}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-96">
+        <ul className="flex flex-col gap-3 text-sm">
+          {warnings.map((warning) => {
+            const userIds = warning.detail?.userIds;
+            return (
+              <li key={warning.code}>
+                {warning.message}
+                {Array.isArray(userIds) ? <span className="mt-1 block break-all text-muted-foreground">{userIds.join(', ')}</span> : null}
+              </li>
+            );
+          })}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 const COLUMNS: ColumnDef<TenantCheckpointRestore>[] = [
   {
@@ -20,7 +47,7 @@ const COLUMNS: ColumnDef<TenantCheckpointRestore>[] = [
     cell: ({ row }) => (
       <span className="flex items-center gap-2">
         <RestoreStatusBadge status={row.original.status} />
-        {row.original.warnings.length > 0 ? <Badge variant="outline">{row.original.warnings.length} warnings</Badge> : null}
+        <RestoreWarnings warnings={row.original.warnings} />
       </span>
     ),
     size: 240,
