@@ -10,23 +10,41 @@ import { Alert, AlertDescription, AlertTitle } from '@arcaai/ui/components/shadc
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Card } from '@arcaai/ui/components/shadcn/card';
-import { Input } from '@arcaai/ui/components/shadcn/input';
 import { Label } from '@arcaai/ui/components/shadcn/label';
 import { NativeSelect, NativeSelectOption } from '@arcaai/ui/components/shadcn/native-select';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@arcaai/ui/components/shadcn/table';
 import { formatDateTime, formatNumber, formatRelativeTime } from '@/shared/format';
 import { EmptyState } from '@/shared/state/empty-state';
-import { useGuardrailActivity, useGuardrailEvaluations, useGuardrailHealth, useGuardrailPerformance } from '../api/hooks';
-import type { GuardrailActivity, GuardrailEvaluationItem, GuardrailMetricSample, GuardrailMetricsBucket, GuardrailMetricsWindow } from '../api/types';
+import { useGuardrailActivity, useGuardrailEvaluations, useGuardrailHealth, useGuardrailPerformance, useGuardrailTenantOptions } from '../api/hooks';
+import type {
+  GuardrailActivity,
+  GuardrailEvaluationItem,
+  GuardrailMetricSample,
+  GuardrailMetricsBoundedWindow,
+  GuardrailMetricsBucket,
+  GuardrailMetricsWindow,
+} from '../api/types';
 import { ControlErrorState } from './control-states';
+import {
+  GOVERNED_PROMPT_CALLER,
+  checkActivityRows,
+  formatChange,
+  formatRateChange,
+  previousWindow,
+  rateChange,
+  tenantActivityRows,
+  tenantLabel,
+} from './guardrail-control-logic';
+import { MonitoringTenantPicker } from './monitoring-tenant-picker';
+import { PostureSection } from './monitoring-posture';
 import { ResidencyTable } from './parameters-tab';
 
 const RANGES = { '24h': 24, '7d': 24 * 7, '30d': 24 * 30 } as const;
 type RangeKey = keyof typeof RANGES;
 const DEFAULT_BUCKET: Record<RangeKey, GuardrailMetricsBucket> = { '24h': '1h', '7d': '1h', '30d': '1d' };
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CIRCUIT: Record<number, string> = { 0: 'closed', 1: 'half-open', 2: 'open' };
+const VS_PREVIOUS = 'vs previous window';
 
 const pct = (ratio: number | null | undefined) => (ratio === null || ratio === undefined ? '—' : `${(ratio * 100).toFixed(1)}%`);
 const ms = (seconds: number) => `${Math.round(seconds * 1000)} ms`;
@@ -37,7 +55,7 @@ const labelsOf = (sample: GuardrailMetricSample) =>
     .join(' ') ||
   (sample.labels.__name__ ?? '—');
 
-function windowFor(range: RangeKey, bucket: GuardrailMetricsBucket, tenantId: string): GuardrailMetricsWindow {
+function windowFor(range: RangeKey, bucket: GuardrailMetricsBucket, tenantId: string): GuardrailMetricsBoundedWindow {
   const to = new Date();
   const from = new Date(to.getTime() - RANGES[range] * 3_600_000);
   return { from: from.toISOString(), to: to.toISOString(), bucket, ...(tenantId ? { tenantId } : {}) };
@@ -89,8 +107,31 @@ function KpiSkeleton() {
   );
 }
 
-function ActivitySection({ window }: { window: GuardrailMetricsWindow }) {
+/** The absolute value, then its change. Change is shown as a plain fact: no colour says it is good or bad. */
+function WithChange({ value, change }: { value: string; change: string | null }) {
+  return (
+    <>
+      {value}
+      {change === null ? null : <span className="text-muted-foreground ml-1.5 text-xs">{change}</span>}
+    </>
+  );
+}
+
+const countChange = (value: number | null | undefined) => (value === null || value === undefined ? null : formatChange(value));
+const pointsChange = (value: number | null | undefined) => (value === null || value === undefined ? null : formatRateChange(value));
+
+function ActivitySection({
+  window,
+  tenantNames,
+  onSelectTenant,
+}: {
+  window: GuardrailMetricsBoundedWindow;
+  tenantNames: ReadonlyMap<string, string>;
+  onSelectTenant: (tenantId: string) => void;
+}) {
   const query = useGuardrailActivity(window);
+  // A failed or pending comparison only withholds the change; the numbers above it stand.
+  const previous = useGuardrailActivity(previousWindow(window)).data;
   if (query.isError) return <ControlErrorState error={query.error} onRetry={() => void query.refetch()} />;
   const activity = query.data;
   if (!activity) {
@@ -102,15 +143,36 @@ function ActivitySection({ window }: { window: GuardrailMetricsWindow }) {
     );
   }
   const { totals } = activity;
+  const countDelta = (key: 'evaluations' | 'warn' | 'block' | 'unverified' | 'overrides') =>
+    previous ? { value: totals[key] - previous.totals[key], label: VS_PREVIOUS } : undefined;
+  const tenantRows = tenantActivityRows(activity.perTenant, previous?.perTenant);
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
-        <StatCard label="Evaluations" value={formatNumber(totals.evaluations)} />
-        <StatCard label="Flag rate" value={pct(totals.flagRate)} hint="(warn + block) / evaluations" />
-        <StatCard label="Warn" value={formatNumber(totals.warn)} />
-        <StatCard label="Block" value={formatNumber(totals.block)} />
-        <StatCard label="Unverified" value={formatNumber(totals.unverified)} hint="a check could not decide" />
-        <StatCard label="Overrides" value={formatNumber(totals.overrides)} hint="notices acknowledged" />
+        <StatCard label="Evaluations" value={formatNumber(totals.evaluations)} delta={countDelta('evaluations')} deltaIntent="neutral" />
+        <StatCard
+          label="Flag rate"
+          value={pct(totals.flagRate)}
+          delta={previous ? { value: rateChange(totals.flagRate, previous.totals.flagRate), label: `pts ${VS_PREVIOUS}` } : undefined}
+          deltaIntent="neutral"
+          hint="(warn + block) / evaluations"
+        />
+        <StatCard label="Warn" value={formatNumber(totals.warn)} delta={countDelta('warn')} deltaIntent="neutral" />
+        <StatCard label="Block" value={formatNumber(totals.block)} delta={countDelta('block')} deltaIntent="neutral" />
+        <StatCard
+          label="Unverified"
+          value={formatNumber(totals.unverified)}
+          delta={countDelta('unverified')}
+          deltaIntent="neutral"
+          hint="a check could not decide"
+        />
+        <StatCard
+          label="Overrides"
+          value={formatNumber(totals.overrides)}
+          delta={countDelta('overrides')}
+          deltaIntent="neutral"
+          hint="notices acknowledged"
+        />
       </div>
       {totals.evaluations === 0 ? (
         <EmptyState icon={IconChartLine} title="No evaluations in this window" description="Nothing was screened for this range and tenant filter." />
@@ -126,6 +188,48 @@ function ActivitySection({ window }: { window: GuardrailMetricsWindow }) {
             showLegend
             valueFormatter={(value) => formatNumber(value)}
           />
+          <Table aria-label="Per-tenant breakdown">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Tenant</TableHead>
+                <TableHead className="text-right">Evaluations</TableHead>
+                <TableHead className="text-right">Warn</TableHead>
+                <TableHead className="text-right">Block</TableHead>
+                <TableHead className="text-right">Unverified</TableHead>
+                <TableHead className="text-right">Flag rate</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {tenantRows.map((row) => {
+                const name = tenantLabel(row.tenantId, tenantNames);
+                return (
+                  // The name's button is the keyboard path; its click bubbles here, so the row has one handler.
+                  <TableRow key={row.tenantId} className="cursor-pointer" onClick={() => onSelectTenant(row.tenantId)}>
+                    <TableCell>
+                      <Button type="button" variant="link" size="sm" className="h-auto p-0" aria-label={`Show ${name} only`}>
+                        {name}
+                      </Button>
+                    </TableCell>
+                    <TableCell className="text-right font-mono">
+                      <WithChange value={formatNumber(row.evaluations)} change={countChange(row.change?.evaluations)} />
+                    </TableCell>
+                    <TableCell className="text-right font-mono">
+                      <WithChange value={formatNumber(row.warn)} change={countChange(row.change?.warn)} />
+                    </TableCell>
+                    <TableCell className="text-right font-mono">
+                      <WithChange value={formatNumber(row.block)} change={countChange(row.change?.block)} />
+                    </TableCell>
+                    <TableCell className="text-right font-mono">
+                      <WithChange value={formatNumber(row.unverified)} change={countChange(row.change?.unverified)} />
+                    </TableCell>
+                    <TableCell className="text-right font-mono">
+                      <WithChange value={pct(row.flagRate)} change={pointsChange(row.change?.flagRate)} />
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
           <div className="grid gap-4 xl:grid-cols-2">
             <Table aria-label="Per-check results">
               <TableHeader>
@@ -138,13 +242,15 @@ function ActivitySection({ window }: { window: GuardrailMetricsWindow }) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {activity.checks.map((row) => (
+                {checkActivityRows(activity.checks, previous?.checks).map((row) => (
                   <TableRow key={`${row.checkId}-${row.direction}-${row.verdict}-${row.actionTaken}`}>
                     <TableCell className="font-mono text-xs">{row.checkId}</TableCell>
                     <TableCell>{row.direction}</TableCell>
                     <TableCell>{row.verdict}</TableCell>
                     <TableCell>{row.actionTaken}</TableCell>
-                    <TableCell className="text-right font-mono">{formatNumber(row.count)}</TableCell>
+                    <TableCell className="text-right font-mono">
+                      <WithChange value={formatNumber(row.count)} change={countChange(row.change)} />
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -163,28 +269,6 @@ function ActivitySection({ window }: { window: GuardrailMetricsWindow }) {
                     <TableCell className="font-mono text-xs">{row.checkId}</TableCell>
                     <TableCell className="font-mono text-xs">{row.category}</TableCell>
                     <TableCell className="text-right font-mono">{formatNumber(row.count)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            <Table aria-label="Per-tenant breakdown">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Tenant</TableHead>
-                  <TableHead className="text-right">Evaluations</TableHead>
-                  <TableHead className="text-right">Warn</TableHead>
-                  <TableHead className="text-right">Block</TableHead>
-                  <TableHead className="text-right">Unverified</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {activity.perTenant.map((row) => (
-                  <TableRow key={row.tenantId}>
-                    <TableCell className="font-mono text-xs">{row.tenantId}</TableCell>
-                    <TableCell className="text-right font-mono">{formatNumber(row.evaluations)}</TableCell>
-                    <TableCell className="text-right font-mono">{formatNumber(row.warn)}</TableCell>
-                    <TableCell className="text-right font-mono">{formatNumber(row.block)}</TableCell>
-                    <TableCell className="text-right font-mono">{formatNumber(row.unverified)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -305,11 +389,17 @@ function HealthSection() {
   );
 }
 
-function EvaluationsSection({ window }: { window: GuardrailMetricsWindow }) {
+function EvaluationsSection({ window, tenantNames }: { window: GuardrailMetricsWindow; tenantNames: ReadonlyMap<string, string> }) {
   const uid = useId();
   const [decision, setDecision] = useState('');
   const [checkId, setCheckId] = useState('');
   const [cursors, setCursors] = useState<string[]>([]);
+  // A keyset cursor belongs to one window and tenant: a new one starts again from the first page.
+  const [pagedWindow, setPagedWindow] = useState(window);
+  if (pagedWindow !== window) {
+    setPagedWindow(window);
+    setCursors([]);
+  }
   const query = useGuardrailEvaluations({ ...window, decision, checkId, cursor: cursors.at(-1), limit: 50 });
 
   return (
@@ -389,7 +479,7 @@ function EvaluationsSection({ window }: { window: GuardrailMetricsWindow }) {
                       {formatRelativeTime(item.at)}
                     </time>
                   </TableCell>
-                  <TableCell className="font-mono text-xs">{item.tenantId.slice(0, 8)}</TableCell>
+                  <TableCell>{tenantLabel(item.tenantId, tenantNames)}</TableCell>
                   <TableCell>{item.direction}</TableCell>
                   <TableCell>
                     <Badge variant={item.decision === 'block' ? 'destructive' : item.decision === 'allow' ? 'secondary' : 'outline'}>
@@ -401,7 +491,14 @@ function EvaluationsSection({ window }: { window: GuardrailMetricsWindow }) {
                       </Badge>
                     ) : null}
                   </TableCell>
-                  <TableCell className="font-mono text-xs">{item.caller}</TableCell>
+                  <TableCell className="font-mono text-xs">
+                    {item.caller}
+                    {item.caller === GOVERNED_PROMPT_CALLER ? (
+                      <Badge variant="outline" className="ml-1 font-sans">
+                        Authored prompt
+                      </Badge>
+                    ) : null}
+                  </TableCell>
                   <TableCell className="font-mono text-xs">
                     {item.consultationId ? (
                       <Link href={`/consultations/${encodeURIComponent(item.consultationId)}`} className="underline underline-offset-4">
@@ -437,12 +534,11 @@ function EvaluationsSection({ window }: { window: GuardrailMetricsWindow }) {
   );
 }
 
-/** Monitoring (README §11.3 E): activity (DB), performance (fixed PromQL), health, and a content-free drill-down. */
+/** Monitoring (README §11.3 E, TASK-1163): posture, activity (DB), performance (fixed PromQL), health, and a content-free drill-down. */
 export function MonitoringTab() {
   const uid = useId();
   const [range, setRange] = useState<RangeKey>('24h');
   const [bucket, setBucket] = useState<GuardrailMetricsBucket>('1h');
-  const [tenantText, setTenantText] = useState('');
   const [tenantId, setTenantId] = useState('');
   const [nonce, setNonce] = useState(0);
   // The window is fixed at selection time (and on Refresh) so the query key stays stable between renders.
@@ -450,7 +546,8 @@ export function MonitoringTab() {
     void nonce;
     return windowFor(range, bucket, tenantId);
   }, [range, bucket, tenantId, nonce]);
-  const tenantInvalid = tenantText.trim() !== '' && !UUID.test(tenantText.trim());
+  const tenants = useGuardrailTenantOptions();
+  const tenantNames = useMemo(() => new Map((tenants.data ?? []).map((tenant) => [tenant.id, tenant.name])), [tenants.data]);
 
   return (
     <div className="flex flex-col gap-8">
@@ -483,46 +580,39 @@ export function MonitoringTab() {
             <NativeSelectOption value="1d">1 day</NativeSelectOption>
           </NativeSelect>
         </div>
-        <form
-          className="flex flex-col gap-1.5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!tenantInvalid) setTenantId(tenantText.trim());
-          }}
-        >
+        <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${uid}-tenant`} className="text-xs">
-            Tenant id (optional)
+            Tenant
           </Label>
-          <div className="flex gap-2">
-            <Input
-              id={`${uid}-tenant`}
-              value={tenantText}
-              placeholder="all tenants"
-              aria-invalid={tenantInvalid || undefined}
-              aria-describedby={tenantInvalid ? `${uid}-tenant-error` : undefined}
-              className="w-80 font-mono text-xs"
-              onChange={(event) => setTenantText(event.target.value)}
-            />
-            <Button type="submit" variant="outline" size="sm" disabled={tenantInvalid}>
-              Apply
-            </Button>
-          </div>
-          {tenantInvalid ? (
-            <p id={`${uid}-tenant-error`} className="text-destructive text-xs">
-              Enter a tenant UUID, or leave it empty for every tenant.
-            </p>
-          ) : null}
-        </form>
+          <MonitoringTenantPicker
+            id={`${uid}-tenant`}
+            value={tenantId}
+            tenants={tenants.data ?? []}
+            loading={tenants.isPending}
+            unavailable={tenants.isError}
+            tenantNames={tenantNames}
+            onChange={setTenantId}
+          />
+        </div>
         <Button type="button" variant="ghost" size="sm" onClick={() => setNonce(nonce + 1)}>
           Refresh
         </Button>
       </div>
 
+      <section aria-labelledby="mon-posture" className="flex flex-col gap-3">
+        <h2 id="mon-posture" className="text-base font-medium">
+          Posture
+        </h2>
+        <PostureSection tenantId={tenantId} tenantNames={tenantNames} asOf={metricsWindow.to} />
+      </section>
       <section aria-labelledby="mon-activity" className="flex flex-col gap-3">
         <h2 id="mon-activity" className="text-base font-medium">
           Activity
         </h2>
-        <ActivitySection window={metricsWindow} />
+        <p className="text-muted-foreground text-sm">
+          Changes compare with the previous window of the same length. Authored prompt screens count in these totals.
+        </p>
+        <ActivitySection window={metricsWindow} tenantNames={tenantNames} onSelectTenant={setTenantId} />
       </section>
       <section aria-labelledby="mon-performance" className="flex flex-col gap-3">
         <h2 id="mon-performance" className="text-base font-medium">
@@ -540,8 +630,10 @@ export function MonitoringTab() {
         <h2 id="mon-evaluations" className="text-base font-medium">
           Evaluations
         </h2>
-        <p className="text-muted-foreground text-sm">Per-check results only: the judged text is never shown here.</p>
-        <EvaluationsSection window={metricsWindow} />
+        <p className="text-muted-foreground text-sm">
+          Per-check results only: the judged text is never shown here. A warn on an authored prompt does not add an advisory at approval.
+        </p>
+        <EvaluationsSection window={metricsWindow} tenantNames={tenantNames} />
       </section>
     </div>
   );
