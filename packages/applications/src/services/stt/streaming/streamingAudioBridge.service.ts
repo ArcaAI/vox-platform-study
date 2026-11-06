@@ -15,9 +15,9 @@ import { deriveSpeakerLabel, resolveSpeakerAttribution } from './speaker-label';
 import { languageResolutionFromWire } from '../../../common/language';
 import { metadataInForce } from './stream-metadata-timeline';
 import type { SpeakerRoleDisplayLabels } from '../../settings-registry/descriptors/stt-capture-group.descriptors';
-// TASK-985 M-03 — the gateway's Prometheus contract. Imported for the relay-lag observation
-// only; registration is idempotent and side-effect-free beyond the default register.
-import { observeRelayLagFromEntryId } from './stt-gateway.metrics';
+// TASK-985 M-03 — the gateway's Prometheus contract. Imported for the relay-lag and XADD-ack
+// observations only; registration is idempotent and side-effect-free beyond the default register.
+import { observeRelayLagFromEntryId, sttGatewayAudioXaddSeconds } from './stt-gateway.metrics';
 
 /**
  * XREAD BLOCK window in milliseconds. 500 (down from
@@ -318,6 +318,7 @@ export class StreamingAudioBridgeService implements OnModuleInit, OnModuleDestro
     }
 
     const streamKey = `stt:audio:${sessionId}`;
+    const submittedAt = performance.now();
 
     await this.writerRedis.xadd(
       streamKey,
@@ -343,6 +344,7 @@ export class StreamingAudioBridgeService implements OnModuleInit, OnModuleDestro
       // the first traceparent it sees and ignores the field thereafter.
       ...(traceCarrier ? traceCarrierToArgs(traceCarrier) : []),
     );
+    sttGatewayAudioXaddSeconds.observe((performance.now() - submittedAt) / 1000);
   }
 
   // ------------------------------------------------------------------
