@@ -125,6 +125,15 @@ const PRIOR_VISIT_SUMMARY_GUIDANCE = [
 ].join('\n');
 
 /**
+ * BUG-068 — the pre-summary body points only at the history section, so once a linked visit fills
+ * it nothing names CASE NOTES and the model left a pasted note out. Added only when both are present.
+ */
+const CASE_NOTES_BESIDE_HISTORY_GUIDANCE = [
+  "The CASE NOTES data section is this patient's earlier record too, supplied by the clinician for this visit.",
+  'Summarise it with the other earlier records. Never leave out what it states.',
+].join('\n');
+
+/**
  * The platform guidance that accompanies a composed note plan's blocks (system message).
  *
  * It states how the record is laid out and which source wins, so a multi-encounter consultation is
@@ -656,6 +665,12 @@ export class PromptAssemblyService {
       noteInputs ? { key: 'note-inputs', text: hasLabelledInputLine(noteInputs) ? NOTE_INPUTS_GUIDANCE : NOTE_INPUTS_GUIDANCE_UNLABELLED } : null,
       values.prior_visit_summary || noteInputs?.some((block) => block.key === 'prior_visit_summary')
         ? { key: 'prior-visit-summary', text: PRIOR_VISIT_SUMMARY_GUIDANCE }
+        : null,
+      params.promptType === 'pre-summary' &&
+      !noteInputs &&
+      values.case_notes &&
+      (values.previous_case_notes_summary || values.same_day_prequel_summary)
+        ? { key: 'case-notes-beside-history', text: CASE_NOTES_BESIDE_HISTORY_GUIDANCE }
         : null,
       values.dna_style_text && !dnaPlacedByBody ? { key: 'dna-style', text: DNA_STYLE_GUIDANCE } : null,
       values.dna_redaction_rules_text && !rulesPlacedByBody ? { key: 'dna-redaction-rules', text: DNA_REDACTION_GUIDANCE } : null,
