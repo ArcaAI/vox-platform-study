@@ -299,6 +299,9 @@ describe('DnaWritingStylesScreen', () => {
     expect(items[0].textContent).toContain('v3');
     expect(items[0].textContent).toContain('manual edit');
     expect(items[1].textContent).toContain('v2');
+    // BUG-059: each timeline row names what the number is, an edit of this report (v1 = as generated).
+    expect(items[0].textContent).toContain('Edit 2');
+    expect(items[1].textContent).toContain('Edit 1');
     expect(items[1].textContent).toContain('auto-generate');
 
     // PHI posture caption (frame 33).

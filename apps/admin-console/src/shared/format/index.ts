@@ -14,6 +14,11 @@ export function formatDnaEditCount(currentVersionNumber: number): string {
   return edits === 0 ? 'Unedited' : `${edits} ${edits === 1 ? 'edit' : 'edits'}`;
 }
 
+/** BUG-059: names what a version row is. v1 is the generated text; v2 and later are manual edits of that report. */
+export function formatDnaVersionKind(versionNumber: number): string {
+  return versionNumber <= 1 ? 'As generated' : `Edit ${versionNumber - 1}`;
+}
+
 export function formatNumber(value: number | null | undefined): string {
   if (value === null || value === undefined || Number.isNaN(value)) return EM_DASH;
   return numberFormat.format(value);
