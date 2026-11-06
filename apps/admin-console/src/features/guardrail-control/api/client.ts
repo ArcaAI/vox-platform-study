@@ -21,11 +21,12 @@ import type {
   GuardrailMetricsWindow,
   GuardrailModelServingSummary,
   GuardrailPerformance,
-  GuardrailPosture,
   GuardrailPolicyKeys,
   GuardrailPolicyKeyWriteResult,
   GuardrailPolicyRevisions,
+  GuardrailPosture,
   GuardrailStoredPolicy,
+  GuardrailTenantOption,
 } from './types';
 
 const AVAILABILITY = 'admin/guardrail/availability';

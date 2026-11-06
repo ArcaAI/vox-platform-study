@@ -213,7 +213,8 @@ export class GuardrailPostureCheck {
   @ApiProperty() locked!: boolean;
   @ApiProperty({
     enum: GUARDRAIL_POSTURE_SOURCES,
-    description: '`override`: the viewed tier states it (on the platform default, SYSTEM over the catalogue). `inherited`: it follows SYSTEM. `catalogue`: no tier states it.',
+    description:
+      '`override`: the viewed tier states it (on the platform default, SYSTEM over the catalogue). `inherited`: it follows SYSTEM. `catalogue`: no tier states it.',
   })
   source!: GuardrailPostureSource;
 }
