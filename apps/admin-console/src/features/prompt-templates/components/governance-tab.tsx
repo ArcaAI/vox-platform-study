@@ -45,6 +45,7 @@ import {
   ApprovalPin,
   ScreeningOverrideDialog,
   ScreeningOverrideNotice,
+  ScreeningAdvisoryNote,
   ScreeningRefusalPanel,
   TemplateStatusBadge,
   isOverridableRefusal,
@@ -382,6 +383,7 @@ export function ApprovePanel({
   // server too (400), so the button says why instead of failing after the click.
   const syntaxInvalid = hasTemplateSyntaxError(template.content);
   const screening = screeningOutcome(approve.error);
+  const advisories = (override.data ?? approve.data)?.screeningAdvisories ?? [];
   // TASK-1131 — the operator's own super-admin session, not one impersonating somebody else. The server
   // is the boundary (403 for anyone else); this only keeps the offer away from those it would refuse.
   const superAdmin = session.data?.isElevated === true && session.data?.effectiveIsElevated !== false;
@@ -461,6 +463,7 @@ export function ApprovePanel({
             onReload?.();
           }}
         />
+        {advisories.length > 0 ? <ScreeningAdvisoryNote advisories={advisories} /> : null}
         {screening ? (
           <ScreeningRefusalPanel
             outcome={screening}

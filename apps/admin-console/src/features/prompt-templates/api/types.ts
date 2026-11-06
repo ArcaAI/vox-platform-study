@@ -65,6 +65,8 @@ export interface ScreeningOverrideInput {
  * the human-meaningful PromptVersion history counter shown as "vN".
  */
 export interface PromptTemplate {
+  /** TASK-1131 AC-B1 — only on the approve response that raised them, one per code. */
+  screeningAdvisories?: Array<{ code: string; reason: string }>;
   id: string;
   /**
    * Owning tenant. `SYSTEM_TENANT_ID` marks a platform/library row, which only

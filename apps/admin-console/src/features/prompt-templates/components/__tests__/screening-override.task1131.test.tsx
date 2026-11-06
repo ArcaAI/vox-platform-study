@@ -17,6 +17,7 @@ import type { PromptTemplate } from '../../api/types';
 const mocks = vi.hoisted(() => ({
   session: { isElevated: true, effectiveIsElevated: true } as Record<string, unknown>,
   approveError: null as unknown,
+  approveData: undefined as unknown,
   overrideError: null as unknown,
   approve: vi.fn(),
   override: vi.fn(),
@@ -44,6 +45,7 @@ vi.mock('../../api', async (importOriginal) => ({
       mutate: isOverride ? mocks.override : mocks.approve,
       isPending: false,
       error: isOverride ? mocks.overrideError : mocks.approveError,
+      data: isOverride ? undefined : mocks.approveData,
       reset: vi.fn(),
     };
   },
@@ -77,6 +79,7 @@ const REASON = 'Reviewed by clinical lead; the judge misread a date rule.';
 
 beforeEach(() => {
   mocks.session = { isElevated: true, effectiveIsElevated: true };
+  mocks.approveData = undefined;
   mocks.approveError = null;
   mocks.overrideError = null;
   mocks.calls = 0;
@@ -116,14 +119,39 @@ describe('screeningOutcome / isOverridableRefusal', () => {
   });
 });
 
+describe('ApprovePanel — after a passing approve (AC-B1)', () => {
+  it('shows the advisories as a quiet note, not an alert', () => {
+    mocks.approveData = { ...template, screeningAdvisories: [{ code: 'PROMPT_INJECTION_ADVISORY', reason: 'r' }] };
+    renderWithProviders(<ApprovePanel template={template} etag={'"5"'} />);
+    const note = screen.getByRole('status');
+    expect(note.textContent).toMatch(/Approved with a note/);
+    expect(note.textContent).toMatch(/Possible instruction override/);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows nothing when the approve raised no advisory', () => {
+    mocks.approveData = { ...template };
+    renderWithProviders(<ApprovePanel template={template} etag={'"5"'} />);
+    expect(screen.queryByText(/Approved with a note/)).toBeNull();
+  });
+});
+
 describe('ApprovePanel — after a refusal', () => {
-  it('shows the blocking reason and the window counts, and not the advisory', () => {
+  it('shows the blocking reason and the window counts, with the advisory apart and not as the cause (AC-B2)', () => {
     mocks.approveError = medicalRefusal();
     renderWithProviders(<ApprovePanel template={template} etag={'"5"'} />);
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toMatch(/Unsafe content/);
     expect(alert.textContent).toMatch(/1 of 8 sections judged off medical scope/);
-    expect(alert.textContent).not.toMatch(/injection/i);
+    const noted = within(alert).getByText(/not the reason for this refusal/i).parentElement as HTMLElement;
+    expect(noted.textContent).toMatch(/Possible instruction override/);
+    expect(noted.textContent).not.toMatch(/Unsafe content/);
+  });
+
+  it('shows no advisory section on a refusal that has none', () => {
+    mocks.approveError = refusal([medicalScope], 'PROMPT_SCREENING_UNSAFE');
+    renderWithProviders(<ApprovePanel template={template} etag={'"5"'} />);
+    expect(screen.queryByText(/not the reason for this refusal/i)).toBeNull();
   });
 
   it('omits the counts when they are unknown', () => {

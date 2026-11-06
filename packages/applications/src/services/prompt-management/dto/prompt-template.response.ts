@@ -44,6 +44,15 @@ export class PromptScreeningOverrideResponse {
   offScopeWindows?: number;
 }
 
+/** TASK-1131 AC-B1 — a screening advisory on a passing approve: a code and a fixed reason, never prompt text. */
+export class PromptScreeningAdvisoryResponse {
+  @ApiProperty({ description: 'The advisory finding code.', example: 'PROMPT_INJECTION_ADVISORY' })
+  code!: string;
+
+  @ApiProperty({ description: 'Why it was raised. Names the check, never the screened text.' })
+  reason!: string;
+}
+
 export class PromptTemplateResponse {
   @ApiProperty({ description: 'Template ID' })
   id: string;
@@ -62,6 +71,10 @@ export class PromptTemplateResponse {
 
   @ApiPropertyOptional({ description: 'Template description' })
   description?: string;
+
+  /** TASK-1131 AC-B1 — only on the approve that raised them, one per code. They did not hold the approval. */
+  @ApiPropertyOptional({ description: 'Screening advisories raised by this approve, one per code. Present only on the approve response.', type: [PromptScreeningAdvisoryResponse] })
+  screeningAdvisories?: PromptScreeningAdvisoryResponse[];
 
   @ApiProperty({ description: 'Prompt content text' })
   content: string;

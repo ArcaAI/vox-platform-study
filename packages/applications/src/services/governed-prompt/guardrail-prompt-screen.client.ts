@@ -31,6 +31,8 @@ export interface PromptScreenOutcome {
   readonly decision: 'allow' | 'block';
   /** The checks that blocked, in guardrail's evaluation order. */
   readonly reasons: readonly string[];
+  /** TASK-1131 — the checks that flagged at action `warn`. `decision` reads `allow` for them, and `reasons` omits them. */
+  readonly warned?: readonly string[];
   /** A check could not run — guardrail blocked by fail-closed posture, not by a verdict. */
   readonly undetermined: boolean;
   /** The region keys guardrail found a PII span in. */
@@ -190,6 +192,10 @@ export class GuardrailPromptScreenClient {
     const reasons = Array.isArray(body?.reasons) ? body.reasons.filter((reason): reason is string => typeof reason === 'string') : [];
     const checks = Array.isArray(body?.checks) ? body.checks : [];
     const undetermined = checks.some((check) => (check as { outcome?: unknown } | null)?.outcome === 'undetermined');
+    const warned = checks.flatMap((check) => {
+      const { name, verdict, actionTaken } = (check ?? {}) as { name?: unknown; verdict?: unknown; actionTaken?: unknown };
+      return typeof name === 'string' && verdict === 'flag' && actionTaken === 'warn' ? [name] : [];
+    });
     const piiRegions = new Set<string>();
     const quasiRegions = new Set<string>();
     for (const raw of Array.isArray(body?.pii_spans) ? body.pii_spans : []) {
@@ -211,7 +217,7 @@ export class GuardrailPromptScreenClient {
       else quasiRegions.add(region);
     }
     for (const region of piiRegions) quasiRegions.delete(region);
-    return { decision, reasons, undetermined, piiRegions, quasiRegions };
+    return { decision, reasons, warned, undetermined, piiRegions, quasiRegions };
   }
 }
 

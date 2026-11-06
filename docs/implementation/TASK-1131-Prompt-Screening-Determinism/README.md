@@ -130,9 +130,9 @@ Decision pending: the owner chooses the window (OD-4). Live stays at 2,000. File
 
 **Not yet tested:** a criterion rewording, or a second look at flagged windows. Both were suggested by these same false flags, so either needs fresh paragraphs and templates to report on. These sets are now dev data for that work.
 
-## Injection advisory under warn (2026-11-06, plan awaiting approval)
+## Injection advisory under warn (2026-11-06, built, not deployed)
 
-Owner, 2026-11-06: "Yes, plan the fix". Nothing built. Tier: Standard for Part A; Part B adds a response field, so Major with the public API flag.
+Approved by the owner, 2026-11-06: "Approve with Part B", which accepted OD-A1 yes, OD-A2 yes, OD-A3 not now. Tier: Major, public API flag from Part B.
 
 ### What happens today (read from code, not run live)
 
@@ -185,6 +185,39 @@ Part B, showing:
 | OD-A1 | Include Part B, since the approve screen never showed this advisory? | Yes. It is what "show" means, and it is small |
 | OD-A2 | With `injectionBlocking` on and the check at warn, does a flag refuse? | Yes. The setting says a flag refuses, and it stays off by default |
 | OD-A3 | Treat `prompt_safety` the same way? | Not now. It false-flags clinical text, so it would add noise; revisit after flag tuning |
+
+### Implementation summary
+
+- **Client:** `PromptScreenOutcome.warned` lists checks with verdict `flag` and action taken `warn`, read from the `checks` guardrail already returns. No guardrail change.
+- **Registry:** `attribute` and `codesFor` treat a warned injection flag like a blocked one. `governedPrompt.injectionBlocking` works again at warn. A warned `prompt_safety` adds nothing and triggers no extra screen (OD-A3).
+- **Approve:** `screeningAdvisories` on the approve response, one per code, codes and reasons only. Five artifacts regenerated; only the schema gained a field.
+- **Console:** "Approved with a note" as a `role="status"` note in `ApprovePanel`; on a refusal, advisories sit under "Also noted, but not the reason for this refusal". All three advisory codes show, because the response carries whatever was recorded.
+
+Changed from the plan: an existing refusal test said the panel never shows an advisory. AC-B2 reverses that, so it was rewritten. The client test gained `warned: []`, an added field.
+
+### Gate evidence
+
+RED seen: `Tests  6 failed | 55 passed (61)` on the server, `Tests  2 failed | 32 passed (34)` on the console.
+
+```
+vitest related, 4 server files       Tests 6 failed | 18557 passed | 1 skipped; all failures packages/stt, @arcaai/room unbuilt in the new worktree
+vitest run packages/stt, after build Tests 327 passed (327)
+vitest governed-prompt, prompt-mgmt  Tests 636 passed (636)
+vitest prompt-templates (console)    Tests 191 passed (191)
+typecheck                            @arcaai/applications and @arcaai/admin-console clean
+eslint, touched files                0 errors; warnings on untouched lines only
+api:openapi:check                    OK
+api:portal:check                     no drift
+vox-node gen:admin:check             no drift
+axe, light and dark                  0 violations on a temporary page, since removed
+```
+
+### NOT RUN
+
+- Stage 3, which runs once after merge.
+- API e2e for approve. The route and authz did not change; the field is covered by the unit test. To run at stage 3 if the test stack is free.
+- A real approve with a real flag, in a browser or on the cluster. The note was seen on a temporary page with fixed data, not in `ApprovePanel` on a live template. Rollout step 3 covers it.
+- The live value of `governedPrompt.injectionBlocking`. Rollout step 1.
 
 ## Requirement Analysis
 - **AC-1 (true code)** Given a refusal caused by the medical-scope check and an advisory flag, when approve answers 409, then the top-level `code` is the first blocking finding's code (`PROMPT_SCREENING_UNSAFE`), and advisories never become the top-level code. Test: `packages/applications/src/services/prompt-management/__tests__/prompt-management.approve-screening.task1047.test.ts`.
@@ -277,3 +310,4 @@ NOT RUN: whole console suite after the load timeouts; console override dialog in
 | 2026-11-06 | TASK-1160 long-window results reviewed; window size still undecided. |
 | 2026-11-06 | Granite measured at 600, 800 and 2,000 with the prompt-scope criterion. No size meets the bar; the 600 to 800 proposal withdrawn. |
 | 2026-11-06 | Recorded the effect of `jailbreak_detection` moving to warn, and planned the advisory fix. Corrected: the template approve screen never showed this advisory. |
+| 2026-11-06 | Advisory fix approved with Part B and built on `agent/task-1131-advisory`. Stage 2 green. Not merged or deployed. |

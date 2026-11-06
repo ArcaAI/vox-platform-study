@@ -164,6 +164,28 @@ describe('approveTemplate — authoring-time screening (OD-4)', () => {
     expect(body.findings.map((finding) => finding.code)).toEqual(['PROMPT_INJECTION_ADVISORY', 'PROMPT_SAFETY_ADVISORY', code]);
   });
 
+  // TASK-1131 AC-B1 — advisories never hold an approval, so the response is the only place the approver sees them.
+  it('a passing approve returns its advisories, once per code, as codes and reasons only', async () => {
+    const piece = { pieceKind: 'TEMPLATE_BODY', pieceKey: 'body', reason: 'flagged' };
+    registry.screenAndRegister.mockResolvedValue({
+      passed: true,
+      policyVersion: 'pv-1',
+      digests: ['a', 'b'],
+      findings: [
+        { ...piece, digest: 'a'.repeat(64), code: 'PROMPT_INJECTION_ADVISORY' },
+        { ...piece, digest: 'b'.repeat(64), code: 'PROMPT_INJECTION_ADVISORY' },
+      ],
+    });
+    const approved = await makeService().approveTemplate('tpl-1', { expectedVersion: 2 } as never);
+    expect(approved.screeningAdvisories).toEqual([{ code: 'PROMPT_INJECTION_ADVISORY', reason: 'flagged' }]);
+  });
+
+  it('a clean approve carries no advisory field', async () => {
+    registry.screenAndRegister.mockResolvedValue({ passed: true, policyVersion: 'pv-1', digests: ['a'], findings: [] });
+    const approved = await makeService().approveTemplate('tpl-1', { expectedVersion: 2 } as never);
+    expect(approved).not.toHaveProperty('screeningAdvisories');
+  });
+
   it('an unavailable check beside a real verdict is a 409 named after the verdict', async () => {
     const piece = { pieceKind: 'TEMPLATE_BODY', pieceKey: 'body', digest: 'd'.repeat(64), reason: 'r' };
     registry.screenAndRegister.mockResolvedValue({
