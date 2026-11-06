@@ -1,11 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsISO8601, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
+import { IsIn, IsInt, IsISO8601, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { GUARDRAIL_CHECK_IDS, GUARDRAIL_DECISIONS, GUARDRAIL_DIRECTIONS } from '@arcaai/types';
 
 /** Bucket widths the activity series may be cut into. */
 export const GUARDRAIL_METRICS_BUCKETS = ['5m', '1h', '1d'] as const;
 export type GuardrailMetricsBucket = (typeof GUARDRAIL_METRICS_BUCKETS)[number];
+
+/** Shape only: seeded tenants (SYSTEM, Global, ArcaAI) have structured ids that `@IsUUID()` refuses. */
+const TENANT_ID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export class GuardrailMetricsWindowQuery {
   @ApiPropertyOptional({ description: 'ISO-8601 start (inclusive). Default: 24 h before `to`.' })
@@ -25,7 +28,7 @@ export class GuardrailMetricsWindowQuery {
 
   @ApiPropertyOptional({ description: 'Narrow to one tenant. Absent = every tenant (platform view).' })
   @IsOptional()
-  @IsUUID()
+  @Matches(TENANT_ID_SHAPE, { message: 'tenantId must be a tenant id' })
   tenantId?: string;
 }
 
@@ -181,7 +184,7 @@ export class GuardrailHealthResponse {
 export class GuardrailPostureQuery {
   @ApiPropertyOptional({ description: 'The tenant whose checks to answer. Absent = the platform default (SYSTEM).' })
   @IsOptional()
-  @IsUUID()
+  @Matches(TENANT_ID_SHAPE, { message: 'tenantId must be a tenant id' })
   tenantId?: string;
 }
 
