@@ -12,7 +12,7 @@ export class TenantCheckpointResponse {
   @ApiProperty() id!: string;
   @ApiProperty() tenantId!: string;
   @ApiProperty() label!: string;
-  @ApiProperty({ enum: ['MANUAL', 'SAFETY'] }) kind!: 'MANUAL' | 'SAFETY';
+  @ApiProperty({ enum: ['MANUAL', 'SAFETY', 'SCHEDULED'] }) kind!: 'MANUAL' | 'SAFETY' | 'SCHEDULED';
   @ApiProperty({ enum: ['CREATED', 'UPLOADED'] }) origin!: 'CREATED' | 'UPLOADED';
   @ApiProperty({ enum: ['PENDING', 'UPLOADING', 'RUNNING', 'READY', 'FAILED', 'CANCELLED'] })
   status!: 'PENDING' | 'UPLOADING' | 'RUNNING' | 'READY' | 'FAILED' | 'CANCELLED';
@@ -50,8 +50,8 @@ export class RestoreWarningResponse {
 export class TenantCheckpointRestoreResponse {
   @ApiProperty() id!: string;
   @ApiProperty() checkpointId!: string;
-  @ApiProperty({ enum: ['CONFIG_CONTENT', 'USERS_ACCESS', 'CLINICAL'], isArray: true }) categories!: (
-    'CONFIG_CONTENT' | 'USERS_ACCESS' | 'CLINICAL'
+  @ApiProperty({ enum: ['CONFIG_CONTENT', 'USERS_ACCESS', 'CLINICAL', 'LOGS'], isArray: true }) categories!: (
+    'CONFIG_CONTENT' | 'USERS_ACCESS' | 'CLINICAL' | 'LOGS'
   )[];
   @ApiProperty() reason!: string;
   @ApiProperty({

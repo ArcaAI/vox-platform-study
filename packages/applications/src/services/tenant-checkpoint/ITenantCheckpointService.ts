@@ -25,6 +25,7 @@ export interface ITenantCheckpointService {
   downloadUrl(tenantId: string, checkpointId: string): Promise<CheckpointDownloadUrlResponse>;
   delete(tenantId: string, checkpointId: string): Promise<void>;
   initUpload(tenantId: string, request: InitCheckpointUploadRequest): Promise<InitCheckpointUploadResponse>;
+  initRecoveryUpload(tenantId: string, request: InitCheckpointUploadRequest): Promise<InitCheckpointUploadResponse>;
   /** `uploadRef` is the multipart upload id returned by `initUpload` (the checkpoint id is accepted too). */
   completeUpload(tenantId: string, uploadRef: string, request: CompleteCheckpointUploadRequest): Promise<TenantCheckpointResponse>;
   abortUpload(tenantId: string, uploadRef: string): Promise<TenantCheckpointResponse>;

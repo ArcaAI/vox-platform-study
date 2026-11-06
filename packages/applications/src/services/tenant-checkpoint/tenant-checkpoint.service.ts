@@ -425,6 +425,16 @@ export class TenantCheckpointService extends BaseService implements ITenantCheck
   async initUpload(tenantId: string, request: InitCheckpointUploadRequest): Promise<InitCheckpointUploadResponse> {
     this.assertNotSystem(tenantId);
     await this.loadTenant(tenantId);
+    return this.startUpload(tenantId, request);
+  }
+
+  /** TASK-1162: the same upload for a tenant a wipe removed. Verification still refuses another tenant's archive. */
+  async initRecoveryUpload(tenantId: string, request: InitCheckpointUploadRequest): Promise<InitCheckpointUploadResponse> {
+    this.assertNotSystem(tenantId);
+    return this.startUpload(tenantId, request);
+  }
+
+  private async startUpload(tenantId: string, request: InitCheckpointUploadRequest): Promise<InitCheckpointUploadResponse> {
     const limitGb = this.settings.resolve<number>(TENANT_CHECKPOINT_MAX_UPLOAD_GB_KEY, tenantId).value ?? TENANT_CHECKPOINT_DEFAULTS.maxUploadSizeGb;
     if (request.sizeBytes > limitGb * BYTES_PER_GB) {
       throw new PayloadTooLargeException({
