@@ -248,7 +248,7 @@ Read with GETs through the signed-in admin console, working tenant ArcaAI.
 - Settings plumbing read and sound: `Array` rows parse in `GlobalSettingEntity.parsedValue`, the platform cache admits the `dna-style` namespace, and the registry write lane adopts seeded rows.
 
 ### Seeded lists on persona notes
-`dna-style-seeded-lists.personas.bug063.test.ts` runs the real seeded values on synthetic V1/V2/V3 notes, closing the gap noted in step 3. V1 `markdown_table`; V2 `low` and `none`; V3 `high` and `inline_slash`, also after the screen's blank-line split. No measurement code changed. The only RED was the test's own fixture: V3 was under `abbreviation-min-words`, so it was lengthened. GREEN: `Tests 4 passed (4)`.
+`packages/database/src/__tests__/dna-style-seeded-lists.personas.bug063.test.ts` runs the real seeded values on synthetic V1/V2/V3 notes, closing the gap noted in step 3. V1 `markdown_table`; V2 `low` and `none`; V3 `high` and `inline_slash`, also after the screen's blank-line split. No measurement code changed. The only RED was the test's own fixture: V3 was under `abbreviation-min-words`, so it was lengthened. GREEN: `Tests 4 passed (4)`.
 
 Known limit, not changed: only bare numeric groups count (`Na/K/Cl 138/4.6/102`). A labelled form such as `Na 138/K 4.6/Cl 102` is not inline slash notation to the code. The reporter's `X/Y/Z` does not settle which form their notes use.
 

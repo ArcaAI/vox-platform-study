@@ -5,10 +5,7 @@
  * so the import adds no build or runtime edge.
  */
 import { describe, expect, it } from 'vitest';
-import {
-  measureStyleFeatures,
-  type StyleMeasurementConfig,
-} from '../../../applications/src/services/dna-writing-style/dna-style-measurement';
+import { measureStyleFeatures, type StyleMeasurementConfig } from '../../../applications/src/services/dna-writing-style/dna-style-measurement';
 import { DNA_STYLE_SETTINGS } from '../prisma/db_main/seed/08-dna-writing-style';
 
 const value = (key: string) => DNA_STYLE_SETTINGS.find((setting) => setting.key === key)!.value;
