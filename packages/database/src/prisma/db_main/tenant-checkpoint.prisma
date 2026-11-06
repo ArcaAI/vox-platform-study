@@ -25,6 +25,8 @@ model TenantCheckpoint {
   schemaFingerprint   String?
   sourceDeploymentId  String?
   formatVersion       Int                    @default(1)
+  /// Groups the checkpoints of one all-tenants run. The rows are the run's durable state.
+  bulkRunId           String?
   /// { phase, tablesDone, tablesTotal, bytesWritten }
   progress            Json?                  @db.JsonB
   heartbeatAt         DateTime?
@@ -49,6 +51,7 @@ model TenantCheckpoint {
   @@index([tenantId], name: "TenantCheckpoint_tenantId_idx")
   @@index([tenantId, status], name: "TenantCheckpoint_tenantId_status_idx")
   @@index([status, heartbeatAt], name: "TenantCheckpoint_status_heartbeatAt_idx")
+  @@index([bulkRunId], name: "TenantCheckpoint_bulkRunId_idx")
   @@schema("core")
 }
 

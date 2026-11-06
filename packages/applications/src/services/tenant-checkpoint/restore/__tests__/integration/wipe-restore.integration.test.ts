@@ -141,6 +141,7 @@ describe.skipIf(!enabled)('tenant checkpoint restore after a wipe (integration)'
 
   beforeEach(async () => {
     await wipe([WIPED, NEIGHBOUR]);
+    await run(`DELETE FROM core."TenantBucket" WHERE name = 't1162-fresh-files'`);
     s = await seedTenant(WIPED);
     await seedTenant(NEIGHBOUR);
   });
@@ -193,5 +194,16 @@ describe.skipIf(!enabled)('tenant checkpoint restore after a wipe (integration)'
     const connection = await one(`SELECT "encryptedApiKey" AS k FROM core."AiProviderConnection" WHERE id = $1`, [s.connection]);
     expect(connection?.k ?? null).toBeNull();
     expect(res.warnings).toContainEqual(expect.objectContaining({ code: 'SECRET_REQUIRES_REENTRY' }));
+  });
+
+  it('loses clinical media when a fresh bucket holds the slug, which is why recovery must not provision new buckets', async () => {
+    const cp = await checkpointOf(c, WIPED);
+    await wipe([WIPED]);
+    await run(`INSERT INTO core."TenantBucket" (id, "tenantId", name, slug, "bucketType", "updatedAt") VALUES ($1, $2, $3, 'files', 'CUSTOM', now())`, [randomUUID(), WIPED, 't1162-fresh-files']);
+
+    await restoreAll(cp);
+
+    expect(await count('TenantBucket', s.bucket)).toBe(0);
+    expect(await count('Media', s.media)).toBe(0);
   });
 });

@@ -5,4 +5,5 @@
 export enum TenantCheckpointKind {
   MANUAL = 'MANUAL',
   SAFETY = 'SAFETY',
+  SCHEDULED = 'SCHEDULED',
 }

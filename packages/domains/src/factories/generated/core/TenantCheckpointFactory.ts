@@ -23,6 +23,7 @@ export interface CreateTenantCheckpointProps extends BaseEntityFactoryCreateProp
   schemaFingerprint?: ITenantCheckpointEntity['schemaFingerprint'];
   sourceDeploymentId?: ITenantCheckpointEntity['sourceDeploymentId'];
   formatVersion?: ITenantCheckpointEntity['formatVersion'];
+  bulkRunId?: ITenantCheckpointEntity['bulkRunId'];
   progress?: ITenantCheckpointEntity['progress'];
   heartbeatAt?: ITenantCheckpointEntity['heartbeatAt'];
   cancelRequestedAt?: ITenantCheckpointEntity['cancelRequestedAt'];
@@ -68,6 +69,7 @@ export class TenantCheckpointFactory {
       schemaFingerprint: props.schemaFingerprint ?? null,
       sourceDeploymentId: props.sourceDeploymentId ?? null,
       formatVersion: props.formatVersion ?? 1,
+      bulkRunId: props.bulkRunId ?? null,
       progress: props.progress ?? null,
       heartbeatAt: props.heartbeatAt ?? null,
       cancelRequestedAt: props.cancelRequestedAt ?? null,

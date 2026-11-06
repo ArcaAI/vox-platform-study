@@ -23,6 +23,7 @@ export class TenantCheckpoint extends BaseTenantDataModel {
   public schemaFingerprint: string | null;
   public sourceDeploymentId: string | null;
   public formatVersion: number;
+  public bulkRunId: string | null;
   public progress: JsonValue | null;
   public heartbeatAt: Date | null;
   public cancelRequestedAt: Date | null;
@@ -54,6 +55,7 @@ export class TenantCheckpoint extends BaseTenantDataModel {
     this.schemaFingerprint = data.schemaFingerprint;
     this.sourceDeploymentId = data.sourceDeploymentId;
     this.formatVersion = data.formatVersion;
+    this.bulkRunId = data.bulkRunId;
     this.progress = data.progress;
     this.heartbeatAt = data.heartbeatAt;
     this.cancelRequestedAt = data.cancelRequestedAt;

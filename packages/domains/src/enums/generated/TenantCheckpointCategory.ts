@@ -6,4 +6,5 @@ export enum TenantCheckpointCategory {
   CONFIG_CONTENT = 'CONFIG_CONTENT',
   USERS_ACCESS = 'USERS_ACCESS',
   CLINICAL = 'CLINICAL',
+  LOGS = 'LOGS',
 }

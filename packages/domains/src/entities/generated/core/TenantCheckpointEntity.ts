@@ -22,6 +22,7 @@ export interface ITenantCheckpointEntity extends IBaseTenantEntity {
   schemaFingerprint?: string | null;
   sourceDeploymentId?: string | null;
   formatVersion: number;
+  bulkRunId?: string | null;
   progress?: JsonValue | null;
   heartbeatAt?: Date | null;
   cancelRequestedAt?: Date | null;
@@ -48,6 +49,7 @@ export class TenantCheckpointEntity extends BaseTenantEntity {
   private _schemaFingerprint?: ITenantCheckpointEntity['schemaFingerprint'];
   private _sourceDeploymentId?: ITenantCheckpointEntity['sourceDeploymentId'];
   private _formatVersion: ITenantCheckpointEntity['formatVersion'];
+  private _bulkRunId?: ITenantCheckpointEntity['bulkRunId'];
   private _progress?: ITenantCheckpointEntity['progress'];
   private _heartbeatAt?: ITenantCheckpointEntity['heartbeatAt'];
   private _cancelRequestedAt?: ITenantCheckpointEntity['cancelRequestedAt'];
@@ -77,6 +79,7 @@ export class TenantCheckpointEntity extends BaseTenantEntity {
     this._schemaFingerprint = init.schemaFingerprint;
     this._sourceDeploymentId = init.sourceDeploymentId;
     this._formatVersion = init.formatVersion;
+    this._bulkRunId = init.bulkRunId;
     this._progress = init.progress;
     this._heartbeatAt = init.heartbeatAt;
     this._cancelRequestedAt = init.cancelRequestedAt;
@@ -206,6 +209,14 @@ export class TenantCheckpointEntity extends BaseTenantEntity {
 
   set sourceDeploymentId(value: ITenantCheckpointEntity['sourceDeploymentId']) {
     this.setProperty('sourceDeploymentId', value);
+  }
+
+  get bulkRunId(): ITenantCheckpointEntity['bulkRunId'] {
+    return this._bulkRunId;
+  }
+
+  set bulkRunId(value: ITenantCheckpointEntity['bulkRunId']) {
+    this.setProperty('bulkRunId', value);
   }
 
   get formatVersion(): ITenantCheckpointEntity['formatVersion'] {
