@@ -5107,6 +5107,29 @@
       "apiExcluded": false
     },
     {
+      "controller": "GuardrailMetricsController",
+      "handler": "posture",
+      "method": "GET",
+      "path": "/api/v1/admin/guardrail/metrics/posture",
+      "routePath": "/admin/guardrail/metrics/posture",
+      "svcScopes": [
+        "svc:admin:guardrail:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "AiModel"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
       "controller": "GuardrailTenantPolicyController",
       "handler": "get",
       "method": "GET",

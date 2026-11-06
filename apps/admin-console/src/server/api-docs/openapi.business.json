@@ -18365,6 +18365,175 @@
         ],
         "type": "object"
       },
+      "GuardrailPostureCheck": {
+        "properties": {
+          "action": {
+            "description": "`ignore` | `warn` | `block`.",
+            "type": "string"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "dataRegionAction": {
+            "description": "What a flag on an inbound data region does; `null` where the check screens none.",
+            "nullable": true,
+            "type": "string"
+          },
+          "directions": {
+            "items": {
+              "enum": [
+                "inbound",
+                "outbound"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "source": {
+            "description": "`override`: the viewed tier states it (on the platform default, SYSTEM over the catalogue). `inherited`: it follows SYSTEM. `catalogue`: no tier states it.",
+            "enum": [
+              "inherited",
+              "override",
+              "catalogue"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "checkId",
+          "label",
+          "directions",
+          "enabled",
+          "action",
+          "dataRegionAction",
+          "locked",
+          "source"
+        ],
+        "type": "object"
+      },
+      "GuardrailPostureCheckOff": {
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "tenantsOff": {
+            "description": "Customer tenants this check is off for, tenants inheriting it included.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "checkId",
+          "label",
+          "tenantsOff"
+        ],
+        "type": "object"
+      },
+      "GuardrailPostureDirectionState": {
+        "properties": {
+          "enabled": {
+            "description": "False: monitor only, so this direction is screened and recorded but not acted on.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "GuardrailPostureDirections": {
+        "properties": {
+          "inbound": {
+            "$ref": "#/components/schemas/GuardrailPostureDirectionState"
+          },
+          "outbound": {
+            "$ref": "#/components/schemas/GuardrailPostureDirectionState"
+          }
+        },
+        "required": [
+          "inbound",
+          "outbound"
+        ],
+        "type": "object"
+      },
+      "GuardrailPostureResponse": {
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "checks": {
+            "description": "The chosen tenant's checks in force, or the platform default.",
+            "items": {
+              "$ref": "#/components/schemas/GuardrailPostureCheck"
+            },
+            "type": "array"
+          },
+          "directions": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuardrailPostureDirections"
+              }
+            ],
+            "description": "The chosen tenant's directions in force, or the platform default."
+          },
+          "summary": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuardrailPostureSummary"
+              }
+            ],
+            "description": "Platform-wide, whichever tenant is chosen."
+          },
+          "tenantId": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "tenantId",
+          "summary",
+          "directions",
+          "checks"
+        ],
+        "type": "object"
+      },
+      "GuardrailPostureSummary": {
+        "properties": {
+          "checksOff": {
+            "description": "Checks off for at least one tenant, in catalogue order.",
+            "items": {
+              "$ref": "#/components/schemas/GuardrailPostureCheckOff"
+            },
+            "type": "array"
+          },
+          "tenants": {
+            "description": "Customer tenants that are not deleted. SYSTEM is a tier and does not count.",
+            "type": "number"
+          },
+          "tenantsWithOverrides": {
+            "description": "Customer tenants whose policy row states at least one check or direction.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "tenants",
+          "tenantsWithOverrides",
+          "checksOff"
+        ],
+        "type": "object"
+      },
       "GuardrailScreenCheckResponse": {
         "properties": {
           "action": {
