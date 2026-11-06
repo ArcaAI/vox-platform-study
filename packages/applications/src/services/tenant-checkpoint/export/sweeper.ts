@@ -6,8 +6,8 @@
  *   upload is aborted and the row `CANCELLED`.
  * - daily — retention, under a cross-replica Redis lock: READY checkpoints past `expiresAt` or
  *   beyond the tenant's `maxRetained` (newest first) are deleted (object, then soft-deleted row).
- *   Never deleted automatically: a tenant's newest READY checkpoint, and any SAFETY checkpoint
- *   younger than 7 days.
+ *   SCHEDULED checkpoints are counted apart from all others. Never deleted automatically: the
+ *   newest READY checkpoint of each pool, and any SAFETY checkpoint younger than 7 days.
  */
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -29,7 +29,7 @@ import { IRedisCacheService } from '../../baseServices/redis/redis-cache.service
 import { TENANT_CHECKPOINT_MAX_RETAINED_KEY } from '../../settings-registry/descriptors/tenant-checkpoint.descriptors';
 import { TenantSettingsService } from '../../settings-registry/tenant-settings.service';
 import { ICheckpointStore } from '../contracts';
-import { patchCheckpoint } from './checkpoint-row';
+import { isAdopted, patchCheckpoint } from './checkpoint-row';
 
 export const RETENTION_LOCK_KEY = 'tenant-checkpoint-retention:lock';
 const RETENTION_LOCK_TTL_SECONDS = 30 * 60;
@@ -78,7 +78,7 @@ export class CheckpointSweeper extends BaseService {
         });
         if (!failed) return;
         // An unfinished upload never became an object; deleting the key is the idempotent cleanup.
-        if (failed.objectKey) {
+        if (failed.objectKey && !isAdopted(failed)) {
           await this.store
             .delete(failed.objectKey)
             .catch((error) =>
@@ -146,12 +146,17 @@ export class CheckpointSweeper extends BaseService {
     const now = this.now().getTime();
     const maxRetained = this.settings.resolve<number>(TENANT_CHECKPOINT_MAX_RETAINED_KEY, tenantId).value;
     const sorted = [...rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (b.id < a.id ? -1 : 1));
-    return sorted.filter((row, index) => {
-      if (index === 0) return false; // the newest READY checkpoint is never auto-deleted
-      if (row.kind === TenantCheckpointKind.SAFETY && now - row.createdAt.getTime() < SAFETY_PROTECTED_MS) return false;
-      const expired = row.expiresAt != null && row.expiresAt.getTime() < now;
-      return expired || index >= maxRetained;
-    });
+    // Scheduled checkpoints are a pool of their own: a weekly run must never push out a checkpoint
+    // someone took by hand (TASK-1162 AC-8). `maxRetained` and "keep the newest" apply per pool.
+    const isScheduled = (row: TenantCheckpointEntity) => row.kind === TenantCheckpointKind.SCHEDULED;
+    return [sorted.filter(isScheduled), sorted.filter((row) => !isScheduled(row))].flatMap((pool) =>
+      pool.filter((row, index) => {
+        if (index === 0) return false; // the newest READY checkpoint of a pool is never auto-deleted
+        if (row.kind === TenantCheckpointKind.SAFETY && now - row.createdAt.getTime() < SAFETY_PROTECTED_MS) return false;
+        const expired = row.expiresAt != null && row.expiresAt.getTime() < now;
+        return expired || index >= maxRetained;
+      }),
+    );
   }
 
   private async retainTenant(tenantId: string, rows: TenantCheckpointEntity[]): Promise<void> {

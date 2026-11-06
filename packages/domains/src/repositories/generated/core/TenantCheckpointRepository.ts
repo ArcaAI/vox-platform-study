@@ -45,7 +45,7 @@ export class TenantCheckpointRepository extends Repository<TenantCheckpointEntit
   /** Newest-first page of one tenant's checkpoints, optionally narrowed to a kind. */
   async findByTenant(
     tenantId: string,
-    opts: { skip: number; take: number; kind?: 'MANUAL' | 'SAFETY' },
+    opts: { skip: number; take: number; kind?: 'MANUAL' | 'SAFETY' | 'SCHEDULED' },
     tx?: Prisma.TransactionClient | any,
   ): Promise<{ rows: TenantCheckpointEntity[]; total: number }> {
     const where: Record<string, unknown> = { tenantId, resourceStatus: { not: ResourceStatusType.DELETED } };
@@ -66,6 +66,74 @@ export class TenantCheckpointRepository extends Repository<TenantCheckpointEntit
         resourceStatus: { not: ResourceStatusType.DELETED },
         status: { in: [TenantCheckpointStatus.PENDING, TenantCheckpointStatus.UPLOADING, TenantCheckpointStatus.RUNNING] },
       },
+      orderBy: { createdAt: 'asc' },
+    });
+    return this.toEntities(rows as TenantCheckpoint[]);
+  }
+
+  /** ANY tenant: the object keys rows still name, so the bucket can be compared against them. */
+  async findHeldObjects(): Promise<{ objectKey: string; status: string; failureReason: string | null }[]> {
+    const rows = await this.unscoped.findMany({
+      where: { objectKey: { not: null }, resourceStatus: { not: ResourceStatusType.DELETED } },
+      select: { objectKey: true, status: true, failureReason: true },
+    });
+    return rows as { objectKey: string; status: string; failureReason: string | null }[];
+  }
+
+  /** ANY tenant: one row by id, for platform recovery where the tenant may not exist yet. */
+  async findByIdAnyTenant(id: string): Promise<TenantCheckpointEntity | null> {
+    const row = await this.unscoped.findFirst({ where: { id, resourceStatus: { not: ResourceStatusType.DELETED } } });
+    return row ? this.toEntities([row as TenantCheckpoint])[0] : null;
+  }
+
+  /** ANY tenant: the all-tenants run still in flight, if one is. */
+  async findActiveBulkRunId(): Promise<string | null> {
+    const row = await this.unscoped.findFirst({
+      where: {
+        bulkRunId: { not: null },
+        status: { in: [TenantCheckpointStatus.PENDING, TenantCheckpointStatus.RUNNING] },
+        resourceStatus: { not: ResourceStatusType.DELETED },
+      },
+      select: { bulkRunId: true },
+    });
+    return (row?.bulkRunId as string | undefined) ?? null;
+  }
+
+  /** ANY tenant: every checkpoint of one all-tenants run, oldest first. */
+  async findBulkRun(bulkRunId: string): Promise<TenantCheckpointEntity[]> {
+    const rows = await this.unscoped.findMany({
+      where: { bulkRunId, resourceStatus: { not: ResourceStatusType.DELETED } },
+      orderBy: { createdAt: 'asc' },
+    });
+    return this.toEntities(rows as TenantCheckpoint[]);
+  }
+
+  /** ANY tenant: the newest all-tenants runs, each with when it started. */
+  async findRecentBulkRuns(take: number): Promise<{ bulkRunId: string; startedAt: Date }[]> {
+    const rows = await this.unscoped.groupBy({
+      by: ['bulkRunId'],
+      where: { bulkRunId: { not: null }, resourceStatus: { not: ResourceStatusType.DELETED } },
+      _min: { createdAt: true },
+      orderBy: { _min: { createdAt: 'desc' } },
+      take,
+    });
+    return (rows as { bulkRunId: string; _min: { createdAt: Date } }[]).map((r) => ({ bulkRunId: r.bulkRunId, startedAt: r._min.createdAt }));
+  }
+
+  /** ANY tenant, deleted rows included: retention must not make the schedule think it never ran. */
+  async latestScheduledAt(): Promise<Date | null> {
+    const row = await this.unscoped.findFirst({
+      where: { kind: TenantCheckpointKind.SCHEDULED },
+      orderBy: { createdAt: 'desc' },
+      select: { createdAt: true },
+    });
+    return (row?.createdAt as Date | undefined) ?? null;
+  }
+
+  /** ANY tenant: all-tenants checkpoints that no worker has picked up yet. */
+  async findPendingBulk(): Promise<TenantCheckpointEntity[]> {
+    const rows = await this.unscoped.findMany({
+      where: { bulkRunId: { not: null }, status: TenantCheckpointStatus.PENDING, resourceStatus: { not: ResourceStatusType.DELETED } },
       orderBy: { createdAt: 'asc' },
     });
     return this.toEntities(rows as TenantCheckpoint[]);

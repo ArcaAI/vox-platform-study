@@ -10,6 +10,7 @@ export {
   CHECKPOINT_UPLOAD_PART_BYTES,
   TENANT_LOCK_CHANNEL,
   RESTORABLE_CATEGORIES,
+  RESTORE_REQUEST_CATEGORIES,
   ICheckpointSealing,
   ICheckpointStore,
   ITenantLockService,
@@ -18,6 +19,10 @@ export {
   ICheckpointVerifyRunner,
   CheckpointError,
 } from './contracts';
+export { CheckpointBulkService } from './bulk/checkpoint-bulk.service';
+export { CheckpointRecoveryService } from './recovery/checkpoint-recovery.service';
+export type { RecoverableArchive, RecoveredTenant, RecoverTenantCredentials } from './recovery/checkpoint-recovery.service';
+export type { BulkRun, BulkRunItem, BulkRunStarted, BulkRunStatus, BulkRunTrigger } from './bulk/checkpoint-bulk.service';
 export type {
   CheckpointCategory,
   RestorableCategory,

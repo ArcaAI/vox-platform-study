@@ -1081,6 +1081,7 @@ enum ModelResidencyClass {
 enum TenantCheckpointKind {
   MANUAL
   SAFETY
+  SCHEDULED
 
   @@schema("core")
 }
@@ -1107,6 +1108,7 @@ enum TenantCheckpointCategory {
   CONFIG_CONTENT
   USERS_ACCESS
   CLINICAL
+  LOGS
 
   @@schema("core")
 }

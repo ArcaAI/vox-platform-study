@@ -31,6 +31,24 @@ async function uploadedRow(bytes: Buffer, targetTenant: string) {
 }
 
 describe('CheckpointVerifyRunner', () => {
+  it('AC-10: a refused ADOPTED archive stays in the bucket; a wrong Vault must never destroy a good archive', async () => {
+    const { bytes } = await exportedArchive(TENANT_B);
+    const s = await uploadedRow(bytes, TENANT_A);
+    s.repo.get(s.row.id).status = 'PENDING';
+    s.repo.get(s.row.id).metaData = { adopted: true };
+    await s.runner.run(s.row.id);
+    expect(s.repo.get(s.row.id)).toMatchObject({ status: 'FAILED', failureReason: 'WRONG_TENANT' });
+    expect(s.store.deleted).toEqual([]);
+    expect(s.store.objects.has(s.key)).toBe(true);
+  });
+
+  it('AC-10: a refused UPLOAD is still deleted', async () => {
+    const { bytes } = await exportedArchive(TENANT_B);
+    const s = await uploadedRow(bytes, TENANT_A);
+    await s.runner.run(s.row.id);
+    expect(s.store.deleted).toEqual([s.key]);
+  });
+
   it('a valid uploaded archive → READY, origin UPLOADED, header-derived fields and manifestSummary filled, label kept', async () => {
     const { bytes, sourceId } = await exportedArchive(TENANT_A);
     const s = await uploadedRow(bytes, TENANT_A);

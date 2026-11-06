@@ -24,10 +24,10 @@ export class CheckpointPageQuery {
 }
 
 export class ListCheckpointsQuery extends CheckpointPageQuery {
-  @ApiPropertyOptional({ description: 'Only checkpoints of this kind', enum: ['MANUAL', 'SAFETY'] })
+  @ApiPropertyOptional({ description: 'Only checkpoints of this kind', enum: ['MANUAL', 'SAFETY', 'SCHEDULED'] })
   @IsOptional()
   @IsIn(['MANUAL', 'SAFETY'])
-  kind?: 'MANUAL' | 'SAFETY';
+  kind?: 'MANUAL' | 'SAFETY' | 'SCHEDULED';
 
   @ApiPropertyOptional({ description: 'Case-insensitive match against the checkpoint label', minLength: 1, maxLength: 120 })
   @IsOptional()

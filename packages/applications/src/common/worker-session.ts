@@ -9,6 +9,8 @@ import { UserSession } from '../services';
  */
 export type WorkerSessionKind =
   | 'audit'
+  // TASK-1162: one tenant's turn in an all-tenants checkpoint run.
+  | 'tenant-checkpoint-bulk'
   | 'fact-ledger'
   // Consultation attachments: batch-transcript sink and intent reaper.
   | 'attachment-transcript'

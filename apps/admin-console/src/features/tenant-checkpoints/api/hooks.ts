@@ -4,18 +4,33 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { GatewayError, getJson, type ListParams } from '@/shared/api';
 import {
   abortUpload,
+  adoptArchive,
   cancelCheckpoint,
   completeUpload,
   createCheckpoint,
   deleteCheckpoint,
+  getBulkRun,
   getDownloadUrl,
+  initRecoveryUpload,
   initUpload,
+  listArchives,
+  listBulkRuns,
   listCheckpoints,
   listRestores,
+  recoverTenant,
   restoreCheckpoint,
+  startBulkRun,
 } from './client';
-import { checkpointKeys } from './keys';
-import { isCheckpointActive, isRestoreActive, type CompletedPart, type CreateCheckpointRequest, type RestoreRequest } from './types';
+import { checkpointKeys, platformCheckpointKeys } from './keys';
+import {
+  isBulkRunActive,
+  isCheckpointActive,
+  isRestoreActive,
+  type CompletedPart,
+  type CreateCheckpointRequest,
+  type RecoverTenantRequest,
+  type RestoreRequest,
+} from './types';
 
 export const POLL_INTERVAL_MS = 3000;
 
@@ -104,4 +119,69 @@ export function useTenantName(tenantId: string, knownName?: string | null) {
     enabled: !knownName,
     select: (tenant) => tenant.name,
   });
+}
+
+/** Recent all-tenants runs; polls while any of them is still running. */
+export function useBulkRuns() {
+  return useQuery({
+    queryKey: platformCheckpointKeys.runs(),
+    queryFn: listBulkRuns,
+    refetchInterval: (query) => (query.state.data?.some((run) => isBulkRunActive(run.status)) ? POLL_INTERVAL_MS : false),
+  });
+}
+
+/** One run with its per-tenant outcome; polls while it is RUNNING. */
+export function useBulkRun(runId: string | null) {
+  return useQuery({
+    queryKey: platformCheckpointKeys.run(runId ?? ''),
+    queryFn: () => getBulkRun(runId ?? ''),
+    enabled: runId !== null,
+    refetchInterval: (query) => (query.state.data && isBulkRunActive(query.state.data.status) ? POLL_INTERVAL_MS : false),
+  });
+}
+
+export function useStartBulkRun() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { includesMedia: boolean }) => startBulkRun(body),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: platformCheckpointKeys.runs() }),
+  });
+}
+
+export function useArchives() {
+  return useQuery({
+    queryKey: platformCheckpointKeys.archives(),
+    queryFn: listArchives,
+    refetchInterval: (query) => (query.state.data?.some((archive) => archive.checkpointStatus && isCheckpointActive(archive.checkpointStatus)) ? POLL_INTERVAL_MS : false),
+  });
+}
+
+export function useAdoptArchive() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (objectKey: string) => adoptArchive(objectKey),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: platformCheckpointKeys.archives() }),
+  });
+}
+
+export function useRecoverTenant() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ checkpointId, body }: { checkpointId: string; body: RecoverTenantRequest }) => recoverTenant(checkpointId, body),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: platformCheckpointKeys.archives() }),
+  });
+}
+
+export function useInitRecoveryUpload() {
+  return useMutation({ mutationFn: (body: { tenantId: string; filename: string; sizeBytes: number }) => initRecoveryUpload(body) });
+}
+
+export function useCompleteRecoveryUpload() {
+  return useMutation({
+    mutationFn: ({ tenantId, uploadId, parts }: { tenantId: string; uploadId: string; parts: CompletedPart[] }) => completeUpload(tenantId, uploadId, parts),
+  });
+}
+
+export function useAbortRecoveryUpload() {
+  return useMutation({ mutationFn: ({ tenantId, uploadId }: { tenantId: string; uploadId: string }) => abortUpload(tenantId, uploadId) });
 }

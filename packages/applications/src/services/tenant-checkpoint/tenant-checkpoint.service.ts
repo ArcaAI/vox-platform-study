@@ -52,6 +52,7 @@ import {
   type ManifestSummary,
   type RestorableCategory,
   type SqlQuery,
+  AUDIT_RESTORABLE_MODELS,
 } from './contracts';
 import {
   CHECKPOINT_LIST_DEFAULT_LIMIT,
@@ -424,6 +425,16 @@ export class TenantCheckpointService extends BaseService implements ITenantCheck
   async initUpload(tenantId: string, request: InitCheckpointUploadRequest): Promise<InitCheckpointUploadResponse> {
     this.assertNotSystem(tenantId);
     await this.loadTenant(tenantId);
+    return this.startUpload(tenantId, request);
+  }
+
+  /** TASK-1162: the same upload for a tenant a wipe removed. Verification still refuses another tenant's archive. */
+  async initRecoveryUpload(tenantId: string, request: InitCheckpointUploadRequest): Promise<InitCheckpointUploadResponse> {
+    this.assertNotSystem(tenantId);
+    return this.startUpload(tenantId, request);
+  }
+
+  private async startUpload(tenantId: string, request: InitCheckpointUploadRequest): Promise<InitCheckpointUploadResponse> {
     const limitGb = this.settings.resolve<number>(TENANT_CHECKPOINT_MAX_UPLOAD_GB_KEY, tenantId).value ?? TENANT_CHECKPOINT_DEFAULTS.maxUploadSizeGb;
     if (request.sizeBytes > limitGb * BYTES_PER_GB) {
       throw new PayloadTooLargeException({
@@ -601,6 +612,12 @@ export class TenantCheckpointService extends BaseService implements ITenantCheck
         message: 'Restoring clinical data requires a platform administrator.',
       });
     }
+    if (categories.includes(TenantCheckpointCategory.LOGS) && !isSuperAdmin(this.requestUser)) {
+      throw new ForbiddenException({
+        code: 'AUDIT_RESTORE_REQUIRES_PLATFORM_ADMIN',
+        message: 'Restoring audit history requires a platform administrator.',
+      });
+    }
 
     // 3. the source must be a finished checkpoint
     if (checkpoint.status !== TenantCheckpointStatus.READY) {
@@ -710,6 +727,7 @@ export class TenantCheckpointService extends BaseService implements ITenantCheck
         (d) => d.model,
       ),
     );
+    if ((categories as readonly string[]).includes('LOGS')) for (const model of AUDIT_RESTORABLE_MODELS) restorable.add(model);
     const problems = await checkCompatibility({ tables: summary.tables.filter((t) => restorable.has(t.model)) }, this.sqlQuery());
     if (problems.length > 0) {
       throw new ConflictException({

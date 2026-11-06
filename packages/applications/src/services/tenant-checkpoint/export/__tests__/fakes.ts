@@ -15,7 +15,7 @@ const FIELDS = [
   'tenantId', 'label', 'kind', 'origin', 'status', 'includesMedia', 'passphraseProtected', 'keyEnvelope', 'objectKey', 'uploadId',
   'sizeBytes', 'manifestDigest', 'manifestSummary', 'schemaFingerprint', 'sourceDeploymentId', 'formatVersion', 'progress',
   'heartbeatAt', 'cancelRequestedAt', 'startedAt', 'finishedAt', 'expiresAt', 'failureReason', 'failureDetail', 'resourceStatus',
-  'createdAt', 'updatedAt', 'metaData',
+  'createdAt', 'updatedAt', 'metaData', 'bulkRunId', 'createdBy',
 ] as const;
 
 type Row = Record<string, any> & { id: string; version: number };
@@ -113,6 +113,9 @@ export class FakeStore implements ICheckpointStore {
   deleted: string[] = [];
 
   async ensureBucket() {}
+  async listArchives() {
+    return [...this.objects.entries()].map(([key, body]) => ({ key, sizeBytes: body.length }));
+  }
   objectKey(tenantId: string, checkpointId: string) {
     return `${tenantId}/${checkpointId}.hcp`;
   }

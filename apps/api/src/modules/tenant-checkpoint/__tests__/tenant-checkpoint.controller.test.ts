@@ -145,7 +145,7 @@ describe('request DTOs', () => {
     expect(await errors(RestoreCheckpointRequest, ok)).toEqual([]);
     expect(await errors(RestoreCheckpointRequest, { ...ok, categories: [] })).toContain('categories');
     expect(await errors(RestoreCheckpointRequest, { ...ok, categories: ['CONFIG_CONTENT', 'CONFIG_CONTENT'] })).toContain('categories');
-    expect(await errors(RestoreCheckpointRequest, { ...ok, categories: ['LOGS'] })).toContain('categories');
+    expect(await errors(RestoreCheckpointRequest, { ...ok, categories: ['BILLING'] })).toContain('categories');
     expect(await errors(RestoreCheckpointRequest, { ...ok, reason: 'short' })).toEqual([]);
     expect(await errors(RestoreCheckpointRequest, { categories: ['CONFIG_CONTENT'] })).toEqual([]);
     expect(await errors(RestoreCheckpointRequest, { ...ok, reason: 'x'.repeat(1001) })).toContain('reason');

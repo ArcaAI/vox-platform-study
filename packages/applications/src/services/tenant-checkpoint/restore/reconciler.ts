@@ -30,6 +30,8 @@ import { from as copyFrom } from 'pg-copy-streams';
 import { parseStorageUri } from '../../../common/storage-uri';
 import {
   CheckpointError,
+  AUDIT_CHAIN_MODELS,
+  AUDIT_RESTORABLE_MODELS,
   RESTORABLE_CATEGORIES,
   type CheckpointArchiveReader,
   type CheckpointModelDescriptor,
@@ -132,7 +134,8 @@ export class CheckpointReconciler {
     const derived = CHECKPOINT_REGISTRY.filter(
       (d) => selected.includes(d.category) && d.derivedFrom && restorable.some((r) => r.model === d.derivedFrom),
     );
-    const wanted = new Map([...restorable, ...derived].map((d) => [d.model, d]));
+    const audit = selected.includes('LOGS') ? CHECKPOINT_REGISTRY.filter((d) => AUDIT_RESTORABLE_MODELS.includes(d.model)) : [];
+    const wanted = new Map([...restorable, ...derived, ...audit].map((d) => [d.model, d]));
 
     const result: ReconcileResult = {
       counts: [],
@@ -421,6 +424,23 @@ export class CheckpointReconciler {
         await args.onStep?.({ phase: 'insert', model });
       }
 
+      // ---- audit history: added back, never changed -----------------------------------------------
+      for (const d of audit) {
+        const s = staged.get(d.model);
+        if (!s) continue;
+        where = { phase: 'insert', model: d.model };
+        if (AUDIT_CHAIN_MODELS.includes(d.model)) {
+          const [{ held }] = await query<{ held: boolean }>(`SELECT EXISTS (SELECT 1 FROM ${tableName(d)} WHERE "tenantId" = $1) AS held`, [tenantId]);
+          if (held) {
+            warn('AUDIT_CHAIN_HELD', `${d.model}: the tenant has a live chain, so the checkpoint's chain was not restored`, { model: d.model });
+            continue;
+          }
+        }
+        const list = s.columns.map(q).join(', ');
+        const res = await client.query(`INSERT INTO ${tableName(d)} (${list}) SELECT ${list} FROM ${stagingTable(d)} s WHERE NOT EXISTS (SELECT 1 FROM ${tableName(d)} l WHERE l."id" = s."id")`);
+        counts.set(d.model, { model: d.model, inserted: res.rowCount ?? 0, updated: 0, retired: 0 });
+      }
+
       // ---- warnings about what was written ------------------------------------------------------
       where = { phase: 'report', model: '-' };
       const insertedUsers = insertedIds.get('User') ?? [];
@@ -479,7 +499,7 @@ export class CheckpointReconciler {
       where = { phase: 'commit', model: '-' };
       await args.beforeCommit?.(query);
       await client.query('COMMIT');
-      result.counts = order.map((m) => counts.get(m)!);
+      result.counts = [...counts.values()];
       result.touchedUserIds = [...touched].sort();
       result.knowledge.reingest = [...reingest].filter((id) => !result.knowledge.retired.includes(id));
       return result;

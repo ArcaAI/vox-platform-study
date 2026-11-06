@@ -7,6 +7,9 @@ import { TenantCheckpointKind, TenantCheckpointOrigin, TenantCheckpointStatus } 
 import { generateId } from '../../../utils';
 
 export interface CreateTenantCheckpointProps extends BaseEntityFactoryCreateProps {
+  /** Only for an archive that already has an id: adopting it keeps it, so a repeat cannot duplicate. */
+  id?: string;
+  metaData?: ITenantCheckpointEntity['metaData'];
   tenantId: ITenantCheckpointEntity['tenantId'];
   label: ITenantCheckpointEntity['label'];
   kind?: ITenantCheckpointEntity['kind'];
@@ -23,6 +26,7 @@ export interface CreateTenantCheckpointProps extends BaseEntityFactoryCreateProp
   schemaFingerprint?: ITenantCheckpointEntity['schemaFingerprint'];
   sourceDeploymentId?: ITenantCheckpointEntity['sourceDeploymentId'];
   formatVersion?: ITenantCheckpointEntity['formatVersion'];
+  bulkRunId?: ITenantCheckpointEntity['bulkRunId'];
   progress?: ITenantCheckpointEntity['progress'];
   heartbeatAt?: ITenantCheckpointEntity['heartbeatAt'];
   cancelRequestedAt?: ITenantCheckpointEntity['cancelRequestedAt'];
@@ -40,11 +44,12 @@ export interface CreateTenantCheckpointProps extends BaseEntityFactoryCreateProp
 
 export class TenantCheckpointFactory {
   static CreateTenantCheckpoint(props: CreateTenantCheckpointProps): TenantCheckpointEntity {
-    const id = generateId();
+    const id = props.id ?? generateId();
     const now = new Date();
 
     return new TenantCheckpointEntity({
       id,
+      metaData: props.metaData,
 
       createdAt: props.createdAt || now,
       updatedAt: props.updatedAt || now,
@@ -68,6 +73,7 @@ export class TenantCheckpointFactory {
       schemaFingerprint: props.schemaFingerprint ?? null,
       sourceDeploymentId: props.sourceDeploymentId ?? null,
       formatVersion: props.formatVersion ?? 1,
+      bulkRunId: props.bulkRunId ?? null,
       progress: props.progress ?? null,
       heartbeatAt: props.heartbeatAt ?? null,
       cancelRequestedAt: props.cancelRequestedAt ?? null,

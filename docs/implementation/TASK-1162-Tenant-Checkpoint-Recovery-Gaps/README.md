@@ -1,0 +1,302 @@
+# TASK-1162: Close the tenant checkpoint recovery gaps
+
+| Field | Value |
+|---|---|
+| Status | In Progress |
+| Type | feature |
+| Tier | Major. Risk flags: tenancy and authz, PHI, DB schema, public API, config tier, infra docs |
+| Base branch | `dev-2.3` |
+| Related | TASK-1032 (tenant checkpoints), TASK-847 (pgBackRest), TASK-890 (reference set), TASK-1057 (action confirmations) |
+| Ticket number | TASK-1162. `docs/archive/` could not be listed; re-check before the first commit |
+
+## Decisions Recorded
+
+Owner: Tap Huynh, 2026-11-06. Plan approved ("Now go").
+
+| # | Decision | Source |
+|---|---|---|
+| OD-1 | No machine trigger. A platform admin starts a pre-deploy run from the console, and the schedule covers the rest | OQ-1, recommendation stood |
+| OD-2 | Scheduled checkpoints include media | OQ-2, owner answer |
+| OD-3 | Audit history is restorable, insert-only, only into a tenant with no audit rows | OQ-3, recommendation stood |
+| OD-4 | Platform sets the default and cadence; a tenant may opt out, resolved tenant then SYSTEM | OQ-4, recommendation stood |
+| OD-5 | Recovery works from the bucket and from upload, sharing one verify path | OQ-5, recommendation stood |
+| OD-6 | `hope-reset` refuses without recent checkpoints on shared dev and UAT, with an explicit override | OQ-6, recommendation stood |
+| OD-7 | The scheduler is on by default and runs weekly | Owner answer, replaces the off-by-default draft of AC-6 |
+
+The owner changed only OQ-2 and the cadence, then approved. OD-1 and OD-3 to OD-6 are the drafted
+recommendations, not separately confirmed; any of them can still be overruled.
+
+## Requirement Analysis
+
+### Problem
+
+A platform admin can protect the whole platform with pgBackRest and one tenant at a time with a
+manual checkpoint. That leaves six gaps:
+
+1. Restoring a checkpoint after a full wipe has no test or recorded run.
+2. There is no way to checkpoint all tenants at once.
+3. Nothing creates checkpoints on a schedule.
+4. `hope-reset` drops the checkpoint rows, so archives still in the bucket can no longer be listed,
+   downloaded or restored. They must be downloaded first, or they are stranded.
+5. A tenant created at runtime cannot be restored after a wipe. The `Tenant` row is not restored,
+   tenant creation cannot set an id, and verification refuses a different id (`WRONG_TENANT`).
+6. `LOGS` models, including `AuditLog`, are captured but can never be restored.
+
+Production should still not wipe on deploy. Schema changes migrate in place, and pgBackRest remains
+the rollback for all tenants. This ticket makes wipes in dev and UAT recoverable, and gives
+production a better per-tenant safety net.
+
+### Acceptance criteria
+
+**Wipe proof**
+
+- AC-1. Given a seeded tenant with a READY checkpoint, when its rows are wiped, the seed writes rows
+  of its own, and the archive is restored with all three categories, then content, members and
+  clinical rows return byte-identical, seed rows absent from the checkpoint are retired, and another
+  tenant is untouched. Credentials do not return, by the TASK-1032 security design: members must
+  reset their password, API keys, service accounts and storage keys stay gone, provider and webhook
+  secrets need re-entry, and `SUPER_ADMIN` assignments are not revived. Each is reported.
+
+**Checkpoint all tenants**
+
+- AC-2. Given a platform admin, when they start a bulk checkpoint, then one checkpoint is queued
+  for every tenant except SYSTEM, including Global.
+- AC-3. Given a tenant that is busy or locked, when the bulk run reaches it, then it is recorded as
+  skipped with the reason and the other tenants continue. A failed tenant does not stop the run.
+- AC-4. Given a running bulk run, when the worker restarts, then the run resumes from durable state
+  without creating a second checkpoint for a finished tenant.
+- AC-5. Given a tenant admin, API key or service account, when they call the bulk route, then it is
+  refused, and no tenant can see another tenant's status through it.
+
+**Schedule and retention**
+
+- AC-6. Given a default install, when a week has passed since the last scheduled run, then a bulk
+  run starts with media included. A tenant that opted out is skipped, and scheduling can be turned
+  off platform-wide.
+- AC-7. Given less than the interval has passed, when the scheduler ticks, then nothing starts, and
+  only one run is active at a time across restarts and replicas.
+- AC-8. Given a tenant with `maxRetained` scheduled checkpoints, when retention runs, then only
+  scheduled checkpoints are evicted by that count. MANUAL and SAFETY checkpoints are unaffected.
+
+**Adopt archives after a wipe**
+
+- AC-9. Given an archive in `hope-tenant-checkpoints` with no checkpoint row, when a platform admin
+  runs adopt for that tenant, then it passes the same gates as an upload and becomes READY without
+  a download and re-upload.
+- AC-10. Given an adopted archive that fails verification, when verification ends, then the object
+  is NOT deleted, and the reason is shown. A wrong Vault must never destroy a good archive.
+- AC-11. Given an archive already held by a row, when adopt runs again, then no duplicate is made.
+
+**Recover a runtime tenant**
+
+- AC-12. Given a valid archive whose tenant does not exist, when a platform admin recovers it with
+  break-glass confirmation, then the tenant returns with its original id and key and the restore
+  can run.
+- AC-13. Given an archive with a bad signature or from another deployment, when recovery runs, then
+  no tenant row is created.
+- AC-14. Given an id or key already in use, when recovery runs, then it is refused and the existing
+  tenant is unchanged.
+- AC-15. Given a recovered tenant, when recovery ends, then its media restores into buckets it owns,
+  and the result lists what was not restored, including entitlements.
+
+**Audit history (only if OQ-3 says yes)**
+
+- AC-16. Given a restore with `LOGS`, when it runs, then `AuditLog` rows missing from the tenant are
+  inserted unchanged and existing rows are never changed. `HarnessAuditEvent` returns whole only into
+  a tenant with no chain; a live chain is kept and reported as `AUDIT_CHAIN_HELD`, because mixing
+  them would fork it. No other `LOGS` model is written: billing, telemetry and guardrail verdicts
+  stay capture-only. "Only into a tenant with no audit rows" could never hold, since requesting the
+  restore itself writes an audit row.
+
+**All new actions**
+
+- AC-17. Given any bulk, adopt or recovery action, when it runs, then a forced audit row records the
+  actor and outcome and contains no PHI, passphrase or password.
+
+**Runbook**
+
+- AC-18. Given an operator planning a reset, when they open the deployment runbook, then it gives
+  the steps, what is lost, and the rule that Vault must not be rebuilt.
+
+### Out of scope
+
+| Item | Why |
+|---|---|
+| Restoring into another deployment | Needs a key exchange design and its own ticket. `FOREIGN_DEPLOYMENT` stays |
+| Second pgBackRest repository, repository encryption | Owner decisions in `hope-v2-deployment` `docs/database-backup-restore.md` §9 |
+| Vault Transit key recovery | Infra work. Separate ticket recommended, and it is the highest-risk item |
+| Scheduled cluster restore drills | Operations work once this ticket provides the path |
+| SYSTEM-tier backup | Checkpoints refuse SYSTEM by design. pgBackRest covers it |
+| Qdrant and dedicated-bucket media | Vectors are rebuilt for restored knowledge documents. Dedicated buckets stay `notCaptured` |
+| Reference set `refresh-locked` | Separate gap in `TenantReferenceSetService` |
+| A wipe path for production | Production migrates in place |
+
+### Assumptions
+
+- Vault is kept across a wipe, so `hope-phi`, `hope-checkpoint` and `hope-checkpoint-sign` still work.
+- `hope-reset` leaves `hope-tenant-checkpoints` intact. It drops only `core` and the ledger, but a
+  full namespace rebuild may not. Confirm on the cluster before relying on adopt.
+- One export runs at a time, so a bulk run takes as long as all exports added together.
+
+### Open questions
+
+| # | Question | Recommendation |
+|---|---|---|
+| OQ-1 | Should CI or Argo be able to start a pre-deploy checkpoint? Checkpoint routes accept human sessions only because the archive holds PHI | No. A platform admin starts it from the console before a deploy, and the schedule covers the rest |
+| OQ-2 | Should scheduled checkpoints include media? It multiplies storage and run time | Off by default, as a setting. Measure bucket capacity first |
+| OQ-3 | Should audit history be restorable? | Yes, insert-only and only into a tenant with no audit rows. Otherwise a wipe erases the clinical audit trail |
+| OQ-4 | Who controls the schedule? Rule 2 says tenant then platform default, and platform-only needs an owner decision | Platform sets the default and the time. A tenant may opt out, resolved tenant then SYSTEM |
+| OQ-5 | Should recovery use a new upload route, or also read archives from the bucket? | Both, sharing one verify path. Adopt is the normal case, upload is for archives held offline |
+| OQ-6 | Should `hope-reset` refuse to run while tenants have no recent checkpoint? | Yes for shared dev and UAT, with an explicit override. This is a deployment repo change |
+
+## Current State Evaluation
+
+| Area | Today | Evidence |
+|---|---|---|
+| Routes | Per tenant, human sessions only, SYSTEM refused | `apps/api/src/modules/tenant-checkpoint/tenant-checkpoint.controller.ts:37-40` |
+| Kinds | `MANUAL`, `SAFETY` | `packages/database/src/prisma/db_main/enums.prisma:1081` |
+| Job state | The checkpoint row is durable state; Redis is not | `packages/database/src/prisma/db_main/tenant-checkpoint.prisma:1-3` |
+| Throughput | One export at a time, one worker replica | `queue-concurrency.ts:211`, deployment `base/checkpoint-worker.yaml` |
+| Retention | `maxRetained` counts every kind together, so a daily schedule would evict manual checkpoints after 10 days. The newest is always kept | `export/sweeper.ts:145-155` |
+| Verify | Gates: format, deployment, signature, tenant, then duplicates | `archive/verify.ts` |
+| Refused upload | The object is deleted, which is right for uploads and wrong for adopt | `export/verify-runner.ts`, catch block |
+| Tenant identity | Full row saved as `tenant.json`, never restored | `export/export-runner.ts:191,217`, `registry/registry.ts:456` |
+| Tenant creation | No `id` field. It also provisions system buckets, plan history and a default department | `tenant/dto/createTenant.request.ts`, `tenant/tenant.service.ts:131-215` |
+| Logs | `LOGS` is `CAPTURE_ONLY`, and not in `RESTORABLE_CATEGORIES` | `registry/registry.ts:68`, `contracts.ts` |
+| Entitlements | `TenantEntitlement` excluded | `registry/registry.ts:461` |
+| Runbook | The worker manifest points to a tenant checkpoints runbook section, but `docs/deployment-runbook.md` does not mention checkpoints | Deployment repo |
+
+Paths without a prefix are under `packages/applications/src/services/tenant-checkpoint/` or
+`packages/applications/src/services/`.
+
+### Design risk, settled by the spike
+
+Recovery cannot reuse tenant creation. Fresh `TenantBucket` rows hold `(tenantId, slug)`, so the
+checkpoint's buckets are skipped and their `Media` rows go with them, proved by the test `loses
+clinical media when a fresh bucket holds the slug`. Recovery therefore creates only the `Tenant` row
+from `tenant.json`, and the restore brings the buckets. The media step runs before the reconcile, so
+it reads bucket names from the archive and creates a missing physical bucket.
+
+A bulk run needs no table of its own. Its durable state is the `TenantCheckpoint` rows sharing a
+`bulkRunId`, and the single-consumer export queue already runs exports one at a time.
+
+## Implementation Plan
+
+### Steps
+
+| Step | Work | ACs |
+|---|---|---|
+| 1 | Wipe proof integration test, with its own config because the root integration config truncates every table. Fix what it finds | AC-1 |
+| 2 | Spike: recreate a tenant with its original id and prove the bucket path. Record the result here | AC-15 |
+| 3 | Schema: add `SCHEDULED` kind and a durable bulk run table, by migration | AC-4, AC-8 |
+| 4 | Domain trio and repositories for the bulk run | AC-4 |
+| 5 | Bulk service, platform-admin routes, worker driver | AC-2 to AC-5, AC-17 |
+| 6 | Schedule settings, cron in the worker, retention split by kind | AC-6 to AC-8 |
+| 7 | Adopt: list the tenant's bucket prefix, create rows, verify without deleting on refusal | AC-9 to AC-11 |
+| 8 | Recovery: verify first, then create the tenant with its id and key, then hand over to restore | AC-12 to AC-15 |
+| 9 | Audit restore, if OQ-3 is yes | AC-16 |
+| 10 | Admin console: bulk run screen, adopt and recover actions. Skeletons, both themes, axe | AC-2, AC-9, AC-12 |
+| 11 | Deployment repo: runbook section, and the `hope-reset` guard if OQ-6 is yes | AC-18 |
+
+Order follows the layer chain. Steps 1 and 2 come first because their results can change the design
+of steps 7 and 8. Run a new worker live before calling it done, because unit fakes did not catch the
+missing worker tenant context in TASK-1032.
+
+### Test list
+
+| AC | Test | Layer |
+|---|---|---|
+| AC-1 | `restore/__tests__/integration/wipe-restore.integration.test.ts` (new) | Integration |
+| AC-2, AC-3 | bulk service test: SYSTEM excluded, Global included, busy skipped, failure isolated | Unit |
+| AC-4 | bulk runner test: restart resumes, no duplicate | Unit, then live worker |
+| AC-5 | `apps/api/tests/e2e/tenant-checkpoints-platform.spec.ts` (new): no token, API key, tenant admin | E2E |
+| AC-17 | `bulk/__tests__/checkpoint-bulk.test.ts`, `recovery/__tests__/checkpoint-recovery.test.ts` | Unit |
+| AC-6, AC-7 | scheduler test: weekly by default, media on, single run under the lock | Unit |
+| AC-8 | `export/__tests__/sweeper.test.ts`: manual and safety survive scheduled eviction | Unit |
+| AC-9, AC-11 | adopt service test: READY, repeat makes no duplicate | Unit |
+| AC-10 | `export/__tests__/verify-runner.test.ts`: refused adopt keeps the object, refused upload still deletes | Unit |
+| AC-12, AC-14 | recovery service test: id and key kept, conflicts refused | Unit |
+| AC-13 | recovery test: bad signature and foreign deployment create no tenant | Unit |
+| AC-15 | recovery integration test: media lands in owned buckets, result lists gaps | Integration |
+| AC-16 | reconciler integration test: insert-only, refused when rows exist, hash chain verifies | Integration |
+| Console | `checkpoints-screen.test.tsx` plus new bulk and recover tests | Unit, runtime check |
+
+### Test-impact map
+
+| Existing test | Change |
+|---|---|
+| `export/__tests__/sweeper.test.ts` | Update: retention now splits by kind |
+| `export/__tests__/verify-runner.test.ts` | Extend: refusal behaviour depends on source |
+| `export/__tests__/processor.test.ts` | Extend: new job kinds |
+| `export/__tests__/export-runner.test.ts` | Extend: `SCHEDULED` kind |
+| `registry/__tests__/registry.completeness.test.ts` | Update: any new model must be registered, including the bulk run table as `EXCLUDED` |
+| `registry/__tests__/registry.trigger-parity.test.ts`, `registry.restore-safety.test.ts` | Update only if OQ-3 changes `LOGS` policy |
+| `restore/__tests__/sql.test.ts`, `reconcile.integration.test.ts` | Extend if OQ-3 is yes |
+| `__tests__/tenant-checkpoint.service.test.ts`, `tenant-checkpoint.controller.test.ts` | Extend: new methods and routes |
+| `tenant/__tests__/tenant.service.*` | Extend for the recovery create path. Normal create stays id-less |
+| `apps/api/tests/e2e/tenant-checkpoints.spec.ts` | Unchanged: `WRONG_TENANT`, SYSTEM refusal and human-only behaviour must keep passing |
+| `checkpoints-screen.test.tsx` | Update for the new actions and the `SCHEDULED` label |
+
+### Stage ③ gates
+
+- `pnpm turbo run build lint typecheck test --filter=...[dev-2.3]`
+- DB schema: migration per `02-database-prisma.md`, empty drift diff, `gen:*:check`
+- API: affected `test:e2e` specs and the generated artifacts in `05-nestjs-api.md`
+- Integration: `pnpm test:integration`, plus the restore suite's own config
+- UI: `13-nextjs-apps.md` gates, both themes and axe
+- Live: run the checkpoint worker against the test stack
+
+### Multi-agent lanes
+
+Not planned yet. Steps 5 to 8 share the service and worker, so they should run in sequence. Only the
+console and the deployment repo could run in parallel once the API contract is frozen.
+
+## Implementation Summary
+
+In progress on `agent/task-1162-checkpoint-recovery`; nothing merged yet. Gate evidence goes here
+after the merge.
+
+### Live drill, 2026-11-06
+
+Real API and checkpoint worker, test Vault, MinIO and Redis, database built by `prisma migrate deploy`
+with triggers active. The wipe ran the same statements as `hope-reset`: drop `core`, drop the ledger,
+replay migrations, reseed.
+
+| Step | Result |
+|---|---|
+| All-tenants run, including tenants created at runtime | 5 of 5 `READY`; a second run refused 409 |
+| Wipe | 0 checkpoint rows, 4 seeded tenants |
+| List archives | 5 found; runtime tenants `tenantExists: false`; after adopt, a runtime tenant stays listed `READY` until recovered |
+| Adopt all, then one again | 5 `READY`, no duplicate |
+| Restore a missing tenant | 404 |
+| Recover: no credentials, wrong key, valid, repeat | 428, 400, 201, 409 |
+| Restore all four categories | `COMPLETED_WITH_WARNINGS`, only `USER_REQUIRES_PASSWORD_RESET` |
+| Rows after restore | Department, Consultation, User, role assignment, 8 agents, 2 buckets, 57 audit rows |
+| Media: bucket deleted, tenant removed, recover, restore | `COMPLETED`, no warnings; bucket re-created, original bytes read back |
+
+Not proved live: PHI decrypting after a restore (ciphertext returns byte-identical, and Vault is
+unchanged), and any of this on the k8s cluster.
+
+### Findings while building
+
+- `TenantCheckpointFactory` silently dropped `metaData`. Fixed; without it `adopted` was lost and a
+  refused archive would have been deleted.
+- The stale-worker sweep also deleted objects, a second route to the same loss. Fixed.
+- The reconciler overwrote `result.counts` after audit rows were counted. Fixed, seen RED first.
+- The console first kept adopted archives in screen state, so a reload lost the way to Recover tenant.
+  `archives` now reports each archive's status from the server until nothing is left to do.
+- `hope-app` already has decrypt on `hope-checkpoint`, and `hope-platform-rw` already lists and reads
+  the bucket, so the gateway needs no new policy.
+
+### Process deviation
+
+The first run of the bulk, scheduler and retention tests failed on the working directory, so they
+were never seen RED before their code was written. They passed on their first real run. Every later
+test was seen RED first.
+
+## Change History
+
+| Date | Change |
+|---|---|
+| 2026-11-06 | Ticket drafted from a review of backup and restore after deployment. Live cluster state was not checked because Rancher credentials were rejected. |
+| 2026-11-06 | Owner approved with OD-2 and OD-7. AC-1 and AC-16 rewritten from what the code and drills showed. |
