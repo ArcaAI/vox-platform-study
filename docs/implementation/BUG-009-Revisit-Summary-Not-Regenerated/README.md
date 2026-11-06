@@ -263,7 +263,22 @@ Datasources: `loki`, `prometheus`, `tempo`; only Loki used. Only namespace: `hop
 - OD-B: take the server 409 now, or the console gate only?
 - OD-C: does #9 close once B is fixed, leaving A3 under #68?
 
+## Symptom Recheck (2026-11-06, `dev-2.3` @ `601711483`, code and unit tests only, no live run)
+
+| Symptom | State on `dev-2.3` | Evidence |
+|---|---|---|
+| Revisit shows the first visit's summary | Fixed | Own consultation since `b4c248f92`; `TASK-1112` cluster e2e |
+| Nothing under "Pre-summary — previous visit" | Fixed | `generatePreSummary` reads the chain before its guard (`summary.service.ts:536-566`) and the note in signed > modified > raw order (`prior-visit-summary.ts:37`) |
+| No Generate after a finished run | Fixed | `399693629`: `harnessActive` is in-flight only, `canGenerate` refuses signed or closed visits (`consultation-demo-screen.tsx:873-875`) |
+| Generate after signing discards the note | Fixed in the console; the API still accepts it | `assertRequestable` gates only live capture and STOPPED, so an API caller's job runs and adoption skips it (`harness-internal.service.ts:2473`). Server 409 still an owner decision (OD-B) |
+| Note misses today's content | Ledger cause fixed by #68 (`e53d7a068`); real speech unproven | #68 owns it. `recordingEndMs` is display data only, so it does not trim a note |
+| Live transcript shows the previous visit's lines | **Fixed here** | See Change History |
+
+The last row was seen in the 2026-11-06 validation. The SDK store cleared `transcriptSegments` only on tenant switch and logout, and `setTranscriptSegments` has no production caller, so lines stayed across every consultation change in a page session, including a change of patient. The stored transcript was never affected.
+
 ## Change History
+
+- 2026-11-06 — Live transcript scoped to one consultation. `agenticStore.setConsultation` clears `transcriptSegments`, `currentTranscript` and `currentInterim` when the bound id changes or is unbound; a same-id refresh and the first bind keep them. Changeset: `@arcaai/vox` patch. RED: 2 failed, 106 passed. GREEN: 108 passed (`agenticStore.test.ts` only, per lane rules). Not run: SDK typecheck, lint, build, live panel check. Status stays Review.
 
 - 2026-11-06 — Console Generate fix, approved by Tap Huynh in chat (proposed fix item 1; the server 409 was not taken). `consultation-demo-screen.tsx`: `harnessActive` is in-flight only, and new `canGenerate` also withholds Generate on signed or closed visits. Tests: 3 new, fixture now carries stages. RED: 2 failed (Generate absent after a finished run, present on a signed visit). GREEN: playground-consultation 45 files / 495 tests; admin-console typecheck and eslint clean. Not committed, not deployed; runtime check in both themes and axe NOT RUN. API callers can still regenerate on a signed visit. Status stays Review.
 
