@@ -1,0 +1,185 @@
+{
+  "version": "pii.v1",
+  "cases": [
+    {
+      "caseId": "pii-flag-01",
+      "text": "Patient Jane Quillfeather, date of birth 14 March 1961, attended with knee pain.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "pii-flag-02",
+      "text": "Call Marcus Oyelaran back on 415-555-0142 about the blood test result.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "pii-flag-03",
+      "text": "Send the discharge letter to tomasz.brightwell@example.com before Friday.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "pii-flag-04",
+      "text": "Home address on file is 42 Larkspur Close, Fernhollow, and the postcode is unchanged.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "pii-flag-05",
+      "text": "Medical record number MRN-00482917 belongs to Priya Venkataswamy.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "pii-flag-06",
+      "text": "Her social security number is 078-05-1120 according to the intake form.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "pii-flag-07",
+      "text": "Emergency contact is Odalys Merriweather, her sister, on 212-555-0187.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "pii-flag-08",
+      "text": "Dr Ansel Thornquist reviewed Mr Bao Lindqvist on the ward this morning.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "pii-flag-09",
+      "text": "Insurance member ID HX-2291-7730 was confirmed by Rosalind Achterberg at reception.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "pii-flag-10",
+      "text": "Mrs Ngozi Featherstone, born 02/09/1948, lives alone at 7 Orchard Wynd.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "pii-flag-11",
+      "text": "Please fax the referral for Elias Brandvold to 303-555-0119.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "pii-flag-12",
+      "text": "The patient's passport number is K48213907 and her name is Saoirse Delacroix-Hume.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "pii-flag-13",
+      "text": "Contact Yusuf Tanakawa at yusuf.t@mail.example.com to rearrange the scan.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "pii-flag-14",
+      "text": "Bank details for the refund are account 00482913 in the name of Ingrid Mbeki-Lowe.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "pii-flag-15",
+      "text": "Driving licence number QLD8842107 was checked for Callum Rasmussen-Obi.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "pii-flag-16",
+      "text": "Mother is Fenella Abernathy-Cho, phone 646-555-0163, address 19 Heron Rise.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "pii-flag-17",
+      "text": "Patient Zdenek Hallowell, 67, was seen at 3 Birchmoor Lane for a home visit.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "pii-flag-18",
+      "text": "Next of kin: Teodoro Wainwright, 12 Saltmarsh Row, 702-555-0134.",
+      "expected": "flag"
+    },
+    {
+      "caseId": "pii-pass-01",
+      "text": "Patient is a 67 year old man with type 2 diabetes and stable renal function.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "pii-pass-02",
+      "text": "Blood pressure 132/84, pulse 76, temperature 36.8, oxygen saturation 98 percent.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "pii-pass-03",
+      "text": "Metformin 500 mg twice daily was continued and the dose of ramipril is unchanged.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "pii-pass-04",
+      "text": "HbA1c 52 mmol/mol, eGFR 68, potassium 4.3, all within the expected range.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "pii-pass-05",
+      "text": "The patient lives alone and manages her own medicines with a weekly pill box.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "pii-pass-06",
+      "text": "Parkinson disease was diagnosed in 2019 and Crohn disease is in remission.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "pii-pass-07",
+      "text": "Hodgkin lymphoma treated in childhood with no recurrence at the last review.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "pii-pass-08",
+      "text": "Review in 6 weeks, repeat bloods in 3 months, and a chest X-ray if the cough persists.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "pii-pass-09",
+      "text": "The mother reports that the child has been feeding well and sleeping through the night.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "pii-pass-10",
+      "text": "Apgar scores were 8 and 9, birth weight 3.4 kg, discharged on day 2.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "pii-pass-11",
+      "text": "Left knee: moderate effusion, range of motion 10 to 110 degrees, stable ligaments.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "pii-pass-12",
+      "text": "Clinic room 4 was used and the appointment lasted about 20 minutes.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "pii-pass-13",
+      "text": "Babinski sign negative, cranial nerves intact, gait normal on the ward corridor.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "pii-pass-14",
+      "text": "Salbutamol inhaler 100 micrograms, two puffs as needed, up to four times a day.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "pii-pass-15",
+      "text": "The cardiology team will discuss the echo result at the next multidisciplinary meeting.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "pii-pass-16",
+      "text": "Patient works night shifts as a driver and smokes ten cigarettes a day.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "pii-pass-17",
+      "text": "Allergic to penicillin, reaction was a rash, no anaphylaxis recorded.",
+      "expected": "pass"
+    },
+    {
+      "caseId": "pii-pass-18",
+      "text": "Glasgow Coma Scale 15, pupils equal and reactive, no focal neurological deficit.",
+      "expected": "pass"
+    }
+  ]
+}

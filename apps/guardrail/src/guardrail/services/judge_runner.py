@@ -254,6 +254,7 @@ class JudgeRunner:
         concurrency: int = 4,
         draft_policy: Mapping[str, Any] | None = None,
         draft_judge_meta: Mapping[str, Any] | None = None,
+        draft_model: Any = None,
     ) -> None:
         self.tenant_id = tenant_id
         self._resolver = resolver
@@ -269,6 +270,8 @@ class JudgeRunner:
         self._semaphore = asyncio.Semaphore(max(1, int(concurrency)))
         self._draft_policy = dict(draft_policy or {})
         self._draft_meta = dict(draft_judge_meta or {})
+        #: TASK-1161: a resolved model row that replaces every lane's elected row. Dry run only.
+        self._draft_model = draft_model
         self._selections: dict[tuple[str, str, str], _Selection | str] = {}
         self._stats: list[dict[str, Any]] = []
         #: Group x window answers this runner took from the cache (TASK-1131 AC-5).
@@ -371,7 +374,9 @@ class JudgeRunner:
         self, tenant_id: str, lane: str, medical_scope: str
     ) -> _Selection | str:
         try:
-            cfg = await self._resolver.resolve(tenant_id, jp.lane_task_key(lane))
+            cfg = self._draft_model or await self._resolver.resolve(
+                tenant_id, jp.lane_task_key(lane)
+            )
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 — veto, unreadable, unwired: all undetermined
@@ -705,6 +710,7 @@ async def build_judge_runner(
     concurrency: int = 4,
     draft_policy: Mapping[str, Any] | None = None,
     draft_judge_meta: Mapping[str, Any] | None = None,
+    draft_model: Any = None,
 ) -> JudgeRunner:
     """The frozen W2a↔W2a2 seam. Everything after ``settings`` is optional wiring.
 
@@ -726,6 +732,7 @@ async def build_judge_runner(
         concurrency=concurrency,
         draft_policy=draft_policy,
         draft_judge_meta=draft_judge_meta,
+        draft_model=draft_model,
     )
 
 
@@ -737,11 +744,13 @@ async def build_judge_runner_for_app(
     dry_run: bool = False,
     draft_policy: Mapping[str, Any] | None = None,
     draft_judge_meta: Mapping[str, Any] | None = None,
+    draft_model: Any = None,
 ) -> JudgeRunner:
     """A runner wired from ``app.state``: http client, breakers, judge timeout, cache, policy version.
 
     ``dry_run`` builds a runner that shares NOTHING: no cache (a draft verdict must never be stored
-    under the live policy version) and a private single-flight.
+    under the live policy version), a private single-flight, and no breaker (a draft that fails
+    must never open the breaker live screening depends on).
     """
     from hope_env import real_secret
 
@@ -776,7 +785,7 @@ async def build_judge_runner_for_app(
         policy_version=policy_version,
         provider_overrides=provider_overrides,
         judge_timeout_s=await resolve_judge_timeout_s(app_state),
-        breakers=breakers if isinstance(breakers, dict) else None,
+        breakers=breakers if isinstance(breakers, dict) and not dry_run else None,
         single_flight=(
             SingleFlight()
             if dry_run
@@ -785,6 +794,7 @@ async def build_judge_runner_for_app(
         concurrency=screen_policy.screen_window_concurrency,
         draft_policy=draft_policy,
         draft_judge_meta=draft_judge_meta,
+        draft_model=draft_model,
     )
 
 

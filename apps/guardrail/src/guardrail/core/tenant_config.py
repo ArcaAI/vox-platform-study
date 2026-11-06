@@ -961,22 +961,7 @@ class TenantConfigResolver:
             keys[KEY_PROVIDER] = row.provider
         if row.source_uri:
             keys[KEY_MODEL] = row.source_uri
-        meta = row.meta_data if isinstance(row.meta_data, dict) else {}
-        deployment = meta.get("azureDeployment")
-        if isinstance(deployment, str) and deployment.strip():
-            keys[KEY_AZURE_DEPLOYMENT] = deployment
-        taxonomy = meta.get("labelTaxonomy")
-        if isinstance(taxonomy, dict) and taxonomy:
-            keys[KEY_LABEL_TAXONOMY] = json.dumps(taxonomy)
-        policy = meta.get("policy")
-        if isinstance(policy, dict) and policy:
-            keys[KEY_POLICY] = json.dumps(policy)
-        entailment = meta.get("entailment")
-        if isinstance(entailment, dict) and entailment:
-            keys[KEY_ENTAILMENT] = json.dumps(entailment)
-        judge = meta.get("judge")
-        if isinstance(judge, dict) and judge:
-            keys[KEY_JUDGE] = json.dumps(judge)
+        keys.update(self._metadata_keys(row.meta_data))
 
         # Weight-source columns. Absent values are simply not
         # set, so the caller's env fallback still applies.
@@ -994,6 +979,25 @@ class TenantConfigResolver:
         # never a blend of two tiers, exactly like the selection itself.
         keys.update(self._tuning_from_config(getattr(row, "config_json", None)))
         keys.update(self._engine_connection_keys(connection_rows, tenant_id, row.provider))
+        return keys
+
+    @staticmethod
+    def _metadata_keys(meta_data: Any) -> dict[str, str]:
+        """What an `AiModel._metadata` blob declares, as resolver keys."""
+        meta = meta_data if isinstance(meta_data, dict) else {}
+        keys: dict[str, str] = {}
+        deployment = meta.get("azureDeployment")
+        if isinstance(deployment, str) and deployment.strip():
+            keys[KEY_AZURE_DEPLOYMENT] = deployment
+        for key, name in (
+            (KEY_LABEL_TAXONOMY, "labelTaxonomy"),
+            (KEY_POLICY, "policy"),
+            (KEY_ENTAILMENT, "entailment"),
+            (KEY_JUDGE, "judge"),
+        ):
+            value = meta.get(name)
+            if isinstance(value, dict) and value:
+                keys[key] = json.dumps(value)
         return keys
 
     @staticmethod
@@ -1112,16 +1116,23 @@ class TenantConfigResolver:
     async def _load_model_by_slug(
         self, slug: str, model_scope: list[str], tenant_id: str
     ) -> dict[str, str]:
-        """Read one ENABLED `AiModel` row by slug (no task-key join)."""
+        """Read one ENABLED `AiModel` row by slug (no task-key join).
+
+        Carries everything a routing read carries about the MODEL, so a model dry run (TASK-1161)
+        tests a draft with the taxonomy, judge declaration and engine it would run with.
+        """
         async with self._session_factory() as session:
             result = await session.execute(
                 select(
                     AiModelRead.tenant_id.label("model_tenant_id"),
                     AiModelRead.provider,
                     AiModelRead.source_uri,
+                    AiModelRead.meta_data,
                     AiModelRead.checksum,
                     AiModelRead.source,
                     AiModelRead.source_revision,
+                    AiModelRead.library_name,
+                    AiModelRead.served_by,
                 ).where(
                     AiModelRead.slug == slug,
                     AiModelRead.tenant_id.in_(model_scope),
@@ -1130,25 +1141,34 @@ class TenantConfigResolver:
             )
             rows = result.all()
 
-        # Tenant-first, SYSTEM on absence — same order as the selection above.
-        row = min(
-            rows,
-            key=lambda r: self._model_rank(r.model_tenant_id, tenant_id),
-            default=None,
-        )
-        if row is None:
-            return {}
+            # Tenant-first, SYSTEM on absence — same order as the selection above.
+            row = min(
+                rows,
+                key=lambda r: self._model_rank(r.model_tenant_id, tenant_id),
+                default=None,
+            )
+            if row is None:
+                return {}
 
-        keys: dict[str, str] = {}
+            connection_rows = (
+                await self._engine_connection_rows(session, row.provider, tenant_id)
+                if row.provider in ENGINE_SERVED_PROVIDERS
+                else []
+            )
+
+        keys: dict[str, str] = self._metadata_keys(getattr(row, "meta_data", None))
         for key, value in (
             (KEY_MODEL, row.source_uri),
             (KEY_PROVIDER, row.provider),
             (KEY_CHECKSUM, row.checksum),
             (KEY_SOURCE, row.source),
             (KEY_SOURCE_REVISION, row.source_revision),
+            (KEY_LIBRARY_NAME, getattr(row, "library_name", None)),
+            (KEY_SERVED_BY, getattr(row, "served_by", None)),
         ):
             if isinstance(value, str) and value.strip():
                 keys[key] = value
+        keys.update(self._engine_connection_keys(connection_rows, tenant_id, row.provider))
         return keys
 
     @staticmethod
