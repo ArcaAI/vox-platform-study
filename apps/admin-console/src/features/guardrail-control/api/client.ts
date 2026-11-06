@@ -27,6 +27,10 @@ import type {
   GuardrailPosture,
   GuardrailStoredPolicy,
   GuardrailTenantOption,
+  GuardModelApplyRequest,
+  GuardModelSelectionView,
+  GuardModelTestRequest,
+  GuardModelTestResult,
 } from './types';
 
 const AVAILABILITY = 'admin/guardrail/availability';
@@ -186,4 +190,24 @@ export function listGuardrailEvaluations(query: GuardrailEvaluationQuery): Promi
     cursor: query.cursor,
     limit: query.limit,
   });
+}
+
+// ── Model selection (TASK-1161) ──────────────────────────────────────────────
+
+const MODEL_SELECTION = 'admin/guardrail/model-selection';
+
+export function getGuardModelSelection(): Promise<GuardModelSelectionView> {
+  return getJson(MODEL_SELECTION);
+}
+
+export function testGuardModelSelection(body: GuardModelTestRequest): Promise<GuardModelTestResult> {
+  return postJson(`${MODEL_SELECTION}/test`, body);
+}
+
+export function applyGuardModelSelection(body: GuardModelApplyRequest): Promise<GuardModelSelectionView> {
+  return putJson(MODEL_SELECTION, body);
+}
+
+export function restoreGuardModelSelection(reason: string): Promise<GuardModelSelectionView> {
+  return postJson(`${MODEL_SELECTION}/restore`, { reason });
 }

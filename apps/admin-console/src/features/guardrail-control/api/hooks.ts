@@ -2,6 +2,10 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  applyGuardModelSelection,
+  getGuardModelSelection,
+  restoreGuardModelSelection,
+  testGuardModelSelection,
   getGuardrailActivity,
   getGuardrailAvailability,
   getGuardrailCatalogue,
@@ -27,6 +31,8 @@ import {
 } from './client';
 import { guardrailControlKeys } from './keys';
 import type {
+  GuardModelApplyRequest,
+  GuardModelTestRequest,
   GuardrailDryRunRequest,
   GuardrailEvaluationQuery,
   GuardrailJudgeCategoryTarget,
@@ -203,4 +209,34 @@ export function useGuardrailTenantOptions() {
 
 export function useGuardrailEvaluations(query: GuardrailEvaluationQuery) {
   return useQuery({ queryKey: guardrailControlKeys.evaluations(query), queryFn: () => listGuardrailEvaluations(query) });
+}
+
+// ── Model selection (TASK-1161) ──────────────────────────────────────────────
+
+export function useGuardModelSelection() {
+  return useQuery({ queryKey: guardrailControlKeys.modelSelection(), queryFn: getGuardModelSelection });
+}
+
+/** A test saves nothing and leaves live routing unchanged. */
+export function useTestGuardModelSelection() {
+  return useMutation({ mutationFn: (body: GuardModelTestRequest) => testGuardModelSelection(body) });
+}
+
+/** Apply and restore answer with the re-read selection, which seeds the cache; the key list re-reads too. */
+export function useApplyGuardModelSelection() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: GuardModelApplyRequest) => applyGuardModelSelection(body),
+    onSuccess: (view) => queryClient.setQueryData(guardrailControlKeys.modelSelection(), view),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: guardrailControlKeys.policyKeys() }),
+  });
+}
+
+export function useRestoreGuardModelSelection() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (reason: string) => restoreGuardModelSelection(reason),
+    onSuccess: (view) => queryClient.setQueryData(guardrailControlKeys.modelSelection(), view),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: guardrailControlKeys.policyKeys() }),
+  });
 }
