@@ -508,7 +508,7 @@ Gateway `c1d76597`, ArcaAI UAT, real ALaaS UI, ASR, model and guardrail; synthet
 | D-5 | Medium | No section regenerate control on a healthy note | Open |
 | D-6 to D-8 | Low | Case note missing from note; feedback targets old version; signed version label changes | Open |
 
-Not run: admin console and `GET admin/inference-attempts` (pane signed out), file attachments, auto-closed Continue. The `/summary/emr-post` 404 comes from a stale broker `dist`, not a stubbed EMR. Left on the cluster: 4 synthetic consultations; `01a1aa54-4f38-7063-aa55-8f58fd2f74d2` is OPEN with a RUNNING workflow. Full matrix: commit `5881f14c0`, `e2e-consultation-matrix.md`.
+Not run: admin console and `GET admin/inference-attempts` (pane signed out), file attachments, auto-closed Continue. The `/summary/emr-post` 404 comes from a stale broker `dist`, not a stubbed EMR. Left on the cluster: 4 synthetic consultations; `01a1aa54-4f38-7063-aa55-8f58fd2f74d2` is OPEN with a RUNNING workflow. Full matrix: [e2e-consultation-matrix.md](e2e-consultation-matrix.md).
 
 ### PII rules and flag floors (2026-11-05)
 
