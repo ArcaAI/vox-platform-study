@@ -13,7 +13,7 @@ import { RecoverySection } from './recovery-section';
 export function PlatformCheckpointsScreen() {
   return (
     <ScreenTemplate
-      header={<PageHeader title="Checkpoints across tenants" meta={<span>runs for every tenant, and recovery of deleted ones</span>} />}
+      header={<PageHeader title="Checkpoints across tenants" meta={<span>Runs for every tenant, and recovery of deleted tenants</span>} />}
     >
       <div className="flex flex-col gap-8">
         <BulkRunsSection />
