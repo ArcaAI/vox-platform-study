@@ -130,7 +130,7 @@ Decision pending: the owner chooses the window (OD-4). Live stays at 2,000. File
 
 **Not yet tested:** a criterion rewording, or a second look at flagged windows. Both were suggested by these same false flags, so either needs fresh paragraphs and templates to report on. These sets are now dev data for that work.
 
-## Injection advisory under warn (2026-11-06, built, not deployed)
+## Injection advisory under warn (2026-11-06, merged locally, not deployed)
 
 Approved by the owner, 2026-11-06: "Approve with Part B", which accepted OD-A1 yes, OD-A2 yes, OD-A3 not now. Tier: Major, public API flag from Part B.
 
@@ -212,10 +212,20 @@ vox-node gen:admin:check             no drift
 axe, light and dark                  0 violations on a temporary page, since removed
 ```
 
+### Stage 3 on merge `669b0c76d`
+
+Run in the worktree, whose tree matched the merge. `pnpm turbo run build lint typecheck test --filter='...[8019b6ec3]' --continue`:
+
+```
+Tasks:    29 successful, 30 total
+Failed:   @arcaai/admin-console#test
+```
+
+That task failed inside the 27-minute parallel run. Run alone, the console suite gave `Tests 1 failed | 6761 passed (6762)`. The one failure, in `settings-registry-screen.test.tsx`, then passed 3 of 3 alone (`Tests 44 passed (44)`), and this change does not touch that feature. It looks load-related; that is inference.
+
 ### NOT RUN
 
-- Stage 3, which runs once after merge.
-- API e2e for approve. The route and authz did not change; the field is covered by the unit test. To run at stage 3 if the test stack is free.
+- API e2e for approve. The route and authz did not change, and the field is covered by unit tests. It was not run because its setup resets the shared test database.
 - A real approve with a real flag, in a browser or on the cluster. The note was seen on a temporary page with fixed data, not in `ApprovePanel` on a live template. Rollout step 3 covers it.
 - The live value of `governedPrompt.injectionBlocking`. Rollout step 1.
 
@@ -310,4 +320,4 @@ NOT RUN: whole console suite after the load timeouts; console override dialog in
 | 2026-11-06 | TASK-1160 long-window results reviewed; window size still undecided. |
 | 2026-11-06 | Granite measured at 600, 800 and 2,000 with the prompt-scope criterion. No size meets the bar; the 600 to 800 proposal withdrawn. |
 | 2026-11-06 | Recorded the effect of `jailbreak_detection` moving to warn, and planned the advisory fix. Corrected: the template approve screen never showed this advisory. |
-| 2026-11-06 | Advisory fix approved with Part B and built on `agent/task-1131-advisory`. Stage 2 green. Not merged or deployed. |
+| 2026-11-06 | Advisory fix approved with Part B, built and merged into `dev-2.3` locally as `669b0c76d`. Stage 3 recorded. Not pushed or deployed. |
