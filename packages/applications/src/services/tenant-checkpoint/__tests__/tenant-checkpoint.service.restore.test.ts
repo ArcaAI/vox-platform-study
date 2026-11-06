@@ -54,6 +54,16 @@ describe('TenantCheckpointService.restore — the ordered checks', () => {
     expect(f.restores.create).not.toHaveBeenCalled();
   });
 
+  it('OD-3: a tenant admin asking for LOGS → 403 AUDIT_RESTORE_REQUIRES_PLATFORM_ADMIN', async () => {
+    const f = buildService(TENANT_ADMIN);
+    ready(f);
+    await expect(f.service.restore(TENANT_A, 'c', { ...valid, categories: ['CONFIG_CONTENT', 'LOGS'] })).rejects.toMatchObject({
+      status: 403,
+      response: { code: 'AUDIT_RESTORE_REQUIRES_PLATFORM_ADMIN' },
+    });
+    expect(f.restores.create).not.toHaveBeenCalled();
+  });
+
   it('a super admin asking for CLINICAL passes', async () => {
     const f = buildService(SUPER_ADMIN);
     ready(f);
