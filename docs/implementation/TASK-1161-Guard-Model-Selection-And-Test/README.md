@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress (plan approved 2026-11-06, Tap Huynh) |
+| Status | Review (merged to `dev-2.3` locally, not pushed or deployed; console browser and axe check not run) |
 | Type | feature |
 | Tier | Major. Risk flags: config tier, public API, safety gate, model residency, shared GPU |
 | Base branch | `dev-2.3` |
@@ -108,7 +108,17 @@ All gateway routes are under `admin/guardrail/model-selection`, platform-admin o
 
 ## Implementation Summary
 
-Not started. Plan only.
+Built in three lanes plus a fix-up, merged to `dev-2.3` (`586c5fdbb`, `a59b39c6a`, `95b4968e6`, fix-ups `7add045c1`, artifacts `b7d78d422`, format `1304280aa`).
+
+**Additions to the frozen contract:** guardrail dry run takes `resident: boolean`, and returns 404 `GUARD_MODEL_NOT_FOUND`, 503 `GUARD_MODEL_UNREADABLE`, 422 for a threshold on an LLM task. Apply can return 400 `GUARD_SELECTION_THRESHOLD_BELOW_FLOOR`, `GUARD_SELECTION_THRESHOLD_SHARED`, `GUARD_SELECTION_THRESHOLD_NOT_HONOURED`. The 409 load refusal adds `models[]`. New setting `guardrail.modelTest.idleSeconds`, default 60. Residency emits `model-residency.load.refused`.
+
+**Defect found on the way:** the seeded Prompt Guard row's `cls_threshold: 0.5` outranked a draft threshold, so 0.0133 would have been tested at 0.5. Fixed: a draft now rides `cls_threshold`, the key apply writes.
+
+**Gates, 2026-11-07, `scripts/gate.sh --changed`, base `4a3cbc7d2`:** ruff ok; api typecheck ok; api artifacts and checks ok; guardrail `1435 passed`; ts-unit `Tests 20290 passed | 1 skipped` and `89 passed`. Lint failed on formatting, then fixed; `@arcaai/api` and admin-console lint re-run clean, applications 0 errors. Console `tsc --noEmit` clean. E2E with `RESET_DB=false`: `12 passed` (`task-1161`, `task-776-route-authz-matrix`). Gate tests ran before the format-only commit and were not repeated.
+
+**NOT RUN:** console browser check in both themes and axe (needs a deploy); apps/nlp tests (nlp's `cls_threshold` priority rests on existing tests); cross-tenant e2e beyond the new spec.
+
+**Open limitations:** the lease sweeper replays the admin session, because residency has no system lane. gliner2 multi-label falls back to argmax, so a threshold there is only partly honoured. A refused load yields test models on the same service only. Audit history shows `load.refused` unlabelled. AC-13 disjointness is checked against in-tree seeds only. Test results are model-only, with PII rules off.
 
 ## Change History
 
@@ -121,3 +131,4 @@ Not started. Plan only.
 | 2026-11-06 | TASK-1160 report reviewed: AC-16 and AC-17 added, still awaiting approval. |
 | 2026-11-06 | TASK-1163 merged first: AC-17 reuses its posture read and wording. |
 | 2026-11-06 | Owner approved the plan. |
+| 2026-11-07 | Built, merged locally, gates recorded. Status Review. |
