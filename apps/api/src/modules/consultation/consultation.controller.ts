@@ -2743,7 +2743,8 @@ export class ConsultationController {
     description:
       'TASK-1102 — `CONSULTATION_APPROVED`: the template is locked while the consultation is approved; `TEMPLATE_CHANGE_REQUIRES_FULL_REGENERATE`: `sectionKeys` with a template other than the note`s own. ' +
       'TASK-1101 — `CONSULTATION_NOT_STOPPED`: the note trigger is `manual` and the consultation is still OPEN, RECORDING or PAUSED; RECORDING / PAUSED: stop it first; OPEN: capture was never started, so `start` then `stop` (see the route description). ' +
-      'TASK-1127 — `CONSULTATION_NO_ENCOUNTER_INPUT`: the trigger is `manual`, the consultation is STOPPED and holds no transcript, work note, case note or attachment for its current encounter; add the encounter text with `POST :id/context`.',
+      'TASK-1127 — `CONSULTATION_NO_ENCOUNTER_INPUT`: the trigger is `manual`, the consultation is STOPPED and holds no transcript, work note, case note or attachment for its current encounter; add the encounter text with `POST :id/context`. ' +
+      'BUG-009 — `CONSULTATION_APPROVED`: the consultation is approved, so its note is locked and a new one would be discarded; `CONSULTATION_CLOSED`: it is closed incomplete, reopen it first.',
   })
   async generateSummaryAsync(
     @Param('id') consultationId: string,

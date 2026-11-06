@@ -118,6 +118,10 @@ test.describe('consultation lifecycle (apps/api + Postgres + Redis)', () => {
     });
     expect(approvedAgain.status(), 'approve on APPROVED is a no-op (D-29)').toBe(200);
 
+    const lockedNote = await request.post(`/api/v1/consultations/${id}/summary/async`, { headers: h, data: {} });
+    expect(lockedNote.status(), 'BUG-009: a signed note is never replaced, so no job starts').toBe(409);
+    expect((await lockedNote.json()).code).toBe('CONSULTATION_APPROVED');
+
     current = await read(request, doctorToken, id);
     const closed = await request.post(`/api/v1/consultations/${id}/close`, { headers: { ...h, 'If-Match': `"${current.version}"` }, data: {} });
     expect(closed.status()).toBe(200);

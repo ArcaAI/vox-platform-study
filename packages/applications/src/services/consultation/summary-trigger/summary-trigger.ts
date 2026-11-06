@@ -151,7 +151,8 @@ export interface ISummaryTriggerService {
    * OD-4 — 409 `CONSULTATION_NOT_STOPPED` in manual mode while capture is live. TASK-1127 — and 409
    * `CONSULTATION_NO_ENCOUNTER_INPUT` in manual mode on a STOPPED consultation with nothing for its
    * current encounter; that check needs `id` (and `currentEncounterSeq` to scope it), else it is skipped, and it is skipped
-   * while `processing` is FINALIZING_TRANSCRIPT (the stop final is not persisted yet).
+   * while `processing` is FINALIZING_TRANSCRIPT (the stop final is not persisted yet). BUG-009 — in
+   * either mode, 409 `CONSULTATION_APPROVED` / `CONSULTATION_CLOSED` on a locked consultation.
    */
   assertRequestable(
     consultation: SummaryTriggerSubject & { status: unknown; id?: string; currentEncounterSeq?: number | null; processing?: unknown },

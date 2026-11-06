@@ -1,10 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
-import { ConsultationEntity, ConsultationProcessing, ConsultationRepository, ConsultationStatus } from '@arcaai/domains';
+import { ConsultationEntity, ConsultationProcessing, ConsultationRepository } from '@arcaai/domains';
 import type { ConsultationProcessing as WireProcessing } from '@arcaai/types';
 import { IActiveUserContext } from '../../../interfaces';
 import { IConsultationLifecycleGate } from './IConsultationLifecycleService';
-import { LifecycleConflictCode, lifecycleConflict } from './lifecycle-errors';
+import { assertStatusContentWritable } from './lifecycle-errors';
 import { ConsultationLifecycleEventPublisher } from './lifecycle-event.publisher';
 
 /**
@@ -30,17 +30,7 @@ export class ConsultationLifecycleGate extends IConsultationLifecycleGate {
   }
 
   async assertContentWritable(consultationId: string): Promise<void> {
-    const consultation = await this.load(consultationId);
-    if (consultation.status === ConsultationStatus.APPROVED || consultation.status === ConsultationStatus.CLOSED_COMPLETE) {
-      throw lifecycleConflict(LifecycleConflictCode.CONSULTATION_APPROVED, 'The consultation is approved; its content is locked.', {
-        status: consultation.status,
-      });
-    }
-    if (consultation.status === ConsultationStatus.CLOSED_INCOMPLETE) {
-      throw lifecycleConflict(LifecycleConflictCode.CONSULTATION_CLOSED, 'The consultation is closed; reopen it before changing its content.', {
-        status: consultation.status,
-      });
-    }
+    assertStatusContentWritable((await this.load(consultationId)).status);
   }
 
   async touchActivity(consultationId: string): Promise<void> {

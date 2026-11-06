@@ -8,6 +8,7 @@ import {
   ResourceStatusType,
 } from '@arcaai/domains';
 import { IRedisCacheService } from '../../baseServices/redis';
+import { assertStatusContentWritable } from '../lifecycle/lifecycle-errors';
 import { walkCascade } from '../../settings-registry/scope-cascade';
 import { TenantSettingsService } from '../../settings-registry/tenant-settings.service';
 import {
@@ -98,6 +99,8 @@ export class SummaryTriggerService implements ISummaryTriggerService {
     consultation: SummaryTriggerSubject & { status: unknown; id?: string; currentEncounterSeq?: number | null; processing?: unknown },
   ): Promise<void> {
     const status = String(consultation.status);
+    // BUG-009 OD-B — a locked note is never replaced, so a job here would only be thrown away.
+    assertStatusContentWritable(status);
     if (SUMMARY_REQUEST_LIVE_CAPTURE_STATUSES.has(status)) {
       if (!(await this.isManual(consultation))) return;
       throw new ConflictException({
@@ -106,8 +109,7 @@ export class SummaryTriggerService implements ISummaryTriggerService {
         status,
       });
     }
-    // Only a STOPPED consultation is gated: a note already exists on an approved / closed one, and an
-    // unwired repository or a subject without an id is never a reason to block a clinician.
+    // An unwired repository or a subject without an id is never a reason to block a clinician.
     if (status !== 'STOPPED' || !consultation.id || !this.contextItems) return;
     // A stop still finalizing its transcript has persisted nothing yet: the note request is recorded and
     // runs on the state the final writes, so an empty count here is not "no input".

@@ -23,6 +23,7 @@ import { NOTE_READY_REASON, projectLegacyConsultationStatus } from '../legacy-st
 import { GUARDRAIL_HOLD_PAUSED_CAPTURE_KEY, guardrailHoldPausedCapture } from '../capture-state';
 import { DocumentSectionService } from '../../document-section/document-section.service';
 import { encounterStoppedRedisKey } from '../../transcript-record/transcript-record.keys';
+import { assertStatusContentWritable } from '../lifecycle-errors';
 
 const TENANT = 'tenant-1';
 const OTHER_TENANT = 'tenant-2';
@@ -181,6 +182,15 @@ function makeHarness(
 function conflictCode(error: unknown): unknown {
   expect(error).toBeInstanceOf(ConflictException);
   return ((error as ConflictException).getResponse() as { code?: string }).code;
+}
+
+function captureRefusal(call: () => void): unknown {
+  try {
+    call();
+  } catch (error) {
+    return error;
+  }
+  return undefined;
 }
 
 async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
@@ -785,6 +795,13 @@ describe('ConsultationLifecycleGate', () => {
     for (const status of [ConsultationStatus.OPEN, ConsultationStatus.RECORDING, ConsultationStatus.PAUSED, ConsultationStatus.STOPPED]) {
       await expect(makeHarness(consultation({ status })).gate.assertContentWritable(ID)).resolves.toBeUndefined();
     }
+  });
+
+  it('assertStatusContentWritable is the same lock for a caller that already holds the status (BUG-009)', () => {
+    expect(conflictCode(captureRefusal(() => assertStatusContentWritable('APPROVED')))).toBe('CONSULTATION_APPROVED');
+    expect(conflictCode(captureRefusal(() => assertStatusContentWritable('CLOSED_COMPLETE')))).toBe('CONSULTATION_APPROVED');
+    expect(conflictCode(captureRefusal(() => assertStatusContentWritable('CLOSED_INCOMPLETE')))).toBe('CONSULTATION_CLOSED');
+    expect(() => assertStatusContentWritable('STOPPED')).not.toThrow();
   });
 
   it('assertContentWritable answers 404 for a missing or foreign consultation', async () => {

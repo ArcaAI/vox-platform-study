@@ -44,6 +44,20 @@ export function lifecycleConflict(code: LifecycleConflictCode, message: string, 
   return new ConflictException({ code, message, ...details });
 }
 
+/**
+ * The content lock, for a caller that already holds the status: approved / approved-and-closed ⇒ 409
+ * `CONSULTATION_APPROVED`, closed incomplete ⇒ 409 `CONSULTATION_CLOSED`. A reopened consultation is
+ * writable again.
+ */
+export function assertStatusContentWritable(status: unknown): void {
+  if (status === 'APPROVED' || status === 'CLOSED_COMPLETE') {
+    throw lifecycleConflict(LifecycleConflictCode.CONSULTATION_APPROVED, 'The consultation is approved; its content is locked.', { status });
+  }
+  if (status === 'CLOSED_INCOMPLETE') {
+    throw lifecycleConflict(LifecycleConflictCode.CONSULTATION_CLOSED, 'The consultation is closed; reopen it before changing its content.', { status });
+  }
+}
+
 /** `stop` on a consultation that is still OPEN: the 409 stays `CONSULTATION_TRANSITION_ILLEGAL`, with the way forward. */
 export const STOP_BEFORE_START_MESSAGE =
   'Capture was never started on this consultation, so it cannot be stopped. Start it first (POST :id/start; no audio session is needed for a text-only note), then stop it.';
