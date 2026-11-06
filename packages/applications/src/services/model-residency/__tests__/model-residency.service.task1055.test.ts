@@ -267,14 +267,22 @@ describe('3 — device-aware admission, candidates and the suggested device', ()
   it('TASK-1161 AC-7: a load admission refuses for room is audited, so a test-loaded model can yield to it', async () => {
     const h = build();
     await refusal(h.service.load({ service: 'nlp', modelRef: GLIGUARD, device: 'gpu0' }));
-    expect(audits(h).find((a) => a.action === 'model-residency.load.refused')).toMatchObject({ service: 'nlp', modelRef: GLIGUARD, code: 'OVER_BUDGET' });
+    expect(audits(h).find((a) => a.action === 'model-residency.load.refused')).toMatchObject({
+      service: 'nlp',
+      modelRef: GLIGUARD,
+      code: 'OVER_BUDGET',
+    });
   });
 
   it('TASK-1161 AC-7: a load that exceeds the card outright is audited too', async () => {
     const h = build();
     h.state.freeMib['0'] = 900;
     await refusal(h.service.load({ service: 'nlp', modelRef: GLIGUARD, device: 'gpu0', force: true, reason: 'please' }));
-    expect(audits(h).find((a) => a.action === 'model-residency.load.refused')).toMatchObject({ service: 'nlp', modelRef: GLIGUARD, code: 'EXCEEDS_DEVICE' });
+    expect(audits(h).find((a) => a.action === 'model-residency.load.refused')).toMatchObject({
+      service: 'nlp',
+      modelRef: GLIGUARD,
+      code: 'EXCEEDS_DEVICE',
+    });
   });
 
   it('TASK-1161: a preview that does not fit asks nothing of anyone, and an admitted load is no refusal', async () => {

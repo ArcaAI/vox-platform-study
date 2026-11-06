@@ -147,7 +147,11 @@ function countsOf(cases: readonly GuardTestCaseResponse[], side: 'current' | 'dr
   return counts;
 }
 
-const sideOf = (model: AiModelEntity | null, threshold: number | null): SelectionSide => ({ modelId: model?.id ?? null, slug: model?.slug ?? null, threshold });
+const sideOf = (model: AiModelEntity | null, threshold: number | null): SelectionSide => ({
+  modelId: model?.id ?? null,
+  slug: model?.slug ?? null,
+  threshold,
+});
 
 /**
  * TASK-1161 — which model answers each guard task, and the test that compares a draft to what runs.
@@ -232,7 +236,13 @@ export class GuardrailModelSelectionService extends BaseService implements IGuar
     if (latest.length === 0) {
       throw new ConflictException({ code: 'GUARD_SELECTION_NOTHING_TO_RESTORE', message: 'There is no previous selection to restore.' });
     }
-    const changes = latest.map(({ id, value }): SelectionChange => ({ taskKey: value.taskKey, kind: value.kind, previous: value.next, next: value.previous, restoredFromRevisionId: id }));
+    const changes = latest.map(({ id, value }): SelectionChange => ({
+      taskKey: value.taskKey,
+      kind: value.kind,
+      previous: value.next,
+      next: value.previous,
+      restoredFromRevisionId: id,
+    }));
     await this.commit(changes, catalogue, request.reason, 'restore');
     return this.view();
   }
@@ -263,7 +273,12 @@ export class GuardrailModelSelectionService extends BaseService implements IGuar
           tenantRowCount: tenantRows.get(taskKey) ?? 0,
           candidates: catalogue
             .filter((candidate) => guardModelRefusal(taskKey, candidate) === null)
-            .map((candidate) => ({ modelId: candidate.id, slug: candidate.slug, sizeBytes: sizeOf(candidate), residency: residencyOf(states, candidate.id) })),
+            .map((candidate) => ({
+              modelId: candidate.id,
+              slug: candidate.slug,
+              sizeBytes: sizeOf(candidate),
+              residency: residencyOf(states, candidate.id),
+            })),
         };
       });
       const models = new Set(tasks.map((task) => task.modelId));
@@ -278,7 +293,9 @@ export class GuardrailModelSelectionService extends BaseService implements IGuar
 
   /** The SYSTEM tier only: a tenant row for a `guardrail.*` key never wins, so it is not read. */
   private async taskRows(): Promise<Map<string, TaskRow>> {
-    const resolved = await Promise.all(GUARD_TASK_KEYS.map((taskKey) => this.routing.resolveDefault(SYSTEM_TENANT_ID, taskKey, { systemOnly: true })));
+    const resolved = await Promise.all(
+      GUARD_TASK_KEYS.map((taskKey) => this.routing.resolveDefault(SYSTEM_TENANT_ID, taskKey, { systemOnly: true })),
+    );
     const rows = new Map<string, TaskRow>(
       resolved.map((entry, index) => {
         const taskKey = GUARD_TASK_KEYS[index] as string;
@@ -336,22 +353,36 @@ export class GuardrailModelSelectionService extends BaseService implements IGuar
   // ── validation ───────────────────────────────────────────────────────────
 
   /** Every selection is checked before anything is loaded or written, so one bad task leaves nothing half done. */
-  private plan(selections: readonly GuardModelSelectionItem[], catalogue: readonly AiModelEntity[], rows: ReadonlyMap<string, TaskRow>): PlannedTask[] {
+  private plan(
+    selections: readonly GuardModelSelectionItem[],
+    catalogue: readonly AiModelEntity[],
+    rows: ReadonlyMap<string, TaskRow>,
+  ): PlannedTask[] {
     const seen = new Set<string>();
     const plan = selections.map((selection): PlannedTask => {
       const { taskKey, modelId } = selection;
-      if (seen.has(taskKey)) throw new BadRequestException({ code: 'GUARD_SELECTION_TASK_REPEATED', message: `'${taskKey}' is selected twice.`, taskKey });
+      if (seen.has(taskKey))
+        throw new BadRequestException({ code: 'GUARD_SELECTION_TASK_REPEATED', message: `'${taskKey}' is selected twice.`, taskKey });
       seen.add(taskKey);
       const model = catalogue.find((candidate) => candidate.id === modelId);
       if (!model) throw new NotFoundException(`AiModel '${modelId}' was not found in the platform catalogue.`);
       const refusal = guardModelRefusal(taskKey, model);
       if (refusal) {
-        throw new BadRequestException({ code: 'ROUTING_MODEL_TASK_MISMATCH', message: `Model '${model.slug}' cannot serve '${taskKey}': it ${refusal}.`, taskKey, modelId });
+        throw new BadRequestException({
+          code: 'ROUTING_MODEL_TASK_MISMATCH',
+          message: `Model '${model.slug}' cannot serve '${taskKey}': it ${refusal}.`,
+          taskKey,
+          modelId,
+        });
       }
       const kind = guardKindOf(taskKey) as GuardModelKind;
       if (kind === 'llm') {
         if (selection.threshold !== undefined) {
-          throw new BadRequestException({ code: 'GUARD_SELECTION_THRESHOLD_NOT_APPLICABLE', message: `A judge has no decision threshold: '${taskKey}'.`, taskKey });
+          throw new BadRequestException({
+            code: 'GUARD_SELECTION_THRESHOLD_NOT_APPLICABLE',
+            message: `A judge has no decision threshold: '${taskKey}'.`,
+            taskKey,
+          });
         }
         return { taskKey, kind, model, threshold: null };
       }
@@ -451,14 +482,24 @@ export class GuardrailModelSelectionService extends BaseService implements IGuar
    * A threshold rides only when it differs from the row's: at the row's own, the wire must be the live one, because one
    * number sent over a row whose tasks hold different values would test it at something it does not run at (AC-16).
    */
-  private async judge(taskKey: string, model: AiModelEntity, threshold: number | null, cases: readonly GuardDryRunCase[]): Promise<Map<string, GuardVerdictResponse>> {
+  private async judge(
+    taskKey: string,
+    model: AiModelEntity,
+    threshold: number | null,
+    cases: readonly GuardDryRunCase[],
+  ): Promise<Map<string, GuardVerdictResponse>> {
     const drafted = threshold !== null && threshold !== guardModelThreshold(taskKey, model);
     try {
       const results = await this.client.dryRun({ taskKey, modelSlug: model.slug, ...(drafted ? { threshold } : {}), cases });
       const byCase = new Map(results.map((result) => [result.caseId, result]));
       return new Map(cases.map(({ caseId }) => [caseId, toVerdict(byCase.get(caseId))]));
     } catch (error) {
-      const reason = error instanceof GuardModelDryRunRefusedError ? error.code : error instanceof GuardrailDryRunUnavailableError ? 'guardrail_unavailable' : null;
+      const reason =
+        error instanceof GuardModelDryRunRefusedError
+          ? error.code
+          : error instanceof GuardrailDryRunUnavailableError
+            ? 'guardrail_unavailable'
+            : null;
       if (!reason) throw error;
       return new Map(cases.map(({ caseId }) => [caseId, NOT_JUDGED(reason)]));
     }
@@ -470,7 +511,12 @@ export class GuardrailModelSelectionService extends BaseService implements IGuar
    * Thresholds first, then the elections, then the revisions. The routing lifecycle has no transaction across tasks, so
    * a failure puts back what this call already changed: a selection is applied whole or not at all.
    */
-  private async commit(changes: readonly SelectionChange[], catalogue: readonly AiModelEntity[], reason: string, kind: 'edit' | 'restore'): Promise<void> {
+  private async commit(
+    changes: readonly SelectionChange[],
+    catalogue: readonly AiModelEntity[],
+    reason: string,
+    kind: 'edit' | 'restore',
+  ): Promise<void> {
     if (changes.length === 0) return;
     const applyId = randomUUID();
     const modelOf = (side: SelectionSide): AiModelEntity | null => catalogue.find((model) => model.id === side.modelId) ?? null;
@@ -496,7 +542,11 @@ export class GuardrailModelSelectionService extends BaseService implements IGuar
     } catch (error) {
       for (const step of undo.reverse()) {
         await step().catch((failure: unknown) => {
-          this.logger.error({ message: 'guardrail.model_selection.undo_failed', applyId, error: failure instanceof Error ? failure.name : 'unknown' });
+          this.logger.error({
+            message: 'guardrail.model_selection.undo_failed',
+            applyId,
+            error: failure instanceof Error ? failure.name : 'unknown',
+          });
         });
       }
       throw error;
@@ -550,7 +600,9 @@ function sizeOf(model: AiModelEntity): number | null {
 }
 
 function draftHashOf(plan: readonly PlannedTask[]): string {
-  const draft = plan.map(({ taskKey, model, threshold }) => ({ taskKey, modelId: model.id, threshold })).sort((a, b) => a.taskKey.localeCompare(b.taskKey));
+  const draft = plan
+    .map(({ taskKey, model, threshold }) => ({ taskKey, modelId: model.id, threshold }))
+    .sort((a, b) => a.taskKey.localeCompare(b.taskKey));
   return guardrailPolicyValueHash(draft);
 }
 

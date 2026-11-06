@@ -964,7 +964,8 @@ export class ModelResidencyService extends BaseService implements IModelResidenc
     const cls = action === 'replace' ? this.classify(service, modelRef, row?.id ?? resident[0].aiModelId, ledger) : null;
     const livePathReplace = cls?.class === 'PINNED';
     const forcedPastBudget = force && (admission.refusal === 'NO_SIZE' || admission.refusal === 'OVER_BUDGET');
-    const confirmationId = service === 'lm-studio' && replace ? 'lmStudioServing.apply' : action === 'replace' ? 'modelResidency.reload' : 'modelResidency.load';
+    const confirmationId =
+      service === 'lm-studio' && replace ? 'lmStudioServing.apply' : action === 'replace' ? 'modelResidency.reload' : 'modelResidency.load';
     const confirmationInput = { value: reason, risky: livePathReplace || forcedPastBudget || (confirmationId === 'lmStudioServing.apply' && force) };
     const confirmation = this.confirmations.decide(confirmationId, confirmationInput);
     const reasonMissing = confirmation.required && !confirmation.provided;
@@ -1463,7 +1464,8 @@ export class ModelResidencyService extends BaseService implements IModelResidenc
     }
     if (options.length === 0) {
       const cpu = (ledger.serviceDevices.get(service) ?? []).find((d) => d.kind === 'cpu');
-      if (cpu || HOST_MEMORY_DEFAULT.has(service)) options.push({ device: 'cpu', physical: [`cpu:${service}`], agentDevice: cpu?.agentId ?? 'cpu', order: 2_000 });
+      if (cpu || HOST_MEMORY_DEFAULT.has(service))
+        options.push({ device: 'cpu', physical: [`cpu:${service}`], agentDevice: cpu?.agentId ?? 'cpu', order: 2_000 });
     }
     return options;
   }

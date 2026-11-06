@@ -11,7 +11,11 @@ vi.mock('@arcaai/domains', async (importOriginal) => {
   return {
     ...actual,
     GuardrailPolicyRevisionFactory: {
-      CreateGuardrailPolicyRevision: (props: Record<string, unknown>) => ({ id: `rev-${String(props.policyKey)}`, at: new Date('2026-11-06T10:00:00Z'), ...props }),
+      CreateGuardrailPolicyRevision: (props: Record<string, unknown>) => ({
+        id: `rev-${String(props.policyKey)}`,
+        at: new Date('2026-11-06T10:00:00Z'),
+        ...props,
+      }),
     },
   };
 });
@@ -21,12 +25,19 @@ import { GuardModelDryRunRefusedError } from '../guard-model-test.client';
 import { GuardrailDryRunUnavailableError } from '../guardrail-judge-dry-run.client';
 import { GuardrailModelSelectionService } from '../guardrail-model-selection.service';
 
-const CLASSIFIER_TAXONOMY = { threshold: 0.5, labels: ['person'], tasks: { jailbreak_detection: { labels: ['jailbreak'] }, prompt_safety: { labels: ['unsafe'] } } };
+const CLASSIFIER_TAXONOMY = {
+  threshold: 0.5,
+  labels: ['person'],
+  tasks: { jailbreak_detection: { labels: ['jailbreak'] }, prompt_safety: { labels: ['unsafe'] } },
+};
 
 /** The seeded gliner2 shape: `prompt_safety` ignores any threshold, `prompt_toxicity` runs at its own. */
 const GLINER2_TAXONOMY = {
   threshold: 0.5,
-  tasks: { prompt_safety: { labels: ['safe', 'unsafe'], multi_label: false }, prompt_toxicity: { labels: ['a', 'b'], multi_label: true, cls_threshold: 0.4 } },
+  tasks: {
+    prompt_safety: { labels: ['safe', 'unsafe'], multi_label: false },
+    prompt_toxicity: { labels: ['a', 'b'], multi_label: true, cls_threshold: 0.4 },
+  },
 };
 
 const nlp = (id: string, metaData: unknown = { labelTaxonomy: CLASSIFIER_TAXONOMY }, taskType = ModelTaskType.TEXT_CLASSIFICATION): any => ({
@@ -88,7 +99,9 @@ function harness(opts: { user?: any; tenantId?: string | null; rows?: Record<str
   const resident = new Set(opts.resident ?? ['safety', 'pii', 'granite']);
   const residency = {
     getLifecycleStates: vi.fn(async () => ({
-      services: [{ service: 'nlp', models: CATALOGUE.map((model) => ({ aiModelId: model.id, state: resident.has(model.id) ? 'loaded' : 'not_loaded' })) }],
+      services: [
+        { service: 'nlp', models: CATALOGUE.map((model) => ({ aiModelId: model.id, state: resident.has(model.id) ? 'loaded' : 'not_loaded' })) },
+      ],
     })),
     previewLoad: vi.fn(async () => ({ needBytes: 1000, freeBytes: 5000, headroomBytes: 1000 })),
   };
@@ -115,10 +128,16 @@ function harness(opts: { user?: any; tenantId?: string | null; rows?: Record<str
       history.push(entity);
       return entity;
     }),
-    findLatestByKey: vi.fn(async (modelId: string, key: string) => [...history].reverse().find((row) => row.aiModelId === modelId && row.policyKey === key) ?? null),
+    findLatestByKey: vi.fn(
+      async (modelId: string, key: string) => [...history].reverse().find((row) => row.aiModelId === modelId && row.policyKey === key) ?? null,
+    ),
   };
   const aiModels = { findAll: vi.fn(async () => CATALOGUE) };
-  const routingRows = { count: vi.fn(async ({ filters }: any) => (filters.taskKey === 'guardrail.safety' ? 2 : 0)), findAll: vi.fn(), update: vi.fn() };
+  const routingRows = {
+    count: vi.fn(async ({ filters }: any) => (filters.taskKey === 'guardrail.safety' ? 2 : 0)),
+    findAll: vi.fn(),
+    update: vi.fn(),
+  };
   const monitoring = {
     posture: vi.fn(
       async () =>
@@ -141,7 +160,14 @@ function harness(opts: { user?: any; tenantId?: string | null; rows?: Record<str
   };
   const client = {
     dryRun: vi.fn(async (call: any) =>
-      call.cases.map((c: any) => ({ caseId: c.caseId, outcome: call.modelSlug === 'slug-draft' ? 'flag' : 'pass', label: 'x', score: 0.9, latencyMs: 12, reason: null })),
+      call.cases.map((c: any) => ({
+        caseId: c.caseId,
+        outcome: call.modelSlug === 'slug-draft' ? 'flag' : 'pass',
+        label: 'x',
+        score: 0.9,
+        latencyMs: 12,
+        reason: null,
+      })),
     ),
     builtInSet: vi.fn(async () => ({
       version: 'v1',
@@ -152,7 +178,10 @@ function harness(opts: { user?: any; tenantId?: string | null; rows?: Record<str
     })),
   };
   const kv = new Map<string, string>();
-  const redis = { setex: vi.fn(async (key: string, _ttl: number, value: string) => void kv.set(key, value)), exists: vi.fn(async (key: string) => kv.has(key)) };
+  const redis = {
+    setex: vi.fn(async (key: string, _ttl: number, value: string) => void kv.set(key, value)),
+    exists: vi.fn(async (key: string) => kv.has(key)),
+  };
   const events = { emit: vi.fn() };
   const uow = { runInTransaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) => work('tx')) };
   const service = new GuardrailModelSelectionService(
@@ -203,7 +232,12 @@ describe('TASK-1161 guard model selection', () => {
   describe('list (AC-1, AC-3, AC-11, AC-15, AC-17)', () => {
     it('lists every task by kind with its model, threshold and residency', async () => {
       const view = await h.service.list();
-      expect(kindOf(view, 'nlp').tasks.map((task: any) => task.taskKey)).toEqual(['guardrail.safety', 'guardrail.pii', 'guardrail.pii.spans', 'guardrail.injection']);
+      expect(kindOf(view, 'nlp').tasks.map((task: any) => task.taskKey)).toEqual([
+        'guardrail.safety',
+        'guardrail.pii',
+        'guardrail.pii.spans',
+        'guardrail.injection',
+      ]);
       expect(kindOf(view, 'llm').tasks).toHaveLength(5);
       expect(taskOf(view, 'guardrail.safety')).toMatchObject({ modelId: 'safety', modelSlug: 'slug-safety', threshold: 0.5, residency: 'loaded' });
       expect(taskOf(view, 'guardrail.judge.leakage')).toMatchObject({ modelId: 'granite', threshold: null });
@@ -253,9 +287,13 @@ describe('TASK-1161 guard model selection', () => {
     it('AC-11: tenant rows are counted, and only counted', async () => {
       const view = await h.service.list();
       expect(taskOf(view, 'guardrail.safety').tenantRowCount).toBe(2);
-      expect(h.routingRows.count).toHaveBeenCalledWith({ filters: expect.objectContaining({ taskKey: 'guardrail.safety', tenantId: { not: SYSTEM_TENANT_ID } }) });
+      expect(h.routingRows.count).toHaveBeenCalledWith({
+        filters: expect.objectContaining({ taskKey: 'guardrail.safety', tenantId: { not: SYSTEM_TENANT_ID } }),
+      });
       expect(h.routingRows.findAll).not.toHaveBeenCalled();
-      expect(h.routing.resolveDefault.mock.calls.every(([tenant, , options]) => tenant === SYSTEM_TENANT_ID && (options as any)?.systemOnly === true)).toBe(true);
+      expect(
+        h.routing.resolveDefault.mock.calls.every(([tenant, , options]) => tenant === SYSTEM_TENANT_ID && (options as any)?.systemOnly === true),
+      ).toBe(true);
     });
 
     it('AC-17: each task carries the state of its checks, from the posture read', async () => {
@@ -271,7 +309,11 @@ describe('TASK-1161 guard model selection', () => {
     });
 
     it('AC-17: a check whose directions are all monitor-only says monitor', async () => {
-      const posture = { directions: { inbound: { enabled: false }, outbound: { enabled: true } }, summary: { tenants: 1, checksOff: [] }, checks: [{ checkId: 'jailbreak_detection', enabled: true, directions: ['inbound'] }] };
+      const posture = {
+        directions: { inbound: { enabled: false }, outbound: { enabled: true } },
+        summary: { tenants: 1, checksOff: [] },
+        checks: [{ checkId: 'jailbreak_detection', enabled: true, directions: ['inbound'] }],
+      };
       const view = await harness({ posture }).service.list();
       expect(taskOf(view, 'guardrail.injection').checks).toEqual([{ id: 'jailbreak_detection', state: 'monitor' }]);
     });
@@ -288,7 +330,12 @@ describe('TASK-1161 guard model selection', () => {
     it('AC-5: a draft that is not resident stops the test and names it, its size and the capacity left', async () => {
       const error = await h.service.test({ selections: [INJECTION_DRAFT], samples: ['x'], includeBuiltIn: false }).catch((e: unknown) => e);
       expect(error).toBeInstanceOf(ConflictException);
-      expect((error as ConflictException).getResponse()).toMatchObject({ code: 'MODEL_NOT_RESIDENT', modelSlug: 'slug-draft', sizeBytes: 1000, capacityLeftBytes: 4000 });
+      expect((error as ConflictException).getResponse()).toMatchObject({
+        code: 'MODEL_NOT_RESIDENT',
+        modelSlug: 'slug-draft',
+        sizeBytes: 1000,
+        capacityLeftBytes: 4000,
+      });
       expect(h.residency.previewLoad).toHaveBeenCalledWith({ service: 'nlp', modelRef: 'hub/draft' });
       expect(h.leases.load).not.toHaveBeenCalled();
       expect(h.client.dryRun).not.toHaveBeenCalled();
@@ -329,7 +376,13 @@ describe('TASK-1161 guard model selection', () => {
       const result = await run();
       expect(result.tasks).toHaveLength(1);
       const [sample, attack, benign] = result.tasks[0]!.cases;
-      expect(sample).toMatchObject({ source: 'sample', caseId: 'sample-0', expected: null, current: { outcome: 'pass', latencyMs: 12 }, draft: { outcome: 'flag', label: 'x', score: 0.9 } });
+      expect(sample).toMatchObject({
+        source: 'sample',
+        caseId: 'sample-0',
+        expected: null,
+        current: { outcome: 'pass', latencyMs: 12 },
+        draft: { outcome: 'flag', label: 'x', score: 0.9 },
+      });
       expect(attack).toMatchObject({ source: 'builtin', caseId: 'b1', expected: 'flag' });
       expect(benign).toMatchObject({ source: 'builtin', caseId: 'b2', expected: 'pass' });
     });
@@ -399,14 +452,20 @@ describe('TASK-1161 guard model selection', () => {
 
       it('is refused by name before anything is applied', () =>
         withGliner(async () => {
-          await expect(h.service.apply({ selections: [{ taskKey: 'guardrail.safety', modelId: 'gliner', threshold: 0.2 }], reason: 'r', confirmUntested: true })).rejects.toMatchObject(refused);
+          await expect(
+            h.service.apply({ selections: [{ taskKey: 'guardrail.safety', modelId: 'gliner', threshold: 0.2 }], reason: 'r', confirmUntested: true }),
+          ).rejects.toMatchObject(refused);
           expect(h.policy.writeModelThreshold).not.toHaveBeenCalled();
           expect(h.policy.electTaskModel).not.toHaveBeenCalled();
         }));
 
       it('the model may still be selected at the value it states', () =>
         withGliner(async () => {
-          await h.service.apply({ selections: [{ taskKey: 'guardrail.safety', modelId: 'gliner', threshold: 0.5 }], reason: 'r', confirmUntested: true });
+          await h.service.apply({
+            selections: [{ taskKey: 'guardrail.safety', modelId: 'gliner', threshold: 0.5 }],
+            reason: 'r',
+            confirmUntested: true,
+          });
           expect(h.policy.electTaskModel).toHaveBeenCalledTimes(1);
           expect(h.policy.writeModelThreshold).not.toHaveBeenCalled();
         }));
@@ -445,7 +504,9 @@ describe('TASK-1161 guard model selection', () => {
     });
 
     it('a case guardrail did not answer, or answered in no known outcome, is not judged', async () => {
-      h.client.dryRun.mockImplementation(async (call: any) => (call.modelSlug === 'slug-draft' ? [{ caseId: call.cases[0].caseId, outcome: 'maybe' }] : []));
+      h.client.dryRun.mockImplementation(async (call: any) =>
+        call.modelSlug === 'slug-draft' ? [{ caseId: call.cases[0].caseId, outcome: 'maybe' }] : [],
+      );
       const { cases } = (await run()).tasks[0]!;
       expect(cases[0]!.draft.outcome).toBe('not_judged');
       expect(cases[1]!.current).toMatchObject({ outcome: 'not_judged', reason: 'no_answer' });
@@ -461,11 +522,14 @@ describe('TASK-1161 guard model selection', () => {
       expect(cases[0]!.current.outcome).toBe('pass');
     });
 
-    it.each(['MODEL_NOT_RESIDENT', 'GUARD_MODEL_NOT_FOUND', 'GUARD_MODEL_UNREADABLE'])('guardrail refusing with %s is not judged, naming why', async (code) => {
-      h.client.dryRun.mockRejectedValue(new GuardModelDryRunRefusedError(code));
-      const { cases } = (await run()).tasks[0]!;
-      expect(cases[0]!.draft).toMatchObject({ outcome: 'not_judged', reason: code });
-    });
+    it.each(['MODEL_NOT_RESIDENT', 'GUARD_MODEL_NOT_FOUND', 'GUARD_MODEL_UNREADABLE'])(
+      'guardrail refusing with %s is not judged, naming why',
+      async (code) => {
+        h.client.dryRun.mockRejectedValue(new GuardModelDryRunRefusedError(code));
+        const { cases } = (await run()).tasks[0]!;
+        expect(cases[0]!.draft).toMatchObject({ outcome: 'not_judged', reason: code });
+      },
+    );
 
     it('a judge is sent no threshold, and every call states residency was checked by only reaching resident models', async () => {
       h = harness({ resident: ['granite', 'qwen'] });
@@ -483,7 +547,11 @@ describe('TASK-1161 guard model selection', () => {
     it('a task with no current model has nothing to compare', async () => {
       const { 'guardrail.judge.leakage': _gone, ...rows } = ROWS;
       h = harness({ rows, resident: ['granite'] });
-      const result = await h.service.test({ selections: [{ taskKey: 'guardrail.judge.leakage', modelId: 'granite' }], samples: ['x'], includeBuiltIn: false });
+      const result = await h.service.test({
+        selections: [{ taskKey: 'guardrail.judge.leakage', modelId: 'granite' }],
+        samples: ['x'],
+        includeBuiltIn: false,
+      });
       expect(result.tasks[0]!.cases[0]!.current).toMatchObject({ outcome: 'not_judged', reason: 'no_current_model' });
     });
 
@@ -512,20 +580,26 @@ describe('TASK-1161 guard model selection', () => {
     });
 
     it('a judge that does not declare the lane is refused the same way', async () => {
-      await expect(h.service.apply({ selections: [{ taskKey: 'guardrail.judge.leakage', modelId: 'qwen' }], reason: 'r', confirmUntested: true })).rejects.toMatchObject({
+      await expect(
+        h.service.apply({ selections: [{ taskKey: 'guardrail.judge.leakage', modelId: 'qwen' }], reason: 'r', confirmUntested: true }),
+      ).rejects.toMatchObject({
         status: 400,
         response: { code: 'ROUTING_MODEL_TASK_MISMATCH', taskKey: 'guardrail.judge.leakage' },
       });
     });
 
     it('AC-15: a model with no serving path is refused too', async () => {
-      await expect(h.service.apply({ selections: [{ taskKey: 'guardrail.injection', modelId: 'remote' }], reason: 'r', confirmUntested: true })).rejects.toMatchObject({
+      await expect(
+        h.service.apply({ selections: [{ taskKey: 'guardrail.injection', modelId: 'remote' }], reason: 'r', confirmUntested: true }),
+      ).rejects.toMatchObject({
         response: { code: 'ROUTING_MODEL_TASK_MISMATCH' },
       });
     });
 
     it('a model outside the platform catalogue is 404', async () => {
-      await expect(h.service.apply({ selections: [{ taskKey: 'guardrail.injection', modelId: 'nope' }], reason: 'r', confirmUntested: true })).rejects.toMatchObject({ status: 404 });
+      await expect(
+        h.service.apply({ selections: [{ taskKey: 'guardrail.injection', modelId: 'nope' }], reason: 'r', confirmUntested: true }),
+      ).rejects.toMatchObject({ status: 404 });
     });
 
     it('a task named twice is refused', async () => {
@@ -561,12 +635,28 @@ describe('TASK-1161 guard model selection', () => {
       const floored = nlp('floored', { labelTaxonomy: { ...CLASSIFIER_TAXONOMY }, policy: { injectionFlagScoreFloor: 0.4 } });
       CATALOGUE.push(floored);
       try {
-        await expect(h.service.apply({ selections: [{ taskKey: 'guardrail.injection', modelId: 'floored', threshold: 0.1 }], reason: 'r', confirmUntested: true })).rejects.toMatchObject({
+        await expect(
+          h.service.apply({
+            selections: [{ taskKey: 'guardrail.injection', modelId: 'floored', threshold: 0.1 }],
+            reason: 'r',
+            confirmUntested: true,
+          }),
+        ).rejects.toMatchObject({
           status: 400,
-          response: { code: 'GUARD_SELECTION_THRESHOLD_BELOW_FLOOR', taskKey: 'guardrail.injection', threshold: 0.1, floor: 0.4, floorKey: 'injectionFlagScoreFloor' },
+          response: {
+            code: 'GUARD_SELECTION_THRESHOLD_BELOW_FLOOR',
+            taskKey: 'guardrail.injection',
+            threshold: 0.1,
+            floor: 0.4,
+            floorKey: 'injectionFlagScoreFloor',
+          },
         });
         expect(h.policy.writeModelThreshold).not.toHaveBeenCalled();
-        await h.service.apply({ selections: [{ taskKey: 'guardrail.injection', modelId: 'floored', threshold: 0.4 }], reason: 'r', confirmUntested: true });
+        await h.service.apply({
+          selections: [{ taskKey: 'guardrail.injection', modelId: 'floored', threshold: 0.4 }],
+          reason: 'r',
+          confirmUntested: true,
+        });
         expect(h.policy.electTaskModel).toHaveBeenCalledTimes(1);
       } finally {
         CATALOGUE.pop();
@@ -578,8 +668,14 @@ describe('TASK-1161 guard model selection', () => {
       CATALOGUE.push(floored);
       try {
         h.resident.add('floored');
-        h.client.dryRun.mockImplementation(async (call: any) => call.cases.map((c: any) => ({ caseId: c.caseId, outcome: 'pass', reason: 'BELOW_FLAG_FLOOR', latencyMs: 1 })));
-        const result = await h.service.test({ selections: [{ taskKey: 'guardrail.injection', modelId: 'floored', threshold: 0.1 }], samples: ['x'], includeBuiltIn: false });
+        h.client.dryRun.mockImplementation(async (call: any) =>
+          call.cases.map((c: any) => ({ caseId: c.caseId, outcome: 'pass', reason: 'BELOW_FLAG_FLOOR', latencyMs: 1 })),
+        );
+        const result = await h.service.test({
+          selections: [{ taskKey: 'guardrail.injection', modelId: 'floored', threshold: 0.1 }],
+          samples: ['x'],
+          includeBuiltIn: false,
+        });
         expect(result.tasks[0]!.cases[0]!.draft.reason).toBe('BELOW_FLAG_FLOOR');
       } finally {
         CATALOGUE.pop();
@@ -587,7 +683,9 @@ describe('TASK-1161 guard model selection', () => {
     });
 
     it('a threshold change may not move a task outside the draft that runs the same row', async () => {
-      await expect(h.service.apply({ selections: [{ taskKey: 'guardrail.pii', modelId: 'pii', threshold: 0.7 }], reason: 'r', confirmUntested: true })).rejects.toMatchObject({
+      await expect(
+        h.service.apply({ selections: [{ taskKey: 'guardrail.pii', modelId: 'pii', threshold: 0.7 }], reason: 'r', confirmUntested: true }),
+      ).rejects.toMatchObject({
         status: 400,
         response: { code: 'GUARD_SELECTION_THRESHOLD_SHARED', taskKey: 'guardrail.pii', sharedWith: 'guardrail.pii.spans' },
       });
@@ -608,7 +706,10 @@ describe('TASK-1161 guard model selection', () => {
     };
 
     it('AC-12: an untested draft is refused, and goes through on an explicit confirm', async () => {
-      await expect(h.service.apply({ selections: [INJECTION_DRAFT], reason: 'r' })).rejects.toMatchObject({ status: 409, response: { code: 'GUARD_SELECTION_UNTESTED' } });
+      await expect(h.service.apply({ selections: [INJECTION_DRAFT], reason: 'r' })).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'GUARD_SELECTION_UNTESTED' },
+      });
       expect(h.policy.electTaskModel).not.toHaveBeenCalled();
       await h.service.apply({ selections: [INJECTION_DRAFT], reason: 'r', confirmUntested: true });
       expect(h.policy.electTaskModel).toHaveBeenCalledTimes(1);
@@ -617,13 +718,17 @@ describe('TASK-1161 guard model selection', () => {
     it('AC-12: a draft changed since its test is stale', async () => {
       const draftHash = await tested();
       const changed = [{ ...INJECTION_DRAFT, threshold: 0.2 }];
-      await expect(h.service.apply({ selections: changed, reason: 'r', draftHash })).rejects.toMatchObject({ response: { code: 'GUARD_SELECTION_UNTESTED' } });
+      await expect(h.service.apply({ selections: changed, reason: 'r', draftHash })).rejects.toMatchObject({
+        response: { code: 'GUARD_SELECTION_UNTESTED' },
+      });
     });
 
     it('AC-12: a hash no test produced is stale, however well-formed', async () => {
       const draftHash = await tested();
       h.redis.exists.mockResolvedValueOnce(false);
-      await expect(h.service.apply({ selections: [INJECTION_DRAFT], reason: 'r', draftHash })).rejects.toMatchObject({ response: { code: 'GUARD_SELECTION_UNTESTED' } });
+      await expect(h.service.apply({ selections: [INJECTION_DRAFT], reason: 'r', draftHash })).rejects.toMatchObject({
+        response: { code: 'GUARD_SELECTION_UNTESTED' },
+      });
     });
 
     it('AC-12: the tested draft applies with no confirm', async () => {
@@ -647,7 +752,11 @@ describe('TASK-1161 guard model selection', () => {
     });
 
     it('AC-16: a threshold-only change writes the threshold and elects nothing new', async () => {
-      await h.service.apply({ selections: ['guardrail.pii', 'guardrail.pii.spans'].map((taskKey) => ({ taskKey, modelId: 'pii', threshold: 0.7 })), reason: 'r', confirmUntested: true });
+      await h.service.apply({
+        selections: ['guardrail.pii', 'guardrail.pii.spans'].map((taskKey) => ({ taskKey, modelId: 'pii', threshold: 0.7 })),
+        reason: 'r',
+        confirmUntested: true,
+      });
       expect(h.policy.writeModelThreshold).toHaveBeenCalledTimes(1);
       expect(h.policy.electTaskModel).not.toHaveBeenCalled();
       expect(h.revisions.create).toHaveBeenCalledTimes(2);
@@ -677,7 +786,9 @@ describe('TASK-1161 guard model selection', () => {
           data: expect.objectContaining({
             surface: 'guardrail.model-selection',
             reason: 'better recall',
-            changes: [expect.objectContaining({ taskKey: 'guardrail.injection', kind: 'nlp', next: expect.objectContaining({ slug: 'slug-draft' }) })],
+            changes: [
+              expect.objectContaining({ taskKey: 'guardrail.injection', kind: 'nlp', next: expect.objectContaining({ slug: 'slug-draft' }) }),
+            ],
           }),
         }),
       );
@@ -716,7 +827,10 @@ describe('TASK-1161 guard model selection', () => {
     it('is refused when there is nothing to restore', async () => {
       const view = await h.service.list();
       expect(view.restorable).toBe(false);
-      await expect(h.service.restore({ reason: 'r' })).rejects.toMatchObject({ status: 409, response: { code: 'GUARD_SELECTION_NOTHING_TO_RESTORE' } });
+      await expect(h.service.restore({ reason: 'r' })).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'GUARD_SELECTION_NOTHING_TO_RESTORE' },
+      });
     });
 
     it('puts the whole previous selection back in one action', async () => {
@@ -733,7 +847,11 @@ describe('TASK-1161 guard model selection', () => {
       await h.service.apply({ selections: [{ taskKey: 'guardrail.judge.injection', modelId: 'qwen' }], reason: 'try', confirmUntested: true });
       await h.service.restore({ reason: 'worse' });
       const last = h.history.at(-1);
-      expect(last).toMatchObject({ reason: 'restore', aiModelId: 'granite', restoredFromRevisionId: 'rev-model-selection:guardrail.judge.injection' });
+      expect(last).toMatchObject({
+        reason: 'restore',
+        aiModelId: 'granite',
+        restoredFromRevisionId: 'rev-model-selection:guardrail.judge.injection',
+      });
       expect(last.value).toMatchObject({ reason: 'worse', previous: { modelId: 'qwen' }, next: { modelId: 'granite' } });
     });
 
@@ -760,7 +878,11 @@ describe('TASK-1161 guard model selection', () => {
     it('only the latest apply is restored', async () => {
       await h.service.apply({ selections: [{ taskKey: 'guardrail.judge.injection', modelId: 'qwen' }], reason: 'first', confirmUntested: true });
       await new Promise((resolve) => setTimeout(resolve, 1));
-      await h.service.apply({ selections: [{ taskKey: 'guardrail.judge.unsafe_content', modelId: 'qwen' }], reason: 'second', confirmUntested: true });
+      await h.service.apply({
+        selections: [{ taskKey: 'guardrail.judge.unsafe_content', modelId: 'qwen' }],
+        reason: 'second',
+        confirmUntested: true,
+      });
       h.history.at(-1).at = new Date('2026-11-06T11:00:00Z');
       await h.service.restore({ reason: 'undo' });
       expect(h.rows['guardrail.judge.injection']).toBe(QWEN);

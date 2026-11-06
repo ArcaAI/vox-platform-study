@@ -81,7 +81,10 @@ export class GuardrailModelSelectionController {
       'Commits every changed task through the routing lifecycle, whole or not at all, writes each threshold to the model row before its election, audits who, old and new model, kind and reason, and invalidates guardrail.',
   })
   @ApiResponse({ status: 200, type: GuardModelSelectionResponse })
-  @ApiResponse({ status: 400, description: `${BAD_SELECTION} \`GUARD_SELECTION_THRESHOLD_BELOW_FLOOR\`: the row\`s flag floor would cancel the threshold.` })
+  @ApiResponse({
+    status: 400,
+    description: `${BAD_SELECTION} \`GUARD_SELECTION_THRESHOLD_BELOW_FLOOR\`: the row\`s flag floor would cancel the threshold.`,
+  })
   @ApiResponse({ status: 403, description: FORBIDDEN })
   @ApiResponse({ status: 404, description: 'Unknown or non-platform model.' })
   @ApiResponse({ status: 409, description: '`GUARD_SELECTION_UNTESTED`: send the `draftHash` of this draft`s test, or `confirmUntested`.' })
@@ -95,7 +98,10 @@ export class GuardrailModelSelectionController {
   @NoOptimisticConcurrency('restore: "put the previous selection back whatever stands now"')
   @CanUpdate('AiModel')
   @RequiredSvcScopes(SCOPE)
-  @ApiOperation({ summary: 'Restore the previous selection in one action', description: 'Reverses the latest apply, models and thresholds, and audits it.' })
+  @ApiOperation({
+    summary: 'Restore the previous selection in one action',
+    description: 'Reverses the latest apply, models and thresholds, and audits it.',
+  })
   @ApiResponse({ status: 200, type: GuardModelSelectionResponse })
   @ApiResponse({ status: 403, description: FORBIDDEN })
   @ApiResponse({ status: 409, description: '`GUARD_SELECTION_NOTHING_TO_RESTORE`.' })

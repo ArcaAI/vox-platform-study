@@ -126,7 +126,12 @@ export function guardModelThreshold(taskKey: string, model: Pick<AiModelEntity, 
 /** `_metadata.policy` floors guardrail applies after the model: a label under one is benign, whatever the threshold. */
 const FLAG_FLOOR_KEYS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   'guardrail.injection': ['injectionFlagScoreFloor'],
-  'guardrail.safety': ['promptSafetyFlagScoreFloor', 'promptToxicityFlagScoreFloor', 'responseSafetyFlagScoreFloor', 'responseToxicityFlagScoreFloor'],
+  'guardrail.safety': [
+    'promptSafetyFlagScoreFloor',
+    'promptToxicityFlagScoreFloor',
+    'responseSafetyFlagScoreFloor',
+    'responseToxicityFlagScoreFloor',
+  ],
 });
 
 /** The highest flag floor on this row for this task, with its key; `null` when the row states none. */

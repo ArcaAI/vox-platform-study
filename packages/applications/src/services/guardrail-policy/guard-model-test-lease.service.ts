@@ -148,7 +148,7 @@ export class GuardModelTestLeaseService extends BaseService implements OnModuleI
       const value = this.settings.resolvePlatform<number>(GUARDRAIL_MODEL_TEST_IDLE_SECONDS_KEY).value;
       if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 1) return value;
     } catch {
-      // open-to-default
+      // swallow-ok: open-to-default, a settings outage must not leave a model with no idle timer
     }
     return GUARDRAIL_JUDGE_DEFAULTS[GUARDRAIL_MODEL_TEST_IDLE_SECONDS_KEY];
   }
@@ -158,7 +158,10 @@ export class GuardModelTestLeaseService extends BaseService implements OnModuleI
     await this.write({ ...target, actor: { id: user?.id ?? 'unknown', roles: user?.roles ?? [] }, expiresAt: this.expiry() });
     // `set` is silent when Redis is away, and a load with no lease would never be unloaded.
     if (!(await this.redis.exists(leaseKey(target.aiModelId)))) {
-      throw new ServiceUnavailableException({ code: 'GUARD_TEST_LEASE_UNAVAILABLE', message: 'The test lease store is unavailable, so nothing was loaded.' });
+      throw new ServiceUnavailableException({
+        code: 'GUARD_TEST_LEASE_UNAVAILABLE',
+        message: 'The test lease store is unavailable, so nothing was loaded.',
+      });
     }
   }
 
@@ -170,7 +173,10 @@ export class GuardModelTestLeaseService extends BaseService implements OnModuleI
       if (operation.status === 'succeeded') return;
       if (operation.status === 'failed') {
         await this.redis.del(leaseKey(target.aiModelId));
-        throw new ConflictException({ code: operation.error?.code ?? 'LOAD_FAILED', message: operation.error?.message ?? `'${target.slug}' did not load.` });
+        throw new ConflictException({
+          code: operation.error?.code ?? 'LOAD_FAILED',
+          message: operation.error?.message ?? `'${target.slug}' did not load.`,
+        });
       }
       if (this.now() >= deadline) {
         throw new ConflictException({ code: 'LOAD_IN_PROGRESS', message: `'${target.slug}' is still loading; run the test again shortly.` });
@@ -226,7 +232,9 @@ export class GuardModelTestLeaseService extends BaseService implements OnModuleI
 
   /** Why the model must stay loaded, or is already gone; `null` when the test still owns it. */
   private async heldElsewhere(lease: GuardTestLease): Promise<string | null> {
-    const elections = await Promise.all(GUARD_TASK_KEYS.map((taskKey) => this.routing.resolveDefault(SYSTEM_TENANT_ID, taskKey, { systemOnly: true })));
+    const elections = await Promise.all(
+      GUARD_TASK_KEYS.map((taskKey) => this.routing.resolveDefault(SYSTEM_TENANT_ID, taskKey, { systemOnly: true })),
+    );
     if (elections.some((election) => election.policy?.modelId === lease.aiModelId)) return 'elected';
     const catalogue = await this.residency.getCatalogue();
     const model = catalogue.services.flatMap((group) => group.models).find((entry) => entry.aiModelId === lease.aiModelId);

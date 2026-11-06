@@ -56,7 +56,13 @@ function harness(opts: { redis?: ReturnType<typeof fakeRedis>; elected?: string[
       return { outcome: 'unloaded' };
     }),
     getCatalogue: vi.fn(async () => ({
-      services: [{ models: opts.catalogue ?? [{ aiModelId: DRAFT.aiModelId, status: 'loaded', keepPolicy: { kind: 'on_demand' }, residency: { adminPinned: false } }] }],
+      services: [
+        {
+          models: opts.catalogue ?? [
+            { aiModelId: DRAFT.aiModelId, status: 'loaded', keepPolicy: { kind: 'on_demand' }, residency: { adminPinned: false } },
+          ],
+        },
+      ],
     })),
   };
   const elected = opts.elected ?? [];
@@ -243,39 +249,55 @@ describe('TASK-1161 test lease', () => {
 
     it('a real load refused at admission makes a test model yield', async () => {
       await h.service.load(DRAFT);
-      await h.service.onResidencyEvent({ data: { action: 'model-residency.load.refused', service: 'nlp', modelRef: 'hub/real', code: 'OVER_BUDGET' } });
+      await h.service.onResidencyEvent({
+        data: { action: 'model-residency.load.refused', service: 'nlp', modelRef: 'hub/real', code: 'OVER_BUDGET' },
+      });
       expect(h.residency.unload).toHaveBeenCalledWith({ service: 'nlp', modelRef: 'hub/draft' });
       expect(h.redis.data.size).toBe(0);
     });
 
     it.each([
       ['elected', { elected: [DRAFT.aiModelId] }],
-      ['pinned', { catalogue: [{ aiModelId: DRAFT.aiModelId, status: 'loaded', keepPolicy: { kind: 'on_demand' }, residency: { adminPinned: true } }] }],
-      ['kept always', { catalogue: [{ aiModelId: DRAFT.aiModelId, status: 'loaded', keepPolicy: { kind: 'always' }, residency: { adminPinned: false } }] }],
+      [
+        'pinned',
+        { catalogue: [{ aiModelId: DRAFT.aiModelId, status: 'loaded', keepPolicy: { kind: 'on_demand' }, residency: { adminPinned: true } }] },
+      ],
+      [
+        'kept always',
+        { catalogue: [{ aiModelId: DRAFT.aiModelId, status: 'loaded', keepPolicy: { kind: 'always' }, residency: { adminPinned: false } }] },
+      ],
     ])('AC-8: an admission refusal never unloads a %s model', async (_name, opts) => {
       const held = harness(opts);
       await held.service.load(DRAFT);
-      await held.service.onResidencyEvent({ data: { action: 'model-residency.load.refused', service: 'nlp', modelRef: 'hub/real', code: 'OVER_BUDGET' } });
+      await held.service.onResidencyEvent({
+        data: { action: 'model-residency.load.refused', service: 'nlp', modelRef: 'hub/real', code: 'OVER_BUDGET' },
+      });
       expect(held.residency.unload).not.toHaveBeenCalled();
     });
 
     it('AC-8: an admission refusal never unloads a live-path model: residency`s own refusal stands', async () => {
       await h.service.load(DRAFT);
       h.residency.unload.mockRejectedValueOnce(new ConflictException({ code: 'LIVE_PATH_REASON_REQUIRED' }));
-      await h.service.onResidencyEvent({ data: { action: 'model-residency.load.refused', service: 'nlp', modelRef: 'hub/real', code: 'OVER_BUDGET' } });
+      await h.service.onResidencyEvent({
+        data: { action: 'model-residency.load.refused', service: 'nlp', modelRef: 'hub/real', code: 'OVER_BUDGET' },
+      });
       expect(h.residency.unload).toHaveBeenCalledWith({ service: 'nlp', modelRef: 'hub/draft' });
       expect(h.redis.data.size).toBe(0);
     });
 
     it('AC-8: with no lease there is nothing to yield: an already resident model is never touched', async () => {
-      await h.service.onResidencyEvent({ data: { action: 'model-residency.load.refused', service: 'nlp', modelRef: 'hub/real', code: 'OVER_BUDGET' } });
+      await h.service.onResidencyEvent({
+        data: { action: 'model-residency.load.refused', service: 'nlp', modelRef: 'hub/real', code: 'OVER_BUDGET' },
+      });
       expect(h.residency.unload).not.toHaveBeenCalled();
     });
 
     it('a test load refused at admission is the test`s own: another test model stays', async () => {
       await h.service.load(DRAFT);
       await h.service.load(OTHER);
-      await h.service.onResidencyEvent({ data: { action: 'model-residency.load.refused', service: 'nlp', modelRef: OTHER.modelRef, code: 'OVER_BUDGET' } });
+      await h.service.onResidencyEvent({
+        data: { action: 'model-residency.load.refused', service: 'nlp', modelRef: OTHER.modelRef, code: 'OVER_BUDGET' },
+      });
       expect(h.residency.unload).not.toHaveBeenCalled();
     });
 

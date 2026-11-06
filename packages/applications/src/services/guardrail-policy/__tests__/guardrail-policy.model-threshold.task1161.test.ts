@@ -16,14 +16,28 @@ function harness() {
     slug: 'row',
     version: 3,
     tenantId: SYSTEM_TENANT_ID,
-    metaData: { labelTaxonomy: { threshold: 0.5, tasks: { jailbreak_detection: { labels: ['x'], cls_threshold: 0.4 }, prompt_safety: { labels: ['y'], cls_threshold: 0.4 } } } },
+    metaData: {
+      labelTaxonomy: {
+        threshold: 0.5,
+        tasks: { jailbreak_detection: { labels: ['x'], cls_threshold: 0.4 }, prompt_safety: { labels: ['y'], cls_threshold: 0.4 } },
+      },
+    },
   };
   const aiModels = { findByIdOrNull: vi.fn(async () => row), updateWithVersion: vi.fn(async (_id: string, entity: any) => entity) };
   const revisions = { create: vi.fn(async (entity: any) => entity) };
   const uow = { runInTransaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) => work('tx')) };
   const redis = { publish: vi.fn(async () => undefined) };
   const cls = { get: vi.fn((key: string) => (key === 'user' ? { id: 'admin-1', roles: ['SUPER_ADMIN'] } : undefined)) };
-  const service = new GuardrailPolicyService(aiModels as any, revisions as any, {} as any, uow as any, { available: false } as any, { emit: vi.fn() } as any, cls as any, redis as any);
+  const service = new GuardrailPolicyService(
+    aiModels as any,
+    revisions as any,
+    {} as any,
+    uow as any,
+    { available: false } as any,
+    { emit: vi.fn() } as any,
+    cls as any,
+    redis as any,
+  );
   return { service, row, aiModels, revisions, redis };
 }
 
@@ -36,7 +50,12 @@ describe('GuardrailPolicyService.writeModelThreshold', () => {
     expect(labelTaxonomy.tasks.prompt_safety.cls_threshold).toBe(0.4);
     expect(labelTaxonomy.threshold).toBe(0.5);
     expect(h.aiModels.updateWithVersion.mock.calls[0]?.[2]).toBe(3);
-    expect(h.revisions.create.mock.calls[0]?.[0]).toMatchObject({ policyKey: 'labelTaxonomy.tasks.jailbreak_detection.cls_threshold', value: 0.0133, reason: 'edit', tenantId: SYSTEM_TENANT_ID });
+    expect(h.revisions.create.mock.calls[0]?.[0]).toMatchObject({
+      policyKey: 'labelTaxonomy.tasks.jailbreak_detection.cls_threshold',
+      value: 0.0133,
+      reason: 'edit',
+      tenantId: SYSTEM_TENANT_ID,
+    });
     expect(h.redis.publish).toHaveBeenCalledWith(GUARDRAIL_CONFIG_INVALIDATE_CHANNEL, JSON.stringify({ taskKeys: ['guardrail.injection'] }));
   });
 

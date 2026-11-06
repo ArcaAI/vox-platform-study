@@ -58,7 +58,16 @@ test.describe('TASK-1161 — guard model selection', () => {
     for (const kind of body.kinds) {
       expect(['single', 'per_task']).toContain(kind.mode);
       for (const task of kind.tasks) {
-        expect(Object.keys(task).sort()).toEqual(['candidates', 'checks', 'modelId', 'modelSlug', 'residency', 'taskKey', 'tenantRowCount', 'threshold']);
+        expect(Object.keys(task).sort()).toEqual([
+          'candidates',
+          'checks',
+          'modelId',
+          'modelSlug',
+          'residency',
+          'taskKey',
+          'tenantRowCount',
+          'threshold',
+        ]);
       }
     }
   });

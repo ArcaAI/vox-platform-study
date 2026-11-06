@@ -65,7 +65,11 @@ export class TestGuardModelSelectionRequest {
   @Type(() => GuardModelSelectionItem)
   selections!: GuardModelSelectionItem[];
 
-  @ApiProperty({ type: [String], description: 'Synthetic admin text, never a consultation. Not stored, not logged.', maxItems: GUARDRAIL_DRY_RUN_MAX_SAMPLES })
+  @ApiProperty({
+    type: [String],
+    description: 'Synthetic admin text, never a consultation. Not stored, not logged.',
+    maxItems: GUARDRAIL_DRY_RUN_MAX_SAMPLES,
+  })
   @IsArray()
   @ArrayMaxSize(GUARDRAIL_DRY_RUN_MAX_SAMPLES)
   @IsString({ each: true })
@@ -77,7 +81,9 @@ export class TestGuardModelSelectionRequest {
   @IsBoolean()
   includeBuiltIn!: boolean;
 
-  @ApiPropertyOptional({ description: 'Load a draft model that is not resident, through residency`s capacity check. Without it the test stops with 409.' })
+  @ApiPropertyOptional({
+    description: 'Load a draft model that is not resident, through residency`s capacity check. Without it the test stops with 409.',
+  })
   @IsOptional()
   @IsBoolean()
   confirmLoad?: boolean;
@@ -126,25 +132,34 @@ export class GuardModelCandidateResponse {
 
 export class GuardTaskCheckResponse {
   @ApiProperty({ example: 'jailbreak_detection' }) id!: string;
-  @ApiProperty({ enum: GUARD_CHECK_STATES, description: '`off`: off on the platform default or for every tenant. `monitor`: on, but screened and not acted on.' })
+  @ApiProperty({
+    enum: GUARD_CHECK_STATES,
+    description: '`off`: off on the platform default or for every tenant. `monitor`: on, but screened and not acted on.',
+  })
   state!: GuardCheckState;
 }
 
 export class GuardTaskResponse {
   @ApiProperty() taskKey!: string;
   @ApiProperty({ type: [GuardTaskCheckResponse], description: 'Empty for a task with no check.' }) checks!: GuardTaskCheckResponse[];
-  @ApiProperty({ nullable: true, type: String, description: 'The model that runs: `guardrail.injection` with no row of its own runs the `guardrail.safety` model.' })
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: 'The model that runs: `guardrail.injection` with no row of its own runs the `guardrail.safety` model.',
+  })
   modelId!: string | null;
   @ApiProperty({ nullable: true, type: String }) modelSlug!: string | null;
   @ApiProperty({ nullable: true, type: Number }) threshold!: number | null;
   @ApiProperty() residency!: string;
-  @ApiProperty({ description: 'Tenant routing rows for this task. Counted, never read or changed; they do not win at runtime.' }) tenantRowCount!: number;
+  @ApiProperty({ description: 'Tenant routing rows for this task. Counted, never read or changed; they do not win at runtime.' })
+  tenantRowCount!: number;
   @ApiProperty({ type: [GuardModelCandidateResponse] }) candidates!: GuardModelCandidateResponse[];
 }
 
 export class GuardKindResponse {
   @ApiProperty({ enum: GUARD_MODEL_KINDS }) kind!: GuardModelKind;
-  @ApiProperty({ enum: GUARD_MODEL_MODES, description: 'Derived: `single` when every task of the kind runs the same model. Never stored.' }) mode!: GuardModelMode;
+  @ApiProperty({ enum: GUARD_MODEL_MODES, description: 'Derived: `single` when every task of the kind runs the same model. Never stored.' })
+  mode!: GuardModelMode;
   @ApiProperty({ type: [GuardTaskResponse] }) tasks!: GuardTaskResponse[];
 }
 

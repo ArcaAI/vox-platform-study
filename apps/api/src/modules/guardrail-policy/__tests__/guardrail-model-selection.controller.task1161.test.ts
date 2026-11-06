@@ -26,7 +26,9 @@ describe('GuardrailModelSelectionController (TASK-1161)', () => {
     const handler = proto[name] as (...args: unknown[]) => unknown;
     expect(Reflect.getMetadata(METHOD_METADATA, handler)).toBe(method);
     expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(path);
-    expect(reflector.getAllAndOverride(REQUIRED_PERMISSIONS_KEY, [handler, GuardrailModelSelectionController])).toEqual([{ action, subject: 'AiModel' }]);
+    expect(reflector.getAllAndOverride(REQUIRED_PERMISSIONS_KEY, [handler, GuardrailModelSelectionController])).toEqual([
+      { action, subject: 'AiModel' },
+    ]);
     expect(Reflect.getMetadata(SERVICE_ACCOUNT_REQUIRED_SCOPES, handler)).toEqual(['svc:admin:guardrail:manage']);
   });
 

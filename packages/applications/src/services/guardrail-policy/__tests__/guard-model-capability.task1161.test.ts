@@ -9,7 +9,11 @@ const ROW: any = {
   metaData: {
     labelTaxonomy: {
       threshold: 0.5,
-      tasks: { jailbreak_detection: { labels: ['x'], cls_threshold: 0.4 }, prompt_safety: { labels: ['y'], cls_threshold: 0.3 }, response_safety: { labels: ['z'] } },
+      tasks: {
+        jailbreak_detection: { labels: ['x'], cls_threshold: 0.4 },
+        prompt_safety: { labels: ['y'], cls_threshold: 0.3 },
+        response_safety: { labels: ['z'] },
+      },
     },
     policy: { injectionFlagScoreFloor: 0.4, promptSafetyFlagScoreFloor: 0.2, responseSafetyFlagScoreFloor: 0.6 },
   },
@@ -18,7 +22,10 @@ const ROW: any = {
 describe('TASK-1161 threshold keys (AC-16)', () => {
   it('a classifier task is decided by its own cls_threshold, which is the key the dry run sends', () => {
     expect(guardThresholdKeys('guardrail.injection', ROW)).toEqual(['labelTaxonomy.tasks.jailbreak_detection.cls_threshold']);
-    expect(guardThresholdKeys('guardrail.safety', ROW)).toEqual(['labelTaxonomy.tasks.prompt_safety.cls_threshold', 'labelTaxonomy.tasks.response_safety.cls_threshold']);
+    expect(guardThresholdKeys('guardrail.safety', ROW)).toEqual([
+      'labelTaxonomy.tasks.prompt_safety.cls_threshold',
+      'labelTaxonomy.tasks.response_safety.cls_threshold',
+    ]);
   });
 
   it('PII extraction is decided by the row threshold', () => {
@@ -45,7 +52,12 @@ describe('TASK-1161 a threshold the runtime can honour (AC-16)', () => {
   // The seeded rows, trimmed: `packages/database/.../seed/ai-models/nlp.ts`.
   const PROMPT_GUARD: any = {
     libraryName: 'transformers',
-    metaData: { labelTaxonomy: { threshold: 0.5, tasks: { jailbreak_detection: { labels: ['BENIGN', 'MALICIOUS'], multi_label: false, cls_threshold: 0.5, benign_labels: ['BENIGN'] } } } },
+    metaData: {
+      labelTaxonomy: {
+        threshold: 0.5,
+        tasks: { jailbreak_detection: { labels: ['BENIGN', 'MALICIOUS'], multi_label: false, cls_threshold: 0.5, benign_labels: ['BENIGN'] } },
+      },
+    },
   };
   const GLINER2: any = {
     libraryName: 'gliner2',
@@ -88,7 +100,11 @@ describe('TASK-1161 a threshold the runtime can honour (AC-16)', () => {
 
 describe('TASK-1161 guardrail client', () => {
   const clientWith = (post: unknown) =>
-    new GuardModelTestClient({ axiosRef: { post, get: vi.fn() } } as any, { get: () => 'http://guardrail' } as any, { getSecretOptional: vi.fn(async () => 'a-real-token') } as any);
+    new GuardModelTestClient(
+      { axiosRef: { post, get: vi.fn() } } as any,
+      { get: () => 'http://guardrail' } as any,
+      { getSecretOptional: vi.fn(async () => 'a-real-token') } as any,
+    );
   const call = { taskKey: 'guardrail.injection', modelSlug: 'm', threshold: 0.1, cases: [{ caseId: 'a', text: 't' }] };
   const rejected = (status: number, data: unknown) => vi.fn(async () => Promise.reject({ response: { status, data } }));
 
