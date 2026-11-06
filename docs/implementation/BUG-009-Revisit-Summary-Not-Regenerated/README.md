@@ -190,7 +190,84 @@ Status of the two retest symptoms:
 - **Symptom 1:** behaviour matches the PRD. The panel stays empty without EMR case notes. Close it with an explanation, and consider relabelling the panel.
 - **Symptom 2:** not reproduced. The citation collision and the parent-content placement are real, and may be what the tester read as "missing" content. Next step: inspect the cluster consultation `01a13edc-…` for the same pattern, and check whether its final arrived before Generate (defect 1).
 
+## Investigation 2026-11-06 (read-only, `dev-2.3` @ `621a8e1be`, Loki on `hope-v2-dev`)
+
+No code changed. Dev runs `dev-d3816bf1`-era builds: `621a8e1be` is local only, so its case-note fix is not in any log below.
+
+### Per symptom
+
+| Symptom | Still occurs? | Status |
+|---|---|---|
+| A. Revisit keeps showing the first visit's summary | No, in its reported form | Confirmed fixed: own consultation, own run, own draft on 2026-10-15 (logs below) |
+| A2. Retest: nothing under "Pre-summary — previous visit" | Fixed in code by BUG-057, retest pending | Cause confirmed in logs; fix proven by TASK-1112 and the 2026-11-05 runs on the named-parent path |
+| A3. Retest: "some content missing" from the note | Yes, likely, in a narrower form | Cause not proven; see below |
+| B. No Generate action | On 2026-10-15: no, it was clicked. Today: likely hidden after a finished run | B1 confirmed in logs; B2 from code plus log counts, not run live |
+
+### Timeline of retest consultation `01a13edc-…` (2026-10-15 UTC, tenant workflow `arcaai-gen-consultation`, template `arcaai-gen-soap-revisit`)
+
+| Time | Event (sanitized) |
+|---|---|
+| 09:20:29 | `POST consultations/open` 201; run dispatched |
+| 09:20:56 | Recording start; `Warm-start pre-summary degraded reason=no_case_notes`, node `n_presummary` |
+| 09:21:46 | Recording stop (about 50 s) |
+| 09:21:52 | `Fact ledger processed status=built factCount=4 encounterSeq=1` |
+| 09:22:22 | `Harness draft persisted coverageStatus=complete coverageGapCount=0` |
+| 09:23:09 | `POST :id/approve` 200: the first draft is signed |
+| 09:24:46 | `POST :id/summary/async` 201, trigger `SUMMARY_REGENERATE`: Generate pressed after signing |
+| 09:25:07 | `Harness draft adoption skipped — the note was already approved`, `adoptionSkipped=approved`, `gateDecision=FLAG` |
+| 09:30:42 | Tester comments on the issue |
+
+### Root causes
+
+- **A2, confirmed.** The `no_case_notes` line is hypothesis H1 above, proven for this consultation. The cause was `generatePreSummary` guarding on the child's own case notes; BUG-057 now reads the parent chain first (`summary.service.ts:536`, `:548`). This supersedes "Symptom 1 matches the PRD" above: BUG-057 OD-1 chose to feed the panel from the parent note.
+- **A3, new finding, confirmed as an event.** The second Generate was discarded. The tester signed the 09:22 draft, pressed Generate, and the new note was dropped at `harness-internal.service.ts:2471-2476`. So the note read at 09:30 was the first draft, built from 4 facts, and regenerating could not change it.
+- **A3, suspected.** The missing content itself is unproven. `coverageStatus=complete` only says critical facts survived. The 2026-11-05 ArcaAI run shows the same shape: non-critical facts of today dropped with no warning (BUG-057 `evidence/issue-68-runtime-notes.md`). The citation-collision explanation in the 2026-10-31 Change History is not supported or ruled out by these logs. The 01a13edc rows are gone (dev DB reset 10-18), so the note and ledger cannot be compared.
+- **B1, confirmed.** The button existed on 2026-10-15: the only console caller of `summary/async` is `handleGenerate` (`consultation-demo-screen.tsx:731`), wired only through `onGenerate` (`:1054`). The harness routes logged 09:20-09:23 show `draft` and `trajectory` but no `progress` post, so `stages` stayed empty and `harnessActive` was false. This is why the 2026-10-11 comment could say Generate was "already offered".
+- **B2, suspected from code.** `harnessActive` is unchanged (`consultation-demo-screen.tsx:872`): any stage ever seen hides Generate, even on the closed frame. The fold keeps stages on terminal frames (`harness-progress.service.ts:148-151`) and the client keeps the snapshot (`api/hooks.ts:242-272`). Stages do arrive now: 78 `internal/harness/consultations/:id/progress` 200s in the last 24 h. So decision OD-2 (Generate stays available) was never implemented. The test fixture hides it by sending `stages: []` (`__tests__/consultation-demo-screen.test.tsx:670`).
+- **B3, from code.** Nothing refuses Generate on a signed note. The button checks only pending and recording (`case-note-column.tsx:953-954`). The route's `assertRequestable` is documented for manual-trigger refusals (`consultation.controller.ts:2795-2822`), and `classifySessionFinal` returns `locked` without a visible refusal (`encounter-refinalize.ts:38`). The full branch after `locked` was not traced, and approved-note behaviour on the current build was not run.
+
+### Proposed fix (needs approval; one change, Standard tier unless the server guard is taken)
+
+1. Console: `harnessActive` becomes in-flight only (`stages > 0 && !closed`), and Generate is withheld when `isClosed` (`:357`). Fix the `:670` fixture to carry stages. Layer: console only, no risk flag.
+2. Server: answer 409 `CONSULTATION_APPROVED` on `summary/async` for a locked consultation, instead of running a job whose result is thrown away. Layers: applications, API. Risk flag: public API contract, so Major, with the generated artifacts and e2e.
+3. Missing content: treat with BUG-068's open non-critical fact drop; not a BUG-009 fix.
+
+### Overlap
+
+- #57 duplicates the A2 retest symptom, and its fix covers it.
+- #68 overlaps A3 (missing conversation). Keep #9 only for B and the regenerate-after-sign finding.
+- #25 is separate: live note leaking into the panel on a no-history consultation. Same panel, different cause.
+- #69 is a feature that builds on the parent chain; no overlap in cause.
+
+### Logs queried
+
+Datasources: `loki`, `prometheus`, `tempo`; only Loki used. Only namespace: `hope-v2-dev`.
+
+- **Retention seen:** `hope-api` has 0 streams for 2026-09-20 to 10-05 and data from the 10-05 to 10-08 window, about 30 days. The original 2026-09-28 report is outside it. Query length limit is 30d1h.
+- **`hope-api`, `Request failed` on summary routes, three 24 h slices ending now, now-1d, now-2d:** only 404s while no note or pre-summary exists yet (`SUMMARY_NOT_READY` 109 / 17 / 10, pre-summary `HTTP.NOT_FOUND` 38 / 16 / 1), a few 400/403/429, and `live-summary/stream` 404 (60 and 23 in the older two slices). No 5xx. Nothing points to a save or fetch failure.
+- **`summary/async`, last 24 h:** 33 × 201, no other status; 4 `SUMMARY_REGENERATE` harness starts. Console and API callers cannot be told apart.
+- **Warm start, last 24 h:** 11 × `no_case_notes`, no other reason. Whether those had a named parent is unknown.
+- **`adoption skipped`, last 24 h:** empty.
+- **`hope-text`, summary plus error filter, last 24 h:** empty.
+- **Not covered:** the 7-day window as a whole. Every broad query over 48 h or more timed out at the Grafana client, so days 3 to 7 have no aggregate. `query_loki_patterns` returned 404. The `hope-text` error count timed out. `hope-harness-worker` lines were matched only in the 01a13edc search.
+
+### Not verified
+
+- No live run on this pass, so B2 and B3 are unconfirmed on the running build.
+- Rancher and Postgres MCP were not connected; Argo was not queried. The deployed build id is taken from the 2026-11-05 notes.
+- Both issue screenshots were not inspected.
+
+### Open questions (owner)
+
+- OD-A: should a signed revisit offer Generate at all, or an addendum path? Recommended: no Generate after signing.
+- OD-B: take the server 409 now, or the console gate only?
+- OD-C: does #9 close once B is fixed, leaving A3 under #68?
+
 ## Change History
+
+- 2026-11-06 — Console Generate fix, approved by Tap Huynh in chat (proposed fix item 1; the server 409 was not taken). `consultation-demo-screen.tsx`: `harnessActive` is in-flight only, and new `canGenerate` also withholds Generate on signed or closed visits. Tests: 3 new, fixture now carries stages. RED: 2 failed (Generate absent after a finished run, present on a signed visit). GREEN: playground-consultation 45 files / 495 tests; admin-console typecheck and eslint clean. Not committed, not deployed; runtime check in both themes and axe NOT RUN. API callers can still regenerate on a signed visit. Status stays Review.
+
+- 2026-11-06 — Read-only re-investigation with Loki (section above). Retest consultation timeline recovered: pre-summary `no_case_notes` confirmed; the tester signed, then pressed Generate, and that note was discarded. `harnessActive` never changed, so OD-2 is unimplemented. No code changed; status stays Review.
 
 - 2026-10-31 — Status Review.
   - BUG-412 (`5920fd0eb`) and BUG-413 (`ddbaaf038`) were merged into dev-2.3 and pushed (`44477a8db`); both were verified live locally.

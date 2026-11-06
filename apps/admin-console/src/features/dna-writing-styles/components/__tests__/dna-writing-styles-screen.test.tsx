@@ -205,7 +205,9 @@ describe('DnaWritingStylesScreen', () => {
     expect(screen.getAllByText('doc-1').length).toBeGreaterThanOrEqual(1);
     // A row without a resolved username falls back to the raw id.
     expect(screen.getByText('doc-2')).toBeDefined();
-    expect(screen.getByText('v3')).toBeDefined();
+    expect(screen.getByText('2 edits')).toBeDefined(); // BUG-059
+    expect(screen.getByText('Edits')).toBeDefined();
+    expect(screen.getByText('Unedited')).toBeDefined();
     expect(screen.getByText('Latest')).toBeDefined();
     expect(screen.getAllByText('Active').length).toBe(2);
 

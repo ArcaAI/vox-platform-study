@@ -284,7 +284,7 @@ export interface ContextState {
  */
 export interface ContextActions {
   /** Add a case note */
-  addCaseNote: (content: string, metadata?: Record<string, unknown>) => Promise<ContextItem>;
+  addCaseNote: (content: string, metadata?: Record<string, unknown>, options?: { consultationId?: string }) => Promise<ContextItem>;
   /** Add a transcription */
   addTranscription: (text: string, metadata?: Record<string, unknown>) => Promise<ContextItem>;
   /** Add a generic context item */

@@ -596,7 +596,7 @@ function ScribeWorkspace() {
        */
       if (options.previousCaseNotes) {
         try {
-          await context.addCaseNote(options.previousCaseNotes);
+          await context.addCaseNote(options.previousCaseNotes, undefined, { consultationId: opened.id });
         } catch (error) {
           toast.error(errorMessage(error, 'The consultation opened, but the previous case notes could not be added'));
         }
@@ -867,9 +867,12 @@ function ScribeWorkspace() {
       ? 'Resolve the guardrail hold before signing.'
       : null;
 
-  // Harness owns drafting once its progress stream reports stages — hide the
-  // manual generate action then (avoids the generate-vs-auto-harness race).
-  const harnessActive = !!progress.snapshot && (progress.snapshot.stages?.length ?? 0) > 0;
+  // Harness owns drafting while a run is in flight — hide the manual generate action then
+  // (avoids the generate-vs-auto-harness race). The terminal frame keeps its stages, so a finished
+  // run must not count (BUG-009 OD-2).
+  const harnessActive = !!progress.snapshot && (progress.snapshot.stages?.length ?? 0) > 0 && !progress.snapshot.closed;
+  // A note generated on a signed or closed visit is discarded, so it is never offered (BUG-009).
+  const canGenerate = !harnessActive && !isClosed && !approved;
 
   return (
     // `PlaygroundFrame` (TASK-1109) in `fill` mode (rule 11 §1): the resizable
@@ -1051,7 +1054,7 @@ function ScribeWorkspace() {
                 draftLoading={draft.isLoading}
                 progress={progress.snapshot}
                 assurance={assurance.snapshot}
-                onGenerate={harnessActive ? null : handleGenerate}
+                onGenerate={canGenerate ? handleGenerate : null}
                 generatePending={summaryAsync.isPending || (!!summaryJobId && !summaryJob.isTerminal)}
                 generateStatus={summaryJob.job?.currentStep ?? null}
                 onCancelGenerate={summaryJobId ? handleCancelGenerate : null}

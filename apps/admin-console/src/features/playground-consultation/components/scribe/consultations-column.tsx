@@ -310,15 +310,17 @@ export function ConsultationsColumn({
   const [previousVisitIds, setPreviousVisitIds] = useState<string[]>([]);
   const [previousCaseNotes, setPreviousCaseNotes] = useState('');
 
+  function resetNewForm() {
+    setPatientId('');
+    setPatientIdError(null);
+    setVisitType('new-visit');
+    setPreviousVisitIds([]);
+    setPreviousCaseNotes('');
+  }
+
   // Toggle the New form; closing it discards any half-typed input.
   function toggleNewForm() {
-    if (showNewForm) {
-      setPatientId('');
-      setPatientIdError(null);
-      setVisitType('new-visit');
-      setPreviousVisitIds([]);
-      setPreviousCaseNotes('');
-    }
+    if (showNewForm) resetNewForm();
     setShowNewForm((previous) => !previous);
   }
 
@@ -406,6 +408,8 @@ export function ConsultationsColumn({
         ...(visitType === 'revisit' ? previousVisitPayload(selectedPrevious.map((row) => row.id)) : {}),
         ...(previousCaseNotes.trim() ? { previousCaseNotes: previousCaseNotes.trim() } : {}),
       });
+      // Issue #68: what was typed for this patient must not carry into the next consultation.
+      resetNewForm();
       setShowNewForm(false);
     } catch (error) {
       // The caller has already toasted; the code puts the reason next to the field that caused it.

@@ -567,6 +567,20 @@ describe('ConsultationsColumn — TASK-932 visit type, spoken language and the p
     await waitFor(() => expect(props.onOpenPatient).toHaveBeenCalledWith('P-900', { previousCaseNotes: 'Diabetes since 2019.' }));
   });
 
+  it('starts the next consultation blank, so one patient\u2019s notes cannot reach the next (issue #68)', async () => {
+    const { props } = setup();
+    openNewForm();
+    fireEvent.change(screen.getByLabelText(/patient id/i), { target: { value: 'P-900' } });
+    fireEvent.change(screen.getByLabelText(/previous case notes/i), { target: { value: 'Diabetes since 2019.' } });
+    fireEvent.click(screen.getByRole('button', { name: /^open$/i }));
+    await waitFor(() => expect(props.onOpenPatient).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByLabelText(/patient id/i)).toBeNull());
+
+    openNewForm();
+    expect((screen.getByLabelText(/patient id/i) as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText(/previous case notes/i) as HTMLTextAreaElement).value).toBe('');
+  });
+
   it('omits the prior record when the textarea holds only whitespace', async () => {
     const { props } = setup();
     openNewForm();

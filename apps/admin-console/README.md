@@ -48,7 +48,7 @@ Development loads the monorepo-root `.env.dev` (host env wins); CI/production us
 |---|---|
 | `API_URL` | Gateway origin the BFF proxies to (default `http://localhost:8868`) |
 | `ADMIN_SESSION_SECRET` | Session-cookie encryption secret |
-| `NEXT_PUBLIC_API_HOST` | Gateway origin the browser connects to directly for SSE streams |
+| `CONSOLE_GATEWAY_ORIGIN` | Gateway origin the browser connects to directly for SSE and WS streams, read at runtime; unset means the page origin |
 
 **Auth is BFF-mandatory.** Tokens never reach a client-readable store. `src/server/session.ts`
 seals the gateway JWT + refresh token into an encrypted httpOnly cookie; `src/proxy.ts` (the
@@ -68,7 +68,7 @@ at the nav layer by an empty `required: []` ability list, not by a group layout.
 
 **Streams bypass the BFF.** SSE/WS connections never proxy through `/api/hope/*`: the client
 mints a single-use ticket via `POST /api/auth/stream-ticket` (scope `<namespace>:<resourceId>`)
-and then opens the stream directly against `NEXT_PUBLIC_API_HOST` — a gateway JWT never appears
+and then opens the stream directly against `CONSOLE_GATEWAY_ORIGIN` — a gateway JWT never appears
 in a URL.
 
 **Data layer.** Each `src/features/<domain>/api/` directory follows the same convention:

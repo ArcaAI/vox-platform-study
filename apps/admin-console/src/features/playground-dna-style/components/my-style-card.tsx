@@ -13,7 +13,7 @@ import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { Textarea } from '@arcaai/ui/components/shadcn/textarea';
 import { StatusBadge } from '@arcaai/ui/components/shared/status-badge';
 import { GatewayError } from '@/shared/api';
-import { formatRelativeTime } from '@/shared/format';
+import { formatDnaEditCount, formatRelativeTime } from '@/shared/format';
 import { OccConflictAlert } from '@/shared/occ/occ-alert';
 import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
@@ -175,9 +175,9 @@ export function MyStyleCard({
           <DetailRow label="Report">
             <span className="font-mono text-xs break-all">{payload.id}</span>
           </DetailRow>
-          <DetailRow label="Version">
+          <DetailRow label="Edits">
             <span className="flex flex-wrap items-center gap-2">
-              <span className="tabular-nums">v{payload.currentVersionNumber}</span>
+              <span className="tabular-nums">{formatDnaEditCount(payload.currentVersionNumber)}</span>
               {payload.isLatest ? <Badge variant="secondary">Default</Badge> : null}
             </span>
           </DetailRow>
@@ -216,7 +216,7 @@ export function MyStyleCard({
   return (
     <Card size="sm">
       <CardHeader>
-        <h2 className="text-sm leading-none font-medium">Current style{payload ? ` · v${payload.currentVersionNumber}` : ''}</h2>
+        <h2 className="text-sm leading-none font-medium">Current style</h2>
         <CardAction>
           <span className="flex items-center gap-2">
             {settings.data ? (

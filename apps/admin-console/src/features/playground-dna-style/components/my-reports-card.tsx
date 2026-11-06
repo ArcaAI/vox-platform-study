@@ -11,7 +11,7 @@ import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { GatewayError } from '@/shared/api';
 import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
-import { formatDateTime } from '@/shared/format';
+import { formatDateTime, formatDnaEditCount } from '@/shared/format';
 import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
 import { useEraseMyReport, useMyReports, useMyVersions, useSetDefaultReport } from '../api';
@@ -26,12 +26,6 @@ interface ReportGroup {
 }
 
 /** General first, then the departments in the order the doctor's membership list gives them; unknown ids last. */
-/** BUG-059: a report's `currentVersionNumber` counts manual edits (v1 = as generated). */
-function editCountLabel(currentVersionNumber: number): string {
-  const edits = Math.max(0, currentVersionNumber - 1);
-  return edits === 0 ? 'Unedited' : `${edits} ${edits === 1 ? 'edit' : 'edits'}`;
-}
-
 function groupByDepartment(rows: readonly DnaReport[], departments: readonly DnaDepartmentOption[]): ReportGroup[] {
   const byDepartment = new Map<string | null, DnaReport[]>();
   for (const report of rows) {
@@ -186,7 +180,7 @@ export function MyReportsCard({
   } else if (reports.isError) {
     body = <ErrorState title={'Couldn\u2019t load your reports'} error={reports.error} onRetry={() => void reports.refetch()} />;
   } else if (reports.data.length === 0) {
-    body = <EmptyState icon={IconDna} title="No reports yet" description="Each generation creates its own report; a report\u2019s version counts your manual edits of it." />;
+    body = <EmptyState icon={IconDna} title="No reports yet" description="Each generation creates its own report; a report’s version counts your manual edits of it." />;
   } else {
     const rows = [...reports.data].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const renderRow = (report: DnaReport) => {
@@ -208,7 +202,7 @@ export function MyReportsCard({
           >
             <span className="font-medium">Generated {formatDateTime(report.createdAt, 'datetime')}</span>
             <span className="text-muted-foreground tabular-nums" title="Version = manual edits of this report; each generation creates a new report">
-              {editCountLabel(report.currentVersionNumber)}
+              {formatDnaEditCount(report.currentVersionNumber)}
             </span>
             {report.isLatest ? <Badge variant="secondary">Default</Badge> : null}
             <span className="text-muted-foreground ml-auto font-mono text-[11px] break-all">{report.id}</span>
@@ -286,7 +280,7 @@ export function MyReportsCard({
             <h3 className="text-xs font-medium">
               Report style text{' '}
               <span className="text-muted-foreground font-normal">
-                {selectedVersion ? `v${selectedVersion.versionNumber}` : `current (v${selectedReport.currentVersionNumber})`}
+                {selectedVersion ? `v${selectedVersion.versionNumber}` : `current (${formatDnaEditCount(selectedReport.currentVersionNumber).toLowerCase()})`}
               </span>
             </h3>
             {(selectedVersion ? selectedVersion.styleText : selectedReport.styleText) ? (

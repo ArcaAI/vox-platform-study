@@ -19,7 +19,7 @@ import { normalizeList } from '@/shared/data/envelopes';
 import type { FilterOption } from '@/shared/data/filter-bar';
 import { gridPersistence } from '@/shared/data/grid-persistence';
 import { NameWithId } from '@/shared/data/name-with-id';
-import { formatNumber, formatRelativeTime } from '@/shared/format';
+import { formatDnaEditCount, formatNumber, formatRelativeTime } from '@/shared/format';
 import { PageHeader } from '@/shared/page/page-header';
 import { ScreenTemplate } from '@/shared/page/screen-template';
 import { StatusFooter } from '@/shared/page/status-footer';
@@ -230,14 +230,14 @@ function DnaWritingStylesBody() {
       },
       {
         id: 'version',
-        header: 'Version',
+        header: 'Edits',
         enableSorting: false,
         enableHiding: false,
         size: 140,
-        meta: { label: 'Version' },
+        meta: { label: 'Edits' },
         cell: ({ row }) => (
           <span className="flex items-center gap-2">
-            <span className="tabular-nums">v{row.original.currentVersionNumber}</span>
+            <span className="tabular-nums">{formatDnaEditCount(row.original.currentVersionNumber)}</span>
             {row.original.isLatest ? (
               <Badge variant="secondary">Latest</Badge>
             ) : (

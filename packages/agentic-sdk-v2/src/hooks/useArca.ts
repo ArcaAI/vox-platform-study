@@ -230,7 +230,7 @@ export interface UseArcaContext {
   sharedContext: ContextItem[];
   isLoading: boolean;
   error: Error | null;
-  addCaseNote: (content: string, metadata?: Record<string, unknown>) => Promise<ContextItem>;
+  addCaseNote: (content: string, metadata?: Record<string, unknown>, options?: { consultationId?: string }) => Promise<ContextItem>;
   addTranscription: (text: string, metadata?: Record<string, unknown>) => Promise<ContextItem>;
   /** Add an attachment. `mediaId` threads through from `useStorage().uploadFile()`.*/
   addAttachment: (content?: string, metadata?: Record<string, unknown>, mediaId?: string) => Promise<ContextItem>;
@@ -587,22 +587,25 @@ export function useArca(): UseArcaReturn {
   // ==========================================================================
 
   const addCaseNote = useCallback(
-    async (content: string, metadata?: Record<string, unknown>): Promise<ContextItem> => {
+    async (content: string, metadata?: Record<string, unknown>, options?: { consultationId?: string }): Promise<ContextItem> => {
       const { apiClient, consultation } = store;
       const logger = getLogger();
       if (!apiClient) throw new Error('SDK not initialized');
-      if (!consultation) throw new Error('No active consultation');
+      // A caller that has just opened a consultation names it: this callback's `store` is the
+      // render before that open, so `consultation` is the previous one, or null (issue #68).
+      const consultationId = options?.consultationId ?? consultation?.id;
+      if (!consultationId) throw new Error('No active consultation');
 
       const timer = logger?.startOperation('addCaseNote', {
         component: 'useArca',
-        sdk: { consultationId: consultation.id },
+        sdk: { consultationId },
       });
 
       store.setContextLoading(true);
       store.setContextError(null);
 
       try {
-        const item = await apiClient.post<ContextItem>(CONTEXT_ENDPOINTS.ADD(consultation.id), {
+        const item = await apiClient.post<ContextItem>(CONTEXT_ENDPOINTS.ADD(consultationId), {
           type: 'CASE_NOTE',
           content,
           source: 'USER',

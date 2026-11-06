@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, formatDateTime, formatMicros, formatNumber, formatRelativeTime, formatUnitRate } from '../index';
+import { formatBytes, formatDateTime, formatDnaEditCount, formatMicros, formatNumber, formatRelativeTime, formatUnitRate } from '../index';
 
 describe('formatMicros', () => {
   it('renders integer-micros strings as USD currency', () => {
@@ -102,5 +102,17 @@ describe('formatDateTime', () => {
     const iso = '2026-03-02T09:30:00Z';
     expect(formatDateTime(iso, 'date')).toMatch(/2026/);
     expect(formatDateTime(iso)).toMatch(/\d{2}:\d{2}/);
+  });
+});
+
+describe('formatDnaEditCount (BUG-059)', () => {
+  it('counts manual edits: version 1 is the report as generated', () => {
+    expect(formatDnaEditCount(1)).toBe('Unedited');
+    expect(formatDnaEditCount(2)).toBe('1 edit');
+    expect(formatDnaEditCount(3)).toBe('2 edits');
+  });
+
+  it('never goes negative', () => {
+    expect(formatDnaEditCount(0)).toBe('Unedited');
   });
 });
