@@ -1,0 +1,140 @@
+{
+ "ref": "zz-reverify-66-a",
+ "sessionId": "01a1ab8b-c84e-743e-8b7b-033c6bcfed87",
+ "tenant": "01a19875-be86-7b6d-a38a-0bba2d846d90",
+ "state": {
+  "transcripts": 135,
+  "finals": 34,
+  "maxSeq": 135,
+  "errors": [],
+  "closes": [
+   {
+    "ws": "twqs",
+    "code": 1006,
+    "reason": ""
+   }
+  ],
+  "resumed": {
+   "type": "resumed",
+   "sessionId": "01a1ab8b-c84e-743e-8b7b-033c6bcfed87",
+   "fromSeq": 63
+  },
+  "ready": 2,
+  "lastText": ""
+ },
+ "events": [
+  {
+   "t": "2026-11-05T11:50:27.246Z",
+   "k": "create",
+   "status": 201,
+   "ms": 352
+  },
+  {
+   "t": "2026-11-05T11:50:27.247Z",
+   "k": "created",
+   "sessionId": "01a1ab8b-c84e-743e-8b7b-033c6bcfed87",
+   "status": "active",
+   "agent": "realtime-transcription",
+   "ticketLifetimeMs": 29982,
+   "reconnectPolicy": {
+    "maxAttempts": 5,
+    "baseDelayMs": 1000,
+    "maxDelayMs": 15000,
+    "resumeGraceMs": 15000
+   },
+   "keys": [
+    "sessionId",
+    "status",
+    "wsUrl",
+    "maxConcurrent",
+    "currentActive",
+    "ticketExpiresAt",
+    "voiceProfileSeeded",
+    "activeEngine",
+    "agentSlug",
+    "agentVersionId",
+    "agentSource",
+    "sessionEpochMs",
+    "languageResolution",
+    "reconnectPolicy"
+   ]
+  },
+  {
+   "t": "2026-11-05T11:50:27.466Z",
+   "k": "ready",
+   "ws": "twqs",
+   "fromSeq": 1
+  },
+  {
+   "t": "2026-11-05T11:50:27.466Z",
+   "k": "connected"
+  },
+  {
+   "t": "2026-11-05T11:51:05.386Z",
+   "k": "pre-drop",
+   "sessionAgeS": 38,
+   "transcripts": 62,
+   "maxSeq": 62
+  },
+  {
+   "t": "2026-11-05T11:51:05.387Z",
+   "k": "DROPPED(terminate)"
+  },
+  {
+   "t": "2026-11-05T11:51:05.387Z",
+   "k": "ws-close",
+   "ws": "twqs",
+   "code": 1006,
+   "reason": ""
+  },
+  {
+   "t": "2026-11-05T11:51:08.660Z",
+   "k": "refresh-ticket",
+   "status": 200,
+   "ms": 271,
+   "sinceDropMs": 3273,
+   "body": {
+    "ticketExpiresInMs": 29991
+   }
+  },
+  {
+   "t": "2026-11-05T11:51:08.863Z",
+   "k": "ready",
+   "ws": "p92r",
+   "fromSeq": 63
+  },
+  {
+   "t": "2026-11-05T11:51:08.864Z",
+   "k": "reconnected",
+   "sinceDropMs": 3477
+  },
+  {
+   "t": "2026-11-05T11:51:08.957Z",
+   "k": "resumed",
+   "fromSeq": 63
+  },
+  {
+   "t": "2026-11-05T11:51:53.744Z",
+   "k": "post-resume-feed",
+   "ok": true,
+   "newTranscripts": 72
+  },
+  {
+   "t": "2026-11-05T11:51:53.843Z",
+   "k": "msg",
+   "type": "status",
+   "status": "finalizing"
+  },
+  {
+   "t": "2026-11-05T11:51:53.978Z",
+   "k": "msg",
+   "type": "status",
+   "status": "closed"
+  },
+  {
+   "t": "2026-11-05T11:52:01.991Z",
+   "k": "delete-session",
+   "status": 204
+  }
+ ]
+}

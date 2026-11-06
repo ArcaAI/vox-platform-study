@@ -1,0 +1,164 @@
+{
+  "at": "2026-11-05T11:49:48.164Z",
+  "status": 200,
+  "body": {
+    "id": "01a1ab8b-2b6a-7513-8d0a-80e9f61f5348",
+    "patientId": "PAT-zz-reverify-1793879386813-B",
+    "doctorId": "01a198a4-9c30-7e83-82a3-32bc43484c36",
+    "doctor": {
+      "id": "01a198a4-9c30-7e83-82a3-32bc43484c36",
+      "username": "auto_3254e26cad449d88",
+      "firstName": "Uat",
+      "lastName": "Generaldoc"
+    },
+    "departmentId": "01a19875-bf22-7dd0-ab11-fecf16b36e5d",
+    "department": {
+      "id": "01a19875-bf22-7dd0-ab11-fecf16b36e5d",
+      "code": "GEN",
+      "name": "General Medicine"
+    },
+    "appointmentDate": "2026-11-05",
+    "status": "DRAINING",
+    "recordable": true,
+    "visitType": "new-visit",
+    "externalRef": "zz-reverify-1793879386813-B-v1",
+    "processing": "IDLE",
+    "processingReason": "TRANSCRIPT_READY",
+    "lastActivityAt": "2026-11-05T11:49:47.718Z",
+    "autoCloseAt": "2026-11-05T23:49:47.718Z",
+    "reopenCount": 0,
+    "closedReason": null,
+    "closedAt": null,
+    "reopenAllowed": false,
+    "currentEncounterSeq": 1,
+    "encounters": [
+      {
+        "seq": 1,
+        "visitType": "new-visit",
+        "externalRef": "zz-reverify-1793879386813-B-v1",
+        "startedAt": "2026-11-05T11:49:47.707Z",
+        "endedAt": "2026-11-05T11:49:48.062Z",
+        "recordingStartMs": 0,
+        "recordingEndMs": 0
+      }
+    ],
+    "approval": null,
+    "lifecycle": {
+      "status": "STOPPED",
+      "processing": "IDLE"
+    },
+    "metadata": {
+      "visitType": "new-visit",
+      "externalRef": "zz-reverify-1793879386813-B-v1",
+      "workflowTier": "department",
+      "summaryTrigger": {
+        "mode": "manual",
+        "source": "code-default",
+        "resolvedAt": "2026-11-05T11:49:46.986Z"
+      },
+      "governingEngine": {
+        "engine": "tenant-workflow",
+        "decidedAt": "2026-11-05T11:49:47.405Z",
+        "workflowRunId": "01a1ab8b-2cb5-72eb-a628-0647315b60bd",
+        "workflowDefinitionSlug": "uat-gen-consultation"
+      },
+      "departmentSource": "request"
+    },
+    "version": 4,
+    "createdAt": "2026-11-05T11:49:46.986Z",
+    "updatedAt": "2026-11-05T11:49:48.147Z",
+    "isNew": false,
+    "governingRun": {
+      "workflowDefinitionSlug": "uat-gen-consultation",
+      "workflowRunId": "01a1ab8b-2cb5-72eb-a628-0647315b60bd",
+      "status": "RUNNING",
+      "degraded": false,
+      "decidedAt": "2026-11-05T11:49:47.405Z",
+      "failureReason": null
+    },
+    "summaryTrigger": {
+      "mode": "manual",
+      "source": "code-default"
+    },
+    "contextItems": [
+      {
+        "id": "01a1ab8b-2eed-7a4e-884a-a8d3c14b4e78",
+        "consultationId": "01a1ab8b-2b6a-7513-8d0a-80e9f61f5348",
+        "type": "TRANSCRIPT",
+        "source": "SYSTEM",
+        "content": "Doctor: Good morning, Mr. Mohanan. Please sit, sit. How are you today?\nPatient: Good morning, doctor. Not too good, doctor. My feet are burning and I feel tired all the time.\nDoctor: Okay. Tell me about the feet. Which part exactly?\nPatient: Both feet, mostly the soles. It started like tingling around August, doctor. Last one month it has become burning, especially at night. I cannot keep the blanket on my feet.\nDoctor: Is it equal on both sides?\nPatient: The right one is a little worse.\nDoctor: Any weakness? Tripping while walking, or dropping your slippers?\nPatient: No weakness. Walking is fine. But sometimes I feel like I am walking on cotton.\nDoctor: Any wounds, blisters, colour change on the feet?\nPatient: No, no wounds.\nAttendant: He keeps rubbing his feet at night, doctor. He cannot sleep properly, I also get disturbed.\nDoctor: I see. On a scale of zero to ten, how bad is the burning right now?\nPatient: Now it is about three. At night it goes to six, seven.\nDoctor: Alright. And the tiredness, since when?\nPatient: Two, three months maybe. And I am passing urine too much also. At night I wake up three times. Earlier it was only once.\nDoctor: Excessive thirst?\nPatient: Yes, yes, I drink a lot of water these days.\nDoctor: Any weight loss? Your clothes loose?\nPatient: Wife says I have become thin. I was around 78 kilo, now I think... I lost about six kilo, no no, four kilo only. 78 to 74.\nDoctor: Four kilo over how long?\nPatient: Since June, so five months.\nDoctor: Okay. Blurring of vision?\nPatient: A little. Reading the newspaper is difficult. I thought it is age.\nDoctor: You were supposed to see the eye doctor in July. Did you go?\nPatient: Ah, I forgot, doctor. Sorry.\nDoctor: We will come to that. Chest pain, breathlessness, palpitations?\nPatient: No chest pain now. That was last year only, the tests were normal.\nDoctor: Fever, cough, vomiting, loose motion, pain in the abdomen?\nPatient: Nothing like that.\nDoctor: Burning while passing urine?\nPatient: No, no burning.\nDoctor: Any sweating spells or giddiness in the evenings, like earlier?\nPatient: No, after that tablet was stopped, no more of that. Good, sheri.\nDoctor: Good. Now let me confirm your background. Diabetes since 2015?\nPatient: Yes, 2015.\nDoctor: Pressure since 2017, and cholesterol since 2019. Any heart attack, stroke, kidney problem, liver problem, asthma, TB?\nPatient: None of these, doctor.\nDoctor: Now tell me exactly what tablets you take. Not from the file, from your memory.\nPatient: Metformin one thousand, morning and night. Sitagliptin in the morning. For pressure amlodipine and telmisartan, morning. At night the cholesterol one, atorvastatin. And the small aspirin after lunch.\nDoctor: Telmisartan how much?\nPatient: Forty, I think. Yes, forty.\nDoctor: Atorvastatin?\nPatient: Forty also, at night.\nDoctor: Glimepiride?\nPatient: Stopped in July. Not taking.\nDoctor: Do you miss any doses?\nPatient: Sometimes the night metformin, when I come back late from the shop. Maybe twice in a week.\nDoctor: Okay, please try not to. Any allergy to any medicine?\nPatient: No allergy.\nDoctor: Smoking, alcohol, tobacco chewing?\nPatient: Never smoked, never drank. Nothing.\nDoctor: Diet? What do you eat in a day?\nPatient: Rice morning, afternoon and night. Appam sometimes. Tea three times, with two spoon sugar each. I know, doctor, I know.\nDoctor: Exercise?\nPatient: I walk twenty minutes, four days a week.\nDoctor: Do you check sugar at home?\nPatient: Yes, my son has the machine. Fasting one sixty, one seventy. After food, around two twenty.\nDoctor: Do you check your feet every day?\nPatient: Not every day. Wife looks sometimes.\nDoctor: Do you wear footwear inside the house?\nPatient: Mostly barefoot inside. \nDoctor: That we have to change. Any numbness in hands?\nPatient: Fingers a little, at times, I am not sure.\nDoctor: Okay. Pain killers, like diclofenac or any tablet from medical shop?\nPatient: No, no. I take only what you gave.\nDoctor: Sleep, appetite?\nPatient: Sleep is poor because of the feet. Appetite is okay, actually I eat more than before.\nDoctor: Alright. Mood okay? Any feeling low?\nPatient: A bit worried only, doctor. My father also had sugar and lost his leg.\nDoctor: Let us make sure that does not happen to you. We will examine you now, please come to the couch, and remove the socks.\nPatient: Okay, doctor.",
+        "metadata": {
+          "encounterLabel": "E1"
+        },
+        "kindKey": "transcript",
+        "contextSchemaVersionId": "01a19880-ba72-74cb-8965-65e74b5440b3",
+        "currentVersionNumber": 1,
+        "qdrantSynced": false,
+        "isMediaType": true,
+        "createdAt": "2026-11-05T11:49:47.885Z",
+        "updatedAt": "2026-11-05T11:49:47.885Z",
+        "version": 1
+      },
+      {
+        "id": "01a1ab8b-2be5-7ef2-85f9-db6b671dcaf0",
+        "consultationId": "01a1ab8b-2b6a-7513-8d0a-80e9f61f5348",
+        "type": "STRUCTURED",
+        "source": "USER",
+        "content": "{\"appointment_at\":\"2026-11-02T09:00:00+05:30\",\"department_code\":\"GEN\",\"department_name\":\"General Medicine\",\"doctor_first_name\":\"Uat\",\"doctor_id\":\"UAT-DR-GEN\",\"doctor_last_name\":\"Generaldoc\",\"event_id\":\"zz-reverify-1793879386813-B-v1\",\"visit_type\":\"new-visit\"}",
+        "kindKey": "encounter",
+        "contextSchemaVersionId": "01a19880-ba72-74cb-8965-65e74b5440b3",
+        "currentVersionNumber": 1,
+        "qdrantSynced": false,
+        "isMediaType": true,
+        "createdAt": "2026-11-05T11:49:47.109Z",
+        "updatedAt": "2026-11-05T11:49:47.109Z",
+        "version": 1
+      },
+      {
+        "id": "01a1ab8b-2c08-737a-be2d-9211715adfb6",
+        "consultationId": "01a1ab8b-2b6a-7513-8d0a-80e9f61f5348",
+        "type": "STRUCTURED",
+        "source": "USER",
+        "content": "{\"age\":\"58\",\"dob\":\"1968-03-14\",\"gender\":\"male\",\"mrn\":\"MRN-GEN-0001\",\"patient_name\":\"Mohanan K. P.\"}",
+        "kindKey": "patient",
+        "contextSchemaVersionId": "01a19880-ba72-74cb-8965-65e74b5440b3",
+        "currentVersionNumber": 1,
+        "qdrantSynced": false,
+        "isMediaType": true,
+        "createdAt": "2026-11-05T11:49:47.144Z",
+        "updatedAt": "2026-11-05T11:49:47.144Z",
+        "version": 1
+      },
+      {
+        "id": "01a1ab8b-2c2c-7913-9111-471238d78e4c",
+        "consultationId": "01a1ab8b-2b6a-7513-8d0a-80e9f61f5348",
+        "type": "STRUCTURED",
+        "source": "USER",
+        "content": "{\"bloodGlucose\":182,\"bloodPressure\":\"138/86\",\"bmi\":26.2,\"heartRate\":82,\"heightCm\":168,\"notes\":\"Burning pain both soles\",\"oxygenSaturation\":97,\"painScore\":3,\"recordedAt\":\"2026-11-02T09:10:00+05:30\",\"respiratoryRate\":16,\"temperature\":36.9,\"weightKg\":74}",
+        "kindKey": "vitals",
+        "contextSchemaVersionId": "01a19880-ba72-74cb-8965-65e74b5440b3",
+        "currentVersionNumber": 1,
+        "qdrantSynced": false,
+        "isMediaType": true,
+        "createdAt": "2026-11-05T11:49:47.180Z",
+        "updatedAt": "2026-11-05T11:49:47.180Z",
+        "version": 1
+      },
+      {
+        "id": "01a1ab8b-2c4e-7258-9f54-c2d62550c556",
+        "consultationId": "01a1ab8b-2b6a-7513-8d0a-80e9f61f5348",
+        "type": "STRUCTURED",
+        "source": "USER",
+        "content": "{\"results\":[{\"collectedAt\":\"2026-10-28\",\"flag\":\"H\",\"name\":\"HbA1c\",\"refRange\":\"4.0-5.6\",\"unit\":\"%\",\"value\":\"8.4\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"H\",\"name\":\"Fasting Plasma Glucose\",\"refRange\":\"70-100\",\"unit\":\"mg/dL\",\"value\":\"162\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"H\",\"name\":\"Post-prandial Plasma Glucose\",\"refRange\":\"<140\",\"unit\":\"mg/dL\",\"value\":\"238\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"N\",\"name\":\"Serum Creatinine\",\"refRange\":\"0.7-1.3\",\"unit\":\"mg/dL\",\"value\":\"1.0\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"L\",\"name\":\"eGFR\",\"refRange\":\">90\",\"unit\":\"mL/min/1.73m2\",\"value\":\"82\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"N\",\"name\":\"Hemoglobin\",\"refRange\":\"13.0-17.0\",\"unit\":\"g/dL\",\"value\":\"13.2\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"L\",\"name\":\"Vitamin B12\",\"refRange\":\"200-900\",\"unit\":\"pg/mL\",\"value\":\"182\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"N\",\"name\":\"TSH\",\"refRange\":\"0.4-4.2\",\"unit\":\"mIU/L\",\"value\":\"2.8\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"H\",\"name\":\"LDL Cholesterol\",\"refRange\":\"<70\",\"unit\":\"mg/dL\",\"value\":\"98\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"H\",\"name\":\"Triglycerides\",\"refRange\":\"<150\",\"unit\":\"mg/dL\",\"value\":\"168\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"L\",\"name\":\"HDL Cholesterol\",\"refRange\":\">40\",\"unit\":\"mg/dL\",\"value\":\"38\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"H\",\"name\":\"SGPT (ALT)\",\"refRange\":\"7-40\",\"unit\":\"U/L\",\"value\":\"48\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"N\",\"name\":\"Sodium\",\"refRange\":\"135-145\",\"unit\":\"mmol/L\",\"value\":\"139\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"N\",\"name\":\"Potassium\",\"refRange\":\"3.5-5.1\",\"unit\":\"mmol/L\",\"value\":\"4.4\"}]}",
+        "kindKey": "investigations",
+        "contextSchemaVersionId": "01a19880-ba72-74cb-8965-65e74b5440b3",
+        "currentVersionNumber": 1,
+        "qdrantSynced": false,
+        "isMediaType": true,
+        "createdAt": "2026-11-05T11:49:47.214Z",
+        "updatedAt": "2026-11-05T11:49:47.214Z",
+        "version": 1
+      }
+    ]
+  }
+}

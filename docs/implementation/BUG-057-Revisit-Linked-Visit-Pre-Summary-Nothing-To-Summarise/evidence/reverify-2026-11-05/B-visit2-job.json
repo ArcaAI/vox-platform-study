@@ -1,0 +1,19 @@
+{
+  "at": "2026-11-05T11:49:49.262Z",
+  "status": 200,
+  "body": {
+    "jobId": "01a1ab8b-3364-792d-aeed-5191f274ce9f",
+    "type": "PRE_SUMMARY",
+    "status": "FAILED",
+    "consultationId": "01a1ab8b-31c1-72a3-983f-024a2b3b90aa",
+    "progress": 10,
+    "createdAt": "2026-11-05T11:49:49.029Z",
+    "tenantId": "01a19875-be86-7b6d-a38a-0bba2d846d90",
+    "userId": "01a198a4-9c30-7e83-82a3-32bc43484c36",
+    "initiatorId": "01a1987a-25ef-7a11-8ce2-97acc9292f65",
+    "startedAt": "2026-11-05T11:49:49.030Z",
+    "currentStep": "Gathering case notes",
+    "completedAt": "2026-11-05T11:49:49.075Z",
+    "error": "no ACTIVE agent.presummarization node with a bound prompt template is configured in this tenant's governing consultation workflow. Add an enabled agent.presummarization node with a prompt template to the published consultation workflow, or unassign the workflow to use the platform default."
+  }
+}

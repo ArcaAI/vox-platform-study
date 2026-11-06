@@ -1,0 +1,81 @@
+{
+  "at": "2026-11-05T11:48:49.943Z",
+  "status": 200,
+  "body": {
+    "id": "01a1ab8a-42de-7e63-a7b5-f32f9146c946",
+    "consultationId": "01a1ab89-cfc8-7cfb-83b4-4559cf6405bf",
+    "type": "RAW_SUMMARY",
+    "content": "## Presenting Complaints\n- Patient reports burning sensation in both feet, primarily the soles, which started around August.\n- The burning has become more intense at night over the last month, making it difficult to keep blankets on his feet.\n- He also reports feeling tired all the time for approximately two to three months.\n- He notes increased urination at night, waking up three times instead of once.\n- Patient reports excessive thirst and drinks a lot of water these days.\n- He has experienced some blurring of vision, making reading difficult.\n\n## Past History\nDiabetes since 2015. Hypertension since 2017. Cholesterol management started in 2019. Patient reports no history of chest pain, breathlessness, palpitations, fever, cough, vomiting, loose motion, or abdominal pain.\n\n## Family History\n- Patient's father had diabetes and lost a leg due to sugar issues.\n\n## Drug History\n- Metformin 1000 mg (morning and night).\n- Sitagliptin in the morning.\n- Amlodipine (for pressure) in the morning, 40 mg.\n- Telmisartan in the morning, 40 mg.\n- Atorvastatin at night, 40 mg.\n- Glimepiride was stopped in July.\n- Patient sometimes misses doses of metformin at night when returning late from the shop (maybe twice a week).\n\n## Hospital Admissions\nNot discussed\n\n## General Examination & Vitals\nThe doctor planned to examine the patient and remove socks.\n\n## Previous Diagnosis\n- Type 2 Diabetes Mellitus (since 2015), Hypertension (since 2017), Hyperlipidemia (since 2019).\n\n## Reports\n- Test results from a prior encounter showed: HbA1c of 8.4% [R2], Fasting Plasma Glucose of 162 mg/dL [R2], Post-prandial Plasma Glucose of 238 mg/dL [R2], Serum Creatinine of 1.0 mg/dL [R2], eGFR of 82 mL/min/1.73m2 [R2], Hemoglobin of 13.2 g/dL [R2], Vitamin B12 of 182 pg/mL [R2], TSH of 2.8 mIU/L [R2], LDL Cholesterol of 98 mg/dL [R2], Triglycerides of 168 mg/dL [R2], HDL Cholesterol of 38 mg/dL [R2], SGPT (ALT) of 48 U/L [R2].\n\n## Current Diagnosis\nNot explicitly stated in the provided text.\n\n## Plan of Care\nDoctor planned to examine the patient and remove socks. Patient was advised that they need to change their footwear inside the house. Follow-up regarding vision check is pending as it was forgotten previously.",
+    "createdAt": "2026-11-05T11:48:47.454Z",
+    "updatedAt": "2026-11-05T11:48:47.454Z",
+    "version": 1,
+    "noteId": "01a1ab8a-42de-7e63-a7b5-f32f9146c946",
+    "noteVersion": 1,
+    "encounterSeq": 1,
+    "reason": "initial",
+    "sections": [
+      {
+        "sectionKey": "presenting_complaints",
+        "title": "Presenting Complaints",
+        "start": 25,
+        "end": 551
+      },
+      {
+        "sectionKey": "past_history",
+        "title": "Past History",
+        "start": 569,
+        "end": 783
+      },
+      {
+        "sectionKey": "family_history",
+        "title": "Family History",
+        "start": 803,
+        "end": 870
+      },
+      {
+        "sectionKey": "drug_history",
+        "title": "Drug History",
+        "start": 888,
+        "end": 1224
+      },
+      {
+        "sectionKey": "hospital_admissions",
+        "title": "Hospital Admissions",
+        "start": 1249,
+        "end": 1262
+      },
+      {
+        "sectionKey": "general_examination_vitals",
+        "title": "General Examination & Vitals",
+        "start": 1296,
+        "end": 1355
+      },
+      {
+        "sectionKey": "previous_diagnosis",
+        "title": "Previous Diagnosis",
+        "start": 1379,
+        "end": 1475
+      },
+      {
+        "sectionKey": "reports",
+        "title": "Reports",
+        "start": 1488,
+        "end": 1922
+      },
+      {
+        "sectionKey": "current_diagnosis",
+        "title": "Current Diagnosis",
+        "start": 1945,
+        "end": 1988
+      },
+      {
+        "sectionKey": "plan_of_care",
+        "title": "Plan of Care",
+        "start": 2006,
+        "end": 2215
+      }
+    ],
+    "keyFindings": [],
+    "keyFindingsEncounterSeq": 1
+  }
+}

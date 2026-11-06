@@ -1,0 +1,25 @@
+{
+  "at": "2026-11-05T11:48:19.193Z",
+  "status": 200,
+  "body": {
+    "consultationId": "01a1ab89-cfc8-7cfb-83b4-4559cf6405bf",
+    "status": "DRAINING",
+    "processing": "IDLE",
+    "encounterSeq": 1,
+    "recording": false,
+    "paused": false,
+    "version": 4,
+    "updatedAt": "2026-11-05T11:48:19.347Z",
+    "finalTranscript": {
+      "state": "complete",
+      "contextItemId": null,
+      "versionNumber": null,
+      "segmentCount": 0,
+      "lastSegmentSeq": 0
+    },
+    "lifecycle": {
+      "status": "STOPPED",
+      "processing": "IDLE"
+    }
+  }
+}

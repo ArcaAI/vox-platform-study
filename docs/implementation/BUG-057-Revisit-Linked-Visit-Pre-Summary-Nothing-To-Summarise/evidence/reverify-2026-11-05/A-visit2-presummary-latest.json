@@ -1,0 +1,11 @@
+{
+  "at": "2026-11-05T11:48:51.659Z",
+  "status": 404,
+  "body": {
+    "message": "No pre-summary has been generated yet for consultation 01a1ab8a-4f0d-7dea-b61d-eaa4e6f426c2",
+    "error": "Not Found",
+    "statusCode": 404,
+    "correlationId": "01a1ab8a-5344-7cfe-be50-406d1d092c11",
+    "code": "HTTP.NOT_FOUND"
+  }
+}

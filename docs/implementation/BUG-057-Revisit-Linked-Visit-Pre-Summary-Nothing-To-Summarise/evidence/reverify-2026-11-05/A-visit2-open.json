@@ -1,0 +1,81 @@
+{
+  "at": "2026-11-05T11:48:50.257Z",
+  "status": 201,
+  "body": {
+    "id": "01a1ab8a-4f0d-7dea-b61d-eaa4e6f426c2",
+    "patientId": "PAT-zz-reverify-1793879297782-A",
+    "doctorId": "01a198a4-9c30-7e83-82a3-32bc43484c36",
+    "doctor": {
+      "id": "01a198a4-9c30-7e83-82a3-32bc43484c36",
+      "username": "auto_3254e26cad449d88",
+      "firstName": "Uat",
+      "lastName": "Generaldoc"
+    },
+    "departmentId": "01a19875-bf22-7dd0-ab11-fecf16b36e5d",
+    "department": {
+      "id": "01a19875-bf22-7dd0-ab11-fecf16b36e5d",
+      "code": "GEN",
+      "name": "General Medicine"
+    },
+    "appointmentDate": "2026-11-05",
+    "parentConsultationId": "01a1ab89-cfc8-7cfb-83b4-4559cf6405bf",
+    "status": "OPEN",
+    "recordable": true,
+    "visitType": "revisit",
+    "externalRef": "zz-reverify-1793879297782-A-v2",
+    "processing": "IDLE",
+    "processingReason": null,
+    "lastActivityAt": "2026-11-05T11:48:50.573Z",
+    "autoCloseAt": "2026-11-05T23:48:50.573Z",
+    "reopenCount": 0,
+    "closedReason": null,
+    "closedAt": null,
+    "reopenAllowed": false,
+    "currentEncounterSeq": 1,
+    "encounters": [],
+    "approval": null,
+    "lifecycle": {
+      "status": "OPEN",
+      "processing": "IDLE"
+    },
+    "metadata": {
+      "visitType": "revisit",
+      "externalRef": "zz-reverify-1793879297782-A-v2",
+      "workflowTier": "department",
+      "summaryTrigger": {
+        "mode": "manual",
+        "source": "code-default",
+        "resolvedAt": "2026-11-05T11:48:50.573Z"
+      },
+      "governingEngine": {
+        "engine": "tenant-workflow",
+        "decidedAt": "2026-11-05T11:48:50.843Z",
+        "workflowRunId": "01a1ab8a-4fe7-7bd8-bbb5-0bc8ebde9e09",
+        "workflowDefinitionSlug": "uat-gen-consultation"
+      },
+      "departmentSource": "request",
+      "pendingEncounter": {
+        "seq": 1,
+        "visitType": "revisit",
+        "externalRef": "zz-reverify-1793879297782-A-v2"
+      }
+    },
+    "version": 1,
+    "createdAt": "2026-11-05T11:48:50.573Z",
+    "updatedAt": "2026-11-05T11:48:50.843Z",
+    "isNew": true,
+    "governingRun": {
+      "workflowDefinitionSlug": "uat-gen-consultation",
+      "workflowRunId": "01a1ab8a-4fe7-7bd8-bbb5-0bc8ebde9e09",
+      "status": "RUNNING",
+      "degraded": false,
+      "decidedAt": "2026-11-05T11:48:50.843Z",
+      "failureReason": null
+    },
+    "summaryTrigger": {
+      "mode": "manual",
+      "source": "code-default"
+    },
+    "encounterAppended": false
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "tag": "zz-reverify-1793879297782",
+  "patientId": "PAT-zz-reverify-1793879297782-A",
+  "v1": "01a1ab89-cfc8-7cfb-83b4-4559cf6405bf",
+  "v2": "01a1ab8a-4f0d-7dea-b61d-eaa4e6f426c2",
+  "jobId": "01a1ab8a-5123-75a1-bf55-aa1030769c78",
+  "parentSummaryChars": 2215,
+  "parentSummaryHead": "## Presenting Complaints\n- Patient reports burning sensation in both feet, primarily the soles, which started around August.\n- The burning has become more intense at night over the last month, making it difficult to keep blankets on his feet.\n- He also reports feeling tired all the time for approximately two to three months.\n- He notes increased urination at night, waking up three times instead of once.\n- Patient reports excessive thirst and drinks a lot of water these days.\n- He has experienced some blurring of vision, making reading difficult.\n\n## Past History\nDiabetes since 2015. Hypertensi",
+  "steps": [
+    {
+      "at": "2026-11-05T11:48:17.782Z",
+      "step": "visit1-open",
+      "status": 201,
+      "ms": 900
+    },
+    {
+      "at": "2026-11-05T11:48:18.685Z",
+      "step": "visit1-start",
+      "status": 200,
+      "ms": 328
+    },
+    {
+      "at": "2026-11-05T11:48:19.014Z",
+      "step": "visit1-transcript",
+      "status": 201,
+      "ms": 179
+    },
+    {
+      "at": "2026-11-05T11:48:19.193Z",
+      "step": "visit1-stop",
+      "status": 200,
+      "ms": 186
+    },
+    {
+      "at": "2026-11-05T11:48:19.380Z",
+      "step": "visit1-summary-enqueue",
+      "status": 201,
+      "ms": 376
+    },
+    {
+      "at": "2026-11-05T11:48:49.945Z",
+      "step": "visit1-get",
+      "status": 200,
+      "ms": 311
+    },
+    {
+      "at": "2026-11-05T11:48:50.257Z",
+      "step": "visit2-open",
+      "status": 201,
+      "ms": 598
+    },
+    {
+      "at": "2026-11-05T11:48:50.855Z",
+      "step": "visit2-presummary-enqueue",
+      "status": 201,
+      "ms": 251
+    },
+    {
+      "at": "2026-11-05T11:48:51.659Z",
+      "step": "visit2-get",
+      "status": 200,
+      "ms": 135
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "at": "2026-11-05T11:48:19.380Z",
+  "status": 201,
+  "body": {
+    "jobId": "harness-doc-78393808-e8aa-43be-898a-13b8a5c6c299",
+    "status": "pending",
+    "consultationId": "01a1ab89-cfc8-7cfb-83b4-4559cf6405bf",
+    "createdAt": "2026-11-05T11:48:19.750Z"
+  }
+}

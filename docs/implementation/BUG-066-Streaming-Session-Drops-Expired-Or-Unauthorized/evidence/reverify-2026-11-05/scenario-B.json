@@ -1,0 +1,93 @@
+{
+ "ref": "zz-reverify-66-b",
+ "sessionId": "01a1ab8b-02d5-7dc6-a049-f3f00617ea1a",
+ "tenant": "01a19875-be86-7b6d-a38a-0bba2d846d90",
+ "state": {
+  "transcripts": 11,
+  "finals": 4,
+  "maxSeq": 11,
+  "errors": [],
+  "closes": [
+   {
+    "ws": "yd3v",
+    "code": 1006,
+    "reason": ""
+   }
+  ],
+  "resumed": null,
+  "ready": 1,
+  "lastText": ""
+ },
+ "events": [
+  {
+   "t": "2026-11-05T11:49:43.572Z",
+   "k": "create",
+   "status": 201,
+   "ms": 7316
+  },
+  {
+   "t": "2026-11-05T11:49:43.573Z",
+   "k": "created",
+   "sessionId": "01a1ab8b-02d5-7dc6-a049-f3f00617ea1a",
+   "status": "active",
+   "agent": "realtime-transcription",
+   "ticketLifetimeMs": 29987,
+   "reconnectPolicy": {
+    "maxAttempts": 5,
+    "baseDelayMs": 1000,
+    "maxDelayMs": 15000,
+    "resumeGraceMs": 15000
+   },
+   "keys": [
+    "sessionId",
+    "status",
+    "wsUrl",
+    "maxConcurrent",
+    "currentActive",
+    "ticketExpiresAt",
+    "voiceProfileSeeded",
+    "activeEngine",
+    "agentSlug",
+    "agentVersionId",
+    "agentSource",
+    "sessionEpochMs",
+    "languageResolution",
+    "reconnectPolicy"
+   ]
+  },
+  {
+   "t": "2026-11-05T11:49:43.826Z",
+   "k": "ready",
+   "ws": "yd3v",
+   "fromSeq": 1
+  },
+  {
+   "t": "2026-11-05T11:49:43.826Z",
+   "k": "connected"
+  },
+  {
+   "t": "2026-11-05T11:49:51.747Z",
+   "k": "DROPPED(terminate)"
+  },
+  {
+   "t": "2026-11-05T11:49:51.747Z",
+   "k": "ws-close",
+   "ws": "yd3v",
+   "code": 1006,
+   "reason": ""
+  },
+  {
+   "t": "2026-11-05T11:50:13.975Z",
+   "k": "refresh-ticket-after-grace",
+   "status": 404,
+   "sinceDropMs": 22228,
+   "body": {
+    "message": "Resource not found",
+    "error": "Not Found",
+    "statusCode": 404,
+    "correlationId": "01a1ab8b-94d3-7428-9e48-efa9e2ba7c75",
+    "code": "HTTP.NOT_FOUND"
+   }
+  }
+ ]
+}

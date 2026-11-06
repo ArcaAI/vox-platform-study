@@ -1,0 +1,57 @@
+{
+  "tag": "zz-reverify-1793879386813",
+  "patientId": "PAT-zz-reverify-1793879386813-B",
+  "v1": "01a1ab8b-2b6a-7513-8d0a-80e9f61f5348",
+  "v2": "01a1ab8b-31c1-72a3-983f-024a2b3b90aa",
+  "jobId": "01a1ab8b-3364-792d-aeed-5191f274ce9f",
+  "steps": [
+    {
+      "at": "2026-11-05T11:49:46.813Z",
+      "step": "visit1-open",
+      "status": 201,
+      "ms": 616
+    },
+    {
+      "at": "2026-11-05T11:49:47.431Z",
+      "step": "visit1-start",
+      "status": 200,
+      "ms": 289
+    },
+    {
+      "at": "2026-11-05T11:49:47.721Z",
+      "step": "visit1-transcript",
+      "status": 201,
+      "ms": 184
+    },
+    {
+      "at": "2026-11-05T11:49:47.905Z",
+      "step": "visit1-stop",
+      "status": 200,
+      "ms": 258
+    },
+    {
+      "at": "2026-11-05T11:49:48.164Z",
+      "step": "visit1-get",
+      "status": 200,
+      "ms": 225
+    },
+    {
+      "at": "2026-11-05T11:49:48.391Z",
+      "step": "visit2-open",
+      "status": 201,
+      "ms": 519
+    },
+    {
+      "at": "2026-11-05T11:49:48.911Z",
+      "step": "visit2-presummary-enqueue",
+      "status": 201,
+      "ms": 113
+    },
+    {
+      "at": "2026-11-05T11:49:49.263Z",
+      "step": "visit2-get",
+      "status": 200,
+      "ms": 136
+    }
+  ]
+}

@@ -1,0 +1,192 @@
+{
+  "at": "2026-11-05T11:48:49.945Z",
+  "status": 200,
+  "body": {
+    "id": "01a1ab89-cfc8-7cfb-83b4-4559cf6405bf",
+    "patientId": "PAT-zz-reverify-1793879297782-A",
+    "doctorId": "01a198a4-9c30-7e83-82a3-32bc43484c36",
+    "doctor": {
+      "id": "01a198a4-9c30-7e83-82a3-32bc43484c36",
+      "username": "auto_3254e26cad449d88",
+      "firstName": "Uat",
+      "lastName": "Generaldoc"
+    },
+    "departmentId": "01a19875-bf22-7dd0-ab11-fecf16b36e5d",
+    "department": {
+      "id": "01a19875-bf22-7dd0-ab11-fecf16b36e5d",
+      "code": "GEN",
+      "name": "General Medicine"
+    },
+    "appointmentDate": "2026-11-05",
+    "status": "PENDING_REVIEW",
+    "recordable": true,
+    "visitType": "new-visit",
+    "externalRef": "zz-reverify-1793879297782-A-v1",
+    "processing": "IDLE",
+    "processingReason": "NOTE_READY",
+    "lastActivityAt": "2026-11-05T11:48:18.997Z",
+    "autoCloseAt": "2026-11-05T23:48:18.997Z",
+    "reopenCount": 0,
+    "closedReason": null,
+    "closedAt": null,
+    "reopenAllowed": false,
+    "currentEncounterSeq": 1,
+    "encounters": [
+      {
+        "seq": 1,
+        "visitType": "new-visit",
+        "externalRef": "zz-reverify-1793879297782-A-v1",
+        "startedAt": "2026-11-05T11:48:18.984Z",
+        "endedAt": "2026-11-05T11:48:19.352Z",
+        "recordingStartMs": 0,
+        "recordingEndMs": 0
+      }
+    ],
+    "approval": null,
+    "lifecycle": {
+      "status": "STOPPED",
+      "processing": "IDLE"
+    },
+    "metadata": {
+      "visitType": "new-visit",
+      "externalRef": "zz-reverify-1793879297782-A-v1",
+      "workflowTier": "department",
+      "summaryRequest": {
+        "jobId": "harness-doc-78393808-e8aa-43be-898a-13b8a5c6c299",
+        "trigger": "MANUAL_REQUEST",
+        "requestedAt": "2026-11-05T11:48:19.492Z"
+      },
+      "summaryTrigger": {
+        "mode": "manual",
+        "source": "code-default",
+        "resolvedAt": "2026-11-05T11:48:17.992Z"
+      },
+      "governingEngine": {
+        "engine": "tenant-workflow",
+        "decidedAt": "2026-11-05T11:48:18.659Z",
+        "workflowRunId": "01a1ab89-d200-7748-884c-ec4f6d4442b7",
+        "workflowDefinitionSlug": "uat-gen-consultation"
+      },
+      "departmentSource": "request"
+    },
+    "version": 5,
+    "createdAt": "2026-11-05T11:48:17.992Z",
+    "updatedAt": "2026-11-05T11:48:47.540Z",
+    "isNew": false,
+    "governingRun": {
+      "workflowDefinitionSlug": "uat-gen-consultation",
+      "workflowRunId": "01a1ab89-d200-7748-884c-ec4f6d4442b7",
+      "status": "RUNNING",
+      "degraded": false,
+      "decidedAt": "2026-11-05T11:48:18.659Z",
+      "failureReason": null
+    },
+    "summaryTrigger": {
+      "mode": "manual",
+      "source": "code-default"
+    },
+    "contextItems": [
+      {
+        "id": "01a1ab89-d08a-7dee-9a17-ed915e0e494f",
+        "consultationId": "01a1ab89-cfc8-7cfb-83b4-4559cf6405bf",
+        "type": "STRUCTURED",
+        "source": "USER",
+        "content": "{\"appointment_at\":\"2026-11-02T09:00:00+05:30\",\"department_code\":\"GEN\",\"department_name\":\"General Medicine\",\"doctor_first_name\":\"Uat\",\"doctor_id\":\"UAT-DR-GEN\",\"doctor_last_name\":\"Generaldoc\",\"event_id\":\"zz-reverify-1793879297782-A-v1\",\"visit_type\":\"new-visit\"}",
+        "kindKey": "encounter",
+        "contextSchemaVersionId": "01a19880-ba72-74cb-8965-65e74b5440b3",
+        "currentVersionNumber": 1,
+        "qdrantSynced": false,
+        "isMediaType": true,
+        "createdAt": "2026-11-05T11:48:18.186Z",
+        "updatedAt": "2026-11-05T11:48:18.186Z",
+        "version": 1
+      },
+      {
+        "id": "01a1ab89-d120-7753-ac26-641da4feb514",
+        "consultationId": "01a1ab89-cfc8-7cfb-83b4-4559cf6405bf",
+        "type": "STRUCTURED",
+        "source": "USER",
+        "content": "{\"age\":\"58\",\"dob\":\"1968-03-14\",\"gender\":\"male\",\"mrn\":\"MRN-GEN-0001\",\"patient_name\":\"Mohanan K. P.\"}",
+        "kindKey": "patient",
+        "contextSchemaVersionId": "01a19880-ba72-74cb-8965-65e74b5440b3",
+        "currentVersionNumber": 1,
+        "qdrantSynced": false,
+        "isMediaType": true,
+        "createdAt": "2026-11-05T11:48:18.336Z",
+        "updatedAt": "2026-11-05T11:48:18.336Z",
+        "version": 1
+      },
+      {
+        "id": "01a1ab89-d198-7141-beca-582deaa39047",
+        "consultationId": "01a1ab89-cfc8-7cfb-83b4-4559cf6405bf",
+        "type": "STRUCTURED",
+        "source": "USER",
+        "content": "{\"bloodGlucose\":182,\"bloodPressure\":\"138/86\",\"bmi\":26.2,\"heartRate\":82,\"heightCm\":168,\"notes\":\"Burning pain both soles\",\"oxygenSaturation\":97,\"painScore\":3,\"recordedAt\":\"2026-11-02T09:10:00+05:30\",\"respiratoryRate\":16,\"temperature\":36.9,\"weightKg\":74}",
+        "kindKey": "vitals",
+        "contextSchemaVersionId": "01a19880-ba72-74cb-8965-65e74b5440b3",
+        "currentVersionNumber": 1,
+        "qdrantSynced": false,
+        "isMediaType": true,
+        "createdAt": "2026-11-05T11:48:18.456Z",
+        "updatedAt": "2026-11-05T11:48:18.456Z",
+        "version": 1
+      },
+      {
+        "id": "01a1ab89-d1c1-7331-811c-15174b7b8ba8",
+        "consultationId": "01a1ab89-cfc8-7cfb-83b4-4559cf6405bf",
+        "type": "STRUCTURED",
+        "source": "USER",
+        "content": "{\"results\":[{\"collectedAt\":\"2026-10-28\",\"flag\":\"H\",\"name\":\"HbA1c\",\"refRange\":\"4.0-5.6\",\"unit\":\"%\",\"value\":\"8.4\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"H\",\"name\":\"Fasting Plasma Glucose\",\"refRange\":\"70-100\",\"unit\":\"mg/dL\",\"value\":\"162\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"H\",\"name\":\"Post-prandial Plasma Glucose\",\"refRange\":\"<140\",\"unit\":\"mg/dL\",\"value\":\"238\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"N\",\"name\":\"Serum Creatinine\",\"refRange\":\"0.7-1.3\",\"unit\":\"mg/dL\",\"value\":\"1.0\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"L\",\"name\":\"eGFR\",\"refRange\":\">90\",\"unit\":\"mL/min/1.73m2\",\"value\":\"82\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"N\",\"name\":\"Hemoglobin\",\"refRange\":\"13.0-17.0\",\"unit\":\"g/dL\",\"value\":\"13.2\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"L\",\"name\":\"Vitamin B12\",\"refRange\":\"200-900\",\"unit\":\"pg/mL\",\"value\":\"182\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"N\",\"name\":\"TSH\",\"refRange\":\"0.4-4.2\",\"unit\":\"mIU/L\",\"value\":\"2.8\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"H\",\"name\":\"LDL Cholesterol\",\"refRange\":\"<70\",\"unit\":\"mg/dL\",\"value\":\"98\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"H\",\"name\":\"Triglycerides\",\"refRange\":\"<150\",\"unit\":\"mg/dL\",\"value\":\"168\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"L\",\"name\":\"HDL Cholesterol\",\"refRange\":\">40\",\"unit\":\"mg/dL\",\"value\":\"38\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"H\",\"name\":\"SGPT (ALT)\",\"refRange\":\"7-40\",\"unit\":\"U/L\",\"value\":\"48\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"N\",\"name\":\"Sodium\",\"refRange\":\"135-145\",\"unit\":\"mmol/L\",\"value\":\"139\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"N\",\"name\":\"Potassium\",\"refRange\":\"3.5-5.1\",\"unit\":\"mmol/L\",\"value\":\"4.4\"}]}",
+        "kindKey": "investigations",
+        "contextSchemaVersionId": "01a19880-ba72-74cb-8965-65e74b5440b3",
+        "currentVersionNumber": 1,
+        "qdrantSynced": false,
+        "isMediaType": true,
+        "createdAt": "2026-11-05T11:48:18.497Z",
+        "updatedAt": "2026-11-05T11:48:18.497Z",
+        "version": 1
+      },
+      {
+        "id": "01a1ab89-d463-7ec4-9a10-c61bbc0ac121",
+        "consultationId": "01a1ab89-cfc8-7cfb-83b4-4559cf6405bf",
+        "type": "TRANSCRIPT",
+        "source": "SYSTEM",
+        "content": "Doctor: Good morning, Mr. Mohanan. Please sit, sit. How are you today?\nPatient: Good morning, doctor. Not too good, doctor. My feet are burning and I feel tired all the time.\nDoctor: Okay. Tell me about the feet. Which part exactly?\nPatient: Both feet, mostly the soles. It started like tingling around August, doctor. Last one month it has become burning, especially at night. I cannot keep the blanket on my feet.\nDoctor: Is it equal on both sides?\nPatient: The right one is a little worse.\nDoctor: Any weakness? Tripping while walking, or dropping your slippers?\nPatient: No weakness. Walking is fine. But sometimes I feel like I am walking on cotton.\nDoctor: Any wounds, blisters, colour change on the feet?\nPatient: No, no wounds.\nAttendant: He keeps rubbing his feet at night, doctor. He cannot sleep properly, I also get disturbed.\nDoctor: I see. On a scale of zero to ten, how bad is the burning right now?\nPatient: Now it is about three. At night it goes to six, seven.\nDoctor: Alright. And the tiredness, since when?\nPatient: Two, three months maybe. And I am passing urine too much also. At night I wake up three times. Earlier it was only once.\nDoctor: Excessive thirst?\nPatient: Yes, yes, I drink a lot of water these days.\nDoctor: Any weight loss? Your clothes loose?\nPatient: Wife says I have become thin. I was around 78 kilo, now I think... I lost about six kilo, no no, four kilo only. 78 to 74.\nDoctor: Four kilo over how long?\nPatient: Since June, so five months.\nDoctor: Okay. Blurring of vision?\nPatient: A little. Reading the newspaper is difficult. I thought it is age.\nDoctor: You were supposed to see the eye doctor in July. Did you go?\nPatient: Ah, I forgot, doctor. Sorry.\nDoctor: We will come to that. Chest pain, breathlessness, palpitations?\nPatient: No chest pain now. That was last year only, the tests were normal.\nDoctor: Fever, cough, vomiting, loose motion, pain in the abdomen?\nPatient: Nothing like that.\nDoctor: Burning while passing urine?\nPatient: No, no burning.\nDoctor: Any sweating spells or giddiness in the evenings, like earlier?\nPatient: No, after that tablet was stopped, no more of that. Good, sheri.\nDoctor: Good. Now let me confirm your background. Diabetes since 2015?\nPatient: Yes, 2015.\nDoctor: Pressure since 2017, and cholesterol since 2019. Any heart attack, stroke, kidney problem, liver problem, asthma, TB?\nPatient: None of these, doctor.\nDoctor: Now tell me exactly what tablets you take. Not from the file, from your memory.\nPatient: Metformin one thousand, morning and night. Sitagliptin in the morning. For pressure amlodipine and telmisartan, morning. At night the cholesterol one, atorvastatin. And the small aspirin after lunch.\nDoctor: Telmisartan how much?\nPatient: Forty, I think. Yes, forty.\nDoctor: Atorvastatin?\nPatient: Forty also, at night.\nDoctor: Glimepiride?\nPatient: Stopped in July. Not taking.\nDoctor: Do you miss any doses?\nPatient: Sometimes the night metformin, when I come back late from the shop. Maybe twice in a week.\nDoctor: Okay, please try not to. Any allergy to any medicine?\nPatient: No allergy.\nDoctor: Smoking, alcohol, tobacco chewing?\nPatient: Never smoked, never drank. Nothing.\nDoctor: Diet? What do you eat in a day?\nPatient: Rice morning, afternoon and night. Appam sometimes. Tea three times, with two spoon sugar each. I know, doctor, I know.\nDoctor: Exercise?\nPatient: I walk twenty minutes, four days a week.\nDoctor: Do you check sugar at home?\nPatient: Yes, my son has the machine. Fasting one sixty, one seventy. After food, around two twenty.\nDoctor: Do you check your feet every day?\nPatient: Not every day. Wife looks sometimes.\nDoctor: Do you wear footwear inside the house?\nPatient: Mostly barefoot inside. \nDoctor: That we have to change. Any numbness in hands?\nPatient: Fingers a little, at times, I am not sure.\nDoctor: Okay. Pain killers, like diclofenac or any tablet from medical shop?\nPatient: No, no. I take only what you gave.\nDoctor: Sleep, appetite?\nPatient: Sleep is poor because of the feet. Appetite is okay, actually I eat more than before.\nDoctor: Alright. Mood okay? Any feeling low?\nPatient: A bit worried only, doctor. My father also had sugar and lost his leg.\nDoctor: Let us make sure that does not happen to you. We will examine you now, please come to the couch, and remove the socks.\nPatient: Okay, doctor.",
+        "metadata": {
+          "encounterLabel": "E1"
+        },
+        "kindKey": "transcript",
+        "contextSchemaVersionId": "01a19880-ba72-74cb-8965-65e74b5440b3",
+        "currentVersionNumber": 1,
+        "qdrantSynced": false,
+        "isMediaType": true,
+        "createdAt": "2026-11-05T11:48:19.171Z",
+        "updatedAt": "2026-11-05T11:48:19.171Z",
+        "version": 1
+      },
+      {
+        "id": "01a1ab8a-42de-7e63-a7b5-f32f9146c946",
+        "consultationId": "01a1ab89-cfc8-7cfb-83b4-4559cf6405bf",
+        "type": "RAW_SUMMARY",
+        "source": "AI",
+        "content": "## Presenting Complaints\n- Patient reports burning sensation in both feet, primarily the soles, which started around August.\n- The burning has become more intense at night over the last month, making it difficult to keep blankets on his feet.\n- He also reports feeling tired all the time for approximately two to three months.\n- He notes increased urination at night, waking up three times instead of once.\n- Patient reports excessive thirst and drinks a lot of water these days.\n- He has experienced some blurring of vision, making reading difficult.\n\n## Past History\nDiabetes since 2015. Hypertension since 2017. Cholesterol management started in 2019. Patient reports no history of chest pain, breathlessness, palpitations, fever, cough, vomiting, loose motion, or abdominal pain.\n\n## Family History\n- Patient's father had diabetes and lost a leg due to sugar issues.\n\n## Drug History\n- Metformin 1000 mg (morning and night).\n- Sitagliptin in the morning.\n- Amlodipine (for pressure) in the morning, 40 mg.\n- Telmisartan in the morning, 40 mg.\n- Atorvastatin at night, 40 mg.\n- Glimepiride was stopped in July.\n- Patient sometimes misses doses of metformin at night when returning late from the shop (maybe twice a week).\n\n## Hospital Admissions\nNot discussed\n\n## General Examination & Vitals\nThe doctor planned to examine the patient and remove socks.\n\n## Previous Diagnosis\n- Type 2 Diabetes Mellitus (since 2015), Hypertension (since 2017), Hyperlipidemia (since 2019).\n\n## Reports\n- Test results from a prior encounter showed: HbA1c of 8.4% [R2], Fasting Plasma Glucose of 162 mg/dL [R2], Post-prandial Plasma Glucose of 238 mg/dL [R2], Serum Creatinine of 1.0 mg/dL [R2], eGFR of 82 mL/min/1.73m2 [R2], Hemoglobin of 13.2 g/dL [R2], Vitamin B12 of 182 pg/mL [R2], TSH of 2.8 mIU/L [R2], LDL Cholesterol of 98 mg/dL [R2], Triglycerides of 168 mg/dL [R2], HDL Cholesterol of 38 mg/dL [R2], SGPT (ALT) of 48 U/L [R2].\n\n## Current Diagnosis\nNot explicitly stated in the provided text.\n\n## Plan of Care\nDoctor planned to examine the patient and remove socks. Patient was advised that they need to change their footwear inside the house. Follow-up regarding vision check is pending as it was forgotten previously.",
+        "metadata": {
+          "subType": "HARNESS_DRAFT",
+          "noteVersionStamp": {
+            "reason": "initial",
+            "version": 1
+          },
+          "generationTrigger": "MANUAL_REQUEST"
+        },
+        "kindKey": null,
+        "contextSchemaVersionId": null,
+        "currentVersionNumber": 1,
+        "qdrantSynced": false,
+        "isMediaType": true,
+        "createdAt": "2026-11-05T11:48:47.454Z",
+        "updatedAt": "2026-11-05T11:48:47.454Z",
+        "version": 1
+      }
+    ]
+  }
+}

@@ -1,0 +1,5 @@
+hope-api (SttWsGateway), no patient text:
+2026-11-05T11:50:06.851Z Streaming session finalized sessionId=01a1ab8b-02d5-7dc6-a049-f3f00617ea1a reason="grace window expired"
+2026-11-05T11:51:08.877Z WebSocket client reconnected within grace window (C3-01) sessionId=01a1ab8b-c84e-743e-8b7b-033c6bcfed87 resultSeq=62 bufferedForReplay=31
+2026-11-05T11:51:53.840Z Control command sent action=finalize sessionId=01a1ab8b-c84e-743e-8b7b-033c6bcfed87
+2026-11-05T11:51:53.970Z Streaming session finalized sessionId=01a1ab8b-c84e-743e-8b7b-033c6bcfed87 reason="session closed by client"

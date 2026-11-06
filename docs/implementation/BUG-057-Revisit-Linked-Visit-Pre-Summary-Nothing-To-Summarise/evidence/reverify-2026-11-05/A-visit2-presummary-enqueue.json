@@ -1,0 +1,10 @@
+{
+  "at": "2026-11-05T11:48:50.855Z",
+  "status": 201,
+  "body": {
+    "jobId": "01a1ab8a-5123-75a1-bf55-aa1030769c78",
+    "status": "pending",
+    "consultationId": "01a1ab8a-4f0d-7dea-b61d-eaa4e6f426c2",
+    "createdAt": "2026-11-05T11:48:51.111Z"
+  }
+}

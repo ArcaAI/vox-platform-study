@@ -39,10 +39,14 @@ Owner: Tap Huynh, 2026-11-05.
 - AC-11. Given a non-platform admin, then read and write are refused, and tenants see no model detail. Existing tenant `guardrail.*` rows are reported on the screen, not changed.
 - AC-12. Given a draft that was not tested, or changed since its test, then apply warns and needs an explicit confirm. It does not block.
 - AC-13. Given the built-in set, then it is synthetic, versioned, shipped with guardrail, and separate from TASK-1160's test split.
+- AC-14. Given a draft model that refuses a window, for example over its input limit, then the test reports that window as not judged, never as passed, and counts it apart from caught and false flags.
+- AC-15. Given a model HOPE has no way to serve, then it is not offered as a candidate.
+- AC-16. Given an NLP draft, then it carries its decision threshold, the test uses that threshold, and apply writes and audits it with the model. A model is never tested at a default it would not run at.
+- AC-17. Given a task whose check is off, then the screen says so beside the model, so selecting a model there is not mistaken for protection.
 
 ### Out of scope
 
-Combined verdicts. Fallback chains for guard tasks. Tenant selection. Groundedness until its kind is settled. Judge window size, which is TASK-1131. Choosing the winning model, which is TASK-1160.
+Combined verdicts. Fallback chains for guard tasks. Tenant selection. Groundedness until its kind is settled. Judge window size, which is TASK-1131. Choosing the winning model, which is TASK-1160. A serving path for decision models such as `d1-2b`, which needs its own ticket if TASK-1160 recommends one.
 
 ### Assumptions
 
@@ -79,6 +83,19 @@ Combined verdicts. Fallback chains for guard tasks. Tenant selection. Groundedne
 
 **Rollout (each needs the owner's go):** deploy; test on dev with the current model; use for TASK-1160's winner. Loading a candidate on the shared GPU during a live consultation is a risk the confirm step must state.
 
+## Input from TASK-1160 (2026-11-06)
+
+Results from `results/seven-models/summary.md` and `results/summary.md`.
+
+- **Injection and safety each have a route in both kinds:** `guardrail.injection` and `guardrail.safety` (NLP), `guardrail.judge.injection` and `guardrail.judge.unsafe_content` (LLM). Granite's results were measured with the judge criteria, so they apply to the judge routes and need no plan change.
+- **d1 models can't be selected yet.** `d1-2b` and `d1-3b` answer through LM Studio's `/v1/systemone`, which nothing in `apps` or `packages` calls, and they have no `AiModel` row. They are among the strongest on injection, so AC-15 matters: it keeps them off the list until a serving path exists.
+- **Input limits change results.** At 2,000 characters, 35.8% of `d1-2b` windows were refused, in this LM Studio build. Hence AC-14.
+- **Granite can't take over PII masking here.** `guardrail.pii` and `.pii.spans` accept a different model task type, and TASK-1160 advises against replacing the masking path on this evidence.
+- **Thresholds are part of a selection.** `llama-prompt-guard-2-86m` is recommended at 0.0133, and catches 55/190 rather than 76/190 at its usual 0.5. Hence AC-16.
+- **A selected model may not be running.** All four judge lanes are off on all five dev tenants (read live 2026-11-06). Hence AC-17.
+- **Overlap with TASK-1163.** AC-17 and its AC-3 and AC-4 show the same fact on two screens. Both read check state through the same availability resolver and use the same wording. Model changes applied here should appear as its AC-7 change markers. Both add generated API artifacts, so they merge one after the other, with artifacts regenerated after each.
+- **The recommendation would use per-task mode.** TASK-1160 proposes three NLP models, none of which it recommends for every NLP task. It estimates all three may not fit the 8Gi `nlp-gpu` pod, not measured on the pod. The capacity refusal in AC-6 and the pod's real limit therefore matter on first use. The recommendation awaits the owner.
+
 ## Implementation Summary
 
 Not started. Plan only.
@@ -88,3 +105,8 @@ Not started. Plan only.
 | Date | Change |
 |---|---|
 | 2026-11-05 | Ticket opened from owner direction; decisions recorded, plan written. |
+| 2026-11-06 | TASK-1160 LM Studio results reviewed; AC-14 and AC-15 added to the plan, still awaiting approval. |
+| 2026-11-06 | TASK-1160 recommendation reviewed: pod memory risk noted, plan unchanged. |
+| 2026-11-06 | Extra d1 benchmark reviewed: plan unchanged. |
+| 2026-11-06 | TASK-1160 report reviewed: AC-16 and AC-17 added, still awaiting approval. |
+| 2026-11-06 | Overlap with TASK-1163 recorded. |

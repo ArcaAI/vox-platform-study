@@ -61,3 +61,14 @@ Not started. Awaiting owner decisions (plan -> OD round -> go).
 
 - 2026-10-06 — Ticket created from GitHub issue #32 (read-only investigation).
 - 2026-10-31 — Implemented by TASK-1102 (Option A); owner answers to Q1–Q8 recorded there as OD-1..7. Status → Completed.
+
+## Verification against issue #32 (2026-11-06)
+
+Read-only check of `admin.taphuynh.dev`, deployed commit `d3816bf1c` (promotion `bb96eca0d`), which contains TASK-1102.
+
+- **Code:** resolver `packages/applications/src/services/document-template/resolution/document-template-resolution.service.ts:81`; stamped at `harness-internal.service.ts:3991`.
+- **Tests run:** three runs, all passed: applications 116 and 648 (these overlap on the resolver test file), admin console 40. E2E specs not run (local infra down).
+- **Runtime shown (owner approved temporary bindings in ArcaAI UAT, 2026-11-06):** New visit, General Medicine, synthetic user. All three bound: doctor wins (`evidence/issue-32-05`). Revisit with no revisit rows: SOAP, new-visit rows not reused (06). Doctor removed: department (07). Department removed: hospital (08). Hospital removed: SOAP (09). All temporary bindings removed; UAT shows `Template bindings (0)`.
+- **Not shown at runtime:** the Resolve preview is a dry run, so no real note was generated and workflow-named steps were not evaluated. Revisit bindings and the doctor-per-department row were not exercised live.
+- **Findings:** one `resolve` call returned 500 on the first Revisit attempt; the identical rerun returned 200, cause unknown (10). The drawer for a doctor general row reads "This is the hospital tier", which reads wrongly for a doctor.
+- **Differences from the issue wording:** `resolvedFrom` says `tenant`, not `hospital`; visit keys are `new-visit` / `revisit`.

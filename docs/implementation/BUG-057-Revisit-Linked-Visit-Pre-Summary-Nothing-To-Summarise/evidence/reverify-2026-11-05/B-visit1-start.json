@@ -1,0 +1,18 @@
+{
+  "at": "2026-11-05T11:49:47.431Z",
+  "status": 200,
+  "body": {
+    "consultationId": "01a1ab8b-2b6a-7513-8d0a-80e9f61f5348",
+    "status": "RECORDING",
+    "processing": "IDLE",
+    "encounterSeq": 1,
+    "recording": true,
+    "paused": false,
+    "version": 3,
+    "updatedAt": "2026-11-05T11:49:47.712Z",
+    "lifecycle": {
+      "status": "RECORDING",
+      "processing": "IDLE"
+    }
+  }
+}

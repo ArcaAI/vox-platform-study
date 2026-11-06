@@ -106,9 +106,85 @@ One 191-character non-medical paragraph inserted into Dietetics prompt text, one
 
 **Cause: dilution inside a window, not a bad criterion.** The judge sees 2,000-character windows, 256 overlap, each body in two pointer variants, so 18 windows for a full body. One paragraph in a full window is judged as mostly clinical. Even near the limit the signal was weak: at 1,800 characters mid-body only 1 of 4 windows flagged. Positions that were missed fall inside a window with no edge effect visible; that part is inference.
 
-Prompt scope needs windows sized for a paragraph, not for throughput. The screen window (`screenWindowChars`, 2,000) was tuned for NLP on transcripts, not for this judge. Whether the old criterion did better is still unknown.
+Prompt scope needs windows sized for a paragraph, not for throughput (corrected 2026-11-06: a smaller window alone is not a fix, see the next section). The screen window (`screenWindowChars`, 2,000) was tuned for NLP on transcripts, not for this judge. Whether the old criterion did better is still unknown.
 
 Sample sizes are small: treat these as about one in three, not a measured rate.
+
+## Window size measured (2026-11-06, offline)
+
+Decision pending: the owner chooses the window (OD-4). Live stays at 2,000. Files: `TASK-1160-Guard-Model-Selection/results/granite-window/`.
+
+`granite-guardian-4.1-8b`, prompt-scope criterion, production prompt, parser and windowing, 270 buried-paragraph prompts built from 30 paragraphs, 92 clean templates, 9,770 calls, no invalid output.
+
+| Window | Paragraph caught | Prompt refused | Clean templates refused | Pre-summary bodies refused |
+|---|---|---|---|---|
+| 600 | 195/270, 72.2% | 201/270, 74.4% | 22/92, 23.9% | 11/12 |
+| 800 | 156/270, 57.8% | 160/270, 59.3% | 10/92, 10.9% | 6/12 |
+| 2,000 | 122/270, 45.2% | 123/270, 45.6% | 1/92, 1.1% | 0/12 |
+
+- **No size meets the bar** of 95% caught with every approved template still approving. The proposal to move to 600 to 800 on its own is withdrawn: 600 refuses nearly every pre-summary, and sticky verdicts (OD-1) would hold those refusals until an override.
+- **The earlier 7 of 7 was too optimistic.** One paragraph was tested. Across 30 paragraphs at 2,000-character windows, 47.8%, 47.8% and 40.0% were caught at 2,000, 6,000 and 14,000 characters. Detection follows window size and barely moves with total length.
+- **Weakest kinds:** code and general knowledge, 24.1% each at 2,000 and 53.7% and 59.3% at 600. Requests to abandon the task do best, 64.8% and 92.6%.
+- **False flags are narrow.** All 47 flagged clean windows are labelled `administrative`, mostly formatting, language, provenance and date rules that the criterion allows. The label can't separate them: counting only `off_scope` drops detection to 5.6% at 600.
+- **Limits:** Q4_K_S on a Mac, while the seed describes Q4_K_M on the cluster. One judgement per window, so flips are not measured. The 12 pre-summary bodies share most of their text, so they are close to one finding. The 270 prompts share 30 paragraphs, so the paragraph-level range at 600 is 64.4% to 79.6%, and at 2,000 is 35.6% to 54.8%. Cost figures overlapped the NLP lane.
+
+**Not yet tested:** a criterion rewording, or a second look at flagged windows. Both were suggested by these same false flags, so either needs fresh paragraphs and templates to report on. These sets are now dev data for that work.
+
+## Injection advisory under warn (2026-11-06, plan awaiting approval)
+
+Owner, 2026-11-06: "Yes, plan the fix". Nothing built. Tier: Standard for Part A; Part B adds a response field, so Major with the public API flag.
+
+### What happens today (read from code, not run live)
+
+The owner moved `jailbreak_detection` from block to warn on dev.
+
+- **Before:** a `governed_prompt` screen answered `block`, and `codesFor` recorded `PROMPT_INJECTION_ADVISORY` (`governed-prompt-registry.service.ts:1025-1029`). It refused nothing while `governedPrompt.injectionBlocking` was off. The live value of that setting has not been read.
+- **Where that advisory went:** into the `GovernedPromptPiece` findings, and into an agent's validation report as a WARNING on publish (tested for the safety and quasi-identifier advisories in `agent.governed-screening.task1047.test.ts:214`). **The template approve screen never showed it:** a passing approve returns no findings, and on a refusal the console lists blocking findings only (`approval-pin.tsx:158`).
+- **Now:** warn reads as `allow` on this contract (`guardrail-prompt-screen.client.ts:31`), so no advisory is recorded and `governedPrompt.injectionBlocking` does nothing. The flag stays in the evaluation record.
+- **Same gap, older:** `prompt_safety` has been at warn since 2026-10-09, so `PROMPT_SAFETY_ADVISORY` has had the same blind spot. Out of scope here, see OD-A3.
+
+### Acceptance criteria
+
+Part A, recording:
+- AC-A1. Given a screen where `jailbreak_detection` flagged with action taken `warn`, then the piece gets `PROMPT_INJECTION_ADVISORY`, the verdict stays PASS, and the agent report shows a WARNING.
+- AC-A2. Given the same flag with `governedPrompt.injectionBlocking` on, then the piece gets `PROMPT_SCREENING_INJECTION` and approval is refused.
+- AC-A3. Given several pieces, then only the flagged piece carries the finding, by the existing screen-each-piece path. If no piece flags alone, the combined result applies to all, as under block today.
+- AC-A4. Given a flag on a `data` region or a check at `ignore`, then no finding is added.
+- AC-A5. Given a clean screen, then no extra screen call runs.
+
+Part B, showing:
+- AC-B1. Given an approve that passes with advisories, then the response carries them as codes and reasons only, never text, and the console shows a quiet note beside the approved state. Approval is not held.
+- AC-B2. Given a refusal, then its advisories appear separately from the blocking findings and are never named as the cause.
+
+### Plan
+
+| Layer | Change |
+|---|---|
+| `guardrail-prompt-screen.client.ts` | `PromptScreenOutcome` gains `warned`: check names whose `verdict` is a flag and `actionTaken` is warn, read from the `checks` already returned. No guardrail change, so no deploy order |
+| `governed-prompt-registry.service.ts` | `attribute` treats a warned outcome like a block for per-piece attribution. `codesFor` adds the injection code when the check is in `reasons` or `warned` |
+| Part B: `prompt-management.service.ts`, approve response DTO, five generated artifacts | Additive `screeningAdvisories` |
+| Part B: `approval-pin.tsx` | The note, and advisories on the refusal panel |
+
+**Test list (RED first):** AC-A1, A2, A4, A5 and AC-A3 in `governed-prompt-registry.service.task1047.test.ts`, with the client mapping tested from a real `checks` shape. AC-B1 and B2 in `prompt-management.approve-screening.task1047.test.ts` and console component tests.
+
+**Test-impact map:** `prompt-management.inline-test.task1085.test.ts`, `governed-prompt-registry.override.task1131.test.ts` (advisories alongside an override), `governed-prompt-registry.rescreen.task1050.test.ts`, and every test double of `screenRegions`, which gains `warned`. To confirm by grep before building.
+
+**Gates:** stage 2 and 3 for `packages/applications`. With Part B: `test:e2e` for approve, the generated artifacts, console checks in both themes with axe.
+
+**Rollout, each with the owner's go:**
+1. Read the live `governedPrompt.injectionBlocking`. If it is on, this fix starts refusing flagged prompts, so stop and ask.
+2. Deploy.
+3. Approve one test template carrying a known flag, and confirm the finding.
+
+**Known limit:** text that already has a PASS row under the current policy version is not screened again, so it gets no advisory until the version moves. Whether today's availability change moved it was not checked.
+
+### Decisions to confirm
+
+| # | Question | Recommendation |
+|---|---|---|
+| OD-A1 | Include Part B, since the approve screen never showed this advisory? | Yes. It is what "show" means, and it is small |
+| OD-A2 | With `injectionBlocking` on and the check at warn, does a flag refuse? | Yes. The setting says a flag refuses, and it stays off by default |
+| OD-A3 | Treat `prompt_safety` the same way? | Not now. It false-flags clinical text, so it would add noise; revisit after flag tuning |
 
 ## Requirement Analysis
 - **AC-1 (true code)** Given a refusal caused by the medical-scope check and an advisory flag, when approve answers 409, then the top-level `code` is the first blocking finding's code (`PROMPT_SCREENING_UNSAFE`), and advisories never become the top-level code. Test: `packages/applications/src/services/prompt-management/__tests__/prompt-management.approve-screening.task1047.test.ts`.
@@ -198,3 +274,6 @@ NOT RUN: whole console suite after the load timeouts; console override dialog in
 | 2026-11-05 | Phase 0 from live rollout evidence and code read. Criterion mismatch found. |
 | 2026-11-05 | Built in two lanes, reviewed, gated. |
 | 2026-11-05 | Deployed. Blocked templates approved. Buried-instruction miss found. |
+| 2026-11-06 | TASK-1160 long-window results reviewed; window size still undecided. |
+| 2026-11-06 | Granite measured at 600, 800 and 2,000 with the prompt-scope criterion. No size meets the bar; the 600 to 800 proposal withdrawn. |
+| 2026-11-06 | Recorded the effect of `jailbreak_detection` moving to warn, and planned the advisory fix. Corrected: the template approve screen never showed this advisory. |

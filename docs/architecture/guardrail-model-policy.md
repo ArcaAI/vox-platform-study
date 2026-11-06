@@ -20,7 +20,7 @@ The dev cluster runs one guard model by owner choice (2026-11-05). Other environ
 | Prompt injection | `guardrail.injection` | NLP | Jailbreak and override attempts |
 | PII | `guardrail.pii`, `guardrail.pii.spans` | NLP | Find and mask identifiers |
 | Medical scope, validation | `guardrail.validate` | LLM | Prompt approval gate, medical validation |
-| Safety judges | `guardrail.judge.*` | LLM | Second-stage judgement by lane |
+| Safety judges | `guardrail.judge.*` | LLM | Judgement by lane, including `guardrail.judge.injection` and `.unsafe_content`. An enabled inbound lane judges every data window |
 | Groundedness | `guardrail.groundedness` | Not yet classified | Note claims against sources |
 
 ## Selecting a model
@@ -32,6 +32,7 @@ The dev cluster runs one guard model by owner choice (2026-11-05). Other environ
 | Use clinical text | Results include real-shaped clinical text. Published benchmarks do not cover it |
 | Measure long inputs | Report recall by input length and window size, and with payloads buried in benign text. Short samples alone hide misses |
 | Report both errors | Every result gives recall and false flags. Neither alone is a result |
+| Count refusals apart | A window a model refuses is reported as not judged, never as not flagged. A model's input limit is part of its result |
 | Same layers on | Compare models with the production rule layers on, or say they are off |
 | Record the run | Model revision, set version, thresholds, window geometry, hardware, date |
 | Best is not enough | The best measured model can still fail a bar. A failure is stated with its compensating control, never hidden |
@@ -66,8 +67,9 @@ The dev cluster runs one guard model by owner choice (2026-11-05). Other environ
 | Judge lanes in the console | **Exists**, Guardrail control, Parameters |
 | Choosing a mode in the console | **Missing** |
 | Test before applying | **Partial.** Dry run covers LLM judge lanes only; none for safety, PII or injection models |
-| Best-performing model elected | **Not met.** `gliner2-guardrails-pii-multi` fails both bars. Injection recall with the deployed 0.4 floor lies between 13.7% and 34.2%, false flags 0 to 7.6%; the 34.2% and 7.6% were measured without the floor (BUG-060 `threshold-sweep.md`). Direct PII left is 19.29% with rules, by replay of saved detections. TASK-1160 is measuring alternatives |
-| Prompt approval gate bar | **Not met.** Buried instruction caught 4 of 13 in long prompts (TASK-1131) |
+| Best-performing model elected | **Not met.** No model measured so far meets the injection or PII bars. `gliner2-guardrails-pii-multi`, the live model: injection caught 26/190, 13.7%, with 0/118 false flags under the deployed 0.4 floor; without the floor 65/190, 34.2%, with 9/118. Direct PII left is 19.3% with rules at 7.5% over-mask, or 29.1% at 1.9%. Alternatives, offline, quantized, synthetic data (TASK-1160, 2026-11-06): `d1-2b` caught 145/190, 76.3%, of injections, 0/304 false flags, at 600-character windows. `d1-3b@q4_k_m` caught 136/190, 71.6%, 0/118, at 2,000, and 89/129, 69.0%, of attacks in whole padded documents, 0/120 clean documents flagged. HOPE has no way to serve any d1 model, and they emit no PII spans through LM Studio. `granite-guardian-4.1-8b` caught 136/190, 71.6%, 0/118 false flags, at 2,000, and 40/129, 31.0%, in whole padded documents; direct PII left 14.4% with rules, over-mask 3.0%. TASK-1160's recommendation awaits the owner; no pick meets the bars |
+| Prompt approval gate bar | **Not met.** At the live 2,000-character window, Granite caught 45.2% of buried paragraphs offline and refused 1 of 92 clean templates. At 600 it caught 72.2% and refused 22 of 92, including 11 of 12 pre-summary bodies. No window size meets the bar alone (TASK-1131) |
+| Injection protection on dev (read live 2026-11-06) | **Weak.** All four judge lanes are off on all five tenants, so Granite's injection results are not in effect. The live check is `gliner2` at 13.7%, and its `dataRegionAction` is `ignore`, so a flag on transcript or attachment text changes no decision |
 | Verdict metric | **Partial.** `guardrail_screening_verdicts_total` covers screening only |
 
 Until a model passes, pseudonymized PHI on a cloud model is not supported by these numbers alone.

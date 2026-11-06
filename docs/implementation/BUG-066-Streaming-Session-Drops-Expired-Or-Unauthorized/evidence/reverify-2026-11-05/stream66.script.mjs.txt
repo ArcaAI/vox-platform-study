@@ -1,0 +1,73 @@
+// BUG-066 re-verify. usage: node stream66.mjs <A|B> ; scenario A = resume in grace (long, crosses ticket TTL), B = past grace
+import fs from 'node:fs';
+import WebSocket from '/Users/taphuynh/Desktop/igglo/ARCAAI/ALaaSv3.0/apps/audio-stream-svc/node_modules/ws/wrapper.mjs';
+import { taToken, T } from '/Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/docs/implementation/TASK-1118-ArcaAI-UAT-Tenant-E2E/scripts/ta.mjs';
+import { call, unwrap } from '/Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/docs/implementation/TASK-1118-ArcaAI-UAT-Tenant-E2E/scripts/lib.mjs';
+const scen = process.argv[2];
+const OUTDIR = '/Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/docs/implementation/BUG-066-Streaming-Session-Drops-Expired-Or-Unauthorized/evidence/reverify-2026-11-05';
+fs.mkdirSync(OUTDIR,{recursive:true});
+const ref = 'zz-reverify-66-' + scen.toLowerCase();
+const events = []; const ev = (k, d={}) => { const e={t:new Date().toISOString(),k,...d}; events.push(e); console.log(e.t.slice(11,23),k,JSON.stringify(d)); };
+const WS_ORIGIN = 'wss://' + new URL((process.env.HOPE_API ?? 'https://api-dev.taphuynh.dev/api/v1')).host;
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+const wav = fs.readFileSync('/Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/docs/implementation/TASK-1118-ArcaAI-UAT-Tenant-E2E/testdata/audio/GEN-nv-e1.wav'); const pcm = wav.subarray(44);
+const FB = 2560; // 80 ms @16k
+let token = await taToken();
+const cr = await call('POST','/audio/transcription-jobs/stream/session',{token,tenant:T,body:{sampleRate:16000,languageMode:'en'}});
+ev('create',{status:cr.status, ms:cr.ms});
+const c = unwrap(cr); if (cr.status!==201) { console.log(JSON.stringify(cr.body).slice(0,500)); process.exit(2); }
+const sid = c.sessionId;
+ev('created',{sessionId:sid, status:c.status, agent:c.agentSlug, ticketLifetimeMs: c.ticketExpiresAt - Date.now(), reconnectPolicy:c.reconnectPolicy, keys:Object.keys(c).filter(k=>k!=='ticket')});
+const url = (tk)=>`${WS_ORIGIN}/ws/stt/stream?sessionId=${encodeURIComponent(sid)}&ticket=${encodeURIComponent(tk)}`;
+const state = { transcripts:0, finals:0, maxSeq:0, errors:[], closes:[], resumed:null, ready:0, lastText:'' };
+let frameIdx = 0; let sending = false;
+function open(tk, resume) {
+  return new Promise((res,rej)=>{
+    const ws = new WebSocket(url(tk)); ws.__id = Math.random().toString(36).slice(2,6);
+    ws.on('message',(d,bin)=>{ if (bin) return; let m; try{m=JSON.parse(String(d))}catch{return}
+      if (m.type==='ready'){ state.ready++; ev('ready',{ws:ws.__id,fromSeq:m.fromSeq}); if(resume) ws.send(JSON.stringify({type:'resume',sessionId:sid,lastSeq:state.maxSeq})); res(ws); }
+      else if (m.type==='resumed') { state.resumed=m; ev('resumed',{fromSeq:m.fromSeq}); }
+      else if (m.type==='transcript'){ state.transcripts++; if(m.isFinal||m.is_final) state.finals++; if(typeof m.seq==='number'&&m.seq>state.maxSeq) state.maxSeq=m.seq; }
+      else if (m.type==='error') { state.errors.push(m); ev('error-frame',{m:{...m,text:undefined}}); }
+      else ev('msg',{type:m.type,status:m.status,reason:m.reason});
+    });
+    ws.on('close',(code,reason)=>{ state.closes.push({ws:ws.__id,code,reason:String(reason)}); ev('ws-close',{ws:ws.__id,code,reason:String(reason)}); });
+    ws.on('error',e=>{ ev('ws-error',{m:e.message}); rej(e); });
+    setTimeout(()=>rej(new Error('ready timeout')),15000);
+  });
+}
+async function feed(ws, seconds) { // real-time feed of 'seconds' of audio
+  const n = Math.floor(seconds*1000/80); const t0=performance.now();
+  for (let i=0;i<n;i++){ const w = t0+i*80-performance.now(); if(w>0) await sleep(w);
+    if (ws.readyState!==WebSocket.OPEN) { ev('feed-aborted',{at:i}); return false; }
+    const off=(frameIdx*FB)%(pcm.length-FB); ws.send(pcm.subarray(off,off+FB)); frameIdx++; }
+  return true;
+}
+let ws = await open(c.ticket,false);
+ev('connected');
+if (scen==='A') {
+  await feed(ws, 38);            // beyond the 30 s ticket TTL
+  ev('pre-drop',{sessionAgeS: Math.round((Date.now()-Date.parse(events[0].t))/1000), transcripts:state.transcripts, maxSeq:state.maxSeq});
+  ws.terminate(); const dropAt=Date.now(); ev('DROPPED(terminate)');
+  await sleep(3000);
+  token = await taToken();
+  const rf = await call('POST',`/audio/transcription-jobs/stream/session/${sid}/refresh-ticket`,{token,tenant:T});
+  ev('refresh-ticket',{status:rf.status, ms:rf.ms, sinceDropMs:Date.now()-dropAt, body: rf.status===200?{ticketExpiresInMs:unwrap(rf).ticketExpiresAt-Date.now()}:rf.body});
+  if (rf.status!==200) { fs.writeFileSync(OUTDIR+'/scenario-A.json',JSON.stringify({sid,ref,events,state},null,1)); process.exit(1); }
+  const before = state.transcripts;
+  ws = await open(unwrap(rf).ticket,true);
+  ev('reconnected',{sinceDropMs:Date.now()-dropAt});
+  const ok = await feed(ws, 45);
+  ev('post-resume-feed',{ok, newTranscripts: state.transcripts-before});
+  ws.send(JSON.stringify({type:'stop'})); await sleep(8000);
+  const del = await call('DELETE',`/audio/transcription-jobs/stream/session/${sid}`,{token,tenant:T}); ev('delete-session',{status:del.status});
+} else {
+  await feed(ws, 8);
+  ws.terminate(); const dropAt=Date.now(); ev('DROPPED(terminate)');
+  await sleep(22000);
+  token = await taToken();
+  const rf = await call('POST',`/audio/transcription-jobs/stream/session/${sid}/refresh-ticket`,{token,tenant:T});
+  ev('refresh-ticket-after-grace',{status:rf.status, sinceDropMs:Date.now()-dropAt, body:rf.body && rf.status!==200 ? rf.body : undefined});
+}
+fs.writeFileSync(OUTDIR+`/scenario-${scen}.json`,JSON.stringify({ref,sessionId:sid,tenant:T,state:{...state,errors:state.errors.map(e=>({...e,text:undefined}))},events},null,1));
+console.log('DONE',JSON.stringify({sid,transcripts:state.transcripts,finals:state.finals,errors:state.errors.length,closes:state.closes}));

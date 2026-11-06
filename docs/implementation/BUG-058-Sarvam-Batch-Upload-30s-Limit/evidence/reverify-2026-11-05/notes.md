@@ -1,0 +1,4 @@
+# BUG-058 re-verify, 2026-11-05 (build ddcbf4dce): NOT RUN
+Reason: the ArcaAI UAT tenant (01a19875-be86-7b6d-a38a-0bba2d846d90), the only tenant reachable by the permitted tenant-admin / ALaaS service-account paths, has no Sarvam agent. Its agents list (51 total, queried with the tenant-admin session) holds exactly two SPEECH_TO_TEXT agents: `realtime-transcription` (arcaai-whisper-large-ml-en-gguf, fallback whisper q8_0 / faster-whisper turbo) and `uat-realtime-scribe` (same model, fallback whisper-large-en-medical gguf). No agent or fallback mentions sarvam/saaras. Per instructions no agent was added and no other tenant or super admin was used. Key presence for Sarvam was not checked (not visible to tenant admin; moot).
+Not exercised: >30 s batch upload, <=30 s sync/async split. The 2026-10-31 TASK-1112 PASS (36 s file, async path) was on a different tenant/auth and is not re-confirmed on ddcbf4dce.
+No files uploaded, nothing created.

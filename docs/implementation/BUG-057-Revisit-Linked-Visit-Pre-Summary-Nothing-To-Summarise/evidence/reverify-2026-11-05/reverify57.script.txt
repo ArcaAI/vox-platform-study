@@ -1,0 +1,75 @@
+import fs from 'node:fs';
+import path from 'node:path';
+const S = '/Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/docs/implementation/TASK-1118-ArcaAI-UAT-Tenant-E2E/scripts/';
+const { call, unwrap, textStats } = await import(S + 'lib.mjs');
+const { saToken } = await import(S + 'verify-sa.mjs');
+const OUT = '/Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/docs/implementation/BUG-057-Revisit-Linked-Previous-Visit-Pre-Summary-Empty/evidence/reverify-2026-11-05';
+fs.mkdirSync(OUT, { recursive: true });
+const d = JSON.parse(fs.readFileSync(S + '../testdata/GEN.json', 'utf8'));
+const { token } = await saToken();
+const h = { 'X-Service-Account-Token': token };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const now = () => new Date().toISOString();
+const log = [];
+const save = (n, v) => fs.writeFileSync(path.join(OUT, n + '.json'), JSON.stringify(v, null, 2));
+const tag = `zz-reverify-${Date.now()}`;
+const which = process.argv[2]; // A (with note) | B (no note)
+const doctor = { doctor_id: 'UAT-DR-GEN', doctor_first_name: 'Uat', doctor_last_name: 'Generaldoc' };
+const ctx = (ref, visit, withPrev) => ({
+  encounter: { ...doctor, event_id: ref, department_code: 'GEN', department_name: d.department_name, visit_type: visit, appointment_at: '2026-11-02T09:00:00+05:30' },
+  patient: { patient_name: d.patient.patient_name, mrn: `MRN-GEN-0001`, age: String(d.patient.age), dob: d.patient.dob, gender: d.patient.gender },
+  vitals: d.vitals, investigations: d.investigations,
+});
+async function step(name, method, url, body, extra = {}) {
+  const t = now();
+  const r = await call(method, url, { headers: { ...h, ...(extra.headers ?? {}) }, body });
+  log.push({ at: t, step: name, status: r.status, ms: r.ms });
+  save(`${which}-${name}`, { at: t, status: r.status, body: r.body });
+  console.log(t, name, r.status);
+  return r;
+}
+const patientId = `PAT-${tag}-${which}`;
+// visit 1
+const o1 = await step('visit1-open', 'POST', '/consultations/open', { patientId, context: ctx(`${tag}-${which}-v1`, 'new-visit') });
+const v1 = unwrap(o1).id;
+await step('visit1-start', 'POST', `/consultations/${v1}/start`, {});
+await step('visit1-transcript', 'POST', `/consultations/${v1}/context`, { type: 'TRANSCRIPT', kindKey: 'transcript', content: d.encounters_new_visit[0].transcript, source: 'SYSTEM', metadata: { encounterLabel: 'E1' } });
+await step('visit1-stop', 'POST', `/consultations/${v1}/stop`, { waitForFinal: false });
+let sumText = null;
+if (which === 'A') {
+  const sm = await step('visit1-summary-enqueue', 'POST', `/consultations/${v1}/summary/async`, {}, { headers: { 'Idempotency-Key': `${tag}-sum` } });
+  const t0 = Date.now(); let last;
+  while (Date.now() - t0 < 600000) {
+    last = await call('GET', `/consultations/${v1}/summary/latest`, { headers: h });
+    const b = unwrap(last);
+    if (last.status === 200 && (b?.content || b?.text)) { sumText = b.content ?? b.text; save('A-visit1-summary-latest', { at: now(), status: 200, body: last.body }); break; }
+    await sleep(4000);
+  }
+  console.log(now(), 'visit1 summary', sumText ? textStats(sumText) : 'NONE', last?.status);
+  if (!sumText) { save('A-abort', { reason: 'no summary for visit1' }); process.exit(2); }
+}
+const v1get = await step('visit1-get', 'GET', `/consultations/${v1}`);
+// visit 2 (revisit naming v1)
+const o2 = await step('visit2-open', 'POST', '/consultations/open', { patientId, parentConsultationId: v1, context: ctx(`${tag}-${which}-v2`, 'revisit') });
+const v2 = unwrap(o2).id;
+console.log('v1', v1, 'v2', v2, 'parent on v2:', unwrap(o2)?.parentConsultationId);
+// warm-start may already have run; look briefly, then enqueue explicitly
+const ps = await step('visit2-presummary-enqueue', 'POST', `/consultations/${v2}/summary/pre-summary/async`, {}, { headers: { 'Idempotency-Key': `${tag}-${which}-ps` } });
+const jobId = unwrap(ps)?.jobId;
+let job, latest;
+const t0 = Date.now();
+while (Date.now() - t0 < 300000) {
+  job = jobId ? await call('GET', `/consultations/jobs/${jobId}`, { headers: h }) : null;
+  latest = await call('GET', `/consultations/${v2}/summary/pre-summary/latest`, { headers: h });
+  const st = String(unwrap(job)?.status ?? '').toLowerCase();
+  if (/completed|failed|cancel|error/.test(st) || latest.status === 200) break;
+  await sleep(4000);
+}
+save(`${which}-visit2-job`, { at: now(), status: job?.status, body: job?.body });
+save(`${which}-visit2-presummary-latest`, { at: now(), status: latest?.status, body: latest?.body });
+await step('visit2-get', 'GET', `/consultations/${v2}`);
+const body = unwrap(latest);
+const txt = typeof (body?.content ?? body?.text) === 'string' ? (body.content ?? body.text) : JSON.stringify(body);
+console.log('JOB', JSON.stringify(unwrap(job)).slice(0, 800));
+console.log('LATEST', latest?.status, txt?.slice(0, 1500));
+save(`${which}-summary`, { tag, patientId, v1, v2, jobId, parentSummaryChars: sumText?.length, parentSummaryHead: sumText?.slice(0, 600), steps: log });

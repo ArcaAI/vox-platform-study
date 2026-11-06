@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress (implemented on branch; awaiting stage ③ gates + owner check) |
+| Status | Review (merged to `dev-2.3`; cluster e2e PASS on `dev-505fa361`; awaiting reporter check) |
 | Type | bugfix (false positive, plus a misleading confidence display) |
 | Source | https://github.com/ArcaAI/project-hope/issues/61 (NeenaPanicker, 2026-10-13, labels `bug`, `Playground`; assignee dohuta; board status Backlog) |
 | Severity | Medium. False positives erode trust in the guardrail; a "0% confidence" Unsafe verdict is self-contradictory. Playground path |
@@ -65,3 +65,5 @@ Live re-run of the reported payload not done (needs dev tenant); open item for t
 - Stage ③ on `dev-2.3` after merges `6f12fdfa5`…`be8ee079a` (orchestrator, 2026-10-31): `turbo run build lint typecheck --filter=...[190db93c3]` 28/28 and `...[3cced692f]` 24/24 green; `turbo run test` (ui excluded per owner directive) — `@arcaai/api` 476 passed, `@arcaai/applications` 1671 passed + 1 PRE-EXISTING failure (`turn-contract.e2e-r20.task1092-w6b`, imports none of the merged files; template library changed by TASK-1102/1106 on 2026-10-30), `@arcaai/database` 2 PRE-EXISTING failures (tenant-scope allow-list 102≠100; `lm-studio` seed URL is localhost; inputs untouched by the merge), `@arcaai/admin-console` load-sensitive axe/timeout failures on unrelated screens that pass in isolation (changed-file related tests 207/207); `pytest apps/stt/tests` 4444 passed; `pytest apps/guardrail` 1224 passed; opus correctness + security review findings fixed in the review-fix merges. Live re-run of the reported payload still owed.
 
 - 2026-10-31 — TASK-1112 cluster e2e (dev-505fa361): PASS — clinical note allowed; no zero-confidence flag.
+- 2026-11-05: Issue audit corrected the stale status header. Fix confirmed in deployed `ddcbf4dce`.
+- 2026-11-05: Re-verified on `ddcbf4dce`, ArcaAI UAT: exact note Allowed; no PII check ran in the panel. See `evidence/reverify-2026-11-05/`.

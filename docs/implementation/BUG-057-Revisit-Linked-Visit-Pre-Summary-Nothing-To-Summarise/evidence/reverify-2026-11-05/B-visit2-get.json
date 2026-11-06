@@ -1,0 +1,142 @@
+{
+  "at": "2026-11-05T11:49:49.263Z",
+  "status": 200,
+  "body": {
+    "id": "01a1ab8b-31c1-72a3-983f-024a2b3b90aa",
+    "patientId": "PAT-zz-reverify-1793879386813-B",
+    "doctorId": "01a198a4-9c30-7e83-82a3-32bc43484c36",
+    "doctor": {
+      "id": "01a198a4-9c30-7e83-82a3-32bc43484c36",
+      "username": "auto_3254e26cad449d88",
+      "firstName": "Uat",
+      "lastName": "Generaldoc"
+    },
+    "departmentId": "01a19875-bf22-7dd0-ab11-fecf16b36e5d",
+    "department": {
+      "id": "01a19875-bf22-7dd0-ab11-fecf16b36e5d",
+      "code": "GEN",
+      "name": "General Medicine"
+    },
+    "appointmentDate": "2026-11-05",
+    "parentConsultationId": "01a1ab8b-2b6a-7513-8d0a-80e9f61f5348",
+    "status": "OPEN",
+    "recordable": true,
+    "visitType": "revisit",
+    "externalRef": "zz-reverify-1793879386813-B-v2",
+    "processing": "IDLE",
+    "processingReason": null,
+    "lastActivityAt": "2026-11-05T11:49:48.609Z",
+    "autoCloseAt": "2026-11-05T23:49:48.609Z",
+    "reopenCount": 0,
+    "closedReason": null,
+    "closedAt": null,
+    "reopenAllowed": false,
+    "currentEncounterSeq": 1,
+    "encounters": [],
+    "approval": null,
+    "lifecycle": {
+      "status": "OPEN",
+      "processing": "IDLE"
+    },
+    "metadata": {
+      "visitType": "revisit",
+      "externalRef": "zz-reverify-1793879386813-B-v2",
+      "workflowTier": "department",
+      "summaryTrigger": {
+        "mode": "manual",
+        "source": "code-default",
+        "resolvedAt": "2026-11-05T11:49:48.609Z"
+      },
+      "governingEngine": {
+        "engine": "tenant-workflow",
+        "decidedAt": "2026-11-05T11:49:48.897Z",
+        "workflowRunId": "01a1ab8b-32ac-7da2-93b8-ce422c234468",
+        "workflowDefinitionSlug": "uat-gen-consultation"
+      },
+      "departmentSource": "request",
+      "pendingEncounter": {
+        "seq": 1,
+        "visitType": "revisit",
+        "externalRef": "zz-reverify-1793879386813-B-v2"
+      }
+    },
+    "version": 1,
+    "createdAt": "2026-11-05T11:49:48.609Z",
+    "updatedAt": "2026-11-05T11:49:48.898Z",
+    "isNew": false,
+    "governingRun": {
+      "workflowDefinitionSlug": "uat-gen-consultation",
+      "workflowRunId": "01a1ab8b-32ac-7da2-93b8-ce422c234468",
+      "status": "RUNNING",
+      "degraded": false,
+      "decidedAt": "2026-11-05T11:49:48.897Z",
+      "failureReason": null
+    },
+    "summaryTrigger": {
+      "mode": "manual",
+      "source": "code-default"
+    },
+    "contextItems": [
+      {
+        "id": "01a1ab8b-3271-7d2a-b19c-1e5047d800e1",
+        "consultationId": "01a1ab8b-31c1-72a3-983f-024a2b3b90aa",
+        "type": "STRUCTURED",
+        "source": "USER",
+        "content": "{\"results\":[{\"collectedAt\":\"2026-10-28\",\"flag\":\"H\",\"name\":\"HbA1c\",\"refRange\":\"4.0-5.6\",\"unit\":\"%\",\"value\":\"8.4\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"H\",\"name\":\"Fasting Plasma Glucose\",\"refRange\":\"70-100\",\"unit\":\"mg/dL\",\"value\":\"162\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"H\",\"name\":\"Post-prandial Plasma Glucose\",\"refRange\":\"<140\",\"unit\":\"mg/dL\",\"value\":\"238\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"N\",\"name\":\"Serum Creatinine\",\"refRange\":\"0.7-1.3\",\"unit\":\"mg/dL\",\"value\":\"1.0\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"L\",\"name\":\"eGFR\",\"refRange\":\">90\",\"unit\":\"mL/min/1.73m2\",\"value\":\"82\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"N\",\"name\":\"Hemoglobin\",\"refRange\":\"13.0-17.0\",\"unit\":\"g/dL\",\"value\":\"13.2\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"L\",\"name\":\"Vitamin B12\",\"refRange\":\"200-900\",\"unit\":\"pg/mL\",\"value\":\"182\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"N\",\"name\":\"TSH\",\"refRange\":\"0.4-4.2\",\"unit\":\"mIU/L\",\"value\":\"2.8\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"H\",\"name\":\"LDL Cholesterol\",\"refRange\":\"<70\",\"unit\":\"mg/dL\",\"value\":\"98\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"H\",\"name\":\"Triglycerides\",\"refRange\":\"<150\",\"unit\":\"mg/dL\",\"value\":\"168\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"L\",\"name\":\"HDL Cholesterol\",\"refRange\":\">40\",\"unit\":\"mg/dL\",\"value\":\"38\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"H\",\"name\":\"SGPT (ALT)\",\"refRange\":\"7-40\",\"unit\":\"U/L\",\"value\":\"48\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"N\",\"name\":\"Sodium\",\"refRange\":\"135-145\",\"unit\":\"mmol/L\",\"value\":\"139\"},{\"collectedAt\":\"2026-10-28\",\"flag\":\"N\",\"name\":\"Potassium\",\"refRange\":\"3.5-5.1\",\"unit\":\"mmol/L\",\"value\":\"4.4\"}]}",
+        "kindKey": "investigations",
+        "contextSchemaVersionId": "01a19880-ba72-74cb-8965-65e74b5440b3",
+        "currentVersionNumber": 1,
+        "qdrantSynced": false,
+        "isMediaType": true,
+        "createdAt": "2026-11-05T11:49:48.785Z",
+        "updatedAt": "2026-11-05T11:49:48.785Z",
+        "version": 1
+      },
+      {
+        "id": "01a1ab8b-324b-7a0c-8da5-e18c08eec423",
+        "consultationId": "01a1ab8b-31c1-72a3-983f-024a2b3b90aa",
+        "type": "STRUCTURED",
+        "source": "USER",
+        "content": "{\"bloodGlucose\":182,\"bloodPressure\":\"138/86\",\"bmi\":26.2,\"heartRate\":82,\"heightCm\":168,\"notes\":\"Burning pain both soles\",\"oxygenSaturation\":97,\"painScore\":3,\"recordedAt\":\"2026-11-02T09:10:00+05:30\",\"respiratoryRate\":16,\"temperature\":36.9,\"weightKg\":74}",
+        "kindKey": "vitals",
+        "contextSchemaVersionId": "01a19880-ba72-74cb-8965-65e74b5440b3",
+        "currentVersionNumber": 1,
+        "qdrantSynced": false,
+        "isMediaType": true,
+        "createdAt": "2026-11-05T11:49:48.747Z",
+        "updatedAt": "2026-11-05T11:49:48.747Z",
+        "version": 1
+      },
+      {
+        "id": "01a1ab8b-31df-7632-9010-d6d43433a5ea",
+        "consultationId": "01a1ab8b-31c1-72a3-983f-024a2b3b90aa",
+        "type": "STRUCTURED",
+        "source": "USER",
+        "content": "{\"appointment_at\":\"2026-11-02T09:00:00+05:30\",\"department_code\":\"GEN\",\"department_name\":\"General Medicine\",\"doctor_first_name\":\"Uat\",\"doctor_id\":\"UAT-DR-GEN\",\"doctor_last_name\":\"Generaldoc\",\"event_id\":\"zz-reverify-1793879386813-B-v2\",\"visit_type\":\"revisit\"}",
+        "kindKey": "encounter",
+        "contextSchemaVersionId": "01a19880-ba72-74cb-8965-65e74b5440b3",
+        "currentVersionNumber": 1,
+        "qdrantSynced": false,
+        "isMediaType": true,
+        "createdAt": "2026-11-05T11:49:48.639Z",
+        "updatedAt": "2026-11-05T11:49:48.639Z",
+        "version": 1
+      },
+      {
+        "id": "01a1ab8b-3203-7437-8dae-bbef628c1382",
+        "consultationId": "01a1ab8b-31c1-72a3-983f-024a2b3b90aa",
+        "type": "STRUCTURED",
+        "source": "USER",
+        "content": "{\"age\":\"58\",\"dob\":\"1968-03-14\",\"gender\":\"male\",\"mrn\":\"MRN-GEN-0001\",\"patient_name\":\"Mohanan K. P.\"}",
+        "kindKey": "patient",
+        "contextSchemaVersionId": "01a19880-ba72-74cb-8965-65e74b5440b3",
+        "currentVersionNumber": 1,
+        "qdrantSynced": false,
+        "isMediaType": true,
+        "createdAt": "2026-11-05T11:49:48.675Z",
+        "updatedAt": "2026-11-05T11:49:48.675Z",
+        "version": 1
+      }
+    ]
+  }
+}
