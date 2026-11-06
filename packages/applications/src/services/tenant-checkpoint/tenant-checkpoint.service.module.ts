@@ -4,6 +4,7 @@ import { CoreDatabaseModule, JobQueue } from '@arcaai/domains';
 import { CommonServiceModule } from '../baseServices';
 import { CryptoServiceModule } from '../crypto/crypto.service.module';
 import { EffectiveSettingsModule } from '../settings-registry/effective-settings.module';
+import { CheckpointBulkService } from './bulk/checkpoint-bulk.service';
 import { ICheckpointSealing, ICheckpointStore } from './contracts';
 import { CheckpointSealing } from './sealing/checkpoint-sealing';
 import { CheckpointStore } from './store/checkpoint-store';
@@ -30,7 +31,8 @@ import { TenantCheckpointService } from './tenant-checkpoint.service';
     { provide: ICheckpointStore, useExisting: CheckpointStore },
     TenantCheckpointService,
     { provide: ITenantCheckpointService, useExisting: TenantCheckpointService },
+    CheckpointBulkService,
   ],
-  exports: [ITenantCheckpointService, TenantCheckpointService, ICheckpointSealing, ICheckpointStore],
+  exports: [ITenantCheckpointService, TenantCheckpointService, CheckpointBulkService, ICheckpointSealing, ICheckpointStore],
 })
 export class TenantCheckpointServiceModule {}

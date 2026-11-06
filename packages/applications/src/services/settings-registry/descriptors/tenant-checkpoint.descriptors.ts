@@ -10,11 +10,24 @@ export const TENANT_CHECKPOINT_MAX_RETAINED_KEY = 'tenantCheckpoint.maxRetained'
 export const TENANT_CHECKPOINT_MAX_UPLOAD_GB_KEY = 'tenantCheckpoint.maxUploadSizeGb';
 export const TENANT_CHECKPOINT_MAX_LOCK_MINUTES_KEY = 'tenantCheckpoint.maxLockMinutes';
 
+export const TENANT_CHECKPOINT_SCHEDULE_ENABLED_KEY = 'tenantCheckpoint.schedule.enabled';
+export const TENANT_CHECKPOINT_SCHEDULE_INTERVAL_DAYS_KEY = 'tenantCheckpoint.schedule.intervalDays';
+export const TENANT_CHECKPOINT_SCHEDULE_HOUR_UTC_KEY = 'tenantCheckpoint.schedule.hourUtc';
+export const TENANT_CHECKPOINT_SCHEDULE_INCLUDES_MEDIA_KEY = 'tenantCheckpoint.schedule.includesMedia';
+export const TENANT_CHECKPOINT_SCHEDULE_INCLUDE_TENANT_KEY = 'tenantCheckpoint.schedule.includeTenant';
+
 export const TENANT_CHECKPOINT_DEFAULTS = {
   retentionDays: 30,
   maxRetained: 10,
   maxUploadSizeGb: 50,
   maxLockMinutes: 60,
+  // TASK-1162 OD-2, OD-7: on by default, weekly, media included. 01:00 UTC finishes ahead of the
+  // 02:30 UTC pgBackRest backup on a small estate.
+  scheduleEnabled: true,
+  scheduleIntervalDays: 7,
+  scheduleHourUtc: 1,
+  scheduleIncludesMedia: true,
+  scheduleIncludeTenant: true,
 } as const;
 
 const MAX_UPLOAD_GB = 500;
@@ -41,7 +54,71 @@ const TENANT_KNOB = {
   category: 'Checkpoints',
 } as const satisfies Partial<SettingDescriptor>;
 
+/** Platform-wide schedule knobs: one run covers every tenant, so a tenant cannot own these. */
+const PLATFORM_SCHEDULE_KNOB = {
+  tier: 'global-kv',
+  sensitivity: 'internal',
+  maxScope: 'system',
+  editableBy: 'all',
+  globalOnly: true,
+  failMode: 'open-to-default',
+  category: 'Checkpoints',
+} as const satisfies Partial<SettingDescriptor>;
+
+function boolean(value: unknown): string | undefined {
+  return typeof value === 'boolean' ? undefined : 'Must be true or false.';
+}
+
+function hourOfDay(value: unknown): string | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 23 ? undefined : 'Must be a whole hour from 0 to 23.';
+}
+
 export const TENANT_CHECKPOINT_SETTINGS: SettingDescriptor[] = [
+  {
+    ...PLATFORM_SCHEDULE_KNOB,
+    dataType: 'boolean',
+    key: TENANT_CHECKPOINT_SCHEDULE_ENABLED_KEY,
+    label: 'Scheduled checkpoints',
+    description: 'Create a checkpoint of every tenant on a schedule. Off stops all scheduled runs.',
+    default: TENANT_CHECKPOINT_DEFAULTS.scheduleEnabled,
+    validate: boolean,
+  },
+  {
+    ...PLATFORM_SCHEDULE_KNOB,
+    dataType: 'number',
+    key: TENANT_CHECKPOINT_SCHEDULE_INTERVAL_DAYS_KEY,
+    label: 'Days between scheduled checkpoints',
+    description: 'How many days pass between scheduled runs. 7 is weekly.',
+    default: TENANT_CHECKPOINT_DEFAULTS.scheduleIntervalDays,
+    validate: wholeNumber(),
+  },
+  {
+    ...PLATFORM_SCHEDULE_KNOB,
+    dataType: 'number',
+    key: TENANT_CHECKPOINT_SCHEDULE_HOUR_UTC_KEY,
+    label: 'Scheduled checkpoint hour (UTC)',
+    description: 'The hour of the day, in UTC, a due run starts. A run does not start at any other hour.',
+    default: TENANT_CHECKPOINT_DEFAULTS.scheduleHourUtc,
+    validate: hourOfDay,
+  },
+  {
+    ...PLATFORM_SCHEDULE_KNOB,
+    dataType: 'boolean',
+    key: TENANT_CHECKPOINT_SCHEDULE_INCLUDES_MEDIA_KEY,
+    label: 'Include media in scheduled checkpoints',
+    description: 'Capture audio and documents as well as database rows. This takes more time and storage.',
+    default: TENANT_CHECKPOINT_DEFAULTS.scheduleIncludesMedia,
+    validate: boolean,
+  },
+  {
+    ...TENANT_KNOB,
+    dataType: 'boolean',
+    key: TENANT_CHECKPOINT_SCHEDULE_INCLUDE_TENANT_KEY,
+    label: 'Include this tenant in scheduled checkpoints',
+    description: 'Off leaves this tenant out of scheduled runs. Runs a platform administrator starts by hand still include it.',
+    default: TENANT_CHECKPOINT_DEFAULTS.scheduleIncludeTenant,
+    validate: boolean,
+  },
   {
     ...TENANT_KNOB,
     key: TENANT_CHECKPOINT_RETENTION_DAYS_KEY,

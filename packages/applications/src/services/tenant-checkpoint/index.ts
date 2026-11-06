@@ -18,6 +18,8 @@ export {
   ICheckpointVerifyRunner,
   CheckpointError,
 } from './contracts';
+export { CheckpointBulkService } from './bulk/checkpoint-bulk.service';
+export type { BulkRun, BulkRunItem, BulkRunStarted, BulkRunStatus, BulkRunTrigger } from './bulk/checkpoint-bulk.service';
 export type {
   CheckpointCategory,
   RestorableCategory,

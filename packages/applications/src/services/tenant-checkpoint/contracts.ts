@@ -220,7 +220,8 @@ export type CheckpointFailureReason =
   | 'RESTORE_FAILED'
   | 'LOCK_TIMEOUT'
   | 'WORKER_LOST'
-  | 'CANCELLED';
+  | 'CANCELLED'
+  | 'TENANT_BUSY';
 
 export class CheckpointError extends Error {
   constructor(

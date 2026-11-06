@@ -4,6 +4,8 @@ import { CoreDatabaseModule, JobQueue } from '@arcaai/domains';
 
 import { CommonServiceModule } from '../../baseServices';
 import { EffectiveSettingsModule } from '../../settings-registry/effective-settings.module';
+import { CheckpointBulkService } from '../bulk/checkpoint-bulk.service';
+import { CheckpointScheduler } from '../bulk/checkpoint-scheduler';
 import { ICheckpointExportRunner, ICheckpointSealing, ICheckpointStore, ICheckpointVerifyRunner } from '../contracts';
 import { CheckpointSealing } from '../sealing/checkpoint-sealing';
 import { CheckpointStore } from '../store/checkpoint-store';
@@ -30,6 +32,8 @@ import { CheckpointVerifyRunner } from './verify-runner';
     { provide: ICheckpointVerifyRunner, useClass: CheckpointVerifyRunner },
     CheckpointExportProcessor,
     CheckpointSweeper,
+    CheckpointBulkService,
+    CheckpointScheduler,
   ],
   exports: [ICheckpointExportRunner, ICheckpointVerifyRunner],
 })

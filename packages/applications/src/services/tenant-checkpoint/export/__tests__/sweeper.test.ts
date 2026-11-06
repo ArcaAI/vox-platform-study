@@ -21,6 +21,34 @@ function setup(opts: { held?: boolean; maxRetained?: number } = {}) {
 }
 
 describe('CheckpointSweeper', () => {
+  it('AC-8: scheduled checkpoints are counted on their own and never push out a manual or safety checkpoint', async () => {
+    const s = setup({ maxRetained: 2 });
+    const add = (daysAgo: number, kind: string) =>
+      s.repo.add({ tenantId: TENANT_A, kind: kind as never, status: 'READY' as never, createdAt: ago(daysAgo * DAY), expiresAt: new Date(NOW.getTime() + DAY), objectKey: `${TENANT_A}/${kind}-${daysAgo}.hcp` });
+    const scheduled = [1, 8, 15, 22].map((d) => add(d, 'SCHEDULED'));
+    const manual = add(30, 'MANUAL');
+    const safety = add(29, 'SAFETY');
+
+    await s.sweeper.sweepRetention();
+
+    expect(s.repo.softDeleted.sort()).toEqual([scheduled[2].id, scheduled[3].id].sort());
+    expect(s.repo.get(manual.id).resourceStatus).toBe('ENABLED');
+    expect(s.repo.get(safety.id).resourceStatus).toBe('ENABLED');
+  });
+
+  it('keeps the newest checkpoint of each pool, even when it has expired', async () => {
+    const s = setup();
+    const expired = new Date(NOW.getTime() - DAY);
+    const scheduled = s.repo.add({ tenantId: TENANT_A, kind: 'SCHEDULED' as never, status: 'READY' as never, createdAt: ago(DAY), expiresAt: expired, objectKey: 'a' });
+    const manual = s.repo.add({ tenantId: TENANT_A, kind: 'MANUAL' as never, status: 'READY' as never, createdAt: ago(2 * DAY), expiresAt: expired, objectKey: 'b' });
+
+    await s.sweeper.sweepRetention();
+
+    expect(s.repo.softDeleted).toEqual([]);
+    expect(s.repo.get(scheduled.id).resourceStatus).toBe('ENABLED');
+    expect(s.repo.get(manual.id).resourceStatus).toBe('ENABLED');
+  });
+
   it('fails a RUNNING export whose heartbeat is older than 2 minutes with WORKER_LOST; a fresh one is left alone', async () => {
     const s = setup();
     const stale = s.repo.add({ tenantId: TENANT_A, status: 'RUNNING' as never, heartbeatAt: ago(3 * MIN), objectKey: `${TENANT_A}/x.hcp` });
