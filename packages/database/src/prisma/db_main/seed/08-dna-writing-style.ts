@@ -590,9 +590,99 @@ export const DNA_REGEN_SETTINGS = [
   },
 ];
 
+// BUG-063 (OD-5, OD-13) — what the DNA processor measures. DRAFT word lists, pending clinician
+// review. Terms are single tokens matched case-sensitively, so spell each case that should count.
+// `name` equals the descriptor label verbatim, or the first operator PUT creates a second row.
+// prettier-ignore
+const DNA_ABBREVIATION_TERMS = [
+  'BP', 'HR', 'RR', 'SpO2', 'Temp', 'BMI', 'SOB', 'DOE', 'CP', 'LOC', 'N/V', 'NAD', 'WNL', 'NKDA', 'ROS', 'HPI',
+  'PMH', 'PMHx', 'PSH', 'FHx', 'SHx', 'Hx', 'Dx', 'DDx', 'Rx', 'Tx', 'Sx', 'Fx', 'Ix', 'Pt', 'pt', 'pts', 'yo', 'y/o',
+  'c/o', 'C/O', 's/p', 'S/P', 'h/o', 'H/O', 'w/o', 'b/l', 'f/u', 'F/U', 'A/P', 'PRN', 'prn', 'BID', 'bid',
+  'TID', 'tid', 'QID', 'qid', 'OD', 'QD', 'qd', 'HS', 'PO', 'IV', 'IM', 'SC', 'SL', 'NPO', 'CVS', 'RS', 'CNS', 'GI',
+  'GU', 'MSK', 'ENT', 'HEENT', 'CXR', 'ECG', 'EKG', 'CT', 'MRI', 'USG', 'HTN', 'DM', 'T2DM', 'CAD', 'CHF', 'CKD', 'COPD',
+  'MI', 'CVA', 'TIA', 'UTI', 'URTI', 'DVT', 'PE', 'GERD', 'OA', 'RA',
+];
+// prettier-ignore
+const DNA_LAB_TERMS = [
+  'Hb', 'Hgb', 'HGB', 'Haemoglobin', 'Hemoglobin', 'haemoglobin', 'hemoglobin', 'Hct', 'WBC', 'TLC', 'RBC', 'Plt', 'PLT', 'Platelets',
+  'platelets', 'MCV', 'ESR', 'CRP', 'Na', 'Sodium', 'sodium', 'K', 'Potassium', 'potassium', 'Cl', 'Chloride', 'chloride', 'HCO3', 'Ca',
+  'Calcium', 'calcium', 'Mg', 'Magnesium', 'magnesium', 'BUN', 'Urea', 'urea', 'Cr', 'Creat', 'Creatinine', 'creatinine', 'eGFR', 'Glucose',
+  'glucose', 'FBS', 'PPBS', 'RBS', 'HbA1c', 'A1c', 'AST', 'ALT', 'SGOT', 'SGPT', 'ALP', 'GGT', 'Bilirubin', 'bilirubin', 'Albumin', 'albumin',
+  'INR', 'PT', 'aPTT', 'TSH', 'T3', 'T4', 'Troponin', 'troponin', 'BNP', 'Ferritin', 'ferritin', 'LDL', 'HDL', 'TG', 'Lactate', 'lactate',
+];
+
+export const DNA_STYLE_SETTINGS = [
+  {
+    id: '77000000-0000-0000-0000-000000000007',
+    tenantId: SYSTEM_TENANT_ID,
+    name: 'DNA abbreviation word list',
+    description: 'Abbreviations counted when measuring how often a clinician abbreviates. Empty turns the measurement off.',
+    key: 'dna-style.abbreviation-terms',
+    value: JSON.stringify(DNA_ABBREVIATION_TERMS),
+    defaultValue: '[]',
+    dataType: 'Array' as const,
+    namespace: 'dna-style',
+  },
+  {
+    id: '77000000-0000-0000-0000-000000000008',
+    tenantId: SYSTEM_TENANT_ID,
+    name: 'DNA abbreviation medium threshold (%)',
+    description: 'Listed abbreviations as a percent of words at or above which frequency is medium. Provisional.',
+    key: 'dna-style.abbreviation-medium-at',
+    value: '2',
+    defaultValue: '2',
+    dataType: 'Float' as const,
+    namespace: 'dna-style',
+  },
+  {
+    id: '77000000-0000-0000-0000-000000000009',
+    tenantId: SYSTEM_TENANT_ID,
+    name: 'DNA abbreviation high threshold (%)',
+    description: 'Listed abbreviations as a percent of words at or above which frequency is high. Provisional.',
+    key: 'dna-style.abbreviation-high-at',
+    value: '8',
+    defaultValue: '8',
+    dataType: 'Float' as const,
+    namespace: 'dna-style',
+  },
+  {
+    id: '77000000-0000-0000-0000-00000000000a',
+    tenantId: SYSTEM_TENANT_ID,
+    name: 'DNA abbreviation minimum words',
+    description: 'Below this many words the text is too short to measure, and the analyst model answer is used.',
+    key: 'dna-style.abbreviation-min-words',
+    value: '50',
+    defaultValue: '50',
+    dataType: 'Integer' as const,
+    namespace: 'dna-style',
+  },
+  {
+    id: '77000000-0000-0000-0000-00000000000b',
+    tenantId: SYSTEM_TENANT_ID,
+    name: 'DNA lab word list',
+    description: 'Lab names that mark a Markdown table as a lab table. Empty turns lab layout measurement off.',
+    key: 'dna-style.lab-terms',
+    value: JSON.stringify(DNA_LAB_TERMS),
+    defaultValue: '[]',
+    dataType: 'Array' as const,
+    namespace: 'dna-style',
+  },
+  {
+    id: '77000000-0000-0000-0000-00000000000c',
+    tenantId: SYSTEM_TENANT_ID,
+    name: 'DNA inline slash minimum count',
+    description: 'How many number groups a clinician text needs before it counts as inline slash notation.',
+    key: 'dna-style.lab-slash-min-count',
+    value: '2',
+    defaultValue: '2',
+    dataType: 'Integer' as const,
+    namespace: 'dna-style',
+  },
+];
+
 export const seedDnaWritingStyle = async (client: CorePrismaClient) => {
   console.log('Seeding DNA regeneration scheduler settings...');
-  for (const setting of DNA_REGEN_SETTINGS) {
+  for (const setting of [...DNA_REGEN_SETTINGS, ...DNA_STYLE_SETTINGS]) {
     await client.globalSetting.upsert({
       where: {
         GlobalSetting_tenantId_name_key_unique: {
@@ -606,7 +696,7 @@ export const seedDnaWritingStyle = async (client: CorePrismaClient) => {
       create: setting,
     });
   }
-  console.log(`Seeded ${DNA_REGEN_SETTINGS.length} DNA regeneration settings`);
+  console.log(`Seeded ${DNA_REGEN_SETTINGS.length + DNA_STYLE_SETTINGS.length} DNA regeneration and style settings`);
 
   console.log('Seeding DNA writing style reports...');
   for (const report of DEFAULT_DNA_REPORTS) {

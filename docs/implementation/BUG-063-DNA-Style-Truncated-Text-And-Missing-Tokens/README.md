@@ -139,7 +139,16 @@ Issue values re-measured from the issue text: V1, V2, V3 are 200, 200 and 200 ch
 - Gate ②: `vitest related dna-writing-style.processor.ts --run`: 1447 of 3059 files, 17079 passed, 19 failed, 1 skipped, 145 files failed. All 145 failed on unbuilt workspace packages in this fresh worktree (`Failed to resolve entry for package "@arcaai/async-contract"`, `Failed to resolve import "@arcaai/room"`). After building those two, those same 145 files: `{'numTotalTests': 1594, 'numPassedTests': 1594, 'numFailedTests': 0}`. `pnpm --filter @arcaai/applications typecheck` clean. ESLint on the processor: 0 errors, 3 `require-description` warnings on directive comments this change did not touch.
 - NOT RUN: gate ③ (orchestrator, after merge); live regenerate.
 
-## Plan: OD-4 / OD-5 deterministic features (OD-8 step 3, Major, AWAITING OWNER APPROVAL, no code written)
+## Plan: OD-4 / OD-5 deterministic features (OD-8 step 3, Major, APPROVED 2026-11-06)
+**Approval record:** the owner approved this plan "as recommended" in chat on 2026-11-06. That settles:
+- OD-9 (OQ-6): `labRepresentation` is NOT added to `DNA_OUTPUT_SCHEMA`. Code measures it and is the only writer, so OD-4's "closed enum" lives in code. No promote-to-system for this step.
+- OD-10 (OQ-7): enum is `markdown_table | inline_slash | none`.
+- OD-11 (OQ-8): a table counts only when it contains a term from `dna-style.lab-terms`.
+- OD-12 (OQ-9): both word lists are tenant-overridable; the one-bit check by a tenant admin on their own tenant's notes is accepted.
+- OD-13 (OQ-10): a clinician reviews the two word lists; this session drafts them. The seeded lists are DRAFT until that review.
+- OD-14 (OQ-11): `confidenceScores` is left as the model wrote it.
+- OD-15: the OD-7 reading in Implementation Summary, second pass, is confirmed: the drop applies only when the list reaches the end of the value.
+
 Tier: Major. Risk flags: config tier, PHI, contract consumed by note generation.
 
 ### Acceptance criteria
@@ -208,15 +217,31 @@ No consumer change. `styleText` is an opaque string everywhere it is read: `prom
 
 File order: descriptors and seed rows → `dna-style-measurement.ts` → processor capture, merge, render → SDK type. Extra stage ③ gates: none for schema or routes; seed tests for the new rows.
 
+## Implementation Summary, step 3 (OD-4, OD-5, OD-9 to OD-14)
+- `dna-style-measurement.ts` (new): pure `measureStyleFeatures`, returns only the two enums. Terms match as whole tokens, case-sensitively, for both lists, so the lab list spells each case that should count (`Creatinine`, `creatinine`). A slash-joined token counts its parts (`BP/HR` is two). Slash groups inside a table do not count as inline notation. On a tie between tables and slash groups, the table wins.
+- `dna-writing-style.processor.ts`: each corpus branch records `doctorTexts` (never `AI DRAFT`); measured just before `phiRedactor.redact`; merged after `conformsToSchema` by `withMeasuredStyle`; `buildStyleTextFromSchema` adds the lab line after the abbreviation line. `withMeasuredStyle` also drops any `labRepresentation` from the model, so code stays the only writer (OD-9) even under a tenant schema that declares the key.
+- `dna-style-measurement.descriptors.ts` (new, registered in `registry.ts`): the six `dna-style.*` keys. Seed: `DNA_STYLE_SETTINGS` in `08-dna-writing-style.ts`, `name` equal to the descriptor label. SDK: optional `DnaReportData.labRepresentation`.
+- **The two seeded word lists are DRAFT, pending clinician review (OD-13).** Thresholds are provisional; the synthetic fixtures in the tests use a short test list, not the seeded lists, so the seeded lists have not been measured on persona notes.
+- Limit: terms are single tokens, so a two-word lab name matches only by its listed word.
+
+Evidence.
+- RED: 7 failed descriptor tests and the measurement suite failing on the missing module; processor `Tests 8 failed | 1 passed (9)`, for example `AssertionError: expected 'high' to be 'low'` and `expected undefined to be 'markdown_table'`; seed `Failed Tests 9` before the export existed. AC-6 was already green at RED, as it pins the unmeasured behaviour.
+- GREEN: `Test Files 3 passed (3)`, `Tests 37 passed (37)` (measurement, processor, descriptors); database seed, seed-global-settings and PHI scan `Tests 104 passed (104)`.
+- Gate ②: `vitest related` over the six changed source files: 1559 files, 0 failed; 19996 tests, 19995 passed, 0 failed, 1 skipped. Formatting ran after that; the DNA folder, seed and PHI scan suites were rerun afterwards.
+- Typecheck clean for `@arcaai/applications`, `@arcaai/database`, `@arcaai/vox` (vox after building `@arcaai/stt` in this worktree). ESLint 0 errors; 3 existing `require-description` warnings on the processor.
+- Test-impact map held: no existing assertion changed. `seed-global-settings.test.ts` gained the new rows in its duplicate check; `dna-phi-scan.test.ts` was extended.
+- NOT RUN: gate ③ (after merge); `pnpm --filter @arcaai/ui` tests (out of scope); live regenerate and any cluster or DB step.
+
 ## Rollout notes (OD-8 step 4; nothing here has been run, each cluster step needs owner approval)
 1. Normaliser and measurement reach dev through the normal pipeline promote. Neither needs a migration.
 2. Read the SYSTEM analyst row. If it lacks the headings-only rule, author in Global and call `POST admin/agents/promote-to-system`, or reseed. Not needed for OQ-6 as recommended, but the 2026-10-31 prompt rule still depends on it.
-3. Write the `dna-style.*` SYSTEM rows (seed or settings registry). Until then measurement stays off and the symptoms remain.
+3. Have a clinician review the two draft word lists (OD-13), then write the `dna-style.*` SYSTEM rows (seed or settings registry). Until then measurement stays off and the symptoms remain. A reseed creates the rows but never overwrites an existing `value`, so later list changes go through the settings registry.
 4. Check for a tenant `DNA_ANALYSIS` template on the tester's tenant. Measured values apply either way, but its prompt keeps its own wording.
 5. Regeneration. Reports do not self-heal, and there is no backfill route: `POST .../schedule/run` queues only clinicians with `dna-regen.min-new-samples` new memory samples, so it will skip most. **Reports generated from pasted text cannot be regenerated at all, because `textSamples` are not stored; they need the note pasted again.** The one-off is therefore per clinician through **Generate my style**, or a small admin job if the owner wants one.
 6. Acceptance: regenerate V1/V2/V3 with synthetic notes, confirm V2 = `low` and both lab lines, then confirm V1 and V3 with the reporter (OD-6).
 
 ## Change History
+- 2026-11-06: owner approved the step 3 plan as recommended (OD-9 to OD-15); deterministic features implemented on `agent/bug-063-dna-style-967e47`; gates ① and ② green; word lists await clinician review; not merged.
 - 2026-11-06: baseline recorded (DB checks NOT RUN); normaliser fixed under OD-7; step 3 plan, OQ-6 to OQ-11 and rollout notes written, awaiting owner approval.
 - 2026-11-06: owner approved OD-4 to OD-8; implementation handed to its own session.
 - 2026-11-06: owner reopened this ticket (answers OQ-5); Status back to In Progress. OQ-1 to OQ-4 still open; no fix started.

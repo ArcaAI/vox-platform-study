@@ -53,6 +53,8 @@ export interface DnaReportData extends DNAStyleData {
   medicalTermUsage?: string;
   /** Abbreviation style descriptor */
   abbreviationStyle?: string;
+  /** How the clinician lays out lab values, measured from their notes. Absent when not measured. */
+  labRepresentation?: 'markdown_table' | 'inline_slash' | 'none';
 }
 
 // =============================================================================

@@ -42,6 +42,11 @@ describe('scanText', () => {
     expect(isClean(scanText(clean))).toBe(true);
   });
 
+  // BUG-063: the measured line is closed vocabulary and must not trip the heuristics.
+  it.each(['Markdown Table', 'Inline Slash Notation'])('scores zero on the rendered lab line %s', (label) => {
+    expect(isClean(scanText(`Abbreviation frequency: low. Lab Representation: ${label}. Tone: formal.`))).toBe(true);
+  });
+
   it('detects an MRN-shaped token', () => {
     const counts = scanText('Patient chart references MRN: 998877 in the note.');
     expect(counts.mrnShaped).toBe(1);

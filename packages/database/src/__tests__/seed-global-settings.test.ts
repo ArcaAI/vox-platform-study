@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { SEED_CUSTOMER_TENANT_IDS, SEED_GLOBAL_SETTING_IDS, SEED_TENANT_ID, SYSTEM_TENANT_ID } from '../prisma/db_main/seed/00-constants';
 import { ALL_SETTINGS, PLATFORM_SETTINGS, RETIRED_GLOBAL_SETTING_KEYS } from '../prisma/db_main/seed/11-global-setting';
 import { DEFAULT_STT_SETTINGS } from '../prisma/db_main/seed/06-stt';
-import { DNA_REGEN_SETTINGS } from '../prisma/db_main/seed/08-dna-writing-style';
+import { DNA_REGEN_SETTINGS, DNA_STYLE_SETTINGS } from '../prisma/db_main/seed/08-dna-writing-style';
 import { GATES as CONSULTATION_GATE_SETTINGS } from '../prisma/db_main/seed/11c-consultation-gate-settings';
 import {
   KNOBS as PLATFORM_KNOB_SETTINGS,
@@ -386,6 +386,7 @@ describe('(tenantId, key) uniqueness across every seed source', () => {
       ...PLATFORM_SETTINGS.map((s) => ({ tenantId: s.tenantId, key: s.key })),
       ...DEFAULT_STT_SETTINGS.map((s) => ({ tenantId: s.tenantId, key: s.key })),
       ...DNA_REGEN_SETTINGS.map((s) => ({ tenantId: s.tenantId, key: s.key })),
+      ...DNA_STYLE_SETTINGS.map((s) => ({ tenantId: s.tenantId, key: s.key })),
       ...CONSULTATION_GATE_SETTINGS.map((s) => ({ tenantId: SYSTEM_TENANT_ID, key: s.key })),
       ...PLATFORM_KNOB_SETTINGS.map((s) => ({ tenantId: SYSTEM_TENANT_ID, key: s.key })),
       ...PLATFORM_CONDITIONAL_KNOB_SETTINGS.map((s) => ({ tenantId: SYSTEM_TENANT_ID, key: s.key })),
