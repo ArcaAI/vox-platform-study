@@ -3,10 +3,15 @@
 import { deleteJson, getJson, postJson } from '@/shared/api';
 import type { ListParams, Paginated } from '@/shared/api';
 import type {
+  BulkRun,
+  BulkRunStarted,
   CompletedPart,
   CreateCheckpointRequest,
   DownloadUrl,
   InitUploadResult,
+  RecoverableArchive,
+  RecoveredTenant,
+  RecoverTenantRequest,
   RestoreRequest,
   TenantCheckpoint,
   TenantCheckpointRestore,
@@ -61,4 +66,35 @@ export function listRestores(tenantId: string, params?: ListParams): Promise<Pag
 
 export function getRestore(tenantId: string, restoreId: string): Promise<TenantCheckpointRestore> {
   return getJson(`${base(tenantId)}/restores/${encodeURIComponent(restoreId)}`);
+}
+
+/** Platform-admin routes, which name no tenant in the path (`admin/tenant-checkpoints`). */
+const platform = 'admin/tenant-checkpoints';
+
+export function startBulkRun(body: { includesMedia: boolean }): Promise<BulkRunStarted> {
+  return postJson(`${platform}/runs`, body);
+}
+
+export function listBulkRuns(): Promise<BulkRun[]> {
+  return getJson(`${platform}/runs`);
+}
+
+export function getBulkRun(runId: string): Promise<BulkRun> {
+  return getJson(`${platform}/runs/${encodeURIComponent(runId)}`);
+}
+
+export function listArchives(): Promise<RecoverableArchive[]> {
+  return getJson(`${platform}/archives`);
+}
+
+export function adoptArchive(objectKey: string): Promise<TenantCheckpoint> {
+  return postJson(`${platform}/archives/adopt`, { objectKey });
+}
+
+export function recoverTenant(checkpointId: string, body: RecoverTenantRequest): Promise<RecoveredTenant> {
+  return postJson(`${platform}/${encodeURIComponent(checkpointId)}/recover-tenant`, body);
+}
+
+export function initRecoveryUpload(body: { tenantId: string; filename: string; sizeBytes: number }): Promise<InitUploadResult> {
+  return postJson(`${platform}/recovery-uploads`, body);
 }

@@ -18,6 +18,7 @@ import {
   IconCpu,
   IconCpu2,
   IconDatabase,
+  IconDatabaseExport,
   IconDatabaseSearch,
   IconDna,
   IconDna2,
@@ -468,6 +469,18 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     implemented: true,
     order: 12,
     gate: 'console.mlflow.enabled',
+  },
+  {
+    // TASK-1162: checkpoint every tenant and recover deleted ones. Platform admin only; the
+    // routes name no tenant, so this is a global screen, not the tenant `/checkpoints` one.
+    route: '/tenant-checkpoints',
+    domain: 'platform-ops',
+    label: 'Checkpoints across tenants',
+    tier: '10-19',
+    icon: IconDatabaseExport,
+    required: [['manage', 'all']],
+    implemented: true,
+    order: 13,
   },
   //  — the descriptor-driven registry lane. 210
   // descriptors existed with exactly ONE console consumer (the Agentic Context

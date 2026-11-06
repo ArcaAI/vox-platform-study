@@ -106,6 +106,32 @@ describe('RestoreDialog', () => {
     expect(screen.getByText(/overwrites live clinical records/i)).toBeDefined();
   });
 
+  it('offers Audit history to a platform admin only, and says what it does not bring back', () => {
+    renderDialog(false);
+    expect(screen.queryByRole('checkbox', { name: /Audit history/ })).toBeNull();
+    cleanup();
+    renderDialog(true);
+    expect(screen.getByRole('checkbox', { name: /Audit history/ })).toBeDefined();
+    expect(screen.getByText(/never changes existing rows/i)).toBeDefined();
+    expect(screen.getByText(/billing and telemetry are not restored/i)).toBeDefined();
+  });
+
+  it('states that restored users must reset their password and that keys and secrets do not return', () => {
+    renderDialog(false);
+    expect(screen.getByText(/must reset their password/i)).toBeDefined();
+    expect(screen.getByText(/API keys, service accounts and provider secrets do not return/i)).toBeDefined();
+  });
+
+  it('sends LOGS when a platform admin picks Audit history', async () => {
+    const calls = stubRestore(() => Response.json(RESTORE, { status: 202 }));
+    renderDialog(true);
+    fill();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Audit history/ }));
+    fireEvent.click(submit());
+    await waitFor(() => expect(calls.length).toBe(1));
+    expect((calls[0]?.body as { categories: string[] }).categories).toEqual(['CONFIG_CONTENT', 'LOGS']);
+  });
+
   it('keeps submit disabled until a category, a 10+ char reason, a password and the typed tenant name are all present', () => {
     renderDialog(false);
     expect(submit().disabled).toBe(true);

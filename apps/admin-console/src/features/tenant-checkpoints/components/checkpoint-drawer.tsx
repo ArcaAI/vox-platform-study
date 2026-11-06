@@ -3,14 +3,13 @@
 import { useState } from 'react';
 import { IconDownload, IconRestore, IconTrash, IconX } from '@tabler/icons-react';
 import { toast } from 'sonner';
-import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
 import { DetailDrawer } from '@/shared/detail/detail-drawer';
 import { formatBytes, formatDateTime } from '@/shared/format';
 import { isRestoreLockError, useCancelCheckpoint, useDeleteCheckpoint, useDownloadUrl } from '../api/hooks';
 import { isCheckpointActive, type TenantCheckpoint } from '../api/types';
-import { CheckpointStatusBadge } from './status-badges';
+import { CheckpointKindBadge, CheckpointStatusBadge } from './status-badges';
 
 const EMPTY = '—';
 
@@ -112,7 +111,7 @@ export function CheckpointDrawer({
           <div className="flex flex-col gap-4">
             <dl className="grid gap-4 sm:grid-cols-2">
               <Field label="Kind">
-                <Badge variant={checkpoint.kind === 'SAFETY' ? 'secondary' : 'outline'}>{checkpoint.kind === 'SAFETY' ? 'Safety' : 'Manual'}</Badge>
+                <CheckpointKindBadge kind={checkpoint.kind} />
               </Field>
               <Field label="Origin">{checkpoint.origin === 'UPLOADED' ? 'Uploaded' : 'Created here'}</Field>
               <Field label="Size">{formatBytes(checkpoint.sizeBytes)}</Field>

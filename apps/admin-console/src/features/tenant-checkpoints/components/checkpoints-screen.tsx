@@ -5,7 +5,6 @@ import { IconAlertTriangle, IconArchive, IconPlus, IconUpload } from '@tabler/ic
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import type { ColumnDef } from '@arcaai/ui';
 import { Alert, AlertDescription } from '@arcaai/ui/components/shadcn/alert';
-import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@arcaai/ui/components/shadcn/tabs';
@@ -24,7 +23,7 @@ import { CheckpointDrawer } from './checkpoint-drawer';
 import { CreateCheckpointDialog } from './create-checkpoint-dialog';
 import { RestoreDialog } from './restore-dialog';
 import { RestoreHistory } from './restore-history';
-import { CheckpointStatusBadge } from './status-badges';
+import { CheckpointKindBadge, CheckpointStatusBadge } from './status-badges';
 import { UploadCheckpointDialog } from './upload-checkpoint-dialog';
 
 const TABS = ['checkpoints', 'history'] as const;
@@ -46,7 +45,7 @@ const COLUMNS: ColumnDef<TenantCheckpoint>[] = [
     header: 'Kind',
     enableSorting: false,
     meta: { label: 'Kind' },
-    cell: ({ row }) => <Badge variant={row.original.kind === 'SAFETY' ? 'secondary' : 'outline'}>{row.original.kind === 'SAFETY' ? 'Safety' : 'Manual'}</Badge>,
+    cell: ({ row }) => <CheckpointKindBadge kind={row.original.kind} />,
     size: 100,
   },
   {

@@ -16,6 +16,7 @@ import { isRestoreLockError, useRestoreCheckpoint } from '../api/hooks';
 import {
   RESTORE_CATEGORY_LABELS,
   type RestoreCategory,
+  RESTORE_GAPS_NOTICE,
   type TenantCheckpoint,
   type TenantCheckpointRestore,
 } from '../api/types';
@@ -27,7 +28,7 @@ export interface RestoreDialogProps {
   /** The tenant's CURRENT name — the gateway matches it exactly. */
   tenantName: string;
   checkpoint: TenantCheckpoint;
-  /** Clinical data is a platform-admin category; tenant admins never see it. */
+  /** Clinical data and Audit history are platform-admin categories; tenant admins never see them. */
   isSuperAdmin: boolean;
   onRestored: (restore: TenantCheckpointRestore) => void;
   /** Called on a 423 so the screen can show its read-only banner. */
@@ -51,7 +52,7 @@ export function RestoreDialog({ open, onOpenChange, tenantId, tenantName, checkp
   const uid = useId();
   const reasonPolicy = useActionConfirmation('tenantCheckpoint.restore');
 
-  const available: RestoreCategory[] = isSuperAdmin ? ['CONFIG_CONTENT', 'USERS_ACCESS', 'CLINICAL'] : ['CONFIG_CONTENT', 'USERS_ACCESS'];
+  const available: RestoreCategory[] = isSuperAdmin ? ['CONFIG_CONTENT', 'USERS_ACCESS', 'CLINICAL', 'LOGS'] : ['CONFIG_CONTENT', 'USERS_ACCESS'];
   const trimmedReason = reason.trim();
   const armed = categories.length > 0 && reasonPolicy.isSatisfied(reason) && password.length > 0 && typedName === tenantName;
 
@@ -103,6 +104,7 @@ export function RestoreDialog({ open, onOpenChange, tenantId, tenantName, checkp
           </DialogDescription>
         </DialogHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
+          <p className="text-muted-foreground text-xs">{RESTORE_GAPS_NOTICE}</p>
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-1 text-sm font-medium">What to restore *</legend>
             {available.map((category) => {
