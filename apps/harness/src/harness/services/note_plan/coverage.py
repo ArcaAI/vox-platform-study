@@ -1337,7 +1337,7 @@ def _input_text(plan: NotePlanV1) -> str:
     )
 
 
-#: TASK-1145 — a paired value carrying a pressure's unit is a BP whatever names it.
+#: TASK-1146 — a paired value carrying a pressure's unit is a BP whatever names it.
 _PRESSURE_WITH_UNIT = re.compile(
     r"(?<![\d/.])(?P<high>\d{2,3})\s*/\s*(?P<low>\d{2,3})\s*mmhg(?![a-z])"
 )
@@ -1352,7 +1352,7 @@ def _pressure_stated(text: str, value: str) -> bool:
 def _pressure_gaps(
     plan: NotePlanV1, sections: Mapping[str, str], checked: Sequence[str]
 ) -> tuple[int, list[CoverageGap]]:
-    """TASK-1145 — how many blood pressures the checked sections state, and a ``number_mismatch`` gap
+    """TASK-1146 — how many blood pressures the checked sections state, and a ``number_mismatch`` gap
     for each one no input states, dated or cited or not (BUG-098: "BP 180/76 [S49 E2]" where S49 says
     "one eighteen over seventy-six"). A date or a citation cannot make a value that is nowhere in the
     inputs an earlier reading. :data:`_NUMBER_UNIT` reads one value, never a pair, so the number check
@@ -1413,7 +1413,7 @@ def _grounding_gaps(
     corpus = _input_text(plan)
 
     def _no_input_states(vital: str, value: str) -> bool:
-        # TASK-1145 — such a BP is a number_mismatch gap (:func:`_pressure_gaps`), not this check's.
+        # TASK-1146 — such a BP is a number_mismatch gap (:func:`_pressure_gaps`), not this check's.
         return vital == "BP" and not _pressure_stated(corpus, value)
 
     spoken_roles = ("encounter_transcript", "encounter_ledger", "attachment_transcript")

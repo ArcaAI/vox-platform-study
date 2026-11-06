@@ -45,7 +45,7 @@ def test_the_visits_own_bare_pressure_reading_is_not_an_earlier_records() -> Non
 
 
 def test_a_different_undated_bp_is_still_checked_against_it() -> None:
-    # TASK-1145 — no input states 150/95, so it is a number_mismatch naming this visit's reading.
+    # TASK-1146 — no input states 150/95, so it is a number_mismatch naming this visit's reading.
     details = " ".join(_gaps("Blood pressure today is 150/95 mmHg."))
 
     assert "150/95 mmhg in Clinical Examination Updates is not supported" in details

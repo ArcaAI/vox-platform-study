@@ -1,10 +1,10 @@
-# TASK-1145 — A wrong blood pressure in a note raises a coverage gap
+# TASK-1146 — A wrong blood pressure in a note raises a coverage gap
 
 | Field | Value |
 |---|---|
-| Status | Review (committed on the worktree branch, not merged, not pushed) |
+| Status | Review (merged into local `dev-2.3`, not pushed) |
 | Type | bugfix (clinical guard) |
-| Branch | worktree branch `agent/optimistic-wozniak-711e81`, based on `dev-2.3` at `2e67d7708` |
+| Branch | worktree branch `agent/optimistic-wozniak-711e81`, based on `dev-2.3` at `2e67d7708`, merged into `dev-2.3` by `f80d2b954` |
 | Source | BUG-098 real-model notes, `docs/implementation/BUG-098-Bullets-Missing-In-Generated-Summary/evidence/real-model-2026-11-04/` |
 | Scope | `apps/harness/src/harness/services/note_plan/{normalise,coverage}.py` and their tests |
 
@@ -79,7 +79,7 @@ The new file was red first (21 failed, 17 passed), then green.
 
 ```text
 baseline note_plan (before any change)        1630 passed
-test_coverage_bp_number_mismatch_task1145.py  38 passed
+test_coverage_bp_number_mismatch_task1146.py  38 passed
 note_plan (after)                             1668 passed
 six other unit files that use note_plan       83 passed
 ruff check (changed files)                    All checks passed!
@@ -109,7 +109,7 @@ Three tests changed because of the approved behaviour, each keeping what it prot
 
 - `apps/harness/src/harness/services/note_plan/normalise.py`
 - `apps/harness/src/harness/services/note_plan/coverage.py`
-- `apps/harness/src/harness/tests/unit/note_plan/test_coverage_bp_number_mismatch_task1145.py` (new)
+- `apps/harness/src/harness/tests/unit/note_plan/test_coverage_bp_number_mismatch_task1146.py` (new)
 - The three tests in the table above
 
 No migrations or API changes.
@@ -118,3 +118,5 @@ No migrations or API changes.
 
 - 2026-11-04: Ticket created; cause and plan confirmed with the owner.
 - 2026-11-04: Implemented test-first; both saved answers now raise the gap on replay. Awaiting the owner's merge decision.
+- 2026-11-04: Merged into `dev-2.3` (`f80d2b954`). Renumbered from TASK-1145 to TASK-1146 because another session took TASK-1145 for the Redis subscriber fix while this work was in progress. Commits `cf49c5121` and `f80d2b954` still carry the old number.
+- 2026-11-04: Gates re-run after the merge and renumber: `note_plan` 1668 passed; ruff, black and mypy clean.

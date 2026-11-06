@@ -64,7 +64,7 @@ _LEADING_DOT = re.compile(r"(?<![\w.])\.(?=\d)")
 #: A paired reading ("150 over 95", "150 / 95") in the written form "150/95". Two- and three-digit
 #: values only, so "5 kg over 3 months" and a "1/2" fraction are left alone.
 _READING = re.compile(r"(?<![\d.])(?P<high>\d{2,3})\s*(?:/|\bover\b)\s*(?P<low>\d{2,3})(?!\d|\.\d)")
-#: TASK-1145 — a first value spoken in parts before "over" or "by": "one eighteen over 76" arrives
+#: TASK-1146 — a first value spoken in parts before "over" or "by": "one eighteen over 76" arrives
 #: here as "1 18 over 76", "one oh five by 70" as "1 oh 5 by 70". Spoken words only: "one 10/40" is
 #: a combination tablet. A measurement ("1 10 by 15 mm") or a span of time ("1 20 over 30 minutes")
 #: is not a reading.

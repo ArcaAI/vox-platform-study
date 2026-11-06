@@ -67,7 +67,7 @@ def test_the_live_note_has_no_gaps() -> None:
     assert result.status == "complete"
     assert result.critical_facts.missing == []
     assert (result.citations.total, result.citations.resolved) == (3, 3)
-    # TASK-1145 — the note's blood pressure is counted with its numbers.
+    # TASK-1146 — the note's blood pressure is counted with its numbers.
     assert (result.numbers.total, result.numbers.matched) == (3, 3)
 
 
