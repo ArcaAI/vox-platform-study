@@ -590,8 +590,8 @@ function renderAdminConsoleExample(): string {
         BANNER('apps/admin-console/src/config/env.descriptors.ts'),
         '#',
         '# The Next.js admin console. `API_URL` and `ADMIN_SESSION_SECRET` are validated',
-        '# by `src/config/env.ts` (server-only); `NEXT_PUBLIC_API_HOST` is inlined into',
-        '# the client bundle and MUST stay non-secret.',
+        '# by `src/config/env.ts` (server-only); `CONSOLE_GATEWAY_ORIGIN` is read at',
+        '# request time and handed to the browser, so it MUST stay non-secret.',
         ...renderVerbose(adminConsoleSurface),
         '',
     ].join('\n');
