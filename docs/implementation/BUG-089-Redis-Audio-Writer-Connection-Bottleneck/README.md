@@ -194,6 +194,24 @@ Trap: `vllm serve` on the `/Volumes/aillusion` snapshot fails with `'utf-8' code
 - `record_lock_wait` also has no production caller; left alone, out of scope.
 - Redis Cluster / Sentinel stays deferred (OD-2).
 
+### Cluster QA on `dev-734675c8` (2026-11-06 UTC, read-only)
+Build confirmed from `hope-stt` health: `gitCommitSha` `734675c82`, `ciPipelineId` 1617. Pods `hope-api-68fd679f8f-85wb4`, `hope-stt-5ff57b9544-kxvnq`.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Both metrics exposed | PASS | `stt_gateway_audio_xadd_seconds` on `hope-api` `/metrics`, `stt_ingest_lag_seconds` on `hope-stt` `/metrics`, both with HELP and buckets |
+| Both metrics scraped | PASS | Prometheus returns both, job `api-gateway` and job `stt`, count 0 |
+| `_on_frame` observes ingest lag in the deployed code | PASS | `inspect.getsource` on the running module |
+| Metrics read sensibly during one session | NOT RUN | No QA credential provided; the read-only UAT key was approved for codegen only. `stt_streaming_sessions_active` peak over 2 h is 0, so no audio has reached this build |
+| Redis pool fix deployed | FAIL | `_runtime` has no `_REDIS_CONNECTIONS_PER_SESSION` or `max_connections`; `71437e05e` is not in `dev-2.3` |
+| TLS context fix deployed | FAIL | `vllm_asr` has no `_tls_context`; `66109aff1` is not in `dev-2.3` |
+
+`dev-2.3` merged this branch only up to `469e59657`. Dev admits 20 streams (log `max_concurrent: 20`), so the pool limit cannot be reached on dev either way.
+
+**Defect in unmerged `71437e05e`, not fixed:** the pool is set to `streams x 4`, which lowers the limit below redis-py's 100 on small profiles: 80 on dev, 20 at 5 streams. Non-session work shares that client, and the change was meant only to raise the limit. Proposed fix: `max(100, streams x 4)`, with a test, before merging.
+
+Recommendation: keep #89 open.
+
 ### Owner decisions
 - OD-3: run the sweep at 16, 32 and 48 streams on the Arca lab server after deploying these metrics, reading the table above. That is the reporter's real architecture. The dev cluster is the wrong place: its vLLM ships at `replicas: 0`, and results do not transfer between GPUs. Recommended.
 - OD-5: closed 2026-11-07, owner approved and the run is recorded above.
@@ -207,3 +225,4 @@ Trap: `vllm serve` on the `/Volumes/aillusion` snapshot fails with `'utf-8' code
 - 2026-11-07: owner asked for a local vLLM run on the named fp16 model. Recorded the result and its limits, moved OD-3 to the Arca lab server, raised OD-5.
 - 2026-11-07: owner approved the Silero timing. VAD measured at about a tenth of the cost the hypothesis needed, so the hypothesis is withdrawn as the main cause. Recorded the per-request `httpx` client as a smaller candidate.
 - 2026-11-07: GPU VM runs. Found and fixed the redis-py pool limit on the STT read side, shared the vLLM TLS context, recorded CUDA vLLM and real Valkey results. VM containers and images removed afterwards.
+- 2026-11-06: cluster QA on `dev-734675c8`: metrics exposed and scraped; live session NOT RUN (no QA credential); pool and TLS fixes not in the build; defect recorded in unmerged `71437e05e`.
