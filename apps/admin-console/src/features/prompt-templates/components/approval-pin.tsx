@@ -22,7 +22,7 @@
  */
 
 import { useId, useState, type ReactNode } from 'react';
-import { IconShieldX } from '@tabler/icons-react';
+import { IconInfoCircle, IconShieldX } from '@tabler/icons-react';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Input } from '@arcaai/ui/components/shadcn/input';
 import { Label } from '@arcaai/ui/components/shadcn/label';
@@ -120,7 +120,11 @@ const SCREENING_CODE_LABELS: Record<string, string> = {
 };
 
 /** Reported to the author but never a reason for the refusal (`ADVISORY_PROMPT_FINDINGS` on the server). */
-const ADVISORY_CODES = new Set(['PROMPT_SAFETY_ADVISORY', 'PROMPT_INJECTION_ADVISORY', 'PROMPT_QUASI_IDENTIFIER_ADVISORY']);
+const ADVISORY_LABELS: Record<string, string> = {
+  PROMPT_INJECTION_ADVISORY: 'Possible instruction override',
+  PROMPT_SAFETY_ADVISORY: 'Safety classifier flag',
+  PROMPT_QUASI_IDENTIFIER_ADVISORY: 'A date, age or place in the prompt',
+};
 
 const MEDICAL_SCOPE_CHECK = 'medical_scope';
 
@@ -155,7 +159,33 @@ export function screeningOutcome(error: unknown): ScreeningOutcome | null {
   };
 }
 
-const blockingFindings = (outcome: ScreeningOutcome) => outcome.findings.filter((finding) => !ADVISORY_CODES.has(finding.code));
+const blockingFindings = (outcome: ScreeningOutcome) => outcome.findings.filter((finding) => !(finding.code in ADVISORY_LABELS));
+
+function AdvisoryList({ codes }: { codes: readonly string[] }) {
+  return (
+    <ul className="flex flex-col gap-1">
+      {[...new Set(codes)].map((code) => (
+        <li key={code} className="text-sm">
+          {ADVISORY_LABELS[code] ?? checkWords(code)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** TASK-1131 AC-B1 — advisories never hold an approval, so this is the one place the approver sees them. */
+export function ScreeningAdvisoryNote({ advisories }: { advisories: readonly { code: string }[] }) {
+  return (
+    <div role="status" data-slot="screening-advisories" className="bg-muted/50 flex flex-col gap-2 rounded-lg border p-4">
+      <div className="flex items-center gap-2">
+        <IconInfoCircle aria-hidden className="text-muted-foreground size-4 shrink-0" />
+        <p className="text-sm font-medium">Approved with a note</p>
+      </div>
+      <p className="text-muted-foreground text-sm">The safety check raised these but did not hold the approval. They are often false on authored prompts.</p>
+      <AdvisoryList codes={advisories.map((advisory) => advisory.code)} />
+    </div>
+  );
+}
 
 /**
  * TASK-1131 — mirrors `isOverridableScreeningRefusal` so the console offers the override only where the
@@ -178,7 +208,7 @@ function windowSentence(offScope: number, windows: number): string {
 /**
  * A refused (or unscreenable) prompt, as a persistent block rather than a toast — the author needs to read
  * what tripped the check, fix the text, and try again. Same visual language as the shared guardrail block
- * panel. Only blocking findings are listed: an advisory did not cause the refusal. `children` are the
+ * panel. Blocking findings are listed as the cause; advisories apart, since they did not cause it. `children` are the
  * actions the surface offers.
  */
 export function ScreeningRefusalPanel({
@@ -193,6 +223,7 @@ export function ScreeningRefusalPanel({
   children?: ReactNode;
 }) {
   const blocking = blockingFindings(outcome).filter((finding) => finding.code !== 'PROMPT_SCREENING_UNAVAILABLE');
+  const advisories = outcome.findings.map((finding) => finding.code).filter((code) => code in ADVISORY_LABELS);
   return (
     <div role="alert" data-slot="screening-refusal" className="bg-destructive/5 border-destructive/30 flex flex-col gap-2 rounded-lg border p-4">
       <div className="flex items-center gap-2">
@@ -212,6 +243,12 @@ export function ScreeningRefusalPanel({
       ) : null}
       {outcome.windows !== undefined && outcome.offScopeWindows !== undefined ? (
         <p className="text-muted-foreground text-sm">{windowSentence(outcome.offScopeWindows, outcome.windows)}.</p>
+      ) : null}
+      {advisories.length > 0 ? (
+        <div className="flex flex-col gap-1">
+          <p className="text-muted-foreground text-sm">Also noted, but not the reason for this refusal:</p>
+          <AdvisoryList codes={advisories} />
+        </div>
       ) : null}
       {children ? <div className="flex flex-wrap items-center gap-2 pt-1">{children}</div> : null}
     </div>

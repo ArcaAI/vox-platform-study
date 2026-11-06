@@ -993,7 +993,7 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
       for (const one of pieces) result.set(one.digest, 'unavailable');
       return result;
     }
-    if (outcome.decision === 'allow' || pieces.length === 1) {
+    if ((outcome.decision === 'allow' && !this.injectionWarned(outcome)) || pieces.length === 1) {
       for (const one of pieces) result.set(one.digest, this.codesFor(outcome, one.regionKey));
       return result;
     }
@@ -1005,7 +1005,7 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
         result.set(one.digest, 'unavailable');
         continue;
       }
-      if (alone.decision === 'block') anyBlockedAlone = true;
+      if (alone.decision === 'block' || this.injectionWarned(alone)) anyBlockedAlone = true;
       result.set(one.digest, this.codesFor(alone, one.regionKey));
     }
     if (!anyBlockedAlone) {
@@ -1022,12 +1022,13 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
   /** The codes one outcome assigns to one region: injection, other unsafe checks, PII. */
   private codesFor(outcome: PromptScreenOutcome, regionKey: string): PieceCode[] {
     const codes: PieceCode[] = [];
+    // Owner decision 2026-10-06: the injection classifier false-flags authored instruction text, so an injection
+    // flag is ADVISORY until `governedPrompt.injectionBlocking` is turned on for a better-calibrated model.
+    // TASK-1131: the same at action `warn`, where the screen answers `allow`.
+    if ((outcome.decision === 'block' && outcome.reasons.includes(INJECTION_CHECK)) || this.injectionWarned(outcome)) {
+      codes.push({ code: this.injectionBlocks() ? 'PROMPT_SCREENING_INJECTION' : 'PROMPT_INJECTION_ADVISORY', checks: [INJECTION_CHECK] });
+    }
     if (outcome.decision === 'block') {
-      // Owner decision 2026-10-06: the injection classifier false-flags authored instruction text, so an injection
-      // flag is ADVISORY until `governedPrompt.injectionBlocking` is turned on for a better-calibrated model.
-      if (outcome.reasons.includes(INJECTION_CHECK)) {
-        codes.push({ code: this.injectionBlocks() ? 'PROMPT_SCREENING_INJECTION' : 'PROMPT_INJECTION_ADVISORY', checks: [INJECTION_CHECK] });
-      }
       const unsafe = outcome.reasons.filter((reason) => reason !== INJECTION_CHECK);
       // A block that names no check is still a block — reported as unsafe (blocking), never dropped.
       if (outcome.reasons.length === 0) codes.push({ code: 'PROMPT_SCREENING_UNSAFE', checks: [] });
@@ -1037,6 +1038,10 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
     if (outcome.piiRegions.has(regionKey)) codes.push({ code: 'PROMPT_CONTAINS_PII', checks: [] });
     else if (outcome.quasiRegions?.has(regionKey)) codes.push({ code: 'PROMPT_QUASI_IDENTIFIER_ADVISORY', checks: [] });
     return codes;
+  }
+
+  private injectionWarned(outcome: PromptScreenOutcome): boolean {
+    return outcome.warned?.includes(INJECTION_CHECK) ?? false;
   }
 
   /** `governedPrompt.injectionBlocking` (default false): whether an injection flag refuses authored text. */

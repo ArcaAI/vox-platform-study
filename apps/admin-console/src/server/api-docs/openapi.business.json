@@ -28537,6 +28537,24 @@
         ],
         "type": "object"
       },
+      "PromptScreeningAdvisoryResponse": {
+        "properties": {
+          "code": {
+            "description": "The advisory finding code.",
+            "example": "PROMPT_INJECTION_ADVISORY",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why it was raised. Names the check, never the screened text.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "reason"
+        ],
+        "type": "object"
+      },
       "PromptScreeningOverrideFindingResponse": {
         "properties": {
           "check": {
@@ -28709,6 +28727,13 @@
           "scope": {
             "description": "Template scope (e.g. USER_PERSONAL, DEPARTMENT_DEFAULT, TENANT_DEFAULT)",
             "type": "string"
+          },
+          "screeningAdvisories": {
+            "description": "Screening advisories raised by this approve, one per code. Present only on the approve response.",
+            "items": {
+              "$ref": "#/components/schemas/PromptScreeningAdvisoryResponse"
+            },
+            "type": "array"
           },
           "screeningOverride": {
             "allOf": [

@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 699 component schemas the generated surface transitively
+ * Only the 700 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -7268,6 +7268,13 @@ export interface PromptPreviewTokenEstimateResponse {
   user: number;
 }
 
+export interface PromptScreeningAdvisoryResponse {
+  /** The advisory finding code. */
+  code: string;
+  /** Why it was raised. Names the check, never the screened text. */
+  reason: string;
+}
+
 export interface PromptScreeningOverrideFindingResponse {
   /** The guardrail check behind the refusal. */
   check?: string;
@@ -7336,6 +7343,8 @@ export interface PromptTemplateResponse {
   resourceStatus?: 'ENABLED' | 'DISABLED';
   /** Template scope (e.g. USER_PERSONAL, DEPARTMENT_DEFAULT, TENANT_DEFAULT) */
   scope?: string;
+  /** Screening advisories raised by this approve, one per code. Present only on the approve response. */
+  screeningAdvisories?: PromptScreeningAdvisoryResponse[];
   /** The audited override behind the served version. Absent when the served version passed screening. */
   screeningOverride?: PromptScreeningOverrideResponse;
   /** The SYSTEM reference row this template was cloned from at provisioning. Null = the tenant authored it. */

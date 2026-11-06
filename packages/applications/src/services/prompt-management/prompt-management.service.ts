@@ -57,6 +57,7 @@ import {
   AssignDepartmentPromptRequest,
   ApprovePromptTemplateOverrideRequest,
   ApprovePromptTemplateRequest,
+  PromptScreeningAdvisoryResponse,
   PromptScreeningOverrideResponse,
   SCREENING_OVERRIDE_REASON_MIN_LENGTH,
   TestPromptTemplateRequest,
@@ -782,7 +783,7 @@ export class PromptManagementService extends BaseService implements IPromptManag
 
     // TASK-1047 D2 — the body is screened ONCE, here, before anything is written; the approved text
     // is then governed and is not re-screened per call. Before the eval gate: it is the cheaper check.
-    const overrideGrant = await this.assertTemplateBodyScreened(template, dto.override);
+    const { grant: overrideGrant, advisories } = await this.assertTemplateBodyScreened(template, dto.override);
 
     // OD-3 eval promotion gate: if a department agent bound to this template
     // references a golden set, run the eval BEFORE promoting. In block-mode a
@@ -877,7 +878,7 @@ export class PromptManagementService extends BaseService implements IPromptManag
       },
     });
 
-    return PromptManagementDtoMapper.toTemplateResponse(updated);
+    return { ...PromptManagementDtoMapper.toTemplateResponse(updated), ...(advisories.length > 0 ? { screeningAdvisories: advisories } : {}) };
   }
 
   async getPromptTemplate(id: string): Promise<PromptTemplateResponse | null> {
@@ -2251,18 +2252,23 @@ export class PromptManagementService extends BaseService implements IPromptManag
   private async assertTemplateBodyScreened(
     template: PromptTemplateEntity,
     override?: ApprovePromptTemplateOverrideRequest,
-  ): Promise<ScreeningOverrideGrant | null> {
-    if (!this.governedPrompts || !template.content) return null;
+  ): Promise<{ grant: ScreeningOverrideGrant | null; advisories: PromptScreeningAdvisoryResponse[] }> {
+    if (!this.governedPrompts || !template.content) return { grant: null, advisories: [] };
     const pieces = templateBodyPieces(template.content, template.id);
     const screening = await this.governedPrompts.screenAndRegister(template.tenantId, pieces, { judgeMedicalScope: true });
+    const advisories = [
+      ...new Map(
+        screening.findings.filter((finding) => !isBlockingPromptFinding(finding)).map(({ code, reason }) => [code, { code, reason }]),
+      ).values(),
+    ];
     if (override && !screening.passed && this.governedPrompts.registerMedicalScopeOverride && isOverridableScreeningRefusal(screening.findings)) {
-      return { pieces, screening };
+      return { grant: { pieces, screening }, advisories };
     }
     this.throwIfScreeningFailed(screening, {
       unavailable: 'Prompt screening is unavailable, so the template cannot be approved yet.',
       refused: 'Prompt screening refused the template — approval blocked.',
     });
-    return null;
+    return { grant: null, advisories };
   }
 
   /**
