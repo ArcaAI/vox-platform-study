@@ -277,7 +277,9 @@ describe('DnaWritingStyleProcessor — BUG-063 section order', () => {
     expect(saved.reportData.sectionOrderPreference).toBe(value);
   });
 
-  it('keeps every heading of a clean list that is exactly 200 characters long', async () => {
+  // OD-7 (owner, 2026-11-06) replaces the 2026-10-31 "keep every heading" expectation: at exactly the
+  // cap a cut list and a complete list look the same, and losing one heading is the safer error.
+  it('drops the last heading of a clean list that is exactly 200 characters long (OD-7 accepted cost)', async () => {
     const heads = ['Subjective', 'Objective', 'Assessment', 'Plan', 'Disposition', 'Follow Up', 'Patient Education'];
     let value = heads.join(', ');
     let i = 0;
@@ -290,7 +292,84 @@ describe('DnaWritingStyleProcessor — BUG-063 section order', () => {
     const clean = [...parts, last.padEnd(200 - parts.join(', ').length - 2, 'x')].join(', ');
     expect(clean.length).toBe(200);
     const saved = await run(clean);
-    expect(saved.reportData.sectionOrderPreference).toBe(clean);
+    expect(saved.reportData.sectionOrderPreference).toBe(parts.join(', '));
+  });
+
+  it('drops the partial last heading of a list cut exactly at the cap', async () => {
+    const complete = Array.from({ length: 17 }, (_, i) => `Heading ${i}`).join(', ');
+    const value = `${complete}, Follow`;
+    expect(value.length).toBe(200);
+    const saved = await run(value);
+    expect(saved.reportData.sectionOrderPreference).toBe(complete);
+  });
+
+  it('keeps the last complete heading when a comma-joined clause runs into the cap', async () => {
+    const value = 'Vitals, Labs, Plan, the physician then condenses the data using arrows and trends '.padEnd(200, 'z');
+    expect(value.length).toBe(200);
+    const saved = await run(value);
+    expect(saved.reportData.sectionOrderPreference).toBe('Vitals, Labs, Plan');
+  });
+
+  it('keeps a list that ends one character below the cap whole', async () => {
+    const complete = Array.from({ length: 17 }, (_, i) => `Heading ${i}`).join(', ');
+    const value = `${complete}, Follo`;
+    expect(value.length).toBe(199);
+    const saved = await run(value);
+    expect(saved.reportData.sectionOrderPreference).toBe(value);
+  });
+
+  describe('values quoted in issue #63, each exactly 200 characters', () => {
+    it('V1: keeps the arrow list and drops the asides and the trailing sentence', async () => {
+      const value =
+        'Subjective -> Objective (Vitals/Labs) -> Trend Commentary -> Assessment -> Plan (Numbered list with specific dosing details). This follows a standard SOAP format but prioritizes the clinical narrative';
+      expect(value.length).toBe(200);
+      const saved = await run(value);
+      expect(saved.reportData.sectionOrderPreference).toBe('Subjective, Objective, Trend Commentary, Assessment, Plan');
+    });
+
+    it('V2: keeps the arrow list before the aside, ignoring the comma inside the aside', async () => {
+      const value =
+        "Clinical Note -> Physical Exam/Labs -> Care Coordination & Plan (or vice versa depending on the note's primary focus, but generally structured clinical flow). Focus is on presenting data followed by a";
+      expect(value.length).toBe(200);
+      const saved = await run(value);
+      expect(saved.reportData.sectionOrderPreference).toBe('Clinical Note, Physical Exam/Labs, Care Coordination & Plan');
+      expect(saved.styleText).not.toContain('followed by a');
+    });
+
+    it('V3: takes the headings from the parentheses, keeps the last one, and leaks no "(."', async () => {
+      const value =
+        'structured (Vitals -> Symptoms/Review -> Labs -> Assessment/Plan). Uses clear headings for A/P sections with numbered lists within them. Data presentation is highly condensed, using arrows or trends (';
+      expect(value.length).toBe(200);
+      const saved = await run(value);
+      expect(saved.reportData.sectionOrderPreference).toBe('Vitals, Symptoms/Review, Labs, Assessment/Plan');
+      expect(saved.styleText).toContain('Preferred section order: Vitals, Symptoms/Review, Labs, Assessment/Plan.');
+      expect(saved.styleText).not.toMatch(/\(\.|structured\./);
+    });
+  });
+
+  describe('heading list inside parentheses', () => {
+    it('passes parenthesis contents through the same heading filter (PHI containment)', async () => {
+      const saved = await run('structured (12 Jan -> the treating consultant reviewed this case at the clinic today -> Labs -> Plan)');
+      expect(saved.reportData.sectionOrderPreference).toBe('Labs, Plan');
+    });
+
+    it('does not use parenthesis contents when the text before them is already a list', async () => {
+      const saved = await run('Subjective, Objective (Vitals, Labs), Plan');
+      expect(saved.reportData.sectionOrderPreference).toBe('Subjective, Objective, Plan');
+    });
+
+    it('does not use parenthesis contents that are not a list', async () => {
+      const saved = await run('Structured Flow (mostly chronological)');
+      expect(saved.reportData.sectionOrderPreference).toBe('Structured Flow');
+    });
+
+    it('drops the partial last heading of a parenthesised list the cap cut before ")"', async () => {
+      const headings = Array.from({ length: 12 }, (_, i) => `Heading ${i}`);
+      const value = `structured (${headings.join(' -> ')} -> Follow Up Instr`.padEnd(200, 'z');
+      expect(value.length).toBe(200);
+      const saved = await run(value);
+      expect(saved.reportData.sectionOrderPreference).toBe(headings.join(', '));
+    });
   });
 
   it('drops the half-written last heading when a sentence runs into the 200-character cap', async () => {

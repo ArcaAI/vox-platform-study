@@ -45,6 +45,14 @@ import { SecretsService } from '../baseServices/_meta/secrets';
 import { IPhiRedactor } from '../gate-edit-mining/IPhiRedactor';
 import { GenerateDnaReportJobPayload, DnaReportJobResult } from './dna-writing-style.service';
 import { DnaMemoryStore } from './dna-memory.store';
+import {
+  LAB_REPRESENTATION_LABELS,
+  measureStyleFeatures,
+  type LabRepresentation,
+  type MeasuredStyle,
+  type StyleMeasurementConfig,
+} from './dna-style-measurement';
+import { DNA_STYLE_DEFAULTS, DNA_STYLE_KEYS } from '../settings-registry/descriptors/dna-style-measurement.descriptors';
 import { TenantSettingsService } from '../settings-registry/tenant-settings.service';
 import { JobMetricsService } from '../baseServices/observability/job-metrics.service';
 import { IMetricsService } from '../baseServices/metrics/IMetricsService';
@@ -243,6 +251,8 @@ export class DnaWritingStyleProcessor extends WorkerHost {
       let ingestSummary: DnaIngestSummary | null = null;
       // TASK-1034 — the memory samples this report is built from; stamped consumed once it is saved.
       let consumedSampleIds: string[] = carriedSampleIds ?? [];
+      // BUG-063 — the clinician's own text only: `samples` also holds `AI DRAFT:` blocks.
+      let doctorTexts: string[] = [];
 
       // Gate BOTH paths on the effective DNA flag (tenant AND doctor). A
       // doctor who has opted out (or whose tenant disabled DNA) must never be
@@ -268,8 +278,10 @@ export class DnaWritingStyleProcessor extends WorkerHost {
         const rendered = DnaWritingStyleProcessor.renderIngestedSeries(ingestedSamples, maxContextChars);
         samples = rendered.corpus;
         ingestSummary = rendered.summary;
+        doctorTexts = rendered.texts;
       } else if (textSamples && textSamples.length > 0) {
         samples = textSamples.join('\n\n---\n\n');
+        doctorTexts = textSamples;
         // Generate-from-history passes samples directly plus the
         // selected source IDs; record them so the report stays explainable.
         if (sourceIds && sourceIds.length > 0) {
@@ -344,6 +356,7 @@ export class DnaWritingStyleProcessor extends WorkerHost {
         sourceContextItemIds = kept.filter((p) => !p.memory).map((p) => p.id);
         consumedSampleIds = [...kept.filter((p) => p.memory).map((p) => p.id), ...duplicateMemoryIds];
         samples = DnaWritingStyleProcessor.buildCorpus(kept);
+        doctorTexts = kept.map((p) => p.approved);
       }
 
       if (samples.length > maxContextChars) {
@@ -360,6 +373,9 @@ export class DnaWritingStyleProcessor extends WorkerHost {
       if (!this.phiRedactor) {
         throw new Error('PHI redactor is not available; refusing to send an unredacted DNA corpus to TEXT');
       }
+      // BUG-063 (OD-5) — measured here because redaction can alter the text it reads. Only the two
+      // enum values in `measured` are held past this point.
+      const measured = measureStyleFeatures(doctorTexts, this.readMeasurementConfig(tenantId, maxContextChars));
       samples = await this.phiRedactor.redact(samples, 'full');
 
       await job.updateProgress(20);
@@ -475,7 +491,8 @@ export class DnaWritingStyleProcessor extends WorkerHost {
           this.jobService.notifyFailed(job.data.jobId, 'DNA analysis returned an unparseable or non-conforming response');
           throw new Error('DNA analysis returned an unparseable or non-conforming response');
         }
-        reportData = parsed;
+        // After validation, so a tenant's closed schema cannot reject a value code measured.
+        reportData = DnaWritingStyleProcessor.withMeasuredStyle(parsed, measured);
         // The persisted `styleText` is rendered DETERMINISTICALLY from the
         // validated closed-vocabulary fields — never the model's raw prose —
         // so nothing outside the schema's enum/length-capped values can ever
@@ -820,6 +837,26 @@ export class DnaWritingStyleProcessor extends WorkerHost {
     return this.appSettingsService.getValueWithDefault<number>(key, fallback);
   }
 
+  /** BUG-063 — the `dna-style.*` keys, tenant → SYSTEM → default. An unset list turns its measurement off. */
+  private readMeasurementConfig(tenantId: string, maxChars: number): StyleMeasurementConfig {
+    return {
+      abbreviationTerms: this.readTerms(tenantId, DNA_STYLE_KEYS.abbreviationTerms),
+      abbreviationMediumAt: this.readSetting(tenantId, DNA_STYLE_KEYS.abbreviationMediumAt, DNA_STYLE_DEFAULTS.abbreviationMediumAt),
+      abbreviationHighAt: this.readSetting(tenantId, DNA_STYLE_KEYS.abbreviationHighAt, DNA_STYLE_DEFAULTS.abbreviationHighAt),
+      abbreviationMinWords: this.readSetting(tenantId, DNA_STYLE_KEYS.abbreviationMinWords, DNA_STYLE_DEFAULTS.abbreviationMinWords),
+      labTerms: this.readTerms(tenantId, DNA_STYLE_KEYS.labTerms),
+      labSlashMinCount: this.readSetting(tenantId, DNA_STYLE_KEYS.labSlashMinCount, DNA_STYLE_DEFAULTS.labSlashMinCount),
+      maxChars,
+    };
+  }
+
+  private readTerms(tenantId: string, key: string): string[] {
+    const value = this.tenantSettings
+      ? this.tenantSettings.resolve<string[]>(key, tenantId).value
+      : this.appSettingsService.getValueWithDefault<string[]>(key, []);
+    return Array.isArray(value) ? value : [];
+  }
+
   /**
    * TASK-1034 — the clinician's DNA memory, decrypted, newest first. Empty when the repository or
    * the secrets backend is not composed (the text exists only as ciphertext). A sample that fails to
@@ -1049,7 +1086,7 @@ export class DnaWritingStyleProcessor extends WorkerHost {
   private static renderIngestedSeries(
     items: ReadonlyArray<{ text: string; writtenAt: string; kind?: string; sourceRef?: string }>,
     maxContextChars: number,
-  ): { corpus: string; summary: DnaIngestSummary } {
+  ): { corpus: string; summary: DnaIngestSummary; texts: string[] } {
     // L5/F3 — a `writtenAt` that `Date.parse` cannot read sorts unpredictably here and renders a
     // window of `Invalid Date` that is then persisted as the profile's provenance. The service
     // refuses one at enqueue; this is the second lock, for a payload that reached the queue
@@ -1085,6 +1122,7 @@ export class DnaWritingStyleProcessor extends WorkerHost {
 
     return {
       corpus,
+      texts: kept.map((item) => item.text),
       summary: { itemCount: kept.length, from: kept[0]!.writtenAt, to: kept[kept.length - 1]!.writtenAt, kinds },
     };
   }
@@ -1159,10 +1197,17 @@ export class DnaWritingStyleProcessor extends WorkerHost {
    *
    * The model is told "headings only" but writes sentences; the constrained decoder then cuts the
    * value at `maxLength`, and the renderer's trailing "." produced "(." / "followed by a.". Repair:
-   * drop parenthetical asides and any unbalanced "(" tail, cut at the first sentence end, turn
-   * arrows into commas, strip markup characters, and keep only heading-shaped segments (start with a letter in any script, at most 5 words; case is kept as written). A value longer than
-   * `maxLength` is left untouched so `conformsToSchema` still rejects it (PHI channel, TASK-700).
-   * A clean list cut mid-heading exactly at the cap is undetectable and kept as the model wrote it.
+   * take a list held in parentheses when the text before them is not a list, otherwise drop
+   * parenthetical asides and any unbalanced "(" tail; cut at the first sentence end, turn arrows
+   * into commas, strip markup characters, and keep only heading-shaped segments (start with a
+   * letter in any script, at most 5 words; case is kept as written). Parenthesis contents pass the
+   * same heading filter. A value longer than `maxLength` is left untouched so `conformsToSchema`
+   * still rejects it (PHI channel, TASK-700).
+   *
+   * OD-7: a value exactly at `maxLength` whose list runs to its very end drops the last segment,
+   * because the cap may have cut that heading. Accepted cost: a complete list of exactly that
+   * length loses one heading. A list that ended earlier (sentence or parenthesis tail removed) is
+   * whole, so it keeps every heading.
    */
   private static normaliseSectionOrder(parsed: unknown, schema: Record<string, unknown>): void {
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
@@ -1172,11 +1217,9 @@ export class DnaWritingStyleProcessor extends WorkerHost {
     const props = DnaWritingStyleProcessor.asRecord(schema.properties);
     const maxLength = DnaWritingStyleProcessor.asRecord(props?.sectionOrderPreference)?.maxLength;
     if (typeof maxLength === 'number' && raw.length > maxLength) return;
-    const stripped = DnaWritingStyleProcessor.stripSectionOrderSyntax(raw);
+    const { text, reachesEnd } = DnaWritingStyleProcessor.stripSectionOrderSyntax(raw);
 
-    const text = stripped;
-
-    let segments = text
+    const segments = text
       .split(/[,;\n]/)
       .map((segment) =>
         segment
@@ -1185,23 +1228,45 @@ export class DnaWritingStyleProcessor extends WorkerHost {
           .trim(),
       )
       .filter((segment) => segment.length > 0);
+    if (reachesEnd && raw.length === maxLength) segments.pop();
     const headings = segments.filter((segment) => /^\p{L}/u.test(segment) && segment.split(' ').length <= 5);
     // Nothing usable ⇒ store an empty value (the renderer omits the line) rather than reject the report.
     obj.sectionOrderPreference = [...new Set(headings)].join(', ');
   }
 
-  /** Repair step of `normaliseSectionOrder`: asides, sentence tails, arrows and markup out. */
-  private static stripSectionOrderSyntax(raw: string): string {
-    let text = raw.replace(/\([^()]*\)/g, ' ');
-    const open = text.indexOf('(');
-    if (open !== -1) text = text.slice(0, open);
+  /**
+   * Repair step of `normaliseSectionOrder`: asides, sentence tails, arrows and markup out.
+   * `reachesEnd` is false when a tail was removed, so the list did not run into the end of `raw`.
+   */
+  private static stripSectionOrderSyntax(raw: string): { text: string; reachesEnd: boolean } {
+    const isList = (value: string): boolean => /->|=>|→|[,;]/.test(value);
+    const firstParenthesis = /^([^(]*)\(([^()]*)(\)?)/.exec(raw);
+    let text: string;
+    let reachesEnd = true;
+    if (firstParenthesis && !isList(firstParenthesis[1]) && isList(firstParenthesis[2])) {
+      text = firstParenthesis[2];
+      reachesEnd = firstParenthesis[3] === '';
+    } else {
+      text = raw.replace(/\([^()]*\)/g, ' ');
+      const open = text.indexOf('(');
+      if (open !== -1) {
+        text = text.slice(0, open);
+        reachesEnd = false;
+      }
+    }
     const sentenceEnd = text.search(/\.\s/);
-    if (sentenceEnd !== -1) text = text.slice(0, sentenceEnd);
-    return text
-      .replace(/->|=>|→/g, ',')
-      .replace(/[*_#`|"[\]{}<>]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
+    if (sentenceEnd !== -1) {
+      text = text.slice(0, sentenceEnd);
+      reachesEnd = false;
+    }
+    return {
+      text: text
+        .replace(/->|=>|→/g, ',')
+        .replace(/[*_#`|"[\]{}<>]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+      reachesEnd,
+    };
   }
 
   /**
@@ -1248,6 +1313,19 @@ export class DnaWritingStyleProcessor extends WorkerHost {
   }
 
   /**
+   * BUG-063 (OD-5, OD-9) — a measured value replaces the model's. `labRepresentation` has one
+   * writer, this code, so a value from a tenant schema that happens to declare the key is dropped.
+   */
+  private static withMeasuredStyle(profile: Record<string, unknown>, measured: MeasuredStyle): Record<string, unknown> {
+    const { labRepresentation: _modelValue, ...rest } = profile;
+    return {
+      ...rest,
+      ...(measured.abbreviationFrequency ? { abbreviationFrequency: measured.abbreviationFrequency } : {}),
+      ...(measured.labRepresentation ? { labRepresentation: measured.labRepresentation } : {}),
+    };
+  }
+
+  /**
    * Deterministically render the persisted `styleText` from a
    * schema-validated DNA profile. Every value used here has already passed
    * `conformsToSchema` (a closed enum or a length-capped string), so this can
@@ -1263,6 +1341,7 @@ export class DnaWritingStyleProcessor extends WorkerHost {
     const sectionOrderPreference = str(profile.sectionOrderPreference, '');
     const abbreviationFrequency = str(profile.abbreviationFrequency, 'medium');
     const toneFormality = str(profile.toneFormality, 'neutral');
+    const labRepresentation = LAB_REPRESENTATION_LABELS[profile.labRepresentation as LabRepresentation];
 
     return [
       `Sentence structure: ${sentenceStructure}.`,
@@ -1270,6 +1349,7 @@ export class DnaWritingStyleProcessor extends WorkerHost {
       `Lists vs narrative: ${listVsNarrative}.`,
       sectionOrderPreference ? `Preferred section order: ${sectionOrderPreference}.` : null,
       `Abbreviation frequency: ${abbreviationFrequency}.`,
+      labRepresentation ? `Lab Representation: ${labRepresentation}.` : null,
       `Tone: ${toneFormality}.`,
     ]
       .filter((part): part is string => part !== null)

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Completed |
+| Status | In Progress |
 | Type | bugfix (truncation and syntax leak), plus a feature gap (layout tokens) and a model-quality item |
 | Source | https://github.com/ArcaAI/project-hope/issues/63 (NeenaPanicker, 2026-10-13, labels `bug`, `Playground`; assignee dohuta; board status Backlog) |
 | Severity | Medium. The persisted style text is injected into note generation prompts, so malformed text degrades output; no data loss |
@@ -69,7 +69,183 @@ Verification: `pnpm --filter @arcaai/applications test -- dna-writing-style`, `p
 - Tests: `dna-writing-style.processor.section-order.bug063.test.ts` (5 cases). RED: 5 failed (e.g. `expected '**Subjective**, `Objective`, | Assessment |, # Plan' to be 'Subjective, Objective, Assessment, Plan'`). GREEN: `src/services/dna-writing-style` 28 files / 402 tests, `.phi-containment` included.
 - Existing stored truncated reports do not self-heal; weekly regeneration refreshes them. No backfill.
 
+## Re-investigation 2026-11-06 (read-only, no code changed)
+Why: issue #63 is still open while this ticket says Completed. The 2026-10-31 work fixed only part of symptom 3; OD-2 and OD-3 deferred symptoms 1 and 2. The owner should decide whether Status stays Completed. Line numbers below are `dev-2.3` today; the `processor.ts` numbers in Current State Evaluation are older.
+
+Path: screen splits pasted text on blank lines into `textSamples` (`my-dna-style-screen.tsx:28,98-100`) -> job -> joined corpus (`dna-writing-style.processor.ts:272`) -> 100k char cap (`:349`) -> full redaction (`:363`) -> analyst or tenant template (`:372-383`) -> `apps/text` `/generate` (`:914-956`) -> `normaliseSectionOrder` (`:473`) -> `conformsToSchema` (`:474`) -> `buildStyleTextFromSchema` (`:483`, `:1257`).
+
+### Symptom 1: missed structural tokens (Markdown table, inline slash labs)
+- **Root cause, confirmed in code: the contract cannot express them.** `DNA_OUTPUT_SCHEMA` has no lab or layout property and is closed (`07-prompt-template.ts:134-166`); the prompt never asks about data layout; the renderer prints six fixed fields (`processor.ts:1267-1274`). No prompt or model change alone can produce the token. OD-2 deferred this, so it is unfixed.
+- Not caused by input loss, by code reading: nothing strips `|` or `/` before the model. Whether redaction alters table rows or `X/Y/Z` values is unverified (suspected low).
+- **Proposed fix:** add a closed enum such as `labRepresentation: table | inline_slash | prose | none`, add one prompt line, render it. An enum adds no PHI channel. Better still, derive it deterministically from the corpus before redaction (table rows and slash patterns are countable), because a small model may misjudge it just as it does abbreviations.
+- Layers: seed schema and prompt (`07-prompt-template.ts`; `25-agents.ts` inherits), processor renderer, tests. Risk flags: contract consumed by note generation; prompt/schema rollout to the SYSTEM agent. A tenant `DNA_ANALYSIS` template keeps its own schema and would not get the field.
+
+### Symptom 2: abbreviation frequency misclassified
+- **Root cause, suspected (medium): an undefined LLM judgement on a small model.** Confirmed facts: the value is purely model-chosen from `low|medium|high` (`07-prompt-template.ts:148`); neither prompt nor schema defines thresholds; no code measures abbreviations (`processor.ts` has no such step); the analyst is `lms-gemma-4-e2b-it-qat`, temperature 0, reasoning off (`25-agents.ts:1213-1229`). Temperature 0 explains why it is repeatable. All three personas returned the same `mixed / moderate / high / formal`, while `listVsNarrative` did vary, which points to a default-like answer on this field.
+- Ruled out: the renderer fallback, which is `medium`, not `high` (`processor.ts:1264`).
+- Not yet excluded: `[REDACTED]` masks or short-form lab values biasing the model. Needs the raw model JSON on a synthetic corpus.
+- Scope note: only V2 is a clear false positive. V1 is described as "standard shorthand" and V3 as telegraphic, so `high` may be correct there; the issue does not say they should be lower.
+- **Proposed fix:** compute abbreviation density in the processor before redaction and let it decide the enum (or at minimum pass it as a hint), with the abbreviation list and thresholds in `db-config`/`global-kv`, not literals. Cheaper first step: add a rubric to the prompt and measure on the three personas. Changing the model is a platform-admin config change, and the same measurement would justify it.
+- Layers: processor, config tier, tests. Risk flags: config tier; PHI (the counter must emit only the enum).
+
+### Symptom 3: truncation and syntax leak
+- **Root cause, confirmed by measurement: the 200 character `maxLength`.** All three issue values measure exactly 200, and the renderer's "." produces "(." (`processor.ts:1271`). This is not `max_tokens` or JSON parsing: the agent allows 2048 tokens, later fields (`abbreviationFrequency`, `toneFormality`) still arrived, and a token cut-off would have failed `JSON.parse` (`:460`). That the engine's constrained decoder is what applied the cap is inferred, not observed.
+- **Partly fixed by `6b7f68f54`, with a remaining defect.** A copy of the normaliser run on the issue values (`processor.ts:1175-1205`):
+  - V1 -> `Subjective, Objective, Trend Commentary, Assessment, Plan` (good)
+  - V2 -> `Clinical Note, Physical Exam/Labs, Care Coordination & Plan` (good)
+  - V3 -> `structured` (**wrong**: the real order was inside the parentheses, which are deleted, so the output is `Preferred section order: structured.`)
+- Also remaining: a clean heading list cut at the cap keeps its partial last heading (`Follow-up Instr`); the code comment admits this (`:1165`). The cut only reaches the renderer in that case, because sentence tails are removed first.
+- **Proposed fix:** when text before the first "(" is not a heading list but the parentheses hold an arrow or comma list, use the contents. Drop the last segment only when the value length equals `maxLength` (the 2026-10-31 review removed a cap-based drop as undecidable; at exactly the cap, losing one heading is the safer error, an owner call). Keep the 200 cap (TASK-700).
+- Layers: processor and its test only. Risk flag: PHI containment; parenthetical contents must pass the same heading filter.
+
+### Confirmed versus not verified
+- Confirmed: schema, prompt, renderer and normaliser behaviour from code; the 200 character measurement; V1-V3 normaliser output (from a copy of the code, not the running service).
+- Not verified: a live regenerate on the three personas (the issue was filed 2026-10-13, before the fix); raw model JSON; whether dev runs `6b7f68f54` or later; whether the dev SYSTEM agent row carries the new prompt (it needs reseed or promote-to-system); any tenant `DNA_ANALYSIS` override on the tester's tenant, which would win over the agent prompt and may hold an older schema. Loki for "DNA analysis returned an unparseable" over 7 days returned nothing, with namespace selector `.*hope.*`; this is weak evidence since the selector was not validated. Issue screenshots were not opened.
+
+### Open questions (owner)
+- OQ-1: reopen OD-2? The reporter's expected result cannot be met without it.
+- OQ-2: reopen OD-3, with deterministic density, or a prompt rubric first?
+- OQ-3: are V1 and V3 `high` acceptable, so the acceptance test is V2 only?
+- OQ-4: at exactly the cap, drop the last heading?
+- OQ-5: keep this ticket Completed and open a follow-up, or move it back to In Progress?
+
+### Decisions, second pass (owner approved in chat, 2026-11-06; supersede OD-2 and OD-3 of 2026-10-31)
+- OD-4 (OQ-1): add `labRepresentation` as a closed enum; the rendered text uses the wording `Lab Representation: Markdown Table` / `Inline Slash Notation`.
+- OD-5 (OQ-2): measure abbreviation density and lab layout in code, before redaction, outputting only enum values. Word list and thresholds live in the config tier, not literals. Code-derived values render regardless of a tenant template's schema.
+- OD-6 (OQ-3): acceptance is V2 = `low`; V1 and V3 follow the measured density, to be confirmed with the reporter.
+- OD-7 (OQ-4): a value exactly at `maxLength` drops its last heading. Accepted cost: a complete list of exactly that length loses one heading.
+- OD-8: order is baseline check, normaliser fix, deterministic features (Major gates), then rollout with a one-off regeneration of affected reports. Comparing a stronger analyst model comes after the persona fixture exists.
+
+## Baseline 2026-11-06 (OD-8 step 1, read-only, no cluster change)
+| Check | Result | Evidence |
+|---|---|---|
+| Commit dev runs | `d3816bf1c` | Argo `hope-v2-dev` history id 308 = deployment revision `bb96eca`, "promote(dev): dev-d3816bf1 from pipeline #1093", deployed 2026-11-05T16:20:32Z. Argo reports OutOfSync/Missing at app level; per-Deployment images were not read |
+| 2026-10-31 fix in that build | Yes | `6b7f68f54` is an ancestor of `d3816bf1c`. So the `structured` V3 defect is live on dev |
+| SYSTEM `dna-writing-style-analyst` has the headings-only prompt | **NOT RUN** | No read path: Rancher MCP `Unauthorized`, kube context is local orbstack only, Postgres MCP `ECONNREFUSED`, Grafana has no SQL datasource |
+| Tenant `DNA_ANALYSIS` template on the tester's tenant | **NOT RUN** | Same reason; the tester's tenant id is also not known from the issue |
+| Live regenerate on V1/V2/V3 | **NOT RUN** | No dev login or synthetic notes in this session; it would also create reports, which is a cluster data change |
+
+Issue values re-measured from the issue text: V1, V2, V3 are 200, 200 and 200 characters.
+
+## Implementation Summary, second pass
+### Step 2: normaliser (OD-7), done
+- `stripSectionOrderSyntax` now uses a list held in the first parentheses when the text before them holds no list separator and the parentheses do (arrow, comma, semicolon). Contents go through the same heading filter, so a digit-first or over-5-word segment is dropped. Otherwise behaviour is unchanged. It also reports `reachesEnd`.
+- `normaliseSectionOrder` drops the last raw segment when `raw.length === maxLength` and `reachesEnd`. It drops from raw segments, before the heading filter, so an over-long cut clause does not cost the heading before it. The 200 cap is unchanged.
+- **Reading of OD-7, for the owner to confirm:** the drop applies only when the list runs to the end of the value. All three issue values are exactly 200, so a drop on every value at the cap would lose `Assessment/Plan` from V3, which the task requires to be kept, and `Plan` from V1. When a sentence or parenthesis tail was removed, the cap cut that tail and not the list.
+- Test changed on purpose: `keeps every heading of a clean list that is exactly 200 characters long` is now `drops the last heading ...`, because OD-7 reverses that 2026-10-31 expectation.
+- Result on the issue values: V1 `Subjective, Objective, Trend Commentary, Assessment, Plan`; V2 `Clinical Note, Physical Exam/Labs, Care Coordination & Plan`; V3 `Vitals, Symptoms/Review, Labs, Assessment/Plan`.
+
+- Evidence. RED (5 failed, 13 passed): `AssertionError: expected 'structured' to be 'Vitals, Symptoms/Review, Labs, Assess…'`. GREEN: `Tests 18 passed (18)`.
+- Gate ②: `vitest related dna-writing-style.processor.ts --run`: 1447 of 3059 files, 17079 passed, 19 failed, 1 skipped, 145 files failed. All 145 failed on unbuilt workspace packages in this fresh worktree (`Failed to resolve entry for package "@arcaai/async-contract"`, `Failed to resolve import "@arcaai/room"`). After building those two, those same 145 files: `{'numTotalTests': 1594, 'numPassedTests': 1594, 'numFailedTests': 0}`. `pnpm --filter @arcaai/applications typecheck` clean. ESLint on the processor: 0 errors, 3 `require-description` warnings on directive comments this change did not touch.
+- NOT RUN: gate ③ (orchestrator, after merge); live regenerate.
+
+## Plan: OD-4 / OD-5 deterministic features (OD-8 step 3, Major, APPROVED 2026-11-06)
+**Approval record:** the owner approved this plan "as recommended" in chat on 2026-11-06. That settles:
+- OD-9 (OQ-6): `labRepresentation` is NOT added to `DNA_OUTPUT_SCHEMA`. Code measures it and is the only writer, so OD-4's "closed enum" lives in code. No promote-to-system for this step.
+- OD-10 (OQ-7): enum is `markdown_table | inline_slash | none`.
+- OD-11 (OQ-8): a table counts only when it contains a term from `dna-style.lab-terms`.
+- OD-12 (OQ-9): both word lists are tenant-overridable; the one-bit check by a tenant admin on their own tenant's notes is accepted.
+- OD-13 (OQ-10): a clinician reviews the two word lists; this session drafts them. The seeded lists are DRAFT until that review.
+- OD-14 (OQ-11): `confidenceScores` is left as the model wrote it.
+- OD-15: the OD-7 reading in Implementation Summary, second pass, is confirmed: the drop applies only when the list reaches the end of the value.
+
+Tier: Major. Risk flags: config tier, PHI, contract consumed by note generation.
+
+### Acceptance criteria
+- AC-1: Given notes with no listed abbreviation (V2), when a report generates, then `abbreviationFrequency` is `low` whatever the model returned (OD-6).
+- AC-2: Given notes with a Markdown lab table (V1), then `styleText` contains `Lab Representation: Markdown Table.`
+- AC-3: Given notes with inline slash labs (V3), then `styleText` contains `Lab Representation: Inline Slash Notation.`
+- AC-4: Given a tenant `DNA_ANALYSIS` template whose closed schema lacks the field, both values still persist and render, and the report is not rejected (OD-5).
+- AC-5: Given PHI-shaped sentinels in the notes, nothing persisted, logged or sent to TEXT carries a count, ratio, matched word or corpus fragment; only enum values leave the measuring step.
+- AC-6: Given an unset word list, the model's `abbreviationFrequency` stands and no lab line renders.
+- AC-7: Given a tenant value for a key, it wins over SYSTEM; with none, SYSTEM applies.
+
+Out of scope: comparing analyst models (OD-8, after the fixture exists); console changes; backfill code; non-English abbreviation lists.
+
+### Open point 1: config tier
+`global-kv`, in a new `dna-style-measurement.descriptors.ts` modelled on `dna-regeneration.descriptors.ts` (`maxScope: 'tenant'`, `failMode: 'open-to-default'`), read through the existing tenant → SYSTEM `tenantSettings.resolve`. Values are SYSTEM rows seeded in `08-dna-writing-style.ts` beside `DNA_REGEN_SETTINGS`. The word lists are a taxonomy, so the descriptor default is an empty list and the content lives only in the seeded row; an unset list turns measurement off (AC-6).
+
+| Key | Type | Proposed SYSTEM value |
+|---|---|---|
+| `dna-style.abbreviation-terms` | array | reviewed list of clinical abbreviations, matched case-sensitively so `AS` is not `as` |
+| `dna-style.abbreviation-medium-at` | number, percent of words | 2, provisional |
+| `dna-style.abbreviation-high-at` | number, percent of words | 8, provisional |
+| `dna-style.abbreviation-min-words` | integer | 50, below this the model's value stands |
+| `dna-style.lab-terms` | array | reviewed list of lab names |
+| `dna-style.lab-slash-min-count` | integer | 2 |
+
+Thresholds are provisional until measured on the synthetic persona fixture; the plan does not claim they are right.
+
+### Open point 2: how measured values travel past redaction
+- A pure `measureStyleFeatures(texts, config)` in a new file `dna-style-measurement.ts` runs just before `phiRedactor.redact` (`processor.ts:363`). It returns `{ abbreviationFrequency: enum | null, labRepresentation: enum | null }` and nothing else. The processor holds only that small object across the redaction and the TEXT call. No count, ratio or matched word leaves the function, and nothing in it logs.
+- **Finding: it must not measure `samples` as a whole.** `buildCorpus` (`processor.ts:849`) puts `AI DRAFT:` text beside `DOCTOR APPROVED:` text, so the model's own wording would count as the doctor's. Each branch instead records the doctor-written texts (approved text, `textSamples`, ingested items), bounded by `dna-regen.max-context-chars`.
+- Values are merged into `reportData` after `conformsToSchema` (`processor.ts:474`), so a closed tenant schema cannot reject them (AC-4), and before `buildStyleTextFromSchema`, which gains one line. They render after the abbreviation line; `none` renders no line.
+- Lab layout: `markdown_table` needs a `|---|` separator row in a table that contains a lab term. `inline_slash` needs at least `lab-slash-min-count` numeric groups of 3 or more parts that are not date-shaped, so `120/80` and `12/03/2026` do not count. If both occur, the higher count wins.
+
+### Open point 3: how note generation consumes the line
+No consumer change. `styleText` is an opaque string everywhere it is read: `prompt-assembly.service.ts:1020-1025`, `harness-internal.service.ts:2150`, `pre-summary.processor.ts:620`, `live-documentation.service.ts:11195`, `consultation-read-model.assembler.ts:108`. Nothing parses it, and `abbreviationFrequency` has no reader outside the processor and seed. `reportData` is `Record<string, unknown>` in the API DTOs, so no route or generated artifact changes. One SDK type gains an optional field (`DnaReportData`, `packages/agentic-sdk-v2/src/types/dna.ts:47`). Whether a note model actually follows the line is not provable by unit test; it belongs to the live check.
+
+### Decisions needed from the owner
+- OQ-6: **deviation from OD-4's wording.** Recommended: do NOT add `labRepresentation` to `DNA_OUTPUT_SCHEMA` for the model to fill. OD-5 has code measure it, so a model answer would be thrown away, and leaving the schema alone means no promote-to-system for this step. The closed enum lives in code and is the only value written.
+- OQ-7: enum values. Recommended `markdown_table | inline_slash | none`, dropping `prose`: nothing asks for it and it needs a further heuristic.
+- OQ-8: gate tables on `lab-terms`? Recommended yes, or a medication table reports `Lab Representation: Markdown Table`.
+- OQ-9: word list scope. Rule 2 says tenant-overridable, recommended. Accepted risk to confirm: a tenant admin who edits the list can use the enum as a one-bit "does this word appear" check on their own tenant's notes, once per regeneration. `globalOnly` closes that but is a documented rule 2 exception.
+- OQ-10: who reviews the two word lists? A clinician should; this session will draft them for review.
+- OQ-11: stale model confidence. `confidenceScores` keeps the model's score for a field code has overwritten. No code reads it. Recommended: leave it.
+
+### Test list (one per AC, lowest layer)
+| AC | Test | File |
+|---|---|---|
+| AC-1 | zero listed words gives `low`; density at each threshold; below `min-words` gives `null` | `__tests__/dna-style-measurement.bug063.test.ts` |
+| AC-2, AC-3 | table with lab term; table without; slash triples; `120/80` and dates ignored; both present | same |
+| AC-1..3 | synthetic V1/V2/V3 end to end with a stubbed model returning `high` | `__tests__/dna-writing-style.processor.measured-style.bug063.test.ts` |
+| AC-4 | template with closed schema lacking the field | same |
+| AC-5 | sentinels absent from `reportData`, `styleText` and logger calls; measured before redact; `AI DRAFT` text not counted | same |
+| AC-6 | empty lists leave model value, no lab line | same |
+| AC-7 | descriptors registered; tenant value wins | `settings-registry/__tests__/dna-style-measurement.descriptors.bug063.test.ts` |
+| Seed | SYSTEM rows present | `packages/database/.../seed/__tests__/` |
+| PHI scan | the new line scores zero in `scanText` | `packages/database/scripts/__tests__/dna-phi-scan.test.ts` |
+
+### Test-impact map
+| Existing test | Impact |
+|---|---|
+| `dna-writing-style.processor.phi-containment.test.ts`, `.memory.task1034`, `.test.ts` (pin `Abbreviation frequency:`) | None expected: their settings double returns the empty default, so measurement is off. Run in gate ② |
+| `.section-order.bug063`, `.hidden-agent.task974`, `.usage.task974`, `.departments.task1102` | None expected, same reason |
+| `dna-regeneration.descriptors.task1034.test.ts` | None: new keys go in a new file |
+| `dna-phi-scan.test.ts` | Extended, see test list |
+| `seed` schema parity tests | None if OQ-6 is accepted; otherwise they change with the schema |
+
+File order: descriptors and seed rows → `dna-style-measurement.ts` → processor capture, merge, render → SDK type. Extra stage ③ gates: none for schema or routes; seed tests for the new rows.
+
+## Implementation Summary, step 3 (OD-4, OD-5, OD-9 to OD-14)
+- `dna-style-measurement.ts` (new): pure `measureStyleFeatures`, returns only the two enums. Terms match as whole tokens, case-sensitively, for both lists, so the lab list spells each case that should count (`Creatinine`, `creatinine`). A slash-joined token counts its parts (`BP/HR` is two). Slash groups inside a table do not count as inline notation. On a tie between tables and slash groups, the table wins.
+- `dna-writing-style.processor.ts`: each corpus branch records `doctorTexts` (never `AI DRAFT`); measured just before `phiRedactor.redact`; merged after `conformsToSchema` by `withMeasuredStyle`; `buildStyleTextFromSchema` adds the lab line after the abbreviation line. `withMeasuredStyle` also drops any `labRepresentation` from the model, so code stays the only writer (OD-9) even under a tenant schema that declares the key.
+- `dna-style-measurement.descriptors.ts` (new, registered in `registry.ts`): the six `dna-style.*` keys. Seed: `DNA_STYLE_SETTINGS` in `08-dna-writing-style.ts`, `name` equal to the descriptor label. SDK: optional `DnaReportData.labRepresentation`.
+- **The two seeded word lists are DRAFT, pending clinician review (OD-13).** Thresholds are provisional; the synthetic fixtures in the tests use a short test list, not the seeded lists, so the seeded lists have not been measured on persona notes.
+- Limit: terms are single tokens, so a two-word lab name matches only by its listed word.
+
+Evidence.
+- RED: 7 failed descriptor tests and the measurement suite failing on the missing module; processor `Tests 8 failed | 1 passed (9)`, for example `AssertionError: expected 'high' to be 'low'` and `expected undefined to be 'markdown_table'`; seed `Failed Tests 9` before the export existed. AC-6 was already green at RED, as it pins the unmeasured behaviour.
+- GREEN: `Test Files 3 passed (3)`, `Tests 37 passed (37)` (measurement, processor, descriptors); database seed, seed-global-settings and PHI scan `Tests 104 passed (104)`.
+- Gate ②: `vitest related` over the six changed source files: 1559 files, 0 failed; 19996 tests, 19995 passed, 0 failed, 1 skipped. Formatting ran after that; the DNA folder, seed and PHI scan suites were rerun afterwards.
+- Typecheck clean for `@arcaai/applications`, `@arcaai/database`, `@arcaai/vox` (vox after building `@arcaai/stt` in this worktree). ESLint 0 errors; 3 existing `require-description` warnings on the processor.
+- Test-impact map held: no existing assertion changed. `seed-global-settings.test.ts` gained the new rows in its duplicate check; `dna-phi-scan.test.ts` was extended.
+- NOT RUN: gate ③ (after merge); `pnpm --filter @arcaai/ui` tests (out of scope); live regenerate and any cluster or DB step.
+
+## Rollout notes (OD-8 step 4; nothing here has been run, each cluster step needs owner approval)
+1. Normaliser and measurement reach dev through the normal pipeline promote. Neither needs a migration.
+2. Read the SYSTEM analyst row. If it lacks the headings-only rule, author in Global and call `POST admin/agents/promote-to-system`, or reseed. Not needed for OQ-6 as recommended, but the 2026-10-31 prompt rule still depends on it.
+3. Have a clinician review the two draft word lists (OD-13), then write the `dna-style.*` SYSTEM rows (seed or settings registry). Until then measurement stays off and the symptoms remain. A reseed creates the rows but never overwrites an existing `value`, so later list changes go through the settings registry.
+4. Check for a tenant `DNA_ANALYSIS` template on the tester's tenant. Measured values apply either way, but its prompt keeps its own wording.
+5. Regeneration. Reports do not self-heal, and there is no backfill route: `POST .../schedule/run` queues only clinicians with `dna-regen.min-new-samples` new memory samples, so it will skip most. **Reports generated from pasted text cannot be regenerated at all, because `textSamples` are not stored; they need the note pasted again.** The one-off is therefore per clinician through **Generate my style**, or a small admin job if the owner wants one.
+6. Acceptance: regenerate V1/V2/V3 with synthetic notes, confirm V2 = `low` and both lab lines, then confirm V1 and V3 with the reporter (OD-6).
+
 ## Change History
+- 2026-11-06: owner approved the step 3 plan as recommended (OD-9 to OD-15); deterministic features implemented on `agent/bug-063-dna-style-967e47`; gates ① and ② green; word lists await clinician review; not merged.
+- 2026-11-06: baseline recorded (DB checks NOT RUN); normaliser fixed under OD-7; step 3 plan, OQ-6 to OQ-11 and rollout notes written, awaiting owner approval.
+- 2026-11-06: owner approved OD-4 to OD-8; implementation handed to its own session.
+- 2026-11-06: owner reopened this ticket (answers OQ-5); Status back to In Progress. OQ-1 to OQ-4 still open; no fix started.
+- 2026-11-06: read-only re-investigation for open issue #63: per-symptom findings added; found the V3 normaliser defect; Status left unchanged for the owner (OQ-5).
 - 2026-10-30: created from GitHub issue #63 (read-only investigation).
 - 2026-10-31: OD-1..3 recorded; processor normalisation + seed prompt rule implemented; status Completed.
 - 2026-10-31: review fix: Unicode/lowercase headings accepted, empty result stored as '' instead of failing, removed the cap-based last-heading drop (undecidable for a clean list; sentence tails are already cut at the sentence/paren boundary).

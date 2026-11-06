@@ -73,6 +73,7 @@ import { TRAINING_CAPTURE_SETTINGS } from './descriptors/training-capture.descri
 import { GATE_EDIT_EXEMPLAR_CAPTURE_SETTINGS } from './descriptors/gate-edit-exemplar-capture.descriptors';
 import { USER_IDENTITY_SETTINGS } from './descriptors/user-identity.descriptors';
 import { DNA_REGEN_SETTINGS } from './descriptors/dna-regeneration.descriptors';
+import { DNA_STYLE_SETTINGS } from './descriptors/dna-style-measurement.descriptors';
 import { CONSOLE_PUBLIC_URL_SETTINGS } from './descriptors/console-public-url.descriptors';
 import { NOTIFICATION_SETTINGS } from './descriptors/notifications.descriptors';
 import { SettingsRegistry } from './settings-registry';
@@ -85,6 +86,7 @@ export const HOPE_SETTINGS_REGISTRY: SettingsRegistry = new SettingsRegistry().r
   ...STORAGE_SETTINGS,
   // TASK-1034 — weekly, feedback-gated DNA writing-style regeneration (tenant-overridable).
   ...DNA_REGEN_SETTINGS,
+  ...DNA_STYLE_SETTINGS,
   // TASK-1056 — admin-console public origin for out-of-console links (tenant → SYSTEM).
   ...CONSOLE_PUBLIC_URL_SETTINGS,
   // TASK-1104 — the clinician notification inbox (note-ready producer switch + retention window).
