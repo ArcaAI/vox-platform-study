@@ -5130,6 +5130,98 @@
       "apiExcluded": false
     },
     {
+      "controller": "GuardrailModelSelectionController",
+      "handler": "list",
+      "method": "GET",
+      "path": "/api/v1/admin/guardrail/model-selection",
+      "routePath": "/admin/guardrail/model-selection",
+      "svcScopes": [
+        "svc:admin:guardrail:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "AiModel"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "GuardrailModelSelectionController",
+      "handler": "apply",
+      "method": "PUT",
+      "path": "/api/v1/admin/guardrail/model-selection",
+      "routePath": "/admin/guardrail/model-selection",
+      "svcScopes": [
+        "svc:admin:guardrail:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "update",
+          "AiModel"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "GuardrailModelSelectionController",
+      "handler": "restore",
+      "method": "POST",
+      "path": "/api/v1/admin/guardrail/model-selection/restore",
+      "routePath": "/admin/guardrail/model-selection/restore",
+      "svcScopes": [
+        "svc:admin:guardrail:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "update",
+          "AiModel"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "GuardrailModelSelectionController",
+      "handler": "test",
+      "method": "POST",
+      "path": "/api/v1/admin/guardrail/model-selection/test",
+      "routePath": "/admin/guardrail/model-selection/test",
+      "svcScopes": [
+        "svc:admin:guardrail:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "AiModel"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
       "controller": "GuardrailTenantPolicyController",
       "handler": "get",
       "method": "GET",

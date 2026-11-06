@@ -12,6 +12,9 @@ import { encodePathSegment } from '../../core/url';
 import { AdminResource } from './admin-resource';
 import type { AdminRequestOptions, IfMatchPrecondition } from './admin-resource';
 import type {
+  ApplyGuardModelSelectionRequest,
+  GuardModelSelectionResponse,
+  GuardModelTestResponse,
   GuardrailActivityResponse,
   GuardrailDryRunRequest,
   GuardrailDryRunResponse,
@@ -25,6 +28,8 @@ import type {
   GuardrailPolicyLaneResetResponse,
   GuardrailPolicyRevisionsResponse,
   GuardrailPostureResponse,
+  RestoreGuardModelSelectionRequest,
+  TestGuardModelSelectionRequest,
   UpdateGuardrailJudgeLanesRequest,
   UpdateGuardrailJudgeMetaRequest,
   UpdateGuardrailPolicyKeyRequest,
@@ -37,8 +42,8 @@ import type {
  * authenticates normally and is then refused here with 403; {@link AdminResource}
  * names the scope in that error's message.
  *
- * Backed by controllers GuardrailMetricsController, GuardrailPolicyController
- * (18 routes). Several controllers sharing one scope share one
+ * Backed by controllers GuardrailMetricsController, GuardrailModelSelectionController, GuardrailPolicyController
+ * (22 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -265,13 +270,80 @@ export class AdminGuardrailResource extends AdminResource {
   }
 
   /**
+   * List every guard task by kind, with its model and candidates
+   *
+   * Per kind (`nlp`, `llm`) the derived mode, and per task the model that runs, its threshold and residency, the state of its checks, how many tenant rows exist (counted, never changed), and the models that can serve it.
+   *
+   * `GET /api/v1/admin/guardrail/model-selection` — `GuardrailModelSelectionController.list`.
+   */
+  guardrailModelSelectionList(options: AdminRequestOptions = {}): Promise<GuardModelSelectionResponse> {
+    return this.request<GuardModelSelectionResponse>({
+      method: 'GET',
+      path: 'admin/guardrail/model-selection',
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Apply a selection
+   *
+   * Commits every changed task through the routing lifecycle, whole or not at all, writes each threshold to the model row before its election, audits who, old and new model, kind and reason, and invalidates guardrail.
+   *
+   * `PUT /api/v1/admin/guardrail/model-selection` — `GuardrailModelSelectionController.apply`.
+   */
+  apply(body: ApplyGuardModelSelectionRequest, options: AdminRequestOptions = {}): Promise<GuardModelSelectionResponse> {
+    return this.request<GuardModelSelectionResponse>({
+      method: 'PUT',
+      path: 'admin/guardrail/model-selection',
+      body,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Restore the previous selection in one action
+   *
+   * Reverses the latest apply, models and thresholds, and audits it.
+   *
+   * `POST /api/v1/admin/guardrail/model-selection/restore` — `GuardrailModelSelectionController.restore`.
+   */
+  guardrailModelSelectionRestore(body: RestoreGuardModelSelectionRequest, options: AdminRequestOptions = {}): Promise<GuardModelSelectionResponse> {
+    return this.request<GuardModelSelectionResponse>({
+      method: 'POST',
+      path: 'admin/guardrail/model-selection/restore',
+      body,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Compare a draft selection with what runs
+   *
+   * Runs the samples and optionally the built-in set through the current and the draft model of each task, side by side. Saves nothing. A draft model that is not resident stops the test unless `confirmLoad`; a confirmed load goes through residency`s capacity check, evicts nothing, and is unloaded after 60 idle seconds.
+   *
+   * `POST /api/v1/admin/guardrail/model-selection/test` — `GuardrailModelSelectionController.test`.
+   */
+  test(body: TestGuardModelSelectionRequest, options: AdminRequestOptions = {}): Promise<GuardModelTestResponse> {
+    return this.request<GuardModelTestResponse>({
+      method: 'POST',
+      path: 'admin/guardrail/model-selection/test',
+      body,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
    * List every governed guardrail policy key, grouped by its model row
    *
    * Every key of the guardrail policy-key catalogue (`policy-keys.json`, generated from guardrail `_SPECS`), grouped by the routing task key whose SYSTEM model row it lives on: current value (`_metadata.policy`), default (`_metadata.policyDefaults`, seed-owned), bounds, editability, the model row and its `_version`, and the last revision. `catalogueAvailable: false` when the artifact cannot be read (then no key is writable).
    *
    * `GET /api/v1/admin/guardrail/policy-keys` — `GuardrailPolicyController.list`.
    */
-  list(options: AdminRequestOptions = {}): Promise<GuardrailPolicyKeysResponse> {
+  guardrailPolicyList(options: AdminRequestOptions = {}): Promise<GuardrailPolicyKeysResponse> {
     return this.request<GuardrailPolicyKeysResponse>({
       method: 'GET',
       path: 'admin/guardrail/policy-keys',
@@ -366,7 +438,7 @@ export class AdminGuardrailResource extends AdminResource {
    *
    * `POST /api/v1/admin/guardrail/policy-keys/{key}/revisions/{revisionId}/restore` — `GuardrailPolicyController.restore`.
    */
-  restore(
+  guardrailPolicyRestore(
     key: string,
     revisionId: string,
     options: AdminRequestOptions & { query?: { taskKey?: string } } = {},

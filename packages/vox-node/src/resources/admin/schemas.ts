@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 706 component schemas the generated surface transitively
+ * Only the 721 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -895,6 +895,16 @@ export interface ApiKeyScopesCatalogResponse {
   categories: Record<string, ApiKeyScopeCatalogEntryResponse[]>;
   /** The three scope presets the create-key dialog offers before "Custom" */
   presets: ApiKeyScopePresetResponse[];
+}
+
+export interface ApplyGuardModelSelectionRequest {
+  /** Apply a draft that was not tested, or changed since its test. */
+  confirmUntested?: boolean;
+  /** The `draftHash` of the test of exactly this draft. */
+  draftHash?: string;
+  /** Why; recorded on the audit trail. */
+  reason: string;
+  selections: GuardModelSelectionItem[];
 }
 
 export interface ApprovePromptTemplateOverrideRequest {
@@ -3794,6 +3804,106 @@ export interface GoverningRunSummaryResponse {
   waitingSince?: string;
   workflowDefinitionSlug: string;
   workflowRunId: string;
+}
+
+export interface GuardCountsResponse {
+  caught: number;
+  falseFlags: number;
+  missed: number;
+  notJudged: number;
+}
+
+export interface GuardKindResponse {
+  kind: 'nlp' | 'llm';
+  /** Derived: `single` when every task of the kind runs the same model. Never stored. */
+  mode: 'single' | 'per_task';
+  tasks: GuardTaskResponse[];
+}
+
+export interface GuardModelCandidateResponse {
+  modelId: string;
+  /** The residency state: `loaded`, `not_loaded`, `loading`, `failed`, `unknown`. */
+  residency: string;
+  /** What a load reserves; `null` when no size is known. */
+  sizeBytes: number | null;
+  slug: string;
+}
+
+export interface GuardModelSelectionItem {
+  /** A SYSTEM catalogue model that can serve the task. */
+  modelId: string;
+  taskKey:
+    | 'guardrail.safety'
+    | 'guardrail.pii'
+    | 'guardrail.pii.spans'
+    | 'guardrail.injection'
+    | 'guardrail.judge.injection'
+    | 'guardrail.judge.unsafe_content'
+    | 'guardrail.judge.clinical_safety'
+    | 'guardrail.judge.leakage'
+    | 'guardrail.validate';
+  /** NLP only: the decision threshold, stored on the model row (`labelTaxonomy.threshold`). Absent = the row`s own; a row with none must be given one. */
+  threshold?: number;
+}
+
+export interface GuardModelSelectionResponse {
+  kinds: GuardKindResponse[];
+  /** A previous selection can be restored. */
+  restorable: boolean;
+}
+
+export interface GuardModelTestResponse {
+  /** Send back on apply: it says exactly this draft was tested. */
+  draftHash: string;
+  tasks: GuardTestTaskResponse[];
+}
+
+export interface GuardTaskCheckResponse {
+  id: string;
+  /** `off`: off on the platform default or for every tenant. `monitor`: on, but screened and not acted on. */
+  state: 'on' | 'off' | 'monitor';
+}
+
+export interface GuardTaskResponse {
+  candidates: GuardModelCandidateResponse[];
+  /** Empty for a task with no check. */
+  checks: GuardTaskCheckResponse[];
+  /** The model that runs: `guardrail.injection` with no row of its own runs the `guardrail.safety` model. */
+  modelId: string | null;
+  modelSlug: string | null;
+  residency: string;
+  taskKey: string;
+  /** Tenant routing rows for this task. Counted, never read or changed; they do not win at runtime. */
+  tenantRowCount: number;
+  threshold: number | null;
+}
+
+export interface GuardTestCaseResponse {
+  caseId: string;
+  current: GuardVerdictResponse;
+  draft: GuardVerdictResponse;
+  expected: 'flag' | 'pass' | null;
+  source: 'sample' | 'builtin';
+}
+
+export interface GuardTestSummaryResponse {
+  current: GuardCountsResponse;
+  draft: GuardCountsResponse;
+}
+
+export interface GuardTestTaskResponse {
+  cases: GuardTestCaseResponse[];
+  summary: GuardTestSummaryResponse;
+  taskKey: string;
+}
+
+export interface GuardVerdictResponse {
+  label: string | null;
+  latencyMs: number;
+  /** `not_judged` is never a pass: the model refused the window, or no model could answer. */
+  outcome: 'flag' | 'pass' | 'not_judged';
+  reason: string | null;
+  score: number | null;
 }
 
 export interface GuardrailActivityCategoryCount {
@@ -8238,6 +8348,11 @@ export interface ResponsibleUserResponse {
   id: string;
 }
 
+export interface RestoreGuardModelSelectionRequest {
+  /** Why; recorded on the audit trail. */
+  reason: string;
+}
+
 export interface RoleAssignmentScopeOverridesRequest {
   /** Departments of this tenant the assignment administers (DEPARTMENT_ADMIN). An empty list removes them all. */
   departmentIds?: string[];
@@ -9274,6 +9389,16 @@ export interface TestConnectionResponse {
   ok: boolean;
   /** The row status after this probe */
   providerStatus: 'DRAFT' | 'ENABLED' | 'DISABLED';
+}
+
+export interface TestGuardModelSelectionRequest {
+  /** Load a draft model that is not resident, through residency`s capacity check. Without it the test stops with 409. */
+  confirmLoad?: boolean;
+  /** Also run guardrail`s built-in set for each task. */
+  includeBuiltIn: boolean;
+  /** Synthetic admin text, never a consultation. Not stored, not logged. */
+  samples: string[];
+  selections: GuardModelSelectionItem[];
 }
 
 export interface TestPromptTemplateRequest {
