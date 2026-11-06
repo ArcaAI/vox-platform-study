@@ -261,7 +261,7 @@ Cluster row changes named, none made by this session:
 1. Six SYSTEM `GlobalSetting` rows `dna-style.*`: the migration writes them at the next `hope-db-migrate` run.
 2. SYSTEM `dna-writing-style-analyst`: bring `instruction.systemPrompt` to `DNA_ANALYSIS_CONTENT_V3` (author in Global, `POST admin/agents/promote-to-system`). Not needed for `dna-style.*`; the normaliser covers the gap meanwhile. Global's copy was not read.
 
-## Prompt-layer suggestions 2026-11-06 (proposed, nothing changed)
+## Prompt-layer suggestions 2026-11-06 (P-1 and P-3 drafted in the seed, see below)
 Owner direction, 2026-11-06: keep the architecture, data flow and agent and workflow process flow as they are, and fix through prompts, prompt structure and the harness where that can work.
 
 Impact of the fix as merged (`a105a1a5c` and `4e4823f1e`):
@@ -270,15 +270,27 @@ Impact of the fix as merged (`a105a1a5c` and `4e4823f1e`):
 
 | # | Layer | Suggestion | Why | How it reaches a tenant |
 |---|---|---|---|---|
-| P-1 | Finalize prompt, WRITING STYLE block (`25-agents.ts`, `CASENOTE_FINALIZATION_SYSTEM_PROMPT`) | In "sentence length, register, abbreviation habit, the order in which findings are stated within a heading", add "how lab results are laid out (a Markdown table or inline slash values)" | The block says "and to nothing else", so a correct `Lab Representation` line is excluded from the note. Without this, detecting the token may change nothing in the output | Content: promote to SYSTEM, then reference-set sync. ArcaAI seeds its own `casenote-finalization` (phase 29), so it needs the same edit |
+| P-1 | Finalize prompt, WRITING STYLE block (`25-agents.ts`, `CASENOTE_FINALIZATION_SYSTEM_PROMPT`) | In "sentence length, register, abbreviation habit, the order in which findings are stated within a heading", add "how lab results are laid out (a Markdown table or inline slash values)" | The block says "and to nothing else", so a correct `Lab Representation` line is excluded from the note. Without this, detecting the token may change nothing in the output | Content: promote to SYSTEM, then reference-set sync. ArcaAI's seed imports the same constant, but its cluster row is its own and needs the same update |
 | P-2 | Analyst prompt, SYSTEM row | Promote `DNA_ANALYSIS_CONTENT_V3` (the HEADINGS ONLY rule already in the seed) | Dev's row lacks it. The model then writes sentences that the normaliser has to repair | Configuration: author in Global, `promote-to-system` |
 | P-3 | Analyst prompt, new sentence | "For abbreviation frequency, judge only shortened words actually written in the notes. Use low when terms are spelled out in full, and do not count redaction markers or lab values as abbreviations." | Measurement returns nothing below `abbreviation-min-words`, so the model's answer stands on short samples, and neither prompt nor schema defines the levels | Same as P-2 |
 
-Harness: no change suggested. It carries `dnaStyleId` and takes the rendered text.
+Harness: no change suggested. It carries `dnaStyleId` and takes the rendered text. The gateway path also needs no change: `DNA_STYLE_GUIDANCE` already allows "tone, formatting, and section phrasing", so only the durable finalize prompt excluded layout.
 
 Limits: P-1 and P-3 are untested. Both need a run on the three personas, which means calling a model, and P-1 needs a before and after note. The P-1 wording stays inside the style boundary because layout never changes a fact; the block's rule that style may never change what the note says still applies.
 
 Not suggested: moving detection to the prompt in place of OD-5. It would need a schema field (reversing OD-9), a promotion, and a small model (`lms-gemma-4-e2b-it-qat`) judging layout, which is what failed in the issue.
+
+### Draft of P-1 and P-3 (owner asked, 2026-11-06)
+Seed text only: `CASENOTE_FINALIZATION_SYSTEM_PROMPT` gains the lab layout item, and `DNA_ANALYSIS_CONTENT_V3` gains the abbreviation sentence. No logic, schema, workflow or harness file changed, and a deploy does not change any cluster row.
+
+- Test `seed/__tests__/bug-063-style-prompts.test.ts`. RED: `Tests 2 failed | 2 passed (4)`, for example `expected '\nThe clinician`s own documentation s…' to contain 'how lab results are laid out'`. GREEN: `Tests 4 passed (4)`. Run with a scratch Vitest alias for `@arcaai/types`, which is not built in this worktree.
+- Not run: the existing suites that import these constants (lane rule). A grep found none pinning the changed sentences; gate ③ should cover them.
+- Not measured: whether a note model follows P-1, or the analyst follows P-3. No model was called.
+
+Cluster steps, none made; each needs owner approval:
+1. Compare a before and after note and a V1/V2/V3 report on synthetic notes, before any promotion. P-1 is in the prompt for every note, though it only matters when the style text has a lab line.
+2. Analyst (P-2 and P-3 together): update the Global row from `DNA_ANALYSIS_CONTENT_V3`, then `POST admin/agents/promote-to-system`.
+3. Finalizer (P-1): update `casenote-finalization` in Global, promote it, run reference-set sync, and update each tenant's own row, including ArcaAI and ArcaAI UAT. A tenant that edited its finalizer needs a manual merge, because sync may not carry the change over.
 
 ## Rollout notes (OD-8 step 4; nothing here has been run, each cluster step needs owner approval)
 1. Normaliser and measurement reach dev through the normal pipeline promote. Neither needs a migration.
@@ -289,6 +301,7 @@ Not suggested: moving detection to the prompt in place of OD-5. It would need a 
 6. Acceptance: regenerate V1/V2/V3 with synthetic notes, confirm V2 = `low` and both lab lines, then confirm V1 and V3 with the reporter (OD-6).
 
 ## Change History
+- 2026-11-06: owner asked to draft the suggestions; P-1 and P-3 edited in the seed with tests. No cluster row changed, and no model called.
 - 2026-11-06: branch merged to `dev-2.3` as `a105a1a5c`. Owner direction to prefer the prompt and harness layers recorded; suggestions P-1 to P-3 proposed, none applied.
 - 2026-11-06: owner chose OQ-12 option A (OD-16); row migration and parity test applied to this branch. Clinician review of the lists still open.
 - 2026-11-06: cluster check on `dev-16723c51` (read-only): `dna-style.*` rows absent, analyst prompt lacks the headings rule. Added the seeded-list persona test. Row delivery migration prepared as a patch, not merged, pending OQ-12. Status stays In Progress.
