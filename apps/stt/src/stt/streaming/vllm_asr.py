@@ -24,6 +24,8 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
+import ssl
 import time
 import weakref
 from typing import Any
@@ -77,9 +79,19 @@ class VllmSessionContextError(RuntimeError):
     """
 
 
+@functools.cache
+def _tls_context() -> ssl.SSLContext:
+    """One context per process: loading the CA bundle blocks the event loop (BUG-089)."""
+    return httpx.create_ssl_context()
+
+
 def _http_client(timeout_s: float) -> httpx.AsyncClient:
-    """The HTTP client for one request (a seam for the wire-level tests)."""
-    return httpx.AsyncClient(timeout=timeout_s)
+    """The HTTP client for one request (a seam for the wire-level tests).
+
+    The client and its connection stay per request: a ``draining`` retry must be able
+    to reach a sibling replica, which a kept-alive connection would not.
+    """
+    return httpx.AsyncClient(timeout=timeout_s, verify=_tls_context())
 
 
 def _slot(config: VllmAsrConfig) -> contextlib.AbstractAsyncContextManager[Any]:
