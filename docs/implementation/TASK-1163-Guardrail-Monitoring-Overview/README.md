@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review (built on `agent/task-1163-guardrail-monitoring`, not merged; AC-7 not built) |
+| Status | Review (merged to `dev-2.3` at `61d4bcbc1`, not pushed or deployed; AC-7 not built) |
 | Approval | 2026-11-06, Tap Huynh: "Approve, build it". OD-1 upgrade the Monitoring tab. OD-2 drift alerts are a later ticket. OD-3 policy-change markers depend on the Phase 2 check |
 | Type | feature |
 | Tier | Major: new API route, cross-tenant platform view, authz |
@@ -175,3 +175,4 @@ lint: applications 0 errors, api 0 errors, admin-console clean at --max-warnings
 - 2026-11-06: Built AC-1 to AC-6 and AC-8 to AC-10 test-first. AC-7 left unbuilt, finding recorded above. Generated artifacts, e2e and stage 3 remain.
 - 2026-11-06: Review fix. `GuardrailPostureResponse` gained `directions`. A switched-on check whose every direction is off now reads "Monitor only: recorded, not acted on" (`GUARDRAIL_CHECK_MONITOR_ONLY_LABEL`), with a notice naming the direction. "Off, not protecting" still wins for a disabled check.
 - 2026-11-06: Verified by the orchestrator. Seeded-tenant validation bug found by e2e and fixed.
+- 2026-11-06: Merged to `dev-2.3` locally on the owner's yes, as `61d4bcbc1`. Artifacts regenerated on the merged tree, no drift. After merge: typecheck and lint 22 of 22 tasks; applications 407, API 30, console 78 and vox-node 995 tests passed. Full suites and e2e were not repeated after merge.
