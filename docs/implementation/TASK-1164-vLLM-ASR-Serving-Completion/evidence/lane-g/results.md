@@ -7,7 +7,8 @@
 0.406 vs 0.413 WER against ground truth on the TASK-994 fixtures, with 30/30 short clips identical.
 **AC-2 measured.** Use fp16 with CUDA graphs (`enforceEager` false), `maxNumSeqs` 64 and `vramGiB` 6 (8 for large-v3); fp8 and eager are both worse.
 0.33.0 is within noise of 0.30.0 and the shell works unchanged on it.
-**Not run:** the Docker image build. Docker's data root shares `/dev/vdb` with the cluster, and one vLLM image would cross kubelet's 85 % image-GC line (§6).
+**Not run on `dell`:** the Docker image build. Docker's data root shares `/dev/vdb` with the cluster, and one vLLM image would cross kubelet's 85 % image-GC line (§6). The orchestrator decided the venv route (2026-11-07). CI already builds the 0.30.0 image; the 0.33.0 image build is a CI follow-up.
+**Python 3.12 (the image's interpreter):** the 0.30.0 rerun on 3.12 matches the 3.11 results: AC-1 identical clip for clip, envelope within noise (§2a).
 Every run used a host venv with the same pinned vLLM and this branch's shell code instead.
 
 ## 1. Setup (what was actually run)
@@ -15,7 +16,7 @@ Every run used a host venv with the same pinned vLLM and this branch's shell cod
 | Item | Value |
 |---|---|
 | Host / GPU | `dell` (the live dev k3s node), **GPU0 only** (`CUDA_VISIBLE_DEVICES=0`), RTX 2000 Ada 16 380 MiB, driver 590.48.01. GPU0 sat at 4 MiB before and after every run |
-| Engine | vLLM **0.30.0** (torch 2.13.0+cu130, transformers 5.17.0) and **0.33.0** (torch 2.14.0+cu130), each in its own `uv` venv under `~` on the root disk. Python 3.11.17, not the image's 3.12 |
+| Engine | vLLM **0.30.0** (torch 2.13.0+cu130, transformers 5.17.0) and **0.33.0** (torch 2.14.0+cu130), each in its own `uv` venv under `~` on the root disk. Python 3.11.17 for the main runs (the shell declares `<3.12`). Then a **Python 3.12.15** 0.30.0 venv, matching the image, with `requires-python` relaxed to `<3.13` in a copy, as the Dockerfile's `--ignore-requires-python` does. That install was unlocked, so it resolved transformers 5.22.2 (the lock pins 5.17.0) |
 | Shell | this branch's `hope_vllm` (`uvicorn --factory hope_vllm.main:create_app`), unmodified |
 | Control plane | `apps/vllm/scripts/stub_control_plane.py`: serves `serving-spec` + `effective-config` from a JSON file, specs validated against `hope_vllm.spec.ResolvedServingSpec` |
 | Models (fp16 safetensors, read-only from `/mnt/data/models-cache`) | `ml-en-turbo` = `taphuynh/whisper-turbo-ml-en-codeswitch-fullft-2607.29.1-fp16` (vocab-pruned, 23 641 tokens) · `openai-large-v3-turbo` · `openai-large-v3` |
@@ -62,6 +63,13 @@ So on 10–20 s Malayalam clips its text is ~half length. On the short sets (no 
 **Truncation.** Whisper's decoder context is 448 tokens. Byte-level BPE spends roughly 1–2 tokens per Malayalam character, so the ml-en model exhausts the budget on 9 of the 20 TASK-994 clips (> ~12 s).
 Every one is flagged `finish_reason: length` / `token_budget_exhausted`, and HF truncates the same clips the same way.
 STT's ~7 s windows stay well inside the budget; no envelope request below flagged truncation. The `short_output_for_voiced_audio` heuristic fired only on the looping base models.
+
+### 2a. Python 3.12 rerun (`ac1_results_vllm030py312.json`, `ac2_envelope.json` → `vllm030py312/*`)
+
+vLLM 0.30.0 on Python 3.12.15 with the same shell code: all 159 AC-1 requests return 200, with **the same WER/CER as the 3.11 run in every row** (ml-en ml 0.406 / 0.317, 11/20 identical to HF; en 0.076 / 0.032). There were no tracebacks.
+Envelope (ml-en, seqs 64, graphs): N=48 p50 2282 / p95 3525 ms, N=64 saturation 52.40 audio-s/s, peak 6068 MiB, cold 25.9 s. The 3.11 run gave 2256 / 3559 ms, 52.40, 6068 MiB.
+The first warm on 3.12 took 151 s, because flashinfer JIT-rebuilt its kernels for the new interpreter.
+Running the pure-Python shared packages on 3.12, as the image does with `--ignore-requires-python`, showed no fault.
 
 ## 3. AC-2: envelope (`ac2_envelope.json`)
 
@@ -118,7 +126,7 @@ Production is an A6000 (sm_86): fp8 is refused there anyway (TASK-1010 OD-11), a
 - Cold load: equal (26.9 vs 25.3 s).
 
 **Recommendation: no measured performance reason to move. Upgrading is acceptable on equality** (OD-4's "equal or better" is met), and 0.31+ carries the >30 s offline-crash fix (#57769).
-It still depends on the 0.33.0 image passing the Trivy gate, and on the image itself being built, which was not done here (§6).
+It still depends on the 0.33.0 image (`VLLM_IMAGE=vllm/vllm-openai:v0.33.0@sha256:…`) building and passing the Trivy gate. That is a **CI follow-up**: no image was built on `dell` (§6). The 0.33.0 result here is the venv engine.
 
 ## 5. Two engines on one card, and evict → load (`residency/`)
 
@@ -141,7 +149,7 @@ Switching models costs ~1.3 s eviction plus a ~15–17 s load on this host with 
 
 | Item | Why |
 |---|---|
-| `docker build -f apps/vllm/Dockerfile` (0.30.0 and 0.33.0) | Docker's data root on `dell` is `/mnt/data/docker`, on `/dev/vdb`, the same disk as k3s containerd and every PVC. That disk had 103.0 GB free of 527.3 GB (80.5 % used). Kubelet `imageGCHighThresholdPercent` is 85, which leaves ~24 GB before k3s starts deleting unused cluster images. vllm-openai amd64 is 8.73 GB (0.30) / 9.74 GB (0.33) compressed, ~25–30 GB stored. Escalated to the orchestrator; no answer by the end of the lane. The Dockerfile is unchanged, its "AUTHORED, NOT YET BUILT" header stays, and the image's Python 3.12, its preinstalled flashinfer and its non-root user remain unproven |
+| `docker build -f apps/vllm/Dockerfile` (0.30.0 and 0.33.0) | Docker's data root on `dell` is `/mnt/data/docker`, on `/dev/vdb`, the same disk as k3s containerd and every PVC. That disk had 103.0 GB free of 527.3 GB (80.5 % used). Kubelet `imageGCHighThresholdPercent` is 85, which leaves ~24 GB before k3s starts deleting unused cluster images. vllm-openai amd64 is 8.73 GB (0.30) / 9.74 GB (0.33) compressed, ~25–30 GB stored. Orchestrator decision (2026-11-07): build no image on `dell` and do not let `/dev/vdb` grow. **0.30.0: CI already builds this Dockerfile** (the dev overlay pins `hope-v2/vllm@sha256:7f9699…`), so only the on-`dell` build is NOT RUN. **0.33.0: image build is a CI follow-up.** The Dockerfile is unchanged and its stale "AUTHORED, NOT YET BUILT" header stays, since there is no on-hardware proof of the image itself. Python 3.12 is covered by §2a; the image's preinstalled flashinfer and its non-root user remain unproven on GPU |
 | CT2 reference on long ml-en clips | not comparable (§2 note ¹) |
 | Cohere-Transcribe (AC-5) | waits on lane F |
 
@@ -149,4 +157,4 @@ Switching models costs ~1.3 s eviction plus a ~15–17 s load on this host with 
 
 GPU0 only, every engine ≤ 8 GiB, two-engine phase 12.1 GiB total on GPU0. Nothing touched k3s, LM Studio, GPU1 or time-slicing, and nothing was written to `/dev/vdb`.
 One incident: a failed 0.33 warm left an orphaned `VLLM::EngineCore` (my own, 2018 MiB on GPU0) for ~2 min. It was killed by pid, and the scripts now start each child in its own process group and kill the group (`setsid`).
-State at the end: GPU0 4 MiB, no process of this lane running, only the two pre-existing Docker containers present.
+State at the end: GPU0 4 MiB, no process of this lane running, only the two pre-existing Docker containers present. `/dev/vdb` was never written. The uv cache (`~/task1164-uvcache`) is deleted. The root disk has 26 GB free (guard ≥ 15 GB). The three venvs stay on `/` for the Cohere-Transcribe follow-up: 0.30/3.11, 0.33/3.11 and 0.30/3.12.
