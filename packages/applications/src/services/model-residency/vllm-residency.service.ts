@@ -253,12 +253,14 @@ export class VllmResidencyService extends BaseService implements IVllmResidencyS
   private async readReplicas(pool: string, redisUp = this.redisUp()): Promise<Replicas> {
     if (!redisUp || !this.redis) return { heartbeat: 'unavailable', replicas: [] };
     const redis = this.redis;
-    const keys = (await redis.scan(vllmHeartbeatScanPattern(pool), { count: 200 })).sort();
+    const keyed = (await redis.scan(vllmHeartbeatScanPattern(pool), { count: 200 }))
+      .sort()
+      .map((key) => ({ key, pod: podFromHeartbeatKey(pool, key) }))
+      .filter((k): k is { key: string; pod: string } => Boolean(k.pod));
+    const raws = await Promise.all(keyed.map(({ key }) => redis.get(key)));
     const replicas: Replica[] = [];
-    for (const key of keys) {
-      const pod = podFromHeartbeatKey(pool, key);
-      if (!pod) continue;
-      const raw = await redis.get(key);
+    for (const [i, { pod }] of keyed.entries()) {
+      const raw = raws[i];
       if (raw === null) continue;
       const heartbeat = parseVllmHeartbeat(raw);
       if (!heartbeat) {
