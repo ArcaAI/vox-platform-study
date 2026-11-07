@@ -80,7 +80,7 @@ import {
 } from '../api';
 import { useApproveConsultation } from '../api/guardrail';
 import type { CorrectionProposal } from '../api/live-assist';
-import { normalizeScribeStatus } from '../api/types';
+import { normalizeScribeStatus, type TranscriptContextItem } from '../api/types';
 import { useColumnLayout } from '../hooks/use-column-layout';
 import { useConsultationGuardrail } from '../hooks/use-consultation-guardrail';
 import { GuardrailWarningDialog } from '@/shared/guardrail/guardrail-warning-dialog';
@@ -107,6 +107,15 @@ import { SignAction } from './scribe/sign-action';
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
+}
+
+/**
+ * The stored transcript to review: a typed transcript is one row; real speech is a row per utterance
+ * plus one aggregate, which is the text citation offsets point into (BUG-009).
+ */
+function storedTranscriptText(rows: readonly TranscriptContextItem[] | undefined): string | null {
+  const row = rows?.length === 1 ? rows[0] : rows?.find((item) => item.metadata?.subType === 'STT_AGGREGATE');
+  return row?.content ?? null;
 }
 
 /**
@@ -359,6 +368,9 @@ function ScribeWorkspace() {
   // SDK-native live running-SOAP preview (opens SSE direct to the gateway via
   // the SDK client). Driven imperatively from the record/select handlers.
   const live = useArcaLiveSummary();
+  // BUG-009 — `live.stop()` keeps the last snapshot, which serves the gap between Stop and the saved
+  // note. It must never reach another consultation, so only this consultation's own snapshot counts.
+  const liveSnapshot = live.snapshot?.consultationId === consultationId ? live.snapshot : null;
   // TASK-932 R-16a — the stop being settled: the durable finalizer lands the note AFTER
   // `recording/stop` returns and sends this screen no signal, so the draft query polls (bounded)
   // from here until the note exists, then the list is refreshed so the row says "Pending review".
@@ -436,7 +448,7 @@ function ScribeWorkspace() {
   const coverage = useNoteCoverage(consultationId, draftId, draft.data?.version);
   // TASK-1124 — the draft's flags; the transcript count moves with new finals while a live summary updates.
   const criticalTermFlags = useNoteCriticalTermFlags(consultationId, draftId, draft.data?.version);
-  const liveSummaryAt = live.snapshot?.updatedAt;
+  const liveSummaryAt = liveSnapshot?.updatedAt;
   useEffect(() => {
     if (consultationId && draftId && liveSummaryAt) {
       void queryClient.invalidateQueries({
@@ -459,7 +471,7 @@ function ScribeWorkspace() {
    * keeps the call off the recording path where the live stream is already authoritative.
    */
   const namedEntities = useNamedEntities(consultation?.id ?? null, 'single', !!draft.data);
-  const transcriptText = transcripts.data?.length === 1 ? (transcripts.data[0].content ?? null) : null;
+  const transcriptText = storedTranscriptText(transcripts.data);
   const citedSegments: CitedSegment[] = provenance.data?.citedSegments ?? [];
   const selectedCitation = citedSegments.find((segment) => segment.id === selectedCitationId) ?? null;
   const highlightCharStart = selectedCitation?.charStart ?? null;
@@ -475,8 +487,8 @@ function ScribeWorkspace() {
 
   // Fold live-summary flushes into the real per-session metrics.
   useEffect(() => {
-    if (live.snapshot) metrics.ingest(live.snapshot);
-  }, [live.snapshot, metrics]);
+    if (liveSnapshot) metrics.ingest(liveSnapshot);
+  }, [liveSnapshot, metrics]);
 
   // Real consultation list — TanStack Query over the SDK method (rule 13: no
   // fetch-in-useEffect). The SDK is untyped at the app boundary (dts: false).
@@ -1047,7 +1059,7 @@ function ScribeWorkspace() {
               <CaseNoteColumn
                 hasConsultation={!!consultation}
                 isRecording={isRecording}
-                live={live.snapshot}
+                live={liveSnapshot}
                 liveStatus={live.status}
                 liveError={live.error?.message ?? null}
                 draft={draft.data ?? null}

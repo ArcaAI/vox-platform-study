@@ -276,7 +276,42 @@ Datasources: `loki`, `prometheus`, `tempo`; only Loki used. Only namespace: `hop
 
 The last row was seen in the 2026-11-06 validation. The SDK store cleared `transcriptSegments` only on tenant switch and logout, and `setTranscriptSegments` has no production caller, so lines stayed across every consultation change in a page session, including a change of patient. The stored transcript was never affected.
 
+## Cluster QA (2026-11-07, build `dev-734675c8`, `admin.taphuynh.dev`)
+
+Tenant ArcaAI, acting as `arcaai_doctor_bren` under `super_admin` (owner approved the run, the signing and the persona in this session). Workflow Breast & Endocrine Consultation v2, manual note trigger. Speech came from HOPE's `text-to-speech` agent, fed in place of the microphone, so capture, STT and the note ran for real.
+
+Data, all synthetic: visit `01a1b35e-570d-71c6-9b0c-e806e9118de4` (`QA-1107-A`, now `CLOSED_COMPLETE`), revisit `01a1b361-7e9b-747c-be58-c3b8a037679f` (`QA-1107-A`, `APPROVED`), `01a1b366-7e9d-74db-8895-f4a2d1af906a` (`QA-1107-C1`, `CLOSED_INCOMPLETE`), and `01a1b369-7680-…` (`QA-1107-D1`), `01a1b36a-546f-…` (`QA-1107-D2`), `01a1b36b-e172-…` (`QA-1107-D3`), all `CLOSED_INCOMPLETE`. Other sessions also used `QA-1107-A` with this doctor; their rows are not part of this run.
+
+| Symptom | Result | Evidence |
+|---|---|---|
+| Signed past summary under "Pre-summary — previous visit" | PASS | The card on the revisit shows that title and the signed note's diagnosis, Hb 9.1, ferritin 8, ferrous sulfate and 4-week repeat. `pre-summary/latest` 200 |
+| Revisit gets its own note with today's content | PARTIAL | Own consultation, parent set, parent closed, own note `01a1b364-cf57-…`. Most of today is in it, but see Note accuracy |
+| Generate offered on the revisit | PASS | Enabled once STOPPED, and it ran (201). Gone on signed visits, after reselecting too |
+| Live transcript clears when the consultation changes | PASS | Same patient: visit 1's lines were on the page; opening the revisit showed "No transcript yet"; recording showed only today's lines. Change of patient, no reload: `QA-1107-D1`'s ankle lines were on the page, and opening `QA-1107-D2` showed "No transcript yet". Same again from D2 to D3 |
+| Note request on signed or closed gets 409 with a message | PASS | API: `APPROVED` and `CLOSED_COMPLETE` 409 `CONSULTATION_APPROVED`, `CLOSED_INCOMPLETE` 409 `CONSULTATION_CLOSED`. Stale screen: closed toast seen on screen (`evidence/2026-11-07-closed-toast-and-live-note-on-new-patient.jpg`); signed toast read from the page, text "This consultation is signed, so its note can no longer be regenerated.", not captured in a screenshot. Note id and length unchanged |
+
+**Note accuracy (revisit).** Spoken and kept: dry cough 10 days, night wheeze, better energy, constipation, Hb 10.4, peak flow 320, lactulose, continue iron, 2-week return. Wrong or missing:
+- "Mild asthma" is absent from the note, though the live summary had it.
+- "2 puffs as needed" is absent. "No fever" is absent.
+- "The patient will prescribe a salbutamol inhaler" names the wrong actor.
+- "Peak flow remains 320" invents a comparison; no earlier value exists.
+
+The consultation showed `AWAITING_REVIEW`, `NOTE_COVERAGE_GAPS:1`, and "Unclear, check the recording" for the lactulose lines. Owner of this area: #68. Fact ledger rows were not read.
+
+**New defects (not fixed; reported per the QA brief).**
+1. **High: one patient's live summary shows on another patient's new consultation.** A new `QA-1107-C1` consultation showed `QA-1107-A`'s live summary ("Primary Diagnosis: Iron deficiency anemia", "mild asthma", "salbutamol"). It stayed after impersonation was revoked, under `super_admin` with no consultations listed. Cause, from code: `useArcaLiveSummary.stop()` keeps `snapshot` and only `start()` clears it (`useArcaLiveSummary.ts:51`, `:62`); `selectConsultation` calls `live.stop()` (`consultation-demo-screen.tsx:550`), so the snapshot stays until a saved note covers it. Same class as the transcript fix, and #25's symptom on a new path. Confirmed in the normal flow, no reload: record `QA-1107-D2` until live sections appear, Stop, New, open `QA-1107-D3`. D3's Case note shows D2's "Sore left ankle for 5 days after a fall" under Running SOAP, and Copy is enabled. D1 to D2 did not show it, but D1's live note had no sections by then, so a short recording can miss it.
+2. **Medium: the stored transcript is not shown for a real-speech visit.** After a reload or reselect the panel says "No transcript yet" although 14 rows exist (13 `TRANSCRIPT_SEGMENT`, 1 `STT_AGGREGATE`). `transcriptText` needs exactly one row (`consultation-demo-screen.tsx:462`). Long-standing after a reload; `7c19d2db6` also makes it visible when switching away and back in one page, where the old lines used to remain.
+3. **Low: impersonation banner goes stale.** The session lost impersonation mid-recording (cause unknown; other sessions share this browser session), and `recording/stop` answered 403 while the banner still said impersonating. A reload and re-acting recovered it, with nothing lost.
+
+**NOT RUN:** light and dark theme checks, axe, ALaaS revisit path, a real microphone, the tester's own account.
+
+**Recommendation.** Do not close #9 yet. Close it once the owner confirms the note-accuracy gaps move to #68 (OD-C) and defects 1 and 2 have their own tickets. Defect 1 should be fixed first.
+
 ## Change History
+
+- 2026-11-07 — Cluster QA defects 1 and 2 fixed, at the master session's request; console only, so no SDK change, changeset or SDK build. `consultation-demo-screen.tsx`: the live snapshot is used only when its `consultationId` matches the consultation on screen; `useArcaLiveSummary.stop()` still keeps it, so a visit keeps its own live note between Stop and the saved note. The stored transcript is the single row, else the `STT_AGGREGATE` row, which is also what citation offsets point into, so citation snippets and highlights now work on real-speech visits. After a note exists, the panel shows that plain text in place of the live paragraphs, as typed visits already did. RED: 2 failed, 2 passed (the two regression guards). GREEN: `consultation-demo-screen.test.tsx` 45 passed; eslint clean on the changed source. Run with `--no-cache --fsModuleCache=false` against copies of the primary checkout's built packages, since removed. Not run: typecheck, build, cluster re-check. Defect 3 not fixed. Status stays Review.
+
+- 2026-11-07 — Cluster QA on `dev-734675c8` (section above): four symptoms PASS, revisit note PARTIAL, three new defects reported, none fixed. A second run in the exclusive browser slot proved the transcript clearing across patients and the live-note leak in the normal flow. Status stays Review.
 
 - 2026-11-06 — OD-B taken: the owner's follow-up on this session accepted the recommendations ("following best practices and recommendations"). OD-C: #9 closes after QA, with remaining missing-content work under #68; the issue itself is not touched here. `POST :id/summary/async` now answers 409 `CONSULTATION_APPROVED` (APPROVED, CLOSED_COMPLETE) or `CONSULTATION_CLOSED` (CLOSED_INCOMPLETE) in both trigger modes, through `assertStatusContentWritable`, the lock `ConsultationLifecycleGate` now also uses. Risk flag: public API contract, so Major; changeset is major for `@arcaai/vox` and `@arcaai/vox-node`. Test impact: the old `manual + %s passes` case pinned the discard, so it now covers STOPPED only. No e2e caller requests a note on a signed visit. RED: 4 failed, 107 passed. GREEN: 111 passed (`summary-trigger.service.test.ts`, `consultation-lifecycle.service.task1045.test.ts`), run against the primary checkout's built packages. After that run, only an unused import was removed from the gate. Console toast reworded, no test (copy only). NOT RUN, for the orchestrator: the new assertion in `consultation-lifecycle-task1045.spec.ts`, `api:openapi:check`, `api:portal:check`, build, typecheck, lint. The three OpenAPI files were patched by hand with the controller's text, because regenerating needs a build; regenerate them at the gate. Status stays Review.
 
