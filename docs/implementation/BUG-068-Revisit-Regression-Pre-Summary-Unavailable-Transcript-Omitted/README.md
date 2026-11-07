@@ -139,3 +139,4 @@ Evidence sources tried: Grafana/Loki failed (HTTP 530, unreachable). There is no
   - **Other findings, not fixed:** `/speech/synthesize` with no `input` gives 500, not 400 (`speech-proxy.controller`); `mp3` with `voice: en-male-1` gives 404. A late recording part sets `recordingEndMs` on a still-open encounter (67440 with `endedAt` null while `QA-1107-A` was stuck RECORDING), cosmetic. The browser pane shares one sign-in cookie, so parallel sessions revoke each other's impersonation.
   - **NOT RUN:** `text_unavailable` card wording, cross-tenant misfile scan, a signed parent.
   - Status stays Review.
+- 2026-11-07: revisit note gaps moved here from BUG-009 by the owner: on real-speech revisits the note dropped or misstated some of today's content ("mild asthma", "2 puffs as needed", "No fever"; "the patient will prescribe"). Evidence: BUG-009 README, Cluster QA. Status stays Review.

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress |
+| Status | Completed (closed 2026-11-07 by the owner after cluster QA on `dev-734675c8`) |
 | Type | bugfix (truncation and syntax leak), plus a feature gap (layout tokens) and a model-quality item |
 | Source | https://github.com/ArcaAI/project-hope/issues/63 (NeenaPanicker, 2026-10-13, labels `bug`, `Playground`; assignee dohuta; board status Backlog) |
 | Severity | Medium. The persisted style text is injected into note generation prompts, so malformed text degrades output; no data loss |
@@ -377,3 +377,4 @@ Risks: the Global row was not read, so its existence and state are unconfirmed. 
 - 2026-10-31: stage ③ on `dev-2.3` @ `d24620ad0` (orchestrator, wave 2 + review fixes, artifacts regenerated in `b5c1cfa95`, no drift after the fix round): `turbo build lint typecheck` 34/34; `turbo test` (ui excluded) — api 477, applications 1678, database 140, domains 206, types 17, utils 6, vox-node 66, vox 248 files green; admin-console 666/667, the one failure (`settings-registry-screen`) is a load flake that passes 44/44 alone, twice; `pytest apps/stt/tests` 4473 passed. e2e (live test gateway :8968 + STT :8961 + harness :8966, full suite): 1520 passed, 67 skipped, 4 failed, all unrelated to this ticket: two need the text/LLM service the test stack does not run (503 `GATEWAY.DOWNSTREAM_UNAVAILABLE`), and two are stale specs (`task-635` sends a random `sttSessionId`, refused since TASK-1045 with 409 `STT_SESSION_NOT_ACTIVE`; `workflow-run-live-audio-cross-tenant` compares 404 messages that embed different ids). All 16 streaming tests passed, including `streaming-resume-after-drop`, now unskipped. Opus correctness + security review findings fixed in the wave-2 review-fix merges.
 
 - 2026-10-31 — TASK-1112 cluster e2e (dev-505fa361): NOT RUN — as BUG-059.
+- 2026-11-07: closed by the owner (Tap Huynh) after all three symptoms passed cluster QA on `dev-734675c8`. Reporter confirmation on their own V1 and V3 notes was not required for closure. Analyst prompt promotion (OD-17) has not run.

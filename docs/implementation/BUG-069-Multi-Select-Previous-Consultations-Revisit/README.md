@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review |
+| Status | Completed (closed 2026-11-07 by the owner after cluster QA on `dev-1d0c6ecb`) |
 | Type | feature |
 | Source | https://github.com/ArcaAI/project-hope/issues/69 (NeenaPanicker, 2026-10-13, labels `enhancement`, `Playground`; assignee dohuta; no comments as of 2026-10-30) |
 | Severity | Medium (enhancement; clinicians need longitudinal history in the pre-summary) |
@@ -83,3 +83,4 @@ Public contract: additive optional request field. The five API artifacts (route 
   - `previousConsultationIds: [V1]`: job COMPLETED; prompt holds only V1's token (quillfern); none of V2–V6.
   - `previousConsultationIds: []`: job FAILED "No case notes available for pre-summary generation" — the override reached the job and removed all history (R1 has no notes of its own).
   The same three-job set before the fix (dev-734675c8) could not have differed, since the controller dropped the field. Recommendation: close #69 once the owner accepts; remaining caveat is model quality (a control job once answered "Not discussed" over a populated prompt), not a code defect. Test data left on dev: seven closed/one open `QA-1107-P1` consultations; nothing deleted.
+- 2026-11-07: closed by the owner (Tap Huynh) after cluster QA on `dev-1d0c6ecb`: selection, limit of 5, async pre-summary and the per-call override PASS.

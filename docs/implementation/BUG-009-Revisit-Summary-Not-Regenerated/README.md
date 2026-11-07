@@ -1,6 +1,6 @@
 # BUG-009 — Consultation Scribe revisit: old summary shown, no "Generate summary" action
 
-- **Status:** Review (2026-10-31: awaiting tester retest on dev after the BUG-412 / BUG-413 fixes; reopened 2026-10-30 after the 2026-10-15 retest failure)
+- **Status:** Completed (closed 2026-11-07 by the owner after cluster QA on `dev-1d0c6ecb`; revisit note gaps moved to BUG-068)
 - **Type:** bugfix (UI + application service `open`)
 - **Source:** https://github.com/ArcaAI/project-hope/issues/9 (NeenaPanicker, 2026-09-28; no labels; comments: dohuta 2026-10-11 fix report, NeenaPanicker 2026-10-15 retest failure, see "Retest Failure")
 - **Severity:** High / Blocker (per reporter)
@@ -355,3 +355,4 @@ Same method and persona as the Cluster QA. Data: `QA-1107-E1` (`01a1b397-1803-�
 - 2026-10-30 — Reopened (Status In Progress): tester retest on 2026-10-15 failed (signed past summary not under "Pre-summary — previous visit"; current-conversation content missing, consultation `01a13edc-f194-7369-96c7-43936861c98f`). Added "Retest Failure" section, hypotheses with code references and plan extension; overlap with BUG-057 and BUG-068 noted. Read-only; no code changed.
 
 - 2026-10-31 — TASK-1112 cluster e2e (dev-505fa361): PASS — revisit chains its own consultation with a pre-summary; notes cite their own segments.
+- 2026-11-07: closed by the owner (Tap Huynh) after cluster QA on `dev-1d0c6ecb`: High live-note leak and stored transcript PASS. Revisit note gaps ("mild asthma", "2 puffs as needed", "No fever", "the patient will prescribe") moved to BUG-068. Remaining Low limit: a stopped visit with no note says "No transcript yet" after a reload.
