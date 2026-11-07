@@ -24,6 +24,12 @@ STARTUP. The lifespan pulls the control plane once (``vllm.pools`` may declare t
 process's pool), refuses to start when ``VLLM_POOL`` is undeclared, then loads the pool's
 PINS in the background — ``/health/startup`` answers 503 until every pin is resident, while
 ``/health/live`` keeps answering.
+
+RESIDENCY (TASK-1164, OD-2). After every real control-plane fetch the pool converges on its
+entry of ``vllm.pools``: evicted slugs are unloaded first (freeing memory), then the pins
+are re-resolved and warmed. A residency heartbeat (``core/residency_heartbeat.py``) reports
+the pool snapshot to Redis every 10 s and right after any load/unload, and its tick is also
+what makes an idle replica pull the control plane at all.
 """
 
 from __future__ import annotations
@@ -52,7 +58,9 @@ from hope_vllm.core.effective_config import (
     EffectiveConfigClient,
     close_control_plane,
     refresh_control_plane,
+    schedule_control_plane_refresh,
 )
+from hope_vllm.core.residency_heartbeat import build_residency_heartbeat
 from hope_vllm.core.service_auth import is_local_environment
 from hope_vllm.core.serving_spec_client import ServingSpecClient
 from hope_vllm.engine.base import EngineFactory
@@ -143,7 +151,9 @@ def _platform_resolver(app: FastAPI) -> Any:
 
 
 async def _refresh_pins(app: FastAPI) -> None:
-    """Re-resolve the pinned SLUGS after a control-plane refresh. Never raises."""
+    """Converge on the pool entry after a control-plane refresh: unload what ``evict`` lists,
+    then re-resolve the pinned SLUGS. Never raises."""
+    await app.state.engine_pool.apply_evictions()
     try:
         await app.state.engine_pool.refresh_pins(_platform_resolver(app))
     except Exception as exc:  # noqa: BLE001 — the pins in force keep serving
@@ -165,6 +175,13 @@ def _schedule_pin_refresh(app: FastAPI) -> None:
     if running is not None and not running.done():
         return
     app.state.pins_refresh = asyncio.create_task(_refresh_pins(app))
+
+
+def _kick_heartbeat(app: FastAPI) -> None:
+    """``on_residency_change``: report a load/unload at once, not on the next tick."""
+    heartbeat = getattr(app.state, "residency_heartbeat", None)
+    if heartbeat is not None:
+        heartbeat.kick()
 
 
 @asynccontextmanager
@@ -193,19 +210,30 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.pins_task = None
         app.state.service_release_task = None  # nothing to warm: started
         logger.info("vllm.started", pool=settings.pool)
+    heartbeat = build_residency_heartbeat(
+        settings,
+        snapshot=app.state.engine_pool.snapshot,
+        on_tick=lambda: schedule_control_plane_refresh(app.state),
+        redis=app.state.residency_redis,
+    )
+    app.state.residency_heartbeat = heartbeat
+    heartbeat_task = asyncio.create_task(heartbeat.run())
     yield
     begin_drain(app)
     if previous_sigterm is not None:
         signal.signal(signal.SIGTERM, previous_sigterm)
     if not await _wait_drained(app, DRAIN_TIMEOUT_S):
         logger.warning("vllm.drain.timed_out", timeout_s=DRAIN_TIMEOUT_S)
-    for pending in (app.state.pins_task, getattr(app.state, "pins_refresh", None)):
+    for pending in (app.state.pins_task, getattr(app.state, "pins_refresh", None), heartbeat_task):
         if pending is not None and not pending.done():
             pending.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await pending
+    await heartbeat.withdraw()  # this replica is leaving: drop it from the aggregate now
+    app.state.residency_heartbeat = None
     await close_control_plane(app.state)
     await app.state.engine_pool.close()
+    await heartbeat.aclose()
     shutdown_observability(app)
     logger.info("vllm.shutdown_complete")
 
@@ -216,6 +244,7 @@ def create_app(
     engine_factory: EngineFactory | None = None,
     effective_config_client: EffectiveConfigClient | None = None,
     serving_spec_client: SpecResolver | None = None,
+    residency_redis: Any | None = None,
 ) -> FastAPI:
     # OD-7: no AMBIENT HuggingFace token (`HF_TOKEN`, a cached `huggingface-cli login`)
     # may ever fund a pull — only the model owner's registry credential, passed
@@ -261,6 +290,9 @@ def create_app(
     app.state.active_requests = 0
     app.state.pins_refresh = None
     app.state.on_control_plane_refreshed = lambda: _schedule_pin_refresh(app)
+    # Injected in tests; otherwise the heartbeat builds its own client from REDIS_URL.
+    app.state.residency_redis = residency_redis
+    app.state.residency_heartbeat = None
     # Construction performs NO I/O. With no gateway every resolve is a named 503.
     app.state.serving_spec_client = serving_spec_client or ServingSpecClient(
         base_url=gateway_url, token=settings.peer_service_token()
@@ -275,6 +307,7 @@ def create_app(
         engine_factory,
         pool_config=settings.pool_config,
         before_build=pull_control_plane,
+        on_residency_change=lambda: _kick_heartbeat(app),
     )
 
     from hope_vllm.api.middleware.auth import ServiceAuthMiddleware

@@ -86,7 +86,18 @@ resident engine owned by ANOTHER tenant (a BYO row) is never listed.
 
 * `POST /api/v1/engines/warm` — `{"model": <slug>}` + `X-Tenant-Id` → `{runtime_key, already_resident, load_seconds}`.
   The scale-out contract: warm a new replica, then route to it.
-* `GET /api/v1/engines` — the pool snapshot (budget, resident GiB, engines, loading).
+* `POST /api/v1/engines/unload` — `{"model": <slug>, "force"?: bool}` + `X-Tenant-Id` →
+  `{model, unloaded: [runtime_key…], drained}` (TASK-1164 AC-4). The IMPERATIVE,
+  single-replica form for a dev box or a bare VM: through a k8s Service it reaches one random
+  pod, so on a cluster use the pool's `evict` (below). Resolves the slug for the tenant like
+  `warm`, then unloads every resident version of that row: refuse new leases, drain held
+  ones up to 25 s (then drop them, `drained: false`), shut down, free the GPU memory.
+  404 `ENGINE_NOT_RESIDENT`; 409 `ENGINE_PINNED` for a pin unless `force` (a forced pin
+  comes back on the next control-plane refresh — drop it from `pins` to keep it out).
+* `GET /api/v1/engines` — the pool snapshot (budget, resident GiB, engines, loading,
+  unloading). Also the value of the residency heartbeat (below).
+* While a model is unloading or evicted: `/v1/*` → 503 `model_unloading` + `Retry-After`;
+  `/engines/warm` → 503 `MODEL_UNLOADING` + `Retry-After`.
 * Health (HOPE four-route contract): `/api/v1/health` (always 200) · `/health/live` (reads
   nothing — never fails because the replica is busy or loading) · `/health/ready` (503 when
   vLLM is absent or while draining; no engine yet = `degraded` but ready) ·
@@ -136,7 +147,8 @@ the admin model PATCH (`serving` field) keeps a stored `family` but does not acc
 
 This process serves ONE entry of the platform setting `vllm.pools`, named by `VLLM_POOL`
 (default `default`); an undeclared name refuses to start. Default:
-`{"default":{"acceptedKinds":["asr"],"pins":[],"vramBudgetGiB":6,"maxResidentEngines":1,"inflightFactor":2}}`.
+`{"default":{"acceptedKinds":["asr"],"pins":[],"vramBudgetGiB":6,"maxResidentEngines":1,"inflightFactor":2}}`
+(`evict` absent = `[]`).
 
 * **Kinds** — a model whose kind the pool does not accept → 409 `KIND_NOT_ACCEPTED`, before any load.
 * **GiB admission** — `Σ vramGiB (resident + loading) + new ≤ vramBudgetGiB` and the count
@@ -150,6 +162,27 @@ This process serves ONE entry of the platform setting `vllm.pools`, named by `VL
   the old key becomes an ordinary evictable engine. A change to `pins` applies the same way.
 * **Release before build** — an evicted engine is shut down before the next one builds
   (vLLM checks free GPU memory at startup), and counts against the budget until it has.
+* **Evict (TASK-1164 C-2, OD-2)** — `evict: [slug…]` (optional, default `[]`) lists slugs
+  the platform admin wants OUT of the pool. On each control-plane refresh every replica
+  unloads every resident engine of the SYSTEM row of such a slug (any version — matched by
+  slug and owner, no gateway call), BEFORE re-warming pins, and refuses to load it while it
+  is listed (503 `model_unloading`). A tenant's own row of the same slug is not touched. A
+  slug in both `pins` and `evict` refuses the whole map. Unloading drains held leases up to
+  25 s, then drops them (`hope_vllm_engine_unloads_total{reason="evict"|"admin",
+  result="drained"|"forced"}`); the engine counts against the budget until its shutdown
+  returns and is never an LRU victim meanwhile.
+* **Convergence** — the residency tick (every 10 s) schedules a control-plane pull when the
+  snapshot is stale, so an IDLE replica also picks up a `pins` / `evict` change within one
+  tick of the 60 s TTL or an `arca:config:invalidate`.
+* **Residency heartbeat** — each replica writes its `GET /api/v1/engines` snapshot as JSON
+  to Redis key `vllm:residency:<pool>:<pod>` (`<pod>` = the host name, i.e. the pod name)
+  with TTL 30 s, every 10 s and right after any load or unload; a draining replica deletes
+  its key. Shape (pinned by `tests/contracts/vllm-residency-heartbeat.fixture.json`):
+  `{accepted_kinds: string[], max_resident: number, vram_budget_gib: number,
+  resident_gib: number, loaded: [{runtime_key, slug, kind, vram_gib, pinned, inflight,
+  load_seconds}], loading: string[], unloading: string[]}`. Uses the existing `REDIS_URL`;
+  blank — or the `redis` package missing, as in the image today — disables it (logged once
+  at startup) while the tick keeps running.
 * **Engine sizing** comes from the MODEL ROW (`AiModel._metadata.serving`, D-11):
   `gpu_memory_utilization = round(vramGiB / device total GiB, 3)` (device total from NVML,
   no CUDA context), `max_num_seqs = maxNumSeqs ?? 64`, `enforce_eager = enforceEager ?? false`.

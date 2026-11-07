@@ -24,3 +24,6 @@ class PoolConfig:
     max_resident: int
     #: A lease beyond ``max_num_seqs × inflight_factor`` on one engine is 429 (C-3).
     inflight_factor: int = DEFAULT_INFLIGHT_FACTOR
+    #: SLUGS the platform admin wants OUT of this pool (TASK-1164 C-2): every resident engine
+    #: of the SYSTEM row of such a slug is unloaded, and it is not loaded again while listed.
+    evict: tuple[str, ...] = ()

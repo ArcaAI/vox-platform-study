@@ -12,9 +12,11 @@ Platform-only ``global-kv`` descriptors (``vllm.descriptors.ts``: ``consumedBy: 
 platform resolution: they size a shared GPU pool that every tenant's requests batch
 through, so no tenant can hold an opinion on them.
 
-* ``vllm.pools`` — ``{ <pool name>: { acceptedKinds, pins, vramBudgetGiB,
+* ``vllm.pools`` — ``{ <pool name>: { acceptedKinds, pins, evict?, vramBudgetGiB,
   maxResidentEngines, inflightFactor? } }``; this process serves the entry ``VLLM_POOL``
-  names. Read at every admission (``EnginePool``). Engine SIZING itself is not here: it is
+  names. Read at every admission (``EnginePool``). ``evict`` (TASK-1164 C-2, default ``[]``)
+  lists slugs to unload from every replica of the pool; a slug that is both pinned and
+  evicted is a contradiction, so it refuses the whole map like any other malformed pool. Engine SIZING itself is not here: it is
   the model row's ``engine.vramGiB`` (D-11) — the retired ``asrVllm.engine.*`` knobs sized
   every engine alike as a fraction of the card.
 * ``vllm.truncation.{minCharsPerVoicedSecond, voicedDbfs}`` — read per request.
@@ -107,6 +109,7 @@ class PoolSpec(BaseModel):
 
     accepted_kinds: list[Literal["asr", "llm", "tts"]] = Field(alias="acceptedKinds", min_length=1)
     pins: list[str] = Field(alias="pins")
+    evict: list[str] = Field(alias="evict", default_factory=list)
     vram_budget_gib: float = Field(alias="vramBudgetGiB", gt=0)
     max_resident_engines: int = Field(alias="maxResidentEngines", ge=1)
     inflight_factor: int = Field(alias="inflightFactor", ge=1, default=DEFAULT_INFLIGHT_FACTOR)
@@ -114,9 +117,15 @@ class PoolSpec(BaseModel):
     def to_pool_config(self) -> PoolConfig:
         if any(not pin.strip() for pin in self.pins):
             raise ValueError("a pin must be a non-empty slug")
+        if any(not slug.strip() for slug in self.evict):
+            raise ValueError("an evicted entry must be a non-empty slug")
+        both = sorted(set(self.pins) & set(self.evict))
+        if both:
+            raise ValueError(f"a slug cannot be both pinned and evicted: {', '.join(both)}")
         return PoolConfig(
             accepted_kinds=frozenset(self.accepted_kinds),
             pins=tuple(self.pins),
+            evict=tuple(self.evict),
             vram_budget_gib=float(self.vram_budget_gib),
             max_resident=self.max_resident_engines,
             inflight_factor=self.inflight_factor,

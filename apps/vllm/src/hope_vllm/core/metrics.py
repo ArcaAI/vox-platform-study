@@ -73,6 +73,11 @@ ENGINE_LOADS_TOTAL = Counter(
 ENGINE_EVICTIONS_TOTAL = Counter(
     "hope_vllm_engine_evictions_total", "Idle engines evicted to admit another"
 )
+ENGINE_UNLOADS_TOTAL = Counter(
+    "hope_vllm_engine_unloads_total",
+    "Engines unloaded on request (reason: admin | evict; result: drained | forced)",
+    ["reason", "result"],
+)
 RESIDENT_GIB = Gauge(
     "hope_vllm_resident_gib", "GiB committed to resident and loading engines (vramGiB sum)"
 )
