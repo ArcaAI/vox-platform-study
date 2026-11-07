@@ -38,7 +38,7 @@ token = dev bypass only when running locally; fail closed when deployed. `/v1/*`
 |---|---|
 | `file` | WAV, PCM16, mono, any rate ≤ 48 kHz (resampled to 16 kHz), ≤ 30 s; an upload larger than any such file is refused `audio_too_long` unread |
 | `model` | registered slug, required |
-| `language` | ISO-639-1, **required** (deviates from OpenAI: Whisper-on-vLLM needs the language token) |
+| `language` | ISO-639-1. **Required for a `whisper`-family model** (deviates from OpenAI: Whisper-on-vLLM needs the language token); optional for a `transcription`-family model, whose own `validate_language` decides (Cohere-Transcribe defaults to `en`) |
 | `prompt` | optional previous text → `<|startofprev|>` (TASK-994: omit it for the ml-en fine-tune) |
 | `temperature` | 0–1, default 0 |
 | `response_format` | `json` (default) · `text` · `verbose_json` |
@@ -67,10 +67,10 @@ Errors are OpenAI-shaped — `{"error":{"message","type","param","code"}}`:
 
 | Status | `type` | `code` |
 |---|---|---|
-| 400 | `invalid_request_error` | `audio_too_long` · `unsupported_audio` · `language_required` · `tenant_id_required` · `invalid_value` · `missing_required_parameter` · `prompt_too_long` |
+| 400 | `invalid_request_error` | `audio_too_long` (over 30 s, or over the resident model's own clip) · `unsupported_audio` · `language_required` · `unsupported_language` (the model class refused it) · `tenant_id_required` · `invalid_value` · `missing_required_parameter` · `prompt_too_long` |
 | 401 | `authentication_error` | `invalid_service_token` |
 | 404 | `invalid_request_error` | `model_not_found` |
-| 409 | `invalid_request_error` | `model_not_servable` (reason in the message: `FORMAT_UNSUPPORTED` · `SERVING_FACTS_MISSING` · `DISABLED` · `KIND_NOT_ACCEPTED` · `RUNTIME_KEY_SPEC_MISMATCH`) |
+| 409 | `invalid_request_error` | `model_not_servable` (reason in the message: `FORMAT_UNSUPPORTED` · `SERVING_FACTS_MISSING` · `FAMILY_UNSUPPORTED` · `DISABLED` · `KIND_NOT_ACCEPTED` · `RUNTIME_KEY_SPEC_MISMATCH` · `SAMPLE_RATE_UNSUPPORTED`) |
 | 429 + `Retry-After` | `rate_limit_error` | `engine_saturated` — more than `maxNumSeqs × inflightFactor` leases on one engine |
 | 503 | `server_error` | `engine_capacity` (+ `Retry-After`) · `engine_load_failed` · a named build refusal (`MODEL_NOT_PUBLISHED`, `VRAM_BUDGET_EXCEEDED`, `QUANTIZATION_UNSUPPORTED[_ON_GPU]`, `MODEL_CHECKSUM_MISMATCH`, `MODEL_CREDENTIAL_*`, `MODEL_DOWNLOAD_FAILED`, …) · `ENGINE_BACKEND_UNAVAILABLE` · `serving_spec_unavailable` (+ `Retry-After`) · `draining` (+ `Retry-After`) |
 
@@ -105,8 +105,32 @@ the same slug — 60 s positive, 10 s negative, single-flight; a gateway fault i
 
 `runtimeKey = "<aiModel.id>:<checksum ?? v<version>>"` (D-13) is the engine's identity.
 One runtime key must mean one set of weights (path, source, checksum, format, dtype,
-quantization, context length, owner); a sizing-only edit that keeps the key is served by
-the resident engine until it is evicted.
+quantization, context length, owner, family); a sizing-only edit that keeps the key is served
+by the resident engine until it is evicted.
+
+### Model families (TASK-1164 AC-5, contract C-1)
+
+`ResolvedServingSpec.family` says how the decode prompt is built. The gateway derives it from
+`AiModel._metadata.serving.family`: absent → `whisper`; any value other than the two below →
+409 `model_not_servable` / `FAMILY_UNSUPPORTED`, before anything loads.
+
+| `family` | Engine | Prompt | Clip limit |
+|---|---|---|---|
+| `whisper` (default) | `VllmWhisperEngine` (`engine/vllm_backend.py`) | HOPE's own decoder prompt: `<\|startofprev\|>` (not upstream's `<\|prev\|>`), explicit token budget. Kept because upstream still has the early-EOS bug (#53144). | 30 s |
+| `transcription` | `VllmTranscriptionEngine` (`engine/transcription_adapter.py`) | the checkpoint's vLLM class builds it: `SupportsTranscription.get_generation_prompt(SpeechToTextParams(language, task="transcribe", request_prompt))`, then `post_process_output` on the text. `max_tokens=None` → vLLM fills `max_model_len − prompt length` | the class's `get_speech_to_text_config().max_audio_clip_s` |
+
+At build, a `transcription` row's class is resolved from the checkpoint's `config.json`
+(`get_model_cls`) and checked BEFORE the weights load onto the GPU:
+
+* not `SupportsTranscription` → `FAMILY_UNSUPPORTED`. vLLM 0.30.0 implements it for Whisper,
+  Voxtral, Gemma3n, Granite Speech, Qwen3-ASR, Cohere-Transcribe, Canary, GLM-ASR, FunASR,
+  FireRedASR2 and others; NeMo-only models (Parakeet, Nemotron RNNT) and MedASR are out.
+* a `sample_rate` other than 16 kHz → `SAMPLE_RATE_UNSUPPORTED` (this service feeds every
+  window at 16 kHz).
+
+Both answer 409 `model_not_servable` on `/v1/audio/transcriptions`, because they are facts
+about the row, not transient faults to retry. Setting `family` is a seed or DB write for now:
+the admin model PATCH (`serving` field) keeps a stored `family` but does not accept one.
 
 ## Pools and admission (C-4)
 
@@ -203,11 +227,17 @@ closing the pool.
 
 ## Limits
 
-* **30 s per request** — Whisper's encoder input; vLLM does not split for the engine API
+* **30 s per request at the door** — the upload ceiling, checked before the slug resolves.
+  This is Whisper's encoder input, and vLLM does not split audio for the engine API
   (vllm-project/vllm#15012). Refused by name, never cut.
+* **The resident model's own clip, under the lease** — `WhisperEngine.max_audio_seconds`
+  (Whisper 30 s; a `transcription` model its `max_audio_clip_s`, `None` = no limit of its
+  own). A longer window is `400 audio_too_long` naming the model's limit, before any decode.
+  A model whose clip is longer than 30 s is still held to the 30 s door.
 * **Early-EOS audio drop** (vllm-project/vllm#53144) — `x_hope.truncation` flags
   `token_budget_exhausted` (certain) or `short_output_for_voiced_audio` (heuristic —
-  calibrate on the TASK-994 fixtures before acting on it).
+  calibrate on the TASK-994 fixtures before acting on it). **Whisper only**: on a
+  `transcription` row `x_hope.truncation` is `null`, because both signals are Whisper facts.
 * Greedy/temperature only; no beam search, no segments.
 
 ## Dependency isolation

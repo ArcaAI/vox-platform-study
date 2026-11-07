@@ -1,4 +1,6 @@
-"""vLLM backend — Whisper encoder-decoder on ``AsyncLLM`` continuous batching.
+"""vLLM backend — Whisper encoder-decoder on ``AsyncLLM`` continuous batching, and the engine
+factory for every family (TASK-1164: ``spec.family`` ``whisper`` → :class:`VllmWhisperEngine`,
+``transcription`` → ``transcription_adapter.VllmTranscriptionEngine``).
 
 ``vllm`` is imported LAZILY, inside :meth:`VllmEngineFactory._build_sync`, never at
 module scope: the service, its app factory and its unit tests must import in the shared
@@ -55,7 +57,7 @@ from typing import Any, Protocol
 
 from hope_obs import get_logger
 
-from hope_vllm.audio import SAMPLE_RATE
+from hope_vllm.audio import MAX_WINDOW_SECONDS, SAMPLE_RATE
 from hope_vllm.core.config import Settings
 from hope_vllm.engine.base import (
     DEFAULT_MAX_NUM_SEQS,
@@ -63,6 +65,13 @@ from hope_vllm.engine.base import (
     DecodeRequest,
     DecodeResult,
     EngineBuildRefused,
+    WhisperEngine,
+)
+from hope_vllm.engine.transcription_adapter import (
+    TranscriptionApi,
+    VllmTranscriptionEngine,
+    engine_queue_ms,
+    speech_to_text_config,
 )
 from hope_vllm.models.source_resolver import ModelSourceResolver
 from hope_vllm.spec import ResolvedServingSpec
@@ -201,6 +210,9 @@ class _VllmApi:
 class VllmWhisperEngine:
     """One resident ``AsyncLLM`` serving one Whisper checkpoint."""
 
+    #: Whisper's encoder input is a fixed 30 s (3000 mel frames).
+    max_audio_seconds: float | None = MAX_WINDOW_SECONDS
+
     def __init__(
         self,
         *,
@@ -219,6 +231,8 @@ class VllmWhisperEngine:
 
     async def transcribe(self, request: DecodeRequest) -> DecodeResult:
         api = self._api
+        if request.language is None:  # the route requires it for this family
+            raise ValueError("the whisper family needs a language token")
         decoder_text = build_decoder_prompt(request.language, request.prompt)
         max_tokens = resolve_max_tokens(
             request.max_tokens,
@@ -256,7 +270,7 @@ class VllmWhisperEngine:
             text=completion.text.strip(),
             finish_reason=completion.finish_reason,
             decode_ms=decode_ms,
-            engine_queue_ms=_engine_queue_ms(final),
+            engine_queue_ms=engine_queue_ms(final),
         )
 
     async def shutdown(self) -> None:
@@ -265,20 +279,6 @@ class VllmWhisperEngine:
         if self._shutdown_task is None:
             self._shutdown_task = asyncio.ensure_future(asyncio.to_thread(self._engine.shutdown))
         await asyncio.shield(self._shutdown_task)
-
-
-def _engine_queue_ms(output: Any) -> float | None:
-    """vLLM's scheduler wait, when the engine attaches request stats (best effort)."""
-    metrics = getattr(output, "metrics", None)
-    queued = getattr(metrics, "queued_ts", None)
-    scheduled = getattr(metrics, "scheduled_ts", None)
-    if (
-        isinstance(queued, int | float)
-        and isinstance(scheduled, int | float)
-        and scheduled >= queued
-    ):
-        return (scheduled - queued) * 1000.0
-    return None
 
 
 class VllmEngineFactory:
@@ -308,17 +308,20 @@ class VllmEngineFactory:
             found = False
         return None if found else "vllm is not installed in this image (Linux + CUDA only)"
 
-    async def build(self, spec: ResolvedServingSpec) -> VllmWhisperEngine:
+    async def build(self, spec: ResolvedServingSpec) -> WhisperEngine:
         quantization = vllm_quantization(spec, self._cuda_capability)
         model_dir = await self._source_resolver.resolve(spec)
-        return await asyncio.to_thread(self._build_sync, spec, str(model_dir), quantization)
+        build_sync = (
+            self._build_transcription_sync if spec.family == "transcription" else self._build_sync
+        )
+        return await asyncio.to_thread(build_sync, spec, str(model_dir), quantization)
 
-    def _build_sync(
+    def _engine_args(
         self, spec: ResolvedServingSpec, model_dir: str, quantization: str | None
-    ) -> VllmWhisperEngine:
-        from vllm import AsyncEngineArgs, SamplingParams
-        from vllm.inputs import ExplicitEncoderDecoderPrompt, TextPrompt
-        from vllm.v1.engine.async_llm import AsyncLLM
+    ) -> tuple[Any, dict[str, Any]]:
+        """``AsyncEngineArgs`` for ``spec`` — the same sizing and logging for every family —
+        and the sizing facts the start log reports."""
+        from vllm import AsyncEngineArgs
 
         sizing = spec.engine
         utilization = gpu_memory_utilization(sizing.vram_gib, self._device_total_gib())
@@ -340,17 +343,30 @@ class VllmEngineFactory:
             disable_log_stats=False,
             enable_log_requests=False,
         )
+        return args, {
+            "vram_gib": sizing.vram_gib,
+            "gpu_memory_utilization": utilization,
+            "max_num_seqs": max_num_seqs,
+            "enforce_eager": enforce_eager,
+            "quantization": quantization,
+        }
+
+    def _build_sync(
+        self, spec: ResolvedServingSpec, model_dir: str, quantization: str | None
+    ) -> VllmWhisperEngine:
+        from vllm import SamplingParams
+        from vllm.inputs import ExplicitEncoderDecoderPrompt, TextPrompt
+        from vllm.v1.engine.async_llm import AsyncLLM
+
+        args, facts = self._engine_args(spec, model_dir, quantization)
         engine = AsyncLLM.from_engine_args(args)
         max_model_len = spec.max_model_len or int(engine.model_config.max_model_len)
         logger.info(
             "vllm.backend.engine_started",
             runtime_key=spec.runtime_key,
+            family=spec.family,
             max_model_len=max_model_len,
-            vram_gib=sizing.vram_gib,
-            gpu_memory_utilization=utilization,
-            max_num_seqs=max_num_seqs,
-            enforce_eager=enforce_eager,
-            quantization=quantization,
+            **facts,
         )
         return VllmWhisperEngine(
             api=_VllmApi(
@@ -362,4 +378,36 @@ class VllmEngineFactory:
             spec=spec,
             count_tokens=self._token_counter_loader(model_dir),
             max_model_len=max_model_len,
+        )
+
+    def _build_transcription_sync(
+        self, spec: ResolvedServingSpec, model_dir: str, quantization: str | None
+    ) -> VllmTranscriptionEngine:
+        """The ``transcription`` family: the class is resolved from the checkpoint's
+        ``config.json`` and checked BEFORE ``AsyncLLM`` loads weights onto the GPU."""
+        from vllm import SamplingParams
+        from vllm.config import SpeechToTextParams
+        from vllm.model_executor.model_loader import get_model_cls
+        from vllm.v1.engine.async_llm import AsyncLLM
+
+        args, facts = self._engine_args(spec, model_dir, quantization)
+        model_config = args.create_model_config()
+        model_cls = get_model_cls(model_config)
+        stt_config = speech_to_text_config(spec, model_cls, model_config)
+        engine = AsyncLLM.from_engine_args(args)
+        logger.info(
+            "vllm.backend.engine_started",
+            runtime_key=spec.runtime_key,
+            family=spec.family,
+            model_class=getattr(model_cls, "__name__", str(model_cls)),
+            max_model_len=int(engine.model_config.max_model_len),
+            max_audio_clip_s=stt_config.max_audio_clip_s,
+            **facts,
+        )
+        return VllmTranscriptionEngine(
+            api=TranscriptionApi(stt_params=SpeechToTextParams, sampling_params=SamplingParams),
+            engine=engine,
+            spec=spec,
+            model_cls=model_cls,
+            stt_config=stt_config,
         )

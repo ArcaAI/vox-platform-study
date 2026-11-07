@@ -5,6 +5,11 @@ the v0.30.0 sources: ``AsyncLLM.from_engine_args`` / ``generate(prompt, sampling
 request_id)`` / ``abort`` / ``shutdown``, ``vllm.inputs.ExplicitEncoderDecoderPrompt`` +
 ``TextPrompt`` (both TypedDicts), and ``SamplingParams``. What it CANNOT prove is that a
 real engine accepts these objects — that is the GPU run's job (ticket README).
+
+TASK-1164 adds the ``transcription`` family's surface: ``AsyncEngineArgs.create_model_config``
+(``vllm/engine/arg_utils.py:1810``), ``vllm.model_executor.model_loader.get_model_cls``
+(``model_loader/utils.py:270``), ``vllm.config.SpeechToTextParams`` (``config/speech_to_text.py:17``)
+and the ``SupportsTranscription`` class methods (``model_executor/models/interfaces.py:1296``).
 """
 
 from __future__ import annotations
@@ -21,10 +26,18 @@ from typing import Any
 import numpy as np
 import pytest
 
+from hope_vllm.audio import MAX_WINDOW_SECONDS
 from hope_vllm.core.config import Settings
-from hope_vllm.engine.base import DecoderBudgetError, DecodeRequest, EngineBuildRefused
+from hope_vllm.engine.base import (
+    DecoderBudgetError,
+    DecodeRequest,
+    EngineBuildRefused,
+    UnsupportedLanguageError,
+)
+from hope_vllm.engine.transcription_adapter import VllmTranscriptionEngine
 from hope_vllm.engine.vllm_backend import (
     VllmEngineFactory,
+    VllmWhisperEngine,
     build_decoder_prompt,
     resolve_max_tokens,
 )
@@ -75,6 +88,58 @@ class _Kwargs:
         self.kwargs = kwargs
 
 
+class FakeEngineArgs(_Kwargs):
+    """``AsyncEngineArgs``: ``create_model_config`` reads the checkpoint's config, no GPU."""
+
+    def create_model_config(self) -> Any:
+        return SimpleNamespace(model=self.kwargs["model"], max_model_len=1024)
+
+
+class FakeTranscriptionModel:
+    """A ``SupportsTranscription`` model class, shaped like vLLM 0.30.0's Cohere-Transcribe
+    (``CohereAsrForConditionalGeneration``): token-id prompt, ``en`` default, own clip limit."""
+
+    supports_transcription = True
+    supported_languages = {"en": "English", "fr": "French"}
+    sample_rate: float = 16_000
+    max_audio_clip_s: int | None = 35
+    prompts: list[Any] = []
+    stt_config_calls: list[tuple[Any, str]] = []
+
+    @classmethod
+    def validate_language(cls, language: str | None) -> str | None:
+        if language is None:
+            return "en"
+        if language not in cls.supported_languages:
+            raise ValueError(f"Unsupported language: {language!r}")
+        return language
+
+    @classmethod
+    def get_speech_to_text_config(cls, model_config: Any, task_type: str) -> Any:
+        cls.stt_config_calls.append((model_config, task_type))
+        return SimpleNamespace(sample_rate=cls.sample_rate, max_audio_clip_s=cls.max_audio_clip_s)
+
+    @classmethod
+    def get_generation_prompt(cls, stt_params: Any) -> Any:
+        cls.prompts.append(stt_params)
+        return {
+            "prompt_token_ids": [7, 8, 9],
+            "multi_modal_data": {"audio": (stt_params.audio, stt_params.stt_config.sample_rate)},
+        }
+
+    @classmethod
+    def post_process_output(cls, text: str) -> str:
+        return text.replace("<|en|>", "")
+
+
+class NotATranscriptionModel:
+    """A text-generation class: vLLM has no ``SupportsTranscription`` for it."""
+
+
+#: What the stand-in ``get_model_cls`` returns; a test swaps it.
+MODEL_CLS: dict[str, type] = {"value": FakeTranscriptionModel}
+
+
 @pytest.fixture
 def fake_vllm(monkeypatch: pytest.MonkeyPatch) -> type[FakeAsyncLLM]:
     FakeAsyncLLM.created = []
@@ -85,9 +150,20 @@ def fake_vllm(monkeypatch: pytest.MonkeyPatch) -> type[FakeAsyncLLM]:
         monkeypatch.setitem(sys.modules, name, mod)
         return mod
 
+    FakeTranscriptionModel.prompts = []
+    FakeTranscriptionModel.stt_config_calls = []
+    FakeTranscriptionModel.sample_rate = 16_000
+    FakeTranscriptionModel.max_audio_clip_s = 35
+    MODEL_CLS["value"] = FakeTranscriptionModel
+
     root = module("vllm")
-    root.AsyncEngineArgs = type("AsyncEngineArgs", (_Kwargs,), {})  # type: ignore[attr-defined]
+    root.AsyncEngineArgs = FakeEngineArgs  # type: ignore[attr-defined]
     root.SamplingParams = type("SamplingParams", (_Kwargs,), {})  # type: ignore[attr-defined]
+    config = module("vllm.config")
+    config.SpeechToTextParams = SimpleNamespace  # type: ignore[attr-defined]  # a dataclass in vLLM
+    module("vllm.model_executor")
+    loader = module("vllm.model_executor.model_loader")
+    loader.get_model_cls = lambda model_config: MODEL_CLS["value"]  # type: ignore[attr-defined]
     inputs = module("vllm.inputs")
     inputs.ExplicitEncoderDecoderPrompt = dict  # type: ignore[attr-defined]  # TypedDicts in vLLM
     inputs.TextPrompt = dict  # type: ignore[attr-defined]
@@ -418,6 +494,168 @@ async def test_shutdown_stops_the_engine(fake_vllm, factory) -> None:  # type: i
 async def test_engine_shutdown_is_idempotent(fake_vllm, factory) -> None:  # type: ignore[no-untyped-def]
     calls: list[int] = []
     engine = await factory.build(make_spec())
+    fake_vllm.created[0].shutdown = lambda: calls.append(1)
+    await asyncio.gather(engine.shutdown(), engine.shutdown())
+    await engine.shutdown()
+    assert calls == [1]
+
+
+async def test_the_whisper_engine_states_whispers_30_s_clip_limit(fake_vllm, factory) -> None:  # type: ignore[no-untyped-def]
+    engine = await factory.build(make_spec())
+    assert isinstance(engine, VllmWhisperEngine)
+    assert engine.max_audio_seconds == MAX_WINDOW_SECONDS == 30.0
+
+
+# ── TASK-1164: the `transcription` family (vLLM's own SupportsTranscription) ──
+
+
+def transcription_spec(**overrides: object) -> ResolvedServingSpec:
+    fields: dict[str, object] = {
+        "slug": "cohere-transcribe-03-2026-vllm",
+        "runtimeKey": "model-cohere:v1",
+        "family": "transcription",
+        "computeType": "bfloat16",
+    }
+    fields.update(overrides)
+    return make_spec(**fields)
+
+
+async def test_a_whisper_row_never_asks_vllm_for_its_model_class(fake_vllm, factory) -> None:  # type: ignore[no-untyped-def]
+    MODEL_CLS["value"] = NotATranscriptionModel  # would refuse, if it were consulted
+    engine = await factory.build(make_spec())
+    assert isinstance(engine, VllmWhisperEngine)
+    assert FakeTranscriptionModel.stt_config_calls == []
+
+
+async def test_a_transcription_row_builds_the_generic_engine_with_the_same_tuning(  # type: ignore[no-untyped-def]
+    fake_vllm, factory, resolver
+) -> None:
+    spec = transcription_spec(maxModelLen=1024)
+    engine = await factory.build(spec)
+
+    assert isinstance(engine, VllmTranscriptionEngine)
+    assert resolver.calls == [spec]
+    kwargs = fake_vllm.created[0].args.kwargs
+    assert kwargs["model"] == str(RESOLVED_DIR)
+    assert kwargs["served_model_name"] == spec.slug
+    assert kwargs["dtype"] == "bfloat16"
+    assert kwargs["max_model_len"] == 1024
+    assert kwargs["gpu_memory_utilization"] == 0.188
+    assert kwargs["limit_mm_per_prompt"] == {"audio": 1}
+    assert kwargs["enable_log_requests"] is False and kwargs["disable_log_stats"] is False
+    # The clip limit is the MODEL's (`get_speech_to_text_config`, task `transcribe`).
+    ((model_config, task),) = FakeTranscriptionModel.stt_config_calls
+    assert task == "transcribe" and model_config.model == str(RESOLVED_DIR)
+    assert engine.max_audio_seconds == 35.0
+    # No Whisper tokenizer is loaded for a family that builds its own prompt.
+    assert TOKENIZER_DIRS == []
+
+
+async def test_a_model_without_a_clip_limit_states_none(fake_vllm, factory) -> None:  # type: ignore[no-untyped-def]
+    FakeTranscriptionModel.max_audio_clip_s = None
+    engine = await factory.build(transcription_spec())
+    assert engine.max_audio_seconds is None
+
+
+async def test_a_class_that_is_not_supports_transcription_is_refused_before_the_engine_loads(  # type: ignore[no-untyped-def]
+    fake_vllm, factory
+) -> None:
+    MODEL_CLS["value"] = NotATranscriptionModel
+    with pytest.raises(EngineBuildRefused) as caught:
+        await factory.build(transcription_spec())
+    assert caught.value.code == "FAMILY_UNSUPPORTED"
+    assert "NotATranscriptionModel" in str(caught.value)
+    assert fake_vllm.created == []  # nothing reached the GPU
+
+
+async def test_a_model_wanting_another_sample_rate_is_refused_by_name(fake_vllm, factory) -> None:  # type: ignore[no-untyped-def]
+    """The route resamples every window to 16 kHz; a model wanting another rate would get the
+    wrong audio silently, so it is refused before the engine loads."""
+    FakeTranscriptionModel.sample_rate = 24_000
+    with pytest.raises(EngineBuildRefused) as caught:
+        await factory.build(transcription_spec())
+    assert caught.value.code == "SAMPLE_RATE_UNSUPPORTED"
+    assert fake_vllm.created == []
+
+
+async def test_transcribe_asks_the_model_class_for_its_prompt(fake_vllm, factory) -> None:  # type: ignore[no-untyped-def]
+    engine = await factory.build(transcription_spec())
+    audio = np.linspace(-0.5, 0.5, 16_000, dtype=np.float32)
+
+    result = await engine.transcribe(
+        decode_request(audio=audio, language="fr", temperature=0.2, request_id="req-c")
+    )
+
+    (stt_params,) = FakeTranscriptionModel.prompts
+    assert stt_params.audio is audio
+    assert stt_params.language == "fr"
+    assert stt_params.task_type == "transcribe"
+    assert stt_params.request_prompt == ""
+    assert stt_params.stt_config.max_audio_clip_s == 35
+    assert stt_params.model_config is fake_vllm.created[0].model_config
+    prompt, params, request_id = fake_vllm.created[0].calls[0]
+    assert prompt["prompt_token_ids"] == [7, 8, 9]
+    assert prompt["multi_modal_data"]["audio"][0] is audio
+    assert request_id == "req-c"
+    assert params.kwargs["temperature"] == pytest.approx(0.2)
+    # `None`: vLLM itself fills `max_model_len − prompt length` (audio tokens included) —
+    # never the SamplingParams default of 16 (`v1/engine/input_processor.py:368`).
+    assert params.kwargs["max_tokens"] is None
+    assert params.kwargs["skip_special_tokens"] is True
+    assert result.text == "final text"
+    assert result.finish_reason == "stop"
+    assert result.engine_queue_ms == pytest.approx(250.0)
+
+
+async def test_the_models_own_post_processing_runs_on_the_text(fake_vllm, factory) -> None:  # type: ignore[no-untyped-def]
+    engine = await factory.build(transcription_spec())
+
+    async def tagged(prompt: Any, params: Any, request_id: str) -> AsyncIterator[Any]:
+        yield SimpleNamespace(
+            outputs=[SimpleNamespace(text="<|en|> chest pain ", finish_reason="stop")],
+            metrics=None,
+        )
+
+    fake_vllm.created[0].generate = tagged
+    result = await engine.transcribe(decode_request(language="en"))
+    assert result.text == "chest pain"
+
+
+async def test_a_prompt_and_a_requested_budget_pass_through(fake_vllm, factory) -> None:  # type: ignore[no-untyped-def]
+    engine = await factory.build(transcription_spec())
+    await engine.transcribe(decode_request(language="en", prompt="fever", max_tokens=200))
+    assert FakeTranscriptionModel.prompts[0].request_prompt == "fever"
+    assert fake_vllm.created[0].calls[0][1].kwargs["max_tokens"] == 200
+
+
+async def test_an_absent_language_is_the_models_decision(fake_vllm, factory) -> None:  # type: ignore[no-untyped-def]
+    engine = await factory.build(transcription_spec())
+    await engine.transcribe(decode_request(language=None))
+    assert FakeTranscriptionModel.prompts[0].language == "en"  # Cohere's own default
+
+
+async def test_a_language_the_model_does_not_speak_is_refused_by_name(fake_vllm, factory) -> None:  # type: ignore[no-untyped-def]
+    engine = await factory.build(transcription_spec())
+    with pytest.raises(UnsupportedLanguageError) as caught:
+        await engine.transcribe(decode_request(language="ml"))
+    assert "ml" in str(caught.value)
+    assert fake_vllm.created[0].calls == []  # nothing was submitted
+
+
+async def test_a_cancelled_transcription_is_aborted_inside_the_engine(fake_vllm, factory) -> None:  # type: ignore[no-untyped-def]
+    engine = await factory.build(transcription_spec())
+    fake_vllm.created[0].hang = True
+    task = asyncio.create_task(engine.transcribe(decode_request(language="en", request_id="r-x")))
+    await asyncio.sleep(0.01)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert fake_vllm.created[0].aborted == ["r-x"]
+
+
+async def test_the_transcription_engine_shuts_down_once(fake_vllm, factory) -> None:  # type: ignore[no-untyped-def]
+    calls: list[int] = []
+    engine = await factory.build(transcription_spec())
     fake_vllm.created[0].shutdown = lambda: calls.append(1)
     await asyncio.gather(engine.shutdown(), engine.shutdown())
     await engine.shutdown()

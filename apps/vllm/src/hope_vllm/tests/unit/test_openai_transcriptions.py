@@ -16,7 +16,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from hope_vllm.core.config import Settings
-from hope_vllm.engine.base import EngineBuildRefused
+from hope_vllm.engine.base import EngineBuildRefused, UnsupportedLanguageError
 from hope_vllm.main import create_app
 from hope_vllm.tests.conftest import (
     HEADERS,
@@ -268,7 +268,9 @@ async def test_an_unknown_model_is_model_not_found(client, resolver, factory) ->
     assert factory.builds == []
 
 
-@pytest.mark.parametrize("reason", ["SERVING_FACTS_MISSING", "DISABLED", "FORMAT_UNSUPPORTED"])
+@pytest.mark.parametrize(
+    "reason", ["SERVING_FACTS_MISSING", "DISABLED", "FORMAT_UNSUPPORTED", "FAMILY_UNSUPPORTED"]
+)
 async def test_a_model_the_gateway_will_not_serve_is_model_not_servable(  # type: ignore[no-untyped-def]
     client, resolver, reason: str
 ) -> None:
@@ -600,3 +602,104 @@ async def test_a_sample_rate_above_the_maximum_is_unsupported(client) -> None:  
     response = await post(client, audio=wav_bytes(0.5, rate=MAX_SAMPLE_RATE * 2))
     assert response.status_code == 400
     assert openai_error(response)["code"] == "unsupported_audio"
+
+
+# ── TASK-1164: model families — the clip limit and the language are the MODEL's ──
+
+COHERE = "cohere-transcribe-03-2026-vllm"
+
+
+def transcription_family(resolver: FakeSpecResolver) -> None:
+    """Make the default slug a `transcription`-family row (gateway already said so)."""
+    resolver.specs[SLUG] = serving_spec_payload(family="transcription")
+
+
+async def test_a_transcription_model_may_omit_language(client, resolver, factory) -> None:  # type: ignore[no-untyped-def]
+    transcription_family(resolver)
+    response = await post(client, language=None)
+    assert response.status_code == 200, response.text
+    (request,) = factory.engines[RUNTIME_KEY].requests
+    assert request.language is None  # the model class decides (Cohere: `en`)
+
+
+async def test_a_transcription_model_gets_the_language_it_was_sent(client, resolver, factory) -> None:  # type: ignore[no-untyped-def]
+    transcription_family(resolver)
+    response = await post(client, language="fr")
+    assert response.status_code == 200
+    assert factory.engines[RUNTIME_KEY].requests[0].language == "fr"
+
+
+async def test_a_whisper_model_still_requires_language_and_loads_nothing(client, factory) -> None:  # type: ignore[no-untyped-def]
+    response = await post(client, language=None)
+    assert response.status_code == 400
+    assert openai_error(response)["code"] == "language_required"
+    assert factory.builds == []
+
+
+async def test_audio_longer_than_the_models_clip_is_refused_by_name(client, factory) -> None:  # type: ignore[no-untyped-def]
+    factory.engine_max_audio_seconds = 10.0
+    response = await post(client, audio=wav_bytes(12.0))
+    assert response.status_code == 400
+    error = openai_error(response)
+    assert (error["type"], error["code"], error["param"]) == (
+        "invalid_request_error",
+        "audio_too_long",
+        "file",
+    )
+    assert "10" in error["message"] and SLUG in error["message"]
+    assert factory.engines[RUNTIME_KEY].requests == []  # never decoded
+    assert factory.engines[RUNTIME_KEY].inflight == 0  # and the lease was released
+
+
+async def test_audio_within_the_models_clip_is_decoded(client, factory) -> None:  # type: ignore[no-untyped-def]
+    factory.engine_max_audio_seconds = 10.0
+    response = await post(client, audio=wav_bytes(9.5))
+    assert response.status_code == 200
+
+
+async def test_a_model_stating_no_clip_is_bounded_only_by_the_routes_window(client, factory) -> None:  # type: ignore[no-untyped-def]
+    factory.engine_max_audio_seconds = None
+    response = await post(client, audio=wav_bytes(29.0))
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize("code", ["FAMILY_UNSUPPORTED", "SAMPLE_RATE_UNSUPPORTED"])
+async def test_weights_the_family_cannot_serve_are_model_not_servable(
+    settings: Settings, code: str
+) -> None:
+    """The row says `transcription`, the checkpoint's class disagrees: a fact about the
+    MODEL (409), not a transient load failure (503) a client would retry."""
+    app = create_app(
+        settings,
+        engine_factory=FakeEngineFactory(fail_with=EngineBuildRefused(code, "no")),
+        serving_spec_client=FakeSpecResolver(),
+    )
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
+        response = await post(c)
+    assert response.status_code == 409
+    error = openai_error(response)
+    assert (error["code"], error["param"]) == ("model_not_servable", "model")
+    assert code in error["message"]
+
+
+async def test_a_language_the_model_does_not_speak_is_unsupported_language(client, factory) -> None:  # type: ignore[no-untyped-def]
+    factory.engine_transcribe_error = UnsupportedLanguageError("model cannot transcribe 'ml'")
+    response = await post(client)
+    assert response.status_code == 400
+    error = openai_error(response)
+    assert (error["type"], error["code"], error["param"]) == (
+        "invalid_request_error",
+        "unsupported_language",
+        "language",
+    )
+
+
+async def test_truncation_heuristics_stay_whisper_only(client, resolver, factory) -> None:  # type: ignore[no-untyped-def]
+    """The chars-per-voiced-second floor and the 448-token budget are Whisper facts; on
+    another family they would flag (and count) false positives, so the field is `null`."""
+    transcription_family(resolver)
+    factory.engine_finish_reason = "length"
+    factory.engine_text = ""
+    body = (await post(client, response_format="verbose_json")).json()
+    assert body["x_hope"]["finish_reason"] == "length"
+    assert body["x_hope"]["truncation"] is None

@@ -23,6 +23,12 @@ class DecoderBudgetError(ValueError):
     """The decoder prompt leaves no room to generate within the model's context."""
 
 
+class UnsupportedLanguageError(ValueError):
+    """The served model does not speak the requested language (its own
+    ``SupportsTranscription.validate_language`` said so). The route answers 400
+    ``unsupported_language`` instead of a 500."""
+
+
 class EngineBuildRefused(RuntimeError):
     """The backend refuses to build this spec for a NAMED reason.
 
@@ -40,7 +46,9 @@ class EngineBuildRefused(RuntimeError):
 @dataclass(frozen=True)
 class DecodeRequest:
     audio: npt.NDArray[np.float32]
-    language: str
+    #: ISO-639-1. Always set for the ``whisper`` family (the route requires it); the
+    #: ``transcription`` family may leave it ``None`` and let the model class decide.
+    language: str | None
     prompt: str | None
     temperature: float
     max_tokens: int | None
@@ -58,6 +66,13 @@ class DecodeResult:
 
 
 class WhisperEngine(Protocol):
+    """One resident engine. (The name predates TASK-1164; every family implements it.)"""
+
+    #: The longest window this engine decodes in one pass, in seconds — the model's own
+    #: limit (Whisper: 30 s; a ``transcription`` model: ``max_audio_clip_s``). ``None`` = the
+    #: model states none, so only the route's own window ceiling applies.
+    max_audio_seconds: float | None
+
     async def transcribe(self, request: DecodeRequest) -> DecodeResult: ...
 
     async def shutdown(self) -> None: ...

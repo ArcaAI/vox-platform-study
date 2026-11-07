@@ -56,15 +56,16 @@ describe('buildResolvedServingSpec (TASK-1021 C-1)', () => {
     expect(result.ok && result.spec.family).toBe(family);
   });
 
-  it.each([['an unknown family', 'nemo'], ['a non-string family', 3], ['an empty family', '']])(
-    'refuses %s with FAMILY_UNSUPPORTED before anything loads',
-    (_label, family) => {
-      expect(buildResolvedServingSpec(whisperRow({ metaData: { serving: { vramGiB: 5, family } } }))).toEqual({
-        ok: false,
-        reason: 'FAMILY_UNSUPPORTED',
-      });
-    },
-  );
+  it.each([
+    ['an unknown family', 'nemo'],
+    ['a non-string family', 3],
+    ['an empty family', ''],
+  ])('refuses %s with FAMILY_UNSUPPORTED before anything loads', (_label, family) => {
+    expect(buildResolvedServingSpec(whisperRow({ metaData: { serving: { vramGiB: 5, family } } }))).toEqual({
+      ok: false,
+      reason: 'FAMILY_UNSUPPORTED',
+    });
+  });
 
   it('names a missing vramGiB before an unknown family (sizing first)', () => {
     expect(buildResolvedServingSpec(whisperRow({ metaData: { serving: { family: 'nemo' } } }))).toEqual({
