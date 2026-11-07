@@ -164,9 +164,9 @@ function KindSection({ kind, draft, onDraft }: { kind: GuardModelKindView; draft
               <span className="text-sm">{task.modelSlug ?? 'No model'}</span>
               <Badge variant="secondary">{task.residency}</Badge>
               {offChecks(task).map((id) => (
-                <Badge key={id} variant="destructive" title={id}>
+                <Badge key={id} variant="destructive">
                   <IconAlertTriangle aria-hidden />
-                  {GUARDRAIL_CHECK_OFF_LABEL}
+                  {`${id}: ${GUARDRAIL_CHECK_OFF_LABEL}`}
                 </Badge>
               ))}
             </div>
@@ -313,7 +313,9 @@ export function ModelsTab() {
           <h3 id={`${uid}-test`} className="text-sm font-medium">
             Test the draft
           </h3>
-          <p className="text-muted-foreground text-xs">Runs your samples and the built-in set on the current and draft models. Saves nothing; live routing is unchanged.</p>
+          <p className="text-muted-foreground text-xs">
+            Runs your samples and the built-in set on the current and draft models. Saves nothing; live routing is unchanged.
+          </p>
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${uid}-samples`} className="text-xs">
@@ -342,12 +344,13 @@ export function ModelsTab() {
             </h4>
             {loadConfirm.models.map((model) => (
               <p key={model.modelSlug}>
-                <span className="font-mono">{model.modelSlug}</span> is not loaded. Size {formatBytes(model.sizeBytes)}; capacity left {formatBytes(model.capacityLeftBytes)}.
+                <span className="font-mono">{model.modelSlug}</span> is not loaded. Size {formatBytes(model.sizeBytes)}; capacity left{' '}
+                {formatBytes(model.capacityLeftBytes)}.
               </p>
             ))}
             <p>
-              Loading puts it on the shared GPU. During a live consultation that can slow live guarding or push other work off the GPU. It is dropped once no
-              test has used it for a short while, and a live or pinned model is never unloaded to make room.
+              Loading puts it on the shared GPU. During a live consultation that can slow live guarding or push other work off the GPU. It is dropped
+              once no test has used it for a short while, and a live or pinned model is never unloaded to make room.
             </p>
             <div className="flex gap-2">
               <Button type="button" size="sm" onClick={() => runTest(true)}>
@@ -397,7 +400,13 @@ export function ModelsTab() {
           </Alert>
         ) : null}
         <div className="flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="outline" size="sm" disabled={!view.restorable || reason.trim() === '' || restore.isPending} onClick={runRestore}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!view.restorable || reason.trim() === '' || restore.isPending}
+            onClick={runRestore}
+          >
             {restore.isPending ? <Spinner /> : <IconArrowBackUp aria-hidden />}
             Restore previous selection
           </Button>

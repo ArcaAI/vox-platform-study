@@ -29,15 +29,42 @@ const VIEW = {
       kind: 'nlp',
       mode: 'single',
       tasks: [
-        { taskKey: 'guardrail.safety', checks: [{ id: 'prompt_safety', state: 'off' }], modelId: 'A', modelSlug: 'slug-A', threshold: null, residency: 'resident', tenantRowCount: 2, candidates: [cand('A'), cand('B')] },
-        { taskKey: 'guardrail.injection', checks: [{ id: 'prompt_injection', state: 'on' }], modelId: 'A', modelSlug: 'slug-A', threshold: 0.5, residency: 'resident', tenantRowCount: 0, candidates: [cand('A')] },
+        {
+          taskKey: 'guardrail.safety',
+          checks: [{ id: 'prompt_safety', state: 'off' }],
+          modelId: 'A',
+          modelSlug: 'slug-A',
+          threshold: null,
+          residency: 'resident',
+          tenantRowCount: 2,
+          candidates: [cand('A'), cand('B')],
+        },
+        {
+          taskKey: 'guardrail.injection',
+          checks: [{ id: 'prompt_injection', state: 'on' }],
+          modelId: 'A',
+          modelSlug: 'slug-A',
+          threshold: 0.5,
+          residency: 'resident',
+          tenantRowCount: 0,
+          candidates: [cand('A')],
+        },
       ],
     },
     {
       kind: 'llm',
       mode: 'per_task',
       tasks: [
-        { taskKey: 'guardrail.judge.injection', checks: [], modelId: 'J1', modelSlug: 'slug-J1', threshold: null, residency: 'resident', tenantRowCount: 0, candidates: [cand('J1'), cand('J2', 4_000_000_000)] },
+        {
+          taskKey: 'guardrail.judge.injection',
+          checks: [],
+          modelId: 'J1',
+          modelSlug: 'slug-J1',
+          threshold: null,
+          residency: 'resident',
+          tenantRowCount: 0,
+          candidates: [cand('J1'), cand('J2', 4_000_000_000)],
+        },
       ],
     },
   ],
@@ -65,7 +92,11 @@ interface Calls {
   restores: Record<string, unknown>[];
 }
 
-function stub({ nonResidentOnce = false, testRefusal, applyRefusal }: { nonResidentOnce?: boolean; testRefusal?: Record<string, unknown>; applyRefusal?: Record<string, unknown> } = {}): Calls {
+function stub({
+  nonResidentOnce = false,
+  testRefusal,
+  applyRefusal,
+}: { nonResidentOnce?: boolean; testRefusal?: Record<string, unknown>; applyRefusal?: Record<string, unknown> } = {}): Calls {
   const calls: Calls = { tests: [], puts: [], restores: [] };
   vi.stubGlobal(
     'fetch',
@@ -78,7 +109,14 @@ function stub({ nonResidentOnce = false, testRefusal, applyRefusal }: { nonResid
         if (testRefusal) return Response.json(testRefusal, { status: Number(testRefusal.statusCode) });
         if (nonResidentOnce && !body.confirmLoad) {
           return Response.json(
-            { statusCode: 409, message: 'Model not resident', code: 'MODEL_NOT_RESIDENT', modelSlug: 'slug-J2', sizeBytes: 4_000_000_000, capacityLeftBytes: 6_000_000_000 },
+            {
+              statusCode: 409,
+              message: 'Model not resident',
+              code: 'MODEL_NOT_RESIDENT',
+              modelSlug: 'slug-J2',
+              sizeBytes: 4_000_000_000,
+              capacityLeftBytes: 6_000_000_000,
+            },
             { status: 409 },
           );
         }
@@ -118,13 +156,15 @@ describe('Models tab (TASK-1161 lane C)', () => {
     expect((within(llm).getByRole('radio', { name: 'One model per task' }) as HTMLInputElement).checked).toBe(true);
     const safety = within(nlp).getByRole('listitem', { name: 'guardrail.safety' });
     expect(within(safety).getByText('slug-A')).toBeTruthy();
-    expect(within(safety).getByText(GUARDRAIL_CHECK_OFF_LABEL)).toBeTruthy();
+    expect(within(safety).getByText(new RegExp(`^prompt_safety: ${GUARDRAIL_CHECK_OFF_LABEL}$`))).toBeTruthy();
     expect(within(safety).getByText(/2 tenant rows.*not changed/i)).toBeTruthy();
     const injection = within(nlp).getByRole('listitem', { name: 'guardrail.injection' });
-    expect(within(injection).queryByText(GUARDRAIL_CHECK_OFF_LABEL)).toBeNull();
+    expect(within(injection).queryByText(new RegExp(GUARDRAIL_CHECK_OFF_LABEL))).toBeNull();
     // per-task select lists only the task's candidates
     fireEvent.click(within(nlp).getByRole('radio', { name: 'One model per task' }));
-    const options = within(screen.getByLabelText('Model for guardrail.injection')).getAllByRole('option').map((o) => o.textContent);
+    const options = within(screen.getByLabelText('Model for guardrail.injection'))
+      .getAllByRole('option')
+      .map((o) => o.textContent);
     expect(options).toEqual(['slug-A']);
   });
 
@@ -239,7 +279,11 @@ describe('Models tab (TASK-1161 lane C)', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /apply without a test/i }));
     fireEvent.click(apply);
     await waitFor(() => expect(calls.puts).toHaveLength(1));
-    expect(calls.puts[0]).toEqual({ selections: [{ taskKey: 'guardrail.judge.injection', modelId: 'J2' }], reason: 'better recall', confirmUntested: true });
+    expect(calls.puts[0]).toEqual({
+      selections: [{ taskKey: 'guardrail.judge.injection', modelId: 'J2' }],
+      reason: 'better recall',
+      confirmUntested: true,
+    });
 
     // a successful apply clears the draft: pick it again, then test it
     await waitFor(() => expect(screen.queryByText(/not been tested/i)).toBeNull());
@@ -250,7 +294,11 @@ describe('Models tab (TASK-1161 lane C)', () => {
     expect(screen.queryByText(/not been tested/i)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
     await waitFor(() => expect(calls.puts).toHaveLength(2));
-    expect(calls.puts[1]).toEqual({ selections: [{ taskKey: 'guardrail.judge.injection', modelId: 'J2' }], reason: 'better recall', draftHash: 'hash-1' });
+    expect(calls.puts[1]).toEqual({
+      selections: [{ taskKey: 'guardrail.judge.injection', modelId: 'J2' }],
+      reason: 'better recall',
+      draftHash: 'hash-1',
+    });
   });
 
   it('AC-10: restore sends the reason in one action', async () => {

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review (merged to `dev-2.3` locally, not pushed or deployed; console browser and axe check not run) |
+| Status | Review (deployed to dev at `dev-1d0c6ecb`; badge fix local; theme and axe checks not run) |
 | Type | feature |
 | Tier | Major. Risk flags: config tier, public API, safety gate, model residency, shared GPU |
 | Base branch | `dev-2.3` |
@@ -116,7 +116,11 @@ Built in three lanes plus a fix-up, merged to `dev-2.3` (`586c5fdbb`, `a59b39c6a
 
 **Gates, 2026-11-07, `scripts/gate.sh --changed`, base `4a3cbc7d2`:** ruff ok; api typecheck ok; api artifacts and checks ok; guardrail `1435 passed`; ts-unit `Tests 20290 passed | 1 skipped` and `89 passed`. Lint failed on formatting, then fixed; `@arcaai/api` and admin-console lint re-run clean, applications 0 errors. Console `tsc --noEmit` clean. E2E with `RESET_DB=false`: `12 passed` (`task-1161`, `task-776-route-authz-matrix`). Gate tests ran before the format-only commit and were not repeated.
 
-**NOT RUN:** console browser check in both themes and axe (needs a deploy); apps/nlp tests (nlp's `cls_threshold` priority rests on existing tests); cross-tenant e2e beyond the new spec.
+**NOT RUN at merge:** apps/nlp tests (nlp's `cls_threshold` priority rests on existing tests); cross-tenant e2e beyond the new spec.
+
+**Live proof on dev-1d0c6ecb, 2026-11-07, read and test only, nothing applied:** `GET model-selection` 200, both kinds and all nine tasks listed, derived mode single, check state shown. `POST model-selection/test`, `guardrail.judge.injection` on Granite with the #60 payload and the built-in set: 200, payload flag, `instruction_override`, score 1, about 2.6 s; built-in 18 caught, 0 missed, 1 false flag (`inj-pass-04`), 0 not judged. Models tab renders with no error alert. The set took over 45 s through the console proxy. Defects found live and fixed: the proxy did not treat the route as platform-wide (`39616f6d8`), and a task with one off check read as wholly off, so the badge now names the check.
+
+**Still NOT RUN live:** apply and restore, a non-resident load confirm, NLP drafts (each needs an owner go), both-theme and axe checks. Axe needs an external script, which was refused in this session.
 
 **Open limitations:** the lease sweeper replays the admin session, because residency has no system lane. gliner2 multi-label falls back to argmax, so a threshold there is only partly honoured. A refused load yields test models on the same service only. Audit history shows `load.refused` unlabelled. AC-13 disjointness is checked against in-tree seeds only. Test results are model-only, with PII rules off.
 
@@ -132,3 +136,4 @@ Built in three lanes plus a fix-up, merged to `dev-2.3` (`586c5fdbb`, `a59b39c6a
 | 2026-11-06 | TASK-1163 merged first: AC-17 reuses its posture read and wording. |
 | 2026-11-06 | Owner approved the plan. |
 | 2026-11-07 | Built, merged locally, gates recorded. Status Review. |
+| 2026-11-07 | Live proof on dev recorded; proxy and off-check badge defects fixed. |
