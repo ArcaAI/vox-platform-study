@@ -2893,6 +2893,8 @@ export class ConsultationController {
       {
         dnaStyleId: (request as any)?.dnaStyleId,
         caseNoteIds: (request as any)?.caseNoteIds,
+        // BUG-069 — the caller's choice of previous visits (`[]` = none) must reach the job.
+        previousConsultationIds: (request as any)?.previousConsultationIds,
         options: (request as any)?.options,
       },
       undefined,
