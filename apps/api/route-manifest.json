@@ -6807,6 +6807,98 @@
       "apiExcluded": false
     },
     {
+      "controller": "VllmResidencyController",
+      "handler": "view",
+      "method": "GET",
+      "path": "/api/v1/admin/model-residency/vllm",
+      "routePath": "/admin/model-residency/vllm",
+      "svcScopes": [
+        "svc:admin:model-residency:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "ModelResidencyPolicy"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "VllmResidencyController",
+      "handler": "load",
+      "method": "POST",
+      "path": "/api/v1/admin/model-residency/vllm/load",
+      "routePath": "/admin/model-residency/vllm/load",
+      "svcScopes": [
+        "svc:admin:model-residency:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "ModelResidencyPolicy"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "VllmResidencyController",
+      "handler": "pin",
+      "method": "PUT",
+      "path": "/api/v1/admin/model-residency/vllm/pins",
+      "routePath": "/admin/model-residency/vllm/pins",
+      "svcScopes": [
+        "svc:admin:model-residency:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "ModelResidencyPolicy"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "VllmResidencyController",
+      "handler": "unload",
+      "method": "POST",
+      "path": "/api/v1/admin/model-residency/vllm/unload",
+      "routePath": "/admin/model-residency/vllm/unload",
+      "svcScopes": [
+        "svc:admin:model-residency:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "ModelResidencyPolicy"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
       "controller": "MonitoringController",
       "handler": "getHeartbeats",
       "method": "GET",

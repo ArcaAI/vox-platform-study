@@ -18,3 +18,6 @@ export * from './residency-placement';
 export * from './residency-policy-engine';
 export * from './runtime-key';
 export * from './residency-budget';
+export * from './IVllmResidencyService';
+export * from './vllm-residency';
+export * from './vllm-residency.service';

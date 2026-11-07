@@ -13,6 +13,8 @@ import { ModelResidencyService } from './model-residency.service';
 import { ModelUsageIndexReader } from './model-usage-index';
 import { ResidencyAgentClient } from './residency-agent.client';
 import { ResidencyLoadSpecBuilder } from './residency-load-spec.builder';
+import { IVllmResidencyService } from './IVllmResidencyService';
+import { VllmResidencyService } from './vllm-residency.service';
 
 /**
  * TASK-1005 — DI for the model-residency controller.
@@ -30,6 +32,9 @@ import { ResidencyLoadSpecBuilder } from './residency-load-spec.builder';
  *  - `CoreDatabaseModule` — `ModelResidencyPolicyRepository`, the catalogue,
  *    the agent/assignment reads of the implicit live path, and the agent /
  *    fallback / routing-policy / tenant reads of the usage index (§13).
+ *
+ * TASK-1164 — `IVllmResidencyService`: declarative vllm residency, written through the settings
+ * write lane (`EffectiveSettingsModule`) and read back from Redis heartbeats (`CommonServiceModule`).
  */
 @Module({
   imports: [
@@ -47,7 +52,8 @@ import { ResidencyLoadSpecBuilder } from './residency-load-spec.builder';
     ResidencyLoadSpecBuilder,
     { provide: IModelResidencyService, useClass: ModelResidencyService },
     { provide: IModelResidencyHistoryService, useClass: ModelResidencyHistoryService },
+    { provide: IVllmResidencyService, useClass: VllmResidencyService },
   ],
-  exports: [IModelResidencyService, IModelResidencyHistoryService],
+  exports: [IModelResidencyService, IModelResidencyHistoryService, IVllmResidencyService],
 })
 export class ModelResidencyServiceModule {}
