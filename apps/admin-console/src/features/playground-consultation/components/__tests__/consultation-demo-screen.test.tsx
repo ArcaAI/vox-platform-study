@@ -685,6 +685,70 @@ describe('ConsultationDemoScreen — harness-progress terminal signal (TASK-932 
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Generate note' })).toBeNull());
   });
 
+  describe('BUG-009: what a consultation shows belongs to that consultation', () => {
+    const LIVE_LINE = 'Sore left ankle for 5 days after a fall.';
+
+    function liveSnapshotOf(consultationId: string) {
+      return { consultationId, runningSummary: LIVE_LINE, sections: [], entities: [], updatedAt: '2026-11-07T00:00:00.000Z' };
+    }
+
+    /** A stopped visit with a note, whose stored transcript is `rows`. */
+    function stubReviewFetch(rows: unknown[]) {
+      stubFinalizeFetch();
+      const inner = globalThis.fetch;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+          const path = new URL(String(input), 'http://test.local').pathname;
+          if (path === '/api/hope/consultations/c-1/context/transcriptions') return Response.json(rows);
+          if (path === '/api/hope/consultations/c-1/summary/latest') {
+            return Response.json({ id: 'note-1', consultationId: 'c-1', content: 'The note.', version: 1 });
+          }
+          return inner(input, init);
+        }),
+      );
+    }
+
+    beforeEach(() => {
+      sdk.arca.session.load = vi.fn(async (id: string) => ({ id, patientId: 'P-448', status: 'STOPPED', createdAt: '2026-07-06T14:02:00.000Z' }));
+    });
+
+    it('never shows the previous patient\u2019s live note on another consultation', async () => {
+      sdk.liveSummary.snapshot = liveSnapshotOf('c-previous');
+      stubFinalizeFetch();
+      renderWithProviders(<ConsultationDemoScreen />);
+      await openConsultation();
+      await screen.findByRole('button', { name: 'Generate note' });
+      expect(screen.getByRole('region', { name: /case note/i }).textContent).not.toContain(LIVE_LINE);
+    });
+
+    it('keeps the consultation\u2019s own live note on screen after Stop', async () => {
+      sdk.liveSummary.snapshot = liveSnapshotOf('c-1');
+      stubFinalizeFetch();
+      renderWithProviders(<ConsultationDemoScreen />);
+      await openConsultation();
+      await waitFor(() => expect(screen.getByRole('region', { name: /case note/i }).textContent).toContain(LIVE_LINE));
+    });
+
+    it('shows the stored transcript of a real-speech visit, which has many rows', async () => {
+      stubReviewFetch([
+        { id: 's-1', type: 'TRANSCRIPT', content: 'Good morning.', metadata: { subType: 'TRANSCRIPT_SEGMENT' } },
+        { id: 's-2', type: 'TRANSCRIPT', content: 'My ankle is sore.', metadata: { subType: 'TRANSCRIPT_SEGMENT' } },
+        { id: 'agg', type: 'TRANSCRIPT', content: 'Good morning. My ankle is sore.', metadata: { subType: 'STT_AGGREGATE' } },
+      ]);
+      renderWithProviders(<ConsultationDemoScreen />);
+      await openConsultation();
+      await waitFor(() => expect(screen.getByRole('region', { name: /live session/i }).textContent).toContain('Good morning. My ankle is sore.'));
+    });
+
+    it('still shows a typed transcript, which is one unmarked row', async () => {
+      stubReviewFetch([{ id: 't-1', type: 'TRANSCRIPT', content: 'A typed transcript.' }]);
+      renderWithProviders(<ConsultationDemoScreen />);
+      await openConsultation();
+      await waitFor(() => expect(screen.getByRole('region', { name: /live session/i }).textContent).toContain('A typed transcript.'));
+    });
+  });
+
   it('a terminal harness-progress event invalidates latestSummary without waiting for the poll', async () => {
     const calls = stubFinalizeFetch();
     renderWithProviders(<ConsultationDemoScreen />);

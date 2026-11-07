@@ -315,6 +315,7 @@ export interface TranscriptContextItem {
   id: string;
   type: string;
   content: string;
+  metadata?: { subType?: string } | null;
   createdAt?: string;
   updatedAt?: string;
 }
