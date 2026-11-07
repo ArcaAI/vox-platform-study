@@ -41,6 +41,22 @@ platform-admin change applies without a restart.
   engine already resident, which keeps the shape it was built with until evicted.
 * **Failures are not cached.** A NAMED refusal (``EngineBuildRefused``) keeps its code
   through the pool, so the HTTP layer answers with the reason.
+* **Unload (TASK-1164 AC-4).** ``unload(runtime_key)`` stops admitting new leases on that
+  engine (``EngineUnloadingError`` → 503 ``model_unloading``), waits for the leases already
+  held up to ``unload_drain_s``, then shuts the engine down through the same shared,
+  shielded ``_shutdown`` an LRU eviction uses — once it returns, the GPU memory is free.
+  Past the drain window the remaining leases are DROPPED (the C-2 ``force`` semantics): the
+  engine goes anyway, and those decodes fail. Until its shutdown completes the engine still
+  counts against the budget, and it is never picked as an LRU victim. A pinned engine is
+  unloaded only with ``force``. Concurrent unloads of one key share one attempt.
+* **Evict is declarative (OD-2).** ``apply_evictions`` (run after every control-plane
+  refresh) unloads every resident engine whose row is the SYSTEM row of a slug in the
+  pool's ``evict`` — matched by slug AND owner, so every version of the platform row goes
+  (an edited row leaves its old runtime key resident) and a tenant's own row of the same
+  slug is never touched — and ``_acquire`` refuses to load such a row while it is listed.
+  No gateway call: an evicted row that was deleted meanwhile still leaves the GPU.
+* **Residency listener.** ``on_residency_change`` is called after every load and every
+  unload, so the heartbeat reports a change at once rather than on its next tick.
 """
 
 from __future__ import annotations
@@ -73,6 +89,14 @@ SYSTEM_TENANT_ID = "00000000-0000-0000-0000-000000000000"
 #: The code of a load failure the backend did not name.
 ENGINE_LOAD_FAILED = "ENGINE_LOAD_FAILED"
 
+#: The code of a refusal for a model this replica is unloading, or that the pool evicts.
+MODEL_UNLOADING = "model_unloading"
+
+#: How long an unload waits for held leases before dropping them. Below the k8s default
+#: terminationGracePeriodSeconds, like the process drain; a 30 s window decodes well under it.
+UNLOAD_DRAIN_S = 25.0
+_UNLOAD_POLL_S = 0.02
+
 
 class EngineCapacityError(RuntimeError):
     """The new engine does not fit, and evicting every idle unpinned engine would not help."""
@@ -92,6 +116,25 @@ class EngineLoadError(RuntimeError):
 
 class RuntimeKeySpecMismatchError(RuntimeError):
     """A runtime key already bound to one spec was requested with another."""
+
+
+class EngineUnloadingError(EngineLoadError):
+    """The engine is being unloaded, or its row is evicted from this pool (503 + Retry-After).
+
+    An :class:`EngineLoadError` on purpose: the OpenAI route renders every load error as a
+    503 carrying its ``code``, so this lands as ``model_unloading`` with no route change.
+    """
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, code=MODEL_UNLOADING)
+
+
+class EngineNotResidentError(LookupError):
+    """``unload`` named a runtime key that is not resident on this replica."""
+
+
+class EnginePinnedError(RuntimeError):
+    """``unload`` without ``force`` named a pinned engine."""
 
 
 def weights_identity(spec: ResolvedServingSpec) -> tuple[object, ...]:
@@ -130,6 +173,8 @@ class EnginePool:
         pool_config: Callable[[], PoolConfig],
         before_build: Callable[[], Awaitable[None]] | None = None,
         clock: Callable[[], float] = time.monotonic,
+        unload_drain_s: float = UNLOAD_DRAIN_S,
+        on_residency_change: Callable[[], None] | None = None,
     ) -> None:
         self._factory = factory
         self._pool_config = pool_config
@@ -143,6 +188,10 @@ class EnginePool:
         self._releasing: dict[str, _Resident] = {}
         #: pinned slug → the spec it resolves to NOW (SYSTEM tenant).
         self._pin_specs: dict[str, ResolvedServingSpec] = {}
+        #: runtime key → its one unload attempt (draining, then shutting down).
+        self._unloading: dict[str, asyncio.Task[bool]] = {}
+        self._unload_drain_s = unload_drain_s
+        self._on_residency_change = on_residency_change
 
     # ── public ──────────────────────────────────────────────────────────────
 
@@ -235,6 +284,59 @@ class EnginePool:
             if spec.runtime_key not in self._resident
         ]
 
+    def resident_keys(self, slug: str, owner: str) -> list[str]:
+        """Runtime keys of every resident engine of ``owner``'s row of ``slug`` (any version)."""
+        return sorted(
+            key
+            for key, r in self._resident.items()
+            if r.spec.slug == slug and r.spec.tenant_id == owner
+        )
+
+    def is_pinned(self, runtime_key: str) -> bool:
+        return runtime_key in self._pinned
+
+    async def unload(self, runtime_key: str, *, force: bool = False, reason: str = "admin") -> bool:
+        """Drain, then shut down the engine of ``runtime_key``. Returns whether it DRAINED
+        (``False``: leases were still held when the drain window closed, and were dropped).
+
+        Raises :class:`EngineNotResidentError` when it is not resident, and
+        :class:`EnginePinnedError` for a pinned engine without ``force``. A caller that goes
+        away does not interrupt the unload; a second caller awaits the same attempt.
+        """
+        async with self._lock:
+            task = self._unloading.get(runtime_key)
+            if task is None:
+                resident = self._resident.get(runtime_key)
+                if resident is None:
+                    raise EngineNotResidentError(runtime_key)
+                if not force and runtime_key in self._pinned:
+                    raise EnginePinnedError(runtime_key)
+                task = asyncio.create_task(self._unload(resident, reason))
+                self._unloading[runtime_key] = task
+        return await asyncio.shield(task)
+
+    async def apply_evictions(self) -> list[str]:
+        """Unload every resident engine of the SYSTEM row of an evicted slug (OD-2).
+
+        Returns the runtime keys unloaded. Never raises: a failed shutdown is logged by
+        ``_shutdown`` and the engine still stops counting, exactly as for an LRU victim.
+        """
+        evict = set(self._pool_config().evict)
+        if not evict:
+            return []
+        keys = sorted(
+            key
+            for key, r in self._resident.items()
+            if self._is_evicted(r.spec, evict) and key not in self._unloading
+        )
+        for key in keys:
+            logger.info("vllm.engine.evict_requested", runtime_key=key)
+        results = await asyncio.gather(
+            *(self.unload(key, force=True, reason="evict") for key in keys),
+            return_exceptions=True,
+        )
+        return [key for key, result in zip(keys, results, strict=True) if isinstance(result, bool)]
+
     def resident_specs(self) -> list[tuple[ResolvedServingSpec, bool]]:
         """``(spec, pinned)`` for every resident engine."""
         return [(r.spec, key in self._pinned) for key, r in self._resident.items()]
@@ -259,6 +361,7 @@ class EnginePool:
                 for key, r in self._resident.items()
             ],
             "loading": sorted(self._loading),
+            "unloading": sorted(self._unloading),
         }
 
     def idle(self) -> bool:
@@ -266,7 +369,7 @@ class EnginePool:
         return all(r.inflight == 0 for r in self._resident.values())
 
     async def close(self) -> None:
-        tasks = list(self._loading.values())
+        tasks = [*self._loading.values(), *self._unloading.values()]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -280,6 +383,59 @@ class EnginePool:
         metrics.RESIDENT_GIB.set(self._committed_gib())
 
     # ── internals ───────────────────────────────────────────────────────────
+
+    @staticmethod
+    def _is_evicted(spec: ResolvedServingSpec, evict: set[str] | frozenset[str]) -> bool:
+        """The SYSTEM row of an evicted slug — a tenant's own row of that slug is not."""
+        return spec.slug in evict and spec.tenant_id == SYSTEM_TENANT_ID
+
+    def _notify(self) -> None:
+        if self._on_residency_change is None:
+            return
+        try:
+            self._on_residency_change()
+        except Exception as exc:  # noqa: BLE001 — a listener may never fail a load/unload
+            logger.warning("vllm.residency.listener_failed", error_type=type(exc).__name__)
+
+    async def _unload(self, resident: _Resident, reason: str) -> bool:
+        key = resident.spec.runtime_key
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self._unload_drain_s
+        logger.info("vllm.engine.unload_started", runtime_key=key, reason=reason)
+        shut_down = False
+        try:
+            while resident.inflight > 0 and loop.time() < deadline:
+                await asyncio.sleep(_UNLOAD_POLL_S)
+            drained = resident.inflight == 0
+            if not drained:
+                logger.warning(
+                    "vllm.engine.unload_drain_timed_out",
+                    runtime_key=key,
+                    inflight=resident.inflight,
+                    drain_s=self._unload_drain_s,
+                )
+            async with self._lock:
+                if self._resident.get(key) is resident:
+                    del self._resident[key]
+                # Still on the GPU until the shutdown below has returned.
+                self._releasing[key] = resident
+            await self._shutdown(resident)
+            shut_down = True
+        finally:
+            async with self._lock:
+                self._unloading.pop(key, None)
+                # Interrupted mid-shutdown (``close()``): leave it in `_releasing`, where
+                # `close()` awaits the same shared attempt.
+                if shut_down and self._releasing.get(key) is resident:
+                    del self._releasing[key]
+                self._publish_residency(resident.spec.slug)
+                metrics.RESIDENT_GIB.set(self._committed_gib())
+        metrics.ENGINE_UNLOADS_TOTAL.labels(
+            reason=reason, result="drained" if drained else "forced"
+        ).inc()
+        logger.info("vllm.engine.unloaded", runtime_key=key, reason=reason, drained=drained)
+        self._notify()
+        return drained
 
     def _publish_residency(self, slug: str) -> None:
         """``model_resident_bytes`` for ``slug``: the GPU claim of its resident engines."""
@@ -309,6 +465,11 @@ class EnginePool:
                         "KIND_NOT_ACCEPTED",
                         f"model '{spec.slug}' is a '{spec.kind}' model; this pool accepts "
                         f"{', '.join(sorted(config.accepted_kinds))}",
+                    )
+                if key in self._unloading or self._is_evicted(spec, frozenset(config.evict)):
+                    metrics.REJECTIONS_TOTAL.labels(reason="model_unloading").inc()
+                    raise EngineUnloadingError(
+                        f"model '{spec.slug}' is being unloaded from this pool"
                     )
                 resident = self._resident.get(key)
                 if resident is not None:
@@ -371,7 +532,7 @@ class EnginePool:
         candidates = sorted(
             (r.last_used, key)
             for key, r in self._resident.items()
-            if r.inflight == 0 and key not in self._pinned
+            if r.inflight == 0 and key not in self._pinned and key not in self._unloading
         )
         plan: list[str] = []
         for _, key in candidates:
@@ -455,6 +616,7 @@ class EnginePool:
         logger.info(
             "vllm.engine.loaded", runtime_key=key, load_seconds=round(resident.load_seconds, 3)
         )
+        self._notify()
         return resident
 
     async def _shutdown(self, resident: _Resident) -> None:

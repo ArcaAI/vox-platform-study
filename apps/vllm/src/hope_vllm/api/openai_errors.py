@@ -17,7 +17,8 @@ FastAPI's ``{"detail": …}``. The ``/api/v1/*`` house routes keep the house sha
 429    ``rate_limit_error``       ``engine_saturated`` (+ ``Retry-After``)
 503    ``server_error``           ``engine_capacity`` · ``engine_load_failed`` · a named
                                   build refusal (``MODEL_NOT_PUBLISHED`` …) ·
-                                  ``serving_spec_unavailable`` · ``draining``
+                                  ``serving_spec_unavailable`` · ``draining`` ·
+                                  ``model_unloading`` (+ ``Retry-After``, TASK-1164)
 =====  =========================  ==============================================
 """
 
@@ -43,6 +44,11 @@ TYPE_BY_STATUS: dict[int, str] = {
     429: "rate_limit_error",
     503: "server_error",
 }
+
+#: Codes that always mean "try again shortly", wherever they are raised: rendered with a
+#: ``Retry-After`` when the raise site set none. ``model_unloading`` reaches the route as an
+#: ``EngineLoadError`` (``EngineUnloadingError``), whose generic 503 carries no header.
+RETRY_AFTER_BY_CODE: dict[str, str] = {"model_unloading": "5"}
 
 #: The path prefix of the OpenAI-compatible surface.
 OPENAI_PREFIX = "/v1/"
@@ -108,8 +114,12 @@ def is_openai_path(path: str) -> bool:
 
 async def _render_openai_error(_request: Request, exc: Exception) -> Response:
     assert isinstance(exc, OpenAIError)
+    headers = exc.headers
+    retry_after = RETRY_AFTER_BY_CODE.get(exc.code)
+    if retry_after is not None and not (headers and "Retry-After" in headers):
+        headers = {**(headers or {}), "Retry-After": retry_after}
     return openai_error_response(
-        exc.status, exc.code, exc.message, param=exc.param, headers=exc.headers
+        exc.status, exc.code, exc.message, param=exc.param, headers=headers
     )
 
 

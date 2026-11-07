@@ -108,6 +108,7 @@ async def test_snapshot_reports_loading_then_loaded_engines_and_the_budget() -> 
     await task
     snap = pool.snapshot()
     assert snap["loading"] == []
+    assert snap["unloading"] == []
     (engine,) = snap["loaded"]
     assert engine["runtime_key"] == "model-0001:v1"
     assert engine["slug"] == "arcaai-whisper-large-ml-en-vllm"
