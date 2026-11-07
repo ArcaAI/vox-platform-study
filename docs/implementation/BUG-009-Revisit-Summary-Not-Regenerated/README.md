@@ -307,7 +307,23 @@ The consultation showed `AWAITING_REVIEW`, `NOTE_COVERAGE_GAPS:1`, and "Unclear,
 
 **Recommendation.** Do not close #9 yet. Close it once the owner confirms the note-accuracy gaps move to #68 (OD-C) and defects 1 and 2 have their own tickets. Defect 1 should be fixed first.
 
+## Cluster Re-check (2026-11-07, build `dev-1d0c6ecb`)
+
+Same method and persona as the Cluster QA. Data: `QA-1107-E1` (`01a1b397-1803-…`), `QA-1107-E2` (`01a1b398-7b5f-…`), both closed afterwards.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Previous patient's live note on a new consultation | PASS | E1 recorded until sections appeared, Stop, New, E2 opened, no reload. E2: no "wrist" anywhere on the page, Case note "No draft yet", Copy disabled, "No transcript yet" (`evidence/2026-11-07-new-patient-clean-after-stop.jpg`) |
+| A visit keeps its own live note after Stop | PASS | E1's Case note still showed its note 8 s after Stop; it returned when E1 was reselected |
+| Stored transcript on a real-speech visit | PASS once a note exists | 21 rows, aggregate 791 characters. Shown after Generate, and after a full reload and reselect (`evidence/2026-11-07-stored-transcript-after-reload.jpg`) |
+
+**Remaining limit.** A stopped visit with no note yet still says "No transcript yet" after switching away and back or reloading, because `useTranscriptions` runs only once a draft exists (`consultation-demo-screen.tsx`). The rows are stored and return once a note is generated. Low.
+
+**NOT RUN:** the citation highlight, because no clickable citation appeared in this view; light and dark themes; axe.
+
 ## Change History
+
+- 2026-11-07 — Cluster re-check on `dev-1d0c6ecb` (section above): live-note leak fixed, stored transcript shown once a note exists. Status stays Review.
 
 - 2026-11-07 — Cluster QA defects 1 and 2 fixed, at the master session's request; console only, so no SDK change, changeset or SDK build. `consultation-demo-screen.tsx`: the live snapshot is used only when its `consultationId` matches the consultation on screen; `useArcaLiveSummary.stop()` still keeps it, so a visit keeps its own live note between Stop and the saved note. The stored transcript is the single row, else the `STT_AGGREGATE` row, which is also what citation offsets point into, so citation snippets and highlights now work on real-speech visits. After a note exists, the panel shows that plain text in place of the live paragraphs, as typed visits already did. RED: 2 failed, 2 passed (the two regression guards). GREEN: `consultation-demo-screen.test.tsx` 45 passed; eslint clean on the changed source. Run with `--no-cache --fsModuleCache=false` against copies of the primary checkout's built packages, since removed. Not run: typecheck, build, cluster re-check. Defect 3 not fixed. Status stays Review.
 
