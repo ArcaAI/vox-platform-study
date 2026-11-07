@@ -67,5 +67,11 @@ async def test_the_pool_holds_every_admitted_session_with_room_for_commands() ->
     assert await _pool_limit(100) > 100 * 2
 
 
+async def test_a_small_capacity_never_lowers_the_client_default() -> None:
+    default = aioredis.from_url("redis://127.0.0.1:1").connection_pool.max_connections
+
+    assert await _pool_limit(5) == default
+
+
 async def test_a_capacity_raised_by_the_control_plane_raises_the_pool() -> None:
     assert await _pool_limit(20, served=150) > 150 * 2

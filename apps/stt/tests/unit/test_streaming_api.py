@@ -122,6 +122,7 @@ class TestInitializeStreaming:
         mock_redis = AsyncMock()
         mock_redis.ping = AsyncMock()
         mock_redis.aclose = AsyncMock()
+        mock_redis.connection_pool = MagicMock(max_connections=100)
 
         mock_profile = MagicMock()
         mock_profile.platform = "cpu"

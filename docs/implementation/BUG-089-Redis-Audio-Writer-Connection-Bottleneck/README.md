@@ -154,7 +154,7 @@ That is about 10 times below the cost needed, so a server core would have to be 
 `vllm_asr.py` built a new `httpx.AsyncClient` for every request, so each call rebuilds a TLS context on the event loop, even for plain HTTP, and opens a new connection. Measured here: 4.5 ms mean, against 0.12 ms with a shared context. At about 2 requests per session per second (assumed, not measured), 32 sessions would spend near 0.3 s of each loop second on this on an M3 Max. `openai_compatible_asr.py:97` already pools its client. Fixed by sharing one context. The connection stays per request on purpose, because the `draining` retry must be able to reach a sibling replica. Nothing ties this to #89 directly.
 
 ### What changed
-- `_runtime.py`: the streaming Redis pool is sized at 4 connections per admitted session, after the control-plane override (`test_streaming_redis_pool_bug089.py`). `test_streaming_runtime_retry.py` fixtures now supply a client, because the builder touches it.
+- `_runtime.py`: the streaming Redis pool is raised to 4 connections per admitted session when that exceeds the client default, after the control-plane override (`test_streaming_redis_pool_bug089.py`). `test_streaming_runtime_retry.py` fixtures now supply a client, because the builder touches it.
 - `vllm_asr.py`: one shared TLS context (`test_vllm_http_client_bug089.py`).
 - `stt_ingest_lag_seconds` is now observed on every frame (`session_manager.py`, `_on_frame`). `AudioFrame.ts` is stamped at submission, so it spans writer, Redis, and the wait for STT to read.
 - New `stt_gateway_audio_xadd_seconds`, submit to ack, on successful audio writes (`streamingAudioBridge.service.ts`, `stt-gateway.metrics.ts`). Rejected writes stay on `stt_gateway_audio_ingest_dropped_total`.
@@ -208,7 +208,7 @@ Build confirmed from `hope-stt` health: `gitCommitSha` `734675c82`, `ciPipelineI
 
 `dev-2.3` merged this branch only up to `469e59657`. Dev admits 20 streams (log `max_concurrent: 20`), so the pool limit cannot be reached on dev either way.
 
-**Defect in unmerged `71437e05e`, not fixed:** the pool is set to `streams x 4`, which lowers the limit below redis-py's 100 on small profiles: 80 on dev, 20 at 5 streams. Non-session work shares that client, and the change was meant only to raise the limit. Proposed fix: `max(100, streams x 4)`, with a test, before merging.
+**Defect in unmerged `71437e05e`, fixed in the follow-up commit (owner yes, 2026-11-07):** the pool is set to `streams x 4`, which lowers the limit below redis-py's 100 on small profiles: 80 on dev, 20 at 5 streams. Non-session work shares that client, and the change was meant only to raise the limit. The pool now keeps the client's own default as a floor: `max(default, streams x 4)`. Merge both commits together.
 
 Recommendation: keep #89 open.
 
@@ -226,3 +226,4 @@ Recommendation: keep #89 open.
 - 2026-11-07: owner approved the Silero timing. VAD measured at about a tenth of the cost the hypothesis needed, so the hypothesis is withdrawn as the main cause. Recorded the per-request `httpx` client as a smaller candidate.
 - 2026-11-07: GPU VM runs. Found and fixed the redis-py pool limit on the STT read side, shared the vLLM TLS context, recorded CUDA vLLM and real Valkey results. VM containers and images removed afterwards.
 - 2026-11-06: cluster QA on `dev-734675c8`: metrics exposed and scraped; live session NOT RUN (no QA credential); pool and TLS fixes not in the build; defect recorded in unmerged `71437e05e`.
+- 2026-11-07: owner approved the pool floor fix; a small capacity no longer lowers the limit.

@@ -253,9 +253,12 @@ async def _build_session_manager() -> SessionManager:
     )
 
     # redis-py caps a pool at 100 by default and raises when it is full. Sized from the
-    # final capacity, so it runs after the control-plane override above.
-    _redis_client.connection_pool.max_connections = (
-        _execution_profile.max_concurrent_streams * _REDIS_CONNECTIONS_PER_SESSION
+    # final capacity, so it runs after the control-plane override above. Only ever raised:
+    # non-session work shares this client, so a small capacity keeps the default.
+    pool = _redis_client.connection_pool
+    pool.max_connections = max(
+        pool.max_connections,
+        _execution_profile.max_concurrent_streams * _REDIS_CONNECTIONS_PER_SESSION,
     )
 
     # 3. Create and start SessionManager
