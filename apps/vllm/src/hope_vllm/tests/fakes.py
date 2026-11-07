@@ -33,8 +33,14 @@ class FakeEngine:
     shutdown_calls: int = 0
     #: Shared with the factory: `(event, runtime_key)` in the order things happened.
     events: list[tuple[str, str]] = field(default_factory=list)
+    #: The model's clip limit (TASK-1164); Whisper's 30 s unless a test says otherwise.
+    max_audio_seconds: float | None = 30.0
+    #: Raised by `transcribe` (e.g. `UnsupportedLanguageError`) instead of decoding.
+    transcribe_error: Exception | None = None
 
     async def transcribe(self, request: DecodeRequest) -> DecodeResult:
+        if self.transcribe_error is not None:
+            raise self.transcribe_error
         self.requests.append(request)
         self.inflight += 1
         self.max_inflight = max(self.max_inflight, self.inflight)
@@ -76,6 +82,8 @@ class FakeEngineFactory:
     engine_finish_reason: str | None = "stop"
     engine_queue_ms: float | None = None
     shutdown_delay_s: float = 0.0
+    engine_max_audio_seconds: float | None = 30.0
+    engine_transcribe_error: Exception | None = None
     builds: list[str] = field(default_factory=list)
     engines: dict[str, FakeEngine] = field(default_factory=dict)
     events: list[tuple[str, str]] = field(default_factory=list)
@@ -98,6 +106,8 @@ class FakeEngineFactory:
             engine_queue_ms=self.engine_queue_ms,
             shutdown_delay_s=self.shutdown_delay_s,
             events=self.events,
+            max_audio_seconds=self.engine_max_audio_seconds,
+            transcribe_error=self.engine_transcribe_error,
         )
         self.engines[spec.runtime_key] = engine
         return engine

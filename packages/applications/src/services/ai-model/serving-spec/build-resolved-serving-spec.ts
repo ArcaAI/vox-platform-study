@@ -1,4 +1,12 @@
-import { parseAiModelAsrProfile, SERVING_COMPUTE_TYPES, type ResolvedServingSpec, type ServingComputeType, type ServingKind } from '@arcaai/types';
+import {
+  parseAiModelAsrProfile,
+  SERVING_COMPUTE_TYPES,
+  SERVING_FAMILIES,
+  type ResolvedServingSpec,
+  type ServingComputeType,
+  type ServingFamily,
+  type ServingKind,
+} from '@arcaai/types';
 import type { AiModelEntity } from '@arcaai/domains';
 import { derivedLocalPath } from '../constants';
 
@@ -6,7 +14,7 @@ import { derivedLocalPath } from '../constants';
  * TASK-1021 (C-1 / C-2) — why a row cannot be served, named on the 409 `MODEL_NOT_SERVABLE`.
  * A FROZEN vocabulary: `apps/vllm` maps it verbatim.
  */
-export type ServingSpecRefusal = 'FORMAT_UNSUPPORTED' | 'SERVING_FACTS_MISSING' | 'DISABLED';
+export type ServingSpecRefusal = 'FORMAT_UNSUPPORTED' | 'SERVING_FACTS_MISSING' | 'FAMILY_UNSUPPORTED' | 'DISABLED';
 
 export type BuildResolvedServingSpecResult = { ok: true; spec: ResolvedServingSpec } | { ok: false; reason: ServingSpecRefusal };
 
@@ -41,6 +49,18 @@ function readEngine(metaData: unknown): ResolvedServingSpec['engine'] | null {
 }
 
 /**
+ * TASK-1164 (C-1) — the prompt family on `AiModel._metadata.serving.family`. ABSENT is a Whisper
+ * row (every row written before the field existed); a PRESENT value outside `SERVING_FAMILIES` is
+ * `null` — the caller refuses it `FAMILY_UNSUPPORTED` rather than guessing a decoder.
+ */
+function readFamily(metaData: unknown): ServingFamily | null {
+  const serving = isRec(metaData) ? metaData.serving : undefined;
+  const family = isRec(serving) ? serving.family : undefined;
+  if (family === undefined || family === null) return 'whisper';
+  return (SERVING_FAMILIES as readonly unknown[]).includes(family) ? (family as ServingFamily) : null;
+}
+
+/**
  * ONE `AiModel` row → the engine-build contract, or the named reason it cannot be served.
  *
  * Pure on purpose: WHICH row (tenant first, then SYSTEM) is the service's decision; this only
@@ -54,6 +74,9 @@ export function buildResolvedServingSpec(row: AiModelEntity): BuildResolvedServi
 
   const engine = readEngine(row.metaData);
   if (!engine) return { ok: false, reason: 'SERVING_FACTS_MISSING' };
+
+  const family = readFamily(row.metaData);
+  if (!family) return { ok: false, reason: 'FAMILY_UNSUPPORTED' };
 
   // `quantization` / `maxModelLen` stay on `_metadata.asr` (TASK-1010 OD-8); the shared parser
   // drops an invalid value rather than forwarding it.
@@ -71,6 +94,7 @@ export function buildResolvedServingSpec(row: AiModelEntity): BuildResolvedServi
     spec: {
       slug: row.slug,
       kind,
+      family,
       runtimeKey: `${row.id}:${row.checksum ?? `v${row.version}`}`,
       tenantId: row.tenantId,
       localPath,

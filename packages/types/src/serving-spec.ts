@@ -23,6 +23,22 @@ import { AI_MODEL_ASR_PROFILE_QUANTIZATIONS, type AiModelAsrProfileQuantization 
 export const SERVING_KINDS = ['asr', 'llm', 'tts'] as const;
 export type ServingKind = (typeof SERVING_KINDS)[number];
 
+/**
+ * TASK-1164 (C-1) — how `apps/vllm` builds a decode prompt for the row:
+ *
+ * - `whisper` — HOPE's own Whisper decoder prompt (`<|startoftranscript|><|lang|>…`), kept because
+ *   upstream vLLM still emits `<|prev|>` and leaves `max_tokens` at 16. The default: a row that
+ *   names no family is a Whisper row.
+ * - `transcription` — any other checkpoint vLLM serves through its `SupportsTranscription`
+ *   interface (Cohere-Transcribe, Qwen3-ASR, Voxtral, Granite Speech …): the MODEL CLASS builds
+ *   the prompt (`get_generation_prompt`) and states its own clip limit (`get_speech_to_text_config`).
+ *
+ * Declared on `AiModel._metadata.serving.family`; an absent value is `whisper`, any value outside
+ * this list is refused `MODEL_NOT_SERVABLE` / `FAMILY_UNSUPPORTED` before anything loads.
+ */
+export const SERVING_FAMILIES = ['whisper', 'transcription'] as const;
+export type ServingFamily = (typeof SERVING_FAMILIES)[number];
+
 /** The weights precisions a vLLM engine accepts as `dtype`. `null` = the engine default. */
 export const SERVING_COMPUTE_TYPES = ['float16', 'bfloat16', 'float32'] as const;
 export type ServingComputeType = (typeof SERVING_COMPUTE_TYPES)[number];
@@ -36,6 +52,8 @@ export type AiModelEngineServingFacts = {
   vramGiB?: number;
   maxNumSeqs?: number;
   enforceEager?: boolean;
+  /** TASK-1164 — the prompt family; absent = `whisper`. */
+  family?: ServingFamily;
 };
 
 /** Engine sizing, from `AiModel._metadata.serving`. `null` = the engine default applies. */
@@ -49,6 +67,8 @@ export interface ResolvedServingEngine {
 export interface ResolvedServingSpec {
   slug: string;
   kind: ServingKind;
+  /** TASK-1164 — which prompt builder serves the row (`AiModel._metadata.serving.family`, default `whisper`). */
+  family: ServingFamily;
   /** `${aiModel.id}:${checksum ?? `v${version}`}` — the engine-cache key. */
   runtimeKey: string;
   /** OWNER of the row (SYSTEM or the tenant) — never the caller's tenant by assumption. */
@@ -74,6 +94,7 @@ const oneOfOrNull = (value: unknown, allowed: readonly unknown[]): boolean => va
 const SPEC_KEYS = [
   'slug',
   'kind',
+  'family',
   'runtimeKey',
   'tenantId',
   'localPath',
@@ -112,6 +133,7 @@ export function isResolvedServingSpec(value: unknown): value is ResolvedServingS
     typeof value.slug === 'string' &&
     value.slug.length > 0 &&
     (SERVING_KINDS as readonly unknown[]).includes(value.kind) &&
+    (SERVING_FAMILIES as readonly unknown[]).includes(value.family) &&
     typeof value.runtimeKey === 'string' &&
     value.runtimeKey.length > 0 &&
     typeof value.tenantId === 'string' &&

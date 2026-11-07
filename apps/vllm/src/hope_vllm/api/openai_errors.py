@@ -10,10 +10,13 @@ FastAPI's ``{"detail": …}``. The ``/api/v1/*`` house routes keep the house sha
 400    ``invalid_request_error``  ``audio_too_long`` · ``unsupported_audio`` ·
                                   ``language_required`` · ``tenant_id_required`` ·
                                   ``invalid_value`` · ``missing_required_parameter``
-                                  · ``prompt_too_long``
+                                  · ``prompt_too_long`` · ``unsupported_language``
+                                  (TASK-1164: the model class refused the language)
 401    ``authentication_error``   ``invalid_service_token``
 404    ``invalid_request_error``  ``model_not_found``
-409    ``invalid_request_error``  ``model_not_servable`` (the reason is in the message)
+409    ``invalid_request_error``  ``model_not_servable`` (the reason is in the message —
+                                  incl. TASK-1164 ``FAMILY_UNSUPPORTED`` from the
+                                  gateway or the build, ``SAMPLE_RATE_UNSUPPORTED``)
 429    ``rate_limit_error``       ``engine_saturated`` (+ ``Retry-After``)
 503    ``server_error``           ``engine_capacity`` · ``engine_load_failed`` · a named
                                   build refusal (``MODEL_NOT_PUBLISHED`` …) ·

@@ -6,8 +6,16 @@ leaves ``SamplingParams.max_tokens`` at its default of 16, a silent truncation. 
 drives the spike's ``VllmWhisperEngine`` (``build_decoder_prompt`` / ``resolve_max_tokens``
 fix both) and speaks the OpenAI wire format, so a stock OpenAI client works unchanged.
 
-One deviation from OpenAI: ``language`` is REQUIRED — Whisper-on-vLLM needs the language
-token, and detection is not offered.
+One deviation from OpenAI: ``language`` is REQUIRED for a ``whisper``-family model —
+Whisper-on-vLLM needs the language token, and detection is not offered. A ``transcription``-
+family model (TASK-1164) takes it optionally and lets its own ``validate_language`` decide;
+a language that model cannot transcribe is ``400 unsupported_language``.
+
+Duration: the clip limit is PER ENGINE (TASK-1164 AC-5) — the RESIDENT engine's
+``WhisperEngine.max_audio_seconds`` (Whisper 30 s, a ``transcription`` model its own
+``max_audio_clip_s``) is checked under the lease, before the decode: ``400 audio_too_long``
+naming that model and ITS limit. Nothing is split or cut here. The only door before that is a
+MEMORY bound, ``MAX_UPLOAD_BYTES`` (25 MB), refused unread.
 
 Per request: ``model=<slug>`` → the gateway's ``ResolvedServingSpec`` for the CALLING tenant
 (cached, ``core/serving_spec_client.py``) → a lease on that engine → one decode. Nothing
@@ -37,8 +45,6 @@ from hope_obs import get_logger
 
 from hope_vllm.api.openai_errors import OpenAIError, openai_error
 from hope_vllm.audio import (
-    MAX_SAMPLE_RATE,
-    MAX_WINDOW_SECONDS,
     AudioError,
     decode_wav,
     voiced_seconds,
@@ -56,6 +62,7 @@ from hope_vllm.engine.base import (
     DecodeRequest,
     DecodeResult,
     EngineBuildRefused,
+    UnsupportedLanguageError,
 )
 from hope_vllm.engine.pool import (
     ENGINE_LOAD_FAILED,
@@ -73,15 +80,21 @@ logger = get_logger(__name__)
 
 #: Seconds a client should wait before retrying a capacity / saturation refusal.
 RETRY_AFTER_S = "1"
-#: The largest legal upload: 30 s of 16-bit mono at the highest accepted rate, plus slack
-#: for the RIFF header and optional chunks (LIST/INFO …). Anything bigger is refused
-#: `audio_too_long` without being read into memory.
-MAX_UPLOAD_BYTES = int(MAX_WINDOW_SECONDS * MAX_SAMPLE_RATE * 2) + 64 * 1024
+#: The largest upload read into memory: 25 MB, the OpenAI transcription schema's file limit
+#: and vLLM's own route's (``VLLM_MAX_AUDIO_CLIP_FILESIZE_MB``, ``vllm/envs.py:81``). A
+#: MEMORY bound, not a model limit — it is not derived from Whisper's 30 s, which would shadow
+#: a ``transcription`` model's longer clip (TASK-1164 AC-5). Anything bigger is refused
+#: `audio_too_long` without being read.
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 #: How often a running decode checks whether its client is still there.
 _DISCONNECT_POLL_S = 0.25
 _LANGUAGE = re.compile(r"^[a-z]{2,3}$")
 
 T = TypeVar("T")
+
+#: Build refusals that are facts about the MODEL — the row's family does not fit its weights
+#: (TASK-1164) — so a 409 ``model_not_servable``, never a 503 a client would retry.
+_NOT_SERVABLE_BUILD_CODES = frozenset({"FAMILY_UNSUPPORTED", "SAMPLE_RATE_UNSUPPORTED"})
 
 
 def _prepare_audio(
@@ -145,10 +158,19 @@ async def _resolve(request: Request, slug: str, tenant_id: str) -> ResolvedServi
 
 
 async def _decode(
-    pool: EnginePool, spec: ResolvedServingSpec, decode: DecodeRequest
+    pool: EnginePool, spec: ResolvedServingSpec, decode: DecodeRequest, duration: float
 ) -> DecodeResult:
     try:
         async with pool.lease(spec) as engine:
+            limit = engine.max_audio_seconds
+            if limit is not None and duration > limit:
+                raise openai_error(
+                    400,
+                    "audio_too_long",
+                    f"audio is {duration:.2f}s; model '{spec.slug}' decodes at most {limit:g}s "
+                    "in one window — split it upstream",
+                    param="file",
+                )
             return await engine.transcribe(decode)
     except EngineSaturatedError:
         raise openai_error(
@@ -167,6 +189,13 @@ async def _decode(
     except EngineBuildRefused as exc:  # refused at admission (VRAM_BUDGET_EXCEEDED)
         raise openai_error(503, exc.code, str(exc)) from None
     except EngineLoadError as exc:
+        if exc.code in _NOT_SERVABLE_BUILD_CODES:
+            raise openai_error(
+                409,
+                "model_not_servable",
+                f"The model '{spec.slug}' cannot be served: {exc.code} — {exc}",
+                param="model",
+            ) from None
         code = "engine_load_failed" if exc.code == ENGINE_LOAD_FAILED else exc.code
         raise openai_error(503, code, str(exc)) from None
     except ModelNotServable as exc:  # KIND_NOT_ACCEPTED
@@ -186,6 +215,8 @@ async def _decode(
         ) from None
     except DecoderBudgetError as exc:
         raise openai_error(400, "prompt_too_long", str(exc), param="prompt") from None
+    except UnsupportedLanguageError as exc:
+        raise openai_error(400, "unsupported_language", str(exc), param="language") from None
 
 
 ROUTE = "/v1/audio/transcriptions"
@@ -248,11 +279,8 @@ async def _transcribe(
 ) -> Response:
     tenant_id: str = request.state.tenant_id
     settings: Settings = request.app.state.settings
-    if not language:
-        raise openai_error(
-            400, "language_required", "'language' is required (ISO-639-1)", param="language"
-        )
-    if not _LANGUAGE.match(language):
+    language = language or None
+    if language is not None and not _LANGUAGE.match(language):
         raise openai_error(
             400, "invalid_value", "'language' must be an ISO-639-1 code", param="language"
         )
@@ -268,7 +296,7 @@ async def _transcribe(
     too_long = openai_error(
         400,
         "audio_too_long",
-        f"file is larger than any {MAX_WINDOW_SECONDS:.0f} s PCM16 mono WAV "
+        f"file is larger than the {MAX_UPLOAD_BYTES // (1024 * 1024)} MB upload limit "
         f"({MAX_UPLOAD_BYTES} bytes)",
         param="file",
     )
@@ -287,6 +315,13 @@ async def _transcribe(
 
     spec = await _resolve(request, model, tenant_id)
     labels.kind, labels.model = spec.kind, spec.slug
+    if language is None and spec.family == "whisper":
+        raise openai_error(
+            400,
+            "language_required",
+            f"'language' is required (ISO-639-1) for the whisper model '{spec.slug}'",
+            param="language",
+        )
     pool: EnginePool = request.app.state.engine_pool
     decode = DecodeRequest(
         audio=samples,
@@ -297,7 +332,7 @@ async def _transcribe(
         request_id=uuid.uuid4().hex,
     )
     try:
-        result = await run_unless_disconnected(request, _decode(pool, spec, decode))
+        result = await run_unless_disconnected(request, _decode(pool, spec, decode, duration))
     except ClientDisconnected:
         logger.info("vllm.transcription.client_disconnected", runtime_key=spec.runtime_key)
         return Response(status_code=499)
@@ -306,13 +341,19 @@ async def _transcribe(
         metrics.ASR_RTF.labels(model=spec.slug).observe(result.decode_ms / 1000.0 / duration)
     if result.engine_queue_ms is not None:
         metrics.ENGINE_QUEUE_SECONDS.observe(result.engine_queue_ms / 1000.0)
-    truncation = assess_truncation(
-        result.text,
-        finish_reason=result.finish_reason,
-        voiced_seconds=voiced,
-        min_chars_per_voiced_second=settings.truncation_min_chars_per_voiced_second,
+    # Whisper facts (448-token decoder, chars per voiced second): another family's output
+    # would trip them falsely, so they are assessed for `whisper` rows only (TASK-1164).
+    truncation = (
+        assess_truncation(
+            result.text,
+            finish_reason=result.finish_reason,
+            voiced_seconds=voiced,
+            min_chars_per_voiced_second=settings.truncation_min_chars_per_voiced_second,
+        )
+        if spec.family == "whisper"
+        else None
     )
-    if truncation.suspected and truncation.reason:
+    if truncation is not None and truncation.suspected and truncation.reason:
         metrics.TRUNCATION_SUSPECTED_TOTAL.labels(reason=truncation.reason).inc()
         logger.warning(
             "vllm.transcription.truncation_suspected",
@@ -339,12 +380,16 @@ async def _transcribe(
                 "engine_queue_ms": (
                     None if result.engine_queue_ms is None else round(result.engine_queue_ms, 1)
                 ),
-                "truncation": {
-                    "suspected": truncation.suspected,
-                    "reason": truncation.reason,
-                    "voiced_seconds": round(truncation.voiced_seconds, 2),
-                    "chars": truncation.chars,
-                },
+                "truncation": (
+                    None
+                    if truncation is None
+                    else {
+                        "suspected": truncation.suspected,
+                        "reason": truncation.reason,
+                        "voiced_seconds": round(truncation.voiced_seconds, 2),
+                        "chars": truncation.chars,
+                    }
+                ),
             },
         }
     )

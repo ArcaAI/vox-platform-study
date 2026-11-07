@@ -45,6 +45,35 @@ describe('buildResolvedServingSpec (TASK-1021 C-1)', () => {
     expect(result.ok && result.spec.kind).toBe(kind);
   });
 
+  // TASK-1164 C-1 — the prompt family vLLM builds with, from `_metadata.serving.family`.
+  it('derives family whisper when the row names none', () => {
+    const result = buildResolvedServingSpec(whisperRow());
+    expect(result.ok && result.spec.family).toBe('whisper');
+  });
+
+  it.each(['whisper', 'transcription'])('passes a declared family %s through', (family) => {
+    const result = buildResolvedServingSpec(whisperRow({ metaData: { serving: { vramGiB: 5, family } } }));
+    expect(result.ok && result.spec.family).toBe(family);
+  });
+
+  it.each([
+    ['an unknown family', 'nemo'],
+    ['a non-string family', 3],
+    ['an empty family', ''],
+  ])('refuses %s with FAMILY_UNSUPPORTED before anything loads', (_label, family) => {
+    expect(buildResolvedServingSpec(whisperRow({ metaData: { serving: { vramGiB: 5, family } } }))).toEqual({
+      ok: false,
+      reason: 'FAMILY_UNSUPPORTED',
+    });
+  });
+
+  it('names a missing vramGiB before an unknown family (sizing first)', () => {
+    expect(buildResolvedServingSpec(whisperRow({ metaData: { serving: { family: 'nemo' } } }))).toEqual({
+      ok: false,
+      reason: 'SERVING_FACTS_MISSING',
+    });
+  });
+
   it('refuses a non-SAFETENSOR row with FORMAT_UNSUPPORTED', () => {
     expect(buildResolvedServingSpec(whisperRow({ format: 'WHISPER_CPP' }))).toEqual({ ok: false, reason: 'FORMAT_UNSUPPORTED' });
   });

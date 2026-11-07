@@ -32,6 +32,7 @@ def serving_spec_payload(**overrides: object) -> dict[str, object]:
     payload: dict[str, object] = {
         "slug": SLUG,
         "kind": "asr",
+        "family": "whisper",
         "runtimeKey": RUNTIME_KEY,
         "tenantId": SYSTEM_TENANT_ID,
         "localPath": "/mnt/models-bucket/hf/whisper-turbo-ml-en-fp16",

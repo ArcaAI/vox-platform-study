@@ -5,11 +5,14 @@ Two limits are ARCHITECTURAL facts of Whisper, not configuration:
 * 16 kHz — the feature extractor's sampling rate. A WAV at another rate is resampled here
   (band-limited, so content above the new Nyquist is removed rather than aliased); C-3
   accepts any rate.
-* 30 s — the encoder's fixed input (3000 mel frames). vLLM does not split a longer clip
-  for the engine API (vllm-project/vllm#15012), so a longer window would be silently cut.
-  It is refused by name instead, judged on the SOURCE duration.
+* 30 s — the Whisper encoder's fixed input (3000 mel frames). vLLM does not split a longer
+  clip for the engine API (vllm-project/vllm#15012), so a longer window would be silently
+  cut. It is the WHISPER ENGINE's clip limit (``VllmWhisperEngine.max_audio_seconds``); a
+  ``transcription``-family engine has its own (``max_audio_clip_s``). The route refuses a
+  window over the RESIDENT engine's limit by name, judged on the SOURCE duration this
+  module returns (TASK-1164 AC-5) — decoding here judges no duration.
 
-Error codes are the OpenAI route's (C-3): ``unsupported_audio`` · ``audio_too_long``.
+Error code is the OpenAI route's (C-3): ``unsupported_audio``.
 """
 
 from __future__ import annotations
@@ -41,7 +44,7 @@ def resample_to_16k(samples: npt.NDArray[np.float32], rate: int) -> npt.NDArray[
     """Band-limited (FFT) resampling to 16 kHz; a 16 kHz input is returned as is.
 
     Dependency-free on purpose (numpy only — the service imports on a Mac with no SciPy
-    guarantee). A window is at most 30 s, so one FFT per request is cheap; the spectrum is
+    guarantee). A window is bounded by the upload ceiling, so one FFT per request is cheap; the spectrum is
     truncated (downsampling) or zero-padded (upsampling), which is the ideal low-pass.
     """
     if rate == SAMPLE_RATE:
@@ -62,7 +65,8 @@ def resample_to_16k(samples: npt.NDArray[np.float32], rate: int) -> npt.NDArray[
 def decode_wav(data: bytes) -> tuple[npt.NDArray[np.float32], float]:
     """A PCM16 mono WAV (any rate) → ``(16 kHz float32 samples, source duration in s)``.
 
-    Refuses by name (:class:`AudioError`) anything else, an empty file, or more than 30 s.
+    Refuses by name (:class:`AudioError`) anything else or an empty file. Duration is the
+    engine's question (its clip limit), not the decoder's.
     """
     try:
         with wave.open(io.BytesIO(data), "rb") as wav:
@@ -85,12 +89,6 @@ def decode_wav(data: bytes) -> tuple[npt.NDArray[np.float32], float]:
             "unsupported_audio", f"sample rate {rate} Hz is above the {MAX_SAMPLE_RATE} Hz maximum"
         )
     duration = frames / rate
-    if duration > MAX_WINDOW_SECONDS:
-        raise AudioError(
-            "audio_too_long",
-            f"audio is {duration:.2f}s; Whisper encodes at most {MAX_WINDOW_SECONDS:.0f}s "
-            "(vllm-project/vllm#15012) — split it upstream",
-        )
     pcm = np.frombuffer(raw[: frames * _BYTES_PER_SAMPLE], dtype="<i2")
     samples = (pcm.astype(np.float32) / 32768.0).astype(np.float32)
     return resample_to_16k(samples, rate), duration

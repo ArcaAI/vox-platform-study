@@ -81,17 +81,18 @@ def test_anything_but_non_empty_pcm16_mono_wav_is_unsupported(data: bytes) -> No
     assert exc.value.code == "unsupported_audio"
 
 
-def test_rejects_a_window_longer_than_whisper_can_encode() -> None:
-    """vllm#15012: Whisper's encoder takes at most 30 s; a longer window must never be cut silently."""
+def test_the_whisper_window_is_thirty_seconds() -> None:
+    """vllm#15012: Whisper's encoder takes at most 30 s — the Whisper ENGINE's clip limit."""
     assert MAX_WINDOW_SECONDS == 30.0
-    with pytest.raises(AudioError) as exc:
-        decode_wav(wav_bytes(30.5))
-    assert exc.value.code == "audio_too_long"
 
 
-def test_the_limit_is_judged_on_the_source_duration_at_any_rate() -> None:
-    with pytest.raises(AudioError):
-        decode_wav(wav_bytes(31.0, rate=8_000))
+def test_decoding_does_not_judge_duration_the_engine_does() -> None:
+    """TASK-1164 AC-5: the clip limit is per engine (Whisper 30 s, a ``transcription`` model
+    its own ``max_audio_clip_s``), checked by the route under the lease; a decoder-level
+    30 s ceiling would refuse a 32 s clip a 35 s model can take."""
+    samples, duration = decode_wav(wav_bytes(32.0, rate=8_000))
+    assert duration == pytest.approx(32.0)  # the SOURCE duration, whatever the rate
+    assert samples.shape == (32 * SAMPLE_RATE,)
 
 
 def test_exactly_thirty_seconds_is_accepted() -> None:

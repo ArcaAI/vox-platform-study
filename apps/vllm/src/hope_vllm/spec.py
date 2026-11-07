@@ -19,6 +19,11 @@ value is nullable exactly where the TS type says ``| null``.
   is the engine's identity, so the same slug held by two tenants is two engines.
 * ``tenantId`` — the row's OWNER (SYSTEM or the tenant): whose registry credential funds a
   pull (``core/model_credentials.py``), never assumed to be the caller.
+* ``family`` (TASK-1164 C-1) — which prompt builder serves the row: ``whisper`` = HOPE's own
+  Whisper decoder (``engine/vllm_backend.py``), ``transcription`` = the model class's own
+  vLLM ``SupportsTranscription`` interface (``engine/transcription_adapter.py``). The gateway
+  defaults an absent ``_metadata.serving.family`` to ``whisper`` and refuses any other value
+  ``FAMILY_UNSUPPORTED``, so this field is always one of the two.
 * ``engine`` — sizing facts from ``AiModel._metadata.serving`` (D-11): GPU memory in GiB
   (never a fraction of the card), and the optional batch cap / eager flag.
 """
@@ -32,6 +37,9 @@ from pydantic.alias_generators import to_camel
 
 #: `AiModel.taskType` → what the served model does (`SERVING_KINDS`).
 ServingKind = Literal["asr", "llm", "tts"]
+
+#: `AiModel._metadata.serving.family` → the prompt builder (`SERVING_FAMILIES`, TASK-1164 C-1).
+ServingFamily = Literal["whisper", "transcription"]
 
 #: `AiModelAsrProfile.quantization`. ``none`` = the checkpoint's own precision.
 Quantization = Literal["none", "fp8", "awq", "gptq", "int8"]
@@ -66,6 +74,7 @@ class ResolvedServingSpec(BaseModel):
 
     slug: str = Field(min_length=1)
     kind: ServingKind
+    family: ServingFamily
     runtime_key: str = Field(min_length=1)
     #: The tenant that OWNS the row (SYSTEM for the platform catalogue).
     tenant_id: str = Field(min_length=1)
