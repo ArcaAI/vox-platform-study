@@ -33,6 +33,7 @@ def test_the_committed_fixture_parses() -> None:
     spec = ResolvedServingSpec.model_validate(fixture())
     assert spec.slug == "arcaai-whisper-large-ml-en-vllm"
     assert spec.kind == "asr"
+    assert spec.family == "whisper"
     assert spec.runtime_key == "00000000-0000-0000-0001-000000000026:v1"
     assert spec.tenant_id == "00000000-0000-0000-0000-000000000000"
     assert spec.local_path is not None and spec.local_path.startswith("/mnt/models-bucket/")
@@ -74,6 +75,7 @@ def test_an_unknown_key_is_refused(where: str) -> None:
     [
         "slug",
         "kind",
+        "family",
         "runtimeKey",
         "tenantId",
         "localPath",
@@ -106,6 +108,8 @@ def test_every_engine_key_is_required(key: str) -> None:
     ("path", "value"),
     [
         (("kind",), "embedding"),
+        (("family",), "nemo"),
+        (("family",), None),
         (("format",), "GGUF"),
         (("computeType",), "int4"),
         (("quantization",), "bnb"),
@@ -133,6 +137,14 @@ def test_every_serving_kind_parses(kind: str) -> None:
     raw = fixture()
     raw["kind"] = kind
     assert ResolvedServingSpec.model_validate(raw).kind == kind
+
+
+@pytest.mark.parametrize("family", ["whisper", "transcription"])
+def test_every_serving_family_parses(family: str) -> None:
+    """TASK-1164 C-1: the prompt family the gateway derived from `_metadata.serving.family`."""
+    raw = fixture()
+    raw["family"] = family
+    assert ResolvedServingSpec.model_validate(raw).family == family
 
 
 def test_fractional_gib_is_allowed() -> None:

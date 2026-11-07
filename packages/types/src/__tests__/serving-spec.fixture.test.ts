@@ -11,6 +11,14 @@ describe('ResolvedServingSpec — the committed fixture (TASK-1021 C-1)', () => 
     expect(isResolvedServingSpec(fixture)).toBe(true);
   });
 
+  it('the committed fixture names the whisper family (TASK-1164 C-1)', () => {
+    expect(fixture.family).toBe('whisper');
+  });
+
+  it.each(['whisper', 'transcription'])('accepts family %s (TASK-1164 C-1)', (family) => {
+    expect(isResolvedServingSpec({ ...fixture, family })).toBe(true);
+  });
+
   it('rejects a spec without engine.vramGiB', () => {
     expect(isResolvedServingSpec({ ...fixture, engine: { maxNumSeqs: 1, enforceEager: null } })).toBe(false);
   });
@@ -26,6 +34,18 @@ describe('ResolvedServingSpec — the committed fixture (TASK-1021 C-1)', () => 
       'an unknown kind',
       (spec: Record<string, unknown>) => {
         spec.kind = 'video';
+      },
+    ],
+    [
+      'an unknown family (TASK-1164 C-1)',
+      (spec: Record<string, unknown>) => {
+        spec.family = 'nemo';
+      },
+    ],
+    [
+      'a missing family (TASK-1164 C-1)',
+      (spec: Record<string, unknown>) => {
+        delete spec.family;
       },
     ],
     [

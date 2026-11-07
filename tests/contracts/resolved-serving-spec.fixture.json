@@ -1,6 +1,7 @@
 {
   "slug": "arcaai-whisper-large-ml-en-vllm",
   "kind": "asr",
+  "family": "whisper",
   "runtimeKey": "00000000-0000-0000-0001-000000000026:v1",
   "tenantId": "00000000-0000-0000-0000-000000000000",
   "localPath": "/mnt/models-bucket/hf/hub/models--arcaai--whisper-large-ml-en/snapshots/0000000000000000000000000000000000000000",

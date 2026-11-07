@@ -109,6 +109,14 @@ describe('ModelServingSpecService.resolve (TASK-1021 C-2)', () => {
     });
   });
 
+  it('a row naming a family vLLM has no adapter for → 409 FAMILY_UNSUPPORTED (TASK-1164 C-1)', async () => {
+    const { service } = serviceOver([row({ metaData: { serving: { vramGiB: 5, family: 'nemo' } } })]);
+    expect(await rejection(service.resolve(SLUG, TENANT_A))).toEqual({
+      status: 409,
+      body: { code: 'MODEL_NOT_SERVABLE', reason: 'FAMILY_UNSUPPORTED' },
+    });
+  });
+
   it('broadcasts ResourceViewed for the served row (the read pattern — no audit write)', async () => {
     const { service } = serviceOver([row()]);
     await service.resolve(SLUG, TENANT_A);
