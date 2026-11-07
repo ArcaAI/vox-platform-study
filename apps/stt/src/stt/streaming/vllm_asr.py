@@ -164,6 +164,7 @@ async def vllm_recognize_utterance(
     service_token: str,
     retry: tuple[int, float] | None = None,
     started_at: float | None = None,
+    abandoned: asyncio.Event | None = None,
 ) -> dict[str, Any]:
     """Transcribe one window via ``POST {base_url}/audio/transcriptions``.
 
@@ -181,6 +182,9 @@ async def vllm_recognize_utterance(
     ``retry`` is ``(max retries, total budget seconds)`` from ``inference.retry.*`` (TASK-1150),
     counted from ``started_at`` (the call's start, shared by its windows; else this window's).
     Absent, ``_MAX_RETRIES`` stands with no time limit. This loop is the only retry on the engine.
+
+    ``abandoned`` is set by :func:`vllm_recognize_windows` once a sibling window has
+    failed the file; a window that wins the slot after that is cancelled before it sends.
 
     Raises:
         CloudASRAuthError: 401/403 — the service token was refused.
@@ -215,6 +219,10 @@ async def vllm_recognize_utterance(
     attempt = 0
     while True:
         async with _slot(config):
+            if abandoned is not None and abandoned.is_set():
+                # The failing window released this slot just before its error reached
+                # the TaskGroup, so its cancellation of us has not landed yet.
+                raise asyncio.CancelledError
             try:
                 async with _http_client(config.timeout_s) as client:
                     response = await client.post(
@@ -345,32 +353,41 @@ async def vllm_recognize_windows(
     (TASK-994).
 
     The first window to fail CANCELS its siblings, so a failed utterance leaves no
-    orphan decode queued on the GPU, and the caller receives that window's own typed
+    orphan decode queued on the GPU — including a queued window that its released
+    slot wakes before the cancellation lands (``abandoned``, TASK-1164 AC-6) — and the
+    caller receives that window's own typed
     error (the ``ExceptionGroup`` is unwrapped) — which is what ``engine_switch``
     classifies.
     """
     audio = np.asarray(samples, dtype=np.float32)
     spans = split_windows(audio, sample_rate, window_s)
     started = time.monotonic()
+    abandoned = asyncio.Event()
+
+    async def window(start: int, end: int) -> dict[str, Any]:
+        try:
+            return await vllm_recognize_utterance(
+                config,
+                audio[start:end],
+                sample_rate,
+                language=language,
+                prompt=prompt,
+                tenant_id=tenant_id,
+                request_id=request_id,
+                service_token=service_token,
+                retry=retry,
+                started_at=started,
+                abandoned=abandoned,
+            )
+        except Exception:
+            # Set in the same step as the failure, before any queued window that the
+            # released slot just woke can send.
+            abandoned.set()
+            raise
+
     try:
         async with asyncio.TaskGroup() as group:
-            tasks = [
-                group.create_task(
-                    vllm_recognize_utterance(
-                        config,
-                        audio[start:end],
-                        sample_rate,
-                        language=language,
-                        prompt=prompt,
-                        tenant_id=tenant_id,
-                        request_id=request_id,
-                        service_token=service_token,
-                        retry=retry,
-                        started_at=started,
-                    )
-                )
-                for start, end in spans
-            ]
+            tasks = [group.create_task(window(start, end)) for start, end in spans]
     except BaseExceptionGroup as group_error:
         raise _first_leaf(group_error) from None
     results = [task.result() for task in tasks]
