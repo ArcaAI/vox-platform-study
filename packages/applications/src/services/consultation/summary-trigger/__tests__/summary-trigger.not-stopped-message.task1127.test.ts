@@ -95,9 +95,10 @@ describe('assertRequestable — a manual note needs input for the current encoun
     expect(contextItems.count).not.toHaveBeenCalled();
   });
 
-  it.each(['APPROVED', 'CLOSED_COMPLETE', 'CLOSED_INCOMPLETE'])('%s is not gated (a note exists; regenerate stays possible)', async (status) => {
+  // BUG-009 OD-B: a locked consultation is refused before the input count is read.
+  it.each(['APPROVED', 'CLOSED_COMPLETE', 'CLOSED_INCOMPLETE'])('%s is refused without reading the input count', async (status) => {
     const { svc, contextItems } = withCount(0);
-    await expect(svc.assertRequestable(subject({ status }))).resolves.toBeUndefined();
+    await expect(svc.assertRequestable(subject({ status }))).rejects.toBeInstanceOf(ConflictException);
     expect(contextItems.count).not.toHaveBeenCalled();
   });
 

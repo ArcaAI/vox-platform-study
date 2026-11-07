@@ -73,6 +73,13 @@ export const STT_GATEWAY_AUDIO_EGRESS_DROPPED_TOTAL = 'stt_gateway_audio_egress_
 export const STT_GATEWAY_AUDIO_INGEST_DROPPED_TOTAL = 'stt_gateway_audio_ingest_dropped_total';
 
 /**
+ * Seconds from submitting an audio XADD to its ack. Includes the ioredis queue and the socket,
+ * which Redis `commandstats` cannot see, so this is the series that answers "is audio queueing on
+ * the shared writer" (BUG-089). A rejected write is not observed: the ingest-dropped counter owns it.
+ */
+export const STT_GATEWAY_AUDIO_XADD_SECONDS = 'stt_gateway_audio_xadd_seconds';
+
+/**
  * Audio frames the CLIENT reports it discarded before they ever reached the gateway, read off
  * the `{type:'client_stats'}` frame (M-67). Deliberately a SEPARATE series from
  * {@link STT_GATEWAY_AUDIO_INGEST_DROPPED_TOTAL}: one is a fact the server observed, the other
@@ -126,6 +133,15 @@ export const sttGatewayAudioIngestDroppedTotal: Counter<string> =
   new Counter({
     name: STT_GATEWAY_AUDIO_INGEST_DROPPED_TOTAL,
     help: 'Audio frames the gateway failed to write to the Redis audio stream. Unlabelled on purpose (transport-level signal).',
+    registers: [register],
+  });
+
+export const sttGatewayAudioXaddSeconds: Histogram<string> =
+  (register.getSingleMetric(STT_GATEWAY_AUDIO_XADD_SECONDS) as Histogram<string> | undefined) ??
+  new Histogram({
+    name: STT_GATEWAY_AUDIO_XADD_SECONDS,
+    help: 'Seconds from submitting an audio XADD on the shared writer to its ack, client queue included. Unlabelled on purpose.',
+    buckets: [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5],
     registers: [register],
   });
 

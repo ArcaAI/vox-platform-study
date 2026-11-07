@@ -291,6 +291,9 @@ describe('MyDnaStyleScreen', () => {
     expect(items[0].textContent).toContain('v3');
     expect(items[0].textContent).toContain('manual edit');
     expect(items[1].textContent).toContain('v2');
+    // BUG-059: each timeline row names what the number is, an edit of this report (v1 = as generated).
+    expect(items[0].textContent).toContain('Edit 2');
+    expect(items[1].textContent).toContain('Edit 1');
 
     // Doctor context is active (impersonation), so no gate panel and the
     // generate action is enabled.

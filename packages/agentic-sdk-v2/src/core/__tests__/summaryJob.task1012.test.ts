@@ -122,7 +122,7 @@ describe('awaitSummaryJob (TASK-1012 L-2)', () => {
  */
 // `transcription` is not on the list: the gateway answers it with a 400 SUMMARY_TRANSCRIPTION_NOT_ACCEPTED (TASK-1127).
 const SUMMARY_DTO_FIELDS = ['dnaStyleId', 'template', 'includeNER', 'contextItemIds', 'options', 'idempotencyKey'];
-const PRE_SUMMARY_DTO_FIELDS = ['dnaStyleId', 'caseNoteIds', 'options', 'idempotencyKey'];
+const PRE_SUMMARY_DTO_FIELDS = ['dnaStyleId', 'caseNoteIds', 'previousConsultationIds', 'options', 'idempotencyKey'];
 
 const kitchenSink = {
   transcript: 'tx',
@@ -178,6 +178,16 @@ describe('mapSummaryOptionsToBackend — per-kind DTO whitelist (TASK-1012)', ()
 
     expect(mapSummaryOptionsToBackend('pre-summary', opts)).toEqual({ options: { tone: 'concise' }, caseNoteIds: ['cn-1'], idempotencyKey: 'k-1' });
     expect(mapSummaryOptionsToBackend('summary', opts)).toEqual({ options: { tone: 'concise' }, idempotencyKey: 'k-1' });
+  });
+
+  it('BUG-069: previousConsultationIds (an empty list too) reaches the pre-summary body and is dropped on the final-note route', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const some = { previousConsultationIds: ['c-1', 'c-2'] } as Parameters<typeof mapSummaryOptionsToBackend>[1];
+    const none = { previousConsultationIds: [] } as Parameters<typeof mapSummaryOptionsToBackend>[1];
+
+    expect(mapSummaryOptionsToBackend('pre-summary', some)).toEqual({ previousConsultationIds: ['c-1', 'c-2'] });
+    expect(mapSummaryOptionsToBackend('pre-summary', none)).toEqual({ previousConsultationIds: [] });
+    expect(mapSummaryOptionsToBackend('summary', some)).toEqual({});
   });
 
   it('returns undefined for no options', () => {

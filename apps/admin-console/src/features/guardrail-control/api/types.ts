@@ -376,3 +376,88 @@ export interface GuardrailModelServingSummary {
   contextLength?: number | null;
   servingFacts?: Record<string, unknown> | null;
 }
+
+// ── Model selection (TASK-1161, frozen contract) ─────────────────────────────
+
+export type GuardModelKind = 'nlp' | 'llm';
+export type GuardModelMode = 'single' | 'per_task';
+
+export interface GuardModelCandidate {
+  modelId: string;
+  slug: string;
+  sizeBytes: number | null;
+  residency: string;
+}
+
+export interface GuardModelTask {
+  taskKey: string;
+  /** From the TASK-1163 posture read; empty for a task with no check. */
+  checks: { id: string; state: 'on' | 'off' | 'monitor' }[];
+  modelId: string | null;
+  modelSlug: string | null;
+  threshold: number | null;
+  residency: string;
+  /** Existing tenant `guardrail.*` rows: reported, never changed here. */
+  tenantRowCount: number;
+  candidates: GuardModelCandidate[];
+}
+
+export interface GuardModelKindView {
+  kind: GuardModelKind;
+  /** Derived by the gateway from the rows; never stored by the console. */
+  mode: GuardModelMode;
+  tasks: GuardModelTask[];
+}
+
+export interface GuardModelSelectionView {
+  kinds: GuardModelKindView[];
+  restorable: boolean;
+}
+
+export interface GuardModelDraftSelection {
+  taskKey: string;
+  modelId: string;
+  threshold?: number;
+}
+
+export interface GuardModelTestRequest {
+  selections: GuardModelDraftSelection[];
+  samples: string[];
+  includeBuiltIn: boolean;
+  confirmLoad?: boolean;
+}
+
+export interface GuardModelVerdict {
+  outcome: 'flag' | 'pass' | 'not_judged';
+  label: string | null;
+  score: number | null;
+  latencyMs: number;
+  reason: string | null;
+}
+
+export interface GuardModelCounts {
+  caught: number;
+  missed: number;
+  falseFlags: number;
+  notJudged: number;
+}
+
+export interface GuardModelTestCase {
+  source: 'sample' | 'builtin';
+  caseId: string;
+  expected: 'flag' | 'pass' | null;
+  current: GuardModelVerdict;
+  draft: GuardModelVerdict;
+}
+
+export interface GuardModelTestResult {
+  draftHash: string;
+  tasks: { taskKey: string; cases: GuardModelTestCase[]; summary: { current: GuardModelCounts; draft: GuardModelCounts } }[];
+}
+
+export interface GuardModelApplyRequest {
+  selections: GuardModelDraftSelection[];
+  reason: string;
+  draftHash?: string;
+  confirmUntested?: boolean;
+}

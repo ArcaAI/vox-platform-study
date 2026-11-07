@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsObject, IsArray } from 'class-validator';
+import { IsString, IsOptional, IsObject, IsArray, ArrayMaxSize } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
 export class GeneratePreSummaryRequest {
@@ -16,6 +16,18 @@ export class GeneratePreSummaryRequest {
   @IsArray()
   @IsString({ each: true })
   caseNoteIds?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'Previous consultations (same patient, at most 5) whose notes feed THIS pre-summary. Omit to use the visits named when the consultation was opened; send [] to use no previous visit.',
+    type: [String],
+    maxItems: 5,
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(5)
+  @IsString({ each: true })
+  previousConsultationIds?: string[];
 
   @ApiPropertyOptional({
     description:

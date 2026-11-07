@@ -9,7 +9,8 @@ What it deliberately does NOT do:
 * **persist anything** — no window-cache entry (a draft verdict must never be served under the
   live policy version), no shared single-flight, no evaluation record, no write to the model row;
 * **check residency** — the gateway refuses a non-resident judge with 409 before calling here
-  (OD-35). A judge that is not loaded simply answers undetermined.
+  (OD-35). A judge that is not loaded simply answers undetermined. A ``draftModel`` must carry the
+  caller's statement that it is resident, or it is refused with the same 409 (TASK-1161).
 
 Behind `X-Service-Token` like every route here; `X-Tenant-Id` is mandatory (428).
 """
@@ -28,6 +29,7 @@ from guardrail.core.logging import get_logger
 from guardrail.core.policy import KIND_CRITERIA, GuardrailPolicy, policy_key_catalogue
 from guardrail.services import judge_protocols as jp
 from guardrail.services.judge_runner import JudgeWindow, build_judge_runner_for_app
+from guardrail.services.model_dry_run import require_draft_model
 
 logger = get_logger(__name__)
 
@@ -49,6 +51,15 @@ class DraftJudgeMeta(BaseModel):
     tiers: dict[str, str] | None = None
 
 
+class DraftModel(BaseModel):
+    """A model to judge with in place of each lane's elected one (TASK-1161)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    modelSlug: str = Field(..., min_length=1)  # noqa: N815 — wire name
+    resident: bool = False
+
+
 class JudgeDryRunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -63,6 +74,7 @@ class JudgeDryRunRequest(BaseModel):
         description="Criteria by key, judgeTemperature?, judgeMaxTokens? — in memory only",
     )
     draftJudgeMeta: DraftJudgeMeta | None = None  # noqa: N815 — wire name
+    draftModel: DraftModel | None = None  # noqa: N815 — wire name
     samples: list[str] = Field(..., min_length=1, max_length=50)
 
     @field_validator("lanes")
@@ -117,7 +129,7 @@ class JudgeDryRunResponse(BaseModel):
 
 
 async def _stored_meta_problems(
-    app_state: Any, tenant_id: str, lanes: list[str], draft: dict[str, Any]
+    app_state: Any, tenant_id: str, lanes: list[str], draft: dict[str, Any], draft_model: Any
 ) -> list[str]:
     """Validate the draft mapping layered over each lane's STORED declaration (422 on a problem)."""
     resolver = getattr(app_state, "tenant_config_resolver", None)
@@ -126,7 +138,7 @@ async def _stored_meta_problems(
     problems: list[str] = []
     for lane in lanes:
         try:
-            cfg = await resolver.resolve(tenant_id, jp.lane_task_key(lane))
+            cfg = draft_model or await resolver.resolve(tenant_id, jp.lane_task_key(lane))
         except Exception:  # noqa: BLE001 — an unresolvable lane is undetermined at run time
             continue
         stored = getattr(cfg, "judge", None)
@@ -140,11 +152,20 @@ async def judge_dry_run(request: JudgeDryRunRequest, http_request: Request) -> J
     """Judge ``samples`` on ``lanes`` under the drafts, in memory. Persists nothing."""
     tenant_id = require_tenant_id(http_request)
     app_state = http_request.app.state
+    draft_model = (
+        await require_draft_model(
+            app_state, tenant_id, request.draftModel.modelSlug, request.draftModel.resident
+        )
+        if request.draftModel
+        else None
+    )
     draft_meta = (
         request.draftJudgeMeta.model_dump(exclude_none=True) if request.draftJudgeMeta else {}
     )
     if draft_meta:
-        problems = await _stored_meta_problems(app_state, tenant_id, request.lanes, draft_meta)
+        problems = await _stored_meta_problems(
+            app_state, tenant_id, request.lanes, draft_meta, draft_model
+        )
         if problems:
             raise HTTPException(
                 status_code=422, detail={"code": "JUDGE_META_INVALID", "problems": problems}
@@ -156,6 +177,7 @@ async def judge_dry_run(request: JudgeDryRunRequest, http_request: Request) -> J
         dry_run=True,
         draft_policy=request.draftPolicy,
         draft_judge_meta=draft_meta,
+        draft_model=draft_model,
     )
     started = time.monotonic()
     results: list[SampleResult] = []

@@ -16,5 +16,6 @@ export const guardrailControlKeys = {
   evaluations: (query: GuardrailEvaluationQuery) => [...guardrailControlKeys.root, 'metrics', 'evaluations', query] as const,
   /** `asOf` is the window end, so Refresh rereads the posture along with the activity. */
   posture: (tenantId: string, asOf: string) => [...guardrailControlKeys.root, 'metrics', 'posture', tenantId, asOf] as const,
+  modelSelection: () => [...guardrailControlKeys.root, 'model-selection'] as const,
   tenantOptions: () => [...guardrailControlKeys.root, 'tenant-options'] as const,
 };

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Completed (absorbed into TASK-1098 W0/W1) |
+| Status | Review (instrumentation done; the vLLM measurement needs an owner yes) |
 | Type | bugfix / performance investigation |
 | Source | https://github.com/ArcaAI/project-hope/issues/89 (nitikdias, 2026-10-26, labels `bug`, `bug:performance-resource`; assignee dohuta). Issue title says "BRANCH DEV2.2" |
 | Severity | High for the 100-concurrent goal (failures reported beyond about 32 concurrent users), but the root cause is unproven |
@@ -73,9 +73,85 @@ Verification: `pnpm --filter @arcaai/applications test` and `build`, `pnpm api:b
 - Is dev-2.2 identical to dev-2.3 in this file? Unverified.
 
 ## Implementation Summary
-Not started.
+
+### Conclusion (2026-11-06, on `dev-2.3` at `601711483`)
+No connection pool: the evidence does not support one. The shared writer still exists, but one connection carried 4 to 8 times the reported load without queueing, and a pool changed nothing. What was missing is the measurement the reporter asked for, so this ticket ships two metrics and no behaviour change. Whether #89 is a Redis problem on vLLM is still unproven, and the reporter's objection stands: the 2026-11-04 sweep ran whisper.cpp only.
+
+### Local writer measurement
+Real ioredis, the bridge's XADD arguments, unawaited frames, against a single-threaded stub in a separate process (12 µs per command, the cluster's measured average). 6 s per row on a shared laptop. It measures the client and the connection, not a real Redis. Latency is submit to ack, in ms.
+
+| Streams x frames/s | XADD/s | Connections | p50 | p99 | Max |
+|---|---|---|---|---|---|
+| 32 x 50 | 1565 | 1 | 0.31 | 2.60 | 7.95 |
+| 100 x 50 | 4878 | 1 | 0.28 | 1.88 | 19.55 |
+| 200 x 50 | 9695 | 1 | 0.39 | 4.71 | 30.97 |
+| 100 x 125 | 11734 | 1 | 0.39 | 5.06 | 19.16 |
+| 32 x 50 | 1541 | 4 | 0.31 | 17.22 | 18.06 |
+| 100 x 50 | 4874 | 4 | 0.28 | 5.73 | 13.29 |
+| 200 x 50 | 9719 | 4 | 0.34 | 4.34 | 19.70 |
+| 100 x 50, server stalls 100 ms each second | 4858 | 1 | 0.33 | 88.50 | 101.49 |
+| same | 4871 | 4 | 0.35 | 99.39 | 107.39 |
+| 100 x 50, server 200 µs per command | 4885 | 1 | 19.65 | 37.46 | 44.67 |
+| same | 4899 | 4 | 26.01 | 51.69 | 62.92 |
+
+Redis runs commands on one thread, so a slow or stalled server delays every connection equally. A pool would also put the single-FIFO ordering of the end-of-stream marker at risk, for no gain.
+
+### Cluster read (Prometheus, read-only, no load generated)
+- `sum(stt_ingest_lag_seconds_count)` is **0**: the series was registered and unit-tested under TASK-985, but `observe_ingest_lag` had no production caller. The gateway to STT hop has never been measured.
+- The sweep's "XADD 11.2 µs" comes from Redis itself, so it cannot see a backlog in the client queue or on the socket. It does not by itself clear the writer; the local table above is the better evidence.
+- 2026-11-04 05:14 to 05:34 UTC: decodes held at about 2 to 3.4 per second from 8 to 20 streams, with mean timed inference of 1.8 to 6.6 s. So decode does cap whisper.cpp, but EOU to final p50 reached 77 s at 16 streams, and about 70 s of that sits outside the inference timer and is unattributed.
+- `hope-stt` CPU stayed near 1.2 cores from 8 to 20 streams. That fits one saturated thread, but cannot say which one.
+- Correction to the #89 result comment: `Ring buffer overflow` is not evidence of a limit. That buffer is a write-only diagnostic window (TASK-946, `session.py`).
+
+### Leading hypothesis for vLLM (unproven)
+`StreamingPreprocessor.feed` is `async` but never awaits: resample, denoise and Silero ONNX run synchronously on STT's one event loop, for every session, every 32 ms frame (`preprocessor.py:665`, `silero_service.py:75`). `preprocess_pool_size` has no consumer. Each session needs 31.25 frames/s, so the loop saturates at 32 sessions if a frame costs about 1 ms (arithmetic, not measured; loading Silero was out of scope for this lane). Then audio would back up in `stt:audio` however fast vLLM is, which would look exactly like the reported "chunks accumulating in Redis" and would explain the threshold. `stt_ingest_lag_seconds` rising with `stt_gateway_audio_xadd_seconds` flat would confirm it.
+
+### What changed
+- `stt_ingest_lag_seconds` is now observed on every frame (`session_manager.py`, `_on_frame`). `AudioFrame.ts` is stamped at submission, so it spans writer, Redis, and the wait for STT to read.
+- New `stt_gateway_audio_xadd_seconds`, submit to ack, on successful audio writes (`streamingAudioBridge.service.ts`, `stt-gateway.metrics.ts`). Rejected writes stay on `stt_gateway_audio_ingest_dropped_total`.
+- Tests: `apps/stt/tests/unit/streaming/test_ingest_lag_bug089.py`, `streamingAudioBridge.xadd-ack.bug089.test.ts`.
+
+### The breakdown #89 asked for
+| Hop | Series |
+|---|---|
+| Client to gateway | Not measured server-side; load driver only |
+| Gateway to Redis ack | `stt_gateway_audio_xadd_seconds` (new) |
+| Gateway forward to STT read | `stt_ingest_lag_seconds` (now live; includes the row above) |
+| STT queue before decode | Not measured directly; the remainder of commit latency |
+| Inference, vLLM included | `stt_streaming_inference_latency_seconds` |
+| Redis result to gateway | `stt_gateway_relay_lag_seconds` |
+| Whole path to final | `stt_gateway_commit_latency_seconds` |
+
+Replayed frames after a worker recovery inflate ingest lag, so read it on runs without a restart.
+
+### Local vLLM run (2026-11-07, owner-requested, Apple M3 Max)
+Model `taphuynh/whisper-turbo-ml-en-codeswitch-fullft-2607.29.1-fp16`, loaded by name at the owner's request. vLLM 0.33.0 with the `vllm-metal` 0.33.0 plugin in a throwaway venv, not `arcaenv`; the repo pins 0.30.0 on CUDA, so this is a different engine build. `apps/vllm/scripts/bench_concurrency.py` straight against vLLM, 7 s windows every 7 s, 40 s per step, one WAV, no `hope_vllm` shell.
+
+| Streams | OK | Latency p50 ms | Commit p99 ms | Audio s/s | Final lag s | Keeps up |
+|---|---|---|---|---|---|---|
+| 1 | 5/5 | 567 | 1661 | 1.22 | 0.004 | yes |
+| 4 | 20/20 | 518 | 1307 | 4.13 | 0.004 | yes |
+| 8 | 40/40 | 512 | 1229 | 8.05 | 0.004 | yes |
+| 16 | 80/80 | 6478 | 11556 | 12.13 | 3.36 | yes |
+| 32 | 160/160 | 16042 | 50341 | 13.09 | 34.93 | no |
+
+What this shows: the model loads and serves on vLLM, with no errors up to 32 streams. What it does not show: anything about Redis, because this path has no gateway, Redis or STT in it, and nothing about CUDA throughput. `vllm_metal/v1/stt_model_runner.py` loops over requests and transcribes each in one shot, with no continuous batching, so the ceiling near 13 audio-seconds per second is this plugin on this Mac. It neither supports nor contradicts the reporter's "vLLM is fast" on an RTX 6000 Ada.
+
+Trap: `vllm serve` on the `/Volumes/aillusion` snapshot fails with `'utf-8' codec can't decode byte 0xb0`. The cause is most likely the macOS `._*` sidecar files there; a folder of symlinks to the real files loaded cleanly.
+
+### Not done
+- No full-path run (gateway, Redis, STT and vLLM together), no cluster load test, no Silero cost measurement.
+- `record_lock_wait` also has no production caller; left alone, out of scope.
+- Redis Cluster / Sentinel stays deferred (OD-2).
+
+### Owner decisions
+- OD-3: run the sweep at 16, 32 and 48 streams on the Arca lab server after deploying these metrics, reading the table above. That is the reporter's real architecture. The dev cluster is the wrong place: its vLLM ships at `replicas: 0`, and results do not transfer between GPUs. Recommended.
+- OD-5: approve a local Silero VAD timing run. One number, milliseconds per 32 ms frame, turns the event-loop hypothesis into arithmetic without a cluster.
+- OD-4: if ingest lag is the hop that climbs, open a ticket to move per-frame preprocessing off the event loop, keeping per-session order. Recommended only on that evidence.
 
 ## Change History
 
 - 2026-10-30: created from GitHub issue #89 (read-only investigation).
 - 2026-10-31: OD-1 decided by the orchestrator under owner delegation: measure first. This ticket is absorbed into TASK-1098 (W0 measures the Redis audio writer against the 32+ concurrent failure; W1 sizes the pool/scale-out only on that evidence). OD-2 (Redis Cluster/Sentinel vs single instance) stays deferred, as TASK-1098 already records. No code change under this ticket; the open reporter questions (environment, failure signature) move to TASK-1098 W0.
+- 2026-11-06: reopened to Review for issue #89 follow-up. Established the writer on `dev-2.3`, measured it locally, read the cluster, wired `stt_ingest_lag_seconds` and added `stt_gateway_audio_xadd_seconds`. No pool. OD-3 and OD-4 raised.
+- 2026-11-07: owner asked for a local vLLM run on the named fp16 model. Recorded the result and its limits, moved OD-3 to the Arca lab server, raised OD-5.

@@ -239,6 +239,8 @@ export const RESIDENCY_AUDIT_ACTIONS = [
   'model-residency.replace',
   'model-residency.load.succeeded',
   'model-residency.load.failed',
+  // TASK-1161 — admission refused it for room, so nothing started. A guard test's loaded model yields on this.
+  'model-residency.load.refused',
   'model-residency.replace.succeeded',
   'model-residency.replace.failed',
   'model-residency.unload',
@@ -962,7 +964,8 @@ export class ModelResidencyService extends BaseService implements IModelResidenc
     const cls = action === 'replace' ? this.classify(service, modelRef, row?.id ?? resident[0].aiModelId, ledger) : null;
     const livePathReplace = cls?.class === 'PINNED';
     const forcedPastBudget = force && (admission.refusal === 'NO_SIZE' || admission.refusal === 'OVER_BUDGET');
-    const confirmationId = service === 'lm-studio' && replace ? 'lmStudioServing.apply' : action === 'replace' ? 'modelResidency.reload' : 'modelResidency.load';
+    const confirmationId =
+      service === 'lm-studio' && replace ? 'lmStudioServing.apply' : action === 'replace' ? 'modelResidency.reload' : 'modelResidency.load';
     const confirmationInput = { value: reason, risky: livePathReplace || forcedPastBudget || (confirmationId === 'lmStudioServing.apply' && force) };
     const confirmation = this.confirmations.decide(confirmationId, confirmationInput);
     const reasonMissing = confirmation.required && !confirmation.provided;
@@ -1011,6 +1014,7 @@ export class ModelResidencyService extends BaseService implements IModelResidenc
     if (admission.refusal === 'EXCEEDS_DEVICE') {
       // OD-5 — not even a forced load: the need is larger than the card's free memory outright.
       residencyAdmissionRejectionsTotal.inc({ reason: 'exceeds_device' });
+      this.audit('model-residency.load.refused', { service, modelRef, code: 'EXCEEDS_DEVICE' });
       throw new ConflictException({
         code: 'EXCEEDS_DEVICE',
         message:
@@ -1023,6 +1027,7 @@ export class ModelResidencyService extends BaseService implements IModelResidenc
     }
     if (overBudget && !(force && !reasonMissing)) {
       residencyAdmissionRejectionsTotal.inc({ reason: 'over_budget' });
+      this.audit('model-residency.load.refused', { service, modelRef, code: 'OVER_BUDGET' });
       throw new ConflictException({
         code: 'OVER_BUDGET',
         message:
@@ -1459,7 +1464,8 @@ export class ModelResidencyService extends BaseService implements IModelResidenc
     }
     if (options.length === 0) {
       const cpu = (ledger.serviceDevices.get(service) ?? []).find((d) => d.kind === 'cpu');
-      if (cpu || HOST_MEMORY_DEFAULT.has(service)) options.push({ device: 'cpu', physical: [`cpu:${service}`], agentDevice: cpu?.agentId ?? 'cpu', order: 2_000 });
+      if (cpu || HOST_MEMORY_DEFAULT.has(service))
+        options.push({ device: 'cpu', physical: [`cpu:${service}`], agentDevice: cpu?.agentId ?? 'cpu', order: 2_000 });
     }
     return options;
   }

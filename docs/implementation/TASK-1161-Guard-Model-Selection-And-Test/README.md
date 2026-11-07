@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending (plan awaiting owner approval; no code written) |
+| Status | Review (merged to `dev-2.3` locally, not pushed or deployed; console browser and axe check not run) |
 | Type | feature |
 | Tier | Major. Risk flags: config tier, public API, safety gate, model residency, shared GPU |
 | Base branch | `dev-2.3` |
@@ -16,7 +16,7 @@ Owner: Tap Huynh, 2026-11-05.
 | # | Decision |
 |---|---|
 | OD-1 | Two kinds of guard model stay: NLP classifiers and LLM judges. |
-| OD-2 | A platform admin chooses one model per task, or one model for all tasks. Applied within each kind (plan's reading of OD-1, confirm at approval). |
+| OD-2 | A platform admin chooses one model per task, or one model for all tasks. Applied within each kind (confirmed by plan approval, 2026-11-06). |
 | OD-3 | Combined verdicts from several models on one task are not required. |
 | OD-4 | A candidate that is not loaded loads on demand after a confirm, and is dropped after 1 minute with no activity, or when there are no more resources. |
 | OD-5 | The test runs the admin's samples plus a built-in set. |
@@ -96,9 +96,29 @@ Results from `results/seven-models/summary.md` and `results/summary.md`.
 - **TASK-1163 merged first (local `61d4bcbc1`).** AC-17 reuses its `GET admin/guardrail/metrics/posture` read and the "Off, not protecting" constant in `guardrail-control-logic.ts`, and adds neither. This ticket merges second and regenerates the API artifacts after it. Its AC-7 change markers are not built, so model changes applied here appear there only if the owner funds that write-path work. Any tenant id this ticket accepts must allow the seeded ids, which `@IsUUID()` refuses.
 - **The recommendation would use per-task mode.** TASK-1160 proposes three NLP models, none of which it recommends for every NLP task. It estimates all three may not fit the 8Gi `nlp-gpu` pod, not measured on the pod. The capacity refusal in AC-6 and the pod's real limit therefore matter on first use. The recommendation awaits the owner.
 
+## Frozen Contract (2026-11-06, lanes build against this; changes go through the orchestrator)
+
+All gateway routes are under `admin/guardrail/model-selection`, platform-admin only (`assertGuardrailPlatformAdmin`), and never take a tenant id. `kind` is `nlp` or `llm`. Task keys: nlp `guardrail.safety`, `guardrail.pii`, `guardrail.pii.spans`, `guardrail.injection`; llm `guardrail.judge.injection`, `.unsafe_content`, `.clinical_safety`, `.leakage`, `guardrail.validate`.
+
+- `GET` returns `{ kinds: [{ kind, mode: 'single'|'per_task', tasks: [{ taskKey, checks: [{ id, state }], modelId|null, modelSlug|null, threshold|null, residency, tenantRowCount, candidates: [{ modelId, slug, sizeBytes|null, residency }] }] }], restorable: boolean }`. `mode` is derived. `state` comes from the TASK-1163 posture read. `checks` is empty for a task with no check.
+- `POST /test` takes `{ selections: [{ taskKey, modelId, threshold? }], samples: string[], includeBuiltIn: boolean, confirmLoad?: boolean }`. Without `confirmLoad`, a non-resident draft model gives 409 `MODEL_NOT_RESIDENT` with `{ modelSlug, sizeBytes, capacityLeftBytes }`. A load that does not fit gives 409 `OVER_BUDGET` or `INSUFFICIENT_MEMORY`. 200 returns `{ draftHash, tasks: [{ taskKey, cases: [{ source: 'sample'|'builtin', caseId, expected|null, current: Verdict, draft: Verdict }], summary: { current: Counts, draft: Counts } }] }`. `Verdict` is `{ outcome: 'flag'|'pass'|'not_judged', label|null, score|null, latencyMs, reason|null }`. `Counts` is `{ caught, missed, falseFlags, notJudged }`.
+- `PUT` takes `{ selections, reason, draftHash?, confirmUntested?: boolean }`. A missing or stale `draftHash` without `confirmUntested` gives 409 `GUARD_SELECTION_UNTESTED`. A model that cannot serve a task gives 400 `ROUTING_MODEL_TASK_MISMATCH` naming the task. Returns the `GET` shape.
+- `POST /restore` takes `{ reason }`, restores the previous selection in one action, and returns the `GET` shape. Nothing to restore gives 409 `GUARD_SELECTION_NOTHING_TO_RESTORE`.
+- Guardrail `POST /api/v1/guardrail/models/dry-run` takes `{ taskKey, modelSlug, modelPath?, threshold?, cases: [{ caseId, text }] }` and returns `{ results: [{ caseId, outcome, label, score, latencyMs, reason }] }`. It persists nothing and refuses a draft model the caller did not state as resident. Guardrail `GET /api/v1/guardrail/models/builtin-set?taskKey=` returns `{ version, cases: [{ caseId, text, expected: 'flag'|'pass' }] }`.
+
 ## Implementation Summary
 
-Not started. Plan only.
+Built in three lanes plus a fix-up, merged to `dev-2.3` (`586c5fdbb`, `a59b39c6a`, `95b4968e6`, fix-ups `7add045c1`, artifacts `b7d78d422`, format `1304280aa`).
+
+**Additions to the frozen contract:** guardrail dry run takes `resident: boolean`, and returns 404 `GUARD_MODEL_NOT_FOUND`, 503 `GUARD_MODEL_UNREADABLE`, 422 for a threshold on an LLM task. Apply can return 400 `GUARD_SELECTION_THRESHOLD_BELOW_FLOOR`, `GUARD_SELECTION_THRESHOLD_SHARED`, `GUARD_SELECTION_THRESHOLD_NOT_HONOURED`. The 409 load refusal adds `models[]`. New setting `guardrail.modelTest.idleSeconds`, default 60. Residency emits `model-residency.load.refused`.
+
+**Defect found on the way:** the seeded Prompt Guard row's `cls_threshold: 0.5` outranked a draft threshold, so 0.0133 would have been tested at 0.5. Fixed: a draft now rides `cls_threshold`, the key apply writes.
+
+**Gates, 2026-11-07, `scripts/gate.sh --changed`, base `4a3cbc7d2`:** ruff ok; api typecheck ok; api artifacts and checks ok; guardrail `1435 passed`; ts-unit `Tests 20290 passed | 1 skipped` and `89 passed`. Lint failed on formatting, then fixed; `@arcaai/api` and admin-console lint re-run clean, applications 0 errors. Console `tsc --noEmit` clean. E2E with `RESET_DB=false`: `12 passed` (`task-1161`, `task-776-route-authz-matrix`). Gate tests ran before the format-only commit and were not repeated.
+
+**NOT RUN:** console browser check in both themes and axe (needs a deploy); apps/nlp tests (nlp's `cls_threshold` priority rests on existing tests); cross-tenant e2e beyond the new spec.
+
+**Open limitations:** the lease sweeper replays the admin session, because residency has no system lane. gliner2 multi-label falls back to argmax, so a threshold there is only partly honoured. A refused load yields test models on the same service only. Audit history shows `load.refused` unlabelled. AC-13 disjointness is checked against in-tree seeds only. Test results are model-only, with PII rules off.
 
 ## Change History
 
@@ -110,3 +130,5 @@ Not started. Plan only.
 | 2026-11-06 | Extra d1 benchmark reviewed: plan unchanged. |
 | 2026-11-06 | TASK-1160 report reviewed: AC-16 and AC-17 added, still awaiting approval. |
 | 2026-11-06 | TASK-1163 merged first: AC-17 reuses its posture read and wording. |
+| 2026-11-06 | Owner approved the plan. |
+| 2026-11-07 | Built, merged locally, gates recorded. Status Review. |

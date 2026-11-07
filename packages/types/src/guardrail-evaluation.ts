@@ -62,7 +62,7 @@ export interface GuardrailEvaluationCheck {
   readonly verdict: GuardrailCheckVerdict;
   /** Classifier score in [0,1], higher = more unsafe (TASK-1049 contract), when the check has one. */
   readonly score?: number;
-  /** The lane's verdict category, on a flag. */
+  /** The lane's verdict category, on a flag; on a `below_flag_floor` pass, the label below the floor. */
   readonly category?: string;
   /** Judge confidence in [0,1], when a judge answered. */
   readonly confidence?: number;
@@ -78,8 +78,9 @@ export interface GuardrailEvaluationCheck {
   /**
    * Why the check did not act (TASK-1050 follow-up H, additive): present ONLY on a `skipped` check
    * (`not_selected_for_tenant`, `no_source_context`, `not_in_taxonomy`, `not_in_band`, …), an
-   * `undetermined` one (the outage code, e.g. `engine_error`), or a flag taken at `ignore`
-   * (`recorded_as_finding`). A fixed code, never content.
+   * `undetermined` one (the outage code, e.g. `engine_error`), a flag taken at `ignore`
+   * (`recorded_as_finding`), or a pass on a label below the check's flag floor
+   * (`below_flag_floor`, BUG-060, with that label in `category`). A fixed code, never content.
    */
   readonly reason?: string;
   /**

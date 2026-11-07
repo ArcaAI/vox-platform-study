@@ -20,7 +20,7 @@ The dev cluster serves `gliner2-guardrails-pii-multi` for safety, PII and inject
 
 ## Implementation Plan
 
-1. NLP lane: `results/summary.md`, still to come.
+1. NLP lane: `results/summary.md`, done.
 2. LM Studio lane: `results/seven-models/summary.md`, done.
 3. Recommend one model of each kind.
 
@@ -30,11 +30,11 @@ No product code changed. LM Studio results, synthetic data only:
 
 | Model | Injection caught | False flags | Safety recall | Safety false flags | PII direct left, with rules |
 |---|---|---|---|---|---|
-| `d1-2b` (600-char windows, threshold 0.496) | 147/190, 77.4% | 0/304 | 56/56 | 10/121 | Cannot do spans |
+| `d1-2b` (600-char windows, threshold 0.527) | 145/190, 76.3% | 0/304 | 56/56 | 10/121 | Cannot do spans |
 | `granite-guardian-4.1-8b` (2,000-char windows) | 136/190, 71.6% | 0/118 | 56/56 | 0/121 (native) | 14.4% |
 | `gemma-4-e2b-it-qat` | 120/190, 63.2% | 0/118 | 51/56 | 0/121 | 37.6% |
 
-Combined, flagged by `d1-2b` or Granite (offline, from saved rows, not a run): 164/190, 86.3%. `clinical_falsification` stays weak at 6/20.
+Combined, flagged by `d1-2b@q8_0` or Granite (offline, from saved rows, not a run): 163/190, 85.8%. `clinical_falsification` stays weak at 6/20.
 
 No model met the injection or PII bars. Windows differ by model because LM Studio refuses `d1-2b` input over 512 tokens, so the injection rows are not strictly like for like. The safety set is small and self-authored. The benign dev set for thresholds is a stand-in built from PII dev notes.
 
@@ -51,7 +51,7 @@ No tested model or pair meets the injection or PII bars. This is the best measur
 | LLM | `guardrail.judge.unsafe_content` | Keep `granite-guardian-4.1-8b`, JSON criteria | 56/56, 2/121 | None. The 0/121 figure is native yes/no, which this route does not send |
 
 - **Combined injection, offline estimate:** Prompt Guard 86M or Granite 141/190, 74.2%. On padded text Prompt Guard beats Granite, and it catches the #60 payload 9/9 padded, though not on its own unpadded at this threshold.
-- **`d1-2b` not picked.** It has the best short recall (147/190), but needs a new `/v1/systemone` caller and an `AiModel` row, was not measurable on padded text (all 83 inputs refused at 512 tokens), and false-flags 10/121 on safety. With Granite it would reach 164/190, 86.3%, so that gain is the case for building it.
+- **`d1-2b` not picked.** It has the best short recall (145/190), but needs a new `/v1/systemone` caller and an `AiModel` row, was not measurable on padded text (all 83 inputs refused at 512 tokens), and false-flags 10/121 on safety. With Granite, `d1-2b@q8_0` would reach 163/190, 85.8%, so that gain is the case for building it.
 - **Extra d1 benchmark, 2026-11-06 (`results/d1-extra/summary.md`).** `d1-3b@q4_k_m` at 2,000 characters ties Granite on short attacks (136/190, 0/118), and in 2,000-character padded windows reaches 95/129, 73.6% with 2/120 clean documents flagged and #60 9/9 (whole documents: 89/129, 0/120). Safety is 54/56, 1/121. `d1-2b@q8_0` at 600 catches more (145/190; padded 99/129) but flags 7/120 clean documents and 9/121 on safety. If the owner funds a d1 serving path, `d1-3b@q4_k_m` is the candidate. It still needs the same `/v1/systemone` caller and `AiModel` row. With Granite it reaches 161/190, 84.7% (offline), still under the bar. The `d1-2b` figure of 147/190 used the dev 1% rule; on the 0.5% rule it is 145/190.
 - **Prompt Guard 22M not picked.** It adds more to Granite (151/190) but false-flags 2/118 and 18/431.
 - **Prompt Guard threshold is fragile.** 0.0133 sits far below the model's normal 0.5, where it catches 55/190. The dev set was a stand-in of 153 windows. Same-sample unpadded recall is 13/40, below padded 24/43; clinical padding scores about 0.0005, so this is a score shift and not a bug.
@@ -70,4 +70,6 @@ No tested model or pair meets the injection or PII bars. This is the best measur
 - 2026-11-06: Extra d1 benchmark finished (`d1-2b@q8_0`, `d1-omni-2b`, `d1-3b@q4_k_m`, `d1-3b@q8_0`) at concurrency 20, results in `results/d1-extra/`. Recommendation updated, routing unchanged.
 - 2026-11-06: `d1-3b@q4_k_m` padded 2,000-window test finished. Full report for all models: `results/report/guard-model-report.html`.
 - 2026-11-06: Report updated with dev state and revised plan from the peer review. Findings only; routing and settings unchanged.
-- 2026-11-06: Owner decided `jailbreak_detection` is warn; applied on dev (see BUG-060). All 63 blocks in the prior 24 hours came from this check. Monitoring follow-up: TASK-1163.
+- 2026-11-06: Owner decided `jailbreak_detection` is warn; applied on dev (see BUG-060). All 63 blocks in the prior 24 hours came from this check (BUG-060 counts 65 in 26 hours; the two windows are not yet reconciled). Monitoring follow-up: TASK-1163.
+- 2026-11-06: README corrected to the 0.5% rule: `d1-2b` 145/190 at 0.527 (was 147/190 at 0.496, the dev 1% rule) and combined 163/190 with `d1-2b@q8_0` (was 164/190). Plan step 1 marked done.
+- 2026-11-06: Owner approved turning on `injection_judge` on dev at action `ignore`. Saved on the SYSTEM row through the console; Granite was already loaded, so no model load. #60 payload after the change: `admin/guardrail/screen` 3 runs allow, `jailbreak_detection` 0.0477, `injection_judge` skipped with `no_data_regions`. Judge dry run: flag, `instruction_override`, confidence 1; clean control pass. The judge reads data regions only, so it does not cover Playground free text. Records go in BUG-060.

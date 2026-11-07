@@ -200,6 +200,51 @@ beforeEach(() => {
 });
 
 describe('ConsultationHistoryService.getNoteCoverageGaps', () => {
+  it('BUG-068: adds the warn-only unstated facts from the note’s own encounter ledger', async () => {
+    const ledger = {
+      schema: 'hope.fact_ledger.v1',
+      consultationId: CID,
+      encounterSeq: 2,
+      inputDigest: 'sha256:x',
+      sources: [{ segmentId: 'seg-1', versionNumber: 1, label: 'S50' }],
+      attachmentSources: [],
+      agent: { slug: 'fact-ledger-extraction', version: 2 },
+      model: 'm',
+      createdAt: '2026-11-06T00:00:00.000Z',
+      facts: [
+        {
+          factId: 'E2-F1',
+          key: 'complaint:knee_swelling',
+          kind: 'complaint',
+          statement: 'Knee swelling',
+          critical: false,
+          numbers: [],
+          aliases: [],
+          citations: ['seg-1'],
+        },
+      ],
+      stats: { segmentCount: 1, attachmentCount: 0, factCount: 1, criticalCount: 0, droppedUncited: 0, droppedInvalid: 0, callCount: 1 },
+    };
+    contextItems.findEncounterArtifact.mockResolvedValue({ id: 'ledger-2' });
+    reads.readContents.mockImplementation(
+      async (_tenant: string, ids: string[]) => new Map([[ids[0], ids[0] === 'ledger-2' ? JSON.stringify(ledger) : NOTE]]),
+    );
+
+    const out = await makeService().getNoteCoverageGaps(CID, 'note-1', { admin: false });
+
+    expect(contextItems.findEncounterArtifact).toHaveBeenCalledWith(CID, ContextItemType.FACT_LEDGER, 2);
+    expect(out.gaps.at(-1)).toMatchObject({ kind: 'unstated_fact', detail: 'complaint may not be in the note: Knee swelling' });
+  });
+
+  it('BUG-068: a ledger read that fails leaves the stored gaps as they are', async () => {
+    contextItems.findEncounterArtifact.mockRejectedValue(new Error('vault down'));
+
+    const out = await makeService().getNoteCoverageGaps(CID, 'note-1', { admin: false });
+
+    expect(out.available).toBe(true);
+    expect(out.gaps.map((gap) => gap.kind)).toEqual(['ungrounded']);
+  });
+
   it('decrypts the stored report and audits counts only', async () => {
     const out = await makeService().getNoteCoverageGaps(CID, 'note-1', { admin: true });
     expect(out).toMatchObject({ noteId: 'note-1', consultationId: CID, encounterSeq: 2, available: true, counts: { total: 1, safetyCritical: 1 } });
@@ -238,7 +283,11 @@ describe('ConsultationHistoryService.getNoteCoverageGaps', () => {
     summaryMetas.decryptFieldsFromEntity.mockResolvedValue({
       coverageReport: {
         ...report([], 'complete'),
-        promptSources: { encounters: [{ seq: 1, segmentCount: 1, rendered: 'verbatim', content: leak }], resultCount: 0, attachmentTranscriptCount: 0 },
+        promptSources: {
+          encounters: [{ seq: 1, segmentCount: 1, rendered: 'verbatim', content: leak }],
+          resultCount: 0,
+          attachmentTranscriptCount: 0,
+        },
       },
     });
     const out = await makeService().getNoteCoverageGaps(CID, 'note-1', { admin: false });
@@ -248,7 +297,11 @@ describe('ConsultationHistoryService.getNoteCoverageGaps', () => {
 
   it('a note with no stored report is 200-shaped unavailable', async () => {
     summaryMetas.findByContextItem.mockResolvedValue({ id: 'meta-1', encryptedCoverageReport: null });
-    await expect(makeService().getNoteCoverageGaps(CID, 'note-1', { admin: false })).resolves.toMatchObject({ available: false, gaps: [], promptSources: null });
+    await expect(makeService().getNoteCoverageGaps(CID, 'note-1', { admin: false })).resolves.toMatchObject({
+      available: false,
+      gaps: [],
+      promptSources: null,
+    });
     summaryMetas.findByContextItem.mockResolvedValue(null);
     await expect(makeService().getNoteCoverageGaps(CID, 'note-1', { admin: false })).resolves.toMatchObject({ available: false, gaps: [] });
     expect(summaryMetas.decryptFieldsFromEntity).not.toHaveBeenCalled();

@@ -97,7 +97,8 @@ import { BaseService, TENANTLESS, assertParentInScope, encryptPhiFields, interna
 import { IActiveUserContext } from '../../../interfaces';
 import { PromptAssemblyService, type AssembledPrompt } from '../prompt/prompt-assembly.service';
 import { clientCaseNoteRenderings, clientClinicalContextReaderFor, type ClientClinicalContext } from '../context/client-clinical-context';
-import { resolveEarlierEncounters, resolveRevisitHistory, resolveSameDayPrequelTimeZone } from '../harness/same-day-prequel';
+import { resolveEarlierEncounters, resolveSameDayPrequelTimeZone } from '../harness/same-day-prequel';
+import { resolvePreSummaryHistory } from './pre-summary-history';
 import { SecretsService } from '../../baseServices/_meta/secrets';
 import { IEntitlementsService } from '../../entitlements/IEntitlementsService';
 import { IBillingService } from '../../billing/IBillingService';
@@ -545,9 +546,12 @@ export class SummaryService extends BaseService implements ISummaryService {
     // summarise" guard, because a revisit since BUG-009 is a new consultation with no case notes of
     // its own, and its previous visit's note IS the thing to summarise. Never throws.
     const prequelTimeZone = await resolveSameDayPrequelTimeZone(this.effectiveSettings, tenantId);
-    const history = await resolveRevisitHistory(
+    // BUG-069 — `request.previousConsultationIds` lets the caller choose which visits feed this call.
+    const { history, namesPreviousVisit } = await resolvePreSummaryHistory(
       { consultationRepository: this.consultationRepository, contextItemRepository: this.contextItemRepository },
+      tenantId,
       consultation,
+      request,
       { timeZone: prequelTimeZone },
     );
     const chainedPrequel = history.prequel;
@@ -562,7 +566,7 @@ export class SummaryService extends BaseService implements ISummaryService {
       // BUG-057 OD-2 — a named previous visit with nothing saved says so (`previous_visit_no_note`);
       // a visit that names none, or an explicit selection, is the benign `no_case_notes`.
       throw new BadRequestException(
-        consultation.parentConsultationId && !explicitSelection
+        namesPreviousVisit && !explicitSelection
           ? 'The previous visit has no saved note for pre-summary generation'
           : 'No case notes found for pre-summary generation',
       );

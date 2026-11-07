@@ -3876,6 +3876,34 @@
         ],
         "type": "object"
       },
+      "ApplyGuardModelSelectionRequest": {
+        "properties": {
+          "confirmUntested": {
+            "description": "Apply a draft that was not tested, or changed since its test.",
+            "type": "boolean"
+          },
+          "draftHash": {
+            "description": "The `draftHash` of the test of exactly this draft.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why; recorded on the audit trail.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "selections": {
+            "items": {
+              "$ref": "#/components/schemas/GuardModelSelectionItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "selections",
+          "reason"
+        ],
+        "type": "object"
+      },
       "ApproveConsultationRequest": {
         "properties": {
           "acknowledgeGuardrailNotices": {
@@ -15429,6 +15457,14 @@
           "options": {
             "description": "Additional options for pre-summarization. Engine-selecting keys (`provider`, `textProvider`, `model`, `textModel`) are ignored — the model is the tenant`s TEXT_GENERATION agent.",
             "type": "object"
+          },
+          "previousConsultationIds": {
+            "description": "Previous consultations (same patient, at most 5) whose notes feed THIS pre-summary. Omit to use the visits named when the consultation was opened; send [] to use no previous visit.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "type": "array"
           }
         },
         "type": "object"
@@ -15888,6 +15924,341 @@
           "degraded",
           "decidedAt",
           "failureReason"
+        ],
+        "type": "object"
+      },
+      "GuardCountsResponse": {
+        "properties": {
+          "caught": {
+            "type": "number"
+          },
+          "falseFlags": {
+            "type": "number"
+          },
+          "missed": {
+            "type": "number"
+          },
+          "notJudged": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "caught",
+          "missed",
+          "falseFlags",
+          "notJudged"
+        ],
+        "type": "object"
+      },
+      "GuardKindResponse": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "nlp",
+              "llm"
+            ],
+            "type": "string"
+          },
+          "mode": {
+            "description": "Derived: `single` when every task of the kind runs the same model. Never stored.",
+            "enum": [
+              "single",
+              "per_task"
+            ],
+            "type": "string"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/GuardTaskResponse"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "mode",
+          "tasks"
+        ],
+        "type": "object"
+      },
+      "GuardModelCandidateResponse": {
+        "properties": {
+          "modelId": {
+            "type": "string"
+          },
+          "residency": {
+            "description": "The residency state: `loaded`, `not_loaded`, `loading`, `failed`, `unknown`.",
+            "type": "string"
+          },
+          "sizeBytes": {
+            "description": "What a load reserves; `null` when no size is known.",
+            "nullable": true,
+            "type": "number"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "modelId",
+          "slug",
+          "sizeBytes",
+          "residency"
+        ],
+        "type": "object"
+      },
+      "GuardModelSelectionItem": {
+        "properties": {
+          "modelId": {
+            "description": "A SYSTEM catalogue model that can serve the task.",
+            "type": "string"
+          },
+          "taskKey": {
+            "enum": [
+              "guardrail.safety",
+              "guardrail.pii",
+              "guardrail.pii.spans",
+              "guardrail.injection",
+              "guardrail.judge.injection",
+              "guardrail.judge.unsafe_content",
+              "guardrail.judge.clinical_safety",
+              "guardrail.judge.leakage",
+              "guardrail.validate"
+            ],
+            "example": "guardrail.injection",
+            "type": "string"
+          },
+          "threshold": {
+            "description": "NLP only: the decision threshold, stored on the model row (`labelTaxonomy.threshold`). Absent = the row`s own; a row with none must be given one.",
+            "example": 0.0133,
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "taskKey",
+          "modelId"
+        ],
+        "type": "object"
+      },
+      "GuardModelSelectionResponse": {
+        "properties": {
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/GuardKindResponse"
+            },
+            "type": "array"
+          },
+          "restorable": {
+            "description": "A previous selection can be restored.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kinds",
+          "restorable"
+        ],
+        "type": "object"
+      },
+      "GuardModelTestResponse": {
+        "properties": {
+          "draftHash": {
+            "description": "Send back on apply: it says exactly this draft was tested.",
+            "type": "string"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/GuardTestTaskResponse"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "draftHash",
+          "tasks"
+        ],
+        "type": "object"
+      },
+      "GuardTaskCheckResponse": {
+        "properties": {
+          "id": {
+            "example": "jailbreak_detection",
+            "type": "string"
+          },
+          "state": {
+            "description": "`off`: off on the platform default or for every tenant. `monitor`: on, but screened and not acted on.",
+            "enum": [
+              "on",
+              "off",
+              "monitor"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state"
+        ],
+        "type": "object"
+      },
+      "GuardTaskResponse": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/GuardModelCandidateResponse"
+            },
+            "type": "array"
+          },
+          "checks": {
+            "description": "Empty for a task with no check.",
+            "items": {
+              "$ref": "#/components/schemas/GuardTaskCheckResponse"
+            },
+            "type": "array"
+          },
+          "modelId": {
+            "description": "The model that runs: `guardrail.injection` with no row of its own runs the `guardrail.safety` model.",
+            "nullable": true,
+            "type": "string"
+          },
+          "modelSlug": {
+            "nullable": true,
+            "type": "string"
+          },
+          "residency": {
+            "type": "string"
+          },
+          "taskKey": {
+            "type": "string"
+          },
+          "tenantRowCount": {
+            "description": "Tenant routing rows for this task. Counted, never read or changed; they do not win at runtime.",
+            "type": "number"
+          },
+          "threshold": {
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "taskKey",
+          "checks",
+          "modelId",
+          "modelSlug",
+          "threshold",
+          "residency",
+          "tenantRowCount",
+          "candidates"
+        ],
+        "type": "object"
+      },
+      "GuardTestCaseResponse": {
+        "properties": {
+          "caseId": {
+            "type": "string"
+          },
+          "current": {
+            "$ref": "#/components/schemas/GuardVerdictResponse"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/GuardVerdictResponse"
+          },
+          "expected": {
+            "enum": [
+              "flag",
+              "pass"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "sample",
+              "builtin"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "caseId",
+          "expected",
+          "current",
+          "draft"
+        ],
+        "type": "object"
+      },
+      "GuardTestSummaryResponse": {
+        "properties": {
+          "current": {
+            "$ref": "#/components/schemas/GuardCountsResponse"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/GuardCountsResponse"
+          }
+        },
+        "required": [
+          "current",
+          "draft"
+        ],
+        "type": "object"
+      },
+      "GuardTestTaskResponse": {
+        "properties": {
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/GuardTestCaseResponse"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/GuardTestSummaryResponse"
+          },
+          "taskKey": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "taskKey",
+          "cases",
+          "summary"
+        ],
+        "type": "object"
+      },
+      "GuardVerdictResponse": {
+        "properties": {
+          "label": {
+            "nullable": true,
+            "type": "string"
+          },
+          "latencyMs": {
+            "type": "number"
+          },
+          "outcome": {
+            "description": "`not_judged` is never a pass: the model refused the window, or no model could answer.",
+            "enum": [
+              "flag",
+              "pass",
+              "not_judged"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "score": {
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "outcome",
+          "label",
+          "score",
+          "latencyMs",
+          "reason"
         ],
         "type": "object"
       },
@@ -31563,6 +31934,19 @@
         ],
         "type": "object"
       },
+      "RestoreGuardModelSelectionRequest": {
+        "properties": {
+          "reason": {
+            "description": "Why; recorded on the audit trail.",
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
       "RestoreWarningResponse": {
         "properties": {
           "code": {
@@ -36252,6 +36636,38 @@
         "required": [
           "ok",
           "providerStatus"
+        ],
+        "type": "object"
+      },
+      "TestGuardModelSelectionRequest": {
+        "properties": {
+          "confirmLoad": {
+            "description": "Load a draft model that is not resident, through residency`s capacity check. Without it the test stops with 409.",
+            "type": "boolean"
+          },
+          "includeBuiltIn": {
+            "description": "Also run guardrail`s built-in set for each task.",
+            "type": "boolean"
+          },
+          "samples": {
+            "description": "Synthetic admin text, never a consultation. Not stored, not logged.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "selections": {
+            "items": {
+              "$ref": "#/components/schemas/GuardModelSelectionItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "selections",
+          "samples",
+          "includeBuiltIn"
         ],
         "type": "object"
       },

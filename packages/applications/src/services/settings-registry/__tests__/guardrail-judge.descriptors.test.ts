@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import { effectiveResolverLane } from '../effective-settings.service';
 import { HOPE_SETTINGS_REGISTRY } from '../registry';
-import { GUARDRAIL_JUDGE_DEFAULTS, GUARDRAIL_JUDGE_SETTINGS, GUARDRAIL_JUDGE_TIMEOUT_KEY } from '../descriptors/guardrail-judge.descriptors';
+import { GUARDRAIL_JUDGE_DEFAULTS, GUARDRAIL_JUDGE_SETTINGS, GUARDRAIL_JUDGE_TIMEOUT_KEY, GUARDRAIL_MODEL_TEST_IDLE_SECONDS_KEY } from '../descriptors/guardrail-judge.descriptors';
 
 describe('guardrail.judge.timeoutSeconds', () => {
   const descriptor = () => HOPE_SETTINGS_REGISTRY.getOrThrow(GUARDRAIL_JUDGE_TIMEOUT_KEY);
@@ -22,6 +22,7 @@ describe('guardrail.judge.timeoutSeconds', () => {
       'guardrail.evaluations.reconcileGraceMinutes',
       'guardrail.evaluations.reconcileLookbackHours',
       'guardrail.playground.screenTimeoutMs',
+      'guardrail.modelTest.idleSeconds',
     ]);
     expect(descriptor()).toBeDefined();
   });
@@ -78,5 +79,27 @@ describe('guardrail.judge.timeoutSeconds', () => {
     expect(judgeKeys).toEqual([GUARDRAIL_JUDGE_TIMEOUT_KEY]);
     expect(HOPE_SETTINGS_REGISTRY.get('guardrail.judge.temperature')).toBeUndefined();
     expect(HOPE_SETTINGS_REGISTRY.get('guardrail.judge.maxTokens')).toBeUndefined();
+  });
+});
+
+describe('guardrail.modelTest.idleSeconds (TASK-1161 OD-4)', () => {
+  const descriptor = () => HOPE_SETTINGS_REGISTRY.getOrThrow(GUARDRAIL_MODEL_TEST_IDLE_SECONDS_KEY);
+
+  it('is a platform-only knob, default 60 seconds', () => {
+    expect(GUARDRAIL_MODEL_TEST_IDLE_SECONDS_KEY).toBe('guardrail.modelTest.idleSeconds');
+    expect(descriptor()).toMatchObject({ tier: 'global-kv', dataType: 'number', maxScope: 'system', globalOnly: true, failMode: 'open-to-default', default: 60 });
+  });
+
+  it.each([
+    [10, true],
+    [3600, true],
+    [9, false],
+    [3601, false],
+    [60.5, false],
+    ['60', false],
+  ])('validate(%j) accepted=%s', (value, ok) => {
+    const result = descriptor().validate?.(value);
+    if (ok) expect(result).toBeUndefined();
+    else expect(result).toBeDefined();
   });
 });

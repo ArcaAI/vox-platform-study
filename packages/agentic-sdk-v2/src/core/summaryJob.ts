@@ -59,7 +59,7 @@ function defaultSleep(ms: number): Promise<void> {
  */
 const DTO_FIELDS: Record<SummaryJobKind, ReadonlySet<string>> = {
   summary: new Set(['dnaStyleId', 'template', 'documentTemplateSlug', 'includeNER', 'contextItemIds', 'options', 'idempotencyKey']),
-  'pre-summary': new Set(['dnaStyleId', 'caseNoteIds', 'options', 'idempotencyKey']),
+  'pre-summary': new Set(['dnaStyleId', 'caseNoteIds', 'previousConsultationIds', 'options', 'idempotencyKey']),
 };
 
 /** `${kind}:${key}` pairs already reported, so each dropped key warns once per process. */

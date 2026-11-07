@@ -7,17 +7,19 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@arcaai/ui/components/
 import { PageHeader } from '@/shared/page/page-header';
 import { ScreenTemplate } from '@/shared/page/screen-template';
 import { StatusFooter } from '@/shared/page/status-footer';
+import { ModelsTab } from './models-tab';
 import { MonitoringTab } from './monitoring-tab';
 import { ParametersTab } from './parameters-tab';
 import { PromptsTab } from './prompts-tab';
 import { RulesTab } from './rules-tab';
 
-export type GuardrailControlTab = 'rules' | 'prompts' | 'parameters' | 'monitoring';
+export type GuardrailControlTab = 'rules' | 'prompts' | 'parameters' | 'models' | 'monitoring';
 
 const FOOTER: Record<GuardrailControlTab, string> = {
   rules: 'Tenant admins switch unlocked checks on/off; actions, caps and locks are platform-only',
   prompts: 'Prompt and mapping saves re-screen; a dry run stores nothing and never loads a model',
   parameters: 'Serving is edited in AI models; load and unload live on Model residency',
+  models: 'Platform-only; a test saves nothing and loads a model only after you confirm',
   monitoring: 'Cross-tenant, content-free',
 };
 
@@ -30,7 +32,7 @@ export function GuardrailControlSkeleton() {
         <Skeleton className="h-4 w-96 max-w-full" />
       </div>
       <div className="flex gap-4 border-b pb-2">
-        {[0, 1, 2, 3].map((tab) => (
+        {[0, 1, 2, 3, 4].map((tab) => (
           <Skeleton key={tab} className="h-6 w-24" />
         ))}
       </div>
@@ -71,6 +73,7 @@ export function GuardrailControlScreen({ initialTab = 'rules' }: { initialTab?: 
             <TabsTrigger value="rules">Rules</TabsTrigger>
             <TabsTrigger value="prompts">Prompts</TabsTrigger>
             <TabsTrigger value="parameters">Parameters</TabsTrigger>
+            <TabsTrigger value="models">Models</TabsTrigger>
             <TabsTrigger value="monitoring">Monitoring</TabsTrigger>
           </TabsList>
         }
@@ -84,6 +87,9 @@ export function GuardrailControlScreen({ initialTab = 'rules' }: { initialTab?: 
         </TabsContent>
         <TabsContent value="parameters">
           <ParametersTab />
+        </TabsContent>
+        <TabsContent value="models">
+          <ModelsTab />
         </TabsContent>
         <TabsContent value="monitoring">
           <MonitoringTab />

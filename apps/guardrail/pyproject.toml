@@ -102,7 +102,7 @@ lint = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-guardrail = ["py.typed", "*.yaml", "*.yml", "*.json"]
+guardrail = ["py.typed", "*.yaml", "*.yml", "*.json", "builtin_sets/*.json"]
 
 # Black configuration
 [tool.black]

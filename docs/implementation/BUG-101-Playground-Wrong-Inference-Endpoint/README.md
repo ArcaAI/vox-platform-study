@@ -110,3 +110,11 @@ Required before deploying: every environment must set `CONSOLE_GATEWAY_ORIGIN`, 
 - 2026-11-06: Owner approved the runtime origin plan (OD-1, OD-2).
 - 2026-11-06: Root cause confirmed from pipeline #1524 job 26388: the `dev` pipeline baked `https://api-dev.taphuynh.dev` into the image. Added evidence, affected call sites and fix options.
 - 2026-11-06: Owner asked to commit and merge. Commit `7244fcb5f`, merged into `dev-2.3` as `610aeff65`, not pushed. After the merge: typecheck and lint exit 0, `env:sync --check` OK, 183 tests in `src/config`, `src/shared/streams` and `src/features/consultations/live` pass. Still open: startup log does not appear, no clean full console suite run, no browser stream, Docker build or e2e run, `CONSOLE_GATEWAY_ORIGIN` not set in any environment.
+- 2026-11-06: Startup log root cause: `instrumentation.ts` sat at `apps/admin-console/` while the app uses `src/app`, and Next.js only loads the hook from `src/` in that layout, so it never ran (the `[service-release]` registration and heartbeat never ran either). Moved to `src/instrumentation.ts`; new `src/__tests__/instrumentation.test.ts` (RED: 3 failed, GREEN: 3 passed) pins the location and the log line. Stale `NEXT_PUBLIC_API_HOST` comment in the generated env sample headers corrected (`scripts/env-sync.mts` and both `.env.sample` files; `env:sync --check` NOT RUN, needs built packages).
+- 2026-11-06: Call-site audit of `apps/admin-console`: no other baked-in origin. `NEXT_PUBLIC_*` is absent, every `publicEnv.apiHost` caller is runtime, and the only literals are the `API_URL` default (server, BFF), the `HOPE_API_URL` doc snippets and form placeholders.
+
+## Remaining (deployment repo `hope-v2-deployment`, not edited here)
+
+- Set `CONSOLE_GATEWAY_ORIGIN` on the admin-console Deployment in every environment: dev `https://api-dev.taphuynh.dev`; on-prem `http://192.168.112.6:32458` (or leave unset only if the ingress routes `/ws` and `/api/v1` to the gateway).
+- Remove any `NEXT_PUBLIC_API_HOST` and `CONSOLE_GATEWAY_HOST` build arg or env reference; update `docs/deployment-runbook.md:1057`, which still describes a build-time value.
+- Cluster QA: console pod log shows `[admin-console] browser gateway origin: ...` and `[service-release]` lines; Live Transcription socket opens to that origin on dev and on-prem.

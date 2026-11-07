@@ -264,6 +264,35 @@ describe('3 — device-aware admission, candidates and the suggested device', ()
     expect(h.agents.load).not.toHaveBeenCalled();
   });
 
+  it('TASK-1161 AC-7: a load admission refuses for room is audited, so a test-loaded model can yield to it', async () => {
+    const h = build();
+    await refusal(h.service.load({ service: 'nlp', modelRef: GLIGUARD, device: 'gpu0' }));
+    expect(audits(h).find((a) => a.action === 'model-residency.load.refused')).toMatchObject({
+      service: 'nlp',
+      modelRef: GLIGUARD,
+      code: 'OVER_BUDGET',
+    });
+  });
+
+  it('TASK-1161 AC-7: a load that exceeds the card outright is audited too', async () => {
+    const h = build();
+    h.state.freeMib['0'] = 900;
+    await refusal(h.service.load({ service: 'nlp', modelRef: GLIGUARD, device: 'gpu0', force: true, reason: 'please' }));
+    expect(audits(h).find((a) => a.action === 'model-residency.load.refused')).toMatchObject({
+      service: 'nlp',
+      modelRef: GLIGUARD,
+      code: 'EXCEEDS_DEVICE',
+    });
+  });
+
+  it('TASK-1161: a preview that does not fit asks nothing of anyone, and an admitted load is no refusal', async () => {
+    const h = build();
+    await h.service.previewLoad({ service: 'nlp', modelRef: GLIGUARD, device: 'gpu0' });
+    await h.service.load({ service: 'nlp', modelRef: GLIGUARD, device: 'gpu0', force: true, reason: 'tight but ok' });
+    await h.service.drain();
+    expect(audits(h).some((a) => a.action === 'model-residency.load.refused')).toBe(false);
+  });
+
   it('a forced load whose need exceeds the card`s FREE memory is 409 EXCEEDS_DEVICE even with force (OD-5)', async () => {
     const h = build();
     h.state.freeMib['0'] = 900; // < 1 136 MiB need

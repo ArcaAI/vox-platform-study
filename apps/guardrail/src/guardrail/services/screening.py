@@ -123,6 +123,10 @@ _ACTION_RANK: Final[dict[str, int]] = {ACTION_IGNORE: 0, ACTION_WARN: 1, ACTION_
 #: (TASK-886). A `skipped` OUTCOME with a named reason rather than an omission.
 REASON_NOT_SELECTED: Final = "not_selected_for_tenant"
 
+#: The reason on a check that passed because its only non-benign label fell below the check's
+#: flag floor (TASK-1150). The check's `category` names that label (BUG-060).
+REASON_BELOW_FLAG_FLOOR: Final = "below_flag_floor"
+
 #: A regions request whose regions are all empty (TASK-1047 FC-5 addendum).
 REASON_NO_CONTENT: Final = "no_content"
 
@@ -1248,19 +1252,34 @@ class Screener:
                 for i, _action, flagged in parts
                 for label in flagged
             )
+            below_floor = _unique(
+                [
+                    label
+                    for run in covering
+                    for i in run.indices
+                    for label in run.below_floor.get(i, {}).get(name, [])
+                ]
+            )
+            # BUG-060: a pass on a floored label names that label, so a low score reads as "the
+            # model leaned this way, under the floor" and not as "the model said benign".
+            floored_pass = bool(below_floor) and not parts
             outcomes.append(
                 CheckOutcome(
                     name=name,
                     outcome=OUTCOME_FLAG if deciding else OUTCOME_PASS,
                     fail_mode=_DECLARED_FAIL_MODES[name],
                     model=self._model(name),
-                    reason="label_flagged" if deciding else "",
+                    reason=(
+                        "label_flagged"
+                        if deciding
+                        else REASON_BELOW_FLAG_FLOOR if floored_pass else ""
+                    ),
                     labels=labels,
                     verdict=OUTCOME_FLAG if parts else OUTCOME_PASS,
                     action=instr_action if any(not mask[i] for i in covered) else data_action,
                     action_taken=taken,
                     score=max(scores) if scores else None,
-                    category=all_labels[0] if all_labels else None,
+                    category=(all_labels or below_floor or (None,))[0],
                     latency_ms=latency,
                     region_keys=keys_seen,
                     flagged_regions=_unique([region_keys[p[0]] for p in target_parts]),
@@ -1269,14 +1288,7 @@ class Screener:
                         [ref for p in target_parts for ref in item_map.get(region_keys[p[0]], ())]
                     ),
                     region_verdicts=region_verdicts,
-                    below_floor_labels=_unique(
-                        [
-                            label
-                            for run in covering
-                            for i in run.indices
-                            for label in run.below_floor.get(i, {}).get(name, [])
-                        ]
-                    ),
+                    below_floor_labels=below_floor,
                 )
             )
         findings: list[tuple[int, tuple[str, ...]]] = []

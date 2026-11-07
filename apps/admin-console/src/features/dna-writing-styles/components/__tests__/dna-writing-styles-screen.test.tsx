@@ -213,8 +213,11 @@ describe('DnaWritingStylesScreen', () => {
 
     // Dashboard stats from GET /dashboard.
     expect(screen.getByText('Doctors covered')).toBeDefined();
+    // BUG-059: the API's avgVersions averages currentVersionNumber; the tile shows it as edits per report (avgVersions - 1).
+    expect(screen.getByText('Avg edits per report')).toBeDefined();
+    expect(screen.queryByText('Avg versions')).toBeNull();
     expect(screen.getByText('17')).toBeDefined();
-    expect(screen.getByText('2.4')).toBeDefined();
+    expect(screen.getByText('1.4')).toBeDefined();
     expect(screen.getByText(/Usage \u00b7 30d/)).toBeDefined();
     expect(screen.getByText('42')).toBeDefined();
 
@@ -299,6 +302,9 @@ describe('DnaWritingStylesScreen', () => {
     expect(items[0].textContent).toContain('v3');
     expect(items[0].textContent).toContain('manual edit');
     expect(items[1].textContent).toContain('v2');
+    // BUG-059: each timeline row names what the number is, an edit of this report (v1 = as generated).
+    expect(items[0].textContent).toContain('Edit 2');
+    expect(items[1].textContent).toContain('Edit 1');
     expect(items[1].textContent).toContain('auto-generate');
 
     // PHI posture caption (frame 33).
