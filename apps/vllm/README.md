@@ -36,9 +36,9 @@ token = dev bypass only when running locally; fail closed when deployed. `/v1/*`
 
 | Field | |
 |---|---|
-| `file` | WAV, PCM16, mono, any rate ≤ 48 kHz (resampled to 16 kHz), ≤ 30 s; an upload larger than any such file is refused `audio_too_long` unread |
+| `file` | WAV, PCM16, mono, any rate ≤ 48 kHz (resampled to 16 kHz), no longer than the model's clip (Whisper 30 s; a `transcription` model its own `max_audio_clip_s`); an upload over 25 MB is refused `audio_too_long` unread |
 | `model` | registered slug, required |
-| `language` | ISO-639-1. **Required for a `whisper`-family model** (deviates from OpenAI: Whisper-on-vLLM needs the language token); optional for a `transcription`-family model, whose own `validate_language` decides (Cohere-Transcribe defaults to `en`) |
+| `language` | ISO-639-1. **Required for a `whisper`-family model** (deviates from OpenAI: Whisper-on-vLLM needs the language token); optional for a `transcription`-family model (Cohere-Transcribe defaults to `en`); a code outside the model class's `supported_languages` is `400 unsupported_language` — vLLM's `validate_language` only warns for a valid ISO code the model does not speak |
 | `prompt` | optional previous text → `<|startofprev|>` (TASK-994: omit it for the ml-en fine-tune) |
 | `temperature` | 0–1, default 0 |
 | `response_format` | `json` (default) · `text` · `verbose_json` |
@@ -67,7 +67,7 @@ Errors are OpenAI-shaped — `{"error":{"message","type","param","code"}}`:
 
 | Status | `type` | `code` |
 |---|---|---|
-| 400 | `invalid_request_error` | `audio_too_long` (over 30 s, or over the resident model's own clip) · `unsupported_audio` · `language_required` · `unsupported_language` (the model class refused it) · `tenant_id_required` · `invalid_value` · `missing_required_parameter` · `prompt_too_long` |
+| 400 | `invalid_request_error` | `audio_too_long` (over the resident model's own clip, or an upload over 25 MB) · `unsupported_audio` · `language_required` · `unsupported_language` (not in the model class's `supported_languages`, or not ISO) · `tenant_id_required` · `invalid_value` · `missing_required_parameter` · `prompt_too_long` |
 | 401 | `authentication_error` | `invalid_service_token` |
 | 404 | `invalid_request_error` | `model_not_found` |
 | 409 | `invalid_request_error` | `model_not_servable` (reason in the message: `FORMAT_UNSUPPORTED` · `SERVING_FACTS_MISSING` · `FAMILY_UNSUPPORTED` · `DISABLED` · `KIND_NOT_ACCEPTED` · `RUNTIME_KEY_SPEC_MISMATCH` · `SAMPLE_RATE_UNSUPPORTED`) |
@@ -227,13 +227,14 @@ closing the pool.
 
 ## Limits
 
-* **30 s per request at the door** — the upload ceiling, checked before the slug resolves.
-  This is Whisper's encoder input, and vLLM does not split audio for the engine API
-  (vllm-project/vllm#15012). Refused by name, never cut.
-* **The resident model's own clip, under the lease** — `WhisperEngine.max_audio_seconds`
-  (Whisper 30 s; a `transcription` model its `max_audio_clip_s`, `None` = no limit of its
-  own). A longer window is `400 audio_too_long` naming the model's limit, before any decode.
-  A model whose clip is longer than 30 s is still held to the 30 s door.
+* **25 MB per upload at the door** — a memory bound, refused unread before the slug
+  resolves. It is the OpenAI schema's file limit and vLLM's own route's
+  (`VLLM_MAX_AUDIO_CLIP_FILESIZE_MB`), not a model limit.
+* **The resident model's own clip, under the lease** — `WhisperEngine.max_audio_seconds`:
+  Whisper 30 s (its encoder input; vLLM does not split audio for the engine API,
+  vllm-project/vllm#15012), a `transcription` model its `max_audio_clip_s` (Cohere-Transcribe
+  35 s; `None` = no limit of its own). A longer window is `400 audio_too_long` naming that
+  model and its limit, before any decode. Refused by name, never split or cut (TASK-1164 AC-5).
 * **Early-EOS audio drop** (vllm-project/vllm#53144) — `x_hope.truncation` flags
   `token_budget_exhausted` (certain) or `short_output_for_voiced_audio` (heuristic —
   calibrate on the TASK-994 fixtures before acting on it). **Whisper only**: on a

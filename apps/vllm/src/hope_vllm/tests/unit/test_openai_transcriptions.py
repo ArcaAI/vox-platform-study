@@ -140,7 +140,9 @@ async def test_the_model_is_resolved_for_the_calling_tenant(client, resolver) ->
 # ── 400: the request ────────────────────────────────────────────────────────
 
 
-async def test_31_seconds_is_audio_too_long(client, factory) -> None:  # type: ignore[no-untyped-def]
+async def test_31_seconds_is_audio_too_long_for_whisper(client, factory) -> None:  # type: ignore[no-untyped-def]
+    """Whisper's 30 s is the WHISPER ENGINE's clip limit (TASK-1164 AC-5), judged under the
+    lease like every family's: refused by name, never decoded, never cut."""
     response = await post(client, audio=wav_bytes(31.0))
     assert response.status_code == 400
     error = openai_error(response)
@@ -150,7 +152,14 @@ async def test_31_seconds_is_audio_too_long(client, factory) -> None:  # type: i
         "code": "audio_too_long",
         "param": "file",
     }
-    assert factory.builds == []
+    assert "30s" in error["message"] and SLUG in error["message"]
+    assert factory.engines[RUNTIME_KEY].requests == []
+
+
+async def test_the_whisper_limit_is_judged_on_the_source_duration_at_any_rate(client, factory) -> None:  # type: ignore[no-untyped-def]
+    response = await post(client, audio=wav_bytes(31.0, rate=8_000))
+    assert openai_error(response)["code"] == "audio_too_long"
+    assert factory.engines[RUNTIME_KEY].requests == []
 
 
 @pytest.mark.parametrize(
@@ -577,11 +586,12 @@ def test_no_error_body_is_ever_the_fastapi_default_on_v1() -> None:
 # ── fix round 1 · M2: the upload is capped before it is read ────────────────
 
 
-async def test_an_upload_larger_than_any_30s_wav_is_refused_unread(client, factory) -> None:  # type: ignore[no-untyped-def]
+async def test_an_upload_over_the_25mb_ceiling_is_refused_unread(client, factory) -> None:  # type: ignore[no-untyped-def]
+    """The door is a MEMORY bound, not a model limit (TASK-1164 AC-5): the same 25 MB the
+    OpenAI schema and vLLM's own route (``VLLM_MAX_AUDIO_CLIP_FILESIZE_MB``) use."""
     from hope_vllm.api.endpoints.openai_transcriptions import MAX_UPLOAD_BYTES
-    from hope_vllm.audio import MAX_SAMPLE_RATE
 
-    assert MAX_UPLOAD_BYTES >= 30 * MAX_SAMPLE_RATE * 2  # a legal 30 s file always fits
+    assert MAX_UPLOAD_BYTES == 25 * 1024 * 1024
     response = await post(client, audio=b"RIFF" + b"\0" * MAX_UPLOAD_BYTES)
     assert response.status_code == 400
     error = openai_error(response)
@@ -657,10 +667,31 @@ async def test_audio_within_the_models_clip_is_decoded(client, factory) -> None:
     assert response.status_code == 200
 
 
-async def test_a_model_stating_no_clip_is_bounded_only_by_the_routes_window(client, factory) -> None:  # type: ignore[no-untyped-def]
+async def test_a_model_stating_no_clip_is_bounded_only_by_the_upload_ceiling(client, factory) -> None:  # type: ignore[no-untyped-def]
     factory.engine_max_audio_seconds = None
-    response = await post(client, audio=wav_bytes(29.0))
+    response = await post(client, audio=wav_bytes(60.0))
     assert response.status_code == 200
+
+
+async def test_a_clip_limit_above_30s_is_the_models_own(client, resolver, factory) -> None:  # type: ignore[no-untyped-def]
+    """Lane G's live Cohere proof: a 32 s clip against a 35 s model was refused by the old
+    global 30 s door before the engine's own ``max_audio_clip_s`` was consulted."""
+    transcription_family(resolver)
+    factory.engine_max_audio_seconds = 35.0
+    response = await post(client, audio=wav_bytes(32.0))
+    assert response.status_code == 200
+    assert factory.engines[RUNTIME_KEY].requests[0].audio.shape == (32 * 16_000,)
+
+
+async def test_over_a_transcription_models_clip_names_its_limit_not_whispers(client, resolver, factory) -> None:  # type: ignore[no-untyped-def]
+    transcription_family(resolver)
+    factory.engine_max_audio_seconds = 35.0
+    response = await post(client, audio=wav_bytes(36.0))
+    assert response.status_code == 400
+    error = openai_error(response)
+    assert (error["code"], error["param"]) == ("audio_too_long", "file")
+    assert "35s" in error["message"] and "Whisper" not in error["message"]
+    assert factory.engines[RUNTIME_KEY].requests == []
 
 
 @pytest.mark.parametrize("code", ["FAMILY_UNSUPPORTED", "SAMPLE_RATE_UNSUPPORTED"])

@@ -11,11 +11,11 @@ Whisper-on-vLLM needs the language token, and detection is not offered. A ``tran
 family model (TASK-1164) takes it optionally and lets its own ``validate_language`` decide;
 a language that model cannot transcribe is ``400 unsupported_language``.
 
-Duration: the route reads at most a 30 s window (``audio.MAX_WINDOW_SECONDS``, the upload
-ceiling checked before anything resolves), and the RESIDENT ENGINE's clip limit
-(``WhisperEngine.max_audio_seconds`` — Whisper 30 s, a ``transcription`` model its own
+Duration: the clip limit is PER ENGINE (TASK-1164 AC-5) — the RESIDENT engine's
+``WhisperEngine.max_audio_seconds`` (Whisper 30 s, a ``transcription`` model its own
 ``max_audio_clip_s``) is checked under the lease, before the decode: ``400 audio_too_long``
-naming the model's limit. Nothing is split here.
+naming that model and ITS limit. Nothing is split or cut here. The only door before that is a
+MEMORY bound, ``MAX_UPLOAD_BYTES`` (25 MB), refused unread.
 
 Per request: ``model=<slug>`` → the gateway's ``ResolvedServingSpec`` for the CALLING tenant
 (cached, ``core/serving_spec_client.py``) → a lease on that engine → one decode. Nothing
@@ -45,8 +45,6 @@ from hope_obs import get_logger
 
 from hope_vllm.api.openai_errors import OpenAIError, openai_error
 from hope_vllm.audio import (
-    MAX_SAMPLE_RATE,
-    MAX_WINDOW_SECONDS,
     AudioError,
     decode_wav,
     voiced_seconds,
@@ -82,10 +80,12 @@ logger = get_logger(__name__)
 
 #: Seconds a client should wait before retrying a capacity / saturation refusal.
 RETRY_AFTER_S = "1"
-#: The largest legal upload: 30 s of 16-bit mono at the highest accepted rate, plus slack
-#: for the RIFF header and optional chunks (LIST/INFO …). Anything bigger is refused
-#: `audio_too_long` without being read into memory.
-MAX_UPLOAD_BYTES = int(MAX_WINDOW_SECONDS * MAX_SAMPLE_RATE * 2) + 64 * 1024
+#: The largest upload read into memory: 25 MB, the OpenAI transcription schema's file limit
+#: and vLLM's own route's (``VLLM_MAX_AUDIO_CLIP_FILESIZE_MB``, ``vllm/envs.py:81``). A
+#: MEMORY bound, not a model limit — it is not derived from Whisper's 30 s, which would shadow
+#: a ``transcription`` model's longer clip (TASK-1164 AC-5). Anything bigger is refused
+#: `audio_too_long` without being read.
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 #: How often a running decode checks whether its client is still there.
 _DISCONNECT_POLL_S = 0.25
 _LANGUAGE = re.compile(r"^[a-z]{2,3}$")
@@ -296,7 +296,7 @@ async def _transcribe(
     too_long = openai_error(
         400,
         "audio_too_long",
-        f"file is larger than any {MAX_WINDOW_SECONDS:.0f} s PCM16 mono WAV "
+        f"file is larger than the {MAX_UPLOAD_BYTES // (1024 * 1024)} MB upload limit "
         f"({MAX_UPLOAD_BYTES} bytes)",
         param="file",
     )

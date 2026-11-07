@@ -16,7 +16,10 @@ Surface used, verified against the vLLM **0.30.0** sources:
   tests; ``get_speech_to_text_config(model_config, task_type)`` (``:1386``) returns the
   ``SpeechToTextConfig`` (``vllm/config/speech_to_text.py:55``: ``sample_rate``,
   ``max_audio_clip_s`` — ``None`` = unlimited); ``validate_language(language)`` (``:1361``)
-  raises ``ValueError`` for a language the model cannot transcribe;
+  raises ``ValueError`` only for a NON-ISO code — a valid ISO 639-1 code the model does not
+  speak merely WARNS and is decoded anyway (lane G saw ``ml`` decode on Cohere), so the
+  adapter first checks the class's own ``supported_languages`` (``:1300``) when it declares
+  any;
   ``get_generation_prompt(SpeechToTextParams)`` (``:1346``) returns a ``PromptType``
   ``AsyncLLM.generate`` accepts as is; ``post_process_output(text)`` (``:1407``) strips a
   model's own output tags.
@@ -124,6 +127,12 @@ class VllmTranscriptionEngine:
 
     async def transcribe(self, request: DecodeRequest) -> DecodeResult:
         cls = self._model_cls
+        supported = getattr(cls, "supported_languages", None) or {}
+        if request.language is not None and supported and request.language not in supported:
+            raise UnsupportedLanguageError(
+                f"model '{self._spec.slug}' cannot transcribe language '{request.language}'; "
+                f"it supports {sorted(supported)}"
+            )
         try:
             language = cls.validate_language(request.language)
         except ValueError as exc:

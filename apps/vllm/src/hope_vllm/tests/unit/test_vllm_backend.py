@@ -106,13 +106,20 @@ class FakeTranscriptionModel:
     prompts: list[Any] = []
     stt_config_calls: list[tuple[Any, str]] = []
 
+    #: A stand-in for vLLM's Whisper ``LANGUAGES`` map: ISO 639-1 codes the base
+    #: ``validate_language`` knows but this model does not speak.
+    other_iso_languages = {"ml": "Malayalam", "hi": "Hindi"}
+
     @classmethod
     def validate_language(cls, language: str | None) -> str | None:
+        """vLLM 0.30.0 (``interfaces.py:1361``): a valid ISO 639-1 code the model does NOT
+        support only WARNS and is returned; only a non-ISO code raises. Cohere adds its own
+        ``en`` default for an absent language."""
         if language is None:
             return "en"
-        if language not in cls.supported_languages:
-            raise ValueError(f"Unsupported language: {language!r}")
-        return language
+        if language in cls.supported_languages or language in cls.other_iso_languages:
+            return language
+        raise ValueError(f"Unsupported language: {language!r}")
 
     @classmethod
     def get_speech_to_text_config(cls, model_config: Any, task_type: str) -> Any:
@@ -640,6 +647,22 @@ async def test_a_language_the_model_does_not_speak_is_refused_by_name(fake_vllm,
         await engine.transcribe(decode_request(language="ml"))
     assert "ml" in str(caught.value)
     assert fake_vllm.created[0].calls == []  # nothing was submitted
+
+
+async def test_a_code_vllm_itself_rejects_is_refused_by_name(fake_vllm, factory) -> None:  # type: ignore[no-untyped-def]
+    engine = await factory.build(transcription_spec())
+    with pytest.raises(UnsupportedLanguageError):
+        await engine.transcribe(decode_request(language="xx"))
+    assert fake_vllm.created[0].calls == []
+
+
+async def test_a_model_declaring_no_languages_leaves_it_to_validate_language(  # type: ignore[no-untyped-def]
+    fake_vllm, factory, monkeypatch
+) -> None:
+    monkeypatch.setattr(FakeTranscriptionModel, "supported_languages", {})
+    engine = await factory.build(transcription_spec())
+    await engine.transcribe(decode_request(language="ml"))
+    assert FakeTranscriptionModel.prompts[0].language == "ml"
 
 
 async def test_a_cancelled_transcription_is_aborted_inside_the_engine(fake_vllm, factory) -> None:  # type: ignore[no-untyped-def]
