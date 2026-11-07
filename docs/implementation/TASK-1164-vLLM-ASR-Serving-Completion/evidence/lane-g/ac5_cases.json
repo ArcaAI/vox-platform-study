@@ -1,0 +1,70 @@
+{
+ "family_unsupported_transcription": {
+  "request": "POST /v1/audio/transcriptions model=distilgpt2-as-asr (family transcription, GPT2LMHeadModel)",
+  "http": 409,
+  "body": {
+   "error": {
+    "message": "The model 'distilgpt2-as-asr' cannot be served: FAMILY_UNSUPPORTED \u2014 model 'distilgpt2-as-asr' is family 'transcription', but its vLLM class GPT2LMHeadModel does not implement SupportsTranscription",
+    "type": "invalid_request_error",
+    "param": "model",
+    "code": "model_not_servable"
+   }
+  }
+ },
+ "family_unsupported_warm": {
+  "request": "POST /api/v1/engines/warm model=distilgpt2-as-asr",
+  "http": 503,
+  "body": {
+   "detail": {
+    "code": "FAMILY_UNSUPPORTED",
+    "message": "model 'distilgpt2-as-asr' is family 'transcription', but its vLLM class GPT2LMHeadModel does not implement SupportsTranscription"
+   }
+  },
+  "gpu0_mib_after": 4
+ },
+ "no_language": {
+  "request": "en clip, language omitted",
+  "http": 200,
+  "language_echo": null,
+  "duration": 25.84,
+  "transcribed": true
+ },
+ "language_ml": {
+  "request": "en clip, language=ml (not in supported_languages)",
+  "http": 200,
+  "language_echo": "ml",
+  "duration": 25.84,
+  "transcribed": true
+ },
+ "clip_29s": {
+  "request": "29.0 s clip",
+  "http": 200,
+  "language_echo": "en",
+  "duration": 29.0,
+  "transcribed": true
+ },
+ "clip_32s": {
+  "request": "32.0 s clip (inside max_audio_clip_s 35)",
+  "http": 400,
+  "body": {
+   "error": {
+    "message": "audio is 32.00s; Whisper encodes at most 30s (vllm-project/vllm#15012) \u2014 split it upstream",
+    "type": "invalid_request_error",
+    "param": "file",
+    "code": "audio_too_long"
+   }
+  }
+ },
+ "clip_40s": {
+  "request": "40.0 s clip (over max_audio_clip_s 35)",
+  "http": 400,
+  "body": {
+   "error": {
+    "message": "audio is 40.00s; Whisper encodes at most 30s (vllm-project/vllm#15012) \u2014 split it upstream",
+    "type": "invalid_request_error",
+    "param": "file",
+    "code": "audio_too_long"
+   }
+  }
+ }
+}

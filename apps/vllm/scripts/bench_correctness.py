@@ -132,8 +132,41 @@ async def run_shell(args: argparse.Namespace) -> dict[str, Any]:
     return out
 
 
+def run_hf_cohere_asr(args: argparse.Namespace) -> dict[str, Any]:
+    """HF reference for a ``cohere_asr`` checkpoint (Cohere-Transcribe), transformers' NATIVE
+    classes — never the checkpoint's ``auto_map`` remote code. Greedy, punctuation on (the
+    processor default), bf16 (the checkpoint's own dtype)."""
+    import torch
+    from transformers import CohereAsrForConditionalGeneration, CohereAsrProcessor
+
+    processor = CohereAsrProcessor.from_pretrained(args.model_dir)
+    model = CohereAsrForConditionalGeneration.from_pretrained(
+        args.model_dir, torch_dtype=torch.bfloat16
+    ).to("cuda")
+    model.eval()
+    out: dict[str, Any] = {}
+    for clip in list_clips(args.clips):
+        audio = read_pcm_float(clip / "audio.wav")
+        inputs = processor(
+            audio, language=args.language, sampling_rate=16000, return_tensors="pt"
+        ).to("cuda")
+        if "input_features" in inputs:
+            inputs["input_features"] = inputs["input_features"].to(torch.bfloat16)
+        t0 = time.perf_counter()
+        with torch.inference_mode():
+            ids = model.generate(**inputs, num_beams=1, do_sample=False, max_new_tokens=900)
+        text = processor.batch_decode(ids, skip_special_tokens=True)[0].strip()
+        out[clip.name] = {"text": text, "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
+    return out
+
+
 def run_hf(args: argparse.Namespace) -> dict[str, Any]:
     import torch
+
+    model_type = json.loads((Path(args.model_dir) / "config.json").read_text()).get("model_type")
+    if model_type == "cohere_asr":
+        return run_hf_cohere_asr(args)
+
     from transformers import WhisperForConditionalGeneration, WhisperProcessor
 
     processor = WhisperProcessor.from_pretrained(args.model_dir)

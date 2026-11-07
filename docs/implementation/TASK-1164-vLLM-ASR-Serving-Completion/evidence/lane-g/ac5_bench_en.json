@@ -1,0 +1,98 @@
+{
+ "model": "cohere-transcribe",
+ "vllm": "0.30.0",
+ "engine": {
+  "vramGiB": 8,
+  "maxNumSeqs": 64,
+  "enforceEager": false,
+  "computeType": "bfloat16"
+ },
+ "wav": "apps/stt/tests/e2e/fixtures/20260206_52886591770369502_en.wav",
+ "window_s": 7.0,
+ "cold_start": {
+  "runtime_key": "task1164-cohere-transcribe:v1",
+  "already_resident": false,
+  "load_seconds": 173.689
+ },
+ "peak_vram_mib": 8063,
+ "steps": [
+  {
+   "n": 1,
+   "ok": 6,
+   "windows": 6,
+   "errors": {},
+   "latency_p50_ms": 157.3,
+   "latency_p95_ms": 198.6,
+   "latency_p99_ms": 207.2,
+   "commit_p99_ms": 214.7,
+   "audio_seconds_per_s": 1.195,
+   "keeps_up": true,
+   "passes": true
+  },
+  {
+   "n": 8,
+   "ok": 48,
+   "windows": 48,
+   "errors": {},
+   "latency_p50_ms": 159.6,
+   "latency_p95_ms": 184.6,
+   "latency_p99_ms": 196.3,
+   "commit_p99_ms": 197.4,
+   "audio_seconds_per_s": 8.14,
+   "keeps_up": true,
+   "passes": true
+  },
+  {
+   "n": 16,
+   "ok": 96,
+   "windows": 96,
+   "errors": {},
+   "latency_p50_ms": 155.7,
+   "latency_p95_ms": 180.3,
+   "latency_p99_ms": 196.0,
+   "commit_p99_ms": 196.9,
+   "audio_seconds_per_s": 16.124,
+   "keeps_up": true,
+   "passes": true
+  },
+  {
+   "n": 32,
+   "ok": 192,
+   "windows": 192,
+   "errors": {},
+   "latency_p50_ms": 154.5,
+   "latency_p95_ms": 179.6,
+   "latency_p99_ms": 186.3,
+   "commit_p99_ms": 186.6,
+   "audio_seconds_per_s": 32.047,
+   "keeps_up": true,
+   "passes": true
+  },
+  {
+   "n": 48,
+   "ok": 288,
+   "windows": 288,
+   "errors": {},
+   "latency_p50_ms": 152.9,
+   "latency_p95_ms": 279.7,
+   "latency_p99_ms": 294.1,
+   "commit_p99_ms": 294.3,
+   "audio_seconds_per_s": 47.99,
+   "keeps_up": true,
+   "passes": true
+  },
+  {
+   "n": 64,
+   "ok": 384,
+   "windows": 384,
+   "errors": {},
+   "latency_p50_ms": 1859.3,
+   "latency_p95_ms": 3066.2,
+   "latency_p99_ms": 3592.5,
+   "commit_p99_ms": 3593.6,
+   "audio_seconds_per_s": 63.834,
+   "keeps_up": true,
+   "passes": true
+  }
+ ]
+}

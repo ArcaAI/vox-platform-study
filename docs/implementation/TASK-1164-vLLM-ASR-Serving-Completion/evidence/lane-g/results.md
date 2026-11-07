@@ -8,6 +8,7 @@
 **AC-2 measured.** Use fp16 with CUDA graphs (`enforceEager` false), `maxNumSeqs` 64 and `vramGiB` 6 (8 for large-v3); fp8 and eager are both worse.
 0.33.0 is within noise of 0.30.0 and the shell works unchanged on it.
 **Not run on `dell`:** the Docker image build. Docker's data root shares `/dev/vdb` with the cluster, and one vLLM image would cross kubelet's 85 % image-GC line (§6). The orchestrator decided the venv route (2026-11-07). CI already builds the 0.30.0 image; the 0.33.0 image build is a CI follow-up.
+**AC-5 met for Cohere-Transcribe** (`transcription` family, 0.30.0): English WER 0.011, identical to HF transformers, and a wrong family is refused `FAMILY_UNSUPPORTED` (409) with no GPU allocation. Three follow-ups: unsupported ISO languages are not refused, the 30 s route cap shadows the 35 s model clip, and the warm route answers 503 (§AC-5).
 **Python 3.12 (the image's interpreter):** the 0.30.0 rerun on 3.12 matches the 3.11 results: AC-1 identical clip for clip, envelope within noise (§2a).
 Every run used a host venv with the same pinned vLLM and this branch's shell code instead.
 
@@ -151,7 +152,43 @@ Switching models costs ~1.3 s eviction plus a ~15–17 s load on this host with 
 |---|---|
 | `docker build -f apps/vllm/Dockerfile` (0.30.0 and 0.33.0) | Docker's data root on `dell` is `/mnt/data/docker`, on `/dev/vdb`, the same disk as k3s containerd and every PVC. That disk had 103.0 GB free of 527.3 GB (80.5 % used). Kubelet `imageGCHighThresholdPercent` is 85, which leaves ~24 GB before k3s starts deleting unused cluster images. vllm-openai amd64 is 8.73 GB (0.30) / 9.74 GB (0.33) compressed, ~25–30 GB stored. Orchestrator decision (2026-11-07): build no image on `dell` and do not let `/dev/vdb` grow. **0.30.0: CI already builds this Dockerfile** (the dev overlay pins `hope-v2/vllm@sha256:7f9699…`), so only the on-`dell` build is NOT RUN. **0.33.0: image build is a CI follow-up.** The Dockerfile is unchanged and its stale "AUTHORED, NOT YET BUILT" header stays, since there is no on-hardware proof of the image itself. Python 3.12 is covered by §2a; the image's preinstalled flashinfer and its non-root user remain unproven on GPU |
 | CT2 reference on long ml-en clips | not comparable (§2 note ¹) |
-| Cohere-Transcribe (AC-5) | waits on lane F |
+
+## AC-5: Cohere-Transcribe through the `transcription` family (`ac5_*`)
+
+Run on 2026-11-07, vLLM **0.30.0** (py3.11 venv, locked; 0.33.0 was not needed). The code is the orchestrator's trial merge `71ca104aa` (lane F `c5964722c` + lane R `fcf6a0d3e` + lane B), whose `apps/vllm/src` was copied to `dell` and installed editable.
+Lane F's and lane R's commits are **not** in this branch.
+
+| Item | Value |
+|---|---|
+| Spec (`ac5_spec.json`) | `family: "transcription"`, `kind: asr`, `computeType: bfloat16` (the checkpoint is BF16, 4.13 GB), `vramGiB` 8, `maxNumSeqs` 64. Validates against lane F's `hope_vllm.spec.ResolvedServingSpec` |
+| Checkpoint | `CohereLabs/cohere-transcribe-03-2026` @ `0a928bea…` (`CohereAsrForConditionalGeneration`, registered in vLLM 0.30.0) |
+| Languages | `en fr de es pt it nl pl el ar ko ja vi zh` (vLLM `ISO639_1_SUPPORTED_LANGS`, same as `config.json`). **No Malayalam, so the ml sets were skipped** |
+| `max_audio_clip_s` | **35** (`SpeechToTextConfig` = `hf_config.max_audio_clip_s`, `overlap_chunk_second` 5, `sample_rate` 16000) |
+| Load | cold 173.7 s, first load of this architecture with compile + JIT. GPU0 7889 MiB resident; peak 8063 MiB under load |
+
+**Correctness (`ac5_score_en.json`)**, English clinical fixtures (3 clips, 72.0 s). HF reference = transformers 5.17.0 native `CohereAsrForConditionalGeneration` + `CohereAsrProcessor` on the same directory: greedy, bf16, punctuation on, no remote code.
+
+| decoder | WER / CER vs truth | vs HF | identical | finish |
+|---|---|---|---|---|
+| vLLM 0.30.0 (run 1) | 0.011 / 0.013 | 0.000 / 0.000 | 3/3 | `stop` ×3 |
+| vLLM 0.30.0 (run 2) | 0.011 / 0.013 | 0.000 / 0.000 | 3/3 | `stop` ×3 |
+| HF transformers | 0.011 / 0.013 | — | — | — |
+
+Decode 368–393 ms per 22–26 s clip once warm. `x_hope.truncation` is `null` for this family; the Whisper heuristics are not applied, by design. The HF reference needed `librosa` (CohereAsrFeatureExtractor), which was added to the venv after the serving runs.
+
+**Envelope (`ac5_bench_en.json`)**, 7 s windows, English WAV: N=1 p50 157 / p95 199 ms; N=32 155 / 180 ms; N=48 153 / 280 ms; N=64 1859 / 3066 ms. All pass, 63.8 audio-s/s at N=64, peak 8063 MiB.
+
+**Cases (`ac5_cases.json`):**
+
+| case | result |
+|---|---|
+| family `transcription` on `distilgpt2` (GPT2LMHeadModel, no `SupportsTranscription`), `/v1/audio/transcriptions` | **409** `model_not_servable`, message `FAMILY_UNSUPPORTED — … GPT2LMHeadModel does not implement SupportsTranscription`. No 500, and GPU0 stayed at 4 MiB: refused before any weights load |
+| same model, `POST /api/v1/engines/warm` | **503** `{"detail":{"code":"FAMILY_UNSUPPORTED"}}`. Inconsistent with the 409 on the OpenAI route (follow-up for lane F/R: the house route maps every build refusal to 503) |
+| language omitted | 200; vLLM logs "Defaulting to language='en'" |
+| **`language=ml`** (not in `supported_languages`) | **200**, decoded with an `<|ml|>` prompt (English transcript of English audio). vLLM 0.30.0's `SupportsTranscription.validate_language` (`interfaces.py:1361`) only WARNS for a valid ISO 639-1 code the model does not support, and raises only for non-ISO codes. **The adapter's `400 unsupported_language` therefore never fires for e.g. `ml`** (follow-up for lane F: check `language in cls.supported_languages` itself) |
+| 29.0 s clip | 200, transcribed |
+| **32.0 s clip** (inside Cohere's 35 s) | **400 `audio_too_long`**: the route's global 30 s window (`audio.MAX_WINDOW_SECONDS`) refuses it before the engine's own 35 s limit is consulted, so Cohere can never use 30–35 s. The message also says "Whisper encodes at most 30s", which is wrong for this family (follow-up for lane F) |
+| 40.0 s clip (over 35 s) | 400 `audio_too_long`, the same 30 s refusal. Never split, never cut |
 
 ## 7. Safety record
 

@@ -1,0 +1,20 @@
+{
+ "slug": "cohere-transcribe",
+ "kind": "asr",
+ "family": "transcription",
+ "runtimeKey": "task1164-cohere-transcribe:v1",
+ "tenantId": "00000000-0000-0000-0000-000000000000",
+ "localPath": "/mnt/data/models-cache/hf-cache/models--CohereLabs--cohere-transcribe-03-2026/snapshots/0a928bea9c35ac5fa6c03d732311e7ba75acd3be",
+ "sourceUri": "hf:experiment/cohere-transcribe",
+ "sourceRevision": null,
+ "checksum": null,
+ "format": "SAFETENSOR",
+ "computeType": "bfloat16",
+ "quantization": null,
+ "maxModelLen": null,
+ "engine": {
+  "vramGiB": 8,
+  "maxNumSeqs": 64,
+  "enforceEager": false
+ }
+}
