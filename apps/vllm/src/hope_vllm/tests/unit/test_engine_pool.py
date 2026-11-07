@@ -130,6 +130,19 @@ async def test_same_runtime_key_with_a_different_spec_is_refused() -> None:
             pass
 
 
+@pytest.mark.skipif(
+    "family" not in ResolvedServingSpec.model_fields,
+    reason="TASK-1164 C-1: ResolvedServingSpec.family lands with lane F's spec.py",
+)
+async def test_same_runtime_key_with_a_different_family_is_refused() -> None:
+    pool = make_pool(FakeEngineFactory())
+    await pool.warm(make_spec(family="whisper"))
+
+    with pytest.raises(RuntimeKeySpecMismatchError):
+        async with pool.lease(make_spec(family="transcription")):
+            pass
+
+
 async def test_a_failed_load_is_reported_and_not_cached() -> None:
     factory = FakeEngineFactory(fail_with=RuntimeError("CUDA out of memory"))
     pool = make_pool(factory)

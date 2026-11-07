@@ -142,6 +142,10 @@ def weights_identity(spec: ResolvedServingSpec) -> tuple[object, ...]:
     return (
         spec.slug,
         spec.kind,
+        # TASK-1164 C-1 (lane F adds the field): a family change on one key is a different
+        # prompt path, so it is refused like a weights change. `getattr` only until lane F's
+        # `spec.py` lands beside this; then it is `spec.family`.
+        getattr(spec, "family", None),
         spec.tenant_id,
         spec.local_path,
         spec.source_uri,
