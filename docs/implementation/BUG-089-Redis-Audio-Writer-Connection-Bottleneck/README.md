@@ -212,6 +212,21 @@ Build confirmed from `hope-stt` health: `gitCommitSha` `734675c82`, `ciPipelineI
 
 Recommendation: keep #89 open.
 
+### Cluster re-check on `dev-1d0c6ecb` (read-only, no load, no new session)
+`hope-stt` health reports `0.0.0-dev-2-3.1d0c6ecb`, and `579fda27c` is in `dev-2.3`. Pod `hope-stt-c865b4558-f4l4s`. Checks ran in a fresh process inside the pod, so the server's in-memory pool object was not read.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Pool limit is `max(client default, streams x 4)` | PASS (source) | `_build_session_manager` holds `pool.max_connections = max(pool.max_connections, streams * _REDIS_CONNECTIONS_PER_SESSION)`; redis-py 8.1.0 default 100, per session 4. 20 streams gives 100, 100 gives 400 |
+| TLS context not rebuilt per request | PASS | Deployed `_http_client`, 5 clients, `ssl.create_default_context` called once; `CERT_REQUIRED`, `check_hostname` on. No network call made |
+| No pool errors | PASS, weak | 0 `MaxConnectionsError` in the current pod log, but it holds no sessions; dev admits 20, so its limit stays 100 and never bites |
+| Metrics during a real session | PARTIAL | Not run by this lane. Prometheus history shows one session, not more than 1 active, on an earlier build; see below |
+| Session on `dev-1d0c6ecb` | NOT RUN | Counters are 0 on the new pods; no credential, none requested |
+
+History reading, `max_over_time` over 3 h: 4,884 frames on both `stt_gateway_audio_xadd_seconds` and `stt_ingest_lag_seconds`, an exact match. XADD ack: 4,684 within 1 ms (95.9 percent), 4,855 within 5 ms, all within 50 ms. Ingest lag: all 4,884 within 50 ms, the lowest bucket. So at one stream neither hop adds visible delay. It says nothing about 16 or more streams.
+
+Recommendation: keep #89 open until the Arca lab sweep. The fixes are confirmed present, but no run has exercised the pool above 25 sessions on real STT, or vLLM through the full path.
+
 ### Owner decisions
 - OD-3: run the sweep at 16, 32 and 48 streams on the Arca lab server after deploying these metrics, reading the table above. That is the reporter's real architecture. The dev cluster is the wrong place: its vLLM ships at `replicas: 0`, and results do not transfer between GPUs. Recommended.
 - OD-5: closed 2026-11-07, owner approved and the run is recorded above.
@@ -227,3 +242,4 @@ Recommendation: keep #89 open.
 - 2026-11-07: GPU VM runs. Found and fixed the redis-py pool limit on the STT read side, shared the vLLM TLS context, recorded CUDA vLLM and real Valkey results. VM containers and images removed afterwards.
 - 2026-11-06: cluster QA on `dev-734675c8`: metrics exposed and scraped; live session NOT RUN (no QA credential); pool and TLS fixes not in the build; defect recorded in unmerged `71437e05e`.
 - 2026-11-07: owner approved the pool floor fix; a small capacity no longer lowers the limit.
+- 2026-11-07: re-check on `dev-1d0c6ecb`: pool and TLS fixes confirmed in the running pod; metrics read sensibly on one earlier session from history; no session on this build.
