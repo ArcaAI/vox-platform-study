@@ -129,3 +129,10 @@ Required before deploying: every environment must set `CONSOLE_GATEWAY_ORIGIN`, 
 | Bundle has no baked host | PASS (partial scope) | 11 JS chunks referenced by `/login` contain neither `taphuynh.dev` nor `localhost:8868`; the Dockerfile guard covers all of `.next/static` |
 | Live Transcription and Consultation Scribe sockets reach the right gateway | NOT RUN | needs a signed-in session plus microphone audio; I may not enter credentials. The code path reads the same `publicEnv.apiHost` shown above |
 | On-prem site | NOT RUN | not reachable from here |
+
+### Cluster QA re-check (2026-11-07, build dev-1d0c6ecb, browser pane, signed in as super_admin working on ArcaAI)
+
+- Live Transcription: PASS. With `getUserMedia` stubbed in-page by a silent synthetic stream (the pane blocks the microphone), Start session opened `wss://api-dev.taphuynh.dev/ws/stt/stream?sessionId=…&ticket=REDACTED&tenantId=…`, the page-level `WebSocket` log recorded `open`, and the UI showed "Live", "WS live", "Streaming live audio". The session was stopped afterwards.
+- Consultation Scribe: NOT RUN. `POST /api/hope/consultations/open` for patient `QA-1107-101` returned 404 `HTTP.NOT_FOUND` while "Acting as yourself" under super_admin; the controller documents 404 for a clinician who is not a user of the tenant. Passing needs "Act as" a tenant user (impersonation), which the auto-mode classifier denied (no identity authorised for me). No consultation was created, nothing was impersonated, so nothing to revoke.
+- Note for the owner: a super_admin working on a tenant cannot open a consultation without impersonating a clinician. That looks intended, not an #101 defect.
+
