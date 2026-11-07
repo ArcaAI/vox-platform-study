@@ -198,6 +198,20 @@ describe('handleProxy', () => {
     expect(calls[6].headers.get('x-tenant-id')).toBe('50000000-0000-0000-0000-000000000000');
   });
 
+  // TASK-1161: guard model selection writes SYSTEM rows, so the gateway refuses a working tenant.
+  it('never sends the working tenant to guard model selection', async () => {
+    await seedSession({ ...baseSession, workingTenantId: '50000000-0000-0000-0000-000000000000' });
+    const calls = installFetchMock(() => Response.json({}));
+    await handleProxy(new Request('http://console.local/api/hope/admin/guardrail/model-selection'), ['admin', 'guardrail', 'model-selection']);
+    await handleProxy(new Request('http://console.local/api/hope/admin/guardrail/model-selection/test'), [
+      'admin',
+      'guardrail',
+      'model-selection',
+      'test',
+    ]);
+    for (const call of calls) expect(call.headers.get('x-tenant-id')).toBeNull();
+  });
+
   // The model registry is platform-wide too (TASK-1019 D-11): its operations
   // refuse a working tenant. The one exception is the tenant-scoped
   // `admin/ai-models/catalogue` read, which the agent model picker issues FOR

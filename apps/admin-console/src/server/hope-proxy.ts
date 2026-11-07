@@ -45,6 +45,7 @@ const PLATFORM_WIDE_PREFIXES: readonly (readonly string[])[] = [
   ['admin', 'guardrail', 'judge-lanes'],
   ['admin', 'guardrail', 'dry-run'],
   ['admin', 'guardrail', 'metrics'],
+  ['admin', 'guardrail', 'model-selection'],
 ];
 
 /**
