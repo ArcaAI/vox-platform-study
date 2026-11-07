@@ -26,6 +26,10 @@ from stt.streaming.session_manager import SessionManager
 
 logger = structlog.get_logger(__name__)
 
+#: Each session parks two blocking readers on the shared client (audio XREADGROUP, control
+#: XREAD). The other two cover its short commands: XACK, persistence, result publishing.
+_REDIS_CONNECTIONS_PER_SESSION = 4
+
 # Module-level singletons — set during ``initialize_streaming()``
 _session_manager: SessionManager | None = None
 _execution_profile: ExecutionProfile | None = None
@@ -246,6 +250,15 @@ async def _build_session_manager() -> SessionManager:
         platform=getattr(_execution_profile.platform, "value", _execution_profile.platform),
         asr_device=_execution_profile.asr_device,
         max_concurrent=_execution_profile.max_concurrent_streams,
+    )
+
+    # redis-py caps a pool at 100 by default and raises when it is full. Sized from the
+    # final capacity, so it runs after the control-plane override above. Only ever raised:
+    # non-session work shares this client, so a small capacity keeps the default.
+    pool = _redis_client.connection_pool
+    pool.max_connections = max(
+        pool.max_connections,
+        _execution_profile.max_concurrent_streams * _REDIS_CONNECTIONS_PER_SESSION,
     )
 
     # 3. Create and start SessionManager

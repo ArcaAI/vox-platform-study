@@ -51,6 +51,7 @@ class _FlakyRedis:
         self.fail_pings = fail_pings
         self.pings = 0
         self.aclose = AsyncMock()
+        self.connection_pool = MagicMock(max_connections=100)
 
     async def ping(self) -> None:
         self.pings += 1
@@ -325,6 +326,9 @@ async def test_a_manager_whose_start_failed_is_stopped_before_the_error_propagat
     with (
         patch.object(rt, "SessionManager", return_value=manager, create=True),
         patch("stt.streaming.session_manager.SessionManager", return_value=manager, create=True),
+        patch.object(
+            rt, "_redis_client", MagicMock(connection_pool=MagicMock(max_connections=100))
+        ),
     ):
         with pytest.raises(ConnectionError):
             await rt._build_session_manager()
