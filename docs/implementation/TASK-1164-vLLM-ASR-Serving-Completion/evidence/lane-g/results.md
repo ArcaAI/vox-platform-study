@@ -8,7 +8,7 @@
 **AC-2 measured.** Use fp16 with CUDA graphs (`enforceEager` false), `maxNumSeqs` 64 and `vramGiB` 6 (8 for large-v3); fp8 and eager are both worse.
 0.33.0 is within noise of 0.30.0 and the shell works unchanged on it.
 **Not run on `dell`:** the Docker image build. Docker's data root shares `/dev/vdb` with the cluster, and one vLLM image would cross kubelet's 85 % image-GC line (§6). The orchestrator decided the venv route (2026-11-07). CI already builds the 0.30.0 image; the 0.33.0 image build is a CI follow-up.
-**AC-5 met for Cohere-Transcribe** (`transcription` family, 0.30.0): English WER 0.011, identical to HF transformers, and a wrong family is refused `FAMILY_UNSUPPORTED` (409) with no GPU allocation. Three follow-ups: unsupported ISO languages are not refused, the 30 s route cap shadows the 35 s model clip, and the warm route answers 503 (§AC-5).
+**AC-5 met for Cohere-Transcribe** (`transcription` family, 0.30.0): English WER 0.011, identical to HF transformers, and a wrong family is refused `FAMILY_UNSUPPORTED` (409) with no GPU allocation. The three follow-ups the first run found are **fixed and re-verified** on trial `cb976944e`: lane F `c3c218ba6`, lane R `dcf643b23` (§AC-5.1).
 **Python 3.12 (the image's interpreter):** the 0.30.0 rerun on 3.12 matches the 3.11 results: AC-1 identical clip for clip, envelope within noise (§2a).
 Every run used a host venv with the same pinned vLLM and this branch's shell code instead.
 
@@ -183,12 +183,33 @@ Decode 368–393 ms per 22–26 s clip once warm. `x_hope.truncation` is `null` 
 | case | result |
 |---|---|
 | family `transcription` on `distilgpt2` (GPT2LMHeadModel, no `SupportsTranscription`), `/v1/audio/transcriptions` | **409** `model_not_servable`, message `FAMILY_UNSUPPORTED — … GPT2LMHeadModel does not implement SupportsTranscription`. No 500, and GPU0 stayed at 4 MiB: refused before any weights load |
-| same model, `POST /api/v1/engines/warm` | **503** `{"detail":{"code":"FAMILY_UNSUPPORTED"}}`. Inconsistent with the 409 on the OpenAI route (follow-up for lane F/R: the house route maps every build refusal to 503) |
+| same model, `POST /api/v1/engines/warm` | **503** `{"detail":{"code":"FAMILY_UNSUPPORTED"}}`. Inconsistent with the 409 on the OpenAI route. **Fixed in `dcf643b23`** (§AC-5.1) |
 | language omitted | 200; vLLM logs "Defaulting to language='en'" |
-| **`language=ml`** (not in `supported_languages`) | **200**, decoded with an `<|ml|>` prompt (English transcript of English audio). vLLM 0.30.0's `SupportsTranscription.validate_language` (`interfaces.py:1361`) only WARNS for a valid ISO 639-1 code the model does not support, and raises only for non-ISO codes. **The adapter's `400 unsupported_language` therefore never fires for e.g. `ml`** (follow-up for lane F: check `language in cls.supported_languages` itself) |
+| **`language=ml`** (not in `supported_languages`) | **200**, decoded with an `<|ml|>` prompt (English transcript of English audio). vLLM 0.30.0's `SupportsTranscription.validate_language` (`interfaces.py:1361`) only WARNS for a valid ISO 639-1 code the model does not support, and raises only for non-ISO codes. **The adapter's `400 unsupported_language` therefore never fires for e.g. `ml`** **Fixed in `c3c218ba6`** (§AC-5.1) |
 | 29.0 s clip | 200, transcribed |
-| **32.0 s clip** (inside Cohere's 35 s) | **400 `audio_too_long`**: the route's global 30 s window (`audio.MAX_WINDOW_SECONDS`) refuses it before the engine's own 35 s limit is consulted, so Cohere can never use 30–35 s. The message also says "Whisper encodes at most 30s", which is wrong for this family (follow-up for lane F) |
+| **32.0 s clip** (inside Cohere's 35 s) | **400 `audio_too_long`**: the route's global 30 s window (`audio.MAX_WINDOW_SECONDS`) refuses it before the engine's own 35 s limit is consulted, so Cohere can never use 30–35 s. The message also says "Whisper encodes at most 30s", which is wrong for this family. **Fixed in `c3c218ba6`** (§AC-5.1) |
 | 40.0 s clip (over 35 s) | 400 `audio_too_long`, the same 30 s refusal. Never split, never cut |
+
+### AC-5.1: re-run on the fixes (`ac5_cases_v2.json`, `ac5_score_en_v2*.json`)
+
+Re-run on 2026-11-07 on trial merge **`cb976944e`**: lane F `c3c218ba6` ("refuse languages outside supported_languages; clip limit is per engine") + lane R `dcf643b23` ("warm answers 409 for a model that can never be built") + lane B. Its `apps/vllm/src` was copied to `dell` as before, with vLLM 0.30.0 on GPU0 only.
+Engines: Cohere 8 GiB, ml-en Whisper 6 GiB, one resident at a time.
+
+| case | expected | got | |
+|---|---|---|---|
+| distilgpt2 (`family: transcription`), `POST /api/v1/engines/warm` | 409 FAMILY_UNSUPPORTED | **409** `{"detail":{"code":"FAMILY_UNSUPPORTED"}}`, GPU0 still 4 MiB | PASS (fixed, `dcf643b23`) |
+| distilgpt2, `/v1/audio/transcriptions` | 409 | **409** `model_not_servable` / FAMILY_UNSUPPORTED | PASS |
+| Cohere, `language=ml` | 400 unsupported_language | **400** `unsupported_language`, message lists the 14 supported codes | PASS (fixed, `c3c218ba6`) |
+| Cohere, language omitted | 200 | **200** | PASS |
+| Cohere, 29 s | 200 | **200** | PASS |
+| Cohere, 32 s (inside 35 s) | 200 | **200**, `finish_reason: stop` | PASS (fixed, `c3c218ba6`) |
+| Cohere, 40 s | 400 naming 35 s | **400** `audio_too_long`: "model 'cohere-transcribe' decodes at most 35s in one window" | PASS (fixed, `c3c218ba6`) |
+| Whisper ml-en, 31 s | 400 at 30 s | **400** `audio_too_long`: "model 'ml-en-turbo' decodes at most 30s in one window" | PASS |
+| Whisper ml-en, 29 s | 200 | **200** | PASS (control) |
+
+**English correctness, no regression:** WER / CER 0.011 / 0.013 vs truth, **3/3 identical to HF** (`ac5_score_en_v2b.json`).
+The first post-fix set run (`ac5_score_en_v2.json`) gave 0.016 / 0.016 and 2/3 identical. `medication_review_01` began "Patient is…" instead of "The patient is…", a one-word difference.
+Five immediate repeats of that clip (3 with `language=en`, 2 without) and the full set re-run all returned "The patient…", identical to HF. So this is bf16 greedy-decode non-determinism (1 of 9 post-fix decodes of the clip), not a prompt change.
 
 ## 7. Safety record
 

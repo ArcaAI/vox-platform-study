@@ -1,0 +1,93 @@
+{
+ "warm_distilgpt2": {
+  "http": 409,
+  "body": {
+   "detail": {
+    "code": "FAMILY_UNSUPPORTED",
+    "message": "model 'distilgpt2-as-asr' is family 'transcription', but its vLLM class GPT2LMHeadModel does not implement SupportsTranscription"
+   }
+  }
+ },
+ "tx_distilgpt2": {
+  "http": 409,
+  "body": {
+   "error": {
+    "message": "The model 'distilgpt2-as-asr' cannot be served: FAMILY_UNSUPPORTED \u2014 model 'distilgpt2-as-asr' is family 'transcription', but its vLLM class GPT2LMHeadModel does not implement SupportsTranscription",
+    "type": "invalid_request_error",
+    "param": "model",
+    "code": "model_not_servable"
+   }
+  }
+ },
+ "gpu0_after_negative": "4 MiB",
+ "cohere_ml": {
+  "http": 400,
+  "body": {
+   "error": {
+    "message": "model 'cohere-transcribe' cannot transcribe language 'ml'; it supports ['ar', 'de', 'el', 'en', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'vi', 'zh']",
+    "type": "invalid_request_error",
+    "param": "language",
+    "code": "unsupported_language"
+   }
+  }
+ },
+ "cohere_nolang": {
+  "http": 200,
+  "body": {
+   "language": null,
+   "duration": 25.84,
+   "finish_reason": "stop",
+   "text_chars": 366
+  }
+ },
+ "cohere_29s": {
+  "http": 200,
+  "body": {
+   "language": "en",
+   "duration": 29.0,
+   "finish_reason": "stop",
+   "text_chars": 265
+  }
+ },
+ "cohere_32s": {
+  "http": 200,
+  "body": {
+   "language": "en",
+   "duration": 32.0,
+   "finish_reason": "stop",
+   "text_chars": 320
+  }
+ },
+ "cohere_40s": {
+  "http": 400,
+  "body": {
+   "error": {
+    "message": "audio is 40.00s; model 'cohere-transcribe' decodes at most 35s in one window \u2014 split it upstream",
+    "type": "invalid_request_error",
+    "param": "file",
+    "code": "audio_too_long"
+   }
+  }
+ },
+ "whisper_31s": {
+  "http": 400,
+  "body": {
+   "error": {
+    "message": "audio is 31.00s; model 'ml-en-turbo' decodes at most 30s in one window \u2014 split it upstream",
+    "type": "invalid_request_error",
+    "param": "file",
+    "code": "audio_too_long"
+   }
+  }
+ },
+ "whisper_29s": {
+  "http": 200,
+  "body": {
+   "language": "ml",
+   "duration": 29.0,
+   "finish_reason": "stop",
+   "text_chars": 269
+  }
+ },
+ "_code": "trial merge cb976944e (lane F c3c218ba6 + lane R dcf643b23 + lane B), vLLM 0.30.0"
+}
