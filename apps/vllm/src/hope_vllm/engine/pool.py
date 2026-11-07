@@ -88,6 +88,9 @@ SYSTEM_TENANT_ID = "00000000-0000-0000-0000-000000000000"
 
 #: The code of a load failure the backend did not name.
 ENGINE_LOAD_FAILED = "ENGINE_LOAD_FAILED"
+#: Build refusals that are facts about the MODEL (TASK-1164: the row's family does not fit
+#: its weights), so the HTTP layer answers 409, never a 503 a caller would retry.
+NOT_SERVABLE_BUILD_CODES = frozenset({"FAMILY_UNSUPPORTED", "SAMPLE_RATE_UNSUPPORTED"})
 
 #: The code of a refusal for a model this replica is unloading, or that the pool evicts.
 MODEL_UNLOADING = "model_unloading"

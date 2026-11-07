@@ -14,6 +14,11 @@ leases up to the drain window, shut down, free the GPU memory. A pin is refused 
 ``ENGINE_PINNED`` unless ``force`` — and a forced pin comes back on the next control-plane
 refresh, which re-warms every pin; to keep it out, drop it from ``pins``.
 
+``warm`` tells a permanent build refusal from an outage, like ``/v1/audio/transcriptions``:
+a refusal that is a fact about the model (``NOT_SERVABLE_BUILD_CODES``: its family does not
+fit its weights) is 409 with that code; loading, unloading, a busy pool or a failed build
+stay 503.
+
 House error shape (``{"detail": {"code", "message"}}``), not the OpenAI one: these routes
 are HOPE's own, called by HOPE tooling.
 """
@@ -32,6 +37,7 @@ from hope_vllm.core.serving_spec_client import (
 )
 from hope_vllm.engine.base import EngineBuildRefused
 from hope_vllm.engine.pool import (
+    NOT_SERVABLE_BUILD_CODES,
     EngineCapacityError,
     EngineLoadError,
     EngineNotResidentError,
@@ -139,7 +145,10 @@ async def warm(
             503, "MODEL_UNLOADING", str(exc), headers={"Retry-After": _RETRY_AFTER_S}
         ) from None
     except (EngineLoadError, EngineBuildRefused) as exc:
-        raise _error(503, exc.code, str(exc)) from None
+        # A refusal that is a fact about the model is permanent: 409, like the OpenAI
+        # route's `model_not_servable`, so no caller retries it. The rest is an outage.
+        status = 409 if exc.code in NOT_SERVABLE_BUILD_CODES else 503
+        raise _error(status, exc.code, str(exc)) from None
     return WarmResponse(
         runtime_key=spec.runtime_key, already_resident=already, load_seconds=round(load_seconds, 3)
     )
