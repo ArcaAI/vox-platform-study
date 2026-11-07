@@ -41352,6 +41352,383 @@
         ],
         "type": "object"
       },
+      "VllmLoadedEngineResponse": {
+        "properties": {
+          "inFlight": {
+            "description": "Requests holding a lease on the engine.",
+            "type": "number"
+          },
+          "kind": {
+            "example": "asr",
+            "type": "string"
+          },
+          "loadSeconds": {
+            "type": "number"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "runtimeKey": {
+            "description": "`<AiModel.id>:<checksum|v<version>>`.",
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "vramGiB": {
+            "description": "GiB the engine claims of the pool budget.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "runtimeKey",
+          "slug",
+          "kind",
+          "vramGiB",
+          "pinned",
+          "inFlight",
+          "loadSeconds"
+        ],
+        "type": "object"
+      },
+      "VllmPoolModelResponse": {
+        "properties": {
+          "aiModelId": {
+            "description": "The SYSTEM catalogue row, or null when no such row exists.",
+            "nullable": true,
+            "type": "string"
+          },
+          "evicted": {
+            "type": "boolean"
+          },
+          "modelRef": {
+            "type": "string"
+          },
+          "pinned": {
+            "type": "boolean"
+          },
+          "replicas": {
+            "items": {
+              "$ref": "#/components/schemas/VllmReplicaModelStatus"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "modelRef",
+          "aiModelId",
+          "pinned",
+          "evicted",
+          "replicas"
+        ],
+        "type": "object"
+      },
+      "VllmPoolResidencyResponse": {
+        "properties": {
+          "acceptedKinds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "evict": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "maxResidentEngines": {
+            "type": "number"
+          },
+          "models": {
+            "description": "Every pinned, evicted or resident model of the pool, per replica.",
+            "items": {
+              "$ref": "#/components/schemas/VllmPoolModelResponse"
+            },
+            "type": "array"
+          },
+          "pins": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pool": {
+            "example": "asr",
+            "type": "string"
+          },
+          "replicas": {
+            "description": "Every replica with a live heartbeat; an expired key is a replica that is gone.",
+            "items": {
+              "$ref": "#/components/schemas/VllmReplicaResponse"
+            },
+            "type": "array"
+          },
+          "vramBudgetGiB": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "pool",
+          "acceptedKinds",
+          "vramBudgetGiB",
+          "maxResidentEngines",
+          "pins",
+          "evict",
+          "replicas",
+          "models"
+        ],
+        "type": "object"
+      },
+      "VllmReplicaModelStatus": {
+        "properties": {
+          "pod": {
+            "description": "The replica (pod name).",
+            "example": "hope-vllm-asr-7c9d8f6b5-x2k4p",
+            "type": "string"
+          },
+          "status": {
+            "description": "Where the model stands on that replica, from its last heartbeat (≤ 10 s old).",
+            "enum": [
+              "loaded",
+              "loading",
+              "unloading",
+              "absent"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "pod",
+          "status"
+        ],
+        "type": "object"
+      },
+      "VllmReplicaResponse": {
+        "properties": {
+          "acceptedKinds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "loaded": {
+            "items": {
+              "$ref": "#/components/schemas/VllmLoadedEngineResponse"
+            },
+            "type": "array"
+          },
+          "loading": {
+            "description": "Runtime keys being built.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "maxResident": {
+            "type": "number"
+          },
+          "pod": {
+            "example": "hope-vllm-asr-7c9d8f6b5-x2k4p",
+            "type": "string"
+          },
+          "residentGiB": {
+            "description": "GiB the replica holds or is about to hold (resident + releasing + loading).",
+            "type": "number"
+          },
+          "unloading": {
+            "description": "Runtime keys draining / shutting down.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "vramBudgetGiB": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "pod",
+          "acceptedKinds",
+          "maxResident",
+          "vramBudgetGiB",
+          "residentGiB",
+          "loaded",
+          "loading",
+          "unloading"
+        ],
+        "type": "object"
+      },
+      "VllmResidencyChangeResponse": {
+        "properties": {
+          "evict": {
+            "description": "The pool`s evict list after the change.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "heartbeat": {
+            "description": "`live` = replicas read from Redis; `unavailable` = Redis could not be read, so replica state is UNKNOWN (never \"absent\").",
+            "enum": [
+              "live",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "modelRef": {
+            "type": "string"
+          },
+          "outcome": {
+            "description": "What was written; the `already_*` / `not_pinned` outcomes wrote nothing.",
+            "enum": [
+              "pinned",
+              "already_pinned",
+              "unpinned",
+              "not_pinned",
+              "evicted",
+              "already_evicted"
+            ],
+            "type": "string"
+          },
+          "pins": {
+            "description": "The pool`s pins after the change.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pool": {
+            "example": "asr",
+            "type": "string"
+          },
+          "replicas": {
+            "description": "Each live replica`s status at the moment of the write — replicas converge within seconds; poll `GET vllm` for readiness.",
+            "items": {
+              "$ref": "#/components/schemas/VllmReplicaModelStatus"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "outcome",
+          "pool",
+          "modelRef",
+          "pins",
+          "evict",
+          "heartbeat",
+          "replicas"
+        ],
+        "type": "object"
+      },
+      "VllmResidencyLoadRequest": {
+        "properties": {
+          "modelRef": {
+            "description": "The model slug (the SYSTEM catalogue row vllm serves under it).",
+            "example": "arcaai-whisper-large-ml-en-vllm",
+            "type": "string"
+          },
+          "pool": {
+            "description": "The `vllm.pools` pool. Absent = the one pool whose `acceptedKinds` include the model`s kind (400 `POOL_REQUIRED` if several do).",
+            "example": "asr",
+            "nullable": true,
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why — recorded on the audit event.",
+            "maxLength": 500,
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "modelRef"
+        ],
+        "type": "object"
+      },
+      "VllmResidencyPinRequest": {
+        "properties": {
+          "modelRef": {
+            "description": "The model slug (the SYSTEM catalogue row vllm serves under it).",
+            "example": "arcaai-whisper-large-ml-en-vllm",
+            "type": "string"
+          },
+          "pinned": {
+            "description": "`true` = load and keep resident (same as load); `false` = drop the pin only (the engine stays until LRU evicts it).",
+            "type": "boolean"
+          },
+          "pool": {
+            "description": "The `vllm.pools` pool. Absent = the one pool whose `acceptedKinds` include the model`s kind (400 `POOL_REQUIRED` if several do).",
+            "example": "asr",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "modelRef",
+          "pinned"
+        ],
+        "type": "object"
+      },
+      "VllmResidencyUnloadRequest": {
+        "properties": {
+          "force": {
+            "default": false,
+            "description": "Unload a PINNED model (409 `ENGINE_PINNED` otherwise); the pin is removed in the same write.",
+            "type": "boolean"
+          },
+          "modelRef": {
+            "description": "The model slug (the SYSTEM catalogue row vllm serves under it).",
+            "example": "arcaai-whisper-large-ml-en-vllm",
+            "type": "string"
+          },
+          "pool": {
+            "description": "The `vllm.pools` pool. Absent = the one pool whose `acceptedKinds` include the model`s kind (400 `POOL_REQUIRED` if several do).",
+            "example": "asr",
+            "nullable": true,
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why — recorded on the audit event.",
+            "maxLength": 500,
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "modelRef"
+        ],
+        "type": "object"
+      },
+      "VllmResidencyViewResponse": {
+        "properties": {
+          "heartbeat": {
+            "description": "`live` = replicas read from Redis; `unavailable` = Redis could not be read, so replica state is UNKNOWN (never \"absent\").",
+            "enum": [
+              "live",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "heartbeatTtlSeconds": {
+            "description": "A replica that misses heartbeats this long drops out of `replicas`.",
+            "example": 30,
+            "type": "number"
+          },
+          "pools": {
+            "items": {
+              "$ref": "#/components/schemas/VllmPoolResidencyResponse"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "heartbeat",
+          "heartbeatTtlSeconds",
+          "pools"
+        ],
+        "type": "object"
+      },
       "VoiceProfileConfigDto": {
         "properties": {
           "autoActivateLatest": {
@@ -64475,6 +64852,264 @@
           }
         ],
         "summary": "Unload a model from stt, nlp or LM Studio",
+        "tags": [
+          "admin-model-residency"
+        ],
+        "x-hope-abilities": [
+          "manage:ModelResidencyPolicy"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:admin:model-residency:manage"
+        ]
+      }
+    },
+    "/api/v1/admin/model-residency/vllm": {
+      "get": {
+        "description": "Every `vllm.pools` pool: its `pins` / `evict` and budget, each replica with a live heartbeat (`vllm:residency:<pool>:<pod>`, TTL 30 s — an expired key is a replica that is gone), and each pinned, evicted or resident model`s status per replica (`loaded` | `loading` | `unloading` | `absent`). `heartbeat: unavailable` means Redis could not be read: replica state is unknown.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:model-residency:manage`).\n\n**Abilities** — `manage:ModelResidencyPolicy`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "VllmResidencyController_view",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VllmResidencyViewResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "description": "Not a platform administrator, or a working tenant is selected (this surface is platform-wide and tenant-less)."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "vLLM residency per pool and per replica",
+        "tags": [
+          "admin-model-residency"
+        ],
+        "x-hope-abilities": [
+          "manage:ModelResidencyPolicy"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:admin:model-residency:manage"
+        ]
+      }
+    },
+    "/api/v1/admin/model-residency/vllm/load": {
+      "post": {
+        "description": "Declarative: adds the slug to the pool`s `pins` (and removes it from `evict`) in `vllm.pools`; every replica loads it and keeps it resident. A model larger than the pool`s `vramBudgetGiB` is refused 409 `VRAM_BUDGET_EXCEEDED` before anything is written. The response carries each replica`s status at the moment of the write; poll `GET` for readiness. Audited with `reason`.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:model-residency:manage`).\n\n**Abilities** — `manage:ModelResidencyPolicy`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "VllmResidencyController_load",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VllmResidencyLoadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VllmResidencyChangeResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "`POOL_REQUIRED` — several pools accept the model`s kind; name one"
+          },
+          "403": {
+            "description": "Not a platform administrator, or a working tenant is selected (this surface is platform-wide and tenant-less)."
+          },
+          "404": {
+            "description": "`MODEL_UNKNOWN` (no SYSTEM catalogue row of that slug) or `POOL_UNKNOWN`"
+          },
+          "409": {
+            "description": "`VRAM_BUDGET_EXCEEDED` (with `vramGiB`, `vramBudgetGiB`), `MODEL_NOT_SERVABLE` (with `reason`), `KIND_NOT_ACCEPTED`, `POOL_UNAVAILABLE`"
+          },
+          "412": {
+            "description": "Another admin changed `vllm.pools` between the read and the write; retry"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Load a model on every replica of a vLLM pool",
+        "tags": [
+          "admin-model-residency"
+        ],
+        "x-hope-abilities": [
+          "manage:ModelResidencyPolicy"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:admin:model-residency:manage"
+        ]
+      }
+    },
+    "/api/v1/admin/model-residency/vllm/pins": {
+      "put": {
+        "description": "`pinned: true` is a load (same budget check). `pinned: false` drops the pin only: the engine stays resident until the pool`s LRU evicts it.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:model-residency:manage`).\n\n**Abilities** — `manage:ModelResidencyPolicy`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "VllmResidencyController_pin",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VllmResidencyPinRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VllmResidencyChangeResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "`POOL_REQUIRED` — several pools accept the model`s kind; name one"
+          },
+          "403": {
+            "description": "Not a platform administrator, or a working tenant is selected (this surface is platform-wide and tenant-less)."
+          },
+          "404": {
+            "description": "`MODEL_UNKNOWN` (no SYSTEM catalogue row of that slug) or `POOL_UNKNOWN`"
+          },
+          "409": {
+            "description": "`VRAM_BUDGET_EXCEEDED`, `MODEL_NOT_SERVABLE` (with `reason`), `KIND_NOT_ACCEPTED`, `POOL_UNAVAILABLE`"
+          },
+          "412": {
+            "description": "Another admin changed `vllm.pools` between the read and the write; retry"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Pin or unpin a model on a vLLM pool",
+        "tags": [
+          "admin-model-residency"
+        ],
+        "x-hope-abilities": [
+          "manage:ModelResidencyPolicy"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:admin:model-residency:manage"
+        ]
+      }
+    },
+    "/api/v1/admin/model-residency/vllm/unload": {
+      "post": {
+        "description": "Declarative: adds the slug to the pool`s `evict` (and removes it from `pins`); each replica drains in-flight leases, shuts the engine down and frees its GPU memory, and refuses the SYSTEM row of the slug while it stays listed (a later load lifts it). A pinned model is refused 409 `ENGINE_PINNED` unless `force: true`. Audited with `reason`.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:model-residency:manage`).\n\n**Abilities** — `manage:ModelResidencyPolicy`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "VllmResidencyController_unload",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VllmResidencyUnloadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VllmResidencyChangeResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "`POOL_REQUIRED` — several pools accept the model`s kind; name one"
+          },
+          "403": {
+            "description": "Not a platform administrator, or a working tenant is selected (this surface is platform-wide and tenant-less)."
+          },
+          "404": {
+            "description": "`MODEL_UNKNOWN` (no SYSTEM catalogue row of that slug) or `POOL_UNKNOWN`"
+          },
+          "409": {
+            "description": "`ENGINE_PINNED`, `MODEL_NOT_SERVABLE` (with `reason`), `KIND_NOT_ACCEPTED`, `POOL_UNAVAILABLE`"
+          },
+          "412": {
+            "description": "Another admin changed `vllm.pools` between the read and the write; retry"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Unload a model from every replica of a vLLM pool",
         "tags": [
           "admin-model-residency"
         ],

@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 721 component schemas the generated surface transitively
+ * Only the 731 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -10951,6 +10951,114 @@ export interface VersionDiffResponse {
   from: ContextItemVersionResponse;
   /** The later ("to") version snapshot */
   to: ContextItemVersionResponse;
+}
+
+export interface VllmLoadedEngineResponse {
+  /** Requests holding a lease on the engine. */
+  inFlight: number;
+  kind: string;
+  loadSeconds: number;
+  pinned: boolean;
+  /** `<AiModel.id>:<checksum|v<version>>`. */
+  runtimeKey: string;
+  slug: string;
+  /** GiB the engine claims of the pool budget. */
+  vramGiB: number;
+}
+
+export interface VllmPoolModelResponse {
+  /** The SYSTEM catalogue row, or null when no such row exists. */
+  aiModelId: string | null;
+  evicted: boolean;
+  modelRef: string;
+  pinned: boolean;
+  replicas: VllmReplicaModelStatus[];
+}
+
+export interface VllmPoolResidencyResponse {
+  acceptedKinds: string[];
+  evict: string[];
+  maxResidentEngines: number;
+  /** Every pinned, evicted or resident model of the pool, per replica. */
+  models: VllmPoolModelResponse[];
+  pins: string[];
+  pool: string;
+  /** Every replica with a live heartbeat; an expired key is a replica that is gone. */
+  replicas: VllmReplicaResponse[];
+  vramBudgetGiB: number;
+}
+
+export interface VllmReplicaModelStatus {
+  /** The replica (pod name). */
+  pod: string;
+  /** Where the model stands on that replica, from its last heartbeat (≤ 10 s old). */
+  status: 'loaded' | 'loading' | 'unloading' | 'absent';
+}
+
+export interface VllmReplicaResponse {
+  acceptedKinds: string[];
+  loaded: VllmLoadedEngineResponse[];
+  /** Runtime keys being built. */
+  loading: string[];
+  maxResident: number;
+  pod: string;
+  /** GiB the replica holds or is about to hold (resident + releasing + loading). */
+  residentGiB: number;
+  /** Runtime keys draining / shutting down. */
+  unloading: string[];
+  vramBudgetGiB: number;
+}
+
+export interface VllmResidencyChangeResponse {
+  /** The pool`s evict list after the change. */
+  evict: string[];
+  /** `live` = replicas read from Redis; `unavailable` = Redis could not be read, so replica state is UNKNOWN (never "absent"). */
+  heartbeat: 'live' | 'unavailable';
+  modelRef: string;
+  /** What was written; the `already_*` / `not_pinned` outcomes wrote nothing. */
+  outcome: 'pinned' | 'already_pinned' | 'unpinned' | 'not_pinned' | 'evicted' | 'already_evicted';
+  /** The pool`s pins after the change. */
+  pins: string[];
+  pool: string;
+  /** Each live replica`s status at the moment of the write — replicas converge within seconds; poll `GET vllm` for readiness. */
+  replicas: VllmReplicaModelStatus[];
+}
+
+export interface VllmResidencyLoadRequest {
+  /** The model slug (the SYSTEM catalogue row vllm serves under it). */
+  modelRef: string;
+  /** The `vllm.pools` pool. Absent = the one pool whose `acceptedKinds` include the model`s kind (400 `POOL_REQUIRED` if several do). */
+  pool?: string | null;
+  /** Why — recorded on the audit event. */
+  reason?: string | null;
+}
+
+export interface VllmResidencyPinRequest {
+  /** The model slug (the SYSTEM catalogue row vllm serves under it). */
+  modelRef: string;
+  /** `true` = load and keep resident (same as load); `false` = drop the pin only (the engine stays until LRU evicts it). */
+  pinned: boolean;
+  /** The `vllm.pools` pool. Absent = the one pool whose `acceptedKinds` include the model`s kind (400 `POOL_REQUIRED` if several do). */
+  pool?: string | null;
+}
+
+export interface VllmResidencyUnloadRequest {
+  /** Unload a PINNED model (409 `ENGINE_PINNED` otherwise); the pin is removed in the same write. */
+  force?: boolean;
+  /** The model slug (the SYSTEM catalogue row vllm serves under it). */
+  modelRef: string;
+  /** The `vllm.pools` pool. Absent = the one pool whose `acceptedKinds` include the model`s kind (400 `POOL_REQUIRED` if several do). */
+  pool?: string | null;
+  /** Why — recorded on the audit event. */
+  reason?: string | null;
+}
+
+export interface VllmResidencyViewResponse {
+  /** `live` = replicas read from Redis; `unavailable` = Redis could not be read, so replica state is UNKNOWN (never "absent"). */
+  heartbeat: 'live' | 'unavailable';
+  /** A replica that misses heartbeats this long drops out of `replicas`. */
+  heartbeatTtlSeconds: number;
+  pools: VllmPoolResidencyResponse[];
 }
 
 export interface VoiceProfileResponse {

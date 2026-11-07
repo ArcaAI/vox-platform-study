@@ -45,6 +45,23 @@ export const VLLM_DEFAULTS = {
 
 export type VllmSettingKey = keyof typeof VLLM_DEFAULTS;
 
+/**
+ * One pool of `vllm.pools`, mirroring `apps/vllm/src/hope_vllm/core/control_plane.py` `PoolModel`.
+ * `evict` (TASK-1164 C-2) is optional — absent means `[]` — and is NOT in the default map, which is
+ * pinned to `tests/contracts/vllm-default-pools.fixture.json` on both sides.
+ */
+export interface VllmPoolConfig {
+  acceptedKinds: string[];
+  pins: string[];
+  /** TASK-1164 C-2 — slugs every replica of the pool unloads (and refuses the SYSTEM row of) while listed. */
+  evict?: string[];
+  vramBudgetGiB: number;
+  maxResidentEngines: number;
+  inflightFactor?: number;
+}
+
+export type VllmPoolsConfig = Record<string, VllmPoolConfig>;
+
 /** An inclusive bound, refused rather than clamped so an admin is told. */
 const numberBetween =
   (min: number, max: number, what: string, integer = true) =>
@@ -60,7 +77,7 @@ const nonNegative = (what: string) => (value: unknown) => {
 };
 
 const POOL_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
-const POOL_FIELDS = ['acceptedKinds', 'pins', 'vramBudgetGiB', 'maxResidentEngines', 'inflightFactor'];
+const POOL_FIELDS = ['acceptedKinds', 'pins', 'evict', 'vramBudgetGiB', 'maxResidentEngines', 'inflightFactor'];
 
 /** Every problem in ONE pool, named by its field, so a hand-edited map is fixed in one pass. */
 function poolProblems(name: string, pool: unknown): string[] {
@@ -73,6 +90,15 @@ function poolProblems(name: string, pool: unknown): string[] {
   }
   if (!Array.isArray(p.pins) || !p.pins.every((slug) => typeof slug === 'string' && slug.trim().length > 0)) {
     problems.push(`pool "${name}".pins must be an array of model slugs`);
+  }
+  // TASK-1164 C-2 — optional; the vllm side refuses the WHOLE map when a slug is both pinned and evicted.
+  if (p.evict !== undefined) {
+    if (!Array.isArray(p.evict) || !p.evict.every((slug) => typeof slug === 'string' && slug.trim().length > 0)) {
+      problems.push(`pool "${name}".evict must be an array of model slugs`);
+    } else if (Array.isArray(p.pins)) {
+      const both = [...new Set(p.evict as string[])].filter((slug) => (p.pins as unknown[]).includes(slug)).sort();
+      if (both.length > 0) problems.push(`pool "${name}" cannot both pin and evict: ${both.join(', ')}`);
+    }
   }
   if (typeof p.vramBudgetGiB !== 'number' || !Number.isFinite(p.vramBudgetGiB) || p.vramBudgetGiB <= 0) {
     problems.push(`pool "${name}".vramBudgetGiB must be a number of GiB greater than 0`);
@@ -123,7 +149,7 @@ export const VLLM_SETTINGS: SettingDescriptor[] = [
     dataType: 'json',
     label: 'vLLM: GPU pools',
     description:
-      'How `apps/vllm` carves its GPU into pools, by pool name (each replica serves the pool its `VLLM_POOL` names). Per pool: `acceptedKinds` (asr | llm | tts), `pins` (model slugs kept resident), `vramBudgetGiB` (GiB of GPU memory the pool may fill with engines — each engine claims its model row`s `vramGiB`), `maxResidentEngines` (the idle least-recently-used engine is evicted beyond it) and `inflightFactor` (queued requests admitted per engine slot; default 2). A time-sliced GPU gives no memory isolation, so the budget is the pool`s share of a card, not "how much is free".',
+      'How `apps/vllm` carves its GPU into pools, by pool name (each replica serves the pool its `VLLM_POOL` names). Per pool: `acceptedKinds` (asr | llm | tts), `pins` (model slugs kept resident), `evict` (optional: model slugs every replica unloads and refuses while listed; never also pinned), `vramBudgetGiB` (GiB of GPU memory the pool may fill with engines — each engine claims its model row`s `vramGiB`), `maxResidentEngines` (the idle least-recently-used engine is evicted beyond it) and `inflightFactor` (queued requests admitted per engine slot; default 2). A time-sliced GPU gives no memory isolation, so the budget is the pool`s share of a card, not "how much is free".',
     default: VLLM_DEFAULTS[VLLM_POOLS_KEY],
     validate: validatePools,
   },

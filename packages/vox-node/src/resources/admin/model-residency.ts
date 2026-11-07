@@ -30,6 +30,11 @@ import type {
   PinModelResidencyRequest,
   UnloadModelResidencyRequest,
   UpdateModelResidencyPolicyRequest,
+  VllmResidencyChangeResponse,
+  VllmResidencyLoadRequest,
+  VllmResidencyPinRequest,
+  VllmResidencyUnloadRequest,
+  VllmResidencyViewResponse,
 } from './schemas';
 
 /**
@@ -39,8 +44,8 @@ import type {
  * authenticates normally and is then refused here with 403; {@link AdminResource}
  * names the scope in that error's message.
  *
- * Backed by controllers ModelResidencyController, ModelResidencyHistoryController
- * (15 routes). Several controllers sharing one scope share one
+ * Backed by controllers ModelResidencyController, ModelResidencyHistoryController, VllmResidencyController
+ * (19 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -54,7 +59,7 @@ export class AdminModelResidencyResource extends AdminResource {
    *
    * `GET /api/v1/admin/model-residency` — `ModelResidencyController.view`.
    */
-  view(options: AdminRequestOptions = {}): Promise<ModelResidencyViewResponse> {
+  modelResidencyView(options: AdminRequestOptions = {}): Promise<ModelResidencyViewResponse> {
     return this.request<ModelResidencyViewResponse>({
       method: 'GET',
       path: 'admin/model-residency',
@@ -124,7 +129,7 @@ export class AdminModelResidencyResource extends AdminResource {
    *
    * `POST /api/v1/admin/model-residency/load` — `ModelResidencyController.load`.
    */
-  load(body: LoadModelResidencyRequest, options: AdminRequestOptions = {}): Promise<ModelResidencyLoadResponse> {
+  modelResidencyLoad(body: LoadModelResidencyRequest, options: AdminRequestOptions = {}): Promise<ModelResidencyLoadResponse> {
     return this.request<ModelResidencyLoadResponse>({
       method: 'POST',
       path: 'admin/model-residency/load',
@@ -174,7 +179,7 @@ export class AdminModelResidencyResource extends AdminResource {
    *
    * `PUT /api/v1/admin/model-residency/pins` — `ModelResidencyController.pin`.
    */
-  pin(body: PinModelResidencyRequest, options: AdminRequestOptions = {}): Promise<ModelResidencyPinResponse> {
+  modelResidencyPin(body: PinModelResidencyRequest, options: AdminRequestOptions = {}): Promise<ModelResidencyPinResponse> {
     return this.request<ModelResidencyPinResponse>({
       method: 'PUT',
       path: 'admin/model-residency/pins',
@@ -296,10 +301,77 @@ export class AdminModelResidencyResource extends AdminResource {
    *
    * `POST /api/v1/admin/model-residency/unload` — `ModelResidencyController.unload`.
    */
-  unload(body: UnloadModelResidencyRequest, options: AdminRequestOptions = {}): Promise<ModelResidencyUnloadResponse> {
+  modelResidencyUnload(body: UnloadModelResidencyRequest, options: AdminRequestOptions = {}): Promise<ModelResidencyUnloadResponse> {
     return this.request<ModelResidencyUnloadResponse>({
       method: 'POST',
       path: 'admin/model-residency/unload',
+      body,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * vLLM residency per pool and per replica
+   *
+   * Every `vllm.pools` pool: its `pins` / `evict` and budget, each replica with a live heartbeat (`vllm:residency:<pool>:<pod>`, TTL 30 s — an expired key is a replica that is gone), and each pinned, evicted or resident model`s status per replica (`loaded` | `loading` | `unloading` | `absent`). `heartbeat: unavailable` means Redis could not be read: replica state is unknown.
+   *
+   * `GET /api/v1/admin/model-residency/vllm` — `VllmResidencyController.view`.
+   */
+  vllmResidencyView(options: AdminRequestOptions = {}): Promise<VllmResidencyViewResponse> {
+    return this.request<VllmResidencyViewResponse>({
+      method: 'GET',
+      path: 'admin/model-residency/vllm',
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Load a model on every replica of a vLLM pool
+   *
+   * Declarative: adds the slug to the pool`s `pins` (and removes it from `evict`) in `vllm.pools`; every replica loads it and keeps it resident. A model larger than the pool`s `vramBudgetGiB` is refused 409 `VRAM_BUDGET_EXCEEDED` before anything is written. The response carries each replica`s status at the moment of the write; poll `GET` for readiness. Audited with `reason`.
+   *
+   * `POST /api/v1/admin/model-residency/vllm/load` — `VllmResidencyController.load`.
+   */
+  vllmResidencyLoad(body: VllmResidencyLoadRequest, options: AdminRequestOptions = {}): Promise<VllmResidencyChangeResponse> {
+    return this.request<VllmResidencyChangeResponse>({
+      method: 'POST',
+      path: 'admin/model-residency/vllm/load',
+      body,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Pin or unpin a model on a vLLM pool
+   *
+   * `pinned: true` is a load (same budget check). `pinned: false` drops the pin only: the engine stays resident until the pool`s LRU evicts it.
+   *
+   * `PUT /api/v1/admin/model-residency/vllm/pins` — `VllmResidencyController.pin`.
+   */
+  vllmResidencyPin(body: VllmResidencyPinRequest, options: AdminRequestOptions = {}): Promise<VllmResidencyChangeResponse> {
+    return this.request<VllmResidencyChangeResponse>({
+      method: 'PUT',
+      path: 'admin/model-residency/vllm/pins',
+      body,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Unload a model from every replica of a vLLM pool
+   *
+   * Declarative: adds the slug to the pool`s `evict` (and removes it from `pins`); each replica drains in-flight leases, shuts the engine down and frees its GPU memory, and refuses the SYSTEM row of the slug while it stays listed (a later load lifts it). A pinned model is refused 409 `ENGINE_PINNED` unless `force: true`. Audited with `reason`.
+   *
+   * `POST /api/v1/admin/model-residency/vllm/unload` — `VllmResidencyController.unload`.
+   */
+  vllmResidencyUnload(body: VllmResidencyUnloadRequest, options: AdminRequestOptions = {}): Promise<VllmResidencyChangeResponse> {
+    return this.request<VllmResidencyChangeResponse>({
+      method: 'POST',
+      path: 'admin/model-residency/vllm/unload',
       body,
       signal: options.signal,
       timeoutMs: options.timeoutMs,
