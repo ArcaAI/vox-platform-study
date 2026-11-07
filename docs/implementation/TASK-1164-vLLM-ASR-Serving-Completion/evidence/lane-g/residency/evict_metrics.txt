@@ -1,0 +1,2 @@
+hope_vllm_engine_loads_total{result="loaded"} 3.0
+hope_vllm_engine_evictions_total 2.0
