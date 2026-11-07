@@ -1,0 +1,51 @@
+{
+  "base_url": "http://127.0.0.1:18867",
+  "model": "ml-en-turbo",
+  "wav": "/home/dell/task1164-fixtures/ml_concat.wav",
+  "window_s": 7.0,
+  "hop_s": 7.0,
+  "windows_per_stream": 6,
+  "commit_bar_s": 15.0,
+  "steps": [
+    {
+      "n": 16,
+      "windows": 96,
+      "ok": 96,
+      "errors": {},
+      "latency_p50_ms": 1713.2,
+      "latency_p95_ms": 2940.5,
+      "latency_p99_ms": 3077.7,
+      "commit_p50_ms": 1714.1,
+      "commit_p95_ms": 2941.5,
+      "commit_p99_ms": 3078.4,
+      "throughput_windows_per_s": 2.252,
+      "audio_seconds_per_s": 15.765,
+      "final_lag_max_s": 0.002,
+      "keeps_up": true,
+      "passes": true,
+      "wall_s": 42.627,
+      "window_s": 7.0,
+      "hop_s": 7.0
+    },
+    {
+      "n": 32,
+      "windows": 192,
+      "ok": 192,
+      "errors": {},
+      "latency_p50_ms": 7484.4,
+      "latency_p95_ms": 12709.2,
+      "latency_p99_ms": 14130.6,
+      "commit_p50_ms": 11519.1,
+      "commit_p95_ms": 20202.9,
+      "commit_p99_ms": 21847.3,
+      "throughput_windows_per_s": 3.454,
+      "audio_seconds_per_s": 24.177,
+      "final_lag_max_s": 14.557,
+      "keeps_up": false,
+      "passes": false,
+      "wall_s": 55.59,
+      "window_s": 7.0,
+      "hop_s": 7.0
+    }
+  ]
+}

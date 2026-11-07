@@ -1,0 +1,3 @@
+{"model":"ml-en-turbo","t_start":1794072410.480952475,"t_end":1794072434.013406299,"response":{"runtime_key":"task1164-ml-en-turbo:v1","already_resident":false,"load_seconds":23.505},"gpu_after_mib":6028}
+{"model":"openai-large-v3-turbo","t_start":1794072434.049819047,"t_end":1794072452.060372512,"response":{"runtime_key":"task1164-openai-large-v3-turbo:v1","already_resident":false,"load_seconds":16.743},"gpu_after_mib":6028}
+{"model":"ml-en-turbo","t_start":1794072452.097037291,"t_end":1794072468.543475780,"response":{"runtime_key":"task1164-ml-en-turbo:v1","already_resident":false,"load_seconds":15.164},"gpu_after_mib":6028}

@@ -1,0 +1,51 @@
+{
+  "base_url": "http://127.0.0.1:18867",
+  "model": "openai-large-v3-turbo",
+  "wav": "/home/dell/task1164-fixtures/ml_concat.wav",
+  "window_s": 7.0,
+  "hop_s": 7.0,
+  "windows_per_stream": 6,
+  "commit_bar_s": 15.0,
+  "steps": [
+    {
+      "n": 16,
+      "windows": 96,
+      "ok": 96,
+      "errors": {},
+      "latency_p50_ms": 6073.6,
+      "latency_p95_ms": 6488.2,
+      "latency_p99_ms": 6496.9,
+      "commit_p50_ms": 6074.9,
+      "commit_p95_ms": 6488.8,
+      "commit_p99_ms": 6498.0,
+      "throughput_windows_per_s": 2.204,
+      "audio_seconds_per_s": 15.43,
+      "final_lag_max_s": 0.002,
+      "keeps_up": true,
+      "passes": true,
+      "wall_s": 43.55,
+      "window_s": 7.0,
+      "hop_s": 7.0
+    },
+    {
+      "n": 32,
+      "windows": 192,
+      "ok": 192,
+      "errors": {},
+      "latency_p50_ms": 12343.5,
+      "latency_p95_ms": 12899.7,
+      "latency_p99_ms": 12915.7,
+      "commit_p50_ms": 23565.8,
+      "commit_p95_ms": 29336.1,
+      "commit_p99_ms": 29979.9,
+      "throughput_windows_per_s": 2.988,
+      "audio_seconds_per_s": 20.914,
+      "final_lag_max_s": 23.076,
+      "keeps_up": false,
+      "passes": false,
+      "wall_s": 64.264,
+      "window_s": 7.0,
+      "hop_s": 7.0
+    }
+  ]
+}

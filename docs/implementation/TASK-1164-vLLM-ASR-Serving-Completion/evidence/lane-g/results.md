@@ -1,0 +1,152 @@
+# TASK-1164 lane G: GPU proof (AC-1) and performance envelope (AC-2)
+
+## Summary
+
+`apps/vllm` served its first real requests on GPU: `dell` GPU0 (RTX 2000 Ada 16 GB, sm_89), 2026-11-07.
+**AC-1 met for the ml-en checkpoint.** vLLM matches an HF transformers greedy decode of the same weights:
+0.406 vs 0.413 WER against ground truth on the TASK-994 fixtures, with 30/30 short clips identical.
+**AC-2 measured.** Use fp16 with CUDA graphs (`enforceEager` false), `maxNumSeqs` 64 and `vramGiB` 6 (8 for large-v3); fp8 and eager are both worse.
+0.33.0 is within noise of 0.30.0 and the shell works unchanged on it.
+**Not run:** the Docker image build. Docker's data root shares `/dev/vdb` with the cluster, and one vLLM image would cross kubelet's 85 % image-GC line (§6).
+Every run used a host venv with the same pinned vLLM and this branch's shell code instead.
+
+## 1. Setup (what was actually run)
+
+| Item | Value |
+|---|---|
+| Host / GPU | `dell` (the live dev k3s node), **GPU0 only** (`CUDA_VISIBLE_DEVICES=0`), RTX 2000 Ada 16 380 MiB, driver 590.48.01. GPU0 sat at 4 MiB before and after every run |
+| Engine | vLLM **0.30.0** (torch 2.13.0+cu130, transformers 5.17.0) and **0.33.0** (torch 2.14.0+cu130), each in its own `uv` venv under `~` on the root disk. Python 3.11.17, not the image's 3.12 |
+| Shell | this branch's `hope_vllm` (`uvicorn --factory hope_vllm.main:create_app`), unmodified |
+| Control plane | `apps/vllm/scripts/stub_control_plane.py`: serves `serving-spec` + `effective-config` from a JSON file, specs validated against `hope_vllm.spec.ResolvedServingSpec` |
+| Models (fp16 safetensors, read-only from `/mnt/data/models-cache`) | `ml-en-turbo` = `taphuynh/whisper-turbo-ml-en-codeswitch-fullft-2607.29.1-fp16` (vocab-pruned, 23 641 tokens) · `openai-large-v3-turbo` · `openai-large-v3` |
+| Out-of-image setup needed | flashinfer JIT-compiles its sampling kernels on first use: the venv's `ninja` on `PATH` + `CUDA_HOME=/usr/local/cuda-13` (`bench_envelope.sh` does both). The first build took ~2 min (0.30) and longer than 120 s (0.33), then was cached |
+
+Scripts: `bench_correctness.py` (AC-1), `bench_envelope.sh` + `bench_concurrency.py` (AC-2), `bench_residency.sh` (two engines / evict).
+
+## 2. AC-1: correctness (`ac1_results_vllm030.json`, `ac1_results_vllm033.json`, `ac1_results_fp8.json`)
+
+Clip sets (audio outside git):
+
+- `ml`: 20 TASK-994 ml-en clips (Woodman-2 `output_aligned`, 9.5–21.8 s, 276.9 s total, aligned ground truth).
+- `ml_short`: 15 `thennal/msc` clips (≤ 12 s).
+- `ml_gmasc`: 15 `thennal/GMaSC` clips (≤ 12 s).
+- `en`: the three repo clinical fixtures `apps/stt/tests/e2e/fixtures/clinical/*` (22–26 s).
+
+The ml-en fine-tune was **trained on MSC and GMaSC** (model card), so its absolute WER there is not a held-out number. Only the parity column means something on those two sets.
+Reference: HF transformers greedy decode (`num_beams=1`, forced language, `max_new_tokens=440`) of the **same checkpoint directory**, plus faster-whisper/CT2 (`beam_size=1`) where a CT2 sibling exists.
+Corpus WER / CER after NFC, lower-case and punctuation stripping.
+
+| model | set | vLLM 0.30 vs truth | vLLM 0.33 vs truth | HF vs truth | CT2 vs truth | vLLM 0.30 vs HF | identical (0.30) | `x_hope.truncation` (0.30) |
+|---|---|---|---|---|---|---|---|---|
+| ml-en-turbo | ml (20) | 0.406 / 0.317 | 0.403 / 0.308 | 0.413 / 0.317 | 0.639 / 0.580 ¹ | 0.040 / 0.018 | 11/20 | 9× `token_budget_exhausted` |
+| ml-en-turbo | ml_short (15) | 0.018 / 0.002 | 0.018 / 0.002 | 0.018 / 0.002 | 0.018 / 0.002 | 0.000 / 0.000 | 15/15 | 0 |
+| ml-en-turbo | ml_gmasc (15) | 0.000 / 0.000 | 0.000 / 0.000 | 0.000 / 0.000 | 0.021 / 0.019 | 0.000 / 0.000 | 15/15 | 0 |
+| ml-en-turbo | en (3) | 0.076 / 0.032 | 0.076 / 0.032 | 0.071 / 0.028 | 0.071 / 0.028 | 0.006 / 0.004 | 2/3 | 0 |
+| openai-large-v3-turbo | en (3) | 0.005 / 0.007 | 0.005 / 0.007 | 0.005 / 0.007 | 0.005 / 0.007 | 0.000 / 0.000 | 3/3 | 0 |
+| openai-large-v3 | en (3) | 0.016 / 0.008 | 0.016 / 0.008 | 0.016 / 0.008 | — | 0.000 / 0.000 | 3/3 | 0 |
+| openai-large-v3-turbo | ml (20) | 1.029 / 0.888 | 1.029 / 0.891 | 1.082 / 0.995 | 0.992 / 0.962 | — ² | 0/20 | 20× `token_budget_exhausted` |
+| openai-large-v3 | ml (20) | 1.163 / 0.986 | 1.177 / 0.987 | 1.060 / 0.920 | — | — ² | 1/20 | 13 (both reasons) |
+
+Errors: 0 HTTP errors across all 159 shell requests per version.
+fp8 (0.30, ml-en): ml 0.413 / 0.319 against truth, but 0.103 / 0.042 against HF (fp16: 0.040 / 0.018). English 0.103 / 0.055 against truth (fp16: 0.076 / 0.032). **fp8 costs accuracy.**
+
+¹ **CT2 is not a fair reference for this checkpoint on long clips.** Two findings:
+(a) CTranslate2 decides `is_multilingual` from the vocab size (≥ 51 865). The pruned ml-en checkpoint therefore reads as English-only, and faster-whisper silently forces `language="en"`.
+The same check exists in `apps/stt/src/stt/streaming/faster_whisper_batch_decoder.py:283`, which logs `stt.asr_batch.english_only_model` and decodes this model as `en`.
+The harness proxies the flag (`--force-multilingual`) to get a real `ml` decode.
+(b) Even then, CT2 stops at ~224 decoder tokens on this checkpoint: 224 tokens at default, 222 with `max_new_tokens=440`, ending mid-UTF-8 sequence.
+So on 10–20 s Malayalam clips its text is ~half length. On the short sets (no budget pressure) CT2 = HF = vLLM.
+
+² Base OpenAI Whisper does not handle Malayalam: it loops until the token budget is spent. Its WER is above 1 and pairwise parity is meaningless; the rows are kept only for the truncation flags.
+
+**Truncation.** Whisper's decoder context is 448 tokens. Byte-level BPE spends roughly 1–2 tokens per Malayalam character, so the ml-en model exhausts the budget on 9 of the 20 TASK-994 clips (> ~12 s).
+Every one is flagged `finish_reason: length` / `token_budget_exhausted`, and HF truncates the same clips the same way.
+STT's ~7 s windows stay well inside the budget; no envelope request below flagged truncation. The `short_output_for_voiced_audio` heuristic fired only on the looping base models.
+
+## 3. AC-2: envelope (`ac2_envelope.json`)
+
+`bench_concurrency.py` runs N realtime streams, each posting 7 s windows on the real-time schedule, 6 windows per stream per step. Pass = keeps up, no errors and commit p99 ≤ 15 s.
+ml runs use the 20 TASK-994 clips concatenated (276.9 s); English runs use `apps/stt/tests/e2e/fixtures/20260206_…_en.wav`. Peak VRAM is GPU0 `memory.used` sampled every 250 ms.
+RTF at saturation = 1 / (audio-s/s): 52.6 audio-s/s ⇒ RTF 0.019.
+
+### ml-en-turbo, ml audio (fp16, `vramGiB` 6)
+
+| vLLM | config | p50 / p95 ms @N=1 | @N=16 | @N=32 | @N=48 | max passing N | saturation audio-s/s (N=64) | peak VRAM MiB | cold load s |
+|---|---|---|---|---|---|---|---|---|---|
+| 0.30.0 | seqs 64, graphs | 771 / 1000 | 733 / 1154 | 1015 / 1554 | 2256 / 3559 ³ | **48** ³ | **52.6** | 6068 | 25.3 |
+| 0.30.0 | seqs 64, **eager** | 2113 / 2785 | 2100 / 3403 | 2782 / 4300 | — | 32 ⁴ | 50.4 | 6054 | 22.8 |
+| 0.30.0 | seqs 32, graphs | 790 / 1018 | 723 / 1144 | 1015 / 1532 | — | 32 ⁴ | 51.6 | 6036 | 33.1 |
+| 0.30.0 | seqs 16, graphs | 762 / 992 | 732 / 1189 | 1024 / 1677 | — | 32 ⁴ | 48.1 (74× 429 at N=64) | 6052 | 32.2 |
+| 0.30.0 | seqs 64, graphs, **fp8** | 715 / 899 | 788 / 1191 | 1108 / 1677 | — | 32 ⁴ | 48.4 | 6062 | 45.4 |
+| 0.33.0 | seqs 64, graphs | 815 / 1033 | 780 / 1245 | 1064 / 1729 | 2323 / 3675 | **48** | **52.4** | 6116 | 26.9 |
+| 0.33.0 | seqs 64, **eager** | 2191 / 3091 | 2197 / 3556 | 2791 / 4495 | 4098 / 6564 | 48 | 49.3 | 6102 | 25.0 |
+| 0.33.0 | seqs 64, graphs, **fp8** | 680 / 910 | 747 / 1178 | 1090 / 1702 | 3507 / 5821 | 48 | 48.9 | 6092 | 47.4 |
+
+³ From the repeat run with the 40/48 steps (`mlen_s64_graph_fine`): N=40 p95 2095 ms, N=64 52.4 audio-s/s.
+⁴ That run's ladder was 1/4/8/16/32/64 (no 40/48 step). 64 failed, so "32" is a ladder floor, not a measured limit.
+
+### Base models, English audio (0.30.0, fp16, graphs, seqs 64)
+
+| model | `vramGiB` | p50 / p95 ms @N=1 | @N=32 | @N=64 | @N=96 | max passing N | saturation audio-s/s | peak VRAM MiB | cold load s |
+|---|---|---|---|---|---|---|---|---|---|
+| openai-large-v3-turbo | 6 | 164 / 207 | 152 / 171 | 235 / 254 | 5241 / 8396 | **96** (128 fails) | **80.7** | 6070 | 25.9 |
+| openai-large-v3-turbo, seqs 128 | 6 | — | — | 241 / 287 | 5629 / 8633 | 96 | 79.7 | 5966 | 36.6 |
+| openai-large-v3 | 8 | 303 / 324 | 398 / 475 | 4860 / 7608 | — | **64** (near saturation) | 55.6 | 8068 | 28.1 |
+
+**Reading.**
+- Capacity is set by **output tokens**, not audio length. The same turbo backbone carries ~80 audio-s/s of English but ~52 of Malayalam.
+- `max_num_seqs` above 32 changes nothing until saturation. 16 is too small: at 64 streams the shell's own `maxNumSeqs × inflightFactor` admission returns 429.
+- CUDA graphs (`enforceEager` false) are worth ~3× latency at low load. fp8 is no faster on sm_89 for these small models and costs accuracy (§2).
+- Peak VRAM sits at the reservation (`vramGiB` ⇒ `gpu_memory_utilization`) plus ~100 MiB in every run. The pool's GiB accounting matches the card.
+
+**Recommended `serving` for the model rows (dev sm_89):**
+
+| model | `vramGiB` | `maxNumSeqs` | `enforceEager` | quantization |
+|---|---|---|---|---|
+| ml-en (arcaai-whisper-large-ml-en-vllm) | 6 | 64 | false | none (fp16) |
+| openai large-v3-turbo | 6 | 64 | false | none (fp16) |
+| openai large-v3 | 8 | 64 | false | none (fp16) |
+
+Per-GPU planning on this card: **≈ 40–48 concurrent ml-en streams** (p95 ≤ 3.6 s), ≈ 64–96 English turbo streams.
+Production is an A6000 (sm_86): fp8 is refused there anyway (TASK-1010 OD-11), and these numbers do not transfer.
+
+## 4. vLLM 0.30.0 vs 0.33.0 (OD-4)
+
+- Shell: works unchanged on 0.33.0. Same `AsyncEngineArgs` path, same decoder, all 159 AC-1 requests returned 200.
+- Accuracy: equal (ml-en 0.403 / 0.308 vs 0.406 / 0.317; short and English sets identical).
+- Throughput: equal within run-to-run noise (52.4 vs 52.6 audio-s/s; N=48 p95 3675 vs 3559 ms). 0.33 is ~3–5 % slower on low-load latency.
+- Cold load: equal (26.9 vs 25.3 s).
+
+**Recommendation: no measured performance reason to move. Upgrading is acceptable on equality** (OD-4's "equal or better" is met), and 0.31+ carries the >30 s offline-crash fix (#57769).
+It still depends on the 0.33.0 image passing the Trivy gate, and on the image itself being built, which was not done here (§6).
+
+## 5. Two engines on one card, and evict → load (`residency/`)
+
+**Two resident.** Pool `vramBudgetGiB` 12, `maxResidentEngines` 2. ml-en (6) then openai-turbo (6): GPU0 6028 → **12 051 MiB** (peak 12 133). `/api/v1/engines` lists both.
+With N streams on each model concurrently (ml audio to both): at 16 + 16 both pass (ml-en p95 2.9 s, turbo p95 6.5 s); at 32 + 32 both fail (24.2 + 20.9 audio-s/s).
+The engines **time-share the GPU**: two resident engines give model variety, not capacity. Combined ≈ 45 audio-s/s, below one engine's 52.
+
+**Evict → load.** Pool budget 6, `maxResidentEngines` 1. Warm A, then B, then A, with GPU0 sampled every 100 ms (`vram_trace.csv.gz`):
+
+| warm | wall s | `load_seconds` | GPU0 back to baseline (4 MiB) | GPU0 after |
+|---|---|---|---|---|
+| ml-en (cold) | 23.5 | 23.5 | — | 6028 |
+| openai-turbo (evicts ml-en) | 18.0 | 16.7 | **+1.3 s** after the request | 6028 |
+| ml-en (evicts turbo) | 16.4 | 15.2 | **+1.2 s** | 6028 |
+
+Memory is actually freed: release-before-build reaches 4 MiB before the next engine allocates. The counters read `hope_vllm_engine_evictions_total 2`, `hope_vllm_engine_loads_total{result="loaded"} 3`.
+Switching models costs ~1.3 s eviction plus a ~15–17 s load on this host with warm compile caches.
+
+## 6. Not run, and why
+
+| Item | Why |
+|---|---|
+| `docker build -f apps/vllm/Dockerfile` (0.30.0 and 0.33.0) | Docker's data root on `dell` is `/mnt/data/docker`, on `/dev/vdb`, the same disk as k3s containerd and every PVC. That disk had 103.0 GB free of 527.3 GB (80.5 % used). Kubelet `imageGCHighThresholdPercent` is 85, which leaves ~24 GB before k3s starts deleting unused cluster images. vllm-openai amd64 is 8.73 GB (0.30) / 9.74 GB (0.33) compressed, ~25–30 GB stored. Escalated to the orchestrator; no answer by the end of the lane. The Dockerfile is unchanged, its "AUTHORED, NOT YET BUILT" header stays, and the image's Python 3.12, its preinstalled flashinfer and its non-root user remain unproven |
+| CT2 reference on long ml-en clips | not comparable (§2 note ¹) |
+| Cohere-Transcribe (AC-5) | waits on lane F |
+
+## 7. Safety record
+
+GPU0 only, every engine ≤ 8 GiB, two-engine phase 12.1 GiB total on GPU0. Nothing touched k3s, LM Studio, GPU1 or time-slicing, and nothing was written to `/dev/vdb`.
+One incident: a failed 0.33 warm left an orphaned `VLLM::EngineCore` (my own, 2018 MiB on GPU0) for ~2 min. It was killed by pid, and the scripts now start each child in its own process group and kill the group (`setsid`).
+State at the end: GPU0 4 MiB, no process of this lane running, only the two pre-existing Docker containers present.

@@ -1,0 +1,1505 @@
+{
+ "vllm030/largev3_en_s64_graph": {
+  "vllm": "vllm030",
+  "slug": "openai-large-v3",
+  "engine": {
+   "vramGiB": 8,
+   "maxNumSeqs": 64,
+   "enforceEager": false
+  },
+  "quantization": null,
+  "window_s": 7.0,
+  "cold_start": {
+   "status": 200,
+   "load_seconds": 28.066,
+   "already_resident": false,
+   "wall_seconds": 28.111
+  },
+  "vram": {
+   "gpu": 0,
+   "before_mib": 4,
+   "peak_mib": 8068,
+   "after_mib": 4
+  },
+  "steps": [
+   {
+    "n": 1,
+    "ok": 6,
+    "windows": 6,
+    "errors": {},
+    "lat_p50_ms": 302.8,
+    "lat_p95_ms": 323.8,
+    "lat_p99_ms": 325.3,
+    "commit_p99_ms": 351.0,
+    "audio_s_per_s": 1.19,
+    "windows_per_s": 0.17,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 4,
+    "ok": 24,
+    "windows": 24,
+    "errors": {},
+    "lat_p50_ms": 303.3,
+    "lat_p95_ms": 346.9,
+    "lat_p99_ms": 396.0,
+    "commit_p99_ms": 399.5,
+    "audio_s_per_s": 4.142,
+    "windows_per_s": 0.592,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 8,
+    "ok": 48,
+    "windows": 48,
+    "errors": {},
+    "lat_p50_ms": 302.0,
+    "lat_p95_ms": 352.7,
+    "lat_p99_ms": 387.2,
+    "commit_p99_ms": 390.7,
+    "audio_s_per_s": 8.116,
+    "windows_per_s": 1.159,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 16,
+    "ok": 96,
+    "windows": 96,
+    "errors": {},
+    "lat_p50_ms": 289.9,
+    "lat_p95_ms": 352.9,
+    "lat_p99_ms": 416.5,
+    "commit_p99_ms": 418.1,
+    "audio_s_per_s": 16.125,
+    "windows_per_s": 2.304,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 32,
+    "ok": 192,
+    "windows": 192,
+    "errors": {},
+    "lat_p50_ms": 398.2,
+    "lat_p95_ms": 474.5,
+    "lat_p99_ms": 590.6,
+    "commit_p99_ms": 592.0,
+    "audio_s_per_s": 31.983,
+    "windows_per_s": 4.569,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 40,
+    "ok": 240,
+    "windows": 240,
+    "errors": {},
+    "lat_p50_ms": 505.9,
+    "lat_p95_ms": 682.8,
+    "lat_p99_ms": 715.3,
+    "commit_p99_ms": 716.6,
+    "audio_s_per_s": 39.919,
+    "windows_per_s": 5.703,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 48,
+    "ok": 288,
+    "windows": 288,
+    "errors": {},
+    "lat_p50_ms": 757.2,
+    "lat_p95_ms": 1064.9,
+    "lat_p99_ms": 1211.4,
+    "commit_p99_ms": 1213.1,
+    "audio_s_per_s": 47.776,
+    "windows_per_s": 6.825,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 64,
+    "ok": 384,
+    "windows": 384,
+    "errors": {},
+    "lat_p50_ms": 4859.9,
+    "lat_p95_ms": 7608.2,
+    "lat_p99_ms": 8041.2,
+    "commit_p99_ms": 8042.3,
+    "audio_s_per_s": 55.635,
+    "windows_per_s": 7.948,
+    "keeps_up": true,
+    "passes": true
+   }
+  ]
+ },
+ "vllm030/mlen_s16_graph": {
+  "vllm": "vllm030",
+  "slug": "ml-en-turbo",
+  "engine": {
+   "vramGiB": 6,
+   "maxNumSeqs": 16,
+   "enforceEager": false
+  },
+  "quantization": null,
+  "window_s": 7.0,
+  "cold_start": {
+   "status": 200,
+   "load_seconds": 32.233,
+   "already_resident": false,
+   "wall_seconds": 32.274
+  },
+  "vram": {
+   "gpu": 0,
+   "before_mib": 4,
+   "peak_mib": 6052,
+   "after_mib": 4
+  },
+  "steps": [
+   {
+    "n": 1,
+    "ok": 6,
+    "windows": 6,
+    "errors": {},
+    "lat_p50_ms": 761.9,
+    "lat_p95_ms": 991.9,
+    "lat_p99_ms": 1008.4,
+    "commit_p99_ms": 1028.9,
+    "audio_s_per_s": 1.169,
+    "windows_per_s": 0.167,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 4,
+    "ok": 24,
+    "windows": 24,
+    "errors": {},
+    "lat_p50_ms": 665.6,
+    "lat_p95_ms": 913.1,
+    "lat_p99_ms": 1022.5,
+    "commit_p99_ms": 1028.1,
+    "audio_s_per_s": 4.146,
+    "windows_per_s": 0.592,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 8,
+    "ok": 48,
+    "windows": 48,
+    "errors": {},
+    "lat_p50_ms": 646.2,
+    "lat_p95_ms": 1099.7,
+    "lat_p99_ms": 1157.2,
+    "commit_p99_ms": 1161.0,
+    "audio_s_per_s": 8.111,
+    "windows_per_s": 1.159,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 16,
+    "ok": 96,
+    "windows": 96,
+    "errors": {},
+    "lat_p50_ms": 731.9,
+    "lat_p95_ms": 1189.3,
+    "lat_p99_ms": 1260.1,
+    "commit_p99_ms": 1262.6,
+    "audio_s_per_s": 15.917,
+    "windows_per_s": 2.274,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 32,
+    "ok": 192,
+    "windows": 192,
+    "errors": {},
+    "lat_p50_ms": 1023.6,
+    "lat_p95_ms": 1676.5,
+    "lat_p99_ms": 1898.1,
+    "commit_p99_ms": 1899.4,
+    "audio_s_per_s": 31.523,
+    "windows_per_s": 4.503,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 64,
+    "ok": 310,
+    "windows": 384,
+    "errors": {
+     "429": 74
+    },
+    "lat_p50_ms": 4347.5,
+    "lat_p95_ms": 5580.5,
+    "lat_p99_ms": 5998.7,
+    "commit_p99_ms": 6000.3,
+    "audio_s_per_s": 48.069,
+    "windows_per_s": 6.867,
+    "keeps_up": true,
+    "passes": false
+   }
+  ]
+ },
+ "vllm030/mlen_s32_graph": {
+  "vllm": "vllm030",
+  "slug": "ml-en-turbo",
+  "engine": {
+   "vramGiB": 6,
+   "maxNumSeqs": 32,
+   "enforceEager": false
+  },
+  "quantization": null,
+  "window_s": 7.0,
+  "cold_start": {
+   "status": 200,
+   "load_seconds": 33.089,
+   "already_resident": false,
+   "wall_seconds": 33.128
+  },
+  "vram": {
+   "gpu": 0,
+   "before_mib": 4,
+   "peak_mib": 6036,
+   "after_mib": 4
+  },
+  "steps": [
+   {
+    "n": 1,
+    "ok": 6,
+    "windows": 6,
+    "errors": {},
+    "lat_p50_ms": 789.5,
+    "lat_p95_ms": 1017.7,
+    "lat_p99_ms": 1040.3,
+    "commit_p99_ms": 1070.5,
+    "audio_s_per_s": 1.17,
+    "windows_per_s": 0.167,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 4,
+    "ok": 24,
+    "windows": 24,
+    "errors": {},
+    "lat_p50_ms": 650.3,
+    "lat_p95_ms": 920.1,
+    "lat_p99_ms": 982.8,
+    "commit_p99_ms": 988.7,
+    "audio_s_per_s": 4.146,
+    "windows_per_s": 0.592,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 8,
+    "ok": 48,
+    "windows": 48,
+    "errors": {},
+    "lat_p50_ms": 649.0,
+    "lat_p95_ms": 1101.0,
+    "lat_p99_ms": 1221.9,
+    "commit_p99_ms": 1224.7,
+    "audio_s_per_s": 8.106,
+    "windows_per_s": 1.158,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 16,
+    "ok": 96,
+    "windows": 96,
+    "errors": {},
+    "lat_p50_ms": 722.5,
+    "lat_p95_ms": 1144.0,
+    "lat_p99_ms": 1207.6,
+    "commit_p99_ms": 1209.5,
+    "audio_s_per_s": 15.929,
+    "windows_per_s": 2.276,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 32,
+    "ok": 192,
+    "windows": 192,
+    "errors": {},
+    "lat_p50_ms": 1014.6,
+    "lat_p95_ms": 1532.2,
+    "lat_p99_ms": 1658.9,
+    "commit_p99_ms": 1660.5,
+    "audio_s_per_s": 31.548,
+    "windows_per_s": 4.507,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 64,
+    "ok": 384,
+    "windows": 384,
+    "errors": {},
+    "lat_p50_ms": 7368.2,
+    "lat_p95_ms": 9817.7,
+    "lat_p99_ms": 10904.7,
+    "commit_p99_ms": 14421.0,
+    "audio_s_per_s": 51.634,
+    "windows_per_s": 7.376,
+    "keeps_up": false,
+    "passes": false
+   }
+  ]
+ },
+ "vllm030/mlen_s64_eager": {
+  "vllm": "vllm030",
+  "slug": "ml-en-turbo",
+  "engine": {
+   "vramGiB": 6,
+   "maxNumSeqs": 64,
+   "enforceEager": true
+  },
+  "quantization": null,
+  "window_s": 7.0,
+  "cold_start": {
+   "status": 200,
+   "load_seconds": 22.771,
+   "already_resident": false,
+   "wall_seconds": 22.812
+  },
+  "vram": {
+   "gpu": 0,
+   "before_mib": 4,
+   "peak_mib": 6054,
+   "after_mib": 4
+  },
+  "steps": [
+   {
+    "n": 1,
+    "ok": 6,
+    "windows": 6,
+    "errors": {},
+    "lat_p50_ms": 2112.5,
+    "lat_p95_ms": 2785.0,
+    "lat_p99_ms": 2849.3,
+    "commit_p99_ms": 2855.0,
+    "audio_s_per_s": 1.118,
+    "windows_per_s": 0.16,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 4,
+    "ok": 24,
+    "windows": 24,
+    "errors": {},
+    "lat_p50_ms": 1972.4,
+    "lat_p95_ms": 3013.9,
+    "lat_p99_ms": 3162.5,
+    "commit_p99_ms": 3168.3,
+    "audio_s_per_s": 4.101,
+    "windows_per_s": 0.586,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 8,
+    "ok": 48,
+    "windows": 48,
+    "errors": {},
+    "lat_p50_ms": 1854.9,
+    "lat_p95_ms": 3122.8,
+    "lat_p99_ms": 3198.3,
+    "commit_p99_ms": 3199.6,
+    "audio_s_per_s": 7.951,
+    "windows_per_s": 1.136,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 16,
+    "ok": 96,
+    "windows": 96,
+    "errors": {},
+    "lat_p50_ms": 2099.8,
+    "lat_p95_ms": 3402.6,
+    "lat_p99_ms": 3529.4,
+    "commit_p99_ms": 3530.3,
+    "audio_s_per_s": 15.516,
+    "windows_per_s": 2.217,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 32,
+    "ok": 192,
+    "windows": 192,
+    "errors": {},
+    "lat_p50_ms": 2782.1,
+    "lat_p95_ms": 4300.4,
+    "lat_p99_ms": 4616.6,
+    "commit_p99_ms": 4617.6,
+    "audio_s_per_s": 30.035,
+    "windows_per_s": 4.291,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 64,
+    "ok": 384,
+    "windows": 384,
+    "errors": {},
+    "lat_p50_ms": 6990.6,
+    "lat_p95_ms": 11907.1,
+    "lat_p99_ms": 12936.9,
+    "commit_p99_ms": 18601.6,
+    "audio_s_per_s": 50.417,
+    "windows_per_s": 7.202,
+    "keeps_up": false,
+    "passes": false
+   }
+  ]
+ },
+ "vllm030/mlen_s64_graph": {
+  "vllm": "vllm030",
+  "slug": "ml-en-turbo",
+  "engine": {
+   "vramGiB": 6,
+   "maxNumSeqs": 64,
+   "enforceEager": false
+  },
+  "quantization": null,
+  "window_s": 7.0,
+  "cold_start": {
+   "status": 200,
+   "load_seconds": 25.301,
+   "already_resident": false,
+   "wall_seconds": 25.342
+  },
+  "vram": {
+   "gpu": 0,
+   "before_mib": 4,
+   "peak_mib": 6068,
+   "after_mib": 4
+  },
+  "steps": [
+   {
+    "n": 1,
+    "ok": 6,
+    "windows": 6,
+    "errors": {},
+    "lat_p50_ms": 771.3,
+    "lat_p95_ms": 999.9,
+    "lat_p99_ms": 1013.7,
+    "commit_p99_ms": 1015.9,
+    "audio_s_per_s": 1.169,
+    "windows_per_s": 0.167,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 4,
+    "ok": 24,
+    "windows": 24,
+    "errors": {},
+    "lat_p50_ms": 653.8,
+    "lat_p95_ms": 914.8,
+    "lat_p99_ms": 1010.0,
+    "commit_p99_ms": 1016.4,
+    "audio_s_per_s": 4.147,
+    "windows_per_s": 0.592,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 8,
+    "ok": 48,
+    "windows": 48,
+    "errors": {},
+    "lat_p50_ms": 704.3,
+    "lat_p95_ms": 1145.2,
+    "lat_p99_ms": 1243.4,
+    "commit_p99_ms": 1247.7,
+    "audio_s_per_s": 8.101,
+    "windows_per_s": 1.157,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 16,
+    "ok": 96,
+    "windows": 96,
+    "errors": {},
+    "lat_p50_ms": 732.8,
+    "lat_p95_ms": 1153.6,
+    "lat_p99_ms": 1221.0,
+    "commit_p99_ms": 1224.2,
+    "audio_s_per_s": 15.915,
+    "windows_per_s": 2.274,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 32,
+    "ok": 192,
+    "windows": 192,
+    "errors": {},
+    "lat_p50_ms": 1015.3,
+    "lat_p95_ms": 1554.4,
+    "lat_p99_ms": 1718.9,
+    "commit_p99_ms": 1720.8,
+    "audio_s_per_s": 31.559,
+    "windows_per_s": 4.508,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 64,
+    "ok": 384,
+    "windows": 384,
+    "errors": {},
+    "lat_p50_ms": 6811.3,
+    "lat_p95_ms": 11946.4,
+    "lat_p99_ms": 12832.2,
+    "commit_p99_ms": 18392.9,
+    "audio_s_per_s": 52.627,
+    "windows_per_s": 7.518,
+    "keeps_up": false,
+    "passes": false
+   }
+  ]
+ },
+ "vllm030/mlen_s64_graph_fine": {
+  "vllm": "vllm030",
+  "slug": "ml-en-turbo",
+  "engine": {
+   "vramGiB": 6,
+   "maxNumSeqs": 64,
+   "enforceEager": false
+  },
+  "quantization": null,
+  "window_s": 7.0,
+  "cold_start": {
+   "status": 200,
+   "load_seconds": 33.966,
+   "already_resident": false,
+   "wall_seconds": 34.009
+  },
+  "vram": {
+   "gpu": 0,
+   "before_mib": 4,
+   "peak_mib": 6068,
+   "after_mib": 4
+  },
+  "steps": [
+   {
+    "n": 1,
+    "ok": 6,
+    "windows": 6,
+    "errors": {},
+    "lat_p50_ms": 819.1,
+    "lat_p95_ms": 1102.4,
+    "lat_p99_ms": 1139.2,
+    "commit_p99_ms": 1164.1,
+    "audio_s_per_s": 1.167,
+    "windows_per_s": 0.167,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 4,
+    "ok": 24,
+    "windows": 24,
+    "errors": {},
+    "lat_p50_ms": 672.5,
+    "lat_p95_ms": 999.5,
+    "lat_p99_ms": 1047.4,
+    "commit_p99_ms": 1052.1,
+    "audio_s_per_s": 4.148,
+    "windows_per_s": 0.593,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 8,
+    "ok": 48,
+    "windows": 48,
+    "errors": {},
+    "lat_p50_ms": 669.6,
+    "lat_p95_ms": 1194.0,
+    "lat_p99_ms": 1281.1,
+    "commit_p99_ms": 1284.1,
+    "audio_s_per_s": 8.099,
+    "windows_per_s": 1.157,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 16,
+    "ok": 96,
+    "windows": 96,
+    "errors": {},
+    "lat_p50_ms": 781.2,
+    "lat_p95_ms": 1267.6,
+    "lat_p99_ms": 1339.3,
+    "commit_p99_ms": 1340.9,
+    "audio_s_per_s": 15.919,
+    "windows_per_s": 2.274,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 32,
+    "ok": 192,
+    "windows": 192,
+    "errors": {},
+    "lat_p50_ms": 1006.4,
+    "lat_p95_ms": 1509.3,
+    "lat_p99_ms": 1708.4,
+    "commit_p99_ms": 1709.7,
+    "audio_s_per_s": 31.544,
+    "windows_per_s": 4.506,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 40,
+    "ok": 240,
+    "windows": 240,
+    "errors": {},
+    "lat_p50_ms": 1248.1,
+    "lat_p95_ms": 2094.6,
+    "lat_p99_ms": 2280.6,
+    "commit_p99_ms": 2282.0,
+    "audio_s_per_s": 39.205,
+    "windows_per_s": 5.601,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 48,
+    "ok": 288,
+    "windows": 288,
+    "errors": {},
+    "lat_p50_ms": 2256.3,
+    "lat_p95_ms": 3558.7,
+    "lat_p99_ms": 4087.5,
+    "commit_p99_ms": 4089.1,
+    "audio_s_per_s": 47.319,
+    "windows_per_s": 6.76,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 64,
+    "ok": 384,
+    "windows": 384,
+    "errors": {},
+    "lat_p50_ms": 6891.5,
+    "lat_p95_ms": 11972.9,
+    "lat_p99_ms": 12985.7,
+    "commit_p99_ms": 18755.3,
+    "audio_s_per_s": 52.404,
+    "windows_per_s": 7.486,
+    "keeps_up": false,
+    "passes": false
+   }
+  ]
+ },
+ "vllm030/mlen_s64_graph_fp8": {
+  "vllm": "vllm030",
+  "slug": "ml-en-turbo",
+  "engine": {
+   "vramGiB": 6,
+   "maxNumSeqs": 64,
+   "enforceEager": false
+  },
+  "quantization": "fp8",
+  "window_s": 7.0,
+  "cold_start": {
+   "status": 200,
+   "load_seconds": 45.433,
+   "already_resident": false,
+   "wall_seconds": 45.477
+  },
+  "vram": {
+   "gpu": 0,
+   "before_mib": 4,
+   "peak_mib": 6062,
+   "after_mib": 4
+  },
+  "steps": [
+   {
+    "n": 1,
+    "ok": 6,
+    "windows": 6,
+    "errors": {},
+    "lat_p50_ms": 714.6,
+    "lat_p95_ms": 899.3,
+    "lat_p99_ms": 900.2,
+    "commit_p99_ms": 927.6,
+    "audio_s_per_s": 1.18,
+    "windows_per_s": 0.169,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 4,
+    "ok": 24,
+    "windows": 24,
+    "errors": {},
+    "lat_p50_ms": 651.9,
+    "lat_p95_ms": 895.1,
+    "lat_p99_ms": 999.4,
+    "commit_p99_ms": 1005.3,
+    "audio_s_per_s": 4.142,
+    "windows_per_s": 0.592,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 8,
+    "ok": 48,
+    "windows": 48,
+    "errors": {},
+    "lat_p50_ms": 674.8,
+    "lat_p95_ms": 1122.8,
+    "lat_p99_ms": 1202.7,
+    "commit_p99_ms": 1204.9,
+    "audio_s_per_s": 8.089,
+    "windows_per_s": 1.156,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 16,
+    "ok": 96,
+    "windows": 96,
+    "errors": {},
+    "lat_p50_ms": 787.7,
+    "lat_p95_ms": 1191.2,
+    "lat_p99_ms": 1217.0,
+    "commit_p99_ms": 1219.7,
+    "audio_s_per_s": 15.897,
+    "windows_per_s": 2.271,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 32,
+    "ok": 192,
+    "windows": 192,
+    "errors": {},
+    "lat_p50_ms": 1107.9,
+    "lat_p95_ms": 1677.1,
+    "lat_p99_ms": 1917.6,
+    "commit_p99_ms": 1918.3,
+    "audio_s_per_s": 31.449,
+    "windows_per_s": 4.493,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 64,
+    "ok": 384,
+    "windows": 384,
+    "errors": {},
+    "lat_p50_ms": 7745.1,
+    "lat_p95_ms": 12820.9,
+    "lat_p99_ms": 14831.0,
+    "commit_p99_ms": 24179.3,
+    "audio_s_per_s": 48.368,
+    "windows_per_s": 6.91,
+    "keeps_up": false,
+    "passes": false
+   }
+  ]
+ },
+ "vllm030/turbo_en_s128_graph_high": {
+  "vllm": "vllm030",
+  "slug": "openai-large-v3-turbo",
+  "engine": {
+   "vramGiB": 6,
+   "maxNumSeqs": 128,
+   "enforceEager": false
+  },
+  "quantization": null,
+  "window_s": 7.0,
+  "cold_start": {
+   "status": 200,
+   "load_seconds": 36.558,
+   "already_resident": false,
+   "wall_seconds": 36.599
+  },
+  "vram": {
+   "gpu": 0,
+   "before_mib": 4,
+   "peak_mib": 5966,
+   "after_mib": 4
+  },
+  "steps": [
+   {
+    "n": 64,
+    "ok": 384,
+    "windows": 384,
+    "errors": {},
+    "lat_p50_ms": 241.2,
+    "lat_p95_ms": 287.2,
+    "lat_p99_ms": 356.1,
+    "commit_p99_ms": 356.5,
+    "audio_s_per_s": 63.924,
+    "windows_per_s": 9.132,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 96,
+    "ok": 576,
+    "windows": 576,
+    "errors": {},
+    "lat_p50_ms": 5628.9,
+    "lat_p95_ms": 8632.5,
+    "lat_p99_ms": 8908.8,
+    "commit_p99_ms": 9857.0,
+    "audio_s_per_s": 79.717,
+    "windows_per_s": 11.388,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 128,
+    "ok": 768,
+    "windows": 768,
+    "errors": {},
+    "lat_p50_ms": 10987.4,
+    "lat_p95_ms": 11818.4,
+    "lat_p99_ms": 12197.0,
+    "commit_p99_ms": 26817.7,
+    "audio_s_per_s": 79.187,
+    "windows_per_s": 11.312,
+    "keeps_up": false,
+    "passes": false
+   }
+  ]
+ },
+ "vllm030/turbo_en_s64_graph": {
+  "vllm": "vllm030",
+  "slug": "openai-large-v3-turbo",
+  "engine": {
+   "vramGiB": 6,
+   "maxNumSeqs": 64,
+   "enforceEager": false
+  },
+  "quantization": null,
+  "window_s": 7.0,
+  "cold_start": {
+   "status": 200,
+   "load_seconds": 26.285,
+   "already_resident": false,
+   "wall_seconds": 26.328
+  },
+  "vram": {
+   "gpu": 0,
+   "before_mib": 4,
+   "peak_mib": 6070,
+   "after_mib": 4
+  },
+  "steps": [
+   {
+    "n": 1,
+    "ok": 6,
+    "windows": 6,
+    "errors": {},
+    "lat_p50_ms": 163.5,
+    "lat_p95_ms": 207.2,
+    "lat_p99_ms": 217.9,
+    "commit_p99_ms": 249.7,
+    "audio_s_per_s": 1.195,
+    "windows_per_s": 0.171,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 4,
+    "ok": 24,
+    "windows": 24,
+    "errors": {},
+    "lat_p50_ms": 147.3,
+    "lat_p95_ms": 175.3,
+    "lat_p99_ms": 176.7,
+    "commit_p99_ms": 182.4,
+    "audio_s_per_s": 4.16,
+    "windows_per_s": 0.594,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 8,
+    "ok": 48,
+    "windows": 48,
+    "errors": {},
+    "lat_p50_ms": 152.6,
+    "lat_p95_ms": 170.4,
+    "lat_p99_ms": 174.3,
+    "commit_p99_ms": 178.5,
+    "audio_s_per_s": 8.138,
+    "windows_per_s": 1.163,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 16,
+    "ok": 96,
+    "windows": 96,
+    "errors": {},
+    "lat_p50_ms": 152.4,
+    "lat_p95_ms": 168.7,
+    "lat_p99_ms": 179.4,
+    "commit_p99_ms": 181.9,
+    "audio_s_per_s": 16.129,
+    "windows_per_s": 2.304,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 32,
+    "ok": 192,
+    "windows": 192,
+    "errors": {},
+    "lat_p50_ms": 151.5,
+    "lat_p95_ms": 171.0,
+    "lat_p99_ms": 183.6,
+    "commit_p99_ms": 185.0,
+    "audio_s_per_s": 32.084,
+    "windows_per_s": 4.583,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 40,
+    "ok": 240,
+    "windows": 240,
+    "errors": {},
+    "lat_p50_ms": 151.5,
+    "lat_p95_ms": 170.5,
+    "lat_p99_ms": 175.0,
+    "commit_p99_ms": 176.0,
+    "audio_s_per_s": 40.023,
+    "windows_per_s": 5.718,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 48,
+    "ok": 288,
+    "windows": 288,
+    "errors": {},
+    "lat_p50_ms": 154.7,
+    "lat_p95_ms": 176.9,
+    "lat_p99_ms": 275.3,
+    "commit_p99_ms": 276.9,
+    "audio_s_per_s": 48.016,
+    "windows_per_s": 6.859,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 64,
+    "ok": 384,
+    "windows": 384,
+    "errors": {},
+    "lat_p50_ms": 241.1,
+    "lat_p95_ms": 291.7,
+    "lat_p99_ms": 348.0,
+    "commit_p99_ms": 349.3,
+    "audio_s_per_s": 63.927,
+    "windows_per_s": 9.132,
+    "keeps_up": true,
+    "passes": true
+   }
+  ]
+ },
+ "vllm030/turbo_en_s64_graph_high": {
+  "vllm": "vllm030",
+  "slug": "openai-large-v3-turbo",
+  "engine": {
+   "vramGiB": 6,
+   "maxNumSeqs": 64,
+   "enforceEager": false
+  },
+  "quantization": null,
+  "window_s": 7.0,
+  "cold_start": {
+   "status": 200,
+   "load_seconds": 25.908,
+   "already_resident": false,
+   "wall_seconds": 25.949
+  },
+  "vram": {
+   "gpu": 0,
+   "before_mib": 4,
+   "peak_mib": 6070,
+   "after_mib": 4
+  },
+  "steps": [
+   {
+    "n": 64,
+    "ok": 384,
+    "windows": 384,
+    "errors": {},
+    "lat_p50_ms": 235.0,
+    "lat_p95_ms": 254.4,
+    "lat_p99_ms": 304.4,
+    "commit_p99_ms": 305.6,
+    "audio_s_per_s": 63.937,
+    "windows_per_s": 9.134,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 96,
+    "ok": 576,
+    "windows": 576,
+    "errors": {},
+    "lat_p50_ms": 5240.7,
+    "lat_p95_ms": 8396.3,
+    "lat_p99_ms": 8798.6,
+    "commit_p99_ms": 9257.8,
+    "audio_s_per_s": 80.71,
+    "windows_per_s": 11.53,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 128,
+    "ok": 768,
+    "windows": 768,
+    "errors": {},
+    "lat_p50_ms": 10923.0,
+    "lat_p95_ms": 11749.9,
+    "lat_p99_ms": 12161.1,
+    "commit_p99_ms": 26468.5,
+    "audio_s_per_s": 79.65,
+    "windows_per_s": 11.379,
+    "keeps_up": false,
+    "passes": false
+   }
+  ]
+ },
+ "vllm033/mlen_s64_eager": {
+  "vllm": "vllm033",
+  "slug": "ml-en-turbo",
+  "engine": {
+   "vramGiB": 6,
+   "maxNumSeqs": 64,
+   "enforceEager": true
+  },
+  "quantization": null,
+  "window_s": 7.0,
+  "cold_start": {
+   "status": 200,
+   "load_seconds": 25.041,
+   "already_resident": false,
+   "wall_seconds": 25.082
+  },
+  "vram": {
+   "gpu": 0,
+   "before_mib": 4,
+   "peak_mib": 6102,
+   "after_mib": 4
+  },
+  "steps": [
+   {
+    "n": 1,
+    "ok": 6,
+    "windows": 6,
+    "errors": {},
+    "lat_p50_ms": 2191.1,
+    "lat_p95_ms": 3091.4,
+    "lat_p99_ms": 3185.7,
+    "commit_p99_ms": 3209.5,
+    "audio_s_per_s": 1.113,
+    "windows_per_s": 0.159,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 4,
+    "ok": 24,
+    "windows": 24,
+    "errors": {},
+    "lat_p50_ms": 1922.0,
+    "lat_p95_ms": 2879.3,
+    "lat_p99_ms": 3048.5,
+    "commit_p99_ms": 3055.3,
+    "audio_s_per_s": 4.107,
+    "windows_per_s": 0.587,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 8,
+    "ok": 48,
+    "windows": 48,
+    "errors": {},
+    "lat_p50_ms": 1886.8,
+    "lat_p95_ms": 3238.9,
+    "lat_p99_ms": 3299.1,
+    "commit_p99_ms": 3301.4,
+    "audio_s_per_s": 7.942,
+    "windows_per_s": 1.135,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 16,
+    "ok": 96,
+    "windows": 96,
+    "errors": {},
+    "lat_p50_ms": 2196.8,
+    "lat_p95_ms": 3556.4,
+    "lat_p99_ms": 3977.6,
+    "commit_p99_ms": 3979.7,
+    "audio_s_per_s": 15.495,
+    "windows_per_s": 2.214,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 32,
+    "ok": 192,
+    "windows": 192,
+    "errors": {},
+    "lat_p50_ms": 2790.9,
+    "lat_p95_ms": 4494.8,
+    "lat_p99_ms": 4741.4,
+    "commit_p99_ms": 4742.8,
+    "audio_s_per_s": 29.803,
+    "windows_per_s": 4.258,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 40,
+    "ok": 240,
+    "windows": 240,
+    "errors": {},
+    "lat_p50_ms": 3120.3,
+    "lat_p95_ms": 4985.4,
+    "lat_p99_ms": 5555.9,
+    "commit_p99_ms": 5557.3,
+    "audio_s_per_s": 37.753,
+    "windows_per_s": 5.393,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 48,
+    "ok": 288,
+    "windows": 288,
+    "errors": {},
+    "lat_p50_ms": 4098.1,
+    "lat_p95_ms": 6563.5,
+    "lat_p99_ms": 7148.4,
+    "commit_p99_ms": 7149.6,
+    "audio_s_per_s": 45.93,
+    "windows_per_s": 6.561,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 64,
+    "ok": 384,
+    "windows": 384,
+    "errors": {},
+    "lat_p50_ms": 7032.7,
+    "lat_p95_ms": 12164.9,
+    "lat_p99_ms": 13043.3,
+    "commit_p99_ms": 18993.7,
+    "audio_s_per_s": 49.265,
+    "windows_per_s": 7.038,
+    "keeps_up": false,
+    "passes": false
+   }
+  ]
+ },
+ "vllm033/mlen_s64_graph": {
+  "vllm": "vllm033",
+  "slug": "ml-en-turbo",
+  "engine": {
+   "vramGiB": 6,
+   "maxNumSeqs": 64,
+   "enforceEager": false
+  },
+  "quantization": null,
+  "window_s": 7.0,
+  "cold_start": {
+   "status": 200,
+   "load_seconds": 26.871,
+   "already_resident": false,
+   "wall_seconds": 26.914
+  },
+  "vram": {
+   "gpu": 0,
+   "before_mib": 4,
+   "peak_mib": 6116,
+   "after_mib": 4
+  },
+  "steps": [
+   {
+    "n": 1,
+    "ok": 6,
+    "windows": 6,
+    "errors": {},
+    "lat_p50_ms": 814.6,
+    "lat_p95_ms": 1033.2,
+    "lat_p99_ms": 1058.3,
+    "commit_p99_ms": 1089.4,
+    "audio_s_per_s": 1.169,
+    "windows_per_s": 0.167,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 4,
+    "ok": 24,
+    "windows": 24,
+    "errors": {},
+    "lat_p50_ms": 684.1,
+    "lat_p95_ms": 958.3,
+    "lat_p99_ms": 1045.1,
+    "commit_p99_ms": 1050.9,
+    "audio_s_per_s": 4.141,
+    "windows_per_s": 0.592,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 8,
+    "ok": 48,
+    "windows": 48,
+    "errors": {},
+    "lat_p50_ms": 682.8,
+    "lat_p95_ms": 1173.4,
+    "lat_p99_ms": 1207.2,
+    "commit_p99_ms": 1209.9,
+    "audio_s_per_s": 8.098,
+    "windows_per_s": 1.157,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 16,
+    "ok": 96,
+    "windows": 96,
+    "errors": {},
+    "lat_p50_ms": 780.0,
+    "lat_p95_ms": 1245.1,
+    "lat_p99_ms": 1344.3,
+    "commit_p99_ms": 1345.4,
+    "audio_s_per_s": 15.919,
+    "windows_per_s": 2.274,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 32,
+    "ok": 192,
+    "windows": 192,
+    "errors": {},
+    "lat_p50_ms": 1063.8,
+    "lat_p95_ms": 1728.6,
+    "lat_p99_ms": 1950.8,
+    "commit_p99_ms": 1952.2,
+    "audio_s_per_s": 31.59,
+    "windows_per_s": 4.513,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 40,
+    "ok": 240,
+    "windows": 240,
+    "errors": {},
+    "lat_p50_ms": 1253.2,
+    "lat_p95_ms": 2080.8,
+    "lat_p99_ms": 2299.5,
+    "commit_p99_ms": 2300.0,
+    "audio_s_per_s": 39.291,
+    "windows_per_s": 5.613,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 48,
+    "ok": 288,
+    "windows": 288,
+    "errors": {},
+    "lat_p50_ms": 2322.9,
+    "lat_p95_ms": 3675.2,
+    "lat_p99_ms": 4068.1,
+    "commit_p99_ms": 4070.9,
+    "audio_s_per_s": 47.328,
+    "windows_per_s": 6.761,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 64,
+    "ok": 384,
+    "windows": 384,
+    "errors": {},
+    "lat_p50_ms": 6871.4,
+    "lat_p95_ms": 12098.0,
+    "lat_p99_ms": 13020.3,
+    "commit_p99_ms": 18848.1,
+    "audio_s_per_s": 52.354,
+    "windows_per_s": 7.479,
+    "keeps_up": false,
+    "passes": false
+   }
+  ]
+ },
+ "vllm033/mlen_s64_graph_fp8": {
+  "vllm": "vllm033",
+  "slug": "ml-en-turbo",
+  "engine": {
+   "vramGiB": 6,
+   "maxNumSeqs": 64,
+   "enforceEager": false
+  },
+  "quantization": "fp8",
+  "window_s": 7.0,
+  "cold_start": {
+   "status": 200,
+   "load_seconds": 47.386,
+   "already_resident": false,
+   "wall_seconds": 47.427
+  },
+  "vram": {
+   "gpu": 0,
+   "before_mib": 4,
+   "peak_mib": 6092,
+   "after_mib": 4
+  },
+  "steps": [
+   {
+    "n": 1,
+    "ok": 6,
+    "windows": 6,
+    "errors": {},
+    "lat_p50_ms": 680.1,
+    "lat_p95_ms": 909.8,
+    "lat_p99_ms": 911.2,
+    "commit_p99_ms": 944.1,
+    "audio_s_per_s": 1.169,
+    "windows_per_s": 0.167,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 4,
+    "ok": 24,
+    "windows": 24,
+    "errors": {},
+    "lat_p50_ms": 711.6,
+    "lat_p95_ms": 936.4,
+    "lat_p99_ms": 980.0,
+    "commit_p99_ms": 986.4,
+    "audio_s_per_s": 4.145,
+    "windows_per_s": 0.592,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 8,
+    "ok": 48,
+    "windows": 48,
+    "errors": {},
+    "lat_p50_ms": 676.5,
+    "lat_p95_ms": 1042.7,
+    "lat_p99_ms": 1141.3,
+    "commit_p99_ms": 1143.7,
+    "audio_s_per_s": 8.103,
+    "windows_per_s": 1.158,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 16,
+    "ok": 96,
+    "windows": 96,
+    "errors": {},
+    "lat_p50_ms": 746.7,
+    "lat_p95_ms": 1177.9,
+    "lat_p99_ms": 1261.4,
+    "commit_p99_ms": 1263.0,
+    "audio_s_per_s": 15.924,
+    "windows_per_s": 2.275,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 32,
+    "ok": 192,
+    "windows": 192,
+    "errors": {},
+    "lat_p50_ms": 1089.5,
+    "lat_p95_ms": 1702.2,
+    "lat_p99_ms": 1876.3,
+    "commit_p99_ms": 1877.8,
+    "audio_s_per_s": 31.694,
+    "windows_per_s": 4.528,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 40,
+    "ok": 240,
+    "windows": 240,
+    "errors": {},
+    "lat_p50_ms": 1407.1,
+    "lat_p95_ms": 2231.6,
+    "lat_p99_ms": 2455.5,
+    "commit_p99_ms": 2456.8,
+    "audio_s_per_s": 39.437,
+    "windows_per_s": 5.634,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 48,
+    "ok": 288,
+    "windows": 288,
+    "errors": {},
+    "lat_p50_ms": 3506.8,
+    "lat_p95_ms": 5821.4,
+    "lat_p99_ms": 6156.5,
+    "commit_p99_ms": 6157.3,
+    "audio_s_per_s": 47.04,
+    "windows_per_s": 6.72,
+    "keeps_up": true,
+    "passes": true
+   },
+   {
+    "n": 64,
+    "ok": 384,
+    "windows": 384,
+    "errors": {},
+    "lat_p50_ms": 7643.0,
+    "lat_p95_ms": 12742.2,
+    "lat_p99_ms": 14272.2,
+    "commit_p99_ms": 23315.6,
+    "audio_s_per_s": 48.925,
+    "windows_per_s": 6.989,
+    "keeps_up": false,
+    "passes": false
+   }
+  ]
+ }
+}
