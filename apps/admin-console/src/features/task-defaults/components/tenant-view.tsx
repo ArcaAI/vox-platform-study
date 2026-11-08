@@ -24,7 +24,7 @@ function AgentsOffCell({ agents, pending }: { agents: AgentLite[]; pending: bool
   if (pending) return <Skeleton aria-hidden className="h-4 w-16" />;
   if (agents.length === 0) return <span className="text-muted-foreground">None</span>;
   return (
-    <Link href={agents.length === 1 ? agentHref(agents[0]!) : '/agents'} className="text-primary underline-offset-4 hover:underline">
+    <Link href={agents.length === 1 ? agentHref(agents[0]!) : '/agents'} className="text-foreground underline-offset-4 hover:underline">
       {pluralize(agents.length, 'agent')}
     </Link>
   );
@@ -229,7 +229,7 @@ function FullOrder({
           <ul className="flex flex-wrap gap-x-3">
             {agents.map((agent) => (
               <li key={agent.id}>
-                <Link href={agentHref(agent)} className="text-primary underline-offset-4 hover:underline">
+                <Link href={agentHref(agent)} className="text-foreground underline-offset-4 hover:underline">
                   {agent.name}
                 </Link>
               </li>

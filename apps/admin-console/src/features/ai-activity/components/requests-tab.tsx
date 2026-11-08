@@ -76,7 +76,7 @@ function FailingProviders({ window, tenantId, directory }: { window: ActivityWin
     <div className="bg-card flex flex-col gap-2 rounded-lg border p-4">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-sm font-medium">Failed attempts by provider</h2>
-        <Link href="?tab=providers" className="text-primary text-xs underline-offset-4 hover:underline">
+        <Link href="?tab=providers" className="text-foreground text-xs underline-offset-4 hover:underline">
           All providers
         </Link>
       </div>

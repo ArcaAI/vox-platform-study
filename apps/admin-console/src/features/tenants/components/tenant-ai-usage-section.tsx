@@ -77,7 +77,7 @@ export function TenantAiUsageSection({ tenantId }: { tenantId: string }) {
             <h3 className="text-sm font-medium">
               Tenant endpoints <span className="text-muted-foreground font-normal">{endpoints.length}</span>
             </h3>
-            <Link href="/ai-providers" className="text-primary text-sm underline-offset-4 hover:underline">
+            <Link href="/ai-providers" className="text-foreground text-sm underline-offset-4 hover:underline">
               Open in Providers
             </Link>
           </div>

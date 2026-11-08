@@ -80,7 +80,7 @@ export function ProvidersTab({ window, showTenant, directory }: { window: Activi
                   <TableCell>
                     <div className="flex flex-col">
                       {row.connectionId ? (
-                        <Link href={`/ai-providers/${encodeURIComponent(row.connectionId)}`} className="text-primary underline-offset-4 hover:underline">
+                        <Link href={`/ai-providers/${encodeURIComponent(row.connectionId)}`} className="text-foreground underline-offset-4 hover:underline">
                           {name}
                         </Link>
                       ) : (

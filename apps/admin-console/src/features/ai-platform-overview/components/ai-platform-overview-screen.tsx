@@ -277,7 +277,7 @@ export function AiPlatformOverviewScreen() {
                           <TableRow key={entry.id}>
                             <TableCell>
                               <div className="flex flex-col">
-                                <Link href={`/ai-providers/${encodeURIComponent(entry.id)}`} className="text-primary underline-offset-4 hover:underline">
+                                <Link href={`/ai-providers/${encodeURIComponent(entry.id)}`} className="text-foreground underline-offset-4 hover:underline">
                                   {entry.name}
                                 </Link>
                                 <span className="text-muted-foreground text-xs">
