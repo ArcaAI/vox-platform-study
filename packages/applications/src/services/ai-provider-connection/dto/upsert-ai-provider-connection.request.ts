@@ -14,7 +14,7 @@ import {
   ValidatorConstraint,
   ValidatorConstraintInterface,
 } from 'class-validator';
-import { CONNECTION_ENABLED_SEMANTICS, PROVIDER_SERVICES, ProviderService } from '../constants';
+import { CONNECTION_ENABLED_SEMANTICS, PROVIDER_SERVICES, PROVIDER_TYPE_IDS, ProviderService, type ProviderTypeId } from '../constants';
 import { PROVIDER_EXTRA_LIMITS, validateProviderExtras } from '../provider-extras';
 
 /**
@@ -86,6 +86,18 @@ export class UpsertAiProviderConnectionRequest {
   @IsString()
   @MaxLength(120)
   name?: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      'TASK-1166 — the self-hosted provider type of an `openai-compatible` connection: which adapter and which console ' +
+      'tabs it gets. REQUIRED on a platform (SYSTEM) row on that provider, optional on a tenant row, and refused on ' +
+      'every other provider. Engine rows (`vllm`, `lm-studio`, …) are presented with their type and take none.',
+    enum: PROVIDER_TYPE_IDS,
+    example: 'custom',
+  })
+  @IsOptional()
+  @IsIn(PROVIDER_TYPE_IDS)
+  providerType?: ProviderTypeId;
 
   @ApiPropertyOptional({
     description:

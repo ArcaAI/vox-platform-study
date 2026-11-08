@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { ValidatorConstraint, ValidatorConstraintInterface } from 'class-validator';
 import { ModelTaskType } from '@arcaai/domains';
-import { HOPE_MODELS_BUCKET, HOPE_MODELS_MOUNT } from '@arcaai/types';
+import { DISCOVERABLE_ENGINE_PROVIDER_IDS, HOPE_MODELS_BUCKET, HOPE_MODELS_MOUNT } from '@arcaai/types';
 
 /**
  * Model-registry vocabularies (TASK-860). Declared ONCE here for the
@@ -18,8 +18,9 @@ import { HOPE_MODELS_BUCKET, HOPE_MODELS_MOUNT } from '@arcaai/types';
  * logic stays, the model catalog went (owner decision 2026-08-17).
  */
 export const AI_MODEL_PROVIDERS = [
-  'ollama',
-  'lm-studio',
+  // The self-host engines (`ollama`, `lm-studio`, `vllm`, `llama-cpp`; OpenAI-compatible `/v1`
+  // wire). TASK-1166 AC-A6 — derived from `PROVIDER_TYPES`, never spelled here.
+  ...DISCOVERABLE_ENGINE_PROVIDER_IDS,
   'azure',
   'bedrock',
   'built-in',
@@ -34,9 +35,6 @@ export const AI_MODEL_PROVIDERS = [
   // Cloud tenant-BYO LLM providers.
   'anthropic',
   'vertex',
-  // Production self-host engines (OpenAI-compatible `/v1` wire).
-  'vllm',
-  'llama-cpp',
   // TASK-1150 — a tenant's own OpenAI-compatible service. Tenant rows only (`buildByoModelProps`).
   'openai-compatible',
 ] as const;
@@ -46,7 +44,7 @@ export const AI_MODEL_PROVIDERS = [
  * ENUMERATE (`admin/ai-models/discovery`). Cloud providers have nothing to
  * "discover".
  */
-export const DISCOVERABLE_AI_MODEL_PROVIDERS = ['ollama', 'lm-studio', 'vllm', 'llama-cpp'] as const;
+export const DISCOVERABLE_AI_MODEL_PROVIDERS = DISCOVERABLE_ENGINE_PROVIDER_IDS;
 
 /**
  * The serving-library vocabulary (`AiModel.libraryName`) — the Hugging Face
@@ -292,3 +290,24 @@ export function derivedLocalPath(row: BucketIdentity | null | undefined): string
   const singleFile = row.libraryName ? SINGLE_FILE_LIBRARIES.has(row.libraryName) : false;
   return deriveLocalPath(row.bucketPrefix, singleFile ? (row.primaryObject ?? null) : null);
 }
+
+/**
+ * TASK-1166 AC-B2–B4 — the named refusals of `POST admin/ai-models/register-from-provider`. Thrown as
+ * `{ code, message, ...detail }` so the register wizard branches on the code, not the prose.
+ */
+export const REGISTER_FROM_PROVIDER_ERROR_CODES = Object.freeze({
+  /** 404 — no platform (SYSTEM) connection with that id. */
+  CONNECTION_NOT_FOUND: 'PROVIDER_CONNECTION_NOT_FOUND',
+  /** 400 — the connection is not a platform self-hosted provider (`openai-compatible` with a type). */
+  PROVIDER_NOT_REGISTRABLE: 'PROVIDER_NOT_REGISTRABLE',
+  /** 400 — the same wire id twice in one request. */
+  DUPLICATE_ENTRY: 'MODEL_ENTRY_DUPLICATED',
+  /** 400 — a task type the connection's service does not serve. */
+  TASK_TYPE_MISMATCH: 'MODEL_TASK_TYPE_MISMATCH',
+  /** 400 — Ollama / LM Studio need an explicit context length; carries `wireModelIds`. */
+  CONTEXT_LENGTH_REQUIRED: 'MODEL_CONTEXT_LENGTH_REQUIRED',
+  /** 400 — `limitedToPlans` names a plan that is not offered (TRIAL, OD-3). */
+  PLAN_NOT_OFFERED: 'MODEL_PLAN_NOT_OFFERED',
+  /** 409 — one or more ids are already registered on the connection, or their slug is taken; carries `conflicts`. */
+  ALREADY_REGISTERED: 'MODEL_ALREADY_REGISTERED',
+} as const);

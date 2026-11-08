@@ -126,11 +126,20 @@ describe('AC-7 — refused elsewhere', () => {
     expect(repo.create).not.toHaveBeenCalled();
   });
 
-  it('SYSTEM refuses it with a named 400, even for a super admin', async () => {
+  // TASK-1166 (OD-1) — SYSTEM may now hold it on llm/stt/tts with a `providerType`
+  // (`ai-provider-connection.system-openai-compatible.task1166.test.ts`). It stays refused on embeddings.
+  it('SYSTEM refuses it on embeddings with a named 400, even for a super admin', async () => {
     const { svc, repo } = makeService({ tenant: SYSTEM_TENANT_ID });
-    const refusal = svc.upsertRow('llm', ID, { baseUrl: URL_OK, enabled: true } as any, SYSTEM_TENANT_ID);
+    const refusal = svc.upsertRow('embeddings', ID, { baseUrl: URL_OK, enabled: true, providerType: 'custom' } as any, SYSTEM_TENANT_ID);
     await expect(refusal).rejects.toBeInstanceOf(BadRequestException);
     await expect(refusal).rejects.toMatchObject({ response: { code: 'CONNECTION_TENANT_SELF_HOST_ONLY' } });
+    expect(repo.create).not.toHaveBeenCalled();
+  });
+
+  it('SYSTEM on llm without a provider type is a named 400', async () => {
+    const { svc, repo } = makeService({ tenant: SYSTEM_TENANT_ID });
+    const refusal = svc.upsertRow('llm', ID, { baseUrl: URL_OK, enabled: true } as any, SYSTEM_TENANT_ID);
+    await expect(refusal).rejects.toMatchObject({ response: { code: 'CONNECTION_PROVIDER_TYPE_REQUIRED' } });
     expect(repo.create).not.toHaveBeenCalled();
   });
 });

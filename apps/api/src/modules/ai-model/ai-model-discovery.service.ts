@@ -4,6 +4,7 @@ import {
   DISCOVERABLE_AI_MODEL_PROVIDERS,
   IConfigService,
   IProviderConnectionService,
+  PROVIDER_TYPES,
   RegisterDiscoveredModelRequest,
   SecretsService,
   TENANTLESS,
@@ -19,17 +20,21 @@ import { ClsService } from 'nestjs-cls';
 /** Providers whose models live on a server we can enumerate. */
 const SERVER_MANAGED_PROVIDERS: readonly string[] = DISCOVERABLE_AI_MODEL_PROVIDERS;
 
+/** The engine id of the HOPE vLLM provider type, the one discoverable engine that serves safetensors. */
+const SAFETENSOR_ENGINE: string = PROVIDER_TYPES['hope-vllm'].legacyProviderIds[0];
+
 /**
  * Artifact format a discovered model is recorded with. Ollama / LM Studio /
  * llama.cpp all serve GGUF weights; vLLM serves safetensors. Informational
  * only — nothing routes on it — but a discovered row should not lie.
+ *
+ * TASK-1166 AC-A6 — keyed by the derived engine list, never a literal one.
  */
-const PROVIDER_FORMAT: Record<string, AiModelFormat> = {
-  ollama: AiModelFormat.GGUF,
-  'lm-studio': AiModelFormat.GGUF,
-  'llama-cpp': AiModelFormat.GGUF,
-  vllm: AiModelFormat.SAFETENSOR,
-};
+const PROVIDER_FORMAT: Readonly<Record<string, AiModelFormat>> = Object.freeze(
+  Object.fromEntries(
+    SERVER_MANAGED_PROVIDERS.map((provider) => [provider, provider === SAFETENSOR_ENGINE ? AiModelFormat.SAFETENSOR : AiModelFormat.GGUF]),
+  ),
+);
 
 const MAX_SLUG_LENGTH = 100;
 

@@ -5,8 +5,16 @@ import { pinnedRequest } from '../../common/egress/pinned-request';
 import { SecretsService } from '../baseServices/_meta/secrets/SecretsService';
 import { decryptSecretField } from '../baseServices/_meta/secrets/secret-field.util';
 import { AiProviderConnectionService } from './ai-provider-connection.service';
-import { CONNECTION_ERROR_CODES, ProviderService, isKnownProviderId, isTenantSelfHostProvider, mayTenantHold } from './constants';
-import { TestProviderConnectionRequest, TestProviderConnectionResponse } from './dto';
+import {
+  CONNECTION_ERROR_CODES,
+  ProviderService,
+  isKnownProviderId,
+  isProviderTypeId,
+  isTenantSelfHostProvider,
+  mayTenantHold,
+  providerTypeOfLegacyProvider,
+} from './constants';
+import { DiscoverProviderModelsResponse, DiscoveredProviderModel, TestProviderConnectionRequest, TestProviderConnectionResponse } from './dto';
 import { checkGitLabDeploymentToken } from './deployment-gitlab-probe';
 import { connectionAuthMode, sanitizeProviderExtras, type ProviderAuthMode } from './provider-extras';
 
@@ -130,6 +138,39 @@ export class ProviderConnectionProbe {
     return { ...outcome, source: target.source };
   }
 
+  /**
+   * TASK-1166 AC-B1 — the SAVED connection's model listing, each id flagged against the models already
+   * registered on it (`AiModel.sourceConnectionId`). The same probe as Test connection, run on the stored
+   * row only (no body), so the tier rules, the egress guard and the key handling are that probe's. A
+   * provider with no listing answers `ok` with no models: ids may then be typed by hand (AC-B3).
+   */
+  async discover(service: ProviderService, slug: string, tenantId: string): Promise<DiscoverProviderModelsResponse> {
+    const row = await this.connections.findRow(service, slug, tenantId);
+    if (!row) throw new NotFoundException(`No connection row named '${slug}' (service '${service}').`);
+    const [outcome, registered] = await Promise.all([this.test(service, slug, tenantId, {}), this.connections.registeredModelsOn(row)]);
+
+    const byWireId = new Map(registered.map((model) => [model.wireModelId, model.id]));
+    const listed = outcome.discoveredModels ?? [];
+    const models: DiscoveredProviderModel[] = listed.map((id) => {
+      const modelId = byWireId.get(id);
+      return modelId ? { id, status: 'registered', listed: true, modelId } : { id, status: 'discovered', listed: true };
+    });
+    const listedSet = new Set(listed);
+    for (const model of registered) {
+      if (!listedSet.has(model.wireModelId)) models.push({ id: model.wireModelId, status: 'registered', listed: false, modelId: model.id });
+    }
+    return {
+      ok: outcome.ok,
+      message: outcome.message,
+      connectionId: row.id,
+      service,
+      slug: row.slug,
+      provider: row.provider,
+      providerType: isProviderTypeId(row.providerType) ? row.providerType : providerTypeOfLegacyProvider(row.provider),
+      models,
+    };
+  }
+
   // ───────────────────────────── target resolution ─────────────────────────────
 
   private async resolveTarget(service: ProviderService, slug: string, tenantId: string, dto: TestProviderConnectionRequest): Promise<ProbeTarget> {
@@ -157,8 +198,9 @@ export class ProviderConnectionProbe {
     // A platform-only (service, provider) — built-in engines, the model
     // registry — does not exist for a tenant, so it cannot be tested by one:
     // the same 404 the read route answers.
+    // TASK-1166 (OD-1) — SYSTEM may hold the self-hosted provider on llm/stt/tts, so SYSTEM probes it too.
     const selfHost = isTenantSelfHostProvider(service, provider);
-    if (tenantId === SYSTEM_TENANT_ID ? selfHost : !mayTenantHold(service, provider)) {
+    if (tenantId !== SYSTEM_TENANT_ID && !mayTenantHold(service, provider)) {
       throw new NotFoundException(`No connection row for provider '${provider}' (service '${service}').`);
     }
 

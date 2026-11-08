@@ -1,6 +1,12 @@
 import { AiModelEntity, AiProviderConnectionEntity } from '@arcaai/domains';
 import { AiProviderConnectionResponse, ConnectionModelResponse } from './dto';
 import { isKeylessSelfHostConnection, sanitizeProviderExtras } from './provider-extras';
+import { isProviderTypeId, providerTypeOfLegacyProvider, type ProviderTypeId } from './constants';
+
+/** TASK-1166 (OD-2) — the stored type of an `openai-compatible` row, else the type an engine row is presented as. */
+function presentedProviderType(provider: string, stored: string | null | undefined): ProviderTypeId | null {
+  return isProviderTypeId(stored) ? stored : providerTypeOfLegacyProvider(provider);
+}
 
 /**
  * Entity → masked response projection.
@@ -48,6 +54,9 @@ export class AiProviderConnectionDtoMapper {
       rpmLimit: entity.rpmLimit ?? null,
       tpmLimit: entity.tpmLimit ?? null,
       timeoutS: entity.timeoutS ?? null,
+      providerType: presentedProviderType(entity.provider, entity.providerType),
+      healthStatus: entity.healthStatus,
+      healthCheckedAt: entity.healthCheckedAt ? entity.healthCheckedAt.toISOString() : null,
       version: entity.version,
       ...(entity.updatedAt ? { updatedAt: entity.updatedAt.toISOString() } : {}),
     };
@@ -59,13 +68,19 @@ export class AiProviderConnectionDtoMapper {
    * entity later cannot reach a tenant through a spread. `version` is 0 and `id` is empty on
    * purpose: this is not a row the tenant can address, edit or bind a model to.
    */
-  static toTenantBuiltInView(entity: AiProviderConnectionEntity): AiProviderConnectionResponse {
+  static toTenantBuiltInView(entity: AiProviderConnectionEntity, modelCount?: number): AiProviderConnectionResponse {
     return {
       ...AiProviderConnectionDtoMapper.placeholder(entity.service, entity.tenantId, entity.slug, entity.provider),
       name: entity.name ?? null,
       isDefault: true,
       enabled: entity.enabled,
       managedBy: 'platform',
+      // TASK-1166 AC-A3 — type, kind, health and model count. Still never the URL, key or extras.
+      providerType: presentedProviderType(entity.provider, entity.providerType),
+      kind: 'self-hosted',
+      healthStatus: entity.healthStatus,
+      healthCheckedAt: entity.healthCheckedAt ? entity.healthCheckedAt.toISOString() : null,
+      ...(modelCount !== undefined ? { modelCount } : {}),
     };
   }
 
@@ -129,6 +144,9 @@ export class AiProviderConnectionDtoMapper {
       rpmLimit: null,
       tpmLimit: null,
       timeoutS: null,
+      providerType: providerTypeOfLegacyProvider(provider),
+      healthStatus: 'NOT_TESTED',
+      healthCheckedAt: null,
       version: 0,
     };
   }

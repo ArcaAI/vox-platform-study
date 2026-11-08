@@ -92,7 +92,8 @@ describe('tenant list appends the platform built-in services, masked (AC-35)', (
   it('leaks neither the endpoint, the extras nor a ceiling anywhere in the payload', async () => {
     const { svc } = makeService({ [systemKey('llm', 'vllm')]: row() });
     const json = JSON.stringify(await svc.list('llm', TENANT));
-    expect(json).not.toContain('hope-vllm');
+    // TASK-1166 — the HOST, not the bare word: `hope-vllm` is now also the presented provider type id.
+    expect(json).not.toContain('hope-vllm.internal');
     expect(json).not.toContain('internal-weights');
     expect(json).not.toContain('600');
   });

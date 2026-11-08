@@ -4,6 +4,8 @@ import {
   ModelCatalogueResponse,
   ModelResponse,
   PaginatedModelResponse,
+  RegisterFromProviderRequest,
+  RegisterFromProviderResponse,
   SetPlatformDefaultRequest,
   UpdateModelRequest,
 } from './dto';
@@ -18,6 +20,9 @@ import { PaginatedQuery } from '../../common/dto';
 export interface IAiModelService {
   /** Register a catalogue row (SYSTEM tenant; super admin only — 403 otherwise). */
   create(dto: CreateModelRequest): Promise<ModelResponse>;
+
+  /** TASK-1166 AC-B2 — register models served by a platform self-hosted provider (all or none). */
+  registerFromProvider(dto: RegisterFromProviderRequest): Promise<RegisterFromProviderResponse>;
 
   /** Update a catalogue row (super admin only; OCC via `expectedVersion`). */
   update(id: string, dto: UpdateModelRequest): Promise<ModelResponse>;

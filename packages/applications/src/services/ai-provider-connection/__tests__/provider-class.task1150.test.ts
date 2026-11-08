@@ -62,8 +62,12 @@ describe('providerClassOf', () => {
     expect(providerClassOf(null, null, TENANT)).toBe('cloud-byo');
   });
 
-  it('a SYSTEM row naming it classifies as nothing: the platform cannot hold it', () => {
-    expect(providerClassOf('llm', ID, SYSTEM)).toBeNull();
+  // TASK-1166 (OD-1) — the platform may hold it on llm/stt/tts now: a server it operates, `engine-served`.
+  it('a SYSTEM row naming it is engine-served on llm, stt and tts, and nothing on embeddings', () => {
+    expect(providerClassOf('llm', ID, SYSTEM)).toBe('engine-served');
+    expect(providerClassOf('stt', ID, SYSTEM)).toBe('engine-served');
+    expect(providerClassOf('tts', ID, SYSTEM)).toBe('engine-served');
+    expect(providerClassOf('embeddings', ID, SYSTEM)).toBeNull();
   });
 });
 

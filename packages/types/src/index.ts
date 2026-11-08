@@ -87,3 +87,7 @@ export * from './personalization.js';
 // TASK-1100 — multi-microphone capture groups: the SpeakerRole protocol enum, mic-id grammar, the
 // in-band clock frame, transcript capture fields and the capture-group error codes.
 export * from './speaker-role.js';
+
+// TASK-1166 — the self-hosted provider TYPES (ollama, lm-studio, hope-vllm, hope-llama-cpp, custom) and
+// the engine provider ids every TS list derives from.
+export * from './ai-provider-types.js';
