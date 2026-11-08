@@ -67,6 +67,14 @@ export function providerTypeLabel(entry: Pick<ProviderEntry, 'providerType' | 'p
   return PROVIDER_TYPE_LABEL[entry.providerType ?? entry.provider] ?? entry.providerType ?? entry.provider;
 }
 
+const SELF_HOSTED_TYPES = new Set(['ollama', 'lm-studio', 'hope-vllm', 'hope-llama-cpp', 'custom']);
+const SELF_HOSTED_PROVIDERS = new Set(['openai-compatible', 'llama-cpp', 'vllm', 'lm-studio', 'lmstudio', 'ollama']);
+
+/** Self-hosted (a server somebody runs) or Cloud (a vendor account). */
+export function providerKindLabel(entry: Pick<ProviderEntry, 'providerType' | 'provider'>): 'Self-hosted' | 'Cloud' {
+  return (entry.providerType && SELF_HOSTED_TYPES.has(entry.providerType)) || SELF_HOSTED_PROVIDERS.has(entry.provider) ? 'Self-hosted' : 'Cloud';
+}
+
 function toEntry(row: ConnectionRow, service: DirectoryService): ProviderEntry | null {
   if (!row.id) return null;
   const builtIn = row.managedBy === 'platform' || row.tenantId === SYSTEM_TENANT_ID;

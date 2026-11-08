@@ -1,0 +1,260 @@
+/**
+ * TASK-1166 AC-F6 / Journeys 1 and 4 — the AI Platform Overview: what is unhealthy now, activity
+ * over 24 hours, built-in providers, tenant endpoints, the task defaults, and the setup checklist
+ * when nothing is set up. Tenant admins do not get an Overview.
+ */
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { axe } from 'vitest-axe';
+
+import { renderWithProviders } from '@/test/render';
+
+import { AiPlatformOverviewScreen } from '../ai-platform-overview-screen';
+
+const replace = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace, push: vi.fn() }) }));
+
+const SYSTEM = '00000000-0000-0000-0000-000000000000';
+
+const PLATFORM_SESSION = {
+  user: { id: 'u-1', username: 'meera', email: 'm@arca.ai', roles: ['SUPER_ADMIN'] },
+  isElevated: true,
+  workingTenantId: null,
+  workingTenantName: null,
+  impersonatingUserId: null,
+  impersonatingUsername: null,
+  effectiveUser: { id: 'u-1', username: 'meera', email: 'm@arca.ai', roles: ['SUPER_ADMIN'], tenantId: null, departmentId: null },
+  effectiveIsElevated: true,
+  effectiveTenantId: null,
+};
+const TENANT_SESSION = {
+  ...PLATFORM_SESSION,
+  isElevated: false,
+  effectiveIsElevated: false,
+  effectiveTenantId: 'tnt-1',
+  effectiveUser: { ...PLATFORM_SESSION.effectiveUser, tenantId: 'tnt-1', roles: ['TENANT_ADMIN'] },
+};
+
+const conn = (over: Record<string, unknown>) => ({ tenantId: SYSTEM, enabled: true, healthStatus: 'HEALTHY', name: null, ...over });
+const DIRECTORY: Record<string, unknown[]> = {
+  llm: [
+    conn({ id: 'conn-ollama', service: 'llm', slug: 'ollama-gpu-2', provider: 'openai-compatible', providerType: 'ollama', name: 'Ollama (GPU-2)', healthStatus: 'UNREACHABLE', modelCount: 3 }),
+    conn({ id: 'conn-lm', service: 'llm', slug: 'lm-studio-lab', provider: 'openai-compatible', providerType: 'lm-studio', name: 'LM Studio (lab)', healthStatus: 'DEGRADED', modelCount: 4 }),
+    conn({ id: 'conn-llama', service: 'llm', slug: 'llama-cpp', provider: 'llama-cpp', providerType: 'hope-llama-cpp', name: 'HOPE llama.cpp', modelCount: 2 }),
+  ],
+  stt: [conn({ id: 'conn-vllm', service: 'stt', slug: 'vllm', provider: 'vllm', providerType: 'hope-vllm', name: 'HOPE vLLM', modelCount: 3 })],
+  tts: [],
+  embeddings: [],
+};
+
+const SUMMARY = {
+  from: 'a',
+  to: 'b',
+  bucketSeconds: 3600,
+  requests: 48210,
+  attempts: 51904,
+  failedRequests: 920,
+  failurePct: 1.9,
+  fallbackServedPct: 3.1,
+  p95LatencyMs: 2800,
+  buckets: [],
+};
+
+const ACTIVITY = {
+  from: 'a',
+  to: 'b',
+  truncated: false,
+  data: [
+    { connectionId: 'conn-ollama', provider: 'openai-compatible', service: 'llm', slug: 'ollama-gpu-2', name: 'Ollama (GPU-2)', kind: 'built-in', tenantId: SYSTEM, tenantName: null, attempts: 1284, errors: 412, errorRatePct: 32.1, p95LatencyMs: null },
+    { connectionId: 'conn-llama', provider: 'llama-cpp', service: 'llm', slug: 'llama-cpp', name: 'HOPE llama.cpp', kind: 'built-in', tenantId: SYSTEM, tenantName: null, attempts: 9870, errors: 58, errorRatePct: 0.6, p95LatencyMs: 3100 },
+    { connectionId: 'c-kayal', provider: 'openai-compatible', service: 'llm', slug: 'kayal-ollama', name: 'Kayal Ollama', kind: 'tenant', tenantId: 'tnt-k', tenantName: 'Kayal Health Network', attempts: 2306, errors: 189, errorRatePct: 8.2, p95LatencyMs: 4900 },
+    { connectionId: 'c-sahya', provider: 'openai', service: 'llm', slug: 'sahya-openai', name: 'Sahya OpenAI', kind: 'tenant', tenantId: 'tnt-s', tenantName: 'Sahya Heart Institute', attempts: 37, errors: 37, errorRatePct: 100, p95LatencyMs: null },
+  ],
+};
+
+const row = (id: string, taskKey: string, modelId: string, over: Record<string, unknown> = {}) => ({
+  id,
+  tenantId: SYSTEM,
+  taskKey,
+  displayName: null,
+  providerConnectionId: null,
+  modelId,
+  isDefault: true,
+  enabled: true,
+  status: 'ACTIVE',
+  priority: 0,
+  policyVersion: 1,
+  version: 1,
+  resourceStatus: 'ENABLED',
+  ...over,
+});
+const ROUTING = [row('r1', 'text.generation', 'm-medgemma'), row('r2', 'stt.transcribe', 'm-whisper'), row('r3', 'tts.synthesize', 'm-parler')];
+
+const CATALOGUE = {
+  providers: [{ id: 'hope', group: 'hope', name: 'HOPE', providerClass: 'engine-served', connectionId: null, usable: true, reason: null, modelCount: 3 }],
+  models: [
+    { id: 'm-medgemma', slug: 'medgemma-7b-q4', name: 'medgemma-7b-q4', taskType: 'TEXT_GENERATION', providerId: 'hope', provider: 'HOPE llama.cpp', usable: true },
+    { id: 'm-whisper', slug: 'whisper-large-v3', name: 'whisper-large-v3', taskType: 'AUTOMATIC_SPEECH_RECOGNITION', providerId: 'hope', provider: 'HOPE vLLM', usable: true },
+    { id: 'm-parler', slug: 'indic-parler-tts', name: 'indic-parler-tts', taskType: 'TEXT_TO_SPEECH', providerId: 'hope', provider: 'Speech pool', usable: true },
+  ],
+};
+
+interface Stub {
+  session?: unknown;
+  directory?: Record<string, unknown[]>;
+  routing?: unknown[];
+  catalogue?: unknown;
+  activity?: unknown;
+  fail?: string[];
+}
+
+function stubFetch({ session = PLATFORM_SESSION, directory = DIRECTORY, routing = ROUTING, catalogue = CATALOGUE, activity = ACTIVITY, fail = [] }: Stub = {}) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string | URL | Request) => {
+      const url = new URL(String(input), 'http://localhost');
+      const path = url.pathname;
+      if (fail.some((fragment) => path.includes(fragment))) return Response.json({ message: 'Down' }, { status: 503 });
+      if (path === '/api/auth/session') return Response.json(session);
+      if (path === '/api/hope/admin/inference-activity/summary') return Response.json(SUMMARY);
+      if (path === '/api/hope/admin/inference-activity/providers') return Response.json(activity);
+      if (path === '/api/hope/admin/routing-policies') return Response.json(routing);
+      if (path === '/api/hope/admin/ai-models/catalogue') return Response.json(catalogue);
+      if (path === '/api/hope/admin/tenants') return Response.json({ data: [], count: 0, limit: 500, page: 1 });
+      if (path.startsWith('/api/hope/admin/providers/')) return Response.json(directory[path.split('/').pop()!] ?? []);
+      throw new Error(`Unhandled fetch: ${path}`);
+    }),
+  );
+}
+
+beforeEach(() => replace.mockClear());
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('AiPlatformOverviewScreen — platform view', () => {
+  it('summarises provider health in the header and the 24-hour numbers in a strip', async () => {
+    stubFetch();
+    renderWithProviders(<AiPlatformOverviewScreen />);
+    expect(screen.getByRole('heading', { level: 1, name: 'AI Platform' })).toBeDefined();
+    expect(await screen.findByText(/1 Unreachable · 1 Degraded/)).toBeDefined();
+    const strip = await screen.findByRole('region', { name: 'Activity, last 24 hours' });
+    expect(within(strip).getByText('48,210')).toBeDefined();
+    expect(within(strip).getByText('1.9%')).toBeDefined();
+    expect(within(strip).getByText('3.1%')).toBeDefined();
+    expect(within(strip).getByText('2.8 s')).toBeDefined();
+  });
+
+  it('lists what needs attention, most severe first, with the failed attempts', async () => {
+    stubFetch();
+    renderWithProviders(<AiPlatformOverviewScreen />);
+    const attention = await screen.findByRole('region', { name: 'Needs attention' });
+    const items = await within(attention).findAllByRole('listitem');
+    expect(within(items[0]!).getByText('Unreachable')).toBeDefined();
+    expect(within(items[0]!).getByText(/Ollama \(GPU-2\)/)).toBeDefined();
+    expect(within(items[0]!).getByText(/412 failed attempts in 24 h/)).toBeDefined();
+    expect(within(items[0]!).getByRole('link', { name: /Open provider/ }).getAttribute('href')).toBe('/ai-providers/conn-ollama');
+    // A tenant endpoint where every attempt failed ranks next, then the degraded provider.
+    expect(within(items[1]!).getByText('All attempts failed')).toBeDefined();
+    expect(within(items[1]!).getByText(/Sahya OpenAI/)).toBeDefined();
+    expect(within(items[2]!).getByText('Degraded')).toBeDefined();
+  });
+
+  it('says nothing needs attention when every provider is healthy', async () => {
+    stubFetch({ directory: { llm: [DIRECTORY.llm![2]], stt: [], tts: [], embeddings: [] }, activity: { ...ACTIVITY, data: [ACTIVITY.data[1]] } });
+    renderWithProviders(<AiPlatformOverviewScreen />);
+    expect(await screen.findByText('Nothing needs attention')).toBeDefined();
+  });
+
+  it('shows built-in providers with status, attempts, failures, p95 and models', async () => {
+    stubFetch();
+    renderWithProviders(<AiPlatformOverviewScreen />);
+    const table = await screen.findByRole('table', { name: 'Built-in providers' });
+    const ollama = within(table).getByRole('row', { name: /Ollama \(GPU-2\)/ });
+    expect(within(ollama).getByText('Unreachable')).toBeDefined();
+    expect(within(ollama).getByText('1,284')).toBeDefined();
+    expect(within(ollama).getByText('32.1%')).toBeDefined();
+    expect(within(ollama).getByText('3')).toBeDefined();
+    expect(within(within(table).getByRole('row', { name: /HOPE llama.cpp/ })).getByText('Healthy')).toBeDefined();
+  });
+
+  it('shows tenant endpoints with their tenant', async () => {
+    stubFetch();
+    renderWithProviders(<AiPlatformOverviewScreen />);
+    const table = await screen.findByRole('table', { name: 'Tenant endpoints' });
+    const kayal = within(table).getByRole('row', { name: /Kayal Ollama/ });
+    expect(within(kayal).getByText('Kayal Health Network')).toBeDefined();
+    expect(within(kayal).getByText('8.2%')).toBeDefined();
+  });
+
+  it('shows the platform task defaults and says when one is not set', async () => {
+    stubFetch({ routing: ROUTING.slice(0, 2) });
+    renderWithProviders(<AiPlatformOverviewScreen />);
+    const card = await screen.findByRole('region', { name: 'Platform task defaults' });
+    expect(await within(card).findByText('medgemma-7b-q4')).toBeDefined();
+    expect(within(card).getByText('whisper-large-v3')).toBeDefined();
+    const tts = within(card).getByText('Text-to-speech').closest('li')!;
+    expect(within(tts).getByText('Not set')).toBeDefined();
+    expect(within(card).getByRole('link', { name: 'Open Task defaults' }).getAttribute('href')).toBe('/task-defaults');
+  });
+
+  it('keeps the page and offers Try again when activity cannot load', async () => {
+    stubFetch({ fail: ['inference-activity/summary'] });
+    renderWithProviders(<AiPlatformOverviewScreen />);
+    expect(await screen.findByText('Activity could not load')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeDefined();
+    expect(await screen.findByRole('table', { name: 'Built-in providers' })).toBeDefined();
+  });
+
+  it('shows skeletons while loading', () => {
+    stubFetch();
+    renderWithProviders(<AiPlatformOverviewScreen />);
+    expect(screen.getByRole('status', { name: 'Loading AI Platform' })).toBeDefined();
+  });
+
+  it('is axe-clean', async () => {
+    stubFetch();
+    const { container } = renderWithProviders(<AiPlatformOverviewScreen />);
+    await screen.findByRole('table', { name: 'Built-in providers' });
+    expect((await axe(container)).violations).toEqual([]);
+  });
+});
+
+describe('AiPlatformOverviewScreen — first run', () => {
+  const EMPTY = { directory: { llm: [], stt: [], tts: [], embeddings: [] }, routing: [], catalogue: { providers: [], models: [] }, activity: { ...ACTIVITY, data: [] } };
+
+  it('shows the setup checklist at 0 of 3 with only the first step available', async () => {
+    stubFetch(EMPTY);
+    renderWithProviders(<AiPlatformOverviewScreen />);
+    const checklist = await screen.findByRole('region', { name: 'Set up AI for your tenants' });
+    expect(within(checklist).getByText('0 of 3 done')).toBeDefined();
+    expect(within(checklist).getByRole('link', { name: 'Register provider' }).getAttribute('href')).toBe('/ai-providers');
+    expect(within(checklist).getAllByText(/Available after step/).length).toBe(2);
+    expect(within(checklist).queryByRole('link', { name: 'Open Model registry' })).toBeNull();
+  });
+
+  it('opens step 2 once a provider exists and counts completed steps', async () => {
+    stubFetch({ ...EMPTY, directory: DIRECTORY, catalogue: { providers: [], models: [] } });
+    renderWithProviders(<AiPlatformOverviewScreen />);
+    const checklist = await screen.findByRole('region', { name: 'Set up AI for your tenants' });
+    expect(await within(checklist).findByText('1 of 3 done')).toBeDefined();
+    expect(within(checklist).getByRole('link', { name: 'Open Model registry' }).getAttribute('href')).toBe('/ai-models');
+  });
+
+  it('is axe-clean', async () => {
+    stubFetch(EMPTY);
+    const { container } = renderWithProviders(<AiPlatformOverviewScreen />);
+    await screen.findByRole('region', { name: 'Set up AI for your tenants' });
+    expect((await axe(container)).violations).toEqual([]);
+  });
+});
+
+describe('AiPlatformOverviewScreen — tenant admin', () => {
+  it('sends a tenant admin to Providers: the Overview is for platform admins', async () => {
+    stubFetch({ session: TENANT_SESSION });
+    renderWithProviders(<AiPlatformOverviewScreen />);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/ai-providers'));
+    expect(screen.queryByRole('table', { name: 'Built-in providers' })).toBeNull();
+  });
+});
