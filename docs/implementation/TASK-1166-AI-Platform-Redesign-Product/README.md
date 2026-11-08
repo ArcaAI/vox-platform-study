@@ -333,6 +333,18 @@ NOT RUN: syncing the local dev DB (`pnpm db:push`), because local Postgres was n
 
 NOT RUN: an API boot with live Redis (local infra down).
 
+**W1 merged:** `refs/heads/agent/task-1166-w1-providers-41a3d0` @ `91c6ab06d`, merge `edab666d4`. It brings the provider-type module in `@arcaai/types`, SYSTEM `openai-compatible` with slug siblings (OD-1), `/discover`, and `register-from-provider`.
+- **Semantic conflict with TASK-1167**, resolved in the merge: `TenantPlan.TRIAL` no longer exists, so any value outside `TenantPlan` → 400 `PLAN_NOT_OFFERED`.
+- **Post-merge gates:** types/domains/applications build 0; `@arcaai/types` test 337 passed; applications `ai-model` + `ai-provider-connection` + `ai-readiness` + `inference-engine` + `model-residency` + `agent` 3130 passed; api `ai-model` + `ai-provider-connection` + `ai-provider-governance` + `bootstrap` 537 passed; applications / api / admin-console typecheck 0; `api:lint` 0 errors.
+- **W1 finding, handed to W2:** `provider-credential-resolver.ts:97` drops SYSTEM `openai-compatible` bindings when a tenant has self-hosted inference off.
+
+**Contract change (orchestrator, 2026-11-08):** tenant opt-out routes move from `admin/providers/:service/:slug/opt-out` and `admin/ai-models/:id/opt-out` to one surface, `GET/PUT admin/ai-models/opt-outs` `{ modelId | connectionId, optedOut }`. This keeps `admin/providers` with lane W4 (one writer per file).
+
+**Next round (2026-11-08):**
+- W4 is wiring its own integration points: provider service and controller, repository finder, `app.module.ts`, scope map, `NotificationCategory.AI_PROVIDER` migration.
+- Proposed as session cards for the owner to start: W2 (availability, opt-outs, OD-5, OD-7, OD-13 in the resolver), W5-C1 (sidebar + Providers screens), W5-C3/C4 (Task defaults, Inference activity, Overview, tenant AI usage).
+- W5-C2 (Model registry screens, Agents model picker, Plan edit list) waits for W2.
+
 Wiring still owed by the orchestrator (after W1 merges): W4 integration points:
 - reason on cross-tenant PUT/DELETE;
 - `assertTenantMayEnable`;
@@ -360,3 +372,4 @@ Lane findings recorded here:
 | 2026-11-08 | Merged W1-P2, W3-M1, W3-M2 (inert) and W4 (unregistered) into `dev-2.3` (OD-14). OD-13 recorded. Checkpoint registry gap from W0 fixed (`ffae523fc`). |
 | 2026-11-08 | W3-M2 lock follow-up merged; health sweep registered in the API provider module only. |
 | 2026-11-08 | TASK-1167 (TRIAL removal) merged into `dev-2.3` (`feb8e6c40`) on owner instruction; its migration runs after W0 and converts `AiModel.limitedToPlans`. Proven together on a throwaway DB. |
+| 2026-11-08 | W1 merged (`edab666d4`), TRIAL semantic conflict resolved; opt-out routes moved to `admin/ai-models/opt-outs`; W4 wiring underway; W2, W5-C1 and W5-C3/C4 proposed. |
