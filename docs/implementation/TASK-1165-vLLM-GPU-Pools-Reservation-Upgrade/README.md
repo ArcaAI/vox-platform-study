@@ -86,9 +86,40 @@ Merge order: contract (C-3 heartbeat v2, placement request shape) → U, I, S (d
 
 ## Implementation Summary
 
-Not started.
+All lanes are merged into `dev-2.3`; lane D is merged into hope-v2-deployment `main`. Neither is pushed yet (2026-11-08).
+
+| Lane | Merge | What landed |
+|---|---|---|
+| I inventory | `adf3c4818` | `core/gpu_inventory.py`: NVML device facts (physical index via `CUDA_VISIBLE_DEVICES`, UUID, name, total/used/free MiB); heartbeat v2 (`schema_version`, `gpu`, `reloading`) |
+| S shape | `46992f4ca` + `d18670fac` | Built shape per engine; rolling re-warm on a shape change (swap when the budget holds both, else 503 `model_reloading` + Retry-After 5, drain, rebuild); pinned engines re-warm on refresh; failed rebuild → absent, no retry until the shape changes; `hope_vllm_engine_rewarms_total{result}` |
+| U vLLM 0.33.0 | `df76d0610` + `14157d44f` | FROM `vllm/vllm-openai:v0.33.0@sha256:d825baf9…` (Python 3.12, CUDA 13.0.2, torch 2.14); `fp8` → `fp8_per_tensor`; #57035 needs no change (pinned by a test); Layer 0 checks the base's certifi/uv floors |
+| G gateway | `f54eba104` + `1e1014591` + `af5390ade` | Heartbeat v2 reader, DCGM join → `cards`; `GPU_CAPACITY_EXCEEDED` / `GPU_INVENTORY_UNAVAILABLE`; reservation save checks (`VRAM_BUDGET_EXCEEDED`, bounds 80 GiB / 1024 seqs); `PUT/DELETE vllm/pools/:pool`; `GET/PUT vllm/placement` with the GitLab MR flow and status record; descriptors `vllm.capacity.headroomGiB`, `vllm.placement`, `vllm.placement.repo`, `.servicePools`, `.status`, vault-kv `vllm.placement.gitlabToken`; **`managedBy`** makes `vllm.pools` and `vllm.placement` writable only by their services |
+| C console | `510e8c13e` | GPU cards, pool form, placement editor with lifecycle stepper, Serving tab bounds/refusals, desired-vs-built reloading watch, registry points to the pools panel |
+| D deployment | `c31a7d2` (deployment repo) | `components/vllm-instance`, generated `overlays/dev/vllm/{index, asr-gpu0}` per C-4; Service per pool by `vllm.hope/pool`; `hope-vllm-asr` → `hope-vllm-asr-gpu0` |
+
+**GPU proof (lane U, `ssh gpu` GPU0, vLLM 0.33.0 against 0.30.0):** ml WER/CER 0.403/0.308 vs 0.406/0.317 (same 9 clips flagged truncated); short sets 15/15 identical; en 0.076/0.032 on both; 53.1 vs 52.6 audio-s/s at N=64, engine peak 6113 MiB; Cohere 0.011, 3/3 identical; AC-5.1 cases pass. Evidence: `evidence/lane-u/results.md`.
+
+**Stage ③ (2026-11-08, merged `dev-2.3`, base `5d0732a60`):**
+- turbo build/lint/typecheck: all green.
+- Tests: the first turbo run had test failures in applications, api and admin-console. Run on their own, all pass: applications 24 882, api 6 013, admin-console 6 908.
+- A second turbo run with the full log: applications and api green; 3 admin-console tests failed, two `ai-providers` timeouts (5000 ms) and one Settings registry screen element wait. Those two files pass on their own 3 runs out of 3. They are load-sensitive tests unrelated to this ticket, not regressions.
+- vllm pytest 479; vllm mypy clean (36 files); stt unit 4 557.
+- `api:openapi:check`, `api:portal:check` (838 admin ops), `gen:admin:check`, `env:sync --check`: all OK.
+- Deployment repo: all six overlays render, kubeconform 0 invalid, every repo check passes.
+
+**NOT RUN:**
+- Docker image build and Trivy scan for 0.33.0: they run in CI on push.
+- The console runtime check (rule 13): after the dev rollout.
+- Placement end to end: it needs the GitLab token in Vault (owner action).
+
+**Known gaps (follow-ups):**
+- The vLLM view has no measured peak memory per engine.
+- The settings catalog doesn't expose `managedBy`; the console lists the owned keys itself.
+- A new pool needs its Service added to the deployment repo base by hand.
+- promote-dev duplicates comments in `overlays/dev/kustomization.yaml` (6 MB).
 
 ## Change History
 
 - 2026-11-08: ticket opened from the owner's review request after the TASK-1164 dev rollout. The code review and the vLLM release research are recorded above, along with the owner's first choices (console placement, rolling re-warm, 0.33.0 now).
 - 2026-11-08: plan approved as recommended (see Approval); contracts C-3 and C-4 frozen.
+- 2026-11-08: lanes I, S, U, G, C (dev-2.3) and D (deployment main) merged; follow-ups `d18670fac`, `14157d44f`, `1e1014591`, `af5390ade`; C-4 amended (`f01ee654f`); stage ③ run (see Implementation Summary).
