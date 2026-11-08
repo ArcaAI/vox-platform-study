@@ -177,7 +177,13 @@ This process serves ONE entry of the platform setting `vllm.pools`, named by `VL
 * **Residency heartbeat** — each replica writes its `GET /api/v1/engines` snapshot as JSON
   to Redis key `vllm:residency:<pool>:<pod>` (`<pod>` = the host name, i.e. the pod name)
   with TTL 30 s, every 10 s and right after any load or unload; a draining replica deletes
-  its key. Shape (pinned by `tests/contracts/vllm-residency-heartbeat.fixture.json`):
+  its key. Heartbeat v2 (TASK-1165 C-3, pinned by
+  `tests/contracts/vllm-residency-heartbeat.v2.fixture.json`; v1 readers keep working) is the
+  snapshot plus `schema_version: 2`, `gpu: {index, uuid, name, total_mib, used_mib, free_mib}`
+  (NVML, `null` when unavailable; `index` is the PHYSICAL index, mapped from ordinal 0 via
+  `CUDA_VISIBLE_DEVICES` / `CUDA_DEVICE_ORDER`, both read-only process facts, no setting;
+  used/free read fresh each tick) and `reloading: []` (passed through from the pool snapshot).
+  v1 shape (`tests/contracts/vllm-residency-heartbeat.fixture.json`):
   `{accepted_kinds: string[], max_resident: number, vram_budget_gib: number,
   resident_gib: number, loaded: [{runtime_key, slug, kind, vram_gib, pinned, inflight,
   load_seconds}], loading: string[], unloading: string[]}`. Uses the existing `REDIS_URL`;

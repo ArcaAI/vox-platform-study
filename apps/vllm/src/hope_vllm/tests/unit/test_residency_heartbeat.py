@@ -34,6 +34,9 @@ from hope_vllm.tests.conftest import HEADERS, SLUG, serving_spec_payload
 from hope_vllm.tests.fakes import FakeEngineFactory, FakeSpecResolver
 from hope_vllm.tests.unit.test_engine_pool import config, make_spec
 
+FIXTURE_V2 = (
+    Path(__file__).resolve().parents[6] / "tests/contracts/vllm-residency-heartbeat.v2.fixture.json"
+)
 FIXTURE = (
     Path(__file__).resolve().parents[6] / "tests/contracts/vllm-residency-heartbeat.fixture.json"
 )
@@ -100,6 +103,54 @@ async def test_the_snapshot_has_exactly_the_shape_the_fixture_pins() -> None:
     assert _shape(snapshot["loaded"][0]) == _shape(fixture["loaded"][0])
 
 
+async def test_the_published_value_has_exactly_the_v2_fixture_keys_and_types() -> None:
+    fixture = json.loads(FIXTURE_V2.read_text())["value"]
+    pool = EnginePool(FakeEngineFactory(), pool_config=lambda: config(budget=6.0, max_resident=1))
+    await pool.warm(make_spec())
+    redis = FakeRedis()
+    heartbeat = ResidencyHeartbeat(
+        snapshot=pool.snapshot,
+        pool="asr",
+        pod="p-1",
+        redis=redis,
+        gpu=lambda: dict(fixture["gpu"]),
+    )
+
+    await heartbeat.publish()
+
+    value = json.loads(redis.sets[0][1])
+    assert value["schema_version"] == 2
+    assert _shape(value) == _shape(fixture)
+    assert _shape(value["gpu"]) == _shape(fixture["gpu"])
+    assert value["reloading"] == []
+
+
+async def test_the_gpu_is_null_without_nvml_and_reloading_defaults_to_empty() -> None:
+    redis = FakeRedis()
+    heartbeat = ResidencyHeartbeat(
+        snapshot=lambda: {"loaded": []}, pool="asr", pod="p-1", redis=redis
+    )
+    await heartbeat.publish()
+    value = json.loads(redis.sets[0][1])
+    assert value["gpu"] is None
+    assert value["reloading"] == []
+
+
+async def test_lane_s_shape_and_reloading_pass_through_unchanged() -> None:
+    fixture = json.loads(FIXTURE_V2.read_text())["value"]
+    redis = FakeRedis()
+    heartbeat = ResidencyHeartbeat(
+        snapshot=lambda: {"loaded": fixture["loaded"], "reloading": fixture["reloading"]},
+        pool="asr",
+        pod="p-1",
+        redis=redis,
+    )
+    await heartbeat.publish()
+    value = json.loads(redis.sets[0][1])
+    assert value["loaded"] == fixture["loaded"]
+    assert value["reloading"] == fixture["reloading"]
+
+
 def test_the_pod_is_this_hosts_name() -> None:
     import socket
 
@@ -118,7 +169,9 @@ async def test_publish_writes_the_snapshot_as_json_with_a_30s_ttl() -> None:
 
     ((key, value, ex),) = redis.sets
     assert key == "vllm:residency:asr:p-1"
-    assert json.loads(value) == snapshot
+    # v2 is additive over the snapshot: every snapshot key survives untouched.
+    written = json.loads(value)
+    assert {k: written[k] for k in snapshot} == snapshot
     assert ex == 30
 
 
