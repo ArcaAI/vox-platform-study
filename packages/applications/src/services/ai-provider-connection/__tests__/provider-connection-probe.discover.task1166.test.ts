@@ -99,3 +99,20 @@ describe('AC-B1 — discover on a SYSTEM self-hosted provider', () => {
     expect(res.providerType).toBe('hope-vllm');
   });
 });
+
+describe('W3-M2 contract — the health sweep probes a saved SYSTEM openai-compatible row', () => {
+  it('`test(service, slug, SYSTEM, {})` resolves the stored row (no 404) and probes its URL in-cluster', async () => {
+    fetchMock.mockResolvedValue(listing(['qwen2.5-7b']));
+    const { probe, connections } = makeProbe(systemRow());
+    const res = await probe.test('llm', 'llama-pool', SYSTEM_TENANT_ID, {});
+    expect(res).toMatchObject({ ok: true, source: 'platform', discoveredModels: ['qwen2.5-7b'] });
+    expect(String(fetchMock.mock.calls[0][0])).toBe(`${BASE}/models`);
+    expect(connections.prepareSelfHostProbe).toHaveBeenCalledWith(SYSTEM_TENANT_ID);
+  });
+
+  it.each(['stt', 'tts'] as const)('%s rows resolve too', async (service) => {
+    fetchMock.mockResolvedValue(listing(['m']));
+    const { probe } = makeProbe(systemRow({ service }));
+    await expect(probe.test(service, 'llama-pool', SYSTEM_TENANT_ID, {})).resolves.toMatchObject({ ok: true });
+  });
+});

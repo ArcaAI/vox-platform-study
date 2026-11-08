@@ -16,6 +16,7 @@ import {
 } from '@arcaai/domains';
 import { AiModelService } from '../aiModel.service';
 import { REGISTER_FROM_PROVIDER_ERROR_CODES } from '../constants';
+import { providerLocality } from '../../text-request/provider-locality';
 
 const POOL_ID = '0190f0a0-0000-7000-8000-000000000001';
 
@@ -100,6 +101,8 @@ describe('AC-B2 — one SYSTEM model per id, in one transaction, a sys-event eac
       limitedToPlans: [TenantPlan.PRO, TenantPlan.ENTERPRISE],
     });
     expect(qwen).toMatchObject({ slug: 'llama-pool-qwen2-5-7b', name: 'qwen2.5:7b', limitedToPlans: [] });
+    // W1-P2 contract — the gateway stamps `provider_locality` from the row: SELF_HOSTED → local (raw PHI).
+    for (const row of created()) expect(providerLocality(row.provider, row.deploymentKind)).toBe('local');
     expect((qwen.metaData as any).capabilities.contextLength).toBe(32768);
     expect(events()).toHaveLength(2);
     expect(res.connectionId).toBe(POOL_ID);

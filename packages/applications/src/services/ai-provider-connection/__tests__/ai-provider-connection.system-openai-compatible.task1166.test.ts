@@ -267,3 +267,21 @@ describe('AC-B1 support — probing a SYSTEM self-hosted provider', () => {
     expect(findBySourceConnection.mock.calls[0].slice(0, 2)).toEqual([pool.id, SYSTEM_TENANT_ID]);
   });
 });
+
+describe('W1-P2 contract — the entry a SYSTEM openai-compatible row forwards', () => {
+  it('a no-auth row stores the `not-needed` stand-in, so the entry always carries an api_key', async () => {
+    const { svc } = makeService();
+    const encrypt = vi.fn(async () => 'vault:v1:standin');
+    (svc as any).secretsService = { encrypt, decrypt: vi.fn(), supportsTransit: vi.fn(() => true) };
+    await putSystem(svc, 'tts', 'voice-pool', { providerType: 'custom', baseUrl: POOL_URL, enabled: true, extraJson: { authMode: 'none' } });
+    expect(encrypt.mock.calls.map((call: any[]) => Buffer.from(call[0]).toString('utf8'))).toEqual(['not-needed']);
+  });
+
+  it('the forwarded entry is funded `platform` and carries the key, the URL and the connection identity', async () => {
+    const pool = makeRow({ encryptedApiKey: Buffer.from('vault:v1:standin'), keyVersion: 1, extraJson: { authMode: 'none' } });
+    const { svc } = makeService();
+    (svc as any).secretsService = { decrypt: vi.fn(async () => Buffer.from('not-needed')), supportsTransit: vi.fn(() => true) };
+    const entry = await svc.toOverrideEntry(pool, 'llm');
+    expect(entry).toMatchObject({ api_key: 'not-needed', funding: 'platform', base_url: POOL_URL, connection_id: pool.id, connection_slug: 'gpu-pool' });
+  });
+});
