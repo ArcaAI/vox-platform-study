@@ -41,7 +41,7 @@ Taken by the owner (Tap Huynh) in chat on 2026-11-08.
 | # | Criterion |
 |---|---|
 | AC-1 | `TenantPlan` has exactly `ENTERPRISE`, `PRO`, `STARTER` in Prisma, the domain enum, every DTO / `@ApiProperty` enum and every console union. |
-| AC-2 | After the migration no row in `Tenant.plan`, `TenantPlanHistory.plan/previousPlan`, `PlanEntitlement.plan` or `AiPriceBook.planTier` holds TRIAL; former TRIAL tenants and history rows read STARTER (OD-2); the TRIAL plan-entitlement and plan-fee rows are gone (OD-4). |
+| AC-2 | After the migration no row in `Tenant.plan`, `TenantPlanHistory.plan/previousPlan`, `PlanEntitlement.plan`, `AiPriceBook.planTier` or `AiModel.limitedToPlans` (TASK-1166 W0) holds TRIAL; former TRIAL tenants and history rows read STARTER (OD-2); the TRIAL plan-entitlement and plan-fee rows are gone (OD-4). |
 | AC-3 | `Tenant.trialEndsAt` is gone from the schema, the model, the entity, the factory and the Tenant filter coercion. `TenantFactory` no longer stamps a clock. |
 | AC-4 | The trial-expiry sweep is gone: `expireTrials`, its cron, its settings keys, `TrialExpiryReport`, `isTrialExpired`, `ENTITLEMENTS_TRIAL_EXPIRED_EVENT`. `triggerDowngrade` behaves exactly as before. |
 | AC-5 | `POST admin/entitlements/trial-expiry/run` is no longer mounted (404). |
@@ -203,7 +203,7 @@ Implemented on `agent/task-1167-remove-trial-1851ea` (based on `dev-2.3` @ `46d7
 | Layer | Change |
 |---|---|
 | Schema | `TenantPlan` = `ENTERPRISE, PRO, STARTER`; `Tenant.trialEndsAt` dropped; TRIAL comments reworded (`enums.prisma`, `tenant.prisma`, `entitlement.prisma`) |
-| Migration | `20261108120000_task_1167_remove_trial_plan` — data steps (OD-2 relabel, OD-4 deletes), Prisma's enum recreate, `DROP COLUMN "trialEndsAt"`, one transaction. Written from `prisma migrate diff` output because `migrate dev --create-only` refuses to run non-interactively on a data-loss warning; the SQL is Prisma's own, with the data steps prepended |
+| Migration | `20261108140000_task_1167_remove_trial_plan` (sorts after TASK-1166 W0) — data steps (OD-2 relabel incl. `AiModel.limitedToPlans`, OD-4 deletes), Prisma's enum recreate, `DROP COLUMN "trialEndsAt"`, one transaction. Written from `prisma migrate diff` output because `migrate dev --create-only` refuses to run non-interactively on a data-loss warning; the SQL is Prisma's own, with the data steps prepended |
 | Seeds | TRIAL plan-entitlement row + id, TRIAL $0 plan-fee row removed (the retired id `B1000000-…-0001-000000000001` is noted, not reused) |
 | Domain | `gen:model` regenerated `TenantPlan.ts` + `TenantModel.ts`; `TenantEntity` / `TenantFactory` hand-edited (no `trialEndsAt`, no 7-day stamp) |
 | Services | Lifecycle service keeps only `triggerDowngrade` (sweep, cron, `getConfig`, `IAppSettingsService` + `SchedulerRegistry` deps removed); `TrialExpiryReport`, `isTrialExpired`, `computeTrialInfo`, `TrialInfoResponse`, the `trial` capabilities field, the `TRIAL_EXPIRY_*` constants, `ENTITLEMENTS_TRIAL_EXPIRED_EVENT`, the `TRIAL` matrix entry and the `trialEndsAt` filter coercion removed; comments reworded |
@@ -224,7 +224,9 @@ Implemented on `agent/task-1167-remove-trial-1851ea` (based on `dev-2.3` @ `46d7
 
 ### T-9 — migration on a throwaway shadow DB
 
-A private container (`timescale/timescaledb-ha:pg18-all`, the HOPE compose image, on 127.0.0.1:55432) was used because the local HOPE Postgres was not running; it was removed afterwards. The shared dev / test databases were not touched. Ledger replayed with `db:migrate:deploy`, TRIAL fixtures inserted, then the new migration applied:
+Re-proven 2026-11-08 after merging `dev-2.3` (TASK-1166 W0, `725bbab72` + `ffae523fc`) and renaming the migration to `20261108140000_task_1167_remove_trial_plan`, so it sorts after W0's `20261108122802_task_1166_ai_platform_providers_availability_governance`, which added `AiModel."limitedToPlans" "core"."TenantPlan"[]`. A private container (`timescale/timescaledb-ha:pg18-all`, the HOPE compose image, on 127.0.0.1:55432) was used and removed afterwards; the shared dev / test databases were not touched.
+
+Ledger replayed through W0 with `db:migrate:deploy`, TRIAL fixtures inserted (including four `AiModel` rows), then the TASK-1167 migration applied:
 
 ```
 == BEFORE
@@ -243,8 +245,13 @@ setting | entitlements.enabled
 setting | entitlements.trial-expiry.enabled
 enum | ENTERPRISE,PRO,TRIAL,STARTER
 trialEndsAt column | 1
+aiModel | m-all | {} | 1
+aiModel | m-pro | {PRO,ENTERPRISE} | 1
+aiModel | m-trial-only | {TRIAL} | 1
+aiModel | m-trial-start | {STARTER,TRIAL,PRO} | 1
+limitedToPlans default | ARRAY[]::core."TenantPlan"[]
 == db:migrate:deploy
-Applying migration `20261108120000_task_1167_remove_trial_plan`
+Applying migration `20261108140000_task_1167_remove_trial_plan`
 All migrations have been successfully applied.
 == AFTER
 tenant | t-pro | PRO | 1
@@ -259,11 +266,18 @@ priceBook | B1000000-0000-0000-0001-000000000002 | STARTER
 setting | entitlements.enabled
 enum | ENTERPRISE,PRO,STARTER
 trialEndsAt column | 0
+aiModel | m-all | {} | 1
+aiModel | m-pro | {PRO,ENTERPRISE} | 1
+aiModel | m-trial-only | {STARTER} | 2
+aiModel | m-trial-start | {PRO,STARTER} | 2
+limitedToPlans default | ARRAY[]::core."TenantPlan"[]
 == prisma migrate diff --from-config-datasource --to-schema src/prisma/db_main --script
 -- This is an empty migration.
 ```
 
-A second, empty database replayed the full ledger from scratch (`All migrations have been successfully applied.`) and `migrate diff` again printed `-- This is an empty migration.`
+`limitedToPlans`: TRIAL becomes STARTER and the list is de-duplicated (`{STARTER,TRIAL,PRO}` → `{PRO,STARTER}`); rows without TRIAL keep their `_version`; the column default `ARRAY[]::"core"."TenantPlan"[]` is dropped before the type swap and restored after it (Prisma's own generated order).
+
+Full replay of every migration (84) on a second, empty database: `All migrations have been successfully applied.` (W0 then TASK-1167 last), and `migrate diff` again printed `-- This is an empty migration.`
 
 ### Gate ②
 
@@ -278,6 +292,16 @@ A second, empty database replayed the full ledger from scratch (`All migrations 
 ```
 
 The one failure is **pre-existing and unrelated**: `expected [ 'embeddings:tei-embed', …(9) ] to deeply equal [ 'deployment:gitlab', …(10) ]` (TASK-1165's GitLab connection, `6ff46fa91`). Re-run with the three TASK-1167 seed files restored to their `dev-2.3` versions it still fails (`Tests  1 failed | 29 passed (30)`).
+
+Re-run for database + domains after merging `dev-2.3` (W0) and the migration change (`vitest related` over the 12 changed `.ts` files in those two packages):
+
+```
+ Test Files  1 failed | 367 passed (368)
+      Tests  1 failed | 4429 passed (4430)
+ FAIL  packages/database/src/prisma/db_main/seed/__tests__/config-plane-seed.test.ts > … (the same pre-existing failure)
+```
+
+database + domains typecheck exit 0 (0 errors), lint exit 0 (0 errors, no warning on a changed file); `gen:model:check` / `gen:entity:check` / `gen:factory:check` no drift, schema coverage OK (122 models, W0 included).
 
 Typecheck (`pnpm --filter <pkg> typecheck`): database, domains, applications, api, admin-console — all exit 0, 0 `error TS`.
 Lint (`pnpm --filter <pkg> lint`): all five exit 0, 0 errors; admin-console runs with `--max-warnings 0`. The only warnings on changed files are on lines this ticket did not touch (prettier quote style in `plan-entitlement.dto.ts` / `tenant-entitlement.dto.ts` lines 10-19 and 92-94, `no-silent-catch` at `entitlements.service.ts:453`).
@@ -300,3 +324,4 @@ Playwright e2e (by instruction); migration against the shared dev / test DB (by 
 | 2026-11-08 | Ticket opened from TASK-1166 OD-3. OD-1..OD-3 recorded. Plan written. |
 | 2026-11-08 | Owner approved the plan; OD-4 (delete the TRIAL plan-entitlement / price-book / settings rows) and OD-5 (remove `trial` from the capabilities response) recorded. Status In Progress. |
 | 2026-11-08 | Implemented layer by layer (TDD); migration `20261108120000_task_1167_remove_trial_plan` proven on a shadow DB; gate ② evidence recorded. Status Review. |
+| 2026-11-08 | Merged `dev-2.3` (TASK-1166 W0). Migration renamed `20261108120000_…` → `20261108140000_task_1167_remove_trial_plan` so it sorts after W0, and now also converts `AiModel.limitedToPlans` (TRIAL → STARTER, de-duplicated; default dropped and restored). Re-proven on a shadow DB (fixtures + full 84-migration replay, empty diff); gate ② re-run for database + domains. |
