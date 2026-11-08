@@ -471,3 +471,30 @@ class TestUsageEstimatedLabel:
             usage_estimated="yes",  # type: ignore[arg-type]
         )
         assert not _is_valid(row)
+
+
+class TestAgentSlug:
+    """TASK-1166 L3: the agent the attempt ran for, as its slug. A token, never free text."""
+
+    def test_the_slug_travels_as_agent_slug(self) -> None:
+        gateway = Recorder()
+        emitter = make(gateway)
+
+        emitter.record(attempt(agent_slug="clinic-summarizer"))
+        emitter.record(attempt())
+        emitter.flush()
+
+        rows = gateway.rows()
+        assert rows[0]["agentSlug"] == "clinic-summarizer"
+        assert "agentSlug" not in rows[1]
+
+    @pytest.mark.parametrize(
+        "slug",
+        ["", "two words", "-leading-dash", "a" * 129, "note: patient has", "x\ny"],
+    )
+    def test_a_slug_that_is_not_a_token_is_invalid(self, slug: str) -> None:
+        emitter = make(Recorder())
+
+        emitter.record(attempt(agent_slug=slug))
+
+        assert dropped_attempts() == {"invalid": 1}

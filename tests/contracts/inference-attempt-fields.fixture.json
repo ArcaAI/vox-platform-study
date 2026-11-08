@@ -1,8 +1,8 @@
 {
-  "_comment": "TASK-1150 C-6. The attempt row, as the gateway accepts it and as hope_obs.inference_attempt sends it. Change the TS constants, the DTO, the Prisma model and the Python emitter together.",
+  "_comment": "TASK-1150 C-6 (agentSlug: TASK-1166 L3). The attempt row, as the gateway accepts it and as hope_obs.inference_attempt sends it. Change the TS constants, the DTO, the Prisma model and the Python emitter together.",
   "required": ["idempotencyKey", "requestId", "tier", "candidateKind", "attempt", "service", "operation", "provider", "startedAt", "status"],
   "optional": [
-    "connectionId", "endpointHost", "model", "deployment", "locality", "fundingTier",
+    "connectionId", "endpointHost", "model", "agentSlug", "deployment", "locality", "fundingTier",
     "queueMs", "ttftMs", "totalMs",
     "requestBytes", "responseBytes", "requestChars", "responseChars", "inputTokens", "outputTokens",
     "errorClass", "httpStatus",
@@ -24,7 +24,8 @@
     "errorClass": "^[A-Za-z_][A-Za-z0-9_.]{0,127}$",
     "host": "^(?:[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|\\[[0-9A-Fa-f:.]{2,45}\\])$",
     "traceId": "^[0-9a-f]{32}$",
-    "spanId": "^[0-9a-f]{16}$"
+    "spanId": "^[0-9a-f]{16}$",
+    "agentSlug": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
   },
   "bannedFieldFragments": ["prompt", "completion", "transcript", "audio", "message", "content", "text", "url"]
 }

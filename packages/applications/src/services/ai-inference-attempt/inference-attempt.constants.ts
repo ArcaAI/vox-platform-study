@@ -36,6 +36,15 @@ export const INFERENCE_ERROR_CLASS_PATTERN = '^[A-Za-z_][A-Za-z0-9_.]{0,127}$';
 export const INFERENCE_HOST_PATTERN = '^(?:[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|\\[[0-9A-Fa-f:.]{2,45}\\])$';
 export const INFERENCE_TRACE_ID_PATTERN = '^[0-9a-f]{32}$';
 export const INFERENCE_SPAN_ID_PATTERN = '^[0-9a-f]{16}$';
+/**
+ * TASK-1166 L3 — an agent slug: a token that starts alphanumeric. Agent slugs are 2–80 lowercase
+ * characters; this is wider so a legacy slug still passes, and narrow enough that no sentence can.
+ */
+export const INFERENCE_AGENT_SLUG_PATTERN = '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$';
+/**
+ * The activity filter's "no agent" value. A slug always starts alphanumeric, so `-` cannot name one.
+ */
+export const INFERENCE_NO_AGENT_FILTER = '-';
 
 /** Upper bound of a Postgres `integer` column. */
 export const INFERENCE_INT_MAX = 2_147_483_647;
@@ -59,6 +68,7 @@ export const INFERENCE_ATTEMPT_FIELDS = [
   'connectionId',
   'endpointHost',
   'model',
+  'agentSlug',
   'deployment',
   'locality',
   'fundingTier',

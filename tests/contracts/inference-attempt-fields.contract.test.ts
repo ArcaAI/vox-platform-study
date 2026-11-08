@@ -94,6 +94,7 @@ describe('inference attempt fields (fixture parity)', () => {
       host: constants.INFERENCE_HOST_PATTERN,
       traceId: constants.INFERENCE_TRACE_ID_PATTERN,
       spanId: constants.INFERENCE_SPAN_ID_PATTERN,
+      agentSlug: constants.INFERENCE_AGENT_SLUG_PATTERN,
     }).toEqual(fixture.patterns);
   });
 });

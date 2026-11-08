@@ -81,6 +81,7 @@ PATTERNS = {
     "host": r"^(?:[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|\[[0-9A-Fa-f:.]{2,45}\])$",
     "traceId": r"^[0-9a-f]{32}$",
     "spanId": r"^[0-9a-f]{16}$",
+    "agentSlug": r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
 }
 
 _TENANTLESS_PREFIX = "tenantless:"
@@ -101,6 +102,7 @@ _OPTIONAL_PATTERNS = {
     "error_class": "errorClass",
     "trace_id": "traceId",
     "span_id": "spanId",
+    "agent_slug": "agentSlug",
 }
 _COMPILED = {name: re.compile(pattern) for name, pattern in PATTERNS.items()}
 _OPTIONAL_VOCABULARIES = {
@@ -145,6 +147,8 @@ class InferenceAttempt:
     connection_id: str | None = None
     endpoint_host: str | None = None  # a host, never a URL
     model: str | None = None
+    # TASK-1166: the agent the attempt ran for, as its slug (a token). None for a call no agent made.
+    agent_slug: str | None = None
     deployment: str | None = None
     locality: str | None = None
     funding_tier: str | None = None

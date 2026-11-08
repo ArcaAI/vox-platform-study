@@ -5,6 +5,7 @@ import { AiDeploymentKind } from '@arcaai/domains';
 
 import { MAX_CURSOR_LIMIT } from '../../../common/cursorPagination';
 import {
+  INFERENCE_AGENT_SLUG_PATTERN,
   INFERENCE_ATTEMPT_MAX_BATCH,
   INFERENCE_ATTEMPT_STATUSES,
   INFERENCE_CANDIDATE_KINDS,
@@ -87,6 +88,12 @@ export class InferenceAttemptItemRequest {
   @IsString()
   @Matches(pattern(INFERENCE_MODEL_PATTERN))
   model?: string | null;
+
+  @ApiPropertyOptional({ description: 'The agent the attempt ran for, by slug. Absent for a call no agent made.' })
+  @IsOptional()
+  @IsString()
+  @Matches(pattern(INFERENCE_AGENT_SLUG_PATTERN))
+  agentSlug?: string | null;
 
   @ApiPropertyOptional({ description: 'How the model is deployed.' })
   @IsOptional()
@@ -350,6 +357,9 @@ export class AiInferenceAttemptResponse {
 
   @ApiPropertyOptional({ description: 'The model id.', nullable: true })
   model!: string | null;
+
+  @ApiPropertyOptional({ description: 'The agent the attempt ran for, by slug. Null for a call no agent made.', nullable: true })
+  agentSlug!: string | null;
 
   @ApiPropertyOptional({ description: 'How the model is deployed.', nullable: true })
   deployment!: AiDeploymentKind | null;

@@ -52,6 +52,9 @@ model AiInferenceAttempt {
   connectionId String?
   endpointHost String?
   model        String?
+  // TASK-1166 L3 — the agent the attempt ran for, by slug, where the emitter knows it (text's
+  // generate request, STT's resolved spec). A token, never free text; null for a call no agent made.
+  agentSlug    String?
   deployment   AiDeploymentKind?
   locality     String?
   fundingTier  String?
@@ -103,5 +106,7 @@ model AiInferenceAttempt {
   // TASK-1166 (OD-8) — the cross-tenant request list groups by (tenant,
   // request) inside a bounded, newest-first time window.
   @@index([startedAt(sort: Desc), tenantId, requestId], name: "AiInferenceAttempt_startedAt_tenant_request_idx")
+  // TASK-1166 L3 — the activity boards' agent filter, inside a newest-first window.
+  @@index([agentSlug, startedAt(sort: Desc)], name: "AiInferenceAttempt_agentSlug_startedAt_idx")
   @@schema("core")
 }

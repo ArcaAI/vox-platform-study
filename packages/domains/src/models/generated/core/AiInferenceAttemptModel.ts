@@ -19,6 +19,7 @@ export class AiInferenceAttempt extends BaseTenantDataModel {
   public connectionId: string | null;
   public endpointHost: string | null;
   public model: string | null;
+  public agentSlug: string | null;
   public deployment: Enums.AiDeploymentKind | null;
   public locality: string | null;
   public fundingTier: string | null;
@@ -57,6 +58,7 @@ export class AiInferenceAttempt extends BaseTenantDataModel {
     this.connectionId = data.connectionId;
     this.endpointHost = data.endpointHost;
     this.model = data.model;
+    this.agentSlug = data.agentSlug;
     this.deployment = data.deployment;
     this.locality = data.locality;
     this.fundingTier = data.fundingTier;
