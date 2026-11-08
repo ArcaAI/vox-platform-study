@@ -108,7 +108,7 @@ Lane R and lane F both live in `apps/vllm` but on disjoint files. `pool.py` belo
 
 ## Implementation Summary
 
-Code lanes F, R, B, G, A and C are merged into `dev-2.3` (not pushed). Lane D (deployment) and the dev rollout (OD-6) are open. The console runtime check (rule 13) is NOT RUN: the local dev stack is down.
+Code lanes F, R, B, G, A and C are merged into `dev-2.3`; lane D is merged into hope-v2-deployment `main` (`ac5892c`). Nothing is pushed. The dev rollout (OD-6) is open and needs an owner go. The console runtime check (rule 13) is NOT RUN: the local dev stack is down.
 
 | AC | State | Evidence |
 |---|---|---|
@@ -118,7 +118,7 @@ Code lanes F, R, B, G, A and C are merged into `dev-2.3` (not pushed). Lane D (d
 | AC-4 Unload | **Met** in code and unit tests; console runtime check NOT RUN | `evict` + drain ≤ 25 s + shutdown; `ENGINE_PINNED` without `force`; `POST /api/v1/engines/unload` for single replicas |
 | AC-5 Any ASR family | **Met** (Cohere-Transcribe) | English WER 0.011, identical to HF; `FAMILY_UNSUPPORTED` 409 on both routes; per-engine clip limit (Whisper 30 s, Cohere 35 s); unsupported languages refused. §AC-5, §AC-5.1 |
 | AC-6 Batch | **Met** | Windows already concurrent on dev-2.3; orphan-window race on failure fixed; 10 windows × 200 ms: 2016 → 202 ms |
-| AC-7 Distribution | Open | Lane D after this merge; dev rollout only on an owner go (OD-6) |
+| AC-7 Distribution | **Met in manifests**; rollout open (OD-6) | Lane D `cb2ee23`: Redis egress 6379 + `REDIS_URL` (same Redis, DB 0 as the gateway; the pool had no Redis access before); dev pinned to GPU0 with the TASK-1031 pattern (`NVIDIA_VISIBLE_DEVICES=all`, `CUDA_VISIBLE_DEVICES=0`, no `nvidia.com/gpu` request); N replicas behind one Service share the card (continuity, not throughput); `replicas: 0` everywhere; runbook §6c. No prod overlay: prod already asks for 6 GPU units on one A6000 with no time-slicing (gaps listed in §6c) |
 | AC-8 Platform rules | Held | No new env var; no tenant in metric labels; SYSTEM-only, platform-admin-only residency surface |
 
 **Merges into `dev-2.3`:** F `6c2b17f26`, R `a29a5591e`, B `20ffb1e36`, G `2c6f03b73`, A (lane A `647402caa` + merge), follow-up `68fa0df82` (heartbeat reads concurrent, rule 01 performance), C `f0990ae58` + merge (vLLM pools panel on the model-residency screen: pools, per-replica status, load/pin/unload with reason, all nine refusals named, force unload after `ENGINE_PINNED`, refetch until convergence or 60 s). Console after merge: `vitest run src/features/model-residency` 32 files / 308 tests passed; typecheck and lint clean.
@@ -136,6 +136,10 @@ Code lanes F, R, B, G, A and C are merged into `dev-2.3` (not pushed). Lane D (d
 - e2e: **no affected spec exists**. No Playwright spec covers model-residency (TASK-1055 routes included); authz is covered by the controller and service unit tests
 - Trap: after C-1, `@arcaai/types` must be rebuilt before `@arcaai/applications` typechecks (stale `dist`)
 
+**Deployment gates (hope-v2-deployment `main` after the merge, run as CI runs them):** dev, staging, prod, standalone, aws-dev and aws-prod all render; kubeconform 0 invalid on all six; `check-config-refs` 251 refs resolve; `check-secret-keys` 620 refs resolve; capacity (aws-prod, aws-dev, dev limits-only) holds; envfrom-coverage, probes, s3fs-argv and models-mount pass. Not run: orbstack (needs the gitignored `local/ca.crt`).
+
+**Before OD-6 (dev rollout):** (1) promote a new `hope-v2/vllm` image built from `dev-2.3`: the pinned dev digest is from `16723c51`, which has none of this ticket; (2) `nvidia-smi` on `ssh gpu` before scaling: STT and NLP place unplaced model loads on GPU0; (3) publish the ml-en checkpoint to the bucket and pin it through the console. Owner choice: a second pool instance on GPU1.
+
 **NOT RUN:** the Docker image build on `dell` (disk: Docker's data root shares `/dev/vdb` with k3s at 80.5 %, image GC at 85 %); CI builds the 0.30.0 image. The 0.33.0 image is a CI follow-up, only if upgrading.
 
 **Residual risks (lane A):** pools are read from the settings cache (≤ 45 s stale on a multi-node gateway); the gateway and vllm must share the Redis DB for heartbeats.
@@ -147,3 +151,4 @@ Code lanes F, R, B, G, A and C are merged into `dev-2.3` (not pushed). Lane D (d
 - 2026-11-07: lane G AC-1/AC-2 on `dell` (venv, not image: disk); lane G AC-5 found three adapter defects, fixed by F `c3c218ba6` and R `dcf643b23`, re-proven live (G `64c750966`).
 - 2026-11-08: owner rule restated: every landed lane is merged into `dev-2.3` before any worktree or branch is removed. F, R, B, G, A merged; stage ③ green; the five lane worktrees and branches removed after the merge. Lane C (console vLLM panel) started in `../hope-v2-task-1164-console`.
 - 2026-11-08: lane C (console vLLM panel) merged into `dev-2.3`; its worktree and branch removed after the merge.
+- 2026-11-08: lane D (deployment) merged into hope-v2-deployment `main` (`ac5892c`), checks re-run there, worktree and branch removed. `apps/vllm/README.md` corrected: the image does install `redis`.

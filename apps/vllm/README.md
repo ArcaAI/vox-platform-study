@@ -181,7 +181,7 @@ This process serves ONE entry of the platform setting `vllm.pools`, named by `VL
   `{accepted_kinds: string[], max_resident: number, vram_budget_gib: number,
   resident_gib: number, loaded: [{runtime_key, slug, kind, vram_gib, pinned, inflight,
   load_seconds}], loading: string[], unloading: string[]}`. Uses the existing `REDIS_URL`;
-  blank — or the `redis` package missing, as in the image today — disables it (logged once
+  blank — or the `redis` package missing (the image installs it from `pyproject.toml`) — disables it (logged once
   at startup) while the tick keeps running.
 * **Engine sizing** comes from the MODEL ROW (`AiModel._metadata.serving`, D-11):
   `gpu_memory_utilization = round(vramGiB / device total GiB, 3)` (device total from NVML,
@@ -280,9 +280,9 @@ vLLM 0.30.0 pins `torch==2.13.0`, `fastapi<0.137` and `transformers>=5.10.4`; th
 workspace cannot hold that (every member needs `fastapi>=0.141.1`). So `apps/vllm` has its
 own `pyproject.toml` + `uv.lock` (path sources for `hope-env` / `hope-obs`); the image is
 `vllm/vllm-openai:v0.30.0` (digest-pinned) with the shell installed on top, constrained to
-the image's versions. Lazily imported and undeclared on purpose: `huggingface_hub` (the HF
-pull), `redis` (push invalidation — absent from the image, TTL only) and `pynvml` (vLLM's
-`nvidia-ml-py`; the image build asserts it).
+the image's versions. `redis` (push invalidation and the residency heartbeat) is declared in
+`pyproject.toml`, so the image installs it. Lazily imported and undeclared on purpose:
+`huggingface_hub` (the HF pull) and `pynvml` (vLLM's `nvidia-ml-py`; the image build asserts it).
 
 ## Bench
 
