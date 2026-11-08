@@ -111,7 +111,10 @@ export class AiModelRegistrationController {
   })
   @ApiResponse({ status: 403, description: 'Platform administrators only, with no working tenant selected.' })
   @ApiResponse({ status: 404, description: '`PROVIDER_CONNECTION_NOT_FOUND` — no platform connection with that id.' })
-  @ApiResponse({ status: 409, description: '`MODEL_ALREADY_REGISTERED` — `conflicts` lists each id that is already registered or whose slug is taken.' })
+  @ApiResponse({
+    status: 409,
+    description: '`MODEL_ALREADY_REGISTERED` — `conflicts` lists each id that is already registered or whose slug is taken.',
+  })
   async registerFromProvider(@Body() request: RegisterFromProviderRequest): Promise<RegisterFromProviderResponse> {
     return this.aiModelService.registerFromProvider(request);
   }

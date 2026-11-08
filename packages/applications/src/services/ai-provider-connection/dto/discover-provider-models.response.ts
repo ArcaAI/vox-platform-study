@@ -39,7 +39,11 @@ export class DiscoverProviderModelsResponse {
   @ApiProperty({ description: 'Serving provider id.', example: 'openai-compatible' })
   provider!: string;
 
-  @ApiProperty({ description: 'The provider type (stored, or derived for an engine row); `null` for a cloud vendor.', nullable: true, enum: PROVIDER_TYPE_IDS })
+  @ApiProperty({
+    description: 'The provider type (stored, or derived for an engine row); `null` for a cloud vendor.',
+    nullable: true,
+    enum: PROVIDER_TYPE_IDS,
+  })
   providerType!: ProviderTypeId | null;
 
   @ApiProperty({

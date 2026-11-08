@@ -79,8 +79,7 @@ export class RegisterProviderModelEntry {
 
   @ApiPropertyOptional({
     description:
-      'D-3 — limit the model to these plans. Empty or omitted = every tenant. `TRIAL` is refused (OD-3: plans are ' +
-      'STARTER, PRO and ENTERPRISE).',
+      'D-3 — limit the model to these plans. Empty or omitted = every tenant. ' + '`TRIAL` is refused (OD-3: plans are STARTER, PRO and ENTERPRISE).',
     enum: TenantPlan,
     isArray: true,
     example: ['PRO', 'ENTERPRISE'],

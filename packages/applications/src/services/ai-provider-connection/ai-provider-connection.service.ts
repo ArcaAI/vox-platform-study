@@ -232,7 +232,8 @@ export class AiProviderConnectionService extends BaseService implements IProvide
       where: { tenantId: SYSTEM_TENANT_ID, sourceConnectionId: { in: rows.map((row) => row.id) }, resourceStatus: ResourceStatusType.ENABLED },
     } as never);
     for (const model of models) {
-      if (model.sourceConnectionId && counts.has(model.sourceConnectionId)) counts.set(model.sourceConnectionId, (counts.get(model.sourceConnectionId) ?? 0) + 1);
+      if (model.sourceConnectionId && counts.has(model.sourceConnectionId))
+        counts.set(model.sourceConnectionId, (counts.get(model.sourceConnectionId) ?? 0) + 1);
     }
     return counts;
   }
@@ -2073,7 +2074,8 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     if (!next) {
       throw new BadRequestException({
         code: CONNECTION_ERROR_CODES.PROVIDER_TYPE_REQUIRED,
-        message: 'A platform self-hosted provider must say which type it is: send `providerType` (ollama, lm-studio, hope-vllm, hope-llama-cpp or custom).',
+        message:
+          'A platform self-hosted provider must say which type it is: send `providerType` (ollama, lm-studio, hope-vllm, hope-llama-cpp or custom).',
         service,
       });
     }

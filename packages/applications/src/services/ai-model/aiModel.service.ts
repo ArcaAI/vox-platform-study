@@ -1,4 +1,13 @@
-import { Injectable, BadRequestException, ConflictException, Inject, Logger, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Logger,
+  NotFoundException,
+  Optional,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { warnAndFallback } from '../../common/swallow-policy';
 import { ClsService } from 'nestjs-cls';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -613,7 +622,9 @@ export class AiModelService extends BaseService implements IAiModelService {
       const modelId = registeredByWireId.get(entry.wireModelId);
       if (modelId) return [{ wireModelId: entry.wireModelId, reason: 'already-registered' as const, modelId }];
       if (slugHolders[index]) {
-        return [{ wireModelId: entry.wireModelId, reason: 'slug-taken' as const, slug: entry.slug, suggestedSlug: nextFreeSlug(entry.slug, takenSlugs) }];
+        return [
+          { wireModelId: entry.wireModelId, reason: 'slug-taken' as const, slug: entry.slug, suggestedSlug: nextFreeSlug(entry.slug, takenSlugs) },
+        ];
       }
       return [];
     });
