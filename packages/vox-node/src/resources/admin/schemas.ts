@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 731 component schemas the generated surface transitively
+ * Only the 747 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -6406,7 +6406,7 @@ export interface ModelServingFactsRequest {
   maxNumSeqs?: number;
   /** LM Studio concurrent sequences for this model. */
   parallel?: number;
-  /** GiB of GPU memory one engine of this model claims inside its pool`s `vramBudgetGiB` (`vllm.pools`). Must be greater than 0. Required unless the body names only LM Studio fields. */
+  /** GiB of GPU memory one engine of this model claims inside its pool`s `vramBudgetGiB` (`vllm.pools`). Greater than 0, at most 80. Required unless the body names only LM Studio fields. On a vLLM-pinned row, refused 409 `VRAM_BUDGET_EXCEEDED` above the pool budget and `GPU_CAPACITY_EXCEEDED` above the card. */
   vramGiB?: number;
 }
 
@@ -10953,6 +10953,47 @@ export interface VersionDiffResponse {
   to: ContextItemVersionResponse;
 }
 
+export interface VllmCardPoolResponse {
+  pool: string;
+  /** Replicas `vllm.placement` puts on the card. */
+  replicas: number;
+  vramBudgetGiB: number;
+}
+
+export interface VllmCardReplicaResponse {
+  pod: string;
+  pool: string;
+  residentGiB: number;
+}
+
+export interface VllmEngineShapeResponse {
+  enforceEager: boolean | null;
+  maxNumSeqs: number | null;
+  vramGiB: number;
+}
+
+export interface VllmGpuCardResponse {
+  freeMiB: number;
+  /** Physical index (DCGM `gpu`), the one `vllm.placement` pins by. */
+  index: number;
+  name: string;
+  /** Current use by non-vLLM workloads; null without DCGM. */
+  otherWorkloadsMiB: number | null;
+  /** Observed 24 h peak of non-vLLM workloads (DCGM 24 h max minus the current vLLM share); null without DCGM. */
+  otherWorkloadsPeakMiB24h: number | null;
+  /** The pools placed on this card. */
+  pools: VllmCardPoolResponse[];
+  /** The live replicas on this card. */
+  replicas: VllmCardReplicaResponse[];
+  /** `heartbeat` = only a replica reports this card; other use is unknown. */
+  source: 'dcgm' | 'heartbeat';
+  totalMiB: number;
+  usedMiB: number;
+  uuid: string | null;
+  /** MiB the vllm replicas on the card claim. */
+  vllmResidentMiB: number;
+}
+
 export interface VllmLoadedEngineResponse {
   /** Requests holding a lease on the engine. */
   inFlight: number;
@@ -10961,18 +11002,124 @@ export interface VllmLoadedEngineResponse {
   pinned: boolean;
   /** `<AiModel.id>:<checksum|v<version>>`. */
   runtimeKey: string;
+  /** The shape the engine was BUILT with; null on heartbeat v1. */
+  shape: VllmEngineShapeResponse;
   slug: string;
   /** GiB the engine claims of the pool budget. */
   vramGiB: number;
 }
 
+export interface VllmPlacementApplyResponse {
+  /** The file actions of the commit. */
+  actions: VllmPlacementFileActionResponse[];
+  capacity: 'checked' | 'not_required' | 'forced';
+  checkedGpus: number[];
+  /** Hand-written instance files no longer placed, left in the repo (never deleted). */
+  keptFiles: string[];
+  /** `unchanged` = the repo already holds this placement; nothing committed. */
+  outcome: 'requested' | 'unchanged';
+  request: VllmPlacementRequestResponse;
+  unavailableGpus: number[];
+}
+
+export interface VllmPlacementFileActionResponse {
+  action: 'create' | 'update' | 'delete';
+  filePath: string;
+}
+
+export interface VllmPlacementRepoResponse {
+  baseUrl: string;
+  env: string;
+  project: string;
+}
+
+export interface VllmPlacementRequestResponse {
+  /** Whether the MR is set to merge when its pipeline succeeds (retried on read until it is). */
+  autoMergeSet: boolean;
+  branch?: string | null;
+  commitSha?: string | null;
+  env?: string | null;
+  /** Why it failed (MR closed, CI failed, GitLab refused). */
+  failureReason?: string | null;
+  mergeCommitSha?: string | null;
+  mergeRequestIid?: number | null;
+  mergeRequestUrl?: string | null;
+  /** The placement this request applies. */
+  placement: Record<string, { instances: Array<{ gpu: number; replicas: number }> }> | null;
+  reason?: string | null;
+  requestId: string;
+  requestedAt: string;
+  requestedBy?: string | null;
+  /** requested → committed (branch pushed) → merged (MR merged after CI) → synced → running; or failed. */
+  status: 'requested' | 'committed' | 'merged' | 'synced' | 'running' | 'failed';
+  updatedAt?: string | null;
+}
+
+export interface VllmPlacementUpdateRequest {
+  /** Apply even when a placed card cannot be measured (409 `GPU_INVENTORY_UNAVAILABLE` otherwise). Audited. Never waives `GPU_CAPACITY_EXCEEDED`. */
+  force?: boolean;
+  /** `{<pool>: {instances: [{gpu, replicas}]}}` — gpu: physical index (≥ 0, once per pool); replicas: 0..4. */
+  placement: Record<string, { instances: Array<{ gpu: number; replicas: number }> }>;
+  /** Why — recorded on the audit event and in the merge request. */
+  reason?: string | null;
+}
+
+export interface VllmPlacementViewResponse {
+  /** Whether the GitLab token is in Vault (`VLLM_PLACEMENT_GITLAB_TOKEN`). Its value is never returned. */
+  credential: 'present' | 'missing';
+  /** `{<pool>: {instances: [{gpu, replicas}]}}` — gpu: physical index (≥ 0, once per pool); replicas: 0..4. */
+  placement: Record<string, { instances: Array<{ gpu: number; replicas: number }> }>;
+  repo: VllmPlacementRepoResponse;
+  /** The last placement request, its status refreshed on read. */
+  request: VllmPlacementRequestResponse;
+  /** `vllm.placement.repo.servicePools` — only these pools may be placed (each has a Service in the repo base). */
+  servicePools: string[];
+  /** Where `synced` / `running` come from: the instance heartbeats (the gateway has no Argo client). */
+  statusSource: 'heartbeats';
+}
+
+export interface VllmPoolChangeResponse {
+  /** `not_required` = the change puts no more GiB on any card (unplaced pool, or a lower budget); `forced` = some card could not be measured and `force` was passed. */
+  capacity: 'checked' | 'not_required' | 'forced';
+  /** GPU indices measured against. */
+  checkedGpus: number[];
+  /** The pool after the change; null once deleted. */
+  config: VllmPoolConfigResponse;
+  outcome: 'created' | 'updated' | 'deleted';
+  pool: string;
+  /** GPU indices that could not be measured (only with `capacity: forced`). */
+  unavailableGpus: number[];
+}
+
+export interface VllmPoolConfigResponse {
+  acceptedKinds: string[];
+  evict: string[];
+  inflightFactor?: number | null;
+  maxResidentEngines: number;
+  pins: string[];
+  vramBudgetGiB: number;
+}
+
+export interface VllmPoolModelReplicaStatus {
+  /** The built shape; null when not resident or the replica runs heartbeat v1. */
+  builtShape: VllmEngineShapeResponse;
+  /** The replica (pod name). */
+  pod: string;
+  /** Whether the built shape is the row`s desired one (a desired field left to the engine default matches anything); null when unknown. */
+  shapeCurrent: boolean | null;
+  /** Where the model stands on that replica, from its last heartbeat (≤ 10 s old). `reloading` = re-warming to a new shape (TASK-1165). */
+  status: 'loaded' | 'loading' | 'unloading' | 'reloading' | 'absent';
+}
+
 export interface VllmPoolModelResponse {
   /** The SYSTEM catalogue row, or null when no such row exists. */
   aiModelId: string | null;
+  /** The shape the catalogue row asks for (`_metadata.serving`); null when the row is missing or not servable. */
+  desiredShape: VllmEngineShapeResponse;
   evicted: boolean;
   modelRef: string;
   pinned: boolean;
-  replicas: VllmReplicaModelStatus[];
+  replicas: VllmPoolModelReplicaStatus[];
 }
 
 export interface VllmPoolResidencyResponse {
@@ -10988,22 +11135,59 @@ export interface VllmPoolResidencyResponse {
   vramBudgetGiB: number;
 }
 
+export interface VllmPoolUpsertRequest {
+  /** The model kinds the pool serves. */
+  acceptedKinds: Array<'asr' | 'llm' | 'tts'>;
+  /** Apply even when a card the pool is placed on cannot be measured (409 `GPU_INVENTORY_UNAVAILABLE` otherwise). Audited. Never waives `GPU_CAPACITY_EXCEEDED`. */
+  force?: boolean;
+  /** Resident engines per replica; the idle least-recently-used one is evicted beyond it. */
+  maxResidentEngines: number;
+  /** Why — recorded on the audit event. */
+  reason?: string | null;
+  /** GiB of GPU memory each replica of the pool may fill with engines. Checked against every card the pool is placed on. */
+  vramBudgetGiB: number;
+}
+
+export interface VllmReloadingEngineResponse {
+  fromShape: VllmEngineShapeResponse;
+  runtimeKey: string;
+  slug: string;
+  toShape: VllmEngineShapeResponse;
+}
+
+export interface VllmReplicaGpuResponse {
+  freeMiB: number;
+  /** CUDA ordinal (PCI-bus order) as the replica sees it. */
+  index: number;
+  name: string;
+  totalMiB: number;
+  usedMiB: number;
+  /** NVML UUID; the join key with DCGM. */
+  uuid: string;
+}
+
 export interface VllmReplicaModelStatus {
   /** The replica (pod name). */
   pod: string;
-  /** Where the model stands on that replica, from its last heartbeat (≤ 10 s old). */
-  status: 'loaded' | 'loading' | 'unloading' | 'absent';
+  /** Where the model stands on that replica, from its last heartbeat (≤ 10 s old). `reloading` = re-warming to a new shape (TASK-1165). */
+  status: 'loaded' | 'loading' | 'unloading' | 'reloading' | 'absent';
 }
 
 export interface VllmReplicaResponse {
   acceptedKinds: string[];
+  /** The card this replica runs on; null on heartbeat v1 or without NVML. */
+  gpu: VllmReplicaGpuResponse;
   loaded: VllmLoadedEngineResponse[];
   /** Runtime keys being built. */
   loading: string[];
   maxResident: number;
   pod: string;
+  /** Engines being re-warmed to a new shape. */
+  reloading: VllmReloadingEngineResponse[];
   /** GiB the replica holds or is about to hold (resident + releasing + loading). */
   residentGiB: number;
+  /** Heartbeat schema: 1 (TASK-1164) or 2 (TASK-1165, carries `gpu`, shapes and `reloading`). */
+  schemaVersion: number;
   /** Runtime keys draining / shutting down. */
   unloading: string[];
   vramBudgetGiB: number;
@@ -11054,6 +11238,12 @@ export interface VllmResidencyUnloadRequest {
 }
 
 export interface VllmResidencyViewResponse {
+  /** TASK-1165 — every GPU with its vLLM pools and replicas and its other workloads. */
+  cards: VllmGpuCardResponse[];
+  /** TASK-1165 — whether DCGM per-card readings were available. */
+  dcgm: 'live' | 'unavailable';
+  /** TASK-1165 — `vllm.capacity.headroomGiB`, the GiB kept free per card in capacity checks. */
+  headroomGiB: number;
   /** `live` = replicas read from Redis; `unavailable` = Redis could not be read, so replica state is UNKNOWN (never "absent"). */
   heartbeat: 'live' | 'unavailable';
   /** A replica that misses heartbeats this long drops out of `replicas`. */

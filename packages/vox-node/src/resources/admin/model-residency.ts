@@ -30,6 +30,11 @@ import type {
   PinModelResidencyRequest,
   UnloadModelResidencyRequest,
   UpdateModelResidencyPolicyRequest,
+  VllmPlacementApplyResponse,
+  VllmPlacementUpdateRequest,
+  VllmPlacementViewResponse,
+  VllmPoolChangeResponse,
+  VllmPoolUpsertRequest,
   VllmResidencyChangeResponse,
   VllmResidencyLoadRequest,
   VllmResidencyPinRequest,
@@ -45,7 +50,7 @@ import type {
  * names the scope in that error's message.
  *
  * Backed by controllers ModelResidencyController, ModelResidencyHistoryController, VllmResidencyController
- * (19 routes). Several controllers sharing one scope share one
+ * (23 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -355,6 +360,72 @@ export class AdminModelResidencyResource extends AdminResource {
     return this.request<VllmResidencyChangeResponse>({
       method: 'PUT',
       path: 'admin/model-residency/vllm/pins',
+      body,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * vLLM GPU placement and the last placement request
+   *
+   * The desired placement (`vllm.placement`), the deployment repo it is committed to, the pools that have a Service there, whether the GitLab token is in Vault, and the last request with its status (requested → committed → merged → synced → running, or failed), refreshed on read from the merge request and the instance heartbeats.
+   *
+   * `GET /api/v1/admin/model-residency/vllm/placement` — `VllmResidencyController.placement`.
+   */
+  placement(options: AdminRequestOptions = {}): Promise<VllmPlacementViewResponse> {
+    return this.request<VllmPlacementViewResponse>({
+      method: 'GET',
+      path: 'admin/model-residency/vllm/placement',
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Apply a vLLM GPU placement through the deployment repo
+   *
+   * Validates the placement (C-4 rules; pools declared in `vllm.pools` and with a Service in the repo base), checks every card it uses, then writes `vllm.placement` and commits the rendered overlay to the deployment repo on `vllm-placement/<requestId>` with a merge request to `main` that merges when its pipeline succeeds; Argo syncs it. Nothing is applied to the cluster directly. Audited.
+   *
+   * `PUT /api/v1/admin/model-residency/vllm/placement` — `VllmResidencyController.applyPlacement`.
+   */
+  applyPlacement(body: VllmPlacementUpdateRequest, options: AdminRequestOptions = {}): Promise<VllmPlacementApplyResponse> {
+    return this.request<VllmPlacementApplyResponse>({
+      method: 'PUT',
+      path: 'admin/model-residency/vllm/placement',
+      body,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Delete a vLLM pool
+   *
+   * Removes the pool from `vllm.pools`. Refused while the pool is placed on a GPU or pins a model. Audited.
+   *
+   * `DELETE /api/v1/admin/model-residency/vllm/pools/{pool}` — `VllmResidencyController.deletePool`.
+   */
+  deletePool(pool: string, options: AdminRequestOptions = {}): Promise<VllmPoolChangeResponse> {
+    return this.request<VllmPoolChangeResponse>({
+      method: 'DELETE',
+      path: `admin/model-residency/vllm/pools/${encodePathSegment(String(pool))}`,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Create or update one vLLM pool
+   *
+   * Sets the pool`s `acceptedKinds`, `vramBudgetGiB` and `maxResidentEngines` in `vllm.pools` (its pins, evict list and inflight factor are kept). When the change puts more GiB on a card the pool is placed on, the card is checked: pools` budgets + other workloads` 24 h peak + `vllm.capacity.headroomGiB` must fit its total. A budget below a pinned model`s `vramGiB` is refused. Audited.
+   *
+   * `PUT /api/v1/admin/model-residency/vllm/pools/{pool}` — `VllmResidencyController.putPool`.
+   */
+  putPool(pool: string, body: VllmPoolUpsertRequest, options: AdminRequestOptions = {}): Promise<VllmPoolChangeResponse> {
+    return this.request<VllmPoolChangeResponse>({
+      method: 'PUT',
+      path: `admin/model-residency/vllm/pools/${encodePathSegment(String(pool))}`,
       body,
       signal: options.signal,
       timeoutMs: options.timeoutMs,
