@@ -222,6 +222,12 @@ export interface AiModel {
   availabilityCheckedAt?: string | null;
   availabilityDetail?: unknown;
   isPlatformDefaultFor: AiTaskKind[];
+  /**
+   * TASK-1166 (D-3) — the plans this built-in model is limited to; empty = every tenant. Optional: the
+   * registry list does not carry it yet (see the W5-C2 hand-over), so a reader treats absence as "not
+   * reported", never as "all tenants". The availability editor reads the real value from its dry run.
+   */
+  limitedToPlans?: string[];
   /** Canonical runtime provider id: ollama | lm-studio | azure | bedrock | built-in | sarvam | … */
   provider?: string | null;
   /** Model architecture family: gemma4, granite, whisper, ... */

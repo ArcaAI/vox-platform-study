@@ -139,7 +139,7 @@ describe('AiModelsScreen — the HF-organised catalogue grid', () => {
     stubFetch(() => Response.json(envelope([MODEL])));
     renderWithProviders(<AiModelsScreen />);
 
-    expect(screen.getByRole('heading', { level: 1, name: 'AI Model Registry' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: "Model registry" })).toBeDefined();
     expect(await screen.findByText('ArcaAI Whisper ML-EN (GGUF)')).toBeDefined();
     expect(screen.getByText('arcaai-whisper-large-ml-en-gguf')).toBeDefined();
     expect(screen.getByText('automatic-speech-recognition')).toBeDefined();
@@ -172,7 +172,7 @@ describe('AiModelsScreen — the HF-organised catalogue grid', () => {
   it('mirrors the loaded layout with skeletons while the list is in flight', () => {
     stubFetch(() => new Promise<Response>(() => {}));
     const { container } = renderWithProviders(<AiModelsScreen />);
-    expect(screen.getByRole('heading', { level: 1, name: 'AI Model Registry' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: "Model registry" })).toBeDefined();
     expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
   });
 
@@ -180,7 +180,7 @@ describe('AiModelsScreen — the HF-organised catalogue grid', () => {
     stubFetch(() => Response.json(envelope([])));
     renderWithProviders(<AiModelsScreen />);
     expect(await screen.findByText('No models registered yet')).toBeDefined();
-    expect(screen.getAllByRole('button', { name: 'Register model' }).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByRole('button', { name: 'Register models' }).length).toBeGreaterThanOrEqual(2);
   });
 
   it('surfaces a block error with retry and refetches the list', async () => {
@@ -292,7 +292,7 @@ describe('AiModelsScreen — inventory + "in bucket, not registered"', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Register orphan-model/q4-0-123456789abc/' }));
 
     // TASK-1023: the hand-off opens the ONE Register sheet on the Local tab with the prefix preselected.
-    const form = await screen.findByRole('dialog', { name: 'Register model' });
+    const form = await screen.findByRole('dialog', { name: 'Register models' });
     expect(within(form).getByRole('tab', { name: 'Local path', selected: true })).toBeDefined();
     expect(await within(form).findByText('/mnt/models-bucket/orphan-model/q4-0-123456789abc/')).toBeDefined();
   });

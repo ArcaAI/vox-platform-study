@@ -104,7 +104,11 @@ export function PlatformDefaultDialog({ model, open, onOpenChange }: { model: Ai
                 ))}
               </ul>
             ) : null}
+            <p>
+              Changes the platform default for {added.length + removed.length} {added.length + removed.length === 1 ? 'task' : 'tasks'}.
+            </p>
             {removed.length > 0 ? <p>Withdrawn for: {removed.map((task) => TASK_KIND_LABELS[task]).join(', ')}.</p> : null}
+            {model?.deploymentKind === 'CLOUD' ? <p>Cloud candidates receive pseudonymized text.</p> : null}
             <div className="flex items-start gap-2">
               <Checkbox id={ackId} checked={acknowledged} onCheckedChange={(checked) => setAcknowledged(checked === true)} />
               <Label htmlFor={ackId}>I understand every tenant without its own selection switches to this default.</Label>
