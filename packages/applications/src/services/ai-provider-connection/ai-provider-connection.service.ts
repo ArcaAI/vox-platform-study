@@ -20,6 +20,7 @@ import {
   AiProviderConnectionFactory,
   AiProviderConnectionRepository,
   CoreDatabaseService,
+  ResourceStatusType,
   ResourceType,
   SYSTEM_TENANT_ID,
   SysEventType,
@@ -67,6 +68,8 @@ import {
   isCloudByoProvider,
   isKnownCloudVendorHost,
   isKnownProviderId,
+  isProviderTypeId,
+  isSlugAddressedSystemRow,
   isTenantSelfHostProvider,
   isTenantVisibleBuiltIn,
   mayTenantHold,
@@ -211,9 +214,27 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     if (!TENANT_VISIBLE_BUILT_IN_SERVICES.includes(service)) return [];
     const systemRows = (await this.readTier(service, SYSTEM_TENANT_ID)).filter((row) => isTenantVisibleBuiltIn(service, row.provider));
     const hasCanonicalLmStudio = systemRows.some((row) => row.provider === 'lm-studio');
-    return systemRows
-      .filter((row) => !(hasCanonicalLmStudio && row.provider === 'lmstudio'))
-      .map((row) => AiProviderConnectionDtoMapper.toTenantBuiltInView(row));
+    const visible = systemRows.filter((row) => !(hasCanonicalLmStudio && row.provider === 'lmstudio'));
+    const modelCounts = await this.countSystemModelsBySourceConnection(visible.filter((row) => isSlugAddressedSystemRow(service, row.provider)));
+    return visible.map((row) => AiProviderConnectionDtoMapper.toTenantBuiltInView(row, modelCounts.get(row.id)));
+  }
+
+  /**
+   * TASK-1166 AC-A3 — how many ENABLED platform models each slug-addressed SYSTEM provider serves, in
+   * ONE read. Engine rows are left out: their models name the engine by provider id, not by
+   * `sourceConnectionId`, so a count here would read a misleading zero. Absent repository → no counts.
+   */
+  private async countSystemModelsBySourceConnection(rows: AiProviderConnectionEntity[]): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    if (rows.length === 0 || !this.aiModelRepository) return counts;
+    for (const row of rows) counts.set(row.id, 0);
+    const models = await this.aiModelRepository.findAll({
+      where: { tenantId: SYSTEM_TENANT_ID, sourceConnectionId: { in: rows.map((row) => row.id) }, resourceStatus: ResourceStatusType.ENABLED },
+    } as never);
+    for (const model of models) {
+      if (model.sourceConnectionId && counts.has(model.sourceConnectionId)) counts.set(model.sourceConnectionId, (counts.get(model.sourceConnectionId) ?? 0) + 1);
+    }
+    return counts;
   }
 
   async getRow(service: ProviderService, slug: string, tenantId?: string): Promise<AiProviderConnectionResponse> {
@@ -524,6 +545,7 @@ export class AiProviderConnectionService extends BaseService implements IProvide
 
     const tx = this.crossTenantLane(scopedTenantId);
     const existing = await this.connectionRepository.findByTenantServiceSlug(service, slug, scopedTenantId, tx);
+    if (existing && ev === 0) await this.assertSystemSiblingSlugFree(service, slug, dto, existing, scopedTenantId, tx);
 
     // WHICH VENDOR. On an update the row already answered it and the answer is
     // immutable; on a create the body says so, or the slug does when it is
@@ -534,14 +556,16 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     // keeps the name it was created under whatever the lists say today.
     if (!existing) this.assertSlugNotReserved(service, slug, provider);
     this.assertWriteAllowed(service, provider, scopedTenantId);
-    // Past `assertWriteAllowed`, so this is always a tenant row.
+    // TASK-1166 — past `assertWriteAllowed` this is a tenant row, or a SYSTEM self-hosted sibling (OD-1).
     const selfHost = isTenantSelfHostProvider(service, provider);
-    if (selfHost) this.assertSelfHostedInferenceAvailable(scopedTenantId);
+    const tenantSelfHost = selfHost && scopedTenantId !== SYSTEM_TENANT_ID;
+    if (tenantSelfHost) this.assertSelfHostedInferenceAvailable(scopedTenantId);
+    this.assertProviderTypeShape(service, provider, dto, existing, scopedTenantId);
     // The platform tier has no notion of a named or non-default connection at
     // all, so it is answered BEFORE the default is reasoned about — otherwise a
     // platform `isDefault: false` would get the tenant-tier advice ("elect
     // another row") for a tier that has no other row to elect.
-    this.assertPlatformTierShape(slug, provider, dto, scopedTenantId);
+    this.assertPlatformTierShape(service, slug, provider, dto, scopedTenantId);
 
     // Is this row its provider's DEFAULT once the write lands? Every
     // multiplicity rule below is a statement about that answer.
@@ -550,7 +574,7 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     this.assertMultiplicityAllowed(service, slug, provider, scopedTenantId, willBeDefault);
     // Here, before the create/revive/update split, so all three are covered by one check.
     if (selfHost) this.assertSelfHostRow(dto, existing);
-    await this.assertEndpointAllowed(dto.baseUrl, scopedTenantId, selfHost ? this.allowedPrivateHostsFor(scopedTenantId) : undefined);
+    await this.assertEndpointAllowed(dto.baseUrl, scopedTenantId, tenantSelfHost ? this.allowedPrivateHostsFor(scopedTenantId) : undefined);
 
     if (!existing) {
       if (ev !== undefined && ev !== 0) {
@@ -644,6 +668,8 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     // TASK-958 — `name` is the one free-text field: renaming is what it is FOR
     // (the slug is immutable precisely so renaming stays free).
     if (dto.name !== undefined) changes.name = dto.name;
+    // TASK-1166 — the type picks the adapter and the console tabs; an admin may correct it.
+    if (dto.providerType !== undefined) changes.providerType = dto.providerType;
     // Electing this row as the default is a change to THIS row too; the previous
     // default is cleared beside it, in one transaction (below).
     if (willBeDefault && !existing.isDefault) changes.defaultForProvider = provider;
@@ -884,7 +910,8 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     // provider; a named sibling is reachable only by id, never by provider name.
     const tenantRow = tenantRows.find((r) => r.isDefault && r.enabled);
     if (tenantRow) return this.toResolved(tenantRow, 'tenant');
-    const systemRow = systemRows.find((r) => r.enabled);
+    // TASK-1166 (OD-1) — a slug-addressed SYSTEM sibling is reached by id only (above), never by name.
+    const systemRow = systemRows.find((r) => r.enabled && !isSlugAddressedSystemRow(service, r.provider));
     if (systemRow) return this.toResolved(systemRow, 'system');
     return null;
   }
@@ -997,6 +1024,10 @@ export class AiProviderConnectionService extends BaseService implements IProvide
         // platform SPEND, and only that is gated by R6.
         if (tier === 'system' && isCloud && !systemEntitled) continue;
 
+        // TASK-1166 (OD-1) — the fold is keyed by PROVIDER NAME, and a slug-addressed SYSTEM sibling
+        // has no name of its own to occupy: it reaches the wire through the model that names it by id.
+        if (tier === 'system' && isSlugAddressedSystemRow(service, row.provider)) continue;
+
         const entry = await this.toOverrideEntry(row, service);
         if (entry) overrides[row.provider] = entry;
       }
@@ -1081,6 +1112,7 @@ export class AiProviderConnectionService extends BaseService implements IProvide
       provider,
       slug,
       name: dto.name ?? null,
+      providerType: dto.providerType ?? null,
       // TASK-958 — the FIRST connection of a provider is its default; an
       // explicit `isDefault: true` on a later one flips it (the previous default
       // is cleared in the same transaction, see `withDefaultFlip`).
@@ -1153,6 +1185,7 @@ export class AiProviderConnectionService extends BaseService implements IProvide
       // decided by the same rule a create obeys (and by then the caller has
       // already flipped the previous default, if it is electing this one).
       name: dto.name ?? null,
+      providerType: dto.providerType ?? null,
       defaultForProvider: (options.markDefault ?? true) ? provider : null,
       baseUrl: dto.baseUrl ?? null,
       region: dto.region ?? null,
@@ -1981,8 +2014,17 @@ export class AiProviderConnectionService extends BaseService implements IProvide
    * inherits BY PROVIDER NAME, so a second row there, or a demoted one, is a
    * value no cascade could ever reach.
    */
-  private assertPlatformTierShape(slug: string, provider: string, dto: UpsertAiProviderConnectionRequest, scopedTenantId: string): void {
+  private assertPlatformTierShape(
+    service: ProviderService,
+    slug: string,
+    provider: string,
+    dto: UpsertAiProviderConnectionRequest,
+    scopedTenantId: string,
+  ): void {
     if (scopedTenantId !== SYSTEM_TENANT_ID) return;
+    // TASK-1166 (OD-1) — self-hosted SYSTEM rows are slug-addressed siblings; only cloud vendors keep
+    // the one-row rule, because only they are inherited by provider name.
+    if (isSlugAddressedSystemRow(service, provider)) return;
     if (slug === provider && dto.isDefault !== false) return;
     throw new BadRequestException({
       code: CONNECTION_ERROR_CODES.PLATFORM_ONE_PER_PROVIDER,
@@ -1993,6 +2035,73 @@ export class AiProviderConnectionService extends BaseService implements IProvide
         'is a value no cascade could reach.',
       slug,
       provider,
+    });
+  }
+
+  /**
+   * TASK-1166 AC-A1 — `providerType` belongs to the self-hosted provider only. A SYSTEM row on it must
+   * carry one (it picks the adapter and the console tabs); a tenant row may. Anything else has no type:
+   * a cloud vendor is not a provider type, and an engine row is presented with its type by mapping.
+   */
+  private assertProviderTypeShape(
+    service: ProviderService,
+    provider: string,
+    dto: UpsertAiProviderConnectionRequest,
+    existing: AiProviderConnectionEntity | null,
+    scopedTenantId: string,
+  ): void {
+    const selfHost = isTenantSelfHostProvider(service, provider);
+    if (dto.providerType !== undefined && dto.providerType !== null) {
+      if (!selfHost) {
+        throw new BadRequestException({
+          code: CONNECTION_ERROR_CODES.PROVIDER_TYPE_NOT_APPLICABLE,
+          message: `'${provider}' has no provider type; \`providerType\` applies to '${TENANT_SELF_HOST_PROVIDER_ID}' connections only.`,
+          provider,
+          service,
+        });
+      }
+      if (!isProviderTypeId(dto.providerType)) {
+        throw new BadRequestException({
+          code: CONNECTION_ERROR_CODES.PROVIDER_TYPE_REQUIRED,
+          message: `'${String(dto.providerType)}' is not a provider type.`,
+          providerType: dto.providerType,
+        });
+      }
+    }
+    if (!selfHost || scopedTenantId !== SYSTEM_TENANT_ID) return;
+    const next = dto.providerType !== undefined ? dto.providerType : (existing?.providerType ?? null);
+    if (!next) {
+      throw new BadRequestException({
+        code: CONNECTION_ERROR_CODES.PROVIDER_TYPE_REQUIRED,
+        message: 'A platform self-hosted provider must say which type it is: send `providerType` (ollama, lm-studio, hope-vllm, hope-llama-cpp or custom).',
+        service,
+      });
+    }
+  }
+
+  /**
+   * TASK-1166 AC-A2 — a CREATE (`If-Match: "0"`) on a SYSTEM self-hosted slug that is already taken is a
+   * 409 naming a free slug, not a precondition failure: siblings are created by name, and the admin needs
+   * the next free name rather than a version number. Updates (a real version) are untouched.
+   */
+  private async assertSystemSiblingSlugFree(
+    service: ProviderService,
+    slug: string,
+    dto: UpsertAiProviderConnectionRequest,
+    existing: AiProviderConnectionEntity,
+    scopedTenantId: string,
+    tx?: CoreDatabaseService['baseClient'],
+  ): Promise<void> {
+    if (scopedTenantId !== SYSTEM_TENANT_ID) return;
+    const provider = dto.provider ?? existing.provider;
+    if (!isSlugAddressedSystemRow(service, provider) && !isSlugAddressedSystemRow(service, existing.provider)) return;
+    const taken = new Set((await this.connectionRepository.findByTenantIdAndService(service, scopedTenantId, tx)).map((row) => row.slug));
+    throw new ConflictException({
+      code: CONNECTION_ERROR_CODES.SLUG_TAKEN,
+      message: `A platform '${service}' connection named '${slug}' already exists. Choose another name, for example '${suggestFreeSlug(slug, taken)}'.`,
+      slug,
+      service,
+      suggestedSlug: suggestFreeSlug(slug, taken),
     });
   }
 
@@ -2312,10 +2421,12 @@ export class AiProviderConnectionService extends BaseService implements IProvide
       if (!isSuperAdmin(this.requestUser)) {
         throw new ForbiddenException('Platform provider connections are managed by super administrators only.');
       }
-      if (provider === TENANT_SELF_HOST_PROVIDER_ID) {
+      // TASK-1166 (OD-1, AC-A1/A5) — the platform may hold the self-hosted provider on llm, stt and tts.
+      // Embeddings and the integration planes stay platform engines (`PLATFORM_SELF_HOST_PROVIDERS`).
+      if (provider === TENANT_SELF_HOST_PROVIDER_ID && !isTenantSelfHostProvider(service, provider)) {
         throw new BadRequestException({
           code: CONNECTION_ERROR_CODES.TENANT_SELF_HOST_ONLY,
-          message: `'${provider}' names a tenant's own service, so it cannot be a platform connection. Platform engines keep their own named rows.`,
+          message: `'${provider}' does not serve the '${service}' capability; that capability is served by the platform's own engines.`,
           provider,
           service,
         });
@@ -2394,5 +2505,14 @@ export class AiProviderConnectionService extends BaseService implements IProvide
       throw new BadRequestException('Tenant ID is required');
     }
     return scoped;
+  }
+}
+
+/** TASK-1166 AC-A2 — the first `<slug>-<n>` (n ≥ 2) not in `taken`, kept within the 63-character slug limit. */
+function suggestFreeSlug(slug: string, taken: ReadonlySet<string>): string {
+  for (let n = 2; ; n += 1) {
+    const suffix = `-${n}`;
+    const candidate = `${slug.slice(0, 63 - suffix.length).replace(/-+$/, '')}${suffix}`;
+    if (!taken.has(candidate)) return candidate;
   }
 }

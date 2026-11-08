@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ModelTaskType } from '@arcaai/domains';
-import { CONNECTION_ENABLED_SEMANTICS, PROVIDER_SERVICES } from '../constants';
+import { CONNECTION_ENABLED_SEMANTICS, PROVIDER_SERVICES, PROVIDER_TYPE_IDS, type ProviderTypeId } from '../constants';
 
 /**
  * One model DECLARED on this connection (TASK-890 §3.7a) — a projection of the
@@ -123,6 +123,24 @@ export class AiProviderConnectionResponse {
   @ApiProperty({ description: 'Ceiling — per-request timeout in seconds. Null = no opinion.', nullable: true })
   timeoutS!: number | null;
 
+  @ApiProperty({
+    description:
+      'TASK-1166 — the self-hosted provider type (`ollama`, `lm-studio`, `hope-vllm`, `hope-llama-cpp`, `custom`). ' +
+      'Stored on an `openai-compatible` row; derived for an engine row (`vllm` → `hope-vllm`); `null` for a cloud vendor.',
+    nullable: true,
+    enum: PROVIDER_TYPE_IDS,
+  })
+  providerType!: ProviderTypeId | null;
+
+  @ApiProperty({
+    description: 'TASK-1166 — persisted health from the last probe: `HEALTHY`, `DEGRADED`, `UNREACHABLE` or `NOT_TESTED`.',
+    example: 'NOT_TESTED',
+  })
+  healthStatus!: string;
+
+  @ApiProperty({ description: 'TASK-1166 — when the health was last measured (ISO 8601); `null` = never.', nullable: true })
+  healthCheckedAt!: string | null;
+
   @ApiProperty({ description: 'Row version for optimistic concurrency. 0 when no row exists yet.' })
   version!: number;
 
@@ -137,6 +155,19 @@ export class AiProviderConnectionResponse {
     enum: ['platform'],
   })
   managedBy?: 'platform';
+
+  @ApiPropertyOptional({
+    description: 'TASK-1166 AC-A3 — on a built-in a tenant is shown: the provider kind. Every built-in is self-hosted.',
+    enum: ['self-hosted'],
+  })
+  kind?: 'self-hosted';
+
+  @ApiPropertyOptional({
+    description:
+      'TASK-1166 AC-A3 — on a built-in self-hosted provider (`openai-compatible`) a tenant is shown: how many enabled ' +
+      'platform models it serves. Absent on engine rows, whose models are not linked by connection.',
+  })
+  modelCount?: number;
 
   @ApiPropertyOptional({
     description:

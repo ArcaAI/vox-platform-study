@@ -198,6 +198,9 @@ export const TENANT_VISIBLE_BUILT_IN_SERVICES: readonly ProviderService[] = Obje
  */
 export function isTenantVisibleBuiltIn(service: ProviderService, provider: string): boolean {
   if (!TENANT_VISIBLE_BUILT_IN_SERVICES.includes(service)) return false;
+  // TASK-1166 AC-A3 — a SYSTEM self-hosted provider (`openai-compatible` + `providerType`) is a
+  // built-in for every tenant too. The caller passes SYSTEM rows only.
+  if (isTenantSelfHostProvider(service, provider)) return true;
   if (service === 'llm') return ENGINE_SERVED_PROVIDERS.has(provider);
   return isPlatformSelfHostProvider(service, provider);
 }
@@ -217,6 +220,11 @@ export function isTenantVisibleBuiltIn(service: ProviderService, provider: strin
  *
  * Locality comes from the MODEL ROW (`deploymentKind = SELF_HOSTED` → `local`, OD-9), so with no
  * row it stays `cloud`, which fails safe.
+ *
+ * TASK-1166 (OD-1) — the PLATFORM may hold it too, on the same services: a SYSTEM row with a
+ * `providerType` is a self-hosted provider the platform operates and every tenant sees as a built-in.
+ * SYSTEM rows on it are addressed by slug (several per service) and are reached by connection id
+ * only, never by provider name (`isSlugAddressedSystemRow`). The name stays for its many readers.
  */
 export const TENANT_SELF_HOST_PROVIDER_ID = 'openai-compatible';
 
@@ -229,6 +237,15 @@ export const TENANT_SELF_HOST_PROVIDERS: Readonly<Partial<Record<ProviderService
 /** Whether `(service, provider)` names a tenant's own OpenAI-compatible service. */
 export function isTenantSelfHostProvider(service: ProviderService, provider: string): boolean {
   return (TENANT_SELF_HOST_PROVIDERS[service] ?? []).includes(provider);
+}
+
+/**
+ * TASK-1166 (OD-1) — whether a SYSTEM row on `(service, provider)` is one of several slug-addressed
+ * siblings rather than THE platform row for its provider. Such a row is never a by-name fallback:
+ * a model reaches it through `AiModel.sourceConnectionId`. Cloud vendors stay one SYSTEM row each.
+ */
+export function isSlugAddressedSystemRow(service: ProviderService, provider: string): boolean {
+  return isTenantSelfHostProvider(service, provider);
 }
 
 /** Whether a TENANT may hold, and resolve, a connection row for `(service, provider)`. */
@@ -412,8 +429,10 @@ export const MODEL_TASK_TYPE_SERVICE: Readonly<Record<ModelTaskType, ProviderSer
  * `tenant-self-host` (TASK-1150, owner decision 2026-11-04). Any other TENANT-owned row is
  * `cloud-byo` whatever its provider says: the tenant plane owns no platform engines and
  * stages no weights, so such a row can only be its own vendor account (§2.7 #9: a tenant
- * `AiModel` row IS the BYO declaration). Only SYSTEM rows reach the three platform classes,
- * and a SYSTEM row naming the tenant self-host provider is `null`: the platform cannot hold it.
+ * `AiModel` row IS the BYO declaration). Only SYSTEM rows reach the three platform classes.
+ * TASK-1166 (OD-1) — a SYSTEM row on the self-hosted provider (`openai-compatible`, llm/stt/tts) is
+ * `engine-served`: a server the platform operates, usable while its connection is enabled. Its
+ * connection is the one the row names (`sourceConnectionId`), never one found by provider name.
  */
 export function providerClassOf(
   service: ProviderService | null,
@@ -429,6 +448,7 @@ export function providerClassOf(
   // (`PLATFORM_SELF_HOST_PROVIDERS.stt` makes its connection SYSTEM-only and opens the ASR
   // credential gate), and its rows must be judged by that connection, not by the bucket (D-13).
   if (ENGINE_SERVED_PROVIDERS.has(provider)) return 'engine-served';
+  if (service && isSlugAddressedSystemRow(service, provider)) return 'engine-served';
   if (service && isPlatformSelfHostProvider(service, provider)) return 'platform-self-host';
   if (service && isCloudByoProvider(service, provider)) return 'cloud-platform';
   return null;
@@ -521,7 +541,10 @@ export const CONNECTION_ERROR_CODES = Object.freeze({
   SLUG_RESERVED: 'CONNECTION_SLUG_RESERVED',
   /** 400 — a NON-DEFAULT row on a service that serves no per-tenant model rows (D-9). */
   MULTIPLICITY_UNSUPPORTED: 'CONNECTION_MULTIPLICITY_UNSUPPORTED',
-  /** 400 — the platform (SYSTEM) tier is one row per provider: `slug === provider`, always the default. */
+  /**
+   * 400 — the platform (SYSTEM) tier is one row per CLOUD provider: `slug === provider`, always the default.
+   * TASK-1166 (OD-1) — self-hosted SYSTEM rows (`openai-compatible`) are slug-addressed siblings instead.
+   */
   PLATFORM_ONE_PER_PROVIDER: 'PLATFORM_CONNECTION_PER_PROVIDER',
   /**
    * 400 — `isDefault: false` on the row that IS (or would be) the default.
@@ -547,7 +570,10 @@ export const CONNECTION_ERROR_CODES = Object.freeze({
    * The platform key is presented only to the endpoint the platform stored.
    */
   PLATFORM_KEY_ENDPOINT_LOCKED: 'PLATFORM_KEY_ENDPOINT_LOCKED',
-  /** 400 — a SYSTEM row on the tenant self-host provider. It names a tenant's own service. */
+  /**
+   * 400 — the self-hosted provider on a service that does not serve it (embeddings and the integration
+   * planes, AC-A5). Since TASK-1166 a SYSTEM `openai-compatible` row on llm/stt/tts is allowed.
+   */
   TENANT_SELF_HOST_ONLY: 'CONNECTION_TENANT_SELF_HOST_ONLY',
   /** 400 — a tenant self-host connection with no `baseUrl`: nothing else says where it is. */
   ENDPOINT_REQUIRED: 'CONNECTION_ENDPOINT_REQUIRED',
@@ -555,6 +581,12 @@ export const CONNECTION_ERROR_CODES = Object.freeze({
   CLOUD_VENDOR_HOST: 'CONNECTION_CLOUD_VENDOR_HOST',
   /** 400 — `apiKey` sent with `extraJson.authMode: none`. */
   AUTH_MODE_KEY_CONFLICT: 'CONNECTION_AUTH_MODE_KEY_CONFLICT',
+  /** 400 — TASK-1166 AC-A1: a SYSTEM self-hosted connection must say which provider type it is. */
+  PROVIDER_TYPE_REQUIRED: 'CONNECTION_PROVIDER_TYPE_REQUIRED',
+  /** 400 — TASK-1166: `providerType` on a provider that has no type (a cloud vendor, an engine row). */
+  PROVIDER_TYPE_NOT_APPLICABLE: 'CONNECTION_PROVIDER_TYPE_NOT_APPLICABLE',
+  /** 409 — TASK-1166 AC-A2: a create on a SYSTEM self-hosted slug already taken; carries `suggestedSlug`. */
+  SLUG_TAKEN: 'CONNECTION_SLUG_TAKEN',
   /** 403 — a platform admin switched tenant self-hosted inference off for this tenant. */
   TENANT_SELF_HOSTED_INFERENCE_DISABLED: 'TENANT_SELF_HOSTED_INFERENCE_DISABLED',
 } as const);
