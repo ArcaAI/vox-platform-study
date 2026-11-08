@@ -7,8 +7,9 @@ service into an SSRF proxy. The guard lives in ``hope_runtime_models`` (``evalua
 
 **When it applies** — every entry whose ``funding`` is not ``'platform'`` (an unstamped entry
 is the tenant's): every tenant row, a cloud vendor's included. A platform-funded row (a SYSTEM connection) is in-cluster and keeps the
-plain client (AC-4). The new ``openai-compatible`` engine is the exception that proves the
-rule: a SYSTEM connection cannot hold it, so it is always guarded.
+plain client (AC-4). That holds for ``openai-compatible`` too since TASK-1166, where a SYSTEM
+connection may hold it: its client is plain but keeps the header allow-list
+(:func:`platform_async_client`).
 
 **What it does**
 
@@ -174,6 +175,22 @@ def guarded_async_client(
         transport = _WireHeaderAllowList(transport)
     return httpx.AsyncClient(
         transport=transport,
+        timeout=timeout_s,
+        follow_redirects=False,
+        trust_env=False,
+    )
+
+
+def platform_async_client(*, timeout_s: float, limits: httpx.Limits) -> httpx.AsyncClient:
+    """The client for a SYSTEM ``openai-compatible`` connection (TASK-1166).
+
+    Platform-operated, so it may sit on a private in-cluster address and is not guarded (the same
+    exemption every platform-funded row has). It is still a server outside this service, so it
+    gets the guarded client's other protections: the header allow-list, no redirects and no
+    environment proxies.
+    """
+    return httpx.AsyncClient(
+        transport=_WireHeaderAllowList(httpx.AsyncHTTPTransport(limits=limits)),
         timeout=timeout_s,
         follow_redirects=False,
         trust_env=False,

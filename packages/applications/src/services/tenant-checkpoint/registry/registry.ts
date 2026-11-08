@@ -251,6 +251,10 @@ const CONFIG_CONTENT: CheckpointModelDescriptor[] = [
   rec('AiModel', 'CONFIG_CONTENT', true, {
     notes: 'Mixed model: only BYO (tenant-owned) rows match $1; the SYSTEM catalogue ("Hope provider") is never captured.',
   }),
+  rec('TenantAiOptOut', 'CONFIG_CONTENT', true, {
+    notes:
+      'TASK-1166: a tenant switch-off of one SYSTEM model or provider. modelId/connectionId reference SYSTEM rows (FK Cascade) that are never captured.',
+  }),
 ];
 
 // ============================================================================================
@@ -427,6 +431,9 @@ const LOGS: CheckpointModelDescriptor[] = [
   }),
   log('AiActivityRun', false, TENANT, { notes: 'Per-AI-activity run record (ids and numbers only); telemetry, never restored.' }),
   log('AiInferenceAttempt', false, TENANT, { notes: 'Per-attempt inference record (ids and numbers only); telemetry, never restored.' }),
+  log('AiProviderConnectionAction', false, TENANT, {
+    notes: 'TASK-1166: append-only record of platform actions on a tenant endpoint (D-2); never restored.',
+  }),
   log('TenantUsageMeter', true),
   log('TenantPlanHistory', false),
   log('BillingInvoice', true),

@@ -1,4 +1,5 @@
-"""`openai-compatible` speech-to-text loader — a TENANT's own server (TASK-1150, C-3/C-4).
+"""`openai-compatible` speech-to-text loader — a TENANT's own server (TASK-1150, C-3/C-4), or
+a self-hosted server the platform registered as a SYSTEM connection (TASK-1166).
 
 A tenant runs an OpenAI-compatible transcription server (vLLM, LocalAI, Speaches, ...) and
 registers it as an ``AiProviderConnection(stt, openai-compatible)``. A model row with
@@ -16,8 +17,9 @@ being the TENANT's:
   what fails closed. Funding therefore meters ``BYOK`` against the tenant's connection
   (``resolve_usage_attribution``), as every tenant row does; this engine is NOT in the
   self-hosted set.
-* **Egress is guarded unconditionally.** A SYSTEM connection cannot hold this provider, so
-  every call is to a tenant-authored URL; see :mod:`stt.core.tenant_egress`.
+* **Egress is guarded for a tenant row.** A tenant-authored URL goes through the guard; see
+  :mod:`stt.core.tenant_egress`. A SYSTEM connection (TASK-1166, ``funding = 'platform'``) is
+  platform-operated, may be an in-cluster Service, and is not guarded (``platform_funded``).
 * **The platform's identity never rides along.** ``X-Service-Token`` and ``X-Tenant-Id`` are
   for peers; this server receives only ``Authorization: Bearer <key>``.
 
@@ -62,6 +64,10 @@ class OpenAICompatibleAsrConfig:
     max_concurrent: int | None  # per-process in-flight cap for this connection; None = unbounded
     allowed_private_hosts: tuple[str, ...] = ()  # the tenant's `inference.egress` allow-list
     connection_id: str | None = None
+    #: TASK-1166 — a SYSTEM connection (`funding == 'platform'`): platform-operated, possibly an
+    #: in-cluster Service, so it is not egress-guarded. False for a tenant row and for any entry
+    #: without the stamp (the fail-safe), so a hand-built config is guarded too.
+    platform_funded: bool = False
 
     def __repr__(self) -> str:  # never leak the key, never print the URL
         return (
@@ -154,6 +160,7 @@ class OpenAICompatibleLoader(BaseModelLoader):
             max_concurrent=int(raw_max) if raw_max is not None else None,
             allowed_private_hosts=tenant_egress.private_hosts(entry),
             connection_id=str(raw_connection) if raw_connection else None,
+            platform_funded=not tenant_egress.is_guarded(tenant_egress.egress_extra(entry)),
         )
         logger.info(
             "stt.openai_compatible.model_bound",
