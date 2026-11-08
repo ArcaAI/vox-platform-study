@@ -6,7 +6,7 @@
  * because a wrong selection would disable the wrong (or too many) resources.
  */
 import { describe, it, expect } from 'vitest';
-import { wouldExceedLimit, selectResourcesToDisable, isTrialExpired } from '../enforcement';
+import { wouldExceedLimit, selectResourcesToDisable } from '../enforcement';
 
 describe('wouldExceedLimit (block-new)', () => {
   it('never blocks an unlimited (null) limit', () => {
@@ -60,23 +60,5 @@ describe('selectResourcesToDisable (newest-first soft-disable)', () => {
     const rows = [r('b', '2026-01-01'), r('a', '2026-01-01'), r('c', '2026-01-01')];
     // All equal → oldest-first becomes id order [a,b,c]; limit 1 keeps 'a'.
     expect(selectResourcesToDisable(rows, 1)).toEqual(['b', 'c']);
-  });
-});
-
-describe('isTrialExpired', () => {
-  const now = new Date('2026-03-10T00:00:00.000Z');
-
-  it('is false for a null clock', () => {
-    expect(isTrialExpired(null, now)).toBe(false);
-    expect(isTrialExpired(undefined, now)).toBe(false);
-  });
-
-  it('is true once the clock is at/before now', () => {
-    expect(isTrialExpired(new Date('2026-03-09T23:59:59.999Z'), now)).toBe(true);
-    expect(isTrialExpired(new Date('2026-03-10T00:00:00.000Z'), now)).toBe(true);
-  });
-
-  it('is false while the clock is still in the future', () => {
-    expect(isTrialExpired(new Date('2026-03-10T00:00:00.001Z'), now)).toBe(false);
   });
 });

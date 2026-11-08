@@ -121,8 +121,8 @@ model PlanEntitlement {
 
   // Per-capability INCLUDED ALLOWANCES over the same UTC-calendar-month windows
   // . Usage above an allowance is billed as overage at the SELL
-  // rate rather than blocked — soft caps for paid tiers, hard caps only for
-  // TRIAL (D12).
+  // rate rather than blocked — soft caps for every plan (D12; the TRIAL
+  // hard-cap tier left with TRIAL, TASK-1167).
   //
   // Per-capability rather than a fungible credit pool: healthcare buyers price
   // PREDICTABILITY over fungibility, and the market signal is unambiguous
@@ -202,7 +202,7 @@ model PlanEntitlement {
   // display-only: `LoopContextSignalService` resolves it on every signal, and a
   // `false` here suppresses the ContextAdded / consultation-ending / loop-cancel
   // signals sent to `ConsultationLoopWorkflow`. `false` on STARTER (the loop is
-  // a premium capability), `true` on TRIAL/PRO/ENTERPRISE. Composed with the
+  // a premium capability), `true` on PRO/ENTERPRISE. Composed with the
   // `consultation.loop.emergencyStop` kill-switch, which can only SUBTRACT.
   featureAgenticLoop Boolean @default(true)
 
@@ -214,7 +214,7 @@ model PlanEntitlement {
   // platform default — it never falls to zero, which is the failure mode an
   // eligibility flag consulted at read time would produce.
   //
-  // `false` on STARTER/TRIAL, `true` on PRO/ENTERPRISE (seed 15-entitlements.ts).
+  // `false` on STARTER, `true` on PRO/ENTERPRISE (seed 15-entitlements.ts).
   //
   // There is deliberately NO `TenantEntitlement` tri-state override of this one,
   // unlike its three neighbours. A per-tenant override of an eligibility bound is

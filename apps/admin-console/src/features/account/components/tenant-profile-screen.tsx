@@ -30,7 +30,6 @@ const PLAN_LABELS: Record<TenantPlan, string> = {
   ENTERPRISE: 'Enterprise',
   PRO: 'Pro',
   STARTER: 'Starter',
-  TRIAL: 'Trial',
 };
 
 /** Display names for the gateway's stable capability keys (unknown keys render as-is). */
@@ -166,17 +165,6 @@ function PlanUsagePanel() {
         <Badge variant="outline" className="text-muted-foreground font-mono text-xs">
           enforcement: {capabilities.enforcementEnabled ? 'on' : 'off'}
         </Badge>
-        {capabilities.trial.isTrial ? (
-          capabilities.trial.expired ? (
-            <StatusBadge label="Trial expired" colorRole="destructive" icon={<StatusDot colorRole="destructive" size="sm" />} />
-          ) : (
-            <StatusBadge
-              label={`Trial ends ${formatDateTime(capabilities.trial.trialEndsAt, 'date')}`}
-              colorRole="warning"
-              icon={<StatusDot colorRole="warning" size="sm" />}
-            />
-          )
-        ) : null}
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
         <CapabilityList title="Quantity limits" rows={capabilities.quantities} />

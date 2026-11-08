@@ -8,7 +8,7 @@ import { SYSTEM_TENANT_ID, SEED_USER_IDS, SEED_GLOBAL_SETTING_IDS, SEED_PLAN_ENT
  *
  * Seeds three things:
  *   1. The platform-wide per-plan default matrix (`PlanEntitlement`, one row per
- *      `TenantPlan`). This is the proposed STARTER → TRIAL → PRO → ENTERPRISE
+ *      `TenantPlan`). This is the STARTER → PRO → ENTERPRISE
  *      matrix anchored at ~100 seats for ENTERPRISE. `null` = unlimited.
  *   2. The entitlements enforcement kill-switch (`entitlements.enabled`
  *      GlobalSetting) under the platform tenant. The fresh-DB seed value is
@@ -207,13 +207,13 @@ interface PlanEntitlementSeed {
   // `packages/applications/src/services/entitlements/__tests__/plan-matrix-parity.test.ts`.
   featurePaletteStt: boolean;
   // Does this plan include the harness AGENTIC LOOP ? `false` on
-  // STARTER (premium capability), `true` on TRIAL/PRO/ENTERPRISE. Kept in sync by
+  // STARTER (premium capability), `true` on PRO/ENTERPRISE. Kept in sync by
   // `packages/applications/src/services/entitlements/__tests__/plan-matrix-parity.test.ts`.
   featureAgenticLoop: boolean;
   // TASK-998 OD-4 — may a tenant on this plan hold its OWN per-provider cloud-ASR
   // capacity allocation (`TenantEntitlement.sttProviderQuotas`)? The "Pro plan and
   // above" half of the owner decision: `false` on STARTER, `true` on
-  // TRIAL/PRO/ENTERPRISE. Enforced on the WRITE path only, so a plan without it
+  // PRO/ENTERPRISE. Enforced on the WRITE path only, so a plan without it
   // resolves the PLATFORM DEFAULT, never zero. Kept in sync with
   // `entitlements.constants.ts`'s `PLAN_ENTITLEMENT_DEFAULTS` by
   // `plan-matrix-parity.test.ts`.
@@ -253,7 +253,7 @@ interface PlanEntitlementSeed {
  */
 const planRateLimitPerMinute = (maxUsers: number): number => Math.ceil(Math.max(maxUsers * (0.3 * 26.0 + 0.7 * 8.5) * 3, maxUsers * 44.1) / 50) * 50;
 
-// TRIAL is a 1-week PRO-entitled window (Q4), so it shares PRO's values.
+// PRO plan values.
 const PRO_VALUES = {
   maxUsers: 25,
   maxDepartments: 10,
@@ -352,7 +352,6 @@ export const PLAN_ENTITLEMENTS: PlanEntitlementSeed[] = [
     // per minute per seat — a single measured document load is 8.0 requests.
     rateLimitPerMinute: planRateLimitPerMinute(5),
   },
-  { id: SEED_PLAN_ENTITLEMENT_IDS.TRIAL, plan: TenantPlan.TRIAL, ...PRO_VALUES },
   { id: SEED_PLAN_ENTITLEMENT_IDS.PRO, plan: TenantPlan.PRO, ...PRO_VALUES },
   {
     id: SEED_PLAN_ENTITLEMENT_IDS.ENTERPRISE,

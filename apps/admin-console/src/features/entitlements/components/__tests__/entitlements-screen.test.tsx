@@ -82,7 +82,6 @@ const CAPABILITIES: EntitlementCapabilities = {
   modelTier: 'advanced',
   rateLimitTier: 'elevated',
   rateLimitPerMinute: 120,
-  trial: { isTrial: false, trialEndsAt: null, daysRemaining: null, expired: false },
 };
 
 const OVERRIDE: TenantEntitlement = {
@@ -515,19 +514,12 @@ describe('EntitlementsScreen', () => {
     expect(await axe(dialog)).toHaveNoViolations();
   });
 
-  it('runs the trial-expiry sweep from the header behind a confirm', async () => {
-    const calls = stubEntitlements((call) => {
-      if (call.method === 'POST' && call.url.endsWith('/admin/entitlements/trial-expiry/run')) {
-        return Response.json({ examined: 5, downgraded: 2, tenantIds: ['t-8', 't-9'] });
-      }
-      return undefined;
-    });
+  it('offers no trial-expiry action (TASK-1167 OD-3)', async () => {
+    stubEntitlements(() => undefined);
     renderWithProviders(<EntitlementsScreen />);
 
-    fireEvent.click(await screen.findByRole('button', { name: /run trial expiry/i }));
-    const dialog = await screen.findByRole('alertdialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: /run trial expiry/i }));
-
-    await waitFor(() => expect(calls.some((call) => call.method === 'POST' && call.url.endsWith('/admin/entitlements/trial-expiry/run'))).toBe(true));
+    expect(await screen.findByText('Pro')).toBeDefined();
+    expect(screen.queryByRole('button', { name: /trial expiry/i })).toBeNull();
+    expect(screen.queryByText('Trial')).toBeNull();
   });
 });

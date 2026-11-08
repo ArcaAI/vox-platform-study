@@ -194,7 +194,7 @@ describe('EntitlementsService', () => {
 
   describe('resolveForTenant', () => {
     it('resolves a plan-less RESERVED tenant to ungated-legacy (OD-5)', async () => {
-      tenantRepository.findById.mockResolvedValue({ plan: null, trialEndsAt: null });
+      tenantRepository.findById.mockResolvedValue({ plan: null });
       tenantEntitlementRepository.findByTenant.mockResolvedValue(null);
 
       const resolved = await makeService().resolveForTenant(ENTITLEMENTS_TENANT_ID);
@@ -205,7 +205,7 @@ describe('EntitlementsService', () => {
     });
 
     it('falls back to the seeded matrix when no DB plan row exists', async () => {
-      tenantRepository.findById.mockResolvedValue({ plan: 'STARTER', trialEndsAt: null });
+      tenantRepository.findById.mockResolvedValue({ plan: 'STARTER' });
       planEntitlementRepository.findByPlan.mockResolvedValue(null);
       tenantEntitlementRepository.findByTenant.mockResolvedValue(null);
 
@@ -217,7 +217,7 @@ describe('EntitlementsService', () => {
     });
 
     it('layers a per-tenant override on top of the plan default', async () => {
-      tenantRepository.findById.mockResolvedValue({ plan: 'PRO', trialEndsAt: null });
+      tenantRepository.findById.mockResolvedValue({ plan: 'PRO' });
       planEntitlementRepository.findByPlan.mockResolvedValue(null);
       tenantEntitlementRepository.findByTenant.mockResolvedValue({ maxUsers: 999 });
 
@@ -237,7 +237,7 @@ describe('EntitlementsService', () => {
      * default every un-planned seeded tenant — SYSTEM, Global — still gets).
      */
     it('resolves an ENTERPRISE-plan tenant (as seeded for ArcaAI) to real gated quotas, never ungated-legacy', async () => {
-      tenantRepository.findById.mockResolvedValue({ plan: 'ENTERPRISE', trialEndsAt: null });
+      tenantRepository.findById.mockResolvedValue({ plan: 'ENTERPRISE' });
       planEntitlementRepository.findByPlan.mockResolvedValue(null);
       tenantEntitlementRepository.findByTenant.mockResolvedValue(null);
 
@@ -272,7 +272,7 @@ describe('EntitlementsService', () => {
    */
   describe('isFeatureEnabled', () => {
     const arrangeTenant = (override: Record<string, unknown> | null) => {
-      tenantRepository.findById.mockResolvedValue({ plan: 'PRO', trialEndsAt: null });
+      tenantRepository.findById.mockResolvedValue({ plan: 'PRO' });
       planEntitlementRepository.findByPlan.mockResolvedValue(null);
       tenantEntitlementRepository.findByTenant.mockResolvedValue(override);
     };
@@ -334,7 +334,7 @@ describe('EntitlementsService', () => {
 
   describe('getCapabilities', () => {
     it('composes resolved limits with live usage + flags near-limit', async () => {
-      tenantRepository.findById.mockResolvedValue({ plan: 'STARTER', trialEndsAt: null });
+      tenantRepository.findById.mockResolvedValue({ plan: 'STARTER' });
       planEntitlementRepository.findByPlan.mockResolvedValue(null);
       tenantEntitlementRepository.findByTenant.mockResolvedValue(null);
       tenantService.getUsageStats.mockResolvedValue(usageStats({ totalUsers: 4, storageUsedBytes: 2048 }));
@@ -361,12 +361,11 @@ describe('EntitlementsService', () => {
       expect(consultations).toMatchObject({ limit: 50, used: 45, nearLimit: true, exceeded: false });
       expect(caps.enforcementEnabled).toBe(true);
       expect(caps.gated).toBe(true);
-      expect(caps.trial.isTrial).toBe(false);
+      expect(caps).not.toHaveProperty('trial');
     });
 
-    it('reports PRO limits + a live trial clock for a TRIAL tenant', async () => {
-      const trialEndsAt = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
-      tenantRepository.findById.mockResolvedValue({ plan: 'TRIAL', trialEndsAt });
+    it('reports PRO limits for a PRO tenant and carries no trial clock (TASK-1167 OD-5)', async () => {
+      tenantRepository.findById.mockResolvedValue({ plan: 'PRO' });
       planEntitlementRepository.findByPlan.mockResolvedValue(null);
       tenantEntitlementRepository.findByTenant.mockResolvedValue(null);
       tenantService.getUsageStats.mockResolvedValue(usageStats());
@@ -374,10 +373,8 @@ describe('EntitlementsService', () => {
 
       const caps = await makeService().getCapabilities('tenant-1');
 
-      expect(caps.quantities.find((q) => q.key === 'users')!.limit).toBe(25); // TRIAL = PRO
-      expect(caps.trial.isTrial).toBe(true);
-      expect(caps.trial.expired).toBe(false);
-      expect(caps.trial.daysRemaining).toBe(3);
+      expect(caps.quantities.find((q) => q.key === 'users')!.limit).toBe(25);
+      expect(caps).not.toHaveProperty('trial');
     });
 
     /*
@@ -388,7 +385,7 @@ describe('EntitlementsService', () => {
      * that are easy to get wrong.
      */
     it('exposes the workflow-definition, provider-connection and workflow-invocation rows', async () => {
-      tenantRepository.findById.mockResolvedValue({ plan: 'STARTER', trialEndsAt: null });
+      tenantRepository.findById.mockResolvedValue({ plan: 'STARTER' });
       planEntitlementRepository.findByPlan.mockResolvedValue(null);
       tenantEntitlementRepository.findByTenant.mockResolvedValue(null);
       tenantService.getUsageStats.mockResolvedValue(usageStats());
@@ -405,7 +402,7 @@ describe('EntitlementsService', () => {
     });
 
     it('counts workflow definitions the way the precheck does — distinct slugs for the tenant', async () => {
-      tenantRepository.findById.mockResolvedValue({ plan: 'STARTER', trialEndsAt: null });
+      tenantRepository.findById.mockResolvedValue({ plan: 'STARTER' });
       planEntitlementRepository.findByPlan.mockResolvedValue(null);
       tenantEntitlementRepository.findByTenant.mockResolvedValue(null);
       tenantService.getUsageStats.mockResolvedValue(usageStats());
@@ -419,7 +416,7 @@ describe('EntitlementsService', () => {
     });
 
     it('counts only ENABLED provider connections, because a DISABLED row is a veto and not a consumed slot', async () => {
-      tenantRepository.findById.mockResolvedValue({ plan: 'STARTER', trialEndsAt: null });
+      tenantRepository.findById.mockResolvedValue({ plan: 'STARTER' });
       planEntitlementRepository.findByPlan.mockResolvedValue(null);
       tenantEntitlementRepository.findByTenant.mockResolvedValue(null);
       tenantService.getUsageStats.mockResolvedValue(usageStats());
@@ -467,7 +464,7 @@ describe('EntitlementsService', () => {
     };
 
     it('reports every resolved limit as a capability row', async () => {
-      tenantRepository.findById.mockResolvedValue({ plan: 'STARTER', trialEndsAt: null });
+      tenantRepository.findById.mockResolvedValue({ plan: 'STARTER' });
       planEntitlementRepository.findByPlan.mockResolvedValue(null);
       tenantEntitlementRepository.findByTenant.mockResolvedValue(null);
       tenantService.getUsageStats.mockResolvedValue(usageStats());
@@ -487,7 +484,7 @@ describe('EntitlementsService', () => {
     });
 
     it('Exposes the six new unit meters (allowance ceiling + live usage) alongside M1–M3', async () => {
-      tenantRepository.findById.mockResolvedValue({ plan: 'PRO', trialEndsAt: null });
+      tenantRepository.findById.mockResolvedValue({ plan: 'PRO' });
       planEntitlementRepository.findByPlan.mockResolvedValue(null);
       tenantEntitlementRepository.findByTenant.mockResolvedValue({ monthlyLlmTokens: 1_000_000 });
       tenantService.getUsageStats.mockResolvedValue(usageStats());
@@ -815,7 +812,7 @@ describe('EntitlementsService', () => {
   describe('assertQuantityQuota (gate + block-new)', () => {
     // STARTER.maxUsers = 5 in the seeded matrix.
     const asStarter = () => {
-      tenantRepository.findById.mockResolvedValue({ plan: 'STARTER', trialEndsAt: null });
+      tenantRepository.findById.mockResolvedValue({ plan: 'STARTER' });
       planEntitlementRepository.findByPlan.mockResolvedValue(null);
       tenantEntitlementRepository.findByTenant.mockResolvedValue(null);
     };
@@ -829,7 +826,7 @@ describe('EntitlementsService', () => {
 
     it('is a NO-OP for an unlimited (reserved, plan-less → ungated) tenant', async () => {
       values.set('entitlements.enabled', true);
-      tenantRepository.findById.mockResolvedValue({ plan: null, trialEndsAt: null });
+      tenantRepository.findById.mockResolvedValue({ plan: null });
       tenantEntitlementRepository.findByTenant.mockResolvedValue(null);
 
       await expect(makeService().assertQuantityQuota(ENTITLEMENTS_TENANT_ID, 'maxUsers', 10_000)).resolves.toBeUndefined();
@@ -893,7 +890,7 @@ describe('EntitlementsService', () => {
   describe('assertMeterQuota (meters, → 429)', () => {
     // STARTER.monthlyConsultations = 50 in the seeded matrix.
     const asStarter = () => {
-      tenantRepository.findById.mockResolvedValue({ plan: 'STARTER', trialEndsAt: null });
+      tenantRepository.findById.mockResolvedValue({ plan: 'STARTER' });
       planEntitlementRepository.findByPlan.mockResolvedValue(null);
       tenantEntitlementRepository.findByTenant.mockResolvedValue(null);
     };
@@ -1033,7 +1030,7 @@ describe('EntitlementsService', () => {
       it('is a NO-OP when the allowance is null (unlimited) — and never reads the live meter at all', async () => {
         values.set('entitlements.enabled', true);
         // ENTERPRISE is the tier that seeds every allowance NULL (negotiated).
-        tenantRepository.findById.mockResolvedValue({ plan: 'ENTERPRISE', trialEndsAt: null });
+        tenantRepository.findById.mockResolvedValue({ plan: 'ENTERPRISE' });
         planEntitlementRepository.findByPlan.mockResolvedValue(null);
         tenantEntitlementRepository.findByTenant.mockResolvedValue(null);
 
@@ -1044,7 +1041,7 @@ describe('EntitlementsService', () => {
 
       it('throws QuotaExceededException once a finite TTS-character allowance is exceeded', async () => {
         values.set('entitlements.enabled', true);
-        tenantRepository.findById.mockResolvedValue({ plan: 'STARTER', trialEndsAt: null });
+        tenantRepository.findById.mockResolvedValue({ plan: 'STARTER' });
         planEntitlementRepository.findByPlan.mockResolvedValue({ monthlyTtsCharacters: 10_000 });
         tenantEntitlementRepository.findByTenant.mockResolvedValue(null);
         metering.getCurrentUsage.mockResolvedValueOnce({
@@ -1089,7 +1086,7 @@ describe('EntitlementsService', () => {
           ];
 
         for (const [usageKey, capability] of cases) {
-          tenantRepository.findById.mockResolvedValue({ plan: 'STARTER', trialEndsAt: null });
+          tenantRepository.findById.mockResolvedValue({ plan: 'STARTER' });
           planEntitlementRepository.findByPlan.mockResolvedValue({ [capability]: usage[usageKey] }); // limit == used exactly
           tenantEntitlementRepository.findByTenant.mockResolvedValue(null);
           metering.getCurrentUsage.mockResolvedValueOnce(usage);
@@ -1102,7 +1099,7 @@ describe('EntitlementsService', () => {
         }
       });
 
-      it('TRIAL hard-cap vs paid soft-cap: a finite TRIAL allowance blocks; the same usage under an unlimited (null) paid-tier allowance never blocks', async () => {
+      it('a finite operator-set allowance blocks; the same usage under an unlimited (null) allowance never blocks', async () => {
         values.set('entitlements.enabled', true);
         const heavyUsage = {
           consultations: 0,
@@ -1116,8 +1113,8 @@ describe('EntitlementsService', () => {
           embeddingTokens: 0,
         };
 
-        // TRIAL with an operator-set finite allowance — D12 "hard caps only for TRIAL".
-        tenantRepository.findById.mockResolvedValue({ plan: 'TRIAL', trialEndsAt: null });
+        // A plan row with an operator-set finite allowance blocks at the cap.
+        tenantRepository.findById.mockResolvedValue({ plan: 'STARTER' });
         planEntitlementRepository.findByPlan.mockResolvedValue({ monthlyLlmTokens: 5_000_000 });
         tenantEntitlementRepository.findByTenant.mockResolvedValue(null);
         metering.getCurrentUsage.mockResolvedValueOnce(heavyUsage);
@@ -1126,7 +1123,7 @@ describe('EntitlementsService', () => {
         // Same usage under ENTERPRISE, which seeds monthlyLlmTokens NULL (D12
         // "soft caps for paid tiers" — unlimited here means the quota gate
         // never blocks; overage billing is the invoice engine's job).
-        tenantRepository.findById.mockResolvedValue({ plan: 'ENTERPRISE', trialEndsAt: null });
+        tenantRepository.findById.mockResolvedValue({ plan: 'ENTERPRISE' });
         planEntitlementRepository.findByPlan.mockResolvedValue(null);
         tenantEntitlementRepository.findByTenant.mockResolvedValue(null);
         metering.getCurrentUsage.mockResolvedValueOnce(heavyUsage);
@@ -1138,7 +1135,7 @@ describe('EntitlementsService', () => {
   describe('assertConcurrencyQuota (concurrency, hard-block → 429)', () => {
     // STARTER.maxConcurrentSessions = 5 in the seeded matrix.
     const asStarter = () => {
-      tenantRepository.findById.mockResolvedValue({ plan: 'STARTER', trialEndsAt: null });
+      tenantRepository.findById.mockResolvedValue({ plan: 'STARTER' });
       planEntitlementRepository.findByPlan.mockResolvedValue(null);
       tenantEntitlementRepository.findByTenant.mockResolvedValue(null);
     };
@@ -1153,7 +1150,7 @@ describe('EntitlementsService', () => {
 
     it('is a NO-OP for an unlimited (reserved, plan-less → ungated) tenant', async () => {
       values.set('entitlements.enabled', true);
-      tenantRepository.findById.mockResolvedValue({ plan: null, trialEndsAt: null });
+      tenantRepository.findById.mockResolvedValue({ plan: null });
       tenantEntitlementRepository.findByTenant.mockResolvedValue(null);
 
       await expect(makeService().assertConcurrencyQuota(ENTITLEMENTS_TENANT_ID)).resolves.toBeUndefined();
@@ -1183,7 +1180,7 @@ describe('EntitlementsService', () => {
 
     it('respects a per-tenant concurrency override', async () => {
       values.set('entitlements.enabled', true);
-      tenantRepository.findById.mockResolvedValue({ plan: 'STARTER', trialEndsAt: null });
+      tenantRepository.findById.mockResolvedValue({ plan: 'STARTER' });
       planEntitlementRepository.findByPlan.mockResolvedValue(null);
       tenantEntitlementRepository.findByTenant.mockResolvedValue({ maxConcurrentSessions: 10 });
       socketRegistry.getTenantAggregateCount.mockResolvedValueOnce(7); // 7 + 1 = 8 <= 10 → allowed
@@ -1205,7 +1202,7 @@ describe('EntitlementsService', () => {
   describe('evaluateStorageSoftWarn (never blocks)', () => {
     // STARTER.storageQuotaBytes = 5 GiB in the seeded matrix.
     const asStarter = () => {
-      tenantRepository.findById.mockResolvedValue({ plan: 'STARTER', trialEndsAt: null });
+      tenantRepository.findById.mockResolvedValue({ plan: 'STARTER' });
       planEntitlementRepository.findByPlan.mockResolvedValue(null);
       tenantEntitlementRepository.findByTenant.mockResolvedValue(null);
     };
@@ -1221,7 +1218,7 @@ describe('EntitlementsService', () => {
 
     it('is a NO-OP for an unlimited (reserved, plan-less → ungated) tenant', async () => {
       values.set('entitlements.enabled', true);
-      tenantRepository.findById.mockResolvedValue({ plan: null, trialEndsAt: null });
+      tenantRepository.findById.mockResolvedValue({ plan: null });
       tenantEntitlementRepository.findByTenant.mockResolvedValue(null);
       const result = await makeService().evaluateStorageSoftWarn(ENTITLEMENTS_TENANT_ID, 10 * GIB);
       expect(result.warn).toBe(false);

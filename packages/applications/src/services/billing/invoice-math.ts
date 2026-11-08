@@ -225,7 +225,7 @@ const QUANTITY_DECIMALS = 6; // the ledger's Decimal(24,6) scale
  * One PLAN_FEE line per segment: `fee × ownedDays / periodDays`, HALF-UP at the
  * line. A single segment covering the whole period bills EXACTLY the fee (the
  * ordinary case must never lose a micro to proration). Zero-day segments are
- * dropped; a zero-PRICED fee (TRIAL) still emits its line — free by decision is
+ * dropped; a zero-PRICED fee still emits its line — free by decision is
  * a statement the invoice should carry.
  */
 export function computePlanFeeLines(segments: readonly PlanFeeSegment[], period: BillingPeriod): InvoiceLineDraft[] {

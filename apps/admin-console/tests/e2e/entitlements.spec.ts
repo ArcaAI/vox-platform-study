@@ -31,7 +31,8 @@ test.describe('entitlements & plans (frame 13)', () => {
     await waitForSettled(page);
     await expect(page.getByRole('tab', { name: 'Plans' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Tenant overrides' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Run trial expiry' })).toBeVisible();
+    // TASK-1167 OD-3 — the trial-expiry sweep is gone.
+    await expect(page.getByRole('button', { name: 'Run trial expiry' })).toHaveCount(0);
   });
 
   test('the overrides tab syncs the URL and offers the tenant loader', async ({ page }) => {
@@ -79,17 +80,6 @@ test.describe('entitlements & plans (frame 13)', () => {
         );
       }
     }
-  });
-
-  test('running trial expiry confirms and reports a completed sweep', async ({ page }) => {
-    await page.goto('/entitlements');
-    await waitForSettled(page);
-    await page.getByRole('button', { name: 'Run trial expiry' }).click();
-    const dialog = page.getByRole('alertdialog', { name: 'Run trial expiry?' });
-    await expect(dialog).toBeVisible();
-    await dialog.getByRole('button', { name: 'Run trial expiry' }).click();
-    await expect(page.getByText(/Trial expiry sweep done/)).toBeVisible();
-    await expect(dialog).toBeHidden();
   });
 
   test('loading a real tenant on the overrides tab shows its effective entitlements', async ({ page }) => {

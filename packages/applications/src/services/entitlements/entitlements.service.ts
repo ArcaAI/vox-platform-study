@@ -37,7 +37,7 @@ import { ISocketRegistryService } from '../platform-metrics/socket-registry.serv
 import { CLOUD_BYO_PROVIDERS } from '../ai-provider-connection/constants';
 import { EntitlementFeatureKey, IEntitlementsService, StorageSoftWarn, TenantRateLimitPolicy } from './IEntitlementsService';
 import { ResolvedEntitlements, effectivePlan, resolveEntitlements } from './resolve-entitlements';
-import { buildCapabilityRow, computeTrialInfo } from './capability';
+import { buildCapabilityRow } from './capability';
 import { EntitlementLimitKey, MeterCapabilityKey, wouldExceedLimit } from './enforcement';
 import { ProviderQuotaMap, parseProviderQuotaMap, validateProviderQuotaMap } from './provider-quotas';
 import { ENTITLEMENTS_QUOTA_BLOCKED_EVENT, ENTITLEMENTS_STORAGE_WARN_EVENT } from './entitlements.constants';
@@ -304,7 +304,6 @@ export class EntitlementsService extends BaseService implements IEntitlementsSer
       modelTier: resolved.modelTier,
       rateLimitTier: resolved.rateLimitTier,
       rateLimitPerMinute: resolved.rateLimitPerMinute,
-      trial: computeTrialInfo(plan, tenant.trialEndsAt ?? null),
     };
   }
 

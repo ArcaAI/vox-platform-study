@@ -195,8 +195,8 @@ describe('seedEntitlements — metering.reconcile.enabled GlobalSetting row', ()
  * `packages/applications/src/services/entitlements/__tests__/resolve-entitlements.test.ts`.
  */
 describe('seedEntitlements — featurePlatformDefaultCredential', () => {
-  it('seeds all four plan rows with the grant OFF', () => {
-    expect(PLAN_ENTITLEMENTS).toHaveLength(4);
+  it('seeds all three plan rows with the grant OFF', () => {
+    expect(PLAN_ENTITLEMENTS).toHaveLength(3);
     PLAN_ENTITLEMENTS.forEach((row) => {
       expect(row.featurePlatformDefaultCredential, `plan ${row.plan} must not carry the platform-default grant`).toBe(false);
     });
@@ -204,7 +204,7 @@ describe('seedEntitlements — featurePlatformDefaultCredential', () => {
 
   it('covers every plan exactly once (a missing plan would inherit the column default silently)', () => {
     const plans = PLAN_ENTITLEMENTS.map((row) => row.plan).sort();
-    expect(plans).toEqual(['ENTERPRISE', 'PRO', 'STARTER', 'TRIAL']);
+    expect(plans).toEqual(['ENTERPRISE', 'PRO', 'STARTER']);
   });
 
   it('writes the grant into the create branch, and never into the update branch (re-seed must not clobber a granted tenant plan row)', async () => {
@@ -222,7 +222,7 @@ describe('seedEntitlements — featurePlatformDefaultCredential', () => {
 
     await seedEntitlements(client as never);
 
-    expect(planUpserts).toHaveLength(4);
+    expect(planUpserts).toHaveLength(3);
     planUpserts.forEach((upsert) => {
       expect(upsert.create).toHaveProperty('featurePlatformDefaultCredential', false);
       expect(upsert.update).toEqual({});
@@ -248,7 +248,7 @@ describe('seedEntitlements — featurePlatformDefaultCredential', () => {
  */
 describe('seedEntitlements — maxAiProviderConnections (D-8)', () => {
   it('seeds every plan row with an EXPLICIT unbounded (null) connection ceiling', () => {
-    expect(PLAN_ENTITLEMENTS).toHaveLength(4);
+    expect(PLAN_ENTITLEMENTS).toHaveLength(3);
     PLAN_ENTITLEMENTS.forEach((row) => {
       expect(row, `plan ${row.plan} must state the ceiling explicitly`).toHaveProperty('maxAiProviderConnections');
       expect(row.maxAiProviderConnections, `plan ${row.plan} must be unbounded`).toBeNull();
@@ -270,7 +270,7 @@ describe('seedEntitlements — maxAiProviderConnections (D-8)', () => {
 
     await seedEntitlements(client as never);
 
-    expect(planUpserts).toHaveLength(4);
+    expect(planUpserts).toHaveLength(3);
     planUpserts.forEach((upsert) => {
       expect(upsert.create).toHaveProperty('maxAiProviderConnections', null);
       expect(upsert.update).toEqual({});

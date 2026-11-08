@@ -1,7 +1,7 @@
 import type { BaseResource, VersionedResource } from '@/shared/api';
 
 /** Commercial plan (TenantPlan enum on the gateway). */
-export type TenantPlan = 'ENTERPRISE' | 'PRO' | 'TRIAL' | 'STARTER';
+export type TenantPlan = 'ENTERPRISE' | 'PRO' | 'STARTER';
 
 /** GET /admin/tenants[...] rows (TenantResponse). */
 export interface Tenant extends VersionedResource {

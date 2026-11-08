@@ -33,7 +33,7 @@
  *
  * CLEANUP is id-tracked per worker (`test.afterAll` runs once per worker), never
  * by name prefix — a prefix predicate deletes rows a sibling worker is still
- * using. Seeded rows this spec mutates (the TRIAL plan matrix, the doctor's
+ * using. Seeded rows this spec mutates (the STARTER plan matrix, the doctor's
  * default DNA report) are restored explicitly.
  */
 
@@ -221,13 +221,13 @@ test.describe(' H-1 phase 2: tier-A routes enforce If-Match', () => {
   // ==========================================================================
 
   test('PATCH /admin/entitlements/plans/:plan', async ({ request }) => {
-    const read = await request.get('/api/v1/admin/entitlements/plans/TRIAL', { headers: bearer(superToken) });
+    const read = await request.get('/api/v1/admin/entitlements/plans/STARTER', { headers: bearer(superToken) });
     expect(read.status()).toBe(200);
     const plan = (await read.json()) as { version: number; modelTier: string | null };
     expect(read.headers()['etag'], 'the plan row advertises a strong ETag — that is what made it tier A').toBe(`"${plan.version}"`);
 
     await expect428(
-      await request.patch('/api/v1/admin/entitlements/plans/TRIAL', {
+      await request.patch('/api/v1/admin/entitlements/plans/STARTER', {
         headers: bearer(superToken),
         data: { expectedVersion: plan.version },
       }),
@@ -235,7 +235,7 @@ test.describe(' H-1 phase 2: tier-A routes enforce If-Match', () => {
     );
 
     await expect412(
-      await request.patch('/api/v1/admin/entitlements/plans/TRIAL', {
+      await request.patch('/api/v1/admin/entitlements/plans/STARTER', {
         headers: { ...bearer(superToken), ...ifMatch(plan.version + 99) },
         data: { expectedVersion: plan.version },
       }),
@@ -244,7 +244,7 @@ test.describe(' H-1 phase 2: tier-A routes enforce If-Match', () => {
 
     // A deliberately value-preserving edit: this row is platform-wide seeded
     // config, so the assertion is about the version chain, not the payload.
-    const ok = await request.patch('/api/v1/admin/entitlements/plans/TRIAL', {
+    const ok = await request.patch('/api/v1/admin/entitlements/plans/STARTER', {
       headers: { ...bearer(superToken), ...ifMatch(plan.version) },
       data: { expectedVersion: plan.version },
     });

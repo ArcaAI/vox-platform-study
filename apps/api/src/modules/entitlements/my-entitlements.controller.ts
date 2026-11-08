@@ -38,7 +38,7 @@ export class MyEntitlementsController {
   @Get('entitlements')
   @Authorize(['read', 'Tenant'])
   @ApiOperation({
-    summary: "Capability/usage snapshot for the caller's own tenant (limits, usage, meters, features, trial clock).",
+    summary: "Capability/usage snapshot for the caller's own tenant (limits, usage, meters, features).",
     description: ME_IS_THE_KEY_TENANT,
   })
   @ApiResponse({ status: 200, type: EntitlementCapabilitiesResponse })

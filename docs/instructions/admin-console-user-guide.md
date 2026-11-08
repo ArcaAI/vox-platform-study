@@ -770,7 +770,7 @@ Edit a plan only after understanding the tenants that use it.
 Tenant overrides can be inspected by tenant ID and applied or cleared with confirmation.
 Clearing an override returns the tenant to its plan defaults.
 Disabling entitlement enforcement bypasses limits/platform feature constraints broadly; read its warning.
-**Run trial expiry** examines trial tenants and applies configured fallback plans to expired trials.
+Plans are Starter, Pro and Enterprise; there is no trial plan.
 
 Open **Tenancy → Billing & invoices** and select the working tenant.
 Choose the billing period and **Compute draft**.

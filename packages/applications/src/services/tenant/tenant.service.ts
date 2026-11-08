@@ -58,7 +58,7 @@ const SYSTEM_TENANT_ID = '00000000-0000-0000-0000-000000000000';
 /**
  * Model-aware filter coercion: coerces
  * stringly-typed CSV `filters` values to the Tenant columns' real types before
- * the `where` reaches Prisma (`version` → number, `trialEndsAt`/`createdAt` →
+ * the `where` reaches Prisma (`version` → number, `createdAt`/`updatedAt` →
  * Date, `plan`/`resourceStatus` → member-validated enums, `metaData` →
  * JSON-path support). Passed to BOTH the data and count builders so they stay
  * in lock-step.
@@ -138,10 +138,9 @@ export class TenantService extends BaseService implements ITenantService {
       ...request,
       key,
       // New tenants default to STARTER (overridable via
-      // `request.plan`). TRIAL
-      // remains a selectable plan and keeps its 7-day PRO-entitled trial
-      // clock in the factory. Enforcement ships OFF, so this is
-      // display-only until the kill-switch is flipped per-env.
+      // `request.plan`; plans are STARTER / PRO / ENTERPRISE since TASK-1167).
+      // Enforcement ships OFF, so this is display-only until the kill-switch
+      // is flipped per-env.
       plan: request.plan ?? TenantPlan.STARTER,
       createdBy: this.requestUser?.id,
     });

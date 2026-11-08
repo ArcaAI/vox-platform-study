@@ -12,7 +12,6 @@ export interface CreateTenantProps extends BaseEntityFactoryCreateProps {
   key: ITenantEntity['key'];
   description?: ITenantEntity['description'];
   plan?: ITenantEntity['plan'];
-  trialEndsAt?: ITenantEntity['trialEndsAt'];
   tags?: ITenantEntity['tags'];
   Tags?: ITenantEntity['Tags'];
 
@@ -23,14 +22,11 @@ export interface CreateTenantProps extends BaseEntityFactoryCreateProps {
 }
 
 export class TenantFactory {
-  /** A trial is a 7-day PRO-entitled window. */
-  private static readonly TRIAL_PERIOD_MS = 7 * 24 * 60 * 60 * 1000;
-
   static CreateTenant(props: CreateTenantProps): TenantEntity {
     const id = generateId();
     const now = new Date();
     const createdAt = props.createdAt || now;
-    // Plan default stays `null` (factory contract). The TRIAL default
+    // Plan default stays `null` (factory contract). The STARTER default
     // for customer tenants is applied one layer up in `TenantService.create`.
     const plan = props.plan ?? null;
 
@@ -46,10 +42,6 @@ export class TenantFactory {
       key: props.key,
       description: props.description ?? '',
       plan,
-      // Stamp the trial clock when a tenant is created on the
-      // TRIAL plan (unless an explicit end was supplied). The clock therefore
-      // starts at creation for any TRIAL tenant; non-TRIAL tenants carry null.
-      trialEndsAt: props.trialEndsAt ?? (plan === Enums.TenantPlan.TRIAL ? new Date(createdAt.getTime() + TenantFactory.TRIAL_PERIOD_MS) : null),
       tags: props.tags ?? [],
       Tags: props.Tags ?? [],
     });

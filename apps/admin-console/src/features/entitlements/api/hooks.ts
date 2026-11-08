@@ -9,7 +9,6 @@ import {
   getTenantEntitlements,
   getTenantOverride,
   listPlanEntitlements,
-  runTrialExpiry,
   setEnforcementEnabled,
   triggerDowngrade,
   updatePlanEntitlement,
@@ -75,9 +74,4 @@ export function useTriggerDowngrade() {
     mutationFn: ({ tenantId, plan }: { tenantId: string; plan: TenantPlan }) => triggerDowngrade(tenantId, plan),
     onSuccess: invalidate,
   });
-}
-
-export function useRunTrialExpiry() {
-  const invalidate = useInvalidateEntitlements();
-  return useMutation({ mutationFn: () => runTrialExpiry(), onSuccess: invalidate });
 }

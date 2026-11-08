@@ -230,8 +230,7 @@ export interface PlanEntitlementValues {
    *
    * THE SPLIT IS A PRODUCT DECISION, NOT A TECHNICAL ONE. STARTER (the $50 entry
    * tier, 50 consultations/month) does not include multi-agent loop orchestration;
-   * TRIAL mirrors PRO (Q4: trial = a 1-week PRO experience) so an evaluating
-   * customer sees the capability that sells the platform.
+   * PRO and ENTERPRISE do.
    */
   featureAgenticLoop: boolean;
   /**
@@ -240,7 +239,7 @@ export interface PlanEntitlementValues {
    *
    * The owner decision reads *"platform admin will set minute volume by enabled
    * provider globally OR specific by tenant that has Pro plan and above"*, so
-   * this is the "Pro and above" half — `false` on STARTER/TRIAL, `true` on
+   * this is the "Pro and above" half — `false` on STARTER, `true` on
    * PRO/ENTERPRISE.
    *
    * ENFORCED, at the WRITE path only (`EntitlementsService.upsertTenantEntitlement`
@@ -264,7 +263,7 @@ export interface PlanEntitlementValues {
    *
    * Set on every plan since TASK-993. It used to be unset everywhere, so each
    * plan expressed its limit INDIRECTLY through its `rateLimitTier` baseline —
-   * STARTER 10, TRIAL/PRO 100, ENTERPRISE 300 requests per minute. Those
+   * STARTER 10, PRO 100, ENTERPRISE 300 requests per minute. Those
    * numbers are the whole tenant's budget across every route and every user
    * (`tiered-throttler.guard.ts` keys a plan-resolved limit `t:<tenantId>`
    * with NO route component, deliberately), so ENTERPRISE allowed 100 doctors
@@ -368,7 +367,7 @@ const planRateLimitPerMinute = (maxUsers: number): number => {
   return Math.ceil(Math.max(fromModel, fromWorstCase) / 50) * 50;
 };
 
-/** PRO baseline — reused verbatim for TRIAL (Q4: trial = 1-week PRO experience). */
+/** PRO baseline. */
 const PRO_VALUES: PlanEntitlementValues = {
   maxUsers: 25,
   maxDepartments: 10,
@@ -377,7 +376,7 @@ const PRO_VALUES: PlanEntitlementValues = {
   maxWorkflowDefinitions: 5,
   maxAiProviderConnections: null,
   storageQuotaBytes: 100 * GIB,
-  // PRO/TRIAL ≈ 25 concurrent doctors (anchored to the seat cap).
+  // PRO ≈ 25 concurrent doctors (anchored to the seat cap).
   maxConcurrentSessions: 25,
   // RATIFIED 2026-08-08: PRO = $100/mo bundling 250 consultations.
   monthlyConsultations: 250,
@@ -395,8 +394,8 @@ const PRO_VALUES: PlanEntitlementValues = {
   featurePlatformDefaultCredential: false,
   featurePaletteStt: true,
   featureAgenticLoop: true,
-  // TASK-998 OD-4 — "Pro plan and above": PRO (and TRIAL, which mirrors it) may
-  // hold its own per-provider cloud-ASR capacity allocation.
+  // TASK-998 OD-4 — "Pro plan and above": PRO may hold its own per-provider
+  // cloud-ASR capacity allocation.
   featureProviderQuotaAllocation: true,
   modelTier: 'full',
   rateLimitTier: 'default',
@@ -455,7 +454,6 @@ export const PLAN_ENTITLEMENT_DEFAULTS: Record<TenantPlan, PlanEntitlementValues
     // the old ceiling could not open one screen.
     rateLimitPerMinute: planRateLimitPerMinute(5),
   },
-  TRIAL: { ...PRO_VALUES },
   PRO: { ...PRO_VALUES },
   ENTERPRISE: {
     // TASK-993 OD-4 — 150, not 100. The platform target is 100 CONCURRENT

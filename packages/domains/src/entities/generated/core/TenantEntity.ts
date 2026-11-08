@@ -14,8 +14,6 @@ export interface ITenantEntity extends Omit<IBaseTaggedEntity, 'tenantId'> {
   description?: string | null;
   // Commercial plan (nullable; existing rows read null).
   plan?: Enums.TenantPlan | null;
-  // Trial clock; auto-downgrade TRIAL → STARTER on expiry.
-  trialEndsAt?: Date | null;
 }
 
 export class TenantEntity extends BaseTaggedEntity {
@@ -23,7 +21,6 @@ export class TenantEntity extends BaseTaggedEntity {
   private _key: ITenantEntity['key'];
   private _description?: ITenantEntity['description'];
   private _plan?: ITenantEntity['plan'];
-  private _trialEndsAt?: ITenantEntity['trialEndsAt'];
 
   constructor(init: ITenantEntity) {
     // TenantEntity is its own tenant — no separate tenantId column exists on
@@ -37,7 +34,6 @@ export class TenantEntity extends BaseTaggedEntity {
     this._key = init.key;
     this._description = init.description;
     this._plan = init.plan;
-    this._trialEndsAt = init.trialEndsAt;
   }
 
   get name(): ITenantEntity['name'] {
@@ -70,14 +66,6 @@ export class TenantEntity extends BaseTaggedEntity {
 
   set plan(value: ITenantEntity['plan']) {
     this.setProperty('plan', value);
-  }
-
-  get trialEndsAt(): ITenantEntity['trialEndsAt'] {
-    return this._trialEndsAt;
-  }
-
-  set trialEndsAt(value: ITenantEntity['trialEndsAt']) {
-    this.setProperty('trialEndsAt', value);
   }
 
   // ============================================

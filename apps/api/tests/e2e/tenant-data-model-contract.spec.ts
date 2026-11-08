@@ -104,12 +104,12 @@ test.describe.serial('tenant plan / tags / lifecycle (#1/#2/#3)', () => {
     // #3 + #2 — create carrying plan + tags, and assert they surface on the create response.
     const res = await request.post('/api/v1/admin/tenants', {
       headers: bearer(superToken),
-      data: { name: ` E2E Tenant ${UNIQUE}`, key: `TASK387E2E${UNIQUE}`, plan: 'TRIAL', tags: ['pilot'] },
+      data: { name: ` E2E Tenant ${UNIQUE}`, key: `TASK387E2E${UNIQUE}`, plan: 'STARTER', tags: ['pilot'] },
     });
     expect(res.status(), 'super_admin creates the throwaway tenant').toBeLessThan(300);
     const body = (await res.json()) as TenantDto;
     tenantId = body.id;
-    expect(body.plan, '#3 create response carries the plan').toBe('TRIAL');
+    expect(body.plan, '#3 create response carries the plan').toBe('STARTER');
     expect(body.tags, '#2 create response carries the tags').toContain('pilot');
   });
 
@@ -125,7 +125,7 @@ test.describe.serial('tenant plan / tags / lifecycle (#1/#2/#3)', () => {
     const getRes = await authGet(request, `/api/v1/admin/tenants/${tenantId}`, superToken);
     expect(getRes.status()).toBe(200);
     const t = (await getRes.json()) as TenantDto;
-    expect(t.plan, 'created plan is surfaced on read').toBe('TRIAL');
+    expect(t.plan, 'created plan is surfaced on read').toBe('STARTER');
 
     const patch = await request.patch(`/api/v1/admin/tenants/${tenantId}`, {
       headers: { ...bearer(superToken), ...ifMatch(t.version) },
@@ -134,7 +134,7 @@ test.describe.serial('tenant plan / tags / lifecycle (#1/#2/#3)', () => {
       data: { plan: 'PRO', expectedVersion: t.version },
     });
     expect(patch.status(), 'plan PATCH succeeds').toBe(200);
-    expect(((await patch.json()) as TenantDto).plan, 'plan updated TRIAL → PRO').toBe('PRO');
+    expect(((await patch.json()) as TenantDto).plan, 'plan updated STARTER → PRO').toBe('PRO');
   });
 
   test('#2 tags: PUT replaces the set; GET reads it back; [] clears it', async ({ request }) => {

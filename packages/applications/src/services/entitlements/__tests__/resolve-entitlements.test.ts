@@ -74,13 +74,9 @@ describe('resolveEntitlements', () => {
       expect(r.rateLimitPerMinute).toBe(d.rateLimitPerMinute);
     });
 
-    it('TRIAL mirrors PRO exactly', () => {
-      const trial = resolveEntitlements(TenantPlan.TRIAL);
-      const pro = resolveEntitlements(TenantPlan.PRO);
-      expect(trial.limits).toEqual(pro.limits);
-      expect(trial.features).toEqual(pro.features);
-      expect(trial.modelTier).toBe(pro.modelTier);
-      expect(trial.rateLimitTier).toBe(pro.rateLimitTier);
+    it('defines exactly STARTER, PRO and ENTERPRISE (TASK-1167 removed TRIAL)', () => {
+      expect(Object.keys(PLAN_ENTITLEMENT_DEFAULTS).sort()).toEqual(['ENTERPRISE', 'PRO', 'STARTER']);
+      expect(Object.values(TenantPlan).sort()).toEqual(['ENTERPRISE', 'PRO', 'STARTER']);
     });
 
     it('ENTERPRISE carries 50% headroom over the 100-concurrent-user target, with negotiated (unlimited) usage', () => {
@@ -117,7 +113,6 @@ describe('resolveEntitlements', () => {
 
     it.each([
       [TenantPlan.STARTER, 5, 250],
-      [TenantPlan.TRIAL, 25, 1_150],
       [TenantPlan.PRO, 25, 1_150],
       [TenantPlan.ENTERPRISE, 150, 6_650],
     ])('%s resolves an absolute tenant-aggregate ceiling of %i seats → %i req/min', (plan, seats, perMinute) => {
@@ -134,7 +129,6 @@ describe('resolveEntitlements', () => {
      */
     it.each([
       [TenantPlan.STARTER, 5],
-      [TenantPlan.TRIAL, 25],
       [TenantPlan.PRO, 25],
       [TenantPlan.ENTERPRISE, 150],
     ])('%s clears both the blended-model and the all-active worst-case bound', (plan, seats) => {
@@ -148,14 +142,14 @@ describe('resolveEntitlements', () => {
     });
 
     it('is a real increase on every plan — the old tier baselines were 10 / 100 / 300 per minute', () => {
-      const OLD_TIER_BASELINE = { STARTER: 10, TRIAL: 100, PRO: 100, ENTERPRISE: 300 } as const;
+      const OLD_TIER_BASELINE = { STARTER: 10, PRO: 100, ENTERPRISE: 300 } as const;
       for (const [plan, previous] of Object.entries(OLD_TIER_BASELINE)) {
         expect(resolveEntitlements(plan as TenantPlan).rateLimitPerMinute).toBeGreaterThan(previous);
       }
     });
 
     it('leaves the window to the named tier — an absolute count without a window is the supported shape', () => {
-      for (const plan of [TenantPlan.STARTER, TenantPlan.TRIAL, TenantPlan.PRO, TenantPlan.ENTERPRISE]) {
+      for (const plan of [TenantPlan.STARTER, TenantPlan.PRO, TenantPlan.ENTERPRISE]) {
         expect(resolveEntitlements(plan).rateLimitWindowMs).toBeNull();
       }
     });
@@ -202,9 +196,8 @@ describe('resolveEntitlements', () => {
   });
 
   describe('concurrency limit (maxConcurrentSessions, additive)', () => {
-    it('seeds PRO/TRIAL ≈ 25 concurrent sessions', () => {
+    it('seeds PRO ≈ 25 concurrent sessions', () => {
       expect(resolveEntitlements(TenantPlan.PRO).limits.maxConcurrentSessions).toBe(25);
-      expect(resolveEntitlements(TenantPlan.TRIAL).limits.maxConcurrentSessions).toBe(25);
     });
 
     it('a DB plan row then a per-tenant override raise the concurrency cap ("increase on demand")', () => {
@@ -251,7 +244,7 @@ describe('resolveEntitlements', () => {
       expect(starter.limits.monthlyNlpTextUnits).toBe(3_000);
       expect(starter.limits.monthlyEmbeddingTokens).toBe(150_000);
 
-      for (const plan of [TenantPlan.TRIAL, TenantPlan.PRO]) {
+      for (const plan of [TenantPlan.PRO]) {
         const r = resolveEntitlements(plan);
         expect(r.limits.monthlySttSessionSeconds).toBe(660_000);
         expect(r.limits.monthlyLlmTokens).toBe(3_000_000);
@@ -280,9 +273,9 @@ describe('resolveEntitlements', () => {
     });
 
     it('a DB plan row can set a finite allowance ceiling', () => {
-      const r = resolveEntitlements(TenantPlan.TRIAL, { monthlyLlmTokens: 500_000 });
+      const r = resolveEntitlements(TenantPlan.PRO, { monthlyLlmTokens: 500_000 });
       expect(r.limits.monthlyLlmTokens).toBe(500_000);
-      // untouched allowance fields fall through to the plan default (TRIAL = PRO)
+      // untouched allowance fields fall through to the PRO plan default
       expect(r.limits.monthlyTtsCharacters).toBe(1_000_000);
     });
 
@@ -305,13 +298,6 @@ describe('resolveEntitlements', () => {
     it('normalizes a bigint allowance override too', () => {
       const r = resolveEntitlements(TenantPlan.STARTER, null, { monthlyNlpTextUnits: BigInt(200_000) });
       expect(r.limits.monthlyNlpTextUnits).toBe(200_000);
-    });
-
-    it('TRIAL mirrors PRO exactly for the new allowances too', () => {
-      const trial = resolveEntitlements(TenantPlan.TRIAL);
-      const pro = resolveEntitlements(TenantPlan.PRO);
-      expect(trial.limits.monthlyLlmTokens).toBe(pro.limits.monthlyLlmTokens);
-      expect(trial.limits.monthlyEmbeddingTokens).toBe(pro.limits.monthlyEmbeddingTokens);
     });
   });
 
@@ -371,9 +357,9 @@ describe('resolveEntitlements', () => {
       expect(resolveEntitlements(null).features.platformDefaultCredential).toBe(false);
     });
 
-    // 27 — OD-7: `false` on all four plans; grants are per tenant only.
+    // 27 — OD-7: `false` on every plan; grants are per tenant only.
     it('every seeded plan defaults to false (OD-7 — no plan tier carries the grant)', () => {
-      for (const plan of [TenantPlan.STARTER, TenantPlan.TRIAL, TenantPlan.PRO, TenantPlan.ENTERPRISE]) {
+      for (const plan of [TenantPlan.STARTER, TenantPlan.PRO, TenantPlan.ENTERPRISE]) {
         expect(PLAN_ENTITLEMENT_DEFAULTS[plan].featurePlatformDefaultCredential, `${plan} matrix default`).toBe(false);
         expect(resolveEntitlements(plan).features.platformDefaultCredential, `${plan} resolved`).toBe(false);
       }
@@ -393,13 +379,13 @@ describe('resolveEntitlements', () => {
    * the interim `AGENTIC_LOOP_PLAN_DEFAULTS` map is gone.
 */
   describe('agenticLoop entitlement ', () => {
-    it('is the differentiating plan feature: off on STARTER, on for TRIAL/PRO/ENTERPRISE', () => {
+    it('is the differentiating plan feature: off on STARTER, on for PRO/ENTERPRISE', () => {
       expect(resolveEntitlements(TenantPlan.STARTER).features.agenticLoop).toBe(false);
-      for (const plan of [TenantPlan.TRIAL, TenantPlan.PRO, TenantPlan.ENTERPRISE]) {
+      for (const plan of [TenantPlan.PRO, TenantPlan.ENTERPRISE]) {
         expect(resolveEntitlements(plan).features.agenticLoop, `${plan}`).toBe(true);
       }
       expect(PLAN_ENTITLEMENT_DEFAULTS.STARTER.featureAgenticLoop).toBe(false);
-      for (const plan of [TenantPlan.TRIAL, TenantPlan.PRO, TenantPlan.ENTERPRISE]) {
+      for (const plan of [TenantPlan.PRO, TenantPlan.ENTERPRISE]) {
         expect(PLAN_ENTITLEMENT_DEFAULTS[plan].featureAgenticLoop, `${plan}`).toBe(true);
       }
     });
@@ -521,7 +507,7 @@ describe('maxAiProviderConnections (D-8)', () => {
   });
 
   it('is unbounded (null) everywhere by default — the seeded value on every plan', () => {
-    for (const plan of [TenantPlan.STARTER, TenantPlan.TRIAL, TenantPlan.PRO, TenantPlan.ENTERPRISE]) {
+    for (const plan of [TenantPlan.STARTER, TenantPlan.PRO, TenantPlan.ENTERPRISE]) {
       expect(resolveEntitlements(plan).limits.maxAiProviderConnections, `plan ${plan}`).toBeNull();
       expect(PLAN_ENTITLEMENT_DEFAULTS[plan].maxAiProviderConnections, `seeded ${plan}`).toBeNull();
     }

@@ -418,7 +418,7 @@ describe('TenantService', () => {
       const newTenant = createMockTenantEntity({ id: 'new-tenant-id' });
       mockTenantRepository.create.mockResolvedValue(newTenant);
 
-      await service.create({ key: 'NEW_TRIAL', name: 'New Trial' });
+      await service.create({ key: 'NEW_TENANT', name: 'New Tenant' });
 
       expect(TenantFactory.CreateTenant).toHaveBeenCalledWith(expect.objectContaining({ plan: TenantPlan.STARTER }));
     });
@@ -839,9 +839,9 @@ describe('TenantService', () => {
       mockTenantRepository.findAll.mockResolvedValue([]);
       mockTenantRepository.count.mockResolvedValue(0);
 
-      await service.fetchAll({ limit: 10, page: 1, filters: 'version[gte]:2;plan[equals]:TRIAL' });
+      await service.fetchAll({ limit: 10, page: 1, filters: 'version[gte]:2;plan[equals]:PRO' });
 
-      const expectedFilters = { version: { gte: 2 }, plan: { equals: 'TRIAL' } };
+      const expectedFilters = { version: { gte: 2 }, plan: { equals: 'PRO' } };
       expect(mockTenantRepository.findAll).toHaveBeenCalledWith(expect.objectContaining({ filters: expectedFilters }));
       expect(mockTenantRepository.count).toHaveBeenCalledWith(expect.objectContaining({ filters: expectedFilters }));
     });
