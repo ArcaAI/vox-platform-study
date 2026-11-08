@@ -25,6 +25,10 @@ export class AiProviderConnection extends BaseTenantDataModel {
   public rpmLimit: number | null;
   public tpmLimit: number | null;
   public timeoutS: number | null;
+  public providerType: string | null;
+  public healthStatus: string;
+  public healthCheckedAt: Date | null;
+  public healthDetail: JsonValue | null;
   public resourceStatus: Enums.ResourceStatusType;
   public resourceStatusUpdatedAt: Date | null;
   public resourceStatusUpdatedBy: string | null;
@@ -32,6 +36,8 @@ export class AiProviderConnection extends BaseTenantDataModel {
   public routingPolicies: Models.AiRoutingPolicy[] | undefined;
   @VirtualDbProperty()
   public models: Models.AiModel[] | undefined;
+  @VirtualDbProperty()
+  public tenantOptOuts: Models.TenantAiOptOut[] | undefined;
 
   constructor(data: AiProviderConnection & BaseTenantDataModel) {
     super(data);
@@ -52,10 +58,15 @@ export class AiProviderConnection extends BaseTenantDataModel {
     this.rpmLimit = data.rpmLimit;
     this.tpmLimit = data.tpmLimit;
     this.timeoutS = data.timeoutS;
+    this.providerType = data.providerType;
+    this.healthStatus = data.healthStatus;
+    this.healthCheckedAt = data.healthCheckedAt;
+    this.healthDetail = data.healthDetail;
     this.resourceStatus = data.resourceStatus;
     this.resourceStatusUpdatedAt = data.resourceStatusUpdatedAt;
     this.resourceStatusUpdatedBy = data.resourceStatusUpdatedBy;
     this.routingPolicies = data.routingPolicies;
     this.models = data.models;
+    this.tenantOptOuts = data.tenantOptOuts;
   }
 }

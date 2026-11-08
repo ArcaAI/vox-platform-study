@@ -244,6 +244,8 @@ describe('modelHasSoftDelete', () => {
       'AiActivityRun',
       // TASK-1150 — the per-attempt inference record, append-only like the usage ledger.
       'AiInferenceAttempt',
+      // TASK-1166 — platform actions on a tenant endpoint; must survive the endpoint (D-2).
+      'AiProviderConnectionAction',
     ];
 
     expected.forEach((model) => {

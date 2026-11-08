@@ -100,5 +100,8 @@ model AiInferenceAttempt {
   @@index([startedAt], name: "AiInferenceAttempt_startedAt_idx")
   @@index([requestId], name: "AiInferenceAttempt_requestId_idx")
   @@index([connectionId], name: "AiInferenceAttempt_connectionId_idx")
+  // TASK-1166 (OD-8) — the cross-tenant request list groups by (tenant,
+  // request) inside a bounded, newest-first time window.
+  @@index([startedAt(sort: Desc), tenantId, requestId], name: "AiInferenceAttempt_startedAt_tenant_request_idx")
   @@schema("core")
 }

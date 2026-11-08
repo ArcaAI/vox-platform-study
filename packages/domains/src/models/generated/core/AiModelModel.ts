@@ -37,6 +37,7 @@ export class AiModel extends BaseTenantDataModel {
   public availabilityCheckedAt: Date | null;
   public availabilityDetail: JsonValue | null;
   public isPlatformDefaultFor: Enums.AiTaskKind[];
+  public limitedToPlans: Enums.TenantPlan[];
   public memorySizeMb: number | null;
   public computeType: string | null;
   public observedMemoryMb: number | null;
@@ -57,6 +58,8 @@ export class AiModel extends BaseTenantDataModel {
   public agentFallbacks: Models.AgentModelFallback[] | undefined;
   @VirtualDbProperty()
   public residencyPolicies: Models.ModelResidencyPolicy[] | undefined;
+  @VirtualDbProperty()
+  public tenantOptOuts: Models.TenantAiOptOut[] | undefined;
 
   constructor(data: AiModel & BaseTenantDataModel) {
     super(data);
@@ -89,6 +92,7 @@ export class AiModel extends BaseTenantDataModel {
     this.availabilityCheckedAt = data.availabilityCheckedAt;
     this.availabilityDetail = data.availabilityDetail;
     this.isPlatformDefaultFor = data.isPlatformDefaultFor;
+    this.limitedToPlans = data.limitedToPlans;
     this.memorySizeMb = data.memorySizeMb;
     this.computeType = data.computeType;
     this.observedMemoryMb = data.observedMemoryMb;
@@ -104,5 +108,6 @@ export class AiModel extends BaseTenantDataModel {
     this.agents = data.agents;
     this.agentFallbacks = data.agentFallbacks;
     this.residencyPolicies = data.residencyPolicies;
+    this.tenantOptOuts = data.tenantOptOuts;
   }
 }

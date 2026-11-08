@@ -154,6 +154,11 @@ model AiModel {
   // at most ONE enabled row.
   isPlatformDefaultFor AiTaskKind[] @default([])
 
+  // TASK-1166 (D-3) — plans this built-in model is limited to. EMPTY = every
+  // tenant. A bound only: a tenant outside these plans cannot bind or be served
+  // the model at any tier. TRIAL is never written (OD-3, TASK-1167).
+  limitedToPlans TenantPlan[] @default([])
+
   // Resource requirements (for scheduling/allocation)
   memorySizeMb Int? // Estimated GPU/CPU memory in MB
   computeType  String? // float32, float16, int8
@@ -217,6 +222,9 @@ model AiModel {
   // reason (a policy can never name a model that does not exist); this
   // back-relation exists only to satisfy Prisma.
   residencyPolicies ModelResidencyPolicy[] @relation("ModelResidencyPolicyModel")
+  // TASK-1166 (D-3) — tenants that switched this built-in model off.
+  // Back-relation only, required by Prisma.
+  tenantOptOuts     TenantAiOptOut[]       @relation("TenantAiOptOutModel")
 
   // Indexes
   @@unique([tenantId, slug], name: "AiModel_tenant_slug_unique")

@@ -19,6 +19,8 @@ import { ConsultationFeedbackRepository } from '../../../repositories/generated/
 import { ConsultationFeedbackDailyRollupRepository } from '../../../repositories/generated/core/ConsultationFeedbackDailyRollupRepository';
 import { AiActivityRunRepository } from '../../../repositories/generated/core/AiActivityRunRepository';
 import { AiInferenceAttemptRepository } from '../../../repositories/generated/core/AiInferenceAttemptRepository';
+import { AiProviderConnectionActionRepository } from '../../../repositories/generated/core/AiProviderConnectionActionRepository';
+import { TenantAiOptOutRepository } from '../../../repositories/generated/core/TenantAiOptOutRepository';
 import { GuardrailEvaluationRepository } from '../../../repositories/generated/core/GuardrailEvaluationRepository';
 import { GuardrailNoticeRepository } from '../../../repositories/generated/core/GuardrailNoticeRepository';
 import { GuardrailPolicyRevisionRepository } from '../../../repositories/generated/core/GuardrailPolicyRevisionRepository';
@@ -341,6 +343,9 @@ const repositories = [
   AiActivityRunRepository,
   // TASK-1150 — the append-only per-attempt inference record.
   AiInferenceAttemptRepository,
+  // TASK-1166 — platform actions on tenant endpoints (append-only) and tenant opt-outs.
+  AiProviderConnectionActionRepository,
+  TenantAiOptOutRepository,
   // TASK-1050 — guardrail evaluations (append-only), client notices, platform policy revisions.
   GuardrailEvaluationRepository,
   GuardrailNoticeRepository,

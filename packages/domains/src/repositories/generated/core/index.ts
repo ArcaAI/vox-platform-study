@@ -160,6 +160,8 @@ export * from './ConsultationFeedbackRepository';
 export * from './ConsultationFeedbackDailyRollupRepository';
 export * from './AiActivityRunRepository';
 export * from './AiInferenceAttemptRepository';
+export * from './AiProviderConnectionActionRepository';
+export * from './TenantAiOptOutRepository';
 export * from './GuardrailEvaluationRepository';
 export * from './GuardrailNoticeRepository';
 export * from './GuardrailPolicyRevisionRepository';

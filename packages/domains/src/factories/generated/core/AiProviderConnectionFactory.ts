@@ -42,6 +42,7 @@ export interface CreateAiProviderConnectionProps extends BaseEntityFactoryCreate
   rpmLimit?: IAiProviderConnectionEntity['rpmLimit'];
   tpmLimit?: IAiProviderConnectionEntity['tpmLimit'];
   timeoutS?: IAiProviderConnectionEntity['timeoutS'];
+  providerType?: IAiProviderConnectionEntity['providerType'];
 
   createdAt?: IAiProviderConnectionEntity['createdAt'];
   updatedAt?: IAiProviderConnectionEntity['updatedAt'];
@@ -83,6 +84,11 @@ export class AiProviderConnectionFactory {
       rpmLimit: props.rpmLimit ?? null,
       tpmLimit: props.tpmLimit ?? null,
       timeoutS: props.timeoutS ?? null,
+      providerType: props.providerType ?? null,
+      // A new connection has never been probed; only the probe job writes health.
+      healthStatus: 'NOT_TESTED',
+      healthCheckedAt: null,
+      healthDetail: null,
     });
   }
 }

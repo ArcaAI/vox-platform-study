@@ -1,0 +1,50 @@
+// =============================================================================
+// TENANT AI OPT-OUT (TASK-1166, D-3 / OD-11)
+// =============================================================================
+
+/// A tenant's switch-off of ONE built-in (SYSTEM) model or ONE built-in
+/// self-hosted provider. Exactly one of `modelId` / `connectionId` is set (a
+/// CHECK constraint in the migration enforces it).
+///
+/// CONFIGURATION, tenant-owned: the row references a SYSTEM row, it never
+/// copies one. While `optedOut` is true no inference tier serves that model
+/// (or any model served by that provider) to this tenant, the platform task
+/// default included. Switching back on sets `optedOut = false`; the row is
+/// kept so the console can show who changed it and when.
+model TenantAiOptOut {
+  // meta fields
+  metaData Json?  @map("_metadata") @db.JsonB
+  version  Int    @default(1) @map("_version")
+  id       String @id @default(uuid(7))
+
+  // multi tenant fields
+  tenantId String
+
+  // core fields
+  modelId      String?
+  connectionId String?
+  optedOut     Boolean @default(true)
+
+  // resource status fields
+  resourceStatus          ResourceStatusType @default(ENABLED)
+  resourceStatusUpdatedAt DateTime?
+  resourceStatusUpdatedBy String?
+
+  // audit fields
+  createdBy String?  @default("60000000-0000-0000-0000-000000000000")
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // relations. Cascade: a switch-off of a model or provider that no longer
+  // exists means nothing, and must not block the platform from deleting it.
+  model      AiModel?              @relation("TenantAiOptOutModel", fields: [modelId], references: [id], onDelete: Cascade)
+  connection AiProviderConnection? @relation("TenantAiOptOutConnection", fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, modelId], map: "TenantAiOptOut_tenant_model_key")
+  @@unique([tenantId, connectionId], map: "TenantAiOptOut_tenant_connection_key")
+  @@index([tenantId], name: "TenantAiOptOut_tenantId_idx")
+  @@index([modelId], name: "TenantAiOptOut_modelId_idx")
+  @@index([connectionId], name: "TenantAiOptOut_connectionId_idx")
+  @@schema("core")
+}

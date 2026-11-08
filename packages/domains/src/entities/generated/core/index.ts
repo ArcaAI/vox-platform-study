@@ -114,3 +114,5 @@ export * from './GuardrailEvaluationEntity';
 export * from './GuardrailNoticeEntity';
 export * from './GuardrailPolicyRevisionEntity';
 export * from './AiInferenceAttemptEntity';
+export * from './AiProviderConnectionActionEntity';
+export * from './TenantAiOptOutEntity';
