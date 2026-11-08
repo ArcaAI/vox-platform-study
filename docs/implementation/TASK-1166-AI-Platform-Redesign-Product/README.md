@@ -325,6 +325,14 @@ NOT RUN: syncing the local dev DB (`pnpm db:push`), because local Postgres was n
 | W3-M2 health probe | `refs/heads/agent/task-1166-w3-health-b90f8d` @ `364f82b9d` | `f45777993` | `health` + `settings-registry` 825 passed; typecheck 0. **Merged inert**: the scheduler is not registered until the lane adds a cross-replica `SET NX EX` lock and its own `ProviderHealthServiceModule` (sent back to the lane) |
 | W4 governance | `refs/heads/agent/task-1166-w4-governance-d73f0d` @ `d0d4db88d` | `3cbac82bd` | applications `ai-provider-connection` + `notification` 807 passed; api `ai-provider-governance` + `ai-provider-connection` + `bootstrap` 408 passed; build/typecheck 0; `api:lint` 0 errors. **Merged unregistered**: `AiProviderGovernanceModule` is not in `AppModule` yet |
 
+**W3-M2 follow-up merged:** `8de3152d5` adds a Redis `SET NX EX` sweep lock (TTL = interval + probe timeout, fails open like the exemplar) and `ProviderHealthServiceModule`. Merge `merge(task-1166): W3-M2 health sweep lock…`. The module is imported only in `apps/api/src/modules/ai-provider-connection/ai-provider-connection.module.ts`, so the sweep runs in the API process, never in a worker. Post-merge gates:
+- applications build 0, api typecheck 0;
+- `ai-provider-connection` + `ai-readiness` + `inference-engine` + `settings-registry` 1542 passed;
+- api `ai-provider-connection` + `bootstrap` 401 passed;
+- `api:lint` 0 errors.
+
+NOT RUN: an API boot with live Redis (local infra down).
+
 Wiring still owed by the orchestrator (after W1 merges): W4 integration points:
 - reason on cross-tenant PUT/DELETE;
 - `assertTenantMayEnable`;
@@ -334,7 +342,7 @@ Wiring still owed by the orchestrator (after W1 merges): W4 integration points:
 - registering the module and adding its admin-scope-audit rows;
 - `NotificationCategory.AI_PROVIDER` (schema + migration; until then the notifier logs and the action still succeeds).
 
-Also owed: registering `ProviderHealthServiceModule` in the API provider module, the five API artifacts, the e2e specs listed by each lane, and the W3-M1 integration test (written, NOT RUN: local test infra down).
+Also owed: the five API artifacts, the e2e specs listed by each lane, and the W3-M1 integration test (written, NOT RUN: local test infra down).
 
 Lane findings recorded here:
 - W4 A-4: notifications are per user, so tenant admins get them and clinicians never do. No audience change is needed.
@@ -350,3 +358,4 @@ Lane findings recorded here:
 | 2026-11-08 | Owner approved the plan: OD-1 to OD-12. OQ-3 changed: plans consolidate to STARTER / PRO / ENTERPRISE, and TRIAL removal is split into TASK-1167. Status In Progress. |
 | 2026-11-08 | W0 done: migration `20261108122802_task_1166_…`, domain trios, allow-lists. `healthStatus` / `action` are TEXT, not enums (deviation recorded). |
 | 2026-11-08 | Merged W1-P2, W3-M1, W3-M2 (inert) and W4 (unregistered) into `dev-2.3` (OD-14). OD-13 recorded. Checkpoint registry gap from W0 fixed (`ffae523fc`). |
+| 2026-11-08 | W3-M2 lock follow-up merged; health sweep registered in the API provider module only. |
