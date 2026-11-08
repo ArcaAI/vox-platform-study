@@ -126,7 +126,9 @@ test.describe('TASK-1166 — plan-limited availability and tenant switch-off', (
     modelVersion = model.version;
 
     // A model the ArcaAI tenant owns (for the "not a built-in" and "foreign row" cases).
-    const endpoint = await request.put(`${PROVIDERS}/llm/${TENANT_SLUG}`, {
+    // `stt`: the TASK-1150 spec owns ArcaAI's DEFAULT llm `openai-compatible` row and the governance spec its
+    // tts one; a second default row for the same (tenant, service, provider) would collide in a parallel run.
+    const endpoint = await request.put(`${PROVIDERS}/stt/${TENANT_SLUG}`, {
       headers: ifMatch(owner, 0),
       data: {
         provider: 'openai-compatible',
@@ -137,9 +139,9 @@ test.describe('TASK-1166 — plan-limited availability and tenant switch-off', (
       },
     });
     if (endpoint.status() === 200) {
-      const declared = await request.put(`${PROVIDERS}/llm/${TENANT_SLUG}/models`, {
+      const declared = await request.put(`${PROVIDERS}/stt/${TENANT_SLUG}/models`, {
         headers: auth(owner),
-        data: { models: [{ wireModelId: TENANT_WIRE_ID, name: 'E2E own model', taskType: 'TEXT_GENERATION' }] },
+        data: { models: [{ wireModelId: TENANT_WIRE_ID, name: 'E2E own model', taskType: 'AUTOMATIC_SPEECH_RECOGNITION' }] },
       });
       if (declared.status() === 200)
         tenantModelId = ((await declared.json()) as ConnectionBody).models?.find((m) => m.wireModelId === TENANT_WIRE_ID)?.id;
@@ -149,8 +151,8 @@ test.describe('TASK-1166 — plan-limited availability and tenant switch-off', (
   test.afterAll(async ({ request }) => {
     await request.put(OPT_OUTS, { headers: auth(owner), data: { modelId, optedOut: false } }).catch(() => undefined);
     await request.put(OPT_OUTS, { headers: auth(owner), data: { connectionId, optedOut: false } }).catch(() => undefined);
-    await request.put(`${PROVIDERS}/llm/${TENANT_SLUG}/models`, { headers: auth(owner), data: { models: [] } }).catch(() => undefined);
-    await request.delete(`${PROVIDERS}/llm/${TENANT_SLUG}`, { headers: auth(owner) }).catch(() => undefined);
+    await request.put(`${PROVIDERS}/stt/${TENANT_SLUG}/models`, { headers: auth(owner), data: { models: [] } }).catch(() => undefined);
+    await request.delete(`${PROVIDERS}/stt/${TENANT_SLUG}`, { headers: auth(owner) }).catch(() => undefined);
     if (modelId) await request.delete(`${MODELS}/${modelId}`, { headers: auth(superAdmin) }).catch(() => undefined);
     await request.delete(`${PROVIDERS}/llm/${SYSTEM_SLUG}${system}`, { headers: auth(superAdmin) }).catch(() => undefined);
   });

@@ -93,7 +93,8 @@ export class RegisterProviderModelEntry {
 /** TASK-1166 AC-B2 — `POST admin/ai-models/register-from-provider`. All rows or none. */
 export class RegisterFromProviderRequest {
   @ApiProperty({ description: 'The platform (SYSTEM) self-hosted provider connection the models are served by.' })
-  @IsUUID()
+  // 'loose': seeded platform rows use deterministic ids with no RFC version digit (TASK-1166).
+  @IsUUID('loose')
   connectionId!: string;
 
   @ApiProperty({ description: `The models to register, 1 to ${REGISTER_FROM_PROVIDER_MAX_MODELS}.`, type: [RegisterProviderModelEntry] })

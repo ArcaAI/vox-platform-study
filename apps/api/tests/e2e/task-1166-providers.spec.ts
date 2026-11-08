@@ -402,7 +402,11 @@ test.describe('TASK-1166 — platform self-hosted providers', () => {
     });
 
     test('AC-B5: discovery/register stays 410', async ({ request }) => {
-      const res = await request.post(`${MODELS}/discovery/register`, { headers: auth(superAdmin), data: {} });
+      // A body the (deprecated) DTO accepts, so the request reaches the handler that answers 410.
+      const res = await request.post(`${MODELS}/discovery/register`, {
+        headers: auth(superAdmin),
+        data: { provider: 'vllm', modelName: `e2e-1166-gone-${RUN}` },
+      });
       expect(res.status(), await res.text()).toBe(410);
     });
   });

@@ -167,13 +167,15 @@ test.describe('TASK-1150 — tenant self-hosted endpoint', () => {
       }
     });
 
-    test('the SYSTEM tier cannot hold openai-compatible (TENANT_SELF_HOST_ONLY)', async ({ request }) => {
+    // TASK-1166 OD-1 reversed the TASK-1150 refusal: the SYSTEM tier MAY hold `openai-compatible` (a
+    // built-in self-hosted provider), but only with a `providerType`. Without one it is still a 400.
+    test('a SYSTEM openai-compatible row needs a providerType (CONNECTION_PROVIDER_TYPE_REQUIRED)', async ({ request }) => {
       const res = await request.put(`${PROVIDERS}/llm/openai-compatible?tenantId=${SYSTEM_TENANT_ID}`, {
         headers: put(superAdmin),
         data: { enabled: false, baseUrl: PUBLIC_URL, extraJson: { authMode: 'none' } },
       });
       expect(res.status(), await res.text()).toBe(400);
-      expect(await res.text()).toContain('TENANT_SELF_HOST_ONLY');
+      expect(await res.text()).toContain('CONNECTION_PROVIDER_TYPE_REQUIRED');
     });
   });
 
@@ -278,7 +280,9 @@ test.describe('TASK-1150 — tenant self-hosted endpoint', () => {
       expect(row.baseUrl).toBeNull();
       expect(row.hasKey).toBe(false);
       expect(row.extraJson).toBeNull();
-      expect((await request.get(`${PROVIDERS}/llm/${row.provider}`, { headers: auth(owner) })).status()).toBe(404);
+      // By SLUG, not provider: since TASK-1166 OD-1 several built-ins share `openai-compatible`, and
+      // `…/llm/openai-compatible` names the tenant's OWN default row of that provider (200 is right there).
+      expect((await request.get(`${PROVIDERS}/llm/${row.slug ?? row.provider}`, { headers: auth(owner) })).status()).toBe(404);
     }
   });
 });

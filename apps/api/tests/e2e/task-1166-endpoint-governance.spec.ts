@@ -30,7 +30,9 @@ const ARCAAI_TENANT_ID = '50000000-0000-0000-0000-000000000001';
 const GLOBAL_TENANT_ID = '50000000-0000-0000-0000-000000000000';
 
 const SLUG = `e2e-1166-gov-${Date.now().toString(36)}`;
-const ROW = `${PROVIDERS}/llm/${SLUG}`;
+// `tts`, not `llm`: the TASK-1150 spec owns the ARCAAI tenant's DEFAULT llm `openai-compatible` row, and two
+// specs creating a default row for the same (tenant, service, provider) in parallel collide (409).
+const ROW = `${PROVIDERS}/tts/${SLUG}`;
 const REASON = 'TASK-1166 e2e: endpoint returned unsafe output in review';
 
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -163,7 +165,7 @@ test.describe('TASK-1166 — platform governance of tenant endpoints', () => {
       const res = await request.post(`${ROW}/suspend${arcaai}`, { headers: auth(superAdmin), data: { reason: REASON } });
       expect(res.status(), await res.text()).toBe(200);
       const body = (await res.json()) as GovernanceBody;
-      expect(body).toMatchObject({ service: 'llm', slug: SLUG, tenantId: ARCAAI_TENANT_ID, status: 'SUSPENDED', changed: true });
+      expect(body).toMatchObject({ service: 'tts', slug: SLUG, tenantId: ARCAAI_TENANT_ID, status: 'SUSPENDED', changed: true });
       expect(body.action).toMatchObject({ action: 'SUSPEND', reason: REASON, connectionSlug: SLUG, tenantId: ARCAAI_TENANT_ID });
       expect(body.action!.actorName).toBeTruthy();
 
@@ -250,7 +252,7 @@ test.describe('TASK-1166 — platform governance of tenant endpoints', () => {
     test('the tenant reads its own history, newest first', async ({ request }) => {
       const rows = await history(request, owner);
       expect(rows.map((r) => r.action)).toEqual(['EDIT', 'RESTORE', 'SUSPEND']);
-      expect(rows.every((r) => r.tenantId === ARCAAI_TENANT_ID && r.connectionSlug === SLUG && r.service === 'llm')).toBe(true);
+      expect(rows.every((r) => r.tenantId === ARCAAI_TENANT_ID && r.connectionSlug === SLUG && r.service === 'tts')).toBe(true);
       const times = rows.map((r) => Date.parse(r.createdAt));
       expect([...times].sort((a, b) => b - a)).toEqual(times);
     });

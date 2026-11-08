@@ -33,6 +33,9 @@ const MODEL_KEYS = [
   'id',
   'isPlatformDefaultFor',
   'name',
+  // TASK-1166 (D-3) — plan limit and tenant switch-off, per catalogue row.
+  'notInPlan',
+  'optedOut',
   'pipelineTag',
   'provider',
   'providerClass',
