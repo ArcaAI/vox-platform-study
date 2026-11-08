@@ -36,9 +36,20 @@ platform-admin change applies without a restart.
   inside vLLM, and the caller can retry against another replica sooner.
 * **Fail closed on drift.** One runtime key must always mean one set of WEIGHTS: a request
   that reuses a resident key for different weights (path, source, checksum, format,
-  dtype, quantization, context length, owner) is refused. Engine SIZING may differ — a
-  row edit to ``vramGiB`` / ``maxNumSeqs`` that keeps the runtime key is served by the
-  engine already resident, which keeps the shape it was built with until evicted.
+  dtype, quantization, context length, owner) is refused. Engine SIZING is not part of the
+  runtime key — it is the engine's SHAPE, compared separately (below).
+* **Re-warm on a shape change (TASK-1165 AC-4).** Every engine records the shape it was
+  BUILT with (``engine_shape``: ``vram_gib``, ``max_num_seqs``, ``enforce_eager``, normalised
+  as the backend builds it). A lease or a pin refresh that brings a resident runtime key at
+  another shape re-warms that engine, on this replica alone. If the budget holds both
+  engines, the new one builds beside the old, which keeps serving; new leases then go to the
+  new engine and the old one drains (``unload_drain_s``) and shuts down. Otherwise every lease
+  on the key is refused (``EngineReloadingError`` → 503 ``model_reloading``) while the old
+  engine drains, shuts down, and the new one is admitted and built. ``warm`` (and so a pin
+  refresh) waits for the re-warm. A failed rebuild leaves the model ABSENT (the old engine
+  goes too), logs ``vllm.engine.reload_failed``, and that runtime key at that shape is refused
+  ``ENGINE_RELOAD_FAILED`` without a build until its spec changes again — never a crash loop.
+  ``hope_vllm_engine_rewarms_total{result}`` counts them. The snapshot lists ``reloading[]``.
 * **Failures are not cached.** A NAMED refusal (``EngineBuildRefused``) keeps its code
   through the pool, so the HTTP layer answers with the reason.
 * **Unload (TASK-1164 AC-4).** ``unload(runtime_key)`` stops admitting new leases on that
@@ -69,6 +80,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from hope_obs import get_logger
+from prometheus_client import Counter
 
 from hope_vllm.core import metrics
 from hope_vllm.core.pools import PoolConfig
@@ -83,6 +95,14 @@ from hope_vllm.spec import ResolvedServingSpec
 
 logger = get_logger(__name__)
 
+#: Re-warms after a shape change, by result (swapped | rebuilt | failed | cancelled). No
+#: tenant and no model label: a re-warm is platform configuration taking effect.
+ENGINE_REWARMS_TOTAL = Counter(
+    "hope_vllm_engine_rewarms_total",
+    "Engines re-warmed after an engine-shape change, by result",
+    ["result"],
+)
+
 #: The reserved platform-configuration tenant. Pins resolve here, and only here.
 SYSTEM_TENANT_ID = "00000000-0000-0000-0000-000000000000"
 
@@ -94,6 +114,9 @@ NOT_SERVABLE_BUILD_CODES = frozenset({"FAMILY_UNSUPPORTED", "SAMPLE_RATE_UNSUPPO
 
 #: The code of a refusal for a model this replica is unloading, or that the pool evicts.
 MODEL_UNLOADING = "model_unloading"
+MODEL_RELOADING = "model_reloading"
+#: The code of a refusal for a runtime key whose re-warm to this shape failed.
+ENGINE_RELOAD_FAILED = "ENGINE_RELOAD_FAILED"
 
 #: How long an unload waits for held leases before dropping them. Below the k8s default
 #: terminationGracePeriodSeconds, like the process drain; a 30 s window decodes well under it.
@@ -132,6 +155,13 @@ class EngineUnloadingError(EngineLoadError):
         super().__init__(message, code=MODEL_UNLOADING)
 
 
+class EngineReloadingError(EngineLoadError):
+    """The engine is being re-warmed to a new shape and this replica cannot serve it meanwhile."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, code=MODEL_RELOADING)
+
+
 class EngineNotResidentError(LookupError):
     """``unload`` named a runtime key that is not resident on this replica."""
 
@@ -161,6 +191,15 @@ def weights_identity(spec: ResolvedServingSpec) -> tuple[object, ...]:
     )
 
 
+def engine_shape(spec: ResolvedServingSpec) -> dict[str, Any]:
+    """The engine SIZE ``spec`` builds — normalised exactly as the backend applies it."""
+    return {
+        "vram_gib": float(spec.engine.vram_gib),
+        "max_num_seqs": spec.engine.max_num_seqs or DEFAULT_MAX_NUM_SEQS,
+        "enforce_eager": bool(spec.engine.enforce_eager),
+    }
+
+
 @dataclass
 class _Resident:
     engine: WhisperEngine
@@ -170,6 +209,25 @@ class _Resident:
     last_used: float = 0.0
     #: The one shutdown of this engine, shared by every caller (release, close).
     shutdown_task: asyncio.Task[None] | None = None
+
+
+@dataclass
+class _Reload:
+    """One re-warm of a runtime key to a new shape."""
+
+    old: _Resident
+    to_spec: ResolvedServingSpec
+    #: The old engine keeps serving (there is room for both) — until a build fails.
+    serving: bool
+    task: asyncio.Task[None] | None = None
+    #: The old engine's shutdown has returned: it no longer counts against the budget.
+    old_released: bool = False
+
+
+@dataclass(frozen=True)
+class _ReloadFailure:
+    shape: dict[str, Any]
+    message: str
 
 
 class EnginePool:
@@ -199,19 +257,29 @@ class EnginePool:
         self._unloading: dict[str, asyncio.Task[bool]] = {}
         self._unload_drain_s = unload_drain_s
         self._on_residency_change = on_residency_change
+        #: runtime key → its re-warm in progress.
+        self._reloading: dict[str, _Reload] = {}
+        #: runtime key → the shape whose re-warm failed (refused until the spec changes).
+        self._reload_failed: dict[str, _ReloadFailure] = {}
 
     # ── public ──────────────────────────────────────────────────────────────
 
     @asynccontextmanager
     async def lease(
-        self, spec: ResolvedServingSpec, *, enforce_saturation: bool = True
+        self,
+        spec: ResolvedServingSpec,
+        *,
+        enforce_saturation: bool = True,
+        wait_for_reload: bool = False,
     ) -> AsyncIterator[WhisperEngine]:
         """Hold the engine for ``spec`` for one decode; it cannot be evicted meanwhile.
 
         Raises :class:`EngineSaturatedError` when the engine is already at its lease cap
-        (``enforce_saturation=False`` for a warm, which decodes nothing).
+        (``enforce_saturation=False`` for a warm, which decodes nothing), and
+        :class:`EngineReloadingError` while the key re-warms without room for both engines
+        (``wait_for_reload=True`` waits for the re-warm instead).
         """
-        resident = await self._acquire(spec, enforce_saturation)
+        resident = await self._acquire(spec, enforce_saturation, wait_for_reload)
         inflight = metrics.INFLIGHT.labels(model=spec.slug)
         inflight.inc()
         try:
@@ -223,8 +291,9 @@ class EnginePool:
 
     async def warm(self, spec: ResolvedServingSpec) -> tuple[float, bool]:
         """Load ``spec`` if needed; returns ``(load_seconds, already_resident)``."""
-        already = spec.runtime_key in self._resident
-        async with self.lease(spec, enforce_saturation=False):
+        current = self._resident.get(spec.runtime_key)
+        already = current is not None and engine_shape(current.spec) == engine_shape(spec)
+        async with self.lease(spec, enforce_saturation=False, wait_for_reload=True):
             resident = self._resident[spec.runtime_key]
         return resident.load_seconds, already
 
@@ -308,8 +377,12 @@ class EnginePool:
 
         Raises :class:`EngineNotResidentError` when it is not resident, and
         :class:`EnginePinnedError` for a pinned engine without ``force``. A caller that goes
-        away does not interrupt the unload; a second caller awaits the same attempt.
+        away does not interrupt the unload; a second caller awaits the same attempt. A
+        re-warm of the key in progress finishes first; what it leaves resident is unloaded.
         """
+        reload = self._reloading.get(runtime_key)
+        if reload is not None and reload.task is not None:
+            await asyncio.shield(reload.task)
         async with self._lock:
             task = self._unloading.get(runtime_key)
             if task is None:
@@ -364,26 +437,56 @@ class EnginePool:
                     "pinned": key in self._pinned,
                     "inflight": r.inflight,
                     "load_seconds": round(r.load_seconds, 3),
+                    "shape": engine_shape(r.spec),
                 }
                 for key, r in self._resident.items()
             ],
-            "loading": sorted(self._loading),
+            # A re-warm's build is reported once, as `reloading`.
+            "loading": sorted(key for key in self._loading if key not in self._reloading),
             "unloading": sorted(self._unloading),
+            "reloading": [
+                {
+                    "runtime_key": key,
+                    "slug": r.to_spec.slug,
+                    "from_shape": engine_shape(r.old.spec),
+                    "to_shape": engine_shape(r.to_spec),
+                }
+                for key, r in sorted(self._reloading.items())
+            ],
         }
 
     def idle(self) -> bool:
         """No lease is held on any engine (a drain may close the pool)."""
-        return all(r.inflight == 0 for r in self._resident.values())
+        engines = [*self._resident.values(), *(r.old for r in self._reloading.values())]
+        return all(r.inflight == 0 for r in engines)
 
     async def close(self) -> None:
-        tasks = [*self._loading.values(), *self._unloading.values()]
+        reloads = list(self._reloading.values())
+        tasks = [
+            *self._loading.values(),
+            *self._unloading.values(),
+            *(r.task for r in reloads if r.task is not None),
+        ]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        # Anything a cancelled load task had not finished releasing.
-        residents = [*self._releasing.values(), *self._resident.values()]
+        # Anything a cancelled load / re-warm had not finished releasing (once each).
+        residents = list(
+            {
+                id(r): r
+                for r in [
+                    *self._releasing.values(),
+                    *self._resident.values(),
+                    *(reload.old for reload in reloads),
+                ]
+            }.values()
+        )
         self._releasing.clear()
         self._resident.clear()
+        # A task cancelled before it first ran never reached its own cleanup.
+        self._reloading.clear()
+        self._loading.clear()
+        self._loading_specs.clear()
         for resident in residents:
             self._publish_residency(resident.spec.slug)
             await self._shutdown(resident)
@@ -404,23 +507,29 @@ class EnginePool:
         except Exception as exc:  # noqa: BLE001 — a listener may never fail a load/unload
             logger.warning("vllm.residency.listener_failed", error_type=type(exc).__name__)
 
-    async def _unload(self, resident: _Resident, reason: str) -> bool:
-        key = resident.spec.runtime_key
+    async def _drain(self, resident: _Resident) -> bool:
+        """Wait for the leases held on ``resident``, up to ``unload_drain_s``. Returns whether
+        it drained (``False``: leases are still held and will be dropped)."""
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self._unload_drain_s
+        while resident.inflight > 0 and loop.time() < deadline:
+            await asyncio.sleep(_UNLOAD_POLL_S)
+        if resident.inflight == 0:
+            return True
+        logger.warning(
+            "vllm.engine.unload_drain_timed_out",
+            runtime_key=resident.spec.runtime_key,
+            inflight=resident.inflight,
+            drain_s=self._unload_drain_s,
+        )
+        return False
+
+    async def _unload(self, resident: _Resident, reason: str) -> bool:
+        key = resident.spec.runtime_key
         logger.info("vllm.engine.unload_started", runtime_key=key, reason=reason)
         shut_down = False
         try:
-            while resident.inflight > 0 and loop.time() < deadline:
-                await asyncio.sleep(_UNLOAD_POLL_S)
-            drained = resident.inflight == 0
-            if not drained:
-                logger.warning(
-                    "vllm.engine.unload_drain_timed_out",
-                    runtime_key=key,
-                    inflight=resident.inflight,
-                    drain_s=self._unload_drain_s,
-                )
+            drained = await self._drain(resident)
             async with self._lock:
                 if self._resident.get(key) is resident:
                     del self._resident[key]
@@ -453,17 +562,35 @@ class EnginePool:
             service=metrics.SERVICE, model=slug, device=metrics.DEVICE
         ).set(claimed * 2**30)
 
+    def _retiring(self) -> list[_Resident]:
+        """Re-warmed-away engines no longer resident whose shutdown has not returned."""
+        return [
+            r.old
+            for key, r in self._reloading.items()
+            if not r.old_released and self._resident.get(key) is not r.old
+        ]
+
+    def _engine_count(self) -> int:
+        return (
+            len(self._resident) + len(self._releasing) + len(self._loading) + len(self._retiring())
+        )
+
     def _committed_gib(self) -> float:
         """GiB the GPU is holding or about to hold: resident, being released, loading."""
         return (
             sum(r.spec.engine.vram_gib for r in self._resident.values())
             + sum(r.spec.engine.vram_gib for r in self._releasing.values())
             + sum(s.engine.vram_gib for s in self._loading_specs.values())
+            + sum(r.spec.engine.vram_gib for r in self._retiring())
         )
 
-    async def _acquire(self, spec: ResolvedServingSpec, enforce_saturation: bool) -> _Resident:
+    async def _acquire(
+        self, spec: ResolvedServingSpec, enforce_saturation: bool, wait_for_reload: bool = False
+    ) -> _Resident:
         key = spec.runtime_key
         while True:
+            reload_task: asyncio.Task[None] | None = None
+            task: asyncio.Task[_Resident]
             async with self._lock:
                 config = self._pool_config()
                 if spec.kind not in config.accepted_kinds:
@@ -479,7 +606,21 @@ class EnginePool:
                         f"model '{spec.slug}' is being unloaded from this pool"
                     )
                 resident = self._resident.get(key)
-                if resident is not None:
+                reload = self._reloading.get(key)
+                if reload is None and resident is not None:
+                    if weights_identity(resident.spec) != weights_identity(spec):
+                        raise RuntimeKeySpecMismatchError(key)
+                    if engine_shape(resident.spec) != engine_shape(spec):
+                        reload = self._start_reload(resident, spec, config)
+                if reload is not None and (wait_for_reload or not reload.serving):
+                    if not wait_for_reload:
+                        metrics.REJECTIONS_TOTAL.labels(reason="model_reloading").inc()
+                        raise EngineReloadingError(
+                            f"model '{spec.slug}' is being re-warmed to a new engine size "
+                            "on this replica"
+                        )
+                    reload_task = reload.task
+                elif resident is not None:
                     if weights_identity(resident.spec) != weights_identity(spec):
                         raise RuntimeKeySpecMismatchError(key)
                     cap = (
@@ -490,14 +631,25 @@ class EnginePool:
                         raise EngineSaturatedError(key)
                     resident.inflight += 1
                     return resident
-                task = self._loading.get(key)
-                if task is None:
-                    victims = self._admit(spec, config)
-                    task = asyncio.create_task(self._load(spec, victims))
-                    self._loading[key] = task
-                    self._loading_specs[key] = spec
-                elif weights_identity(self._loading_specs[key]) != weights_identity(spec):
-                    raise RuntimeKeySpecMismatchError(key)
+                else:
+                    failure = self._reload_failed.get(key)
+                    if failure is not None:
+                        if failure.shape == engine_shape(spec):
+                            raise EngineLoadError(failure.message, code=ENGINE_RELOAD_FAILED)
+                        # The spec changed since the failed re-warm: it applies no more.
+                        del self._reload_failed[key]
+                    loading = self._loading.get(key)
+                    if loading is None:
+                        victims = self._admit(spec, config)
+                        loading = asyncio.create_task(self._load(spec, victims))
+                        self._loading[key] = loading
+                        self._loading_specs[key] = spec
+                    elif weights_identity(self._loading_specs[key]) != weights_identity(spec):
+                        raise RuntimeKeySpecMismatchError(key)
+                    task = loading
+            if reload_task is not None:
+                await asyncio.shield(reload_task)  # never raises; its outcome is re-read
+                continue
             queued = metrics.QUEUE_DEPTH.labels(model=spec.slug)
             queued.inc()
             try:
@@ -528,7 +680,7 @@ class EnginePool:
                 f"{config.vram_budget_gib:g} GiB",
             )
         committed = self._committed_gib()
-        count = len(self._resident) + len(self._releasing) + len(self._loading)
+        count = self._engine_count()
 
         def fits(gib: float, engines: int) -> bool:
             return gib + need <= config.vram_budget_gib and engines + 1 <= config.max_resident
@@ -539,7 +691,10 @@ class EnginePool:
         candidates = sorted(
             (r.last_used, key)
             for key, r in self._resident.items()
-            if r.inflight == 0 and key not in self._pinned and key not in self._unloading
+            if r.inflight == 0
+            and key not in self._pinned
+            and key not in self._unloading
+            and key not in self._reloading
         )
         plan: list[str] = []
         for _, key in candidates:
@@ -565,6 +720,124 @@ class EnginePool:
                 for_runtime_key=spec.runtime_key,
             )
         return victims
+
+    def _start_reload(
+        self, old: _Resident, spec: ResolvedServingSpec, config: PoolConfig
+    ) -> _Reload:
+        """Begin re-warming ``old`` to ``spec``'s shape (under the lock).
+
+        Side by side when the budget holds both engines as things stand (nothing is evicted
+        for it); drain-first otherwise. A shape bigger than the whole budget is refused by
+        name and the engine in force is left alone.
+        """
+        key = spec.runtime_key
+        need = spec.engine.vram_gib
+        if need > config.vram_budget_gib:
+            metrics.REJECTIONS_TOTAL.labels(reason="vram_budget_exceeded").inc()
+            raise EngineBuildRefused(
+                "VRAM_BUDGET_EXCEEDED",
+                f"model '{spec.slug}' needs {need:g} GiB; this pool's whole budget is "
+                f"{config.vram_budget_gib:g} GiB",
+            )
+        swap = (
+            self._committed_gib() + need <= config.vram_budget_gib
+            and self._engine_count() + 1 <= config.max_resident
+        )
+        reload = _Reload(old=old, to_spec=spec, serving=swap)
+        self._reloading[key] = reload
+        self._reload_failed.pop(key, None)
+        build: asyncio.Task[_Resident] | None = None
+        if swap:
+            build = asyncio.create_task(self._load(spec, []))
+            self._loading[key] = build
+            self._loading_specs[key] = spec
+        reload.task = asyncio.create_task(self._rewarm(reload, build))
+        metrics.RESIDENT_GIB.set(self._committed_gib())
+        logger.info(
+            "vllm.engine.reload_started",
+            runtime_key=key,
+            slug=spec.slug,
+            mode="swap" if swap else "drain_first",
+            from_shape=engine_shape(old.spec),
+            to_shape=engine_shape(spec),
+        )
+        return reload
+
+    async def _rewarm(self, reload: _Reload, build: asyncio.Task[_Resident] | None) -> None:
+        """Run one re-warm to its end. Never raises (but ``close()`` may cancel it)."""
+        key = reload.to_spec.runtime_key
+        self._notify()
+        result = "cancelled"
+        error: Exception | None = None
+        try:
+            if build is not None:
+                try:
+                    await asyncio.shield(build)
+                except Exception as exc:  # noqa: BLE001 — recorded below
+                    error = exc
+                    reload.serving = False  # the model goes absent: stop leasing the old engine
+                await self._retire(reload)
+                result = "swapped" if error is None else "failed"
+            else:
+                await self._retire(reload)
+                try:
+                    async with self._lock:
+                        victims = self._admit(reload.to_spec, self._pool_config())
+                        build = asyncio.create_task(self._load(reload.to_spec, victims))
+                        self._loading[key] = build
+                        self._loading_specs[key] = reload.to_spec
+                    await asyncio.shield(build)
+                    result = "rebuilt"
+                except Exception as exc:  # noqa: BLE001 — recorded below
+                    error = exc
+                    result = "failed"
+        finally:
+            await self._end_reload(reload, result, error)
+
+    async def _end_reload(self, reload: _Reload, result: str, error: Exception | None) -> None:
+        key = reload.to_spec.runtime_key
+        to_shape = engine_shape(reload.to_spec)
+        async with self._lock:
+            self._reloading.pop(key, None)
+            # A busy pool is not a fact about the shape: the next lease may load it.
+            if error is not None and not isinstance(error, EngineCapacityError):
+                code = error.code if isinstance(error, EngineBuildRefused) else None
+                self._reload_failed[key] = _ReloadFailure(
+                    shape=to_shape,
+                    message=(
+                        f"re-warm of '{reload.to_spec.slug}' to {to_shape} failed "
+                        f"({code or type(error).__name__}: {error}); not retried until its "
+                        "serving spec changes"
+                    ),
+                )
+            metrics.RESIDENT_GIB.set(self._committed_gib())
+        ENGINE_REWARMS_TOTAL.labels(result=result).inc()
+        if error is not None:
+            logger.warning(
+                "vllm.engine.reload_failed",
+                runtime_key=key,
+                slug=reload.to_spec.slug,
+                to_shape=to_shape,
+                error_type=type(error).__name__,
+                error=str(error),
+            )
+        elif result != "cancelled":
+            logger.info("vllm.engine.reloaded", runtime_key=key, result=result)
+        self._notify()
+
+    async def _retire(self, reload: _Reload) -> None:
+        """Drain the re-warm's old engine, take it out of service, shut it down."""
+        old = reload.old
+        key = old.spec.runtime_key
+        await self._drain(old)
+        async with self._lock:
+            if self._resident.get(key) is old:
+                del self._resident[key]
+        await self._shutdown(old)
+        async with self._lock:
+            reload.old_released = True
+            self._publish_residency(old.spec.slug)
+            metrics.RESIDENT_GIB.set(self._committed_gib())
 
     async def _release(self, victims: list[_Resident]) -> None:
         """Shut the victims down, THEN stop counting them (even if a shutdown failed —
