@@ -633,10 +633,16 @@ def _build_transport(provider: str, policy: PoolPolicy, family: TransportFamily)
     return _HTTPX_DRAINING_TRANSPORT(limits=policy.limits(), http2=want_http2)
 
 
-def _client_over(transport: Any, family: TransportFamily, timeout_s: float) -> Any:
+def _client_over(
+    transport: Any, family: TransportFamily, timeout_s: float, *, trust_env: bool = True
+) -> Any:
     if family is TransportFamily.HTTPX2:
-        return httpx2.AsyncClient(timeout=httpx2.Timeout(float(timeout_s)), transport=transport)
-    return httpx.AsyncClient(timeout=httpx.Timeout(float(timeout_s)), transport=transport)
+        return httpx2.AsyncClient(
+            timeout=httpx2.Timeout(float(timeout_s)), transport=transport, trust_env=trust_env
+        )
+    return httpx.AsyncClient(
+        timeout=httpx.Timeout(float(timeout_s)), transport=transport, trust_env=trust_env
+    )
 
 
 def _build_client(
@@ -800,7 +806,9 @@ def guarded_http_client(
             max_response_bytes=GUARDED_MAX_RESPONSE_BYTES,
             on_blocked=lambda decision: _log_blocked(provider, decision),
         )
-        client = _client_over(transport, family, timeout_s)
+        # trust_env=False: a tenant endpoint never gets `.netrc` credentials or proxy variables
+        # from the host environment (TASK-1166 follow-up).
+        client = _client_over(transport, family, timeout_s, trust_env=False)
         _GUARDED_CLIENTS[cache_key] = (policy, bucket, client)
         return client
 

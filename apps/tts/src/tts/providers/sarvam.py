@@ -129,8 +129,13 @@ class SarvamProvider:
         # One client per call, closed by the caller: a guarded transport pools per hostname, so a
         # long-lived one would be shared by whatever tenants' endpoints reached this engine.
         transport = make_guarded_transport("httpx", self._guard_hosts, _egress_resolver)
+        # trust_env=False: never read `.netrc` credentials or proxy variables for a host a tenant
+        # chose (TASK-1166 follow-up).
         return httpx.AsyncClient(
-            transport=transport, timeout=self._config.timeout_s, follow_redirects=False
+            transport=transport,
+            timeout=self._config.timeout_s,
+            follow_redirects=False,
+            trust_env=False,
         )
 
     def _target_language(self, locale: str) -> str:

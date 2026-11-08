@@ -199,8 +199,13 @@ class OpenAICompatibleProvider:
             if self._guarded
             else httpx.AsyncHTTPTransport()
         )
+        # A tenant endpoint never trusts the host environment (`.netrc`, proxy variables);
+        # TASK-1166 follow-up. A platform row keeps httpx's default.
         async with httpx.AsyncClient(
-            transport=transport, timeout=self._timeout_s, follow_redirects=False
+            transport=transport,
+            timeout=self._timeout_s,
+            follow_redirects=False,
+            trust_env=not self._guarded,
         ) as client:
             try:
                 async with client.stream(
