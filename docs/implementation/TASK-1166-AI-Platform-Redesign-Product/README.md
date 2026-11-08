@@ -445,3 +445,4 @@ Lane findings recorded here:
 | 2026-11-09 | Design row to boards v`1794157223-1275`; known remaining design gaps listed. |
 | 2026-11-09 | Local verification green (integration, API e2e 197/197, console e2e 29, live browser in both themes); two real bugs found and fixed. |
 | 2026-11-09 | Pushed (`41a071839`), promoted (`f2d74df`), Argo Synced/Healthy; dev route smoke green; authenticated dev e2e waits for the owner. |
+| 2026-11-09 | Cleanup per rule 14 §5: 16 merged TASK-1166 / TASK-1167 worktrees and their branches removed (`git worktree remove`, `git branch -d`, no force; the OD-16 subagent tree was unlocked first, as its lock holder was this session). Left on purpose: `task-1095-*`, every `bug-*` tree, and three unmerged `worktree-agent-*` branches of TASK-996 / TASK-985. |
