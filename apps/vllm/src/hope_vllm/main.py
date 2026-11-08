@@ -60,6 +60,7 @@ from hope_vllm.core.effective_config import (
     refresh_control_plane,
     schedule_control_plane_refresh,
 )
+from hope_vllm.core.gpu_inventory import GpuInventory
 from hope_vllm.core.residency_heartbeat import build_residency_heartbeat
 from hope_vllm.core.service_auth import is_local_environment
 from hope_vllm.core.serving_spec_client import ServingSpecClient
@@ -215,6 +216,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         snapshot=app.state.engine_pool.snapshot,
         on_tick=lambda: schedule_control_plane_refresh(app.state),
         redis=app.state.residency_redis,
+        gpu=GpuInventory().read,
     )
     app.state.residency_heartbeat = heartbeat
     heartbeat_task = asyncio.create_task(heartbeat.run())

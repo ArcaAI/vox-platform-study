@@ -6,13 +6,16 @@ writes its own report, and the gateway aggregates the keys of a pool:
 
 * key ``vllm:residency:<pool>:<pod>`` — ``<pool>`` is ``VLLM_POOL``; ``<pod>`` is this
   host's name (Kubernetes sets a pod's hostname to the pod name, i.e. ``$HOSTNAME``);
-* value — exactly the ``GET /api/v1/engines`` snapshot, as JSON;
+* value — the ``GET /api/v1/engines`` snapshot as JSON, wrapped as heartbeat v2 (TASK-1165
+  C-3): ``schema_version: 2``, ``gpu`` (``core/gpu_inventory.py``, ``null`` without NVML) and
+  ``reloading`` (``[]`` unless the snapshot carries it; ``loaded[].shape`` passes through);
 * TTL :data:`HEARTBEAT_TTL_S` (30 s), rewritten every :data:`HEARTBEAT_INTERVAL_S` (10 s)
   and AT ONCE after any engine load or unload (:meth:`ResidencyHeartbeat.kick`). A key that
   expired means the replica is gone or cannot reach Redis; a draining replica deletes its
   own key on the way out.
 
-The shape is pinned by ``tests/contracts/vllm-residency-heartbeat.fixture.json``.
+The shape is pinned by ``tests/contracts/vllm-residency-heartbeat.v2.fixture.json``
+(v1: ``vllm-residency-heartbeat.fixture.json``, a subset of it).
 
 The same tick also schedules a control-plane pull (``on_tick``). Without it an IDLE replica
 — one no request reaches — would never refresh ``vllm.pools``, because the pull is
@@ -68,9 +71,11 @@ class ResidencyHeartbeat:
         interval_s: float = HEARTBEAT_INTERVAL_S,
         ttl_s: int = HEARTBEAT_TTL_S,
         on_tick: Callable[[], None] | None = None,
+        gpu: Callable[[], dict[str, Any] | None] | None = None,
         disabled_reason: str | None = None,
     ) -> None:
         self._snapshot = snapshot
+        self._gpu = gpu
         self._redis = redis
         self._interval_s = interval_s
         self._ttl_s = ttl_s
@@ -88,12 +93,22 @@ class ResidencyHeartbeat:
         """Report now (an engine was loaded or unloaded), not on the next tick."""
         self._wake.set()
 
+    def value(self) -> dict[str, Any]:
+        """The heartbeat v2 value: the snapshot, additively wrapped (every v1 key kept)."""
+        snapshot = self._snapshot()
+        return {
+            "schema_version": 2,
+            **snapshot,
+            "gpu": self._gpu() if self._gpu is not None else None,
+            "reloading": snapshot.get("reloading", []),
+        }
+
     async def publish(self) -> bool:
         """Write the snapshot with its TTL. ``False`` when disabled or Redis failed."""
         if self._redis is None:
             return False
         try:
-            value = json.dumps(self._snapshot(), separators=(",", ":"))
+            value = json.dumps(self.value(), separators=(",", ":"))
             await self._redis.set(self.key, value, ex=self._ttl_s)
         except Exception as exc:  # noqa: BLE001 — a heartbeat may never fail the replica
             if self._healthy:
@@ -153,6 +168,7 @@ def build_residency_heartbeat(
     snapshot: Callable[[], dict[str, Any]],
     on_tick: Callable[[], None] | None = None,
     redis: Any | None = None,
+    gpu: Callable[[], dict[str, Any] | None] | None = None,
     interval_s: float = HEARTBEAT_INTERVAL_S,
 ) -> ResidencyHeartbeat:
     """The heartbeat for this process's pool. ``redis`` injects a client (tests).
@@ -184,6 +200,7 @@ def build_residency_heartbeat(
         redis=redis,
         interval_s=interval_s,
         on_tick=on_tick,
+        gpu=gpu,
         disabled_reason=reason,
     )
     if reason is not None:
