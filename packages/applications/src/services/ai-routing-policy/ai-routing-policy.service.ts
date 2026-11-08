@@ -33,6 +33,7 @@ import {
   AiTaskKey,
   GUARDRAIL_CONTROL_MANAGED_BY,
   GUARDRAIL_CONTROL_TASK_PREFIX,
+  TENANT_ELECTABLE_TASK_KEYS,
   isTenantElectableTaskKey,
 } from './constants';
 import { assertRoutingModelServesJudgeLane } from './judge-lane-capability';
@@ -50,7 +51,18 @@ import {
 } from './IAiRoutingPolicyService';
 import { AiRoutingPolicyDtoMapper } from './ai-routing-policy.dto.mapper';
 import { TaskSelectionVetoedError } from './task-selection-veto';
-import { AiRoutingPolicyResponse, CreateAiRoutingPolicyRequest, EffectiveRoutingPolicyResponse, UpdateAiRoutingPolicyRequest } from './dto';
+import {
+  AiRoutingPolicyResponse,
+  CreateAiRoutingPolicyRequest,
+  EffectiveRoutingPolicyResponse,
+  PlatformTaskDefaultModel,
+  PlatformTaskDefaultsResponse,
+  ReplaceTaskDefaultsRequest,
+  TaskDefaultOverrideCountResponse,
+  TaskDefaultsResponse,
+  TaskDefaultTier,
+  UpdateAiRoutingPolicyRequest,
+} from './dto';
 import { FundedCandidate, RoutingHopRejection, evaluateHop } from './routing-gates';
 import {
   RoutingCandidate,
@@ -94,6 +106,24 @@ const ROUTING_CONNECTION_SERVICE: ProviderService = 'llm';
  */
 function isLiveRow(row: AiRoutingPolicyEntity): boolean {
   return row.resourceStatus === ResourceStatusType.ENABLED && row.enabled === true;
+}
+
+/**
+ * TASK-1166 — the OCC token of one tier's task defaults: 1 + the sum of `_version` over EVERY row
+ * of the (tenant, taskKey), DELETED ones included. Rows are never hard-deleted and every write
+ * (create, update, soft-delete, the default clear) raises some row's `_version` or adds a row, so the
+ * sum only ever grows: no sequence of writes can bring it back to a value a client already holds.
+ * The `1 +` keeps it a positive integer (the ETag interceptor ignores 0) when no row exists yet.
+ */
+function tierVersion(rows: readonly AiRoutingPolicyEntity[]): number {
+  return 1 + rows.reduce((sum, row) => sum + (row.version ?? 0), 0);
+}
+
+/** TASK-1166 — a tier's live ACTIVE rows in serving order: the elected default first, then `priority`. */
+function liveChain(rows: readonly AiRoutingPolicyEntity[]): AiRoutingPolicyEntity[] {
+  return rows
+    .filter((row) => row.status === AiRoutingPolicyStatus.ACTIVE && isLiveRow(row))
+    .sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.priority - b.priority || b.policyVersion - a.policyVersion);
 }
 
 /** Machine-readable refusals a caller can branch on */
@@ -1022,6 +1052,199 @@ export class AiRoutingPolicyService extends BaseService implements IAiRoutingPol
       },
     });
     return AiRoutingPolicyDtoMapper.toResponse(deleted);
+  }
+
+  // ─────────────────────── ordered task defaults (TASK-1166) ───────────────────────
+
+  async getTaskDefaults(tenantId: string, taskKey: string, tier: TaskDefaultTier): Promise<TaskDefaultsResponse> {
+    const tierTenantId = this.assertMayManageTier('read task defaults', tenantId, taskKey, tier);
+    // Explicit `tenantId` filter on the base client, the tier tenant having just been authorised:
+    // the extended client hides DELETED rows, and the tier version counts them.
+    const rows = await this.readTierRows(this.databaseService.baseClient, tierTenantId, taskKey);
+    return this.toTaskDefaults(tierTenantId, taskKey, tier, rows);
+  }
+
+  /**
+   * See the interface. Why ONE transaction: `priority` is writable on a DRAFT only, so a new order
+   * is new rows, and a client doing "create, activate, elect, delete" step by step could stop half
+   * way with a tier that has no default (selection is fail-closed, so that is an outage).
+   *
+   * Replaced rows are ARCHIVED, not deleted, exactly as `activate` supersedes a revision: each stays
+   * addressable as an audit "before" and a rollback target. Every archive is a compare-and-set on
+   * the version read inside the transaction, and the partial unique index on `isDefault` refuses a
+   * second concurrent replace at commit, so two admins cannot both win.
+   */
+  async replaceTaskDefaults(tenantId: string, taskKey: string, dto: ReplaceTaskDefaultsRequest): Promise<TaskDefaultsResponse> {
+    const candidates = dto.candidates ?? [];
+    if (candidates.length < 1 || candidates.length > TASK_DEFAULTS_PER_TIER) {
+      throw new BadRequestException(`A task default holds one to ${TASK_DEFAULTS_PER_TIER} models (a primary and up to two fallbacks); got ${candidates.length}.`);
+    }
+    const targets = candidates.map((c) => `${c.modelId}|${c.providerConnectionId ?? ''}`);
+    if (new Set(targets).size !== targets.length) {
+      throw new BadRequestException('The same model and provider appear twice. Each position needs a different model or provider.');
+    }
+    const tierTenantId = this.assertMayManageTier('replace task defaults', tenantId, taskKey, dto.tier);
+    for (const candidate of candidates) {
+      await this.assertTenantAdminBinding({ providerConnectionId: candidate.providerConnectionId ?? null }, tierTenantId);
+      await this.assertModelServesTask(taskKey, candidate.modelId, tierTenantId);
+    }
+    const expectedVersion = dto.expectedVersion;
+    if (expectedVersion === undefined) {
+      // `@RequiresIfMatch()` 428s at the HTTP layer first; a non-HTTP caller without a token is refused, never written unguarded.
+      throw new OptimisticConcurrencyException(String(ResourceType.AiRoutingPolicy), `${tierTenantId}:${taskKey}`, { expectedVersion, currentVersion: undefined });
+    }
+
+    const outcome = await this.unitOfWork.runInTransaction(async (tx) => {
+      const rows = await this.readTierRows(tx, tierTenantId, taskKey);
+      const currentVersion = tierVersion(rows);
+      if (currentVersion !== expectedVersion) {
+        throw new OptimisticConcurrencyException(String(ResourceType.AiRoutingPolicy), `${tierTenantId}:${taskKey}`, { expectedVersion, currentVersion });
+      }
+      const served = rows.filter((row) => row.status === AiRoutingPolicyStatus.ACTIVE && row.resourceStatus !== ResourceStatusType.DELETED);
+      const chain = liveChain(rows);
+      const unchanged =
+        served.length === chain.length &&
+        chain.length === candidates.length &&
+        chain[0]?.isDefault === true &&
+        chain.every((row, index) => `${row.modelId}|${row.providerConnectionId ?? ''}` === targets[index]);
+      if (unchanged) return { rows, archived: [], created: [] };
+
+      const archived: { before: AiRoutingPolicyResponse; after: AiRoutingPolicyEntity }[] = [];
+      for (const row of served) {
+        const before = AiRoutingPolicyDtoMapper.toResponse(row);
+        row.status = AiRoutingPolicyStatus.ARCHIVED;
+        row.isDefault = false;
+        if (this.requestUserId) row.updatedBy = this.requestUserId;
+        archived.push({ before, after: await this.aiRoutingPolicyRepository.updateWithVersion(row.id, row, row.version, tx) });
+      }
+      // A DRAFT or ARCHIVED row elected through `setDefault` would collide with the new default on the partial unique index.
+      await this.aiRoutingPolicyRepository.clearDefaultFor(tierTenantId, taskKey, null, tx, this.requestUserId ?? undefined);
+
+      const previousDefault = chain.find((row) => row.isDefault) ?? null;
+      let policyVersion = rows.reduce((max, row) => Math.max(max, row.policyVersion), 0);
+      const activatedAt = new Date();
+      const created: AiRoutingPolicyEntity[] = [];
+      for (const [index, candidate] of candidates.entries()) {
+        policyVersion += 1;
+        const entity = AiRoutingPolicyFactory.CreateAiRoutingPolicy({
+          tenantId: tierTenantId,
+          taskKey,
+          taskKind: AI_TASK_KIND_BY_TASK_KEY[taskKey as keyof typeof AI_TASK_KIND_BY_TASK_KEY] ?? null,
+          displayName: candidate.displayName ?? null,
+          providerConnectionId: candidate.providerConnectionId ?? null,
+          modelId: candidate.modelId,
+          modelRef: null,
+          isDefault: index === 0,
+          enabled: true,
+          priority: index,
+          policyVersion,
+          status: AiRoutingPolicyStatus.ACTIVE,
+          activatedAt,
+          supersedesVersion: index === 0 ? (previousDefault?.policyVersion ?? null) : null,
+          createdBy: this.requestUserId ?? undefined,
+        });
+        created.push(await this.aiRoutingPolicyRepository.create(entity, tx));
+      }
+      return { rows: await this.readTierRows(tx, tierTenantId, taskKey), archived, created };
+    });
+
+    // After the commit: a rolled-back replace must leave no audit trace of writes that never happened.
+    for (const { before, after } of outcome.archived) {
+      this.broadcastSysEvent(SysEventType.ResourceUpdated, {
+        resourceId: after.id,
+        data: { taskKey, policyTenantId: tierTenantId, policyVersion: after.policyVersion, reason: 'replaced', before, after: AiRoutingPolicyDtoMapper.toResponse(after) },
+      });
+    }
+    for (const row of outcome.created) {
+      this.broadcastSysEvent(SysEventType.ResourceCreated, {
+        resourceId: row.id,
+        createdAt: row.createdAt,
+        data: { taskKey, policyTenantId: tierTenantId, policyVersion: row.policyVersion, reason: 'replacement', before: null, after: AiRoutingPolicyDtoMapper.toResponse(row) },
+      });
+    }
+    return this.toTaskDefaults(tierTenantId, taskKey, dto.tier, outcome.rows);
+  }
+
+  async getPlatformTaskDefaults(): Promise<PlatformTaskDefaultsResponse[]> {
+    // `AiRoutingPolicy`, `AiModel` and `AiProviderConnection` are SYSTEM-shared reads, so a tenant
+    // admin reads the platform rows on its own client. Only names leave this method.
+    const chains = await Promise.all(
+      TENANT_ELECTABLE_TASK_KEYS.map(async (taskKey) => {
+        const rows = await this.readCandidateRows([SYSTEM_TENANT_ID], taskKey);
+        const seen = new Set<string>();
+        const ordered = liveChain(rows).filter((row) => !!row.modelId && !seen.has(row.modelId) && !!seen.add(row.modelId));
+        return { taskKey, rows: ordered };
+      }),
+    );
+    const modelIds = [...new Set(chains.flatMap((chain) => chain.rows.map((row) => row.modelId as string)))];
+    const connectionIds = [...new Set(chains.flatMap((chain) => chain.rows.map((row) => row.providerConnectionId).filter((id): id is string => !!id)))];
+    const [models, connections] = await Promise.all([
+      modelIds.length > 0 ? this.aiModelRepository.findAll({ filters: { id: { in: modelIds } } as never }) : [],
+      connectionIds.length > 0 ? this.aiProviderConnectionRepository.findAll({ filters: { id: { in: connectionIds } } as never }) : [],
+    ]);
+    const modelById = new Map(models.filter((model) => model.resourceStatus === ResourceStatusType.ENABLED).map((model) => [model.id, model]));
+    const connectionById = new Map(connections.filter((c) => c.tenantId === SYSTEM_TENANT_ID).map((c) => [c.id, c]));
+
+    return chains.map(({ taskKey, rows }) => {
+      const named: PlatformTaskDefaultModel[] = [];
+      for (const row of rows) {
+        const model = modelById.get(row.modelId as string);
+        if (!model || named.length >= TASK_DEFAULTS_PER_TIER) continue;
+        const connection = row.providerConnectionId ? connectionById.get(row.providerConnectionId) : undefined;
+        const provider = connection?.provider ?? model.provider ?? null;
+        named.push({
+          position: named.length,
+          modelId: model.id,
+          modelSlug: model.slug,
+          modelName: model.name ?? model.slug,
+          provider,
+          providerName: connection ? connection.name?.trim() || connection.provider : provider,
+        });
+      }
+      return { taskKey, models: named };
+    });
+  }
+
+  async countTenantOverrides(): Promise<TaskDefaultOverrideCountResponse[]> {
+    this.assertSuperAdmin('count tenants with their own task defaults');
+    // ONE grouped query across every tenant — the platform admin's cross-tenant read, hence the
+    // base client. The live predicate is `findCandidates`' default (ACTIVE, ENABLED, enabled).
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the unscoped client's delegate map is not indexable by a model name known only at runtime
+    const groups: { taskKey: string; tenantId: string }[] = await (this.databaseService.baseClient as unknown as Record<string, any>).aiRoutingPolicy.groupBy({
+      by: ['taskKey', 'tenantId'],
+      where: { tenantId: { not: SYSTEM_TENANT_ID }, status: AiRoutingPolicyStatus.ACTIVE, resourceStatus: ResourceStatusType.ENABLED, enabled: true },
+    });
+    const byKey = new Map<string, string[]>(AI_TASK_KEYS.map((key) => [key, []]));
+    for (const group of groups) byKey.get(group.taskKey)?.push(group.tenantId);
+    return [...byKey.entries()].map(([taskKey, tenantIds]) => ({ taskKey, tenantCount: tenantIds.length, tenantIds }));
+  }
+
+  /** Who may touch which tier, and which tenant's rows that tier is. Returns the tier tenant. */
+  private assertMayManageTier(action: string, tenantId: string, taskKey: string, tier: TaskDefaultTier): string {
+    this.assertKnownTaskKey(taskKey);
+    if (tier === 'system') {
+      this.assertSuperAdmin(action);
+      return SYSTEM_TENANT_ID;
+    }
+    if (tenantId === SYSTEM_TENANT_ID) {
+      throw new BadRequestException("The platform default is the 'system' tier; the 'tenant' tier needs a customer tenant.");
+    }
+    this.assertSameTenantUnlessSuperAdmin(action, tenantId);
+    this.assertMayManage(action, taskKey, tenantId);
+    return tenantId;
+  }
+
+  /** Every row of one (tenant, taskKey), DELETED included, through `client` (a transaction or the base client). */
+  private async readTierRows(client: unknown, tenantId: string, taskKey: string): Promise<AiRoutingPolicyEntity[]> {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the unscoped client's delegate map is not indexable by a model name known only at runtime
+    const rows = await (client as Record<string, any>).aiRoutingPolicy.findMany({ where: { tenantId, taskKey }, orderBy: [{ policyVersion: 'desc' }] });
+    const mapper = AiRoutingPolicyEntityMapper.getInstance();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- rows carry the Prisma-generated row type the mapper accepts structurally but not nominally
+    return (rows as any[]).map((row) => mapper.toDomainEntity(row));
+  }
+
+  private toTaskDefaults(tenantId: string, taskKey: string, tier: TaskDefaultTier, rows: AiRoutingPolicyEntity[]): TaskDefaultsResponse {
+    return { tenantId, taskKey, tier, version: tierVersion(rows), candidates: liveChain(rows).map((row) => AiRoutingPolicyDtoMapper.toResponse(row)) };
   }
 
   // ───────────────────────────── resolution ──────────────────────────────

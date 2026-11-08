@@ -1,5 +1,15 @@
 import type { AiModelEntity, AiRoutingPolicyEntity } from '@arcaai/domains';
-import { AiRoutingPolicyResponse, CreateAiRoutingPolicyRequest, EffectiveRoutingPolicyResponse, UpdateAiRoutingPolicyRequest } from './dto';
+import {
+  AiRoutingPolicyResponse,
+  CreateAiRoutingPolicyRequest,
+  EffectiveRoutingPolicyResponse,
+  PlatformTaskDefaultsResponse,
+  ReplaceTaskDefaultsRequest,
+  TaskDefaultOverrideCountResponse,
+  TaskDefaultsResponse,
+  TaskDefaultTier,
+  UpdateAiRoutingPolicyRequest,
+} from './dto';
 import { RoutingRequestContext } from './routing-policy.contract';
 import { ProviderConfigurationExport } from './provider-configuration';
 
@@ -260,6 +270,34 @@ export interface IAiRoutingPolicyService {
 
   /** Soft-delete a revision. SUPER_ADMIN only. */
   deleteById(id: string, tenantId: string): Promise<AiRoutingPolicyResponse>;
+
+  /**
+   * TASK-1166 — one tier's live task defaults for `taskKey`, in serving order, with the tier
+   * `version` the replace takes as `If-Match`. `tier: 'system'` reads the platform default and is
+   * platform-admin only; `tier: 'tenant'` reads `tenantId` under the same rule as `list`.
+   */
+  getTaskDefaults(tenantId: string, taskKey: string, tier: TaskDefaultTier): Promise<TaskDefaultsResponse>;
+
+  /**
+   * TASK-1166 — REPLACE one tier's ordered task defaults in ONE transaction: every live ACTIVE row of
+   * the tier is archived and the candidates are written as ACTIVE rows, `priority` = position, the
+   * first elected. A failure anywhere rolls the whole replace back. `dto.expectedVersion` must equal
+   * the tier version (412 otherwise). The SYSTEM tier is platform-admin only.
+   */
+  replaceTaskDefaults(tenantId: string, taskKey: string, dto: ReplaceTaskDefaultsRequest): Promise<TaskDefaultsResponse>;
+
+  /**
+   * TASK-1166 — the platform defaults of the tenant-electable task keys as a tenant may see them:
+   * model and provider NAMES in serving order, never a connection id, URL or credential. Read-only;
+   * it grants nothing on the SYSTEM rows themselves.
+   */
+  getPlatformTaskDefaults(): Promise<PlatformTaskDefaultsResponse[]>;
+
+  /**
+   * TASK-1166 — per task key, how many customer tenants hold a live default of their own. ONE
+   * grouped query across tenants; platform-admin only.
+   */
+  countTenantOverrides(): Promise<TaskDefaultOverrideCountResponse[]>;
 }
 
 export const IAiRoutingPolicyService = Symbol('IAiRoutingPolicyService');
