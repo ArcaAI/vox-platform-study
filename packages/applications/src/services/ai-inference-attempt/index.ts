@@ -5,3 +5,7 @@ export * from './ai-inference-attempt-retention.service';
 export * from './ai-inference-attempt.dto.mapper';
 export * from './inference-attempt.constants';
 export * from './dto/inference-attempt.dto';
+export * from './IAiInferenceActivityService';
+export * from './ai-inference-activity.service';
+export * from './inference-request-grouping';
+export * from './dto/inference-activity.dto';
