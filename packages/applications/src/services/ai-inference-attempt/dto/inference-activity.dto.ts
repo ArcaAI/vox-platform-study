@@ -227,7 +227,11 @@ export class InferenceRequestResponse {
   @ApiProperty({ type: String, nullable: true, description: 'The model that served the request.' })
   model!: string | null;
 
-  @ApiProperty({ type: String, nullable: true, description: 'The agent the request ran for, by slug (the first slug its attempts carried). Null when no agent made it.' })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The agent the request ran for, by slug (the first slug its attempts carried). Null when no agent made it.',
+  })
   agentSlug!: string | null;
 }
 

@@ -27,11 +27,25 @@ describe('AiInferenceAttemptRepository — agent, attempts list, connection heal
 
   describe('groupRequests — agent', () => {
     it('derives the request agent as the first slug any attempt carried, and returns it', async () => {
-      queryRaw.mockResolvedValueOnce([{ tenantId: 't', requestId: 'r', startedAt: FROM, service: 'text', operation: 'generate', status: 'ok', attemptCount: 1, totalLatencyMs: 5, agentSlug: 'clinic-summarizer' }]);
+      queryRaw.mockResolvedValueOnce([
+        {
+          tenantId: 't',
+          requestId: 'r',
+          startedAt: FROM,
+          service: 'text',
+          operation: 'generate',
+          status: 'ok',
+          attemptCount: 1,
+          totalLatencyMs: 5,
+          agentSlug: 'clinic-summarizer',
+        },
+      ]);
 
       const [row] = await repo.groupRequests({ from: FROM, to: TO }, { limit: 10 });
 
-      expect(normalised()).toContain('(ARRAY_AGG("agentSlug" ORDER BY "startedAt", "tier", "attempt") FILTER (WHERE "agentSlug" IS NOT NULL))[1] AS "agentSlug"');
+      expect(normalised()).toContain(
+        '(ARRAY_AGG("agentSlug" ORDER BY "startedAt", "tier", "attempt") FILTER (WHERE "agentSlug" IS NOT NULL))[1] AS "agentSlug"',
+      );
       expect(row.agentSlug).toBe('clinic-summarizer');
     });
 
@@ -57,7 +71,22 @@ describe('AiInferenceAttemptRepository — agent, attempts list, connection heal
 
   describe('findRequestAttempts — agent', () => {
     it('reads the agent slug of each attempt', async () => {
-      queryRaw.mockResolvedValueOnce([{ id: 'a', tenantId: 't', requestId: 'r', tier: 1, candidateKind: 'primary', attempt: 0, service: 'text', operation: 'generate', provider: 'p', startedAt: FROM, status: 'ok', agentSlug: 'a1' }]);
+      queryRaw.mockResolvedValueOnce([
+        {
+          id: 'a',
+          tenantId: 't',
+          requestId: 'r',
+          tier: 1,
+          candidateKind: 'primary',
+          attempt: 0,
+          service: 'text',
+          operation: 'generate',
+          provider: 'p',
+          startedAt: FROM,
+          status: 'ok',
+          agentSlug: 'a1',
+        },
+      ]);
 
       const [row] = await repo.findRequestAttempts('r', undefined, 200);
 
@@ -102,7 +131,19 @@ describe('AiInferenceAttemptRepository — agent, attempts list, connection heal
       }
       expect(sql).toMatch(/\("startedAt", "id"\) < \(\$\d+, \$\d+\)/);
       expect(lastSql().values).toEqual(
-        expect.arrayContaining(['tenant-a', 'openai-compatible', 'conn-1', 'm/1', 'text', 'generate', 'a1', 'fallback-model', 'error', cursor.startedAt, 'att-9']),
+        expect.arrayContaining([
+          'tenant-a',
+          'openai-compatible',
+          'conn-1',
+          'm/1',
+          'text',
+          'generate',
+          'a1',
+          'fallback-model',
+          'error',
+          cursor.startedAt,
+          'att-9',
+        ]),
       );
       expect(sql).not.toContain('att-9');
     });
@@ -115,7 +156,21 @@ describe('AiInferenceAttemptRepository — agent, attempts list, connection heal
 
     it('maps rows to the detail shape, agent included', async () => {
       queryRaw.mockResolvedValueOnce([
-        { id: 'a', tenantId: 't', requestId: 'r', tier: 2, candidateKind: 'fallback-model', attempt: 1, service: 'text', operation: 'generate', provider: 'p', startedAt: FROM, status: 'timeout', totalMs: 4000, agentSlug: 'a1' },
+        {
+          id: 'a',
+          tenantId: 't',
+          requestId: 'r',
+          tier: 2,
+          candidateKind: 'fallback-model',
+          attempt: 1,
+          service: 'text',
+          operation: 'generate',
+          provider: 'p',
+          startedAt: FROM,
+          status: 'timeout',
+          totalMs: 4000,
+          agentSlug: 'a1',
+        },
       ]);
 
       const [row] = await repo.listAttempts({ from: FROM, to: TO }, { limit: 10 });
@@ -127,7 +182,16 @@ describe('AiInferenceAttemptRepository — agent, attempts list, connection heal
   describe('aggregateByConnection — health (L4)', () => {
     it('joins the connection health, enabled flag and resource status', async () => {
       queryRaw.mockResolvedValueOnce([
-        { connectionId: 'c', provider: 'p', attempts: 3, errors: 0, healthStatus: 'DEGRADED', healthCheckedAt: TO, enabled: true, resourceStatus: 'SUSPENDED' },
+        {
+          connectionId: 'c',
+          provider: 'p',
+          attempts: 3,
+          errors: 0,
+          healthStatus: 'DEGRADED',
+          healthCheckedAt: TO,
+          enabled: true,
+          resourceStatus: 'SUSPENDED',
+        },
       ]);
 
       const [row] = await repo.aggregateByConnection({ from: FROM, to: TO }, 500);

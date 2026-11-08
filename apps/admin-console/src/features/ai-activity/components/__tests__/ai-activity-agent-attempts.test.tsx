@@ -52,7 +52,17 @@ function attempt(over: Record<string, unknown>) {
 const ATTEMPTS = {
   data: [
     attempt({ id: 'att-2', attempt: 1, status: 'timeout', errorClass: 'ReadTimeout', totalMs: 4000 }),
-    attempt({ id: 'att-3', tenantId: SAHYA, tenantName: 'Sahya Heart Institute', requestId: 'req_none', agentSlug: null, candidateKind: 'platform-default', tier: 4, service: 'stt', operation: 'transcribe.batch' }),
+    attempt({
+      id: 'att-3',
+      tenantId: SAHYA,
+      tenantName: 'Sahya Heart Institute',
+      requestId: 'req_none',
+      agentSlug: null,
+      candidateKind: 'platform-default',
+      tier: 4,
+      service: 'stt',
+      operation: 'transcribe.batch',
+    }),
   ],
   nextCursor: null,
   hasMore: false,
@@ -78,7 +88,9 @@ describe('AiActivityScreen — agent (L3)', () => {
     await waitFor(() => expect(within(agent).getByRole('option', { name: 'clinical-note-writer' })).toBeDefined());
 
     fireEvent.change(agent, { target: { value: 'clinical-note-writer' } });
-    await waitFor(() => expect(seen.some((entry) => entry.includes('inference-requests?') && entry.includes('agentSlug=clinical-note-writer'))).toBe(true));
+    await waitFor(() =>
+      expect(seen.some((entry) => entry.includes('inference-requests?') && entry.includes('agentSlug=clinical-note-writer'))).toBe(true),
+    );
     expect(seen.some((entry) => entry.includes('inference-activity/summary?') && entry.includes('agentSlug=clinical-note-writer'))).toBe(true);
 
     fireEvent.change(screen.getByLabelText('Agent'), { target: { value: '-' } });
@@ -159,9 +171,34 @@ describe('AiActivityScreen — Providers tab health (L4)', () => {
     const providers = {
       ...PROVIDERS,
       data: [
-        { ...PROVIDERS.data[1]!, connectionId: 'conn-sahya', name: 'Sahya OpenAI', tenantId: SAHYA, tenantName: 'Sahya Heart Institute', healthStatus: 'DEGRADED' },
-        { ...PROVIDERS.data[1]!, connectionId: 'conn-mb', name: 'Meadowbrook speech', attempts: 0, errors: 0, errorRatePct: 0, healthStatus: 'HEALTHY', suspended: true },
-        { ...PROVIDERS.data[1]!, connectionId: 'conn-off', name: 'Spare server', attempts: 0, errors: 0, errorRatePct: 0, healthStatus: 'NOT_TESTED', enabled: false },
+        {
+          ...PROVIDERS.data[1]!,
+          connectionId: 'conn-sahya',
+          name: 'Sahya OpenAI',
+          tenantId: SAHYA,
+          tenantName: 'Sahya Heart Institute',
+          healthStatus: 'DEGRADED',
+        },
+        {
+          ...PROVIDERS.data[1]!,
+          connectionId: 'conn-mb',
+          name: 'Meadowbrook speech',
+          attempts: 0,
+          errors: 0,
+          errorRatePct: 0,
+          healthStatus: 'HEALTHY',
+          suspended: true,
+        },
+        {
+          ...PROVIDERS.data[1]!,
+          connectionId: 'conn-off',
+          name: 'Spare server',
+          attempts: 0,
+          errors: 0,
+          errorRatePct: 0,
+          healthStatus: 'NOT_TESTED',
+          enabled: false,
+        },
       ],
     };
     stubFetch({ providers });

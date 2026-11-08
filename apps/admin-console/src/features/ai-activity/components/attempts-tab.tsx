@@ -96,7 +96,12 @@ export function AttemptsTab({ filters, windowValue, showTenant, filtered, direct
                   <TableRow key={`${row.tenantId}:${row.id}`}>
                     <TableCell>
                       <div className="flex flex-col">
-                        <Button variant="link" className="h-auto justify-start p-0 font-mono text-xs" onClick={() => onOpen(row)} aria-label={`Open request ${row.requestId}`}>
+                        <Button
+                          variant="link"
+                          className="h-auto justify-start p-0 font-mono text-xs"
+                          onClick={() => onOpen(row)}
+                          aria-label={`Open request ${row.requestId}`}
+                        >
                           {row.requestId}
                         </Button>
                         <span className="text-muted-foreground text-xs" title={row.startedAt}>
@@ -125,7 +130,9 @@ export function AttemptsTab({ filters, windowValue, showTenant, filtered, direct
                     <TableCell>
                       <StatusBadge tone={statusTone(row.status)}>{statusLabel(row.status)}</StatusBadge>
                     </TableCell>
-                    <TableCell>{row.status === 'ok' ? <span className="text-muted-foreground">{'—'}</span> : errorClassLabel(row.errorClass, row.httpStatus)}</TableCell>
+                    <TableCell>
+                      {row.status === 'ok' ? <span className="text-muted-foreground">{'—'}</span> : errorClassLabel(row.errorClass, row.httpStatus)}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

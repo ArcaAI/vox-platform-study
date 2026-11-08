@@ -23,7 +23,10 @@ export interface IAiInferenceActivityService {
   /** Totals, rates, p95 and time buckets over the window. */
   summary(tenantId: string | undefined, query: Omit<InferenceActivitySummaryQuery, 'tenantId'>): Promise<InferenceActivitySummaryResponse>;
   /** TASK-1166 L3 — attempts, newest first, keyset paginated (the Attempts tab). */
-  listAttempts(tenantId: string | undefined, query: Omit<ListInferenceAttemptsActivityQuery, 'tenantId'>): Promise<InferenceAttemptActivityPageResponse>;
+  listAttempts(
+    tenantId: string | undefined,
+    query: Omit<ListInferenceAttemptsActivityQuery, 'tenantId'>,
+  ): Promise<InferenceAttemptActivityPageResponse>;
   /** Attempts, error rate, p95 and persisted health per connection over the window. */
   providers(tenantId: string | undefined, query: Omit<InferenceActivityProvidersQuery, 'tenantId'>): Promise<InferenceActivityProvidersResponse>;
 }

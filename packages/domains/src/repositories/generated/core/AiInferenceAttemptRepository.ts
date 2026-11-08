@@ -232,7 +232,8 @@ const toDetailRow = (row: Raw): InferenceAttemptDetailRow => ({
 });
 
 /** A bound equality on one attempt column, or nothing. */
-const eq = (column: string, value: string | undefined): Prisma.Sql => (value ? Prisma.sql`AND ${Prisma.raw(`"${column}"`)} = ${value}` : Prisma.empty);
+const eq = (column: string, value: string | undefined): Prisma.Sql =>
+  value ? Prisma.sql`AND ${Prisma.raw(`"${column}"`)} = ${value}` : Prisma.empty;
 
 const counts = (row: Raw): InferenceActivityCounts => ({
   requests: num(row.requests),
@@ -320,11 +321,18 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
    * `(startedAt, id)` (ids are UUIDv7). Every filter matches the attempt itself. Returns up to
    * `limit + 1` rows so the caller can tell whether there is another page.
    */
-  async listAttempts(filter: InferenceAttemptFilter, page: { limit: number; cursor?: InferenceAttemptKeyset | null }): Promise<InferenceAttemptDetailRow[]> {
+  async listAttempts(
+    filter: InferenceAttemptFilter,
+    page: { limit: number; cursor?: InferenceAttemptKeyset | null },
+  ): Promise<InferenceAttemptDetailRow[]> {
     const cursor = page.cursor ?? null;
     const keyset = cursor ? Prisma.sql`AND ("startedAt", "id") < (${cursor.startedAt}, ${cursor.id})` : Prisma.empty;
     const agent =
-      filter.agentSlug === null ? Prisma.sql`AND "agentSlug" IS NULL` : filter.agentSlug ? Prisma.sql`AND "agentSlug" = ${filter.agentSlug}` : Prisma.empty;
+      filter.agentSlug === null
+        ? Prisma.sql`AND "agentSlug" IS NULL`
+        : filter.agentSlug
+          ? Prisma.sql`AND "agentSlug" = ${filter.agentSlug}`
+          : Prisma.empty;
 
     const rows = (await this.client.$queryRaw(Prisma.sql`
       SELECT ${DETAIL_COLUMNS}

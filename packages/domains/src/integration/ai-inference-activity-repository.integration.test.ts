@@ -278,7 +278,10 @@ describe('AiInferenceAttemptRepository activity reads (live SQL)', () => {
     expect(first).toHaveLength(3); // limit + 1
     const page1 = first.slice(0, 2);
     const last = page1[1];
-    const second = await repository.listAttempts({ from: FROM, to: TO, tenantId: TENANT_A }, { limit: 2, cursor: { startedAt: last.startedAt, id: last.id } });
+    const second = await repository.listAttempts(
+      { from: FROM, to: TO, tenantId: TENANT_A },
+      { limit: 2, cursor: { startedAt: last.startedAt, id: last.id } },
+    );
     const ids = [...page1, ...second].map((row) => row.id);
     expect(new Set(ids).size).toBe(3);
     expect([...page1, ...second].map((row) => row.startedAt.toISOString())).toEqual([
@@ -291,32 +294,70 @@ describe('AiInferenceAttemptRepository activity reads (live SQL)', () => {
     expect(failed.map((row) => [row.requestId, row.attempt, row.agentSlug])).toEqual([['r1', 0, 'a1']]);
 
     const noAgent = await repository.listAttempts({ from: FROM, to: TO, agentSlug: null }, { limit: 10 });
-    expect(noAgent.filter((row) => [TENANT_A, TENANT_B].includes(row.tenantId)).map((row) => row.requestId).sort()).toEqual(['r2', 'r3']);
+    expect(
+      noAgent
+        .filter((row) => [TENANT_A, TENANT_B].includes(row.tenantId))
+        .map((row) => row.requestId)
+        .sort(),
+    ).toEqual(['r2', 'r3']);
   });
 
   // TASK-1166 L4 — persisted connection health, idle connections included.
   it('carries connection health, and lists an idle connection in scope but never a deleted one', async () => {
     const checkedAt = at('2026-11-01T08:00:00.000Z');
     const busy = await basePrisma.aiProviderConnection.create({
-      data: { tenantId: TENANT_A, service: 'llm', provider: 'openai-compatible', slug: 'gpu-busy', healthStatus: 'DEGRADED', healthCheckedAt: checkedAt, enabled: true },
+      data: {
+        tenantId: TENANT_A,
+        service: 'llm',
+        provider: 'openai-compatible',
+        slug: 'gpu-busy',
+        healthStatus: 'DEGRADED',
+        healthCheckedAt: checkedAt,
+        enabled: true,
+      },
     });
     const idle = await basePrisma.aiProviderConnection.create({
-      data: { tenantId: TENANT_A, service: 'llm', provider: 'openai-compatible', slug: 'gpu-idle', healthStatus: 'UNREACHABLE', healthCheckedAt: checkedAt },
+      data: {
+        tenantId: TENANT_A,
+        service: 'llm',
+        provider: 'openai-compatible',
+        slug: 'gpu-idle',
+        healthStatus: 'UNREACHABLE',
+        healthCheckedAt: checkedAt,
+      },
     });
     await basePrisma.aiProviderConnection.create({
       data: { tenantId: TENANT_A, service: 'llm', provider: 'openai-compatible', slug: 'gpu-gone', resourceStatus: 'DELETED' },
     });
-    await basePrisma.aiProviderConnection.create({ data: { tenantId: TENANT_B, service: 'llm', provider: 'openai-compatible', slug: 'other-tenant' } });
+    await basePrisma.aiProviderConnection.create({
+      data: { tenantId: TENANT_B, service: 'llm', provider: 'openai-compatible', slug: 'other-tenant' },
+    });
     await basePrisma.aiProviderConnection.create({ data: { tenantId: TENANT_A, service: 'vector', provider: 'qdrant', slug: 'vectors' } });
     await seed([{ connectionId: busy.id, provider: 'openai-compatible', status: 'error' }]);
 
     const attemptsOnly = await repository.aggregateByConnection({ from: FROM, to: TO, tenantId: TENANT_A }, 500);
-    expect(attemptsOnly).toEqual([expect.objectContaining({ connectionId: busy.id, healthStatus: 'DEGRADED', healthCheckedAt: checkedAt, enabled: true, resourceStatus: 'ENABLED' })]);
+    expect(attemptsOnly).toEqual([
+      expect.objectContaining({
+        connectionId: busy.id,
+        healthStatus: 'DEGRADED',
+        healthCheckedAt: checkedAt,
+        enabled: true,
+        resourceStatus: 'ENABLED',
+      }),
+    ]);
 
     const rows = await repository.aggregateByConnection({ from: FROM, to: TO, tenantId: TENANT_A }, 500, ['llm', 'stt']);
     expect(rows).toEqual([
       expect.objectContaining({ connectionId: busy.id, attempts: 1, errors: 1, healthStatus: 'DEGRADED' }),
-      expect.objectContaining({ connectionId: idle.id, attempts: 0, errors: 0, ownerTenantId: TENANT_A, slug: 'gpu-idle', healthStatus: 'UNREACHABLE', p95LatencyMs: null }),
+      expect.objectContaining({
+        connectionId: idle.id,
+        attempts: 0,
+        errors: 0,
+        ownerTenantId: TENANT_A,
+        slug: 'gpu-idle',
+        healthStatus: 'UNREACHABLE',
+        p95LatencyMs: null,
+      }),
     ]);
   });
 });
