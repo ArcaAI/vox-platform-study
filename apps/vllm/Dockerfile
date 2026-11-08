@@ -8,7 +8,7 @@
 # `docker build` is part of the GPU run (ticket README §Verification still open).
 #
 # Why this image does NOT follow the house `hope-python-base` + `uv sync --frozen`
-# pattern: vLLM 0.30.0 hard-pins torch==2.13.0 and fastapi<0.137, which the monorepo's
+# pattern: vLLM 0.33.0 hard-pins torch==2.14.0 and fastapi<0.137, which the monorepo's
 # single uv.lock cannot hold next to the other services (every member requires
 # fastapi>=0.141.1 — measured, see README "Dependency isolation"). So the ENGINE stack
 # comes from vLLM's own digest-pinned image, and only the thin service shell is
@@ -16,7 +16,7 @@
 # engine depends on can move. A conflict fails this build loudly; it never upgrades
 # torch/vllm/fastapi silently.
 #
-# The base image runs Python 3.12 (vLLM's Dockerfile, PYTHON_VERSION=3.12) while the
+# The base image runs Python 3.12 (vLLM's Dockerfile, PYTHON_VERSION=3.12; 0.32+ needs >=3.11) while the
 # shared packages declare requires-python <3.12 (house pin). The three local packages
 # are therefore installed with --ignore-requires-python; they are pure Python and do
 # not use 3.11-only behaviour. Verify on the first build (README open item).
@@ -29,9 +29,11 @@
 #     -v /path/to/models:/mnt/models-bucket:ro hope-vllm
 # ─────────────────────────────────────────────────────────────────────────────
 
-# vllm/vllm-openai:v0.30.0 (2026-09-22) — CUDA 13.0.3, Python 3.12, vLLM in the
-# system interpreter. Multi-arch index digest (amd64: sha256:5f5e5352…6d40).
-ARG VLLM_IMAGE=vllm/vllm-openai:v0.30.0@sha256:8a69ffad015f138d7170c4ddc429e230a3bc1c1719f67e14324749df200a4b90
+# vllm/vllm-openai:v0.33.0 (2026-11-02, TASK-1165) — CUDA 13.0.2 (13.0 only from 0.33),
+# PyTorch 2.14.0+cu130, Python 3.12, vLLM in the system interpreter
+# (/usr/local/lib/python3.12/dist-packages). Multi-arch index digest, verified against the
+# Docker Hub API on 2026-11-08 (amd64: sha256:91ee972a…10b3).
+ARG VLLM_IMAGE=vllm/vllm-openai:v0.33.0@sha256:d825baf9ce4b1b6bfc5ecc7b79880c7e6748c65a72d697ce3d47607aafa84c6e
 
 FROM ${VLLM_IMAGE} AS production
 
@@ -42,34 +44,43 @@ LABEL maintainer="HOPE Team" \
 
 WORKDIR /app
 
-# Layer 0: security upgrades over the pinned base, so the CRITICAL Trivy gate (scan-vllm)
-# passes without loosening it. Each pin is the first release that fixes a finding:
+# Layer 0: security floors over the pinned base, so the CRITICAL Trivy gate (scan-vllm)
+# passes without loosening it. Each floor is the first release that fixed a finding on the
+# 0.30.0 base:
 #   linux-libc-dev  6.8.0-147  CVE-2026-53398, -63940, -64535, -64564, -72399, -74345, -74394
 #   certifi         2026.10.19 GHSA-6q48-6c7w-9gw2 (dist-packages copy)
 #   pip             26.2.2     GHSA-6q48-6c7w-9gw2 (pip's vendored certifi 2026.6.17 -> 2026.10.19)
 #   lmcache         0.5.6      CVE-2026-105192
 #   pillow          13.0.0     CVE-2026-112393, -112398, -112403, -112900, -96639
 #   uv              0.13.4     GHSA-hq85-5cpj-mr62
-# lmcache 0.5.6 adds a hard Linux pin `grpcio-observability==1.78.0`, which itself pins
-# `grpcio==1.78.0`, so the base image's grpcio 1.84.0 has to move with it: both are pinned here
-# explicitly and left out of the frozen constraints (pipeline #1535, ResolutionImpossible). google-api-core, googleapis-common-protos and grpcio-status float with grpcio (pipeline #1536).
-# The base ships nvidia-nccl-cu13 newer than torch's own ==pin, so it cannot be a constraint;
-# it is restored to the base's exact version with --no-deps afterwards (pipeline #1537).
-# Everything else stays CONSTRAINED to the base image's freeze, so torch/vllm/CUDA cannot move;
-# a dependency of the new versions that would need them to fails the build loudly.
+# The 0.33.0 base already ships every Python one at or above its floor (certifi 2026.10.23,
+# pip 26.2.2, lmcache 0.5.6, pillow 13.0.0, uv 0.13.6; read from the image's layers on
+# 2026-11-08), so the 0.30.0-era `pip install` pins are gone: pinning them now would
+# DOWNGRADE certifi and uv. That also retires the lmcache -> grpcio==1.78.0 and the
+# nvidia-nccl-cu13 restore steps (nothing here re-resolves torch any more; the base's own
+# KV-connector layer already settled grpcio at 1.78.0). The floors are ASSERTED instead, so
+# a later base bump that falls below one fails this build loudly rather than reopening a
+# finding. Everything else stays CONSTRAINED to the base image's freeze (Layers 1-2), so
+# torch/vllm/CUDA cannot move.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade linux-libc-dev \
     && rm -rf /var/lib/apt/lists/*
-RUN --mount=type=cache,target=/root/.cache/pip \
-    python3 -m pip install "pip==26.2.2" \
-    && NCCL_PIN="$(python3 -m pip list --format=freeze | grep -iE '^nvidia-nccl-cu13==')" \
-    && python3 -m pip list --format=freeze \
-        | grep -viE '^(pip|certifi|lmcache|pillow|uv|grpcio|grpcio-observability|google-api-core|googleapis-common-protos|grpcio-status|nvidia-nccl-cu13)==' > /tmp/base-constraints.txt \
-    && python3 -m pip install --constraint /tmp/base-constraints.txt \
-        "certifi==2026.10.19" "lmcache==0.5.6" "pillow==13.0.0" "uv==0.13.4" \
-        "grpcio==1.78.0" "grpcio-observability==1.78.0" \
-    && python3 -m pip install --no-deps "$NCCL_PIN" \
-    && rm /tmp/base-constraints.txt
+RUN python3 - <<'PY'
+from importlib.metadata import version
+
+from packaging.version import Version
+
+FLOORS = {
+    "certifi": "2026.10.19",
+    "pip": "26.2.2",
+    "lmcache": "0.5.6",
+    "pillow": "13.0.0",
+    "uv": "0.13.4",
+}
+low = {n: version(n) for n, floor in FLOORS.items() if Version(version(n)) < Version(floor)}
+if low:
+    raise SystemExit(f"base image is below a security floor: {low} (floors: {FLOORS})")
+PY
 
 # Layer 1: freeze what the base image ships, as plain name==version pins (`pip list
 # --format=freeze` never emits file:// URLs, unlike `pip freeze` for a wheel install).
@@ -81,12 +92,12 @@ COPY packages/py-env/pyproject.toml ./packages/py-env/pyproject.toml
 COPY packages/py-obs/pyproject.toml ./packages/py-obs/pyproject.toml
 COPY apps/vllm/pyproject.toml ./apps/vllm/pyproject.toml
 # OpenTelemetry is the one family the shared `py-obs` floors ahead of this image (py-obs asks
-# for >=1.44 / instrumentation >=0.65b0; vLLM 0.30.0 ships 1.40.0 / semconv 0.61b0, and its
-# own lmcache caps the API at <=1.40). Upgrading it here would half-upgrade the image's
+# for >=1.44 / instrumentation >=0.65b0; vLLM 0.33.0 ships 1.40.0 / semconv 0.61b0, as 0.30.0
+# did, because its own lmcache caps the API at <=1.40). Upgrading it here would half-upgrade the image's
 # exporter packages, so every `opentelemetry-*` requirement is pinned to the image's own
 # family instead: a package the image ships keeps its version, an instrumentation it lacks
 # takes the image's semantic-conventions version. `hope_obs` runs unchanged on 1.40
-# (TASK-1021: configure_observability + tracing verified inside this base image).
+# (TASK-1021: configure_observability + tracing verified inside the 0.30.0 base image).
 RUN python3 - > /tmp/service-requirements.txt <<'PY'
 import re
 import tomllib

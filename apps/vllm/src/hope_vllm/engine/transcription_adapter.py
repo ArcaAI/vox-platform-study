@@ -9,28 +9,33 @@ as vLLM's own ``/v1/audio/transcriptions`` does (``entrypoints/speech_to_text/ba
 serving.py``) minus the chunking: a window longer than the model's clip is refused by the
 route, never split here.
 
-Surface used, verified against the vLLM **0.30.0** sources:
+Surface used, verified against the vLLM **0.33.0** sources (first verified on 0.30.0; the
+``SupportsTranscription`` protocol and ``config/speech_to_text.py`` are unchanged between the
+two apart from docstrings and a ``TokenizerLike`` annotation, TASK-1165):
 
-* ``SupportsTranscription`` (``vllm/model_executor/models/interfaces.py:1296``) — the class
-  attribute ``supports_transcription = True`` is what ``supports_transcription()`` (``:1495``)
-  tests; ``get_speech_to_text_config(model_config, task_type)`` (``:1386``) returns the
+* ``SupportsTranscription`` (``vllm/model_executor/models/interfaces.py:1338``) — the class
+  attribute ``supports_transcription = True`` is what ``supports_transcription()`` (``:1525``)
+  tests; ``get_speech_to_text_config(model_config, task_type)`` (``:1427``) returns the
   ``SpeechToTextConfig`` (``vllm/config/speech_to_text.py:55``: ``sample_rate``,
-  ``max_audio_clip_s`` — ``None`` = unlimited); ``validate_language(language)`` (``:1361``)
+  ``max_audio_clip_s`` — ``None`` = unlimited); ``validate_language(language)`` (``:1403``)
   raises ``ValueError`` only for a NON-ISO code — a valid ISO 639-1 code the model does not
   speak merely WARNS and is decoded anyway (lane G saw ``ml`` decode on Cohere), so the
-  adapter first checks the class's own ``supported_languages`` (``:1300``) when it declares
+  adapter first checks the class's own ``supported_languages`` (``:1342``) when it declares
   any;
-  ``get_generation_prompt(SpeechToTextParams)`` (``:1346``) returns a ``PromptType``
-  ``AsyncLLM.generate`` accepts as is; ``post_process_output(text)`` (``:1407``) strips a
+  ``get_generation_prompt(SpeechToTextParams)`` (``:1388``) returns a ``PromptType``
+  ``AsyncLLM.generate`` accepts as is; ``post_process_output(text)`` (``:1447``) strips a
   model's own output tags.
 * ``SpeechToTextParams`` (``vllm/config/speech_to_text.py:17``) — ``audio``, ``stt_config``,
-  ``model_config``, ``language``, ``task_type``, ``request_prompt``.
-* ``get_model_cls(model_config)`` (``vllm/model_executor/model_loader/utils.py:270``) and
-  ``AsyncEngineArgs.create_model_config()`` (``vllm/engine/arg_utils.py:1810``) — resolve the
+  ``model_config``, ``language``, ``task_type``, ``request_prompt`` (0.33 also has
+  ``hotwords`` / ``to_language``, both defaulted and unused here).
+* ``get_model_cls(model_config)`` (``vllm/model_executor/model_loader/utils.py:359``) and
+  ``AsyncEngineArgs.create_model_config()`` (``vllm/engine/arg_utils.py:1982``) — resolve the
   class from the checkpoint's ``config.json`` WITHOUT loading weights, so a refusal costs no GPU.
 * ``SamplingParams(max_tokens=None)`` — vLLM v1 then fills ``max_model_len − prompt length``
-  itself (``vllm/v1/engine/input_processor.py:368``), audio placeholder tokens included, which
-  is the budget upstream's transcription route uses too. Never the default of 16.
+  itself (``vllm/v1/engine/input_processor.py:477``), audio placeholder tokens included, which
+  is the budget upstream's transcription route uses too. Never the default of 16. vLLM 0.32's
+  #57035 (``max_tokens`` is an upper bound, not reserved from the context) changes only the
+  entrypoint renderer, not this raw-prompt ``AsyncLLM.generate`` path.
 
 Nothing here imports vLLM: the factory passes the classes in, so this module (and its tests)
 import on a Mac.
