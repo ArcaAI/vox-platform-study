@@ -65,10 +65,10 @@ const ACTIVITY = {
   to: 'b',
   truncated: false,
   data: [
-    { connectionId: 'conn-ollama', provider: 'openai-compatible', service: 'llm', slug: 'ollama-gpu-2', name: 'Ollama (GPU-2)', kind: 'built-in', tenantId: SYSTEM, tenantName: null, attempts: 1284, errors: 412, errorRatePct: 32.1, p95LatencyMs: null },
-    { connectionId: 'conn-llama', provider: 'llama-cpp', service: 'llm', slug: 'llama-cpp', name: 'HOPE llama.cpp', kind: 'built-in', tenantId: SYSTEM, tenantName: null, attempts: 9870, errors: 58, errorRatePct: 0.6, p95LatencyMs: 3100 },
-    { connectionId: 'c-kayal', provider: 'openai-compatible', service: 'llm', slug: 'kayal-ollama', name: 'Kayal Ollama', kind: 'tenant', tenantId: 'tnt-k', tenantName: 'Kayal Health Network', attempts: 2306, errors: 189, errorRatePct: 8.2, p95LatencyMs: 4900 },
-    { connectionId: 'c-sahya', provider: 'openai', service: 'llm', slug: 'sahya-openai', name: 'Sahya OpenAI', kind: 'tenant', tenantId: 'tnt-s', tenantName: 'Sahya Heart Institute', attempts: 37, errors: 37, errorRatePct: 100, p95LatencyMs: null },
+    { connectionId: 'conn-ollama', provider: 'openai-compatible', service: 'llm', slug: 'ollama-gpu-2', name: 'Ollama (GPU-2)', kind: 'built-in', tenantId: SYSTEM, tenantName: null, attempts: 1284, errors: 412, errorRatePct: 32.1, p95LatencyMs: null, healthStatus: 'UNREACHABLE', healthCheckedAt: '2026-11-08T08:00:00.000Z', enabled: true, suspended: false },
+    { connectionId: 'conn-llama', provider: 'llama-cpp', service: 'llm', slug: 'llama-cpp', name: 'HOPE llama.cpp', kind: 'built-in', tenantId: SYSTEM, tenantName: null, attempts: 9870, errors: 58, errorRatePct: 0.6, p95LatencyMs: 3100, healthStatus: 'HEALTHY', healthCheckedAt: '2026-11-08T08:00:00.000Z', enabled: true, suspended: false },
+    { connectionId: 'c-kayal', provider: 'openai-compatible', service: 'llm', slug: 'kayal-ollama', name: 'Kayal Ollama', kind: 'tenant', tenantId: 'tnt-k', tenantName: 'Kayal Health Network', attempts: 2306, errors: 189, errorRatePct: 8.2, p95LatencyMs: 4900, healthStatus: 'DEGRADED', healthCheckedAt: '2026-11-08T08:00:00.000Z', enabled: true, suspended: false },
+    { connectionId: 'c-sahya', provider: 'openai', service: 'llm', slug: 'sahya-openai', name: 'Sahya OpenAI', kind: 'tenant', tenantId: 'tnt-s', tenantName: 'Sahya Heart Institute', attempts: 37, errors: 37, errorRatePct: 100, p95LatencyMs: null, healthStatus: 'UNREACHABLE', healthCheckedAt: '2026-11-08T08:00:00.000Z', enabled: true, suspended: false },
   ],
 };
 
@@ -155,10 +155,15 @@ describe('AiPlatformOverviewScreen — platform view', () => {
     expect(within(items[0]!).getByText(/Ollama \(GPU-2\)/)).toBeDefined();
     expect(within(items[0]!).getByText(/412 failed attempts in 24 h/)).toBeDefined();
     expect(within(items[0]!).getByRole('link', { name: /Open provider/ }).getAttribute('href')).toBe('/ai-providers/conn-ollama');
-    // A tenant endpoint where every attempt failed ranks next, then the degraded provider.
-    expect(within(items[1]!).getByText('All attempts failed')).toBeDefined();
+    // TASK-1166 L4: a tenant endpoint ranks by its persisted health, like a built-in provider.
+    expect(within(items[1]!).getByText('Unreachable')).toBeDefined();
     expect(within(items[1]!).getByText(/Sahya OpenAI/)).toBeDefined();
+    expect(within(items[1]!).getByText(/Tenant endpoint · Sahya Heart Institute/)).toBeDefined();
+    expect(within(items[1]!).getByText(/37 failed attempts in 24 h/)).toBeDefined();
     expect(within(items[2]!).getByText('Degraded')).toBeDefined();
+    expect(within(items[3]!).getByText('Degraded')).toBeDefined();
+    expect(within(items[3]!).getByText(/Kayal Ollama/)).toBeDefined();
+    expect(items).toHaveLength(4);
   });
 
   it('says nothing needs attention when every provider is healthy', async () => {
@@ -186,6 +191,22 @@ describe('AiPlatformOverviewScreen — platform view', () => {
     const kayal = within(table).getByRole('row', { name: /Kayal Ollama/ });
     expect(within(kayal).getByText('Kayal Health Network')).toBeDefined();
     expect(within(kayal).getByText('8.2%')).toBeDefined();
+    // TASK-1166 L4: the persisted health of each tenant endpoint, not an attempts-only stand-in.
+    expect(within(table).getByRole('columnheader', { name: 'Status' })).toBeDefined();
+    expect(within(kayal).getByText('Degraded')).toBeDefined();
+    expect(within(within(table).getByRole('row', { name: /Sahya OpenAI/ })).getByText('Unreachable')).toBeDefined();
+  });
+
+  it('flags an idle tenant endpoint whose health check fails, and shows a suspended one as Suspended', async () => {
+    const idle = { connectionId: 'c-idle', provider: 'openai-compatible', service: 'llm', slug: 'mb-gpu', name: 'Meadowbrook GPU', kind: 'tenant', tenantId: 'tnt-m', tenantName: 'Meadowbrook Clinics', attempts: 0, errors: 0, errorRatePct: 0, p95LatencyMs: null, healthStatus: 'UNREACHABLE', healthCheckedAt: '2026-11-08T08:00:00.000Z', enabled: true, suspended: false };
+    const suspended = { ...idle, connectionId: 'c-susp', name: 'Meadowbrook speech', healthStatus: 'HEALTHY', suspended: true };
+    stubFetch({ activity: { ...ACTIVITY, data: [ACTIVITY.data[1], idle, suspended] } });
+    renderWithProviders(<AiPlatformOverviewScreen />);
+    const attention = await screen.findByRole('region', { name: 'Needs attention' });
+    const items = await within(attention).findAllByRole('listitem');
+    expect(items.some((item) => within(item).queryByText(/Meadowbrook GPU/) && within(item).queryByText('The last health check failed.'))).toBe(true);
+    const table = await screen.findByRole('table', { name: 'Tenant endpoints' });
+    expect(within(within(table).getByRole('row', { name: /Meadowbrook speech/ })).getByText('Suspended')).toBeDefined();
   });
 
   it('shows the platform task defaults and says when one is not set', async () => {

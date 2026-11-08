@@ -5,13 +5,14 @@ import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Input } from '@arcaai/ui/components/shadcn/input';
 import { Label } from '@arcaai/ui/components/shadcn/label';
 import { NativeSelect, NativeSelectOption } from '@arcaai/ui/components/shadcn/native-select';
-import { STATUS_OPTIONS, TASK_OPTIONS, TIER_OPTIONS, WINDOW_OPTIONS } from '../api/labels';
+import { NO_AGENT, STATUS_OPTIONS, TASK_OPTIONS, TIER_OPTIONS, WINDOW_OPTIONS } from '../api/labels';
 
 export interface FilterState {
   tenant: string;
   provider: string;
   model: string;
   task: string;
+  agent: string;
   tier: string;
   status: string;
   window: string;
@@ -41,12 +42,13 @@ function Select({ label, value, onChange, options, all }: { label: string; value
   );
 }
 
-/** Filters for requests: tenant (platform view only), provider, model, task, tier, status and time (at most 7 days). */
+/** Filters for requests and attempts: tenant (platform view only), provider, model, agent, task, tier, status and time (at most 7 days). */
 export function FiltersBar({
   state,
   onChange,
   tenants,
   providers,
+  agents,
   showTenant,
   activeCount,
   onClear,
@@ -55,6 +57,8 @@ export function FiltersBar({
   onChange: (patch: Partial<FilterState>) => void;
   tenants: readonly Option[];
   providers: readonly Option[];
+  /** Agent slugs to offer; "All agents" and "No agent" are always there. */
+  agents: readonly Option[];
   showTenant: boolean;
   activeCount: number;
   onClear: () => void;
@@ -83,6 +87,7 @@ export function FiltersBar({
         </Label>
         <Input id={modelId} value={model} placeholder="All models" onChange={(event) => setModel(event.target.value)} onBlur={() => model.trim() !== state.model && onChange({ model: model.trim() })} />
       </div>
+      <Select label="Agent" value={state.agent} onChange={(agent) => onChange({ agent })} options={[{ value: NO_AGENT, label: 'No agent' }, ...agents]} all="All agents" />
       <Select label="Task" value={state.task} onChange={(task) => onChange({ task })} options={TASK_OPTIONS} all="All tasks" />
       <Select label="Tier" value={state.tier} onChange={(tier) => onChange({ tier })} options={TIER_OPTIONS} all="All tiers" />
       <Select label="Status" value={state.status} onChange={(status) => onChange({ status })} options={STATUS_OPTIONS} all="All statuses" />

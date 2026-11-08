@@ -10,8 +10,9 @@ import { SYSTEM_TENANT_ID, useTenantCatalog } from '@/shared/catalog';
 import { PageHeader } from '@/shared/page/page-header';
 import { ScreenTemplate } from '@/shared/page/screen-template';
 import { StatusFooter } from '@/shared/page/status-footer';
-import { useActivityProviders } from '../api/hooks';
+import { useActivityProviders, useInferenceRequests } from '../api/hooks';
 import { providerTypeLabel } from '@/shared/ai-platform/use-provider-directory';
+import { AttemptsTab } from './attempts-tab';
 import { FiltersBar } from './filters-bar';
 import { ProvidersTab } from './providers-tab';
 import { RequestDrawer } from './request-drawer';
@@ -57,6 +58,17 @@ export function AiActivityScreen() {
     return [...seen].map(([value, label]) => ({ value, label }));
   }, [providerList.data, directory.byId]);
 
+  // Agent options: the slugs on the latest requests in scope, ignoring the agent filter itself (the
+  // same query as the Requests tab when no agent is chosen, so no extra read), plus the chosen one.
+  const { agentSlug: _chosen, ...withoutAgent } = f.filters;
+  const recent = useInferenceRequests(withoutAgent, !scope.isLoading);
+  const agentOptions = useMemo(() => {
+    const slugs = new Set<string>();
+    for (const page of recent.data?.pages ?? []) for (const row of page.data) if (row.agentSlug) slugs.add(row.agentSlug);
+    if (f.state.agent && f.state.agent !== '-') slugs.add(f.state.agent);
+    return [...slugs].sort().map((slug) => ({ value: slug, label: slug }));
+  }, [recent.data, f.state.agent]);
+
   const filtered = f.activeCount > 0;
   const selected = f.state.request || null;
 
@@ -93,6 +105,7 @@ export function AiActivityScreen() {
         <Tabs value={f.state.tab} onValueChange={(tab) => f.set({ tab: tab as ActivityTab })} className="flex flex-col gap-4">
           <TabsList variant="line">
             <TabsTrigger value="requests">Requests</TabsTrigger>
+            <TabsTrigger value="attempts">Attempts</TabsTrigger>
             <TabsTrigger value="providers">Providers</TabsTrigger>
           </TabsList>
 
@@ -101,6 +114,7 @@ export function AiActivityScreen() {
             onChange={(patch) => f.set(patch)}
             tenants={tenantOptions}
             providers={providerOptions}
+            agents={agentOptions}
             showTenant={platform}
             activeCount={f.activeCount}
             onClear={f.clear}
@@ -117,6 +131,17 @@ export function AiActivityScreen() {
               onOpen={(request) => f.set({ request: request.requestId, requestTenant: request.tenantId })}
               onClear={f.clear}
               onWiden={() => f.set({ window: '7d' })}
+            />
+          </TabsContent>
+          <TabsContent value="attempts">
+            <AttemptsTab
+              filters={f.filters}
+              windowValue={f.state.window}
+              showTenant={platform}
+              filtered={filtered}
+              directory={directory.byId}
+              onOpen={(attempt) => f.set({ request: attempt.requestId, requestTenant: attempt.tenantId })}
+              onClear={f.clear}
             />
           </TabsContent>
           <TabsContent value="providers">

@@ -26,6 +26,11 @@ export interface OverviewProviderRow {
   errors: number;
   errorRatePct: number;
   p95LatencyMs: number | null;
+  /** TASK-1166 L4 — the connection's last scheduled probe, tenant endpoints included. */
+  healthStatus: string | null;
+  healthCheckedAt: string | null;
+  enabled: boolean | null;
+  suspended: boolean;
 }
 
 const DAY_MS = 86_400_000;
