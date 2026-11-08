@@ -192,6 +192,7 @@
         "CI_COMMIT_TAG",
         "CONSOLE_GATEWAY_ORIGIN",
         "CORS_ORIGINS",
+        "CUDA_VISIBLE_DEVICES",
         "DATABASE_URL",
         "DEBUG",
         "DECRYPT_DEBUG",

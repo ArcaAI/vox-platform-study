@@ -21,7 +21,7 @@ disagree with those declarations.
 | … tier `vault-kv` | 24 |
 | Python declared fields | 346 |
 | … distinct Python names (incl. aliases + `os.environ` reads) | 401 |
-| `turbo.json#globalEnv` entries | 559 |
+| `turbo.json#globalEnv` entries | 560 |
 
 ## Variables — the TypeScript platform surface
 
@@ -173,7 +173,7 @@ disagree with those declarations.
 | `VAULT_TRANSIT_KEY_PHI` | `env` | no | `hope-phi` | `apps/api` | Transit key that wraps PHI columns. |
 | `VAULT_TRANSIT_MOUNT` | `env` | no | `transit` | `apps/api` | Mount path of the Transit engine used for envelope encryption. |
 | `VAULT_WRAPPED_SECRET_ID` | `env` | yes | `CHANGE_ME` | `apps/api` | PRODUCTION path: a single-use response-wrapping token unwrapped once per process start. Blank in dev so the raw path is taken. Same bootstrap exemption as `VAULT_SECRET_ID`. |
-| `VLLM_PLACEMENT_GITLAB_TOKEN` | `vault-kv` | yes | `CHANGE_ME` | `apps/vllm` | GitLab project access token scoped to the deployment repository (`vllm.placement.repo`) with write_repository + api only. Used by the gateway placement service to commit the vLLM GPU placement on a branch and open an auto-merged merge request. Never in a DB column; rotate it in GitLab and re-seed Vault. |
+| `VLLM_PLACEMENT_GITLAB_TOKEN` | `vault-kv` | yes | `CHANGE_ME` | `apps/api` | GitLab project access token scoped to the deployment repository (`vllm.placement.repo`) with write_repository + api only. Used by the gateway placement service to commit the vLLM GPU placement on a branch and open an auto-merged merge request. Never in a DB column; rotate it in GitLab and re-seed Vault. |
 | `WEBHOOK_SECRET_PEPPER` | `vault-kv` | yes | `CHANGE_ME` | `apps/api` | Key-derivation material for the REVERSIBLE AES-256-GCM encryption `WebhookService` applies to every server-generated webhook signing secret before storage (`WebhookService.encryptSecretForStorage`). NOT an HMAC pepper like `api.keyPepper` — webhook signing requires the platform to recover the RAW secret at delivery time (to compute an HMAC the receiver, who only ever saw the raw secret once, can independently verify), so the stored form must be decryptable, not a one-way hash. See `WebhookService`'s class doc for the full rationale. DELIBERATELY A SEPARATE VAULT SECRET FROM `API_KEY_PEPPER` — reusing the API-key pepper would couple two independent rotation lifecycles: rotating one to respond to an API-key compromise would silently invalidate every webhook signature (and vice versa), and a caller with no legitimate reason to hold both credentials would need only one to attack both surfaces. Unset ⇒ falls back to a fixed local key-derivation string (no cross-credential fallback chain), matching `ApiKeyService`’s own legacy/no-SecretsService fallback — NOT a security posture to rely on in a Vault-backed deployment. Rotation is a bigger event than `api.keyPepper`'s stage-and-overlap pattern: changing this key makes every EXISTING stored ciphertext undecryptable (there is no keyVersion column here either), so a rotation must re-encrypt every `Webhook.hashedSecret` row under the new key in the same operation — a re-encryption migration, not a Vault kv-v2 version bump alone. |
 
 ## Variables — the Python services
