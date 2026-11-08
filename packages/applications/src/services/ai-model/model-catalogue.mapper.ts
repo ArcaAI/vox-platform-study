@@ -14,6 +14,10 @@ export interface CatalogueModelContext {
   readinessDetail: string | null;
   usable: boolean;
   unusableReason: string | null;
+  /** TASK-1166 — outside the caller's plan (D-3). Absent from a context that predates it: false. */
+  notInPlan?: boolean;
+  /** TASK-1166 — the caller switched this model, or its built-in provider, off (D-3, OD-11). */
+  optedOut?: boolean;
 }
 
 function asPlainObject(value: unknown): Record<string, unknown> | undefined {
@@ -109,5 +113,7 @@ export function toCatalogueModel(entity: AiModelEntity, context: CatalogueModelC
     resourceStatus: entity.resourceStatus,
     usable: context.usable,
     unusableReason: context.unusableReason,
+    notInPlan: context.notInPlan ?? false,
+    optedOut: context.optedOut ?? false,
   };
 }

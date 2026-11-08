@@ -8,6 +8,8 @@ import {
   HubPreviewResponse,
   ModelDownloadStatusResponse,
   ModelInventoryReport,
+  ModelAvailabilityAdminService,
+  ModelAvailabilityChangeResponse,
   ModelInventoryService,
   ModelRegistryOperationsService,
   ModelResponse,
@@ -16,6 +18,7 @@ import {
   PaginatedQuery,
   RegisterFromHubRequest,
   RegisterFromHubResponse,
+  SetModelAvailabilityRequest,
   SetPlatformDefaultRequest,
   TriggerModelDownloadResponse,
   UnregisterModelRequest,
@@ -59,6 +62,8 @@ export class AiModelAdminController {
     private readonly aiModelDownloadService: AiModelDownloadService,
     private readonly modelInventoryService: ModelInventoryService,
     private readonly registryOperations: ModelRegistryOperationsService,
+    // TASK-1166 (D-3) — the plan limit and its dry-run impact.
+    private readonly availability: ModelAvailabilityAdminService,
   ) {}
 
   /**
@@ -342,8 +347,10 @@ export class AiModelAdminController {
     summary: 'Elect this row as the platform default for one or more tasks',
     description:
       "Replaces the row's `isPlatformDefaultFor` with `tasks` and clears each of those tasks from whichever ENABLED row held it, so a " +
-      'task never has two platform defaults. An empty list withdraws the row from every election. Only writes the registry column and ' +
-      'emits a sys-event; the SYSTEM routing-policy election it seeds is TASK-862.',
+      'task never has two platform defaults. An empty list withdraws the row from every election. For `TEXT_GENERATION`, ' +
+      '`SPEECH_TO_TEXT` and `TEXT_TO_SPEECH` it also writes the SYSTEM `AiRoutingPolicy` election for `text.generation`, ' +
+      '`stt.transcribe` and `tts.synthesize` (TASK-1166 OD-7: the routing row is the source of the platform default; the column ' +
+      'is kept in sync until it is dropped). Emits a sys-event per row written.',
   })
   @ApiParam({ name: 'id', description: 'Model ID', type: String })
   @ApiResponse({ status: 200, type: ModelResponse })
@@ -353,6 +360,37 @@ export class AiModelAdminController {
   @ApiResponse({ status: 412, description: 'A concurrent edit moved one of the rows — re-fetch and try again.' })
   async setPlatformDefault(@Param('id') id: string, @Body() request: SetPlatformDefaultRequest): Promise<ModelResponse> {
     return this.aiModelService.setPlatformDefaultFor(id, request);
+  }
+
+  /**
+   * TASK-1166 (D-3, AC-C5/C6) — limit a built-in model to plans. `dryRun` returns the impact and
+   * writes nothing. Platform administrators only, tenant-less (403 otherwise, in the service).
+   */
+  @Patch(':id/availability')
+  @RequiresIfMatch()
+  @ApiOperation({
+    summary: 'Limit a built-in model to plans (with a dry run of the impact)',
+    description:
+      'Sets `limitedToPlans` on a built-in model: an empty list makes it available to every tenant; otherwise only tenants on the ' +
+      'listed plans (`STARTER`, `PRO`, `ENTERPRISE`) may use it, and every other tenant sees it as `notInPlan` in the catalogue and is ' +
+      'never served it at any inference tier. The response states the impact: the plans that lose the model, the tenants on them, and ' +
+      'the agents in those tenants bound to it. With `dryRun: true` nothing is written. `If-Match` is required (412 on drift). Platform ' +
+      'administrators only, with no working tenant selected.',
+  })
+  @ApiHeader({ name: 'If-Match', description: 'RFC 7232 strong validator carrying the row version the client read.', required: true, example: '"7"' })
+  @ApiParam({ name: 'id', description: 'Model ID', type: String })
+  @ApiResponse({ status: 200, type: ModelAvailabilityChangeResponse })
+  @ApiResponse({ status: 400, description: 'A plan outside STARTER / PRO / ENTERPRISE (`PLAN_NOT_OFFERED`), or a malformed body.' })
+  @ApiResponse({ status: 403, description: 'Not a platform administrator, or a working tenant is selected.' })
+  @ApiResponse({ status: 404, description: 'No built-in model with this id.' })
+  @ApiResponse({ status: 412, description: 'The row changed since it was read — re-fetch and try again.' })
+  @ApiResponse({ status: 428, description: 'The `If-Match` header is missing.' })
+  async setAvailability(
+    @Param('id') id: string,
+    @Body() request: SetModelAvailabilityRequest,
+    @ExpectedVersion() expectedFromHeader: number | undefined,
+  ): Promise<ModelAvailabilityChangeResponse> {
+    return this.availability.setAvailability(id, request, expectedFromHeader ?? request.expectedVersion);
   }
 
   @ApiEndpoint({

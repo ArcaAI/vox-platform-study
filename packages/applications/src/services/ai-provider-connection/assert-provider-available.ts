@@ -50,6 +50,16 @@ export function assertProviderAvailable(resolved: ResolvedProviderOverrides, ser
     );
   }
 
+  // TASK-1166 OD-13 — a suspended default account blocks the provider like a veto, and for the
+  // same reason it outranks the grant: the platform credential never takes over.
+  if (outcome.suspended?.includes(provider)) {
+    throw new ProviderCredentialVetoedException(
+      `Provider '${provider}' is blocked for this tenant on the '${service}' capability: the platform suspended the tenant's ` +
+        'default connection for it. The platform-provided credential does not take over. Ask the platform administrator to restore it.',
+      { service, provider },
+    );
+  }
+
   if (outcome.entitlementSuppressed) {
     throw new QuotaExceededException(
       `This tenant is not entitled to the platform-provided credential for '${provider}' (${service}). ` +

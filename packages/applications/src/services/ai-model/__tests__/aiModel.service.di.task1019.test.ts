@@ -27,10 +27,12 @@ import {
   AiModelAvailability,
   AiModelRepository,
   AiProviderConnectionRepository,
+  AiRoutingPolicyRepository,
   CoreDatabaseService,
   ModelTaskType,
   ResourceStatusType,
   SYSTEM_TENANT_ID,
+  TenantAiOptOutRepository,
   TenantRepository,
 } from '@arcaai/domains';
 import { AiModelService } from '../aiModel.service';
@@ -40,6 +42,8 @@ import { IVllmPoolsService } from '../../model-residency/IVllmPoolsService';
 /** The runtime values a `design:paramtypes` guard can resolve to; anything else (an interface, `Pick`) is `Object`. */
 const RUNTIME_CLASSES: Record<string, unknown> = {
   AiModelRepository,
+  AiRoutingPolicyRepository,
+  TenantAiOptOutRepository,
   CoreDatabaseService,
   EventEmitter2,
   ClsService,
@@ -91,14 +95,20 @@ describe('AiModelService — Nest DI wiring of the trailing @Optional collaborat
     const paramTypes = productionParamTypes();
     // TASK-1165 — a ninth, trailing `@Optional() @Inject(IVllmPoolsService)` (the AC-4 reservation save checks).
     // TASK-1166 — a tenth, trailing `@Optional()` AiProviderConnectionRepository (register-from-provider), resolved by class.
-    expect(paramTypes).toHaveLength(10);
+    // TASK-1166 (W2) — an eleventh, trailing `@Optional()` TenantAiOptOutRepository (catalogue `optedOut`).
+    // TASK-1166 (W2, OD-7) — a twelfth, trailing `@Optional()` AiRoutingPolicyRepository (platform-default election).
+    expect(paramTypes).toHaveLength(12);
     expect(paramTypes[9]).toBe(AiProviderConnectionRepository);
+    expect(paramTypes[10]).toBe(TenantAiOptOutRepository);
+    expect(paramTypes[11]).toBe(AiRoutingPolicyRepository);
     Reflect.defineMetadata('design:paramtypes', paramTypes, AiModelService);
 
     const forRows = vi.fn(async (rows: Array<{ id: string }>) => new Map(rows.map((r) => [r.id, { status: 'SERVING', services: [] }])));
     const tenantRepository = { findById: vi.fn() };
     const vllmPools = { assertServingFits: vi.fn() };
     const connectionRepository = { findByTenantId: vi.fn() };
+    const optOutRepository = { findAll: vi.fn() };
+    const routingRepository = { findCandidates: vi.fn() };
     const moduleRef = await Test.createTestingModule({
       providers: [
         AiModelService,
@@ -116,6 +126,8 @@ describe('AiModelService — Nest DI wiring of the trailing @Optional collaborat
         { provide: TenantRepository, useValue: tenantRepository },
         { provide: IVllmPoolsService, useValue: vllmPools },
         { provide: AiProviderConnectionRepository, useValue: connectionRepository },
+        { provide: TenantAiOptOutRepository, useValue: optOutRepository },
+        { provide: AiRoutingPolicyRepository, useValue: routingRepository },
       ],
     }).compile();
 
@@ -125,6 +137,8 @@ describe('AiModelService — Nest DI wiring of the trailing @Optional collaborat
     expect(internals.vllmPools, 'vLLM reservation checks were not injected').toBe(vllmPools);
     expect(internals.tenantRepository, 'tenant repository was not injected').toBe(tenantRepository);
     expect(internals.connectionRepository, 'provider connection repository was not injected').toBe(connectionRepository);
+    expect((svc as unknown as { optOutRepository?: unknown }).optOutRepository, 'opt-out repository was not injected').toBe(optOutRepository);
+    expect((svc as unknown as { routingRepository?: unknown }).routingRepository, 'routing repository was not injected').toBe(routingRepository);
 
     const page = await svc.list({ page: 1, limit: 10 });
     expect(forRows).toHaveBeenCalledTimes(1);

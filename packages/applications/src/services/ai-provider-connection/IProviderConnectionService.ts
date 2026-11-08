@@ -139,6 +139,12 @@ export interface PlatformDefaultOutcome {
   entitlementSuppressed: boolean;
   /** Providers the tenant explicitly vetoed by disabling its own row. */
   vetoed: string[];
+  /**
+   * TASK-1166 OD-13 — providers whose tenant DEFAULT cloud row the platform SUSPENDED. Blocks the
+   * provider like a veto: the platform credential never takes over. Optional so a fold that does
+   * not report it yet keeps its shape.
+   */
+  suspended?: string[];
 }
 
 /**

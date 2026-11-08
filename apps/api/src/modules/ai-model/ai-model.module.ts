@@ -6,6 +6,7 @@ import {
   ModelInventoryServiceModule,
   ModelPathRegistrationServiceModule,
   ModelRegistryAccessServiceModule,
+  TenantAiOptOutServiceModule,
 } from '@arcaai/applications';
 import { HttpModule } from '@nestjs/axios';
 import { Module } from '@nestjs/common';
@@ -42,6 +43,8 @@ import { AiModelRegistrationController } from './ai-model-registration.controlle
     AiModelDownloadProducerModule,
     ModelInventoryServiceModule,
     ModelRegistryAccessServiceModule,
+    // TASK-1166 — the tenant switch-offs behind `GET/PUT admin/ai-models/opt-outs`.
+    TenantAiOptOutServiceModule,
     ModelPathRegistrationServiceModule,
     AiProviderConnectionServiceModule,
     CommonServiceModule,

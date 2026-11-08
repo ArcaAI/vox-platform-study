@@ -72,6 +72,22 @@ export interface ResolveDefaultOptions {
   noWiden?: boolean;
 }
 
+/** TASK-1166 OD-5 — the per-tier cap on ordered task defaults. */
+export const TASK_DEFAULTS_PER_TIER = 3;
+
+/** TASK-1166 OD-5 — which tier `resolveOrderedDefaults` reads, and how many models at most. */
+export interface ResolveOrderedDefaultsOptions {
+  tier: 'tenant' | 'system';
+  /** At most this many models; capped at {@link TASK_DEFAULTS_PER_TIER}. */
+  limit?: number;
+}
+
+/** TASK-1166 OD-5 — one tier's live task defaults, in serving order. */
+export interface OrderedTaskDefaults {
+  source: 'tenant' | 'system' | null;
+  models: AiModelEntity[];
+}
+
 /**
  * TASK-862 — the answer to "which provider configuration serves NON-AGENT task
  * X for tenant T right now": the ELECTED default (`isDefault`) of the winning
@@ -196,6 +212,15 @@ export interface IAiRoutingPolicyService {
    * elected configuration for `taskKey`.
    */
   resolveDefault(tenantId: string, taskKey: string, options?: ResolveDefaultOptions): Promise<ResolvedTaskDefault>;
+
+  /**
+   * TASK-1166 OD-5 — EVERY live row of ONE tier for `taskKey`, as the inference chain's task
+   * defaults: the elected default first, then by `priority` (ascending), one entry per model, only
+   * ENABLED models, at most {@link TASK_DEFAULTS_PER_TIER}. The tenant tier never widens, and a
+   * parked election with nothing live is a veto ({@link TaskSelectionVetoedError}), exactly as
+   * `resolveDefault(…, { noWiden: true })`.
+   */
+  resolveOrderedDefaults(tenantId: string, taskKey: string, options: ResolveOrderedDefaultsOptions): Promise<OrderedTaskDefaults>;
 
   /**
    * Resolve what actually serves `(tenantId, taskKey)` right now: the winning
