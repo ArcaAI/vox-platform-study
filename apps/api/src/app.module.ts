@@ -101,6 +101,7 @@ import { BillingApiModule } from './modules/billing/billing.module';
 // usage analytics: admin/global + tenant self-service reads over the ledger rollups.
 import { AdminUsageApiModule } from './modules/admin-usage/admin-usage.module';
 import { AiInferenceAttemptApiModule } from './modules/ai-inference-attempt/ai-inference-attempt.module';
+import { AiInferenceActivityApiModule } from './modules/ai-inference-activity/ai-inference-activity.module';
 // harness administration & observability console (/admin/harness/*).
 import { HarnessAdminModule } from './modules/harness-admin/harness-admin.module';
 // ordered agentic-session trajectory read plane (/admin/agent-trajectory/*).
@@ -531,6 +532,7 @@ const featureModules: any[] = [
   AdminUsageApiModule,
   // /admin/inference-attempts — the per-attempt inference record (not a cost source).
   AiInferenceAttemptApiModule,
+  AiInferenceActivityApiModule,
   // Applies the pre-bootstrap platform knob (`logLevel`, from the settings
   // cascade) and installs the CORS origin registry resolver
   // . No controllers; a binder only.

@@ -1,0 +1,86 @@
+/**
+ * How a request is read from its attempts (TASK-1166, OD-8). The list, summary and providers reads do
+ * this in SQL (`AiInferenceAttemptRepository.requestsCte`); the per-request detail does it here, over
+ * rows it already holds. The two must agree, and the domains integration suite runs the SQL against
+ * the same cases.
+ */
+
+/** The window the activity reads accept, at most (OD-8). */
+export const INFERENCE_ACTIVITY_MAX_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Most attempts the per-request detail reads. A request is a few tiers with a few retries each. */
+export const INFERENCE_REQUEST_DETAIL_MAX_ATTEMPTS = 200;
+
+/** Most connections the providers aggregate returns; beyond it the response says `truncated`. */
+export const INFERENCE_ACTIVITY_MAX_PROVIDER_ROWS = 500;
+
+/** The candidate kind that is not a fallback. */
+export const INFERENCE_PRIMARY_CANDIDATE = 'primary';
+
+/** Summary bucket width for a window: at most 72 buckets for any window up to 7 days. */
+export function inferenceActivityBucketSeconds(windowMs: number): number {
+  const hour = 60 * 60 * 1000;
+  if (windowMs <= 6 * hour) return 300;
+  if (windowMs <= 48 * hour) return 3600;
+  return 21600;
+}
+
+export interface GroupableAttempt {
+  tier: number;
+  attempt: number;
+  candidateKind: string;
+  status: string;
+  startedAt: Date;
+  totalMs: number | null;
+  provider: string;
+  connectionId: string | null;
+  model: string | null;
+  service: string;
+  operation: string;
+}
+
+export interface RequestSummary {
+  startedAt: Date;
+  service: string;
+  operation: string;
+  /** `ok` when any attempt succeeded, otherwise the last attempt's status. */
+  status: string;
+  servingTier: string | null;
+  servingTierIndex: number | null;
+  provider: string | null;
+  connectionId: string | null;
+  model: string | null;
+  attemptCount: number;
+  totalLatencyMs: number;
+}
+
+/** Chain order: start, then tier, then retry. */
+const chainOrder = (a: GroupableAttempt, b: GroupableAttempt): number =>
+  a.startedAt.getTime() - b.startedAt.getTime() || a.tier - b.tier || a.attempt - b.attempt;
+
+/**
+ * Summarise one request's attempts. The serving tier is the `candidateKind` of the LAST successful
+ * attempt in chain order; latency runs from the first start to the last end, so backoff counts.
+ */
+export function summarizeRequestAttempts(attempts: readonly GroupableAttempt[]): RequestSummary {
+  if (attempts.length === 0) throw new Error('A request has at least one attempt.');
+  const ordered = [...attempts].sort(chainOrder);
+  const first = ordered[0];
+  const last = ordered[ordered.length - 1];
+  const served = ordered.filter((attempt) => attempt.status === 'ok').pop();
+  const end = Math.max(...ordered.map((attempt) => attempt.startedAt.getTime() + (attempt.totalMs ?? 0)));
+
+  return {
+    startedAt: first.startedAt,
+    service: first.service,
+    operation: first.operation,
+    status: served ? 'ok' : last.status,
+    servingTier: served?.candidateKind ?? null,
+    servingTierIndex: served?.tier ?? null,
+    provider: served?.provider ?? null,
+    connectionId: served?.connectionId ?? null,
+    model: served?.model ?? null,
+    attemptCount: ordered.length,
+    totalLatencyMs: end - first.startedAt.getTime(),
+  };
+}

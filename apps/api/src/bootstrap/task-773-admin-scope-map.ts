@@ -101,6 +101,16 @@ export const TASK_773_ADMIN_SCOPE_MAP: readonly AdminScopeMapRow[] = [
     adminScope: 'admin:agent-trajectory:read',
   },
   {
+    file: 'apps/api/src/modules/ai-inference-activity/ai-inference-activity.controller.ts',
+    controllerClass: 'InferenceRequestController',
+    adminScope: 'admin:agent-trajectory:read',
+  },
+  {
+    file: 'apps/api/src/modules/ai-inference-activity/ai-inference-activity.controller.ts',
+    controllerClass: 'InferenceActivityController',
+    adminScope: 'admin:agent-trajectory:read',
+  },
+  {
     file: 'apps/api/src/modules/agentic-admin/agentic-admin.controller.ts',
     controllerClass: 'AgenticAdminController',
     adminScope: 'admin:agentic:manage',

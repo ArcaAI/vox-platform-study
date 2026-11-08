@@ -1,0 +1,307 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  AiInferenceAttemptRepository,
+  InferenceActivityWindow,
+  InferenceAttemptDetailRow,
+  InferenceConnectionAggregateRow,
+  InferenceRequestFilter,
+  InferenceRequestGroupRow,
+  InferenceRequestKeyset,
+  SYSTEM_TENANT_ID,
+  TenantRepository,
+} from '@arcaai/domains';
+
+import { clampCursorLimit, decodeCursor, encodeCursor } from '../../common/cursorPagination';
+import {
+  InferenceActivityBucketResponse,
+  InferenceActivityProviderResponse,
+  InferenceActivityProvidersQuery,
+  InferenceActivityProvidersResponse,
+  InferenceActivitySummaryQuery,
+  InferenceActivitySummaryResponse,
+  InferenceActivityWindowQuery,
+  InferenceRequestAttemptResponse,
+  InferenceRequestDetailResponse,
+  InferenceRequestFilterQuery,
+  InferenceRequestPageResponse,
+  InferenceRequestResponse,
+  InferenceRequestTierResponse,
+  ListInferenceRequestsQuery,
+} from './dto/inference-activity.dto';
+import { IAiInferenceActivityService } from './IAiInferenceActivityService';
+import {
+  INFERENCE_ACTIVITY_MAX_PROVIDER_ROWS,
+  INFERENCE_ACTIVITY_MAX_WINDOW_MS,
+  INFERENCE_REQUEST_DETAIL_MAX_ATTEMPTS,
+  inferenceActivityBucketSeconds,
+  RequestSummary,
+  summarizeRequestAttempts,
+} from './inference-request-grouping';
+
+type Window = Omit<InferenceActivityWindowQuery, 'tenantId'>;
+
+/** `part / whole × 100`, one decimal; null when there is nothing to divide. */
+const pct = (part: number, whole: number): number | null => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : null);
+
+const roundOrNull = (value: number | null): number | null => (value === null ? null : Math.round(value));
+
+/**
+ * The inference activity read plane (TASK-1166 AC-D1…D6): requests grouped from `AiInferenceAttempt`
+ * rows at query time over a bounded window (OD-8), the activity summary, and attempts per connection.
+ *
+ * Read-only, so no `BaseService` and no sys-events (the attempt plane's posture). Scope arrives
+ * resolved: `undefined` is the platform-wide read, which only a platform admin with no working tenant
+ * reaches; a named tenant must exist (404 otherwise, never an empty page).
+ *
+ * Bounded everywhere: the window is at most 7 days, pages at most `MAX_CURSOR_LIMIT`, a request's
+ * detail at most 200 attempts, the providers aggregate at most 500 connections. Tenant names come
+ * from ONE read per response.
+ */
+@Injectable()
+export class AiInferenceActivityService implements IAiInferenceActivityService {
+  constructor(
+    private readonly attempts: AiInferenceAttemptRepository,
+    private readonly tenants: TenantRepository,
+  ) {}
+
+  async listRequests(tenantId: string | undefined, query: Omit<ListInferenceRequestsQuery, 'tenantId'>): Promise<InferenceRequestPageResponse> {
+    const filter = this.filterOf(tenantId, query);
+    const cursor = this.keysetOf(query.cursor);
+    await this.assertTenantExists(tenantId);
+
+    const limit = clampCursorLimit(query.limit);
+    const rows = await this.attempts.groupRequests(filter, { limit, cursor });
+    const hasMore = rows.length > limit;
+    const page = rows.slice(0, limit);
+    const last = page[page.length - 1];
+    const names = await this.tenantNames(page.map((row) => row.tenantId));
+
+    return {
+      data: page.map((row) => this.toRequestResponse(row, names)),
+      nextCursor: hasMore && last ? encodeCursor({ k: last.startedAt.toISOString(), id: `${last.tenantId}:${last.requestId}` }) : null,
+      hasMore,
+      limit,
+    };
+  }
+
+  async getRequest(tenantId: string | undefined, requestId: string): Promise<InferenceRequestDetailResponse> {
+    await this.assertTenantExists(tenantId);
+    const rows = await this.attempts.findRequestAttempts(requestId, tenantId, INFERENCE_REQUEST_DETAIL_MAX_ATTEMPTS);
+    if (rows.length === 0) throw new NotFoundException('Resource not found');
+
+    const owners = new Set(rows.map((row) => row.tenantId));
+    if (owners.size > 1) {
+      throw new BadRequestException('This request id belongs to more than one tenant: pass ?tenantId= to choose one.');
+    }
+    const owner = rows[0].tenantId;
+    const names = await this.tenantNames([owner]);
+
+    return {
+      ...this.toRequestResponse({ tenantId: owner, requestId, ...summarizeRequestAttempts(rows) }, names),
+      tiers: this.tiersOf(rows),
+    };
+  }
+
+  async summary(tenantId: string | undefined, query: Omit<InferenceActivitySummaryQuery, 'tenantId'>): Promise<InferenceActivitySummaryResponse> {
+    const filter = this.filterOf(tenantId, query);
+    await this.assertTenantExists(tenantId);
+
+    const bucketSeconds = inferenceActivityBucketSeconds(filter.to.getTime() - filter.from.getTime());
+    const { totals, buckets } = await this.attempts.summarizeRequests(filter, bucketSeconds);
+    const byStart = new Map(buckets.map((bucket) => [bucket.bucketStart.getTime(), bucket]));
+    const filled: InferenceActivityBucketResponse[] = [];
+    for (let start = filter.from.getTime(); start < filter.to.getTime(); start += bucketSeconds * 1000) {
+      const bucket = byStart.get(start);
+      filled.push({
+        bucketStart: new Date(start).toISOString(),
+        requests: bucket?.requests ?? 0,
+        attempts: bucket?.attempts ?? 0,
+        failedRequests: bucket?.failedRequests ?? 0,
+        fallbackServed: bucket?.fallbackServed ?? 0,
+        p95LatencyMs: roundOrNull(bucket?.p95LatencyMs ?? null),
+      });
+    }
+
+    return {
+      from: filter.from.toISOString(),
+      to: filter.to.toISOString(),
+      bucketSeconds,
+      requests: totals.requests,
+      attempts: totals.attempts,
+      failedRequests: totals.failedRequests,
+      failurePct: pct(totals.failedRequests, totals.requests),
+      fallbackServedPct: pct(totals.fallbackServed, totals.servedRequests),
+      p95LatencyMs: roundOrNull(totals.p95LatencyMs),
+      buckets: filled,
+    };
+  }
+
+  async providers(
+    tenantId: string | undefined,
+    query: Omit<InferenceActivityProvidersQuery, 'tenantId'>,
+  ): Promise<InferenceActivityProvidersResponse> {
+    const window = this.windowOf(tenantId, query);
+    await this.assertTenantExists(tenantId);
+
+    const rows = await this.attempts.aggregateByConnection(window, INFERENCE_ACTIVITY_MAX_PROVIDER_ROWS);
+    const kept = rows.slice(0, INFERENCE_ACTIVITY_MAX_PROVIDER_ROWS);
+    const owners = kept.map((row) => this.ownerOf(row));
+    const names = await this.tenantNames(owners.filter((owner): owner is string => owner !== null));
+
+    return {
+      from: window.from.toISOString(),
+      to: window.to.toISOString(),
+      truncated: rows.length > INFERENCE_ACTIVITY_MAX_PROVIDER_ROWS,
+      data: kept.map((row, index): InferenceActivityProviderResponse => {
+        const owner = owners[index];
+        return {
+          connectionId: row.connectionId,
+          provider: row.provider,
+          service: row.service,
+          slug: row.slug,
+          name: row.name,
+          kind: owner && owner !== SYSTEM_TENANT_ID ? 'tenant' : 'built-in',
+          tenantId: owner,
+          tenantName: owner ? (names.get(owner) ?? null) : null,
+          attempts: row.attempts,
+          errors: row.errors,
+          errorRatePct: pct(row.errors, row.attempts) ?? 0,
+          p95LatencyMs: roundOrNull(row.p95LatencyMs),
+        };
+      }),
+    };
+  }
+
+  /**
+   * Who owns a connection: its row while it exists; once it is gone, the one tenant whose own funding
+   * the attempts ran on (its endpoint). A platform engine call with no connection has no owner.
+   */
+  private ownerOf(row: InferenceConnectionAggregateRow): string | null {
+    if (row.ownerTenantId) return row.ownerTenantId;
+    return row.tenantFunded ? row.soleTenantId : null;
+  }
+
+  private windowOf(tenantId: string | undefined, query: Window): InferenceActivityWindow {
+    if (!query.from || !query.to) {
+      throw new BadRequestException('A time window is required: pass `from` and `to`.');
+    }
+    const from = new Date(query.from);
+    const to = new Date(query.to);
+    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) {
+      throw new BadRequestException('`from` and `to` must be ISO 8601 timestamps.');
+    }
+    if (from >= to) {
+      throw new BadRequestException('`from` must be before `to`.');
+    }
+    if (to.getTime() - from.getTime() > INFERENCE_ACTIVITY_MAX_WINDOW_MS) {
+      throw new BadRequestException('The time window is at most 7 days.');
+    }
+    return { from, to, ...(tenantId ? { tenantId } : {}) };
+  }
+
+  private filterOf(tenantId: string | undefined, query: Omit<InferenceRequestFilterQuery, 'tenantId'>): InferenceRequestFilter {
+    const filter: InferenceRequestFilter = this.windowOf(tenantId, query);
+    if (query.provider) filter.provider = query.provider;
+    if (query.connectionId) filter.connectionId = query.connectionId;
+    if (query.model) filter.model = query.model;
+    if (query.service) filter.service = query.service;
+    if (query.operation) filter.operation = query.operation;
+    if (query.tier) filter.servingTier = query.tier;
+    if (query.status) filter.status = query.status;
+    return filter;
+  }
+
+  /** The cursor carries `(startedAt, "tenantId:requestId")`. A tenant id is a uuid, so the first colon splits. */
+  private keysetOf(token: string | undefined): InferenceRequestKeyset | null {
+    if (!token) return null;
+    const cursor = decodeCursor(token);
+    const startedAt = cursor ? new Date(cursor.k) : null;
+    const split = cursor ? cursor.id.indexOf(':') : -1;
+    if (!cursor || !startedAt || Number.isNaN(startedAt.getTime()) || split <= 0 || split === cursor.id.length - 1) {
+      throw new BadRequestException('Invalid inference request cursor');
+    }
+    return { startedAt, tenantId: cursor.id.slice(0, split), requestId: cursor.id.slice(split + 1) };
+  }
+
+  private async assertTenantExists(tenantId: string | undefined): Promise<void> {
+    if (tenantId === undefined) return;
+    if (!(await this.tenants.findByIdOrNull(tenantId))) throw new NotFoundException('Resource not found');
+  }
+
+  /** One read for every tenant on the response. A deleted tenant keeps its rows and loses its name. */
+  private async tenantNames(ids: readonly string[]): Promise<Map<string, string>> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return new Map();
+    const tenants = await this.tenants.findAll({ where: { id: { in: unique } }, page: 1, limit: unique.length } as never);
+    return new Map(tenants.map((tenant) => [tenant.id, tenant.name]));
+  }
+
+  private toRequestResponse(
+    row: Pick<InferenceRequestGroupRow, 'tenantId' | 'requestId'> & RequestSummary,
+    names: Map<string, string>,
+  ): InferenceRequestResponse {
+    return {
+      tenantId: row.tenantId,
+      tenantName: names.get(row.tenantId) ?? null,
+      requestId: row.requestId,
+      startedAt: row.startedAt.toISOString(),
+      service: row.service,
+      operation: row.operation,
+      status: row.status,
+      servingTier: row.servingTier,
+      servingTierIndex: row.servingTierIndex,
+      attemptCount: row.attemptCount,
+      totalLatencyMs: row.totalLatencyMs,
+      provider: row.provider,
+      connectionId: row.connectionId,
+      model: row.model,
+    };
+  }
+
+  /** Attempts grouped by chain position; the rows arrive in `(tier, attempt, startedAt)` order. */
+  private tiersOf(rows: readonly InferenceAttemptDetailRow[]): InferenceRequestTierResponse[] {
+    const tiers = new Map<number, InferenceAttemptDetailRow[]>();
+    for (const row of rows) tiers.set(row.tier, [...(tiers.get(row.tier) ?? []), row]);
+
+    return [...tiers.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([tier, attempts]) => ({
+        tier,
+        candidateKind: attempts[0].candidateKind,
+        provider: attempts[0].provider,
+        connectionId: attempts[0].connectionId,
+        model: attempts[0].model,
+        retries: attempts.length - 1,
+        attempts: attempts.map((row): InferenceRequestAttemptResponse => this.toAttemptResponse(row)),
+      }));
+  }
+
+  private toAttemptResponse(row: InferenceAttemptDetailRow): InferenceRequestAttemptResponse {
+    return {
+      id: row.id,
+      attempt: row.attempt,
+      startedAt: row.startedAt.toISOString(),
+      status: row.status,
+      errorClass: row.errorClass,
+      httpStatus: row.httpStatus,
+      queueMs: row.queueMs,
+      ttftMs: row.ttftMs,
+      totalMs: row.totalMs,
+      locality: row.locality,
+      // A-3: a cloud call is the one that sends pseudonymized text; no column records it.
+      pseudonymized: row.locality === null ? null : row.locality === 'cloud',
+      deployment: row.deployment,
+      fundingTier: row.fundingTier,
+      endpointHost: row.endpointHost,
+      traceId: row.traceId,
+      compute: {
+        cpuSeconds: row.cpuSeconds,
+        cpuSource: row.cpuSource,
+        gpuSeconds: row.gpuSeconds,
+        gpuSource: row.gpuSource,
+        memoryMb: row.memoryMb,
+        memorySource: row.memorySource,
+      },
+    };
+  }
+}
