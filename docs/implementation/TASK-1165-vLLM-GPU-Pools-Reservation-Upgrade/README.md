@@ -86,7 +86,7 @@ Merge order: contract (C-3 heartbeat v2, placement request shape) → U, I, S (d
 
 ## Implementation Summary
 
-All lanes are merged into `dev-2.3`; lane D is merged into hope-v2-deployment `main`. Neither is pushed yet (2026-11-08).
+All lanes are merged and pushed: hope-v2 `dev-2.3` and hope-v2-deployment `main`, rolled out on dev on 2026-11-08 (see Dev rollout).
 
 | Lane | Merge | What landed |
 |---|---|---|
@@ -107,6 +107,23 @@ All lanes are merged into `dev-2.3`; lane D is merged into hope-v2-deployment `m
 - `api:openapi:check`, `api:portal:check` (838 admin ops), `gen:admin:check`, `env:sync --check`: all OK.
 - Deployment repo: all six overlays render, kubeconform 0 invalid, every repo check passes.
 
+**Lane T and follow-ups (2026-11-08):**
+- The GitLab token is managed by a platform admin: the SYSTEM-only `AiProviderConnection(deployment, gitlab)`, in the console under AI providers → Deployment repository (GitLab). It carries base URL, project, environment, a write-only token encrypted with Vault Transit, an enabled toggle and Test connection, which checks the token is active, its `api` + `write_repository` scopes and that the project is visible. This replaces the operator-seeded vault-kv secret and `vllm.placement.repo`. Commits `42eae0010`, `6ff46fa91`.
+- Security: the harness `provider-credential` route resolves only `llm`/`embeddings`/`vector` (`9f6e5761c`); the deployment and model-registry tokens are not readable with the harness service token.
+- BUG-101: the first image build failed the console's no-environment-host guard. The cause was the GitLab placeholder `https://git.taphuynh.dev` in client code. The connection now ships empty and disabled, the placeholder and example are neutral, and a new client-source guard test fails on any environment host (RED on the old placeholder). A local `next build` plus the Dockerfile grep confirm it clean (`6ff46fa91`).
+
+**Dev rollout (2026-11-08):**
+- Pipelines: #1630 failed (`build-admin-console`, BUG-101 above). Its Trivy scan jobs also failed to download the vulnerability DB from `mirror.gcr.io` (timeout, infrastructure, not code). #1632 (`6ff46fa91`) promoted: deployment `225704c`, vLLM `sha256:c24383f3…`, api `sha256:b99ca8ff…`.
+- `hope-vllm-asr` → `hope-vllm-asr-gpu0` (Argo). The new pod runs **vLLM 0.33.0** and reloaded the pinned ml-en model by itself in **75 s**; GPU0 5054 MiB.
+- In-cluster transcription on 0.33 (STT pod → `hope-vllm-asr:8867`, `cardiology_consult_01.wav`): **200 in 0.53 s**, decode 382 ms (0.30: 419 ms), same text, no truncation.
+- Console on dev, light and dark themes:
+  - GPU cards show both RTX 2000 Ada cards with live total/free, the pool budget, other workloads now and 24 h peak, headroom and unreserved.
+  - Placement reads "Placed on GPU 0 × 1 replica" and shows `PLACEMENT_CREDENTIAL_MISSING` with a link to the card.
+  - Per model, desired against built shape: "5 GiB · 64 sequences · CUDA graphs — current".
+  - The Deployment repository (GitLab) card renders "Not configured".
+- Not run on dev: a full-page axe pass (the component tests carry axe assertions), and placement end to end (it needs the owner's GitLab token).
+- UX follow-up: the GitLab card shows the generic provider "Ceilings" fields, which mean nothing for a Git token.
+
 **NOT RUN:**
 - Docker image build and Trivy scan for 0.33.0: they run in CI on push.
 - The console runtime check (rule 13): after the dev rollout.
@@ -123,3 +140,4 @@ All lanes are merged into `dev-2.3`; lane D is merged into hope-v2-deployment `m
 - 2026-11-08: ticket opened from the owner's review request after the TASK-1164 dev rollout. The code review and the vLLM release research are recorded above, along with the owner's first choices (console placement, rolling re-warm, 0.33.0 now).
 - 2026-11-08: plan approved as recommended (see Approval); contracts C-3 and C-4 frozen.
 - 2026-11-08: lanes I, S, U, G, C (dev-2.3) and D (deployment main) merged; follow-ups `d18670fac`, `14157d44f`, `1e1014591`, `af5390ade`; C-4 amended (`f01ee654f`); stage ③ run (see Implementation Summary).
+- 2026-11-08: lane T (admin-managed GitLab connection), harness credential allow-list, BUG-101 fix; pushed both repos; dev rollout verified (vLLM 0.33.0, console screens, transcription).
