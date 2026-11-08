@@ -27,13 +27,19 @@ export interface ReasonConfirmDialogProps {
   /** Shown as an "Acting on: <tenant>" badge when the action runs on another tenant's endpoint. */
   actingOn?: string;
   /** Heading of the impact block ("What stops", "What is removed", "What happens"). */
-  impactTitle: string;
-  /** The impact, in numbers. One list item per fact. */
-  impact: ReactNode[];
+  impactTitle?: string;
+  /** The impact, in numbers. One list item per fact. Omit for an edit that has no impact block. */
+  impact?: ReactNode[];
+  /** Form fields an edit asks for, shown above the reason. */
+  children?: ReactNode;
+  /** `false` for a platform-tier action that records no reason (a built-in provider): the field is not shown. */
+  requireReason?: boolean;
+  /** Extra condition the caller's fields must meet before the confirm arms. */
+  canConfirm?: boolean;
   /** A line under the impact list ("Nothing is deleted. Resume any time."). */
   impactNote?: ReactNode;
   /** Help under the reason field ("Recorded in the audit log."). */
-  reasonHelp: ReactNode;
+  reasonHelp?: ReactNode;
   /** Who is notified, shown as a "Notified" line (tenant endpoint actions only). */
   notified?: ReactNode;
   /** The exact text the person must type to arm a destructive action. */
@@ -61,6 +67,9 @@ export function ReasonConfirmDialog({
   impactTitle,
   impact,
   impactNote,
+  children,
+  requireReason = true,
+  canConfirm = true,
   reasonHelp,
   notified,
   typeToConfirm,
@@ -76,9 +85,9 @@ export function ReasonConfirmDialog({
   const [typed, setTyped] = useState('');
 
   const trimmed = reason.trim();
-  const reasonOk = trimmed.length >= GOVERNANCE_REASON_MIN && trimmed.length <= GOVERNANCE_REASON_MAX;
+  const reasonOk = !requireReason || (trimmed.length >= GOVERNANCE_REASON_MIN && trimmed.length <= GOVERNANCE_REASON_MAX);
   const typedOk = typeToConfirm === undefined || typed === typeToConfirm;
-  const armed = reasonOk && typedOk && !pending;
+  const armed = reasonOk && typedOk && canConfirm && !pending;
   const reasonTooShort = trimmed.length > 0 && trimmed.length < GOVERNANCE_REASON_MIN;
 
   function change(next: boolean) {
@@ -102,7 +111,8 @@ export function ReasonConfirmDialog({
               Acting on: {actingOn}
             </Badge>
           ) : null}
-          <div className="bg-muted/50 flex flex-col gap-2 rounded-md p-3 text-sm">
+          {impact && impact.length > 0 ? (
+            <div className="bg-muted/50 flex flex-col gap-2 rounded-md p-3 text-sm">
             <p className="font-medium">{impactTitle}</p>
             <ul className="list-disc space-y-1 pl-5">
               {impact.map((item, index) => (
@@ -111,6 +121,9 @@ export function ReasonConfirmDialog({
             </ul>
             {impactNote ? <p className="text-muted-foreground text-xs">{impactNote}</p> : null}
           </div>
+          ) : null}
+          {children}
+          {requireReason ? (
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={reasonId}>Reason (required)</Label>
             <Textarea
@@ -126,6 +139,7 @@ export function ReasonConfirmDialog({
               {reasonTooShort ? `Write at least ${GOVERNANCE_REASON_MIN} characters.` : reasonHelp}
             </p>
           </div>
+          ) : null}
           {typeToConfirm !== undefined ? (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={confirmId}>
