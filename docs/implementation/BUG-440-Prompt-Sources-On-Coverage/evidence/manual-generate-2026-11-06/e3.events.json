@@ -1,0 +1,118 @@
+[
+ {
+  "event": "consultation.state",
+  "status": "OPEN",
+  "processing": "IDLE",
+  "summaryTrigger": "manual",
+  "encounterSeq": 3
+ },
+ {
+  "event": "encounter.recap",
+  "encounterSeq": 1
+ },
+ {
+  "event": "encounter.transcript",
+  "encounterSeq": 1,
+  "segments": 13
+ },
+ {
+  "event": "encounter.recap",
+  "encounterSeq": 2
+ },
+ {
+  "event": "encounter.transcript",
+  "encounterSeq": 2,
+  "segments": 14
+ },
+ {
+  "event": "consultation.state",
+  "status": "OPEN",
+  "processing": "IDLE",
+  "summaryTrigger": "manual",
+  "encounterSeq": 3
+ },
+ {
+  "event": "consultation.state",
+  "status": "RECORDING",
+  "processing": "IDLE",
+  "summaryTrigger": "manual",
+  "encounterSeq": 3
+ },
+ {
+  "event": "consultation.state",
+  "status": "STOPPED",
+  "processing": "FINALIZING_TRANSCRIPT",
+  "summaryTrigger": "manual",
+  "encounterSeq": 3
+ },
+ {
+  "event": "consultation.state",
+  "status": "STOPPED",
+  "processing": "IDLE",
+  "processingReason": "TRANSCRIPT_READY",
+  "summaryTrigger": "manual",
+  "encounterSeq": 3
+ },
+ {
+  "event": "transcript.final",
+  "encounterSeq": 3
+ },
+ {
+  "event": "consultation.state",
+  "status": "STOPPED",
+  "processing": "SUMMARIZING",
+  "summaryTrigger": "manual",
+  "encounterSeq": 3
+ },
+ {
+  "event": "note.requested",
+  "reason": "generate"
+ },
+ {
+  "event": "note.progress",
+  "processing": "SUMMARIZING"
+ },
+ {
+  "event": "consultation.state",
+  "status": "STOPPED",
+  "processing": "IDLE",
+  "processingReason": "NOTE_READY",
+  "summaryTrigger": "manual",
+  "encounterSeq": 3
+ },
+ {
+  "event": "note.final"
+ },
+ {
+  "event": "note.coverage",
+  "encounterSeq": 3
+ },
+ {
+  "event": "note.context",
+  "encounterSeq": 3,
+  "basis": "prompt_sources",
+  "prompt": {
+   "encounters": [
+    {
+     "seq": 1,
+     "segmentCount": 13,
+     "rendered": "verbatim"
+    },
+    {
+     "seq": 2,
+     "segmentCount": 14,
+     "rendered": "verbatim"
+    },
+    {
+     "seq": 3,
+     "segmentCount": 20,
+     "rendered": "verbatim"
+    }
+   ],
+   "resultCount": 0,
+   "attachmentTranscriptCount": 0,
+   "allIncluded": true,
+   "missing": []
+  }
+ }
+]

@@ -1,0 +1,36 @@
+[
+ {
+  "event": "consultation.state",
+  "status": "OPEN",
+  "processing": "IDLE",
+  "summaryTrigger": "manual",
+  "encounterSeq": 4
+ },
+ {
+  "event": "encounter.recap",
+  "encounterSeq": 1
+ },
+ {
+  "event": "encounter.transcript",
+  "encounterSeq": 1,
+  "segments": 13
+ },
+ {
+  "event": "encounter.recap",
+  "encounterSeq": 2
+ },
+ {
+  "event": "encounter.transcript",
+  "encounterSeq": 2,
+  "segments": 14
+ },
+ {
+  "event": "encounter.recap",
+  "encounterSeq": 3
+ },
+ {
+  "event": "encounter.transcript",
+  "encounterSeq": 3,
+  "segments": 20
+ }
+]

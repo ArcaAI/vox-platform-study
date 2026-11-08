@@ -1,0 +1,19 @@
+[
+ {
+  "event": "consultation.state",
+  "status": "STOPPED",
+  "processing": "IDLE",
+  "processingReason": "TRANSCRIPT_READY",
+  "summaryTrigger": "manual",
+  "encounterSeq": 2
+ },
+ {
+  "event": "encounter.recap",
+  "encounterSeq": 1
+ },
+ {
+  "event": "encounter.transcript",
+  "encounterSeq": 1,
+  "segments": 13
+ }
+]

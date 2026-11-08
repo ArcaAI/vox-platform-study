@@ -1,0 +1,51 @@
+[
+ {
+  "event": "consultation.state",
+  "status": "OPEN",
+  "processing": "IDLE",
+  "summaryTrigger": "manual",
+  "encounterSeq": 2
+ },
+ {
+  "event": "encounter.recap",
+  "encounterSeq": 1
+ },
+ {
+  "event": "encounter.transcript",
+  "encounterSeq": 1,
+  "segments": 13
+ },
+ {
+  "event": "consultation.state",
+  "status": "OPEN",
+  "processing": "IDLE",
+  "summaryTrigger": "manual",
+  "encounterSeq": 2
+ },
+ {
+  "event": "consultation.state",
+  "status": "RECORDING",
+  "processing": "IDLE",
+  "summaryTrigger": "manual",
+  "encounterSeq": 2
+ },
+ {
+  "event": "consultation.state",
+  "status": "STOPPED",
+  "processing": "FINALIZING_TRANSCRIPT",
+  "summaryTrigger": "manual",
+  "encounterSeq": 2
+ },
+ {
+  "event": "consultation.state",
+  "status": "STOPPED",
+  "processing": "IDLE",
+  "processingReason": "TRANSCRIPT_READY",
+  "summaryTrigger": "manual",
+  "encounterSeq": 2
+ },
+ {
+  "event": "transcript.final",
+  "encounterSeq": 2
+ }
+]

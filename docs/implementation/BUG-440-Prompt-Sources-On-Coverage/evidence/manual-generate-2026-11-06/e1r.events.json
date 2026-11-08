@@ -1,0 +1,10 @@
+[
+ {
+  "event": "consultation.state",
+  "status": "STOPPED",
+  "processing": "IDLE",
+  "processingReason": "TRANSCRIPT_READY",
+  "summaryTrigger": "manual",
+  "encounterSeq": 1
+ }
+]
