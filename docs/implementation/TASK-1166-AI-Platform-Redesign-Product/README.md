@@ -362,7 +362,11 @@ Follow-ups surfaced by these lanes (not fixed):
 
 **W5-C1 merged:** `refs/heads/agent/objective-mayer-5a95fa` @ `403ac2866`, merge `merge(task-1166): W5-C1 AI Platform sidebar and Providers screens`. It brings the grouped AI Platform rail with the per-engine items removed, the Register provider wizard with its error states, provider detail (Overview / Models / Runtime / Settings) by connection id, per-engine redirects, tenant Providers screens (list, Add endpoint wizard, Your endpoint detail), and the platform view of a tenant endpoint (Acting-on, raw-data notice, edit / suspend / restore / delete with a reason, action history). Provider-type labels come from one table, `shared/ai-platform/provider-types.ts`, derived from `@arcaai/types`. The old AI providers screen is retired. Post-merge: full admin-console suite 772 files / 7005 tests passed; typecheck 0; lint 0. NOT RUN: a live-browser check (local infra down) and the console Playwright specs (`inference-engines.spec.ts` targets retired routes and must be replaced).
 
-Still running: W5-C2 (Model registry screens, Agents model picker, Plan edit list).
+**W5-C2 merged:** `refs/heads/agent/task-1166-c2-models-ad1f09` @ `661ef551e`, merge `merge(task-1166): W5-C2 Model registry…`. It brings register from provider, the availability editor with dry-run impact, the model detail drawer, the tenant Models view with per-model switch and "Not in your plan", the agent model picker grouped Built-in / Your endpoints with blocked options, and the plan-edit list of models limited to the plan. Post-merge: full admin-console suite 778 files / 7067 tests passed; typecheck 0; lint 0. NOT RUN: a live-browser check.
+
+**All lanes merged (2026-11-08).** Closing steps by the orchestrator:
+- **The five API artifacts were regenerated once**, after every lane (`b356ae322`): `api:build`, `api:route-manifest`, `api:openapi`, `api:portal`, `vox-node gen:admin` all exit 0; `api:openapi:check`, `api:portal:check`, `gen:admin:check` all exit 0. The route manifest now carries the suspend, opt-out, inference-request, register-from-provider, discover and availability routes, and no `trial-expiry` route.
+- **SDK:** `AI_PROVIDER` was added to the hand-written `NotificationCategory` unions in `@arcaai/vox-node` and `@arcaai/vox` (vox-node / vox typecheck 0, vox-node tests 995 passed), with changeset `task-1166-ai-provider-notification` (minor). TASK-1167's removal of `runTrialExpiry` and TRIAL from `hope.admin.*` got its own changeset `task-1167-remove-trial-plan` (major for vox-node).
 
 Wiring still owed by the orchestrator (after W1 merges): W4 integration points:
 - reason on cross-tenant PUT/DELETE;
@@ -394,3 +398,4 @@ Lane findings recorded here:
 | 2026-11-08 | W1 merged (`edab666d4`), TRIAL semantic conflict resolved; opt-out routes moved to `admin/ai-models/opt-outs`; W4 wiring underway; W2, W5-C1 and W5-C3/C4 proposed. |
 | 2026-11-08 | Round 3: W4 wiring, W2 and W5-C3/C4 merged with post-merge gates; W2 API typecheck fix `5dfe9d308`; follow-ups recorded. |
 | 2026-11-08 | W5-C1 merged; full admin-console suite green after the merge. |
+| 2026-11-08 | W5-C2 merged; all lanes in. Five API artifacts regenerated with checks green; SDK `AI_PROVIDER` category plus changesets. |
