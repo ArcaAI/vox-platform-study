@@ -113,7 +113,10 @@ export class VllmFleetReader {
   }
 
   /** AC-2 — measure the cards `placement` uses, under `pools`, against the live inventory. */
-  async assess(pools: VllmPoolsConfig, placement: VllmPlacementConfig): Promise<{ snapshot: VllmFleetSnapshot; assessment: GpuCapacityAssessment; headroomGiB: number }> {
+  async assess(
+    pools: VllmPoolsConfig,
+    placement: VllmPlacementConfig,
+  ): Promise<{ snapshot: VllmFleetSnapshot; assessment: GpuCapacityAssessment; headroomGiB: number }> {
     const [snapshot, headroomGiB] = await Promise.all([this.snapshot(pools, placement), this.readHeadroomGiB()]);
     const assessment = assessGpuCapacity({ pools, placement, cards: snapshot.cards, headroomGiB, heartbeat: snapshot.heartbeat });
     return { snapshot, assessment, headroomGiB };

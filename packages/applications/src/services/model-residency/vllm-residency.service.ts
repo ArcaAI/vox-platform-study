@@ -300,6 +300,11 @@ function toReplicaResponse({ pod, heartbeat }: Replica): VllmReplicaResponse {
     loaded: heartbeat.loaded.map((e) => ({ ...e, shape: e.shape ? toShape(e.shape) : null })),
     loading: [...heartbeat.loading],
     unloading: [...heartbeat.unloading],
-    reloading: heartbeat.reloading.map((r) => ({ runtimeKey: r.runtimeKey, slug: r.slug, fromShape: toShape(r.fromShape), toShape: toShape(r.toShape) })),
+    reloading: heartbeat.reloading.map((r) => ({
+      runtimeKey: r.runtimeKey,
+      slug: r.slug,
+      fromShape: toShape(r.fromShape),
+      toShape: toShape(r.toShape),
+    })),
   };
 }

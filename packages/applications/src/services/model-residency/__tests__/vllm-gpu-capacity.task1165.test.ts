@@ -11,12 +11,16 @@ import { parseVllmHeartbeat, type VllmPoolsConfig } from '../vllm-residency';
  * workloads + the headroom exceed its total.
  */
 
-const V2 = (JSON.parse(readFileSync(resolve(__dirname, '../../../../../../tests/contracts/vllm-residency-heartbeat.v2.fixture.json'), 'utf8')) as {
-  value: Record<string, unknown>;
-}).value;
-const V1 = (JSON.parse(readFileSync(resolve(__dirname, '../../../../../../tests/contracts/vllm-residency-heartbeat.fixture.json'), 'utf8')) as {
-  value: Record<string, unknown>;
-}).value;
+const V2 = (
+  JSON.parse(readFileSync(resolve(__dirname, '../../../../../../tests/contracts/vllm-residency-heartbeat.v2.fixture.json'), 'utf8')) as {
+    value: Record<string, unknown>;
+  }
+).value;
+const V1 = (
+  JSON.parse(readFileSync(resolve(__dirname, '../../../../../../tests/contracts/vllm-residency-heartbeat.fixture.json'), 'utf8')) as {
+    value: Record<string, unknown>;
+  }
+).value;
 const UUID0 = 'GPU-be50f6fc-0000-0000-0000-000000000000';
 const UUID1 = 'GPU-11111111-0000-0000-0000-000000000000';
 
@@ -116,7 +120,12 @@ describe('joinVllmCards (AC-1)', () => {
   });
 
   it('the peak of other workloads never drops below their current use and never below zero', () => {
-    const [c] = joinVllmCards({ dcgm: [card({ peakUsedMiB24h: null, usedMiB: 3000 })], replicas: [replica('asr', 'p')], pools: POOLS, placement: {} });
+    const [c] = joinVllmCards({
+      dcgm: [card({ peakUsedMiB24h: null, usedMiB: 3000 })],
+      replicas: [replica('asr', 'p')],
+      pools: POOLS,
+      placement: {},
+    });
     expect(c.otherWorkloadsMiB).toBe(0);
     expect(c.otherWorkloadsPeakMiB24h).toBe(0);
   });
@@ -134,9 +143,7 @@ describe('assessGpuCapacity (AC-2, OD-4)', () => {
   });
 
   it('two pools on one card add up, and the overrun names the card and every number', () => {
-    const result = assessGpuCapacity(
-      live({ asr: { instances: [{ gpu: 0, replicas: 1 }] }, llm: { instances: [{ gpu: 0, replicas: 1 }] } }),
-    );
+    const result = assessGpuCapacity(live({ asr: { instances: [{ gpu: 0, replicas: 1 }] }, llm: { instances: [{ gpu: 0, replicas: 1 }] } }));
     expect(result.overruns).toEqual([
       {
         gpu: 0,
@@ -162,7 +169,16 @@ describe('assessGpuCapacity (AC-2, OD-4)', () => {
   });
 
   it('a placed card DCGM does not report is unavailable, never assumed empty', () => {
-    const result = assessGpuCapacity(live({ asr: { instances: [{ gpu: 0, replicas: 1 }, { gpu: 1, replicas: 1 }] } }));
+    const result = assessGpuCapacity(
+      live({
+        asr: {
+          instances: [
+            { gpu: 0, replicas: 1 },
+            { gpu: 1, replicas: 1 },
+          ],
+        },
+      }),
+    );
     expect(result.unavailable).toEqual([{ gpu: 1, reason: 'dcgm' }]);
     expect(result.checkedGpus).toEqual([0]);
   });

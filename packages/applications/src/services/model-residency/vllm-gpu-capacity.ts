@@ -103,6 +103,7 @@ export const DCGM_CARD_PROMQL = {
 
 /** Every DCGM card, or `[]` when DCGM does not answer (a failing query never throws). */
 export async function readDcgmCards(prometheus: Pick<IPrometheusQueryService, 'instantVector'>): Promise<DcgmCard[]> {
+  // swallow-ok: no DCGM answer = no cards; the view reports `dcgm: unavailable` and a capacity check refuses GPU_INVENTORY_UNAVAILABLE.
   const query = (q: string) => prometheus.instantVector(q).catch((): PrometheusSample[] => []);
   const [used, free, reserved, peak] = await Promise.all([
     query(DCGM_CARD_PROMQL.used),
@@ -217,9 +218,7 @@ export function assessGpuCapacity(input: {
 }): GpuCapacityAssessment {
   const { pools, placement, cards, headroomGiB, heartbeat } = input;
   const gpus = [
-    ...new Set(
-      Object.entries(placement).flatMap(([pool, p]) => (pools[pool] ? p.instances.filter((i) => i.replicas > 0).map((i) => i.gpu) : [])),
-    ),
+    ...new Set(Object.entries(placement).flatMap(([pool, p]) => (pools[pool] ? p.instances.filter((i) => i.replicas > 0).map((i) => i.gpu) : []))),
   ].sort((a, b) => a - b);
   const result: GpuCapacityAssessment = { checkedGpus: [], overruns: [], unavailable: [] };
   for (const gpu of gpus) {

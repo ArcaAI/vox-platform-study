@@ -45,6 +45,7 @@ import { toCatalogueModel } from './model-catalogue.mapper';
 // probe — so it depends on exactly that method, derived from the interface
 // rather than restated beside it.
 import { IInferenceReadinessService } from '../ai-readiness/IInferenceReadinessService';
+import { IVllmPoolsService } from '../model-residency/IVllmPoolsService';
 import type { IInferenceReadinessService as InferenceReadinessContract } from '../ai-readiness/IInferenceReadinessService';
 import { modelReadinessFrom } from '../ai-readiness/inference-readiness.types';
 import type { ModelReadiness } from '../ai-readiness/inference-readiness.types';
@@ -280,6 +281,9 @@ export class AiModelService extends BaseService implements IAiModelService {
     @Optional()
     @Inject(ModelLifecycleService)
     private readonly lifecycle?: Pick<ModelLifecycleService, 'forRows'> & Partial<Pick<ModelLifecycleService, 'statusForRows'>>,
+    // TASK-1165 AC-4 — the reservation save checks of a vLLM-pinned row's `serving` (pool budget, card).
+    // `@Optional()` and TRAILING like the four above; absent, a `serving` edit is not checked.
+    @Optional() @Inject(IVllmPoolsService) private readonly vllmPools?: Pick<IVllmPoolsService, 'assertServingFits'>,
   ) {
     super(eventEmitter, clsService, ResourceType.AiModel);
   }
@@ -587,6 +591,12 @@ export class AiModelService extends BaseService implements IAiModelService {
     // DTO already refused anything but the three declared keys).
     if (dto.serving !== undefined) {
       existing.metaData = this.mergeServingFacts(existing.metaData, dto.serving);
+      // TASK-1165 AC-4 — refused BEFORE the write when the merged size no longer fits a pool that pins
+      // the slug (VRAM_BUDGET_EXCEEDED) or the card it is placed on (GPU_CAPACITY_EXCEEDED). vLLM pins
+      // name SYSTEM rows, and this lane writes only SYSTEM rows.
+      if (this.vllmPools && existing.tenantId === SYSTEM_TENANT_ID) {
+        await this.vllmPools.assertServingFits(existing.slug, (existing.metaData as { serving: Record<string, unknown> }).serving);
+      }
     }
 
     // TASK-1075 — NER hygiene keys, MERGED into `_metadata.labelTaxonomy`. Reads the CURRENT

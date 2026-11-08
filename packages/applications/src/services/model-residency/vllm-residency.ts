@@ -112,7 +112,11 @@ function parseShape(value: unknown): VllmEngineShape | undefined {
   if (!isNum(vram_gib)) return undefined;
   if (max_num_seqs !== null && max_num_seqs !== undefined && !isNum(max_num_seqs)) return undefined;
   if (enforce_eager !== null && enforce_eager !== undefined && typeof enforce_eager !== 'boolean') return undefined;
-  return { vramGiB: vram_gib, maxNumSeqs: isNum(max_num_seqs) ? max_num_seqs : null, enforceEager: typeof enforce_eager === 'boolean' ? enforce_eager : null };
+  return {
+    vramGiB: vram_gib,
+    maxNumSeqs: isNum(max_num_seqs) ? max_num_seqs : null,
+    enforceEager: typeof enforce_eager === 'boolean' ? enforce_eager : null,
+  };
 }
 
 function parseEngine(value: unknown): VllmLoadedEngine | null {
@@ -164,7 +168,7 @@ export function parseVllmHeartbeat(raw: string): VllmHeartbeat | null {
   if (engines.some((e) => e === null)) return null;
   const device = parseGpu(gpu);
   if (device === undefined) return null;
-  const rewarming = (reloading ?? []).map(parseReloading);
+  const rewarming = ((reloading ?? []) as unknown[]).map(parseReloading);
   if (rewarming.some((r) => r === null)) return null;
   return {
     schemaVersion: isNum(schema_version) ? schema_version : 1,

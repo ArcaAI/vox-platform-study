@@ -28,7 +28,13 @@ const validatePlacement = (value: unknown) => get(VLLM_PLACEMENT_KEY).validate?.
 
 describe('registration', () => {
   it('the four knobs are platform-only global-kv, open to their default, and never on a pull route', () => {
-    for (const key of [VLLM_CAPACITY_HEADROOM_KEY, VLLM_PLACEMENT_KEY, VLLM_PLACEMENT_REPO_KEY, VLLM_PLACEMENT_SERVICE_POOLS_KEY, VLLM_PLACEMENT_STATUS_KEY]) {
+    for (const key of [
+      VLLM_CAPACITY_HEADROOM_KEY,
+      VLLM_PLACEMENT_KEY,
+      VLLM_PLACEMENT_REPO_KEY,
+      VLLM_PLACEMENT_SERVICE_POOLS_KEY,
+      VLLM_PLACEMENT_STATUS_KEY,
+    ]) {
       expect(get(key), key).toMatchObject({ tier: 'global-kv', maxScope: 'system', globalOnly: true, failMode: 'open-to-default' });
       expect(get(key).consumedBy, key).toBeUndefined();
     }
@@ -83,8 +89,17 @@ describe('vllm.placement rules (C-4)', () => {
   it('gpu is a non-negative integer, unique within a pool', () => {
     expect(validatePlacement({ asr: { instances: [{ gpu: -1, replicas: 1 }] } })).toMatch(/asr.*gpu/);
     expect(validatePlacement({ asr: { instances: [{ gpu: 0.5, replicas: 1 }] } })).toMatch(/asr.*gpu/);
-    expect(validatePlacement({ asr: { instances: [{ gpu: 0, replicas: 1 }, { gpu: 0, replicas: 2 }] } })).toMatch(/asr.*GPU 0.*once/);
-    expect(validatePlacement({ asr: { instances: [{ gpu: 0, replicas: 1 }], }, b: { instances: [{ gpu: 0, replicas: 1 }] } })).toBeUndefined();
+    expect(
+      validatePlacement({
+        asr: {
+          instances: [
+            { gpu: 0, replicas: 1 },
+            { gpu: 0, replicas: 2 },
+          ],
+        },
+      }),
+    ).toMatch(/asr.*GPU 0.*once/);
+    expect(validatePlacement({ asr: { instances: [{ gpu: 0, replicas: 1 }] }, b: { instances: [{ gpu: 0, replicas: 1 }] } })).toBeUndefined();
   });
 
   it('replicas is an integer 0..4', () => {

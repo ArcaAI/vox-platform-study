@@ -87,7 +87,11 @@ export const VLLM_PLACEMENT_DEFAULTS = {
   // The C-4 example, which is the dev overlay as TASK-1164 left it: the `asr` pool on GPU 0 with one
   // replica (`CUDA_VISIBLE_DEVICES=0`, `replicas: 1`); `default` declared but not placed.
   [VLLM_PLACEMENT_KEY]: { asr: { instances: [{ gpu: 0, replicas: 1 }] }, default: { instances: [] } } satisfies VllmPlacementConfig,
-  [VLLM_PLACEMENT_REPO_KEY]: { baseUrl: 'https://git.taphuynh.dev', project: 'arca/hope-v2-deployment', env: 'dev' } satisfies VllmPlacementRepoConfig,
+  [VLLM_PLACEMENT_REPO_KEY]: {
+    baseUrl: 'https://git.taphuynh.dev',
+    project: 'arca/hope-v2-deployment',
+    env: 'dev',
+  } satisfies VllmPlacementRepoConfig,
   // The Services the deployment repo base declares today (`hope-vllm-asr`, `hope-vllm-default`).
   [VLLM_PLACEMENT_SERVICE_POOLS_KEY]: ['asr', 'default'],
   [VLLM_PLACEMENT_STATUS_KEY]: {},
@@ -161,8 +165,10 @@ function validateRepo(value: unknown): string | void {
     url = null;
   }
   if (!url || url.protocol !== 'https:' || url.search || url.hash) problems.push('baseUrl must be an https:// URL with no query or fragment');
-  if (typeof value.project !== 'string' || !PROJECT_PATH.test(value.project)) problems.push('project must be a GitLab project path such as group/name');
-  if (typeof value.env !== 'string' || !ENV_NAME.test(value.env)) problems.push('env must be an overlay name of lowercase letters, digits and hyphens');
+  if (typeof value.project !== 'string' || !PROJECT_PATH.test(value.project))
+    problems.push('project must be a GitLab project path such as group/name');
+  if (typeof value.env !== 'string' || !ENV_NAME.test(value.env))
+    problems.push('env must be an overlay name of lowercase letters, digits and hyphens');
   for (const key of Object.keys(value)) if (!['baseUrl', 'project', 'env'].includes(key)) problems.push(`${key} is not a repo field`);
   if (problems.length > 0) return `${VLLM_PLACEMENT_REPO_KEY} is invalid — ${problems.join(' | ')}.`;
 }

@@ -71,6 +71,10 @@ export class ModelServingGpuSplitRequest {
   disabledGpus?: number[];
 }
 
+/** TASK-1165 AC-4 — sanity bounds at the boundary (the pool budget and the card are checked by the service). */
+const SERVING_MAX_VRAM_GIB = 80;
+const SERVING_MAX_NUM_SEQS = 1024;
+
 /** The LM Studio member names; a body naming any of them is an LM Studio write and need not restate `vramGiB`. */
 const LM_STUDIO_SERVING_FIELDS = ['contextLength', 'parallel', 'flashAttention', 'kvCacheQuant', 'gpuSplit'] as const;
 const isLmStudioOnly = (body: ModelServingFactsRequest): boolean =>
@@ -92,22 +96,26 @@ const isLmStudioOnly = (body: ModelServingFactsRequest): boolean =>
 export class ModelServingFactsRequest {
   @ApiPropertyOptional({
     description:
-      'GiB of GPU memory one engine of this model claims inside its pool`s `vramBudgetGiB` (`vllm.pools`). Must be greater than 0. Required unless the body names only LM Studio fields.',
+      'GiB of GPU memory one engine of this model claims inside its pool`s `vramBudgetGiB` (`vllm.pools`). Greater than 0, at most 80. Required unless the body names only LM Studio fields. On a vLLM-pinned row, refused 409 `VRAM_BUDGET_EXCEEDED` above the pool budget and `GPU_CAPACITY_EXCEEDED` above the card.',
     example: 5,
+    maximum: SERVING_MAX_VRAM_GIB,
   })
   @ValidateIf((body: ModelServingFactsRequest) => !isLmStudioOnly(body))
   @IsNumber({ allowNaN: false, allowInfinity: false })
   @Min(Number.MIN_VALUE)
+  @Max(SERVING_MAX_VRAM_GIB)
   vramGiB?: number;
 
   @ApiPropertyOptional({
     description: 'vLLM `max_num_seqs` — the concurrent sequences one engine batches. Omit for the engine default.',
     example: 64,
     minimum: 1,
+    maximum: SERVING_MAX_NUM_SEQS,
   })
   @IsOptional()
   @IsInt()
   @Min(1)
+  @Max(SERVING_MAX_NUM_SEQS)
   maxNumSeqs?: number;
 
   @ApiPropertyOptional({

@@ -84,7 +84,11 @@ export class VllmEngineShapeResponse {
 
 /** TASK-1165 AC-4 — a model on one replica: its status plus the shape that replica BUILT it with. */
 export class VllmPoolModelReplicaStatus extends VllmReplicaModelStatus {
-  @ApiProperty({ type: VllmEngineShapeResponse, nullable: true, description: 'The built shape; null when not resident or the replica runs heartbeat v1.' })
+  @ApiProperty({
+    type: VllmEngineShapeResponse,
+    nullable: true,
+    description: 'The built shape; null when not resident or the replica runs heartbeat v1.',
+  })
   builtShape!: VllmEngineShapeResponse | null;
 
   @ApiProperty({

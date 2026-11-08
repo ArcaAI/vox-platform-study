@@ -14,9 +14,11 @@ import type { VllmPoolsConfig } from '../vllm-residency';
  * its DESIRED shape (the row) against each replica's BUILT shape.
  */
 
-const V2 = (JSON.parse(readFileSync(resolve(__dirname, '../../../../../../tests/contracts/vllm-residency-heartbeat.v2.fixture.json'), 'utf8')) as {
-  value: Record<string, unknown>;
-}).value;
+const V2 = (
+  JSON.parse(readFileSync(resolve(__dirname, '../../../../../../tests/contracts/vllm-residency-heartbeat.v2.fixture.json'), 'utf8')) as {
+    value: Record<string, unknown>;
+  }
+).value;
 const ROW_ID = '80000000-0000-0000-0001-000000000026';
 const SLUG = 'arcaai-whisper-large-ml-en-vllm';
 const UUID0 = 'GPU-be50f6fc-0000-0000-0000-000000000000';

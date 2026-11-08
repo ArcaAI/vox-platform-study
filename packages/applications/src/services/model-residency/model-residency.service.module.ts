@@ -13,7 +13,10 @@ import { ModelResidencyService } from './model-residency.service';
 import { ModelUsageIndexReader } from './model-usage-index';
 import { ResidencyAgentClient } from './residency-agent.client';
 import { ResidencyLoadSpecBuilder } from './residency-load-spec.builder';
+import { IVllmPoolsService } from './IVllmPoolsService';
 import { IVllmResidencyService } from './IVllmResidencyService';
+import { VllmFleetReader } from './vllm-fleet.reader';
+import { VllmPoolsService } from './vllm-pools.service';
 import { VllmResidencyService } from './vllm-residency.service';
 
 /**
@@ -35,6 +38,10 @@ import { VllmResidencyService } from './vllm-residency.service';
  *
  * TASK-1164 — `IVllmResidencyService`: declarative vllm residency, written through the settings
  * write lane (`EffectiveSettingsModule`) and read back from Redis heartbeats (`CommonServiceModule`).
+ *
+ * TASK-1165 — `VllmFleetReader` (settings + heartbeats + DCGM through `PlatformMetricsServiceModule`),
+ * shared by the residency view, `IVllmPoolsService` (structured pool routes, reservation save checks —
+ * consumed by `AiModelServiceModule`) and the placement service (`VllmPlacementServiceModule`).
  */
 @Module({
   imports: [
@@ -52,8 +59,10 @@ import { VllmResidencyService } from './vllm-residency.service';
     ResidencyLoadSpecBuilder,
     { provide: IModelResidencyService, useClass: ModelResidencyService },
     { provide: IModelResidencyHistoryService, useClass: ModelResidencyHistoryService },
+    VllmFleetReader,
     { provide: IVllmResidencyService, useClass: VllmResidencyService },
+    { provide: IVllmPoolsService, useClass: VllmPoolsService },
   ],
-  exports: [IModelResidencyService, IModelResidencyHistoryService, IVllmResidencyService],
+  exports: [IModelResidencyService, IModelResidencyHistoryService, IVllmResidencyService, IVllmPoolsService, VllmFleetReader],
 })
 export class ModelResidencyServiceModule {}

@@ -1,12 +1,19 @@
 import {
+  IVllmPlacementService,
+  IVllmPoolsService,
   IVllmResidencyService,
+  VllmPlacementApplyResponse,
+  VllmPlacementUpdateRequest,
+  VllmPlacementViewResponse,
+  VllmPoolChangeResponse,
+  VllmPoolUpsertRequest,
   VllmResidencyChangeResponse,
   VllmResidencyLoadRequest,
   VllmResidencyPinRequest,
   VllmResidencyUnloadRequest,
   VllmResidencyViewResponse,
 } from '@arcaai/applications';
-import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Inject, Param, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { CanManage, ForbidApiKey, RequiredSvcScopes } from '../../decorators';
 
@@ -16,12 +23,20 @@ const TARGET_404 = '`MODEL_UNKNOWN` (no SYSTEM catalogue row of that slug) or `P
 const TARGET_400 = '`POOL_REQUIRED` — several pools accept the model`s kind; name one';
 const TARGET_409 = '`MODEL_NOT_SERVABLE` (with `reason`), `KIND_NOT_ACCEPTED`, `POOL_UNAVAILABLE`';
 const OCC_412 = 'Another admin changed `vllm.pools` between the read and the write; retry';
+const CAPACITY_409 =
+  '`GPU_CAPACITY_EXCEEDED` (with `cards[]`: the card, its total, the pools` GiB, other workloads` 24 h peak, the headroom, the overrun) or ' +
+  '`GPU_INVENTORY_UNAVAILABLE` (with `gpus[]`; pass `force: true` to apply anyway, audited)';
 
 /**
  * TASK-1164 lane A — DECLARATIVE residency for the shared vLLM pools (OD-2), beside the per-agent
  * routes of `ModelResidencyController`. vllm residency is per POD, so these routes never call a
  * replica: load / pin / unload write the pool's `pins` / `evict` in the `vllm.pools` setting, every
  * replica converges on the invalidate, and `GET` reads each replica's Redis heartbeat.
+ *
+ * TASK-1165 — `GET` also returns the per-card inventory (DCGM joined with heartbeat v2) and desired vs
+ * built engine shapes; `pools/:pool` edits one pool per field with a capacity check against its cards;
+ * `placement` reads and applies the GPU placement, which is committed to the deployment repo (one
+ * commit + an auto-merged MR) and never applied to the cluster directly.
  */
 @ApiBearerAuth()
 @ApiTags('admin-model-residency')
@@ -32,6 +47,10 @@ export class VllmResidencyController {
   constructor(
     @Inject(IVllmResidencyService)
     private readonly service: IVllmResidencyService,
+    @Inject(IVllmPoolsService)
+    private readonly pools: IVllmPoolsService,
+    @Inject(IVllmPlacementService)
+    private readonly placementService: IVllmPlacementService,
   ) {}
 
   // AUTH-NOTE: the class-level `@CanManage('ModelResidencyPolicy')` UNDERSTATES the real gate on
@@ -113,5 +132,80 @@ export class VllmResidencyController {
   @ApiResponse({ status: 412, description: OCC_412 })
   async pin(@Body() request: VllmResidencyPinRequest): Promise<VllmResidencyChangeResponse> {
     return this.service.pin(request);
+  }
+
+  // AUTH-NOTE: platform-admin only, imperatively in `VllmPoolsService.assertPlatformAdmin` — see the note on `view`.
+  @Put('pools/:pool')
+  @HttpCode(HttpStatus.OK)
+  @RequiredSvcScopes(MANAGE_SCOPE)
+  @ApiOperation({
+    summary: 'Create or update one vLLM pool',
+    description:
+      'Sets the pool`s `acceptedKinds`, `vramBudgetGiB` and `maxResidentEngines` in `vllm.pools` (its pins, evict list and inflight factor ' +
+      'are kept). When the change puts more GiB on a card the pool is placed on, the card is checked: pools` budgets + other workloads` ' +
+      '24 h peak + `vllm.capacity.headroomGiB` must fit its total. A budget below a pinned model`s `vramGiB` is refused. Audited.',
+  })
+  @ApiResponse({ status: 200, type: VllmPoolChangeResponse })
+  @ApiResponse({ status: 400, description: '`POOL_NAME_INVALID`, or the `vllm.pools` validator refused the map' })
+  @ApiResponse({ status: 403, description: FORBIDDEN })
+  @ApiResponse({ status: 409, description: `${CAPACITY_409}, or \`VRAM_BUDGET_EXCEEDED\` (a pinned model no longer fits)` })
+  @ApiResponse({ status: 412, description: OCC_412 })
+  async putPool(@Param('pool') pool: string, @Body() request: VllmPoolUpsertRequest): Promise<VllmPoolChangeResponse> {
+    return this.pools.putPool(pool, request);
+  }
+
+  // AUTH-NOTE: platform-admin only, imperatively — see the note on `putPool`.
+  @Delete('pools/:pool')
+  @HttpCode(HttpStatus.OK)
+  @RequiredSvcScopes(MANAGE_SCOPE)
+  @ApiOperation({
+    summary: 'Delete a vLLM pool',
+    description: 'Removes the pool from `vllm.pools`. Refused while the pool is placed on a GPU or pins a model. Audited.',
+  })
+  @ApiResponse({ status: 200, type: VllmPoolChangeResponse })
+  @ApiResponse({ status: 403, description: FORBIDDEN })
+  @ApiResponse({ status: 404, description: '`POOL_UNKNOWN`' })
+  @ApiResponse({ status: 409, description: '`POOL_IN_USE` (with `placed`, `pins`)' })
+  @ApiResponse({ status: 412, description: OCC_412 })
+  async deletePool(@Param('pool') pool: string): Promise<VllmPoolChangeResponse> {
+    return this.pools.deletePool(pool);
+  }
+
+  // AUTH-NOTE: platform-admin only, imperatively in `VllmPlacementService.assertPlatformAdmin` — see the note on `view`.
+  @Get('placement')
+  @RequiredSvcScopes(MANAGE_SCOPE)
+  @ApiOperation({
+    summary: 'vLLM GPU placement and the last placement request',
+    description:
+      'The desired placement (`vllm.placement`), the deployment repo it is committed to, the pools that have a Service there, whether the ' +
+      'GitLab token is in Vault, and the last request with its status (requested → committed → merged → synced → running, or failed), ' +
+      'refreshed on read from the merge request and the instance heartbeats.',
+  })
+  @ApiResponse({ status: 200, type: VllmPlacementViewResponse })
+  @ApiResponse({ status: 403, description: FORBIDDEN })
+  async placement(): Promise<VllmPlacementViewResponse> {
+    return this.placementService.getView();
+  }
+
+  // AUTH-NOTE: platform-admin only, imperatively — see the note on `placement`.
+  @Put('placement')
+  @HttpCode(HttpStatus.OK)
+  @RequiredSvcScopes(MANAGE_SCOPE)
+  @ApiOperation({
+    summary: 'Apply a vLLM GPU placement through the deployment repo',
+    description:
+      'Validates the placement (C-4 rules; pools declared in `vllm.pools` and with a Service in the repo base), checks every card it uses, ' +
+      'then writes `vllm.placement` and commits the rendered overlay to the deployment repo on `vllm-placement/<requestId>` with a merge ' +
+      'request to `main` that merges when its pipeline succeeds; Argo syncs it. Nothing is applied to the cluster directly. Audited.',
+  })
+  @ApiResponse({ status: 200, type: VllmPlacementApplyResponse })
+  @ApiResponse({ status: 400, description: '`PLACEMENT_INVALID` (with `problems[]`) or `POOL_UNKNOWN`' })
+  @ApiResponse({ status: 403, description: FORBIDDEN })
+  @ApiResponse({ status: 409, description: `${CAPACITY_409}, \`POOL_SERVICE_MISSING\`, or \`PLACEMENT_IN_PROGRESS\` (the last MR is still open)` })
+  @ApiResponse({ status: 412, description: 'Another admin changed `vllm.placement` between the read and the write; retry' })
+  @ApiResponse({ status: 502, description: '`PLACEMENT_GIT_FAILED` — GitLab refused or could not be reached (the request is recorded `failed`)' })
+  @ApiResponse({ status: 503, description: '`PLACEMENT_CREDENTIAL_MISSING` — no GitLab token in Vault' })
+  async applyPlacement(@Body() request: VllmPlacementUpdateRequest): Promise<VllmPlacementApplyResponse> {
+    return this.placementService.apply(request);
   }
 }

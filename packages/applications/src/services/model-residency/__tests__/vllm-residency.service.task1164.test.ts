@@ -65,7 +65,11 @@ function build(opts: BuildOpts = {}) {
   };
   // TASK-1165: the view also reads `vllm.placement` and the headroom; nothing is placed in these fixtures.
   const effective = {
-    resolveEffective: vi.fn(async (key: string) => ({ key, value: key === VLLM_POOLS_KEY ? pools : key === 'vllm.placement' ? {} : 1, sourceScope: 'system' })),
+    resolveEffective: vi.fn(async (key: string) => ({
+      key,
+      value: key === VLLM_POOLS_KEY ? pools : key === 'vllm.placement' ? {} : 1,
+      sourceScope: 'system',
+    })),
   };
   const write = {
     write: vi.fn(async (key: string, value: unknown) => ({ key, value, tier: 'global-kv', scope: 'system', version: (opts.version ?? 0) + 1 })),
