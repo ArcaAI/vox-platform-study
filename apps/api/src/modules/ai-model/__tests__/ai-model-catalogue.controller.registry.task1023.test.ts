@@ -37,13 +37,13 @@ describe('AiModelCatalogueController — the read-only registry routes', () => {
 
   it('access delegates to ModelRegistryAccessService', async () => {
     const getAccess = vi.fn().mockResolvedValue({ canManage: false, tenantManagementEnabled: true });
-    const controller = new AiModelCatalogueController({} as never, { getAccess } as never);
+    const controller = new AiModelCatalogueController({} as never, { getAccess } as never, {} as never);
     await expect(controller.access()).resolves.toEqual({ canManage: false, tenantManagementEnabled: true });
   });
 
   it('registry delegates the whole query to AiModelService.listRegistry', async () => {
     const listRegistry = vi.fn().mockResolvedValue({ data: [], total: 0, page: 1, limit: 10, totalPages: 0 });
-    const controller = new AiModelCatalogueController({ listRegistry } as never, {} as never);
+    const controller = new AiModelCatalogueController({ listRegistry } as never, {} as never, {} as never);
     const query = { page: 2, limit: 5, search: 'ner', searchFields: 'name' };
     await controller.registry(query as never);
     expect(listRegistry).toHaveBeenCalledWith(query);
