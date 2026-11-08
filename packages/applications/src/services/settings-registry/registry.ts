@@ -11,6 +11,7 @@ import { AGENTIC_EVAL_SETTINGS } from './descriptors/agentic-eval.descriptors';
 import { AGENTIC_FEWSHOT_SETTINGS } from './descriptors/agentic-fewshot.descriptors';
 import { AI_READINESS_SETTINGS } from './descriptors/ai-readiness.descriptors';
 import { VLLM_SETTINGS } from './descriptors/vllm.descriptors';
+import { VLLM_PLACEMENT_SETTINGS } from './descriptors/vllm-placement.descriptors';
 import { BATCH_TRANSCRIPTION_SETTINGS } from './descriptors/batch-transcription.descriptors';
 import { BOOTSTRAP_ENV_SETTINGS } from './descriptors/bootstrap-env.descriptors';
 import { CONSULTATION_APPOINTMENT_DAY_SETTINGS } from './descriptors/consultation-appointment-day.descriptors';
@@ -368,6 +369,8 @@ export const HOPE_SETTINGS_REGISTRY: SettingsRegistry = new SettingsRegistry().r
   // model row (`AiModel._metadata.serving`). Platform-only: a pool is a GPU slice every tenant
   // shares. No model selection here — the model arrives per request in the agent-resolved spec.
   ...VLLM_SETTINGS,
+  // TASK-1165 — gateway-only: per-card headroom, the GPU placement and where it is committed.
+  ...VLLM_PLACEMENT_SETTINGS,
 
   // ── Multi-microphone capture groups ──────────────────────────────────────
   // TASK-1100 — group size, the speaker-role display labels (OD-3), cross-mic duplicate removal

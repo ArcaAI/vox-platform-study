@@ -52,7 +52,11 @@ describe('vllm heartbeat contract parity (C-2 fixture)', () => {
 
   it('parses the fixture value into the camelCase replica report, losslessly', () => {
     const hb = parseVllmHeartbeat(JSON.stringify(FIXTURE.value));
+    // TASK-1165 C-3: a v1 value (no `schema_version`) reads as v1 — no device, unknown shapes, nothing reloading.
     expect(hb).toEqual({
+      schemaVersion: 1,
+      gpu: null,
+      reloading: [],
       acceptedKinds: ['asr'],
       maxResident: 1,
       vramBudgetGiB: 6,
@@ -66,6 +70,7 @@ describe('vllm heartbeat contract parity (C-2 fixture)', () => {
           pinned: true,
           inFlight: 2,
           loadSeconds: 41.237,
+          shape: null,
         },
       ],
       loading: [],
