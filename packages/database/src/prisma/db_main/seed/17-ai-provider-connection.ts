@@ -237,8 +237,11 @@ export const needsSelfHostKeyBackfill = (
  * the plane that authenticates the fetch of MODEL WEIGHTS, and it is where the
  * last two env-resident credentials moved — `HUGGINGFACE_TOKEN` and the
  * `STT_MODEL_S3_*` pair.
+ *
+ * `deployment` (TASK-1165 lane T) is the eighth: the deployment repo the gateway's vLLM placement
+ * service commits to, and the GitLab token it commits with.
  */
-export const SEEDABLE_PROVIDER_SERVICES = ['llm', 'stt', 'tts', 'embeddings', 'rerank', 'vector', 'model-registry'] as const;
+export const SEEDABLE_PROVIDER_SERVICES = ['llm', 'stt', 'tts', 'embeddings', 'rerank', 'vector', 'model-registry', 'deployment'] as const;
 
 /** The capability a seeded connection row serves. */
 export type SeedableProviderService = (typeof SEEDABLE_PROVIDER_SERVICES)[number];
@@ -821,6 +824,29 @@ export const SYSTEM_AI_PROVIDER_CONNECTIONS: AiProviderConnectionSeed[] = [
         'Platform model-weights object store. Blank + inheritsPlatformStorage = the platform storage credentials serve it ' +
         '(TASK-932 D-7). To point it elsewhere, set baseUrl = endpoint, accessKeyId in extraJson and paste the secret key.',
     },
+  },
+
+  // ── deployment: the repo the vLLM placement service commits to (TASK-1165 lane T) ──
+  //
+  // Seeded with the coordinates and NO token: a platform super admin pastes the GitLab project
+  // access token (write_repository + api) under AI providers → Deployment repository (GitLab).
+  // Until then a placement apply answers 503 `PLACEMENT_CREDENTIAL_MISSING`. A tenant row is a 403.
+  // Mirrors `BUILT_IN_CONNECTION_DEFAULTS['deployment:gitlab']` (contract-tested).
+  {
+    id: '87000000-0000-0000-0000-0000000000f2',
+    tenantId: SYSTEM_TENANT_ID,
+    service: 'deployment',
+    provider: 'gitlab',
+    baseUrl: 'https://git.taphuynh.dev',
+    region: null,
+    apiVersion: null,
+    deploymentName: null,
+    encryptedApiKey: null,
+    keyVersion: null,
+    apiKeyPlaintext: null,
+    enabled: true,
+    extraJson: { project: 'arca/hope-v2-deployment', env: 'dev' },
+    metaData: { note: 'Deployment repo for the vLLM placement service. Blank token until a platform super admin supplies one from the console.' },
   },
 ];
 

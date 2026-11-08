@@ -125,9 +125,8 @@ export function makePlacementRequest(overrides: Partial<VllmPlacementRequest> = 
 export function makePlacementView(overrides: Partial<VllmPlacementView> = {}): VllmPlacementView {
   return {
     placement: { asr: { instances: [{ gpu: 0, replicas: 1 }] } },
-    repo: { baseUrl: 'https://git.example', project: 'arca/hope-v2-deployment', env: 'dev' },
     servicePools: ['asr', 'default'],
-    credential: 'present',
+    credential: { configured: true, enabled: true, baseUrl: 'https://git.example', project: 'arca/hope-v2-deployment', env: 'dev' },
     request: null,
     statusSource: 'heartbeats',
     ...overrides,

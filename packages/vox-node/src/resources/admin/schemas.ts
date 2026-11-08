@@ -817,7 +817,7 @@ export interface AiProviderConnectionResponse {
   /** Ceiling — requests per minute. Null = no opinion. */
   rpmLimit: number | null;
   /** Capability the connection serves. */
-  service: 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry';
+  service: 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry' | 'deployment';
   /** Connection identity within (tenant, service) — the `:slug` path segment, immutable after create. Equal to `provider` on the default connection of each provider (and on every platform row), so the pre-TASK-958 addressing is unchanged; a named sibling carries its own, e.g. `openai-research`. */
   slug: string;
   /** Owning tenant. The reserved SYSTEM tenant row is the platform default. */
@@ -7122,7 +7122,7 @@ export interface PlatformDefaultConnectionResponse {
   /** Ceiling — requests per minute. Null = no opinion. */
   rpmLimit: number | null;
   /** Capability the connection serves. */
-  service: 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry';
+  service: 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry' | 'deployment';
   /** Connection identity within (tenant, service) — the `:slug` path segment, immutable after create. Equal to `provider` on the default connection of each provider (and on every platform row), so the pre-TASK-958 addressing is unchanged; a named sibling carries its own, e.g. `openai-research`. */
   slug: string;
   /** Owning tenant. The reserved SYSTEM tenant row is the platform default. */
@@ -7143,7 +7143,7 @@ export interface PlatformDefaultConnectionsResponse {
   /** Whether this tenant may draw on the platform’s VENDOR accounts at all (the `platformDefaultCredential` entitlement). When false every non-overridden, non-vetoed provider resolves `not-entitled`. */
   entitled: boolean;
   /** Capability the connections serve. */
-  service: 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry';
+  service: 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry' | 'deployment';
   /** The tenant the verdicts are computed for (the caller’s own tenant unless a platform admin scoped another). */
   tenantId: string;
 }
@@ -9435,6 +9435,8 @@ export interface TestProviderConnectionRequest {
   baseUrl?: string;
   /** Deployment name (Azure OpenAI) — verified against the listed deployments when given. */
   deploymentName?: string;
+  /** TASK-1165 — `deployment/gitlab` only: the repository path to check (`namespace/project`). Omit to use the stored `extraJson.project`. */
+  project?: string;
   /** Vendor this connection talks to (e.g. `openai`). Required when the slug is not itself a provider id and no row is saved yet; on a saved connection it must match the stored provider. */
   provider?: string;
   /** Region (classic Azure Speech, Bedrock). Omit to use the stored row. */
@@ -10543,7 +10545,7 @@ export interface UpsertAiProviderConnectionRequest {
   /** Ceiling — requests per minute. Null/omitted = no opinion. */
   rpmLimit?: number | null;
   /** Capability the connection serves. The route `:service` path param is authoritative. */
-  service?: 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry';
+  service?: 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry' | 'deployment';
   /** Ceiling — per-request timeout in seconds. Null/omitted = no opinion. */
   timeoutS?: number | null;
   /** Ceiling — tokens per minute (LLM/embeddings; characters for TTS). Null/omitted = no opinion. */
@@ -11022,15 +11024,22 @@ export interface VllmPlacementApplyResponse {
   unavailableGpus: number[];
 }
 
+export interface VllmPlacementCredentialResponse {
+  /** The GitLab server; null with no connection. */
+  baseUrl: string | null;
+  /** Whether the connection holds an access token (its value is never returned). */
+  configured: boolean;
+  /** Whether the connection is enabled. Placement is refused (503) while it is disabled. */
+  enabled: boolean;
+  /** The overlay: `deployment/k8s/overlays/<env>/vllm`. */
+  env: string | null;
+  /** The deployment repository path. */
+  project: string | null;
+}
+
 export interface VllmPlacementFileActionResponse {
   action: 'create' | 'update' | 'delete';
   filePath: string;
-}
-
-export interface VllmPlacementRepoResponse {
-  baseUrl: string;
-  env: string;
-  project: string;
 }
 
 export interface VllmPlacementRequestResponse {
@@ -11065,11 +11074,10 @@ export interface VllmPlacementUpdateRequest {
 }
 
 export interface VllmPlacementViewResponse {
-  /** Whether the GitLab token is in Vault (`VLLM_PLACEMENT_GITLAB_TOKEN`). Its value is never returned. */
-  credential: 'present' | 'missing';
+  /** The deployment-repo connection (SYSTEM `AiProviderConnection(deployment, gitlab)`): token configured, enabled, base URL, project, env. Never the token. */
+  credential: VllmPlacementCredentialResponse;
   /** `{<pool>: {instances: [{gpu, replicas}]}}` — gpu: physical index (≥ 0, once per pool); replicas: 0..4. */
   placement: Record<string, { instances: Array<{ gpu: number; replicas: number }> }>;
-  repo: VllmPlacementRepoResponse;
   /** The last placement request, its status refreshed on read. */
   request: VllmPlacementRequestResponse;
   /** `vllm.placement.repo.servicePools` — only these pools may be placed (each has a Service in the repo base). */

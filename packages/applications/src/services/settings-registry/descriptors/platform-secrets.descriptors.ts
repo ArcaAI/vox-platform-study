@@ -335,15 +335,6 @@ export const PLATFORM_SECRET_SETTINGS: SettingDescriptor[] = [
     'Data Plane',
   ),
 
-  // ── vLLM placement (TASK-1165 OD-1) ───────────────────────────────────────
-  // Read ONLY by `VllmPlacementService`, which commits the console's GPU placement to the
-  // deployment repo (`vllm.placement.repo`). Absent ⇒ 503 `PLACEMENT_CREDENTIAL_MISSING`; never a fallback.
-  platformSecret(
-    'vllm.placement.gitlabToken',
-    'vLLM placement GitLab token',
-    'GitLab project access token scoped to the deployment repository (`vllm.placement.repo`) with write_repository + api only. ' +
-      'Used by the gateway placement service to commit the vLLM GPU placement on a branch and open an auto-merged merge request. ' +
-      'Never in a DB column; rotate it in GitLab and re-seed Vault.',
-    'Service Tokens',
-  ),
+  // TASK-1165 lane T — the vLLM placement GitLab token is NOT a vault-kv secret any more: it is the
+  // SYSTEM `AiProviderConnection(deployment, gitlab)`, which a platform admin sets from the console.
 ];

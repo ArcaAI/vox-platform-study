@@ -354,7 +354,7 @@ export function ProviderCredentialCard({
     if (current.version === 0) body.provider = meta.id;
     if (apiKey.trim().length > 0) body.apiKey = apiKey.trim();
     for (const field of meta.fields) {
-      if (field.store === 'extra') continue;
+      if (field.store === 'extra' && !field.sendOnTest) continue;
       const value = valueOf(field).trim();
       if (value) body[field.name] = value;
     }
@@ -479,9 +479,10 @@ export function ProviderCredentialCard({
       {inheritedHint ? <p className="text-muted-foreground text-xs">{inheritedHint}</p> : null}
       {runningOnPlatformDefaults ? (
         <p className="text-muted-foreground text-xs">
-          {meta.id === 's3'
-            ? 'Using platform storage credentials — endpoint and key pair come from the platform storage configuration.'
-            : 'Running on the built-in default — no credential is stored on this connection.'}
+          {meta.blankHint ??
+            (meta.id === 's3'
+              ? 'Using platform storage credentials — endpoint and key pair come from the platform storage configuration.'
+              : 'Running on the built-in default — no credential is stored on this connection.')}
         </p>
       ) : null}
 

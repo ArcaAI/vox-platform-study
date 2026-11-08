@@ -5,7 +5,7 @@
  * wording the panel and the Serving tab share.
  */
 
-import type { VllmEngineShape, VllmGpuCapacityOverrun, VllmPlacementStatusValue } from '../api/types';
+import type { VllmEngineShape, VllmGpuCapacityOverrun, VllmPlacementCredential, VllmPlacementStatusValue } from '../api/types';
 import { formatGiB } from './vllm-residency-display';
 
 export type VllmControlRefusalCode =
@@ -37,9 +37,27 @@ const CODES: ReadonlySet<string> = new Set<VllmControlRefusalCode>([
   'PLACEMENT_INVALID',
 ]);
 
-/** The Vault name an operator stores the placement token under (C-4). */
-export const PLACEMENT_TOKEN_SECRET = 'vllm.placement.gitlabToken';
-export const CREDENTIAL_MISSING_TEXT = `An operator must store the GitLab token in Vault as ${PLACEMENT_TOKEN_SECRET} before placement can be applied.`;
+/**
+ * TASK-1165 lane T — the placement token is the SYSTEM `deployment/gitlab` provider connection, which
+ * a platform admin manages on AI providers. Every "credential" message links there.
+ */
+export const PLACEMENT_CREDENTIAL_CARD = 'AI providers → Deployment repository (GitLab)';
+export const PLACEMENT_CREDENTIAL_HREF = '/ai-providers#deployment-repository';
+export const PLACEMENT_CREDENTIAL_LINK = { href: PLACEMENT_CREDENTIAL_HREF, label: 'Set up the deployment repository' } as const;
+const CREDENTIAL_FIX = `A platform admin sets the GitLab token under ${PLACEMENT_CREDENTIAL_CARD}.`;
+
+/** Why placement cannot commit with this connection, or `null` when it can. Mirrors the gateway's 503 reasons. */
+export function placementCredentialProblem(credential: VllmPlacementCredential): string | null {
+  if (!credential.baseUrl && !credential.project && !credential.configured && !credential.enabled) {
+    return `The deployment repository connection is not set up. ${CREDENTIAL_FIX}`;
+  }
+  if (!credential.enabled) return `The deployment repository connection is disabled. ${CREDENTIAL_FIX}`;
+  if (!credential.configured) return `No GitLab access token is stored for the deployment repository. ${CREDENTIAL_FIX}`;
+  if (!credential.baseUrl || !credential.project || !credential.env) {
+    return `The deployment repository connection is missing its server, project or environment. ${CREDENTIAL_FIX}`;
+  }
+  return null;
+}
 
 export interface VllmControlRefusal {
   code: VllmControlRefusalCode;
@@ -51,6 +69,8 @@ export interface VllmControlRefusal {
   forceable?: boolean;
   /** PLACEMENT_IN_PROGRESS — the MR of the request still running. */
   mergeRequestUrl?: string | null;
+  /** PLACEMENT_CREDENTIAL_MISSING — where in the console it is fixed. */
+  link?: { href: string; label: string };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -159,7 +179,12 @@ export function asVllmControlRefusal(error: unknown, subject?: string): VllmCont
     case 'PLACEMENT_GIT_FAILED':
       return { code, title: 'GitLab failed', lines: [message ?? 'The deployment repo could not be read or written.'] };
     case 'PLACEMENT_CREDENTIAL_MISSING':
-      return { code, title: 'GitLab token missing', lines: [CREDENTIAL_MISSING_TEXT] };
+      return {
+        code,
+        title: 'Deployment repository not ready',
+        lines: ['The deployment repository connection is missing, disabled or has no GitLab token.', CREDENTIAL_FIX],
+        link: { ...PLACEMENT_CREDENTIAL_LINK },
+      };
     case 'PLACEMENT_INVALID':
       return { code, title: 'Invalid placement', lines: [message ?? 'The placement is invalid.'] };
   }

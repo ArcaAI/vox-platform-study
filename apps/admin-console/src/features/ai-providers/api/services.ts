@@ -26,7 +26,7 @@
  */
 
 /** The capability a connection row serves. Mirrors `ProviderService` in @arcaai/applications. */
-export type ProviderService = 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry';
+export type ProviderService = 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry' | 'deployment';
 
 /**
  * Every capability, in the gateway's declared order. Pinned to the OpenAPI
@@ -40,6 +40,7 @@ export const PROVIDER_SERVICES = [
   'rerank',
   'vector',
   'model-registry',
+  'deployment',
 ] as const satisfies readonly ProviderService[];
 
 /** Narrowing guard for a `?psvc=` query param or any other untrusted string. */

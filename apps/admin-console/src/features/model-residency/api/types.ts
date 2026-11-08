@@ -771,13 +771,24 @@ export interface VllmPlacementRequest {
   failureReason: string | null;
 }
 
+/**
+ * TASK-1165 lane T — the SYSTEM `deployment/gitlab` provider connection the placement commits
+ * through: token stored, enabled, and where it points. The token itself is never returned.
+ */
+export interface VllmPlacementCredential {
+  configured: boolean;
+  enabled: boolean;
+  baseUrl: string | null;
+  project: string | null;
+  env: string | null;
+}
+
 export interface VllmPlacementView {
   placement: VllmPlacementConfig;
-  repo: { baseUrl: string; project: string; env: string };
   /** Only these pools may be placed (each has a Service in the repo base). */
   servicePools: string[];
-  /** Whether the GitLab token is in Vault; its value is never returned. */
-  credential: 'present' | 'missing';
+  /** The deployment-repo connection (AI providers → Deployment repository (GitLab)). */
+  credential: VllmPlacementCredential;
   /** The last placement request, its status refreshed on read. */
   request: VllmPlacementRequest | null;
   statusSource: 'heartbeats';

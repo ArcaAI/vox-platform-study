@@ -4,6 +4,9 @@
  * and a refresh; the per-pool editor (GPU indices + replicas from the known cards) that says it goes
  * through a Git merge request, and its refusals by name (PLACEMENT_IN_PROGRESS,
  * PLACEMENT_CREDENTIAL_MISSING, PLACEMENT_GIT_FAILED, POOL_SERVICE_MISSING, capacity).
+ *
+ * Lane T: the GitLab token is the SYSTEM `deployment/gitlab` provider connection a platform admin
+ * sets on AI providers, so an unusable credential is a callout LINKING there, not a dead end.
  */
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -40,6 +43,8 @@ function stubFetch(handle: (call: Call) => Response | unknown): Call[] {
 }
 
 const PLACEMENT_URL = '/api/hope/admin/model-residency/vllm/placement';
+const CREDENTIAL_HREF = '/ai-providers#deployment-repository';
+const NO_TOKEN = { configured: false, enabled: true, baseUrl: 'https://git.example', project: 'arca/hope-v2-deployment', env: 'dev' };
 
 afterEach(() => {
   cleanup();
@@ -87,11 +92,27 @@ describe('VllmPlacementStatus — the request lifecycle', () => {
     expect(screen.getByTestId('vllm-placement-failure').textContent).toContain('The deployment repo CI failed (kustomize build).');
   });
 
-  it('says the GitLab token is missing, by its Vault name', () => {
-    render(<VllmPlacementStatus view={makePlacementView({ credential: 'missing' })} onRefresh={vi.fn()} refreshing={false} />);
-    expect(screen.getByTestId('vllm-placement-credential').textContent).toContain(
-      'An operator must store the GitLab token in Vault as vllm.placement.gitlabToken',
-    );
+  it('with no GitLab token stored, shows a callout that links to the deployment repository card', () => {
+    render(<VllmPlacementStatus view={makePlacementView({ credential: NO_TOKEN })} onRefresh={vi.fn()} refreshing={false} />);
+    const callout = screen.getByTestId('vllm-placement-credential');
+    expect(callout.textContent).toContain('No GitLab access token is stored for the deployment repository.');
+    expect(callout.textContent).toContain('AI providers → Deployment repository (GitLab)');
+    const link = within(callout).getByRole('link', { name: 'Set up the deployment repository' });
+    expect(link.getAttribute('href')).toBe(CREDENTIAL_HREF);
+  });
+
+  it.each([
+    ['disabled', { ...NO_TOKEN, configured: true, enabled: false }, 'The deployment repository connection is disabled.'],
+    ['absent', { configured: false, enabled: false, baseUrl: null, project: null, env: null }, 'The deployment repository connection is not set up.'],
+  ])('says why when the connection is %s', (_label, credential, text) => {
+    render(<VllmPlacementStatus view={makePlacementView({ credential })} onRefresh={vi.fn()} refreshing={false} />);
+    expect(screen.getByTestId('vllm-placement-credential').textContent).toContain(text);
+  });
+
+  it('shows no callout when the token is stored and the connection enabled, and names its repo', () => {
+    render(<VllmPlacementStatus view={makePlacementView()} onRefresh={vi.fn()} refreshing={false} />);
+    expect(screen.queryByTestId('vllm-placement-credential')).toBeNull();
+    expect(screen.getByText(/commits to arca\/hope-v2-deployment \(dev\)/)).toBeDefined();
   });
 
   it('refreshes on demand', () => {
@@ -182,7 +203,7 @@ describe('VllmPlacementDialog — the per-pool editor', () => {
     [
       'PLACEMENT_CREDENTIAL_MISSING',
       refusal(503, { code: 'PLACEMENT_CREDENTIAL_MISSING', message: 'm' }),
-      'An operator must store the GitLab token in Vault as vllm.placement.gitlabToken before placement can be applied.',
+      'A platform admin sets the GitLab token under AI providers → Deployment repository (GitLab).',
     ],
     [
       'PLACEMENT_GIT_FAILED',
@@ -204,6 +225,14 @@ describe('VllmPlacementDialog — the per-pool editor', () => {
     expect(dialog.isConnected).toBe(true);
   });
 
+  it('PLACEMENT_CREDENTIAL_MISSING links to the deployment repository card', async () => {
+    stubFetch(() => refusal(503, { code: 'PLACEMENT_CREDENTIAL_MISSING', message: 'm' }));
+    const { dialog } = open();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Open merge request' }));
+    const alert = await within(dialog).findByRole('alert');
+    expect(within(alert).getByRole('link', { name: 'Set up the deployment repository' }).getAttribute('href')).toBe(CREDENTIAL_HREF);
+  });
+
   it('offers force after GPU_INVENTORY_UNAVAILABLE and sends it with the reason', async () => {
     const calls = stubFetch((call) =>
       call.body?.force
@@ -222,10 +251,11 @@ describe('VllmPlacementDialog — the per-pool editor', () => {
 
   it('cannot apply while the credential is missing or a request is in flight, and says why', () => {
     stubFetch(() => undefined);
-    open(makePlacementView({ credential: 'missing' }));
+    open(makePlacementView({ credential: NO_TOKEN }));
     const dialog = screen.getByRole('dialog', { name: 'Place pool asr' });
     expect(within(dialog).getByRole('button', { name: 'Open merge request' }).hasAttribute('disabled')).toBe(true);
-    expect(within(dialog).getByText(/vllm\.placement\.gitlabToken/)).toBeDefined();
+    expect(within(dialog).getByText(/No GitLab access token is stored/)).toBeDefined();
+    expect(within(dialog).getByRole('link', { name: 'Set up the deployment repository' }).getAttribute('href')).toBe(CREDENTIAL_HREF);
     cleanup();
 
     open(makePlacementView({ request: makePlacementRequest({ status: 'merged' }) }));

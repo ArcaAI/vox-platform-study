@@ -53,15 +53,31 @@ export class VllmPlacementUpdateRequest {
   reason?: string | null;
 }
 
-export class VllmPlacementRepoResponse {
-  @ApiProperty({ example: 'https://git.taphuynh.dev' })
-  baseUrl!: string;
+/**
+ * TASK-1165 lane T — the SYSTEM `AiProviderConnection(deployment, gitlab)` the placement commits
+ * through, as the console may see it: whether a token is stored and the row enabled, and where it
+ * points. The token itself is never returned. Set under AI providers → Deployment repository (GitLab).
+ */
+export class VllmPlacementCredentialResponse {
+  @ApiProperty({ description: 'Whether the connection holds an access token (its value is never returned).' })
+  configured!: boolean;
 
-  @ApiProperty({ example: 'arca/hope-v2-deployment' })
-  project!: string;
+  @ApiProperty({ description: 'Whether the connection is enabled. Placement is refused (503) while it is disabled.' })
+  enabled!: boolean;
 
-  @ApiProperty({ example: 'dev' })
-  env!: string;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    example: 'https://git.taphuynh.dev',
+    description: 'The GitLab server; null with no connection.',
+  })
+  baseUrl!: string | null;
+
+  @ApiProperty({ nullable: true, type: String, example: 'arca/hope-v2-deployment', description: 'The deployment repository path.' })
+  project!: string | null;
+
+  @ApiProperty({ nullable: true, type: String, example: 'dev', description: 'The overlay: `deployment/k8s/overlays/<env>/vllm`.' })
+  env!: string | null;
 }
 
 export class VllmPlacementRequestResponse {
@@ -118,9 +134,6 @@ export class VllmPlacementViewResponse {
   @ApiProperty(PLACEMENT_SCHEMA as never)
   placement!: VllmPlacementConfig;
 
-  @ApiProperty({ type: VllmPlacementRepoResponse })
-  repo!: VllmPlacementRepoResponse;
-
   @ApiProperty({
     type: [String],
     description: '`vllm.placement.repo.servicePools` — only these pools may be placed (each has a Service in the repo base).',
@@ -128,10 +141,11 @@ export class VllmPlacementViewResponse {
   servicePools!: string[];
 
   @ApiProperty({
-    enum: ['present', 'missing'],
-    description: 'Whether the GitLab token is in Vault (`VLLM_PLACEMENT_GITLAB_TOKEN`). Its value is never returned.',
+    type: VllmPlacementCredentialResponse,
+    description:
+      'The deployment-repo connection (SYSTEM `AiProviderConnection(deployment, gitlab)`): token configured, enabled, base URL, project, env. Never the token.',
   })
-  credential!: 'present' | 'missing';
+  credential!: VllmPlacementCredentialResponse;
 
   @ApiProperty({ type: VllmPlacementRequestResponse, nullable: true, description: 'The last placement request, its status refreshed on read.' })
   request!: VllmPlacementRequestResponse | null;

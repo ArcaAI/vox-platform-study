@@ -36,6 +36,8 @@ export const CLOUD_BYO_PROVIDERS: Record<ProviderService, readonly string[]> = {
   rerank: [],
   vector: ['qdrant'],
   'model-registry': [],
+  // TASK-1165 lane T — the deployment repo the vLLM placement service commits to: SYSTEM-only.
+  deployment: [],
 };
 
 /**

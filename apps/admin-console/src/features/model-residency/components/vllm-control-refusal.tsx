@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import type { VllmControlRefusal } from './vllm-control-display';
 
@@ -22,6 +23,11 @@ export function VllmControlRefusalAlert({ refusal }: { refusal: VllmControlRefus
           <a href={refusal.mergeRequestUrl} target="_blank" rel="noreferrer" className="font-medium underline underline-offset-2">
             Open the running merge request
           </a>
+        ) : null}
+        {refusal.link ? (
+          <Link href={refusal.link.href} className="font-medium underline underline-offset-2">
+            {refusal.link.label}
+          </Link>
         ) : null}
       </div>
     </div>

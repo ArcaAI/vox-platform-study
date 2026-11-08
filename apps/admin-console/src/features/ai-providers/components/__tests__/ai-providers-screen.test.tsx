@@ -563,6 +563,100 @@ describe('AiProvidersScreen — the platform view (R-3, R-11)', () => {
   });
 });
 
+/**
+ * TASK-1165 lane T — the GitLab token the vLLM placement service commits with is the SYSTEM
+ * `deployment/gitlab` connection, managed here by a platform admin with no operator step.
+ */
+describe('AiProvidersScreen — the deployment repository (TASK-1165 lane T)', () => {
+  const STORED = {
+    'deployment/gitlab': {
+      baseUrl: 'https://git.taphuynh.dev',
+      enabled: true,
+      hasKey: true,
+      keyVersion: 2,
+      version: 3,
+      extraJson: { project: 'arca/hope-v2-deployment', env: 'dev' },
+    },
+  };
+  const card = async () =>
+    (await screen.findByRole('heading', { level: 3, name: 'GitLab deployment repository' })).closest('[aria-labelledby]') as HTMLElement;
+
+  it('renders its own platform section, after the model registry, with the stored base URL, project, environment and a configured badge', async () => {
+    stubFetch({ rows: { [SYSTEM_TENANT]: STORED } });
+    renderWithProviders(<AiProvidersScreen />);
+    const section = await screen.findByRole('heading', { level: 2, name: 'Deployment repository (GitLab)' });
+    expect(section.id).toBe('deployment-repository');
+    const titles = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(titles.indexOf('Model registry (built-in)')).toBeLessThan(titles.indexOf('Deployment repository (GitLab)'));
+
+    const gitlab = await card();
+    expect((within(gitlab).getByLabelText('GitLab server') as HTMLInputElement).value).toBe('https://git.taphuynh.dev');
+    expect((within(gitlab).getByLabelText('Project') as HTMLInputElement).value).toBe('arca/hope-v2-deployment');
+    expect((within(gitlab).getByLabelText('Environment') as HTMLInputElement).value).toBe('dev');
+    expect(gitlab.textContent).toContain('key configured');
+    // Write-only: the field is empty and says so.
+    const token = within(gitlab).getByLabelText(/Access token/) as HTMLInputElement;
+    expect(token.value).toBe('');
+    expect(token.type).toBe('password');
+    expect(within(gitlab).getByRole('switch')).toBeDefined();
+    expect(within(gitlab).getByRole('button', { name: 'Reset to default for GitLab deployment repository' })).toBeDefined();
+  });
+
+  it('says plainly that placement cannot commit while no token is stored', async () => {
+    stubFetch({ rows: { [SYSTEM_TENANT]: { 'deployment/gitlab': { ...STORED['deployment/gitlab'], hasKey: false, keyVersion: null } } } });
+    renderWithProviders(<AiProvidersScreen />);
+    expect((await card()).textContent).toContain('No access token is stored: vLLM placement cannot commit until one is saved.');
+  });
+
+  it('saves the token, the base URL and exactly {project, env} to the SYSTEM deployment/gitlab connection', async () => {
+    const calls = stubFetch({ rows: { [SYSTEM_TENANT]: STORED } });
+    renderWithProviders(<AiProvidersScreen />);
+    const gitlab = await card();
+    fireEvent.change(within(gitlab).getByLabelText(/Access token/), { target: { value: 'glpat-new-token' } });
+    fireEvent.change(within(gitlab).getByLabelText('Environment'), { target: { value: 'staging' } });
+    await act(async () => {
+      fireEvent.click(within(gitlab).getByRole('button', { name: /Rotate key & save/ }));
+    });
+
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.url.includes('/admin/providers/deployment/gitlab'))).toBe(true));
+    const put = calls.find((c) => c.method === 'PUT')!;
+    expect(new URL(put.url, 'http://test.local').searchParams.get('tenantId')).toBe(SYSTEM_TENANT);
+    expect(put.body).toMatchObject({
+      apiKey: 'glpat-new-token',
+      baseUrl: 'https://git.taphuynh.dev',
+      enabled: true,
+      extraJson: { project: 'arca/hope-v2-deployment', env: 'staging' },
+    });
+    expect(Object.keys((put.body as { extraJson: object }).extraJson).sort()).toEqual(['env', 'project']);
+  });
+
+  it('Test connection probes the stored token against the typed project, and never writes', async () => {
+    const calls = stubFetch({
+      rows: { [SYSTEM_TENANT]: STORED },
+      probe: { ok: false, message: 'Missing scope write_repository — the token has api', probe: 'auth', source: 'platform' },
+    });
+    renderWithProviders(<AiProvidersScreen />);
+    const gitlab = await card();
+    fireEvent.change(within(gitlab).getByLabelText('Project'), { target: { value: 'arca/other' } });
+    await act(async () => {
+      fireEvent.click(within(gitlab).getByRole('button', { name: 'Test connection for GitLab deployment repository' }));
+    });
+
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.url.includes('/deployment/gitlab/test'))).toBe(true));
+    const test = calls.find((c) => c.url.includes('/deployment/gitlab/test'))!;
+    expect(test.body).toEqual({ baseUrl: 'https://git.taphuynh.dev', project: 'arca/other' });
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('Missing scope write_repository')));
+  });
+
+  it('is never shown to a tenant admin', async () => {
+    stubFetch({ session: TENANT_SESSION });
+    renderWithProviders(<AiProvidersScreen />);
+    await screen.findByRole('heading', { level: 3, name: 'Azure OpenAI' });
+    expect(screen.queryByText('Deployment repository (GitLab)')).toBeNull();
+  });
+});
+
 describe('AiProvidersScreen — the tenant view', () => {
   it('shows only BYO cards: no built-in engine and no weight store', async () => {
     stubFetch({ session: TENANT_SESSION });

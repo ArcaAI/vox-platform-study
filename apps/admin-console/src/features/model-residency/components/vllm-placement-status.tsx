@@ -1,10 +1,11 @@
+import Link from 'next/link';
 import { IconAlertTriangle, IconCheck, IconExternalLink, IconGitMerge, IconRefresh, IconX } from '@tabler/icons-react';
 import { cn } from '@arcaai/ui';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Card } from '@arcaai/ui/components/shadcn/card';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
-import type { VllmPlacementRequest, VllmPlacementView } from '../api/types';
-import { CREDENTIAL_MISSING_TEXT, PLACEMENT_STEP_LABEL, PLACEMENT_STEPS, type PlacementStep } from './vllm-control-display';
+import type { VllmPlacementCredential, VllmPlacementRequest, VllmPlacementView } from '../api/types';
+import { PLACEMENT_CREDENTIAL_LINK, PLACEMENT_STEP_LABEL, PLACEMENT_STEPS, placementCredentialProblem, type PlacementStep } from './vllm-control-display';
 
 type StepState = 'done' | 'current' | 'pending' | 'failed';
 
@@ -79,6 +80,30 @@ export function VllmPlacementStepper({ request }: { request: VllmPlacementReques
   );
 }
 
+/** TASK-1165 lane T — the deployment repo cannot take a commit yet: say why and link to where it is fixed. */
+export function VllmPlacementCredentialCallout({ credential }: { credential: VllmPlacementCredential }) {
+  const problem = placementCredentialProblem(credential);
+  if (!problem) return null;
+  return (
+    <div data-testid="vllm-placement-credential" className="border-warning-strong/50 bg-warning/10 flex items-start gap-2 rounded-md border px-3 py-2 text-sm">
+      <IconAlertTriangle aria-hidden className="text-warning-strong mt-0.5 size-4 shrink-0" />
+      <div className="flex min-w-0 flex-col gap-1">
+        <p className="break-words">
+          {problem} <span className="text-muted-foreground font-mono text-xs">PLACEMENT_CREDENTIAL_MISSING</span>
+        </p>
+        <Link href={PLACEMENT_CREDENTIAL_LINK.href} className="w-fit font-medium underline underline-offset-2">
+          {PLACEMENT_CREDENTIAL_LINK.label}
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+/** "arca/hope-v2-deployment (dev)", or a generic name while the connection names no repo. */
+export function placementRepoName(credential: VllmPlacementCredential): string {
+  return credential.project ? `${credential.project}${credential.env ? ` (${credential.env})` : ''}` : 'the deployment repository';
+}
+
 export interface VllmPlacementStatusProps {
   view: VllmPlacementView;
   onRefresh: () => void;
@@ -101,7 +126,7 @@ export function VllmPlacementStatus({ view, onRefresh, refreshing }: VllmPlaceme
             Placement
           </h3>
           <p className="text-muted-foreground text-sm">
-            {`Placement changes are commits to ${view.repo.project} (${view.repo.env}) through a merge request that merges after the repo's CI and is then synced by Argo. This usually takes several minutes. Only one placement change can run at a time.`}
+            {`Placement changes are commits to ${placementRepoName(view.credential)} through a merge request that merges after the repo's CI and is then synced by Argo. This usually takes several minutes. Only one placement change can run at a time.`}
           </p>
         </div>
         <Button size="sm" variant="outline" onClick={onRefresh} disabled={refreshing}>
@@ -110,15 +135,7 @@ export function VllmPlacementStatus({ view, onRefresh, refreshing }: VllmPlaceme
         </Button>
       </div>
 
-      {view.credential === 'missing' ? (
-        <div data-testid="vllm-placement-credential" className="border-warning-strong/50 bg-warning/10 flex items-start gap-2 rounded-md border px-3 py-2 text-sm">
-          <IconAlertTriangle aria-hidden className="text-warning-strong mt-0.5 size-4 shrink-0" />
-          <span>
-            <span className="font-medium">GitLab token missing.</span> {CREDENTIAL_MISSING_TEXT}{' '}
-            <span className="text-muted-foreground font-mono text-xs">PLACEMENT_CREDENTIAL_MISSING</span>
-          </span>
-        </div>
-      ) : null}
+      <VllmPlacementCredentialCallout credential={view.credential} />
 
       {request ? (
         <div className="flex flex-col gap-2">

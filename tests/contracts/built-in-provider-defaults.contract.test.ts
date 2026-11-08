@@ -44,7 +44,7 @@ function seedRow(key: string) {
 const LM_STUDIO_SEED_OVERRIDE = (process.env.SEED_LMSTUDIO_BASE_URL ?? '').trim();
 
 describe('BUILT_IN_CONNECTION_DEFAULTS ↔ seed 17 parity', () => {
-  it('declares a default for the four built-in engines, the platform embeddings server and both model-registry rows, and nothing else', () => {
+  it('declares a default for the four built-in engines, the platform embeddings server, both model-registry rows and the deployment repo, and nothing else', () => {
     expect(Object.keys(BUILT_IN_CONNECTION_DEFAULTS).sort()).toEqual(
       [
         'llm:llama-cpp',
@@ -59,6 +59,9 @@ describe('BUILT_IN_CONNECTION_DEFAULTS ↔ seed 17 parity', () => {
         'embeddings:tei-embed',
         'model-registry:huggingface',
         'model-registry:s3',
+        // TASK-1165 lane T — the deployment repo the vLLM placement service commits to. Seeded and
+        // reset keyless: the GitLab token is pasted from the console, and a reset clears it.
+        'deployment:gitlab',
       ].sort(),
     );
   });

@@ -12,8 +12,9 @@ import { Textarea } from '@arcaai/ui/components/shadcn/textarea';
 import { toastResidencyError } from '@/shared/residency';
 import { useApplyVllmPlacement, VLLM_PLACEMENT_IN_FLIGHT } from '../api';
 import type { VllmPlacementApplyResponse, VllmPlacementConfig, VllmPlacementView, VllmPoolResidency, VllmResidencyView } from '../api/types';
-import { asVllmControlRefusal, CREDENTIAL_MISSING_TEXT, mibToGiB, type VllmControlRefusal } from './vllm-control-display';
+import { asVllmControlRefusal, mibToGiB, placementCredentialProblem, type VllmControlRefusal } from './vllm-control-display';
 import { VllmControlRefusalAlert } from './vllm-control-refusal';
+import { placementRepoName, VllmPlacementCredentialCallout } from './vllm-placement-status';
 
 /** C-4: replicas per instance is 0..4; the editor offers 1..4 (an unchecked card is "no instance"). */
 const MAX_REPLICAS = 4;
@@ -71,7 +72,8 @@ export function VllmPlacementDialog({ open, onOpenChange, pool, view, placement,
   const placing = Object.keys(chosen).length > 0;
   const inFlight = placement.request && VLLM_PLACEMENT_IN_FLIGHT.has(placement.request.status) ? placement.request : null;
   const noService = placing && !placement.servicePools.includes(pool.pool);
-  const blocked = placement.credential === 'missing' ? CREDENTIAL_MISSING_TEXT : inFlight ? `A placement change is still ${inFlight.status}; only one can run at a time.` : null;
+  const credentialProblem = placementCredentialProblem(placement.credential);
+  const blocked = credentialProblem ?? (inFlight ? `A placement change is still ${inFlight.status}; only one can run at a time.` : null);
   const pending = apply.isPending;
   const trimmed = reason.trim();
   const armed = !invalid && !noService && !blocked && !pending;
@@ -116,7 +118,7 @@ export function VllmPlacementDialog({ open, onOpenChange, pool, view, placement,
         <DialogHeader className="shrink-0 border-b p-4">
           <DialogTitle>{`Place pool ${pool.pool}`}</DialogTitle>
           <DialogDescription>
-            {`Applying opens a merge request in ${placement.repo.project} (${placement.repo.env}). It merges after the repo's CI passes and Argo syncs it, which takes several minutes. Nothing changes the cluster directly.`}
+            {`Applying opens a merge request in ${placementRepoName(placement.credential)}. It merges after the repo's CI passes and Argo syncs it, which takes several minutes. Nothing changes the cluster directly.`}
           </DialogDescription>
         </DialogHeader>
         <form
@@ -181,7 +183,11 @@ export function VllmPlacementDialog({ open, onOpenChange, pool, view, placement,
                 {`The deployment repo has no Service hope-vllm-${pool.pool}, so this pool cannot be placed. Add it to the repo base, then to vllm.placement.repo.servicePools.`}
               </p>
             ) : null}
-            {blocked ? <p className="text-muted-foreground text-sm">{blocked}</p> : null}
+            {credentialProblem ? (
+              <VllmPlacementCredentialCallout credential={placement.credential} />
+            ) : blocked ? (
+              <p className="text-muted-foreground text-sm">{blocked}</p>
+            ) : null}
             {refusal ? <VllmControlRefusalAlert refusal={refusal} /> : null}
 
             <div className="flex flex-col gap-2">

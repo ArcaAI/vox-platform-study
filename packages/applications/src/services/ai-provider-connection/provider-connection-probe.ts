@@ -7,7 +7,8 @@ import { decryptSecretField } from '../baseServices/_meta/secrets/secret-field.u
 import { AiProviderConnectionService } from './ai-provider-connection.service';
 import { CONNECTION_ERROR_CODES, ProviderService, isKnownProviderId, isTenantSelfHostProvider, mayTenantHold } from './constants';
 import { TestProviderConnectionRequest, TestProviderConnectionResponse } from './dto';
-import { connectionAuthMode, type ProviderAuthMode } from './provider-extras';
+import { checkGitLabDeploymentToken } from './deployment-gitlab-probe';
+import { connectionAuthMode, sanitizeProviderExtras, type ProviderAuthMode } from './provider-extras';
 
 /** Probe timeout — generous enough for a slow link, short enough for a synchronous admin click. */
 export const TEST_CONNECTION_TIMEOUT_MS = 5_000;
@@ -31,6 +32,8 @@ interface ProbeTarget {
   source: TestProviderConnectionResponse['source'];
   /** TASK-1150 — a tenant self-host target only. Any other provider has its own auth shape. */
   authMode: ProviderAuthMode;
+  /** TASK-1165 — `deployment:gitlab` only: the repo path, typed or `extraJson.project` of the row. */
+  project: string | null;
 }
 
 type ProbeOutcome = Omit<TestProviderConnectionResponse, 'source'>;
@@ -224,6 +227,7 @@ export class ProviderConnectionProbe {
       provider,
       source,
       authMode,
+      project: clean(dto.project) ?? clean(String(sanitizeProviderExtras(row?.extraJson).project ?? '')),
     };
   }
 
@@ -330,6 +334,8 @@ export class ProviderConnectionProbe {
         return this.probeTenantSelfHost(t, tenantId);
       case 'model-registry:huggingface':
         return this.probeBearerList(t, 'https://huggingface.co', '/api/whoami-v2', tenantId, 'token');
+      case 'deployment:gitlab':
+        return this.probeDeploymentGitLab(t, tenantId);
       case 'llm:bedrock':
       case 'llm:vertex':
         // Ambient-credential providers: nothing to probe from a static key.
@@ -503,6 +509,24 @@ export class ProviderConnectionProbe {
     } catch (error) {
       return { ok: false, message: `Could not reach endpoint: ${this.errorMessage(error)}`, probe: 'reachability' };
     }
+  }
+
+  /**
+   * TASK-1165 lane T — the vLLM placement service's deployment-repo token: active, unexpired,
+   * `api` + `write_repository`, and the project visible (`deployment-gitlab-probe.ts`).
+   * SYSTEM-only, so the endpoint guard is the platform one.
+   */
+  private async probeDeploymentGitLab(t: ProbeTarget, tenantId: string): Promise<ProbeOutcome> {
+    if (!t.apiKey) return this.noKey('access token');
+    if (!t.baseUrl) throw new BadRequestException('Provide `baseUrl` (the GitLab server) to test');
+    if (!t.project) throw new BadRequestException('Provide `project` (the deployment repository path) to test');
+    const endpoint = await this.assertProbeUrl(t.baseUrl, 'baseUrl', tenantId);
+    return checkGitLabDeploymentToken({
+      baseUrl: endpoint.url.href,
+      project: t.project,
+      token: t.apiKey,
+      fetch: (url, init) => this.send(endpoint, new URL(url), init),
+    });
   }
 
   /** `HEAD` the endpoint — answers "is it there", never "is the key valid". */

@@ -1,9 +1,9 @@
 /**
- * TASK-1165 — the gateway-only vLLM capacity and placement knobs (AC-2, AC-3, OD-1, OD-4):
- * `vllm.capacity.headroomGiB`, `vllm.placement` (C-4 rules), `vllm.placement.repo`,
- * `vllm.placement.status` (the placement service's persisted request record) and the Vault
- * credential `vllm.placement.gitlabToken`. None rides the vllm pull route: they are read by the
- * gateway only.
+ * TASK-1165 — the gateway-only vLLM capacity and placement knobs (AC-2, AC-3, OD-4):
+ * `vllm.capacity.headroomGiB`, `vllm.placement` (C-4 rules), `vllm.placement.repo.servicePools`
+ * and `vllm.placement.status` (the placement service's persisted request record). None rides the
+ * vllm pull route: they are read by the gateway only. The repo coordinates and the GitLab token
+ * are NOT settings (lane T): they are the SYSTEM `AiProviderConnection(deployment, gitlab)`.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -11,13 +11,10 @@ import { describe, expect, it } from 'vitest';
 import {
   VLLM_CAPACITY_HEADROOM_KEY,
   VLLM_PLACEMENT_KEY,
-  VLLM_PLACEMENT_REPO_KEY,
   VLLM_PLACEMENT_SERVICE_POOLS_KEY,
   VLLM_PLACEMENT_STATUS_KEY,
-  VLLM_PLACEMENT_TOKEN_KEY,
 } from '../descriptors/vllm-placement.descriptors';
 import { HOPE_SETTINGS_REGISTRY } from '../registry';
-import { toEnvVarName } from '../registry.types';
 
 const C4 = JSON.parse(readFileSync(resolve(__dirname, '../../../../../../tests/contracts/vllm-placement.fixture.json'), 'utf8')) as {
   setting: { key: string; example: unknown };
@@ -28,13 +25,7 @@ const validatePlacement = (value: unknown) => get(VLLM_PLACEMENT_KEY).validate?.
 
 describe('registration', () => {
   it('the four knobs are platform-only global-kv, open to their default, and never on a pull route', () => {
-    for (const key of [
-      VLLM_CAPACITY_HEADROOM_KEY,
-      VLLM_PLACEMENT_KEY,
-      VLLM_PLACEMENT_REPO_KEY,
-      VLLM_PLACEMENT_SERVICE_POOLS_KEY,
-      VLLM_PLACEMENT_STATUS_KEY,
-    ]) {
+    for (const key of [VLLM_CAPACITY_HEADROOM_KEY, VLLM_PLACEMENT_KEY, VLLM_PLACEMENT_SERVICE_POOLS_KEY, VLLM_PLACEMENT_STATUS_KEY]) {
       expect(get(key), key).toMatchObject({ tier: 'global-kv', maxScope: 'system', globalOnly: true, failMode: 'open-to-default' });
       expect(get(key).consumedBy, key).toBeUndefined();
     }
@@ -54,14 +45,10 @@ describe('registration', () => {
     expect(d.validate?.(1000)).toMatch(/headroom/i);
   });
 
-  it('the repo defaults to the dev deployment repo and refuses a non-HTTPS base URL or a bad project path', () => {
-    const d = get(VLLM_PLACEMENT_REPO_KEY);
-    expect(d.default).toEqual({ baseUrl: 'https://git.taphuynh.dev', project: 'arca/hope-v2-deployment', env: 'dev' });
-    expect(d.validate?.(d.default)).toBeUndefined();
-    expect(d.validate?.({ ...(d.default as object), baseUrl: 'http://git.example.com' })).toMatch(/baseUrl/);
-    expect(d.validate?.({ ...(d.default as object), project: 'no-namespace' })).toMatch(/project/);
-    expect(d.validate?.({ ...(d.default as object), env: 'Prod Env' })).toMatch(/env/);
-    expect(d.validate?.({ ...(d.default as object), extra: 1 })).toMatch(/extra/);
+  it('the repo coordinates and the GitLab token are no longer settings (lane T: the deployment/gitlab connection)', () => {
+    expect(HOPE_SETTINGS_REGISTRY.get('vllm.placement.repo')).toBeUndefined();
+    expect(HOPE_SETTINGS_REGISTRY.get('vllm.placement.gitlabToken')).toBeUndefined();
+    expect(C4.credential).toContain('AiProviderConnection(deployment, gitlab)');
   });
 
   it('the pools with a Service in the deployment repo base default to asr and default (C-4 amendment)', () => {
@@ -71,12 +58,6 @@ describe('registration', () => {
     expect(d.validate?.(['asr', 'asr-gpu1'])).toBeUndefined();
     expect(d.validate?.(['Bad Name'])).toMatch(/pool name/);
     expect(d.validate?.(['asr', 'asr'])).toMatch(/once/);
-  });
-
-  it('the GitLab token is a closed vault-kv secret under VLLM_PLACEMENT_GITLAB_TOKEN (OD-1)', () => {
-    expect(C4.credential).toContain(VLLM_PLACEMENT_TOKEN_KEY);
-    expect(get(VLLM_PLACEMENT_TOKEN_KEY)).toMatchObject({ tier: 'vault-kv', sensitivity: 'secret', failMode: 'closed', globalOnly: true });
-    expect(toEnvVarName(VLLM_PLACEMENT_TOKEN_KEY)).toBe('VLLM_PLACEMENT_GITLAB_TOKEN');
   });
 });
 

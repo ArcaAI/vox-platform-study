@@ -20,6 +20,8 @@ const SERVICE_COPY: Record<ProviderService, string> = {
   vector: 'Bring your own Qdrant Cloud cluster for vector storage and retrieval. Without one, the platform’s shared vector plane serves this tenant.',
   'model-registry':
     'Credentials the platform uses to FETCH model weights — a Hugging Face token for gated repos, or an S3/MinIO key pair for a private weight store. Platform-managed: these are set once for every tenant, never per tenant.',
+  deployment:
+    'The GitLab deployment repository the vLLM placement service commits to, and the access token it commits with. Platform-managed: set once, never per tenant.',
 };
 
 /**

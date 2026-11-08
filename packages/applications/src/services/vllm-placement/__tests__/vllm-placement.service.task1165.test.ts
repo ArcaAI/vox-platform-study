@@ -6,7 +6,6 @@ import { VllmFleetReader } from '../../model-residency/vllm-fleet.reader';
 import {
   VLLM_CAPACITY_HEADROOM_KEY,
   VLLM_PLACEMENT_KEY,
-  VLLM_PLACEMENT_REPO_KEY,
   VLLM_PLACEMENT_SERVICE_POOLS_KEY,
   VLLM_PLACEMENT_STATUS_KEY,
 } from '../../settings-registry/descriptors/vllm-placement.descriptors';
@@ -50,10 +49,21 @@ function fakeGitLab(over: Partial<Record<keyof GitLabClientPort, unknown>> = {},
   return port as typeof port & GitLabClientPort;
 }
 
+/** The SYSTEM `AiProviderConnection(deployment, gitlab)` row as the placement service reads it. */
+interface ConnectionFixture {
+  enabled?: boolean;
+  token?: string | null;
+  baseUrl?: string;
+  extraJson?: Record<string, unknown>;
+  /** Override what `resolveCredential` answers (a Vault outage, a veto). */
+  outcome?: 'resolved' | 'absent' | 'denied' | 'unavailable';
+}
+
 interface Opts {
   roles?: string[];
   tenantId?: string;
-  token?: string | null;
+  /** `null` = no row at all. */
+  connection?: ConnectionFixture | null;
   status?: Record<string, unknown>;
   placement?: Record<string, unknown>;
   dcgm?: boolean;
@@ -66,7 +76,6 @@ function build(opts: Opts = {}) {
     [VLLM_POOLS_KEY]: POOLS,
     [VLLM_PLACEMENT_KEY]: opts.placement ?? CURRENT,
     [VLLM_CAPACITY_HEADROOM_KEY]: 1,
-    [VLLM_PLACEMENT_REPO_KEY]: { baseUrl: 'https://git.taphuynh.dev', project: 'arca/hope-v2-deployment', env: 'dev' },
     [VLLM_PLACEMENT_SERVICE_POOLS_KEY]: ['asr', 'default'],
     [VLLM_PLACEMENT_STATUS_KEY]: opts.status ?? {},
   };
@@ -93,10 +102,34 @@ function build(opts: Opts = {}) {
       return [];
     }),
   };
-  const secrets = {
-    getSecretOptional: vi.fn(async (name: string) =>
-      name === 'VLLM_PLACEMENT_GITLAB_TOKEN' ? (opts.token === undefined ? 'glpat-x' : (opts.token ?? undefined)) : undefined,
-    ),
+  const conn: ConnectionFixture | null =
+    opts.connection === null
+      ? null
+      : {
+          enabled: true,
+          token: 'glpat-x',
+          baseUrl: 'https://git.taphuynh.dev',
+          extraJson: { project: 'arca/hope-v2-deployment', env: 'dev' },
+          ...opts.connection,
+        };
+  const row = conn
+    ? {
+        service: 'deployment',
+        provider: 'gitlab',
+        enabled: conn.enabled,
+        baseUrl: conn.baseUrl,
+        extraJson: conn.extraJson,
+        encryptedApiKey: conn.token ? Buffer.from('vault:v1:cipher') : null,
+      }
+    : null;
+  const connections = {
+    findDefaultRow: vi.fn(async () => row),
+    resolveCredential: vi.fn(async () => {
+      const outcome = conn?.outcome ?? (!conn ? 'absent' : !conn.enabled ? 'denied' : conn.token ? 'resolved' : 'absent');
+      return outcome === 'resolved'
+        ? { outcome, apiKey: conn!.token!, baseUrl: conn!.baseUrl, extras: conn!.extraJson, funding: 'platform' }
+        : { outcome };
+    }),
   };
   const gitlab = opts.gitlab ?? fakeGitLab();
   const factory = vi.fn(() => gitlab);
@@ -107,8 +140,17 @@ function build(opts: Opts = {}) {
     ),
   };
   const fleet = new VllmFleetReader(effective as never, redis as never, prometheus as never);
-  const service = new VllmPlacementService(fleet, effective as never, write as never, { emit } as never, cls as never, secrets as never, factory, []);
-  return { service, write, gitlab, factory, emit, settings, secrets, heartbeats };
+  const service = new VllmPlacementService(
+    fleet,
+    effective as never,
+    write as never,
+    { emit } as never,
+    cls as never,
+    connections as never,
+    factory,
+    [],
+  );
+  return { service, write, gitlab, factory, emit, settings, connections, heartbeats };
 }
 
 const refusal = async (p: Promise<unknown>) => {
@@ -121,10 +163,11 @@ const actions = (emit: ReturnType<typeof vi.fn>) => emit.mock.calls.map((c) => (
 describe('platform-admin gate', () => {
   it('403 for a tenant admin or with a working tenant, before anything is read', async () => {
     for (const opts of [{ roles: ['TENANT_ADMIN'] }, { tenantId: '50000000-0000-0000-0000-000000000000' }]) {
-      const { service, secrets, factory } = build(opts);
+      const { service, connections, factory } = build(opts);
       await expect(service.getView()).rejects.toBeInstanceOf(ForbiddenException);
       await expect(service.apply({ placement: TWO_REPLICAS })).rejects.toBeInstanceOf(ForbiddenException);
-      expect(secrets.getSecretOptional).not.toHaveBeenCalled();
+      expect(connections.resolveCredential).not.toHaveBeenCalled();
+      expect(connections.findDefaultRow).not.toHaveBeenCalled();
       expect(factory).not.toHaveBeenCalled();
     }
   });
@@ -166,13 +209,36 @@ describe('apply — refusals before anything is written', () => {
     expect(forced.emit.mock.calls.at(-1)![1].data).toMatchObject({ action: 'vllm.placement.apply', force: true, unavailableGpus: [0] });
   });
 
-  it('503 PLACEMENT_CREDENTIAL_MISSING when Vault holds no token; nothing written, GitLab never called', async () => {
-    const { service, write, factory } = build({ token: null });
+  it.each([
+    ['no connection row', null],
+    ['a disabled connection', { enabled: false }],
+    ['a connection with no token', { token: null }],
+    ['a credential resolve that faulted', { outcome: 'unavailable' as const }],
+  ])('503 PLACEMENT_CREDENTIAL_MISSING for %s, naming the console card; nothing written, GitLab never called', async (_label, connection) => {
+    const { service, write, factory } = build({ connection });
     const { error, body } = await refusal(service.apply({ placement: TWO_REPLICAS }));
     expect(error.getStatus()).toBe(503);
     expect(body).toMatchObject({ code: 'PLACEMENT_CREDENTIAL_MISSING' });
+    expect(String(body.message)).toContain('AI providers → Deployment repository (GitLab)');
     expect(write.write).not.toHaveBeenCalled();
     expect(factory).not.toHaveBeenCalled();
+  });
+
+  it('reads the token from the SYSTEM deployment/gitlab connection, never from a tenant', async () => {
+    const { service, connections } = build();
+    await service.apply({ placement: TWO_REPLICAS });
+    expect(connections.resolveCredential).toHaveBeenCalledWith('deployment', 'gitlab', '00000000-0000-0000-0000-000000000000');
+    expect(connections.findDefaultRow).toHaveBeenCalledWith('deployment', 'gitlab', '00000000-0000-0000-0000-000000000000');
+  });
+
+  it('the repo coordinates are the connection`s baseUrl and extraJson.{project, env}', async () => {
+    const { service, factory, gitlab } = build({
+      connection: { baseUrl: 'https://gitlab.example.org', extraJson: { project: 'ops/deploy', env: 'staging' } },
+      gitlab: fakeGitLab({}, renderPlacementFiles(CURRENT, 'staging')),
+    });
+    await service.apply({ placement: TWO_REPLICAS });
+    expect(factory).toHaveBeenCalledWith({ baseUrl: 'https://gitlab.example.org', project: 'ops/deploy', env: 'staging' }, 'glpat-x');
+    expect(gitlab.commit.mock.calls[0][0].actions[0].file_path).toContain('overlays/staging/vllm/');
   });
 
   it('409 PLACEMENT_IN_PROGRESS while the last request`s MR is still open', async () => {
@@ -328,16 +394,39 @@ describe('status lifecycle on read (requested → committed → merged → synce
     expect(view.request).toMatchObject({ status: 'committed' });
   });
 
-  it('the view names the placement, repo, Service pools and whether the credential is present (never its value)', async () => {
-    const view = await build({ token: null }).service.getView();
+  it('the view names the placement, Service pools and the credential`s state and coordinates (never the token)', async () => {
+    const view = await build().service.getView();
     expect(view).toMatchObject({
       placement: CURRENT,
-      repo: { baseUrl: 'https://git.taphuynh.dev', project: 'arca/hope-v2-deployment', env: 'dev' },
       servicePools: ['asr', 'default'],
-      credential: 'missing',
+      credential: { configured: true, enabled: true, baseUrl: 'https://git.taphuynh.dev', project: 'arca/hope-v2-deployment', env: 'dev' },
       request: null,
       statusSource: 'heartbeats',
     });
+    expect(view).not.toHaveProperty('repo');
+    expect(JSON.stringify(view)).not.toContain('glpat-x');
     expect(placementIndexPath('dev')).toBeTruthy();
+  });
+
+  it('the view says a missing, keyless or disabled connection is not usable', async () => {
+    expect((await build({ connection: null }).service.getView()).credential).toEqual({
+      configured: false,
+      enabled: false,
+      baseUrl: null,
+      project: null,
+      env: null,
+    });
+    expect((await build({ connection: { token: null } }).service.getView()).credential).toMatchObject({
+      configured: false,
+      enabled: true,
+      project: 'arca/hope-v2-deployment',
+    });
+    expect((await build({ connection: { enabled: false } }).service.getView()).credential).toMatchObject({ configured: true, enabled: false });
+  });
+
+  it('a committed request is not refreshed from GitLab while the credential is unusable', async () => {
+    const { service, factory } = build({ connection: { enabled: false }, status: committed });
+    expect((await service.getView()).request).toMatchObject({ status: 'committed' });
+    expect(factory).not.toHaveBeenCalled();
   });
 });

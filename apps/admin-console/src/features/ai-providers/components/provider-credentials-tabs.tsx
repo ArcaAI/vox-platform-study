@@ -23,6 +23,7 @@ const TAB_LABEL: Record<ProviderService, string> = {
   rerank: 'Rerank',
   vector: 'Vector store',
   'model-registry': 'Model registry',
+  deployment: 'Deployment repository',
 };
 
 const DEFAULT_SERVICE: ProviderService = 'llm';

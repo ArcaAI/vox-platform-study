@@ -369,7 +369,7 @@ export class AdminModelResidencyResource extends AdminResource {
   /**
    * vLLM GPU placement and the last placement request
    *
-   * The desired placement (`vllm.placement`), the deployment repo it is committed to, the pools that have a Service there, whether the GitLab token is in Vault, and the last request with its status (requested → committed → merged → synced → running, or failed), refreshed on read from the merge request and the instance heartbeats.
+   * The desired placement (`vllm.placement`), the pools that have a Service in the deployment repo, the deployment repo connection (SYSTEM deployment/gitlab: token configured, enabled, base URL, project, env; never the token), and the last request with its status (requested → committed → merged → synced → running, or failed), refreshed on read from the merge request and the instance heartbeats.
    *
    * `GET /api/v1/admin/model-residency/vllm/placement` — `VllmResidencyController.placement`.
    */

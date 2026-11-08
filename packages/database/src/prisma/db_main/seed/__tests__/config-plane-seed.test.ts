@@ -188,6 +188,9 @@ describe('AiProviderConnection SYSTEM seed rows', () => {
       .map((c) => `${c.service}:${c.provider}`)
       .sort();
     expect(enabled).toEqual([
+      // TASK-1165 lane T — the deployment repo the vLLM placement service commits to: enabled with
+      // its coordinates and NO token, which a platform admin pastes from the console.
+      'deployment:gitlab',
       // TASK-952 D-1c — the platform's own dense-embeddings server. Enabled
       // Day-1 for the same reason the built-in llm engines are: it IS the
       // platform default, and `apps/harness` retrieval resolves its endpoint and
@@ -239,7 +242,12 @@ describe('AiProviderConnection SYSTEM seed rows', () => {
     // blank `huggingface` row reaches the Hub ANONYMOUSLY — a public repo pull, which is a
     // success, not a 401. Neither can spend a vendor account nobody configured, because there is
     // no vendor account on either row.
-    SYSTEM_AI_PROVIDER_CONNECTIONS.filter((c) => !isBuiltInLocalLlm(c) && !isInProcessEngine(c) && c.service !== 'model-registry').forEach((c) => {
+    //
+    // `deployment` (TASK-1165 lane T) is not a vendor account either: its keyless row is the repo
+    // coordinates only, and the placement service refuses to commit (503) until an admin adds a token.
+    SYSTEM_AI_PROVIDER_CONNECTIONS.filter(
+      (c) => !isBuiltInLocalLlm(c) && !isInProcessEngine(c) && c.service !== 'model-registry' && c.service !== 'deployment',
+    ).forEach((c) => {
       expect(c.enabled, `cloud ${c.service}:${c.provider} must seed disabled`).toBe(false);
     });
   });

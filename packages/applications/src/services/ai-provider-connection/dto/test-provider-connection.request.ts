@@ -75,4 +75,14 @@ export class TestProviderConnectionRequest {
   @IsOptional()
   @IsIn(PROVIDER_AUTH_MODES)
   authMode?: ProviderAuthMode;
+
+  @ApiPropertyOptional({
+    description:
+      'TASK-1165 — `deployment/gitlab` only: the repository path to check (`namespace/project`). Omit to use the stored `extraJson.project`.',
+    example: 'arca/hope-v2-deployment',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  project?: string;
 }
