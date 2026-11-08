@@ -55,8 +55,6 @@ export interface IAiModelEntity extends IBaseTaggedEntity {
   availability: Enums.AiModelAvailability;
   availabilityCheckedAt?: Date | null;
   availabilityDetail?: JsonValue | null;
-  /** Super-admin "platform default for task" election. */
-  isPlatformDefaultFor: Enums.AiTaskKind[];
   // TASK-1166 (D-3) — plans this built-in model is limited to; empty = every tenant.
   limitedToPlans?: Enums.TenantPlan[];
   memorySizeMb?: number | null;
@@ -116,7 +114,6 @@ export class AiModelEntity extends BaseTaggedEntity {
   private _availability: IAiModelEntity['availability'];
   private _availabilityCheckedAt?: IAiModelEntity['availabilityCheckedAt'];
   private _availabilityDetail?: IAiModelEntity['availabilityDetail'];
-  private _isPlatformDefaultFor: IAiModelEntity['isPlatformDefaultFor'];
   private _limitedToPlans: Enums.TenantPlan[];
   private _memorySizeMb?: IAiModelEntity['memorySizeMb'];
   private _computeType?: IAiModelEntity['computeType'];
@@ -156,7 +153,6 @@ export class AiModelEntity extends BaseTaggedEntity {
     this._availability = init.availability ?? Enums.AiModelAvailability.UNKNOWN;
     this._availabilityCheckedAt = init.availabilityCheckedAt;
     this._availabilityDetail = init.availabilityDetail;
-    this._isPlatformDefaultFor = init.isPlatformDefaultFor ?? [];
     this._limitedToPlans = init.limitedToPlans ?? [];
     this._memorySizeMb = init.memorySizeMb;
     this._computeType = init.computeType;
@@ -399,14 +395,6 @@ export class AiModelEntity extends BaseTaggedEntity {
     this.setProperty('availabilityDetail', value);
   }
 
-  get isPlatformDefaultFor(): IAiModelEntity['isPlatformDefaultFor'] {
-    return this._isPlatformDefaultFor;
-  }
-
-  set isPlatformDefaultFor(value: IAiModelEntity['isPlatformDefaultFor']) {
-    this.setProperty('isPlatformDefaultFor', value);
-  }
-
   get limitedToPlans(): Enums.TenantPlan[] {
     return this._limitedToPlans;
   }
@@ -555,14 +543,6 @@ export class AiModelEntity extends BaseTaggedEntity {
       this.setProperty('updatedBy', record.userId);
     }
     this.markAvailability(Enums.AiModelAvailability.AVAILABLE, null);
-  }
-
-  /** Replace the platform-default election (de-duplicated, order preserved). */
-  public setPlatformDefaultFor(kinds: Enums.AiTaskKind[], userId?: string): void {
-    this.setProperty('isPlatformDefaultFor', [...new Set(kinds)]);
-    if (userId) {
-      this.setProperty('updatedBy', userId);
-    }
   }
 
   public override validate(): void {

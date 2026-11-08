@@ -11,7 +11,7 @@
  * Boundaries mocked: repository, base client, event emitter, CLS.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { getMetadataStorage } from 'class-validator';
 import { AiDeploymentKind, AiModelAvailability, AiModelFormat, AiModelSource, AiTaskKind, ModelCategory, ModelTaskType, ModelType, ResourceStatusType, SYSTEM_TENANT_ID } from '@arcaai/domains';
 import { AiModelService } from '../aiModel.service';
@@ -63,7 +63,6 @@ function makeRow(over: Record<string, unknown> = {}) {
     availability: AiModelAvailability.UNKNOWN,
     availabilityCheckedAt: null,
     availabilityDetail: null,
-    isPlatformDefaultFor: [],
     provider: 'built-in',
     architecture: null,
     memorySizeMb: 1024,
@@ -92,11 +91,6 @@ function makeRow(over: Record<string, unknown> = {}) {
         target.resourceStatus = ResourceStatusType.DELETED;
         changes.resourceStatus = ResourceStatusType.DELETED;
       };
-      if (prop === 'setPlatformDefaultFor')
-        return (kinds: AiTaskKind[]) => {
-          target.isPlatformDefaultFor = [...new Set(kinds)];
-          changes.isPlatformDefaultFor = target.isPlatformDefaultFor;
-        };
       return target[prop];
     },
     set(target, prop: string, value) {
@@ -131,7 +125,6 @@ function makeService(cls = makeCls()) {
     findEnabledModels: vi.fn().mockResolvedValue([]),
     findByTaskType: vi.fn().mockResolvedValue([]),
     findByTaskTypeSharedRead: vi.fn().mockResolvedValue([]),
-    findPlatformDefaultsFor: vi.fn().mockResolvedValue([]),
     create: vi.fn(async (entity: unknown) => entity),
     update: vi.fn(async (_id: string, entity: unknown) => entity),
     updateWithVersion: vi.fn(async (_id: string, entity: unknown) => entity),
@@ -288,33 +281,22 @@ describe('AiModelService — localPath is derived, never stored (TASK-890 §3.11
 });
 
 describe('AiModelService — platform-default election', () => {
-  it('elects the target and clears each task from its previous holder, both through the base-client lane', async () => {
-    const { service, repo, emitter } = makeService();
-    const target = makeRow({ id: 'target', slug: 'new-default', version: 5 });
-    const holder = makeRow({ id: 'holder', slug: 'old-default', version: 9, isPlatformDefaultFor: [AiTaskKind.SPEECH_TO_TEXT, AiTaskKind.TEXT_TO_SPEECH] });
-    repo.findById.mockResolvedValueOnce(target);
-    repo.findPlatformDefaultsFor.mockResolvedValueOnce([holder]);
-
-    const result = await service.setPlatformDefaultFor('target', { tasks: [AiTaskKind.SPEECH_TO_TEXT] });
-
-    expect(repo.findPlatformDefaultsFor).toHaveBeenCalledWith(SYSTEM_TENANT_ID, AiTaskKind.SPEECH_TO_TEXT, BASE_CLIENT);
-    expect(holder.isPlatformDefaultFor).toEqual([AiTaskKind.TEXT_TO_SPEECH]);
-    expect(repo.updateWithVersion).toHaveBeenCalledWith('holder', holder, 9, BASE_CLIENT);
-    expect(repo.updateWithVersion).toHaveBeenCalledWith('target', target, 5, BASE_CLIENT);
-    expect(result.isPlatformDefaultFor).toEqual([AiTaskKind.SPEECH_TO_TEXT]);
-    // One sys-event per cleared holder + one for the election.
-    expect(emitter.emit).toHaveBeenCalledTimes(2);
-  });
-
-  it('refuses to elect a DISABLED row and lets an empty list withdraw a row', async () => {
+  // TASK-1166 OD-16 — the election is the SYSTEM `AiRoutingPolicy` row (unseating the previous holder
+  // included); the routing writes are pinned in `aiModel.platform-default.routing.task1166.test.ts`.
+  // These cases pin what happens BEFORE any routing write: no model row is ever written.
+  it('refuses to elect a DISABLED row (400), writing nothing', async () => {
     const { service, repo } = makeService();
     repo.findById.mockResolvedValueOnce(makeRow({ resourceStatus: ResourceStatusType.DISABLED }));
     await expect(service.setPlatformDefaultFor('row-1', { tasks: [AiTaskKind.TEXT_GENERATION] })).rejects.toBeInstanceOf(BadRequestException);
+    expect(repo.updateWithVersion).not.toHaveBeenCalled();
+  });
 
-    const row = makeRow({ isPlatformDefaultFor: [AiTaskKind.TEXT_GENERATION] });
-    repo.findById.mockResolvedValueOnce(row);
-    const result = await service.setPlatformDefaultFor('row-1', { tasks: [] });
-    expect(result.isPlatformDefaultFor).toEqual([]);
-    expect(repo.findPlatformDefaultsFor).not.toHaveBeenCalled();
+  it('without the routing store an election (or a withdrawal) cannot be recorded: 503, no model row written', async () => {
+    const { service, repo, emitter } = makeService();
+    repo.findById.mockResolvedValue(makeRow({ id: 'target', slug: 'new-default', version: 5 }));
+    await expect(service.setPlatformDefaultFor('target', { tasks: [AiTaskKind.SPEECH_TO_TEXT] })).rejects.toBeInstanceOf(ServiceUnavailableException);
+    await expect(service.setPlatformDefaultFor('target', { tasks: [] })).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(repo.updateWithVersion).not.toHaveBeenCalled();
+    expect(emitter.emit).not.toHaveBeenCalled();
   });
 });

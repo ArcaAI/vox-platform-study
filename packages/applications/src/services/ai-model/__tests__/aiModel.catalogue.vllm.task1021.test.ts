@@ -21,7 +21,6 @@ const VLLM_ROW = {
   taskType: 'AUTOMATIC_SPEECH_RECOGNITION',
   deploymentKind: 'SELF_HOSTED',
   availability: 'MISSING',
-  isPlatformDefaultFor: [],
   resourceStatus: 'ENABLED',
   tags: [],
   metaData: { asr: { quantization: 'none', maxModelLen: 448 }, serving: { vramGiB: 5, maxNumSeqs: 64 } },

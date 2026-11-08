@@ -51,7 +51,6 @@ function row(init: RowInit) {
     taskType: init.taskType ?? ModelTaskType.TEXT_GENERATION,
     deploymentKind: init.deploymentKind ?? AiDeploymentKind.SELF_HOSTED,
     availability: init.availability ?? AiModelAvailability.NOT_APPLICABLE,
-    isPlatformDefaultFor: [],
     resourceStatus: ResourceStatusType.ENABLED,
     tags: init.tags ?? [],
     metaData: null,

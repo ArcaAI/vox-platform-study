@@ -368,7 +368,6 @@ describe('AiModelDtoMapper.toResponse — asrProfile (TASK-934)', () => {
       availability: 'UNKNOWN',
       availabilityCheckedAt: null,
       availabilityDetail: null,
-      isPlatformDefaultFor: [],
       provider: null,
       architecture: null,
       memorySizeMb: null,

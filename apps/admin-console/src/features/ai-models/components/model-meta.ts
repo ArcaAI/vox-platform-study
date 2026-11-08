@@ -137,7 +137,14 @@ export const DEPLOYMENT_KIND_LABELS: Record<AiDeploymentKind, string> = { SELF_H
 
 export const AVAILABILITY_OPTIONS: AiModelAvailability[] = ['AVAILABLE', 'MISSING', 'PARTIAL', 'NOT_APPLICABLE', 'UNKNOWN'];
 
-/** The platform-default election vocabulary, in product order. */
+/**
+ * TASK-1166 OD-16 — the kinds a platform-default election may WRITE (`PATCH :id/platform-default`
+ * answers 400 for any other). Every other kind a model is the platform default for comes from a SYSTEM
+ * routing-policy default and is shown read-only.
+ */
+export const EDITABLE_PLATFORM_DEFAULT_TASKS: readonly AiTaskKind[] = ['SPEECH_TO_TEXT', 'TEXT_GENERATION', 'TEXT_TO_SPEECH'];
+
+/** The task-kind vocabulary (what `isPlatformDefaultFor` may report), in product order. */
 export const TASK_KIND_OPTIONS: AiTaskKind[] = [
   'SPEECH_TO_TEXT',
   'TEXT_GENERATION',

@@ -1,4 +1,4 @@
-import { AiModelEntity, ModelTaskType } from '@arcaai/domains';
+import { AiModelEntity, AiTaskKind, ModelTaskType } from '@arcaai/domains';
 import { textWireProvider } from '../agent/text-generation-spec';
 import type { ProviderClass } from '../ai-provider-connection/constants';
 import { MODEL_TASK_TYPE_TO_PIPELINE_TAG } from './constants';
@@ -18,6 +18,8 @@ export interface CatalogueModelContext {
   notInPlan?: boolean;
   /** TASK-1166 — the caller switched this model, or its built-in provider, off (D-3, OD-11). */
   optedOut?: boolean;
+  /** TASK-1166 OD-16 — DERIVED from the SYSTEM routing elections; absent: none. */
+  isPlatformDefaultFor?: readonly AiTaskKind[];
 }
 
 function asPlainObject(value: unknown): Record<string, unknown> | undefined {
@@ -109,7 +111,7 @@ export function toCatalogueModel(entity: AiModelEntity, context: CatalogueModelC
     readinessDetail: context.readinessDetail,
     capabilities: capabilitiesOf(entity),
     asrProfile: asrProfileOf(entity),
-    isPlatformDefaultFor: entity.isPlatformDefaultFor ?? [],
+    isPlatformDefaultFor: [...(context.isPlatformDefaultFor ?? [])],
     resourceStatus: entity.resourceStatus,
     usable: context.usable,
     unusableReason: context.unusableReason,

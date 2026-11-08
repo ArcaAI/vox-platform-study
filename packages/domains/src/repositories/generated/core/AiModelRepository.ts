@@ -8,6 +8,26 @@ import { AiModel } from '../../../models';
 import { CoreUnitOfWorkService } from '../../../common/unitsOfWork/core';
 import { ResourceStatusType, ModelTaskType, AiModelSource, AiModelFormat, AiTaskKind } from '../../../enums';
 
+/**
+ * TASK-1166 OD-7 / OD-16 — the `AiRoutingPolicy` task key a platform-default election writes, per
+ * task kind. The SYSTEM default row for that key IS the platform default; a kind absent here has no
+ * platform-default election. Shared by the registry write (`AiModelService.setPlatformDefaultFor`),
+ * the derived `isPlatformDefaultFor` response field and {@link AiModelRepository.findPlatformDefaultsFor}.
+ */
+export const PLATFORM_DEFAULT_TASK_KEY_BY_KIND: Readonly<Partial<Record<AiTaskKind, string>>> = Object.freeze({
+  [AiTaskKind.TEXT_GENERATION]: 'text.generation',
+  [AiTaskKind.SPEECH_TO_TEXT]: 'stt.transcribe',
+  [AiTaskKind.TEXT_TO_SPEECH]: 'tts.synthesize',
+});
+
+/**
+ * TASK-1166 OD-16 — every routing task key → its task kind, the READ side of `isPlatformDefaultFor`:
+ * a model is the platform default for kind K when it holds a live SYSTEM default row for ANY key
+ * mapping to K. Declared once in `@arcaai/database` (the seed needs it too, and cannot import this
+ * package); re-exported here beside the WRITE-side map above.
+ */
+export { AI_TASK_KIND_BY_ROUTING_TASK_KEY } from '@arcaai/database';
+
 @Injectable()
 export class AiModelRepository extends Repository<AiModelEntity, AiModel> {
   constructor(private readonly unitOfWorkService: CoreUnitOfWorkService) {
@@ -200,18 +220,24 @@ export class AiModelRepository extends Repository<AiModelEntity, AiModel> {
   }
 
   /**
-   * Registry rows (SYSTEM tenant) elected as the platform default for `kind`
-   * (TASK-860 `isPlatformDefaultFor`). Only ENABLED rows can hold an
-   * election, and the service keeps it to at most one — a second result here
-   * is a data defect, not a resolution rule. Routed through `tx` when the
-   * caller is on the cross-tenant base-client lane.
+   * Registry rows elected as the platform default for `kind` (TASK-1166 OD-16).
+   *
+   * The election is the `tenantId` tier's `AiRoutingPolicy` default row (OD-7) for the kind's
+   * election key ({@link PLATFORM_DEFAULT_TASK_KEY_BY_KIND}); the `AiModel.isPlatformDefaultFor`
+   * column it used to read is gone. A kind with no election key has no platform default: `[]`.
+   * Only ENABLED models qualify; the partial unique index keeps it to at most one row. Routed
+   * through `tx` when the caller is on the cross-tenant base-client lane.
    */
   async findPlatformDefaultsFor(tenantId: string, kind: AiTaskKind, tx?: Prisma.TransactionClient | any): Promise<AiModelEntity[]> {
+    const taskKey = PLATFORM_DEFAULT_TASK_KEY_BY_KIND[kind];
+    if (!taskKey) return [];
     const args = {
       where: {
         tenantId,
-        isPlatformDefaultFor: { has: kind },
         resourceStatus: ResourceStatusType.ENABLED,
+        routingPolicies: {
+          some: { tenantId, taskKey, isDefault: true, resourceStatus: { not: ResourceStatusType.DELETED } },
+        },
       },
       orderBy: { name: 'asc' as const },
     };

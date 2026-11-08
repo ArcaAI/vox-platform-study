@@ -262,7 +262,9 @@ describe('seedAiModels uses the merge on UPDATE and is unchanged on CREATE', () 
     await seedAiModels(client as never);
     expect(client.aiModel.update).not.toHaveBeenCalled();
     expect(creates).toHaveLength(DEFAULT_AI_MODELS.length);
-    for (const row of DEFAULT_AI_MODELS) {
+    // Verbatim, minus the seed-local `isPlatformDefaultFor` (TASK-1166 OD-16: it drives the SYSTEM
+    // routing elections and is never persisted — the column is gone).
+    for (const { isPlatformDefaultFor: _election, ...row } of DEFAULT_AI_MODELS) {
       expect(creates.find((c) => c.data.slug === row.slug)?.data, row.slug).toEqual(row);
     }
   });

@@ -501,7 +501,6 @@ describe('AiModelFactory', () => {
       expect(model.deploymentKind).toBe(AiDeploymentKind.SELF_HOSTED);
       expect(model.gated).toBe(false);
       expect(model.languages).toEqual([]);
-      expect(model.isPlatformDefaultFor).toEqual([]);
       expect(model.wireModelId).toBeNull();
       expect(model.license).toBeNull();
       expect(model.baseModel).toBeNull();
@@ -530,7 +529,6 @@ describe('AiModelFactory', () => {
         hfRevision: 'sha1',
         bucketPrefix: 'medical-ner/abc/',
         primaryObject: 'model.safetensors',
-        isPlatformDefaultFor: ['NAMED_ENTITY_RECOGNITION' as never],
       });
 
       expect(model.license).toBe('mit');
@@ -540,7 +538,6 @@ describe('AiModelFactory', () => {
       expect(model.hfRevision).toBe('sha1');
       expect(model.bucketPrefix).toBe('medical-ner/abc/');
       expect(model.primaryObject).toBe('model.safetensors');
-      expect(model.isPlatformDefaultFor).toEqual(['NAMED_ENTITY_RECOGNITION']);
     });
   });
 });

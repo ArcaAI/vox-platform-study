@@ -32,7 +32,6 @@ export interface CreateAiModelProps extends BaseEntityFactoryCreateProps {
   hfRevision?: IAiModelEntity['hfRevision'];
   bucketPrefix?: IAiModelEntity['bucketPrefix'];
   primaryObject?: IAiModelEntity['primaryObject'];
-  isPlatformDefaultFor?: IAiModelEntity['isPlatformDefaultFor'];
   limitedToPlans?: IAiModelEntity['limitedToPlans'];
   // Canonical runtime provider + architecture family.
   provider?: IAiModelEntity['provider'];
@@ -106,7 +105,6 @@ export class AiModelFactory {
           : Enums.AiModelAvailability.UNKNOWN,
       availabilityCheckedAt: null,
       availabilityDetail: null,
-      isPlatformDefaultFor: props.isPlatformDefaultFor ?? [],
       limitedToPlans: [...new Set(props.limitedToPlans ?? [])],
       memorySizeMb: props.memorySizeMb ?? null,
       computeType: props.computeType ?? null,

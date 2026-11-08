@@ -39,7 +39,6 @@ function entity(): AiModelEntity {
     gated: false,
     languages: ['en'],
     availability: AiModelAvailability.UNKNOWN,
-    isPlatformDefaultFor: [],
     resourceStatus: ResourceStatusType.ENABLED,
     version: 7,
     tags: [],

@@ -537,7 +537,13 @@ export interface AiModelSeed {
   primaryObject?: string;
   /** Rows with nothing in the bucket (cloud, package-bundled weights) seed NOT_APPLICABLE. */
   availability?: (typeof AiModelAvailability)[keyof typeof AiModelAvailability];
-  /** Platform-default election per task (README §3.6). At most one enabled row per task. */
+  /**
+   * Platform-default election per task (README §3.6). At most one enabled row per task. SEED-LOCAL since
+   * TASK-1166 OD-16 dropped the `AiModel` column: never persisted; `seedAiRoutingPolicy` turns the three
+   * chain kinds (TEXT_GENERATION, SPEECH_TO_TEXT, TEXT_TO_SPEECH) into SYSTEM `AiRoutingPolicy` elections.
+   * The other kinds are recorded here for the catalogue tests only; their routing elections are slug-pinned
+   * in `SYSTEM_TASK_DEFAULT_ROUTING`.
+   */
   isPlatformDefaultFor?: (typeof AiTaskKind)[keyof typeof AiTaskKind][];
   /** Canonical serving provider. */
   provider: AiModelProvider;

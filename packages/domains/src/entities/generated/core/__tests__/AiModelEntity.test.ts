@@ -11,7 +11,6 @@ import {
   AiModelFormat,
   AiModelAvailability,
   AiDeploymentKind,
-  AiTaskKind,
   ModelCategory,
   ModelTaskType,
   ModelType,
@@ -39,7 +38,6 @@ function createTestEntity(overrides: Partial<IAiModelEntity> = {}): AiModelEntit
     gated: false,
     languages: [],
     availability: AiModelAvailability.UNKNOWN,
-    isPlatformDefaultFor: [],
     memorySizeMb: 3000,
     computeType: 'float16',
     checksum: null,
@@ -259,7 +257,6 @@ describe('AiModelEntity', () => {
         primaryObject: 'ggml-model-f16.bin',
         manifestDigest: 'deadbeef',
         availability: AiModelAvailability.AVAILABLE,
-        isPlatformDefaultFor: [AiTaskKind.SPEECH_TO_TEXT],
       });
 
       expect(entity.libraryName).toBe('whisper.cpp');
@@ -274,7 +271,8 @@ describe('AiModelEntity', () => {
       expect(entity.primaryObject).toBe('ggml-model-f16.bin');
       expect(entity.manifestDigest).toBe('deadbeef');
       expect(entity.availability).toBe(AiModelAvailability.AVAILABLE);
-      expect(entity.isPlatformDefaultFor).toEqual([AiTaskKind.SPEECH_TO_TEXT]);
+      // TASK-1166 OD-16 — the platform-default election is an `AiRoutingPolicy` row, not an entity field.
+      expect(entity).not.toHaveProperty('isPlatformDefaultFor');
     });
 
     it('isCloud reflects deploymentKind, not the deprecated format pseudo-values', () => {
@@ -317,17 +315,6 @@ describe('AiModelEntity', () => {
       expect(entity.changes).toHaveProperty('updatedBy', 'user-9');
       // The mount path is DERIVED from the identity above; no column carries it any more.
       expect(entity.changes).not.toHaveProperty('localPath');
-    });
-
-    it('setPlatformDefaultFor replaces the task list through change tracking', () => {
-      const entity = createTestEntity({ isPlatformDefaultFor: [AiTaskKind.SPEECH_TO_TEXT] });
-
-      entity.setPlatformDefaultFor([AiTaskKind.TEXT_GENERATION, AiTaskKind.TEXT_GENERATION], 'user-1');
-
-      // De-duplicated; order preserved.
-      expect(entity.isPlatformDefaultFor).toEqual([AiTaskKind.TEXT_GENERATION]);
-      expect(entity.changes).toHaveProperty('isPlatformDefaultFor', [AiTaskKind.TEXT_GENERATION]);
-      expect(entity.changes).toHaveProperty('updatedBy', 'user-1');
     });
 
     it('validate rejects an empty libraryName / servedBy and a CLOUD row without a wireModelId', () => {

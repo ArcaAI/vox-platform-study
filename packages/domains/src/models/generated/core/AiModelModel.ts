@@ -36,7 +36,6 @@ export class AiModel extends BaseTenantDataModel {
   public availability: Enums.AiModelAvailability;
   public availabilityCheckedAt: Date | null;
   public availabilityDetail: JsonValue | null;
-  public isPlatformDefaultFor: Enums.AiTaskKind[];
   public limitedToPlans: Enums.TenantPlan[];
   public memorySizeMb: number | null;
   public computeType: string | null;
@@ -91,7 +90,6 @@ export class AiModel extends BaseTenantDataModel {
     this.availability = data.availability;
     this.availabilityCheckedAt = data.availabilityCheckedAt;
     this.availabilityDetail = data.availabilityDetail;
-    this.isPlatformDefaultFor = data.isPlatformDefaultFor;
     this.limitedToPlans = data.limitedToPlans;
     this.memorySizeMb = data.memorySizeMb;
     this.computeType = data.computeType;

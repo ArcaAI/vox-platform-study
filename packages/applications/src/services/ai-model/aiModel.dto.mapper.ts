@@ -1,4 +1,4 @@
-import { AiModelEntity } from '@arcaai/domains';
+import { AiModelEntity, AiTaskKind } from '@arcaai/domains';
 import { ModelResponse, ModelServingFactsResponse, RegisteredModelViewResponse } from './dto';
 import type { ModelLifecycleStatus } from './lifecycle/model-lifecycle.types';
 import { MODEL_TASK_TYPE_TO_PIPELINE_TAG, derivedLocalPath } from './constants';
@@ -9,8 +9,14 @@ export class AiModelDtoMapper {
    * The read-only registry view (any admin): descriptive columns + a one-word
    * status. Built field by field from an allow-list — never by spreading the
    * full response — so a column added to the row later cannot leak through it.
+   *
+   * `platformDefaultFor` is DERIVED by the caller from the SYSTEM routing elections (TASK-1166 OD-16).
    */
-  static toRegisteredModelView(entity: AiModelEntity, lifecycleStatus: ModelLifecycleStatus): RegisteredModelViewResponse {
+  static toRegisteredModelView(
+    entity: AiModelEntity,
+    lifecycleStatus: ModelLifecycleStatus,
+    platformDefaultFor: readonly AiTaskKind[] = [],
+  ): RegisteredModelViewResponse {
     return {
       id: entity.id,
       slug: entity.slug,
@@ -27,13 +33,14 @@ export class AiModelDtoMapper {
       memorySizeMb: entity.observedMemoryMb ?? entity.memorySizeMb ?? null,
       lifecycleStatus,
       availability: entity.availability,
-      isPlatformDefaultFor: [...(entity.isPlatformDefaultFor ?? [])],
+      isPlatformDefaultFor: [...platformDefaultFor],
       resourceStatus: entity.resourceStatus,
       updatedAt: new Date(entity.updatedAt).toISOString(),
     };
   }
 
-  static toResponse(entity: AiModelEntity): ModelResponse {
+  /** `platformDefaultFor` is DERIVED by the caller from the SYSTEM routing elections (TASK-1166 OD-16). */
+  static toResponse(entity: AiModelEntity, platformDefaultFor: readonly AiTaskKind[] = []): ModelResponse {
     return {
       id: entity.id,
       name: entity.name,
@@ -62,7 +69,7 @@ export class AiModelDtoMapper {
       availability: entity.availability,
       availabilityCheckedAt: entity.availabilityCheckedAt ?? null,
       availabilityDetail: entity.availabilityDetail ?? null,
-      isPlatformDefaultFor: entity.isPlatformDefaultFor ?? [],
+      isPlatformDefaultFor: [...platformDefaultFor],
       provider: entity.provider ?? null,
       architecture: entity.architecture ?? null,
       memorySizeMb: entity.memorySizeMb,

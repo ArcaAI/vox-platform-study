@@ -29,40 +29,10 @@
  */
 import type { AiTaskKind } from '../../../generated/core-prisma-client/enums';
 import type { CorePrismaClient } from '../../../client';
+import { AI_TASK_KIND_BY_ROUTING_TASK_KEY } from '../../../ai-task-kind-by-routing-task-key';
 import { SYSTEM_TENANT_ID, SYSTEM_USER_ID } from './00-constants';
-
-/**
- * `taskKey` → `taskKind`, mirrored from `AI_TASK_KIND_BY_TASK_KEY` in
- * `ai-routing-policy/constants.ts` (the seed cannot import from it). `?? null`
- * is fail-closed — an unrecognised key stays unclassified rather than guessed.
- */
-const AI_TASK_KIND_BY_SEEDED_TASK_KEY: Record<string, AiTaskKind> = {
-  'harness.judge': 'TEXT_GENERATION',
-  'vlm.extract': 'VISION_EXTRACTION',
-  'nlp.ner': 'NAMED_ENTITY_RECOGNITION',
-  'nlp.classification': 'TEXT_CLASSIFICATION',
-  'nlp.diagnosis': 'TEXT_CLASSIFICATION',
-  'nlp.sentiment': 'TEXT_CLASSIFICATION',
-  'nlp.toxicity': 'TEXT_CLASSIFICATION',
-  // TASK-1016 (OD-1a) — LLM generations delegated to `text`, not encoder heads.
-  'nlp.topic': 'TEXT_GENERATION',
-  'nlp.intent': 'TEXT_GENERATION',
-  'guardrail.validate': 'CONTENT_SAFETY',
-  'guardrail.safety': 'CONTENT_SAFETY',
-  'guardrail.groundedness': 'GROUNDEDNESS',
-  'guardrail.pii': 'PII_DETECTION',
-  'guardrail.pii.spans': 'PII_DETECTION',
-  // TASK-1049 R1 / TASK-1050 — the injection classifier and the four safety-judge lanes.
-  'guardrail.injection': 'CONTENT_SAFETY',
-  'guardrail.judge.injection': 'CONTENT_SAFETY',
-  'guardrail.judge.unsafe_content': 'CONTENT_SAFETY',
-  'guardrail.judge.clinical_safety': 'CONTENT_SAFETY',
-  'guardrail.judge.leakage': 'CONTENT_SAFETY',
-  // TASK-1150 (OD-4) — the task defaults a failed agent model falls to.
-  'text.generation': 'TEXT_GENERATION',
-  'stt.transcribe': 'SPEECH_TO_TEXT',
-  'tts.synthesize': 'TEXT_TO_SPEECH',
-};
+import { DEFAULT_AI_MODELS } from './06-ai-models';
+import type { AiModelSeed } from './ai-models/shared';
 
 export interface TaskDefaultRoutingSeed {
   /** Deterministic `AiRoutingPolicy.id` for the SYSTEM elected default. */
@@ -155,9 +125,9 @@ export const SYSTEM_TASK_DEFAULT_ROUTING: TaskDefaultRoutingSeed[] = [
 ];
 
 /**
- * TASK-1150 (OD-4) — the three chain task defaults. Not a slug here: the catalogue already says who
- * the platform default is (`AiModel.isPlatformDefaultFor`), and a second copy of that answer would
- * drift. The agent still selects its own model; these are what it falls to.
+ * TASK-1150 (OD-4) — the three chain task defaults. Not a slug here: the seed catalogue already says
+ * who the platform default is (each definition's seed-local `isPlatformDefaultFor`), and a second copy
+ * of that answer would drift. The agent still selects its own model; these are what it falls to.
  */
 export const SYSTEM_TASK_DEFAULT_FROM_CATALOGUE: ReadonlyArray<{ id: string; taskKey: string; taskKind: AiTaskKind }> = [
   { id: '89000000-0000-0000-0000-000000000020', taskKey: 'text.generation', taskKind: 'TEXT_GENERATION' },
@@ -165,8 +135,22 @@ export const SYSTEM_TASK_DEFAULT_FROM_CATALOGUE: ReadonlyArray<{ id: string; tas
   { id: '89000000-0000-0000-0000-000000000022', taskKey: 'tts.synthesize', taskKind: 'TEXT_TO_SPEECH' },
 ];
 
+/** The slice of a seed definition that decides a platform-default election. */
+type ElectingDefinition = Pick<AiModelSeed, 'slug' | 'isPlatformDefaultFor'> & { resourceStatus?: string };
+
+/**
+ * TASK-1166 OD-16 — the slug of the ENABLED seed definition that elects `kind`. `isPlatformDefaultFor`
+ * on a seed definition is a SEED-LOCAL input that only drives these SYSTEM routing elections; the
+ * `AiModel` column of that name is gone, so it is never persisted (`06-ai-models.ts` strips it).
+ */
+export function seededPlatformDefaultSlug(kind: AiTaskKind, catalog: ReadonlyArray<ElectingDefinition> = DEFAULT_AI_MODELS): string | undefined {
+  return catalog.find((m) => (m.resourceStatus ?? 'ENABLED') === 'ENABLED' && ((m.isPlatformDefaultFor ?? []) as readonly string[]).includes(kind))
+    ?.slug;
+}
+
 export const seedAiRoutingPolicy = async (
   client: CorePrismaClient,
+  catalog: ReadonlyArray<ElectingDefinition> = DEFAULT_AI_MODELS,
 ): Promise<{ success: true; created: number; skipped: number; unresolved: number }> => {
   console.log('Seeding SYSTEM AiRoutingPolicy elected defaults ...');
 
@@ -175,7 +159,11 @@ export const seedAiRoutingPolicy = async (
   let unresolved = 0;
   const rows = [
     ...SYSTEM_TASK_DEFAULT_ROUTING,
-    ...SYSTEM_TASK_DEFAULT_FROM_CATALOGUE.map((row) => ({ ...row, tenantId: SYSTEM_TENANT_ID, modelSlug: undefined })),
+    ...SYSTEM_TASK_DEFAULT_FROM_CATALOGUE.map((row) => ({
+      ...row,
+      tenantId: SYSTEM_TENANT_ID,
+      modelSlug: seededPlatformDefaultSlug(row.taskKind, catalog),
+    })),
   ];
   for (const row of rows) {
     const elected = await client.aiRoutingPolicy.findFirst({
@@ -188,16 +176,17 @@ export const seedAiRoutingPolicy = async (
       continue;
     }
 
+    if (!row.modelSlug) {
+      console.warn(`  ⚠️  "${row.taskKey}": no ENABLED seed definition elects it — NOT seeded (the task fails closed)`);
+      unresolved += 1;
+      continue;
+    }
     const model = await client.aiModel.findFirst({
-      where: {
-        tenantId: SYSTEM_TENANT_ID,
-        resourceStatus: 'ENABLED',
-        ...(row.modelSlug ? { slug: row.modelSlug } : { isPlatformDefaultFor: { has: AI_TASK_KIND_BY_SEEDED_TASK_KEY[row.taskKey]! } }),
-      },
+      where: { tenantId: SYSTEM_TENANT_ID, resourceStatus: 'ENABLED', slug: row.modelSlug },
       select: { id: true, slug: true },
     });
     if (!model) {
-      console.warn(`  ⚠️  "${row.taskKey}" → ${row.modelSlug ?? 'isPlatformDefaultFor'}: no ENABLED SYSTEM AiModel answers — NOT seeded (the task fails closed)`);
+      console.warn(`  ⚠️  "${row.taskKey}" → ${row.modelSlug}: no ENABLED SYSTEM AiModel answers — NOT seeded (the task fails closed)`);
       unresolved += 1;
       continue;
     }
@@ -208,7 +197,8 @@ export const seedAiRoutingPolicy = async (
         id: row.id,
         tenantId: row.tenantId,
         taskKey: row.taskKey,
-        taskKind: AI_TASK_KIND_BY_SEEDED_TASK_KEY[row.taskKey] ?? null,
+        // `taskKey` → `taskKind` through the ONE shared map (TASK-1166 OD-16); `?? null` is fail-closed.
+        taskKind: AI_TASK_KIND_BY_ROUTING_TASK_KEY[row.taskKey] ?? null,
         displayName: model.slug,
         modelId: model.id,
         isDefault: true,

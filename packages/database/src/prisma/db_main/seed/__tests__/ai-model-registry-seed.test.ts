@@ -455,7 +455,8 @@ describe('seedAiModels upsert', () => {
     expect(kokoro.data.libraryName).toBe('kokoro');
     expect(kokoro.data.servedBy).toBe('tts');
     expect(kokoro.data.deploymentKind).toBe('SELF_HOSTED');
-    expect(kokoro.data.isPlatformDefaultFor).toEqual(['TEXT_TO_SPEECH']);
+    // TASK-1166 OD-16 — the election is seed-local (drives the SYSTEM routing row); never written to the row.
+    expect(kokoro.data).not.toHaveProperty('isPlatformDefaultFor');
     expect(kokoro.data.languages).toEqual(['en']);
     expect(kokoro.data.gated).toBe(false);
     expect(kokoro.data).not.toHaveProperty('resourceStatus');
@@ -486,6 +487,8 @@ describe('seedAiModels upsert', () => {
     expect(creates).toHaveLength(36);
     expect(client.aiModel.update).not.toHaveBeenCalled();
     creates.forEach(({ data }) => expect(data.tenantId).toBe(SYSTEM_TENANT_ID));
+    // TASK-1166 OD-16 — the seed-local election never reaches the row (the column is gone).
+    creates.forEach(({ data }) => expect(data).not.toHaveProperty('isPlatformDefaultFor'));
   });
 });
 

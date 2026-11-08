@@ -24,7 +24,6 @@ const row = (id: string, over: Record<string, unknown> = {}) => ({
   taskType: 'TEXT_GENERATION',
   deploymentKind: 'SELF_HOSTED',
   availability: 'NOT_APPLICABLE',
-  isPlatformDefaultFor: [],
   resourceStatus: 'ENABLED',
   tags: [],
   metaData: null,
