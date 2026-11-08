@@ -14,7 +14,7 @@ import { CancelDownloadDialog } from '../cancel-download-dialog';
 import { DownloadJobsDrawer } from '../download-jobs-drawer';
 import { RegisterModelSheet } from '../register-model-sheet';
 import { UnregisterModelDialog } from '../unregister-model-dialog';
-import { BASE_MODEL, PREVIEW, envelope, modelWith, stubFetch } from './fixtures.task1019';
+import { BASE_MODEL, PREVIEW, TENANT_ADMIN_SESSION, envelope, modelWith, stubFetch } from './fixtures.task1019';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -63,7 +63,7 @@ describe.each(THEMES)('axe — %s theme', (theme) => {
     expect(await axe(clean)).toHaveNoViolations();
   });
 
-  it.each(['HUGGINGFACE', 'MLFLOW', 'LOCAL'] as const)('the Register model sheet renders no violations on the %s tab', async (tab) => {
+  it.each(['PROVIDER', 'HUGGINGFACE', 'MLFLOW', 'LOCAL'] as const)('the Register model sheet renders no violations on the %s tab', async (tab) => {
     applyTheme(theme);
     stubFetch((url) => {
       if (url.includes('hub/preview')) return Response.json(PREVIEW);
@@ -71,7 +71,7 @@ describe.each(THEMES)('axe — %s theme', (theme) => {
       return Response.json(null);
     });
     renderWithProviders(<RegisterModelSheet open onOpenChange={() => {}} initialTab={tab} />);
-    const dialog = await screen.findByRole('dialog', { name: 'Register model' });
+    const dialog = await screen.findByRole('dialog', { name: 'Register models' });
     if (tab === 'HUGGINGFACE') {
       fireEvent.change(within(dialog).getByLabelText(/^repository id/i), { target: { value: 'org/whisper-ml-en' } });
       await within(dialog).findByRole('group', { name: 'Model summary' });
@@ -97,21 +97,22 @@ describe.each(THEMES)('axe — %s theme', (theme) => {
     expect(await axe(await screen.findByRole('dialog', { name: 'Cancel download' }))).toHaveNoViolations();
   });
 
-  it('the read-only registry grid (non-manager) renders no violations', async () => {
+  it('the tenant Models view (non-manager) renders no violations', async () => {
     applyTheme(theme);
-    stubFetch((url) =>
-      url.includes('/access')
-        ? Response.json({ canManage: false, tenantManagementEnabled: false })
-        : Response.json({
-            data: [
-              { id: 'r-1', slug: 'whisper', name: 'Whisper', description: null, taskType: 'AUTOMATIC_SPEECH_RECOGNITION', libraryName: 'whisper.cpp', format: 'WHISPER_CPP', servedBy: 'stt', deploymentKind: 'SELF_HOSTED', license: 'mit', gated: false, languages: ['en'], memorySizeMb: 1, lifecycleStatus: 'SERVING', availability: 'AVAILABLE', isPlatformDefaultFor: [], resourceStatus: 'ENABLED', updatedAt: '2026-07-01T00:00:00.000Z' },
-            ],
-            total: 1,
-            page: 0,
-            limit: 25,
-            totalPages: 1,
-          }),
-    );
+    stubFetch((url) => {
+      if (url === '/api/auth/session') return Response.json(TENANT_ADMIN_SESSION);
+      if (url.includes('/access')) return Response.json({ canManage: false, tenantManagementEnabled: false });
+      if (url.includes('ai-models/catalogue'))
+        return Response.json({
+          providers: [{ id: 'hope', group: 'hope', name: 'Hope', providerClass: null, connectionId: null, usable: true, reason: null, modelCount: 2 }],
+          models: [
+            { id: 'c-1', slug: 'whisper', name: 'Whisper', description: null, taskType: 'AUTOMATIC_SPEECH_RECOGNITION', providerId: 'hope', provider: 'vllm', providerClass: 'platform-self-host', readiness: 'ready', readinessCheckedAt: null, readinessDetail: null, usable: true, unusableReason: null, notInPlan: false, optedOut: false },
+            { id: 'c-2', slug: 'big', name: 'Big model', description: null, taskType: 'TEXT_GENERATION', providerId: 'hope', provider: 'vllm', providerClass: 'platform-self-host', readiness: 'ready', readinessCheckedAt: null, readinessDetail: null, usable: false, unusableReason: 'not-in-plan', notInPlan: true, optedOut: false },
+          ],
+        });
+      if (url.includes('opt-outs')) return Response.json([]);
+      return Response.json(null);
+    });
     const { container } = renderWithProviders(<AccessScreen />);
     await screen.findByText('Whisper');
     expect(await axe(container)).toHaveNoViolations();

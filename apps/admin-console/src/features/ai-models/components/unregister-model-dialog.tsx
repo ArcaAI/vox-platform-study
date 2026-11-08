@@ -12,6 +12,7 @@ import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { ErrorState } from '@/shared/state/error-state';
 import { gatewayErrorCode } from '../api/errors';
 import { useModelUsage, useUnregisterModel } from '../api/hooks';
+import { TASK_KIND_LABELS } from './model-meta';
 import { MODEL_IN_USE, MODEL_UNLOAD_FAILED, type AiModel, type UnregisterModelResponse } from '../api/types';
 
 const WEIGHTS_OUTCOME: Record<UnregisterModelResponse['weights'], string> = {
@@ -120,6 +121,12 @@ export function UnregisterModelDialog({ model, open, onOpenChange }: { model: Ai
           ) : (
             <p className="text-muted-foreground text-sm">Nothing references this model.</p>
           )}
+          {(model?.isPlatformDefaultFor.length ?? 0) > 0 ? (
+            <p className="bg-muted/40 rounded-md border p-3 text-sm">
+              It is the platform default for {model?.isPlatformDefaultFor.length} {model?.isPlatformDefaultFor.length === 1 ? 'task' : 'tasks'}:{' '}
+              {model?.isPlatformDefaultFor.map((task) => TASK_KIND_LABELS[task] ?? task).join(', ')}. Tenants without their own default lose it.
+            </p>
+          ) : null}
 
           <div className="flex flex-col gap-3">
             <div className="flex items-start gap-2">

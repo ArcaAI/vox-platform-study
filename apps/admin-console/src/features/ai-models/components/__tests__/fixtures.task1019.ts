@@ -97,3 +97,23 @@ export function stubFetch(handler: (url: string, method: string) => Response | P
   );
   return calls;
 }
+
+/** The session shape `useSession` reads — a tenant admin pinned to tenant `t-1`, and a platform admin with no working tenant. */
+const SESSION_BASE = { workingTenantId: null, workingTenantName: null, impersonatingUserId: null, impersonatingUsername: null };
+export const TENANT_ADMIN_SESSION = {
+  ...SESSION_BASE,
+  user: { id: 'u-2', username: 'tenant_admin', email: 'ta@arca.ai', roles: ['TENANT_ADMIN'] },
+  isElevated: false,
+  effectiveUser: { id: 'u-2', username: 'tenant_admin', email: 'ta@arca.ai', roles: ['TENANT_ADMIN'], tenantId: 't-1', departmentId: null },
+  effectiveIsElevated: false,
+  effectiveTenantId: 't-1',
+  workingTenantName: 'Nilavu Care Hospital',
+};
+export const PLATFORM_ADMIN_SESSION = {
+  ...SESSION_BASE,
+  user: { id: 'u-1', username: 'super_admin', email: 'admin@arca.ai', roles: ['SUPER_ADMIN'] },
+  isElevated: true,
+  effectiveUser: { id: 'u-1', username: 'super_admin', email: 'admin@arca.ai', roles: ['SUPER_ADMIN'], tenantId: null, departmentId: null },
+  effectiveIsElevated: true,
+  effectiveTenantId: null,
+};

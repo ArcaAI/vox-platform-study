@@ -84,8 +84,8 @@ function routes(overrides: (url: string, method: string) => Response | undefined
 }
 
 async function openSheet(props: Partial<React.ComponentProps<typeof RegisterModelSheet>> = {}) {
-  renderWithProviders(<RegisterModelSheet open onOpenChange={() => {}} {...props} />);
-  return screen.findByRole('dialog', { name: 'Register model' });
+  renderWithProviders(<RegisterModelSheet open onOpenChange={() => {}} initialTab="HUGGINGFACE" {...props} />);
+  return screen.findByRole('dialog', { name: 'Register models' });
 }
 
 async function typeRepoId(dialog: HTMLElement, value: string) {
@@ -240,10 +240,10 @@ describe('RegisterModelSheet — Cloud provider tab (BUG-099)', () => {
 
   const registerButton = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'Register' }) as HTMLButtonElement;
 
-  it('is the fourth tab of the sheet', async () => {
+  it('is the last tab of the sheet, after From a provider', async () => {
     routes();
     const dialog = await openSheet();
-    expect(within(dialog).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Hugging Face', 'MLflow', 'Local path', 'Cloud provider']);
+    expect(within(dialog).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['From a provider', 'Hugging Face', 'MLflow', 'Local path', 'Cloud provider']);
   });
 
   it('opens from the tab and shows the form', async () => {
@@ -270,7 +270,7 @@ describe('RegisterModelSheet — Cloud provider tab (BUG-099)', () => {
     const calls = routes();
     const onOpenChange = vi.fn();
     renderWithProviders(<RegisterModelSheet open onOpenChange={onOpenChange} initialTab="CLOUD" />);
-    const dialog = await screen.findByRole('dialog', { name: 'Register model' });
+    const dialog = await screen.findByRole('dialog', { name: 'Register models' });
     await chooseProvider(dialog, 'OpenAI', 'Speech-to-text');
     fillIdentity(dialog);
 
@@ -374,7 +374,7 @@ describe('RegisterModelSheet — Cloud provider tab (BUG-099)', () => {
     );
     const onOpenChange = vi.fn();
     renderWithProviders(<RegisterModelSheet open onOpenChange={onOpenChange} initialTab="CLOUD" />);
-    const dialog = await screen.findByRole('dialog', { name: 'Register model' });
+    const dialog = await screen.findByRole('dialog', { name: 'Register models' });
     await chooseProvider(dialog, 'OpenAI', 'Speech-to-text');
     fillIdentity(dialog);
     fireEvent.click(registerButton(dialog));

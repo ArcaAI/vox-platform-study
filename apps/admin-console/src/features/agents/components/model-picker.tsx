@@ -15,7 +15,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { IconExternalLink } from '@tabler/icons-react';
-import { Badge, Field, FieldDescription, FieldLabel, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Skeleton } from '@arcaai/ui';
+import { Badge, Field, FieldDescription, FieldLabel, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue, Skeleton } from '@arcaai/ui';
 import { useModelCatalogue, type CatalogueModel, type CatalogueProvider } from '@/shared/catalog';
 import { formatDateTime } from '@/shared/format';
 import { AGENT_TASK_MODEL_TASK_TYPE, type AgentTask } from '../api';
@@ -53,7 +53,33 @@ const REASON_GUIDANCE: Record<string, string> = {
   // this task is itself unusable (weights missing, or no enabled connection). The
   // fix is not on AI Providers, so it must not read like the BYO codes above.
   'no-usable-model': 'no platform model is ready for this task',
+  // TASK-1166 (D-3) — a built-in model the plan leaves out, or the hospital switched off. Shown disabled, with the reason.
+  'not-in-plan': 'Not in your plan',
+  'model-opted-out': 'switched off for your hospital',
+  'provider-opted-out': 'switched off with its provider',
 };
+
+/** The catalogue rows carry the two flags (`notInPlan`, `optedOut`); the shared type predates them. */
+type PickerModel = CatalogueModel & { notInPlan?: boolean; optedOut?: boolean };
+
+/**
+ * A model that cannot be bound for a reason the tenant knows about: not in the plan, or switched off. The option stays
+ * listed — a gap you cannot see is a gap you cannot fix — but it cannot be chosen.
+ */
+export function isModelBlocked(model: CatalogueModel): boolean {
+  const flagged = model as PickerModel;
+  return (
+    flagged.notInPlan === true ||
+    flagged.optedOut === true ||
+    ['not-in-plan', 'model-opted-out', 'provider-opted-out'].includes(model.unusableReason ?? '')
+  );
+}
+
+/** The picker's two groups (D-3): what HOPE registered for every hospital, and the tenant's own endpoints. */
+const PROVIDER_GROUPS = [
+  { group: 'hope', label: 'Built-in' },
+  { group: 'byo', label: 'Your endpoints' },
+] as const;
 
 export function reasonGuidance(reason: string): string {
   return REASON_GUIDANCE[reason] ?? reason;
@@ -194,15 +220,24 @@ export function ModelPicker({ id, label = 'Model', task, value, onChange, disabl
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {providers.map((provider) => {
-              const connection = connectionLabel(provider);
+            {PROVIDER_GROUPS.map(({ group, label: groupLabel }) => {
+              const inGroup = providers.filter((provider) => provider.group === group);
+              if (inGroup.length === 0) return null;
               return (
-                // `textValue` keeps typeahead on the whole label once the item
-                // carries more than one text node.
-                <SelectItem key={provider.id} value={provider.id} textValue={`${providerOptionLabel(provider)}${connection ? ` · ${connection}` : ''}`}>
-                  <span>{providerOptionLabel(provider)}</span>
-                  {connection ? <span className="text-muted-foreground text-xs">{` · ${connection}`}</span> : null}
-                </SelectItem>
+                <SelectGroup key={group} aria-label={groupLabel}>
+                  <SelectLabel>{groupLabel}</SelectLabel>
+                  {inGroup.map((provider) => {
+                    const connection = connectionLabel(provider);
+                    return (
+                      // `textValue` keeps typeahead on the whole label once the item
+                      // carries more than one text node.
+                      <SelectItem key={provider.id} value={provider.id} textValue={`${providerOptionLabel(provider)}${connection ? ` · ${connection}` : ''}`}>
+                        <span>{providerOptionLabel(provider)}</span>
+                        {connection ? <span className="text-muted-foreground text-xs">{` · ${connection}`}</span> : null}
+                      </SelectItem>
+                    );
+                  })}
+                </SelectGroup>
               );
             })}
           </SelectContent>
@@ -224,7 +259,7 @@ export function ModelPicker({ id, label = 'Model', task, value, onChange, disabl
           </SelectTrigger>
           <SelectContent>
             {modelsForProvider.map((model) => (
-              <SelectItem key={model.id} value={model.id}>
+              <SelectItem key={model.id} value={model.id} disabled={isModelBlocked(model) && model.id !== value}>
                 {modelLabel(model)}
               </SelectItem>
             ))}

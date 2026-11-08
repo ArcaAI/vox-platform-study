@@ -42,11 +42,11 @@ afterEach(() => {
 });
 
 describe('ModelPicker', () => {
-  it('lists BYO providers first, then the single Hope provider', async () => {
+  it('groups the single Hope provider as Built-in first, then BYO providers as Your endpoints (TASK-1166)', async () => {
     renderWithProviders(<Host />);
     fireEvent.click(await screen.findByLabelText('Provider'));
     const options = await screen.findAllByRole('option');
-    expect(options.map((option) => option.textContent)).toEqual(['Azure (mine) (BYO)', 'Hope provider — engine-down']);
+    expect(options.map((option) => option.textContent)).toEqual(['Hope provider — engine-down', 'Azure (mine) (BYO)']);
   });
 
   it('greys an unusable provider with its reason and a link to /ai-providers', async () => {

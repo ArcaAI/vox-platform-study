@@ -95,6 +95,13 @@ export const LIMIT_FIELDS: LimitField[] = [
  * in the console would go stale the moment a provider is added and would then
  * refuse a number the platform can actually use.
  */
+/** The model-access tiers the gateway documents (`base | full | full_custom`); a plan's tier is chosen, never typed. */
+export const MODEL_TIER_OPTIONS = [
+  { value: 'base', label: 'Base' },
+  { value: 'full', label: 'Full' },
+  { value: 'full_custom', label: 'Full + custom' },
+] as const;
+
 export const PROVIDER_QUOTA_FIELD = {
   label: 'Cloud ASR capacity (per provider)',
   help:
@@ -120,7 +127,7 @@ export function providerQuotaSummary(quotas: PlanEntitlement['sttProviderQuotas'
  * The form's sections, derived from `LIMIT_FIELDS` rather than listed again —
  * a new limit is classified once, on the field, and cannot go missing from the
  * form or appear in two places. The cloud-ASR capacity map is NOT one of them —
- * see {@link PROVIDER_QUOTA_FIELD}; the plan dialog renders it as its own JSON
+ * see {@link PROVIDER_QUOTA_FIELD}; the plan dialog renders it as a per-provider table
  * section.
  */
 export const LIMIT_GROUPS: { id: LimitGroupId; title: string; fields: LimitField[] }[] = [

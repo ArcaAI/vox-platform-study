@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { IconCloudDownload, IconCpu, IconDots, IconDatabaseSearch, IconFilterOff, IconListDetails, IconPencil, IconPlayerStop, IconPlus, IconRadar, IconStar, IconTrash } from '@tabler/icons-react';
+import { IconCloudDownload, IconCpu, IconDots, IconDatabaseSearch, IconFilterOff, IconListDetails, IconPencil, IconPlayerStop, IconPlus, IconRadar, IconStar, IconTrash, IconUsersGroup } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import { type ColumnDef, type FilterRule, type SortRule } from '@arcaai/ui';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
@@ -24,11 +24,14 @@ import { ResourceStatusBadge } from '@/shared/status/resource-status-badge';
 import { useDownloadMissingModels, useLastInventoryReport, useModelsPaginated, usePublisherJobs, useRunModelInventory } from '../api/hooks';
 import { isActiveJob } from '../api/lifecycle';
 import { MODEL_LIFECYCLE_STATUSES, type AiModel, type ModelLifecycleStatus, type UnregisteredBucketPrefix } from '../api/types';
+import { availabilityLabel } from '../api/platform-models';
 import { AvailabilityBadge, AVAILABILITY_META } from './availability-badge';
+import { AvailabilityDialog } from './availability-dialog';
 import { CancelDownloadDialog, type CancelDownloadTarget } from './cancel-download-dialog';
 import { DiscoveryDrawer } from './discovery-drawer';
 import { DownloadJobsDrawer } from './download-jobs-drawer';
 import { LIFECYCLE_META, LifecycleCell } from './lifecycle-badge';
+import { ModelDetailDrawer } from './model-detail-drawer';
 import { ModelEditSheet } from './model-edit-sheet';
 import { TenantModelsPanel } from './tenant-models-panel';
 import {
@@ -83,12 +86,14 @@ const STATUS_OPTIONS: FilterOption[] = [
 function ModelRowActions({
   model,
   onEdit,
+  onAvailability,
   onPlatformDefault,
   onDelete,
   onCancelDownload,
 }: {
   model: AiModel;
   onEdit: () => void;
+  onAvailability: () => void;
   onPlatformDefault: () => void;
   onDelete: () => void;
   onCancelDownload: () => void;
@@ -102,6 +107,9 @@ function ModelRowActions({
       ) : null}
       <Button variant="ghost" size="icon-sm" aria-label={`Edit ${model.name}`} onClick={onEdit}>
         <IconPencil aria-hidden />
+      </Button>
+      <Button variant="ghost" size="icon-sm" aria-label={`Change who can use ${model.name}`} onClick={onAvailability}>
+        <IconUsersGroup aria-hidden />
       </Button>
       <Button variant="ghost" size="icon-sm" aria-label={`Set platform default for ${model.name}`} onClick={onPlatformDefault}>
         <IconStar aria-hidden />
@@ -164,6 +172,8 @@ export function ManageModelsScreen() {
   const [registerLocalPath, setRegisterLocalPath] = useState('');
   const [unregisterTarget, setUnregisterTarget] = useState<AiModel | null>(null);
   const [defaultTarget, setDefaultTarget] = useState<AiModel | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [availabilityTarget, setAvailabilityTarget] = useState<AiModel | null>(null);
   const [cancelTarget, setCancelTarget] = useState<CancelDownloadTarget | null>(null);
   const [jobsOpen, setJobsOpen] = useState(false);
   const activeJobCount = (usePublisherJobs().data ?? []).filter(isActiveJob).length;
@@ -228,7 +238,14 @@ export function ManageModelsScreen() {
         meta: { label: 'Model' },
         cell: ({ row }) => (
           <span className="flex min-w-0 flex-col">
-            <span className="truncate font-medium">{row.original.name}</span>
+            <button
+              type="button"
+              className="focus-visible:ring-ring w-fit max-w-full truncate rounded-sm text-left font-medium underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:outline-none"
+              aria-label={`Open ${row.original.name}`}
+              onClick={() => setDetailId(row.original.id)}
+            >
+              {row.original.name}
+            </button>
             <span className="text-muted-foreground flex items-center gap-1 font-mono text-xs">
               {row.original.slug}
               <CopyButton value={row.original.slug} label={`Copy slug ${row.original.slug}`} />
@@ -277,6 +294,21 @@ export function ManageModelsScreen() {
             {row.original.wireModelId ? <span className="text-muted-foreground font-mono text-xs">{row.original.wireModelId}</span> : null}
           </span>
         ),
+        size: 170,
+      },
+      {
+        id: 'availableTo',
+        header: 'Available to',
+        enableSorting: false,
+        meta: { label: 'Available to' },
+        cell: ({ row }) =>
+          row.original.limitedToPlans ? (
+            <span>{availabilityLabel(row.original.limitedToPlans)}</span>
+          ) : (
+            <span className="text-muted-foreground" title="Open the model to see who can use it">
+              —
+            </span>
+          ),
         size: 170,
       },
       {
@@ -351,8 +383,8 @@ export function ManageModelsScreen() {
         enableSorting: false,
         enableHiding: false,
         enableResizing: false,
-        size: 124,
-        minSize: 124,
+        size: 160,
+        minSize: 160,
         cell: ({ row }) => (
           <ModelRowActions
             model={row.original}
@@ -360,6 +392,7 @@ export function ManageModelsScreen() {
               setEditingId(row.original.id);
               setSheetOpen(true);
             }}
+            onAvailability={() => setAvailabilityTarget(row.original)}
             onPlatformDefault={() => setDefaultTarget(row.original)}
             onDelete={() => setUnregisterTarget(row.original)}
             onCancelDownload={() => setCancelTarget({ id: row.original.id, name: row.original.name })}
@@ -367,7 +400,7 @@ export function ManageModelsScreen() {
         ),
       },
     ],
-    [setUnregisterTarget, setDefaultTarget, setEditingId, setSheetOpen, setCancelTarget],
+    [setUnregisterTarget, setDefaultTarget, setEditingId, setSheetOpen, setCancelTarget, setDetailId, setAvailabilityTarget],
   );
 
   return (
@@ -376,7 +409,7 @@ export function ManageModelsScreen() {
         contentMode="fill"
         header={
           <PageHeader
-            title="AI Model Registry"
+            title="Model registry"
             meta={
               data ? (
                 <span className="flex flex-wrap items-center gap-2">
@@ -442,7 +475,7 @@ export function ManageModelsScreen() {
                 </DropdownMenu>
                 <Button onClick={() => openRegister()}>
                   <IconPlus aria-hidden />
-                  Register model
+                  Register models
                 </Button>
               </>
             }
@@ -481,7 +514,7 @@ export function ManageModelsScreen() {
               action={
                 <Button onClick={() => openRegister()}>
                   <IconPlus aria-hidden />
-                  Register model
+                  Register models
                 </Button>
               }
             />
@@ -541,6 +574,30 @@ export function ManageModelsScreen() {
         onOpenChange={setUnregisteredOpen}
         report={lastInventory.data}
         onRegister={registerFromBucket}
+      />
+      <ModelDetailDrawer
+        modelId={detailId}
+        open={detailId !== null}
+        onOpenChange={(open) => !open && setDetailId(null)}
+        actions={{
+          onEdit: (model) => {
+            setDetailId(null);
+            setEditingId(model.id);
+            setSheetOpen(true);
+          },
+          onChangeAvailability: (model) => setAvailabilityTarget(model),
+          onUnregister: (model) => {
+            setDetailId(null);
+            setUnregisterTarget(model);
+          },
+        }}
+      />
+      <AvailabilityDialog
+        model={availabilityTarget}
+        open={availabilityTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setAvailabilityTarget(null);
+        }}
       />
       <ModelEditSheet
         open={sheetOpen}
