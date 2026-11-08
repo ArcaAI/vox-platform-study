@@ -13,21 +13,33 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { toastResidencyError } from '@/shared/residency';
 import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorBanner, ErrorState } from '@/shared/state/error-state';
-import { usePinVllmModel } from '../api';
-import type { VllmHeartbeat, VllmPoolModel, VllmPoolResidency, VllmReplicaModelStatus, VllmResidencyChangeResponse, VllmResidencyView } from '../api/types';
+import { usePinVllmModel, useVllmPlacement } from '../api';
+import type {
+  VllmHeartbeat,
+  VllmPlacementView,
+  VllmPoolModel,
+  VllmPoolResidency,
+  VllmReplicaModelStatus,
+  VllmResidencyChangeResponse,
+  VllmResidencyView,
+} from '../api/types';
 import { useVllmChangeWatch, type VllmChangeWatch } from './use-vllm-change-watch';
+import { formatShape } from './vllm-control-display';
+import { VllmGpuCards } from './vllm-gpu-cards';
 import { VllmLoadDialog } from './vllm-load-dialog';
-import { asVllmRefusal, formatGiB, VLLM_CONVERGENCE_DEADLINE_MS, VLLM_STATUS_WORDS, vllmConvergence, type VllmTarget } from './vllm-residency-display';
+import { VllmPlacementDialog } from './vllm-placement-dialog';
+import { VllmPlacementStatus } from './vllm-placement-status';
+import { VllmPoolDeleteDialog, VllmPoolFormDialog } from './vllm-pool-form';
+import { asVllmRefusal, formatGiB, VLLM_STATUS_WORDS, vllmConvergence, vllmDeadlineMs, type VllmTarget } from './vllm-residency-display';
 import { VllmUnloadDialog } from './vllm-unload-dialog';
 
 const STATUS_CLASS: Record<VllmReplicaModelStatus['status'], string> = {
   loaded: 'border-success-strong/40 text-success-strong',
   loading: 'text-foreground',
   unloading: 'text-foreground',
+  reloading: 'border-warning-strong/50 text-foreground',
   absent: 'text-muted-foreground',
 };
-
-const DEADLINE_SECONDS = VLLM_CONVERGENCE_DEADLINE_MS / 1000;
 
 /** Rule 10 — mirrors the loaded layout: a pool card, then its models table. */
 export function VllmResidencySkeleton() {
@@ -61,6 +73,23 @@ function ReplicaStatuses({ label, replicas, heartbeat }: { label: string; replic
   );
 }
 
+/** TASK-1165 AC-4 — what each replica BUILT the engine with, against the desired shape. */
+function ReplicaShapes({ model }: { model: VllmPoolModel }) {
+  const built = model.replicas.filter((replica) => replica.builtShape !== null);
+  if (model.desiredShape === null || built.length === 0) return null;
+  return (
+    <ul aria-label={`Engine size of ${model.modelRef} per replica`} className="text-muted-foreground mt-1 flex flex-col gap-0.5 text-xs">
+      {built.map((replica) => (
+        <li key={replica.pod} className={cn('break-all', replica.shapeCurrent === false && 'text-foreground')}>
+          {`${replica.pod}: built ${formatShape(replica.builtShape!)} — ${
+            replica.status === 'reloading' ? 'reloading' : replica.shapeCurrent === true ? 'current' : replica.shapeCurrent === false ? 'out of date' : 'unknown'
+          }`}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function residencyLabel(model: VllmPoolModel): string {
   if (model.pinned) return 'Pinned';
   if (model.evicted) return 'Evicted';
@@ -69,6 +98,10 @@ function residencyLabel(model: VllmPoolModel): string {
 
 interface ModelActions {
   busy: boolean;
+  placement: VllmPlacementView | undefined;
+  onEditPool: (pool: VllmPoolResidency) => void;
+  onDeletePool: (pool: string) => void;
+  onPlacePool: (pool: VllmPoolResidency) => void;
   onPin: (pool: string, model: VllmPoolModel, pinned: boolean) => void;
   onLoad: (pool: string, model: VllmPoolModel) => void;
   onUnload: (pool: string, model: VllmPoolModel) => void;
@@ -80,12 +113,14 @@ function ModelRow({ pool, model, heartbeat, busy, onPin, onLoad, onUnload }: { p
       <TableCell className="px-4 align-top whitespace-normal">
         <span className="font-mono text-sm break-all">{model.modelRef}</span>
         {model.aiModelId === null ? <span className="text-muted-foreground block text-xs">Not in the model catalogue</span> : null}
+        {model.desiredShape ? <span className="text-muted-foreground block text-xs">{`Desired: ${formatShape(model.desiredShape)}`}</span> : null}
       </TableCell>
       <TableCell className="align-top whitespace-normal">
         <Badge variant={model.pinned ? 'secondary' : 'outline'}>{residencyLabel(model)}</Badge>
       </TableCell>
       <TableCell className="align-top whitespace-normal">
         <ReplicaStatuses label={`Replicas for ${model.modelRef} in pool ${pool}`} replicas={model.replicas} heartbeat={heartbeat} />
+        {heartbeat === 'live' ? <ReplicaShapes model={model} /> : null}
       </TableCell>
       <TableCell className="px-4 align-top">
         <span className="flex flex-wrap items-center justify-end gap-2">
@@ -109,17 +144,36 @@ function ModelRow({ pool, model, heartbeat, busy, onPin, onLoad, onUnload }: { p
   );
 }
 
+/** "Placed on GPU 0 × 1 replica, GPU 1 × 2 replicas" from the desired placement. */
+function placementLine(placement: VllmPlacementView, pool: string): string {
+  const instances = (placement.placement[pool]?.instances ?? []).filter((instance) => instance.replicas > 0);
+  if (instances.length === 0) return 'Not placed on any GPU';
+  return `Placed on ${instances.map((i) => `GPU ${i.gpu} × ${i.replicas} ${i.replicas === 1 ? 'replica' : 'replicas'}`).join(', ')}`;
+}
+
 function PoolCard({ pool, heartbeat, ...actions }: { pool: VllmPoolResidency; heartbeat: VllmHeartbeat } & ModelActions) {
   const headingId = `vllm-pool-${pool.pool}`;
   return (
     <Card role="article" aria-labelledby={headingId} className="gap-0 overflow-hidden p-0">
       <div className="flex flex-col gap-2 border-b p-4">
-        <h3 id={headingId} className="text-sm font-medium">
-          Pool {pool.pool}
-        </h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 id={headingId} className="mr-auto text-sm font-medium">
+            Pool {pool.pool}
+          </h3>
+          <Button size="sm" variant="outline" disabled={!actions.placement} onClick={() => actions.onPlacePool(pool)}>
+            Place<span className="sr-only"> pool {pool.pool}</span>
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => actions.onEditPool(pool)}>
+            Edit<span className="sr-only"> pool {pool.pool}</span>
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => actions.onDeletePool(pool.pool)}>
+            Delete<span className="sr-only"> pool {pool.pool}</span>
+          </Button>
+        </div>
         <p className="text-muted-foreground text-sm">
           {`Accepts ${pool.acceptedKinds.join(', ')} · budget ${formatGiB(pool.vramBudgetGiB)} GiB · up to ${pool.maxResidentEngines} engines`}
         </p>
+        {actions.placement ? <p className="text-sm">{placementLine(actions.placement, pool.pool)}</p> : null}
         {heartbeat === 'unavailable' ? (
           <p className="text-muted-foreground text-sm">Replica state unknown.</p>
         ) : pool.replicas.length === 0 ? (
@@ -165,23 +219,38 @@ function PoolCard({ pool, heartbeat, ...actions }: { pool: VllmPoolResidency; he
   );
 }
 
-const VERB: Record<VllmTarget, { ing: string; done: string; prep: string }> = {
+const VERB: Record<Exclude<VllmTarget, 'reshaped'>, { ing: string; done: string; prep: string }> = {
   loaded: { ing: 'Loading', done: 'loaded', prep: 'on' },
   absent: { ing: 'Unloading', done: 'unloaded', prep: 'from' },
 };
 
+/** TASK-1165 AC-4 — a re-warm to a new engine size, replica by replica. */
+function reshapeText(watch: VllmChangeWatch, view: VllmResidencyView | undefined, reached: number, total: number): string {
+  if (watch.settled?.result === 'converged') return `${watch.modelRef} runs its new size on all ${total} replicas of pool ${watch.pool}.`;
+  if (watch.settled?.result === 'timed_out') {
+    return `${watch.modelRef} did not finish reloading on every replica of pool ${watch.pool} within ${vllmDeadlineMs(watch.target) / 1000} s.`;
+  }
+  if (view?.heartbeat === 'unavailable') return `Reloading ${watch.modelRef} on pool ${watch.pool}: replica state unknown while heartbeats are unavailable.`;
+  return `Reloading ${watch.modelRef} on pool ${watch.pool} with its new size: ${reached} of ${total} replicas on the new size.`;
+}
+
 function ChangeLine({ watch, view, onDismiss }: { watch: VllmChangeWatch; view: VllmResidencyView | undefined; onDismiss: () => void }) {
-  const verb = VERB[watch.target];
   const live = vllmConvergence(view, watch);
   const replicas = watch.settled ? watch.settled.replicas : live.replicas;
+  const deadlineSeconds = vllmDeadlineMs(watch.target) / 1000;
   let text: string;
-  if (watch.settled?.result === 'converged') {
+  if (watch.target === 'reshaped') {
+    text = reshapeText(watch, view, live.reached, replicas.length);
+  } else if (watch.settled?.result === 'converged') {
+    const verb = VERB[watch.target];
     text = `${watch.modelRef} is ${verb.done} ${verb.prep} all ${replicas.length} replicas of pool ${watch.pool}.`;
   } else if (watch.settled?.result === 'timed_out') {
-    text = `${watch.modelRef} did not finish ${verb.ing.toLowerCase()} on every replica of pool ${watch.pool} within ${DEADLINE_SECONDS} s.`;
+    text = `${watch.modelRef} did not finish ${VERB[watch.target].ing.toLowerCase()} on every replica of pool ${watch.pool} within ${deadlineSeconds} s.`;
   } else if (view?.heartbeat === 'unavailable') {
+    const verb = VERB[watch.target];
     text = `${verb.ing} ${watch.modelRef} ${verb.prep} pool ${watch.pool}: replica state unknown while heartbeats are unavailable.`;
   } else {
+    const verb = VERB[watch.target];
     text = `${verb.ing} ${watch.modelRef} ${verb.prep} pool ${watch.pool}: ${live.reached} of ${live.replicas.length} replicas ${verb.done}.`;
   }
   return (
@@ -213,19 +282,30 @@ function ChangeLine({ watch, view, onDismiss }: { watch: VllmChangeWatch; view: 
   );
 }
 
-type Dialog = { kind: 'load'; target: { modelRef: string; pool: string } | null } | { kind: 'unload'; pool: string; model: VllmPoolModel } | null;
+type Dialog =
+  | { kind: 'load'; target: { modelRef: string; pool: string } | null }
+  | { kind: 'unload'; pool: string; model: VllmPoolModel }
+  | { kind: 'pool'; pool: VllmPoolResidency | null }
+  | { kind: 'delete-pool'; pool: string }
+  | { kind: 'place'; pool: VllmPoolResidency }
+  | null;
 
 /**
  * TASK-1164 lane C (AC-3 / AC-4) — the shared vLLM pools on the residency screen. Residency is
  * DECLARATIVE: Load / Pin / Unload write the pool's `pins` / `evict`, and each replica converges on
  * its next heartbeat. After a change the panel polls fast until every replica reports the target
  * (or 60 s pass) and then shows where each replica stands — it never claims "done" on the write.
+ *
+ * TASK-1165 lane C — the GPU cards (AC-1), the per-field pool form (AC-2), the placement editor and
+ * its merge-request lifecycle (AC-3), and per model the desired vs built engine size with a
+ * `reloading` watch of up to 120 s (AC-4).
  */
 export function VllmResidencyPanel() {
   const { view, watches, start, dismiss } = useVllmChangeWatch();
   const pin = usePinVllmModel();
   const [dialog, setDialog] = useState<Dialog>(null);
   const data = view.data;
+  const placement = useVllmPlacement(Boolean(data));
 
   function track(response: VllmResidencyChangeResponse) {
     const target: VllmTarget | null =
@@ -247,8 +327,16 @@ export function VllmResidencyPanel() {
     }
   }
 
+  const closeDialog = (next: boolean) => {
+    if (!next) setDialog(null);
+  };
+
   const actions: ModelActions = {
     busy: pin.isPending,
+    placement: placement.data,
+    onEditPool: (pool) => setDialog({ kind: 'pool', pool }),
+    onDeletePool: (pool) => setDialog({ kind: 'delete-pool', pool }),
+    onPlacePool: (pool) => setDialog({ kind: 'place', pool }),
     onPin: (pool, model, pinned) => void handlePin(pool, model, pinned),
     onLoad: (pool, model) => setDialog({ kind: 'load', target: { modelRef: model.modelRef, pool } }),
     onUnload: (pool, model) => setDialog({ kind: 'unload', pool, model }),
@@ -262,9 +350,14 @@ export function VllmResidencyPanel() {
         </h2>
         {data?.heartbeat === 'live' ? <Badge variant="outline">{`Heartbeats live · replicas drop out after ${data.heartbeatTtlSeconds} s`}</Badge> : null}
         {data ? (
-          <Button size="sm" variant="outline" className="ml-auto" onClick={() => setDialog({ kind: 'load', target: null })}>
-            Load model
-          </Button>
+          <span className="ml-auto flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => setDialog({ kind: 'pool', pool: null })}>
+              New pool
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setDialog({ kind: 'load', target: null })}>
+              Load model
+            </Button>
+          </span>
         ) : null}
       </div>
 
@@ -287,11 +380,24 @@ export function VllmResidencyPanel() {
         {watches.length > 0 ? (
           <ul aria-label="vLLM changes" className="flex flex-col gap-2">
             {watches.map((watch) => (
-              <ChangeLine key={`${watch.pool}|${watch.modelRef}`} watch={watch} view={data} onDismiss={() => dismiss(watch)} />
+              <ChangeLine key={`${watch.pool}|${watch.modelRef}|${watch.target}`} watch={watch} view={data} onDismiss={() => dismiss(watch)} />
             ))}
           </ul>
         ) : null}
       </div>
+
+      {data ? <VllmGpuCards view={data} /> : null}
+
+      {placement.data ? (
+        <VllmPlacementStatus view={placement.data} onRefresh={() => void placement.refetch()} refreshing={placement.isFetching} />
+      ) : placement.error ? (
+        <p className="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
+          Couldn’t read the placement status.
+          <Button size="sm" variant="outline" onClick={() => void placement.refetch()}>
+            Refresh<span className="sr-only"> placement status</span>
+          </Button>
+        </p>
+      ) : null}
 
       {data && data.pools.length === 0 ? (
         <Card className="p-4">
@@ -312,6 +418,11 @@ export function VllmResidencyPanel() {
           target={dialog.target}
           onLoaded={track}
         />
+      ) : null}
+      {dialog?.kind === 'pool' ? <VllmPoolFormDialog open onOpenChange={closeDialog} pool={dialog.pool} onSaved={() => undefined} /> : null}
+      {dialog?.kind === 'delete-pool' ? <VllmPoolDeleteDialog open onOpenChange={closeDialog} pool={dialog.pool} onDeleted={() => undefined} /> : null}
+      {dialog?.kind === 'place' && data && placement.data ? (
+        <VllmPlacementDialog open onOpenChange={closeDialog} pool={dialog.pool} view={data} placement={placement.data} onApplied={() => undefined} />
       ) : null}
       {dialog?.kind === 'unload' ? (
         <VllmUnloadDialog

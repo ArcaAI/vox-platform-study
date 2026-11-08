@@ -8,10 +8,14 @@ import type { VllmPoolResidency, VllmReplicaModelStatus, VllmReplicaStatus, Vllm
 /** A replica gets at most this long to reach the target after a change, then the panel shows where each one stands. */
 export const VLLM_CONVERGENCE_DEADLINE_MS = 60_000;
 
+/** TASK-1165 AC-4 — a re-warm drains, rebuilds and swaps an engine per replica: it gets 120 s. */
+export const VLLM_RESHAPE_DEADLINE_MS = 120_000;
+
 export const VLLM_STATUS_WORDS: Record<VllmReplicaStatus, string> = {
   loaded: 'Loaded',
   loading: 'Loading',
   unloading: 'Unloading',
+  reloading: 'Reloading',
   absent: 'Not loaded',
 };
 
@@ -125,8 +129,12 @@ export function vllmRefusalText(refusal: VllmRefusal): string {
 
 // ── convergence ─────────────────────────────────────────────────────────────
 
-/** `loaded` after a load / pin, `absent` after an unload. */
-export type VllmTarget = 'loaded' | 'absent';
+/** `loaded` after a load / pin, `absent` after an unload, `reshaped` once every replica runs the desired engine size (TASK-1165). */
+export type VllmTarget = 'loaded' | 'absent' | 'reshaped';
+
+export function vllmDeadlineMs(target: VllmTarget): number {
+  return target === 'reshaped' ? VLLM_RESHAPE_DEADLINE_MS : VLLM_CONVERGENCE_DEADLINE_MS;
+}
 
 export interface VllmChangeTarget {
   pool: string;
@@ -151,7 +159,13 @@ export function vllmConvergence(view: VllmResidencyView | undefined, change: Vll
   const pool: VllmPoolResidency | undefined = view?.pools.find((candidate) => candidate.pool === change.pool);
   if (!view || view.heartbeat !== 'live' || !pool) return { converged: false, reached: 0, replicas: [] };
   const model = pool.models.find((candidate) => candidate.modelRef === change.modelRef);
-  const replicas = pool.replicas.map(({ pod }) => ({ pod, status: model?.replicas.find((r) => r.pod === pod)?.status ?? ('absent' as const) }));
-  const reached = replicas.filter((replica) => replica.status === change.target).length;
+  const onReplica = (pod: string) => model?.replicas.find((r) => r.pod === pod);
+  const replicas = pool.replicas.map(({ pod }) => ({ pod, status: onReplica(pod)?.status ?? ('absent' as const) }));
+  // `reshaped`: a replica is there once it is not re-warming and its built shape is not known to be stale.
+  const isReached =
+    change.target === 'reshaped'
+      ? (pod: string, status: VllmReplicaStatus) => status !== 'reloading' && onReplica(pod)?.shapeCurrent !== false
+      : (_pod: string, status: VllmReplicaStatus) => status === change.target;
+  const reached = replicas.filter((replica) => isReached(replica.pod, replica.status)).length;
   return { converged: replicas.length > 0 && reached === replicas.length, reached, replicas };
 }

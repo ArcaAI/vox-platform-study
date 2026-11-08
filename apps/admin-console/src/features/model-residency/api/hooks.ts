@@ -8,12 +8,16 @@ import {
   dismissResidencySuggestion,
   getModelResidencyCatalogue,
   getModelResidencyReadiness,
+  deleteVllmPool,
+  getVllmPlacement,
   getVllmResidency,
   linkRuntimeKey,
   loadVllmModel,
   pinResidencyModel,
   pinVllmModel,
   previewModelLoad,
+  putVllmPlacement,
+  putVllmPool,
   unloadModel,
   unloadVllmModel,
   updateResidencyPolicy,
@@ -26,6 +30,10 @@ import type {
   PinModelRequest,
   ResidencyPolicyClass,
   UnloadModelRequest,
+  VllmPlacementStatusValue,
+  VllmPlacementUpdateRequest,
+  VllmPlacementView,
+  VllmPoolUpsertRequest,
   VllmResidencyLoadRequest,
   VllmResidencyPinRequest,
   VllmResidencyUnloadRequest,
@@ -155,11 +163,12 @@ export const VLLM_CONVERGENCE_POLL_MS = 2_000;
  * pin / unload is waiting for its replicas). Readiness is eventually consistent, so nothing here
  * merges a write's response into the cache: the next read is the truth.
  */
-export function useVllmResidency(converging = false) {
+export function useVllmResidency(converging = false, enabled = true) {
   return useQuery<VllmResidencyView>({
     queryKey: modelResidencyKeys.vllm(),
     queryFn: getVllmResidency,
     refetchInterval: converging ? VLLM_CONVERGENCE_POLL_MS : REFRESH_MS,
+    enabled,
   });
 }
 
@@ -182,4 +191,44 @@ export function useUnloadVllmModel() {
 export function usePinVllmModel() {
   const invalidate = useInvalidateVllm();
   return useMutation({ mutationFn: (body: VllmResidencyPinRequest) => pinVllmModel(body), onSettled: invalidate });
+}
+
+// ── TASK-1165 ──────────────────────────────────────────────────────────────
+
+/** A placement request still moving through the MR / Argo lifecycle. */
+export const VLLM_PLACEMENT_IN_FLIGHT: ReadonlySet<VllmPlacementStatusValue> = new Set(['requested', 'committed', 'merged', 'synced']);
+
+/** The MR, its CI and Argo take minutes: poll every 5 s while a request is in flight, not at all otherwise. */
+export const VLLM_PLACEMENT_POLL_MS = 5_000;
+
+export function useVllmPlacement(enabled = true) {
+  return useQuery<VllmPlacementView>({
+    queryKey: modelResidencyKeys.vllmPlacement(),
+    queryFn: getVllmPlacement,
+    enabled,
+    refetchInterval: (query) => {
+      const status = query.state.data?.request?.status;
+      return status && VLLM_PLACEMENT_IN_FLIGHT.has(status) ? VLLM_PLACEMENT_POLL_MS : false;
+    },
+  });
+}
+
+/** A pool write changes the cards' budgets and the pools list: re-read the vLLM view whatever the answer. */
+export function usePutVllmPool() {
+  const invalidate = useInvalidateVllm();
+  return useMutation({ mutationFn: ({ pool, body }: { pool: string; body: VllmPoolUpsertRequest }) => putVllmPool(pool, body), onSettled: invalidate });
+}
+
+export function useDeleteVllmPool() {
+  const invalidate = useInvalidateVllm();
+  return useMutation({ mutationFn: (pool: string) => deleteVllmPool(pool), onSettled: invalidate });
+}
+
+/** Re-reads the placement (the new request) and the vLLM view (the cards' placed pools) whatever the answer. */
+export function useApplyVllmPlacement() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: VllmPlacementUpdateRequest) => putVllmPlacement(body),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: modelResidencyKeys.vllm() }),
+  });
 }
