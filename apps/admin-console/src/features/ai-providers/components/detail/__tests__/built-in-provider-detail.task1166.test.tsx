@@ -6,13 +6,14 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { renderWithProviders } from '@/test/render';
-import { BUILT_IN_ROWS, SYSTEM_TENANT, stubProviderFetch } from '../../__tests__/provider-fixtures.task1166';
+import { BUILT_IN_ROWS, NILAVU, SYSTEM_TENANT, stubProviderFetch } from '../../__tests__/provider-fixtures.task1166';
 import { BuiltInProviderDetail } from '../built-in-provider-detail';
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
 const push = vi.hoisted(() => vi.fn());
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push }) }));
+const replace = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push, replace }) }));
 
 beforeAll(() => {
   if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};
@@ -38,6 +39,21 @@ describe('header, tabs and Overview (board AIProviders-Detail)', () => {
     renderWithProviders(<BuiltInProviderDetail id="nope" />);
     expect(await screen.findByText('Provider not found')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Back to Providers' }).getAttribute('href')).toBe('/ai-providers');
+  });
+
+  it('opens a built-in by its connection id', async () => {
+    stubProviderFetch({ rows });
+    renderWithProviders(<BuiltInProviderDetail id={`${SYSTEM_TENANT}:stt:vllm`} />);
+    expect(await screen.findByRole('heading', { level: 1, name: /HOPE vLLM/ })).toBeTruthy();
+  });
+
+  it('sends a tenant endpoint’s connection id on to that endpoint, with its tenant', async () => {
+    stubProviderFetch({
+      rows,
+      activity: [{ connectionId: 'c-gpu', provider: 'openai-compatible', service: 'llm', slug: 'nilavu-gpu', name: 'Nilavu GPU server', kind: 'tenant', tenantId: NILAVU, tenantName: 'Nilavu Care Hospital', attempts: 3, errors: 0, errorRatePct: 0, p95LatencyMs: 10 }],
+    });
+    renderWithProviders(<BuiltInProviderDetail id="c-gpu" />);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(`/ai-providers/nilavu-gpu?tenantId=${NILAVU}`));
   });
 
   it('resolves a legacy engine id and shows the Runtime tab only for types that have one', async () => {

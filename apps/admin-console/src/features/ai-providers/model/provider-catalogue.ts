@@ -237,13 +237,16 @@ export function groupProviders(rows: readonly ProviderConnection[]): ProviderGro
 }
 
 /**
- * Find the provider a route id names. The id is a slug; a legacy engine route (`lm-studio` from
+ * Find the provider a route id names. The id is a slug or one of its connection ids; a legacy engine route (`lm-studio` from
  * `/ai-services/lm-studio`) also matches the engine row presented as that type, whatever spelling
  * the row was stored under (`lmstudio`).
  */
 export function findProviderGroup(groups: readonly ProviderGroup[], id: string): ProviderGroup | undefined {
   const direct = groups.find((group) => group.id === id);
   if (direct) return direct;
+  // Other AI Platform screens (Overview, Inference activity) link with a connection id.
+  const byConnection = groups.find((group) => group.rows.some((row) => row.id === id));
+  if (byConnection) return byConnection;
   const type = providerTypeOfLegacyProvider(id);
   if (!type) return undefined;
   return groups.find((group) => (PROVIDER_TYPES[type].legacyProviderIds as readonly string[]).includes(group.provider));

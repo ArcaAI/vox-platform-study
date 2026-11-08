@@ -2,7 +2,8 @@
 
 import { IconPlugConnectedX } from '@tabler/icons-react';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
@@ -17,7 +18,7 @@ import { ScreenTemplate } from '@/shared/page/screen-template';
 import { StatusFooter } from '@/shared/page/status-footer';
 import { testProviderConnection } from '../../api/client';
 import { useActivityWindow, useAllProviderConnections, useProviderActivity } from '../../api/provider-plane-hooks';
-import { capabilityLabel, findProviderGroup, groupProviders, hasRuntimeTab, hostOf, type ProviderGroup } from '../../model/provider-catalogue';
+import { capabilityLabel, findProviderGroup, groupProviders, hasRuntimeTab, hostOf, providerHref, type ProviderGroup } from '../../model/provider-catalogue';
 import { RuntimeTab } from '../runtime/runtime-tab';
 import { ProviderStatusBadge } from '../shared/provider-badges';
 import { ListError } from '../platform/built-in-providers-tab';
@@ -64,6 +65,24 @@ export function ProviderNotFound({ id }: { id: string }) {
       </EmptyContent>
     </Empty>
   );
+}
+
+/**
+ * A route id that names no built-in may be a TENANT endpoint's connection id: the Overview and Inference
+ * activity screens link every provider by connection id, without its tenant. The last week's activity
+ * names the tenant and slug of every endpoint that served requests, so the page moves on to that
+ * endpoint's own route; anything else is not found.
+ */
+function ResolveTenantEndpoint({ id }: { id: string }) {
+  const router = useRouter();
+  const week = useActivityWindow(24 * 7);
+  const activity = useProviderActivity(week);
+  const match = activity.data?.data.find((row) => row.connectionId === id && row.kind === 'tenant' && row.tenantId && row.slug);
+  useEffect(() => {
+    if (match?.tenantId && match.slug) router.replace(providerHref(match.slug, match.tenantId));
+  }, [match, router]);
+  if (activity.isLoading || match) return <DetailSkeleton />;
+  return <ProviderNotFound id={id} />;
 }
 
 /** "Test connection" in a detail header: the stored settings, probed once per capability's first row. */
@@ -121,7 +140,7 @@ export function BuiltInProviderDetail({ id, initialTab }: { id: string; initialT
 
   if (connections.isError) return <ListError title="Provider didn’t load" onRetry={connections.refetch} />;
   if (connections.isLoading) return <DetailSkeleton />;
-  if (!group) return <ProviderNotFound id={id} />;
+  if (!group) return <ResolveTenantEndpoint id={id} />;
 
   const activeTab = tab === 'runtime' && !runtime ? 'overview' : tab;
   const host = group.kind === 'cloud' ? null : hostOf(group.baseUrl);

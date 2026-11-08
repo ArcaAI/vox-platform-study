@@ -127,6 +127,11 @@ describe('groupProviders', () => {
     expect(findProviderGroup(groups, 'nope')).toBeUndefined();
   });
 
+  it('resolves a connection id (the id other AI Platform screens link with) to its provider', () => {
+    const groups = groupProviders([row({ id: 'c-llm', slug: 'vllm', provider: 'vllm' }), row({ id: 'c-stt', service: 'stt', slug: 'vllm', provider: 'vllm' })]);
+    expect(findProviderGroup(groups, 'c-stt')?.slug).toBe('vllm');
+  });
+
   it('builds detail hrefs, with the tenant for a tenant endpoint', () => {
     expect(providerHref('lm-studio')).toBe('/ai-providers/lm-studio');
     expect(providerHref('gpu', 't-1')).toBe('/ai-providers/gpu?tenantId=t-1');

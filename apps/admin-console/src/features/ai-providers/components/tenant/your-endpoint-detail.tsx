@@ -61,7 +61,7 @@ export function YourEndpointDetail({ id, scope, initialTab }: { id: string; scop
   const connections = useAllProviderConnections(scope.tenantId);
   const groups = useMemo(() => groupProviders(connections.rows), [connections.rows]);
   const { builtIn, own } = useMemo(() => splitTenantProviders(groups), [groups]);
-  const mine = own.find((group) => group.id === id);
+  const mine = findProviderGroup(own, id);
   const builtInGroup = mine ? undefined : findProviderGroup(builtIn, id);
   const banner = scope.elevated ? <ProviderScopeNotice scope={scope} /> : undefined;
 
