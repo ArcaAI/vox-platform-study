@@ -343,8 +343,8 @@ class TestFromSpec:
             ("no credential", _cand(), {}),
             ("empty credential", _cand(), {"api_key": ""}),
             ("no endpoint", _cand(base_url=None), _override()),
-            # SYSTEM cannot hold this provider (C-1): a platform-funded row is refused whatever it says.
-            ("platform funding", _cand(funding="platform"), _override()),
+            # TASK-1166 OD-1 lets SYSTEM hold this provider, so a platform-funded row is now served
+            # (unguarded): `test_task1166_system_openai_compatible.py`.
             ("not http", _cand(base_url="ftp://tts.clinic.example"), _override()),
         ],
     )

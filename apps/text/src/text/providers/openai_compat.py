@@ -65,6 +65,11 @@ class OpenAICompatProvider:
     # `_client_for`.
     credential_posture = CredentialPosture.SELF_HOST
 
+    # TASK-1166 — drop the platform's env identity on every row, not only a tenant-funded one.
+    # Off here: a platform-run engine behind this adapter is the platform's own. The
+    # `openai-compatible` subclass turns it on, because its SYSTEM rows are third-party servers.
+    strips_platform_identity_always = False
+
     # TASK-970 — what this adapter can express of an admin's reasoning posture.
     # EFFORT_ONLY, and deliberately so: `reasoning_effort` is standard OpenAI
     # vocabulary that any compliant server should tolerate, but this class is
@@ -192,7 +197,7 @@ class OpenAICompatProvider:
                     ),
                 ),
                 # `_client_for` refuses a row with no `base_url`, so a tenant row is always guarded here.
-                tenant_funded=guarded,
+                tenant_funded=guarded or self.strips_platform_identity_always,
             ),
         )
 
