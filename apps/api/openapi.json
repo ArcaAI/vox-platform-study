@@ -25232,6 +25232,7 @@
           "maxNumSeqs": {
             "description": "vLLM `max_num_seqs` — the concurrent sequences one engine batches. Omit for the engine default.",
             "example": 64,
+            "maximum": 1024,
             "minimum": 1,
             "type": "number"
           },
@@ -25243,8 +25244,9 @@
             "type": "number"
           },
           "vramGiB": {
-            "description": "GiB of GPU memory one engine of this model claims inside its pool`s `vramBudgetGiB` (`vllm.pools`). Must be greater than 0. Required unless the body names only LM Studio fields.",
+            "description": "GiB of GPU memory one engine of this model claims inside its pool`s `vramBudgetGiB` (`vllm.pools`). Greater than 0, at most 80. Required unless the body names only LM Studio fields. On a vLLM-pinned row, refused 409 `VRAM_BUDGET_EXCEEDED` above the pool budget and `GPU_CAPACITY_EXCEEDED` above the card.",
             "example": 5,
+            "maximum": 80,
             "type": "number"
           }
         },
@@ -41352,6 +41354,145 @@
         ],
         "type": "object"
       },
+      "VllmCardPoolResponse": {
+        "properties": {
+          "pool": {
+            "example": "asr",
+            "type": "string"
+          },
+          "replicas": {
+            "description": "Replicas `vllm.placement` puts on the card.",
+            "type": "number"
+          },
+          "vramBudgetGiB": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "pool",
+          "replicas",
+          "vramBudgetGiB"
+        ],
+        "type": "object"
+      },
+      "VllmCardReplicaResponse": {
+        "properties": {
+          "pod": {
+            "type": "string"
+          },
+          "pool": {
+            "type": "string"
+          },
+          "residentGiB": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "pool",
+          "pod",
+          "residentGiB"
+        ],
+        "type": "object"
+      },
+      "VllmEngineShapeResponse": {
+        "properties": {
+          "enforceEager": {
+            "example": false,
+            "nullable": true,
+            "type": "boolean"
+          },
+          "maxNumSeqs": {
+            "example": 64,
+            "nullable": true,
+            "type": "number"
+          },
+          "vramGiB": {
+            "example": 5,
+            "type": "number"
+          }
+        },
+        "required": [
+          "vramGiB",
+          "maxNumSeqs",
+          "enforceEager"
+        ],
+        "type": "object"
+      },
+      "VllmGpuCardResponse": {
+        "properties": {
+          "freeMiB": {
+            "type": "number"
+          },
+          "index": {
+            "description": "Physical index (DCGM `gpu`), the one `vllm.placement` pins by.",
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "otherWorkloadsMiB": {
+            "description": "Current use by non-vLLM workloads; null without DCGM.",
+            "nullable": true,
+            "type": "number"
+          },
+          "otherWorkloadsPeakMiB24h": {
+            "description": "Observed 24 h peak of non-vLLM workloads (DCGM 24 h max minus the current vLLM share); null without DCGM.",
+            "nullable": true,
+            "type": "number"
+          },
+          "pools": {
+            "description": "The pools placed on this card.",
+            "items": {
+              "$ref": "#/components/schemas/VllmCardPoolResponse"
+            },
+            "type": "array"
+          },
+          "replicas": {
+            "description": "The live replicas on this card.",
+            "items": {
+              "$ref": "#/components/schemas/VllmCardReplicaResponse"
+            },
+            "type": "array"
+          },
+          "source": {
+            "description": "`heartbeat` = only a replica reports this card; other use is unknown.",
+            "enum": [
+              "dcgm",
+              "heartbeat"
+            ],
+            "type": "string"
+          },
+          "totalMiB": {
+            "type": "number"
+          },
+          "usedMiB": {
+            "type": "number"
+          },
+          "uuid": {
+            "nullable": true,
+            "type": "string"
+          },
+          "vllmResidentMiB": {
+            "description": "MiB the vllm replicas on the card claim.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "index",
+          "uuid",
+          "name",
+          "source",
+          "totalMiB",
+          "usedMiB",
+          "freeMiB",
+          "pools",
+          "replicas",
+          "vllmResidentMiB",
+          "otherWorkloadsMiB",
+          "otherWorkloadsPeakMiB24h"
+        ],
+        "type": "object"
+      },
       "VllmLoadedEngineResponse": {
         "properties": {
           "inFlight": {
@@ -41372,6 +41513,16 @@
             "description": "`<AiModel.id>:<checksum|v<version>>`.",
             "type": "string"
           },
+          "shape": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VllmEngineShapeResponse"
+              }
+            ],
+            "description": "The shape the engine was BUILT with; null on heartbeat v1.",
+            "nullable": true,
+            "type": "object"
+          },
           "slug": {
             "type": "string"
           },
@@ -41387,7 +41538,538 @@
           "vramGiB",
           "pinned",
           "inFlight",
-          "loadSeconds"
+          "loadSeconds",
+          "shape"
+        ],
+        "type": "object"
+      },
+      "VllmPlacementApplyResponse": {
+        "properties": {
+          "actions": {
+            "description": "The file actions of the commit.",
+            "items": {
+              "$ref": "#/components/schemas/VllmPlacementFileActionResponse"
+            },
+            "type": "array"
+          },
+          "capacity": {
+            "enum": [
+              "checked",
+              "not_required",
+              "forced"
+            ],
+            "type": "string"
+          },
+          "checkedGpus": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "keptFiles": {
+            "description": "Hand-written instance files no longer placed, left in the repo (never deleted).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "outcome": {
+            "description": "`unchanged` = the repo already holds this placement; nothing committed.",
+            "enum": [
+              "requested",
+              "unchanged"
+            ],
+            "type": "string"
+          },
+          "request": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VllmPlacementRequestResponse"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "unavailableGpus": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "outcome",
+          "request",
+          "capacity",
+          "checkedGpus",
+          "unavailableGpus",
+          "actions",
+          "keptFiles"
+        ],
+        "type": "object"
+      },
+      "VllmPlacementFileActionResponse": {
+        "properties": {
+          "action": {
+            "enum": [
+              "create",
+              "update",
+              "delete"
+            ],
+            "type": "string"
+          },
+          "filePath": {
+            "example": "deployment/k8s/overlays/dev/vllm/asr-gpu0/kustomization.yaml",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "filePath"
+        ],
+        "type": "object"
+      },
+      "VllmPlacementRepoResponse": {
+        "properties": {
+          "baseUrl": {
+            "example": "https://git.taphuynh.dev",
+            "type": "string"
+          },
+          "env": {
+            "example": "dev",
+            "type": "string"
+          },
+          "project": {
+            "example": "arca/hope-v2-deployment",
+            "type": "string"
+          }
+        },
+        "required": [
+          "baseUrl",
+          "project",
+          "env"
+        ],
+        "type": "object"
+      },
+      "VllmPlacementRequestResponse": {
+        "properties": {
+          "autoMergeSet": {
+            "description": "Whether the MR is set to merge when its pipeline succeeds (retried on read until it is).",
+            "type": "boolean"
+          },
+          "branch": {
+            "example": "vllm-placement/0f0e…",
+            "nullable": true,
+            "type": "string"
+          },
+          "commitSha": {
+            "nullable": true,
+            "type": "string"
+          },
+          "env": {
+            "nullable": true,
+            "type": "string"
+          },
+          "failureReason": {
+            "description": "Why it failed (MR closed, CI failed, GitLab refused).",
+            "nullable": true,
+            "type": "string"
+          },
+          "mergeCommitSha": {
+            "nullable": true,
+            "type": "string"
+          },
+          "mergeRequestIid": {
+            "nullable": true,
+            "type": "number"
+          },
+          "mergeRequestUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "placement": {
+            "additionalProperties": {
+              "properties": {
+                "instances": {
+                  "items": {
+                    "properties": {
+                      "gpu": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "replicas": {
+                        "maximum": 4,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "gpu",
+                      "replicas"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "instances"
+              ],
+              "type": "object"
+            },
+            "description": "The placement this request applies.",
+            "example": {
+              "asr": {
+                "instances": [
+                  {
+                    "gpu": 0,
+                    "replicas": 1
+                  }
+                ]
+              },
+              "default": {
+                "instances": []
+              }
+            },
+            "nullable": true,
+            "type": "object"
+          },
+          "reason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "requestedAt": {
+            "type": "string"
+          },
+          "requestedBy": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "description": "requested → committed (branch pushed) → merged (MR merged after CI) → synced → running; or failed.",
+            "enum": [
+              "requested",
+              "committed",
+              "merged",
+              "synced",
+              "running",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "updatedAt": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "requestId",
+          "status",
+          "requestedAt",
+          "autoMergeSet",
+          "placement"
+        ],
+        "type": "object"
+      },
+      "VllmPlacementUpdateRequest": {
+        "properties": {
+          "force": {
+            "default": false,
+            "description": "Apply even when a placed card cannot be measured (409 `GPU_INVENTORY_UNAVAILABLE` otherwise). Audited. Never waives `GPU_CAPACITY_EXCEEDED`.",
+            "type": "boolean"
+          },
+          "placement": {
+            "additionalProperties": {
+              "properties": {
+                "instances": {
+                  "items": {
+                    "properties": {
+                      "gpu": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "replicas": {
+                        "maximum": 4,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "gpu",
+                      "replicas"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "instances"
+              ],
+              "type": "object"
+            },
+            "description": "`{<pool>: {instances: [{gpu, replicas}]}}` — gpu: physical index (≥ 0, once per pool); replicas: 0..4.",
+            "example": {
+              "asr": {
+                "instances": [
+                  {
+                    "gpu": 0,
+                    "replicas": 1
+                  }
+                ]
+              },
+              "default": {
+                "instances": []
+              }
+            },
+            "type": "object"
+          },
+          "reason": {
+            "description": "Why — recorded on the audit event and in the merge request.",
+            "maxLength": 500,
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "placement"
+        ],
+        "type": "object"
+      },
+      "VllmPlacementViewResponse": {
+        "properties": {
+          "credential": {
+            "description": "Whether the GitLab token is in Vault (`VLLM_PLACEMENT_GITLAB_TOKEN`). Its value is never returned.",
+            "enum": [
+              "present",
+              "missing"
+            ],
+            "type": "string"
+          },
+          "placement": {
+            "additionalProperties": {
+              "properties": {
+                "instances": {
+                  "items": {
+                    "properties": {
+                      "gpu": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "replicas": {
+                        "maximum": 4,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "gpu",
+                      "replicas"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "instances"
+              ],
+              "type": "object"
+            },
+            "description": "`{<pool>: {instances: [{gpu, replicas}]}}` — gpu: physical index (≥ 0, once per pool); replicas: 0..4.",
+            "example": {
+              "asr": {
+                "instances": [
+                  {
+                    "gpu": 0,
+                    "replicas": 1
+                  }
+                ]
+              },
+              "default": {
+                "instances": []
+              }
+            },
+            "type": "object"
+          },
+          "repo": {
+            "$ref": "#/components/schemas/VllmPlacementRepoResponse"
+          },
+          "request": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VllmPlacementRequestResponse"
+              }
+            ],
+            "description": "The last placement request, its status refreshed on read.",
+            "nullable": true,
+            "type": "object"
+          },
+          "servicePools": {
+            "description": "`vllm.placement.repo.servicePools` — only these pools may be placed (each has a Service in the repo base).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "statusSource": {
+            "description": "Where `synced` / `running` come from: the instance heartbeats (the gateway has no Argo client).",
+            "enum": [
+              "heartbeats"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "placement",
+          "repo",
+          "servicePools",
+          "credential",
+          "request",
+          "statusSource"
+        ],
+        "type": "object"
+      },
+      "VllmPoolChangeResponse": {
+        "properties": {
+          "capacity": {
+            "description": "`not_required` = the change puts no more GiB on any card (unplaced pool, or a lower budget); `forced` = some card could not be measured and `force` was passed.",
+            "enum": [
+              "checked",
+              "not_required",
+              "forced"
+            ],
+            "type": "string"
+          },
+          "checkedGpus": {
+            "description": "GPU indices measured against.",
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "config": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VllmPoolConfigResponse"
+              }
+            ],
+            "description": "The pool after the change; null once deleted.",
+            "nullable": true,
+            "type": "object"
+          },
+          "outcome": {
+            "enum": [
+              "created",
+              "updated",
+              "deleted"
+            ],
+            "type": "string"
+          },
+          "pool": {
+            "example": "asr",
+            "type": "string"
+          },
+          "unavailableGpus": {
+            "description": "GPU indices that could not be measured (only with `capacity: forced`).",
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "outcome",
+          "pool",
+          "config",
+          "capacity",
+          "checkedGpus",
+          "unavailableGpus"
+        ],
+        "type": "object"
+      },
+      "VllmPoolConfigResponse": {
+        "properties": {
+          "acceptedKinds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "evict": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "inflightFactor": {
+            "nullable": true,
+            "type": "number"
+          },
+          "maxResidentEngines": {
+            "type": "number"
+          },
+          "pins": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "vramBudgetGiB": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "acceptedKinds",
+          "vramBudgetGiB",
+          "maxResidentEngines",
+          "pins",
+          "evict"
+        ],
+        "type": "object"
+      },
+      "VllmPoolModelReplicaStatus": {
+        "properties": {
+          "builtShape": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VllmEngineShapeResponse"
+              }
+            ],
+            "description": "The built shape; null when not resident or the replica runs heartbeat v1.",
+            "nullable": true,
+            "type": "object"
+          },
+          "pod": {
+            "description": "The replica (pod name).",
+            "example": "hope-vllm-asr-7c9d8f6b5-x2k4p",
+            "type": "string"
+          },
+          "shapeCurrent": {
+            "description": "Whether the built shape is the row`s desired one (a desired field left to the engine default matches anything); null when unknown.",
+            "nullable": true,
+            "type": "boolean"
+          },
+          "status": {
+            "description": "Where the model stands on that replica, from its last heartbeat (≤ 10 s old). `reloading` = re-warming to a new shape (TASK-1165).",
+            "enum": [
+              "loaded",
+              "loading",
+              "unloading",
+              "reloading",
+              "absent"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "pod",
+          "status",
+          "builtShape",
+          "shapeCurrent"
         ],
         "type": "object"
       },
@@ -41397,6 +42079,16 @@
             "description": "The SYSTEM catalogue row, or null when no such row exists.",
             "nullable": true,
             "type": "string"
+          },
+          "desiredShape": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VllmEngineShapeResponse"
+              }
+            ],
+            "description": "The shape the catalogue row asks for (`_metadata.serving`); null when the row is missing or not servable.",
+            "nullable": true,
+            "type": "object"
           },
           "evicted": {
             "type": "boolean"
@@ -41409,7 +42101,7 @@
           },
           "replicas": {
             "items": {
-              "$ref": "#/components/schemas/VllmReplicaModelStatus"
+              "$ref": "#/components/schemas/VllmPoolModelReplicaStatus"
             },
             "type": "array"
           }
@@ -41419,6 +42111,7 @@
           "aiModelId",
           "pinned",
           "evicted",
+          "desiredShape",
           "replicas"
         ],
         "type": "object"
@@ -41480,6 +42173,109 @@
         ],
         "type": "object"
       },
+      "VllmPoolUpsertRequest": {
+        "properties": {
+          "acceptedKinds": {
+            "description": "The model kinds the pool serves.",
+            "example": [
+              "asr"
+            ],
+            "items": {
+              "enum": [
+                "asr",
+                "llm",
+                "tts"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "force": {
+            "default": false,
+            "description": "Apply even when a card the pool is placed on cannot be measured (409 `GPU_INVENTORY_UNAVAILABLE` otherwise). Audited. Never waives `GPU_CAPACITY_EXCEEDED`.",
+            "type": "boolean"
+          },
+          "maxResidentEngines": {
+            "description": "Resident engines per replica; the idle least-recently-used one is evicted beyond it.",
+            "example": 1,
+            "minimum": 1,
+            "type": "number"
+          },
+          "reason": {
+            "description": "Why — recorded on the audit event.",
+            "maxLength": 500,
+            "nullable": true,
+            "type": "string"
+          },
+          "vramBudgetGiB": {
+            "description": "GiB of GPU memory each replica of the pool may fill with engines. Checked against every card the pool is placed on.",
+            "example": 6,
+            "type": "number"
+          }
+        },
+        "required": [
+          "acceptedKinds",
+          "vramBudgetGiB",
+          "maxResidentEngines"
+        ],
+        "type": "object"
+      },
+      "VllmReloadingEngineResponse": {
+        "properties": {
+          "fromShape": {
+            "$ref": "#/components/schemas/VllmEngineShapeResponse"
+          },
+          "runtimeKey": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "toShape": {
+            "$ref": "#/components/schemas/VllmEngineShapeResponse"
+          }
+        },
+        "required": [
+          "runtimeKey",
+          "slug",
+          "fromShape",
+          "toShape"
+        ],
+        "type": "object"
+      },
+      "VllmReplicaGpuResponse": {
+        "properties": {
+          "freeMiB": {
+            "type": "number"
+          },
+          "index": {
+            "description": "CUDA ordinal (PCI-bus order) as the replica sees it.",
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "totalMiB": {
+            "type": "number"
+          },
+          "usedMiB": {
+            "type": "number"
+          },
+          "uuid": {
+            "description": "NVML UUID; the join key with DCGM.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "uuid",
+          "name",
+          "totalMiB",
+          "usedMiB",
+          "freeMiB"
+        ],
+        "type": "object"
+      },
       "VllmReplicaModelStatus": {
         "properties": {
           "pod": {
@@ -41488,11 +42284,12 @@
             "type": "string"
           },
           "status": {
-            "description": "Where the model stands on that replica, from its last heartbeat (≤ 10 s old).",
+            "description": "Where the model stands on that replica, from its last heartbeat (≤ 10 s old). `reloading` = re-warming to a new shape (TASK-1165).",
             "enum": [
               "loaded",
               "loading",
               "unloading",
+              "reloading",
               "absent"
             ],
             "type": "string"
@@ -41511,6 +42308,16 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "gpu": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VllmReplicaGpuResponse"
+              }
+            ],
+            "description": "The card this replica runs on; null on heartbeat v1 or without NVML.",
+            "nullable": true,
+            "type": "object"
           },
           "loaded": {
             "items": {
@@ -41532,8 +42339,20 @@
             "example": "hope-vllm-asr-7c9d8f6b5-x2k4p",
             "type": "string"
           },
+          "reloading": {
+            "description": "Engines being re-warmed to a new shape.",
+            "items": {
+              "$ref": "#/components/schemas/VllmReloadingEngineResponse"
+            },
+            "type": "array"
+          },
           "residentGiB": {
             "description": "GiB the replica holds or is about to hold (resident + releasing + loading).",
+            "type": "number"
+          },
+          "schemaVersion": {
+            "description": "Heartbeat schema: 1 (TASK-1164) or 2 (TASK-1165, carries `gpu`, shapes and `reloading`).",
+            "example": 2,
             "type": "number"
           },
           "unloading": {
@@ -41549,13 +42368,16 @@
         },
         "required": [
           "pod",
+          "schemaVersion",
           "acceptedKinds",
           "maxResident",
           "vramBudgetGiB",
           "residentGiB",
           "loaded",
           "loading",
-          "unloading"
+          "unloading",
+          "gpu",
+          "reloading"
         ],
         "type": "object"
       },
@@ -41702,6 +42524,26 @@
       },
       "VllmResidencyViewResponse": {
         "properties": {
+          "cards": {
+            "description": "TASK-1165 — every GPU with its vLLM pools and replicas and its other workloads.",
+            "items": {
+              "$ref": "#/components/schemas/VllmGpuCardResponse"
+            },
+            "type": "array"
+          },
+          "dcgm": {
+            "description": "TASK-1165 — whether DCGM per-card readings were available.",
+            "enum": [
+              "live",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "headroomGiB": {
+            "description": "TASK-1165 — `vllm.capacity.headroomGiB`, the GiB kept free per card in capacity checks.",
+            "example": 1,
+            "type": "number"
+          },
           "heartbeat": {
             "description": "`live` = replicas read from Redis; `unavailable` = Redis could not be read, so replica state is UNKNOWN (never \"absent\").",
             "enum": [
@@ -41725,6 +42567,9 @@
         "required": [
           "heartbeat",
           "heartbeatTtlSeconds",
+          "dcgm",
+          "headroomGiB",
+          "cards",
           "pools"
         ],
         "type": "object"
@@ -60807,6 +61652,209 @@
           }
         ],
         "summary": "Pin or unpin a model on a vLLM pool",
+        "tags": [
+          "admin-model-residency"
+        ]
+      }
+    },
+    "/api/v1/admin/model-residency/vllm/placement": {
+      "get": {
+        "description": "The desired placement (`vllm.placement`), the deployment repo it is committed to, the pools that have a Service there, whether the GitLab token is in Vault, and the last request with its status (requested → committed → merged → synced → running, or failed), refreshed on read from the merge request and the instance heartbeats.",
+        "operationId": "VllmResidencyController_placement",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VllmPlacementViewResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "description": "Not a platform administrator, or a working tenant is selected (this surface is platform-wide and tenant-less)."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "vLLM GPU placement and the last placement request",
+        "tags": [
+          "admin-model-residency"
+        ]
+      },
+      "put": {
+        "description": "Validates the placement (C-4 rules; pools declared in `vllm.pools` and with a Service in the repo base), checks every card it uses, then writes `vllm.placement` and commits the rendered overlay to the deployment repo on `vllm-placement/<requestId>` with a merge request to `main` that merges when its pipeline succeeds; Argo syncs it. Nothing is applied to the cluster directly. Audited.",
+        "operationId": "VllmResidencyController_applyPlacement",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VllmPlacementUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VllmPlacementApplyResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "`PLACEMENT_INVALID` (with `problems[]`) or `POOL_UNKNOWN`"
+          },
+          "403": {
+            "description": "Not a platform administrator, or a working tenant is selected (this surface is platform-wide and tenant-less)."
+          },
+          "409": {
+            "description": "`GPU_CAPACITY_EXCEEDED` (with `cards[]`: the card, its total, the pools` GiB, other workloads` 24 h peak, the headroom, the overrun) or `GPU_INVENTORY_UNAVAILABLE` (with `gpus[]`; pass `force: true` to apply anyway, audited), `POOL_SERVICE_MISSING`, or `PLACEMENT_IN_PROGRESS` (the last MR is still open)"
+          },
+          "412": {
+            "description": "Another admin changed `vllm.placement` between the read and the write; retry"
+          },
+          "502": {
+            "description": "`PLACEMENT_GIT_FAILED` — GitLab refused or could not be reached (the request is recorded `failed`)"
+          },
+          "503": {
+            "description": "`PLACEMENT_CREDENTIAL_MISSING` — no GitLab token in Vault"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Apply a vLLM GPU placement through the deployment repo",
+        "tags": [
+          "admin-model-residency"
+        ]
+      }
+    },
+    "/api/v1/admin/model-residency/vllm/pools/{pool}": {
+      "delete": {
+        "description": "Removes the pool from `vllm.pools`. Refused while the pool is placed on a GPU or pins a model. Audited.",
+        "operationId": "VllmResidencyController_deletePool",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pool",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VllmPoolChangeResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "description": "Not a platform administrator, or a working tenant is selected (this surface is platform-wide and tenant-less)."
+          },
+          "404": {
+            "description": "`POOL_UNKNOWN`"
+          },
+          "409": {
+            "description": "`POOL_IN_USE` (with `placed`, `pins`)"
+          },
+          "412": {
+            "description": "Another admin changed `vllm.pools` between the read and the write; retry"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Delete a vLLM pool",
+        "tags": [
+          "admin-model-residency"
+        ]
+      },
+      "put": {
+        "description": "Sets the pool`s `acceptedKinds`, `vramBudgetGiB` and `maxResidentEngines` in `vllm.pools` (its pins, evict list and inflight factor are kept). When the change puts more GiB on a card the pool is placed on, the card is checked: pools` budgets + other workloads` 24 h peak + `vllm.capacity.headroomGiB` must fit its total. A budget below a pinned model`s `vramGiB` is refused. Audited.",
+        "operationId": "VllmResidencyController_putPool",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pool",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VllmPoolUpsertRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VllmPoolChangeResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "`POOL_NAME_INVALID`, or the `vllm.pools` validator refused the map"
+          },
+          "403": {
+            "description": "Not a platform administrator, or a working tenant is selected (this surface is platform-wide and tenant-less)."
+          },
+          "409": {
+            "description": "`GPU_CAPACITY_EXCEEDED` (with `cards[]`: the card, its total, the pools` GiB, other workloads` 24 h peak, the headroom, the overrun) or `GPU_INVENTORY_UNAVAILABLE` (with `gpus[]`; pass `force: true` to apply anyway, audited), or `VRAM_BUDGET_EXCEEDED` (a pinned model no longer fits)"
+          },
+          "412": {
+            "description": "Another admin changed `vllm.pools` between the read and the write; retry"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Create or update one vLLM pool",
         "tags": [
           "admin-model-residency"
         ]

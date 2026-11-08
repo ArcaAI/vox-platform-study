@@ -74,7 +74,7 @@ describe('VllmResidencyController (TASK-1164)', () => {
       unload: vi.fn().mockResolvedValue({ outcome: 'evicted' }),
       pin: vi.fn().mockResolvedValue({ outcome: 'unpinned' }),
     };
-    const controller = new VllmResidencyController(service as never);
+    const controller = new VllmResidencyController(service as never, {} as never, {} as never);
     await expect(controller.view()).resolves.toEqual({ pools: [] });
     await controller.load({ modelRef: 'w' });
     expect(service.load).toHaveBeenCalledWith({ modelRef: 'w' });

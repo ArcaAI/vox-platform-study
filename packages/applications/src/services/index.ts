@@ -191,6 +191,8 @@ export * from './workflow-sandbox-run';
 // and the super-admin load/unload surface over the shared GPU serving engine.
 export * from './inference-engine';
 export * from './model-residency';
+// TASK-1165 — console-driven vLLM placement, committed to the deployment repo through GitLab.
+export * from './vllm-placement';
 // Tenant checkpoints — sealed per-tenant backups, offline download/upload, and the locked restore.
 export * from './tenant-checkpoint';
 export * from './ai-activity-run';

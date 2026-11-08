@@ -334,4 +334,16 @@ export const PLATFORM_SECRET_SETTINGS: SettingDescriptor[] = [
     'S3/MinIO secret key for the harness claim-check blob store (self-hosted only; PHI must not egress).',
     'Data Plane',
   ),
+
+  // ── vLLM placement (TASK-1165 OD-1) ───────────────────────────────────────
+  // Read ONLY by `VllmPlacementService`, which commits the console's GPU placement to the
+  // deployment repo (`vllm.placement.repo`). Absent ⇒ 503 `PLACEMENT_CREDENTIAL_MISSING`; never a fallback.
+  platformSecret(
+    'vllm.placement.gitlabToken',
+    'vLLM placement GitLab token',
+    'GitLab project access token scoped to the deployment repository (`vllm.placement.repo`) with write_repository + api only. ' +
+      'Used by the gateway placement service to commit the vLLM GPU placement on a branch and open an auto-merged merge request. ' +
+      'Never in a DB column; rotate it in GitLab and re-seed Vault.',
+    'Service Tokens',
+  ),
 ];

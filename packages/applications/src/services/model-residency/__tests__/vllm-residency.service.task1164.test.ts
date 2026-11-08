@@ -4,6 +4,7 @@ import { BadRequestException, ConflictException, ForbiddenException, NotFoundExc
 import { SYSTEM_TENANT_ID } from '@arcaai/domains';
 import { describe, expect, it, vi } from 'vitest';
 import { VLLM_POOLS_KEY } from '../../settings-registry/descriptors/vllm.descriptors';
+import { VllmFleetReader } from '../vllm-fleet.reader';
 import { VllmResidencyService } from '../vllm-residency.service';
 import type { VllmPoolsConfig } from '../vllm-residency';
 
@@ -62,7 +63,14 @@ function build(opts: BuildOpts = {}) {
       tenantId === SYSTEM_TENANT_ID && row && slugs.includes(row.slug as string) ? [row] : [],
     ),
   };
-  const effective = { resolveEffective: vi.fn(async () => ({ key: VLLM_POOLS_KEY, value: pools, sourceScope: 'system' })) };
+  // TASK-1165: the view also reads `vllm.placement` and the headroom; nothing is placed in these fixtures.
+  const effective = {
+    resolveEffective: vi.fn(async (key: string) => ({
+      key,
+      value: key === VLLM_POOLS_KEY ? pools : key === 'vllm.placement' ? {} : 1,
+      sourceScope: 'system',
+    })),
+  };
   const write = {
     write: vi.fn(async (key: string, value: unknown) => ({ key, value, tier: 'global-kv', scope: 'system', version: (opts.version ?? 0) + 1 })),
     getBackingRowVersion: vi.fn(async () => opts.version ?? 0),
@@ -82,7 +90,9 @@ function build(opts: BuildOpts = {}) {
       key === 'user' ? { id: 'admin-1', roles: opts.roles ?? ['SUPER_ADMIN'] } : key === 'tenantId' ? opts.tenantId : undefined,
     ),
   };
-  const service = new VllmResidencyService(aiModels as never, effective as never, write as never, { emit } as never, cls as never, redis as never);
+  // TASK-1165: settings, heartbeats and DCGM are read through the shared VllmFleetReader (no Prometheus here).
+  const fleet = new VllmFleetReader(effective as never, redis as never);
+  const service = new VllmResidencyService(aiModels as never, fleet, write as never, { emit } as never, cls as never);
   return { service, aiModels, effective, write, redis, emit };
 }
 
@@ -262,10 +272,12 @@ describe('readiness from heartbeats (SCAN, never KEYS)', () => {
         aiModelId: ROW_ID,
         pinned: true,
         evicted: false,
+        // TASK-1165 AC-4: desired vs built shape; the v1 fixture reports no shape, so it is unknown.
+        desiredShape: { vramGiB: 3, maxNumSeqs: null, enforceEager: null },
         replicas: [
-          { pod: 'pod-a', status: 'loaded' },
-          { pod: 'pod-b', status: 'loading' },
-          { pod: 'pod-c', status: 'absent' },
+          { pod: 'pod-a', status: 'loaded', builtShape: null, shapeCurrent: null },
+          { pod: 'pod-b', status: 'loading', builtShape: null, shapeCurrent: null },
+          { pod: 'pod-c', status: 'absent', builtShape: null, shapeCurrent: null },
         ],
       },
     ]);

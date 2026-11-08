@@ -6877,6 +6877,98 @@
     },
     {
       "controller": "VllmResidencyController",
+      "handler": "placement",
+      "method": "GET",
+      "path": "/api/v1/admin/model-residency/vllm/placement",
+      "routePath": "/admin/model-residency/vllm/placement",
+      "svcScopes": [
+        "svc:admin:model-residency:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "ModelResidencyPolicy"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "VllmResidencyController",
+      "handler": "applyPlacement",
+      "method": "PUT",
+      "path": "/api/v1/admin/model-residency/vllm/placement",
+      "routePath": "/admin/model-residency/vllm/placement",
+      "svcScopes": [
+        "svc:admin:model-residency:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "ModelResidencyPolicy"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "VllmResidencyController",
+      "handler": "deletePool",
+      "method": "DELETE",
+      "path": "/api/v1/admin/model-residency/vllm/pools/{pool}",
+      "routePath": "/admin/model-residency/vllm/pools/:pool",
+      "svcScopes": [
+        "svc:admin:model-residency:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "ModelResidencyPolicy"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "VllmResidencyController",
+      "handler": "putPool",
+      "method": "PUT",
+      "path": "/api/v1/admin/model-residency/vllm/pools/{pool}",
+      "routePath": "/admin/model-residency/vllm/pools/:pool",
+      "svcScopes": [
+        "svc:admin:model-residency:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "ModelResidencyPolicy"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "VllmResidencyController",
       "handler": "unload",
       "method": "POST",
       "path": "/api/v1/admin/model-residency/vllm/unload",

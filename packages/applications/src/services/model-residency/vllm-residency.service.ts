@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AiModelRepository, ResourceType, SYSTEM_TENANT_ID, SysEventType, type AiModelEntity } from '@arcaai/domains';
 import { ClsService } from 'nestjs-cls';
@@ -6,11 +6,11 @@ import { BaseService } from '../../common/base.service';
 import { isSuperAdmin } from '../../common/tenant-guards';
 import type { IActiveUserContext } from '../../interfaces';
 import { buildResolvedServingSpec } from '../ai-model/serving-spec/build-resolved-serving-spec';
-import { IRedisCacheService } from '../baseServices/redis';
 import { VLLM_POOLS_KEY } from '../settings-registry/descriptors/vllm.descriptors';
-import { EffectiveSettingsService } from '../settings-registry/effective-settings.service';
 import { SettingsRegistryWriteService } from '../settings-registry/settings-registry-write.service';
 import type {
+  VllmEngineShapeResponse,
+  VllmPoolModelReplicaStatus,
   VllmPoolModelResponse,
   VllmPoolResidencyResponse,
   VllmReplicaModelStatus,
@@ -23,21 +23,20 @@ import type {
   VllmResidencyViewResponse,
 } from './dto/vllm-residency.dto';
 import type { IVllmResidencyService } from './IVllmResidencyService';
+import { VllmFleetReader } from './vllm-fleet.reader';
 import {
   VLLM_HEARTBEAT_TTL_SECONDS,
-  parseVllmHeartbeat,
-  podFromHeartbeatKey,
   replicaStatusFor,
+  shapeIsCurrent,
   vllmEvict,
-  vllmHeartbeatScanPattern,
   vllmPin,
   vllmUnpin,
+  type VllmEngineShape,
   type VllmHeartbeat,
   type VllmPoolsConfig,
 } from './vllm-residency';
 
 type Replica = { pod: string; heartbeat: VllmHeartbeat };
-type Replicas = { heartbeat: 'live' | 'unavailable'; replicas: Replica[] };
 type Target = { row: AiModelEntity; pool: string; pools: VllmPoolsConfig; vramGiB: number };
 
 /**
@@ -55,25 +54,23 @@ type Target = { row: AiModelEntity; pool: string; pools: VllmPoolsConfig; vramGi
  */
 @Injectable()
 export class VllmResidencyService extends BaseService implements IVllmResidencyService {
-  private readonly logger = new Logger(VllmResidencyService.name);
-
   constructor(
     private readonly aiModels: AiModelRepository,
-    private readonly effectiveSettings: EffectiveSettingsService,
+    private readonly fleet: VllmFleetReader,
     private readonly settingsWrite: SettingsRegistryWriteService,
     eventEmitter: EventEmitter2,
     clsService: ClsService<IActiveUserContext>,
-    @Optional() @Inject(IRedisCacheService) private readonly redis?: IRedisCacheService,
   ) {
     super(eventEmitter, clsService, ResourceType.ModelResidencyPolicy);
   }
 
   async getView(): Promise<VllmResidencyViewResponse> {
     this.assertPlatformAdmin('read vLLM residency');
-    const pools = await this.readPools();
+    const [pools, placement, headroomGiB] = await Promise.all([this.readPools(), this.fleet.readPlacement(), this.fleet.readHeadroomGiB()]);
     const names = Object.keys(pools).sort();
-    const redisUp = this.redisUp();
-    const perPool = await Promise.all(names.map((pool) => this.readReplicas(pool, redisUp)));
+    // TASK-1165 AC-1 — the heartbeats of every pool and the DCGM cards, joined on the heartbeat's gpu.uuid.
+    const snapshot = await this.fleet.snapshot(pools, placement);
+    const perPool = names.map((pool) => snapshot.replicasByPool.get(pool) ?? { heartbeat: snapshot.heartbeat, replicas: [] });
     const slugs = [
       ...new Set(
         names.flatMap((name, i) => [
@@ -87,8 +84,11 @@ export class VllmResidencyService extends BaseService implements IVllmResidencyS
     const rowBySlug = new Map(rows.map((r) => [r.slug, r]));
 
     return {
-      heartbeat: redisUp ? 'live' : 'unavailable',
+      heartbeat: snapshot.heartbeat,
       heartbeatTtlSeconds: VLLM_HEARTBEAT_TTL_SECONDS,
+      dcgm: snapshot.dcgm,
+      headroomGiB,
+      cards: snapshot.cards.map((c) => ({ ...c, pools: c.pools.map((p) => ({ ...p })), replicas: c.replicas.map((r) => ({ ...r })) })),
       pools: names.map((pool, i): VllmPoolResidencyResponse => {
         const config = pools[pool];
         const { replicas } = perPool[i];
@@ -104,16 +104,26 @@ export class VllmResidencyService extends BaseService implements IVllmResidencyS
           replicas: replicas.map(toReplicaResponse),
           models: poolSlugs.map((slug): VllmPoolModelResponse => {
             const row = rowBySlug.get(slug);
+            // TASK-1165 AC-4 — the row's DESIRED shape (null when the row cannot be served) against each replica's BUILT one.
+            const built = row ? buildResolvedServingSpec(row) : null;
+            const desiredShape = built?.ok ? toShape(built.spec.engine) : null;
             return {
               modelRef: slug,
               aiModelId: row?.id ?? null,
               pinned: config.pins.includes(slug),
               evicted: evict.includes(slug),
-              replicas: replicas.map((r) => ({
-                pod: r.pod,
-                // No SYSTEM row: fall back to the slug the replica reports (a row deleted since it loaded).
-                status: row ? replicaStatusFor(r.heartbeat, row) : r.heartbeat.loaded.some((e) => e.slug === slug) ? 'loaded' : 'absent',
-              })),
+              desiredShape,
+              replicas: replicas.map((r): VllmPoolModelReplicaStatus => {
+                const engine = r.heartbeat.loaded.find((e) => (row ? e.runtimeKey.startsWith(`${row.id}:`) : e.slug === slug));
+                const builtShape = engine?.shape ? toShape(engine.shape) : null;
+                return {
+                  pod: r.pod,
+                  // No SYSTEM row: fall back to the slug the replica reports (a row deleted since it loaded).
+                  status: row ? replicaStatusFor(r.heartbeat, row) : engine ? 'loaded' : 'absent',
+                  builtShape,
+                  shapeCurrent: desiredShape ? shapeIsCurrent(desiredShape, builtShape) : null,
+                };
+              }),
             };
           }),
         };
@@ -231,9 +241,8 @@ export class VllmResidencyService extends BaseService implements IVllmResidencyS
     return { row, pool: candidates[0], pools, vramGiB: engine.vramGiB };
   }
 
-  private async readPools(): Promise<VllmPoolsConfig> {
-    const { value } = await this.effectiveSettings.resolveEffective(VLLM_POOLS_KEY, { tenantId: SYSTEM_TENANT_ID });
-    return structuredClone(value as VllmPoolsConfig);
+  private readPools(): Promise<VllmPoolsConfig> {
+    return this.fleet.readPools();
   }
 
   /**
@@ -245,36 +254,9 @@ export class VllmResidencyService extends BaseService implements IVllmResidencyS
     await this.settingsWrite.write(VLLM_POOLS_KEY, next, { scope: 'system', expectedVersion: version > 0 ? version : undefined });
   }
 
-  private redisUp(): boolean {
-    return this.redis?.isConnected() === true;
-  }
-
-  /** Every live replica of `pool`. An expired key (gone between SCAN and GET) is a replica that is gone. */
-  private async readReplicas(pool: string, redisUp = this.redisUp()): Promise<Replicas> {
-    if (!redisUp || !this.redis) return { heartbeat: 'unavailable', replicas: [] };
-    const redis = this.redis;
-    const keyed = (await redis.scan(vllmHeartbeatScanPattern(pool), { count: 200 }))
-      .sort()
-      .map((key) => ({ key, pod: podFromHeartbeatKey(pool, key) }))
-      .filter((k): k is { key: string; pod: string } => Boolean(k.pod));
-    const raws = await Promise.all(keyed.map(({ key }) => redis.get(key)));
-    const replicas: Replica[] = [];
-    for (const [i, { pod }] of keyed.entries()) {
-      const raw = raws[i];
-      if (raw === null) continue;
-      const heartbeat = parseVllmHeartbeat(raw);
-      if (!heartbeat) {
-        this.logger.warn({ message: 'vllm.residency.heartbeat_malformed', pool, pod });
-        continue;
-      }
-      replicas.push({ pod, heartbeat });
-    }
-    return { heartbeat: 'live', replicas };
-  }
-
   private async respond(outcome: VllmResidencyOutcome, target: Target, pools: VllmPoolsConfig): Promise<VllmResidencyChangeResponse> {
     const { pool, row } = target;
-    const { heartbeat, replicas } = await this.readReplicas(pool);
+    const { heartbeat, replicas } = await this.fleet.readReplicas(pool);
     return {
       outcome,
       pool,
@@ -302,15 +284,27 @@ export class VllmResidencyService extends BaseService implements IVllmResidencyS
   }
 }
 
+function toShape(shape: VllmEngineShape): VllmEngineShapeResponse {
+  return { vramGiB: shape.vramGiB, maxNumSeqs: shape.maxNumSeqs, enforceEager: shape.enforceEager };
+}
+
 function toReplicaResponse({ pod, heartbeat }: Replica): VllmReplicaResponse {
   return {
     pod,
+    schemaVersion: heartbeat.schemaVersion,
     acceptedKinds: [...heartbeat.acceptedKinds],
     maxResident: heartbeat.maxResident,
     vramBudgetGiB: heartbeat.vramBudgetGiB,
     residentGiB: heartbeat.residentGiB,
-    loaded: heartbeat.loaded.map((e) => ({ ...e })),
+    gpu: heartbeat.gpu ? { ...heartbeat.gpu } : null,
+    loaded: heartbeat.loaded.map((e) => ({ ...e, shape: e.shape ? toShape(e.shape) : null })),
     loading: [...heartbeat.loading],
     unloading: [...heartbeat.unloading],
+    reloading: heartbeat.reloading.map((r) => ({
+      runtimeKey: r.runtimeKey,
+      slug: r.slug,
+      fromShape: toShape(r.fromShape),
+      toShape: toShape(r.toShape),
+    })),
   };
 }

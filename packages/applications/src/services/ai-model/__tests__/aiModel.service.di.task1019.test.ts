@@ -34,6 +34,7 @@ import {
 } from '@arcaai/domains';
 import { AiModelService } from '../aiModel.service';
 import { ModelLifecycleService } from '../lifecycle/model-lifecycle.service';
+import { IVllmPoolsService } from '../../model-residency/IVllmPoolsService';
 
 /** The runtime values a `design:paramtypes` guard can resolve to; anything else (an interface, `Pick`) is `Object`. */
 const RUNTIME_CLASSES: Record<string, unknown> = {
@@ -86,11 +87,13 @@ function row(id: string) {
 describe('AiModelService — Nest DI wiring of the trailing @Optional collaborators', () => {
   it('resolves ModelLifecycleService through the container and a list read uses it', async () => {
     const paramTypes = productionParamTypes();
-    expect(paramTypes).toHaveLength(8);
+    // TASK-1165 — a ninth, trailing `@Optional() @Inject(IVllmPoolsService)` (the AC-4 reservation save checks).
+    expect(paramTypes).toHaveLength(9);
     Reflect.defineMetadata('design:paramtypes', paramTypes, AiModelService);
 
     const forRows = vi.fn(async (rows: Array<{ id: string }>) => new Map(rows.map((r) => [r.id, { status: 'SERVING', services: [] }])));
     const tenantRepository = { findById: vi.fn() };
+    const vllmPools = { assertServingFits: vi.fn() };
     const moduleRef = await Test.createTestingModule({
       providers: [
         AiModelService,
@@ -106,12 +109,14 @@ describe('AiModelService — Nest DI wiring of the trailing @Optional collaborat
           useValue: { get: vi.fn((key: string) => (key === 'user' ? { id: 'u', roles: ['SUPER_ADMIN'] } : null)), set: vi.fn() },
         },
         { provide: TenantRepository, useValue: tenantRepository },
+        { provide: IVllmPoolsService, useValue: vllmPools },
       ],
     }).compile();
 
     const svc = moduleRef.get(AiModelService);
-    const internals = svc as unknown as { lifecycle?: unknown; tenantRepository?: unknown };
+    const internals = svc as unknown as { lifecycle?: unknown; tenantRepository?: unknown; vllmPools?: unknown };
     expect(internals.lifecycle, 'lifecycle collaborator was not injected').toBeDefined();
+    expect(internals.vllmPools, 'vLLM reservation checks were not injected').toBe(vllmPools);
     expect(internals.tenantRepository, 'tenant repository was not injected').toBe(tenantRepository);
 
     const page = await svc.list({ page: 1, limit: 10 });
