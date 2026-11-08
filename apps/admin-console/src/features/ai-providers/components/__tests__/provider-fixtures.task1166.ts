@@ -239,7 +239,8 @@ export function stubProviderFetch(options: StubOptions = {}): RecordedCall[] {
             headers: { etag: `"${(found?.version ?? 0) + 1}"` },
           });
         }
-        if (!found) return Response.json({ message: 'Not found' }, { status: 404 });
+        // The gateway answers a missing row with a `version: 0` placeholder (no ETag), not a 404.
+        if (!found) return Response.json(providerRow({ tenantId, service: service as ProviderConnection['service'], slug, provider: slug, version: 0, enabled: false }));
         return Response.json(found, { headers: { etag: `"${found.version}"` } });
       }
       return Response.json({ message: `unhandled ${call.method} ${call.path}` }, { status: 404 });
