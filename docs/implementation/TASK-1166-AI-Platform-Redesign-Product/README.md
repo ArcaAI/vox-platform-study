@@ -345,6 +345,23 @@ NOT RUN: an API boot with live Redis (local infra down).
 - Proposed as session cards for the owner to start: W2 (availability, opt-outs, OD-5, OD-7, OD-13 in the resolver), W5-C1 (sidebar + Providers screens), W5-C3/C4 (Task defaults, Inference activity, Overview, tenant AI usage).
 - W5-C2 (Model registry screens, Agents model picker, Plan edit list) waits for W2.
 
+**Round 3 merges (orchestrator, 2026-11-08, after the usage-limit pause):**
+
+| Lane | Branch @ commit | Merge | Post-merge gate |
+|---|---|---|---|
+| W4 wiring | `refs/heads/agent/task-1166-w4-governance-d73f0d` @ `63e693f47` (+ migration `20261108150000_task_1166_notification_category_ai_provider`) | `merge(task-1166): W4 wiring…` | full replay on a throwaway DB → `-- This is an empty migration.`; `gen:model:check` no drift; domains `repositories` 537 passed; applications `ai-provider-connection` + `notification` + `agent` 1862 passed; api provider + governance + bootstrap 418 passed; typecheck (after rebuilding `@arcaai/database`) and lint 0 |
+| W2 availability | `refs/heads/agent/adoring-feistel-0b4fcb` @ `c1566c639` | `merge(task-1166): W2…` | applications `agent` / `ai-model` / `ai-provider-connection` / `ai-routing-policy` / `stt` / `tenant-ai-opt-out` / `harness-policy` / `tts` / `notification` 4086 passed; api `ai-model` / provider / governance / `agent` / `internal` / `bootstrap` 1007 passed. API typecheck failed after the merge (W2 added collaborators; 14 controller constructions in old tests), fixed in `5dfe9d308`, then 0. Lint 0 |
+| W5-C3/C4 console | `refs/heads/agent/reverent-kare-402406` @ `3bfa3f1cb` | `merge(task-1166): W5-C3/C4…` | full admin-console suite 769 files / 6987 tests passed; typecheck 0; lint 0 |
+
+Follow-ups surfaced by these lanes (not fixed):
+- **Editing a task default is not atomic.** The console writes new routing rows and then removes the old ones, because `priority` is only editable on DRAFT rows. A mid-way failure can leave a task with no default for that tier. An atomic "replace ordered defaults" API is owed.
+- A tenant admin cannot read SYSTEM routing rows (403), so step 4 shows "Set by HOPE".
+- "Tenants overriding" is counted per tenant client-side (capped at 50); it needs a count endpoint.
+- The activity API has no agent field (the agent column and filter on the boards are missing), and the Attempts tab is not built.
+- There is no cross-tenant health status for tenant endpoints on the Overview (it shows attempts and failure rate instead).
+
+Still running: W5-C1 (sidebar + Providers screens). Not started: W5-C2 (Model registry screens, Agents model picker, Plan edit list).
+
 Wiring still owed by the orchestrator (after W1 merges): W4 integration points:
 - reason on cross-tenant PUT/DELETE;
 - `assertTenantMayEnable`;
@@ -373,3 +390,4 @@ Lane findings recorded here:
 | 2026-11-08 | W3-M2 lock follow-up merged; health sweep registered in the API provider module only. |
 | 2026-11-08 | TASK-1167 (TRIAL removal) merged into `dev-2.3` (`feb8e6c40`) on owner instruction; its migration runs after W0 and converts `AiModel.limitedToPlans`. Proven together on a throwaway DB. |
 | 2026-11-08 | W1 merged (`edab666d4`), TRIAL semantic conflict resolved; opt-out routes moved to `admin/ai-models/opt-outs`; W4 wiring underway; W2, W5-C1 and W5-C3/C4 proposed. |
+| 2026-11-08 | Round 3: W4 wiring, W2 and W5-C3/C4 merged with post-merge gates; W2 API typecheck fix `5dfe9d308`; follow-ups recorded. |
