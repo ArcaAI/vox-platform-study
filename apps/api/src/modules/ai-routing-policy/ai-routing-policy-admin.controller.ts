@@ -5,7 +5,13 @@ import {
   EffectiveRoutingPolicyResponse,
   IActiveUserContext,
   IAiRoutingPolicyService,
+  PlatformTaskDefaultsResponse,
   ProviderConfigurationExport,
+  ReplaceTaskDefaultsRequest,
+  TASK_DEFAULT_TIERS,
+  TaskDefaultOverrideCountResponse,
+  TaskDefaultsResponse,
+  TaskDefaultTier,
   UpdateAiRoutingPolicyRequest,
   isSuperAdmin,
   isTenantElectableTaskKey,
@@ -22,6 +28,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiExtraModels, ApiHeader, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -182,6 +189,97 @@ export class AiRoutingPolicyAdminController {
       explicitProvider: explicitProvider ?? null,
       allowFallbacks: allowFallbacks === 'true',
     });
+  }
+
+  // AUTH-NOTE: TASK-1166 — any admin reads the platform defaults as NAMES only (model, provider); no
+  // connection id, URL or credential leaves the service, and no write on a SYSTEM row is granted.
+  @CanRead('GlobalSetting')
+  @Get('platform-defaults')
+  @ApiOperation({
+    summary: 'The platform task defaults, as a tenant may see them',
+    description:
+      'For text.generation, stt.transcribe and tts.synthesize: the SYSTEM tier models in serving order (elected default first, then priority, at most ' +
+      'three), each with its model and provider NAME. Read-only and carries no connection id, endpoint or credential: this is what step 4 of a ' +
+      "tenant's chain shows, not access to the platform rows.",
+  })
+  @ApiResponse({ status: 200, type: PlatformTaskDefaultsResponse, isArray: true })
+  @ApiResponse({ status: 403, description: 'The caller is not an administrator.' })
+  async getPlatformTaskDefaults(): Promise<PlatformTaskDefaultsResponse[]> {
+    return this.routingPolicyService.getPlatformTaskDefaults();
+  }
+
+  // AUTH-NOTE: TASK-1166 — SUPER_ADMIN-only, imperatively in the service (403): it reads every tenant's rows.
+  @Get('tenant-overrides')
+  @ApiOperation({
+    summary: 'Count tenants with their own task default, per task',
+    description:
+      'One grouped query across tenants: for each AI task key, how many customer tenants (and which) hold at least one live (ACTIVE, enabled) ' +
+      'routing row of their own. Platform administrators only.',
+  })
+  @ApiResponse({ status: 200, type: TaskDefaultOverrideCountResponse, isArray: true })
+  @ApiResponse({ status: 403, description: 'Platform administrators only.' })
+  async countTenantOverrides(): Promise<TaskDefaultOverrideCountResponse[]> {
+    return this.routingPolicyService.countTenantOverrides();
+  }
+
+  // AUTH-NOTE: TASK-1166 — the `system` tier is SUPER_ADMIN-only (403); the `tenant` tier follows TASK-1150
+  // AC-38 (a tenant admin, its own tenant, the three electable keys). Enforced in the service.
+  @CanRead('GlobalSetting')
+  @Get('tasks/:taskKey/defaults')
+  @ApiOperation({
+    summary: "Read one tier's ordered task defaults",
+    description:
+      'The live rows of the tier in serving order, plus the tier `version` (also sent as `ETag`) that `PUT tasks/:taskKey/defaults` takes as `If-Match`. ' +
+      '`tier=system` reads the platform default (platform administrators only); `tier=tenant` reads `?tenantId=` or the working tenant.',
+  })
+  @ApiParam({ name: 'taskKey', enum: [...AI_TASK_KEYS] })
+  @ApiQuery({ name: 'tier', required: true, enum: [...TASK_DEFAULT_TIERS] })
+  @ApiQuery({ name: 'tenantId', required: false, description: 'Target tenant for `tier=tenant`. Ignored for `tier=system`.' })
+  @ApiResponse({ status: 200, type: TaskDefaultsResponse })
+  @ApiResponse({ status: 400, description: 'Unknown task key or tier.' })
+  @ApiResponse({ status: 403, description: 'The tier or key is not open to the caller.' })
+  @ApiResponse({ status: 404, description: 'The named tenant is not yours.' })
+  async getTaskDefaults(
+    @Param('taskKey') taskKey: string,
+    @Query('tier') tier: TaskDefaultTier,
+    @Query('tenantId') tenantId?: string,
+  ): Promise<TaskDefaultsResponse> {
+    this.assertKnownTaskKey(taskKey);
+    this.assertKnownTier(tier);
+    return this.routingPolicyService.getTaskDefaults(this.resolveTenantId(tenantId), taskKey, tier);
+  }
+
+  // AUTH-NOTE: TASK-1166 — as the GET above: `system` is SUPER_ADMIN-only (403), `tenant` follows TASK-1150 AC-38.
+  @CanManage('GlobalSetting')
+  @Put('tasks/:taskKey/defaults')
+  @RequiresIfMatch()
+  @ApiOperation({
+    summary: "Replace one tier's ordered task defaults atomically",
+    description:
+      'ONE transaction: every live ACTIVE row of the tier is archived (kept as an audit "before" and rollback target) and the candidates become ACTIVE ' +
+      'rows, `priority` = position, the first elected as the default. A failure anywhere rolls the whole replace back, so a tier is never left without ' +
+      'a default. One to three candidates. `If-Match` carries the tier `version` from the GET: drift → 412, missing → 428. Replacing with the same ' +
+      'list writes nothing.',
+  })
+  @ApiParam({ name: 'taskKey', enum: [...AI_TASK_KEYS] })
+  @ApiQuery({ name: 'tenantId', required: false, description: 'Target tenant for `tier: tenant`. Ignored for `tier: system`.' })
+  @ApiHeader({ name: 'If-Match', description: 'RFC 7232 strong validator carrying the tier version.', required: true, example: '"7"' })
+  @ApiResponse({ status: 200, type: TaskDefaultsResponse })
+  @ApiResponse({ status: 400, description: 'Unknown task key, no or more than three candidates, or the same model twice.' })
+  @ApiResponse({ status: 403, description: 'The tier or key is not open to the caller, or a tenant names a platform connection.' })
+  @ApiResponse({ status: 404, description: 'The named tenant, model or connection is not yours.' })
+  @ApiResponse({ status: 409, description: 'A model cannot serve the task or is not in the tenant plan.' })
+  @ApiResponse({ status: 412, description: 'The tier changed since it was read — re-fetch and retry.' })
+  @ApiResponse({ status: 428, description: 'If-Match header is required for this operation.' })
+  async replaceTaskDefaults(
+    @Param('taskKey') taskKey: string,
+    @Body() request: ReplaceTaskDefaultsRequest,
+    @ExpectedVersion() expectedFromHeader: number | undefined,
+    @Query('tenantId') tenantId?: string,
+  ): Promise<TaskDefaultsResponse> {
+    this.assertKnownTaskKey(taskKey);
+    const dto = { ...request, expectedVersion: expectedFromHeader ?? request.expectedVersion };
+    return this.routingPolicyService.replaceTaskDefaults(this.resolveTenantId(tenantId), taskKey, dto);
   }
 
   // AUTH-NOTE: TASK-1150 AC-38 — a tenant admin for the three electable keys on its own tenant; super admin otherwise. Enforced in the service.
@@ -407,6 +505,13 @@ export class AiRoutingPolicyAdminController {
   private assertKnownTaskKey(taskKey: string | undefined): void {
     if (!taskKey || !(AI_TASK_KEYS as readonly string[]).includes(taskKey)) {
       throw new BadRequestException(`Unknown taskKey '${taskKey ?? ''}'. Valid task keys: ${AI_TASK_KEYS.join(', ')}`);
+    }
+  }
+
+  /** 400 for a tier other than `tenant` / `system`. */
+  private assertKnownTier(tier: string | undefined): asserts tier is TaskDefaultTier {
+    if (!tier || !(TASK_DEFAULT_TIERS as readonly string[]).includes(tier)) {
+      throw new BadRequestException(`Unknown tier '${tier ?? ''}'. Valid tiers: ${TASK_DEFAULT_TIERS.join(', ')}`);
     }
   }
 

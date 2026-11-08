@@ -3,33 +3,72 @@
 import { useMemo } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTenantCatalog, SYSTEM_TENANT_ID } from '@/shared/catalog';
-import { applyOrderChange, getRetrySetting, listAgentsOfTask, listRoutingRows, putRetrySetting, type RetryScope } from './client';
+import {
+  getPlatformDefaults,
+  getRetrySetting,
+  getTaskDefaults,
+  getTenantOverrides,
+  listAgentsOfTask,
+  listRoutingRows,
+  putRetrySetting,
+  replaceTaskDefaults,
+  type RetryScope,
+} from './client';
 import { taskDefaultKeys } from './keys';
-import { chainOf, planOrderChange } from './order';
-import { RETRY_FALLBACK, RETRY_KEYS, TASKS, type AgentLite, type OrderedCandidate, type RetryBudget, type RetryField, type RoutingRow } from './types';
+import { RETRY_FALLBACK, RETRY_KEYS, TASKS, type AgentLite, type DefaultsTier, type OrderedCandidate, type RetryBudget, type RetryField } from './types';
 
 /** Every routing revision of one tenant (the SYSTEM id reads the platform defaults). */
 export function useRoutingRows(tenantId: string, enabled = true) {
   return useQuery({ queryKey: taskDefaultKeys.rows(tenantId), queryFn: () => listRoutingRows(tenantId), enabled, retry: false });
 }
 
-export interface ApplyOrderInput {
+/** One tier's defaults for a task, read when the editor opens so the save carries its version. */
+export function useTaskDefaults(taskKey: string, tier: DefaultsTier, tenantId: string, enabled = true) {
+  return useQuery({
+    queryKey: taskDefaultKeys.tier(tier === 'system' ? 'system' : tenantId, taskKey, tier),
+    queryFn: () => getTaskDefaults(taskKey, tier, tenantId),
+    enabled,
+    retry: false,
+    // The version must be the one the editor started from, never a background refresh of it.
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export interface ReplaceDefaultsInput {
   tenantId: string;
   taskKey: string;
-  rows: readonly RoutingRow[];
+  tier: DefaultsTier;
+  /** The tier version the editor read. */
+  version: number;
   desired: readonly OrderedCandidate[];
 }
 
-/** Save an edited order: author, activate, elect, then remove, in that order. */
-export function useApplyOrder() {
+/** Save an edited order: ONE atomic replace on the gateway, so nothing is ever half-saved. */
+export function useReplaceTaskDefaults() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ tenantId, taskKey, rows, desired }: ApplyOrderInput) => {
-      const chain = chainOf(rows, taskKey);
-      await applyOrderChange({ tenantId, taskKey, chain, plan: planOrderChange(chain, desired) });
-    },
-    onSettled: (_data, _error, variables) => queryClient.invalidateQueries({ queryKey: taskDefaultKeys.rows(variables.tenantId) }),
+    mutationFn: ({ tenantId, taskKey, tier, version, desired }: ReplaceDefaultsInput) =>
+      replaceTaskDefaults(
+        taskKey,
+        {
+          tier,
+          candidates: desired.map((candidate) => ({
+            modelId: candidate.modelId,
+            ...(candidate.providerConnectionId ? { providerConnectionId: candidate.providerConnectionId } : {}),
+            displayName: candidate.label,
+          })),
+        },
+        version,
+        tenantId,
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: taskDefaultKeys.root }),
   });
+}
+
+/** The platform defaults by name, for step 4 of a tenant's order. */
+export function usePlatformDefaults(enabled: boolean) {
+  return useQuery({ queryKey: taskDefaultKeys.platformDefaults(), queryFn: getPlatformDefaults, enabled, retry: false });
 }
 
 export interface RetryBudgetView {
@@ -111,44 +150,30 @@ export function fallbackIsOff(agent: Pick<AgentLite, 'parameters'>): boolean {
   return typeof fallback === 'object' && fallback !== null && (fallback as { autoSwitch?: unknown }).autoSwitch === false;
 }
 
-const OVERRIDE_TENANT_CAP = 50;
-
 /**
- * How many customer tenants hold a task default of their own, per task.
- *
- * There is no cross-tenant read of routing rows, so this asks once per tenant (capped); the
- * result says when it stopped counting. A tenant the caller cannot read counts as no opinion.
+ * How many customer tenants hold a task default of their own, per task: one grouped count on the
+ * gateway (`GET admin/routing-policies/tenant-overrides`). Names come from the tenant catalogue.
  */
 export function useOverridingTenants(enabled: boolean) {
   const catalog = useTenantCatalog();
-  const tenants = useMemo(
-    () => (catalog.data ?? []).filter((tenant) => tenant.id !== SYSTEM_TENANT_ID).slice(0, OVERRIDE_TENANT_CAP),
-    [catalog.data],
-  );
-  const queries = useQueries({
-    queries: tenants.map((tenant) => ({
-      queryKey: taskDefaultKeys.rows(tenant.id),
-      queryFn: () => listRoutingRows(tenant.id),
-      enabled: enabled && catalog.isSuccess,
-      retry: false,
-    })),
-  });
-  const counts: Record<string, string[]> = {};
-  const tenantNames = tenants.map((tenant) => tenant.name);
-  TASKS.forEach((task) => {
-    counts[task.key] = [];
-  });
-  tenants.forEach((tenant, index) => {
-    const rows = queries[index]?.data ?? [];
+  const overrides = useQuery({ queryKey: taskDefaultKeys.overrides(), queryFn: getTenantOverrides, enabled, retry: false });
+  return useMemo(() => {
+    const tenants = (catalog.data ?? []).filter((tenant) => tenant.id !== SYSTEM_TENANT_ID);
+    const nameOf = new Map(tenants.map((tenant) => [tenant.id, tenant.name]));
+    const byTask: Record<string, string[]> = {};
+    const counts: Record<string, number> = {};
     TASKS.forEach((task) => {
-      if (chainOf(rows, task.key).length > 0) counts[task.key]?.push(tenant.name);
+      const entry = overrides.data?.find((row) => row.taskKey === task.key);
+      counts[task.key] = entry?.tenantCount ?? 0;
+      byTask[task.key] = (entry?.tenantIds ?? []).map((id) => nameOf.get(id) ?? id);
     });
-  });
-  return {
-    isPending: catalog.isPending || queries.some((query) => query.isPending),
-    tenantCount: tenants.length,
-    tenantNames,
-    capped: (catalog.data ?? []).filter((tenant) => tenant.id !== SYSTEM_TENANT_ID).length > OVERRIDE_TENANT_CAP,
-    byTask: counts,
-  };
+    return {
+      isPending: catalog.isPending || overrides.isPending,
+      error: (overrides.error as Error | null) ?? null,
+      tenantCount: tenants.length,
+      tenantNames: tenants.map((tenant) => tenant.name),
+      counts,
+      byTask,
+    };
+  }, [catalog.data, catalog.isPending, overrides.data, overrides.isPending, overrides.error]);
 }

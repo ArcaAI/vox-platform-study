@@ -5,12 +5,12 @@ import { toast } from 'sonner';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Label } from '@arcaai/ui/components/shadcn/label';
 import { NativeSelect, NativeSelectOption } from '@arcaai/ui/components/shadcn/native-select';
+import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
+import { GatewayError } from '@/shared/api';
 import { DetailDrawer } from '@/shared/detail/detail-drawer';
-import { ApplyOrderError } from '../api/client';
-import { useApplyOrder } from '../api/hooks';
-import { chainOf } from '../api/order';
-import { MAX_TIER_CANDIDATES, optionValue, type CandidateOption, type OrderedCandidate, type RoutingRow, type TaskInfo } from '../api/types';
+import { useReplaceTaskDefaults, useTaskDefaults } from '../api/hooks';
+import { MAX_TIER_CANDIDATES, optionValue, type CandidateOption, type OrderedCandidate, type TaskDefaults, type TaskInfo } from '../api/types';
 import { OrderList } from './order-list';
 import type { Candidates } from './use-candidates';
 
@@ -21,7 +21,6 @@ export interface TaskDefaultEditorProps {
   /** `platform` writes the SYSTEM defaults; `tenant` writes this tenant's own. */
   tier: 'platform' | 'tenant';
   tenantId: string;
-  rows: readonly RoutingRow[];
   candidates: Candidates;
   /** What a request falls to after this tier, in words (step 4 when editing a tenant default). */
   belowTier?: string;
@@ -30,34 +29,48 @@ export interface TaskDefaultEditorProps {
   retrySummary: { live: string; batch: string };
 }
 
+/** The save is one atomic replace, so a failure always means nothing was saved. */
 function failureMessage(error: unknown): string {
-  if (error instanceof ApplyOrderError) {
-    const detail = error.message;
-    switch (error.step) {
-      case 'create':
-        return `Nothing was saved. ${detail}`;
-      case 'activate':
-        return `A new row was created but not activated: ${detail} The previous default is still in force.`;
-      case 'elect':
-        return `The new rows are active but the primary was not changed: ${detail}`;
-      case 'delete':
-        return `The new order is live, but an old row could not be removed: ${detail}`;
-    }
+  if (error instanceof GatewayError && error.status === 412) {
+    return 'Nothing was saved: this default changed since you opened it. Close and reopen to see the current order.';
   }
-  return error instanceof Error ? error.message : 'The request failed.';
+  return `Nothing was saved. ${error instanceof Error ? error.message : 'The request failed.'}`;
 }
 
 export function TaskDefaultEditor(props: TaskDefaultEditorProps) {
   // Re-mount per open so the draft always starts from what is saved.
-  return props.open ? <EditorBody {...props} /> : null;
+  return props.open ? <EditorLoader {...props} /> : null;
 }
 
-function EditorBody({ open, onOpenChange, task, tier, tenantId, rows, candidates, belowTier, affected, retrySummary }: TaskDefaultEditorProps) {
+/** Reads the tier (its rows and version) when the drawer opens, then hands it to the editor. */
+function EditorLoader(props: TaskDefaultEditorProps) {
+  const tier = props.tier === 'platform' ? 'system' : 'tenant';
+  const saved = useTaskDefaults(props.task.key, tier, props.tenantId);
+  if (saved.data) return <EditorBody {...props} saved={saved.data} />;
+  const tierLabel = props.tier === 'platform' ? 'platform default' : 'your default';
+  return (
+    <DetailDrawer open={props.open} onOpenChange={props.onOpenChange} size="md" title={`${props.task.label}: ${tierLabel}`}>
+      {saved.error ? (
+        <p role="alert" className="text-destructive text-sm">
+          Could not load this default. {saved.error instanceof Error ? saved.error.message : ''}
+        </p>
+      ) : (
+        <div role="status" aria-label="Loading the saved order" className="flex flex-col gap-3">
+          <Skeleton className="h-4 w-28" />
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-4 w-36" />
+          <Skeleton className="h-12 w-full" />
+        </div>
+      )}
+    </DetailDrawer>
+  );
+}
+
+function EditorBody({ open, onOpenChange, task, tier, tenantId, saved, candidates, belowTier, affected, retrySummary }: TaskDefaultEditorProps & { saved: TaskDefaults }) {
   const uid = useId();
-  const apply = useApplyOrder();
-  const chain = useMemo(() => chainOf(rows, task.key), [rows, task.key]);
+  const apply = useReplaceTaskDefaults();
   const options = useMemo(() => candidates.forTask(task), [candidates, task]);
-  const [list, setList] = useState<OrderedCandidate[]>(() => chain.map((row) => candidates.optionFor(row)));
+  const [list, setList] = useState<OrderedCandidate[]>(() => saved.candidates.map((row) => candidates.optionFor(row)));
   const [pendingAdd, setPendingAdd] = useState('');
   const [announcement, setAnnouncement] = useState('');
   const [failure, setFailure] = useState<string | null>(null);
@@ -103,7 +116,7 @@ function EditorBody({ open, onOpenChange, task, tier, tenantId, rows, candidates
     if (!primary) return;
     setFailure(null);
     apply.mutate(
-      { tenantId, taskKey: task.key, rows, desired: list },
+      { tenantId, taskKey: task.key, tier: tier === 'platform' ? 'system' : 'tenant', version: saved.version, desired: list },
       {
         onSuccess: () => {
           toast.success(`${task.label} default saved`);

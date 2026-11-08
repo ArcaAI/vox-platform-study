@@ -70,14 +70,47 @@ export function optionValue(option: Pick<CandidateOption, 'modelId' | 'providerC
   return `${option.modelId}|${option.providerConnectionId ?? ''}`;
 }
 
-/** `POST admin/routing-policies` — the subset this screen authors. */
-export interface CreateRoutingRowRequest {
+// ---- Ordered defaults of one tier (`admin/routing-policies/tasks/:taskKey/defaults`) -------------
+
+/** `tenant` = the working tenant's own defaults; `system` = the platform defaults. */
+export type DefaultsTier = 'tenant' | 'system';
+
+/** `GET …/tasks/:taskKey/defaults` — one tier's live rows in serving order, plus its version. */
+export interface TaskDefaults {
+  tenantId: string;
   taskKey: string;
-  displayName?: string;
-  providerConnectionId?: string;
+  tier: DefaultsTier;
+  /** The tier version, sent back as `If-Match` on the replace. */
+  version: number;
+  candidates: RoutingRow[];
+}
+
+/** `PUT …/tasks/:taskKey/defaults` — the whole ordered list, replaced in one transaction. */
+export interface ReplaceTaskDefaultsBody {
+  tier: DefaultsTier;
+  candidates: { modelId: string; providerConnectionId?: string; displayName?: string }[];
+}
+
+/** `GET admin/routing-policies/platform-defaults` — one platform default as a tenant may see it. */
+export interface PlatformDefaultModel {
+  position: number;
   modelId: string;
-  enabled: boolean;
-  priority: number;
+  modelSlug: string;
+  modelName: string;
+  provider: string | null;
+  providerName: string | null;
+}
+
+export interface PlatformTaskDefaults {
+  taskKey: string;
+  models: PlatformDefaultModel[];
+}
+
+/** `GET admin/routing-policies/tenant-overrides` — customer tenants with a default of their own. */
+export interface TenantOverrideCount {
+  taskKey: string;
+  tenantCount: number;
+  tenantIds: string[];
 }
 
 // ---- Retry budget (OD-6): `inference.retry.*`, tenant → platform --------------------------------

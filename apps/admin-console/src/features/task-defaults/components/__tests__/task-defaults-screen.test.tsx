@@ -10,7 +10,9 @@ import { axe } from 'vitest-axe';
 import { renderWithProviders } from '@/test/render';
 
 import { TaskDefaultsScreen } from '../task-defaults-screen';
-import { NILAVU, PLATFORM_ROWS, PLATFORM_SESSION, SYSTEM, TENANT_SESSION, routingRow, stubFetch } from './fixtures';
+import { NILAVU, PLATFORM_ROWS, PLATFORM_SESSION, SYSTEM, TENANT_SESSION, TIER_VERSION, routingRow, stubFetch } from './fixtures';
+
+const requestedUrls = (mock: ReturnType<typeof stubFetch>) => mock.mock.calls.map(([input]) => new URL(String(input), 'http://localhost'));
 
 afterEach(() => {
   cleanup();
@@ -19,7 +21,7 @@ afterEach(() => {
 
 describe('TaskDefaultsScreen — platform view', () => {
   it('lists one row per task with the default, its ordered fallbacks and the retry budget', async () => {
-    stubFetch({ rows: { [SYSTEM]: PLATFORM_ROWS, [NILAVU]: [routingRow({ id: 'n1', tenantId: NILAVU, modelId: 'm-nilavu', isDefault: true })] } });
+    const fetchMock = stubFetch({ rows: { [SYSTEM]: PLATFORM_ROWS, [NILAVU]: [routingRow({ id: 'n1', tenantId: NILAVU, modelId: 'm-nilavu', isDefault: true })] } });
     renderWithProviders(<TaskDefaultsScreen />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'Task defaults' })).toBeDefined();
@@ -35,8 +37,12 @@ describe('TaskDefaultsScreen — platform view', () => {
     expect(within(retries).getByText(/1 retry per candidate · 4 s per request/)).toBeDefined();
     expect(within(retries).getByText(/3 retries per candidate · 60 s per request/)).toBeDefined();
 
-    // One tenant of the three customer tenants has its own text default.
+    // One tenant of the three customer tenants has its own text default, from the count endpoint.
     await waitFor(() => expect(within(text).getByText('1 of 3')).toBeDefined());
+    const urls = requestedUrls(fetchMock);
+    expect(urls.some((u) => u.pathname === '/api/hope/admin/routing-policies/tenant-overrides')).toBe(true);
+    // No per-tenant reads of routing rows any more: one request for the count, not one per tenant.
+    expect(urls.some((u) => u.pathname === '/api/hope/admin/routing-policies' && u.searchParams.get('tenantId') === NILAVU)).toBe(false);
   });
 
   it('shows Embeddings as a platform-only row with no Edit action', async () => {
@@ -77,13 +83,15 @@ describe('TaskDefaultsScreen — platform view', () => {
 });
 
 describe('TaskDefaultsScreen — edit drawer (single-pointer reordering)', () => {
-  async function openTextEditor() {
-    const writes: { method: string; url: string; body: unknown }[] = [];
-    stubFetch({ writes });
+  async function openTextEditor(options: { replaceStatus?: number } = {}) {
+    const writes: { method: string; url: string; body: unknown; ifMatch?: string | null }[] = [];
+    stubFetch({ writes, ...options });
     renderWithProviders(<TaskDefaultsScreen />);
     const table = await screen.findByRole('table', { name: 'Platform task defaults' });
     fireEvent.click(within(within(table).getByRole('row', { name: /Text generation/ })).getByRole('button', { name: /Edit Text generation/ }));
-    const drawer = await screen.findByRole('dialog');
+    // The drawer reads the tier (rows and version) before it shows the form.
+    await screen.findByLabelText('Model');
+    const drawer = screen.getByRole('dialog');
     return { drawer, writes };
   }
 
@@ -111,15 +119,26 @@ describe('TaskDefaultsScreen — edit drawer (single-pointer reordering)', () =>
     expect(within(drawer).getByText(/up to three models/i)).toBeDefined();
   });
 
-  it('saves a new order as routing rows by priority', async () => {
+  it('saves the whole order in ONE atomic replace carrying the tier version as If-Match', async () => {
     const { drawer, writes } = await openTextEditor();
     fireEvent.change(within(drawer).getByLabelText('Model'), { target: { value: 'm-gpt|conn-azure' } });
     fireEvent.click(within(drawer).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(writes.some((w) => w.method === 'DELETE')).toBe(true));
-    const creates = writes.filter((w) => w.method === 'POST' && w.url.startsWith('/api/hope/admin/routing-policies?'));
-    expect(creates.length).toBeGreaterThan(0);
-    expect(creates[0]?.body).toMatchObject({ taskKey: 'text.generation', modelId: 'm-gpt', priority: 0 });
-    expect(writes.some((w) => w.url.includes('/default'))).toBe(true);
+    await waitFor(() => expect(writes).toHaveLength(1));
+    const [put] = writes;
+    expect(put).toMatchObject({ method: 'PUT', url: '/api/hope/admin/routing-policies/tasks/text.generation/defaults', ifMatch: `"${TIER_VERSION}"` });
+    expect(put?.body).toMatchObject({ tier: 'system', candidates: [{ modelId: 'm-gpt', providerConnectionId: 'conn-azure' }] });
+    expect((put?.body as { candidates: unknown[] }).candidates).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('says the default changed elsewhere when the replace is refused for a stale version, and nothing was half-saved', async () => {
+    const { drawer } = await openTextEditor({ replaceStatus: 412 });
+    fireEvent.change(within(drawer).getByLabelText('Model'), { target: { value: 'm-gpt|conn-azure' } });
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Save' }));
+    const alert = await within(drawer).findByRole('alert');
+    expect(alert.textContent).toMatch(/changed since you opened it/);
+    expect(alert.textContent).toMatch(/Nothing was saved/);
+    expect(alert.textContent).not.toMatch(/not activated|old row|primary was not changed/);
   });
 });
 
@@ -137,6 +156,23 @@ describe('TaskDefaultsScreen — tenant view', () => {
     const table = await screen.findByRole('table', { name: 'Your task defaults' });
     const stt = within(table).getByRole('row', { name: /Speech-to-text/ });
     expect(within(stt).getByText('Platform default (inherited)')).toBeDefined();
+  });
+
+  it("shows step 4's real platform model and provider from the read-only projection, never reading SYSTEM rows", async () => {
+    const fetchMock = stubFetch({ session: TENANT_SESSION, rows: { [NILAVU]: [] }, agents });
+    renderWithProviders(<TaskDefaultsScreen />);
+    const table = await screen.findByRole('table', { name: 'Your task defaults' });
+    const text = within(table).getByRole('row', { name: /Text generation/ });
+    expect(await within(text).findByText('medgemma-7b-q4')).toBeDefined();
+    expect(within(text).getByText('HOPE llama.cpp')).toBeDefined();
+    expect(within(text).getByText(/then gpt-4\.1/)).toBeDefined();
+    expect(within(text).queryByText('Set by HOPE')).toBeNull();
+    const urls = requestedUrls(fetchMock);
+    expect(urls.some((u) => u.pathname === '/api/hope/admin/routing-policies' && u.searchParams.get('tenantId') === SYSTEM)).toBe(false);
+
+    fireEvent.click(within(text).getByRole('button', { name: /Show order/ }));
+    const order = await screen.findByRole('region', { name: 'Text generation: the full order' });
+    expect(within(order).getByText(/medgemma-7b-q4 · HOPE llama\.cpp, then gpt-4\.1 · Azure OpenAI/)).toBeDefined();
   });
 
   it("shows the tenant's own default and the agents whose fallback is off, with a link", async () => {
@@ -198,13 +234,8 @@ describe('TaskDefaultsScreen — retries and unreadable platform rows', () => {
     expect(within(dialog).getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true);
   });
 
-  it('says the platform default is set by HOPE when a tenant admin cannot read the SYSTEM rows', async () => {
-    const inner = stubFetch({ session: TENANT_SESSION, rows: { [NILAVU]: [] } });
-    vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
-      const url = new URL(String(input), 'http://localhost');
-      if (url.pathname === '/api/hope/admin/routing-policies' && url.searchParams.get('tenantId') === SYSTEM) return Response.json({ message: 'Forbidden' }, { status: 403 });
-      return inner(input, init);
-    });
+  it('says the platform default is set by HOPE when the platform defaults cannot be read', async () => {
+    stubFetch({ session: TENANT_SESSION, rows: { [NILAVU]: [] }, platformDefaults: 403 });
     renderWithProviders(<TaskDefaultsScreen />);
     const table = await screen.findByRole('table', { name: 'Your task defaults' });
     expect(await within(within(table).getByRole('row', { name: /Speech-to-text/ })).findByText('Set by HOPE')).toBeDefined();

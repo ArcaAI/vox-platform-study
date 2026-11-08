@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
-import type { RoutingRow } from '../../api/types';
+import { chainOf } from '../../api/order';
+import type { PlatformTaskDefaults, RoutingRow } from '../../api/types';
 
 export const SYSTEM = '00000000-0000-0000-0000-000000000000';
 export const NILAVU = 'tnt-nilavu';
@@ -93,23 +94,67 @@ export interface StubOptions {
   agents?: Record<string, unknown[]>;
   catalogue?: unknown;
   fail?: string[];
-  /** Records every non-GET call. */
-  writes?: { method: string; url: string; body: unknown }[];
+  /** Records every non-GET call, with its If-Match header. */
+  writes?: { method: string; url: string; body: unknown; ifMatch?: string | null }[];
+  /** Status the atomic replace answers with (200 when unset). */
+  replaceStatus?: number;
+  /** `GET admin/routing-policies/platform-defaults`; a number answers that status. */
+  platformDefaults?: PlatformTaskDefaults[] | number;
 }
 
+/** The tier version every stubbed `GET …/tasks/:taskKey/defaults` reports. */
+export const TIER_VERSION = 7;
+
+/** The SYSTEM text/STT/TTS defaults as the projection names them. */
+export const PLATFORM_DEFAULTS: PlatformTaskDefaults[] = [
+  {
+    taskKey: 'text.generation',
+    models: [
+      { position: 0, modelId: 'm-medgemma', modelSlug: 'medgemma-7b-q4', modelName: 'MedGemma 7B', provider: 'llama-cpp', providerName: 'HOPE llama.cpp' },
+      { position: 1, modelId: 'm-gpt', modelSlug: 'gpt-4.1', modelName: 'GPT-4.1', provider: 'azure', providerName: 'Azure OpenAI' },
+    ],
+  },
+  { taskKey: 'stt.transcribe', models: [{ position: 0, modelId: 'm-whisper', modelSlug: 'whisper-large-v3', modelName: 'Whisper', provider: 'vllm', providerName: 'HOPE vLLM' }] },
+  { taskKey: 'tts.synthesize', models: [{ position: 0, modelId: 'm-parler', modelSlug: 'indic-parler-tts', modelName: 'Parler', provider: 'local', providerName: 'Speech pool' }] },
+];
+
 export function stubFetch(options: StubOptions = {}) {
-  const { session = PLATFORM_SESSION, rows = { [SYSTEM]: PLATFORM_ROWS }, agents = {}, catalogue = CATALOGUE, fail = [], writes } = options;
+  const { session = PLATFORM_SESSION, rows = { [SYSTEM]: PLATFORM_ROWS }, agents = {}, catalogue = CATALOGUE, fail = [], writes, replaceStatus, platformDefaults = PLATFORM_DEFAULTS } = options;
+  const tierPath = /^\/api\/hope\/admin\/routing-policies\/tasks\/([^/]+)\/defaults$/;
   const mock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost');
     const path = url.pathname;
     const method = init?.method ?? 'GET';
     if (fail.some((fragment) => path.includes(fragment))) return Response.json({ message: 'Boom' }, { status: 500 });
     if (method !== 'GET') {
-      writes?.push({ method, url: path + url.search, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-      if (path.endsWith('/admin/routing-policies')) return Response.json({ id: `new-${writes?.length ?? 0}`, version: 1, status: 'DRAFT' }, { status: 201 });
+      const ifMatch = new Headers(init?.headers).get('if-match');
+      writes?.push({ method, url: path + url.search, body: init?.body ? JSON.parse(String(init.body)) : undefined, ifMatch });
+      const replace = tierPath.exec(path);
+      if (replace && method === 'PUT') {
+        if (replaceStatus && replaceStatus >= 400) return Response.json({ message: 'Precondition failed' }, { status: replaceStatus });
+        return Response.json({ tenantId: SYSTEM, taskKey: decodeURIComponent(replace[1]!), tier: 'system', version: TIER_VERSION + 1, candidates: [] });
+      }
       return Response.json({ id: 'x', version: 2 });
     }
     if (path === '/api/auth/session') return Response.json(session);
+    const tier = tierPath.exec(path);
+    if (tier) {
+      const taskKey = decodeURIComponent(tier[1]!);
+      const tenantId = url.searchParams.get('tier') === 'system' ? SYSTEM : (url.searchParams.get('tenantId') ?? '');
+      return Response.json({ tenantId, taskKey, tier: url.searchParams.get('tier'), version: TIER_VERSION, candidates: chainOf(rows[tenantId] ?? [], taskKey) });
+    }
+    if (path === '/api/hope/admin/routing-policies/platform-defaults') {
+      return typeof platformDefaults === 'number' ? Response.json({ message: 'No' }, { status: platformDefaults }) : Response.json(platformDefaults);
+    }
+    if (path === '/api/hope/admin/routing-policies/tenant-overrides') {
+      const counts = ['text.generation', 'stt.transcribe', 'tts.synthesize'].map((taskKey) => {
+        const tenantIds = Object.entries(rows)
+          .filter(([tenantId, tenantRows]) => tenantId !== SYSTEM && chainOf(tenantRows, taskKey).length > 0)
+          .map(([tenantId]) => tenantId);
+        return { taskKey, tenantCount: tenantIds.length, tenantIds };
+      });
+      return Response.json(counts);
+    }
     if (path === '/api/hope/admin/routing-policies') return Response.json(rows[url.searchParams.get('tenantId') ?? ''] ?? []);
     if (path === '/api/hope/admin/ai-models/catalogue') return Response.json(catalogue);
     if (path === '/api/hope/admin/tenants') return Response.json(TENANTS);

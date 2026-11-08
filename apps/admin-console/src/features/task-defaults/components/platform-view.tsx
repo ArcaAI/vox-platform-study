@@ -82,8 +82,7 @@ export function PlatformView({ rows, candidates }: { rows: readonly RoutingRow[]
                       <Skeleton aria-hidden className="h-4 w-12" />
                     ) : (
                       <span title={(overriding.byTask[task.key] ?? []).join(', ')}>
-                        {(overriding.byTask[task.key] ?? []).length} of {overriding.tenantCount}
-                        {overriding.capped ? '+' : ''}
+                        {overriding.counts[task.key] ?? 0} of {overriding.tenantCount}
                       </span>
                     )}
                   </TableCell>
@@ -137,7 +136,6 @@ export function PlatformView({ rows, candidates }: { rows: readonly RoutingRow[]
           task={editing}
           tier="platform"
           tenantId={SYSTEM_TENANT_ID}
-          rows={rows}
           candidates={candidates}
           retrySummary={{
             live: retrySummary(retry.budget.liveRetries, retry.budget.liveBudgetMs),
