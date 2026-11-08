@@ -17,23 +17,12 @@ import {
   type ProviderTypeId,
 } from '@arcaai/types';
 import type { StatusColorRole } from '@arcaai/ui/components/shared/status-badge';
+import { CLOUD_VENDOR_COPY, CLOUD_VENDOR_IDS, PROVIDER_TYPE_COPY, type CloudVendorId } from '@/shared/ai-platform/provider-types';
 import { CLOUD_BYO_PROVIDERS, TENANT_SELF_HOST_PROVIDER_ID, connectionSlugOf, type ProviderConnection, type ProviderHealthStatus, type ProviderService } from '../api/types';
 
 // ── Provider types (self-hosted) ─────────────────────────────────────────────
 
-export interface ProviderTypeCopy {
-  label: string;
-  /** One line under the name on the "Choose a provider type" step. */
-  summary: string;
-}
-
-export const PROVIDER_TYPE_COPY: Readonly<Record<ProviderTypeId, ProviderTypeCopy>> = {
-  ollama: { label: 'Ollama', summary: 'An Ollama server. HOPE can list, load and unload its models.' },
-  'lm-studio': { label: 'LM Studio', summary: 'An LM Studio server. HOPE can load and unload models and set the serving profile.' },
-  'hope-vllm': { label: 'HOPE vLLM', summary: 'A vLLM pool run by HOPE. Serves chat models and Whisper speech recognition.' },
-  'hope-llama-cpp': { label: 'HOPE llama.cpp', summary: 'A llama.cpp server run by HOPE for quantised GGUF models.' },
-  custom: { label: 'Custom (OpenAI-compatible)', summary: 'Any server that speaks the OpenAI API. Models are read from /v1/models.' },
-};
+export { PROVIDER_TYPE_COPY, type ProviderTypeCopy } from '@/shared/ai-platform/provider-types';
 
 /** Every self-hosted type, in the order `@arcaai/types` declares them. */
 export const SELF_HOSTED_TYPES: readonly ProviderTypeId[] = PROVIDER_TYPE_IDS;
@@ -52,16 +41,7 @@ export function requiresContextLength(type: ProviderTypeId | null): boolean {
 
 // ── Cloud vendors ────────────────────────────────────────────────────────────
 
-export const CLOUD_VENDOR_IDS = ['azure', 'openai', 'anthropic', 'bedrock', 'vertex'] as const;
-export type CloudVendorId = (typeof CLOUD_VENDOR_IDS)[number];
-
-export const CLOUD_VENDOR_COPY: Readonly<Record<CloudVendorId, ProviderTypeCopy>> = {
-  azure: { label: 'Azure OpenAI', summary: 'Your Azure OpenAI resource and its deployments.' },
-  openai: { label: 'OpenAI', summary: 'An OpenAI organisation account.' },
-  anthropic: { label: 'Anthropic', summary: 'An Anthropic account for Claude models.' },
-  bedrock: { label: 'AWS Bedrock', summary: 'Models in your AWS account, by region.' },
-  vertex: { label: 'Google Vertex AI', summary: 'Models in your Google Cloud project, by region.' },
-};
+export { CLOUD_VENDOR_COPY, CLOUD_VENDOR_IDS, type CloudVendorId } from '@/shared/ai-platform/provider-types';
 
 export function isCloudVendor(provider: string): provider is CloudVendorId {
   return (CLOUD_VENDOR_IDS as readonly string[]).includes(provider);
