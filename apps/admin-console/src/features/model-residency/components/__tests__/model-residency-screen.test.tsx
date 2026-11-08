@@ -32,6 +32,7 @@ import {
   STT,
   UNMATCHED_GEMMA,
 } from './residency-test-data';
+import { makeView } from './vllm-test-data';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -174,6 +175,12 @@ describe('ModelResidencyScreen — header', () => {
 });
 
 describe('ModelResidencyScreen — layout', () => {
+  it('TASK-1164: shows the vLLM pools in the main column, from their own read', async () => {
+    await renderScreen(makeCatalogue(), (call) => (call.url === `${BASE}/vllm` ? makeView() : undefined));
+    expect(screen.getByRole('heading', { name: 'vLLM pools' })).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Pool asr' })).toBeDefined();
+  });
+
   it('renders attention, GPU memory, the models table and recommendations — recommendations outside the pinned top', async () => {
     const over = makeDevice({ overHeadroom: true, freeBytes: 26 * 1024 ** 2, headroomBytes: 2.4 * GiB });
     await renderScreen(makeCatalogue({ devices: [over] }));

@@ -517,3 +517,103 @@ export interface ResidencyHistoryQuery {
   cursor?: string;
   limit?: number;
 }
+
+// ── TASK-1164 lane C — vLLM residency (`admin/model-residency/vllm*`) ───────
+// Mirrors `packages/applications/src/services/model-residency/dto/vllm-residency.dto.ts`.
+// DECLARATIVE: load / pin / unload write the pool's `pins` / `evict`; replicas converge on
+// their next heartbeat (≤ 10 s) and report it through `GET vllm`.
+
+/** Where one model stands on one replica, from its last heartbeat. */
+export type VllmReplicaStatus = 'loaded' | 'loading' | 'unloading' | 'absent';
+
+/** `unavailable` = Redis could not be read: replica state is UNKNOWN, never "absent". */
+export type VllmHeartbeat = 'live' | 'unavailable';
+
+export interface VllmLoadedEngine {
+  runtimeKey: string;
+  slug: string;
+  kind: string;
+  vramGiB: number;
+  pinned: boolean;
+  inFlight: number;
+  loadSeconds: number;
+}
+
+export interface VllmReplica {
+  pod: string;
+  acceptedKinds: string[];
+  maxResident: number;
+  vramBudgetGiB: number;
+  /** GiB the replica holds or is about to hold (resident + releasing + loading). */
+  residentGiB: number;
+  loaded: VllmLoadedEngine[];
+  loading: string[];
+  unloading: string[];
+}
+
+export interface VllmReplicaModelStatus {
+  pod: string;
+  status: VllmReplicaStatus;
+}
+
+export interface VllmPoolModel {
+  modelRef: string;
+  aiModelId: string | null;
+  pinned: boolean;
+  evicted: boolean;
+  replicas: VllmReplicaModelStatus[];
+}
+
+export interface VllmPoolResidency {
+  pool: string;
+  acceptedKinds: string[];
+  vramBudgetGiB: number;
+  maxResidentEngines: number;
+  pins: string[];
+  evict: string[];
+  /** Every replica with a live heartbeat. */
+  replicas: VllmReplica[];
+  /** Every pinned, evicted or resident model of the pool, per replica. */
+  models: VllmPoolModel[];
+}
+
+export interface VllmResidencyView {
+  heartbeat: VllmHeartbeat;
+  heartbeatTtlSeconds: number;
+  pools: VllmPoolResidency[];
+}
+
+export interface VllmResidencyLoadRequest {
+  modelRef: string;
+  /** Absent = the one pool that accepts the model's kind (400 `POOL_REQUIRED` if several do). */
+  pool?: string;
+  reason?: string;
+}
+
+export interface VllmResidencyUnloadRequest {
+  modelRef: string;
+  pool?: string;
+  /** Unload a PINNED model (409 `ENGINE_PINNED` otherwise); the pin is removed in the same write. */
+  force?: boolean;
+  reason?: string;
+}
+
+export interface VllmResidencyPinRequest {
+  modelRef: string;
+  pool?: string;
+  /** `true` = load and keep resident; `false` = drop the pin only (the engine stays until LRU evicts it). */
+  pinned: boolean;
+}
+
+export type VllmResidencyOutcome = 'pinned' | 'already_pinned' | 'unpinned' | 'not_pinned' | 'evicted' | 'already_evicted';
+
+export interface VllmResidencyChangeResponse {
+  outcome: VllmResidencyOutcome;
+  /** The pool the write landed on (resolved by the gateway when the request named none). */
+  pool: string;
+  modelRef: string;
+  pins: string[];
+  evict: string[];
+  heartbeat: VllmHeartbeat;
+  replicas: VllmReplicaModelStatus[];
+}

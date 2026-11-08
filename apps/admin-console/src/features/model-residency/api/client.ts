@@ -20,6 +20,11 @@ import type {
   UnloadModelRequest,
   UnloadModelResponse,
   UpdatePolicyRequest,
+  VllmResidencyChangeResponse,
+  VllmResidencyLoadRequest,
+  VllmResidencyPinRequest,
+  VllmResidencyUnloadRequest,
+  VllmResidencyView,
 } from './types';
 
 const BASE = 'admin/model-residency';
@@ -91,4 +96,25 @@ export function getModelResidencyReadiness(): Promise<ModelResidencyReadiness> {
 /** Read-only, newest first, keyset-paginated (`cursor` = the previous page's `nextCursor`). */
 export function getResidencyHistory(query: ResidencyHistoryQuery): Promise<ResidencyHistoryPage> {
   return getJson(`${BASE}/history`, { service: query.service, modelKey: query.modelKey, limit: query.limit, cursor: query.cursor });
+}
+
+// ── TASK-1164 ──────────────────────────────────────────────────────────────
+
+/** Every `vllm.pools` pool with its replicas (live heartbeats) and each model's status per replica. */
+export function getVllmResidency(): Promise<VllmResidencyView> {
+  return getJson(`${BASE}/vllm`);
+}
+
+/** Declarative: pins the model on the pool; replicas converge on their next heartbeat. */
+export function loadVllmModel(body: VllmResidencyLoadRequest): Promise<VllmResidencyChangeResponse> {
+  return postJson(`${BASE}/vllm/load`, body);
+}
+
+/** Declarative: evicts the model from the pool (`force` also removes its pin). */
+export function unloadVllmModel(body: VllmResidencyUnloadRequest): Promise<VllmResidencyChangeResponse> {
+  return postJson(`${BASE}/vllm/unload`, body);
+}
+
+export function pinVllmModel(body: VllmResidencyPinRequest): Promise<VllmResidencyChangeResponse> {
+  return putJson(`${BASE}/vllm/pins`, body);
 }

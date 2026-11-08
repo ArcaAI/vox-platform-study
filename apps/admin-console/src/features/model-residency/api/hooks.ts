@@ -8,10 +8,14 @@ import {
   dismissResidencySuggestion,
   getModelResidencyCatalogue,
   getModelResidencyReadiness,
+  getVllmResidency,
   linkRuntimeKey,
+  loadVllmModel,
   pinResidencyModel,
+  pinVllmModel,
   previewModelLoad,
   unloadModel,
+  unloadVllmModel,
   updateResidencyPolicy,
 } from './client';
 import { modelResidencyKeys } from './keys';
@@ -22,6 +26,10 @@ import type {
   PinModelRequest,
   ResidencyPolicyClass,
   UnloadModelRequest,
+  VllmResidencyLoadRequest,
+  VllmResidencyPinRequest,
+  VllmResidencyUnloadRequest,
+  VllmResidencyView,
 } from './types';
 
 /** Freshness target is <= 15s (ticket §5.5); poll at 10s so the screen never lags the target. */
@@ -135,4 +143,43 @@ export function useModelResidencyReadiness() {
     queryFn: getModelResidencyReadiness,
     refetchInterval: 30_000,
   });
+}
+
+// ── TASK-1164 ──────────────────────────────────────────────────────────────
+
+/** While a change is converging: replicas heartbeat at most every 10 s, so a 2 s poll sees each one promptly. */
+export const VLLM_CONVERGENCE_POLL_MS = 2_000;
+
+/**
+ * The vLLM pools, polled every 10 s like the catalogue — or every 2 s while `converging` (a load /
+ * pin / unload is waiting for its replicas). Readiness is eventually consistent, so nothing here
+ * merges a write's response into the cache: the next read is the truth.
+ */
+export function useVllmResidency(converging = false) {
+  return useQuery<VllmResidencyView>({
+    queryKey: modelResidencyKeys.vllm(),
+    queryFn: getVllmResidency,
+    refetchInterval: converging ? VLLM_CONVERGENCE_POLL_MS : REFRESH_MS,
+  });
+}
+
+function useInvalidateVllm() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: modelResidencyKeys.vllm() });
+}
+
+/** Every vLLM write re-reads the view whatever the answer: a 412 means someone else changed the pools. */
+export function useLoadVllmModel() {
+  const invalidate = useInvalidateVllm();
+  return useMutation({ mutationFn: (body: VllmResidencyLoadRequest) => loadVllmModel(body), onSettled: invalidate });
+}
+
+export function useUnloadVllmModel() {
+  const invalidate = useInvalidateVllm();
+  return useMutation({ mutationFn: (body: VllmResidencyUnloadRequest) => unloadVllmModel(body), onSettled: invalidate });
+}
+
+export function usePinVllmModel() {
+  const invalidate = useInvalidateVllm();
+  return useMutation({ mutationFn: (body: VllmResidencyPinRequest) => pinVllmModel(body), onSettled: invalidate });
 }
