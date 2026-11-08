@@ -41,4 +41,13 @@ export const providerConnectionKeys = {
    * this deployment runs — so it is the one key here that carries no tenant.
    */
   readiness: () => [...providerConnectionKeys.root, 'readiness'] as const,
+  /** TASK-1166 — every inference capability's rows for one tenant, read together for the Providers list. */
+  all: (tenantId: string | undefined) => [...providerConnectionKeys.tenant(tenantId), 'all-services'] as const,
+  discover: (service: ProviderService, slug: string, tenantId?: string) => [...providerConnectionKeys.row(service, slug, tenantId), 'discover'] as const,
+  actions: (service: ProviderService, slug: string, tenantId?: string) => [...providerConnectionKeys.row(service, slug, tenantId), 'actions'] as const,
+  /** Activity is keyed by its whole window: two screens with different windows must not share an entry. */
+  activity: (window: { from: string; to: string; tenantId?: string }) => [...providerConnectionKeys.root, 'activity', window.tenantId ?? 'all', window.from, window.to] as const,
+  activitySummary: (window: { from: string; to: string; tenantId?: string; connectionId?: string; provider?: string }) =>
+    [...providerConnectionKeys.root, 'activity-summary', window.tenantId ?? 'all', window.connectionId ?? window.provider ?? 'any', window.from, window.to] as const,
+  optOuts: (tenantId: string | undefined) => [...providerConnectionKeys.tenant(tenantId), 'opt-outs'] as const,
 };
