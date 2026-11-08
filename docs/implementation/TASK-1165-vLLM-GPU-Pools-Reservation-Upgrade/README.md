@@ -121,8 +121,14 @@ All lanes are merged and pushed: hope-v2 `dev-2.3` and hope-v2-deployment `main`
   - Placement reads "Placed on GPU 0 × 1 replica" and shows `PLACEMENT_CREDENTIAL_MISSING` with a link to the card.
   - Per model, desired against built shape: "5 GiB · 64 sequences · CUDA graphs — current".
   - The Deployment repository (GitLab) card renders "Not configured".
-- Not run on dev: a full-page axe pass (the component tests carry axe assertions), and placement end to end (it needs the owner's GitLab token).
+- Not run on dev: a full-page axe pass (the component tests carry axe assertions).
 - UX follow-up: the GitLab card shows the generic provider "Ceilings" fields, which mean nothing for a Git token.
+
+**Placement end to end on dev (2026-11-08, owner-chosen test: add the empty `default` pool on GPU1, then remove it):**
+- The owner saved the GitLab token on the Deployment repository (GitLab) card. Test connection: "Connected — token active (expires 2026-12-08) with api and write_repository; arca/hope-v2-deployment is visible". The token expires on 2026-12-08 and must be renewed before then.
+- Step 1, add (request `790cb8e4`): the console placement editor opened [MR !2](https://git.taphuynh.dev/arca/hope-v2-deployment/-/merge_requests/2), with exactly two files (index updated, `default-gpu1` created), the reason in the description and auto-merge on. Its pipeline failed on `dashboards`, a defect already on main: `sdk-clients.json` logs panel had no unit. Fixed on deployment main (`7eea77f`, `unit: none`). main was merged into the MR branch with no force-push and auto-merge re-armed; it merged as `6b2ad9c`. Argo started `hope-vllm-default-gpu1` (`CUDA_VISIBLE_DEVICES=1`), `2/2 Running` 36 s after merge; GPU1 +36 MiB (empty pool). The console GPU1 card showed the replica and "Pool default: 1 replica × 6 GiB".
+- Step 2, remove (request `c83ae4f5`): [MR !3](https://git.taphuynh.dev/arca/hope-v2-deployment/-/merge_requests/3) deleted `default-gpu1` and updated the index; merged `67ad4ad`. Argo pruned the Deployment, and the console stepper reads Requested → Committed → Merged → Synced → Running, all done. The GPU1 card is back to "No vLLM replica on this card". `hope-vllm-asr-gpu0` on GPU0 was untouched throughout.
+- Gap (follow-up): request `790cb8e4` stayed "Merged — failed" after the CI cause was fixed by hand and the MR merged; a failed request record does not re-check its MR. GitLab also cancels auto-merge when a pipeline fails, so a retried pipeline needs auto-merge re-armed.
 
 **NOT RUN:**
 - Docker image build and Trivy scan for 0.33.0: they run in CI on push.
@@ -141,3 +147,4 @@ All lanes are merged and pushed: hope-v2 `dev-2.3` and hope-v2-deployment `main`
 - 2026-11-08: plan approved as recommended (see Approval); contracts C-3 and C-4 frozen.
 - 2026-11-08: lanes I, S, U, G, C (dev-2.3) and D (deployment main) merged; follow-ups `d18670fac`, `14157d44f`, `1e1014591`, `af5390ade`; C-4 amended (`f01ee654f`); stage ③ run (see Implementation Summary).
 - 2026-11-08: lane T (admin-managed GitLab connection), harness credential allow-list, BUG-101 fix; pushed both repos; dev rollout verified (vLLM 0.33.0, console screens, transcription).
+- 2026-11-08: GitLab token set by the owner; placement proven end to end on dev (MR !2 add default@gpu1, MR !3 remove); deployment-repo dashboards defect fixed (`7eea77f`).
