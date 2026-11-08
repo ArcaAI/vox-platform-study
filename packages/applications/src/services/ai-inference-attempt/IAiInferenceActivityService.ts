@@ -3,8 +3,10 @@ import {
   InferenceActivityProvidersResponse,
   InferenceActivitySummaryQuery,
   InferenceActivitySummaryResponse,
+  InferenceAttemptActivityPageResponse,
   InferenceRequestDetailResponse,
   InferenceRequestPageResponse,
+  ListInferenceAttemptsActivityQuery,
   ListInferenceRequestsQuery,
 } from './dto/inference-activity.dto';
 
@@ -20,7 +22,9 @@ export interface IAiInferenceActivityService {
   getRequest(tenantId: string | undefined, requestId: string): Promise<InferenceRequestDetailResponse>;
   /** Totals, rates, p95 and time buckets over the window. */
   summary(tenantId: string | undefined, query: Omit<InferenceActivitySummaryQuery, 'tenantId'>): Promise<InferenceActivitySummaryResponse>;
-  /** Attempts, error rate and p95 per connection over the window. */
+  /** TASK-1166 L3 — attempts, newest first, keyset paginated (the Attempts tab). */
+  listAttempts(tenantId: string | undefined, query: Omit<ListInferenceAttemptsActivityQuery, 'tenantId'>): Promise<InferenceAttemptActivityPageResponse>;
+  /** Attempts, error rate, p95 and persisted health per connection over the window. */
   providers(tenantId: string | undefined, query: Omit<InferenceActivityProvidersQuery, 'tenantId'>): Promise<InferenceActivityProvidersResponse>;
 }
 

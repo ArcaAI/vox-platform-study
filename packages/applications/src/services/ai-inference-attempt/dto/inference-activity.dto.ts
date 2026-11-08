@@ -4,6 +4,7 @@ import { IsIn, IsInt, IsISO8601, IsOptional, IsString, Matches, Max, Min } from 
 
 import { MAX_CURSOR_LIMIT } from '../../../common/cursorPagination';
 import {
+  INFERENCE_AGENT_SLUG_PATTERN,
   INFERENCE_ATTEMPT_STATUSES,
   INFERENCE_CANDIDATE_KINDS,
   INFERENCE_COMPUTE_SOURCES,
@@ -19,6 +20,10 @@ import {
  */
 
 const pattern = (source: string): RegExp => new RegExp(source);
+
+/** An agent slug, or `-` for "no agent" (`INFERENCE_NO_AGENT_FILTER`; a slug never starts with `-`). */
+const AGENT_FILTER_PATTERN = new RegExp(`^(?:-|${INFERENCE_AGENT_SLUG_PATTERN.slice(1, -1)})$`);
+const AGENT_FILTER_DESCRIPTION = 'Only work an agent ran, by agent slug; `-` keeps only work no agent made.';
 
 /** The scope and window every activity read takes. */
 export class InferenceActivityWindowQuery {
@@ -82,6 +87,11 @@ export class InferenceRequestFilterQuery extends InferenceActivityWindowQuery {
   @IsOptional()
   @IsIn(INFERENCE_ATTEMPT_STATUSES)
   status?: string;
+
+  @ApiPropertyOptional({ description: `${AGENT_FILTER_DESCRIPTION} A request matches when any of its attempts ran for the agent.` })
+  @IsOptional()
+  @Matches(AGENT_FILTER_PATTERN)
+  agentSlug?: string;
 }
 
 export class ListInferenceRequestsQuery extends InferenceRequestFilterQuery {
@@ -102,6 +112,62 @@ export class ListInferenceRequestsQuery extends InferenceRequestFilterQuery {
 export class InferenceActivitySummaryQuery extends InferenceRequestFilterQuery {}
 
 export class InferenceActivityProvidersQuery extends InferenceActivityWindowQuery {}
+
+/** TASK-1166 L3 — the flat attempts list (the Attempts tab). Every filter matches the attempt itself. */
+export class ListInferenceAttemptsActivityQuery extends InferenceActivityWindowQuery {
+  @ApiPropertyOptional({ description: 'Attempts against this provider id.' })
+  @IsOptional()
+  @Matches(pattern(INFERENCE_TOKEN_PATTERN))
+  provider?: string;
+
+  @ApiPropertyOptional({ description: 'Attempts on this provider connection.' })
+  @IsOptional()
+  @Matches(pattern(INFERENCE_IDENTIFIER_PATTERN))
+  connectionId?: string;
+
+  @ApiPropertyOptional({ description: 'Attempts on this model id.' })
+  @IsOptional()
+  @Matches(pattern(INFERENCE_MODEL_PATTERN))
+  model?: string;
+
+  @ApiPropertyOptional({ description: 'Task, first half: the inference service.' })
+  @IsOptional()
+  @Matches(pattern(INFERENCE_TOKEN_PATTERN))
+  service?: string;
+
+  @ApiPropertyOptional({ description: 'Task, second half: the operation.' })
+  @IsOptional()
+  @Matches(pattern(INFERENCE_TOKEN_PATTERN))
+  operation?: string;
+
+  @ApiPropertyOptional({ description: AGENT_FILTER_DESCRIPTION })
+  @IsOptional()
+  @Matches(AGENT_FILTER_PATTERN)
+  agentSlug?: string;
+
+  @ApiPropertyOptional({ enum: INFERENCE_CANDIDATE_KINDS, description: 'Attempts at this chain position (candidate kind).' })
+  @IsOptional()
+  @IsIn(INFERENCE_CANDIDATE_KINDS)
+  tier?: string;
+
+  @ApiPropertyOptional({ enum: INFERENCE_ATTEMPT_STATUSES, description: 'Attempts that ended this way.' })
+  @IsOptional()
+  @IsIn(INFERENCE_ATTEMPT_STATUSES)
+  status?: string;
+
+  @ApiPropertyOptional({ description: 'The `nextCursor` of the previous page.' })
+  @IsOptional()
+  @IsString()
+  cursor?: string;
+
+  @ApiPropertyOptional({ description: 'Page size.', minimum: 1, maximum: MAX_CURSOR_LIMIT })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(MAX_CURSOR_LIMIT)
+  limit?: number;
+}
 
 export class GetInferenceRequestQuery {
   @ApiPropertyOptional({
@@ -160,6 +226,9 @@ export class InferenceRequestResponse {
 
   @ApiProperty({ type: String, nullable: true, description: 'The model that served the request.' })
   model!: string | null;
+
+  @ApiProperty({ type: String, nullable: true, description: 'The agent the request ran for, by slug (the first slug its attempts carried). Null when no agent made it.' })
+  agentSlug!: string | null;
 }
 
 export class InferenceRequestPageResponse {
@@ -246,6 +315,9 @@ export class InferenceRequestAttemptResponse {
   @ApiProperty({ type: String, nullable: true })
   traceId!: string | null;
 
+  @ApiProperty({ type: String, nullable: true, description: 'The agent the attempt ran for, by slug.' })
+  agentSlug!: string | null;
+
   @ApiProperty({ type: InferenceAttemptComputeResponse, description: 'Each figure with the label that says where it came from.' })
   compute!: InferenceAttemptComputeResponse;
 }
@@ -276,6 +348,86 @@ export class InferenceRequestTierResponse {
 export class InferenceRequestDetailResponse extends InferenceRequestResponse {
   @ApiProperty({ type: [InferenceRequestTierResponse], description: 'The attempts, tier by tier, in chain order.' })
   tiers!: InferenceRequestTierResponse[];
+}
+
+/** TASK-1166 L3 — one attempt on the Attempts tab. Ids, names and numbers only. */
+export class InferenceAttemptActivityResponse {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  tenantId!: string;
+
+  @ApiProperty({ type: String, nullable: true, description: 'Null when the tenant has since been deleted.' })
+  tenantName!: string | null;
+
+  @ApiProperty({ description: 'The request this attempt belongs to.' })
+  requestId!: string;
+
+  @ApiProperty()
+  startedAt!: string;
+
+  @ApiProperty({ description: 'Position in the fallback chain.' })
+  tier!: number;
+
+  @ApiProperty({ enum: INFERENCE_CANDIDATE_KINDS })
+  candidateKind!: string;
+
+  @ApiProperty({ description: 'Retry number within the tier, from 0.' })
+  attempt!: number;
+
+  @ApiProperty()
+  service!: string;
+
+  @ApiProperty()
+  operation!: string;
+
+  @ApiProperty()
+  provider!: string;
+
+  @ApiProperty({ type: String, nullable: true })
+  connectionId!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  model!: string | null;
+
+  @ApiProperty({ type: String, nullable: true, description: 'The agent the attempt ran for, by slug.' })
+  agentSlug!: string | null;
+
+  @ApiProperty({ enum: INFERENCE_ATTEMPT_STATUSES })
+  status!: string;
+
+  @ApiProperty({ type: String, nullable: true, description: 'An exception class name, never its message.' })
+  errorClass!: string | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  httpStatus!: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  ttftMs!: number | null;
+
+  @ApiProperty({ type: Number, nullable: true })
+  totalMs!: number | null;
+
+  @ApiProperty({ type: String, nullable: true, description: '`local` or `cloud`.' })
+  locality!: string | null;
+
+  @ApiProperty({ type: Boolean, nullable: true, description: 'Derived from `locality = cloud`. Null when the attempt named no locality.' })
+  pseudonymized!: boolean | null;
+}
+
+export class InferenceAttemptActivityPageResponse {
+  @ApiProperty({ type: [InferenceAttemptActivityResponse] })
+  data!: InferenceAttemptActivityResponse[];
+
+  @ApiProperty({ type: String, nullable: true })
+  nextCursor!: string | null;
+
+  @ApiProperty()
+  hasMore!: boolean;
+
+  @ApiProperty()
+  limit!: number;
 }
 
 export class InferenceActivityBucketResponse {
@@ -379,6 +531,23 @@ export class InferenceActivityProviderResponse {
 
   @ApiProperty({ type: Number, nullable: true, description: 'p95 of attempt latency, in ms.' })
   p95LatencyMs!: number | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    enum: ['HEALTHY', 'DEGRADED', 'UNREACHABLE', 'NOT_TESTED'],
+    description: 'TASK-1166 AC-D7 — the last scheduled probe result. Null when no connection row exists (an engine call, or a deleted connection).',
+  })
+  healthStatus!: string | null;
+
+  @ApiProperty({ type: String, nullable: true, description: 'When the probe last ran (ISO 8601). Null when never.' })
+  healthCheckedAt!: string | null;
+
+  @ApiProperty({ type: Boolean, nullable: true, description: 'The connection`s enabled flag. Null with no connection row.' })
+  enabled!: boolean | null;
+
+  @ApiProperty({ description: 'The platform suspended this connection.' })
+  suspended!: boolean;
 }
 
 export class InferenceActivityProvidersResponse {
@@ -388,7 +557,10 @@ export class InferenceActivityProvidersResponse {
   @ApiProperty()
   to!: string;
 
-  @ApiProperty({ type: [InferenceActivityProviderResponse], description: 'Busiest first.' })
+  @ApiProperty({
+    type: [InferenceActivityProviderResponse],
+    description: 'Busiest first. Connections in scope with no attempts in the window follow, with zero attempts, so their health still shows.',
+  })
   data!: InferenceActivityProviderResponse[];
 
   @ApiProperty({ description: 'True when more connections had attempts than the response holds (500).' })

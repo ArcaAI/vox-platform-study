@@ -25,6 +25,7 @@ function setup(ctx: Ctx) {
     getRequest: vi.fn().mockResolvedValue({}),
     summary: vi.fn().mockResolvedValue({}),
     providers: vi.fn().mockResolvedValue({}),
+    listAttempts: vi.fn().mockResolvedValue({ data: [], nextCursor: null, hasMore: false, limit: 10 }),
   };
   const cls = { get: vi.fn((key: string) => (ctx as Record<string, unknown>)[key]) };
   return {
@@ -42,7 +43,7 @@ const handlersOf = (target: { prototype: object }): string[] =>
 
 describe.each([
   ['InferenceRequestController', InferenceRequestController, 'admin/inference-requests', ['list', 'get']],
-  ['InferenceActivityController', InferenceActivityController, 'admin/inference-activity', ['summary', 'providers']],
+  ['InferenceActivityController', InferenceActivityController, 'admin/inference-activity', ['summary', 'providers', 'attempts']],
 ] as const)('%s', (_name, controller, path, handlers) => {
   it('reuses the attempt plane gate: read:AgentTrajectory, jwt or service account, never an API key', () => {
     const reflector = new Reflector();
@@ -113,6 +114,7 @@ describe('scope resolution', () => {
     ['get', (c: ReturnType<typeof setup>) => c.requests.get('req-1', { tenantId: 'tenant-b' })],
     ['summary', (c: ReturnType<typeof setup>) => c.activity.summary({ ...WINDOW, tenantId: 'tenant-b' })],
     ['providers', (c: ReturnType<typeof setup>) => c.activity.providers({ ...WINDOW, tenantId: 'tenant-b' })],
+    ['attempts', (c: ReturnType<typeof setup>) => c.activity.attempts({ ...WINDOW, tenantId: 'tenant-b' })],
   ])('hides a foreign tenant behind a 404 on %s', async (_name, call) => {
     const ctx = setup({ user: TENANT_ADMIN, tenantId: 'tenant-a' });
 
@@ -124,5 +126,28 @@ describe('scope resolution', () => {
     const { requests } = setup({ user: { roles: ['TENANT_ADMIN'] } });
 
     await expect(requests.list({ ...WINDOW })).rejects.toThrow(BadRequestException);
+  });
+});
+
+describe('GET admin/inference-activity/attempts (TASK-1166 L3, the Attempts tab)', () => {
+  it('is mounted at `attempts`', () => {
+    const handler = Object.getOwnPropertyDescriptor(InferenceActivityController.prototype, 'attempts')!.value as object;
+    expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe('attempts');
+  });
+
+  it('reads every tenant for a platform admin with no working tenant, and passes the filters through', async () => {
+    const { activity, service } = setup({ user: SUPER, tenantId: '' });
+
+    await activity.attempts({ ...WINDOW, agentSlug: '-', status: 'error', tier: 'fallback-model' });
+
+    expect(service.listAttempts).toHaveBeenCalledWith(undefined, { ...WINDOW, agentSlug: '-', status: 'error', tier: 'fallback-model' });
+  });
+
+  it('pins a tenant admin to its own tenant', async () => {
+    const { activity, service } = setup({ user: TENANT_ADMIN, tenantId: 'tenant-a' });
+
+    await activity.attempts({ ...WINDOW });
+
+    expect(service.listAttempts).toHaveBeenCalledWith('tenant-a', WINDOW);
   });
 });

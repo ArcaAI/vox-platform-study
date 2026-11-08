@@ -35,6 +35,30 @@ export interface InferenceRequestFilter extends InferenceActivityWindow {
   servingTier?: string;
   /** The request's final status. */
   status?: string;
+  /**
+   * TASK-1166 L3 — requests with an attempt that ran for this agent slug. `null` keeps only requests
+   * no agent made; `undefined` does not filter.
+   */
+  agentSlug?: string | null;
+}
+
+/** Filters of the flat attempts list: each matches the attempt itself. */
+export interface InferenceAttemptFilter extends InferenceActivityWindow {
+  provider?: string;
+  connectionId?: string;
+  model?: string;
+  service?: string;
+  operation?: string;
+  /** `null` keeps only attempts no agent made. */
+  agentSlug?: string | null;
+  candidateKind?: string;
+  status?: string;
+}
+
+/** The keyset position of the last attempt of the previous page. */
+export interface InferenceAttemptKeyset {
+  startedAt: Date;
+  id: string;
 }
 
 /** The keyset position of the last row of the previous page. */
@@ -64,6 +88,8 @@ export interface InferenceRequestGroupRow {
   provider: string | null;
   connectionId: string | null;
   model: string | null;
+  /** TASK-1166 L3 — the first agent slug any attempt carried; null when no agent made the request. */
+  agentSlug: string | null;
 }
 
 export interface InferenceActivityCounts {
@@ -106,6 +132,11 @@ export interface InferenceConnectionAggregateRow {
   /** Attempts with status `error` or `timeout`. */
   errors: number;
   p95LatencyMs: number | null;
+  /** TASK-1166 L4 — the connection's persisted probe result; null with no connection row. */
+  healthStatus: string | null;
+  healthCheckedAt: Date | null;
+  enabled: boolean | null;
+  resourceStatus: string | null;
 }
 
 /** The columns the per-request detail shows. Ids and numbers only, never a payload. */
@@ -139,6 +170,8 @@ export interface InferenceAttemptDetailRow {
   memoryMb: number | null;
   memorySource: string | null;
   traceId: string | null;
+  /** TASK-1166 L3 — the agent the attempt ran for, by slug. */
+  agentSlug: string | null;
 }
 
 /**
@@ -156,6 +189,50 @@ type Raw = Record<string, unknown>;
 const num = (value: unknown): number => (value === null || value === undefined ? 0 : Number(value));
 const numOrNull = (value: unknown): number | null => (value === null || value === undefined ? null : Number(value));
 const strOrNull = (value: unknown): string | null => (value === null || value === undefined ? null : String(value));
+const boolOrNull = (value: unknown): boolean | null => (value === null || value === undefined ? null : value === true);
+const dateOrNull = (value: unknown): Date | null => (value instanceof Date ? value : null);
+
+/** The detail columns, as selected. */
+const DETAIL_COLUMNS = Prisma.sql`"id", "tenantId", "requestId", "tier", "candidateKind", "attempt", "service", "operation", "provider",
+             "connectionId", "endpointHost", "model", "agentSlug", "deployment"::text AS "deployment", "locality", "fundingTier",
+             "startedAt", "queueMs", "ttftMs", "totalMs", "status", "errorClass", "httpStatus",
+             "cpuSeconds", "cpuSource", "gpuSeconds", "gpuSource", "memoryMb", "memorySource", "traceId"`;
+
+const toDetailRow = (row: Raw): InferenceAttemptDetailRow => ({
+  id: String(row.id),
+  tenantId: String(row.tenantId),
+  requestId: String(row.requestId),
+  tier: num(row.tier),
+  candidateKind: String(row.candidateKind),
+  attempt: num(row.attempt),
+  service: String(row.service),
+  operation: String(row.operation),
+  provider: String(row.provider),
+  connectionId: strOrNull(row.connectionId),
+  endpointHost: strOrNull(row.endpointHost),
+  model: strOrNull(row.model),
+  deployment: strOrNull(row.deployment),
+  locality: strOrNull(row.locality),
+  fundingTier: strOrNull(row.fundingTier),
+  startedAt: row.startedAt as Date,
+  queueMs: numOrNull(row.queueMs),
+  ttftMs: numOrNull(row.ttftMs),
+  totalMs: numOrNull(row.totalMs),
+  status: String(row.status),
+  errorClass: strOrNull(row.errorClass),
+  httpStatus: numOrNull(row.httpStatus),
+  cpuSeconds: numOrNull(row.cpuSeconds),
+  cpuSource: strOrNull(row.cpuSource),
+  gpuSeconds: numOrNull(row.gpuSeconds),
+  gpuSource: strOrNull(row.gpuSource),
+  memoryMb: numOrNull(row.memoryMb),
+  memorySource: strOrNull(row.memorySource),
+  traceId: strOrNull(row.traceId),
+  agentSlug: strOrNull(row.agentSlug),
+});
+
+/** A bound equality on one attempt column, or nothing. */
+const eq = (column: string, value: string | undefined): Prisma.Sql => (value ? Prisma.sql`AND ${Prisma.raw(`"${column}"`)} = ${value}` : Prisma.empty);
 
 const counts = (row: Raw): InferenceActivityCounts => ({
   requests: num(row.requests),
@@ -213,7 +290,7 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
     const rows = (await this.client.$queryRaw(Prisma.sql`
       ${this.requestsCte(filter, scanEnd)}
       SELECT "tenantId", "requestId", "startedAt", "service", "operation", "status", "servingTier", "servingTierIndex",
-             "attemptCount", "totalLatencyMs", "provider", "connectionId", "model"
+             "attemptCount", "totalLatencyMs", "provider", "connectionId", "model", "agentSlug"
       FROM "requests"
       WHERE TRUE ${this.requestLevelFilters(filter)} ${keyset}
       ORDER BY "startedAt" DESC, "requestId" DESC, "tenantId" DESC
@@ -234,7 +311,45 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
       provider: strOrNull(row.provider),
       connectionId: strOrNull(row.connectionId),
       model: strOrNull(row.model),
+      agentSlug: strOrNull(row.agentSlug),
     }));
+  }
+
+  /**
+   * TASK-1166 L3 — attempts that started in `[from, to)`, newest first, keyset paginated on
+   * `(startedAt, id)` (ids are UUIDv7). Every filter matches the attempt itself. Returns up to
+   * `limit + 1` rows so the caller can tell whether there is another page.
+   */
+  async listAttempts(filter: InferenceAttemptFilter, page: { limit: number; cursor?: InferenceAttemptKeyset | null }): Promise<InferenceAttemptDetailRow[]> {
+    const cursor = page.cursor ?? null;
+    const keyset = cursor ? Prisma.sql`AND ("startedAt", "id") < (${cursor.startedAt}, ${cursor.id})` : Prisma.empty;
+    const agent =
+      filter.agentSlug === null ? Prisma.sql`AND "agentSlug" IS NULL` : filter.agentSlug ? Prisma.sql`AND "agentSlug" = ${filter.agentSlug}` : Prisma.empty;
+
+    const rows = (await this.client.$queryRaw(Prisma.sql`
+      SELECT ${DETAIL_COLUMNS}
+      FROM "core"."AiInferenceAttempt"
+      WHERE "startedAt" >= ${filter.from} AND "startedAt" < ${filter.to}
+        ${Prisma.join(
+          [
+            eq('tenantId', filter.tenantId),
+            eq('provider', filter.provider),
+            eq('connectionId', filter.connectionId),
+            eq('model', filter.model),
+            eq('service', filter.service),
+            eq('operation', filter.operation),
+            eq('candidateKind', filter.candidateKind),
+            eq('status', filter.status),
+            agent,
+            keyset,
+          ],
+          ' ',
+        )}
+      ORDER BY "startedAt" DESC, "id" DESC
+      LIMIT ${page.limit + 1}
+    `)) as Raw[];
+
+    return rows.map(toDetailRow);
   }
 
   /**
@@ -274,8 +389,27 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
    * Attempts are aggregated first and the connection row is joined once per group, for its slug, name
    * and owner; a deleted connection still has its attempts (the reference is soft).
    */
-  async aggregateByConnection(window: InferenceActivityWindow, limit: number): Promise<InferenceConnectionAggregateRow[]> {
+  async aggregateByConnection(
+    window: InferenceActivityWindow,
+    limit: number,
+    idleServices?: readonly string[],
+  ): Promise<InferenceConnectionAggregateRow[]> {
     const tenant = window.tenantId ? Prisma.sql`AND "tenantId" = ${window.tenantId}` : Prisma.empty;
+    // TASK-1166 L4: connections in scope with no attempts in the window, so a quiet or never-used
+    // endpoint still shows its health. Raw SQL skips the soft-delete extension: DELETED is explicit.
+    const idle =
+      idleServices && idleServices.length > 0
+        ? Prisma.sql`
+      UNION ALL
+      SELECT c2."id" AS "connectionId", c2."provider", c2."service", c2."slug", c2."name", c2."tenantId" AS "ownerTenantId",
+             NULL AS "soleTenantId", FALSE AS "tenantFunded", 0 AS "attempts", 0 AS "errors", NULL::float8 AS "p95LatencyMs",
+             c2."healthStatus", c2."healthCheckedAt", c2."enabled", c2."resourceStatus"::text AS "resourceStatus"
+      FROM "core"."AiProviderConnection" c2
+      WHERE c2."resourceStatus" <> 'DELETED'
+        AND c2."service" IN (${Prisma.join([...idleServices])})
+        ${window.tenantId ? Prisma.sql`AND c2."tenantId" = ${window.tenantId}` : Prisma.empty}
+        AND NOT EXISTS (SELECT 1 FROM "byConnection" b2 WHERE b2."connectionId" = c2."id")`
+        : Prisma.empty;
     const rows = (await this.client.$queryRaw(Prisma.sql`
       WITH "byConnection" AS (
         SELECT "connectionId", "provider",
@@ -288,11 +422,15 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
         WHERE "startedAt" >= ${window.from} AND "startedAt" < ${window.to} ${tenant}
         GROUP BY "connectionId", "provider"
       )
-      SELECT b."connectionId", b."provider", c."service", c."slug", c."name", c."tenantId" AS "ownerTenantId",
-             b."soleTenantId", b."tenantFunded", b."attempts", b."errors", b."p95LatencyMs"
-      FROM "byConnection" b
-      LEFT JOIN "core"."AiProviderConnection" c ON c."id" = b."connectionId"
-      ORDER BY b."attempts" DESC, b."provider", b."connectionId"
+      SELECT * FROM (
+        SELECT b."connectionId", b."provider", c."service", c."slug", c."name", c."tenantId" AS "ownerTenantId",
+               b."soleTenantId", b."tenantFunded", b."attempts", b."errors", b."p95LatencyMs",
+               c."healthStatus", c."healthCheckedAt", c."enabled", c."resourceStatus"::text AS "resourceStatus"
+        FROM "byConnection" b
+        LEFT JOIN "core"."AiProviderConnection" c ON c."id" = b."connectionId"
+        ${idle}
+      ) AS "connections"
+      ORDER BY "attempts" DESC, "provider", "connectionId"
       LIMIT ${limit + 1}
     `)) as Raw[];
 
@@ -308,6 +446,10 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
       attempts: num(row.attempts),
       errors: num(row.errors),
       p95LatencyMs: numOrNull(row.p95LatencyMs),
+      healthStatus: strOrNull(row.healthStatus),
+      healthCheckedAt: dateOrNull(row.healthCheckedAt),
+      enabled: boolOrNull(row.enabled),
+      resourceStatus: strOrNull(row.resourceStatus),
     }));
   }
 
@@ -315,47 +457,14 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
   async findRequestAttempts(requestId: string, tenantId: string | undefined, limit: number): Promise<InferenceAttemptDetailRow[]> {
     const tenant = tenantId ? Prisma.sql`AND "tenantId" = ${tenantId}` : Prisma.empty;
     const rows = (await this.client.$queryRaw(Prisma.sql`
-      SELECT "id", "tenantId", "requestId", "tier", "candidateKind", "attempt", "service", "operation", "provider",
-             "connectionId", "endpointHost", "model", "deployment"::text AS "deployment", "locality", "fundingTier",
-             "startedAt", "queueMs", "ttftMs", "totalMs", "status", "errorClass", "httpStatus",
-             "cpuSeconds", "cpuSource", "gpuSeconds", "gpuSource", "memoryMb", "memorySource", "traceId"
+      SELECT ${DETAIL_COLUMNS}
       FROM "core"."AiInferenceAttempt"
       WHERE "requestId" = ${requestId} ${tenant}
       ORDER BY "tenantId", "tier", "attempt", "startedAt"
       LIMIT ${limit}
     `)) as Raw[];
 
-    return rows.map((row) => ({
-      id: String(row.id),
-      tenantId: String(row.tenantId),
-      requestId: String(row.requestId),
-      tier: num(row.tier),
-      candidateKind: String(row.candidateKind),
-      attempt: num(row.attempt),
-      service: String(row.service),
-      operation: String(row.operation),
-      provider: String(row.provider),
-      connectionId: strOrNull(row.connectionId),
-      endpointHost: strOrNull(row.endpointHost),
-      model: strOrNull(row.model),
-      deployment: strOrNull(row.deployment),
-      locality: strOrNull(row.locality),
-      fundingTier: strOrNull(row.fundingTier),
-      startedAt: row.startedAt as Date,
-      queueMs: numOrNull(row.queueMs),
-      ttftMs: numOrNull(row.ttftMs),
-      totalMs: numOrNull(row.totalMs),
-      status: String(row.status),
-      errorClass: strOrNull(row.errorClass),
-      httpStatus: numOrNull(row.httpStatus),
-      cpuSeconds: numOrNull(row.cpuSeconds),
-      cpuSource: strOrNull(row.cpuSource),
-      gpuSeconds: numOrNull(row.gpuSeconds),
-      gpuSource: strOrNull(row.gpuSource),
-      memoryMb: numOrNull(row.memoryMb),
-      memorySource: strOrNull(row.memorySource),
-      traceId: strOrNull(row.traceId),
-    }));
+    return rows.map(toDetailRow);
   }
 
   /**
@@ -377,6 +486,11 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
       filter.provider ? Prisma.sql`AND BOOL_OR("provider" = ${filter.provider})` : Prisma.empty,
       filter.connectionId ? Prisma.sql`AND BOOL_OR("connectionId" = ${filter.connectionId})` : Prisma.empty,
       filter.model ? Prisma.sql`AND BOOL_OR("model" = ${filter.model})` : Prisma.empty,
+      filter.agentSlug === null
+        ? Prisma.sql`AND BOOL_AND("agentSlug" IS NULL)`
+        : filter.agentSlug
+          ? Prisma.sql`AND BOOL_OR("agentSlug" = ${filter.agentSlug})`
+          : Prisma.empty,
     ];
     const first = Prisma.sql`ORDER BY "startedAt", "tier", "attempt"`;
     const last = Prisma.sql`ORDER BY "startedAt" DESC, "tier" DESC, "attempt" DESC`;
@@ -394,6 +508,7 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
                (ARRAY_AGG("provider" ${last}) ${ok})[1] AS "provider",
                (ARRAY_AGG("connectionId" ${last}) ${ok})[1] AS "connectionId",
                (ARRAY_AGG("model" ${last}) ${ok})[1] AS "model",
+               (ARRAY_AGG("agentSlug" ${first}) FILTER (WHERE "agentSlug" IS NOT NULL))[1] AS "agentSlug",
                COUNT(*)::int AS "attemptCount",
                ROUND(EXTRACT(EPOCH FROM (MAX("startedAt" + COALESCE("totalMs", 0) * INTERVAL '1 millisecond') - MIN("startedAt"))) * 1000)::float8 AS "totalLatencyMs"
         FROM "core"."AiInferenceAttempt"
