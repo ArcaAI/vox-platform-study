@@ -60,10 +60,10 @@ import { ModelTaskType, SYSTEM_TENANT_ID } from '@arcaai/domains';
  * token to be spent — there are no tenant tokens here — and a shared in-process
  * weight cache is safe by construction rather than by convention.
  */
-export type ProviderService = 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry';
+export type ProviderService = 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry' | 'deployment';
 
 /** Every service, for iteration/validation (the route's `:service` guard reads this). */
-export const PROVIDER_SERVICES = ['llm', 'stt', 'tts', 'embeddings', 'rerank', 'vector', 'model-registry'] as const;
+export const PROVIDER_SERVICES = ['llm', 'stt', 'tts', 'embeddings', 'rerank', 'vector', 'model-registry', 'deployment'] as const;
 
 /**
  * C5 — the CLOUD VENDORS, per service. A tenant may hold its own account at one of these;
@@ -120,6 +120,12 @@ export const CLOUD_BYO_PROVIDERS: Record<ProviderService, readonly string[]> = {
   // INFRASTRUCTURE, not a per-tenant vendor account. This list stays as the
   // extension point if that ruling is ever revisited.
   'model-registry': [],
+  // `deployment` — DELIBERATELY EMPTY (TASK-1165 lane T, owner request 2026-11-08). The one row
+  // is the SYSTEM `deployment:gitlab` connection: the project access token the gateway's vLLM
+  // placement service commits to the deployment repo with, and the repo coordinates
+  // (`baseUrl`, `extraJson.{project, env}`). A deployment repo is platform infrastructure shared
+  // by every tenant, so a tenant row is a 403 — the `model-registry` shape.
+  deployment: [],
 };
 
 /**
@@ -235,7 +241,17 @@ export function mayTenantHold(service: ProviderService, provider: string): boole
  * data-residency hosts (`eu.api.openai.com`). This is a safeguard against mislabelling, not a
  * complete list: a CNAME to a vendor cannot be detected from the name a tenant types.
  */
-const CLOUD_VENDOR_DOMAINS: readonly string[] = ['openai.com', 'anthropic.com', 'groq.com', 'together.xyz', 'mistral.ai', 'cohere.com', 'cohere.ai', 'openrouter.ai', 'googleapis.com'];
+const CLOUD_VENDOR_DOMAINS: readonly string[] = [
+  'openai.com',
+  'anthropic.com',
+  'groq.com',
+  'together.xyz',
+  'mistral.ai',
+  'cohere.com',
+  'cohere.ai',
+  'openrouter.ai',
+  'googleapis.com',
+];
 
 const CLOUD_VENDOR_HOST_PATTERNS: readonly RegExp[] = [
   /\.openai\.azure\.com$/,
@@ -247,7 +263,10 @@ const CLOUD_VENDOR_HOST_PATTERNS: readonly RegExp[] = [
 
 export function isKnownCloudVendorHost(hostname: string): boolean {
   const host = hostname.trim().toLowerCase().replace(/\.+$/, '');
-  return CLOUD_VENDOR_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`)) || CLOUD_VENDOR_HOST_PATTERNS.some((pattern) => pattern.test(host));
+  return (
+    CLOUD_VENDOR_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`)) ||
+    CLOUD_VENDOR_HOST_PATTERNS.some((pattern) => pattern.test(host))
+  );
 }
 
 /** The union of every cloud BYO provider name across all services. */
@@ -428,8 +447,8 @@ export function providerClassOf(
  * The privilege boundary is `assertWriteAllowed`'s to draw, per (service,
  * provider); this set only decides whether a provider was NAMED at all.
  *
- * The three literals are the platform-managed planes that have a SYSTEM row but
- * no BYO entry anywhere (`model-registry:{huggingface,s3}`, `rerank:tei`), so no
+ * The literals are the platform-managed planes that have a SYSTEM row but no BYO
+ * entry anywhere (`model-registry:{huggingface,s3}`, `rerank:tei`, `deployment:gitlab`), so no
  * other list above carries them. They are spelled here rather than imported
  * from `built-in-defaults.ts` because that module imports this one.
  */
@@ -442,6 +461,8 @@ export const KNOWN_PROVIDER_IDS: ReadonlySet<string> = new Set<string>([
   'huggingface',
   's3',
   'tei',
+  // TASK-1165 — `deployment:gitlab`, the vLLM placement service's deployment-repo token.
+  'gitlab',
 ]);
 
 /** Whether `provider` names a serving provider this platform knows — see `KNOWN_PROVIDER_IDS`. */

@@ -12,6 +12,11 @@ export interface ProviderField {
   label: string;
   placeholder: string;
   store?: 'column' | 'extra';
+  /**
+   * TASK-1165 — an `extra` field the test-connection route takes as a body field of the same name
+   * (`project` on `deployment/gitlab`). Other `extra` fields are never sent to the probe.
+   */
+  sendOnTest?: boolean;
 }
 
 /**
@@ -42,6 +47,12 @@ export interface ProviderMeta {
   keyPlaceholder?: string;
   /** One line under the title, for a card whose purpose is not self-evident. */
   hint?: string;
+  /**
+   * TASK-1165 — what a platform-managed card says when it is enabled with no key stored. Defaults to
+   * "running on the built-in default", which is true of the weight store and the Hub, not of a card
+   * whose consumer needs the token (the deployment repo).
+   */
+  blankHint?: string;
 }
 
 /**
@@ -337,6 +348,28 @@ const MODEL_REGISTRY_PROVIDERS: readonly ProviderMeta[] = [
 ];
 
 /**
+ * TASK-1165 lane T — the deployment repo the vLLM placement service commits to. SYSTEM-only
+ * (`CLOUD_BYO_PROVIDERS.deployment` is empty). Fields mirror `PROVIDER_REQUIREMENTS['deployment:gitlab']`:
+ * the base URL plus exactly `extraJson.{project, env}`.
+ */
+const DEPLOYMENT_PROVIDERS: readonly ProviderMeta[] = [
+  {
+    id: 'gitlab',
+    label: 'GitLab deployment repository',
+    providerClass: 'built-in',
+    hint: 'The vLLM placement service commits GPU placement here and opens a merge request. The token needs the api and write_repository scopes on this project.',
+    blankHint: 'No access token is stored: vLLM placement cannot commit until one is saved.',
+    keyLabel: 'Access token',
+    keyPlaceholder: 'glpat-… (project access token: api + write_repository)',
+    fields: [
+      { name: 'baseUrl', label: 'GitLab server', placeholder: 'https://git.taphuynh.dev' },
+      { name: 'project', label: 'Project', placeholder: 'arca/hope-v2-deployment', store: 'extra', sendOnTest: true },
+      { name: 'env', label: 'Environment', placeholder: 'dev', store: 'extra' },
+    ],
+  },
+];
+
+/**
  * The PLATFORM-managed engine cards, per service (TASK-932). Rendered only on
  * the platform tier; a service with no entry runs no engine of its own.
  */
@@ -354,6 +387,7 @@ export const PROVIDERS_BY_SERVICE: Record<ProviderService, readonly ProviderMeta
   rerank: RERANK_PROVIDERS,
   vector: VECTOR_PROVIDERS,
   'model-registry': MODEL_REGISTRY_PROVIDERS,
+  deployment: DEPLOYMENT_PROVIDERS,
 };
 
 /** The class of one card, with the historical default applied. */
@@ -406,6 +440,12 @@ export const BUILT_IN_PROVIDER_ENTRIES: readonly { service: ProviderService; met
 
 /** The built-in weight-fetch plane (`model-registry`), platform tier only. */
 export const MODEL_REGISTRY_CARDS: readonly ProviderMeta[] = MODEL_REGISTRY_PROVIDERS;
+
+/** TASK-1165 lane T — the deployment repo card (`deployment/gitlab`), platform tier only. */
+export const DEPLOYMENT_REPOSITORY_CARD: ProviderMeta = DEPLOYMENT_PROVIDERS[0]!;
+
+/** The anchor of the platform section that holds it — the vLLM placement UI links here. */
+export const DEPLOYMENT_REPOSITORY_SECTION_ID = 'deployment-repository';
 
 /**
  * TASK-1150 — a tenant's OWN OpenAI-compatible endpoint. Mirrors `TENANT_SELF_HOST_PROVIDERS`

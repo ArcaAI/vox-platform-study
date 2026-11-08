@@ -8,7 +8,7 @@ export const IVllmPlacementService = Symbol('IVllmPlacementService');
  * ONLY (SUPER_ADMIN, tenant-less), run first.
  */
 export interface IVllmPlacementService {
-  /** The desired placement, the repo, the Service pools, the credential's presence, and the last request (status refreshed). */
+  /** The desired placement, the Service pools, the deployment-repo connection's state (never its token), and the last request (status refreshed). */
   getView(): Promise<VllmPlacementViewResponse>;
 
   /** Validate, capacity-check, then commit the placement and open the auto-merged MR. */

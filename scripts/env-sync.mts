@@ -264,9 +264,6 @@ const SERVICE_PREFIX: ReadonlyArray<readonly [string, string]> = [
     ['NLP_', 'apps/nlp'],
     ['HARNESS_', 'apps/harness'],
     ['TTS_', 'apps/tts'],
-    // TASK-1165: the gateway's placement service (not apps/vllm) reads the placement secret.
-    // First match wins, so this must stay above the general `VLLM_` entry.
-    ['VLLM_PLACEMENT_', 'apps/api'],
     ['VLLM_', 'apps/vllm'],
     ['TEMPORAL_', 'apps/harness'],
 ];

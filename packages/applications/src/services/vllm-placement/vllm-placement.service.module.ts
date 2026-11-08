@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { CommonServiceModule } from '../baseServices/common.service.module';
+import { AiProviderConnectionServiceModule } from '../ai-provider-connection/ai-provider-connection.service.module';
 import { ModelResidencyServiceModule } from '../model-residency/model-residency.service.module';
 import { EffectiveSettingsModule } from '../settings-registry/effective-settings.module';
 import { IVllmPlacementService } from './IVllmPlacementService';
@@ -10,10 +10,11 @@ import { VllmPlacementService } from './vllm-placement.service';
  *  - `ModelResidencyServiceModule` — `VllmFleetReader` (pools, placement, heartbeats, DCGM), so a
  *    placement is capacity-checked exactly like a pool edit;
  *  - `EffectiveSettingsModule` — the `vllm.placement*` settings and the write lane;
- *  - `CommonServiceModule` — `SecretsService`, for the GitLab token (`VLLM_PLACEMENT_GITLAB_TOKEN`).
+ *  - `AiProviderConnectionServiceModule` — the SYSTEM `deployment:gitlab` connection: the GitLab
+ *    token and the repo coordinates a platform admin sets from the console (TASK-1165 lane T).
  */
 @Module({
-  imports: [CommonServiceModule, EffectiveSettingsModule, ModelResidencyServiceModule],
+  imports: [AiProviderConnectionServiceModule, EffectiveSettingsModule, ModelResidencyServiceModule],
   providers: [{ provide: IVllmPlacementService, useClass: VllmPlacementService }],
   exports: [IVllmPlacementService],
 })

@@ -89,6 +89,13 @@ export interface ProviderRequirement {
    */
   keyUnlessAuthModeNone?: boolean;
   /**
+   * TASK-1165 — `extraJson` may carry ONLY the declared `extras` keys. For a provider whose extras
+   * are its whole configuration (`deployment:gitlab`: `project`, `env`), an unknown key is a typo
+   * the consumer would silently ignore. Checked on a DISABLED row too: a key with no meaning is
+   * wrong whether or not the row serves.
+   */
+  exactExtras?: boolean;
+  /**
    * Why these, in one sentence. A requirement nobody can explain is a
    * requirement nobody can safely remove — and the reasons differ per provider
    * (a vendor account vs. a self-hosted server vs. a hub with no discovery).
@@ -111,6 +118,19 @@ function assertModelPathShape(value: unknown): string | null {
   if (trimmed.startsWith('/')) return null;
   if (/^(s3|https?|file):\/\//.test(trimmed)) return null;
   return 'must be an absolute path (/models/…) or a model URL (s3://…, https://…)';
+}
+
+/** A GitLab project path: `namespace/project`, any depth of sub-groups. */
+const GITLAB_PROJECT_PATH = /^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)+$/;
+/** A deployment overlay name: `deployment/k8s/overlays/<env>`. */
+const OVERLAY_ENV = /^[a-z0-9-]+$/;
+
+function assertGitLabProjectPath(value: unknown): string | null {
+  return typeof value === 'string' && GITLAB_PROJECT_PATH.test(value.trim()) ? null : 'must be a GitLab project path such as group/name';
+}
+
+function assertOverlayEnv(value: unknown): string | null {
+  return typeof value === 'string' && OVERLAY_ENV.test(value) ? null : 'must be lowercase letters, digits and hyphens';
 }
 
 const TENANT_SELF_HOST_REQUIREMENT: ProviderRequirement = {
@@ -204,6 +224,21 @@ export const PROVIDER_REQUIREMENTS: Readonly<Record<string, ProviderRequirement>
     platformDefaultWhenBlank: true,
     why: 'An S3/MinIO credential is a PAIR: the secret half is the encrypted key, and the non-secret principal id rides in extras (the ServiceAccount.clientId precedent). Neither half alone can sign a request — so a blank row means the platform storage credentials, and a partly-filled one is refused.',
   },
+
+  // ── deployment: the repo the vLLM placement service commits to (TASK-1165 lane T) ──
+  //
+  // Deliberately NO `apiKey`: the shipped default and a reset are keyless, and a placement with no
+  // token is refused at USE (503 `PLACEMENT_CREDENTIAL_MISSING`, naming this card) rather than
+  // making the default row unsavable.
+  'deployment:gitlab': {
+    columns: ['baseUrl'],
+    extras: [
+      { key: 'project', label: 'the deployment repository path (namespace/project)', validate: assertGitLabProjectPath },
+      { key: 'env', label: 'the overlay environment (deployment/k8s/overlays/<env>)', validate: assertOverlayEnv },
+    ],
+    exactExtras: true,
+    why: 'The placement service commits to `<baseUrl>/<project>` under `deployment/k8s/overlays/<env>/vllm`, and no other field says where; a typo in either would commit to the wrong repo or overlay.',
+  },
 };
 
 /** The declared requirement for `(service, provider)`, or `undefined` when there is none. */
@@ -260,11 +295,12 @@ function columnPresent(subject: ConnectionRequirementSubject, column: ProviderRe
  * body is the wrong place to reflect them back.
  */
 export function validateProviderRequirements(service: ProviderService, provider: string, subject: ConnectionRequirementSubject): string[] {
-  // A row that will not participate in resolution cannot fail at request time.
-  if (!subject.enabled) return [];
-
   const requirement = requirementsFor(service, provider);
   if (!requirement) return [];
+
+  const unknownExtras = requirement.exactExtras ? unknownExtraKeys(requirement, subject.extraJson) : [];
+  // A row that will not participate in resolution cannot fail at request time.
+  if (!subject.enabled) return unknownExtras;
 
   // TASK-932 D-7 — a blank row on a platform-managed plane IS the built-in
   // default. Checked before the per-field loop, because the answer is a property
@@ -273,7 +309,7 @@ export function validateProviderRequirements(service: ProviderService, provider:
   if (requirement.platformDefaultWhenBlank && isBlankForRequirement(requirement, subject)) return [];
 
   const context = `an enabled '${provider}' connection for the '${service}' capability`;
-  const errors: string[] = [];
+  const errors: string[] = [...unknownExtras];
 
   for (const column of requirement.columns) {
     if (!columnPresent(subject, column)) {
@@ -302,4 +338,13 @@ export function validateProviderRequirements(service: ProviderService, provider:
   }
 
   return errors;
+}
+
+/** The `extraJson` keys a provider with `exactExtras` does not declare, one message each. */
+function unknownExtraKeys(requirement: ProviderRequirement, extraJson: unknown): string[] {
+  if (extraJson === null || typeof extraJson !== 'object' || Array.isArray(extraJson)) return [];
+  const declared = new Set((requirement.extras ?? []).map((extra) => extra.key));
+  return Object.getOwnPropertyNames(extraJson)
+    .filter((key) => !declared.has(key))
+    .map((key) => `'extraJson.${key}' is not a field of this connection (allowed: ${[...declared].join(', ')}).`);
 }

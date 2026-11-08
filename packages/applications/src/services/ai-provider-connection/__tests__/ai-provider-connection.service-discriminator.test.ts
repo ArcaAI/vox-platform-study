@@ -93,6 +93,9 @@ describe('CLOUD_BYO_PROVIDERS — the frozen C5 map', () => {
       // picks the provider/model behind an inference task. Empty for the same
       // reason as `rerank` — platform infrastructure, not a tenant vendor account.
       'model-registry': [],
+      // TASK-1165 lane T — the deployment repo the vLLM placement service commits to is platform
+      // infrastructure: its one row is the SYSTEM `deployment:gitlab` connection.
+      deployment: [],
     });
   });
 

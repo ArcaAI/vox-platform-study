@@ -177,8 +177,9 @@ export class VllmResidencyController {
   @ApiOperation({
     summary: 'vLLM GPU placement and the last placement request',
     description:
-      'The desired placement (`vllm.placement`), the deployment repo it is committed to, the pools that have a Service there, whether the ' +
-      'GitLab token is in Vault, and the last request with its status (requested → committed → merged → synced → running, or failed), ' +
+      'The desired placement (`vllm.placement`), the pools that have a Service in the deployment repo, the deployment repo connection ' +
+      '(SYSTEM deployment/gitlab: token configured, enabled, base URL, project, env; never the token), and the last request with its ' +
+      'status (requested → committed → merged → synced → running, or failed), ' +
       'refreshed on read from the merge request and the instance heartbeats.',
   })
   @ApiResponse({ status: 200, type: VllmPlacementViewResponse })
@@ -204,7 +205,11 @@ export class VllmResidencyController {
   @ApiResponse({ status: 409, description: `${CAPACITY_409}, \`POOL_SERVICE_MISSING\`, or \`PLACEMENT_IN_PROGRESS\` (the last MR is still open)` })
   @ApiResponse({ status: 412, description: 'Another admin changed `vllm.placement` between the read and the write; retry' })
   @ApiResponse({ status: 502, description: '`PLACEMENT_GIT_FAILED` — GitLab refused or could not be reached (the request is recorded `failed`)' })
-  @ApiResponse({ status: 503, description: '`PLACEMENT_CREDENTIAL_MISSING` — no GitLab token in Vault' })
+  @ApiResponse({
+    status: 503,
+    description:
+      '`PLACEMENT_CREDENTIAL_MISSING` — the SYSTEM deployment/gitlab provider connection is missing, disabled or has no token; set it under AI providers → Deployment repository (GitLab)',
+  })
   async applyPlacement(@Body() request: VllmPlacementUpdateRequest): Promise<VllmPlacementApplyResponse> {
     return this.placementService.apply(request);
   }

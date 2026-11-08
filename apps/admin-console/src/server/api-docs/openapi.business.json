@@ -3414,7 +3414,8 @@
               "embeddings",
               "rerank",
               "vector",
-              "model-registry"
+              "model-registry",
+              "deployment"
             ],
             "example": "llm",
             "type": "string"
@@ -28174,7 +28175,8 @@
               "embeddings",
               "rerank",
               "vector",
-              "model-registry"
+              "model-registry",
+              "deployment"
             ],
             "example": "llm",
             "type": "string"
@@ -28254,7 +28256,8 @@
               "embeddings",
               "rerank",
               "vector",
-              "model-registry"
+              "model-registry",
+              "deployment"
             ],
             "type": "string"
           },
@@ -36753,6 +36756,11 @@
             "description": "Deployment name (Azure OpenAI) — verified against the listed deployments when given.",
             "type": "string"
           },
+          "project": {
+            "description": "TASK-1165 — `deployment/gitlab` only: the repository path to check (`namespace/project`). Omit to use the stored `extraJson.project`.",
+            "example": "arca/hope-v2-deployment",
+            "type": "string"
+          },
           "provider": {
             "description": "Vendor this connection talks to (e.g. `openai`). Required when the slug is not itself a provider id and no row is saved yet; on a saved connection it must match the stored provider.",
             "type": "string"
@@ -40094,7 +40102,8 @@
               "embeddings",
               "rerank",
               "vector",
-              "model-registry"
+              "model-registry",
+              "deployment"
             ],
             "example": "llm",
             "type": "string"
@@ -41608,6 +41617,44 @@
         ],
         "type": "object"
       },
+      "VllmPlacementCredentialResponse": {
+        "properties": {
+          "baseUrl": {
+            "description": "The GitLab server; null with no connection.",
+            "example": "https://git.taphuynh.dev",
+            "nullable": true,
+            "type": "string"
+          },
+          "configured": {
+            "description": "Whether the connection holds an access token (its value is never returned).",
+            "type": "boolean"
+          },
+          "enabled": {
+            "description": "Whether the connection is enabled. Placement is refused (503) while it is disabled.",
+            "type": "boolean"
+          },
+          "env": {
+            "description": "The overlay: `deployment/k8s/overlays/<env>/vllm`.",
+            "example": "dev",
+            "nullable": true,
+            "type": "string"
+          },
+          "project": {
+            "description": "The deployment repository path.",
+            "example": "arca/hope-v2-deployment",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "configured",
+          "enabled",
+          "baseUrl",
+          "project",
+          "env"
+        ],
+        "type": "object"
+      },
       "VllmPlacementFileActionResponse": {
         "properties": {
           "action": {
@@ -41626,28 +41673,6 @@
         "required": [
           "action",
           "filePath"
-        ],
-        "type": "object"
-      },
-      "VllmPlacementRepoResponse": {
-        "properties": {
-          "baseUrl": {
-            "example": "https://git.taphuynh.dev",
-            "type": "string"
-          },
-          "env": {
-            "example": "dev",
-            "type": "string"
-          },
-          "project": {
-            "example": "arca/hope-v2-deployment",
-            "type": "string"
-          }
-        },
-        "required": [
-          "baseUrl",
-          "project",
-          "env"
         ],
         "type": "object"
       },
@@ -41842,12 +41867,12 @@
       "VllmPlacementViewResponse": {
         "properties": {
           "credential": {
-            "description": "Whether the GitLab token is in Vault (`VLLM_PLACEMENT_GITLAB_TOKEN`). Its value is never returned.",
-            "enum": [
-              "present",
-              "missing"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VllmPlacementCredentialResponse"
+              }
             ],
-            "type": "string"
+            "description": "The deployment-repo connection (SYSTEM `AiProviderConnection(deployment, gitlab)`): token configured, enabled, base URL, project, env. Never the token."
           },
           "placement": {
             "additionalProperties": {
@@ -41895,9 +41920,6 @@
             },
             "type": "object"
           },
-          "repo": {
-            "$ref": "#/components/schemas/VllmPlacementRepoResponse"
-          },
           "request": {
             "allOf": [
               {
@@ -41925,7 +41947,6 @@
         },
         "required": [
           "placement",
-          "repo",
           "servicePools",
           "credential",
           "request",

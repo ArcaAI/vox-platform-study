@@ -6,7 +6,7 @@ import { useInferenceReadiness } from '../api/hooks';
 import { ProviderCredentialCard } from './provider-credential-card';
 import { ProviderCredentialsTabs } from './provider-credentials-tabs';
 import { ProviderKindTabs } from './provider-kind-tabs';
-import { BUILT_IN_PROVIDER_ENTRIES, MODEL_REGISTRY_CARDS } from './provider-meta';
+import { BUILT_IN_PROVIDER_ENTRIES, DEPLOYMENT_REPOSITORY_CARD, DEPLOYMENT_REPOSITORY_SECTION_ID, MODEL_REGISTRY_CARDS } from './provider-meta';
 
 /**
  * `lmstudio` is the alias some seeded rows still carry beside `lm-studio`, and
@@ -50,6 +50,9 @@ function SectionHeading({ id, title, description }: { id: string; title: string;
  *  3. **Model registry.** The weight-FETCH plane, which is not inference at all:
  *     a Hugging Face token for gated repos, and the object store the weights
  *     live in. Blank is a configured state here, not an absence — see the card.
+ *  4. **Deployment repository (GitLab)** (TASK-1165 lane T). The repo the vLLM placement service
+ *     commits GPU placement to, and the access token it commits with. The placement UI links here
+ *     (`#deployment-repository`) whenever the token is missing or the connection is off.
  *
  * Built-ins come FIRST deliberately: the owner's report was that the weight
  * store and the engines were unfindable, and a tab bar whose first tab is a
@@ -132,6 +135,26 @@ export function PlatformProviderSections({ tenantId, enabled = true }: { tenantI
               enabled={enabled}
             />
           ))}
+        </div>
+      </section>
+
+      <Separator />
+
+      <section className="flex flex-col gap-3" aria-labelledby={DEPLOYMENT_REPOSITORY_SECTION_ID}>
+        <SectionHeading
+          id={DEPLOYMENT_REPOSITORY_SECTION_ID}
+          title="Deployment repository (GitLab)"
+          description="Where vLLM GPU placement is committed, through a merge request Argo then syncs. Platform-wide: the token is used by the gateway only and is never shown again after it is saved."
+        />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <ProviderCredentialCard
+            service={'deployment' satisfies ProviderService}
+            meta={DEPLOYMENT_REPOSITORY_CARD}
+            tenantId={tenantId}
+            tier="platform"
+            resettable
+            enabled={enabled}
+          />
         </div>
       </section>
     </div>

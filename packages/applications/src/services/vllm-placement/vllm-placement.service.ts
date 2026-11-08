@@ -16,17 +16,16 @@ import { ClsService } from 'nestjs-cls';
 import { BaseService } from '../../common/base.service';
 import { isSuperAdmin } from '../../common/tenant-guards';
 import type { IActiveUserContext } from '../../interfaces';
-import { SecretsService } from '../baseServices/_meta/secrets';
+import { IProviderConnectionService } from '../ai-provider-connection/IProviderConnectionService';
+import { sanitizeProviderExtras } from '../ai-provider-connection/provider-extras';
 import { refuseOverCapacity, VllmFleetReader } from '../model-residency/vllm-fleet.reader';
 import {
   placementProblems,
   VLLM_PLACEMENT_DEFAULTS,
   VLLM_PLACEMENT_KEY,
-  VLLM_PLACEMENT_REPO_KEY,
   VLLM_PLACEMENT_SERVICE_POOLS_KEY,
   VLLM_PLACEMENT_STATUS_KEY,
   type VllmPlacementConfig,
-  type VllmPlacementRepoConfig,
   type VllmPlacementRequestRecord,
   type VllmPlacementStatus,
 } from '../settings-registry/descriptors/vllm-placement.descriptors';
@@ -34,6 +33,7 @@ import { EffectiveSettingsService } from '../settings-registry/effective-setting
 import { SettingsRegistryWriteService } from '../settings-registry/settings-registry-write.service';
 import type {
   VllmPlacementApplyResponse,
+  VllmPlacementCredentialResponse,
   VllmPlacementRequestResponse,
   VllmPlacementUpdateRequest,
   VllmPlacementViewResponse,
@@ -42,14 +42,29 @@ import { GitLabClient, type GitLabClientPort } from './gitlab.client';
 import type { IVllmPlacementService } from './IVllmPlacementService';
 import { PLACEMENT_REPO_TEMPLATES, placedInstances, planPlacementActions, renderPlacementFiles } from './vllm-placement.render';
 
+/** Where the placement commit goes: the SYSTEM `deployment:gitlab` connection's `baseUrl` and `extraJson.{project, env}`. */
+export interface VllmPlacementRepoConfig {
+  baseUrl: string;
+  project: string;
+  env: string;
+}
+
+/** The provider connection that holds the deployment-repo token (TASK-1165 lane T). */
+export const PLACEMENT_CONNECTION = { service: 'deployment', provider: 'gitlab' } as const;
+/** Where a platform admin sets it — named in every refusal so the console can link there. */
+export const PLACEMENT_CREDENTIAL_CONSOLE_PATH = 'AI providers → Deployment repository (GitLab)';
+
+/** The connection-plane reads the placement service needs (a fake in tests). */
+export type VllmPlacementConnectionPort = Pick<IProviderConnectionService, 'findDefaultRow' | 'resolveCredential'>;
+
 /** Builds the GitLab client for a repo + token (a fake in tests). */
 export type VllmPlacementGitLabFactory = (repo: VllmPlacementRepoConfig, token: string) => GitLabClientPort;
 export const VLLM_PLACEMENT_GITLAB_FACTORY = Symbol('VLLM_PLACEMENT_GITLAB_FACTORY');
 /** Pauses between auto-merge attempts right after the MR opens (GitLab needs its pipeline to exist first). */
 export const VLLM_PLACEMENT_AUTO_MERGE_DELAYS_MS = Symbol('VLLM_PLACEMENT_AUTO_MERGE_DELAYS_MS');
 
-/** The Vault kv-v2 / env NAME of `vllm.placement.gitlabToken` (`toEnvVarName`); declared in platform-secrets.descriptors.ts. */
-const TOKEN_SECRET_NAME = 'VLLM_PLACEMENT_GITLAB_TOKEN';
+/** The overlay name becomes a repo path segment; the connection's write path enforces the same shape. */
+const OVERLAY_ENV = /^[a-z0-9-]+$/;
 /** A request whose MR is still open blocks the next one (two MRs would race on the same files). */
 const IN_FLIGHT: ReadonlySet<VllmPlacementStatus> = new Set(['requested', 'committed']);
 const FAILED_PIPELINES = new Set(['failed', 'canceled']);
@@ -83,7 +98,11 @@ function canonical(placement: VllmPlacementConfig): string {
  * pools changed since the request (a new pod appeared or an old one left); `running` = every instance
  * reports exactly its replicas (`hope-vllm-<pool>-gpu<n>-…` pods) and no other pod of those pools is left.
  *
- * The GitLab token is the vault-kv secret `VLLM_PLACEMENT_GITLAB_TOKEN`, read only here; absent → 503.
+ * The GitLab token and the repo coordinates are the SYSTEM `AiProviderConnection(deployment, gitlab)`
+ * (TASK-1165 lane T): the token through `resolveCredential` (Vault-Transit ciphertext at rest, never
+ * logged, never returned), the coordinates from the row's `baseUrl` and `extraJson.{project, env}`.
+ * A missing, disabled, keyless or incomplete connection → 503 `PLACEMENT_CREDENTIAL_MISSING`, which
+ * names the console card a platform admin fixes it on.
  */
 @Injectable()
 export class VllmPlacementService extends BaseService implements IVllmPlacementService {
@@ -97,7 +116,7 @@ export class VllmPlacementService extends BaseService implements IVllmPlacementS
     private readonly settingsWrite: SettingsRegistryWriteService,
     eventEmitter: EventEmitter2,
     clsService: ClsService<IActiveUserContext>,
-    @Optional() @Inject(SecretsService) private readonly secrets?: Pick<SecretsService, 'getSecretOptional'>,
+    @Inject(IProviderConnectionService) private readonly connections: VllmPlacementConnectionPort,
     @Optional() @Inject(VLLM_PLACEMENT_GITLAB_FACTORY) gitlabFactory?: VllmPlacementGitLabFactory,
     @Optional() @Inject(VLLM_PLACEMENT_AUTO_MERGE_DELAYS_MS) autoMergeDelaysMs?: number[],
   ) {
@@ -108,19 +127,17 @@ export class VllmPlacementService extends BaseService implements IVllmPlacementS
 
   async getView(): Promise<VllmPlacementViewResponse> {
     this.assertPlatformAdmin('read the vLLM placement');
-    const [placement, repo, servicePools, token, record] = await Promise.all([
+    const [placement, servicePools, connection, record] = await Promise.all([
       this.fleet.readPlacement(),
-      this.readRepo(),
       this.readServicePools(),
-      this.readToken(),
+      this.readConnection(),
       this.readRecord(),
     ]);
-    const request = record ? await this.refresh(record, token, repo) : null;
+    const request = record ? await this.refresh(record, connection.usable) : null;
     return {
       placement,
-      repo: { ...repo },
       servicePools,
-      credential: token ? 'present' : 'missing',
+      credential: connection.state,
       request: request ? toResponse(request) : null,
       statusSource: 'heartbeats',
     };
@@ -176,14 +193,15 @@ export class VllmPlacementService extends BaseService implements IVllmPlacementS
         mergeRequestUrl: current.mergeRequestUrl ?? null,
       });
     }
-    const token = await this.readToken();
-    if (!token) {
+    const connection = await this.readConnection();
+    if (!connection.usable) {
       throw new ServiceUnavailableException({
         code: 'PLACEMENT_CREDENTIAL_MISSING',
-        message: `The GitLab token for the deployment repo is not in Vault (${TOKEN_SECRET_NAME}); placement cannot be committed.`,
+        message: `The deployment repository connection ${connection.problem}, so placement cannot be committed. A platform admin sets it under ${PLACEMENT_CREDENTIAL_CONSOLE_PATH}.`,
+        consolePath: PLACEMENT_CREDENTIAL_CONSOLE_PATH,
       });
     }
-    const repo = await this.readRepo();
+    const { repo, token } = connection.usable;
     const git = this.gitlabFactory(repo, token);
 
     let plan: ReturnType<typeof planPlacementActions>;
@@ -296,15 +314,11 @@ export class VllmPlacementService extends BaseService implements IVllmPlacementS
   // ── status lifecycle ──────────────────────────────────────────────────────
 
   /** Advance the record from GitLab (committed → merged | failed) and the heartbeats (merged → synced → running). Never throws. */
-  private async refresh(
-    record: VllmPlacementRequestRecord,
-    token: string | null,
-    repo: VllmPlacementRepoConfig,
-  ): Promise<VllmPlacementRequestRecord> {
+  private async refresh(record: VllmPlacementRequestRecord, usable: UsableConnection | null): Promise<VllmPlacementRequestRecord> {
     let next: VllmPlacementRequestRecord = { ...record };
     try {
-      if (next.status === 'committed' && token && typeof next.mergeRequestIid === 'number') {
-        const git = this.gitlabFactory(repo, token);
+      if (next.status === 'committed' && usable && typeof next.mergeRequestIid === 'number') {
+        const git = this.gitlabFactory(usable.repo, usable.token);
         const mr = await git.getMergeRequest(next.mergeRequestIid);
         if (mr.state === 'merged') next = { ...next, status: 'merged', mergeCommitSha: mr.mergeCommitSha };
         else if (mr.state === 'closed') next = { ...next, status: 'failed', failureReason: 'The merge request was closed without merging.' };
@@ -391,14 +405,32 @@ export class VllmPlacementService extends BaseService implements IVllmPlacementS
     return new Map(paths.flatMap((path, i) => (contents[i] === null ? [] : [[path, contents[i] as string] as [string, string]])));
   }
 
-  private async readToken(): Promise<string | null> {
-    const token = await this.secrets?.getSecretOptional(TOKEN_SECRET_NAME);
-    return token && token.trim().length > 0 ? token : null;
-  }
-
-  private async readRepo(): Promise<VllmPlacementRepoConfig> {
-    const { value } = await this.effectiveSettings.resolveEffective(VLLM_PLACEMENT_REPO_KEY, { tenantId: SYSTEM_TENANT_ID });
-    return { ...(value as VllmPlacementRepoConfig) };
+  /**
+   * The SYSTEM `deployment:gitlab` connection: what the console may show about it (never the token),
+   * and — only when it is enabled, keyed, complete and its credential resolves — the repo and token.
+   */
+  private async readConnection(): Promise<PlacementConnection> {
+    const { service, provider } = PLACEMENT_CONNECTION;
+    const row = await this.connections.findDefaultRow(service, provider, SYSTEM_TENANT_ID);
+    if (!row) {
+      return { state: { configured: false, enabled: false, baseUrl: null, project: null, env: null }, usable: null, problem: 'is not set up' };
+    }
+    const extras = sanitizeProviderExtras(row.extraJson);
+    const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+    const baseUrl = text(row.baseUrl);
+    const project = text(extras.project);
+    const env = text(extras.env);
+    const configured = (row.encryptedApiKey?.length ?? 0) > 0;
+    const state: VllmPlacementCredentialResponse = { configured, enabled: row.enabled, baseUrl, project, env };
+    if (!row.enabled) return { state, usable: null, problem: 'is disabled' };
+    if (!configured) return { state, usable: null, problem: 'has no access token' };
+    if (!baseUrl || !project || !env || !OVERLAY_ENV.test(env))
+      return { state, usable: null, problem: 'is missing its base URL, project or environment' };
+    const resolved = await this.connections.resolveCredential(service, provider, SYSTEM_TENANT_ID);
+    if (resolved.outcome !== 'resolved' || !resolved.apiKey) {
+      return { state, usable: null, problem: `token could not be read (${resolved.outcome})` };
+    }
+    return { state, usable: { repo: { baseUrl, project, env }, token: resolved.apiKey }, problem: null };
   }
 
   private async readServicePools(): Promise<string[]> {
@@ -438,6 +470,18 @@ export class VllmPlacementService extends BaseService implements IVllmPlacementS
     if (!isSuperAdmin(this.requestUser)) throw new ForbiddenException(`Only platform administrators may ${action}.`);
     if (this.tenantId) throw new ForbiddenException(`vLLM placement is platform-wide; clear the working tenant to ${action}.`);
   }
+}
+
+interface UsableConnection {
+  repo: VllmPlacementRepoConfig;
+  token: string;
+}
+
+interface PlacementConnection {
+  state: VllmPlacementCredentialResponse;
+  usable: UsableConnection | null;
+  /** Why it is not usable, completing "The deployment repository connection …". */
+  problem: string | null;
 }
 
 function summarise(placement: VllmPlacementConfig): string {

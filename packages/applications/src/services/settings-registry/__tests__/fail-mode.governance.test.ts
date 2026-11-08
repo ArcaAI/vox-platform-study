@@ -295,8 +295,6 @@ describe('env/vault-kv descriptor keys resolve to the real variable names', () =
     // per-service `*_SERVICE_TOKEN` entries above are retained only as a
     // backward-compatibility fallback, so both appear here during the overlap.
     'internal.accessToken': 'INTERNAL_ACCESS_TOKEN',
-    // TASK-1165 OD-1 — the deployment-repo token the vLLM placement service commits with.
-    'vllm.placement.gitlabToken': 'VLLM_PLACEMENT_GITLAB_TOKEN',
     // The five `tts.*.enabled` flags were listed here as bootstrap fallbacks whose env path could
     // not be closed until the k8s manifests in `arca/hope-v2-deployment` stopped setting them.
     // TASK-879 removed that whole question rather than answering it: "may this engine serve" is
