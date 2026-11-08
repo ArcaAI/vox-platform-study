@@ -3134,6 +3134,11 @@
       },
       "AiInferenceAttemptResponse": {
         "properties": {
+          "agentSlug": {
+            "description": "The agent the attempt ran for, by slug. Null for a call no agent made.",
+            "nullable": true,
+            "type": "string"
+          },
           "attempt": {
             "description": "Retry number within the candidate, from 0.",
             "type": "number"
@@ -10370,29 +10375,6 @@
             "description": "Hub commit sha the weights were fetched at.",
             "example": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4",
             "type": "string"
-          },
-          "isPlatformDefaultFor": {
-            "description": "Platform-default election per task (at most one enabled row per task).",
-            "example": [
-              "SPEECH_TO_TEXT"
-            ],
-            "items": {
-              "enum": [
-                "TEXT_GENERATION",
-                "TRANSLATION",
-                "SPEECH_TO_TEXT",
-                "TEXT_TO_SPEECH",
-                "VISION_EXTRACTION",
-                "EMBEDDING",
-                "NAMED_ENTITY_RECOGNITION",
-                "TEXT_CLASSIFICATION",
-                "CONTENT_SAFETY",
-                "GROUNDEDNESS",
-                "PII_DETECTION"
-              ],
-              "type": "string"
-            },
-            "type": "array"
           },
           "languages": {
             "description": "ISO 639-1 language codes, model-card order.",
@@ -20342,6 +20324,11 @@
             "nullable": true,
             "type": "string"
           },
+          "enabled": {
+            "description": "The connection`s enabled flag. Null with no connection row.",
+            "nullable": true,
+            "type": "boolean"
+          },
           "errorRatePct": {
             "description": "errors / attempts × 100, one decimal.",
             "type": "number"
@@ -20349,6 +20336,22 @@
           "errors": {
             "description": "Attempts with status `error` or `timeout`.",
             "type": "number"
+          },
+          "healthCheckedAt": {
+            "description": "When the probe last ran (ISO 8601). Null when never.",
+            "nullable": true,
+            "type": "string"
+          },
+          "healthStatus": {
+            "description": "TASK-1166 AC-D7 — the last scheduled probe result. Null when no connection row exists (an engine call, or a deleted connection).",
+            "enum": [
+              "HEALTHY",
+              "DEGRADED",
+              "UNREACHABLE",
+              "NOT_TESTED"
+            ],
+            "nullable": true,
+            "type": "string"
           },
           "kind": {
             "description": "`built-in` for a platform connection or engine, `tenant` for a tenant`s own endpoint.",
@@ -20379,6 +20382,10 @@
             "nullable": true,
             "type": "string"
           },
+          "suspended": {
+            "description": "The platform suspended this connection.",
+            "type": "boolean"
+          },
           "tenantId": {
             "description": "The tenant that owns the connection.",
             "nullable": true,
@@ -20401,14 +20408,18 @@
           "attempts",
           "errors",
           "errorRatePct",
-          "p95LatencyMs"
+          "p95LatencyMs",
+          "healthStatus",
+          "healthCheckedAt",
+          "enabled",
+          "suspended"
         ],
         "type": "object"
       },
       "InferenceActivityProvidersResponse": {
         "properties": {
           "data": {
-            "description": "Busiest first.",
+            "description": "Busiest first. Connections in scope with no attempts in the window follow, with zero attempts, so their health still shows.",
             "items": {
               "$ref": "#/components/schemas/InferenceActivityProviderResponse"
             },
@@ -20489,6 +20500,155 @@
           "fallbackServedPct",
           "p95LatencyMs",
           "buckets"
+        ],
+        "type": "object"
+      },
+      "InferenceAttemptActivityPageResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/InferenceAttemptActivityResponse"
+            },
+            "type": "array"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "nextCursor": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor",
+          "hasMore",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "InferenceAttemptActivityResponse": {
+        "properties": {
+          "agentSlug": {
+            "description": "The agent the attempt ran for, by slug.",
+            "nullable": true,
+            "type": "string"
+          },
+          "attempt": {
+            "description": "Retry number within the tier, from 0.",
+            "type": "number"
+          },
+          "candidateKind": {
+            "enum": [
+              "primary",
+              "fallback-agent",
+              "fallback-model",
+              "tenant-default",
+              "platform-default"
+            ],
+            "type": "string"
+          },
+          "connectionId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "errorClass": {
+            "description": "An exception class name, never its message.",
+            "nullable": true,
+            "type": "string"
+          },
+          "httpStatus": {
+            "nullable": true,
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "locality": {
+            "description": "`local` or `cloud`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "model": {
+            "nullable": true,
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "pseudonymized": {
+            "description": "Derived from `locality = cloud`. Null when the attempt named no locality.",
+            "nullable": true,
+            "type": "boolean"
+          },
+          "requestId": {
+            "description": "The request this attempt belongs to.",
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "error",
+              "timeout",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "tenantId": {
+            "type": "string"
+          },
+          "tenantName": {
+            "description": "Null when the tenant has since been deleted.",
+            "nullable": true,
+            "type": "string"
+          },
+          "tier": {
+            "description": "Position in the fallback chain.",
+            "type": "number"
+          },
+          "totalMs": {
+            "nullable": true,
+            "type": "number"
+          },
+          "ttftMs": {
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "tenantName",
+          "requestId",
+          "startedAt",
+          "tier",
+          "candidateKind",
+          "attempt",
+          "service",
+          "operation",
+          "provider",
+          "connectionId",
+          "model",
+          "agentSlug",
+          "status",
+          "errorClass",
+          "httpStatus",
+          "ttftMs",
+          "totalMs",
+          "locality",
+          "pseudonymized"
         ],
         "type": "object"
       },
@@ -20580,6 +20740,11 @@
       },
       "InferenceRequestAttemptResponse": {
         "properties": {
+          "agentSlug": {
+            "description": "The agent the attempt ran for, by slug.",
+            "nullable": true,
+            "type": "string"
+          },
           "attempt": {
             "description": "Retry number within the tier, from 0.",
             "type": "number"
@@ -20673,12 +20838,18 @@
           "fundingTier",
           "endpointHost",
           "traceId",
+          "agentSlug",
           "compute"
         ],
         "type": "object"
       },
       "InferenceRequestDetailResponse": {
         "properties": {
+          "agentSlug": {
+            "description": "The agent the request ran for, by slug (the first slug its attempts carried). Null when no agent made it.",
+            "nullable": true,
+            "type": "string"
+          },
           "attemptCount": {
             "description": "Attempts across every tier, retries included.",
             "type": "number"
@@ -20776,6 +20947,7 @@
           "provider",
           "connectionId",
           "model",
+          "agentSlug",
           "tiers"
         ],
         "type": "object"
@@ -20809,6 +20981,11 @@
       },
       "InferenceRequestResponse": {
         "properties": {
+          "agentSlug": {
+            "description": "The agent the request ran for, by slug (the first slug its attempts carried). Null when no agent made it.",
+            "nullable": true,
+            "type": "string"
+          },
           "attemptCount": {
             "description": "Attempts across every tier, retries included.",
             "type": "number"
@@ -20898,7 +21075,8 @@
           "totalLatencyMs",
           "provider",
           "connectionId",
-          "model"
+          "model",
+          "agentSlug"
         ],
         "type": "object"
       },
@@ -29491,6 +29669,60 @@
         ],
         "type": "object"
       },
+      "PlatformTaskDefaultModel": {
+        "properties": {
+          "modelId": {
+            "type": "string"
+          },
+          "modelName": {
+            "type": "string"
+          },
+          "modelSlug": {
+            "type": "string"
+          },
+          "position": {
+            "description": "0 = primary.",
+            "type": "number"
+          },
+          "provider": {
+            "description": "Provider type, e.g. `azure`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "providerName": {
+            "description": "Display name of the provider connection, else the provider type.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "position",
+          "modelId",
+          "modelSlug",
+          "modelName",
+          "provider",
+          "providerName"
+        ],
+        "type": "object"
+      },
+      "PlatformTaskDefaultsResponse": {
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/PlatformTaskDefaultModel"
+            },
+            "type": "array"
+          },
+          "taskKey": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "taskKey",
+          "models"
+        ],
+        "type": "object"
+      },
       "PolicyResponse": {
         "properties": {
           "createdAt": {
@@ -32788,6 +33020,36 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "ReplaceTaskDefaultsRequest": {
+        "properties": {
+          "candidates": {
+            "description": "Primary first, then up to two fallbacks.",
+            "items": {
+              "$ref": "#/components/schemas/TaskDefaultCandidateRequest"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "type": "array"
+          },
+          "expectedVersion": {
+            "description": "The tier version read from the GET. The `If-Match` header overrides it.",
+            "type": "number"
+          },
+          "tier": {
+            "description": "`system` writes the platform default (platform admins only); `tenant` writes the target tenant.",
+            "enum": [
+              "tenant",
+              "system"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "tier",
+          "candidates"
+        ],
         "type": "object"
       },
       "RequestVolumePoint": {
@@ -36768,6 +37030,87 @@
           "resourceStatus",
           "resourceStatusUpdatedAt",
           "tagValue"
+        ],
+        "type": "object"
+      },
+      "TaskDefaultCandidateRequest": {
+        "properties": {
+          "displayName": {
+            "description": "Label stored on the routing row, e.g. \"model · provider\".",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "modelId": {
+            "description": "AiModel id (the tenant catalogue or the platform catalogue).",
+            "type": "string"
+          },
+          "providerConnectionId": {
+            "description": "The tenant's own provider connection to serve it through. Omit to reach the provider through the tenant → platform cascade.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "modelId"
+        ],
+        "type": "object"
+      },
+      "TaskDefaultOverrideCountResponse": {
+        "properties": {
+          "taskKey": {
+            "type": "string"
+          },
+          "tenantCount": {
+            "description": "Customer tenants with at least one live default of their own for this task.",
+            "type": "number"
+          },
+          "tenantIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "taskKey",
+          "tenantCount",
+          "tenantIds"
+        ],
+        "type": "object"
+      },
+      "TaskDefaultsResponse": {
+        "properties": {
+          "candidates": {
+            "description": "The live rows, in serving order (elected default first).",
+            "items": {
+              "$ref": "#/components/schemas/AiRoutingPolicyResponse"
+            },
+            "type": "array"
+          },
+          "taskKey": {
+            "type": "string"
+          },
+          "tenantId": {
+            "type": "string"
+          },
+          "tier": {
+            "enum": [
+              "tenant",
+              "system"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "The tier version: 1 + the sum of `_version` over every row of (tenant, taskKey), deleted rows included. Every write to any of them raises it, so it is the `If-Match` token for the replace.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "tenantId",
+          "taskKey",
+          "tier",
+          "version",
+          "candidates"
         ],
         "type": "object"
       },

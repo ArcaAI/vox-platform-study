@@ -3134,6 +3134,11 @@
       },
       "AiInferenceAttemptResponse": {
         "properties": {
+          "agentSlug": {
+            "description": "The agent the attempt ran for, by slug. Null for a call no agent made.",
+            "nullable": true,
+            "type": "string"
+          },
           "attempt": {
             "description": "Retry number within the candidate, from 0.",
             "type": "number"
@@ -10370,29 +10375,6 @@
             "description": "Hub commit sha the weights were fetched at.",
             "example": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4",
             "type": "string"
-          },
-          "isPlatformDefaultFor": {
-            "description": "Platform-default election per task (at most one enabled row per task).",
-            "example": [
-              "SPEECH_TO_TEXT"
-            ],
-            "items": {
-              "enum": [
-                "TEXT_GENERATION",
-                "TRANSLATION",
-                "SPEECH_TO_TEXT",
-                "TEXT_TO_SPEECH",
-                "VISION_EXTRACTION",
-                "EMBEDDING",
-                "NAMED_ENTITY_RECOGNITION",
-                "TEXT_CLASSIFICATION",
-                "CONTENT_SAFETY",
-                "GROUNDEDNESS",
-                "PII_DETECTION"
-              ],
-              "type": "string"
-            },
-            "type": "array"
           },
           "languages": {
             "description": "ISO 639-1 language codes, model-card order.",
@@ -20342,6 +20324,11 @@
             "nullable": true,
             "type": "string"
           },
+          "enabled": {
+            "description": "The connection`s enabled flag. Null with no connection row.",
+            "nullable": true,
+            "type": "boolean"
+          },
           "errorRatePct": {
             "description": "errors / attempts × 100, one decimal.",
             "type": "number"
@@ -20349,6 +20336,22 @@
           "errors": {
             "description": "Attempts with status `error` or `timeout`.",
             "type": "number"
+          },
+          "healthCheckedAt": {
+            "description": "When the probe last ran (ISO 8601). Null when never.",
+            "nullable": true,
+            "type": "string"
+          },
+          "healthStatus": {
+            "description": "TASK-1166 AC-D7 — the last scheduled probe result. Null when no connection row exists (an engine call, or a deleted connection).",
+            "enum": [
+              "HEALTHY",
+              "DEGRADED",
+              "UNREACHABLE",
+              "NOT_TESTED"
+            ],
+            "nullable": true,
+            "type": "string"
           },
           "kind": {
             "description": "`built-in` for a platform connection or engine, `tenant` for a tenant`s own endpoint.",
@@ -20379,6 +20382,10 @@
             "nullable": true,
             "type": "string"
           },
+          "suspended": {
+            "description": "The platform suspended this connection.",
+            "type": "boolean"
+          },
           "tenantId": {
             "description": "The tenant that owns the connection.",
             "nullable": true,
@@ -20401,14 +20408,18 @@
           "attempts",
           "errors",
           "errorRatePct",
-          "p95LatencyMs"
+          "p95LatencyMs",
+          "healthStatus",
+          "healthCheckedAt",
+          "enabled",
+          "suspended"
         ],
         "type": "object"
       },
       "InferenceActivityProvidersResponse": {
         "properties": {
           "data": {
-            "description": "Busiest first.",
+            "description": "Busiest first. Connections in scope with no attempts in the window follow, with zero attempts, so their health still shows.",
             "items": {
               "$ref": "#/components/schemas/InferenceActivityProviderResponse"
             },
@@ -20489,6 +20500,155 @@
           "fallbackServedPct",
           "p95LatencyMs",
           "buckets"
+        ],
+        "type": "object"
+      },
+      "InferenceAttemptActivityPageResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/InferenceAttemptActivityResponse"
+            },
+            "type": "array"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "nextCursor": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor",
+          "hasMore",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "InferenceAttemptActivityResponse": {
+        "properties": {
+          "agentSlug": {
+            "description": "The agent the attempt ran for, by slug.",
+            "nullable": true,
+            "type": "string"
+          },
+          "attempt": {
+            "description": "Retry number within the tier, from 0.",
+            "type": "number"
+          },
+          "candidateKind": {
+            "enum": [
+              "primary",
+              "fallback-agent",
+              "fallback-model",
+              "tenant-default",
+              "platform-default"
+            ],
+            "type": "string"
+          },
+          "connectionId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "errorClass": {
+            "description": "An exception class name, never its message.",
+            "nullable": true,
+            "type": "string"
+          },
+          "httpStatus": {
+            "nullable": true,
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "locality": {
+            "description": "`local` or `cloud`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "model": {
+            "nullable": true,
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "pseudonymized": {
+            "description": "Derived from `locality = cloud`. Null when the attempt named no locality.",
+            "nullable": true,
+            "type": "boolean"
+          },
+          "requestId": {
+            "description": "The request this attempt belongs to.",
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "error",
+              "timeout",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "tenantId": {
+            "type": "string"
+          },
+          "tenantName": {
+            "description": "Null when the tenant has since been deleted.",
+            "nullable": true,
+            "type": "string"
+          },
+          "tier": {
+            "description": "Position in the fallback chain.",
+            "type": "number"
+          },
+          "totalMs": {
+            "nullable": true,
+            "type": "number"
+          },
+          "ttftMs": {
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "tenantName",
+          "requestId",
+          "startedAt",
+          "tier",
+          "candidateKind",
+          "attempt",
+          "service",
+          "operation",
+          "provider",
+          "connectionId",
+          "model",
+          "agentSlug",
+          "status",
+          "errorClass",
+          "httpStatus",
+          "ttftMs",
+          "totalMs",
+          "locality",
+          "pseudonymized"
         ],
         "type": "object"
       },
@@ -20580,6 +20740,11 @@
       },
       "InferenceRequestAttemptResponse": {
         "properties": {
+          "agentSlug": {
+            "description": "The agent the attempt ran for, by slug.",
+            "nullable": true,
+            "type": "string"
+          },
           "attempt": {
             "description": "Retry number within the tier, from 0.",
             "type": "number"
@@ -20673,12 +20838,18 @@
           "fundingTier",
           "endpointHost",
           "traceId",
+          "agentSlug",
           "compute"
         ],
         "type": "object"
       },
       "InferenceRequestDetailResponse": {
         "properties": {
+          "agentSlug": {
+            "description": "The agent the request ran for, by slug (the first slug its attempts carried). Null when no agent made it.",
+            "nullable": true,
+            "type": "string"
+          },
           "attemptCount": {
             "description": "Attempts across every tier, retries included.",
             "type": "number"
@@ -20776,6 +20947,7 @@
           "provider",
           "connectionId",
           "model",
+          "agentSlug",
           "tiers"
         ],
         "type": "object"
@@ -20809,6 +20981,11 @@
       },
       "InferenceRequestResponse": {
         "properties": {
+          "agentSlug": {
+            "description": "The agent the request ran for, by slug (the first slug its attempts carried). Null when no agent made it.",
+            "nullable": true,
+            "type": "string"
+          },
           "attemptCount": {
             "description": "Attempts across every tier, retries included.",
             "type": "number"
@@ -20898,7 +21075,8 @@
           "totalLatencyMs",
           "provider",
           "connectionId",
-          "model"
+          "model",
+          "agentSlug"
         ],
         "type": "object"
       },
@@ -29491,6 +29669,60 @@
         ],
         "type": "object"
       },
+      "PlatformTaskDefaultModel": {
+        "properties": {
+          "modelId": {
+            "type": "string"
+          },
+          "modelName": {
+            "type": "string"
+          },
+          "modelSlug": {
+            "type": "string"
+          },
+          "position": {
+            "description": "0 = primary.",
+            "type": "number"
+          },
+          "provider": {
+            "description": "Provider type, e.g. `azure`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "providerName": {
+            "description": "Display name of the provider connection, else the provider type.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "position",
+          "modelId",
+          "modelSlug",
+          "modelName",
+          "provider",
+          "providerName"
+        ],
+        "type": "object"
+      },
+      "PlatformTaskDefaultsResponse": {
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/PlatformTaskDefaultModel"
+            },
+            "type": "array"
+          },
+          "taskKey": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "taskKey",
+          "models"
+        ],
+        "type": "object"
+      },
       "PolicyResponse": {
         "properties": {
           "createdAt": {
@@ -32788,6 +33020,36 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "ReplaceTaskDefaultsRequest": {
+        "properties": {
+          "candidates": {
+            "description": "Primary first, then up to two fallbacks.",
+            "items": {
+              "$ref": "#/components/schemas/TaskDefaultCandidateRequest"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "type": "array"
+          },
+          "expectedVersion": {
+            "description": "The tier version read from the GET. The `If-Match` header overrides it.",
+            "type": "number"
+          },
+          "tier": {
+            "description": "`system` writes the platform default (platform admins only); `tenant` writes the target tenant.",
+            "enum": [
+              "tenant",
+              "system"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "tier",
+          "candidates"
+        ],
         "type": "object"
       },
       "RequestVolumePoint": {
@@ -36768,6 +37030,87 @@
           "resourceStatus",
           "resourceStatusUpdatedAt",
           "tagValue"
+        ],
+        "type": "object"
+      },
+      "TaskDefaultCandidateRequest": {
+        "properties": {
+          "displayName": {
+            "description": "Label stored on the routing row, e.g. \"model · provider\".",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "modelId": {
+            "description": "AiModel id (the tenant catalogue or the platform catalogue).",
+            "type": "string"
+          },
+          "providerConnectionId": {
+            "description": "The tenant's own provider connection to serve it through. Omit to reach the provider through the tenant → platform cascade.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "modelId"
+        ],
+        "type": "object"
+      },
+      "TaskDefaultOverrideCountResponse": {
+        "properties": {
+          "taskKey": {
+            "type": "string"
+          },
+          "tenantCount": {
+            "description": "Customer tenants with at least one live default of their own for this task.",
+            "type": "number"
+          },
+          "tenantIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "taskKey",
+          "tenantCount",
+          "tenantIds"
+        ],
+        "type": "object"
+      },
+      "TaskDefaultsResponse": {
+        "properties": {
+          "candidates": {
+            "description": "The live rows, in serving order (elected default first).",
+            "items": {
+              "$ref": "#/components/schemas/AiRoutingPolicyResponse"
+            },
+            "type": "array"
+          },
+          "taskKey": {
+            "type": "string"
+          },
+          "tenantId": {
+            "type": "string"
+          },
+          "tier": {
+            "enum": [
+              "tenant",
+              "system"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "The tier version: 1 + the sum of `_version` over every row of (tenant, taskKey), deleted rows included. Every write to any of them raises it, so it is the `If-Match` token for the replace.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "tenantId",
+          "taskKey",
+          "tier",
+          "version",
+          "candidates"
         ],
         "type": "object"
       },
@@ -50278,7 +50621,7 @@
     },
     "/api/v1/admin/ai-models/{id}/platform-default": {
       "patch": {
-        "description": "Replaces the row's `isPlatformDefaultFor` with `tasks` and clears each of those tasks from whichever ENABLED row held it, so a task never has two platform defaults. An empty list withdraws the row from every election. For `TEXT_GENERATION`, `SPEECH_TO_TEXT` and `TEXT_TO_SPEECH` it also writes the SYSTEM `AiRoutingPolicy` election for `text.generation`, `stt.transcribe` and `tts.synthesize` (TASK-1166 OD-7: the routing row is the source of the platform default; the column is kept in sync until it is dropped). Emits a sys-event per row written.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:ai-model:manage`).\n\n**Abilities** — `manage:all`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Writes the SYSTEM `AiRoutingPolicy` election for each task (`TEXT_GENERATION` → `text.generation`, `SPEECH_TO_TEXT` → `stt.transcribe`, `TEXT_TO_SPEECH` → `tts.synthesize`) and clears it from whichever row held it, so a task never has two platform defaults; an empty list withdraws the row from every election (TASK-1166 OD-7 / OD-16: the routing row is the only source of the platform default, and `isPlatformDefaultFor` is derived from it). Any other task kind is a 400. Emits a sys-event per row written.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:ai-model:manage`).\n\n**Abilities** — `manage:all`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "AiModelAdminController_setPlatformDefault",
         "parameters": [
           {
@@ -50313,7 +50656,7 @@
             "description": ""
           },
           "400": {
-            "description": "The row is not ENABLED."
+            "description": "The row is not ENABLED, or a task kind has no platform-default election."
           },
           "403": {
             "description": "Platform administrators only."
@@ -65269,9 +65612,193 @@
         "x-hope-service-account-scopes": []
       }
     },
+    "/api/v1/admin/inference-activity/attempts": {
+      "get": {
+        "description": "One row per attempt, failed ones included: tenant, request id, chain position (tier, candidate kind, retry), task, provider, connection, model, agent slug, status, error class, HTTP status and latency. Every filter matches the attempt itself: provider, connection, model, service, operation, agent (slug, or `-` for no agent), candidate kind (`tier`) and status. Keyset paginated on start time and id. The window (`from`, `to`) is required and at most 7 days. A platform admin with no working tenant reads every tenant; a tenant admin reads its own. An unknown or foreign `tenantId` is a 404. Ids, names and numbers only, never a prompt, completion, transcript or audio.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:agent-trajectory:read`).\n\n**Abilities** — `read:AgentTrajectory`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "InferenceActivityController_attempts",
+        "parameters": [
+          {
+            "description": "The tenant to read. A platform admin with no working tenant reads every tenant when this is omitted; a tenant admin reads its own. An unknown or foreign tenant is a 404.",
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Start of the window (ISO 8601), inclusive. Required; the window is at most 7 days.",
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "End of the window (ISO 8601), exclusive. Required; the window is at most 7 days.",
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Attempts against this provider id.",
+            "in": "query",
+            "name": "provider",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Attempts on this provider connection.",
+            "in": "query",
+            "name": "connectionId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Attempts on this model id.",
+            "in": "query",
+            "name": "model",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Task, first half: the inference service.",
+            "in": "query",
+            "name": "service",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Task, second half: the operation.",
+            "in": "query",
+            "name": "operation",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only work an agent ran, by agent slug; `-` keeps only work no agent made.",
+            "in": "query",
+            "name": "agentSlug",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Attempts at this chain position (candidate kind).",
+            "in": "query",
+            "name": "tier",
+            "required": false,
+            "schema": {
+              "enum": [
+                "primary",
+                "fallback-agent",
+                "fallback-model",
+                "tenant-default",
+                "platform-default"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Attempts that ended this way.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "ok",
+                "error",
+                "timeout",
+                "cancelled"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The `nextCursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InferenceAttemptActivityPageResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "No window, a window over 7 days, or an invalid cursor."
+          },
+          "404": {
+            "description": "The named tenant does not exist or is not in the caller`s scope."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "List inference attempts, newest first, across the attempt plane.",
+        "tags": [
+          "admin-inference-attempts"
+        ],
+        "x-hope-abilities": [
+          "read:AgentTrajectory"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:admin:agent-trajectory:read"
+        ]
+      }
+    },
     "/api/v1/admin/inference-activity/providers": {
       "get": {
-        "description": "One row per connection, built-in and tenant endpoints, with the owning tenant id and name; busiest first, at most 500 rows. The window (`from`, `to`) is required and at most 7 days. A platform admin with no working tenant reads every tenant; a tenant admin reads its own. An unknown or foreign `tenantId` is a 404. Ids, names and numbers only, never a prompt, completion, transcript or audio.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:agent-trajectory:read`).\n\n**Abilities** — `read:AgentTrajectory`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "One row per connection, built-in and tenant endpoints, with the owning tenant id and name, the last scheduled health probe (status and time), the enabled flag and whether the platform suspended it; busiest first, then connections in scope with no attempts in the window; at most 500 rows. The window (`from`, `to`) is required and at most 7 days. A platform admin with no working tenant reads every tenant; a tenant admin reads its own. An unknown or foreign `tenantId` is a 404. Ids, names and numbers only, never a prompt, completion, transcript or audio.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:agent-trajectory:read`).\n\n**Abilities** — `read:AgentTrajectory`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "InferenceActivityController_providers",
         "parameters": [
           {
@@ -65328,7 +65855,7 @@
             "service-account": []
           }
         ],
-        "summary": "Inference attempts, error rate and p95 per provider connection for a window.",
+        "summary": "Inference attempts, error rate, p95 and health per provider connection for a window.",
         "tags": [
           "admin-inference-attempts"
         ],
@@ -65453,6 +65980,15 @@
                 "timeout",
                 "cancelled"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only work an agent ran, by agent slug; `-` keeps only work no agent made. A request matches when any of its attempts ran for the agent.",
+            "in": "query",
+            "name": "agentSlug",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           }
@@ -65774,7 +66310,7 @@
     },
     "/api/v1/admin/inference-requests": {
       "get": {
-        "description": "Each row: tenant, task (service and operation), final status, serving tier (the candidate kind of the last successful attempt), attempt count, total latency, and the provider, connection and model that served it. Filters: tenant, provider, connection, model, service, operation, serving tier, final status; provider, connection and model match any attempt. Keyset paginated. The window (`from`, `to`) is required and at most 7 days. A platform admin with no working tenant reads every tenant; a tenant admin reads its own. An unknown or foreign `tenantId` is a 404. Ids, names and numbers only, never a prompt, completion, transcript or audio.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:agent-trajectory:read`).\n\n**Abilities** — `read:AgentTrajectory`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Each row: tenant, task (service and operation), final status, serving tier (the candidate kind of the last successful attempt), attempt count, total latency, and the provider, connection and model that served it. Filters: tenant, provider, connection, model, service, operation, agent (slug, or `-` for no agent), serving tier, final status; provider, connection, model and agent match any attempt. Each row carries the agent slug the request ran for. Keyset paginated. The window (`from`, `to`) is required and at most 7 days. A platform admin with no working tenant reads every tenant; a tenant admin reads its own. An unknown or foreign `tenantId` is a 404. Ids, names and numbers only, never a prompt, completion, transcript or audio.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:agent-trajectory:read`).\n\n**Abilities** — `read:AgentTrajectory`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "InferenceRequestController_list",
         "parameters": [
           {
@@ -65877,6 +66413,15 @@
                 "timeout",
                 "cancelled"
               ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only work an agent ran, by agent slug; `-` keeps only work no agent made. A request matches when any of its attempts ran for the agent.",
+            "in": "query",
+            "name": "agentSlug",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           },
@@ -74990,6 +75535,315 @@
           }
         ],
         "summary": "Import provider configurations from an exported artifact",
+        "tags": [
+          "admin-ai-routing-policies"
+        ],
+        "x-hope-abilities": [
+          "manage:AiRoutingPolicy"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": []
+      }
+    },
+    "/api/v1/admin/routing-policies/platform-defaults": {
+      "get": {
+        "description": "For text.generation, stt.transcribe and tts.synthesize: the SYSTEM tier models in serving order (elected default first, then priority, at most three), each with its model and provider NAME. Read-only and carries no connection id, endpoint or credential: this is what step 4 of a tenant's chain shows, not access to the platform rows.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:GlobalSetting`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "AiRoutingPolicyAdminController_getPlatformTaskDefaults",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformTaskDefaultsResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "description": "The caller is not an administrator."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "The platform task defaults, as a tenant may see them",
+        "tags": [
+          "admin-ai-routing-policies"
+        ],
+        "x-hope-abilities": [
+          "read:GlobalSetting"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": []
+      }
+    },
+    "/api/v1/admin/routing-policies/tasks/{taskKey}/defaults": {
+      "get": {
+        "description": "The live rows of the tier in serving order, plus the tier `version` (also sent as `ETag`) that `PUT tasks/:taskKey/defaults` takes as `If-Match`. `tier=system` reads the platform default (platform administrators only); `tier=tenant` reads `?tenantId=` or the working tenant.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:GlobalSetting`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "AiRoutingPolicyAdminController_getTaskDefaults",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "taskKey",
+            "required": true,
+            "schema": {
+              "enum": [
+                "guardrail.validate",
+                "guardrail.safety",
+                "guardrail.groundedness",
+                "guardrail.pii",
+                "guardrail.pii.spans",
+                "guardrail.injection",
+                "guardrail.judge.injection",
+                "guardrail.judge.unsafe_content",
+                "guardrail.judge.clinical_safety",
+                "guardrail.judge.leakage",
+                "nlp.ner",
+                "nlp.classification",
+                "nlp.diagnosis",
+                "nlp.sentiment",
+                "nlp.toxicity",
+                "nlp.topic",
+                "nlp.intent",
+                "harness.judge",
+                "vlm.extract",
+                "text.generation",
+                "stt.transcribe",
+                "tts.synthesize"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tier",
+            "required": true,
+            "schema": {
+              "enum": [
+                "tenant",
+                "system"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Target tenant for `tier=tenant`. Ignored for `tier=system`.",
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDefaultsResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "Unknown task key or tier."
+          },
+          "403": {
+            "description": "The tier or key is not open to the caller."
+          },
+          "404": {
+            "description": "The named tenant is not yours."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Read one tier's ordered task defaults",
+        "tags": [
+          "admin-ai-routing-policies"
+        ],
+        "x-hope-abilities": [
+          "read:GlobalSetting"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": []
+      },
+      "put": {
+        "description": "ONE transaction: every live ACTIVE row of the tier is archived (kept as an audit \"before\" and rollback target) and the candidates become ACTIVE rows, `priority` = position, the first elected as the default. A failure anywhere rolls the whole replace back, so a tier is never left without a default. One to three candidates. `If-Match` carries the tier `version` from the GET: drift → 412, missing → 428. Replacing with the same list writes nothing.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `manage:GlobalSetting`.\n\n**Concurrency** — requires `If-Match`. Omitting it is a `428`; a stale value is a `412`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "AiRoutingPolicyAdminController_replaceTaskDefaults",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "taskKey",
+            "required": true,
+            "schema": {
+              "enum": [
+                "guardrail.validate",
+                "guardrail.safety",
+                "guardrail.groundedness",
+                "guardrail.pii",
+                "guardrail.pii.spans",
+                "guardrail.injection",
+                "guardrail.judge.injection",
+                "guardrail.judge.unsafe_content",
+                "guardrail.judge.clinical_safety",
+                "guardrail.judge.leakage",
+                "nlp.ner",
+                "nlp.classification",
+                "nlp.diagnosis",
+                "nlp.sentiment",
+                "nlp.toxicity",
+                "nlp.topic",
+                "nlp.intent",
+                "harness.judge",
+                "vlm.extract",
+                "text.generation",
+                "stt.transcribe",
+                "tts.synthesize"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Target tenant for `tier: tenant`. Ignored for `tier: system`.",
+            "in": "query",
+            "name": "tenantId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RFC 7232 strong validator carrying the tier version.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "example": "\"7\"",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceTaskDefaultsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskDefaultsResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "Unknown task key, no or more than three candidates, or the same model twice."
+          },
+          "403": {
+            "description": "The tier or key is not open to the caller, or a tenant names a platform connection."
+          },
+          "404": {
+            "description": "The named tenant, model or connection is not yours."
+          },
+          "409": {
+            "description": "A model cannot serve the task or is not in the tenant plan."
+          },
+          "412": {
+            "description": "The tier changed since it was read — re-fetch and retry."
+          },
+          "428": {
+            "description": "If-Match header is required for this operation."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Replace one tier's ordered task defaults atomically",
+        "tags": [
+          "admin-ai-routing-policies"
+        ],
+        "x-hope-abilities": [
+          "manage:GlobalSetting"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": true,
+        "x-hope-service-account-scopes": []
+      }
+    },
+    "/api/v1/admin/routing-policies/tenant-overrides": {
+      "get": {
+        "description": "One grouped query across tenants: for each AI task key, how many customer tenants (and which) hold at least one live (ACTIVE, enabled) routing row of their own. Platform administrators only.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `manage:AiRoutingPolicy`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "AiRoutingPolicyAdminController_countTenantOverrides",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TaskDefaultOverrideCountResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "description": "Platform administrators only."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Count tenants with their own task default, per task",
         "tags": [
           "admin-ai-routing-policies"
         ],

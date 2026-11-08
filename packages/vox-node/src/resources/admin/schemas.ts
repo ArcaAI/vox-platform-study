@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 772 component schemas the generated surface transitively
+ * Only the 774 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -709,6 +709,8 @@ export interface AiInferenceAttemptPageResponse {
 }
 
 export interface AiInferenceAttemptResponse {
+  /** The agent the attempt ran for, by slug. Null for a call no agent made. */
+  agentSlug?: string | null;
   /** Retry number within the candidate, from 0. */
   attempt: number;
   /** What kind of candidate this attempt called. */
@@ -2324,20 +2326,6 @@ export interface CreateModelRequest {
   gated?: boolean;
   /** Hub commit sha the weights were fetched at. */
   hfRevision?: string;
-  /** Platform-default election per task (at most one enabled row per task). */
-  isPlatformDefaultFor?: Array<
-    | 'TEXT_GENERATION'
-    | 'TRANSLATION'
-    | 'SPEECH_TO_TEXT'
-    | 'TEXT_TO_SPEECH'
-    | 'VISION_EXTRACTION'
-    | 'EMBEDDING'
-    | 'NAMED_ENTITY_RECOGNITION'
-    | 'TEXT_CLASSIFICATION'
-    | 'CONTENT_SAFETY'
-    | 'GROUNDEDNESS'
-    | 'PII_DETECTION'
-  >;
   /** ISO 639-1 language codes, model-card order. */
   languages?: string[];
   /** Serving library — the Hub `library_name` facet; selects the loader. */
@@ -4965,10 +4953,16 @@ export interface InferenceActivityProviderResponse {
   attempts: number;
   /** Null for attempts that named no connection (a platform engine call), grouped per provider. */
   connectionId: string | null;
+  /** The connection`s enabled flag. Null with no connection row. */
+  enabled: boolean | null;
   /** errors / attempts × 100, one decimal. */
   errorRatePct: number;
   /** Attempts with status `error` or `timeout`. */
   errors: number;
+  /** When the probe last ran (ISO 8601). Null when never. */
+  healthCheckedAt: string | null;
+  /** TASK-1166 AC-D7 — the last scheduled probe result. Null when no connection row exists (an engine call, or a deleted connection). */
+  healthStatus: 'HEALTHY' | 'DEGRADED' | 'UNREACHABLE' | 'NOT_TESTED' | null;
   /** `built-in` for a platform connection or engine, `tenant` for a tenant`s own endpoint. */
   kind: 'built-in' | 'tenant';
   name: string | null;
@@ -4978,13 +4972,15 @@ export interface InferenceActivityProviderResponse {
   /** The connection`s service, while the connection row exists. */
   service: string | null;
   slug: string | null;
+  /** The platform suspended this connection. */
+  suspended: boolean;
   /** The tenant that owns the connection. */
   tenantId: string | null;
   tenantName: string | null;
 }
 
 export interface InferenceActivityProvidersResponse {
-  /** Busiest first. */
+  /** Busiest first. Connections in scope with no attempts in the window follow, with zero attempts, so their health still shows. */
   data: InferenceActivityProviderResponse[];
   from: string;
   to: string;
@@ -5011,6 +5007,45 @@ export interface InferenceActivitySummaryResponse {
   to: string;
 }
 
+export interface InferenceAttemptActivityPageResponse {
+  data: InferenceAttemptActivityResponse[];
+  hasMore: boolean;
+  limit: number;
+  nextCursor: string | null;
+}
+
+export interface InferenceAttemptActivityResponse {
+  /** The agent the attempt ran for, by slug. */
+  agentSlug: string | null;
+  /** Retry number within the tier, from 0. */
+  attempt: number;
+  candidateKind: 'primary' | 'fallback-agent' | 'fallback-model' | 'tenant-default' | 'platform-default';
+  connectionId: string | null;
+  /** An exception class name, never its message. */
+  errorClass: string | null;
+  httpStatus: number | null;
+  id: string;
+  /** `local` or `cloud`. */
+  locality: string | null;
+  model: string | null;
+  operation: string;
+  provider: string;
+  /** Derived from `locality = cloud`. Null when the attempt named no locality. */
+  pseudonymized: boolean | null;
+  /** The request this attempt belongs to. */
+  requestId: string;
+  service: string;
+  startedAt: string;
+  status: 'ok' | 'error' | 'timeout' | 'cancelled';
+  tenantId: string;
+  /** Null when the tenant has since been deleted. */
+  tenantName: string | null;
+  /** Position in the fallback chain. */
+  tier: number;
+  totalMs: number | null;
+  ttftMs: number | null;
+}
+
 export interface InferenceAttemptComputeResponse {
   cpuSeconds: number | null;
   cpuSource: 'measured' | 'apportioned' | 'unavailable' | null;
@@ -5029,6 +5064,8 @@ export interface InferenceReadinessResponse {
 }
 
 export interface InferenceRequestAttemptResponse {
+  /** The agent the attempt ran for, by slug. */
+  agentSlug: string | null;
   /** Retry number within the tier, from 0. */
   attempt: number;
   /** Each figure with the label that says where it came from. */
@@ -5055,6 +5092,8 @@ export interface InferenceRequestAttemptResponse {
 }
 
 export interface InferenceRequestDetailResponse {
+  /** The agent the request ran for, by slug (the first slug its attempts carried). Null when no agent made it. */
+  agentSlug: string | null;
   /** Attempts across every tier, retries included. */
   attemptCount: number;
   /** The connection that served the request. */
@@ -5094,6 +5133,8 @@ export interface InferenceRequestPageResponse {
 }
 
 export interface InferenceRequestResponse {
+  /** The agent the request ran for, by slug (the first slug its attempts carried). Null when no agent made it. */
+  agentSlug: string | null;
   /** Attempts across every tier, retries included. */
   attemptCount: number;
   /** The connection that served the request. */

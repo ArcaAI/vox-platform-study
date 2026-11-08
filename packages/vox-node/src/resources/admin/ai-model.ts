@@ -219,7 +219,7 @@ export class AdminAiModelResource extends AdminResource {
   /**
    * Elect this row as the platform default for one or more tasks
    *
-   * Replaces the row's `isPlatformDefaultFor` with `tasks` and clears each of those tasks from whichever ENABLED row held it, so a task never has two platform defaults. An empty list withdraws the row from every election. For `TEXT_GENERATION`, `SPEECH_TO_TEXT` and `TEXT_TO_SPEECH` it also writes the SYSTEM `AiRoutingPolicy` election for `text.generation`, `stt.transcribe` and `tts.synthesize` (TASK-1166 OD-7: the routing row is the source of the platform default; the column is kept in sync until it is dropped). Emits a sys-event per row written.
+   * Writes the SYSTEM `AiRoutingPolicy` election for each task (`TEXT_GENERATION` → `text.generation`, `SPEECH_TO_TEXT` → `stt.transcribe`, `TEXT_TO_SPEECH` → `tts.synthesize`) and clears it from whichever row held it, so a task never has two platform defaults; an empty list withdraws the row from every election (TASK-1166 OD-7 / OD-16: the routing row is the only source of the platform default, and `isPlatformDefaultFor` is derived from it). Any other task kind is a 400. Emits a sys-event per row written.
    *
    * `PATCH /api/v1/admin/ai-models/{id}/platform-default` — `AiModelAdminController.setPlatformDefault`.
    */

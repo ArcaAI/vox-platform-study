@@ -6234,6 +6234,29 @@
     },
     {
       "controller": "InferenceActivityController",
+      "handler": "attempts",
+      "method": "GET",
+      "path": "/api/v1/admin/inference-activity/attempts",
+      "routePath": "/admin/inference-activity/attempts",
+      "svcScopes": [
+        "svc:admin:agent-trajectory:read"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "AgentTrajectory"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "InferenceActivityController",
       "handler": "providers",
       "method": "GET",
       "path": "/api/v1/admin/inference-activity/providers",
@@ -9527,6 +9550,90 @@
       "method": "POST",
       "path": "/api/v1/admin/routing-policies/import",
       "routePath": "/admin/routing-policies/import",
+      "svcScopes": [],
+      "forbidServiceAccount": true,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "AiRoutingPolicy"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AiRoutingPolicyAdminController",
+      "handler": "getPlatformTaskDefaults",
+      "method": "GET",
+      "path": "/api/v1/admin/routing-policies/platform-defaults",
+      "routePath": "/admin/routing-policies/platform-defaults",
+      "svcScopes": [],
+      "forbidServiceAccount": true,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "GlobalSetting"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AiRoutingPolicyAdminController",
+      "handler": "getTaskDefaults",
+      "method": "GET",
+      "path": "/api/v1/admin/routing-policies/tasks/{taskKey}/defaults",
+      "routePath": "/admin/routing-policies/tasks/:taskKey/defaults",
+      "svcScopes": [],
+      "forbidServiceAccount": true,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "GlobalSetting"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AiRoutingPolicyAdminController",
+      "handler": "replaceTaskDefaults",
+      "method": "PUT",
+      "path": "/api/v1/admin/routing-policies/tasks/{taskKey}/defaults",
+      "routePath": "/admin/routing-policies/tasks/:taskKey/defaults",
+      "svcScopes": [],
+      "forbidServiceAccount": true,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "GlobalSetting"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": true,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AiRoutingPolicyAdminController",
+      "handler": "countTenantOverrides",
+      "method": "GET",
+      "path": "/api/v1/admin/routing-policies/tenant-overrides",
+      "routePath": "/admin/routing-policies/tenant-overrides",
       "svcScopes": [],
       "forbidServiceAccount": true,
       "apiKeyForbidden": true,
