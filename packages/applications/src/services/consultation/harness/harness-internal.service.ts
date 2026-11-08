@@ -58,6 +58,9 @@ import { HarnessAuditService } from '../../harness-audit';
 // module in from a service file is how an import cycle starts.
 import { IProviderConnectionService } from '../../ai-provider-connection/IProviderConnectionService';
 import { PROVIDER_SERVICES, isCloudByoProvider, type ProviderService } from '../../ai-provider-connection/constants';
+
+/** TASK-1165 — the only provider services the harness resolves (judge LLM, Qdrant, embeddings). */
+export const HARNESS_RESOLVABLE_SERVICES: readonly ProviderService[] = ['llm', 'embeddings', 'vector'];
 import { derivedLocalPath } from '../../ai-model/constants';
 import { IAiRoutingPolicyService } from '../../ai-routing-policy/IAiRoutingPolicyService';
 import type { AiTaskKey } from '../../ai-routing-policy/constants';
@@ -713,6 +716,14 @@ export class HarnessInternalService extends BaseService {
   async resolveProviderCredential(service: string, provider: string, tenantId: string): Promise<HarnessProviderCredentialResponse> {
     if (!PROVIDER_SERVICES.includes(service as ProviderService)) {
       throw new BadRequestException(`Unknown provider service '${service}'. Expected one of: ${PROVIDER_SERVICES.join(', ')}.`);
+    }
+    // TASK-1165 — least privilege. The harness service token reaches only the services the
+    // harness actually calls; a platform credential it never uses (the deployment repo token,
+    // the model-registry token) is refused here, before any row is read.
+    if (!HARNESS_RESOLVABLE_SERVICES.includes(service as ProviderService)) {
+      throw new BadRequestException(
+        `Provider service '${service}' is not resolvable by the harness. Allowed: ${HARNESS_RESOLVABLE_SERVICES.join(', ')}.`,
+      );
     }
     if (!provider || !provider.trim()) {
       throw new BadRequestException('provider is required');

@@ -285,6 +285,19 @@ describe('HarnessInternalService.resolveProviderCredential', () => {
     await expect(buildService().resolveProviderCredential('not-a-service', 'azure', TENANT)).rejects.toThrow();
   });
 
+  // TASK-1165 — the harness resolves ONLY the services it calls (llm, embeddings, vector). A
+  // platform credential it never uses — the deployment repo token, the model-registry token —
+  // must not be readable with the harness service token. Refused before any row is read.
+  it.each(['deployment', 'model-registry', 'stt', 'tts', 'rerank'])('refuses the %s service the harness never uses', async (service) => {
+    const svc = buildService();
+    await expect(svc.resolveProviderCredential(service, 'gitlab', TENANT)).rejects.toThrow(/not resolvable by the harness/);
+  });
+
+  it.each(['llm', 'embeddings', 'vector'])('still resolves the %s service the harness uses', async (service) => {
+    const out = await buildService().resolveProviderCredential(service, 'azure', TENANT);
+    expect(['ok', 'absent', 'denied', 'unavailable']).toContain(out.outcome);
+  });
+
   it('requires a tenant — a credential resolve has no tenant-less form', async () => {
     await expect(buildService().resolveProviderCredential('llm', 'azure', '')).rejects.toThrow();
   });
