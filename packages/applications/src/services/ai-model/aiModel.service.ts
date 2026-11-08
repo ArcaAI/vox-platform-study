@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, Inject, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, Inject, Logger, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { warnAndFallback } from '../../common/swallow-policy';
 import { ClsService } from 'nestjs-cls';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -10,6 +10,8 @@ import {
   AiModelFormat,
   AiModelRepository,
   AiModelSource,
+  AiProviderConnectionEntity,
+  AiProviderConnectionRepository,
   AiTaskKind,
   CoreDatabaseService,
   ModelCategory,
@@ -19,6 +21,7 @@ import {
   ResourceType,
   SYSTEM_TENANT_ID,
   SysEventType,
+  TenantPlan,
   TenantRepository,
 } from '@arcaai/domains';
 import { IAiModelService } from './IAiModelService';
@@ -34,6 +37,9 @@ import {
   NerLabelTaxonomyHygieneRequest,
   PaginatedModelResponse,
   PaginatedRegisteredModelViewResponse,
+  RegisterFromProviderRequest,
+  RegisterFromProviderResponse,
+  RegisterProviderModelEntry,
   SetPlatformDefaultRequest,
   UpdateModelRequest,
 } from './dto';
@@ -55,7 +61,9 @@ import {
   ENGINE_SERVED_PROVIDERS,
   MODEL_TASK_TYPE_SERVICE,
   PROVIDER_GROUP_HOPE,
+  PROVIDER_TYPES,
   TENANT_SELF_HOST_PROVIDER_ID,
+  isProviderTypeId,
   isTenantSelfHostProvider,
   mayTenantHold,
   providerClassOf,
@@ -68,6 +76,16 @@ import {
 } from '../ai-provider-connection/IProviderConnectionService';
 import type { AiProviderConnectionResponse } from '../ai-provider-connection/dto';
 import { isKeylessSelfHostConnection } from '../ai-provider-connection/provider-extras';
+import {
+  type ByoDeclarableService,
+  type ByoModelDeclaration,
+  buildByoModelProps,
+  byoModelSlug,
+  isByoDeclarableService,
+  isTaskTypeOfService,
+  taskTypesOfService,
+} from '../ai-provider-connection/byo-model-declaration';
+import { REGISTER_FROM_PROVIDER_ERROR_CODES } from './constants';
 import { modelAllowedForTier, modelTierForPlan } from '../entitlements/model-access';
 import type { ModelTier } from '../entitlements/entitlements.constants';
 import {
@@ -284,6 +302,9 @@ export class AiModelService extends BaseService implements IAiModelService {
     // TASK-1165 AC-4 — the reservation save checks of a vLLM-pinned row's `serving` (pool budget, card).
     // `@Optional()` and TRAILING like the four above; absent, a `serving` edit is not checked.
     @Optional() @Inject(IVllmPoolsService) private readonly vllmPools?: Pick<IVllmPoolsService, 'assertServingFits'>,
+    // TASK-1166 AC-B2 — the platform connection a register-from-provider batch names. `@Optional()` and
+    // TRAILING like the five above; absent, that route answers 503 rather than guessing.
+    @Optional() private readonly connectionRepository?: AiProviderConnectionRepository,
   ) {
     super(eventEmitter, clsService, ResourceType.AiModel);
   }
@@ -527,6 +548,178 @@ export class AiModelService extends BaseService implements IAiModelService {
     });
 
     return AiModelDtoMapper.toResponse(saved);
+  }
+
+  /**
+   * TASK-1166 AC-B2–B4 — register the models a platform self-hosted provider serves.
+   *
+   * One SYSTEM row per entry, all in ONE transaction, a `ResourceCreated` each once it commits. The
+   * connection decides what the rows are: `provider = openai-compatible`, `sourceConnectionId` = it,
+   * `deploymentKind` from its provider type's kind (self-hosted → `local`, raw PHI per TASK-1150), and no
+   * weights (`availability = NOT_APPLICABLE`, the factory's rule for a connection-served row). The ids
+   * may come from discovery or be typed by hand; nothing here probes the provider.
+   *
+   * Every check runs before any write, and a conflict lists EVERY offending id, so one round trip tells
+   * the admin everything to fix.
+   */
+  async registerFromProvider(dto: RegisterFromProviderRequest): Promise<RegisterFromProviderResponse> {
+    assertPlatformRegistryAdmin(this.requestUser, this.tenantId, 'register models from a provider');
+    if (!this.connectionRepository) {
+      throw new ServiceUnavailableException('The provider connections are unavailable; models cannot be registered right now.');
+    }
+    const tx = this.writeLane();
+    const connection = (await this.connectionRepository.findByTenantId(SYSTEM_TENANT_ID, tx)).find((row) => row.id === dto.connectionId);
+    if (!connection) {
+      throw new NotFoundException({
+        code: REGISTER_FROM_PROVIDER_ERROR_CODES.CONNECTION_NOT_FOUND,
+        message: `No platform provider connection '${dto.connectionId}'.`,
+        connectionId: dto.connectionId,
+      });
+    }
+    const service = this.registrableServiceOf(connection);
+    const providerType = isProviderTypeId(connection.providerType) ? connection.providerType : 'custom';
+    const entries = dto.models.map((entry) => this.toProviderModelEntry(entry, service, connection.slug));
+
+    const duplicated = entries.map((e) => e.wireModelId).filter((id, index, all) => all.indexOf(id) !== index);
+    if (duplicated.length > 0) {
+      throw new BadRequestException({
+        code: REGISTER_FROM_PROVIDER_ERROR_CODES.DUPLICATE_ENTRY,
+        message: `Each model id may appear once per request: ${[...new Set(duplicated)].join(', ')}.`,
+        wireModelIds: [...new Set(duplicated)],
+      });
+    }
+    if (PROVIDER_TYPES[providerType].requiresContextLength) {
+      const missing = entries.filter((e) => e.capabilities?.contextLength === undefined).map((e) => e.wireModelId);
+      if (missing.length > 0) {
+        throw new BadRequestException({
+          code: REGISTER_FROM_PROVIDER_ERROR_CODES.CONTEXT_LENGTH_REQUIRED,
+          message: `This provider does not report a usable context window, so each model needs \`contextLength\`: ${missing.join(', ')}.`,
+          providerType,
+          wireModelIds: missing,
+        });
+      }
+    }
+
+    const [registered, slugHolders] = await Promise.all([
+      this.aiModelRepository.findBySourceConnection(connection.id, SYSTEM_TENANT_ID, tx),
+      Promise.all(entries.map((e) => this.aiModelRepository.findBySlugIncludingDeleted(SYSTEM_TENANT_ID, e.slug, tx))),
+    ]);
+    const registeredByWireId = new Map(registered.map((model) => [model.wireModelId ?? model.sourceUri, model.id]));
+    const takenSlugs = new Set(entries.filter((_e, index) => slugHolders[index]).map((e) => e.slug));
+    type RegisterConflict =
+      | { wireModelId: string; reason: 'already-registered'; modelId: string }
+      | { wireModelId: string; reason: 'slug-taken'; slug: string; suggestedSlug: string };
+    const conflicts = entries.flatMap((entry, index): RegisterConflict[] => {
+      const modelId = registeredByWireId.get(entry.wireModelId);
+      if (modelId) return [{ wireModelId: entry.wireModelId, reason: 'already-registered' as const, modelId }];
+      if (slugHolders[index]) {
+        return [{ wireModelId: entry.wireModelId, reason: 'slug-taken' as const, slug: entry.slug, suggestedSlug: nextFreeSlug(entry.slug, takenSlugs) }];
+      }
+      return [];
+    });
+    if (conflicts.length > 0) {
+      throw new ConflictException({
+        code: REGISTER_FROM_PROVIDER_ERROR_CODES.ALREADY_REGISTERED,
+        message: `${conflicts.length} of the selected models cannot be registered; nothing was registered. Fix the listed ids and send the batch again.`,
+        connectionId: connection.id,
+        conflicts,
+      });
+    }
+
+    const userId = this.requestUserId ?? undefined;
+    const models = entries.map((entry) => {
+      const model = AiModelFactory.CreateAiModel({
+        ...buildByoModelProps({
+          service,
+          provider: connection.provider,
+          tenantId: SYSTEM_TENANT_ID,
+          connectionId: connection.id,
+          slug: entry.slug,
+          entry,
+          ...(userId ? { createdBy: userId } : {}),
+        }),
+        description: `Served by the platform provider '${connection.name ?? connection.slug}' (${service}).`,
+        deploymentKind: PROVIDER_TYPES[providerType].kind === 'self-hosted' ? AiDeploymentKind.SELF_HOSTED : AiDeploymentKind.CLOUD,
+        limitedToPlans: entry.limitedToPlans,
+      });
+      model.validate();
+      return model;
+    });
+
+    const saved = await this.databaseService.baseClient.$transaction(async (lane) => {
+      const rows: AiModelEntity[] = [];
+      for (const model of models) rows.push(await this.aiModelRepository.create(model, lane));
+      return rows;
+    });
+
+    for (const row of saved) {
+      this.broadcastSysEvent(SysEventType.ResourceCreated, {
+        resourceId: row.id,
+        createdAt: row.createdAt,
+        data: {
+          slug: row.slug,
+          name: row.name,
+          taskType: row.taskType,
+          sourceConnectionId: connection.id,
+          wireModelId: row.wireModelId,
+          limitedToPlans: row.limitedToPlans,
+          action: 'model-registered-from-provider',
+        },
+      });
+    }
+    return { connectionId: connection.id, models: saved.map((row) => AiModelDtoMapper.toResponse(row)) };
+  }
+
+  /** The connection's service, when it is a platform self-hosted provider models can be registered on. */
+  private registrableServiceOf(connection: AiProviderConnectionEntity): ByoDeclarableService {
+    const service = connection.service as ProviderService;
+    if (connection.provider !== TENANT_SELF_HOST_PROVIDER_ID || !isByoDeclarableService(service)) {
+      throw new BadRequestException({
+        code: REGISTER_FROM_PROVIDER_ERROR_CODES.PROVIDER_NOT_REGISTRABLE,
+        message:
+          `'${connection.slug}' (${connection.provider}) is not a platform self-hosted provider. Models are registered from ` +
+          `'${TENANT_SELF_HOST_PROVIDER_ID}' connections; engine and cloud models are registered with POST admin/ai-models.`,
+        connectionId: connection.id,
+        provider: connection.provider,
+      });
+    }
+    return service;
+  }
+
+  /** One request entry with its defaults applied and its plans and task type checked. */
+  private toProviderModelEntry(
+    entry: RegisterProviderModelEntry,
+    service: ByoDeclarableService,
+    connectionSlug: string,
+  ): ByoModelDeclaration & { slug: string; limitedToPlans: TenantPlan[] } {
+    const wireModelId = entry.wireModelId.trim();
+    const taskType = entry.taskType ?? DEFAULT_TASK_TYPE_FOR_SERVICE[service];
+    if (!isTaskTypeOfService(service, taskType)) {
+      throw new BadRequestException({
+        code: REGISTER_FROM_PROVIDER_ERROR_CODES.TASK_TYPE_MISMATCH,
+        message: `'${taskType}' is not a '${service}' task. Use one of: ${taskTypesOfService(service).join(', ')}.`,
+        wireModelId,
+        taskType,
+      });
+    }
+    const plans = [...new Set(entry.limitedToPlans ?? [])];
+    if (plans.includes(TenantPlan.TRIAL)) {
+      throw new BadRequestException({
+        code: REGISTER_FROM_PROVIDER_ERROR_CODES.PLAN_NOT_OFFERED,
+        message: 'TRIAL is not an offered plan (plans are STARTER, PRO and ENTERPRISE). Limit the model to those plans, or to none.',
+        wireModelId,
+      });
+    }
+    const contextLength = entry.contextLength ?? entry.capabilities?.contextLength;
+    const capabilities = { ...(entry.capabilities ?? {}), ...(contextLength !== undefined ? { contextLength } : {}) };
+    return {
+      wireModelId,
+      name: entry.name?.trim() || wireModelId,
+      taskType,
+      slug: entry.slug ?? byoModelSlug(connectionSlug, wireModelId),
+      limitedToPlans: plans,
+      ...(Object.keys(capabilities).length > 0 ? { capabilities } : {}),
+    };
   }
 
   /**
@@ -1284,5 +1477,21 @@ export class AiModelService extends BaseService implements IAiModelService {
       throw new NotFoundException(`Model ${id} not found`);
     }
     return existing;
+  }
+}
+
+/** TASK-1166 — the task a registered model serves when the request names none: the service's main one. */
+const DEFAULT_TASK_TYPE_FOR_SERVICE: Readonly<Record<ByoDeclarableService, ModelTaskType>> = Object.freeze({
+  llm: ModelTaskType.TEXT_GENERATION,
+  stt: ModelTaskType.AUTOMATIC_SPEECH_RECOGNITION,
+  tts: ModelTaskType.TEXT_TO_SPEECH,
+});
+
+/** TASK-1166 AC-B3 — the first `<slug>-<n>` (n ≥ 2) not taken, within the 100-character slug limit. */
+function nextFreeSlug(slug: string, taken: ReadonlySet<string>): string {
+  for (let n = 2; ; n += 1) {
+    const suffix = `-${n}`;
+    const candidate = `${slug.slice(0, 100 - suffix.length).replace(/[-.]+$/, '')}${suffix}`;
+    if (!taken.has(candidate)) return candidate;
   }
 }

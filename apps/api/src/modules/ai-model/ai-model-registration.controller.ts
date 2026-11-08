@@ -1,9 +1,12 @@
 import {
+  AiModelService,
   LocalModelPreviewQuery,
   LocalModelPreviewResponse,
   ModelPathRegistrationService,
   ModelResponse,
   RegisterFromPathRequest,
+  RegisterFromProviderRequest,
+  RegisterFromProviderResponse,
 } from '@arcaai/applications';
 import { Body, Controller, Get, HttpCode, HttpStatus, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -25,7 +28,11 @@ import { Authorize, ForbidApiKey, RequiredSvcScopes } from '../../decorators';
 @Controller('admin/ai-models')
 @Authorize(['manage', 'all'])
 export class AiModelRegistrationController {
-  constructor(private readonly pathRegistration: ModelPathRegistrationService) {}
+  constructor(
+    private readonly pathRegistration: ModelPathRegistrationService,
+    // TASK-1166 — register-from-provider writes registry rows through the registry service itself.
+    private readonly aiModelService: AiModelService,
+  ) {}
 
   /**
    * Inspect a folder or file in the models bucket and show what registering it would record.
@@ -77,5 +84,35 @@ export class AiModelRegistrationController {
   @ApiResponse({ status: 409, description: '`SLUG_TAKEN` — a model with that slug is already registered.' })
   async registerFromPath(@Body() request: RegisterFromPathRequest): Promise<ModelResponse> {
     return this.pathRegistration.registerFromPath(request);
+  }
+
+  @Post('register-from-provider')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Register models served by a platform self-hosted provider',
+    description:
+      'TASK-1166 AC-B2. Creates one platform model per entry on a platform (SYSTEM) `openai-compatible` provider ' +
+      'connection, all in one transaction: `provider` and `sourceConnectionId` name the connection, `wireModelId` is the ' +
+      'entry id, `deploymentKind` follows the provider type (self-hosted → local, raw PHI), and no weights are tracked ' +
+      '(`availability: NOT_APPLICABLE`). The ids come from `GET admin/providers/:service/:slug/discover` or are typed by ' +
+      'hand when the provider has no `/v1/models`. Defaults: name = the id, slug = `<connection slug>-<id>`, task = the ' +
+      'service’s main task. `contextLength` is required for the Ollama and LM Studio types. `limitedToPlans` limits a ' +
+      'model to plans (empty = every tenant); TRIAL is refused. Every check runs before anything is written; a conflict ' +
+      'answers `409 MODEL_ALREADY_REGISTERED` listing EVERY id in `conflicts` (`already-registered` with its `modelId`, ' +
+      'or `slug-taken` with a `suggestedSlug`). `POST discovery/register` stays `410 Gone`.',
+  })
+  @ApiResponse({ status: 201, type: RegisterFromProviderResponse })
+  @ApiResponse({
+    status: 400,
+    description:
+      '`PROVIDER_NOT_REGISTRABLE` — not a platform `openai-compatible` connection (engine and cloud models: `POST admin/ai-models`) · ' +
+      '`MODEL_CONTEXT_LENGTH_REQUIRED` (Ollama / LM Studio; lists `wireModelIds`) · `MODEL_PLAN_NOT_OFFERED` (TRIAL) · ' +
+      '`MODEL_TASK_TYPE_MISMATCH` · `MODEL_ENTRY_DUPLICATED` · a body that fails validation.',
+  })
+  @ApiResponse({ status: 403, description: 'Platform administrators only, with no working tenant selected.' })
+  @ApiResponse({ status: 404, description: '`PROVIDER_CONNECTION_NOT_FOUND` — no platform connection with that id.' })
+  @ApiResponse({ status: 409, description: '`MODEL_ALREADY_REGISTERED` — `conflicts` lists each id that is already registered or whose slug is taken.' })
+  async registerFromProvider(@Body() request: RegisterFromProviderRequest): Promise<RegisterFromProviderResponse> {
+    return this.aiModelService.registerFromProvider(request);
   }
 }

@@ -61,14 +61,14 @@ describe('AiModelRegistrationController — delegation', () => {
 
   it('previewLocal → ModelPathRegistrationService.previewLocal(path)', async () => {
     const previewLocal = vi.fn().mockResolvedValue({ bucketPrefix: 'x/' });
-    const controller = new AiModelRegistrationController({ previewLocal } as never);
+    const controller = new AiModelRegistrationController({ previewLocal } as never, {} as never);
     expect(await controller.previewLocal({ path: '/mnt/models-bucket/x' })).toEqual({ bucketPrefix: 'x/' });
     expect(previewLocal).toHaveBeenCalledWith('/mnt/models-bucket/x');
   });
 
   it('registerFromPath → registerFromPath, verbatim', async () => {
     const registerFromPath = vi.fn().mockResolvedValue({ id: 'm1' });
-    const controller = new AiModelRegistrationController({ registerFromPath } as never);
+    const controller = new AiModelRegistrationController({ registerFromPath } as never, {} as never);
     expect(await controller.registerFromPath({ path: 'x/', slug: 'x-model' })).toEqual({ id: 'm1' });
     expect(registerFromPath).toHaveBeenCalledWith({ path: 'x/', slug: 'x-model' });
   });

@@ -290,3 +290,24 @@ export function derivedLocalPath(row: BucketIdentity | null | undefined): string
   const singleFile = row.libraryName ? SINGLE_FILE_LIBRARIES.has(row.libraryName) : false;
   return deriveLocalPath(row.bucketPrefix, singleFile ? (row.primaryObject ?? null) : null);
 }
+
+/**
+ * TASK-1166 AC-B2–B4 — the named refusals of `POST admin/ai-models/register-from-provider`. Thrown as
+ * `{ code, message, ...detail }` so the register wizard branches on the code, not the prose.
+ */
+export const REGISTER_FROM_PROVIDER_ERROR_CODES = Object.freeze({
+  /** 404 — no platform (SYSTEM) connection with that id. */
+  CONNECTION_NOT_FOUND: 'PROVIDER_CONNECTION_NOT_FOUND',
+  /** 400 — the connection is not a platform self-hosted provider (`openai-compatible` with a type). */
+  PROVIDER_NOT_REGISTRABLE: 'PROVIDER_NOT_REGISTRABLE',
+  /** 400 — the same wire id twice in one request. */
+  DUPLICATE_ENTRY: 'MODEL_ENTRY_DUPLICATED',
+  /** 400 — a task type the connection's service does not serve. */
+  TASK_TYPE_MISMATCH: 'MODEL_TASK_TYPE_MISMATCH',
+  /** 400 — Ollama / LM Studio need an explicit context length; carries `wireModelIds`. */
+  CONTEXT_LENGTH_REQUIRED: 'MODEL_CONTEXT_LENGTH_REQUIRED',
+  /** 400 — `limitedToPlans` names a plan that is not offered (TRIAL, OD-3). */
+  PLAN_NOT_OFFERED: 'MODEL_PLAN_NOT_OFFERED',
+  /** 409 — one or more ids are already registered on the connection, or their slug is taken; carries `conflicts`. */
+  ALREADY_REGISTERED: 'MODEL_ALREADY_REGISTERED',
+} as const);
