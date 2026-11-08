@@ -353,6 +353,59 @@ describe('status lifecycle on read (requested → committed → merged → synce
     }
   });
 
+  // A CI failure is often fixed outside the console (a fix on main merged into the MR branch, a
+  // pipeline retry). The request must follow its MR rather than stay `failed` forever (found on
+  // dev, 2026-11-08: MR !2 merged while its request still read "Merged — failed").
+  describe('a failed request keeps following its merge request', () => {
+    const failedOnCi = {
+      ...committed,
+      status: 'failed',
+      failureReason: 'The deployment repo CI did not pass (pipeline failed); the merge request was not merged.',
+    };
+
+    it('recovers to merged when the MR merged after the CI fix, and clears the stale reason', async () => {
+      const gitlab = fakeGitLab({
+        getMergeRequest: vi.fn(async () => ({ state: 'merged', mergeCommitSha: 'm2', pipelineStatus: 'success', webUrl: null })),
+      });
+      const { service, settings, emit } = build({ gitlab, status: failedOnCi });
+      const view = await service.getView();
+      expect(view.request).toMatchObject({ status: 'merged', mergeCommitSha: 'm2' });
+      expect(view.request!.failureReason ?? null).toBeNull();
+      expect(settings[VLLM_PLACEMENT_STATUS_KEY]).toMatchObject({ status: 'merged' });
+      expect(emit.mock.calls.at(-1)![1].data).toMatchObject({ action: 'vllm.placement.status', from: 'failed', to: 'merged' });
+    });
+
+    it('goes back to committed and re-arms auto-merge when a new pipeline runs (GitLab cancelled it on the failure)', async () => {
+      const gitlab = fakeGitLab({
+        getMergeRequest: vi.fn(async () => ({ state: 'opened', mergeCommitSha: null, pipelineStatus: 'running', webUrl: null })),
+      });
+      const view = await build({ gitlab, status: { ...failedOnCi, autoMergeSet: true } }).service.getView();
+      expect(gitlab.setAutoMerge).toHaveBeenCalledWith(42);
+      expect(view.request).toMatchObject({ status: 'committed', autoMergeSet: true });
+      expect(view.request!.failureReason ?? null).toBeNull();
+    });
+
+    it('stays failed while the pipeline is still failed, or when the MR was closed', async () => {
+      for (const mr of [
+        { state: 'opened', mergeCommitSha: null, pipelineStatus: 'failed', webUrl: null },
+        { state: 'closed', mergeCommitSha: null, pipelineStatus: null, webUrl: null },
+      ]) {
+        const gitlab = fakeGitLab({ getMergeRequest: vi.fn(async () => mr) });
+        const view = await build({ gitlab, status: failedOnCi }).service.getView();
+        expect(view.request).toMatchObject({ status: 'failed' });
+        expect(gitlab.setAutoMerge).not.toHaveBeenCalled();
+      }
+    });
+
+    it('never re-checks a failure that has no merge request (GitLab refused the commit)', async () => {
+      const gitlab = fakeGitLab();
+      const { mergeRequestIid: _none, ...noMr } = failedOnCi;
+      const view = await build({ gitlab, status: { ...noMr, failureReason: 'GitLab refused the change: insufficient_scope' } }).service.getView();
+      expect(gitlab.getMergeRequest).not.toHaveBeenCalled();
+      expect(view.request).toMatchObject({ status: 'failed' });
+    });
+  });
+
   it('an open MR without auto-merge gets it set on read', async () => {
     const gitlab = fakeGitLab();
     const view = await build({ gitlab, status: { ...committed, autoMergeSet: false } }).service.getView();

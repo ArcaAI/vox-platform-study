@@ -317,7 +317,20 @@ export class VllmPlacementService extends BaseService implements IVllmPlacementS
   private async refresh(record: VllmPlacementRequestRecord, usable: UsableConnection | null): Promise<VllmPlacementRequestRecord> {
     let next: VllmPlacementRequestRecord = { ...record };
     try {
-      if (next.status === 'committed' && usable && typeof next.mergeRequestIid === 'number') {
+      if (next.status === 'failed' && usable && typeof next.mergeRequestIid === 'number') {
+        // A CI failure is often fixed outside the console (a fix merged into the MR branch, a
+        // pipeline retry), so a failed request with an MR keeps following it. Merged → `merged`;
+        // open with a pipeline that is no longer failed → back to `committed`, re-arming the
+        // auto-merge GitLab cancelled on the failure. A closed MR or a still-failed pipeline stays
+        // `failed`. A failure with no MR (GitLab refused the commit) is never re-checked.
+        const git = this.gitlabFactory(usable.repo, usable.token);
+        const mr = await git.getMergeRequest(next.mergeRequestIid);
+        const { failureReason: _stale, ...cleared } = next;
+        if (mr.state === 'merged') next = { ...cleared, status: 'merged', mergeCommitSha: mr.mergeCommitSha };
+        else if (mr.state === 'opened' && mr.pipelineStatus && !FAILED_PIPELINES.has(mr.pipelineStatus)) {
+          next = { ...cleared, status: 'committed', autoMergeSet: await this.trySetAutoMerge(git, next.mergeRequestIid, []) };
+        }
+      } else if (next.status === 'committed' && usable && typeof next.mergeRequestIid === 'number') {
         const git = this.gitlabFactory(usable.repo, usable.token);
         const mr = await git.getMergeRequest(next.mergeRequestIid);
         if (mr.state === 'merged') next = { ...next, status: 'merged', mergeCommitSha: mr.mergeCommitSha };
