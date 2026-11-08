@@ -360,7 +360,9 @@ Follow-ups surfaced by these lanes (not fixed):
 - The activity API has no agent field (the agent column and filter on the boards are missing), and the Attempts tab is not built.
 - There is no cross-tenant health status for tenant endpoints on the Overview (it shows attempts and failure rate instead).
 
-Still running: W5-C1 (sidebar + Providers screens). Not started: W5-C2 (Model registry screens, Agents model picker, Plan edit list).
+**W5-C1 merged:** `refs/heads/agent/objective-mayer-5a95fa` @ `403ac2866`, merge `merge(task-1166): W5-C1 AI Platform sidebar and Providers screens`. It brings the grouped AI Platform rail with the per-engine items removed, the Register provider wizard with its error states, provider detail (Overview / Models / Runtime / Settings) by connection id, per-engine redirects, tenant Providers screens (list, Add endpoint wizard, Your endpoint detail), and the platform view of a tenant endpoint (Acting-on, raw-data notice, edit / suspend / restore / delete with a reason, action history). Provider-type labels come from one table, `shared/ai-platform/provider-types.ts`, derived from `@arcaai/types`. The old AI providers screen is retired. Post-merge: full admin-console suite 772 files / 7005 tests passed; typecheck 0; lint 0. NOT RUN: a live-browser check (local infra down) and the console Playwright specs (`inference-engines.spec.ts` targets retired routes and must be replaced).
+
+Still running: W5-C2 (Model registry screens, Agents model picker, Plan edit list).
 
 Wiring still owed by the orchestrator (after W1 merges): W4 integration points:
 - reason on cross-tenant PUT/DELETE;
@@ -391,3 +393,4 @@ Lane findings recorded here:
 | 2026-11-08 | TASK-1167 (TRIAL removal) merged into `dev-2.3` (`feb8e6c40`) on owner instruction; its migration runs after W0 and converts `AiModel.limitedToPlans`. Proven together on a throwaway DB. |
 | 2026-11-08 | W1 merged (`edab666d4`), TRIAL semantic conflict resolved; opt-out routes moved to `admin/ai-models/opt-outs`; W4 wiring underway; W2, W5-C1 and W5-C3/C4 proposed. |
 | 2026-11-08 | Round 3: W4 wiring, W2 and W5-C3/C4 merged with post-merge gates; W2 API typecheck fix `5dfe9d308`; follow-ups recorded. |
+| 2026-11-08 | W5-C1 merged; full admin-console suite green after the merge. |
