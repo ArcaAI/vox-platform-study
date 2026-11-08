@@ -10,9 +10,8 @@
  *                                       — packages/applications/.../ai-provider-connection/governance/dto
  *   - `InferenceActivityProviderResponse`, `InferenceActivitySummaryResponse`
  *                                       — packages/applications/.../ai-inference-attempt/dto/inference-activity.dto.ts
- *   - opt-outs — W2's frozen route `GET/PUT admin/ai-models/opt-outs { modelId | connectionId, optedOut }`
- *     (ticket README, contract change 2026-11-08). W2 had not merged when this was written: the list
- *     shape is normalised in ONE place (`normaliseOptOuts`) so its final spelling is a one-line change.
+ *   - opt-outs — `GET/PUT admin/ai-models/opt-outs` (`TenantAiOptOutResponse[]`, `SetTenantAiOptOutRequest`
+ *     `{ modelId | connectionId, optedOut }`); the list is read in ONE place, `normaliseOptOuts`.
  */
 
 import type { ProviderTypeId } from '@arcaai/types';
@@ -214,7 +213,7 @@ export interface OptOuts {
   connectionIds: ReadonlySet<string>;
 }
 
-type OptOutRow = { modelId?: string | null; connectionId?: string | null };
+type OptOutRow = { modelId?: string | null; connectionId?: string | null; optedOut?: boolean };
 
 /**
  * The ONE place the opt-out list shape is read. Accepts an array of `{ modelId | connectionId }`
@@ -228,9 +227,11 @@ export function normaliseOptOuts(raw: unknown): OptOuts {
       : Array.isArray((raw as { items?: unknown })?.items)
         ? ((raw as { items: OptOutRow[] }).items)
         : [];
+  // W2 keeps a row for a target switched off and back on (`optedOut: false`): only `true` is Off.
+  const off = rows.filter((row) => row.optedOut !== false);
   return {
-    modelIds: new Set(rows.flatMap((row) => (row.modelId ? [row.modelId] : []))),
-    connectionIds: new Set(rows.flatMap((row) => (row.connectionId ? [row.connectionId] : []))),
+    modelIds: new Set(off.flatMap((row) => (row.modelId ? [row.modelId] : []))),
+    connectionIds: new Set(off.flatMap((row) => (row.connectionId ? [row.connectionId] : []))),
   };
 }
 

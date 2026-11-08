@@ -260,7 +260,8 @@ function BuiltInTab({ scope, builtIn, own }: { scope: ResolvedProviderScope; bui
                           group={group}
                           tenantLabel={scope.label}
                           on={!isOptedOut(group)}
-                          disabled={optOuts.isLoading || pendingId === group.id}
+                          disabled={scope.elevated || optOuts.isLoading || pendingId === group.id}
+                          lockedReason={scope.elevated ? `Only ${scope.label}’s admins can switch this` : undefined}
                           onChange={(use) => (use ? void setUse(group, true) : setConfirming(group))}
                         />
                       ) : (
@@ -309,12 +310,18 @@ function UseSwitch({
   tenantLabel,
   on,
   disabled,
+  lockedReason,
   onChange,
 }: {
   group: ProviderGroup;
   tenantLabel: string;
   on: boolean;
   disabled: boolean;
+  /**
+   * Why the switch is locked. The gateway refuses a platform admin acting as a tenant (403): a
+   * switch-off on a tenant's behalf would need the reason flow (D-2), which this route does not take.
+   */
+  lockedReason?: string;
   onChange: (use: boolean) => void;
 }) {
   return (
@@ -323,6 +330,7 @@ function UseSwitch({
       <span className="text-sm" aria-hidden>
         {on ? 'On' : 'Off'}
       </span>
+      {lockedReason ? <span className="text-muted-foreground text-xs">{lockedReason}</span> : null}
     </span>
   );
 }

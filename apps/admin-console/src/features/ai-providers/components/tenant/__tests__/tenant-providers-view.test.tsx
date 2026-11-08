@@ -172,6 +172,15 @@ describe('TenantProvidersView — Built-in tab', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
+  it('locks the switch for a platform admin acting as the tenant, and says who can switch it (W2 answers 403)', async () => {
+    const calls = stubProviderFetch({ rows: { [NILAVU]: nilavuTenantRows() } });
+    renderWithProviders(<TenantProvidersView scope={NILAVU_ACTING_SCOPE} />);
+    const toggle = await screen.findByRole('switch', { name: 'Use HOPE vLLM for Nilavu Care Hospital' });
+    expect(toggle.hasAttribute('disabled')).toBe(true);
+    expect(screen.getAllByText('Only Nilavu Care Hospital’s admins can switch this').length).toBeGreaterThan(0);
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+  });
+
   it('has no axe violations', async () => {
     stubProviderFetch({ session: TENANT_SESSION, rows: { [NILAVU]: nilavuTenantRows() } });
     const { container } = renderWithProviders(<TenantProvidersView scope={NILAVU_TENANT_SCOPE} />);
