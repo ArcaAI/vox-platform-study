@@ -51,7 +51,7 @@ TYPE_BY_STATUS: dict[int, str] = {
 #: Codes that always mean "try again shortly", wherever they are raised: rendered with a
 #: ``Retry-After`` when the raise site set none. ``model_unloading`` reaches the route as an
 #: ``EngineLoadError`` (``EngineUnloadingError``), whose generic 503 carries no header.
-RETRY_AFTER_BY_CODE: dict[str, str] = {"model_unloading": "5"}
+RETRY_AFTER_BY_CODE: dict[str, str] = {"model_unloading": "5", "model_reloading": "5"}
 
 #: The path prefix of the OpenAI-compatible surface.
 OPENAI_PREFIX = "/v1/"

@@ -92,15 +92,19 @@ def test_the_key_ttl_and_interval_match_the_contract_fixture() -> None:
     assert fixture["intervalSeconds"] == HEARTBEAT_INTERVAL_S == 10
 
 
-async def test_the_snapshot_has_exactly_the_shape_the_fixture_pins() -> None:
+async def test_the_snapshot_keeps_every_v1_field_a_v1_reader_needs() -> None:
+    """v2 (TASK-1165 C-3) is additive: every v1 key keeps its type, so a gateway still reading
+    v1 parses a v2 value. Exact keys are pinned by the v2 parity test below."""
     fixture = json.loads(FIXTURE.read_text())["value"]
     pool = EnginePool(FakeEngineFactory(), pool_config=lambda: config(budget=6.0, max_resident=1))
     await pool.warm(make_spec())
 
     snapshot = json.loads(json.dumps(pool.snapshot()))  # what goes over the wire
 
-    assert _shape(snapshot) == _shape(fixture)
-    assert _shape(snapshot["loaded"][0]) == _shape(fixture["loaded"][0])
+    v1, now = _shape(fixture), _shape(snapshot)
+    assert {k: now[k] for k in v1} == v1
+    v1_loaded, now_loaded = _shape(fixture["loaded"][0]), _shape(snapshot["loaded"][0])
+    assert {k: now_loaded[k] for k in v1_loaded} == v1_loaded
 
 
 async def test_the_published_value_has_exactly_the_v2_fixture_keys_and_types() -> None:

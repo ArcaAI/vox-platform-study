@@ -383,15 +383,27 @@ async def test_no_vllm_in_the_image_is_503(settings: Settings) -> None:
     assert openai_error(response)["code"] == "ENGINE_BACKEND_UNAVAILABLE"
 
 
-async def test_a_row_edit_that_keeps_the_runtime_key_is_served_by_the_resident_engine(  # type: ignore[no-untyped-def]
+async def test_a_sizing_edit_on_the_same_runtime_key_re_warms_the_engine(  # type: ignore[no-untyped-def]
     client, resolver, factory
 ) -> None:
-    """Only WEIGHT identity is pinned to a runtime key; a sizing edit on the row (same
-    `runtimeKey`) is served by the engine already resident, never a 409 outage."""
+    """Only WEIGHT identity is pinned to a runtime key, so a sizing edit (same `runtimeKey`)
+    is never a 409. Since TASK-1165 AC-4 it is applied by a rolling re-warm: while the engine
+    rebuilds, a request gets 503 `model_reloading` with Retry-After, then the new engine serves.
+    (TASK-1164 served the old engine until eviction; AC-4 replaces that on purpose.)"""
     assert (await post(client)).status_code == 200
     resolver.specs[SLUG] = serving_spec_payload(vramGiB=4, maxNumSeqs=32)
-    assert (await post(client)).status_code == 200
-    assert factory.builds == [RUNTIME_KEY]
+    statuses: list[int] = []
+    for _ in range(50):
+        response = await post(client)
+        statuses.append(response.status_code)
+        if response.status_code == 200:
+            break
+        assert response.status_code == 503
+        assert openai_error(response)["code"] == "model_reloading"
+        assert response.headers.get("Retry-After") == "5"
+        await asyncio.sleep(0.05)
+    assert statuses[-1] == 200
+    assert factory.builds == [RUNTIME_KEY, RUNTIME_KEY]
 
 
 async def test_the_same_runtime_key_for_different_weights_is_refused(client, resolver) -> None:  # type: ignore[no-untyped-def]
