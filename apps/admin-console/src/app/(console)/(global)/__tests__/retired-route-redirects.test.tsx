@@ -4,8 +4,7 @@
  * TASK-861 added `/harness/pipeline-policy` → `/workflow-studio/assignments`.
  *
  * `/prompt-studio` folded into the prompt-template Governance tab, `/pstudio`
- * was renamed `/db-studio`, `/ai-platform` dissolved into `/ai-providers`
- * (TASK-862) and `/ai-operations/reconciliation` was removed; `/agents`, once a
+ * was renamed `/db-studio`, and `/ai-operations/reconciliation` was removed; `/agents`, once a
  * redirect to `/prompt-templates`, is a real screen again (TASK-863). Each keeps a redirect
  * page for ONE release so bookmarks and deep links survive. These specs lock
  * the exact targets: a typo'd or dropped redirect is a silent 404 for anyone
@@ -19,6 +18,9 @@
  * period had already passed — both redirected to `/agents?task=SPEECH_TO_TEXT`,
  * the ASR Agent screen that replaced them — and this ticket deletes every
  * pre-agent compat path outright rather than extending the grace period again.
+ *
+ * TASK-1166 added the four per-engine screens (`/ai-services/{lm-studio,vllm,ollama,llama-cpp}`) →
+ * `/ai-providers/<engine>`, and dropped `/ai-platform`, which is the AI Platform Overview again.
  */
 
 import { describe, expect, it, vi } from 'vitest';
@@ -54,13 +56,7 @@ const RETIRED_ROUTES: ReadonlyArray<readonly [route: string, modulePath: string,
   // of the PromptTemplate surface onto its own route.
   ['/prompt-studio', '../prompt-studio/page', '/prompt-templates?tab=governance'],
   ['/pstudio', '../pstudio/page', '/db-studio'],
-  // TASK-862 dissolved the `/ai-platform` hub into the one `/ai-providers`
-  // screen. The stub lives in `(shared)` rather than `(global)` on purpose: the
-  // `(global)` layout `notFound()`s every non-elevated session, so a tenant
-  // admin following an old link would 404 instead of reaching the screen they
-  // can use. (`/ai-task-defaults`, the stub that used to sit here, was deleted
-  // by the same ticket — its window had passed.)
-  // `/ai-platform` was a redirect here; TASK-1166 made it the AI Platform Overview, so it is no longer a retired route.
+  // `/ai-platform` was a redirect here; TASK-1166 made it the AI Platform Overview (it has a rail entry), so it is no longer a retired route.
   // TASK-862 removed Provider Reconciliation outright; the URL forwards to the
   // consumption & cost dashboard for one release.
   ['/ai-operations/reconciliation', '../ai-operations/reconciliation/page', '/ai-operations/consumption'],
@@ -68,6 +64,12 @@ const RETIRED_ROUTES: ReadonlyArray<readonly [route: string, modulePath: string,
   // `PipelinePolicy`. The stub lives in `(tenant)` (its audience is unchanged;
   // the `(global)` layout would 404 a tenant admin).
   ['/harness/pipeline-policy', '../../(tenant)/harness/pipeline-policy/page', '/workflow-studio/assignments'],
+  // TASK-1166 (D-1): providers are one list with one detail page, so the four per-engine screens
+  // forward to that engine's provider detail (its Runtime tab holds the LM Studio serving controls).
+  ['/ai-services/lm-studio', '../ai-services/lm-studio/page', '/ai-providers/lm-studio'],
+  ['/ai-services/vllm', '../ai-services/vllm/page', '/ai-providers/vllm'],
+  ['/ai-services/ollama', '../ai-services/ollama/page', '/ai-providers/ollama'],
+  ['/ai-services/llama-cpp', '../ai-services/llama-cpp/page', '/ai-providers/llama-cpp'],
 ];
 
 describe('retired route redirects', () => {

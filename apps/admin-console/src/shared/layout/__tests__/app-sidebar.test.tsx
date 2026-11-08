@@ -38,19 +38,13 @@ describe('AppSidebar — scoped to the active domain', () => {
   });
 
   it('keeps tier sub-headers where a domain spans tiers, and names the domain where it does not (OD-3)', async () => {
-    // AI Platform spans 10-19 and 20-29, so the tier labels stay useful — they
+    // Platform Ops spans 10-19, 20-29 and 30-49, so the tier labels stay useful — they
     // tell a super admin which rows are cross-tenant vs shared-audience.
-    //
-    // TASK-932 removed the domain's only tier-30-49 entry (`/ai-configuration`,
-    // "Speech & Voice", folded into the redirect to `/agents`), so AI Platform
-    // now spans exactly two tiers instead of three; `/tools-mcp` (the entry
-    // that used to sit at 20-29 here) moved out to Platform Ops in the same
-    // change.
-    usePathnameMock.mockReturnValue('/ai-models');
+    usePathnameMock.mockReturnValue('/queues');
     const { unmount } = renderInShell(<AppSidebar />);
-    await screen.findByRole('link', { name: 'AI models' });
-    const aiHeadings = Array.from(scopedNav('AI Platform').querySelectorAll('[data-slot="sidebar-group-label"]')).map((el) => el.textContent);
-    expect(aiHeadings).toEqual(['Platform', 'Administration']);
+    await screen.findByRole('link', { name: 'Queues & jobs' });
+    const opsHeadings = Array.from(scopedNav('Platform Ops').querySelectorAll('[data-slot="sidebar-group-label"]')).map((el) => el.textContent);
+    expect(opsHeadings).toEqual(['Platform', 'Administration', 'Tenant']);
     unmount();
 
     // Clinical sits entirely in one tier; a lone "Tenant" header would say
@@ -60,6 +54,28 @@ describe('AppSidebar — scoped to the active domain', () => {
     await screen.findByRole('link', { name: 'Consultations' });
     const clinicalHeadings = Array.from(scopedNav('Clinical').querySelectorAll('[data-slot="sidebar-group-label"]')).map((el) => el.textContent);
     expect(clinicalHeadings).toEqual(['Clinical']);
+  });
+
+  it('renders AI Platform by section — Overview alone, then Configure, Operate, Safety (TASK-1166)', async () => {
+    usePathnameMock.mockReturnValue('/ai-models');
+    renderInShell(<AppSidebar />);
+    await screen.findByRole('link', { name: 'Model registry' });
+
+    const nav = scopedNav('AI Platform');
+    const headings = Array.from(nav.querySelectorAll('[data-slot="sidebar-group-label"]')).map((el) => el.textContent);
+    expect(headings).toEqual(['Configure', 'Operate', 'Safety']);
+    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Overview',
+      'Providers',
+      'Model registry',
+      'Task defaults',
+      'Inference activity',
+      'Model residency',
+      'Guardrail control',
+    ]);
+    // The per-engine pages are gone from the rail.
+    expect(within(nav).queryByRole('link', { name: 'LM Studio' })).toBeNull();
+    expect(within(nav).queryByRole('link', { name: 'AI services' })).toBeNull();
   });
 
   it('marks the current route with aria-current plus three state signals (AC-5)', async () => {

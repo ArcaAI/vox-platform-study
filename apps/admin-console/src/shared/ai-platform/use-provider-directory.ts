@@ -1,8 +1,10 @@
 'use client';
 
+import { LEGACY_ENGINE_PROVIDER_IDS, PROVIDER_TYPE_IDS } from '@arcaai/types';
 import { useQueries } from '@tanstack/react-query';
 import { getJson } from '@/shared/api';
 import { SYSTEM_TENANT_ID } from '@/shared/catalog';
+import { CLOUD_VENDOR_COPY, CLOUD_VENDOR_IDS, PROVIDER_TYPE_COPY } from './provider-types';
 
 /** The capabilities a provider can serve, as `admin/providers/:service` names them. */
 export const DIRECTORY_SERVICES = ['llm', 'stt', 'tts', 'embeddings'] as const;
@@ -50,25 +52,18 @@ export interface ProviderEntry {
   modelCount: number | null;
 }
 
+/** Type and vendor labels, from the one table (`./provider-types`), keyed by provider type or vendor id. */
 export const PROVIDER_TYPE_LABEL: Record<string, string> = {
-  ollama: 'Ollama',
-  'lm-studio': 'LM Studio',
-  'hope-vllm': 'HOPE vLLM',
-  'hope-llama-cpp': 'HOPE llama.cpp',
-  custom: 'Custom (OpenAI-compatible)',
-  azure: 'Azure OpenAI',
-  openai: 'OpenAI',
-  anthropic: 'Anthropic',
-  bedrock: 'AWS Bedrock',
-  vertex: 'Google Vertex AI',
+  ...Object.fromEntries(PROVIDER_TYPE_IDS.map((id) => [id, PROVIDER_TYPE_COPY[id].label])),
+  ...Object.fromEntries(CLOUD_VENDOR_IDS.map((id) => [id, CLOUD_VENDOR_COPY[id].label])),
 };
 
 export function providerTypeLabel(entry: Pick<ProviderEntry, 'providerType' | 'provider'>): string {
   return PROVIDER_TYPE_LABEL[entry.providerType ?? entry.provider] ?? entry.providerType ?? entry.provider;
 }
 
-const SELF_HOSTED_TYPES = new Set(['ollama', 'lm-studio', 'hope-vllm', 'hope-llama-cpp', 'custom']);
-const SELF_HOSTED_PROVIDERS = new Set(['openai-compatible', 'llama-cpp', 'vllm', 'lm-studio', 'lmstudio', 'ollama']);
+const SELF_HOSTED_TYPES: ReadonlySet<string> = new Set(PROVIDER_TYPE_IDS);
+const SELF_HOSTED_PROVIDERS: ReadonlySet<string> = new Set(['openai-compatible', ...LEGACY_ENGINE_PROVIDER_IDS]);
 
 /** Self-hosted (a server somebody runs) or Cloud (a vendor account). */
 export function providerKindLabel(entry: Pick<ProviderEntry, 'providerType' | 'provider'>): 'Self-hosted' | 'Cloud' {

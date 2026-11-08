@@ -1,17 +1,13 @@
 import type { Metadata } from 'next';
-import { AiProvidersScreen } from '@/features/ai-providers/components/ai-providers-screen';
+import { ProvidersScreen } from '@/features/ai-providers/components/providers-screen';
 
-export const metadata: Metadata = { title: 'AI Providers' };
+export const metadata: Metadata = { title: 'Providers' };
 
 /**
- * The one AI provider screen (TASK-862).
- *
- * TIER 20-29 (shared audience): it renders cross-tenant for a super admin and
- * tenant-scoped for a tenant admin, which is exactly what the `(shared)` group
- * expresses. The screen's own tier control chooses between the SYSTEM
- * (platform-default) tier and the working tenant — tenancy is a selector here,
- * not a route, because those are the two tiers of one cascade.
+ * Providers (TASK-1166, D-1): the one list of every endpoint and vendor account that serves
+ * inference. Tier 20-29: a platform admin sees the Built-in and Tenant endpoints tabs; a tenant admin
+ * (or a platform admin acting as a tenant) sees Built-in and Your endpoints.
  */
-export default function AiProvidersPage() {
-  return <AiProvidersScreen />;
+export default function ProvidersPage() {
+  return <ProvidersScreen />;
 }

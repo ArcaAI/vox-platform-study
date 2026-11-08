@@ -1,10 +1,11 @@
 import {
   IconActivity,
+  IconActivityHeartbeat,
   IconApi,
   IconApiApp,
+  IconApps,
   IconArchive,
   IconAtom,
-  IconBinaryTree,
   IconBinaryTree2,
   IconBook2,
   IconBrain,
@@ -16,7 +17,6 @@ import {
   IconCalendarTime,
   IconChartHistogram,
   IconCpu,
-  IconCpu2,
   IconDatabase,
   IconDatabaseExport,
   IconDatabaseSearch,
@@ -36,6 +36,7 @@ import {
   IconLayoutDashboard,
   IconLayoutGrid,
   IconLicense,
+  IconListCheck,
   IconListDetails,
   IconListTree,
   IconLockAccess,
@@ -46,12 +47,10 @@ import {
   IconReportMedical,
   IconReportMoney,
   IconRobot,
-  IconRocket,
   IconRoute,
   IconSchema,
   IconServer2,
   IconServerBolt,
-  IconServerCog,
   IconSettings,
   IconShieldBolt,
   IconChecklist,
@@ -152,6 +151,19 @@ export interface NavRouteEntry {
 export interface NavEntry extends NavRouteEntry {
   /** Rail bucket. Purely additive — it changes no guard, tier or route (AC-1/AC-2). */
   domain: NavDomainId;
+  /**
+   * Section within the domain's sidebar (TASK-1166, AI Platform only). When a domain's visible
+   * entries carry a group, the sidebar renders them under `NAV_GROUPS` headers instead of tier
+   * headers. It changes no guard, tier or route.
+   */
+  group?: NavGroupId;
+  /** The label a NON-elevated caller reads (the registry is "Models" to a tenant admin). */
+  tenantLabel?: string;
+  /**
+   * Hidden from a non-elevated caller even though the route sits in `(shared)` — the AI Platform
+   * Overview, whose page serves only platform admins.
+   */
+  platformOnly?: boolean;
   /** Position within this entry's domain+tier; declaration order in `NAV_ENTRIES` matches it. */
   order: number;
   /**
@@ -174,6 +186,23 @@ export interface NavSection {
   tier: NavTier;
   label: string;
 }
+
+/** Sidebar sections inside a domain (TASK-1166 — the AI Platform board's grouping). */
+export type NavGroupId = 'overview' | 'configure' | 'operate' | 'safety';
+
+export interface NavGroup {
+  id: NavGroupId;
+  /** `null` renders the group with no header (the Overview item stands alone at the top). */
+  label: string | null;
+}
+
+/** Render order of the groups, top to bottom. */
+export const NAV_GROUPS: readonly NavGroup[] = [
+  { id: 'overview', label: null },
+  { id: 'configure', label: 'Configure' },
+  { id: 'operate', label: 'Operate' },
+  { id: 'safety', label: 'Safety' },
+];
 
 export const NAV_SECTIONS: readonly NavSection[] = [
   { tier: '10-19', label: 'Platform' },
@@ -546,78 +575,100 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   },
 
   // ---------------------------------------------------------------------
-  // AI Platform — tiers 10-19, 20-29.
+  // AI Platform — tiers 10-19, 20-29, rendered by GROUP (TASK-1166).
   // ---------------------------------------------------------------------
-  // `/prompt-studio` retired — prompt governance folded into the elevated-only
-  // Governance tab of the prompt-template surface (one authoritative surface
-  // per resource). `/ai-services` took its freed slot, surfacing the
-  // guardrail/NLP status + config backends that had no screen.
+  // TASK-1166 (owner decision D-1): ONE Providers list and one provider detail page. Ollama, LM
+  // Studio, HOPE vLLM and HOPE llama.cpp are provider TYPES, so the per-engine rail items
+  // (`/ai-services/{lm-studio,vllm,ollama,llama-cpp}`) left the rail and their routes redirect to
+  // `/ai-providers/<engine>` for one release; LM Studio's serving controls are that page's Runtime
+  // tab. `/ai-services` (guardrail / NLP / instructions) also left the rail; its route still works.
+  // Declared in the board's order: Overview · Configure · Operate · Safety.
   {
-    route: '/ai-services',
+    // The platform admin's overview. The route sits in `(shared)`, but the screen is platform-only,
+    // so `platformOnly` keeps it out of a tenant admin's rail.
+    route: '/ai-platform',
     domain: 'ai-platform',
-    label: 'AI services',
-    tier: '10-19',
-    icon: IconServerCog,
+    group: 'overview',
+    label: 'Overview',
+    tier: '20-29',
+    icon: IconApps,
     required: [['manage', 'all']],
     implemented: true,
     order: 1,
+    platformOnly: true,
   },
-  // The four PLATFORM AI BACKENDS as separate rail entries rather than tabs of
-  // `/ai-services`, because the rail IS the inventory — an operator should be
-  // able to see WHICH engines this platform has without opening a screen and
-  // hunting a tab.
+  // TASK-862 (README §3.4): the ONE AI provider screen. Tier 20-29 because it
+  // renders cross-tenant for a super admin and tenant-scoped for a tenant
+  // admin. Mirrors `ProviderConnectionController`'s `CanRead`/`CanManage('GlobalSetting')`.
   {
-    route: '/ai-services/lm-studio',
+    route: '/ai-providers',
     domain: 'ai-platform',
-    label: 'LM Studio',
-    tier: '10-19',
-    icon: IconCpu2,
-    required: [['manage', 'all']],
+    group: 'configure',
+    label: 'Providers',
+    tier: '20-29',
+    icon: IconCpu,
+    required: [
+      ['read', 'GlobalSetting'],
+      ['manage', 'GlobalSetting'],
+    ],
     implemented: true,
     order: 2,
   },
+  // TASK-1023 — the AI-models registry, tier 20-29: EVERY admin reads it, but only
+  // a platform admin manages it (`ModelController` `CanRead('AiModel')`).
   {
-    route: '/ai-services/vllm',
+    route: '/ai-models',
     domain: 'ai-platform',
-    label: 'vLLM',
-    tier: '10-19',
-    icon: IconRocket,
-    required: [['manage', 'all']],
+    group: 'configure',
+    label: 'Model registry',
+    tenantLabel: 'Models',
+    tier: '20-29',
+    icon: IconBrain,
+    required: [['read', 'AiModel']],
     implemented: true,
     order: 3,
   },
+  // Platform defaults for a platform admin, tenant defaults for a tenant admin. Mirrors
+  // `AiRoutingPolicyAdminController`, whose handlers gate on `CanRead`/`CanManage('GlobalSetting')`.
   {
-    route: '/ai-services/ollama',
+    route: '/task-defaults',
     domain: 'ai-platform',
-    label: 'Ollama',
-    tier: '10-19',
-    icon: IconServerBolt,
-    required: [['manage', 'all']],
+    group: 'configure',
+    label: 'Task defaults',
+    tier: '20-29',
+    icon: IconListCheck,
+    required: [
+      ['read', 'GlobalSetting'],
+      ['manage', 'GlobalSetting'],
+    ],
     implemented: true,
     order: 4,
   },
+  // Every tenant for a platform admin, the own tenant for a tenant admin. Mirrors
+  // `InferenceRequestController` / `admin/inference-activity`: `CanRead('AgentTrajectory')`.
   {
-    route: '/ai-services/llama-cpp',
+    route: '/ai-activity',
     domain: 'ai-platform',
-    label: 'llama.cpp',
-    tier: '10-19',
-    icon: IconBinaryTree,
-    required: [['manage', 'all']],
+    group: 'operate',
+    label: 'Inference activity',
+    tier: '20-29',
+    icon: IconActivityHeartbeat,
+    required: [['read', 'AgentTrajectory']],
     implemented: true,
     order: 5,
   },
   // TASK-1005 — the platform-admin load/unload/pin/policy control plane over
-  // stt, text, nlp and LM Studio (D-11: platform-admin only, no tenant scope,
-  // never listed under a working-tenant screen).
+  // stt, text, nlp and LM Studio (D-11: platform-admin only, no tenant scope).
   {
     route: '/model-residency',
     domain: 'ai-platform',
+    group: 'operate',
     label: 'Model residency',
     tier: '10-19',
     icon: IconServer2,
     required: [['manage', 'all']],
     implemented: true,
-    order: 6,
+    order: 1,
   },
   // TASK-1050 W3c — the platform admin's guardrail editor: rules (platform defaults, per-tenant
   // overrides and locks), judge prompts, parameters and monitoring. Platform-admin only (§11.1); the
@@ -625,43 +676,11 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   {
     route: '/guardrails/control',
     domain: 'ai-platform',
+    group: 'safety',
     label: 'Guardrail control',
     tier: '10-19',
     icon: IconShieldHalf,
     required: [['manage', 'all']],
-    implemented: true,
-    order: 7,
-  },
-  // TASK-1023 — the AI-models registry, tier 20-29: EVERY admin reads it, but only
-  // a platform admin manages it. `GET admin/ai-models/access` decides which grid
-  // the screen renders (full management grid vs read-only registry view), so the
-  // nav ability is the read one (`ModelController` `CanRead('AiModel')`).
-  {
-    route: '/ai-models',
-    domain: 'ai-platform',
-    label: 'AI models',
-    tier: '20-29',
-    icon: IconBrain,
-    required: [['read', 'AiModel']],
-    implemented: true,
-    order: 1,
-  },
-  // TASK-862 (README §3.4): the ONE AI provider screen. Tier 20-29 because it
-  // renders cross-tenant for a super admin and tenant-scoped for a tenant
-  // admin, and because tenancy is a CONTROL on the screen rather than a
-  // route: the SYSTEM (platform-default) tier and the working tenant are the
-  // two tiers of ONE cascade. Mirrors `ProviderConnectionController`'s
-  // `CanRead`/`CanManage('GlobalSetting')`.
-  {
-    route: '/ai-providers',
-    domain: 'ai-platform',
-    label: 'AI providers',
-    tier: '20-29',
-    icon: IconCpu,
-    required: [
-      ['read', 'GlobalSetting'],
-      ['manage', 'GlobalSetting'],
-    ],
     implemented: true,
     order: 2,
   },
@@ -1162,6 +1181,10 @@ export function matchNavEntry(pathname: string, entries: readonly NavRouteEntry[
  *    Releases while they were 10-19) — so a tenant admin's rail listed platform
  *    screens that every one 404'd.
  *
+ * `platformOnly` (TASK-1166) applies the same elevated-role check to a `(shared)` route whose
+ * screen serves only platform admins (the AI Platform Overview), and `tenantLabel` replaces the
+ * label for a non-elevated caller ("Models" instead of "Model registry").
+ *
  * Tier 50-59 (playground) has NO role check (BUG-022): its routes admit every
  * signed-in caller, and its entries' empty ability gate shows them to anyone
  * whose permissions have loaded.
@@ -1174,12 +1197,13 @@ export function visibleNavEntries(
   roles?: readonly string[] | null,
   gates?: FeatureGateMap,
 ): NavEntry[] {
+  const elevated = isElevated(roles);
   return NAV_ENTRIES.filter((entry) => {
     if (!entry.implemented) return false;
-    if (entry.tier === '10-19' && !isElevated(roles)) return false;
+    if ((entry.tier === '10-19' || entry.platformOnly) && !elevated) return false;
     if (!isGateOpen(entry, gates)) return false;
     return isGranted(rules, entry);
-  });
+  }).map((entry) => (!elevated && entry.tenantLabel ? { ...entry, label: entry.tenantLabel } : entry));
 }
 
 /** The user-menu counterpart of `visibleNavEntries` — same gate, no tier role check to apply. */

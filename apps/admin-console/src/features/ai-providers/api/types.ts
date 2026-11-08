@@ -13,6 +13,7 @@
  * the gateway's `:service` OpenAPI enum by a drift test.
  */
 export { PROVIDER_SERVICES, isProviderService, type ProviderService } from './services';
+import type { ProviderTypeId } from '@arcaai/types';
 import type { ProviderService } from './services';
 
 /**
@@ -227,7 +228,42 @@ export interface ProviderConnection {
    * has no endpoint, key state, extras or ceilings; do not render controls for it.
    */
   managedBy?: 'platform';
+  /**
+   * TASK-1166 — the self-hosted provider type (`ollama`, `lm-studio`, `hope-vllm`, `hope-llama-cpp`,
+   * `custom`): stored on an `openai-compatible` row, derived for an engine row, `null` for a cloud vendor.
+   * Optional only so a row from an older gateway still renders: read it through `providerTypeOf`.
+   */
+  providerType?: ProviderTypeId | null;
+  /** TASK-1166 — persisted health from the last probe. */
+  healthStatus?: ProviderHealthStatus;
+  /** When the health was last measured (ISO 8601); `null` = never. */
+  healthCheckedAt?: string | null;
+  /** TASK-1166 AC-A3 — on a built-in a tenant is shown: every built-in is self-hosted. */
+  kind?: 'self-hosted';
+  /** TASK-1166 AC-A3 — enabled platform models a built-in `openai-compatible` provider serves (tenant view). */
+  modelCount?: number;
+  /**
+   * TASK-1166 AC-E5 — the latest platform action on a tenant's own endpoint, on the tenant's single-row
+   * read. `null` (or absent) when the platform never acted.
+   */
+  governance?: ConnectionGovernance | null;
 }
+
+/** TASK-1166 — `AiProviderHealth`, as the gateway sends it. */
+export const PROVIDER_HEALTH_STATUSES = ['HEALTHY', 'DEGRADED', 'UNREACHABLE', 'NOT_TESTED'] as const;
+export type ProviderHealthStatus = (typeof PROVIDER_HEALTH_STATUSES)[number];
+
+/** TASK-1166 AC-E5 — `ConnectionGovernanceResponse`. */
+export interface ConnectionGovernance {
+  state: 'SUSPENDED' | 'ACTIVE';
+  action: ConnectionActionKind;
+  reason: string;
+  actorName: string;
+  at: string;
+}
+
+/** TASK-1166 (D-2) — the platform's actions on a tenant endpoint (`AI_CONNECTION_ACTIONS`). */
+export type ConnectionActionKind = 'SUSPEND' | 'RESTORE' | 'EDIT' | 'DELETE';
 
 /** The slug a row is addressed by — `provider` for every pre-TASK-958 row. */
 export function connectionSlugOf(row: Pick<ProviderConnection, 'slug' | 'provider'>): string {
@@ -308,6 +344,13 @@ export interface UpsertProviderConnectionRequest {
   rpmLimit?: number | null;
   tpmLimit?: number | null;
   timeoutS?: number | null;
+  /** TASK-1166 — the self-hosted provider type of an `openai-compatible` row. */
+  providerType?: ProviderTypeId;
+  /**
+   * TASK-1166 AC-E2 — REQUIRED (10–500 characters) when a platform admin edits a row outside their own
+   * tenant; ignored otherwise. Recorded with the change and shown to the tenant.
+   */
+  reason?: string;
   /** OCC token from the read ETag; 0 creates. */
   expectedVersion: number;
 }
