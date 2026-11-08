@@ -5,6 +5,5 @@
 export enum TenantPlan {
   ENTERPRISE = 'ENTERPRISE',
   PRO = 'PRO',
-  TRIAL = 'TRIAL',
   STARTER = 'STARTER',
 }

@@ -35,8 +35,7 @@ import { EntitlementsLifecycleService } from './entitlements-lifecycle.service';
     MeteringServiceModule,
     PlatformMetricsServiceModule,
     // TASK-986 (owner ruling D-7) — the plan-history writer and the
-    // plan-derived bucket quota the trial-expiry sweep and the explicit
-    // downgrade now maintain. Both are leaves relative to this module.
+    // plan-derived bucket quota the explicit downgrade maintains. Both are leaves relative to this module.
     BillingServiceModule,
     TenantBucketServiceModule,
   ],
@@ -46,7 +45,7 @@ import { EntitlementsLifecycleService } from './entitlements-lifecycle.service';
       useClass: EntitlementsService,
     },
     {
-      // Trial-expiry sweep + explicit downgrade soft-disable.
+      // Explicit downgrade soft-disable.
       provide: IEntitlementsLifecycleService,
       useClass: EntitlementsLifecycleService,
     },

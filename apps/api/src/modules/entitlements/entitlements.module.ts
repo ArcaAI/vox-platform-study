@@ -6,8 +6,8 @@ import { MyEntitlementsController } from './my-entitlements.controller';
 /**
  * Exposes the entitlements HTTP surface. Imports
  * `EntitlementsServiceModule` for `IEntitlementsService` (resolution + matrix /
- * override CRUD + kill-switch) and `IEntitlementsLifecycleService` (trial-expiry
- * sweep + explicit downgrade soft-disable). All new entitlements endpoints live
+ * override CRUD + kill-switch) and `IEntitlementsLifecycleService` (explicit
+ * downgrade soft-disable). All new entitlements endpoints live
  * HERE — never in `tenant.controller.ts`.
  */
 @Module({

@@ -388,6 +388,8 @@ describe('TenantDetailScreen — reserved tenants and the plan editor (TASK-986)
 
     fireEvent.click(await screen.findByRole('button', { name: /change plan/i }));
     const dialog = await screen.findByRole('dialog');
+    // TASK-1167 — TRIAL is no longer a plan.
+    expect(within(dialog).queryByLabelText(/trial/i)).toBeNull();
     fireEvent.click(within(dialog).getByLabelText(/pro/i));
     fireEvent.click(within(dialog).getByRole('button', { name: /save plan/i }));
 

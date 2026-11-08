@@ -5,11 +5,10 @@ import type { PlanEntitlement } from '../api/types';
 export const PLAN_LABELS: Record<TenantPlan, string> = {
   ENTERPRISE: 'Enterprise',
   PRO: 'Pro',
-  TRIAL: 'Trial',
   STARTER: 'Starter',
 };
 
-export const PLAN_VALUES: TenantPlan[] = ['STARTER', 'PRO', 'ENTERPRISE', 'TRIAL'];
+export const PLAN_VALUES: TenantPlan[] = ['STARTER', 'PRO', 'ENTERPRISE'];
 
 /** Numeric limit display — the wire contract treats null/undefined as unlimited. */
 export function formatLimit(value: number | null | undefined): string {

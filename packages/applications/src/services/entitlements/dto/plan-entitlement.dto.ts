@@ -97,7 +97,7 @@ export class PlanEntitlementResponse {
 
   @ApiProperty({
     description:
-      'TASK-998 OD-4 — may a tenant on this plan hold its OWN per-provider cloud-ASR capacity allocation ("Pro plan and above")? A BOUND on the write path only: a plan without it resolves the PLATFORM DEFAULT, never zero. false on STARTER, true on TRIAL/PRO/ENTERPRISE.',
+      'TASK-998 OD-4 — may a tenant on this plan hold its OWN per-provider cloud-ASR capacity allocation ("Pro plan and above")? A BOUND on the write path only: a plan without it resolves the PLATFORM DEFAULT, never zero. false on STARTER, true on PRO/ENTERPRISE.',
   })
   featureProviderQuotaAllocation: boolean;
 
@@ -270,7 +270,7 @@ export class UpdatePlanEntitlementRequest {
 
   @ApiPropertyOptional({
     description:
-      'Does this plan include the harness AGENTIC LOOP ? ENFORCED, not display-only — LoopContextSignalService resolves it before every loop signal. false on STARTER, true on TRIAL/PRO/ENTERPRISE.',
+      'Does this plan include the harness AGENTIC LOOP ? ENFORCED, not display-only — LoopContextSignalService resolves it before every loop signal. false on STARTER, true on PRO/ENTERPRISE.',
   })
   @IsOptional()
   @IsBoolean()

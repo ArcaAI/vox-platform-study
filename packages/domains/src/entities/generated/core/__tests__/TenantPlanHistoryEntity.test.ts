@@ -36,13 +36,13 @@ describe('TenantPlanHistoryEntity', () => {
   it('factory: carries previousPlan + changeReason through', () => {
     const entity = TenantPlanHistoryFactory.CreateTenantPlanHistory({
       tenantId: 't-1',
-      plan: Enums.TenantPlan.STARTER,
-      previousPlan: Enums.TenantPlan.TRIAL,
+      plan: Enums.TenantPlan.PRO,
+      previousPlan: Enums.TenantPlan.STARTER,
       effectiveFrom: FROM,
       changeReason: 'upgrade',
     });
 
-    expect(entity.previousPlan).toBe(Enums.TenantPlan.TRIAL);
+    expect(entity.previousPlan).toBe(Enums.TenantPlan.STARTER);
     expect(entity.changeReason).toBe('upgrade');
   });
 

@@ -18,7 +18,6 @@ import { UserPicker } from './user-picker';
 
 const PLAN_CHOICES: Array<{ value: TenantPlan; label: string; hint: string }> = [
   { value: 'STARTER', label: PLAN_LABELS.STARTER, hint: 'Small practices' },
-  { value: 'TRIAL', label: PLAN_LABELS.TRIAL, hint: 'Time-boxed evaluation' },
   { value: 'PRO', label: PLAN_LABELS.PRO, hint: 'Multi-department organizations' },
   { value: 'ENTERPRISE', label: PLAN_LABELS.ENTERPRISE, hint: 'Full platform capabilities' },
 ];

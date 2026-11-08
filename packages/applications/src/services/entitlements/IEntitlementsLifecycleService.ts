@@ -30,33 +30,17 @@ export interface DowngradeReport {
   totalDisabled: number;
 }
 
-/** Outcome of one trial-expiry sweep. */
-export interface TrialExpiryReport {
-  examined: number;
-  downgraded: number;
-  tenantIds: EntityId[];
-}
-
 /**
- * Trial-expiry (Q4) + explicit downgrade (Q10) lifecycle actions.
+ * Explicit downgrade (Q10) lifecycle action. TASK-1167 removed the Q4
+ * trial-expiry sweep with the TRIAL plan.
  *
- * Kept OUT of the request-scoped `EntitlementsService`: these run cross-tenant
- * (a scheduled sweep, or a super-admin acting on another tenant) and therefore
+ * Kept OUT of the request-scoped `EntitlementsService`: it runs cross-tenant
+ * (a super-admin acting on another tenant) and therefore
  * use the UNSCOPED base client with an explicit `tenantId`, re-establishing a
  * per-tenant CLS scope so each mutation's `SysEvent`/audit is attributed to the
  * TARGET tenant — the same escape hatch the BullMQ processors use.
  */
 export interface IEntitlementsLifecycleService {
-  /**
-   * Trial-expiry sweep (Q4): downgrade every `plan = TRIAL` tenant whose
-   * `trialEndsAt <= now` to `STARTER`. PLAN-ONLY — `resourceStatus` is left
-   * untouched. The reserved system tenant is always skipped
-   * (`assertNotSystemTenant`). Idempotent: a tenant already off TRIAL is not
-   * re-examined. Independent of the enforcement kill-switch (a plan relabel is
-   * always safe; enforcement gates only the block/soft-disable behavior).
-   */
-  expireTrials(now?: Date): Promise<TrialExpiryReport>;
-
   /**
    * Explicit downgrade (Q10): set `plan = newPlan`, then — WHEN the enforcement
    * kill-switch is ON — soft-disable the NEWEST-created overflow rows for every
@@ -66,9 +50,6 @@ export interface IEntitlementsLifecycleService {
    * is rejected.
    */
   triggerDowngrade(tenantId: EntityId, newPlan: TenantPlan): Promise<DowngradeReport>;
-
-  /** Current scheduled trial-expiry config (enabled + cron), read live. */
-  getConfig(): { enabled: boolean; cron: string };
 }
 
 export const IEntitlementsLifecycleService = Symbol('IEntitlementsLifecycleService');

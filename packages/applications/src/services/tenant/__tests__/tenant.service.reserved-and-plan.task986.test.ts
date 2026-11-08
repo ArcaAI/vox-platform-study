@@ -85,7 +85,6 @@ function makeTenant(id: string, key: string, plan: TenantPlan | null = TenantPla
     key,
     description: '',
     plan,
-    trialEndsAt: null,
     tags: [],
     Tags: [],
     resourceStatus: ResourceStatusType.ENABLED,

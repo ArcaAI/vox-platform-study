@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { IconClockExclamation, IconFilterOff, IconLicense } from '@tabler/icons-react';
+import { IconFilterOff, IconLicense } from '@tabler/icons-react';
 import { parseAsString, useQueryState } from 'nuqs';
 import { toast } from 'sonner';
 import { Button } from '@arcaai/ui/components/shadcn/button';
@@ -21,7 +21,7 @@ import { ScreenTemplate } from '@/shared/page/screen-template';
 import { StatusFooter } from '@/shared/page/status-footer';
 import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
-import { useEnforcementEnabled, usePlanEntitlements, useRunTrialExpiry, useSetEnforcementEnabled } from '../api/hooks';
+import { useEnforcementEnabled, usePlanEntitlements, useSetEnforcementEnabled } from '../api/hooks';
 import type { PlanEntitlement } from '../api/types';
 import { PlanEditDialog } from './plan-edit-dialog';
 import { PLAN_LABELS, planSummary, providerQuotaSummary } from './plan-meta';
@@ -197,23 +197,8 @@ function PlansTab() {
 /** Frame 13 — Entitlements & plans: enforcement switch, plan matrix, overrides. */
 export function EntitlementsScreen() {
   const plansQuery = usePlanEntitlements();
-  const runTrialExpiry = useRunTrialExpiry();
   const [tabParam, setTabParam] = useQueryState('tab', parseAsString.withDefault('plans'));
-  const [trialExpiryOpen, setTrialExpiryOpen] = useState(false);
   const tab = tabParam === 'overrides' ? 'overrides' : 'plans';
-
-  function handleTrialExpiryConfirmed() {
-    runTrialExpiry.mutate(undefined, {
-      onSuccess: (report) => {
-        toast.success(`Trial expiry sweep done \u2014 examined ${formatNumber(report.examined)}, downgraded ${formatNumber(report.downgraded)}`);
-        setTrialExpiryOpen(false);
-      },
-      onError: (error) => {
-        toast.error(error instanceof GatewayError ? error.message : 'Could not run the trial-expiry sweep.');
-        setTrialExpiryOpen(false);
-      },
-    });
-  }
 
   return (
     <Tabs className="flex min-h-0 flex-1 flex-col" value={tab} onValueChange={(next) => setTabParam(next === 'plans' ? null : next)}>
@@ -223,12 +208,6 @@ export function EntitlementsScreen() {
           <PageHeader
             title="Entitlements & Plans"
             meta={plansQuery.data ? <span>{formatNumber(plansQuery.data.length)} plans</span> : <Skeleton className="h-4 w-16" />}
-            actions={
-              <Button variant="outline" onClick={() => setTrialExpiryOpen(true)}>
-                <IconClockExclamation aria-hidden />
-                Run trial expiry
-              </Button>
-            }
           />
         }
         statusBanner={<EnforcementCard />}
@@ -255,15 +234,6 @@ export function EntitlementsScreen() {
           <TenantOverridePanel />
         </TabsContent>
       </ScreenTemplate>
-      <ConfirmDialog
-        open={trialExpiryOpen}
-        onOpenChange={setTrialExpiryOpen}
-        title="Run trial expiry?"
-        description="Examines every trial tenant and downgrades the expired ones to their fallback plan."
-        confirmLabel="Run trial expiry"
-        onConfirm={handleTrialExpiryConfirmed}
-        isPending={runTrialExpiry.isPending}
-      />
     </Tabs>
   );
 }

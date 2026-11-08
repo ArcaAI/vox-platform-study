@@ -127,7 +127,7 @@ export const RATE_LIMIT_LEVEL_LABELS: Record<RateLimitLevel, string> = {
 /** Rank 3 — one subscription plan's rate limit. */
 export interface RateLimitPlan {
   id: string;
-  plan: 'STARTER' | 'TRIAL' | 'PRO' | 'ENTERPRISE';
+  plan: 'STARTER' | 'PRO' | 'ENTERPRISE';
   /** Named tier the plan selects when it carries no absolute limit. */
   rateLimitTier: string;
   /** ABSOLUTE requests-per-window; null = use the tier. */

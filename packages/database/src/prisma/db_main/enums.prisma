@@ -33,12 +33,12 @@ enum ResourceStatusType {
 }
 
 // Tenant commercial plan. Nullable on Tenant (existing rows read NULL =
-// "unspecified"). Values are a product default (Enterprise / Pro / Trial /
-// Starter).
+// "unspecified"). Values are a product default (Enterprise / Pro / Starter).
+// TASK-1167 removed TRIAL; former TRIAL tenants and plan-history rows became
+// STARTER.
 enum TenantPlan {
   ENTERPRISE
   PRO
-  TRIAL
   STARTER
 
   @@schema("core")

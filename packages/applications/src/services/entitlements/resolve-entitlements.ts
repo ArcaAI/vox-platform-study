@@ -100,7 +100,7 @@ export interface ResolvedFeatures {
    *
    * Resolves plan row → seeded `PlanEntitlementValues.featureAgenticLoop` →
    * per-tenant `TenantEntitlement.featureAgenticLoop` override, exactly like its
-   * neighbours: `false` on STARTER, `true` on TRIAL/PRO/ENTERPRISE.
+   * neighbours: `false` on STARTER, `true` on PRO/ENTERPRISE.
    */
   agenticLoop: boolean;
   /**

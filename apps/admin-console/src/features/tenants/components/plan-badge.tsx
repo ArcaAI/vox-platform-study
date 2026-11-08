@@ -6,7 +6,6 @@ export const PLAN_LABELS: Record<TenantPlan, string> = {
   ENTERPRISE: 'Enterprise',
   PRO: 'Pro',
   STARTER: 'Starter',
-  TRIAL: 'Trial',
 };
 
 export const PLAN_FILTER_OPTIONS: FilterOption[] = (Object.keys(PLAN_LABELS) as TenantPlan[]).map((plan) => ({

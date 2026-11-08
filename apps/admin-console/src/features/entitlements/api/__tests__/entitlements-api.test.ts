@@ -6,7 +6,6 @@ import {
   getTenantEntitlements,
   getTenantOverride,
   listPlanEntitlements,
-  runTrialExpiry,
   setEnforcementEnabled,
   triggerDowngrade,
   updatePlanEntitlement,
@@ -45,7 +44,7 @@ afterEach(() => {
 describe('entitlementKeys', () => {
   it('is stable and scoped per plan/tenant', () => {
     expect(entitlementKeys.plan('PRO')).toEqual(entitlementKeys.plan('PRO'));
-    expect(entitlementKeys.plan('PRO')).not.toEqual(entitlementKeys.plan('TRIAL'));
+    expect(entitlementKeys.plan('PRO')).not.toEqual(entitlementKeys.plan('STARTER'));
     expect(entitlementKeys.tenant('t-1')).not.toEqual(entitlementKeys.override('t-1'));
     for (const key of [entitlementKeys.enabled(), entitlementKeys.plans(), entitlementKeys.tenant('x'), entitlementKeys.override('x')]) {
       expect(key[0]).toBe('entitlements');
@@ -153,14 +152,12 @@ describe('entitlements client', () => {
     await upsertTenantOverride('t-1', { maxUsers: 10, expectedVersion: 2 });
     await clearTenantOverride('t-1');
     await triggerDowngrade('t-1', 'STARTER');
-    await runTrialExpiry();
     expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
       'GET /api/hope/admin/entitlements/tenants/t-1',
       'GET /api/hope/admin/entitlements/tenants/t-1/override',
       'PUT /api/hope/admin/entitlements/tenants/t-1/override',
       'DELETE /api/hope/admin/entitlements/tenants/t-1/override',
       'POST /api/hope/admin/entitlements/tenants/t-1/downgrade',
-      'POST /api/hope/admin/entitlements/trial-expiry/run',
     ]);
     // The override PUT echoes the read version as `If-Match`; with no row the
     // client would send the create-intent validator `"0"` instead.

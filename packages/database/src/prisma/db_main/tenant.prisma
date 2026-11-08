@@ -12,11 +12,6 @@ model Tenant {
   // Commercial plan (nullable; existing rows read NULL).
   plan TenantPlan?
 
-  // Trial clock (additive, nullable). Set when a tenant is
-  // created/assigned the TRIAL plan (default = create + 7 days). A scheduled
-  // job auto-downgrades TRIAL → STARTER once `trialEndsAt < now`.
-  trialEndsAt DateTime?
-
   // resource status fields
   resourceStatus          ResourceStatusType @default(ENABLED)
   resourceStatusUpdatedAt DateTime?

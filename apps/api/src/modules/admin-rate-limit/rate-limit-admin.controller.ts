@@ -217,7 +217,7 @@ export class RateLimitAdminController {
     description:
       'Applies to every tenant on the plan that has no rule and no override of its own. Send `rateLimitPerMinute: null` to clear the absolute value and fall back to the named tier.',
   })
-  @ApiParam({ name: 'plan', enum: ['STARTER', 'TRIAL', 'PRO', 'ENTERPRISE'] })
+  @ApiParam({ name: 'plan', enum: ['STARTER', 'PRO', 'ENTERPRISE'] })
   @ApiOkResponse({ type: RateLimitPlanResponse })
   @ApiBadRequestResponse({ description: 'A non-positive limit or window.' })
   @ApiNotFoundResponse({ description: 'No such plan.' })

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending (plan written 2026-11-08, waiting for owner approval) |
+| Status | Review (implemented to gate ② on the work branch 2026-11-08; not merged) |
 | Type | refactor (removal) |
 | Tier | Major. Risk flags: tenancy / billing, DB schema + enum migration, public API / SDK contract |
 | Base branch | `dev-2.3` |
@@ -13,8 +13,8 @@
 ## Summary
 
 Remove `TenantPlan.TRIAL` and the whole trial clock. TRIAL tenants and TRIAL plan-history rows become STARTER; `Tenant.trialEndsAt`, the 7-day factory default, the trial-expiry sweep, its admin route and the console hints all go.
-One migration rewrites the Postgres enum and drops the column. Status: plan only, no code written.
-Next step: owner approves the plan and answers OQ-1 / OQ-2 below.
+One migration rewrites the Postgres enum and drops the column. Status: implemented and committed on the work branch to gate ② (one pre-existing, unrelated failure); not merged.
+Next step: orchestrator merges into `dev-2.3`, regenerates the five API artifacts, applies the migration and runs the e2e specs (stage ③).
 
 ## Owner Decisions
 
@@ -25,15 +25,10 @@ Taken by the owner (Tap Huynh) in chat on 2026-11-08.
 | OD-1 | TRIAL removal is its own ticket, **TASK-1167** (number confirmed), split out of TASK-1166 OD-3. |
 | OD-2 | Tenants on TRIAL today **and** `TenantPlanHistory` rows that say TRIAL (in `plan` or `previousPlan`) become **STARTER**. The migration records this. |
 | OD-3 | The trial clock is removed: `Tenant.trialEndsAt`, the 7-day default in `TenantFactory`, the trial-expiry sweep and its manual admin route (`POST admin/entitlements/trial-expiry/run`), and the console hints. |
+| OD-4 | (answers OQ-1, plan approval 2026-11-08) Rows that cannot become STARTER are **deleted**: the `PlanEntitlement` TRIAL row (`plan` is `@unique`, STARTER has its row) and the `AiPriceBook` TRIAL plan-fee row(s). Owner: "we are still in development, no Production for now so, feel free to drop data if needed." The sweep's `entitlements.trial-expiry.*` `GlobalSetting` rows, if any exist, are deleted on the same basis. |
+| OD-5 | (answers OQ-2) The `trial` object is **removed** from the capabilities response (`GET entitlements/me`, `GET admin/entitlements/tenants/:tenantId/capabilities`). Breaking for readers of `trial`; in-repo readers are the two console screens this ticket edits and vox-node's generated types. |
 
-## Open Questions (need an answer with the approval)
-
-| # | Question | Recommendation |
-|---|---|---|
-| OQ-1 | Two seeded rows still hold TRIAL and cannot simply become STARTER. **`PlanEntitlement` TRIAL** (`B0000000-…-0002`): `plan` is `@unique` and STARTER already has its row, so the only way out is a hard `DELETE` (rule 02 needs your explicit approval for `DELETE`). **`AiPriceBook` TRIAL plan-fee row(s)** (`B1000000-…-0001-000000000001`, $0): either hard `DELETE`, or retag to STARTER **and** soft-delete it (`resourceStatus = DELETED`, window closed, `_metadata.task1167.originalPlanTier = 'TRIAL'`). | `DELETE` the `PlanEntitlement` row (seed-owned reference config, no history value, nothing references it). Retag + soft-delete the price-book row(s): no hard delete on the billing plane, and any invoice line that stamped that `priceBookId` still resolves to a row. |
-| OQ-2 | `GET entitlements/me` and `GET admin/entitlements/tenants/:id/capabilities` return a `trial` object (`isTrial`, `trialEndsAt`, `daysRemaining`, `expired`). With no trial clock it is always `{ isTrial: false, … }`. Remove the field, or keep it constant for one release? | **Remove it** (breaking for any reader of `trial`; the only in-repo readers are the two console screens this ticket edits, and vox-node's generated types). |
-
-Consequences of OD-2 the owner should know (no decision needed, recorded here):
+### Consequences of OD-2 (recorded for the owner)
 
 - A TRIAL tenant was PRO-entitled. As STARTER it gets STARTER limits (5 seats, no agentic loop, no own cloud-ASR quota). The migration is a plain relabel: nothing is soft-disabled. With enforcement ON, rows above the STARTER limits are grandfathered and only new creates are blocked (the Q10 rule).
 - A closed TRIAL plan-history segment becomes a STARTER segment. TRIAL's plan fee was $0 and STARTER's is $50/month, so **re-computing** an invoice for a period that included a trial now bills the STARTER fee for those days. Issued invoices are stored snapshots and do not change.
@@ -46,11 +41,11 @@ Consequences of OD-2 the owner should know (no decision needed, recorded here):
 | # | Criterion |
 |---|---|
 | AC-1 | `TenantPlan` has exactly `ENTERPRISE`, `PRO`, `STARTER` in Prisma, the domain enum, every DTO / `@ApiProperty` enum and every console union. |
-| AC-2 | After the migration no row in `Tenant.plan`, `TenantPlanHistory.plan/previousPlan`, `PlanEntitlement.plan` or `AiPriceBook.planTier` holds TRIAL; former TRIAL tenants and history rows read STARTER (OD-2). |
+| AC-2 | After the migration no row in `Tenant.plan`, `TenantPlanHistory.plan/previousPlan`, `PlanEntitlement.plan` or `AiPriceBook.planTier` holds TRIAL; former TRIAL tenants and history rows read STARTER (OD-2); the TRIAL plan-entitlement and plan-fee rows are gone (OD-4). |
 | AC-3 | `Tenant.trialEndsAt` is gone from the schema, the model, the entity, the factory and the Tenant filter coercion. `TenantFactory` no longer stamps a clock. |
 | AC-4 | The trial-expiry sweep is gone: `expireTrials`, its cron, its settings keys, `TrialExpiryReport`, `isTrialExpired`, `ENTITLEMENTS_TRIAL_EXPIRED_EVENT`. `triggerDowngrade` behaves exactly as before. |
 | AC-5 | `POST admin/entitlements/trial-expiry/run` is no longer mounted (404). |
-| AC-6 | The capabilities response no longer carries `trial` (subject to OQ-2). |
+| AC-6 | The capabilities response no longer carries `trial` (OD-5). |
 | AC-7 | The admin console offers only Starter / Pro / Enterprise when creating a tenant or changing a plan, shows no "Run trial expiry" button and no trial badge / countdown. |
 | AC-8 | Seeds produce three plan-entitlement rows and three plan-fee rows. |
 | AC-9 | A request that sends `plan: "TRIAL"` (create tenant, change plan, downgrade, plan route param) is rejected with 400 by the existing enum validation. |
@@ -113,17 +108,10 @@ Layer order per rule 01. TDD: each step first changes / adds the test and sees i
    -- OD-2: plan history
    UPDATE "core"."TenantPlanHistory" SET "plan" = 'STARTER' WHERE "plan" = 'TRIAL';
    UPDATE "core"."TenantPlanHistory" SET "previousPlan" = 'STARTER' WHERE "previousPlan" = 'TRIAL';
-   -- OQ-1: price book TRIAL rows retagged + soft-deleted + window closed (recommended option)
-   UPDATE "core"."AiPriceBook" SET "planTier" = 'STARTER', "resourceStatus" = 'DELETED', "resourceStatusUpdatedAt" = now(),
-     "effectiveTo" = COALESCE("effectiveTo", GREATEST("effectiveFrom", now())),
-     "_metadata" = COALESCE("_metadata", '{}'::jsonb) || '{"task1167":{"originalPlanTier":"TRIAL"}}'::jsonb,
-     "_version" = "_version" + 1, "updatedAt" = now()
-   WHERE "planTier" = 'TRIAL';
-   -- OQ-1: the TRIAL plan-entitlement reference row (plan is @unique; STARTER exists)
+   -- OD-4: rows that cannot become STARTER are deleted
+   DELETE FROM "core"."AiPriceBook" WHERE "planTier" = 'TRIAL';
    DELETE FROM "core"."PlanEntitlement" WHERE "plan" = 'TRIAL';
-   -- OD-3: retire the sweep's settings rows, if any were ever written
-   UPDATE "core"."GlobalSetting" SET "resourceStatus" = 'DELETED', "resourceStatusUpdatedAt" = now()
-   WHERE "key" IN ('entitlements.trial-expiry.enabled', 'entitlements.trial-expiry.cron') AND "resourceStatus" <> 'DELETED';
+   DELETE FROM "core"."GlobalSetting" WHERE "key" IN ('entitlements.trial-expiry.enabled', 'entitlements.trial-expiry.cron');
    -- then: CREATE TYPE TenantPlan_new (ENTERPRISE, PRO, STARTER); ALTER the 5 columns USING ::text::TenantPlan_new;
    --       rename / drop the old type; ALTER TABLE "core"."Tenant" DROP COLUMN "trialEndsAt";
    ```
@@ -140,7 +128,7 @@ Layer order per rule 01. TDD: each step first changes / adds the test and sees i
 ### Step 3 — Services (`packages/applications`)
 
 1. Lifecycle service: delete `expireTrials`, `getConfig`, `handleScheduledTrialExpiry`, the scheduler (`onModuleInit` / `onModuleDestroy` / `@OnEvent('app-settings.cache-refreshed')` / `replaceJob` / `stopJob`), and the now-unused `IAppSettingsService` + `SchedulerRegistry` constructor parameters. Delete `TrialExpiryReport` and `expireTrials` / `getConfig` from the interface, the four `TRIAL_EXPIRY_*` constants and `ENTITLEMENTS_TRIAL_EXPIRED_EVENT`. `triggerDowngrade` is unchanged.
-2. `enforcement.ts`: delete `isTrialExpired`. `capability.ts`: delete `computeTrialInfo`. `entitlements.service.ts`: stop emitting `trial`. DTO: delete `TrialInfoResponse` and the `trial` property (OQ-2).
+2. `enforcement.ts`: delete `isTrialExpired`. `capability.ts`: delete `computeTrialInfo`. `entitlements.service.ts`: stop emitting `trial`. DTO: delete `TrialInfoResponse` and the `trial` property (OD-5).
 3. `entitlements.constants.ts`: delete the `TRIAL` matrix entry; reword comments. `modelFilterTypes.ts`: delete `trialEndsAt`. Comment cleanups in `tenant.service.ts`, `worker-session.ts`, `entitlements.service.module.ts`, `resolve-entitlements.ts`, `IEntitlementsService.ts`, `invoice-math.ts`, the two DTO descriptions.
 4. Tests: RED-first — `resolve-entitlements.test.ts` asserts the plan matrix keys are exactly `STARTER, PRO, ENTERPRISE`; `entitlements.service.test.ts` asserts the capabilities object has no `trial` key; `entitlements-lifecycle.service.test.ts` asserts the service exposes no `expireTrials` and registers no cron. Then rewrite the TRIAL fixtures listed in Current State to STARTER / PRO and delete the trial-only cases (`isTrialExpired`, `expireTrials`, trial clock).
 
@@ -208,10 +196,107 @@ pnpm gen:model:check && pnpm gen:entity:check && pnpm gen:factory:check
 
 ## Implementation Summary
 
-Not started.
+Implemented on `agent/task-1167-remove-trial-1851ea` (based on `dev-2.3` @ `46d71c326`), 2026-11-08. Not merged, not pushed.
+
+### What changed, by layer
+
+| Layer | Change |
+|---|---|
+| Schema | `TenantPlan` = `ENTERPRISE, PRO, STARTER`; `Tenant.trialEndsAt` dropped; TRIAL comments reworded (`enums.prisma`, `tenant.prisma`, `entitlement.prisma`) |
+| Migration | `20261108120000_task_1167_remove_trial_plan` — data steps (OD-2 relabel, OD-4 deletes), Prisma's enum recreate, `DROP COLUMN "trialEndsAt"`, one transaction. Written from `prisma migrate diff` output because `migrate dev --create-only` refuses to run non-interactively on a data-loss warning; the SQL is Prisma's own, with the data steps prepended |
+| Seeds | TRIAL plan-entitlement row + id, TRIAL $0 plan-fee row removed (the retired id `B1000000-…-0001-000000000001` is noted, not reused) |
+| Domain | `gen:model` regenerated `TenantPlan.ts` + `TenantModel.ts`; `TenantEntity` / `TenantFactory` hand-edited (no `trialEndsAt`, no 7-day stamp) |
+| Services | Lifecycle service keeps only `triggerDowngrade` (sweep, cron, `getConfig`, `IAppSettingsService` + `SchedulerRegistry` deps removed); `TrialExpiryReport`, `isTrialExpired`, `computeTrialInfo`, `TrialInfoResponse`, the `trial` capabilities field, the `TRIAL_EXPIRY_*` constants, `ENTITLEMENTS_TRIAL_EXPIRED_EVENT`, the `TRIAL` matrix entry and the `trialEndsAt` filter coercion removed; comments reworded |
+| API | `POST admin/entitlements/trial-expiry/run` removed; rate-limit `plan` enums are STARTER / PRO / ENTERPRISE; summaries reworded |
+| Console | TRIAL removed from every plan union, label map and plan picker; "Run trial expiry" button + dialog, `runTrialExpiry` / `useRunTrialExpiry`, `TrialInfo` / `TrialExpiryReport`, the trial line and trial badge removed |
+| E2E (edited, NOT run) | `tenant-data-model-contract.spec.ts`, `task-776-occ-tier-a.spec.ts`, `backend-residuals.spec.ts` (also asserts TRIAL is no longer an allowed member), console `entitlements.spec.ts` |
+| Docs | `data-and-domain-model.md`, `api-controller-inventory.md` (handler total 569 → 568), `api-controller-groupings.md` (11 → 10), `tenancy-provisioning.md`, `admin-console-user-guide.md` |
+
+### TDD evidence (RED before GREEN)
+
+| Test | RED (before the code change) |
+|---|---|
+| T-1 seed (`no-trial-plan.task1167.test.ts`, `entitlements-seed.test.ts`) | 5 failed — `expected [ 'STARTER', 'TRIAL', 'PRO', …(1) ] to not include 'TRIAL'` |
+| T-2 `TenantFactory.no-trial.task1167.test.ts` | 5 failed — `expected true to be false` (`'trialEndsAt' in tenant`) |
+| T-3..T-6 applications | 8 failed — `expected [ Array(4) ] to deeply equal [ 'ENTERPRISE', 'PRO', 'STARTER' ]`, `expected [AsyncFunction expireTrials] to be undefined`, `to not have property "trial"`, `to not have property "trialEndsAt"` |
+| T-7 api (`rate-limit-plan-enum.task1167.test.ts`, controller test) | 3 failed — `expected [Function runTrialExpiry] to be undefined`, rate-limit enum `expected [ Array(4) ]` |
+| T-8 console | failed — `PLAN_VALUES` `expected [ Array(4) ]`, Trial radio present, `Cannot read properties of undefined (reading 'isTrial')` |
+
+### T-9 — migration on a throwaway shadow DB
+
+A private container (`timescale/timescaledb-ha:pg18-all`, the HOPE compose image, on 127.0.0.1:55432) was used because the local HOPE Postgres was not running; it was removed afterwards. The shared dev / test databases were not touched. Ledger replayed with `db:migrate:deploy`, TRIAL fixtures inserted, then the new migration applied:
+
+```
+== BEFORE
+tenant | t-pro | PRO | 1
+tenant | t-starter | STARTER | 1
+tenant | t-trial | TRIAL | 1
+history | h-1 | TRIAL | -
+history | h-2 | TRIAL | -
+history | h-3 | STARTER | TRIAL
+planEnt | PRO
+planEnt | STARTER
+planEnt | TRIAL
+priceBook | B1000000-0000-0000-0001-000000000001 | TRIAL
+priceBook | B1000000-0000-0000-0001-000000000002 | STARTER
+setting | entitlements.enabled
+setting | entitlements.trial-expiry.enabled
+enum | ENTERPRISE,PRO,TRIAL,STARTER
+trialEndsAt column | 1
+== db:migrate:deploy
+Applying migration `20261108120000_task_1167_remove_trial_plan`
+All migrations have been successfully applied.
+== AFTER
+tenant | t-pro | PRO | 1
+tenant | t-starter | STARTER | 1
+tenant | t-trial | STARTER | 2
+history | h-1 | STARTER | -
+history | h-2 | STARTER | -
+history | h-3 | STARTER | STARTER
+planEnt | PRO
+planEnt | STARTER
+priceBook | B1000000-0000-0000-0001-000000000002 | STARTER
+setting | entitlements.enabled
+enum | ENTERPRISE,PRO,STARTER
+trialEndsAt column | 0
+== prisma migrate diff --from-config-datasource --to-schema src/prisma/db_main --script
+-- This is an empty migration.
+```
+
+A second, empty database replayed the full ledger from scratch (`All migrations have been successfully applied.`) and `migrate diff` again printed `-- This is an empty migration.`
+
+### Gate ②
+
+`pnpm exec dotenv -e .env.test -- vitest related <67 changed .ts/.tsx files> --run` (repo root):
+
+```
+ Test Files  1 failed | 1811 passed (1812)
+      Tests  1 failed | 23210 passed | 1 skipped (23212)
+   Duration  724.25s
+ FAIL  packages/database/src/prisma/db_main/seed/__tests__/config-plane-seed.test.ts > AiProviderConnection SYSTEM seed rows >
+       enables the built-in-local llm rows, the in-process TTS engine and the weight-fetch plane Day-1 (seed-authoritative)
+```
+
+The one failure is **pre-existing and unrelated**: `expected [ 'embeddings:tei-embed', …(9) ] to deeply equal [ 'deployment:gitlab', …(10) ]` (TASK-1165's GitLab connection, `6ff46fa91`). Re-run with the three TASK-1167 seed files restored to their `dev-2.3` versions it still fails (`Tests  1 failed | 29 passed (30)`).
+
+Typecheck (`pnpm --filter <pkg> typecheck`): database, domains, applications, api, admin-console — all exit 0, 0 `error TS`.
+Lint (`pnpm --filter <pkg> lint`): all five exit 0, 0 errors; admin-console runs with `--max-warnings 0`. The only warnings on changed files are on lines this ticket did not touch (prettier quote style in `plan-entitlement.dto.ts` / `tenant-entitlement.dto.ts` lines 10-19 and 92-94, `no-silent-catch` at `entitlements.service.ts:453`).
+Domain drift: `gen:model:check`, `gen:entity:check`, `gen:factory:check` — "no drift", "Schema coverage OK".
+
+### Owed after merge (stage ③, orchestrator)
+
+1. The five generated artifacts, regenerated and committed together: `apps/api/route-manifest.json`, `apps/api/openapi.json`, `apps/admin-console/src/server/api-docs/openapi.{admin,business}.json`, `packages/vox-node/src/resources/admin/**` (still carry TRIAL, `TrialInfoResponse` and `runTrialExpiry`).
+2. Apply the migration to the shared dev DB and reset the test DB.
+3. Playwright: route-authz matrix, the three API specs and the console spec above.
+
+### Not run
+
+Playwright e2e (by instruction); migration against the shared dev / test DB (by instruction); `pnpm --filter @arcaai/admin-console build`; the full (non-related) monorepo suites; the `next dev` runtime check from rule 13 (console change is removal-only, covered by unit tests; to be seen in stage ③ e2e).
 
 ## Change History
 
 | Date | Change |
 |---|---|
-| 2026-11-08 | Ticket opened from TASK-1166 OD-3. OD-1..OD-3 recorded. Plan written; waiting for owner approval and answers to OQ-1 / OQ-2. |
+| 2026-11-08 | Ticket opened from TASK-1166 OD-3. OD-1..OD-3 recorded. Plan written. |
+| 2026-11-08 | Owner approved the plan; OD-4 (delete the TRIAL plan-entitlement / price-book / settings rows) and OD-5 (remove `trial` from the capabilities response) recorded. Status In Progress. |
+| 2026-11-08 | Implemented layer by layer (TDD); migration `20261108120000_task_1167_remove_trial_plan` proven on a shadow DB; gate ② evidence recorded. Status Review. |

@@ -12,7 +12,6 @@ import { PLAN_LABELS } from './plan-badge';
 
 const PLAN_CHOICES: Array<{ value: TenantPlan; hint: string }> = [
   { value: 'STARTER', hint: 'Small practices' },
-  { value: 'TRIAL', hint: 'Time-boxed evaluation' },
   { value: 'PRO', hint: 'Multi-department organizations' },
   { value: 'ENTERPRISE', hint: 'Full platform capabilities' },
 ];

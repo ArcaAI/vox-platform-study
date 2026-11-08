@@ -76,7 +76,7 @@ export interface IEntitlementsService {
   /**
    * The read-only capability/usage snapshot: resolved limits composed with live
    * usage from `getUsageStats` (+ API-key count) and live rolling-monthly meter
-   * usage (Q5), features, tiers, and the trial clock.
+   * usage (Q5), features and tiers.
    */
   getCapabilities(tenantId: EntityId): Promise<EntitlementCapabilitiesResponse>;
 

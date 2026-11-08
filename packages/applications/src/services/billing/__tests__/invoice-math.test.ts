@@ -147,15 +147,15 @@ describe('computePlanFeeLines', () => {
     expect(lines[0].amountMicros).toBe(999_000_000n); // 31/31 of PRO
   });
 
-  it('keeps a genuinely zero-priced fee line (TRIAL is free by decision, and the line documents it)', () => {
+  it('keeps a genuinely zero-priced fee line (free by decision, and the line documents it)', () => {
     const lines = computePlanFeeLines(
       [
         {
-          planTier: TenantPlan.TRIAL,
+          planTier: TenantPlan.STARTER,
           from: PERIOD.start,
           to: PERIOD.end,
           feeMicrosPerPeriod: 0n,
-          priceBookId: 'fee-trial',
+          priceBookId: 'fee-free',
           bookVersion: 'test-book',
           currency: 'USD',
         },

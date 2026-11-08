@@ -32,7 +32,6 @@ function makeServices() {
     },
     lifecycle: {
       triggerDowngrade: vi.fn().mockResolvedValue({}),
-      expireTrials: vi.fn().mockResolvedValue({}),
     },
   };
 }
@@ -118,9 +117,14 @@ describe('EntitlementsAdminController — delegation', () => {
     expect(services.lifecycle.triggerDowngrade).toHaveBeenCalledWith('tenant-9', 'STARTER');
   });
 
-  it('runs the trial-expiry sweep with no arguments', async () => {
-    await controller.runTrialExpiry();
-    expect(services.lifecycle.expireTrials).toHaveBeenCalledWith();
+  it('mounts no trial-expiry route (TASK-1167 OD-3)', () => {
+    const proto = EntitlementsAdminController.prototype as unknown as Record<string, unknown>;
+    expect(proto.runTrialExpiry).toBeUndefined();
+    const paths = Object.getOwnPropertyNames(EntitlementsAdminController.prototype)
+      .map((name) => Reflect.getMetadata('path', proto[name] as object) as string | undefined)
+      .filter(Boolean);
+    expect(paths).not.toContain('trial-expiry/run');
+    expect(paths).toContain('tenants/:tenantId/downgrade');
   });
 });
 

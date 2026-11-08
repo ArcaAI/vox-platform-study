@@ -763,19 +763,11 @@ const COST_ROWS: PriceBookSeed[] = [
 // ---------------------------------------------------------------------------
 
 /**
- * Recurring plan fees, per period, in micros. TRIAL is free by design (it is a
- * one-week PRO-entitled window), so its zero is a product decision rather than
- * an unset placeholder.
+ * Recurring plan fees, per period, in micros. One row per plan (TASK-1167
+ * removed TRIAL and its $0 row, `B1000000-0000-0000-0001-000000000001`; the id
+ * is retired, not reused).
  */
 const PLAN_FEE_ROWS: PriceBookSeed[] = [
-  {
-    id: 'B1000000-0000-0000-0001-000000000001',
-    plane: AiPriceBookPlane.SELL,
-    rowKind: AiPriceRowKind.PLAN_FEE,
-    planTier: TenantPlan.TRIAL,
-    unitPriceMicros: 0n,
-    note: 'TRIAL is a free 1-week PRO-entitled window — zero is intentional, not a placeholder.',
-  },
   {
     id: 'B1000000-0000-0000-0001-000000000002',
     plane: AiPriceBookPlane.SELL,

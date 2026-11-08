@@ -85,14 +85,14 @@ const MATRIX_FIELDS = [
 const normalize = (value: unknown): unknown => (typeof value === 'bigint' ? Number(value) : value);
 
 describe('plan matrix parity — seed 15-entitlements.ts vs entitlements.constants.ts', () => {
-  it('the two copies describe the same four plans', () => {
+  it('the two copies describe the same three plans', () => {
     const seeded = PLAN_ENTITLEMENTS.map((row) => row.plan).sort();
     const constants = Object.keys(PLAN_ENTITLEMENT_DEFAULTS).sort();
     expect(seeded).toEqual(constants);
-    expect(seeded).toEqual(['ENTERPRISE', 'PRO', 'STARTER', 'TRIAL']);
+    expect(seeded).toEqual(['ENTERPRISE', 'PRO', 'STARTER']);
   });
 
-  for (const plan of [TenantPlan.STARTER, TenantPlan.TRIAL, TenantPlan.PRO, TenantPlan.ENTERPRISE]) {
+  for (const plan of [TenantPlan.STARTER, TenantPlan.PRO, TenantPlan.ENTERPRISE]) {
     it(`${plan} agrees field-for-field`, () => {
       const seedRow = PLAN_ENTITLEMENTS.find((row) => row.plan === plan);
       expect(seedRow, `seed is missing a ${plan} row`).toBeDefined();

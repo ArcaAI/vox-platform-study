@@ -36,7 +36,7 @@ export type WorkerSessionKind =
   | 'ingest-knowledge'
   // Server-side OCR enrichment @OnEvent handler.
   | 'ocr-enrichment'
-  // Trial-expiry + downgrade soft-disable lifecycle job.
+  // Explicit downgrade soft-disable lifecycle action.
   | 'entitlements-lifecycle'
   // Gate-edit mining worker (derived learning-loop corpus).
   | 'gate-edit-mining'

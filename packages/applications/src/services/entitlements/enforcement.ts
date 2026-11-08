@@ -1,9 +1,8 @@
 /**
- * Pure enforcement logic (Q10 + Q4).
+ * Pure enforcement logic (Q10).
  *
- * Kept free of NestJS/DB so the sensitive "block-new" comparison, the
- * newest-first soft-disable selection, and the trial-expiry predicate are
- * exhaustively unit-testable. The `EntitlementsService` / lifecycle jobs supply
+ * Kept free of NestJS/DB so the sensitive "block-new" comparison and the
+ * newest-first soft-disable selection are exhaustively unit-testable. The `EntitlementsService` / lifecycle jobs supply
  * the resolved limits, live counts, and persistence.
  */
 
@@ -69,14 +68,4 @@ export function selectResourcesToDisable(resources: DisableCandidate[], limit: n
   });
 
   return oldestFirst.slice(limit).map((r) => r.id);
-}
-
-/**
- * Q4 — has a trial clock elapsed? `trialEndsAt <= now`. Null clock (non-trial or
- * unset) is never expired. The trial-expiry job additionally filters
- * `plan === TRIAL` before flipping the plan to STARTER.
- */
-export function isTrialExpired(trialEndsAt: Date | null | undefined, now: Date = new Date()): boolean {
-  if (!trialEndsAt) return false;
-  return trialEndsAt.getTime() <= now.getTime();
 }

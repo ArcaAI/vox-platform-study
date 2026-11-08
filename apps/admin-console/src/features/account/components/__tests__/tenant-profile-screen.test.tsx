@@ -96,7 +96,6 @@ const ENTITLEMENTS: EntitlementCapabilities = {
   modelTier: 'full',
   rateLimitTier: 'relaxed',
   rateLimitPerMinute: null,
-  trial: { isTrial: false, trialEndsAt: null, daysRemaining: null, expired: false },
 };
 
 const NO_TENANT_BODY = {

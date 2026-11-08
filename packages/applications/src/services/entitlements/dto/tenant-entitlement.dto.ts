@@ -277,7 +277,7 @@ export class UpsertTenantEntitlementRequest {
 
   @ApiPropertyOptional({
     description:
-      'Grant (true) / deny (false) / inherit (null) the harness AGENTIC LOOP for this tenant . Inherit resolves the plan value: false on STARTER, true on TRIAL/PRO/ENTERPRISE. The consultation.loop.emergencyStop kill-switch can still subtract it platform-wide.',
+      'Grant (true) / deny (false) / inherit (null) the harness AGENTIC LOOP for this tenant . Inherit resolves the plan value: false on STARTER, true on PRO/ENTERPRISE. The consultation.loop.emergencyStop kill-switch can still subtract it platform-wide.',
     nullable: true,
   })
   @IsOptional()

@@ -107,10 +107,10 @@ describe('selectMostSpecificPrice — most-specific-wins', () => {
   it('prefers a tier-specific SELL row over the tier-agnostic default, and excludes another tier', () => {
     const tierAgnostic = candidate({ id: 'default', unitPriceMicros: 10n });
     const enterprise = candidate({ id: 'ent', planTier: TenantPlan.ENTERPRISE, unitPriceMicros: 8n });
-    const trial = candidate({ id: 'trial', planTier: TenantPlan.TRIAL, unitPriceMicros: 20n });
+    const starter = candidate({ id: 'starter', planTier: TenantPlan.STARTER, unitPriceMicros: 20n });
 
     const query = { provider: null, model: null, contextBand: null, planTier: TenantPlan.ENTERPRISE, tenantId: SYSTEM };
-    expect(selectMostSpecificPrice([tierAgnostic, enterprise, trial], query)?.id).toBe('ent');
+    expect(selectMostSpecificPrice([tierAgnostic, enterprise, starter], query)?.id).toBe('ent');
   });
 
   it('provider specificity outranks contextBand and planTier specificity', () => {

@@ -1,25 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { TenantPlan } from '@arcaai/domains';
 
-/**
- * Trial-clock snapshot for the countdown/expiry banner. A
- * tenant is "trial" while `plan === TRIAL`; `expired` flips once
- * `trialEndsAt < now` (until the scheduled downgrade job flips the plan).
- */
-export class TrialInfoResponse {
-  @ApiProperty({ description: 'Whether the tenant is currently on the TRIAL plan' })
-  isTrial: boolean;
-
-  @ApiPropertyOptional({ description: 'Trial end timestamp (ISO-8601); null when not on trial', nullable: true })
-  trialEndsAt?: string | null;
-
-  @ApiPropertyOptional({ description: 'Whole days remaining until trial expiry (0 when expired); null when not on trial', nullable: true })
-  daysRemaining?: number | null;
-
-  @ApiProperty({ description: 'True when on TRIAL and past trialEndsAt (pending auto-downgrade to STARTER)' })
-  expired: boolean;
-}
-
 /** One resolved capability with its live usage. */
 export class CapabilityUsageRow {
   @ApiProperty({ description: 'Stable capability key (e.g. "users", "storageBytes", "monthlyConsultations")' })
@@ -65,7 +46,7 @@ export class ResolvedFeaturesResponse {
 /**
  * The read-only capability/usage snapshot for a tenant:
  * resolved limits (seeded ← plan row ← tenant override) composed with live
- * usage from `getUsageStats`, plus features, tiers, and the trial clock.
+ * usage from `getUsageStats`, plus features and tiers.
  * Enforcement state is surfaced via `enforcementEnabled` (the kill-switch).
  */
 export class EntitlementCapabilitiesResponse {
@@ -101,7 +82,4 @@ export class EntitlementCapabilitiesResponse {
 
   @ApiPropertyOptional({ description: 'Per-tenant absolute rate override (req/min); null = use the tier', nullable: true })
   rateLimitPerMinute?: number | null;
-
-  @ApiProperty({ description: 'Trial clock snapshot', type: () => TrialInfoResponse })
-  trial: TrialInfoResponse;
 }

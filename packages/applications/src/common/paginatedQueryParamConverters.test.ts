@@ -449,12 +449,17 @@ describe('model registry expansion — Tenant/Media/Role/Tag/Webhook/Notificatio
   });
 
   it('Tenant: number / date / enum(+members) columns coerce', () => {
-    expect(deserializeFilterString('version[gte]:2;trialEndsAt[lte]:2026-08-01;plan[equals]:TRIAL', 'Tenant')).toEqual({
+    expect(deserializeFilterString('version[gte]:2;createdAt[lte]:2026-08-01;plan[equals]:STARTER', 'Tenant')).toEqual({
       version: { gte: 2 },
-      trialEndsAt: { lte: new Date('2026-08-01') },
-      plan: { equals: 'TRIAL' },
+      createdAt: { lte: new Date('2026-08-01') },
+      plan: { equals: 'STARTER' },
     });
     expect(() => deserializeFilterString('plan[equals]:GOLD', 'Tenant')).toThrow(BadRequestException);
+  });
+
+  it('Tenant: TRIAL is not a plan and trialEndsAt is not a column (TASK-1167)', () => {
+    expect(() => deserializeFilterString('plan[equals]:TRIAL', 'Tenant')).toThrow(BadRequestException);
+    expect(MODEL_FILTER_FIELD_TYPES.Tenant).not.toHaveProperty('trialEndsAt');
   });
 
   it('Media: size coerces to a number; resourceStatus is member-validated', () => {

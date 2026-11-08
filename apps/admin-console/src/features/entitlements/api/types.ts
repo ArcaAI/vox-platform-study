@@ -85,7 +85,6 @@ export interface EntitlementCapabilities {
   modelTier: string;
   rateLimitTier: string;
   rateLimitPerMinute?: number | null;
-  trial: TrialInfo;
 }
 
 export interface CapabilityUsageRow {
@@ -96,13 +95,6 @@ export interface CapabilityUsageRow {
   unlimited: boolean;
   nearLimit: boolean;
   exceeded: boolean;
-}
-
-export interface TrialInfo {
-  isTrial: boolean;
-  trialEndsAt?: string | null;
-  daysRemaining?: number | null;
-  expired: boolean;
 }
 
 /** GET/PUT /admin/entitlements/tenants/:tenantId/override (nullable feature tri-state). */
@@ -147,11 +139,4 @@ export interface DowngradeDisabledGroup {
   limit: number | null;
   disabledCount: number;
   ids: string[];
-}
-
-/** POST /admin/entitlements/trial-expiry/run result. */
-export interface TrialExpiryReport {
-  examined: number;
-  downgraded: number;
-  tenantIds: string[];
 }

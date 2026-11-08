@@ -172,7 +172,6 @@ export const AUDIT_LOG_FILTER_FIELD_TYPES = {
 export const TENANT_FILTER_FIELD_TYPES = {
   version: 'number',
   plan: enumFilterSpec(TenantPlan),
-  trialEndsAt: 'date',
   resourceStatus: enumFilterSpec(ResourceStatusType),
   resourceStatusUpdatedAt: 'date',
   createdAt: 'date',

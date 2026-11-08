@@ -265,7 +265,7 @@ export class RateLimitExplainResponse {
 /** Swagger shape for the plan projection (`PlanEntitlementResponse`, rate-limit fields only). */
 export class RateLimitPlanResponse {
   @ApiProperty() id!: string;
-  @ApiProperty({ enum: ['STARTER', 'TRIAL', 'PRO', 'ENTERPRISE'] }) plan!: string;
+  @ApiProperty({ enum: ['STARTER', 'PRO', 'ENTERPRISE'] }) plan!: string;
   @ApiProperty({ description: 'Named tier this plan selects when it carries no absolute limit.' }) rateLimitTier!: string;
   @ApiProperty({ required: false, nullable: true, description: 'ABSOLUTE requests-per-window; null = use the tier.' })
   rateLimitPerMinute?: number | null;

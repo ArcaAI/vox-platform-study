@@ -9,7 +9,6 @@ describe('modelTierForPlan', () => {
   it('maps each plan to its seeded model tier', () => {
     expect(modelTierForPlan(TenantPlan.STARTER)).toBe('base');
     expect(modelTierForPlan(TenantPlan.PRO)).toBe('full');
-    expect(modelTierForPlan(TenantPlan.TRIAL)).toBe('full'); // TRIAL = PRO
     expect(modelTierForPlan(TenantPlan.ENTERPRISE)).toBe('full_custom');
   });
 

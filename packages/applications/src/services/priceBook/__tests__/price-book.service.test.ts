@@ -220,6 +220,6 @@ describe('PriceBookService.resolveSellPrice / resolvePlanFee', () => {
 
   it('resolvePlanFee returns null when neither card carries the tier', async () => {
     mockRepository.findEffectivePlanFee.mockResolvedValue(null);
-    expect(await service.resolvePlanFee(TENANT, TenantPlan.TRIAL, new Date())).toBeNull();
+    expect(await service.resolvePlanFee(TENANT, TenantPlan.PRO, new Date())).toBeNull();
   });
 });

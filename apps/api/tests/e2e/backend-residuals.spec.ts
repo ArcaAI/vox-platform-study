@@ -132,7 +132,8 @@ test.describe('backend residuals (filter validation + recording fixture)', () =>
     expect(res.status()).toBe(400);
     const message = JSON.stringify(await res.json());
     expect(message).toContain('NOT_A_PLAN');
-    expect(message).toContain('TRIAL'); // allowed members listed
+    expect(message).toContain('STARTER'); // allowed members listed
+    expect(message).not.toContain('TRIAL'); // TASK-1167: TRIAL is no longer a plan
   });
 
   // --- 4. Recording-shaped audio fixture (P2-7a, owner env P2-7b) ------------

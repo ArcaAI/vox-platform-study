@@ -8,7 +8,6 @@ import type {
   EntitlementsEnabled,
   PlanEntitlement,
   TenantEntitlement,
-  TrialExpiryReport,
   UpdatePlanEntitlementRequest,
   UpsertTenantEntitlementRequest,
 } from './types';
@@ -42,7 +41,7 @@ export async function updatePlanEntitlement(plan: TenantPlan, body: UpdatePlanEn
   return (await patchWithEtag<PlanEntitlement>(`${BASE}/plans/${plan}`, body, `"${body.expectedVersion}"`)).data;
 }
 
-/** Effective capabilities (plan + override merge, usage, trial). */
+/** Effective capabilities (plan + override merge, usage). */
 export function getTenantEntitlements(tenantId: string): Promise<EntitlementCapabilities> {
   return getJson(`${BASE}/tenants/${encodeURIComponent(tenantId)}`);
 }
@@ -70,8 +69,4 @@ export function clearTenantOverride(tenantId: string): Promise<{ cleared: true }
 
 export function triggerDowngrade(tenantId: string, plan: TenantPlan): Promise<DowngradeReport> {
   return postJson(`${BASE}/tenants/${encodeURIComponent(tenantId)}/downgrade`, { plan });
-}
-
-export function runTrialExpiry(): Promise<TrialExpiryReport> {
-  return postJson(`${BASE}/trial-expiry/run`);
 }

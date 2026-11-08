@@ -6,7 +6,14 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { LIMIT_FIELDS, LIMIT_GROUPS } from '../plan-meta';
+import { LIMIT_FIELDS, LIMIT_GROUPS, PLAN_LABELS, PLAN_VALUES } from '../plan-meta';
+
+describe('plans (TASK-1167)', () => {
+  it('lists exactly Starter, Pro and Enterprise', () => {
+    expect(PLAN_VALUES).toEqual(['STARTER', 'PRO', 'ENTERPRISE']);
+    expect(Object.keys(PLAN_LABELS).sort()).toEqual(['ENTERPRISE', 'PRO', 'STARTER']);
+  });
+});
 
 /**
  * `MeterCapabilityKey` in

@@ -52,8 +52,8 @@ describe('TenantEntity — plan field', () => {
   });
 
   it('factory carries plan and defaults it to null', () => {
-    const withPlan = TenantFactory.CreateTenant({ name: 'Beta', key: 'BETA', plan: TenantPlan.TRIAL });
-    expect(withPlan.plan).toBe(TenantPlan.TRIAL);
+    const withPlan = TenantFactory.CreateTenant({ name: 'Beta', key: 'BETA', plan: TenantPlan.PRO });
+    expect(withPlan.plan).toBe(TenantPlan.PRO);
 
     const withoutPlan = TenantFactory.CreateTenant({ name: 'Gamma', key: 'GAMMA' });
     expect(withoutPlan.plan).toBeNull();

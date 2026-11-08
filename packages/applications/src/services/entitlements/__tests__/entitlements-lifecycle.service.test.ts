@@ -1,10 +1,9 @@
 /**
- * (Q4 trial-expiry + Q10 downgrade soft-disable) — lifecycle service.
+ * (Q10 downgrade soft-disable) — lifecycle service. TASK-1167 removed the
+ * trial-expiry sweep with the TRIAL plan.
  *
  * Behaviour under test (not the mock plumbing):
- *   - expireTrials: downgrades ONLY expired TRIAL tenants to STARTER, PLAN-ONLY
- *     (never touches resourceStatus), skips the system tenant + not-yet-expired
- *     trials, and emits a per-tenant SysEvent + trial-expired event.
+ *   - no trial-expiry sweep, no cron job.
  *   - triggerDowngrade: always relabels the plan; soft-disables NEWEST-first
  *     overflow rows ONLY when the kill-switch is ON (reversible DISABLED flip,
  *     never a delete); rejects the system tenant; grandfathers within-limit rows.
@@ -12,10 +11,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ResourceStatusType, SysEventType, TenantPlan } from '@arcaai/domains';
 import { EntitlementsLifecycleService } from '../entitlements-lifecycle.service';
-import { ENTITLEMENTS_DOWNGRADE_APPLIED_EVENT, ENTITLEMENTS_TRIAL_EXPIRED_EVENT } from '../entitlements-lifecycle.constants';
+import { ENTITLEMENTS_DOWNGRADE_APPLIED_EVENT } from '../entitlements-lifecycle.constants';
 
 const SYSTEM_TENANT_ID = '00000000-0000-0000-0000-000000000000';
-const FIXED_NOW = new Date('2026-03-17T09:41:23.456Z');
 const PAST = new Date('2026-03-01T00:00:00.000Z');
 const FUTURE = new Date('2026-04-01T00:00:00.000Z');
 
@@ -63,69 +61,25 @@ function makeService(baseClient: ReturnType<typeof makeBaseClient>, opts: { enfo
       },
     }),
   } as never;
-  const appSettings = { getValueWithDefault: vi.fn((_k: string, fallback: unknown) => fallback) } as never;
-  const schedulerRegistry = { addCronJob: vi.fn(), getCronJob: vi.fn(), deleteCronJob: vi.fn() } as never;
+  // Kept only to prove nothing is scheduled; the service no longer takes it.
+  const schedulerRegistry = { addCronJob: vi.fn(), getCronJob: vi.fn(), deleteCronJob: vi.fn() };
   const databaseService = { baseClient } as never;
   const eventEmitter = { emit: vi.fn() } as never;
   const cls = makeCls() as never;
-  const service = new EntitlementsLifecycleService(databaseService, entitlements, appSettings, schedulerRegistry, eventEmitter, cls);
-  return { service, eventEmitter, cls, entitlements };
+  const service = new EntitlementsLifecycleService(databaseService, entitlements, eventEmitter, cls);
+  return { service, eventEmitter, cls, entitlements, schedulerRegistry };
 }
 
-describe('EntitlementsLifecycleService.expireTrials', () => {
-  it('downgrades ONLY expired TRIAL tenants to STARTER, plan-only', async () => {
-    const baseClient = makeBaseClient({
-      tenant: {
-        findMany: vi.fn().mockResolvedValue([
-          { id: 't-expired', plan: TenantPlan.TRIAL, trialEndsAt: PAST, key: 'acme' },
-          { id: 't-active', plan: TenantPlan.TRIAL, trialEndsAt: FUTURE, key: 'globex' },
-        ]),
-        update: vi.fn().mockResolvedValue({}),
-      },
-    });
-    const { service, eventEmitter } = makeService(baseClient);
+describe('EntitlementsLifecycleService — no trial-expiry sweep (TASK-1167 OD-3)', () => {
+  it('exposes no expireTrials / getConfig and schedules no cron job', () => {
+    const { service, schedulerRegistry } = makeService(makeBaseClient());
+    const surface = service as unknown as Record<string, unknown>;
 
-    const report = await service.expireTrials(FIXED_NOW);
-
-    expect(report).toMatchObject({ examined: 2, downgraded: 1, tenantIds: ['t-expired'] });
-    expect(baseClient.tenant.update).toHaveBeenCalledTimes(1);
-    const call = (baseClient.tenant.update as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(call).toMatchObject({ where: { id: 't-expired' }, data: { plan: TenantPlan.STARTER } });
-    // PLAN-ONLY — resourceStatus must NOT be part of the update.
-    expect(call.data).not.toHaveProperty('resourceStatus');
-    expect(eventEmitter.emit).toHaveBeenCalledWith(ENTITLEMENTS_TRIAL_EXPIRED_EVENT, expect.objectContaining({ tenantId: 't-expired' }));
-  });
-
-  it('skips the reserved system tenant even if its trial looks expired', async () => {
-    const baseClient = makeBaseClient({
-      tenant: {
-        findMany: vi.fn().mockResolvedValue([{ id: SYSTEM_TENANT_ID, plan: TenantPlan.TRIAL, trialEndsAt: PAST, key: 'system' }]),
-        update: vi.fn().mockResolvedValue({}),
-      },
-    });
-    const { service } = makeService(baseClient);
-
-    const report = await service.expireTrials(FIXED_NOW);
-
-    expect(report.downgraded).toBe(0);
-    expect(baseClient.tenant.update).not.toHaveBeenCalled();
-  });
-
-  it('emits a per-tenant ResourceUpdated SysEvent attributed to the target tenant', async () => {
-    const baseClient = makeBaseClient({
-      tenant: {
-        findMany: vi.fn().mockResolvedValue([{ id: 't-expired', plan: TenantPlan.TRIAL, trialEndsAt: PAST, key: 'acme' }]),
-        update: vi.fn().mockResolvedValue({}),
-      },
-    });
-    const { service, eventEmitter } = makeService(baseClient);
-
-    await service.expireTrials(FIXED_NOW);
-
-    expect(eventEmitter.emit).toHaveBeenCalledWith(
-      SysEventType.ResourceUpdated,
-      expect.objectContaining({ tenantId: 't-expired', resourceId: 't-expired' }),
-    );
+    expect(surface.expireTrials).toBeUndefined();
+    expect(surface.getConfig).toBeUndefined();
+    expect(surface.handleScheduledTrialExpiry).toBeUndefined();
+    (surface.onModuleInit as (() => void) | undefined)?.();
+    expect(schedulerRegistry.addCronJob).not.toHaveBeenCalled();
   });
 });
 

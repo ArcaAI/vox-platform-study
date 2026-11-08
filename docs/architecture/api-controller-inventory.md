@@ -7,7 +7,7 @@
 
 Catalog of the NestJS API gateway (`apps/api`, port 8868): every live HTTP controller class, every HTTP/SSE handler, and the two raw WebSocket gateways. Companion to [overview.md](./overview.md). This is an architecture inventory, not a ticket README.
 
-**Sources (2026-08-18; TASK-882, 2026-09-06, removed `PipelinePolicyAdminController` (PipelinePolicy retired, no live column remained) — this doc was not updated at the time, so that section lingered until this pass; TASK-1004, 2026-09-24, removed `TextCompatController`, `SttCompatController` and `SttCompatGateway`; TASK-1006, 2026-09-25, removed `AudioPipelineController`, `AudioPipelineCatalogController` and `TenantSttConfigAdminController` (the pre-agent ASR pipeline stack; `agentSlug` → `ResolvedAsrSpec` is the only STT selector now), `TenantPipelineResyncController`, and the two synchronous summary handlers `generateSummary`/`generatePreSummary` on `ConsultationController` — the row-count edits below are traced exactly, but a fresh decorator recount has not been re-run since, so treat every OTHER number in this document as this doc's usual staleness risk, now compounded by three releases):** decorator recount of `apps/api/src/**/*.controller.ts` (`@Get` / `@Post` / `@Put` / `@Patch` / `@Delete` / `@Sse` / `@ApiEndpoint`, clustered per handler so `@Get`+`@Sse` counts as one); merged canvas `api-controller-inventory.canvas.tsx` (auth classification and notes); per-endpoint catalogs from the controller/gateway exploration transcripts. File wins if a transcript total disagrees — `SttInternalController` is **10** handlers.
+**Sources (2026-08-18; TASK-882, 2026-09-06, removed `PipelinePolicyAdminController` (PipelinePolicy retired, no live column remained) — this doc was not updated at the time, so that section lingered until this pass; TASK-1004, 2026-09-24, removed `TextCompatController`, `SttCompatController` and `SttCompatGateway`; TASK-1006, 2026-09-25, removed `AudioPipelineController`, `AudioPipelineCatalogController` and `TenantSttConfigAdminController` (the pre-agent ASR pipeline stack; `agentSlug` → `ResolvedAsrSpec` is the only STT selector now), `TenantPipelineResyncController`, and the two synchronous summary handlers `generateSummary`/`generatePreSummary` on `ConsultationController`; TASK-1167, 2026-11-08, removed `runTrialExpiry` from `EntitlementsAdminController` — the row-count edits below are traced exactly, but a fresh decorator recount has not been re-run since, so treat every OTHER number in this document as this doc's usual staleness risk, now compounded by three releases):** decorator recount of `apps/api/src/**/*.controller.ts` (`@Get` / `@Post` / `@Put` / `@Patch` / `@Delete` / `@Sse` / `@ApiEndpoint`, clustered per handler so `@Get`+`@Sse` counts as one); merged canvas `api-controller-inventory.canvas.tsx` (auth classification and notes); per-endpoint catalogs from the controller/gateway exploration transcripts. File wins if a transcript total disagrees — `SttInternalController` is **10** handlers.
 
 Global HTTP prefix is `api/v1` (`apps/api/src/main.ts`) except the prefix-excluded surfaces listed in [Completeness](#7-completeness). WebSocket paths are **not** under `api/v1`.
 
@@ -74,7 +74,7 @@ Mixed controllers are split into public vs JWT-only at the handler. The only mix
 | JWT only (`@ForbidApiKey` or no key path), including mixed JWT methods | 66 jwt-only classes + mixed JWT methods |      394 |
 | Public (`@Public()`), including mixed public methods                   | 4 public classes + mixed public methods |       15 |
 | Service token (`@Public()` + `X-Service-Token`)                        |                                       4 |       22 |
-| **Total**                                                              |                                  **98** |  **569** |
+| **Total**                                                              |                                  **98** |  **568** |
 
 API-key-reachable handlers: **138** — the whole business plane and `SttInternalController`'s
 documented carve-out, and nothing else. (TASK-1004 removed the v1-compat surface's 2 controllers /
@@ -129,7 +129,7 @@ One row per HTTP controller and WebSocket gateway. Sorted by API count descendin
 | DnaWritingStyleController                | `api/v1/dna-writing-styles`                                                |   14 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | @Authorize(); owner/doctor checks in service        | SSE job stream has no @StreamScope — ticket will 401.                                                                                    |
 | QueueAdminController                     | `api/v1/admin/queues`                                                      |   12 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:all                                          | SUPER_ADMIN BullMQ ops.                                                                                                                  |
 | TenantBucketController                   | `api/v1/admin/tenants/storage/buckets`                                     |   12 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | class manage:Tenant; methods Can*:Storage           | TenantOwnedResource on named buckets.                                                                                                    |
-| EntitlementsAdminController              | `api/v1/admin/entitlements`                                                |   11 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:all                                          | Plans, tenant overrides, trial expiry.                                                                                                   |
+| EntitlementsAdminController              | `api/v1/admin/entitlements`                                                |   10 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:all                                          | Plans, tenant overrides, trial expiry.                                                                                                   |
 | DepartmentController                     | `api/v1/admin/departments`                                                 |   10 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:Department                                   | Tree + users + prompt-config OCC.                                                                                                        |
 | RolesController                          | `api/v1/admin/rbac/roles`                                                  |   10 | JWT only                                     | forbidden (@ForbidApiKey)                                                               | manage:Role (reads CanAny read\|manage)             | Break-glass on deletes.                                                                                                                  |
 | StorageController                        | `api/v1/storage`                                                           |   10 | JWT + API key                                | media:file:write                                                                        | per-verb Storage                                    | MinIO/S3. TenantOwnedResource on named buckets.                                                                                          |
@@ -542,11 +542,11 @@ Every live HTTP `@Controller` class. Paths include `/api/v1` (TASK-1004 removed 
 
 - **File:** `src/modules/entitlements/entitlements-admin.controller.ts`
 - **Prefix:** `admin/entitlements` → `api/v1/admin/entitlements`
-- **api_count:** 11
+- **api_count:** 10
 - **Auth model:** JWT + API key
 - **API key:** `admin:entitlement:manage`
 - **JWT / other:** manage:all
-- **Notes:** Plans, tenant overrides, trial expiry.
+- **Notes:** Plans, tenant overrides, downgrade.
 
 - `GET /api/v1/admin/entitlements/enabled` — manage:all — admin:entitlement:manage — `getEnabled`
 - `PUT /api/v1/admin/entitlements/enabled` — manage:all — admin:entitlement:manage — `setEnabled`
@@ -558,7 +558,6 @@ Every live HTTP `@Controller` class. Paths include `/api/v1` (TASK-1004 removed 
 - `PUT /api/v1/admin/entitlements/tenants/:tenantId/override` — manage:all — admin:entitlement:manage — `upsertOverride`
 - `DELETE /api/v1/admin/entitlements/tenants/:tenantId/override` — manage:all — admin:entitlement:manage — `clearOverride`
 - `POST /api/v1/admin/entitlements/tenants/:tenantId/downgrade` — manage:all — admin:entitlement:manage — `triggerDowngrade`
-- `POST /api/v1/admin/entitlements/trial-expiry/run` — manage:all — admin:entitlement:manage — `runTrialExpiry`
 
 ### DepartmentController
 

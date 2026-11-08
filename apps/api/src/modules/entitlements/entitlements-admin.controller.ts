@@ -7,7 +7,6 @@ import {
   IEntitlementsService,
   PlanEntitlementResponse,
   TenantEntitlementResponse,
-  TrialExpiryReport,
   UpdatePlanEntitlementRequest,
   UpsertTenantEntitlementRequest,
 } from '@arcaai/applications';
@@ -168,7 +167,7 @@ export class EntitlementsAdminController {
     return { cleared: true };
   }
 
-  // ── Lifecycle actions (Q4/Q10) ─────────────────────────────────────────────
+  // ── Lifecycle action (Q10) ─────────────────────────────────────────────────
 
   @Post('tenants/:tenantId/downgrade')
   @ApiOperation({
@@ -178,11 +177,5 @@ export class EntitlementsAdminController {
   @ApiParam({ name: 'tenantId' })
   triggerDowngrade(@Param('tenantId') tenantId: string, @Body() body: TriggerDowngradeRequest): Promise<DowngradeReport> {
     return this.lifecycle.triggerDowngrade(tenantId, body.plan);
-  }
-
-  @Post('trial-expiry/run')
-  @ApiOperation({ summary: 'Manually run the trial-expiry sweep (Q4): downgrade every expired TRIAL tenant to STARTER, plan-only.' })
-  runTrialExpiry(): Promise<TrialExpiryReport> {
-    return this.lifecycle.expireTrials();
   }
 }

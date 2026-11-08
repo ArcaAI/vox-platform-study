@@ -97,6 +97,17 @@ describe('CreateTenantDialog', () => {
     expect(starterRadio.checked).toBe(true);
   });
 
+  it('offers exactly the Starter, Pro and Enterprise plans (TASK-1167 removed Trial)', () => {
+    renderWithProviders(<CreateTenantDialog open onOpenChange={() => {}} />);
+    const dialog = screen.getByRole('dialog');
+    goToStep2(dialog);
+
+    for (const plan of [/starter/i, /^pro\b/i, /enterprise/i]) {
+      expect(within(dialog).getByRole('radio', { name: plan })).toBeDefined();
+    }
+    expect(within(dialog).queryByRole('radio', { name: /trial/i })).toBeNull();
+  });
+
   it('defaults the admin step to "existing user" and shows the user picker', () => {
     renderWithProviders(<CreateTenantDialog open onOpenChange={() => {}} />);
     const dialog = screen.getByRole('dialog');

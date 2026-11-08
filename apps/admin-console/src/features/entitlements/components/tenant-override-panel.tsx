@@ -15,7 +15,7 @@ import { Textarea } from '@arcaai/ui/components/shadcn/textarea';
 import { GatewayError } from '@/shared/api';
 import type { TenantPlan } from '@/features/tenants/api/types';
 import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
-import { formatDateTime, formatNumber } from '@/shared/format';
+import { formatNumber } from '@/shared/format';
 import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
 import { useClearTenantOverride, useTenantEntitlements, useTenantOverride, useTriggerDowngrade, useUpsertTenantOverride } from '../api/hooks';
@@ -96,7 +96,7 @@ function UsageRow({ row }: { row: CapabilityUsageRow }) {
   );
 }
 
-/** Effective plan + override merge, usage counters and trial state. */
+/** Effective plan + override merge and usage counters. */
 function EffectiveEntitlementsCard({ tenantId }: { tenantId: string }) {
   const { data, isPending, error, refetch } = useTenantEntitlements(tenantId);
 
@@ -125,13 +125,6 @@ function EffectiveEntitlementsCard({ tenantId }: { tenantId: string }) {
             {`${data.modelTier} \u00b7 ${data.rateLimitTier}${data.rateLimitPerMinute != null ? ` \u00b7 ${data.rateLimitPerMinute}/min` : ''}`}
           </span>
         </div>
-        {data.trial.isTrial ? (
-          <p className={data.trial.expired ? 'text-destructive text-sm' : 'text-muted-foreground text-sm'}>
-            {data.trial.expired
-              ? 'Trial expired'
-              : `Trial ends ${formatDateTime(data.trial.trialEndsAt, 'date')} (${formatNumber(data.trial.daysRemaining)} days left)`}
-          </p>
-        ) : null}
       </div>
       <div className="@container">
         <div className="grid gap-4 @2xl:grid-cols-2">
