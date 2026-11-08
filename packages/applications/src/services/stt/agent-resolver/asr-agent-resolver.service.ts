@@ -13,7 +13,9 @@ import { ArgumentInvalidException, QuotaExceededException } from '@arcaai/except
 import type { AsrSessionWarning, AsrSpecCapture, ResolvedAgent, ResolvedAgentModel, ResolvedAsrSpec } from '@arcaai/types';
 import { STT_DIARIZATION_DEFAULT_EMBEDDING_MODEL_SETTING_KEY, STT_RECORDING_DEFAULT_CAPTURE_MODE_SETTING_KEY } from '@arcaai/types';
 import { AgentResolverService, ConnectionIdentityLookup, failedBindingKey, providerOverrideKey } from '../../agent/agent-resolver.service';
-import { resolveTaskDefaultModels } from '../../agent/inference-chain';
+import { openModelGate, resolveTaskDefaultModels } from '../../agent/inference-chain';
+import type { RoutingReader } from '../../agent/inference-chain';
+import { ModelUnavailableException, type TenantModelGate } from '../../ai-model/model-availability';
 import type { TaskDefaultKind, TaskDefaultModel } from '../../agent/inference-chain';
 import { readInferenceRetryPolicy } from '../../agent/inference-policy';
 import { effectiveAutoSwitch, fundingOfAgentRow, fundingOfSelfHostedCandidate } from '../../agent/text-generation-spec';
@@ -211,7 +213,7 @@ export class AsrAgentResolverService {
     @Optional() private readonly effectiveSettings?: EffectiveSettingsService,
     // TASK-1150 — tiers 2 and 3. Optional and TRAILING for the same arity reason; unwired, the chain
     // stops at the agent's own fallback.
-    @Optional() @Inject(IAiRoutingPolicyService) private readonly routing?: Pick<IAiRoutingPolicyServicePort, 'resolveDefault'>,
+    @Optional() @Inject(IAiRoutingPolicyService) private readonly routing?: RoutingReader,
     // TASK-1151 — the tenant half of the capture decision. Optional and TRAILING for the same arity
     // reason; unwired, the spec carries no capture and `apps/stt` stores no audio.
     @Optional() private readonly frontendConfigs?: TenantFrontendConfigRepository,
@@ -272,11 +274,13 @@ export class AsrAgentResolverService {
     // primary it funds. Funding is known once the primary's credential is, so a raw `false` is
     // resolved twice on the one path that needs it, and a raw `true` never is.
     const governance = readAgentFallbackGovernance(agent.compiledConfig.parameters);
-    const electTaskDefaults = () => resolveTaskDefaultModels(this.routing, tenantId, 'stt.transcribe', this.logger);
-    let resolvedCredentials = await this.resolveCredentials(agent, fallbackAgent, tenantId, governance.autoSwitch ? await electTaskDefaults() : []);
+    // TASK-1166 — plan limits, the tenant's switch-offs and suspended connections, for every tier.
+    const gate = await openModelGate(this.credentials, tenantId);
+    const electTaskDefaults = () => resolveTaskDefaultModels(this.routing, tenantId, 'stt.transcribe', this.logger, { gate, service: 'stt' });
+    let resolvedCredentials = await this.resolveCredentials(agent, fallbackAgent, tenantId, governance.autoSwitch ? await electTaskDefaults() : [], gate);
     const autoSwitch = effectiveAutoSwitch(governance.autoSwitch, resolvedCredentials.fundingTier ?? this.fundingWithoutCredential(agent));
     if (autoSwitch && !governance.autoSwitch) {
-      resolvedCredentials = await this.resolveCredentials(agent, fallbackAgent, tenantId, await electTaskDefaults());
+      resolvedCredentials = await this.resolveCredentials(agent, fallbackAgent, tenantId, await electTaskDefaults(), gate);
     }
     const { providerOverrides, fundingTier, connections, skipFallbackSlugs, taskDefaults } = resolvedCredentials;
     const retry = await readInferenceRetryPolicy(this.effectiveSettings, tenantId, this.logger);
@@ -650,6 +654,7 @@ export class AsrAgentResolverService {
     fallbackAgent: ResolvedAgent | null,
     tenantId: string,
     elected: readonly TaskDefaultModel[] = [],
+    gate: TenantModelGate | null = null,
   ): Promise<{
     providerOverrides?: SttProviderOverrides;
     fundingTier?: ProviderFunding;
@@ -680,7 +685,21 @@ export class AsrAgentResolverService {
       else if (taskDefaults.length > 0) taskDefaults[taskDefaults.length - 1] = { ...taskDefaults[taskDefaults.length - 1], connection: binding };
     };
 
+    await gate?.prefetch(positions.flatMap(({ model, place }) => (model && place !== 'tier' ? [model] : [])));
     for (const { model, place, kind } of positions) {
+      // TASK-1166 — the selected model and the agent's own fallbacks. (Task defaults are gated where
+      // they are elected.) The ASR spec cannot promote a fallback to primary, so a selected model the
+      // tenant may not use fails CLOSED whatever autoSwitch says; a fallback is skipped.
+      if (gate && model && place !== 'tier') {
+        const verdict = await gate.check(model, 'stt');
+        if (!verdict.available) {
+          if (place === 'primary') throw new ModelUnavailableException(verdict.reason, model.slug, tenantId);
+          this.logger.warn({ message: 'STT fallback skipped: not available to this tenant', tenantId, agentSlug: agent.slug, modelSlug: model.slug, reason: verdict.reason });
+          skipFallbackSlugs.add(model.slug);
+          seenSlugs.add(model.slug);
+          continue;
+        }
+      }
       if (place === 'tier' && model) {
         if (seenSlugs.has(model.slug)) continue;
         taskDefaults.push({ kind: kind as TaskDefaultKind, model });

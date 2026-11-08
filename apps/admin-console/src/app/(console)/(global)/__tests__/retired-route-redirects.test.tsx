@@ -56,8 +56,7 @@ const RETIRED_ROUTES: ReadonlyArray<readonly [route: string, modulePath: string,
   // of the PromptTemplate surface onto its own route.
   ['/prompt-studio', '../prompt-studio/page', '/prompt-templates?tab=governance'],
   ['/pstudio', '../pstudio/page', '/db-studio'],
-  // (`/ai-platform` left this table in TASK-1166: it is the AI Platform Overview again and has a
-  // rail entry, so it is no longer a retired route.)
+  // `/ai-platform` was a redirect here; TASK-1166 made it the AI Platform Overview (it has a rail entry), so it is no longer a retired route.
   // TASK-862 removed Provider Reconciliation outright; the URL forwards to the
   // consumption & cost dashboard for one release.
   ['/ai-operations/reconciliation', '../ai-operations/reconciliation/page', '/ai-operations/consumption'],

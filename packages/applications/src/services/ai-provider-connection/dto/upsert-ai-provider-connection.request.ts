@@ -220,4 +220,16 @@ export class UpsertAiProviderConnectionRequest {
   @IsInt()
   @Min(0)
   expectedVersion?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'TASK-1166 AC-E2 — REQUIRED when a platform administrator writes another tenant’s endpoint (10 to 500 characters, ' +
+      'otherwise 400 `GOVERNANCE_REASON_REQUIRED`); shown to that tenant’s admins and kept in the audit trail. Ignored on ' +
+      'the tenant’s own writes and on platform rows. Never stored on the connection.',
+    example: 'Rotating the vendor account after a key leak.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  reason?: string;
 }

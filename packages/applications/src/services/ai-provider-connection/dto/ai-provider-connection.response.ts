@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ModelTaskType } from '@arcaai/domains';
 import { CONNECTION_ENABLED_SEMANTICS, PROVIDER_SERVICES, PROVIDER_TYPE_IDS, type ProviderTypeId } from '../constants';
+import { ConnectionGovernanceResponse } from '../governance/dto/ai-provider-connection-governance.response';
 
 /**
  * One model DECLARED on this connection (TASK-890 §3.7a) — a projection of the
@@ -140,6 +141,22 @@ export class AiProviderConnectionResponse {
 
   @ApiProperty({ description: 'TASK-1166 — when the health was last measured (ISO 8601); `null` = never.', nullable: true })
   healthCheckedAt!: string | null;
+
+  @ApiProperty({
+    description:
+      'TASK-1166 (D-2) — the platform suspended this endpoint: it serves no inference and only the platform can restore ' +
+      'it. The tenant may still edit it, but not enable it (409 `CONNECTION_SUSPENDED`).',
+  })
+  suspended!: boolean;
+
+  @ApiPropertyOptional({
+    type: ConnectionGovernanceResponse,
+    nullable: true,
+    description:
+      'TASK-1166 AC-E5 — single-row GET only: the latest platform action on this tenant endpoint (state, action, reason, ' +
+      'who acted and when), or `null` when the platform never acted. Absent on lists and on platform rows’ placeholders.',
+  })
+  governance?: ConnectionGovernanceResponse | null;
 
   @ApiProperty({ description: 'Row version for optimistic concurrency. 0 when no row exists yet.' })
   version!: number;

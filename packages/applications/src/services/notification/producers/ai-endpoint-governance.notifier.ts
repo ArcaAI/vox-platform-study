@@ -18,10 +18,6 @@
 // action row.
 //
 // BEST EFFORT, always: any failure is logged by error NAME and swallowed, never thrown into the action.
-//
-// INTEGRATION (orchestrator, needs schema + catalogue): `NotificationCategory` has no AI-provider value
-// yet. Until `AI_PROVIDER` is added to the enum (enums.prisma + migration) and to
-// `NOTIFICATION_CATALOGUE`, `createSystem` rejects the category and this producer logs and skips.
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import { AiProviderConnectionActionEntity, NotificationCategory, ResourceStatusType, UserRoleAssignmentRepository } from '@arcaai/domains';
@@ -35,11 +31,8 @@ const TENANT_ADMIN_ROLE_NAME = 'TENANT_ADMIN';
 /** Pointer type for `Notification.subjectType`; matches `AI_PROVIDER_CONNECTION_SUBJECT`. */
 const SUBJECT_TYPE = 'AiProviderConnection';
 
-/**
- * The "AI provider" category of AC-E4. NOT YET A MEMBER of the Prisma enum — see the INTEGRATION note
- * above. The double cast is deliberate and greppable; delete it when the enum value lands.
- */
-export const AI_ENDPOINT_GOVERNANCE_NOTIFICATION_CATEGORY = 'AI_PROVIDER' as unknown as Exclude<NotificationCategory, 'GENERAL'>;
+/** The "AI provider" category of AC-E4 (catalogue copy in `notification-catalogue.ts`). */
+export const AI_ENDPOINT_GOVERNANCE_NOTIFICATION_CATEGORY: Exclude<NotificationCategory, 'GENERAL'> = NotificationCategory.AI_PROVIDER;
 
 /** `ai-endpoint-governance:<actionId>` — one notification per action per admin, ever. */
 export function aiEndpointGovernanceDedupeKey(actionId: string): string {

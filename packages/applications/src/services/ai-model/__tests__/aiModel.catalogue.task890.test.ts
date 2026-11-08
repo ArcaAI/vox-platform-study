@@ -334,6 +334,9 @@ describe('TASK-890 AiModelService.getCatalogue', () => {
         'id',
         'isPlatformDefaultFor',
         'name',
+        // TASK-1166 — plan limit and tenant switch-off, per row (D-3).
+        'notInPlan',
+        'optedOut',
         'pipelineTag',
         'provider',
         // TASK-1085 — the provider-native addressing a test override takes (never the storage locator).

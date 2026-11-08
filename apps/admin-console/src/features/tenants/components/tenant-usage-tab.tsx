@@ -6,6 +6,7 @@ import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { formatBytes, formatNumber, formatPercent } from '@/shared/format';
 import { ErrorState } from '@/shared/state/error-state';
 import { useTenantStorageBreakdown, useTenantUsage } from '../api/hooks';
+import { TenantAiUsageSection } from './tenant-ai-usage-section';
 
 /** TASK-959 — fixed-point decimal-string GB -> "1.23 GB"; extra precision under 1 GB so a small figure doesn't round to "0.00 GB". */
 function formatDecimalGb(value: string | null | undefined): string {
@@ -75,6 +76,7 @@ export function TenantUsageTab({ id }: { id: string }) {
           </div>
         ) : null}
       </Card>
+      <TenantAiUsageSection tenantId={id} />
     </div>
   );
 }

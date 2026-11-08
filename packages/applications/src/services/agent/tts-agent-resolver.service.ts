@@ -18,7 +18,8 @@ import { IAiRoutingPolicyService } from '../ai-routing-policy/IAiRoutingPolicySe
 import type { IAiRoutingPolicyService as IAiRoutingPolicyServicePort } from '../ai-routing-policy/IAiRoutingPolicyService';
 import { EffectiveSettingsService } from '../settings-registry/effective-settings.service';
 import { AgentResolverService, ConnectionIdentityLookup, providerOverrideKey } from './agent-resolver.service';
-import { resolveTaskDefaultModels } from './inference-chain';
+import { admitFallbackModel, admitSelectedModel, openModelGate, resolveTaskDefaultModels } from './inference-chain';
+import type { RoutingReader } from './inference-chain';
 import { readInferenceRetryPolicy } from './inference-policy';
 import { effectiveAutoSwitch, fundingOfAgentRow, fundingOfSelfHostedCandidate } from './text-generation-spec';
 import {
@@ -122,7 +123,7 @@ export class TtsAgentResolverService {
     @Optional() @Inject(IProviderConnectionService) private readonly connections?: IProviderConnectionServicePort,
     @Optional() private readonly credentials?: ProviderCredentialResolver,
     // TASK-1150 — tiers 2 and 3. Unwired, the chain stops at the agent's own fallback.
-    @Optional() @Inject(IAiRoutingPolicyService) private readonly routing?: Pick<IAiRoutingPolicyServicePort, 'resolveDefault'>,
+    @Optional() @Inject(IAiRoutingPolicyService) private readonly routing?: RoutingReader,
     // TASK-1150 — the `inference.retry.*` settings. Unwired, the spec states no retry policy.
     @Optional() private readonly effectiveSettings?: EffectiveSettingsService,
   ) {}
@@ -158,27 +159,37 @@ export class TtsAgentResolverService {
     // candidate of this chain. Both are per-request state, so they are built here rather
     // than held on the service: a credential must never outlive the request that resolved it.
     const context: ChainContext = { identities: new ConnectionIdentityLookup(this.connections, 'tts', tenantId), memo: new Map() };
-    const selected = await this.source(agent, primaryModel, 'primary', tenantId, overrides, context);
-
     const governance = readAgentFallbackGovernance(agent.compiledConfig.parameters);
+    // TASK-1166 — plan limits, the tenant's switch-offs and suspended connections, for every tier.
+    const gate = await openModelGate(this.credentials, tenantId);
+    await gate?.prefetch([primaryModel, ...fallbackTtsModelsOf(agent)]);
+    const admitted = await admitSelectedModel(gate, primaryModel, 'tts', governance.autoSwitch, { tenantId, agentSlug: agent.slug }, this.logger);
+    const selected = admitted ? await this.source(agent, primaryModel, 'primary', tenantId, overrides, context) : null;
+
     const chain: TtsCandidateSource[] = [];
     const push = (source: TtsCandidateSource | null): void => {
       if (source) chain.push(source);
     };
+    const admitFallback = (owner: ResolvedAgent, model: ResolvedAgentModel, kind: string) =>
+      admitFallbackModel(gate, model, 'tts', { tenantId, agentSlug: owner.slug, kind }, this.logger);
 
     if (governance.agentSlug && governance.agentSlug !== agent.slug) {
       const fallbackAgent = await this.tryResolveAgent(tenantId, governance.agentSlug, 'fallback agent', agent.slug);
       const model = fallbackAgent ? primaryTtsModelOf(fallbackAgent) : undefined;
-      if (fallbackAgent && model) push(await this.source(fallbackAgent, model, 'fallback-agent', tenantId, overrides, context));
+      if (fallbackAgent && model && (await admitFallback(fallbackAgent, model, 'fallback-agent'))) {
+        push(await this.source(fallbackAgent, model, 'fallback-agent', tenantId, overrides, context));
+      }
     } else {
-      for (const model of fallbackTtsModelsOf(agent)) push(await this.source(agent, model, 'fallback-model', tenantId, overrides, context));
+      for (const model of fallbackTtsModelsOf(agent)) {
+        if (await admitFallback(agent, model, 'fallback-model')) push(await this.source(agent, model, 'fallback-model', tenantId, overrides, context));
+      }
     }
 
     // TASK-1150 (owner decision 2026-11-04, OD-4, OD-15, reversing TASK-890 OD-M's "the chain stops
     // at the agent") — tiers 2 and 3 are read from the task election, for the model only.
     const autoSwitch = selected ? effectiveAutoSwitch(governance.autoSwitch, selected.fundingTier) : governance.autoSwitch;
     if (autoSwitch) {
-      for (const { kind, model } of await resolveTaskDefaultModels(this.routing, tenantId, 'tts.synthesize', this.logger)) {
+      for (const { kind, model } of await resolveTaskDefaultModels(this.routing, tenantId, 'tts.synthesize', this.logger, { gate, service: 'tts' })) {
         push(await this.source(agent, model, kind, tenantId, overrides, context));
       }
     }
@@ -197,7 +208,7 @@ export class TtsAgentResolverService {
         tenantId,
         agentSlug: agent.slug,
         modelSlug: primaryModel.slug,
-        reason: 'primary-connection-unavailable',
+        reason: admitted ? 'primary-connection-unavailable' : 'primary-model-unavailable',
       });
     }
 

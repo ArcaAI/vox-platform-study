@@ -130,6 +130,13 @@ export const TASK_773_ADMIN_SCOPE_MAP: readonly AdminScopeMapRow[] = [
     controllerClass: 'ProviderConnectionController',
     adminScope: 'admin:ai-provider:manage',
   },
+  // TASK-1166 (D-2) — born with its svc twin (not part of 276f96a32; listed so boot audit H covers it).
+  // Same prefix and area as `ProviderConnectionController`, so it reuses that admin scope.
+  {
+    file: 'apps/api/src/modules/ai-provider-governance/ai-provider-governance.controller.ts',
+    controllerClass: 'ProviderGovernanceController',
+    adminScope: 'admin:ai-provider:manage',
+  },
   {
     file: 'apps/api/src/modules/ai-service-admin/ai-service-admin.controller.ts',
     controllerClass: 'AiServiceAdminController',

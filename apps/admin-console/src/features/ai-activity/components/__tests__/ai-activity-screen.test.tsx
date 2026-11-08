@@ -1,0 +1,209 @@
+/**
+ * TASK-1166 AC-F4 — Inference activity: filters, chart from the summary, a keyset table of
+ * requests, the Providers tab, the request drawer, and the loading / empty / error / no-results
+ * states. The tenant view shows its own tenant only.
+ */
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { axe } from 'vitest-axe';
+
+import { renderWithProviders } from '@/test/render';
+
+import { AiActivityScreen } from '../ai-activity-screen';
+import { NILAVU, REQUESTS, SAHYA, SUMMARY, TENANT_SESSION, request, stubFetch } from './fixtures';
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+async function requestsTable() {
+  return screen.findByRole('table', { name: 'Inference requests' });
+}
+
+describe('AiActivityScreen — Requests tab (platform view)', () => {
+  it('shows the headline numbers from the summary and one row per request with tenant and tier', async () => {
+    stubFetch();
+    renderWithProviders(<AiActivityScreen />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Inference activity' })).toBeDefined();
+    const stats = await screen.findByRole('region', { name: 'Activity summary' });
+    expect(within(stats).getByText('48,210')).toBeDefined();
+    expect(within(stats).getByText('1.9%')).toBeDefined();
+    expect(within(stats).getByText('3.1%')).toBeDefined();
+    expect(within(stats).getByText('2.8 s')).toBeDefined();
+
+    const table = await requestsTable();
+    const row = within(table).getByRole('row', { name: /req_3a9f61d0/ });
+    expect(within(row).getByText('Sahya Heart Institute')).toBeDefined();
+    expect(within(row).getByText('4 · Platform default')).toBeDefined();
+    expect(within(row).getByText('medgemma-7b-q4')).toBeDefined();
+    expect(within(row).getByText('Succeeded')).toBeDefined();
+    // A failed request carries text, not just colour.
+    expect(within(within(table).getByRole('row', { name: /req_c4f0a813/ })).getByText('Failed')).toBeDefined();
+  });
+
+  it('asks for a window of at most seven days', async () => {
+    const seen: string[] = [];
+    stubFetch({ seen });
+    renderWithProviders(<AiActivityScreen />);
+    await requestsTable();
+    const call = seen.find((entry) => entry.startsWith('/api/hope/admin/inference-requests?'))!;
+    const params = new URL(call, 'http://localhost').searchParams;
+    expect(Date.parse(params.get('to')!) - Date.parse(params.get('from')!)).toBeLessThanOrEqual(7 * 86_400_000);
+    expect(params.get('tenantId')).toBeNull();
+  });
+
+  it('narrows to one tenant when the Tenant filter is set', async () => {
+    const seen: string[] = [];
+    stubFetch({ seen });
+    renderWithProviders(<AiActivityScreen />);
+    await requestsTable();
+    const tenant = (await screen.findByLabelText('Tenant')) as HTMLSelectElement;
+    await waitFor(() => expect(within(tenant).getByRole('option', { name: 'Sahya Heart Institute' })).toBeDefined());
+    fireEvent.change(tenant, { target: { value: SAHYA } });
+    await waitFor(() => expect(seen.some((entry) => entry.includes('inference-requests?') && entry.includes(`tenantId=${SAHYA}`))).toBe(true));
+  });
+
+  it('filters by status and task', async () => {
+    const seen: string[] = [];
+    stubFetch({ seen });
+    renderWithProviders(<AiActivityScreen />);
+    await requestsTable();
+    fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'error' } });
+    fireEvent.change(screen.getByLabelText('Task'), { target: { value: 'stt' } });
+    await waitFor(() => expect(seen.some((entry) => entry.includes('inference-requests?') && entry.includes('status=error') && entry.includes('service=stt'))).toBe(true));
+  });
+
+  it('loads the next keyset page on request', async () => {
+    const seen: string[] = [];
+    stubFetch({
+      seen,
+      pages: [
+        { data: [request({ requestId: 'req_first' })], nextCursor: '1', hasMore: true },
+        { data: [request({ requestId: 'req_second' })], nextCursor: null, hasMore: false },
+      ],
+    });
+    renderWithProviders(<AiActivityScreen />);
+    const table = await requestsTable();
+    expect(within(table).queryByText('req_second')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    expect(await within(table).findByText('req_second')).toBeDefined();
+    expect(seen.some((entry) => entry.includes('cursor=1'))).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+  });
+
+  it('draws the requests chart from the summary buckets', async () => {
+    stubFetch();
+    renderWithProviders(<AiActivityScreen />);
+    expect(await screen.findByRole('img', { name: /Requests per hour/ })).toBeDefined();
+  });
+});
+
+describe('AiActivityScreen — states', () => {
+  it('shows skeletons while loading', () => {
+    stubFetch();
+    renderWithProviders(<AiActivityScreen />);
+    expect(screen.getByRole('status', { name: 'Loading requests' })).toBeDefined();
+  });
+
+  it('shows the empty state with links to set up providers and task defaults', async () => {
+    stubFetch({ requests: [], summary: { ...SUMMARY, requests: 0, attempts: 0, failedRequests: 0, failurePct: null, fallbackServedPct: null, p95LatencyMs: null, buckets: [] } });
+    renderWithProviders(<AiActivityScreen />);
+    expect(await screen.findByText('No inference requests yet')).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Open Providers' }).getAttribute('href')).toBe('/ai-providers');
+    expect(screen.getByRole('link', { name: 'Open Task defaults' }).getAttribute('href')).toBe('/task-defaults');
+  });
+
+  it('shows an error with Try again and keeps the page', async () => {
+    stubFetch({ fail: ['/inference-requests'] });
+    renderWithProviders(<AiActivityScreen />);
+    expect(await screen.findByText('Activity could not load')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeDefined();
+  });
+
+  it('says no request matches the filters and offers to clear them', async () => {
+    stubFetch({ requests: [] });
+    renderWithProviders(<AiActivityScreen />, { searchParams: '?status=error' });
+    expect(await screen.findByText('No requests match these filters')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeDefined();
+    expect(screen.getByLabelText('Status')).toBeDefined();
+  });
+});
+
+describe('AiActivityScreen — Providers tab', () => {
+  it('lists every provider with its tenant and error rate in the platform view', async () => {
+    stubFetch();
+    renderWithProviders(<AiActivityScreen />, { searchParams: '?tab=providers' });
+    const table = await screen.findByRole('table', { name: 'Provider health' });
+    const ollama = within(table).getByRole('row', { name: /Ollama \(GPU-2\)/ });
+    expect(within(ollama).getByText('Built-in')).toBeDefined();
+    expect(within(ollama).getByText('Unreachable')).toBeDefined();
+    expect(within(ollama).getByText('32.1%')).toBeDefined();
+    const nilavu = within(table).getByRole('row', { name: /Nilavu GPU server/ });
+    expect(within(nilavu).getByText('Nilavu Care Hospital')).toBeDefined();
+    expect(within(table).getByRole('columnheader', { name: 'Tenant' })).toBeDefined();
+  });
+
+  it('has no tenant column in the tenant view', async () => {
+    stubFetch({ session: TENANT_SESSION });
+    renderWithProviders(<AiActivityScreen />, { searchParams: '?tab=providers' });
+    const table = await screen.findByRole('table', { name: 'Provider health' });
+    expect(within(table).queryByRole('columnheader', { name: 'Tenant' })).toBeNull();
+  });
+});
+
+describe('AiActivityScreen — tenant view', () => {
+  it('reads its own tenant only and has no Tenant filter', async () => {
+    const seen: string[] = [];
+    stubFetch({ session: TENANT_SESSION, seen });
+    renderWithProviders(<AiActivityScreen />);
+    await requestsTable();
+    expect(screen.queryByLabelText('Tenant')).toBeNull();
+    expect(screen.getAllByText(/Nilavu Care Hospital only/i).length).toBeGreaterThan(0);
+    expect(seen.some((entry) => entry.includes('inference-requests?') && entry.includes(`tenantId=${NILAVU}`))).toBe(true);
+  });
+});
+
+describe('AiActivityScreen — request drawer', () => {
+  it('traces the request tier by tier with retries, error class, latency, locality and compute sources', async () => {
+    stubFetch();
+    renderWithProviders(<AiActivityScreen />);
+    const table = await requestsTable();
+    fireEvent.click(within(within(table).getByRole('row', { name: /req_3a9f61d0/ })).getByRole('button', { name: /req_3a9f61d0/ }));
+    const drawer = await screen.findByRole('dialog');
+    await waitFor(() => expect(within(drawer).getAllByText('1 · Selected').length).toBeGreaterThan(0));
+    expect(within(drawer).getAllByText('4 · Platform default').length).toBeGreaterThan(0);
+    expect(within(drawer).getAllByText('Retry 3').length).toBe(1);
+    expect(within(drawer).getAllByText('Connect').length).toBe(4);
+    expect(within(drawer).getAllByText('Pseudonymized: Yes').length).toBeGreaterThan(0);
+    expect(within(drawer).getAllByText('Pseudonymized: No').length).toBeGreaterThan(0);
+    expect(within(drawer).getAllByText(/Cloud/).length).toBeGreaterThan(0);
+    expect(within(drawer).getAllByText(/Self-hosted|Local/).length).toBeGreaterThan(0);
+    const compute = within(drawer).getByRole('region', { name: 'Compute for the served attempt' });
+    expect(within(compute).getByText('5.8 s')).toBeDefined();
+    expect(within(compute).getAllByText('Measured').length).toBe(2);
+    expect(within(compute).getByText('Apportioned')).toBeDefined();
+    expect(within(drawer).getByText('0af7651916cd43dd8448eb211c80319c')).toBeDefined();
+  });
+
+  it('is axe-clean with the drawer open', async () => {
+    stubFetch();
+    renderWithProviders(<AiActivityScreen />);
+    const table = await requestsTable();
+    fireEvent.click(within(within(table).getByRole('row', { name: /req_3a9f61d0/ })).getByRole('button', { name: /req_3a9f61d0/ }));
+    const drawer = await screen.findByRole('dialog');
+    await waitFor(() => expect(within(drawer).getAllByText('1 · Selected').length).toBeGreaterThan(0));
+    expect((await axe(drawer)).violations).toEqual([]);
+  });
+});
+
+describe('AiActivityScreen — accessibility', () => {
+  it('is axe-clean on both tabs', async () => {
+    stubFetch();
+    const { container } = renderWithProviders(<AiActivityScreen />);
+    await requestsTable();
+    expect((await axe(container)).violations).toEqual([]);
+  });
+});
+
+void REQUESTS;

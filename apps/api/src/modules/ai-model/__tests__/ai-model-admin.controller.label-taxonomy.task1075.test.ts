@@ -16,7 +16,7 @@ describe('AiModelAdminController update — labelTaxonomy (TASK-1075)', () => {
 
   it('forwards labelTaxonomy untouched with the If-Match version folded in', async () => {
     const update = vi.fn().mockResolvedValue({ id: 'm1', version: 5 });
-    const controller = new AiModelAdminController({ update } as never, {} as never, {} as never, {} as never);
+    const controller = new AiModelAdminController({ update } as never, {} as never, {} as never, {} as never, {} as never);
     const labelTaxonomy = { stoplist: ['blood'], minChars: 3, lexicon: { MEDICATION: { terms: ['penicillin'] } } };
 
     await controller.update('m1', { labelTaxonomy, expectedVersion: 99 } as never, 4);

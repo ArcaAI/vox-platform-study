@@ -68,6 +68,7 @@ import { RateLimitAdminModule } from './modules/admin-rate-limit/rate-limit-admi
 // /admin/ai-services read-only Guardrail/NLP proxy plane.
 import { AiInferenceModule } from './modules/ai-inference/ai-inference.module';
 import { AiProviderConnectionModule } from './modules/ai-provider-connection/ai-provider-connection.module';
+import { AiProviderGovernanceModule } from './modules/ai-provider-governance/ai-provider-governance.module';
 import { AiRoutingPolicyModule } from './modules/ai-routing-policy/ai-routing-policy.module';
 import { AiServiceAdminModule } from './modules/ai-service-admin/ai-service-admin.module';
 import { NlpTaskInstructionsModule } from './modules/nlp-task-instructions/nlp-task-instructions.module';
@@ -485,6 +486,8 @@ const featureModules: any[] = [
   // `/admin/ai-runtime-profiles` (ceilings moved onto the connection row,
   // hyper-parameters onto the Agent) and the `/admin/ai-providers` alias.
   AiProviderConnectionModule,
+  // TASK-1166 (D-2) — platform suspend / restore / history of a tenant's own endpoint.
+  AiProviderGovernanceModule,
   // /admin/routing-policies — the ordered N-way candidate chain
   // over those two: which providers serve a task, in what order, and what may
   // happen on failure. Super-admin-authored, enforced imperatively.

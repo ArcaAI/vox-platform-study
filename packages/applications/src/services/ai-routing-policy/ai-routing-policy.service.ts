@@ -5,6 +5,7 @@ import { ClsService } from 'nestjs-cls';
 import { ArgumentInvalidException, OptimisticConcurrencyException } from '@arcaai/exceptions';
 import {
   AiExplicitProviderMode,
+  AiModelEntity,
   AiModelRepository,
   AiProviderConnectionRepository,
   AiRoutingPolicyEntity,
@@ -39,8 +40,11 @@ import { IProviderConnectionService, ProviderService } from '../ai-provider-conn
 import {
   GenerationCapabilitySelector,
   IAiRoutingPolicyService,
+  OrderedTaskDefaults,
   ResolveDefaultOptions,
+  ResolveOrderedDefaultsOptions,
   ResolveRoutingOptions,
+  TASK_DEFAULTS_PER_TIER,
   ResolvedGenerationCapabilities,
   ResolvedTaskDefault,
 } from './IAiRoutingPolicyService';
@@ -249,6 +253,28 @@ export class AiRoutingPolicyService extends BaseService implements IAiRoutingPol
         )
       : null;
     return { tenantId, taskKey, source, policy, model: model && model.resourceStatus === ResourceStatusType.ENABLED ? model : null };
+  }
+
+  async resolveOrderedDefaults(tenantId: string, taskKey: string, options: ResolveOrderedDefaultsOptions): Promise<OrderedTaskDefaults> {
+    this.assertKnownTaskKey(taskKey);
+    const tierTenantId = options.tier === 'system' ? SYSTEM_TENANT_ID : tenantId;
+    const limit = Math.max(0, Math.min(options.limit ?? TASK_DEFAULTS_PER_TIER, TASK_DEFAULTS_PER_TIER));
+    // Parked rows are read for the same reason `resolveDefault` reads them: the veto.
+    const rows = await this.readCandidateRows([tierTenantId], taskKey, { includeParked: true });
+    const live = rows.filter((row) => row.tenantId === tierTenantId && isLiveRow(row));
+    if (options.tier === 'tenant' && tenantId !== SYSTEM_TENANT_ID && live.length === 0) {
+      if (rows.some((row) => row.tenantId === tenantId && row.isDefault && !isLiveRow(row))) throw new TaskSelectionVetoedError(tenantId, taskKey);
+      return { source: null, models: [] };
+    }
+    if (live.length === 0) return { source: null, models: [] };
+
+    // The elected default leads (what `resolveDefault` has always served first), then `priority`.
+    const ordered = [...live].sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.priority - b.priority || b.policyVersion - a.policyVersion);
+    const modelIds = [...new Set(ordered.map((row) => row.modelId).filter((id): id is string => !!id))];
+    const found = modelIds.length > 0 ? await this.aiModelRepository.findAll({ filters: { id: { in: modelIds } } as never }) : [];
+    const byId = new Map(found.filter((model) => model.resourceStatus === ResourceStatusType.ENABLED).map((model) => [model.id, model]));
+    const models = modelIds.map((id) => byId.get(id)).filter((model): model is AiModelEntity => !!model).slice(0, limit);
+    return { source: options.tier === 'system' ? 'system' : 'tenant', models };
   }
 
   /**
