@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress — W0 to W5 merged into `dev-2.3` (not pushed); gap-closing round L1 to L5 underway (owner, 2026-11-08) |
+| Status | Review — all waves and the gap round are merged, pushed and deployed to `hope-v2-dev` (`dev-41a07183`); the authenticated dev e2e waits for the owner's credential |
 | Type | feature |
 | Tier | Major. Risk flags: tenancy / authz, PHI, DB schema + migration, public API / route / SDK contract, config tier / cascade |
 | Base branch | `dev-2.3` |
@@ -394,6 +394,15 @@ Infra: `pnpm infra:dev:up` + `pnpm infra:test:up` (all services healthy). Dev DB
 
 NOT RUN locally: screenshots for evidence (the browser pane was hidden, so the checks used the live DOM instead), and the 390 / 820 widths (card layouts below 768 px are a known design gap).
 
+### Push and dev deploy (orchestrator, 2026-11-09, OD-15)
+
+- **Pushed** `dev-2.3` `6e51b59cb..41a071839`. That is 70 TASK-1166 commits, 5 TASK-1167 commits, plus one docs-only TASK-1165 commit (`5b608f237`) another session had committed to the shared branch.
+- **Pipeline** 1642 built and promoted. `hope-v2-deployment` commit `f2d74df` reads "promote(dev): dev-41a07183 from pipeline #1110" (`promotion-state/dev.state` → `41a071839`).
+- **Argo CD** `hope-v2-dev`: Synced / Healthy on `f2d74df7`, op Succeeded 2026-11-08T18:21:09Z. The `hope-db-migrate` pre-sync hook ran the three new migrations (W0, TASK-1167, the AI_PROVIDER category, L3 agent, OD-16 drop).
+- **Gateway** `GET https://api-dev.taphuynh.dev/api/v1/health` reports `version 0.0.0-dev-2-3.41a07183`.
+- **Dev route smoke (unauthenticated)**: every new route answers 401 (mounted, auth required) — `inference-requests`, `inference-activity/{summary,providers}`, `ai-models/register-from-provider`, `ai-models/opt-outs`, `ai-models/:id/availability`, `providers/:service/:slug/{discover,suspend,actions}`, `routing-policies/{tasks/:taskKey/defaults,platform-defaults,tenant-overrides}`. The removed `entitlements/trial-expiry/run` answers 404 (TASK-1167), as does an unknown route.
+- **Authenticated API e2e against dev: NOT RUN.** The suite's seeded test users do not exist on dev (login 401, then the login throttle answers 429). The dev super-admin credential lives only in the owner's local gitignored `.e2e-tools/cluster-admin.env`, which is not a test fixture. Running the suite with it is the owner's call (command in the hand-over).
+
 ### Known remaining gaps (design notes, outside the owner's fix list; boards v`1794157223-1275`, hub GAPS.md)
 
 - Runtime load / unload for provider types other than LM Studio.
@@ -435,3 +444,4 @@ Lane findings recorded here:
 | 2026-11-09 | Gap round merged: L2, L3/L4, L5, OD-16 (+ L1 earlier); artifacts regenerated. Local verification started. |
 | 2026-11-09 | Design row to boards v`1794157223-1275`; known remaining design gaps listed. |
 | 2026-11-09 | Local verification green (integration, API e2e 197/197, console e2e 29, live browser in both themes); two real bugs found and fixed. |
+| 2026-11-09 | Pushed (`41a071839`), promoted (`f2d74df`), Argo Synced/Healthy; dev route smoke green; authenticated dev e2e waits for the owner. |
