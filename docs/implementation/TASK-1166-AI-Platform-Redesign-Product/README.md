@@ -1,0 +1,301 @@
+# TASK-1166: AI Platform redesign, product work (providers, registry, availability, monitoring, endpoint control)
+
+| Field | Value |
+|---|---|
+| Status | In Progress (plan approved 2026-11-08; W0 next) |
+| Type | feature |
+| Tier | Major. Risk flags: tenancy / authz, PHI, DB schema + migration, public API / route / SDK contract, config tier / cascade |
+| Base branch | `dev-2.3` |
+| Design | `~/agent-hub/designs/hope-v2/platform-console/project/AIPlatform-Journeys.dc.html` + the 57 Proposed AI Platform boards (published artifact `GmmgDTP6aFnxawpfobaLoR`, version `1794139079-fe76`); snapshots in `../snapshots/` |
+| Design plan + owner decisions | `~/agent-hub/work/hope-v2/plans/ai-platform-redesign.md` (D-1 to D-4), frozen contract `ai-platform-redesign-contract.md` |
+| Code gaps | `~/agent-hub/designs/hope-v2/platform-console/GAPS.md` § "AI Platform redesign" |
+| Related | `TASK-1167` (remove the TRIAL plan, OD-3) |
+| Depends on | `TASK-1150` (tenant self-hosted inference, Review, deployed to dev) — this ticket builds on its `openai-compatible` provider, attempt plane and egress guard |
+| Ticket number | Confirmed by the owner, 2026-11-08 |
+
+## Decisions Recorded
+
+Design decisions taken by the owner (Tap Huynh) on 2026-11-08, before this ticket:
+
+| # | Decision |
+|---|---|
+| D-1 | One Providers list and one provider detail page. Ollama, LM Studio, HOPE vLLM, HOPE llama.cpp, Custom (OpenAI-compatible) and the cloud vendors are provider TYPES. LM Studio serving controls become the Runtime tab. |
+| D-2 | Platform admin has full control over tenant endpoints: view, suspend, edit, delete. Every action needs a reason, is audited, and notifies the tenant's admins. The tenant sees the reason and who acted. |
+| D-3 | A registered model is built-in for all tenants by default; a platform admin may limit it to plans; a tenant admin may switch a built-in model Off (veto). Outside the plan → "Not in your plan". |
+| D-4 | The boards replace the as-built AI Platform boards; pieces the code lacks carry a Gap badge. |
+
+**Plan approved** by the owner (Tap Huynh) on 2026-11-08, with the recommended answers except OQ-3. The owner's words: "OQ-3 we need to consolidate the plans: STARTER / PRO / ENTERPRISE. Remove the TRIAL please. for the rest, approve as recommended." Target branch: `dev-2.3`.
+
+| # | Decision (answers OQ-n) |
+|---|---|
+| OD-1 | SYSTEM tier allows slug-addressed sibling rows for SELF-HOSTED provider types only; cloud vendors stay one SYSTEM row each. The owner-rule text in `00-project-context.md` is updated in W1. |
+| OD-2 | Existing engine rows (`vllm`, `lm-studio`, `lmstudio`, `ollama`, `llama-cpp`) stay as they are and are presented through the single provider-type module. No data migration. |
+| OD-3 | **Plans are STARTER / PRO / ENTERPRISE. TRIAL is removed** — in its own ticket **TASK-1167** (owner, 2026-11-08): TRIAL tenants and TRIAL plan-history rows become STARTER; the trial clock (`Tenant.trialEndsAt`, the expiry sweep and its admin route) is removed. TASK-1166 never offers TRIAL: `limitedToPlans` rejects it, and until TASK-1167 merges a TRIAL tenant is treated as STARTER for model limits. UI label for PRO: "Clinical Pro". |
+| OD-4 | Task keys stay `text.generation`, `stt.transcribe`, `tts.synthesize`, plus Embeddings as a read-only platform row. The boards are revised to match. |
+| OD-5 | Task defaults use every enabled routing row by `priority`, capped at 3 per tier. |
+| OD-6 | Retries stay per tenant, live vs batch (`inference.retry.*`). Task defaults shows one retry panel. |
+| OD-7 | `AiRoutingPolicy` is the source of the platform default. `PATCH admin/ai-models/:id/platform-default` writes the routing row. The `isPlatformDefaultFor` column is dropped in a later ticket. |
+| OD-8 | Requests are grouped at query time, with a window of at most 7 days and the index `(startedAt DESC, tenantId, requestId)`. |
+| OD-9 | Governance notifications are in-app only. |
+| OD-10 | A tenant may edit a suspended endpoint but not enable it. Only the platform restores it. |
+| OD-11 | A per-provider tenant switch-off covers built-in self-hosted providers and lives in `TenantAiOptOut`. |
+| OD-12 | One ticket, in waves W0 to W5, each merged and gated on its own. |
+
+Schema note from OD-3: the new enums (`AiProviderHealth`, `AiConnectionAction`) go in their own model files, not `enums.prisma`. That keeps W0 and TASK-1167 on separate files.
+
+## Requirement Analysis
+
+Make the redesigned AI Platform screens real: (a) the platform admin registers any self-hosted OpenAI-compatible provider, which becomes built-in for every tenant; (b) sees each provider's models and registers them; (c) tenants use built-ins (limited by plan, with a per-model veto) and their own endpoints; (d) the platform admin monitors every request across tenants and governs tenant endpoints.
+
+### Acceptance criteria (each becomes a test)
+
+**A. Generic SYSTEM provider (replaces the hardcoded engine lists)**
+
+- AC-A1. Given a platform admin, when they create a SYSTEM `llm` / `stt` / `tts` connection with provider `openai-compatible`, a `providerType` (`ollama | lm-studio | hope-vllm | hope-llama-cpp | custom`), a slug and a base URL, then it is saved (today: 400 "cannot be a platform connection", `ai-provider-connection.service.ts:2318`).
+- AC-A2. Given two such SYSTEM rows with different slugs for the same service, both are saved (SYSTEM self-hosted rows are addressed by slug, see OQ-1); a duplicate slug returns 409 with a suggested slug.
+- AC-A3. Given a SYSTEM `openai-compatible` connection, a tenant listing built-in providers sees its name, type, kind (Self-hosted), capabilities, health and model count, and never its `baseUrl` or key.
+- AC-A4. Given a model registered from a SYSTEM `openai-compatible` connection, when an agent in any tenant uses it, the text / STT / TTS service calls that connection's base URL with locality `local` (raw PHI, no pseudonymization) and sends no `X-Service-Token`, `X-Tenant-Id` or other platform header.
+- AC-A5. Given an embeddings connection, `openai-compatible` stays refused (embeddings remain platform engines, `PLATFORM_SELF_HOST_PROVIDERS`).
+- AC-A6. The provider-type list exists in exactly ONE TS module (`@arcaai/types`), and `ai-model/constants.ts`, `ai-provider-connection/constants.ts`, `inference-engines/api/types.ts`, `provider-meta.ts`, `engine-meta.ts`, `reasoning-support.ts` and `nav-config.ts` derive from it (a drift test fails on a second literal list).
+- AC-A7. Existing engine rows (`lm-studio`, `lmstudio`, `ollama`, `vllm`, `llama-cpp`) keep resolving unchanged (characterisation test first), and are presented with the matching provider type.
+
+**B. Register from discovery (today 410)**
+
+- AC-B1. Given an enabled SYSTEM connection, `GET admin/providers/:service/:slug/discover` returns the provider's `/v1/models` list, each id flagged `registered` / `discovered`.
+- AC-B2. When a platform admin posts `POST admin/ai-models/register-from-provider` with a connection id and selected model ids (name, slug, capabilities, context length, availability), then one SYSTEM `AiModel` per id is created with `sourceConnectionId`, `wireModelId`, `deploymentKind` from the connection and no weights (`availability = NOT_APPLICABLE`), in one transaction, with a sys-event each.
+- AC-B3. A model id that is already registered for that connection returns 409 for that id; a provider without `/v1/models` lets the admin type ids by hand (the same route accepts typed ids, the probe result is not required).
+- AC-B4. For Ollama and LM Studio types the context length is required in the request (400 without it).
+- AC-B5. `POST admin/ai-models/discovery/register` stays 410 (TASK-860 deprecation is not reversed).
+
+**C. Plan-limited availability and per-model tenant veto (D-3)**
+
+- AC-C1. Given a SYSTEM model with no plan limit, every tenant's catalogue (`GET admin/ai-models/catalogue`) lists it as Available.
+- AC-C2. Given a model limited to plans {PRO, ENTERPRISE}, a STARTER tenant sees it as `notInPlan: true` (not bindable), and the resolver never serves it to that tenant at any tier, including as the platform task default.
+- AC-C3. Given a tenant admin switches a built-in model Off, then the catalogue shows it Off for that tenant only, the resolver skips it at every tier (selected, agent fallback, tenant default, platform default), and an agent whose selected model is vetoed falls through to the next candidate only if its autoSwitch allows; otherwise the call fails with `MODEL_VETOED` (mirrors `ProviderVetoedException`).
+- AC-C4. Given a tenant admin switches a built-in self-hosted PROVIDER Off, every model served by that provider is treated as vetoed for that tenant (today the veto exists only for cloud BYO default rows, `ai-provider-connection.service.ts:1258`).
+- AC-C5. A tenant admin cannot set a plan limit; a platform admin cannot veto on a tenant's behalf without the D-2 reason flow; a tenant's veto never changes another tenant's catalogue (cross-tenant e2e).
+- AC-C6. Limiting a model's plans returns the impact (tenants and agents that lose it) before commit (`dryRun=true`).
+
+**D. Cross-tenant inference activity grouped into requests**
+
+- AC-D1. Given a super admin with no working tenant, `GET admin/inference-requests` lists requests across ALL tenants, newest first, one row per `(tenantId, requestId)`: tenant, task, final status, serving tier (`candidateKind` of the last successful attempt), attempt count, total latency, provider and model that served it. Keyset paginated, time window required (max per OQ-8).
+- AC-D2. Filters: tenant, provider, connection, model, task, tier, status, time range. An unknown tenant id returns 404, not an empty page.
+- AC-D3. A tenant admin calling the same route sees only their tenant; a foreign `tenantId` returns 404 (404-over-403).
+- AC-D4. `GET admin/inference-requests/:requestId` returns the attempts tier by tier with retries, error class, latency, locality, pseudonymized yes/no (derived from locality, see A-3) and compute with its source label.
+- AC-D5. `GET admin/inference-activity/summary` returns requests, attempts, failure %, fallback-served %, p95 latency and a time series for the window; scoped the same way as AC-D1/D3.
+- AC-D6. `GET admin/inference-activity/providers` returns per connection (built-in and tenant endpoints, with tenant id and name for the platform view): persisted health, attempts, error rate and p95 over the window.
+- AC-D7. A scheduled health probe stores `healthStatus` (`HEALTHY | DEGRADED | UNREACHABLE | NOT_TESTED`) and `healthCheckedAt` on every enabled connection that has a base URL; tenant endpoints are probed through the egress guard; probe interval and the degraded error-rate threshold come from the settings registry, not code.
+
+**E. Platform control of tenant endpoints (D-2)**
+
+- AC-E1. Given a platform admin acting on a tenant connection, `POST admin/providers/:service/:slug/suspend?tenantId=` with a reason (required, 10 to 500 chars) sets it `SUSPENDED`; the resolver stops serving it immediately (next request), and the tenant cannot re-enable it; `POST …/restore` with a reason reverses it.
+- AC-E2. Platform edit (`PUT …/:slug`) and delete (`DELETE …/:slug`) of a tenant-owned connection require a reason when the actor is acting outside their own tenant; without it → 400 `GOVERNANCE_REASON_REQUIRED`. The tenant's own edits need no reason.
+- AC-E3. Every such action writes an `AiProviderConnectionAction` row (connection, tenant, action, reason, actor, changed fields, at) that survives the connection's deletion, and an `AuditLog` entry via sys-event carrying the reason in metadata.
+- AC-E4. Every such action creates one in-app notification for the tenant (category AI provider, deduped per action id) naming the endpoint, the action, the reason and who acted.
+- AC-E5. The tenant's `GET …/:slug` includes `governance: { state, reason, actorName, at }` for the latest platform action; the history is listable.
+- AC-E6. A tenant admin calling suspend/restore gets 403 (or 404 for another tenant's row).
+
+**F. Task defaults and activity routes (console)**
+
+- AC-F1. `/task-defaults` (platform view): one row per task key (OQ-4) with the platform default model and provider, its ordered fallbacks, the retry budget (live and batch, from `inference.retry.*`) and the number of tenants with their own default. Edit drawer: primary, ordered fallbacks with Move up/Move down, saved as `AiRoutingPolicy` SYSTEM rows by `priority`.
+- AC-F2. `/task-defaults` (tenant view): tenant default or "Platform default (inherited)", the full 4-step order, and the count of agents with autoSwitch off (linking to them); the switch itself stays on the agent.
+- AC-F3. The resolver uses the ordered SYSTEM/tenant task-default rows as candidates (not just the one `isDefault` row) when OQ-5 is answered yes; order and de-duplication are covered by tests.
+- AC-F4. `/ai-activity` (platform: all tenants with tenant filter; tenant: own) with Requests and Providers tabs and the request drawer, backed by D.
+- AC-F5. AI Platform sidebar matches the contract (Overview, Providers, Model registry, Task defaults, Inference activity, Model residency, Guardrail control); `/ai-services/{lm-studio,vllm,ollama,llama-cpp}` redirect to the matching provider detail; `/ai-providers/[id]` has tabs Overview · Models · Runtime (LM Studio, Ollama, HOPE engines only) · Activity · Settings.
+- AC-F6. Every new screen passes the `13-nextjs-apps.md` gates: runtime check, both themes, axe clean, loading / empty / error states, destructive confirms state impact in numbers.
+
+### Out of scope
+
+- Guardrail control and guard-model selection (TASK-1160/1161).
+- Model residency screens (kept as is), MLflow and Hugging Face registration (existing routes, re-skinned only).
+- Splitting `text.generation` into finer task keys (see OQ-4) and per-task retry budgets (OQ-6).
+- Email notifications (in-app only, OQ-9).
+- Changing the per-agent, all-or-nothing autoSwitch semantics (`text-agent-resolver.service.ts:241`); boards draw it as it is.
+- Billing / price book for built-in self-hosted models.
+- Cluster manifests (`hope-v2-deployment`) — no infra change expected; the health probe runs in an existing worker.
+
+### Assumptions
+
+- A-1. TASK-1150 (Review) merges unchanged; this ticket branches from `dev-2.3` after it.
+- A-2. A SYSTEM `openai-compatible` endpoint is platform-operated and may sit on a private cluster host, so the public-HTTPS egress check stays skipped for SYSTEM writes (`service.ts:2039`), as it is for engines today.
+- A-3. "Pseudonymized" on an attempt is derived from `locality = cloud`; no new column. If guardrail can disable pseudonymization per tenant, a column is needed (verify in lane D).
+- A-4. The tenant notification inbox is read by tenant admins; whether it is filtered by role is verified in lane E (`notification-inbox.service.ts:160` is tenant-addressed). If every tenant user sees it, an audience field is added.
+- A-5. Python services already call a tenant `openai-compatible` connection (TASK-1150); the SYSTEM path reuses that client and only the closed engine lists in `apps/text/src/text/core/{locality,defaults}.py`, `apps/harness/src/harness/core/llm_egress.py` and `apps/guardrail/src/guardrail/core/tenant_config.py` need the generic case.
+
+### Open questions (one batch, recommended answer first)
+
+| # | Question | Recommendation |
+|---|---|---|
+| OQ-1 | The SYSTEM tier is "ONE row per provider, named after it" (TASK-958). A generic SYSTEM `openai-compatible` needs several rows (Speech pool, Ollama GPU-2, LM Studio lab…). Allow slug-addressed siblings on SYSTEM for self-hosted types only? | **Yes, self-hosted only.** Cloud vendors stay one SYSTEM row each. Update the owner rule text in `00-project-context.md`. |
+| OQ-2 | Keep the existing engine rows (`vllm`, `lm-studio`, `ollama`, `llama-cpp`) as they are, or migrate them to `openai-compatible` + `providerType`? | **Keep them** (no data migration, Python routing untouched); present them through the single provider-type module. Migrate later if wanted. |
+| OQ-3 | Plans in code are `STARTER / PRO / TRIAL / ENTERPRISE` (`enums.prisma:38`); the boards say Starter, Clinical Pro, Enterprise. | **Use the enum; label PRO "Clinical Pro" in the UI; TRIAL behaves like STARTER for limits.** |
+| OQ-4 | Boards list 8 tasks (Clinical note, Live summary, Pre-summary, Medical entities, Transcription, Batch transcription, Voice, Embeddings); TASK-1150 settled on 3 task keys (`text.generation`, `stt.transcribe`, `tts.synthesize`). | **Keep the 3 keys** (+ Embeddings as a read-only platform row). Clinical note etc. are agents, not tasks; live vs batch is the retry budget. Boards get a revision. |
+| OQ-5 | Task defaults hold ordered fallbacks on the boards; the resolver uses only the single default row per tier (`inference-chain.ts:37-43`). Use all enabled rows by `priority`? | **Yes**, capped at 3 per tier, with a test for de-duplication against the agent chain. |
+| OQ-6 | Retries per task (boards) or per tenant (today, `inference.retry.*`, tenant → SYSTEM)? | **Per tenant, live vs batch** (as today); Task defaults shows one retry panel. |
+| OQ-7 | `AiModel.isPlatformDefaultFor` (`PATCH :id/platform-default`) and SYSTEM `AiRoutingPolicy` are two writers of "platform default". | **`AiRoutingPolicy` is the source**; `PATCH :id/platform-default` becomes a thin wrapper that writes the routing row; drop the column in a later ticket. |
+| OQ-8 | Request grouping at query time (bounded window, new index) or a materialised request row written with the attempts? | **Query time**, window max 7 days, index `(startedAt DESC, tenantId, requestId)`; revisit with measurements. |
+| OQ-9 | Tenant notification channel for D-2 actions. | **In-app only** in this ticket. |
+| OQ-10 | May a tenant edit a suspended endpoint? | **Yes, edit but not enable**; only the platform restores. |
+| OQ-11 | Per-provider tenant switch for built-in SELF-HOSTED providers (boards show it on every built-in). | **Yes** (AC-C4), stored in the same opt-out table as the model veto. |
+| OQ-12 | Ship as one ticket in waves, or child tickets per wave? | **One ticket, five waves**, each merged and gated on its own (below). |
+
+## Current State Evaluation
+
+Verified on `dev-2.3` at `6e51b59cb` (2026-11-08). DB dir `D = packages/database/src/prisma/db_main`.
+
+| Area | Today | Gap |
+|---|---|---|
+| Provider rows | `AiProviderConnection` (`D/ai-provider-connection.prisma:60`): tenantId, service, provider, slug, defaultForProvider, baseUrl, encryptedApiKey, enabled, limits, `resourceStatus` (enum has `SUSPENDED`, `D/enums.prisma:23`). Unique `[tenantId, service, slug]`, `[tenantId, service, defaultForProvider]`. | No provider type, no persisted health, no governance fields. |
+| SYSTEM `openai-compatible` | Refused by `assertWriteAllowed` (`ai-provider-connection.service.ts:2318`). `TENANT_SELF_HOST_PROVIDERS` (`ai-provider-connection/constants.ts:217`), `mayTenantHold` (:229). | AC-A1/A2. |
+| Engine lists | `ENGINE_SERVED_PROVIDERS` (`ai-provider-connection/constants.ts:327`), `PLATFORM_SELF_HOST_PROVIDERS` (:148), `DISCOVERABLE_AI_MODEL_PROVIDERS` (`ai-model/constants.ts:49`), `InferenceEngineProvider` (`admin-console/src/features/inference-engines/api/types.ts:26`), `BUILT_IN_ENGINE_PROVIDERS` (`features/ai-providers/components/provider-meta.ts:75`), `engine-meta.ts`, `shared/reasoning/reasoning-support.ts`, nav items `/ai-services/{lm-studio,vllm,ollama,llama-cpp}` (`nav-config.ts:556-600`); Python: `apps/text/src/text/core/{locality,defaults}.py`, `apps/harness/src/harness/core/llm_egress.py`, `apps/guardrail/src/guardrail/core/tenant_config.py`. | AC-A6. |
+| Discovery | `GET admin/ai-models/discovery` (`ai-model-discovery.controller.ts:28`) for engines only; `POST discovery/register` → 410 (`:51-67`, TASK-860). Per-connection probe `POST admin/providers/:service/:slug/test` (`ai-provider-connection.controller.ts:365`, ephemeral, returns discovered models, `provider-connection-probe.ts`). | AC-B1/B2: no route creates SYSTEM models from a connection's discovered list. |
+| Model availability | `AiModel` (`D/ai-model.prisma:30`): `sourceConnectionId` :118, `deploymentKind` :97, `availability` :148 (weights inventory, not tenant availability), `isPlatformDefaultFor` :155. Catalogue `GET admin/ai-models/catalogue` (`ai-model-catalogue.controller.ts:61`, service `aiModel.service.ts:~989`, gate `featurePlatformDefaultCredential`). | No plan limit, no per-tenant model override table. |
+| Veto | Per provider: tenant DEFAULT row, disabled, cloud BYO only (`service.ts:1258`); enforced in `provider-credential-resolver.ts:80-87` and `assert-provider-available.ts:44`. | AC-C3/C4. |
+| Plans | `TenantPlan` enum (`D/enums.prisma:38`), `Tenant.plan` (`D/tenant.prisma:13`), `PlanEntitlement`/`TenantEntitlement` (`D/entitlement.prisma:82/:263`). | No model-to-plan link. |
+| Inference order | `text-agent-resolver.service.ts:225-273`: selected → agent fallback → (if autoSwitch) `resolveTaskDefaultModels` (`agent/inference-chain.ts:28`, ONE default row per tier) → retry policy (`agent/inference-policy.ts:38`). Shared by `tts-agent-resolver.service.ts` and `stt/agent-resolver/asr-agent-resolver.service.ts`. | AC-C2/C3 skip rules; AC-F3 ordered rows. |
+| Task defaults | `AiRoutingPolicy` one row per candidate (`priority`, `isDefault`, `enabled`, `modelId`, `providerConnectionId`); `admin/routing-policies` (`ai-routing-policy-admin.controller.ts:104`); task keys `AI_TASK_KEYS` (`ai-routing-policy/constants.ts:46`), inference uses 3 (`inference-chain.ts:14`). Retries: `inference.retry.{maxRetries,live.maxRetries,totalBudgetMs,live.totalBudgetMs}` (`settings-registry/descriptors/inference-retry.descriptors.ts:21`). Console: `features/ai-providers/components/task-defaults-panel` on `/ai-providers`. | No `/task-defaults` route; OQ-5/OQ-7. |
+| Attempts | `AiInferenceAttempt` (`D/ai-inference-attempt.prisma:29`): tenantId, requestId, tier, `candidateKind` (`primary, fallback-agent, fallback-model, tenant-default, platform-default`, `inference-attempt.constants.ts`), provider, connectionId, endpointHost, model, locality, fundingTier, timings, status, errorClass, compute + source. Indexes: tenantId, (tenantId, startedAt), startedAt, requestId, connectionId. Written by every Python service via `POST internal/inference-attempts`. | The serving tier IS recorded (GAPS.md is wrong on that point). Missing: cross-tenant read, grouping into requests, provider/model/tier filters, summary, console UI. |
+| Attempts read | `GET admin/inference-attempts` (`ai-inference-attempt.controller.ts:30`), scope `svc:admin:agent-trajectory:read`, `resolveScopedTenantId` → always one tenant. Cross-tenant helper exists: `resolveScopedTenantIdOptional` (`apps/api/src/shared/tenant-scope.ts:51`). | AC-D1. |
+| Health | `GET admin/ai-services/readiness` (`ai-service-admin.controller.ts:47`) snapshot of engines + HOPE services; tenant probe never persisted. | AC-D6/D7. |
+| Governance | `AuditLog` (`D/audit.prisma:1`), `AuditAction` has no SUSPEND (:106), no reason column; written via `broadcastSysEvent`. `Notification` (`D/notification.prisma:1`), `NotificationInboxService.createSystem` (`notification-inbox.service.ts:160`), tenant-addressed. Platform edit of a tenant row is technically possible via `?tenantId` on `PUT/DELETE admin/providers/:service/:slug` but takes no reason and notifies nobody. Acting-on: BFF `app/api/auth/working-tenant/route.ts`, API `x-tenant-id` (`interceptors/context.interceptor.ts`). | AC-E1…E6. |
+| Console routes | `(shared)/ai-platform`, `(shared)/ai-providers`, `(shared)/ai-models`, `(global)/ai-services/{lm-studio,vllm,ollama,llama-cpp,mlflow}`, `(global)/model-residency`, `(global)/ai-operations`; features `ai-providers`, `ai-models`, `inference-engines`, `ai-services`. | No `/task-defaults`, `/ai-activity`, `/ai-providers/[id]`. |
+
+## Implementation Plan
+
+### Frozen contract (lanes may not change it without the orchestrator)
+
+DB (one migration, wave 1 owns it all so lanes never race on `prisma`):
+
+```prisma
+// AiProviderConnection (add)
+providerType      String?              // ollama | lm-studio | hope-vllm | hope-llama-cpp | custom; null for cloud vendors
+healthStatus      AiProviderHealth     @default(NOT_TESTED)
+healthCheckedAt   DateTime?
+healthDetail      Json?                // { errorClass, httpStatus } only, never a message
+// AiModel (add)
+limitedToPlans    TenantPlan[]         @default([])   // empty = all tenants
+
+enum AiProviderHealth { HEALTHY DEGRADED UNREACHABLE NOT_TESTED }
+
+model TenantAiOptOut {                 // configuration, tenant-owned, references SYSTEM rows (not a copy)
+  id String @id @default(uuid(7)); tenantId String
+  modelId String?; connectionId String? // exactly one set (CHECK)
+  createdBy String?; createdAt DateTime @default(now())
+  @@unique([tenantId, modelId]) @@unique([tenantId, connectionId])
+}
+enum AiConnectionAction { SUSPEND RESTORE EDIT DELETE }
+model AiProviderConnectionAction {     // append-only, survives deletion (soft ref)
+  id String @id @default(uuid(7)); tenantId String; connectionId String
+  connectionSlug String; service String
+  action AiConnectionAction; reason String; actorUserId String; actorName String
+  changedFields String[]; createdAt DateTime @default(now())
+  @@index([tenantId, connectionId, createdAt])
+}
+// AiInferenceAttempt (add index)
+@@index([startedAt(sort: Desc), tenantId, requestId])
+```
+
+Provider-type module: `packages/types/src/ai-provider-types.ts` exports `PROVIDER_TYPES` with per-type capability flags `{ kind, discoverable, hasRuntime, requiresContextLength, legacyProviderIds }`. These are code behaviours (which adapter, which tab), not configuration, so they are a code constant; hosts, models and limits stay DB config.
+
+API routes (new or changed):
+
+| Route | Who | Note |
+|---|---|---|
+| `PUT admin/providers/:service/:slug` (changed) | platform: SYSTEM `openai-compatible` allowed; cross-tenant requires `reason` | If-Match unchanged |
+| `GET admin/providers/:service/:slug/discover` | platform (SYSTEM), tenant (own) | wraps the probe, adds `registered` flag |
+| `POST admin/providers/:service/:slug/suspend` · `…/restore` | platform only | body `{ reason }`, `?tenantId` |
+| `GET admin/providers/:service/:slug/actions` | platform, owning tenant | governance history |
+| `DELETE admin/providers/:service/:slug` (changed) | cross-tenant requires `reason` | |
+| `POST admin/ai-models/register-from-provider` | platform | batch, transactional |
+| `PATCH admin/ai-models/:id/availability` | platform | `{ limitedToPlans, dryRun }` → impact |
+| `PUT/DELETE admin/ai-models/:id/opt-out` · `PUT/DELETE admin/providers/:service/:slug/opt-out` | tenant admin (own tenant) | veto on / off |
+| `GET admin/ai-models/catalogue` (changed) | all | adds `notInPlan`, `optedOut` |
+| `GET admin/inference-requests` · `/:requestId` | platform cross-tenant, tenant own | keyset, window required |
+| `GET admin/inference-activity/summary` · `/providers` | same | |
+
+Error codes: `GOVERNANCE_REASON_REQUIRED` (400), `MODEL_VETOED`, `MODEL_NOT_IN_PLAN` (resolver), `CONNECTION_SUSPENDED` (tenant enable attempt, 409).
+
+### Waves, lanes and file ownership
+
+Merge order is the wave order; each wave runs gate ② per lane and gate ③ once after its merge. Lanes run in worktrees from `dev-2.3` (`14-multi-agent-worktrees.md`).
+
+| Wave | Lane | Owns | Agent / tier |
+|---|---|---|---|
+| **W0** (orchestrator, sequential) | Migration + regenerated client + domain trios for the contract above | `D/*.prisma`, migration, `packages/domains/**/{tenant-ai-opt-out,ai-provider-connection-action}/**`, entity/mapper fields | orchestrator |
+| **W1** providers + registration | P1 SYSTEM `openai-compatible`, provider-type module, engine-list derivation (TS) | `packages/types/src/ai-provider-types.ts`, `ai-provider-connection/{constants,ai-provider-connection.service}.ts`, `ai-model/constants.ts`, `ai-model-discovery.service.ts` | hope-lane-deep / opus |
+| | P2 Python generic case | `apps/text/src/text/core/{locality,defaults}.py`, `apps/harness/src/harness/core/llm_egress.py`, `apps/guardrail/src/guardrail/core/tenant_config.py` (+ stt/tts clients if A-5 fails) | hope-lane / sonnet |
+| | P3 register-from-provider + discover | `ai-model/{aiModel.service,dto/register-from-provider.request}.ts`, `ai-model-registration.controller.ts`, `ai-provider-connection.controller.ts` (discover only) | hope-lane / sonnet |
+| **W2** availability + veto | V1 catalogue + resolver skip rules | `ai-model/aiModel.service.ts` (catalogue), `ai-provider-connection/{provider-credential-resolver,assert-provider-available}.ts`, `agent/inference-chain.ts`, new `ai-model/model-availability.ts` | hope-lane-deep / opus |
+| | V2 routes | `ai-model-admin.controller.ts` (availability, opt-out), opt-out on provider controller | hope-lane / sonnet |
+| **W3** activity + health | M1 request grouping, summary, providers aggregate | `ai-inference-attempt/**`, new `apps/api/src/modules/ai-inference-activity/**` | hope-lane-deep / opus |
+| | M2 health probe job + settings descriptors | new `ai-provider-connection/health/**`, `settings-registry/descriptors/inference-health.descriptors.ts`, scheduler registration | hope-lane / sonnet |
+| **W4** governance (D-2) | G1 suspend/restore/edit/delete with reason, action log, audit, notification | `ai-provider-connection/governance/**`, controller routes, `notification/producers/ai-endpoint-governance.notifier.ts` | hope-lane-deep / opus |
+| **W5** console | C1 nav + redirects + Providers list/detail/register wizard/tenant views | `apps/admin-console/src/shared/navigation/**`, `features/ai-providers/**`, `app/(console)/(shared)/ai-providers/**`, retire `features/inference-engines` into the Runtime tab | hope-lane-deep / opus |
+| | C2 Model registry + availability + tenant models | `features/ai-models/**`, `(shared)/ai-models/**` | hope-lane / sonnet |
+| | C3 `/task-defaults` | new `features/task-defaults/**`, `(shared)/task-defaults/**` | hope-lane / sonnet |
+| | C4 `/ai-activity` + Overview + TenantDetail AI usage | new `features/ai-activity/**`, `(shared)/ai-activity/**`, `(shared)/ai-platform/**` | hope-lane / sonnet |
+
+W1 and W3 touch disjoint files and may run in parallel after W0; W2 needs W1's P3 merged (models from providers); W4 is independent of W2/W3; W5 lanes start once the W1–W4 API is merged and the five artifacts are regenerated. OQ-5 (ordered task defaults) lands in V1, since V1 owns `inference-chain.ts`.
+
+### Test list (lowest layer; each seen RED first)
+
+| AC | Test | Layer |
+|---|---|---|
+| A1, A2, A5 | `ai-provider-connection.system-openai-compatible.task1166.test.ts` (create, sibling slug, 409 suggestion, embeddings refused) | unit (applications) |
+| A3 | same file: tenant built-in view omits baseUrl/key; `task-1166-providers.spec.ts` cross-tenant | unit + e2e |
+| A4 | `test_locality_generic_openai_compatible.py` (text), `test_llm_egress_generic.py` (harness), header-strip test reused from TASK-1150 | pytest |
+| A6 | `ai-provider-types.drift.task1166.test.ts` (greps the listed files for a second literal list) | unit |
+| A7 | characterisation: existing engine rows resolve unchanged (written BEFORE the change) | unit |
+| B1–B5 | `ai-model.register-from-provider.task1166.test.ts`; `ai-model-registration.controller.task1166.test.ts`; existing 410 test kept | unit |
+| C1–C4 | `model-availability.task1166.test.ts` (plan filter, veto, provider veto); `text-agent-resolver.availability.task1166.test.ts` (skip at each tier, autoSwitch off → `MODEL_VETOED`); same for tts/asr resolvers | unit |
+| C5 | `task-1166-availability.spec.ts` (tenant cannot limit plans; veto isolated per tenant) | e2e |
+| C6 | dry-run impact counts | unit |
+| D1–D5 | `ai-inference-activity.service.task1166.test.ts` (grouping, serving tier, filters, window bound); `task-1166-inference-activity.spec.ts` (super admin all tenants, tenant own, foreign tenant 404) | unit + integration (grouping SQL on test DB) + e2e |
+| D6–D7 | `provider-health-probe.task1166.test.ts` (status mapping, egress guard for tenant rows, threshold from settings) | unit |
+| E1–E6 | `ai-provider-connection.governance.task1166.test.ts` (reason required, SUSPENDED stops resolution, tenant cannot enable, action row survives delete, notification deduped); `task-1166-endpoint-governance.spec.ts` | unit + e2e |
+| F1–F6 | Vitest component tests per feature (`features/{task-defaults,ai-activity,ai-providers,ai-models}/**/__tests__`), `nav-config.test.ts` updated, redirect tests; Playwright console e2e for the four journeys | unit + console e2e |
+| OQ-5 | `inference-chain.ordered-defaults.task1166.test.ts` | unit |
+
+### Test-impact map (existing tests that change because behaviour changes)
+
+| Test | Why | Action |
+|---|---|---|
+| `ai-provider-connection/__tests__/ai-provider-connection.self-host.task1150.test.ts`, `provider-class.task1150.test.ts` | assert SYSTEM `openai-compatible` is refused | update: refused only for embeddings |
+| `ai-provider-connection.multiplicity.task958.test.ts`, `ai-provider-connection.review-fixes.task958.test.ts` | assert one SYSTEM row per provider | update for self-hosted siblings (after OQ-1) |
+| `ai-provider-connection.tenant-built-ins.task1150.test.ts`, `ai-provider-connection.built-in.task932.test.ts` | built-in list shape | extend with providerType, health |
+| `provider-credential-resolver.test.ts`, `provider-credential-resolver.self-host-switch.task1150.test.ts`, `agent/__tests__/text-agent-resolver.service.test.ts`, `harness-policy.agent-first-text.task876.test.ts`, `internal/__tests__/stt-internal.controller.test.ts` | veto / availability added to candidate filtering | extend; existing expectations must stay green |
+| `features/ai-providers/components/__tests__/provider-meta.drift.test.ts`, `shared/reasoning/__tests__/reasoning-support.test.ts` | lists now derived from `@arcaai/types` | update source of truth |
+| `shared/navigation/__tests__/nav-config.test.ts`, `admin-console/tests/e2e/inference-engines.spec.ts` | engine nav items removed, redirects added | update / replace with provider-detail e2e |
+| `ai-model-discovery.controller.test.ts`, `tests/e2e/ai-model-discovery.spec.ts` | discovery unchanged; 410 stays | keep; add register-from-provider cases elsewhere |
+| `ai-model-admin.controller.test.ts`, `tests/e2e/task-890-ai-model-catalogue.spec.ts`, `task-1023-model-registry-access.spec.ts` | catalogue gains `notInPlan`/`optedOut`; `platform-default` writes routing (OQ-7) | update |
+| `ai-inference-attempt.controller.task1150.test.ts`, `tests/e2e/task-1150-tenant-self-host.spec.ts` | attempts route unchanged | keep (regression) |
+| `bootstrap/__tests__/task-773-admin-scope-map.test.ts`, `admin-scope-audit.test.ts`, `task-776-route-authz-matrix.spec.ts` | new admin routes | add rows |
+| `tests/contracts/inference-attempt-fields.fixture.json` | unchanged (no attempt column added) | keep |
+| `tests/e2e/ai-provider-connections-cross-tenant.spec.ts`, `admin-providers.spec.ts`, `task-958-provider-connections.spec.ts`, `task-1019-provider-probe-tier.spec.ts` | platform write on tenant row now needs a reason | update cross-tenant write cases |
+| seeds `17-ai-provider-connection.ts`, `ai-models/*` | providerType for engine rows; optional sample SYSTEM `openai-compatible` | update seed |
+| `apps/text`, `apps/harness`, `apps/guardrail` tests covering the engine lists | generic case | extend |
+
+### Stage ③ gates required by the risk flags
+
+- `pnpm turbo run build lint typecheck test --filter=...[dev-2.3]`.
+- DB: migration authored per `02-database-prisma.md` §Migration Workflow against a shadow DB, drift diff empty, `gen:*:check`.
+- API: all five artifacts regenerated (`pnpm api:build && pnpm api:route-manifest && pnpm api:openapi && pnpm api:portal && pnpm --filter @arcaai/vox-node gen:admin`) + their `:check`; authz matrix `task-776-route-authz-matrix.spec.ts`; e2e `npx dotenv -e .env.test -- npx playwright test task-1166 ai-provider-connections task-1150 task-890 task-958` (with `RESET_DB=false` when seeded).
+- Integration: `pnpm test:integration` (request-grouping SQL).
+- Python: `pnpm text:test`, `pnpm harness:test`, `pnpm guardrail:test` (+ `stt`/`tts` if touched).
+- UI: `13-nextjs-apps.md` gates on every new screen: runtime check with `next-dev-loop`, light and dark, axe, responsive at 390/820/1440.
+- Dev rollout check: a SYSTEM `openai-compatible` provider pointed at the dev llama.cpp pool, one model registered from discovery, an agent served by it, its request visible in `/ai-activity`; a tenant endpoint suspended and the tenant notified.
+
+### Sizing
+
+Roughly five waves; W1–W4 are 1–2 lane-days each, W5 is the largest (four console lanes, ~20 screens). Total estimate 2 to 3 weeks of lane time with W1/W3/W4 in parallel.
+
+## Implementation Summary
+
+Plan approved 2026-11-08 (OD-1 to OD-12). W0 (migration + domain trios) is done by the orchestrator first; wave sessions follow.
+
+## Change History
+
+| Date | Change |
+|---|---|
+| 2026-11-08 | Ticket created; Phases 1–3 (requirements, current state, plan) written from the 57 Proposed boards, D-1 to D-4 and the code survey. Status Pending approval. |
+| 2026-11-08 | Owner approved the plan: OD-1 to OD-12. OQ-3 changed: plans consolidate to STARTER / PRO / ENTERPRISE, and TRIAL removal is split into TASK-1167. Status In Progress. |
