@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { ValidatorConstraint, ValidatorConstraintInterface } from 'class-validator';
 import { ModelTaskType } from '@arcaai/domains';
-import { HOPE_MODELS_BUCKET, HOPE_MODELS_MOUNT } from '@arcaai/types';
+import { DISCOVERABLE_ENGINE_PROVIDER_IDS, HOPE_MODELS_BUCKET, HOPE_MODELS_MOUNT } from '@arcaai/types';
 
 /**
  * Model-registry vocabularies (TASK-860). Declared ONCE here for the
@@ -18,8 +18,9 @@ import { HOPE_MODELS_BUCKET, HOPE_MODELS_MOUNT } from '@arcaai/types';
  * logic stays, the model catalog went (owner decision 2026-08-17).
  */
 export const AI_MODEL_PROVIDERS = [
-  'ollama',
-  'lm-studio',
+  // The self-host engines (`ollama`, `lm-studio`, `vllm`, `llama-cpp`; OpenAI-compatible `/v1`
+  // wire). TASK-1166 AC-A6 — derived from `PROVIDER_TYPES`, never spelled here.
+  ...DISCOVERABLE_ENGINE_PROVIDER_IDS,
   'azure',
   'bedrock',
   'built-in',
@@ -34,9 +35,6 @@ export const AI_MODEL_PROVIDERS = [
   // Cloud tenant-BYO LLM providers.
   'anthropic',
   'vertex',
-  // Production self-host engines (OpenAI-compatible `/v1` wire).
-  'vllm',
-  'llama-cpp',
   // TASK-1150 — a tenant's own OpenAI-compatible service. Tenant rows only (`buildByoModelProps`).
   'openai-compatible',
 ] as const;
@@ -46,7 +44,7 @@ export const AI_MODEL_PROVIDERS = [
  * ENUMERATE (`admin/ai-models/discovery`). Cloud providers have nothing to
  * "discover".
  */
-export const DISCOVERABLE_AI_MODEL_PROVIDERS = ['ollama', 'lm-studio', 'vllm', 'llama-cpp'] as const;
+export const DISCOVERABLE_AI_MODEL_PROVIDERS = DISCOVERABLE_ENGINE_PROVIDER_IDS;
 
 /**
  * The serving-library vocabulary (`AiModel.libraryName`) — the Hugging Face

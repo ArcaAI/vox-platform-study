@@ -1,4 +1,10 @@
 import { ModelTaskType, SYSTEM_TENANT_ID } from '@arcaai/domains';
+import { LEGACY_ENGINE_PROVIDER_IDS } from '@arcaai/types';
+
+// TASK-1166 — the provider-type module, re-exported so the gateway reads it from the same package as
+// the rest of the connection vocabulary (it has no direct `@arcaai/types` dependency).
+export { PROVIDER_TYPES, PROVIDER_TYPE_IDS, isProviderTypeId, providerTypeOfLegacyProvider } from '@arcaai/types';
+export type { ProviderTypeId, ProviderTypeSpec } from '@arcaai/types';
 
 /**
  * Provider-connection governance vocabulary (UNIFIED plane —, C5).
@@ -323,8 +329,11 @@ export function isCloudByoProvider(a: string, b?: string): boolean {
  *
  * `lmstudio` is the alias the seeded rows still carry beside `lm-studio`; both
  * are kept deliberately (TASK-890 §3.11 "kept deliberately").
+ *
+ * TASK-1166 AC-A6 — derived from `PROVIDER_TYPES` (`@arcaai/types`): every legacy engine id of every
+ * provider type, aliases included. Never spell the list again here.
  */
-export const ENGINE_SERVED_PROVIDERS: ReadonlySet<string> = new Set(['lm-studio', 'lmstudio', 'ollama', 'vllm', 'llama-cpp']);
+export const ENGINE_SERVED_PROVIDERS: ReadonlySet<string> = new Set<string>(LEGACY_ENGINE_PROVIDER_IDS);
 
 /**
  * The SENTINEL provider meaning "one of the platform's OWN services loads these
