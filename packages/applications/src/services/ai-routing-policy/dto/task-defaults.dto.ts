@@ -34,7 +34,10 @@ export class TaskDefaultCandidateRequest {
  * defaults in ONE transaction. The first candidate becomes the elected default.
  */
 export class ReplaceTaskDefaultsRequest {
-  @ApiProperty({ enum: TASK_DEFAULT_TIERS, description: '`system` writes the platform default (platform admins only); `tenant` writes the target tenant.' })
+  @ApiProperty({
+    enum: TASK_DEFAULT_TIERS,
+    description: '`system` writes the platform default (platform admins only); `tenant` writes the target tenant.',
+  })
   @IsIn(TASK_DEFAULT_TIERS as unknown as string[])
   tier!: TaskDefaultTier;
 

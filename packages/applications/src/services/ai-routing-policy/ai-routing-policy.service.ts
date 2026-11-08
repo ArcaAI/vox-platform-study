@@ -1077,7 +1077,9 @@ export class AiRoutingPolicyService extends BaseService implements IAiRoutingPol
   async replaceTaskDefaults(tenantId: string, taskKey: string, dto: ReplaceTaskDefaultsRequest): Promise<TaskDefaultsResponse> {
     const candidates = dto.candidates ?? [];
     if (candidates.length < 1 || candidates.length > TASK_DEFAULTS_PER_TIER) {
-      throw new BadRequestException(`A task default holds one to ${TASK_DEFAULTS_PER_TIER} models (a primary and up to two fallbacks); got ${candidates.length}.`);
+      throw new BadRequestException(
+        `A task default holds one to ${TASK_DEFAULTS_PER_TIER} models (a primary and up to two fallbacks); got ${candidates.length}.`,
+      );
     }
     const targets = candidates.map((c) => `${c.modelId}|${c.providerConnectionId ?? ''}`);
     if (new Set(targets).size !== targets.length) {
@@ -1091,14 +1093,20 @@ export class AiRoutingPolicyService extends BaseService implements IAiRoutingPol
     const expectedVersion = dto.expectedVersion;
     if (expectedVersion === undefined) {
       // `@RequiresIfMatch()` 428s at the HTTP layer first; a non-HTTP caller without a token is refused, never written unguarded.
-      throw new OptimisticConcurrencyException(String(ResourceType.AiRoutingPolicy), `${tierTenantId}:${taskKey}`, { expectedVersion, currentVersion: undefined });
+      throw new OptimisticConcurrencyException(String(ResourceType.AiRoutingPolicy), `${tierTenantId}:${taskKey}`, {
+        expectedVersion,
+        currentVersion: undefined,
+      });
     }
 
     const outcome = await this.unitOfWork.runInTransaction(async (tx) => {
       const rows = await this.readTierRows(tx, tierTenantId, taskKey);
       const currentVersion = tierVersion(rows);
       if (currentVersion !== expectedVersion) {
-        throw new OptimisticConcurrencyException(String(ResourceType.AiRoutingPolicy), `${tierTenantId}:${taskKey}`, { expectedVersion, currentVersion });
+        throw new OptimisticConcurrencyException(String(ResourceType.AiRoutingPolicy), `${tierTenantId}:${taskKey}`, {
+          expectedVersion,
+          currentVersion,
+        });
       }
       const served = rows.filter((row) => row.status === AiRoutingPolicyStatus.ACTIVE && row.resourceStatus !== ResourceStatusType.DELETED);
       const chain = liveChain(rows);
@@ -1152,14 +1160,28 @@ export class AiRoutingPolicyService extends BaseService implements IAiRoutingPol
     for (const { before, after } of outcome.archived) {
       this.broadcastSysEvent(SysEventType.ResourceUpdated, {
         resourceId: after.id,
-        data: { taskKey, policyTenantId: tierTenantId, policyVersion: after.policyVersion, reason: 'replaced', before, after: AiRoutingPolicyDtoMapper.toResponse(after) },
+        data: {
+          taskKey,
+          policyTenantId: tierTenantId,
+          policyVersion: after.policyVersion,
+          reason: 'replaced',
+          before,
+          after: AiRoutingPolicyDtoMapper.toResponse(after),
+        },
       });
     }
     for (const row of outcome.created) {
       this.broadcastSysEvent(SysEventType.ResourceCreated, {
         resourceId: row.id,
         createdAt: row.createdAt,
-        data: { taskKey, policyTenantId: tierTenantId, policyVersion: row.policyVersion, reason: 'replacement', before: null, after: AiRoutingPolicyDtoMapper.toResponse(row) },
+        data: {
+          taskKey,
+          policyTenantId: tierTenantId,
+          policyVersion: row.policyVersion,
+          reason: 'replacement',
+          before: null,
+          after: AiRoutingPolicyDtoMapper.toResponse(row),
+        },
       });
     }
     return this.toTaskDefaults(tierTenantId, taskKey, dto.tier, outcome.rows);
@@ -1177,7 +1199,9 @@ export class AiRoutingPolicyService extends BaseService implements IAiRoutingPol
       }),
     );
     const modelIds = [...new Set(chains.flatMap((chain) => chain.rows.map((row) => row.modelId as string)))];
-    const connectionIds = [...new Set(chains.flatMap((chain) => chain.rows.map((row) => row.providerConnectionId).filter((id): id is string => !!id)))];
+    const connectionIds = [
+      ...new Set(chains.flatMap((chain) => chain.rows.map((row) => row.providerConnectionId).filter((id): id is string => !!id))),
+    ];
     const [models, connections] = await Promise.all([
       modelIds.length > 0 ? this.aiModelRepository.findAll({ filters: { id: { in: modelIds } } as never }) : [],
       connectionIds.length > 0 ? this.aiProviderConnectionRepository.findAll({ filters: { id: { in: connectionIds } } as never }) : [],
@@ -1210,7 +1234,8 @@ export class AiRoutingPolicyService extends BaseService implements IAiRoutingPol
     // ONE grouped query across every tenant — the platform admin's cross-tenant read, hence the
     // base client. The live predicate is `findCandidates`' default (ACTIVE, ENABLED, enabled).
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the unscoped client's delegate map is not indexable by a model name known only at runtime
-    const groups: { taskKey: string; tenantId: string }[] = await (this.databaseService.baseClient as unknown as Record<string, any>).aiRoutingPolicy.groupBy({
+    const baseClient = this.databaseService.baseClient as unknown as Record<string, any>;
+    const groups: { taskKey: string; tenantId: string }[] = await baseClient.aiRoutingPolicy.groupBy({
       by: ['taskKey', 'tenantId'],
       where: { tenantId: { not: SYSTEM_TENANT_ID }, status: AiRoutingPolicyStatus.ACTIVE, resourceStatus: ResourceStatusType.ENABLED, enabled: true },
     });
@@ -1237,14 +1262,23 @@ export class AiRoutingPolicyService extends BaseService implements IAiRoutingPol
   /** Every row of one (tenant, taskKey), DELETED included, through `client` (a transaction or the base client). */
   private async readTierRows(client: unknown, tenantId: string, taskKey: string): Promise<AiRoutingPolicyEntity[]> {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the unscoped client's delegate map is not indexable by a model name known only at runtime
-    const rows = await (client as Record<string, any>).aiRoutingPolicy.findMany({ where: { tenantId, taskKey }, orderBy: [{ policyVersion: 'desc' }] });
+    const rows = await (client as Record<string, any>).aiRoutingPolicy.findMany({
+      where: { tenantId, taskKey },
+      orderBy: [{ policyVersion: 'desc' }],
+    });
     const mapper = AiRoutingPolicyEntityMapper.getInstance();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- rows carry the Prisma-generated row type the mapper accepts structurally but not nominally
     return (rows as any[]).map((row) => mapper.toDomainEntity(row));
   }
 
   private toTaskDefaults(tenantId: string, taskKey: string, tier: TaskDefaultTier, rows: AiRoutingPolicyEntity[]): TaskDefaultsResponse {
-    return { tenantId, taskKey, tier, version: tierVersion(rows), candidates: liveChain(rows).map((row) => AiRoutingPolicyDtoMapper.toResponse(row)) };
+    return {
+      tenantId,
+      taskKey,
+      tier,
+      version: tierVersion(rows),
+      candidates: liveChain(rows).map((row) => AiRoutingPolicyDtoMapper.toResponse(row)),
+    };
   }
 
   // ───────────────────────────── resolution ──────────────────────────────

@@ -10,7 +10,7 @@ import { StatusBadge } from '@/shared/ai-platform/badges';
 import { pluralize } from '@/shared/ai-platform/format';
 import { useFallbackOffAgents, useRetryBudget } from '../api/hooks';
 import { chainOf } from '../api/order';
-import { TASKS, type AgentLite, type RoutingRow, type TaskInfo } from '../api/types';
+import { TASKS, type AgentLite, type PlatformDefaultModel, type PlatformTaskDefaults, type RoutingRow, type TaskInfo } from '../api/types';
 import { ModelCell } from './platform-view';
 import { RetryPanel, retrySummary } from './retry-panel';
 import { TaskDefaultEditor } from './task-default-editor';
@@ -35,14 +35,14 @@ export function TenantView({
   tenantId,
   tenantLabel,
   ownRows,
-  platformRows,
+  platformDefaults,
   candidates,
 }: {
   tenantId: string;
   tenantLabel: string;
   ownRows: readonly RoutingRow[];
-  /** `null` when the caller may not read the SYSTEM rows (a tenant admin cannot). */
-  platformRows: readonly RoutingRow[] | null;
+  /** The platform defaults by name (`GET …/platform-defaults`); `null` while unknown or unreadable. */
+  platformDefaults: readonly PlatformTaskDefaults[] | null;
   candidates: Candidates;
 }) {
   const retry = useRetryBudget('tenant');
@@ -50,12 +50,13 @@ export function TenantView({
   const [openOrder, setOpenOrder] = useState<string | null>(null);
   const [editing, setEditing] = useState<TaskInfo | null>(null);
 
-  const platformChain = (task: TaskInfo) => (platformRows ? chainOf(platformRows, task.key) : null);
+  const platformChain = (task: TaskInfo): PlatformDefaultModel[] | null =>
+    platformDefaults ? (platformDefaults.find((entry) => entry.taskKey === task.key)?.models ?? []) : null;
   const platformText = (task: TaskInfo): string => {
     const chain = platformChain(task);
     if (!chain) return 'Set by HOPE';
     if (chain.length === 0) return 'No platform default';
-    return chain.map((row) => candidates.describe(row).name).join(', then ');
+    return chain.map((model) => (model.providerName ? `${model.modelSlug} · ${model.providerName}` : model.modelSlug)).join(', then ');
   };
 
   return (
@@ -97,11 +98,11 @@ export function TenantView({
                   </TableCell>
                   <TableCell>
                     {platform && platform.length > 0 ? (
-                      <ModelCell name={candidates.describe(platform[0]!).name} provider={candidates.describe(platform[0]!).provider} />
+                      <ModelCell name={platform[0]!.modelSlug} provider={platform[0]!.providerName} />
                     ) : (
                       <span className="text-muted-foreground">{platformText(task)}</span>
                     )}
-                    {platform && platform.length > 1 ? <span className="text-muted-foreground text-xs">then {platform.slice(1).map((row) => candidates.describe(row).name).join(', then ')}</span> : null}
+                    {platform && platform.length > 1 ? <span className="text-muted-foreground text-xs">then {platform.slice(1).map((model) => model.modelSlug).join(', then ')}</span> : null}
                   </TableCell>
                   <TableCell>
                     <AgentsOffCell agents={off.byTask[task.key] ?? []} pending={off.isPending} />
@@ -165,7 +166,6 @@ export function TenantView({
           task={editing}
           tier="tenant"
           tenantId={tenantId}
-          rows={ownRows}
           candidates={candidates}
           belowTier={platformText(editing)}
           retrySummary={{

@@ -8,8 +8,7 @@ import { ScreenTemplate } from '@/shared/page/screen-template';
 import { StatusFooter } from '@/shared/page/status-footer';
 import { ErrorState } from '@/shared/state/error-state';
 import { useAiScope } from '@/shared/ai-platform/use-ai-scope';
-import { SYSTEM_TENANT_ID } from '@/shared/catalog';
-import { useRoutingRows } from '../api/hooks';
+import { usePlatformDefaults, useRoutingRows } from '../api/hooks';
 import { PlatformView } from './platform-view';
 import { TenantView } from './tenant-view';
 import { useCandidates } from './use-candidates';
@@ -36,8 +35,9 @@ export function TaskDefaultsScreen() {
   const candidates = useCandidates();
   const platform = scope.tier === 'platform';
   const ownRows = useRoutingRows(scope.tenantId, !scope.isLoading);
-  // A tenant admin cannot read the SYSTEM rows (403): the view then says "Set by HOPE".
-  const platformRows = useRoutingRows(SYSTEM_TENANT_ID, !scope.isLoading && !platform);
+  // A tenant admin cannot read the SYSTEM rows; it reads the platform defaults by name instead.
+  // When even that cannot be read, the view says "Set by HOPE".
+  const platformDefaults = usePlatformDefaults(!scope.isLoading && !platform);
 
   const loading = scope.isLoading || ownRows.isPending;
   return (
@@ -77,7 +77,7 @@ export function TaskDefaultsScreen() {
           tenantId={scope.tenantId}
           tenantLabel={scope.label}
           ownRows={ownRows.data ?? []}
-          platformRows={platformRows.data ?? null}
+          platformDefaults={platformDefaults.data ?? null}
           candidates={candidates}
         />
       )}

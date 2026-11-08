@@ -239,7 +239,11 @@ export class AiRoutingPolicyAdminController {
   @ApiResponse({ status: 400, description: 'Unknown task key or tier.' })
   @ApiResponse({ status: 403, description: 'The tier or key is not open to the caller.' })
   @ApiResponse({ status: 404, description: 'The named tenant is not yours.' })
-  async getTaskDefaults(@Param('taskKey') taskKey: string, @Query('tier') tier: TaskDefaultTier, @Query('tenantId') tenantId?: string): Promise<TaskDefaultsResponse> {
+  async getTaskDefaults(
+    @Param('taskKey') taskKey: string,
+    @Query('tier') tier: TaskDefaultTier,
+    @Query('tenantId') tenantId?: string,
+  ): Promise<TaskDefaultsResponse> {
     this.assertKnownTaskKey(taskKey);
     this.assertKnownTier(tier);
     return this.routingPolicyService.getTaskDefaults(this.resolveTenantId(tenantId), taskKey, tier);

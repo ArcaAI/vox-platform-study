@@ -1,11 +1,11 @@
 /**
  * TASK-1166 OD-5 — a tier's task default is every enabled, active routing row ordered by `priority`
- * (lower serves first), at most three. Saving an edited order rewrites rows, because `priority` is
- * only writable on a DRAFT.
+ * (lower serves first), at most three. Saving an edited order is one atomic replace on the gateway
+ * (`PUT admin/routing-policies/tasks/:taskKey/defaults`).
  */
 import { describe, expect, it } from 'vitest';
 
-import { chainOf, planOrderChange } from '../order';
+import { chainOf } from '../order';
 import type { RoutingRow } from '../types';
 
 function row(over: Partial<RoutingRow> & { id: string }): RoutingRow {
@@ -49,58 +49,5 @@ describe('chainOf', () => {
     const chain = chainOf(rows, 'text.generation');
     expect(chain).toHaveLength(3);
     expect(chain[0]?.id).toBe('2');
-  });
-});
-
-describe('planOrderChange', () => {
-  const A = { modelId: 'm-a', providerConnectionId: 'c-1', label: 'A' };
-  const B = { modelId: 'm-b', providerConnectionId: 'c-2', label: 'B' };
-  const C = { modelId: 'm-c', providerConnectionId: null, label: 'C' };
-
-  it('is empty when the order is unchanged and the first row is already elected', () => {
-    const chain = [
-      row({ id: 'a', modelId: 'm-a', providerConnectionId: 'c-1', priority: 0, isDefault: true }),
-      row({ id: 'b', modelId: 'm-b', providerConnectionId: 'c-2', priority: 1 }),
-    ];
-    expect(planOrderChange(chain, [A, B])).toEqual({ creates: [], deletes: [], elect: null });
-  });
-
-  it('rewrites both rows when two swap places, and elects the new first', () => {
-    const chain = [
-      row({ id: 'a', modelId: 'm-a', providerConnectionId: 'c-1', priority: 0, isDefault: true }),
-      row({ id: 'b', modelId: 'm-b', providerConnectionId: 'c-2', priority: 1 }),
-    ];
-    const plan = planOrderChange(chain, [B, A]);
-    expect(plan.creates).toEqual([
-      { candidate: B, priority: 0 },
-      { candidate: A, priority: 1 },
-    ]);
-    expect(plan.deletes.sort()).toEqual(['a', 'b']);
-    expect(plan.elect).toEqual({ createdIndex: 0 });
-  });
-
-  it('adds a new fallback without touching the rows before it', () => {
-    const chain = [row({ id: 'a', modelId: 'm-a', providerConnectionId: 'c-1', priority: 0, isDefault: true })];
-    const plan = planOrderChange(chain, [A, C]);
-    expect(plan.creates).toEqual([{ candidate: C, priority: 1 }]);
-    expect(plan.deletes).toEqual([]);
-    expect(plan.elect).toBeNull();
-  });
-
-  it('removes a row that left the list', () => {
-    const chain = [
-      row({ id: 'a', modelId: 'm-a', providerConnectionId: 'c-1', priority: 0, isDefault: true }),
-      row({ id: 'b', modelId: 'm-b', providerConnectionId: 'c-2', priority: 1 }),
-    ];
-    expect(planOrderChange(chain, [A])).toEqual({ creates: [], deletes: ['b'], elect: null });
-  });
-
-  it('elects an existing first row that is not yet the default', () => {
-    const chain = [row({ id: 'a', modelId: 'm-a', providerConnectionId: 'c-1', priority: 0, isDefault: false })];
-    expect(planOrderChange(chain, [A]).elect).toEqual({ rowId: 'a' });
-  });
-
-  it('refuses more than three entries', () => {
-    expect(() => planOrderChange([], [A, B, C, { modelId: 'm-d', providerConnectionId: null, label: 'D' }])).toThrow(/three/i);
   });
 });
