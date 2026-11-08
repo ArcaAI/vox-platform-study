@@ -1,0 +1,242 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { IconPencil } from '@tabler/icons-react';
+import { Button } from '@arcaai/ui/components/shadcn/button';
+import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@arcaai/ui/components/shadcn/table';
+import { StatusBadge } from '@/shared/ai-platform/badges';
+import { pluralize } from '@/shared/ai-platform/format';
+import { useFallbackOffAgents, useRetryBudget } from '../api/hooks';
+import { chainOf } from '../api/order';
+import { TASKS, type AgentLite, type RoutingRow, type TaskInfo } from '../api/types';
+import { ModelCell } from './platform-view';
+import { RetryPanel, retrySummary } from './retry-panel';
+import { TaskDefaultEditor } from './task-default-editor';
+import type { Candidates } from './use-candidates';
+
+function agentHref(agent: AgentLite): string {
+  return `/agents/${encodeURIComponent(agent.id)}/studio`;
+}
+
+function AgentsOffCell({ agents, pending }: { agents: AgentLite[]; pending: boolean }) {
+  if (pending) return <Skeleton aria-hidden className="h-4 w-16" />;
+  if (agents.length === 0) return <span className="text-muted-foreground">None</span>;
+  return (
+    <Link href={agents.length === 1 ? agentHref(agents[0]!) : '/agents'} className="text-foreground underline-offset-4 hover:underline">
+      {pluralize(agents.length, 'agent')}
+    </Link>
+  );
+}
+
+/** The tenant view: own default or the inherited platform default, the full order, agents with fallback off. */
+export function TenantView({
+  tenantId,
+  tenantLabel,
+  ownRows,
+  platformRows,
+  candidates,
+}: {
+  tenantId: string;
+  tenantLabel: string;
+  ownRows: readonly RoutingRow[];
+  /** `null` when the caller may not read the SYSTEM rows (a tenant admin cannot). */
+  platformRows: readonly RoutingRow[] | null;
+  candidates: Candidates;
+}) {
+  const retry = useRetryBudget('tenant');
+  const off = useFallbackOffAgents(true);
+  const [openOrder, setOpenOrder] = useState<string | null>(null);
+  const [editing, setEditing] = useState<TaskInfo | null>(null);
+
+  const platformChain = (task: TaskInfo) => (platformRows ? chainOf(platformRows, task.key) : null);
+  const platformText = (task: TaskInfo): string => {
+    const chain = platformChain(task);
+    if (!chain) return 'Set by HOPE';
+    if (chain.length === 0) return 'No platform default';
+    return chain.map((row) => candidates.describe(row).name).join(', then ');
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="bg-card overflow-x-auto rounded-lg border">
+        <Table aria-label="Your task defaults">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Task</TableHead>
+              <TableHead>Your default (step 3)</TableHead>
+              <TableHead>Platform default (step 4)</TableHead>
+              <TableHead>Agents with fallback off</TableHead>
+              <TableHead className="text-right">Order</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {TASKS.map((task) => {
+              const own = chainOf(ownRows, task.key);
+              const [first, ...rest] = own;
+              const platform = platformChain(task);
+              const shown = openOrder === task.key;
+              return (
+                <TableRow key={task.key}>
+                  <TableCell>
+                    <div className="flex flex-col">
+                      <span className="font-medium">{task.label}</span>
+                      <span className="text-muted-foreground text-xs">{task.capability}</span>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    {first ? (
+                      <div className="flex flex-col gap-0.5">
+                        <ModelCell {...candidates.describe(first)} />
+                        {rest.length > 0 ? <span className="text-muted-foreground text-xs">then {rest.map((row) => candidates.describe(row).name).join(', then ')}</span> : null}
+                      </div>
+                    ) : (
+                      <StatusBadge tone="neutral">Platform default (inherited)</StatusBadge>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {platform && platform.length > 0 ? (
+                      <ModelCell name={candidates.describe(platform[0]!).name} provider={candidates.describe(platform[0]!).provider} />
+                    ) : (
+                      <span className="text-muted-foreground">{platformText(task)}</span>
+                    )}
+                    {platform && platform.length > 1 ? <span className="text-muted-foreground text-xs">then {platform.slice(1).map((row) => candidates.describe(row).name).join(', then ')}</span> : null}
+                  </TableCell>
+                  <TableCell>
+                    <AgentsOffCell agents={off.byTask[task.key] ?? []} pending={off.isPending} />
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      <Button size="sm" variant="outline" aria-expanded={shown} onClick={() => setOpenOrder(shown ? null : task.key)} aria-label={`${shown ? 'Hide' : 'Show'} order for ${task.label}`}>
+                        {shown ? 'Hide order' : 'Show order'}
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => setEditing(task)} aria-label={`Edit ${task.label}`}>
+                        <IconPencil aria-hidden />
+                        Edit
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+            <TableRow>
+              <TableCell>
+                <div className="flex flex-col">
+                  <span className="font-medium">Embeddings</span>
+                  <span className="text-muted-foreground text-xs">Set by HOPE</span>
+                </div>
+              </TableCell>
+              <TableCell colSpan={4}>
+                <span className="text-muted-foreground text-sm">
+                  {candidates.embeddings ? <span className="font-mono">{candidates.embeddings.name}</span> : 'HOPE'} is chosen and run by HOPE for search in your Knowledge Base. You can&rsquo;t change it.
+                </span>
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </div>
+
+      {openOrder ? (
+        <FullOrder
+          task={TASKS.find((task) => task.key === openOrder)!}
+          tenantLabel={tenantLabel}
+          own={chainOf(ownRows, openOrder)}
+          platformText={platformText(TASKS.find((task) => task.key === openOrder)!)}
+          agents={off.byTask[openOrder] ?? []}
+          candidates={candidates}
+        />
+      ) : null}
+
+      <section aria-label="Fallback is set on each agent" className="bg-card flex flex-col gap-1.5 rounded-lg border p-4 text-sm">
+        <h2 className="text-sm font-medium">Fallback is set on each agent</h2>
+        <p className="text-muted-foreground">
+          Every agent has a &ldquo;Switch to fallbacks when the model fails&rdquo; setting, on by default. Turned off on an agent that runs on your own endpoint or key, only that agent&rsquo;s own model
+          runs: its own fallbacks and the task defaults are not tried, and the clinician sees an error they can retry. Agents on built-in models always fall back. Change it on the agent.
+        </p>
+      </section>
+
+      <RetryPanel scope="tenant" canEdit />
+
+      {editing ? (
+        <TaskDefaultEditor
+          open
+          onOpenChange={(open) => (open ? undefined : setEditing(null))}
+          task={editing}
+          tier="tenant"
+          tenantId={tenantId}
+          rows={ownRows}
+          candidates={candidates}
+          belowTier={platformText(editing)}
+          retrySummary={{
+            live: retrySummary(retry.budget.liveRetries, retry.budget.liveBudgetMs),
+            batch: retrySummary(retry.budget.batchRetries, retry.budget.batchBudgetMs),
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function Step({ n, title, detail, badge }: { n: number; title: string; detail: string; badge?: React.ReactNode }) {
+  return (
+    <li className="flex flex-wrap items-start justify-between gap-3 rounded-md border p-3">
+      <div className="flex flex-col gap-0.5">
+        <span className="text-muted-foreground text-xs">Step {n}</span>
+        <span className="text-sm font-medium">{title}</span>
+        <span className="text-muted-foreground text-xs">{detail}</span>
+      </div>
+      {badge}
+    </li>
+  );
+}
+
+function FullOrder({
+  task,
+  tenantLabel,
+  own,
+  platformText,
+  agents,
+  candidates,
+}: {
+  task: TaskInfo;
+  tenantLabel: string;
+  own: RoutingRow[];
+  platformText: string;
+  agents: AgentLite[];
+  candidates: Candidates;
+}) {
+  return (
+    <section aria-label={`${task.label}: the full order`} className="bg-card flex flex-col gap-3 rounded-lg border p-4">
+      <div>
+        <h2 className="text-sm font-medium">{task.label}: the full order</h2>
+        <p className="text-muted-foreground text-xs">Each candidate gets its retries before the next one starts. Steps 3 and 4 change only the model and provider; the agent&rsquo;s prompt stays.</p>
+      </div>
+      <ol className="flex flex-col gap-2">
+        <Step n={1} title="The agent's model" detail="Chosen in each agent's settings." />
+        <Step n={2} title="The agent's fallback models" detail="Tried in order if step 1 fails." />
+        <Step
+          n={3}
+          title="Your task default"
+          detail={own.length > 0 ? own.map((row) => candidates.describe(row).name).join(', then ') : `${tenantLabel} has no default for ${task.label}.`}
+          badge={own.length > 0 ? undefined : <StatusBadge tone="neutral">Skipped</StatusBadge>}
+        />
+        <Step n={4} title="Platform default (inherited)" detail={platformText} />
+      </ol>
+      {agents.length > 0 ? (
+        <div className="text-sm">
+          <p className="text-muted-foreground text-xs">Agents with fallback off</p>
+          <ul className="flex flex-wrap gap-x-3">
+            {agents.map((agent) => (
+              <li key={agent.id}>
+                <Link href={agentHref(agent)} className="text-foreground underline-offset-4 hover:underline">
+                  {agent.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </section>
+  );
+}

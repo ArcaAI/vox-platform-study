@@ -60,7 +60,7 @@ const RETIRED_ROUTES: ReadonlyArray<readonly [route: string, modulePath: string,
   // admin following an old link would 404 instead of reaching the screen they
   // can use. (`/ai-task-defaults`, the stub that used to sit here, was deleted
   // by the same ticket — its window had passed.)
-  ['/ai-platform', '../../(shared)/ai-platform/page', '/ai-providers'],
+  // `/ai-platform` was a redirect here; TASK-1166 made it the AI Platform Overview, so it is no longer a retired route.
   // TASK-862 removed Provider Reconciliation outright; the URL forwards to the
   // consumption & cost dashboard for one release.
   ['/ai-operations/reconciliation', '../ai-operations/reconciliation/page', '/ai-operations/consumption'],
