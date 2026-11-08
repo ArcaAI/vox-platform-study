@@ -36,6 +36,7 @@ import { deriveAttentionItems, formatDataAge, formatReportingServices } from './
 import { ReloadConfirmDialog, type ReloadConfirmInput } from './reload-confirm-dialog';
 import { SuggestionsPanel } from './suggestions-panel';
 import { UnloadDialog } from './unload-dialog';
+import { VllmResidencyPanel } from './vllm-residency-panel';
 
 /** A row addressed by its stable keys — resolved against the LATEST catalogue on every render. */
 type RowKey = { service: string; modelRef: string };
@@ -438,6 +439,8 @@ export function ModelResidencyScreen() {
                 onLink={openLink}
                 onOpenDrawer={openDrawer}
               />
+              {/* TASK-1164 — the shared vLLM pools: declarative residency, its own read (`GET admin/model-residency/vllm`). */}
+              <VllmResidencyPanel />
             </div>
             <SuggestionsPanel suggestions={data.suggestions} services={data.services} onApplyLoad={openLoad} onApplyUnload={openUnload} now={now} />
           </div>
