@@ -380,6 +380,20 @@ Artifacts regenerated after the round (`37cc44a61`), all three checks green. The
 
 Known limit (OD-16): a model whose only text-generation election sits on another key (`harness.judge`, `nlp.topic`) shows Text generation ticked in the platform-default dialog, and unticking it changes nothing there. The field does not carry the key.
 
+### Local verification (orchestrator, 2026-11-09, OD-15)
+
+Infra: `pnpm infra:dev:up` + `pnpm infra:test:up` (all services healthy). Dev DB: `pnpm db:all` + `RUN_SEED=all pnpm db:seed` (the database did not exist, so nothing was lost). Test DB: `pnpm test:db:reset`, then `pnpm setup:test` (the test Vault was recreated, so the AppRole credentials in `.env.test` were re-issued).
+
+| Gate | Result |
+|---|---|
+| `pnpm test:integration` | 16 files, 150 tests passed, 51 skipped. Includes the W3-M1 live-SQL repository test (11 cases). The first run failed only on stale Vault AppRole creds; it passed after `setup:test` |
+| Stage-③ environment-only failures re-run with infra up | `updateWithVersion.postgres.test.ts` 2/2, `task-1021-vllm-seed.test.ts` 19/19 |
+| API e2e: TASK-1166 / TASK-1167 specs + affected (`ai-provider-connections*`, `admin-providers`, `task-958`, `task-1019`, `task-1150`, `task-890`, `task-1023`, `ai-model-discovery`, `task-776-route-authz-matrix`, `notification-inbox`, `task-779`, `tenant-data-model-contract`, `task-776-occ-tier-a`, `backend-residuals`) | **197 passed** after fixes. The first full run found: **a real bug** (seeded platform ids rejected by strict `@IsUUID()` on register-from-provider and opt-out → `IsUUID('loose')`, `78405f299`); two specs colliding on ArcaAI's default `openai-compatible` row in parallel (moved to `tts` / `stt`); outdated expectations from OD-1 (TASK-1150 SYSTEM refusal, provider-name lookup) and W2 (catalogue key set); and a governance-spec body that failed validation before the 410 |
+| Console Playwright `task-1166-ai-platform` | 29 passed |
+| Live browser (test console :5179 against the test gateway :8968) | `/ai-platform`, `/ai-providers`, `/ai-models`, `/task-defaults`, `/ai-activity` render fully in light AND dark (theme tokens applied, no skeleton left, no error alert). Live data: the health sweep marks HOPE llama.cpp unreachable, L2's override count shows, L3's agent filter appears. **A real bug was found**: `/ai-activity` server rendering crashed with "window is not defined" (`SummaryStats` read the browser global); fixed RED → GREEN in `fix(task-1166): /ai-activity…`. Full console suite 781 files / 7077 tests; typecheck and lint 0 |
+
+NOT RUN locally: screenshots for evidence (the browser pane was hidden, so the checks used the live DOM instead), and the 390 / 820 widths (card layouts below 768 px are a known design gap).
+
 ### Known remaining gaps (design notes, outside the owner's fix list; boards v`1794157223-1275`, hub GAPS.md)
 
 - Runtime load / unload for provider types other than LM Studio.
@@ -420,3 +434,4 @@ Lane findings recorded here:
 | 2026-11-08 | W5-C2 merged; all lanes in. Five API artifacts regenerated with checks green; SDK `AI_PROVIDER` category plus changesets. |
 | 2026-11-09 | Gap round merged: L2, L3/L4, L5, OD-16 (+ L1 earlier); artifacts regenerated. Local verification started. |
 | 2026-11-09 | Design row to boards v`1794157223-1275`; known remaining design gaps listed. |
+| 2026-11-09 | Local verification green (integration, API e2e 197/197, console e2e 29, live browser in both themes); two real bugs found and fixed. |
