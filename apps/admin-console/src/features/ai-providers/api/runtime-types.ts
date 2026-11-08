@@ -1,5 +1,7 @@
 /**
- * TASK-996 Phase 5 — wire types for the LM Studio serving-control plane.
+ * TASK-996 Phase 5 — wire types for the LM Studio serving-control plane, moved here from
+ * `features/inference-engines` by TASK-1166 (the per-engine screens became the Runtime tab of the
+ * provider detail page).
  *
  * Hand-declared mirrors of the gateway DTOs under
  * `admin/inference-engines/lm-studio` (Phase 3), reached through the BFF proxy
@@ -55,4 +57,28 @@ export interface LmStudioRuntimeResponse {
   loaded: LmStudioLoadedModel[];
   /** The platform fallback for a model whose row declares nothing (rule 09 §Tenant-first resolution). */
   platformDefault: AiModelServingProfile;
+}
+
+/**
+ * One model the provider lists, from `GET admin/ai-models/discovery?provider=<engine>` — the ONE
+ * probe path (the gateway resolves the endpoint, `apps/text` opens the socket). Kept to the fields
+ * the Runtime tab reads; `features/ai-models` owns the full shape (features never import each other).
+ */
+export interface RuntimeDiscoveryEntry {
+  provider: string;
+  modelName: string;
+  status: 'registered' | 'discovered' | 'registered-missing-on-server';
+  loadState: 'loaded' | 'not-loaded' | 'unknown';
+}
+
+export interface RuntimeDiscoveryResponse {
+  entries: RuntimeDiscoveryEntry[];
+  probedAt: string;
+}
+
+/** GET storage/buckets/:name/files — plain array, `prefix` is the only server-side filter. */
+export interface RuntimeArtifact {
+  key: string;
+  size: number;
+  lastModified?: string;
 }

@@ -17,6 +17,8 @@
  * committed fixture so the two cannot drift silently.
  */
 
+import { isProviderTypeId, providerTypeOfLegacyProvider, type ProviderTypeId } from '@arcaai/types';
+
 /**
  * `native-off`  — the engine has a real off-switch AND an effort dial; the posture is
  *                 fully honoured.
@@ -55,30 +57,41 @@ const REASONING_SUPPORT_BY_ADAPTER: Record<string, ReasoningSupportClass> = {
 
 /**
  * `AiModel.provider` (surfaced to the console as `CatalogueModel.provider` — "the engine /
- * vendor id... routing and the usage ledger are keyed on") spells engine ids differently
- * from the Python adapter module names the fixture keys on: `azure` vs `azure_openai`,
- * `lm-studio`/`lmstudio` vs `lmstudio`, `llama-cpp` vs `llama_cpp`
- * (`ENGINE_SERVED_PROVIDERS` in
- * `packages/applications/src/services/ai-provider-connection/constants.ts` keeps both
- * `lm-studio` and `lmstudio` "deliberately, as aliases"). This is the one table
- * translating the catalogue's spelling to the fixture's — every entry that is not an
+ * vendor id... routing and the usage ledger are keyed on") spells ids differently from the Python
+ * adapter module names the fixture keys on: `azure` vs `azure_openai`, `openai-compat` vs
+ * `openai_compat`. This table translates the CLOUD / generic spellings; every entry that is not an
  * alias maps to itself.
+ *
+ * TASK-1166 (AC-A6): the self-hosted ENGINE spellings (`lm-studio` / `lmstudio`, `vllm`, `llama-cpp`,
+ * `ollama`) are not listed here — they resolve through their provider TYPE (`@arcaai/types`
+ * `providerTypeOfLegacyProvider`) and `ADAPTER_BY_PROVIDER_TYPE` below, so a new engine alias needs
+ * no edit here and two spellings of one engine can never disagree.
  */
 const PROVIDER_ID_TO_ADAPTER: Record<string, string> = {
   openai: 'openai',
   azure: 'azure_openai',
   'openai-compat': 'openai_compat',
   openai_compat: 'openai_compat',
-  'lm-studio': 'lmstudio',
-  lmstudio: 'lmstudio',
-  vllm: 'vllm',
-  ollama: 'ollama',
   anthropic: 'anthropic',
-  'llama-cpp': 'llama_cpp',
   llama_cpp: 'llama_cpp',
   bedrock: 'bedrock',
   vertex: 'vertex',
 };
+
+/** The adapter each provider TYPE's transport uses. A type added to `@arcaai/types` fails the typecheck here. */
+const ADAPTER_BY_PROVIDER_TYPE: Readonly<Record<ProviderTypeId, string>> = {
+  ollama: 'ollama',
+  'lm-studio': 'lmstudio',
+  'hope-vllm': 'vllm',
+  'hope-llama-cpp': 'llama_cpp',
+  custom: 'openai_compat',
+};
+
+function adapterOf(provider: string): string {
+  const type = isProviderTypeId(provider) ? provider : providerTypeOfLegacyProvider(provider);
+  if (type) return ADAPTER_BY_PROVIDER_TYPE[type];
+  return PROVIDER_ID_TO_ADAPTER[provider] ?? provider;
+}
 
 /** Admin-facing display label per adapter. Copy only — never read by routing or billing. */
 const ADAPTER_DISPLAY_LABEL: Record<string, string> = {
@@ -103,7 +116,7 @@ const ADAPTER_DISPLAY_LABEL: Record<string, string> = {
  */
 export function reasoningSupportFor(provider: string | null | undefined): ReasoningProviderSupport | null {
   if (!provider) return null;
-  const adapter = PROVIDER_ID_TO_ADAPTER[provider] ?? provider;
+  const adapter = adapterOf(provider);
   const supportClass = REASONING_SUPPORT_BY_ADAPTER[adapter];
   if (!supportClass) return null;
   return { class: supportClass, providerLabel: ADAPTER_DISPLAY_LABEL[adapter] ?? provider };

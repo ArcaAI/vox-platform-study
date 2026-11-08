@@ -25,7 +25,7 @@ import { asModelResidencyConflict, type ModelResidencyOperationStatus } from '@/
 import { formatBytes } from '@/shared/format';
 import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
 import { DetailDrawer } from '@/shared/detail/detail-drawer';
-import type { LmStudioDevice, LmStudioLoadedModel } from '../api/serving-types';
+import type { LmStudioDevice, LmStudioLoadedModel } from '../../api/runtime-types';
 import { toResidencyLoadOptions } from './residency-options';
 import { projectServingFootprint } from './serving-estimate';
 
@@ -193,7 +193,7 @@ export function ServingProfileDrawer({
         }
         meta={
           <span>
-            Only context length and flash attention reach the engine through a reload; every other field below applies at the pod&rsquo;s next
+            Only context length and flash attention reach the provider through a reload; every other field below applies at the pod&rsquo;s next
             restart. The reload runs in the background — a real LLM load can take ~100s.
           </span>
         }
@@ -264,7 +264,7 @@ export function ServingProfileDrawer({
                   className="font-mono"
                 />
                 <span className="text-muted-foreground text-xs">
-                  Blank inherits the platform default ({platformDefault.contextLength ?? 'engine default'}).
+                  Blank inherits the platform default ({platformDefault.contextLength ?? 'provider default'}).
                 </span>
               </div>
               <div className="flex flex-col gap-1.5">
@@ -350,7 +350,7 @@ export function ServingProfileDrawer({
               ))}
             </ul>
             <p className="text-muted-foreground text-xs">
-              Restart-only, same as the split strategy above — the engine defaults to spreading a model evenly across every visible device even when
+              Restart-only, same as the split strategy above — the provider defaults to spreading a model evenly across every visible device even when
               it would fit on one.
             </p>
           </section>
@@ -434,7 +434,7 @@ export function ServingProfileDrawer({
         body={
           <div className="flex flex-col gap-2">
             <p>
-              The engine unloads this model and loads it again, which drops every generation in flight — including clinical summaries a clinician is
+              The provider unloads this model and loads it again, which drops every generation in flight — including clinical summaries a clinician is
               waiting on. There is no drain and no live edit; the reload runs in the background and can take ~100s.
             </p>
             {precheck.overBudget ? (

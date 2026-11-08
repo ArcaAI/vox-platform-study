@@ -28,7 +28,7 @@
  */
 
 import type { AiModelServingProfile } from '@arcaai/types';
-import type { LmStudioDevice, LmStudioLoadedModel } from '../api/serving-types';
+import type { LmStudioDevice, LmStudioLoadedModel } from '../../api/runtime-types';
 
 /** Devices report MiB; the profile plane reports bytes. One conversion, one place. */
 export const BYTES_PER_MIB = 1024 * 1024;
@@ -69,7 +69,7 @@ export function projectServingFootprint({ loaded, draft, devices }: ProjectServi
     return {
       estimateBytes: null,
       unavailableReason:
-        'This model has never been loaded on this engine, so there are no measured weights to project from. The gateway runs its own precheck when you load it.',
+        'This model has never been loaded on this provider, so there are no measured weights to project from. The gateway runs its own precheck when you load it.',
       scaled: false,
       freeBytes,
       reclaimBytes: 0,
