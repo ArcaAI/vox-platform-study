@@ -151,7 +151,7 @@ export function BuiltInProviderDetail({ id, initialTab }: { id: string; initialT
             actions={
               <>
                 <Button asChild variant="outline" size="sm">
-                  <Link href={`/ai-activity?connectionId=${encodeURIComponent(group.rows[0]?.id ?? '')}`}>View in Inference activity</Link>
+                  <Link href={`/ai-activity?provider=${encodeURIComponent(group.provider)}`}>View in Inference activity</Link>
                 </Button>
                 <Button size="sm" variant="outline" disabled={tester.testing} onClick={() => void tester.run()}>
                   {tester.testing ? <Spinner /> : null}
@@ -187,7 +187,7 @@ export function BuiltInProviderDetail({ id, initialTab }: { id: string; initialT
           <ActivityPanel activity={activity} />
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <Badge variant="outline">{attempts24h !== undefined ? `${formatNumber(attempts24h)} attempts in 24 h` : 'Attempts loading'}</Badge>
-            <Link href={`/ai-activity?connectionId=${encodeURIComponent(group.rows[0]?.id ?? '')}`} className="underline underline-offset-4">
+            <Link href={`/ai-activity?provider=${encodeURIComponent(group.provider)}`} className="underline underline-offset-4">
               Open every request in Inference activity
             </Link>
           </div>

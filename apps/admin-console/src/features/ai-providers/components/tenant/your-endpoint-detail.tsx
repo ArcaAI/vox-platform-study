@@ -255,7 +255,7 @@ function OwnEndpoint({ group, scope, banner, initialTab }: { group: ProviderGrou
             <CardContent className="flex flex-col items-start gap-3 text-sm">
               <p className="text-muted-foreground">Every request your team sent to {group.name}, with its attempts, failures and latency.</p>
               <Button asChild variant="outline">
-                <Link href={`/ai-activity?provider=${encodeURIComponent(slug)}`}>Open Inference activity</Link>
+                <Link href={`/ai-activity?provider=${encodeURIComponent(group.provider)}`}>Open Inference activity</Link>
               </Button>
             </CardContent>
           </Card>

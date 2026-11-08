@@ -191,7 +191,7 @@ export function TenantEndpointDetail({ id, tenantId }: { id: string; tenantId: s
           actions={
             <>
               <Button asChild variant="outline" size="sm">
-                <Link href={`/ai-activity?tenantId=${encodeURIComponent(tenantId)}&connectionId=${encodeURIComponent(first?.id ?? '')}`}>View in Inference activity</Link>
+                <Link href={`/ai-activity?tenant=${encodeURIComponent(tenantId)}&provider=${encodeURIComponent(group.provider)}`}>View in Inference activity</Link>
               </Button>
               <Button size="sm" variant="outline" disabled={tester.testing} onClick={() => void tester.run()}>
                 {tester.testing ? <Spinner /> : null}

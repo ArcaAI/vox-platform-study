@@ -193,7 +193,7 @@ describe('YourEndpointDetail — models, activity, settings', () => {
     stub();
     renderWithProviders(<YourEndpointDetail id="nilavu-gpu" scope={NILAVU_TENANT_SCOPE} initialTab="activity" />);
     const link = await screen.findByRole('link', { name: 'Open Inference activity' });
-    expect(link.getAttribute('href')).toBe('/ai-activity?provider=nilavu-gpu');
+    expect(link.getAttribute('href')).toBe('/ai-activity?provider=openai-compatible');
   });
 
   it('Edit opens Settings; saving sends the changes with the row’s version', async () => {
