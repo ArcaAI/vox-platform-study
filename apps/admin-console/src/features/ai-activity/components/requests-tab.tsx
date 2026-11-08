@@ -22,11 +22,11 @@ function bucketNoun(seconds: number): string {
   return `${Math.round(seconds / 3600)} hours`;
 }
 
-function SummaryStats({ summary, pending }: { summary: InferenceActivitySummary | undefined; pending: boolean }) {
+export function SummaryStats({ summary, pending }: { summary: InferenceActivitySummary | undefined; pending: boolean }) {
   const perRequest = summary && summary.requests > 0 ? (summary.attempts / summary.requests).toFixed(2) : null;
   return (
     <section aria-label="Activity summary" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-      <StatCard label="Requests" value={summary ? formatNumber(summary.requests) : null} hint={window ? 'In the chosen time range' : undefined} isLoading={pending} />
+      <StatCard label="Requests" value={summary ? formatNumber(summary.requests) : null} hint="In the chosen time range" isLoading={pending} />
       <StatCard label="Attempts" value={summary ? formatNumber(summary.attempts) : null} hint={perRequest ? `${perRequest} per request` : undefined} isLoading={pending} />
       <StatCard
         label="Failed requests"
