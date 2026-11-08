@@ -12,6 +12,7 @@ import { ModelLifecycleService } from './lifecycle/model-lifecycle.service';
 import { ModelRegistryOperationsService } from './lifecycle/model-registry-operations.service';
 import { ModelUsageReader } from './lifecycle/model-usage.reader';
 import { AiModelDownloadProducerModule } from './publish/ai-model-download.service.module';
+import { ModelAvailabilityAdminService } from './availability/model-availability-admin.service';
 
 /**
  * `AiProviderConnectionServiceModule` supplies the ONE thing the TASK-890
@@ -54,7 +55,8 @@ import { AiModelDownloadProducerModule } from './publish/ai-model-download.servi
     AiModelDownloadProducerModule,
     BullModule.registerQueue({ name: JobQueue.DownloadAiModel }),
   ],
-  providers: [AiModelService, ModelLifecycleService, ModelUsageReader, ModelRegistryOperationsService],
-  exports: [AiModelService, ModelLifecycleService, ModelRegistryOperationsService],
+  // TASK-1166 — `ModelAvailabilityAdminService` (the plan limit and its dry-run impact) reads `ModelUsageReader`.
+  providers: [AiModelService, ModelLifecycleService, ModelUsageReader, ModelRegistryOperationsService, ModelAvailabilityAdminService],
+  exports: [AiModelService, ModelLifecycleService, ModelRegistryOperationsService, ModelAvailabilityAdminService],
 })
 export class AiModelServiceModule {}

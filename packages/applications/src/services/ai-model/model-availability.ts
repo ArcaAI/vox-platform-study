@@ -51,7 +51,7 @@ export interface ConnectionState {
   suspendedConnectionIds: ReadonlySet<string>;
 }
 
-export type ModelAvailability = { available: true } | { available: false; reason: ModelUnavailableReason };
+export type ModelAvailability = { available: true; reason?: undefined } | { available: false; reason: ModelUnavailableReason };
 
 const AVAILABLE: ModelAvailability = Object.freeze({ available: true });
 
@@ -73,14 +73,14 @@ export function isModelAvailableToTenant(
   if (model.id && optOuts.modelIds.has(model.id)) return { available: false, reason: 'MODEL_OPTED_OUT' };
   const connectionId = model.sourceConnectionId ?? null;
   if (connectionId && optOuts.connectionIds.has(connectionId)) return { available: false, reason: 'PROVIDER_OPTED_OUT' };
-  if (builtIn && !connectionId && model.service && model.provider && optOuts.providerKeys.has(providerKey(model.service, model.provider))) {
+  if (builtIn && !connectionId && model.service && model.provider && optOuts.providerKeys.has(availabilityProviderKey(model.service, model.provider))) {
     return { available: false, reason: 'PROVIDER_OPTED_OUT' };
   }
   if (connectionId && connectionState.suspendedConnectionIds.has(connectionId)) return { available: false, reason: 'CONNECTION_SUSPENDED' };
   return AVAILABLE;
 }
 
-export function providerKey(service: string, provider: string): string {
+export function availabilityProviderKey(service: string, provider: string): string {
   return `${service}|${provider}`;
 }
 
@@ -193,7 +193,7 @@ export class ModelAvailabilityReader {
         // Only THE platform row of a provider stands for its legacy (connection-less) models. A
         // slug-addressed sibling serves exactly the models declared on it, matched by id above.
         if (row.tenantId === SYSTEM_TENANT_ID && row.service && row.provider && row.defaultForProvider === row.provider) {
-          providerKeys.add(providerKey(row.service, row.provider));
+          providerKeys.add(availabilityProviderKey(row.service, row.provider));
         }
       }
     }

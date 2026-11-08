@@ -21,6 +21,10 @@ import {
   AiModelSource,
   AiProviderConnectionEntity,
   AiProviderConnectionRepository,
+  AiRoutingPolicyEntity,
+  AiRoutingPolicyFactory,
+  AiRoutingPolicyRepository,
+  AiRoutingPolicyStatus,
   AiTaskKind,
   CoreDatabaseService,
   ModelCategory,
@@ -54,6 +58,7 @@ import {
   UpdateModelRequest,
 } from './dto';
 import { AiModelDtoMapper } from './aiModel.dto.mapper';
+import { AI_TASK_KIND_BY_TASK_KEY } from '../ai-routing-policy/constants';
 import { toCatalogueModel } from './model-catalogue.mapper';
 import {
   ModelAvailabilityReader,
@@ -212,6 +217,13 @@ interface Usability {
 
 const USABLE: Usability = { usable: true, reason: null };
 
+/** TASK-1166 OD-7 — the inference task key a platform-default election writes, per task kind. */
+const INFERENCE_TASK_KEY_BY_KIND: Partial<Record<AiTaskKind, string>> = {
+  [AiTaskKind.TEXT_GENERATION]: 'text.generation',
+  [AiTaskKind.SPEECH_TO_TEXT]: 'stt.transcribe',
+  [AiTaskKind.TEXT_TO_SPEECH]: 'tts.synthesize',
+};
+
 /** TASK-1166 — the catalogue's `unusableReason` token for each availability refusal. */
 const UNAVAILABLE_REASON: Record<ModelUnavailableReason, string> = {
   NOT_IN_PLAN: 'not-in-plan',
@@ -337,6 +349,9 @@ export class AiModelService extends BaseService implements IAiModelService {
     // TASK-1166 (D-3) — the tenant's switch-offs, read by the catalogue's per-row `optedOut`.
     // `@Optional()` and TRAILING like the six above; absent, no row is reported switched off.
     @Optional() private readonly optOutRepository?: TenantAiOptOutRepository,
+    // TASK-1166 OD-7 — `AiRoutingPolicy` is the source of the platform default, so an election
+    // writes the SYSTEM routing row. `@Optional()` and TRAILING; absent, only the column is written.
+    @Optional() private readonly routingRepository?: AiRoutingPolicyRepository,
   ) {
     super(eventEmitter, clsService, ResourceType.AiModel);
   }
@@ -907,8 +922,13 @@ export class AiModelService extends BaseService implements IAiModelService {
       }
     }
 
+    const previous = [...(target.isPlatformDefaultFor ?? [])];
     target.setPlatformDefaultFor(tasks, userId ?? undefined);
     const updated = await this.aiModelRepository.updateWithVersion(target.id, target, target.version, tx);
+
+    // TASK-1166 OD-7 — the routing row is the source; the column above stays in sync until a
+    // later ticket drops it.
+    await this.syncPlatformDefaultRouting(target, tasks, previous, userId ?? undefined);
 
     this.broadcastSysEvent(SysEventType.ResourceUpdated, {
       resourceId: updated.id,
@@ -916,6 +936,73 @@ export class AiModelService extends BaseService implements IAiModelService {
     });
 
     return AiModelDtoMapper.toResponse(updated);
+  }
+
+  /**
+   * TASK-1166 OD-7 — write the SYSTEM `AiRoutingPolicy` election for every inference task kind
+   * elected (and clear it for every kind withdrawn), in ONE transaction, because the partial unique
+   * index on `(tenantId, taskKey) WHERE isDefault` is what keeps a task to one default.
+   *
+   * Elected: the model's existing SYSTEM row for that task key becomes the default (enabled, ACTIVE),
+   * or a new row is created at priority 0. Withdrawn: the election is cleared only when it is this
+   * model's. A kind with no inference task key (e.g. EMBEDDING) has no routing row: the column only.
+   */
+  private async syncPlatformDefaultRouting(target: AiModelEntity, tasks: AiTaskKind[], previous: AiTaskKind[], userId: string | undefined): Promise<void> {
+    if (!this.routingRepository) return;
+    const elect = tasks.map((kind) => INFERENCE_TASK_KEY_BY_KIND[kind]).filter((key): key is string => !!key);
+    const withdraw = previous
+      .filter((kind) => !tasks.includes(kind))
+      .map((kind) => INFERENCE_TASK_KEY_BY_KIND[kind])
+      .filter((key): key is string => !!key);
+    if (elect.length === 0 && withdraw.length === 0) return;
+
+    const repo = this.routingRepository;
+    const events: Array<{ type: SysEventType; row: AiRoutingPolicyEntity }> = [];
+    const work = async (tx: unknown): Promise<void> => {
+      for (const taskKey of withdraw) {
+        const rows = await repo.findCandidates([SYSTEM_TENANT_ID], taskKey, tx, { activeOnly: false, includeParked: true });
+        if (rows.some((row) => row.isDefault && row.modelId === target.id)) await repo.clearDefaultFor(SYSTEM_TENANT_ID, taskKey, null, tx, userId);
+      }
+      for (const taskKey of elect) {
+        const rows = await repo.findCandidates([SYSTEM_TENANT_ID], taskKey, tx, { activeOnly: false, includeParked: true });
+        const own =
+          rows.find((row) => row.modelId === target.id && row.status === AiRoutingPolicyStatus.ACTIVE) ?? rows.find((row) => row.modelId === target.id) ?? null;
+        await repo.clearDefaultFor(SYSTEM_TENANT_ID, taskKey, own?.id ?? null, tx, userId);
+        if (own) {
+          own.isDefault = true;
+          own.enabled = true;
+          own.status = AiRoutingPolicyStatus.ACTIVE;
+          events.push({ type: SysEventType.ResourceUpdated, row: await repo.update(own.id, own, tx) });
+          continue;
+        }
+        const created = AiRoutingPolicyFactory.CreateAiRoutingPolicy({
+          tenantId: SYSTEM_TENANT_ID,
+          taskKey,
+          taskKind: AI_TASK_KIND_BY_TASK_KEY[taskKey as keyof typeof AI_TASK_KIND_BY_TASK_KEY] ?? null,
+          displayName: target.name,
+          providerConnectionId: target.sourceConnectionId ?? null,
+          modelId: target.id,
+          isDefault: true,
+          enabled: true,
+          status: AiRoutingPolicyStatus.ACTIVE,
+          priority: 0,
+          policyVersion: rows.reduce((max, row) => Math.max(max, row.policyVersion), 0) + 1,
+          createdBy: userId,
+        });
+        events.push({ type: SysEventType.ResourceCreated, row: await repo.create(created, tx) });
+      }
+    };
+    const base = this.writeLane() as unknown as { $transaction?: (fn: (tx: unknown) => Promise<void>) => Promise<void> };
+    if (typeof base.$transaction === 'function') await base.$transaction(work);
+    else await work(base);
+
+    for (const { type, row } of events) {
+      this.broadcastSysEvent(type, {
+        resourceType: ResourceType.AiRoutingPolicy,
+        resourceId: row.id,
+        data: { taskKey: row.taskKey, policyTenantId: SYSTEM_TENANT_ID, modelId: target.id, isDefault: true, source: 'ai-model.platform-default' },
+      });
+    }
   }
 
   /**

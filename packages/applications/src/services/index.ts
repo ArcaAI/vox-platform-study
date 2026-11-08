@@ -143,6 +143,8 @@ export * from './directory-sync';
 export * from './origin-registry';
 // Super-admin CRUD over the allow-list rows the registry above indexes.
 export * from './tenant-allowed-origin';
+// TASK-1166 (D-3, OD-11) — a tenant's switch-off of a built-in model or self-hosted provider.
+export * from './tenant-ai-opt-out';
 // Curated release notes ("What's New") — reader surface + super-admin authoring.
 export * from './changelog';
 // Service version & release registry: boot self-registration + heartbeat,
