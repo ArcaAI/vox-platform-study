@@ -42,6 +42,7 @@ export function request(over: Partial<InferenceRequest> & { requestId: string })
     provider: 'openai-compatible',
     connectionId: 'conn-nilavu',
     model: 'nilavu-med-14b',
+    agentSlug: null,
     ...over,
   };
 }
@@ -73,9 +74,9 @@ export const PROVIDERS = {
   to: SUMMARY.to,
   truncated: false,
   data: [
-    { connectionId: 'conn-ollama', provider: 'ollama', service: 'llm', slug: 'ollama-gpu-2', name: 'Ollama (GPU-2)', kind: 'built-in', tenantId: SYSTEM, tenantName: null, attempts: 1284, errors: 412, errorRatePct: 32.1, p95LatencyMs: null },
-    { connectionId: 'conn-nilavu', provider: 'openai-compatible', service: 'llm', slug: 'nilavu-gpu', name: 'Nilavu GPU server', kind: 'tenant', tenantId: NILAVU, tenantName: 'Nilavu Care Hospital', attempts: 4812, errors: 25, errorRatePct: 0.5, p95LatencyMs: 2400 },
-    { connectionId: null, provider: 'whisper', service: null, slug: null, name: null, kind: 'built-in', tenantId: null, tenantName: null, attempts: 640, errors: 9, errorRatePct: 1.4, p95LatencyMs: 1100 },
+    { connectionId: 'conn-ollama', provider: 'ollama', service: 'llm', slug: 'ollama-gpu-2', name: 'Ollama (GPU-2)', kind: 'built-in', tenantId: SYSTEM, tenantName: null, attempts: 1284, errors: 412, errorRatePct: 32.1, p95LatencyMs: null, healthStatus: 'UNREACHABLE', healthCheckedAt: '2026-11-08T08:55:00.000Z', enabled: true, suspended: false },
+    { connectionId: 'conn-nilavu', provider: 'openai-compatible', service: 'llm', slug: 'nilavu-gpu', name: 'Nilavu GPU server', kind: 'tenant', tenantId: NILAVU, tenantName: 'Nilavu Care Hospital', attempts: 4812, errors: 25, errorRatePct: 0.5, p95LatencyMs: 2400, healthStatus: 'HEALTHY', healthCheckedAt: '2026-11-08T08:55:00.000Z', enabled: true, suspended: false },
+    { connectionId: null, provider: 'whisper', service: null, slug: null, name: null, kind: 'built-in', tenantId: null, tenantName: null, attempts: 640, errors: 9, errorRatePct: 1.4, p95LatencyMs: 1100, healthStatus: null, healthCheckedAt: null, enabled: null, suspended: false },
   ],
 };
 
@@ -105,6 +106,7 @@ export const DETAIL: InferenceRequestDetail = {
         fundingTier: 'tenant',
         endpointHost: null,
         traceId: null,
+        agentSlug: null,
         compute: { cpuSeconds: null, cpuSource: 'unavailable', gpuSeconds: null, gpuSource: 'unavailable', memoryMb: null, memorySource: 'unavailable' },
       })),
     },
@@ -132,6 +134,7 @@ export const DETAIL: InferenceRequestDetail = {
           fundingTier: 'platform',
           endpointHost: 'llamacpp.hope.example',
           traceId: '0af7651916cd43dd8448eb211c80319c',
+          agentSlug: null,
           compute: { cpuSeconds: 0.9, cpuSource: 'apportioned', gpuSeconds: 5.8, gpuSource: 'measured', memoryMb: 6400, memorySource: 'measured' },
         },
       ],
@@ -164,10 +167,11 @@ export interface StubOptions {
   directory?: Record<string, unknown[]>;
   fail?: string[];
   seen?: string[];
+  attempts?: unknown;
 }
 
 export function stubFetch(options: StubOptions = {}) {
-  const { session = PLATFORM_SESSION, requests = REQUESTS, pages, summary = SUMMARY, providers = PROVIDERS, detail = DETAIL, directory = DIRECTORY, fail = [], seen } = options;
+  const { session = PLATFORM_SESSION, requests = REQUESTS, pages, summary = SUMMARY, providers = PROVIDERS, detail = DETAIL, directory = DIRECTORY, fail = [], seen, attempts = { data: [], nextCursor: null, hasMore: false, limit: 25 } } = options;
   const mock = vi.fn(async (input: string | URL | Request) => {
     const url = new URL(String(input), 'http://localhost');
     const path = url.pathname;
@@ -185,6 +189,7 @@ export function stubFetch(options: StubOptions = {}) {
     if (path.startsWith('/api/hope/admin/inference-requests/')) return Response.json(detail);
     if (path === '/api/hope/admin/inference-activity/summary') return Response.json(summary);
     if (path === '/api/hope/admin/inference-activity/providers') return Response.json(providers);
+    if (path === '/api/hope/admin/inference-activity/attempts') return Response.json(attempts);
     if (path === '/api/hope/admin/tenants') {
       return Response.json({ data: [{ id: NILAVU, name: 'Nilavu Care Hospital' }, { id: SAHYA, name: 'Sahya Heart Institute' }], count: 2, limit: 500, page: 1 });
     }

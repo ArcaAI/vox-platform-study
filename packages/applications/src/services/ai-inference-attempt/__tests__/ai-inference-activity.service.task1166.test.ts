@@ -320,6 +320,10 @@ describe('AiInferenceActivityService', () => {
           attempts: 40,
           errors: 4,
           p95LatencyMs: 300.6,
+          healthStatus: null,
+          healthCheckedAt: null,
+          enabled: null,
+          resourceStatus: null,
         },
         {
           connectionId: 'conn-b',
@@ -333,6 +337,10 @@ describe('AiInferenceActivityService', () => {
           attempts: 10,
           errors: 0,
           p95LatencyMs: 900,
+          healthStatus: null,
+          healthCheckedAt: null,
+          enabled: null,
+          resourceStatus: null,
         },
         // The connection row is gone; the attempts still say whose endpoint it was.
         {
@@ -347,6 +355,10 @@ describe('AiInferenceActivityService', () => {
           attempts: 2,
           errors: 2,
           p95LatencyMs: null,
+          healthStatus: null,
+          healthCheckedAt: null,
+          enabled: null,
+          resourceStatus: null,
         },
         // An engine attempt with no connection id at all.
         {
@@ -361,12 +373,16 @@ describe('AiInferenceActivityService', () => {
           attempts: 5,
           errors: 1,
           p95LatencyMs: 120,
+          healthStatus: null,
+          healthCheckedAt: null,
+          enabled: null,
+          resourceStatus: null,
         },
       ]);
 
       const result = await service.providers(undefined, { from: FROM, to: TO });
 
-      expect(attempts.aggregateByConnection).toHaveBeenCalledWith({ from: new Date(FROM), to: new Date(TO) }, 500);
+      expect(attempts.aggregateByConnection).toHaveBeenCalledWith({ from: new Date(FROM), to: new Date(TO) }, 500, expect.any(Array));
       expect(tenants.findAll).toHaveBeenCalledTimes(1);
       expect(result.truncated).toBe(false);
       expect(result.data).toEqual([
@@ -383,6 +399,10 @@ describe('AiInferenceActivityService', () => {
           errors: 4,
           errorRatePct: 10,
           p95LatencyMs: 301,
+          healthStatus: null,
+          healthCheckedAt: null,
+          enabled: null,
+          suspended: false,
         },
         {
           connectionId: 'conn-b',
@@ -397,6 +417,10 @@ describe('AiInferenceActivityService', () => {
           errors: 0,
           errorRatePct: 0,
           p95LatencyMs: 900,
+          healthStatus: null,
+          healthCheckedAt: null,
+          enabled: null,
+          suspended: false,
         },
         {
           connectionId: 'conn-gone',
@@ -411,6 +435,10 @@ describe('AiInferenceActivityService', () => {
           errors: 2,
           errorRatePct: 100,
           p95LatencyMs: null,
+          healthStatus: null,
+          healthCheckedAt: null,
+          enabled: null,
+          suspended: false,
         },
         {
           connectionId: null,
@@ -425,6 +453,10 @@ describe('AiInferenceActivityService', () => {
           errors: 1,
           errorRatePct: 20,
           p95LatencyMs: 120,
+          healthStatus: null,
+          healthCheckedAt: null,
+          enabled: null,
+          suspended: false,
         },
       ]);
     });

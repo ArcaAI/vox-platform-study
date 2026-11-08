@@ -14,6 +14,13 @@ export const INFERENCE_REQUEST_DETAIL_MAX_ATTEMPTS = 200;
 /** Most connections the providers aggregate returns; beyond it the response says `truncated`. */
 export const INFERENCE_ACTIVITY_MAX_PROVIDER_ROWS = 500;
 
+/**
+ * TASK-1166 L4 — the connection services the providers read lists even with no attempts in the window,
+ * so an idle or never-used endpoint still shows its health. Integration-only services (vector,
+ * model-registry, deployment) carry no inference and stay out.
+ */
+export const INFERENCE_PROVIDER_SERVICES: readonly string[] = ['llm', 'stt', 'tts', 'embeddings', 'rerank'];
+
 /** The candidate kind that is not a fallback. */
 export const INFERENCE_PRIMARY_CANDIDATE = 'primary';
 
@@ -37,6 +44,7 @@ export interface GroupableAttempt {
   model: string | null;
   service: string;
   operation: string;
+  agentSlug?: string | null;
 }
 
 export interface RequestSummary {
@@ -52,6 +60,8 @@ export interface RequestSummary {
   model: string | null;
   attemptCount: number;
   totalLatencyMs: number;
+  /** The first agent slug in chain order; null when no attempt carried one. */
+  agentSlug: string | null;
 }
 
 /** Chain order: start, then tier, then retry. */
@@ -82,5 +92,6 @@ export function summarizeRequestAttempts(attempts: readonly GroupableAttempt[]):
     model: served?.model ?? null,
     attemptCount: ordered.length,
     totalLatencyMs: end - first.startedAt.getTime(),
+    agentSlug: ordered.find((attempt) => attempt.agentSlug)?.agentSlug ?? null,
   };
 }

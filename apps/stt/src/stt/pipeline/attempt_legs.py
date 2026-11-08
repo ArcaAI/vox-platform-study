@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import structlog
+from hope_obs.inference_attempt import agent_slug_token
 
 from stt.core.exceptions import JobCancelledError
 from stt.core.inference_attempts import emit_attempt, endpoint_host
@@ -49,9 +50,13 @@ class AttemptLeg:
     funding_tier: str
     candidate_kind: str
     tier: int
+    #: TASK-1166 L3 — the agent this chain belongs to (the spec's ``agent.slug``). None when the slug
+    #: is not a token the row's pattern accepts: that costs the column, never the row.
+    agent_slug: str | None = None
 
     def fields(self) -> dict[str, Any]:
         return {
+            "agent_slug": self.agent_slug,
             "provider": self.provider,
             "model": self.model,
             "connection_id": self.connection_id,
@@ -104,6 +109,7 @@ def leg_of(
         funding_tier="tenant" if deployment == "BYOK" else "platform",
         candidate_kind=kind or "primary",
         tier=_TIER_BY_KIND.get(core.candidate_kind or "", 1),
+        agent_slug=agent_slug_token(core.agent.slug),
     )
 
 

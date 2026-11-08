@@ -9,9 +9,11 @@ import {
   InferenceActivityProvidersResponse,
   InferenceActivitySummaryQuery,
   InferenceActivitySummaryResponse,
+  InferenceAttemptActivityPageResponse,
   InferenceRequestDetailResponse,
   InferenceRequestPageResponse,
   isSuperAdmin,
+  ListInferenceAttemptsActivityQuery,
   ListInferenceRequestsQuery,
 } from '@arcaai/applications';
 import { CanRead, ForbidApiKey, RequiredSvcScopes } from '../../decorators';
@@ -56,7 +58,7 @@ export class InferenceRequestController {
   @Get()
   @ApiOperation({
     summary: 'List inference requests, newest first, one row per tenant and request.',
-    description: `Each row: tenant, task (service and operation), final status, serving tier (the candidate kind of the last successful attempt), attempt count, total latency, and the provider, connection and model that served it. Filters: tenant, provider, connection, model, service, operation, serving tier, final status; provider, connection and model match any attempt. Keyset paginated. ${WINDOW_NOTE} ${SCOPE_NOTE}`,
+    description: `Each row: tenant, task (service and operation), final status, serving tier (the candidate kind of the last successful attempt), attempt count, total latency, and the provider, connection and model that served it. Filters: tenant, provider, connection, model, service, operation, agent (slug, or \`-\` for no agent), serving tier, final status; provider, connection, model and agent match any attempt. Each row carries the agent slug the request ran for. Keyset paginated. ${WINDOW_NOTE} ${SCOPE_NOTE}`,
   })
   @ApiResponse({ status: 200, type: InferenceRequestPageResponse })
   @ApiBadRequestResponse({ description: 'No window, a window over 7 days, or an invalid cursor.' })
@@ -81,8 +83,8 @@ export class InferenceRequestController {
 
 /**
  * Inference activity aggregates (TASK-1166 AC-D5/D6), mounted at `/admin/inference-activity`. Same
- * gate and scope as `admin/inference-requests`. Persisted connection health (AC-D7) is not here yet:
- * the providers aggregate is attempts only.
+ * gate and scope as `admin/inference-requests`. The providers read carries each connection's persisted
+ * health (AC-D7, TASK-1166 L4); `attempts` is the flat attempts list behind the Attempts tab (L3).
  */
 @ApiBearerAuth()
 @ApiTags('admin-inference-attempts')
@@ -111,8 +113,8 @@ export class InferenceActivityController {
 
   @Get('providers')
   @ApiOperation({
-    summary: 'Inference attempts, error rate and p95 per provider connection for a window.',
-    description: `One row per connection, built-in and tenant endpoints, with the owning tenant id and name; busiest first, at most 500 rows. ${WINDOW_NOTE} ${SCOPE_NOTE}`,
+    summary: 'Inference attempts, error rate, p95 and health per provider connection for a window.',
+    description: `One row per connection, built-in and tenant endpoints, with the owning tenant id and name, the last scheduled health probe (status and time), the enabled flag and whether the platform suspended it; busiest first, then connections in scope with no attempts in the window; at most 500 rows. ${WINDOW_NOTE} ${SCOPE_NOTE}`,
   })
   @ApiResponse({ status: 200, type: InferenceActivityProvidersResponse })
   @ApiBadRequestResponse({ description: 'No window, or a window over 7 days.' })
@@ -120,5 +122,18 @@ export class InferenceActivityController {
   async providers(@Query() query: InferenceActivityProvidersQuery): Promise<InferenceActivityProvidersResponse> {
     const { tenantId, ...window } = query;
     return this.activity.providers(scopeOf(this.cls, tenantId), window);
+  }
+
+  @Get('attempts')
+  @ApiOperation({
+    summary: 'List inference attempts, newest first, across the attempt plane.',
+    description: `One row per attempt, failed ones included: tenant, request id, chain position (tier, candidate kind, retry), task, provider, connection, model, agent slug, status, error class, HTTP status and latency. Every filter matches the attempt itself: provider, connection, model, service, operation, agent (slug, or \`-\` for no agent), candidate kind (\`tier\`) and status. Keyset paginated on start time and id. ${WINDOW_NOTE} ${SCOPE_NOTE}`,
+  })
+  @ApiResponse({ status: 200, type: InferenceAttemptActivityPageResponse })
+  @ApiBadRequestResponse({ description: 'No window, a window over 7 days, or an invalid cursor.' })
+  @ApiNotFoundResponse({ description: 'The named tenant does not exist or is not in the caller`s scope.' })
+  async attempts(@Query() query: ListInferenceAttemptsActivityQuery): Promise<InferenceAttemptActivityPageResponse> {
+    const { tenantId, ...filters } = query;
+    return this.activity.listAttempts(scopeOf(this.cls, tenantId), filters);
   }
 }

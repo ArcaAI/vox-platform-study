@@ -3,6 +3,8 @@ import {
   AiInferenceAttemptRepository,
   InferenceActivityWindow,
   InferenceAttemptDetailRow,
+  InferenceAttemptFilter,
+  InferenceAttemptKeyset,
   InferenceConnectionAggregateRow,
   InferenceRequestFilter,
   InferenceRequestGroupRow,
@@ -20,18 +22,23 @@ import {
   InferenceActivitySummaryQuery,
   InferenceActivitySummaryResponse,
   InferenceActivityWindowQuery,
+  InferenceAttemptActivityPageResponse,
+  InferenceAttemptActivityResponse,
   InferenceRequestAttemptResponse,
   InferenceRequestDetailResponse,
   InferenceRequestFilterQuery,
   InferenceRequestPageResponse,
   InferenceRequestResponse,
   InferenceRequestTierResponse,
+  ListInferenceAttemptsActivityQuery,
   ListInferenceRequestsQuery,
 } from './dto/inference-activity.dto';
+import { INFERENCE_NO_AGENT_FILTER } from './inference-attempt.constants';
 import { IAiInferenceActivityService } from './IAiInferenceActivityService';
 import {
   INFERENCE_ACTIVITY_MAX_PROVIDER_ROWS,
   INFERENCE_ACTIVITY_MAX_WINDOW_MS,
+  INFERENCE_PROVIDER_SERVICES,
   INFERENCE_REQUEST_DETAIL_MAX_ATTEMPTS,
   inferenceActivityBucketSeconds,
   RequestSummary,
@@ -44,6 +51,13 @@ type Window = Omit<InferenceActivityWindowQuery, 'tenantId'>;
 const pct = (part: number, whole: number): number | null => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : null);
 
 const roundOrNull = (value: number | null): number | null => (value === null ? null : Math.round(value));
+
+/** The agent filter: a slug, `-` (no agent, `null`), or absent (no filter). */
+const agentFilterOf = (value: string | undefined): { agentSlug?: string | null } =>
+  value === undefined || value === '' ? {} : { agentSlug: value === INFERENCE_NO_AGENT_FILTER ? null : value };
+
+/** A cloud call is the one that sends pseudonymized text (A-3); no column records it. */
+const pseudonymizedOf = (locality: string | null): boolean | null => (locality === null ? null : locality === 'cloud');
 
 /**
  * The inference activity read plane (TASK-1166 AC-D1…D6): requests grouped from `AiInferenceAttempt`
@@ -79,6 +93,59 @@ export class AiInferenceActivityService implements IAiInferenceActivityService {
     return {
       data: page.map((row) => this.toRequestResponse(row, names)),
       nextCursor: hasMore && last ? encodeCursor({ k: last.startedAt.toISOString(), id: `${last.tenantId}:${last.requestId}` }) : null,
+      hasMore,
+      limit,
+    };
+  }
+
+  async listAttempts(
+    tenantId: string | undefined,
+    query: Omit<ListInferenceAttemptsActivityQuery, 'tenantId'>,
+  ): Promise<InferenceAttemptActivityPageResponse> {
+    const window = this.windowOf(tenantId, query);
+    const filter: InferenceAttemptFilter = { ...window, ...agentFilterOf(query.agentSlug) };
+    if (query.provider) filter.provider = query.provider;
+    if (query.connectionId) filter.connectionId = query.connectionId;
+    if (query.model) filter.model = query.model;
+    if (query.service) filter.service = query.service;
+    if (query.operation) filter.operation = query.operation;
+    if (query.tier) filter.candidateKind = query.tier;
+    if (query.status) filter.status = query.status;
+    const cursor = this.attemptKeysetOf(query.cursor);
+    await this.assertTenantExists(tenantId);
+
+    const limit = clampCursorLimit(query.limit);
+    const rows = await this.attempts.listAttempts(filter, { limit, cursor });
+    const hasMore = rows.length > limit;
+    const page = rows.slice(0, limit);
+    const last = page[page.length - 1];
+    const names = await this.tenantNames(page.map((row) => row.tenantId));
+
+    return {
+      data: page.map((row): InferenceAttemptActivityResponse => ({
+        id: row.id,
+        tenantId: row.tenantId,
+        tenantName: names.get(row.tenantId) ?? null,
+        requestId: row.requestId,
+        startedAt: row.startedAt.toISOString(),
+        tier: row.tier,
+        candidateKind: row.candidateKind,
+        attempt: row.attempt,
+        service: row.service,
+        operation: row.operation,
+        provider: row.provider,
+        connectionId: row.connectionId,
+        model: row.model,
+        agentSlug: row.agentSlug,
+        status: row.status,
+        errorClass: row.errorClass,
+        httpStatus: row.httpStatus,
+        ttftMs: row.ttftMs,
+        totalMs: row.totalMs,
+        locality: row.locality,
+        pseudonymized: pseudonymizedOf(row.locality),
+      })),
+      nextCursor: hasMore && last ? encodeCursor({ k: last.startedAt.toISOString(), id: last.id }) : null,
       hasMore,
       limit,
     };
@@ -143,7 +210,7 @@ export class AiInferenceActivityService implements IAiInferenceActivityService {
     const window = this.windowOf(tenantId, query);
     await this.assertTenantExists(tenantId);
 
-    const rows = await this.attempts.aggregateByConnection(window, INFERENCE_ACTIVITY_MAX_PROVIDER_ROWS);
+    const rows = await this.attempts.aggregateByConnection(window, INFERENCE_ACTIVITY_MAX_PROVIDER_ROWS, INFERENCE_PROVIDER_SERVICES);
     const kept = rows.slice(0, INFERENCE_ACTIVITY_MAX_PROVIDER_ROWS);
     const owners = kept.map((row) => this.ownerOf(row));
     const names = await this.tenantNames(owners.filter((owner): owner is string => owner !== null));
@@ -167,6 +234,10 @@ export class AiInferenceActivityService implements IAiInferenceActivityService {
           errors: row.errors,
           errorRatePct: pct(row.errors, row.attempts) ?? 0,
           p95LatencyMs: roundOrNull(row.p95LatencyMs),
+          healthStatus: row.healthStatus,
+          healthCheckedAt: row.healthCheckedAt ? row.healthCheckedAt.toISOString() : null,
+          enabled: row.enabled,
+          suspended: row.resourceStatus === 'SUSPENDED',
         };
       }),
     };
@@ -200,7 +271,7 @@ export class AiInferenceActivityService implements IAiInferenceActivityService {
   }
 
   private filterOf(tenantId: string | undefined, query: Omit<InferenceRequestFilterQuery, 'tenantId'>): InferenceRequestFilter {
-    const filter: InferenceRequestFilter = this.windowOf(tenantId, query);
+    const filter: InferenceRequestFilter = { ...this.windowOf(tenantId, query), ...agentFilterOf(query.agentSlug) };
     if (query.provider) filter.provider = query.provider;
     if (query.connectionId) filter.connectionId = query.connectionId;
     if (query.model) filter.model = query.model;
@@ -221,6 +292,17 @@ export class AiInferenceActivityService implements IAiInferenceActivityService {
       throw new BadRequestException('Invalid inference request cursor');
     }
     return { startedAt, tenantId: cursor.id.slice(0, split), requestId: cursor.id.slice(split + 1) };
+  }
+
+  /** The attempts cursor carries `(startedAt, id)`. */
+  private attemptKeysetOf(token: string | undefined): InferenceAttemptKeyset | null {
+    if (!token) return null;
+    const cursor = decodeCursor(token);
+    const startedAt = cursor ? new Date(cursor.k) : null;
+    if (!cursor || !startedAt || Number.isNaN(startedAt.getTime()) || !cursor.id) {
+      throw new BadRequestException('Invalid inference attempt cursor');
+    }
+    return { startedAt, id: cursor.id };
   }
 
   private async assertTenantExists(tenantId: string | undefined): Promise<void> {
@@ -255,6 +337,7 @@ export class AiInferenceActivityService implements IAiInferenceActivityService {
       provider: row.provider,
       connectionId: row.connectionId,
       model: row.model,
+      agentSlug: row.agentSlug,
     };
   }
 
@@ -288,12 +371,12 @@ export class AiInferenceActivityService implements IAiInferenceActivityService {
       ttftMs: row.ttftMs,
       totalMs: row.totalMs,
       locality: row.locality,
-      // A-3: a cloud call is the one that sends pseudonymized text; no column records it.
-      pseudonymized: row.locality === null ? null : row.locality === 'cloud',
+      pseudonymized: pseudonymizedOf(row.locality),
       deployment: row.deployment,
       fundingTier: row.fundingTier,
       endpointHost: row.endpointHost,
       traceId: row.traceId,
+      agentSlug: row.agentSlug,
       compute: {
         cpuSeconds: row.cpuSeconds,
         cpuSource: row.cpuSource,

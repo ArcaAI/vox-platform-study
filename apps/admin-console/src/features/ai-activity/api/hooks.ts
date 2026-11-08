@@ -1,7 +1,7 @@
 'use client';
 
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { getActivityProviders, getActivitySummary, getInferenceRequest, listInferenceRequests } from './client';
+import { getActivityProviders, getActivitySummary, getInferenceRequest, listInferenceAttempts, listInferenceRequests } from './client';
 import { activityKeys } from './keys';
 import type { ActivityWindow, RequestFilters } from './types';
 
@@ -10,6 +10,18 @@ export function useInferenceRequests(filters: RequestFilters, enabled = true) {
   return useInfiniteQuery({
     queryKey: activityKeys.requests(filters),
     queryFn: ({ pageParam }) => listInferenceRequests(filters, pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.hasMore ? (last.nextCursor ?? undefined) : undefined),
+    enabled,
+    retry: false,
+  });
+}
+
+/** The Attempts tab: first page, then more by keyset cursor. */
+export function useInferenceAttempts(filters: RequestFilters, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: activityKeys.attempts(filters),
+    queryFn: ({ pageParam }) => listInferenceAttempts(filters, pageParam),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => (last.hasMore ? (last.nextCursor ?? undefined) : undefined),
     enabled,

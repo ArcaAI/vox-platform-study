@@ -13,7 +13,7 @@ import { formatNumber } from '@/shared/format';
 import type { ProviderEntry } from '@/shared/ai-platform/use-provider-directory';
 import { EmptyState } from '@/shared/state/empty-state';
 import { useActivityProviders, useActivitySummary, useInferenceRequests } from '../api/hooks';
-import { statusLabel, statusTone, taskLabel, tierLabel, windowLabel } from '../api/labels';
+import { agentLabel, statusLabel, statusTone, taskLabel, tierLabel, windowLabel } from '../api/labels';
 import type { ActivityWindow, InferenceRequest, InferenceActivitySummary, RequestFilters } from '../api/types';
 
 function bucketNoun(seconds: number): string {
@@ -131,7 +131,7 @@ export function RequestsTable({
           <TableRow>
             <TableHead>Request</TableHead>
             {showTenant ? <TableHead>Tenant</TableHead> : null}
-            <TableHead>Task</TableHead>
+            <TableHead>Agent and task</TableHead>
             <TableHead>Served by</TableHead>
             <TableHead>Tier</TableHead>
             <TableHead className="text-right">Attempts</TableHead>
@@ -155,8 +155,10 @@ export function RequestsTable({
               {showTenant ? <TableCell>{request.tenantName ?? request.tenantId}</TableCell> : null}
               <TableCell>
                 <div className="flex flex-col">
-                  <span>{taskLabel(request.service)}</span>
-                  <span className="text-muted-foreground text-xs">{request.operation}</span>
+                  <span className={request.agentSlug ? 'font-mono text-sm' : 'text-muted-foreground'}>{agentLabel(request.agentSlug)}</span>
+                  <span className="text-muted-foreground text-xs">
+                    {taskLabel(request.service)} · {request.operation}
+                  </span>
                 </div>
               </TableCell>
               <TableCell>

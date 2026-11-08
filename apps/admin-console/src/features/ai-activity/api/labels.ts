@@ -82,6 +82,19 @@ export function errorClassLabel(errorClass: string | null, httpStatus: number | 
   return errorClass.replace(/Error$|Exception$/, '').replace(/([a-z])([A-Z])/g, '$1 $2');
 }
 
+/** The "no agent" value of the agent filter (the API's `-`). */
+export const NO_AGENT = '-';
+
+/** The agent cell: its slug, or "No agent". */
+export function agentLabel(slug: string | null | undefined): string {
+  return slug ?? 'No agent';
+}
+
+/** An attempt's retry number (0-based on the wire): "First", then "Retry n". */
+export function retryLabel(attempt: number): string {
+  return attempt <= 0 ? 'First' : `Retry ${attempt}`;
+}
+
 /** "Retry n" for every attempt after the first. */
 export function attemptLabel(attempt: number): string {
   return attempt <= 1 ? '1' : `Retry ${attempt - 1}`;

@@ -32,7 +32,11 @@ interface Attention {
   action: string;
 }
 
-/** Built-in providers that are Unreachable or Degraded, and tenant endpoints whose every attempt failed, most severe first. */
+/**
+ * Built-in providers and tenant endpoints that are Unreachable or Degraded, most severe first. A tenant
+ * endpoint's status is its persisted probe result from the activity read (TASK-1166 L4); the platform
+ * directory only holds built-ins.
+ */
 function attentionItems(builtIn: readonly ProviderEntry[], activity: readonly OverviewProviderRow[]): Attention[] {
   const byId = new Map(activity.filter((row) => row.connectionId).map((row) => [row.connectionId as string, row]));
   const items: Attention[] = [];
@@ -53,15 +57,16 @@ function attentionItems(builtIn: readonly ProviderEntry[], activity: readonly Ov
     });
   }
   for (const row of activity) {
-    if (row.kind !== 'tenant' || row.attempts === 0 || row.errors !== row.attempts) continue;
+    if (row.kind !== 'tenant' || row.suspended || (row.healthStatus !== 'UNREACHABLE' && row.healthStatus !== 'DEGRADED')) continue;
+    const unreachable = row.healthStatus === 'UNREACHABLE';
     items.push({
-      key: `${row.connectionId ?? row.provider}-failing`,
-      tone: 'bad',
-      label: 'All attempts failed',
-      rank: 1,
+      key: `${row.connectionId ?? row.provider}-health`,
+      tone: unreachable ? 'bad' : 'warn',
+      label: unreachable ? 'Unreachable' : 'Degraded',
+      rank: healthRank(row.healthStatus),
       name: row.name ?? row.provider,
       kind: `Tenant endpoint · ${row.tenantName ?? row.tenantId ?? 'Unknown tenant'}`,
-      detail: `All ${formatNumber(row.attempts)} attempts in 24 h failed.`,
+      detail: row.errors > 0 ? `${formatNumber(row.errors)} failed attempts in 24 h (${formatPercent(row.errorRatePct)}).` : 'The last health check failed.',
       href: `/ai-activity?tab=providers${row.tenantId ? `&tenant=${encodeURIComponent(row.tenantId)}` : ''}`,
       action: 'Open endpoint',
     });
@@ -320,7 +325,7 @@ export function AiPlatformOverviewScreen() {
                 <EmptyState
                   icon={IconPlugConnected}
                   title="No tenant endpoints"
-                  description="Tenant admins can add their own servers and vendor accounts from Providers. They show here, with their tenant, once they take requests."
+                  description="Tenant admins can add their own servers and vendor accounts from Providers. They show here with their tenant and health once added."
                 />
               </div>
             ) : (
@@ -330,6 +335,7 @@ export function AiPlatformOverviewScreen() {
                     <TableRow>
                       <TableHead>Endpoint</TableHead>
                       <TableHead>Tenant</TableHead>
+                      <TableHead>Status</TableHead>
                       <TableHead className="text-right">Attempts</TableHead>
                       <TableHead className="text-right">Failed</TableHead>
                       <TableHead className="text-right">p95</TableHead>
@@ -345,6 +351,9 @@ export function AiPlatformOverviewScreen() {
                           </div>
                         </TableCell>
                         <TableCell>{row.tenantName ?? row.tenantId ?? '—'}</TableCell>
+                        <TableCell>
+                          {row.healthStatus ? <HealthBadge status={row.healthStatus} suspended={row.suspended} off={row.enabled === false} /> : <span className="text-muted-foreground">{'—'}</span>}
+                        </TableCell>
                         <TableCell className="text-right tabular-nums">{formatNumber(row.attempts)}</TableCell>
                         <TableCell className="text-right tabular-nums">
                           <FailedCell errors={row.errors} pct={row.errorRatePct} attempts={row.attempts} />

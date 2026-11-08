@@ -12,7 +12,7 @@ import { formatLatency, pluralize } from '@/shared/ai-platform/format';
 import { GatewayError } from '@/shared/api';
 import { DetailDrawer } from '@/shared/detail/detail-drawer';
 import { useInferenceRequest } from '../api/hooks';
-import { attemptLabel, computeSourceLabel, errorClassLabel, statusLabel, statusTone, taskLabel, tierLabel } from '../api/labels';
+import { agentLabel, attemptLabel, computeSourceLabel, errorClassLabel, statusLabel, statusTone, taskLabel, tierLabel } from '../api/labels';
 import type { InferenceAttemptCompute, InferenceRequestAttempt, InferenceRequestDetail, InferenceRequestTier } from '../api/types';
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-GB');
@@ -148,6 +148,9 @@ function DrawerBody({ detail }: { detail: InferenceRequestDetail }) {
           )}
         </Row>
         <Row label="Tier">{tierLabel(detail.servingTier)}</Row>
+        <Row label="Agent">
+          <span className={detail.agentSlug ? 'font-mono' : undefined}>{agentLabel(detail.agentSlug)}</span>
+        </Row>
         <Row label="Task">{taskLabel(detail.service)}</Row>
         <Row label="Attempts">{`${detail.attemptCount} across ${pluralize(tiers.length, 'candidate')}`}</Row>
         <Row label="Total latency">{formatLatency(detail.totalLatencyMs)}</Row>

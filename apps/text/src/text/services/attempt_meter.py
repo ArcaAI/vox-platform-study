@@ -17,7 +17,7 @@ import time
 from datetime import UTC, datetime
 from typing import Any
 
-from hope_obs.inference_attempt import CANDIDATE_KINDS
+from hope_obs.inference_attempt import CANDIDATE_KINDS, agent_slug_token
 
 from text.core.connection import resolve_connection
 from text.core.inference_attempts import emit_attempt, endpoint_host
@@ -73,6 +73,8 @@ class AttemptMeter:
                 "operation": operation,
                 "provider": provider,
                 "model": model,
+                # TASK-1166 L3: the agent this generation ran for. A non-token slug drops the column.
+                "agent_slug": agent_slug_token(request.agent_slug),
                 "locality": locality,
                 "funding_tier": funding,
                 "deployment": _deployment(funding, locality),

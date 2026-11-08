@@ -20,6 +20,8 @@ export interface InferenceRequest {
   provider: string | null;
   connectionId: string | null;
   model: string | null;
+  /** TASK-1166 L3 — the agent the request ran for, by slug; null when no agent made it. */
+  agentSlug: string | null;
 }
 
 export interface InferenceRequestPage {
@@ -54,6 +56,7 @@ export interface InferenceRequestAttempt {
   fundingTier: string | null;
   endpointHost: string | null;
   traceId: string | null;
+  agentSlug: string | null;
   compute: InferenceAttemptCompute;
 }
 
@@ -106,6 +109,11 @@ export interface InferenceActivityProvider {
   errors: number;
   errorRatePct: number;
   p95LatencyMs: number | null;
+  /** TASK-1166 L4 — the last scheduled probe. Null with no connection row (an engine call). */
+  healthStatus: string | null;
+  healthCheckedAt: string | null;
+  enabled: boolean | null;
+  suspended: boolean;
 }
 
 export interface InferenceActivityProviders {
@@ -129,4 +137,38 @@ export interface RequestFilters extends ActivityWindow {
   service?: string;
   tier?: string;
   status?: string;
+  /** An agent slug, or `-` for work no agent made. */
+  agentSlug?: string;
+}
+
+/** TASK-1166 L3 — one row of the Attempts tab (`GET admin/inference-activity/attempts`). */
+export interface InferenceAttemptRow {
+  id: string;
+  tenantId: string;
+  tenantName: string | null;
+  requestId: string;
+  startedAt: string;
+  tier: number;
+  candidateKind: string;
+  attempt: number;
+  service: string;
+  operation: string;
+  provider: string;
+  connectionId: string | null;
+  model: string | null;
+  agentSlug: string | null;
+  status: string;
+  errorClass: string | null;
+  httpStatus: number | null;
+  ttftMs: number | null;
+  totalMs: number | null;
+  locality: string | null;
+  pseudonymized: boolean | null;
+}
+
+export interface InferenceAttemptPage {
+  data: InferenceAttemptRow[];
+  nextCursor: string | null;
+  hasMore: boolean;
+  limit: number;
 }

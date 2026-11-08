@@ -17,7 +17,11 @@ function nameOf(row: InferenceActivityProvider, entry: ProviderEntry | undefined
   return entry?.name ?? row.name ?? row.provider;
 }
 
-/** Health of every provider that took attempts in the window: built-in and, for a platform admin, tenant endpoints. */
+/**
+ * Health of every provider in scope: built-in and, for a platform admin, every tenant endpoint. Status is
+ * the connection's persisted probe result (TASK-1166 L4), so a tenant endpoint the caller's own
+ * directory does not hold still shows it; idle connections come with zero attempts.
+ */
 export function ProvidersTab({ window, showTenant, directory }: { window: ActivityWindow; showTenant: boolean; directory: ReadonlyMap<string, ProviderEntry> }) {
   const query = useActivityProviders(window);
   const rows = query.data?.data ?? [];
@@ -46,8 +50,8 @@ export function ProvidersTab({ window, showTenant, directory }: { window: Activi
     return (
       <EmptyState
         icon={IconPlugConnected}
-        title="No provider took an attempt in this time range"
-        description="Providers appear here once a request has used them."
+        title="No providers in this scope"
+        description="Providers appear here once they are registered or a request has used them."
         action={
           <Button asChild variant="outline">
             <Link href="/ai-providers">Open Providers</Link>
@@ -92,7 +96,11 @@ export function ProvidersTab({ window, showTenant, directory }: { window: Activi
                   {showTenant ? <TableCell>{row.kind === 'built-in' ? 'Built-in' : (row.tenantName ?? row.tenantId ?? '—')}</TableCell> : null}
                   {showTenant ? null : <TableCell>{row.kind === 'built-in' ? 'Built-in' : 'Your endpoint'}</TableCell>}
                   <TableCell>
-                    {entry ? <HealthBadge status={entry.healthStatus} suspended={entry.suspended} off={!entry.enabled} /> : <span className="text-muted-foreground">{'—'}</span>}
+                    {row.healthStatus ? (
+                      <HealthBadge status={row.healthStatus} suspended={row.suspended} off={row.enabled === false} />
+                    ) : (
+                      <span className="text-muted-foreground">{'—'}</span>
+                    )}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{formatNumber(row.attempts)}</TableCell>
                   <TableCell className="text-right tabular-nums">

@@ -18,6 +18,7 @@ export interface CreateAiInferenceAttemptProps extends BaseEntityFactoryCreatePr
   connectionId?: IAiInferenceAttemptEntity['connectionId'];
   endpointHost?: IAiInferenceAttemptEntity['endpointHost'];
   model?: IAiInferenceAttemptEntity['model'];
+  agentSlug?: IAiInferenceAttemptEntity['agentSlug'];
   deployment?: IAiInferenceAttemptEntity['deployment'];
   locality?: IAiInferenceAttemptEntity['locality'];
   fundingTier?: IAiInferenceAttemptEntity['fundingTier'];
@@ -74,6 +75,7 @@ export class AiInferenceAttemptFactory {
       connectionId: props.connectionId ?? null,
       endpointHost: props.endpointHost ?? null,
       model: props.model ?? null,
+      agentSlug: props.agentSlug ?? null,
       deployment: props.deployment ?? null,
       locality: props.locality ?? null,
       fundingTier: props.fundingTier ?? null,

@@ -133,6 +133,7 @@ describe('AiInferenceAttemptRepository — activity reads', () => {
         provider: 'openai',
         connectionId: 'conn-1',
         model: 'gpt-x',
+        agentSlug: null,
       });
     });
   });
@@ -217,6 +218,10 @@ describe('AiInferenceAttemptRepository — activity reads', () => {
         attempts: 10,
         errors: 2,
         p95LatencyMs: 410,
+        healthStatus: null,
+        healthCheckedAt: null,
+        enabled: null,
+        resourceStatus: null,
       });
     });
   });

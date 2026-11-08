@@ -23,6 +23,7 @@ export interface IAiInferenceAttemptEntity extends IBaseTenantEntity {
   connectionId?: string | null;
   endpointHost?: string | null;
   model?: string | null;
+  agentSlug?: string | null;
   deployment?: Enums.AiDeploymentKind | null;
   locality?: string | null;
   fundingTier?: string | null;
@@ -62,6 +63,7 @@ export class AiInferenceAttemptEntity extends BaseTenantEntity {
   private _connectionId?: IAiInferenceAttemptEntity['connectionId'];
   private _endpointHost?: IAiInferenceAttemptEntity['endpointHost'];
   private _model?: IAiInferenceAttemptEntity['model'];
+  private _agentSlug?: IAiInferenceAttemptEntity['agentSlug'];
   private _deployment?: IAiInferenceAttemptEntity['deployment'];
   private _locality?: IAiInferenceAttemptEntity['locality'];
   private _fundingTier?: IAiInferenceAttemptEntity['fundingTier'];
@@ -101,6 +103,7 @@ export class AiInferenceAttemptEntity extends BaseTenantEntity {
     this._connectionId = init.connectionId;
     this._endpointHost = init.endpointHost;
     this._model = init.model;
+    this._agentSlug = init.agentSlug;
     this._deployment = init.deployment;
     this._locality = init.locality;
     this._fundingTier = init.fundingTier;
@@ -221,6 +224,14 @@ export class AiInferenceAttemptEntity extends BaseTenantEntity {
 
   set model(value: IAiInferenceAttemptEntity['model']) {
     this.setProperty('model', value);
+  }
+
+  get agentSlug(): IAiInferenceAttemptEntity['agentSlug'] {
+    return this._agentSlug;
+  }
+
+  set agentSlug(value: IAiInferenceAttemptEntity['agentSlug']) {
+    this.setProperty('agentSlug', value);
   }
 
   get deployment(): IAiInferenceAttemptEntity['deployment'] {

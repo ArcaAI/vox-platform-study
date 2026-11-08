@@ -63,11 +63,13 @@ describe('AiInferenceAttemptRepository activity reads (live SQL)', () => {
 
   afterAll(async () => {
     await basePrisma.$executeRaw`DELETE FROM core."AiInferenceAttempt" WHERE "tenantId" IN (${TENANT_A}, ${TENANT_B})`;
+    await basePrisma.$executeRaw`DELETE FROM core."AiProviderConnection" WHERE "tenantId" IN (${TENANT_A}, ${TENANT_B})`;
     await basePrisma.$disconnect();
   });
 
   beforeEach(async () => {
     await basePrisma.$executeRaw`DELETE FROM core."AiInferenceAttempt" WHERE "tenantId" IN (${TENANT_A}, ${TENANT_B})`;
+    await basePrisma.$executeRaw`DELETE FROM core."AiProviderConnection" WHERE "tenantId" IN (${TENANT_A}, ${TENANT_B})`;
   });
 
   async function seed(rows: Record<string, unknown>[]): Promise<void> {
@@ -237,6 +239,125 @@ describe('AiInferenceAttemptRepository activity reads (live SQL)', () => {
       [1, 0],
       [1, 1],
       [2, 0],
+    ]);
+  });
+
+  // TASK-1166 L3 — the agent column and filter, and the flat attempts list.
+  it('derives the request agent from its attempts and filters on it, "no agent" included', async () => {
+    await seed([
+      { requestId: 'req-agent', agentSlug: 'clinic-summarizer', status: 'error' },
+      { requestId: 'req-agent', tier: 2, candidateKind: 'fallback-model', agentSlug: 'clinic-summarizer', startedAt: at('2026-11-01T05:00:01.000Z') },
+      { requestId: 'req-none', startedAt: at('2026-11-01T06:00:00.000Z') },
+    ]);
+
+    const all = await repository.groupRequests({ from: FROM, to: TO, tenantId: TENANT_A }, { limit: 10 });
+    expect(all.map((row) => [row.requestId, row.agentSlug])).toEqual([
+      ['req-none', null],
+      ['req-agent', 'clinic-summarizer'],
+    ]);
+
+    const byAgent = await repository.groupRequests({ from: FROM, to: TO, tenantId: TENANT_A, agentSlug: 'clinic-summarizer' }, { limit: 10 });
+    expect(byAgent.map((row) => row.requestId)).toEqual(['req-agent']);
+
+    const noAgent = await repository.groupRequests({ from: FROM, to: TO, tenantId: TENANT_A, agentSlug: null }, { limit: 10 });
+    expect(noAgent.map((row) => row.requestId)).toEqual(['req-none']);
+
+    const summary = await repository.summarizeRequests({ from: FROM, to: TO, tenantId: TENANT_A, agentSlug: 'clinic-summarizer' }, 3600);
+    expect(summary.totals).toMatchObject({ requests: 1, attempts: 2 });
+  });
+
+  it('lists attempts newest first, filtered on the attempt, paged by (startedAt, id) without gaps or repeats', async () => {
+    await seed([
+      { requestId: 'r1', agentSlug: 'a1', status: 'error', startedAt: at('2026-11-01T05:00:00.000Z') },
+      { requestId: 'r1', agentSlug: 'a1', attempt: 1, startedAt: at('2026-11-01T05:00:01.000Z') },
+      { requestId: 'r2', startedAt: at('2026-11-01T05:00:01.000Z') },
+      { tenantId: TENANT_B, requestId: 'r3', startedAt: at('2026-11-01T07:00:00.000Z') },
+    ]);
+
+    const first = await repository.listAttempts({ from: FROM, to: TO, tenantId: TENANT_A }, { limit: 2 });
+    expect(first).toHaveLength(3); // limit + 1
+    const page1 = first.slice(0, 2);
+    const last = page1[1];
+    const second = await repository.listAttempts(
+      { from: FROM, to: TO, tenantId: TENANT_A },
+      { limit: 2, cursor: { startedAt: last.startedAt, id: last.id } },
+    );
+    const ids = [...page1, ...second].map((row) => row.id);
+    expect(new Set(ids).size).toBe(3);
+    expect([...page1, ...second].map((row) => row.startedAt.toISOString())).toEqual([
+      '2026-11-01T05:00:01.000Z',
+      '2026-11-01T05:00:01.000Z',
+      '2026-11-01T05:00:00.000Z',
+    ]);
+
+    const failed = await repository.listAttempts({ from: FROM, to: TO, tenantId: TENANT_A, agentSlug: 'a1', status: 'error' }, { limit: 10 });
+    expect(failed.map((row) => [row.requestId, row.attempt, row.agentSlug])).toEqual([['r1', 0, 'a1']]);
+
+    const noAgent = await repository.listAttempts({ from: FROM, to: TO, agentSlug: null }, { limit: 10 });
+    expect(
+      noAgent
+        .filter((row) => [TENANT_A, TENANT_B].includes(row.tenantId))
+        .map((row) => row.requestId)
+        .sort(),
+    ).toEqual(['r2', 'r3']);
+  });
+
+  // TASK-1166 L4 — persisted connection health, idle connections included.
+  it('carries connection health, and lists an idle connection in scope but never a deleted one', async () => {
+    const checkedAt = at('2026-11-01T08:00:00.000Z');
+    const busy = await basePrisma.aiProviderConnection.create({
+      data: {
+        tenantId: TENANT_A,
+        service: 'llm',
+        provider: 'openai-compatible',
+        slug: 'gpu-busy',
+        healthStatus: 'DEGRADED',
+        healthCheckedAt: checkedAt,
+        enabled: true,
+      },
+    });
+    const idle = await basePrisma.aiProviderConnection.create({
+      data: {
+        tenantId: TENANT_A,
+        service: 'llm',
+        provider: 'openai-compatible',
+        slug: 'gpu-idle',
+        healthStatus: 'UNREACHABLE',
+        healthCheckedAt: checkedAt,
+      },
+    });
+    await basePrisma.aiProviderConnection.create({
+      data: { tenantId: TENANT_A, service: 'llm', provider: 'openai-compatible', slug: 'gpu-gone', resourceStatus: 'DELETED' },
+    });
+    await basePrisma.aiProviderConnection.create({
+      data: { tenantId: TENANT_B, service: 'llm', provider: 'openai-compatible', slug: 'other-tenant' },
+    });
+    await basePrisma.aiProviderConnection.create({ data: { tenantId: TENANT_A, service: 'vector', provider: 'qdrant', slug: 'vectors' } });
+    await seed([{ connectionId: busy.id, provider: 'openai-compatible', status: 'error' }]);
+
+    const attemptsOnly = await repository.aggregateByConnection({ from: FROM, to: TO, tenantId: TENANT_A }, 500);
+    expect(attemptsOnly).toEqual([
+      expect.objectContaining({
+        connectionId: busy.id,
+        healthStatus: 'DEGRADED',
+        healthCheckedAt: checkedAt,
+        enabled: true,
+        resourceStatus: 'ENABLED',
+      }),
+    ]);
+
+    const rows = await repository.aggregateByConnection({ from: FROM, to: TO, tenantId: TENANT_A }, 500, ['llm', 'stt']);
+    expect(rows).toEqual([
+      expect.objectContaining({ connectionId: busy.id, attempts: 1, errors: 1, healthStatus: 'DEGRADED' }),
+      expect.objectContaining({
+        connectionId: idle.id,
+        attempts: 0,
+        errors: 0,
+        ownerTenantId: TENANT_A,
+        slug: 'gpu-idle',
+        healthStatus: 'UNREACHABLE',
+        p95LatencyMs: null,
+      }),
     ]);
   });
 });

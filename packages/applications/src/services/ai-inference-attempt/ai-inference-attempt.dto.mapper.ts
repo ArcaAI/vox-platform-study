@@ -19,6 +19,7 @@ export class AiInferenceAttemptDtoMapper {
       connectionId: entity.connectionId ?? null,
       endpointHost: entity.endpointHost ?? null,
       model: entity.model ?? null,
+      agentSlug: entity.agentSlug ?? null,
       deployment: entity.deployment ?? null,
       locality: entity.locality ?? null,
       fundingTier: entity.fundingTier ?? null,
