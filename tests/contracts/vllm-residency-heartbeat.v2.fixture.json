@@ -1,0 +1,44 @@
+{
+  "description": "TASK-1165 C-3: vllm residency heartbeat v2. Same key, TTL and interval as v1 (TASK-1164 C-2). Additive over v1: `schema_version`, `gpu` (the device this replica runs on, from NVML; null when NVML is unavailable), `loaded[].shape` (the engine size the resident engine was BUILT with) and `reloading[]` (engines being re-warmed to a new shape: drain, rebuild, swap). Readers must accept v1 values (no `schema_version`) until every replica runs v2. `gpu.index` is the CUDA ordinal as seen with CUDA_DEVICE_ORDER=PCI_BUS_ID; `uuid` is the NVML UUID that DCGM also reports, and is the join key with the gateway's per-card data.",
+  "keyPattern": "vllm:residency:<pool>:<pod>",
+  "exampleKey": "vllm:residency:asr:hope-vllm-asr-gpu0-7c9d8f6b5-x2k4p",
+  "ttlSeconds": 30,
+  "intervalSeconds": 10,
+  "value": {
+    "schema_version": 2,
+    "accepted_kinds": ["asr"],
+    "max_resident": 1,
+    "vram_budget_gib": 6.0,
+    "resident_gib": 5.0,
+    "gpu": {
+      "index": 0,
+      "uuid": "GPU-be50f6fc-0000-0000-0000-000000000000",
+      "name": "NVIDIA RTX 2000 Ada Generation",
+      "total_mib": 16380,
+      "used_mib": 5006,
+      "free_mib": 11374
+    },
+    "loaded": [
+      {
+        "runtime_key": "80000000-0000-0000-0001-000000000026:9806f96919060a0b01298a84625f56f4a241a7a6241fbb2824317a85677020d6",
+        "slug": "arcaai-whisper-large-ml-en-vllm",
+        "kind": "asr",
+        "vram_gib": 5.0,
+        "pinned": true,
+        "inflight": 0,
+        "load_seconds": 105.012,
+        "shape": { "vram_gib": 5.0, "max_num_seqs": 64, "enforce_eager": false }
+      }
+    ],
+    "loading": [],
+    "unloading": [],
+    "reloading": [
+      {
+        "runtime_key": "80000000-0000-0000-0001-000000000026:9806f96919060a0b01298a84625f56f4a241a7a6241fbb2824317a85677020d6",
+        "slug": "arcaai-whisper-large-ml-en-vllm",
+        "from_shape": { "vram_gib": 5.0, "max_num_seqs": 64, "enforce_eager": false },
+        "to_shape": { "vram_gib": 6.0, "max_num_seqs": 64, "enforce_eager": false }
+      }
+    ]
+  }
+}
