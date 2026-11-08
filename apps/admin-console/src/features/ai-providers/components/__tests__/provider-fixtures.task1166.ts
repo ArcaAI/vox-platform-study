@@ -225,6 +225,7 @@ export function stubProviderFetch(options: StubOptions = {}): RecordedCall[] {
           if (options.listStatus) return Response.json({ message: 'nope' }, { status: options.listStatus });
           return Response.json(tenantRows.filter((r) => r.service === service));
         }
+        if (slug === 'platform-defaults') return Response.json({ service, tenantId, entitled: true, connections: [] });
         const found = tenantRows.find((r) => r.service === service && (r.slug ?? r.provider) === slug);
         if (action === 'discover') return Response.json(options.discover ?? { ok: true, message: 'ok', connectionId: found?.id, service, slug, provider: found?.provider, providerType: found?.providerType ?? null, models: [] });
         if (action === 'actions') return Response.json(options.actions ?? []);

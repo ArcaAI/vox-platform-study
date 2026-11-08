@@ -176,7 +176,7 @@ function BuiltInTab({ scope, builtIn, own }: { scope: ResolvedProviderScope; bui
       if (!group.capabilities.includes(service)) continue;
       const query = defaults[service];
       if (query.isLoading) return { state: 'loading' };
-      const entry = query.data?.connections.find((connection) => connection.provider === group.provider);
+      const entry = query.data?.connections?.find((connection) => connection.provider === group.provider);
       if (entry) return { state: 'known', resolution: entry.resolution };
     }
     return { state: 'unknown' };
