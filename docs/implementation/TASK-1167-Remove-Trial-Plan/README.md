@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review (implemented to gate ② on the work branch 2026-11-08; not merged) |
+| Status | Review (merged into `dev-2.3` at `feb8e6c40` on 2026-11-08 by owner instruction; not pushed) |
 | Type | refactor (removal) |
 | Tier | Major. Risk flags: tenancy / billing, DB schema + enum migration, public API / SDK contract |
 | Base branch | `dev-2.3` |
@@ -317,6 +317,17 @@ Domain drift: `gen:model:check`, `gen:entity:check`, `gen:factory:check` — "no
 
 Playwright e2e (by instruction); migration against the shared dev / test DB (by instruction); `pnpm --filter @arcaai/admin-console build`; the full (non-related) monorepo suites; the `next dev` runtime check from rule 13 (console change is removal-only, covered by unit tests; to be seen in stage ③ e2e).
 
+### Merge into `dev-2.3` (TASK-1166 orchestrator, 2026-11-08)
+
+The owner said "Merge TASK-1167". Merge `feb8e6c40` of `refs/heads/agent/task-1167-remove-trial-1851ea` @ `bf524af93`, merged with no conflicts. Post-merge gates on the merged tree (W0 of TASK-1166 included):
+- **Migration chain on a throwaway DB** (`timescale/timescaledb-ha:pg18-all`, port 55432, removed afterwards). Everything up to and including TASK-1166 W0 was applied first. Seeded then: a TRIAL tenant with `trialEndsAt`, a TRIAL `TenantPlanHistory` row, and a SYSTEM `AiModel` with `limitedToPlans = {TRIAL,STARTER,PRO}`. Then this migration. Result: tenant `STARTER`, history `STARTER`, model `{PRO,STARTER}`, `TenantPlan` = `ENTERPRISE,PRO,STARTER`, `trialEndsAt` gone. A clean replay of every migration on an empty DB, then `prisma migrate diff`, printed `-- This is an empty migration.`
+- `gen:model:check`, `generate-data-entity --check`, `generate-factory --check` → no drift, coverage OK.
+- `@arcaai/domains` test → 2303 passed. `@arcaai/database` test → 1 failed | 2784 passed. The failure is the pre-existing `config-plane-seed.test.ts` (TASK-1165 GitLab row).
+- applications `entitlements` / `tenant` / `billing` / `ai-model` / `tenant-checkpoint` / `common` → 2708 passed. api `entitlements` / `admin-rate-limit` / `tenant` / `bootstrap` → 612 passed. admin-console `entitlements` / `tenants` / `rate-limits` / `account` → 147 passed.
+- Typecheck of applications, api and admin-console → 0. `api:lint` → 0 errors.
+
+Still owed: the five API artifacts, applying the migration to the shared dev DB (local Postgres is down), the Playwright specs listed above, and the push.
+
 ## Change History
 
 | Date | Change |
@@ -325,3 +336,4 @@ Playwright e2e (by instruction); migration against the shared dev / test DB (by 
 | 2026-11-08 | Owner approved the plan; OD-4 (delete the TRIAL plan-entitlement / price-book / settings rows) and OD-5 (remove `trial` from the capabilities response) recorded. Status In Progress. |
 | 2026-11-08 | Implemented layer by layer (TDD); migration `20261108120000_task_1167_remove_trial_plan` proven on a shadow DB; gate ② evidence recorded. Status Review. |
 | 2026-11-08 | Merged `dev-2.3` (TASK-1166 W0). Migration renamed `20261108120000_…` → `20261108140000_task_1167_remove_trial_plan` so it sorts after W0, and now also converts `AiModel.limitedToPlans` (TRIAL → STARTER, de-duplicated; default dropped and restored). Re-proven on a shadow DB (fixtures + full 84-migration replay, empty diff); gate ② re-run for database + domains. |
+| 2026-11-08 | Merged into `dev-2.3` (`feb8e6c40`) by owner instruction; post-merge gates recorded. |

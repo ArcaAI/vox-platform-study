@@ -359,3 +359,4 @@ Lane findings recorded here:
 | 2026-11-08 | W0 done: migration `20261108122802_task_1166_…`, domain trios, allow-lists. `healthStatus` / `action` are TEXT, not enums (deviation recorded). |
 | 2026-11-08 | Merged W1-P2, W3-M1, W3-M2 (inert) and W4 (unregistered) into `dev-2.3` (OD-14). OD-13 recorded. Checkpoint registry gap from W0 fixed (`ffae523fc`). |
 | 2026-11-08 | W3-M2 lock follow-up merged; health sweep registered in the API provider module only. |
+| 2026-11-08 | TASK-1167 (TRIAL removal) merged into `dev-2.3` (`feb8e6c40`) on owner instruction; its migration runs after W0 and converts `AiModel.limitedToPlans`. Proven together on a throwaway DB. |
