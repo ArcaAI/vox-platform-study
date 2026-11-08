@@ -16,7 +16,7 @@ const STAT_STRIPS: Array<[string, number]> = [
   ['ai-operations-metrics/components/ai-operations-metrics-screen.tsx', 1],
   ['transcription-jobs/components/transcription-jobs-screen.tsx', 1],
   ['monitoring/components/monitoring-screen.tsx', 2],
-  ['inference-engines/components/engine-screen.tsx', 1],
+  ['ai-providers/components/shared/stat-card.tsx', 1],
   ['ai-services/components/readiness-panel.tsx', 2],
 ];
 

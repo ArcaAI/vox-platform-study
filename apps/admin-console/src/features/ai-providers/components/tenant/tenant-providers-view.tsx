@@ -341,7 +341,7 @@ function CloudState({
     return (
       <span className="text-sm">
         Replaced by your endpoint{' '}
-        <Link href={providerHref(replacement.id)} className="text-primary underline-offset-4 hover:underline">
+        <Link href={providerHref(replacement.id)} className="underline underline-offset-4">
           {replacement.name}
         </Link>
       </span>
