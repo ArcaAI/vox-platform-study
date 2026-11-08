@@ -193,6 +193,8 @@ enum NotificationCategory {
   NOTE_READY
   NOTE_FAILED
   GATE_ABANDONED
+  // TASK-1166 AC-E4: the platform acted on one of the tenant's own AI endpoints (suspend / restore / edit / delete).
+  AI_PROVIDER
 
   @@schema("core")
 }

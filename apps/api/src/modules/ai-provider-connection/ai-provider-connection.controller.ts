@@ -214,7 +214,8 @@ export class ProviderConnectionController {
       '(a second connection on a capability that resolves its provider by name only) · ' +
       '`PLATFORM_CONNECTION_PER_PROVIDER` (the platform tier is one row per provider, named after it) · ' +
       '`CONNECTION_DEFAULT_REQUIRED` (`isDefault: false` on the row that is, or would be, the default — elect ' +
-      'another row instead).',
+      'another row instead) · `GOVERNANCE_REASON_REQUIRED` (TASK-1166: a platform administrator writing another ' +
+      'tenant’s endpoint must send `reason`, 10 to 500 characters).',
   })
   @ApiResponse({ status: 403, description: 'Non-listed provider on a tenant row, or a SYSTEM row without super admin.' })
   @ApiResponse({
@@ -222,7 +223,8 @@ export class ProviderConnectionController {
     description:
       '`CONNECTION_PROVIDER_IMMUTABLE` — the slug exists and serves a different vendor. A connection cannot change ' +
       'vendor under the models declared on it; create a new one. Also `QUOTA_EXCEEDED` when the plan’s ' +
-      '`maxAiProviderConnections` ceiling is reached (CREATE only).',
+      '`maxAiProviderConnections` ceiling is reached (CREATE only), and `CONNECTION_SUSPENDED` (TASK-1166) when a ' +
+      'tenant turns on an endpoint the platform suspended — it may still edit it; only the platform restores it.',
   })
   @ApiResponse({ status: 412, description: 'Optimistic concurrency conflict — re-fetch and retry with the new version.' })
   @ApiResponse({ status: 428, description: 'If-Match header is required for this operation.' })
@@ -307,7 +309,18 @@ export class ProviderConnectionController {
     example: 'azure',
   })
   @ApiQuery({ name: 'tenantId', required: false })
+  @ApiQuery({
+    name: 'reason',
+    required: false,
+    description:
+      'TASK-1166 AC-E2 — REQUIRED when a platform administrator deletes another tenant’s endpoint (10 to 500 characters); ' +
+      'shown to that tenant’s admins and kept in the audit trail. Ignored on the tenant’s own deletes and on platform rows.',
+  })
   @ApiResponse({ status: 200, description: 'Deleted.' })
+  @ApiResponse({
+    status: 400,
+    description: '`GOVERNANCE_REASON_REQUIRED` — a platform delete of a tenant endpoint without a 10–500 character reason.',
+  })
   @ApiResponse({ status: 403, description: 'Non-listed provider on a tenant row, or a SYSTEM row without super admin.' })
   @ApiResponse({ status: 404, description: 'No such connection — including one owned by another tenant.' })
   @ApiResponse({
@@ -317,8 +330,13 @@ export class ProviderConnectionController {
       'still exist. Make one of them the default first (`PUT :service/:slug` with `isDefault: true`); the default is ' +
       'never promoted automatically, because that would silently change which vendor account existing agents spend.',
   })
-  async remove(@Param('service') service: string, @Param('slug') slug: string, @Query('tenantId') tenantId?: string): Promise<void> {
-    return this.connectionService.deleteRow(assertProviderService(service), slug, this.resolveTenantId(tenantId));
+  async remove(
+    @Param('service') service: string,
+    @Param('slug') slug: string,
+    @Query('tenantId') tenantId?: string,
+    @Query('reason') reason?: string,
+  ): Promise<void> {
+    return this.connectionService.deleteRow(assertProviderService(service), slug, this.resolveTenantId(tenantId), undefined, reason);
   }
 
   @Post(':service/:slug/reset')
