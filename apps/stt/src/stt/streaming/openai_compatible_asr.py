@@ -78,7 +78,10 @@ _CLOSING: set[asyncio.Task[None]] = set()
 
 
 def _http_client(config: OpenAICompatibleAsrConfig) -> httpx.AsyncClient:
-    """The shared, guarded client for ``config``'s connection (a seam for the wire tests)."""
+    """The shared client for ``config``'s connection (a seam for the wire tests).
+
+    Guarded for a tenant row; plain for a SYSTEM row (TASK-1166). Both carry the header allow-list.
+    """
     loop = asyncio.get_running_loop()
     per_loop = _CLIENTS.setdefault(loop, OrderedDict())
     key = (
@@ -87,17 +90,24 @@ def _http_client(config: OpenAICompatibleAsrConfig) -> httpx.AsyncClient:
         config.allowed_private_hosts,
         config.timeout_s,
         config.max_concurrent,
+        config.platform_funded,
     )
     client = per_loop.get(key)
     if client is None or client.is_closed:
         pool = config.max_concurrent or _DEFAULT_POOL
-        client = tenant_egress.guarded_async_client(
-            timeout_s=config.timeout_s,
-            allowed_private_hosts=config.allowed_private_hosts,
-            limits=httpx.Limits(max_connections=pool, max_keepalive_connections=pool),
-            provider=PROVIDER,
-            wire_header_allow_list=True,
-        )
+        limits = httpx.Limits(max_connections=pool, max_keepalive_connections=pool)
+        if config.platform_funded:
+            # TASK-1166: a SYSTEM connection may be an in-cluster Service (A-2), so no public-only
+            # guard — but the same header allow-list, so nothing of the platform's travels.
+            client = tenant_egress.platform_async_client(timeout_s=config.timeout_s, limits=limits)
+        else:
+            client = tenant_egress.guarded_async_client(
+                timeout_s=config.timeout_s,
+                allowed_private_hosts=config.allowed_private_hosts,
+                limits=limits,
+                provider=PROVIDER,
+                wire_header_allow_list=True,
+            )
         per_loop[key] = client
     per_loop.move_to_end(key)
     while len(per_loop) > MAX_CACHED_CLIENTS:

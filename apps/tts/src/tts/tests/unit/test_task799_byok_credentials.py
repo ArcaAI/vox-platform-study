@@ -289,12 +289,19 @@ class TestTenantEndpointAdaptersFailClosed:
             is None
         )
 
-    def test_a_platform_funded_row_builds_nothing(self, name: str, cls: type):
-        """SYSTEM cannot hold a tenant-endpoint provider (C-1): even a keyed, addressed row fails."""
+    def test_a_keyless_platform_funded_row_builds_nothing(self, name: str, cls: type):
+        """TASK-1166 OD-1: SYSTEM may hold this provider, but its row still needs an entry."""
         cand = _tenant_endpoint_candidate(
             name, funding="platform", base_url="https://tts.example/v1"
         )
-        assert _build_spec_engine(_bare_settings(), cand, {"api_key": "k"}) is None
+        assert _build_spec_engine(_bare_settings(), cand, {}) is None
+
+    def test_a_keyed_addressed_platform_row_builds_an_engine(self, name: str, cls: type):
+        """TASK-1166 OD-1: a SYSTEM connection of this provider is served, like a tenant's."""
+        cand = _tenant_endpoint_candidate(
+            name, funding="platform", base_url="https://tts.example/v1"
+        )
+        assert _build_spec_engine(_bare_settings(), cand, {"api_key": "k"}) is not None
 
     def test_a_row_that_names_no_endpoint_builds_nothing(self, name: str, cls: type):
         """There is no default endpoint: a missing address is a refusal, never a vendor's URL."""

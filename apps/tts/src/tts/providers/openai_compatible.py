@@ -24,6 +24,12 @@ EGRESS. Every call goes through ``make_guarded_transport('httpx', ...)`` with th
 allow-listed private hosts, so a private or metadata address is refused before connecting, the
 validated address is the one dialled, and a redirect is refused rather than followed. A refusal
 surfaces as ``OpenAICompatibleSynthesisError`` naming the host and the reason, never the URL.
+
+SYSTEM CONNECTIONS (TASK-1166). A platform admin may register a self-hosted server as a SYSTEM
+``AiProviderConnection(tts, openai-compatible)``; its candidate arrives with ``funding =
+'platform'``. It gets the same wire and the same single header, but no egress guard: it is
+platform-operated and may be an in-cluster Service on a private address (A-2), exactly like every
+other platform-funded row. A redirect is still refused.
 """
 
 from __future__ import annotations
@@ -86,7 +92,7 @@ class OpenAICompatibleSynthesisError(RuntimeError):
 
 
 class OpenAICompatibleProvider:
-    """TTSEngine for one tenant OpenAI-compatible connection."""
+    """TTSEngine for one OpenAI-compatible connection (a tenant's own, or SYSTEM since TASK-1166)."""
 
     name = "openai-compatible"
     # The standard names no locale list; the voice (declared on the model) is the unit. The
@@ -102,12 +108,12 @@ class OpenAICompatibleProvider:
         """Build a REQUEST-SCOPED engine for one resolved tenant connection, or ``None``.
 
         Refuses (``None``, which the router reads as "this candidate cannot serve") unless ALL of:
-        the row is the tenant's own (SYSTEM cannot hold this provider, C-1), a credential was
+        the row's funding is ``tenant`` or ``platform`` (a SYSTEM connection, TASK-1166), a credential was
         injected (the stand-in counts; absence means the gateway folded this connection out), and
         an ``http(s)`` endpoint is named. There is no default endpoint to fall back to.
         """
         connection = candidate.connection
-        if connection is None or connection.funding != "tenant":
+        if connection is None or connection.funding not in ("tenant", "platform"):
             return None
         api_key = override.get("api_key")
         if not api_key:
@@ -128,6 +134,7 @@ class OpenAICompatibleProvider:
             ),
             allowed_private_hosts=private_hosts_from(override),
             timeout_s=float(connection.timeout_s) if connection.timeout_s else _FALLBACK_TIMEOUT_S,
+            guarded=connection.funding == "tenant",
         )
 
     def __init__(
@@ -140,6 +147,7 @@ class OpenAICompatibleProvider:
         audio_formats: set[AudioFormat] | None,
         allowed_private_hosts: list[str],
         timeout_s: float,
+        guarded: bool = True,
     ) -> None:
         self._url = f"{base_url.rstrip('/')}/audio/speech"
         self._api_key = api_key
@@ -148,7 +156,9 @@ class OpenAICompatibleProvider:
         self._audio_formats = frozenset(audio_formats) if audio_formats is not None else None
         self._allowed_private_hosts = list(allowed_private_hosts)
         self._timeout_s = timeout_s
-        # Built only from a complete, tenant-funded candidate, so it is always usable; whether the
+        # False only for a SYSTEM connection (TASK-1166); the default keeps a hand-built engine guarded.
+        self._guarded = guarded
+        # Built only from a complete tenant or SYSTEM candidate, so it is always usable; whether the
         # SERVER answers is learned on a request, never at construction or boot.
         self.is_configured = True
 
@@ -184,7 +194,11 @@ class OpenAICompatibleProvider:
         headers = {"Authorization": f"Bearer {self._api_key}"}
         accepted = _ACCEPTED_CONTENT_TYPES[req.fmt]
 
-        transport = make_guarded_transport("httpx", self._allowed_private_hosts, _egress_resolver)
+        transport: httpx.AsyncBaseTransport = (
+            make_guarded_transport("httpx", self._allowed_private_hosts, _egress_resolver)
+            if self._guarded
+            else httpx.AsyncHTTPTransport()
+        )
         async with httpx.AsyncClient(
             transport=transport, timeout=self._timeout_s, follow_redirects=False
         ) as client:
