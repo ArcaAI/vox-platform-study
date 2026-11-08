@@ -249,3 +249,21 @@ describe('a SYSTEM openai-compatible row is reached by id only, never by provide
     expect(resolved.overrides[ID]).toBeUndefined();
   });
 });
+
+describe('AC-B1 support — probing a SYSTEM self-hosted provider', () => {
+  it('is not governed by the per-tenant self-hosted switch, and allows in-cluster hosts', async () => {
+    const { svc } = makeService();
+    (svc as any).appSettingsService = { getValueFromCache: vi.fn(() => false), getTenantValueFromCache: vi.fn(() => false) };
+    await expect(svc.prepareSelfHostProbe(SYSTEM_TENANT_ID)).resolves.toEqual([]);
+    await expect(svc.prepareSelfHostProbe(TENANT)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('registeredModelsOn reads the connection’s own tier', async () => {
+    const pool = makeRow();
+    const { svc } = makeService();
+    const findBySourceConnection = vi.fn(async () => [{ id: 'm1', wireModelId: 'llama-3', sourceUri: 'x' }]);
+    (svc as any).aiModelRepository = { findBySourceConnection };
+    expect(await svc.registeredModelsOn(pool)).toEqual([{ id: 'm1', wireModelId: 'llama-3' }]);
+    expect(findBySourceConnection.mock.calls[0].slice(0, 2)).toEqual([pool.id, SYSTEM_TENANT_ID]);
+  });
+});

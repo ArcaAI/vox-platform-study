@@ -5,7 +5,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { AiProviderConnectionFactory, SYSTEM_TENANT_ID } from '@arcaai/domains';
+import { AiProviderConnectionFactory } from '@arcaai/domains';
 import { ProviderConnectionProbe } from '../provider-connection-probe';
 import { pinnedRequest } from '../../../common/egress/pinned-request';
 
@@ -191,8 +191,10 @@ describe('the guards', () => {
     await expect(makeProbe().probe.test('llm', 'hospital-gpu', TENANT, { provider: ID, apiKey: 'k' })).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('is a 404 for a service that may not hold it, and for SYSTEM', async () => {
+  // TASK-1166 (OD-1) — SYSTEM may hold the provider on llm/stt/tts now, so a SYSTEM probe of it is no
+  // longer a 404 (`provider-connection-probe.discover.task1166.test.ts`). A tenant on a service that
+  // may not hold it still is.
+  it('is a 404 for a service that may not hold it', async () => {
     await expect(makeProbe().probe.test('vector', 'x', TENANT, { provider: ID, apiKey: 'k', baseUrl: BASE })).rejects.toBeInstanceOf(NotFoundException);
-    await expect(makeProbe().probe.test('llm', ID, SYSTEM_TENANT_ID, { apiKey: 'k', baseUrl: BASE })).rejects.toBeInstanceOf(NotFoundException);
   });
 });

@@ -2,6 +2,7 @@ import {
   AiProviderConnectionResponse,
   CONNECTION_ENABLED_SEMANTICS,
   DeclareConnectionModelsRequest,
+  DiscoverProviderModelsResponse,
   IActiveUserContext,
   IProviderConnectionService,
   PROVIDER_SERVICES,
@@ -43,7 +44,8 @@ function assertProviderService(value: string): ProviderService {
  * is read on, and the one every pre-958 caller addressed — because a default's
  * slug IS its provider id, which is why every existing path still resolves the
  * same row. A named sibling is reached by binding a model declared on it.
- * The platform (SYSTEM) tier stays ONE row per provider.
+ * The platform (SYSTEM) tier stays ONE row per CLOUD provider; since TASK-1166 (OD-1) it may hold
+ * several slug-addressed self-hosted rows (`openai-compatible` + `providerType`, llm/stt/tts).
  *
  *  - `GET :service`             → every connection row for the scoped tenant (masked),
  *                                 grouped by provider, each group's default first. A
@@ -67,6 +69,8 @@ function assertProviderService(value: string): ProviderService {
  *  - `POST :service/:slug/reset` → restore a PLATFORM-MANAGED row to its
  *                                 built-in default (TASK-932): super-admin only,
  *                                 SYSTEM tier only, no OCC.
+ *  - `GET :service/:slug/discover` → the saved connection's `/v1/models` listing, each id
+ *                                 flagged `registered` / `discovered` (TASK-1166 AC-B1).
  *  - `POST :service/:slug/test` → ephemeral "Test connection" probe (TASK-862):
  *                                 never persisted, no OCC; omitted fields fall
  *                                 back to the stored row (tenant → SYSTEM).
@@ -393,6 +397,34 @@ export class ProviderConnectionController {
     @Query('tenantId') tenantId?: string,
   ): Promise<TestProviderConnectionResponse> {
     return this.probe.test(assertProviderService(service), slug, this.resolveTenantId(tenantId), body);
+  }
+
+  @Get(':service/:slug/discover')
+  @CanManage('GlobalSetting')
+  @ApiOperation({
+    summary: 'List the models a saved provider connection serves, flagged registered or discovered.',
+    description:
+      'TASK-1166 AC-B1. Runs the Test-connection probe against the STORED connection (no body, nothing persisted) ' +
+      'and returns its `/v1/models` ids, each flagged `registered` (a model row already names it on this connection, ' +
+      'with its `modelId`) or `discovered`; registered ids the provider no longer lists follow with `listed: false`. ' +
+      'A provider without a listing answers `ok: true` with no models — type the ids on ' +
+      '`POST admin/ai-models/register-from-provider` instead. A platform admin discovers SYSTEM providers ' +
+      '(`?tenantId=` the SYSTEM tenant); a tenant admin its own connections. `manage`, not `read`: the probe presents ' +
+      'the stored key to the provider. Never returns the URL or the key.',
+  })
+  @ApiParam({ name: 'service', description: 'Capability the connection serves.', enum: PROVIDER_SERVICES })
+  @ApiParam({ name: 'slug', description: 'Connection name within (tenant, service).', example: 'llama-pool' })
+  @ApiQuery({ name: 'tenantId', required: false, description: 'Platform admins scope with this; tenant admins are pinned.' })
+  @ApiResponse({ status: 200, type: DiscoverProviderModelsResponse })
+  @ApiResponse({ status: 400, description: 'Unknown service segment.' })
+  @ApiResponse({ status: 403, description: 'A tenant admin scoping another tenant.' })
+  @ApiResponse({ status: 404, description: 'No saved connection by that name — including one owned by another tenant.' })
+  async discover(
+    @Param('service') service: string,
+    @Param('slug') slug: string,
+    @Query('tenantId') tenantId?: string,
+  ): Promise<DiscoverProviderModelsResponse> {
+    return this.probe.discover(assertProviderService(service), slug, this.resolveTenantId(tenantId));
   }
 
   private resolveTenantId(queryTenantId?: string): string {

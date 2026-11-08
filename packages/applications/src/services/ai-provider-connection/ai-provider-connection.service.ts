@@ -2232,8 +2232,21 @@ export class AiProviderConnectionService extends BaseService implements IProvide
 
   /** The checks Test connection shares with a save. Returns the allow-list the probe may use. */
   async prepareSelfHostProbe(tenantId: string): Promise<string[]> {
+    // TASK-1166 — a SYSTEM self-hosted provider is platform infrastructure: the per-tenant switch does not
+    // govern it, and its probe is in-cluster (the probe relaxes its URL guard for SYSTEM).
+    if (tenantId === SYSTEM_TENANT_ID) return [];
     this.assertSelfHostedInferenceAvailable(tenantId);
     return this.allowedPrivateHostsFor(tenantId);
+  }
+
+  /**
+   * TASK-1166 AC-B1 — the enabled models registered on one connection, as `{ id, wireModelId }`, for the
+   * discover route's `registered` flag. Read on the connection's own tier. Absent repository → none.
+   */
+  async registeredModelsOn(row: AiProviderConnectionEntity): Promise<Array<{ id: string; wireModelId: string }>> {
+    if (!this.aiModelRepository) return [];
+    const models = await this.aiModelRepository.findBySourceConnection(row.id, row.tenantId, this.crossTenantLane(row.tenantId));
+    return models.map((model) => ({ id: model.id, wireModelId: model.wireModelId ?? model.sourceUri }));
   }
 
   /**
