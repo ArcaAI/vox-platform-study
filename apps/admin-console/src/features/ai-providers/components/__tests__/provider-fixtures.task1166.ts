@@ -248,3 +248,21 @@ export function stubProviderFetch(options: StubOptions = {}): RecordedCall[] {
   );
   return calls;
 }
+
+// ── Tenant-view helpers (lane W5-C1-T) ───────────────────────────────────────
+
+/** What a tenant admin's list read returns: its own endpoints plus the platform's built-ins, masked. */
+export function nilavuTenantRows(own: ProviderConnection[] = NILAVU_ENDPOINT_ROWS): ProviderConnection[] {
+  return [...own, ...BUILT_IN_ROWS.map(tenantBuiltInView)];
+}
+
+/** The scope a tenant admin of Nilavu resolves to. */
+export const NILAVU_TENANT_SCOPE = { tier: 'tenant', tenantId: NILAVU, label: 'Nilavu Care Hospital', elevated: false, isLoading: false } as const;
+
+/** The scope a platform admin acting as Nilavu resolves to. */
+export const NILAVU_ACTING_SCOPE = { ...NILAVU_TENANT_SCOPE, elevated: true } as const;
+
+/** A JSON error body shaped like the gateway's structured refusals (`{ code, message, … }`). */
+export function gatewayRefusal(status: number, body: Record<string, unknown>): Response {
+  return Response.json({ statusCode: status, error: status === 409 ? 'Conflict' : 'Bad Request', ...body }, { status });
+}
