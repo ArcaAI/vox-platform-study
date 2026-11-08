@@ -498,3 +498,24 @@ class TestAgentSlug:
         emitter.record(attempt(agent_slug=slug))
 
         assert dropped_attempts() == {"invalid": 1}
+
+
+class TestAgentSlugToken:
+    """An emitter passes a slug through this, so an odd slug costs the column, not the row."""
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ("clinic-summarizer", "clinic-summarizer"),
+            ("Legacy_Agent.v2", "Legacy_Agent.v2"),
+            (None, None),
+            ("", None),
+            ("  ", None),
+            ("two words", None),
+            ("-x", None),
+            ("a" * 129, None),
+            (42, None),
+        ],
+    )
+    def test_keeps_a_slug_token_only(self, value: object, expected: str | None) -> None:
+        assert inference_attempt.agent_slug_token(value) == expected
