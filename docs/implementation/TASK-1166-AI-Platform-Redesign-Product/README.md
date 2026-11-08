@@ -316,6 +316,32 @@ Evidence:
 
 NOT RUN: syncing the local dev DB (`pnpm db:push`), because local Postgres was not running (port 5432 closed). The next `pnpm db:push` / `pnpm db:all` applies it. Also not run: e2e and integration (later waves).
 
+### Wave merges into `dev-2.3` (orchestrator, 2026-11-08, OD-14)
+
+| Lane | Branch @ commit | Merge | Post-merge gate (primary checkout) |
+|---|---|---|---|
+| W1-P2 Python | `refs/heads/agent/task-1166-w1-python-260346` @ `a15f2d12a` | `9dab86e70` | text 445 passed (openai-compat/1150/1166 subset); stt 116 passed (subset); tts unit 624 passed, 4 skipped; harness 1166 suite 20 passed; guardrail 1166 suite 14 passed |
+| W3-M1 activity API | `refs/heads/agent/task-1166-w3-activity-4ad5e3` @ `6542e3dfe` | `171c5b557` | domains + applications build 0, applications + api typecheck 0; repository test 15 passed; `ai-inference-attempt` 107 passed; api `ai-inference-activity` + `ai-inference-attempt` + `bootstrap` 405 passed |
+| W3-M2 health probe | `refs/heads/agent/task-1166-w3-health-b90f8d` @ `364f82b9d` | `f45777993` | `health` + `settings-registry` 825 passed; typecheck 0. **Merged inert**: the scheduler is not registered until the lane adds a cross-replica `SET NX EX` lock and its own `ProviderHealthServiceModule` (sent back to the lane) |
+| W4 governance | `refs/heads/agent/task-1166-w4-governance-d73f0d` @ `d0d4db88d` | `3cbac82bd` | applications `ai-provider-connection` + `notification` 807 passed; api `ai-provider-governance` + `ai-provider-connection` + `bootstrap` 408 passed; build/typecheck 0; `api:lint` 0 errors. **Merged unregistered**: `AiProviderGovernanceModule` is not in `AppModule` yet |
+
+Wiring still owed by the orchestrator (after W1 merges): W4 integration points:
+- reason on cross-tenant PUT/DELETE;
+- `assertTenantMayEnable`;
+- the `governance` block on the tenant GET;
+- a repository finder that sees SUSPENDED rows (today a tenant PUT on a suspended row would try to insert it again);
+- OD-13 semantics for a suspended default cloud row;
+- registering the module and adding its admin-scope-audit rows;
+- `NotificationCategory.AI_PROVIDER` (schema + migration; until then the notifier logs and the action still succeeds).
+
+Also owed: registering `ProviderHealthServiceModule` in the API provider module, the five API artifacts, the e2e specs listed by each lane, and the W3-M1 integration test (written, NOT RUN: local test infra down).
+
+Lane findings recorded here:
+- W4 A-4: notifications are per user, so tenant admins get them and clinicians never do. No audience change is needed.
+- W4: the audit row lands in the actor's working tenant; the tenant reads the action row instead.
+- W1-P2: follow-up, not fixed: the TTS tenant client uses httpx `trust_env=True`, so `HTTPS_PROXY` would bypass the egress guard.
+- W3-M1 semantics: `from`/`to` are required; tier and status filters match the serving attempt; fallback % is over served requests.
+
 ## Change History
 
 | Date | Change |
@@ -323,3 +349,4 @@ NOT RUN: syncing the local dev DB (`pnpm db:push`), because local Postgres was n
 | 2026-11-08 | Ticket created; Phases 1–3 (requirements, current state, plan) written from the 57 Proposed boards, D-1 to D-4 and the code survey. Status Pending approval. |
 | 2026-11-08 | Owner approved the plan: OD-1 to OD-12. OQ-3 changed: plans consolidate to STARTER / PRO / ENTERPRISE, and TRIAL removal is split into TASK-1167. Status In Progress. |
 | 2026-11-08 | W0 done: migration `20261108122802_task_1166_…`, domain trios, allow-lists. `healthStatus` / `action` are TEXT, not enums (deviation recorded). |
+| 2026-11-08 | Merged W1-P2, W3-M1, W3-M2 (inert) and W4 (unregistered) into `dev-2.3` (OD-14). OD-13 recorded. Checkpoint registry gap from W0 fixed (`ffae523fc`). |
