@@ -18,7 +18,7 @@ import {
 } from '@arcaai/ui/components/shadcn/sidebar';
 import { usePermissions, useSession } from '@/shared/auth/hooks';
 import { useFeatureGates } from '@/shared/feature-gates/use-feature-gates';
-import { activeNavDomainId, matchNavEntry, NAV_SECTIONS, visibleNavDomains, visibleNavEntries } from '@/shared/navigation/nav-config';
+import { activeNavDomainId, matchNavEntry, NAV_GROUPS, NAV_SECTIONS, visibleNavDomains, visibleNavEntries } from '@/shared/navigation/nav-config';
 import { DomainRail } from './domain-rail';
 import { rovingItemProps, useRovingFocus } from './use-roving-focus';
 
@@ -38,7 +38,9 @@ import { rovingItemProps, useRovingFocus } from './use-roving-focus';
  *   cannot open (AC-3).
  * - **Tier sub-headers survive.** `NAV_SECTIONS` still groups entries *within*
  *   a domain, because tier tells a super admin which rows are cross-tenant.
- *   Domain and tier are orthogonal and both are visible.
+ *   Domain and tier are orthogonal and both are visible. A domain whose entries
+ *   carry a `group` (AI Platform, TASK-1166) renders under `NAV_GROUPS` headers
+ *   instead; a group with a `null` label renders with no header.
  *
  * Collapse is `offcanvas`, not `icon`: with a permanent domain rail alongside,
  * an icon-collapsed sidebar would be a second column of unlabelled icons —
@@ -66,8 +68,16 @@ export function AppSidebar() {
   const domainEntries = entries.filter((entry) => entry.domain === activeDomainId);
 
   // Tier sub-headers only earn their space when the domain actually spans more
-  // than one tier (AI Platform and Platform Ops do; Clinical does not).
+  // than one tier (Platform Ops does; Clinical does not).
   const tierCount = new Set(domainEntries.map((entry) => entry.tier)).size;
+  // Grouped domains (AI Platform) render by section; every other domain by tier.
+  const sections = domainEntries.some((entry) => entry.group)
+    ? NAV_GROUPS.map((group) => ({ key: group.id, label: group.label, entries: domainEntries.filter((entry) => entry.group === group.id) }))
+    : NAV_SECTIONS.map((section) => ({
+        key: section.tier,
+        label: tierCount > 1 ? section.label : (activeDomain?.label ?? section.label),
+        entries: domainEntries.filter((entry) => entry.tier === section.tier),
+      }));
   // Exactly one tab stop for the whole list (AC-8).
   const tabStopRoute = domainEntries.find((entry) => entry === activeEntry)?.route ?? domainEntries[0]?.route;
 
@@ -94,12 +104,11 @@ export function AppSidebar() {
         {isMobile ? <DomainRail variant="inline" /> : null}
       </SidebarHeader>
       <SidebarContent ref={containerRef} onKeyDown={onKeyDown} role="navigation" aria-label={activeDomain ? `${activeDomain.label} navigation` : 'Main'}>
-        {NAV_SECTIONS.map((section) => {
-          const sectionEntries = domainEntries.filter((entry) => entry.tier === section.tier);
+        {sections.map(({ key, label, entries: sectionEntries }) => {
           if (sectionEntries.length === 0) return null;
           return (
-            <SidebarGroup key={section.tier}>
-              <SidebarGroupLabel>{tierCount > 1 ? section.label : (activeDomain?.label ?? section.label)}</SidebarGroupLabel>
+            <SidebarGroup key={key}>
+              {label ? <SidebarGroupLabel>{label}</SidebarGroupLabel> : null}
               <SidebarGroupContent>
                 <SidebarMenu>
                   {sectionEntries.map((entry) => {

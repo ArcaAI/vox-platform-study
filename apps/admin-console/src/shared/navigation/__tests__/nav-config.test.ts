@@ -7,6 +7,7 @@ import {
   matchNavEntry,
   NAV_DOMAINS,
   NAV_ENTRIES,
+  NAV_GROUPS,
   NAV_SECTIONS,
   USER_MENU_ENTRIES,
   visibleNavDomains,
@@ -44,6 +45,9 @@ const TENANT_ADMIN_RULES: PermissionRule[] = [
   // TASK-1050 — the seed grants tenant admins their own guardrail on/off rules (`/guardrails`).
   { action: 'read', subject: 'TenantGuardrailPolicy' },
   { action: 'manage', subject: 'TenantGuardrailPolicy' },
+  // TASK-1166 — tenant-full-access grants `read:AgentTrajectory` for the own tenant, the gate of
+  // `admin/inference-requests` behind Inference activity.
+  { action: 'read', subject: 'AgentTrajectory' },
 ];
 
 /** Every platform-wide feature gate resolved `true` — the "nothing is hidden by the matrix" baseline most ability-only tests want. */
@@ -64,15 +68,17 @@ describe('NAV_ENTRIES (TASK-932 §3.1 — Platform Ops regrouped, feature gates 
   // The tier-30-49 Quick start was added after that: 61 total, 22/13/21/5. TASK-1050 added
   // /guardrails (30-49, W3a) and /guardrails/control (10-19, W3c): 63 total, 23/13/22/5.
   // TASK-1070 added /service-accounts (10-19): 65 total, 25/13/22/5.
+  // TASK-1166 removed /ai-services and the four per-engine pages (10-19) and added the AI Platform
+  // Overview, Task defaults and Inference activity (20-29): 64 total, 21/16/22/5.
   it('covers the full rail map across the four tiers', () => {
-    expect(NAV_ENTRIES).toHaveLength(66);
-    expect(NAV_ENTRIES.filter((entry) => entry.tier === '10-19')).toHaveLength(26);
-    expect(NAV_ENTRIES.filter((entry) => entry.tier === '20-29')).toHaveLength(13);
+    expect(NAV_ENTRIES).toHaveLength(64);
+    expect(NAV_ENTRIES.filter((entry) => entry.tier === '10-19')).toHaveLength(21);
+    expect(NAV_ENTRIES.filter((entry) => entry.tier === '20-29')).toHaveLength(16);
     expect(NAV_ENTRIES.filter((entry) => entry.tier === '30-49')).toHaveLength(22);
     expect(NAV_ENTRIES.filter((entry) => entry.tier === '50-59')).toHaveLength(5);
     // The two routes moved to the user menu, plus the new /developer/invoke
     // entry (TASK-971 lane E), are accounted for, not lost.
-    expect(NAV_ENTRIES.length + USER_MENU_ENTRIES.length).toBe(69);
+    expect(NAV_ENTRIES.length + USER_MENU_ENTRIES.length).toBe(67);
   });
 
   it('gates the credential policy on manage:all — every backing key is a globalOnly descriptor', () => {
@@ -102,15 +108,15 @@ describe('NAV_ENTRIES (TASK-932 §3.1 — Platform Ops regrouped, feature gates 
   });
 
   it('lists the ONE AI provider screen (TASK-862) and none of the surfaces it absorbed', () => {
-    // `/ai-platform` (hub), `/ai-task-defaults` and `/ai-model-defaults` all
-    // keep or kept a one-release redirect; a redirect is not a navigable
-    // destination and has no place in the rail.
-    for (const route of ['/ai-platform', '/ai-task-defaults', '/ai-model-defaults']) {
+    // `/ai-task-defaults` and `/ai-model-defaults` kept a one-release redirect; a redirect is not a
+    // navigable destination and has no place in the rail. (`/ai-platform` is the Overview again,
+    // TASK-1166 — see the AI Platform describe below.)
+    for (const route of ['/ai-task-defaults', '/ai-model-defaults']) {
       expect(NAV_ENTRIES.some((entry) => entry.route === route)).toBe(false);
     }
 
     const providers = NAV_ENTRIES.find((entry) => entry.route === '/ai-providers');
-    expect(providers?.label).toBe('AI providers');
+    expect(providers?.label).toBe('Providers');
     // Tier 20-29: cross-tenant for a super admin (SYSTEM tier), tenant-scoped
     // for a tenant admin — the two tiers of one cascade, one screen.
     expect(providers?.tier).toBe('20-29');
@@ -204,11 +210,12 @@ describe('NAV_ENTRIES (TASK-932 §3.1 — Platform Ops regrouped, feature gates 
       expect(dbStudio?.implemented).toBe(true);
     });
 
-    it('adds /ai-services as a super-admin surface over the unused backends (M-09)', () => {
-      const aiServices = NAV_ENTRIES.find((entry) => entry.route === '/ai-services');
-      expect(aiServices?.tier).toBe('10-19');
-      expect(aiServices?.required).toEqual([['manage', 'all']]);
-      expect(aiServices?.implemented).toBe(true);
+    it('keeps /ai-services and the per-engine pages out of the rail — providers are one list (TASK-1166 D-1)', () => {
+      for (const route of ['/ai-services', '/ai-services/lm-studio', '/ai-services/vllm', '/ai-services/ollama', '/ai-services/llama-cpp']) {
+        expect(NAV_ENTRIES.some((entry) => entry.route === route), `${route} is still in the rail`).toBe(false);
+      }
+      // MLflow stays where it is (Platform Ops).
+      expect(NAV_ENTRIES.find((entry) => entry.route === '/ai-services/mlflow')?.domain).toBe('platform-ops');
     });
 
     it('keeps every route unique after the rename', () => {
@@ -524,17 +531,9 @@ const EXPECTED_NAV_ENTRIES: readonly PinnedEntry[] = [
       ['manage', 'Storage'],
     ],
   ],
-  // AI Platform — narrowed to tiers 10-19/20-29 now that the sole tier-30-49
-  // member (`/ai-configuration`) is gone.
-  ['/ai-services', 'ai-platform', '10-19', 1, [['manage', 'all']]],
-  ['/ai-services/lm-studio', 'ai-platform', '10-19', 2, [['manage', 'all']]],
-  ['/ai-services/vllm', 'ai-platform', '10-19', 3, [['manage', 'all']]],
-  ['/ai-services/ollama', 'ai-platform', '10-19', 4, [['manage', 'all']]],
-  ['/ai-services/llama-cpp', 'ai-platform', '10-19', 5, [['manage', 'all']]],
-  ['/model-residency', 'ai-platform', '10-19', 6, [['manage', 'all']]],
-  // TASK-1050 W3c — the platform admin's guardrail editor (rules, prompts, parameters, monitoring).
-  ['/guardrails/control', 'ai-platform', '10-19', 7, [['manage', 'all']]],
-  ['/ai-models', 'ai-platform', '20-29', 1, [['read', 'AiModel']]],
+  // AI Platform — TASK-1166: one Providers list, no per-engine pages; the board's order
+  // (Overview · Configure · Operate · Safety). Model residency and Guardrail control stay 10-19.
+  ['/ai-platform', 'ai-platform', '20-29', 1, [['manage', 'all']]],
   [
     '/ai-providers',
     'ai-platform',
@@ -545,6 +544,21 @@ const EXPECTED_NAV_ENTRIES: readonly PinnedEntry[] = [
       ['manage', 'GlobalSetting'],
     ],
   ],
+  ['/ai-models', 'ai-platform', '20-29', 3, [['read', 'AiModel']]],
+  [
+    '/task-defaults',
+    'ai-platform',
+    '20-29',
+    4,
+    [
+      ['read', 'GlobalSetting'],
+      ['manage', 'GlobalSetting'],
+    ],
+  ],
+  ['/ai-activity', 'ai-platform', '20-29', 5, [['read', 'AgentTrajectory']]],
+  ['/model-residency', 'ai-platform', '10-19', 1, [['manage', 'all']]],
+  // TASK-1050 W3c — the platform admin's guardrail editor (rules, prompts, parameters, monitoring).
+  ['/guardrails/control', 'ai-platform', '10-19', 2, [['manage', 'all']]],
   // Knowledge & Agents — /tools-mcp left for Platform Ops (TASK-932 R-4).
   // The quick start leads the domain: schema → agent → workflow → assignment in one pass.
   [
@@ -941,6 +955,78 @@ describe('domainLandingRoute (Open Question — a rail click always navigates)',
   });
 });
 
+describe('AI Platform rail (TASK-1166 — AC-F5)', () => {
+  const aiPlatform = (rules: readonly PermissionRule[], roles: readonly string[]) =>
+    visibleNavEntries(rules, roles, ALL_GATES_OPEN).filter((entry) => entry.domain === 'ai-platform');
+
+  it('lists exactly the seven items, in the board order, for a platform admin', () => {
+    expect(aiPlatform(SUPER_ADMIN_RULES, ['SUPER_ADMIN']).map((entry) => [entry.route, entry.label])).toEqual([
+      ['/ai-platform', 'Overview'],
+      ['/ai-providers', 'Providers'],
+      ['/ai-models', 'Model registry'],
+      ['/task-defaults', 'Task defaults'],
+      ['/ai-activity', 'Inference activity'],
+      ['/model-residency', 'Model residency'],
+      ['/guardrails/control', 'Guardrail control'],
+    ]);
+  });
+
+  it('declares the section groups in board order: an unlabelled Overview, then Configure, Operate, Safety', () => {
+    expect(NAV_GROUPS.map((group) => [group.id, group.label])).toEqual([
+      ['overview', null],
+      ['configure', 'Configure'],
+      ['operate', 'Operate'],
+      ['safety', 'Safety'],
+    ]);
+    const groupOf = (route: string) => NAV_ENTRIES.find((entry) => entry.route === route)?.group;
+    expect(groupOf('/ai-platform')).toBe('overview');
+    expect(['/ai-providers', '/ai-models', '/task-defaults'].map(groupOf)).toEqual(['configure', 'configure', 'configure']);
+    expect(['/ai-activity', '/model-residency'].map(groupOf)).toEqual(['operate', 'operate']);
+    expect(groupOf('/guardrails/control')).toBe('safety');
+    // Only AI Platform is grouped; every other domain keeps its tier sub-headers.
+    expect(NAV_ENTRIES.filter((entry) => entry.group).every((entry) => entry.domain === 'ai-platform')).toBe(true);
+  });
+
+  it('keeps the tiers honest: residency and guardrail control are platform screens, the rest shared', () => {
+    const tierOf = (route: string) => NAV_ENTRIES.find((entry) => entry.route === route)?.tier;
+    expect(tierOf('/model-residency')).toBe('10-19');
+    expect(tierOf('/guardrails/control')).toBe('10-19');
+    for (const route of ['/ai-platform', '/ai-providers', '/ai-models', '/task-defaults', '/ai-activity']) {
+      expect(tierOf(route), route).toBe('20-29');
+    }
+  });
+
+  it('hides the Overview from a tenant admin, though its route sits in (shared)', () => {
+    expect(NAV_ENTRIES.find((entry) => entry.route === '/ai-platform')?.platformOnly).toBe(true);
+    // Even `manage:all` on a non-elevated role does not show it.
+    expect(visibleNavEntries(SUPER_ADMIN_RULES, ['TENANT_ADMIN'], ALL_GATES_OPEN).map((entry) => entry.route)).not.toContain('/ai-platform');
+    expect(aiPlatform(TENANT_ADMIN_RULES, ['TENANT_ADMIN']).map((entry) => entry.route)).toEqual([
+      '/ai-providers',
+      '/ai-models',
+      '/task-defaults',
+      '/ai-activity',
+    ]);
+  });
+
+  it('calls the registry "Models" for a tenant admin and "Model registry" for a platform admin', () => {
+    const label = (roles: readonly string[]) =>
+      visibleNavEntries(TENANT_ADMIN_RULES, roles, ALL_GATES_OPEN).find((entry) => entry.route === '/ai-models')?.label;
+    expect(label(['TENANT_ADMIN'])).toBe('Models');
+    expect(label(['SUPER_ADMIN'])).toBe('Model registry');
+    // The declaration keeps the platform label; the breadcrumb resolves against it.
+    expect(NAV_ENTRIES.find((entry) => entry.route === '/ai-models')?.label).toBe('Model registry');
+  });
+
+  it('lands a rail click on the Overview for a platform admin and on Providers for a tenant admin', () => {
+    expect(domainLandingRoute('ai-platform', visibleNavEntries(SUPER_ADMIN_RULES, ['SUPER_ADMIN'], ALL_GATES_OPEN))).toBe('/ai-platform');
+    expect(domainLandingRoute('ai-platform', visibleNavEntries(TENANT_ADMIN_RULES, ['TENANT_ADMIN'], ALL_GATES_OPEN))).toBe('/ai-providers');
+  });
+
+  it('resolves a provider detail route to the Providers item', () => {
+    expect(matchNavEntry('/ai-providers/lm-studio')?.route).toBe('/ai-providers');
+  });
+});
+
 // ---------------------------------------------------------------------------
 // The rendered inventory (TASK-932 §3.1) — per domain, per tier, as a super
 // admin and a tenant admin actually SEE it (through `visibleNavEntries`, not
@@ -960,12 +1046,21 @@ function renderedInventory(
   for (const domain of NAV_DOMAINS) {
     const domainEntries = visible.filter((entry) => entry.domain === domain.id);
     if (domainEntries.length === 0) continue;
-    const byTier: Record<string, string[]> = {};
-    for (const section of NAV_SECTIONS) {
-      const labels = domainEntries.filter((entry) => entry.tier === section.tier).map((entry) => entry.label);
-      if (labels.length > 0) byTier[section.tier] = labels;
+    const bySection: Record<string, string[]> = {};
+    // A domain whose entries carry a `group` renders by group (AI Platform, TASK-1166); every
+    // other domain renders by tier — the same switch `AppSidebar` makes.
+    if (domainEntries.some((entry) => entry.group)) {
+      for (const group of NAV_GROUPS) {
+        const labels = domainEntries.filter((entry) => entry.group === group.id).map((entry) => entry.label);
+        if (labels.length > 0) bySection[group.id] = labels;
+      }
+    } else {
+      for (const section of NAV_SECTIONS) {
+        const labels = domainEntries.filter((entry) => entry.tier === section.tier).map((entry) => entry.label);
+        if (labels.length > 0) bySection[section.tier] = labels;
+      }
     }
-    table[domain.id] = byTier;
+    table[domain.id] = bySection;
   }
   return table;
 }
@@ -999,8 +1094,10 @@ describe('nav inventory (TASK-932 §3.1) — rendered per domain, per tier', () 
         '30-49': ['Storage browser'],
       },
       'ai-platform': {
-        '10-19': ['AI services', 'LM Studio', 'vLLM', 'Ollama', 'llama.cpp', 'Model residency', 'Guardrail control'],
-        '20-29': ['AI models', 'AI providers'],
+        overview: ['Overview'],
+        configure: ['Providers', 'Model registry', 'Task defaults'],
+        operate: ['Inference activity', 'Model residency'],
+        safety: ['Guardrail control'],
       },
       'knowledge-agents': {
         '30-49': [
@@ -1048,7 +1145,8 @@ describe('nav inventory (TASK-932 §3.1) — rendered per domain, per tier', () 
       overview: { '20-29': ['Dashboard', 'Monitoring', 'Releases'] },
       tenancy: { '20-29': ['Tenant profile'], '30-49': ['Departments'] },
       'platform-ops': { '20-29': ['Settings registry', 'Settings rows & secrets'], '30-49': ['Storage browser'] },
-      'ai-platform': { '20-29': ['AI models', 'AI providers'] },
+      // No Overview (platform only), and the registry reads "Models" for a tenant admin.
+      'ai-platform': { configure: ['Providers', 'Models', 'Task defaults'], operate: ['Inference activity'] },
       'knowledge-agents': { '30-49': ['Prompts'] },
       'identity-access': { '20-29': ['Users', 'Roles'], '30-49': ['Allowed origins', 'Guardrail rules'] },
       playground: {
