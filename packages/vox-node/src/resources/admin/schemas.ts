@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 747 component schemas the generated surface transitively
+ * Only the 772 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -783,6 +783,36 @@ export interface AiInferenceAttemptResponse {
   usageEstimated: boolean;
 }
 
+export interface AiProviderConnectionActionResponse {
+  action: 'SUSPEND' | 'RESTORE' | 'EDIT' | 'DELETE';
+  /** Display name of the platform admin who acted. */
+  actorName: string;
+  /** Fields an EDIT changed; empty for the other actions. */
+  changedFields: string[];
+  /** Soft reference: the endpoint may since have been deleted. */
+  connectionId: string;
+  connectionSlug: string;
+  /** ISO-8601. */
+  createdAt: string;
+  id: string;
+  reason: string;
+  service: string;
+  /** The endpoint’s tenant. */
+  tenantId: string;
+}
+
+export interface AiProviderConnectionGovernanceResponse {
+  /** The action recorded, or the latest one on a no-op. */
+  action?: AiProviderConnectionActionResponse;
+  /** `false` when the endpoint was already in that state: nothing was written, nobody was notified. */
+  changed: boolean;
+  service: string;
+  slug: string;
+  /** The endpoint’s status after the call. */
+  status: 'SUSPENDED' | 'ENABLED';
+  tenantId: string;
+}
+
 export interface AiProviderConnectionResponse {
   /** API version (azure). */
   apiVersion: string | null;
@@ -794,24 +824,36 @@ export interface AiProviderConnectionResponse {
   enabled: boolean;
   /** Provider-specific extras. */
   extraJson: Record<string, unknown> | null;
+  /** TASK-1166 AC-E5 — single-row GET only: the latest platform action on this tenant endpoint (state, action, reason, who acted and when), or `null` when the platform never acted. Absent on lists and on platform rows’ placeholders. */
+  governance?: ConnectionGovernanceResponse;
   /** Whether key material is stored. The key itself is never returned by any endpoint. */
   hasKey: boolean;
+  /** TASK-1166 — when the health was last measured (ISO 8601); `null` = never. */
+  healthCheckedAt: string | null;
+  /** TASK-1166 — persisted health from the last probe: `HEALTHY`, `DEGRADED`, `UNREACHABLE` or `NOT_TESTED`. */
+  healthStatus: string;
   /** Row id — what a declared model carries as `sourceConnectionId` and what the usage ledger attributes a generation to. EMPTY STRING on the `version: 0` placeholder, which is the shape of a connection that does not exist yet. */
   id: string;
   /** Whether this is the tenant's DEFAULT connection for `provider` — the one the provider-name cascade resolves, and therefore the one the three-state `enabled` rule is read on. Exactly one per (tenant, service, provider). */
   isDefault: boolean;
   /** Vault-Transit key version backing the stored ciphertext. */
   keyVersion: number | null;
+  /** TASK-1166 AC-A3 — on a built-in a tenant is shown: the provider kind. Every built-in is self-hosted. */
+  kind?: 'self-hosted';
   /** TASK-1150 AC-35 — `platform` on a built-in service a TENANT is shown read-only (a self-hosted engine the platform runs). Such an entry carries only its service, provider, label and `enabled`: no endpoint, no key state, no extras and no ceilings. Absent on every row the caller owns, and on every row of the platform tier. */
   managedBy?: 'platform';
   /** Ceiling — simultaneous in-flight requests. Null = no opinion. */
   maxConcurrent: number | null;
+  /** TASK-1166 AC-A3 — on a built-in self-hosted provider (`openai-compatible`) a tenant is shown: how many enabled platform models it serves. Absent on engine rows, whose models are not linked by connection. */
+  modelCount?: number;
   /** Models DECLARED on this connection (TASK-890 §3.7a). Present on the single-row read and on the declaration response; absent from the list read, which does not join the registry. A SYSTEM row never carries any: platform models are declared in `/admin/ai-models`. */
   models?: ConnectionModelResponse[];
   /** Tenant-chosen display label. `null` = fall back to the slug. */
   name: string | null;
   /** Capability-scoped serving provider identifier. */
   provider: string;
+  /** TASK-1166 — the self-hosted provider type (`ollama`, `lm-studio`, `hope-vllm`, `hope-llama-cpp`, `custom`). Stored on an `openai-compatible` row; derived for an engine row (`vllm` → `hope-vllm`); `null` for a cloud vendor. */
+  providerType: 'ollama' | 'lm-studio' | 'hope-vllm' | 'hope-llama-cpp' | 'custom' | null;
   /** Region identifier (bedrock). */
   region: string | null;
   /** Ceiling — requests per minute. Null = no opinion. */
@@ -820,6 +862,8 @@ export interface AiProviderConnectionResponse {
   service: 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry' | 'deployment';
   /** Connection identity within (tenant, service) — the `:slug` path segment, immutable after create. Equal to `provider` on the default connection of each provider (and on every platform row), so the pre-TASK-958 addressing is unchanged; a named sibling carries its own, e.g. `openai-research`. */
   slug: string;
+  /** TASK-1166 (D-2) — the platform suspended this endpoint: it serves no inference and only the platform can restore it. The tenant may still edit it, but not enable it (409 `CONNECTION_SUSPENDED`). */
+  suspended: boolean;
   /** Owning tenant. The reserved SYSTEM tenant row is the platform default. */
   tenantId: string;
   /** Ceiling — per-request timeout in seconds. Null = no opinion. */
@@ -1095,6 +1139,27 @@ export interface AuditLogResponse {
   updatedBy?: string;
 }
 
+export interface AvailabilityImpact {
+  /** Agents in those tenants bound to the model (selected or fallback). */
+  agentCount: number;
+  agents: AvailabilityImpactAgent[];
+  /** Tenants whose plan loses the model. */
+  tenantCount: number;
+  tenants: AvailabilityImpactTenant[];
+}
+
+export interface AvailabilityImpactAgent {
+  id: string;
+  name: string;
+  tenantId: string;
+}
+
+export interface AvailabilityImpactTenant {
+  id: string;
+  name: string | null;
+  plan: string;
+}
+
 export interface BillingAdjustmentResponse {
   /** Signed integer micros; negative = credit. */
   amountMicros: string;
@@ -1160,7 +1225,7 @@ export interface BillingInvoiceResponse {
   /** How the plan fee was derived. PERIOD_END_PLAN: no plan-change history for the period, so the plan in force at computation time is billed for the whole period (allowances therefore apply retroactively on upgrade — D15). TENANT_PLAN_HISTORY (#6): dated plan segments existed, so the fee is prorated per segment (fee × ownedDays / periodDays). A persisted invoice re-read reports the default basis; the compute-draft response is authoritative for how that draft was rated. */
   planFeeBasis: 'PERIOD_END_PLAN' | 'TENANT_PLAN_HISTORY';
   /** Plan the period was billed under; null = ungated-legacy tenant. */
-  planTier?: 'ENTERPRISE' | 'PRO' | 'TRIAL' | 'STARTER' | null;
+  planTier?: 'ENTERPRISE' | 'PRO' | 'STARTER' | null;
   /** Distinct price-book versions consulted — a "placeholder" label here means the card is not commercially approved. */
   rateCardVersions: string[];
   status: 'DRAFT' | 'FINALIZED' | 'VOID';
@@ -1313,6 +1378,10 @@ export interface CatalogueModelResponse {
     | 'PII_DETECTION'
   >;
   name: string;
+  /** TASK-1166 — this built-in model is limited to plans the caller's plan is not in. Listed, never bindable (`usable` is false, `unusableReason` `not-in-plan`). */
+  notInPlan: boolean;
+  /** TASK-1166 — the caller switched this built-in model, or the built-in provider that serves it, off (`PUT admin/ai-models/opt-outs`). Not bindable while true. */
+  optedOut: boolean;
   /** The Hugging Face `pipeline_tag` derived from `taskType`. */
   pipelineTag: string;
   /** The engine / vendor id — what routing and the usage ledger are keyed on. */
@@ -1531,6 +1600,16 @@ export interface ComputeDraftRequest {
   period: string;
   /** Tenant whose period is drafted. */
   tenantId: string;
+}
+
+export interface ConnectionGovernanceResponse {
+  /** The latest platform action. */
+  action: 'SUSPEND' | 'RESTORE' | 'EDIT' | 'DELETE';
+  actorName: string;
+  /** ISO-8601 time of the latest platform action. */
+  at: string;
+  reason: string;
+  state: 'SUSPENDED' | 'ACTIVE';
 }
 
 export interface ConnectionModelResponse {
@@ -2305,6 +2384,8 @@ export interface CreateModelRequest {
   provider?:
     | 'ollama'
     | 'lm-studio'
+    | 'vllm'
+    | 'llama-cpp'
     | 'azure'
     | 'bedrock'
     | 'built-in'
@@ -2314,8 +2395,6 @@ export interface CreateModelRequest {
     | 'azure-foundry'
     | 'anthropic'
     | 'vertex'
-    | 'vllm'
-    | 'llama-cpp'
     | 'openai-compatible';
   /** Workload that executes the model. */
   servedBy: 'stt' | 'stt-worker' | 'nlp' | 'tts' | 'tts-worker' | 'lmstudio' | 'text' | 'gateway-proxy' | 'vllm';
@@ -2495,7 +2574,7 @@ export interface CreateSellRateRequest {
   /** Optional model dimension. */
   model?: string;
   /** Required for PLAN_FEE rows; optional tier dimension on USAGE_UNIT rows (per-tier overage premium, D12). */
-  planTier?: 'ENTERPRISE' | 'PRO' | 'TRIAL' | 'STARTER';
+  planTier?: 'ENTERPRISE' | 'PRO' | 'STARTER';
   /** Optional provider dimension (lowercase connection/engine id — the WS-B provider shape). */
   provider?: string;
   /** USAGE_UNIT = an overage rate · PLAN_FEE = a recurring per-period plan fee. */
@@ -2575,7 +2654,7 @@ export interface CreateTenantRequest {
   /** Name of the tenant */
   name: string;
   /** Commercial plan */
-  plan?: 'ENTERPRISE' | 'PRO' | 'TRIAL' | 'STARTER';
+  plan?: 'ENTERPRISE' | 'PRO' | 'STARTER';
   resourceStatus?: string;
   /** Tenant tags */
   tags?: string[];
@@ -2822,6 +2901,36 @@ export interface DepartmentResponse {
   updatedAt: string;
   /** Row version for optimistic concurrency control. Echo back as `If-Match: "<version>"` or `expectedVersion` on PATCH. */
   version: number;
+}
+
+export interface DiscoverProviderModelsResponse {
+  /** The connection that was probed. */
+  connectionId: string;
+  /** Human-readable probe result. */
+  message: string;
+  /** Listed ids first, in the provider’s order, then registered ids the provider no longer lists. Empty when the provider has no `/v1/models`: the ids can then be typed by hand on `POST admin/ai-models/register-from-provider`. */
+  models: DiscoveredProviderModel[];
+  /** Whether the provider answered. `false` still lists the registered ids, all unlisted. */
+  ok: boolean;
+  /** Serving provider id. */
+  provider: string;
+  /** The provider type (stored, or derived for an engine row); `null` for a cloud vendor. */
+  providerType: 'ollama' | 'lm-studio' | 'hope-vllm' | 'hope-llama-cpp' | 'custom' | null;
+  /** Capability the connection serves. */
+  service: string;
+  /** Connection name. */
+  slug: string;
+}
+
+export interface DiscoveredProviderModel {
+  /** The provider-native model id (what goes on the wire as `wireModelId`). */
+  id: string;
+  /** Whether the provider listed this id just now. `false` = registered, but the server no longer lists it. */
+  listed: boolean;
+  /** The registry row id, when `status` is `registered`. */
+  modelId?: string;
+  /** `registered` — a platform model already names this id on this connection; `discovered` — listed, not registered yet. */
+  status: 'registered' | 'discovered';
 }
 
 export interface DiscoveryEntry {
@@ -3353,7 +3462,7 @@ export interface EntitlementCapabilitiesResponse {
   /** Model-access tier driving the clone-subset (base | full | full_custom) */
   modelTier: string;
   /** Commercial plan; null = ungated-legacy */
-  plan?: 'ENTERPRISE' | 'PRO' | 'TRIAL' | 'STARTER' | null;
+  plan?: 'ENTERPRISE' | 'PRO' | 'STARTER' | null;
   /** Quantity capabilities C1–C6 (users, departments, prompt templates, ASR pipelines, API keys, storage bytes) */
   quantities: CapabilityUsageRow[];
   /** Per-tenant absolute rate override (req/min); null = use the tier */
@@ -3362,8 +3471,6 @@ export interface EntitlementCapabilitiesResponse {
   rateLimitTier: string;
   /** Tenant ID */
   tenantId: string;
-  /** Trial clock snapshot */
-  trial: TrialInfoResponse;
 }
 
 export interface EntitlementsEnabledResponse {
@@ -3787,6 +3894,11 @@ export interface GoldenSetResponse {
   tenantId: string;
   /** Last update timestamp (ISO-8601). */
   updatedAt: string;
+}
+
+export interface GovernanceReasonRequest {
+  /** Why the platform is acting on this tenant endpoint (10 to 500 characters, required). Shown to the tenant’s admins and kept in the audit trail. */
+  reason?: string;
 }
 
 export interface GoverningRunSummaryResponse {
@@ -4802,6 +4914,8 @@ export interface HubPreviewSuggestionResponse {
   provider:
     | 'ollama'
     | 'lm-studio'
+    | 'vllm'
+    | 'llama-cpp'
     | 'azure'
     | 'bedrock'
     | 'built-in'
@@ -4811,8 +4925,6 @@ export interface HubPreviewSuggestionResponse {
     | 'azure-foundry'
     | 'anthropic'
     | 'vertex'
-    | 'vllm'
-    | 'llama-cpp'
     | 'openai-compatible'
     | null;
   /** Workload that would run it. */
@@ -4837,12 +4949,190 @@ export interface ImportWorkflowDefinitionRequest {
   targetSlug: string;
 }
 
+export interface InferenceActivityBucketResponse {
+  attempts: number;
+  /** Bucket start (ISO 8601); buckets are aligned on `from`. */
+  bucketStart: string;
+  /** Requests whose final status is `error` or `timeout`. */
+  failedRequests: number;
+  /** Requests served by a candidate other than `primary`. */
+  fallbackServed: number;
+  p95LatencyMs: number | null;
+  requests: number;
+}
+
+export interface InferenceActivityProviderResponse {
+  attempts: number;
+  /** Null for attempts that named no connection (a platform engine call), grouped per provider. */
+  connectionId: string | null;
+  /** errors / attempts × 100, one decimal. */
+  errorRatePct: number;
+  /** Attempts with status `error` or `timeout`. */
+  errors: number;
+  /** `built-in` for a platform connection or engine, `tenant` for a tenant`s own endpoint. */
+  kind: 'built-in' | 'tenant';
+  name: string | null;
+  /** p95 of attempt latency, in ms. */
+  p95LatencyMs: number | null;
+  provider: string;
+  /** The connection`s service, while the connection row exists. */
+  service: string | null;
+  slug: string | null;
+  /** The tenant that owns the connection. */
+  tenantId: string | null;
+  tenantName: string | null;
+}
+
+export interface InferenceActivityProvidersResponse {
+  /** Busiest first. */
+  data: InferenceActivityProviderResponse[];
+  from: string;
+  to: string;
+  /** True when more connections had attempts than the response holds (500). */
+  truncated: boolean;
+}
+
+export interface InferenceActivitySummaryResponse {
+  attempts: number;
+  /** Bucket width: 5 minutes up to a 6-hour window, 1 hour up to 48 hours, 6 hours beyond. */
+  bucketSeconds: number;
+  /** Every bucket of the window, empty ones included. */
+  buckets: InferenceActivityBucketResponse[];
+  /** Requests whose final status is `error` or `timeout`. A cancelled request is not a failure. */
+  failedRequests: number;
+  /** failedRequests / requests × 100, one decimal. Null with no requests. */
+  failurePct: number | null;
+  /** Share of SERVED requests that a fallback served, × 100, one decimal. Null with nothing served. */
+  fallbackServedPct: number | null;
+  from: string;
+  /** p95 of request total latency, in ms. */
+  p95LatencyMs: number | null;
+  requests: number;
+  to: string;
+}
+
+export interface InferenceAttemptComputeResponse {
+  cpuSeconds: number | null;
+  cpuSource: 'measured' | 'apportioned' | 'unavailable' | null;
+  gpuSeconds: number | null;
+  gpuSource: 'measured' | 'apportioned' | 'unavailable' | null;
+  memoryMb: number | null;
+  memorySource: 'measured' | 'apportioned' | 'unavailable' | null;
+}
+
 export interface InferenceReadinessResponse {
   /** When this observation was taken. `null` together with empty collections means there is no observation yet — a cold process, an expired snapshot, or the sweep switched off — and NOT that everything is down. */
   checkedAt: string | null;
   engines: ReadinessEngineResponse[];
   models: ReadinessModelResponse[];
   services: ReadinessServiceResponse[];
+}
+
+export interface InferenceRequestAttemptResponse {
+  /** Retry number within the tier, from 0. */
+  attempt: number;
+  /** Each figure with the label that says where it came from. */
+  compute: InferenceAttemptComputeResponse;
+  deployment: string | null;
+  /** A bare host, never a URL. */
+  endpointHost: string | null;
+  /** An exception class name, never its message. */
+  errorClass: string | null;
+  /** `tenant` or `platform`. */
+  fundingTier: string | null;
+  httpStatus: number | null;
+  id: string;
+  /** `local` or `cloud`. */
+  locality: string | null;
+  /** Derived from `locality = cloud`: a cloud call sends pseudonymized text. Null when the attempt named no locality. */
+  pseudonymized: boolean | null;
+  queueMs: number | null;
+  startedAt: string;
+  status: 'ok' | 'error' | 'timeout' | 'cancelled';
+  totalMs: number | null;
+  traceId: string | null;
+  ttftMs: number | null;
+}
+
+export interface InferenceRequestDetailResponse {
+  /** Attempts across every tier, retries included. */
+  attemptCount: number;
+  /** The connection that served the request. */
+  connectionId: string | null;
+  /** The model that served the request. */
+  model: string | null;
+  /** Task, second half: the operation. */
+  operation: string;
+  /** The provider that served the request. */
+  provider: string | null;
+  /** Shared by every attempt of the request. */
+  requestId: string;
+  /** Task, first half: the inference service. */
+  service: string;
+  /** The candidate kind of the last successful attempt; null when nothing succeeded. */
+  servingTier: 'primary' | 'fallback-agent' | 'fallback-model' | 'tenant-default' | 'platform-default' | null;
+  /** The chain position of the serving attempt. */
+  servingTierIndex: number | null;
+  /** When the first attempt started (ISO 8601). */
+  startedAt: string;
+  /** `ok` when any attempt succeeded, otherwise the last attempt`s status. */
+  status: 'ok' | 'error' | 'timeout' | 'cancelled';
+  tenantId: string;
+  /** Null when the tenant has since been deleted. */
+  tenantName: string | null;
+  /** The attempts, tier by tier, in chain order. */
+  tiers: InferenceRequestTierResponse[];
+  /** From the first attempt`s start to the last attempt`s end, backoff included. */
+  totalLatencyMs: number;
+}
+
+export interface InferenceRequestPageResponse {
+  data: InferenceRequestResponse[];
+  hasMore: boolean;
+  limit: number;
+  nextCursor: string | null;
+}
+
+export interface InferenceRequestResponse {
+  /** Attempts across every tier, retries included. */
+  attemptCount: number;
+  /** The connection that served the request. */
+  connectionId: string | null;
+  /** The model that served the request. */
+  model: string | null;
+  /** Task, second half: the operation. */
+  operation: string;
+  /** The provider that served the request. */
+  provider: string | null;
+  /** Shared by every attempt of the request. */
+  requestId: string;
+  /** Task, first half: the inference service. */
+  service: string;
+  /** The candidate kind of the last successful attempt; null when nothing succeeded. */
+  servingTier: 'primary' | 'fallback-agent' | 'fallback-model' | 'tenant-default' | 'platform-default' | null;
+  /** The chain position of the serving attempt. */
+  servingTierIndex: number | null;
+  /** When the first attempt started (ISO 8601). */
+  startedAt: string;
+  /** `ok` when any attempt succeeded, otherwise the last attempt`s status. */
+  status: 'ok' | 'error' | 'timeout' | 'cancelled';
+  tenantId: string;
+  /** Null when the tenant has since been deleted. */
+  tenantName: string | null;
+  /** From the first attempt`s start to the last attempt`s end, backoff included. */
+  totalLatencyMs: number;
+}
+
+export interface InferenceRequestTierResponse {
+  attempts: InferenceRequestAttemptResponse[];
+  candidateKind: 'primary' | 'fallback-agent' | 'fallback-model' | 'tenant-default' | 'platform-default';
+  connectionId: string | null;
+  model: string | null;
+  provider: string;
+  /** Attempts in this tier after the first. */
+  retries: number;
+  /** Position in the fallback chain. */
+  tier: number;
 }
 
 export interface InlinePromptTestOverride {
@@ -5510,6 +5800,21 @@ export interface MlflowStatusResponse {
   uiUrl?: string | null;
   /** MLflow `GET /version`, when the server answered it. */
   version?: string;
+}
+
+export interface ModelAvailabilityChangeResponse {
+  /** False for a dry run. */
+  applied: boolean;
+  impact: AvailabilityImpact;
+  /** The plans the model is limited to after the change (empty = every tenant). */
+  limitedToPlans: string[];
+  /** Plans that could use the model before and cannot after. */
+  losingPlans: string[];
+  modelId: string;
+  previousLimitedToPlans: string[];
+  slug: string;
+  /** The row version after the change (unchanged by a dry run). */
+  version: number;
 }
 
 export interface ModelCatalogueResponse {
@@ -7032,7 +7337,7 @@ export interface PinModelResidencyRequest {
 export interface PlanEntitlementResponse {
   /** May this plan's tenants consume the PLATFORM-DEFAULT (SYSTEM-tenant) provider credential when they hold no key of their own? ENFORCED — it decides platform SPEND. false on every plan — the grant is issued per tenant via the tenant-entitlement override. */
   featurePlatformDefaultCredential: boolean;
-  /** TASK-998 OD-4 — may a tenant on this plan hold its OWN per-provider cloud-ASR capacity allocation ("Pro plan and above")? A BOUND on the write path only: a plan without it resolves the PLATFORM DEFAULT, never zero. false on STARTER, true on TRIAL/PRO/ENTERPRISE. */
+  /** TASK-998 OD-4 — may a tenant on this plan hold its OWN per-provider cloud-ASR capacity allocation ("Pro plan and above")? A BOUND on the write path only: a plan without it resolves the PLATFORM DEFAULT, never zero. false on STARTER, true on PRO/ENTERPRISE. */
   featureProviderQuotaAllocation: boolean;
   /** Row ID */
   id: string;
@@ -7071,7 +7376,7 @@ export interface PlanEntitlementResponse {
   /** Monthly PUBLISHED-workflow invocations via /api/v1/workflows/:slug/invoke ; null = unlimited */
   monthlyWorkflowInvocations?: number | null;
   /** Commercial plan */
-  plan: 'ENTERPRISE' | 'PRO' | 'TRIAL' | 'STARTER';
+  plan: 'ENTERPRISE' | 'PRO' | 'STARTER';
   /** ABSOLUTE requests-per-window for every tenant on this plan. Null = the plan expresses its limit through `rateLimitTier`. */
   rateLimitPerMinute?: number | null;
   /** Rate-limit tier (strict | default | relaxed | heavy) */
@@ -7097,24 +7402,36 @@ export interface PlatformDefaultConnectionResponse {
   enabled: boolean;
   /** Provider-specific extras. */
   extraJson: Record<string, unknown> | null;
+  /** TASK-1166 AC-E5 — single-row GET only: the latest platform action on this tenant endpoint (state, action, reason, who acted and when), or `null` when the platform never acted. Absent on lists and on platform rows’ placeholders. */
+  governance?: ConnectionGovernanceResponse;
   /** Whether key material is stored. The key itself is never returned by any endpoint. */
   hasKey: boolean;
+  /** TASK-1166 — when the health was last measured (ISO 8601); `null` = never. */
+  healthCheckedAt: string | null;
+  /** TASK-1166 — persisted health from the last probe: `HEALTHY`, `DEGRADED`, `UNREACHABLE` or `NOT_TESTED`. */
+  healthStatus: string;
   /** Row id — what a declared model carries as `sourceConnectionId` and what the usage ledger attributes a generation to. EMPTY STRING on the `version: 0` placeholder, which is the shape of a connection that does not exist yet. */
   id: string;
   /** Whether this is the tenant's DEFAULT connection for `provider` — the one the provider-name cascade resolves, and therefore the one the three-state `enabled` rule is read on. Exactly one per (tenant, service, provider). */
   isDefault: boolean;
   /** Vault-Transit key version backing the stored ciphertext. */
   keyVersion: number | null;
+  /** TASK-1166 AC-A3 — on a built-in a tenant is shown: the provider kind. Every built-in is self-hosted. */
+  kind?: 'self-hosted';
   /** TASK-1150 AC-35 — `platform` on a built-in service a TENANT is shown read-only (a self-hosted engine the platform runs). Such an entry carries only its service, provider, label and `enabled`: no endpoint, no key state, no extras and no ceilings. Absent on every row the caller owns, and on every row of the platform tier. */
   managedBy?: 'platform';
   /** Ceiling — simultaneous in-flight requests. Null = no opinion. */
   maxConcurrent: number | null;
+  /** TASK-1166 AC-A3 — on a built-in self-hosted provider (`openai-compatible`) a tenant is shown: how many enabled platform models it serves. Absent on engine rows, whose models are not linked by connection. */
+  modelCount?: number;
   /** Models DECLARED on this connection (TASK-890 §3.7a). Present on the single-row read and on the declaration response; absent from the list read, which does not join the registry. A SYSTEM row never carries any: platform models are declared in `/admin/ai-models`. */
   models?: ConnectionModelResponse[];
   /** Tenant-chosen display label. `null` = fall back to the slug. */
   name: string | null;
   /** Capability-scoped serving provider identifier. */
   provider: string;
+  /** TASK-1166 — the self-hosted provider type (`ollama`, `lm-studio`, `hope-vllm`, `hope-llama-cpp`, `custom`). Stored on an `openai-compatible` row; derived for an engine row (`vllm` → `hope-vllm`); `null` for a cloud vendor. */
+  providerType: 'ollama' | 'lm-studio' | 'hope-vllm' | 'hope-llama-cpp' | 'custom' | null;
   /** Region identifier (bedrock). */
   region: string | null;
   /** What the cascade does with this platform row for the scoped tenant: overridden (tenant key wins) · vetoed (tenant row disabled) · not-entitled (no platform-default grant) · not-configured (absent or keyless) · off (platform row disabled) · inherited (this row serves the tenant). */
@@ -7125,6 +7442,8 @@ export interface PlatformDefaultConnectionResponse {
   service: 'llm' | 'stt' | 'tts' | 'embeddings' | 'rerank' | 'vector' | 'model-registry' | 'deployment';
   /** Connection identity within (tenant, service) — the `:slug` path segment, immutable after create. Equal to `provider` on the default connection of each provider (and on every platform row), so the pre-TASK-958 addressing is unchanged; a named sibling carries its own, e.g. `openai-research`. */
   slug: string;
+  /** TASK-1166 (D-2) — the platform suspended this endpoint: it serves no inference and only the platform can restore it. The tenant may still edit it, but not enable it (409 `CONNECTION_SUSPENDED`). */
+  suspended: boolean;
   /** Owning tenant. The reserved SYSTEM tenant row is the platform default. */
   tenantId: string;
   /** Ceiling — per-request timeout in seconds. Null = no opinion. */
@@ -7710,7 +8029,7 @@ export interface ProvisionTenantRequest {
   /** The tenant's initial TENANT_ADMIN */
   admin: ProvisionTenantAdminBlock;
   /** Commercial plan (defaults to STARTER) */
-  plan?: 'ENTERPRISE' | 'PRO' | 'TRIAL' | 'STARTER';
+  plan?: 'ENTERPRISE' | 'PRO' | 'STARTER';
   /** Unique key for the tenant (auto-generated from name when omitted) */
   tenantKey?: string;
   /** Name of the tenant */
@@ -7818,7 +8137,7 @@ export interface RateLimitExplainResponse {
 
 export interface RateLimitPlanResponse {
   id: string;
-  plan: 'STARTER' | 'TRIAL' | 'PRO' | 'ENTERPRISE';
+  plan: 'STARTER' | 'PRO' | 'ENTERPRISE';
   /** ABSOLUTE requests-per-window; null = use the tier. */
   rateLimitPerMinute?: number | null;
   /** Named tier this plan selects when it carries no absolute limit. */
@@ -8015,6 +8334,8 @@ export interface RegisterFromHubRequest {
   provider?:
     | 'ollama'
     | 'lm-studio'
+    | 'vllm'
+    | 'llama-cpp'
     | 'azure'
     | 'bedrock'
     | 'built-in'
@@ -8024,8 +8345,6 @@ export interface RegisterFromHubRequest {
     | 'azure-foundry'
     | 'anthropic'
     | 'vertex'
-    | 'vllm'
-    | 'llama-cpp'
     | 'openai-compatible';
   /** Hugging Face repo id, `<org>/<name>`. */
   repoId: string;
@@ -8197,6 +8516,85 @@ export interface RegisterFromPathRequest {
     | 'TABULAR_REGRESSION'
     | 'TIME_SERIES_FORECASTING'
     | 'UNKNOWN';
+}
+
+export interface RegisterFromProviderRequest {
+  /** The platform (SYSTEM) self-hosted provider connection the models are served by. */
+  connectionId: string;
+  /** The models to register, 1 to 50. */
+  models: RegisterProviderModelEntry[];
+}
+
+export interface RegisterFromProviderResponse {
+  /** The connection the models were registered on. */
+  connectionId: string;
+  /** The created platform models, in request order. */
+  models: ModelResponse[];
+}
+
+export interface RegisterProviderModelEntry {
+  /** Capability flags for authoring forms. */
+  capabilities?: DeclaredModelCapabilitiesDto;
+  /** Context window in tokens. REQUIRED when the provider type is Ollama or LM Studio (AC-B4): neither reports a usable one. */
+  contextLength?: number;
+  /** D-3 — limit the model to these plans. Empty or omitted = every tenant. `TRIAL` is refused (OD-3: plans are STARTER, PRO and ENTERPRISE). */
+  limitedToPlans?: Array<'ENTERPRISE' | 'PRO' | 'STARTER'>;
+  /** Display name. Defaults to the wire id. */
+  name?: string;
+  /** Registry slug. Defaults to `<connection slug>-<wire id>` in slug form. A taken slug is a 409 with `suggestedSlug`. */
+  slug?: string;
+  /** What the model does. Defaults to the connection service’s main task (text generation, speech recognition, speech synthesis). */
+  taskType?:
+    | 'IMAGE_TEXT_TO_TEXT'
+    | 'VISUAL_QUESTION_ANSWERING'
+    | 'DOCUMENT_QUESTION_ANSWERING'
+    | 'VIDEO_TEXT_TO_TEXT'
+    | 'ANY_TO_ANY'
+    | 'DEPTH_ESTIMATION'
+    | 'IMAGE_CLASSIFICATION'
+    | 'OBJECT_DETECTION'
+    | 'IMAGE_SEGMENTATION'
+    | 'TEXT_TO_IMAGE'
+    | 'IMAGE_TO_TEXT'
+    | 'IMAGE_TO_IMAGE'
+    | 'IMAGE_TO_VIDEO'
+    | 'UNCONDITIONAL_IMAGE_GENERATION'
+    | 'VIDEO_CLASSIFICATION'
+    | 'TEXT_TO_VIDEO'
+    | 'ZERO_SHOT_IMAGE_CLASSIFICATION'
+    | 'MASK_GENERATION'
+    | 'ZERO_SHOT_OBJECT_DETECTION'
+    | 'TEXT_TO_3D'
+    | 'IMAGE_TO_3D'
+    | 'IMAGE_FEATURE_EXTRACTION'
+    | 'KEYPOINT_DETECTION'
+    | 'TEXT_CLASSIFICATION'
+    | 'TOKEN_CLASSIFICATION'
+    | 'TABLE_QUESTION_ANSWERING'
+    | 'QUESTION_ANSWERING'
+    | 'ZERO_SHOT_CLASSIFICATION'
+    | 'TRANSLATION'
+    | 'SUMMARIZATION'
+    | 'FEATURE_EXTRACTION'
+    | 'TEXT_GENERATION'
+    | 'TEXT2TEXT_GENERATION'
+    | 'FILL_MASK'
+    | 'SENTENCE_SIMILARITY'
+    | 'GUARDRAIL'
+    | 'TEXT_TO_SPEECH'
+    | 'TEXT_TO_AUDIO'
+    | 'AUTOMATIC_SPEECH_RECOGNITION'
+    | 'AUDIO_TO_AUDIO'
+    | 'AUDIO_CLASSIFICATION'
+    | 'VOICE_ACTIVITY_DETECTION'
+    | 'SPEAKER_DIARIZATION'
+    | 'SPEAKER_EMBEDDING'
+    | 'TABULAR_CLASSIFICATION'
+    | 'TABULAR_REGRESSION'
+    | 'TIME_SERIES_FORECASTING'
+    | 'UNKNOWN';
+  /** The provider-native model id that goes on the wire — as listed by `GET admin/providers/:service/:slug/discover`, or typed by hand when the provider has no `/v1/models` (AC-B3). */
+  wireModelId: string;
 }
 
 export interface RegisteredModelViewResponse {
@@ -8674,7 +9072,7 @@ export interface SellRateResponse {
   effectiveTo?: string | null;
   id: string;
   model?: string | null;
-  planTier?: 'ENTERPRISE' | 'PRO' | 'TRIAL' | 'STARTER' | null;
+  planTier?: 'ENTERPRISE' | 'PRO' | 'STARTER' | null;
   plane: 'COST' | 'SELL';
   provider?: string | null;
   rowKind: 'USAGE_UNIT' | 'PLAN_FEE';
@@ -8766,6 +9164,15 @@ export interface SetEnforcementEnabledRequest {
   enabled: boolean;
 }
 
+export interface SetModelAvailabilityRequest {
+  /** Return the impact (tenants and agents that lose the model) without writing. */
+  dryRun?: boolean;
+  /** The row version the client read. The `If-Match` header overrides it. */
+  expectedVersion?: number;
+  /** The plans this built-in model is limited to. Empty = every tenant. Any value outside the plans is 400 `PLAN_NOT_OFFERED`. */
+  limitedToPlans: Array<'ENTERPRISE' | 'PRO' | 'STARTER'>;
+}
+
 export interface SetPlatformDefaultRequest {
   /** The tasks this row is the platform default for. */
   tasks: Array<
@@ -8813,6 +9220,15 @@ export interface SetRateLimitTierRequest {
   limit?: number;
   /** Window length in milliseconds. */
   ttl?: number;
+}
+
+export interface SetTenantAiOptOutRequest {
+  /** A built-in (SYSTEM) SELF-HOSTED provider connection id. Every model it serves is switched off with it. Exactly one of `modelId` / `connectionId`. */
+  connectionId?: string;
+  /** A built-in (SYSTEM) model id. Exactly one of `modelId` / `connectionId`. */
+  modelId?: string;
+  /** `true` switches the target off for your tenant; `false` switches it back on. */
+  optedOut: boolean;
 }
 
 export interface SetTenantBucketDefaultsRequest {
@@ -9094,6 +9510,20 @@ export interface TemplateUsageWorkflowResponse {
   versionNumber: number;
 }
 
+export interface TenantAiOptOutResponse {
+  /** The built-in self-hosted provider connection switched off, when the target is a provider. */
+  connectionId: string | null;
+  /** The row id; null when the target was never switched off (nothing was written). */
+  id: string | null;
+  /** The built-in model switched off, when the target is a model. */
+  modelId: string | null;
+  /** Whether the target is currently switched off for this tenant. */
+  optedOut: boolean;
+  tenantId: string;
+  /** ISO time of the last change. */
+  updatedAt: string | null;
+}
+
 export interface TenantAllowedOriginResponse {
   /** Creation timestamp */
   createdAt: string;
@@ -9294,7 +9724,7 @@ export interface TenantResponse {
   /** Name of the tenant */
   name: string;
   /** Commercial plan */
-  plan?: 'ENTERPRISE' | 'PRO' | 'TRIAL' | 'STARTER';
+  plan?: 'ENTERPRISE' | 'PRO' | 'STARTER';
   projectId?: string;
   resourceStatus: string;
   resourceStatusUpdatedAt: string;
@@ -9626,20 +10056,9 @@ export interface TranscriptionJobStatusCountResponse {
   queued: number;
 }
 
-export interface TrialInfoResponse {
-  /** Whole days remaining until trial expiry (0 when expired); null when not on trial */
-  daysRemaining?: number | null;
-  /** True when on TRIAL and past trialEndsAt (pending auto-downgrade to STARTER) */
-  expired: boolean;
-  /** Whether the tenant is currently on the TRIAL plan */
-  isTrial: boolean;
-  /** Trial end timestamp (ISO-8601); null when not on trial */
-  trialEndsAt?: string | null;
-}
-
 export interface TriggerDowngradeRequest {
   /** The plan to downgrade the tenant to (e.g. STARTER). */
-  plan: 'ENTERPRISE' | 'PRO' | 'TRIAL' | 'STARTER';
+  plan: 'ENTERPRISE' | 'PRO' | 'STARTER';
 }
 
 export interface TriggerModelDownloadResponse {
@@ -10068,6 +10487,8 @@ export interface UpdateModelRequest {
   provider?:
     | 'ollama'
     | 'lm-studio'
+    | 'vllm'
+    | 'llama-cpp'
     | 'azure'
     | 'bedrock'
     | 'built-in'
@@ -10077,8 +10498,6 @@ export interface UpdateModelRequest {
     | 'azure-foundry'
     | 'anthropic'
     | 'vertex'
-    | 'vllm'
-    | 'llama-cpp'
     | 'openai-compatible';
   /** Workload that executes the model. */
   servedBy?: 'stt' | 'stt-worker' | 'nlp' | 'tts' | 'tts-worker' | 'lmstudio' | 'text' | 'gateway-proxy' | 'vllm';
@@ -10191,7 +10610,7 @@ export interface UpdateNotificationRequest {
 export interface UpdatePlanEntitlementRequest {
   /** Current row version (OCC). REQUIRED; the update fails with 412 on drift. */
   expectedVersion: number;
-  /** Does this plan include the harness AGENTIC LOOP ? ENFORCED, not display-only — LoopContextSignalService resolves it before every loop signal. false on STARTER, true on TRIAL/PRO/ENTERPRISE. */
+  /** Does this plan include the harness AGENTIC LOOP ? ENFORCED, not display-only — LoopContextSignalService resolves it before every loop signal. false on STARTER, true on PRO/ENTERPRISE. */
   featureAgenticLoop?: boolean;
   /** Grant this plan's tenants the PLATFORM-DEFAULT (SYSTEM-tenant) provider credential. Platform SPEND, not a display flag — a plan-level grant funds cloud calls for every tenant on the tier. Prefer the per-tenant override. */
   featurePlatformDefaultCredential?: boolean;
@@ -10378,7 +10797,7 @@ export interface UpdateTenantRequest {
   /** Name of the tenant */
   name?: string;
   /** Commercial plan */
-  plan?: 'ENTERPRISE' | 'PRO' | 'TRIAL' | 'STARTER';
+  plan?: 'ENTERPRISE' | 'PRO' | 'STARTER';
   /** Resource status */
   resourceStatus?: 'ENABLED' | 'DISABLED';
   tenantId?: string;
@@ -10540,6 +10959,10 @@ export interface UpsertAiProviderConnectionRequest {
   name?: string | null;
   /** TASK-958 — which vendor this connection talks to. REQUIRED when the `:slug` path segment is not itself a provider id (a named sibling such as `openai-research`); OPTIONAL and inferred from the slug otherwise, which is why every pre-TASK-958 call is unchanged. IMMUTABLE: sending a different value for an existing slug is `409 CONNECTION_PROVIDER_IMMUTABLE` — a connection cannot change vendor under the models bound to it. */
   provider?: string;
+  /** TASK-1166 — the self-hosted provider type of an `openai-compatible` connection: which adapter and which console tabs it gets. REQUIRED on a platform (SYSTEM) row on that provider, optional on a tenant row, and refused on every other provider. Engine rows (`vllm`, `lm-studio`, …) are presented with their type and take none. */
+  providerType?: 'ollama' | 'lm-studio' | 'hope-vllm' | 'hope-llama-cpp' | 'custom';
+  /** TASK-1166 AC-E2 — REQUIRED when a platform administrator writes another tenant’s endpoint (10 to 500 characters, otherwise 400 `GOVERNANCE_REASON_REQUIRED`); shown to that tenant’s admins and kept in the audit trail. Ignored on the tenant’s own writes and on platform rows. Never stored on the connection. */
+  reason?: string;
   /** Region identifier (bedrock). */
   region?: string;
   /** Ceiling — requests per minute. Null/omitted = no opinion. */
@@ -10580,7 +11003,7 @@ export interface UpsertPlatformStorageConfigRequest {
 export interface UpsertTenantEntitlementRequest {
   /** Current row version (OCC). REQUIRED to update an existing override; ignored on create. */
   expectedVersion?: number;
-  /** Grant (true) / deny (false) / inherit (null) the harness AGENTIC LOOP for this tenant . Inherit resolves the plan value: false on STARTER, true on TRIAL/PRO/ENTERPRISE. The consultation.loop.emergencyStop kill-switch can still subtract it platform-wide. */
+  /** Grant (true) / deny (false) / inherit (null) the harness AGENTIC LOOP for this tenant . Inherit resolves the plan value: false on STARTER, true on PRO/ENTERPRISE. The consultation.loop.emergencyStop kill-switch can still subtract it platform-wide. */
   featureAgenticLoop?: boolean | null;
   /** Grant (true) / deny (false) / inherit (null) the PLATFORM-DEFAULT (SYSTEM-tenant) provider credential for this tenant. This is how the grant is issued — no plan tier carries it. Granting lets the platform fund this tenant's cloud provider calls. */
   featurePlatformDefaultCredential?: boolean | null;

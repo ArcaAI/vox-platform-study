@@ -22,6 +22,7 @@ import type {
   LoadLmStudioModelRequest,
   LoadLmStudioModelResponse,
   LocalModelPreviewResponse,
+  ModelAvailabilityChangeResponse,
   ModelCatalogueResponse,
   ModelDownloadStatusResponse,
   ModelInventoryReport,
@@ -36,7 +37,12 @@ import type {
   RegisterFromHubRequest,
   RegisterFromHubResponse,
   RegisterFromPathRequest,
+  RegisterFromProviderRequest,
+  RegisterFromProviderResponse,
+  SetModelAvailabilityRequest,
   SetPlatformDefaultRequest,
+  SetTenantAiOptOutRequest,
+  TenantAiOptOutResponse,
   TriggerModelDownloadResponse,
   UnregisterModelRequest,
   UnregisterModelResponse,
@@ -50,12 +56,12 @@ import type {
  * authenticates normally and is then refused here with 403; {@link AdminResource}
  * names the scope in that error's message.
  *
- * 3 of its routes ALSO accept `svc:admin:ai-model:read`, so a read-only grant reaches
+ * 4 of its routes ALSO accept `svc:admin:ai-model:read`, so a read-only grant reaches
  * them and nothing else here. Those methods name their own accepted scopes in a 403;
  * the scope above is the one that reaches EVERY route.
  *
  * Backed by controllers AiModelAdminController, AiModelCatalogueController, AiModelDiscoveryController, AiModelJobsController, AiModelRegistrationController, InferenceEnginesController
- * (28 routes). Several controllers sharing one scope share one
+ * (32 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -140,6 +146,30 @@ export class AdminAiModelResource extends AdminResource {
   }
 
   /**
+   * Limit a built-in model to plans (with a dry run of the impact)
+   *
+   * Sets `limitedToPlans` on a built-in model: an empty list makes it available to every tenant; otherwise only tenants on the listed plans (`STARTER`, `PRO`, `ENTERPRISE`) may use it, and every other tenant sees it as `notInPlan` in the catalogue and is never served it at any inference tier. The response states the impact: the plans that lose the model, the tenants on them, and the agents in those tenants bound to it. With `dryRun: true` nothing is written. `If-Match` is required (412 on drift). Platform administrators only, with no working tenant selected.
+   *
+   * `PATCH /api/v1/admin/ai-models/{id}/availability` — `AiModelAdminController.setAvailability`.
+   *
+   * Carries `@RequiresIfMatch()`: `options.ifMatch` is required by the type, so the 428 branch is unreachable. On drift the gateway answers 412 (`VersionConflictError.currentVersion`).
+   */
+  setAvailability(
+    id: string,
+    body: SetModelAvailabilityRequest,
+    options: AdminRequestOptions & { ifMatch: IfMatchPrecondition },
+  ): Promise<ModelAvailabilityChangeResponse> {
+    return this.requestWithPrecondition<ModelAvailabilityChangeResponse>({
+      method: 'PATCH',
+      path: `admin/ai-models/${encodePathSegment(String(id))}/availability`,
+      body,
+      ifMatch: options.ifMatch,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
    * Poll the status of the most recent download job for this model.
    *
    * `GET /api/v1/admin/ai-models/{id}/download` — `AiModelAdminController.getDownloadStatus`.
@@ -189,7 +219,7 @@ export class AdminAiModelResource extends AdminResource {
   /**
    * Elect this row as the platform default for one or more tasks
    *
-   * Replaces the row's `isPlatformDefaultFor` with `tasks` and clears each of those tasks from whichever ENABLED row held it, so a task never has two platform defaults. An empty list withdraws the row from every election. Only writes the registry column and emits a sys-event; the SYSTEM routing-policy election it seeds is TASK-862.
+   * Replaces the row's `isPlatformDefaultFor` with `tasks` and clears each of those tasks from whichever ENABLED row held it, so a task never has two platform defaults. An empty list withdraws the row from every election. For `TEXT_GENERATION`, `SPEECH_TO_TEXT` and `TEXT_TO_SPEECH` it also writes the SYSTEM `AiRoutingPolicy` election for `text.generation`, `stt.transcribe` and `tts.synthesize` (TASK-1166 OD-7: the routing row is the source of the platform default; the column is kept in sync until it is dropped). Emits a sys-event per row written.
    *
    * `PATCH /api/v1/admin/ai-models/{id}/platform-default` — `AiModelAdminController.setPlatformDefault`.
    */
@@ -484,6 +514,42 @@ export class AdminAiModelResource extends AdminResource {
   }
 
   /**
+   * List your tenant's switched-off built-in models and providers
+   *
+   * One row per built-in model or built-in self-hosted provider your tenant has switched off (or switched off and back on): `modelId` or `connectionId`, and `optedOut`. Scoped to your tenant (a platform administrator reads the working tenant).
+   *
+   * `GET /api/v1/admin/ai-models/opt-outs` — `AiModelCatalogueController.listOptOuts`.
+   *
+   * Reachable with ANY ONE of `svc:admin:ai-model:manage`, `svc:admin:ai-model:read` — the gateway matches required scopes with OR, so the area's `svc:admin:ai-model:manage` still reaches this route and a read-only grant now does too.
+   */
+  listOptOuts(options: AdminRequestOptions = {}): Promise<TenantAiOptOutResponse[]> {
+    return this.request<TenantAiOptOutResponse[]>({
+      method: 'GET',
+      path: 'admin/ai-models/opt-outs',
+      svcScopes: ['svc:admin:ai-model:manage', 'svc:admin:ai-model:read'],
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Switch a built-in model or provider off (or back on) for your tenant
+   *
+   * Body `{ modelId | connectionId, optedOut }` — exactly one target. `modelId` names a built-in (platform) model; `connectionId` names a built-in SELF-HOSTED provider, and every model it serves is switched off with it. While switched off, no inference tier (selected model, agent fallback, tenant or platform task default) serves it to your tenant, and the catalogue shows `optedOut`. Your switch-off never affects another tenant. A tenant's own models, other tenants' rows and unknown ids are 404; a cloud provider is 400 (disable your own connection to block a cloud vendor). Platform administrators cannot switch off on a tenant's behalf (403).
+   *
+   * `PUT /api/v1/admin/ai-models/opt-outs` — `AiModelCatalogueController.setOptOut`.
+   */
+  setOptOut(body: SetTenantAiOptOutRequest, options: AdminRequestOptions = {}): Promise<TenantAiOptOutResponse> {
+    return this.request<TenantAiOptOutResponse>({
+      method: 'PUT',
+      path: 'admin/ai-models/opt-outs',
+      body,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
    * Register a model from a Hugging Face repo and download it
    *
    * Creates a platform model row from the repo (source `hf:<repo>`, pinned to the commit the revision resolves to), with the same validation as registering a model by hand, then starts downloading its weights into the models bucket. Any field in the body overrides what the preview suggests. Answers as soon as the download is queued; poll `GET admin/ai-models/:id/download` for progress.
@@ -511,6 +577,23 @@ export class AdminAiModelResource extends AdminResource {
     return this.request<ModelResponse>({
       method: 'POST',
       path: 'admin/ai-models/register-from-path',
+      body,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Register models served by a platform self-hosted provider
+   *
+   * TASK-1166 AC-B2. Creates one platform model per entry on a platform (SYSTEM) `openai-compatible` provider connection, all in one transaction: `provider` and `sourceConnectionId` name the connection, `wireModelId` is the entry id, `deploymentKind` follows the provider type (self-hosted → local, raw PHI), and no weights are tracked (`availability: NOT_APPLICABLE`). The ids come from `GET admin/providers/:service/:slug/discover` or are typed by hand when the provider has no `/v1/models`. Defaults: name = the id, slug = `<connection slug>-<id>`, task = the service’s main task. `contextLength` is required for the Ollama and LM Studio types. `limitedToPlans` limits a model to plans (empty = every tenant); TRIAL is refused. Every check runs before anything is written; a conflict answers `409 MODEL_ALREADY_REGISTERED` listing EVERY id in `conflicts` (`already-registered` with its `modelId`, or `slug-taken` with a `suggestedSlug`). `POST discovery/register` stays `410 Gone`.
+   *
+   * `POST /api/v1/admin/ai-models/register-from-provider` — `AiModelRegistrationController.registerFromProvider`.
+   */
+  registerFromProvider(body: RegisterFromProviderRequest, options: AdminRequestOptions = {}): Promise<RegisterFromProviderResponse> {
+    return this.request<RegisterFromProviderResponse>({
+      method: 'POST',
+      path: 'admin/ai-models/register-from-provider',
       body,
       signal: options.signal,
       timeoutMs: options.timeoutMs,

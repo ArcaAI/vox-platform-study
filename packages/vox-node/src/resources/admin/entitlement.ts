@@ -30,7 +30,7 @@ import type {
  * names the scope in that error's message.
  *
  * Backed by controller EntitlementsAdminController
- * (11 routes). Several controllers sharing one scope share one
+ * (10 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -194,20 +194,6 @@ export class AdminEntitlementResource extends AdminResource {
       path: `admin/entitlements/tenants/${encodePathSegment(String(tenantId))}/override`,
       body,
       ifMatch: options.ifMatch,
-      signal: options.signal,
-      timeoutMs: options.timeoutMs,
-    });
-  }
-
-  /**
-   * Manually run the trial-expiry sweep (Q4): downgrade every expired TRIAL tenant to STARTER, plan-only.
-   *
-   * `POST /api/v1/admin/entitlements/trial-expiry/run` — `EntitlementsAdminController.runTrialExpiry`.
-   */
-  runTrialExpiry(options: AdminRequestOptions = {}): Promise<Record<string, unknown>> {
-    return this.request<Record<string, unknown>>({
-      method: 'POST',
-      path: 'admin/entitlements/trial-expiry/run',
       signal: options.signal,
       timeoutMs: options.timeoutMs,
     });

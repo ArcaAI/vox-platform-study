@@ -177,7 +177,7 @@ export class AdminBillingResource extends AdminResource {
     options: AdminRequestOptions & {
       query?: {
         capability?: 'STT' | 'LLM' | 'NLP' | 'TTS' | 'EMBEDDING' | 'STORAGE' | 'WORKFLOW';
-        planTier?: 'ENTERPRISE' | 'PRO' | 'TRIAL' | 'STARTER';
+        planTier?: 'ENTERPRISE' | 'PRO' | 'STARTER';
         rowKind?: 'USAGE_UNIT' | 'PLAN_FEE';
         tenantId?: string;
         unit?:

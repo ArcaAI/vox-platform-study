@@ -16,6 +16,10 @@ import type {
   AgentTrajectoryStepsPageResponse,
   AiInferenceAttemptPageResponse,
   GenerationMetricsAggregateResponse,
+  InferenceActivityProvidersResponse,
+  InferenceActivitySummaryResponse,
+  InferenceRequestDetailResponse,
+  InferenceRequestPageResponse,
 } from './schemas';
 
 /**
@@ -25,8 +29,8 @@ import type {
  * authenticates normally and is then refused here with 403; {@link AdminResource}
  * names the scope in that error's message.
  *
- * Backed by controllers AgentTrajectoryController, AiInferenceAttemptController
- * (4 routes). Several controllers sharing one scope share one
+ * Backed by controllers AgentTrajectoryController, AiInferenceAttemptController, InferenceActivityController, InferenceRequestController
+ * (8 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -96,13 +100,64 @@ export class AdminAgentTrajectoryResource extends AdminResource {
   }
 
   /**
+   * Inference attempts, error rate and p95 per provider connection for a window.
+   *
+   * One row per connection, built-in and tenant endpoints, with the owning tenant id and name; busiest first, at most 500 rows. The window (`from`, `to`) is required and at most 7 days. A platform admin with no working tenant reads every tenant; a tenant admin reads its own. An unknown or foreign `tenantId` is a 404. Ids, names and numbers only, never a prompt, completion, transcript or audio.
+   *
+   * `GET /api/v1/admin/inference-activity/providers` — `InferenceActivityController.providers`.
+   */
+  providers(
+    options: AdminRequestOptions & { query?: { from: string; tenantId?: string; to: string } } = {},
+  ): Promise<InferenceActivityProvidersResponse> {
+    return this.request<InferenceActivityProvidersResponse>({
+      method: 'GET',
+      path: 'admin/inference-activity/providers',
+      query: options.query,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Inference activity totals and time series for a window.
+   *
+   * Requests, attempts, failure % (final status error or timeout), fallback-served % (of served requests), p95 request latency, and every time bucket of the window. Takes the same filters as the request list. The window (`from`, `to`) is required and at most 7 days. A platform admin with no working tenant reads every tenant; a tenant admin reads its own. An unknown or foreign `tenantId` is a 404. Ids, names and numbers only, never a prompt, completion, transcript or audio.
+   *
+   * `GET /api/v1/admin/inference-activity/summary` — `InferenceActivityController.summary`.
+   */
+  summary(
+    options: AdminRequestOptions & {
+      query?: {
+        connectionId?: string;
+        from: string;
+        model?: string;
+        operation?: string;
+        provider?: string;
+        service?: string;
+        status?: 'ok' | 'error' | 'timeout' | 'cancelled';
+        tenantId?: string;
+        tier?: 'primary' | 'fallback-agent' | 'fallback-model' | 'tenant-default' | 'platform-default';
+        to: string;
+      };
+    } = {},
+  ): Promise<InferenceActivitySummaryResponse> {
+    return this.request<InferenceActivitySummaryResponse>({
+      method: 'GET',
+      path: 'admin/inference-activity/summary',
+      query: options.query,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
    * List inference attempts for one tenant, newest first.
    *
    * One row per attempt against an inference service, failed ones included: tier, connection, provider, model, durations, sizes, tokens, status and trace ids. Ids and numbers only, never a prompt, completion, transcript or audio. Not a cost source: the usage ledger is. Keyset paginated.
    *
    * `GET /api/v1/admin/inference-attempts` — `AiInferenceAttemptController.list`.
    */
-  list(
+  aiInferenceAttemptList(
     options: AdminRequestOptions & {
       query?: {
         connectionId?: string;
@@ -120,6 +175,57 @@ export class AdminAgentTrajectoryResource extends AdminResource {
     return this.request<AiInferenceAttemptPageResponse>({
       method: 'GET',
       path: 'admin/inference-attempts',
+      query: options.query,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * List inference requests, newest first, one row per tenant and request.
+   *
+   * Each row: tenant, task (service and operation), final status, serving tier (the candidate kind of the last successful attempt), attempt count, total latency, and the provider, connection and model that served it. Filters: tenant, provider, connection, model, service, operation, serving tier, final status; provider, connection and model match any attempt. Keyset paginated. The window (`from`, `to`) is required and at most 7 days. A platform admin with no working tenant reads every tenant; a tenant admin reads its own. An unknown or foreign `tenantId` is a 404. Ids, names and numbers only, never a prompt, completion, transcript or audio.
+   *
+   * `GET /api/v1/admin/inference-requests` — `InferenceRequestController.list`.
+   */
+  inferenceRequestList(
+    options: AdminRequestOptions & {
+      query?: {
+        connectionId?: string;
+        cursor?: string;
+        from: string;
+        limit?: number;
+        model?: string;
+        operation?: string;
+        provider?: string;
+        service?: string;
+        status?: 'ok' | 'error' | 'timeout' | 'cancelled';
+        tenantId?: string;
+        tier?: 'primary' | 'fallback-agent' | 'fallback-model' | 'tenant-default' | 'platform-default';
+        to: string;
+      };
+    } = {},
+  ): Promise<InferenceRequestPageResponse> {
+    return this.request<InferenceRequestPageResponse>({
+      method: 'GET',
+      path: 'admin/inference-requests',
+      query: options.query,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * One inference request, its attempts tier by tier.
+   *
+   * Every attempt with its retry number, status, error class, latency, locality, whether the text was pseudonymized (derived from locality = cloud) and compute figures with their source labels. A platform admin with no working tenant reads every tenant; a tenant admin reads its own. An unknown or foreign `tenantId` is a 404. Ids, names and numbers only, never a prompt, completion, transcript or audio.
+   *
+   * `GET /api/v1/admin/inference-requests/{requestId}` — `InferenceRequestController.get`.
+   */
+  get(requestId: string, options: AdminRequestOptions & { query?: { tenantId?: string } } = {}): Promise<InferenceRequestDetailResponse> {
+    return this.request<InferenceRequestDetailResponse>({
+      method: 'GET',
+      path: `admin/inference-requests/${encodePathSegment(String(requestId))}`,
       query: options.query,
       signal: options.signal,
       timeoutMs: options.timeoutMs,

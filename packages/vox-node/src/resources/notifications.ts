@@ -32,7 +32,8 @@ import type { StreamHandle, StreamHandlers, SubscribeOptions } from '../core/sse
 import type { Transport } from '../core/transport';
 import { encodePathSegment } from '../core/url';
 
-export type NotificationCategory = 'GENERAL' | 'NOTE_READY' | 'NOTE_FAILED' | 'GATE_ABANDONED';
+// TASK-1166 (D-2): AI_PROVIDER = the platform acted on one of the tenant's own AI endpoints.
+export type NotificationCategory = 'GENERAL' | 'NOTE_READY' | 'NOTE_FAILED' | 'GATE_ABANDONED' | 'AI_PROVIDER';
 
 /** What a note notification points at. Ids only, no PHI. */
 export interface NotificationData {

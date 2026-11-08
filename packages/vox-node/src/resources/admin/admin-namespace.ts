@@ -61,7 +61,7 @@ import { AdminWorkflowTestFixtureResource } from './workflow-test-fixture';
 
 /**
  * `hope.admin` — every machine-reachable `/api/v1/admin/**` area, one property
- * per `svc:*` scope (49 areas, 525 routes).
+ * per `svc:*` scope (49 areas, 536 routes).
  *
  * Reaching any of it requires a SERVICE ACCOUNT: the admin plane refuses a
  * tenant API key by policy, not by omission. Construct the client with
@@ -97,13 +97,13 @@ export class AdminNamespace {
   readonly agent: AdminAgentResource;
   /** `svc:admin:agent-promotion:manage` — 3 routes. */
   readonly agentPromotion: AdminAgentPromotionResource;
-  /** `svc:admin:agent-trajectory:read` — 4 routes. */
+  /** `svc:admin:agent-trajectory:read` — 8 routes. */
   readonly agentTrajectory: AdminAgentTrajectoryResource;
   /** `svc:admin:agentic:manage` — 1 route. */
   readonly agentic: AdminAgenticResource;
-  /** `svc:admin:ai-model:manage` — 28 routes. */
+  /** `svc:admin:ai-model:manage` — 32 routes. */
   readonly aiModel: AdminAiModelResource;
-  /** `svc:admin:ai-provider:manage` — 8 routes. */
+  /** `svc:admin:ai-provider:manage` — 12 routes. */
   readonly aiProvider: AdminAiProviderResource;
   /** `svc:admin:ai-service:manage` — 9 routes. */
   readonly aiService: AdminAiServiceResource;
@@ -127,7 +127,7 @@ export class AdminNamespace {
   readonly dnaWritingStyle: AdminDnaWritingStyleResource;
   /** `svc:admin:document-template:manage` — 16 routes. */
   readonly documentTemplate: AdminDocumentTemplateResource;
-  /** `svc:admin:entitlement:manage` — 11 routes. */
+  /** `svc:admin:entitlement:manage` — 10 routes. */
   readonly entitlement: AdminEntitlementResource;
   /** `svc:admin:guardrail:manage` — 22 routes. */
   readonly guardrail: AdminGuardrailResource;

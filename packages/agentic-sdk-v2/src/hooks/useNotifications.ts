@@ -27,7 +27,8 @@ import { useApiOperation } from './useApiOperation';
 import { SSEClient, type SSEApiClient } from '../core/SSEClient';
 import { NOTIFICATION_ENDPOINTS, userNotificationsScopeFor } from '../core/constants';
 
-export type NotificationCategory = 'GENERAL' | 'NOTE_READY' | 'NOTE_FAILED' | 'GATE_ABANDONED';
+// TASK-1166 (D-2): AI_PROVIDER = the platform acted on one of the tenant's own AI endpoints.
+export type NotificationCategory = 'GENERAL' | 'NOTE_READY' | 'NOTE_FAILED' | 'GATE_ABANDONED' | 'AI_PROVIDER';
 
 export interface InboxNotification {
   id: string;

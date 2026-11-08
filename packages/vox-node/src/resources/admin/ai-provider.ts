@@ -12,8 +12,12 @@ import { encodePathSegment } from '../../core/url';
 import { AdminResource } from './admin-resource';
 import type { AdminRequestOptions, IfMatchPrecondition } from './admin-resource';
 import type {
+  AiProviderConnectionActionResponse,
+  AiProviderConnectionGovernanceResponse,
   AiProviderConnectionResponse,
   DeclareConnectionModelsRequest,
+  DiscoverProviderModelsResponse,
+  GovernanceReasonRequest,
   PlatformDefaultConnectionsResponse,
   TestProviderConnectionRequest,
   TestProviderConnectionResponse,
@@ -27,8 +31,8 @@ import type {
  * authenticates normally and is then refused here with 403; {@link AdminResource}
  * names the scope in that error's message.
  *
- * Backed by controller ProviderConnectionController
- * (8 routes). Several controllers sharing one scope share one
+ * Backed by controllers ProviderConnectionController, ProviderGovernanceController
+ * (12 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -59,7 +63,7 @@ export class AdminAiProviderResource extends AdminResource {
    *
    * `DELETE /api/v1/admin/providers/{service}/{slug}` — `ProviderConnectionController.remove`.
    */
-  remove(service: string, slug: string, options: AdminRequestOptions & { query?: { tenantId?: string } } = {}): Promise<unknown> {
+  remove(service: string, slug: string, options: AdminRequestOptions & { query?: { reason?: string; tenantId?: string } } = {}): Promise<unknown> {
     return this.request<unknown>({
       method: 'DELETE',
       path: `admin/providers/${encodePathSegment(String(service))}/${encodePathSegment(String(slug))}`,
@@ -115,6 +119,48 @@ export class AdminAiProviderResource extends AdminResource {
   }
 
   /**
+   * List the platform’s actions on one tenant endpoint, newest first.
+   *
+   * Suspend, restore, edit and delete, each with its reason, who acted and when. Platform admins read any tenant via `?tenantId=`; a tenant reads its own. The history outlives the endpoint: it is still listed after a delete.
+   *
+   * `GET /api/v1/admin/providers/{service}/{slug}/actions` — `ProviderGovernanceController.listActions`.
+   */
+  listActions(
+    service: string,
+    slug: string,
+    options: AdminRequestOptions & { query?: { tenantId?: string } } = {},
+  ): Promise<AiProviderConnectionActionResponse[]> {
+    return this.request<AiProviderConnectionActionResponse[]>({
+      method: 'GET',
+      path: `admin/providers/${encodePathSegment(String(service))}/${encodePathSegment(String(slug))}/actions`,
+      query: options.query,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * List the models a saved provider connection serves, flagged registered or discovered.
+   *
+   * TASK-1166 AC-B1. Runs the Test-connection probe against the STORED connection (no body, nothing persisted) and returns its `/v1/models` ids, each flagged `registered` (a model row already names it on this connection, with its `modelId`) or `discovered`; registered ids the provider no longer lists follow with `listed: false`. A provider without a listing answers `ok: true` with no models — type the ids on `POST admin/ai-models/register-from-provider` instead. A platform admin discovers SYSTEM providers (`?tenantId=` the SYSTEM tenant); a tenant admin its own connections. `manage`, not `read`: the probe presents the stored key to the provider. Never returns the URL or the key.
+   *
+   * `GET /api/v1/admin/providers/{service}/{slug}/discover` — `ProviderConnectionController.discover`.
+   */
+  discover(
+    service: string,
+    slug: string,
+    options: AdminRequestOptions & { query?: { tenantId?: string } } = {},
+  ): Promise<DiscoverProviderModelsResponse> {
+    return this.request<DiscoverProviderModelsResponse>({
+      method: 'GET',
+      path: `admin/providers/${encodePathSegment(String(service))}/${encodePathSegment(String(slug))}/discover`,
+      query: options.query,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
    * Declare the models this tenant's connection serves.
    *
    * Bring provider AND model together (TASK-890): the connection says WHERE the vendor account is, this says WHICH models it serves. Each entry becomes a TENANT-OWNED registry row visible only in this tenant’s catalogue, bindable by an agent. The body is the WHOLE list — an entry that leaves it is soft-deleted (an agent still bound to it keeps its reference and fails its next publish, observably). Slugs are SERVER-generated and stable, and named after the CONNECTION (`<slug>-<wire model id>`), so two accounts of one vendor may declare the same model and get two separately bindable rows; a generated slug that would shadow a platform model is refused with `409 BYO_SLUG_SHADOWS_PLATFORM`, which names the platform row and a `byo-` prefixed `suggestedSlug` to re-send. No `If-Match`: this writes registry rows, not the connection row, so it carries no version of its own. Platform models are declared in `/admin/ai-models`.
@@ -149,6 +195,52 @@ export class AdminAiProviderResource extends AdminResource {
       method: 'POST',
       path: `admin/providers/${encodePathSegment(String(service))}/${encodePathSegment(String(slug))}/reset`,
       query: options.query,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Restore a suspended tenant endpoint (platform admins only; a reason is required).
+   *
+   * Returns the tenant’s connection to `ENABLED`, exactly as the tenant left it. Recorded, audited and notified like a suspend. Restoring an endpoint that is not suspended changes nothing (`changed: false`).
+   *
+   * `POST /api/v1/admin/providers/{service}/{slug}/restore` — `ProviderGovernanceController.restore`.
+   */
+  restore(
+    service: string,
+    slug: string,
+    body: GovernanceReasonRequest,
+    options: AdminRequestOptions & { query?: { tenantId: string } } = {},
+  ): Promise<AiProviderConnectionGovernanceResponse> {
+    return this.request<AiProviderConnectionGovernanceResponse>({
+      method: 'POST',
+      path: `admin/providers/${encodePathSegment(String(service))}/${encodePathSegment(String(slug))}/restore`,
+      query: options.query,
+      body,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Suspend a tenant’s endpoint (platform admins only; a reason is required).
+   *
+   * Sets the tenant’s connection to `SUSPENDED`. It stops serving inference on the next request, and the tenant cannot re-enable it (409 `CONNECTION_SUSPENDED`); the tenant may still edit it. The action is recorded with its reason, audited, and the tenant’s admins are notified in-app. Suspending an already suspended endpoint changes nothing (`changed: false`).
+   *
+   * `POST /api/v1/admin/providers/{service}/{slug}/suspend` — `ProviderGovernanceController.suspend`.
+   */
+  suspend(
+    service: string,
+    slug: string,
+    body: GovernanceReasonRequest,
+    options: AdminRequestOptions & { query?: { tenantId: string } } = {},
+  ): Promise<AiProviderConnectionGovernanceResponse> {
+    return this.request<AiProviderConnectionGovernanceResponse>({
+      method: 'POST',
+      path: `admin/providers/${encodePathSegment(String(service))}/${encodePathSegment(String(slug))}/suspend`,
+      query: options.query,
+      body,
       signal: options.signal,
       timeoutMs: options.timeoutMs,
     });

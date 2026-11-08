@@ -3322,6 +3322,110 @@
         ],
         "type": "object"
       },
+      "AiProviderConnectionActionResponse": {
+        "properties": {
+          "action": {
+            "enum": [
+              "SUSPEND",
+              "RESTORE",
+              "EDIT",
+              "DELETE"
+            ],
+            "type": "string"
+          },
+          "actorName": {
+            "description": "Display name of the platform admin who acted.",
+            "type": "string"
+          },
+          "changedFields": {
+            "description": "Fields an EDIT changed; empty for the other actions.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "connectionId": {
+            "description": "Soft reference: the endpoint may since have been deleted.",
+            "type": "string"
+          },
+          "connectionSlug": {
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "ISO-8601.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "tenantId": {
+            "description": "The endpoint’s tenant.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "connectionId",
+          "connectionSlug",
+          "service",
+          "action",
+          "reason",
+          "actorName",
+          "changedFields",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "AiProviderConnectionGovernanceResponse": {
+        "properties": {
+          "action": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AiProviderConnectionActionResponse"
+              }
+            ],
+            "description": "The action recorded, or the latest one on a no-op.",
+            "nullable": true,
+            "type": "object"
+          },
+          "changed": {
+            "description": "`false` when the endpoint was already in that state: nothing was written, nobody was notified.",
+            "type": "boolean"
+          },
+          "service": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "description": "The endpoint’s status after the call.",
+            "enum": [
+              "SUSPENDED",
+              "ENABLED"
+            ],
+            "type": "string"
+          },
+          "tenantId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "service",
+          "slug",
+          "tenantId",
+          "status",
+          "changed"
+        ],
+        "type": "object"
+      },
       "AiProviderConnectionResponse": {
         "properties": {
           "apiVersion": {
@@ -3348,9 +3452,29 @@
             "nullable": true,
             "type": "object"
           },
+          "governance": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConnectionGovernanceResponse"
+              }
+            ],
+            "description": "TASK-1166 AC-E5 — single-row GET only: the latest platform action on this tenant endpoint (state, action, reason, who acted and when), or `null` when the platform never acted. Absent on lists and on platform rows’ placeholders.",
+            "nullable": true,
+            "type": "object"
+          },
           "hasKey": {
             "description": "Whether key material is stored. The key itself is never returned by any endpoint.",
             "type": "boolean"
+          },
+          "healthCheckedAt": {
+            "description": "TASK-1166 — when the health was last measured (ISO 8601); `null` = never.",
+            "nullable": true,
+            "type": "string"
+          },
+          "healthStatus": {
+            "description": "TASK-1166 — persisted health from the last probe: `HEALTHY`, `DEGRADED`, `UNREACHABLE` or `NOT_TESTED`.",
+            "example": "NOT_TESTED",
+            "type": "string"
           },
           "id": {
             "description": "Row id — what a declared model carries as `sourceConnectionId` and what the usage ledger attributes a generation to. EMPTY STRING on the `version: 0` placeholder, which is the shape of a connection that does not exist yet.",
@@ -3365,6 +3489,13 @@
             "nullable": true,
             "type": "number"
           },
+          "kind": {
+            "description": "TASK-1166 AC-A3 — on a built-in a tenant is shown: the provider kind. Every built-in is self-hosted.",
+            "enum": [
+              "self-hosted"
+            ],
+            "type": "string"
+          },
           "managedBy": {
             "description": "TASK-1150 AC-35 — `platform` on a built-in service a TENANT is shown read-only (a self-hosted engine the platform runs). Such an entry carries only its service, provider, label and `enabled`: no endpoint, no key state, no extras and no ceilings. Absent on every row the caller owns, and on every row of the platform tier.",
             "enum": [
@@ -3375,6 +3506,10 @@
           "maxConcurrent": {
             "description": "Ceiling — simultaneous in-flight requests. Null = no opinion.",
             "nullable": true,
+            "type": "number"
+          },
+          "modelCount": {
+            "description": "TASK-1166 AC-A3 — on a built-in self-hosted provider (`openai-compatible`) a tenant is shown: how many enabled platform models it serves. Absent on engine rows, whose models are not linked by connection.",
             "type": "number"
           },
           "models": {
@@ -3393,6 +3528,18 @@
           "provider": {
             "description": "Capability-scoped serving provider identifier.",
             "example": "azure",
+            "type": "string"
+          },
+          "providerType": {
+            "description": "TASK-1166 — the self-hosted provider type (`ollama`, `lm-studio`, `hope-vllm`, `hope-llama-cpp`, `custom`). Stored on an `openai-compatible` row; derived for an engine row (`vllm` → `hope-vllm`); `null` for a cloud vendor.",
+            "enum": [
+              "ollama",
+              "lm-studio",
+              "hope-vllm",
+              "hope-llama-cpp",
+              "custom"
+            ],
+            "nullable": true,
             "type": "string"
           },
           "region": {
@@ -3424,6 +3571,10 @@
             "description": "Connection identity within (tenant, service) — the `:slug` path segment, immutable after create. Equal to `provider` on the default connection of each provider (and on every platform row), so the pre-TASK-958 addressing is unchanged; a named sibling carries its own, e.g. `openai-research`.",
             "example": "openai-research",
             "type": "string"
+          },
+          "suspended": {
+            "description": "TASK-1166 (D-2) — the platform suspended this endpoint: it serves no inference and only the platform can restore it. The tenant may still edit it, but not enable it (409 `CONNECTION_SUSPENDED`).",
+            "type": "boolean"
           },
           "tenantId": {
             "description": "Owning tenant. The reserved SYSTEM tenant row is the platform default.",
@@ -3468,6 +3619,10 @@
           "rpmLimit",
           "tpmLimit",
           "timeoutS",
+          "providerType",
+          "healthStatus",
+          "healthCheckedAt",
+          "suspended",
           "version"
         ],
         "type": "object"
@@ -4745,6 +4900,76 @@
         ],
         "type": "object"
       },
+      "AvailabilityImpact": {
+        "properties": {
+          "agentCount": {
+            "description": "Agents in those tenants bound to the model (selected or fallback).",
+            "type": "number"
+          },
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/AvailabilityImpactAgent"
+            },
+            "type": "array"
+          },
+          "tenantCount": {
+            "description": "Tenants whose plan loses the model.",
+            "type": "number"
+          },
+          "tenants": {
+            "items": {
+              "$ref": "#/components/schemas/AvailabilityImpactTenant"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "tenantCount",
+          "agentCount",
+          "tenants",
+          "agents"
+        ],
+        "type": "object"
+      },
+      "AvailabilityImpactAgent": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "tenantId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenantId",
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "AvailabilityImpactTenant": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "plan": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "plan"
+        ],
+        "type": "object"
+      },
       "BatchTranscribeResponse": {
         "properties": {
           "agentSlug": {
@@ -4963,7 +5188,6 @@
             "enum": [
               "ENTERPRISE",
               "PRO",
-              "TRIAL",
               "STARTER"
             ],
             "nullable": true,
@@ -5825,6 +6049,14 @@
           "name": {
             "type": "string"
           },
+          "notInPlan": {
+            "description": "TASK-1166 — this built-in model is limited to plans the caller's plan is not in. Listed, never bindable (`usable` is false, `unusableReason` `not-in-plan`).",
+            "type": "boolean"
+          },
+          "optedOut": {
+            "description": "TASK-1166 — the caller switched this built-in model, or the built-in provider that serves it, off (`PUT admin/ai-models/opt-outs`). Not bindable while true.",
+            "type": "boolean"
+          },
           "pipelineTag": {
             "description": "The Hugging Face `pipeline_tag` derived from `taskType`.",
             "type": "string"
@@ -5981,7 +6213,9 @@
           "isPlatformDefaultFor",
           "resourceStatus",
           "usable",
-          "unusableReason"
+          "unusableReason",
+          "notInPlan",
+          "optedOut"
         ],
         "type": "object"
       },
@@ -6872,6 +7106,45 @@
         "required": [
           "tenantId",
           "period"
+        ],
+        "type": "object"
+      },
+      "ConnectionGovernanceResponse": {
+        "properties": {
+          "action": {
+            "description": "The latest platform action.",
+            "enum": [
+              "SUSPEND",
+              "RESTORE",
+              "EDIT",
+              "DELETE"
+            ],
+            "type": "string"
+          },
+          "actorName": {
+            "type": "string"
+          },
+          "at": {
+            "description": "ISO-8601 time of the latest platform action.",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "SUSPENDED",
+              "ACTIVE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "action",
+          "reason",
+          "actorName",
+          "at"
         ],
         "type": "object"
       },
@@ -10203,6 +10476,8 @@
             "enum": [
               "ollama",
               "lm-studio",
+              "vllm",
+              "llama-cpp",
               "azure",
               "bedrock",
               "built-in",
@@ -10212,8 +10487,6 @@
               "azure-foundry",
               "anthropic",
               "vertex",
-              "vllm",
-              "llama-cpp",
               "openai-compatible"
             ],
             "example": "lm-studio",
@@ -10696,7 +10969,6 @@
             "enum": [
               "ENTERPRISE",
               "PRO",
-              "TRIAL",
               "STARTER"
             ],
             "type": "string"
@@ -11104,7 +11376,6 @@
             "enum": [
               "ENTERPRISE",
               "PRO",
-              "TRIAL",
               "STARTER"
             ],
             "type": "string"
@@ -11820,6 +12091,98 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "DiscoverProviderModelsResponse": {
+        "properties": {
+          "connectionId": {
+            "description": "The connection that was probed.",
+            "type": "string"
+          },
+          "message": {
+            "description": "Human-readable probe result.",
+            "type": "string"
+          },
+          "models": {
+            "description": "Listed ids first, in the provider’s order, then registered ids the provider no longer lists. Empty when the provider has no `/v1/models`: the ids can then be typed by hand on `POST admin/ai-models/register-from-provider`.",
+            "items": {
+              "$ref": "#/components/schemas/DiscoveredProviderModel"
+            },
+            "type": "array"
+          },
+          "ok": {
+            "description": "Whether the provider answered. `false` still lists the registered ids, all unlisted.",
+            "type": "boolean"
+          },
+          "provider": {
+            "description": "Serving provider id.",
+            "example": "openai-compatible",
+            "type": "string"
+          },
+          "providerType": {
+            "description": "The provider type (stored, or derived for an engine row); `null` for a cloud vendor.",
+            "enum": [
+              "ollama",
+              "lm-studio",
+              "hope-vllm",
+              "hope-llama-cpp",
+              "custom"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "service": {
+            "description": "Capability the connection serves.",
+            "example": "llm",
+            "type": "string"
+          },
+          "slug": {
+            "description": "Connection name.",
+            "example": "llama-pool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "message",
+          "connectionId",
+          "service",
+          "slug",
+          "provider",
+          "providerType",
+          "models"
+        ],
+        "type": "object"
+      },
+      "DiscoveredProviderModel": {
+        "properties": {
+          "id": {
+            "description": "The provider-native model id (what goes on the wire as `wireModelId`).",
+            "example": "llama-3.1-8b-instruct",
+            "type": "string"
+          },
+          "listed": {
+            "description": "Whether the provider listed this id just now. `false` = registered, but the server no longer lists it.",
+            "type": "boolean"
+          },
+          "modelId": {
+            "description": "The registry row id, when `status` is `registered`.",
+            "type": "string"
+          },
+          "status": {
+            "description": "`registered` — a platform model already names this id on this connection; `discovered` — listed, not registered yet.",
+            "enum": [
+              "registered",
+              "discovered"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "listed"
+        ],
         "type": "object"
       },
       "DiscoveryEntry": {
@@ -14038,7 +14401,6 @@
             "enum": [
               "ENTERPRISE",
               "PRO",
-              "TRIAL",
               "STARTER"
             ],
             "nullable": true,
@@ -14063,14 +14425,6 @@
           "tenantId": {
             "description": "Tenant ID",
             "type": "string"
-          },
-          "trial": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/TrialInfoResponse"
-              }
-            ],
-            "description": "Trial clock snapshot"
           }
         },
         "required": [
@@ -14081,8 +14435,7 @@
           "meters",
           "features",
           "modelTier",
-          "rateLimitTier",
-          "trial"
+          "rateLimitTier"
         ],
         "type": "object"
       },
@@ -15868,6 +16221,18 @@
           "createdAt",
           "updatedAt"
         ],
+        "type": "object"
+      },
+      "GovernanceReasonRequest": {
+        "properties": {
+          "reason": {
+            "description": "Why the platform is acting on this tenant endpoint (10 to 500 characters, required). Shown to the tenant’s admins and kept in the audit trail.",
+            "example": "Endpoint is sending prompts to an unapproved region; suspended pending review.",
+            "maxLength": 500,
+            "minLength": 10,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "GoverningRunSummaryResponse": {
@@ -19751,6 +20116,8 @@
             "enum": [
               "ollama",
               "lm-studio",
+              "vllm",
+              "llama-cpp",
               "azure",
               "bedrock",
               "built-in",
@@ -19760,8 +20127,6 @@
               "azure-foundry",
               "anthropic",
               "vertex",
-              "vllm",
-              "llama-cpp",
               "openai-compatible"
             ],
             "nullable": true,
@@ -19932,6 +20297,253 @@
         ],
         "type": "object"
       },
+      "InferenceActivityBucketResponse": {
+        "properties": {
+          "attempts": {
+            "type": "number"
+          },
+          "bucketStart": {
+            "description": "Bucket start (ISO 8601); buckets are aligned on `from`.",
+            "type": "string"
+          },
+          "failedRequests": {
+            "description": "Requests whose final status is `error` or `timeout`.",
+            "type": "number"
+          },
+          "fallbackServed": {
+            "description": "Requests served by a candidate other than `primary`.",
+            "type": "number"
+          },
+          "p95LatencyMs": {
+            "nullable": true,
+            "type": "number"
+          },
+          "requests": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "bucketStart",
+          "requests",
+          "attempts",
+          "failedRequests",
+          "fallbackServed",
+          "p95LatencyMs"
+        ],
+        "type": "object"
+      },
+      "InferenceActivityProviderResponse": {
+        "properties": {
+          "attempts": {
+            "type": "number"
+          },
+          "connectionId": {
+            "description": "Null for attempts that named no connection (a platform engine call), grouped per provider.",
+            "nullable": true,
+            "type": "string"
+          },
+          "errorRatePct": {
+            "description": "errors / attempts × 100, one decimal.",
+            "type": "number"
+          },
+          "errors": {
+            "description": "Attempts with status `error` or `timeout`.",
+            "type": "number"
+          },
+          "kind": {
+            "description": "`built-in` for a platform connection or engine, `tenant` for a tenant`s own endpoint.",
+            "enum": [
+              "built-in",
+              "tenant"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "p95LatencyMs": {
+            "description": "p95 of attempt latency, in ms.",
+            "nullable": true,
+            "type": "number"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "service": {
+            "description": "The connection`s service, while the connection row exists.",
+            "nullable": true,
+            "type": "string"
+          },
+          "slug": {
+            "nullable": true,
+            "type": "string"
+          },
+          "tenantId": {
+            "description": "The tenant that owns the connection.",
+            "nullable": true,
+            "type": "string"
+          },
+          "tenantName": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "connectionId",
+          "provider",
+          "service",
+          "slug",
+          "name",
+          "kind",
+          "tenantId",
+          "tenantName",
+          "attempts",
+          "errors",
+          "errorRatePct",
+          "p95LatencyMs"
+        ],
+        "type": "object"
+      },
+      "InferenceActivityProvidersResponse": {
+        "properties": {
+          "data": {
+            "description": "Busiest first.",
+            "items": {
+              "$ref": "#/components/schemas/InferenceActivityProviderResponse"
+            },
+            "type": "array"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "truncated": {
+            "description": "True when more connections had attempts than the response holds (500).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "data",
+          "truncated"
+        ],
+        "type": "object"
+      },
+      "InferenceActivitySummaryResponse": {
+        "properties": {
+          "attempts": {
+            "type": "number"
+          },
+          "bucketSeconds": {
+            "description": "Bucket width: 5 minutes up to a 6-hour window, 1 hour up to 48 hours, 6 hours beyond.",
+            "type": "number"
+          },
+          "buckets": {
+            "description": "Every bucket of the window, empty ones included.",
+            "items": {
+              "$ref": "#/components/schemas/InferenceActivityBucketResponse"
+            },
+            "type": "array"
+          },
+          "failedRequests": {
+            "description": "Requests whose final status is `error` or `timeout`. A cancelled request is not a failure.",
+            "type": "number"
+          },
+          "failurePct": {
+            "description": "failedRequests / requests × 100, one decimal. Null with no requests.",
+            "nullable": true,
+            "type": "number"
+          },
+          "fallbackServedPct": {
+            "description": "Share of SERVED requests that a fallback served, × 100, one decimal. Null with nothing served.",
+            "nullable": true,
+            "type": "number"
+          },
+          "from": {
+            "type": "string"
+          },
+          "p95LatencyMs": {
+            "description": "p95 of request total latency, in ms.",
+            "nullable": true,
+            "type": "number"
+          },
+          "requests": {
+            "type": "number"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "bucketSeconds",
+          "requests",
+          "attempts",
+          "failedRequests",
+          "failurePct",
+          "fallbackServedPct",
+          "p95LatencyMs",
+          "buckets"
+        ],
+        "type": "object"
+      },
+      "InferenceAttemptComputeResponse": {
+        "properties": {
+          "cpuSeconds": {
+            "nullable": true,
+            "type": "number"
+          },
+          "cpuSource": {
+            "enum": [
+              "measured",
+              "apportioned",
+              "unavailable"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "gpuSeconds": {
+            "nullable": true,
+            "type": "number"
+          },
+          "gpuSource": {
+            "enum": [
+              "measured",
+              "apportioned",
+              "unavailable"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "memoryMb": {
+            "nullable": true,
+            "type": "number"
+          },
+          "memorySource": {
+            "enum": [
+              "measured",
+              "apportioned",
+              "unavailable"
+            ],
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "cpuSeconds",
+          "cpuSource",
+          "gpuSeconds",
+          "gpuSource",
+          "memoryMb",
+          "memorySource"
+        ],
+        "type": "object"
+      },
       "InferenceReadinessResponse": {
         "properties": {
           "checkedAt": {
@@ -19963,6 +20575,379 @@
           "engines",
           "services",
           "models"
+        ],
+        "type": "object"
+      },
+      "InferenceRequestAttemptResponse": {
+        "properties": {
+          "attempt": {
+            "description": "Retry number within the tier, from 0.",
+            "type": "number"
+          },
+          "compute": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InferenceAttemptComputeResponse"
+              }
+            ],
+            "description": "Each figure with the label that says where it came from."
+          },
+          "deployment": {
+            "nullable": true,
+            "type": "string"
+          },
+          "endpointHost": {
+            "description": "A bare host, never a URL.",
+            "nullable": true,
+            "type": "string"
+          },
+          "errorClass": {
+            "description": "An exception class name, never its message.",
+            "nullable": true,
+            "type": "string"
+          },
+          "fundingTier": {
+            "description": "`tenant` or `platform`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "httpStatus": {
+            "nullable": true,
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "locality": {
+            "description": "`local` or `cloud`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "pseudonymized": {
+            "description": "Derived from `locality = cloud`: a cloud call sends pseudonymized text. Null when the attempt named no locality.",
+            "nullable": true,
+            "type": "boolean"
+          },
+          "queueMs": {
+            "nullable": true,
+            "type": "number"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "error",
+              "timeout",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "totalMs": {
+            "nullable": true,
+            "type": "number"
+          },
+          "traceId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "ttftMs": {
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "attempt",
+          "startedAt",
+          "status",
+          "errorClass",
+          "httpStatus",
+          "queueMs",
+          "ttftMs",
+          "totalMs",
+          "locality",
+          "pseudonymized",
+          "deployment",
+          "fundingTier",
+          "endpointHost",
+          "traceId",
+          "compute"
+        ],
+        "type": "object"
+      },
+      "InferenceRequestDetailResponse": {
+        "properties": {
+          "attemptCount": {
+            "description": "Attempts across every tier, retries included.",
+            "type": "number"
+          },
+          "connectionId": {
+            "description": "The connection that served the request.",
+            "nullable": true,
+            "type": "string"
+          },
+          "model": {
+            "description": "The model that served the request.",
+            "nullable": true,
+            "type": "string"
+          },
+          "operation": {
+            "description": "Task, second half: the operation.",
+            "type": "string"
+          },
+          "provider": {
+            "description": "The provider that served the request.",
+            "nullable": true,
+            "type": "string"
+          },
+          "requestId": {
+            "description": "Shared by every attempt of the request.",
+            "type": "string"
+          },
+          "service": {
+            "description": "Task, first half: the inference service.",
+            "type": "string"
+          },
+          "servingTier": {
+            "description": "The candidate kind of the last successful attempt; null when nothing succeeded.",
+            "enum": [
+              "primary",
+              "fallback-agent",
+              "fallback-model",
+              "tenant-default",
+              "platform-default"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "servingTierIndex": {
+            "description": "The chain position of the serving attempt.",
+            "nullable": true,
+            "type": "number"
+          },
+          "startedAt": {
+            "description": "When the first attempt started (ISO 8601).",
+            "type": "string"
+          },
+          "status": {
+            "description": "`ok` when any attempt succeeded, otherwise the last attempt`s status.",
+            "enum": [
+              "ok",
+              "error",
+              "timeout",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "tenantId": {
+            "type": "string"
+          },
+          "tenantName": {
+            "description": "Null when the tenant has since been deleted.",
+            "nullable": true,
+            "type": "string"
+          },
+          "tiers": {
+            "description": "The attempts, tier by tier, in chain order.",
+            "items": {
+              "$ref": "#/components/schemas/InferenceRequestTierResponse"
+            },
+            "type": "array"
+          },
+          "totalLatencyMs": {
+            "description": "From the first attempt`s start to the last attempt`s end, backoff included.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "tenantId",
+          "tenantName",
+          "requestId",
+          "startedAt",
+          "service",
+          "operation",
+          "status",
+          "servingTier",
+          "servingTierIndex",
+          "attemptCount",
+          "totalLatencyMs",
+          "provider",
+          "connectionId",
+          "model",
+          "tiers"
+        ],
+        "type": "object"
+      },
+      "InferenceRequestPageResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/InferenceRequestResponse"
+            },
+            "type": "array"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "nextCursor": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor",
+          "hasMore",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "InferenceRequestResponse": {
+        "properties": {
+          "attemptCount": {
+            "description": "Attempts across every tier, retries included.",
+            "type": "number"
+          },
+          "connectionId": {
+            "description": "The connection that served the request.",
+            "nullable": true,
+            "type": "string"
+          },
+          "model": {
+            "description": "The model that served the request.",
+            "nullable": true,
+            "type": "string"
+          },
+          "operation": {
+            "description": "Task, second half: the operation.",
+            "type": "string"
+          },
+          "provider": {
+            "description": "The provider that served the request.",
+            "nullable": true,
+            "type": "string"
+          },
+          "requestId": {
+            "description": "Shared by every attempt of the request.",
+            "type": "string"
+          },
+          "service": {
+            "description": "Task, first half: the inference service.",
+            "type": "string"
+          },
+          "servingTier": {
+            "description": "The candidate kind of the last successful attempt; null when nothing succeeded.",
+            "enum": [
+              "primary",
+              "fallback-agent",
+              "fallback-model",
+              "tenant-default",
+              "platform-default"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "servingTierIndex": {
+            "description": "The chain position of the serving attempt.",
+            "nullable": true,
+            "type": "number"
+          },
+          "startedAt": {
+            "description": "When the first attempt started (ISO 8601).",
+            "type": "string"
+          },
+          "status": {
+            "description": "`ok` when any attempt succeeded, otherwise the last attempt`s status.",
+            "enum": [
+              "ok",
+              "error",
+              "timeout",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "tenantId": {
+            "type": "string"
+          },
+          "tenantName": {
+            "description": "Null when the tenant has since been deleted.",
+            "nullable": true,
+            "type": "string"
+          },
+          "totalLatencyMs": {
+            "description": "From the first attempt`s start to the last attempt`s end, backoff included.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "tenantId",
+          "tenantName",
+          "requestId",
+          "startedAt",
+          "service",
+          "operation",
+          "status",
+          "servingTier",
+          "servingTierIndex",
+          "attemptCount",
+          "totalLatencyMs",
+          "provider",
+          "connectionId",
+          "model"
+        ],
+        "type": "object"
+      },
+      "InferenceRequestTierResponse": {
+        "properties": {
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/InferenceRequestAttemptResponse"
+            },
+            "type": "array"
+          },
+          "candidateKind": {
+            "enum": [
+              "primary",
+              "fallback-agent",
+              "fallback-model",
+              "tenant-default",
+              "platform-default"
+            ],
+            "type": "string"
+          },
+          "connectionId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "model": {
+            "nullable": true,
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "retries": {
+            "description": "Attempts in this tier after the first.",
+            "type": "number"
+          },
+          "tier": {
+            "description": "Position in the fallback chain.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "tier",
+          "candidateKind",
+          "provider",
+          "connectionId",
+          "model",
+          "retries",
+          "attempts"
         ],
         "type": "object"
       },
@@ -22419,6 +23404,58 @@
           "frameOptions",
           "embeddable",
           "embedBlockedReason"
+        ],
+        "type": "object"
+      },
+      "ModelAvailabilityChangeResponse": {
+        "properties": {
+          "applied": {
+            "description": "False for a dry run.",
+            "type": "boolean"
+          },
+          "impact": {
+            "$ref": "#/components/schemas/AvailabilityImpact"
+          },
+          "limitedToPlans": {
+            "description": "The plans the model is limited to after the change (empty = every tenant).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "losingPlans": {
+            "description": "Plans that could use the model before and cannot after.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "modelId": {
+            "type": "string"
+          },
+          "previousLimitedToPlans": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "version": {
+            "description": "The row version after the change (unchanged by a dry run).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "modelId",
+          "slug",
+          "limitedToPlans",
+          "previousLimitedToPlans",
+          "losingPlans",
+          "applied",
+          "version",
+          "impact"
         ],
         "type": "object"
       },
@@ -26361,7 +27398,8 @@
               "GENERAL",
               "NOTE_READY",
               "NOTE_FAILED",
-              "GATE_ABANDONED"
+              "GATE_ABANDONED",
+              "AI_PROVIDER"
             ],
             "type": "string"
           },
@@ -27924,7 +28962,7 @@
             "type": "boolean"
           },
           "featureProviderQuotaAllocation": {
-            "description": "TASK-998 OD-4 — may a tenant on this plan hold its OWN per-provider cloud-ASR capacity allocation (\"Pro plan and above\")? A BOUND on the write path only: a plan without it resolves the PLATFORM DEFAULT, never zero. false on STARTER, true on TRIAL/PRO/ENTERPRISE.",
+            "description": "TASK-998 OD-4 — may a tenant on this plan hold its OWN per-provider cloud-ASR capacity allocation (\"Pro plan and above\")? A BOUND on the write path only: a plan without it resolves the PLATFORM DEFAULT, never zero. false on STARTER, true on PRO/ENTERPRISE.",
             "type": "boolean"
           },
           "id": {
@@ -28020,7 +29058,6 @@
             "enum": [
               "ENTERPRISE",
               "PRO",
-              "TRIAL",
               "STARTER"
             ],
             "type": "string"
@@ -28097,9 +29134,29 @@
             "nullable": true,
             "type": "object"
           },
+          "governance": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConnectionGovernanceResponse"
+              }
+            ],
+            "description": "TASK-1166 AC-E5 — single-row GET only: the latest platform action on this tenant endpoint (state, action, reason, who acted and when), or `null` when the platform never acted. Absent on lists and on platform rows’ placeholders.",
+            "nullable": true,
+            "type": "object"
+          },
           "hasKey": {
             "description": "Whether key material is stored. The key itself is never returned by any endpoint.",
             "type": "boolean"
+          },
+          "healthCheckedAt": {
+            "description": "TASK-1166 — when the health was last measured (ISO 8601); `null` = never.",
+            "nullable": true,
+            "type": "string"
+          },
+          "healthStatus": {
+            "description": "TASK-1166 — persisted health from the last probe: `HEALTHY`, `DEGRADED`, `UNREACHABLE` or `NOT_TESTED`.",
+            "example": "NOT_TESTED",
+            "type": "string"
           },
           "id": {
             "description": "Row id — what a declared model carries as `sourceConnectionId` and what the usage ledger attributes a generation to. EMPTY STRING on the `version: 0` placeholder, which is the shape of a connection that does not exist yet.",
@@ -28114,6 +29171,13 @@
             "nullable": true,
             "type": "number"
           },
+          "kind": {
+            "description": "TASK-1166 AC-A3 — on a built-in a tenant is shown: the provider kind. Every built-in is self-hosted.",
+            "enum": [
+              "self-hosted"
+            ],
+            "type": "string"
+          },
           "managedBy": {
             "description": "TASK-1150 AC-35 — `platform` on a built-in service a TENANT is shown read-only (a self-hosted engine the platform runs). Such an entry carries only its service, provider, label and `enabled`: no endpoint, no key state, no extras and no ceilings. Absent on every row the caller owns, and on every row of the platform tier.",
             "enum": [
@@ -28124,6 +29188,10 @@
           "maxConcurrent": {
             "description": "Ceiling — simultaneous in-flight requests. Null = no opinion.",
             "nullable": true,
+            "type": "number"
+          },
+          "modelCount": {
+            "description": "TASK-1166 AC-A3 — on a built-in self-hosted provider (`openai-compatible`) a tenant is shown: how many enabled platform models it serves. Absent on engine rows, whose models are not linked by connection.",
             "type": "number"
           },
           "models": {
@@ -28142,6 +29210,18 @@
           "provider": {
             "description": "Capability-scoped serving provider identifier.",
             "example": "azure",
+            "type": "string"
+          },
+          "providerType": {
+            "description": "TASK-1166 — the self-hosted provider type (`ollama`, `lm-studio`, `hope-vllm`, `hope-llama-cpp`, `custom`). Stored on an `openai-compatible` row; derived for an engine row (`vllm` → `hope-vllm`); `null` for a cloud vendor.",
+            "enum": [
+              "ollama",
+              "lm-studio",
+              "hope-vllm",
+              "hope-llama-cpp",
+              "custom"
+            ],
+            "nullable": true,
             "type": "string"
           },
           "region": {
@@ -28186,6 +29266,10 @@
             "example": "openai-research",
             "type": "string"
           },
+          "suspended": {
+            "description": "TASK-1166 (D-2) — the platform suspended this endpoint: it serves no inference and only the platform can restore it. The tenant may still edit it, but not enable it (409 `CONNECTION_SUSPENDED`).",
+            "type": "boolean"
+          },
           "tenantId": {
             "description": "Owning tenant. The reserved SYSTEM tenant row is the platform default.",
             "type": "string"
@@ -28229,6 +29313,10 @@
           "rpmLimit",
           "tpmLimit",
           "timeoutS",
+          "providerType",
+          "healthStatus",
+          "healthCheckedAt",
+          "suspended",
           "version",
           "resolution"
         ],
@@ -29865,7 +30953,6 @@
             "enum": [
               "ENTERPRISE",
               "PRO",
-              "TRIAL",
               "STARTER"
             ],
             "type": "string"
@@ -30247,7 +31334,6 @@
           "plan": {
             "enum": [
               "STARTER",
-              "TRIAL",
               "PRO",
               "ENTERPRISE"
             ],
@@ -30491,7 +31577,8 @@
               "GENERAL",
               "NOTE_READY",
               "NOTE_FAILED",
-              "GATE_ABANDONED"
+              "GATE_ABANDONED",
+              "AI_PROVIDER"
             ],
             "type": "string"
           },
@@ -31031,6 +32118,8 @@
             "enum": [
               "ollama",
               "lm-studio",
+              "vllm",
+              "llama-cpp",
               "azure",
               "bedrock",
               "built-in",
@@ -31040,8 +32129,6 @@
               "azure-foundry",
               "anthropic",
               "vertex",
-              "vllm",
-              "llama-cpp",
               "openai-compatible"
             ],
             "type": "string"
@@ -31302,6 +32389,152 @@
         },
         "required": [
           "path"
+        ],
+        "type": "object"
+      },
+      "RegisterFromProviderRequest": {
+        "properties": {
+          "connectionId": {
+            "description": "The platform (SYSTEM) self-hosted provider connection the models are served by.",
+            "type": "string"
+          },
+          "models": {
+            "description": "The models to register, 1 to 50.",
+            "items": {
+              "$ref": "#/components/schemas/RegisterProviderModelEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "connectionId",
+          "models"
+        ],
+        "type": "object"
+      },
+      "RegisterFromProviderResponse": {
+        "properties": {
+          "connectionId": {
+            "description": "The connection the models were registered on.",
+            "type": "string"
+          },
+          "models": {
+            "description": "The created platform models, in request order.",
+            "items": {
+              "$ref": "#/components/schemas/ModelResponse"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "connectionId",
+          "models"
+        ],
+        "type": "object"
+      },
+      "RegisterProviderModelEntry": {
+        "properties": {
+          "capabilities": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeclaredModelCapabilitiesDto"
+              }
+            ],
+            "description": "Capability flags for authoring forms."
+          },
+          "contextLength": {
+            "description": "Context window in tokens. REQUIRED when the provider type is Ollama or LM Studio (AC-B4): neither reports a usable one.",
+            "example": 32768,
+            "type": "number"
+          },
+          "limitedToPlans": {
+            "description": "D-3 — limit the model to these plans. Empty or omitted = every tenant. `TRIAL` is refused (OD-3: plans are STARTER, PRO and ENTERPRISE).",
+            "example": [
+              "PRO",
+              "ENTERPRISE"
+            ],
+            "items": {
+              "enum": [
+                "ENTERPRISE",
+                "PRO",
+                "STARTER"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "Display name. Defaults to the wire id.",
+            "example": "Llama 3.1 8B (GPU pool)",
+            "type": "string"
+          },
+          "slug": {
+            "description": "Registry slug. Defaults to `<connection slug>-<wire id>` in slug form. A taken slug is a 409 with `suggestedSlug`.",
+            "example": "llama-pool-llama-3-1-8b-instruct",
+            "type": "string"
+          },
+          "taskType": {
+            "description": "What the model does. Defaults to the connection service’s main task (text generation, speech recognition, speech synthesis).",
+            "enum": [
+              "IMAGE_TEXT_TO_TEXT",
+              "VISUAL_QUESTION_ANSWERING",
+              "DOCUMENT_QUESTION_ANSWERING",
+              "VIDEO_TEXT_TO_TEXT",
+              "ANY_TO_ANY",
+              "DEPTH_ESTIMATION",
+              "IMAGE_CLASSIFICATION",
+              "OBJECT_DETECTION",
+              "IMAGE_SEGMENTATION",
+              "TEXT_TO_IMAGE",
+              "IMAGE_TO_TEXT",
+              "IMAGE_TO_IMAGE",
+              "IMAGE_TO_VIDEO",
+              "UNCONDITIONAL_IMAGE_GENERATION",
+              "VIDEO_CLASSIFICATION",
+              "TEXT_TO_VIDEO",
+              "ZERO_SHOT_IMAGE_CLASSIFICATION",
+              "MASK_GENERATION",
+              "ZERO_SHOT_OBJECT_DETECTION",
+              "TEXT_TO_3D",
+              "IMAGE_TO_3D",
+              "IMAGE_FEATURE_EXTRACTION",
+              "KEYPOINT_DETECTION",
+              "TEXT_CLASSIFICATION",
+              "TOKEN_CLASSIFICATION",
+              "TABLE_QUESTION_ANSWERING",
+              "QUESTION_ANSWERING",
+              "ZERO_SHOT_CLASSIFICATION",
+              "TRANSLATION",
+              "SUMMARIZATION",
+              "FEATURE_EXTRACTION",
+              "TEXT_GENERATION",
+              "TEXT2TEXT_GENERATION",
+              "FILL_MASK",
+              "SENTENCE_SIMILARITY",
+              "GUARDRAIL",
+              "TEXT_TO_SPEECH",
+              "TEXT_TO_AUDIO",
+              "AUTOMATIC_SPEECH_RECOGNITION",
+              "AUDIO_TO_AUDIO",
+              "AUDIO_CLASSIFICATION",
+              "VOICE_ACTIVITY_DETECTION",
+              "SPEAKER_DIARIZATION",
+              "SPEAKER_EMBEDDING",
+              "TABULAR_CLASSIFICATION",
+              "TABULAR_REGRESSION",
+              "TIME_SERIES_FORECASTING",
+              "UNKNOWN"
+            ],
+            "type": "string"
+          },
+          "wireModelId": {
+            "description": "The provider-native model id that goes on the wire — as listed by `GET admin/providers/:service/:slug/discover`, or typed by hand when the provider has no `/v1/models` (AC-B3).",
+            "example": "llama-3.1-8b-instruct",
+            "type": "string"
+          }
+        },
+        "required": [
+          "wireModelId"
         ],
         "type": "object"
       },
@@ -33506,7 +34739,6 @@
             "enum": [
               "ENTERPRISE",
               "PRO",
-              "TRIAL",
               "STARTER"
             ],
             "nullable": true,
@@ -34016,6 +35248,39 @@
         ],
         "type": "object"
       },
+      "SetModelAvailabilityRequest": {
+        "properties": {
+          "dryRun": {
+            "default": false,
+            "description": "Return the impact (tenants and agents that lose the model) without writing.",
+            "type": "boolean"
+          },
+          "expectedVersion": {
+            "description": "The row version the client read. The `If-Match` header overrides it.",
+            "type": "number"
+          },
+          "limitedToPlans": {
+            "description": "The plans this built-in model is limited to. Empty = every tenant. Any value outside the plans is 400 `PLAN_NOT_OFFERED`.",
+            "example": [
+              "PRO",
+              "ENTERPRISE"
+            ],
+            "items": {
+              "enum": [
+                "ENTERPRISE",
+                "PRO",
+                "STARTER"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "limitedToPlans"
+        ],
+        "type": "object"
+      },
       "SetPlatformDefaultRequest": {
         "properties": {
           "tasks": {
@@ -34132,6 +35397,28 @@
             "type": "number"
           }
         },
+        "type": "object"
+      },
+      "SetTenantAiOptOutRequest": {
+        "properties": {
+          "connectionId": {
+            "description": "A built-in (SYSTEM) SELF-HOSTED provider connection id. Every model it serves is switched off with it. Exactly one of `modelId` / `connectionId`.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "modelId": {
+            "description": "A built-in (SYSTEM) model id. Exactly one of `modelId` / `connectionId`.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "optedOut": {
+            "description": "`true` switches the target off for your tenant; `false` switches it back on.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "optedOut"
+        ],
         "type": "object"
       },
       "SetTenantBucketDefaultsRequest": {
@@ -35609,6 +36896,46 @@
         ],
         "type": "object"
       },
+      "TenantAiOptOutResponse": {
+        "properties": {
+          "connectionId": {
+            "description": "The built-in self-hosted provider connection switched off, when the target is a provider.",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "description": "The row id; null when the target was never switched off (nothing was written).",
+            "nullable": true,
+            "type": "string"
+          },
+          "modelId": {
+            "description": "The built-in model switched off, when the target is a model.",
+            "nullable": true,
+            "type": "string"
+          },
+          "optedOut": {
+            "description": "Whether the target is currently switched off for this tenant.",
+            "type": "boolean"
+          },
+          "tenantId": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "ISO time of the last change.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "modelId",
+          "connectionId",
+          "optedOut",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
       "TenantAllowedOriginResponse": {
         "properties": {
           "createdAt": {
@@ -36374,7 +37701,6 @@
             "enum": [
               "ENTERPRISE",
               "PRO",
-              "TRIAL",
               "STARTER"
             ],
             "type": "string"
@@ -37417,33 +38743,6 @@
         ],
         "type": "object"
       },
-      "TrialInfoResponse": {
-        "properties": {
-          "daysRemaining": {
-            "description": "Whole days remaining until trial expiry (0 when expired); null when not on trial",
-            "nullable": true,
-            "type": "number"
-          },
-          "expired": {
-            "description": "True when on TRIAL and past trialEndsAt (pending auto-downgrade to STARTER)",
-            "type": "boolean"
-          },
-          "isTrial": {
-            "description": "Whether the tenant is currently on the TRIAL plan",
-            "type": "boolean"
-          },
-          "trialEndsAt": {
-            "description": "Trial end timestamp (ISO-8601); null when not on trial",
-            "nullable": true,
-            "type": "string"
-          }
-        },
-        "required": [
-          "isTrial",
-          "expired"
-        ],
-        "type": "object"
-      },
       "TriggerDowngradeRequest": {
         "properties": {
           "plan": {
@@ -37451,7 +38750,6 @@
             "enum": [
               "ENTERPRISE",
               "PRO",
-              "TRIAL",
               "STARTER"
             ],
             "type": "string"
@@ -38781,6 +40079,8 @@
             "enum": [
               "ollama",
               "lm-studio",
+              "vllm",
+              "llama-cpp",
               "azure",
               "bedrock",
               "built-in",
@@ -38790,8 +40090,6 @@
               "azure-foundry",
               "anthropic",
               "vertex",
-              "vllm",
-              "llama-cpp",
               "openai-compatible"
             ],
             "type": "string"
@@ -39020,7 +40318,7 @@
             "type": "number"
           },
           "featureAgenticLoop": {
-            "description": "Does this plan include the harness AGENTIC LOOP ? ENFORCED, not display-only — LoopContextSignalService resolves it before every loop signal. false on STARTER, true on TRIAL/PRO/ENTERPRISE.",
+            "description": "Does this plan include the harness AGENTIC LOOP ? ENFORCED, not display-only — LoopContextSignalService resolves it before every loop signal. false on STARTER, true on PRO/ENTERPRISE.",
             "type": "boolean"
           },
           "featurePlatformDefaultCredential": {
@@ -39599,7 +40897,6 @@
             "enum": [
               "ENTERPRISE",
               "PRO",
-              "TRIAL",
               "STARTER"
             ],
             "type": "string"
@@ -40082,6 +41379,23 @@
             "example": "openai",
             "type": "string"
           },
+          "providerType": {
+            "description": "TASK-1166 — the self-hosted provider type of an `openai-compatible` connection: which adapter and which console tabs it gets. REQUIRED on a platform (SYSTEM) row on that provider, optional on a tenant row, and refused on every other provider. Engine rows (`vllm`, `lm-studio`, …) are presented with their type and take none.",
+            "enum": [
+              "ollama",
+              "lm-studio",
+              "hope-vllm",
+              "hope-llama-cpp",
+              "custom"
+            ],
+            "example": "custom",
+            "type": "string"
+          },
+          "reason": {
+            "description": "TASK-1166 AC-E2 — REQUIRED when a platform administrator writes another tenant’s endpoint (10 to 500 characters, otherwise 400 `GOVERNANCE_REASON_REQUIRED`); shown to that tenant’s admins and kept in the audit trail. Ignored on the tenant’s own writes and on platform rows. Never stored on the connection.",
+            "example": "Rotating the vendor account after a key leak.",
+            "type": "string"
+          },
           "region": {
             "description": "Region identifier (bedrock).",
             "example": "us-east-1",
@@ -40199,7 +41513,7 @@
             "type": "number"
           },
           "featureAgenticLoop": {
-            "description": "Grant (true) / deny (false) / inherit (null) the harness AGENTIC LOOP for this tenant . Inherit resolves the plan value: false on STARTER, true on TRIAL/PRO/ENTERPRISE. The consultation.loop.emergencyStop kill-switch can still subtract it platform-wide.",
+            "description": "Grant (true) / deny (false) / inherit (null) the harness AGENTIC LOOP for this tenant . Inherit resolves the plan value: false on STARTER, true on PRO/ENTERPRISE. The consultation.loop.emergencyStop kill-switch can still subtract it platform-wide.",
             "nullable": true,
             "type": "boolean"
           },
@@ -55566,7 +56880,8 @@
                 "GENERAL",
                 "NOTE_READY",
                 "NOTE_FAILED",
-                "GATE_ABANDONED"
+                "GATE_ABANDONED",
+                "AI_PROVIDER"
               ],
               "type": "string"
             }
@@ -57527,7 +58842,7 @@
             "api-key": []
           }
         ],
-        "summary": "Capability/usage snapshot for the caller's own tenant (limits, usage, meters, features, trial clock).",
+        "summary": "Capability/usage snapshot for the caller's own tenant (limits, usage, meters, features).",
         "tags": [
           "entitlements"
         ],

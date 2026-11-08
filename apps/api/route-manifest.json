@@ -969,6 +969,29 @@
     },
     {
       "controller": "AiModelAdminController",
+      "handler": "setAvailability",
+      "method": "PATCH",
+      "path": "/api/v1/admin/ai-models/{id}/availability",
+      "routePath": "/admin/ai-models/:id/availability",
+      "svcScopes": [
+        "svc:admin:ai-model:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "all"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": true,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AiModelAdminController",
       "handler": "getDownloadStatus",
       "method": "GET",
       "path": "/api/v1/admin/ai-models/{id}/download",
@@ -1361,6 +1384,53 @@
       "apiExcluded": false
     },
     {
+      "controller": "AiModelCatalogueController",
+      "handler": "listOptOuts",
+      "method": "GET",
+      "path": "/api/v1/admin/ai-models/opt-outs",
+      "routePath": "/admin/ai-models/opt-outs",
+      "svcScopes": [
+        "svc:admin:ai-model:manage",
+        "svc:admin:ai-model:read"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "AiModel"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AiModelCatalogueController",
+      "handler": "setOptOut",
+      "method": "PUT",
+      "path": "/api/v1/admin/ai-models/opt-outs",
+      "routePath": "/admin/ai-models/opt-outs",
+      "svcScopes": [
+        "svc:admin:ai-model:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "GlobalSetting"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
       "controller": "AiModelAdminController",
       "handler": "registerFromHub",
       "method": "POST",
@@ -1389,6 +1459,29 @@
       "method": "POST",
       "path": "/api/v1/admin/ai-models/register-from-path",
       "routePath": "/admin/ai-models/register-from-path",
+      "svcScopes": [
+        "svc:admin:ai-model:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "all"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AiModelRegistrationController",
+      "handler": "registerFromProvider",
+      "method": "POST",
+      "path": "/api/v1/admin/ai-models/register-from-provider",
+      "routePath": "/admin/ai-models/register-from-provider",
       "svcScopes": [
         "svc:admin:ai-model:manage"
       ],
@@ -4747,29 +4840,6 @@
       "apiExcluded": false
     },
     {
-      "controller": "EntitlementsAdminController",
-      "handler": "runTrialExpiry",
-      "method": "POST",
-      "path": "/api/v1/admin/entitlements/trial-expiry/run",
-      "routePath": "/admin/entitlements/trial-expiry/run",
-      "svcScopes": [
-        "svc:admin:entitlement:manage"
-      ],
-      "forbidServiceAccount": false,
-      "apiKeyForbidden": true,
-      "apiKeyScopes": [],
-      "requiredPermissions": [
-        [
-          "manage",
-          "all"
-        ]
-      ],
-      "isPublic": false,
-      "permissionMode": "AND",
-      "requiresIfMatch": false,
-      "apiExcluded": false
-    },
-    {
       "controller": "AdminFeedbackRollupController",
       "handler": "rollups",
       "method": "GET",
@@ -6163,6 +6233,52 @@
       "apiExcluded": false
     },
     {
+      "controller": "InferenceActivityController",
+      "handler": "providers",
+      "method": "GET",
+      "path": "/api/v1/admin/inference-activity/providers",
+      "routePath": "/admin/inference-activity/providers",
+      "svcScopes": [
+        "svc:admin:agent-trajectory:read"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "AgentTrajectory"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "InferenceActivityController",
+      "handler": "summary",
+      "method": "GET",
+      "path": "/api/v1/admin/inference-activity/summary",
+      "routePath": "/admin/inference-activity/summary",
+      "svcScopes": [
+        "svc:admin:agent-trajectory:read"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "AgentTrajectory"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
       "controller": "AiInferenceAttemptController",
       "handler": "list",
       "method": "GET",
@@ -6224,6 +6340,52 @@
         [
           "manage",
           "AiModel"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "InferenceRequestController",
+      "handler": "list",
+      "method": "GET",
+      "path": "/api/v1/admin/inference-requests",
+      "routePath": "/admin/inference-requests",
+      "svcScopes": [
+        "svc:admin:agent-trajectory:read"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "AgentTrajectory"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "InferenceRequestController",
+      "handler": "get",
+      "method": "GET",
+      "path": "/api/v1/admin/inference-requests/{requestId}",
+      "routePath": "/admin/inference-requests/:requestId",
+      "svcScopes": [
+        "svc:admin:agent-trajectory:read"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "AgentTrajectory"
         ]
       ],
       "isPublic": false,
@@ -7804,6 +7966,52 @@
       "apiExcluded": false
     },
     {
+      "controller": "ProviderGovernanceController",
+      "handler": "listActions",
+      "method": "GET",
+      "path": "/api/v1/admin/providers/{service}/{slug}/actions",
+      "routePath": "/admin/providers/:service/:slug/actions",
+      "svcScopes": [
+        "svc:admin:ai-provider:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "GlobalSetting"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "ProviderConnectionController",
+      "handler": "discover",
+      "method": "GET",
+      "path": "/api/v1/admin/providers/{service}/{slug}/discover",
+      "routePath": "/admin/providers/:service/:slug/discover",
+      "svcScopes": [
+        "svc:admin:ai-provider:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "GlobalSetting"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
       "controller": "ProviderConnectionController",
       "handler": "declareModels",
       "method": "PUT",
@@ -7832,6 +8040,52 @@
       "method": "POST",
       "path": "/api/v1/admin/providers/{service}/{slug}/reset",
       "routePath": "/admin/providers/:service/:slug/reset",
+      "svcScopes": [
+        "svc:admin:ai-provider:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "GlobalSetting"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "ProviderGovernanceController",
+      "handler": "restore",
+      "method": "POST",
+      "path": "/api/v1/admin/providers/{service}/{slug}/restore",
+      "routePath": "/admin/providers/:service/:slug/restore",
+      "svcScopes": [
+        "svc:admin:ai-provider:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "GlobalSetting"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "ProviderGovernanceController",
+      "handler": "suspend",
+      "method": "POST",
+      "path": "/api/v1/admin/providers/{service}/{slug}/suspend",
+      "routePath": "/admin/providers/:service/:slug/suspend",
       "svcScopes": [
         "svc:admin:ai-provider:manage"
       ],
