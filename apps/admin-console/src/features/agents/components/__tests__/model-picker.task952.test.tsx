@@ -87,10 +87,10 @@ describe('ModelPicker reason guidance (rendered)', () => {
     fireEvent.click(await screen.findByLabelText('Provider'));
     const options = await screen.findAllByRole('option');
     expect(options.map((option) => option.textContent)).toEqual([
+      'Hope provider — no platform model is ready for this task',
       'Sarvam (BYO) — enable it with a credential on AI Providers',
       'OpenAI (BYO) — enable it with a credential on AI Providers',
       'Azure (BYO)',
-      'Hope provider — no platform model is ready for this task',
     ]);
   });
 

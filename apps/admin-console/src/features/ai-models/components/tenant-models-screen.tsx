@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useMemo, useState } from 'react';
-import { IconFilterOff } from '@tabler/icons-react';
+import { IconCpu, IconFilterOff } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Input } from '@arcaai/ui/components/shadcn/input';
@@ -183,7 +183,7 @@ export function TenantModelsScreen() {
           ) : catalogue.isError ? (
             <ErrorState error={catalogue.error} onRetry={() => void catalogue.refetch()} />
           ) : builtIn.length === 0 ? (
-            <EmptyState title="No built-in models yet" description="HOPE has not registered any models for your hospital." />
+            <EmptyState icon={IconCpu} title="No built-in models yet" description="HOPE has not registered any models for your hospital." />
           ) : rows.length === 0 && filtered ? (
             <EmptyState
               icon={IconFilterOff}

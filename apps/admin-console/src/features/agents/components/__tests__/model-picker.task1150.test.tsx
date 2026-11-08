@@ -122,14 +122,14 @@ describe('providerOptionLabel — a custom endpoint is named, not “openai-comp
 });
 
 describe('ModelPicker — self-hosted models (AC-39)', () => {
-  it('lists the endpoint among the BYO providers, ahead of the Hope provider', async () => {
+  it('lists the endpoint among Your endpoints, after the Built-in group (TASK-1166)', async () => {
     renderWithProviders(<Host />);
     fireEvent.click(await screen.findByLabelText('Provider'));
 
     const labels = (await screen.findAllByRole('option')).map((option) => option.textContent ?? '');
     expect(labels).toHaveLength(3);
-    expect(labels[1]).toBe('Self-hosted · Research GPU box');
-    expect(labels[2]).toBe('Hope provider');
+    expect(labels[0]).toBe('Hope provider');
+    expect(labels[2]).toBe('Self-hosted · Research GPU box');
   });
 
   it('offers the endpoint’s models once it is chosen, with no readiness suffix a self-hosted model cannot earn', async () => {

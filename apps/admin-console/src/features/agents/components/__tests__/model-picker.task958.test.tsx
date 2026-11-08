@@ -136,13 +136,13 @@ describe('ModelPicker — one entry per connection (35)', () => {
     const options = await screen.findAllByRole('option');
     const labels = options.map((option) => option.textContent ?? '');
     expect(labels).toHaveLength(3);
-    expect(labels[0]).toContain('OpenAI (BYO)');
-    expect(labels[0]).toContain('Production account');
-    expect(labels[0]).toContain('Default');
-    expect(labels[1]).toContain('Research account');
-    expect(labels[1]).not.toContain('Default');
-    // The Hope group names no connection — it has none.
-    expect(labels[2]).toBe('Hope provider');
+    // The Hope group (Built-in) names no connection — it has none — and comes first (TASK-1166).
+    expect(labels[0]).toBe('Hope provider');
+    expect(labels[1]).toContain('OpenAI (BYO)');
+    expect(labels[1]).toContain('Production account');
+    expect(labels[1]).toContain('Default');
+    expect(labels[2]).toContain('Research account');
+    expect(labels[2]).not.toContain('Default');
   });
 
   it('scopes the models to the CHOSEN connection, not to the vendor', async () => {
