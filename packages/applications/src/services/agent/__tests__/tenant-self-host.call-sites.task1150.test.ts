@@ -154,7 +154,6 @@ describe('catalogue and publish gate: handled like cloud-byo', () => {
     taskType: 'TEXT_GENERATION',
     deploymentKind: 'SELF_HOSTED',
     availability: 'NOT_APPLICABLE',
-    isPlatformDefaultFor: [],
     resourceStatus: 'ENABLED',
     tags: [],
     metaData: null,

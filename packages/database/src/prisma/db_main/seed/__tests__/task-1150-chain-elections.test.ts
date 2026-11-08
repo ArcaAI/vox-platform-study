@@ -1,20 +1,23 @@
 /**
- * TASK-1150 (OD-4) — the SYSTEM elections for the three chain task keys come from whichever model
- * holds `AiModel.isPlatformDefaultFor`, and a re-seed never replaces an admin's election.
+ * TASK-1150 (OD-4) — the SYSTEM elections for the three chain task keys come from whichever SEED
+ * DEFINITION elects the kind (`isPlatformDefaultFor`, a seed-local input since TASK-1166 OD-16 dropped
+ * the column), resolved by slug; and a re-seed never replaces an admin's election.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { SYSTEM_TENANT_ID } from '../00-constants';
-import { seedAiRoutingPolicy, SYSTEM_TASK_DEFAULT_FROM_CATALOGUE } from '../16-ai-routing-policy';
+import { seedAiRoutingPolicy, seededPlatformDefaultSlug, SYSTEM_TASK_DEFAULT_FROM_CATALOGUE } from '../16-ai-routing-policy';
 
-const HOLDERS: Record<string, { id: string; slug: string }> = {
-  TEXT_GENERATION: { id: 'm-text', slug: 'lms-gemma-4-e2b-it-qat' },
-  SPEECH_TO_TEXT: { id: 'm-stt', slug: 'arcaai-whisper-large-ml-en-gguf' },
-  TEXT_TO_SPEECH: { id: 'm-tts', slug: 'kokoro' },
-};
+const CATALOG = [
+  { slug: 'lms-gemma-4-e2b-it-qat', isPlatformDefaultFor: ['TEXT_GENERATION' as const] },
+  { slug: 'arcaai-whisper-large-ml-en-gguf', isPlatformDefaultFor: ['SPEECH_TO_TEXT' as const] },
+  { slug: 'kokoro', isPlatformDefaultFor: ['TEXT_TO_SPEECH' as const] },
+  // A disabled definition never elects, even when it names the kind.
+  { slug: 'disabled-tts', resourceStatus: 'DISABLED' as const, isPlatformDefaultFor: ['TEXT_TO_SPEECH' as const] },
+];
 
-function client(elected: Set<string> = new Set(), holders = HOLDERS) {
+function client(elected: Set<string> = new Set()) {
   const created: Array<Record<string, unknown>> = [];
   return {
     created,
@@ -26,9 +29,11 @@ function client(elected: Set<string> = new Set(), holders = HOLDERS) {
       }),
     },
     aiModel: {
-      findFirst: vi.fn(async ({ where }: { where: { slug?: string; isPlatformDefaultFor?: { has: string } } }) =>
-        where.isPlatformDefaultFor ? (holders[where.isPlatformDefaultFor.has] ?? null) : { id: `model-${where.slug}`, slug: where.slug },
-      ),
+      findFirst: vi.fn(async ({ where }: { where: Record<string, unknown> }) => {
+        // OD-16 — the column is gone: the seed may only ever look a model up by slug.
+        expect(where).not.toHaveProperty('isPlatformDefaultFor');
+        return { id: `model-${String(where.slug)}`, slug: where.slug };
+      }),
     },
   };
 }
@@ -39,24 +44,31 @@ describe('seedAiRoutingPolicy — the chain task defaults', () => {
     expect(new Set(SYSTEM_TASK_DEFAULT_FROM_CATALOGUE.map((r) => r.id)).size).toBe(3);
   });
 
-  it('elects the holder of isPlatformDefaultFor, active and on the SYSTEM tier', async () => {
+  it('elects the seed definition that elects the kind, by slug, active and on the SYSTEM tier', async () => {
     const c = client();
-    await seedAiRoutingPolicy(c as never);
+    await seedAiRoutingPolicy(c as never, CATALOG);
     const text = c.created.find((row) => row.taskKey === 'text.generation');
-    expect(text).toMatchObject({ tenantId: SYSTEM_TENANT_ID, modelId: 'm-text', isDefault: true, status: 'ACTIVE', taskKind: 'TEXT_GENERATION' });
-    expect(c.created.find((row) => row.taskKey === 'stt.transcribe')).toMatchObject({ modelId: 'm-stt', taskKind: 'SPEECH_TO_TEXT' });
-    expect(c.created.find((row) => row.taskKey === 'tts.synthesize')).toMatchObject({ modelId: 'm-tts', taskKind: 'TEXT_TO_SPEECH' });
+    expect(text).toMatchObject({ tenantId: SYSTEM_TENANT_ID, modelId: 'model-lms-gemma-4-e2b-it-qat', isDefault: true, status: 'ACTIVE', taskKind: 'TEXT_GENERATION' });
+    expect(c.created.find((row) => row.taskKey === 'stt.transcribe')).toMatchObject({ modelId: 'model-arcaai-whisper-large-ml-en-gguf', taskKind: 'SPEECH_TO_TEXT' });
+    expect(c.created.find((row) => row.taskKey === 'tts.synthesize')).toMatchObject({ modelId: 'model-kokoro', taskKind: 'TEXT_TO_SPEECH' });
+  });
+
+  it('the shipped catalogue elects one definition per chain kind', () => {
+    for (const row of SYSTEM_TASK_DEFAULT_FROM_CATALOGUE) expect(seededPlatformDefaultSlug(row.taskKind)).toEqual(expect.any(String));
   });
 
   it('never overwrites an existing election', async () => {
     const c = client(new Set(['text.generation']));
-    await seedAiRoutingPolicy(c as never);
+    await seedAiRoutingPolicy(c as never, CATALOG);
     expect(c.created.some((row) => row.taskKey === 'text.generation')).toBe(false);
   });
 
   it('with no holder the key is left unelected, so tier 3 is simply absent', async () => {
-    const c = client(new Set(), { ...HOLDERS, TEXT_TO_SPEECH: undefined as never });
-    const result = await seedAiRoutingPolicy(c as never);
+    const c = client();
+    const result = await seedAiRoutingPolicy(
+      c as never,
+      CATALOG.filter((m) => m.slug !== 'kokoro'),
+    );
     expect(c.created.some((row) => row.taskKey === 'tts.synthesize')).toBe(false);
     expect(result.unresolved).toBeGreaterThanOrEqual(1);
   });

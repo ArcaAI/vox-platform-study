@@ -16,7 +16,7 @@ import {
   Validate,
   ValidateNested,
 } from 'class-validator';
-import { AiDeploymentKind, AiTaskKind, ModelCategory, ModelTaskType, ModelType, AiModelSource, AiModelFormat } from '@arcaai/domains';
+import { AiDeploymentKind, ModelCategory, ModelTaskType, ModelType, AiModelSource, AiModelFormat } from '@arcaai/domains';
 import {
   AI_MODEL_LIBRARIES,
   AI_MODEL_PROVIDERS,
@@ -216,17 +216,6 @@ export class CreateModelRequest {
   @IsString()
   @MaxLength(300)
   primaryObject?: string;
-
-  @ApiPropertyOptional({
-    description: 'Platform-default election per task (at most one enabled row per task).',
-    enum: AiTaskKind,
-    isArray: true,
-    example: [AiTaskKind.SPEECH_TO_TEXT],
-  })
-  @IsOptional()
-  @IsArray()
-  @IsEnum(AiTaskKind, { each: true })
-  isPlatformDefaultFor?: AiTaskKind[];
 
   @ApiPropertyOptional({
     description: 'Canonical runtime provider id',

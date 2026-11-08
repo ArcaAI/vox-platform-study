@@ -26,7 +26,6 @@ function row(init: { id: string; slug: string; provider: string | null; tenantId
     taskType: 'TEXT_GENERATION',
     deploymentKind: 'CLOUD',
     availability: 'NOT_APPLICABLE',
-    isPlatformDefaultFor: [],
     resourceStatus: 'ENABLED',
     tags: [],
     metaData: null,

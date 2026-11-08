@@ -93,7 +93,7 @@ describe('TASK-1166 AiProviderConnection health + type', () => {
 
 describe('TASK-1166 AiModel.limitedToPlans', () => {
   it('defaults to every tenant and de-duplicates on write', () => {
-    const entity = new AiModelEntity({ isPlatformDefaultFor: [] } as unknown as ConstructorParameters<typeof AiModelEntity>[0]);
+    const entity = new AiModelEntity({} as unknown as ConstructorParameters<typeof AiModelEntity>[0]);
     expect(entity.limitedToPlans).toEqual([]);
     entity.limitedToPlans = [TenantPlan.PRO, TenantPlan.ENTERPRISE, TenantPlan.PRO];
     expect(entity.limitedToPlans).toEqual([TenantPlan.PRO, TenantPlan.ENTERPRISE]);

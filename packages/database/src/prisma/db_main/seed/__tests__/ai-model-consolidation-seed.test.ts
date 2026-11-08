@@ -205,11 +205,10 @@ describe('SYSTEM routing-election seed', () => {
     const client = {
       aiRoutingPolicy: { findFirst: vi.fn(async () => null), create: vi.fn(async (args: { data: unknown }) => args.data) },
       aiModel: {
-        // TASK-1150 — the three chain task defaults ask the catalogue who holds `isPlatformDefaultFor`.
-        findFirst: vi.fn(async ({ where }: { where: { slug?: string; isPlatformDefaultFor?: { has: string } } }) => {
-          const model = where.isPlatformDefaultFor
-            ? enabled.find((m) => (m.isPlatformDefaultFor as readonly string[] | undefined)?.includes(where.isPlatformDefaultFor?.has as string))
-            : enabled.find((m) => m.slug === where.slug);
+        // TASK-1166 OD-16 — every election, the three chain task defaults included, resolves BY SLUG
+        // (the chain slugs come from the seed definitions' seed-local `isPlatformDefaultFor`).
+        findFirst: vi.fn(async ({ where }: { where: { slug?: string } }) => {
+          const model = enabled.find((m) => m.slug === where.slug);
           return model ? { id: model.id, slug: model.slug } : null;
         }),
       },

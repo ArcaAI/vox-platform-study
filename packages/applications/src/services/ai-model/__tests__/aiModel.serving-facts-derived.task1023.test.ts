@@ -29,7 +29,6 @@ function vllmRow(metaData: Record<string, unknown> | undefined) {
     deploymentKind: AiDeploymentKind.SELF_HOSTED,
     resourceStatus: 'ENABLED',
     languages: [],
-    isPlatformDefaultFor: [],
     tags: [],
     metaData,
     validate() {},

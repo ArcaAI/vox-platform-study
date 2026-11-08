@@ -31,7 +31,6 @@ const entity = (overrides: Record<string, unknown>) =>
     deploymentKind: 'CLOUD',
     availability: 'NOT_APPLICABLE',
     metaData: null,
-    isPlatformDefaultFor: [],
     resourceStatus: 'ENABLED',
     wireModelId: 'gpt-5.4-mini',
     sourceUri: 'https://weights.internal/bucket/gpt',

@@ -149,10 +149,9 @@ model AiModel {
   availabilityCheckedAt DateTime?
   availabilityDetail    Json?               @db.JsonB
 
-  // Super-admin "platform default for task" without a separate screen. Seeds
-  // the SYSTEM `AiRoutingPolicy` election (TASK-862); a task appears here on
-  // at most ONE enabled row.
-  isPlatformDefaultFor AiTaskKind[] @default([])
+  // TASK-1166 OD-16 — `isPlatformDefaultFor` was DROPPED. The platform default
+  // per task is the SYSTEM `AiRoutingPolicy` default row (OD-7); the API field of
+  // that name is derived from those rows.
 
   // TASK-1166 (D-3) — plans this built-in model is limited to. EMPTY = every
   // tenant. A bound only: a tenant outside these plans cannot bind or be served
@@ -211,8 +210,9 @@ model AiModel {
   // cause of the provider-configuration fragmentation — a configuration could
   // name a model that did not exist, and nothing could report on which
   // configurations a model backs. This back-relation exists only to satisfy
-  // Prisma's requirement that a relation be declared on both sides; nothing
-  // reads it.
+  // Prisma's requirement that a relation be declared on both sides. Since
+  // TASK-1166 OD-16 one reader uses it: `AiModelRepository.findPlatformDefaultsFor`
+  // filters on the SYSTEM default row that binds the model.
   routingPolicies AiRoutingPolicy[] @relation("AiRoutingPolicyModel")
   // TASK-863 — `Agent.modelId` / `AgentModelFallback.modelId` are real FKs for
   // the same reason; these back-relations exist only to satisfy Prisma.

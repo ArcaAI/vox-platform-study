@@ -108,7 +108,8 @@ describe('AiModelService — Nest DI wiring of the trailing @Optional collaborat
     const vllmPools = { assertServingFits: vi.fn() };
     const connectionRepository = { findByTenantId: vi.fn() };
     const optOutRepository = { findAll: vi.fn() };
-    const routingRepository = { findCandidates: vi.fn() };
+    // TASK-1166 OD-16 — a list read derives `isPlatformDefaultFor` from the routing rows (`findAll`).
+    const routingRepository = { findCandidates: vi.fn(), findAll: vi.fn().mockResolvedValue([]) };
     const moduleRef = await Test.createTestingModule({
       providers: [
         AiModelService,

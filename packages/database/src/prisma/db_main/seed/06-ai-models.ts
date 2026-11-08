@@ -134,7 +134,9 @@ function mergeLabelTaxonomy(stored: unknown, seed: NonNullable<SeedMetaData['lab
 export const seedAiModels = async (client: CorePrismaClient) => {
   console.log('Seeding AI Model Registry...');
 
-  for (const modelData of DEFAULT_AI_MODELS) {
+  // TASK-1166 OD-16 — `isPlatformDefaultFor` is a seed-local input (it drives the SYSTEM routing
+  // elections in `16-ai-routing-policy.ts`); the column is gone, so it is never written.
+  for (const { isPlatformDefaultFor: _election, ...modelData } of DEFAULT_AI_MODELS) {
     const existing = await client.aiModel.findFirst({
       where: {
         tenantId: modelData.tenantId,
@@ -164,7 +166,6 @@ export const seedAiModels = async (client: CorePrismaClient) => {
           gated: modelData.gated ?? false,
           baseModel: modelData.baseModel ?? null,
           languages: modelData.languages ?? [],
-          isPlatformDefaultFor: modelData.isPlatformDefaultFor ?? [],
           ...(modelData.availability !== undefined ? { availability: modelData.availability } : {}),
           memorySizeMb: modelData.memorySizeMb,
           computeType: modelData.computeType,

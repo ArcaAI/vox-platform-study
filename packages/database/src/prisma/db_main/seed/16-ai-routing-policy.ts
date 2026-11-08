@@ -30,6 +30,8 @@
 import type { AiTaskKind } from '../../../generated/core-prisma-client/enums';
 import type { CorePrismaClient } from '../../../client';
 import { SYSTEM_TENANT_ID, SYSTEM_USER_ID } from './00-constants';
+import { DEFAULT_AI_MODELS } from './06-ai-models';
+import type { AiModelSeed } from './ai-models/shared';
 
 /**
  * `taskKey` → `taskKind`, mirrored from `AI_TASK_KIND_BY_TASK_KEY` in
@@ -155,9 +157,9 @@ export const SYSTEM_TASK_DEFAULT_ROUTING: TaskDefaultRoutingSeed[] = [
 ];
 
 /**
- * TASK-1150 (OD-4) — the three chain task defaults. Not a slug here: the catalogue already says who
- * the platform default is (`AiModel.isPlatformDefaultFor`), and a second copy of that answer would
- * drift. The agent still selects its own model; these are what it falls to.
+ * TASK-1150 (OD-4) — the three chain task defaults. Not a slug here: the seed catalogue already says
+ * who the platform default is (each definition's seed-local `isPlatformDefaultFor`), and a second copy
+ * of that answer would drift. The agent still selects its own model; these are what it falls to.
  */
 export const SYSTEM_TASK_DEFAULT_FROM_CATALOGUE: ReadonlyArray<{ id: string; taskKey: string; taskKind: AiTaskKind }> = [
   { id: '89000000-0000-0000-0000-000000000020', taskKey: 'text.generation', taskKind: 'TEXT_GENERATION' },
@@ -165,8 +167,22 @@ export const SYSTEM_TASK_DEFAULT_FROM_CATALOGUE: ReadonlyArray<{ id: string; tas
   { id: '89000000-0000-0000-0000-000000000022', taskKey: 'tts.synthesize', taskKind: 'TEXT_TO_SPEECH' },
 ];
 
+/** The slice of a seed definition that decides a platform-default election. */
+type ElectingDefinition = Pick<AiModelSeed, 'slug' | 'isPlatformDefaultFor'> & { resourceStatus?: string };
+
+/**
+ * TASK-1166 OD-16 — the slug of the ENABLED seed definition that elects `kind`. `isPlatformDefaultFor`
+ * on a seed definition is a SEED-LOCAL input that only drives these SYSTEM routing elections; the
+ * `AiModel` column of that name is gone, so it is never persisted (`06-ai-models.ts` strips it).
+ */
+export function seededPlatformDefaultSlug(kind: AiTaskKind, catalog: ReadonlyArray<ElectingDefinition> = DEFAULT_AI_MODELS): string | undefined {
+  return catalog.find((m) => (m.resourceStatus ?? 'ENABLED') === 'ENABLED' && ((m.isPlatformDefaultFor ?? []) as readonly string[]).includes(kind))
+    ?.slug;
+}
+
 export const seedAiRoutingPolicy = async (
   client: CorePrismaClient,
+  catalog: ReadonlyArray<ElectingDefinition> = DEFAULT_AI_MODELS,
 ): Promise<{ success: true; created: number; skipped: number; unresolved: number }> => {
   console.log('Seeding SYSTEM AiRoutingPolicy elected defaults ...');
 
@@ -175,7 +191,11 @@ export const seedAiRoutingPolicy = async (
   let unresolved = 0;
   const rows = [
     ...SYSTEM_TASK_DEFAULT_ROUTING,
-    ...SYSTEM_TASK_DEFAULT_FROM_CATALOGUE.map((row) => ({ ...row, tenantId: SYSTEM_TENANT_ID, modelSlug: undefined })),
+    ...SYSTEM_TASK_DEFAULT_FROM_CATALOGUE.map((row) => ({
+      ...row,
+      tenantId: SYSTEM_TENANT_ID,
+      modelSlug: seededPlatformDefaultSlug(row.taskKind, catalog),
+    })),
   ];
   for (const row of rows) {
     const elected = await client.aiRoutingPolicy.findFirst({
@@ -188,16 +208,17 @@ export const seedAiRoutingPolicy = async (
       continue;
     }
 
+    if (!row.modelSlug) {
+      console.warn(`  ⚠️  "${row.taskKey}": no ENABLED seed definition elects it — NOT seeded (the task fails closed)`);
+      unresolved += 1;
+      continue;
+    }
     const model = await client.aiModel.findFirst({
-      where: {
-        tenantId: SYSTEM_TENANT_ID,
-        resourceStatus: 'ENABLED',
-        ...(row.modelSlug ? { slug: row.modelSlug } : { isPlatformDefaultFor: { has: AI_TASK_KIND_BY_SEEDED_TASK_KEY[row.taskKey]! } }),
-      },
+      where: { tenantId: SYSTEM_TENANT_ID, resourceStatus: 'ENABLED', slug: row.modelSlug },
       select: { id: true, slug: true },
     });
     if (!model) {
-      console.warn(`  ⚠️  "${row.taskKey}" → ${row.modelSlug ?? 'isPlatformDefaultFor'}: no ENABLED SYSTEM AiModel answers — NOT seeded (the task fails closed)`);
+      console.warn(`  ⚠️  "${row.taskKey}" → ${row.modelSlug}: no ENABLED SYSTEM AiModel answers — NOT seeded (the task fails closed)`);
       unresolved += 1;
       continue;
     }
