@@ -147,6 +147,8 @@ export interface WriteRegistrySettingOptions {
    * version to match.
    */
   expectedVersion?: number;
+  /** TASK-1165 — the owning service's tag, required for a key whose descriptor declares `managedBy`. */
+  managedBy?: string;
 }
 
 /** Outcome of {@link SettingsRegistryWriteService.reset}. */
@@ -224,6 +226,7 @@ export class SettingsRegistryWriteService extends BaseService {
     // 1. Unknown key. `getOrThrow` throws a bare Error, so translate it into
     //    the domain exception the filters map to 400.
     const descriptor = this.getDescriptorOrThrow(key);
+    this.assertOwner(key, descriptor, options);
 
     // 2. Secrets never traverse this lane — mirrors the same refusal in
     //    `EffectiveSettingsService.resolveEffective`.
@@ -439,6 +442,7 @@ export class SettingsRegistryWriteService extends BaseService {
    */
   async reset(key: string, options: WriteRegistrySettingOptions = {}): Promise<ResetRegistrySettingResult> {
     const descriptor = this.getDescriptorOrThrow(key);
+    this.assertOwner(key, descriptor, options);
 
     if (descriptor.sensitivity === 'secret') {
       throw new ArgumentInvalidException(`Setting '${key}' is a secret; secret values are never written through the settings registry lane.`);
@@ -804,6 +808,19 @@ export class SettingsRegistryWriteService extends BaseService {
   }
 
   // ────────────────────────────── internals ──────────────────────────────
+
+  /**
+   * TASK-1165 — a key whose descriptor declares `managedBy` is written and reset only by its
+   * owning service (which passes the same tag); the generic route is refused, so an async guard
+   * the owner runs (the vLLM GPU-capacity check) cannot be bypassed. 400, naming the owner.
+   */
+  private assertOwner(key: string, descriptor: SettingDescriptor, options: WriteRegistrySettingOptions): void {
+    if (descriptor.managedBy && options.managedBy !== descriptor.managedBy) {
+      throw new ArgumentInvalidException(
+        `Setting '${key}' is managed by '${descriptor.managedBy}'; change it through that service's routes, not the settings registry.`,
+      );
+    }
+  }
 
   private getDescriptorOrThrow(key: string): SettingDescriptor {
     const descriptor = HOPE_SETTINGS_REGISTRY.get(key);

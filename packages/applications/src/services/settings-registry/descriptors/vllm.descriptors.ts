@@ -146,6 +146,7 @@ export const VLLM_SETTINGS: SettingDescriptor[] = [
   {
     ...PLATFORM_KNOB,
     key: VLLM_POOLS_KEY,
+    managedBy: 'vllm-pools', // TASK-1165: written only by its service (async GPU-capacity / placement guards)
     dataType: 'json',
     label: 'vLLM: GPU pools',
     description:

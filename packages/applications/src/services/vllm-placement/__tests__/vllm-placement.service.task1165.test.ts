@@ -190,7 +190,7 @@ describe('apply — one commit, one MR, auto-merge (OD-1, OD-2)', () => {
     const res = await service.apply({ placement: TWO_REPLICAS, reason: 'clinic load' });
 
     expect(factory).toHaveBeenCalledWith({ baseUrl: 'https://git.taphuynh.dev', project: 'arca/hope-v2-deployment', env: 'dev' }, 'glpat-x');
-    expect(write.write).toHaveBeenCalledWith(VLLM_PLACEMENT_KEY, TWO_REPLICAS, { scope: 'system', expectedVersion: 1 });
+    expect(write.write).toHaveBeenCalledWith(VLLM_PLACEMENT_KEY, TWO_REPLICAS, { scope: 'system', expectedVersion: 1, managedBy: 'vllm-placement' });
     const requestId = res.request!.requestId;
     expect(gitlab.commit).toHaveBeenCalledTimes(1);
     expect(gitlab.commit.mock.calls[0][0]).toMatchObject({

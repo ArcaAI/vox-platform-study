@@ -123,7 +123,7 @@ describe('PUT pools/:pool', () => {
     expect(write.write).toHaveBeenCalledWith(
       VLLM_POOLS_KEY,
       { ...BASE, llm: { acceptedKinds: ['llm'], pins: [], vramBudgetGiB: 8, maxResidentEngines: 2 } },
-      { scope: 'system', expectedVersion: 3 },
+      { scope: 'system', expectedVersion: 3, managedBy: 'vllm-pools' },
     );
     expect(res).toMatchObject({ outcome: 'created', pool: 'llm', capacity: 'not_required', checkedGpus: [], unavailableGpus: [] });
     expect(prometheus.instantVector).not.toHaveBeenCalled();
@@ -197,7 +197,7 @@ describe('DELETE pools/:pool', () => {
   it('removes an unplaced, unpinned pool through the settings lane and audits it', async () => {
     const { service, write, emit } = build();
     const res = await service.deletePool('default');
-    expect(write.write).toHaveBeenCalledWith(VLLM_POOLS_KEY, { asr: BASE.asr }, { scope: 'system', expectedVersion: 3 });
+    expect(write.write).toHaveBeenCalledWith(VLLM_POOLS_KEY, { asr: BASE.asr }, { scope: 'system', expectedVersion: 3, managedBy: 'vllm-pools' });
     expect(res).toMatchObject({ outcome: 'deleted', pool: 'default', config: null });
     expect(audit(emit)).toEqual([expect.objectContaining({ action: 'vllm.pool.delete', pool: 'default' })]);
   });

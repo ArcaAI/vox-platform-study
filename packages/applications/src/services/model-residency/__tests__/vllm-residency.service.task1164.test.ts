@@ -120,7 +120,7 @@ describe('load = pin (AC-3)', () => {
     expect(write.write).toHaveBeenCalledWith(
       VLLM_POOLS_KEY,
       { ...BASE_POOLS, asr: { ...BASE_POOLS.asr, pins: [SLUG], evict: [] } },
-      { scope: 'system', expectedVersion: 7 },
+      { scope: 'system', expectedVersion: 7, managedBy: 'vllm-pools' },
     );
     expect(res).toMatchObject({ outcome: 'pinned', pool: 'asr', modelRef: SLUG, pins: [SLUG], evict: [] });
     expect(auditActions(emit)).toEqual(['model-residency.load']);
@@ -130,7 +130,7 @@ describe('load = pin (AC-3)', () => {
   it('a first write (no row yet) carries no expected version', async () => {
     const { service, write } = build({ version: 0 });
     await service.load({ modelRef: SLUG });
-    expect(write.write.mock.calls[0][2]).toEqual({ scope: 'system', expectedVersion: undefined });
+    expect(write.write.mock.calls[0][2]).toEqual({ scope: 'system', expectedVersion: undefined, managedBy: 'vllm-pools' });
   });
 
   it('reads the SYSTEM row only (no tenant context → SYSTEM); an unknown slug is 404 MODEL_UNKNOWN', async () => {
@@ -199,7 +199,7 @@ describe('unload = evict (AC-4)', () => {
     expect(write.write).toHaveBeenCalledWith(
       VLLM_POOLS_KEY,
       { ...BASE_POOLS, asr: { ...BASE_POOLS.asr, pins: ['other'], evict: [SLUG] } },
-      { scope: 'system', expectedVersion: 2 },
+      { scope: 'system', expectedVersion: 2, managedBy: 'vllm-pools' },
     );
     expect(res).toMatchObject({ outcome: 'evicted', pins: ['other'], evict: [SLUG] });
     expect(emit.mock.calls[0][1].data).toMatchObject({ action: 'model-residency.unload', service: 'vllm', force: true, reason: 'free the card' });

@@ -426,7 +426,7 @@ export class VllmPlacementService extends BaseService implements IVllmPlacementS
   /** One write through the settings lane, compared-and-set on the row version read just before it. */
   private async writeSetting(key: string, value: unknown): Promise<void> {
     const version = await this.settingsWrite.getBackingRowVersion(key, 'system');
-    await this.settingsWrite.write(key, value, { scope: 'system', expectedVersion: version > 0 ? version : undefined });
+    await this.settingsWrite.write(key, value, { scope: 'system', expectedVersion: version > 0 ? version : undefined, managedBy: 'vllm-placement' });
   }
 
   private audit(action: string, data: Record<string, unknown>): void {

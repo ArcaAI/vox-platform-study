@@ -213,6 +213,7 @@ export const VLLM_PLACEMENT_SETTINGS: SettingDescriptor[] = [
   {
     ...PLATFORM_KNOB,
     key: VLLM_PLACEMENT_KEY,
+    managedBy: 'vllm-placement', // TASK-1165: written only by its service (async GPU-capacity / placement guards)
     dataType: 'json',
     label: 'vLLM: placement on GPUs',
     description:
@@ -243,6 +244,7 @@ export const VLLM_PLACEMENT_SETTINGS: SettingDescriptor[] = [
   {
     ...PLATFORM_KNOB,
     key: VLLM_PLACEMENT_STATUS_KEY,
+    managedBy: 'vllm-placement', // TASK-1165: written only by its service (async GPU-capacity / placement guards)
     dataType: 'json',
     label: 'vLLM: last placement request',
     description:

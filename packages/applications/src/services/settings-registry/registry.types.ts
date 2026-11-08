@@ -294,6 +294,14 @@ export interface SettingDescriptor {
    */
   validate?: (value: unknown) => string | void;
   /**
+   * TASK-1165 — the key is OWNED by a service, which alone writes it (passing the same tag as
+   * `WriteRegistrySettingOptions.managedBy`). The generic registry route refuses to write or
+   * reset it. For keys whose write guard is async or needs more than the value (for example
+   * `vllm.pools`, whose GPU-capacity check reads the live fleet inventory), so the generic
+   * route cannot bypass it. Absent ⇒ the generic route may write the key.
+   */
+  managedBy?: string;
+  /**
    * TASK-1033 — the admin-console route that OWNS this key's write, for a key whose value lives on
    * a dedicated surface rather than in the registry write lane (`db-config`, `entitlement`,
    * `redis-flag`). REQUIRED for those tiers: `SettingsRegistry.register` refuses a descriptor
