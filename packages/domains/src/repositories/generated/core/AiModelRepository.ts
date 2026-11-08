@@ -20,6 +20,14 @@ export const PLATFORM_DEFAULT_TASK_KEY_BY_KIND: Readonly<Partial<Record<AiTaskKi
   [AiTaskKind.TEXT_TO_SPEECH]: 'tts.synthesize',
 });
 
+/**
+ * TASK-1166 OD-16 — every routing task key → its task kind, the READ side of `isPlatformDefaultFor`:
+ * a model is the platform default for kind K when it holds a live SYSTEM default row for ANY key
+ * mapping to K. Declared once in `@arcaai/database` (the seed needs it too, and cannot import this
+ * package); re-exported here beside the WRITE-side map above.
+ */
+export { AI_TASK_KIND_BY_ROUTING_TASK_KEY } from '@arcaai/database';
+
 @Injectable()
 export class AiModelRepository extends Repository<AiModelEntity, AiModel> {
   constructor(private readonly unitOfWorkService: CoreUnitOfWorkService) {

@@ -124,6 +124,19 @@ describe('TASK-1166 OD-7 setPlatformDefaultFor writes the SYSTEM routing row', (
     expect(response.isPlatformDefaultFor).toEqual([]);
   });
 
+  it('a default the model holds on another key (nlp.ner) is kept in the response and never cleared by the election', async () => {
+    const ner = routingRow({ taskKey: 'nlp.ner', modelId: 'm-target', isDefault: true });
+    routing.findAll.mockResolvedValue([ner]);
+    const response = await build().setPlatformDefaultFor('m-target', { tasks: [AiTaskKind.SPEECH_TO_TEXT] });
+    expect(response.isPlatformDefaultFor).toEqual([AiTaskKind.SPEECH_TO_TEXT, AiTaskKind.NAMED_ENTITY_RECOGNITION]);
+    // Withdrawing every writable task leaves the routing-policy default alone.
+    vi.clearAllMocks();
+    routing.findAll.mockResolvedValue([ner]);
+    const withdrawn = await build().setPlatformDefaultFor('m-target', { tasks: [] });
+    expect(routing.clearDefaultFor).not.toHaveBeenCalled();
+    expect(withdrawn.isPlatformDefaultFor).toEqual([AiTaskKind.NAMED_ENTITY_RECOGNITION]);
+  });
+
   it('a task kind with no election key (e.g. EMBEDDING) is a 400 — no row could record it', async () => {
     await expect(build().setPlatformDefaultFor('m-target', { tasks: [AiTaskKind.TEXT_GENERATION, AiTaskKind.EMBEDDING] })).rejects.toBeInstanceOf(
       BadRequestException,

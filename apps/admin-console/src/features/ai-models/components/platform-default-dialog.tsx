@@ -2,6 +2,7 @@
 
 import { useId, useState } from 'react';
 import { toast } from 'sonner';
+import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Checkbox } from '@arcaai/ui/components/shadcn/checkbox';
 import {
@@ -16,13 +17,16 @@ import { Label } from '@arcaai/ui/components/shadcn/label';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { useModels, useSetModelPlatformDefault } from '../api/hooks';
 import type { AiModel, AiTaskKind } from '../api/types';
-import { TASK_KIND_LABELS, TASK_KIND_OPTIONS } from './model-meta';
+import { EDITABLE_PLATFORM_DEFAULT_TASKS, TASK_KIND_LABELS, TASK_KIND_OPTIONS } from './model-meta';
 
 /**
  * The super-admin "platform default for task" election (README §3.7). Ticking
  * a task moves the default here — the gateway clears it from whichever row
  * held it — so the copy says so. Short confirmation-style dialog, not a
  * record editor (rule 11 §1 Dialogs).
+ *
+ * TASK-1166 OD-16 — only the three kinds an election can write are checkboxes. Any other kind the model
+ * is the platform default for comes from a SYSTEM routing-policy default: listed read-only, never sent.
  */
 export function PlatformDefaultDialog({ model, open, onOpenChange }: { model: AiModel | null; open: boolean; onOpenChange: (open: boolean) => void }) {
   const uid = useId();
@@ -36,12 +40,13 @@ export function PlatformDefaultDialog({ model, open, onOpenChange }: { model: Ai
   const seedKey = open && model ? model.id : null;
   if (seedKey !== seededFor) {
     setSeededFor(seedKey);
-    setTasks(model?.isPlatformDefaultFor ?? []);
+    setTasks(editableOf(model?.isPlatformDefaultFor ?? []));
     setAcknowledged(false);
   }
 
   // F26 — what this save changes for everyone else: who holds each newly ticked task today, and which tasks are being given up.
-  const before = model?.isPlatformDefaultFor ?? [];
+  const before = editableOf(model?.isPlatformDefaultFor ?? []);
+  const routingPolicyKinds = TASK_KIND_OPTIONS.filter((task) => !EDITABLE_PLATFORM_DEFAULT_TASKS.includes(task) && (model?.isPlatformDefaultFor ?? []).includes(task));
   const added = tasks.filter((task) => !before.includes(task));
   const removed = before.filter((task) => !tasks.includes(task));
   const changed = added.length > 0 || removed.length > 0;
@@ -82,7 +87,7 @@ export function PlatformDefaultDialog({ model, open, onOpenChange }: { model: Ai
           </DialogDescription>
         </DialogHeader>
         <ul className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto" aria-label="Tasks">
-          {TASK_KIND_OPTIONS.map((task) => {
+          {EDITABLE_PLATFORM_DEFAULT_TASKS.map((task) => {
             const id = `${uid}-${task}`;
             return (
               <li key={task} className="flex items-center gap-2">
@@ -92,6 +97,18 @@ export function PlatformDefaultDialog({ model, open, onOpenChange }: { model: Ai
             );
           })}
         </ul>
+        {routingPolicyKinds.length > 0 ? (
+          <div className="flex flex-col gap-1 text-sm">
+            <p className="text-muted-foreground">Also the platform default for these tasks, which are set on the routing policy, not here:</p>
+            <ul aria-label="Set on the routing policy" className="flex flex-wrap gap-1">
+              {routingPolicyKinds.map((task) => (
+                <li key={task}>
+                  <Badge variant="outline">{TASK_KIND_LABELS[task]}</Badge>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         {changed ? (
           <div className="flex flex-col gap-2 rounded-md border p-3 text-sm">
             {holders.length > 0 ? (
@@ -131,4 +148,9 @@ export function PlatformDefaultDialog({ model, open, onOpenChange }: { model: Ai
       </DialogContent>
     </Dialog>
   );
+}
+
+/** The writable kinds among `kinds`, in the dialog's order. */
+function editableOf(kinds: readonly AiTaskKind[]): AiTaskKind[] {
+  return EDITABLE_PLATFORM_DEFAULT_TASKS.filter((task) => kinds.includes(task));
 }

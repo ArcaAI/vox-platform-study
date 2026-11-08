@@ -61,7 +61,13 @@ import {
 import { AiModelDtoMapper } from './aiModel.dto.mapper';
 import { AI_TASK_KIND_BY_TASK_KEY } from '../ai-routing-policy/constants';
 import { toCatalogueModel } from './model-catalogue.mapper';
-import { PLATFORM_DEFAULT_TASK_KEYS, isPlatformDefaultKind, orderPlatformDefaultKinds, platformDefaultKindsByModel } from './platform-default';
+import {
+  PLATFORM_DEFAULT_READ_TASK_KEYS,
+  isPlatformDefaultKind,
+  orderPlatformDefaultKinds,
+  platformDefaultKindsByModel,
+  splitElectionRows,
+} from './platform-default';
 import {
   ModelAvailabilityReader,
   availabilityIn,
@@ -916,7 +922,12 @@ export class AiModelService extends BaseService implements IAiModelService {
       throw new ServiceUnavailableException('The routing policy store is not available; the platform default cannot be written');
     }
 
-    const previous = (await this.platformDefaultsFor([target])).get(target.id) ?? [];
+    // What this election may change is only what an election wrote (its three keys); every other
+    // default the model holds (`nlp.ner`, `guardrail.*`, …) is set on the routing policy and is kept
+    // in the response untouched.
+    const { election, other } = splitElectionRows(await this.platformDefaultRows([target]));
+    const previous = platformDefaultKindsByModel(election).get(target.id) ?? [];
+    const keptKinds = platformDefaultKindsByModel(other).get(target.id) ?? [];
     await this.syncPlatformDefaultRouting(target, tasks, previous, userId ?? undefined);
 
     this.broadcastSysEvent(SysEventType.ResourceUpdated, {
@@ -924,7 +935,7 @@ export class AiModelService extends BaseService implements IAiModelService {
       data: { slug: target.slug, platformDefaultFor: tasks },
     });
 
-    return AiModelDtoMapper.toResponse(target, tasks);
+    return AiModelDtoMapper.toResponse(target, orderPlatformDefaultKinds([...tasks, ...keptKinds]));
   }
 
   /**
@@ -1268,24 +1279,28 @@ export class AiModelService extends BaseService implements IAiModelService {
   }
 
   /**
-   * TASK-1166 OD-16 — model id → the tasks it is the platform default for, from the SYSTEM
-   * `AiRoutingPolicy` default rows that bind those models: ONE query for the whole set, however many
-   * rows (never one per row). Only SYSTEM rows can hold a platform default. Not advisory: the field is
-   * part of the contract, so a failed read fails the request rather than report "no default".
+   * TASK-1166 OD-16 — model id → EVERY task kind it is the platform default for: a live SYSTEM
+   * `AiRoutingPolicy` default row for any routing key mapping to that kind. ONE query for the whole
+   * set, however many rows (never one per row). Not advisory: the field is part of the contract, so a
+   * failed read fails the request rather than report "no default".
    */
   private async platformDefaultsFor(models: AiModelEntity[]): Promise<Map<string, AiTaskKind[]>> {
+    return platformDefaultKindsByModel(await this.platformDefaultRows(models));
+  }
+
+  /** The live SYSTEM default routing rows binding these models (only SYSTEM rows can hold one). */
+  private async platformDefaultRows(models: AiModelEntity[]): Promise<Array<{ modelId?: string | null; taskKey: string }>> {
     const ids = [...new Set(models.filter((model) => model.tenantId === SYSTEM_TENANT_ID).map((model) => model.id))];
-    if (!this.routingRepository || ids.length === 0) return new Map();
-    const rows = await this.routingRepository.findAll({
+    if (!this.routingRepository || ids.length === 0) return [];
+    return this.routingRepository.findAll({
       filters: {
         tenantId: SYSTEM_TENANT_ID,
         isDefault: true,
         modelId: { in: ids },
-        taskKey: { in: [...PLATFORM_DEFAULT_TASK_KEYS] },
+        taskKey: { in: [...PLATFORM_DEFAULT_READ_TASK_KEYS] },
         // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the repository filter type is narrower than the Prisma `where` it forwards
       } as any,
     });
-    return platformDefaultKindsByModel(rows);
   }
 
   /**

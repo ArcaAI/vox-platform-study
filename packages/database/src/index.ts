@@ -78,6 +78,9 @@ export {
 } from './pool-observability.js';
 export type { PgAcquireObservation, PgAcquireObserver, PgAcquireOutcome, PgPoolRole, PgPoolStats } from './pool-observability.js';
 
+// TASK-1166 OD-16 — routing task key → task kind, shared by the seed and `@arcaai/domains`.
+export { AI_TASK_KIND_BY_ROUTING_TASK_KEY } from './ai-task-kind-by-routing-task-key.js';
+
 // Vault-backed PrismaClient.
 export { getPrismaClientWithVault, VaultPrismaClient } from './vault-client.js';
 export type { DbCredential, VaultDbSecretsLike, VaultPrismaClientOpts } from './vault-client.js';

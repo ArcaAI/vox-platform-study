@@ -1,11 +1,13 @@
 /**
  * TASK-1166 OD-16 — `AiModel.isPlatformDefaultFor` is no longer a column. The response field of the
  * same name is DERIVED from the SYSTEM `AiRoutingPolicy` default rows that bind each model, read in
- * ONE batched query per list (never one per row), and only for the task keys a platform-default
- * election writes (`text.generation`, `stt.transcribe`, `tts.synthesize`).
+ * ONE batched query per list (never one per row). Every task kind is derived: a model is the platform
+ * default for kind K when it holds a live SYSTEM default row for ANY routing key that maps to K
+ * (`AI_TASK_KIND_BY_ROUTING_TASK_KEY`) — `nlp.ner` → NAMED_ENTITY_RECOGNITION, `guardrail.pii` →
+ * PII_DETECTION, … — not only the three keys a platform-default election WRITES.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AiTaskKind, PLATFORM_DEFAULT_TASK_KEY_BY_KIND, SYSTEM_TENANT_ID } from '@arcaai/domains';
+import { AI_TASK_KIND_BY_ROUTING_TASK_KEY, AiTaskKind, SYSTEM_TENANT_ID } from '@arcaai/domains';
 import { AiModelService } from '../aiModel.service';
 
 const row = (id: string, over: Record<string, unknown> = {}) => ({
@@ -31,13 +33,19 @@ const row = (id: string, over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const MODELS = [row('m-text'), row('m-both'), row('m-none')];
+const MODELS = [row('m-text'), row('m-both'), row('m-ner'), row('m-guard'), row('m-none')];
+const IDS = MODELS.map((m) => m.id);
 const ELECTIONS = [
   { modelId: 'm-text', taskKey: 'text.generation', tenantId: SYSTEM_TENANT_ID, isDefault: true },
   { modelId: 'm-both', taskKey: 'tts.synthesize', tenantId: SYSTEM_TENANT_ID, isDefault: true },
   { modelId: 'm-both', taskKey: 'stt.transcribe', tenantId: SYSTEM_TENANT_ID, isDefault: true },
-  // A guardrail election is not a platform-default election: never reported as one.
-  { modelId: 'm-none', taskKey: 'guardrail.safety', tenantId: SYSTEM_TENANT_ID, isDefault: true },
+  { modelId: 'm-ner', taskKey: 'nlp.ner', tenantId: SYSTEM_TENANT_ID, isDefault: true },
+  // Several keys of one kind collapse to the kind once.
+  { modelId: 'm-guard', taskKey: 'guardrail.safety', tenantId: SYSTEM_TENANT_ID, isDefault: true },
+  { modelId: 'm-guard', taskKey: 'guardrail.judge.leakage', tenantId: SYSTEM_TENANT_ID, isDefault: true },
+  { modelId: 'm-guard', taskKey: 'guardrail.pii', tenantId: SYSTEM_TENANT_ID, isDefault: true },
+  // A key the map does not classify is never guessed into a kind.
+  { modelId: 'm-none', taskKey: 'not.a.routing.key', tenantId: SYSTEM_TENANT_ID, isDefault: true },
 ];
 
 let clsTenant: string | null = null;
@@ -69,7 +77,7 @@ const expectOneBatchedRead = (ids: string[]) => {
       tenantId: SYSTEM_TENANT_ID,
       isDefault: true,
       modelId: { in: ids },
-      taskKey: { in: Object.values(PLATFORM_DEFAULT_TASK_KEY_BY_KIND) },
+      taskKey: { in: Object.keys(AI_TASK_KIND_BY_ROUTING_TASK_KEY) },
     },
   });
 };
@@ -84,21 +92,24 @@ describe('TASK-1166 OD-16 — isPlatformDefaultFor is derived from SYSTEM routin
     const byId = new Map((await build().getAllForAdmin()).map((m) => [m.id, m.isPlatformDefaultFor]));
     expect(byId.get('m-text')).toEqual([AiTaskKind.TEXT_GENERATION]);
     expect(byId.get('m-both')).toEqual([AiTaskKind.SPEECH_TO_TEXT, AiTaskKind.TEXT_TO_SPEECH]);
+    expect(byId.get('m-ner')).toEqual([AiTaskKind.NAMED_ENTITY_RECOGNITION]);
+    expect(byId.get('m-guard')).toEqual([AiTaskKind.CONTENT_SAFETY, AiTaskKind.PII_DETECTION]);
     expect(byId.get('m-none')).toEqual([]);
-    expectOneBatchedRead(['m-text', 'm-both', 'm-none']);
+    expectOneBatchedRead(IDS);
   });
 
   it('the paginated registry list derives the same way', async () => {
     const page = await build().list({ page: 1, limit: 10 });
     expect(page.data.find((m) => m.id === 'm-both')?.isPlatformDefaultFor).toEqual([AiTaskKind.SPEECH_TO_TEXT, AiTaskKind.TEXT_TO_SPEECH]);
-    expectOneBatchedRead(['m-text', 'm-both', 'm-none']);
+    expectOneBatchedRead(IDS);
   });
 
   it('the read-only registry view derives the same way', async () => {
     const page = await build().listRegistry({ page: 1, limit: 10 });
     expect(page.data.find((m) => m.id === 'm-text')?.isPlatformDefaultFor).toEqual([AiTaskKind.TEXT_GENERATION]);
     expect(page.data.find((m) => m.id === 'm-none')?.isPlatformDefaultFor).toEqual([]);
-    expectOneBatchedRead(['m-text', 'm-both', 'm-none']);
+    expect(page.data.find((m) => m.id === 'm-ner')?.isPlatformDefaultFor).toEqual([AiTaskKind.NAMED_ENTITY_RECOGNITION]);
+    expectOneBatchedRead(IDS);
   });
 
   it('a single row read derives too', async () => {

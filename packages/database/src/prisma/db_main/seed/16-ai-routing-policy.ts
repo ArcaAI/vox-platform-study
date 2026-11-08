@@ -29,42 +29,10 @@
  */
 import type { AiTaskKind } from '../../../generated/core-prisma-client/enums';
 import type { CorePrismaClient } from '../../../client';
+import { AI_TASK_KIND_BY_ROUTING_TASK_KEY } from '../../../ai-task-kind-by-routing-task-key';
 import { SYSTEM_TENANT_ID, SYSTEM_USER_ID } from './00-constants';
 import { DEFAULT_AI_MODELS } from './06-ai-models';
 import type { AiModelSeed } from './ai-models/shared';
-
-/**
- * `taskKey` → `taskKind`, mirrored from `AI_TASK_KIND_BY_TASK_KEY` in
- * `ai-routing-policy/constants.ts` (the seed cannot import from it). `?? null`
- * is fail-closed — an unrecognised key stays unclassified rather than guessed.
- */
-const AI_TASK_KIND_BY_SEEDED_TASK_KEY: Record<string, AiTaskKind> = {
-  'harness.judge': 'TEXT_GENERATION',
-  'vlm.extract': 'VISION_EXTRACTION',
-  'nlp.ner': 'NAMED_ENTITY_RECOGNITION',
-  'nlp.classification': 'TEXT_CLASSIFICATION',
-  'nlp.diagnosis': 'TEXT_CLASSIFICATION',
-  'nlp.sentiment': 'TEXT_CLASSIFICATION',
-  'nlp.toxicity': 'TEXT_CLASSIFICATION',
-  // TASK-1016 (OD-1a) — LLM generations delegated to `text`, not encoder heads.
-  'nlp.topic': 'TEXT_GENERATION',
-  'nlp.intent': 'TEXT_GENERATION',
-  'guardrail.validate': 'CONTENT_SAFETY',
-  'guardrail.safety': 'CONTENT_SAFETY',
-  'guardrail.groundedness': 'GROUNDEDNESS',
-  'guardrail.pii': 'PII_DETECTION',
-  'guardrail.pii.spans': 'PII_DETECTION',
-  // TASK-1049 R1 / TASK-1050 — the injection classifier and the four safety-judge lanes.
-  'guardrail.injection': 'CONTENT_SAFETY',
-  'guardrail.judge.injection': 'CONTENT_SAFETY',
-  'guardrail.judge.unsafe_content': 'CONTENT_SAFETY',
-  'guardrail.judge.clinical_safety': 'CONTENT_SAFETY',
-  'guardrail.judge.leakage': 'CONTENT_SAFETY',
-  // TASK-1150 (OD-4) — the task defaults a failed agent model falls to.
-  'text.generation': 'TEXT_GENERATION',
-  'stt.transcribe': 'SPEECH_TO_TEXT',
-  'tts.synthesize': 'TEXT_TO_SPEECH',
-};
 
 export interface TaskDefaultRoutingSeed {
   /** Deterministic `AiRoutingPolicy.id` for the SYSTEM elected default. */
@@ -229,7 +197,8 @@ export const seedAiRoutingPolicy = async (
         id: row.id,
         tenantId: row.tenantId,
         taskKey: row.taskKey,
-        taskKind: AI_TASK_KIND_BY_SEEDED_TASK_KEY[row.taskKey] ?? null,
+        // `taskKey` → `taskKind` through the ONE shared map (TASK-1166 OD-16); `?? null` is fail-closed.
+        taskKind: AI_TASK_KIND_BY_ROUTING_TASK_KEY[row.taskKey] ?? null,
         displayName: model.slug,
         modelId: model.id,
         isDefault: true,
