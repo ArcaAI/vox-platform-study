@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useVllmResidency } from '../api';
 import type { VllmReplicaModelStatus, VllmResidencyView } from '../api/types';
-import { VLLM_CONVERGENCE_DEADLINE_MS, vllmConvergence, type VllmChangeTarget } from './vllm-residency-display';
+import { vllmConvergence, vllmDeadlineMs, type VllmChangeTarget } from './vllm-residency-display';
 
 export interface VllmChangeWatch extends VllmChangeTarget {
   startedAt: number;
@@ -11,13 +11,18 @@ export interface VllmChangeWatch extends VllmChangeTarget {
   settled: { result: 'converged' | 'timed_out'; replicas: VllmReplicaModelStatus[] } | null;
 }
 
-const keyOf = (change: VllmChangeTarget) => `${change.pool}|${change.modelRef}`;
+/** A re-warm watch has its own key: it runs beside a load / unload watch of the same model. */
+const keyOf = (change: VllmChangeTarget) => `${change.pool}|${change.modelRef}${change.target === 'reshaped' ? '|reshape' : ''}`;
 
 /**
  * The vLLM view plus the changes waiting on it. Replicas converge on their next heartbeat, so
  * after a load / pin / unload the view is polled fast until every replica reports the target or
  * the 60 s deadline passes — then polling falls back to the 10 s refresh and the watch keeps the
  * per-replica outcome it ended on. A new change to the same model replaces its watch.
+ *
+ * TASK-1165 AC-4 — a model the view shows re-warming (a replica `reloading`, or a built shape that
+ * is not the desired one) starts a `reshaped` watch by itself, with a 120 s deadline. A settled
+ * `converged` reshape watch is restarted by the next re-warm; a timed-out one waits to be dismissed.
  */
 export function useVllmChangeWatch() {
   const [watches, setWatches] = useState<Record<string, VllmChangeWatch>>({});
@@ -31,6 +36,31 @@ export function useVllmChangeWatch() {
     setWatches((current) => {
       const next = { ...current };
       for (const watch of reached) next[keyOf(watch)] = { ...watch, settled: { result: 'converged', replicas: vllmConvergence(data, watch).replicas } };
+      return next;
+    });
+  }
+
+  // Re-warming: started during render from the read that shows it. "Not converged" is the very
+  // test that settles the watch, so a watch started here can never settle in the same read (no loop).
+  const reshaping: VllmChangeTarget[] = (data?.pools ?? [])
+    .flatMap((pool) => pool.models.map((model) => ({ pool: pool.pool, modelRef: model.modelRef, target: 'reshaped' as const })))
+    .filter((change) => {
+      const convergence = vllmConvergence(data, change);
+      return convergence.replicas.length > 0 && !convergence.converged;
+    });
+  const unwatched = reshaping.filter((change) => {
+    const watch = watches[keyOf(change)];
+    return !watch || watch.settled?.result === 'converged';
+  });
+  if (unwatched.length > 0 && reached.length === 0) {
+    setWatches((current) => {
+      const next = { ...current };
+      // The clock is read in the updater, not in render.
+      const startedAt = Date.now();
+      for (const change of unwatched) {
+        const existing = current[keyOf(change)];
+        if (!existing || existing.settled?.result === 'converged') next[keyOf(change)] = { ...change, startedAt, settled: null };
+      }
       return next;
     });
   }
@@ -51,7 +81,7 @@ export function useVllmChangeWatch() {
               if (now?.startedAt !== watch.startedAt || now.settled) return current;
               return { ...current, [keyOf(watch)]: { ...now, settled: { result: 'timed_out', replicas: vllmConvergence(latest.current, now).replicas } } };
             }),
-          Math.max(0, watch.startedAt + VLLM_CONVERGENCE_DEADLINE_MS - Date.now()),
+          Math.max(0, watch.startedAt + vllmDeadlineMs(watch.target) - Date.now()),
         ),
       );
     return () => timers.forEach(clearTimeout);

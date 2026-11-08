@@ -17,6 +17,10 @@ import { CopyButton } from '@/shared/copy-button';
 import { DetailDrawer } from '@/shared/detail/detail-drawer';
 import { OccConflictAlert } from '@/shared/occ/occ-alert';
 import { ErrorState } from '@/shared/state/error-state';
+import { useVllmResidency } from '@/features/model-residency/api';
+import { asVllmControlRefusal, type VllmControlRefusal } from '@/features/model-residency/components/vllm-control-display';
+import { VllmControlRefusalAlert } from '@/features/model-residency/components/vllm-control-refusal';
+import { formatGiB } from '@/features/model-residency/components/vllm-residency-display';
 import { useModel, useUpdateModel } from '../api/hooks';
 import { editLockReason } from '../api/lifecycle';
 import { ASR_TASK_TYPE, type AiModel, type UpdateModelRequest } from '../api/types';
@@ -59,18 +63,56 @@ function servingChanged(values: EditValues, baseline: EditValues): boolean {
   return values.vramGiB !== baseline.vramGiB || values.maxNumSeqs !== baseline.maxNumSeqs || values.enforceEager !== baseline.enforceEager;
 }
 
-/** Why the serving facts cannot be saved, or `null` — mirrors `ModelServingFactsRequest` (vramGiB > 0, maxNumSeqs a whole number >= 1). */
+/** TASK-1165 — the gateway's bounds (`SERVING_MAX_VRAM_GIB`, `SERVING_MAX_NUM_SEQS` in `ModelServingFactsRequest`). */
+const MAX_VRAM_GIB = 80;
+const MAX_NUM_SEQS = 1024;
+
+/** Why the serving facts cannot be saved, or `null` — mirrors `ModelServingFactsRequest` (0 < vramGiB ≤ 80, maxNumSeqs a whole number 1..1024). */
 function vramError(values: EditValues, baseline: EditValues): string | null {
   if (!servingChanged(values, baseline)) return null;
   const vram = Number(values.vramGiB);
-  if (!values.vramGiB.trim() || Number.isNaN(vram) || vram <= 0) return 'VRAM must be a number greater than 0.';
+  if (!values.vramGiB.trim() || Number.isNaN(vram) || vram <= 0 || vram > MAX_VRAM_GIB) return `VRAM must be greater than 0 and at most ${MAX_VRAM_GIB} GiB.`;
   return null;
 }
 
 function maxSeqsError(values: EditValues, baseline: EditValues): string | null {
   if (!servingChanged(values, baseline) || !values.maxNumSeqs.trim()) return null;
   const seqs = Number(values.maxNumSeqs);
-  return Number.isInteger(seqs) && seqs >= 1 ? null : 'Concurrent sequences must be a whole number of at least 1.';
+  return Number.isInteger(seqs) && seqs >= 1 && seqs <= MAX_NUM_SEQS ? null : `Concurrent sequences must be a whole number from 1 to ${MAX_NUM_SEQS}.`;
+}
+
+/** The refusals a serving save may carry by name (TASK-1165 AC-4); anything else keeps the toast. */
+const SERVING_REFUSALS: ReadonlySet<VllmControlRefusal['code']> = new Set(['VRAM_BUDGET_EXCEEDED', 'GPU_CAPACITY_EXCEEDED']);
+
+/**
+ * TASK-1165 AC-4 — beside the VRAM field of a vLLM-served model: every pool budget that pins it (a
+ * larger engine is refused), and the load time the replicas measured. Read from the platform vLLM
+ * view; nothing is shown when it cannot be read. Mounted only while the Serving tab is open.
+ */
+function VllmReservationHints({ slug, vramGiB }: { slug: string; vramGiB: number | null }) {
+  const view = useVllmResidency();
+  const pools = view.data?.pools ?? [];
+  const pinning = pools.filter((pool) => pool.pins.includes(slug));
+  const loads = pools.flatMap((pool) => pool.replicas.flatMap((replica) => replica.loaded.filter((engine) => engine.slug === slug).map((engine) => ({ pod: replica.pod, engine }))));
+  const over = vramGiB === null ? undefined : pinning.find((pool) => vramGiB > pool.vramBudgetGiB);
+  if (pinning.length === 0 && loads.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1 text-xs">
+      {pinning.length > 0 ? (
+        <ul aria-label="Pools that pin this model" className="text-muted-foreground flex flex-col gap-0.5">
+          {pinning.map((pool) => (
+            <li key={pool.pool}>{`Pool ${pool.pool} · budget ${formatGiB(pool.vramBudgetGiB)} GiB`}</li>
+          ))}
+        </ul>
+      ) : null}
+      {over ? (
+        <p className="text-warning-strong">{`Over the ${formatGiB(over.vramBudgetGiB)} GiB budget of pool ${over.pool}; the save will be refused (VRAM_BUDGET_EXCEEDED).`}</p>
+      ) : null}
+      {loads.slice(0, 1).map(({ pod, engine }) => (
+        <p key={pod} className="text-muted-foreground">{`Last load took ${Math.round(engine.loadSeconds)} s on ${pod}.`}</p>
+      ))}
+    </div>
+  );
 }
 
 /** Only what changed — an edit never re-sends the fields it did not touch. */
@@ -184,6 +226,7 @@ export function ModelEditSheet({ open, onOpenChange, modelId }: { open: boolean;
   const [baseline, setBaseline] = useState<EditValues>(() => toValues());
   const [seededFor, setSeededFor] = useState('closed');
   const [discarding, setDiscarding] = useState(false);
+  const [servingRefusal, setServingRefusal] = useState<VllmControlRefusal | null>(null);
 
   // Seed during render (never in an effect). While the row is DOWNLOADING / UNREGISTERING the form is read-only and the
   // seed key follows each re-read, so the re-enabled form is seeded from the SETTLED row rather than a stale snapshot.
@@ -210,6 +253,7 @@ export function ModelEditSheet({ open, onOpenChange, modelId }: { open: boolean;
   function set<K extends keyof EditValues>(key: K, value: EditValues[K]) {
     // The fieldset disables native controls, but a Radix widget can still fire — a locked form ignores every change at the source.
     if (editLock) return;
+    if (key === 'vramGiB' || key === 'maxNumSeqs' || key === 'enforceEager') setServingRefusal(null);
     setValues((current) => ({ ...current, [key]: value }));
   }
 
@@ -220,6 +264,7 @@ export function ModelEditSheet({ open, onOpenChange, modelId }: { open: boolean;
 
   function close() {
     setDiscarding(false);
+    setServingRefusal(null);
     updateMutation.reset();
     setTab('details');
     onOpenChange(false);
@@ -243,9 +288,11 @@ export function ModelEditSheet({ open, onOpenChange, modelId }: { open: boolean;
           toast.success('Model updated');
           close();
         },
-        // OCC conflicts render the inline alert instead.
+        // OCC conflicts and the named serving refusals (TASK-1165) render inline instead.
         onError: (error) => {
-          if (!isOccError(error)) toast.error(error.message);
+          const refusal = asVllmControlRefusal(error, model.slug);
+          if (refusal && SERVING_REFUSALS.has(refusal.code)) setServingRefusal(refusal);
+          else if (!isOccError(error)) toast.error(error.message);
         },
       },
     );
@@ -283,6 +330,7 @@ export function ModelEditSheet({ open, onOpenChange, modelId }: { open: boolean;
             showForm ? (
               <div className="flex w-full flex-col gap-2">
                 <OccConflictAlert error={updateMutation.error} onReload={() => { updateMutation.reset(); void detail.refetch(); }} />
+                {servingRefusal ? <VllmControlRefusalAlert refusal={servingRefusal} /> : null}
                 {notice ? (
                   <p id={noticeId} role="status" className="text-muted-foreground text-sm">
                     {notice}
@@ -340,6 +388,7 @@ export function ModelEditSheet({ open, onOpenChange, modelId }: { open: boolean;
                       id={`${uid}-vram`}
                       type="number"
                       min={0}
+                      max={MAX_VRAM_GIB}
                       step="any"
                       value={values.vramGiB}
                       onChange={(event) => set('vramGiB', event.target.value)}
@@ -351,12 +400,16 @@ export function ModelEditSheet({ open, onOpenChange, modelId }: { open: boolean;
                         {servingErr}
                       </p>
                     ) : null}
+                    {model.servedBy === 'vllm' ? (
+                      <VllmReservationHints slug={model.slug} vramGiB={values.vramGiB.trim() && !servingErr ? Number(values.vramGiB) : null} />
+                    ) : null}
                   </Field>
                   <Field id={`${uid}-seqs`} label="Max concurrent sequences" hint="vLLM max_num_seqs. Leave blank for the engine default.">
                     <Input
                       id={`${uid}-seqs`}
                       type="number"
                       min={1}
+                      max={MAX_NUM_SEQS}
                       step={1}
                       value={values.maxNumSeqs}
                       onChange={(event) => set('maxNumSeqs', event.target.value)}

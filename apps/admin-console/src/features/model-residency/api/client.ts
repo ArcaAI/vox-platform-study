@@ -3,7 +3,7 @@
  * Platform-admin only (D-11); every call is a gateway route behind the BFF proxy.
  */
 
-import { getJson, patchWithEtag, postJson, putJson, request } from '@/shared/api';
+import { deleteJson, getJson, patchWithEtag, postJson, putJson, request } from '@/shared/api';
 import type { LoadModelResidencyRequest } from '@/shared/residency';
 import type {
   CreatePolicyRequest,
@@ -20,6 +20,11 @@ import type {
   UnloadModelRequest,
   UnloadModelResponse,
   UpdatePolicyRequest,
+  VllmPlacementApplyResponse,
+  VllmPlacementUpdateRequest,
+  VllmPlacementView,
+  VllmPoolChangeResponse,
+  VllmPoolUpsertRequest,
   VllmResidencyChangeResponse,
   VllmResidencyLoadRequest,
   VllmResidencyPinRequest,
@@ -117,4 +122,26 @@ export function unloadVllmModel(body: VllmResidencyUnloadRequest): Promise<VllmR
 
 export function pinVllmModel(body: VllmResidencyPinRequest): Promise<VllmResidencyChangeResponse> {
   return putJson(`${BASE}/vllm/pins`, body);
+}
+
+// ── TASK-1165 ──────────────────────────────────────────────────────────────
+
+/** Create or edit one pool per field (`pins` / `evict` stay with the residency routes). */
+export function putVllmPool(pool: string, body: VllmPoolUpsertRequest): Promise<VllmPoolChangeResponse> {
+  return putJson(`${BASE}/vllm/pools/${encodeURIComponent(pool)}`, body);
+}
+
+/** Refused 409 `POOL_IN_USE` while the pool is placed or pins a model. */
+export function deleteVllmPool(pool: string): Promise<VllmPoolChangeResponse> {
+  return deleteJson(`${BASE}/vllm/pools/${encodeURIComponent(pool)}`);
+}
+
+/** The desired placement, the repo, the credential's presence and the last request (status refreshed on read). */
+export function getVllmPlacement(): Promise<VllmPlacementView> {
+  return getJson(`${BASE}/vllm/placement`);
+}
+
+/** Commits the placement to the deployment repo and opens an auto-merged MR; nothing edits the cluster. */
+export function putVllmPlacement(body: VllmPlacementUpdateRequest): Promise<VllmPlacementApplyResponse> {
+  return putJson(`${BASE}/vllm/placement`, body);
 }

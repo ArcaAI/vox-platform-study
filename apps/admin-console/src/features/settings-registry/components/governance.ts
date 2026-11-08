@@ -56,6 +56,22 @@ const TIER_BLOCK: Record<string, WriteBlock> = {
 };
 
 /**
+ * TASK-1165 — `global-kv` keys whose descriptor declares `managedBy`: their service runs checks the
+ * registry lane cannot (GPU capacity, the placement merge request), so the gateway refuses a write
+ * here. The catalog does not carry `managedBy`, so the console names them.
+ */
+const VLLM_POOLS_PANEL: WriteBlock = {
+  label: 'Managed by the vLLM pools panel',
+  reason: 'The vLLM pools panel writes this key, with the GPU capacity and placement checks the registry cannot run.',
+  link: { href: '/model-residency', label: 'vLLM pools' },
+};
+const SERVICE_MANAGED_KEYS: Record<string, WriteBlock> = {
+  'vllm.pools': VLLM_POOLS_PANEL,
+  'vllm.placement': VLLM_POOLS_PANEL,
+  'vllm.placement.status': VLLM_POOLS_PANEL,
+};
+
+/**
  * Whether this lane can write the key, and if not, why.
  *
  * Order matches the gateway's own guard order so the reported reason is the one
@@ -82,6 +98,11 @@ export function writeBlockFor(item: SettingCatalogItem, isElevated: boolean): Wr
       reason: 'Secret values are never read back and never written through this lane. Manage this credential through its own surface.',
     };
   }
+
+  // TASK-1165 — keys written only by their own service (descriptor `managedBy`); the generic
+  // route refuses them with 400 "managed by …", for every caller.
+  const managed = SERVICE_MANAGED_KEYS[item.key];
+  if (managed) return managed;
 
   if (item.globalOnly && !isElevated) {
     return {
