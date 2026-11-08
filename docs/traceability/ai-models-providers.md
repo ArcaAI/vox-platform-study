@@ -29,7 +29,7 @@ extension.
 | Prisma models | `AiModel` (`db_main/stt.prisma`) |
 | Key API endpoints | `@Controller('admin/ai-models')` (`@Authorize(['manage','all'])`, via `@ApiEndpoint`): `POST /admin/ai-models`, `GET /admin/ai-models` (all-status, exact tenant), `GET /admin/ai-models/list` (paginated), `GET /admin/ai-models/:id`, `GET /admin/ai-models/slug/:slug`, `PATCH /admin/ai-models/:id` (`@RequiresIfMatch()` OCC — 412 drift / 428 missing), `DELETE /admin/ai-models/:id` |
 | Console | `apps/admin-console` feature `ai-models` (`ai-models-screen`); route `/ai-models` (tier 10–19, global) |
-| Tests | unit(api): `ai-model/__tests__/ai-model-admin.controller.test.ts`; unit(app): `ai-model/__tests__/aiModel.service.test.ts`; unit(console): `ai-models/components/__tests__/ai-models-screen.test.tsx`, `ai-models/api/__tests__/ai-models-api.test.ts` |
+| Tests | unit(api): `ai-model/__tests__/ai-model-admin.controller.test.ts`; unit(app): `ai-model/__tests__/aiModel.service.test.ts`; unit(console): `ai-models/components/__tests__/ai-models-screen.task1023.test.tsx`, `ai-models/api/__tests__/ai-models-api.test.ts` |
 
 ### M2 — Model discovery & registration — NEW
 
@@ -38,7 +38,7 @@ extension.
 | App / service | `apps/api` (discovery probes upstream provider hosts via `HttpService`, URLs from `IConfigService`) |
 | Key modules | `apps/api/src/modules/ai-model` (`ai-model-discovery.controller.ts`, `ai-model-discovery.service.ts`) |
 | Prisma models | `AiModel` (a discovered model is registered as an `AiModel` row) |
-| Key API endpoints | `@Controller('admin/ai-models')`: `GET /admin/ai-models/discovery` (probe available models), `POST /admin/ai-models/discovery/register` (register a discovered model into the registry) |
+| Key API endpoints | `@Controller('admin/ai-models')`: `GET /admin/ai-models/discovery` (probe available models); `POST /admin/ai-models/discovery/register` answers **410** (TASK-860). Registering from a provider's discovered list is `POST /admin/ai-models/register-from-provider` (TASK-1166, M8), fed by `GET /admin/providers/:service/:slug/discover` |
 | Console | `apps/admin-console` feature `ai-models` discovery drawer (`discovery-drawer`) under route `/ai-models` (tier 10–19, global) |
 | Tests | unit(api): `ai-model/__tests__/ai-model-discovery.controller.test.ts`; unit(console): `ai-models/components/__tests__/discovery-drawer.test.tsx`; e2e: `ai-model-discovery.spec.ts` |
 
@@ -47,7 +47,10 @@ extension.
 "Which model runs which NON-agent task" (`guardrail.*`, `nlp.*`, `harness.judge`, `vlm.extract` —
 `AI_TASK_KEYS`). The elected (`isDefault`) row per `(tenant, taskKey)` binds a catalogue model by FK;
 `AiRoutingPolicyService.resolveDefault` resolves tenant → SYSTEM on absence. Text generation, ASR and TTS
-are NOT keyed here — they select through the tenant's assigned `Agent` (TASK-861/876/879). `AiTaskDefault`
+are selected through the tenant's assigned `Agent` (TASK-861/876/879); since TASK-1150 their TASK DEFAULTS
+(`text.generation`, `stt.transcribe`, `tts.synthesize`) are tiers 3 and 4 of the inference order, and since
+TASK-1166 (OD-5) each tier contributes up to 3 enabled rows by `priority` (`agent/inference-chain.ts`). OD-7:
+`PATCH /admin/ai-models/:id/platform-default` writes the SYSTEM routing row. `AiTaskDefault`
 was absorbed by TASK-862, its table dropped by the TASK-870 wave-3a migration and its service + controller
 deleted by TASK-881.
 
@@ -57,7 +60,7 @@ deleted by TASK-881.
 | Key modules | `apps/api/src/modules/ai-routing-policy` (`ai-routing-policy-admin.controller.ts`); `packages/applications/src/services/ai-routing-policy` (`ai-routing-policy.service.ts` — `resolveDefault`, `getEffective`; `constants.ts` — `AI_TASK_KEYS`, `SUPER_ADMIN_ONLY_TASK_PREFIXES`) |
 | Prisma models | `AiRoutingPolicy` (`db_main/ai-routing-policy.prisma`) |
 | Key API endpoints | `@Controller('admin/routing-policies')`: `GET`/`POST /admin/routing-policies`, `GET`/`PATCH`/`DELETE /admin/routing-policies/:id` (`PATCH` under `If-Match`), `POST …/:id/activate`, `POST …/:id/default` (elect; `If-Match`), `POST …/:id/promote`, `GET …/effective`, `GET …/export`, `POST …/import`. Every write is SUPER_ADMIN-only (imperative `assertSuperAdmin`, rule 05 `AUTH-NOTE`); `nlp.*` / `harness.*` / `guardrail.*` also pin the runtime read to SYSTEM |
-| Console | No tenant screen. The SYSTEM election is edited from the `ai-models` screen's "platform default for task" action (`/ai-models`, tier 10–19, global); the effective selections a tenant uses appear in `ai-providers` "used by" (`GET admin/routing-policies?tenantId=`) |
+| Console | `apps/admin-console` feature `task-defaults` (route `/task-defaults`, TASK-1166): the platform view edits SYSTEM defaults per task with ordered fallbacks and the retry panel; the tenant view shows its own default over the inherited platform default and the full 4-step order |
 | Tests | unit(app): `ai-routing-policy/__tests__/{ai-routing-policy.service,ai-routing-policy.resolve-default,task-key-vocabulary,routing-gates,ai-task-kind}.test.ts`; unit(api): `ai-routing-policy/__tests__/ai-routing-policy-admin.controller.test.ts`; e2e: `task-779-policy-boundaries.spec.ts` |
 
 ### M4 — AI runtime profiles — RETIRED (TASK-862)
@@ -105,6 +108,54 @@ per-step trajectory, with retention.
 | Console | `apps/admin-console` features `ai-operations-runs` (route `/ai-operations/runs`) + `ai-operations-metrics` (route `/ai-operations/metrics`), tier 10–19 global. These are the "super-admin-only screen over per-tenant data" pattern: `(global)` tier + `WorkingTenantGate` (see rule 13 §Routing) |
 | Tests | unit(api): `agent-trajectory/__tests__/agent-trajectory.controller.test.ts`; unit(app): `agent-trajectory/__tests__/{agent-trajectory.service,agent-trajectory.token-budget}.test.ts`, `agent-trajectory-retention/__tests__/agent-trajectory-retention.service.test.ts`; unit(console): `ai-operations-runs/components/__tests__/{ai-operations-runs-screen,step-stats}.test.tsx`, `ai-operations-metrics/components/__tests__/ai-operations-metrics-screen.test.tsx`, `ai-operations-metrics/api/__tests__/aggregate.test.ts`; e2e: `apps/api/tests/e2e/trajectory-admin.spec.ts` (agent-trajectory admin read plane — pagination, projection, 404-over-403) |
 
+### M8 — Built-in self-hosted providers and register from provider — NEW (TASK-1166)
+
+A platform admin registers any OpenAI-compatible server as a SYSTEM `AiProviderConnection(provider='openai-compatible')` with a `providerType` (`ollama | lm-studio | hope-vllm | hope-llama-cpp | custom`), several per service by `slug` (OD-1), and registers its discovered models as built-in SYSTEM `AiModel` rows. The provider-type list lives once in `@arcaai/types`.
+
+| Field | Value |
+|---|---|
+| App / service | `apps/api` + `apps/text` / `apps/stt` / `apps/tts` (SYSTEM `openai-compatible` calls, locality `local`, no platform header) |
+| Key modules | `packages/types/src/ai-provider-types.ts`; `packages/applications/src/services/ai-provider-connection` (`ai-provider-connection.service.ts` `assertWriteAllowed`); `packages/applications/src/services/ai-model` (`aiModel.service.ts` `registerFromProvider`) |
+| Prisma models | `AiProviderConnection.providerType` (`db_main/ai-provider-connection.prisma`), `AiModel` |
+| Key API endpoints | `@Controller('admin/providers')`: `GET /admin/providers/:service/:slug/discover`; `@Controller('admin/ai-models')`: `POST /admin/ai-models/register-from-provider` |
+| Console | `apps/admin-console` feature `ai-providers` (`/ai-providers`, `/ai-providers/[id]`: Built-in and Tenant endpoints tabs, Register provider wizard, detail tabs Overview / Models / Runtime / Settings) |
+| Tests | unit(app): `ai-provider-connection/__tests__/{ai-provider-connection.system-openai-compatible,ai-provider-connection.engine-rows.characterisation}.task1166.test.ts`, `ai-model/__tests__/ai-model.register-from-provider.task1166.test.ts`; unit(types): `ai-provider-types.drift.task1166.test.ts`; pytest: `test_task1166_system_openai_compatible.py` (text, stt, tts); e2e: owed (TASK-1166 lane L5) |
+
+### M9 — Model availability: plan limits and tenant opt-outs — NEW (TASK-1166, D-3)
+
+| Field | Value |
+|---|---|
+| App / service | `apps/api` |
+| Key modules | `packages/applications/src/services/ai-model` (`model-availability.ts`, `availability/model-availability-admin.service.ts`); `packages/applications/src/services/tenant-ai-opt-out`; resolver checks in `ai-provider-connection/provider-credential-resolver.ts`, `ai-provider-connection/assert-provider-available.ts`, `agent/inference-chain.ts` |
+| Prisma models | `AiModel.limitedToPlans`, `TenantAiOptOut` (`db_main/tenant-ai-opt-out.prisma`) |
+| Key API endpoints | `@Controller('admin/ai-models')`: `PATCH /admin/ai-models/:id/availability` (dry-run impact), `GET`/`PUT /admin/ai-models/opt-outs`; the catalogue `GET /admin/ai-models/catalogue` carries `notInPlan` / `optedOut` |
+| Console | `apps/admin-console` feature `ai-models` (`/ai-models`: availability editor, tenant Models view with per-model switch), agent model picker, plan edit list |
+| Tests | unit(app): `ai-model/__tests__/{model-availability,aiModel.catalogue.availability}.task1166.test.ts`, `tenant-ai-opt-out/__tests__/tenant-ai-opt-out.service.task1166.test.ts`, `agent/__tests__/text-agent-resolver.availability.task1166.test.ts`; e2e: owed (TASK-1166 lane L5) |
+
+### M10 — Inference activity: requests, providers, health — NEW (TASK-1166)
+
+Cross-tenant read of `AiInferenceAttempt` grouped into requests (serving tier = `candidateKind`), plus a scheduled health sweep that writes `AiProviderConnection.healthStatus`.
+
+| Field | Value |
+|---|---|
+| App / service | `apps/api` |
+| Key modules | `apps/api/src/modules/ai-inference-activity`; `packages/applications/src/services/ai-inference-attempt` (`ai-inference-activity.service.ts`, `inference-request-grouping.ts`); `packages/applications/src/services/ai-provider-connection/health` (sweep, Redis `SET NX EX` lock, `inference.health.*` settings) |
+| Prisma models | `AiInferenceAttempt` (`db_main/ai-inference-attempt.prisma`), `AiProviderConnection.healthStatus` |
+| Key API endpoints | `GET /admin/inference-requests`, `GET /admin/inference-requests/:requestId`, `GET /admin/inference-activity/summary`, `GET /admin/inference-activity/providers` (super admin: all tenants; tenant admin: own; foreign tenant 404) |
+| Console | `apps/admin-console` features `ai-activity` (`/ai-activity`), `ai-platform-overview` (`/ai-platform`) |
+| Tests | unit(app): `ai-inference-attempt/__tests__/ai-inference-activity.service.task1166.test.ts`, `ai-provider-connection/health/__tests__/provider-health.service.task1166.test.ts`; unit(api): `ai-inference-activity/__tests__/ai-inference-activity.controller.task1166.test.ts`; integration: `packages/domains/src/integration/ai-inference-activity-repository.integration.test.ts`; e2e: owed (TASK-1166 lane L5) |
+
+### M11 — Platform control of tenant endpoints — NEW (TASK-1166, D-2)
+
+| Field | Value |
+|---|---|
+| App / service | `apps/api` |
+| Key modules | `apps/api/src/modules/ai-provider-governance`; `packages/applications/src/services/ai-provider-connection/governance`; notifier `packages/applications/src/services/notification/producers/ai-endpoint-governance.notifier.ts` |
+| Prisma models | `AiProviderConnectionAction` (`db_main/ai-provider-connection-action.prisma`), `AiProviderConnection.resourceStatus = SUSPENDED`, `NotificationCategory.AI_PROVIDER` |
+| Key API endpoints | `POST /admin/providers/:service/:slug/suspend`, `POST …/restore`, `GET …/actions`; cross-tenant `PUT` (body `reason`) and `DELETE` (`?reason=`) on `/admin/providers/:service/:slug` require a reason. OD-13: a suspended endpoint is skipped; a suspended default cloud row blocks that provider |
+| Console | `apps/admin-console` feature `ai-providers` tenant endpoint detail (Acting-on banner, raw-data notice, reason dialogs, action history) |
+| Tests | unit(app): `ai-provider-connection/governance/__tests__/ai-provider-connection.governance.task1166.test.ts`, `ai-provider-connection/__tests__/ai-provider-connection.governance-wiring.task1166.test.ts`; unit(api): `ai-provider-governance/__tests__/ai-provider-governance.controller.task1166.test.ts`; e2e: owed (TASK-1166 lane L5) |
+
 ## Honest notes / gaps
 
 - **M4 (runtime profiles) is retired** — nothing to cover. (M7's agent-trajectory admin read plane IS covered by `apps/api/tests/e2e/trajectory-admin.spec.ts`.)
@@ -113,4 +164,4 @@ per-step trajectory, with retention.
 - Model discovery probes are upstream-host dependent; the discovery e2e (`ai-model-discovery.spec.ts`) covers registration, not live probing of every provider host.
 - **Text/RAG embedding is infra-tier, not catalog-tier — by design, not omission.** The `FEATURE_EXTRACTION`/`SENTENCE_SIMILARITY` `ModelTaskType` values have no seeded `AiModel` row. Verified 2026-07-28: `AI_TASK_KEYS` (`packages/applications/src/services/ai-routing-policy/constants.ts`) has no embedding task key, and `apps/harness`'s only embedding consumer (`RetrievalConfig` → `EmbeddingsClient`, `apps/harness/src/harness/core/config.py` + `services/embeddings_client.py`) resolves its endpoint/model entirely from `HARNESS_RETRIEVAL_EMBEDDINGS_*` env vars — never from `AiModel`/`AiProviderConnection`/`AiRoutingPolicy`. There is no DB-catalog lookup for a text embedder anywhere in the codebase. Do not re-flag this as a Day-1-defaults gap without first confirming a new resolver actually reads an embedding row from the catalog.
 
-Last verified: 2026-09-29
+Last verified: 2026-11-08 (TASK-1166 M8–M11 added; M2/M3 updated)

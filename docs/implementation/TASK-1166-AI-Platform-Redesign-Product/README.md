@@ -2,11 +2,11 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress (plan approved 2026-11-08; W0 next) |
+| Status | In Progress — W0 to W5 merged into `dev-2.3` (not pushed); gap-closing round L1 to L5 underway (owner, 2026-11-08) |
 | Type | feature |
 | Tier | Major. Risk flags: tenancy / authz, PHI, DB schema + migration, public API / route / SDK contract, config tier / cascade |
 | Base branch | `dev-2.3` |
-| Design | `~/agent-hub/designs/hope-v2/platform-console/project/AIPlatform-Journeys.dc.html` + the 57 Proposed AI Platform boards (published artifact `GmmgDTP6aFnxawpfobaLoR`, version `1794139079-fe76`); snapshots in `../snapshots/` |
+| Design | `~/agent-hub/designs/hope-v2/platform-console/project/AIPlatform-Journeys.dc.html` + the 57 Proposed AI Platform boards (published artifact `GmmgDTP6aFnxawpfobaLoR`, current version `1794141544-1620`); snapshots in `../snapshots/` |
 | Design plan + owner decisions | `~/agent-hub/work/hope-v2/plans/ai-platform-redesign.md` (D-1 to D-4), frozen contract `ai-platform-redesign-contract.md` |
 | Code gaps | `~/agent-hub/designs/hope-v2/platform-console/GAPS.md` § "AI Platform redesign" |
 | Related | `TASK-1167` (remove the TRIAL plan, OD-3) |
@@ -368,16 +368,7 @@ Follow-ups surfaced by these lanes (not fixed):
 - **The five API artifacts were regenerated once**, after every lane (`b356ae322`): `api:build`, `api:route-manifest`, `api:openapi`, `api:portal`, `vox-node gen:admin` all exit 0; `api:openapi:check`, `api:portal:check`, `gen:admin:check` all exit 0. The route manifest now carries the suspend, opt-out, inference-request, register-from-provider, discover and availability routes, and no `trial-expiry` route.
 - **SDK:** `AI_PROVIDER` was added to the hand-written `NotificationCategory` unions in `@arcaai/vox-node` and `@arcaai/vox` (vox-node / vox typecheck 0, vox-node tests 995 passed), with changeset `task-1166-ai-provider-notification` (minor). TASK-1167's removal of `runTrialExpiry` and TRIAL from `hope.admin.*` got its own changeset `task-1167-remove-trial-plan` (major for vox-node).
 
-Wiring still owed by the orchestrator (after W1 merges): W4 integration points:
-- reason on cross-tenant PUT/DELETE;
-- `assertTenantMayEnable`;
-- the `governance` block on the tenant GET;
-- a repository finder that sees SUSPENDED rows (today a tenant PUT on a suspended row would try to insert it again);
-- OD-13 semantics for a suspended default cloud row;
-- registering the module and adding its admin-scope-audit rows;
-- `NotificationCategory.AI_PROVIDER` (schema + migration; until then the notifier logs and the action still succeeds).
-
-Also owed: the five API artifacts, the e2e specs listed by each lane, and the W3-M1 integration test (written, NOT RUN: local test infra down).
+**Wiring: done.** All the W4 integration points above landed with the W4 wiring merge (round 3), as did `ProviderHealthServiceModule` and the five API artifacts (`b356ae322`). OD-13 is enforced in the resolver by W2.
 
 Lane findings recorded here:
 - W4 A-4: notifications are per user, so tenant admins get them and clinicians never do. No audience change is needed.
@@ -398,4 +389,5 @@ Lane findings recorded here:
 | 2026-11-08 | W1 merged (`edab666d4`), TRIAL semantic conflict resolved; opt-out routes moved to `admin/ai-models/opt-outs`; W4 wiring underway; W2, W5-C1 and W5-C3/C4 proposed. |
 | 2026-11-08 | Round 3: W4 wiring, W2 and W5-C3/C4 merged with post-merge gates; W2 API typecheck fix `5dfe9d308`; follow-ups recorded. |
 | 2026-11-08 | W5-C1 merged; full admin-console suite green after the merge. |
+| 2026-11-08 | Stage ③ on the merged tree: 40 of 43 turbo tasks green. The 3 failures are environment-only (`updateWithVersion.postgres.test.ts` needs live Postgres; `task-1021-vllm-seed.test.ts` reaches Vault :8201 under `.env.test`), pre-existing (`config-plane-seed.test.ts`, TASK-1165), or flaky under load (`settings-registry-screen.test.tsx`, 44/44 alone). Python full unit suites: text 2991, stt 4567, harness 5648, guardrail 1449, tts 627 passed. Gap round: tenant HTTP clients `trust_env=False` (`f4ead116d`; TTS Sarvam + openai-compatible, text guarded pool; STT already did); lanes L2 (routing), L3/L4 (activity agent field, Attempts tab, endpoint health) and L5 (e2e specs) proposed. Traceability M8–M11 added. |
 | 2026-11-08 | W5-C2 merged; all lanes in. Five API artifacts regenerated with checks green; SDK `AI_PROVIDER` category plus changesets. |
