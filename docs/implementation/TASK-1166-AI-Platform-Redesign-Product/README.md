@@ -366,6 +366,20 @@ Follow-ups surfaced by these lanes (not fixed):
 
 **W5-C2 merged:** `refs/heads/agent/task-1166-c2-models-ad1f09` @ `661ef551e`, merge `merge(task-1166): W5-C2 Model registry…`. It brings register from provider, the availability editor with dry-run impact, the model detail drawer, the tenant Models view with per-model switch and "Not in your plan", the agent model picker grouped Built-in / Your endpoints with blocked options, and the plan-edit list of models limited to the plan. Post-merge: full admin-console suite 778 files / 7067 tests passed; typecheck 0; lint 0. NOT RUN: a live-browser check.
 
+### Gap round (OD-15 / OD-16, 2026-11-08 → 09)
+
+| Gap / finding | Lane | Branch @ commit | Post-merge gate (primary checkout) |
+|---|---|---|---|
+| Tenant HTTP clients trusted the host environment (`.netrc`, `HTTPS_PROXY`) | L1 (orchestrator) | `f4ead116d` on `dev-2.3` | Sarvam and text guarded-pool tests RED → GREEN; tts unit 627, text subset 1298 passed; ruff clean |
+| Task-default edit not atomic; tenant step 4 "Set by HOPE"; override count capped at 50 | L2 | `refs/heads/agent/exciting-sanderson-1e68fa` @ `788ff1031` | applications `ai-routing-policy` + `agent` 1241, api routing + bootstrap 432, console task-defaults 20 passed; typecheck 0 |
+| No agent field on attempts; no Attempts tab; no tenant-endpoint health on the Overview | L3/L4 | `refs/heads/agent/sharp-edison-fd2864` @ `4a82358ff` (migration `20261108160507_task_1166_inference_attempt_agent`) | full replay on a throwaway DB → empty diff; domains 1444, applications 2098, api 577, contracts 630, console 50 passed; py-obs 183, text 3000, stt 4571 passed |
+| e2e specs owed; `inference-engines.spec.ts` targeted retired routes | L5 | `refs/heads/agent/admiring-almeida-7f0da4` @ `a5826d652` | specs merged (run in the local phase below) |
+| `AiModel.isPlatformDefaultFor` duplicated the routing election (OD-16) | OD-16 (subagent) | `refs/heads/worktree-agent-ac6002f3302e719a5` @ `fe714ec51` (migration `20261108230000_task_1166_drop_ai_model_is_platform_default_for`, backfills missing SYSTEM chain elections before the DROP) | replay → empty diff; gen checks no drift; applications `ai-model` + `ai-routing-policy` 1112, api `ai-model` 132 passed; typecheck 0. The response field is derived from routing rows for every kind. Writes cover only the three chain kinds; the console edits only those |
+
+Artifacts regenerated after the round (`37cc44a61`), all three checks green. The changeset declares a vox-node major: the create request no longer accepts `isPlatformDefaultFor`.
+
+Known limit (OD-16): a model whose only text-generation election sits on another key (`harness.judge`, `nlp.topic`) shows Text generation ticked in the platform-default dialog, and unticking it changes nothing there. The field does not carry the key.
+
 **All lanes merged (2026-11-08).** Closing steps by the orchestrator:
 - **The five API artifacts were regenerated once**, after every lane (`b356ae322`): `api:build`, `api:route-manifest`, `api:openapi`, `api:portal`, `vox-node gen:admin` all exit 0; `api:openapi:check`, `api:portal:check`, `gen:admin:check` all exit 0. The route manifest now carries the suspend, opt-out, inference-request, register-from-provider, discover and availability routes, and no `trial-expiry` route.
 - **SDK:** `AI_PROVIDER` was added to the hand-written `NotificationCategory` unions in `@arcaai/vox-node` and `@arcaai/vox` (vox-node / vox typecheck 0, vox-node tests 995 passed), with changeset `task-1166-ai-provider-notification` (minor). TASK-1167's removal of `runTrialExpiry` and TRIAL from `hope.admin.*` got its own changeset `task-1167-remove-trial-plan` (major for vox-node).
@@ -393,3 +407,4 @@ Lane findings recorded here:
 | 2026-11-08 | W5-C1 merged; full admin-console suite green after the merge. |
 | 2026-11-08 | Stage ③ on the merged tree: 40 of 43 turbo tasks green. The 3 failures are environment-only (`updateWithVersion.postgres.test.ts` needs live Postgres; `task-1021-vllm-seed.test.ts` reaches Vault :8201 under `.env.test`), pre-existing (`config-plane-seed.test.ts`, TASK-1165), or flaky under load (`settings-registry-screen.test.tsx`, 44/44 alone). Python full unit suites: text 2991, stt 4567, harness 5648, guardrail 1449, tts 627 passed. Gap round: tenant HTTP clients `trust_env=False` (`f4ead116d`; TTS Sarvam + openai-compatible, text guarded pool; STT already did); lanes L2 (routing), L3/L4 (activity agent field, Attempts tab, endpoint health) and L5 (e2e specs) proposed. Traceability M8–M11 added. |
 | 2026-11-08 | W5-C2 merged; all lanes in. Five API artifacts regenerated with checks green; SDK `AI_PROVIDER` category plus changesets. |
+| 2026-11-09 | Gap round merged: L2, L3/L4, L5, OD-16 (+ L1 earlier); artifacts regenerated. Local verification started. |
