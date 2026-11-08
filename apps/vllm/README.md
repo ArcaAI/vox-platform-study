@@ -53,8 +53,8 @@ token = dev bypass only when running locally; fail closed when deployed. `/v1/*`
 ```
 
 This is a THIN HOPE implementation of the OpenAI schema over this service's own
-`VllmWhisperEngine`, **not** vLLM's upstream transcription handler (D-8): vLLM 0.30.0's
-handler prefixes prior text with `<|prev|>` (not a Whisper token) and leaves
+`VllmWhisperEngine`, **not** vLLM's upstream transcription handler (D-8): vLLM's handler
+(still in 0.33.0; upstream #53206 and #53144 open) prefixes prior text with `<|prev|>` (not a Whisper token) and leaves
 `SamplingParams.max_tokens` at 16. Here the budget is always the whole remaining decoder
 context. A stock `openai.AsyncOpenAI(base_url=…/v1, api_key=<token>,
 default_headers={"X-Tenant-Id": …}).audio.transcriptions.create(...)` works unchanged
@@ -133,7 +133,7 @@ by the resident engine until it is evicted.
 At build, a `transcription` row's class is resolved from the checkpoint's `config.json`
 (`get_model_cls`) and checked BEFORE the weights load onto the GPU:
 
-* not `SupportsTranscription` → `FAMILY_UNSUPPORTED`. vLLM 0.30.0 implements it for Whisper,
+* not `SupportsTranscription` → `FAMILY_UNSUPPORTED`. vLLM 0.33.0 implements it for Whisper,
   Voxtral, Gemma3n, Granite Speech, Qwen3-ASR, Cohere-Transcribe, Canary, GLM-ASR, FunASR,
   FireRedASR2 and others; NeMo-only models (Parakeet, Nemotron RNNT) and MedASR are out.
 * a `sample_rate` other than 16 kHz → `SAMPLE_RATE_UNSUPPORTED` (this service feeds every
@@ -282,10 +282,10 @@ closing the pool.
 
 ## Dependency isolation
 
-vLLM 0.30.0 pins `torch==2.13.0`, `fastapi<0.137` and `transformers>=5.10.4`; the root uv
+vLLM 0.33.0 pins `torch==2.14.0` (CUDA 13.0 only) and its own `fastapi` and `transformers`; the root uv
 workspace cannot hold that (every member needs `fastapi>=0.141.1`). So `apps/vllm` has its
 own `pyproject.toml` + `uv.lock` (path sources for `hope-env` / `hope-obs`); the image is
-`vllm/vllm-openai:v0.30.0` (digest-pinned) with the shell installed on top, constrained to
+`vllm/vllm-openai:v0.33.0` (digest-pinned; TASK-1165 upgrade from 0.30.0) with the shell installed on top, constrained to
 the image's versions. `redis` (push invalidation and the residency heartbeat) is declared in
 `pyproject.toml`, so the image installs it. Lazily imported and undeclared on purpose:
 `huggingface_hub` (the HF pull) and `pynvml` (vLLM's `nvidia-ml-py`; the image build asserts it).

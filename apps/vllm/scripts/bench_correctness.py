@@ -145,7 +145,7 @@ def run_hf_cohere_asr(args: argparse.Namespace) -> dict[str, Any]:
     processor = CohereAsrProcessor.from_pretrained(args.model_dir)
     model = CohereAsrForConditionalGeneration.from_pretrained(
         args.model_dir, torch_dtype=torch.bfloat16
-    ).to("cuda")
+    ).to("cuda")  # type: ignore[arg-type]  # transformers types .to() as a module wrapper
     model.eval()
     out: dict[str, Any] = {}
     for clip in list_clips(args.clips):
@@ -175,7 +175,7 @@ def run_hf(args: argparse.Namespace) -> dict[str, Any]:
     processor = WhisperProcessor.from_pretrained(args.model_dir)
     model = WhisperForConditionalGeneration.from_pretrained(
         args.model_dir, torch_dtype=torch.float16
-    ).to("cuda")
+    ).to("cuda")  # type: ignore[arg-type]  # transformers types .to() as a module wrapper
     model.eval()
     out: dict[str, Any] = {}
     for clip in list_clips(args.clips):
@@ -197,7 +197,7 @@ def run_hf(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def run_ct2(args: argparse.Namespace) -> dict[str, Any]:
-    from faster_whisper import WhisperModel
+    from faster_whisper import WhisperModel  # type: ignore[import-untyped]
 
     model = WhisperModel(args.model_dir, device="cuda", compute_type="float16")
     if args.force_multilingual:
