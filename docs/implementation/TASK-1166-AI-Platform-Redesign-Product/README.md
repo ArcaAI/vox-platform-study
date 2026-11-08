@@ -40,6 +40,8 @@ Design decisions taken by the owner (Tap Huynh) on 2026-11-08, before this ticke
 | OD-10 | A tenant may edit a suspended endpoint but not enable it. Only the platform restores it. |
 | OD-11 | A per-provider tenant switch-off covers built-in self-hosted providers and lives in `TenantAiOptOut`. |
 | OD-12 | One ticket, in waves W0 to W5, each merged and gated on its own. |
+| OD-13 | (owner, 2026-11-08, after W4) A SUSPENDED tenant endpoint is skipped and the chain moves on: agent fallbacks and task defaults, respecting autoSwitch. When it is the tenant's DEFAULT cloud account, the platform credential does NOT take over: that provider is blocked like a veto. |
+| OD-14 | (owner, 2026-11-08) Merge the W1-P2, W3-M1, W3-M2 and W4 lane branches into `dev-2.3` from the primary checkout, with gates re-run after each merge. No push. |
 
 Schema note from OD-3: the new enums (`AiProviderHealth`, `AiConnectionAction`) go in their own model files, not `enums.prisma`. That keeps W0 and TASK-1167 on separate files.
 
