@@ -54,6 +54,12 @@ export interface IAiProviderConnectionEntity extends IBaseTenantEntity {
   rpmLimit?: number | null;
   tpmLimit?: number | null;
   timeoutS?: number | null;
+  // TASK-1166 — provider type label for a self-hosted row; NULL for a cloud vendor.
+  providerType?: string | null;
+  // TASK-1166 — persisted health, written only by the probe job.
+  healthStatus?: string;
+  healthCheckedAt?: Date | null;
+  healthDetail?: Record<string, unknown> | null;
 }
 
 export class AiProviderConnectionEntity extends BaseTenantEntity {
@@ -77,6 +83,10 @@ export class AiProviderConnectionEntity extends BaseTenantEntity {
   private _rpmLimit?: IAiProviderConnectionEntity['rpmLimit'];
   private _tpmLimit?: IAiProviderConnectionEntity['tpmLimit'];
   private _timeoutS?: IAiProviderConnectionEntity['timeoutS'];
+  private _providerType?: IAiProviderConnectionEntity['providerType'];
+  private _healthStatus: string;
+  private _healthCheckedAt?: IAiProviderConnectionEntity['healthCheckedAt'];
+  private _healthDetail?: IAiProviderConnectionEntity['healthDetail'];
 
   constructor(init: IAiProviderConnectionEntity) {
     super(init);
@@ -97,6 +107,10 @@ export class AiProviderConnectionEntity extends BaseTenantEntity {
     this._rpmLimit = init.rpmLimit;
     this._tpmLimit = init.tpmLimit;
     this._timeoutS = init.timeoutS;
+    this._providerType = init.providerType;
+    this._healthStatus = init.healthStatus ?? 'NOT_TESTED';
+    this._healthCheckedAt = init.healthCheckedAt;
+    this._healthDetail = init.healthDetail;
   }
 
   get service(): IAiProviderConnectionEntity['service'] {
@@ -241,6 +255,38 @@ export class AiProviderConnectionEntity extends BaseTenantEntity {
     this.setProperty('timeoutS', value);
   }
 
+  get providerType(): IAiProviderConnectionEntity['providerType'] {
+    return this._providerType;
+  }
+
+  set providerType(value: IAiProviderConnectionEntity['providerType']) {
+    this.setProperty('providerType', value);
+  }
+
+  get healthStatus(): string {
+    return this._healthStatus;
+  }
+
+  set healthStatus(value: string) {
+    this.setProperty('healthStatus', value);
+  }
+
+  get healthCheckedAt(): IAiProviderConnectionEntity['healthCheckedAt'] {
+    return this._healthCheckedAt;
+  }
+
+  set healthCheckedAt(value: IAiProviderConnectionEntity['healthCheckedAt']) {
+    this.setProperty('healthCheckedAt', value);
+  }
+
+  get healthDetail(): IAiProviderConnectionEntity['healthDetail'] {
+    return this._healthDetail;
+  }
+
+  set healthDetail(value: IAiProviderConnectionEntity['healthDetail']) {
+    this.setProperty('healthDetail', value);
+  }
+
   /**
    * TASK-958 — is this the row the provider-NAME cascade resolves to?
    *
@@ -296,6 +342,9 @@ export class AiProviderConnectionEntity extends BaseTenantEntity {
       if (value != null && (!Number.isInteger(value) || value < 1)) {
         throw new BusinessException(`${name} must be a positive integer when set`);
       }
+    }
+    if (!this._healthStatus) {
+      throw new BusinessException('healthStatus is required');
     }
   }
 }

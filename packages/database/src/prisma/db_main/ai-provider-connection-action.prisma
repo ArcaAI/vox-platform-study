@@ -1,0 +1,46 @@
+// =============================================================================
+// AI PROVIDER CONNECTION ACTION (TASK-1166, D-2)
+// =============================================================================
+
+/// One row per platform action on a TENANT's own endpoint: suspend, restore,
+/// edit or delete. `tenantId` is the endpoint's tenant, so the tenant can read
+/// who acted, when and why.
+///
+/// POSTURE (the `AiInferenceAttempt` one): tenant-scoped, append-only, no soft
+/// delete (listed in MODELS_WITHOUT_SOFT_DELETE), no sys-events of its own: the
+/// action's AuditLog entry is the sys-event on the AiProviderConnection.
+/// `connectionId` is a soft reference, so the record survives the endpoint
+/// being deleted; `connectionSlug` and `service` keep it readable afterwards.
+///
+/// VOCABULARY: `action` is `SUSPEND | RESTORE | EDIT | DELETE` as plain TEXT,
+/// governed by constants in @arcaai/applications. `reason` is the platform
+/// admin's typed reason (required, 10 to 500 characters).
+model AiProviderConnectionAction {
+  // meta fields
+  metaData Json?  @map("_metadata") @db.JsonB
+  version  Int    @default(1) @map("_version")
+  id       String @id @default(uuid(7))
+
+  // multi tenant fields
+  tenantId String
+
+  // core fields
+  connectionId   String
+  connectionSlug String
+  service        String
+  action         String
+  reason         String
+  actorUserId    String
+  actorName      String
+  changedFields  String[] @default([])
+
+  // audit fields. NOTE: no resource-status fields, see the posture above.
+  createdBy String?  @default("60000000-0000-0000-0000-000000000000")
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId], name: "AiProviderConnectionAction_tenantId_idx")
+  @@index([tenantId, connectionId, createdAt], name: "AiProviderConnectionAction_tenant_connection_createdAt_idx")
+  @@schema("core")
+}

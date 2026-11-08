@@ -105,6 +105,21 @@ model AiProviderConnection {
   tpmLimit      Int? // tokens per minute (LLM/embeddings); characters for TTS
   timeoutS      Int? // per-request timeout, seconds
 
+  // TASK-1166 — the provider TYPE the console shows for a self-hosted row
+  // (`ollama | lm-studio | hope-vllm | hope-llama-cpp | custom`; NULL for a
+  // cloud vendor). A label with per-type code behaviour (Runtime tab, typed
+  // context length); the list lives in `@arcaai/types` `ai-provider-types.ts`.
+  // Plain TEXT like `service`, so a new type costs no DDL.
+  providerType String?
+
+  // TASK-1166 — persisted health, written ONLY by the scheduled probe:
+  // `HEALTHY | DEGRADED | UNREACHABLE | NOT_TESTED` (plain TEXT, governed by
+  // constants in @arcaai/applications). `healthDetail` holds
+  // `{ errorClass, httpStatus }` only, never a message, URL or body.
+  healthStatus    String    @default("NOT_TESTED")
+  healthCheckedAt DateTime?
+  healthDetail    Json?     @db.JsonB
+
   // resource status fields
   resourceStatus          ResourceStatusType @default(ENABLED)
   resourceStatusUpdatedAt DateTime?
@@ -130,6 +145,9 @@ model AiProviderConnection {
   // connection could be deleted out from under the models that only it can
   // serve. `onDelete: Restrict` sits on the owning side.
   models          AiModel[]         @relation("AiModelSourceConnection")
+  // TASK-1166 — tenants that switched this built-in provider off. Back-relation
+  // only, required by Prisma.
+  tenantOptOuts   TenantAiOptOut[]  @relation("TenantAiOptOutConnection")
 
   // indexing — identity is (tenant, service, slug); at most one DEFAULT row per
   // (tenant, service, provider). NOTE: `map:` is what names the DATABASE index;

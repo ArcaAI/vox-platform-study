@@ -291,7 +291,28 @@ Roughly five waves; W1–W4 are 1–2 lane-days each, W5 is the largest (four co
 
 ## Implementation Summary
 
-Plan approved 2026-11-08 (OD-1 to OD-12). W0 (migration + domain trios) is done by the orchestrator first; wave sessions follow.
+Plan approved 2026-11-08 (OD-1 to OD-12).
+
+### W0 — schema, migration, domain trios (orchestrator, 2026-11-08, done)
+
+Migration `20261108122802_task_1166_ai_platform_providers_availability_governance` (additive only):
+- `AiProviderConnection`: `providerType`, `healthStatus` (default `NOT_TESTED`), `healthCheckedAt`, `healthDetail`.
+- `AiModel.limitedToPlans TenantPlan[]` (empty = every tenant).
+- New `TenantAiOptOut` (tenant-scoped, soft-delete columns, FK Cascade to `AiModel` / `AiProviderConnection`, unique per (tenant, model) and (tenant, connection), CHECK `TenantAiOptOut_exactly_one_target_check` written by hand).
+- New `AiProviderConnectionAction` (tenant-scoped, append-only, in `MODELS_WITHOUT_SOFT_DELETE`).
+- `ResourceType` gains `TenantAiOptOut`. Index `AiInferenceAttempt_startedAt_tenant_request_idx`.
+
+**Deviation from the frozen contract (orchestrator):** `healthStatus` and `action` are plain TEXT governed by constants in `@arcaai/applications`, not Prisma enums. This follows the `AiProviderConnection.service` and `AiInferenceAttempt` precedent (new value, no DDL). It also keeps W0 out of `enums.prisma`, which TASK-1167 edits. Lanes W2 to W4 own the constants: `AI_PROVIDER_HEALTH_STATUSES = ['HEALTHY','DEGRADED','UNREACHABLE','NOT_TESTED']` and `AI_CONNECTION_ACTIONS = ['SUSPEND','RESTORE','EDIT','DELETE']`.
+
+Domain: `TenantAiOptOut*` and `AiProviderConnectionAction*` entity, factory, mapper and repository were written by hand and registered in `CoreDatabaseModule`; the barrels are updated. `AiProviderConnection` and `AiModel` entities and factories carry the new columns. The allow-lists `TENANT_SCOPED_MODELS` (+2, 105) and `MODELS_WITHOUT_SOFT_DELETE` (+1) are updated.
+
+Evidence:
+- Migration replayed onto a throwaway shadow DB (`timescale/timescaledb-ha:pg18-all`, port 55432, removed afterwards). `prisma migrate diff --from-config-datasource --to-schema src/prisma/db_main --script` → `-- This is an empty migration.` The CHECK refuses a row with no target (`DETAIL: Failing row contains …`).
+- `gen:model:check` → `no drift — 225 generated file(s)`. `generate-data-entity --check` / `generate-factory --check` → `no drift — 120 generated file(s)`, `Schema coverage OK`.
+- RED seen: `tenant-scope.test.ts` against the old allow-list → `Tests 3 failed | 110 passed`; GREEN → `113 passed`. The entity invariant tests in `ai-platform-w0.task1166.test.ts` were written after the entities; a mutation (invariants disabled) → `2 failed | 7 passed`; restored → `9 passed`.
+- Gate ②: `@arcaai/domains` test → `Test Files 220 passed | 2 skipped`, `Tests 2287 passed`. `@arcaai/database` test → `1 failed | 2781 passed`. The one failure is pre-existing and not caused by W0: `config-plane-seed.test.ts` expects `deployment:gitlab` enabled, but commit `6ff46fa91` (TASK-1165 BUG-101) ships it disabled. W0 touches no seed. `typecheck` of database, domains and applications → exit 0. `lint` of database and domains → exit 0.
+
+NOT RUN: syncing the local dev DB (`pnpm db:push`), because local Postgres was not running (port 5432 closed). The next `pnpm db:push` / `pnpm db:all` applies it. Also not run: e2e and integration (later waves).
 
 ## Change History
 
@@ -299,3 +320,4 @@ Plan approved 2026-11-08 (OD-1 to OD-12). W0 (migration + domain trios) is done 
 |---|---|
 | 2026-11-08 | Ticket created; Phases 1–3 (requirements, current state, plan) written from the 57 Proposed boards, D-1 to D-4 and the code survey. Status Pending approval. |
 | 2026-11-08 | Owner approved the plan: OD-1 to OD-12. OQ-3 changed: plans consolidate to STARTER / PRO / ENTERPRISE, and TRIAL removal is split into TASK-1167. Status In Progress. |
+| 2026-11-08 | W0 done: migration `20261108122802_task_1166_…`, domain trios, allow-lists. `healthStatus` / `action` are TEXT, not enums (deviation recorded). |

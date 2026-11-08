@@ -114,3 +114,5 @@ export * from './GuardrailEvaluationFactory';
 export * from './GuardrailNoticeFactory';
 export * from './GuardrailPolicyRevisionFactory';
 export * from './AiInferenceAttemptFactory';
+export * from './AiProviderConnectionActionFactory';
+export * from './TenantAiOptOutFactory';

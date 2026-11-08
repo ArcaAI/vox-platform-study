@@ -68,6 +68,10 @@ export const TENANT_SCOPED_MODELS: ReadonlySet<string> = new Set([
   'AiActivityRun',
   // ai-inference-attempt.prisma (1)
   'AiInferenceAttempt',
+  // ai-provider-connection-action.prisma (1) — TASK-1166
+  'AiProviderConnectionAction',
+  // tenant-ai-opt-out.prisma (1) — TASK-1166
+  'TenantAiOptOut',
   // audit.prisma (1)
   'AuditLog',
   // webhook.prisma (1)

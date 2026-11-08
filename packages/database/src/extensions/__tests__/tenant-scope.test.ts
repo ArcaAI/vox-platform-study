@@ -186,7 +186,16 @@ describe('TENANT_SCOPED_MODELS allow-list', () => {
     // PHI ciphertext) and `DocumentTemplateAssignment` (per-scope template preference). Both are
     // tenant-owned rows, never SYSTEM-shared-read (TASK-1110 found the list grew but this count did not).
     // +1 (103): TASK-1150 adds `AiInferenceAttempt` — the per-attempt inference record, tenant-owned, never SYSTEM-shared-read.
-    expect(TENANT_SCOPED_MODELS.size).toBe(103);
+    // +2 (105): TASK-1166 adds `AiProviderConnectionAction` (platform actions on a tenant endpoint) and
+    // `TenantAiOptOut` (a tenant's switch-off of a built-in model or provider). Both tenant-owned, never shared-read.
+    expect(TENANT_SCOPED_MODELS.size).toBe(105);
+  });
+
+  it('TASK-1166 — scopes AiProviderConnectionAction + TenantAiOptOut and never widens them to SYSTEM', () => {
+    for (const model of ['AiProviderConnectionAction', 'TenantAiOptOut']) {
+      expect(TENANT_SCOPED_MODELS.has(model), model).toBe(true);
+      expect(SYSTEM_SHARED_READ_MODELS.has(model), model).toBe(false);
+    }
   });
 
   it('TASK-1150 — scopes AiInferenceAttempt and never widens it to SYSTEM', () => {
