@@ -42,6 +42,8 @@ Design decisions taken by the owner (Tap Huynh) on 2026-11-08, before this ticke
 | OD-12 | One ticket, in waves W0 to W5, each merged and gated on its own. |
 | OD-13 | (owner, 2026-11-08, after W4) A SUSPENDED tenant endpoint is skipped and the chain moves on: agent fallbacks and task defaults, respecting autoSwitch. When it is the tenant's DEFAULT cloud account, the platform credential does NOT take over: that provider is blocked like a veto. |
 | OD-14 | (owner, 2026-11-08) Merge the W1-P2, W3-M1, W3-M2 and W4 lane branches into `dev-2.3` from the primary checkout, with gates re-run after each merge. No push. |
+| OD-15 | (owner, 2026-11-08, gap round) Fix every open gap and finding, verify locally (infra up, integration, API e2e, live browser), then push `dev-2.3` and run e2e against the dev cluster. Confirmed directly by the owner: "Yes, push when green". Then clean up the merged TASK-1166 / TASK-1167 worktrees and branches. |
+| OD-16 | (owner, 2026-11-08) Drop `AiModel.isPlatformDefaultFor` in this round, which supersedes OD-7's "later ticket". First move every reader to the SYSTEM routing row, then a DROP COLUMN migration serialised after lane L3's migration (orchestrator). |
 
 Schema note from OD-3: the new enums (`AiProviderHealth`, `AiConnectionAction`) go in their own model files, not `enums.prisma`. That keeps W0 and TASK-1167 on separate files.
 
