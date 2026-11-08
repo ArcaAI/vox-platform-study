@@ -9,6 +9,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { LEGACY_ENGINE_PROVIDER_IDS, PROVIDER_TYPES, providerTypeOfLegacyProvider } from '@arcaai/types';
 import { describe, expect, it } from 'vitest';
 import { reasoningSupportFor, type ReasoningSupportClass } from '../reasoning-support';
 
@@ -70,6 +71,38 @@ describe('reasoningSupportFor — never fabricates a claim', () => {
     for (const adapter of adapterKeys) {
       const support = reasoningSupportFor(adapter);
       expect(support?.providerLabel.length).toBeGreaterThan(0);
+    }
+  });
+});
+
+/**
+ * TASK-1166 (AC-A6) — the engine provider ids come from `@arcaai/types`, not a second literal list.
+ * Every legacy engine id (aliases included) must classify through its provider TYPE, so a new alias
+ * added there is covered here with no edit, and two spellings of one engine can never disagree.
+ */
+describe('reasoningSupportFor — engine ids derive from @arcaai/types (TASK-1166)', () => {
+  it.each([...LEGACY_ENGINE_PROVIDER_IDS])('classifies the engine id %s exactly like the canonical id of its type', (id) => {
+    const type = providerTypeOfLegacyProvider(id)!;
+    const canonical = PROVIDER_TYPES[type].legacyProviderIds[0]!;
+    expect(reasoningSupportFor(id)).not.toBeNull();
+    expect(reasoningSupportFor(id)).toEqual(reasoningSupportFor(canonical));
+  });
+
+  it('classifies a provider TYPE id too, so a row stored with `providerType` resolves', () => {
+    expect(reasoningSupportFor('hope-vllm')?.class).toBe(fixture.support.vllm.class);
+    expect(reasoningSupportFor('hope-llama-cpp')?.class).toBe(fixture.support.llama_cpp.class);
+  });
+
+  it('spells no legacy-only engine provider id literally in reasoning-support.ts — engine spellings come from @arcaai/types', () => {
+    // Hyphenated legacy ids that are not provider TYPE ids (`llama-cpp`) are provider spellings only —
+    // never an adapter key (`llama_cpp`) nor a type id (`hope-llama-cpp`) — so quoting one means a
+    // second hand-written engine list has crept back in.
+    const source = readFileSync(fileURLToPath(new URL('../reasoning-support.ts', import.meta.url)), 'utf8');
+    const typeIds = Object.keys(PROVIDER_TYPES);
+    const legacyOnly = LEGACY_ENGINE_PROVIDER_IDS.filter((value) => value.includes('-') && !typeIds.includes(value));
+    expect(legacyOnly.length).toBeGreaterThan(0);
+    for (const id of legacyOnly) {
+      expect(source.includes(`'${id}'`), `reasoning-support.ts spells '${id}' — derive it from @arcaai/types`).toBe(false);
     }
   });
 });

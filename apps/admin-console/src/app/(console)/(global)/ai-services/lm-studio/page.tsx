@@ -1,15 +1,16 @@
-import type { Metadata } from 'next';
-import { EngineScreen } from '@/features/inference-engines/components/engine-screen';
-
-export const metadata: Metadata = { title: 'LM Studio' };
+import { redirect } from 'next/navigation';
 
 /**
- * LM Studio — self-hosted GGUF engine state (tier 10-19, SUPER_ADMIN only).
+ * `/ai-services/lm-studio` → `/ai-providers/lm-studio`.
  *
- * Read-only EXCEPT the Serving Control tab (TASK-996, owner decision D-1),
- * which loads, unloads and sets the per-model load-time serving profile. Every
- * other tab here still only reports engine state.
+ * TASK-1166 (owner decision D-1): providers are one list with one detail page, so the per-engine
+ * screen is gone. The detail route resolves the legacy engine id to that engine's provider row
+ * (`findProviderGroup`); runtime controls live on its Runtime tab. Bookmarks land there rather
+ * than 404.
+ *
+ * Per `13-nextjs-apps.md` this stub stands for ONE release.
+ * DELETE THIS FILE in the release after the one that ships TASK-1166 (TASK-1166 follow-up).
  */
-export default function LmStudioPage() {
-  return <EngineScreen provider="lm-studio" />;
+export default function LmStudioRedirectPage() {
+  redirect('/ai-providers/lm-studio');
 }

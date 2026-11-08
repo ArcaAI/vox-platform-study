@@ -1,18 +1,16 @@
-import type { Metadata } from 'next';
-import { EngineScreen } from '@/features/inference-engines/components/engine-screen';
-
-export const metadata: Metadata = { title: 'llama.cpp' };
+import { redirect } from 'next/navigation';
 
 /**
- * llama.cpp — the single-model, low-overhead self-hosted tier (tier 10-19,
- * SUPER_ADMIN only).
+ * `/ai-services/llama-cpp` → `/ai-providers/llama-cpp`.
  *
- * A SIBLING ROUTE to the other engine screens (see `ollama/page.tsx` for why
- * each engine gets its own route rather than a `?engine=` filter). Its one
- * behavioural difference — the server serves exactly what it lists, so "listed"
- * IS "ready" — lives in `engine-meta.ts` and in the readiness sweep, not in a
- * conditional here.
+ * TASK-1166 (owner decision D-1): providers are one list with one detail page, so the per-engine
+ * screen is gone. The detail route resolves the legacy engine id to that engine's provider row
+ * (`findProviderGroup`); runtime controls live on its Runtime tab. Bookmarks land there rather
+ * than 404.
+ *
+ * Per `13-nextjs-apps.md` this stub stands for ONE release.
+ * DELETE THIS FILE in the release after the one that ships TASK-1166 (TASK-1166 follow-up).
  */
-export default function LlamaCppPage() {
-  return <EngineScreen provider="llama-cpp" />;
+export default function LlamaCppRedirectPage() {
+  redirect('/ai-providers/llama-cpp');
 }
