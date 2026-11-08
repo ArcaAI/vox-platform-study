@@ -56,3 +56,6 @@ export const INFERENCE_HEALTH_DEFAULTS = {
 /** `AiInferenceAttempt.status` values that say something about the provider (`cancelled` does not). */
 export const HEALTH_ATTEMPT_STATUSES = ['ok', 'error', 'timeout'] as const;
 export const HEALTH_FAILED_ATTEMPT_STATUSES: readonly string[] = ['error', 'timeout'];
+
+/** Redis key of the one-sweep-at-a-time lock (`SET NX EX`), shared by every replica and every process that loads the job. */
+export const PROVIDER_HEALTH_LOCK_KEY = 'ai-provider-health:sweep:lock';

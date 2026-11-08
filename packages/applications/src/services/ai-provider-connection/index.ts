@@ -14,3 +14,4 @@ export * from './provider-credential-resolver';
 export * from './provider-connection-probe';
 export * from './byo-model-declaration';
 export * from './governance';
+export * from './health';
