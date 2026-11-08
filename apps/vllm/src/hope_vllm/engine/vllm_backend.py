@@ -7,11 +7,12 @@ module scope: the service, its app factory and its unit tests must import in the
 conda env ``arcaenv`` (a Mac, no CUDA), where vLLM is not — and must never be — installed.
 Same pattern as ``apps/stt/src/stt/streaming/faster_whisper_asr.py``.
 
-Surface used, verified against the vLLM **0.30.0** sources (``vllm/model_executor/models/
-whisper.py``, ``vllm/v1/engine/async_llm.py``, ``vllm/sampling_params.py``):
+Surface used, verified against the vLLM **0.33.0** sources (``vllm/model_executor/models/
+whisper.py``, ``vllm/v1/engine/async_llm.py``, ``vllm/sampling_params.py``; first verified on
+0.30.0, re-checked for TASK-1165):
 
 * ``AsyncLLM.from_engine_args(AsyncEngineArgs(...))`` — ``AsyncLLMEngine`` is only an
-  alias of it in 0.30.0. Blocking (it spawns the engine-core process and waits for the
+  alias of it. Blocking (it spawns the engine-core process and waits for the
   weights), so it runs in a worker thread: the event loop — and therefore
   ``/health/live`` — must never stall on a model load (TASK-1007 D-2).
 * ``generate(prompt, sampling_params, request_id)`` — an async generator of
@@ -22,13 +23,21 @@ whisper.py``, ``vllm/v1/engine/async_llm.py``, ``vllm/sampling_params.py``):
   get_generation_prompt`` builds: ``ExplicitEncoderDecoderPrompt`` with an EMPTY encoder
   text prompt carrying ``multi_modal_data={"audio": (float32 array, 16000)}``, and a
   decoder prompt ``<|startoftranscript|><|lang|><|transcribe|><|notimestamps|>``.
-  ONE deliberate difference: vLLM 0.30.0 prefixes previous text with ``<|prev|>``,
+  ONE deliberate difference: vLLM (still in 0.33.0) prefixes previous text with ``<|prev|>``,
   which is not a Whisper special token (Whisper's is ``<|startofprev|>``); this adapter
   uses ``<|startofprev|>``. Note TASK-994: the ml-en fine-tune decodes best with NO prior
   text at all, so callers should normally omit ``prompt``.
-* ``SamplingParams.max_tokens`` defaults to **16** — a silent truncation for ASR — and
-  vLLM rejects a value larger than the remaining context. So the adapter always sends an
-  explicit budget: ``max_model_len − decoder-prompt tokens``, clamped from the request's.
+* ``SamplingParams.max_tokens`` defaults to **16** — a silent truncation for ASR. So the
+  adapter always sends an explicit budget: ``max_model_len − decoder-prompt tokens``, clamped
+  from the request's. Since vLLM 0.32 (#57035) ``max_tokens`` is only an UPPER BOUND and is no
+  longer reserved from the context when a prompt is validated; that change is in the
+  entrypoint renderer (``renderers/params.py`` ``max_input_tokens``). This adapter calls
+  ``AsyncLLM.generate`` with a raw prompt, whose tokenize params carry
+  ``max_output_tokens=0`` in 0.30 and 0.33 alike, and the engine's stop check
+  (``v1/core/sched/utils.py`` ``check_stop``: ``num_tokens >= max_model_len or
+  num_output_tokens >= max_tokens`` → ``length``) is byte-identical across both. So the
+  448-token Whisper budget, and therefore ``finish_reason: length`` →
+  ``x_hope.truncation = token_budget_exhausted``, behave exactly as on 0.30.
 
 What a BUILD does, in order (TASK-1010 phase B):
 
@@ -88,9 +97,13 @@ CudaCapability = Callable[[], tuple[int, int] | None]
 #: precision. ``int8`` is deliberately ABSENT: vLLM has no method of that name (it runs a
 #: pre-quantised int8 checkpoint by detecting the checkpoint's own ``quantization_config``),
 #: so passing it would fail inside vLLM after the weights had already moved.
+#: ``fp8`` is ONLINE FP8 of an fp16/bf16 checkpoint, which since vLLM 0.31 is the
+#: ``fp8_per_tensor`` shorthand: the ``fp8`` method itself now only loads FP8-serialised
+#: checkpoints (``Fp8Config`` raises for online use; 0.33 still remaps it with a deprecation
+#: warning in ``model_loader/weight_utils.py:356``, which a later release may drop).
 VLLM_QUANTIZATION: dict[str, str | None] = {
     "none": None,
-    "fp8": "fp8",
+    "fp8": "fp8_per_tensor",
     "awq": "awq",
     "gptq": "gptq",
 }

@@ -1,0 +1,45 @@
+{
+  "clips": 3,
+  "audio_s": 72.0,
+  "en__cohere__u033_r1": {
+    "vs_truth": {
+      "wer": 0.0109,
+      "cer": 0.0125
+    },
+    "errors": 0,
+    "truncation_suspected": 0,
+    "truncation_reasons": [],
+    "finish_reasons": [
+      "stop"
+    ],
+    "vs_en__cohere__hf": {
+      "wer": 0.0,
+      "cer": 0.0
+    },
+    "identical_clips": 3
+  },
+  "en__cohere__u033_r2": {
+    "vs_truth": {
+      "wer": 0.0109,
+      "cer": 0.0125
+    },
+    "errors": 0,
+    "truncation_suspected": 0,
+    "truncation_reasons": [],
+    "finish_reasons": [
+      "stop"
+    ],
+    "vs_en__cohere__hf": {
+      "wer": 0.0,
+      "cer": 0.0
+    },
+    "identical_clips": 3
+  },
+  "en__cohere__hf": {
+    "vs_truth": {
+      "wer": 0.0109,
+      "cer": 0.0125
+    },
+    "errors": 0
+  }
+}

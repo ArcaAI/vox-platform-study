@@ -1,0 +1,61 @@
+[
+ {
+  "raw": "warm_cohere-transcribe {\"runtime_key\":\"task1165u-cohere-transcribe:v1\",\"already_resident\":true,\"load_seconds\":74.269} HTTP 200"
+ },
+ {
+  "case": "cohere_ml",
+  "http": 400,
+  "code": "unsupported_language",
+  "message": "model 'cohere-transcribe' cannot transcribe language 'ml'; it supports ['ar', 'de', 'el', 'en', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'vi', 'zh']"
+ },
+ {
+  "case": "cohere_nolang",
+  "http": 200,
+  "duration": 25.84,
+  "language": null,
+  "finish_reason": "stop",
+  "chars": 366
+ },
+ {
+  "case": "cohere_29s",
+  "http": 200,
+  "duration": 29.0,
+  "language": "en",
+  "finish_reason": "stop",
+  "chars": 265
+ },
+ {
+  "case": "cohere_32s",
+  "http": 200,
+  "duration": 32.0,
+  "language": "en",
+  "finish_reason": "stop",
+  "chars": 320
+ },
+ {
+  "case": "cohere_40s",
+  "http": 400,
+  "code": "audio_too_long",
+  "message": "audio is 40.00s; model 'cohere-transcribe' decodes at most 35s in one window \u2014 split it upstream"
+ },
+ {
+  "raw": "warm_ml-en-turbo {\"runtime_key\":\"task1165u-ml-en-turbo:v1\",\"already_resident\":false,\"load_seconds\":26.503} HTTP 200"
+ },
+ {
+  "case": "whisper_31s",
+  "http": 400,
+  "code": "audio_too_long",
+  "message": "audio is 31.00s; model 'ml-en-turbo' decodes at most 30s in one window \u2014 split it upstream"
+ },
+ {
+  "case": "whisper_29s",
+  "http": 200,
+  "duration": 29.0,
+  "language": "ml",
+  "finish_reason": "stop",
+  "chars": 269
+ },
+ {
+  "raw": "gpu0 11204 MiB"
+ }
+]

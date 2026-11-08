@@ -1,7 +1,7 @@
 """The vLLM adapter, exercised against a stand-in ``vllm`` module (no GPU, no vllm install).
 
-The stand-in mirrors the vLLM 0.30.0 surface the adapter depends on — verified against
-the v0.30.0 sources: ``AsyncLLM.from_engine_args`` / ``generate(prompt, sampling_params,
+The stand-in mirrors the vLLM surface the adapter depends on — verified against the
+v0.30.0 sources and re-checked against v0.33.0 (TASK-1165): ``AsyncLLM.from_engine_args`` / ``generate(prompt, sampling_params,
 request_id)`` / ``abort`` / ``shutdown``, ``vllm.inputs.ExplicitEncoderDecoderPrompt`` +
 ``TextPrompt`` (both TypedDicts), and ``SamplingParams``. What it CANNOT prove is that a
 real engine accepts these objects — that is the GPU run's job (ticket README).
@@ -318,7 +318,7 @@ async def test_build_passes_the_resolved_spec_and_engine_tuning(  # type: ignore
     assert kwargs["model"] == str(RESOLVED_DIR)  # the resolved LOCAL directory
     assert kwargs.get("revision") is None  # a local directory has no revision
     assert kwargs["dtype"] == "bfloat16"
-    assert kwargs["quantization"] == "fp8"
+    assert kwargs["quantization"] == "fp8_per_tensor"
     assert kwargs["max_model_len"] == 448
     # 3 GiB (the conftest spec) of a 16 GiB card, rounded to 3 places.
     assert kwargs["gpu_memory_utilization"] == 0.188
@@ -380,7 +380,18 @@ async def test_fp8_on_sm89_or_newer_is_passed_through(  # type: ignore[no-untype
 ) -> None:
     capability["value"] = sm
     await factory.build(make_spec(quantization="fp8"))
-    assert fake_vllm.created[0].args.kwargs["quantization"] == "fp8"
+    assert fake_vllm.created[0].args.kwargs["quantization"] == "fp8_per_tensor"
+
+
+async def test_registry_fp8_is_vllms_online_per_tensor_method(  # type: ignore[no-untyped-def]
+    fake_vllm, factory
+) -> None:
+    """TASK-1165: since vLLM 0.31 the `fp8` method only loads FP8-SERIALISED checkpoints
+    (`Fp8Config` raises for online quantization; 0.33 still maps it with a deprecation
+    warning). The registry's `fp8` means online FP8 of an fp16/bf16 checkpoint, which is
+    vLLM's `fp8_per_tensor` shorthand — never the deprecated name."""
+    await factory.build(make_spec(quantization="fp8"))
+    assert fake_vllm.created[0].args.kwargs["quantization"] == "fp8_per_tensor"
 
 
 async def test_the_arch_guard_only_looks_at_the_gpu_for_fp8(  # type: ignore[no-untyped-def]
@@ -478,6 +489,19 @@ async def test_unset_max_tokens_uses_the_whole_remaining_context(fake_vllm, fact
     await engine.transcribe(decode_request())
     params = fake_vllm.created[0].calls[0][1]
     assert params.kwargs["max_tokens"] == 448 - 4  # never vLLM's silent default of 16
+
+
+async def test_an_over_asked_max_tokens_reaches_the_engine_clamped_to_the_context(  # type: ignore[no-untyped-def]
+    fake_vllm, factory
+) -> None:
+    """TASK-1165 / vLLM #57035 (0.32): `max_tokens` became a pure upper bound, no longer
+    validated against the context. The adapter never relied on vLLM for that: it clamps to
+    the 448-token decoder budget itself, so the engine sees the same number on 0.30 and 0.33
+    and an exhausted budget still ends as `finish_reason: length`."""
+    engine = await factory.build(make_spec())
+    await engine.transcribe(decode_request(max_tokens=10_000))
+    params = fake_vllm.created[0].calls[0][1]
+    assert params.kwargs["max_tokens"] == 448 - 4
 
 
 async def test_a_cancelled_request_is_aborted_inside_the_engine(fake_vllm, factory) -> None:  # type: ignore[no-untyped-def]

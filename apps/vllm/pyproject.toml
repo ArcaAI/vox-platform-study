@@ -48,7 +48,7 @@ dependencies = [
 
 [tool.uv.sources]
 # PATH sources, not `workspace = true`: this service is deliberately NOT a member
-# of the root uv workspace (vLLM pins fastapi<0.137 and torch==2.13.0, which the
+# of the root uv workspace (vLLM pins its own fastapi and torch (0.33.0: torch==2.14.0), which the
 # shared lock cannot hold next to the other services — see README).
 hope-env = { path = "../../packages/py-env" }
 hope-obs = { path = "../../packages/py-obs" }
@@ -63,7 +63,7 @@ environments = ["sys_platform == 'darwin'", "sys_platform == 'linux'"]
 # workspace. Installed by apps/vllm/Dockerfile on top of the pinned
 # `vllm/vllm-openai` image, never into `arcaenv`.
 vllm = [
-    "vllm==0.30.0; sys_platform == 'linux'",
+    "vllm==0.33.0; sys_platform == 'linux'",
 ]
 
 dev = [
