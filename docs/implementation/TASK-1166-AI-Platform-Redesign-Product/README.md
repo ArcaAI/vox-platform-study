@@ -6,7 +6,7 @@
 | Type | feature |
 | Tier | Major. Risk flags: tenancy / authz, PHI, DB schema + migration, public API / route / SDK contract, config tier / cascade |
 | Base branch | `dev-2.3` |
-| Design | `~/agent-hub/designs/hope-v2/platform-console/project/AIPlatform-Journeys.dc.html` + the 57 Proposed AI Platform boards (published artifact `GmmgDTP6aFnxawpfobaLoR`, current version `1794141544-1620`); snapshots in `../snapshots/` |
+| Design | `~/agent-hub/designs/hope-v2/platform-console/project/AIPlatform-Journeys.dc.html` + the 57 Proposed AI Platform boards (published artifact `GmmgDTP6aFnxawpfobaLoR`, current version `1794157223-1275`); snapshots in `../snapshots/` |
 | Design plan + owner decisions | `~/agent-hub/work/hope-v2/plans/ai-platform-redesign.md` (D-1 to D-4), frozen contract `ai-platform-redesign-contract.md` |
 | Code gaps | `~/agent-hub/designs/hope-v2/platform-console/GAPS.md` § "AI Platform redesign" |
 | Related | `TASK-1167` (remove the TRIAL plan, OD-3) |
@@ -380,6 +380,17 @@ Artifacts regenerated after the round (`37cc44a61`), all three checks green. The
 
 Known limit (OD-16): a model whose only text-generation election sits on another key (`harness.judge`, `nlp.topic`) shows Text generation ticked in the platform-default dialog, and unticking it changes nothing there. The field does not carry the key.
 
+### Known remaining gaps (design notes, outside the owner's fix list; boards v`1794157223-1275`, hub GAPS.md)
+
+- Runtime load / unload for provider types other than LM Studio.
+- Per-check connection-test results (the test reports one verdict).
+- Provider health history, and "Used by" counts on providers.
+- Full impact previews when unregistering a model or turning a provider off.
+- Registry tenant-reach counts and a context-length column.
+- Context length and plan limits on the Hugging Face, local-path and MLflow register paths (only register-from-provider captures them).
+- A stored pseudonymized flag on attempts (today it is derived from `locality`, A-3), and a decided retention limit for request details.
+- Card layouts below 768 px on the AI Platform tables.
+
 **All lanes merged (2026-11-08).** Closing steps by the orchestrator:
 - **The five API artifacts were regenerated once**, after every lane (`b356ae322`): `api:build`, `api:route-manifest`, `api:openapi`, `api:portal`, `vox-node gen:admin` all exit 0; `api:openapi:check`, `api:portal:check`, `gen:admin:check` all exit 0. The route manifest now carries the suspend, opt-out, inference-request, register-from-provider, discover and availability routes, and no `trial-expiry` route.
 - **SDK:** `AI_PROVIDER` was added to the hand-written `NotificationCategory` unions in `@arcaai/vox-node` and `@arcaai/vox` (vox-node / vox typecheck 0, vox-node tests 995 passed), with changeset `task-1166-ai-provider-notification` (minor). TASK-1167's removal of `runTrialExpiry` and TRIAL from `hope.admin.*` got its own changeset `task-1167-remove-trial-plan` (major for vox-node).
@@ -408,3 +419,4 @@ Lane findings recorded here:
 | 2026-11-08 | Stage ③ on the merged tree: 40 of 43 turbo tasks green. The 3 failures are environment-only (`updateWithVersion.postgres.test.ts` needs live Postgres; `task-1021-vllm-seed.test.ts` reaches Vault :8201 under `.env.test`), pre-existing (`config-plane-seed.test.ts`, TASK-1165), or flaky under load (`settings-registry-screen.test.tsx`, 44/44 alone). Python full unit suites: text 2991, stt 4567, harness 5648, guardrail 1449, tts 627 passed. Gap round: tenant HTTP clients `trust_env=False` (`f4ead116d`; TTS Sarvam + openai-compatible, text guarded pool; STT already did); lanes L2 (routing), L3/L4 (activity agent field, Attempts tab, endpoint health) and L5 (e2e specs) proposed. Traceability M8–M11 added. |
 | 2026-11-08 | W5-C2 merged; all lanes in. Five API artifacts regenerated with checks green; SDK `AI_PROVIDER` category plus changesets. |
 | 2026-11-09 | Gap round merged: L2, L3/L4, L5, OD-16 (+ L1 earlier); artifacts regenerated. Local verification started. |
+| 2026-11-09 | Design row to boards v`1794157223-1275`; known remaining design gaps listed. |
