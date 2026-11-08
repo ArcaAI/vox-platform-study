@@ -34,6 +34,8 @@ import wave
 from pathlib import Path
 from typing import Any
 
+TOKEN_ENV_VARS = ("VLLM_BENCH_TOKEN", "INTERNAL_ACCESS_TOKEN")
+
 # ── clips ───────────────────────────────────────────────────────────────────
 
 
@@ -97,7 +99,8 @@ def corpus_rates(pairs: list[tuple[str, str]]) -> dict[str, float]:
 async def run_shell(args: argparse.Namespace) -> dict[str, Any]:
     import httpx
 
-    token = os.environ.get("VLLM_BENCH_TOKEN", "")
+    # Same token lookup as bench_concurrency.py: an experiment script, not a declared env var.
+    token = next((os.environ[v] for v in TOKEN_ENV_VARS if os.environ.get(v)), "")
     headers = {"X-Tenant-Id": args.tenant_id}
     if token:
         headers["Authorization"] = f"Bearer {token}"
