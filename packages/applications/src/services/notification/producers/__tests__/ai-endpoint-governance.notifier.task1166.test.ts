@@ -5,7 +5,8 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AiProviderConnectionActionFactory, ResourceStatusType } from '@arcaai/domains';
+import { AiProviderConnectionActionFactory, NotificationCategory, NotificationType, ResourceStatusType } from '@arcaai/domains';
+import { notificationCatalogueEntry } from '../../notification-catalogue';
 import {
   AI_ENDPOINT_GOVERNANCE_NOTIFICATION_CATEGORY,
   AiEndpointGovernanceNotifier,
@@ -53,6 +54,14 @@ function makeNotifier(adminUserIds: string[] = ['admin-a', 'admin-b']) {
 
 describe('TASK-1166 AC-E4 — AiEndpointGovernanceNotifier', () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it('uses the AI_PROVIDER category, which carries fixed catalogue copy (no operator text in the plaintext title)', () => {
+    expect(AI_ENDPOINT_GOVERNANCE_NOTIFICATION_CATEGORY).toBe(NotificationCategory.AI_PROVIDER);
+    expect(NotificationCategory.AI_PROVIDER).toBe('AI_PROVIDER');
+    const copy = notificationCatalogueEntry(NotificationCategory.AI_PROVIDER);
+    expect(copy).toMatchObject({ type: NotificationType.ACTION });
+    expect(copy?.title).toMatch(/endpoint/i);
+  });
 
   it('writes one notification per tenant admin, in a CLS session pinned to the endpoint tenant', async () => {
     const { notifier, inbox, assignments, clsState } = makeNotifier();

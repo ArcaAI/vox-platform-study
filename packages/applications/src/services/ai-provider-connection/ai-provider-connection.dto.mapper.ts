@@ -57,6 +57,8 @@ export class AiProviderConnectionDtoMapper {
       providerType: presentedProviderType(entity.provider, entity.providerType),
       healthStatus: entity.healthStatus,
       healthCheckedAt: entity.healthCheckedAt ? entity.healthCheckedAt.toISOString() : null,
+      // TASK-1166 (D-2) — the platform suspended this endpoint; the reason is on the single-row GET.
+      suspended: entity.isSuspended,
       version: entity.version,
       ...(entity.updatedAt ? { updatedAt: entity.updatedAt.toISOString() } : {}),
     };
@@ -147,6 +149,7 @@ export class AiProviderConnectionDtoMapper {
       providerType: providerTypeOfLegacyProvider(provider),
       healthStatus: 'NOT_TESTED',
       healthCheckedAt: null,
+      suspended: false,
       version: 0,
     };
   }

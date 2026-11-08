@@ -201,18 +201,19 @@ describe('boot-time /admin/* named-surface audit (collapsed to FORBID)', () => {
   // 63 -> 62: TASK-888 deleted `TenantTtsConfigAdminController` with `TenantTtsConfig`.
   // 63 -> 60 (after TASK-886's +1): TASK-1006 deleted `AudioPipelineController`,
   // `TenantSttConfigAdminController` and `TenantPipelineResyncController` with the pre-agent ASR stack.
-  it('covers all 63 admin-prefixed controllers, including the three the  list missed', () => {
+  it('covers all 64 admin-prefixed controllers, including the three the  list missed', () => {
     const names = ADMIN_SCOPED_CONTROLLERS.map((c) => c.controller.name);
     expect(new Set(names).size).toBe(names.length);
     expect(names).toContain('KnowledgeController');
     expect(names).toContain('WorkflowSandboxRunController');
     expect(names).toContain('ConsentGrantController');
+    expect(names).toContain('ProviderGovernanceController');
     // 62 -> 63: TASK-886 adds `GuardrailAvailabilityController`
     // (`admin/guardrail/availability`). Like every admin controller it is
     // `@ForbidApiKey()`; it declares no service-account scope either, which is
     // a deny-by-default 403 for both machine classes — the correct posture for a
     // surface only a human super administrator may reach.
-    expect(ADMIN_SCOPED_CONTROLLERS.length).toBe(63); // TASK-1150: + admin/inference-attempts. TASK-1166: + admin/inference-requests, + admin/inference-activity
+    expect(ADMIN_SCOPED_CONTROLLERS.length).toBe(64); // TASK-1150: + admin/inference-attempts. TASK-1166: + admin/inference-requests, + admin/inference-activity, + ProviderGovernanceController (admin/providers/:service/:slug/{suspend,restore,actions})
   });
 
   it('throws when a listed controller loses its @ForbidApiKey() metadata', () => {

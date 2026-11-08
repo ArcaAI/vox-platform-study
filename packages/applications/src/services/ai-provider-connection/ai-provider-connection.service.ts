@@ -19,6 +19,7 @@ import {
   AiProviderConnectionEntity,
   AiProviderConnectionFactory,
   AiProviderConnectionRepository,
+  ConnectionReadOptions,
   CoreDatabaseService,
   ResourceStatusType,
   ResourceType,
@@ -87,9 +88,10 @@ import {
   PlatformDefaultResolution,
   UpsertAiProviderConnectionRequest,
 } from './dto';
-import {
-  ACKNOWLEDGED_CLOUD_VENDOR_HOST_KEY, connectionAuthMode, isKeylessSelfHostConnection, sanitizeProviderExtras } from './provider-extras';
+import { ACKNOWLEDGED_CLOUD_VENDOR_HOST_KEY, connectionAuthMode, isKeylessSelfHostConnection, sanitizeProviderExtras } from './provider-extras';
 import { ConnectionRequirementSubject, validateProviderRequirements } from './provider-requirements';
+import type { AiConnectionAction } from './governance/constants';
+import { IAiProviderConnectionGovernanceService } from './governance/IAiProviderConnectionGovernanceService';
 
 /**
  * Unified provider-connection service.
@@ -151,6 +153,21 @@ function hostOf(url: string): string | null {
 /** The one sanctioned `enforceRequirements: false` — see `WriteOptions`. */
 const RESTORE_BUILT_IN: WriteOptions = { enforceRequirements: false };
 
+/**
+ * TASK-1166 (D-2, OD-10) — the OWNER's admin reads (list / GET / PUT / DELETE) see a SUSPENDED row: it is
+ * still the tenant's to see, edit and delete, and a PUT that missed it would INSERT over the unique
+ * (tenant, service, slug) index. Every inference read keeps the repository default (ENABLED only).
+ */
+const OWNER_VIEW: ConnectionReadOptions = { includeSuspended: true };
+
+/** Connection columns as the governance log names them: field names, never values (the key is `apiKey`). */
+function governedFieldNames(fields: string[]): string[] {
+  const names = fields
+    .filter((field) => field !== 'keyVersion' && field !== 'reason' && field !== 'expectedVersion')
+    .map((field) => (field === 'encryptedApiKey' ? 'apiKey' : field === 'defaultForProvider' ? 'isDefault' : field));
+  return [...new Set(names)];
+}
+
 @Injectable()
 export class AiProviderConnectionService extends BaseService implements IProviderConnectionService {
   private readonly logger = new Logger(AiProviderConnectionService.name);
@@ -191,6 +208,10 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     // TASK-1150 — the save-time check on a tenant's `baseUrl`. `@Optional()` and TRAILING like the
     // others, and an ABSENT policy refuses the write rather than leaving it unchecked.
     @Optional() @Inject(EgressPolicyService) private readonly egressPolicy?: EgressPolicyService,
+    // TASK-1166 (D-2) — the reason rule, the action log and the OD-10 enable check on a TENANT's endpoint.
+    // `@Optional()` and TRAILING like the others. ABSENT (unit compositions only; the service module
+    // imports it) means no reason is asked for and nothing is recorded.
+    @Optional() @Inject(IAiProviderConnectionGovernanceService) private readonly governance?: IAiProviderConnectionGovernanceService,
   ) {
     super(eventEmitter, clsService, ResourceType.AiProviderConnection);
   }
@@ -198,7 +219,7 @@ export class AiProviderConnectionService extends BaseService implements IProvide
   async list(service: ProviderService, tenantId?: string): Promise<AiProviderConnectionResponse[]> {
     const scopedTenantId = this.resolveScopedTenantId(tenantId);
     const tx = this.crossTenantLane(scopedTenantId);
-    const rows = await this.connectionRepository.findByTenantIdAndService(service, scopedTenantId, tx);
+    const rows = await this.connectionRepository.findByTenantIdAndService(service, scopedTenantId, tx, OWNER_VIEW);
     const own = rows.filter((r) => this.isVisibleToTier(service, r.provider, scopedTenantId)).map((r) => AiProviderConnectionDtoMapper.toResponse(r));
     if (scopedTenantId === SYSTEM_TENANT_ID) return own;
     return [...own, ...(await this.listPlatformBuiltIns(service))];
@@ -241,7 +262,7 @@ export class AiProviderConnectionService extends BaseService implements IProvide
   async getRow(service: ProviderService, slug: string, tenantId?: string): Promise<AiProviderConnectionResponse> {
     const scopedTenantId = this.resolveScopedTenantId(tenantId);
     const tx = this.crossTenantLane(scopedTenantId);
-    const row = await this.connectionRepository.findByTenantServiceSlug(service, slug, scopedTenantId, tx);
+    const row = await this.connectionRepository.findByTenantServiceSlug(service, slug, scopedTenantId, tx, OWNER_VIEW);
     // TASK-958 — the tier boundary is drawn on the row's PROVIDER, which for an
     // existing row is the row's own and for a miss can only be read off the slug
     // (a placeholder is only ever offered for the provider-named default). A
@@ -251,7 +272,12 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     if (!row) return { ...AiProviderConnectionDtoMapper.placeholder(service, scopedTenantId, slug), models: [] };
     // TASK-890 §3.7a — the single-row read carries the models declared on it, so
     // the console edits credential and model list from ONE payload.
-    return AiProviderConnectionDtoMapper.toResponse(row, await this.declaredModels(row, scopedTenantId, tx));
+    const [models, governance] = await Promise.all([
+      this.declaredModels(row, scopedTenantId, tx),
+      // TASK-1166 AC-E5 — the latest platform action on a TENANT row; the platform does not govern its own rows.
+      row.tenantId === SYSTEM_TENANT_ID || !this.governance ? Promise.resolve(null) : this.governance.governanceFor(row),
+    ]);
+    return { ...AiProviderConnectionDtoMapper.toResponse(row, models), governance };
   }
 
   /**
@@ -538,6 +564,9 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     // namespace answers identically. Running it here also means the tenant admin
     // is told WHY rather than being sent round for a `provider` first.
     this.assertEmbeddingsPlatformManaged(service, scopedTenantId);
+    // TASK-1166 AC-E2 — a platform admin writing ANOTHER tenant's endpoint must say why (400 otherwise).
+    // Row-independent (actor + target only), so it runs before anything is read or written.
+    const governanceReason = this.governance?.assertGovernanceReason(this.requestUser, scopedTenantId, dto.reason) ?? null;
 
     // C2 supplies `expectedVersion` as an explicit param; the pre-unification
     // convention carried it inside the DTO. Prefer the explicit param, fall back
@@ -545,7 +574,7 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     const ev = expectedVersion ?? dto.expectedVersion;
 
     const tx = this.crossTenantLane(scopedTenantId);
-    const existing = await this.connectionRepository.findByTenantServiceSlug(service, slug, scopedTenantId, tx);
+    const existing = await this.connectionRepository.findByTenantServiceSlug(service, slug, scopedTenantId, tx, OWNER_VIEW);
     if (existing && ev === 0) await this.assertSystemSiblingSlugFree(service, slug, dto, existing, scopedTenantId, tx);
 
     // WHICH VENDOR. On an update the row already answered it and the answer is
@@ -570,7 +599,8 @@ export class AiProviderConnectionService extends BaseService implements IProvide
 
     // Is this row its provider's DEFAULT once the write lands? Every
     // multiplicity rule below is a statement about that answer.
-    const currentDefault = await this.connectionRepository.findDefaultByTenantServiceProvider(service, provider, scopedTenantId, tx);
+    // A suspended default still holds the provider's unique default slot, so it is read here too.
+    const currentDefault = await this.connectionRepository.findDefaultByTenantServiceProvider(service, provider, scopedTenantId, tx, OWNER_VIEW);
     const willBeDefault = this.resolveDefaultIntent(dto, existing, currentDefault);
     this.assertMultiplicityAllowed(service, slug, provider, scopedTenantId, willBeDefault);
     // Here, before the create/revive/update split, so all three are covered by one check.
@@ -597,15 +627,18 @@ export class AiProviderConnectionService extends BaseService implements IProvide
       // recovery path. A create-intent (`If-Match: "0"`) over a DELETED row
       // instead REVIVES it — restore + apply every field as a fresh write.
       const deleted = await this.connectionRepository.findDeletedByTenantServiceSlug(service, slug, scopedTenantId, tx);
-      if (deleted) {
-        return this.withDefaultFlip(willBeDefault, currentDefault, deleted.id, tx, (lane) =>
-          this.restoreAndOverwrite(deleted, dto, service, provider, scopedTenantId, lane, { markDefault: willBeDefault }),
-        );
+      const created = deleted
+        ? await this.withDefaultFlip(willBeDefault, currentDefault, deleted.id, tx, (lane) =>
+            this.restoreAndOverwrite(deleted, dto, service, provider, scopedTenantId, lane, { markDefault: willBeDefault }),
+          )
+        : await this.withDefaultFlip(willBeDefault, currentDefault, null, tx, (lane) =>
+            this.createFromDto(dto, service, slug, provider, scopedTenantId, lane, { markDefault: willBeDefault }),
+          );
+      if (governanceReason) {
+        const sent = Object.keys(dto).filter((field) => (dto as Record<string, unknown>)[field] !== undefined);
+        await this.recordGovernedChange(created, 'EDIT', governanceReason, sent);
       }
-
-      return this.withDefaultFlip(willBeDefault, currentDefault, null, tx, (lane) =>
-        this.createFromDto(dto, service, slug, provider, scopedTenantId, lane, { markDefault: willBeDefault }),
-      );
+      return created;
     }
 
     if (ev === undefined) {
@@ -624,6 +657,10 @@ export class AiProviderConnectionService extends BaseService implements IProvide
         currentVersion: existing.version,
       });
     }
+
+    // TASK-1166 OD-10 — a tenant may edit a suspended endpoint but not turn it on (409); only the platform
+    // restores it. Asked only on a real off → on transition, so re-sending an unchanged form is not refused.
+    if (existing.isSuspended && dto.enabled === true && !existing.enabled) this.governance?.assertTenantMayEnable(existing);
 
     // The requirement check reads the MERGED row, never the request body. A DTO
     // that changes only `deploymentName` must be judged against the endpoint,
@@ -715,14 +752,17 @@ export class AiProviderConnectionService extends BaseService implements IProvide
       },
     });
     this.auditSelfHostEndpoint(updated, service, provider, scopedTenantId, previousBaseUrl);
+    if (governanceReason) await this.recordGovernedChange(updated, 'EDIT', governanceReason, Object.keys(changes));
     return AiProviderConnectionDtoMapper.toResponse(updated);
   }
 
-  async deleteRow(service: ProviderService, slug: string, tenantId?: string, _expectedVersion?: number): Promise<void> {
+  async deleteRow(service: ProviderService, slug: string, tenantId?: string, _expectedVersion?: number, reason?: string): Promise<void> {
     const scopedTenantId = this.resolveScopedTenantId(tenantId);
+    // TASK-1166 AC-E2 — as on PUT: a platform admin deleting another tenant's endpoint must say why.
+    const governanceReason = this.governance?.assertGovernanceReason(this.requestUser, scopedTenantId, reason) ?? null;
 
     const tx = this.crossTenantLane(scopedTenantId);
-    const existing = await this.connectionRepository.findByTenantServiceSlug(service, slug, scopedTenantId, tx);
+    const existing = await this.connectionRepository.findByTenantServiceSlug(service, slug, scopedTenantId, tx, OWNER_VIEW);
     if (!existing) {
       // An absent row is a 404, matching the frozen contract and the
       // `TenantTtsConfigService.removeCredential` precedent. A cross-tenant row
@@ -737,7 +777,7 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     // Promotion would silently change which vendor account every agent bound to
     // a SYSTEM catalogue model spends, on an operation nobody performed.
     if (existing.isDefault) {
-      const group = await this.connectionRepository.findAllByTenantServiceProvider(service, provider, scopedTenantId, tx);
+      const group = await this.connectionRepository.findAllByTenantServiceProvider(service, provider, scopedTenantId, tx, OWNER_VIEW);
       const siblings = group.filter((row) => row.id !== existing.id);
       if (siblings.length > 0) {
         throw new ConflictException({
@@ -763,6 +803,32 @@ export class AiProviderConnectionService extends BaseService implements IProvide
     this.broadcastSysEvent(SysEventType.ResourceDeleted, {
       resourceId: existing.id,
       data: { service, provider, slug, tenantId: scopedTenantId, action: 'connection-deleted' },
+    });
+    if (governanceReason) await this.recordGovernedChange(existing, 'DELETE', governanceReason, []);
+  }
+
+  /**
+   * TASK-1166 AC-E3 / AC-E4 — record a platform write on a TENANT's endpoint AFTER it committed: the
+   * append-only action row, the audit sys-event carrying the reason, and the tenant admins' notification.
+   * Only called when `assertGovernanceReason` returned a reason, which means the governance service is present.
+   */
+  private async recordGovernedChange(
+    connection: Pick<AiProviderConnectionEntity, 'id' | 'tenantId' | 'service' | 'slug' | 'provider'>,
+    action: AiConnectionAction,
+    reason: string,
+    fields: string[],
+  ): Promise<void> {
+    await this.governance?.recordGovernedChange({
+      connection: {
+        id: connection.id,
+        tenantId: connection.tenantId,
+        service: connection.service,
+        slug: connection.slug,
+        provider: connection.provider,
+      },
+      action,
+      reason,
+      changedFields: governedFieldNames(fields),
     });
   }
 

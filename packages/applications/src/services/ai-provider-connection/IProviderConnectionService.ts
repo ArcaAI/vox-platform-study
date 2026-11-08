@@ -341,7 +341,11 @@ export interface IProviderConnectionService {
    *   silently promote one, which would change which key every SYSTEM-model
    *   agent spends).
    */
-  deleteRow(service: ProviderService, slug: string, tenantId?: string, expectedVersion?: number): Promise<void>;
+  /**
+   * TASK-1166 AC-E2 — `reason` is required (400 `GOVERNANCE_REASON_REQUIRED`) when a platform administrator deletes
+   * another tenant's row; the delete is then recorded (`AiProviderConnectionAction` DELETE) after it commits.
+   */
+  deleteRow(service: ProviderService, slug: string, tenantId?: string, expectedVersion?: number, reason?: string): Promise<void>;
 
   /**
    * The resolution cascade for one (service, provider): ENABLED tenant row →

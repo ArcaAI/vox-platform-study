@@ -30,6 +30,12 @@ export const NOTIFICATION_CATALOGUE: Readonly<Record<Exclude<NotificationCategor
     body: 'This consultation reached its review deadline with no clinician sign-off. It stays open for approval.',
     type: NotificationType.ACTION,
   },
+  // TASK-1166 AC-E4 — the endpoint, the action, the reason and who acted travel in `data` (the title is plaintext).
+  [NotificationCategory.AI_PROVIDER]: {
+    title: 'The platform acted on one of your AI endpoints',
+    body: 'A platform administrator changed one of your AI provider endpoints. Open it to see what changed, why, and who acted.',
+    type: NotificationType.ACTION,
+  },
 };
 
 /** The catalogue entry of a system category, or `null` for GENERAL (whose title is the caller's). */

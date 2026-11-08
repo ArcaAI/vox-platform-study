@@ -7,4 +7,5 @@ export enum NotificationCategory {
   NOTE_READY = 'NOTE_READY',
   NOTE_FAILED = 'NOTE_FAILED',
   GATE_ABANDONED = 'GATE_ABANDONED',
+  AI_PROVIDER = 'AI_PROVIDER',
 }

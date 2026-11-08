@@ -58,6 +58,7 @@ import { AiInferenceAttemptController } from '../modules/ai-inference-attempt/ai
 import { AiModelAdminController } from '../modules/ai-model/ai-model-admin.controller';
 import { AiModelDiscoveryController } from '../modules/ai-model/ai-model-discovery.controller';
 import { ProviderConnectionController } from '../modules/ai-provider-connection/ai-provider-connection.controller';
+import { ProviderGovernanceController } from '../modules/ai-provider-governance/ai-provider-governance.controller';
 import { AiServiceAdminController } from '../modules/ai-service-admin/ai-service-admin.controller';
 import { ApiKeyController } from '../modules/api-key/api-key.controller';
 import { AuditLogController } from '../modules/audit-log/audit-log.controller';
@@ -178,6 +179,8 @@ export const ADMIN_SCOPED_CONTROLLERS: ScopedController[] = [
   { controller: PrismaStudioStatusController, expect: 'FORBID' },
   { controller: PromptManagementController, expect: 'FORBID' },
   { controller: ProviderConnectionController, expect: 'FORBID' },
+  // TASK-1166 (D-2) — suspend / restore / history on `admin/providers/:service/:slug/*`.
+  { controller: ProviderGovernanceController, expect: 'FORBID' },
   { controller: QueueAdminController, expect: 'FORBID' },
   { controller: RateCardAdminController, expect: 'FORBID' },
   { controller: RateLimitAdminController, expect: 'FORBID' },

@@ -34,6 +34,24 @@ import { AiProviderConnection } from '../../../models';
  * repository returns it on the entity (the gateway resolution path needs it),
  * but NO read DTO may ever surface it — see `AiProviderConnectionDtoMapper`.
  */
+/**
+ * TASK-1166 (D-2, OD-10) — which live statuses a read sees.
+ *
+ * Default: ENABLED only. That is what every inference read wants — a SUSPENDED endpoint stops serving
+ * on the next request — and it is what every caller saw before suspension existed, so nothing changes
+ * for a caller that passes nothing. `includeSuspended: true` is for the OWNING tenant's admin reads
+ * (list / GET / PUT / DELETE) and the platform's governance actions: a suspended row is still the
+ * tenant's to see and edit, and a PUT that missed it would INSERT over the unique
+ * (tenant, service, slug) index. A soft-DELETED row is never included.
+ */
+export interface ConnectionReadOptions {
+  includeSuspended?: boolean;
+}
+
+function liveStatus(options?: ConnectionReadOptions): ResourceStatusType | { in: ResourceStatusType[] } {
+  return options?.includeSuspended ? { in: [ResourceStatusType.ENABLED, ResourceStatusType.SUSPENDED] } : ResourceStatusType.ENABLED;
+}
+
 @Injectable()
 export class AiProviderConnectionRepository extends Repository<AiProviderConnectionEntity, AiProviderConnection> {
   constructor(private readonly unitOfWorkService: CoreUnitOfWorkService) {
@@ -56,8 +74,9 @@ export class AiProviderConnectionRepository extends Repository<AiProviderConnect
     slug: string,
     tenantId: string,
     tx?: Prisma.TransactionClient | any,
+    options?: ConnectionReadOptions,
   ): Promise<AiProviderConnectionEntity | null> {
-    return this.findOne({ tenantId, service, slug, resourceStatus: ResourceStatusType.ENABLED }, tx);
+    return this.findOne({ tenantId, service, slug, resourceStatus: liveStatus(options) }, tx);
   }
 
   /**
@@ -75,8 +94,9 @@ export class AiProviderConnectionRepository extends Repository<AiProviderConnect
     provider: string,
     tenantId: string,
     tx?: Prisma.TransactionClient | any,
+    options?: ConnectionReadOptions,
   ): Promise<AiProviderConnectionEntity[]> {
-    const where = { tenantId, service, provider, resourceStatus: ResourceStatusType.ENABLED };
+    const where = { tenantId, service, provider, resourceStatus: liveStatus(options) };
     const sort = [{ defaultForProvider: 'asc' as const }, { createdAt: 'asc' as const }];
 
     if (tx) {
@@ -102,11 +122,9 @@ export class AiProviderConnectionRepository extends Repository<AiProviderConnect
     provider: string,
     tenantId: string,
     tx?: Prisma.TransactionClient | any,
+    options?: ConnectionReadOptions,
   ): Promise<AiProviderConnectionEntity | null> {
-    return this.findOne(
-      { tenantId, service, defaultForProvider: provider, resourceStatus: ResourceStatusType.ENABLED },
-      tx,
-    );
+    return this.findOne({ tenantId, service, defaultForProvider: provider, resourceStatus: liveStatus(options) }, tx);
   }
 
   /**
@@ -178,8 +196,13 @@ export class AiProviderConnectionRepository extends Repository<AiProviderConnect
    * BYO resolution). Filtering by `service` keeps an `llm` resolver from ever
    * seeing an `stt`/`tts` row and vice-versa.
    */
-  async findByTenantIdAndService(service: string, tenantId: string, tx?: Prisma.TransactionClient | any): Promise<AiProviderConnectionEntity[]> {
-    const where = { tenantId, service, resourceStatus: ResourceStatusType.ENABLED };
+  async findByTenantIdAndService(
+    service: string,
+    tenantId: string,
+    tx?: Prisma.TransactionClient | any,
+    options?: ConnectionReadOptions,
+  ): Promise<AiProviderConnectionEntity[]> {
+    const where = { tenantId, service, resourceStatus: liveStatus(options) };
     // TASK-958 — group by provider, DEFAULT first inside each group, then
     // oldest-first. `defaultForProvider` is NULL on a sibling and Postgres
     // sorts NULLs last on ASC, so the default leads its own group.
