@@ -40,6 +40,7 @@ import { TEXT_REASONING_SETTINGS } from './descriptors/text-reasoning.descriptor
 import { MCP_EGRESS_SETTINGS } from './descriptors/mcp-egress.descriptors';
 import { INFERENCE_EGRESS_SETTINGS } from './descriptors/inference-egress.descriptors';
 import { INFERENCE_RETRY_SETTINGS } from './descriptors/inference-retry.descriptors';
+import { INFERENCE_HEALTH_SETTINGS } from './descriptors/inference-health.descriptors';
 import { METERING_COMPUTE_SETTINGS } from './descriptors/metering-compute.descriptors';
 import { METERING_STORAGE_SETTINGS } from './descriptors/metering-storage.descriptors';
 import { METERING_SETTINGS } from './descriptors/metering.descriptors';
@@ -257,6 +258,7 @@ export const HOPE_SETTINGS_REGISTRY: SettingsRegistry = new SettingsRegistry().r
   // TASK-1150 — the per-tenant private-endpoint allow-list for tenant self-hosted inference.
   ...INFERENCE_EGRESS_SETTINGS,
   ...INFERENCE_RETRY_SETTINGS,
+  ...INFERENCE_HEALTH_SETTINGS,
 
   // ── Configuration-tier compliance ────────────────────────────────────────
   // The two consultation-pipeline `@OnEvent(ContextAdded)` kill-switches,
