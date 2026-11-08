@@ -108,20 +108,22 @@ Lane R and lane F both live in `apps/vllm` but on disjoint files. `pool.py` belo
 
 ## Implementation Summary
 
-Code lanes F, R, B, G and A are merged into `dev-2.3` (not pushed). Lane C (console panel) is in progress; lane D (deployment) and the dev rollout (OD-6) are open.
+Code lanes F, R, B, G, A and C are merged into `dev-2.3` (not pushed). Lane D (deployment) and the dev rollout (OD-6) are open. The console runtime check (rule 13) is NOT RUN: the local dev stack is down.
 
 | AC | State | Evidence |
 |---|---|---|
 | AC-1 GPU proof | **Met** (ml-en, `dell` GPU0, vLLM 0.30.0) | vLLM 0.406 vs HF 0.413 WER on 20 TASK-994 clips; 30/30 short clips identical. `evidence/lane-g/results.md` §2 |
 | AC-2 Envelope | **Measured** | fp16 + CUDA graphs, `maxNumSeqs` 64, `vramGiB` 6 (8 for large-v3): 52.4 audio-s/s at N=64, peak 6068 MiB. fp8 costs accuracy. 0.33.0 within noise of 0.30.0, so OD-4 stays on 0.30.0. §3 |
-| AC-3 Load | Backend **met**; console panel in progress (lane C) | `vllm.pools.pins` write through the settings lane, `VRAM_BUDGET_EXCEEDED` before any write, per-replica readiness from heartbeats |
-| AC-4 Unload | Backend **met**; console panel in progress (lane C) | `evict` + drain ≤ 25 s + shutdown; `ENGINE_PINNED` without `force`; `POST /api/v1/engines/unload` for single replicas |
+| AC-3 Load | **Met** in code and unit tests; console runtime check NOT RUN | `vllm.pools.pins` write through the settings lane, `VRAM_BUDGET_EXCEEDED` before any write, per-replica readiness from heartbeats |
+| AC-4 Unload | **Met** in code and unit tests; console runtime check NOT RUN | `evict` + drain ≤ 25 s + shutdown; `ENGINE_PINNED` without `force`; `POST /api/v1/engines/unload` for single replicas |
 | AC-5 Any ASR family | **Met** (Cohere-Transcribe) | English WER 0.011, identical to HF; `FAMILY_UNSUPPORTED` 409 on both routes; per-engine clip limit (Whisper 30 s, Cohere 35 s); unsupported languages refused. §AC-5, §AC-5.1 |
 | AC-6 Batch | **Met** | Windows already concurrent on dev-2.3; orphan-window race on failure fixed; 10 windows × 200 ms: 2016 → 202 ms |
 | AC-7 Distribution | Open | Lane D after this merge; dev rollout only on an owner go (OD-6) |
 | AC-8 Platform rules | Held | No new env var; no tenant in metric labels; SYSTEM-only, platform-admin-only residency surface |
 
-**Merges into `dev-2.3`:** F `6c2b17f26`, R `a29a5591e`, B `20ffb1e36`, G `2c6f03b73`, A (lane A `647402caa` + merge), follow-up `68fa0df82` (heartbeat reads concurrent, rule 01 performance).
+**Merges into `dev-2.3`:** F `6c2b17f26`, R `a29a5591e`, B `20ffb1e36`, G `2c6f03b73`, A (lane A `647402caa` + merge), follow-up `68fa0df82` (heartbeat reads concurrent, rule 01 performance), C `f0990ae58` + merge (vLLM pools panel on the model-residency screen: pools, per-replica status, load/pin/unload with reason, all nine refusals named, force unload after `ENGINE_PINNED`, refetch until convergence or 60 s). Console after merge: `vitest run src/features/model-residency` 32 files / 308 tests passed; typecheck and lint clean.
+
+**Known gap:** "Load model" takes a typed slug and pool; no endpoint lists vLLM-servable models, so there is no picker yet. The gateway validates the slug (`MODEL_UNKNOWN`, `MODEL_NOT_SERVABLE`, `KIND_NOT_ACCEPTED`).
 
 **Contracts:** C-1 `ResolvedServingSpec.family` (`tests/contracts/resolved-serving-spec.fixture.json`); C-2 `vllm.pools.<pool>.evict` + heartbeat `vllm:residency:<pool>:<pod>` (`tests/contracts/vllm-residency-heartbeat.fixture.json`).
 
@@ -144,3 +146,4 @@ Code lanes F, R, B, G and A are merged into `dev-2.3` (not pushed). Lane C (cons
 - 2026-11-07: plan approved (see Approval). Lanes G, R, F, B started as parallel sessions in their own worktrees; A follows R, D follows G.
 - 2026-11-07: lane G AC-1/AC-2 on `dell` (venv, not image: disk); lane G AC-5 found three adapter defects, fixed by F `c3c218ba6` and R `dcf643b23`, re-proven live (G `64c750966`).
 - 2026-11-08: owner rule restated: every landed lane is merged into `dev-2.3` before any worktree or branch is removed. F, R, B, G, A merged; stage ③ green; the five lane worktrees and branches removed after the merge. Lane C (console vLLM panel) started in `../hope-v2-task-1164-console`.
+- 2026-11-08: lane C (console vLLM panel) merged into `dev-2.3`; its worktree and branch removed after the merge.
