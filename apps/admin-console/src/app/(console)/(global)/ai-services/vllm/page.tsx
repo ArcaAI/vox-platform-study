@@ -1,17 +1,16 @@
-import type { Metadata } from 'next';
-import { EngineScreen } from '@/features/inference-engines/components/engine-screen';
-
-export const metadata: Metadata = { title: 'vLLM' };
+import { redirect } from 'next/navigation';
 
 /**
- * vLLM — the priority-1 self-hosted serving tier (tier 10-19, SUPER_ADMIN only).
+ * `/ai-services/vllm` → `/ai-providers/vllm`.
  *
- * A SIBLING ROUTE to `/ai-services/lm-studio` rather than a variant of it: the
- * two share one screen component because every region is fed by identical reads,
- * but each engine's status is a distinct thing to link to, and the nav rail is
- * the platform's engine inventory. Per-engine differences are data —
- * `features/inference-engines/components/engine-meta.ts` carries the reasoning.
+ * TASK-1166 (owner decision D-1): providers are one list with one detail page, so the per-engine
+ * screen is gone. The detail route resolves the legacy engine id to that engine's provider row
+ * (`findProviderGroup`); runtime controls live on its Runtime tab. Bookmarks land there rather
+ * than 404.
+ *
+ * Per `13-nextjs-apps.md` this stub stands for ONE release.
+ * DELETE THIS FILE in the release after the one that ships TASK-1166 (TASK-1166 follow-up).
  */
-export default function VllmPage() {
-  return <EngineScreen provider="vllm" />;
+export default function VllmRedirectPage() {
+  redirect('/ai-providers/vllm');
 }

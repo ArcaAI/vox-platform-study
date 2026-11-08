@@ -1,9 +1,6 @@
 /**
- * TASK-996 Phase 5 — Serving Control (owner decisions D-1, D-2, D-6).
- *
- * `/ai-services/*` was documented READ-ONLY. D-1 reverses that for ONE surface
- * and no other, so these tests hold two lines at once: that this tab really can
- * mutate the workload, and that every OTHER tab still cannot.
+ * TASK-996 Phase 5 — Serving Control (owner decisions D-1, D-2, D-6), moved by TASK-1166 from the
+ * retired `/ai-services/lm-studio` screen to the LM Studio provider's Runtime tab.
  *
  * The rest is about not lying to the operator. Four claims this screen makes are
  * load-bearing and each is asserted here rather than left to prose:
@@ -26,9 +23,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { toast } from 'sonner';
 import { renderWithProviders } from '@/test/render';
-import type { LmStudioRuntimeResponse } from '../../api/serving-types';
-import { EngineScreen } from '../engine-screen';
-import { ServingControlTab } from '../serving-control-tab';
+import type { LmStudioRuntimeResponse } from '../../../api/runtime-types';
+import { LmStudioRuntime } from '../lm-studio-runtime';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -57,12 +53,24 @@ const RUNTIME: LmStudioRuntimeResponse = {
   platformDefault: { contextLength: 32_768, parallel: 4, flashAttention: true },
 };
 
+const DISCOVERY_ENTRIES = [
+  { provider: 'lm-studio', modelName: 'gemma-4-e2b-it-qat', status: 'registered', loadState: 'loaded' },
+  { provider: 'lm-studio', modelName: 'qwen3-8b', status: 'discovered', loadState: 'not-loaded' },
+];
+
+const ARTIFACTS = [
+  { key: 'lm-studio/gemma-4-e2b-it-qat-Q4_0.gguf', size: 3_200_000_000, lastModified: '2026-11-01T08:00:00.000Z' },
+  { key: 'lm-studio/qwen3-8b-Q4_K_M.gguf', size: 5_000_000_000 },
+];
+
 interface StubOptions {
   runtime?: LmStudioRuntimeResponse;
+  discovery?: unknown[];
+  artifacts?: unknown[];
   custom?: (call: { url: string; method: string; body: unknown }) => Response | undefined;
 }
 
-function stubFetch({ runtime = RUNTIME, custom }: StubOptions = {}) {
+function stubFetch({ runtime = RUNTIME, discovery = DISCOVERY_ENTRIES, artifacts = ARTIFACTS, custom }: StubOptions = {}) {
   const calls: Array<{ url: string; method: string; body: unknown }> = [];
   vi.stubGlobal(
     'fetch',
@@ -77,18 +85,10 @@ function stubFetch({ runtime = RUNTIME, custom }: StubOptions = {}) {
       if (handled) return handled;
       const url = new URL(call.url, 'http://test');
       if (url.pathname === '/api/hope/admin/inference-engines/lm-studio/runtime') return Response.json(runtime);
-      // The surrounding screen's own reads, so the integration describe below
-      // can mount `EngineScreen` against this same stub.
       if (url.pathname === '/api/hope/admin/ai-models/discovery') {
-        return Response.json({
-          entries: [],
-          probes: [{ provider: url.searchParams.get('provider'), probeStatus: 'ok', latencyMs: 8 }],
-          probedAt: '2026-09-21T08:00:00.000Z',
-        });
+        return Response.json({ entries: discovery, probes: [{ provider: url.searchParams.get('provider'), probeStatus: 'ok' }], probedAt: '2026-11-08T08:00:00.000Z' });
       }
-      if (url.pathname.startsWith('/api/hope/admin/providers/llm/')) {
-        return Response.json({ tenantId: 'sys', service: 'llm', provider: 'lm-studio', baseUrl: null, hasKey: false, enabled: false, version: 0 });
-      }
+      if (url.pathname === '/api/hope/storage/buckets/hope-models/files') return Response.json(artifacts);
       throw new Error(`Unhandled fetch: ${call.method} ${call.url}`);
     }),
   );
@@ -107,10 +107,10 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('ServingControlTab — VRAM, at the granularities that exist', () => {
+describe('LmStudioRuntime — VRAM, at the granularities that exist', () => {
   it('shows content-shaped skeletons while the runtime read is in flight — never a spinner', () => {
     stubFetch();
-    const { container } = renderWithProviders(<ServingControlTab catalogueModelKeys={[]} />);
+    const { container } = renderWithProviders(<LmStudioRuntime />);
 
     expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
     expect(screen.queryByText(/^Loading/i)).toBeNull();
@@ -118,7 +118,7 @@ describe('ServingControlTab — VRAM, at the granularities that exist', () => {
 
   it('reports every device with its own free headroom', async () => {
     stubFetch();
-    renderWithProviders(<ServingControlTab catalogueModelKeys={[]} />);
+    renderWithProviders(<LmStudioRuntime />);
 
     const devices = await screen.findByRole('list', { name: /GPU memory/i });
     const rows = within(devices).getAllByRole('listitem');
@@ -129,7 +129,7 @@ describe('ServingControlTab — VRAM, at the granularities that exist', () => {
 
   it('says per-thread VRAM cannot exist, rather than leaving an empty column', async () => {
     stubFetch();
-    renderWithProviders(<ServingControlTab catalogueModelKeys={[]} />);
+    renderWithProviders(<LmStudioRuntime />);
 
     expect(await screen.findByText(/attributes memory to a process/i)).toBeDefined();
     expect(screen.queryByText(/per-thread/i)).not.toBeNull();
@@ -137,7 +137,7 @@ describe('ServingControlTab — VRAM, at the granularities that exist', () => {
 
   it('labels the per-model KV figure as a derived estimate, never as a measurement', async () => {
     stubFetch();
-    renderWithProviders(<ServingControlTab catalogueModelKeys={[]} />);
+    renderWithProviders(<LmStudioRuntime />);
 
     await screen.findByText('gemma-4-e2b-it-qat');
     expect(screen.getByText(/KV cache \(estimate\)/i)).toBeDefined();
@@ -146,17 +146,64 @@ describe('ServingControlTab — VRAM, at the granularities that exist', () => {
 
   it('points to Model residency, the one screen that controls every service, not just LM Studio', async () => {
     stubFetch();
-    renderWithProviders(<ServingControlTab catalogueModelKeys={[]} />);
+    renderWithProviders(<LmStudioRuntime />);
 
     const link = await screen.findByRole('link', { name: /model residency/i });
     expect(link.getAttribute('href')).toBe('/model-residency');
   });
 });
 
-describe('ServingControlTab — the precheck is shown BEFORE the action is armed', () => {
+describe('LmStudioRuntime — models on the runtime and the weight store (TASK-1166)', () => {
+  it('lists loaded and listed models in one table with their load state', async () => {
+    stubFetch();
+    renderWithProviders(<LmStudioRuntime />);
+
+    const table = await screen.findByRole('table', { name: /Models on the runtime/i });
+    await within(table).findByText('qwen3-8b');
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows.map((row) => within(row).getAllByRole('cell')[0]?.textContent)).toEqual(['gemma-4-e2b-it-qat', 'qwen3-8b']);
+    expect(within(rows[0]!).getByText('Loaded')).toBeDefined();
+    expect(within(rows[1]!).getByText('Not loaded')).toBeDefined();
+    // A model that is not loaded can be loaded from its serving profile.
+    expect(within(rows[1]!).getByRole('button', { name: /Serving profile for qwen3-8b/i })).toBeDefined();
+  });
+
+  it('lists the weight files under the engine prefix', async () => {
+    const calls = stubFetch();
+    renderWithProviders(<LmStudioRuntime />);
+
+    const table = await screen.findByRole('table', { name: /Artifacts in the weight store/i });
+    expect(await within(table).findByText('gemma-4-e2b-it-qat-Q4_0.gguf')).toBeDefined();
+    expect(within(table).getByText('qwen3-8b-Q4_K_M.gguf')).toBeDefined();
+    const listing = calls.find((call) => call.url.includes('/storage/buckets/hope-models/files'));
+    expect(new URL(listing!.url, 'http://test').searchParams.get('prefix')).toBe('lm-studio/');
+  });
+
+  it('keeps the runtime on screen when the weight store read fails, with its own Try again', async () => {
+    stubFetch({
+      custom: (call) => (call.url.includes('/storage/buckets/') ? Response.json({ message: 'bucket offline' }, { status: 500 }) : undefined),
+    });
+    renderWithProviders(<LmStudioRuntime />);
+
+    await screen.findByRole('table', { name: /Models on the runtime/i });
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText(/weight store/i)).toBeDefined();
+    expect(within(alert).getByRole('button', { name: /Try again/i })).toBeDefined();
+  });
+
+  it('shows the platform default as the serving profile', async () => {
+    stubFetch();
+    renderWithProviders(<LmStudioRuntime />);
+
+    const section = await screen.findByRole('region', { name: /Serving profile/i });
+    expect(within(section).getByText(/32768 ctx · 4 parallel · flash attention on/)).toBeDefined();
+  });
+});
+
+describe('LmStudioRuntime — the precheck is shown BEFORE the action is armed', () => {
   it('renders the projected footprint against free VRAM as soon as the editor opens', async () => {
     stubFetch();
-    renderWithProviders(<ServingControlTab catalogueModelKeys={[]} />);
+    renderWithProviders(<LmStudioRuntime />);
     const editor = await openEditor();
 
     // No POST has happened: this estimate is the console's own projection.
@@ -166,7 +213,7 @@ describe('ServingControlTab — the precheck is shown BEFORE the action is armed
 
   it('flags an over-budget profile before the button is pressed', async () => {
     stubFetch();
-    renderWithProviders(<ServingControlTab catalogueModelKeys={[]} />);
+    renderWithProviders(<LmStudioRuntime />);
     const editor = await openEditor();
 
     fireEvent.change(within(editor).getByLabelText(/Parallel/i), { target: { value: '64' } });
@@ -175,10 +222,10 @@ describe('ServingControlTab — the precheck is shown BEFORE the action is armed
   });
 });
 
-describe('ServingControlTab — nothing applies silently (D-2)', () => {
+describe('LmStudioRuntime — nothing applies silently (D-2)', () => {
   it('does not POST until the disruption has been confirmed', async () => {
     const calls = stubFetch();
-    renderWithProviders(<ServingControlTab catalogueModelKeys={[]} />);
+    renderWithProviders(<LmStudioRuntime />);
     const editor = await openEditor();
 
     fireEvent.change(within(editor).getByLabelText(/Context length/i), { target: { value: '32768' } });
@@ -217,7 +264,7 @@ describe('ServingControlTab — nothing applies silently (D-2)', () => {
         return undefined;
       },
     });
-    renderWithProviders(<ServingControlTab catalogueModelKeys={[]} />);
+    renderWithProviders(<LmStudioRuntime />);
     const editor = await openEditor();
 
     // Parallel is a REAL field on this profile but the reload route cannot
@@ -235,7 +282,7 @@ describe('ServingControlTab — nothing applies silently (D-2)', () => {
 
   it('names the restart-only fields instead of claiming they applied', async () => {
     stubFetch();
-    renderWithProviders(<ServingControlTab catalogueModelKeys={[]} />);
+    renderWithProviders(<LmStudioRuntime />);
     const editor = await openEditor();
 
     fireEvent.change(within(editor).getByLabelText(/Parallel/i), { target: { value: '8' } });
@@ -272,7 +319,7 @@ describe('ServingControlTab — nothing applies silently (D-2)', () => {
         return undefined;
       },
     });
-    renderWithProviders(<ServingControlTab catalogueModelKeys={[]} />);
+    renderWithProviders(<LmStudioRuntime />);
     const editor = await openEditor();
 
     fireEvent.change(within(editor).getByLabelText(/Context length/i), { target: { value: '32768' } });
@@ -283,7 +330,7 @@ describe('ServingControlTab — nothing applies silently (D-2)', () => {
   });
 });
 
-describe('ServingControlTab — a refused load renders its own numbers', () => {
+describe('LmStudioRuntime — a refused load renders its own numbers', () => {
   it('renders the IN_FLIGHT conflict and requires a reason before it can be forced', async () => {
     let attempt = 0;
     const calls = stubFetch({
@@ -317,7 +364,7 @@ describe('ServingControlTab — a refused load renders its own numbers', () => {
         return undefined;
       },
     });
-    renderWithProviders(<ServingControlTab catalogueModelKeys={[]} />);
+    renderWithProviders(<LmStudioRuntime />);
     const editor = await openEditor();
 
     fireEvent.change(within(editor).getByLabelText(/Context length/i), { target: { value: '32768' } });
@@ -339,10 +386,10 @@ describe('ServingControlTab — a refused load renders its own numbers', () => {
   });
 });
 
-describe('ServingControlTab — unload goes through the residency plane (TASK-1080 F01)', () => {
+describe('LmStudioRuntime — unload goes through the residency plane (TASK-1080 F01)', () => {
   it('offers a link to Model residency with the model preselected, never a direct unload', async () => {
     const calls = stubFetch();
-    renderWithProviders(<ServingControlTab catalogueModelKeys={[]} />);
+    renderWithProviders(<LmStudioRuntime />);
 
     const link = await screen.findByRole('link', { name: /Unload gemma-4-e2b-it-qat/i });
     const href = link.getAttribute('href') ?? '';
@@ -354,10 +401,10 @@ describe('ServingControlTab — unload goes through the residency plane (TASK-10
   });
 });
 
-describe('ServingControlTab — the engine is not reachable', () => {
+describe('LmStudioRuntime — the engine is not reachable', () => {
   it('offers no load or unload control when there is nothing to call', async () => {
     stubFetch({ runtime: { engine: { reachable: false }, devices: [], loaded: [], platformDefault: {} } });
-    renderWithProviders(<ServingControlTab catalogueModelKeys={['gemma-4-e2b-it-qat']} />);
+    renderWithProviders(<LmStudioRuntime />);
 
     expect(await screen.findByText(/did not answer/i)).toBeDefined();
     expect(screen.queryByRole('link', { name: /Unload/i })).toBeNull();
@@ -365,44 +412,10 @@ describe('ServingControlTab — the engine is not reachable', () => {
   });
 });
 
-describe('EngineScreen — D-1 reverses the read-only stance for ONE surface only', () => {
-  it('offers the Serving Control tab on LM Studio', async () => {
-    stubFetch();
-    renderWithProviders(<EngineScreen provider="lm-studio" />);
-
-    expect(await screen.findByRole('tab', { name: /Serving control/i })).toBeDefined();
-  });
-
-  it('does NOT offer it on an engine whose models are fixed at deploy time', async () => {
-    stubFetch();
-    renderWithProviders(<EngineScreen provider="vllm" />);
-
-    await screen.findByRole('tab', { name: 'Server' });
-    expect(screen.queryByRole('tab', { name: /Serving control/i })).toBeNull();
-  });
-
-  it('keeps the other LM Studio tabs read-only — no mutation affordance leaks across', async () => {
-    stubFetch();
-    renderWithProviders(<EngineScreen provider="lm-studio" />);
-
-    await screen.findByRole('tab', { name: 'Server' });
-    for (const name of [/^start/i, /^stop/i, /^restart/i, /Apply & reload/i, /^Unload/i]) {
-      expect(screen.queryByRole('button', { name })).toBeNull();
-    }
-  });
-
-  it('mounts the serving controls on that tab', async () => {
-    stubFetch();
-    renderWithProviders(<EngineScreen provider="lm-studio" />, { searchParams: '?tab=serving' });
-
-    expect(await screen.findByRole('link', { name: /Unload gemma-4-e2b-it-qat/i })).toBeDefined();
-  });
-});
-
-describe('ServingControlTab — accessibility', () => {
+describe('LmStudioRuntime — accessibility', () => {
   it('has no axe violations on the tab', async () => {
     stubFetch();
-    const { container } = renderWithProviders(<ServingControlTab catalogueModelKeys={[]} />);
+    const { container } = renderWithProviders(<LmStudioRuntime />);
     await screen.findByText('gemma-4-e2b-it-qat');
 
     expect(await axe(container)).toHaveNoViolations();
@@ -410,7 +423,7 @@ describe('ServingControlTab — accessibility', () => {
 
   it('has no axe violations with the serving-profile editor open', async () => {
     stubFetch();
-    renderWithProviders(<ServingControlTab catalogueModelKeys={[]} />);
+    renderWithProviders(<LmStudioRuntime />);
     const editor = await openEditor();
 
     // Scoped to the dialog rather than the whole body: while a Radix modal is

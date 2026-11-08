@@ -19,7 +19,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { LmStudioDevice, LmStudioLoadedModel } from '../../api/serving-types';
+import type { LmStudioDevice, LmStudioLoadedModel } from '../../../api/runtime-types';
 import { BYTES_PER_MIB, projectServingFootprint } from '../serving-estimate';
 
 const DEVICES: LmStudioDevice[] = [

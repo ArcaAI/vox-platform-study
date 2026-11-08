@@ -1,19 +1,16 @@
-import type { Metadata } from 'next';
-import { EngineScreen } from '@/features/inference-engines/components/engine-screen';
-
-export const metadata: Metadata = { title: 'Ollama' };
+import { redirect } from 'next/navigation';
 
 /**
- * Ollama — the pull-and-run self-hosted tier (tier 10-19, SUPER_ADMIN only).
+ * `/ai-services/ollama` → `/ai-providers/ollama`.
  *
- * A SIBLING ROUTE to the other engine screens, sharing one component because
- * every region is fed by identical reads. Ollama was probed by the platform
- * (`admin/ai-models/discovery`, and now the readiness sweep) long before it had
- * a screen, so a down engine was visible only as a missing row somewhere else —
- * the rail is the engine inventory, and an engine absent from it is a blind
- * spot. Per-engine differences are data:
- * `features/inference-engines/components/engine-meta.ts`.
+ * TASK-1166 (owner decision D-1): providers are one list with one detail page, so the per-engine
+ * screen is gone. The detail route resolves the legacy engine id to that engine's provider row
+ * (`findProviderGroup`); runtime controls live on its Runtime tab. Bookmarks land there rather
+ * than 404.
+ *
+ * Per `13-nextjs-apps.md` this stub stands for ONE release.
+ * DELETE THIS FILE in the release after the one that ships TASK-1166 (TASK-1166 follow-up).
  */
-export default function OllamaPage() {
-  return <EngineScreen provider="ollama" />;
+export default function OllamaRedirectPage() {
+  redirect('/ai-providers/ollama');
 }

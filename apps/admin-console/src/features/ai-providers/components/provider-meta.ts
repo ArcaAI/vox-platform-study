@@ -1,3 +1,4 @@
+import { PROVIDER_TYPE_IDS, PROVIDER_TYPES, type ProviderTypeId } from '@arcaai/types';
 import type { ProviderService } from '../api/types';
 
 /**
@@ -72,37 +73,44 @@ export interface ProviderMeta {
  * `built-in` (in-process, no endpoint) is deliberately absent: it has a
  * connection row for classification purposes, and no address to configure.
  */
-const BUILT_IN_ENGINE_PROVIDERS: readonly ProviderMeta[] = [
-  {
-    id: 'lm-studio',
-    label: 'LM Studio',
-    providerClass: 'engine-served',
-    hint: 'OpenAI-compatible local server. Running it on your workstation? Point this at http://localhost:1234/v1.',
-    keyLabel: 'API key (optional)',
-    keyPlaceholder: 'LM Studio accepts any token — leave blank',
-    fields: [{ name: 'baseUrl', label: 'Endpoint', placeholder: 'http://hope-lmstudio:1234/v1' }],
-  },
-  {
-    id: 'ollama',
+/**
+ * TASK-1166 (AC-A6): the provider types that have a legacy engine row — every type whose
+ * `legacyProviderIds` is not empty. A type added to `@arcaai/types` with an engine row fails the
+ * typecheck below until it has a card.
+ */
+type EngineProviderTypeId = {
+  [K in ProviderTypeId]: (typeof PROVIDER_TYPES)[K]['legacyProviderIds'] extends readonly [] ? never : K;
+}[ProviderTypeId];
+
+/** The canonical engine id of a provider type (`hope-vllm` → its legacy row id), from `@arcaai/types`. */
+function engineIdOf(type: EngineProviderTypeId): string {
+  return PROVIDER_TYPES[type].legacyProviderIds[0];
+}
+
+/** What each engine card says. The id comes from `@arcaai/types`, never from this table. */
+const ENGINE_CARD_COPY: Readonly<Record<EngineProviderTypeId, Omit<ProviderMeta, 'id' | 'providerClass'>>> = {
+  ollama: {
     label: 'Ollama',
-    providerClass: 'engine-served',
     hint: 'Runs beside the node rather than as a cluster service.',
     keyLabel: 'API key (optional)',
     keyPlaceholder: 'Ollama needs none — leave blank',
     fields: [{ name: 'baseUrl', label: 'Endpoint', placeholder: 'http://localhost:11434' }],
   },
-  {
-    id: 'vllm',
+  'lm-studio': {
+    label: 'LM Studio',
+    hint: 'OpenAI-compatible local server. Running it on your workstation? Point this at http://localhost:1234/v1.',
+    keyLabel: 'API key (optional)',
+    keyPlaceholder: 'LM Studio accepts any token — leave blank',
+    fields: [{ name: 'baseUrl', label: 'Endpoint', placeholder: 'http://hope-lmstudio:1234/v1' }],
+  },
+  'hope-vllm': {
     label: 'vLLM',
-    providerClass: 'engine-served',
     keyLabel: 'API key (optional)',
     keyPlaceholder: 'Leave blank unless the server enforces one',
     fields: [{ name: 'baseUrl', label: 'Endpoint', placeholder: 'http://hope-vllm:8000/v1' }],
   },
-  {
-    id: 'llama-cpp',
+  'hope-llama-cpp': {
     label: 'llama.cpp',
-    providerClass: 'engine-served',
     hint: 'Serves ONE model chosen at load time, so the weights must be named as well as the endpoint.',
     keyLabel: 'API key (optional)',
     keyPlaceholder: 'Leave blank unless the server enforces one',
@@ -111,7 +119,18 @@ const BUILT_IN_ENGINE_PROVIDERS: readonly ProviderMeta[] = [
       { name: 'modelPath', label: 'Model path or URL', placeholder: '/models/…  or  s3://hope-models/…', store: 'extra' },
     ],
   },
-];
+};
+
+function isEngineProviderType(type: ProviderTypeId): type is EngineProviderTypeId {
+  return PROVIDER_TYPES[type].legacyProviderIds.length > 0;
+}
+
+/** One card per engine provider type, in `@arcaai/types` declaration order. */
+const BUILT_IN_ENGINE_PROVIDERS: readonly ProviderMeta[] = PROVIDER_TYPE_IDS.filter(isEngineProviderType).map((type) => ({
+  id: engineIdOf(type),
+  providerClass: 'engine-served',
+  ...ENGINE_CARD_COPY[type],
+}));
 
 /**
  * TASK-952 D-1c — the PLATFORM's own dense-embeddings server.
@@ -471,7 +490,8 @@ export const TENANT_SELF_HOST_SERVICES: readonly ProviderService[] = ['llm', 'st
  * raw provider id. Mirrors `isTenantVisibleBuiltIn` on the gateway; the drift test pins both.
  */
 export const PLATFORM_BUILT_IN_LABELS: Partial<Record<ProviderService, Readonly<Record<string, string>>>> = {
-  llm: { 'lm-studio': 'LM Studio', ollama: 'Ollama', vllm: 'vLLM', 'llama-cpp': 'llama.cpp' },
-  stt: { vllm: 'vLLM (speech-to-text)' },
+  // The engine cards' own labels, keyed by the engine ids `@arcaai/types` declares (TASK-1166 AC-A6).
+  llm: Object.fromEntries(BUILT_IN_ENGINE_PROVIDERS.map((card) => [card.id, card.label])),
+  stt: { [engineIdOf('hope-vllm')]: 'vLLM (speech-to-text)' },
   tts: { kokoro: 'Kokoro', indic_parler: 'Indic Parler', indic_f5: 'Indic F5' },
 };

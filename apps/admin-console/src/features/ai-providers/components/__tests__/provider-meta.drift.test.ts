@@ -27,6 +27,9 @@
  * below now cover all three classes.
  */
 
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { LEGACY_ENGINE_PROVIDER_IDS, PROVIDER_TYPE_IDS, PROVIDER_TYPES, type ProviderTypeId } from '@arcaai/types';
 import { describe, expect, it } from 'vitest';
 import {
   BUILT_IN_ENGINE_CARDS,
@@ -62,8 +65,14 @@ const GATEWAY_CLOUD_BYO: Record<string, readonly string[]> = {
  * `built-in` runs in-process with no endpoint to configure — so neither is a
  * card. Everything else in that set must be reachable from this screen, because
  * its endpoint is the only thing standing between `apps/text` and a 503.
+ *
+ * TASK-1166 (AC-A6): DERIVED from `@arcaai/types` — the canonical id of every provider type that
+ * has a legacy engine row — never a literal list here or in `provider-meta.ts`.
  */
-const GATEWAY_ENGINE_SERVED: readonly string[] = ['lm-studio', 'ollama', 'vllm', 'llama-cpp'];
+const GATEWAY_ENGINE_SERVED: readonly string[] = PROVIDER_TYPE_IDS.flatMap((id) => PROVIDER_TYPES[id].legacyProviderIds.slice(0, 1));
+
+/** The canonical engine id of one provider type (`hope-vllm` → `vllm`). */
+const engineId = (type: ProviderTypeId): string => PROVIDER_TYPES[type].legacyProviderIds[0] ?? type;
 
 /**
  * `PLATFORM_SELF_HOST_PROVIDERS`, verbatim — a DIFFERENT gateway constant from
@@ -178,7 +187,7 @@ describe('the platform-managed cards mirror the gateway platform planes (TASK-93
   });
 
   it("names llama.cpp's model path — the endpoint alone does not identify what will answer", () => {
-    const llamaCpp = BUILT_IN_ENGINE_CARDS.find((p) => p.id === 'llama-cpp')!;
+    const llamaCpp = BUILT_IN_ENGINE_CARDS.find((p) => p.id === engineId('hope-llama-cpp'))!;
     expect(llamaCpp.fields.some((f) => f.name === 'modelPath' && f.store === 'extra')).toBe(true);
   });
 
@@ -215,7 +224,7 @@ describe('the platform-managed cards mirror the gateway platform planes (TASK-93
     // `service="llm"`. Writing the TEI endpoint to `llm:tei-embed` would create a
     // row nothing resolves, so the service now travels WITH the card.
     expect(BUILT_IN_PROVIDER_ENTRIES.map((e) => `${e.service}:${e.meta.id}`).sort()).toEqual(
-      ['llm:lm-studio', 'llm:ollama', 'llm:vllm', 'llm:llama-cpp', 'embeddings:tei-embed'].sort(),
+      [...GATEWAY_ENGINE_SERVED.map((id) => `llm:${id}`), 'embeddings:tei-embed'].sort(),
     );
   });
 
@@ -241,8 +250,8 @@ const GATEWAY_TENANT_SELF_HOST: Record<string, readonly string[]> = {
 
 /** The built-ins a tenant is shown for llm, stt and tts (`isTenantVisibleBuiltIn`). */
 const GATEWAY_TENANT_VISIBLE_BUILT_INS: Record<string, readonly string[]> = {
-  llm: ['lm-studio', 'ollama', 'vllm', 'llama-cpp'],
-  stt: ['vllm'],
+  llm: GATEWAY_ENGINE_SERVED,
+  stt: [engineId('hope-vllm')],
   tts: ['kokoro', 'indic_parler', 'indic_f5'],
 };
 
@@ -266,5 +275,37 @@ describe('the tenant self-host class mirrors the gateway (TASK-1150)', () => {
       const labelled = Object.keys(PLATFORM_BUILT_IN_LABELS[service as keyof typeof PLATFORM_BUILT_IN_LABELS] ?? {});
       expect(labelled.sort(), `${service} built-ins are not all labelled`).toEqual([...ids].sort());
     }
+  });
+});
+
+/**
+ * TASK-1166 (AC-A6) — the engine ids come from `@arcaai/types` and nowhere else. These fail the moment
+ * someone writes a second literal list of engine ids into `provider-meta.ts`, which is how the
+ * per-engine screens, the provider cards and the reasoning table drifted apart before.
+ */
+describe('provider-meta.ts derives its engine ids from @arcaai/types (TASK-1166 AC-A6)', () => {
+  const source = readFileSync(fileURLToPath(new URL('../provider-meta.ts', import.meta.url)), 'utf8');
+  const escape = (id: string) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // Ids that are ONLY legacy engine ids — never a provider type id — so any appearance is a literal list.
+  const legacyOnly = LEGACY_ENGINE_PROVIDER_IDS.filter((id) => !(PROVIDER_TYPE_IDS as readonly string[]).includes(id));
+
+  it('has legacy-only ids to look for (the scan below is not vacuous)', () => {
+    expect(legacyOnly.length).toBeGreaterThan(0);
+  });
+
+  it.each(legacyOnly)('never spells the engine id %s as a string literal or an object key', (id) => {
+    const quoted = new RegExp(`['"\`]${escape(id)}['"\`]`);
+    const bareKey = new RegExp(`[{,\\s]${escape(id)}\\s*:`);
+    expect(quoted.test(source), `provider-meta.ts spells '${id}' literally — derive it from PROVIDER_TYPES`).toBe(false);
+    expect(bareKey.test(source), `provider-meta.ts uses ${id} as an object key — derive it from PROVIDER_TYPES`).toBe(false);
+  });
+
+  it('declares no array literal of two or more engine ids', () => {
+    const anyId = `['"](?:${LEGACY_ENGINE_PROVIDER_IDS.map(escape).join('|')})['"]`;
+    expect(new RegExp(`\\[\\s*${anyId}\\s*,\\s*${anyId}`).test(source)).toBe(false);
+  });
+
+  it('builds one engine card per provider type with a legacy engine row, in @arcaai/types order', () => {
+    expect(BUILT_IN_ENGINE_CARDS.map((card) => card.id)).toEqual([...GATEWAY_ENGINE_SERVED]);
   });
 });
