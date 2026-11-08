@@ -68,7 +68,7 @@ export class VllmPlacementCredentialResponse {
   @ApiProperty({
     nullable: true,
     type: String,
-    example: 'https://git.taphuynh.dev',
+    example: 'https://gitlab.example.com',
     description: 'The GitLab server; null with no connection.',
   })
   baseUrl!: string | null;

@@ -362,7 +362,7 @@ const DEPLOYMENT_PROVIDERS: readonly ProviderMeta[] = [
     keyLabel: 'Access token',
     keyPlaceholder: 'glpat-… (project access token: api + write_repository)',
     fields: [
-      { name: 'baseUrl', label: 'GitLab server', placeholder: 'https://git.taphuynh.dev' },
+      { name: 'baseUrl', label: 'GitLab server', placeholder: 'https://gitlab.example.com' },
       { name: 'project', label: 'Project', placeholder: 'arca/hope-v2-deployment', store: 'extra', sendOnTest: true },
       { name: 'env', label: 'Environment', placeholder: 'dev', store: 'extra' },
     ],

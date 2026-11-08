@@ -41621,7 +41621,7 @@
         "properties": {
           "baseUrl": {
             "description": "The GitLab server; null with no connection.",
-            "example": "https://git.taphuynh.dev",
+            "example": "https://gitlab.example.com",
             "nullable": true,
             "type": "string"
           },

@@ -158,14 +158,14 @@ describe('deployment:gitlab — extraJson is exactly {project, env}', () => {
 });
 
 describe('deployment:gitlab — the built-in default', () => {
-  it('points at the deployment repo, keyless and enabled, so reset clears the token', () => {
+  it('ships empty and disabled (no environment host in code, BUG-101), so a reset clears every admin-entered field', () => {
     expect(builtInDefaultFor('deployment', 'gitlab')).toEqual({
       service: 'deployment',
       provider: 'gitlab',
-      baseUrl: 'https://git.taphuynh.dev',
+      baseUrl: null,
       apiKey: null,
-      enabled: true,
-      extraJson: { project: 'arca/hope-v2-deployment', env: 'dev' },
+      enabled: false,
+      extraJson: null,
     });
   });
 });

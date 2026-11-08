@@ -171,16 +171,17 @@ export const BUILT_IN_CONNECTION_DEFAULTS: Readonly<Record<string, BuiltInConnec
     apiKey: null,
     extraJson: { [INHERITS_PLATFORM_STORAGE_KEY]: true },
   },
-  // TASK-1165 lane T — the deployment repo the vLLM placement service commits to. Keyless: the
-  // project access token is pasted by a platform super admin, and a reset CLEARS it (placement
-  // then answers 503 `PLACEMENT_CREDENTIAL_MISSING`, naming the console card).
+  // TASK-1165 lane T — the deployment repo the vLLM placement service commits to. Ships EMPTY and
+  // DISABLED: the GitLab server, project, environment and project access token are environment
+  // identity, so a platform super admin enters them on the console card (no host lives in code,
+  // BUG-101). Until then, and after a reset, placement answers 503 `PLACEMENT_CREDENTIAL_MISSING`.
   'deployment:gitlab': {
     service: 'deployment',
     provider: 'gitlab',
-    baseUrl: 'https://git.taphuynh.dev',
-    enabled: true,
+    baseUrl: null,
+    enabled: false,
     apiKey: null,
-    extraJson: { project: 'arca/hope-v2-deployment', env: 'dev' },
+    extraJson: null,
   },
 } satisfies Record<string, BuiltInConnectionDefault>);
 
