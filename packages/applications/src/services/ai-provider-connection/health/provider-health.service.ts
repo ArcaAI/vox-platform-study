@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   AiProviderConnectionEntity,
   AiProviderConnection,
@@ -8,6 +8,7 @@ import {
   ResourceStatusType,
 } from '@arcaai/domains';
 import { IAppSettingsService } from '../../baseServices/_meta/appSettings/IAppSettingsService';
+import { IRedisCacheService } from '../../baseServices/redis/redis-cache.service';
 import type { ProviderService } from '../constants';
 import { ProviderConnectionProbe } from '../provider-connection-probe';
 import {
@@ -15,6 +16,7 @@ import {
   HEALTH_FAILED_ATTEMPT_STATUSES,
   INFERENCE_HEALTH_DEFAULTS,
   INFERENCE_HEALTH_KEYS,
+  PROVIDER_HEALTH_LOCK_KEY,
   type AiProviderHealthStatus,
 } from './provider-health.constants';
 import {
@@ -45,6 +47,13 @@ export interface ProviderHealthSweepResult {
   writeFailures: number;
 }
 
+/** A run another replica (or process) was already making. Nothing was read, probed or written. */
+export interface ProviderHealthSweepSkipped {
+  skipped: 'locked';
+}
+
+export type ProviderHealthSweepOutcome = ProviderHealthSweepResult | ProviderHealthSweepSkipped;
+
 /**
  * TASK-1166 AC-D7 — the scheduled health probe behind the Inference activity screen.
  *
@@ -62,6 +71,12 @@ export interface ProviderHealthSweepResult {
  *      deliberately NOT bumped, because health is machine-written state and bumping it would make every
  *      sweep invalidate an admin's `If-Match` on an unrelated edit.
  *
+ * ONE SWEEP AT A TIME across replicas and processes: a Redis `SET NX EX` lock per run (exemplar
+ * `NotificationRetentionService.acquireLock`), released at the end. Its TTL is derived from the probe
+ * settings (the interval plus one probe time limit), so a replica that dies mid-run frees the lock
+ * about when the next tick would have wanted it. Like the exemplar it fails OPEN when Redis is absent
+ * or unreachable: a duplicate sweep is an idempotent overwrite of the same three columns.
+ *
  * Every figure comes from the settings registry (`inference.health.*`); nothing here is a threshold.
  */
 @Injectable()
@@ -73,6 +88,7 @@ export class ProviderHealthService {
     @Inject('CORE_DATABASE_SERVICE') private readonly databaseService: CoreDatabaseService,
     private readonly connectionRepository: AiProviderConnectionRepository,
     private readonly probe: ProviderConnectionProbe,
+    @Optional() @Inject(IRedisCacheService) private readonly redis?: Pick<IRedisCacheService, 'eval' | 'del'>,
   ) {}
 
   getConfig(): ProviderHealthConfig {
@@ -89,8 +105,20 @@ export class ProviderHealthService {
     };
   }
 
-  async runSweep(now: Date = new Date()): Promise<ProviderHealthSweepResult> {
+  async runSweep(now: Date = new Date()): Promise<ProviderHealthSweepOutcome> {
     const config = this.getConfig();
+    if (!(await this.acquireLock(config))) {
+      this.logger.log({ message: 'Provider health sweep skipped: another run holds the lock' });
+      return { skipped: 'locked' };
+    }
+    try {
+      return await this.sweep(now, config);
+    } finally {
+      await this.releaseLock();
+    }
+  }
+
+  private async sweep(now: Date, config: ProviderHealthConfig): Promise<ProviderHealthSweepResult> {
     const result: ProviderHealthSweepResult = { probed: 0, healthy: 0, degraded: 0, unreachable: 0, notTested: 0, writeFailures: 0 };
 
     const rows = await this.loadProbeableRows();
@@ -114,6 +142,30 @@ export class ProviderHealthService {
 
     this.logger.log({ message: 'Provider health sweep completed', ...result });
     return result;
+  }
+
+  private async acquireLock(config: ProviderHealthConfig): Promise<boolean> {
+    if (!this.redis) return true;
+    const ttlSeconds = Math.ceil(config.intervalSeconds + config.probeTimeoutMs / 1000);
+    try {
+      const reply = await this.redis.eval(
+        "return redis.call('SET', KEYS[1], ARGV[1], 'NX', 'EX', ARGV[2])",
+        1,
+        PROVIDER_HEALTH_LOCK_KEY,
+        'held',
+        ttlSeconds,
+      );
+      return reply === 'OK';
+    } catch {
+      // swallow-ok: an unreachable Redis does not stop the sweep; the write is an idempotent overwrite.
+      return true;
+    }
+  }
+
+  private async releaseLock(): Promise<void> {
+    if (!this.redis) return;
+    // swallow-ok: the lock carries a TTL; a failed release only delays the next run until it lapses.
+    await this.redis.del(PROVIDER_HEALTH_LOCK_KEY).catch(() => undefined);
   }
 
   private async loadProbeableRows(): Promise<AiProviderConnectionEntity[]> {

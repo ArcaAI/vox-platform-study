@@ -10,8 +10,8 @@ import { AiProviderConnectionEntityMapper, AiProviderConnectionFactory, Resource
 import type { AiProviderConnectionEntity } from '@arcaai/domains';
 import { ProviderConnectionProbe } from '../../provider-connection-probe';
 import { pinnedRequest } from '../../../../common/egress/pinned-request';
-import { ProviderHealthService } from '../provider-health.service';
-import { INFERENCE_HEALTH_DEFAULTS, INFERENCE_HEALTH_KEYS } from '../provider-health.constants';
+import { ProviderHealthService, type ProviderHealthSweepResult } from '../provider-health.service';
+import { INFERENCE_HEALTH_DEFAULTS, INFERENCE_HEALTH_KEYS, PROVIDER_HEALTH_LOCK_KEY } from '../provider-health.constants';
 
 const dns = vi.hoisted(() => ({ answers: {} as Record<string, string[]> }));
 
@@ -81,6 +81,7 @@ function harness(
     { baseClient } as any,
     { update } as any,
     (opts.realProbe ?? { test: probeTest }) as any,
+    opts.redis as any,
   );
   return { service, settings, findMany, groupBy, update, probeTest, baseClient, written };
 }
@@ -117,7 +118,7 @@ describe('which rows are probed', () => {
 
   it('skips a row whose base URL is blank', async () => {
     const h = harness([row({ baseUrl: '   ' })]);
-    const result = await h.service.runSweep(NOW);
+    const result = (await h.service.runSweep(NOW)) as ProviderHealthSweepResult;
     expect(h.probeTest).not.toHaveBeenCalled();
     expect(result.probed).toBe(0);
   });
@@ -180,7 +181,7 @@ describe('the status written for each row', () => {
           : { ok: true, message: 'Connected', probe: 'reachability' },
     });
 
-    const result = await h.service.runSweep(NOW);
+    const result = (await h.service.runSweep(NOW)) as ProviderHealthSweepResult;
 
     const status = (id: string) => h.written.find((w) => w.id === id)!.changes.healthStatus;
     expect(status(fine.id)).toBe('HEALTHY');
@@ -224,7 +225,7 @@ describe('the status written for each row', () => {
       probe: (entity) => (entity.slug === 'bad' ? new Error('boom') : { ok: true, message: 'ok', probe: 'reachability' }),
     });
 
-    const result = await h.service.runSweep(NOW);
+    const result = (await h.service.runSweep(NOW)) as ProviderHealthSweepResult;
 
     expect(h.written.find((w) => w.id === bad.id)!.changes.healthStatus).toBe('UNREACHABLE');
     expect(h.written.find((w) => w.id === good.id)!.changes.healthStatus).toBe('HEALTHY');
@@ -237,7 +238,7 @@ describe('the status written for each row', () => {
     const h = harness([a, b]);
     h.update.mockRejectedValueOnce(new Error('db down'));
 
-    const result = await h.service.runSweep(NOW);
+    const result = (await h.service.runSweep(NOW)) as ProviderHealthSweepResult;
 
     expect(result.writeFailures).toBe(1);
     expect(h.update).toHaveBeenCalledTimes(2);
@@ -350,5 +351,89 @@ describe('a tenant endpoint goes through the egress guard and never receives a p
     expect(pinned).not.toHaveBeenCalled();
     expect(h.written[0]!.changes.healthStatus).toBe('UNREACHABLE');
     expect(h.written[0]!.changes.healthDetail).toEqual({ errorClass: 'BadRequestException', httpStatus: null });
+  });
+});
+
+describe('one sweep at a time across replicas (Redis SET NX EX lock)', () => {
+  const redis = (reply: unknown = 'OK') => ({ eval: vi.fn(async () => reply), del: vi.fn(async () => undefined) });
+
+  it('takes the lock with a TTL derived from the probe settings, not a literal', async () => {
+    const r = redis();
+    const h = harness([row()], {
+      redis: r,
+      settings: { [INFERENCE_HEALTH_KEYS.probeIntervalSeconds]: 120, [INFERENCE_HEALTH_KEYS.probeTimeoutMs]: 10_000 },
+    });
+
+    await h.service.runSweep(NOW);
+
+    expect(r.eval).toHaveBeenCalledTimes(1);
+    const [script, numKeys, key, , ttl] = r.eval.mock.calls[0]!;
+    expect(script).toMatch(/SET.*NX.*EX/);
+    expect(numKeys).toBe(1);
+    expect(key).toBe(PROVIDER_HEALTH_LOCK_KEY);
+    expect(ttl).toBe(130); // 120 s interval + 10 s probe limit
+  });
+
+  it('moves the TTL when the settings move', async () => {
+    const r = redis();
+    const h = harness([row()], {
+      redis: r,
+      settings: { [INFERENCE_HEALTH_KEYS.probeIntervalSeconds]: 600, [INFERENCE_HEALTH_KEYS.probeTimeoutMs]: 2_500 },
+    });
+    await h.service.runSweep(NOW);
+    expect(r.eval.mock.calls[0]![4]).toBe(603); // ceil(600 + 2.5)
+  });
+
+  it('a held lock skips the run: no read, no probe, no attempt query, no write', async () => {
+    const r = redis(null);
+    const h = harness([row()], { redis: r });
+
+    const result = await h.service.runSweep(NOW);
+
+    expect(result).toEqual({ skipped: 'locked' });
+    expect(h.findMany).not.toHaveBeenCalled();
+    expect(h.groupBy).not.toHaveBeenCalled();
+    expect(h.probeTest).not.toHaveBeenCalled();
+    expect(h.update).not.toHaveBeenCalled();
+    expect(r.del).not.toHaveBeenCalled(); // it does not release a lock it never held
+  });
+
+  it('runs once the lock has been released or has expired, and releases it when done', async () => {
+    const r = redis(null);
+    const h = harness([row()], { redis: r });
+    expect(await h.service.runSweep(NOW)).toEqual({ skipped: 'locked' });
+
+    r.eval.mockResolvedValue('OK'); // the holder released it, or its TTL lapsed
+    const result = (await h.service.runSweep(NOW)) as ProviderHealthSweepResult;
+
+    expect(result.probed).toBe(1);
+    expect(h.probeTest).toHaveBeenCalledTimes(1);
+    expect(r.del).toHaveBeenCalledWith(PROVIDER_HEALTH_LOCK_KEY);
+  });
+
+  it('releases the lock when the sweep fails part-way', async () => {
+    const r = redis();
+    const h = harness([row()], { redis: r });
+    h.findMany.mockRejectedValueOnce(new Error('db down'));
+
+    await expect(h.service.runSweep(NOW)).rejects.toThrow('db down');
+    expect(r.del).toHaveBeenCalledWith(PROVIDER_HEALTH_LOCK_KEY);
+  });
+
+  it('an unreachable Redis does not stop the sweep (the write is an idempotent overwrite)', async () => {
+    const r = redis();
+    r.eval.mockRejectedValue(new Error('ECONNREFUSED'));
+    const h = harness([row()], { redis: r });
+
+    const result = (await h.service.runSweep(NOW)) as ProviderHealthSweepResult;
+
+    expect(result.probed).toBe(1);
+  });
+
+  it('a failed release is not an error', async () => {
+    const r = redis();
+    r.del.mockRejectedValue(new Error('gone'));
+    const h = harness([row()], { redis: r });
+    await expect(h.service.runSweep(NOW)).resolves.toMatchObject({ probed: 1 });
   });
 });
