@@ -14,8 +14,16 @@ import { IAiRoutingPolicyService } from '../ai-routing-policy/IAiRoutingPolicySe
 import type { IAiRoutingPolicyService as IAiRoutingPolicyServicePort } from '../ai-routing-policy/IAiRoutingPolicyService';
 import { EffectiveSettingsService } from '../settings-registry/effective-settings.service';
 import { AgentResolverService } from './agent-resolver.service';
-import { resolveTaskDefaultModels, unmetNeed, withSupportedGenerationParams } from './inference-chain';
-import type { InferenceNeed } from './inference-chain';
+import {
+  admitFallbackModel,
+  admitSelectedModel,
+  openModelGate,
+  resolveTaskDefaultModels,
+  unmetNeed,
+  withSupportedGenerationParams,
+} from './inference-chain';
+import type { InferenceNeed, RoutingReader } from './inference-chain';
+import type { TenantModelGate } from '../ai-model/model-availability';
 import { readInferenceRetryPolicy } from './inference-policy';
 import {
   RESOLVED_TEXT_SPEC_SCHEMA_VERSION,
@@ -131,7 +139,7 @@ export class TextAgentResolverService {
     // work: the agent resolver's own `providerOverride` then serves the primary.
     @Optional() private readonly credentials?: ProviderCredentialResolver,
     // TASK-1150 — tiers 2 and 3. Unwired, the chain stops at the agent's own fallback.
-    @Optional() @Inject(IAiRoutingPolicyService) private readonly routing?: Pick<IAiRoutingPolicyServicePort, 'resolveDefault'>,
+    @Optional() @Inject(IAiRoutingPolicyService) private readonly routing?: RoutingReader,
     // TASK-1150 — the `inference.retry.*` settings. Unwired, the spec states no retry policy.
     @Optional() private readonly effectiveSettings?: EffectiveSettingsService,
   ) {}
@@ -217,9 +225,15 @@ export class TextAgentResolverService {
       throw new BadRequestException(`Agent '${agent.slug}' is a ${agent.task} agent; a text-generation spec needs TEXT_GENERATION.`);
     }
     const primaryModel = primaryModelOf(agent);
-    const selected = primaryModel ? await this.candidate(agent, primaryModel, 'primary', tenantId) : null;
-
     const governance = readAgentFallbackGovernance(agent.compiledConfig.parameters);
+    // TASK-1166 — plan limits, the tenant's switch-offs and suspended connections, for every tier.
+    const gate = await openModelGate(this.credentials, tenantId);
+    await gate?.prefetch([...(primaryModel ? [primaryModel] : []), ...fallbackModelsOf(agent)]);
+    const admitted = primaryModel
+      ? await admitSelectedModel(gate, primaryModel, 'llm', governance.autoSwitch, { tenantId, agentSlug: agent.slug }, this.logger)
+      : false;
+    const selected = primaryModel && admitted ? await this.candidate(agent, primaryModel, 'primary', tenantId) : null;
+
     const chain: ResolvedTextCandidate[] = [];
     const push = (candidate: ResolvedTextCandidate | null): void => {
       if (!candidate || (selected && sameCandidate(candidate, selected)) || chain.some((entry) => sameCandidate(entry, candidate))) return;
@@ -229,9 +243,9 @@ export class TextAgentResolverService {
     if (governance.agentSlug && governance.agentSlug !== agent.slug) {
       const fallbackAgent = await this.tryResolveAgent(tenantId, governance.agentSlug, 'fallback agent', agent.slug);
       const model = fallbackAgent ? primaryModelOf(fallbackAgent) : undefined;
-      if (fallbackAgent && model) push(await this.candidate(fallbackAgent, model, 'fallback-agent', tenantId));
+      if (fallbackAgent && model) push(await this.candidate(fallbackAgent, model, 'fallback-agent', tenantId, gate));
     } else {
-      for (const model of fallbackModelsOf(agent)) push(await this.candidate(agent, model, 'fallback-model', tenantId));
+      for (const model of fallbackModelsOf(agent)) push(await this.candidate(agent, model, 'fallback-model', tenantId, gate));
     }
 
     // TASK-1150 (owner decision 2026-11-04, OD-4, OD-15, reversing TASK-890 OD-M's "the chain stops
@@ -240,7 +254,7 @@ export class TextAgentResolverService {
     // A primary that could not be built has no funding to gate on, so the raw toggle decides.
     const autoSwitch = selected ? effectiveAutoSwitch(governance.autoSwitch, selected.fundingTier) : governance.autoSwitch;
     if (autoSwitch) {
-      for (const { kind, model } of await resolveTaskDefaultModels(this.routing, tenantId, 'text.generation', this.logger)) {
+      for (const { kind, model } of await resolveTaskDefaultModels(this.routing, tenantId, 'text.generation', this.logger, { gate, service: 'llm' })) {
         push(await this.candidate(agent, model, kind, tenantId));
       }
     }
@@ -261,7 +275,7 @@ export class TextAgentResolverService {
         tenantId,
         agentSlug: agent.slug,
         modelSlug: primaryModel?.slug,
-        reason: 'primary-connection-unavailable',
+        reason: admitted ? 'primary-connection-unavailable' : 'primary-model-unavailable',
       });
     }
 
@@ -314,7 +328,13 @@ export class TextAgentResolverService {
     model: ResolvedAgentModel,
     kind: TextCandidateKind,
     tenantId: string,
+    gate: TenantModelGate | null = null,
   ): Promise<ResolvedTextCandidate | null> {
+    // TASK-1166 — an agent fallback the tenant may not use. (The selected model and the task
+    // defaults are gated where they are chosen.)
+    if ((kind === 'fallback-model' || kind === 'fallback-agent') && !(await admitFallbackModel(gate, model, 'llm', { tenantId, agentSlug: agent.slug, kind }, this.logger))) {
+      return null;
+    }
     if (kind !== 'primary') {
       const reason = unmetNeed(model, this.needOf(agent));
       if (reason) {

@@ -30,6 +30,7 @@ import {
   ResourceType,
   SYSTEM_TENANT_ID,
   SysEventType,
+  TenantAiOptOutRepository,
   TenantPlan,
   TenantRepository,
 } from '@arcaai/domains';
@@ -54,6 +55,14 @@ import {
 } from './dto';
 import { AiModelDtoMapper } from './aiModel.dto.mapper';
 import { toCatalogueModel } from './model-catalogue.mapper';
+import {
+  ModelAvailabilityReader,
+  availabilityIn,
+  emptyTenantAvailability,
+  isModelAvailableToTenant,
+  type ModelUnavailableReason,
+  type TenantAvailabilityContext,
+} from './model-availability';
 // ONE readiness port, ONE symbol, ONE type set (TASK-890 wave-1 close): the
 // catalogue CONSUMES what `services/ai-readiness` declares. It needs only the
 // stored-snapshot read — a tenant reading the catalogue must never trigger a
@@ -203,6 +212,17 @@ interface Usability {
 
 const USABLE: Usability = { usable: true, reason: null };
 
+/** TASK-1166 — the catalogue's `unusableReason` token for each availability refusal. */
+const UNAVAILABLE_REASON: Record<ModelUnavailableReason, string> = {
+  NOT_IN_PLAN: 'not-in-plan',
+  MODEL_OPTED_OUT: 'model-opted-out',
+  PROVIDER_OPTED_OUT: 'provider-opted-out',
+  CONNECTION_SUSPENDED: 'connection-suspended',
+};
+
+/** A platform connection a built-in row is declared on (TASK-1166, OD-1), by id. */
+type PlatformConnectionIndex = Map<string, { enabled: boolean; resourceStatus: string }>;
+
 /**
  * The picker id of ONE tenant BYO connection (TASK-958 D-5).
  *
@@ -314,6 +334,9 @@ export class AiModelService extends BaseService implements IAiModelService {
     // TASK-1166 AC-B2 — the platform connection a register-from-provider batch names. `@Optional()` and
     // TRAILING like the five above; absent, that route answers 503 rather than guessing.
     @Optional() private readonly connectionRepository?: AiProviderConnectionRepository,
+    // TASK-1166 (D-3) — the tenant's switch-offs, read by the catalogue's per-row `optedOut`.
+    // `@Optional()` and TRAILING like the six above; absent, no row is reported switched off.
+    @Optional() private readonly optOutRepository?: TenantAiOptOutRepository,
   ) {
     super(eventEmitter, clsService, ResourceType.AiModel);
   }
@@ -353,6 +376,9 @@ export class AiModelService extends BaseService implements IAiModelService {
     });
 
     const tier = await this.modelTierFor(tenantId);
+    // TASK-1166 — plan limits, switch-offs and suspended connections, loaded ONCE for this tenant.
+    const availability = await this.availabilityContext(tenantId);
+    const platformConnections = await this.platformConnectionsFor(rows);
     const snapshot = this.readiness ? await this.readiness.getSnapshot() : null;
     const facts = new Map<string, ConnectionFacts>();
 
@@ -397,16 +423,26 @@ export class AiModelService extends BaseService implements IAiModelService {
       // row is usable on the bucket measurement OR the runtime one, and the
       // runtime one lives here.
       const verdict = modelReadinessFrom(snapshot, entity.id);
-      const usability = await this.usabilityOf(providerClass, service, entity, tenantId, facts, verdict.readiness, connectionIndex);
+      const usability = await this.usabilityOf(providerClass, service, entity, tenantId, facts, verdict.readiness, connectionIndex, platformConnections);
+      // TASK-1166 AC-C2/C3 — outside the plan, or switched off: listed, flagged, not bindable.
+      const subject = { id: entity.id, tenantId: entity.tenantId, provider: entity.provider ?? null, service, sourceConnectionId: entity.sourceConnectionId ?? null, limitedToPlans: entity.limitedToPlans ?? [] };
+      const allowed = availabilityIn(availability, subject);
+      // The switch-off is reported on its own, so a row both outside the plan and switched off says both.
+      const optOut = isModelAvailableToTenant(subject, null, availability.optOuts, { suspendedConnectionIds: new Set() });
+      const notInPlan = !allowed.available && allowed.reason === 'NOT_IN_PLAN';
+      const optedOut = !optOut.available;
+      const finalUsability = allowed.available ? usability : { usable: false, reason: UNAVAILABLE_REASON[allowed.reason] };
       models.push(
         toCatalogueModel(entity, {
+          notInPlan,
+          optedOut,
           providerId,
           providerClass,
           readiness: verdict.readiness,
           readinessCheckedAt: verdict.checkedAt,
           readinessDetail: verdict.detail,
-          usable: usability.usable,
-          unusableReason: usability.reason,
+          usable: finalUsability.usable,
+          unusableReason: finalUsability.reason,
         }),
       );
     }
@@ -1152,6 +1188,30 @@ export class AiModelService extends BaseService implements IAiModelService {
    * a plan that cannot be read fails closed: the lookup error (a miss or an
    * outage) propagates rather than granting the widest tier.
    */
+  /**
+   * TASK-1166 — the caller's availability context (plan, switch-offs, suspended connections). An
+   * unwired collaborator means no flag can be computed: the empty context, never a guessed veto.
+   */
+  private async availabilityContext(tenantId: string): Promise<TenantAvailabilityContext> {
+    if (tenantId === SYSTEM_TENANT_ID || !this.tenantRepository || !this.optOutRepository || !this.connectionRepository) {
+      return emptyTenantAvailability(tenantId);
+    }
+    return new ModelAvailabilityReader({
+      tenants: this.tenantRepository,
+      optOuts: this.optOutRepository as never,
+      connections: this.connectionRepository as never,
+      models: this.aiModelRepository as never,
+    }).load(tenantId);
+  }
+
+  /** TASK-1166 (OD-1) — the SYSTEM connections the built-in rows are declared on, in ONE read. */
+  private async platformConnectionsFor(rows: AiModelEntity[]): Promise<PlatformConnectionIndex> {
+    const ids = [...new Set(rows.filter((r) => r.tenantId === SYSTEM_TENANT_ID && r.sourceConnectionId).map((r) => r.sourceConnectionId as string))];
+    if (ids.length === 0 || !this.connectionRepository) return new Map();
+    const found = await this.connectionRepository.findAll({ filters: { tenantId: SYSTEM_TENANT_ID, id: { in: ids } } as never });
+    return new Map(found.map((c) => [c.id, { enabled: c.enabled, resourceStatus: String(c.resourceStatus) }]));
+  }
+
   private async modelTierFor(tenantId: string): Promise<ModelTier> {
     if (tenantId === SYSTEM_TENANT_ID || !this.tenantRepository) return modelTierForPlan(null);
     const tenant = await this.tenantRepository.findById(tenantId);
@@ -1251,6 +1311,7 @@ export class AiModelService extends BaseService implements IAiModelService {
     cache: Map<string, ConnectionFacts>,
     readiness: ModelReadiness,
     connectionIndex: ConnectionIndex,
+    platformConnections: PlatformConnectionIndex = new Map(),
   ): Promise<Usability> {
     if (providerClass === 'platform-self-host') {
       // TWO ways to have the weights, and either one is enough (J1 MAJOR-A).
@@ -1301,6 +1362,12 @@ export class AiModelService extends BaseService implements IAiModelService {
     }
 
     if (providerClass === 'engine-served') {
+      // TASK-1166 (OD-1) — a built-in row declared on a slug-addressed SYSTEM connection is served
+      // by THAT connection, which the provider-name read below cannot see.
+      if (entity.tenantId === SYSTEM_TENANT_ID && entity.sourceConnectionId) {
+        const declared = platformConnections.get(entity.sourceConnectionId);
+        return declared?.enabled && declared.resourceStatus === ResourceStatusType.ENABLED ? USABLE : { usable: false, reason: 'no-enabled-connection' };
+      }
       // A platform engine has no credential to bring: ENABLED is the whole test.
       return facts.resolved ? USABLE : { usable: false, reason: 'no-enabled-connection' };
     }

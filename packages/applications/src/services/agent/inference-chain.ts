@@ -6,7 +6,10 @@
  * agent (OD-15), so nothing here reads a SYSTEM agent or prompt: a routing policy names a MODEL.
  */
 import type { Logger } from '@nestjs/common';
+import type { AiModelEntity } from '@arcaai/domains';
 import type { ResolvedAgentModel } from '@arcaai/types';
+import { ModelUnavailableException, type GateModel, type TenantModelGate } from '../ai-model/model-availability';
+import type { ProviderService } from '../ai-provider-connection/constants';
 import { TaskSelectionVetoedError } from '../ai-routing-policy/task-selection-veto';
 import type { IAiRoutingPolicyService } from '../ai-routing-policy/IAiRoutingPolicyService';
 import { toResolvedModel } from './agent-resolver.service';
@@ -19,30 +22,36 @@ export interface TaskDefaultModel {
   model: ResolvedAgentModel;
 }
 
-type RoutingReader = Pick<IAiRoutingPolicyService, 'resolveDefault'>;
+/** `resolveOrderedDefaults` is optional so a reader that predates TASK-1166 keeps one row per tier. */
+export type RoutingReader = Pick<IAiRoutingPolicyService, 'resolveDefault'> & Partial<Pick<IAiRoutingPolicyService, 'resolveOrderedDefaults'>>;
+
+export interface TaskDefaultOptions {
+  /** TASK-1166 — the tenant's model gate; a model it refuses is skipped at both tiers. */
+  gate?: Pick<TenantModelGate, 'check'> | null;
+  /** The connection service the plane serves on (`llm`, `stt`, `tts`), for the provider opt-out. */
+  service?: ProviderService;
+}
 
 /**
  * Tier 2 and tier 3, in order. A tenant that vetoed its own election refuses both (AC-24). Any
  * other fault leaves them out: resilience configuration never blocks the primary.
+ *
+ * TASK-1166 OD-5 — every live routing row of each tier, the elected default first and then by
+ * `priority`, at most 3 per tier; a model already listed is not repeated (the caller's own `push`
+ * de-duplicates against the agent's chain). A model the tenant may not use (not in its plan,
+ * switched off, its connection suspended) is skipped, so the next default serves.
  */
 export async function resolveTaskDefaultModels(
   routing: RoutingReader | undefined,
   tenantId: string,
   taskKey: InferenceTaskKey,
   logger: Pick<Logger, 'warn'>,
+  options: TaskDefaultOptions = {},
 ): Promise<TaskDefaultModel[]> {
   if (!routing) return [];
-  const out: TaskDefaultModel[] = [];
+  let tiers: Array<{ kind: TaskDefaultKind; models: AiModelEntity[] }>;
   try {
-    const own = await routing.resolveDefault(tenantId, taskKey, { noWiden: true });
-    if (own.source === 'tenant' && own.model) {
-      out.push({ kind: 'tenant-default', model: toResolvedModel(own.model, 'fallback') });
-    }
-    const platform = await routing.resolveDefault(tenantId, taskKey, { systemOnly: true });
-    if (platform.model) {
-      out.push({ kind: 'platform-default', model: toResolvedModel(platform.model, 'fallback') });
-    }
-    return out;
+    tiers = await readTiers(routing, tenantId, taskKey);
   } catch (error) {
     logger.warn({
       message: 'Task defaults left out of the inference chain',
@@ -53,6 +62,93 @@ export async function resolveTaskDefaultModels(
     });
     return [];
   }
+
+  const out: TaskDefaultModel[] = [];
+  const seen = new Set<string>();
+  for (const { kind, models } of tiers) {
+    for (const model of models) {
+      const key = model.id ?? `${model.tenantId}:${model.slug}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (options.gate) {
+        const verdict = await options.gate.check(model, options.service ?? null);
+        if (!verdict.available) {
+          logger.warn({ message: 'Task default skipped: not available to this tenant', tenantId, taskKey, kind, modelSlug: model.slug, reason: verdict.reason });
+          continue;
+        }
+      }
+      out.push({ kind, model: toResolvedModel(model, 'fallback') });
+    }
+  }
+  return out;
+}
+
+async function readTiers(routing: RoutingReader, tenantId: string, taskKey: InferenceTaskKey): Promise<Array<{ kind: TaskDefaultKind; models: AiModelEntity[] }>> {
+  if (routing.resolveOrderedDefaults) {
+    const own = await routing.resolveOrderedDefaults(tenantId, taskKey, { tier: 'tenant' });
+    const platform = await routing.resolveOrderedDefaults(tenantId, taskKey, { tier: 'system' });
+    return [
+      { kind: 'tenant-default', models: own.source === 'tenant' ? own.models : [] },
+      { kind: 'platform-default', models: platform.models },
+    ];
+  }
+  const own = await routing.resolveDefault(tenantId, taskKey, { noWiden: true });
+  const platform = await routing.resolveDefault(tenantId, taskKey, { systemOnly: true });
+  return [
+    { kind: 'tenant-default', models: own.source === 'tenant' && own.model ? [own.model] : [] },
+    { kind: 'platform-default', models: platform.model ? [platform.model] : [] },
+  ];
+}
+
+/** Anything that can open the tenant's model gate (the credential resolver, in production). */
+export interface ModelGateSource {
+  availabilityFor?(tenantId: string): Promise<TenantModelGate | null>;
+}
+
+/** TASK-1166 — the gate for one resolution, or `null` when nothing is wired to open one. */
+export async function openModelGate(source: ModelGateSource | undefined, tenantId: string): Promise<TenantModelGate | null> {
+  return source?.availabilityFor ? source.availabilityFor(tenantId) : null;
+}
+
+/**
+ * TASK-1166 AC-C2/C3 — the SELECTED model. Available: `true`. Not available and the agent's own
+ * autoSwitch toggle is on: `false`, the primary is skipped and the chain serves. Toggle off: the
+ * call fails with `MODEL_VETOED` / `MODEL_NOT_IN_PLAN` / `CONNECTION_SUSPENDED` (409), mirroring
+ * `ProviderVetoedException`.
+ *
+ * The RAW toggle decides, not the effective one: the refusal is the tenant's own veto or its plan,
+ * not a platform outage, so a tenant that switched autoSwitch off is told rather than silently
+ * moved to another model.
+ */
+export async function admitSelectedModel(
+  gate: Pick<TenantModelGate, 'check'> | null,
+  model: GateModel,
+  service: ProviderService,
+  autoSwitchToggle: boolean,
+  context: { tenantId: string; agentSlug: string },
+  logger: Pick<Logger, 'warn'>,
+): Promise<boolean> {
+  if (!gate) return true;
+  const verdict = await gate.check(model, service);
+  if (verdict.available) return true;
+  if (!autoSwitchToggle) throw new ModelUnavailableException(verdict.reason, model.slug, context.tenantId);
+  logger.warn({ message: 'Selected model not available to this tenant; the chain serves', ...context, modelSlug: model.slug, reason: verdict.reason });
+  return false;
+}
+
+/** TASK-1166 — an agent fallback (model or agent) the tenant may not use is skipped. */
+export async function admitFallbackModel(
+  gate: Pick<TenantModelGate, 'check'> | null,
+  model: GateModel,
+  service: ProviderService,
+  context: { tenantId: string; agentSlug: string; kind: string },
+  logger: Pick<Logger, 'warn'>,
+): Promise<boolean> {
+  if (!gate) return true;
+  const verdict = await gate.check(model, service);
+  if (verdict.available) return true;
+  logger.warn({ message: 'Fallback skipped: not available to this tenant', ...context, modelSlug: model.slug, reason: verdict.reason });
+  return false;
 }
 
 /** What one request needs from a candidate. Absent means this request does not care. */

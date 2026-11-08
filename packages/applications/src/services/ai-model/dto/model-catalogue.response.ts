@@ -145,6 +145,16 @@ export class CatalogueModelResponse {
   @ApiProperty({ enum: ResourceStatusType }) resourceStatus: ResourceStatusType;
   @ApiProperty({ description: 'Whether an agent bound to this model could publish and run today.' }) usable: boolean;
   @ApiProperty({ description: 'Why not, when `usable` is false.', nullable: true }) unusableReason: string | null;
+  @ApiProperty({
+    description:
+      "TASK-1166 — this built-in model is limited to plans the caller's plan is not in. Listed, never bindable (`usable` is false, `unusableReason` `not-in-plan`).",
+  })
+  notInPlan: boolean;
+  @ApiProperty({
+    description:
+      'TASK-1166 — the caller switched this built-in model, or the built-in provider that serves it, off (`PUT admin/ai-models/opt-outs`). Not bindable while true.',
+  })
+  optedOut: boolean;
 }
 
 /** The whole picker payload: the groups, then every model, each naming its group. */
