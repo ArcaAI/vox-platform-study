@@ -11,6 +11,8 @@ import { useInvalidateAiModels, useModelDownloadStatus, useStartModelDownload } 
 import type { AiModel, AiModelDownloadStatus, ModelDownloadState as ModelDownloadDetail } from '../api/types';
 import { AvailabilityBadge } from './availability-badge';
 import { DownloadStatusBadge } from './download-status-badge';
+import { LifecycleBadge } from './lifecycle-badge';
+import { isProviderServed } from './model-meta';
 
 export interface UseModelDownloadResult {
   status: AiModelDownloadStatus;
@@ -102,7 +104,7 @@ export function ModelDownloadPanel({ model }: { model: AiModel }) {
         <span className="text-sm font-medium">Weights in the bucket</span>
         <span className="flex items-center gap-2">
           <AvailabilityBadge availability={model.availability} checkedAt={model.availabilityCheckedAt} />
-          <DownloadStatusBadge status={status} />
+          {status === 'NOT_DOWNLOADED' && isProviderServed(model) ? <LifecycleBadge status="NOT_OBSERVED" /> : <DownloadStatusBadge status={status} />}
         </span>
       </div>
       {detail &&

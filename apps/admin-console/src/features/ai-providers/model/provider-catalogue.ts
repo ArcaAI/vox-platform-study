@@ -92,6 +92,7 @@ const OTHER_PROVIDER_LABELS: Readonly<Record<string, string>> = {
   indic_f5: 'Indic F5',
   'azure-speech': 'Azure Speech',
   sarvam: 'Sarvam',
+  'azure-foundry': 'Azure AI Foundry',
 };
 
 /** The type word shown under a provider's name ("LM Studio", "Azure OpenAI", …). */

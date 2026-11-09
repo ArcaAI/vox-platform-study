@@ -169,6 +169,31 @@ describe('AiActivityScreen — Providers tab', () => {
     expect(within(table).queryByText('built-in')).toBeNull();
   });
 
+  it('explains why Attempts here exceed the Requests count', async () => {
+    stubFetch();
+    renderWithProviders(<AiActivityScreen />, { searchParams: '?tab=providers' });
+    await screen.findByRole('table', { name: 'Provider health' });
+    expect(screen.getByText('Attempts here count every call. Requests counts a window-by-window safety scan as one request.')).toBeDefined();
+  });
+
+  it('names every provider in the filter as the Providers screen does, keeping the stored id as the value', async () => {
+    const row = (provider: string) => ({ connectionId: null, provider, service: 'llm', slug: null, name: null, kind: 'built-in', tenantId: null, tenantName: null, attempts: 1, errors: 0, errorRatePct: 0, p95LatencyMs: null, healthStatus: null, healthCheckedAt: null, enabled: null, suspended: false });
+    stubFetch({ providers: { ...PROVIDERS, data: ['built-in', 'azure-foundry', 'sarvam', 'kokoro', 'openai-compatible'].map(row) } });
+    renderWithProviders(<AiActivityScreen />);
+    const select = (await screen.findByLabelText('Provider')) as HTMLSelectElement;
+    await waitFor(() => expect(select.options.length).toBeGreaterThan(3));
+    const options = [...select.options].map((o) => [o.value, o.textContent]);
+    expect(options).toEqual(
+      expect.arrayContaining([
+        ['built-in', 'HOPE in-process models'],
+        ['azure-foundry', 'Azure AI Foundry'],
+        ['sarvam', 'Sarvam'],
+        ['kokoro', 'Kokoro'],
+        ['openai-compatible', 'Custom (OpenAI-compatible)'],
+      ]),
+    );
+  });
+
   it('has no tenant column in the tenant view', async () => {
     stubFetch({ session: TENANT_SESSION });
     renderWithProviders(<AiActivityScreen />, { searchParams: '?tab=providers' });
