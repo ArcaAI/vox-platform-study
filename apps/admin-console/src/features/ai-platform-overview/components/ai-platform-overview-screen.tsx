@@ -8,9 +8,11 @@ import { StatCard } from '@arcaai/ui/components/metrics';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@arcaai/ui/components/shadcn/table';
+import { ProviderStatusBadge } from '@/features/ai-providers/components/shared/provider-badges';
+import { capabilityLabel, groupDirectoryEntries, type ProviderGroup, type ProviderStatusKey } from '@/features/ai-providers/model/provider-catalogue';
 import { HealthBadge, StatusBadge, healthRank } from '@/shared/ai-platform/badges';
 import { formatLatency, formatPercent, pluralize } from '@/shared/ai-platform/format';
-import { CAPABILITY_LABEL, providerKindLabel, providerTypeLabel, useProviderDirectory, type ProviderEntry } from '@/shared/ai-platform/use-provider-directory';
+import { useProviderDirectory } from '@/shared/ai-platform/use-provider-directory';
 import { useAiScope } from '@/shared/ai-platform/use-ai-scope';
 import { formatNumber } from '@/shared/format';
 import { PageHeader } from '@/shared/page/page-header';
@@ -32,27 +34,41 @@ interface Attention {
   action: string;
 }
 
+const STATUS_RANK: Readonly<Record<ProviderStatusKey, number>> = { unreachable: 0, suspended: 1, degraded: 2, 'not-tested': 3, healthy: 4, off: 5 };
+
+/** A provider's activity over the window: its rows' counters added up (one provider is several connection rows). */
+function activityOf(group: ProviderGroup, byId: ReadonlyMap<string, OverviewProviderRow>) {
+  const rows = group.rows.map((row) => (row.id ? byId.get(row.id) : undefined)).filter((row): row is OverviewProviderRow => Boolean(row));
+  const attempts = rows.reduce((sum, row) => sum + row.attempts, 0);
+  const errors = rows.reduce((sum, row) => sum + row.errors, 0);
+  const p95s = rows.map((row) => row.p95LatencyMs).filter((value): value is number => typeof value === 'number');
+  return { attempts, errors, errorRatePct: attempts > 0 ? (errors / attempts) * 100 : 0, p95LatencyMs: p95s.length > 0 ? Math.max(...p95s) : null };
+}
+
 /**
  * Built-in providers and tenant endpoints that are Unreachable or Degraded, most severe first. A tenant
  * endpoint's status is its persisted probe result from the activity read (TASK-1166 L4); the platform
- * directory only holds built-ins.
+ * directory only holds built-ins, merged one per provider exactly as the Providers screen merges them.
+ * A provider whose capabilities disagree is Degraded and says which capability is down.
  */
-function attentionItems(builtIn: readonly ProviderEntry[], activity: readonly OverviewProviderRow[]): Attention[] {
+function attentionItems(builtIn: readonly ProviderGroup[], activity: readonly OverviewProviderRow[]): Attention[] {
   const byId = new Map(activity.filter((row) => row.connectionId).map((row) => [row.connectionId as string, row]));
   const items: Attention[] = [];
-  for (const entry of builtIn) {
-    if (entry.healthStatus !== 'UNREACHABLE' && entry.healthStatus !== 'DEGRADED') continue;
-    const row = byId.get(entry.id);
-    const unreachable = entry.healthStatus === 'UNREACHABLE';
+  for (const group of builtIn) {
+    if (group.status !== 'unreachable' && group.status !== 'degraded') continue;
+    const totals = activityOf(group, byId);
+    const unreachable = group.status === 'unreachable';
     items.push({
-      key: entry.id,
+      key: group.id,
       tone: unreachable ? 'bad' : 'warn',
       label: unreachable ? 'Unreachable' : 'Degraded',
-      rank: healthRank(entry.healthStatus),
-      name: entry.name,
-      kind: `Built-in · ${providerTypeLabel(entry)}`,
-      detail: row && row.errors > 0 ? `${formatNumber(row.errors)} failed attempts in 24 h (${formatPercent(row.errorRatePct)}).` : 'The last health check failed.',
-      href: `/ai-providers/${encodeURIComponent(entry.id)}`,
+      rank: STATUS_RANK[group.status],
+      name: group.name,
+      kind: `Built-in · ${group.typeLabel}`,
+      detail: [group.capabilityDetail ? `${group.capabilityDetail}.` : null, totals.errors > 0 ? `${formatNumber(totals.errors)} failed attempts in 24 h (${formatPercent(totals.errorRatePct)}).` : group.capabilityDetail ? null : 'The last health check failed.']
+        .filter(Boolean)
+        .join(' '),
+      href: `/ai-providers/${encodeURIComponent(group.id)}`,
       action: 'Open provider',
     });
   }
@@ -112,17 +128,17 @@ export function AiPlatformOverviewScreen() {
   const activity = useOverviewProviders(platform);
   const defaults = usePlatformTaskDefaults(platform);
 
-  const builtIn = directory.entries.filter((entry) => entry.kind === 'built-in');
+  // One group per provider, merged by the Providers screen's own rule (the hidden `built-in` row never appears).
+  const builtIn = groupDirectoryEntries(directory.entries.filter((entry) => entry.kind === 'built-in'));
   const activityRows = activity.data?.data ?? [];
   const byId = new Map(activityRows.filter((row) => row.connectionId).map((row) => [row.connectionId as string, row]));
   const tenantEndpoints = activityRows.filter((row) => row.kind === 'tenant');
   const attention = attentionItems(builtIn, activityRows);
-  const unreachable = builtIn.filter((entry) => entry.healthStatus === 'UNREACHABLE').length;
-  const degraded = builtIn.filter((entry) => entry.healthStatus === 'DEGRADED').length;
-  // Providers as the Providers screen groups them: one per slug (an endpoint serving two capabilities is two rows).
-  const providerCount = new Set(builtIn.filter((entry) => entry.provider !== 'built-in').map((entry) => entry.slug)).size;
+  const unreachable = builtIn.filter((group) => group.status === 'unreachable').length;
+  const degraded = builtIn.filter((group) => group.status === 'degraded').length;
+  const providerCount = builtIn.length;
   // An Off provider is shown as Off, so it is not named as "Not tested"; one provider is named once.
-  const notTested = [...new Map(builtIn.filter((entry) => entry.healthStatus === 'NOT_TESTED' && entry.enabled).map((entry) => [entry.slug, entry])).values()];
+  const notTested = builtIn.filter((group) => group.status === 'not-tested');
   const setup: [boolean, boolean, boolean] = [builtIn.length > 0, defaults.anyModelRegistered, defaults.allSet];
   const loading = scope.isLoading || !platform || directory.isPending;
 
@@ -278,9 +294,9 @@ export function AiPlatformOverviewScreen() {
                   </TableHeader>
                   <TableBody>
                     {[...builtIn]
-                      .sort((a, b) => healthRank(a.healthStatus, a.suspended) - healthRank(b.healthStatus, b.suspended))
+                      .sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status])
                       .map((entry) => {
-                        const row = byId.get(entry.id);
+                        const row = activityOf(entry, byId);
                         return (
                           <TableRow key={entry.id}>
                             <TableCell>
@@ -289,19 +305,22 @@ export function AiPlatformOverviewScreen() {
                                   {entry.name}
                                 </Link>
                                 <span className="text-muted-foreground text-xs">
-                                  {providerTypeLabel(entry)} · {providerKindLabel(entry)}
+                                  {entry.typeLabel} · {entry.kind === 'cloud' ? 'Cloud' : 'Self-hosted'}
                                 </span>
                               </div>
                             </TableCell>
-                            <TableCell>{CAPABILITY_LABEL[entry.service]}</TableCell>
+                            <TableCell>{entry.capabilities.map(capabilityLabel).join(', ')}</TableCell>
                             <TableCell>
-                              <HealthBadge status={entry.healthStatus} suspended={entry.suspended} off={!entry.enabled} />
+                              <div className="flex flex-col items-start gap-1">
+                                <ProviderStatusBadge status={entry.status} />
+                                {entry.capabilityDetail ? <span className="text-muted-foreground text-xs">{entry.capabilityDetail}</span> : null}
+                              </div>
                             </TableCell>
-                            <TableCell className="text-right tabular-nums">{formatNumber(row?.attempts ?? 0)}</TableCell>
+                            <TableCell className="text-right tabular-nums">{formatNumber(row.attempts)}</TableCell>
                             <TableCell className="text-right tabular-nums">
-                              <FailedCell errors={row?.errors ?? 0} pct={row?.errorRatePct ?? 0} attempts={row?.attempts ?? 0} />
+                              <FailedCell errors={row.errors} pct={row.errorRatePct} attempts={row.attempts} />
                             </TableCell>
-                            <TableCell className="text-right tabular-nums">{formatLatency(row?.p95LatencyMs ?? null)}</TableCell>
+                            <TableCell className="text-right tabular-nums">{formatLatency(row.p95LatencyMs)}</TableCell>
                             <TableCell className="text-right tabular-nums">{entry.modelCount ?? '—'}</TableCell>
                           </TableRow>
                         );

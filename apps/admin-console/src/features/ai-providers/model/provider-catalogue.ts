@@ -150,6 +150,11 @@ export interface ProviderGroup {
   capabilities: ProviderService[];
   rows: ProviderConnection[];
   status: ProviderStatusKey;
+  /**
+   * Set when the capabilities of one provider disagree (one unreachable, another healthy): the status is
+   * then Degraded and this says why, per capability, without naming a host ("LLM unreachable, Speech-to-text healthy").
+   */
+  capabilityDetail: string | null;
   healthCheckedAt: string | null;
   baseUrl: string | null;
   hasKey: boolean;
@@ -185,11 +190,18 @@ export function groupProviders(rows: readonly ProviderConnection[]): ProviderGro
     const first = sorted[0]!;
     const statuses = sorted.map(providerStatusOf);
     const anyEnabled = sorted.some((row) => row.enabled);
-    const status = anyEnabled
-      ? (STATUS_SEVERITY.find((key) => key !== 'off' && statuses.includes(key)) ?? 'off')
-      : statuses.includes('suspended')
-        ? 'suspended'
-        : 'off';
+    const live = sorted.filter((row) => row.enabled && providerStatusOf(row) !== 'suspended');
+    const liveStatuses = live.map(providerStatusOf);
+    // One capability down while another answers is not "Unreachable": the provider is partly working.
+    const mixed = liveStatuses.includes('unreachable') && liveStatuses.includes('healthy');
+    const capabilityDetail = mixed ? live.map((row) => `${capabilityLabel(row.service)} ${PROVIDER_STATUS[providerStatusOf(row)].label.toLowerCase()}`).join(', ') : null;
+    const status: ProviderStatusKey = mixed
+      ? 'degraded'
+      : anyEnabled
+        ? (STATUS_SEVERITY.find((key) => key !== 'off' && statuses.includes(key)) ?? 'off')
+        : statuses.includes('suspended')
+          ? 'suspended'
+          : 'off';
     const counts = sorted.map((row) => row.modelCount).filter((count): count is number => typeof count === 'number');
     return {
       id: connectionSlugOf(first),
@@ -202,6 +214,7 @@ export function groupProviders(rows: readonly ProviderConnection[]): ProviderGro
       capabilities: sorted.map((row) => row.service),
       rows: sorted,
       status,
+      capabilityDetail,
       healthCheckedAt: sorted.reduce<string | null>((acc, row) => latest(acc, row.healthCheckedAt), null),
       baseUrl: sorted.find((row) => row.baseUrl)?.baseUrl ?? null,
       hasKey: sorted.some((row) => row.hasKey),
@@ -212,6 +225,48 @@ export function groupProviders(rows: readonly ProviderConnection[]): ProviderGro
       tenantId: first.tenantId,
     } satisfies ProviderGroup;
   });
+}
+
+/** The fields of a shared provider-directory entry the merge needs (Overview reads the directory, not the connection rows). */
+export interface DirectoryEntryLike {
+  id: string;
+  service: string;
+  slug: string;
+  provider: string;
+  providerType: string | null;
+  name: string;
+  healthStatus: string;
+  healthCheckedAt: string | null;
+  enabled: boolean;
+  suspended: boolean;
+  tenantId: string;
+  modelCount: number | null;
+}
+
+/** The same one-row-per-provider merge as `groupProviders`, for directory entries — never a second derivation. */
+export function groupDirectoryEntries(entries: readonly DirectoryEntryLike[]): ProviderGroup[] {
+  return groupProviders(
+    entries.map(
+      (entry) =>
+        ({
+          id: entry.id,
+          tenantId: entry.tenantId,
+          service: entry.service,
+          provider: entry.provider,
+          providerType: entry.providerType,
+          slug: entry.slug,
+          name: entry.name,
+          baseUrl: null,
+          hasKey: false,
+          keyVersion: null,
+          enabled: entry.enabled,
+          healthStatus: entry.healthStatus,
+          healthCheckedAt: entry.healthCheckedAt,
+          governance: entry.suspended ? { state: 'SUSPENDED' } : null,
+          modelCount: entry.modelCount,
+        }) as unknown as ProviderConnection,
+    ),
+  );
 }
 
 /**

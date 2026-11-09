@@ -237,7 +237,7 @@ function BuiltInTab({ scope, builtIn, own }: { scope: ResolvedProviderScope; bui
             </TableHeader>
             <TableBody>
               {builtIn.map((group) => {
-                const detail = statusDetail(group.status, true);
+                const detail = group.capabilityDetail ?? statusDetail(group.status, true);
                 return (
                   <TableRow key={`${group.tenantId}:${group.id}`}>
                     <TableCell>
@@ -441,7 +441,7 @@ function EndpointsTab({ scope, own }: { scope: ResolvedProviderScope; own: Provi
           <TableBody>
             {own.map((group) => {
               const totals = activityOf(group, activity.data?.data);
-              const detail = statusDetail(group.status, false);
+              const detail = group.capabilityDetail ?? statusDetail(group.status, false);
               return (
                 <TableRow key={group.id}>
                   <TableCell>

@@ -154,7 +154,7 @@ describe('AiPlatformOverviewScreen — platform view', () => {
     expect(within(items[0]!).getByText('Unreachable')).toBeDefined();
     expect(within(items[0]!).getByText(/Ollama \(GPU-2\)/)).toBeDefined();
     expect(within(items[0]!).getByText(/412 failed attempts in 24 h/)).toBeDefined();
-    expect(within(items[0]!).getByRole('link', { name: /Open provider/ }).getAttribute('href')).toBe('/ai-providers/conn-ollama');
+    expect(within(items[0]!).getByRole('link', { name: /Open provider/ }).getAttribute('href')).toBe('/ai-providers/ollama-gpu-2');
     // TASK-1166 L4: a tenant endpoint ranks by its persisted health, like a built-in provider.
     expect(within(items[1]!).getByText('Unreachable')).toBeDefined();
     expect(within(items[1]!).getByText(/Sahya OpenAI/)).toBeDefined();
@@ -199,6 +199,63 @@ describe('AiPlatformOverviewScreen — platform view', () => {
     const attention = await screen.findByRole('region', { name: 'Needs attention' });
     expect(within(attention).getByText(/Also: Azure OpenAI is Not tested/)).toBeDefined();
     expect(within(attention).queryByText(/Anthropic/)).toBeNull();
+  });
+
+  it('shows one row per provider with its capabilities, and the heading count agrees (N-2)', async () => {
+    stubFetch({
+      directory: {
+        llm: [conn({ id: 'v-llm', service: 'llm', slug: 'vllm', provider: 'vllm', providerType: 'hope-vllm', name: 'HOPE vLLM' })],
+        stt: [conn({ id: 'v-stt', service: 'stt', slug: 'vllm', provider: 'vllm', providerType: 'hope-vllm', name: 'HOPE vLLM' })],
+        tts: [conn({ id: 'k-tts', service: 'tts', slug: 'kokoro', provider: 'kokoro', name: 'Kokoro' })],
+        embeddings: [],
+      },
+    });
+    renderWithProviders(<AiPlatformOverviewScreen />);
+    const section = await screen.findByRole('region', { name: 'Built-in providers' });
+    expect(within(section).getByRole('heading', { name: /Built-in providers 2/ })).toBeDefined();
+    const table = within(section).getByRole('table', { name: 'Built-in providers' });
+    expect(within(table).getAllByRole('row')).toHaveLength(3); // header + 2 providers
+    expect(within(within(table).getByRole('row', { name: /HOPE vLLM/ })).getByText('LLM, Speech-to-text')).toBeDefined();
+  });
+
+  it('never shows the hidden built-in row in the table or the Not tested line (N-2)', async () => {
+    stubFetch({
+      directory: {
+        llm: [conn({ id: 'c-bi', service: 'llm', slug: 'built-in', provider: 'built-in', name: null, healthStatus: 'NOT_TESTED' })],
+        stt: [],
+        tts: [conn({ id: 'k-tts', service: 'tts', slug: 'kokoro', provider: 'kokoro', name: 'Kokoro', healthStatus: 'NOT_TESTED' })],
+        embeddings: [],
+      },
+    });
+    renderWithProviders(<AiPlatformOverviewScreen />);
+    const attention = await screen.findByRole('region', { name: 'Needs attention' });
+    expect(within(attention).getByText(/Also: Kokoro is Not tested/)).toBeDefined();
+    expect(attention.textContent).not.toMatch(/built-in/);
+    const table = await screen.findByRole('table', { name: 'Built-in providers' });
+    expect(within(table).getAllByRole('row')).toHaveLength(2);
+  });
+
+  it('shows a provider whose capabilities disagree as Degraded per capability, not as Unreachable (N-2)', async () => {
+    stubFetch({
+      directory: {
+        llm: [conn({ id: 'v-llm', service: 'llm', slug: 'vllm', provider: 'vllm', providerType: 'hope-vllm', name: 'HOPE vLLM', healthStatus: 'UNREACHABLE' })],
+        stt: [conn({ id: 'v-stt', service: 'stt', slug: 'vllm', provider: 'vllm', providerType: 'hope-vllm', name: 'HOPE vLLM', healthStatus: 'HEALTHY' })],
+        tts: [],
+        embeddings: [],
+      },
+      activity: { ...ACTIVITY, data: [] },
+    });
+    renderWithProviders(<AiPlatformOverviewScreen />);
+    const attention = await screen.findByRole('region', { name: 'Needs attention' });
+    const items = await within(attention).findAllByRole('listitem');
+    expect(items).toHaveLength(1);
+    expect(within(items[0]!).getByText('Degraded')).toBeDefined();
+    expect(within(items[0]!).queryByText('Unreachable')).toBeNull();
+    expect(within(items[0]!).getByText(/LLM unreachable, Speech-to-text healthy/)).toBeDefined();
+    const table = await screen.findByRole('table', { name: 'Built-in providers' });
+    expect(within(table).getByText('LLM unreachable, Speech-to-text healthy')).toBeDefined();
+    expect(await screen.findByText(/1 Degraded/)).toBeDefined();
+    expect(screen.queryByText(/Unreachable ·|1 Unreachable/)).toBeNull();
   });
 
   it('says "1 request", not "1 requests", on the failed-requests card (F-7)', async () => {
