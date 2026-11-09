@@ -7,7 +7,7 @@
  * the typecheck here until it has a label. The cloud vendors are the gateway's `CLOUD_BYO_PROVIDERS`
  * ids for LLM (pinned by `features/ai-providers` tests).
  */
-import type { ProviderTypeId } from '@arcaai/types';
+import { isProviderTypeId, providerTypeOfLegacyProvider, type ProviderTypeId } from '@arcaai/types';
 
 export interface ProviderTypeCopy {
   label: string;
@@ -33,3 +33,21 @@ export const CLOUD_VENDOR_COPY: Readonly<Record<CloudVendorId, ProviderTypeCopy>
   bedrock: { label: 'AWS Bedrock', summary: 'Models in your AWS account, by region.' },
   vertex: { label: 'Google Vertex AI', summary: 'Models in your Google Cloud project, by region.' },
 };
+
+/**
+ * Platform-run or tenant-run servers that are neither a provider type nor a legacy engine, as the SYSTEM
+ * seed registers them (`built-in` bundled models, in-process TTS, the embeddings server) plus the
+ * tenant `openai-compatible` row. Every other provider id is a vendor account — Azure Speech, Azure
+ * Foundry, Sarvam, and any vendor the console does not know by name — so it reads as Cloud. This is
+ * "is this a cloud vendor", not "may a tenant bring a key" (`CLOUD_BYO_PROVIDERS` answers that).
+ */
+export const OTHER_SELF_HOSTED_PROVIDER_IDS: ReadonlySet<string> = new Set(['openai-compatible', 'built-in', 'kokoro', 'indic_parler', 'indic_f5', 'tei-embed']);
+
+export type ProviderKind = 'self-hosted' | 'cloud';
+
+/** The ONE derivation of Self-hosted vs Cloud, used by the Providers and Overview screens. */
+export function providerKindOf(row: { provider: string; providerType?: string | null }): ProviderKind {
+  if (row.providerType && isProviderTypeId(row.providerType)) return 'self-hosted';
+  if (providerTypeOfLegacyProvider(row.provider) || OTHER_SELF_HOSTED_PROVIDER_IDS.has(row.provider)) return 'self-hosted';
+  return 'cloud';
+}
