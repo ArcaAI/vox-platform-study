@@ -26,7 +26,7 @@ import {
   providerHref,
   requiresContextLength,
 } from '../../model/provider-catalogue';
-import type { ConnectForm, ModelPick, ProbeVerdict, ProviderChoice } from '../../model/register-provider';
+import { modelIdKind, type ConnectForm, type ModelPick, type ProbeVerdict, type ProviderChoice } from '../../model/register-provider';
 import { cloudProvidersFor } from '../provider-meta';
 import { CapabilityBadges } from '../shared/provider-badges';
 
@@ -501,6 +501,7 @@ export interface ModelsStepProps {
 export function ModelsStep({ choice, label, verdict, picks, onPicksChange, capabilities, plansMode, onPlansModeChange, plans, onPlansChange, onRetest }: ModelsStepProps) {
   const type = choice.kind === 'self-hosted' ? choice.type : null;
   const selected = picks.filter((pick) => pick.selected).length;
+  const hidden = picks.filter((pick) => modelIdKind(pick.wireModelId) === 'malformed').length;
   const update = (index: number, change: Partial<ModelPick>) => onPicksChange(picks.map((pick, i) => (i === index ? { ...pick, ...change } : pick)));
 
   return (
@@ -527,6 +528,11 @@ export function ModelsStep({ choice, label, verdict, picks, onPicksChange, capab
               Found on {label}.{requiresContextLength(type) ? ` Type the context length: ${PROVIDER_TYPE_COPY[type!].label} does not report it.` : ''}
             </p>
           </div>
+          {hidden > 0 ? (
+            <p className="text-muted-foreground text-xs">
+              {hidden} {hidden === 1 ? 'id' : 'ids'} hidden: the provider listed {hidden === 1 ? 'it' : 'them'} with a name that cannot be used.
+            </p>
+          ) : null}
           {picks.length === 0 ? (
             <p className="text-muted-foreground text-sm">No models to register. You can register models from the provider’s page later.</p>
           ) : (
@@ -542,35 +548,54 @@ export function ModelsStep({ choice, label, verdict, picks, onPicksChange, capab
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {picks.map((pick, index) => (
-                    <TableRow key={pick.wireModelId}>
-                      <TableCell>
-                        <Checkbox aria-label={`Register ${pick.wireModelId}`} checked={pick.selected} onCheckedChange={(checked) => update(index, { selected: checked === true })} />
-                      </TableCell>
-                      <TableCell className="font-mono text-xs">{pick.wireModelId}</TableCell>
-                      <TableCell>
-                        <NativeSelect aria-label={`Capability for ${pick.wireModelId}`} value={pick.service} onChange={(event) => update(index, { service: event.target.value as ProviderService })}>
-                          {capabilities.map((service) => (
-                            <NativeSelectOption key={service} value={service}>
-                              {capabilityLabel(service)}
-                            </NativeSelectOption>
-                          ))}
-                        </NativeSelect>
-                      </TableCell>
-                      <TableCell>
-                        <Input
-                          aria-label={`Context length for ${pick.wireModelId}`}
-                          inputMode="numeric"
-                          className="w-32"
-                          value={pick.contextLength}
-                          onChange={(event) => update(index, { contextLength: event.target.value })}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline">Discovered</Badge>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {picks.map((pick, index) => {
+                    const kind = modelIdKind(pick.wireModelId);
+                    if (kind === 'malformed') return null;
+                    // Embeddings are provided by HOPE: shown for what they are, never registered here.
+                    const embedding = kind === 'embeddings';
+                    return (
+                      <TableRow key={pick.wireModelId}>
+                        <TableCell>
+                          <Checkbox
+                            aria-label={`Register ${pick.wireModelId}`}
+                            checked={pick.selected && !embedding}
+                            disabled={embedding}
+                            onCheckedChange={(checked) => update(index, { selected: checked === true })}
+                          />
+                        </TableCell>
+                        <TableCell className="font-mono text-xs">{pick.wireModelId}</TableCell>
+                        <TableCell>
+                          {embedding ? (
+                            <span>Embeddings</span>
+                          ) : (
+                            <NativeSelect aria-label={`Capability for ${pick.wireModelId}`} value={pick.service} onChange={(event) => update(index, { service: event.target.value as ProviderService })}>
+                              {capabilities.map((service) => (
+                                <NativeSelectOption key={service} value={service}>
+                                  {capabilityLabel(service)}
+                                </NativeSelectOption>
+                              ))}
+                            </NativeSelect>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {embedding ? (
+                            <span className="text-muted-foreground">—</span>
+                          ) : (
+                            <Input
+                              aria-label={`Context length for ${pick.wireModelId}`}
+                              inputMode="numeric"
+                              className="w-32"
+                              value={pick.contextLength}
+                              onChange={(event) => update(index, { contextLength: event.target.value })}
+                            />
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline">{embedding ? 'Provided by HOPE' : 'Discovered'}</Badge>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>

@@ -178,6 +178,8 @@ describe('TenantProvidersView — Built-in tab', () => {
     const toggle = await screen.findByRole('switch', { name: 'Use HOPE vLLM for Nilavu Care Hospital' });
     expect(toggle.hasAttribute('disabled')).toBe(true);
     expect(screen.getAllByText('Only Nilavu Care Hospital’s admins can switch this').length).toBeGreaterThan(0);
+    // F-11: the helper wraps under the switch instead of clipping at a narrow width.
+    expect(screen.getAllByText('Only Nilavu Care Hospital’s admins can switch this')[0]!.parentElement!.className).toContain('flex-wrap');
     expect(calls.some((c) => c.method === 'PUT')).toBe(false);
   });
 

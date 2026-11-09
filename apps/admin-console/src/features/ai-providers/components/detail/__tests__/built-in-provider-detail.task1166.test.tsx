@@ -119,6 +119,36 @@ describe('Models tab (board AIProviders-Detail-Models)', () => {
   });
 });
 
+describe('Models tab — registered context length (F-9)', () => {
+  it('shows the context length stored on a registered model', async () => {
+    stubProviderFetch({
+      rows,
+      override: (call) =>
+        call.path === '/api/hope/admin/ai-models/catalogue'
+          ? Response.json({ providers: [], models: [{ id: 'm-1', capabilities: { contextLength: 32768 } }, { id: 'm-2', capabilities: {} }] })
+          : undefined,
+      discover: {
+        ok: true,
+        message: 'Connected',
+        connectionId: `${SYSTEM_TENANT}:llm:ollama-gpu-2`,
+        service: 'llm',
+        slug: 'ollama-gpu-2',
+        provider: 'openai-compatible',
+        providerType: 'ollama',
+        models: [
+          { id: 'medgemma-7b-q4', status: 'registered', listed: true, modelId: 'm-1' },
+          { id: 'bge-old', status: 'registered', listed: false, modelId: 'm-2' },
+        ],
+      },
+    });
+    renderWithProviders(<BuiltInProviderDetail id="ollama-gpu-2" initialTab="models" />);
+    const table = await screen.findByRole('table', { name: 'Models on this provider' });
+    const row = (id: string) => within(table).getByText(id).closest('tr')!;
+    await waitFor(() => expect(within(row('medgemma-7b-q4')).getByText('32,768')).toBeTruthy());
+    expect(within(row('bge-old')).queryByText(/\d/)).toBeNull();
+  });
+});
+
 describe('Settings tab (boards AIProviders-Detail-Settings, AIProviders-Confirms)', () => {
   it('saves edits to every capability row with its version', async () => {
     const calls = stubProviderFetch({ rows });

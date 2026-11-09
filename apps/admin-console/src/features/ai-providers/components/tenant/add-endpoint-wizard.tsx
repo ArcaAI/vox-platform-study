@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@arcaai/ui/components/
 import { Checkbox } from '@arcaai/ui/components/shadcn/checkbox';
 import { Input } from '@arcaai/ui/components/shadcn/input';
 import { Label } from '@arcaai/ui/components/shadcn/label';
+import { Textarea } from '@arcaai/ui/components/shadcn/textarea';
 import { NativeSelect, NativeSelectOption } from '@arcaai/ui/components/shadcn/native-select';
 import { RadioGroup, RadioGroupItem } from '@arcaai/ui/components/shadcn/radio-group';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
@@ -18,7 +19,7 @@ import { StatusBadge } from '@arcaai/ui/components/shared/status-badge';
 import { PageHeader } from '@/shared/page/page-header';
 import { ScreenTemplate } from '@/shared/page/screen-template';
 import { useDeclareConnectionModels, usePutProviderConnection, useTestProviderConnection } from '../../api/hooks';
-import { DEFAULT_TASK_TYPE_BY_SERVICE } from '../../api/provider-plane';
+import { DEFAULT_TASK_TYPE_BY_SERVICE, GOVERNANCE_REASON_MAX, GOVERNANCE_REASON_MIN } from '../../api/provider-plane';
 import { useAllProviderConnections } from '../../api/provider-plane-hooks';
 import {
   TENANT_SELF_HOST_PROVIDER_ID,
@@ -164,6 +165,7 @@ export function AddEndpointWizard({ scope }: { scope: ResolvedProviderScope }) {
   const [acknowledgedHost, setAcknowledgedHost] = useState<string | null>(null);
   const [vendorDialog, setVendorDialog] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [reason, setReason] = useState('');
 
   const ownRows = useMemo(() => connections.rows.filter((row) => row.managedBy !== 'platform'), [connections.rows]);
   const takenSlugs = useMemo(() => new Set(ownRows.map((row) => connectionSlugOf(row))), [ownRows]);
@@ -178,6 +180,9 @@ export function AddEndpointWizard({ scope }: { scope: ResolvedProviderScope }) {
   const host = kind === 'self-hosted' ? hostOf(baseUrl.trim()) : hostOf(fieldValues.baseUrl?.trim() || null);
   const discovered = probeResult?.ok ? (probeResult.discoveredModels ?? []) : [];
   const listingMissing = probeProblem?.key === 'no-model-list';
+  /** A platform admin acting for a tenant must say why (the gateway records it and shows it to the tenant). */
+  const needsReason = scope.elevated;
+  const reasonOk = reason.trim().length >= GOVERNANCE_REASON_MIN;
   /** Writes have happened: the id and the kind can no longer change. */
   const committed = savedRows.size > 0;
 
@@ -317,6 +322,7 @@ export function AddEndpointWizard({ scope }: { scope: ResolvedProviderScope }) {
         extraJson: { authMode, ...(ackHost ? { acknowledgedCloudVendorHost: ackHost } : {}) },
         ...(authMode === 'bearer' && apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
         enabled: true,
+        ...(needsReason ? { reason: reason.trim() } : {}),
       };
     }
     const columns: Record<string, string> = {};
@@ -335,6 +341,7 @@ export function AddEndpointWizard({ scope }: { scope: ResolvedProviderScope }) {
       ...(Object.keys(extras).length > 0 ? { extraJson: extras } : {}),
       ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
       enabled: true,
+      ...(needsReason ? { reason: reason.trim() } : {}),
     };
   }
 
@@ -348,6 +355,7 @@ export function AddEndpointWizard({ scope }: { scope: ResolvedProviderScope }) {
       if (clashes[entry.id]) list.push(`Choose another name for ${entry.wireModelId}`);
     }
     if (kind === 'self-hosted' && !rawConfirmed) list.push('Confirm this server may receive raw patient data');
+    if (needsReason && !reasonOk) list.push(`Write a reason of at least ${GOVERNANCE_REASON_MIN} characters`);
     return list;
   }
 
@@ -804,6 +812,24 @@ export function AddEndpointWizard({ scope }: { scope: ResolvedProviderScope }) {
                     I confirm this server is controlled by {scope.label} and approved to receive raw patient data.
                   </Label>
                 </span>
+              </div>
+            ) : null}
+
+            {needsReason ? (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor={`${uid}-reason`}>Reason (required when acting for this tenant)</Label>
+                <Textarea
+                  id={`${uid}-reason`}
+                  value={reason}
+                  maxLength={GOVERNANCE_REASON_MAX}
+                  className="min-h-16 resize-none"
+                  aria-invalid={(reason.trim().length > 0 && !reasonOk) || undefined}
+                  aria-describedby={`${uid}-reason-help`}
+                  onChange={(event) => setReason(event.target.value)}
+                />
+                <p id={`${uid}-reason-help`} className={reason.trim().length > 0 && !reasonOk ? 'text-destructive text-sm' : 'text-muted-foreground text-xs'}>
+                  {reason.trim().length > 0 && !reasonOk ? `Write at least ${GOVERNANCE_REASON_MIN} characters.` : 'Recorded and shown to the tenant’s admins.'}
+                </p>
               </div>
             ) : null}
 

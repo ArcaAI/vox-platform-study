@@ -9,6 +9,7 @@ import { Input } from '@arcaai/ui/components/shadcn/input';
 import { Label } from '@arcaai/ui/components/shadcn/label';
 import { NativeSelectOption } from '@arcaai/ui/components/shadcn/native-select';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
+import { StatusBadge } from '@arcaai/ui/components/shared/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@arcaai/ui/components/shadcn/table';
 import { formatDurationMs, formatNumber, formatPercent } from '@/shared/format';
 import type { ProviderActivity } from '../../api/provider-plane';
@@ -75,6 +76,13 @@ export function foldTenantEndpoints(inventory: readonly ProviderActivity[], last
     summary.failedPct = summary.attempts24h > 0 ? Math.round((summary.errors24h / summary.attempts24h) * 1000) / 10 : null;
   }
   return [...byKey.values()].sort((a, b) => a.tenantName.localeCompare(b.tenantName) || a.name.localeCompare(b.name));
+}
+
+/** What the last 24 h say about an endpoint. The gateway has no cross-tenant endpoint state, so this is read from activity only. */
+export function endpointServingStatus(endpoint: Pick<TenantEndpointSummary, 'attempts24h' | 'errors24h'>): { label: string; role: 'success' | 'destructive' | 'neutral' } {
+  if (endpoint.attempts24h === 0) return { label: 'No requests in 24 h', role: 'neutral' };
+  if (endpoint.errors24h >= endpoint.attempts24h) return { label: 'Failing', role: 'destructive' };
+  return { label: 'Serving', role: 'success' };
 }
 
 export function endpointTypeLabel(provider: string): string {
@@ -175,6 +183,7 @@ export function TenantEndpointsTab({ endpoints, isLoading, isError, onRetry }: T
               <TableHead>Tenant</TableHead>
               <TableHead>Endpoint</TableHead>
               <TableHead>Type and capability</TableHead>
+              <TableHead>Status</TableHead>
               <TableHead className="text-right">Attempts 24 h</TableHead>
               <TableHead className="text-right">Failed</TableHead>
               <TableHead className="text-right">p95</TableHead>
@@ -201,6 +210,9 @@ export function TenantEndpointsTab({ endpoints, isLoading, isError, onRetry }: T
                     <span className="text-muted-foreground text-xs">{endpoint.capabilities.map((service) => CAPABILITY_LABELS[service as keyof typeof CAPABILITY_LABELS] ?? service).join(', ')}</span>
                   </div>
                 </TableCell>
+                <TableCell>
+                  <StatusBadge label={endpointServingStatus(endpoint).label} colorRole={endpointServingStatus(endpoint).role} />
+                </TableCell>
                 <TableCell className="text-right tabular-nums">{formatNumber(endpoint.attempts24h)}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatPercent(endpoint.failedPct)}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatDurationMs(endpoint.p95LatencyMs)}</TableCell>
@@ -226,7 +238,7 @@ export function TenantEndpointsTab({ endpoints, isLoading, isError, onRetry }: T
         {visible.length === 0 ? <p className="text-muted-foreground p-6 text-center text-sm">No endpoint matches these filters</p> : null}
       </div>
       <p className="text-muted-foreground text-xs">
-        {visible.length} of {endpoints.length} · Endpoints that served requests in the last 7 days. Self-hosted tenant endpoints receive raw patient data with no
+        {visible.length} of {endpoints.length} · Endpoints seen in the last 7 days; status and figures cover the last 24 hours. Self-hosted tenant endpoints receive raw patient data with no
         pseudonymization; cloud endpoints receive pseudonymized text.
       </p>
 

@@ -11,7 +11,7 @@ import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { StatusBadge, type StatusColorRole } from '@arcaai/ui/components/shared/status-badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@arcaai/ui/components/shadcn/table';
-import { MODEL_CATALOGUE_QUERY_KEY } from '@/shared/catalog/hooks';
+import { MODEL_CATALOGUE_QUERY_KEY, useModelCatalogue } from '@/shared/catalog/hooks';
 import { formatRelativeTime } from '@/shared/format';
 import { providerConnectionKeys } from '../../api/keys';
 import { discoverProviderModels, registerModelsFromProvider } from '../../api/provider-plane';
@@ -32,6 +32,8 @@ interface ModelLine {
   service: ProviderService;
   connectionId: string;
   status: ModelStatus;
+  /** The registry row id, when registered. */
+  modelId?: string;
 }
 
 /** The Models tab (board `AIProviders-Detail-Models`): what the provider serves, and registering what it lists. */
@@ -44,6 +46,16 @@ export function ProviderModelsTab({ group, tenantId }: { group: ProviderGroup; t
       staleTime: 0,
     })),
   });
+  const catalogue = useModelCatalogue();
+  /** The context window each registered model declares (the catalogue carries `capabilities.contextLength`). */
+  const contextByModelId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const model of (catalogue.data?.models ?? []) as { id: string; capabilities?: { contextLength?: number } }[]) {
+      const length = model.capabilities?.contextLength;
+      if (typeof length === 'number' && length > 0) map.set(model.id, length);
+    }
+    return map;
+  }, [catalogue.data]);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [contexts, setContexts] = useState<Record<string, string>>({});
   const [registering, setRegistering] = useState(false);
@@ -56,6 +68,7 @@ export function ProviderModelsTab({ group, tenantId }: { group: ProviderGroup; t
           service: (result.data?.service ?? 'llm') as ProviderService,
           connectionId: result.data?.connectionId ?? '',
           status: model.status === 'discovered' ? 'discovered' : model.listed ? 'available' : 'missing',
+          modelId: model.modelId,
         })),
       ),
     [results],
@@ -169,6 +182,8 @@ export function ProviderModelsTab({ group, tenantId }: { group: ProviderGroup; t
                           value={contexts[key(line)] ?? ''}
                           onChange={(event) => setContexts((current) => ({ ...current, [key(line)]: event.target.value }))}
                         />
+                      ) : line.modelId && contextByModelId.has(line.modelId) ? (
+                        <span>{contextByModelId.get(line.modelId)!.toLocaleString('en-US')}</span>
                       ) : (
                         <span className="text-muted-foreground">—</span>
                       )}
