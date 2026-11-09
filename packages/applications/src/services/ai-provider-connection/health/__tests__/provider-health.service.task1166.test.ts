@@ -48,6 +48,7 @@ interface Harness {
   groupBy: ReturnType<typeof vi.fn>;
   update: ReturnType<typeof vi.fn>;
   probeTest: ReturnType<typeof vi.fn>;
+  findByTenantServiceSlug: ReturnType<typeof vi.fn>;
   baseClient: unknown;
   written: Array<{ id: string; changes: Record<string, unknown>; tx: unknown }>;
 }
@@ -66,10 +67,14 @@ function harness(
   const groupBy = vi.fn(async () => opts.groups ?? []);
   const baseClient = { aiProviderConnection: { findMany }, aiInferenceAttempt: { groupBy } };
   const written: Harness['written'] = [];
-  const update = vi.fn(async (id: string, entity: AiProviderConnectionEntity, tx: unknown) => {
-    written.push({ id, changes: AiProviderConnectionEntityMapper.getInstance().toPersistenceChanges(entity) as any, tx });
-    return entity;
+  const update = vi.fn(async (id: string, health: Record<string, unknown>, tx: unknown) => {
+    written.push({ id, changes: { ...health }, tx });
+    return 1;
   });
+  const findByTenantServiceSlug = vi.fn(
+    async (service: string, slug: string, tenantId: string) =>
+      rows.find((r) => r.service === service && r.slug === slug && r.tenantId === tenantId) ?? null,
+  );
   const probeTest = vi.fn(async (_service: string, slug: string, tenantId: string) => {
     const entity = rows.find((r) => r.slug === slug && r.tenantId === tenantId)!;
     const outcome = opts.probe ? opts.probe(entity) : { ok: true, message: 'Connected', probe: 'reachability' };
@@ -79,11 +84,11 @@ function harness(
   const service = new ProviderHealthService(
     { getValueWithDefault: (key: string, fallback: unknown) => (key in settings ? settings[key] : fallback) } as any,
     { baseClient } as any,
-    { update } as any,
+    { writeHealth: update, findByTenantServiceSlug } as any,
     (opts.realProbe ?? { test: probeTest }) as any,
     opts.redis as any,
   );
-  return { service, settings, findMany, groupBy, update, probeTest, baseClient, written };
+  return { service, settings, findMany, groupBy, update, probeTest, findByTenantServiceSlug, baseClient, written };
 }
 
 const group = (connectionId: string, status: string, count: number) => ({ connectionId, status, _count: { _all: count } });
@@ -246,14 +251,14 @@ describe('the status written for each row', () => {
 });
 
 describe('how the result is written', () => {
-  it('through the repository, on the unscoped client, as exactly the three health fields — no version bump', async () => {
+  it('through the repository health write, on the unscoped client, as exactly the three health fields — no version bump, no updatedAt', async () => {
     const h = harness([row()]);
     await h.service.runSweep(NOW);
 
     expect(h.update).toHaveBeenCalledTimes(1);
     const write = h.written[0]!;
     expect(write.tx).toBe(h.baseClient);
-    expect(Object.keys(write.changes).sort()).toEqual(expect.arrayContaining(['healthCheckedAt', 'healthDetail', 'healthStatus']));
+    expect(Object.keys(write.changes).sort()).toEqual(['healthCheckedAt', 'healthDetail', 'healthStatus']);
     expect(write.changes).not.toHaveProperty('version');
     // Nothing an admin edits is in the change set.
     for (const forbidden of ['baseUrl', 'enabled', 'encryptedApiKey', 'slug', 'provider', 'service', 'tenantId', 'extraJson']) {
@@ -435,5 +440,101 @@ describe('one sweep at a time across replicas (Redis SET NX EX lock)', () => {
     r.del.mockRejectedValue(new Error('gone'));
     const h = harness([row()], { redis: r });
     await expect(h.service.runSweep(NOW)).resolves.toMatchObject({ probed: 1 });
+  });
+});
+
+describe('an admin "Test connection" of a STORED row saves the verdict the sweep would (F-1)', () => {
+  it('a successful test of the stored row persists HEALTHY with the test time, and returns the probe answer unchanged', async () => {
+    const stored = row({ tenantId: TENANT, provider: 'openai-compatible', slug: 'my-vllm', baseUrl: 'https://api.tenant.example.com/v1' });
+    const h = harness([stored]);
+
+    const answer = await h.service.testConnection('llm', 'my-vllm', TENANT, {}, NOW);
+
+    expect(answer).toEqual({ ok: true, message: 'Connected', probe: 'reachability' });
+    expect(h.probeTest).toHaveBeenCalledWith('llm', 'my-vllm', TENANT, {});
+    expect(h.written).toEqual([
+      { id: stored.id, changes: { healthStatus: 'HEALTHY', healthCheckedAt: NOW, healthDetail: { errorClass: null, httpStatus: null } }, tx: h.baseClient },
+    ]);
+  });
+
+  it('applies the same attempt error-rate rule as the sweep (DEGRADED), from one grouped query for this row', async () => {
+    const stored = row();
+    const h = harness([stored], { groups: [group(stored.id, 'ok', 50), group(stored.id, 'timeout', 25)] });
+
+    await h.service.testConnection('llm', 'ollama', SYSTEM_TENANT_ID, {}, NOW);
+
+    expect(h.groupBy).toHaveBeenCalledTimes(1);
+    expect(h.groupBy.mock.calls[0]![0].where.connectionId.in).toEqual([stored.id]);
+    expect(h.written[0]!.changes.healthStatus).toBe('DEGRADED');
+  });
+
+  it('a failed probe answer persists UNREACHABLE with its class', async () => {
+    const stored = row();
+    const h = harness([stored], { probe: () => ({ ok: false, message: 'Endpoint responded 502', probe: 'reachability' }) });
+
+    const answer = await h.service.testConnection('llm', 'ollama', SYSTEM_TENANT_ID, {}, NOW);
+
+    expect(answer.ok).toBe(false);
+    expect(h.written[0]!.changes).toMatchObject({ healthStatus: 'UNREACHABLE', healthDetail: { errorClass: 'HttpServerError', httpStatus: 502 } });
+  });
+
+  it('a probe that throws is recorded as the sweep would, then the error still reaches the caller', async () => {
+    const stored = row();
+    const boom = new Error('boom');
+    const h = harness([stored], { probe: () => boom });
+
+    await expect(h.service.testConnection('llm', 'ollama', SYSTEM_TENANT_ID, {}, NOW)).rejects.toBe(boom);
+    expect(h.written[0]!.changes.healthStatus).toBe('UNREACHABLE');
+  });
+
+  it('re-sending the stored values (the platform card sends its drafted fields) still counts as testing the stored row', async () => {
+    const stored = row({ baseUrl: 'http://hope-ollama:11434/v1' });
+    const h = harness([stored]);
+
+    await h.service.testConnection('llm', 'ollama', SYSTEM_TENANT_ID, { baseUrl: ' http://hope-ollama:11434/v1 ', provider: 'ollama' }, NOW);
+
+    expect(h.written).toHaveLength(1);
+  });
+
+  it.each([
+    ['a typed key', { apiKey: 'sk-unsaved' }],
+    ['a different endpoint', { baseUrl: 'http://elsewhere:11434/v1' }],
+    ['a different auth mode', { authMode: 'bearer' }],
+    ['a different region', { region: 'eastus' }],
+  ])('an ephemeral probe with %s is never persisted', async (_label, body) => {
+    const stored = row({ extraJson: { authMode: 'none' } });
+    const h = harness([stored]);
+
+    await h.service.testConnection('llm', 'ollama', SYSTEM_TENANT_ID, body as any, NOW);
+
+    expect(h.probeTest).toHaveBeenCalledTimes(1);
+    expect(h.update).not.toHaveBeenCalled();
+  });
+
+  it('an unsaved connection (the register wizard) is probed and nothing is written', async () => {
+    const h = harness([]);
+
+    await h.service.testConnection('llm', 'new-endpoint', TENANT, { provider: 'openai-compatible', baseUrl: 'https://x.example.com/v1' }, NOW);
+
+    expect(h.probeTest).toHaveBeenCalledTimes(1);
+    expect(h.update).not.toHaveBeenCalled();
+  });
+
+  it("writes only the caller tenant's own row: a tenant test that fell back to the platform row records nothing", async () => {
+    const platform = row({ provider: 'azure', slug: 'azure' });
+    const h = harness([platform]);
+    h.probeTest.mockResolvedValue({ ok: true, message: 'Connected', probe: 'auth', source: 'platform' });
+
+    await h.service.testConnection('llm', 'azure', TENANT, {}, NOW);
+
+    expect(h.findByTenantServiceSlug).toHaveBeenCalledWith('llm', 'azure', TENANT, h.baseClient);
+    expect(h.update).not.toHaveBeenCalled();
+  });
+
+  it('a failed health write never turns a working test into an error', async () => {
+    const h = harness([row()]);
+    h.update.mockRejectedValueOnce(new Error('db down'));
+
+    await expect(h.service.testConnection('llm', 'ollama', SYSTEM_TENANT_ID, {}, NOW)).resolves.toMatchObject({ ok: true });
   });
 });

@@ -181,6 +181,15 @@ export interface InferenceAttemptDetailRow {
  */
 const REQUEST_SPAN_SLACK_MS = 60 * 60 * 1000;
 
+/**
+ * TASK-1166 (F-10) — services that run AUXILIARY model calls (guard and NER checks) on behalf of another
+ * service's request. A request is one service's chain; when such a call reused the caller's request id,
+ * it is not an attempt of that request. A request's own service is the first service in chain order that
+ * is NOT one of these, or the first service when every attempt is (a direct NLP request is still one).
+ * `summarizeRequestAttempts` in `@arcaai/applications` applies the same rule to the per-request detail.
+ */
+export const AUXILIARY_INFERENCE_SERVICES: readonly string[] = ['nlp', 'guardrail'];
+
 /** The statuses that count as a failure, request and attempt alike. */
 const FAILURE_STATUSES = Prisma.sql`('error', 'timeout')`;
 
@@ -480,7 +489,8 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
    * requestId)` and kept when the request STARTED in `[from, to)`. "Last" is chain order — start, then
    * tier, then retry — read backwards. The task (service, operation) filters the scanned attempts,
    * since every attempt of one request is the same call; provider, connection and model keep a request
-   * when ANY of its attempts matches.
+   * when ANY of its attempts matches. An auxiliary call that reused the request id (an NLP guard check
+   * inside a text generation, `AUXILIARY_INFERENCE_SERVICES`) is not one of its attempts (F-10).
    */
   private requestsCte(filter: InferenceRequestFilter, scanEnd: Date): Prisma.Sql {
     const scanFrom = new Date(filter.from.getTime() - REQUEST_SPAN_SLACK_MS);
@@ -504,8 +514,19 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
     const last = Prisma.sql`ORDER BY "startedAt" DESC, "tier" DESC, "attempt" DESC`;
     const ok = Prisma.sql`FILTER (WHERE "status" = 'ok')`;
 
+    // F-10: `taskService` is the request's own service, the first non-auxiliary one in chain order (FALSE
+    // sorts first), else the first. Only that service's attempts make up the request.
+    const auxiliary = Prisma.sql`("service" IN (${Prisma.join([...AUXILIARY_INFERENCE_SERVICES])}))`;
+
     return Prisma.sql`
-      WITH "requests" AS (
+      WITH "scanned" AS (
+        SELECT *,
+               FIRST_VALUE("service") OVER (PARTITION BY "tenantId", "requestId" ORDER BY ${auxiliary}, "startedAt", "tier", "attempt") AS "taskService"
+        FROM "core"."AiInferenceAttempt"
+        WHERE "startedAt" >= ${scanFrom} AND "startedAt" < ${scanTo}
+          ${Prisma.join(attemptFilters, ' ')}
+      ),
+      "requests" AS (
         SELECT "tenantId", "requestId",
                MIN("startedAt") AS "startedAt",
                (ARRAY_AGG("service" ${first}))[1] AS "service",
@@ -519,9 +540,8 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
                (ARRAY_AGG("agentSlug" ${first}) FILTER (WHERE "agentSlug" IS NOT NULL))[1] AS "agentSlug",
                COUNT(*)::int AS "attemptCount",
                ROUND(EXTRACT(EPOCH FROM (MAX("startedAt" + COALESCE("totalMs", 0) * INTERVAL '1 millisecond') - MIN("startedAt"))) * 1000)::float8 AS "totalLatencyMs"
-        FROM "core"."AiInferenceAttempt"
-        WHERE "startedAt" >= ${scanFrom} AND "startedAt" < ${scanTo}
-          ${Prisma.join(attemptFilters, ' ')}
+        FROM "scanned"
+        WHERE "service" = "taskService"
         GROUP BY "tenantId", "requestId"
         HAVING MIN("startedAt") >= ${filter.from} AND MIN("startedAt") < ${filter.to}
           ${Prisma.join(anyAttempt, ' ')}

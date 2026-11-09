@@ -42,6 +42,7 @@ import {
   INFERENCE_REQUEST_DETAIL_MAX_ATTEMPTS,
   inferenceActivityBucketSeconds,
   RequestSummary,
+  requestTaskAttempts,
   summarizeRequestAttempts,
 } from './inference-request-grouping';
 
@@ -162,10 +163,12 @@ export class AiInferenceActivityService implements IAiInferenceActivityService {
     }
     const owner = rows[0].tenantId;
     const names = await this.tenantNames([owner]);
+    // F-10: the trace and the summary read the request's own chain, never an auxiliary call that reused its id.
+    const own = requestTaskAttempts(rows);
 
     return {
-      ...this.toRequestResponse({ tenantId: owner, requestId, ...summarizeRequestAttempts(rows) }, names),
-      tiers: this.tiersOf(rows),
+      ...this.toRequestResponse({ tenantId: owner, requestId, ...summarizeRequestAttempts(own) }, names),
+      tiers: this.tiersOf(own),
     };
   }
 

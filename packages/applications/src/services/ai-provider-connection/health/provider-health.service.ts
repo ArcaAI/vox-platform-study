@@ -10,6 +10,8 @@ import {
 import { IAppSettingsService } from '../../baseServices/_meta/appSettings/IAppSettingsService';
 import { IRedisCacheService } from '../../baseServices/redis/redis-cache.service';
 import type { ProviderService } from '../constants';
+import type { TestProviderConnectionRequest, TestProviderConnectionResponse } from '../dto';
+import { connectionAuthMode, sanitizeProviderExtras } from '../provider-extras';
 import { ProviderConnectionProbe } from '../provider-connection-probe';
 import {
   HEALTH_ATTEMPT_STATUSES,
@@ -66,10 +68,13 @@ export type ProviderHealthSweepOutcome = ProviderHealthSweepResult | ProviderHea
  *      stored key and endpoint are used and a tenant row goes through the egress guard and the pinned
  *      request exactly as an admin's "Test connection" does. A tenant endpoint receives no platform header.
  *      Concurrency and the per-probe time limit are settings.
- *   4. The verdict is written through `AiProviderConnectionRepository.update(id, entity, baseClient)`:
- *      the non-versioned write, a tracked change of the three health fields only. The admin `_version` is
- *      deliberately NOT bumped, because health is machine-written state and bumping it would make every
- *      sweep invalidate an admin's `If-Match` on an unrelated edit.
+ *   4. The verdict is written through `AiProviderConnectionRepository.writeHealth(id, health, baseClient)`:
+ *      the three health columns only. Neither the admin `_version` nor `updatedAt` moves (F-1): health is
+ *      machine-written state, so bumping `_version` would make every sweep invalidate an admin's `If-Match`
+ *      on an unrelated edit, and a health pass is not an edit.
+ *
+ * An admin's "Test connection" of a STORED row (`testConnection` below) records its verdict the same way,
+ * through the same status rule and write, so the provider screens agree with the last test.
  *
  * ONE SWEEP AT A TIME across replicas and processes: a Redis `SET NX EX` lock per run (exemplar
  * `NotificationRetentionService.acquireLock`), released at the end. Its TTL is derived from the probe
@@ -144,6 +149,60 @@ export class ProviderHealthService {
     return result;
   }
 
+  /**
+   * TASK-1166 (F-1) — `POST admin/providers/:service/:slug/test`. Runs the probe exactly as before and
+   * returns its answer unchanged. When the probe tested the caller tenant's own STORED row (no typed key,
+   * no endpoint or auth field that differs from the row), its verdict is saved as the sweep would save it:
+   * same classification, same attempt error-rate rule, same health write. An ephemeral probe (an unsaved
+   * connection, a typed key, an edited endpoint) is never persisted, and neither is a tenant test that fell
+   * back to the platform row: only the row at `(service, slug, tenantId)` is written.
+   *
+   * A probe that throws is recorded like the sweep records it, then rethrown. A failed health write is
+   * logged and never turns a working test into an error. No sweep lock: this is one row, one write.
+   */
+  async testConnection(
+    service: ProviderService,
+    slug: string,
+    tenantId: string,
+    body: TestProviderConnectionRequest,
+    now: Date = new Date(),
+  ): Promise<TestProviderConnectionResponse> {
+    let outcome: TestProviderConnectionResponse;
+    try {
+      outcome = await this.probe.test(service, slug, tenantId, body);
+    } catch (error) {
+      await this.recordStoredProbe(service, slug, tenantId, body, classifyProbeError(error), now);
+      throw error;
+    }
+    await this.recordStoredProbe(service, slug, tenantId, body, classifyProbeOutcome(outcome), now);
+    return outcome;
+  }
+
+  private async recordStoredProbe(
+    service: ProviderService,
+    slug: string,
+    tenantId: string,
+    body: TestProviderConnectionRequest,
+    verdict: ProbeVerdict,
+    now: Date,
+  ): Promise<void> {
+    try {
+      const row = await this.connectionRepository.findByTenantServiceSlug(service, slug, tenantId, this.databaseService.baseClient);
+      if (!row || !probesStoredRow(row, body)) return;
+      const config = this.getConfig();
+      const stats = await this.loadAttemptStats([row.id], new Date(now.getTime() - config.windowMinutes * 60_000));
+      await this.persist(row, resolveHealthStatus(verdict.status, stats.get(row.id), config), verdict, now);
+    } catch (error) {
+      // swallow-ok: the test answer is what the admin asked for; a missed health write is logged, not raised.
+      this.logger.error({
+        message: 'Provider health record after a test failed',
+        service,
+        slug,
+        errorClass: error instanceof Error ? error.constructor.name : 'unknown',
+      });
+    }
+  }
+
   private async acquireLock(config: ProviderHealthConfig): Promise<boolean> {
     if (!this.redis) return true;
     const ttlSeconds = Math.ceil(config.intervalSeconds + config.probeTimeoutMs / 1000);
@@ -205,11 +264,12 @@ export class ProviderHealthService {
 
   private async persist(row: AiProviderConnectionEntity, status: AiProviderHealthStatus, verdict: ProbeVerdict, checkedAt: Date): Promise<boolean> {
     try {
-      row.healthStatus = status;
-      row.healthCheckedAt = checkedAt;
-      // Always an object: a Prisma JSON column cannot be set to a bare null.
-      row.healthDetail = { ...verdict.detail };
-      await this.connectionRepository.update(row.id, row, this.databaseService.baseClient);
+      // `healthDetail` is always an object: a JSON column is never written as a bare null.
+      await this.connectionRepository.writeHealth(
+        row.id,
+        { healthStatus: status, healthCheckedAt: checkedAt, healthDetail: { ...verdict.detail } },
+        this.databaseService.baseClient,
+      );
       return true;
     } catch (error) {
       // The id and the class only: an error message can carry a connection string.
@@ -241,4 +301,27 @@ export class ProviderHealthService {
     };
     await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
   }
+}
+
+const cleanField = (value: unknown): string | null => {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return text ? text : null;
+};
+
+/**
+ * Did this probe test the STORED row, or something the caller typed? A typed key, or any endpoint or
+ * auth field that differs from the row, makes it ephemeral. Re-sending the stored values (the platform
+ * card sends its drafted fields) is still a test of the stored row. The cleaning mirrors the probe's.
+ */
+function probesStoredRow(row: AiProviderConnectionEntity, body: TestProviderConnectionRequest): boolean {
+  if (cleanField(body.apiKey) !== null) return false;
+  const differs = (requested: unknown, stored: unknown) => cleanField(requested) !== null && cleanField(requested) !== cleanField(stored);
+  if (differs(body.provider, row.provider)) return false;
+  for (const field of ['baseUrl', 'region', 'apiVersion', 'deploymentName'] as const) {
+    if (differs(body[field], row[field])) return false;
+  }
+  if (body.authMode !== undefined && body.authMode !== connectionAuthMode(row.extraJson)) return false;
+  const storedProject = sanitizeProviderExtras(row.extraJson).project;
+  if (differs(body.project, storedProject)) return false;
+  return true;
 }

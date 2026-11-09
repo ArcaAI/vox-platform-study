@@ -12,7 +12,7 @@ type Ctx = { user?: { roles?: string[] | null; tenantId?: string } | null; tenan
 function makeController(ctx: Ctx) {
   const probe = { test: vi.fn(), discover: vi.fn() };
   const cls = { get: vi.fn((key: string) => (ctx as Record<string, unknown>)[key]) };
-  const controller = new ProviderConnectionController({} as never, probe as never, cls as never);
+  const controller = new ProviderConnectionController({} as never, probe as never, cls as never, {} as never);
   return { controller, probe };
 }
 

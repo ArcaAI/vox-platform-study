@@ -48,6 +48,13 @@ export interface ConnectionReadOptions {
   includeSuspended?: boolean;
 }
 
+/** TASK-1166 (F-1) — the three machine-written health columns, written by `writeHealth`. */
+export interface ConnectionHealthWrite {
+  healthStatus: string;
+  healthCheckedAt: Date;
+  healthDetail: Record<string, unknown>;
+}
+
 function liveStatus(options?: ConnectionReadOptions): ResourceStatusType | { in: ResourceStatusType[] } {
   return options?.includeSuspended ? { in: [ResourceStatusType.ENABLED, ResourceStatusType.SUSPENDED] } : ResourceStatusType.ENABLED;
 }
@@ -215,6 +222,28 @@ export class AiProviderConnectionRepository extends Repository<AiProviderConnect
     }
 
     return this.findAll({ filters: where, sort });
+  }
+
+  /**
+   * TASK-1166 (F-1) — write a connection's health verdict, and nothing else.
+   *
+   * Health is machine-written state (the scheduled sweep, an admin's "Test connection"). It must not
+   * move the admin `_version` (an open edit form would 412 on an unrelated save) nor `updatedAt` (a
+   * health pass is not an edit). The typed `update` cannot promise the second: Prisma stamps an
+   * `@updatedAt` column on every update it issues. So this is ONE parameterised UPDATE of the three
+   * health columns, by id. Raw SQL bypasses the tenant-scope extension: callers pass the id of a row
+   * they have already resolved for the right tenant. Returns the number of rows written (0 or 1).
+   */
+  async writeHealth(id: string, health: ConnectionHealthWrite, tx?: Prisma.TransactionClient | any): Promise<number> {
+    const client = (tx ?? this.unitOfWorkService.getDatabaseService()) as { $executeRaw: (query: Prisma.Sql) => Promise<number> };
+    // `healthCheckedAt` is `timestamp(3)` without a time zone, read back as UTC: send the UTC wall clock.
+    return client.$executeRaw(Prisma.sql`
+      UPDATE "core"."AiProviderConnection"
+         SET "healthStatus" = ${health.healthStatus},
+             "healthCheckedAt" = ${health.healthCheckedAt.toISOString()}::timestamp(3),
+             "healthDetail" = ${JSON.stringify(health.healthDetail)}::jsonb
+       WHERE "id" = ${id}
+    `);
   }
 
   // ===== Deprecated pre-unification wrappers (removed by the adoption lanes) =

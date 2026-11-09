@@ -123,6 +123,41 @@ describe('AiInferenceAttemptRepository activity reads (live SQL)', () => {
     expect(own[1]).toMatchObject({ tenantId: TENANT_B, status: 'error', servingTier: null, provider: null });
   });
 
+  // F-10 — NLP guard calls that reused a text request's id are not attempts of that request.
+  it("reads a request as its own service's chain: NLP guard calls sharing its id are neither attempts nor 'served by'", async () => {
+    const guard = (iso: string, model: string) => ({
+      requestId: 'req-mixed',
+      service: 'nlp',
+      operation: 'guardrail.pii',
+      provider: 'built-in',
+      model,
+      locality: 'local',
+      fundingTier: 'platform',
+      startedAt: at(iso),
+      totalMs: 50,
+    });
+    await seed([
+      guard('2026-11-01T05:00:00.000Z', 'fastino/GLiNER2-Guardrails-PII-Multi'),
+      { requestId: 'req-mixed', provider: 'lm-studio', model: 'gemma', startedAt: at('2026-11-01T05:00:01.000Z'), totalMs: 2000 },
+      guard('2026-11-01T05:00:04.000Z', 'fastino/GLiNER2-Guardrails-PII-Multi'),
+      guard('2026-11-01T05:00:05.000Z', 'blaze999/Medical-NER'),
+      // A direct NLP request is still a request of its own.
+      { ...guard('2026-11-01T06:00:00.000Z', 'blaze999/Medical-NER'), requestId: 'req-nlp', operation: 'ner' },
+    ]);
+    const scope = { from: FROM, to: TO, tenantId: TENANT_A };
+
+    const rows = await repository.groupRequests(scope, { limit: 10 });
+    expect(rows.map((row) => [row.requestId, row.service, row.provider, row.model, row.attemptCount])).toEqual([
+      ['req-nlp', 'nlp', 'built-in', 'blaze999/Medical-NER', 1],
+      ['req-mixed', 'text', 'lm-studio', 'gemma', 1],
+    ]);
+    expect(rows[1].totalLatencyMs).toBe(2000);
+    expect((await repository.groupRequests({ ...scope, provider: 'built-in' }, { limit: 10 })).map((row) => row.requestId)).toEqual(['req-nlp']);
+
+    const { totals } = await repository.summarizeRequests(scope, 3600);
+    expect(totals).toMatchObject({ requests: 2, attempts: 2 });
+  });
+
   it('keeps a request by its FIRST attempt, grouped whole across the window edge', async () => {
     await seed([
       // Starts just before the window: excluded, even though its retry falls inside.
