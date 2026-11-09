@@ -20,6 +20,7 @@ function group(providerType: ProviderTypeId, typeLabel: string, provider: string
   return {
     id: provider,
     slug: provider,
+    capabilityDetail: null,
     name: `${typeLabel} (lab)`,
     provider,
     providerType,
