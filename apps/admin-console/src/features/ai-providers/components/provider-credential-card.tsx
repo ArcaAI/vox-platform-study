@@ -255,6 +255,10 @@ export function ProviderCredentialCard({
   const valueOf = (field: ProviderField) => draft?.[field.name] ?? storedValue(field);
   const ceilingValueOf = (name: ConnectionCeiling): string => ceilingDraft?.[name] ?? (current[name] == null ? '' : String(current[name]));
 
+  // A platform service (weight store, Hugging Face, deployment repository) is not an inference provider:
+  // request and token quotas mean nothing there, so they are not offered (the stored values stay as they are).
+  const platformService = service === 'model-registry' || service === 'deployment';
+  const visibleCeilings = platformService ? CONNECTION_CEILINGS.filter((c) => c.name !== 'rpmLimit' && c.name !== 'tpmLimit') : CONNECTION_CEILINGS;
   const invalidCeilings = CONNECTION_CEILINGS.filter((c) => parseCeiling(ceilingValueOf(c.name)) === undefined).map((c) => c.label);
   // A key is required on the FIRST save of a VENDOR account; afterwards the
   // stored key stays and the other fields (endpoint, ceilings, enabled) can be
@@ -523,7 +527,7 @@ export function ProviderCredentialCard({
       <fieldset className="flex flex-col gap-2">
         <legend className="text-muted-foreground text-xs font-medium">Ceilings (blank = no opinion)</legend>
         <div className="grid grid-cols-2 gap-2">
-          {CONNECTION_CEILINGS.map((ceiling) => (
+          {visibleCeilings.map((ceiling) => (
             <div key={ceiling.name} className="flex flex-col gap-1">
               <Label htmlFor={`${uid}-${ceiling.name}`} className="text-muted-foreground text-xs">
                 {ceiling.label}
@@ -566,7 +570,11 @@ export function ProviderCredentialCard({
         */}
         <p id={`${uid}-enabled-help`} className="text-muted-foreground pl-10 text-xs">
           {platformTier
-            ? enabled
+            ? platformService
+              ? enabled
+                ? 'HOPE uses this credential.'
+                : 'Off means HOPE does not use this credential.'
+              : enabled
               ? 'This connection serves every tenant that has no opinion of its own.'
               : 'Off means this provider serves nobody — no tenant can inherit it, and nothing falls through to another provider.'
             : isSibling

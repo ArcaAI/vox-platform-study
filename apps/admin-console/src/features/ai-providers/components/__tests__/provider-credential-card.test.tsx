@@ -235,6 +235,24 @@ describe('ProviderCredentialCard — the extras envelope it PUTs', () => {
   });
 });
 
+describe('ProviderCredentialCard — a platform service is not an inference provider (F-14)', () => {
+  const HF_META: ProviderMeta = { id: 'huggingface', label: 'Hugging Face', fields: [] };
+
+  it('hides the inference-only limits and wording on a model-registry row', async () => {
+    stubFetch((call) =>
+      call.url.includes('/admin/providers/model-registry/huggingface')
+        ? Response.json(row({ service: 'model-registry', provider: 'huggingface', hasKey: true, enabled: true, version: 2 }), { headers: { etag: '"2"' } })
+        : undefined,
+    );
+    renderCard({ service: 'model-registry', meta: HF_META, tenantId: '00000000-0000-0000-0000-000000000000', tier: 'platform' });
+    await screen.findByRole('button', { name: 'Save for Hugging Face' });
+    expect(screen.queryByLabelText('Requests / min')).toBeNull();
+    expect(screen.queryByLabelText('Tokens / min')).toBeNull();
+    expect(screen.queryByText(/serves every tenant that has no opinion/)).toBeNull();
+    expect(screen.getByLabelText('Timeout (s)')).toBeTruthy();
+  });
+});
+
 /** TASK-952 D-3 — the models editor is invisible until the row exists; say so. */
 describe('ProviderCredentialCard — unsaved BYO row signposts the models step', () => {
   function mountRow(version: number) {
