@@ -36,8 +36,10 @@ import {
 import { INFERENCE_NO_AGENT_FILTER } from './inference-attempt.constants';
 import { IAiInferenceActivityService } from './IAiInferenceActivityService';
 import {
+  countRequestAttempts,
   INFERENCE_ACTIVITY_MAX_PROVIDER_ROWS,
   INFERENCE_ACTIVITY_MAX_WINDOW_MS,
+  INFERENCE_IN_PROCESS_PROVIDER,
   INFERENCE_PROVIDER_SERVICES,
   INFERENCE_REQUEST_DETAIL_MAX_ATTEMPTS,
   inferenceActivityBucketSeconds,
@@ -214,7 +216,7 @@ export class AiInferenceActivityService implements IAiInferenceActivityService {
     await this.assertTenantExists(tenantId);
 
     const rows = await this.attempts.aggregateByConnection(window, INFERENCE_ACTIVITY_MAX_PROVIDER_ROWS, INFERENCE_PROVIDER_SERVICES);
-    const kept = rows.slice(0, INFERENCE_ACTIVITY_MAX_PROVIDER_ROWS);
+    const kept = this.foldInProcessConnection(rows.slice(0, INFERENCE_ACTIVITY_MAX_PROVIDER_ROWS));
     const owners = kept.map((row) => this.ownerOf(row));
     const names = await this.tenantNames(owners.filter((owner): owner is string => owner !== null));
 
@@ -244,6 +246,27 @@ export class AiInferenceActivityService implements IAiInferenceActivityService {
         };
       }),
     };
+  }
+
+  /**
+   * TASK-1166 (N-4) — the in-process models are one provider. Their calls name no connection, so they
+   * aggregate apart from the platform's seeded `built-in` connection, which then lists as idle beside
+   * them. That idle row folds into the one holding the attempts, which keeps its health. A connection
+   * with attempts of its own, a tenant's, or any other engine's stays a row of its own.
+   */
+  private foldInProcessConnection(rows: InferenceConnectionAggregateRow[]): InferenceConnectionAggregateRow[] {
+    const engine = rows.find((row) => row.connectionId === null && row.provider === INFERENCE_IN_PROCESS_PROVIDER);
+    const idle = rows.find(
+      (row) => row.connectionId !== null && row.provider === INFERENCE_IN_PROCESS_PROVIDER && row.ownerTenantId === SYSTEM_TENANT_ID && row.attempts === 0,
+    );
+    if (!engine || !idle) return rows;
+    return rows
+      .filter((row) => row !== idle)
+      .map((row) =>
+        row === engine
+          ? { ...engine, healthStatus: idle.healthStatus, healthCheckedAt: idle.healthCheckedAt, enabled: idle.enabled, resourceStatus: idle.resourceStatus }
+          : row,
+      );
   }
 
   /**
@@ -357,7 +380,7 @@ export class AiInferenceActivityService implements IAiInferenceActivityService {
         provider: attempts[0].provider,
         connectionId: attempts[0].connectionId,
         model: attempts[0].model,
-        retries: attempts.length - 1,
+        retries: countRequestAttempts(attempts) - 1,
         attempts: attempts.map((row): InferenceRequestAttemptResponse => this.toAttemptResponse(row)),
       }));
   }

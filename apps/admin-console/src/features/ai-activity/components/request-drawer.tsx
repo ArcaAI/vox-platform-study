@@ -80,6 +80,8 @@ function TierCard({ tier }: { tier: InferenceRequestTier }) {
   const uid = useId();
   const first = tier.attempts[0];
   const served = tier.attempts.some((attempt) => attempt.status === 'ok');
+  // N-4: one attempt can hold many calls (a window scan), so the count comes from the server, not the rows.
+  const attemptCount = tier.retries + 1;
   return (
     <section aria-labelledby={`${uid}-h`} className="flex flex-col gap-2 rounded-md border p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -96,9 +98,12 @@ function TierCard({ tier }: { tier: InferenceRequestTier }) {
           </p>
         </div>
         <StatusBadge tone={served ? 'ok' : 'bad'}>
-          {served ? 'Served' : 'Failed'} · {pluralize(tier.attempts.length, 'attempt')}
+          {served ? 'Served' : 'Failed'} · {pluralize(attemptCount, 'attempt')}
         </StatusBadge>
       </div>
+      {tier.attempts.length > attemptCount ? (
+        <p className="text-muted-foreground text-xs">{`${tier.attempts.length.toLocaleString('en-US')} model calls for ${attemptCount === 1 ? 'this attempt' : 'these attempts'}, not retries.`}</p>
+      ) : null}
       <Table aria-label={`Attempts, ${tierLabel(tier.candidateKind)}`}>
         <TableHeader>
           <TableRow>

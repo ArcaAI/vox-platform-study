@@ -26,6 +26,9 @@ export const INFERENCE_PROVIDER_SERVICES: readonly string[] = ['llm', 'stt', 'tt
 /** The candidate kind that is not a fallback. */
 export const INFERENCE_PRIMARY_CANDIDATE = 'primary';
 
+/** The `provider` an in-process model call is recorded under; such a row names no connection. */
+export const INFERENCE_IN_PROCESS_PROVIDER = 'built-in';
+
 /** Summary bucket width for a window: at most 72 buckets for any window up to 7 days. */
 export function inferenceActivityBucketSeconds(windowMs: number): number {
   const hour = 60 * 60 * 1000;
@@ -83,9 +86,21 @@ export function requestTaskAttempts<T extends GroupableAttempt>(attempts: readon
 }
 
 /**
+ * TASK-1166 (N-4) — how many attempts a request's own rows are. Guardrail scans a text window by window
+ * under one request id, and before F-10 NLP wrote that id on every call, always at tier 1, attempt 0. A
+ * repeated position there is another window, not a retry, so only distinct positions count. A chain
+ * service keeps every row: an STT fallback can share tier 1, attempt 0 with the leg it replaced.
+ */
+export function countRequestAttempts(attempts: readonly GroupableAttempt[]): number {
+  if (!attempts.every((attempt) => AUXILIARY_INFERENCE_SERVICES.includes(attempt.service))) return attempts.length;
+  return new Set(attempts.map((attempt) => `${attempt.tier}:${attempt.attempt}`)).size;
+}
+
+/**
  * Summarise one request's attempts. The serving tier is the `candidateKind` of the LAST successful
- * attempt in chain order; latency runs from the first start to the last end, so backoff counts. Only
- * the request's own service's attempts count (`requestTaskAttempts`).
+ * attempt in chain order; latency runs from the first start to the last end, so backoff counts, except
+ * when rows repeat a position: then it is the longest call, as the span of a window scan is not a call's
+ * latency (N-4). Only the request's own service's attempts count (`requestTaskAttempts`).
  */
 export function summarizeRequestAttempts(attempts: readonly GroupableAttempt[]): RequestSummary {
   if (attempts.length === 0) throw new Error('A request has at least one attempt.');
@@ -94,6 +109,7 @@ export function summarizeRequestAttempts(attempts: readonly GroupableAttempt[]):
   const last = ordered[ordered.length - 1];
   const served = ordered.filter((attempt) => attempt.status === 'ok').pop();
   const end = Math.max(...ordered.map((attempt) => attempt.startedAt.getTime() + (attempt.totalMs ?? 0)));
+  const attemptCount = countRequestAttempts(ordered);
 
   return {
     startedAt: first.startedAt,
@@ -105,8 +121,8 @@ export function summarizeRequestAttempts(attempts: readonly GroupableAttempt[]):
     provider: served?.provider ?? null,
     connectionId: served?.connectionId ?? null,
     model: served?.model ?? null,
-    attemptCount: ordered.length,
-    totalLatencyMs: end - first.startedAt.getTime(),
+    attemptCount,
+    totalLatencyMs: attemptCount < ordered.length ? Math.max(...ordered.map((attempt) => attempt.totalMs ?? 0)) : end - first.startedAt.getTime(),
     agentSlug: ordered.find((attempt) => attempt.agentSlug)?.agentSlug ?? null,
   };
 }

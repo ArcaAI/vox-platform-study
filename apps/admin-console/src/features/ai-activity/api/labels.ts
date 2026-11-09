@@ -103,6 +103,11 @@ export function attemptLabel(attempt: number): string {
 /** The `provider` value the in-process NLP and guardrail models are recorded under. Display only: the stored value is unchanged. */
 const IN_PROCESS_PROVIDER = 'built-in';
 
+/** The in-process models: no endpoint and no provider type, whether a row names their connection or not. */
+export function isInProcessProvider(provider: string): boolean {
+  return provider === IN_PROCESS_PROVIDER;
+}
+
 /** A provider as a person reads it; the in-process engine is not called "built-in", which also names a provider kind. */
 export function providerDisplayName(provider: string): string {
   return provider === IN_PROCESS_PROVIDER ? 'HOPE in-process models' : provider;

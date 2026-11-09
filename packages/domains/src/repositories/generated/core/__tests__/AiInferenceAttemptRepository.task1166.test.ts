@@ -78,6 +78,14 @@ describe('AiInferenceAttemptRepository — activity reads', () => {
       expect(lastSql().values).toEqual(expect.arrayContaining(['openai', 'conn-1', 'gpt-x']));
     });
 
+    it('N-4: counts an auxiliary request by chain position and a chain service by row; only a repeated position changes the latency', async () => {
+      await repo.groupRequests({ from: FROM, to: TO }, { limit: 10 });
+
+      const count = String.raw`CASE WHEN BOOL_AND\(\("service" IN \(\$\d+,\s*\$\d+\)\)\) THEN COUNT\(DISTINCT \("tier", "attempt"\)\) ELSE COUNT\(\*\) END`;
+      expect(normalised()).toMatch(new RegExp(`${count}::int AS "attemptCount"`));
+      expect(normalised()).toMatch(new RegExp(String.raw`CASE WHEN ${count} < COUNT\(\*\) THEN COALESCE\(MAX\("totalMs"\), 0\)::float8 ELSE ROUND\(`));
+    });
+
     it('filters the task on the scanned attempts and the serving tier and final status on the request', async () => {
       await repo.groupRequests(
         { from: FROM, to: TO, service: 'text', operation: 'generate', servingTier: 'fallback-model', status: 'error' },
