@@ -32,7 +32,7 @@ import { ErrorState } from '@/shared/state/error-state';
 import { useProviderConnection, usePutProviderConnection, useTestProviderConnection } from '../../api/hooks';
 import { GOVERNANCE_REASON_MAX, GOVERNANCE_REASON_MIN, type ConnectionAction } from '../../api/provider-plane';
 import { useActivitySummary, useActivityWindow, useAllProviderConnections, useConnectionActions, useDeleteProviderRows } from '../../api/provider-plane-hooks';
-import { authModeOf, connectionSlugOf, gatewayErrorCode, type ConnectionGovernance, type ProviderConnection, type UpsertProviderConnectionRequest } from '../../api/types';
+import { authModeOf, connectionSlugOf, gatewayErrorCode, type ConnectionGovernance, type ProviderConnection, type TestProviderConnectionResult, type UpsertProviderConnectionRequest } from '../../api/types';
 import { capabilityLabel, findProviderGroup, groupProviders, maskedKey, type ProviderGroup } from '../../model/provider-catalogue';
 import { ConnectionModelsEditor } from '../connection-models-editor';
 import { ProviderScopeNotice } from '../provider-scope-notice';
@@ -243,7 +243,14 @@ function OwnEndpoint({ group, scope, banner, initialTab }: { group: ProviderGrou
         <TabsContent value="models">
           <div className="flex flex-col gap-6">
             {group.rows.map((row) => (
-              <ModelsForRow key={row.service} row={row} tenantId={scope.tenantId} selfHost={group.kind === 'self-hosted'} />
+              <ModelsForRow
+                key={row.service}
+                row={row}
+                tenantId={scope.tenantId}
+                selfHost={group.kind === 'self-hosted'}
+                // The header's Test connection probes the first row; its listing feeds "Derive from provider" (TASK-1150).
+                probe={row.service === first.service && probe.data?.ok ? probe.data : undefined}
+              />
             ))}
           </div>
         </TabsContent>
@@ -435,7 +442,7 @@ function ChangesByHope({ query }: { query: ReturnType<typeof useConnectionAction
   );
 }
 
-function ModelsForRow({ row, tenantId, selfHost }: { row: ProviderConnection; tenantId: string; selfHost: boolean }) {
+function ModelsForRow({ row, tenantId, selfHost, probe }: { row: ProviderConnection; tenantId: string; selfHost: boolean; probe?: TestProviderConnectionResult }) {
   const slug = connectionSlugOf(row);
   const detail = useProviderConnection(row.service, slug, tenantId);
   const label = capabilityLabel(row.service);
@@ -447,7 +454,17 @@ function ModelsForRow({ row, tenantId, selfHost }: { row: ProviderConnection; te
       ) : detail.isError ? (
         <ErrorState title={`Couldn’t load the ${label} models`} error={detail.error} onRetry={() => void detail.refetch()} />
       ) : (
-        <ConnectionModelsEditor service={row.service} slug={slug} label={label} tenantId={tenantId} models={detail.data?.data.models ?? []} selfHost={selfHost} />
+        <ConnectionModelsEditor
+          service={row.service}
+          slug={slug}
+          label={label}
+          tenantId={tenantId}
+          models={detail.data?.data.models ?? []}
+          selfHost={selfHost}
+          discoveredModels={probe?.discoveredModels}
+          discoveredCapabilities={probe?.discoveredCapabilities}
+          listingMissing={probe !== undefined && probe.discoveredModels === undefined}
+        />
       )}
     </section>
   );

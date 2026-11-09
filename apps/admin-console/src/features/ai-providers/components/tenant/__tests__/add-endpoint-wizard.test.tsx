@@ -131,6 +131,15 @@ describe('AddEndpointWizard — step 1, Connect', () => {
     await screen.findByRole('heading', { level: 1, name: 'Add endpoint' });
     expect(await axe(container)).toHaveNoViolations();
   });
+
+  it('its two Cancel links have distinct accessible names, each containing "Cancel" (WCAG 2.5.3)', async () => {
+    stub();
+    renderWithProviders(<AddEndpointWizard scope={NILAVU_TENANT_SCOPE} />);
+    await screen.findByRole('heading', { level: 1, name: 'Add endpoint' });
+    const names = screen.getAllByRole('link', { name: /^Cancel/ }).map((link) => link.getAttribute('aria-label') ?? link.textContent);
+    expect(names).toHaveLength(2);
+    expect(new Set(names).size).toBe(2);
+  });
 });
 
 describe('AddEndpointWizard — step 2, Test and choose models', () => {

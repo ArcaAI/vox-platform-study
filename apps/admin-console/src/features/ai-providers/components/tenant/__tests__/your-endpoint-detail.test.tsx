@@ -189,6 +189,25 @@ describe('YourEndpointDetail — models, activity, settings', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'LLM' })).toBeDefined();
   });
 
+  // TASK-1150 on the redesigned detail: "Derive from provider" fills from the ids the last
+  // Test connection listed. Without the probe result the button stays disabled for good.
+  it('Test connection hands its model listing to the Models tab, so Derive from provider works', async () => {
+    stub({
+      override: (call) =>
+        call.method === 'POST' && call.path === '/api/hope/admin/providers/llm/nilavu-gpu/test'
+          ? Response.json({ ok: true, message: 'Connected', probe: 'auth', source: 'request', discoveredModels: ['vendor/a', 'vendor/b', 'vendor/c'] })
+          : undefined,
+    });
+    renderWithProviders(<YourEndpointDetail id="nilavu-gpu" scope={NILAVU_TENANT_SCOPE} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Test connection' }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+
+    openTab('Models');
+    expect(await screen.findByText('3 listed by provider')).toBeDefined();
+    const derive = screen.getByRole('button', { name: 'Derive from provider for LLM' }) as HTMLButtonElement;
+    expect(derive.disabled).toBe(false);
+  });
+
   it('Activity links to Inference activity for this endpoint', async () => {
     stub();
     renderWithProviders(<YourEndpointDetail id="nilavu-gpu" scope={NILAVU_TENANT_SCOPE} initialTab="activity" />);

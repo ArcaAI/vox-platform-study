@@ -453,7 +453,10 @@ export function AddEndpointWizard({ scope }: { scope: ResolvedProviderScope }) {
           meta={<span>Connect a model server your hospital runs, or your hospital’s own cloud account.</span>}
           actions={
             <Button asChild variant="outline">
-              <Link href="/ai-providers">Cancel</Link>
+              {/* The form footer has its own Cancel; this name keeps the two apart (WCAG 2.5.3: it still starts with the visible label). */}
+              <Link href="/ai-providers" aria-label="Cancel and return to Providers">
+                Cancel
+              </Link>
             </Button>
           }
         />
