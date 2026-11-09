@@ -95,6 +95,7 @@ import {
   PROVIDER_TYPES,
   TENANT_SELF_HOST_PROVIDER_ID,
   isProviderTypeId,
+  providerTypeOfLegacyProvider,
   isTenantSelfHostProvider,
   mayTenantHold,
   providerClassOf,
@@ -641,7 +642,9 @@ export class AiModelService extends BaseService implements IAiModelService {
       });
     }
     const service = this.registrableServiceOf(connection);
-    const providerType = isProviderTypeId(connection.providerType) ? connection.providerType : 'custom';
+    const providerType = isProviderTypeId(connection.providerType)
+      ? connection.providerType
+      : (providerTypeOfLegacyProvider(connection.provider) ?? 'custom');
     const entries = dto.models.map((entry) => this.toProviderModelEntry(entry, service, connection.slug));
 
     const duplicated = entries.map((e) => e.wireModelId).filter((id, index, all) => all.indexOf(id) !== index);
@@ -697,13 +700,18 @@ export class AiModelService extends BaseService implements IAiModelService {
       const model = AiModelFactory.CreateAiModel({
         ...buildByoModelProps({
           service,
-          provider: connection.provider,
+          // An engine row has no entry in the BYO library map, so the props are built as an
+          // openai-compatible row and the engine's own identity is laid over them below.
+          provider: TENANT_SELF_HOST_PROVIDER_ID,
           tenantId: SYSTEM_TENANT_ID,
           connectionId: connection.id,
           slug: entry.slug,
           entry,
           ...(userId ? { createdBy: userId } : {}),
         }),
+        ...(providerTypeOfLegacyProvider(connection.provider) !== null
+          ? { provider: connection.provider, ...engineIdentity(connection.provider) }
+          : { provider: connection.provider }),
         description: `Served by the platform provider '${connection.name ?? connection.slug}' (${service}).`,
         deploymentKind: PROVIDER_TYPES[providerType].kind === 'self-hosted' ? AiDeploymentKind.SELF_HOSTED : AiDeploymentKind.CLOUD,
         limitedToPlans: entry.limitedToPlans,
@@ -739,12 +747,17 @@ export class AiModelService extends BaseService implements IAiModelService {
   /** The connection's service, when it is a platform self-hosted provider models can be registered on. */
   private registrableServiceOf(connection: AiProviderConnectionEntity): ByoDeclarableService {
     const service = connection.service as ProviderService;
-    if (connection.provider !== TENANT_SELF_HOST_PROVIDER_ID || !isByoDeclarableService(service)) {
+    const isEngine = providerTypeOfLegacyProvider(connection.provider) !== null;
+    if (
+      connection.tenantId !== SYSTEM_TENANT_ID ||
+      (connection.provider !== TENANT_SELF_HOST_PROVIDER_ID && !isEngine) ||
+      !isByoDeclarableService(service)
+    ) {
       throw new BadRequestException({
         code: REGISTER_FROM_PROVIDER_ERROR_CODES.PROVIDER_NOT_REGISTRABLE,
         message:
           `'${connection.slug}' (${connection.provider}) is not a platform self-hosted provider. Models are registered from ` +
-          `'${TENANT_SELF_HOST_PROVIDER_ID}' connections; engine and cloud models are registered with POST admin/ai-models.`,
+          `'${TENANT_SELF_HOST_PROVIDER_ID}' connections and the built-in engines; cloud models are registered with POST admin/ai-models.`,
         connectionId: connection.id,
         provider: connection.provider,
       });
@@ -1690,6 +1703,24 @@ const DEFAULT_TASK_TYPE_FOR_SERVICE: Readonly<Record<ByoDeclarableService, Model
 });
 
 /** TASK-1166 AC-B3 — the first `<slug>-<n>` (n ≥ 2) not taken, within the 100-character slug limit. */
+/**
+ * The serving library and workload of a row registered on a built-in engine connection (F-3), in the
+ * vocabulary the seeded engine rows already use. LM Studio and vLLM have their own workloads; Ollama and
+ * llama.cpp are reached through the text service.
+ */
+function engineIdentity(provider: string): { libraryName: string; servedBy: string } {
+  switch (providerTypeOfLegacyProvider(provider)) {
+    case 'lm-studio':
+      return { libraryName: 'lm-studio', servedBy: 'lmstudio' };
+    case 'hope-vllm':
+      return { libraryName: 'vllm', servedBy: 'vllm' };
+    case 'hope-llama-cpp':
+      return { libraryName: 'llama.cpp', servedBy: 'text' };
+    default:
+      return { libraryName: 'ollama', servedBy: 'text' };
+  }
+}
+
 function nextFreeSlug(slug: string, taken: ReadonlySet<string>): string {
   for (let n = 2; ; n += 1) {
     const suffix = `-${n}`;

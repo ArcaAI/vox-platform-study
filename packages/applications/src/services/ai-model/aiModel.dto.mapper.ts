@@ -76,6 +76,8 @@ export class AiModelDtoMapper {
       computeType: entity.computeType,
       asrProfile: asrProfileOf(entity),
       servingFacts: servingFactsOf(entity.metaData),
+      limitedToPlans: [...(entity.limitedToPlans ?? [])],
+      contextLength: contextLengthOf(entity.metaData),
       // DERIVED from the bucket identity (TASK-890 §3.11): the stored column is
       // gone, and with it the fallback that used to read it. The three download
       // bookkeeping fields left the DTO with their columns — a publish job's
@@ -95,6 +97,13 @@ export class AiModelDtoMapper {
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** The registered context window (`_metadata.capabilities.contextLength`), or null when absent or unusable. */
+function contextLengthOf(metaData: unknown): number | null {
+  const capabilities = isRecord(metaData) ? metaData.capabilities : undefined;
+  const value = isRecord(capabilities) ? capabilities.contextLength : undefined;
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+}
 
 /** `_metadata.serving` as the platform row shows it — the same validity rules the serving-spec builder applies. */
 function servingFactsOf(metaData: unknown): ModelServingFactsResponse | null {

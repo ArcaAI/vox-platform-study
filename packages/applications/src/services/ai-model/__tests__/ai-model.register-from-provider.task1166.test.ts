@@ -178,6 +178,29 @@ describe('OD-3 — TRIAL is never offered', () => {
   });
 });
 
+describe('F-3 — the platform built-in engines are registrable too', () => {
+  it.each([
+    ['lm-studio', 'lm-studio', 'lmstudio'],
+    ['lmstudio', 'lm-studio', 'lmstudio'],
+    ['vllm', 'vllm', 'vllm'],
+    ['ollama', 'ollama', 'text'],
+    ['llama-cpp', 'llama.cpp', 'text'],
+  ])('a %s engine row registers models linked to it', async (provider, library, servedBy) => {
+    const { svc, created } = build({ connections: [connection({ provider, slug: provider, providerType: null, defaultForProvider: provider })] });
+    const res = await svc.registerFromProvider({ connectionId: POOL_ID, models: [{ wireModelId: 'm-1', contextLength: 4096 }] });
+    expect(created()[0]).toMatchObject({
+      provider,
+      sourceConnectionId: POOL_ID,
+      wireModelId: 'm-1',
+      taskType: ModelTaskType.TEXT_GENERATION,
+      deploymentKind: AiDeploymentKind.SELF_HOSTED,
+      libraryName: library,
+      servedBy,
+    });
+    expect(res.models).toHaveLength(1);
+  });
+});
+
 describe('which connection, and who', () => {
   it('an unknown or non-SYSTEM connection id is a 404', async () => {
     const { svc } = build({ connections: [] });
@@ -186,7 +209,7 @@ describe('which connection, and who', () => {
 
   it.each([
     ['a cloud vendor', { provider: 'openai', slug: 'openai', providerType: null, defaultForProvider: 'openai' }],
-    ['a legacy engine row', { provider: 'vllm', slug: 'vllm', providerType: null, defaultForProvider: 'vllm' }],
+    ['a tenant-tier row', { tenantId: '0190f0a0-0000-7000-8000-0000000000aa' }],
   ])('%s connection is a 400', async (_label, over) => {
     const { svc } = build({ connections: [connection(over)] });
     await expect(svc.registerFromProvider({ connectionId: POOL_ID, models: [{ wireModelId: 'a' }] })).rejects.toMatchObject({

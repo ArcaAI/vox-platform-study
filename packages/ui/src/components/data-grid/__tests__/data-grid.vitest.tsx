@@ -437,6 +437,21 @@ describe('useDataGrid — personalization, a11y announcements & page sizes (Δ4/
     expect(result.current.announcement).toContain('Sorted by Name, ascending');
   });
 
+  it('announces the total of the NEW data once it arrives, not the previous page (F-15)', () => {
+    type Props = { data: Person[]; rowCount: number };
+    const { result, rerender } = renderHook(
+      ({ data, rowCount }: Props) =>
+        useDataGrid<Person>({ data, columns: COLUMNS, getRowId: (r) => r.id, manual: { pagination: true }, rowCount }),
+      { initialProps: { data: makeData(25), rowCount: 39 } },
+    );
+    act(() => result.current.table.getColumn('name')!.toggleSorting(false));
+    // keepPreviousData: the query changed but the rows on screen are still the old ones.
+    expect(result.current.announcement).toContain('of 39');
+    rerender({ data: makeData(2), rowCount: 2 });
+    expect(result.current.announcement).toContain('Page 1 of 1, showing 1–2 of 2');
+    expect(result.current.announcement).not.toContain('39');
+  });
+
   it('resetLayout restores defaults and announces the reset (Δ8)', () => {
     const onColumnChange = vi.fn();
     const { result } = renderHook(() => useDataGrid<Person>({ data: makeData(3), columns: COLUMNS, getRowId: (r) => r.id, onColumnChange }));

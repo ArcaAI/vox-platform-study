@@ -372,6 +372,8 @@ export function useDataGrid<TData extends RowData>(props: VirtualizedDataGridPro
     },
     [columns],
   );
+  const totalRows = table.getRowCount();
+  const totalPages = table.getPageCount();
   useEffect(() => {
     if (announceSkip.current) {
       announceSkip.current = false;
@@ -383,12 +385,14 @@ export function useDataGrid<TData extends RowData>(props: VirtualizedDataGridPro
         filters: queryState.filters,
         globalSearch: queryState.globalSearch,
         pagination: queryState.pagination,
-        total: table.getRowCount(),
-        pageCount: table.getPageCount(),
+        total: totalRows,
+        pageCount: totalPages,
         labelFor,
       }),
     );
-  }, [queryState.sorting, queryState.filters, queryState.globalSearch, queryState.pagination, labelFor]);
+    // The total and page count are deps too: with keepPreviousData the query state changes while the
+    // previous rows are still rendered, so the announcement is re-issued once the new total arrives.
+  }, [queryState.sorting, queryState.filters, queryState.globalSearch, queryState.pagination, labelFor, totalRows, totalPages]);
 
   return {
     table,

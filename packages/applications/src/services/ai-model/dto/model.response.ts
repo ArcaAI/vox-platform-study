@@ -9,6 +9,7 @@ import {
   ModelTaskType,
   ModelType,
   ResourceStatusType,
+  TenantPlan,
 } from '@arcaai/domains';
 import type { AiModelAsrProfile } from '@arcaai/types';
 import { AI_MODEL_LIBRARIES, AI_MODEL_SERVED_BY } from '../constants';
@@ -149,6 +150,16 @@ export class ModelResponse {
     nullable: true,
   })
   servingFacts?: ModelServingFactsResponse | null;
+
+  @ApiProperty({ description: 'Plans the model is limited to; empty = offered on every plan.', enum: TenantPlan, isArray: true })
+  limitedToPlans!: TenantPlan[];
+
+  @ApiPropertyOptional({
+    description: 'Context window in tokens (`_metadata.capabilities.contextLength`), as registered; null when the row declares none.',
+    nullable: true,
+    type: Number,
+  })
+  contextLength?: number | null;
 
   @ApiPropertyOptional({
     description:
