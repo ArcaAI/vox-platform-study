@@ -41,6 +41,7 @@ import {
   LIBRARY_OPTIONS,
   SERVED_BY_OPTIONS,
   TASK_KIND_LABELS,
+  isProviderServed,
   pipelineTagRank,
 } from './model-meta';
 import { PlatformDefaultDialog } from './platform-default-dialog';
@@ -303,7 +304,9 @@ export function ManageModelsScreen() {
         meta: { label: 'Available to' },
         cell: ({ row }) =>
           row.original.limitedToPlans ? (
-            <span>{availabilityLabel(row.original.limitedToPlans)}</span>
+            <span data-available-to className="whitespace-normal" title={availabilityLabel(row.original.limitedToPlans)}>
+              {availabilityLabel(row.original.limitedToPlans)}
+            </span>
           ) : (
             <span className="text-muted-foreground" title="Open the model to see which plans can use it">
               —
@@ -325,7 +328,7 @@ export function ManageModelsScreen() {
         header: 'Availability',
         enableSorting: false,
         meta: { label: 'Availability', variant: 'multiSelect', options: AVAILABILITY_FILTER_OPTIONS },
-        cell: ({ row }) => <AvailabilityBadge availability={row.original.availability} checkedAt={row.original.availabilityCheckedAt} />,
+        cell: ({ row }) => <AvailabilityBadge availability={row.original.availability} checkedAt={row.original.availabilityCheckedAt} servedByProvider={isProviderServed(row.original)} />,
         size: 210,
       },
       {
@@ -416,7 +419,7 @@ export function ManageModelsScreen() {
                   <span>
                     {lifecycleFiltered
                       ? `${formatNumber(rows.length)} of ${formatNumber(pageRows.length)} models on this page match the lifecycle filter`
-                      : `${formatNumber(totalCount)} models in the platform catalogue`}
+                      : `${formatNumber(totalCount)} ${totalCount === 1 ? 'model' : 'models'} in the platform catalogue`}
                   </span>
                   {unassignedProviderCount > 0 ? (
                     <Badge

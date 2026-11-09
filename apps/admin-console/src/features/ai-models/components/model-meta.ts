@@ -202,3 +202,11 @@ export function humanizeEnum(value: string): string {
 // The mount every serving pod reads the bucket at, and the bucket itself — declared once in
 // `@arcaai/types` (TASK-1023 OD-8); the gateway derives `localPath` from the same constant.
 export { HOPE_MODELS_BUCKET, HOPE_MODELS_MOUNT };
+
+/**
+ * A model registered from a provider (LM Studio, vLLM, custom OpenAI-compatible …) is served by that
+ * endpoint: HOPE publishes no weights for it, so the bucket-based "Not downloaded" / "Missing" is not true of it.
+ */
+export function isProviderServed(model: { libraryName?: string | null; deploymentKind: AiDeploymentKind }): boolean {
+  return model.deploymentKind === 'SELF_HOSTED' && model.libraryName === 'openai-compatible';
+}
