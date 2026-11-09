@@ -9,7 +9,7 @@ import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@arcaai/ui/components/shadcn/table';
 import { HealthBadge, StatusBadge, healthRank } from '@/shared/ai-platform/badges';
-import { formatLatency, formatPercent } from '@/shared/ai-platform/format';
+import { formatLatency, formatPercent, pluralize } from '@/shared/ai-platform/format';
 import { CAPABILITY_LABEL, providerKindLabel, providerTypeLabel, useProviderDirectory, type ProviderEntry } from '@/shared/ai-platform/use-provider-directory';
 import { useAiScope } from '@/shared/ai-platform/use-ai-scope';
 import { formatNumber } from '@/shared/format';
@@ -119,7 +119,10 @@ export function AiPlatformOverviewScreen() {
   const attention = attentionItems(builtIn, activityRows);
   const unreachable = builtIn.filter((entry) => entry.healthStatus === 'UNREACHABLE').length;
   const degraded = builtIn.filter((entry) => entry.healthStatus === 'DEGRADED').length;
-  const notTested = builtIn.filter((entry) => entry.healthStatus === 'NOT_TESTED');
+  // Providers as the Providers screen groups them: one per slug (an endpoint serving two capabilities is two rows).
+  const providerCount = new Set(builtIn.filter((entry) => entry.provider !== 'built-in').map((entry) => entry.slug)).size;
+  // An Off provider is shown as Off, so it is not named as "Not tested"; one provider is named once.
+  const notTested = [...new Map(builtIn.filter((entry) => entry.healthStatus === 'NOT_TESTED' && entry.enabled).map((entry) => [entry.slug, entry])).values()];
   const setup: [boolean, boolean, boolean] = [builtIn.length > 0, defaults.anyModelRegistered, defaults.allSet];
   const loading = scope.isLoading || !platform || directory.isPending;
 
@@ -240,7 +243,7 @@ export function AiPlatformOverviewScreen() {
                 hint={summary.data && summary.data.requests > 0 ? `${(summary.data.attempts / summary.data.requests).toFixed(2)} per request` : undefined}
                 isLoading={summary.isPending}
               />
-              <StatCard label="Failed requests" value={summary.data ? formatPercent(summary.data.failurePct) : null} hint={summary.data ? `${formatNumber(summary.data.failedRequests)} requests` : undefined} isLoading={summary.isPending} />
+              <StatCard label="Failed requests" value={summary.data ? formatPercent(summary.data.failurePct) : null} hint={summary.data ? pluralize(summary.data.failedRequests, 'request') : undefined} isLoading={summary.isPending} />
               <StatCard label="Served by a fallback tier" value={summary.data ? formatPercent(summary.data.fallbackServedPct) : null} hint="Of requests that were served" isLoading={summary.isPending} />
               <StatCard label="p95 latency" value={summary.data ? formatLatency(summary.data.p95LatencyMs) : null} hint="95% of requests were faster" isLoading={summary.isPending} />
             </section>
@@ -249,7 +252,7 @@ export function AiPlatformOverviewScreen() {
           <section aria-label="Built-in providers" className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between gap-2">
               <h2 className="text-sm font-medium">
-                Built-in providers <span className="text-muted-foreground font-normal">{builtIn.length}</span>
+                Built-in providers <span className="text-muted-foreground font-normal">{providerCount}</span>
               </h2>
               <Button asChild variant="outline" size="sm">
                 <Link href="/ai-providers">All providers</Link>

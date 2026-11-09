@@ -184,6 +184,36 @@ describe('AiPlatformOverviewScreen — platform view', () => {
     expect(within(within(table).getByRole('row', { name: /HOPE llama.cpp/ })).getByText('Healthy')).toBeDefined();
   });
 
+  it('counts providers as the Providers screen groups them, and names only enabled ones as Not tested (F-6)', async () => {
+    stubFetch({
+      directory: {
+        llm: [conn({ id: 'c-az-llm', service: 'llm', slug: 'azure', provider: 'azure', name: 'Azure OpenAI', healthStatus: 'NOT_TESTED' }), conn({ id: 'c-off-llm', service: 'llm', slug: 'anthropic', provider: 'anthropic', name: 'Anthropic', healthStatus: 'NOT_TESTED', enabled: false })],
+        stt: [],
+        tts: [conn({ id: 'c-az-tts', service: 'tts', slug: 'azure', provider: 'azure', name: 'Azure OpenAI', healthStatus: 'NOT_TESTED' })],
+        embeddings: [],
+      },
+    });
+    renderWithProviders(<AiPlatformOverviewScreen />);
+    const section = await screen.findByRole('region', { name: 'Built-in providers' });
+    expect(within(section).getByRole('heading', { name: /Built-in providers 2/ })).toBeDefined();
+    const attention = await screen.findByRole('region', { name: 'Needs attention' });
+    expect(within(attention).getByText(/Also: Azure OpenAI is Not tested/)).toBeDefined();
+    expect(within(attention).queryByText(/Anthropic/)).toBeNull();
+  });
+
+  it('says "1 request", not "1 requests", on the failed-requests card (F-7)', async () => {
+    const fetchSpy = stubFetch;
+    fetchSpy();
+    const original = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      if (new URL(String(input), 'http://localhost').pathname === '/api/hope/admin/inference-activity/summary') return Response.json({ ...SUMMARY, failedRequests: 1 });
+      return original(input, init);
+    }));
+    renderWithProviders(<AiPlatformOverviewScreen />);
+    const strip = await screen.findByRole('region', { name: 'Activity, last 24 hours' });
+    expect(within(strip).getByText('1 request')).toBeDefined();
+  });
+
   it('shows tenant endpoints with their tenant', async () => {
     stubFetch();
     renderWithProviders(<AiPlatformOverviewScreen />);

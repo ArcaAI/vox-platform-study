@@ -3,7 +3,7 @@
 import { useId, useState, type FormEvent } from 'react';
 import { IconRefresh } from '@tabler/icons-react';
 import { toast } from 'sonner';
-import { PROVIDER_TYPES, isProviderTypeId } from '@arcaai/types';
+import { PROVIDER_TYPES, isProviderTypeId, providerTypeOfLegacyProvider, type ProviderTypeId } from '@arcaai/types';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Checkbox } from '@arcaai/ui/components/shadcn/checkbox';
@@ -28,9 +28,17 @@ const TASK_LABEL: Record<string, string> = {
   TEXT_TO_SPEECH: 'Text-to-speech',
 };
 
-/** Only a platform `openai-compatible` provider registers through this source (engine and cloud models use the other tabs). */
+/** The provider type a row is presented as: stored, or derived from a legacy engine id (`lm-studio`, `vllm`, …). */
+function typeOfEntry(entry: ProviderEntry): ProviderTypeId | null {
+  if (entry.providerType && isProviderTypeId(entry.providerType)) return entry.providerType;
+  if (entry.provider === 'openai-compatible') return 'custom';
+  return providerTypeOfLegacyProvider(entry.provider);
+}
+
+/** Every platform self-hosted provider whose models can be listed (LM Studio, vLLM, Ollama, llama.cpp, custom); cloud vendors use the other tab. */
 export function isRegistrableProvider(entry: ProviderEntry): boolean {
-  return entry.kind === 'built-in' && entry.provider === 'openai-compatible' && TASK_BY_SERVICE[entry.service] !== undefined;
+  const type = typeOfEntry(entry);
+  return entry.kind === 'built-in' && TASK_BY_SERVICE[entry.service] !== undefined && type !== null && PROVIDER_TYPES[type].discoverable;
 }
 
 interface ModelDraft {
@@ -72,7 +80,7 @@ export function useProviderRegistration(open: boolean, onRegistered: () => void)
   const [serverError, setServerError] = useState<{ code?: string; message: string; conflicts: RegisterConflict[] } | null>(null);
   const mutation = useRegisterFromProvider();
 
-  const providerType = provider?.providerType && isProviderTypeId(provider.providerType) ? provider.providerType : null;
+  const providerType = provider ? typeOfEntry(provider) : null;
   const requiresContext = providerType ? PROVIDER_TYPES[providerType].requiresContextLength : false;
   const defaultTask = provider ? (TASK_BY_SERVICE[provider.service] ?? 'TEXT_GENERATION') : 'TEXT_GENERATION';
 
@@ -262,7 +270,7 @@ export function RegisterProviderPanel({ registration: r, formId }: { registratio
         ) : null}
         {r.registrable.length === 0 ? (
           <p className="text-muted-foreground text-xs">
-            No built-in OpenAI-compatible provider is registered. Models on Ollama, LM Studio, HOPE engines and cloud vendors register on the other tabs.
+            No self-hosted provider is registered. Add one under Providers. Models on cloud vendors register on the Cloud provider tab.
           </p>
         ) : null}
       </section>

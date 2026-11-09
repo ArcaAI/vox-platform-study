@@ -73,17 +73,15 @@ export function capabilityLabel(service: ProviderService): string {
 
 // ── One row → its type, kind and label ───────────────────────────────────────
 
-export type ProviderKind = 'self-hosted' | 'cloud';
+import { providerKindOf, type ProviderKind } from '@/shared/ai-platform/provider-types';
+
+export { providerKindOf, type ProviderKind };
 
 /** The provider type a row is presented as: stored, or derived from a legacy engine id; `null` for anything else. */
 export function providerTypeOf(row: Pick<ProviderConnection, 'provider' | 'providerType'>): ProviderTypeId | null {
   if (row.providerType && isProviderTypeId(row.providerType)) return row.providerType;
   if (row.provider === TENANT_SELF_HOST_PROVIDER_ID) return 'custom';
   return providerTypeOfLegacyProvider(row.provider);
-}
-
-export function providerKindOf(row: Pick<ProviderConnection, 'provider' | 'providerType'>): ProviderKind {
-  return providerTypeOf(row) === null && isCloudVendor(row.provider) ? 'cloud' : 'self-hosted';
 }
 
 /** Platform-run providers that are neither a type nor a vendor (in-process TTS, the embeddings server). */

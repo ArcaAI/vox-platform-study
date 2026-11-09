@@ -1,10 +1,10 @@
 'use client';
 
-import { LEGACY_ENGINE_PROVIDER_IDS, PROVIDER_TYPE_IDS } from '@arcaai/types';
+import { PROVIDER_TYPE_IDS, providerTypeOfLegacyProvider } from '@arcaai/types';
 import { useQueries } from '@tanstack/react-query';
 import { getJson } from '@/shared/api';
 import { SYSTEM_TENANT_ID } from '@/shared/catalog';
-import { CLOUD_VENDOR_COPY, CLOUD_VENDOR_IDS, PROVIDER_TYPE_COPY } from './provider-types';
+import { CLOUD_VENDOR_COPY, CLOUD_VENDOR_IDS, PROVIDER_TYPE_COPY, providerKindOf } from './provider-types';
 
 /** The capabilities a provider can serve, as `admin/providers/:service` names them. */
 export const DIRECTORY_SERVICES = ['llm', 'stt', 'tts', 'embeddings'] as const;
@@ -59,15 +59,13 @@ export const PROVIDER_TYPE_LABEL: Record<string, string> = {
 };
 
 export function providerTypeLabel(entry: Pick<ProviderEntry, 'providerType' | 'provider'>): string {
-  return PROVIDER_TYPE_LABEL[entry.providerType ?? entry.provider] ?? entry.providerType ?? entry.provider;
+  const key = entry.providerType ?? providerTypeOfLegacyProvider(entry.provider) ?? entry.provider;
+  return PROVIDER_TYPE_LABEL[key] ?? entry.providerType ?? entry.provider;
 }
-
-const SELF_HOSTED_TYPES: ReadonlySet<string> = new Set(PROVIDER_TYPE_IDS);
-const SELF_HOSTED_PROVIDERS: ReadonlySet<string> = new Set(['openai-compatible', ...LEGACY_ENGINE_PROVIDER_IDS]);
 
 /** Self-hosted (a server somebody runs) or Cloud (a vendor account). */
 export function providerKindLabel(entry: Pick<ProviderEntry, 'providerType' | 'provider'>): 'Self-hosted' | 'Cloud' {
-  return (entry.providerType && SELF_HOSTED_TYPES.has(entry.providerType)) || SELF_HOSTED_PROVIDERS.has(entry.provider) ? 'Self-hosted' : 'Cloud';
+  return providerKindOf(entry) === 'cloud' ? 'Cloud' : 'Self-hosted';
 }
 
 function toEntry(row: ConnectionRow, service: DirectoryService): ProviderEntry | null {

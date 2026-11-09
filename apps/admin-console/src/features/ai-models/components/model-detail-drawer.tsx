@@ -9,7 +9,7 @@ import { StatusBadge } from '@/shared/ai-platform/badges';
 import { formatLatency, formatPercent } from '@/shared/ai-platform/format';
 import { formatDateTime, formatNumber } from '@/shared/format';
 import { useModel } from '../api/hooks';
-import { useModelUsage7d } from '../api/platform-hooks';
+import { useAvailabilityImpact, useModelUsage7d } from '../api/platform-hooks';
 import { availabilityLabel } from '../api/platform-models';
 import type { AiModel } from '../api/types';
 import { AVAILABILITY_META } from './availability-badge';
@@ -85,6 +85,9 @@ export function ModelDetailDrawer({
 }) {
   const query = useModel(open && modelId ? modelId : '');
   const model = query.data?.data ?? null;
+  // The registry list does not carry the plan limit, so read today's setting from the dry run (it writes nothing).
+  const limitRead = useAvailabilityImpact(model && model.limitedToPlans === undefined ? model.id : null, []);
+  const limitedToPlans = model?.limitedToPlans ?? limitRead.data?.previousLimitedToPlans;
   const availability = model ? AVAILABILITY_META[model.availability] : null;
   const lifecycle = model?.lifecycle ? LIFECYCLE_META[model.lifecycle.status] : null;
 
@@ -139,6 +142,7 @@ export function ModelDetailDrawer({
               <Row label="Model id on provider">
                 <span className="font-mono">{model.wireModelId ?? model.slug}</span>
               </Row>
+              {typeof model.contextLength === 'number' ? <Row label="Context length">{formatNumber(model.contextLength)} tokens</Row> : null}
               <Row label="Billing">{model.deploymentKind === 'SELF_HOSTED' ? 'Self-hosted · billed to each tenant per use' : 'Cloud · billed through the vendor account'}</Row>
               <Row label="Registered">{formatDateTime(model.createdAt, 'date')}</Row>
             </dl>
@@ -153,7 +157,7 @@ export function ModelDetailDrawer({
                 Change
               </Button>
             </div>
-            <p className="text-sm">{model.limitedToPlans ? availabilityLabel(model.limitedToPlans) : 'Open Change to see who can use this model.'}</p>
+            <p className="text-sm">{limitedToPlans ? availabilityLabel(limitedToPlans) : limitRead.isPending ? 'Reading who can use this model…' : 'Who can use this model could not be read. Open Change to see it.'}</p>
           </section>
 
           <section aria-labelledby="model-detail-defaults" className="flex flex-col gap-2">

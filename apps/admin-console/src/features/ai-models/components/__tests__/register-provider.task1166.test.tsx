@@ -36,10 +36,10 @@ const DISCOVERED = {
   ],
 };
 
-function routes(options: { provider?: Record<string, unknown>; discover?: unknown; register?: Response } = {}) {
+function routes(options: { extraLlm?: Record<string, unknown>[]; provider?: Record<string, unknown>; discover?: unknown; register?: Response } = {}) {
   return stubRoutes(({ url, method }) => {
     if (url.includes('admin/providers/llm') && url.includes('/discover')) return Response.json(options.discover ?? DISCOVERED);
-    if (url.includes('admin/providers/llm')) return Response.json([providerRow(options.provider), providerRow({ id: 'conn-azure', slug: 'azure', provider: 'azure', providerType: 'azure', name: 'Azure OpenAI' })]);
+    if (url.includes('admin/providers/llm')) return Response.json([providerRow(options.provider), providerRow({ id: 'conn-azure', slug: 'azure', provider: 'azure', providerType: 'azure', name: 'Azure OpenAI' }), ...(options.extraLlm ?? [])]);
     if (url.includes('admin/providers/')) return Response.json([]);
     if (url.endsWith('admin/ai-models/register-from-provider') && method === 'POST') return options.register ?? Response.json({ connectionId: 'conn-pool', models: [{ id: 'new-1', name: 'x' }] }, { status: 201 });
     return undefined;
@@ -70,6 +70,22 @@ describe('Register models — From a provider', () => {
     const dialog = await open();
     fireEvent.click(await within(dialog).findByRole('combobox', { name: /^provider/i }));
     expect(await screen.findByRole('option', { name: /Llama pool · Custom \(OpenAI-compatible\) · Self-hosted/ })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: /Azure OpenAI/ })).toBeNull();
+  });
+
+  it('lists every self-hosted provider that can be discovered (LM Studio, vLLM, Ollama, llama.cpp), not only openai-compatible (F-3)', async () => {
+    routes({
+      extraLlm: [
+        providerRow({ id: 'c-lms', slug: 'lm-studio', provider: 'lm-studio', providerType: null, name: 'LM Studio' }),
+        providerRow({ id: 'c-vllm', slug: 'vllm', provider: 'vllm', providerType: null, name: 'HOPE vLLM' }),
+        providerRow({ id: 'c-builtin', slug: 'built-in', provider: 'built-in', providerType: null, name: 'Built-in' }),
+      ],
+    });
+    const dialog = await open();
+    fireEvent.click(await within(dialog).findByRole('combobox', { name: /^provider/i }));
+    expect(await screen.findByRole('option', { name: /LM Studio · LM Studio · Self-hosted/ })).toBeTruthy();
+    expect(screen.getByRole('option', { name: /HOPE vLLM · HOPE vLLM · Self-hosted/ })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: /Built-in/ })).toBeNull();
     expect(screen.queryByRole('option', { name: /Azure OpenAI/ })).toBeNull();
   });
 
@@ -188,7 +204,7 @@ describe('Register models — From a provider', () => {
   it('explains where other models register when no provider qualifies', async () => {
     stubRoutes(({ url }) => (url.includes('admin/providers/') ? Response.json([]) : undefined));
     const dialog = await open();
-    expect(await within(dialog).findByText(/register on the other tabs/)).toBeTruthy();
+    expect(await within(dialog).findByText(/register on the Cloud provider tab/)).toBeTruthy();
   });
 
   it('has no axe violations with models selected', async () => {
