@@ -1,5 +1,5 @@
 /**
- * Frame 15 — AI Model Registry screen spec (TASK-1023): the platform admin's management grid (one Register model
+ * Frame 15 — Model registry screen spec (TASK-1023, renamed by the TASK-1166 redesign): the platform admin's management grid (one Register model
  * sheet, Download jobs, cancel), the tenant admin's READ-ONLY view of the same route, the omni search / sort
  * contracts, and the rule 11 §11 axe gate in both themes.
  * Requires a running stack (skips otherwise, see helpers/stack.ts).
@@ -41,9 +41,9 @@ test.beforeEach(async ({ page }) => {
 test.describe('AI model registry screen', () => {
   test('renders the registry heading, filter bar and list region', async ({ page }) => {
     await page.goto('/ai-models');
-    await expect(page.getByRole('heading', { level: 1, name: 'AI Model Registry' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Model registry' })).toBeVisible();
     await expect(page.getByLabel('Search')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Register model' }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Register models' }).first()).toBeVisible();
     await expect(page.getByRole('grid', { name: 'AI models' })).toBeVisible();
   });
 
@@ -53,8 +53,10 @@ test.describe('AI model registry screen', () => {
     await page.goto('/ai-models');
     await expect(page.getByRole('grid', { name: 'AI models' })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Register model' }).first().click();
-    const registerSheet = page.getByRole('dialog', { name: 'Register model' });
+    await page.getByRole('button', { name: 'Register models' }).first().click();
+    const registerSheet = page.getByRole('dialog', { name: 'Register models' });
+    // TASK-1166: the sheet opens on "From a provider"; Hugging Face is one tab over.
+    await registerSheet.getByRole('tab', { name: 'Hugging Face' }).click();
     await expect(registerSheet.getByRole('tab', { name: 'Hugging Face', selected: true })).toBeVisible();
     // No hyperparameters, no identity fields — one input.
     await expect(registerSheet.getByLabel(/^Repository id/)).toBeVisible();
@@ -91,8 +93,8 @@ test.describe('AI model registry screen', () => {
 
   test('the MLflow tab says it is not available yet', async ({ page }) => {
     await page.goto('/ai-models');
-    await page.getByRole('button', { name: 'Register model' }).first().click();
-    const registerSheet = page.getByRole('dialog', { name: 'Register model' });
+    await page.getByRole('button', { name: 'Register models' }).first().click();
+    const registerSheet = page.getByRole('dialog', { name: 'Register models' });
     await registerSheet.getByRole('tab', { name: 'MLflow' }).click();
     await expect(registerSheet.getByText(/not available yet/i).first()).toBeVisible();
     await expect(registerSheet.getByRole('button', { name: /^Register/ })).toHaveCount(0);
@@ -100,8 +102,8 @@ test.describe('AI model registry screen', () => {
 
   test('the Local path tab browses the model bucket', async ({ page }) => {
     await page.goto('/ai-models');
-    await page.getByRole('button', { name: 'Register model' }).first().click();
-    const registerSheet = page.getByRole('dialog', { name: 'Register model' });
+    await page.getByRole('button', { name: 'Register models' }).first().click();
+    const registerSheet = page.getByRole('dialog', { name: 'Register models' });
     await registerSheet.getByRole('tab', { name: 'Local path' }).click();
     await expect(registerSheet.getByRole('navigation', { name: 'Object prefix' })).toBeVisible();
     await expect(registerSheet.getByRole('button', { name: 'hope-models' })).toBeVisible();
@@ -217,7 +219,7 @@ test.describe('AI model registry screen', () => {
   test('has no WCAG 2.2 AA violations (light)', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await page.goto('/ai-models');
-    await expect(page.getByRole('heading', { level: 1, name: 'AI Model Registry' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Model registry' })).toBeVisible();
     await expect(page.getByRole('grid', { name: 'AI models' })).toBeVisible();
     await expectNoA11yViolations(page);
   });
@@ -225,7 +227,7 @@ test.describe('AI model registry screen', () => {
   test('has no WCAG 2.2 AA violations (dark)', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/ai-models');
-    await expect(page.getByRole('heading', { level: 1, name: 'AI Model Registry' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Model registry' })).toBeVisible();
     await expect(page.getByRole('grid', { name: 'AI models' })).toBeVisible();
     await expectNoA11yViolations(page);
   });
@@ -234,8 +236,8 @@ test.describe('AI model registry screen', () => {
     test(`the Register model sheet and the Download jobs drawer have no WCAG 2.2 AA violations (${scheme})`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto('/ai-models');
-      await page.getByRole('button', { name: 'Register model' }).first().click();
-      await expect(page.getByRole('dialog', { name: 'Register model' })).toBeVisible();
+      await page.getByRole('button', { name: 'Register models' }).first().click();
+      await expect(page.getByRole('dialog', { name: 'Register models' })).toBeVisible();
       await expectNoA11yViolations(page);
       await page.keyboard.press('Escape');
       await page.getByRole('button', { name: /^Download jobs/ }).click();
@@ -249,22 +251,26 @@ test.describe('AI model registry screen', () => {
   // by keyboard (axe SERIOUS `scrollable-region-focusable`).
   test('discovery drawer has no WCAG 2.2 AA violations (drawer-open state)', async ({ page }) => {
     await page.goto('/ai-models');
-    await page.getByRole('button', { name: 'Loaded on engines' }).click();
+    // TASK-1080 F41: the less frequent actions live in the "More actions" overflow menu.
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Loaded on engines' }).click();
     await expect(page.getByRole('dialog', { name: 'Loaded on engines (read-only)' })).toBeVisible();
     await expectNoA11yViolations(page);
   });
 });
 
-test.describe('AI model registry — tenant admin (read-only)', () => {
+test.describe('Models — tenant admin (read-only catalogue)', () => {
   test.beforeEach(async ({ page }) => {
     await impersonateUser(page, 'arcaai_admin');
   });
 
-  test('sees the registry read-only: no register, jobs, inventory or row actions', async ({ page }) => {
+  // TASK-1166 D-3: a tenant admin gets "Models" — the built-in catalogue with a per-model switch —
+  // not the platform's registry grid.
+  test('sees "Models", not the registry: no register, jobs, inventory or row actions', async ({ page }) => {
     await page.goto('/ai-models');
-    await expect(page.getByRole('heading', { level: 1, name: 'AI Model Registry' })).toBeVisible();
-    await expect(page.getByRole('grid', { name: 'AI models' })).toBeVisible();
-    for (const name of [/^Register model/, /^Download jobs/, /^Run inventory/, /^Download missing/, /^Loaded on engines/]) {
+    await expect(page.getByRole('heading', { level: 1, name: 'Models' })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Built-in models' })).toBeVisible();
+    for (const name of [/^Register model/, /^Download jobs/, /^More actions/, /^Run inventory/, /^Download missing/, /^Loaded on engines/]) {
       await expect(page.getByRole('button', { name })).toHaveCount(0);
     }
     await expect(page.getByRole('button', { name: /^Edit / })).toHaveCount(0);
@@ -273,17 +279,17 @@ test.describe('AI model registry — tenant admin (read-only)', () => {
     await expect(page.getByText('/mnt/models-bucket')).toHaveCount(0);
   });
 
-  test('has the AI models entry in the navigation', async ({ page }) => {
-    // The sidebar shows one domain panel at a time; on the AI models route it is the AI platform domain's.
+  test('has the Models entry in the navigation', async ({ page }) => {
+    // The sidebar shows one domain panel at a time; on this route it is the AI platform domain's.
     await page.goto('/ai-models');
-    await expect(page.getByRole('link', { name: 'AI models' }).first()).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'AI Platform navigation' }).getByRole('link', { name: 'Models', exact: true })).toBeVisible();
   });
 
   for (const scheme of ['light', 'dark'] as const) {
-    test(`the read-only grid has no WCAG 2.2 AA violations (${scheme})`, async ({ page }) => {
+    test(`the tenant Models view has no WCAG 2.2 AA violations (${scheme})`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme });
       await page.goto('/ai-models');
-      await expect(page.getByRole('grid', { name: 'AI models' })).toBeVisible();
+      await expect(page.getByRole('table', { name: 'Built-in models' })).toBeVisible();
       await expectNoA11yViolations(page);
     });
   }

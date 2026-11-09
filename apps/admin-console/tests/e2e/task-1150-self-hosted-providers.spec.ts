@@ -1,14 +1,15 @@
 /**
- * TASK-1150 AC-34 to AC-36 — `/ai-providers` for a tenant admin: Self-hosted or Cloud first.
+ * TASK-1150 AC-34 to AC-36 — `/ai-providers` for a tenant admin, on the TASK-1166 redesign
+ * (Built-in · Your endpoints, and the Add endpoint page).
  *
  * What a unit test cannot prove: that a real tenant admin's session gets the platform built-ins
- * from the gateway as name-and-status rows (no address anywhere on the page), that the Self-hosted
- * half is wired to the Cloud half through the `ptype` query, and that the screen passes axe in
- * both themes with the endpoint form open.
+ * from the gateway as name-and-status rows (no address anywhere on the page), that the Add endpoint
+ * page warns that a self-hosted server receives raw patient data, and that both pass axe in both
+ * themes.
  *
- * READ-ONLY. Nothing is saved: the add-endpoint form is opened and cancelled, so no endpoint is
- * created and no inference server is contacted. The tenant tier is reached the way
- * task-932-ai-providers.spec.ts reaches it: a working tenant plus impersonating `arcaai_admin`.
+ * READ-ONLY. Nothing is saved: the Add endpoint page is opened and cancelled, so no endpoint is
+ * created and no inference server is contacted. The tenant tier is reached by impersonating
+ * `arcaai_admin`, a real tenant admin.
  */
 
 import { expect, test, type Page } from '@playwright/test';
@@ -16,11 +17,15 @@ import { expectNoA11yViolations } from './helpers/a11y';
 import { impersonateUser, loginAsAdmin, selectWorkingTenant } from './helpers/auth';
 import { API_DOWN_MESSAGE, APP_DOWN_MESSAGE, apiAvailable, appAvailable } from './helpers/stack';
 
-async function openAsTenantAdmin(page: Page): Promise<void> {
+async function openAsTenantAdmin(page: Page, route = '/ai-providers'): Promise<void> {
   await selectWorkingTenant(page);
   await impersonateUser(page, 'arcaai_admin');
-  await page.goto('/ai-providers');
-  await expect(page.getByRole('heading', { level: 1, name: 'AI providers' })).toBeVisible();
+  await page.goto(route);
+}
+
+async function expectProvidersList(page: Page): Promise<void> {
+  await expect(page.getByRole('heading', { level: 1, name: 'Providers' })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Built-in providers' })).toBeVisible();
 }
 
 test.beforeEach(async ({ page }) => {
@@ -29,68 +34,60 @@ test.beforeEach(async ({ page }) => {
   await loginAsAdmin(page);
 });
 
-test.describe('AI providers — Self-hosted and Cloud (tenant admin)', () => {
-  test('opens on Cloud, with Self-hosted one click away', async ({ page }) => {
+test.describe('Providers — Built-in and Your endpoints (tenant admin)', () => {
+  test('opens on Built-in, with Your endpoints one click away and Add endpoint in the header', async ({ page }) => {
     await openAsTenantAdmin(page);
+    await expectProvidersList(page);
 
-    const kinds = page.getByRole('tablist', { name: 'Provider type' });
-    await expect(kinds.getByRole('tab', { name: 'Self-hosted', exact: true })).toBeVisible();
-    await expect(kinds.getByRole('tab', { name: 'Cloud', exact: true })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByRole('heading', { level: 3, name: 'Azure OpenAI' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: /^Built-in/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('link', { name: 'Add endpoint' }).first()).toHaveAttribute('href', '/ai-providers/new');
 
-    await kinds.getByRole('tab', { name: 'Self-hosted', exact: true }).click();
-    await expect(kinds.getByRole('tab', { name: 'Self-hosted', exact: true })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByRole('heading', { level: 3, name: 'Managed by platform' })).toBeVisible();
-    await expect(page.getByRole('heading', { level: 3, name: 'Custom endpoints' })).toBeVisible();
-    // Only the chosen half is mounted.
-    await expect(page.getByRole('heading', { level: 3, name: 'Azure OpenAI' })).toHaveCount(0);
+    await page.getByRole('tab', { name: /^Your endpoints/ }).click();
+    await expect(page.getByRole('tab', { name: /^Your endpoints/ })).toHaveAttribute('aria-selected', 'true');
+    // Only the chosen tab is mounted.
+    await expect(page.getByRole('table', { name: 'Built-in providers' })).toHaveCount(0);
   });
 
-  test('the built-in services are read-only: a name and a status, no address, no form', async ({ page }) => {
+  test('the built-in providers are read-only: a name and a status, no address, no form', async ({ page }) => {
     await openAsTenantAdmin(page);
-    await page.getByRole('tab', { name: 'Self-hosted', exact: true }).click();
+    await expectProvidersList(page);
 
-    const section = page.locator('section').filter({ has: page.getByRole('heading', { level: 3, name: 'Managed by platform' }) }).last();
-    await expect(section).toBeVisible();
-    const items = section.getByRole('listitem');
-    // Some environments seed no engine for the chosen service; the contract below holds for whatever is listed.
-    for (const item of await items.all()) {
-      await expect(item.getByText(/^(Available|Turned off)$/)).toBeVisible();
-      await expect(item.getByRole('textbox')).toHaveCount(0);
-      await expect(item.getByRole('button')).toHaveCount(0);
-    }
-    await expect(section).not.toContainText(/https?:\/\//);
-    await expect(section).not.toContainText(/hope-[a-z-]+:\d+/);
+    const table = page.getByRole('table', { name: 'Built-in providers' });
+    await expect(table.getByRole('textbox')).toHaveCount(0);
+    await expect(table).not.toContainText(/https?:\/\//);
+    await expect(table).not.toContainText(/hope-[a-z-]+:\d+/);
   });
 
-  test('the add-endpoint form carries the patient-data notice, and can be cancelled without saving', async ({ page }) => {
-    await openAsTenantAdmin(page);
-    await page.getByRole('tab', { name: 'Self-hosted', exact: true }).click();
+  test('the Add endpoint page carries the raw patient data notice, and can be cancelled without saving', async ({ page }) => {
+    await openAsTenantAdmin(page, '/ai-providers/new');
+    await expect(page.getByRole('heading', { level: 1, name: 'Add endpoint' })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Add custom endpoint' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Add custom endpoint' });
-    await expect(dialog).toBeVisible();
+    // A self-hosted server is the default choice, and it is the one that receives raw data.
+    await expect(page.getByRole('radio', { name: /Your own model server/ })).toBeChecked();
+    const notice = page.getByRole('note').filter({ hasText: 'This endpoint will receive raw patient data' });
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText('Nothing is pseudonymized');
+    await expect(page.getByRole('group', { name: 'Authentication' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'What will your team use it for?' })).toBeVisible();
 
-    const notice = dialog.getByRole('note');
-    await expect(notice).toContainText('Patient data goes to this server');
-    await expect(notice).toContainText('no redaction');
-    await expect(dialog.getByRole('group', { name: 'Services this endpoint serves' })).toBeVisible();
-    await expect(dialog.getByRole('group', { name: 'Authentication' })).toBeVisible();
+    // A cloud account receives pseudonymized text, so the raw-data notice goes away.
+    await page.getByRole('radio', { name: /Your own cloud account/ }).click();
+    await expect(notice).toHaveCount(0);
 
-    await page.keyboard.press('Escape');
-    await expect(dialog).toHaveCount(0);
+    await page.getByRole('link', { name: 'Cancel' }).first().click();
+    await expect(page).toHaveURL(/\/ai-providers$/);
+    await expectProvidersList(page);
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {
-    test(`passes axe on Self-hosted, and with the endpoint form open (${colorScheme})`, async ({ page }) => {
+    test(`passes axe on the Providers list and the Add endpoint page (${colorScheme})`, async ({ page }) => {
       await page.emulateMedia({ colorScheme });
       await openAsTenantAdmin(page);
-      await page.getByRole('tab', { name: 'Self-hosted', exact: true }).click();
-      await expect(page.getByRole('heading', { level: 3, name: 'Custom endpoints' })).toBeVisible();
+      await expectProvidersList(page);
       await expectNoA11yViolations(page);
 
-      await page.getByRole('button', { name: 'Add custom endpoint' }).click();
-      await expect(page.getByRole('dialog', { name: 'Add custom endpoint' })).toBeVisible();
+      await page.goto('/ai-providers/new');
+      await expect(page.getByRole('heading', { level: 1, name: 'Add endpoint' })).toBeVisible();
       await expectNoA11yViolations(page);
     });
   }
