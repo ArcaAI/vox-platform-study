@@ -407,6 +407,23 @@ NOT RUN locally: screenshots for evidence (the browser pane was hidden, so the c
   - The older provider and model specs: **7 passed, 16 failed, 14 did not run, 1 skipped**. Every failure is a stale locator, not a product fault. `ai-models.spec.ts` (9 failures), `task-1150-self-hosted-providers.spec.ts` (5), `task-1150-derive-limit.spec.ts` (1) and `task-958-providers.spec.ts` (1) still look for the old headings "AI Model Registry" and "AI providers", the "AI models" link and grid, and the old register dialog. The redesign renamed these to "Model registry" / "Models" and "Providers". These four specs were not part of L5. They need updating to the redesigned screens (follow-up).
   - Leftover check: the working tenant used (BCMCH) holds only its four built-in engine rows afterwards. The specs' temporary `openai`, `openai-research` and `anthropic` connections were removed by their `finally` / `afterAll` cleanup.
   - Not run on dev: `task-932-ai-providers.spec.ts`, because it saves then resets the SYSTEM LM Studio row, a platform-wide write. Also `entitlements.spec.ts`, because it may flip platform-wide enforcement on for a moment.
+- **Stale specs moved to the redesigned screens (2026-11-09, owner request).**
+  - `ai-models.spec.ts`: platform "Model registry", tenant "Models" (`Built-in models` table), the "Register models" drawer opening on "From a provider", and "Loaded on engines" under More actions.
+  - `task-1150-self-hosted-providers.spec.ts`: tenant Providers (Built-in · Your endpoints) and the Add endpoint page's raw-patient-data notice.
+  - `task-958-providers.spec.ts`: two accounts of one vendor as two rows, each with its own page; a malformed id refused inline on Add endpoint; deleting a default with a live sibling refused 409 and said to the user; sibling, then default, removed through the UI; axe and 640 px reflow. The old card UI ("Make default", the add-connection dialog) no longer exists, so its tests went with it.
+  - `task-1150-derive-limit.spec.ts`: moved to the endpoint page's Models tab.
+  - The rewritten specs act as a real tenant admin (impersonating `arcaai_admin`). Writes land in that tenant, need no platform reason, and send no notification.
+- **Two product defects the re-run found, both fixed with a failing unit test first:**
+  - On the redesigned endpoint page, "Derive from provider" could never be used: the header's Test connection listing never reached the Models editor (the TASK-1150 over-limit choice was unreachable). `your-endpoint-detail.tsx` now passes the probe result to the editor of the probed row. Test: `your-endpoint-detail.test.tsx` "Test connection hands its model listing…" (RED: "3 listed by provider" not found).
+  - The Add endpoint page had two links both named "Cancel" (the house distinct-names guard, WCAG 2.5.3). The header link is now "Cancel and return to Providers". Test: `add-endpoint-wizard.test.tsx` "its two Cancel links…" (RED: 1 distinct name, expected 2).
+- **Dev results before those fixes deploy:**
+  - `ai-models` 15 passed (the Hugging Face register test excluded on dev: it registers and downloads a SYSTEM model).
+  - `task-958-providers` 7 / 7.
+  - `task-1150-self-hosted-providers` 3 passed; its 2 axe tests fail only on the duplicate "Cancel" name, which is fixed but not deployed.
+  - `task-1150-derive-limit` fails at "150 listed by provider", the fixed defect, also not deployed.
+  - No leftovers in BCMCH or ArcaAI.
+  - Two rows on dev are not from these specs, so they were left alone: SYSTEM `e2e-guide-lm-studio`, and ArcaAI's keyed `anthropic`, both updated by someone else on 2026-11-09.
+- Known gap (follow-up): the Add endpoint wizard lists every discovered model with no search and no 100-model cap, so an over-limit choice is refused only on save.
 
 ### Known remaining gaps (design notes, outside the owner's fix list; boards v`1794157223-1275`, hub GAPS.md)
 
@@ -452,3 +469,4 @@ Lane findings recorded here:
 | 2026-11-09 | Pushed (`41a071839`), promoted (`f2d74df`), Argo Synced/Healthy; dev route smoke green; authenticated dev e2e waits for the owner. |
 | 2026-11-09 | Cleanup per rule 14 §5: 16 merged TASK-1166 / TASK-1167 worktrees and their branches removed (`git worktree remove`, `git branch -d`, no force; the OD-16 subagent tree was unlocked first, as its lock holder was this session). Left on purpose: `task-1095-*`, every `bug-*` tree, and three unmerged `worktree-agent-*` branches of TASK-996 / TASK-985. |
 | 2026-11-09 | Console e2e against dev (`admin.taphuynh.dev`): `task-1166-ai-platform` 28/28. Four older provider/model specs fail on pre-redesign locators only (follow-up); no leftovers on dev. |
+| 2026-11-09 | The four specs moved to the redesigned screens. Two defects found and fixed (Derive unreachable on the endpoint page; duplicate "Cancel" names). Dev: ai-models 15, task-958 7/7; derive and the Add endpoint axe test wait for the deploy. |
