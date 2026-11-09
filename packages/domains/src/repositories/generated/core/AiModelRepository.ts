@@ -107,6 +107,23 @@ export class AiModelRepository extends Repository<AiModelEntity, AiModel> {
     return this.findAll({ filters: where, sort: [{ createdAt: 'asc' }] } as any);
   }
 
+  /** N-8: the enabled catalogue rows a built-in engine serves by provider name, tied to no connection. */
+  async findEngineServed(provider: string, tenantId: string, tx?: Prisma.TransactionClient | any): Promise<AiModelEntity[]> {
+    const where = {
+      tenantId,
+      provider,
+      sourceConnectionId: null,
+      resourceStatus: ResourceStatusType.ENABLED,
+    };
+
+    if (tx) {
+      const models = await (tx as Record<string, any>).aiModel.findMany({ where, orderBy: { createdAt: 'asc' } });
+      return models.map((model: any) => AiModelEntityMapper.getInstance().toDomainEntity(model));
+    }
+
+    return this.findAll({ filters: where, sort: [{ createdAt: 'asc' }] } as any);
+  }
+
   /**
    * Find a catalogue row by id, returning `null` rather than throwing.
    *

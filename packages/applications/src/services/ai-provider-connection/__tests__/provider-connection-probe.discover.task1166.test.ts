@@ -116,3 +116,54 @@ describe('W3-M2 contract — the health sweep probes a saved SYSTEM openai-compa
     await expect(probe.test(service, 'llama-pool', SYSTEM_TENANT_ID, {})).resolves.toMatchObject({ ok: true });
   });
 });
+
+describe('N-8 — discover on a built-in engine', () => {
+  const engine = (provider: string, baseUrl: string, service = 'llm') =>
+    AiProviderConnectionFactory.CreateAiProviderConnection({ tenantId: SYSTEM_TENANT_ID, service, provider, slug: provider, baseUrl, enabled: true, defaultForProvider: provider } as any);
+
+  it('LM Studio: lists the server ids and flags the catalogue model as registered', async () => {
+    fetchMock.mockResolvedValue(listing(['gemma-4-e2b-it-qat', 'minicheck']));
+    const { probe } = makeProbe(engine('lm-studio', 'http://hope-lmstudio:1234/v1'), [{ id: 'model-1', wireModelId: 'gemma-4-e2b-it-qat' }]);
+
+    const res = await probe.discover('llm', 'lm-studio', SYSTEM_TENANT_ID);
+
+    expect(String(fetchMock.mock.calls[0][0])).toBe('http://hope-lmstudio:1234/v1/models');
+    expect(res.ok).toBe(true);
+    expect(res.models).toEqual([
+      { id: 'gemma-4-e2b-it-qat', status: 'registered', listed: true, modelId: 'model-1' },
+      { id: 'minicheck', status: 'discovered', listed: true },
+    ]);
+  });
+
+  it.each([
+    ['ollama', 'http://ollama:11434'],
+    ['llama-cpp', 'http://hope-llama-cpp:8080/'],
+  ])('%s: a base URL without /v1 still reads /v1/models', async (provider, baseUrl) => {
+    fetchMock.mockResolvedValue(listing(['m']));
+    const { probe } = makeProbe(engine(provider, baseUrl));
+    const res = await probe.discover('llm', provider, SYSTEM_TENANT_ID);
+    expect(String(fetchMock.mock.calls[0][0])).toBe(`${baseUrl.replace(/\/$/, '')}/v1/models`);
+    expect(res.models).toEqual([{ id: 'm', status: 'discovered', listed: true }]);
+  });
+
+  it('vLLM speech-to-text lists its pool too', async () => {
+    fetchMock.mockResolvedValue(listing(['asr']));
+    const { probe } = makeProbe(engine('vllm', 'http://hope-vllm-asr:8867/v1', 'stt'));
+    const res = await probe.discover('stt', 'vllm', SYSTEM_TENANT_ID);
+    expect(res.models).toEqual([{ id: 'asr', status: 'discovered', listed: true }]);
+  });
+
+  it('an engine that answers without a listing stays reachable, as before', async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 404, json: async () => null });
+    const { probe } = makeProbe(engine('lm-studio', 'http://hope-lmstudio:1234/v1'));
+    const res = await probe.discover('llm', 'lm-studio', SYSTEM_TENANT_ID);
+    expect(res.ok).toBe(true);
+    expect(res.models).toEqual([]);
+  });
+
+  it('an engine answering 5xx is not ok', async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 503, json: async () => null });
+    const { probe } = makeProbe(engine('lm-studio', 'http://hope-lmstudio:1234/v1'));
+    expect((await probe.discover('llm', 'lm-studio', SYSTEM_TENANT_ID)).ok).toBe(false);
+  });
+});

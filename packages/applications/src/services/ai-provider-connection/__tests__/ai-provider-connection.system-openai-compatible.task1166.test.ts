@@ -6,7 +6,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { AiProviderConnectionFactory, ResourceStatusType, SYSTEM_TENANT_ID } from '@arcaai/domains';
+import { AiProviderConnectionFactory, ModelTaskType, ResourceStatusType, SYSTEM_TENANT_ID } from '@arcaai/domains';
 import { AiProviderConnectionService } from '../ai-provider-connection.service';
 import { CONNECTION_ERROR_CODES, providerClassOf } from '../constants';
 
@@ -265,6 +265,30 @@ describe('AC-B1 support — probing a SYSTEM self-hosted provider', () => {
     (svc as any).aiModelRepository = { findBySourceConnection };
     expect(await svc.registeredModelsOn(pool)).toEqual([{ id: 'm1', wireModelId: 'llama-3' }]);
     expect(findBySourceConnection.mock.calls[0].slice(0, 2)).toEqual([pool.id, SYSTEM_TENANT_ID]);
+  });
+
+  it('N-8: a built-in engine also counts its catalogue models of the same service, once each', async () => {
+    const engine = makeRow({ provider: 'lm-studio', slug: 'lm-studio', defaultForProvider: 'lm-studio' });
+    const { svc } = makeService();
+    const findBySourceConnection = vi.fn(async () => [{ id: 'm1', wireModelId: 'own', sourceUri: 'x' }]);
+    const findEngineServed = vi.fn(async () => [
+      { id: 'm2', wireModelId: 'gemma', sourceUri: 'y', taskType: ModelTaskType.TEXT_GENERATION },
+      { id: 'm3', wireModelId: 'whisper', sourceUri: 'z', taskType: ModelTaskType.AUTOMATIC_SPEECH_RECOGNITION },
+    ]);
+    (svc as any).aiModelRepository = { findBySourceConnection, findEngineServed };
+    expect(await svc.registeredModelsOn(engine)).toEqual([
+      { id: 'm1', wireModelId: 'own' },
+      { id: 'm2', wireModelId: 'gemma' },
+    ]);
+    expect(findEngineServed.mock.calls[0].slice(0, 2)).toEqual(['lm-studio', SYSTEM_TENANT_ID]);
+  });
+
+  it('N-8: a pool on openai-compatible never reads catalogue rows by provider', async () => {
+    const { svc } = makeService();
+    const findEngineServed = vi.fn(async () => []);
+    (svc as any).aiModelRepository = { findBySourceConnection: vi.fn(async () => []), findEngineServed };
+    await svc.registeredModelsOn(makeRow());
+    expect(findEngineServed).not.toHaveBeenCalled();
   });
 });
 

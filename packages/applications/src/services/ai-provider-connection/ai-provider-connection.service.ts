@@ -23,6 +23,7 @@ import {
   CoreDatabaseService,
   ResourceStatusType,
   ResourceType,
+  ModelTaskType,
   SYSTEM_TENANT_ID,
   SysEventType,
   TenantStorageConfigRepository,
@@ -74,7 +75,9 @@ import {
   isTenantSelfHostProvider,
   isTenantVisibleBuiltIn,
   mayTenantHold,
+  MODEL_TASK_TYPE_SERVICE,
 } from './constants';
+import { DISCOVERABLE_AI_MODEL_PROVIDERS } from '../ai-model/constants';
 import { INFERENCE_EGRESS_ALLOWED_PRIVATE_HOSTS_KEY } from '../settings-registry/descriptors/inference-egress.descriptors';
 import { TENANT_SELF_HOSTED_INFERENCE_ENABLED_KEY } from '../settings-registry/descriptors/feature-availability.descriptors';
 import { builtInDefaultFor, SELF_HOST_PLACEHOLDER_API_KEY } from './built-in-defaults';
@@ -2313,8 +2316,16 @@ export class AiProviderConnectionService extends BaseService implements IProvide
    */
   async registeredModelsOn(row: AiProviderConnectionEntity): Promise<Array<{ id: string; wireModelId: string }>> {
     if (!this.aiModelRepository) return [];
-    const models = await this.aiModelRepository.findBySourceConnection(row.id, row.tenantId, this.crossTenantLane(row.tenantId));
-    return models.map((model) => ({ id: model.id, wireModelId: model.wireModelId ?? model.sourceUri }));
+    const tx = this.crossTenantLane(row.tenantId);
+    const models = await this.aiModelRepository.findBySourceConnection(row.id, row.tenantId, tx);
+    // N-8: a built-in engine's seeded models name the provider, not this connection.
+    const engineServed =
+      row.tenantId === SYSTEM_TENANT_ID && (DISCOVERABLE_AI_MODEL_PROVIDERS as readonly string[]).includes(row.provider)
+        ? (await this.aiModelRepository.findEngineServed(row.provider, row.tenantId, tx)).filter(
+            (model) => MODEL_TASK_TYPE_SERVICE[model.taskType as ModelTaskType] === row.service,
+          )
+        : [];
+    return [...models, ...engineServed].map((model) => ({ id: model.id, wireModelId: model.wireModelId ?? model.sourceUri }));
   }
 
   /**

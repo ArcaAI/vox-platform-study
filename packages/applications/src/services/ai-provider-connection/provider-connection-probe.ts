@@ -374,6 +374,12 @@ export class ProviderConnectionProbe {
       case 'stt:openai-compatible':
       case 'tts:openai-compatible':
         return this.probeTenantSelfHost(t, tenantId);
+      case 'llm:lm-studio':
+      case 'llm:ollama':
+      case 'llm:llama-cpp':
+      case 'llm:vllm':
+      case 'stt:vllm':
+        return this.probeEngineListing(t, tenantId);
       case 'model-registry:huggingface':
         return this.probeBearerList(t, 'https://huggingface.co', '/api/whoami-v2', tenantId, 'token');
       case 'deployment:gitlab':
@@ -548,6 +554,27 @@ export class ProviderConnectionProbe {
         probe: t.authMode === 'bearer' ? 'auth' : 'reachability',
         discoveredModels,
       };
+    } catch (error) {
+      return { ok: false, message: `Could not reach endpoint: ${this.errorMessage(error)}`, probe: 'reachability' };
+    }
+  }
+
+  /**
+   * N-8 — a built-in engine's `/v1/models`. Same verdict as the reachability probe it replaces (only a
+   * 5xx or no answer fails, since these servers are keyless), plus the listing when there is one.
+   */
+  private async probeEngineListing(t: ProbeTarget, tenantId: string): Promise<ProbeOutcome> {
+    if (!t.baseUrl) throw new BadRequestException('Provide `baseUrl` to test this provider');
+    const endpoint = await this.assertProbeUrl(t.baseUrl, 'baseUrl', tenantId);
+    const path = endpoint.url.pathname.replace(/\/$/, '');
+    const base = path.endsWith('/v1') ? path : `${path}/v1`;
+    const headers: Record<string, string> = t.apiKey ? { Authorization: `Bearer ${t.apiKey}` } : {};
+    try {
+      const response = await this.send(endpoint, new URL(`${endpoint.url.origin}${base}/models`), { headers });
+      if (response.status >= 500) return { ok: false, message: `Provider responded ${response.status}`, probe: 'reachability' };
+      const discoveredModels = response.ok ? discoveredIdsOf(await readJson(response)) : undefined;
+      if (!discoveredModels) return { ok: true, message: 'Endpoint reachable, but it lists no models in the standard form.', probe: 'reachability' };
+      return { ok: true, message: 'Connected', probe: 'reachability', discoveredModels };
     } catch (error) {
       return { ok: false, message: `Could not reach endpoint: ${this.errorMessage(error)}`, probe: 'reachability' };
     }
