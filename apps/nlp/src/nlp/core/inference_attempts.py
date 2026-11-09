@@ -71,6 +71,11 @@ class ModelCall:
     cluster time-slices its cards, so a call's ``inference_ms`` is OCCUPANCY, not device time. It is
     labelled ``apportioned``, on the device the response names. Memory is never known per request.
     Calls this service delegates to `apps/text` (topic, intent) are not here: text counts those.
+
+    Each call is its own request (TASK-1166 F-10). This service is mostly called INSIDE another
+    service's request (a guard or NER check during a text generation); taking the caller's
+    ``requestId`` made that call an attempt of the generation and its model the "served by". The
+    caller's request is still reachable through the shared trace (``traceId`` on the row).
     """
 
     def __init__(
@@ -79,7 +84,7 @@ class ModelCall:
         context = structlog.contextvars.get_contextvars()
         self._fields: dict[str, Any] = {
             "tenant_id": tenant_id or context.get("tenantId") or "",
-            "request_id": context.get("requestId") or uuid4().hex,
+            "request_id": uuid4().hex,
             "operation": operation,
             "model": model,
             "request_chars": chars,

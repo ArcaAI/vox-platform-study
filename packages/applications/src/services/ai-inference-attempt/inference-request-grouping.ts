@@ -1,3 +1,5 @@
+import { AUXILIARY_INFERENCE_SERVICES } from '@arcaai/domains';
+
 /**
  * How a request is read from its attempts (TASK-1166, OD-8). The list, summary and providers reads do
  * this in SQL (`AiInferenceAttemptRepository.requestsCte`); the per-request detail does it here, over
@@ -69,12 +71,25 @@ const chainOrder = (a: GroupableAttempt, b: GroupableAttempt): number =>
   a.startedAt.getTime() - b.startedAt.getTime() || a.tier - b.tier || a.attempt - b.attempt;
 
 /**
+ * TASK-1166 (F-10) — the attempts that belong to the request itself: those of its own service, the first
+ * service in chain order that is not auxiliary (`AUXILIARY_INFERENCE_SERVICES`), else the first service.
+ * An NLP guard call that reused a text request's id is therefore neither an attempt nor the "served by"
+ * of that request. Returned in chain order.
+ */
+export function requestTaskAttempts<T extends GroupableAttempt>(attempts: readonly T[]): T[] {
+  const ordered = [...attempts].sort(chainOrder);
+  const own = ordered.find((attempt) => !AUXILIARY_INFERENCE_SERVICES.includes(attempt.service)) ?? ordered[0];
+  return own ? ordered.filter((attempt) => attempt.service === own.service) : [];
+}
+
+/**
  * Summarise one request's attempts. The serving tier is the `candidateKind` of the LAST successful
- * attempt in chain order; latency runs from the first start to the last end, so backoff counts.
+ * attempt in chain order; latency runs from the first start to the last end, so backoff counts. Only
+ * the request's own service's attempts count (`requestTaskAttempts`).
  */
 export function summarizeRequestAttempts(attempts: readonly GroupableAttempt[]): RequestSummary {
   if (attempts.length === 0) throw new Error('A request has at least one attempt.');
-  const ordered = [...attempts].sort(chainOrder);
+  const ordered = requestTaskAttempts(attempts);
   const first = ordered[0];
   const last = ordered[ordered.length - 1];
   const served = ordered.filter((attempt) => attempt.status === 'ok').pop();

@@ -578,6 +578,34 @@ describe('AiInferenceActivityService', () => {
       await expect(service.getRequest('tenant-a', 'req-missing')).rejects.toThrow(NotFoundException);
     });
 
+    // F-10 — an NLP guard call that carried the caller's request id is not an attempt of that request.
+    it('a text request that shares its id with NLP guard calls: served by, attempts and the trace are the text chain only', async () => {
+      const guard = (id: string, seconds: number, model: string) =>
+        attemptRow({
+          id,
+          service: 'nlp',
+          operation: 'guardrail.pii',
+          provider: 'built-in',
+          connectionId: null,
+          model,
+          locality: 'local',
+          startedAt: new Date(`2026-11-01T05:00:0${seconds}.000Z`),
+          totalMs: 50,
+        });
+      attempts.findRequestAttempts.mockResolvedValueOnce([
+        guard('g0', 0, 'fastino/GLiNER2-Guardrails-PII-Multi'),
+        attemptRow({ id: 't1', model: 'gemma', startedAt: new Date('2026-11-01T05:00:01.000Z'), totalMs: 2000 }),
+        guard('g1', 4, 'fastino/GLiNER2-Guardrails-PII-Multi'),
+        guard('g2', 5, 'blaze999/Medical-NER'),
+      ]);
+
+      const detail = await service.getRequest('tenant-a', 'req-1');
+
+      expect(detail).toMatchObject({ service: 'text', operation: 'generate', status: 'ok', model: 'gemma', provider: 'openai', attemptCount: 1 });
+      expect(detail.totalLatencyMs).toBe(2000);
+      expect(detail.tiers.flatMap((tier) => tier.attempts.map((attempt) => attempt.id))).toEqual(['t1']);
+    });
+
     it('asks a cross-tenant reader to name the tenant when one request id spans several', async () => {
       attempts.findRequestAttempts.mockResolvedValueOnce([attemptRow(), attemptRow({ id: 'b1', tenantId: 'tenant-b' })]);
 
@@ -695,5 +723,30 @@ describe('summarizeRequestAttempts', () => {
 
     expect(summary).toMatchObject({ status: 'timeout', servingTier: null, servingTierIndex: null, provider: null, connectionId: null, model: null });
     expect(summary.totalLatencyMs).toBe(1000);
+  });
+
+  // F-10 — a request is one service's chain; auxiliary NLP/guardrail calls that reused its id are not part of it.
+  const base = { tier: 1, attempt: 0, candidateKind: 'primary', totalMs: 10, connectionId: null, operation: 'generate' };
+  it("serves, counts and times only the request's own service: an NLP guard call after it is not 'served by'", () => {
+    const summary = summarizeRequestAttempts([
+      { ...base, status: 'ok', startedAt: at(0), totalMs: 1000, provider: 'lm-studio', model: 'gemma', service: 'text' },
+      { ...base, status: 'ok', startedAt: at(2), provider: 'built-in', model: 'blaze999/Medical-NER', service: 'nlp', operation: 'ner' },
+    ]);
+    expect(summary).toMatchObject({ service: 'text', provider: 'lm-studio', model: 'gemma', attemptCount: 1, totalLatencyMs: 1000 });
+  });
+
+  it('an NLP guard call BEFORE the generation does not make the request an NLP request', () => {
+    const summary = summarizeRequestAttempts([
+      { ...base, status: 'ok', startedAt: at(0), provider: 'built-in', model: 'guard', service: 'nlp', operation: 'guardrail.pii' },
+      { ...base, status: 'error', startedAt: at(1), provider: 'lm-studio', model: 'gemma', service: 'text' },
+    ]);
+    expect(summary).toMatchObject({ service: 'text', operation: 'generate', status: 'error', provider: null, attemptCount: 1 });
+  });
+
+  it('a request made only of NLP calls is still an NLP request', () => {
+    const summary = summarizeRequestAttempts([
+      { ...base, status: 'ok', startedAt: at(0), provider: 'built-in', model: 'blaze999/Medical-NER', service: 'nlp', operation: 'ner' },
+    ]);
+    expect(summary).toMatchObject({ service: 'nlp', provider: 'built-in', attemptCount: 1 });
   });
 });

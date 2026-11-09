@@ -192,7 +192,22 @@ class TestClassifyRoutes:
                 operation="classify.tokens", tenant_id=None, model=MODEL, chars=1
             )
         call.succeed(None)
-        assert (rows[0].tenant_id, rows[0].request_id) == (TENANT, "req-1")
+        assert rows[0].tenant_id == TENANT
+
+    def test_each_call_is_its_own_request_never_the_callers(
+        self, rows: list[InferenceAttempt]
+    ) -> None:
+        # TASK-1166 F-10: a guard / NER call made inside a text generation carried the generation's
+        # request id, so Inference activity counted it as an attempt of that generation and named its
+        # model as "served by". A model call here is its own request; the trace id still links them.
+        with structlog.contextvars.bound_contextvars(tenantId=TENANT, requestId="req-text-1"):
+            for _ in range(2):
+                inference_attempts.ModelCall(
+                    operation="guardrail.pii", tenant_id=None, model=MODEL, chars=1
+                ).succeed(None)
+        ids = [row.request_id for row in rows]
+        assert "req-text-1" not in ids
+        assert all(ids) and len(set(ids)) == 2
 
 
 class TestWebSocket:
