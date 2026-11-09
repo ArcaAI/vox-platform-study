@@ -1,6 +1,6 @@
 'use client';
 
-import { PROVIDER_TYPE_IDS } from '@arcaai/types';
+import { PROVIDER_TYPE_IDS, providerTypeOfLegacyProvider } from '@arcaai/types';
 import { useQueries } from '@tanstack/react-query';
 import { getJson } from '@/shared/api';
 import { SYSTEM_TENANT_ID } from '@/shared/catalog';
@@ -59,7 +59,8 @@ export const PROVIDER_TYPE_LABEL: Record<string, string> = {
 };
 
 export function providerTypeLabel(entry: Pick<ProviderEntry, 'providerType' | 'provider'>): string {
-  return PROVIDER_TYPE_LABEL[entry.providerType ?? entry.provider] ?? entry.providerType ?? entry.provider;
+  const key = entry.providerType ?? providerTypeOfLegacyProvider(entry.provider) ?? entry.provider;
+  return PROVIDER_TYPE_LABEL[key] ?? entry.providerType ?? entry.provider;
 }
 
 /** Self-hosted (a server somebody runs) or Cloud (a vendor account). */
