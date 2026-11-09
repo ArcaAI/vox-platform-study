@@ -396,7 +396,7 @@ export class ProviderConnectionController {
       'falls back to the STORED row (the tenant row, else the SYSTEM platform default), so a saved write-only key can be ' +
       're-tested without re-entering it. A real auth-only call where the vendor exposes one (`probe: "auth"`), a ' +
       'reachability smoke test otherwise (`probe: "reachability"`). No Vault write, no OCC, the key is never logged. ' +
-      'Tenant-supplied URLs must be https and public. When the probe tested the caller\'s own SAVED row (no typed key, no ' +
+      "Tenant-supplied URLs must be https and public. When the probe tested the caller's own SAVED row (no typed key, no " +
       'endpoint field that differs from the row), its verdict is stored as the row health (`healthStatus`, `healthCheckedAt`) ' +
       'exactly as the scheduled health check stores it, without changing `_version` or `updatedAt`. Anything else is ephemeral.',
   })

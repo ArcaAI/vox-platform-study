@@ -12,7 +12,7 @@ const REASON = 'Rotating the vendor account after a key leak';
 function makeController() {
   const service = { upsertRow: vi.fn(), deleteRow: vi.fn() };
   const cls = { get: vi.fn((key: string) => (key === 'user' ? SUPER : undefined)) };
-  const controller = new ProviderConnectionController(service as never, { test: vi.fn() } as never, cls as never);
+  const controller = new ProviderConnectionController(service as never, { test: vi.fn() } as never, cls as never, {} as never);
   return { controller, service };
 }
 
