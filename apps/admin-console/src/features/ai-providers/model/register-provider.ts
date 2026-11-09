@@ -174,6 +174,17 @@ export interface ModelPick {
   contextLength: string;
 }
 
+/**
+ * What a discovered id is, judged from the id alone (F-8). `malformed` ids (whitespace, or the `@?`
+ * a server prints for a build it cannot name) are not offered; `embeddings` ids are shown for what they
+ * are but not registered here (embeddings are provided by HOPE); everything else is a normal model.
+ */
+export function modelIdKind(id: string): 'malformed' | 'embeddings' | 'model' {
+  if (/\s/.test(id) || id.includes('@?')) return 'malformed';
+  if (/embed/i.test(id)) return 'embeddings';
+  return 'model';
+}
+
 /** Why the picks cannot be registered; `null` when they can. */
 export function picksProblem(type: ProviderTypeId | null, picks: readonly ModelPick[]): string | null {
   const selected = picks.filter((pick) => pick.selected);

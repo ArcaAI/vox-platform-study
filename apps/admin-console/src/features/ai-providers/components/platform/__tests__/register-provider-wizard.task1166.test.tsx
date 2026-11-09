@@ -80,6 +80,10 @@ describe('Self-hosted happy path', () => {
     expect(test.body).toEqual({ provider: 'openai-compatible', baseUrl: 'https://lmstudio-gpu3.hope.example:1234/v1', apiKey: 'sk-test', authMode: 'bearer' });
 
     expect(within(table).getByText('llama-3.3-70b-instruct')).toBeTruthy();
+    // Nothing is pre-selected (F-8): the admin picks what to register.
+    expect(screen.getByRole('button', { name: 'Register provider only' })).toBeTruthy();
+    fireEvent.click(within(table).getByRole('checkbox', { name: 'Register llama-3.3-70b-instruct' }));
+    fireEvent.click(within(table).getByRole('checkbox', { name: 'Register mistral-small-3.2' }));
     // LM Studio does not report a context length: the one the engine reported is prefilled, the other must be typed.
     expect((within(table).getByLabelText('Context length for mistral-small-3.2') as HTMLInputElement).value).toBe('32768');
     const register = screen.getByRole('button', { name: 'Register provider and 2 models' });
@@ -105,6 +109,54 @@ describe('Self-hosted happy path', () => {
     });
     expect(screen.getByRole('link', { name: 'Set task defaults' }).getAttribute('href')).toBe('/task-defaults');
     expect(screen.getByRole('link', { name: 'Open LM Studio (GPU-3)' }).getAttribute('href')).toBe('/ai-providers/lm-studio-gpu-3');
+  });
+});
+
+describe('Choose models — F-8', () => {
+  it('starts with nothing selected, treats embedding ids as embeddings, and hides malformed ids', async () => {
+    stub(() => testResult({ ok: true, message: 'ok', discoveredModels: ['qwen2.5-7b', 'text-embedding-nomic-embed-text-v1.5', 'gemma-4-e4b-it-qat@?'] }));
+    renderWithProviders(<RegisterProviderWizard />);
+    chooseType(/LM Studio/);
+    fillConnect();
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    const table = await screen.findByRole('table', { name: 'Models to register' });
+    for (const box of within(table).getAllByRole('checkbox')) expect(box.getAttribute('aria-checked')).toBe('false');
+    expect(within(table).queryByText('gemma-4-e4b-it-qat@?')).toBeNull();
+    expect(screen.getByText(/1 id hidden/)).toBeTruthy();
+    const embedding = within(table).getByText('text-embedding-nomic-embed-text-v1.5').closest('tr')!;
+    expect(within(embedding).getByText('Embeddings')).toBeTruthy();
+    expect(within(embedding).queryByRole('combobox')).toBeNull();
+    expect(within(embedding).getByRole('checkbox').hasAttribute('disabled')).toBe(true);
+    const llm = within(table).getByText('qwen2.5-7b').closest('tr')!;
+    expect((within(llm).getByRole('combobox') as HTMLSelectElement).value).toBe('llm');
+  });
+
+  it('keeps the admin’s choices when the connection is tested again', async () => {
+    stub(() => testResult({ ok: true, message: 'ok', discoveredModels: ['a-model', 'b-model'] }));
+    renderWithProviders(<RegisterProviderWizard />);
+    chooseType(/HOPE vLLM/);
+    fillConnect();
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    const table = await screen.findByRole('table', { name: 'Models to register' });
+    fireEvent.click(within(table).getByRole('checkbox', { name: 'Register b-model' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Test again' }));
+    const again = await screen.findByRole('table', { name: 'Models to register' });
+    await waitFor(() => expect(within(again).getByRole('checkbox', { name: 'Register b-model' }).getAttribute('aria-checked')).toBe('true'));
+    expect(within(again).getByRole('checkbox', { name: 'Register a-model' }).getAttribute('aria-checked')).toBe('false');
+  });
+});
+
+describe('Done page footer — F-7', () => {
+  it('does not say entries are kept when going back once the provider is registered', async () => {
+    stub(() => testResult({ ok: true, message: 'ok' }));
+    renderWithProviders(<RegisterProviderWizard />);
+    chooseType(/Ollama/);
+    fillConnect();
+    expect(screen.getByText('Entries are kept when you go back')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save without testing' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Save untested' }));
+    await screen.findByRole('heading', { name: 'LM Studio (GPU-3) is registered' });
+    expect(screen.queryByText('Entries are kept when you go back')).toBeNull();
   });
 });
 

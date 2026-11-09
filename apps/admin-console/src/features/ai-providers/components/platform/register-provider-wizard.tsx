@@ -129,13 +129,17 @@ export function RegisterProviderWizard() {
       setProbe(result);
       setVerdict(next);
       if (next.state === 'connected') {
-        setPicks(
-          next.models.map((id) => ({
-            wireModelId: id,
-            selected: true,
-            service: form.capabilities[0] ?? 'llm',
-            contextLength: result.discoveredCapabilities?.[id]?.contextLength ? String(result.discoveredCapabilities[id]!.contextLength) : '',
-          })),
+        // Nothing is pre-selected, and a second test keeps what the admin already chose (F-8).
+        setPicks((previous) =>
+          next.models.map((id) => {
+            const kept = previous.find((pick) => pick.wireModelId === id);
+            return {
+              wireModelId: id,
+              selected: kept?.selected ?? false,
+              service: kept?.service ?? form.capabilities[0] ?? 'llm',
+              contextLength: kept?.contextLength || (result.discoveredCapabilities?.[id]?.contextLength ? String(result.discoveredCapabilities[id]!.contextLength) : ''),
+            };
+          }),
         );
         setStep(3);
       }
@@ -261,7 +265,7 @@ export function RegisterProviderWizard() {
         />
       }
       toolbar={done ? undefined : <Stepper step={step} summaries={summaries} />}
-      footer={<StatusFooter start={<span>{done ? 'Registered' : `Step ${step + 1} of 4 · ${['Type', 'Connect', 'Test and discover', 'Register models'][step]}`}</span>} end={<span>Entries are kept when you go back</span>} />}
+      footer={<StatusFooter start={<span>{done ? 'Registered' : `Step ${step + 1} of 4 · ${['Type', 'Connect', 'Test and discover', 'Register models'][step]}`}</span>} end={done ? undefined : <span>Entries are kept when you go back</span>} />}
     >
       <div className="flex flex-col gap-6">
         {done && choice ? (
