@@ -16,8 +16,10 @@ export function SiteHeader({ session }: { session: SafeSession }) {
           name at all (its 4.1.2 failure); do not regress this to an icon. */}
       <SidebarTrigger className="-ml-1" aria-label="Toggle navigation" />
       <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
-      <Breadcrumbs />
-      <div className="ml-auto flex items-center gap-2">
+      <div className="min-w-0 overflow-hidden [&_ol]:flex-nowrap [&_li]:shrink-0 [&_li:last-child]:shrink [&_li:last-child]:truncate">
+        <Breadcrumbs />
+      </div>
+      <div className="ml-auto flex shrink-0 items-center gap-2">
         <CommandPalette />
         {/* Below `sm` both live in UserMenu (TASK-1141 OD-4); `contents` keeps desktop layout identical. */}
         {session.isElevated ? (

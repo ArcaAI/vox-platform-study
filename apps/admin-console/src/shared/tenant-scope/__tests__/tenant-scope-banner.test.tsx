@@ -31,6 +31,7 @@ describe('TenantScopeBanner', () => {
     const status = await screen.findByRole('status');
     expect(status.textContent).toContain('Acting on');
     expect(status.textContent).toContain('Sunrise Medical Group');
+    expect(status.querySelector('span.truncate')!.getAttribute('title')).toContain('Sunrise Medical Group');
   });
 
   it('renders nothing when there is no working tenant', async () => {

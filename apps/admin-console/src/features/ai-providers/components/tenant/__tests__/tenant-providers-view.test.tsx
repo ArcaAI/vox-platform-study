@@ -73,7 +73,7 @@ describe('TenantProvidersView — header and tabs', () => {
   it('shows the “Acting on” banner when a platform admin works as the tenant', async () => {
     stubProviderFetch({ rows: { [NILAVU]: nilavuTenantRows() } });
     renderWithProviders(<TenantProvidersView scope={NILAVU_ACTING_SCOPE} />);
-    expect(await screen.findByText(/Acting on/)).toBeDefined();
+    expect(await screen.findByText(/own provider connections/)).toBeDefined();
     expect(screen.getByText('«Nilavu Care Hospital»')).toBeDefined();
   });
 });

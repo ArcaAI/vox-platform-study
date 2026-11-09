@@ -1,10 +1,6 @@
 'use client';
 
-import { useState } from 'react';
 import { IconBuilding } from '@tabler/icons-react';
-import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'next/navigation';
-import { Button } from '@arcaai/ui/components/shadcn/button';
 import { TenantScopeBanner } from '@/shared/tenant-scope/tenant-scope-banner';
 import type { ResolvedProviderScope } from './use-provider-scope';
 
@@ -22,8 +18,8 @@ import type { ResolvedProviderScope } from './use-provider-scope';
  *
  * So this states the CONSEQUENCE rather than the state — "platform defaults are
  * edited with no working tenant" — and carries the control that gets you there,
- * on the screen where the question is asked. It is not a second tenancy
- * control: it can only CLEAR, exactly as the shell's own banner does, and
+ * on the screen where the question is asked. The CLEAR control now lives only
+ * in the shell's "Acting on" banner (TASK-1166 F-16: two banners stacked), and
  * selecting a tenant remains the switcher's job alone (R-12 — the tier toggle
  * this screen used to have is not coming back).
  *
@@ -31,35 +27,17 @@ import type { ResolvedProviderScope } from './use-provider-scope';
  * other tier to reach, and an instruction it cannot follow is worse than none.
  */
 export function ProviderScopeNotice({ scope }: { scope: ResolvedProviderScope }) {
-  const router = useRouter();
-  const queryClient = useQueryClient();
-  const [pending, setPending] = useState(false);
-
   if (!scope.elevated) return <TenantScopeBanner />;
 
-  async function clearWorkingTenant() {
-    setPending(true);
-    try {
-      // The shell switcher's own route. Scope changed: server components
-      // re-read the session and every query refetches against the new tier.
-      await fetch('/api/auth/working-tenant', { method: 'DELETE' });
-      await queryClient.invalidateQueries();
-      router.refresh();
-    } finally {
-      setPending(false);
-    }
-  }
-
+  // The shell's "Acting on" banner already names the working tenant and clears it; saying both here
+  // stacked two banners (F-16). This keeps only what the screen adds.
   return (
-    <div role="status" className="bg-warning/10 text-foreground flex flex-wrap items-center gap-2 px-4 py-1.5 text-sm">
+    <div role="status" className="bg-warning/10 text-foreground flex items-center gap-2 px-4 py-1.5 text-sm">
       <IconBuilding aria-hidden className="text-warning size-4 shrink-0" />
-      <span className="min-w-0">
-        Acting on <span className="font-medium">«{scope.label}»</span> — you are editing this tenant&apos;s own provider connections. Platform defaults
-        are edited with no working tenant.
+      <span className="min-w-0" title={scope.label}>
+        You are editing <span className="font-medium">«{scope.label}»</span>&rsquo;s own provider connections. Platform defaults are edited with no working
+        tenant.
       </span>
-      <Button variant="outline" size="sm" className="ml-auto shrink-0" disabled={pending} onClick={() => void clearWorkingTenant()}>
-        Clear the working tenant
-      </Button>
     </div>
   );
 }

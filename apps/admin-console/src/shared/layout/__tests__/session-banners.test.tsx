@@ -48,6 +48,13 @@ describe('WorkingTenantBanner', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/auth/working-tenant', { method: 'DELETE' }));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
+
+  it('truncates a long tenant name but keeps the full text in a title (F-16)', () => {
+    const long = 'Nilavu Care Hospital and Research Institute of Southern Kerala, Trivandrum Campus';
+    renderWithProviders(<WorkingTenantBanner session={session({ workingTenantId: 't-1', workingTenantName: long })} />);
+    const text = screen.getByRole('status').querySelector('span.truncate')!;
+    expect(text.getAttribute('title')).toContain(long);
+  });
 });
 
 describe('ImpersonationBanner', () => {

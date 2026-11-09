@@ -144,10 +144,10 @@ export function TenantSwitcher({ session }: { session: SafeSession }) {
   const { open, setOpen, saving, tenants, isPending, activeTenantName, applySelection } = useTenantSwitcher(session);
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex min-w-0 items-center gap-2">
       {session.workingTenantId ? (
-        <Badge variant="secondary" className="max-w-48 truncate">
-          Acting on: {activeTenantName ?? 'selected tenant'}
+        <Badge variant="secondary" className="max-w-48 min-w-0" title={`Acting on: ${activeTenantName ?? 'selected tenant'}`}>
+          <span className="truncate">Acting on: {activeTenantName ?? 'selected tenant'}</span>
         </Badge>
       ) : null}
       <DropdownMenu open={open} onOpenChange={setOpen}>
