@@ -68,6 +68,17 @@ describe('provider types come from @arcaai/types (AC-A6)', () => {
   });
 });
 
+describe('platform-run providers read as names, never raw ids', () => {
+  it.each([
+    ['azure-foundry', 'Azure AI Foundry'],
+    ['azure-speech', 'Azure Speech'],
+    ['sarvam', 'Sarvam'],
+    ['tei-embed', 'TEI embeddings'],
+  ])('%s → %s', (provider, label) => {
+    expect(providerTypeLabelOf({ provider, providerType: null })).toBe(label);
+  });
+});
+
 describe('engine rows are presented as their type (AC-A7, OD-2)', () => {
   it.each([
     ['lmstudio', 'lm-studio', 'LM Studio'],

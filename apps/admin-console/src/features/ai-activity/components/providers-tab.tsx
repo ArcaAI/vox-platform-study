@@ -117,6 +117,7 @@ export function ProvidersTab({ window, showTenant, directory }: { window: Activi
           </TableBody>
         </Table>
       </div>
+      <p className="text-muted-foreground text-xs">Attempts here count every call. Requests counts a window-by-window safety scan as one request.</p>
       {query.data?.truncated ? <p className="text-muted-foreground text-xs">Showing the busiest 500 providers. Narrow the time range to see the rest.</p> : null}
     </div>
   );

@@ -12,6 +12,8 @@ import { ScreenTemplate } from '@/shared/page/screen-template';
 import { StatusFooter } from '@/shared/page/status-footer';
 import { useActivityProviders, useInferenceRequests } from '../api/hooks';
 import { providerTypeLabel } from '@/shared/ai-platform/use-provider-directory';
+import { providerTypeLabelOf } from '../../ai-providers/model/provider-catalogue';
+import { isInProcessProvider, providerDisplayName } from '../api/labels';
 import { AttemptsTab } from './attempts-tab';
 import { FiltersBar } from './filters-bar';
 import { ProvidersTab } from './providers-tab';
@@ -52,7 +54,10 @@ export function AiActivityScreen() {
     for (const row of providerList.data?.data ?? []) {
       if (!seen.has(row.provider)) {
         const entry = row.connectionId ? directory.byId.get(row.connectionId) : undefined;
-        seen.set(row.provider, entry ? providerTypeLabel(entry) : row.provider);
+        seen.set(
+          row.provider,
+          entry ? providerTypeLabel(entry) : isInProcessProvider(row.provider) ? providerDisplayName(row.provider) : providerTypeLabelOf({ provider: row.provider, providerType: null }),
+        );
       }
     }
     return [...seen].map(([value, label]) => ({ value, label }));

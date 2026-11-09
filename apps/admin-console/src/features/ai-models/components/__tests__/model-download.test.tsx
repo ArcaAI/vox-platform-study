@@ -109,6 +109,21 @@ describe('ModelDownloadPanel — disabled state', () => {
   });
 });
 
+describe('ModelDownloadPanel — provider-served model', () => {
+  it('does not say "Not downloaded" for a model whose weights HOPE never publishes', async () => {
+    stubFetch(() => Response.json({ status: 'NOT_DOWNLOADED' }));
+    renderWithProviders(<ModelDownloadPanel model={{ ...BASE_MODEL, libraryName: 'openai-compatible' }} />);
+    expect(await screen.findByText('Not observed')).toBeDefined();
+    expect(screen.queryByText('Not downloaded')).toBeNull();
+  });
+
+  it('still says "Not downloaded" for a bucket-served model', async () => {
+    stubFetch(() => Response.json({ status: 'NOT_DOWNLOADED' }));
+    renderWithProviders(<ModelDownloadPanel model={BASE_MODEL} />);
+    expect(await screen.findByText('Not downloaded')).toBeDefined();
+  });
+});
+
 describe('ModelDownloadPanel — start + poll + terminal outcomes', () => {
   it('POSTs to start, then polls GET while DOWNLOADING, and toasts success once DOWNLOADED', async () => {
     const calls = stubFetch((url, method, index) => {
