@@ -425,6 +425,46 @@ NOT RUN locally: screenshots for evidence (the browser pane was hidden, so the c
   - Two rows on dev are not from these specs, so they were left alone: SYSTEM `e2e-guide-lm-studio`, and ArcaAI's keyed `anthropic`, both updated by someone else on 2026-11-09.
 - ~~Known gap (follow-up): the Add endpoint wizard lists every discovered model with no search and no 100-model cap, so an over-limit choice is refused only on save.~~ Closed 2026-11-09: step 2 now has a "Search models" filter, an "N of 100 chosen" count, and stops new ticks at 100. Unticked boxes are disabled, and a note next to the list gives the reason (`aria-describedby`). The limit is `MAX_DECLARED_MODELS`, now exported from `connection-models-editor.tsx` and shared, not copied. The backend limit is unchanged. Test: `add-endpoint-wizard.test.tsx` "over 100 listed models…" (150 ids; RED: no "Search models" label).
 
+### Browser findings round, F-1 to F-16 (2026-11-09, owner: "All 16 now")
+
+Source: the design session's browser pass 1 on `dev-ccb99932`, in `~/agent-hub/work/hope-v2/research/ai-platform-browser-e2e.md`. The wizard search and 100-model cap were merged at `35ff3748e` and pushed in `cc45bbc1c`. Five lanes then worked in their own worktrees, each fix with a failing test first, and all five merged into `dev-2.3`. Lane A is merge `431ab9cb9`; the B, C, D and E merges come before it. Artifacts were regenerated once in `fcc9c3d1a`. Pushed `cc45bbc1c..fcc9c3d1a`.
+
+| F | Fix | Lane |
+|---|---|---|
+| F-1 | Test connection on a stored row saves the sweep's health verdict. Health is written by `AiProviderConnectionRepository.writeHealth`, one parameterised UPDATE that moves neither `_version` nor `updatedAt` (the sweep moved `updatedAt` before; that was the ArcaAI anthropic timestamp). | A |
+| F-2 | `tier=system` task defaults resolve the SYSTEM tenant for a super admin (GET and PUT), with no working tenant needed. | A |
+| F-10 | NLP attempts mint their own request id. A request is only its own service's attempts (auxiliary `nlp` / `guardrail` excluded), in TS and SQL, which also fixes rows already stored. | A |
+| F-12b | The Add endpoint wizard asks a platform admin acting for a tenant for a reason, sent on every connection write. | B |
+| F-8 | The register wizard pre-selects nothing, hides malformed ids, and marks embedding ids "Provided by HOPE". | B |
+| F-9 | Context length is shown on the provider Models tab, the model drawer and in list rows (`contextLength`). | B, C, E |
+| F-7 | Done-page footer reworded; "1 request" / "1 attempt" on the Overview and the tenant AI usage section. | B, C, orchestrator |
+| F-13 | Status column on Tenant endpoints (from 24 h activity); footnote corrected. | B |
+| F-14 | Platform-service cards drop inference-only fields. | B |
+| F-11 | LM Studio runtime actions, the tenant switch helper and both task-default tables wrap at 1280 px. | B, D |
+| F-15 | Product wording for the GPU note and the registry footer. The data grid announces the new total, not the previous page's. | B, C, E |
+| F-3 | "From a provider" lists every SYSTEM self-hosted provider. `register-from-provider` accepts the built-in engines (LM Studio, vLLM, Ollama, llama.cpp) via `sourceConnectionId`. | C, E |
+| F-4 | Plan names in the "Available to" column (list rows carry `limitedToPlans`) and in the drawer. | C, E |
+| F-5 | One provider-kind derivation (`shared/ai-platform/provider-types.ts`) for the Providers tab and the Overview. The activity Providers tab gets a Capability column, and the stored `built-in` is shown as "HOPE in-process models". | C, D |
+| F-6 | The Overview counts providers the way Providers does; "Not tested" skips providers that are Off. | C |
+| F-12 | The tenant Embeddings row reads as a sentence. | D |
+| F-16 | One "Acting on" banner on Providers (the shell's); long tenant names truncate with a title. | D |
+
+Contract: `GET admin/ai-models` rows gain `limitedToPlans` and `contextLength` (additive), with changeset `task-1166-model-list-plan-context` (vox-node minor). No request shape changed, and there is no migration.
+
+Gates on the merged tree:
+- Full console suite: 785 files, 7121 tests passed.
+- `api:openapi:check`, `api:portal:check` and `gen:admin:check`: no drift. vox-node typecheck: 0.
+- Integration (activity repository and health write): 13 passed.
+- NLP: 1286 passed. `test_task1049_bench_memory.py` was excluded; it is killed under memory pressure and passes alone.
+- Stage ③ `turbo run build lint typecheck test --filter=...[cc45bbc1c]`: 33 of 36 tasks green. The 3 test tasks failed on 4 cases, all outside this round's files and all green alone (62 tests): `audit-correlation` and `asr-pipeline-stack-removed` (30 s timeouts), `prisma-pool-metrics` (a timing bucket), and `settings-registry-screen` (known flaky under load).
+
+Not code fixes:
+- ArcaAI UAT's openrouter.ai endpoint is typed Self-hosted, so it receives raw PHI. Retyping it is the owner's data decision.
+- Registering embeddings from a provider needs an API and task-type decision.
+- F-13's status is derived from activity, because there is no cross-tenant endpoint-state read.
+
+Pipeline 1646 (`cc45bbc1c`) failed only on `scan-tts`, which timed out downloading the Trivy DB. The job was retried and is superseded by `fcc9c3d1a`.
+
 ### Known remaining gaps (design notes, outside the owner's fix list; boards v`1794157223-1275`, hub GAPS.md)
 
 - Runtime load / unload for provider types other than LM Studio.
@@ -470,4 +510,5 @@ Lane findings recorded here:
 | 2026-11-09 | Cleanup per rule 14 §5: 16 merged TASK-1166 / TASK-1167 worktrees and their branches removed (`git worktree remove`, `git branch -d`, no force; the OD-16 subagent tree was unlocked first, as its lock holder was this session). Left on purpose: `task-1095-*`, every `bug-*` tree, and three unmerged `worktree-agent-*` branches of TASK-996 / TASK-985. |
 | 2026-11-09 | Console e2e against dev (`admin.taphuynh.dev`): `task-1166-ai-platform` 28/28. Four older provider/model specs fail on pre-redesign locators only (follow-up); no leftovers on dev. |
 | 2026-11-09 | The four specs moved to the redesigned screens. Two defects found and fixed (Derive unreachable on the endpoint page; duplicate "Cancel" names). Dev: ai-models 15, task-958 7/7; derive and the Add endpoint axe test wait for the deploy. |
+| 2026-11-09 | Wizard search + 100-model cap merged (`35ff3748e`); pushed `cc45bbc1c`. Browser findings F-1 to F-16 fixed in five lanes, merged, artifacts regenerated, pushed `fcc9c3d1a`. |
 | 2026-11-09 | Known gap closed: the Add endpoint wizard's model step adds a search filter and the 100-model limit, with a visible reason on disabled boxes. TDD (150-id probe stub); `vitest related` 7 files / 98 tests, console lint and typecheck green. Not deployed, and not tried in a browser. |
