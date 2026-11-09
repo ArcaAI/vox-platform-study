@@ -158,6 +158,49 @@ describe('AiInferenceAttemptRepository activity reads (live SQL)', () => {
     expect(totals).toMatchObject({ requests: 2, attempts: 2 });
   });
 
+  // N-4 — guardrail scans a text window by window under one X-Request-Id; rows from before F-10 share it.
+  it('reads an NLP window scan as one attempt with the longest call as its latency; retries and chain services are untouched', async () => {
+    const call = (requestId: string, second: number, overrides: Record<string, unknown> = {}) => ({
+      requestId,
+      service: 'nlp',
+      operation: 'guard.pii',
+      provider: 'built-in',
+      model: 'fastino/GLiNER2-Guardrails-PII-Multi',
+      locality: 'local',
+      fundingTier: 'platform',
+      startedAt: at(`2026-11-01T05:00:${String(second).padStart(2, '0')}.000Z`),
+      totalMs: 50,
+      ...overrides,
+    });
+    await seed([
+      ...Array.from({ length: 10 }, (_, index) => call('req-scan', index * 2, index === 3 ? { totalMs: 80 } : {})),
+      call('req-retried', 30, { status: 'error' }),
+      call('req-retried', 31, { attempt: 1 }),
+      // An STT fallback can share tier 1, attempt 0 with the leg it replaced: still two attempts.
+      { requestId: 'req-stt', service: 'stt', operation: 'transcribe.batch', status: 'error', startedAt: at('2026-11-01T05:00:40.000Z'), totalMs: 1000 },
+      {
+        requestId: 'req-stt',
+        service: 'stt',
+        operation: 'transcribe.batch',
+        candidateKind: 'fallback-model',
+        startedAt: at('2026-11-01T05:00:42.000Z'),
+        totalMs: 1000,
+      },
+    ]);
+    const scope = { from: FROM, to: TO, tenantId: TENANT_A };
+
+    const rows = await repository.groupRequests(scope, { limit: 10 });
+    expect(rows.map((row) => [row.requestId, row.attemptCount, row.totalLatencyMs])).toEqual([
+      ['req-stt', 2, 3000],
+      ['req-retried', 2, 1050],
+      ['req-scan', 1, 80],
+    ]);
+
+    const { totals } = await repository.summarizeRequests(scope, 3600);
+    expect(totals).toMatchObject({ requests: 3, attempts: 5 });
+    expect(totals.p95LatencyMs).toBeLessThan(3000);
+  });
+
   it('keeps a request by its FIRST attempt, grouped whole across the window edge', async () => {
     await seed([
       // Starts just before the window: excluded, even though its retry falls inside.

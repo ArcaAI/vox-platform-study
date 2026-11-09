@@ -11,10 +11,11 @@ import { providerTypeLabel, type ProviderEntry } from '@/shared/ai-platform/use-
 import { formatNumber } from '@/shared/format';
 import { EmptyState } from '@/shared/state/empty-state';
 import { useActivityProviders } from '../api/hooks';
-import { capabilityLabel, providerDisplayName } from '../api/labels';
+import { capabilityLabel, isInProcessProvider, providerDisplayName } from '../api/labels';
 import type { ActivityWindow, InferenceActivityProvider } from '../api/types';
 
 function nameOf(row: InferenceActivityProvider, entry: ProviderEntry | undefined): string {
+  if (isInProcessProvider(row.provider)) return providerDisplayName(row.provider);
   return entry?.name ?? row.name ?? providerDisplayName(row.provider);
 }
 
@@ -92,7 +93,7 @@ export function ProvidersTab({ window, showTenant, directory }: { window: Activi
                       ) : (
                         <span>{name}</span>
                       )}
-                      <span className="text-muted-foreground text-xs">{entry ? providerTypeLabel(entry) : providerDisplayName(row.provider)}</span>
+                      <span className="text-muted-foreground text-xs">{entry && !isInProcessProvider(row.provider) ? providerTypeLabel(entry) : providerDisplayName(row.provider)}</span>
                     </div>
                   </TableCell>
                   <TableCell>{capabilityLabel(row.service)}</TableCell>

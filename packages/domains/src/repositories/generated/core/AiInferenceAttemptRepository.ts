@@ -491,6 +491,13 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
    * since every attempt of one request is the same call; provider, connection and model keep a request
    * when ANY of its attempts matches. An auxiliary call that reused the request id (an NLP guard check
    * inside a text generation, `AUXILIARY_INFERENCE_SERVICES`) is not one of its attempts (F-10).
+   *
+   * N-4: a request made ONLY of auxiliary calls has no chain. Guardrail scans a text window by window
+   * under one request id, and before F-10 NLP wrote that id on every call, always at tier 1, attempt 0.
+   * A repeated position there is another window, so it counts distinct positions, and such a request's
+   * latency is its longest call: the span of a scan is not a call's latency. A chain service keeps every
+   * row (an STT fallback can share tier 1, attempt 0 with the leg it replaced), and a real retry keeps its
+   * backoff. `summarizeRequestAttempts` is the twin.
    */
   private requestsCte(filter: InferenceRequestFilter, scanEnd: Date): Prisma.Sql {
     const scanFrom = new Date(filter.from.getTime() - REQUEST_SPAN_SLACK_MS);
@@ -517,6 +524,8 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
     // F-10: `taskService` is the request's own service, the first non-auxiliary one in chain order (FALSE
     // sorts first), else the first. Only that service's attempts make up the request.
     const auxiliary = Prisma.sql`("service" IN (${Prisma.join([...AUXILIARY_INFERENCE_SERVICES])}))`;
+    // N-4: fewer attempts than rows means a repeated position, so those rows are calls, not a chain.
+    const attemptCount = Prisma.sql`CASE WHEN BOOL_AND(${auxiliary}) THEN COUNT(DISTINCT ("tier", "attempt")) ELSE COUNT(*) END`;
 
     return Prisma.sql`
       WITH "scanned" AS (
@@ -538,8 +547,10 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
                (ARRAY_AGG("connectionId" ${last}) ${ok})[1] AS "connectionId",
                (ARRAY_AGG("model" ${last}) ${ok})[1] AS "model",
                (ARRAY_AGG("agentSlug" ${first}) FILTER (WHERE "agentSlug" IS NOT NULL))[1] AS "agentSlug",
-               COUNT(*)::int AS "attemptCount",
-               ROUND(EXTRACT(EPOCH FROM (MAX("startedAt" + COALESCE("totalMs", 0) * INTERVAL '1 millisecond') - MIN("startedAt"))) * 1000)::float8 AS "totalLatencyMs"
+               ${attemptCount}::int AS "attemptCount",
+               CASE WHEN ${attemptCount} < COUNT(*) THEN COALESCE(MAX("totalMs"), 0)::float8
+                    ELSE ROUND(EXTRACT(EPOCH FROM (MAX("startedAt" + COALESCE("totalMs", 0) * INTERVAL '1 millisecond') - MIN("startedAt"))) * 1000)::float8
+               END AS "totalLatencyMs"
         FROM "scanned"
         WHERE "service" = "taskService"
         GROUP BY "tenantId", "requestId"

@@ -461,6 +461,86 @@ describe('AiInferenceActivityService', () => {
       ]);
     });
 
+    describe('the in-process models (N-4)', () => {
+      const aggregate = (overrides: Record<string, unknown>) => ({
+        connectionId: null,
+        provider: 'built-in',
+        service: null,
+        slug: null,
+        name: null,
+        ownerTenantId: null,
+        soleTenantId: null,
+        tenantFunded: false,
+        attempts: 0,
+        errors: 0,
+        p95LatencyMs: null,
+        healthStatus: null,
+        healthCheckedAt: null,
+        enabled: null,
+        resourceStatus: null,
+        ...overrides,
+      });
+      const seeded = (overrides: Record<string, unknown> = {}) =>
+        aggregate({
+          connectionId: '87000000-0000-0000-0000-000000000005',
+          service: 'llm',
+          slug: 'built-in',
+          ownerTenantId: SYSTEM,
+          healthStatus: 'NOT_TESTED',
+          enabled: true,
+          resourceStatus: 'ACTIVE',
+          ...overrides,
+        });
+
+      it("are one row: the platform's idle connection folds into the row holding the attempts, and keeps its health", async () => {
+        attempts.aggregateByConnection.mockResolvedValueOnce([aggregate({ attempts: 480, errors: 2, p95LatencyMs: 61 }), seeded()]);
+
+        const result = await service.providers(undefined, { from: FROM, to: TO });
+
+        expect(result.data).toHaveLength(1);
+        expect(result.data[0]).toMatchObject({
+          connectionId: null,
+          provider: 'built-in',
+          service: null,
+          kind: 'built-in',
+          attempts: 480,
+          errors: 2,
+          p95LatencyMs: 61,
+          healthStatus: 'NOT_TESTED',
+          enabled: true,
+          suspended: false,
+        });
+      });
+
+      it('with no attempts in the window, the connection is still the one row', async () => {
+        attempts.aggregateByConnection.mockResolvedValueOnce([seeded()]);
+
+        const result = await service.providers(undefined, { from: FROM, to: TO });
+
+        expect(result.data.map((row) => [row.connectionId, row.attempts])).toEqual([['87000000-0000-0000-0000-000000000005', 0]]);
+      });
+
+      it('never folds a connection that served attempts of its own, a tenant connection, or another engine', async () => {
+        attempts.aggregateByConnection.mockResolvedValueOnce([
+          aggregate({ attempts: 480 }),
+          seeded({ attempts: 3 }),
+          seeded({ connectionId: 'conn-tenant', ownerTenantId: 'tenant-a' }),
+          aggregate({ provider: 'vllm', attempts: 5 }),
+          seeded({ connectionId: 'conn-vllm', provider: 'vllm' }),
+        ]);
+
+        const result = await service.providers(undefined, { from: FROM, to: TO });
+
+        expect(result.data.map((row) => row.connectionId ?? row.provider)).toEqual([
+          'built-in',
+          '87000000-0000-0000-0000-000000000005',
+          'conn-tenant',
+          'vllm',
+          'conn-vllm',
+        ]);
+      });
+    });
+
     it('says when the bounded read was cut short', async () => {
       attempts.aggregateByConnection.mockResolvedValueOnce(
         Array.from({ length: 501 }, (_, index) => ({
@@ -606,6 +686,40 @@ describe('AiInferenceActivityService', () => {
       expect(detail.tiers.flatMap((tier) => tier.attempts.map((attempt) => attempt.id))).toEqual(['t1']);
     });
 
+    it('a window scan that shares one id: one attempt, no retries, the longest call as latency, and every call still listed (N-4)', async () => {
+      const windowCall = (id: string, seconds: number, totalMs: number) =>
+        attemptRow({
+          id,
+          service: 'nlp',
+          operation: 'guard.pii',
+          provider: 'built-in',
+          connectionId: null,
+          model: 'fastino/GLiNER2-Guardrails-PII-Multi',
+          locality: 'local',
+          startedAt: new Date(`2026-11-01T05:00:0${seconds}.000Z`),
+          totalMs,
+        });
+      attempts.findRequestAttempts.mockResolvedValueOnce([windowCall('w0', 0, 50), windowCall('w1', 4, 70), windowCall('w2', 9, 40)]);
+
+      const detail = await service.getRequest('tenant-a', 'req-1');
+
+      expect(detail).toMatchObject({ service: 'nlp', attemptCount: 1, totalLatencyMs: 70 });
+      expect(detail.tiers).toHaveLength(1);
+      expect(detail.tiers[0].retries).toBe(0);
+      expect(detail.tiers[0].attempts.map((attempt) => attempt.id)).toEqual(['w0', 'w1', 'w2']);
+    });
+
+    it('still reports real retries of an NLP call and of a chain service', async () => {
+      attempts.findRequestAttempts.mockResolvedValueOnce([attemptRow({ id: 'a0', attempt: 0, status: 'error' }), attemptRow({ id: 'a1', attempt: 1 })]);
+      expect((await service.getRequest('tenant-a', 'req-1')).tiers[0].retries).toBe(1);
+
+      attempts.findRequestAttempts.mockResolvedValueOnce([
+        attemptRow({ id: 'n0', service: 'nlp', attempt: 0, status: 'error' }),
+        attemptRow({ id: 'n1', service: 'nlp', attempt: 1 }),
+      ]);
+      expect((await service.getRequest('tenant-a', 'req-2')).tiers[0].retries).toBe(1);
+    });
+
     it('asks a cross-tenant reader to name the tenant when one request id spans several', async () => {
       attempts.findRequestAttempts.mockResolvedValueOnce([attemptRow(), attemptRow({ id: 'b1', tenantId: 'tenant-b' })]);
 
@@ -748,5 +862,40 @@ describe('summarizeRequestAttempts', () => {
       { ...base, status: 'ok', startedAt: at(0), provider: 'built-in', model: 'blaze999/Medical-NER', service: 'nlp', operation: 'ner' },
     ]);
     expect(summary).toMatchObject({ service: 'nlp', provider: 'built-in', attemptCount: 1 });
+  });
+
+  // N-4 — guardrail scans a text window by window under one X-Request-Id. Each window is one call; rows
+  // written before F-10 still share that id, and repeating a chain position is not a retry.
+  const windowCall = (seconds: number, totalMs: number) => ({
+    ...base,
+    status: 'ok',
+    startedAt: at(seconds),
+    totalMs,
+    provider: 'built-in',
+    model: 'fastino/GLiNER2-Guardrails-PII-Multi',
+    service: 'nlp',
+    operation: 'guard.pii',
+  });
+
+  it("a window scan's NLP calls are one attempt, and its latency is the longest call, not the span of the scan", () => {
+    const summary = summarizeRequestAttempts(Array.from({ length: 66 }, (_, index) => windowCall(index % 10, index === 7 ? 80 : 50)));
+    expect(summary).toMatchObject({ service: 'nlp', operation: 'guard.pii', status: 'ok', attemptCount: 1, totalLatencyMs: 80 });
+  });
+
+  it('an NLP call that really was retried still counts its retry', () => {
+    const summary = summarizeRequestAttempts([
+      { ...windowCall(0, 50), status: 'error' },
+      { ...windowCall(1, 50), attempt: 1 },
+    ]);
+    expect(summary).toMatchObject({ status: 'ok', attemptCount: 2 });
+  });
+
+  it('a chain service keeps every row as an attempt, even at the same position: an STT fallback can share tier 1, attempt 0', () => {
+    const summary = summarizeRequestAttempts([
+      { ...base, status: 'error', startedAt: at(0), totalMs: 1000, provider: 'vllm', model: 'whisper', service: 'stt', operation: 'transcribe.batch' },
+      { ...base, candidateKind: 'fallback-model', status: 'ok', startedAt: at(2), totalMs: 1000, provider: 'azure', model: 'whisper-1', service: 'stt', operation: 'transcribe.batch' },
+    ]);
+    expect(summary).toMatchObject({ service: 'stt', status: 'ok', attemptCount: 2, servingTier: 'fallback-model' });
+    expect(summary.totalLatencyMs).toBe(at(2).getTime() + 1000 - at(0).getTime());
   });
 });

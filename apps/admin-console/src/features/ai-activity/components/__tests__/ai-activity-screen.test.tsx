@@ -10,7 +10,7 @@ import { axe } from 'vitest-axe';
 import { renderWithProviders } from '@/test/render';
 
 import { AiActivityScreen } from '../ai-activity-screen';
-import { NILAVU, PROVIDERS, REQUESTS, SAHYA, SUMMARY, TENANT_SESSION, request, stubFetch } from './fixtures';
+import { DETAIL, NILAVU, PROVIDERS, REQUESTS, SAHYA, SUMMARY, TENANT_SESSION, request, stubFetch } from './fixtures';
 
 afterEach(() => {
   cleanup();
@@ -157,6 +157,18 @@ describe('AiActivityScreen — Providers tab', () => {
     expect(within(table).queryByText('built-in')).toBeNull();
   });
 
+  it('names the in-process connection the same way when it is the only row, never by its stored provider (N-4)', async () => {
+    const connection = { connectionId: 'conn-built-in', provider: 'built-in', service: 'llm', slug: 'built-in', name: null, kind: 'built-in', tenantId: null, tenantName: null, attempts: 0, errors: 0, errorRatePct: 0, p95LatencyMs: null, healthStatus: 'NOT_TESTED', healthCheckedAt: null, enabled: true, suspended: false };
+    stubFetch({
+      providers: { ...PROVIDERS, data: [connection] },
+      directory: { llm: [{ id: 'conn-built-in', tenantId: null, enabled: true, healthStatus: 'NOT_TESTED', name: null, service: 'llm', slug: 'built-in', provider: 'built-in', providerType: null, modelCount: 0 }], stt: [], tts: [], embeddings: [] },
+    });
+    renderWithProviders(<AiActivityScreen />, { searchParams: '?tab=providers' });
+    const table = await screen.findByRole('table', { name: 'Provider health' });
+    await waitFor(() => expect(within(table).getByRole('link', { name: 'HOPE in-process models' })).toBeDefined());
+    expect(within(table).queryByText('built-in')).toBeNull();
+  });
+
   it('has no tenant column in the tenant view', async () => {
     stubFetch({ session: TENANT_SESSION });
     renderWithProviders(<AiActivityScreen />, { searchParams: '?tab=providers' });
@@ -197,6 +209,19 @@ describe('AiActivityScreen — request drawer', () => {
     expect(within(compute).getAllByText('Measured').length).toBe(2);
     expect(within(compute).getByText('Apportioned')).toBeDefined();
     expect(within(drawer).getByText('0af7651916cd43dd8448eb211c80319c')).toBeDefined();
+  });
+
+  it('does not call the model calls of one scan attempts, and still lists them (N-4)', async () => {
+    const [tier] = DETAIL.tiers;
+    const calls = tier!.attempts.slice(0, 3).map((attempt) => ({ ...attempt, attempt: 0, status: 'ok' }));
+    stubFetch({ detail: { ...DETAIL, attemptCount: 1, tiers: [{ ...tier!, retries: 0, attempts: calls }] } });
+    renderWithProviders(<AiActivityScreen />);
+    const table = await requestsTable();
+    fireEvent.click(within(within(table).getByRole('row', { name: /req_3a9f61d0/ })).getByRole('button', { name: /req_3a9f61d0/ }));
+    const drawer = await screen.findByRole('dialog');
+    await waitFor(() => expect(within(drawer).getByText(/Served · 1 attempt$/)).toBeDefined());
+    expect(within(drawer).getByText('3 model calls for this attempt, not retries.')).toBeDefined();
+    expect(within(within(drawer).getByRole('table', { name: /^Attempts/ })).getAllByRole('row')).toHaveLength(4);
   });
 
   it('is axe-clean with the drawer open', async () => {
