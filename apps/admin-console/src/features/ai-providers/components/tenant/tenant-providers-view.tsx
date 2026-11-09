@@ -325,7 +325,7 @@ function UseSwitch({
   onChange: (use: boolean) => void;
 }) {
   return (
-    <span className="flex min-h-8 items-center gap-2">
+    <span className="flex min-h-8 flex-wrap items-center gap-2">
       <Switch checked={on} disabled={disabled} aria-label={`Use ${group.name} for ${tenantLabel}`} onCheckedChange={onChange} />
       <span className="text-sm" aria-hidden>
         {on ? 'On' : 'Off'}

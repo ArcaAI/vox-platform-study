@@ -131,8 +131,18 @@ describe('LmStudioRuntime — VRAM, at the granularities that exist', () => {
     stubFetch();
     renderWithProviders(<LmStudioRuntime />);
 
-    expect(await screen.findByText(/attributes memory to a process/i)).toBeDefined();
-    expect(screen.queryByText(/per-thread/i)).not.toBeNull();
+    expect(await screen.findByText(/the GPU reports memory per running program/i)).toBeDefined();
+    expect(screen.queryByText(/per thread/i)).not.toBeNull();
+    expect(screen.queryByText(/CUDA/)).toBeNull();
+  });
+
+  it('F-11: the row actions wrap instead of clipping at a narrow width', async () => {
+    stubFetch();
+    renderWithProviders(<LmStudioRuntime />);
+    const table = await screen.findByRole('table', { name: /Models on the runtime/i });
+    await within(table).findByText('qwen3-8b');
+    const actions = within(table).getByRole('button', { name: /Serving profile for qwen3-8b/i }).parentElement!;
+    expect(actions.className).toContain('flex-wrap');
   });
 
   it('labels the per-model KV figure as a derived estimate, never as a measurement', async () => {

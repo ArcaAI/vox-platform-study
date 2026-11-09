@@ -291,8 +291,8 @@ export function LmStudioRuntime() {
           ))}
         </ul>
         <p className="text-muted-foreground text-xs">
-          Memory is shown per GPU and per model. There is no per-thread figure: CUDA attributes memory to a process, and nothing below that is
-          measured.
+          Memory is shown per GPU and per model. A finer breakdown, such as per thread, is not available: the GPU reports memory per running
+          program.
         </p>
       </Card>
 
@@ -345,7 +345,7 @@ export function LmStudioRuntime() {
                     </TableCell>
                     <TableCell className="font-mono">{row.loaded?.effective.contextLength?.toLocaleString('en-US') ?? '—'}</TableCell>
                     <TableCell>
-                      <div className="flex justify-end gap-2">
+                      <div className="flex flex-wrap justify-end gap-2">
                         <Button
                           variant="outline"
                           size="sm"
