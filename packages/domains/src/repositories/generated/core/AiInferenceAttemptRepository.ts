@@ -71,6 +71,7 @@ export interface InferenceRequestKeyset {
 /** One request, grouped from its attempts at query time (OD-8). */
 export interface InferenceRequestGroupRow {
   tenantId: string;
+  /** The earliest row's request id; a request grouped by trace holds several, and any of them opens its detail. */
   requestId: string;
   /** The first attempt's start. */
   startedAt: Date;
@@ -190,6 +191,9 @@ const REQUEST_SPAN_SLACK_MS = 60 * 60 * 1000;
  */
 export const AUXILIARY_INFERENCE_SERVICES: readonly string[] = ['nlp', 'guardrail'];
 
+/** True for an attempt of an auxiliary service. */
+const AUXILIARY_SERVICE = Prisma.sql`("service" IN (${Prisma.join([...AUXILIARY_INFERENCE_SERVICES])}))`;
+
 /** The statuses that count as a failure, request and attempt alike. */
 const FAILURE_STATUSES = Prisma.sql`('error', 'timeout')`;
 
@@ -282,9 +286,9 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
   }
 
   /**
-   * One row per `(tenantId, requestId)` that started in `[from, to)`, newest first, keyset paginated on
-   * `(startedAt, requestId, tenantId)`. Returns up to `limit + 1` rows so the caller can tell whether
-   * there is another page.
+   * One row per request (`requestsCte` says what one is) that started in `[from, to)`, newest first, keyset
+   * paginated on `(startedAt, requestId, tenantId)`, where `requestId` is the earliest row's. Returns up to
+   * `limit + 1` rows so the caller can tell whether there is another page.
    */
   async groupRequests(
     filter: InferenceRequestFilter,
@@ -470,13 +474,48 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
     }));
   }
 
-  /** Every attempt of one request (at most `limit`), in chain order. Uses the `requestId` index. */
+  /**
+   * Every attempt of the request `requestId` belongs to (at most `limit`), in chain order. A request grouped
+   * by trace (`requestsCte`) is read whole from any of its ids: the id's rows name the tenant and the trace
+   * (the `requestId` index), the trace's other requests are found within `REQUEST_SPAN_SLACK_MS` of them (the
+   * `(tenantId, startedAt)` index), and those requests are read by id. Any other request is its id's rows.
+   */
   async findRequestAttempts(requestId: string, tenantId: string | undefined, limit: number): Promise<InferenceAttemptDetailRow[]> {
     const tenant = tenantId ? Prisma.sql`AND "tenantId" = ${tenantId}` : Prisma.empty;
+    const slack = Prisma.sql`make_interval(secs => ${REQUEST_SPAN_SLACK_MS / 1000})`;
     const rows = (await this.client.$queryRaw(Prisma.sql`
+      WITH "anchor" AS (
+        SELECT "tenantId",
+               MIN("startedAt") AS "startedAt",
+               BOOL_AND(${AUXILIARY_SERVICE}) AS "auxiliaryOnly",
+               (ARRAY_AGG("traceId" ORDER BY "startedAt", "tier", "attempt") FILTER (WHERE "traceId" IS NOT NULL))[1] AS "traceId"
+        FROM "core"."AiInferenceAttempt"
+        WHERE "requestId" = ${requestId} ${tenant}
+        GROUP BY "tenantId"
+      ),
+      "peers" AS (
+        SELECT DISTINCT p."tenantId", p."requestId", a."traceId" AS "groupTraceId"
+        FROM "core"."AiInferenceAttempt" p
+        JOIN "anchor" a ON p."tenantId" = a."tenantId" AND p."traceId" = a."traceId"
+        WHERE a."auxiliaryOnly"
+          AND p."startedAt" >= a."startedAt" - ${slack} AND p."startedAt" < a."startedAt" + ${slack}
+      ),
+      "candidates" AS (
+        SELECT r.*, p."groupTraceId",
+               BOOL_AND(${AUXILIARY_SERVICE}) OVER "sameRequest" AS "auxiliaryOnly",
+               FIRST_VALUE("traceId") OVER ("sameRequest" ORDER BY "traceId" IS NULL, "startedAt", "tier", "attempt") AS "requestTraceId"
+        FROM "core"."AiInferenceAttempt" r
+        JOIN "peers" p ON r."tenantId" = p."tenantId" AND r."requestId" = p."requestId"
+        WINDOW "sameRequest" AS (PARTITION BY r."tenantId", r."requestId")
+      )
+      SELECT ${DETAIL_COLUMNS}
+      FROM "candidates"
+      WHERE "auxiliaryOnly" AND "requestTraceId" = "groupTraceId"
+      UNION ALL
       SELECT ${DETAIL_COLUMNS}
       FROM "core"."AiInferenceAttempt"
       WHERE "requestId" = ${requestId} ${tenant}
+        AND "tenantId" IN (SELECT "tenantId" FROM "anchor" WHERE NOT ("auxiliaryOnly" AND "traceId" IS NOT NULL))
       ORDER BY "tenantId", "tier", "attempt", "startedAt"
       LIMIT ${limit}
     `)) as Raw[];
@@ -485,15 +524,20 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
   }
 
   /**
-   * `WITH "requests" AS (...)`: the attempts in the slack-widened scan, grouped per `(tenantId,
-   * requestId)` and kept when the request STARTED in `[from, to)`. "Last" is chain order — start, then
+   * `WITH "requests" AS (...)`: the attempts in the slack-widened scan, grouped per request and kept when
+   * the request STARTED in `[from, to)`. A request is `(tenantId, requestId)`, unless every row under that
+   * id is auxiliary and one has a trace: since F-10 each window of a guardrail scan has its own id, so such
+   * rows group per `(tenantId, traceId)`, with the rows of the other auxiliary-only ids in that trace, under
+   * the earliest row's id. Only auxiliary-only ids join: a chain request sharing the trace stays apart, and
+   * an auxiliary call that reused its id stays with it. What an id IS is read before the task filters, so a
+   * filter cannot turn a chain request into a trace group. "Last" is chain order — start, then
    * tier, then retry — read backwards. The task (service, operation) filters the scanned attempts,
    * since every attempt of one request is the same call; provider, connection and model keep a request
    * when ANY of its attempts matches. An auxiliary call that reused the request id (an NLP guard check
    * inside a text generation, `AUXILIARY_INFERENCE_SERVICES`) is not one of its attempts (F-10).
    *
-   * N-4: a request made ONLY of auxiliary calls has no chain. Guardrail scans a text window by window
-   * under one request id, and before F-10 NLP wrote that id on every call, always at tier 1, attempt 0.
+   * N-4: a request made ONLY of auxiliary calls has no chain. Guardrail scans a text window by window, and
+   * NLP writes every call at tier 1, attempt 0, under the trace now and under one request id before F-10.
    * A repeated position there is another window, so it counts distinct positions, and such a request's
    * latency is its longest call: the span of a scan is not a call's latency. A chain service keeps every
    * row (an STT fallback can share tier 1, attempt 0 with the leg it replaced), and a real retry keeps its
@@ -502,8 +546,8 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
   private requestsCte(filter: InferenceRequestFilter, scanEnd: Date): Prisma.Sql {
     const scanFrom = new Date(filter.from.getTime() - REQUEST_SPAN_SLACK_MS);
     const scanTo = new Date(scanEnd.getTime() + REQUEST_SPAN_SLACK_MS);
-    const attemptFilters = [
-      filter.tenantId ? Prisma.sql`AND "tenantId" = ${filter.tenantId}` : Prisma.empty,
+    const scope = filter.tenantId ? Prisma.sql`AND "tenantId" = ${filter.tenantId}` : Prisma.empty;
+    const task = [
       filter.service ? Prisma.sql`AND "service" = ${filter.service}` : Prisma.empty,
       filter.operation ? Prisma.sql`AND "operation" = ${filter.operation}` : Prisma.empty,
     ];
@@ -522,21 +566,32 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
     const ok = Prisma.sql`FILTER (WHERE "status" = 'ok')`;
 
     // F-10: `taskService` is the request's own service, the first non-auxiliary one in chain order (FALSE
-    // sorts first), else the first. Only that service's attempts make up the request.
-    const auxiliary = Prisma.sql`("service" IN (${Prisma.join([...AUXILIARY_INFERENCE_SERVICES])}))`;
+    // sorts first), else the first. Only that service's attempts make up the request, unless it is grouped by
+    // trace: every row there is auxiliary, and all of them are the request.
+    const auxiliary = AUXILIARY_SERVICE;
     // N-4: fewer attempts than rows means a repeated position, so those rows are calls, not a chain.
     const attemptCount = Prisma.sql`CASE WHEN BOOL_AND(${auxiliary}) THEN COUNT(DISTINCT ("tier", "attempt")) ELSE COUNT(*) END`;
 
     return Prisma.sql`
       WITH "scanned" AS (
         SELECT *,
-               FIRST_VALUE("service") OVER (PARTITION BY "tenantId", "requestId" ORDER BY ${auxiliary}, "startedAt", "tier", "attempt") AS "taskService"
+               BOOL_AND(${auxiliary}) OVER "sameRequest" AS "auxiliaryOnly",
+               FIRST_VALUE("traceId") OVER ("sameRequest" ORDER BY "traceId" IS NULL, "startedAt", "tier", "attempt") AS "requestTraceId"
         FROM "core"."AiInferenceAttempt"
-        WHERE "startedAt" >= ${scanFrom} AND "startedAt" < ${scanTo}
-          ${Prisma.join(attemptFilters, ' ')}
+        WHERE "startedAt" >= ${scanFrom} AND "startedAt" < ${scanTo} ${scope}
+        WINDOW "sameRequest" AS (PARTITION BY "tenantId", "requestId")
+      ),
+      "keyed" AS (
+        SELECT *,
+               CASE WHEN "auxiliaryOnly" THEN "requestTraceId" END AS "groupTraceId",
+               FIRST_VALUE("service") OVER (PARTITION BY "tenantId", "requestId" ORDER BY ${auxiliary}, "startedAt", "tier", "attempt") AS "taskService"
+        FROM "scanned"
+        WHERE TRUE ${Prisma.join(task, ' ')}
       ),
       "requests" AS (
-        SELECT "tenantId", "requestId",
+        SELECT "tenantId",
+               COALESCE('trace:' || "groupTraceId", 'request:' || "requestId") AS "groupKey",
+               (ARRAY_AGG("requestId" ORDER BY "startedAt", "tier", "attempt", "requestId" COLLATE "C"))[1] AS "requestId",
                MIN("startedAt") AS "startedAt",
                (ARRAY_AGG("service" ${first}))[1] AS "service",
                (ARRAY_AGG("operation" ${first}))[1] AS "operation",
@@ -551,9 +606,9 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
                CASE WHEN ${attemptCount} < COUNT(*) THEN COALESCE(MAX("totalMs"), 0)::float8
                     ELSE ROUND(EXTRACT(EPOCH FROM (MAX("startedAt" + COALESCE("totalMs", 0) * INTERVAL '1 millisecond') - MIN("startedAt"))) * 1000)::float8
                END AS "totalLatencyMs"
-        FROM "scanned"
-        WHERE "service" = "taskService"
-        GROUP BY "tenantId", "requestId"
+        FROM "keyed"
+        WHERE "groupTraceId" IS NOT NULL OR "service" = "taskService"
+        GROUP BY "tenantId", "groupKey"
         HAVING MIN("startedAt") >= ${filter.from} AND MIN("startedAt") < ${filter.to}
           ${Prisma.join(anyAttempt, ' ')}
       )

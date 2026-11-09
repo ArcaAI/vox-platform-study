@@ -201,6 +201,179 @@ describe('AiInferenceAttemptRepository activity reads (live SQL)', () => {
     expect(totals.p95LatencyMs).toBeLessThan(3000);
   });
 
+  // Owner decision: since F-10 each scan window has its own request id, so an auxiliary-only request is the trace.
+  describe('auxiliary-only requests grouped by trace', () => {
+    const TRACE = 'a'.repeat(32);
+    const call = (requestId: string, second: number, overrides: Record<string, unknown> = {}) => ({
+      requestId,
+      traceId: TRACE,
+      service: 'nlp',
+      operation: 'guard.pii',
+      provider: 'built-in',
+      model: 'fastino/GLiNER2-Guardrails-PII-Multi',
+      locality: 'local',
+      fundingTier: 'platform',
+      startedAt: at(`2026-11-01T05:00:${String(second).padStart(2, '0')}.000Z`),
+      totalMs: 50,
+      ...overrides,
+    });
+    const scope = { from: FROM, to: TO, tenantId: TENANT_A };
+    const ids = (rows: { id: string }[]) => rows.map((row) => row.id).sort();
+
+    it("reads three windows under different ids and one trace as one request: one attempt, the longest call, the earliest row's id", async () => {
+      await seed([call('req-w2', 4, { totalMs: 80 }), call('req-w1', 2), call('req-w3', 6)]);
+
+      const rows = await repository.groupRequests(scope, { limit: 10 });
+      expect(rows.map((row) => [row.requestId, row.service, row.operation, row.status, row.attemptCount, row.totalLatencyMs])).toEqual([
+        ['req-w1', 'nlp', 'guard.pii', 'ok', 1, 80],
+      ]);
+      expect(rows[0].startedAt).toEqual(at('2026-11-01T05:00:02.000Z'));
+
+      const { totals, buckets } = await repository.summarizeRequests(scope, 3600);
+      expect(totals).toMatchObject({ requests: 1, attempts: 1, servedRequests: 1 });
+      expect(buckets.map((bucket) => bucket.requests)).toEqual([1]);
+    });
+
+    it('counts a retry across the windows of a trace by distinct position, as N-4 does', async () => {
+      await seed([call('req-w1', 0, { status: 'error' }), call('req-w1', 1, { attempt: 1 }), call('req-w2', 2, { totalMs: 90 })]);
+
+      const rows = await repository.groupRequests(scope, { limit: 10 });
+      expect(rows.map((row) => [row.requestId, row.status, row.attemptCount, row.totalLatencyMs])).toEqual([['req-w1', 'ok', 2, 90]]);
+    });
+
+    it('returns every row of the group whichever of its ids is asked for', async () => {
+      await seed([call('req-w1', 2), call('req-w2', 4), call('req-w3', 6), call('req-other', 8, { traceId: 'b'.repeat(32) })]);
+
+      const expected = ids(await repository.findRequestAttempts('req-w1', TENANT_A, 200));
+      expect(expected).toHaveLength(3);
+      expect(ids(await repository.findRequestAttempts('req-w2', TENANT_A, 200))).toEqual(expected);
+      expect(ids(await repository.findRequestAttempts('req-w3', TENANT_A, 200))).toEqual(expected);
+      expect((await repository.findRequestAttempts('req-other', TENANT_A, 200)).map((row) => row.requestId)).toEqual(['req-other']);
+    });
+
+    it('falls back to the request id with no trace; a request with a traced row is never split from its untraced ones', async () => {
+      await seed([
+        call('req-plain-1', 10, { traceId: null }),
+        call('req-plain-2', 12, { traceId: null }),
+        call('req-part', 20, { traceId: null }),
+        call('req-part', 22),
+        call('req-sibling', 24),
+      ]);
+
+      const rows = await repository.groupRequests(scope, { limit: 10 });
+      expect(rows.map((row) => [row.requestId, row.attemptCount])).toEqual([
+        ['req-part', 1],
+        ['req-plain-2', 1],
+        ['req-plain-1', 1],
+      ]);
+      expect((await repository.findRequestAttempts('req-plain-1', TENANT_A, 200)).map((row) => row.requestId)).toEqual(['req-plain-1']);
+      expect(await repository.findRequestAttempts('req-sibling', TENANT_A, 200)).toHaveLength(3);
+      expect(await repository.findRequestAttempts('req-part', TENANT_A, 200)).toHaveLength(3);
+    });
+
+    it('a generation sharing the trace stays its own request, a guard call that reused its id stays out, and a guard call under its own id stays visible', async () => {
+      await seed([
+        { requestId: 'req-text', traceId: TRACE, provider: 'lm-studio', model: 'gemma', startedAt: at('2026-11-01T05:00:03.000Z'), totalMs: 2000 },
+        // F-10: reuses the generation's id, so it belongs to that request and to no group of the trace.
+        call('req-text', 6),
+        call('req-guard-1', 1),
+        call('req-guard-2', 8, { totalMs: 70 }),
+      ]);
+
+      const rows = await repository.groupRequests(scope, { limit: 10 });
+      expect(rows.map((row) => [row.requestId, row.service, row.provider, row.attemptCount, row.totalLatencyMs])).toEqual([
+        ['req-text', 'text', 'lm-studio', 1, 2000],
+        ['req-guard-1', 'nlp', 'built-in', 1, 70],
+      ]);
+      const { totals } = await repository.summarizeRequests(scope, 3600);
+      expect(totals).toMatchObject({ requests: 2, attempts: 2 });
+
+      const generation = await repository.findRequestAttempts('req-text', TENANT_A, 200);
+      expect(generation.map((row) => [row.requestId, row.service])).toEqual(expect.arrayContaining([['req-text', 'text'], ['req-text', 'nlp']]));
+      expect(generation).toHaveLength(2);
+      const guard = await repository.findRequestAttempts('req-guard-2', TENANT_A, 200);
+      expect(guard.map((row) => row.requestId).sort()).toEqual(['req-guard-1', 'req-guard-2']);
+    });
+
+    it('a task filter does not change what a request is: the reused id still reads as today, apart from the trace group', async () => {
+      await seed([
+        { requestId: 'req-text', traceId: TRACE, startedAt: at('2026-11-01T05:00:03.000Z') },
+        call('req-text', 6),
+        call('req-guard-1', 1),
+        call('req-guard-2', 8),
+      ]);
+
+      const rows = await repository.groupRequests({ ...scope, service: 'nlp' }, { limit: 10 });
+      expect(rows.map((row) => [row.requestId, row.service, row.attemptCount])).toEqual([
+        ['req-text', 'nlp', 1],
+        ['req-guard-1', 'nlp', 1],
+      ]);
+      expect((await repository.groupRequests({ ...scope, service: 'text' }, { limit: 10 })).map((row) => row.requestId)).toEqual(['req-text']);
+    });
+
+    it('keeps every auxiliary service of the trace in the group, served by the last successful call', async () => {
+      await seed([call('req-w1', 2), call('req-g1', 4, { service: 'guardrail', provider: 'guard-engine', model: 'judge', totalMs: 90 })]);
+
+      const rows = await repository.groupRequests(scope, { limit: 10 });
+      expect(rows.map((row) => [row.requestId, row.service, row.provider, row.model, row.attemptCount, row.totalLatencyMs])).toEqual([
+        ['req-w1', 'nlp', 'guard-engine', 'judge', 1, 90],
+      ]);
+      expect(await repository.findRequestAttempts('req-g1', TENANT_A, 200)).toHaveLength(2);
+    });
+
+    it('partitions the group by tenant: one trace id in two tenants is two requests, and a detail stays in its tenant', async () => {
+      await seed([call('req-a1', 2), call('req-a2', 4), call('req-b1', 3, { tenantId: TENANT_B }), call('req-b2', 5, { tenantId: TENANT_B })]);
+
+      const everyTenant = (await repository.groupRequests({ from: FROM, to: TO }, { limit: 50 })).filter((row) => [TENANT_A, TENANT_B].includes(row.tenantId));
+      expect(everyTenant.map((row) => [row.tenantId, row.requestId])).toEqual([
+        [TENANT_B, 'req-b1'],
+        [TENANT_A, 'req-a1'],
+      ]);
+      expect((await repository.groupRequests(scope, { limit: 10 })).map((row) => row.requestId)).toEqual(['req-a1']);
+      expect((await repository.summarizeRequests(scope, 3600)).totals).toMatchObject({ requests: 1, attempts: 1 });
+
+      const detail = await repository.findRequestAttempts('req-a2', TENANT_A, 200);
+      expect(detail.map((row) => row.requestId).sort()).toEqual(['req-a1', 'req-a2']);
+      expect(new Set(detail.map((row) => row.tenantId))).toEqual(new Set([TENANT_A]));
+      // No tenant named: the id still resolves within its own tenant's trace.
+      expect(new Set((await repository.findRequestAttempts('req-b2', undefined, 200)).map((row) => row.tenantId))).toEqual(new Set([TENANT_B]));
+      expect(await repository.findRequestAttempts('req-a1', TENANT_B, 200)).toEqual([]);
+    });
+
+    it('pages by keyset on the group id without gaps or repeats, trace groups and chain requests mixed', async () => {
+      const trace = (index: number) => String(index).repeat(32);
+      await seed([
+        // Each group's later window sits inside the page after it, so a page boundary cuts through a span.
+        call('req-g3-a', 30, { traceId: trace(3) }),
+        call('req-g3-b', 45, { traceId: trace(3) }),
+        { requestId: 'req-chain', startedAt: at('2026-11-01T05:00:25.000Z') },
+        call('req-g2-b', 21, { traceId: trace(2) }),
+        call('req-g2-a', 20, { traceId: trace(2) }),
+        call('req-g1-a', 10, { traceId: trace(1) }),
+        call('req-g1-b', 15, { traceId: trace(1) }),
+      ]);
+
+      const seen: string[] = [];
+      let cursor: { startedAt: Date; requestId: string; tenantId: string } | null = null;
+      for (let pages = 0; pages < 10; pages += 1) {
+        const rows = await repository.groupRequests(scope, { limit: 2, cursor });
+        const page = rows.slice(0, 2);
+        seen.push(...page.map((row) => row.requestId));
+        if (rows.length <= 2) break;
+        const last = page[page.length - 1];
+        cursor = { startedAt: last.startedAt, requestId: last.requestId, tenantId: last.tenantId };
+      }
+
+      expect(seen).toEqual(['req-g3-a', 'req-chain', 'req-g2-a', 'req-g1-a']);
+    });
+
+    it('holds the detail read to the request span around the id asked for', async () => {
+      await seed([call('req-near', 0), call('req-far', 0, { startedAt: at('2026-11-01T08:00:00.000Z') })]);
+
+      expect((await repository.findRequestAttempts('req-near', TENANT_A, 200)).map((row) => row.requestId)).toEqual(['req-near']);
+    });
+  });
+
   it('keeps a request by its FIRST attempt, grouped whole across the window edge', async () => {
     await seed([
       // Starts just before the window: excluded, even though its retry falls inside.

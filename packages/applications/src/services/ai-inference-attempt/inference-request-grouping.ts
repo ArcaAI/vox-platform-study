@@ -50,6 +50,7 @@ export interface GroupableAttempt {
   service: string;
   operation: string;
   agentSlug?: string | null;
+  traceId?: string | null;
 }
 
 export interface RequestSummary {
@@ -73,26 +74,38 @@ export interface RequestSummary {
 const chainOrder = (a: GroupableAttempt, b: GroupableAttempt): number =>
   a.startedAt.getTime() - b.startedAt.getTime() || a.tier - b.tier || a.attempt - b.attempt;
 
+const isAuxiliary = (attempt: GroupableAttempt): boolean => AUXILIARY_INFERENCE_SERVICES.includes(attempt.service);
+
+/**
+ * The id a request answers by: its earliest row's, a tie on chain position going to the lowest id. A request
+ * grouped by trace holds several ids, and this is the one the list shows and pages on. `requestsCte` is the twin.
+ */
+export function requestGroupId(attempts: readonly (GroupableAttempt & { requestId: string })[]): string {
+  return [...attempts].sort((a, b) => chainOrder(a, b) || (a.requestId < b.requestId ? -1 : 1))[0].requestId;
+}
+
 /**
  * TASK-1166 (F-10) — the attempts that belong to the request itself: those of its own service, the first
  * service in chain order that is not auxiliary (`AUXILIARY_INFERENCE_SERVICES`), else the first service.
  * An NLP guard call that reused a text request's id is therefore neither an attempt nor the "served by"
- * of that request. Returned in chain order.
+ * of that request. Rows that are all auxiliary with a trace are a request grouped by trace, and all of them
+ * are its attempts, as in `requestsCte`. Returned in chain order.
  */
 export function requestTaskAttempts<T extends GroupableAttempt>(attempts: readonly T[]): T[] {
   const ordered = [...attempts].sort(chainOrder);
-  const own = ordered.find((attempt) => !AUXILIARY_INFERENCE_SERVICES.includes(attempt.service)) ?? ordered[0];
+  if (ordered.every(isAuxiliary) && ordered.some((attempt) => attempt.traceId)) return ordered;
+  const own = ordered.find((attempt) => !isAuxiliary(attempt)) ?? ordered[0];
   return own ? ordered.filter((attempt) => attempt.service === own.service) : [];
 }
 
 /**
- * TASK-1166 (N-4) — how many attempts a request's own rows are. Guardrail scans a text window by window
- * under one request id, and before F-10 NLP wrote that id on every call, always at tier 1, attempt 0. A
- * repeated position there is another window, not a retry, so only distinct positions count. A chain
+ * TASK-1166 (N-4) — how many attempts a request's own rows are. Guardrail scans a text window by window,
+ * and NLP writes every call at tier 1, attempt 0, under the trace now and under one request id before F-10.
+ * A repeated position there is another window, not a retry, so only distinct positions count. A chain
  * service keeps every row: an STT fallback can share tier 1, attempt 0 with the leg it replaced.
  */
 export function countRequestAttempts(attempts: readonly GroupableAttempt[]): number {
-  if (!attempts.every((attempt) => AUXILIARY_INFERENCE_SERVICES.includes(attempt.service))) return attempts.length;
+  if (!attempts.every(isAuxiliary)) return attempts.length;
   return new Set(attempts.map((attempt) => `${attempt.tier}:${attempt.attempt}`)).size;
 }
 

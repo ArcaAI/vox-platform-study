@@ -43,6 +43,7 @@ import {
   INFERENCE_PROVIDER_SERVICES,
   INFERENCE_REQUEST_DETAIL_MAX_ATTEMPTS,
   inferenceActivityBucketSeconds,
+  requestGroupId,
   RequestSummary,
   requestTaskAttempts,
   summarizeRequestAttempts,
@@ -169,7 +170,8 @@ export class AiInferenceActivityService implements IAiInferenceActivityService {
     const own = requestTaskAttempts(rows);
 
     return {
-      ...this.toRequestResponse({ tenantId: owner, requestId, ...summarizeRequestAttempts(own) }, names),
+      // A request grouped by trace is reached through any of its ids and answers by the one the list shows.
+      ...this.toRequestResponse({ tenantId: owner, requestId: requestGroupId(own), ...summarizeRequestAttempts(own) }, names),
       tiers: this.tiersOf(own),
     };
   }
