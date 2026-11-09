@@ -189,6 +189,39 @@ describe('AddEndpointWizard — step 2, Test and choose models', () => {
     expect(toast.success).toHaveBeenCalled();
   });
 
+  it('F-12b: a platform admin acting for the tenant must give a reason, and it is sent on the connection write', async () => {
+    const calls = stub(probe(DISCOVERED));
+    renderWithProviders(<AddEndpointWizard scope={NILAVU_ACTING_SCOPE} />);
+    await fillSelfHosted();
+    type('Endpoint id', 'ward-ollama');
+    await goToStep2();
+    await screen.findByText('Connected');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Use mistral-nemo:12b' }));
+    type('Context length for mistral-nemo:12b (tokens)', '128000');
+    fireEvent.click(screen.getByRole('checkbox', { name: /I confirm this server is controlled by Nilavu Care Hospital/ }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save endpoint' }));
+    const fixes = await screen.findByRole('alert');
+    expect(within(fixes).getByText('Write a reason of at least 10 characters')).toBeDefined();
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+
+    type(/^Reason/, 'Onboarding the ward GPU at the hospital request');
+    fireEvent.click(screen.getByRole('button', { name: 'Save endpoint' }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/ai-providers/ward-ollama'));
+    const puts = calls.filter((c) => c.method === 'PUT');
+    expect(puts[0]!.body).toMatchObject({ reason: 'Onboarding the ward GPU at the hospital request' });
+  });
+
+  it('F-12b: a tenant admin acting for their own tenant sees no reason field', async () => {
+    stub(probe(DISCOVERED));
+    renderWithProviders(<AddEndpointWizard scope={NILAVU_TENANT_SCOPE} />);
+    await fillSelfHosted();
+    type('Endpoint id', 'ward-ollama');
+    await goToStep2();
+    await screen.findByRole('checkbox', { name: 'Use mistral-nemo:12b' });
+    expect(screen.queryByLabelText(/^Reason/)).toBeNull();
+  });
+
   it('keeps every entry when going Back', async () => {
     stub(probe(DISCOVERED));
     renderWithProviders(<AddEndpointWizard scope={NILAVU_TENANT_SCOPE} />);
