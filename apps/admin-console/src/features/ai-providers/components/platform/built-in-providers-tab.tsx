@@ -201,7 +201,10 @@ export function BuiltInProvidersTab({ groups, isLoading, isError, onRetry, attem
                   )}
                 </TableCell>
                 <TableCell>
-                  <ProviderStatusBadge status={group.status} />
+                  <div className="flex flex-col items-start gap-1">
+                    <ProviderStatusBadge status={group.status} />
+                    {group.capabilityDetail ? <span className="text-muted-foreground text-xs">{group.capabilityDetail}</span> : null}
+                  </div>
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{attemptsByProvider ? formatNumber(attemptsByProvider.get(group.id) ?? 0) : '—'}</TableCell>
                 <TableCell className="text-muted-foreground text-xs">{group.healthCheckedAt ? formatRelativeTime(group.healthCheckedAt) : 'Never'}</TableCell>

@@ -9,6 +9,7 @@ import {
   CLOUD_VENDOR_IDS,
   PROVIDER_TYPE_COPY,
   findProviderGroup,
+  groupDirectoryEntries,
   groupProviders,
   hasRuntimeTab,
   hostOf,
@@ -135,5 +136,29 @@ describe('groupProviders', () => {
   it('builds detail hrefs, with the tenant for a tenant endpoint', () => {
     expect(providerHref('lm-studio')).toBe('/ai-providers/lm-studio');
     expect(providerHref('gpu', 't-1')).toBe('/ai-providers/gpu?tenantId=t-1');
+  });
+});
+
+describe('a provider whose capabilities disagree (TASK-1166 N-2)', () => {
+  const vllm = (service: 'llm' | 'stt', healthStatus: ProviderConnection['healthStatus']) =>
+    row({ id: `v-${service}`, service, provider: 'vllm', slug: 'vllm', name: 'HOPE vLLM', healthStatus });
+
+  it('is Degraded with a per-capability detail, not Unreachable', () => {
+    const [group] = groupProviders([vllm('llm', 'UNREACHABLE'), vllm('stt', 'HEALTHY')]);
+    expect(group!.status).toBe('degraded');
+    expect(group!.capabilityDetail).toBe('LLM unreachable, Speech-to-text healthy');
+    expect(group!.capabilityDetail).not.toMatch(/https?:|\./);
+  });
+
+  it('stays Unreachable when every capability is down, and has no detail when they agree', () => {
+    expect(groupProviders([vllm('llm', 'UNREACHABLE'), vllm('stt', 'UNREACHABLE')])[0]).toMatchObject({ status: 'unreachable', capabilityDetail: null });
+    expect(groupProviders([vllm('llm', 'HEALTHY'), vllm('stt', 'HEALTHY')])[0]).toMatchObject({ status: 'healthy', capabilityDetail: null });
+  });
+
+  it('merges directory entries by the same rule and drops the hidden built-in row', () => {
+    const entry = (over: Record<string, unknown>) => ({ id: 'e', service: 'llm', slug: 'vllm', provider: 'vllm', providerType: 'hope-vllm', name: 'HOPE vLLM', healthStatus: 'HEALTHY', healthCheckedAt: null, enabled: true, suspended: false, tenantId: '00000000-0000-0000-0000-000000000000', modelCount: 1, ...over });
+    const groups = groupDirectoryEntries([entry({ id: 'a' }), entry({ id: 'b', service: 'stt' }), entry({ id: 'h', slug: 'built-in', provider: 'built-in', service: 'llm' })]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toMatchObject({ slug: 'vllm', capabilities: ['llm', 'stt'], modelCount: 2 });
   });
 });

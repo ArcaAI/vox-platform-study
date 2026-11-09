@@ -100,6 +100,19 @@ describe('TenantProvidersView — Built-in tab', () => {
     expect(screen.getByText('Cloud built-in')).toBeDefined();
   });
 
+  it('shows a built-in whose capabilities disagree as Degraded per capability, with no host (N-2)', async () => {
+    const rows = nilavuTenantRows().map((r) => (r.provider === 'vllm' && r.service === 'llm' ? { ...r, healthStatus: 'UNREACHABLE' as const } : r));
+    stubProviderFetch({ session: TENANT_SESSION, rows: { [NILAVU]: rows } });
+    renderWithProviders(<TenantProvidersView scope={NILAVU_TENANT_SCOPE} />);
+
+    const table = await screen.findByRole('table', { name: 'Built-in providers' });
+    const vllm = within(table).getByText('HOPE vLLM', { selector: 'p' }).closest('tr') as HTMLElement;
+    expect(within(vllm).getByText('Degraded')).toBeDefined();
+    expect(within(vllm).queryByText('Unreachable')).toBeNull();
+    expect(within(vllm).getByText('LLM unreachable, Speech-to-text healthy')).toBeDefined();
+    expect(table.textContent).not.toMatch(/hope\.example|https?:\/\//);
+  });
+
   it('a cloud built-in the tenant replaced says so and links to the tenant’s own endpoint', async () => {
     stubProviderFetch({ session: TENANT_SESSION, rows: { [NILAVU]: nilavuTenantRows() } });
     renderWithProviders(<TenantProvidersView scope={NILAVU_TENANT_SCOPE} />);
