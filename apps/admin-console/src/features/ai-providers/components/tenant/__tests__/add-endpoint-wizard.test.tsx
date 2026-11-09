@@ -378,7 +378,7 @@ describe('AddEndpointWizard — step 2, Test and choose models', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Use model-000' }));
     expect(screen.getByText('99 of 100 chosen')).toBeDefined();
     expect(screen.getByRole('checkbox', { name: 'Use model-100' }).hasAttribute('disabled')).toBe(false);
-  });
+  }, 15_000); // 100 checkbox clicks: ~2.5 s alone, past the 5 s default under the full suite's load.
 
   it('has no axe violations', async () => {
     stub(probe(DISCOVERED));
