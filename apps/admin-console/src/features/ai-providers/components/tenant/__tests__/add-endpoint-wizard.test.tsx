@@ -351,6 +351,35 @@ describe('AddEndpointWizard — step 2, Test and choose models', () => {
     expect(modelPuts[1]!.body).toEqual({ models: [{ wireModelId: 'nilavu-med-14b', name: 'nilavu-med-14b', taskType: 'TEXT_GENERATION', slug: 'nilavu-med-14b-ward' }] });
   });
 
+  it('over 100 listed models: search filters the list, and no more than 100 can be chosen, with the reason shown', async () => {
+    const ids = Array.from({ length: 150 }, (_, i) => `model-${String(i).padStart(3, '0')}`);
+    stub(probe({ ...DISCOVERED, discoveredModels: ids }));
+    renderWithProviders(<AddEndpointWizard scope={NILAVU_TENANT_SCOPE} />);
+    await fillSelfHosted();
+    type('Endpoint id', 'ward-ollama');
+    await goToStep2();
+    await screen.findByText('150 models found at /v1/models');
+
+    type('Search models', 'model-14');
+    expect(screen.getAllByRole('checkbox', { name: /^Use model-/ }).map((box) => box.getAttribute('aria-label'))).toEqual(
+      Array.from({ length: 10 }, (_, i) => `Use model-14${i}`),
+    );
+    type('Search models', 'no-such-model');
+    expect(screen.getByText('No listed model matches this search.')).toBeDefined();
+    type('Search models', '');
+
+    for (const id of ids.slice(0, 100)) fireEvent.click(screen.getByRole('checkbox', { name: `Use ${id}` }));
+    expect(screen.getByText('100 of 100 chosen')).toBeDefined();
+    expect(screen.getByText(/An endpoint can declare at most 100 models/)).toBeDefined();
+    const unchosen = screen.getByRole('checkbox', { name: 'Use model-100' });
+    expect(unchosen.hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('checkbox', { name: 'Use model-000' }).hasAttribute('disabled')).toBe(false);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Use model-000' }));
+    expect(screen.getByText('99 of 100 chosen')).toBeDefined();
+    expect(screen.getByRole('checkbox', { name: 'Use model-100' }).hasAttribute('disabled')).toBe(false);
+  });
+
   it('has no axe violations', async () => {
     stub(probe(DISCOVERED));
     const { container } = renderWithProviders(<AddEndpointWizard scope={NILAVU_TENANT_SCOPE} />);
