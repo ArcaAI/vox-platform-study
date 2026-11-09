@@ -10,7 +10,7 @@ import { axe } from 'vitest-axe';
 import { renderWithProviders } from '@/test/render';
 
 import { AiActivityScreen } from '../ai-activity-screen';
-import { NILAVU, REQUESTS, SAHYA, SUMMARY, TENANT_SESSION, request, stubFetch } from './fixtures';
+import { NILAVU, PROVIDERS, REQUESTS, SAHYA, SUMMARY, TENANT_SESSION, request, stubFetch } from './fixtures';
 
 afterEach(() => {
   cleanup();
@@ -142,6 +142,19 @@ describe('AiActivityScreen — Providers tab', () => {
     const nilavu = within(table).getByRole('row', { name: /Nilavu GPU server/ });
     expect(within(nilavu).getByText('Nilavu Care Hospital')).toBeDefined();
     expect(within(table).getByRole('columnheader', { name: 'Tenant' })).toBeDefined();
+  });
+
+  it('tells same-provider rows apart by capability and labels the in-process engine clearly (F-5)', async () => {
+    const row = (provider: string, service: string | null, attempts: number) => ({ connectionId: null, provider, service, slug: null, name: null, kind: 'built-in', tenantId: null, tenantName: null, attempts, errors: 0, errorRatePct: 0, p95LatencyMs: null, healthStatus: null, healthCheckedAt: null, enabled: null, suspended: false });
+    stubFetch({ providers: { ...PROVIDERS, data: [row('azure', 'stt', 5), row('azure', 'tts', 7), row('built-in', null, 277)] } });
+    renderWithProviders(<AiActivityScreen />, { searchParams: '?tab=providers' });
+    const table = await screen.findByRole('table', { name: 'Provider health' });
+    expect(within(table).getByRole('columnheader', { name: 'Capability' })).toBeDefined();
+    expect(within(within(table).getByRole('row', { name: /Speech-to-text/ })).getAllByText('azure').length).toBeGreaterThan(0);
+    expect(within(within(table).getByRole('row', { name: /Text-to-speech/ })).getAllByText('azure').length).toBeGreaterThan(0);
+    const engine = within(table).getByRole('row', { name: /HOPE in-process models/ });
+    expect(within(engine).getByText('277')).toBeDefined();
+    expect(within(table).queryByText('built-in')).toBeNull();
   });
 
   it('has no tenant column in the tenant view', async () => {

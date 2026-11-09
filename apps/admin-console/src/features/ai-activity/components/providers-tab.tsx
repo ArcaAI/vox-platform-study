@@ -11,10 +11,11 @@ import { providerTypeLabel, type ProviderEntry } from '@/shared/ai-platform/use-
 import { formatNumber } from '@/shared/format';
 import { EmptyState } from '@/shared/state/empty-state';
 import { useActivityProviders } from '../api/hooks';
+import { capabilityLabel, providerDisplayName } from '../api/labels';
 import type { ActivityWindow, InferenceActivityProvider } from '../api/types';
 
 function nameOf(row: InferenceActivityProvider, entry: ProviderEntry | undefined): string {
-  return entry?.name ?? row.name ?? row.provider;
+  return entry?.name ?? row.name ?? providerDisplayName(row.provider);
 }
 
 /**
@@ -67,6 +68,7 @@ export function ProvidersTab({ window, showTenant, directory }: { window: Activi
           <TableHeader>
             <TableRow>
               <TableHead>Provider</TableHead>
+              <TableHead>Capability</TableHead>
               {showTenant ? <TableHead>Tenant</TableHead> : null}
               {showTenant ? null : <TableHead>Kind</TableHead>}
               <TableHead>Status</TableHead>
@@ -80,7 +82,7 @@ export function ProvidersTab({ window, showTenant, directory }: { window: Activi
               const entry = row.connectionId ? directory.get(row.connectionId) : undefined;
               const name = nameOf(row, entry);
               return (
-                <TableRow key={row.connectionId ?? row.provider}>
+                <TableRow key={row.connectionId ?? `${row.provider}:${row.service ?? ''}`}>
                   <TableCell>
                     <div className="flex flex-col">
                       {row.connectionId ? (
@@ -90,9 +92,10 @@ export function ProvidersTab({ window, showTenant, directory }: { window: Activi
                       ) : (
                         <span>{name}</span>
                       )}
-                      <span className="text-muted-foreground text-xs">{entry ? providerTypeLabel(entry) : row.provider}</span>
+                      <span className="text-muted-foreground text-xs">{entry ? providerTypeLabel(entry) : providerDisplayName(row.provider)}</span>
                     </div>
                   </TableCell>
+                  <TableCell>{capabilityLabel(row.service)}</TableCell>
                   {showTenant ? <TableCell>{row.kind === 'built-in' ? 'Built-in' : (row.tenantName ?? row.tenantId ?? '—')}</TableCell> : null}
                   {showTenant ? null : <TableCell>{row.kind === 'built-in' ? 'Built-in' : 'Your endpoint'}</TableCell>}
                   <TableCell>

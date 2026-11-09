@@ -99,3 +99,24 @@ export function retryLabel(attempt: number): string {
 export function attemptLabel(attempt: number): string {
   return attempt <= 1 ? '1' : `Retry ${attempt - 1}`;
 }
+
+/** The `provider` value the in-process NLP and guardrail models are recorded under. Display only: the stored value is unchanged. */
+const IN_PROCESS_PROVIDER = 'built-in';
+
+/** A provider as a person reads it; the in-process engine is not called "built-in", which also names a provider kind. */
+export function providerDisplayName(provider: string): string {
+  return provider === IN_PROCESS_PROVIDER ? 'HOPE in-process models' : provider;
+}
+
+const CAPABILITY_LABEL: Record<string, string> = {
+  llm: 'Text generation',
+  text: 'Text generation',
+  stt: 'Speech-to-text',
+  tts: 'Text-to-speech',
+  embeddings: 'Embeddings',
+};
+
+/** The capability a provider row served; engine rows carry none. */
+export function capabilityLabel(service: string | null | undefined): string {
+  return service ? (CAPABILITY_LABEL[service] ?? taskLabel(service)) : '—';
+}
