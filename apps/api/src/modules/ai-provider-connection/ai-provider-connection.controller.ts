@@ -8,6 +8,7 @@ import {
   PROVIDER_SERVICES,
   PlatformDefaultConnectionsResponse,
   ProviderConnectionProbe,
+  ProviderHealthService,
   ProviderService,
   TestProviderConnectionRequest,
   TestProviderConnectionResponse,
@@ -107,6 +108,7 @@ export class ProviderConnectionController {
     private readonly connectionService: IProviderConnectionService,
     private readonly probe: ProviderConnectionProbe,
     private readonly cls: ClsService<IActiveUserContext>,
+    private readonly health: ProviderHealthService,
   ) {}
 
   @Get(':service')
@@ -388,13 +390,15 @@ export class ProviderConnectionController {
   @HttpCode(200)
   @CanManage('GlobalSetting')
   @ApiOperation({
-    summary: 'Test a provider connection against the live vendor (ephemeral — never persisted).',
+    summary: 'Test a provider connection against the live vendor.',
     description:
       'Probes the credential/endpoint BEFORE (or independent of) saving it. Every body field is optional: an omitted field ' +
       'falls back to the STORED row (the tenant row, else the SYSTEM platform default), so a saved write-only key can be ' +
       're-tested without re-entering it. A real auth-only call where the vendor exposes one (`probe: "auth"`), a ' +
       'reachability smoke test otherwise (`probe: "reachability"`). No Vault write, no OCC, the key is never logged. ' +
-      'Tenant-supplied URLs must be https and public.',
+      'Tenant-supplied URLs must be https and public. When the probe tested the caller\'s own SAVED row (no typed key, no ' +
+      'endpoint field that differs from the row), its verdict is stored as the row health (`healthStatus`, `healthCheckedAt`) ' +
+      'exactly as the scheduled health check stores it, without changing `_version` or `updatedAt`. Anything else is ephemeral.',
   })
   @ApiParam({ name: 'service', description: 'Capability the connection serves.', enum: PROVIDER_SERVICES })
   @ApiParam({
@@ -414,7 +418,7 @@ export class ProviderConnectionController {
     @Body() body: TestProviderConnectionRequest,
     @Query('tenantId') tenantId?: string,
   ): Promise<TestProviderConnectionResponse> {
-    return this.probe.test(assertProviderService(service), slug, this.resolveTenantId(tenantId), body);
+    return this.health.testConnection(assertProviderService(service), slug, this.resolveTenantId(tenantId), body);
   }
 
   @Get(':service/:slug/discover')

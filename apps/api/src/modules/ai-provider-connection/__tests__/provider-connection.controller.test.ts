@@ -3,8 +3,9 @@
  *
  * CASL `@Authorize` + `If-Match` are exercised by the guard/interceptor (+ e2e).
  * These cover the controller's OWN logic: the `:service` segment guard, tenant
- * vs. super-admin scoping, and that the test-connection route delegates to the
- * ephemeral `ProviderConnectionProbe` (never to the write path).
+ * vs. super-admin scoping, and that the test-connection route delegates to
+ * `ProviderHealthService.testConnection` (the probe, plus the health record of a
+ * STORED row — TASK-1166 F-1), never to the admin write path.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
@@ -24,14 +25,27 @@ function makeController(ctx: Ctx) {
     resetRow: vi.fn(),
     listPlatformDefaults: vi.fn(),
   };
+  // The test route runs through the health service (F-1); `probe` names what the route delegates to.
   const probe = { test: vi.fn() };
+  const health = { testConnection: probe.test };
+  const rawProbe = { test: vi.fn() };
   const cls = { get: vi.fn((key: string) => (ctx as Record<string, unknown>)[key]) };
-  const controller = new ProviderConnectionController(service as never, probe as never, cls as never);
-  return { controller, service, probe };
+  const controller = new ProviderConnectionController(service as never, rawProbe as never, cls as never, health as never);
+  return { controller, service, probe, rawProbe };
 }
 
-describe('ProviderConnectionController — test connection (ephemeral)', () => {
+describe('ProviderConnectionController — test connection', () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it('runs through the health service, so a test of a stored row records its health (F-1), not the bare probe', async () => {
+    const { controller, probe, rawProbe } = makeController({ user: SUPER });
+    probe.test.mockResolvedValue({ ok: true, message: 'Connected', probe: 'reachability', source: 'platform' });
+
+    await controller.testConnection('llm', 'e2e-guide-lm-studio', {}, '00000000-0000-0000-0000-000000000000');
+
+    expect(probe.test).toHaveBeenCalledWith('llm', 'e2e-guide-lm-studio', '00000000-0000-0000-0000-000000000000', {});
+    expect(rawProbe.test).not.toHaveBeenCalled();
+  });
 
   it('delegates to the probe scoped to the caller tenant and never touches the write path', async () => {
     const { controller, probe, service } = makeController({ user: TENANT_ADMIN('t1'), tenantId: 't1' });
