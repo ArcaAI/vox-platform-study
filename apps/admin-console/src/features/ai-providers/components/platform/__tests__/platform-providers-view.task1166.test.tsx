@@ -132,6 +132,18 @@ describe('Tenant endpoints tab (board AIProviders-TenantEndpoints, D-2)', () => 
     expect(screen.getByText(/You act on the tenant’s behalf/)).toBeTruthy();
   });
 
+  it('F-13: has a Status column, and the footnote does not claim every listed endpoint served requests', async () => {
+    const idle = { connectionId: 'c-idle', provider: 'openai-compatible', service: 'llm', slug: 'idle-gpu', name: 'Idle GPU', kind: 'tenant', tenantId: KAYAL, tenantName: 'Kayal Health Network', attempts: 0, errors: 0, errorRatePct: 0, p95LatencyMs: null };
+    stubProviderFetch({ rows: { [SYSTEM_TENANT]: BUILT_IN_ROWS }, activity: [...TENANT_ACTIVITY, idle] });
+    renderView('?tab=tenant-endpoints');
+    const table = await screen.findByRole('table', { name: 'Tenant endpoints' });
+    expect(within(table).getByRole('columnheader', { name: 'Status' })).toBeTruthy();
+    expect(within(within(table).getByRole('link', { name: 'Nilavu GPU server' }).closest('tr')!).getByText('Serving')).toBeTruthy();
+    expect(within(within(table).getByRole('link', { name: 'Idle GPU' }).closest('tr')!).getByText('No requests in 24 h')).toBeTruthy();
+    expect(screen.queryByText(/served requests in the last 7 days/)).toBeNull();
+    expect(screen.getByText(/seen in the last 7 days/)).toBeTruthy();
+  });
+
   it('suspends with a required reason, naming the impact in numbers', async () => {
     const calls = stubProviderFetch({ rows: { [SYSTEM_TENANT]: BUILT_IN_ROWS }, activity: TENANT_ACTIVITY });
     renderView('?tab=tenant-endpoints');
