@@ -31,6 +31,12 @@ function ScreenSkeleton() {
   );
 }
 
+/** A provider in the filter. The directory's label wins only when it is more than the raw id. */
+export function providerFilterLabel(provider: string, directoryLabel: string | null): string {
+  if (directoryLabel && directoryLabel !== provider) return directoryLabel;
+  return isInProcessProvider(provider) ? providerDisplayName(provider) : providerTypeLabelOf({ provider, providerType: null });
+}
+
 /**
  * `/ai-activity` — every request and its attempts (TASK-1166 AC-F4). A platform admin with no
  * working tenant reads every tenant and may filter by one; a tenant admin reads their own tenant.
@@ -54,10 +60,7 @@ export function AiActivityScreen() {
     for (const row of providerList.data?.data ?? []) {
       if (!seen.has(row.provider)) {
         const entry = row.connectionId ? directory.byId.get(row.connectionId) : undefined;
-        seen.set(
-          row.provider,
-          entry ? providerTypeLabel(entry) : isInProcessProvider(row.provider) ? providerDisplayName(row.provider) : providerTypeLabelOf({ provider: row.provider, providerType: null }),
-        );
+        seen.set(row.provider, providerFilterLabel(row.provider, entry ? providerTypeLabel(entry) : null));
       }
     }
     return [...seen].map(([value, label]) => ({ value, label }));

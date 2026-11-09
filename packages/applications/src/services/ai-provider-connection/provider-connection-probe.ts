@@ -156,8 +156,15 @@ export class ProviderConnectionProbe {
       return modelId ? { id, status: 'registered', listed: true, modelId } : { id, status: 'discovered', listed: true };
     });
     const listedSet = new Set(listed);
+    // LM Studio lists an unloaded model by variant (`x@q4_0`), and that variant still answers for `x`.
+    const listedBases = new Set(listed.map((id) => id.split('@')[0]));
+    // A server that answered with no listing cannot say a model is gone.
+    const unknowable = outcome.ok && !outcome.discoveredModels;
     for (const model of registered) {
-      if (!listedSet.has(model.wireModelId)) models.push({ id: model.wireModelId, status: 'registered', listed: false, modelId: model.id });
+      if (!listedSet.has(model.wireModelId)) {
+        const stillListed = unknowable || listedBases.has(model.wireModelId);
+        models.push({ id: model.wireModelId, status: 'registered', listed: stillListed, modelId: model.id });
+      }
     }
     return {
       ok: outcome.ok,

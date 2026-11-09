@@ -9,7 +9,7 @@ import { axe } from 'vitest-axe';
 
 import { renderWithProviders } from '@/test/render';
 
-import { AiActivityScreen } from '../ai-activity-screen';
+import { AiActivityScreen, providerFilterLabel } from '../ai-activity-screen';
 import { DETAIL, NILAVU, PROVIDERS, REQUESTS, SAHYA, SUMMARY, TENANT_SESSION, request, stubFetch } from './fixtures';
 
 afterEach(() => {
@@ -270,3 +270,12 @@ describe('AiActivityScreen — accessibility', () => {
 });
 
 void REQUESTS;
+
+describe('providerFilterLabel', () => {
+  it('does not let a directory label that is only the raw id win over the readable name', () => {
+    expect(providerFilterLabel('azure-speech', 'azure-speech')).toBe('Azure Speech');
+    expect(providerFilterLabel('kokoro', 'kokoro')).toBe('Kokoro');
+    expect(providerFilterLabel('lm-studio', 'LM Studio')).toBe('LM Studio');
+    expect(providerFilterLabel('built-in', null)).toBe('HOPE in-process models');
+  });
+});

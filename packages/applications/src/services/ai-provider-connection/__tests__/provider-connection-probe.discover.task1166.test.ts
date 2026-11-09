@@ -167,3 +167,32 @@ describe('N-8 — discover on a built-in engine', () => {
     expect((await probe.discover('llm', 'lm-studio', SYSTEM_TENANT_ID)).ok).toBe(false);
   });
 });
+
+describe('re-check of N-8 — a registered model is only missing when the listing says so', () => {
+  const lm = () =>
+    AiProviderConnectionFactory.CreateAiProviderConnection({ tenantId: SYSTEM_TENANT_ID, service: 'llm', provider: 'lm-studio', slug: 'lm-studio', baseUrl: 'http://hope-lmstudio:1234/v1', enabled: true, defaultForProvider: 'lm-studio' } as any);
+
+  it('a listed variant x@q4_0 counts as listing the registered x', async () => {
+    fetchMock.mockResolvedValue(listing(['gemma-e4b@q4_0']));
+    const { probe } = makeProbe(lm(), [{ id: 'model-1', wireModelId: 'gemma-e4b' }]);
+    const res = await probe.discover('llm', 'lm-studio', SYSTEM_TENANT_ID);
+    expect(res.models).toEqual([
+      { id: 'gemma-e4b@q4_0', status: 'discovered', listed: true },
+      { id: 'gemma-e4b', status: 'registered', listed: true, modelId: 'model-1' },
+    ]);
+  });
+
+  it('a reachable server with no listing does not call a registered model missing', async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 404, json: async () => null });
+    const { probe } = makeProbe(lm(), [{ id: 'model-1', wireModelId: 'whisper' }]);
+    const res = await probe.discover('llm', 'lm-studio', SYSTEM_TENANT_ID);
+    expect(res.models).toEqual([{ id: 'whisper', status: 'registered', listed: true, modelId: 'model-1' }]);
+  });
+
+  it('an unreachable server still leaves it unlisted', async () => {
+    fetchMock.mockRejectedValue(new Error('fetch failed'));
+    const { probe } = makeProbe(lm(), [{ id: 'model-1', wireModelId: 'whisper' }]);
+    const res = await probe.discover('llm', 'lm-studio', SYSTEM_TENANT_ID);
+    expect(res.models).toEqual([{ id: 'whisper', status: 'registered', listed: false, modelId: 'model-1' }]);
+  });
+});
