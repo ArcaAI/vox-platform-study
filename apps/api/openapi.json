@@ -25981,6 +25981,11 @@
             "description": "Compute type",
             "type": "string"
           },
+          "contextLength": {
+            "description": "Context window in tokens (`_metadata.capabilities.contextLength`), as registered; null when the row declares none.",
+            "nullable": true,
+            "type": "number"
+          },
           "createdAt": {
             "description": "Created at timestamp",
             "format": "date-time",
@@ -26111,6 +26116,18 @@
               }
             ],
             "description": "The model's one-word status with its per-service evidence — being downloaded, serving, failed to load, and so on. Present on the registry reads (`GET admin/ai-models`, `GET admin/ai-models/list`, `GET admin/ai-models/:id`); absent on write responses."
+          },
+          "limitedToPlans": {
+            "description": "Plans the model is limited to; empty = offered on every plan.",
+            "items": {
+              "enum": [
+                "ENTERPRISE",
+                "PRO",
+                "STARTER"
+              ],
+              "type": "string"
+            },
+            "type": "array"
           },
           "localPath": {
             "description": "DERIVED, never stored (TASK-890 §3.11): `/mnt/models-bucket/` + `bucketPrefix`, plus `primaryObject` for a single-file loader. Read by every service resolver as the highest-precedence weight location; null when the row has no bucket identity, which is the signal to fall back to `sourceUri` scheme dispatch.",
@@ -26316,6 +26333,7 @@
           "languages",
           "availability",
           "isPlatformDefaultFor",
+          "limitedToPlans",
           "resourceStatus",
           "version",
           "tags",
@@ -66920,7 +66938,7 @@
     },
     "/api/v1/admin/providers/{service}/{slug}/test": {
       "post": {
-        "description": "Probes the credential/endpoint BEFORE (or independent of) saving it. Every body field is optional: an omitted field falls back to the STORED row (the tenant row, else the SYSTEM platform default), so a saved write-only key can be re-tested without re-entering it. A real auth-only call where the vendor exposes one (`probe: \"auth\"`), a reachability smoke test otherwise (`probe: \"reachability\"`). No Vault write, no OCC, the key is never logged. Tenant-supplied URLs must be https and public.",
+        "description": "Probes the credential/endpoint BEFORE (or independent of) saving it. Every body field is optional: an omitted field falls back to the STORED row (the tenant row, else the SYSTEM platform default), so a saved write-only key can be re-tested without re-entering it. A real auth-only call where the vendor exposes one (`probe: \"auth\"`), a reachability smoke test otherwise (`probe: \"reachability\"`). No Vault write, no OCC, the key is never logged. Tenant-supplied URLs must be https and public. When the probe tested the caller's own SAVED row (no typed key, no endpoint field that differs from the row), its verdict is stored as the row health (`healthStatus`, `healthCheckedAt`) exactly as the scheduled health check stores it, without changing `_version` or `updatedAt`. Anything else is ephemeral.",
         "operationId": "ProviderConnectionController_testConnection",
         "parameters": [
           {
@@ -66994,7 +67012,7 @@
             "service-account": []
           }
         ],
-        "summary": "Test a provider connection against the live vendor (ephemeral — never persisted).",
+        "summary": "Test a provider connection against the live vendor.",
         "tags": [
           "admin-provider-connections"
         ]

@@ -6535,6 +6535,8 @@ export interface ModelResponse {
   checksum?: string;
   /** Compute type */
   computeType?: string;
+  /** Context window in tokens (`_metadata.capabilities.contextLength`), as registered; null when the row declares none. */
+  contextLength?: number | null;
   /** Created at timestamp */
   createdAt: string;
   /** Created by user ID */
@@ -6617,6 +6619,8 @@ export interface ModelResponse {
   license?: string | null;
   /** The model's one-word status with its per-service evidence — being downloaded, serving, failed to load, and so on. Present on the registry reads (`GET admin/ai-models`, `GET admin/ai-models/list`, `GET admin/ai-models/:id`); absent on write responses. */
   lifecycle?: ModelLifecycleResponse;
+  /** Plans the model is limited to; empty = offered on every plan. */
+  limitedToPlans: Array<'ENTERPRISE' | 'PRO' | 'STARTER'>;
   /** DERIVED, never stored (TASK-890 §3.11): `/mnt/models-bucket/` + `bucketPrefix`, plus `primaryObject` for a single-file loader. Read by every service resolver as the highest-precedence weight location; null when the row has no bucket identity, which is the signal to fall back to `sourceUri` scheme dispatch. */
   localPath?: string;
   /** sha256 of the published `manifest.json`. */
