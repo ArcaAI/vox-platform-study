@@ -91,7 +91,7 @@ const EXTRA_VENDOR_LABELS: Readonly<Record<string, string>> = { 'azure-foundry':
 /** "<type> · Cloud" or "<type> · Self-hosted", from the same `providerKindOf` the other screens use (N-1). */
 export function endpointTypeLabel(provider: string): string {
   const kind = providerKindOf({ provider }) === 'cloud' ? 'Cloud' : 'Self-hosted';
-  return `${EXTRA_VENDOR_LABELS[provider] ?? providerTypeLabelOf({ provider })} · ${kind}`;
+  return `${EXTRA_VENDOR_LABELS[provider] ?? providerTypeLabelOf({ provider, providerType: null })} · ${kind}`;
 }
 
 export interface TenantEndpointsTabProps {
