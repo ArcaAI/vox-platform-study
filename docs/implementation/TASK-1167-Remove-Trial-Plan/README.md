@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review (merged into `dev-2.3` at `feb8e6c40` on 2026-11-08 by owner instruction; not pushed) |
+| Status | Completed — closed by the owner 2026-11-09, live on `hope-v2-dev`. |
 | Type | refactor (removal) |
 | Tier | Major. Risk flags: tenancy / billing, DB schema + enum migration, public API / SDK contract |
 | Base branch | `dev-2.3` |

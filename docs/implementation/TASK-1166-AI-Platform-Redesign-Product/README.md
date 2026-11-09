@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review — all waves and the gap round are merged, pushed and deployed to `hope-v2-dev` (`dev-41a07183`); the authenticated dev e2e waits for the owner's credential |
+| Status | Completed — closed by the owner 2026-11-09, live on `hope-v2-dev` at `dev-6294a19e`. The authenticated API e2e against dev was never run, and some browser cases stayed not run (see the hub report `ai-platform-browser-e2e`). |
 | Type | feature |
 | Tier | Major. Risk flags: tenancy / authz, PHI, DB schema + migration, public API / route / SDK contract, config tier / cascade |
 | Base branch | `dev-2.3` |
@@ -517,3 +517,4 @@ Lane findings recorded here:
 | 2026-11-09 | N-8 fixed, approved by the owner in chat: built-in engines (`lm-studio`, `ollama`, `llama-cpp`, `vllm`) read `/v1/models` on Test connection and discover, keeping the old verdict (only 5xx or no answer fails), and their catalogue rows count as registered. `vitest` on ai-provider-connection + ai-model 124 files / 1627 tests, applications typecheck, lint 0 errors. Not deployed. |
 | 2026-11-09 | Owner asked for the remaining findings to be fixed on the agent's recommendations. Lane A: an auxiliary-only request groups by trace in list, summary and detail (no schema change); detail reads within 1 h of the id's first row. Lane B: `azure-foundry` label, readable Activity provider filter, attempts note on the Providers tab, drawer no longer says Not downloaded for a provider-served model. After merge: integration 23/23 on Postgres 5433, unit 102 files / 1201 tests, typecheck domains, applications, console, console lint, console and API builds exit 0. e2e not run. Not deployed. |
 | 2026-11-09 | Re-check on `dev-6931df13` found three inaccuracies, fixed: Activity filter kept raw ids when the directory label was only the id; a registered LM Studio model read Missing when listed as a variant `x@q4_0`; a reachable engine with no listing (vLLM STT) called its registered model missing. Gates: applications 47 files / 771 tests, console 61 files / 600 tests, typecheck, lint, console build exit 0. Owner decisions recorded: Ollama and TEI off on dev (seed unchanged, it is create-only and TEI is valid for local compose), E2E stub deleted on ArcaAI UAT, BCMCH STT stays on Sarvam cloud, a provider keeps the type it was created with. |
+| 2026-11-09 | Final re-check on `dev-6294a19e`: Activity filter names, variant listing and the vLLM STT state all correct. Ticket closed by the owner. `openrouter-ai` on ArcaAI UAT keeps its self-hosted type by owner rule; it sends raw patient data to openrouter.ai, flagged to the owner. |
