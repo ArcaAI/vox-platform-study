@@ -41,6 +41,14 @@ export function isRegistrableProvider(entry: ProviderEntry): boolean {
   return entry.kind === 'built-in' && TASK_BY_SERVICE[entry.service] !== undefined && type !== null && PROVIDER_TYPES[type].discoverable;
 }
 
+/** The option text; the capability is appended only when the same name · type · kind would otherwise appear twice (vLLM serves LLM and STT). */
+export function providerOptionLabel(entry: ProviderEntry, all: readonly ProviderEntry[]): string {
+  const base = `${entry.name} · ${providerTypeLabel(entry)} · ${providerKindLabel(entry)}`;
+  const repeats = all.some((other) => other.id !== entry.id && `${other.name} · ${providerTypeLabel(other)} · ${providerKindLabel(other)}` === base);
+  const task = TASK_BY_SERVICE[entry.service];
+  return repeats && task ? `${base} · ${TASK_LABEL[task]}` : base;
+}
+
 interface ModelDraft {
   name: string;
   slug: string;
@@ -250,7 +258,7 @@ export function RegisterProviderPanel({ registration: r, formId }: { registratio
             <SelectContent>
               {r.registrable.map((entry) => (
                 <SelectItem key={entry.id} value={entry.id}>
-                  {entry.name} · {providerTypeLabel(entry)} · {providerKindLabel(entry)}
+                  {providerOptionLabel(entry, r.registrable)}
                 </SelectItem>
               ))}
             </SelectContent>

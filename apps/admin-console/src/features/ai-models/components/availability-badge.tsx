@@ -18,8 +18,17 @@ export const AVAILABILITY_META: Record<AiModelAvailability, { label: string; rol
  * MEASURED presence of a row's weights in the bucket (TASK-860 R-2) — written by
  * the inventory job, never declared by an admin — with when it was last checked.
  */
-export function AvailabilityBadge({ availability, checkedAt }: { availability: AiModelAvailability; checkedAt?: string | null }) {
-  const meta = AVAILABILITY_META[availability];
+export function AvailabilityBadge({
+  availability,
+  checkedAt,
+  servedByProvider = false,
+}: {
+  availability: AiModelAvailability;
+  checkedAt?: string | null;
+  /** A model served by a registered provider has no bucket weights, so a bucket miss is not applicable to it. */
+  servedByProvider?: boolean;
+}) {
+  const meta = AVAILABILITY_META[servedByProvider && availability === 'MISSING' ? 'NOT_APPLICABLE' : availability];
   return (
     <span className="flex items-center gap-1.5">
       <StatusBadge label={meta.label} colorRole={meta.role} icon={<StatusDot colorRole={meta.role} size="sm" />} />

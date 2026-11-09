@@ -216,3 +216,20 @@ describe('Register models — From a provider', () => {
     expect(await axe(dialog)).toHaveNoViolations();
   });
 });
+
+describe('Register models — provider options that would repeat (N-5)', () => {
+  it('adds the capability only to options whose name would otherwise repeat', async () => {
+    stubRoutes(({ url }) => {
+      if (url.includes('admin/providers/llm')) return Response.json([providerRow({ id: 'v-llm', slug: 'vllm', provider: 'vllm', providerType: null, name: 'HOPE vLLM', service: 'llm' }), providerRow()]);
+      if (url.includes('admin/providers/stt')) return Response.json([providerRow({ id: 'v-stt', slug: 'vllm', provider: 'vllm', providerType: null, name: 'HOPE vLLM', service: 'stt' })]);
+      if (url.includes('admin/providers/')) return Response.json([]);
+      return undefined;
+    });
+    const dialog = await open();
+    fireEvent.click(await within(dialog).findByRole('combobox', { name: /^provider/i }));
+    const names = (await screen.findAllByRole('option')).map((option) => option.textContent);
+    expect(names).toContain('HOPE vLLM · HOPE vLLM · Self-hosted · LLM');
+    expect(names).toContain('HOPE vLLM · HOPE vLLM · Self-hosted · Speech-to-text');
+    expect(names).toContain('Llama pool · Custom (OpenAI-compatible) · Self-hosted');
+  });
+});

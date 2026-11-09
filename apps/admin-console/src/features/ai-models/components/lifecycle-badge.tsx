@@ -18,6 +18,7 @@ import { Progress } from '@arcaai/ui/components/shadcn/progress';
 import { StatusBadge, type StatusColorRole } from '@arcaai/ui/components/shared/status-badge';
 import { formatBytes } from '@/shared/format';
 import type { AiModel, ModelLifecycle, ModelLifecycleStatus } from '../api/types';
+import { isProviderServed } from './model-meta';
 
 /**
  * ONE word per row (TASK-1019 D-9). Never colour alone (rule 11 §10): every
@@ -111,11 +112,13 @@ export function downloadBytesLabel(download: NonNullable<ModelLifecycle['downloa
 export function LifecycleCell({ model }: { model: AiModel }) {
   const lifecycle = model.lifecycle;
   if (!lifecycle) return <span className="text-muted-foreground">—</span>;
+  // A provider-served model has no bucket weights: "Not downloaded" is a statement about a store it never uses.
+  const status = lifecycle.status === 'NOT_DOWNLOADED' && isProviderServed(model) ? 'NOT_OBSERVED' : lifecycle.status;
   const percent = downloadPercent(lifecycle.download);
   const note = lifecycleNote(model);
   return (
     <span className="flex min-w-0 items-center gap-2">
-      <LifecycleBadge status={lifecycle.status} />
+      <LifecycleBadge status={status} />
       {note ? (
         <span className="text-muted-foreground truncate text-xs" title={note}>
           {note}
