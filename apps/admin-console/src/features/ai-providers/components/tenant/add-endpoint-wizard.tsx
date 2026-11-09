@@ -45,6 +45,7 @@ import {
   requiresContextLength,
   type CloudVendorId,
 } from '../../model/provider-catalogue';
+import { MAX_DECLARED_MODELS } from '../connection-models-editor';
 import { cloudProvidersFor, type ProviderField } from '../provider-meta';
 import { ProviderScopeNotice } from '../provider-scope-notice';
 import type { ResolvedProviderScope } from '../use-provider-scope';
@@ -1017,6 +1018,14 @@ function DiscoveredModels({
   onChange: (id: string, choice: ModelChoice) => void;
   onAccept: (id: string) => void;
 }) {
+  // TASK-1150 — the route declares at most MAX_DECLARED_MODELS per connection, so the step says it
+  // before Save does: a search over what the server listed, and no tick past the limit.
+  const [search, setSearch] = useState('');
+  const query = search.trim().toLowerCase();
+  const visible = ids.map((id, index) => ({ id, index })).filter(({ id }) => !query || id.toLowerCase().includes(query));
+  const chosenCount = ids.filter((id) => choices[id]?.use).length;
+  const full = chosenCount >= MAX_DECLARED_MODELS;
+  const limitId = `${uid}-models-limit`;
   return (
     <section aria-labelledby={`${uid}-models`} className="flex flex-col gap-2">
       <h3 id={`${uid}-models`} className="font-medium">
@@ -1028,8 +1037,21 @@ function DiscoveredModels({
           within the limit.
         </p>
       ) : null}
+      <div className="flex flex-col gap-1">
+        <Label htmlFor={`${uid}-models-search`}>Search models</Label>
+        <Input id={`${uid}-models-search`} value={search} onChange={(event) => setSearch(event.target.value)} autoComplete="off" />
+      </div>
+      <p className="text-muted-foreground text-sm" role="status">
+        {chosenCount} of {MAX_DECLARED_MODELS} chosen
+      </p>
+      {full ? (
+        <p id={limitId} className="text-sm">
+          An endpoint can declare at most {MAX_DECLARED_MODELS} models. Untick one to choose another.
+        </p>
+      ) : null}
+      {visible.length === 0 ? <p className="text-muted-foreground text-sm">No listed model matches this search.</p> : null}
       <ul className="divide-y rounded-md border">
-        {ids.map((id, index) => {
+        {visible.map(({ id, index }) => {
           const choice = choices[id] ?? { use: false, name: id, capability: capabilities[0] ?? 'llm', contextLength: '' };
           const clash = clashes[id];
           const base = `${uid}-m${index}`;
@@ -1039,6 +1061,8 @@ function DiscoveredModels({
                 id={`${base}-use`}
                 checked={choice.use}
                 aria-label={`Use ${id}`}
+                disabled={full && !choice.use}
+                aria-describedby={full && !choice.use ? limitId : undefined}
                 onCheckedChange={(checked) => onChange(id, { ...choice, use: checked === true })}
               />
               <span className="font-mono text-sm break-all">{id}</span>

@@ -27,7 +27,7 @@ type AudioFormat = NonNullable<ModelCapabilities['audioFormats']>[number];
 type StructuredOutput = NonNullable<ModelCapabilities['structuredOutput']>;
 
 /** The route's own bound (`DeclareConnectionModelsRequest.models`), so the form says it before Save does. */
-const MAX_DECLARED_MODELS = 100;
+export const MAX_DECLARED_MODELS = 100;
 
 const AUDIO_FORMATS: readonly { value: AudioFormat; label: string }[] = [
   { value: 'pcm', label: 'PCM' },

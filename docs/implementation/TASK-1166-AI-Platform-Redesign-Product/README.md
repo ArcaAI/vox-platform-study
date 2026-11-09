@@ -423,7 +423,7 @@ NOT RUN locally: screenshots for evidence (the browser pane was hidden, so the c
   - `task-1150-derive-limit` fails at "150 listed by provider", the fixed defect, also not deployed.
   - No leftovers in BCMCH or ArcaAI.
   - Two rows on dev are not from these specs, so they were left alone: SYSTEM `e2e-guide-lm-studio`, and ArcaAI's keyed `anthropic`, both updated by someone else on 2026-11-09.
-- Known gap (follow-up): the Add endpoint wizard lists every discovered model with no search and no 100-model cap, so an over-limit choice is refused only on save.
+- ~~Known gap (follow-up): the Add endpoint wizard lists every discovered model with no search and no 100-model cap, so an over-limit choice is refused only on save.~~ Closed 2026-11-09: step 2 now has a "Search models" filter, an "N of 100 chosen" count, and stops new ticks at 100. Unticked boxes are disabled, and a note next to the list gives the reason (`aria-describedby`). The limit is `MAX_DECLARED_MODELS`, now exported from `connection-models-editor.tsx` and shared, not copied. The backend limit is unchanged. Test: `add-endpoint-wizard.test.tsx` "over 100 listed models…" (150 ids; RED: no "Search models" label).
 
 ### Known remaining gaps (design notes, outside the owner's fix list; boards v`1794157223-1275`, hub GAPS.md)
 
@@ -470,3 +470,4 @@ Lane findings recorded here:
 | 2026-11-09 | Cleanup per rule 14 §5: 16 merged TASK-1166 / TASK-1167 worktrees and their branches removed (`git worktree remove`, `git branch -d`, no force; the OD-16 subagent tree was unlocked first, as its lock holder was this session). Left on purpose: `task-1095-*`, every `bug-*` tree, and three unmerged `worktree-agent-*` branches of TASK-996 / TASK-985. |
 | 2026-11-09 | Console e2e against dev (`admin.taphuynh.dev`): `task-1166-ai-platform` 28/28. Four older provider/model specs fail on pre-redesign locators only (follow-up); no leftovers on dev. |
 | 2026-11-09 | The four specs moved to the redesigned screens. Two defects found and fixed (Derive unreachable on the endpoint page; duplicate "Cancel" names). Dev: ai-models 15, task-958 7/7; derive and the Add endpoint axe test wait for the deploy. |
+| 2026-11-09 | Known gap closed: the Add endpoint wizard's model step adds a search filter and the 100-model limit, with a visible reason on disabled boxes. TDD (150-id probe stub); `vitest related` 7 files / 98 tests, console lint and typecheck green. Not deployed, and not tried in a browser. |
