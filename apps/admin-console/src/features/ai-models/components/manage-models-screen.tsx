@@ -305,7 +305,7 @@ export function ManageModelsScreen() {
           row.original.limitedToPlans ? (
             <span>{availabilityLabel(row.original.limitedToPlans)}</span>
           ) : (
-            <span className="text-muted-foreground" title="Open the model to see who can use it">
+            <span className="text-muted-foreground" title="Open the model to see which plans can use it">
               —
             </span>
           ),
@@ -487,7 +487,7 @@ export function ManageModelsScreen() {
             start={<span>{isFetching && !isLoading ? 'Refreshing' : 'Up to date'}</span>}
             end={
               <span aria-hidden className="font-mono">
-                GET /admin/ai-models
+                Platform model registry
               </span>
             }
           />

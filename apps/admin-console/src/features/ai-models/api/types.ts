@@ -228,6 +228,8 @@ export interface AiModel {
    * reported", never as "all tenants". The availability editor reads the real value from its dry run.
    */
   limitedToPlans?: string[];
+  /** Context window in tokens, when the gateway reports it on the row (absent = not reported). */
+  contextLength?: number | null;
   /** Canonical runtime provider id: ollama | lm-studio | azure | bedrock | built-in | sarvam | … */
   provider?: string | null;
   /** Model architecture family: gemma4, granite, whisper, ... */
