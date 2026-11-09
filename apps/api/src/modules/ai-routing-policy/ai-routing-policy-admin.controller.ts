@@ -16,6 +16,7 @@ import {
   isSuperAdmin,
   isTenantElectableTaskKey,
 } from '@arcaai/applications';
+import { SYSTEM_TENANT_ID } from '@arcaai/domains';
 import {
   BadRequestException,
   Body,
@@ -246,7 +247,7 @@ export class AiRoutingPolicyAdminController {
   ): Promise<TaskDefaultsResponse> {
     this.assertKnownTaskKey(taskKey);
     this.assertKnownTier(tier);
-    return this.routingPolicyService.getTaskDefaults(this.resolveTenantId(tenantId), taskKey, tier);
+    return this.routingPolicyService.getTaskDefaults(this.resolveTierTenantId(tier, tenantId), taskKey, tier);
   }
 
   // AUTH-NOTE: TASK-1166 — as the GET above: `system` is SUPER_ADMIN-only (403), `tenant` follows TASK-1150 AC-38.
@@ -279,7 +280,7 @@ export class AiRoutingPolicyAdminController {
   ): Promise<TaskDefaultsResponse> {
     this.assertKnownTaskKey(taskKey);
     const dto = { ...request, expectedVersion: expectedFromHeader ?? request.expectedVersion };
-    return this.routingPolicyService.replaceTaskDefaults(this.resolveTenantId(tenantId), taskKey, dto);
+    return this.routingPolicyService.replaceTaskDefaults(this.resolveTierTenantId(dto.tier, tenantId), taskKey, dto);
   }
 
   // AUTH-NOTE: TASK-1150 AC-38 — a tenant admin for the three electable keys on its own tenant; super admin otherwise. Enforced in the service.
@@ -513,6 +514,17 @@ export class AiRoutingPolicyAdminController {
     if (!tier || !(TASK_DEFAULT_TIERS as readonly string[]).includes(tier)) {
       throw new BadRequestException(`Unknown tier '${tier ?? ''}'. Valid tiers: ${TASK_DEFAULT_TIERS.join(', ')}`);
     }
+  }
+
+  /**
+   * TASK-1166 (F-2) — the tenant a task-defaults tier acts on. The `system` tier IS the SYSTEM tenant, so a
+   * platform admin needs no working tenant (and no `?tenantId=`) to read or replace it, and a working tenant
+   * never stands in for it. Everyone else goes through `resolveTenantId` unchanged: a tenant admin stays
+   * pinned to its own tenant (another tenant is 404) and the service refuses it the `system` tier (403).
+   */
+  private resolveTierTenantId(tier: TaskDefaultTier | undefined, queryTenantId?: string): string {
+    if (tier === 'system' && isSuperAdmin(this.cls.get('user'))) return SYSTEM_TENANT_ID;
+    return this.resolveTenantId(queryTenantId);
   }
 
   /**

@@ -14,6 +14,7 @@ import { AiRoutingPolicyAdminController } from '../ai-routing-policy-admin.contr
 
 type Ctx = { user?: { roles?: string[] | null; tenantId?: string } | null; tenantId?: string };
 const SUPER: Ctx['user'] = { roles: ['SUPER_ADMIN'] };
+const SYSTEM = '00000000-0000-0000-0000-000000000000';
 const TENANT_ADMIN: Ctx['user'] = { roles: ['TENANT_ADMIN'], tenantId: 'tenant-a' };
 
 function makeController(ctx: Ctx) {
@@ -50,6 +51,32 @@ describe('GET tasks/:taskKey/defaults', () => {
     await expect(controller.getTaskDefaults('text.generation', 'tenant', 'tenant-b')).rejects.toBeInstanceOf(NotFoundException);
     expect(service.getTaskDefaults).not.toHaveBeenCalled();
   });
+
+  // F-2 — the platform default lives in SYSTEM, so a platform admin needs no working tenant to read it.
+  it('tier=system: a platform admin with NO working tenant reads the SYSTEM tier (no 400)', async () => {
+    const { controller, service } = makeController({ user: SUPER });
+    await controller.getTaskDefaults('text.generation', 'system');
+    expect(service.getTaskDefaults).toHaveBeenCalledWith(SYSTEM, 'text.generation', 'system');
+  });
+
+  it('tier=system: a working tenant or ?tenantId= never turns the platform tier into a customer tenant', async () => {
+    const { controller, service } = makeController({ user: SUPER, tenantId: 'working' });
+    await controller.getTaskDefaults('text.generation', 'system', 'other');
+    expect(service.getTaskDefaults).toHaveBeenCalledWith(SYSTEM, 'text.generation', 'system');
+  });
+
+  it('tier=system: a tenant admin stays pinned to its own tenant (the service refuses the tier), and another tenant is still 404', async () => {
+    const { controller, service } = makeController({ user: TENANT_ADMIN, tenantId: 'tenant-a' });
+    await controller.getTaskDefaults('text.generation', 'system');
+    expect(service.getTaskDefaults).toHaveBeenCalledWith('tenant-a', 'text.generation', 'system');
+    await expect(controller.getTaskDefaults('text.generation', 'system', 'tenant-b')).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('tier=tenant: a platform admin with no working tenant and no ?tenantId= is still a 400', async () => {
+    const { controller, service } = makeController({ user: SUPER });
+    await expect(controller.getTaskDefaults('text.generation', 'tenant')).rejects.toBeInstanceOf(BadRequestException);
+    expect(service.getTaskDefaults).not.toHaveBeenCalled();
+  });
 });
 
 describe('PUT tasks/:taskKey/defaults', () => {
@@ -66,7 +93,15 @@ describe('PUT tasks/:taskKey/defaults', () => {
     const { controller, service } = makeController({ user: SUPER, tenantId: 'working' });
     const body = { tier: 'system' as const, candidates: [{ modelId: 'm-1' }], expectedVersion: 3 };
     await controller.replaceTaskDefaults('text.generation', body, undefined);
-    expect(service.replaceTaskDefaults).toHaveBeenCalledWith('working', 'text.generation', body);
+    // F-2: the system tier is scoped to SYSTEM, never to the platform admin's working (customer) tenant.
+    expect(service.replaceTaskDefaults).toHaveBeenCalledWith(SYSTEM, 'text.generation', body);
+  });
+
+  it('tier=system: a platform admin with NO working tenant can replace the platform default (no 400)', async () => {
+    const { controller, service } = makeController({ user: SUPER });
+    const body = { tier: 'system' as const, candidates: [{ modelId: 'm-1' }] };
+    await controller.replaceTaskDefaults('text.generation', body, 4);
+    expect(service.replaceTaskDefaults).toHaveBeenCalledWith(SYSTEM, 'text.generation', { ...body, expectedVersion: 4 });
   });
 
   it('400s an unknown task key', async () => {
