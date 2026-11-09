@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 
 import { AiInferenceActivityService } from '../ai-inference-activity.service';
-import { summarizeRequestAttempts } from '../inference-request-grouping';
+import { requestGroupId, requestTaskAttempts, summarizeRequestAttempts } from '../inference-request-grouping';
 import { encodeCursor } from '../../../common/cursorPagination';
 
 const FROM = '2026-11-01T00:00:00.000Z';
@@ -709,6 +709,47 @@ describe('AiInferenceActivityService', () => {
       expect(detail.tiers[0].attempts.map((attempt) => attempt.id)).toEqual(['w0', 'w1', 'w2']);
     });
 
+    // Owner decision: since F-10 each window has its own request id, so an auxiliary-only request is the trace.
+    describe('an auxiliary-only request grouped by trace', () => {
+      const windowCall = (id: string, requestId: string, seconds: number, totalMs: number) =>
+        attemptRow({
+          id,
+          requestId,
+          traceId: 'trace-1',
+          service: 'nlp',
+          operation: 'guard.pii',
+          provider: 'built-in',
+          connectionId: null,
+          model: 'fastino/GLiNER2-Guardrails-PII-Multi',
+          locality: 'local',
+          startedAt: new Date(`2026-11-01T05:00:0${seconds}.000Z`),
+          totalMs,
+        });
+
+      it("answers by the earliest row's request id whichever id was asked for, with every call of the group", async () => {
+        attempts.findRequestAttempts.mockResolvedValueOnce([windowCall('w0', 'req-a', 0, 50), windowCall('w1', 'req-b', 4, 70), windowCall('w2', 'req-c', 9, 40)]);
+
+        const detail = await service.getRequest('tenant-a', 'req-c');
+
+        expect(attempts.findRequestAttempts).toHaveBeenCalledWith('req-c', 'tenant-a', 200);
+        expect(detail).toMatchObject({ requestId: 'req-a', service: 'nlp', attemptCount: 1, totalLatencyMs: 70 });
+        expect(detail.tiers[0].retries).toBe(0);
+        expect(detail.tiers[0].attempts.map((attempt) => attempt.id)).toEqual(['w0', 'w1', 'w2']);
+      });
+
+      it('lists a row of the group under the id the repository grouped it by', async () => {
+        attempts.groupRequests.mockResolvedValueOnce([
+          groupedRow({ requestId: 'req-a', service: 'nlp', operation: 'guard.pii', attemptCount: 1, totalLatencyMs: 70 }),
+          groupedRow({ requestId: 'req-z' }),
+        ]);
+
+        const page = await service.listRequests('tenant-a', { from: FROM, to: TO, limit: 1 });
+
+        expect(page.data.map((row) => [row.requestId, row.attemptCount])).toEqual([['req-a', 1]]);
+        expect(page.nextCursor).toBe(encodeCursor({ k: '2026-11-01T05:00:00.000Z', id: 'tenant-a:req-a' }));
+      });
+    });
+
     it('still reports real retries of an NLP call and of a chain service', async () => {
       attempts.findRequestAttempts.mockResolvedValueOnce([attemptRow({ id: 'a0', attempt: 0, status: 'error' }), attemptRow({ id: 'a1', attempt: 1 })]);
       expect((await service.getRequest('tenant-a', 'req-1')).tiers[0].retries).toBe(1);
@@ -888,6 +929,43 @@ describe('summarizeRequestAttempts', () => {
       { ...windowCall(1, 50), attempt: 1 },
     ]);
     expect(summary).toMatchObject({ status: 'ok', attemptCount: 2 });
+  });
+
+  // The twin of `requestsCte`'s trace group: the SQL reads the same cases in the domains integration suite.
+  it('an auxiliary-only group with a trace keeps every auxiliary row: nothing of the trace disappears with the second service', () => {
+    const rows = [
+      { ...windowCall(0, 50), traceId: 'trace-1' },
+      { ...windowCall(1, 90), service: 'guardrail', traceId: 'trace-1' },
+    ];
+    expect(requestTaskAttempts(rows)).toHaveLength(2);
+    expect(summarizeRequestAttempts(rows)).toMatchObject({ service: 'nlp', attemptCount: 1, totalLatencyMs: 90 });
+  });
+
+  it('with no trace, auxiliary rows that share one id still read as their first service', () => {
+    expect(requestTaskAttempts([windowCall(0, 50), { ...windowCall(1, 90), service: 'guardrail' }]).map((row) => row.service)).toEqual(['nlp']);
+  });
+
+  it("a chain request sharing a trace with a guard call is still its own service's chain", () => {
+    const summary = summarizeRequestAttempts([
+      { ...windowCall(0, 50), traceId: 'trace-1' },
+      { ...base, status: 'ok', startedAt: at(1), totalMs: 1000, provider: 'lm-studio', model: 'gemma', service: 'text', traceId: 'trace-1' },
+    ]);
+    expect(summary).toMatchObject({ service: 'text', provider: 'lm-studio', attemptCount: 1, totalLatencyMs: 1000 });
+  });
+
+  it("names a group by its earliest row's request id; a tie on position goes to the lowest id", () => {
+    expect(
+      requestGroupId([
+        { ...windowCall(4, 50), requestId: 'req-a' },
+        { ...windowCall(0, 50), requestId: 'req-b' },
+      ]),
+    ).toBe('req-b');
+    expect(
+      requestGroupId([
+        { ...windowCall(0, 50), requestId: 'req-b' },
+        { ...windowCall(0, 50), requestId: 'req-a' },
+      ]),
+    ).toBe('req-a');
   });
 
   it('a chain service keeps every row as an attempt, even at the same position: an STT fallback can share tier 1, attempt 0', () => {

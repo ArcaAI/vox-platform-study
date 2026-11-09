@@ -32,7 +32,24 @@ describe('AiInferenceAttemptRepository — activity reads', () => {
       await repo.groupRequests({ from: FROM, to: TO }, { limit: 10 });
 
       expect(normalised()).not.toMatch(/"tenantId" = \$/);
-      expect(normalised()).toContain('GROUP BY "tenantId", "requestId"');
+      expect(normalised()).toContain('GROUP BY "tenantId", "groupKey"');
+    });
+
+    it('keys an auxiliary-only request on its trace, a chain request on its id, and decides that before the task filters', async () => {
+      await repo.groupRequests({ from: FROM, to: TO, service: 'nlp' }, { limit: 10 });
+
+      const sql = normalised();
+      expect(sql).toContain('PARTITION BY "tenantId", "requestId"');
+      expect(sql).toContain(`COALESCE('trace:' || "groupTraceId", 'request:' || "requestId") AS "groupKey"`);
+      expect(sql).toContain('WHERE "groupTraceId" IS NOT NULL OR "service" = "taskService"');
+      // The kind of a request cannot depend on what the caller filtered: a chain request stays one.
+      expect(sql.indexOf('"auxiliaryOnly"')).toBeLessThan(sql.search(/"service" = \$\d+/));
+    });
+
+    it("names the request by its earliest row's id, the id the keyset and the detail link carry", async () => {
+      await repo.groupRequests({ from: FROM, to: TO }, { limit: 10 });
+
+      expect(normalised()).toContain(`(ARRAY_AGG("requestId" ORDER BY "startedAt", "tier", "attempt", "requestId" COLLATE "C"))[1] AS "requestId"`);
     });
 
     it('pins the read to the named tenant, as a bound value', async () => {
@@ -241,14 +258,27 @@ describe('AiInferenceAttemptRepository — activity reads', () => {
       expect(normalised()).toMatch(/"requestId" = \$\d+/);
       expect(normalised()).toMatch(/"tenantId" = \$\d+/);
       expect(normalised()).toContain('ORDER BY "tenantId", "tier", "attempt", "startedAt"');
-      expect(lastSql().values).toEqual(['req-1', 'tenant-a', 200]);
+      // The id and the tenant bound both the anchor and the plain read, and the limit stays last.
+      expect(lastSql().values.filter((value) => value === 'req-1')).toHaveLength(2);
+      expect(lastSql().values.filter((value) => value === 'tenant-a')).toHaveLength(2);
+      expect(lastSql().values[lastSql().values.length - 1]).toBe(200);
     });
 
     it('reads across tenants when none is named', async () => {
       await repo.findRequestAttempts('req-1', undefined, 200);
 
       expect(normalised()).not.toMatch(/"tenantId" = \$/);
-      expect(lastSql().values).toEqual(['req-1', 200]);
+      expect(lastSql().values.filter((value) => value === 'req-1')).toHaveLength(2);
+      expect(lastSql().values[lastSql().values.length - 1]).toBe(200);
+    });
+
+    it("finds a trace's other requests per tenant, inside the request-span slack, never scanning the table", async () => {
+      await repo.findRequestAttempts('req-1', 'tenant-a', 200);
+
+      const sql = normalised();
+      expect(sql).toContain('p."tenantId" = a."tenantId" AND p."traceId" = a."traceId"');
+      expect(sql).toMatch(/p\."startedAt" >= a\."startedAt" - make_interval\(secs => \$\d+\) AND p\."startedAt" < a\."startedAt" \+ make_interval\(secs => \$\d+\)/);
+      expect(lastSql().values).toContain(3600);
     });
   });
 });
