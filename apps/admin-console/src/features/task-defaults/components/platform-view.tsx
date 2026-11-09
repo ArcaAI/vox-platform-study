@@ -32,7 +32,7 @@ export function PlatformView({ rows, candidates }: { rows: readonly RoutingRow[]
   return (
     <div className="flex flex-col gap-4">
       <div className="bg-card overflow-x-auto rounded-lg border">
-        <Table aria-label="Platform task defaults">
+        <Table aria-label="Platform task defaults" className="[&_td:not(:last-child)]:whitespace-normal [&_th]:whitespace-normal [&_td]:break-words">
           <TableHeader>
             <TableRow>
               <TableHead>Task</TableHead>
@@ -87,7 +87,7 @@ export function PlatformView({ rows, candidates }: { rows: readonly RoutingRow[]
                     )}
                   </TableCell>
                   <TableCell>{primary ? <StatusBadge tone="ok">Ready</StatusBadge> : <StatusBadge tone="warn">No default</StatusBadge>}</TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="text-right whitespace-nowrap">
                     <Button size="sm" variant="outline" onClick={() => setEditing(task)} aria-label={`Edit ${task.label}`}>
                       <IconPencil aria-hidden />
                       Edit

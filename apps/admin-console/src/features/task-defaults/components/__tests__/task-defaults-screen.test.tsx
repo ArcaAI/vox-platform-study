@@ -54,6 +54,15 @@ describe('TaskDefaultsScreen — platform view', () => {
     expect(within(embeddings).queryByRole('button', { name: /Edit/ })).toBeNull();
   });
 
+  it('keeps the platform table inside 1280 px: cells wrap and the Edit column never clips (F-11)', async () => {
+    stubFetch();
+    renderWithProviders(<TaskDefaultsScreen />);
+    const table = await screen.findByRole('table', { name: 'Platform task defaults' });
+    expect(table.className).toContain('[&_td:not(:last-child)]:whitespace-normal');
+    expect(table.className).toContain('[&_th]:whitespace-normal');
+    expect(within(table).getByRole('button', { name: 'Edit Text generation' }).closest('td')!.className).toContain('whitespace-nowrap');
+  });
+
   it('shows skeletons while the rows load', () => {
     stubFetch();
     renderWithProviders(<TaskDefaultsScreen />);
@@ -156,6 +165,17 @@ describe('TaskDefaultsScreen — tenant view', () => {
     const table = await screen.findByRole('table', { name: 'Your task defaults' });
     const stt = within(table).getByRole('row', { name: /Speech-to-text/ });
     expect(within(stt).getByText('Platform default (inherited)')).toBeDefined();
+  });
+
+  it('keeps the tenant table inside 1280 px and words the Embeddings row as a sentence (F-11, F-12)', async () => {
+    stubFetch({ session: TENANT_SESSION, rows: { [SYSTEM]: PLATFORM_ROWS, [NILAVU]: [] }, agents });
+    renderWithProviders(<TaskDefaultsScreen />);
+    const table = await screen.findByRole('table', { name: 'Your task defaults' });
+    expect(table.className).toContain('[&_td:not(:last-child)]:whitespace-normal');
+    const embeddings = within(table).getByRole('row', { name: /Embeddings/ });
+    expect(embeddings.textContent).not.toMatch(/HOPE is chosen and run by HOPE/);
+    expect(embeddings.textContent).toMatch(/HOPE chooses and runs the model that powers search in your Knowledge Base( \(currently [^)]+\))?\. You can.t change it\./);
+    expect(embeddings.querySelector('td[colspan]')!.className).toContain('whitespace-normal');
   });
 
   it("shows step 4's real platform model and provider from the read-only projection, never reading SYSTEM rows", async () => {

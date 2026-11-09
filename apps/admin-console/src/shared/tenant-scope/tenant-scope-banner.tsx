@@ -22,7 +22,7 @@ export function TenantScopeBanner() {
   return (
     <div role="status" className="bg-info/10 text-foreground flex items-center gap-2 px-4 py-1.5 text-sm">
       <IconBuilding aria-hidden className="text-info size-4 shrink-0" />
-      <span className="min-w-0 truncate">
+      <span className="min-w-0 truncate" title={`Acting on «${name}»`}>
         Acting on <span className="font-medium">«{name}»</span> — tenant-scoped actions run against this tenant&apos;s data.
       </span>
     </div>

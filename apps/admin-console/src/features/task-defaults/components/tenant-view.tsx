@@ -62,7 +62,7 @@ export function TenantView({
   return (
     <div className="flex flex-col gap-4">
       <div className="bg-card overflow-x-auto rounded-lg border">
-        <Table aria-label="Your task defaults">
+        <Table aria-label="Your task defaults" className="[&_td:not(:last-child)]:whitespace-normal [&_th]:whitespace-normal [&_td]:break-words">
           <TableHeader>
             <TableRow>
               <TableHead>Task</TableHead>
@@ -128,9 +128,16 @@ export function TenantView({
                   <span className="text-muted-foreground text-xs">Set by HOPE</span>
                 </div>
               </TableCell>
-              <TableCell colSpan={4}>
+              <TableCell colSpan={4} className="whitespace-normal">
                 <span className="text-muted-foreground text-sm">
-                  {candidates.embeddings ? <span className="font-mono">{candidates.embeddings.name}</span> : 'HOPE'} is chosen and run by HOPE for search in your Knowledge Base. You can&rsquo;t change it.
+                  HOPE chooses and runs the model that powers search in your Knowledge Base
+                  {candidates.embeddings ? (
+                    <>
+                      {' '}
+                      (currently <span className="font-mono">{candidates.embeddings.name}</span>)
+                    </>
+                  ) : null}
+                  . You can&rsquo;t change it.
                 </span>
               </TableCell>
             </TableRow>

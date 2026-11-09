@@ -43,7 +43,7 @@ export function WorkingTenantBanner({ session }: { session: SafeSession }) {
   return (
     <div role="status" className="bg-warning/10 text-foreground flex items-center gap-2 border-b px-4 py-1.5 text-sm">
       <IconAlertTriangle aria-hidden className="text-warning size-4 shrink-0" />
-      <span className="min-w-0 truncate">
+      <span className="min-w-0 truncate" title={`Acting on: «${name}»`}>
         Acting on: <span className="font-medium">«{name}»</span> — tenant-scoped actions run against this tenant&apos;s data.
       </span>
       <Button variant="ghost" size="sm" className="ml-auto shrink-0" disabled={pending} onClick={() => void run()}>
@@ -65,7 +65,7 @@ export function ImpersonationBanner({ session }: { session: SafeSession }) {
   return (
     <div role="status" className="bg-destructive/10 text-foreground flex items-center gap-2 border-b px-4 py-1.5 text-sm">
       <IconSpy aria-hidden className="text-destructive size-4 shrink-0" />
-      <span className="min-w-0 truncate">
+      <span className="min-w-0 truncate" title={`Impersonating «${name}»`}>
         Impersonating <span className="font-medium">«{name}»</span> — every action is audit-flagged.
       </span>
       <Button variant="destructive" size="sm" className="ml-auto shrink-0" disabled={pending} onClick={() => void run()}>
