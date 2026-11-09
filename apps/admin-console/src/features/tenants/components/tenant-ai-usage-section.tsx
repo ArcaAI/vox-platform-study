@@ -64,8 +64,8 @@ export function TenantAiUsageSection({ tenantId }: { tenantId: string }) {
         <p className="text-muted-foreground bg-card rounded-lg border p-4 text-sm">No inference requests in the last 24 hours</p>
       ) : summary.data ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Tile label="Requests" value={formatNumber(summary.data.requests)} hint={`${formatNumber(summary.data.attempts)} attempts`} />
-          <Tile label="Failed requests" value={formatPercent(summary.data.failurePct)} hint={`${formatNumber(summary.data.failedRequests)} requests`} />
+          <Tile label="Requests" value={formatNumber(summary.data.requests)} hint={pluralize(summary.data.attempts, 'attempt')} />
+          <Tile label="Failed requests" value={formatPercent(summary.data.failurePct)} hint={pluralize(summary.data.failedRequests, 'request')} />
           <Tile label="Served by a fallback tier" value={formatPercent(summary.data.fallbackServedPct)} hint="Of requests that were served" />
           <Tile label="p95 latency" value={formatLatency(summary.data.p95LatencyMs)} />
         </div>

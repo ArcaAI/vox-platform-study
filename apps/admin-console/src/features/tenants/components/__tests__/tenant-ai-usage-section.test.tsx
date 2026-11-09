@@ -133,6 +133,14 @@ describe('TenantAiUsageSection', () => {
     expect(await screen.findByText('No inference requests in the last 24 hours')).toBeDefined();
   });
 
+  // TASK-1166 F-7: "1 requests" / "1 attempts".
+  it('says "1 request" and "1 attempt" in the singular', async () => {
+    stubFetch({ summary: { ...SUMMARY, requests: 1, attempts: 1, failedRequests: 1 } });
+    renderWithProviders(<TenantAiUsageSection tenantId={TENANT} />);
+    expect(await screen.findByText('1 attempt')).toBeDefined();
+    expect(screen.getByText('1 request')).toBeDefined();
+  });
+
   it('is axe-clean', async () => {
     stubFetch();
     const { container } = renderWithProviders(<TenantAiUsageSection tenantId={TENANT} />);
