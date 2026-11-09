@@ -14,7 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { formatDurationMs, formatNumber, formatPercent } from '@/shared/format';
 import type { ProviderActivity } from '../../api/provider-plane';
 import type { ProviderService } from '../../api/types';
-import { CAPABILITY_LABELS, CLOUD_VENDOR_COPY, INFERENCE_CAPABILITIES, isCloudVendor, providerHref } from '../../model/provider-catalogue';
+import { CAPABILITY_LABELS, INFERENCE_CAPABILITIES, providerHref, providerKindOf, providerTypeLabelOf } from '../../model/provider-catalogue';
 import { DeleteEndpointDialog, SuspendEndpointDialog, type GovernedEndpoint } from '../shared/endpoint-governance-dialogs';
 import { FilterSelect, ListError } from './built-in-providers-tab';
 
@@ -85,9 +85,13 @@ export function endpointServingStatus(endpoint: Pick<TenantEndpointSummary, 'att
   return { label: 'Serving', role: 'success' };
 }
 
+/** Vendor ids the shared label table does not name; every other id falls back to `providerTypeLabelOf`. */
+const EXTRA_VENDOR_LABELS: Readonly<Record<string, string>> = { 'azure-foundry': 'Azure AI Foundry' };
+
+/** "<type> · Cloud" or "<type> · Self-hosted", from the same `providerKindOf` the other screens use (N-1). */
 export function endpointTypeLabel(provider: string): string {
-  if (isCloudVendor(provider)) return `${CLOUD_VENDOR_COPY[provider].label} · Cloud`;
-  return 'Custom (OpenAI-compatible) · Self-hosted';
+  const kind = providerKindOf({ provider }) === 'cloud' ? 'Cloud' : 'Self-hosted';
+  return `${EXTRA_VENDOR_LABELS[provider] ?? providerTypeLabelOf({ provider })} · ${kind}`;
 }
 
 export interface TenantEndpointsTabProps {
@@ -113,7 +117,7 @@ export function TenantEndpointsTab({ endpoints, isLoading, isError, onRetry }: T
     return endpoints.filter((endpoint) => {
       if (needle && !`${endpoint.tenantName} ${endpoint.name} ${endpoint.slug}`.toLowerCase().includes(needle)) return false;
       if (tenant !== 'all' && endpoint.tenantId !== tenant) return false;
-      if (kind !== 'all' && (isCloudVendor(endpoint.provider) ? 'cloud' : 'self-hosted') !== kind) return false;
+      if (kind !== 'all' && providerKindOf(endpoint) !== kind) return false;
       if (capability !== 'all' && !endpoint.capabilities.includes(capability as ProviderService)) return false;
       return true;
     });
