@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 774 component schemas the generated surface transitively
+ * Only the 779 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -4748,6 +4748,48 @@ export interface HarnessPolicyResponse {
   version: number;
   /** Warm-start toggle (null = harness env default). */
   warmStartEnabled?: boolean | null;
+}
+
+export interface HopeServiceConnectionResponse {
+  connectionId: string;
+  name: string;
+  slug: string;
+}
+
+export interface HopeServiceModelResponse {
+  id: string;
+  name: string | null;
+  slug: string;
+}
+
+export interface HopeServiceQueueResponse {
+  /** Jobs waiting. `null` = the service does not report it. */
+  depth: number | null;
+  name: string;
+  /** Age of the oldest waiting job in ms. `null` = not reported. */
+  oldestAgeMs: number | null;
+}
+
+export interface HopeServiceResponse {
+  /** ISO time of the readiness observation this status comes from. */
+  checkedAt: string | null;
+  detail: string | null;
+  id: 'stt' | 'stt-worker' | 'nlp' | 'guardrail' | 'tts';
+  /** SYSTEM `AiModel` rows this service serves. */
+  models: HopeServiceModelResponse[];
+  queue: HopeServiceQueueResponse;
+  /** The SYSTEM provider connection the models are served through, if any. */
+  reachedThrough: HopeServiceConnectionResponse;
+  /** `NOT_CHECKED` = no observation exists, which is not the same as down. */
+  status: 'HEALTHY' | 'DEGRADED' | 'UNREACHABLE' | 'NOT_CHECKED';
+  /** Service version. `null` = not reported. */
+  version: string | null;
+}
+
+export interface HopeServicesResponse {
+  /** When the underlying readiness observation was taken; `null` when there is none. */
+  checkedAt: string | null;
+  services: HopeServiceResponse[];
 }
 
 export interface HubFileResponse {

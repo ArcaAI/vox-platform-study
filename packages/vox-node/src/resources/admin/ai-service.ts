@@ -10,7 +10,7 @@
 
 import { AdminResource } from './admin-resource';
 import type { AdminRequestOptions } from './admin-resource';
-import type { InferenceReadinessResponse, MlflowStatusResponse } from './schemas';
+import type { HopeServicesResponse, InferenceReadinessResponse, MlflowStatusResponse } from './schemas';
 
 /**
  * `hope.admin.aiService` — the `svc:admin:ai-service:manage` administration area.
@@ -20,7 +20,7 @@ import type { InferenceReadinessResponse, MlflowStatusResponse } from './schemas
  * names the scope in that error's message.
  *
  * Backed by controller AiServiceAdminController
- * (9 routes). Several controllers sharing one scope share one
+ * (10 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -50,6 +50,22 @@ export class AdminAiServiceResource extends AdminResource {
     return this.request<unknown>({
       method: 'GET',
       path: 'admin/ai-services/guardrail/status',
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * HOPE’s own services — STT, STT worker, NLP, guardrail, TTS — as the last readiness observation saw them
+   *
+   * Per service: status, version, when it was observed, the SYSTEM models it serves, the SYSTEM connection they are reached through, and (STT worker) the queue. READS NOTHING LIVE — status comes from the stored readiness snapshot (`POST readiness/refresh` takes a new one). `NOT_CHECKED` means no observation exists (the STT worker writes no heartbeat); `version: null` and `queue.depth: null` mean the service does not report them.
+   *
+   * `GET /api/v1/admin/ai-services/hope-services` — `AiServiceAdminController.hopeServices`.
+   */
+  hopeServices(options: AdminRequestOptions = {}): Promise<HopeServicesResponse> {
+    return this.request<HopeServicesResponse>({
+      method: 'GET',
+      path: 'admin/ai-services/hope-services',
       signal: options.signal,
       timeoutMs: options.timeoutMs,
     });

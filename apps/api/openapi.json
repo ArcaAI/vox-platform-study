@@ -19820,6 +19820,164 @@
         ],
         "type": "object"
       },
+      "HopeServiceConnectionResponse": {
+        "properties": {
+          "connectionId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "connectionId",
+          "slug",
+          "name"
+        ],
+        "type": "object"
+      },
+      "HopeServiceModelResponse": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "name"
+        ],
+        "type": "object"
+      },
+      "HopeServiceQueueResponse": {
+        "properties": {
+          "depth": {
+            "description": "Jobs waiting. `null` = the service does not report it.",
+            "nullable": true,
+            "type": "number"
+          },
+          "name": {
+            "example": "stt-batch",
+            "type": "string"
+          },
+          "oldestAgeMs": {
+            "description": "Age of the oldest waiting job in ms. `null` = not reported.",
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "depth",
+          "oldestAgeMs"
+        ],
+        "type": "object"
+      },
+      "HopeServiceResponse": {
+        "properties": {
+          "checkedAt": {
+            "description": "ISO time of the readiness observation this status comes from.",
+            "nullable": true,
+            "type": "string"
+          },
+          "detail": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "enum": [
+              "stt",
+              "stt-worker",
+              "nlp",
+              "guardrail",
+              "tts"
+            ],
+            "type": "string"
+          },
+          "models": {
+            "description": "SYSTEM `AiModel` rows this service serves.",
+            "items": {
+              "$ref": "#/components/schemas/HopeServiceModelResponse"
+            },
+            "type": "array"
+          },
+          "queue": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HopeServiceQueueResponse"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "reachedThrough": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HopeServiceConnectionResponse"
+              }
+            ],
+            "description": "The SYSTEM provider connection the models are served through, if any.",
+            "nullable": true,
+            "type": "object"
+          },
+          "status": {
+            "description": "`NOT_CHECKED` = no observation exists, which is not the same as down.",
+            "enum": [
+              "HEALTHY",
+              "DEGRADED",
+              "UNREACHABLE",
+              "NOT_CHECKED"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "Service version. `null` = not reported.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "detail",
+          "version",
+          "checkedAt",
+          "models",
+          "reachedThrough",
+          "queue"
+        ],
+        "type": "object"
+      },
+      "HopeServicesResponse": {
+        "properties": {
+          "checkedAt": {
+            "description": "When the underlying readiness observation was taken; `null` when there is none.",
+            "nullable": true,
+            "type": "string"
+          },
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/HopeServiceResponse"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "services",
+          "checkedAt"
+        ],
+        "type": "object"
+      },
       "HubFileResponse": {
         "properties": {
           "path": {
@@ -29555,6 +29713,44 @@
           "tenantId",
           "entitled",
           "connections"
+        ],
+        "type": "object"
+      },
+      "PlatformDefaultsOffResponse": {
+        "properties": {
+          "count": {
+            "description": "Customer tenants whose effective \"follow platform defaults\" is off for this task.",
+            "type": "number"
+          },
+          "taskKey": {
+            "type": "string"
+          },
+          "tenants": {
+            "items": {
+              "$ref": "#/components/schemas/PlatformDefaultsOffTenant"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "taskKey",
+          "count",
+          "tenants"
+        ],
+        "type": "object"
+      },
+      "PlatformDefaultsOffTenant": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
         ],
         "type": "object"
       },
@@ -49932,6 +50128,40 @@
         ]
       }
     },
+    "/api/v1/admin/ai-services/hope-services": {
+      "get": {
+        "description": "Per service: status, version, when it was observed, the SYSTEM models it serves, the SYSTEM connection they are reached through, and (STT worker) the queue. READS NOTHING LIVE — status comes from the stored readiness snapshot (`POST readiness/refresh` takes a new one). `NOT_CHECKED` means no observation exists (the STT worker writes no heartbeat); `version: null` and `queue.depth: null` mean the service does not report them.",
+        "operationId": "AiServiceAdminController_hopeServices",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HopeServicesResponse"
+                }
+              }
+            },
+            "description": "The five HOPE services."
+          },
+          "403": {
+            "description": "Caller is not a super admin, or presented an API key (this plane is JWT/service-account only)."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "HOPE’s own services — STT, STT worker, NLP, guardrail, TTS — as the last readiness observation saw them",
+        "tags": [
+          "admin-ai-services"
+        ]
+      }
+    },
     "/api/v1/admin/ai-services/mlflow/experiments": {
       "get": {
         "description": "Proxies MLflow’s own `GET /api/2.0/mlflow/experiments/search`. Response shape is UPSTREAM-OWNED and passed through verbatim.",
@@ -69761,6 +69991,40 @@
           }
         ],
         "summary": "The platform task defaults, as a tenant may see them",
+        "tags": [
+          "admin-ai-routing-policies"
+        ]
+      }
+    },
+    "/api/v1/admin/routing-policies/platform-defaults-off": {
+      "get": {
+        "description": "For text.generation, stt.transcribe and tts.synthesize: the customer tenants whose effective \"follow platform defaults\" value (per-task override, else tenant-wide, each tenant → SYSTEM) is off. Two reads across tenants. Platform administrators only.",
+        "operationId": "AiRoutingPolicyAdminController_listPlatformDefaultsOff",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformDefaultsOffResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "description": "Platform administrators only."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Tenants with \"use platform defaults\" off, per task",
         "tags": [
           "admin-ai-routing-policies"
         ]
