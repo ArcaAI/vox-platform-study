@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending (Phase 1–3 written, waiting for owner approval) |
+| Status | In Progress — plan approved 2026-11-10; lanes running |
 | Type | feature (follow-up) |
 | Tier | Major (crosses TS and three Python services; error contract; two additive wire fields) |
 | Base branch | `dev-2.3` |

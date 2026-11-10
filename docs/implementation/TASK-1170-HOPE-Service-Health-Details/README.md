@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending — Phase 1–3 written 2026-11-10, waiting for owner approval (gate below) |
+| Status | In Progress — plan approved 2026-11-10; lanes running |
 | Type | feature (follow-up) |
 | Tier | **Major** — crosses services (Python `apps/stt` worker → Redis → TS gateway → console), adds a cross-language wire contract (worker heartbeat key), and changes documented API artifacts (additive `version` on the monitoring heartbeat DTO; `stt_batch` example on the HOPE services DTO). No DB, no tenancy/authz change, no config-tier change. |
 | Base branch | `dev-2.3` |
