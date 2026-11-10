@@ -30,7 +30,12 @@ describe('TaskDefaultsScreen — platform view, tenants that turned platform def
     const text = within(table).getByRole('row', { name: /Text generation/ });
     expect(await within(text).findByText(/^2 of /)).toBeDefined();
     expect(within(text).queryByText('Not available')).toBeNull();
-    expect(within(within(table).getByRole('row', { name: /Speech-to-text/ })).getByText(/^0 of /)).toBeDefined();
+    // "Tenants overriding" can also read "0 of 3", so read the cell under this column's header.
+    const offColumn = within(table)
+      .getAllByRole('columnheader')
+      .findIndex((header) => header.textContent === 'Turned platform defaults off');
+    const sttCells = Array.from(within(table).getByRole('row', { name: /Speech-to-text/ }).querySelectorAll('th, td'));
+    expect(sttCells[offColumn]?.textContent).toMatch(/^0 of /);
   });
 
   it('shows "—" when the read fails, without crashing', async () => {
