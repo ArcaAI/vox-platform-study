@@ -806,7 +806,7 @@ The 160-stream phase (refusals at the cap) did not run.
 | 8 | 8 / 0 | 698 / 1,644 ms | 10.1 | 1.0 s | 99 % | 0.06 |
 | 16 | 16 / 0 | 1,803 / 7,616 ms | 11.3 | 2.5 to 4.2 s | 100 % | 0.13 |
 
-All 30 sessions closed cleanly (close code 1000), no error frames, no gaps, driver lag p95 1 to 2 ms.
+All 29 sessions of the sweep closed cleanly (close code 1000), no error frames, no gaps, driver lag p95 1 to 2 ms.
 
 **Findings**
 
@@ -830,7 +830,7 @@ All 30 sessions closed cleanly (close code 1000), no error frames, no gaps, driv
 
 **Readiness verdict.** Observability and load shedding (Layer 1) work on dev. The solution is **not ready** to drive autoscaling or to page on overload: the chosen signal misses the overload it is meant to catch (E-3), the scaler itself has never run, and nothing was measured on production hardware.
 
-**Left on dev:** 31 short realtime sessions of synthetic audio in the Global playground tenant. The test files were removed from the pod, the temporary cluster access file was deleted, and no setting, model or workload was changed.
+**Left on dev:** 30 short realtime sessions (29 in the sweep, 1 smoke run) of synthetic audio in the Global playground tenant. The test files were removed from the pod, the temporary cluster access file was deleted, and no setting, model or workload was changed.
 
 ## 9. References
 
