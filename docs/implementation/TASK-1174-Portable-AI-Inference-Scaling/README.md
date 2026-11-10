@@ -663,7 +663,9 @@ keda/render.test.sh   all assertions passed
 reviewer probes (17 files) and evasion fixture   every one rejected (rc=1)
 ```
 
-NOT RUN: the deployment repo's GitLab pipeline (nothing is pushed); the `orbstack` overlay render (fails before and after for missing local files, and is not in the CI overlay list); the other `check-*.py` CI jobs (their inputs are unchanged except the two ConfigMaps).
+The deployment branch was pushed on 2026-11-11 (owner: "Yes, push branch") as `origin/task-1174-inference-scaling` at `faa91af`; `main` is unchanged at `9244370`. GitLab pipeline #1656 **passed** on it in 43 s: `render` and all 15 `validate` jobs, including the new `autoscaling` job and the extended `prometheus-config`; no failed job.
+
+NOT RUN: the `orbstack` overlay render (fails before and after for missing local files, and is not in the CI overlay list); the other `check-*.py` CI jobs (their inputs are unchanged except the two ConfigMaps).
 
 ### 8.4 Reviews
 
@@ -761,3 +763,4 @@ Not verified in this draft, to check before relying on them: the NVIDIA driver's
 | 2026-11-10 | Owner assigned **TASK-1174**; folder and title renamed from `TASK-TBD`. Still a draft: plan not yet approved, OQ-1 to OQ-10 open. |
 | 2026-11-10 | Owner approval recorded (OD-1 to OD-13). Contracts C-1 to C-9 frozen, lanes V, R, D, K, C, N, S defined, AC-5 wording made exact. Status In Progress. |
 | 2026-11-10 | Build, three review rounds and two fix rounds completed; merged to local `dev-2.3` (`007eadad1`, `1443d9f8b`) and to the local deployment branch `task-1174-inference-scaling` (`faa91af`). Contracts amended (C-2, C-3, C-5, C-8, C-10a to C-10d). Rule 7 of §4.6 corrected. Status Review. Live proof NOT RUN. |
+| 2026-11-11 | Owner: "Yes, push branch". Deployment branch pushed as `origin/task-1174-inference-scaling` (`faa91af`); `main` untouched. Pipeline #1656 passed (16 jobs, 43 s). `dev-2.3` not pushed. |
