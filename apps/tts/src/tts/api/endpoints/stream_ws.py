@@ -27,7 +27,12 @@ from tts.core.logging import get_logger
 from tts.core.service_auth import dev_bypass_active, token_accepted
 from tts.core.usage import compute_audio_seconds, count_characters, record_usage_metrics
 from tts.providers.base import AudioFormat, SynthesisStream
-from tts.routing.router import AllProvidersUnavailableError
+from tts.routing.router import (
+    PLATFORM_DEFAULTS_OFF_CODE,
+    PLATFORM_DEFAULTS_OFF_MESSAGE,
+    AllProvidersUnavailableError,
+    PlatformDefaultsOffError,
+)
 from tts.spec import ResolvedTtsSpec, candidate_chain
 
 logger = get_logger(__name__)
@@ -145,6 +150,10 @@ async def audio_stream(ws: WebSocket) -> None:
         await _send_error(ws, _ERR_INVALID_INPUT, "missing or invalid resolved_spec")
         return
     provider_overrides = _provider_overrides(init.get("provider_overrides"))
+    # TASK-1169 (OD-5) — beside `provider_overrides`, set only when the tenant's switch left the
+    # platform default out. A flagged run-out answers `PLATFORM_DEFAULTS_OFF`, not
+    # `provider_unavailable`. Only a literal `true` counts.
+    platform_defaults_off = init.get("platform_defaults_off") is True
 
     # Resolved once, up front: the voice is fixed for the session's lifetime (one init → one
     # stream), and the two failure modes must stay distinguishable — a voice this agent's models
@@ -157,6 +166,8 @@ async def audio_stream(ws: WebSocket) -> None:
     if not chain:
         if voice is not None:
             await _send_error(ws, _ERR_INVALID_VOICE, "unknown voice for the resolved agent")
+        elif platform_defaults_off:
+            await _send_error(ws, PLATFORM_DEFAULTS_OFF_CODE, PLATFORM_DEFAULTS_OFF_MESSAGE)
         else:
             await _send_error(ws, _ERR_PROVIDER, "no provider available for this voice")
         return
@@ -172,7 +183,11 @@ async def audio_stream(ws: WebSocket) -> None:
             fmt=AudioFormat.PCM,
             speed=speed,
             provider_overrides=provider_overrides,
+            platform_defaults_off=platform_defaults_off,
         )
+    except PlatformDefaultsOffError:
+        await _send_error(ws, PLATFORM_DEFAULTS_OFF_CODE, PLATFORM_DEFAULTS_OFF_MESSAGE)
+        return
     except AllProvidersUnavailableError:
         await _send_error(ws, _ERR_PROVIDER, "no provider available for this voice")
         return
@@ -199,6 +214,8 @@ async def audio_stream(ws: WebSocket) -> None:
             await ws.send_bytes(chunk.data)
         interrupted = False
         await ws.send_json({"type": "done"})
+    except PlatformDefaultsOffError:
+        await _send_error_frame(ws, PLATFORM_DEFAULTS_OFF_CODE, PLATFORM_DEFAULTS_OFF_MESSAGE)
     except AllProvidersUnavailableError:
         # NOT `_send_error` here — it also closes the socket, which would ship
         # before the usage frame below. Close happens once, in `finally`.

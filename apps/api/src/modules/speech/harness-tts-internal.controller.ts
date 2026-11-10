@@ -3,6 +3,8 @@ import {
   IConfigService,
   IEntitlementsService,
   IUsageLedgerService,
+  PLATFORM_DEFAULTS_OFF_REASON,
+  PlatformDefaultsOffException,
   SecretsService,
   TtsAgentResolverService,
   UsageIdempotencyKey,
@@ -23,7 +25,7 @@ import { classifyDownstreamFailure, downstreamStatusFor } from '../../filters/do
 import { HarnessServiceTokenGuard } from '../consultation/harness-service-token.guard';
 import { recordUsageEmissionFailure } from '../../observability/usage-emission-metric';
 import { classifyTtsProvider, isAttributableTtsProvider } from './tts-provider-classification';
-import { resolveTtsRequestConfig } from './tts-tenant-config';
+import { resolveTtsRequestConfig, upstreamSaysPlatformDefaultsOff } from './tts-tenant-config';
 import { InternalTenantLockGuard } from '../../guards/internal-tenant-lock.guard';
 
 // Raw s16le mono PCM: 2 bytes/sample; WAV carries the same payload behind a fixed 44-byte
@@ -191,6 +193,19 @@ export class HarnessTtsInternalController {
           timeout: 300_000,
         });
       } catch (err) {
+        // TASK-1169 (AC-15) — a flagged chain apps/tts could not serve answers the harness with
+        // the 503 `code: PLATFORM_DEFAULTS_OFF` body its `ApiServiceError.code` reads (AC-7).
+        if (forwardBody.platform_defaults_off === true && (await upstreamSaysPlatformDefaultsOff(err))) {
+          this.logger.warn({
+            message: 'TTS chain exhausted with the platform default left out (harness synthesis)',
+            reason: PLATFORM_DEFAULTS_OFF_REASON,
+            tenantId: dto.tenantId,
+            taskKey: 'tts.synthesize',
+            upstreamStatus: (err as AxiosError)?.response?.status,
+          });
+          const slug = (forwardBody.resolved_spec as { agent?: { slug?: string } } | undefined)?.agent?.slug;
+          throw new PlatformDefaultsOffException('tts.synthesize', slug ?? dto.agentSlug ?? 'unknown');
+        }
         throw this.upstreamException(err);
       }
 
@@ -235,7 +250,7 @@ export class HarnessTtsInternalController {
     if (dto.speed !== undefined) body.speed = dto.speed;
 
     if (!this.ttsAgentResolver) return body;
-    const { spec, overrides } = await resolveTtsRequestConfig(dto.tenantId, {
+    const { spec, overrides, platformDefaultsOff } = await resolveTtsRequestConfig(dto.tenantId, {
       ttsAgentResolver: this.ttsAgentResolver,
       agentSlug: dto.agentSlug,
     });
@@ -247,6 +262,7 @@ export class HarnessTtsInternalController {
       ...(dto.speed !== undefined || spec.primary.parameters.speed !== null ? { speed: dto.speed ?? spec.primary.parameters.speed } : {}),
       resolved_spec: spec,
       ...(Object.keys(overrides).length > 0 ? { provider_overrides: overrides } : {}),
+      ...(platformDefaultsOff ? { platform_defaults_off: true } : {}),
     };
   }
 

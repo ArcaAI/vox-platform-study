@@ -1,6 +1,8 @@
 import {
   Authorize,
   IActiveUserContext,
+  PLATFORM_DEFAULTS_OFF_REASON,
+  PlatformDefaultsOffException,
   IConfigService,
   IEntitlementsService,
   IUsageLedgerService,
@@ -22,7 +24,7 @@ import { classifyDownstreamFailure, downstreamStatusFor } from '../../filters/do
 import type { Response } from 'express';
 import { recordUsageEmissionFailure } from '../../observability/usage-emission-metric';
 import { type ProviderFunding, classifyTtsProvider, isAttributableTtsProvider } from './tts-provider-classification';
-import { resolveTtsRequestConfig } from './tts-tenant-config';
+import { resolveTtsRequestConfig, upstreamSaysPlatformDefaultsOff } from './tts-tenant-config';
 import { RequiredScopes } from '../../decorators';
 
 // Raw s16le mono PCM: 2 bytes/sample. WAV carries the same payload behind a
@@ -65,6 +67,12 @@ interface SpeechSynthesizeRequest {
   // ignores it (it reads named credential keys only); the gateway reads it back
   // when it stamps the usage row. Absent ⇒ `'tenant'`.
   provider_overrides?: Record<string, { api_key: string; region?: string; base_url?: string; funding?: ProviderFunding }>;
+  /**
+   * TASK-1169 (OD-5) — set only when the tenant's "Follow platform defaults" switch left the
+   * platform default out of the resolved chain; `apps/tts` then names a run-out
+   * `PLATFORM_DEFAULTS_OFF`. Omitted otherwise.
+   */
+  platform_defaults_off?: true;
 }
 
 interface UpstreamErrorPayload {
@@ -131,9 +139,16 @@ export class SpeechProxyController {
     // sends its own names an engine chain / credential of its choosing and bypasses the agent
     // cascade, so both are dropped from EVERY inbound body — including when there is no resolver or
     // tenant to resolve with, which must never degrade into a pass-through (TASK-1012 L-1).
-    const { agentSlug, resolved_spec: _callerSpec, provider_overrides: _callerOverrides, ...forwarded } = body;
+    // TASK-1169 — `platform_defaults_off` is part of that resolution too, so a caller's is dropped.
+    const {
+      agentSlug,
+      resolved_spec: _callerSpec,
+      provider_overrides: _callerOverrides,
+      platform_defaults_off: _callerFlag,
+      ...forwarded
+    } = body;
     if (!this.ttsAgentResolver || !tenantId) return forwarded;
-    const { spec, overrides } = await resolveTtsRequestConfig(tenantId, {
+    const { spec, overrides, platformDefaultsOff } = await resolveTtsRequestConfig(tenantId, {
       ttsAgentResolver: this.ttsAgentResolver,
       agentSlug,
     });
@@ -144,6 +159,7 @@ export class SpeechProxyController {
       speed: forwarded.speed ?? spec.primary.parameters.speed ?? undefined,
       resolved_spec: spec,
       ...(Object.keys(overrides).length > 0 ? { provider_overrides: overrides } : {}),
+      ...(platformDefaultsOff ? { platform_defaults_off: true as const } : {}),
     };
   }
 
@@ -437,6 +453,18 @@ export class SpeechProxyController {
     } catch (err) {
       const axiosError = err as AxiosError<UpstreamErrorPayload | string>;
       const upstreamStatus = axiosError.response?.status;
+      // TASK-1169 (AC-13) — a flagged chain apps/tts could not serve. Only its PHI-free code is
+      // read; the body is never logged. Not retried: the synthesize retry is connect-phase only.
+      if (forwardBody.platform_defaults_off && !res.headersSent && (await upstreamSaysPlatformDefaultsOff(err))) {
+        this.logger.warn({
+          message: 'TTS chain exhausted with the platform default left out',
+          reason: PLATFORM_DEFAULTS_OFF_REASON,
+          tenantId: this.cls?.get('tenantId'),
+          taskKey: 'tts.synthesize',
+          upstreamStatus,
+        });
+        throw new PlatformDefaultsOffException('tts.synthesize', forwardBody.resolved_spec?.agent?.slug ?? 'unknown');
+      }
       const payload = axiosError.response?.data;
       if (payload !== undefined && payload !== null && payload !== '') {
         this.logger.error({
