@@ -120,13 +120,15 @@ describe('TtsAgentResolverService — the credential entry on the wire', () => {
 });
 
 describe('TtsAgentResolverService — tiers 2 and 3 (TASK-1150)', () => {
-  it('a cloned agent on a SYSTEM engine with no connection row is platform-funded, so autoSwitch false does not turn the chain off (AC-24)', async () => {
+  it('a cloned agent on a SYSTEM engine with no connection row is platform-funded, and autoSwitch false still turns the chain off (TASK-1168 OD-3, AC-7)', async () => {
     const h = harness();
     h.connections.resolveConnection.mockResolvedValue(null as never);
     const engine = model({ slug: 'kokoro', sourceUri: 'kokoro', wireModelId: 'kokoro', provider: 'built-in', tenantId: SYSTEM_TENANT_ID, sourceConnectionId: null });
     const { spec } = await h.service.resolveFromAgent(agent({ parameters: { voice: 'nova', fallback: { autoSwitch: false } }, models: [engine] }), TENANT);
     expect(spec.primary.fundingTier).toBe('platform');
-    expect(spec.fallback.autoSwitch).toBe(true);
+    expect(spec.fallback.autoSwitch).toBe(false);
+    expect(spec.fallback.chain).toEqual([]);
+    expect(h.routing.resolveDefault).not.toHaveBeenCalled();
   });
 
   it('orders primary, own fallback, tenant default, platform default, all under the tenant agent (AC-20, AC-21)', async () => {

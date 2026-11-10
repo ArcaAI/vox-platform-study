@@ -116,12 +116,12 @@ describe('AsrAgentResolverService — tiers 2 and 3 (TASK-1150)', () => {
     );
   });
 
-  it('a cloned agent on a SYSTEM engine is platform-funded, so autoSwitch false does not turn the chain off (AC-24)', async () => {
+  it('a cloned agent on a SYSTEM engine is platform-funded, and autoSwitch false still turns the chain off (TASK-1168 OD-3, AC-7)', async () => {
     const h = harness();
     const engine = model({ slug: 'arcaai-whisper', sourceUri: 'arcaai-whisper', wireModelId: 'arcaai-whisper', provider: 'built-in', format: 'GGUF', libraryName: 'whisper-cpp', tenantId: SYSTEM_TENANT_ID, sourceConnectionId: null });
     const { spec } = await h.service.resolveFromAgent(agent({ parameters: { fallback: { autoSwitch: false } }, models: [engine] }), TENANT);
-    expect(spec.fallback.autoSwitch).toBe(true);
-    expect(h.routing.resolveDefault).toHaveBeenCalled();
+    expect(spec.fallback.autoSwitch).toBe(false);
+    expect(h.routing.resolveDefault).not.toHaveBeenCalled();
   });
 
   it('a cloud SYSTEM row with no credential keeps the agent row: autoSwitch false still holds', async () => {
@@ -172,10 +172,12 @@ describe('AsrAgentResolverService — tiers 2 and 3 (TASK-1150)', () => {
   });
 });
 
-describe('AsrAgentResolverService — the EFFECTIVE autoSwitch (TASK-1150 AC-24)', () => {
+// TASK-1168 OD-3 retired the funding exception these cases pinned: a raw false now holds on every
+// primary, whoever funds it.
+describe('AsrAgentResolverService — the EFFECTIVE autoSwitch (TASK-1150 AC-24, TASK-1168 OD-3)', () => {
   const off = { parameters: { fallback: { autoSwitch: false } } };
 
-  it('a raw false on a primary the PLATFORM funds is ignored: tiers run, and the runtime is told', async () => {
+  it('a raw false on a primary the PLATFORM funds is honoured: no tiers, and the runtime is told (AC-7)', async () => {
     const h = harness();
     h.credentials.resolve.mockImplementation(async (_service: string, provider: string, _tenant: string, options?: { connectionId?: string }) => ({
       override: { api_key: 'k', funding: provider === 'openai-compatible' ? 'platform' : 'tenant' },
@@ -183,8 +185,9 @@ describe('AsrAgentResolverService — the EFFECTIVE autoSwitch (TASK-1150 AC-24)
       connectionId: options?.connectionId ?? 'c1',
     }));
     const { spec } = await h.service.resolveFromAgent(agent(off), TENANT);
-    expect(spec.fallback.autoSwitch).toBe(true);
-    expect(spec.fallback.chain.map((c) => c.candidateKind)).toEqual(['tenant-default', 'platform-default']);
+    expect(spec.fallback.autoSwitch).toBe(false);
+    expect(spec.fallback.chain).toEqual([]);
+    expect(h.routing.resolveDefault).not.toHaveBeenCalled();
   });
 
   it('a raw false on a primary the TENANT funds is honoured', async () => {
@@ -195,10 +198,10 @@ describe('AsrAgentResolverService — the EFFECTIVE autoSwitch (TASK-1150 AC-24)
     expect(h.routing.resolveDefault).not.toHaveBeenCalled();
   });
 
-  it('a self-hosted primary with no credential is funded by the agent row: a SYSTEM agent ignores the toggle', async () => {
+  it('a self-hosted primary with no credential on a SYSTEM agent honours the toggle too (AC-7)', async () => {
     const h = harness();
     const system = { ...agent({ ...off, models: [model({ provider: 'built-in', sourceConnectionId: undefined })] }), tenantId: SYSTEM_TENANT_ID };
     const { spec } = await h.service.resolveFromAgent(system, TENANT);
-    expect(spec.fallback.autoSwitch).toBe(true);
+    expect(spec.fallback.autoSwitch).toBe(false);
   });
 });

@@ -2,7 +2,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { TENANT_RESTORE_COMPLETED_EVENT } from '../tenant-checkpoint/lock/tenant-restore-events';
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AgentTask } from '@arcaai/domains';
-import { QuotaExceededException } from '@arcaai/exceptions';
+import { PLATFORM_DEFAULTS_OFF, QuotaExceededException } from '@arcaai/exceptions';
 import type { ResolvedAgent, ResolvedAgentModel } from '@arcaai/types';
 import { canonicalAgentTags, readAgentFallbackGovernance } from '@arcaai/workflow-contract';
 import { IAgentAssignmentService } from '../agent-assignment/IAgentAssignmentService';
@@ -24,7 +24,8 @@ import {
 } from './inference-chain';
 import type { InferenceNeed, RoutingReader } from './inference-chain';
 import type { TenantModelGate } from '../ai-model/model-availability';
-import { readInferenceRetryPolicy } from './inference-policy';
+import { readFollowPlatformDefaults, readInferenceRetryPolicy } from './inference-policy';
+import { PLATFORM_DEFAULTS_OFF_REASON, PlatformDefaultsOffException } from './platform-defaults-off.exception';
 import {
   RESOLVED_TEXT_SPEC_SCHEMA_VERSION,
   effectiveAutoSwitch,
@@ -76,12 +77,12 @@ export interface ResolveTextSpecInput {
  *     `platform-default`). Those two change ONLY model and provider: the tenant's own agent, prompt
  *     and output schema stay, and no SYSTEM agent is read. A fallback that will not resolve
  *     DEGRADES to the next option — resilience configuration never blocks the primary;
- *  3. `autoSwitch` is emitted as the EFFECTIVE value, not the raw toggle: fallback is a platform
- *     HA capability, so a tenant may disable it only for a primary it FUNDS (BYO). On a
- *     platform-funded primary the toggle is IGNORED and the chain is always walked. This class
- *     is the single chokepoint for that rule — every consumer (the live loop, the harness
- *     activity, `resolveTextFallbackSelection`) reads `fallback.autoSwitch` verbatim and must
- *     never re-derive funding to second-guess it;
+ *  3. `autoSwitch` is emitted as the EFFECTIVE value (`effectiveAutoSwitch`), which since
+ *     TASK-1168 OD-3 is the tenant's own toggle on ANY primary, BYO or platform-funded. Every
+ *     consumer (the live loop, the harness activity, `resolveTextFallbackSelection`) reads
+ *     `fallback.autoSwitch` verbatim. The platform-default tier is read only when the tenant's
+ *     "Follow platform defaults" switch is on for `text.generation` (TASK-1168 OD-2); when it left
+ *     the tier out the spec says `fallback.platformDefaultsOff`;
  *  4. every cloud candidate gets its credential from TASK-862's `ProviderCredentialResolver`
  *     (`llm`, provider, tenant) with its funding tier derived from the row that served IT; a
  *     self-hosted candidate is funded by whose agent row serves it (SYSTEM → platform). A veto
@@ -251,10 +252,18 @@ export class TextAgentResolverService {
     // TASK-1150 (owner decision 2026-11-04, OD-4, OD-15, reversing TASK-890 OD-M's "the chain stops
     // at the agent") — tiers 2 and 3 are read from the task election, for the model only. The agent
     // here is the caller's own: an agent stays CONTENT, and no SYSTEM agent or prompt is read.
-    // A primary that could not be built has no funding to gate on, so the raw toggle decides.
-    const autoSwitch = selected ? effectiveAutoSwitch(governance.autoSwitch, selected.fundingTier) : governance.autoSwitch;
+    // TASK-1168 OD-3 — the tenant's toggle decides, whoever funds the primary. TASK-1168 OD-2 — the
+    // tenant's "Follow platform defaults" switch decides whether the platform tier is read at all.
+    const autoSwitch = effectiveAutoSwitch(governance.autoSwitch);
+    let platformDefaultsOff = false;
     if (autoSwitch) {
-      for (const { kind, model } of await resolveTaskDefaultModels(this.routing, tenantId, 'text.generation', this.logger, { gate, service: 'llm' })) {
+      const followPlatformDefaults = await readFollowPlatformDefaults(this.effectiveSettings, tenantId, 'text.generation', this.logger);
+      platformDefaultsOff = !followPlatformDefaults;
+      for (const { kind, model } of await resolveTaskDefaultModels(this.routing, tenantId, 'text.generation', this.logger, {
+        gate,
+        service: 'llm',
+        followPlatformDefaults,
+      })) {
         push(await this.candidate(agent, model, kind, tenantId));
       }
     }
@@ -263,6 +272,18 @@ export class TextAgentResolverService {
     // tenant's self-hosted switch is off) is skipped like any other candidate, so the next one
     // serves. Only an agent with nothing left to run is unrunnable.
     const primary = selected ?? (autoSwitch ? chain.shift() : undefined);
+    if (!primary && platformDefaultsOff) {
+      // TASK-1168 AC-4 — nothing is left, and the platform default was not tried because of the switch.
+      this.logger.warn({
+        message: 'Text chain exhausted with the platform default left out',
+        code: PLATFORM_DEFAULTS_OFF,
+        reason: PLATFORM_DEFAULTS_OFF_REASON,
+        tenantId,
+        taskKey: 'text.generation',
+        agentSlug: agent.slug,
+      });
+      throw new PlatformDefaultsOffException('text.generation', agent.slug);
+    }
     if (!primary) {
       throw new ConflictException({
         code: 'TEXT_AGENT_UNRUNNABLE',
@@ -284,7 +305,7 @@ export class TextAgentResolverService {
       schemaVersion: RESOLVED_TEXT_SPEC_SCHEMA_VERSION,
       agent,
       primary,
-      fallback: { autoSwitch: selected ? autoSwitch : effectiveAutoSwitch(governance.autoSwitch, primary.fundingTier), chain, ...(retry ? { retry } : {}) },
+      fallback: { autoSwitch, chain, ...(retry ? { retry } : {}), ...(platformDefaultsOff ? { platformDefaultsOff: true as const } : {}) },
     };
   }
 

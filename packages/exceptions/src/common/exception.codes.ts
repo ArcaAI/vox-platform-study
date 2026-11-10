@@ -51,6 +51,15 @@ export const CONSENT_DENIED = 'DOMAIN.CONSENT_DENIED';
 // maps this to 503, distinct from CONSENT_DENIED's 403.
 export const CONSENT_UNAVAILABLE = 'DOMAIN.CONSENT_UNAVAILABLE';
 
+// TASK-1168 (OD-2, AC-4) — an inference chain ran out after the tenant's
+// "Follow platform defaults" switch left the platform-default tier out: every
+// candidate the tenant allows failed, or none was left. Distinct from the
+// generic "unavailable" answer so a caller (and the console) can name the cause:
+// the tenant can fix it by turning the switch back on. Un-prefixed because the
+// frozen cross-lane contract names it exactly; it travels as the `code` of an
+// HTTP body raised by `@arcaai/applications` (`PlatformDefaultsOffException`).
+export const PLATFORM_DEFAULTS_OFF = 'PLATFORM_DEFAULTS_OFF';
+
 /** Persistence layer */
 export const DATA_CONFLICT = 'PERSISTENCE.DATA_CONFLICT';
 export const DATABASE_CONNECTION_FAILED = 'PERSISTENCE.DATABASE_CONNECTION_FAILED';

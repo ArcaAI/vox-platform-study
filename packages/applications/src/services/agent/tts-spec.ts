@@ -259,7 +259,7 @@ export interface BuildResolvedTtsSpecInput {
   primary: TtsCandidateSource;
   /** Ordered: the explicit fallback agent | the agent's own model chain, then the tenant's and the platform's task default. */
   chain: TtsCandidateSource[];
-  /** The RAW per-agent toggle — funding-gating is applied here, once, so no consumer re-derives it. */
+  /** The per-agent toggle. `effectiveAutoSwitch` is applied here, once; since TASK-1168 OD-3 it is the toggle itself. */
   autoSwitch: boolean;
   /** TASK-1150 — the `inference.retry.*` settings. Absent, `apps/tts` runs each candidate once. */
   retry?: InferenceRetryPolicy | null;
@@ -283,7 +283,7 @@ export function buildResolvedTtsSpec(input: BuildResolvedTtsSpecInput): Resolved
     schemaVersion: RESOLVED_TTS_SPEC_SCHEMA_VERSION,
     agent: toSpecAgent(primarySource.agent),
     primary,
-    fallback: { autoSwitch: effectiveAutoSwitch(input.autoSwitch, primary.fundingTier), chain, ...(input.retry ? { retry: input.retry } : {}) },
+    fallback: { autoSwitch: effectiveAutoSwitch(input.autoSwitch), chain, ...(input.retry ? { retry: input.retry } : {}) },
   };
 }
 

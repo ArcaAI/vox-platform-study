@@ -13,6 +13,7 @@ import type { ProviderService } from '../ai-provider-connection/constants';
 import { TaskSelectionVetoedError } from '../ai-routing-policy/task-selection-veto';
 import type { IAiRoutingPolicyService } from '../ai-routing-policy/IAiRoutingPolicyService';
 import { toResolvedModel } from './agent-resolver.service';
+import { PLATFORM_DEFAULTS_OFF_REASON } from './platform-defaults-off.exception';
 
 export type InferenceTaskKey = 'text.generation' | 'stt.transcribe' | 'tts.synthesize';
 export type TaskDefaultKind = 'tenant-default' | 'platform-default';
@@ -30,11 +31,18 @@ export interface TaskDefaultOptions {
   gate?: Pick<TenantModelGate, 'check'> | null;
   /** The connection service the plane serves on (`llm`, `stt`, `tts`), for the provider opt-out. */
   service?: ProviderService;
+  /**
+   * TASK-1168 (OD-2) — the tenant's "Follow platform defaults" value for this task
+   * (`readFollowPlatformDefaults`). `false` leaves the platform-default tier out, unread; the tenant
+   * tier stays. Absent means `true`, which is the behaviour before the switch existed.
+   */
+  followPlatformDefaults?: boolean;
 }
 
 /**
  * Tier 2 and tier 3, in order. A tenant that vetoed its own election refuses both (AC-24). Any
- * other fault leaves them out: resilience configuration never blocks the primary.
+ * other fault leaves them out: resilience configuration never blocks the primary. A tenant whose
+ * "Follow platform defaults" switch is off for the task (TASK-1168) gets the tenant tier only.
  *
  * TASK-1166 OD-5 — every live routing row of each tier, the elected default first and then by
  * `priority`, at most 3 per tier; a model already listed is not repeated (the caller's own `push`
@@ -49,9 +57,13 @@ export async function resolveTaskDefaultModels(
   options: TaskDefaultOptions = {},
 ): Promise<TaskDefaultModel[]> {
   if (!routing) return [];
+  const followPlatformDefaults = options.followPlatformDefaults !== false;
+  if (!followPlatformDefaults) {
+    logger.warn({ message: 'Platform default left out of the inference chain', tenantId, taskKey, reason: PLATFORM_DEFAULTS_OFF_REASON });
+  }
   let tiers: Array<{ kind: TaskDefaultKind; models: AiModelEntity[] }>;
   try {
-    tiers = await readTiers(routing, tenantId, taskKey);
+    tiers = await readTiers(routing, tenantId, taskKey, followPlatformDefaults);
   } catch (error) {
     logger.warn({
       message: 'Task defaults left out of the inference chain',
@@ -83,21 +95,24 @@ export async function resolveTaskDefaultModels(
   return out;
 }
 
-async function readTiers(routing: RoutingReader, tenantId: string, taskKey: InferenceTaskKey): Promise<Array<{ kind: TaskDefaultKind; models: AiModelEntity[] }>> {
+async function readTiers(
+  routing: RoutingReader,
+  tenantId: string,
+  taskKey: InferenceTaskKey,
+  followPlatformDefaults: boolean,
+): Promise<Array<{ kind: TaskDefaultKind; models: AiModelEntity[] }>> {
   if (routing.resolveOrderedDefaults) {
     const own = await routing.resolveOrderedDefaults(tenantId, taskKey, { tier: 'tenant' });
+    const tenantTier = { kind: 'tenant-default' as const, models: own.source === 'tenant' ? own.models : [] };
+    if (!followPlatformDefaults) return [tenantTier];
     const platform = await routing.resolveOrderedDefaults(tenantId, taskKey, { tier: 'system' });
-    return [
-      { kind: 'tenant-default', models: own.source === 'tenant' ? own.models : [] },
-      { kind: 'platform-default', models: platform.models },
-    ];
+    return [tenantTier, { kind: 'platform-default', models: platform.models }];
   }
   const own = await routing.resolveDefault(tenantId, taskKey, { noWiden: true });
+  const tenantTier = { kind: 'tenant-default' as const, models: own.source === 'tenant' && own.model ? [own.model] : [] };
+  if (!followPlatformDefaults) return [tenantTier];
   const platform = await routing.resolveDefault(tenantId, taskKey, { systemOnly: true });
-  return [
-    { kind: 'tenant-default', models: own.source === 'tenant' && own.model ? [own.model] : [] },
-    { kind: 'platform-default', models: platform.model ? [platform.model] : [] },
-  ];
+  return [tenantTier, { kind: 'platform-default', models: platform.model ? [platform.model] : [] }];
 }
 
 /** Anything that can open the tenant's model gate (the credential resolver, in production). */

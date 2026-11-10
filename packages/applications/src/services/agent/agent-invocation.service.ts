@@ -13,6 +13,7 @@ import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
 import { ClsService } from 'nestjs-cls';
 import { PassThrough, type Readable } from 'node:stream';
+import { PLATFORM_DEFAULTS_OFF } from '@arcaai/exceptions';
 import { jsonSchemaValueProblems } from '@arcaai/json-schema-subset';
 import {
   buildPromptScope,
@@ -53,6 +54,7 @@ import { resolveClinicalGuards } from '../consultation/note-composition/resolve-
 import { EffectiveSettingsService } from '../settings-registry/effective-settings.service';
 import { textGuardrailStop } from '../consultation/live-documentation/live-guardrail';
 import { INFERENCE_RETRY_BUDGET_EXHAUSTED_CODE, chainBudgetAllows, readInferenceRetryPolicy } from './inference-policy';
+import { PLATFORM_DEFAULTS_OFF_REASON, PlatformDefaultsOffException } from './platform-defaults-off.exception';
 import { TextAgentResolverService } from './text-agent-resolver.service';
 import { primaryModelOf } from './text-generation-spec';
 import type { ResolvedTextCandidate } from './text-generation-spec';
@@ -628,6 +630,7 @@ export class AgentInvocationService {
     if ('served' in first) return first.served;
 
     const walk = await this.textChainFor(resolved, tenantId);
+    let budgetSpent = false;
     for (const candidate of walk.chain) {
       if (!chainBudgetAllows(walk.budget, startedAt)) {
         this.logger.warn({
@@ -636,6 +639,7 @@ export class AgentInvocationService {
           agentSlug: resolved.slug,
           nextKind: candidate.kind,
         });
+        budgetSpent = true;
         break;
       }
       const next = await attempt(agentOfCandidate(resolved, candidate), candidate.kind);
@@ -644,6 +648,20 @@ export class AgentInvocationService {
         return next.served;
       }
       if ('failedStream' in next) next.failedStream.destroy();
+    }
+    // TASK-1168 AC-4 — every candidate lost, and the platform default was not among them because the
+    // tenant's switch left it out: the caller is told that, not the primary's generic failure.
+    if (walk.platformDefaultsOff && !budgetSpent) {
+      this.logger.warn({
+        message: 'Agent invocation chain exhausted with the platform default left out',
+        code: PLATFORM_DEFAULTS_OFF,
+        reason: PLATFORM_DEFAULTS_OFF_REASON,
+        tenantId,
+        taskKey: 'text.generation',
+        agentSlug: resolved.slug,
+      });
+      if ('failedStream' in first) first.failedStream.destroy();
+      throw new PlatformDefaultsOffException('text.generation', resolved.slug, 'error' in first ? first.error : undefined);
     }
     // Every candidate lost. The caller hears about the call it made: the primary's own failure.
     if ('failedStream' in first) return { stream: first.failedStream, ...actingUser };
@@ -658,12 +676,21 @@ export class AgentInvocationService {
   }
 
   /** Fail-open: a chain that will not resolve leaves the primary's failure as the answer. */
-  private async textChainFor(resolved: ResolvedAgent, tenantId: string): Promise<{ chain: ResolvedTextCandidate[]; budget?: InferenceRetryLane }> {
+  private async textChainFor(
+    resolved: ResolvedAgent,
+    tenantId: string,
+  ): Promise<{ chain: ResolvedTextCandidate[]; budget?: InferenceRetryLane; platformDefaultsOff?: true }> {
     try {
       const spec = await this.textAgents!.resolveFromAgent(resolved, tenantId);
       if (!spec.fallback.autoSwitch) return { chain: [] };
-      return { chain: spec.fallback.chain, ...(spec.fallback.retry ? { budget: spec.fallback.retry.batch } : {}) };
+      return {
+        chain: spec.fallback.chain,
+        ...(spec.fallback.retry ? { budget: spec.fallback.retry.batch } : {}),
+        ...(spec.fallback.platformDefaultsOff ? { platformDefaultsOff: true as const } : {}),
+      };
     } catch (error) {
+      // TASK-1168 — no candidate was left because the switch left the platform default out.
+      if (error instanceof PlatformDefaultsOffException) return { chain: [], platformDefaultsOff: true };
       this.logger.warn({
         message: 'Agent invocation chain did not resolve; the primary failure stands',
         agentSlug: resolved.slug,

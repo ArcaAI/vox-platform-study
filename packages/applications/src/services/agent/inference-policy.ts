@@ -11,6 +11,12 @@ import {
   INFERENCE_RETRY_MAX_RETRIES_KEY,
   INFERENCE_RETRY_TOTAL_BUDGET_MS_KEY,
 } from '../settings-registry/descriptors/inference-retry.descriptors';
+import {
+  INFERENCE_PLATFORM_DEFAULTS_FOLLOW_KEY,
+  INFERENCE_PLATFORM_DEFAULTS_FOLLOW_SPEECH_TO_TEXT_KEY,
+  INFERENCE_PLATFORM_DEFAULTS_FOLLOW_TEXT_GENERATION_KEY,
+  INFERENCE_PLATFORM_DEFAULTS_FOLLOW_TEXT_TO_SPEECH_KEY,
+} from '../settings-registry/descriptors/platform-defaults.descriptors';
 
 /** Tier 1 is the agent's own choice (primary and its fallback list), 2 the tenant's, 3 the platform's. */
 export function candidateTier(kind: string): 1 | 2 | 3 {
@@ -61,6 +67,49 @@ export async function readInferenceRetryPolicy(
   } catch (error) {
     logger.warn({ message: 'Inference retry settings could not be read', tenantId, error: error instanceof Error ? error.name : 'unknown' });
     return null;
+  }
+}
+
+/** TASK-1168 — the per-task override of `inference.platformDefaults.follow`, by task key. */
+const PLATFORM_DEFAULTS_OVERRIDE_KEY: Record<'text.generation' | 'stt.transcribe' | 'tts.synthesize', string> = {
+  'text.generation': INFERENCE_PLATFORM_DEFAULTS_FOLLOW_TEXT_GENERATION_KEY,
+  'stt.transcribe': INFERENCE_PLATFORM_DEFAULTS_FOLLOW_SPEECH_TO_TEXT_KEY,
+  'tts.synthesize': INFERENCE_PLATFORM_DEFAULTS_FOLLOW_TEXT_TO_SPEECH_KEY,
+};
+
+/**
+ * TASK-1168 (OD-2) — whether the platform default may serve this tenant for this task: the task's
+ * override when it says `on` or `off`, else the tenant-wide switch. Both resolve tenant → SYSTEM →
+ * descriptor default through the registry.
+ *
+ * `true` (today's behaviour) when nothing is wired, when a value is not one the descriptor allows, or
+ * when the read fails: the descriptor is `open-to-default`, and a settings outage must not take the
+ * last tier away from every tenant at once. The failure is logged.
+ */
+export async function readFollowPlatformDefaults(
+  settings: Pick<EffectiveSettingsService, 'resolveEffective'> | undefined,
+  tenantId: string | null | undefined,
+  taskKey: keyof typeof PLATFORM_DEFAULTS_OVERRIDE_KEY,
+  logger: Pick<Logger, 'warn'>,
+): Promise<boolean> {
+  if (!settings) return true;
+  try {
+    const ctx = { tenantId: tenantId ?? null };
+    const [override, follow] = await Promise.all([
+      settings.resolveEffective(PLATFORM_DEFAULTS_OVERRIDE_KEY[taskKey], ctx),
+      settings.resolveEffective(INFERENCE_PLATFORM_DEFAULTS_FOLLOW_KEY, ctx),
+    ]);
+    if (override.value === 'on') return true;
+    if (override.value === 'off') return false;
+    return follow.value !== false;
+  } catch (error) {
+    logger.warn({
+      message: 'Platform-defaults switch could not be read; the platform default stays in the chain',
+      tenantId,
+      taskKey,
+      error: error instanceof Error ? error.name : 'unknown',
+    });
+    return true;
   }
 }
 

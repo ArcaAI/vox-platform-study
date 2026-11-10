@@ -17,8 +17,8 @@ import { openModelGate, resolveTaskDefaultModels } from '../../agent/inference-c
 import type { RoutingReader } from '../../agent/inference-chain';
 import { ModelUnavailableException, type TenantModelGate } from '../../ai-model/model-availability';
 import type { TaskDefaultKind, TaskDefaultModel } from '../../agent/inference-chain';
-import { readInferenceRetryPolicy } from '../../agent/inference-policy';
-import { effectiveAutoSwitch, fundingOfAgentRow, fundingOfSelfHostedCandidate } from '../../agent/text-generation-spec';
+import { readFollowPlatformDefaults, readInferenceRetryPolicy } from '../../agent/inference-policy';
+import { effectiveAutoSwitch } from '../../agent/text-generation-spec';
 import { IAiRoutingPolicyService } from '../../ai-routing-policy/IAiRoutingPolicyService';
 import type { IAiRoutingPolicyService as IAiRoutingPolicyServicePort } from '../../ai-routing-policy/IAiRoutingPolicyService';
 import { readAgentFallbackGovernance } from '@arcaai/workflow-contract';
@@ -157,6 +157,13 @@ export interface ResolvedAsrSession {
    * (the session/job creation response), and each one is also logged here at WARN.
    */
   warnings?: AsrSessionWarning[];
+  /**
+   * TASK-1168 (OD-2, AC-4) — `true` when the tenant's "Follow platform defaults" switch left the
+   * platform-default tier out of the chain, so a caller that sees the chain run out can name it
+   * `PLATFORM_DEFAULTS_OFF`. On the session, not on `spec`: the spec is the `extra='forbid'`
+   * `apps/stt` wire contract. OMITTED otherwise.
+   */
+  platformDefaultsOff?: true;
 }
 
 const rec = (value: unknown): Record<string, unknown> =>
@@ -247,13 +254,6 @@ export class AsrAgentResolverService {
     return this.sessionFor(agent, tenantId, {});
   }
 
-  /** No credential answered for the primary: the same rule text and speech apply (AC-24). */
-  private fundingWithoutCredential(agent: ResolvedAgent): ProviderFunding {
-    const primary = agent.models.find((model) => model.role === 'primary');
-    if (!primary || (primary.provider && mayTenantHold('stt', primary.provider))) return fundingOfAgentRow(agent);
-    return fundingOfSelfHostedCandidate(agent, primary);
-  }
-
   private async sessionFor(
     agent: ResolvedAgent,
     tenantId: string,
@@ -269,20 +269,27 @@ export class AsrAgentResolverService {
     // now CARRIES the identity of the connection each chain authenticates as. The two
     // chains' ASR rows come from `asrChainModels`, the same selection `fallbackOf`
     // applies, so the credential and the core it lands on can never disagree.
-    // TASK-1150 (OD-4, OD-15, AC-24) — the task defaults change only the engine, and the EFFECTIVE
-    // switch decides, the same rule text and speech apply: a tenant may refuse them only for a
-    // primary it funds. Funding is known once the primary's credential is, so a raw `false` is
-    // resolved twice on the one path that needs it, and a raw `true` never is.
+    // TASK-1150 (OD-4, OD-15, AC-24) — the task defaults change only the engine. TASK-1168 OD-3 —
+    // the tenant's toggle decides, whoever funds the primary, the same rule text and speech apply.
+    // OD-2 — the tenant's "Follow platform defaults" switch decides whether the platform tier is read.
     const governance = readAgentFallbackGovernance(agent.compiledConfig.parameters);
+    const autoSwitch = effectiveAutoSwitch(governance.autoSwitch);
     // TASK-1166 — plan limits, the tenant's switch-offs and suspended connections, for every tier.
     const gate = await openModelGate(this.credentials, tenantId);
-    const electTaskDefaults = () => resolveTaskDefaultModels(this.routing, tenantId, 'stt.transcribe', this.logger, { gate, service: 'stt' });
-    let resolvedCredentials = await this.resolveCredentials(agent, fallbackAgent, tenantId, governance.autoSwitch ? await electTaskDefaults() : [], gate);
-    const autoSwitch = effectiveAutoSwitch(governance.autoSwitch, resolvedCredentials.fundingTier ?? this.fundingWithoutCredential(agent));
-    if (autoSwitch && !governance.autoSwitch) {
-      resolvedCredentials = await this.resolveCredentials(agent, fallbackAgent, tenantId, await electTaskDefaults(), gate);
-    }
-    const { providerOverrides, fundingTier, connections, skipFallbackSlugs, taskDefaults } = resolvedCredentials;
+    const followPlatformDefaults = autoSwitch
+      ? await readFollowPlatformDefaults(this.effectiveSettings, tenantId, 'stt.transcribe', this.logger)
+      : true;
+    const platformDefaultsOff = !followPlatformDefaults;
+    const electedTaskDefaults = autoSwitch
+      ? await resolveTaskDefaultModels(this.routing, tenantId, 'stt.transcribe', this.logger, { gate, service: 'stt', followPlatformDefaults })
+      : [];
+    const { providerOverrides, fundingTier, connections, skipFallbackSlugs, taskDefaults } = await this.resolveCredentials(
+      agent,
+      fallbackAgent,
+      tenantId,
+      electedTaskDefaults,
+      gate,
+    );
     const retry = await readInferenceRetryPolicy(this.effectiveSettings, tenantId, this.logger);
     const capture = await this.resolveCapture(tenantId);
 
@@ -339,6 +346,7 @@ export class AsrAgentResolverService {
       ...(workflowDefinitionSlug ? { workflowDefinitionSlug } : {}),
       ...(consultation ? { consultationLanguageMode: consultation.spokenLanguageMode } : {}),
       ...(warnings.length > 0 ? { warnings } : {}),
+      ...(platformDefaultsOff ? { platformDefaultsOff: true as const } : {}),
     };
   }
 

@@ -266,7 +266,7 @@ describe('buildResolvedTtsSpec', () => {
     expect(spec.fallback.chain).toHaveLength(0);
   });
 
-  it('honours a tenant`s autoSwitch:false only on a primary the TENANT funds', () => {
+  it('honours a tenant`s autoSwitch:false on any primary, whoever funds it (TASK-1168 OD-3)', () => {
     const byoPrimary = source({
       agent: agent({ tenantId: TENANT, source: 'tenant' }),
       model: model({ slug: 'azure-neural-voices', provider: 'azure' }),
@@ -275,8 +275,8 @@ describe('buildResolvedTtsSpec', () => {
       fundingTier: 'tenant' as const,
     });
     expect(buildResolvedTtsSpec({ primary: byoPrimary, chain: [], autoSwitch: false }).fallback.autoSwitch).toBe(false);
-    // …and ignores it on a platform-funded primary: the tenant is not the party paying for
-    // — or bearing the availability of — that synthesis (owner decision TASK-870 #4).
-    expect(buildResolvedTtsSpec({ primary: source(), chain: [], autoSwitch: false }).fallback.autoSwitch).toBe(true);
+    // TASK-1168 OD-3 retired the TASK-870 #4 funding exception: a platform-funded primary keeps
+    // the tenant's choice too.
+    expect(buildResolvedTtsSpec({ primary: source(), chain: [], autoSwitch: false }).fallback.autoSwitch).toBe(false);
   });
 });
