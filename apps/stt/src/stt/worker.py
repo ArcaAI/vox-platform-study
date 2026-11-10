@@ -43,6 +43,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from stt.core import inference_attempts
 from stt.core.config.settings import get_settings
 from stt.core.logging import get_logger
+from stt.core.messaging.batch_worker_heartbeat import BatchWorkerHeartbeat, read_build_version
 from stt.core.messaging.broker import configure_broker
 from stt.core.telemetry import build_observability_config
 
@@ -165,8 +166,11 @@ class WorkerHeartbeat:
         interval_s: float,
         stall_after_s: float,
         clock: Callable[[], float] = time.monotonic,
+        redis_heartbeat: BatchWorkerHeartbeat | None = None,
     ) -> None:
         self._worker = worker
+        # TASK-1170: the same tick also refreshes a TTL'd Redis key the gateway can see.
+        self._redis_heartbeat = redis_heartbeat
         self.path = Path(directory) / str(os.getpid())
         self._interval_s = interval_s
         self._stall_after_s = stall_after_s
@@ -245,6 +249,10 @@ class WorkerHeartbeat:
         if self._withheld:
             logger.info("stt.worker.heartbeat_resumed", path=str(self.path))
             self._withheld = False
+        # After the file, and only on a written tick: a withheld tick lets the key expire.
+        # `publish` never raises, so Redis can never cost the file heartbeat.
+        if self._redis_heartbeat is not None:
+            self._redis_heartbeat.publish()
         return True
 
     def _withhold(self, reason: str, **fields: Any) -> None:
@@ -277,6 +285,8 @@ class WorkerHeartbeat:
             self.path.unlink(missing_ok=True)
         except OSError as exc:  # pragma: no cover - defensive
             logger.warning("stt.worker.heartbeat_cleanup_failed", error=str(exc))
+        if self._redis_heartbeat is not None:
+            self._redis_heartbeat.withdraw()
 
 
 class WorkerHeartbeatMiddleware(dramatiq.Middleware):
@@ -287,11 +297,24 @@ class WorkerHeartbeatMiddleware(dramatiq.Middleware):
         self.heartbeat: WorkerHeartbeat | None = None
 
     def after_worker_boot(self, broker: Any, worker: Any) -> None:
+        # TASK-1170: the broker's own Redis client (RedisBroker.client); built here, inside
+        # the forked worker process, so the key carries this process's PID.
+        client = getattr(broker, "client", None)
+        redis_heartbeat = (
+            BatchWorkerHeartbeat(
+                redis=client,
+                version=read_build_version(),
+                interval_s=self._settings.interval_s,
+            )
+            if client is not None
+            else None
+        )
         self.heartbeat = WorkerHeartbeat(
             worker,
             directory=self._settings.directory,
             interval_s=self._settings.interval_s,
             stall_after_s=self._settings.stall_after_s,
+            redis_heartbeat=redis_heartbeat,
         )
         self.heartbeat.start()
         logger.info(
