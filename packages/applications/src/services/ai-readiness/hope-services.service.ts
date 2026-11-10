@@ -4,6 +4,7 @@ import { IProviderConnectionService } from '../ai-provider-connection/IProviderC
 import type { ProviderService } from '../ai-provider-connection/constants';
 import { HOPE_SERVICE_IDS } from './dto/hope-services.response';
 import type { HopeServiceId, HopeServiceResponse, HopeServicesResponse, HopeServiceStatus } from './dto/hope-services.response';
+import { providerTypeLabelOf } from './hope-services.labels';
 import { IHopeServicesService } from './IHopeServicesService';
 import { IInferenceReadinessService } from './IInferenceReadinessService';
 import { STT_BATCH_QUEUE_LAYOUT, STT_BATCH_WORKER_TTL_SECONDS } from './inference-readiness.constants';
@@ -37,6 +38,10 @@ const SERVES: Record<HopeServiceId, (m: AiModelEntity) => boolean> = {
 };
 
 const NOT_READY = new Set(['engine_down', 'weights_missing']);
+
+/** `hope_env.BuildInfoReader`'s fallback when no build info exists: not a version (TASK-1173 OD-3). */
+const UNREPORTED_VERSION = '0.0.0-unknown.unknown';
+const normaliseVersion = (v: string | null | undefined): string | null => (!v || v === UNREPORTED_VERSION ? null : v);
 
 /**
  * HopeServicesService — TASK-1168 OD-4. Reads NOTHING live: status is the stored
@@ -83,7 +88,7 @@ export class HopeServicesService implements IHopeServicesService {
   ): HopeServiceResponse {
     const heartbeatKey = HEARTBEAT_KEY[id];
     const entry = heartbeatKey ? snapshot?.services.find((s) => s.key === heartbeatKey) : undefined;
-    const { status, detail } = id === 'stt-worker' ? this.workerStatus(snapshot) : this.status(snapshot, entry, models);
+    const { status, detail } = id === 'stt-worker' ? this.workerStatus(snapshot, models) : this.status(snapshot, entry, models);
 
     // A self-hosted connection the service's own models are served through (the HOPE vLLM pool for
     // the vLLM Whisper build). In-process models (provider `built-in`) are reached through none.
@@ -96,10 +101,10 @@ export class HopeServicesService implements IHopeServicesService {
       id,
       status,
       detail,
-      version: (id === 'stt-worker' ? snapshot?.sttBatch?.worker?.version : entry?.version) ?? null,
+      version: normaliseVersion(id === 'stt-worker' ? snapshot?.sttBatch?.worker?.version : entry?.version),
       checkedAt: status === 'NOT_CHECKED' ? null : (snapshot?.checkedAt ?? null),
       models: models.map((m) => ({ id: m.id, slug: m.slug, name: m.name ?? null })),
-      reachedThrough: via ? { connectionId: via.id, slug: via.slug, name: via.name ?? via.slug } : null,
+      reachedThrough: via ? { connectionId: via.id, slug: via.slug, name: via.name ?? providerTypeLabelOf(via.provider) ?? via.slug } : null,
       queue: id === 'stt-worker' ? this.queue(snapshot) : null,
     };
   }
@@ -114,11 +119,11 @@ export class HopeServicesService implements IHopeServicesService {
   }
 
   /** AC-10/11: live heartbeat keys → HEALTHY; none → UNREACHABLE; not looked (or no observation) → NOT_CHECKED. */
-  private workerStatus(snapshot: InferenceReadinessSnapshot | null): { status: HopeServiceStatus; detail: string | null } {
+  private workerStatus(snapshot: InferenceReadinessSnapshot | null, models: AiModelEntity[]): { status: HopeServiceStatus; detail: string | null } {
     const worker = snapshot?.sttBatch?.worker;
     if (!worker) return { status: 'NOT_CHECKED', detail: null };
     if (!worker.healthy) return { status: 'UNREACHABLE', detail: `No batch worker has reported in the last ${STT_BATCH_WORKER_TTL_SECONDS} s.` };
-    return { status: 'HEALTHY', detail: null };
+    return this.readyOrDegraded(snapshot as InferenceReadinessSnapshot, models);
   }
 
   private status(
@@ -129,6 +134,11 @@ export class HopeServicesService implements IHopeServicesService {
     if (!snapshot || !entry || !entry.lastSeenAt) return { status: 'NOT_CHECKED', detail: null };
     if (!entry.healthy) return { status: 'UNREACHABLE', detail: 'Not answering.' };
 
+    return this.readyOrDegraded(snapshot, models);
+  }
+
+  /** A live service/worker is DEGRADED when a model it serves is not ready (TASK-1173 OD-1), else HEALTHY. */
+  private readyOrDegraded(snapshot: InferenceReadinessSnapshot, models: AiModelEntity[]): { status: HopeServiceStatus; detail: string | null } {
     const notReady = models.filter((m) => NOT_READY.has(snapshot.models[m.id]?.readiness ?? '')).length;
     if (notReady > 0) return { status: 'DEGRADED', detail: `${notReady} of ${models.length} models it serves are not ready.` };
     return { status: 'HEALTHY', detail: null };
