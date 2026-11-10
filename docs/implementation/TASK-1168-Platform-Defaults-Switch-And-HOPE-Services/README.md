@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review — merged into `dev-2.3` 2026-11-10, gate ③ and API e2e green; runtime UI checks NOT RUN; not pushed |
+| Status | Review — merged into `dev-2.3` 2026-11-10; gate ③, API e2e, runtime check and axe (both themes) green after 4 fixes; not pushed |
 | Type | feature (+ refactor of console wording) |
 | Tier | **Major**. Risk flags: config tier / cascade (inference order), public API contract (new setting keys, new error code, new read route), tenancy / authz (who writes the switch) |
 | Base branch | `dev-2.3` |
@@ -283,9 +283,35 @@ Test Files  2 failed | 791 passed (793)
 - The authz matrix walks every route in the regenerated `route-manifest.json`, so it covers `GET admin/ai-services/hope-services` and `GET admin/routing-policies/platform-defaults-off`.
 - `platform-defaults-off` has no depth spec of its own. Its guard is the class-level guard shared with `tenant-overrides`.
 
+### Runtime UI check (2026-11-10, owner approved `pnpm stack:dev`, including the LM Studio model load)
+
+Setup: the dev `hope` database did not exist in the volume. It was created with `pnpm db:migrate:deploy` and `RUN_SEED=all pnpm db:seed`, and then the stack was restarted. The check used the seeded test accounts `super_admin` and `tenant_admin` (Global).
+
+| Check | Result |
+|---|---|
+| Platform Task defaults, "Turned platform defaults off" column | Live counts from `platform-defaults-off` ✓ |
+| Platform admin working as Global | Switch and selects disabled, with "Only a tenant admin can change this for their hospital" ✓ (AC-11) |
+| Tenant admin sets Text-to-speech to Off | Saved as `inference.platformDefaults.followTextToSpeech = "off"` at tenant scope (version 1). The row shows "Not used", and the platform view shows "1 of 3" ✓ (AC-2/3/9/10) |
+| Providers › Built-in › HOPE services | Rendered ✓, after fix 2 |
+| `/ai-providers/hope/guardrail`, the Configuration tab, NLP readiness | ✓ after fix 1 |
+| Redirects `/ai-services?tab=nlp`, `?tab=instructions`, `/ai-providers?tab=platform-services` | ✓ |
+| `/platform-credentials` | ✓ |
+| axe (WCAG 2.0/2.1/2.2 A+AA), 19 scans: 7 platform screens and 2 tenant screens, light and dark | 0 violations after fix 4 |
+
+Fixes found by the runtime check (the lanes' unit tests could not catch them):
+1. `40bd17de5`: the HOPE service page crashed because the server page called `isHopeServiceId` from a `'use client'` module. The ids moved to `features/ai-providers/model/hope-service-ids.ts`.
+2. `83a49bf4b`: HOPE services listed CLOUD vendor models (Azure Speech, OpenAI, Sarvam …) and named a cloud connection as "reached through", which also inflated the "not ready" counts. Now only self-hosted models are listed, and only a non-`built-in` model's connection can be "reached through". Detail copy is plain. A regression test was added; it was RED on the old code and is 9/9 GREEN.
+3. (no change) The selects looked unlabelled in the find tool, but each has `aria-label="Uses platform default for <task>"` in the DOM.
+4. `e8a7135fd`: the AI Platform `warn` badge failed color-contrast in light theme (`text-warning` → `text-warning-strong`, the token the UI package's own status badge uses).
+
+Observations outside this ticket:
+- `admin/ai-models/opt-outs` returns 400 for a platform admin working as Global.
+- The Platform default column shows raw provider ids (`lm-studio`, `built-in`).
+- **Instructions now sits behind `console.agenticPolicy.enabled`, which is off by default, so it is hidden on a fresh install. On `/ai-services` it had no gate.**
+- The test value (Global › Text-to-speech Off) was left in the dev DB.
+
 ### NOT RUN, with the reason
 
-- UI runtime check, both themes and axe on a running console: no dev stack running. `pnpm stack:dev` also loads an LM Studio model, which needs owner approval.
 - OD-3 impact count: the database was unreachable.
 
 ### Follow-ups (not in this ticket)
@@ -301,6 +327,7 @@ Test Files  2 failed | 791 passed (793)
 | 2026-11-10 | Ticket opened. Phases 1–3 written from the AI Platform review; OD-1 to OD-5 recorded; waiting for the Phase 2 and Phase 3 approvals and OQ-1 to OQ-4. |
 | 2026-11-10 | Plan approved by the owner; OQ-1 to OQ-4 answered as recommended (OD-6 to OD-9). Wave D (design boards D-1 to D-12) and gate G-D added ahead of all code lanes. |
 | 2026-11-10 | Gating slip: the first lane briefs asked for gate ② (vitest related + package typecheck/lint). Lane B ran directory tests and `api:typecheck`, and the orchestrator re-ran lane B's directory tests before merge. The owner flagged it, and lanes A and C were told to stop all gating. Those pre-merge results are not evidence. Gating happens once, after the full merge. |
+| 2026-11-10 | Runtime check on `pnpm stack:dev`: 4 fixes (`40bd17de5`, `83a49bf4b`, `e8a7135fd`); axe 0 violations, 19 scans in both themes. |
 | 2026-11-10 | API e2e: 85 passed, 1 skipped (a data-conditional skip that already existed). |
 | 2026-11-10 | Lanes A to E merged into `dev-2.3`. Artifacts regenerated. Gate ③ run once, with 1 test fixed forward. Status Review. |
 | 2026-11-10 | Wave D published: canvas `GSGW4Epk6UkTeJaH2Ubhxg` version `1794291205-7ed1` (hub commit `80da1f5`).<br>4 new boards: `AIProviders-HopeService`, `AIProviders-HopeService-States`, `PlatformCredentials`, `AgenticPolicy-Instructions`.<br>Revised: Task defaults ×4, Providers + responsive, the rename across 14 boards, Overview, Journeys.<br>Platform credentials added to the sidebar of 50 Platform Ops boards. Review list: hub `designs/hope-v2/platform-console/REVIEW.md` → TASK-1168.<br>OD-3 impact count NOT RUN (database unreachable on 2026-11-10); the `TaskDefaults` banner carries a placeholder. Waiting for gate G-D. |
