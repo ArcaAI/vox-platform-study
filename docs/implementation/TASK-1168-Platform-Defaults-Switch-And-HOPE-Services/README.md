@@ -32,6 +32,11 @@ Taken by the owner (Tap Huynh) in chat on 2026-11-10, after the AI Platform revi
 | OD-8 | (OQ-3) No new Inference activity row for "stopped: platform defaults off". The `PLATFORM_DEFAULTS_OFF` code and the log cover it. |
 | OD-9 | (OQ-4) Old `/ai-services?tab=…` links redirect: guardrail and NLP to their HOPE service detail pages, instructions to `/agentic-policy`, no tab to Providers › Built-in. |
 
+| OD-10 | (2026-11-10, after lanes) Merge target is `dev-2.3`, merged in order A → B → C. |
+| OD-11 | AC-10: add a small platform-only read route that counts the tenants with platform defaults off per task, so the column shows real numbers instead of "Not available". |
+| OD-12 | Move the panels lost with `/ai-services` into the HOPE service detail pages: Guardrail gets a Configuration tab (the config documents), NLP gets per-model health, and readiness shows on the detail page. |
+| OD-13 | `PLATFORM_DEFAULTS_OFF` is HTTP 503 (retryable). Lane B's DEGRADED rule (healthy heartbeat, but a served model is `engine_down` or `weights_missing`) stands, since nothing was objected. |
+
 ### Approval record
 
 | Gate | Date | Approver | Note |
@@ -232,6 +237,10 @@ Refresh reuses `POST admin/ai-services/readiness/refresh`.
 
 The orchestrator owns merges, the five generated API artifacts, `pnpm install`, and any DB or infra command.
 
+### Gating (owner rule: lanes never gate)
+
+Lanes run ONLY the test files they create or change, RED then GREEN. They run no `vitest related`, no directory or package suites, and no typecheck, lint, build or e2e. Only the orchestrator gates, once, after A, B and C are all merged into `dev-2.3`, with the commands below.
+
 ### Stage-③ gates the risk flags require
 
 - `pnpm turbo run build lint typecheck test --filter=...[dev-2.3]`
@@ -249,4 +258,5 @@ Not started.
 |---|---|
 | 2026-11-10 | Ticket opened. Phases 1–3 written from the AI Platform review; OD-1 to OD-5 recorded; waiting for the Phase 2 and Phase 3 approvals and OQ-1 to OQ-4. |
 | 2026-11-10 | Plan approved by the owner; OQ-1 to OQ-4 answered as recommended (OD-6 to OD-9). Wave D (design boards D-1 to D-12) and gate G-D added ahead of all code lanes. |
+| 2026-11-10 | Gating slip: the first lane briefs asked for gate ② (vitest related + package typecheck/lint). Lane B ran directory tests and `api:typecheck`, and the orchestrator re-ran lane B's directory tests before merge. The owner flagged it, and lanes A and C were told to stop all gating. Those pre-merge results are not evidence. Gating happens once, after the full merge. |
 | 2026-11-10 | Wave D published: canvas `GSGW4Epk6UkTeJaH2Ubhxg` version `1794291205-7ed1` (hub commit `80da1f5`).<br>4 new boards: `AIProviders-HopeService`, `AIProviders-HopeService-States`, `PlatformCredentials`, `AgenticPolicy-Instructions`.<br>Revised: Task defaults ×4, Providers + responsive, the rename across 14 boards, Overview, Journeys.<br>Platform credentials added to the sidebar of 50 Platform Ops boards. Review list: hub `designs/hope-v2/platform-console/REVIEW.md` → TASK-1168.<br>OD-3 impact count NOT RUN (database unreachable on 2026-11-10); the `TaskDefaults` banner carries a placeholder. Waiting for gate G-D. |
