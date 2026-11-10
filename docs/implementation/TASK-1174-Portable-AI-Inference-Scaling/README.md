@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **In Progress** — plan approved 2026-11-10; GPU-free lanes running. Nothing is pushed and no cluster is changed. |
+| Status | **Review** — all GPU-free work is built, merged locally and reviewed (2026-11-10). Nothing is pushed, nothing is deployed, no overlay includes the scaler. Live proof (AC-7, AC-8, AC-13, AC-14) is NOT RUN: no environment has two whole free GPUs. Awaiting owner review and closure. |
 | Approval | 2026-11-10, Tap Huynh: **"Approve as recommended"**. OD-1 to OD-10 = the recommended answers to OQ-1 to OQ-10 in §6, unchanged. OD-11 build scope: **"All GPU-free work"** (signals, alerts, dashboards, the autoscaling component with CI guards, KEDA install manifests that no overlay includes, node-layer notes, the standard and runbook; knee measurements, routing and live proof reported NOT RUN). OD-12 merge target: `hope-v2` → local `dev-2.3`; `hope-v2-deployment` → new local branch `task-1174-inference-scaling`, **not** merged to `main` (the dev cluster syncs from `main`). OD-13: read-only Prometheus queries against the dev cluster through Grafana are allowed for AC-3. |
 | Ticket number | **TASK-1174**, confirmed by the owner on 2026-11-10 ("Use TASK-1174"). Unused in `docs/implementation/`, `git log --all` and the listed worktrees at that time; `docs/archive/` could not be read in the drafting session. Re-scan for collisions before the first commit, because another session took TASK-1171 to TASK-1173 while this draft was written. |
 | Type | infrastructure + docs |
@@ -17,7 +17,7 @@
 HOPE already has four of the five parts of the reference diagram: verified model publishing, a gateway with rate limits, pool-managed model servers with admission control, and full observability. The missing part is load-based autoscaling of model servers, and no document says how scaling must work outside the dev cluster.
 This ticket writes that standard as four layers (shed load, scale pods, scale nodes, route by load), with a portable core and a thin per-environment adapter, then builds the missing pieces.
 Main finding: on fixed, shared GPUs (dev, prod today) pod autoscaling adds nothing; it pays only where whole GPUs are free or can be bought on demand.
-**Next step:** GPU-free lanes (§7 Lanes), then merge, close gates and review. W0 knee measurements, W4 routing and the live proof wait for an environment with two whole free GPUs.
+**Next step:** owner review of §8; decide when the deployment branch `task-1174-inference-scaling` may merge to `main` (that merge restarts Prometheus and rolls Grafana on dev and staging); W0 knee measurements and the live proof wait for an environment with two whole free GPUs.
 
 ---
 
@@ -380,7 +380,7 @@ Thresholds, cooldowns and maxima are **not chosen in this draft**. They come fro
 4. A scaler is never attached to a target on a time-sliced or pinned card.
 5. Scale-down removes one replica at a time, after a stabilisation window longer than the measured time-to-ready.
 6. Every scaler has a `fallback` and a paired alert.
-7. Changing Prometheus rules needs an explicit reload, and a placeholder image digest wedges the whole Argo sync (hub memory `argo-sync-wedge-and-prometheus-reload`).
+7. A change to a Prometheus rule file, the scrape config or a dashboard **recreates Prometheus and rolls Grafana** in every environment that syncs it (the files are hashed `configMapGenerator` output; there is no manual reload, and a rule file Prometheus rejects is a crash-looping pod, which is why the `prometheus-config` CI job exists). A placeholder image digest wedges the whole Argo sync. *(Corrected 2026-11-10: the draft said a manual reload was needed, which was true until the TASK-1005 fix.)*
 8. Autoscaling changes **replica count only**. Which model a pool loads stays with `vllm.pools` and the owner's approval (OQ-1).
 
 ---
@@ -504,6 +504,19 @@ No code or manifest is written before owner approval. Waves W1 to W5 each wait f
 | C-8 | KEDA install | New files only, under `deployment/k8s/components/keda/`, following the repo's existing add-on pattern, version pinned. **No overlay and no Argo Application references it** |
 | C-9 | Standard and runbook | `docs/inference-scaling.md` and `docs/inference-scaling-runbook.md` in the deployment repo |
 
+Changes to the contracts made during the build (2026-11-10):
+
+| # | Change | Why |
+|---|---|---|
+| C-2 | Series also carry `namespace` | kube-state-metrics joins must be namespace-safe; the scrape attaches it |
+| C-3 | `InferenceGpuPodPending` waits 20m; `InferenceScalerFallback` has a second branch (a KEDA HPA exists in a scraped namespace but has no input series) | node provisioning may take 15 min on AWS; KEDA's own metrics are not scraped until its install step |
+| C-5 | The Component is at `components/inference-autoscaling/component/`; a third example `examples/suffixed-pool/`; a per-target Role in `component/rbac.yaml` | Kustomize refuses a component whose folder contains its consumer; name references under a suffix; AC-15 |
+| C-8 | `components/keda/` holds `values.yaml`, `install/` (hand-written RBAC, two admission policies, network policies, Prometheus discovery), `example-env/`, `platform-rbac/`, `platform-ingress/`, `prometheus-scrape-job.yml`; KEDA 2.21.0 pinned by chart sha256 and image digests; KEDA's admission webhook disabled | AC-15 could not be met with the chart's own roles |
+| C-10a | GPU ScaledObject must carry `scaling.hope/model-load-approval: "<YYYY-MM-DD> <approver>"` | makes OD-1 (standing approval) checkable |
+| C-10b | Triggers: `prometheus` (at least one) and `cron` only; no `authenticationRef`; in-cluster `http://` server address; query exactly `sum(<replica series>{service="<target>",namespace="<ns>"})` | closes an exfiltration path and empty-query scalers |
+| C-10c | `ScaledObject` is the only object of any `keda.sh` API group a render may contain | same |
+| C-10d | The CPU example is a generic workload, not a HOPE tier | no HOPE CPU tier is scraped per replica today |
+
 ### Lanes (run of 2026-11-10)
 
 One writer per file. Lanes run only the test files they create or change; the orchestrator runs the close gates once after the merge. No lane pushes, installs packages, touches a cluster, loads a model or edits another lane's files.
@@ -573,9 +586,150 @@ Coordination with the session running TASK-1171, 1172, 1173 and 1175 (worktrees 
 
 ---
 
-## 8. Implementation summary
+## 8. Implementation summary (2026-11-10)
 
-Not started. Draft only.
+### 8.1 What was built
+
+**`hope-v2`, local `dev-2.3`** (merges `a4e364571`, `007eadad1`; follow-up `1443d9f8b`). Not pushed.
+
+| File | Change |
+|---|---|
+| `apps/vllm/src/hope_vllm/core/metrics.py` | new gauge `hope_vllm_inflight_limit{model}` (C-1) |
+| `apps/vllm/src/hope_vllm/engine/pool.py` | `_lease_cap` is the one cap helper for the saturation check and the gauge; the limit is the summed cap of a model's engines that can accept a lease or still hold one; published on lifecycle transitions only |
+| `apps/vllm/src/hope_vllm/tests/unit/test_inflight_limit_metric_task1174.py` | 16 tests, including intermediate states (forced unload, re-warm swap, drain timeout, LRU release, factor change, close) |
+| `apps/vllm/README.md` §Metrics | the gauge; `hope_vllm_queue_depth` is requests waiting for an engine LOAD |
+
+**`hope-v2-deployment`, local branch `task-1174-inference-scaling`** (`faa91af`; 29 commits ahead of `origin/main` `9244370`; 101 files, +7028 lines, mostly test fixtures). Checked out in the worktree `hope-v2-deployment-task-1174`. Not pushed, **not merged to `main`**, and no overlay or Argo Application includes any of the scaler parts.
+
+| Path | What |
+|---|---|
+| `deployment/k8s/base/prometheus/inference.rules.yml`, `inference-rules.test.yml` | 5 recording rules and 3 alerts (8 rules), with promtool tests |
+| `deployment/k8s/base/kustomization.yaml` | the rules file added to the hashed rules ConfigMap |
+| `deployment/k8s/base/dashboards/vllm.json` | "Scaling" row, 9 panels |
+| `deployment/k8s/components/inference-autoscaling/` | the per-target Component (`component/`), three examples, `render.test.sh` (98 assertions) |
+| `deployment/k8s/components/keda/` | install values, hand-written RBAC, two admission policies, network policies, scrape snippet, `render.test.sh` (22 assertions) |
+| `scripts/check-autoscaling.py`, `scripts/tests/` | the CI guard, 60 fixtures (10 pass, 50 fail) |
+| `.gitlab-ci.yml` | `render` also renders the three examples; new job `autoscaling`; `prometheus-config` checks the new rule files |
+| `docs/inference-scaling.md`, `docs/inference-scaling-runbook.md` | the living standard and the runbook; two cross-links |
+
+### 8.2 Acceptance criteria
+
+| AC | Status | Evidence or reason |
+|---|---|---|
+| AC-1 | MET | `docs/inference-scaling.md` in the deployment branch, linked from `deploying-to-any-kubernetes.md` §3.3 and `aws-eks/11-capacity-and-scaling.md` §7.5 |
+| AC-2 | MET | gauge + `hope:inference_replica_saturation:ratio`. The ratio is an aggregate per model and can read above 1 for a moment in two real over-cap states: a warm-up lease, and a lowered `inflightFactor` while leases are held |
+| AC-3 | MET for ASR | read-only query of the dev Prometheus: `vllm:num_requests_waiting`, `vllm:num_requests_running`, `vllm:kv_cache_usage_perc`, `vllm:num_requests_waiting_by_reason`, `vllm:request_queue_time_seconds_*`, `vllm:num_preemptions_total` exist for `hope-vllm-asr-gpu0`. The text engine (`hope-vllm`) runs 0 replicas, so it was not checked |
+| AC-4 | PARTLY | every rule has promtool tests. Harness has no rule (it exports no backlog gauge). Text, TTS, NLP and guardrail have active / waiting only, and not per replica (§8.5 F-2) |
+| AC-5 | MET | before/after render of dev, staging, prod, standalone, aws-dev, aws-prod: only the rules and dashboards ConfigMaps (new hash names) and the Prometheus and Grafana Deployments differ; no `keda.sh` object in any overlay |
+| AC-6 | MET, with stated limits | guard rules in `docs/inference-scaling.md` §6.2; every reviewer probe is rejected. It cannot see device-plugin time-slicing without a resource rename, `envFrom` pins, or other rendered files |
+| AC-7 | **NOT RUN** | needs two whole free GPUs |
+| AC-8 | **NOT RUN** | same |
+| AC-9 | PARTLY | scaled targets render without `spec.replicas`; the existing Argo Applications already ignore `/spec/replicas` on Deployments. Not exercised against Argo |
+| AC-10 | PARTLY | `InferenceScalerFallback` tested for both causes. The `keda_*` half needs the scrape step of the KEDA install, and KEDA's metric label names are unverified (its docs list none). The fallback hold itself was not run |
+| AC-11 | MET | rule tests: fires with no scaler or at maximum, silent below maximum |
+| AC-12 | PARTLY | alert tested (silent at 16m, fires at 25m). Node-group growth on AWS not run |
+| AC-13 | **NOT RUN** | needs a pool with two replicas |
+| AC-14 | **NOT RUN** | finding from code reading in §8.5 F-4; no client was changed |
+| AC-15 | MET in the renders, unproven live | §8.4; decided by the first install |
+| AC-16 | PARTLY | runbook written and checked against the built files; no operator dry-run |
+
+### 8.3 Gate evidence (stage ③, run once per repo after the last merge)
+
+`hope-v2` on `007eadad1`:
+
+```
+pnpm vllm:test        ============================= 495 passed in 14.49s =============================
+pnpm vllm:lint        All checks passed!
+pnpm vllm:typecheck   Success: no issues found in 36 source files
+pnpm vllm:format:check  would reformat apps/vllm/scripts/bench_correctness.py   (1 file; NOT touched by this ticket, last changed by TASK-1165 14157d44f)
+```
+
+After the wording follow-up `1443d9f8b`: the two affected test files `26 passed`; ruff, black and mypy clean on `core/metrics.py`.
+
+Earlier the same day, on the first merge and with the machine under load from another session's gate (load average 18 to 45), `pnpm vllm:test` failed in 3 of 5 runs, each time in `test_bench_concurrency.py` (wall-clock tests with 10 ms windows). That file passed 12 of 12 runs alone and does not import the changed code. Recorded as a timing flake under load, not a regression; the last run above was at load 4.
+
+`hope-v2-deployment` on the merged fix rounds (`794d470`, then docs-only `faa91af`):
+
+```
+kubectl kustomize   dev staging prod standalone aws-dev aws-prod + 3 examples + keda/example-env   render rc=0
+promtool check config --syntax-only prometheus.yml      SUCCESS
+promtool check rules platform.rules.yml inference.rules.yml   SUCCESS: 73 rules found / SUCCESS: 8 rules found
+promtool test rules alert-rules.test.yml inference-rules.test.yml   SUCCESS / SUCCESS
+python3 -m unittest scripts/tests/test_check_autoscaling.py   Ran 5 tests ... OK   (60 fixtures as subtests)
+check-autoscaling.py --forbid-gpu-scaling dev.yaml <all renders>   rc=0
+check-dashboards.py   ✓ 9 dashboard(s), 130 panel(s): JSON valid, uids unique, wired, datasources known, no PHI labels
+inference-autoscaling/examples/render.test.sh   all assertions passed
+keda/render.test.sh   all assertions passed
+reviewer probes (17 files) and evasion fixture   every one rejected (rc=1)
+```
+
+NOT RUN: the deployment repo's GitLab pipeline (nothing is pushed); the `orbstack` overlay render (fails before and after for missing local files, and is not in the CI overlay list); the other `check-*.py` CI jobs (their inputs are unchanged except the two ConfigMaps).
+
+### 8.4 Reviews
+
+Six read-only reviews at opus / high. Round 1 (two lenses on the deployment branch) found AC-15 and AC-10 not met; round 2 verified the fixes and found a further set; a last review covered the reworked vLLM gauge.
+
+| Finding | Severity | Outcome |
+|---|---|---|
+| Stock KEDA roles: read every platform Secret, create Jobs, scale anything | High | chart roles off; hand-written RBAC; per-target Role; HPA admission policy (`apps/v1` Deployment, target the operator may patch) |
+| Operator could rewrite KEDA's webhook and APIService (Secret writes sent off-cluster) | High | webhook disabled; APIService updates limited to the certificate bundle by a second admission policy |
+| Egress to any host on 443; guard ignored trigger auth and server address | High | egress to a control-plane CIDR the environment supplies; guard rules C-10b, C-10c |
+| Guard evasions (self-declared GPU flag, init-container limit, `or vector(0)`, namespace shadowing, other `nvidia.com/*` resources, foreign role bindings) | Medium | all closed; limits documented |
+| `InferenceScalerFallback` could never fire; false alerts on idle pools; false alerts for other teams' KEDA scalers | Medium | second branch; idle replica reads 0; scoped to scraped namespaces |
+| Model-load approval not enforced | Medium | required annotation; GPU scalers forbidden on the dev render |
+| Scale target not renamed under a `nameSuffix`; examples that could never scale | Medium | name reference; examples corrected; `app` label follows the suffix |
+| Gauge: ratio above 1 during forced drains; limit overstated; config parsed twice per lease | Medium / Low | reworked (lane V3): 16 tests, one parse per lease |
+| Example address ranges were the real dev API server and LAN; docs told the reader to add `keda` as an Argo destination; docs said a manual reload was needed | Low to Medium | documentation ranges; step removed; rollout section rewritten |
+
+Left open by the last reviews (accepted, see §8.6): `_accepting` counts an engine as able to take leases in two states where `_acquire` would refuse (`evict` listed but not yet applied; the pool no longer accepts the kind). In both the engine holds no leases, so the limit reads high and nothing alerts falsely.
+
+### 8.5 Findings made during the build
+
+| # | Finding | Evidence | Consequence |
+|---|---|---|---|
+| F-1 | On dev the Prometheus `service` label of a vLLM pool is the per-card instance (`hope-vllm-asr-gpu0`), not the pool; there is no pool label | live read, 2026-11-10 | rules aggregate per instance on k3s; a scaler is named after the workload as Prometheus labels it |
+| F-2 | `hope-text`, `hope-tts`, `hope-nlp`, `hope-guardrail` are scraped through their Service by static jobs: one random replica per scrape, no `namespace`, no per-replica `pod` | `base/prometheus/prometheus.yml`; live `up` shows one target each | **these tiers cannot be scaled on load until they move to per-pod scraping**; §4.4 overstated what this ticket could deliver for them |
+| F-3 | The bucket mount is the current way weights arrive for STT, STT worker, NLP, TTS, vLLM pools and LM Studio. `hope-nlp`, `hope-guardrail`, `hope-tts`, `hope-text` request no GPU in base | scout S; `base/nlp.yaml:285-292` | TASK-1098 §9.3 ("model cache is node-local") is stale; §2.7 hazard "node-local hub cache" is a comment, not a mount |
+| F-4 | When a tier gains a replica, only the STT → vLLM client rebalances at once (new connection per attempt, `vllm_asr.py:227`). The gateway's keep-alive agent keeps busy sockets on the old pod (idle timeout 5 s, no max age); the NLP → text client never rotates; guardrail keep-alive expires after 30 s idle | scout S | AC-14 needs a client change for those callers before their tiers scale; not built here |
+| F-5 | A change to rule files or dashboards recreates Prometheus (strategy Recreate) and rolls Grafana; dev and staging auto-sync, prod does not | `base/kustomization.yaml:70-92`; lane N | merging the deployment branch to `main` does this once; the hub note that said "manual reload" was corrected |
+| F-6 | `ExpectedTargetCountMismatch` counts scrape JOBS (`< 25`), so more replicas or KEDA pods do not trip it; a new scrape job does, and the KEDA scrape step raises the count by one | `platform.rules.yml:19-53` | in the runbook |
+| F-7 | AWS Cluster Autoscaler review: provision time 15 min; scale-down 10 min; no `safe-to-evict` annotation anywhere; `max-graceful-termination-sec` unset against a 600 s vLLM grace period; scaler maximum must not exceed node-group `maxSize` (STT 8, LLM 3) | `docs/inference-scaling.md` §8.1, F-1 to F-12 | recommendations only; `eks/` not edited |
+| F-8 | KEDA 2.21.0 supports Kubernetes 1.34 to 1.36; the dev k3s version was not read | `components/keda/README.md` | check before any install |
+| F-9 | The Argo AppProjects do not whitelist `keda.sh/ScaledObject` | lane K | an install step; do not add `keda` as a destination |
+
+### 8.6 Not done, and follow-ups
+
+| Item | Why | Where it goes |
+|---|---|---|
+| W0 knee measurements per tier and card; thresholds | needs model loads on a GPU (owner approval per model) | before any scaler is enabled |
+| Live scale-up, scale-down, replica loss, routing spread (AC-7, 8, 13, 14) | no environment with two whole free GPUs | the OD-8 GPU box or an EKS environment |
+| First KEDA install with the reduced roles, admission policies and CIDR network rules | nothing may be installed in this ticket's scope (OD-11) | owner-approved change per environment |
+| Per-pod scraping for text, TTS, NLP, guardrail; a backlog gauge for the harness worker | F-2; no gauge | new ticket |
+| Connection rotation in the gateway agent and the NLP → text client | F-4 | new ticket, with TASK-1098 W1 |
+| Generator change so a cloud-shaped vLLM pool is one Deployment without `replicas` (OD-4) | touches TASK-1165's placement service | with TASK-1165 |
+| `_accepting` vs `_acquire` in the `evict`-pending and kind-no-longer-accepted states | limit reads high, no false alert | small follow-up in `apps/vllm` |
+| `apps/vllm/scripts/bench_correctness.py` is not black-formatted; `test_bench_concurrency.py` is timing-sensitive under load | not this ticket's files | TASK-1165 owner |
+| The two `render.test.sh` scripts are not in CI (the CI image has no `kubectl` / `yq`) | CI runs the guard on the rendered examples instead | deployment repo |
+| TASK-1098 §9.3 stale line about the model cache | F-3 | TASK-1098 README |
+
+**Owner actions:** review this section; decide when `task-1174-inference-scaling` may be pushed and merged to deployment `main` (F-5: it restarts Prometheus and rolls Grafana on dev and staging at sync); push `dev-2.3` when ready.
+
+### 8.7 Multi-agent record
+
+| Stage | Agents | Tier | Note |
+|---|---|---|---|
+| Inventory before the draft | 3 × `hope-scout` | cheap | read-only |
+| Build | V (`hope-lane`, sonnet / medium), R and K (`hope-lane-deep`, opus / medium), D (sonnet / low), C and N (sonnet / medium), S (`hope-scout`) | per stage | one worktree per writer; disjoint files |
+| Review | 2 × `hope-reviewer`, opus / high (correctness; security and tenancy) | deciding stage, not downshifted | |
+| Fix round 1 | K, C, R, D, N resumed | unchanged | |
+| Verification | 2 × `hope-reviewer`, opus / high | | |
+| Fix round 2 | K, C, R resumed; **V3 escalated from sonnet to `hope-lane-deep`, opus / medium** | escalation on evidence | two sonnet attempts at the gauge missed lifecycle edge cases the reviewer then found |
+| Final review of V3 | `hope-reviewer`, opus / high | | verdict: safe to keep, with wording follow-ups (applied) |
+
+- **Stale-base incident.** The first lane V worktree, created by the agent tool's own isolation, branched from `5aeb64cca` (2026-10-23), 1,251 commits behind `dev-2.3`. Its merge conflicted in `pool.py`; the merge was aborted at once and the lane redone on the current tip. Later worktrees were created by the orchestrator from `dev-2.3` and the lane had to prove its merge-base first.
+- **Other session.** The session running TASK-1171, 1172, 1173 and 1175 confirmed in writing that none of its lanes touched `apps/vllm`, the vLLM contract fixtures or the deployment repo, and that it only merges with `--no-ff`. No collision occurred; every TASK-1174 merge into `dev-2.3` re-checked HEAD and status first.
+- **Worktrees.** All lane worktrees and branches were removed after their merge was confirmed (ancestor check). One worktree remains on purpose: `hope-v2-deployment-task-1174`, which holds the unmerged deployment branch. The integration branch has no upstream, so it cannot push to `main`.
+- Lanes ran only their own test files; the gates in §8.3 ran once per repo after the last merge.
 
 ## 9. References
 
@@ -606,3 +760,4 @@ Not verified in this draft, to check before relying on them: the NVIDIA driver's
 | 2026-11-10 | Draft created from the review of the reference diagram. Scope decision recorded ("Standard + remaining tiers"). Ticket number pending from the owner. |
 | 2026-11-10 | Owner assigned **TASK-1174**; folder and title renamed from `TASK-TBD`. Still a draft: plan not yet approved, OQ-1 to OQ-10 open. |
 | 2026-11-10 | Owner approval recorded (OD-1 to OD-13). Contracts C-1 to C-9 frozen, lanes V, R, D, K, C, N, S defined, AC-5 wording made exact. Status In Progress. |
+| 2026-11-10 | Build, three review rounds and two fix rounds completed; merged to local `dev-2.3` (`007eadad1`, `1443d9f8b`) and to the local deployment branch `task-1174-inference-scaling` (`faa91af`). Contracts amended (C-2, C-3, C-5, C-8, C-10a to C-10d). Rule 7 of §4.6 corrected. Status Review. Live proof NOT RUN. |
