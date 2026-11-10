@@ -117,6 +117,8 @@ export interface StubOptions {
   replaceStatus?: number;
   /** `GET admin/routing-policies/platform-defaults`; a number answers that status. */
   platformDefaults?: PlatformTaskDefaults[] | number;
+  /** `GET admin/routing-policies/platform-defaults-off`; a number answers that status. */
+  platformDefaultsOff?: { taskKey: string; count: number; tenants: { id: string; name: string }[] }[] | number;
 }
 
 /** The tier version every stubbed `GET …/tasks/:taskKey/defaults` reports. */
@@ -136,7 +138,7 @@ export const PLATFORM_DEFAULTS: PlatformTaskDefaults[] = [
 ];
 
 export function stubFetch(options: StubOptions = {}) {
-  const { settings = {}, session = PLATFORM_SESSION, rows = { [SYSTEM]: PLATFORM_ROWS }, agents = {}, catalogue = CATALOGUE, fail = [], writes, replaceStatus, platformDefaults = PLATFORM_DEFAULTS } = options;
+  const { settings = {}, session = PLATFORM_SESSION, rows = { [SYSTEM]: PLATFORM_ROWS }, agents = {}, catalogue = CATALOGUE, fail = [], writes, replaceStatus, platformDefaults = PLATFORM_DEFAULTS, platformDefaultsOff = [] } = options;
   const tierPath = /^\/api\/hope\/admin\/routing-policies\/tasks\/([^/]+)\/defaults$/;
   const mock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost');
@@ -162,6 +164,9 @@ export function stubFetch(options: StubOptions = {}) {
     }
     if (path === '/api/hope/admin/routing-policies/platform-defaults') {
       return typeof platformDefaults === 'number' ? Response.json({ message: 'No' }, { status: platformDefaults }) : Response.json(platformDefaults);
+    }
+    if (path === '/api/hope/admin/routing-policies/platform-defaults-off') {
+      return typeof platformDefaultsOff === 'number' ? Response.json({ message: 'No' }, { status: platformDefaultsOff }) : Response.json(platformDefaultsOff);
     }
     if (path === '/api/hope/admin/routing-policies/tenant-overrides') {
       const counts = ['text.generation', 'stt.transcribe', 'tts.synthesize'].map((taskKey) => {

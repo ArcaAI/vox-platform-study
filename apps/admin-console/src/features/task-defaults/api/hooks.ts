@@ -7,6 +7,7 @@ import {
   getPlatformDefaults,
   getRetrySetting,
   getTaskDefaults,
+  getPlatformDefaultsOff,
   getTenantOverrides,
   listAgentsOfTask,
   listRoutingRows,
@@ -247,4 +248,17 @@ export function useOverridingTenants(enabled: boolean) {
       byTask,
     };
   }, [catalog.data, catalog.isPending, overrides.data, overrides.isPending, overrides.error]);
+}
+
+/**
+ * TASK-1168 AC-10: the customer tenants that turned platform defaults off, per task
+ * (`GET admin/routing-policies/platform-defaults-off`). `error` set means "unknown", never zero.
+ */
+export function usePlatformDefaultsOff(enabled: boolean) {
+  const query = useQuery({ queryKey: taskDefaultKeys.platformDefaultsOff(), queryFn: getPlatformDefaultsOff, enabled, retry: false });
+  return {
+    isPending: query.isPending,
+    error: (query.error as Error | null) ?? null,
+    byTask: (taskKey: string) => query.data?.find((row) => row.taskKey === taskKey) ?? { taskKey, count: 0, tenants: [] },
+  };
 }

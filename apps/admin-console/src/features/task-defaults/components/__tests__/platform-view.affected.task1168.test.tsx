@@ -1,9 +1,8 @@
 /**
- * TASK-1168 AC-10 — the platform view's "Turned platform defaults off" column. No gateway route
- * lists the tenants holding an `inference.platformDefaults.*` value, so the column says the count
- * is not available rather than showing a number it cannot know.
+ * TASK-1168 AC-10 / OD-11 — the platform view's "Turned platform defaults off" column, fed by
+ * `GET admin/routing-policies/platform-defaults-off`: a count per task, "—" when the read fails.
  */
-import { cleanup, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders } from '@/test/render';
@@ -16,14 +15,38 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const OFF = [
+  { taskKey: 'text.generation', count: 2, tenants: [{ id: 'a', name: 'Alpha Clinic' }, { id: 'b', name: 'Beta Clinic' }] },
+  { taskKey: 'stt.transcribe', count: 0, tenants: [] },
+  { taskKey: 'tts.synthesize', count: 0, tenants: [] },
+];
+
 describe('TaskDefaultsScreen — platform view, tenants that turned platform defaults off (TASK-1168 AC-10)', () => {
-  it('adds the column for each task and says the count is not available yet', async () => {
-    stubFetch();
+  it('shows the count per task from the route', async () => {
+    stubFetch({ platformDefaultsOff: OFF });
     renderWithProviders(<TaskDefaultsScreen />);
     const table = await screen.findByRole('table', { name: 'Platform task defaults' });
     expect(within(table).getByRole('columnheader', { name: 'Turned platform defaults off' })).toBeDefined();
-    for (const label of ['Text generation', 'Speech-to-text', 'Text-to-speech']) {
-      expect(within(within(table).getByRole('row', { name: new RegExp(label) })).getByText('Not available')).toBeDefined();
-    }
+    const text = within(table).getByRole('row', { name: /Text generation/ });
+    expect(await within(text).findByText(/^2 of /)).toBeDefined();
+    expect(within(text).queryByText('Not available')).toBeNull();
+    expect(within(within(table).getByRole('row', { name: /Speech-to-text/ })).getByText(/^0 of /)).toBeDefined();
+  });
+
+  it('shows "—" when the read fails, without crashing', async () => {
+    stubFetch({ platformDefaultsOff: 500 });
+    renderWithProviders(<TaskDefaultsScreen />);
+    const table = await screen.findByRole('table', { name: 'Platform task defaults' });
+    const text = within(table).getByRole('row', { name: /Text generation/ });
+    expect(await within(text).findByText('—')).toBeDefined();
+  });
+
+  it('lists the tenant names in the edit drawer', async () => {
+    stubFetch({ platformDefaultsOff: OFF });
+    renderWithProviders(<TaskDefaultsScreen />);
+    await screen.findByRole('table', { name: 'Platform task defaults' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Text generation' }));
+    const section = await screen.findByRole('region', { name: 'Who is affected' });
+    expect(await within(section).findByText('Alpha Clinic, Beta Clinic')).toBeDefined();
   });
 });

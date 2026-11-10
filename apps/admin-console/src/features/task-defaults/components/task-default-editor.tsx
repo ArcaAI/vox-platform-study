@@ -27,7 +27,7 @@ export interface TaskDefaultEditorProps {
   /** Tenant only (TASK-1168): platform defaults may not serve this task, so nothing runs after this tier. */
   platformDefaultsOff?: boolean;
   /** Platform only: who inherits and who overrides. */
-  affected?: { overriding: string[]; inheriting: string[] } | null;
+  affected?: { overriding: string[]; inheriting: string[]; turnedOff?: string[] | null } | null;
   retrySummary: { live: string; batch: string };
 }
 
@@ -252,6 +252,12 @@ function EditorBody({ open, onOpenChange, task, tier, tenantId, saved, candidate
                     <dt>Have their own default</dt>
                     <dd className="text-muted-foreground">{affected.overriding.join(', ') || 'None'}</dd>
                   </div>
+                  {affected.turnedOff !== undefined ? (
+                    <div className="flex flex-wrap justify-between gap-2 py-1.5">
+                      <dt>Turned platform defaults off</dt>
+                      <dd className="text-muted-foreground">{affected.turnedOff === null ? '—' : affected.turnedOff.join(', ') || 'None'}</dd>
+                    </div>
+                  ) : null}
                 </dl>
               </section>
             ) : null}

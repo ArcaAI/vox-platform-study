@@ -113,6 +113,13 @@ export interface TenantOverrideCount {
   tenantIds: string[];
 }
 
+/** `GET admin/routing-policies/platform-defaults-off` — tenants whose effective "follow platform defaults" is off. */
+export interface PlatformDefaultsOff {
+  taskKey: string;
+  count: number;
+  tenants: { id: string; name: string }[];
+}
+
 // ---- Retry budget (OD-6): `inference.retry.*`, tenant → platform --------------------------------
 
 export const RETRY_KEYS = {

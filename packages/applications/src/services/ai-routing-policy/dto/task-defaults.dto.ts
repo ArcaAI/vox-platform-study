@@ -92,3 +92,14 @@ export class TaskDefaultOverrideCountResponse {
   @ApiProperty({ description: 'Customer tenants with at least one live default of their own for this task.' }) tenantCount!: number;
   @ApiProperty({ type: [String] }) tenantIds!: string[];
 }
+
+export class PlatformDefaultsOffTenant {
+  @ApiProperty() id!: string;
+  @ApiProperty() name!: string;
+}
+
+export class PlatformDefaultsOffResponse {
+  @ApiProperty() taskKey!: string;
+  @ApiProperty({ description: 'Customer tenants whose effective "follow platform defaults" is off for this task.' }) count!: number;
+  @ApiProperty({ type: [PlatformDefaultsOffTenant] }) tenants!: PlatformDefaultsOffTenant[];
+}

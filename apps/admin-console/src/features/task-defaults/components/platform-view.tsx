@@ -6,7 +6,7 @@ import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@arcaai/ui/components/shadcn/table';
 import { StatusBadge } from '@/shared/ai-platform/badges';
-import { useOverridingTenants, useRetryBudget } from '../api/hooks';
+import { useOverridingTenants, usePlatformDefaultsOff, useRetryBudget } from '../api/hooks';
 import { chainOf } from '../api/order';
 import { TASKS, type RoutingRow, type TaskInfo } from '../api/types';
 import { RetryPanel, retrySummary } from './retry-panel';
@@ -27,6 +27,7 @@ export function ModelCell({ name, provider }: { name: string; provider: string |
 export function PlatformView({ rows, candidates }: { rows: readonly RoutingRow[]; candidates: Candidates }) {
   const retry = useRetryBudget('system');
   const overriding = useOverridingTenants(true);
+  const turnedOff = usePlatformDefaultsOff(true);
   const [editing, setEditing] = useState<TaskInfo | null>(null);
 
   return (
@@ -88,10 +89,17 @@ export function PlatformView({ rows, candidates }: { rows: readonly RoutingRow[]
                     )}
                   </TableCell>
                   <TableCell>
-                    {/* TASK-1168 AC-10: no gateway route lists which tenants hold an inference.platformDefaults.* value yet. */}
-                    <span className="text-muted-foreground" title="HOPE can't list the tenants that turned platform defaults off yet">
-                      Not available
-                    </span>
+                    {turnedOff.isPending ? (
+                      <Skeleton aria-hidden className="h-4 w-12" />
+                    ) : turnedOff.error ? (
+                      <span className="text-muted-foreground" title="Couldn't load the tenants that turned platform defaults off">
+                        —
+                      </span>
+                    ) : (
+                      <span title={turnedOff.byTask(task.key).tenants.map((tenant) => tenant.name).join(', ')}>
+                        {turnedOff.byTask(task.key).count} of {overriding.tenantCount}
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell>{primary ? <StatusBadge tone="ok">Ready</StatusBadge> : <StatusBadge tone="warn">No default</StatusBadge>}</TableCell>
                   <TableCell className="text-right whitespace-nowrap">
@@ -157,6 +165,7 @@ export function PlatformView({ rows, candidates }: { rows: readonly RoutingRow[]
               : {
                   overriding: overriding.byTask[editing.key] ?? [],
                   inheriting: overriding.tenantNames.filter((name) => !(overriding.byTask[editing.key] ?? []).includes(name)),
+                  turnedOff: turnedOff.isPending ? undefined : turnedOff.error ? null : turnedOff.byTask(editing.key).tenants.map((tenant) => tenant.name),
                 }
           }
         />

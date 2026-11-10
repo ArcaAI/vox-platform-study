@@ -6,6 +6,7 @@ import {
   PlatformTaskDefaultsResponse,
   ReplaceTaskDefaultsRequest,
   TaskDefaultOverrideCountResponse,
+  PlatformDefaultsOffResponse,
   TaskDefaultsResponse,
   TaskDefaultTier,
   UpdateAiRoutingPolicyRequest,
@@ -298,6 +299,12 @@ export interface IAiRoutingPolicyService {
    * grouped query across tenants; platform-admin only.
    */
   countTenantOverrides(): Promise<TaskDefaultOverrideCountResponse[]>;
+
+  /**
+   * TASK-1168 (AC-10) — per task, the customer tenants whose effective "follow platform defaults" is
+   * off. Two reads across all tenants; platform-admin only.
+   */
+  listPlatformDefaultsOff(): Promise<PlatformDefaultsOffResponse[]>;
 }
 
 export const IAiRoutingPolicyService = Symbol('IAiRoutingPolicyService');

@@ -10,6 +10,7 @@ import {
   ReplaceTaskDefaultsRequest,
   TASK_DEFAULT_TIERS,
   TaskDefaultOverrideCountResponse,
+  PlatformDefaultsOffResponse,
   TaskDefaultsResponse,
   TaskDefaultTier,
   UpdateAiRoutingPolicyRequest,
@@ -221,6 +222,20 @@ export class AiRoutingPolicyAdminController {
   @ApiResponse({ status: 403, description: 'Platform administrators only.' })
   async countTenantOverrides(): Promise<TaskDefaultOverrideCountResponse[]> {
     return this.routingPolicyService.countTenantOverrides();
+  }
+
+  // AUTH-NOTE: TASK-1168 — SUPER_ADMIN-only, imperatively in the service (403), like `tenant-overrides`.
+  @Get('platform-defaults-off')
+  @ApiOperation({
+    summary: 'Tenants with "use platform defaults" off, per task',
+    description:
+      'For text.generation, stt.transcribe and tts.synthesize: the customer tenants whose effective "follow platform defaults" value (per-task ' +
+      'override, else tenant-wide, each tenant → SYSTEM) is off. Two reads across tenants. Platform administrators only.',
+  })
+  @ApiResponse({ status: 200, type: PlatformDefaultsOffResponse, isArray: true })
+  @ApiResponse({ status: 403, description: 'Platform administrators only.' })
+  async listPlatformDefaultsOff(): Promise<PlatformDefaultsOffResponse[]> {
+    return this.routingPolicyService.listPlatformDefaultsOff();
   }
 
   // AUTH-NOTE: TASK-1166 — the `system` tier is SUPER_ADMIN-only (403); the `tenant` tier follows TASK-1150

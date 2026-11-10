@@ -14,6 +14,7 @@ import type {
   ReplaceTaskDefaultsBody,
   RoutingRow,
   TaskDefaults,
+  PlatformDefaultsOff,
   TenantOverrideCount,
 } from './types';
 
@@ -55,6 +56,11 @@ export function getPlatformDefaults(): Promise<PlatformTaskDefaults[]> {
 /** Per task, the customer tenants that hold a default of their own (platform admins). */
 export function getTenantOverrides(): Promise<TenantOverrideCount[]> {
   return getJson(`${ROUTING}/tenant-overrides`);
+}
+
+/** Per task, the customer tenants that turned platform defaults off (platform admins). */
+export function getPlatformDefaultsOff(): Promise<PlatformDefaultsOff[]> {
+  return getJson(`${ROUTING}/platform-defaults-off`);
 }
 
 // ---- Retry budget -------------------------------------------------------------------------------

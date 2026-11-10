@@ -50,6 +50,7 @@ import {
   ResolvedTaskDefault,
 } from './IAiRoutingPolicyService';
 import { AiRoutingPolicyDtoMapper } from './ai-routing-policy.dto.mapper';
+import { PLATFORM_DEFAULTS_KEYS, computePlatformDefaultsOff } from './platform-defaults-off';
 import { TaskSelectionVetoedError } from './task-selection-veto';
 import {
   AiRoutingPolicyResponse,
@@ -59,6 +60,7 @@ import {
   PlatformTaskDefaultsResponse,
   ReplaceTaskDefaultsRequest,
   TaskDefaultOverrideCountResponse,
+  PlatformDefaultsOffResponse,
   TaskDefaultsResponse,
   TaskDefaultTier,
   UpdateAiRoutingPolicyRequest,
@@ -1242,6 +1244,22 @@ export class AiRoutingPolicyService extends BaseService implements IAiRoutingPol
     const byKey = new Map<string, string[]>(AI_TASK_KEYS.map((key) => [key, []]));
     for (const group of groups) byKey.get(group.taskKey)?.push(group.tenantId);
     return [...byKey.entries()].map(([taskKey, tenantIds]) => ({ taskKey, tenantCount: tenantIds.length, tenantIds }));
+  }
+
+  async listPlatformDefaultsOff(): Promise<PlatformDefaultsOffResponse[]> {
+    this.assertSuperAdmin('list tenants with platform defaults off');
+    // Two reads for every tenant at once (the four keys' rows incl. SYSTEM; the live tenants) — the
+    // platform admin's cross-tenant read, hence the base client.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the unscoped client's delegate map is not indexable by a model name known only at runtime
+    const baseClient = this.databaseService.baseClient as unknown as Record<string, any>;
+    const [tenants, rows] = await Promise.all([
+      baseClient.tenant.findMany({ where: { resourceStatus: ResourceStatusType.ENABLED }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+      baseClient.globalSetting.findMany({
+        where: { key: { in: PLATFORM_DEFAULTS_KEYS }, resourceStatus: ResourceStatusType.ENABLED },
+        select: { tenantId: true, key: true, value: true },
+      }),
+    ]);
+    return computePlatformDefaultsOff(tenants, rows);
   }
 
   /** Who may touch which tier, and which tenant's rows that tier is. Returns the tier tenant. */
