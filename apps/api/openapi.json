@@ -29904,7 +29904,7 @@
             "type": "string"
           },
           "providerName": {
-            "description": "Display name of the provider connection, else the provider type.",
+            "description": "Display name of the provider: the row's connection, else the model's own connection, else the provider's SYSTEM connection; 'HOPE' for a model HOPE runs in-process; the provider id only when none exists.",
             "nullable": true,
             "type": "string"
           }

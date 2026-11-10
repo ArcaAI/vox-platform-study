@@ -86,6 +86,9 @@ import {
   toExportedConfiguration,
 } from './provider-configuration';
 
+/** Models a HOPE service runs in-process carry this provider id and no connection. */
+const IN_PROCESS_PROVIDER = 'built-in';
+
 /**
  * The capability discriminator a routing candidate's `connectionRef` resolves
  * under. This plane routes LLM traffic (`taskKey` is `text.*`), and `llm` is
@@ -1201,15 +1204,26 @@ export class AiRoutingPolicyService extends BaseService implements IAiRoutingPol
       }),
     );
     const modelIds = [...new Set(chains.flatMap((chain) => chain.rows.map((row) => row.modelId as string)))];
-    const connectionIds = [
-      ...new Set(chains.flatMap((chain) => chain.rows.map((row) => row.providerConnectionId).filter((id): id is string => !!id))),
-    ];
-    const [models, connections] = await Promise.all([
-      modelIds.length > 0 ? this.aiModelRepository.findAll({ filters: { id: { in: modelIds } } as never }) : [],
-      connectionIds.length > 0 ? this.aiProviderConnectionRepository.findAll({ filters: { id: { in: connectionIds } } as never }) : [],
-    ]);
+    const rowConnectionIds = chains.flatMap((chain) => chain.rows.map((row) => row.providerConnectionId).filter((id): id is string => !!id));
+    const models = modelIds.length > 0 ? await this.aiModelRepository.findAll({ filters: { id: { in: modelIds } } as never }) : [];
     const modelById = new Map(models.filter((model) => model.resourceStatus === ResourceStatusType.ENABLED).map((model) => [model.id, model]));
-    const connectionById = new Map(connections.filter((c) => c.tenantId === SYSTEM_TENANT_ID).map((c) => [c.id, c]));
+    // TASK-1168 follow-up: a row that names no connection is named after the model's own connection, else the
+    // provider's SYSTEM connection, so the console never shows a raw provider id ("lm-studio") as a name.
+    const connectionIds = [...new Set([...rowConnectionIds, ...models.map((m) => m.sourceConnectionId).filter((id): id is string => !!id)])];
+    const providers = [...new Set(models.map((m) => m.provider).filter((p): p is string => !!p && p !== IN_PROCESS_PROVIDER))];
+    const [byId, byProvider] = await Promise.all([
+      connectionIds.length > 0 ? this.aiProviderConnectionRepository.findAll({ filters: { id: { in: connectionIds } } as never }) : [],
+      providers.length > 0
+        ? this.aiProviderConnectionRepository.findAll({ filters: { tenantId: SYSTEM_TENANT_ID, provider: { in: providers } } as never })
+        : [],
+    ]);
+    const connectionById = new Map(byId.filter((c) => c.tenantId === SYSTEM_TENANT_ID).map((c) => [c.id, c]));
+    // The provider's default SYSTEM row is the one whose slug is the provider id; any other row of it otherwise.
+    const systemByProvider = new Map<string, (typeof byProvider)[number]>();
+    for (const c of byProvider.filter((row) => row.tenantId === SYSTEM_TENANT_ID)) {
+      const held = systemByProvider.get(c.provider);
+      if (!held || (c.slug === c.provider && held.slug !== held.provider)) systemByProvider.set(c.provider, c);
+    }
 
     return chains.map(({ taskKey, rows }) => {
       const named: PlatformTaskDefaultModel[] = [];
@@ -1218,13 +1232,17 @@ export class AiRoutingPolicyService extends BaseService implements IAiRoutingPol
         if (!model || named.length >= TASK_DEFAULTS_PER_TIER) continue;
         const connection = row.providerConnectionId ? connectionById.get(row.providerConnectionId) : undefined;
         const provider = connection?.provider ?? model.provider ?? null;
+        const namedBy =
+          connection ??
+          (model.sourceConnectionId ? connectionById.get(model.sourceConnectionId) : undefined) ??
+          (provider ? systemByProvider.get(provider) : undefined);
         named.push({
           position: named.length,
           modelId: model.id,
           modelSlug: model.slug,
           modelName: model.name ?? model.slug,
           provider,
-          providerName: connection ? connection.name?.trim() || connection.provider : provider,
+          providerName: namedBy ? namedBy.name?.trim() || namedBy.provider : provider === IN_PROCESS_PROVIDER ? 'HOPE' : provider,
         });
       }
       return { taskKey, models: named };

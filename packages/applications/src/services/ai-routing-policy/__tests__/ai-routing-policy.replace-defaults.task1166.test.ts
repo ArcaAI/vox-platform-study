@@ -133,7 +133,13 @@ function make(opts: MakeOptions = {}) {
   const connectionOf = (id: string) => (connections[id] ? { id, service: 'llm', ...connections[id] } : null);
   const connectionRepo = {
     findById: vi.fn(async (id: string) => connectionOf(id)),
-    findAll: vi.fn(async ({ filters }: { filters: { id: { in: string[] } } }) => filters.id.in.map(connectionOf).filter(Boolean)),
+    findAll: vi.fn(async ({ filters }: { filters: { id?: { in: string[] }; tenantId?: string; provider?: { in: string[] } } }) =>
+      filters.id
+        ? filters.id.in.map(connectionOf).filter(Boolean)
+        : Object.keys(connections)
+            .map(connectionOf)
+            .filter((c) => c && c.tenantId === filters.tenantId && filters.provider?.in.includes(c.provider)),
+    ),
   };
   const unitOfWork = {
     runInTransaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) => {
@@ -323,15 +329,37 @@ describe('TASK-1166 getPlatformTaskDefaults — tenant-readable projection', () 
         'm-1': { tenantId: SYSTEM_TENANT_ID, taskType: 'TEXT_GENERATION', slug: 'gpt-x', name: 'GPT X', provider: 'lm-studio' },
         'm-2': { tenantId: SYSTEM_TENANT_ID, taskType: 'TEXT_GENERATION', slug: 'claude-y', name: 'Claude Y' },
       },
-      connections: { 'sys-azure': { tenantId: SYSTEM_TENANT_ID, provider: 'azure', name: 'HOPE Azure', endpoint: 'https://secret.example' } },
+      connections: {
+        'sys-azure': { tenantId: SYSTEM_TENANT_ID, provider: 'azure', name: 'HOPE Azure', endpoint: 'https://secret.example' },
+        'sys-lms': { tenantId: SYSTEM_TENANT_ID, provider: 'lm-studio', slug: 'lm-studio', name: 'LM Studio', endpoint: 'http://secret-lms.example' },
+      },
     });
     const result = await svc.getPlatformTaskDefaults();
     expect(result.map((r) => r.taskKey)).toEqual(['text.generation', 'stt.transcribe', 'tts.synthesize']);
     expect(result[0]?.models).toEqual([
-      { position: 0, modelId: 'm-1', modelSlug: 'gpt-x', modelName: 'GPT X', provider: 'lm-studio', providerName: 'lm-studio' },
+      // A row that names no connection is named after the provider's SYSTEM connection, never the raw id (TASK-1168 follow-up).
+      { position: 0, modelId: 'm-1', modelSlug: 'gpt-x', modelName: 'GPT X', provider: 'lm-studio', providerName: 'LM Studio' },
       { position: 1, modelId: 'm-2', modelSlug: 'claude-y', modelName: 'Claude Y', provider: 'azure', providerName: 'HOPE Azure' },
     ]);
-    expect(JSON.stringify(result)).not.toMatch(/sys-azure|secret\.example|providerConnectionId/);
+    expect(JSON.stringify(result)).not.toMatch(/sys-azure|sys-lms|secret\.example|secret-lms|providerConnectionId/);
+  });
+
+  it("names an in-process model 'HOPE' and a model with its own connection after that connection (TASK-1168 follow-up)", async () => {
+    const rows = [
+      policy({ id: 's-1', modelId: 'm-1', priority: 1, isDefault: true }),
+      policy({ id: 's-2', modelId: 'm-2', priority: 2 }),
+    ];
+    const { svc } = make({
+      roles: ADMIN,
+      rows,
+      models: {
+        'm-1': { tenantId: SYSTEM_TENANT_ID, taskType: 'TEXT_GENERATION', slug: 'whisper-ct2', provider: 'built-in' },
+        'm-2': { tenantId: SYSTEM_TENANT_ID, taskType: 'TEXT_GENERATION', slug: 'qwen', provider: 'openai-compatible', sourceConnectionId: 'sys-gpu' },
+      },
+      connections: { 'sys-gpu': { tenantId: SYSTEM_TENANT_ID, provider: 'openai-compatible', slug: 'gpu-pool', name: 'GPU pool' } },
+    });
+    const names = (await svc.getPlatformTaskDefaults())[0]?.models.map((m) => m.providerName);
+    expect(names).toEqual(['HOPE', 'GPU pool']);
   });
 });
 

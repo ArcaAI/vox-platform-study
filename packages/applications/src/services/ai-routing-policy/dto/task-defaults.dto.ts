@@ -79,7 +79,7 @@ export class PlatformTaskDefaultModel {
   @ApiProperty() modelSlug!: string;
   @ApiProperty() modelName!: string;
   @ApiProperty({ nullable: true, description: 'Provider type, e.g. `azure`.' }) provider!: string | null;
-  @ApiProperty({ nullable: true, description: 'Display name of the provider connection, else the provider type.' }) providerName!: string | null;
+  @ApiProperty({ nullable: true, description: "Display name of the provider: the row's connection, else the model's own connection, else the provider's SYSTEM connection; 'HOPE' for a model HOPE runs in-process; the provider id only when none exists." }) providerName!: string | null;
 }
 
 export class PlatformTaskDefaultsResponse {
