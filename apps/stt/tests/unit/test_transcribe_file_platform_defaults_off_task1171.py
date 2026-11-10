@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import dramatiq
 import pytest
@@ -91,7 +91,7 @@ async def test_ac7_language_skip_runs_out_flagged():
 
     def _maybe(bundle, key, *a, **k):
         if key == FALLBACK_KEY:
-            raise LanguageModeUnsupportedError("no")
+            raise LanguageModeUnsupportedError("ml", MagicMock())
         return orig(bundle, key, *a, **k)
 
     with patch.object(tf, "_resolve_chain_language", side_effect=_maybe):
