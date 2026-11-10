@@ -446,9 +446,9 @@ def _start_service_release_registration() -> dict[str, Any]:
     surface of its own, so it registers+heartbeats independently — fire-and-
     forget, bounded-timeout, NEVER blocks or fails boot.
 
-    The Dramatiq worker's `main` is synchronous (it blocks on
-    `shutdown_event.wait`), so there is no ambient asyncio event loop alive
-    for the process lifetime. This runs the registration + heartbeat loop on
+    A Dramatiq worker process has no ambient asyncio event loop alive for its
+    lifetime, and is started from `ServiceReleaseRegistrationMiddleware.after_worker_boot`
+    (the boot path the `dramatiq` CLI runs). This runs the registration + heartbeat loop on
     a dedicated background event-loop thread instead. `DEPLOYMENT_ENVIRONMENT`
     / `NODE_ENV` is the same repo-wide convention used elsewhere; stt has no dedicated `environment` settings field.
     """
@@ -510,6 +510,37 @@ def _stop_service_release_registration(box: dict[str, Any]) -> None:
         loop.call_soon_threadsafe(loop.stop)
 
 
+class ServiceReleaseRegistrationMiddleware(dramatiq.Middleware):
+    """TASK-1172: one service-release registration per worker process.
+
+    Started from `after_worker_boot` (the only boot hook the `dramatiq` CLI runs),
+    stopped from `before_worker_shutdown`. Best-effort: never blocks or fails boot.
+    """
+
+    def __init__(self) -> None:
+        self._box: dict[str, Any] | None = None
+
+    def after_worker_boot(self, broker: Any, worker: Any) -> None:
+        if self._box is not None:
+            return
+        try:
+            self._box = _start_service_release_registration()
+        except Exception as exc:  # noqa: BLE001 - registration must never block boot
+            logger.warning(f"Service-release registration failed to start (non-fatal): {exc}")
+
+    def before_worker_shutdown(self, broker: Any, worker: Any) -> None:
+        box, self._box = self._box, None
+        if box is None:
+            return
+        try:
+            _stop_service_release_registration(box)
+        except Exception as exc:  # noqa: BLE001 - shutdown must never raise
+            logger.warning(f"Service-release registration shutdown failed (non-fatal): {exc}")
+
+
+broker.add_middleware(ServiceReleaseRegistrationMiddleware())
+
+
 def main() -> None:
     """
     Entry point for the Dramatiq worker.
@@ -525,8 +556,6 @@ def main() -> None:
 
     # Initialize services (MinIO, etc.) before starting worker
     asyncio.run(initialize_services())
-
-    service_release_box = _start_service_release_registration()
 
     # The worker-thread ceiling resolves control-plane first with the env value
     # as fallback. Resolved once at worker start (Dramatiq fixes the thread pool
@@ -593,8 +622,6 @@ def main() -> None:
     logger.info("Waiting for worker threads to finish...")
     worker.join()
     logger.info("Worker threads stopped")
-
-    _stop_service_release_registration(service_release_box)
 
     # Flushes buffered spans (and the logging chain) before the process exits —
     # idempotent and never raises, safe on the SIGTERM path even if tracing
