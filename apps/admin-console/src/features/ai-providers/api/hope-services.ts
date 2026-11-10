@@ -85,6 +85,6 @@ export function useRefreshHopeServices() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: refreshReadiness,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: hopeServiceKeys.all() }),
+    onSettled: () => Promise.all([queryClient.invalidateQueries({ queryKey: hopeServiceKeys.all() }), queryClient.invalidateQueries({ queryKey: [...providerConnectionKeys.root, 'hope-service'] })]),
   });
 }

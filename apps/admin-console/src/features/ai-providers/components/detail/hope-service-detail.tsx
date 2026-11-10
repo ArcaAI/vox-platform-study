@@ -16,6 +16,7 @@ import { ErrorState } from '@/shared/state/error-state';
 import { HOPE_SERVICE_LABEL, hopeStatusKey, useHopeServices, useRefreshHopeServices, type HopeService, type HopeServiceId } from '../../api/hope-services';
 import { providerHref } from '../../model/provider-catalogue';
 import { ProviderStatusBadge } from '../shared/provider-badges';
+import { GuardrailConfigurationPanel, NlpModelHealthPanel, ReadinessPanel } from './hope-service-panels';
 
 const NOT_REPORTED = 'Not reported';
 
@@ -100,7 +101,8 @@ function DetailSkeleton() {
 export function HopeServiceDetail({ id, initialTab }: { id: Exclude<HopeServiceId, 'stt-worker'>; initialTab?: string }) {
   const hope = useHopeServices();
   const refresh = useRefreshHopeServices();
-  const [tab, setTab] = useState(initialTab === 'models' ? 'models' : 'overview');
+  const tabs = ['overview', 'models', ...(id === 'guardrail' ? ['configuration'] : []), 'readiness'];
+  const [tab, setTab] = useState(initialTab && tabs.includes(initialTab) ? initialTab : 'overview');
   const label = HOPE_SERVICE_LABEL[id];
   const service = hope.data?.services.find((entry) => entry.id === id);
   const worker = id === 'stt' ? hope.data?.services.find((entry) => entry.id === 'stt-worker') : undefined;
@@ -148,6 +150,8 @@ export function HopeServiceDetail({ id, initialTab }: { id: Exclude<HopeServiceI
             <TabsTrigger value="models">
               Models <span className="text-muted-foreground ml-1 tabular-nums">{service?.models.length ?? 0}</span>
             </TabsTrigger>
+            {id === 'guardrail' ? <TabsTrigger value="configuration">Configuration</TabsTrigger> : null}
+            <TabsTrigger value="readiness">Readiness</TabsTrigger>
           </TabsList>
         }
         footer={<StatusFooter start={<span>HOPE service · Read-only · Platform admins only</span>} />}
@@ -191,6 +195,7 @@ export function HopeServiceDetail({ id, initialTab }: { id: Exclude<HopeServiceI
               </Card>
             </TabsContent>
             <TabsContent value="models" className="flex flex-col gap-2">
+              {id === 'nlp' ? <NlpModelHealthPanel /> : null}
               {service.models.length === 0 ? (
                 <p className="text-muted-foreground text-sm">{label} runs no registered model.</p>
               ) : (
@@ -218,6 +223,14 @@ export function HopeServiceDetail({ id, initialTab }: { id: Exclude<HopeServiceI
                   <Link href="/ai-models">Open Model registry</Link>
                 </Button>
               </div>
+            </TabsContent>
+            {id === 'guardrail' ? (
+              <TabsContent value="configuration">
+                <GuardrailConfigurationPanel />
+              </TabsContent>
+            ) : null}
+            <TabsContent value="readiness">
+              <ReadinessPanel service={service} />
             </TabsContent>
           </>
         )}
