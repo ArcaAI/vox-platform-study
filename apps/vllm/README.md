@@ -249,9 +249,11 @@ a refresh keeps the engine in force and is retried on the next refresh
 
 `hope_vllm_requests_total{route,kind,model,status}`, `hope_vllm_request_seconds{route,kind}`,
 `hope_vllm_asr_rtf{model}`, `hope_vllm_inflight{model}`, `hope_vllm_inflight_limit{model}`
-(the lease cap, `maxNumSeqs × inflight_factor`, summed over the model's engines — the same
-population `hope_vllm_inflight` counts; a lease is refused with 429 at the cap; 0 once the
-model is unloaded), `hope_vllm_queue_depth{model}` (requests waiting for their engine to be
+(the lease cap, `maxNumSeqs × inflight_factor`, summed over the model's engines that can take
+a lease or still hold one — the same population `hope_vllm_inflight` counts; 0 once none is
+left. In-flight ÷ limit is an AGGREGATE per model: the 429 is decided per engine, so one
+engine of a model can refuse leases while the ratio is below 1, and a warm-up lease or a
+lowered `inflightFactor` can put it briefly above 1), `hope_vllm_queue_depth{model}` (requests waiting for their engine to be
 LOADED, not a decode queue),
 `hope_vllm_rejections_total{reason}`, `hope_vllm_engine_loads_total{result}`,
 `hope_vllm_engine_evictions_total`, `hope_vllm_resident_gib`, `hope_vllm_vram_budget_gib`,
