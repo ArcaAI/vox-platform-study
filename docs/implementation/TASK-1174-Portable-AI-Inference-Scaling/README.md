@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Review** — built, reviewed, pushed and **deployed to the dev cluster on 2026-11-10** (§8.8): rules, alerts, dashboard and the new vLLM gauge are live and checked. No overlay includes the scaler and KEDA is not installed. Live scaling proof (AC-7, AC-8, AC-13, AC-14) is NOT RUN: no environment has two whole free GPUs. Awaiting owner review and closure. |
+| Status | **Review — not ready as a scaling basis.** Built, reviewed, deployed to dev (§8.8) and load-tested on dev (§8.9, 2026-11-10). The signal chain works end to end, but the workload test showed the saturation ratio does not warn before the service is already too slow (E-3), so the scale and alert signal must change before any scaler is enabled. KEDA is not installed and no overlay includes the scaler. Awaiting owner review. |
 | Approval | 2026-11-10, Tap Huynh: **"Approve as recommended"**. OD-1 to OD-10 = the recommended answers to OQ-1 to OQ-10 in §6, unchanged. OD-11 build scope: **"All GPU-free work"** (signals, alerts, dashboards, the autoscaling component with CI guards, KEDA install manifests that no overlay includes, node-layer notes, the standard and runbook; knee measurements, routing and live proof reported NOT RUN). OD-12 merge target: `hope-v2` → local `dev-2.3`; `hope-v2-deployment` → new local branch `task-1174-inference-scaling`, **not** merged to `main` (the dev cluster syncs from `main`). OD-13: read-only Prometheus queries against the dev cluster through Grafana are allowed for AC-3. |
 | Ticket number | **TASK-1174**, confirmed by the owner on 2026-11-10 ("Use TASK-1174"). Unused in `docs/implementation/`, `git log --all` and the listed worktrees at that time; `docs/archive/` could not be read in the drafting session. Re-scan for collisions before the first commit, because another session took TASK-1171 to TASK-1173 while this draft was written. |
 | Type | infrastructure + docs |
@@ -17,7 +17,7 @@
 HOPE already has four of the five parts of the reference diagram: verified model publishing, a gateway with rate limits, pool-managed model servers with admission control, and full observability. The missing part is load-based autoscaling of model servers, and no document says how scaling must work outside the dev cluster.
 This ticket writes that standard as four layers (shed load, scale pods, scale nodes, route by load), with a portable core and a thin per-environment adapter, then builds the missing pieces.
 Main finding: on fixed, shared GPUs (dev, prod today) pod autoscaling adds nothing; it pays only where whole GPUs are free or can be bought on demand.
-**Next step:** owner review of §8 and §8.8; W0 knee measurements and the live scaling proof wait for an environment with two whole free GPUs; follow-ups in §8.6.
+**Next step:** owner review of §8.9; change the scale and alert signal from the lease-cap ratio to latency plus engine queue (E-3) and re-test; repeat the workload test on the production card; follow-ups in §8.6.
 
 ---
 
@@ -772,6 +772,66 @@ Only one Argo application exists (`hope-v2-dev`), so nothing but the dev cluster
 
 **State left behind:** `hope-v2` `dev-2.3` has local docs-only commits after `bd13c9967` (this section). They are **not pushed on purpose**: every push to `dev-2.3` rebuilds the images and rolls the model pods on dev again.
 
+### 8.9 Workload test on dev (2026-11-10, owner: "run e2e tests by simulating the workload ... ensure the solution is ready for production")
+
+**Scope agreed with the owner:** both paths; the full saturation run including the alert; credentials for dev may be managed by the agent ("since it's dev cluster, you are allowed to manage credentials"); the gateway run uses an agent on the vLLM model.
+
+**Method**
+
+| Path | Tool | How it ran |
+|---|---|---|
+| Direct pool | `apps/vllm/scripts/bench_concurrency.py` (7 s windows, 7 s hop, one request per stream per hop) | inside the dev `hope-stt` pod, which is allowed to call `hope-vllm-asr:8867`; the internal token was read from that pod's environment and never left the cluster |
+| Gateway end to end | `pnpm load:stt-concurrency` (realtime sessions over the public dev gateway, vox-node SDK) | from the workstation; dev super-admin session in the Global tenant, agent `realtime-transcription-vllm` (the only published speech agent on the vLLM model; the UAT tenant's two speech agents use whisper.cpp) |
+
+Audio: `TASK-1118 .../testdata/audio`, synthetic encounters voiced with macOS system speech, no patient data. Baseline before the run: saturation 0, limit 128, both GPUs idle, no speech sessions. Raw results: `evidence/2026-11-10-*.{json,md}` (counts and timings only).
+
+**Direct pool** (14:39 to 14:49 UTC)
+
+| Streams | Requests OK | Latency p50 / p99 | Audio decoded per second | Keeps up | In-flight | Engine waiting | Saturation ratio |
+|---|---|---|---|---|---|---|---|
+| 8 | 72 / 72 | 164 / 240 ms | 8.1 s | yes | 1 to 3 | 0 | about 0.01 |
+| 32 | 288 / 288 | 164 / 194 ms | 32.0 s | yes | 2 to 3 | 0 | about 0.02 |
+| 64 | 576 / 576 | 336 / 446 ms | 63.9 s | yes | 2 to 3 | 0 | about 0.02 |
+| 96 | 864 / 864 | 8.3 / 9.1 s (commit p99 16.3 s) | 78.1 s | **no** (8.7 s behind) | 96 | 37 to 66 | 0.75 |
+| 125 (hold, stopped after 4 min) | not reported (stopped) | vLLM p99 about 15 s | about 77 s | no | 125 | about 97 | 0.977 |
+
+The 160-stream phase (refusals at the cap) did not run.
+
+**Gateway end to end** (14:51 to 15:02 UTC, 150 s per session)
+
+| Sessions | Started / lost | End of speech → final, p50 / p95 | vLLM requests per second | vLLM request p95 | GPU 0 | Saturation ratio (max) |
+|---|---|---|---|---|---|---|
+| 1 | 1 / 0 | 231 / 404 ms | 1.1 to 1.7 | 0.3 s | below 75 % | 0 |
+| 4 | 4 / 0 | 330 / 649 ms | 6.8 | 0.47 s | 87 % | 0.01 |
+| 8 | 8 / 0 | 698 / 1,644 ms | 10.1 | 1.0 s | 99 % | 0.06 |
+| 16 | 16 / 0 | 1,803 / 7,616 ms | 11.3 | 2.5 to 4.2 s | 100 % | 0.13 |
+
+All 30 sessions closed cleanly (close code 1000), no error frames, no gaps, driver lag p95 1 to 2 ms.
+
+**Findings**
+
+| # | Finding | Consequence |
+|---|---|---|
+| E-1 | **The signal chain works live.** Gauge, recording rules, engine queue, dashboard series and the alert's pending state all followed the load; `InferenceAtCapacityCeiling` went pending at 0.977 and cleared after the load stopped; in-flight, queue and saturation were back at 0 within about a minute | Layer 1 mechanics are sound |
+| E-2 | **Capacity of this card (RTX 2000 Ada, shared with LM Studio).** Direct: the knee is between 64 and 96 streams, about 78 audio-seconds per second. Live path: GPU 0 is at 99 to 100 % from 8 sessions, and at 16 sessions the p95 from end of speech to final text is 7.6 s | a first W0 row for vLLM ASR on dev (§7 W0); does not transfer to the production A6000 |
+| E-3 | **The saturation ratio is not an early signal.** It read about 0.02 at a healthy 64 direct streams, 0.75 at 96 streams where users already wait 9 to 16 s, and at most 0.13 on the live path while the GPU was at 100 % and p95 was 7.6 s. The lease cap (128 = `maxNumSeqs` 64 × factor 2) sits far above the knee, and on the live path the backlog forms in the speech service, not in the engine | **`InferenceAtCapacityCeiling` at 0.9 would stay silent in every realistic overload, and a scaler on this ratio would react too late. Before any scaler is enabled the signal must change** (see Recommendations) |
+| E-4 | The engine's own queue is a clean signal for direct load (0 up to 64 streams, 37 to 66 at 96, about 97 at 125) but weak on the live path (at most 6 at 16 sessions) | use it together with latency, not alone |
+| E-5 | **A live session costs about 0.7 to 1.3 engine requests per second**, five to nine times a 7-second-window stream, because the speech service sends overlapping partial decodes | size capacity in live sessions, not in bench streams; about 8 live sessions per card of this type |
+| E-6 | **GPU 0 ran at 91 to 92 °C** under full load in both paths (43 °C idle); `GPUTemperatureHigh` went pending twice. The 22-minute hold was stopped after 4 minutes for this reason | the alert **firing** is not proven live (rule tests and the live pending state only); the dev node has little thermal headroom |
+| E-7 | No refusal (429 / 503) and no failed request in either path; about 404 requests ended with status 499 (client closed): the 125 in flight when the hold was stopped, and partial decodes the speech service superseded | refusal behaviour at the cap is still unproven |
+| E-8 | The UAT tenant cannot reach the vLLM model: its speech agents use whisper.cpp, and the pool had served no request in the previous 7 days | the vLLM path has had no real use on dev yet |
+
+**Recommendations before production**
+
+1. Replace the scale and alert signal. Candidates measured here: vLLM request latency p95 (0.3 s healthy, 1.0 s at the live knee, above 2.5 s overloaded), ASR real-time factor, engine queue above zero for a sustained period, and end-of-speech-to-final latency from the speech service. Keep the lease-cap ratio as a backstop only, or lower the cap towards the knee.
+2. Re-run this test after that change, and run it on the production card (A6000): the numbers above are for the dev card only.
+3. Decide the live-session admission limit from E-2 and E-5 (about 6 to 8 per card of this type) together with TASK-1098 W0.4.
+4. Look at cooling or a power cap on the dev GPU node before any long saturation test.
+
+**Readiness verdict.** Observability and load shedding (Layer 1) work on dev. The solution is **not ready** to drive autoscaling or to page on overload: the chosen signal misses the overload it is meant to catch (E-3), the scaler itself has never run, and nothing was measured on production hardware.
+
+**Left on dev:** 31 short realtime sessions of synthetic audio in the Global playground tenant. The test files were removed from the pod, the temporary cluster access file was deleted, and no setting, model or workload was changed.
+
 ## 9. References
 
 Internal
@@ -804,3 +864,4 @@ Not verified in this draft, to check before relying on them: the NVIDIA driver's
 | 2026-11-10 | Build, three review rounds and two fix rounds completed; merged to local `dev-2.3` (`007eadad1`, `1443d9f8b`) and to the local deployment branch `task-1174-inference-scaling` (`faa91af`). Contracts amended (C-2, C-3, C-5, C-8, C-10a to C-10d). Rule 7 of §4.6 corrected. Status Review. Live proof NOT RUN. |
 | 2026-11-11 | Owner: "Yes, push branch". Deployment branch pushed as `origin/task-1174-inference-scaling` (`faa91af`); `main` untouched. Pipeline #1656 passed (16 jobs, 43 s). `dev-2.3` not pushed. |
 | 2026-11-10 | Owner: "make sure, you push and test the deployed dev cluster". Deployment branch fast-forwarded onto `main` (`faa91af`) and synced to dev; `dev-2.3` pushed (`bd13c9967` after the other session's lint fix) and promoted to dev (`511addc`). Rules, alerts, dashboard and the gauge verified live; observations L-1 to L-6 recorded in §8.8. |
+| 2026-11-10 | Workload test on dev (§8.9): direct ladder to 125 streams and gateway sweep to 16 sessions. Signal chain confirmed live; saturation ratio found unfit as an early signal (E-3); hold stopped at 4 min because GPU 0 reached 92 °C; alert firing and refusals at the cap not proven. Status: not ready as a scaling basis. |
