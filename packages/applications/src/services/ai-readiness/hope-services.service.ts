@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AiModelEntity, AiModelRepository, ModelTaskType, ResourceStatusType, SYSTEM_TENANT_ID } from '@arcaai/domains';
+import { AiDeploymentKind, AiModelEntity, AiModelRepository, ModelTaskType, ResourceStatusType, SYSTEM_TENANT_ID } from '@arcaai/domains';
 import { IProviderConnectionService } from '../ai-provider-connection/IProviderConnectionService';
 import type { ProviderService } from '../ai-provider-connection/constants';
 import { HOPE_SERVICE_IDS } from './dto/hope-services.response';
@@ -18,12 +18,18 @@ const ASR_TASKS: readonly string[] = [ModelTaskType.AUTOMATIC_SPEECH_RECOGNITION
 const TTS_TASKS: readonly string[] = [ModelTaskType.TEXT_TO_SPEECH, ModelTaskType.TEXT_TO_AUDIO];
 
 /** Which catalogue rows a service serves. NLP is by `servedBy` (its task types are many); the rest by task type. */
+/**
+ * The models a HOPE service RUNS. Only self-hosted rows: a cloud vendor model of the same task
+ * (Azure Speech, OpenAI, Sarvam …) is served by that vendor, never by the HOPE service, and must
+ * neither be listed nor count towards the service's readiness.
+ */
+const selfHosted = (m: AiModelEntity): boolean => m.deploymentKind !== AiDeploymentKind.CLOUD;
 const SERVES: Record<HopeServiceId, (m: AiModelEntity) => boolean> = {
-  stt: (m) => ASR_TASKS.includes(m.taskType),
-  'stt-worker': (m) => ASR_TASKS.includes(m.taskType),
-  tts: (m) => TTS_TASKS.includes(m.taskType),
-  guardrail: (m) => m.taskType === ModelTaskType.GUARDRAIL,
-  nlp: (m) => m.servedBy === 'nlp' && m.taskType !== ModelTaskType.GUARDRAIL,
+  stt: (m) => selfHosted(m) && ASR_TASKS.includes(m.taskType),
+  'stt-worker': (m) => selfHosted(m) && ASR_TASKS.includes(m.taskType),
+  tts: (m) => selfHosted(m) && TTS_TASKS.includes(m.taskType),
+  guardrail: (m) => selfHosted(m) && m.taskType === ModelTaskType.GUARDRAIL,
+  nlp: (m) => selfHosted(m) && m.servedBy === 'nlp' && m.taskType !== ModelTaskType.GUARDRAIL,
 };
 
 const NOT_READY = new Set(['engine_down', 'weights_missing']);
@@ -75,9 +81,12 @@ export class HopeServicesService implements IHopeServicesService {
     const entry = heartbeatKey ? snapshot?.services.find((s) => s.key === heartbeatKey) : undefined;
     const { status, detail } = this.status(id, snapshot, entry, models);
 
+    // A self-hosted connection the service's own models are served through (the HOPE vLLM pool for
+    // the vLLM Whisper build). In-process models (provider `built-in`) are reached through none.
+    const servedElsewhere = models.filter((m) => m.provider !== 'built-in');
     const via =
-      planeConnections.find((c) => models.some((m) => m.sourceConnectionId === c.id)) ??
-      planeConnections.find((c) => models.some((m) => m.provider === c.provider));
+      planeConnections.find((c) => servedElsewhere.some((m) => m.sourceConnectionId === c.id)) ??
+      planeConnections.find((c) => servedElsewhere.some((m) => m.provider === c.provider));
 
     return {
       id,
@@ -97,9 +106,9 @@ export class HopeServicesService implements IHopeServicesService {
     entry: ReadinessServiceEntry | undefined,
     models: AiModelEntity[],
   ): { status: HopeServiceStatus; detail: string | null } {
-    if (id === 'stt-worker') return { status: 'NOT_CHECKED', detail: 'The STT worker writes no heartbeat, so it is not observed.' };
+    if (id === 'stt-worker') return { status: 'NOT_CHECKED', detail: 'The worker does not report its health yet.' };
     if (!snapshot || !entry || !entry.lastSeenAt) return { status: 'NOT_CHECKED', detail: null };
-    if (!entry.healthy) return { status: 'UNREACHABLE', detail: `No healthy heartbeat since ${entry.lastSeenAt}.` };
+    if (!entry.healthy) return { status: 'UNREACHABLE', detail: 'Not answering.' };
 
     const notReady = models.filter((m) => NOT_READY.has(snapshot.models[m.id]?.readiness ?? '')).length;
     if (notReady > 0) return { status: 'DEGRADED', detail: `${notReady} of ${models.length} models it serves are not ready.` };

@@ -5,7 +5,7 @@
  * provider-connection service. The assertions are on the assembled wire body.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { ModelTaskType, SYSTEM_TENANT_ID } from '@arcaai/domains';
+import { AiDeploymentKind, ModelTaskType, SYSTEM_TENANT_ID } from '@arcaai/domains';
 import { HopeServicesService } from '../hope-services.service';
 
 const CHECKED_AT = '2026-11-10T10:00:00.000Z';
@@ -85,7 +85,7 @@ describe('HopeServicesService.get', () => {
     expect(by.stt.status).toBe('HEALTHY');
     expect(by.stt.checkedAt).toBe(CHECKED_AT);
     expect(by.nlp.status).toBe('UNREACHABLE');
-    expect(by.nlp.detail).toMatch(/heartbeat/i);
+    expect(by.nlp.detail).toBe('Not answering.');
     expect(by.tts.status).toBe('NOT_CHECKED');
     expect(by.tts.checkedAt).toBeNull();
   });
@@ -112,6 +112,32 @@ describe('HopeServicesService.get', () => {
     const stt = (await service.get()).services.find((s) => s.id === 'stt')!;
     expect(stt.status).toBe('DEGRADED');
     expect(stt.detail).toMatch(/1 of 1/);
+  });
+
+  it('lists only self-hosted models and never names a cloud connection as "reached through" (live check 2026-11-10)', async () => {
+    const cloudAsr = model({
+      id: 'asr-cloud',
+      slug: 'azure-speech-stt',
+      provider: 'azure-speech',
+      servedBy: 'stt',
+      taskType: ModelTaskType.AUTOMATIC_SPEECH_RECOGNITION,
+      deploymentKind: AiDeploymentKind.CLOUD,
+    });
+    const inProcess = model({
+      id: 'asr-local',
+      slug: 'whisper-ct2',
+      provider: 'built-in',
+      servedBy: 'stt',
+      taskType: ModelTaskType.AUTOMATIC_SPEECH_RECOGNITION,
+      deploymentKind: AiDeploymentKind.SELF_HOSTED,
+    });
+    const { service } = harness({
+      models: [cloudAsr, inProcess],
+      connections: [{ id: 'conn-azure', slug: 'azure-speech', name: 'Azure Speech', provider: 'azure-speech' }],
+    });
+    const stt = (await service.get()).services.find((s) => s.id === 'stt')!;
+    expect(stt.models.map((m) => m.slug)).toEqual(['whisper-ct2']);
+    expect(stt.reachedThrough).toBeNull();
   });
 
   it('is NOT_CHECKED everywhere, with null checkedAt, when there is no snapshot', async () => {
