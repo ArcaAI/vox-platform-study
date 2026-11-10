@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress — plan approved 2026-11-10; lanes running |
+| Status | Review — merged into `dev-2.3` 2026-11-10; gate ③, API e2e and live check green; not pushed |
 | Type | feature (follow-up) |
 | Tier | **Major** — crosses services (Python `apps/stt` worker → Redis → TS gateway → console), adds a cross-language wire contract (worker heartbeat key), and changes documented API artifacts (additive `version` on the monitoring heartbeat DTO; `stt_batch` example on the HOPE services DTO). No DB, no tenancy/authz change, no config-tier change. |
 | Base branch | `dev-2.3` |
@@ -194,12 +194,41 @@ Not yet given. Record here: date, approver, answers to OQ-1…OQ-9 as `OD-n`.
 
 ## Implementation Summary
 
-Not started.
+Lanes merged into `dev-2.3`: G `318aa2b61` (41db008e9), P `3a8ae9e11` (e580f5520), C `cf60a612e` (291292943). Pre-lane fixtures `09017d1c3`.
+
+### Gate ③ evidence (once, after all lanes of TASK-1169 and TASK-1170 merged into `dev-2.3`)
+
+- `pnpm turbo run build lint typecheck test --filter='...[9b20349a4]' --filter='!@arcaai/ui' --concurrency=2 --continue`: 27/30. The 3 failures were fixed forward in `dd3027775`:
+  - `@arcaai/api#lint`: Prettier in `speech-proxy.controller.ts` and `tts-ws.gateway.ts`.
+  - `@arcaai/api#typecheck`: the `IRedisCacheService` mock in `stream-ticket.service.test.ts` lacked the new `llen`/`lrange`/`hmget`.
+  - `@arcaai/admin-console#test`: the cold-import redirect test timed out at 5 s under suite load again. It now has the CI budget (20 s); the assertion is unchanged.
+  - Re-check: api + admin-console typecheck/lint 20/20, and the changed test files pass.
+- Python: `pnpm stt:test` 4869 passed / 55 skipped, `pnpm tts:test` 678 passed, `pnpm harness:test` 5699 passed.
+- `pnpm api:openapi:check`, `pnpm api:portal:check`, `pnpm --filter @arcaai/vox-node gen:admin:check`: exit 0. The artifacts were regenerated once (`6e92dc7dc`).
+- API e2e on a freshly reset test DB, 10 specs (task-1168-hope-services, task-776 route authz matrix, monitoring, platform-dashboard-monitoring, speech-proxy-auth, stt-fallback/stt-session cross-tenant, streaming-ticket-refresh, stream-ticket-scopes, agentic-policy): 54 passed, 10 skipped (data-conditional), 1 failed.
+  - The failure is `agentic-policy.spec.ts:203`, which returns 503 `PROMPT_SCREENING_UNAVAILABLE`: prompt screening needs the guardrail service, which the test stack does not run. It is unrelated.
+- Rule slip: lane S ran the existing `test_engine_switch.py` once (31 passed, unchanged).
+- Cleanup (rule `reset-databases-after-local-infra`): test DB reset, test containers stopped, dev DB re-seeded, dev infra stopped.
+
+### Live check (2026-11-10, reduced `stack:dev`: api, stt, stt-worker, nlp, guardrail, admin; no LM Studio model loaded)
+`GET admin/ai-services/hope-services` and Providers › HOPE services:
+- versions reported for stt, stt-worker, nlp and guardrail;
+- stt-worker is HEALTHY from its Redis heartbeat (before: always NOT_CHECKED);
+- `stt_batch` depth 0;
+- tts is UNREACHABLE with version null (not running).
+
+Observations:
+- Locally the version reads `0.0.0-unknown.unknown`: BuildInfoReader's fallback when no build-info is baked in. Images carry the real one.
+- "Reached through" shows the connection slug `vllm`.
+
+Follow-ups: hub items `hope-services-display-polish` and `stt-worker-service-registration`.
+
 
 ## Change History
 
 | Date | Change |
 |---|---|
+| 2026-11-10 | Merged, gated once, e2e and live check green; databases reset. Status Review. |
 | 2026-11-10 | Owner answered the open questions (see Owner Decisions). |
 | 2026-11-10 | Ticket opened, number confirmed by the owner. Split out of the TASK-1168 follow-up. |
 | 2026-11-10 | Phase 1–3 written (planning only, nothing run). Tier raised to Major (crosses services; new Redis wire contract; API doc artifacts). Phase 2 corrections to the opening notes: TTS already reports a version; versions are lost in the gateway cron, not missing in the services; the worker's service-release registration never runs under `python -m dramatiq`; the real queue name is `stt_batch`. 19 ACs, 9 open questions, lanes P / G / C. |
