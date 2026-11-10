@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress — boards approved 2026-11-10 (gate G-D); lanes A, B, C running |
+| Status | Review — merged into `dev-2.3` 2026-11-10 and gate ③ run; e2e and runtime UI checks NOT RUN (test infra down); not pushed |
 | Type | feature (+ refactor of console wording) |
 | Tier | **Major**. Risk flags: config tier / cascade (inference order), public API contract (new setting keys, new error code, new read route), tenancy / authz (who writes the switch) |
 | Base branch | `dev-2.3` |
@@ -249,7 +249,40 @@ Lanes run ONLY the test files they create or change, RED then GREEN. They run no
 
 ## Implementation Summary
 
-Not started.
+Merged into `dev-2.3` on 2026-11-10, in order A → B → C → D → E. Nothing is pushed.
+
+| Lane | Merge | What |
+|---|---|---|
+| A | `7c55dded9` (2ab77a34c, 97f14b99a) | `platform-defaults.descriptors.ts` (4 keys). `inference-chain.ts` leaves out tier 4 per the effective switch (`readFollowPlatformDefaults` in `inference-policy.ts`). New `PlatformDefaultsOffException` (503, code `PLATFORM_DEFAULTS_OFF`): raised in the text and TTS resolvers and in `AgentInvocationService`, and only when the switch actually dropped a platform model. `effectiveAutoSwitch(toggle)` returns `toggle` (OD-3). |
+| B | `5726cccf3` (fb234590b) | `GET admin/ai-services/hope-services`, from `HopeServicesService` in `packages/applications/src/services/ai-readiness/`. DEGRADED = a healthy heartbeat with a served model that is `engine_down` or `weights_missing` (OD-13). |
+| C | `042800913` (78d6c50dc, 699daa76e, af2ac3629) | Console: the Task defaults switch and per-task choice, the HOPE services group and the `/ai-providers/hope/[service]` page, `/platform-credentials`, `/ai-services` retired (redirects), Instructions moved to `/agentic-policy`, the rename, and Overview counts. |
+| D | `47d284e60` (fb7751d0a) | `GET admin/routing-policies/platform-defaults-off` and the console column (AC-10, OD-11). |
+| E | `1dc354ef3` (97923b74c) | HOPE service detail: a Guardrail Configuration tab, NLP model health, and a Readiness tab (OD-12). |
+| Orchestrator | `ec2f07414`, `3c2648cfd`, `b4ccfc2f3` | The five API artifacts regenerated. One test fixed forward (a duplicate "0 of 3" match). Rule 13 updated. |
+
+### Gate ③ evidence (once, after the full merge)
+
+`pnpm turbo run build lint typecheck test --filter='...[668d8ec42]' --filter='!@arcaai/ui' --concurrency=2 --continue`
+```
+Tasks:    35 successful, 36 total
+Failed:   @arcaai/admin-console#test
+Test Files  2 failed | 791 passed (793)
+```
+- `platform-view.affected.task1168.test.tsx`: the query matched two cells showing "0 of 3". Fixed in `3c2648cfd`; re-run of that file gives `Tests 3 passed (3)`.
+- `retired-route-redirects.test.tsx` › platform-services redirect: timed out at 5 s under suite load (cold import of the Providers page). Alone it passes: `Test Files 1 passed`, 17 tests. The CI timeout is 20 s (`vitest.config.ts:84`). No change made.
+- `pnpm api:openapi:check` exit 0, `pnpm api:portal:check` exit 0, `pnpm --filter @arcaai/vox-node gen:admin:check` exit 0.
+
+### NOT RUN, with the reason
+
+- API e2e (`task-1168-hope-services.spec.ts`, the authz matrix): test Postgres (5433) and the test gateway (8968) are down. Starting them resets the test DB.
+- UI runtime check, both themes and axe on a running console: no dev stack running. `pnpm stack:dev` also loads an LM Studio model, which needs owner approval.
+- OD-3 impact count: the database was unreachable.
+
+### Follow-ups (not in this ticket)
+
+- `PLATFORM_DEFAULTS_OFF` is not named where the chain runs out in Python (harness `_text_fallback.py`, `temporal/activities.py`; `apps/tts` `routing/router.py`; `apps/stt` `streaming/engine_switch.py`, `session_manager.py`) or in TS `live-documentation.service.ts` and `harness-policy/text-fallback-walk.ts`.
+- The STT worker writes no heartbeat or queue figures. No service reports a version.
+
 
 ## Change History
 
@@ -258,4 +291,5 @@ Not started.
 | 2026-11-10 | Ticket opened. Phases 1–3 written from the AI Platform review; OD-1 to OD-5 recorded; waiting for the Phase 2 and Phase 3 approvals and OQ-1 to OQ-4. |
 | 2026-11-10 | Plan approved by the owner; OQ-1 to OQ-4 answered as recommended (OD-6 to OD-9). Wave D (design boards D-1 to D-12) and gate G-D added ahead of all code lanes. |
 | 2026-11-10 | Gating slip: the first lane briefs asked for gate ② (vitest related + package typecheck/lint). Lane B ran directory tests and `api:typecheck`, and the orchestrator re-ran lane B's directory tests before merge. The owner flagged it, and lanes A and C were told to stop all gating. Those pre-merge results are not evidence. Gating happens once, after the full merge. |
+| 2026-11-10 | Lanes A to E merged into `dev-2.3`. Artifacts regenerated. Gate ③ run once, with 1 test fixed forward. Status Review. |
 | 2026-11-10 | Wave D published: canvas `GSGW4Epk6UkTeJaH2Ubhxg` version `1794291205-7ed1` (hub commit `80da1f5`).<br>4 new boards: `AIProviders-HopeService`, `AIProviders-HopeService-States`, `PlatformCredentials`, `AgenticPolicy-Instructions`.<br>Revised: Task defaults ×4, Providers + responsive, the rename across 14 boards, Overview, Journeys.<br>Platform credentials added to the sidebar of 50 Platform Ops boards. Review list: hub `designs/hope-v2/platform-console/REVIEW.md` → TASK-1168.<br>OD-3 impact count NOT RUN (database unreachable on 2026-11-10); the `TaskDefaults` banner carries a placeholder. Waiting for gate G-D. |
