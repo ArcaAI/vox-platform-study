@@ -23,7 +23,6 @@ from stt.transcription.workers.transcribe_file import _transcribe_file_async
 from tests.helpers.resolved_spec import FALLBACK_KEY, resolved_spec
 from tests.unit.test_transcribe_file_fallback_task567 import (
     _harness,
-    _make_result,
     _spec_with_two_fallbacks,
 )
 

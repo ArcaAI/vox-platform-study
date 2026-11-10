@@ -19,14 +19,18 @@ from temporalio.exceptions import ApplicationError
 from harness.services.text_client import TextGuardrailBlocked
 from harness.temporal import activities
 from harness.tests.unit.note_plan import test_executor_followups_task1045 as followups
+from harness.tests.unit.temporal import test_generate_text_fallback_task876 as _task876
 from harness.tests.unit.temporal.test_generate_text_fallback_task876 import (
     _TENANT,
     _block,
     _input,
     _Text,
-    env,  # noqa: F401 — pytest fixture
-    wired,  # noqa: F401 — pytest fixture
 )
+
+# The two pytest fixtures, re-bound by assignment so pytest collects them here and the test
+# parameters that receive them are not read as redefining an unused import (ruff F811).
+env = _task876.env
+wired = _task876.wired
 
 _PDO = "PLATFORM_DEFAULTS_OFF"
 

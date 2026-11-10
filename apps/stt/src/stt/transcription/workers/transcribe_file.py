@@ -16,13 +16,13 @@ from ...core.api_client.gateway import get_api_client
 from ...core.config.settings import get_settings
 from ...core.effective_config import get_effective_config_client
 from ...core.exceptions import (
+    NON_RETRYABLE_EXCEPTIONS,
     AudioProcessingError,
     CloudASRError,
     CloudASRJobError,
     JobCancelledError,
     JobConflictError,
     JobTerminalError,
-    NON_RETRYABLE_EXCEPTIONS,
     ModelError,
     NotFoundError,
     PlatformDefaultsOffFinalJobError,
@@ -34,11 +34,6 @@ from ...core.initial_prompt import compose_prompt
 from ...core.job_concurrency import get_job_gate, refresh_job_concurrency_limit
 from ...core.messaging.pubsub import TranscriptionEventPublisher
 from ...core.worker_loop import run_on_worker_loop
-from ...streaming.engine_switch import (
-    PLATFORM_DEFAULTS_OFF_MESSAGE,
-    PLATFORM_DEFAULTS_OFF_REASON,
-    STT_TASK_KEY,
-)
 from ...models.served_engine import served_engine_format
 from ...pipeline.attempt_legs import metered_transcribe
 from ...pipeline.dto import PipelineConfig
@@ -65,6 +60,11 @@ from ...postprocessing.critical_term_flags import (
     persisted_flags,
 )
 from ...storage.blob_service import get_blob_service
+from ...streaming.engine_switch import (
+    PLATFORM_DEFAULTS_OFF_MESSAGE,
+    PLATFORM_DEFAULTS_OFF_REASON,
+    STT_TASK_KEY,
+)
 from ..batch_service import get_batch_service
 from .job_context import current_platform_defaults_off, current_trace_carrier, job_context
 
