@@ -6,7 +6,7 @@ export type StatusTone = 'ok' | 'warn' | 'bad' | 'neutral';
 
 const TONE: Record<StatusTone, string> = {
   ok: 'border-success/40 bg-success/10 text-success',
-  warn: 'border-warning/50 bg-warning/10 text-warning',
+  warn: 'border-warning/50 bg-warning/10 text-warning-strong',
   bad: 'border-destructive/40 bg-destructive/10 text-destructive',
   neutral: 'text-muted-foreground',
 };
