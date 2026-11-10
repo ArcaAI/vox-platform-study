@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending |
+| Status | In Progress — plan approved 2026-11-10; lanes running |
 | Type | bugfix |
 | Tier | Standard |
 | Base branch | `dev-2.3` |
@@ -23,6 +23,14 @@ Status: planned (Phases 1–3 below, one gate). Next step: owner approval, then 
 | # | Decision |
 |---|---|
 | OD-1 | (2026-11-10) The STT worker follows the same rule as the STT service: DEGRADED when its heartbeat is live but a model it serves is not ready. |
+| OD-2 | (2026-11-10, OQ-2) The gateway names "Reached through": the connection's name, else the provider-type label (e.g. "HOPE vLLM"), else the slug. No DTO or contract change, no artifact regeneration. |
+| OD-3 | (2026-11-10) OQ-1 and OQ-3 taken as recommended: map `0.0.0-unknown.unknown` to null in the gateway, and reuse the STT not-ready set for the worker. |
+
+### Approval record
+
+| Gate | Date | Approver | Note |
+|---|---|---|---|
+| Phase 1–3 plan | 2026-11-10 | Tap Huynh (owner), in chat | Approve, with OD-2 instead of the nullable-name contract change. |
 
 ## Requirement Analysis
 
@@ -108,5 +116,6 @@ Not started.
 
 | Date | Change |
 |---|---|
+| 2026-11-10 | Plan approved by the owner; lanes started. |
 | 2026-11-10 | Ticket opened, number confirmed by the owner. OD-1 recorded. |
 | 2026-11-10 | Phases 1–3 plan written; awaiting owner approval. |

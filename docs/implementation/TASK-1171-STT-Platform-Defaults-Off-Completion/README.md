@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending |
+| Status | In Progress — plan approved 2026-11-10; lanes running |
 | Type | feature (follow-up) |
 | Tier | Major (cross-service STT + gateway; rolling-deploy wire change for the Dramatiq job) |
 | Base branch | `dev-2.3` |
@@ -16,6 +16,18 @@ Finish PLATFORM_DEFAULTS_OFF for STT. TASK-1169 covered streaming session creati
 - Streaming gaps: the flag is not saved with the session; a fallback that fails to build is not reported; a duplex session already on its fallback is not covered.
 
 Status: Phase 1–3 plan written (planning agent, no code run). Next step: owner approval of OQ-1 … OQ-7, then 3 parallel lanes.
+
+## Owner Decisions
+
+| # | Decision |
+|---|---|
+| OD-1 | (2026-11-10) OQ-1 to OQ-7 taken as recommended, including the wider scope: a recovered session rebuilds its switch controller (OQ-3), the batch flag travels as a Dramatiq message option (OQ-1), and "already reported" is persisted (OQ-4). |
+
+### Approval record
+
+| Gate | Date | Approver | Note |
+|---|---|---|---|
+| Phase 1–3 plan | 2026-11-10 | Tap Huynh (owner), in chat | Approve all recommendations, including the recovery fix. |
 
 ## Requirement Analysis
 
@@ -240,5 +252,6 @@ Not started.
 
 | Date | Change |
 |---|---|
+| 2026-11-10 | Plan approved by the owner; lanes started. |
 | 2026-11-10 | Ticket opened, number confirmed by the owner. |
 | 2026-11-10 | Phase 1–3 written (planning agent, no code run). 17 ACs, OQ-1 … OQ-7 with recommendations, 3 parallel lanes (B-PY, B-TS, S). Found: recovery builds no switch controller (OQ-3); batch flag carried as a Dramatiq message option for rolling-deploy safety (OQ-1). No lane touches `worker.py` or the TASK-1173 files. Waiting for owner approval. |

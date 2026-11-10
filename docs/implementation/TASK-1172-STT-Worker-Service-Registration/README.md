@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending |
+| Status | In Progress — plan approved 2026-11-10; lanes running |
 | Type | bugfix |
 | Tier | Standard |
 | Base branch | `dev-2.3` |
@@ -14,6 +14,18 @@
 The STT Dramatiq worker starts its service-release registration only in `main()` (`apps/stt/src/stt/worker.py`). The image and the dev launcher run `python -m dramatiq stt.worker`, so the registration never runs and the worker never appears in the service-release registry.
 Goal: start it from the boot path that does run (`WorkerHeartbeatMiddleware.after_worker_boot`).
 Status: planned (Phases 1–3 below, one gate). Next step: owner approval, then one `hope-lane` (sonnet).
+
+## Owner Decisions
+
+| # | Decision |
+|---|---|
+| OD-1 | (2026-11-10) OQ-1 and OQ-2 taken as recommended: one registration per worker process, from a new middleware next to the heartbeat middleware. |
+
+### Approval record
+
+| Gate | Date | Approver | Note |
+|---|---|---|---|
+| Phase 1–3 plan | 2026-11-10 | Tap Huynh (owner), in chat | Approve as planned. |
 
 ## Requirement Analysis
 
@@ -97,5 +109,6 @@ Not started.
 
 | Date | Change |
 |---|---|
+| 2026-11-10 | Plan approved by the owner; lanes started. |
 | 2026-11-10 | Ticket opened, number confirmed by the owner. |
 | 2026-11-10 | Phases 1–3 plan written; awaiting owner approval. |
