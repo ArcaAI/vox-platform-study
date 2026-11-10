@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Review** — all GPU-free work is built, merged locally and reviewed (2026-11-10). Nothing is pushed, nothing is deployed, no overlay includes the scaler. Live proof (AC-7, AC-8, AC-13, AC-14) is NOT RUN: no environment has two whole free GPUs. Awaiting owner review and closure. |
+| Status | **Review** — built, reviewed, pushed and **deployed to the dev cluster on 2026-11-10** (§8.8): rules, alerts, dashboard and the new vLLM gauge are live and checked. No overlay includes the scaler and KEDA is not installed. Live scaling proof (AC-7, AC-8, AC-13, AC-14) is NOT RUN: no environment has two whole free GPUs. Awaiting owner review and closure. |
 | Approval | 2026-11-10, Tap Huynh: **"Approve as recommended"**. OD-1 to OD-10 = the recommended answers to OQ-1 to OQ-10 in §6, unchanged. OD-11 build scope: **"All GPU-free work"** (signals, alerts, dashboards, the autoscaling component with CI guards, KEDA install manifests that no overlay includes, node-layer notes, the standard and runbook; knee measurements, routing and live proof reported NOT RUN). OD-12 merge target: `hope-v2` → local `dev-2.3`; `hope-v2-deployment` → new local branch `task-1174-inference-scaling`, **not** merged to `main` (the dev cluster syncs from `main`). OD-13: read-only Prometheus queries against the dev cluster through Grafana are allowed for AC-3. |
 | Ticket number | **TASK-1174**, confirmed by the owner on 2026-11-10 ("Use TASK-1174"). Unused in `docs/implementation/`, `git log --all` and the listed worktrees at that time; `docs/archive/` could not be read in the drafting session. Re-scan for collisions before the first commit, because another session took TASK-1171 to TASK-1173 while this draft was written. |
 | Type | infrastructure + docs |
@@ -17,7 +17,7 @@
 HOPE already has four of the five parts of the reference diagram: verified model publishing, a gateway with rate limits, pool-managed model servers with admission control, and full observability. The missing part is load-based autoscaling of model servers, and no document says how scaling must work outside the dev cluster.
 This ticket writes that standard as four layers (shed load, scale pods, scale nodes, route by load), with a portable core and a thin per-environment adapter, then builds the missing pieces.
 Main finding: on fixed, shared GPUs (dev, prod today) pod autoscaling adds nothing; it pays only where whole GPUs are free or can be bought on demand.
-**Next step:** owner review of §8; decide when the deployment branch `task-1174-inference-scaling` may merge to `main` (that merge restarts Prometheus and rolls Grafana on dev and staging); W0 knee measurements and the live proof wait for an environment with two whole free GPUs.
+**Next step:** owner review of §8 and §8.8; W0 knee measurements and the live scaling proof wait for an environment with two whole free GPUs; follow-ups in §8.6.
 
 ---
 
@@ -617,10 +617,10 @@ Coordination with the session running TASK-1171, 1172, 1173 and 1175 (worktrees 
 | AC | Status | Evidence or reason |
 |---|---|---|
 | AC-1 | MET | `docs/inference-scaling.md` in the deployment branch, linked from `deploying-to-any-kubernetes.md` §3.3 and `aws-eks/11-capacity-and-scaling.md` §7.5 |
-| AC-2 | MET | gauge + `hope:inference_replica_saturation:ratio`. The ratio is an aggregate per model and can read above 1 for a moment in two real over-cap states: a warm-up lease, and a lowered `inflightFactor` while leases are held |
+| AC-2 | MET, confirmed live on dev (§8.8) | gauge + `hope:inference_replica_saturation:ratio`. The ratio is an aggregate per model and can read above 1 for a moment in two real over-cap states: a warm-up lease, and a lowered `inflightFactor` while leases are held |
 | AC-3 | MET for ASR | read-only query of the dev Prometheus: `vllm:num_requests_waiting`, `vllm:num_requests_running`, `vllm:kv_cache_usage_perc`, `vllm:num_requests_waiting_by_reason`, `vllm:request_queue_time_seconds_*`, `vllm:num_preemptions_total` exist for `hope-vllm-asr-gpu0`. The text engine (`hope-vllm`) runs 0 replicas, so it was not checked |
 | AC-4 | PARTLY | every rule has promtool tests. Harness has no rule (it exports no backlog gauge). Text, TTS, NLP and guardrail have active / waiting only, and not per replica (§8.5 F-2) |
-| AC-5 | MET | before/after render of dev, staging, prod, standalone, aws-dev, aws-prod: only the rules and dashboards ConfigMaps (new hash names) and the Prometheus and Grafana Deployments differ; no `keda.sh` object in any overlay |
+| AC-5 | MET, confirmed live on dev (§8.8) | before/after render of dev, staging, prod, standalone, aws-dev, aws-prod: only the rules and dashboards ConfigMaps (new hash names) and the Prometheus and Grafana Deployments differ; no `keda.sh` object in any overlay |
 | AC-6 | MET, with stated limits | guard rules in `docs/inference-scaling.md` §6.2; every reviewer probe is rejected. It cannot see device-plugin time-slicing without a resource rename, `envFrom` pins, or other rendered files |
 | AC-7 | **NOT RUN** | needs two whole free GPUs |
 | AC-8 | **NOT RUN** | same |
@@ -733,6 +733,45 @@ Left open by the last reviews (accepted, see §8.6): `_accepting` counts an engi
 - **Worktrees.** All lane worktrees and branches were removed after their merge was confirmed (ancestor check). One worktree remains on purpose: `hope-v2-deployment-task-1174`, which holds the unmerged deployment branch. The integration branch has no upstream, so it cannot push to `main`.
 - Lanes ran only their own test files; the gates in §8.3 ran once per repo after the last merge.
 
+### 8.8 Dev deployment and live test (2026-11-10, owner: "make sure, you push and test the deployed dev cluster")
+
+**What was pushed**
+
+| Repo | Push | Pipeline | Result |
+|---|---|---|---|
+| `hope-v2-deployment` | `task-1174-inference-scaling` fast-forwarded onto `main`, `9244370` → `faa91af`, 13:24 UTC | #1657 | passed (96 s) |
+| `hope-v2` | `dev-2.3`, `6294a19e2` → `9c8e8db0f`, 13:24 UTC (82 commits: TASK-1174 plus the other session's TASK-1166 to 1175, which it confirmed gated and closed) | #1658 | **failed**: `lint-python` red on harness and stt files from TASK-1169 / TASK-1171. The job stops the build and promote stages |
+| `hope-v2` | `dev-2.3` → `bd13c9967` (the other session's lint fix; re-verified locally for all seven Python services before pushing), 13:32 UTC | #1659 | `lint-python` passed; images built and promoted as `dev-bd13c996` (deployment `main` `511addc`, 14:16 UTC). Later jobs were still running at the last check, none failed |
+
+Only one Argo application exists (`hope-v2-dev`), so nothing but the dev cluster was affected.
+
+**Checks on the dev cluster** (read-only, through Argo CD and the dev Prometheus / Grafana)
+
+| Check | Result |
+|---|---|
+| Argo sync of `faa91af` | Synced, Healthy, 13:26:03 to 13:27:02 UTC. Only Prometheus and Grafana changed, as the render diff predicted (AC-5) |
+| Prometheus after the recreate | up; rule groups `inference_load` (5 rules) and `inference_scaling` (3 rules) loaded; 0 evaluation failures; 26 scrape jobs; no target down |
+| Recording rules, before the new image | vLLM ASR instance: saturation 0 (idle branch), active 0, waiting 0. Text, NLP, guardrail series present |
+| Dashboard `hope-vllm` | "Scaling" row present with its nine panels |
+| Argo sync of the promoted images (`511addc`) | Synced, Healthy, finished 14:24:49 UTC; api, harness, harness-worker, stt, stt-worker, tts, nlp, guardrail, text, LM Studio and the vLLM ASR pod replaced; no unavailable replicas, no restarts, no pending pods afterwards |
+| New gauge (AC-2, live) | `hope_vllm_inflight_limit{model="arcaai-whisper-large-ml-en-vllm"}` = **128** (64 × 2) on pod `hope-vllm-asr-gpu0-7d68856ddf-hm867`; `hope_vllm_inflight` = 0; `hope:inference_replica_saturation:ratio` = 0, now from the real division; the model was resident about two minutes after the pod started |
+| The three new alerts | loaded, none pending or firing; GPU pods pending = 0 |
+
+**Not tested on dev:** the ratio under load (no ASR traffic occurred; a load test needs the internal service token, which this session does not handle); anything about the scaler or KEDA (not installed, by decision); the other session's console screens.
+
+**Observed during the deploy**
+
+| # | Observation | Assessment |
+|---|---|---|
+| L-1 | The gateway counted two residency admission rejections (`insufficient_memory`) between 13:24 and 13:27 UTC, the minute in which Prometheus was recreated; `ResidencyAdmissionRejections` fired and cleared by itself about ten minutes later. The counter had moved once in the previous 12 hours | Probably caused by the Prometheus restart; the cause was **not** proven. Worth a look by the residency owner: a rule or dashboard change now restarts Prometheus, and that appears to disturb admission |
+| L-2 | After the image rollout `LivePathModelNotLoaded` went from 4 instances to 6 (added: nlp `blaze999/Medical-NER`, `fastino/GLiNER2-Guardrails-PII-Multi`), and one more `insufficient_memory` rejection was counted | The same 4 → 6 → 4 pattern followed the promotion of 2026-11-09 and settled in about an hour. The 4 were firing before today. Not re-checked after settling |
+| L-3 | `tts_active_streams` and `text_queue_size` are not exported on dev (targets are up), so TTS has no series and text has no waiting series in the new rules | gauges that only appear after first use, or different names; follow-up with F-2 |
+| L-4 | The "Time to ready" panel's query matches the series but reads NaN unless an engine load falls inside the rate window | expected for an event-driven histogram; the panel is empty between loads |
+| L-5 | The hope-v2 pipeline is stage-gated: one red validate job (here `lint-python`) blocks every image build and the promote | cost 8 minutes and a second push |
+| L-6 | Each `promote(dev)` commit adds about 850 to 980 lines of repeated comment blocks to `overlays/dev/kustomization.yaml` (now 83,516 lines) | existing quirk of `promote.sh`, seen on the three promotions before today's |
+
+**State left behind:** `hope-v2` `dev-2.3` has local docs-only commits after `bd13c9967` (this section). They are **not pushed on purpose**: every push to `dev-2.3` rebuilds the images and rolls the model pods on dev again.
+
 ## 9. References
 
 Internal
@@ -764,3 +803,4 @@ Not verified in this draft, to check before relying on them: the NVIDIA driver's
 | 2026-11-10 | Owner approval recorded (OD-1 to OD-13). Contracts C-1 to C-9 frozen, lanes V, R, D, K, C, N, S defined, AC-5 wording made exact. Status In Progress. |
 | 2026-11-10 | Build, three review rounds and two fix rounds completed; merged to local `dev-2.3` (`007eadad1`, `1443d9f8b`) and to the local deployment branch `task-1174-inference-scaling` (`faa91af`). Contracts amended (C-2, C-3, C-5, C-8, C-10a to C-10d). Rule 7 of §4.6 corrected. Status Review. Live proof NOT RUN. |
 | 2026-11-11 | Owner: "Yes, push branch". Deployment branch pushed as `origin/task-1174-inference-scaling` (`faa91af`); `main` untouched. Pipeline #1656 passed (16 jobs, 43 s). `dev-2.3` not pushed. |
+| 2026-11-10 | Owner: "make sure, you push and test the deployed dev cluster". Deployment branch fast-forwarded onto `main` (`faa91af`) and synced to dev; `dev-2.3` pushed (`bd13c9967` after the other session's lint fix) and promoted to dev (`511addc`). Rules, alerts, dashboard and the gauge verified live; observations L-1 to L-6 recorded in §8.8. |
