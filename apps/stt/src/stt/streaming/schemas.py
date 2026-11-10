@@ -381,6 +381,14 @@ class SessionMetadata:
     transcript_uri: str | None = None
     worker_id: str | None = None
     diarization: bool = False  # Resolved from pipeline config at session creation
+    # TASK-1171 — session state the switch controller needs after a crash. The flag
+    # (the gateway left the platform default out of the chain), whether its one report
+    # was already published, and the EFFECTIVE auto-switch governance this session was
+    # created with. Absent in a hash written before TASK-1171 → today's behaviour.
+    platform_defaults_off: bool = False
+    platform_defaults_off_reported: bool = False
+    auto_switch_enabled: bool | None = None
+    consecutive_failure_threshold: int | None = None
 
     def __post_init__(self) -> None:
         if not self.created_at:
@@ -426,6 +434,14 @@ class SessionMetadata:
             d["transcript_uri"] = self.transcript_uri
         if self.worker_id:
             d["worker_id"] = self.worker_id
+        if self.platform_defaults_off:
+            d["platform_defaults_off"] = "1"
+        if self.platform_defaults_off_reported:
+            d["platform_defaults_off_reported"] = "1"
+        if self.auto_switch_enabled is not None:
+            d["auto_switch_enabled"] = "1" if self.auto_switch_enabled else "0"
+        if self.consecutive_failure_threshold is not None:
+            d["consecutive_failure_threshold"] = str(self.consecutive_failure_threshold)
         return d
 
     @classmethod
@@ -453,6 +469,15 @@ class SessionMetadata:
         transcript_uri = _get("transcript_uri") or None
         worker_id = _get("worker_id") or None
         diarization = _get("diarization") == "1"
+        auto_switch_raw = _get("auto_switch_enabled")
+        auto_switch_enabled = auto_switch_raw == "1" if auto_switch_raw else None
+        try:
+            consecutive_failure_threshold: int | None = int(
+                _get("consecutive_failure_threshold")
+            )
+        except ValueError:
+            # Absent (or unreadable) → the spec's governance applies on recovery.
+            consecutive_failure_threshold = None
 
         return cls(
             session_id=_get("session_id"),
@@ -480,4 +505,8 @@ class SessionMetadata:
             transcript_uri=transcript_uri,
             worker_id=worker_id,
             diarization=diarization,
+            platform_defaults_off=_get("platform_defaults_off") == "1",
+            platform_defaults_off_reported=_get("platform_defaults_off_reported") == "1",
+            auto_switch_enabled=auto_switch_enabled,
+            consecutive_failure_threshold=consecutive_failure_threshold,
         )

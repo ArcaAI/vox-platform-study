@@ -487,6 +487,81 @@ def _duplex_sessions_of(manager: Any) -> dict[str, Any]:
     return sessions if isinstance(sessions, dict) else {}
 
 
+def _switch_controllers_of(manager: Any) -> dict[str, Any]:
+    """The per-session switch controllers of ``manager``, for ``_recover_sessions``.
+
+    Same posture as ``_recovered_session_ids_of``: recovery tests that predate
+    TASK-1171 drive it on ``MagicMock(spec=SessionManager)`` doubles that never set
+    this ``__init__`` dict, so a real one is attached on first use.
+    """
+    controllers = getattr(manager, "_switch_controllers", None)
+    if not isinstance(controllers, dict):
+        controllers = {}
+        manager._switch_controllers = controllers
+    return controllers
+
+
+async def _persist_platform_defaults_off_reported(manager: Any, session_id: str) -> None:
+    """TASK-1171 OQ-4 — the session's one PLATFORM_DEFAULTS_OFF report was claimed.
+
+    Written to the hash NOW by a single ``HSET`` (as the language receipt is), so a
+    crash before the next periodic persist cannot report twice, and set on the
+    in-memory metadata so that persist agrees. A module function for the same reason
+    as ``_duplex_sessions_of``: a method would be mocked away on the test doubles.
+    """
+    live = manager._sessions.get(session_id)
+    metadata = getattr(live, "metadata", None)
+    if metadata is not None:
+        metadata.platform_defaults_off_reported = True
+    try:
+        await manager._redis.hset(
+            session_meta_key(session_id), "platform_defaults_off_reported", "1"
+        )
+    except Exception as exc:  # noqa: BLE001 — never fail the failure path on a persist
+        logger.warning(
+            "stt.stream.platform_defaults_off_persist_failed",
+            session_id=session_id,
+            error_type=type(exc).__name__,
+        )
+
+
+async def _publish_duplex_fallback_lost(
+    manager: Any, session_id: str, controller: EngineSwitchController, exc: BaseException
+) -> None:
+    """TASK-1171 AC-16 — the duplex FALLBACK stream died; no engine is left.
+
+    One error entry, like the no-fallback duplex path: coded
+    PLATFORM_DEFAULTS_OFF for a flagged session with auto-switch on (once per
+    session, persisted), uncoded otherwise (OQ-6). The caller already
+    unregistered the dead socket; audio keeps recording, captions stop. A module
+    function so the ``MagicMock(spec=SessionManager)`` doubles run it for real.
+    """
+    logger.error(
+        "stt.stream.duplex_fallback_failed",
+        session_id=session_id,
+        error=str(exc),
+        error_type=type(exc).__name__,
+    )
+    code = PLATFORM_DEFAULTS_OFF_CODE if controller.claim_platform_defaults_off() else None
+    if code is not None:
+        await _persist_platform_defaults_off_reported(manager, session_id)
+    publisher = manager._publishers.get(session_id)
+    if publisher is None:
+        return
+    try:
+        await publisher.publish_error(
+            "Speech recognition provider stream failed on the fallback engine and "
+            "no other engine is left for this session",
+            **({"code": code} if code is not None else {}),
+        )
+    except Exception as pub_exc:  # noqa: BLE001 — never mask the outage
+        logger.warning(
+            "stt.stream.duplex_error_publish_failed",
+            session_id=session_id,
+            error=str(pub_exc),
+        )
+
+
 def _spec_asr_slug(pipeline_config: Any) -> str | None:
     """The registry SLUG of the session's ASR row, or ``None``.
 
@@ -1890,6 +1965,12 @@ class SessionManager:
                 # the spec's mapped primary subtag — pinning `ml` on an `ml-en`
                 # session that was deliberately left unpinned.
                 language_mode=language_mode or "",
+                # TASK-1171 — what recovery needs to rebuild this session's switch
+                # controller: the flag and the EFFECTIVE governance (filled from the
+                # spec above when the caller sent none).
+                platform_defaults_off=bool(platform_defaults_off),
+                auto_switch_enabled=auto_switch_enabled,
+                consecutive_failure_threshold=consecutive_failure_threshold,
             )
 
             # Create session object
@@ -2258,6 +2339,7 @@ class SessionManager:
         auto_switch_enabled: bool | None = None,
         consecutive_failure_threshold: int | None = None,
         platform_defaults_off: bool = False,
+        platform_defaults_off_reported: bool = False,
     ) -> EngineSwitchController:
         """Build the per-session ``EngineSwitchController``.
 
@@ -2501,6 +2583,8 @@ class SessionManager:
             # TASK-1169 AC-19 — the controller's one report for the session: one coded
             # error entry on the result stream, which the gateway bridge relays as the
             # frame's code. The session keeps running and audio keeps recording.
+            # TASK-1171 OQ-4 — the claim is persisted first, so a crash cannot repeat it.
+            await _persist_platform_defaults_off_reported(self, session_id)
             publisher = self._publishers.get(session_id)
             if publisher is not None:
                 await publisher.publish_error(
@@ -2530,6 +2614,7 @@ class SessionManager:
             on_window_failure=lambda exc: self._note_attempt(session_id, exc=exc),
             platform_defaults_off=platform_defaults_off,
             on_platform_defaults_off=_publish_platform_defaults_off,
+            platform_defaults_off_reported=platform_defaults_off_reported,
             **governance,
         )
 
@@ -4844,6 +4929,14 @@ class SessionManager:
             )
             return
         if controller.switched:
+            # TASK-1171 AC-16 — a session is ON a duplex fallback only through
+            # create-time assembly (fallback builders never probe duplex), and a
+            # switch AWAY from a duplex engine unregisters it synchronously in
+            # `_apply`. So a still-registered duplex here is the fallback itself
+            # dying: nothing else is left. Unregister it and say so, once.
+            if _duplex_sessions_of(self).pop(session_id, None) is not None:
+                await _publish_duplex_fallback_lost(self, session_id, controller, exc)
+                return
             # One outage reaches this method from more than one place — a failed
             # `push_audio` and the consumer's own raise are the same event seen
             # twice. Saying "no fallback" again would read as a second outage.
@@ -4884,6 +4977,8 @@ class SessionManager:
             if controller.platform_defaults_off_reported and not reported_before:
                 return
             code = PLATFORM_DEFAULTS_OFF_CODE if controller.claim_platform_defaults_off() else None
+            if code is not None:
+                await _persist_platform_defaults_off_reported(self, session_id)
             publisher = self._publishers.get(session_id)
             if publisher is not None:
                 try:
@@ -7419,6 +7514,30 @@ class SessionManager:
                     recovered_policy = self._make_commit_policy(pipeline_config)
                     if recovered_policy is not None:
                         self._commit_policies[meta.session_id] = recovered_policy
+
+                    # TASK-1171 AC-13 / AC-14 — rebuild the switch controller, or a
+                    # recovered session has no auto switch, no PLATFORM_DEFAULTS_OFF
+                    # report and no duplex failure route. Governance: the persisted
+                    # effective values, else the spec's (a hash from before TASK-1171).
+                    # The session resumes on the primary (`meta.pipeline_id`), as the
+                    # runtime above does.
+                    recovered_fallback = recovered_bundle.fallback_runtime_key
+                    if meta.auto_switch_enabled is None:
+                        meta.auto_switch_enabled = recovered_bundle.spec.fallback.auto_switch
+                    if meta.consecutive_failure_threshold is None:
+                        meta.consecutive_failure_threshold = (
+                            recovered_bundle.spec.fallback.switch_after_consecutive_failures
+                        )
+                    _switch_controllers_of(self)[meta.session_id] = self._make_switch_controller(
+                        session_id=meta.session_id,
+                        tenant_id=meta.tenant_id,
+                        primary_pipeline_id=meta.pipeline_id,
+                        fallback_pipeline_id=recovered_fallback,
+                        auto_switch_enabled=meta.auto_switch_enabled,
+                        consecutive_failure_threshold=meta.consecutive_failure_threshold,
+                        platform_defaults_off=meta.platform_defaults_off,
+                        platform_defaults_off_reported=meta.platform_defaults_off_reported,
+                    )
 
                     await consumer.start()
                     await control_listener.start()

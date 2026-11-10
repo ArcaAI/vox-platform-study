@@ -134,11 +134,14 @@ class EngineSwitchController:
         # awaited ONCE for the session (the manager publishes the coded error entry).
         platform_defaults_off: bool = False,
         on_platform_defaults_off: Callable[[], Awaitable[None]] | None = None,
+        # TASK-1171 AC-14 — a session recovered after a crash that had ALREADY
+        # reported starts with the report claimed (once per session, OD-5).
+        platform_defaults_off_reported: bool = False,
     ) -> None:
         self._on_window_failure = on_window_failure
         self._platform_defaults_off = bool(platform_defaults_off)
         self._on_platform_defaults_off = on_platform_defaults_off
-        self._platform_defaults_off_reported = False
+        self._platform_defaults_off_reported = bool(platform_defaults_off_reported)
         self._session_id = session_id
         self._tenant_id = tenant_id
         self._primary_pipeline_id = primary_pipeline_id
@@ -214,12 +217,24 @@ class EngineSwitchController:
             return False
         kind = self._classify(exc)
         if kind == "immediate":
-            return await self._switch_to(_FALLBACK, REASON_AUTO, utterance_index)
+            return await self._auto_switch(utterance_index)
         if kind == "threshold":
             self._consecutive_failures += 1
             if self._consecutive_failures >= self._threshold:
-                return await self._switch_to(_FALLBACK, REASON_AUTO, utterance_index)
+                return await self._auto_switch(utterance_index)
         return False
+
+    async def _auto_switch(self, utterance_index: int | None) -> bool:
+        """The ARMED auto switch. TASK-1171 AC-15 — a fallback that fails to BUILD
+        leaves nothing to switch to: a flagged session reports PLATFORM_DEFAULTS_OFF
+        once, then the build error is re-raised unchanged (callers keep their log;
+        the session stays on the primary and a later armed failure retries)."""
+        try:
+            return await self._switch_to(_FALLBACK, REASON_AUTO, utterance_index)
+        except Exception:
+            if self._claim(nothing_left_required=False):
+                await self._report_platform_defaults_off()
+            raise
 
     @property
     def platform_defaults_off_reported(self) -> bool:
@@ -233,11 +248,17 @@ class EngineSwitchController:
         switch to, the first time. Publishes nothing: the caller owns the entry
         (the duplex path adds the code to the error entry it already publishes).
         """
+        return self._claim(nothing_left_required=True)
+
+    def _claim(self, *, nothing_left_required: bool) -> bool:
+        """The claim itself. ``nothing_left_required=False`` only for an armed auto
+        switch whose fallback failed to build (TASK-1171 AC-15): a fallback is
+        configured, but nothing is left to switch to."""
         if (
             not self._platform_defaults_off
             or not self._auto_switch_enabled
             or self._platform_defaults_off_reported
-            or not (self.switched or not self.has_fallback)
+            or (nothing_left_required and not (self.switched or not self.has_fallback))
         ):
             return False
         self._platform_defaults_off_reported = True
@@ -266,6 +287,11 @@ class EngineSwitchController:
             return
         if not self.claim_platform_defaults_off():
             return
+        await self._report_platform_defaults_off()
+
+    async def _report_platform_defaults_off(self) -> None:
+        """Await the manager's report callback; a failing report never breaks the
+        failure path it rides on."""
         if self._on_platform_defaults_off is None:
             return
         try:
