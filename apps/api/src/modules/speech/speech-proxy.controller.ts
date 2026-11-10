@@ -140,13 +140,7 @@ export class SpeechProxyController {
     // cascade, so both are dropped from EVERY inbound body — including when there is no resolver or
     // tenant to resolve with, which must never degrade into a pass-through (TASK-1012 L-1).
     // TASK-1169 — `platform_defaults_off` is part of that resolution too, so a caller's is dropped.
-    const {
-      agentSlug,
-      resolved_spec: _callerSpec,
-      provider_overrides: _callerOverrides,
-      platform_defaults_off: _callerFlag,
-      ...forwarded
-    } = body;
+    const { agentSlug, resolved_spec: _callerSpec, provider_overrides: _callerOverrides, platform_defaults_off: _callerFlag, ...forwarded } = body;
     if (!this.ttsAgentResolver || !tenantId) return forwarded;
     const { spec, overrides, platformDefaultsOff } = await resolveTtsRequestConfig(tenantId, {
       ttsAgentResolver: this.ttsAgentResolver,

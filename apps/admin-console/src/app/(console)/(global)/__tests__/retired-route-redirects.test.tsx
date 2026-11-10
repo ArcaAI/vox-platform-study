@@ -135,7 +135,9 @@ describe('retired /ai-services and the Platform services tab (TASK-1168)', () =>
     expect(await renderPageWith('../ai-services/page', searchParams)).toBe(target);
   });
 
-  it('sends /ai-providers?tab=platform-services to /platform-credentials', async () => {
+  // Cold-imports the whole Providers page; under full-suite load that takes longer than the local 5 s default
+  // (it timed out in two full runs, TASK-1168 and TASK-1169/1170). Same budget CI already gives every test.
+  it('sends /ai-providers?tab=platform-services to /platform-credentials', { timeout: 20_000 }, async () => {
     expect(await renderPageWith('../../(shared)/ai-providers/page', { tab: 'platform-services' })).toBe('/platform-credentials');
   });
 

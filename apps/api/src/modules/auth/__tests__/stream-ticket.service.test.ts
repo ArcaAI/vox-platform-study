@@ -29,6 +29,10 @@ function createMockCache() {
     lpush: vi.fn(),
     rpush: vi.fn(),
     hset: vi.fn(),
+    // TASK-1170 added these three to IRedisCacheService (the stt_batch queue reader).
+    llen: vi.fn(async () => null),
+    lrange: vi.fn(async () => []),
+    hmget: vi.fn(async () => []),
     scan: vi.fn(async () => []),
     sadd: vi.fn(async () => 0),
     srem: vi.fn(async () => 0),

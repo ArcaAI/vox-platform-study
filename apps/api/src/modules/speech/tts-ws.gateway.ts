@@ -615,8 +615,7 @@ export class TtsWsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     // TASK-1036 §3.2 — `agentSlug` is a GATEWAY selector (resolved in `resolveNamedAgent`); it
     // never travels upstream, where the resolved spec already says which agent speaks.
     // TASK-1169 — `platform_defaults_off` is part of the resolution too; a client's is dropped.
-    const callerSelected =
-      'resolved_spec' in parsed || 'provider_overrides' in parsed || 'agentSlug' in parsed || 'platform_defaults_off' in parsed;
+    const callerSelected = 'resolved_spec' in parsed || 'provider_overrides' in parsed || 'agentSlug' in parsed || 'platform_defaults_off' in parsed;
     const {
       resolved_spec: _callerSpec,
       provider_overrides: _callerOverrides,
