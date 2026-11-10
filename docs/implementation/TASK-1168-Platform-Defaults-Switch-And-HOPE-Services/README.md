@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review — merged into `dev-2.3` 2026-11-10 and gate ③ run; e2e and runtime UI checks NOT RUN (test infra down); not pushed |
+| Status | Review — merged into `dev-2.3` 2026-11-10, gate ③ and API e2e green; runtime UI checks NOT RUN; not pushed |
 | Type | feature (+ refactor of console wording) |
 | Tier | **Major**. Risk flags: config tier / cascade (inference order), public API contract (new setting keys, new error code, new read route), tenancy / authz (who writes the switch) |
 | Base branch | `dev-2.3` |
@@ -272,9 +272,19 @@ Test Files  2 failed | 791 passed (793)
 - `retired-route-redirects.test.tsx` › platform-services redirect: timed out at 5 s under suite load (cold import of the Providers page). Alone it passes: `Test Files 1 passed`, 17 tests. The CI timeout is 20 s (`vitest.config.ts:84`). No change made.
 - `pnpm api:openapi:check` exit 0, `pnpm api:portal:check` exit 0, `pnpm --filter @arcaai/vox-node gen:admin:check` exit 0.
 
+### API e2e (2026-11-10, owner approved the test DB reset)
+
+`pnpm infra:test:up && pnpm test:db:reset`, then `pnpm test:up:api` (8968), then `RESET_DB=false npx dotenv -e .env.test -- npx playwright test task-1168-hope-services task-776-route-authz-matrix task-1166-task-defaults task-1150-tenant-self-host task-890-readiness task-958-provider-connections task-954-tenant-admin-scope task-729-nlp-task-expansion admin-golden-sets-webhooks`:
+```
+  1 skipped
+  85 passed (8.3s)
+```
+- The skip is an existing condition that depends on test data, not one this ticket added.
+- The authz matrix walks every route in the regenerated `route-manifest.json`, so it covers `GET admin/ai-services/hope-services` and `GET admin/routing-policies/platform-defaults-off`.
+- `platform-defaults-off` has no depth spec of its own. Its guard is the class-level guard shared with `tenant-overrides`.
+
 ### NOT RUN, with the reason
 
-- API e2e (`task-1168-hope-services.spec.ts`, the authz matrix): test Postgres (5433) and the test gateway (8968) are down. Starting them resets the test DB.
 - UI runtime check, both themes and axe on a running console: no dev stack running. `pnpm stack:dev` also loads an LM Studio model, which needs owner approval.
 - OD-3 impact count: the database was unreachable.
 
@@ -291,5 +301,6 @@ Test Files  2 failed | 791 passed (793)
 | 2026-11-10 | Ticket opened. Phases 1–3 written from the AI Platform review; OD-1 to OD-5 recorded; waiting for the Phase 2 and Phase 3 approvals and OQ-1 to OQ-4. |
 | 2026-11-10 | Plan approved by the owner; OQ-1 to OQ-4 answered as recommended (OD-6 to OD-9). Wave D (design boards D-1 to D-12) and gate G-D added ahead of all code lanes. |
 | 2026-11-10 | Gating slip: the first lane briefs asked for gate ② (vitest related + package typecheck/lint). Lane B ran directory tests and `api:typecheck`, and the orchestrator re-ran lane B's directory tests before merge. The owner flagged it, and lanes A and C were told to stop all gating. Those pre-merge results are not evidence. Gating happens once, after the full merge. |
+| 2026-11-10 | API e2e: 85 passed, 1 skipped (a data-conditional skip that already existed). |
 | 2026-11-10 | Lanes A to E merged into `dev-2.3`. Artifacts regenerated. Gate ③ run once, with 1 test fixed forward. Status Review. |
 | 2026-11-10 | Wave D published: canvas `GSGW4Epk6UkTeJaH2Ubhxg` version `1794291205-7ed1` (hub commit `80da1f5`).<br>4 new boards: `AIProviders-HopeService`, `AIProviders-HopeService-States`, `PlatformCredentials`, `AgenticPolicy-Instructions`.<br>Revised: Task defaults ×4, Providers + responsive, the rename across 14 boards, Overview, Journeys.<br>Platform credentials added to the sidebar of 50 Platform Ops boards. Review list: hub `designs/hope-v2/platform-console/REVIEW.md` → TASK-1168.<br>OD-3 impact count NOT RUN (database unreachable on 2026-11-10); the `TaskDefaults` banner carries a placeholder. Waiting for gate G-D. |
