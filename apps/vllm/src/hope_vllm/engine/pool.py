@@ -130,7 +130,11 @@ class EngineCapacityError(RuntimeError):
 
 def _lease_cap(spec: ResolvedServingSpec, config: PoolConfig) -> int:
     """Leases one engine accepts: the saturation check AND ``hope_vllm_inflight_limit``."""
-    return (spec.engine.max_num_seqs or DEFAULT_MAX_NUM_SEQS) * config.inflight_factor
+    return _cap(spec, config.inflight_factor)
+
+
+def _cap(spec: ResolvedServingSpec, inflight_factor: int) -> int:
+    return (spec.engine.max_num_seqs or DEFAULT_MAX_NUM_SEQS) * inflight_factor
 
 
 class EngineSaturatedError(RuntimeError):
@@ -266,6 +270,12 @@ class EnginePool:
         self._reloading: dict[str, _Reload] = {}
         #: runtime key → the shape whose re-warm failed (refused until the spec changes).
         self._reload_failed: dict[str, _ReloadFailure] = {}
+        #: Engines holding ≥ 1 lease, wherever they are (a forced unload or a timed-out
+        #: re-warm drain forgets an engine whose leases ``hope_vllm_inflight`` still counts).
+        self._held: dict[int, _Resident] = {}
+        #: The ``inflight_factor`` the last admission read; the limit gauge uses it, so it
+        #: never parses the pool config itself.
+        self._inflight_factor: int | None = None
 
     # ── public ──────────────────────────────────────────────────────────────
 
@@ -293,6 +303,10 @@ class EnginePool:
             inflight.dec()
             resident.inflight -= 1
             resident.last_used = self._clock()
+            if resident.inflight == 0:
+                self._held.pop(id(resident), None)
+                if not self._accepting(resident):  # its last counted lease: its cap goes
+                    self._publish_inflight_limit(resident.spec.slug)
 
     async def warm(self, spec: ResolvedServingSpec) -> tuple[float, bool]:
         """Load ``spec`` if needed; returns ``(load_seconds, already_resident)``."""
@@ -398,6 +412,7 @@ class EnginePool:
                     raise EnginePinnedError(runtime_key)
                 task = asyncio.create_task(self._unload(resident, reason))
                 self._unloading[runtime_key] = task
+                self._publish_inflight_limit(resident.spec.slug)
         return await asyncio.shield(task)
 
     async def apply_evictions(self) -> list[str]:
@@ -569,18 +584,39 @@ class EnginePool:
             service=metrics.SERVICE, model=slug, device=metrics.DEVICE
         ).set(claimed * 2**30)
 
+    def _accepting(self, resident: _Resident) -> bool:
+        """``resident`` would take a new lease now (saturation aside): it is the resident
+        engine of its key, not being unloaded, and not a re-warm's old engine that has
+        stopped serving (drain-first, or a failed swap build)."""
+        key = resident.spec.runtime_key
+        if self._resident.get(key) is not resident or key in self._unloading:
+            return False
+        reload = self._reloading.get(key)
+        return reload is None or reload.old is not resident or reload.serving
+
+    def _observe_inflight_factor(self, config: PoolConfig) -> None:
+        """Record the factor the caller's config carries; republish every slug on a change."""
+        if config.inflight_factor == self._inflight_factor:
+            return
+        self._inflight_factor = config.inflight_factor
+        for slug in {r.spec.slug for r in (*self._resident.values(), *self._held.values())}:
+            self._publish_inflight_limit(slug)
+
     def _publish_inflight_limit(self, slug: str) -> None:
-        """``hope_vllm_inflight_limit`` for ``slug``: the lease caps of EVERY engine that can
-        still hold one of its leases, summed — the same population ``hope_vllm_inflight{model}``
-        (one gauge per slug) counts: resident engines, a re-warm's old engine until it has shut
-        down, and engines being released. 0 when none is left (the series is kept)."""
-        config = self._pool_config()
+        """``hope_vllm_inflight_limit`` for ``slug``: the lease caps, summed, of every engine
+        of the slug that can accept a lease now OR holds a lease ``hope_vllm_inflight{model}``
+        still counts (an engine being unloaded or retired, even after its shutdown, until its
+        last lease is released). Republished on every lifecycle transition, never per lease.
+        0 when nothing qualifies (the series is kept)."""
+        if self._inflight_factor is None:  # nothing was ever admitted: off the lease path
+            self._inflight_factor = self._pool_config().inflight_factor
         engines: dict[int, _Resident] = {id(r): r for r in self._resident.values()}
-        engines.update({id(r): r for r in self._releasing.values()})
-        engines.update(
-            {id(rl.old): rl.old for rl in self._reloading.values() if not rl.old_released}
+        engines.update(self._held)
+        total = sum(
+            _cap(r.spec, self._inflight_factor)
+            for r in engines.values()
+            if r.spec.slug == slug and (r.inflight > 0 or self._accepting(r))
         )
-        total = sum(_lease_cap(r.spec, config) for r in engines.values() if r.spec.slug == slug)
         metrics.INFLIGHT_LIMIT.labels(model=slug).set(total)
 
     def _retiring(self) -> list[_Resident]:
@@ -614,6 +650,7 @@ class EnginePool:
             task: asyncio.Task[_Resident]
             async with self._lock:
                 config = self._pool_config()
+                self._observe_inflight_factor(config)
                 if spec.kind not in config.accepted_kinds:
                     metrics.REJECTIONS_TOTAL.labels(reason="kind_not_accepted").inc()
                     raise ModelNotServable(
@@ -645,10 +682,11 @@ class EnginePool:
                     if weights_identity(resident.spec) != weights_identity(spec):
                         raise RuntimeKeySpecMismatchError(key)
                     cap = _lease_cap(resident.spec, config)
-                    self._publish_inflight_limit(spec.slug)
                     if enforce_saturation and resident.inflight >= cap:
                         metrics.REJECTIONS_TOTAL.labels(reason="engine_saturated").inc()
                         raise EngineSaturatedError(key)
+                    if resident.inflight == 0:
+                        self._held[id(resident)] = resident
                     resident.inflight += 1
                     return resident
                 else:
@@ -730,6 +768,7 @@ class EnginePool:
         for victim in victims:
             # Still on the GPU until `_load` has shut it down.
             self._releasing[victim.spec.runtime_key] = victim
+            self._publish_inflight_limit(victim.spec.slug)
         metrics.RESIDENT_GIB.set(self._committed_gib() + need)
         for victim in victims:
             metrics.ENGINE_EVICTIONS_TOTAL.inc()
@@ -772,6 +811,7 @@ class EnginePool:
             self._loading[key] = build
             self._loading_specs[key] = spec
         reload.task = asyncio.create_task(self._rewarm(reload, build))
+        self._publish_inflight_limit(spec.slug)
         metrics.RESIDENT_GIB.set(self._committed_gib())
         logger.info(
             "vllm.engine.reload_started",
@@ -796,13 +836,16 @@ class EnginePool:
                 except Exception as exc:  # noqa: BLE001 — recorded below
                     error = exc
                     reload.serving = False  # the model goes absent: stop leasing the old engine
+                    self._publish_inflight_limit(reload.old.spec.slug)
                 await self._retire(reload)
                 result = "swapped" if error is None else "failed"
             else:
                 await self._retire(reload)
                 try:
                     async with self._lock:
-                        victims = self._admit(reload.to_spec, self._pool_config())
+                        config = self._pool_config()
+                        self._observe_inflight_factor(config)
+                        victims = self._admit(reload.to_spec, config)
                         build = asyncio.create_task(self._load(reload.to_spec, victims))
                         self._loading[key] = build
                         self._loading_specs[key] = reload.to_spec
@@ -853,6 +896,7 @@ class EnginePool:
         async with self._lock:
             if self._resident.get(key) is old:
                 del self._resident[key]
+            self._publish_inflight_limit(old.spec.slug)
         await self._shutdown(old)
         async with self._lock:
             reload.old_released = True
