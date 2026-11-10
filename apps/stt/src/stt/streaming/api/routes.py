@@ -30,6 +30,7 @@ from stt.streaming.api.schemas import (
     SwitchProviderRequest,
     SwitchProviderResponse,
 )
+from stt.streaming.engine_switch import PLATFORM_DEFAULTS_OFF_MESSAGE, PlatformDefaultsOffError
 
 if TYPE_CHECKING:
     from stt.streaming.session_manager import SessionManager
@@ -187,6 +188,7 @@ async def create_streaming_session(
             resolved_spec=request.resolved_spec,
             voice_profiles=request.voice_profiles,
             language_mode_source=request.language_mode_source,
+            platform_defaults_off=request.platform_defaults_off,
         )
     except SessionManagerDrainingError as exc:
         # PLANNED scale-down — distinct from
@@ -224,6 +226,14 @@ async def create_streaming_session(
                 "engine": exc.engine.value,
                 "supportedModes": exc.supported_mode_ids,
             },
+        ) from exc
+    except PlatformDefaultsOffError as exc:
+        # TASK-1169 AC-17 — every engine the tenant allows failed and the platform
+        # default was left out of the chain. A stable code, not a generic 500, so the
+        # gateway can name the cause. The manager already logged the reason.
+        raise HTTPException(
+            status_code=503,
+            detail={"code": exc.code, "message": PLATFORM_DEFAULTS_OFF_MESSAGE},
         ) from exc
     except Exception as exc:
         logger.error(

@@ -70,6 +70,31 @@ _FALLBACK = "fallback"
 # Default debounce between two consecutive user-initiated switches (seconds).
 _DEFAULT_MANUAL_SWITCH_COOLDOWN_S = 1.5
 
+# TASK-1169 — the chain ran out and the platform default was not in it, because the
+# tenant's "Follow platform defaults" switch is off for this task (the gateway sets
+# `platform_defaults_off` on the session create only then). One stable code on every
+# HTTP body and stream entry, one fixed PHI-free sentence, one log reason.
+PLATFORM_DEFAULTS_OFF_CODE = "PLATFORM_DEFAULTS_OFF"
+PLATFORM_DEFAULTS_OFF_MESSAGE = (
+    "No model could serve this request and platform defaults are off for this task, "
+    "so the platform default was not tried."
+)
+PLATFORM_DEFAULTS_OFF_REASON = "platform-defaults-off"
+STT_TASK_KEY = "stt.transcribe"
+
+
+class PlatformDefaultsOffError(RuntimeError):
+    """TASK-1169 AC-17 — session create ran out of engines on a flagged session.
+
+    Raised by ``SessionManager.create_session`` (chained ``from`` the engine's own
+    failure) and mapped by the create route to 503 ``{code, message}``.
+    """
+
+    code = PLATFORM_DEFAULTS_OFF_CODE
+
+    def __init__(self) -> None:
+        super().__init__(PLATFORM_DEFAULTS_OFF_MESSAGE)
+
 
 class EngineSwitchController:
     """Per-session engine switch: one-way auto, bidirectional manual."""
@@ -103,8 +128,17 @@ class EngineSwitchController:
         clock: Callable[[], float] = time.monotonic,
         # TASK-1150 A-3 — told about every failed window, whatever is decided about it below.
         on_window_failure: Callable[[BaseException], None] | None = None,
+        # TASK-1169 AC-19 — the gateway resolved this session with the platform
+        # default left out of the chain. When a failure that would have armed the
+        # auto switch finds nothing left to switch to, `on_platform_defaults_off` is
+        # awaited ONCE for the session (the manager publishes the coded error entry).
+        platform_defaults_off: bool = False,
+        on_platform_defaults_off: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         self._on_window_failure = on_window_failure
+        self._platform_defaults_off = bool(platform_defaults_off)
+        self._on_platform_defaults_off = on_platform_defaults_off
+        self._platform_defaults_off_reported = False
         self._session_id = session_id
         self._tenant_id = tenant_id
         self._primary_pipeline_id = primary_pipeline_id
@@ -173,7 +207,10 @@ class EngineSwitchController:
         """
         if self._on_window_failure is not None:
             self._on_window_failure(exc)
-        if not self._auto_switch_enabled or self.switched or not self.has_fallback:
+        if not self._auto_switch_enabled:
+            return False
+        if self.switched or not self.has_fallback:
+            await self._note_nothing_left(exc)
             return False
         kind = self._classify(exc)
         if kind == "immediate":
@@ -183,6 +220,62 @@ class EngineSwitchController:
             if self._consecutive_failures >= self._threshold:
                 return await self._switch_to(_FALLBACK, REASON_AUTO, utterance_index)
         return False
+
+    @property
+    def platform_defaults_off_reported(self) -> bool:
+        """True once this session has reported PLATFORM_DEFAULTS_OFF."""
+        return self._platform_defaults_off_reported
+
+    def claim_platform_defaults_off(self) -> bool:
+        """Claim the session's one PLATFORM_DEFAULTS_OFF report; True iff it is yours.
+
+        True only for a flagged session with auto-switch on and nothing left to
+        switch to, the first time. Publishes nothing: the caller owns the entry
+        (the duplex path adds the code to the error entry it already publishes).
+        """
+        if (
+            not self._platform_defaults_off
+            or not self._auto_switch_enabled
+            or self._platform_defaults_off_reported
+            or not (self.switched or not self.has_fallback)
+        ):
+            return False
+        self._platform_defaults_off_reported = True
+        logger.warning(
+            "stt.platform_defaults_off",
+            session_id=self._session_id,
+            tenant_id=self._tenant_id,
+            task_key=STT_TASK_KEY,
+            reason=PLATFORM_DEFAULTS_OFF_REASON,
+            active=self._active,
+        )
+        return True
+
+    async def _note_nothing_left(self, exc: BaseException) -> None:
+        """A failure with nothing left to switch to. Flagged sessions only: arm the
+        report by the switch rule (immediate class at once, threshold class after N
+        in a row) and report it once. Unflagged sessions keep today's no-op."""
+        if not self._platform_defaults_off or self._platform_defaults_off_reported:
+            return
+        kind = self._classify(exc)
+        if kind == "threshold":
+            self._consecutive_failures += 1
+            if self._consecutive_failures < self._threshold:
+                return
+        elif kind != "immediate":
+            return
+        if not self.claim_platform_defaults_off():
+            return
+        if self._on_platform_defaults_off is None:
+            return
+        try:
+            await self._on_platform_defaults_off()
+        except Exception as report_exc:  # noqa: BLE001 — never break the failure path
+            logger.warning(
+                "stt.platform_defaults_off_report_failed",
+                session_id=self._session_id,
+                error_type=type(report_exc).__name__,
+            )
 
     async def switch_manual(
         self, target: str = _FALLBACK, *, utterance_index: int | None = None

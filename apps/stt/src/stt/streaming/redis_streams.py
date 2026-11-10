@@ -533,12 +533,19 @@ class ResultPublisher:
         )
         return entry_id_str
 
-    async def publish_error(self, error_message: str) -> str:
-        """Publish an error entry to the result stream."""
+    async def publish_error(self, error_message: str, *, code: str | None = None) -> str:
+        """Publish an error entry to the result stream.
+
+        ``code`` (TASK-1169, e.g. ``PLATFORM_DEFAULTS_OFF``) is added only when given;
+        the gateway bridge relays it as the frame's code.
+        """
         key = result_stream_key(self._session_id)
+        fields = {"type": "error", "message": error_message}
+        if code is not None:
+            fields["code"] = code
         entry_id = await self._redis.xadd(
             key,
-            self._with_trace({"type": "error", "message": error_message}),
+            self._with_trace(fields),
             maxlen=self._resolve_maxlen(),
             approximate=True,
         )

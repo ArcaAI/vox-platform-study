@@ -113,6 +113,14 @@ export interface CreateStreamingSessionRequest {
    * failures arm the auto switch. Omitted / `null` ⇒ STT default (2).
    */
   consecutiveFailureThreshold?: number | null;
+  /**
+   * TASK-1169 — `ResolvedAsrSession.platformDefaultsOff`: the chain left the platform
+   * default out because the tenant's "Follow platform defaults" switch is off for
+   * `stt.transcribe`. Sent to apps/stt as `platform_defaults_off: true` (omitted otherwise),
+   * beside `provider_overrides`, never inside the spec. apps/stt then names a run-out
+   * `PLATFORM_DEFAULTS_OFF` instead of a generic failure.
+   */
+  platformDefaultsOff?: true;
 }
 
 // ---------------------------------------------------------------------------

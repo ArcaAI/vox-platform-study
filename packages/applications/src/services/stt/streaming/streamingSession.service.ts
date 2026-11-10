@@ -1,12 +1,14 @@
 import { HttpService } from '@nestjs/axios';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { firstValueFrom } from 'rxjs';
+import { PLATFORM_DEFAULTS_OFF } from '@arcaai/exceptions';
 import { AiCapability, AiCostBasis, AiDeploymentKind, AiUsageUnit } from '@arcaai/domains';
 import { IAppSettingsService } from '../../baseServices/_meta/appSettings';
 import { IConfigService } from '../../baseServices/_meta/config';
 import { SecretsService } from '../../baseServices/_meta/secrets';
 import { IEntitlementsService } from '../../entitlements/IEntitlementsService';
 import { IProviderCapacityService } from '../../provider-capacity/IProviderCapacityService';
+import { PLATFORM_DEFAULTS_OFF_REASON, PlatformDefaultsOffException } from '../../agent/platform-defaults-off.exception';
 import { asrProviderFromSpec } from '../asr-provider';
 // TASK-999 (D-5(a)/D-6(a)) — realtime sessions become `TranscriptionJob` rows, and
 // the row is what carries `resolvedSpec` at teardown.
@@ -415,6 +417,9 @@ export class StreamingSessionService implements IStreamingSessionService {
             // truthiness guard) so an explicit `false` survives.
             auto_switch_enabled: dto.autoSwitchEnabled ?? null,
             consecutive_failure_threshold: dto.consecutiveFailureThreshold ?? null,
+            // TASK-1169 — sent only when the chain left the platform default out; apps/stt then
+            // answers a run-out with the PLATFORM_DEFAULTS_OFF code. Top level, never in the spec.
+            ...(dto.platformDefaultsOff ? { platform_defaults_off: true } : {}),
             // Dual-/multi-mic source count: STT stores it and
             // echoes it on the teardown summary so the usage row is repriceable.
             channel_count: dto.channelCount ?? 1,
@@ -484,6 +489,20 @@ export class StreamingSessionService implements IStreamingSessionService {
             sessionId: dto.sessionId,
           });
           throw new SttStreamingUnavailableException();
+        }
+
+        // TASK-1169 AC-18 — every engine the tenant allows failed and the platform default was
+        // left out of the chain. Not "at capacity": name the cause so the caller can act on it.
+        if (error.response?.data?.detail?.code === PLATFORM_DEFAULTS_OFF) {
+          this.logger.warn({
+            message: 'STT streaming session create ran out of engines; platform defaults are off',
+            code: PLATFORM_DEFAULTS_OFF,
+            reason: PLATFORM_DEFAULTS_OFF_REASON,
+            tenantId: dto.tenantId,
+            taskKey: 'stt.transcribe',
+            sessionId: dto.sessionId,
+          });
+          throw new PlatformDefaultsOffException('stt.transcribe', dto.resolvedSpec?.agent?.slug ?? 'unknown', error);
         }
 
         // Draining is its own answer: a retry reaches another worker, and nothing is full.

@@ -78,7 +78,15 @@ from stt.streaming.duplex_asr import (
     DuplexSpeechActivity,
     DuplexTranscript,
 )
-from stt.streaming.engine_switch import SWITCHABLE_ASR_ERRORS, EngineSwitchController
+from stt.streaming.engine_switch import (
+    PLATFORM_DEFAULTS_OFF_CODE,
+    PLATFORM_DEFAULTS_OFF_MESSAGE,
+    PLATFORM_DEFAULTS_OFF_REASON,
+    STT_TASK_KEY,
+    SWITCHABLE_ASR_ERRORS,
+    EngineSwitchController,
+    PlatformDefaultsOffError,
+)
 from stt.streaming.execution_profile import ExecutionProfile
 from stt.streaming.inference import StreamingInferenceWorker
 from stt.streaming.log_safe import text_log_fields
@@ -1716,6 +1724,7 @@ class SessionManager:
         channel_count: int = 1,
         voice_profiles: list[dict[str, Any]] | None = None,
         language_mode_source: str | None = None,
+        platform_defaults_off: bool = False,
     ) -> StreamSession | None:
         """Create a new streaming session.
 
@@ -1821,6 +1830,10 @@ class SessionManager:
         # taken because the PRIMARY cannot serve the mode (the receipt then says so).
         mode_from_spec = False
         language_driven_fallback = False
+        # TASK-1169 AC-17 — True only while the failure in hand means "the engine
+        # chain ran out" (the primary failed with no fallback, or the fallback failed
+        # too). A flagged session turns exactly that into PlatformDefaultsOffError.
+        chain_ran_out = False
         try:
             # TASK-861 — register the spec bundle FIRST so every loader below
             # resolves from it. TASK-1006 — its runtime keys ARE the session's keys:
@@ -1982,6 +1995,7 @@ class SessionManager:
                     if not language_driven_fallback:
                         self._record_failed_start(session_id, tenant_id, pipeline_id, primary_exc)
                     starting_key = fallback_pipeline_id
+                    chain_ran_out = True
                     if not fallback_pipeline_id:
                         raise
                     logger.warning(
@@ -2011,6 +2025,7 @@ class SessionManager:
                         active_pipeline_id=fallback_pipeline_id,
                     )
                     created_on_fallback = True
+                    chain_ran_out = False
             publisher = runtime.publisher
             preprocessor = runtime.preprocessor
             inference_worker = runtime.inference_worker
@@ -2091,6 +2106,7 @@ class SessionManager:
                 fallback_pipeline_id=fallback_pipeline_id,
                 auto_switch_enabled=auto_switch_enabled,
                 consecutive_failure_threshold=consecutive_failure_threshold,
+                platform_defaults_off=platform_defaults_off,
             )
             self._switch_controllers[session_id] = switch_controller
             # If the primary ASR failed and we opened on the fallback, record the
@@ -2134,6 +2150,20 @@ class SessionManager:
                 error=str(exc),
             )
             await self.remove_session(session_id)
+            if (
+                platform_defaults_off
+                and chain_ran_out
+                and not isinstance(exc, LanguageModeUnsupportedError)
+            ):
+                logger.warning(
+                    "stt.platform_defaults_off",
+                    session_id=session_id,
+                    tenant_id=tenant_id,
+                    task_key=STT_TASK_KEY,
+                    reason=PLATFORM_DEFAULTS_OFF_REASON,
+                    error_type=type(exc).__name__,
+                )
+                raise PlatformDefaultsOffError() from exc
             raise
         finally:
             # Discarded on BOTH paths: on success the session is now in
@@ -2227,6 +2257,7 @@ class SessionManager:
         fallback_pipeline_id: str | None,
         auto_switch_enabled: bool | None = None,
         consecutive_failure_threshold: int | None = None,
+        platform_defaults_off: bool = False,
     ) -> EngineSwitchController:
         """Build the per-session ``EngineSwitchController``.
 
@@ -2466,6 +2497,16 @@ class SessionManager:
                         error=str(exc),
                     )
 
+        async def _publish_platform_defaults_off() -> None:
+            # TASK-1169 AC-19 — the controller's one report for the session: one coded
+            # error entry on the result stream, which the gateway bridge relays as the
+            # frame's code. The session keeps running and audio keeps recording.
+            publisher = self._publishers.get(session_id)
+            if publisher is not None:
+                await publisher.publish_error(
+                    PLATFORM_DEFAULTS_OFF_MESSAGE, code=PLATFORM_DEFAULTS_OFF_CODE
+                )
+
         # The auto-switch governance. `create_session` fills both values from the
         # resolved spec's fallback block (`autoSwitch`, `switchAfterConsecutiveFailures`)
         # unless the caller passed an explicit one; they must reach the controller, or it
@@ -2487,6 +2528,8 @@ class SessionManager:
             apply_callable=_apply,
             publish_switch=_publish,
             on_window_failure=lambda exc: self._note_attempt(session_id, exc=exc),
+            platform_defaults_off=platform_defaults_off,
+            on_platform_defaults_off=_publish_platform_defaults_off,
             **governance,
         )
 
@@ -4810,6 +4853,7 @@ class SessionManager:
                 error=str(exc),
             )
             return
+        reported_before = controller.platform_defaults_off_reported
         try:
             switched = await controller.record_failure(
                 exc, utterance_index=self._duplex_utterance_indices.get(session_id)
@@ -4835,12 +4879,18 @@ class SessionManager:
                 error=str(exc),
                 error_type=type(exc).__name__,
             )
+            # TASK-1169 AC-19 — a flagged session's entry gains the code. If the
+            # controller already reported for this failure, that entry IS the one.
+            if controller.platform_defaults_off_reported and not reported_before:
+                return
+            code = PLATFORM_DEFAULTS_OFF_CODE if controller.claim_platform_defaults_off() else None
             publisher = self._publishers.get(session_id)
             if publisher is not None:
                 try:
                     await publisher.publish_error(
                         "Speech recognition provider stream failed and no fallback engine "
-                        "is configured for this session"
+                        "is configured for this session",
+                        **({"code": code} if code is not None else {}),
                     )
                 except Exception as pub_exc:  # noqa: BLE001 — never mask the outage
                     logger.warning(
