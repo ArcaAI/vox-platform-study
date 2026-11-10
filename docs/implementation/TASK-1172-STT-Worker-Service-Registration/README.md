@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review — merged into `dev-2.3` 2026-11-10; gate ③ green (after 1 fix); live-checked where visible; not pushed |
+| Status | Completed — closed by the owner 2026-11-10. Merged into `dev-2.3`; not pushed. |
 | Type | bugfix |
 | Tier | Standard |
 | Base branch | `dev-2.3` |
@@ -124,6 +124,7 @@ Merged into `dev-2.3` as `414548c88` (lane commit d33699e15).
 
 | Date | Change |
 |---|---|
+| 2026-11-10 | Closed by the owner (Tap Huynh). |
 | 2026-11-10 | Merged, gated once, live check; databases reset. Status Review. |
 | 2026-11-10 | Plan approved by the owner; lanes started. |
 | 2026-11-10 | Ticket opened, number confirmed by the owner. |
