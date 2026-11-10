@@ -22,7 +22,8 @@ Taken by the owner (Tap Huynh) in chat on 2026-11-10, together with the TASK-116
 
 | # | Decision |
 |---|---|
-| OD-1 | OQ-1 to OQ-9 taken as recommended:
+| OD-1 | OQ-1 to OQ-9 taken as recommended, listed below. |
+
 - The version comes from the `/health` body.
 - An optional `version` goes on the heartbeat record, and the public monitoring DTO documents it.
 - The readiness response stays unchanged.
@@ -31,7 +32,7 @@ Taken by the owner (Tap Huynh) in chat on 2026-11-10, together with the TASK-116
 - Depth counts waiting jobs only.
 - The queue is shown as `stt_batch`.
 - The worker-registration fix is a follow-up.
-- The newest version is shown. |
+- The newest version is shown.
 
 ## Requirement Analysis
 
