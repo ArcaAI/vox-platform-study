@@ -121,6 +121,11 @@ from harness.temporal.interpreter.nodes._shared import (
     resolve_dotted_path,
 )
 from harness.temporal.interpreter.nodes._text_fallback import (
+    PLATFORM_DEFAULTS_OFF,
+    PLATFORM_DEFAULTS_OFF_ERROR_CODE,
+    PLATFORM_DEFAULTS_OFF_MESSAGE,
+    PLATFORM_DEFAULTS_OFF_REASON,
+    TEXT_GENERATION_TASK_KEY,
     ActivityBudget,
     TextFallbackBlock,
     TextFallbackCandidate,
@@ -128,6 +133,7 @@ from harness.temporal.interpreter.nodes._text_fallback import (
     chain_budget_allows,
     chain_candidates,
     read_text_fallback,
+    is_platform_defaults_off,
     read_text_primary,
     retry_config_wire,
     served_leg,
@@ -1771,6 +1777,19 @@ def _handoff_note_source(bound_in: Any, run_context: dict[str, Any]) -> list[Any
     return [output for output in nodes.values() if _carries_note_plan(output)]
 
 
+def _log_platform_defaults_off(payload: NodeActivityInput, task_key: str) -> None:
+    """TASK-1169 — the one structured line for a ``platform_defaults_off`` degrade (no PHI)."""
+    _LOGGER.warning(
+        "harness.platform_defaults_off",
+        code=PLATFORM_DEFAULTS_OFF,
+        reason=PLATFORM_DEFAULTS_OFF_REASON,
+        tenant_id=payload.tenant_id,
+        task_key=task_key,
+        run_id=payload.run_id,
+        node_id=payload.node_id,
+    )
+
+
 #: The harness progress stage that marks a consultation's note as not written (apps/api
 #: ``HARNESS_PROGRESS_FAILED_STAGE``).
 _PROGRESS_FAILED_STAGE = "failed"
@@ -2136,6 +2155,10 @@ async def _run_note_plan_finalizer(
             if isinstance(exc, NotePlanEmptyNote)
             else "note_output_truncated" if exc.truncated_only else "note_plan_call_failed"
         )
+        if code == "note_plan_call_failed" and fallback.platform_defaults_off:
+            # TASK-1169 AC-6 — provider failures with the platform default left out by the switch.
+            code = PLATFORM_DEFAULTS_OFF_ERROR_CODE
+            _log_platform_defaults_off(payload, TEXT_GENERATION_TASK_KEY)
         # TASK-1068 — the cause of each failed call, which the degraded reason (call ids only)
         # and the run record do not carry to the logs.
         for fields in failed_call_log_fields(exc.records):
@@ -2677,6 +2700,24 @@ async def _run_text_generation(
             reason=(
                 "core.agent: activity budget exhausted before the next fallback candidate could "
                 f"be started (last error: {last_error})"
+            ),
+        )
+    if fallback.platform_defaults_off:
+        # TASK-1169 AC-5 — every candidate failed and the platform default was left out by the
+        # tenant's switch: name that cause instead of a generic failure.
+        _log_platform_defaults_off(payload, TEXT_GENERATION_TASK_KEY)
+        await record_and_flush(
+            payload,
+            status=STATUS_DEGRADED,
+            started=started,
+            error_code=PLATFORM_DEFAULTS_OFF_ERROR_CODE,
+            failed_attempts=failed_attempts,
+        )
+        return NodeActivityResult(
+            status="DEGRADED",
+            reason=(
+                f"core.agent: {PLATFORM_DEFAULTS_OFF}: {PLATFORM_DEFAULTS_OFF_MESSAGE} "
+                f"(last error: {last_error})"
             ),
         )
     await record_and_flush(
@@ -3303,6 +3344,19 @@ async def _run_speech(
             )
         )
     except Exception as exc:  # noqa: BLE001 — degrade, never raise; the reason stays on the node
+        if is_platform_defaults_off(exc):
+            # TASK-1169 AC-7 — the gateway answered the PDO 503 (lane T, AC-15).
+            _log_platform_defaults_off(payload, "tts.synthesize")
+            await record_and_flush(
+                payload,
+                status=STATUS_ERROR,
+                started=started,
+                error_code=PLATFORM_DEFAULTS_OFF_ERROR_CODE,
+            )
+            return NodeActivityResult(
+                status="DEGRADED",
+                reason=f"core.agent: synthesis failed: {PLATFORM_DEFAULTS_OFF}: {exc}",
+            )
         await record_and_flush(payload, status=STATUS_ERROR, started=started)
         return NodeActivityResult(status="DEGRADED", reason=f"core.agent: synthesis failed: {exc}")
     if not synthesis.audio:
@@ -3576,13 +3630,27 @@ async def interpreter_core_agent(payload: NodeActivityInput) -> NodeActivityResu
     except (ApiServiceError, ValueError) as exc:
         # Fails CLOSED: an unresolvable agent is never substituted with a default — and a pinned
         # version the gateway cannot serve is never substituted with the ACTIVE one either.
+        # TASK-1169 AC-7 — the gateway's PDO 503 (no primary left once the switch dropped the
+        # platform default) is named, not folded into `agent_unresolvable`.
+        unresolvable = (
+            PLATFORM_DEFAULTS_OFF_ERROR_CODE
+            if is_platform_defaults_off(exc)
+            else "agent_unresolvable"
+        )
+        if unresolvable == PLATFORM_DEFAULTS_OFF_ERROR_CODE:
+            _log_platform_defaults_off(payload, TEXT_GENERATION_TASK_KEY)
         await record_and_flush(
-            payload, status=STATUS_DEGRADED, started=started, error_code="agent_unresolvable"
+            payload, status=STATUS_DEGRADED, started=started, error_code=unresolvable
         )
         pinned = f" v{version}" if version is not None else ""
+        named = (
+            f"{PLATFORM_DEFAULTS_OFF}: "
+            if unresolvable == PLATFORM_DEFAULTS_OFF_ERROR_CODE
+            else ""
+        )
         return NodeActivityResult(
             status="DEGRADED",
-            reason=f"core.agent: agent `{slug}`{pinned} did not resolve: {exc}",
+            reason=f"core.agent: agent `{slug}`{pinned} did not resolve: {named}{exc}",
         )
     if version is not None and resolved.version_number != version:
         # TASK-1038 D-A — the by-version route answered for a DIFFERENT version. That is a
