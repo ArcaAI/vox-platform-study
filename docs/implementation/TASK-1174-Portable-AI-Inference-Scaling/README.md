@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Review — not ready as a scaling basis.** Built, reviewed, deployed to dev (§8.8) and load-tested on dev (§8.9, 2026-11-10). The signal chain works end to end, but the workload test showed the saturation ratio does not warn before the service is already too slow (E-3), so the scale and alert signal must change before any scaler is enabled. KEDA is not installed and no overlay includes the scaler. Awaiting owner review. |
+| Status | **Review.** Built, reviewed, deployed to dev (§8.8) and load-tested there (§8.9). The first scale signal failed that test (E-3); **signal v2** (latency plus engine queue, OD-14) is built, reviewed and backtested against the test data (§8.10) on the local deployment branch `task-1174-signal`. It is **not pushed and not deployed**; dev still runs signal v1. KEDA is not installed and no overlay includes the scaler. Full results report: [REPORT-2026-11-10-dev-deployment-and-workload-test.md](REPORT-2026-11-10-dev-deployment-and-workload-test.md). |
 | Approval | 2026-11-10, Tap Huynh: **"Approve as recommended"**. OD-1 to OD-10 = the recommended answers to OQ-1 to OQ-10 in §6, unchanged. OD-11 build scope: **"All GPU-free work"** (signals, alerts, dashboards, the autoscaling component with CI guards, KEDA install manifests that no overlay includes, node-layer notes, the standard and runbook; knee measurements, routing and live proof reported NOT RUN). OD-12 merge target: `hope-v2` → local `dev-2.3`; `hope-v2-deployment` → new local branch `task-1174-inference-scaling`, **not** merged to `main` (the dev cluster syncs from `main`). OD-13: read-only Prometheus queries against the dev cluster through Grafana are allowed for AC-3. |
 | Ticket number | **TASK-1174**, confirmed by the owner on 2026-11-10 ("Use TASK-1174"). Unused in `docs/implementation/`, `git log --all` and the listed worktrees at that time; `docs/archive/` could not be read in the drafting session. Re-scan for collisions before the first commit, because another session took TASK-1171 to TASK-1173 while this draft was written. |
 | Type | infrastructure + docs |
@@ -17,7 +17,7 @@
 HOPE already has four of the five parts of the reference diagram: verified model publishing, a gateway with rate limits, pool-managed model servers with admission control, and full observability. The missing part is load-based autoscaling of model servers, and no document says how scaling must work outside the dev cluster.
 This ticket writes that standard as four layers (shed load, scale pods, scale nodes, route by load), with a portable core and a thin per-environment adapter, then builds the missing pieces.
 Main finding: on fixed, shared GPUs (dev, prod today) pod autoscaling adds nothing; it pays only where whole GPUs are free or can be bought on demand.
-**Next step:** owner review of §8.9; change the scale and alert signal from the lease-cap ratio to latency plus engine queue (E-3) and re-test; repeat the workload test on the production card; follow-ups in §8.6.
+**Next step:** owner decides whether to deploy signal v2 to dev (it restarts Prometheus and rolls Grafana) and re-run a short workload test; then the same test on the production card; follow-ups in §8.6 and §8.10.
 
 ---
 
@@ -751,7 +751,7 @@ Left open by the last reviews (accepted, see §8.6): `_accepting` counts an engi
 |---|---|---|---|
 | `hope-v2-deployment` | `task-1174-inference-scaling` fast-forwarded onto `main`, `9244370` → `faa91af`, 13:24 UTC | #1657 | passed (96 s) |
 | `hope-v2` | `dev-2.3`, `6294a19e2` → `9c8e8db0f`, 13:24 UTC (82 commits: TASK-1174 plus the other session's TASK-1166 to 1175, which it confirmed gated and closed) | #1658 | **failed**: `lint-python` red on harness and stt files from TASK-1169 / TASK-1171. The job stops the build and promote stages |
-| `hope-v2` | `dev-2.3` → `bd13c9967` (the other session's lint fix; re-verified locally for all seven Python services before pushing), 13:32 UTC | #1659 | `lint-python` passed; images built and promoted as `dev-bd13c996` (deployment `main` `511addc`, 14:16 UTC). Later jobs were still running at the last check, none failed |
+| `hope-v2` | `dev-2.3` → `bd13c9967` (the other session's lint fix; re-verified locally for all seven Python services before pushing), 13:32 UTC | #1659 | `lint-python` passed; images built and promoted as `dev-bd13c996` (deployment `main` `511addc`, 14:16 UTC). The pipeline then ended **failed** on one job only, `github-backup` (notify stage, after the deploy): `job_execution_timeout` at 900 s. Build and `promote-dev` succeeded, so the rollout was unaffected |
 
 Only one Argo application exists (`hope-v2-dev`), so nothing but the dev cluster was affected.
 
@@ -842,6 +842,64 @@ All 29 sessions of the sweep closed cleanly (close code 1000), no error frames, 
 
 **Left on dev:** 30 short realtime sessions (29 in the sweep, 1 smoke run) of synthetic audio in the Global playground tenant. The test files were removed from the pod, the temporary cluster access file was deleted, and no setting, model or workload was changed.
 
+### 8.10 Signal v2: latency plus engine queue (2026-11-10, OD-14)
+
+**What changed** (deployment repo, local branch `task-1174-signal`, `701dd28`, 18 commits ahead of `origin/main` `511addc`; worktree `hope-v2-deployment-task-1174`). Nothing in `hope-v2` code changed.
+
+| Part | Change |
+|---|---|
+| `base/prometheus/inference.rules.yml` (9 rules) | new `hope:inference_replica_latency_p95:seconds`; a scraped vLLM replica with no engine built yet now reads active 0, waiting 0 and latency 0 instead of "no data"; `InferenceAtCapacityCeiling` = overloaded (latency p95 above 1 s, or engine queue averaging 1 or more over 5 minutes, or saturation above 0.9) and cannot add replicas, `for: 10m`, one alert per service, with a description that shows which clause is true |
+| `components/inference-autoscaling` | two triggers: engine queue (`sum`, `AverageValue`) and replica latency (`max`, `Value`); saturation only as a commented backstop; fallback kept (KEDA 2.21 supports it with `Value` triggers) |
+| `scripts/check-autoscaling.py` | accepts exactly those two forms; refuses a scaler that reads only saturation and / or active; refuses `avg()` over latency (70+ fixtures) |
+| `base/dashboards/vllm.json` | "Request latency p95 (scale signal)" first in the Scaling row (ten panels); saturation described as a backstop |
+| `docs/inference-scaling.md`, runbook | signal table and reasons, measured dev capacity, guard and alert sections, a workload-test procedure |
+
+**Backtest of the new expressions against the dev test data of §8.9** (ad-hoc queries on the dev Prometheus over 14:41 to 15:04 UTC)
+
+| State | Latency p95 | Engine queue, 5-min mean | Saturation (v1) | v2 says overloaded |
+|---|---|---|---|---|
+| Direct, 8 to 64 streams, healthy | 0.24 to 0.49 s | 0 to 0.05 | up to 0.02 | no |
+| Direct, 96 then 125 streams | 9.7 to 14.7 s | 12 to 80 | 0.75 to 0.98 | yes, from the first minute |
+| Live, 1 to 4 sessions | 0.24 to 0.48 s | 0 to 0.05 | 0 | no |
+| Live, 8 sessions (GPU 99 %) | 0.80 to 0.99 s | 0.05 to 0.15 | up to 0.06 | no (just under the bar) |
+| Live, 16 sessions | 1.8 to 4.2 s | 1.2 to 2.0 | up to 0.13 | yes |
+
+After the load stopped, latency was back at 0.3 s within a minute; the 5-minute queue mean took about five minutes to drain.
+
+**Checks on the final branch** (run once after the last merge)
+
+```
+kubectl kustomize   6 overlays + 3 examples + keda/example-env          render rc=0
+promtool check rules platform.rules.yml inference.rules.yml              SUCCESS: 73 rules found / SUCCESS: 9 rules found
+promtool test rules alert-rules.test.yml inference-rules.test.yml        SUCCESS / SUCCESS
+python3 -m unittest scripts/tests/test_check_autoscaling.py              OK
+check-autoscaling.py --forbid-gpu-scaling dev.yaml <all renders>         rc=0
+check-dashboards.py                                                      ✓ 9 dashboard(s), 131 panel(s)
+inference-autoscaling/examples/render.test.sh, keda/render.test.sh       all assertions passed
+```
+
+NOT RUN: the GitLab pipeline (not pushed), any live check of v2 (not deployed).
+
+**Review** (one read-only review, opus / high; verdict "safe to merge to main, with follow-ups")
+
+| Finding | Outcome |
+|---|---|
+| Medium: the engine-queue rule had no idle-zero branch, so a replica still loading its model gave the scaler "no data" and a healthy pool would have gone to fallback | fixed (`e530ae9`), with tests that feed no `vllm:*` series at all |
+| Medium: the latency trigger can oscillate near the limit (the HPA assumes latency is proportional to load; it is not) | **documented, not built**: see below |
+| Low: the guard allowed `avg()` over latency, which a newly started replica (reading 0) drags down | fixed: `max()` only (`9e57def`) |
+| Low: the alert lingers about five minutes after recovery; the queue and saturation clauses now also cover the text pool `hope-vllm` | stated in the alert description and the runbook |
+| Sound: the latency rule on real buckets (0.48 / 0.94 / 14.4 s for healthy / limit / overload, 0 when idle, no stray values); the alert true for both measured overloads and false for the healthy and at-the-limit states; `for` does not reset when the cause switches; KEDA fallback with `Value` | |
+
+**Open after signal v2**
+
+| Item | Detail |
+|---|---|
+| Latency-trigger oscillation | With a 1.0 s threshold, 9 to 10 live sessions on one replica read about 1.2 s (scale to 2); over two replicas latency falls to about 0.5 s (desired 1), so after the 900 s scale-down window the pool returns to 1 and repeats, each cycle costing a GPU cold start. Recommended, to settle with the first live scaling test: a load-proportional trigger (requests per second per replica against a target at 70 to 80 % of the measured limit) for steady state, with queue and latency as safety nets. Written up in the component README |
+| Alert coverage | `hope-text`, `hope-tts`, `hope-nlp`, `hope-guardrail` are excluded from `InferenceAtCapacityCeiling` (no namespace label on their series) |
+| Thresholds | the 1 s latency bar is a provisional product bar from one card; live 8 sessions sit at 0.99 s, a thin margin. Example trigger thresholds are illustrative |
+| Not proven | v2 live on dev; the alert firing live; refusals at the cap; anything about a running scaler; the production card |
+| Seen on dev, cause unknown | `DataDiskPredictedFull` pending and `LivePathModelNotLoaded` still at 6 about 45 minutes after the rollout (reported by the fork session) |
+
 ## 9. References
 
 Internal
@@ -876,3 +934,4 @@ Not verified in this draft, to check before relying on them: the NVIDIA driver's
 | 2026-11-10 | Owner: "make sure, you push and test the deployed dev cluster". Deployment branch fast-forwarded onto `main` (`faa91af`) and synced to dev; `dev-2.3` pushed (`bd13c9967` after the other session's lint fix) and promoted to dev (`511addc`). Rules, alerts, dashboard and the gauge verified live; observations L-1 to L-6 recorded in §8.8. |
 | 2026-11-10 | Workload test on dev (§8.9): direct ladder to 125 streams and gateway sweep to 16 sessions. Signal chain confirmed live; saturation ratio found unfit as an early signal (E-3); hold stopped at 4 min because GPU 0 reached 92 °C; alert firing and refusals at the cap not proven. Status: not ready as a scaling basis. |
 | 2026-11-10 | Owner decision OD-14: change the scale and alert signal to latency plus engine queue ("Yes, change it"). Contract C-11a to C-11e frozen; second lane run started on deployment branch `task-1174-signal`. |
+| 2026-11-10 | Signal v2 built on deployment branch `task-1174-signal` (`701dd28`): five lanes, one review, three fix lanes; backtested against the dev test data (§8.10). Not pushed, not deployed. §8.8 corrected (pipeline #1659 ended failed on `github-backup` only). Report by the fork session linked from the header. |
