@@ -167,12 +167,12 @@ describe('TextAgentResolverService — tiers 2 and 3 (TASK-1150)', () => {
 describe('TextAgentResolverService — who funds a SYSTEM engine under a cloned agent (AC-24)', () => {
   const systemEngine = model({ slug: 'lms-gemma', sourceUri: 'lms-gemma', wireModelId: 'lms-gemma', provider: 'lm-studio', tenantId: SYSTEM_TENANT_ID, sourceConnectionId: null });
 
-  it('the model row funds it, so autoSwitch false does not turn the chain off', async () => {
+  it('the model row funds it, and autoSwitch false still turns the chain off (TASK-1168 OD-3, AC-7)', async () => {
     const spec = await make().resolveFromAgent(agent({ parameters: { fallback: { autoSwitch: false } }, models: [systemEngine] }), TENANT);
     expect(spec.primary.fundingTier).toBe('platform');
-    expect(spec.fallback.autoSwitch).toBe(true);
-    // The platform default is this same engine, so the tier that remains is the tenant's.
-    expect(spec.fallback.chain.map((c) => c.kind)).toEqual(['tenant-default']);
+    expect(spec.fallback.autoSwitch).toBe(false);
+    expect(spec.fallback.chain).toEqual([]);
+    expect(routing.resolveDefault).not.toHaveBeenCalled();
   });
 
   it('a tenant-owned self-hosted row stays tenant-funded, and autoSwitch false still holds', async () => {

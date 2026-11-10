@@ -13,6 +13,7 @@ import type { ProviderService } from '../ai-provider-connection/constants';
 import { TaskSelectionVetoedError } from '../ai-routing-policy/task-selection-veto';
 import type { IAiRoutingPolicyService } from '../ai-routing-policy/IAiRoutingPolicyService';
 import { toResolvedModel } from './agent-resolver.service';
+import { PLATFORM_DEFAULTS_OFF_REASON } from './platform-defaults-off.exception';
 
 export type InferenceTaskKey = 'text.generation' | 'stt.transcribe' | 'tts.synthesize';
 export type TaskDefaultKind = 'tenant-default' | 'platform-default';
@@ -30,11 +31,18 @@ export interface TaskDefaultOptions {
   gate?: Pick<TenantModelGate, 'check'> | null;
   /** The connection service the plane serves on (`llm`, `stt`, `tts`), for the provider opt-out. */
   service?: ProviderService;
+  /**
+   * TASK-1168 (OD-2) — the tenant's "Follow platform defaults" value for this task
+   * (`readFollowPlatformDefaults`). `false` leaves the platform-default tier out; the tenant tier
+   * stays. The tier is still read, so the caller can tell whether the switch dropped anything. Absent means `true`, which is the behaviour before the switch existed.
+   */
+  followPlatformDefaults?: boolean;
 }
 
 /**
  * Tier 2 and tier 3, in order. A tenant that vetoed its own election refuses both (AC-24). Any
- * other fault leaves them out: resilience configuration never blocks the primary.
+ * other fault leaves them out: resilience configuration never blocks the primary. A tenant whose
+ * "Follow platform defaults" switch is off for the task (TASK-1168) gets the tenant tier only.
  *
  * TASK-1166 OD-5 — every live routing row of each tier, the elected default first and then by
  * `priority`, at most 3 per tier; a model already listed is not repeated (the caller's own `push`
@@ -48,7 +56,28 @@ export async function resolveTaskDefaultModels(
   logger: Pick<Logger, 'warn'>,
   options: TaskDefaultOptions = {},
 ): Promise<TaskDefaultModel[]> {
-  if (!routing) return [];
+  return (await resolveTaskDefaults(routing, tenantId, taskKey, logger, options)).defaults;
+}
+
+/** {@link resolveTaskDefaultModels}, plus whether the switch dropped a platform default (TASK-1168). */
+export interface TaskDefaultsResolution {
+  defaults: TaskDefaultModel[];
+  /**
+   * `true` only when `followPlatformDefaults` was `false` AND the platform tier had at least one
+   * model for the task, so the switch, not an absent platform default, is why it is missing.
+   */
+  platformDefaultsDropped: boolean;
+}
+
+export async function resolveTaskDefaults(
+  routing: RoutingReader | undefined,
+  tenantId: string,
+  taskKey: InferenceTaskKey,
+  logger: Pick<Logger, 'warn'>,
+  options: TaskDefaultOptions = {},
+): Promise<TaskDefaultsResolution> {
+  if (!routing) return { defaults: [], platformDefaultsDropped: false };
+  const followPlatformDefaults = options.followPlatformDefaults !== false;
   let tiers: Array<{ kind: TaskDefaultKind; models: AiModelEntity[] }>;
   try {
     tiers = await readTiers(routing, tenantId, taskKey);
@@ -60,7 +89,17 @@ export async function resolveTaskDefaultModels(
       reason: error instanceof TaskSelectionVetoedError ? 'tenant-vetoed-election' : 'lookup-failed',
       error: error instanceof Error ? error.name : 'unknown',
     });
-    return [];
+    return { defaults: [], platformDefaultsDropped: false };
+  }
+
+  // TASK-1168 — the switch drops the platform tier. It counts only when that tier had a model.
+  let platformDefaultsDropped = false;
+  if (!followPlatformDefaults) {
+    platformDefaultsDropped = tiers.some(({ kind, models }) => kind === 'platform-default' && models.length > 0);
+    tiers = tiers.filter(({ kind }) => kind !== 'platform-default');
+    if (platformDefaultsDropped) {
+      logger.warn({ message: 'Platform default left out of the inference chain', tenantId, taskKey, reason: PLATFORM_DEFAULTS_OFF_REASON });
+    }
   }
 
   const out: TaskDefaultModel[] = [];
@@ -80,7 +119,7 @@ export async function resolveTaskDefaultModels(
       out.push({ kind, model: toResolvedModel(model, 'fallback') });
     }
   }
-  return out;
+  return { defaults: out, platformDefaultsDropped };
 }
 
 async function readTiers(routing: RoutingReader, tenantId: string, taskKey: InferenceTaskKey): Promise<Array<{ kind: TaskDefaultKind; models: AiModelEntity[] }>> {

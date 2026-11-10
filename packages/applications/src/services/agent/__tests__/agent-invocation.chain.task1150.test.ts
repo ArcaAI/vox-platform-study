@@ -7,6 +7,7 @@ import { PassThrough, Readable } from 'node:stream';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ResolvedAgent } from '@arcaai/types';
 import { AgentInvocationService } from '../agent-invocation.service';
+import { PlatformDefaultsOffException } from '../platform-defaults-off.exception';
 
 const TENANT = '50000000-0000-0000-0000-000000000001';
 const post = vi.fn();
@@ -149,6 +150,31 @@ describe('AgentInvocationService.invokeText — blocking', () => {
     post.mockRejectedValueOnce(original).mockRejectedValue(providerDown());
     await expect(service().invokeText(agent, TENANT, { message: 'hi' }, 'blocking')).rejects.toBe(original);
     expect(post).toHaveBeenCalledTimes(3);
+  });
+
+  it('TASK-1168 AC-4 — every candidate lost with the platform default left out by the switch: PLATFORM_DEFAULTS_OFF', async () => {
+    textAgents.resolveFromAgent.mockResolvedValue(spec({ chain: [candidate('tenant-default', 'openai', 'CLOUD')], platformDefaultsOff: true }));
+    const original = providerDown();
+    post.mockRejectedValueOnce(original).mockRejectedValue(providerDown());
+    const error = await service().invokeText(agent, TENANT, { message: 'hi' }, 'blocking').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(PlatformDefaultsOffException);
+    expect((error as PlatformDefaultsOffException).getResponse()).toMatchObject({ code: 'PLATFORM_DEFAULTS_OFF', taskKey: 'text.generation' });
+    expect((error as Error).cause).toBe(original);
+    expect(post).toHaveBeenCalledTimes(2);
+  });
+
+  it('TASK-1168 — a chain the switch left empty is named PLATFORM_DEFAULTS_OFF too', async () => {
+    textAgents.resolveFromAgent.mockRejectedValue(new PlatformDefaultsOffException('text.generation', 'scribe'));
+    post.mockRejectedValueOnce(providerDown());
+    await expect(service().invokeText(agent, TENANT, { message: 'hi' }, 'blocking')).rejects.toBeInstanceOf(PlatformDefaultsOffException);
+  });
+
+  it('TASK-1168 — a spent budget is still named as the budget, not the switch', async () => {
+    textAgents.resolveFromAgent.mockResolvedValue(
+      spec({ platformDefaultsOff: true, retry: { batch: { maxRetries: 3, totalBudgetMs: 0 }, live: { maxRetries: 1, totalBudgetMs: 0 } } }),
+    );
+    post.mockRejectedValue(providerDown());
+    await expect(service().invokeText(agent, TENANT, { message: 'hi' }, 'blocking')).rejects.toThrow('down');
   });
 
   it('never walks around a guardrail stop', async () => {

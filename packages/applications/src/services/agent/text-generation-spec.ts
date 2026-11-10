@@ -75,11 +75,17 @@ export interface ResolvedTextCandidate {
 
 export interface ResolvedTextFallback {
   /**
-   * The EFFECTIVE switch decision — already funding-gated by `effectiveAutoSwitch`, so a consumer
-   * reads it verbatim and never re-derives funding of its own. `false` here means "this call runs
-   * the primary and stops"; `true` means "walk the chain".
+   * The EFFECTIVE switch decision (`effectiveAutoSwitch`): the tenant's own toggle, on any primary
+   * (TASK-1168 OD-3). A consumer reads it verbatim. `false` here means "this call runs the primary
+   * and stops"; `true` means "walk the chain".
    */
   autoSwitch: boolean;
+  /**
+   * TASK-1168 (OD-2, AC-4) — `true` when the tenant's "Follow platform defaults" switch left the
+   * platform-default tier out of `chain`. A walker that runs out names the failure
+   * `PLATFORM_DEFAULTS_OFF` instead of the generic one. OMITTED otherwise.
+   */
+  platformDefaultsOff?: true;
   /**
    * Ordered: explicit fallback agent | the agent's own model chain, then the tenant's task default,
    * then the platform's (TASK-1150 OD-4).
@@ -233,19 +239,19 @@ export function toTextCandidate(
 }
 
 /**
- * The EFFECTIVE fallback switch for a resolved spec.
+ * The EFFECTIVE fallback switch for a resolved spec: the tenant's own toggle, whoever funds the
+ * primary.
  *
- * Owner decision (TASK-870 #4): fallback to the platform default is a PLATFORM HA capability —
- * platform-controlled, metered as platform-funded. A tenant may switch it off only for a primary
- * IT funds (BYO, `fundingTier === 'tenant'`); on a platform-funded primary the toggle is ignored
- * and the chain is always walked, because the tenant is not the party paying for — or bearing the
- * availability of — that generation.
+ * Owner decision TASK-1168 OD-3 (2026-11-10) retired the TASK-870 #4 funding exception, under which
+ * the toggle was ignored on a platform-funded primary and the chain always walked. The tenant's
+ * choice now wins everywhere: `false` runs the primary and stops, on BYO and platform-funded
+ * primaries alike.
  *
- * Applied ONCE, here, at the resolver's chokepoint: `ResolvedTextFallback.autoSwitch` therefore
- * carries the answer, not the raw toggle, and no runtime lane has to re-derive funding to obey it.
+ * Kept as the ONE place the effective value is computed, so `ResolvedTextFallback.autoSwitch` still
+ * carries the answer and no runtime lane derives it again.
  */
-export function effectiveAutoSwitch(toggle: boolean, primaryFunding: AgentFundingTier): boolean {
-  return toggle || primaryFunding !== 'tenant';
+export function effectiveAutoSwitch(toggle: boolean): boolean {
+  return toggle;
 }
 
 /**

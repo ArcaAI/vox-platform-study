@@ -222,9 +222,8 @@ describe('TextAgentResolverService.resolve — the ordered fallback chain', () =
     ]);
   });
 
-  // Owner decision: fallback is a PLATFORM HA capability. A tenant may disable it only for a
-  // primary it FUNDS; on a platform-funded primary the toggle is ignored. The resolver is the
-  // single chokepoint that decides this, so no consumer has to re-derive funding to obey it.
+  // TASK-1168 OD-3 retired the TASK-870 #4 funding exception: the tenant's autoSwitch holds on
+  // every primary, BYO or platform-funded. The resolver is still the one place that decides it.
   it('a BYO (tenant-funded) primary honours autoSwitch:false — the chain is reported, the runtime must not switch', async () => {
     bySlug(
       { 'platform-summarization': platformClone() },
@@ -240,10 +239,8 @@ describe('TextAgentResolverService.resolve — the ordered fallback chain', () =
     expect(spec.fallback.chain).toHaveLength(1);
   });
 
-  it('a PLATFORM-funded primary IGNORES autoSwitch:false — the chain is always walked (platform HA is platform-controlled)', async () => {
-    // Funding is derived from the ROW that serves, not from the cascade: a platform cloud
-    // credential makes the generation platform spend, and the tenant does not get to switch HA
-    // off for spend it does not pay for.
+  it('a PLATFORM-funded primary honours autoSwitch:false too (TASK-1168 OD-3, AC-7)', async () => {
+    // Funding is still derived from the ROW that serves; it no longer overrides the tenant's toggle.
     bySlug(
       { 'platform-summarization': platformClone() },
       agent({
@@ -259,11 +256,11 @@ describe('TextAgentResolverService.resolve — the ordered fallback chain', () =
     );
     const spec = await make().resolve({ tenantId: TENANT });
     expect(spec.primary.fundingTier).toBe('platform');
-    expect(spec.fallback.autoSwitch).toBe(true);
+    expect(spec.fallback.autoSwitch).toBe(false);
     expect(spec.fallback.chain.map((c) => c.kind)).toEqual(['fallback-model']);
   });
 
-  it('a tenant agent served by the PLATFORM cloud credential is platform-funded — autoSwitch:false is ignored there too', async () => {
+  it('a tenant agent served by the PLATFORM cloud credential is platform-funded — autoSwitch:false holds there too (TASK-1168 OD-3)', async () => {
     bySlug(
       { 'platform-summarization': platformClone() },
       agent({
@@ -274,7 +271,7 @@ describe('TextAgentResolverService.resolve — the ordered fallback chain', () =
     credentials.resolve.mockResolvedValue({ override: { api_key: 'k', funding: 'platform' }, fundingTier: 'platform', connectionId: 'c1' });
     const spec = await make().resolve({ tenantId: TENANT });
     expect(spec.primary.fundingTier).toBe('platform');
-    expect(spec.fallback.autoSwitch).toBe(true);
+    expect(spec.fallback.autoSwitch).toBe(false);
   });
 
   it('a fallback agent that will not resolve DEGRADES to an empty chain — resilience config never blocks the primary', async () => {

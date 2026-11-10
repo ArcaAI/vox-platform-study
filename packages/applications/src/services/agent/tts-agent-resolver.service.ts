@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { AgentTask, AiModelRepository, SYSTEM_TENANT_ID } from '@arcaai/domains';
-import { QuotaExceededException } from '@arcaai/exceptions';
+import { PLATFORM_DEFAULTS_OFF, QuotaExceededException } from '@arcaai/exceptions';
 import { fallbackOnNotFound } from '../../common/swallow-policy';
 import type { AgentFundingTier, ResolvedAgent, ResolvedAgentModel, ResolvedTtsSpec } from '@arcaai/types';
 import { readAgentFallbackGovernance } from '@arcaai/workflow-contract';
@@ -18,9 +18,10 @@ import { IAiRoutingPolicyService } from '../ai-routing-policy/IAiRoutingPolicySe
 import type { IAiRoutingPolicyService as IAiRoutingPolicyServicePort } from '../ai-routing-policy/IAiRoutingPolicyService';
 import { EffectiveSettingsService } from '../settings-registry/effective-settings.service';
 import { AgentResolverService, ConnectionIdentityLookup, providerOverrideKey } from './agent-resolver.service';
-import { admitFallbackModel, admitSelectedModel, openModelGate, resolveTaskDefaultModels } from './inference-chain';
+import { admitFallbackModel, admitSelectedModel, openModelGate, resolveTaskDefaults } from './inference-chain';
 import type { RoutingReader } from './inference-chain';
-import { readInferenceRetryPolicy } from './inference-policy';
+import { readFollowPlatformDefaults, readInferenceRetryPolicy } from './inference-policy';
+import { PLATFORM_DEFAULTS_OFF_REASON, PlatformDefaultsOffException } from './platform-defaults-off.exception';
 import { effectiveAutoSwitch, fundingOfAgentRow, fundingOfSelfHostedCandidate } from './text-generation-spec';
 import {
   TtsSpecBuildError,
@@ -69,6 +70,12 @@ export interface ResolvedTtsSession {
   spec: ResolvedTtsSpec;
   /** Decrypted BYO/platform cloud credentials keyed by engine — in-memory only, never persisted. */
   providerOverrides?: ProviderOverrides;
+  /**
+   * TASK-1168 (OD-2, AC-4) — `true` when the tenant's "Follow platform defaults" switch left the
+   * platform-default tier out of the chain. On the session, not on `spec`: the spec is the
+   * `extra='forbid'` `apps/tts` wire contract. OMITTED otherwise.
+   */
+  platformDefaultsOff?: true;
 }
 
 /**
@@ -187,15 +194,33 @@ export class TtsAgentResolverService {
 
     // TASK-1150 (owner decision 2026-11-04, OD-4, OD-15, reversing TASK-890 OD-M's "the chain stops
     // at the agent") — tiers 2 and 3 are read from the task election, for the model only.
-    const autoSwitch = selected ? effectiveAutoSwitch(governance.autoSwitch, selected.fundingTier) : governance.autoSwitch;
+    // TASK-1168 OD-3 — the tenant's toggle decides, whoever funds the primary. OD-2 — the tenant's
+    // "Follow platform defaults" switch decides whether the platform tier is read at all.
+    const autoSwitch = effectiveAutoSwitch(governance.autoSwitch);
+    let platformDefaultsOff = false;
     if (autoSwitch) {
-      for (const { kind, model } of await resolveTaskDefaultModels(this.routing, tenantId, 'tts.synthesize', this.logger, { gate, service: 'tts' })) {
+      const followPlatformDefaults = await readFollowPlatformDefaults(this.effectiveSettings, tenantId, 'tts.synthesize', this.logger);
+      const elected = await resolveTaskDefaults(this.routing, tenantId, 'tts.synthesize', this.logger, { gate, service: 'tts', followPlatformDefaults });
+      platformDefaultsOff = elected.platformDefaultsDropped;
+      for (const { kind, model } of elected.defaults) {
         push(await this.source(agent, model, kind, tenantId, overrides, context));
       }
     }
 
     // TASK-1150 7c — a primary whose named connection cannot serve is skipped, so the next one serves.
     const primary = selected ?? (autoSwitch ? chain.shift() : undefined);
+    if (!primary && platformDefaultsOff) {
+      // TASK-1168 AC-4 — nothing is left, and the platform default was not tried because of the switch.
+      this.logger.warn({
+        message: 'Speech chain exhausted with the platform default left out',
+        code: PLATFORM_DEFAULTS_OFF,
+        reason: PLATFORM_DEFAULTS_OFF_REASON,
+        tenantId,
+        taskKey: 'tts.synthesize',
+        agentSlug: agent.slug,
+      });
+      throw new PlatformDefaultsOffException('tts.synthesize', agent.slug);
+    }
     if (!primary) {
       throw new ConflictException({
         code: 'TTS_AGENT_UNRUNNABLE',
@@ -234,7 +259,11 @@ export class TtsAgentResolverService {
       if (!kept.has(key)) delete overrides[key];
       else overrides[key] = ttsWireEntry(overrides[key]);
     }
-    return { spec, ...(Object.keys(overrides).length > 0 ? { providerOverrides: overrides } : {}) };
+    return {
+      spec,
+      ...(Object.keys(overrides).length > 0 ? { providerOverrides: overrides } : {}),
+      ...(platformDefaultsOff ? { platformDefaultsOff: true as const } : {}),
+    };
   }
 
   private async tryResolveAgent(tenantId: string, slug: string, role: string, primarySlug: string): Promise<ResolvedAgent | null> {
