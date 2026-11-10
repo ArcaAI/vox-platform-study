@@ -27,6 +27,7 @@ import { HarnessPolicyService } from '../../../harness-policy/harness-policy.ser
 import type { TextSelection } from '../../../harness-policy/harness-policy.service';
 import { mayWalkPastTextFailure, walkTextFallbacks } from '../../../harness-policy/text-fallback-walk';
 import { providerOverridesBody } from '../../../agent/text-generation-spec';
+import { PlatformDefaultsOffException } from '../../../agent/platform-defaults-off.exception';
 import { TextRequestEnrichmentService } from '../../../text-request/text-request-enrichment.service';
 import { guardrailCorrelationHeaders, type GuardrailRegionItems } from '../../../text-request/guardrail-correlation';
 import { caseNoteRegionItems } from '../../summary/case-note-region-items';
@@ -586,6 +587,7 @@ export class PreSummaryProcessor extends WorkerHost {
         const served = await walkTextFallbacks({
           failed: selection,
           walk: await this.harnessPolicyService.resolveTextFallbackWalk(tenantId, 'finalize'),
+          tenantId,
           startedAtMs: textStart,
           lane: 'pre-summary',
           logger: this.logger,
@@ -596,6 +598,8 @@ export class PreSummaryProcessor extends WorkerHost {
         throw primaryError;
       }
     } catch (error) {
+      // TASK-1169 AC-25 — the stop names its cause; the job's failure path reports it as such.
+      if (error instanceof PlatformDefaultsOffException) throw error;
       this.logger.error({
         message: 'TEXT service call failed',
         error: error instanceof Error ? error.message : String(error),

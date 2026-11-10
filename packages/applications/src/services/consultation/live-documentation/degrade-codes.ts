@@ -101,6 +101,13 @@ export const LIVE_DEGRADE_KV_EXHAUSTED = 'kv_exhausted';
  */
 export const PREVIOUS_VISIT_NO_NOTE = 'previous_visit_no_note';
 
+/**
+ * TASK-1169 (OD-4) — the tenant's "Follow platform defaults" switch is off for this task, every model the
+ * tenant allows failed (or none was left), so the platform default was not tried. A 503 like an outage, but
+ * with its own code: the cause is configuration, and the fix is the switch or a working model.
+ */
+export const LIVE_DEGRADE_PLATFORM_DEFAULTS_OFF = 'platform_defaults_off';
+
 export const LIVE_DEGRADE_CODES = Object.freeze([
   'no_case_notes',
   PREVIOUS_VISIT_NO_NOTE,
@@ -112,6 +119,7 @@ export const LIVE_DEGRADE_CODES = Object.freeze([
   LIVE_DEGRADE_REPETITION_PRESSURE,
   LIVE_DEGRADE_GUARDRAIL_BLOCKED,
   LIVE_DEGRADE_REDACTION_UNAVAILABLE,
+  LIVE_DEGRADE_PLATFORM_DEFAULTS_OFF,
   LIVE_DEGRADE_FALLBACK,
   PRE_SUMMARY_DEGRADE_FALLBACK,
 ] as const);
@@ -132,6 +140,7 @@ export const TRANSIENT_LIVE_DEGRADE_CODES: ReadonlySet<string> = new Set([
   'timeout',
   LIVE_DEGRADE_KV_EXHAUSTED,
   LIVE_DEGRADE_REDACTION_UNAVAILABLE,
+  LIVE_DEGRADE_PLATFORM_DEFAULTS_OFF,
 ]);
 
 /** A reason the caller already expressed as a code: lower snake_case, nothing else. */
@@ -201,6 +210,13 @@ function upstreamMessage(error: unknown): string {
   if (typeof detail === 'string') return detail;
   const nested = detailObject(body)?.error;
   return typeof nested === 'string' ? nested : '';
+}
+
+/** The `code` of a Nest `HttpException` body, read structurally so this module imports no exception class. */
+function exceptionCode(error: unknown): string {
+  const body = typeof (error as { getResponse?: unknown } | null)?.getResponse === 'function' ? (error as { getResponse(): unknown }).getResponse() : undefined;
+  const code = typeof body === 'object' && body !== null ? (body as { code?: unknown }).code : undefined;
+  return typeof code === 'string' ? code : '';
 }
 
 /** The HTTP status, when the transport carried one. */
@@ -273,6 +289,9 @@ export function degradeCode(error: unknown, fallback: string, hint?: KvBudgetHin
   // TASK-1050 W2g — the two guardrail stops, structurally (the problem `type`, the code), before the
   // status rule below would call a deliberate 503 refusal an outage.
   if (status === 422 && responseBody(error)?.type === GUARDRAIL_BLOCKED_PROBLEM_TYPE) return LIVE_DEGRADE_GUARDRAIL_BLOCKED;
+  // TASK-1169 — before the 5xx rule: the exception is a 503, and the cause is not an outage. The code is
+  // read off the Nest exception's body too, because its `message` is prose that does not repeat it.
+  if (/\bPLATFORM_DEFAULTS_OFF\b/.test(`${codes} ${message} ${exceptionCode(error)}`)) return LIVE_DEGRADE_PLATFORM_DEFAULTS_OFF;
   if (/\bEGRESS_REDACTION_UNAVAILABLE\b/.test(codes)) return LIVE_DEGRADE_REDACTION_UNAVAILABLE;
   if (/CONTEXT_WINDOW_EXCEEDED/i.test(codes)) return isKvExhaustion(hint) ? LIVE_DEGRADE_KV_EXHAUSTED : 'context_overflow';
   if (GUARDRAIL_UNAVAILABLE.test(`${codes} ${message}`)) return 'text_unavailable';
