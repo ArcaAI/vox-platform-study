@@ -667,7 +667,7 @@ NOT RUN: the deployment repo's GitLab pipeline (nothing is pushed); the `orbstac
 
 ### 8.4 Reviews
 
-Six read-only reviews at opus / high. Round 1 (two lenses on the deployment branch) found AC-15 and AC-10 not met; round 2 verified the fixes and found a further set; a last review covered the reworked vLLM gauge.
+Five read-only reviews at opus / high. Round 1 (two lenses on the deployment branch) found AC-15 and AC-10 not met; round 2 verified the fixes and found a further set; a last review covered the reworked vLLM gauge.
 
 | Finding | Severity | Outcome |
 |---|---|---|
