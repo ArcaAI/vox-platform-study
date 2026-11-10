@@ -18,7 +18,7 @@ import {
   admitFallbackModel,
   admitSelectedModel,
   openModelGate,
-  resolveTaskDefaultModels,
+  resolveTaskDefaults,
   unmetNeed,
   withSupportedGenerationParams,
 } from './inference-chain';
@@ -258,12 +258,9 @@ export class TextAgentResolverService {
     let platformDefaultsOff = false;
     if (autoSwitch) {
       const followPlatformDefaults = await readFollowPlatformDefaults(this.effectiveSettings, tenantId, 'text.generation', this.logger);
-      platformDefaultsOff = !followPlatformDefaults;
-      for (const { kind, model } of await resolveTaskDefaultModels(this.routing, tenantId, 'text.generation', this.logger, {
-        gate,
-        service: 'llm',
-        followPlatformDefaults,
-      })) {
+      const elected = await resolveTaskDefaults(this.routing, tenantId, 'text.generation', this.logger, { gate, service: 'llm', followPlatformDefaults });
+      platformDefaultsOff = elected.platformDefaultsDropped;
+      for (const { kind, model } of elected.defaults) {
         push(await this.candidate(agent, model, kind, tenantId));
       }
     }

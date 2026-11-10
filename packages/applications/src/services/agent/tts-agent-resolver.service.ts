@@ -18,7 +18,7 @@ import { IAiRoutingPolicyService } from '../ai-routing-policy/IAiRoutingPolicySe
 import type { IAiRoutingPolicyService as IAiRoutingPolicyServicePort } from '../ai-routing-policy/IAiRoutingPolicyService';
 import { EffectiveSettingsService } from '../settings-registry/effective-settings.service';
 import { AgentResolverService, ConnectionIdentityLookup, providerOverrideKey } from './agent-resolver.service';
-import { admitFallbackModel, admitSelectedModel, openModelGate, resolveTaskDefaultModels } from './inference-chain';
+import { admitFallbackModel, admitSelectedModel, openModelGate, resolveTaskDefaults } from './inference-chain';
 import type { RoutingReader } from './inference-chain';
 import { readFollowPlatformDefaults, readInferenceRetryPolicy } from './inference-policy';
 import { PLATFORM_DEFAULTS_OFF_REASON, PlatformDefaultsOffException } from './platform-defaults-off.exception';
@@ -200,12 +200,9 @@ export class TtsAgentResolverService {
     let platformDefaultsOff = false;
     if (autoSwitch) {
       const followPlatformDefaults = await readFollowPlatformDefaults(this.effectiveSettings, tenantId, 'tts.synthesize', this.logger);
-      platformDefaultsOff = !followPlatformDefaults;
-      for (const { kind, model } of await resolveTaskDefaultModels(this.routing, tenantId, 'tts.synthesize', this.logger, {
-        gate,
-        service: 'tts',
-        followPlatformDefaults,
-      })) {
+      const elected = await resolveTaskDefaults(this.routing, tenantId, 'tts.synthesize', this.logger, { gate, service: 'tts', followPlatformDefaults });
+      platformDefaultsOff = elected.platformDefaultsDropped;
+      for (const { kind, model } of elected.defaults) {
         push(await this.source(agent, model, kind, tenantId, overrides, context));
       }
     }

@@ -33,8 +33,8 @@ export interface TaskDefaultOptions {
   service?: ProviderService;
   /**
    * TASK-1168 (OD-2) — the tenant's "Follow platform defaults" value for this task
-   * (`readFollowPlatformDefaults`). `false` leaves the platform-default tier out, unread; the tenant
-   * tier stays. Absent means `true`, which is the behaviour before the switch existed.
+   * (`readFollowPlatformDefaults`). `false` leaves the platform-default tier out; the tenant tier
+   * stays. The tier is still read, so the caller can tell whether the switch dropped anything. Absent means `true`, which is the behaviour before the switch existed.
    */
   followPlatformDefaults?: boolean;
 }
@@ -56,14 +56,31 @@ export async function resolveTaskDefaultModels(
   logger: Pick<Logger, 'warn'>,
   options: TaskDefaultOptions = {},
 ): Promise<TaskDefaultModel[]> {
-  if (!routing) return [];
+  return (await resolveTaskDefaults(routing, tenantId, taskKey, logger, options)).defaults;
+}
+
+/** {@link resolveTaskDefaultModels}, plus whether the switch dropped a platform default (TASK-1168). */
+export interface TaskDefaultsResolution {
+  defaults: TaskDefaultModel[];
+  /**
+   * `true` only when `followPlatformDefaults` was `false` AND the platform tier had at least one
+   * model for the task, so the switch, not an absent platform default, is why it is missing.
+   */
+  platformDefaultsDropped: boolean;
+}
+
+export async function resolveTaskDefaults(
+  routing: RoutingReader | undefined,
+  tenantId: string,
+  taskKey: InferenceTaskKey,
+  logger: Pick<Logger, 'warn'>,
+  options: TaskDefaultOptions = {},
+): Promise<TaskDefaultsResolution> {
+  if (!routing) return { defaults: [], platformDefaultsDropped: false };
   const followPlatformDefaults = options.followPlatformDefaults !== false;
-  if (!followPlatformDefaults) {
-    logger.warn({ message: 'Platform default left out of the inference chain', tenantId, taskKey, reason: PLATFORM_DEFAULTS_OFF_REASON });
-  }
   let tiers: Array<{ kind: TaskDefaultKind; models: AiModelEntity[] }>;
   try {
-    tiers = await readTiers(routing, tenantId, taskKey, followPlatformDefaults);
+    tiers = await readTiers(routing, tenantId, taskKey);
   } catch (error) {
     logger.warn({
       message: 'Task defaults left out of the inference chain',
@@ -72,7 +89,17 @@ export async function resolveTaskDefaultModels(
       reason: error instanceof TaskSelectionVetoedError ? 'tenant-vetoed-election' : 'lookup-failed',
       error: error instanceof Error ? error.name : 'unknown',
     });
-    return [];
+    return { defaults: [], platformDefaultsDropped: false };
+  }
+
+  // TASK-1168 — the switch drops the platform tier. It counts only when that tier had a model.
+  let platformDefaultsDropped = false;
+  if (!followPlatformDefaults) {
+    platformDefaultsDropped = tiers.some(({ kind, models }) => kind === 'platform-default' && models.length > 0);
+    tiers = tiers.filter(({ kind }) => kind !== 'platform-default');
+    if (platformDefaultsDropped) {
+      logger.warn({ message: 'Platform default left out of the inference chain', tenantId, taskKey, reason: PLATFORM_DEFAULTS_OFF_REASON });
+    }
   }
 
   const out: TaskDefaultModel[] = [];
@@ -92,27 +119,24 @@ export async function resolveTaskDefaultModels(
       out.push({ kind, model: toResolvedModel(model, 'fallback') });
     }
   }
-  return out;
+  return { defaults: out, platformDefaultsDropped };
 }
 
-async function readTiers(
-  routing: RoutingReader,
-  tenantId: string,
-  taskKey: InferenceTaskKey,
-  followPlatformDefaults: boolean,
-): Promise<Array<{ kind: TaskDefaultKind; models: AiModelEntity[] }>> {
+async function readTiers(routing: RoutingReader, tenantId: string, taskKey: InferenceTaskKey): Promise<Array<{ kind: TaskDefaultKind; models: AiModelEntity[] }>> {
   if (routing.resolveOrderedDefaults) {
     const own = await routing.resolveOrderedDefaults(tenantId, taskKey, { tier: 'tenant' });
-    const tenantTier = { kind: 'tenant-default' as const, models: own.source === 'tenant' ? own.models : [] };
-    if (!followPlatformDefaults) return [tenantTier];
     const platform = await routing.resolveOrderedDefaults(tenantId, taskKey, { tier: 'system' });
-    return [tenantTier, { kind: 'platform-default', models: platform.models }];
+    return [
+      { kind: 'tenant-default', models: own.source === 'tenant' ? own.models : [] },
+      { kind: 'platform-default', models: platform.models },
+    ];
   }
   const own = await routing.resolveDefault(tenantId, taskKey, { noWiden: true });
-  const tenantTier = { kind: 'tenant-default' as const, models: own.source === 'tenant' && own.model ? [own.model] : [] };
-  if (!followPlatformDefaults) return [tenantTier];
   const platform = await routing.resolveDefault(tenantId, taskKey, { systemOnly: true });
-  return [tenantTier, { kind: 'platform-default', models: platform.model ? [platform.model] : [] }];
+  return [
+    { kind: 'tenant-default', models: own.source === 'tenant' && own.model ? [own.model] : [] },
+    { kind: 'platform-default', models: platform.model ? [platform.model] : [] },
+  ];
 }
 
 /** Anything that can open the tenant's model gate (the credential resolver, in production). */

@@ -9,7 +9,7 @@ import { SYSTEM_TENANT_ID } from '@arcaai/domains';
 import { PLATFORM_DEFAULTS_OFF } from '@arcaai/exceptions';
 import type { ResolvedAgent, ResolvedAgentModel } from '@arcaai/types';
 import { AsrAgentResolverService } from '../../stt/agent-resolver/asr-agent-resolver.service';
-import { resolveTaskDefaultModels, type InferenceTaskKey } from '../inference-chain';
+import { resolveTaskDefaultModels, resolveTaskDefaults, type InferenceTaskKey } from '../inference-chain';
 import { readFollowPlatformDefaults } from '../inference-policy';
 import { PlatformDefaultsOffException } from '../platform-defaults-off.exception';
 import { TextAgentResolverService } from '../text-agent-resolver.service';
@@ -98,8 +98,17 @@ describe('resolveTaskDefaultModels — followPlatformDefaults', () => {
     const r = orderedRouting([ent('t1', TENANT)], [ent('s1')]);
     const out = await resolveTaskDefaultModels(r as never, TENANT, task, { warn }, { followPlatformDefaults: false });
     expect(out.map((d) => [d.kind, d.model.slug])).toEqual([['tenant-default', 't1']]);
-    expect(r.resolveOrderedDefaults).not.toHaveBeenCalledWith(TENANT, task, { tier: 'system' });
     expect(warn).toHaveBeenCalledWith(expect.objectContaining({ reason: 'platform-defaults-off', tenantId: TENANT, taskKey: task }));
+  });
+
+  it.each(TASKS)('%s: off, the switch counts only when it dropped a platform model', async (task) => {
+    const dropped = await resolveTaskDefaults(orderedRouting([], [ent('s1')]) as never, TENANT, task, { warn: vi.fn() }, { followPlatformDefaults: false });
+    expect(dropped).toMatchObject({ defaults: [], platformDefaultsDropped: true });
+    const warn = vi.fn();
+    const nothing = await resolveTaskDefaults(orderedRouting([ent('t1', TENANT)], []) as never, TENANT, task, { warn }, { followPlatformDefaults: false });
+    expect(nothing.platformDefaultsDropped).toBe(false);
+    expect(nothing.defaults.map((d) => d.kind)).toEqual(['tenant-default']);
+    expect(warn).not.toHaveBeenCalledWith(expect.objectContaining({ reason: 'platform-defaults-off' }));
   });
 
   it('off on a reader without the ordered read leaves the platform row out too', async () => {
@@ -108,9 +117,9 @@ describe('resolveTaskDefaultModels — followPlatformDefaults', () => {
         o.noWiden ? { source: 'tenant', model: ent('t1', TENANT) } : { source: 'system', model: ent('s1') },
       ),
     };
-    const out = await resolveTaskDefaultModels(r as never, TENANT, 'stt.transcribe', { warn: vi.fn() }, { followPlatformDefaults: false });
-    expect(out.map((d) => d.kind)).toEqual(['tenant-default']);
-    expect(r.resolveDefault).not.toHaveBeenCalledWith(TENANT, 'stt.transcribe', { systemOnly: true });
+    const out = await resolveTaskDefaults(r as never, TENANT, 'stt.transcribe', { warn: vi.fn() }, { followPlatformDefaults: false });
+    expect(out.defaults.map((d) => d.kind)).toEqual(['tenant-default']);
+    expect(out.platformDefaultsDropped).toBe(true);
   });
 });
 
@@ -201,6 +210,16 @@ describe('TextAgentResolverService — the switch (text.generation)', () => {
     expect(error).toBeInstanceOf(PlatformDefaultsOffException);
     expect((error as PlatformDefaultsOffException).getResponse()).toMatchObject({ code: PLATFORM_DEFAULTS_OFF, taskKey: 'text.generation' });
     expect(warn).toHaveBeenCalledWith(expect.objectContaining({ code: PLATFORM_DEFAULTS_OFF, reason: 'platform-defaults-off', tenantId: TENANT, taskKey: 'text.generation' }));
+  });
+
+  it('off, but the platform has no default for the task: the old refusal, no flag, no switch log', async () => {
+    credentials.resolve.mockResolvedValue(null);
+    const resolver = make(singleRouting(null, null), settingsOf({ [FOLLOW]: false }));
+    await expect(resolver.resolveFromAgent(textAgent(), TENANT)).rejects.toMatchObject({ response: { code: 'TEXT_AGENT_UNRUNNABLE' } });
+    expect(warn).not.toHaveBeenCalledWith(expect.objectContaining({ reason: 'platform-defaults-off' }));
+    credentials.resolve.mockResolvedValue({ override: { api_key: 'k', funding: 'tenant' }, fundingTier: 'tenant', connectionId: 'c1' });
+    const spec = await make(singleRouting(tenantRow, null), settingsOf({ [FOLLOW]: false })).resolveFromAgent(textAgent(), TENANT);
+    expect(spec.fallback).not.toHaveProperty('platformDefaultsOff');
   });
 
   it('on, with nothing left, keeps the old refusal: the switch is not why', async () => {

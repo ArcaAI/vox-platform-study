@@ -13,7 +13,7 @@ import { ArgumentInvalidException, QuotaExceededException } from '@arcaai/except
 import type { AsrSessionWarning, AsrSpecCapture, ResolvedAgent, ResolvedAgentModel, ResolvedAsrSpec } from '@arcaai/types';
 import { STT_DIARIZATION_DEFAULT_EMBEDDING_MODEL_SETTING_KEY, STT_RECORDING_DEFAULT_CAPTURE_MODE_SETTING_KEY } from '@arcaai/types';
 import { AgentResolverService, ConnectionIdentityLookup, failedBindingKey, providerOverrideKey } from '../../agent/agent-resolver.service';
-import { openModelGate, resolveTaskDefaultModels } from '../../agent/inference-chain';
+import { openModelGate, resolveTaskDefaults } from '../../agent/inference-chain';
 import type { RoutingReader } from '../../agent/inference-chain';
 import { ModelUnavailableException, type TenantModelGate } from '../../ai-model/model-availability';
 import type { TaskDefaultKind, TaskDefaultModel } from '../../agent/inference-chain';
@@ -279,10 +279,11 @@ export class AsrAgentResolverService {
     const followPlatformDefaults = autoSwitch
       ? await readFollowPlatformDefaults(this.effectiveSettings, tenantId, 'stt.transcribe', this.logger)
       : true;
-    const platformDefaultsOff = !followPlatformDefaults;
-    const electedTaskDefaults = autoSwitch
-      ? await resolveTaskDefaultModels(this.routing, tenantId, 'stt.transcribe', this.logger, { gate, service: 'stt', followPlatformDefaults })
-      : [];
+    const elected = autoSwitch
+      ? await resolveTaskDefaults(this.routing, tenantId, 'stt.transcribe', this.logger, { gate, service: 'stt', followPlatformDefaults })
+      : { defaults: [], platformDefaultsDropped: false };
+    const platformDefaultsOff = elected.platformDefaultsDropped;
+    const electedTaskDefaults = elected.defaults;
     const { providerOverrides, fundingTier, connections, skipFallbackSlugs, taskDefaults } = await this.resolveCredentials(
       agent,
       fallbackAgent,
