@@ -27,6 +27,8 @@ from hope_otel.trace_propagation import extract_trace_context
 from opentelemetry import context as otel_context
 
 HOPE_TRACE_OPTION = "hope_trace"
+#: TASK-1171 — gateway sets ``message.options["platform_defaults_off"] = True`` on a flagged job.
+PLATFORM_DEFAULTS_OFF_OPTION = "platform_defaults_off"
 
 #: BUG-058 — ``time.monotonic()`` when the current job started; ``None`` outside a job.
 _JOB_STARTED_AT: ContextVar[float | None] = ContextVar("stt_job_started_at", default=None)
@@ -61,6 +63,13 @@ def current_trace_carrier() -> dict[str, Any] | None:
     options = getattr(message, "options", None) or {}
     carrier = options.get(HOPE_TRACE_OPTION)
     return carrier if isinstance(carrier, dict) else None
+
+
+def current_platform_defaults_off() -> bool:
+    """True only when the current message carries ``platform_defaults_off: true`` (a real bool)."""
+    message = _current_message()
+    options = getattr(message, "options", None) or {}
+    return options.get(PLATFORM_DEFAULTS_OFF_OPTION) is True
 
 
 @contextmanager
