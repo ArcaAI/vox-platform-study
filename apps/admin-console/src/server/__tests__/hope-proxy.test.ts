@@ -232,6 +232,21 @@ describe('handleProxy', () => {
     expect(calls[2].headers.get('x-tenant-id')).toBe('50000000-0000-0000-0000-000000000000');
   });
 
+  // TASK-1175: the opt-outs list and switch are read and written FOR the working tenant.
+  it('sends the working tenant on admin/ai-models/opt-outs (GET and PUT), not on the rest of the registry', async () => {
+    await seedSession({ ...baseSession, workingTenantId: '50000000-0000-0000-0000-000000000000' });
+    const calls = installFetchMock(() => Response.json({}));
+    const path = ['admin', 'ai-models', 'opt-outs'];
+    await handleProxy(new Request('http://console.local/api/hope/admin/ai-models/opt-outs'), path);
+    await handleProxy(new Request('http://console.local/api/hope/admin/ai-models/opt-outs', { method: 'PUT', body: '{}' }), path);
+    await handleProxy(new Request('http://console.local/api/hope/admin/ai-models'), ['admin', 'ai-models']);
+    await handleProxy(new Request('http://console.local/api/hope/admin/ai-models/list'), ['admin', 'ai-models', 'list']);
+    expect(calls[0].headers.get('x-tenant-id')).toBe('50000000-0000-0000-0000-000000000000');
+    expect(calls[1].headers.get('x-tenant-id')).toBe('50000000-0000-0000-0000-000000000000');
+    expect(calls[2].headers.get('x-tenant-id')).toBeNull();
+    expect(calls[3].headers.get('x-tenant-id')).toBeNull();
+  });
+
   it('uses the impersonation token while impersonation is active', async () => {
     await seedSession({
       ...baseSession,
