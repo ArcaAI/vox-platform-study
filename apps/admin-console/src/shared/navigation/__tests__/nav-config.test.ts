@@ -340,7 +340,6 @@ describe('visibleNavEntries', () => {
 
   describe('platform-wide feature gates (TASK-932 §3.2)', () => {
     const GATED_ROUTES: ReadonlyArray<readonly [route: string, key: FeatureGateKey]> = [
-      ['/agentic-policy', 'console.agenticPolicy.enabled'],
       ['/ai-services/mlflow', 'console.mlflow.enabled'],
       ['/tools-mcp', 'console.tools.mcp.enabled'],
       ['/harness/policy', 'console.workflowHarness.enabled'],
@@ -507,7 +506,7 @@ const EXPECTED_NAV_ENTRIES: readonly PinnedEntry[] = [
   ['/schedulers', 'platform-ops', '10-19', 8, [['manage', 'all']]],
   ['/audit-logs', 'platform-ops', '10-19', 9, [['read', 'AuditLog']]],
   ['/db-studio', 'platform-ops', '10-19', 10, [['manage', 'all']]],
-  ['/agentic-policy', 'platform-ops', '10-19', 11, [['manage', 'all']], 'console.agenticPolicy.enabled'],
+  ['/agentic-policy', 'platform-ops', '10-19', 11, [['manage', 'all']]],
   ['/ai-services/mlflow', 'platform-ops', '10-19', 12, [['manage', 'all']], 'console.mlflow.enabled'],
   ['/tenant-checkpoints', 'platform-ops', '10-19', 13, [['manage', 'all']]],
   // TASK-1168 OD-6: Model weights and Deployment repository left Providers for their own page.
@@ -1129,9 +1128,11 @@ describe('nav inventory (TASK-932 §3.1) — rendered per domain, per tier', () 
     });
   });
 
-  it('renders the platform-tier gates as CLOSED by default (D-1) — a super admin sees none of the four gated entries with no gate map', () => {
+  it('renders the platform-tier gates as CLOSED by default (D-1) — a super admin sees none of the gated entries with no gate map', () => {
     const inventory = renderedInventory(SUPER_ADMIN_RULES, ['SUPER_ADMIN'], {});
-    expect(inventory['platform-ops']?.['10-19']).not.toContain('Agentic policy');
+    // TASK-1168 OD-14: Agentic policy is no longer gated (its Instructions tab is always shown;
+    // the policy-editing tabs are gated inside the screen), so it renders with no gate map.
+    expect(inventory['platform-ops']?.['10-19']).toContain('Agentic policy');
     expect(inventory['platform-ops']?.['10-19']).not.toContain('MLflow');
     expect(inventory['platform-ops']?.['20-29']).not.toContain('Tools & MCP');
     expect(inventory['workflow-harness']).toEqual({ '30-49': ['Workflow Runs'] });

@@ -244,7 +244,8 @@ describe('AppSidebar — platform-wide feature gates (TASK-932 §3.2)', () => {
     expect(opsLinks).toContain('Rate limits');
     expect(opsLinks).toContain('Feature availability');
     expect(opsLinks).not.toContain('MLflow');
-    expect(opsLinks).not.toContain('Agentic policy');
+    // TASK-1168 OD-14: Agentic policy is no longer gated (its Instructions tab is always shown).
+    expect(opsLinks).toContain('Agentic policy');
     expect(opsLinks).not.toContain('Tools & MCP');
   });
 

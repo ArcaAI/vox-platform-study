@@ -60,6 +60,10 @@ function stubFetch({ session = SESSION, instructions }: { session?: typeof SESSI
     vi.fn(async (input: string | URL | Request) => {
       const url = new URL(String(input), 'http://test');
       if (String(input) === '/api/auth/session') return Response.json(session);
+      // TASK-1168 OD-14: the screen reads the gate itself; on keeps the four-tab layout under test.
+      if (String(input) === '/api/hope/admin/settings/features/effective') {
+        return Response.json({ items: [{ key: 'console.agenticPolicy.enabled', value: true, sourceScope: 'default' }] });
+      }
       if (url.pathname === '/api/hope/admin/agentic/instructions') return instructions ?? Response.json(INSTRUCTIONS);
       if (url.pathname === '/api/hope/admin/harness/policy/global') return new Promise<Response>(() => {});
       throw new Error(`Unhandled fetch: ${String(input)}`);

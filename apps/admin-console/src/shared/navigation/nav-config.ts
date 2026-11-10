@@ -482,7 +482,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     required: [['manage', 'all']],
     implemented: true,
     order: 11,
-    gate: 'console.agenticPolicy.enabled',
+    // TASK-1168 OD-14: no `gate` — Instructions is always shown; the policy tabs are gated inside the screen.
   },
   {
     // MLflow is rendered NATIVELY through the gateway rather than framed: it

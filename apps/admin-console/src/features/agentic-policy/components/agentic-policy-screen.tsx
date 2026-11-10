@@ -6,6 +6,7 @@ import { parseAsString, useQueryState } from 'nuqs';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@arcaai/ui/components/shadcn/tabs';
 import { useSession } from '@/shared/auth';
+import { useFeatureGates } from '@/shared/feature-gates/use-feature-gates';
 import { PageHeader } from '@/shared/page/page-header';
 import { ScreenTemplate } from '@/shared/page/screen-template';
 import { StatusFooter } from '@/shared/page/status-footer';
@@ -18,6 +19,8 @@ import { InstructionsPanel } from './instructions-tab';
 import { LiveEngineTab } from './live-engine-tab';
 
 const TAB_VALUES = ['policy', 'engine', 'context', 'instructions'] as const;
+/** TASK-1168 OD-14: Instructions is not behind `console.agenticPolicy.enabled` (it had no gate on `/ai-services`). */
+const UNGATED_TABS: readonly string[] = ['instructions'];
 
 /** Skeleton mirroring the knob group cards (rule 10). */
 function PolicyTabSkeleton() {
@@ -79,10 +82,14 @@ function GlobalPolicyTab() {
 export function AgenticPolicyScreen() {
   const session = useSession();
   const isElevated = session.data?.isElevated ?? false;
-  const [tabParam, setTabParam] = useQueryState('tab', parseAsString.withDefault('policy'));
-  const tab = (TAB_VALUES as readonly string[]).includes(tabParam) ? tabParam : 'policy';
+  const featureGates = useFeatureGates();
+  const policyEnabled = featureGates.gates['console.agenticPolicy.enabled'] === true;
+  const visibleTabs = policyEnabled ? (TAB_VALUES as readonly string[]) : UNGATED_TABS;
+  const defaultTab = policyEnabled ? 'policy' : 'instructions';
+  const [tabParam, setTabParam] = useQueryState('tab', parseAsString.withDefault(defaultTab));
+  const tab = visibleTabs.includes(tabParam) ? tabParam : defaultTab;
 
-  if (session.isPending) {
+  if (session.isPending || featureGates.isLoading) {
     return (
       <ScreenTemplate header={<PageHeader title="Agentic Policy" />}>
         <PolicyTabSkeleton />
@@ -103,7 +110,7 @@ export function AgenticPolicyScreen() {
   }
 
   return (
-    <Tabs className="flex min-h-0 flex-1 flex-col" value={tab} onValueChange={(next) => void setTabParam(next === 'policy' ? null : next)}>
+    <Tabs className="flex min-h-0 flex-1 flex-col" value={tab} onValueChange={(next) => void setTabParam(next === defaultTab ? null : next)}>
       <ScreenTemplate
         header={
           <PageHeader
@@ -113,9 +120,13 @@ export function AgenticPolicyScreen() {
         }
         tabs={
           <TabsList variant="line">
-            <TabsTrigger value="policy">Global default</TabsTrigger>
-            <TabsTrigger value="engine">Engine kill-switch</TabsTrigger>
-            <TabsTrigger value="context">Agentic context</TabsTrigger>
+            {policyEnabled ? (
+              <>
+                <TabsTrigger value="policy">Global default</TabsTrigger>
+                <TabsTrigger value="engine">Engine kill-switch</TabsTrigger>
+                <TabsTrigger value="context">Agentic context</TabsTrigger>
+              </>
+            ) : null}
             <TabsTrigger value="instructions">Instructions</TabsTrigger>
           </TabsList>
         }
@@ -129,15 +140,19 @@ export function AgenticPolicyScreen() {
           />
         }
       >
-        <TabsContent value="policy">
-          <GlobalPolicyTab />
-        </TabsContent>
-        <TabsContent value="engine">
-          <LiveEngineTab />
-        </TabsContent>
-        <TabsContent value="context">
-          <AgenticContextTab />
-        </TabsContent>
+        {policyEnabled ? (
+          <>
+            <TabsContent value="policy">
+              <GlobalPolicyTab />
+            </TabsContent>
+            <TabsContent value="engine">
+              <LiveEngineTab />
+            </TabsContent>
+            <TabsContent value="context">
+              <AgenticContextTab />
+            </TabsContent>
+          </>
+        ) : null}
         <TabsContent value="instructions">
           <InstructionsPanel />
         </TabsContent>

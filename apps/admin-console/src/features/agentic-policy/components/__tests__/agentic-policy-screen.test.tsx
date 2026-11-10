@@ -123,6 +123,10 @@ function stubFetch({ session = SESSION, globalPolicy = policy(), custom }: StubO
       const handled = custom?.(call);
       if (handled) return handled;
       if (call.url === '/api/auth/session') return Response.json(session);
+      // TASK-1168 OD-14: the screen reads the gate itself; on keeps the four-tab layout under test.
+      if (String(input) === '/api/hope/admin/settings/features/effective') {
+        return Response.json({ items: [{ key: 'console.agenticPolicy.enabled', value: true, sourceScope: 'default' }] });
+      }
       if (call.method === 'GET' && call.url === '/api/hope/admin/harness/policy/global') {
         return Response.json(globalPolicy, { headers: { etag: `"${globalPolicy.version}"` } });
       }
