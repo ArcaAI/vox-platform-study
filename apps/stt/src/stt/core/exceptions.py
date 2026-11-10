@@ -167,6 +167,21 @@ class CloudASRJobError(CloudASRError):
     error_code = "CLOUD_ASR_JOB_ERROR"
 
 
+class PlatformDefaultsOffJobError(STTServiceError):
+    """TASK-1171 — a flagged batch job ran out of engines (platform defaults are off).
+
+    The chain's own engines all failed and the platform default was NOT tried. The code
+    is ``PLATFORM_DEFAULTS_OFF`` (mirrors ``streaming.engine_switch.PLATFORM_DEFAULTS_OFF_CODE``).
+    Retryable by the broker, like the engine error it replaces.
+    """
+
+    error_code = "PLATFORM_DEFAULTS_OFF"
+
+
+class PlatformDefaultsOffFinalJobError(PlatformDefaultsOffJobError):
+    """Same run-out when the last engine error was itself non-retryable (e.g. bad key)."""
+
+
 # =============================================================================
 # Diarization Errors
 # =============================================================================
@@ -343,6 +358,7 @@ NON_RETRYABLE_EXCEPTIONS = (
     JobTerminalError,
     CloudASRAuthError,
     CloudASRJobError,
+    PlatformDefaultsOffFinalJobError,
 )
 
 # Exceptions that should trigger a retry

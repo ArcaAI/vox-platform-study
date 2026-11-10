@@ -22,8 +22,11 @@ from ...core.exceptions import (
     JobCancelledError,
     JobConflictError,
     JobTerminalError,
+    NON_RETRYABLE_EXCEPTIONS,
     ModelError,
     NotFoundError,
+    PlatformDefaultsOffFinalJobError,
+    PlatformDefaultsOffJobError,
     ResolvedSpecRequiredError,
     TranscriptionError,
 )
@@ -31,6 +34,11 @@ from ...core.initial_prompt import compose_prompt
 from ...core.job_concurrency import get_job_gate, refresh_job_concurrency_limit
 from ...core.messaging.pubsub import TranscriptionEventPublisher
 from ...core.worker_loop import run_on_worker_loop
+from ...streaming.engine_switch import (
+    PLATFORM_DEFAULTS_OFF_MESSAGE,
+    PLATFORM_DEFAULTS_OFF_REASON,
+    STT_TASK_KEY,
+)
 from ...models.served_engine import served_engine_format
 from ...pipeline.attempt_legs import metered_transcribe
 from ...pipeline.dto import PipelineConfig
@@ -58,7 +66,7 @@ from ...postprocessing.critical_term_flags import (
 )
 from ...storage.blob_service import get_blob_service
 from ..batch_service import get_batch_service
-from .job_context import current_trace_carrier, job_context
+from .job_context import current_platform_defaults_off, current_trace_carrier, job_context
 
 logger = get_logger(__name__)
 
@@ -182,6 +190,7 @@ def transcribe_file(
                 language_mode=language_mode,
                 language_mode_source=language_mode_source,
                 trace_carrier=current_trace_carrier(),
+                platform_defaults_off=current_platform_defaults_off(),
             )
         )
 
@@ -214,6 +223,7 @@ async def _transcribe_file_impl(
     voice_profiles: list[dict[str, Any]] | None = None,
     language_mode: str | None = None,
     language_mode_source: str | None = None,
+    platform_defaults_off: bool = False,
 ) -> None:
     """Async implementation of file transcription.
 
@@ -470,6 +480,10 @@ async def _transcribe_file_impl(
             # pointless). No fallback configured ⇒ re-raise, byte-identical to today (Dramatiq
             # retry/skip taxonomy).
             if not job_language.fallback_keys:
+                if platform_defaults_off:
+                    raise _platform_defaults_off_error(
+                        primary_exc, job_id, tenant_id
+                    ) from primary_exc
                 raise
             asr_exc: CloudASRError | ModelError = primary_exc
             result = None
@@ -518,6 +532,8 @@ async def _transcribe_file_impl(
                 result.metadata["usedFallbackPipelineId"] = fallback_key
                 break
             if result is None:
+                if platform_defaults_off:
+                    raise _platform_defaults_off_error(asr_exc, job_id, tenant_id) from asr_exc
                 raise asr_exc from None
 
         # Await pending progress tasks before publishing final events
@@ -717,6 +733,13 @@ async def _transcribe_file_impl(
         )
         raise
 
+    except PlatformDefaultsOffJobError as e:
+        # TASK-1171 — a flagged job ran out of its own engines. The broker retry decision is
+        # the last engine error's (the class), so no `broker.py` change.
+        await publisher.publish_error(job_id, e.error_code, e.message)
+        await _fail_job(api_client, publisher, job_id, e.message, e.error_code, tenant_id=tenant_id)
+        raise
+
     except AudioProcessingError as e:
         # The file itself is unusable (undecodable, wrong format,
         # too short). Report the specific code and let the broker skip retries;
@@ -758,6 +781,26 @@ async def _transcribe_file_impl(
     finally:
         await publisher.close()
         await api_client.close()
+
+
+def _platform_defaults_off_error(
+    last_exc: BaseException, job_id: str, tenant_id: str | None
+) -> PlatformDefaultsOffJobError:
+    """Log and build the flagged-run-out error; the class follows the last engine error."""
+    logger.warning(
+        "stt.platform_defaults_off",
+        tenant_id=tenant_id,
+        task_key=STT_TASK_KEY,
+        reason=PLATFORM_DEFAULTS_OFF_REASON,
+        error_type=type(last_exc).__name__,
+        job=redact_id(job_id),
+    )
+    cls = (
+        PlatformDefaultsOffFinalJobError
+        if isinstance(last_exc, NON_RETRYABLE_EXCEPTIONS)
+        else PlatformDefaultsOffJobError
+    )
+    return cls(PLATFORM_DEFAULTS_OFF_MESSAGE)
 
 
 async def _fail_job(
