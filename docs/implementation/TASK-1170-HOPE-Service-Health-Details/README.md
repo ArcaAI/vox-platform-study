@@ -16,6 +16,23 @@ Phase 2 found the versions already exist: all four HTTP services return `version
 Plan: the cron keeps the version; the STT Dramatiq worker writes a TTL'd Redis heartbeat from its existing liveness tick; the readiness sweep reads that heartbeat and the `stt_batch` queue (waiting count + oldest enqueue time) straight from Redis; `GET admin/ai-services/hope-services` maps them; the console already renders non-null values.
 Status: plan written, not started. Next step: owner answers OQ-1…OQ-9 and approves; then the orchestrator commits the two contract fixtures and spawns lanes P, G, C.
 
+## Owner Decisions
+
+Taken by the owner (Tap Huynh) in chat on 2026-11-10, together with the TASK-1169 decisions.
+
+| # | Decision |
+|---|---|
+| OD-1 | OQ-1 to OQ-9 taken as recommended:
+- The version comes from the `/health` body.
+- An optional `version` goes on the heartbeat record, and the public monitoring DTO documents it.
+- The readiness response stays unchanged.
+- The worker writes the Redis TTL key `stt:batch-worker:<host>:<pid>`.
+- The gateway reads queue depth from Redis.
+- Depth counts waiting jobs only.
+- The queue is shown as `stt_batch`.
+- The worker-registration fix is a follow-up.
+- The newest version is shown. |
+
 ## Requirement Analysis
 
 ### Acceptance criteria
@@ -176,5 +193,6 @@ Not started.
 
 | Date | Change |
 |---|---|
+| 2026-11-10 | Owner answered the open questions (see Owner Decisions). |
 | 2026-11-10 | Ticket opened, number confirmed by the owner. Split out of the TASK-1168 follow-up. |
 | 2026-11-10 | Phase 1–3 written (planning only, nothing run). Tier raised to Major (crosses services; new Redis wire contract; API doc artifacts). Phase 2 corrections to the opening notes: TTS already reports a version; versions are lost in the gateway cron, not missing in the services; the worker's service-release registration never runs under `python -m dramatiq`; the real queue name is `stt_batch`. 19 ACs, 9 open questions, lanes P / G / C. |

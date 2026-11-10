@@ -16,6 +16,18 @@ Plan: 28 acceptance criteria in 4 parallel lanes (harness, TTS, STT, TS text) pl
 Status: plan written, not approved. Next step: owner answers OQ-1 to OQ-9 (each has a recommendation), then gate G-1.
 Found while planning: the batch STT worker, the harness `core.agent` node (`core.py`), the pre-summary job and the durable resolve-time case were missing from the original site list. The apps/tts router can't see the flag today.
 
+## Owner Decisions
+
+Taken by the owner (Tap Huynh) in chat on 2026-11-10. Each answers the open question named.
+
+| # | Decision |
+|---|---|
+| OD-1 | (OQ-7) Include the durable resolve-time empty-chain fix (AC-3, AC-26), which closes the path where a harness run with a failed policy lookup lets TEXT pick its own platform model. |
+| OD-2 | (OQ-6) Batch STT is its own follow-up item, sequenced after TASK-1170 merges. It is not part of this ticket. |
+| OD-3 | (OQ-4, OQ-8) Keep today's retries: the Temporal activity retries at most once (unless `after_send`), and the live note re-runs at its normal interval. |
+| OD-4 | (OQ-3, OQ-9) Every surface carries the code. Only the clinical playground gets readable copy (AC-28). Clinician-facing wording in client apps is a later item. |
+| OD-5 | (OQ-1, OQ-2, OQ-5) Recommendations taken as written: TTS names the error itself (option A), the field is additive with no new parity fixture and no replay-compat, and STT reports once per session. |
+
 ## Requirement Analysis
 
 ### Scope (verified against the code, 2026-11-10)
@@ -335,5 +347,6 @@ Not started.
 
 | Date | Change |
 |---|---|
+| 2026-11-10 | Owner answered the open questions (see Owner Decisions). |
 | 2026-11-10 | Ticket opened, number confirmed by the owner. Split out of the TASK-1168 follow-up. |
 | 2026-11-10 | Phase 1–3 written (planning agent, no code run). Scope verified per site: `core.py`, `api_client.py`, the speech and STT gateway files, `degrade-codes.ts`, `harness-policy.service.ts` and `pre-summary.processor.ts` added. Batch STT found and proposed for deferral (OQ-6). 28 ACs, 4 lanes + 1 orchestrator commit, OQ-1 to OQ-9 with recommendations. Waiting for owner approval. |
