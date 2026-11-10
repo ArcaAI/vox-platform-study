@@ -34,6 +34,7 @@ Taken by the owner (Tap Huynh) in chat on 2026-11-10, after the AI Platform revi
 | OD-10 | (2026-11-10, after lanes) Merge target is `dev-2.3`, merged in order A → B → C. |
 | OD-11 | AC-10: add a small platform-only read route that counts the tenants with platform defaults off per task, so the column shows real numbers instead of "Not available". |
 | OD-12 | Move the panels lost with `/ai-services` into the HOPE service detail pages: Guardrail gets a Configuration tab (the config documents), NLP gets per-model health, and readiness shows on the detail page. |
+| OD-14 | (2026-11-10, after the runtime check) The Instructions tab on `/agentic-policy` is NOT behind `console.agenticPolicy.enabled`; it had no gate on `/ai-services`. The gate now hides only the Global default, Engine kill-switch and Agentic context tabs, and the sidebar entry is ungated. |
 | OD-13 | `PLATFORM_DEFAULTS_OFF` is HTTP 503 (retryable). Lane B's DEGRADED rule (healthy heartbeat, but a served model is `engine_down` or `weights_missing`) stands, since nothing was objected. |
 
 ### Approval record
@@ -307,7 +308,7 @@ Fixes found by the runtime check (the lanes' unit tests could not catch them):
 Observations outside this ticket:
 - `admin/ai-models/opt-outs` returns 400 for a platform admin working as Global.
 - The Platform default column shows raw provider ids (`lm-studio`, `built-in`).
-- **Instructions now sits behind `console.agenticPolicy.enabled`, which is off by default, so it is hidden on a fresh install. On `/ai-services` it had no gate.**
+- Instructions ended up behind `console.agenticPolicy.enabled` (off by default). Resolved by OD-14 (`4be50cad0`).
 - The test value (Global › Text-to-speech Off) was left in the dev DB.
 
 ### NOT RUN, with the reason
@@ -327,6 +328,7 @@ Observations outside this ticket:
 | 2026-11-10 | Ticket opened. Phases 1–3 written from the AI Platform review; OD-1 to OD-5 recorded; waiting for the Phase 2 and Phase 3 approvals and OQ-1 to OQ-4. |
 | 2026-11-10 | Plan approved by the owner; OQ-1 to OQ-4 answered as recommended (OD-6 to OD-9). Wave D (design boards D-1 to D-12) and gate G-D added ahead of all code lanes. |
 | 2026-11-10 | Gating slip: the first lane briefs asked for gate ② (vitest related + package typecheck/lint). Lane B ran directory tests and `api:typecheck`, and the orchestrator re-ran lane B's directory tests before merge. The owner flagged it, and lanes A and C were told to stop all gating. Those pre-merge results are not evidence. Gating happens once, after the full merge. |
+| 2026-11-10 | OD-14: Instructions ungated. The screen gates only the policy tabs, and the nav entry has no gate. New test `agentic-policy-screen.instructions-ungated.task1168.test.tsx` went RED, then GREEN. `nav-config.test` and `app-sidebar.test` were updated: Agentic policy is now visible with the gate off. Typecheck and lint of admin-console and applications: 18/18. Not checked live (the owner stopped the dev stack). |
 | 2026-11-10 | Runtime check on `pnpm stack:dev`: 4 fixes (`40bd17de5`, `83a49bf4b`, `e8a7135fd`); axe 0 violations, 19 scans in both themes. |
 | 2026-11-10 | API e2e: 85 passed, 1 skipped (a data-conditional skip that already existed). |
 | 2026-11-10 | Lanes A to E merged into `dev-2.3`. Artifacts regenerated. Gate ③ run once, with 1 test fixed forward. Status Review. |
