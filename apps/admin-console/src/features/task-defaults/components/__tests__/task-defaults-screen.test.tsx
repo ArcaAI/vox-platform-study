@@ -1,7 +1,7 @@
 /**
  * TASK-1166 AC-F1, AC-F2 — the Task defaults screen: platform view (one row per task, ordered
  * fallbacks, retry panel, tenants overriding, edit drawer) and tenant view (own default or the
- * inherited platform default, the four-step order, agents with fallback off).
+ * inherited platform default, the four-stage order, agents with fallback off).
  */
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -209,14 +209,15 @@ describe('TaskDefaultsScreen — tenant view', () => {
     expect(link.getAttribute('href')).toBe('/agents/ag-1/studio');
   });
 
-  it('opens the full four-step order for a task', async () => {
+  // TASK-1168 OD-1: the four stages keep their order but carry names, not step numbers.
+  it('opens the full four-stage order for a task', async () => {
     stubFetch({ session: TENANT_SESSION, rows: { [SYSTEM]: PLATFORM_ROWS, [NILAVU]: [] }, agents });
     renderWithProviders(<TaskDefaultsScreen />);
     const table = await screen.findByRole('table', { name: 'Your task defaults' });
     fireEvent.click(within(within(table).getByRole('row', { name: /Text generation/ })).getByRole('button', { name: /Show order/ }));
     const order = await screen.findByRole('region', { name: 'Text generation: the full order' });
-    expect(within(order).getByText('Step 1')).toBeDefined();
-    expect(within(order).getByText('Step 4')).toBeDefined();
+    expect(within(order).getByText('The agent’s model')).toBeDefined();
+    expect(within(order).getByText('Platform default (inherited)')).toBeDefined();
     expect(within(order).getByText(/Skipped/)).toBeDefined();
   });
 

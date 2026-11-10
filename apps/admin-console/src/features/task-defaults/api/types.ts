@@ -151,3 +151,27 @@ export interface AgentLite {
   status: string;
   parameters: Record<string, unknown> | null;
 }
+
+// ---- Follow platform defaults (TASK-1168 OD-2): `inference.platformDefaults.*`, tenant → platform
+
+/** The tenant-wide switch: may the platform default serve this tenant when its own choices fail. */
+export const FOLLOW_PLATFORM_DEFAULTS_KEY = 'inference.platformDefaults.follow';
+
+/** The per-task override of the tenant-wide switch. */
+export const FOLLOW_OVERRIDE_KEYS: Record<TaskKey, string> = {
+  'text.generation': 'inference.platformDefaults.followTextGeneration',
+  'stt.transcribe': 'inference.platformDefaults.followSpeechToText',
+  'tts.synthesize': 'inference.platformDefaults.followTextToSpeech',
+};
+
+/** `inherit` = the task follows the tenant-wide switch. */
+export type FollowOverride = 'inherit' | 'on' | 'off';
+
+export function isFollowOverride(value: unknown): value is FollowOverride {
+  return value === 'inherit' || value === 'on' || value === 'off';
+}
+
+/** The effective value for one task: an `on`/`off` override wins, otherwise the tenant-wide switch. */
+export function followsPlatformDefaults(follow: boolean, override: FollowOverride): boolean {
+  return override === 'inherit' ? follow : override === 'on';
+}

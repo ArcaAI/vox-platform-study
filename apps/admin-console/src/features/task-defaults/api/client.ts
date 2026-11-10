@@ -66,6 +66,11 @@ export function getRetrySetting(key: string, scope: RetryScope): Promise<WithEta
 }
 
 export function putRetrySetting(key: string, value: number, scope: RetryScope, etag: string | null): Promise<WithEtag<unknown>> {
+  return putRegistrySetting(key, value, scope, etag);
+}
+
+/** Any registry key (the retry budget, `inference.platformDefaults.*`): the read's ETag becomes `If-Match`. */
+export function putRegistrySetting(key: string, value: unknown, scope: RetryScope, etag: string | null): Promise<WithEtag<unknown>> {
   const path = `admin/settings/registry/${encodeURIComponent(key)}`;
   const body = { value, scope };
   const usable = etag && versionFromEtag(etag) > 0 ? etag : null;

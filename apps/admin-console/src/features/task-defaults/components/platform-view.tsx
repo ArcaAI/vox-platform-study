@@ -40,6 +40,7 @@ export function PlatformView({ rows, candidates }: { rows: readonly RoutingRow[]
               <TableHead>Fallbacks, in order</TableHead>
               <TableHead>Retries by path</TableHead>
               <TableHead>Tenants overriding</TableHead>
+              <TableHead>Turned platform defaults off</TableHead>
               <TableHead>Status</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
@@ -86,6 +87,12 @@ export function PlatformView({ rows, candidates }: { rows: readonly RoutingRow[]
                       </span>
                     )}
                   </TableCell>
+                  <TableCell>
+                    {/* TASK-1168 AC-10: no gateway route lists which tenants hold an inference.platformDefaults.* value yet. */}
+                    <span className="text-muted-foreground" title="HOPE can't list the tenants that turned platform defaults off yet">
+                      Not available
+                    </span>
+                  </TableCell>
                   <TableCell>{primary ? <StatusBadge tone="ok">Ready</StatusBadge> : <StatusBadge tone="warn">No default</StatusBadge>}</TableCell>
                   <TableCell className="text-right whitespace-nowrap">
                     <Button size="sm" variant="outline" onClick={() => setEditing(task)} aria-label={`Edit ${task.label}`}>
@@ -111,6 +118,9 @@ export function PlatformView({ rows, candidates }: { rows: readonly RoutingRow[]
               </TableCell>
               <TableCell className="text-sm">
                 <div className="text-muted-foreground">Batch {retry.budget.batchRetries} · {Math.round(retry.budget.batchBudgetMs / 1000)} s</div>
+              </TableCell>
+              <TableCell>
+                <span className="text-muted-foreground">Tenants can&rsquo;t change</span>
               </TableCell>
               <TableCell>
                 <span className="text-muted-foreground">Tenants can&rsquo;t change</span>

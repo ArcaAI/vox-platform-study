@@ -79,6 +79,7 @@ export function TaskDefaultsScreen() {
           ownRows={ownRows.data ?? []}
           platformDefaults={platformDefaults.data ?? null}
           candidates={candidates}
+          readOnlyReason={scope.elevated ? 'Only a tenant admin can change this for their hospital' : null}
         />
       )}
     </ScreenTemplate>

@@ -8,9 +8,10 @@ import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@arcaai/ui/components/shadcn/table';
 import { StatusBadge } from '@/shared/ai-platform/badges';
 import { pluralize } from '@/shared/ai-platform/format';
-import { useFallbackOffAgents, useRetryBudget } from '../api/hooks';
+import { useFallbackOffAgents, usePlatformDefaultsSwitch, useRetryBudget } from '../api/hooks';
 import { chainOf } from '../api/order';
 import { TASKS, type AgentLite, type PlatformDefaultModel, type PlatformTaskDefaults, type RoutingRow, type TaskInfo } from '../api/types';
+import { FollowOverrideSelect, FollowPlatformDefaultsPanel, NotUsedNote } from './follow-platform-defaults';
 import { ModelCell } from './platform-view';
 import { RetryPanel, retrySummary } from './retry-panel';
 import { TaskDefaultEditor } from './task-default-editor';
@@ -37,9 +38,12 @@ export function TenantView({
   ownRows,
   platformDefaults,
   candidates,
+  readOnlyReason,
 }: {
   tenantId: string;
   tenantLabel: string;
+  /** TASK-1168 AC-11: set when a platform admin works as the tenant; the switch is then read-only. */
+  readOnlyReason: string | null;
   ownRows: readonly RoutingRow[];
   /** The platform defaults by name (`GET …/platform-defaults`); `null` while unknown or unreadable. */
   platformDefaults: readonly PlatformTaskDefaults[] | null;
@@ -47,6 +51,7 @@ export function TenantView({
 }) {
   const retry = useRetryBudget('tenant');
   const off = useFallbackOffAgents(true);
+  const follow = usePlatformDefaultsSwitch('tenant');
   const [openOrder, setOpenOrder] = useState<string | null>(null);
   const [editing, setEditing] = useState<TaskInfo | null>(null);
 
@@ -61,13 +66,16 @@ export function TenantView({
 
   return (
     <div className="flex flex-col gap-4">
+      <FollowPlatformDefaultsPanel view={follow} tenantLabel={tenantLabel} readOnlyReason={readOnlyReason} />
+
       <div className="bg-card overflow-x-auto rounded-lg border">
         <Table aria-label="Your task defaults" className="[&_td:not(:last-child)]:whitespace-normal [&_th]:whitespace-normal [&_td]:break-words">
           <TableHeader>
             <TableRow>
               <TableHead>Task</TableHead>
-              <TableHead>Your default (step 3)</TableHead>
-              <TableHead>Platform default (step 4)</TableHead>
+              <TableHead>Your default</TableHead>
+              <TableHead>Platform default</TableHead>
+              <TableHead>Uses platform default</TableHead>
               <TableHead>Agents with fallback off</TableHead>
               <TableHead className="text-right">Order</TableHead>
             </TableRow>
@@ -97,12 +105,17 @@ export function TenantView({
                     )}
                   </TableCell>
                   <TableCell>
-                    {platform && platform.length > 0 ? (
+                    {!follow.isPending && !follow.effective[task.key] ? (
+                      <NotUsedNote task={task} view={follow} />
+                    ) : platform && platform.length > 0 ? (
                       <ModelCell name={platform[0]!.modelSlug} provider={platform[0]!.providerName} />
                     ) : (
                       <span className="text-muted-foreground">{platformText(task)}</span>
                     )}
-                    {platform && platform.length > 1 ? <span className="text-muted-foreground text-xs">then {platform.slice(1).map((model) => model.modelSlug).join(', then ')}</span> : null}
+                    {follow.effective[task.key] && platform && platform.length > 1 ? <span className="text-muted-foreground text-xs">then {platform.slice(1).map((model) => model.modelSlug).join(', then ')}</span> : null}
+                  </TableCell>
+                  <TableCell>
+                    <FollowOverrideSelect task={task} view={follow} readOnlyReason={readOnlyReason} />
                   </TableCell>
                   <TableCell>
                     <AgentsOffCell agents={off.byTask[task.key] ?? []} pending={off.isPending} />
@@ -128,7 +141,7 @@ export function TenantView({
                   <span className="text-muted-foreground text-xs">Set by HOPE</span>
                 </div>
               </TableCell>
-              <TableCell colSpan={4} className="whitespace-normal">
+              <TableCell colSpan={5} className="whitespace-normal">
                 <span className="text-muted-foreground text-sm">
                   HOPE chooses and runs the model that powers search in your Knowledge Base
                   {candidates.embeddings ? (
@@ -153,14 +166,16 @@ export function TenantView({
           platformText={platformText(TASKS.find((task) => task.key === openOrder)!)}
           agents={off.byTask[openOrder] ?? []}
           candidates={candidates}
+          platformDefaultsOff={!follow.isPending && !follow.effective[openOrder as keyof typeof follow.effective]}
         />
       ) : null}
 
       <section aria-label="Fallback is set on each agent" className="bg-card flex flex-col gap-1.5 rounded-lg border p-4 text-sm">
         <h2 className="text-sm font-medium">Fallback is set on each agent</h2>
         <p className="text-muted-foreground">
-          Every agent has a &ldquo;Switch to fallbacks when the model fails&rdquo; setting, on by default. Turned off on an agent that runs on your own endpoint or key, only that agent&rsquo;s own model
-          runs: its own fallbacks and the task defaults are not tried, and the clinician sees an error they can retry. Agents on built-in models always fall back. Change it on the agent.
+          Every agent has a &ldquo;Switch to fallbacks when the model fails&rdquo; setting, on by default. When it is on, a failed request moves down the order above. Turned off, it holds on
+          every model, built-in ones included: only the agent&rsquo;s own model runs, its own fallbacks and the task defaults are not tried, and after its retries the doctor sees an error they
+          can retry. Change it on the agent.
         </p>
       </section>
 
@@ -175,6 +190,7 @@ export function TenantView({
           tenantId={tenantId}
           candidates={candidates}
           belowTier={platformText(editing)}
+          platformDefaultsOff={!follow.isPending && !follow.effective[editing.key]}
           retrySummary={{
             live: retrySummary(retry.budget.liveRetries, retry.budget.liveBudgetMs),
             batch: retrySummary(retry.budget.batchRetries, retry.budget.batchBudgetMs),
@@ -185,11 +201,10 @@ export function TenantView({
   );
 }
 
-function Step({ n, title, detail, badge }: { n: number; title: string; detail: string; badge?: React.ReactNode }) {
+function Stage({ title, detail, badge }: { title: string; detail: string; badge?: React.ReactNode }) {
   return (
     <li className="flex flex-wrap items-start justify-between gap-3 rounded-md border p-3">
       <div className="flex flex-col gap-0.5">
-        <span className="text-muted-foreground text-xs">Step {n}</span>
         <span className="text-sm font-medium">{title}</span>
         <span className="text-muted-foreground text-xs">{detail}</span>
       </div>
@@ -205,6 +220,7 @@ function FullOrder({
   platformText,
   agents,
   candidates,
+  platformDefaultsOff,
 }: {
   task: TaskInfo;
   tenantLabel: string;
@@ -212,23 +228,27 @@ function FullOrder({
   platformText: string;
   agents: AgentLite[];
   candidates: Candidates;
+  platformDefaultsOff: boolean;
 }) {
   return (
     <section aria-label={`${task.label}: the full order`} className="bg-card flex flex-col gap-3 rounded-lg border p-4">
       <div>
         <h2 className="text-sm font-medium">{task.label}: the full order</h2>
-        <p className="text-muted-foreground text-xs">Each candidate gets its retries before the next one starts. Steps 3 and 4 change only the model and provider; the agent&rsquo;s prompt stays.</p>
+        <p className="text-muted-foreground text-xs">Each candidate gets its retries before the next one starts. Your default and the platform default change only the model and provider; the agent&rsquo;s prompt stays.</p>
       </div>
       <ol className="flex flex-col gap-2">
-        <Step n={1} title="The agent's model" detail="Chosen in each agent's settings." />
-        <Step n={2} title="The agent's fallback models" detail="Tried in order if step 1 fails." />
-        <Step
-          n={3}
-          title="Your task default"
+        <Stage title="The agent’s model" detail="Chosen in each agent’s settings." />
+        <Stage title="The agent’s fallback models" detail="Tried in order if the agent’s model fails." />
+        <Stage
+          title="Your default"
           detail={own.length > 0 ? own.map((row) => candidates.describe(row).name).join(', then ') : `${tenantLabel} has no default for ${task.label}.`}
           badge={own.length > 0 ? undefined : <StatusBadge tone="neutral">Skipped</StatusBadge>}
         />
-        <Step n={4} title="Platform default (inherited)" detail={platformText} />
+        <Stage
+          title="Platform default (inherited)"
+          detail={platformDefaultsOff ? 'Platform defaults are off for this task: if everything above fails, the request stops and the doctor can retry.' : platformText}
+          badge={platformDefaultsOff ? <StatusBadge tone="neutral">Not used</StatusBadge> : undefined}
+        />
       </ol>
       {agents.length > 0 ? (
         <div className="text-sm">
