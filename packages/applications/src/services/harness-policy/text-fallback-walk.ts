@@ -5,6 +5,8 @@
  * `attempt` callback builds; the budget gates STARTING one (AC-23).
  */
 import { HttpException, type Logger } from '@nestjs/common';
+import { PLATFORM_DEFAULTS_OFF } from '@arcaai/exceptions';
+import { PLATFORM_DEFAULTS_OFF_REASON, PlatformDefaultsOffException } from '../agent/platform-defaults-off.exception';
 import { INFERENCE_RETRY_BUDGET_EXHAUSTED_CODE, chainBudgetAllows } from '../agent/inference-policy';
 import { textGuardrailStop } from '../consultation/live-documentation/live-guardrail';
 import type { TextFallbackWalk, TextSelection } from './harness-policy.service';
@@ -28,7 +30,7 @@ export function mayWalkPastTextFailure(error: unknown, signal?: AbortSignal): bo
 /** The first candidate that serves, or `null` when none did and the caller's own failure stands. */
 export async function walkTextFallbacks<T>(input: {
   /** The selection that just failed: a repeat of that very endpoint is not a next candidate. */
-  failed?: Pick<TextSelection, 'provider' | 'model' | 'providerOverride'>;
+  failed?: Pick<TextSelection, 'provider' | 'model' | 'providerOverride' | 'agentSlug'>;
   walk: TextFallbackWalk;
   startedAtMs: number;
   /** Names the path in the logs. */
@@ -37,8 +39,12 @@ export async function walkTextFallbacks<T>(input: {
   attempt: (fallback: TextSelection) => Promise<T>;
   /** Whether this candidate's failure lets the walk go on. */
   mayContinue?: (error: unknown) => boolean;
+  /** Named in the log when the walk ends in a platform-defaults-off stop (TASK-1169 AC-22). */
+  tenantId?: string;
 }): Promise<{ value: T } | null> {
-  const { failed, walk, startedAtMs, lane, logger, attempt, mayContinue } = input;
+  const { failed, walk, startedAtMs, lane, logger, attempt, mayContinue, tenantId } = input;
+  let lastError: unknown;
+  let stopped = false;
   const failedKey = failed ? dispatchKey(failed) : null;
   for (const fallback of walk.selections) {
     if (dispatchKey(fallback) === failedKey) continue;
@@ -49,7 +55,8 @@ export async function walkTextFallbacks<T>(input: {
         budgetMs: walk.retry?.totalBudgetMs,
         nextKind: fallback.candidateKind,
       });
-      return null;
+      stopped = true;
+      break;
     }
     try {
       const value = await attempt(fallback);
@@ -61,8 +68,18 @@ export async function walkTextFallbacks<T>(input: {
         kind: fallback.candidateKind,
         fallbackError: error instanceof Error ? error.message : String(error),
       });
-      if (mayContinue && !mayContinue(error)) return null;
+      lastError = error;
+      if (mayContinue && !mayContinue(error)) {
+        stopped = true;
+        break;
+      }
     }
+  }
+  // TASK-1169 AC-22 — the tenant's switch left the platform default out and nothing else served: say so,
+  // rather than letting the caller's own failure stand for a cause it did not have.
+  if (walk.platformDefaultsOff && !stopped) {
+    logger.warn({ message: `TEXT ${lane} chain exhausted with the platform default left out`, code: PLATFORM_DEFAULTS_OFF, reason: PLATFORM_DEFAULTS_OFF_REASON, tenantId, taskKey: 'text.generation' });
+    throw new PlatformDefaultsOffException('text.generation', failed?.agentSlug ?? lane, lastError);
   }
   return null;
 }

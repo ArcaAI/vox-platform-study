@@ -391,6 +391,8 @@ const PRE_SUMMARY_REASONS: Record<string, string> = {
   timeout: 'The assistant took too long to answer.',
   output_truncated: 'The assistant stopped before the pre-summary was finished.',
   guardrail_blocked: 'A safety check stopped the pre-summary.',
+  // TASK-1169 AC-28 — the tenant's "Follow platform defaults" switch is off and every allowed model failed.
+  platform_defaults_off: 'No model your hospital allows could write the note, and platform defaults are off for this task. Try again shortly.',
   redaction_unavailable: 'Privacy protection was unavailable, so nothing was sent to the assistant.',
 };
 

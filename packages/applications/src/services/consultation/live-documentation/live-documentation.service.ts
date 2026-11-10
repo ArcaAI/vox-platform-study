@@ -92,6 +92,8 @@ import type { TextSelection } from '../../harness-policy/harness-policy.service'
 import { AgentResolverService } from '../../agent/agent-resolver.service';
 import { INFERENCE_RETRY_BUDGET_EXHAUSTED_CODE, chainBudgetAllows, usageLegOfCandidate } from '../../agent/inference-policy';
 import { providerOverridesBody } from '../../agent/text-generation-spec';
+import { PLATFORM_DEFAULTS_OFF_REASON, PlatformDefaultsOffException } from '../../agent/platform-defaults-off.exception';
+import { PLATFORM_DEFAULTS_OFF } from '@arcaai/exceptions';
 import { mayWalkPastTextFailure, walkTextFallbacks } from '../../harness-policy/text-fallback-walk';
 import { TextAgentResolverService } from '../../agent/text-agent-resolver.service';
 import type { ResolvedTextCandidate, ResolvedTextGenerationSpec } from '../../agent/text-generation-spec';
@@ -9055,6 +9057,7 @@ return 0`;
       let lastError: unknown;
       const startedAt = Date.now();
       const budget = textAgent.spec.fallback.retry?.live;
+      let budgetSpent = false;
       for (const candidate of candidates) {
         // TASK-1150 AC-23 — the live budget gates STARTING the next candidate; the first always runs.
         if (candidate !== candidates[0] && !chainBudgetAllows(budget, startedAt)) {
@@ -9065,6 +9068,7 @@ return 0`;
             budgetMs: budget?.totalBudgetMs,
             nextKind: candidate.kind,
           });
+          budgetSpent = true;
           break;
         }
         try {
@@ -9096,6 +9100,18 @@ return 0`;
             error: error instanceof Error ? error.message : String(error),
           });
         }
+      }
+      // TASK-1169 AC-23 — every candidate lost and the platform default was left out by the tenant's switch:
+      // the flush is told that, not the last candidate's generic failure. A budget stop or an abort is neither.
+      if (textAgent.spec.fallback.platformDefaultsOff && !budgetSpent && !signal?.aborted) {
+        this.logger.warn({
+          message: 'Live TEXT chain exhausted with the platform default left out',
+          code: PLATFORM_DEFAULTS_OFF,
+          reason: PLATFORM_DEFAULTS_OFF_REASON,
+          tenantId,
+          taskKey: 'text.generation',
+        });
+        throw new PlatformDefaultsOffException('text.generation', textAgent.spec.primary.agent.slug, lastError);
       }
       throw lastError;
     }
@@ -9202,6 +9218,7 @@ return 0`;
       const served = await walkTextFallbacks({
         failed: selection,
         walk: await this.harnessPolicyService.resolveTextFallbackWalk(tenantId, 'live'),
+        tenantId,
         startedAtMs,
         lane: 'live',
         logger: this.logger,

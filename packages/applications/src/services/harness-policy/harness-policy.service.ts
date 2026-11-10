@@ -21,6 +21,7 @@ import { IActiveUserContext } from '../../interfaces';
 import { NotFoundException } from '@nestjs/common';
 import { IAiRoutingPolicyService } from '../ai-routing-policy/IAiRoutingPolicyService';
 import { TaskSelectionVetoedError } from '../ai-routing-policy/task-selection-veto';
+import { PLATFORM_DEFAULTS_OFF_REASON, PlatformDefaultsOffException } from '../agent/platform-defaults-off.exception';
 import { TextAgentResolverService } from '../agent/text-agent-resolver.service';
 import type { InferenceRetryLane, ResolvedAgentProviderOverride } from '@arcaai/types';
 import type { ResolvedTextFallback } from '../agent/text-generation-spec';
@@ -102,6 +103,8 @@ export interface TextSelection {
 /** TASK-1150 — the walk a caller that is not holding the spec makes: the candidates, and its budget. */
 export interface TextFallbackWalk {
   selections: TextSelection[];
+  /** TASK-1169 AC-21 — the tenant's switch left the platform default out; a walk that runs out says so. */
+  platformDefaultsOff?: true;
   /** The `inference.retry.*` lane of the task walked; absent when the settings could not be read. */
   retry?: InferenceRetryLane;
 }
@@ -737,6 +740,12 @@ export class HarnessPolicyService {
         });
         return null;
       }
+      // TASK-1169 AC-26 — no candidate survived the switch: a nulled selection, not a failed route. The
+      // durable `generate` activity then stops on the flag instead of letting TEXT pick its own default.
+      if (error instanceof PlatformDefaultsOffException) {
+        this.logger.warn({ message: 'No candidate for the effective-policy overlay: platform defaults are off for this task — text selection nulled', tenantId, reason: PLATFORM_DEFAULTS_OFF_REASON });
+        return null;
+      }
       throw error;
     }
   }
@@ -825,8 +834,14 @@ export class HarnessPolicyService {
           ...(candidate.providerOverride ? { providerOverride: candidate.providerOverride } : {}),
         };
       });
-      return { selections, ...(spec.fallback.retry ? { retry: task === 'live' ? spec.fallback.retry.live : spec.fallback.retry.batch } : {}) };
+      return {
+        selections,
+        ...(spec.fallback.platformDefaultsOff ? { platformDefaultsOff: true as const } : {}),
+        ...(spec.fallback.retry ? { retry: task === 'live' ? spec.fallback.retry.live : spec.fallback.retry.batch } : {}),
+      };
     } catch (error) {
+      // TASK-1169 AC-21 — nothing was left to try because the switch left the platform default out.
+      if (error instanceof PlatformDefaultsOffException) return { selections: [], platformDefaultsOff: true };
       this.logger.warn({
         message: `Text fallback resolution failed for the '${task}' task — no fallback runs`,
         tenantId: tid,
@@ -860,6 +875,9 @@ export class HarnessPolicyService {
       const spec = await this.textAgents.resolve({ tenantId: tid, departmentId: departmentId ?? null });
       return { ...spec.fallback, primary: spec.primary };
     } catch (error) {
+      // TASK-1169 AC-26 — the switch left every candidate out: an empty flagged chain, so the durable
+      // `generate` activity stops on the flag. Null would let TEXT pick its own default.
+      if (error instanceof PlatformDefaultsOffException) return { autoSwitch: true, chain: [], platformDefaultsOff: true };
       this.logger.warn({
         message: 'Text fallback chain resolution failed for the worker policy read — the run keeps the primary alone',
         tenantId: tid,

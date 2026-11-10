@@ -624,6 +624,13 @@ describe('CaseNoteColumn — TASK-932 pre-summary panel', () => {
     expect(sentences.size).toBe(codes.length);
   });
 
+  it('TASK-1169 AC-28: platform_defaults_off reads as one plain sentence, not the code', () => {
+    render(<CaseNoteColumn {...baseProps({ preSummary: { status: 'degraded', content: null, error: 'platform_defaults_off', agentSlug: null, updatedAt: null } })} />);
+    const text = panel()!.querySelector('p')!.textContent ?? '';
+    expect(text).toBe('No model your hospital allows could write the note, and platform defaults are off for this task. Try again shortly.');
+    expect(text).not.toContain('platform_defaults_off');
+  });
+
   it('a real failure says so, and never leaves the clinician looking at a skeleton', () => {
     render(
       <CaseNoteColumn {...baseProps({ preSummary: { status: 'degraded', content: null, error: 'warm_start_unwired', agentSlug: null, updatedAt: null } })} />,
