@@ -19735,6 +19735,11 @@
           "timestamp": {
             "description": "Timestamp of heartbeat check",
             "type": "string"
+          },
+          "version": {
+            "description": "Version the service reported in its `/health` body (TASK-1170). Absent when the check failed, the body carried none, or the record predates TASK-1170.",
+            "example": "2.3.4",
+            "type": "string"
           }
         },
         "required": [
@@ -19867,7 +19872,8 @@
             "type": "number"
           },
           "name": {
-            "example": "stt-batch",
+            "description": "The Dramatiq queue name.",
+            "example": "stt_batch",
             "type": "string"
           },
           "oldestAgeMs": {

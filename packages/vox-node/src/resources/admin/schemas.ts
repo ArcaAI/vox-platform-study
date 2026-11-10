@@ -4765,6 +4765,7 @@ export interface HopeServiceModelResponse {
 export interface HopeServiceQueueResponse {
   /** Jobs waiting. `null` = the service does not report it. */
   depth: number | null;
+  /** The Dramatiq queue name. */
   name: string;
   /** Age of the oldest waiting job in ms. `null` = not reported. */
   oldestAgeMs: number | null;
