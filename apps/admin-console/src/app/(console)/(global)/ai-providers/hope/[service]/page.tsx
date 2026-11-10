@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
-import { isHopeServiceId } from '@/features/ai-providers/api/hope-services';
+import { isHopeServiceId } from '@/features/ai-providers/model/hope-service-ids';
 import { HopeServiceDetail } from '@/features/ai-providers/components/detail/hope-service-detail';
 
 export const metadata: Metadata = { title: 'HOPE service' };
