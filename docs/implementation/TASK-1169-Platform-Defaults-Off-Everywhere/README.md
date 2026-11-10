@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review — merged into `dev-2.3` 2026-11-10; gate ③ and API e2e green; not pushed |
+| Status | Completed — closed by the owner 2026-11-10. Merged into `dev-2.3`; not pushed. |
 | Type | feature (follow-up) |
 | Tier | Major (crosses TS and three Python services; error contract; two additive wire fields) |
 | Base branch | `dev-2.3` |
@@ -377,6 +377,7 @@ Batch STT: hub item `batch-stt-platform-defaults-off` (OD-2).
 
 | Date | Change |
 |---|---|
+| 2026-11-10 | Closed by the owner (Tap Huynh). Follow-ups tracked as separate items. |
 | 2026-11-10 | Merged, gated once, e2e green; databases reset. Status Review. |
 | 2026-11-10 | Owner answered the open questions (see Owner Decisions). |
 | 2026-11-10 | Ticket opened, number confirmed by the owner. Split out of the TASK-1168 follow-up. |

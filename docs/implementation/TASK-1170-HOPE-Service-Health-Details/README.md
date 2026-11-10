@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review — merged into `dev-2.3` 2026-11-10; gate ③, API e2e and live check green; not pushed |
+| Status | Completed — closed by the owner 2026-11-10. Merged into `dev-2.3`; not pushed. |
 | Type | feature (follow-up) |
 | Tier | **Major** — crosses services (Python `apps/stt` worker → Redis → TS gateway → console), adds a cross-language wire contract (worker heartbeat key), and changes documented API artifacts (additive `version` on the monitoring heartbeat DTO; `stt_batch` example on the HOPE services DTO). No DB, no tenancy/authz change, no config-tier change. |
 | Base branch | `dev-2.3` |
@@ -228,6 +228,7 @@ Follow-ups: hub items `hope-services-display-polish` and `stt-worker-service-reg
 
 | Date | Change |
 |---|---|
+| 2026-11-10 | Closed by the owner (Tap Huynh). Follow-ups tracked as separate items. |
 | 2026-11-10 | Merged, gated once, e2e and live check green; databases reset. Status Review. |
 | 2026-11-10 | Owner answered the open questions (see Owner Decisions). |
 | 2026-11-10 | Ticket opened, number confirmed by the owner. Split out of the TASK-1168 follow-up. |
