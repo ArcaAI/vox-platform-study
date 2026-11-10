@@ -308,6 +308,12 @@ export class TranscriptionRealtimeService implements ITranscriptionRealtimeServi
      */
     languageMode?: string;
     languageModeSource?: LanguageModeSource;
+    /**
+     * TASK-1171 — the resolver's PLATFORM_DEFAULTS_OFF flag. Sent as the Dramatiq message OPTION
+     * `platform_defaults_off` (never a kwarg: an older worker ignores an unknown option but rejects
+     * an unknown kwarg), omitted unless true.
+     */
+    platformDefaultsOff?: true;
   }): Promise<void> {
     const voiceProfiles = await this.resolveVoiceProfiles(params);
     const messageId = uuidv7();
@@ -354,6 +360,7 @@ export class TranscriptionRealtimeService implements ITranscriptionRealtimeServi
         redis_message_id: redisMessageId,
         // Trace + request id for the worker: `{ traceparent?, tracestate?, requestId? }`.
         ...(hopeTrace ? { hope_trace: hopeTrace } : {}),
+        ...(params.platformDefaultsOff ? { platform_defaults_off: true } : {}),
       },
       message_id: messageId,
       message_timestamp: Date.now(),
@@ -408,6 +415,7 @@ export class TranscriptionRealtimeService implements ITranscriptionRealtimeServi
         ...(params.audioBucketName ? { audioBucketName: params.audioBucketName } : {}),
         ...(params.languageMode ? { languageMode: params.languageMode } : {}),
         ...(params.languageMode && params.languageModeSource ? { languageModeSource: params.languageModeSource } : {}),
+        ...(params.platformDefaultsOff ? { platformDefaultsOff: true as const } : {}),
         hadStorageDescriptor: Boolean(params.storage),
       });
     } catch (error) {
@@ -508,6 +516,8 @@ export class TranscriptionRealtimeService implements ITranscriptionRealtimeServi
         storage,
         // TASK-1004 — the SAME mode the first attempt carried; never re-resolved on retry.
         ...(envelope.languageMode ? { languageMode: envelope.languageMode, languageModeSource: envelope.languageModeSource } : {}),
+        // TASK-1171 — the flag describes the row's `resolvedSpec` snapshot; never re-resolved.
+        ...(envelope.platformDefaultsOff ? { platformDefaultsOff: true as const } : {}),
         // The spec snapshot stays on the ROW (TASK-861) — it is the
         // authoritative, reproducible copy, so the envelope never duplicates it.
         resolvedSpec,

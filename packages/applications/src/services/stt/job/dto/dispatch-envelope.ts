@@ -48,6 +48,11 @@ export interface BatchDispatchEnvelope {
   languageMode?: string;
   languageModeSource?: LanguageModeSource;
   /**
+   * TASK-1171 — the dispatch carried `options.platform_defaults_off`. Written only when true, and
+   * replayed by a retry (which never re-resolves; the flag describes the row's `resolvedSpec`).
+   */
+  platformDefaultsOff?: true;
+  /**
    * TASK-1004 — the language RECEIPT the worker reported for the attempt this envelope dispatched
    * (camelCase), written by the completion callback. A re-dispatch rewrites the envelope and so
    * drops the previous attempt's receipt — a receipt belongs to one attempt. Kept here because the

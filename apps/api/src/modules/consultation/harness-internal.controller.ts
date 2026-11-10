@@ -1243,7 +1243,8 @@ export class HarnessInternalController {
       // The node NAMED its agent, so this is the explicit tier — the consultation's governing
       // workflow and the assignment cascade are never consulted. A slug the tenant cannot see is
       // a 404 before anything is written.
-      const { spec } = await asrResolver.resolve({ tenantId: dto.tenantId, agentSlug: dto.agentSlug, departmentId: null });
+      const resolved = await asrResolver.resolve({ tenantId: dto.tenantId, agentSlug: dto.agentSlug, departmentId: null });
+      const { spec } = resolved;
 
       if (dto.consultationId) {
         const existing = await jobService.getByConsultation(dto.consultationId);
@@ -1271,6 +1272,7 @@ export class HarnessInternalController {
         mediaId: job.mediaId ?? undefined,
         language: dto.language,
         ...(await this.batchLanguage(dto.consultationId, requestedMode)),
+        ...(resolved.platformDefaultsOff ? { platformDefaultsOff: true as const } : {}),
       });
       return { jobId: job.id, status: job.status };
     });

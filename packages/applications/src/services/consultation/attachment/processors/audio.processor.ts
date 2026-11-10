@@ -64,6 +64,7 @@ export class AudioAttachmentProcessor {
         audioBucketName: input.bucket,
         storage,
         ...language,
+        ...(resolved.platformDefaultsOff ? { platformDefaultsOff: true as const } : {}),
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
