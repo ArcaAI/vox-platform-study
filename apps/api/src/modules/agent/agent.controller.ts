@@ -1994,6 +1994,7 @@ export class AgentController implements OnModuleInit, DraftTaskRunner {
         userId: this.cls.get('user')?.id,
         // TASK-1004 — request > consultation, as the named kwargs; absent → STT applies the agent's own.
         ...language,
+        ...(resolved.platformDefaultsOff ? { platformDefaultsOff: true as const } : {}),
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

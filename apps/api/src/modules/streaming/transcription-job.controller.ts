@@ -190,6 +190,8 @@ export class TranscriptionJobController {
     /** TASK-1004 — the effective spoken-language mode + its tier (request > consultation), as kwargs. */
     languageMode?: string;
     languageModeSource?: LanguageModeSource;
+    /** TASK-1171 — PLATFORM_DEFAULTS_OFF; the Dramatiq message option, omitted unless true. */
+    platformDefaultsOff?: true;
   }): Promise<void> {
     const service = this.realtimeService as unknown as {
       dispatchDramatiqJob: (args: typeof params) => Promise<void>;
@@ -837,6 +839,7 @@ export class TranscriptionJobController {
         resolvedSpec: resolved.spec,
         // TASK-1004 — request > consultation (off the resolver's own read), as named kwargs.
         ...this.effectiveLanguage(requestedMode, resolved),
+        ...(resolved.platformDefaultsOff ? { platformDefaultsOff: true as const } : {}),
       });
     } catch (error) {
       // If upload or dispatch fails, mark the job as failed

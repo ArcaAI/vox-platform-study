@@ -43,6 +43,8 @@ export interface ITranscriptionRealtimeService {
     /** TASK-1004 — the effective spoken-language mode and its tier, sent as named kwargs. */
     languageMode?: string;
     languageModeSource?: 'request' | 'consultation' | 'agent' | 'default';
+    /** TASK-1171 — PLATFORM_DEFAULTS_OFF; sent as the Dramatiq message option, omitted unless true. */
+    platformDefaultsOff?: true;
   }): Promise<void>;
 
   /**
