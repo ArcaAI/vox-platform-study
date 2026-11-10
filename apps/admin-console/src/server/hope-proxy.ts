@@ -52,7 +52,11 @@ const PLATFORM_WIDE_PREFIXES: readonly (readonly string[])[] = [
  * Tenant-scoped routes under a platform-wide prefix, which keep the working
  * tenant: the model catalogue is read FOR a tenant (the agent model picker).
  */
-const TENANT_SCOPED_EXCEPTIONS: readonly (readonly string[])[] = [['admin', 'ai-models', 'catalogue']];
+const TENANT_SCOPED_EXCEPTIONS: readonly (readonly string[])[] = [
+  ['admin', 'ai-models', 'catalogue'],
+  // TASK-1175: the opt-outs list and switch are read and written FOR the working tenant.
+  ['admin', 'ai-models', 'opt-outs'],
+];
 
 function matchesPrefix(path: readonly string[], prefix: readonly string[]): boolean {
   return prefix.every((segment, i) => path[i] === segment);
