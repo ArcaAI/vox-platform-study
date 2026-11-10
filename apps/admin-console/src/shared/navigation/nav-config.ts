@@ -15,6 +15,7 @@ import {
   IconBuildingSkyscraper,
   IconBulb,
   IconCalendarTime,
+  IconCertificate,
   IconChartHistogram,
   IconCpu,
   IconDatabase,
@@ -511,6 +512,18 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     implemented: true,
     order: 13,
   },
+  {
+    // TASK-1168 (OD-6): the credentials HOPE fetches model weights with and the vLLM deployment
+    // repository, moved from the Providers page. Platform-wide, super admin only.
+    route: '/platform-credentials',
+    domain: 'platform-ops',
+    label: 'Platform credentials',
+    tier: '10-19',
+    icon: IconCertificate,
+    required: [['manage', 'all']],
+    implemented: true,
+    order: 14,
+  },
   //  — the descriptor-driven registry lane. 210
   // descriptors existed with exactly ONE console consumer (the Agentic Context
   // tab, a single hardcoded category), so `GET admin/settings/catalog` +
@@ -581,7 +594,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // Studio, HOPE vLLM and HOPE llama.cpp are provider TYPES, so the per-engine rail items
   // (`/ai-services/{lm-studio,vllm,ollama,llama-cpp}`) left the rail and their routes redirect to
   // `/ai-providers/<engine>` for one release; LM Studio's serving controls are that page's Runtime
-  // tab. `/ai-services` (guardrail / NLP / instructions) also left the rail; its route still works.
+  // tab. `/ai-services` also left the rail; TASK-1168 (OD-9) retired it to redirects: guardrail and NLP
+  // to their HOPE service pages, instructions to `/agentic-policy`, no tab to Providers › Built-in.
   // Declared in the board's order: Overview · Configure · Operate · Safety.
   {
     // The platform admin's overview. The route sits in `(shared)`, but the screen is platform-only,

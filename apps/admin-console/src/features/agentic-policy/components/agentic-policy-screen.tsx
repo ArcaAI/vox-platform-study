@@ -14,9 +14,10 @@ import { ErrorState } from '@/shared/state/error-state';
 import { useGlobalAgenticPolicy, useUpdateGlobalAgenticPolicy } from '../api';
 import { AgenticContextTab } from './agentic-context-tab';
 import { AgenticPolicyForm } from './agentic-policy-form';
+import { InstructionsPanel } from './instructions-tab';
 import { LiveEngineTab } from './live-engine-tab';
 
-const TAB_VALUES = ['policy', 'engine', 'context'] as const;
+const TAB_VALUES = ['policy', 'engine', 'context', 'instructions'] as const;
 
 /** Skeleton mirroring the knob group cards (rule 10). */
 function PolicyTabSkeleton() {
@@ -115,6 +116,7 @@ export function AgenticPolicyScreen() {
             <TabsTrigger value="policy">Global default</TabsTrigger>
             <TabsTrigger value="engine">Engine kill-switch</TabsTrigger>
             <TabsTrigger value="context">Agentic context</TabsTrigger>
+            <TabsTrigger value="instructions">Instructions</TabsTrigger>
           </TabsList>
         }
         footer={
@@ -135,6 +137,9 @@ export function AgenticPolicyScreen() {
         </TabsContent>
         <TabsContent value="context">
           <AgenticContextTab />
+        </TabsContent>
+        <TabsContent value="instructions">
+          <InstructionsPanel />
         </TabsContent>
       </ScreenTemplate>
     </Tabs>

@@ -13,8 +13,8 @@
  *     that does not, and one that does not answer. The Test-connection probe is intercepted in the
  *     browser, so no inference server is needed, and the wizard is cancelled: NOTHING is saved
  *     (asserted: no PUT/POST leaves the page for providers or models).
- *   - Platform vs tenant: Built-in · Tenant endpoints · Platform services for a platform admin with
- *     no working tenant; Built-in · Your endpoints for a tenant admin (impersonating `arcaai_admin`,
+ *   - Platform vs tenant: Built-in · Tenant providers for a platform admin with
+ *     no working tenant (TASK-1168); Built-in · Your providers for a tenant admin (impersonating `arcaai_admin`,
  *     as `task-1150-self-hosted-providers.spec.ts` does).
  *   - axe in both themes on the new screens.
  *
@@ -196,9 +196,10 @@ test.describe('Providers — platform vs tenant view', () => {
     await page.goto('/ai-providers');
     await expect(page.getByRole('heading', { level: 1, name: 'Providers' })).toBeVisible();
     await expect(page.getByRole('tab', { name: /^Built-in/ })).toBeVisible();
-    await expect(page.getByRole('tab', { name: /^Tenant endpoints/ })).toBeVisible();
-    await expect(page.getByRole('tab', { name: 'Platform services' })).toBeVisible();
-    await expect(page.getByRole('tab', { name: /^Your endpoints/ })).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: /^Tenant providers/ })).toBeVisible();
+    // TASK-1168 (OD-6): Platform services moved to /platform-credentials.
+    await expect(page.getByRole('tab', { name: 'Platform services' })).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: /^Your providers/ })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Register provider' }).first()).toHaveAttribute('href', '/ai-providers/new');
   });
 
@@ -207,8 +208,8 @@ test.describe('Providers — platform vs tenant view', () => {
     await page.goto('/ai-providers');
     await expect(page.getByRole('heading', { level: 1, name: 'Providers' })).toBeVisible();
     await expect(page.getByRole('tab', { name: /^Built-in/ })).toBeVisible();
-    await expect(page.getByRole('tab', { name: /^Your endpoints/ })).toBeVisible();
-    await expect(page.getByRole('tab', { name: /^Tenant endpoints/ })).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: /^Your providers/ })).toBeVisible();
+    await expect(page.getByRole('tab', { name: /^Tenant providers/ })).toHaveCount(0);
     await expect(page.getByRole('tab', { name: 'Platform services' })).toHaveCount(0);
 
     const nav = secondaryNav(page);

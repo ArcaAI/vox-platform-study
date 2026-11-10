@@ -98,7 +98,7 @@ export function ProvidersTab({ window, showTenant, directory }: { window: Activi
                   </TableCell>
                   <TableCell>{capabilityLabel(row.service)}</TableCell>
                   {showTenant ? <TableCell>{row.kind === 'built-in' ? 'Built-in' : (row.tenantName ?? row.tenantId ?? '—')}</TableCell> : null}
-                  {showTenant ? null : <TableCell>{row.kind === 'built-in' ? 'Built-in' : 'Your endpoint'}</TableCell>}
+                  {showTenant ? null : <TableCell>{row.kind === 'built-in' ? 'Built-in' : 'Your provider'}</TableCell>}
                   <TableCell>
                     {row.healthStatus ? (
                       <HealthBadge status={row.healthStatus} suspended={row.suspended} off={row.enabled === false} />

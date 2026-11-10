@@ -56,7 +56,7 @@ function type(label: string | RegExp, value: string) {
 
 /** Step 1 for the board's "Ward Ollama server". */
 async function fillSelfHosted({ address = 'https://ollama.nilavu-care.example/v1' } = {}) {
-  await screen.findByRole('heading', { level: 1, name: 'Add endpoint' });
+  await screen.findByRole('heading', { level: 1, name: 'Add provider' });
   fireEvent.change(screen.getByLabelText('Server software'), { target: { value: 'ollama' } });
   type('Name', 'Ward Ollama server');
   type('Address', address);
@@ -73,7 +73,7 @@ describe('AddEndpointWizard — step 1, Connect', () => {
     stub();
     renderWithProviders(<AddEndpointWizard scope={NILAVU_TENANT_SCOPE} />);
 
-    await screen.findByRole('heading', { level: 1, name: 'Add endpoint' });
+    await screen.findByRole('heading', { level: 1, name: 'Add provider' });
     expect(screen.getByRole('radio', { name: /Your own model server/ })).toBeDefined();
     expect(screen.getByRole('radio', { name: /Your own cloud account/ })).toBeDefined();
     const software = screen.getByLabelText('Server software') as HTMLSelectElement;
@@ -128,14 +128,14 @@ describe('AddEndpointWizard — step 1, Connect', () => {
   it('has no axe violations', async () => {
     stub();
     const { container } = renderWithProviders(<AddEndpointWizard scope={NILAVU_TENANT_SCOPE} />);
-    await screen.findByRole('heading', { level: 1, name: 'Add endpoint' });
+    await screen.findByRole('heading', { level: 1, name: 'Add provider' });
     expect(await axe(container)).toHaveNoViolations();
   });
 
   it('its two Cancel links have distinct accessible names, each containing "Cancel" (WCAG 2.5.3)', async () => {
     stub();
     renderWithProviders(<AddEndpointWizard scope={NILAVU_TENANT_SCOPE} />);
-    await screen.findByRole('heading', { level: 1, name: 'Add endpoint' });
+    await screen.findByRole('heading', { level: 1, name: 'Add provider' });
     const names = screen.getAllByRole('link', { name: /^Cancel/ }).map((link) => link.getAttribute('aria-label') ?? link.textContent);
     expect(names).toHaveLength(2);
     expect(new Set(names).size).toBe(2);
@@ -433,7 +433,7 @@ describe('AddEndpointWizard — a cloud account', () => {
         call.path === '/api/hope/admin/providers/llm/openai/test' ? Response.json({ ok: true, message: 'Connected', probe: 'auth', source: 'request', discoveredModels: ['gpt-4.1'] }) : undefined,
     });
     renderWithProviders(<AddEndpointWizard scope={NILAVU_TENANT_SCOPE} />);
-    await screen.findByRole('heading', { level: 1, name: 'Add endpoint' });
+    await screen.findByRole('heading', { level: 1, name: 'Add provider' });
     fireEvent.click(screen.getByRole('radio', { name: /Your own cloud account/ }));
     fireEvent.change(screen.getByLabelText('Cloud vendor'), { target: { value: 'openai' } });
     expect(screen.queryByText('This endpoint will receive raw patient data')).toBeNull();

@@ -89,7 +89,7 @@ test.describe('inner regions and touch (AC-1, AC-2, AC-10)', () => {
   });
 
   test('long tab lists scroll inside themselves', async ({ page }) => {
-    await page.goto('/ai-services');
+    await page.goto('/ai-providers/vllm');
     const list = page.getByRole('tablist').first();
     await expect(list).toBeVisible();
     const state = await list.evaluate((el) => ({ overflowX: getComputedStyle(el).overflowX }));

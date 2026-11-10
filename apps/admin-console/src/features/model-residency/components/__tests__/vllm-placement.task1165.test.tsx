@@ -43,7 +43,7 @@ function stubFetch(handle: (call: Call) => Response | unknown): Call[] {
 }
 
 const PLACEMENT_URL = '/api/hope/admin/model-residency/vllm/placement';
-const CREDENTIAL_HREF = '/ai-providers#deployment-repository';
+const CREDENTIAL_HREF = '/platform-credentials#deployment-repository';
 const NO_TOKEN = { configured: false, enabled: true, baseUrl: 'https://git.example', project: 'arca/hope-v2-deployment', env: 'dev' };
 
 afterEach(() => {
@@ -96,7 +96,7 @@ describe('VllmPlacementStatus — the request lifecycle', () => {
     render(<VllmPlacementStatus view={makePlacementView({ credential: NO_TOKEN })} onRefresh={vi.fn()} refreshing={false} />);
     const callout = screen.getByTestId('vllm-placement-credential');
     expect(callout.textContent).toContain('No GitLab access token is stored for the deployment repository.');
-    expect(callout.textContent).toContain('AI providers → Deployment repository (GitLab)');
+    expect(callout.textContent).toContain('Platform credentials → Deployment repository (GitLab)');
     const link = within(callout).getByRole('link', { name: 'Set up the deployment repository' });
     expect(link.getAttribute('href')).toBe(CREDENTIAL_HREF);
   });
@@ -203,7 +203,7 @@ describe('VllmPlacementDialog — the per-pool editor', () => {
     [
       'PLACEMENT_CREDENTIAL_MISSING',
       refusal(503, { code: 'PLACEMENT_CREDENTIAL_MISSING', message: 'm' }),
-      'A platform admin sets the GitLab token under AI providers → Deployment repository (GitLab).',
+      'A platform admin sets the GitLab token under Platform credentials → Deployment repository (GitLab).',
     ],
     [
       'PLACEMENT_GIT_FAILED',

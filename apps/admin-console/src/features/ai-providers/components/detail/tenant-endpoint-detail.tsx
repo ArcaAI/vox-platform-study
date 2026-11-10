@@ -110,7 +110,7 @@ function EditEndpointDialog({ group, endpoint, open, onOpenChange }: { group: Pr
       open={open}
       onOpenChange={onOpenChange}
       title={`Edit ${group.name}`}
-      subtitle={`Tenant endpoint · ${endpoint.tenantName}`}
+      subtitle={`Tenant provider · ${endpoint.tenantName}`}
       actingOn={endpoint.tenantName}
       impactTitle="Patient data"
       impact={group.kind === 'self-hosted' ? ['This endpoint receives raw patient data with no pseudonymization.'] : ['This endpoint receives pseudonymized text.']}
@@ -185,7 +185,7 @@ export function TenantEndpointDetail({ id, tenantId }: { id: string; tenantId: s
           }
           meta={
             <span>
-              Tenant endpoint · {tenantName} · {group.typeLabel} · {group.kind === 'cloud' ? 'Cloud' : 'Self-hosted'}
+              Tenant provider · {tenantName} · {group.typeLabel} · {group.kind === 'cloud' ? 'Cloud' : 'Self-hosted'}
             </span>
           }
           actions={
@@ -207,7 +207,7 @@ export function TenantEndpointDetail({ id, tenantId }: { id: string; tenantId: s
             <Badge>Acting on: {tenantName}</Badge>
             <span className="min-w-0 flex-1">Every change needs a reason, is audited, and notifies {tenantName}’s admins with your name and reason.</span>
             <Link href="/ai-providers?tab=tenant-endpoints" className="underline underline-offset-4">
-              Back to all tenant endpoints
+              Back to all tenant providers
             </Link>
           </div>
           {group.kind === 'self-hosted' ? (

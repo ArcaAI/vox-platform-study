@@ -121,7 +121,7 @@ describe('Tenant endpoints tab (board AIProviders-TenantEndpoints, D-2)', () => 
   it('lists every tenant endpoint with its tenant, figures and a link carrying the tenant', async () => {
     stubProviderFetch({ rows: { [SYSTEM_TENANT]: BUILT_IN_ROWS }, activity: TENANT_ACTIVITY });
     renderView('?tab=tenant-endpoints');
-    const table = await screen.findByRole('table', { name: 'Tenant endpoints' });
+    const table = await screen.findByRole('table', { name: 'Tenant providers' });
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(2);
     const nilavu = within(table).getByRole('link', { name: 'Nilavu GPU server' }).closest('tr')!;
@@ -136,7 +136,7 @@ describe('Tenant endpoints tab (board AIProviders-TenantEndpoints, D-2)', () => 
     const idle = { connectionId: 'c-idle', provider: 'openai-compatible', service: 'llm', slug: 'idle-gpu', name: 'Idle GPU', kind: 'tenant', tenantId: KAYAL, tenantName: 'Kayal Health Network', attempts: 0, errors: 0, errorRatePct: 0, p95LatencyMs: null };
     stubProviderFetch({ rows: { [SYSTEM_TENANT]: BUILT_IN_ROWS }, activity: [...TENANT_ACTIVITY, idle] });
     renderView('?tab=tenant-endpoints');
-    const table = await screen.findByRole('table', { name: 'Tenant endpoints' });
+    const table = await screen.findByRole('table', { name: 'Tenant providers' });
     expect(within(table).getByRole('columnheader', { name: 'Status' })).toBeTruthy();
     expect(within(within(table).getByRole('link', { name: 'Nilavu GPU server' }).closest('tr')!).getByText('Serving')).toBeTruthy();
     expect(within(within(table).getByRole('link', { name: 'Idle GPU' }).closest('tr')!).getByText('No requests in 24 h')).toBeTruthy();
@@ -147,7 +147,7 @@ describe('Tenant endpoints tab (board AIProviders-TenantEndpoints, D-2)', () => 
   it('suspends with a required reason, naming the impact in numbers', async () => {
     const calls = stubProviderFetch({ rows: { [SYSTEM_TENANT]: BUILT_IN_ROWS }, activity: TENANT_ACTIVITY });
     renderView('?tab=tenant-endpoints');
-    const table = await screen.findByRole('table', { name: 'Tenant endpoints' });
+    const table = await screen.findByRole('table', { name: 'Tenant providers' });
     const kayal = within(table).getByRole('link', { name: 'Kayal Ollama' }).closest('tr')!;
     fireEvent.click(within(kayal).getByRole('button', { name: 'Suspend Kayal Ollama' }));
 
@@ -175,7 +175,7 @@ describe('Tenant endpoints tab (board AIProviders-TenantEndpoints, D-2)', () => 
   it('deletes only after a reason and the typed endpoint name', async () => {
     const calls = stubProviderFetch({ rows: { [SYSTEM_TENANT]: BUILT_IN_ROWS }, activity: TENANT_ACTIVITY });
     renderView('?tab=tenant-endpoints');
-    const table = await screen.findByRole('table', { name: 'Tenant endpoints' });
+    const table = await screen.findByRole('table', { name: 'Tenant providers' });
     const nilavu = within(table).getByRole('link', { name: 'Nilavu GPU server' }).closest('tr')!;
     fireEvent.click(within(nilavu).getByRole('button', { name: 'Delete Nilavu GPU server' }));
     const dialog = await screen.findByRole('alertdialog');
@@ -194,6 +194,6 @@ describe('Tenant endpoints tab (board AIProviders-TenantEndpoints, D-2)', () => 
   it('shows the empty state when no tenant endpoint served requests', async () => {
     stubProviderFetch({ rows: { [SYSTEM_TENANT]: BUILT_IN_ROWS }, activity: [] });
     renderView('?tab=tenant-endpoints');
-    expect(await screen.findByText('No tenant endpoints in the last 7 days')).toBeTruthy();
+    expect(await screen.findByText('No tenant providers in the last 7 days')).toBeTruthy();
   });
 });

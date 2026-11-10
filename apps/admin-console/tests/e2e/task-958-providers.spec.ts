@@ -1,10 +1,10 @@
 /**
  * TASK-958 D-10 — one vendor may hold SEVERAL accounts for a tenant, on the TASK-1166 redesign of
- * `/ai-providers` (Your endpoints · the endpoint's own page · Add endpoint).
+ * `/ai-providers` (Your providers · the endpoint's own page · Add endpoint).
  *
  * WHAT THIS PINS THAT A UNIT TEST CANNOT. The unit suite stubs `fetch`, so it proves the list
  * renders a payload. It cannot prove that two rows the gateway stores for one vendor come back as
- * two endpoints, each with its own page; that the Add endpoint page refuses a malformed id before
+ * two endpoints, each with its own page; that the Add provider page refuses a malformed id before
  * anything is written; or that deleting a default while a sibling lives is refused by the gateway
  * (409 `CONNECTION_IS_DEFAULT`, D-2/OQ-6) and said to the user rather than swallowed.
  *
@@ -93,7 +93,7 @@ async function deleteConnection(page: Page, tenantId: string, slug: string): Pro
 async function openYourEndpoints(page: Page): Promise<void> {
   await page.goto('/ai-providers');
   await expect(page.getByRole('heading', { level: 1, name: 'Providers' })).toBeVisible();
-  await page.getByRole('tab', { name: /^Your endpoints/ }).click();
+  await page.getByRole('tab', { name: /^Your providers/ }).click();
 }
 
 /** Settings → Delete endpoint → type the name → Delete. */
@@ -136,7 +136,7 @@ test.afterAll(async ({ browser }) => {
 });
 
 test.describe('TASK-958 — one vendor, several accounts', () => {
-  test('Your endpoints lists both accounts as separate rows, each opening its own page', async ({ page }) => {
+  test('Your providers lists both accounts as separate rows, each opening its own page', async ({ page }) => {
     const existing = (await listConnections(page, tenantId)).find((row) => slugOf(row) === PROVIDER);
     if (existing) {
       defaultName = existing.name || defaultName;
@@ -147,7 +147,7 @@ test.describe('TASK-958 — one vendor, several accounts', () => {
     expect(await putKeylessConnection(page, tenantId, SIBLING_SLUG, SIBLING_NAME)).toBeLessThan(300);
 
     await openYourEndpoints(page);
-    const table = page.getByRole('table', { name: 'Your endpoints' });
+    const table = page.getByRole('table', { name: 'Your providers' });
     await expect(table.getByRole('row').filter({ hasText: SIBLING_NAME })).toHaveCount(1);
     await expect(table.getByRole('row').filter({ hasText: defaultName })).toHaveCount(1);
 
@@ -162,7 +162,7 @@ test.describe('TASK-958 — one vendor, several accounts', () => {
     const before = (await listConnections(page, tenantId)).map(slugOf).sort();
 
     await page.goto('/ai-providers/new');
-    await expect(page.getByRole('heading', { level: 1, name: 'Add endpoint' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Add provider' })).toBeVisible();
     await page.getByRole('radio', { name: /Your own cloud account/ }).click();
     await page.getByLabel('Cloud vendor').selectOption(PROVIDER);
     await page.getByLabel('Name', { exact: true }).fill('E2E malformed id');
@@ -216,10 +216,10 @@ test.describe('TASK-958 — accessibility, themes and zoom', () => {
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {
-    test(`Your endpoints and a sibling's page pass axe (${colorScheme})`, async ({ page }) => {
+    test(`Your providers and a sibling's page pass axe (${colorScheme})`, async ({ page }) => {
       await page.emulateMedia({ colorScheme });
       await openYourEndpoints(page);
-      await expect(page.getByRole('table', { name: 'Your endpoints' }).getByRole('row').filter({ hasText: SIBLING_NAME })).toHaveCount(1);
+      await expect(page.getByRole('table', { name: 'Your providers' }).getByRole('row').filter({ hasText: SIBLING_NAME })).toHaveCount(1);
       await expectNoA11yViolations(page);
 
       await page.goto(`/ai-providers/${SIBLING_SLUG}`);
@@ -228,10 +228,10 @@ test.describe('TASK-958 — accessibility, themes and zoom', () => {
     });
   }
 
-  test('at 200 % zoom (640 CSS px) Your endpoints reflows with no horizontal page scrolling', async ({ page }) => {
+  test('at 200 % zoom (640 CSS px) Your providers reflows with no horizontal page scrolling', async ({ page }) => {
     await page.setViewportSize({ width: 640, height: 800 });
     await openYourEndpoints(page);
-    await expect(page.getByRole('table', { name: 'Your endpoints' })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Your providers' })).toBeVisible();
     // The table scrolls inside its own container; the page itself must not.
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);

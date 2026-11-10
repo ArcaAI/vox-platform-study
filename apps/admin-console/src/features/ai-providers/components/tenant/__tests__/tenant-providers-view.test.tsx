@@ -1,6 +1,6 @@
 /**
  * TASK-1166 W5-C1-T — the tenant admin's Providers list (boards `AIProviders-Tenant`,
- * `AIProviders-Tenant-Endpoints`): Built-in · Your endpoints, the per-tenant "Use for" switch on a
+ * `AIProviders-Tenant-Endpoints`): Built-in · Your providers, the per-tenant "Use for" switch on a
  * built-in self-hosted provider (OD-11), and no address or key for any built-in.
  */
 
@@ -49,9 +49,9 @@ describe('TenantProvidersView — header and tabs', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Providers' })).toBeDefined();
     expect(screen.getByRole('link', { name: 'Task defaults' }).getAttribute('href')).toBe('/task-defaults');
-    expect(screen.getByRole('link', { name: 'Add endpoint' }).getAttribute('href')).toBe('/ai-providers/new');
+    expect(screen.getByRole('link', { name: 'Add provider' }).getAttribute('href')).toBe('/ai-providers/new');
     await waitFor(() => expect(screen.getByRole('tab', { name: /Built-in\s*6/ })).toBeDefined());
-    expect(screen.getByRole('tab', { name: /Your endpoints\s*2/ })).toBeDefined();
+    expect(screen.getByRole('tab', { name: /Your providers\s*2/ })).toBeDefined();
     // No "Acting on" banner for the tenant's own admin.
     expect(screen.queryByText(/Acting on/)).toBeNull();
   });
@@ -119,7 +119,7 @@ describe('TenantProvidersView — Built-in tab', () => {
 
     const table = await screen.findByRole('table', { name: 'Built-in providers' });
     const azure = within(table).getByText('Azure OpenAI', { selector: 'p' }).closest('tr') as HTMLElement;
-    expect(within(azure).getByText(/Replaced by your endpoint/)).toBeDefined();
+    expect(within(azure).getByText(/Replaced by your provider/)).toBeDefined();
     expect(within(azure).getByRole('link', { name: 'Nilavu Azure' }).getAttribute('href')).toBe('/ai-providers/azure');
     expect(within(azure).queryByRole('switch')).toBeNull();
   });
@@ -204,7 +204,7 @@ describe('TenantProvidersView — Built-in tab', () => {
   });
 });
 
-describe('TenantProvidersView — Your endpoints tab', () => {
+describe('TenantProvidersView — Your providers tab', () => {
   it('lists the tenant’s endpoints with host or masked key, patient data, status and the last 24 h', async () => {
     stubProviderFetch({
       session: TENANT_SESSION,
@@ -214,11 +214,11 @@ describe('TenantProvidersView — Your endpoints tab', () => {
       ],
     });
     renderWithProviders(<TenantProvidersView scope={NILAVU_TENANT_SCOPE} />);
-    await screen.findByRole('tab', { name: /Your endpoints\s*2/ });
-    openTab(/Your endpoints/);
+    await screen.findByRole('tab', { name: /Your providers\s*2/ });
+    openTab(/Your providers/);
 
     expect(await screen.findByText('Self-hosted endpoints receive raw patient data')).toBeDefined();
-    const table = screen.getByRole('table', { name: 'Your endpoints' });
+    const table = screen.getByRole('table', { name: 'Your providers' });
     const gpu = within(table).getByText('Nilavu GPU server').closest('tr') as HTMLElement;
     expect(within(gpu).getByText('llm.nilavu-care.example')).toBeDefined();
     expect(within(gpu).getByText('Raw')).toBeDefined();
@@ -236,21 +236,21 @@ describe('TenantProvidersView — Your endpoints tab', () => {
   it('shows the empty state with the two ways to add an endpoint', async () => {
     stubProviderFetch({ session: TENANT_SESSION, rows: { [NILAVU]: nilavuTenantRows([]) } });
     renderWithProviders(<TenantProvidersView scope={NILAVU_TENANT_SCOPE} />);
-    await screen.findByRole('tab', { name: /Your endpoints\s*0/ });
-    openTab(/Your endpoints/);
+    await screen.findByRole('tab', { name: /Your providers\s*0/ });
+    openTab(/Your providers/);
 
-    expect(await screen.findByText('No endpoints yet')).toBeDefined();
+    expect(await screen.findByText('No providers yet')).toBeDefined();
     expect(screen.getByText('Your own model server')).toBeDefined();
     expect(screen.getByText('Your own cloud account')).toBeDefined();
-    expect(screen.queryByRole('table', { name: 'Your endpoints' })).toBeNull();
+    expect(screen.queryByRole('table', { name: 'Your providers' })).toBeNull();
   });
 
   it('has no axe violations', async () => {
     stubProviderFetch({ session: TENANT_SESSION, rows: { [NILAVU]: nilavuTenantRows() } });
     const { container } = renderWithProviders(<TenantProvidersView scope={NILAVU_TENANT_SCOPE} />);
-    await screen.findByRole('tab', { name: /Your endpoints\s*2/ });
-    openTab(/Your endpoints/);
-    await screen.findByRole('table', { name: 'Your endpoints' });
+    await screen.findByRole('tab', { name: /Your providers\s*2/ });
+    openTab(/Your providers/);
+    await screen.findByRole('table', { name: 'Your providers' });
     expect(await axe(container)).toHaveNoViolations();
   });
 });

@@ -1,5 +1,5 @@
 /**
- * TASK-1166 W5-C2 (AC-C, D-3) — the agent model picker groups its options Built-in / Your endpoints, and a built-in model the plan leaves
+ * TASK-1166 W5-C2 (AC-C, D-3) — the agent model picker groups its options Built-in / Your providers, and a built-in model the plan leaves
  * out or the hospital switched off is listed, disabled, with the reason.
  */
 import { useState } from 'react';
@@ -58,13 +58,13 @@ function stubCatalogue() {
   vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => (String(input).includes('ai-models/catalogue') ? Response.json(CATALOGUE) : Response.json(null))));
 }
 
-describe('ModelPicker — Built-in / Your endpoints (TASK-1166)', () => {
-  it('groups the providers Built-in first, then Your endpoints', async () => {
+describe('ModelPicker — Built-in / Your providers (TASK-1166)', () => {
+  it('groups the providers Built-in first, then Your providers', async () => {
     stubCatalogue();
     renderWithProviders(<Host />);
     fireEvent.click(await screen.findByLabelText('Provider'));
     const builtIn = await screen.findByRole('group', { name: 'Built-in' });
-    const yours = screen.getByRole('group', { name: 'Your endpoints' });
+    const yours = screen.getByRole('group', { name: 'Your providers' });
     expect(within(builtIn).getByRole('option', { name: 'Hope provider' })).toBeTruthy();
     expect(within(yours).getByRole('option', { name: 'Self-hosted · Nilavu GPU server' })).toBeTruthy();
     expect(builtIn.compareDocumentPosition(yours) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

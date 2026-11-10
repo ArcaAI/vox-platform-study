@@ -42,7 +42,7 @@ afterEach(() => {
 });
 
 describe('ModelPicker', () => {
-  it('groups the single Hope provider as Built-in first, then BYO providers as Your endpoints (TASK-1166)', async () => {
+  it('groups the single Hope provider as Built-in first, then BYO providers as Your providers (TASK-1166)', async () => {
     renderWithProviders(<Host />);
     fireEvent.click(await screen.findByLabelText('Provider'));
     const options = await screen.findAllByRole('option');

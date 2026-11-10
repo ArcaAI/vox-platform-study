@@ -75,17 +75,17 @@ export function TenantAiUsageSection({ tenantId }: { tenantId: string }) {
         <Card className="gap-2 p-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 className="text-sm font-medium">
-              Tenant endpoints <span className="text-muted-foreground font-normal">{endpoints.length}</span>
+              Tenant providers <span className="text-muted-foreground font-normal">{endpoints.length}</span>
             </h3>
             <Link href="/ai-providers" className="text-foreground text-sm underline-offset-4 hover:underline">
               Open in Providers
             </Link>
           </div>
           {endpoints.length === 0 ? (
-            <p className="text-muted-foreground text-sm">No tenant endpoints</p>
+            <p className="text-muted-foreground text-sm">No tenant providers</p>
           ) : (
             <div className="overflow-x-auto">
-              <Table aria-label="Tenant endpoints">
+              <Table aria-label="Tenant providers">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Endpoint</TableHead>

@@ -85,7 +85,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     try {
       await page.goto(`/ai-providers/${PROVIDER}`);
-      await expect(page.getByText(/^Your endpoint · /)).toBeVisible();
+      await expect(page.getByText(/^Your provider · /)).toBeVisible();
       // The probe is stubbed, so it goes nowhere; a keyless row needs no typed key on this page.
       await page.getByRole('button', { name: 'Test connection' }).click();
       await expect(page.getByText('Connected').first()).toBeVisible();

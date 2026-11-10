@@ -77,7 +77,7 @@ describe('YourEndpointDetail — overview', () => {
     renderWithProviders(<YourEndpointDetail id="nilavu-gpu" scope={NILAVU_TENANT_SCOPE} />);
 
     expect(await screen.findByRole('heading', { level: 1, name: /Nilavu GPU server/ })).toBeDefined();
-    expect(screen.getByText('Your endpoint · Custom (OpenAI-compatible) · Self-hosted')).toBeDefined();
+    expect(screen.getByText('Your provider · Custom (OpenAI-compatible) · Self-hosted')).toBeDefined();
     expect(screen.getAllByText('Healthy').length).toBeGreaterThan(0);
     expect(screen.getByText('https://llm.nilavu-care.example/v1')).toBeDefined();
     expect(screen.getByText('This endpoint receives raw patient data')).toBeDefined();
