@@ -1099,6 +1099,9 @@ export class TranscriptionJobController {
       // exactly the tenant choice that matters.
       ...(autoSwitchEnabled !== undefined ? { autoSwitchEnabled } : {}),
       ...(consecutiveFailureThreshold !== undefined ? { consecutiveFailureThreshold } : {}),
+      // TASK-1169 AC-16 — the chain left the platform default out (tenant switch off for
+      // stt.transcribe); apps/stt names a run-out PLATFORM_DEFAULTS_OFF. Omitted otherwise.
+      ...(resolved.platformDefaultsOff ? { platformDefaultsOff: true as const } : {}),
       ...(body.startOn ? { startOn: body.startOn } : {}),
       // Dual-/multi-mic source count for STT usage repricing.
       ...(body.channelCount !== undefined ? { channelCount: body.channelCount } : {}),

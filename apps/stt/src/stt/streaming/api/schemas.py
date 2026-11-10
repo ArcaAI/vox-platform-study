@@ -88,6 +88,17 @@ class CreateStreamingSessionRequest(BaseModel):
             "session proceeds on the primary (fail-open)."
         ),
     )
+    platform_defaults_off: bool = Field(
+        default=False,
+        description=(
+            "TASK-1169 — the gateway resolved this session with the platform default "
+            "left out of the chain (the tenant's 'Follow platform defaults' switch is off "
+            "for stt.transcribe). Sent only when true, beside `provider_overrides` and "
+            "never inside `resolved_spec`. When the chain runs out, create answers 503 "
+            "`{code: PLATFORM_DEFAULTS_OFF, message}` and a live session publishes one "
+            "coded error entry; without it every outcome is unchanged."
+        ),
+    )
     auto_switch_enabled: bool | None = Field(
         default=None,
         description=(
