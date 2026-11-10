@@ -7,7 +7,7 @@ const TENANT = '50000000-0000-0000-0000-000000000000';
 const spec = { schemaVersion: 1, runtimeKey: 'agent-v-1', agent: { slug: 'platform-transcription', versionId: 'agent-v-1' }, fallback: { kind: 'none', spec: null } };
 
 function make(resolved: Record<string, unknown>) {
-  const realtimeService = { dispatchDramatiqJob: vi.fn(async () => undefined) };
+  const realtimeService = { dispatchDramatiqJob: vi.fn(async (_job: Record<string, unknown>) => undefined) };
   const controller = new AgentController(
     {} as never, {} as never, {} as never,
     { get: vi.fn((key: string) => (key === 'tenantId' ? TENANT : key === 'user' ? { id: 'u1' } : undefined)) } as never,
