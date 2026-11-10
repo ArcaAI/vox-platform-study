@@ -6,9 +6,13 @@ import { HOPE_SERVICE_IDS } from './dto/hope-services.response';
 import type { HopeServiceId, HopeServiceResponse, HopeServicesResponse, HopeServiceStatus } from './dto/hope-services.response';
 import { IHopeServicesService } from './IHopeServicesService';
 import { IInferenceReadinessService } from './IInferenceReadinessService';
+import { STT_BATCH_QUEUE_LAYOUT, STT_BATCH_WORKER_TTL_SECONDS } from './inference-readiness.constants';
 import type { InferenceReadinessSnapshot, ReadinessServiceEntry } from './inference-readiness.types';
 
-/** Heartbeat key per service. The STT worker writes none. */
+/**
+ * Heartbeat key per HTTP service (the gateway cron). The STT batch worker has none there: it is read
+ * from `snapshot.sttBatch` (TASK-1170).
+ */
 const HEARTBEAT_KEY: Record<HopeServiceId, string | null> = { stt: 'stt', 'stt-worker': null, nlp: 'nlp', guardrail: 'guardrail', tts: 'tts' };
 
 /** The connection plane a service's models are reached through, when there is one. */
@@ -37,8 +41,8 @@ const NOT_READY = new Set(['engine_down', 'weights_missing']);
 /**
  * HopeServicesService — TASK-1168 OD-4. Reads NOTHING live: status is the stored
  * readiness snapshot, models are the SYSTEM catalogue (one read), connections are
- * one list per connection plane. Version is always `null` today: the snapshot's
- * heartbeat carries none (OD-7).
+ * one list per connection plane. Versions, the batch worker and the `stt_batch` queue come
+ * from the same snapshot (TASK-1170).
  */
 @Injectable()
 export class HopeServicesService implements IHopeServicesService {
@@ -79,7 +83,7 @@ export class HopeServicesService implements IHopeServicesService {
   ): HopeServiceResponse {
     const heartbeatKey = HEARTBEAT_KEY[id];
     const entry = heartbeatKey ? snapshot?.services.find((s) => s.key === heartbeatKey) : undefined;
-    const { status, detail } = this.status(id, snapshot, entry, models);
+    const { status, detail } = id === 'stt-worker' ? this.workerStatus(snapshot) : this.status(snapshot, entry, models);
 
     // A self-hosted connection the service's own models are served through (the HOPE vLLM pool for
     // the vLLM Whisper build). In-process models (provider `built-in`) are reached through none.
@@ -92,21 +96,36 @@ export class HopeServicesService implements IHopeServicesService {
       id,
       status,
       detail,
-      version: null,
+      version: (id === 'stt-worker' ? snapshot?.sttBatch?.worker?.version : entry?.version) ?? null,
       checkedAt: status === 'NOT_CHECKED' ? null : (snapshot?.checkedAt ?? null),
       models: models.map((m) => ({ id: m.id, slug: m.slug, name: m.name ?? null })),
       reachedThrough: via ? { connectionId: via.id, slug: via.slug, name: via.name ?? via.slug } : null,
-      queue: id === 'stt-worker' ? { name: 'stt-batch', depth: null, oldestAgeMs: null } : null,
+      queue: id === 'stt-worker' ? this.queue(snapshot) : null,
     };
   }
 
+  /** AC-12/13/15: reported whatever the worker's state — a backlog matters most when nobody drains it. */
+  private queue(snapshot: InferenceReadinessSnapshot | null): NonNullable<HopeServiceResponse['queue']> {
+    const queue = snapshot?.sttBatch?.queue;
+    const depth = queue?.depth ?? null;
+    const oldest = queue?.oldestEnqueuedAt ? Date.parse(queue.oldestEnqueuedAt) : NaN;
+    const oldestAgeMs = snapshot && Number.isFinite(oldest) ? Math.max(0, Date.parse(snapshot.checkedAt) - oldest) : null;
+    return { name: STT_BATCH_QUEUE_LAYOUT.queue, depth, oldestAgeMs };
+  }
+
+  /** AC-10/11: live heartbeat keys → HEALTHY; none → UNREACHABLE; not looked (or no observation) → NOT_CHECKED. */
+  private workerStatus(snapshot: InferenceReadinessSnapshot | null): { status: HopeServiceStatus; detail: string | null } {
+    const worker = snapshot?.sttBatch?.worker;
+    if (!worker) return { status: 'NOT_CHECKED', detail: null };
+    if (!worker.healthy) return { status: 'UNREACHABLE', detail: `No batch worker has reported in the last ${STT_BATCH_WORKER_TTL_SECONDS} s.` };
+    return { status: 'HEALTHY', detail: null };
+  }
+
   private status(
-    id: HopeServiceId,
     snapshot: InferenceReadinessSnapshot | null,
     entry: ReadinessServiceEntry | undefined,
     models: AiModelEntity[],
   ): { status: HopeServiceStatus; detail: string | null } {
-    if (id === 'stt-worker') return { status: 'NOT_CHECKED', detail: 'The worker does not report its health yet.' };
     if (!snapshot || !entry || !entry.lastSeenAt) return { status: 'NOT_CHECKED', detail: null };
     if (!entry.healthy) return { status: 'UNREACHABLE', detail: 'Not answering.' };
 

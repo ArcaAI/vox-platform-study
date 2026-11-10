@@ -110,6 +110,26 @@ export interface IRedisCacheService {
   hset(key: string, field: string, value: string): Promise<void>;
 
   /**
+   * Length of a Redis list (LLEN). TASK-1170: the `stt_batch` queue depth.
+   * @returns The length (0 for a missing key), or `null` when Redis is unavailable or the call
+   *          failed — an outage must not read as an empty list.
+   */
+  llen(key: string): Promise<number | null>;
+
+  /**
+   * A slice of a Redis list (LRANGE, inclusive bounds).
+   * @returns The elements (empty if missing, not connected, or the call failed)
+   */
+  lrange(key: string, start: number, stop: number): Promise<string[]>;
+
+  /**
+   * Several fields of a Redis hash in one call (HMGET).
+   * @returns One value per field, in order; `null` for a missing field, and all-`null` when
+   *          Redis is unavailable or the call failed. No call is made for an empty field list.
+   */
+  hmget(key: string, fields: string[]): Promise<(string | null)[]>;
+
+  /**
    * Add a member to a Redis set (SADD). Idempotent — re-adding an existing
    * member is a no-op.
    * @param key - Set key
@@ -701,6 +721,70 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnAp
         field,
         error: error instanceof Error ? error.message : String(error),
       });
+    }
+  }
+
+  /**
+   * Length of a Redis list (LLEN). `null` = unknown (not connected, or the call failed).
+   */
+  async llen(key: string): Promise<number | null> {
+    if (!this.isConnected()) {
+      return null;
+    }
+
+    try {
+      return await this.redis!.llen(key);
+    } catch (error) {
+      this.logger.error({
+        message: 'Failed to llen list',
+        key,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
+  /**
+   * A slice of a Redis list (LRANGE, inclusive bounds).
+   */
+  async lrange(key: string, start: number, stop: number): Promise<string[]> {
+    if (!this.isConnected()) {
+      return [];
+    }
+
+    try {
+      return await this.redis!.lrange(key, start, stop);
+    } catch (error) {
+      this.logger.error({
+        message: 'Failed to lrange list',
+        key,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return [];
+    }
+  }
+
+  /**
+   * Several fields of a Redis hash (HMGET), one value per field in order.
+   */
+  async hmget(key: string, fields: string[]): Promise<(string | null)[]> {
+    if (fields.length === 0) {
+      return [];
+    }
+    if (!this.isConnected()) {
+      return fields.map(() => null);
+    }
+
+    try {
+      return await this.redis!.hmget(key, ...fields);
+    } catch (error) {
+      this.logger.error({
+        message: 'Failed to hmget from hash',
+        key,
+        fieldCount: fields.length,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return fields.map(() => null);
     }
   }
 

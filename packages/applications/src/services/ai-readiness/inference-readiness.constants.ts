@@ -96,3 +96,38 @@ export const PLATFORM_SELF_HOST_SENTINEL = PLATFORM_SELF_HOST_MODEL_PROVIDER;
 export function normalizeEngineProvider(provider: string): string {
   return provider === 'lmstudio' ? 'lm-studio' : provider;
 }
+
+/**
+ * TASK-1170 — key prefix of the STT batch (Dramatiq) worker heartbeat: `stt:batch-worker:<host>:<pid>`,
+ * one TTL'd key per worker process. Frozen by `tests/contracts/stt-batch-worker-heartbeat.fixture.json`
+ * — a protocol identifier, not configuration. NOT `stt:worker:`, which is the STREAMING worker's key.
+ */
+export const STT_BATCH_WORKER_KEY_PREFIX = 'stt:batch-worker:';
+
+/** The worker heartbeat payload's `schemaVersion` and `service` the reader accepts (same fixture). */
+export const STT_BATCH_WORKER_HEARTBEAT_SCHEMA_VERSION = 1;
+export const STT_BATCH_WORKER_SERVICE = 'stt-worker';
+
+/**
+ * The worker key's TTL as the worker sets it (3 × its 15 s liveness tick). The gateway does not
+ * measure staleness itself — an expired key IS a dead worker — so this only words the detail.
+ */
+export const STT_BATCH_WORKER_TTL_SECONDS = 45;
+
+/** SCAN `COUNT` hint for the worker keys: one round-trip for any realistic worker fleet. */
+export const STT_BATCH_WORKER_SCAN_COUNT = 200;
+
+/**
+ * Dramatiq's Redis layout of the STT batch queue (Dramatiq 2.x, default namespace). Frozen by
+ * `tests/contracts/dramatiq-stt-batch-queue.fixture.json`; `message_timestamp` is epoch ms.
+ * `oldestScanLimit` bounds the oldest-job scan (requeues RPUSH to the tail, so the head alone is
+ * not the oldest).
+ */
+export const STT_BATCH_QUEUE_LAYOUT = {
+  namespace: 'dramatiq',
+  queue: 'stt_batch',
+  idsKey: 'dramatiq:stt_batch',
+  bodiesKey: 'dramatiq:stt_batch.msgs',
+  timestampField: 'message_timestamp',
+  oldestScanLimit: 100,
+} as const;

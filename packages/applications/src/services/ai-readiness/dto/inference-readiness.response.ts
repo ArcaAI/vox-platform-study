@@ -98,7 +98,8 @@ export function toInferenceReadinessResponse(snapshot: InferenceReadinessSnapsho
   return {
     checkedAt: snapshot.checkedAt,
     engines: snapshot.engines,
-    services: snapshot.services,
+    // Explicit projection (TASK-1170 OQ-3): the snapshot entry carries `version`, this contract does not.
+    services: snapshot.services.map(({ key, healthy, lastSeenAt }) => ({ key, healthy, lastSeenAt })),
     models: Object.values(snapshot.models),
   };
 }

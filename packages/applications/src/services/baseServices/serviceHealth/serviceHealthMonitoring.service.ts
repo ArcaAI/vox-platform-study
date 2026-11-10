@@ -135,6 +135,7 @@ export class ServiceHealthMonitoringService implements IServiceHealthMonitoringS
     const startTime = Date.now();
     let status: 'up' | 'down' = 'down';
     let responseTime = 0;
+    let version: string | undefined;
 
     try {
       const controller = new AbortController();
@@ -145,9 +146,11 @@ export class ServiceHealthMonitoringService implements IServiceHealthMonitoringS
         signal: controller.signal,
       });
 
-      clearTimeout(timeoutId);
       responseTime = Date.now() - startTime;
       status = response.ok ? 'up' : 'down';
+      // The body read stays under the same 5 s abort as the request (TASK-1170).
+      if (response.ok) version = await this.readVersion(response);
+      clearTimeout(timeoutId);
 
       this.logger.debug({
         message: 'Health check completed',
@@ -166,10 +169,26 @@ export class ServiceHealthMonitoringService implements IServiceHealthMonitoringS
       });
     }
 
-    await this.storeHeartbeat(service.key, { status, responseTime });
+    await this.storeHeartbeat(service.key, { status, responseTime, version });
   }
 
-  private async storeHeartbeat(serviceKey: string, data: { status: 'up' | 'down'; responseTime: number }): Promise<void> {
+  /**
+   * TASK-1170 — the `version` every HOPE service returns from `/health` (`BuildInfoReader`).
+   * Never throws: a body that is absent, not JSON, or carries no non-empty string `version`
+   * yields `undefined`, and the record is stored exactly as before.
+   */
+  private async readVersion(response: Response): Promise<string | undefined> {
+    if (typeof response.json !== 'function') return undefined;
+    try {
+      const body = (await response.json()) as { version?: unknown } | null;
+      const version = body?.version;
+      return typeof version === 'string' && version.length > 0 ? version : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private async storeHeartbeat(serviceKey: string, data: { status: 'up' | 'down'; responseTime: number; version?: string }): Promise<void> {
     if (!this.redis) {
       this.logger.warn({
         message: 'Heartbeat storage skipped',
@@ -184,6 +203,7 @@ export class ServiceHealthMonitoringService implements IServiceHealthMonitoringS
       timestamp: new Date().toISOString(),
       status: data.status,
       responseTime: data.responseTime,
+      ...(data.version ? { version: data.version } : {}),
     };
 
     try {

@@ -9,6 +9,7 @@ import { HopeServicesService } from './hope-services.service';
 import { IHopeServicesService } from './IHopeServicesService';
 import { IInferenceReadinessService } from './IInferenceReadinessService';
 import { InferenceReadinessService } from './inference-readiness.service';
+import { SttBatchReader } from './stt-batch.reader';
 
 /**
  * The readiness sweep (TASK-890 §3.12).
@@ -34,6 +35,7 @@ import { InferenceReadinessService } from './inference-readiness.service';
   providers: [
     { provide: IInferenceReadinessService, useClass: InferenceReadinessService },
     { provide: IHopeServicesService, useClass: HopeServicesService },
+    SttBatchReader,
   ],
   exports: [IInferenceReadinessService, IHopeServicesService],
 })

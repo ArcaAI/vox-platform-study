@@ -20,7 +20,7 @@ export class HopeServiceConnectionResponse {
 }
 
 export class HopeServiceQueueResponse {
-  @ApiProperty({ example: 'stt-batch' }) name!: string;
+  @ApiProperty({ example: 'stt_batch', description: 'The Dramatiq queue name.' }) name!: string;
   @ApiProperty({ nullable: true, type: Number, description: 'Jobs waiting. `null` = the service does not report it.' }) depth!: number | null;
   @ApiProperty({ nullable: true, type: Number, description: 'Age of the oldest waiting job in ms. `null` = not reported.' }) oldestAgeMs!:
     number | null;

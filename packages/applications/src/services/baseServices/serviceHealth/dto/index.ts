@@ -10,6 +10,11 @@ export interface HeartbeatRecord {
   timestamp: string;
   status: 'up' | 'down';
   responseTime: number;
+  /**
+   * TASK-1170 — the `version` the service reported in its `/health` body. Absent when the check
+   * failed, the body carried none, or the record was written before TASK-1170.
+   */
+  version?: string;
 }
 
 /**
