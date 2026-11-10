@@ -145,6 +145,39 @@ class TtsRoutingUnconfiguredError(AllProvidersUnavailableError):
         self.voice_id = voice_id
 
 
+#: TASK-1169 — the one fixed, PHI-free sentence a flagged run-out answers with (frozen contract).
+PLATFORM_DEFAULTS_OFF_MESSAGE = (
+    "No model could serve this request and platform defaults are off for this task, "
+    "so the platform default was not tried."
+)
+#: TASK-1169 — the stable code the endpoints answer (HTTP ``detail.code``, WS ``code``).
+PLATFORM_DEFAULTS_OFF_CODE = "PLATFORM_DEFAULTS_OFF"
+
+
+class PlatformDefaultsOffError(AllProvidersUnavailableError):
+    """TASK-1169 (AC-9, AC-10) — the chain ran out, and the platform default was not in it.
+
+    Raised only when the gateway flagged the request (``platform_defaults_off``: the tenant's
+    "Follow platform defaults" switch left the platform tier out) and every candidate failed or
+    none was left. A walk the retry budget stopped keeps the plain error. Subclasses
+    ``AllProvidersUnavailableError`` so every existing handler still treats it as unavailable.
+    """
+
+    def __init__(self, voice_id: str) -> None:
+        RuntimeError.__init__(self, PLATFORM_DEFAULTS_OFF_MESSAGE)
+        self.voice_id = voice_id
+
+
+def _platform_defaults_off(voice_id: str, tenant_id: str | None) -> PlatformDefaultsOffError:
+    logger.warning(
+        "tts.platform_defaults_off",
+        tenant_id=tenant_id,
+        task_key="tts.synthesize",
+        reason="platform-defaults-off",
+    )
+    return PlatformDefaultsOffError(voice_id)
+
+
 # Per-tenant BYO credentials the gateway decrypts + injects, keyed by CONNECTION KEY
 # (TASK-958) — the tenant connection's ``slug`` for a tenant row, the provider/engine name
 # for a platform row:
@@ -542,6 +575,7 @@ class TTSRouter:
         provider_overrides: ProviderOverrides | None = None,
         timing: dict[str, float] | None = None,
         live: bool = False,
+        platform_defaults_off: bool = False,
     ) -> AsyncIterator[AudioChunk]:
         """Failover chain, as before. ``live`` picks the retry lane: a speech stream is live, a
         whole-file answer is batch work (the two ``inference.retry.*`` settings say so).
@@ -557,15 +591,19 @@ class TTSRouter:
         requested_voice = voice_id or spec.primary.parameters.voice or ""
         if not candidates:
             TTS_REQUESTS.labels(provider="none", locale="", status="unavailable").inc()
+            if platform_defaults_off:
+                raise _platform_defaults_off(requested_voice, spec.agent.tenant_id)
             raise TtsRoutingUnconfiguredError(requested_voice)
 
         last_exc: Exception | None = None
         failed_from: str | None = None
+        budget_stopped = False
         retry = spec.fallback.retry
         lane = (retry.live if live else retry.batch) if retry else None
         budget = _RetryBudget(lane)
         for index, candidate in enumerate(candidates):
             if index > 0 and not budget.allows_next_candidate():
+                budget_stopped = True
                 break
             name = candidate.engine or ""
             req = self._request_for(
@@ -664,6 +702,8 @@ class TTSRouter:
                     TTS_ACTIVE_STREAMS.labels(provider=name).dec()
 
         TTS_REQUESTS.labels(provider="none", locale="", status="unavailable").inc()
+        if platform_defaults_off and not budget_stopped:
+            raise _platform_defaults_off(requested_voice, spec.agent.tenant_id) from last_exc
         raise AllProvidersUnavailableError(requested_voice) from last_exc
 
     def stream(
@@ -675,6 +715,7 @@ class TTSRouter:
         speed: float = 1.0,
         request_id: str = "",
         provider_overrides: ProviderOverrides | None = None,
+        platform_defaults_off: bool = False,
     ) -> SynthesisStream:
         """Open a duplex stream: incremental text in, audio frames out.
 
@@ -697,6 +738,8 @@ class TTSRouter:
         ]
         if not candidates:
             TTS_REQUESTS.labels(provider="none", locale="", status="unavailable").inc()
+            if platform_defaults_off:
+                raise _platform_defaults_off(requested_voice, spec.agent.tenant_id)
             raise TtsRoutingUnconfiguredError(requested_voice)
 
         first = candidates[0]
@@ -738,6 +781,8 @@ class TTSRouter:
             request_id=request_id,
             provider_overrides=provider_overrides,
             retry=spec.fallback.retry.live if spec.fallback.retry else None,
+            platform_defaults_off=platform_defaults_off,
+            tenant_id=spec.agent.tenant_id,
         )
         binding = first.binding_for(voice_id)
         locale = (binding.locale if binding else None) or first.parameters.language or ""
@@ -798,8 +843,12 @@ class _ChainSynthesizer:
         request_id: str,
         provider_overrides: ProviderOverrides | None = None,
         retry: TtsSpecRetryLane | None = None,
+        platform_defaults_off: bool = False,
+        tenant_id: str | None = None,
     ) -> None:
         self._router = router
+        self._platform_defaults_off = platform_defaults_off
+        self._tenant_id = tenant_id
         self._retry = retry
         self._candidates = candidates
         self._voice_id = voice_id
@@ -855,9 +904,11 @@ class _ChainSynthesizer:
 
         last_exc: Exception | None = None
         failed_from: str | None = None
+        budget_stopped = False
         budget = _RetryBudget(self._retry)
         for index, candidate in enumerate(self._candidates):
             if index > 0 and not budget.allows_next_candidate():
+                budget_stopped = True
                 break
             name = candidate.engine or ""
             if r.breaker(r._breaker_name(candidate)).is_open():
@@ -918,4 +969,6 @@ class _ChainSynthesizer:
                 finally:
                     metered.finish(STATUS_CANCELLED)
 
+        if self._platform_defaults_off and not budget_stopped:
+            raise _platform_defaults_off(self._voice_id or "", self._tenant_id) from last_exc
         raise AllProvidersUnavailableError(self._voice_id or "") from last_exc

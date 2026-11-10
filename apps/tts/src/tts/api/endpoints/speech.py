@@ -26,7 +26,11 @@ from tts.core.usage import (
     record_usage_metrics,
 )
 from tts.providers.base import CONTENT_TYPES, AudioChunk, AudioFormat
-from tts.routing.router import AllProvidersUnavailableError
+from tts.routing.router import (
+    PLATFORM_DEFAULTS_OFF_CODE,
+    AllProvidersUnavailableError,
+    PlatformDefaultsOffError,
+)
 from tts.spec import ResolvedTtsCandidate, ResolvedTtsSpec, candidate_chain
 
 router = APIRouter(tags=["speech"])
@@ -60,6 +64,10 @@ class SpeechRequest(BaseModel):
     # Decrypted per-tenant BYO provider credentials, gateway-injected. They ride BESIDE the spec
     # rather than on it: a credential must never travel on a document anything might persist.
     provider_overrides: dict[str, dict[str, str]] | None = None
+    # TASK-1169 (OD-5) — the gateway sets this only when the tenant's "Follow platform defaults"
+    # switch left the platform default out of the chain. Beside the spec, never on it: the spec is
+    # the `extra='forbid'` parity-pinned contract. A flagged run-out answers its own code.
+    platform_defaults_off: bool = False
 
 
 @router.post("/audio/speech")
@@ -121,6 +129,7 @@ async def create_speech(body: SpeechRequest, request: Request) -> Response:
         provider_overrides=body.provider_overrides,
         timing=timing,
         live=body.stream_format is not None,
+        platform_defaults_off=body.platform_defaults_off,
     )
 
     # Prime the generator so provider-availability errors become an HTTP status
@@ -133,6 +142,10 @@ async def create_speech(body: SpeechRequest, request: Request) -> Response:
     except StopAsyncIteration:
         first = None
         exhausted = True
+    except PlatformDefaultsOffError as exc:
+        raise HTTPException(
+            status_code=503, detail={"code": PLATFORM_DEFAULTS_OFF_CODE, "message": str(exc)}
+        ) from exc
     except AllProvidersUnavailableError as exc:
         raise HTTPException(
             status_code=503, detail="no TTS provider available for this voice"

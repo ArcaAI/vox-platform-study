@@ -106,6 +106,11 @@ interface Bridge {
   spec: ResolvedTtsSpec | null;
   /** Decrypted BYO provider credentials injected into the init frame; null = none. */
   providerOverrides: ProviderOverrides | null;
+  /**
+   * TASK-1169 (AC-14) — the resolved session left the platform default out; the init frame then
+   * carries `platform_defaults_off: true`, and apps/tts names a run-out `PLATFORM_DEFAULTS_OFF`.
+   */
+  platformDefaultsOff?: true;
   /** The client's first `init` frame is enriched with the tenant config exactly once. */
   initEnriched: boolean;
   // Carried so the usage-frame handler can build the ledger
@@ -374,11 +379,13 @@ export class TtsWsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     // the cause would be invisible to the operator AND to the user).
     let spec: ResolvedTtsSpec | null = null;
     let providerOverrides: ProviderOverrides | null = null;
+    let platformDefaultsOff: true | undefined;
     if (this.ttsAgentResolver && tenantId) {
       try {
         const resolved = await resolveTtsRequestConfig(tenantId, { ttsAgentResolver: this.ttsAgentResolver });
         spec = resolved.spec;
         providerOverrides = resolved.overrides;
+        platformDefaultsOff = resolved.platformDefaultsOff;
       } catch (err) {
         this.logger.warn({
           message: 'Tenant TTS agent resolve failed; the session will end in a provider-unavailable frame',
@@ -412,6 +419,7 @@ export class TtsWsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       upstreamOpen: false,
       spec,
       providerOverrides,
+      ...(platformDefaultsOff ? { platformDefaultsOff } : {}),
       initEnriched: false,
       sessionId,
       tenantId,
@@ -530,6 +538,7 @@ export class TtsWsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       const resolved = await resolveTtsRequestConfig(bridge.tenantId, { ttsAgentResolver: this.ttsAgentResolver, agentSlug });
       bridge.spec = resolved.spec;
       bridge.providerOverrides = resolved.overrides;
+      bridge.platformDefaultsOff = resolved.platformDefaultsOff;
       return true;
     } catch (err) {
       this.logger.warn({
@@ -605,8 +614,16 @@ export class TtsWsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     // text frame — with no resolver, and on any init after the first (TASK-1012 L-1).
     // TASK-1036 §3.2 — `agentSlug` is a GATEWAY selector (resolved in `resolveNamedAgent`); it
     // never travels upstream, where the resolved spec already says which agent speaks.
-    const callerSelected = 'resolved_spec' in parsed || 'provider_overrides' in parsed || 'agentSlug' in parsed;
-    const { resolved_spec: _callerSpec, provider_overrides: _callerOverrides, agentSlug: _agentSlug, ...clean } = parsed;
+    // TASK-1169 — `platform_defaults_off` is part of the resolution too; a client's is dropped.
+    const callerSelected =
+      'resolved_spec' in parsed || 'provider_overrides' in parsed || 'agentSlug' in parsed || 'platform_defaults_off' in parsed;
+    const {
+      resolved_spec: _callerSpec,
+      provider_overrides: _callerOverrides,
+      agentSlug: _agentSlug,
+      platform_defaults_off: _callerFlag,
+      ...clean
+    } = parsed;
     if (clean.type !== 'init' || bridge.initEnriched || (!bridge.spec && !bridge.providerOverrides)) {
       return callerSelected ? Buffer.from(JSON.stringify(clean)) : data;
     }
@@ -620,6 +637,9 @@ export class TtsWsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
     if (bridge.providerOverrides && Object.keys(bridge.providerOverrides).length > 0) {
       enriched.provider_overrides = bridge.providerOverrides;
+    }
+    if (bridge.platformDefaultsOff) {
+      enriched.platform_defaults_off = true;
     }
     // Buffer (not string) to satisfy WebSocket.RawData; isBinary stays false, so
     // ws still ships it as a TEXT frame — tts parses it as JSON init.
