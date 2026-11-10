@@ -1,0 +1,16 @@
+{
+  "description": "TASK-1170: STT batch (Dramatiq) worker heartbeat. Written by apps/stt from WorkerHeartbeat.tick on the broker's Redis client; read by the gateway's readiness sweep (SCAN on the key pattern). One key per worker process; it expires on its own when the worker stops. `version` comes from the worker's baked build-info, `null` only when it cannot be read.",
+  "keyPattern": "stt:batch-worker:<instanceId>",
+  "instanceId": "<hostname>:<pid>",
+  "ttlSeconds": "3 x WorkerHeartbeatSettings.interval_s",
+  "example": {
+    "key": "stt:batch-worker:stt-worker-7d9f:4121",
+    "value": {
+      "schemaVersion": 1,
+      "service": "stt-worker",
+      "version": "2.3.4",
+      "instanceId": "stt-worker-7d9f:4121",
+      "writtenAt": "2026-11-10T09:00:00.000Z"
+    }
+  }
+}

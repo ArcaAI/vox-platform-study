@@ -28,6 +28,12 @@ Taken by the owner (Tap Huynh) in chat on 2026-11-10. Each answers the open ques
 | OD-4 | (OQ-3, OQ-9) Every surface carries the code. Only the clinical playground gets readable copy (AC-28). Clinician-facing wording in client apps is a later item. |
 | OD-5 | (OQ-1, OQ-2, OQ-5) Recommendations taken as written: TTS names the error itself (option A), the field is additive with no new parity fixture and no replay-compat, and STT reports once per session. |
 
+### Approval record
+
+| Gate | Date | Approver | Note |
+|---|---|---|---|
+| Phase 2 + Phase 3 plan | 2026-11-10 | Tap Huynh (owner), in chat: "Approve and start" | Open questions answered (OD-1 … OD-5). All lanes of TASK-1169 and TASK-1170 run in parallel; the orchestrator gates once after the full merge. |
+
 ## Requirement Analysis
 
 ### Scope (verified against the code, 2026-11-10)

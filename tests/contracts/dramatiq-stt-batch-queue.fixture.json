@@ -1,0 +1,10 @@
+{
+  "description": "TASK-1170: Dramatiq Redis layout of the STT batch queue, as the gateway reads it for queue depth (LLEN of idsKey: messages WAITING only) and the oldest waiting job (LRANGE 0 oldestScanLimit-1 of idsKey, HMGET bodiesKey, min of timestampField). The gateway already enqueues into this layout (transcriptionRealtime.service.ts).",
+  "namespace": "dramatiq",
+  "queue": "stt_batch",
+  "idsKey": "dramatiq:stt_batch",
+  "bodiesKey": "dramatiq:stt_batch.msgs",
+  "timestampField": "message_timestamp",
+  "timestampUnit": "ms",
+  "oldestScanLimit": 100
+}

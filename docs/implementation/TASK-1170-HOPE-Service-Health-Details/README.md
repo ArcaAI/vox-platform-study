@@ -34,6 +34,12 @@ Taken by the owner (Tap Huynh) in chat on 2026-11-10, together with the TASK-116
 - The worker-registration fix is a follow-up.
 - The newest version is shown.
 
+### Approval record
+
+| Gate | Date | Approver | Note |
+|---|---|---|---|
+| Phase 2 + Phase 3 plan | 2026-11-10 | Tap Huynh (owner), in chat: "Approve and start" | Open questions answered (OD-1). All lanes of TASK-1169 and TASK-1170 run in parallel; the orchestrator gates once after the full merge. |
+
 ## Requirement Analysis
 
 ### Acceptance criteria

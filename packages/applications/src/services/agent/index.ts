@@ -40,3 +40,4 @@ export type {
   TtsVoiceBinding,
 } from '@arcaai/types';
 export { RESOLVED_TTS_SPEC_SCHEMA_VERSION, TTS_SPEC_MODEL_ROLES, TTS_SPEC_MODEL_TASK_TYPE } from '@arcaai/types';
+export * from './platform-defaults-off.exception';
