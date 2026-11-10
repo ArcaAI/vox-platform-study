@@ -1,0 +1,608 @@
+# TASK-1174: Portable AI-inference scaling standard (any cloud or self-hosted Kubernetes)
+
+| Field | Value |
+|---|---|
+| Status | **In Progress** — plan approved 2026-11-10; GPU-free lanes running. Nothing is pushed and no cluster is changed. |
+| Approval | 2026-11-10, Tap Huynh: **"Approve as recommended"**. OD-1 to OD-10 = the recommended answers to OQ-1 to OQ-10 in §6, unchanged. OD-11 build scope: **"All GPU-free work"** (signals, alerts, dashboards, the autoscaling component with CI guards, KEDA install manifests that no overlay includes, node-layer notes, the standard and runbook; knee measurements, routing and live proof reported NOT RUN). OD-12 merge target: `hope-v2` → local `dev-2.3`; `hope-v2-deployment` → new local branch `task-1174-inference-scaling`, **not** merged to `main` (the dev cluster syncs from `main`). OD-13: read-only Prometheus queries against the dev cluster through Grafana are allowed for AC-3. |
+| Ticket number | **TASK-1174**, confirmed by the owner on 2026-11-10 ("Use TASK-1174"). Unused in `docs/implementation/`, `git log --all` and the listed worktrees at that time; `docs/archive/` could not be read in the drafting session. Re-scan for collisions before the first commit, because another session took TASK-1171 to TASK-1173 while this draft was written. |
+| Type | infrastructure + docs |
+| Tier | **Major.** Risk flags: infra/deploy, config tier (`vllm.pools` and replica ownership), metric contract shared with alerts and the gateway |
+| Source | Owner request, 2026-11-10: review a reference diagram for scaling AI inference, decide what applies to HOPE, and "make sure we have best practices, which can be deployed to any cloud or self-hosted infra" |
+| Scope decision | Owner, 2026-11-10: **"Standard + remaining tiers"**. This ticket defines the standard for every model-serving tier and every environment, and builds what TASK-1098 does not cover. TASK-1098 W3 keeps the speech-to-text scalers and follows this standard. |
+| Builds on | TASK-1098 (scaling to 100+ streams; OD-7 install KEDA), TASK-1164 / TASK-1165 (vLLM pools, placement, reservation), TASK-1055 (model residency), TASK-854 / TASK-855 (any-cluster layering, models bucket), TASK-1150 (fallback order) |
+| Reviewed at | `hope-v2` `dev-2.3` `e950ea31a`; `hope-v2-deployment` `main` `756e032`. Manifests and docs were read. **The live clusters were not queried.** |
+
+## Summary
+
+HOPE already has four of the five parts of the reference diagram: verified model publishing, a gateway with rate limits, pool-managed model servers with admission control, and full observability. The missing part is load-based autoscaling of model servers, and no document says how scaling must work outside the dev cluster.
+This ticket writes that standard as four layers (shed load, scale pods, scale nodes, route by load), with a portable core and a thin per-environment adapter, then builds the missing pieces.
+Main finding: on fixed, shared GPUs (dev, prod today) pod autoscaling adds nothing; it pays only where whole GPUs are free or can be bought on demand.
+**Next step:** GPU-free lanes (§7 Lanes), then merge, close gates and review. W0 knee measurements, W4 routing and the live proof wait for an environment with two whole free GPUs.
+
+---
+
+## 1. The reference diagram and the verdict
+
+### 1.1 What the diagram shows
+
+| Group | Blocks | Flow |
+|---|---|---|
+| Model preparation | Model Registry → Integrity Check → Model Store | weights are copied, verified, stored, then mounted into the model server |
+| Serving and autoscaling | Chat UI → API Gateway (auth, routing, limits) → Model Server (KServe + vLLM, GPU inference); Rate-Limit Store (Redis token counters); Autoscaler (KEDA + HPA) | the gateway counts tokens and routes; the autoscaler queries load from the metrics store and changes the replica count |
+| Observability | Metrics Store (Prometheus) scrapes the model server and the GPU Exporter (NVIDIA DCGM); Dashboard (Grafana) queries it; Alerting routes alerts | one metrics store feeds dashboards, alerts and the autoscaler |
+
+### 1.2 Verdict per block
+
+| Diagram block | HOPE today | Verdict |
+|---|---|---|
+| Registry → integrity check → store → mount | `hope-models-publish` verifies a sha256 per object against a committed manifest and publishes to the `hope-models` bucket (`hope-v2-deployment/deployment/k8s/out-of-band/hope-models-publish.yaml`). Pods mount it read-only at `/mnt/models-bucket` and run with `HF_HUB_OFFLINE=1`; an unpublished model is a named 503 `MODEL_NOT_PUBLISHED` (`apps/vllm/README.md` §Loading) | **Met**, stricter than the diagram |
+| API gateway: auth, routing, limits | NestJS gateway; `TieredThrottlerGuard` runs before auth; tenant → SYSTEM model resolution | **Met** for request-rate limits (§2.4) |
+| Rate-limit store (token counters) | Redis-backed request counters; separate provider capacity caps on concurrent streams | **Partly met**: no limit is counted in LLM tokens or audio seconds (§2.4) |
+| Model server (KServe + vLLM) | `apps/vllm` pool shell on vLLM: continuous batching, VRAM-budget admission, pin / evict, drain. No KServe | **Met** without KServe |
+| Autoscaler (KEDA on load) | Every HPA is CPU-based; GPU tiers are fixed at 1 replica; KEDA is not installed (§2.2) | **Gap**: the subject of this ticket |
+| Metrics store, GPU exporter, dashboard, alerting | Prometheus, DCGM exporter plus a per-process GPU exporter, Grafana dashboards, Alertmanager, Loki, Tempo | **Met**, broader than the diagram |
+
+### 1.3 Where the diagram is not best practice
+
+| # | Weakness in the diagram | Why it matters | Covered in |
+|---|---|---|---|
+| D-1 | The scale signal is unnamed ("queries load") | CPU and GPU utilisation are poor signals; the choice of signal is most of the design | BP-1 to BP-4 |
+| D-2 | Cold start is ignored | A GPU replica needs minutes to become ready, so a reactive scaler cannot absorb a burst | BP-9 to BP-13 |
+| D-3 | No node layer | More pods need more GPUs; with none free the new pod stays Pending | BP-6 to BP-8 |
+| D-4 | No load shedding or priority | When demand exceeds what can be scaled, the system must refuse cleanly and protect live traffic over batch | BP-14 to BP-17 |
+| D-5 | Plain routing from gateway to replicas | Round-robin ignores queue depth; one replica saturates while another idles | BP-18, BP-19 |
+| D-6 | One model, one server | No multi-model residency, no provider fallback, no pools | already in HOPE (TASK-1055, 1150, 1164, 1165) |
+| D-7 | Chat-only units (tokens) | HOPE's main load is streaming speech-to-text; the fair unit is concurrent streams or audio seconds | BP-17, OQ-9 |
+| D-8 | No tenancy or PHI rules | Metrics and limits must not leak or mix tenants | BP-27, BP-28 |
+| D-9 | KServe is assumed | It adds a controller and (in serverless mode) Knative for features HOPE already has in its own shell | §4.5 |
+| D-10 | Nothing about scale-down or rollout safety | Removing a replica mid-request is a user-visible failure | BP-20 to BP-22 |
+
+---
+
+## 2. Current state evaluation (2026-11-10)
+
+Paths starting with `deployment/` or `eks/` are in the `hope-v2-deployment` repo; all others are in `hope-v2`.
+
+### 2.1 Model-serving tiers
+
+| Workload | Replicas | GPU request | GPU selection | Rollout (unavailable / surge) | Startup budget | Grace | PDB | Autoscaler |
+|---|---|---|---|---|---|---|---|---|
+| `hope-stt` (live STT) | 1 | `nvidia.com/gpu: 1` | `runtimeClassName: nvidia` | 0 / 1 | 900 s | 120 s | yes | HPA 1–1 |
+| `hope-stt-worker` (batch STT) | 1 | 1 | `runtimeClassName: nvidia` | 0 / 1 | 300 s | 60 s | yes | HPA 1–1, CPU 75 % |
+| `hope-lmstudio` (LLM) | 1 | 4 (time-slice units) | `runtimeClassName: nvidia` | 1 / 0 | 900 s | 180 s | yes | HPA 1–1, CPU 90 % |
+| `hope-vllm` (text generation) | **0** | 1 | `runtimeClassName: nvidia` | 0 / 1 | 360 s | 600 s | yes | none |
+| `hope-vllm-<pool>-gpu<n>` (generated, e.g. `asr-gpu0`) | 1 per instance | **none** (card pinned by `CUDA_VISIBLE_DEVICES`) | `nodeSelector nvidia.com/gpu.present` | 1 / 0 | 600 s (+15 s `minReadySeconds`) | 600 s | yes | none |
+| `hope-text`, `hope-nlp`, `hope-guardrail`, `hope-tts`, `hope-harness`, `hope-harness-worker` | 1 | none found in base | n/a | 0 / 1 (most) | about 150 s | not read | yes | CPU HPAs: text 1–1, nlp 1–1, guardrail 1–3, tts 1–3, harness 1–3, harness-worker 1–2 |
+
+Evidence: `deployment/k8s/base/{stt,stt-worker,lmstudio,vllm,text,nlp,guardrail,tts-v2,harness,harness-worker}.yaml`, `deployment/k8s/vllm-pool/deployment.yaml:33-80`, `deployment/k8s/components/vllm-instance/kustomization.yaml:57-143`.
+
+- Whether `hope-nlp`, `hope-guardrail` and `hope-tts` use a GPU by another route was **not confirmed**; W0 must settle it per environment.
+- vLLM instances are **generated** by the gateway placement service (TASK-1165), one Deployment per (pool, card): `deployment/k8s/overlays/dev/vllm/asr-gpu0/kustomization.yaml`.
+- Each pool has one ClusterIP Service selected by `vllm.hope/pool: <pool>` (`deployment/k8s/base/vllm-services.yaml:18-30`). The name `hope-vllm-asr` is load-bearing: the SYSTEM `AiProviderConnection` points at it. A new pool needs its Service added by hand.
+- `maxSurge: 0` on GPU pools is deliberate: a surge pod cannot schedule on a fully allocated card.
+
+### 2.2 Autoscaling today
+
+| Object | Where | Metric | Min / max |
+|---|---|---|---|
+| HPA `hope-api` | `deployment/k8s/base/api.yaml:223-231` | CPU 75 % | 1 / 3 |
+| HPA `hope-api` (prod) | `deployment/k8s/overlays/prod/hpa.yaml:10-18` | CPU 70 % | 2 / 5 |
+| HPAs on other tiers | base files listed in §2.1 | CPU | see §2.1 |
+| HPAs for EKS | `eks/components/scale-30-users/hpa.yaml` (included by `eks/overlays/aws-prod/kustomization.yaml:55`) | CPU 60–70 % | 2–8 |
+| Cluster Autoscaler | `eks/cluster/addons/cluster-autoscaler.values.yaml:20-30` (EKS templates only) | Pending pods | node groups in `eks/cluster/cluster-aws-prod.eksctl.yaml` |
+
+- No KEDA `ScaledObject`, no prometheus-adapter, no VPA and no Karpenter exist in either repo.
+- No autoscaler reads a load signal. `TASK-1098` §3.5 lists this as bottleneck B7.
+- The EKS design states it outright: "GPU tiers scale by commit, not by HPA", and adds that an autoscaler "on an unverified per-pod figure only automates the error" (`docs/aws-eks/11-capacity-and-scaling.md` §7.5). **Measure first** is therefore already house policy.
+- Whether the `eks/` tree is deployed anywhere is **unknown** from the repo; its README calls it a template set.
+
+### 2.3 Load signals that already exist
+
+| Service | Metric | Type | Meaning | Fit as a scale signal |
+|---|---|---|---|---|
+| vllm | `hope_vllm_inflight{model}` | gauge | leases held on an engine (decoding) | good, once divided by the cap |
+| vllm | `hope_vllm_queue_depth{model}` | gauge | requests waiting **for their engine to be loaded** (`apps/vllm/src/hope_vllm/core/metrics.py:64-66`) | **misleading name**: it is not the decode queue; do not scale on it alone |
+| vllm | `hope_vllm_rejections_total{reason}` | counter | 429 `engine_saturated`, 503 `engine_capacity` | lagging; alert only |
+| vllm | `hope_vllm_request_seconds`, `hope_vllm_asr_rtf` | histogram | latency, real-time factor | secondary signal |
+| vllm (native) | `vllm:num_requests_waiting`, `vllm:num_requests_running`, `vllm:kv_cache_usage_perc` | gauge | engine queue, batch, KV cache | best primary signal for text engines. The README says native series are exported and alert `VllmKvCacheFull` already reads `vllm:kv_cache_usage_perc`, but **presence for the ASR engines was not verified live** |
+| stt | `STREAMING_SESSIONS_ACTIVE`, `stt_worker_queue_depth{queue="stt_batch"}`, `ASR_BATCH_QUEUE_DEPTH`, `WORKER_JOBS_IN_PROGRESS` | gauge | live sessions, batch backlog | good (owned by TASK-1098 W3) |
+| text | `ACTIVE_GENERATIONS`, `CONCURRENT_REQUESTS`, `QUEUE_SIZE`; `TTFT_SECONDS`, `QUEUE_WAIT_TIME` | gauge; histogram | generation load and waiting | good |
+| guardrail | `GUARDRAIL_INFLIGHT`, `GUARDRAIL_QUEUE_DEPTH` | gauge | admission gate | good |
+| nlp | `NLP_INFERENCE_QUEUE_DEPTH`, `NLP_INFERENCE_QUEUE_WAIT_SECONDS` | gauge; histogram | inference queue | good |
+| tts | `TTS_ACTIVE_STREAMS` | gauge | live synth streams | good |
+| harness | step duration histogram only; no Temporal backlog gauge found in the worker | | needs the Temporal scaler or an exported backlog |
+| api | no load gauge found in `apps/api/src/observability/metrics.ts` | | CPU HPA stays |
+
+- There are **no recording rules** in `deployment/k8s/base/prometheus/`; every consumer would have to repeat raw PromQL.
+- The cap that `hope_vllm_inflight` must be compared against (`maxNumSeqs × inflightFactor`, `apps/vllm/src/hope_vllm/engine/pool.py:627-631`) is **not exported**, so a saturation ratio cannot be computed in Prometheus today.
+
+### 2.4 Admission, limits and load shedding (already present)
+
+| Layer | Behaviour | Evidence |
+|---|---|---|
+| Gateway rate limit | Counts **HTTP requests per window**. Tiers default / strict 10 / heavy 20 / relaxed 300 per 60 s. Buckets per tenant and per principal, IP fallback. Redis storage. 429 + `Retry-After` | `apps/api/src/modules/throttle/rate-limit-config.service.ts:12-23`, `tiered-throttler.guard.ts:34,113-139,504-530`, `throttle.module.ts:41-69` |
+| Provider capacity | `maxConcurrentStreams` checked at streaming session open (429); `requestsPerMinute` at batch create; tenant → platform, null = unlimited | `packages/applications/src/services/provider-capacity/provider-capacity.service.ts:85-152`, `services/entitlements/provider-quotas.ts:17-117` |
+| vLLM engine cap | lease beyond `maxNumSeqs × inflightFactor` → 429 `engine_saturated` + `Retry-After` | `apps/vllm/src/hope_vllm/engine/pool.py:627-631` |
+| vLLM VRAM budget | evict idle LRU engine, else 503 `engine_capacity`; too big for the pool → 503 `VRAM_BUDGET_EXCEEDED` | `apps/vllm/README.md` §Pools and admission |
+| vLLM drain | SIGTERM → 503 `draining` + `Retry-After`, in-flight decodes finish | `apps/vllm/README.md` §Drain |
+| STT → vLLM client | retries 429 and transient 503 twice, honours `Retry-After` (0.5 s default, 2 s ceiling), then fails over | `apps/stt/src/stt/streaming/vllm_asr.py:51-53,88-94` |
+| Guardrail gate | in-process concurrency gate, 503 + `Retry-After` after `max_wait_s` | `apps/guardrail/src/guardrail/core/concurrency.py:17-103` |
+| Local STT | `max_concurrent_streams` from the execution profile | `apps/stt/src/stt/streaming/_runtime.py:200-261` |
+
+Gaps: no limit is denominated in LLM tokens or audio seconds at the gateway; the capacity guards are per process, not fleet-wide (TASK-1098 B3, fixed in its W1).
+
+### 2.5 Routing between callers and replicas
+
+| Caller | Target | Balancing today |
+|---|---|---|
+| STT → vLLM ASR | `http://hope-vllm-asr:8867/v1` from the connection row | new HTTP client per request, so each request is spread by the Service; **not load-aware** |
+| Gateway → NLP / guardrail | `NLP_URL`, `GUARDRAIL_URL` | keep-alive agent (`apps/api/src/common/gateway-http-agent.ts:73`, 32 free sockets): each socket stays on one pod, so new replicas receive traffic only as sockets recycle |
+| Text → LLM engines | `baseUrl` from the connection row | client cached per (provider, base URL, credential); same keep-alive effect |
+
+No client or proxy picks the least-loaded replica. Each vLLM replica does publish its in-flight count to Redis every 10 s (`vllm:residency:<pool>:<pod>`, TTL 30 s), which is the data a load-aware picker would need.
+
+### 2.6 Model distribution and cold start
+
+- Weights reach a pod through an **s3fs FUSE native sidecar** that mounts the `hope-models` bucket into an `emptyDir`; the sidecar is `privileged: true` (`deployment/k8s/vllm-pool/deployment.yaml:115-208`, same pattern in `base/stt.yaml` and `base/tts-v2.yaml`). An init container waits up to 60 s for the mount.
+- Consequence for portability: any node in any cloud can serve a model if it reaches S3-compatible storage **and the cluster allows a privileged, FUSE-capable container**.
+- Measured cold start: a vLLM ASR replica was resident 98.5 s after start on `dell` GPU0, including first JIT (TASK-1164). Probe budgets allow 300–900 s. Image pulls ran at about 57 KB/s on a node without the registry mirror (TASK-1098 §9.3).
+
+### 2.7 Things that tie the manifests to one environment
+
+| Hazard | Where | Applies to | Elsewhere |
+|---|---|---|---|
+| Privileged s3fs sidecar, bidirectional mount propagation | `vllm-pool/deployment.yaml:141,208`; `base/stt.yaml:106-173`; `base/tts-v2.yaml:97-164` | every environment | blocked on clusters that enforce the restricted pod security standard |
+| Card pinned by `CUDA_VISIBLE_DEVICES`, no GPU request | `components/vllm-instance/kustomization.yaml:57-76` | k3s single node | EKS patch re-adds the request (`eks/overlays/aws-dev/patches/gpu-nodegroup-vllm-asr.yaml:12-14`) |
+| GPU time-slicing (4 units per card, applied by hand) | `base/gpu-time-slicing.yaml:7,29-30` | k3s | none on EKS; a unit is not capacity |
+| `runtimeClassName: nvidia` | `base/stt.yaml:32`, `base/vllm.yaml:35`, `base/lmstudio.yaml:36` | k3s | removed or redefined on EKS |
+| `local-path` storage class; data tier on one node | `out-of-band/minio-bootstrap.yaml:414`; TASK-1098 §9.3 | k3s | `gp3` on EKS |
+| Node-local hub cache (`hostPath`) | `base/nlp.yaml:285` | dev | empty on a new node |
+| `cloudflared` tunnel as front door | `base/cloudflared.yaml` | k3s | ALB ingress on EKS |
+| Pool Service added by hand | `base/vllm-services.yaml:14-16` | every environment | a new pool is not fully declarative |
+| Base HPAs pinned 1–1 on GPU tiers | §2.1 | every environment | must be removed where a load-based scaler takes the same target |
+
+`docs/deploying-to-any-kubernetes.md` (TASK-854) already sets the layering rule this ticket follows: *"If two environments could reasonably disagree about it, it does not live in `base/`."*
+
+Note: TASK-1098 §9.3 says the model cache is node-local at `/mnt/data/models-cache`, while `docs/deploying-to-any-kubernetes.md:51,287-292` says TASK-855 replaced it with the bucket mount. W0 must confirm which is true per workload.
+
+### 2.8 Environments and their GPU reality
+
+| Environment | GPUs | Sharing | Can pod autoscaling add capacity? |
+|---|---|---|---|
+| dev k3s (`dell`) | 2× RTX 2000 Ada 16 GB | time-sliced ×4, fully subscribed | **No.** A time-slice shares one card's compute and has no memory isolation (TASK-1098 §9.2) |
+| prod | 1× RTX A6000 48 GB | whole card | **No.** More throughput comes from more slots in one pod |
+| EKS templates | `g5.2xlarge` groups: STT up to 8 nodes, LLM 2–3; taint `nvidia.com/gpu=true:NoSchedule`; no time-slicing | one pod per GPU node | **Yes**, with the node layer |
+| Next GPU box (TASK-1098 OD-8) | to be decided | to be decided | **Yes**, up to its free whole GPUs |
+| orbstack, staging, standalone | local or none | n/a | no |
+
+Benchmark and quantisation results do not transfer between GPU models (hub memory `gpu-estate-dev-vs-prod`).
+
+### 2.9 Capacity numbers measured so far
+
+| Source | Result | Hardware |
+|---|---|---|
+| TASK-1164 AC-2 | vLLM Whisper fp16, `maxNumSeqs` 64, 6 GiB: **52.4 audio-seconds per second at 64 concurrent**, peak 6068 MiB | `dell` GPU0, RTX 2000 Ada |
+| TASK-1098 §11 | whisper.cpp p95 end-of-utterance to final: 0.7 s at 1 stream, 10.4 s at 8, 80.1 s at 12, 128 s at 16; of 32 requested, 20 started and 12 were refused 503 | dev cluster |
+| TASK-1130 F-19 | one LM Studio model: median 13.0 s at 1 call, 52.1 s at 8; time to first token 0.9 s → 5.8 s | not stated |
+| TASK-1130 F-36 | 4 of 10 long summaries failed at 4× concurrency; all passed alone | not stated |
+
+No per-replica knee has been measured for vLLM text, TTS, NLP or guardrail.
+
+### 2.10 Decisions already made that bind this ticket
+
+| Decision | Rule |
+|---|---|
+| TASK-1098 OD-7 | Install KEDA through the deployment repo; Git is the only write path |
+| TASK-1098 OD-5 | Over capacity: refuse with 429 + `Retry-After`; batch jobs queue, they are not refused |
+| TASK-1098 OD-3 | No pod holds state another pod cannot pick up |
+| TASK-1098 OD-4 | Per-tenant caps are governed settings, tenant → SYSTEM |
+| TASK-1098 OD-6, hub memory `no-model-load-without-approval` | No model load or unload without owner approval, naming the model |
+| TASK-1098 §9, OD-8 | GPU capacity, not pod count, is the ceiling; `maxReplicaCount` = free GPU units; never over-pack a card |
+| TASK-1164 OD-2 | Load / pin / unload is declarative through `vllm.pools`; a call aimed at one replica lands on a random pod |
+| TASK-1165 OD-1 to OD-4 | Placement is written to Git by the gateway through a merge request; one Deployment per (pool, card), card by physical index; headroom 1 GiB per card |
+| TASK-1150 OD-6, OD-16 | Live paths use fewer retries and a few-second budget; one retry layer |
+| `docs/aws-eks` D7, §7.5, §7.6 | Managed node groups first; GPU tiers scale by commit until per-pod numbers are measured; Karpenter when GPU cost matters |
+| `00-project-context.md` | No hardcoded configuration; tenant → SYSTEM; `X-Tenant-Id` on internal calls |
+
+---
+
+## 3. Best practices
+
+Status: **Met** (HOPE does it), **Partial**, **Gap**. Sources are listed in §9; statements marked *(general)* are established practice not tied to one source.
+
+### A. Scale signal and pod autoscaling
+
+| # | Practice | Why | HOPE status |
+|---|---|---|---|
+| BP-1 | Scale on a **leading load signal from the model server**: queue depth first, latency second, memory backstop third. Never on CPU or GPU utilisation | A batching server sits near 100 % GPU across a wide range of load, so utilisation cannot tell "busy" from "overloaded" (AWS, GKE guidance) | **Gap**: every HPA is CPU |
+| BP-2 | Express the signal **per replica** as a saturation ratio (in-flight ÷ cap), so one threshold works on any card and any replica count | Raw counts depend on the card and the model | **Gap**: the cap is not exported (§2.3) |
+| BP-3 | Set the threshold from a **load test of one replica**: find the knee, target 60–80 % of it. Start queue-depth targets low (3–5 waiting requests) and raise them | An untested threshold automates a guess (GKE; AWS; `docs/aws-eks` §7.5) | **Partial**: knees known for ASR only |
+| BP-4 | Define signals once as **Prometheus recording rules**, and let dashboards, alerts and the scaler read the same series | One definition; no drift between what pages and what scales | **Gap**: no recording rules |
+| BP-5 | Give the scaler a **safe fallback**: if the metrics store is unreachable, hold the last or a fixed replica count, and alert | A broken scrape must not scale a GPU tier to its minimum *(general; KEDA `fallback`)* | **Gap** |
+
+### B. Capacity ceiling and the node layer
+
+| # | Practice | Why | HOPE status |
+|---|---|---|---|
+| BP-6 | Treat autoscaling as **two stages**: pods first, then nodes. Pending GPU pods trigger node provisioning | Without free GPUs a new pod only waits (AWS) | **Partial**: Cluster Autoscaler exists in EKS templates only |
+| BP-7 | Cap replicas at **whole free GPUs**. Do not count time-slice units as capacity and do not autoscale onto a shared card | A time-slice adds no compute and no memory isolation (TASK-1098 §9.2) | **Met** as a rule; not enforced by a check |
+| BP-8 | When the ceiling is reached, **say so**: alert "at maximum and still saturated" | On fixed hardware the remedy is a purchase or a placement change, not a scaler | **Gap** |
+
+### C. Cold start and model distribution
+
+| # | Practice | Why | HOPE status |
+|---|---|---|---|
+| BP-9 | Keep a **warm minimum of one replica** per live-path pool; no scale-to-zero on live paths | Cold start is 100–900 s (§2.6); a clinician cannot wait for it | **Met** (pins, fixed replicas) |
+| BP-10 | Keep **headroom**: scale before saturation, sized so the spare capacity covers the ramp during one cold start | Reactive scaling arrives minutes late | **Gap** |
+| BP-11 | **Pre-scale on a schedule** where load is predictable (clinic hours) | Consultation load is diurnal; a cron trigger removes the morning cold start *(general; KEDA cron scaler)* | **Gap** |
+| BP-12 | Shorten cold start: verified weights read from local or near storage, images pre-pulled or mirrored, engine build cached | Each minute saved is headroom not needed | **Partial**: bucket mount and offline mode are in place; no image pre-pull; registry mirror is per node by hand |
+| BP-13 | Gate traffic on **real readiness**: a replica is Ready only when its pinned model is resident | Otherwise the first requests after scale-up fail | **Met** (`/health/startup` stays 503 until pins are resident) |
+
+### D. Admission, shedding and priority
+
+| # | Practice | Why | HOPE status |
+|---|---|---|---|
+| BP-14 | **Admission control at the model server**: bounded in-flight work; refuse beyond it with 429 + `Retry-After` | Queues that grow without bound turn overload into timeouts for everyone | **Met** |
+| BP-15 | **Fleet-wide and per-tenant limits**, not per-process ones | A per-pod guard multiplies when pods multiply; one tenant must not starve the rest | **Partial**: TASK-1098 W1 |
+| BP-16 | **Separate live from batch**: batch queues and may be pre-empted; live is refused fast or served | Different latency budgets need different treatment | **Partial**: batch queue exists; priority classes exist only in EKS templates (`eks/out-of-band/priorityclasses.yaml`) |
+| BP-17 | Limit in the **unit the resource is spent in**: concurrent streams or audio seconds for speech, tokens for LLM | A request count hides a 60-minute stream behind one request | **Partial**: stream caps exist; no token or audio-second budget (OQ-9) |
+
+### E. Routing
+
+| # | Practice | Why | HOPE status |
+|---|---|---|---|
+| BP-18 | Make sure **new replicas receive traffic**: avoid long-lived connections that stay on old pods | Scaling out does nothing if callers keep their sockets | **Partial**: fine for STT → vLLM; keep-alive agents elsewhere (§2.5) |
+| BP-19 | At two or more replicas, prefer **load-aware routing** (least in-flight, or an endpoint picker reading queue depth and cache state) over round-robin | Request cost varies widely; even spreading is not even load | **Gap**, irrelevant at one replica (OQ-6) |
+
+### F. Rollout, scale-down and disruption
+
+| # | Practice | Why | HOPE status |
+|---|---|---|---|
+| BP-20 | **Scale up fast, scale down slowly**: no stabilisation on the way up; a window of several minutes and one replica at a time on the way down | A replica costs minutes to bring back (GKE: default scale-down window 5 minutes) | **Gap** (nothing scales) |
+| BP-21 | **Drain before exit**: stop taking work, finish in-flight work, grace period longer than the longest request | Scale-down must not cut a decode | **Met** for vLLM (600 s grace, drain); check per tier |
+| BP-22 | **PodDisruptionBudgets** and node-autoscaler protection for pods with in-flight work | Node consolidation is another kind of scale-down | **Met** for PDBs; node side not configured |
+| BP-23 | **One owner for `replicas`**: where a scaler owns it, GitOps must not write it | Otherwise Argo and the scaler undo each other on every sync | **Gap** (OQ-4, §4.3) |
+
+### G. Observability
+
+| # | Practice | Why | HOPE status |
+|---|---|---|---|
+| BP-24 | Alert on **saturation, rejection, scaler health, and pods Pending on GPU** | These are the four ways scaling fails | **Partial**: `VllmSaturated`, `VllmAdmissionRejected`, `VllmKvCacheFull`, `VllmAsrSlow` exist; scaler and Pending alerts do not |
+| BP-25 | Record **time-to-ready** for each scale-up and keep it on a dashboard | It is the number that sizes headroom | **Partial**: `model_load_seconds` exists; no end-to-end figure |
+| BP-26 | **Never reuse a metric name with a new meaning** | A reused name once corrupted gateway logic (hub memory `metric-name-semantics-collide`) | rule to follow |
+
+### H. Security, tenancy and PHI
+
+| # | Practice | Why | HOPE status |
+|---|---|---|---|
+| BP-27 | **No tenant and no content in metric labels**; scaling decisions are fleet-level | Cardinality and PHI | **Met** (`apps/vllm/README.md` §Metrics) |
+| BP-28 | The scaler gets **least privilege**: read metrics, scale named targets; network policy allows only that | It is a new controller with write access to workloads | to build |
+| BP-29 | HOPE scales **only its own engines**. A tenant's self-hosted endpoint is the tenant's to scale; HOPE only fails over along the TASK-1150 order | Ownership and egress rules | **Met** by design |
+
+### I. Portability
+
+| # | Practice | Why | HOPE status |
+|---|---|---|---|
+| BP-30 | **Portable core, thin adapter**: everything that is not node provisioning, storage class, ingress or identity is identical in every environment | The rule in `docs/deploying-to-any-kubernetes.md` §1 | **Partial**: true for workloads; no scaling layer yet |
+| BP-31 | Use **open, vendor-neutral parts**: Prometheus, KEDA, NVIDIA GPU Operator or device plugin, DCGM exporter, Kustomize, Argo CD, S3-compatible storage | Each runs on any conformant Kubernetes | **Met** for all but KEDA |
+| BP-32 | Request GPUs through the **Kubernetes resource API** wherever a scheduler or node autoscaler must see them | A card pinned by environment variable is invisible to both | **Partial**: pinned on k3s by design (TASK-1165 OD-3) |
+| BP-33 | Validate every overlay by **rendering it in CI** with assertions | A scaling component that silently changes an overlay it was not meant for is a production incident | **Met** as a pattern (`docs/deploying-to-any-kubernetes.md` §5) |
+
+### J. Cost
+
+| # | Practice | Why | HOPE status |
+|---|---|---|---|
+| BP-34 | In the cloud, let empty GPU nodes be **removed after a delay**, and consider interruptible capacity for batch only | Idle GPUs are the largest line item; live PHI paths should not ride interruptible nodes *(general)* | EKS templates: scale-down after 10 min; GPU groups do not scale to zero |
+| BP-35 | **Fill a card before adding one**: raise slots and batch size in one replica up to the knee | Throughput per card comes from batching, not pod count (TASK-1098 §9.2) | **Met** as a rule |
+
+### K. Verification
+
+| # | Practice | Why | HOPE status |
+|---|---|---|---|
+| BP-36 | **Load-test per card model**, then test scale-up, scale-down and replica loss under load | Results do not transfer between GPUs; the failure cases are where users get hurt | **Partial**: TASK-1098 W0 and W4 cover STT |
+
+---
+
+## 4. Target design
+
+### 4.1 Four layers
+
+```
+Layer 4  Route by load        least-loaded replica            only when a pool has 2+ replicas
+Layer 3  Scale nodes          environment adapter              only where GPUs can be added on demand
+Layer 2  Scale pods           KEDA + Prometheus, per pool      only where whole GPUs are free
+Layer 1  Protect and observe  admission, 429/503, metrics,     ALWAYS, every environment
+                              alerts, drain, verified weights
+```
+
+Layer 1 is the standard everywhere, including a single-GPU box. Layers 2 to 4 are switched on per environment by the overlay.
+
+### 4.2 Portable core and environment adapter
+
+| Concern | Portable core (same everywhere) | Environment adapter (overlay) |
+|---|---|---|
+| Load signals | recording rules `hope:inference_*` in base | none |
+| Pod scaling | Kustomize component `inference-autoscaling` (KEDA `ScaledObject` per opted-in target) | which targets opt in; min, max, thresholds, schedule |
+| Replica ceiling | rule: max ≤ whole free GPUs | the number, per pool |
+| GPU allocation | `nvidia.com/gpu` request where a scheduler must see the GPU | k3s pinned instances keep `CUDA_VISIBLE_DEVICES` (TASK-1165) |
+| Node scaling | none | Cluster Autoscaler or Karpenter (AWS), node-pool autoscaler (AKS, GKE), none (fixed self-hosted) |
+| Weights | verified publish + read-only bucket mount | S3 endpoint, credentials, whether privileged sidecars are allowed |
+| Front door, storage class, identity | none | per environment (already so since TASK-854) |
+
+### 4.3 Environment matrix
+
+| Environment | Layer 1 | Layer 2 | Layer 3 | Layer 4 |
+|---|---|---|---|---|
+| dev k3s (shared, time-sliced cards) | on | **off** for GPU tiers; placement stays console-driven (TASK-1165) | none | off |
+| prod, one A6000 | on | **off** for GPU tiers; tune slots in one pod | none | off |
+| Self-hosted with spare whole GPUs | on | on, max = spare GPUs | none; at-ceiling alert | when 2+ replicas |
+| AWS EKS | on | on | Cluster Autoscaler now (D7); Karpenter later (§7.6) | when 2+ replicas |
+| Azure AKS, Google GKE | on | on | managed node-pool autoscaler | when 2+ replicas |
+| orbstack, standalone | on | off | none | off |
+
+CPU-only tiers (`hope-api`, harness, and NLP or guardrail where they run on CPU) keep their CPU HPAs; a queue-depth trigger may be added to them in any environment because CPU nodes have no GPU ceiling.
+
+### 4.4 Signal per tier
+
+| Tier | Primary signal | Secondary | Backstop | Min | Owner |
+|---|---|---|---|---|---|
+| vLLM ASR pool | in-flight ÷ cap per replica | p95 `hope_vllm_request_seconds`, `hope_vllm_asr_rtf` | rejections | 1 | this ticket |
+| vLLM text (`hope-vllm`, 0 replicas today) | `vllm:num_requests_waiting` per replica | time to first token p95 | `vllm:kv_cache_usage_perc` | 1 when enabled | this ticket |
+| LM Studio | text `QUEUE_SIZE` / `ACTIVE_GENERATIONS` | `TTFT_SECONDS` p95 | GPU memory headroom | 1 | this ticket; stays "by commit" until measured |
+| TTS | `TTS_ACTIVE_STREAMS` per replica | synth latency | none | 1 | this ticket |
+| NLP, guardrail | queue-depth gauges | queue wait p95 | CPU | 1 | this ticket |
+| Live STT (`hope-stt`) | fleet session gauge | end-of-utterance latency | none | 1 | **TASK-1098 W3** |
+| Batch STT worker | Temporal backlog per pool | job wait | none | 1 | **TASK-1098 W3** |
+| Harness worker | Temporal backlog | activity latency | CPU | 1 | this ticket (CPU, low risk) |
+| `hope-text` | not scaled: one process by constraint (`docs/aws-eks` §7.1) | | | 1 | out of scope |
+
+Thresholds, cooldowns and maxima are **not chosen in this draft**. They come from W0 and live in the overlay.
+
+### 4.5 Design choices and what was rejected
+
+| Choice | Decision | Reason |
+|---|---|---|
+| Pod scaler | **KEDA with the Prometheus scaler** | Already decided (TASK-1098 OD-7); portable; reads the same recording rules; supports fallback and cron triggers. KEDA 2.20 was the newest release seen on 2026-11-10; pin at install and check the Kubernetes version it supports |
+| prometheus-adapter | rejected | Second way to do the same thing; no fallback or schedule |
+| KServe | **not adopted** | It would replace the pool shell that carries tenant resolution, VRAM admission, pin / evict and the residency heartbeat, and its serverless mode needs Knative. HOPE needs only the scaler, which KEDA gives without it |
+| Separate AI gateway (Envoy AI Gateway and similar) | **not adopted** | The NestJS gateway already does auth, tenancy, rate limits and provider fallback |
+| Gateway API Inference Extension | **spike only** (OQ-6) | `InferencePool` is v1, but the project's stated focus is large language models on OpenAI-style chat endpoints; HOPE's first multi-replica pool is ASR behind its own shell and metrics. Needs a Gateway API implementation in the cluster |
+| Scale-to-zero | **no** on live paths (OQ-5) | Cold start of minutes |
+| Replica ownership for generated vLLM instances | **open** (OQ-4) | One Deployment per (pool, card) with a pinned card cannot be scaled by raising `replicas` |
+| Node autoscaler on AWS | Cluster Autoscaler stays (OQ-7) | Existing decision D7 |
+| GPU sharing | whole GPUs for scaled pools | Time-slices are not capacity. Dynamic Resource Allocation is stable in Kubernetes 1.34 but needs a vendor driver; revisit later (OQ-10) |
+
+### 4.6 Rules the build must follow
+
+1. A scaled target has **exactly one** autoscaler. The base CPU HPA for that target is removed in the same overlay.
+2. Argo CD **ignores `spec.replicas`** on scaled targets, and their manifests do not set it.
+3. `maxReplicaCount` is declared next to the pool's whole free GPU count; a CI check fails the build when it is larger.
+4. A scaler is never attached to a target on a time-sliced or pinned card.
+5. Scale-down removes one replica at a time, after a stabilisation window longer than the measured time-to-ready.
+6. Every scaler has a `fallback` and a paired alert.
+7. Changing Prometheus rules needs an explicit reload, and a placeholder image digest wedges the whole Argo sync (hub memory `argo-sync-wedge-and-prometheus-reload`).
+8. Autoscaling changes **replica count only**. Which model a pool loads stays with `vllm.pools` and the owner's approval (OQ-1).
+
+---
+
+## 5. Requirement analysis
+
+### 5.1 Acceptance criteria
+
+| # | Given | When | Then |
+|---|---|---|---|
+| AC-1 | the deployment repo | the standard is merged | `docs/inference-scaling.md` holds §3 and §4 of this ticket as the living standard, linked from `docs/deploying-to-any-kubernetes.md` §3.3 and `docs/aws-eks/11-capacity-and-scaling.md` §7.5 |
+| AC-2 | a vLLM replica serving requests | Prometheus scrapes it | the engine cap is exported under a **new** metric name, and a recording rule gives saturation per replica and per pool as a ratio between 0 and 1 |
+| AC-3 | the native `vllm:*` series | checked on a running ASR engine and a text engine | presence of `vllm:num_requests_waiting` and `vllm:num_requests_running` is recorded as fact for each; where absent, the ratio from AC-2 is the primary signal |
+| AC-4 | recording rules for every tier in §4.4 owned by this ticket | `promtool test rules` runs | each rule has a test with a known input and expected output |
+| AC-5 | the `inference-autoscaling` component | each overlay is rendered | overlays that did not opt in render no `ScaledObject` and no `keda.sh` resource, and differ from before **only** by the Layer 1 changes of W1 (rules ConfigMap, dashboard ConfigMap and the hash-suffix rollouts they cause); an opted-in overlay renders one `ScaledObject` per named target, no CPU HPA on that target, and no `spec.replicas` |
+| AC-6 | a pool with `maxReplicaCount` above its declared whole free GPUs, or a scaler aimed at a pinned or time-sliced instance | CI runs | the build fails with a message naming the pool |
+| AC-7 | an environment with two or more whole free GPUs and one replica at its measured knee | load rises past the threshold | a second replica is requested at once, takes traffic only after it is Ready, and time-to-ready is recorded; refusals during the wait are 429 or 503 with `Retry-After`, never a timeout |
+| AC-8 | two replicas under falling load | the scaler removes one | no in-flight request fails; the removed replica drains; removal waits for the stabilisation window |
+| AC-9 | a scaled target | Argo CD syncs | the replica count set by the scaler is not reverted, and the app stays Synced |
+| AC-10 | Prometheus unreachable from the scaler | the outage lasts longer than the fallback threshold | replicas hold at the fallback count and an alert fires |
+| AC-11 | a pool at its maximum and still saturated for the alert window | on any environment | alert `InferenceAtCapacityCeiling` fires with the pool name and a runbook link |
+| AC-12 | a GPU pod Pending longer than the node-provision budget | on an environment with a node layer | an alert fires; on AWS the node group grows and the pod schedules |
+| AC-13 | a pool with two or more replicas under mixed load | traffic is measured for a fixed period | the per-replica in-flight spread is recorded; the routing decision (keep the Service, or build load-aware picking) is written into this README |
+| AC-14 | the gateway keep-alive agent and the text client cache | a tier scales from one to two replicas | the new replica receives a fair share of new requests within a stated time, or the client is changed so it does |
+| AC-15 | the scaler's service account and network policy | reviewed | it can read metrics and scale only the named targets; nothing else |
+| AC-16 | the runbook | an operator follows it | they can enable scaling for a pool in a new environment, read the dashboard, and turn scaling off |
+
+### 5.2 Out of scope
+
+- The speech-to-text scalers, fleet admission counters and Redis session state (TASK-1098 W1 to W3).
+- Pool placement, reservation and GPU inventory (TASK-1165).
+- Token or audio-second budgets at the gateway (OQ-9).
+- Replacing the s3fs sidecar (OQ-8).
+- Scaling the data tier (Postgres, Redis, MinIO, Temporal, Vault).
+- Any model load, unload or download; any new model.
+- Provisioning a cluster on a new cloud. The standard says what such a cluster needs; standing it up is its own ticket.
+- Bare-metal node provisioning (Cluster API and similar).
+
+### 5.3 Assumptions
+
+- A1: KEDA is installed once per cluster. Whichever of TASK-1098 W3 and this ticket's W2 lands first installs it; the other reuses it.
+- A2: Prometheus stays the single metrics store in every environment.
+- A3: Scaled pools run one replica per whole GPU.
+- A4: The dev cluster stays fully subscribed, so AC-7, AC-8 and AC-13 cannot be proven on it (OQ-2).
+- A5: Model-load time stays in the 100–900 s range, so live pools keep a warm minimum of one.
+
+---
+
+## 6. Open questions (owner) and recommended answers
+
+| # | Question | Recommended answer |
+|---|---|---|
+| OQ-1 | A scale-up starts a replica that loads the pool's pinned model. Does the "no model load without approval" rule allow that? | Treat enabling a scaler for a pool as a **standing approval** for that pool's pinned models, bounded by its maximum, recorded in the overlay with date and approver. Dev stays manual |
+| OQ-2 | Where is live autoscaling proven, given dev and prod have no spare whole GPU? | Build and render-test everywhere now; prove AC-7, AC-8, AC-13 on the first environment with two whole free GPUs (the OD-8 GPU box or an EKS environment). Until then only Layer 1 work ships to dev and prod |
+| OQ-3 | Which ticket installs KEDA? | TASK-1098 W3 as planned; this ticket supplies the shared component and rules. If this ticket's W2 is ready first, it installs and TASK-1098 reuses |
+| OQ-4 | Generated vLLM instances are one Deployment per (pool, card). How do they scale? | On fixed self-hosted cards: **not by a scaler**; placement stays console-driven and the at-ceiling alert recommends a change. Where GPUs are requested through the resource API (cloud, or a box of unshared GPUs): the placement service writes **one** Deployment per pool without `replicas`, and the scaler owns the count. Needs a small change in TASK-1165's generator |
+| OQ-5 | Scale-to-zero? | No for live pools. Allow later for batch-only or off-hours pools, by schedule |
+| OQ-6 | Load-aware routing: build it, adopt Gateway API Inference Extension, or keep the Service? | Measure first (AC-13). If the spread is poor, the smallest fix is a least-in-flight choice using the Redis residency heartbeat. Run the Inference Extension as a time-boxed spike for text generation only |
+| OQ-7 | Node autoscaler on AWS | Keep Cluster Autoscaler (D7). Revisit Karpenter when GPU cost is the main line item (§7.6) |
+| OQ-8 | The privileged s3fs sidecar blocks clusters that forbid privileged pods | Keep it; state the requirement in the standard. Open a follow-up to compare a CSI object-storage driver, a ReadOnlyMany volume, and OCI image volumes once a target cluster forbids privileged pods |
+| OQ-9 | Token or audio-second budgets at the gateway | Out of scope here. Stream caps already exist; file a follow-up if a tenant-fairness problem is measured |
+| OQ-10 | Dynamic Resource Allocation instead of the device plugin and time-slicing | Not now. Revisit when the cluster Kubernetes version and the NVIDIA driver both support it in production |
+
+---
+
+## 7. Implementation plan
+
+No code or manifest is written before owner approval. Waves W1 to W5 each wait for an explicit go.
+
+### W0: Measure (no production code)
+
+1. Confirm per workload and per environment which tiers use a GPU and how weights arrive (§2.1, §2.7 notes).
+2. Confirm on a running engine which native `vllm:*` series exist (AC-3).
+3. Per tier in §4.4 owned here, find the single-replica knee on each target card; reuse TASK-1098 W0 tooling and its 70–80 % admission rule. **Each model load needs the owner's approval, naming the model.** All GPU experiments go through `ssh gpu` under the hub rule `gpu-experiments-via-ssh-gpu`.
+4. Measure time-to-ready end to end: schedule, image pull, mount, engine build, pin resident.
+5. Output: a table of knee, target threshold, time-to-ready and headroom per tier and card, appended to this README.
+
+### W1: Signals (`hope-v2` `apps/vllm`; deployment repo `base/prometheus`, `base/dashboards`)
+
+1. Export the engine cap under a new metric name; add tests.
+2. Add recording rules `hope:inference_*` with `promtool` tests.
+3. Add alerts: at-ceiling, scaler fallback, GPU pod Pending. Add dashboard panels for saturation and time-to-ready.
+4. Ships to every environment: it is Layer 1.
+
+### W2: Pod autoscaling (deployment repo)
+
+1. KEDA install through Argo, pinned (shared with TASK-1098 W3; OQ-3).
+2. Component `deployment/k8s/components/inference-autoscaling`: `ScaledObject` template, fallback, scale-down behaviour, optional cron trigger.
+3. Remove the base CPU HPA and `spec.replicas` for opted-in targets; Argo `ignoreDifferences` on replicas.
+4. CI guards for AC-5 and AC-6; scaler RBAC and network policy (AC-15).
+5. If OQ-4 is accepted: the generator change for cloud-shaped pools (coordinated with TASK-1165).
+
+### W3: Node layer adapters
+
+1. AWS: check Cluster Autoscaler settings against GPU groups (scale-down delay, protection of pods with in-flight work, Pending-pod budget). No Karpenter.
+2. Write the adapter requirements for AKS, GKE and fixed self-hosted into the standard. No build for clusters that do not exist.
+
+### W4: Routing
+
+1. Measure the spread (AC-13) and the keep-alive effect (AC-14).
+2. Decide and record. Build only if the measurement calls for it.
+3. Optional spike: Gateway API Inference Extension for text generation.
+
+### W5: Verify and document
+
+1. Load test: ramp past one replica, hold, ramp down. Kill a replica under load. Scale down under load.
+2. Publish `docs/inference-scaling.md` and the runbook; cross-link (AC-1, AC-16).
+3. Update this README with results; move lessons to hub memory.
+
+### Contracts (frozen 2026-11-10, before lanes)
+
+| # | Contract | Value |
+|---|---|---|
+| C-1 | New vLLM gauge | `hope_vllm_inflight_limit{model}`: the lease cap of a resident engine, `(maxNumSeqs or default) × inflightFactor`, the same value `engine/pool.py` compares `inflight` against. Set when the engine is resident, removed when it is unloaded. `hope_vllm_inflight` and `hope_vllm_queue_depth` keep their names and meanings |
+| C-2 | Recording rules | File `deployment/k8s/base/prometheus/inference.rules.yml`. Series, all labelled `{service, pod}` using the labels the scrape already attaches: `hope:inference_replica_saturation:ratio` (active ÷ cap, only where a cap is exported), `hope:inference_replica_active:sum` (work in progress), `hope:inference_replica_waiting:sum` (work waiting). Per service: `hope:inference_service_saturation:avg{service}`, `hope:inference_service_replicas:count{service}` |
+| C-3 | Alerts | Same file. `InferenceAtCapacityCeiling`, `InferenceScalerFallback`, `InferenceGpuPodPending`. Severity `ticket`. Numbers are provisional until W0 and say so in the annotation |
+| C-4 | Rule tests | New file `deployment/k8s/base/prometheus/inference-rules.test.yml`. `alert-rules.test.yml` and `platform.rules.yml` are not edited |
+| C-5 | Autoscaling component | `deployment/k8s/components/inference-autoscaling/`, consumed per target the way `components/vllm-instance` is. Examples that CI renders: `examples/gpu-pool/` and `examples/cpu-tier/` inside it |
+| C-6 | ScaledObject marks | label `scaling.hope/managed: "true"`; annotation `scaling.hope/gpu: "true"\|"false"`; for GPU targets annotation `scaling.hope/whole-free-gpus: "<int>"`. `spec.fallback` is always set. The scaler query reads only C-2 series |
+| C-7 | CI guard | `scripts/check-autoscaling.py <rendered.yaml>…`, wired as job `autoscaling` in `.gitlab-ci.yml`. Fails when: `maxReplicaCount` > `whole-free-gpus`; a GPU target has no `nvidia.com/gpu` limit or sets `CUDA_VISIBLE_DEVICES`; an HPA not owned by KEDA targets the same workload; the target sets `spec.replicas`; `spec.fallback` is missing; a rendered overlay that carries no `scaling.hope/managed` object contains a `keda.sh` resource |
+| C-8 | KEDA install | New files only, under `deployment/k8s/components/keda/`, following the repo's existing add-on pattern, version pinned. **No overlay and no Argo Application references it** |
+| C-9 | Standard and runbook | `docs/inference-scaling.md` and `docs/inference-scaling-runbook.md` in the deployment repo |
+
+### Lanes (run of 2026-11-10)
+
+One writer per file. Lanes run only the test files they create or change; the orchestrator runs the close gates once after the merge. No lane pushes, installs packages, touches a cluster, loads a model or edits another lane's files.
+
+| Lane | Repo, branch | Owns | Agent, model, effort | Why this tier |
+|---|---|---|---|---|
+| V | `hope-v2`, worktree off `dev-2.3` | `apps/vllm/src/hope_vllm/core/metrics.py`, `engine/pool.py`, one new unit test file, `apps/vllm/README.md` §Metrics | `hope-lane`, sonnet, medium | one package, one gauge, exact contract |
+| R | deployment, `task-1174-lane-rules` | `base/prometheus/inference.rules.yml`, `base/prometheus/inference-rules.test.yml`, the rules entry in `base/kustomization.yaml` | `hope-lane-deep`, opus, medium | PromQL that pages people and later drives a scaler; needs judgement on joins and absent series |
+| D | deployment, `task-1174-lane-dash` | `base/dashboards/vllm.json` | `hope-lane`, sonnet, low | mechanical panels on frozen series names |
+| K | deployment, `task-1174-lane-scaler` | `components/inference-autoscaling/**`, `components/keda/**` | `hope-lane-deep`, opus, medium | Kustomize component design, replica ownership, RBAC and network policy |
+| C | deployment, `task-1174-lane-ci` | `scripts/check-autoscaling.py`, its fixtures and tests, `.gitlab-ci.yml` | `hope-lane`, sonnet, medium | script against a frozen contract with fixture tests |
+| N | deployment, `task-1174-lane-docs` | `docs/inference-scaling.md`, `docs/inference-scaling-runbook.md`, cross-links in `docs/deploying-to-any-kubernetes.md` and `docs/aws-eks/11-capacity-and-scaling.md` | `hope-lane`, sonnet, medium | writing from §3 and §4 of this README; W3.1 review of the Cluster Autoscaler values is read-only |
+| S | both repos, read-only | nothing | `hope-scout` | settles the §2.1 / §2.7 notes (GPU use and weights per tier) and the AC-14 keep-alive question |
+| Orchestrator | both | this README, merges, AC-3 live read, close gates | | |
+| Review | merged result, read-only | nothing | `hope-reviewer` ×2, opus, high: correctness lens; security and tenancy lens | the verdict stage is not downshifted |
+
+Merge order in the deployment repo: R, D, K, C, N into `task-1174-inference-scaling` (base `origin/main`). Files are disjoint, so the order only fixes the log.
+
+Coordination with the session running TASK-1171, 1172, 1173 and 1175 (worktrees `.claude/worktrees/task-117*`): its lanes are in `apps/stt`, `apps/api`, `packages/applications`, `packages/py-env`, `packages/vox-node`, `apps/admin-console`. TASK-1174 touches none of those, runs no install, DB or infra command, and does not stash or switch branches in the primary checkout. The ownership list was sent to that session on 2026-11-10.
+
+### Test list (one per acceptance criterion, lowest layer that proves it)
+
+| AC | Test | Layer |
+|---|---|---|
+| AC-2 | unit test for the new gauge in `apps/vllm` tests; `promtool` rule test | unit |
+| AC-3 | recorded scrape from a running engine | evidence |
+| AC-4, AC-10, AC-11, AC-12 | `deployment/k8s/base/prometheus/alert-rules.test.yml` | rule test |
+| AC-5, AC-6, AC-9 | deployment-repo CI: render each overlay, diff and assert | CI |
+| AC-7, AC-8, AC-13, AC-14 | load test on an environment with two whole free GPUs | live (OQ-2) |
+| AC-15 | rendered RBAC and NetworkPolicy assertion | CI |
+| AC-1, AC-16 | review; an operator dry-run of the runbook | manual |
+
+### Test-impact map (existing tests and checks that will change)
+
+| Existing item | Why it is affected |
+|---|---|
+| `deployment/k8s/base/prometheus/alert-rules.test.yml` | new rules and alerts |
+| Alert `ExpectedTargetCountMismatch` (`platform.rules.yml:19`) | KEDA pods and extra replicas change scrape target counts; check whether expected counts are fixed numbers |
+| Alerts `VllmPoolDown`, `VLLMDown` (`platform.rules.yml:1016,1067`) | they compare `up` with `replicas > 0`; behaviour when a scaler owns replicas must be re-checked |
+| Deployment-repo CI jobs, including the `s3fs-argv` assertion and the render checks in `docs/deploying-to-any-kubernetes.md` §5 | new component; byte-identical guarantee for non-opted overlays |
+| Base HPAs on `lmstudio`, `tts`, `nlp`, `guardrail`, `harness-worker` | removed where a `ScaledObject` takes the target |
+| `eks/components/scale-30-users/hpa.yaml` | same conflict on EKS |
+| `apps/vllm` metrics tests; `apps/vllm/README.md` §Metrics | new gauge; clarify what `hope_vllm_queue_depth` means |
+| `tests/contracts/vllm-residency-heartbeat.v2.fixture.json` | only if W4 adds a field for routing; otherwise untouched |
+| Dashboards `vllm.json`, `gpu.json`, `model-residency.json` | new panels |
+| TASK-1165 placement generator and its tests | only if OQ-4 is accepted |
+
+### Gates
+
+- Stage ②: `pnpm vllm:test`, `vllm:lint`, `vllm:typecheck` for W1.
+- Stage ③: affected-package turbo run in `hope-v2`; all deployment-repo CI jobs; `kustomize build` of every overlay.
+- Risk-flag gates: infra/deploy (render checks, Argo sync on dev for Layer 1 only); metric contract (BP-26).
+- Live proof (AC-7, 8, 13, 14) is reported **NOT RUN** until an environment with spare whole GPUs exists.
+
+### Risks
+
+| Risk | Mitigation |
+|---|---|
+| A threshold chosen without measurement | W0 first; no scaler is enabled without a W0 row |
+| Scaler and Argo fight over replicas | rule 2 in §4.6; AC-9 |
+| Scale-up on a shared card starves a neighbour | rules 3 and 4; AC-6 |
+| Scale-down cuts live work | rule 5; drain; AC-8 |
+| Metrics outage scales a GPU tier down | fallback; AC-10 |
+| Two tickets install KEDA differently | A1; OQ-3 |
+| Cold start longer than headroom covers | schedule trigger; warm minimum; time-to-ready on the dashboard |
+| Cloud GPU capacity unavailable when needed | Pending alert (AC-12); several instance types in the node group |
+
+---
+
+## 8. Implementation summary
+
+Not started. Draft only.
+
+## 9. References
+
+Internal
+
+- `docs/implementation/TASK-1098-Platform-Scaling-100-Concurrent/README.md` §3.4, §5, §6 W3, §9, §10, §11
+- `docs/implementation/TASK-1164-vLLM-ASR-Serving-Completion/README.md`, `TASK-1165-vLLM-GPU-Pools-Reservation-Upgrade/README.md`, `TASK-1130-Long-Generation-Channel-And-LLM-Capacity/README.md`, `TASK-1150-Tenant-Self-Hosted-Inference/README.md`
+- `apps/vllm/README.md` (Pools and admission, Loading, Metrics, Drain, Limits)
+- `hope-v2-deployment`: `docs/deploying-to-any-kubernetes.md`, `docs/aws-eks/11-capacity-and-scaling.md`, `docs/model-bucket-and-serving.md`, `docs/observability-alerting.md`, `docs/zero-downtime-deployments.md`
+
+External (read 2026-11-10)
+
+- AWS, "Autoscale AI model inference on GPUs with Amazon EKS": https://docs.aws.amazon.com/eks/latest/userguide/ml-inference-autoscaling.html
+- Google Cloud, "Best practices for autoscaling LLM inference workloads with GPUs on GKE": https://docs.cloud.google.com/kubernetes-engine/docs/best-practices/machine-learning/inference/autoscaling
+- vLLM, production metrics: https://docs.vllm.ai/en/latest/usage/metrics.html
+- vLLM production stack, "Autoscaling with KEDA": https://docs.vllm.ai/projects/production-stack/en/latest/use_cases/autoscaling-keda.html
+- Gateway API Inference Extension: https://gateway-api-inference-extension.sigs.k8s.io/
+- Kubernetes blog, "Introducing Gateway API Inference Extension": https://kubernetes.io/blog/2025/06/05/introducing-gateway-api-inference-extension/
+- KEDA 2.20.0 release notes: https://newreleases.io/project/github/kedacore/keda/release/v2.20.0
+- Kubernetes v1.34 release (Dynamic Resource Allocation stable): https://kubernetes.io/blog/2025/08/27/kubernetes-v1-34-release
+
+Not verified in this draft, to check before relying on them: the NVIDIA driver's support level for Dynamic Resource Allocation; the maturity of OCI image volumes for model weights; KEDA's supported Kubernetes versions against each cluster; the exact KEDA 2.20 release date.
+
+## Change History
+
+| Date | Change |
+|---|---|
+| 2026-11-10 | Draft created from the review of the reference diagram. Scope decision recorded ("Standard + remaining tiers"). Ticket number pending from the owner. |
+| 2026-11-10 | Owner assigned **TASK-1174**; folder and title renamed from `TASK-TBD`. Still a draft: plan not yet approved, OQ-1 to OQ-10 open. |
+| 2026-11-10 | Owner approval recorded (OD-1 to OD-13). Contracts C-1 to C-9 frozen, lanes V, R, D, K, C, N, S defined, AC-5 wording made exact. Status In Progress. |
