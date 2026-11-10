@@ -30,6 +30,12 @@ from harness.core.llm_concurrency import get_llm_governor_config
 from harness.temporal.interpreter.models import ResolvedAgent, ResolvedPrompt
 
 __all__ = [
+    "PLATFORM_DEFAULTS_OFF",
+    "PLATFORM_DEFAULTS_OFF_ERROR_CODE",
+    "PLATFORM_DEFAULTS_OFF_MESSAGE",
+    "PLATFORM_DEFAULTS_OFF_REASON",
+    "PLATFORM_DEFAULTS_OFF_TYPE",
+    "TEXT_GENERATION_TASK_KEY",
     "ActivityBudget",
     "TextFallbackBlock",
     "TextFallbackCandidate",
@@ -37,6 +43,7 @@ __all__ = [
     "chain_budget_allows",
     "chain_candidates",
     "declared_primary",
+    "is_platform_defaults_off",
     "read_text_fallback",
     "read_text_primary",
     "retry_config_wire",
@@ -48,6 +55,39 @@ __all__ = [
 #: mirrored for an answer that predates the block — never a second source of truth for a block
 #: that carries it.
 _DEFAULT_AUTO_SWITCH = True
+
+# TASK-1169 — the frozen "platform defaults off" contract (TASK-1168 OD-2). The walk ran out and
+# the platform default was not in it, because the tenant's switch is off for the task.
+#: The code on every wire (`PLATFORM_DEFAULTS_OFF` in `@arcaai/exceptions`).
+PLATFORM_DEFAULTS_OFF = "PLATFORM_DEFAULTS_OFF"
+#: The Temporal ``ApplicationError`` type of a durable run-out.
+PLATFORM_DEFAULTS_OFF_TYPE = "PlatformDefaultsOff"
+#: The step ``error_code`` / degrade code.
+PLATFORM_DEFAULTS_OFF_ERROR_CODE = "platform_defaults_off"
+#: The structured log ``reason``.
+PLATFORM_DEFAULTS_OFF_REASON = "platform-defaults-off"
+#: The one fixed, PHI-free sentence every Python surface uses.
+PLATFORM_DEFAULTS_OFF_MESSAGE = (
+    "No model could serve this request and platform defaults are off for this task, "
+    "so the platform default was not tried."
+)
+TEXT_GENERATION_TASK_KEY = "text.generation"
+
+
+def is_platform_defaults_off(exc: BaseException | None) -> bool:
+    """Whether ``exc`` (or anything it was raised from) is the gateway's named refusal: an
+    ``ApiServiceError`` whose response ``code`` is ``PLATFORM_DEFAULTS_OFF``, or an
+    ``ApplicationError`` of the ``PlatformDefaultsOff`` type."""
+    seen: set[int] = set()
+    current = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if getattr(current, "code", None) == PLATFORM_DEFAULTS_OFF:
+            return True
+        if getattr(current, "type", None) == PLATFORM_DEFAULTS_OFF_TYPE:
+            return True
+        current = current.__cause__
+    return False
 
 
 def wire_provider(provider: str | None) -> str | None:
@@ -120,6 +160,10 @@ class TextFallbackBlock(BaseModel):
     #: TASK-1150 — the `inference.retry.*` settings the gateway read for this tenant, raw. Absent on
     #: an older gateway: each call then keeps apps/text's own default.
     retry: dict[str, Any] | None = None
+    #: TASK-1169 — TASK-1168's marker: the tenant's "Follow platform defaults" switch left the
+    #: platform default out of this chain. A run-out then names that cause. Read only when it is
+    #: exactly ``true`` (see `read_text_fallback`); absent or malformed is ``False``.
+    platform_defaults_off: bool = Field(default=False, alias="platformDefaultsOff")
 
 
 def _batch_lane(block: TextFallbackBlock | None) -> dict[str, int] | None:
@@ -180,11 +224,16 @@ def read_text_fallback(raw: Any) -> TextFallbackBlock:
             candidates.append(TextFallbackCandidate.model_validate(entry))
         except ValueError:
             continue
-    governance = {k: v for k, v in block.items() if k not in ("chain", "primary")}
+    governance = {
+        k: v for k, v in block.items() if k not in ("chain", "primary", "platformDefaultsOff")
+    }
     try:
         parsed = TextFallbackBlock.model_validate(governance)
     except ValueError:
         parsed = TextFallbackBlock()
+    # Read outside the validation on purpose: a malformed marker must not reset the rest of the
+    # governance to its defaults, and only an explicit ``true`` counts.
+    parsed.platform_defaults_off = block.get("platformDefaultsOff") is True
     parsed.chain = candidates
     parsed.primary = read_text_primary({"textPrimary": block.get("primary")})
     return parsed

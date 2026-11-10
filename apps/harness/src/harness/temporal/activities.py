@@ -154,6 +154,11 @@ from harness.temporal.claim_check import (
     resolve_min_bytes,
 )
 from harness.temporal.interpreter.nodes._text_fallback import (
+    PLATFORM_DEFAULTS_OFF,
+    PLATFORM_DEFAULTS_OFF_MESSAGE,
+    PLATFORM_DEFAULTS_OFF_REASON,
+    PLATFORM_DEFAULTS_OFF_TYPE,
+    TEXT_GENERATION_TASK_KEY,
     ActivityBudget,
     TextFallbackCandidate,
     chain_budget_allows,
@@ -244,6 +249,24 @@ from harness.tools.egress_guard import (
 from harness.tools.mcp_client import McpClientError, McpToolClient
 
 logger = get_logger(__name__)
+
+
+def _platform_defaults_off(tenant_id: str | None, *, non_retryable: bool) -> ApplicationError:
+    """TASK-1169 — the durable run-out when the platform default was left out by the tenant's
+    switch: logged once (fields only, no PHI), then failed by name. Retryability is the caller's,
+    i.e. what the generic path would have used (OD-3)."""
+    logger.warning(
+        "harness.platform_defaults_off",
+        code=PLATFORM_DEFAULTS_OFF,
+        reason=PLATFORM_DEFAULTS_OFF_REASON,
+        tenant_id=tenant_id,
+        task_key=TEXT_GENERATION_TASK_KEY,
+    )
+    return ApplicationError(
+        f"{PLATFORM_DEFAULTS_OFF}: {PLATFORM_DEFAULTS_OFF_MESSAGE}",
+        type=PLATFORM_DEFAULTS_OFF_TYPE,
+        non_retryable=non_retryable,
+    )
 
 # ---------------------------------------------------------------------------
 # trajectory step types (the ordered spine vocabulary)
@@ -1799,6 +1822,14 @@ async def generate(payload: GenerateInput) -> TextGenerationResult:
     started = _now()
     hp = payload.hyperparameters or {}
 
+    # TASK-1169 AC-3 — the resolve-time empty chain: the policy read answered no model because the
+    # tenant's switch left the platform default out. Sending no provider would let TEXT pick its
+    # own platform default, which is exactly what the switch forbids; fail by name instead, and
+    # non-retryably (a retry reads the same snapshot).
+    fallback_block = read_text_fallback({"textFallback": payload.text_fallback})
+    if fallback_block.platform_defaults_off and payload.provider is None:
+        raise _platform_defaults_off(payload.tenant_id, non_retryable=True)
+
     # Resolve the (possibly offloaded) prompts inline-or-ref, then fold in the
     # RAG StrictCitations block (moved here from the workflow so the workflow can thread
     # the small prompt REF instead of the concatenated blob). TASK-1035: the FULLY-assembled
@@ -1832,7 +1863,7 @@ async def generate(payload: GenerateInput) -> TextGenerationResult:
     # TASK-876 — the run-effective candidates: the snapshotted primary, then the gateway-resolved
     # fallback chain (empty unless the tenant's EFFECTIVE `autoSwitch` is on — the gateway already
     # funding-gated that, so nothing here re-derives it). The SAME walker `core.agent` uses.
-    fallback_block = read_text_fallback({"textFallback": payload.text_fallback})
+    # (`fallback_block` is read above, before the prompts.)
     # TASK-959 §6.2 — the tier rides along so a FAILED candidate's step can name who funded the
     # attempt. DERIVED by the gateway per candidate; the snapshotted primary carries none on
     # this lane, and an underived tier stays absent rather than being guessed.
@@ -2006,6 +2037,12 @@ async def generate(payload: GenerateInput) -> TextGenerationResult:
         #
         # Judged on the LAST error of the walk: a fallback that also lost its response after
         # sending is the same double-spend hazard as a primary that did.
+        if fallback_block.platform_defaults_off:
+            # TASK-1169 AC-2 — the walk ran out and the platform default was never in it: name
+            # that cause, with the retryability the generic path below would have used.
+            raise _platform_defaults_off(
+                payload.tenant_id, non_retryable=last_exc.after_send
+            ) from last_exc
         if last_exc.after_send:
             raise ApplicationError(
                 str(last_exc), type="TextResponseLost", non_retryable=True
@@ -2398,7 +2435,11 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
             raise ApplicationError(
                 str(exc), type="NoteOutputTruncated", non_retryable=True
             ) from exc
-        if any(isinstance(e, TextServiceError) and e.after_send for e in errors):
+        lost = any(isinstance(e, TextServiceError) and e.after_send for e in errors)
+        if fallback_block.platform_defaults_off:
+            # TASK-1169 AC-4 — provider failures only (the outcomes above keep precedence).
+            raise _platform_defaults_off(payload.tenant_id, non_retryable=lost) from exc
+        if lost:
             # Same rule as `generate`: a call that may have run must not be re-issued by a retry.
             raise ApplicationError(str(exc), type="TextResponseLost", non_retryable=True) from exc
         raise ApplicationError(str(exc), type="NotePlanCallFailed") from exc

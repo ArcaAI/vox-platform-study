@@ -38,7 +38,16 @@ logger = structlog.get_logger(__name__)
 
 
 class ApiServiceError(RuntimeError):
-    """apps/api was unreachable or returned a non-2xx response."""
+    """apps/api was unreachable or returned a non-2xx response.
+
+    ``code`` is the top-level ``code`` of a JSON error body (the gateway's unified envelope, e.g.
+    ``PLATFORM_DEFAULTS_OFF`` on a 503, TASK-1169), or ``None`` for a transport failure or a body
+    that names none.
+    """
+
+    def __init__(self, message: str, *, code: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class ApiClientError(ApiServiceError):
@@ -60,8 +69,8 @@ class ApiClientError(ApiServiceError):
     actually fix, so they stay on the ordinary retry path.
     """
 
-    def __init__(self, message: str, *, status_code: int) -> None:
-        super().__init__(message)
+    def __init__(self, message: str, *, status_code: int, code: str | None = None) -> None:
+        super().__init__(message, code=code)
         self.status_code = status_code
 
 
@@ -79,9 +88,24 @@ def _api_error(path: str, exc: httpx.HTTPError) -> ApiServiceError:
     message = f"apps/api {path} failed: {str(exc) or type(exc).__name__}"
     if isinstance(exc, httpx.HTTPStatusError):
         status = exc.response.status_code
+        code = _response_code(exc.response)
         if 400 <= status < 500 and status not in _RETRYABLE_CLIENT_STATUSES:
-            return ApiClientError(message, status_code=status)
+            return ApiClientError(message, status_code=status, code=code)
+        return ApiServiceError(message, code=code)
     return ApiServiceError(message)
+
+
+def _response_code(response: httpx.Response) -> str | None:
+    """The top-level string ``code`` of a JSON error body, else ``None`` (never raises).
+
+    Only the code is read: the rest of the body is never put in a message or a log.
+    """
+    try:
+        body = response.json()
+    except Exception:  # noqa: BLE001 — a non-JSON (or unread) body simply names no code
+        return None
+    code = body.get("code") if isinstance(body, dict) else None
+    return code if isinstance(code, str) else None
 
 
 class PersistEntitiesResponse(BaseModel):
