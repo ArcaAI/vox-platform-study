@@ -61,6 +61,11 @@ ASR_RTF = Histogram(
     buckets=_RTF_BUCKETS,
 )
 INFLIGHT = Gauge("hope_vllm_inflight", "Leases held on an engine (decoding)", ["model"])
+INFLIGHT_LIMIT = Gauge(
+    "hope_vllm_inflight_limit",
+    "Lease cap of a model's resident engines (maxNumSeqs x inflight_factor, summed); 0 if none",
+    ["model"],
+)
 QUEUE_DEPTH = Gauge(
     "hope_vllm_queue_depth", "Requests waiting for their engine to be loaded", ["model"]
 )
