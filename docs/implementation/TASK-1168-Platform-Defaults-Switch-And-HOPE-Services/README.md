@@ -31,7 +31,6 @@ Taken by the owner (Tap Huynh) in chat on 2026-11-10, after the AI Platform revi
 | OD-7 | (OQ-2) The HOPE services pages show "Not reported" for the STT worker queue and the TTS version. A worker queue endpoint is a follow-up, not this ticket. |
 | OD-8 | (OQ-3) No new Inference activity row for "stopped: platform defaults off". The `PLATFORM_DEFAULTS_OFF` code and the log cover it. |
 | OD-9 | (OQ-4) Old `/ai-services?tab=…` links redirect: guardrail and NLP to their HOPE service detail pages, instructions to `/agentic-policy`, no tab to Providers › Built-in. |
-
 | OD-10 | (2026-11-10, after lanes) Merge target is `dev-2.3`, merged in order A → B → C. |
 | OD-11 | AC-10: add a small platform-only read route that counts the tenants with platform defaults off per task, so the column shows real numbers instead of "Not available". |
 | OD-12 | Move the panels lost with `/ai-services` into the HOPE service detail pages: Guardrail gets a Configuration tab (the config documents), NLP gets per-model health, and readiness shows on the detail page. |
