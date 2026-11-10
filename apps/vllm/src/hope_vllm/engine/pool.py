@@ -128,6 +128,11 @@ class EngineCapacityError(RuntimeError):
     """The new engine does not fit, and evicting every idle unpinned engine would not help."""
 
 
+def _lease_cap(spec: ResolvedServingSpec, config: PoolConfig) -> int:
+    """Leases one engine accepts: the saturation check AND ``hope_vllm_inflight_limit``."""
+    return (spec.engine.max_num_seqs or DEFAULT_MAX_NUM_SEQS) * config.inflight_factor
+
+
 class EngineSaturatedError(RuntimeError):
     """The engine already holds ``maxNumSeqs × inflight_factor`` leases."""
 
@@ -489,6 +494,7 @@ class EnginePool:
         self._loading_specs.clear()
         for resident in residents:
             self._publish_residency(resident.spec.slug)
+            self._publish_inflight_limit(resident.spec.slug)
             await self._shutdown(resident)
         metrics.RESIDENT_GIB.set(self._committed_gib())
 
@@ -545,6 +551,7 @@ class EnginePool:
                 if shut_down and self._releasing.get(key) is resident:
                     del self._releasing[key]
                 self._publish_residency(resident.spec.slug)
+                self._publish_inflight_limit(resident.spec.slug)
                 metrics.RESIDENT_GIB.set(self._committed_gib())
         metrics.ENGINE_UNLOADS_TOTAL.labels(
             reason=reason, result="drained" if drained else "forced"
@@ -561,6 +568,20 @@ class EnginePool:
         metrics.MODEL_RESIDENT_BYTES.labels(
             service=metrics.SERVICE, model=slug, device=metrics.DEVICE
         ).set(claimed * 2**30)
+
+    def _publish_inflight_limit(self, slug: str) -> None:
+        """``hope_vllm_inflight_limit`` for ``slug``: the lease caps of EVERY engine that can
+        still hold one of its leases, summed — the same population ``hope_vllm_inflight{model}``
+        (one gauge per slug) counts: resident engines, a re-warm's old engine until it has shut
+        down, and engines being released. 0 when none is left (the series is kept)."""
+        config = self._pool_config()
+        engines: dict[int, _Resident] = {id(r): r for r in self._resident.values()}
+        engines.update({id(r): r for r in self._releasing.values()})
+        engines.update(
+            {id(rl.old): rl.old for rl in self._reloading.values() if not rl.old_released}
+        )
+        total = sum(_lease_cap(r.spec, config) for r in engines.values() if r.spec.slug == slug)
+        metrics.INFLIGHT_LIMIT.labels(model=slug).set(total)
 
     def _retiring(self) -> list[_Resident]:
         """Re-warmed-away engines no longer resident whose shutdown has not returned."""
@@ -623,9 +644,8 @@ class EnginePool:
                 elif resident is not None:
                     if weights_identity(resident.spec) != weights_identity(spec):
                         raise RuntimeKeySpecMismatchError(key)
-                    cap = (
-                        resident.spec.engine.max_num_seqs or DEFAULT_MAX_NUM_SEQS
-                    ) * config.inflight_factor
+                    cap = _lease_cap(resident.spec, config)
+                    self._publish_inflight_limit(spec.slug)
                     if enforce_saturation and resident.inflight >= cap:
                         metrics.REJECTIONS_TOTAL.labels(reason="engine_saturated").inc()
                         raise EngineSaturatedError(key)
@@ -837,6 +857,7 @@ class EnginePool:
         async with self._lock:
             reload.old_released = True
             self._publish_residency(old.spec.slug)
+            self._publish_inflight_limit(old.spec.slug)
             metrics.RESIDENT_GIB.set(self._committed_gib())
 
     async def _release(self, victims: list[_Resident]) -> None:
@@ -847,6 +868,7 @@ class EnginePool:
             async with self._lock:
                 self._releasing.pop(victim.spec.runtime_key, None)
                 self._publish_residency(victim.spec.slug)
+                self._publish_inflight_limit(victim.spec.slug)
                 metrics.RESIDENT_GIB.set(self._committed_gib())
 
     async def _load(self, spec: ResolvedServingSpec, victims: list[_Resident]) -> _Resident:
@@ -889,6 +911,7 @@ class EnginePool:
             self._loading_specs.pop(key, None)
             self._resident[key] = resident
             self._publish_residency(spec.slug)
+            self._publish_inflight_limit(spec.slug)
         metrics.ENGINE_LOADS_TOTAL.labels(result="loaded").inc()
         metrics.MODEL_LOAD_SECONDS.labels(service=metrics.SERVICE, model=spec.slug).observe(
             resident.load_seconds
