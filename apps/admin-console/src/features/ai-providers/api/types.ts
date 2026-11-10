@@ -473,7 +473,7 @@ export interface PlatformDefaults {
  * A hand-declared BFF mirror of `InferenceReadinessResponse`
  * (@arcaai/applications), carrying only the `engines[]` half: this screen has no
  * use for the per-model verdicts, and copying the whole shape would invite it to
- * grow a second model catalogue. The full document lives on `/ai-services`.
+ * grow a second model catalogue. The full document is `GET admin/ai-services/readiness`.
  */
 export interface ReadinessEngine {
   /** Canonical provider spelling (`lmstudio` folded to `lm-studio`). */

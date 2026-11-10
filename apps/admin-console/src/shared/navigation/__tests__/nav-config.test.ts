@@ -70,15 +70,16 @@ describe('NAV_ENTRIES (TASK-932 §3.1 — Platform Ops regrouped, feature gates 
   // TASK-1070 added /service-accounts (10-19): 65 total, 25/13/22/5.
   // TASK-1166 removed /ai-services and the four per-engine pages (10-19) and added the AI Platform
   // Overview, Task defaults and Inference activity (20-29): 64 total, 21/16/22/5.
+  // TASK-1168 (OD-6) added /platform-credentials (10-19): 65 total, 22/16/22/5.
   it('covers the full rail map across the four tiers', () => {
-    expect(NAV_ENTRIES).toHaveLength(64);
-    expect(NAV_ENTRIES.filter((entry) => entry.tier === '10-19')).toHaveLength(21);
+    expect(NAV_ENTRIES).toHaveLength(65);
+    expect(NAV_ENTRIES.filter((entry) => entry.tier === '10-19')).toHaveLength(22);
     expect(NAV_ENTRIES.filter((entry) => entry.tier === '20-29')).toHaveLength(16);
     expect(NAV_ENTRIES.filter((entry) => entry.tier === '30-49')).toHaveLength(22);
     expect(NAV_ENTRIES.filter((entry) => entry.tier === '50-59')).toHaveLength(5);
     // The two routes moved to the user menu, plus the new /developer/invoke
     // entry (TASK-971 lane E), are accounted for, not lost.
-    expect(NAV_ENTRIES.length + USER_MENU_ENTRIES.length).toBe(67);
+    expect(NAV_ENTRIES.length + USER_MENU_ENTRIES.length).toBe(68);
   });
 
   it('gates the credential policy on manage:all — every backing key is a globalOnly descriptor', () => {
@@ -509,6 +510,8 @@ const EXPECTED_NAV_ENTRIES: readonly PinnedEntry[] = [
   ['/agentic-policy', 'platform-ops', '10-19', 11, [['manage', 'all']], 'console.agenticPolicy.enabled'],
   ['/ai-services/mlflow', 'platform-ops', '10-19', 12, [['manage', 'all']], 'console.mlflow.enabled'],
   ['/tenant-checkpoints', 'platform-ops', '10-19', 13, [['manage', 'all']]],
+  // TASK-1168 OD-6: Model weights and Deployment repository left Providers for their own page.
+  ['/platform-credentials', 'platform-ops', '10-19', 14, [['manage', 'all']]],
   [
     '/settings-registry',
     'platform-ops',
@@ -1089,6 +1092,7 @@ describe('nav inventory (TASK-932 §3.1) — rendered per domain, per tier', () 
           'Agentic policy',
           'MLflow',
           'Checkpoints across tenants',
+          'Platform credentials',
         ],
         '20-29': ['Settings registry', 'Settings rows & secrets', 'Tools & MCP'],
         '30-49': ['Storage browser'],

@@ -458,7 +458,7 @@ export function AddEndpointWizard({ scope }: { scope: ResolvedProviderScope }) {
     <ScreenTemplate
       header={
         <PageHeader
-          title="Add endpoint"
+          title="Add provider"
           meta={<span>Connect a model server your hospital runs, or your hospital’s own cloud account.</span>}
           actions={
             <Button asChild variant="outline">

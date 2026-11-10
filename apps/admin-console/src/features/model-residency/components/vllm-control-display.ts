@@ -39,10 +39,10 @@ const CODES: ReadonlySet<string> = new Set<VllmControlRefusalCode>([
 
 /**
  * TASK-1165 lane T — the placement token is the SYSTEM `deployment/gitlab` provider connection, which
- * a platform admin manages on AI providers. Every "credential" message links there.
+ * a platform admin manages on Platform credentials (TASK-1168). Every "credential" message links there.
  */
-export const PLACEMENT_CREDENTIAL_CARD = 'AI providers → Deployment repository (GitLab)';
-export const PLACEMENT_CREDENTIAL_HREF = '/ai-providers#deployment-repository';
+export const PLACEMENT_CREDENTIAL_CARD = 'Platform credentials → Deployment repository (GitLab)';
+export const PLACEMENT_CREDENTIAL_HREF = '/platform-credentials#deployment-repository';
 export const PLACEMENT_CREDENTIAL_LINK = { href: PLACEMENT_CREDENTIAL_HREF, label: 'Set up the deployment repository' } as const;
 const CREDENTIAL_FIX = `A platform admin sets the GitLab token under ${PLACEMENT_CREDENTIAL_CARD}.`;
 

@@ -107,3 +107,39 @@ describe('retired route redirects', () => {
     }
   });
 });
+
+/**
+ * TASK-1168 (OD-9, AC-15, AC-17): `/ai-services` is retired. Its tabs land on their new homes, and the
+ * Providers "Platform services" tab lands on Platform credentials. These pages read `searchParams`.
+ */
+async function renderPageWith(path: string, searchParams: Record<string, string>): Promise<string> {
+  const page = await import(path);
+  try {
+    await page.default({ searchParams: Promise.resolve(searchParams), params: Promise.resolve({}) });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.startsWith('NEXT_REDIRECT:')) return message.slice('NEXT_REDIRECT:'.length);
+    throw error;
+  }
+  throw new Error('page returned without redirecting');
+}
+
+describe('retired /ai-services and the Platform services tab (TASK-1168)', () => {
+  it.each([
+    [{}, '/ai-providers'],
+    [{ tab: 'readiness' }, '/ai-providers'],
+    [{ tab: 'guardrail' }, '/ai-providers/hope/guardrail'],
+    [{ tab: 'nlp' }, '/ai-providers/hope/nlp'],
+    [{ tab: 'instructions' }, '/agentic-policy?tab=instructions'],
+  ])('sends /ai-services with %o to %s', async (searchParams, target) => {
+    expect(await renderPageWith('../ai-services/page', searchParams)).toBe(target);
+  });
+
+  it('sends /ai-providers?tab=platform-services to /platform-credentials', async () => {
+    expect(await renderPageWith('../../(shared)/ai-providers/page', { tab: 'platform-services' })).toBe('/platform-credentials');
+  });
+
+  it('keeps /ai-services out of the navigation', () => {
+    expect(NAV_ENTRIES.some((entry) => entry.route === '/ai-services')).toBe(false);
+  });
+});

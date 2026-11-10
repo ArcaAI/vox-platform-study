@@ -18,6 +18,13 @@ const BASE_SESSION = {
 };
 
 export const PLATFORM_SESSION = BASE_SESSION;
+/** TASK-1168 AC-11 — a platform admin working as Nilavu (elevated, working tenant set). */
+export const ELEVATED_TENANT_SESSION = {
+  ...BASE_SESSION,
+  workingTenantId: NILAVU,
+  workingTenantName: 'Nilavu Care Hospital',
+  effectiveTenantId: NILAVU,
+};
 export const TENANT_SESSION = {
   ...BASE_SESSION,
   user: { id: 'u-2', username: 'priya', email: 'p@nilavu.example', roles: ['TENANT_ADMIN'] },
@@ -88,8 +95,18 @@ export const RETRY_SETTINGS: Record<string, { value: number; sourceScope: string
   'inference.retry.live.totalBudgetMs': { value: 4000, sourceScope: 'system' },
 };
 
+/** TASK-1168 — the four `inference.platformDefaults.*` keys as the registry declares them. */
+export const PLATFORM_DEFAULTS_SETTINGS: Record<string, { value: unknown; sourceScope: string }> = {
+  'inference.platformDefaults.follow': { value: true, sourceScope: 'default' },
+  'inference.platformDefaults.followTextGeneration': { value: 'inherit', sourceScope: 'default' },
+  'inference.platformDefaults.followSpeechToText': { value: 'inherit', sourceScope: 'default' },
+  'inference.platformDefaults.followTextToSpeech': { value: 'inherit', sourceScope: 'default' },
+};
+
 export interface StubOptions {
-  session?: typeof BASE_SESSION;
+  /** Registry values that replace the defaults above, by key. */
+  settings?: Record<string, { value: unknown; sourceScope: string }>;
+  session?: typeof BASE_SESSION | typeof ELEVATED_TENANT_SESSION;
   rows?: Record<string, RoutingRow[]>;
   agents?: Record<string, unknown[]>;
   catalogue?: unknown;
@@ -119,7 +136,7 @@ export const PLATFORM_DEFAULTS: PlatformTaskDefaults[] = [
 ];
 
 export function stubFetch(options: StubOptions = {}) {
-  const { session = PLATFORM_SESSION, rows = { [SYSTEM]: PLATFORM_ROWS }, agents = {}, catalogue = CATALOGUE, fail = [], writes, replaceStatus, platformDefaults = PLATFORM_DEFAULTS } = options;
+  const { settings = {}, session = PLATFORM_SESSION, rows = { [SYSTEM]: PLATFORM_ROWS }, agents = {}, catalogue = CATALOGUE, fail = [], writes, replaceStatus, platformDefaults = PLATFORM_DEFAULTS } = options;
   const tierPath = /^\/api\/hope\/admin\/routing-policies\/tasks\/([^/]+)\/defaults$/;
   const mock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input), 'http://localhost');
@@ -160,7 +177,7 @@ export function stubFetch(options: StubOptions = {}) {
     if (path === '/api/hope/admin/tenants') return Response.json(TENANTS);
     if (path.startsWith('/api/hope/admin/settings/registry/')) {
       const key = decodeURIComponent(path.replace('/api/hope/admin/settings/registry/', ''));
-      const entry = RETRY_SETTINGS[key];
+      const entry = settings[key] ?? RETRY_SETTINGS[key] ?? PLATFORM_DEFAULTS_SETTINGS[key];
       return entry ? new Response(JSON.stringify({ key, tier: 'global-kv', ...entry, version: 1 }), { headers: { 'content-type': 'application/json', etag: '"1"' } }) : Response.json({}, { status: 404 });
     }
     if (path === '/api/hope/admin/agents') return Response.json(agents[url.searchParams.get('task') ?? ''] ?? []);

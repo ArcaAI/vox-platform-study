@@ -47,7 +47,7 @@ import {
 /** The platform-default verdict of a cloud built-in, in the tenant's words. */
 const RESOLUTION_COPY: Readonly<Record<PlatformDefaultResolution, string>> = {
   inherited: 'Used for your hospital',
-  overridden: 'Replaced by your endpoint',
+  overridden: 'Replaced by your provider',
   vetoed: 'Off for your hospital',
   'not-entitled': 'Not enabled for your hospital',
   'not-configured': 'Not available yet',
@@ -100,7 +100,7 @@ export function TenantProvidersView({ scope }: { scope: ResolvedProviderScope })
                 <Button asChild>
                   <Link href="/ai-providers/new">
                     <IconPlus aria-hidden />
-                    Add endpoint
+                    Add provider
                   </Link>
                 </Button>
               </>
@@ -114,7 +114,7 @@ export function TenantProvidersView({ scope }: { scope: ResolvedProviderScope })
               Built-in <span className="text-muted-foreground tabular-nums">{ready ? builtIn.length : ''}</span>
             </TabsTrigger>
             <TabsTrigger value="endpoints">
-              Your endpoints <span className="text-muted-foreground tabular-nums">{ready ? own.length : ''}</span>
+              Your providers <span className="text-muted-foreground tabular-nums">{ready ? own.length : ''}</span>
             </TabsTrigger>
           </TabsList>
         }
@@ -348,7 +348,7 @@ function CloudState({
   if (replacement) {
     return (
       <span className="text-sm">
-        Replaced by your endpoint{' '}
+        Replaced by your provider{' '}
         <Link href={providerHref(replacement.id)} className="underline underline-offset-4">
           {replacement.name}
         </Link>
@@ -424,10 +424,10 @@ function EndpointsTab({ scope, own }: { scope: ResolvedProviderScope; own: Provi
     <div className="flex flex-col gap-4">
       {own.some((group) => group.kind === 'self-hosted') ? <RawPatientDataNotice variant="list" /> : null}
       <div className="overflow-x-auto rounded-md border">
-        <Table aria-label="Your endpoints">
+        <Table aria-label="Your providers">
           <TableHeader>
             <TableRow>
-              <TableHead>Endpoint</TableHead>
+              <TableHead>Provider</TableHead>
               <TableHead>Type</TableHead>
               <TableHead>Capability and models</TableHead>
               <TableHead>Patient data sent</TableHead>
@@ -496,10 +496,10 @@ function EndpointsTab({ scope, own }: { scope: ResolvedProviderScope; own: Provi
       </div>
       <div className="text-muted-foreground flex flex-wrap justify-between gap-2 text-xs">
         <span>
-          {own.length} {own.length === 1 ? 'endpoint' : 'endpoints'}
+          {own.length} {own.length === 1 ? 'provider' : 'providers'}
           {checked ? ` · Health checked ${checked}` : ''}
         </span>
-        <span>Embeddings are always provided by HOPE. Only {scope.label} can use these endpoints.</span>
+        <span>Embeddings are always provided by HOPE. Only {scope.label} can use these providers.</span>
       </div>
     </div>
   );
@@ -509,7 +509,7 @@ function EndpointsEmpty() {
   return (
     <Empty>
       <EmptyHeader>
-        <EmptyTitle>No endpoints yet</EmptyTitle>
+        <EmptyTitle>No providers yet</EmptyTitle>
         <EmptyDescription>
           Your hospital already uses every built-in provider. Add an endpoint only if you run your own model server or have your own cloud account.
         </EmptyDescription>
@@ -544,7 +544,7 @@ function EndpointsEmpty() {
         <Button asChild>
           <Link href="/ai-providers/new">
             <IconPlus aria-hidden />
-            Add endpoint
+            Add provider
           </Link>
         </Button>
       </EmptyContent>

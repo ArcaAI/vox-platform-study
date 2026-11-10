@@ -2,6 +2,7 @@
 
 import { IconExternalLink } from '@tabler/icons-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import { useEffect, useMemo } from 'react';
 import { Button } from '@arcaai/ui/components/shadcn/button';
@@ -18,10 +19,10 @@ import { groupProviders, providerHref, type ProviderGroup } from '../../model/pr
 import { ProviderStatusBadge } from '../shared/provider-badges';
 import { StatCard, StatRow } from '../shared/stat-card';
 import { BuiltInProvidersTab } from './built-in-providers-tab';
-import { PlatformServicesTab } from './platform-services-tab';
+import { HopeServicesSection } from './hope-services-section';
 import { TenantEndpointsTab, foldTenantEndpoints } from './tenant-endpoints-tab';
 
-const TABS = ['built-in', 'tenant-endpoints', 'platform-services'] as const;
+const TABS = ['built-in', 'tenant-endpoints'] as const;
 
 /**
  * Attempts per built-in provider. An attempt names its connection when it ran on one; a platform
@@ -53,10 +54,12 @@ export function PlatformProvidersView() {
   const activity24h = useProviderActivity(day);
   const inventory = useProviderActivity(week, tab === 'tenant-endpoints');
 
-  // The vLLM placement screen links to `/ai-providers#deployment-repository`.
+  const router = useRouter();
+  // TASK-1168 (OD-6): the credential cards moved to Platform credentials; an old
+  // `/ai-providers#deployment-repository` link lands there. (`?tab=platform-services` is redirected by the page.)
   useEffect(() => {
-    if (window.location.hash === `#${DEPLOYMENT_REPOSITORY_SECTION_ID}`) void setTab('platform-services');
-  }, [setTab]);
+    if (window.location.hash === `#${DEPLOYMENT_REPOSITORY_SECTION_ID}`) router.replace(`/platform-credentials#${DEPLOYMENT_REPOSITORY_SECTION_ID}`);
+  }, [router]);
 
   const groups = useMemo(() => groupProviders(connections.rows.filter((row) => row.tenantId === SYSTEM_TENANT_ID)), [connections.rows]);
   const attempts = useMemo(() => (activity24h.data ? attemptsByGroup(groups, activity24h.data.data) : undefined), [groups, activity24h.data]);
@@ -99,12 +102,12 @@ export function PlatformProvidersView() {
     ) : tab === 'tenant-endpoints' && inventory.data && endpoints.length > 0 ? (
       <StatRow>
         <StatCard
-          label="Tenant endpoints"
+          label="Tenant providers"
           value={endpoints.length}
           detail={`In ${new Set(endpoints.map((endpoint) => endpoint.tenantId)).size} tenants`}
         />
         <StatCard label="Need attention" value={attention.length} detail="5% or more of attempts failed" />
-        <StatCard label="Attempts, last 24 h" value={formatNumber(endpointAttempts)} detail={`${formatPercent(endpointAttempts ? Math.round((endpointErrors / endpointAttempts) * 1000) / 10 : null)} failed across all tenant endpoints`} />
+        <StatCard label="Attempts, last 24 h" value={formatNumber(endpointAttempts)} detail={`${formatPercent(endpointAttempts ? Math.round((endpointErrors / endpointAttempts) * 1000) / 10 : null)} failed across all tenant providers`} />
         <StatCard label="Tenants" value={new Set(endpoints.map((endpoint) => endpoint.tenantId)).size} detail="With an endpoint that served requests this week" />
       </StatRow>
     ) : null;
@@ -125,7 +128,7 @@ export function PlatformProvidersView() {
     ) : tab === 'tenant-endpoints' ? (
       <div role="note" className="bg-muted flex flex-wrap gap-x-3 gap-y-1 rounded-md px-4 py-2 text-sm">
         <span className="font-medium">You act on the tenant’s behalf.</span>
-        <span>Suspending, editing or deleting a tenant endpoint needs a reason. Every action is audited, and that tenant’s admins are notified with your name and reason.</span>
+        <span>Suspending, editing or deleting a tenant provider needs a reason. Every action is audited, and that tenant’s admins are notified with your name and reason.</span>
       </div>
     ) : null;
 
@@ -157,9 +160,8 @@ export function PlatformProvidersView() {
               Built-in <span className="text-muted-foreground ml-1 tabular-nums">{connections.isLoading ? '' : groups.length}</span>
             </TabsTrigger>
             <TabsTrigger value="tenant-endpoints">
-              Tenant endpoints <span className="text-muted-foreground ml-1 tabular-nums">{inventory.data ? endpoints.length : ''}</span>
+              Tenant providers <span className="text-muted-foreground ml-1 tabular-nums">{inventory.data ? endpoints.length : ''}</span>
             </TabsTrigger>
-            <TabsTrigger value="platform-services">Platform services</TabsTrigger>
           </TabsList>
         }
         stats={stats}
@@ -172,6 +174,7 @@ export function PlatformProvidersView() {
         }
       >
         <TabsContent value="built-in" className="flex flex-col gap-3">
+          <HopeServicesSection />
           <BuiltInProvidersTab
             groups={groups}
             isLoading={connections.isLoading}
@@ -190,9 +193,6 @@ export function PlatformProvidersView() {
             isError={inventory.isError}
             onRetry={() => void inventory.refetch()}
           />
-        </TabsContent>
-        <TabsContent value="platform-services">
-          <PlatformServicesTab />
         </TabsContent>
       </ScreenTemplate>
     </Tabs>

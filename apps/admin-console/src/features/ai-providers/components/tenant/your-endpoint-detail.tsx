@@ -206,7 +206,7 @@ function OwnEndpoint({ group, scope, banner, initialTab }: { group: ProviderGrou
             }
             meta={
               <span>
-                Your endpoint · {group.typeLabel} · {kindWord(group)}
+                Your provider · {group.typeLabel} · {kindWord(group)}
               </span>
             }
             actions={
@@ -782,7 +782,7 @@ function DeleteDialog({
       <AlertDialogContent className="sm:max-w-lg">
         <AlertDialogHeader>
           <AlertDialogTitle>Delete {group.name}?</AlertDialogTitle>
-          <AlertDialogDescription>Your endpoint · {group.typeLabel}</AlertDialogDescription>
+          <AlertDialogDescription>Your provider · {group.typeLabel}</AlertDialogDescription>
         </AlertDialogHeader>
         <div className="flex flex-col gap-4">
           <div className="bg-muted/50 flex flex-col gap-2 rounded-md p-3 text-sm">

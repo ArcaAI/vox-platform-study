@@ -106,9 +106,24 @@ interface Stub {
   catalogue?: unknown;
   activity?: unknown;
   fail?: string[];
+  /** TASK-1168 — `GET admin/ai-services/hope-services`. */
+  hope?: unknown;
 }
 
-function stubFetch({ session = PLATFORM_SESSION, directory = DIRECTORY, routing = ROUTING, catalogue = CATALOGUE, activity = ACTIVITY, fail = [] }: Stub = {}) {
+const hopeService = (id: string, over: Record<string, unknown> = {}) => ({
+  id,
+  status: 'HEALTHY',
+  detail: null,
+  version: '2.3.4',
+  checkedAt: '2026-11-10T08:58:00.000Z',
+  models: [],
+  reachedThrough: null,
+  queue: null,
+  ...over,
+});
+const HOPE_HEALTHY = { checkedAt: '2026-11-10T08:58:00.000Z', services: ['stt', 'stt-worker', 'nlp', 'guardrail', 'tts'].map((id) => hopeService(id)) };
+
+function stubFetch({ session = PLATFORM_SESSION, directory = DIRECTORY, routing = ROUTING, catalogue = CATALOGUE, activity = ACTIVITY, fail = [], hope = HOPE_HEALTHY }: Stub = {}) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: string | URL | Request) => {
@@ -120,6 +135,7 @@ function stubFetch({ session = PLATFORM_SESSION, directory = DIRECTORY, routing 
       if (path === '/api/hope/admin/inference-activity/providers') return Response.json(activity);
       if (path === '/api/hope/admin/routing-policies') return Response.json(routing);
       if (path === '/api/hope/admin/ai-models/catalogue') return Response.json(catalogue);
+      if (path === '/api/hope/admin/ai-services/hope-services') return Response.json(hope);
       if (path === '/api/hope/admin/tenants') return Response.json({ data: [], count: 0, limit: 500, page: 1 });
       if (path.startsWith('/api/hope/admin/providers/')) return Response.json(directory[path.split('/').pop()!] ?? []);
       throw new Error(`Unhandled fetch: ${path}`);
@@ -158,7 +174,7 @@ describe('AiPlatformOverviewScreen — platform view', () => {
     // TASK-1166 L4: a tenant endpoint ranks by its persisted health, like a built-in provider.
     expect(within(items[1]!).getByText('Unreachable')).toBeDefined();
     expect(within(items[1]!).getByText(/Sahya OpenAI/)).toBeDefined();
-    expect(within(items[1]!).getByText(/Tenant endpoint · Sahya Heart Institute/)).toBeDefined();
+    expect(within(items[1]!).getByText(/Tenant provider · Sahya Heart Institute/)).toBeDefined();
     expect(within(items[1]!).getByText(/37 failed attempts in 24 h/)).toBeDefined();
     expect(within(items[2]!).getByText('Degraded')).toBeDefined();
     expect(within(items[3]!).getByText('Degraded')).toBeDefined();
@@ -274,7 +290,7 @@ describe('AiPlatformOverviewScreen — platform view', () => {
   it('shows tenant endpoints with their tenant', async () => {
     stubFetch();
     renderWithProviders(<AiPlatformOverviewScreen />);
-    const table = await screen.findByRole('table', { name: 'Tenant endpoints' });
+    const table = await screen.findByRole('table', { name: 'Tenant providers' });
     const kayal = within(table).getByRole('row', { name: /Kayal Ollama/ });
     expect(within(kayal).getByText('Kayal Health Network')).toBeDefined();
     expect(within(kayal).getByText('8.2%')).toBeDefined();
@@ -292,7 +308,7 @@ describe('AiPlatformOverviewScreen — platform view', () => {
     const attention = await screen.findByRole('region', { name: 'Needs attention' });
     const items = await within(attention).findAllByRole('listitem');
     expect(items.some((item) => within(item).queryByText(/Meadowbrook GPU/) && within(item).queryByText('The last health check failed.'))).toBe(true);
-    const table = await screen.findByRole('table', { name: 'Tenant endpoints' });
+    const table = await screen.findByRole('table', { name: 'Tenant providers' });
     expect(within(within(table).getByRole('row', { name: /Meadowbrook speech/ })).getByText('Suspended')).toBeDefined();
   });
 
@@ -364,5 +380,56 @@ describe('AiPlatformOverviewScreen — tenant admin', () => {
     renderWithProviders(<AiPlatformOverviewScreen />);
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/ai-providers'));
     expect(screen.queryByRole('table', { name: 'Built-in providers' })).toBeNull();
+  });
+});
+
+describe('AiPlatformOverviewScreen — HOPE services (TASK-1168 AC-18)', () => {
+  const degradedGuardrail = {
+    ...HOPE_HEALTHY,
+    services: HOPE_HEALTHY.services.map((service) =>
+      service.id === 'guardrail' ? { ...service, status: 'DEGRADED', detail: 'Injection checks slower than usual since 13:40' } : service,
+    ),
+  };
+
+  it('counts HOPE services in the health summary and its own section', async () => {
+    stubFetch({ hope: degradedGuardrail });
+    renderWithProviders(<AiPlatformOverviewScreen />);
+    expect(await screen.findByText(/1 Unreachable · 2 Degraded \(including 1 HOPE service\)/)).toBeDefined();
+    const section = await screen.findByRole('region', { name: 'HOPE services' });
+    expect(within(section).getByText(/5 services · 4 Healthy · 1 Degraded/)).toBeDefined();
+    expect(within(section).getByRole('link', { name: 'All HOPE services' }).getAttribute('href')).toBe('/ai-providers');
+  });
+
+  it('lists a degraded HOPE service in Needs attention with a link to its page', async () => {
+    stubFetch({ hope: degradedGuardrail });
+    renderWithProviders(<AiPlatformOverviewScreen />);
+    const attention = await screen.findByRole('region', { name: 'Needs attention' });
+    const item = (await within(attention).findAllByRole('listitem')).find((li) => within(li).queryByText('Guardrail'))!;
+    expect(item).toBeDefined();
+    expect(within(item).getByText('Degraded')).toBeDefined();
+    expect(within(item).getByText('HOPE service · Version 2.3.4')).toBeDefined();
+    expect(within(item).getByText(/Injection checks slower than usual since 13:40/)).toBeDefined();
+    expect(within(item).getByRole('link', { name: 'Open service' }).getAttribute('href')).toBe('/ai-providers/hope/guardrail');
+  });
+
+  it('ranks an unreachable HOPE service with the unreachable providers', async () => {
+    const down = { ...HOPE_HEALTHY, services: HOPE_HEALTHY.services.map((service) => (service.id === 'nlp' ? { ...service, status: 'UNREACHABLE', detail: null } : service)) };
+    stubFetch({ hope: down });
+    renderWithProviders(<AiPlatformOverviewScreen />);
+    const attention = await screen.findByRole('region', { name: 'Needs attention' });
+    await within(attention).findByText('NLP');
+    const items = within(attention).getAllByRole('listitem');
+    const nlp = items.findIndex((li) => within(li).queryByText('NLP'));
+    const firstDegraded = items.findIndex((li) => within(li).queryByText('Degraded'));
+    expect(nlp).toBeLessThan(firstDegraded);
+    expect(within(items[nlp]!).getByText('The last health check failed.')).toBeDefined();
+  });
+
+  it('keeps the page when the HOPE services cannot be read', async () => {
+    stubFetch({ fail: ['/hope-services'] });
+    renderWithProviders(<AiPlatformOverviewScreen />);
+    const section = await screen.findByRole('region', { name: 'HOPE services' });
+    expect(await within(section).findByText('HOPE services didn’t load.')).toBeDefined();
+    expect(screen.getByRole('region', { name: 'Needs attention' })).toBeDefined();
   });
 });

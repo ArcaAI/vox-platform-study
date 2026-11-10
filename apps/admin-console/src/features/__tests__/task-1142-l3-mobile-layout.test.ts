@@ -17,7 +17,6 @@ const STAT_STRIPS: Array<[string, number]> = [
   ['transcription-jobs/components/transcription-jobs-screen.tsx', 1],
   ['monitoring/components/monitoring-screen.tsx', 2],
   ['ai-providers/components/shared/stat-card.tsx', 1],
-  ['ai-services/components/readiness-panel.tsx', 2],
 ];
 
 describe('AC-5 stat strips are 2-up at base', () => {

@@ -787,7 +787,7 @@ export interface VllmPlacementView {
   placement: VllmPlacementConfig;
   /** Only these pools may be placed (each has a Service in the repo base). */
   servicePools: string[];
-  /** The deployment-repo connection (AI providers → Deployment repository (GitLab)). */
+  /** The deployment-repo connection (Platform credentials → Deployment repository (GitLab)). */
   credential: VllmPlacementCredential;
   /** The last placement request, its status refreshed on read. */
   request: VllmPlacementRequest | null;

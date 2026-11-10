@@ -91,7 +91,7 @@ describe('TenantAiUsageSection', () => {
   it("lists only the tenant's own endpoints, with status, attempts and failures", async () => {
     stubFetch();
     renderWithProviders(<TenantAiUsageSection tenantId={TENANT} />);
-    const table = await screen.findByRole('table', { name: 'Tenant endpoints' });
+    const table = await screen.findByRole('table', { name: 'Tenant providers' });
     const gpu = within(table).getByRole('row', { name: /Nilavu GPU server/ });
     expect(within(gpu).getByText('Healthy')).toBeDefined();
     expect(within(gpu).getByText('4,812')).toBeDefined();
@@ -111,7 +111,7 @@ describe('TenantAiUsageSection', () => {
   it('says the tenant has no endpoints of its own', async () => {
     stubFetch({ connections: { llm: [], stt: [], tts: [], embeddings: [] } });
     renderWithProviders(<TenantAiUsageSection tenantId={TENANT} />);
-    expect(await screen.findByText('No tenant endpoints')).toBeDefined();
+    expect(await screen.findByText('No tenant providers')).toBeDefined();
   });
 
   it('shows skeletons while loading', () => {
@@ -144,7 +144,7 @@ describe('TenantAiUsageSection', () => {
   it('is axe-clean', async () => {
     stubFetch();
     const { container } = renderWithProviders(<TenantAiUsageSection tenantId={TENANT} />);
-    await screen.findByRole('table', { name: 'Tenant endpoints' });
+    await screen.findByRole('table', { name: 'Tenant providers' });
     expect((await axe(container)).violations).toEqual([]);
   });
 });

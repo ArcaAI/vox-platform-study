@@ -122,7 +122,7 @@ describe('providerOptionLabel — a custom endpoint is named, not “openai-comp
 });
 
 describe('ModelPicker — self-hosted models (AC-39)', () => {
-  it('lists the endpoint among Your endpoints, after the Built-in group (TASK-1166)', async () => {
+  it('lists the endpoint among Your providers, after the Built-in group (TASK-1166)', async () => {
     renderWithProviders(<Host />);
     fireEvent.click(await screen.findByLabelText('Provider'));
 

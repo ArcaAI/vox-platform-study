@@ -5,5 +5,6 @@ export const taskDefaultKeys = {
   platformDefaults: () => [...taskDefaultKeys.root, 'platform-defaults'] as const,
   overrides: () => [...taskDefaultKeys.root, 'tenant-overrides'] as const,
   retry: (scope: string) => [...taskDefaultKeys.root, 'retry', scope] as const,
+  platformDefaultsSwitch: (scope: string) => [...taskDefaultKeys.root, 'platform-defaults-switch', scope] as const,
   agents: (task: string) => [...taskDefaultKeys.root, 'agents', task] as const,
 };

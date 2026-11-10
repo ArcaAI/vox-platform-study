@@ -78,7 +78,7 @@ export function isModelBlocked(model: CatalogueModel): boolean {
 /** The picker's two groups (D-3): what HOPE registered for every hospital, and the tenant's own endpoints. */
 const PROVIDER_GROUPS = [
   { group: 'hope', label: 'Built-in' },
-  { group: 'byo', label: 'Your endpoints' },
+  { group: 'byo', label: 'Your providers' },
 ] as const;
 
 export function reasonGuidance(reason: string): string {

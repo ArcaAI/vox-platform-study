@@ -40,7 +40,7 @@ describe('Tenant endpoints tab Kind filter (N-1)', () => {
       activity: [tenantRow('sarvam', 'stt', 'sarvam', 'Sarvam STT', KAYAL, 'Kayal Health Network'), tenantRow('openai-compatible', 'llm', 'gpu', 'GPU box', NILAVU, 'Nilavu Care Hospital')],
     });
     renderWithProviders(<PlatformProvidersView />, { searchParams: '?tab=tenant-endpoints' });
-    const table = await screen.findByRole('table', { name: 'Tenant endpoints' });
+    const table = await screen.findByRole('table', { name: 'Tenant providers' });
     expect(within(within(table).getByRole('link', { name: 'Sarvam STT' }).closest('tr')!).getByText('Sarvam · Cloud')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'cloud' } });
     expect(within(table).queryByRole('link', { name: 'GPU box' })).toBeNull();

@@ -10,12 +10,24 @@ import {
   getTenantOverrides,
   listAgentsOfTask,
   listRoutingRows,
+  putRegistrySetting,
   putRetrySetting,
   replaceTaskDefaults,
   type RetryScope,
 } from './client';
 import { taskDefaultKeys } from './keys';
-import { RETRY_FALLBACK, RETRY_KEYS, TASKS, type AgentLite, type DefaultsTier, type OrderedCandidate, type RetryBudget, type RetryField } from './types';
+import {
+  FOLLOW_OVERRIDE_KEYS,
+  FOLLOW_PLATFORM_DEFAULTS_KEY,
+  RETRY_FALLBACK,
+  RETRY_KEYS,
+  TASKS,
+  TASK_KEYS,
+  followsPlatformDefaults,
+  isFollowOverride,
+  type FollowOverride,
+  type TaskKey,
+  type AgentLite, type DefaultsTier, type OrderedCandidate, type RetryBudget, type RetryField } from './types';
 
 /** Every routing revision of one tenant (the SYSTEM id reads the platform defaults). */
 export function useRoutingRows(tenantId: string, enabled = true) {
@@ -123,6 +135,65 @@ export function useSaveRetryBudget(scope: RetryScope) {
       }
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: taskDefaultKeys.retry(scope) }),
+  });
+}
+
+export interface PlatformDefaultsSwitchView {
+  isPending: boolean;
+  error: Error | null;
+  /** The tenant-wide switch, as the scope resolves it (`true` when nothing is stored). */
+  follow: boolean;
+  overrides: Record<TaskKey, FollowOverride>;
+  /** Per task: may the platform default serve this tenant. */
+  effective: Record<TaskKey, boolean>;
+  /** ETag of each key's row at the scope, by registry key. */
+  etags: Record<string, string | null>;
+}
+
+const SWITCH_KEYS = [FOLLOW_PLATFORM_DEFAULTS_KEY, ...TASK_KEYS.map((task) => FOLLOW_OVERRIDE_KEYS[task])];
+
+/**
+ * TASK-1168 OD-2 — the "Follow platform defaults" switch and its three per-task overrides, read
+ * like the retry budget: one registry read per key at the given scope, the ETag kept for the write.
+ */
+export function usePlatformDefaultsSwitch(scope: RetryScope, enabled = true): PlatformDefaultsSwitchView {
+  const queries = useQueries({
+    queries: SWITCH_KEYS.map((key) => ({
+      queryKey: [...taskDefaultKeys.platformDefaultsSwitch(scope), key],
+      queryFn: () => getRetrySetting(key, scope),
+      enabled,
+      retry: false,
+    })),
+  });
+  const etags: Record<string, string | null> = {};
+  SWITCH_KEYS.forEach((key, index) => {
+    etags[key] = queries[index]?.data?.etag ?? null;
+  });
+  const followValue = queries[0]?.data?.data.value;
+  const follow = typeof followValue === 'boolean' ? followValue : true;
+  const overrides = {} as Record<TaskKey, FollowOverride>;
+  const effective = {} as Record<TaskKey, boolean>;
+  TASK_KEYS.forEach((task, index) => {
+    const value = queries[index + 1]?.data?.data.value;
+    overrides[task] = isFollowOverride(value) ? value : 'inherit';
+    effective[task] = followsPlatformDefaults(follow, overrides[task]);
+  });
+  return {
+    isPending: queries.some((query) => query.isPending),
+    error: (queries.find((query) => query.error)?.error as Error | undefined) ?? null,
+    follow,
+    overrides,
+    effective,
+    etags,
+  };
+}
+
+/** Write one `inference.platformDefaults.*` key at the scope, preconditioned on the read's ETag. */
+export function useSavePlatformDefaultsSetting(scope: RetryScope) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ key, value, etag }: { key: string; value: boolean | FollowOverride; etag: string | null }) => putRegistrySetting(key, value, scope, etag),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: taskDefaultKeys.platformDefaultsSwitch(scope) }),
   });
 }
 

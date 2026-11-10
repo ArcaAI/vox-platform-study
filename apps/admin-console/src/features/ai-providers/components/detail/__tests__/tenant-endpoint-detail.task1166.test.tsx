@@ -57,7 +57,7 @@ describe('TenantEndpointDetail (board AIProviders-TenantEndpoint)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: /Nilavu GPU server/ })).toBeTruthy();
     const banner = await screen.findByRole('note', { name: 'Acting on Nilavu Care Hospital' });
     expect(banner.textContent).toMatch(/Every change needs a reason/);
-    expect(within(banner).getByRole('link', { name: 'Back to all tenant endpoints' }).getAttribute('href')).toBe('/ai-providers?tab=tenant-endpoints');
+    expect(within(banner).getByRole('link', { name: 'Back to all tenant providers' }).getAttribute('href')).toBe('/ai-providers?tab=tenant-endpoints');
     expect(screen.getByText(/This endpoint receives raw patient data with no pseudonymization/)).toBeTruthy();
     expect(within(screen.getByRole('region', { name: 'Endpoint' })).getByText('https://llm.nilavu-care.example/v1')).toBeTruthy();
     const history = await screen.findByRole('region', { name: 'Platform actions on this endpoint' });

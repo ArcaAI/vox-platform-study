@@ -22,8 +22,10 @@ export interface TaskDefaultEditorProps {
   tier: 'platform' | 'tenant';
   tenantId: string;
   candidates: Candidates;
-  /** What a request falls to after this tier, in words (step 4 when editing a tenant default). */
+  /** What a request falls to after this tier, in words (the platform default when editing a tenant default). */
   belowTier?: string;
+  /** Tenant only (TASK-1168): platform defaults may not serve this task, so nothing runs after this tier. */
+  platformDefaultsOff?: boolean;
   /** Platform only: who inherits and who overrides. */
   affected?: { overriding: string[]; inheriting: string[] } | null;
   retrySummary: { live: string; batch: string };
@@ -66,7 +68,7 @@ function EditorLoader(props: TaskDefaultEditorProps) {
   );
 }
 
-function EditorBody({ open, onOpenChange, task, tier, tenantId, saved, candidates, belowTier, affected, retrySummary }: TaskDefaultEditorProps & { saved: TaskDefaults }) {
+function EditorBody({ open, onOpenChange, task, tier, tenantId, saved, candidates, belowTier, platformDefaultsOff, affected, retrySummary }: TaskDefaultEditorProps & { saved: TaskDefaults }) {
   const uid = useId();
   const apply = useReplaceTaskDefaults();
   const options = useMemo(() => candidates.forTask(task), [candidates, task]);
@@ -254,6 +256,8 @@ function EditorBody({ open, onOpenChange, task, tier, tenantId, saved, candidate
               </section>
             ) : null}
           </>
+        ) : platformDefaultsOff ? (
+          <p className="text-muted-foreground text-sm">If every model here fails, the request stops: platform defaults are off for {task.label}. The doctor can retry.</p>
         ) : belowTier ? (
           <p className="text-muted-foreground text-sm">If every model here fails, the platform default runs: {belowTier}.</p>
         ) : null}

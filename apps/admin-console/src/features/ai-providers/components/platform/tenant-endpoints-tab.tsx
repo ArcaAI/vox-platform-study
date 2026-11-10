@@ -123,7 +123,7 @@ export function TenantEndpointsTab({ endpoints, isLoading, isError, onRetry }: T
     });
   }, [endpoints, search, tenant, kind, capability]);
 
-  if (isError) return <ListError title="Tenant endpoints didn’t load" onRetry={onRetry} />;
+  if (isError) return <ListError title="Tenant providers didn’t load" onRetry={onRetry} />;
   if (isLoading) {
     return (
       <div className="flex flex-col gap-2" aria-hidden>
@@ -141,8 +141,8 @@ export function TenantEndpointsTab({ endpoints, isLoading, isError, onRetry }: T
           <EmptyMedia variant="icon">
             <IconBuildingHospital aria-hidden />
           </EmptyMedia>
-          <EmptyTitle>No tenant endpoints in the last 7 days</EmptyTitle>
-          <EmptyDescription>Tenant endpoints appear here once they serve requests. Tenants add them on their own Providers page.</EmptyDescription>
+          <EmptyTitle>No tenant providers in the last 7 days</EmptyTitle>
+          <EmptyDescription>Tenant providers appear here once they serve requests. Tenants add them on their own Providers page.</EmptyDescription>
         </EmptyHeader>
       </Empty>
     );
@@ -153,7 +153,7 @@ export function TenantEndpointsTab({ endpoints, isLoading, isError, onRetry }: T
       <div className="flex flex-wrap items-end gap-2" role="group" aria-label="Filters">
         <div className="flex min-w-48 flex-1 flex-col gap-1">
           <Label htmlFor="endpoints-search" className="sr-only">
-            Search tenant endpoints
+            Search tenant providers
           </Label>
           <Input id="endpoints-search" type="search" placeholder="Search by tenant, name or slug" value={search} onChange={(event) => setSearch(event.target.value)} />
         </div>
@@ -181,7 +181,7 @@ export function TenantEndpointsTab({ endpoints, isLoading, isError, onRetry }: T
       </div>
 
       <div className="overflow-x-auto rounded-md border">
-        <Table aria-label="Tenant endpoints">
+        <Table aria-label="Tenant providers">
           <TableHeader>
             <TableRow>
               <TableHead>Tenant</TableHead>
@@ -242,7 +242,7 @@ export function TenantEndpointsTab({ endpoints, isLoading, isError, onRetry }: T
         {visible.length === 0 ? <p className="text-muted-foreground p-6 text-center text-sm">No endpoint matches these filters</p> : null}
       </div>
       <p className="text-muted-foreground text-xs">
-        {visible.length} of {endpoints.length} · Endpoints seen in the last 7 days; status and figures cover the last 24 hours. Self-hosted tenant endpoints receive raw patient data with no
+        {visible.length} of {endpoints.length} · Providers seen in the last 7 days; status and figures cover the last 24 hours. Self-hosted tenant providers receive raw patient data with no
         pseudonymization; cloud endpoints receive pseudonymized text.
       </p>
 

@@ -153,7 +153,66 @@ export interface StubOptions {
   override?: (call: RecordedCall) => Response | Promise<Response> | undefined;
   /** Make every list read fail with this status. */
   listStatus?: number;
+  /** TASK-1168 — `GET admin/ai-services/hope-services`; a number answers that status. */
+  hopeServices?: unknown;
 }
+
+/** TASK-1168 — the five HOPE services as the frozen lane-B contract shapes them (placeholder data). */
+export const HOPE_SERVICES = {
+  checkedAt: '2026-11-10T08:58:00.000Z',
+  services: [
+    {
+      id: 'stt',
+      status: 'HEALTHY',
+      detail: null,
+      version: '2.3.4',
+      checkedAt: '2026-11-10T08:58:00.000Z',
+      models: [{ id: 'm-whisper', slug: 'whisper-large-v3', name: 'Whisper large v3' }],
+      reachedThrough: { connectionId: 'c-vllm', slug: 'vllm', name: 'HOPE vLLM' },
+      queue: null,
+    },
+    {
+      id: 'stt-worker',
+      status: 'HEALTHY',
+      detail: null,
+      version: '2.3.4',
+      checkedAt: '2026-11-10T08:58:00.000Z',
+      models: [],
+      reachedThrough: null,
+      queue: { name: 'stt-batch', depth: null, oldestAgeMs: null },
+    },
+    {
+      id: 'nlp',
+      status: 'HEALTHY',
+      detail: null,
+      version: '2.3.4',
+      checkedAt: '2026-11-10T08:58:00.000Z',
+      models: [{ id: 'm-ner', slug: 'hope-med-ner-v2', name: null }],
+      reachedThrough: null,
+      queue: null,
+    },
+    {
+      id: 'guardrail',
+      status: 'DEGRADED',
+      detail: 'Injection checks slower than usual since 13:40',
+      version: '2.3.4',
+      checkedAt: '2026-11-10T08:58:00.000Z',
+      models: [{ id: 'm-gliner', slug: 'gliner2-guardrails-pii-multi', name: null }],
+      reachedThrough: null,
+      queue: null,
+    },
+    {
+      id: 'tts',
+      status: 'NOT_CHECKED',
+      detail: null,
+      version: null,
+      checkedAt: null,
+      models: [{ id: 'm-kokoro', slug: 'kokoro-82m', name: null }],
+      reachedThrough: { connectionId: 'c-speech', slug: 'speech-pool', name: 'Speech pool' },
+      queue: null,
+    },
+  ],
+};
 
 export function stubProviderFetch(options: StubOptions = {}): RecordedCall[] {
   const { session = PLATFORM_SESSION, rows = {}, override } = options;
@@ -187,6 +246,11 @@ export function stubProviderFetch(options: StubOptions = {}): RecordedCall[] {
         return Response.json({ data: tenants.map((t) => ({ ...t, key: t.id })), count: tenants.length, limit: 500, page: 0 });
       }
       if (call.path === '/api/hope/admin/settings/features/effective') return Response.json({ items: [] });
+      if (call.path === '/api/hope/admin/ai-services/hope-services') {
+        const hope = options.hopeServices ?? { services: [], checkedAt: null };
+        return typeof hope === 'number' ? Response.json({ message: 'nope' }, { status: hope }) : Response.json(hope);
+      }
+      if (call.path === '/api/hope/admin/ai-services/readiness/refresh' && call.method === 'POST') return Response.json({ checkedAt: '2026-11-10T09:00:00.000Z' });
       if (call.path === '/api/hope/admin/inference-activity/providers') {
         return Response.json({ from: call.search.get('from'), to: call.search.get('to'), data: options.activity ?? [], truncated: false });
       }
