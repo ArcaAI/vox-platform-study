@@ -58,7 +58,7 @@ function makeController() {
     getSnapshot: vi.fn().mockResolvedValue(SNAPSHOT),
     sweep: vi.fn().mockResolvedValue(SNAPSHOT),
   };
-  const controller = new AiServiceAdminController({} as never, {} as never, readiness as never);
+  const controller = new AiServiceAdminController({} as never, {} as never, readiness as never, {} as never);
   return { controller, readiness };
 }
 

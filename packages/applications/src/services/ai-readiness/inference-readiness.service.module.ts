@@ -5,6 +5,8 @@ import { CommonServiceModule } from '../baseServices/common.service.module';
 import { RedisCacheModule } from '../baseServices/redis/redis-cache.module';
 import { ServiceHealthMonitoringServiceModule } from '../baseServices/serviceHealth';
 import { AiProviderConnectionServiceModule } from '../ai-provider-connection';
+import { HopeServicesService } from './hope-services.service';
+import { IHopeServicesService } from './IHopeServicesService';
 import { IInferenceReadinessService } from './IInferenceReadinessService';
 import { InferenceReadinessService } from './inference-readiness.service';
 
@@ -29,7 +31,10 @@ import { InferenceReadinessService } from './inference-readiness.service';
     ServiceHealthMonitoringServiceModule,
     AiProviderConnectionServiceModule,
   ],
-  providers: [{ provide: IInferenceReadinessService, useClass: InferenceReadinessService }],
-  exports: [IInferenceReadinessService],
+  providers: [
+    { provide: IInferenceReadinessService, useClass: InferenceReadinessService },
+    { provide: IHopeServicesService, useClass: HopeServicesService },
+  ],
+  exports: [IInferenceReadinessService, IHopeServicesService],
 })
 export class InferenceReadinessServiceModule {}
