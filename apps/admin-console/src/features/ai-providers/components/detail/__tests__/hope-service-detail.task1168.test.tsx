@@ -34,7 +34,7 @@ describe('HopeServiceDetail (TASK-1168 AC-13)', () => {
     expect(within(service).getByText('2.3.4')).toBeDefined();
 
     const worker = screen.getByRole('region', { name: 'Worker' });
-    expect(within(worker).getByText('stt-batch')).toBeDefined();
+    expect(within(worker).getByText('stt_batch')).toBeDefined();
     expect(within(worker).getAllByText('Not reported')).toHaveLength(2);
 
     const reached = screen.getByRole('region', { name: 'Reached through' });

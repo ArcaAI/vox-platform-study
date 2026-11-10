@@ -42,7 +42,7 @@ describe('HOPE services group (TASK-1168 AC-12)', () => {
 
     // The worker opens the Speech-to-text page (it has no page of its own) and its queue is not reported.
     expect(within(rows[1]!).getByRole('link', { name: 'Speech-to-text worker' }).getAttribute('href')).toBe('/ai-providers/hope/stt');
-    expect(within(rows[1]!).getByText(/stt-batch/)).toBeDefined();
+    expect(within(rows[1]!).getByText(/stt_batch/)).toBeDefined();
     expect(within(rows[1]!).getByText(/Not reported/)).toBeDefined();
 
     expect(within(rows[3]!).getByText('Degraded')).toBeDefined();

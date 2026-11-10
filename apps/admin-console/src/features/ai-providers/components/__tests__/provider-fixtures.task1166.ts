@@ -179,7 +179,7 @@ export const HOPE_SERVICES = {
       checkedAt: '2026-11-10T08:58:00.000Z',
       models: [],
       reachedThrough: null,
-      queue: { name: 'stt-batch', depth: null, oldestAgeMs: null },
+      queue: { name: 'stt_batch', depth: null, oldestAgeMs: null },
     },
     {
       id: 'nlp',
