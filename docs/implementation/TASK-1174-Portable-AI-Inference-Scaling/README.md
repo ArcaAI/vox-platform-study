@@ -517,6 +517,16 @@ Changes to the contracts made during the build (2026-11-10):
 | C-10c | `ScaledObject` is the only object of any `keda.sh` API group a render may contain | same |
 | C-10d | The CPU example is a generic workload, not a HOPE tier | no HOPE CPU tier is scraped per replica today |
 
+**Signal v2 (owner decision OD-14, 2026-11-10: "Yes, change it"; frozen before the second lane run).** The dev workload test (§8.9, E-3) showed that in-flight ÷ lease cap is not an early signal. The scale and alert signal becomes **latency plus engine queue**; the ratio stays as a backstop.
+
+| # | Contract | Value |
+|---|---|---|
+| C-11a | New recording rule | `hope:inference_replica_latency_p95:seconds{namespace, service, pod}`: p95 of `hope_vllm_request_seconds` for `kind="asr"` over a 2-minute rate window, per vLLM replica. A replica that is scraped and has had no request in the window reads **0**, not "no data" (same reason as the idle-replica rule for saturation). A replica that is not scraped produces no sample. Only vLLM ASR for now; no other tier exports a comparable histogram to this rule set |
+| C-11b | `InferenceAtCapacityCeiling` | Fires when a service is **overloaded** and **cannot add replicas** (unchanged second half). Overloaded = any of: replica latency p95 above 1 s (provisional product bar for one ASR window; measured 0.3 s healthy, 1.0 s at the live knee, above 2.5 s overloaded on the dev card); mean engine queue over 5 minutes of 1 or more (`hope:inference_replica_waiting:sum`); saturation average above 0.9 (backstop). `for: 10m`. The description names which clause fired where PromQL allows it, and says the numbers are provisional |
+| C-11c | Scaler template | Two `prometheus` triggers. Queue: `sum(hope:inference_replica_waiting:sum{service="<target>",namespace="<ns>"})`, `metricType: AverageValue`. Latency: `max(hope:inference_replica_latency_p95:seconds{service="<target>",namespace="<ns>"})`, `metricType: Value`. Thresholds stay consumer-set placeholders from a load test. A saturation trigger is optional and never the only one |
+| C-11d | Guard | Allowed query forms: `sum(<S>{…})` with `<S>` one of the saturation, active or waiting series and `metricType: AverageValue`; `max(<L>{…})` or `avg(<L>{…})` with `<L>` the latency series and `metricType: Value`. Matcher rules unchanged (equality only, `service` = target, non-empty `namespace`). **A ScaledObject whose prometheus triggers are saturation only is a violation**: at least one trigger must read the waiting or the latency series |
+| C-11e | Dashboard | One more panel in the "Scaling" row, titled "Request latency p95 (scale signal)", reading the C-11a series with a line at 1 s; the "Replica saturation" description says it is a backstop |
+
 ### Lanes (run of 2026-11-10)
 
 One writer per file. Lanes run only the test files they create or change; the orchestrator runs the close gates once after the merge. No lane pushes, installs packages, touches a cluster, loads a model or edits another lane's files.
@@ -865,3 +875,4 @@ Not verified in this draft, to check before relying on them: the NVIDIA driver's
 | 2026-11-11 | Owner: "Yes, push branch". Deployment branch pushed as `origin/task-1174-inference-scaling` (`faa91af`); `main` untouched. Pipeline #1656 passed (16 jobs, 43 s). `dev-2.3` not pushed. |
 | 2026-11-10 | Owner: "make sure, you push and test the deployed dev cluster". Deployment branch fast-forwarded onto `main` (`faa91af`) and synced to dev; `dev-2.3` pushed (`bd13c9967` after the other session's lint fix) and promoted to dev (`511addc`). Rules, alerts, dashboard and the gauge verified live; observations L-1 to L-6 recorded in §8.8. |
 | 2026-11-10 | Workload test on dev (§8.9): direct ladder to 125 streams and gateway sweep to 16 sessions. Signal chain confirmed live; saturation ratio found unfit as an early signal (E-3); hold stopped at 4 min because GPU 0 reached 92 °C; alert firing and refusals at the cap not proven. Status: not ready as a scaling basis. |
+| 2026-11-10 | Owner decision OD-14: change the scale and alert signal to latency plus engine queue ("Yes, change it"). Contract C-11a to C-11e frozen; second lane run started on deployment branch `task-1174-signal`. |
