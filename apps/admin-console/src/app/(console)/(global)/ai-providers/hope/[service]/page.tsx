@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
-import { HOPE_SERVICE_LABEL, isHopeServiceId } from '@/features/ai-providers/api/hope-services';
+import { isHopeServiceId } from '@/features/ai-providers/api/hope-services';
 import { HopeServiceDetail } from '@/features/ai-providers/components/detail/hope-service-detail';
 
 export const metadata: Metadata = { title: 'HOPE service' };
@@ -19,9 +19,9 @@ export default async function HopeServicePage({
 }) {
   const { service } = await params;
   const id = decodeURIComponent(service);
+  if (!isHopeServiceId(id)) notFound();
   // The worker has no page of its own: it is a card on Speech-to-text.
   if (id === 'stt-worker') redirect('/ai-providers/hope/stt');
-  if (!isHopeServiceId(id) || !HOPE_SERVICE_LABEL[id]) notFound();
   const query = await searchParams;
   const tab = typeof query.tab === 'string' ? query.tab : undefined;
   return <HopeServiceDetail id={id} initialTab={tab} />;

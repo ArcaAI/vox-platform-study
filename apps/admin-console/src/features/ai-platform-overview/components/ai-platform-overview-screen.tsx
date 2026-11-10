@@ -8,6 +8,7 @@ import { StatCard } from '@arcaai/ui/components/metrics';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@arcaai/ui/components/shadcn/table';
+import { HOPE_SERVICE_LABEL, hopeServiceHref, hopeStatusKey, useHopeServices, type HopeService } from '@/features/ai-providers/api/hope-services';
 import { ProviderStatusBadge } from '@/features/ai-providers/components/shared/provider-badges';
 import { capabilityLabel, groupDirectoryEntries, type ProviderGroup, type ProviderStatusKey } from '@/features/ai-providers/model/provider-catalogue';
 import { HealthBadge, StatusBadge, healthRank } from '@/shared/ai-platform/badges';
@@ -51,7 +52,7 @@ function activityOf(group: ProviderGroup, byId: ReadonlyMap<string, OverviewProv
  * directory only holds built-ins, merged one per provider exactly as the Providers screen merges them.
  * A provider whose capabilities disagree is Degraded and says which capability is down.
  */
-function attentionItems(builtIn: readonly ProviderGroup[], activity: readonly OverviewProviderRow[]): Attention[] {
+function attentionItems(builtIn: readonly ProviderGroup[], activity: readonly OverviewProviderRow[], hope: readonly HopeService[]): Attention[] {
   const byId = new Map(activity.filter((row) => row.connectionId).map((row) => [row.connectionId as string, row]));
   const items: Attention[] = [];
   for (const group of builtIn) {
@@ -81,10 +82,26 @@ function attentionItems(builtIn: readonly ProviderGroup[], activity: readonly Ov
       label: unreachable ? 'Unreachable' : 'Degraded',
       rank: healthRank(row.healthStatus),
       name: row.name ?? row.provider,
-      kind: `Tenant endpoint · ${row.tenantName ?? row.tenantId ?? 'Unknown tenant'}`,
+      kind: `Tenant provider · ${row.tenantName ?? row.tenantId ?? 'Unknown tenant'}`,
       detail: row.errors > 0 ? `${formatNumber(row.errors)} failed attempts in 24 h (${formatPercent(row.errorRatePct)}).` : 'The last health check failed.',
       href: `/ai-activity?tab=providers${row.tenantId ? `&tenant=${encodeURIComponent(row.tenantId)}` : ''}`,
       action: 'Open endpoint',
+    });
+  }
+  // TASK-1168 AC-18: HOPE's own services, from the readiness snapshot, ranked like a provider.
+  for (const service of hope) {
+    if (service.status !== 'UNREACHABLE' && service.status !== 'DEGRADED') continue;
+    const unreachable = service.status === 'UNREACHABLE';
+    items.push({
+      key: `hope-${service.id}`,
+      tone: unreachable ? 'bad' : 'warn',
+      label: unreachable ? 'Unreachable' : 'Degraded',
+      rank: unreachable ? STATUS_RANK.unreachable : STATUS_RANK.degraded,
+      name: HOPE_SERVICE_LABEL[service.id] ?? service.id,
+      kind: `HOPE service · Version ${service.version ?? 'not reported'}`,
+      detail: service.detail ?? 'The last health check failed.',
+      href: hopeServiceHref(service.id),
+      action: 'Open service',
     });
   }
   return items.sort((a, b) => a.rank - b.rank);
@@ -127,29 +144,41 @@ export function AiPlatformOverviewScreen() {
   const summary = useOverviewSummary(platform);
   const activity = useOverviewProviders(platform);
   const defaults = usePlatformTaskDefaults(platform);
+  const hope = useHopeServices(platform);
+  const hopeServices = hope.data?.services ?? [];
 
   // One group per provider, merged by the Providers screen's own rule (the hidden `built-in` row never appears).
   const builtIn = groupDirectoryEntries(directory.entries.filter((entry) => entry.kind === 'built-in'));
   const activityRows = activity.data?.data ?? [];
   const byId = new Map(activityRows.filter((row) => row.connectionId).map((row) => [row.connectionId as string, row]));
   const tenantEndpoints = activityRows.filter((row) => row.kind === 'tenant');
-  const attention = attentionItems(builtIn, activityRows);
-  const unreachable = builtIn.filter((group) => group.status === 'unreachable').length;
-  const degraded = builtIn.filter((group) => group.status === 'degraded').length;
+  const attention = attentionItems(builtIn, activityRows, hopeServices);
+  const hopeUnreachable = hopeServices.filter((service) => service.status === 'UNREACHABLE').length;
+  const hopeDegraded = hopeServices.filter((service) => service.status === 'DEGRADED').length;
+  const unreachable = builtIn.filter((group) => group.status === 'unreachable').length + hopeUnreachable;
+  const degraded = builtIn.filter((group) => group.status === 'degraded').length + hopeDegraded;
   const providerCount = builtIn.length;
   // An Off provider is shown as Off, so it is not named as "Not tested"; one provider is named once.
   const notTested = builtIn.filter((group) => group.status === 'not-tested');
   const setup: [boolean, boolean, boolean] = [builtIn.length > 0, defaults.anyModelRegistered, defaults.allSet];
   const loading = scope.isLoading || !platform || directory.isPending;
 
-  const healthMeta = [unreachable > 0 && `${unreachable} Unreachable`, degraded > 0 && `${degraded} Degraded`].filter(Boolean).join(' · ');
+  const including = (count: number) => (count > 0 ? ` (including ${pluralize(count, 'HOPE service')})` : '');
+  const healthMeta = [unreachable > 0 && `${unreachable} Unreachable${including(hopeUnreachable)}`, degraded > 0 && `${degraded} Degraded${including(hopeDegraded)}`].filter(Boolean).join(' · ');
+  const hopeSummary = [
+    pluralize(hopeServices.length, 'service'),
+    ...(['HEALTHY', 'DEGRADED', 'UNREACHABLE', 'NOT_CHECKED'] as const)
+      .map((status) => [status, hopeServices.filter((service) => service.status === status).length] as const)
+      .filter(([, count]) => count > 0)
+      .map(([status, count]) => `${count} ${{ HEALTHY: 'Healthy', DEGRADED: 'Degraded', UNREACHABLE: 'Unreachable', NOT_CHECKED: 'Not tested' }[status]}`),
+  ].join(' · ');
 
   return (
     <ScreenTemplate
       header={
         <PageHeader
           title="AI Platform"
-          meta={<span>{loading ? 'Loading provider health' : builtIn.length === 0 ? 'Nothing is set up yet' : healthMeta || 'Every built-in provider is healthy'}</span>}
+          meta={<span>{loading ? 'Loading provider health' : builtIn.length === 0 ? 'Nothing is set up yet' : healthMeta || 'Every built-in provider and HOPE service is healthy'}</span>}
           actions={
             <>
               <Button asChild variant="outline" size="sm">
@@ -331,13 +360,43 @@ export function AiPlatformOverviewScreen() {
             )}
           </section>
 
-          <section aria-label="Tenant endpoints" className="flex flex-col gap-2">
+          <section aria-label="HOPE services" className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between gap-2">
               <h2 className="text-sm font-medium">
-                Tenant endpoints <span className="text-muted-foreground font-normal">{tenantEndpoints.length}</span>
+                HOPE services <span className="text-muted-foreground font-normal">{hope.data ? hopeServices.length : ''}</span>
               </h2>
               <Button asChild variant="outline" size="sm">
-                <Link href="/ai-activity?tab=providers">All tenant endpoints</Link>
+                <Link href="/ai-providers">All HOPE services</Link>
+              </Button>
+            </div>
+            {hope.isPending ? (
+              <Skeleton className="h-10 w-full" />
+            ) : hope.isError ? (
+              <p className="text-muted-foreground text-sm">HOPE services didn&rsquo;t load.</p>
+            ) : (
+              <div className="bg-card flex flex-col gap-2 rounded-lg border p-3">
+                <p className="text-sm">{hopeSummary}</p>
+                <ul className="flex flex-wrap gap-x-4 gap-y-2">
+                  {hopeServices.map((service) => (
+                    <li key={service.id} className="flex items-center gap-2 text-sm">
+                      <Link href={hopeServiceHref(service.id)} className="underline-offset-4 hover:underline">
+                        {HOPE_SERVICE_LABEL[service.id] ?? service.id}
+                      </Link>
+                      <ProviderStatusBadge status={hopeStatusKey(service.status)} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
+
+          <section aria-label="Tenant providers" className="flex flex-col gap-2">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="text-sm font-medium">
+                Tenant providers <span className="text-muted-foreground font-normal">{tenantEndpoints.length}</span>
+              </h2>
+              <Button asChild variant="outline" size="sm">
+                <Link href="/ai-activity?tab=providers">All tenant providers</Link>
               </Button>
             </div>
             {activity.isPending ? (
@@ -346,16 +405,16 @@ export function AiPlatformOverviewScreen() {
               <div className="bg-card rounded-lg border">
                 <EmptyState
                   icon={IconPlugConnected}
-                  title="No tenant endpoints"
+                  title="No tenant providers"
                   description="Tenant admins can add their own servers and vendor accounts from Providers. They show here with their tenant and health once added."
                 />
               </div>
             ) : (
               <div className="bg-card overflow-x-auto rounded-lg border">
-                <Table aria-label="Tenant endpoints">
+                <Table aria-label="Tenant providers">
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Endpoint</TableHead>
+                      <TableHead>Provider</TableHead>
                       <TableHead>Tenant</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead className="text-right">Attempts</TableHead>
