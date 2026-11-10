@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review — merged into `dev-2.3` 2026-11-10; gate ③, API e2e, runtime check and axe (both themes) green after 4 fixes; not pushed |
+| Status | Completed — closed by the owner 2026-11-10. Merged into `dev-2.3`; gate ③, API e2e, runtime check and axe green. Not pushed. |
 | Type | feature (+ refactor of console wording) |
 | Tier | **Major**. Risk flags: config tier / cascade (inference order), public API contract (new setting keys, new error code, new read route), tenancy / authz (who writes the switch) |
 | Base branch | `dev-2.3` |
@@ -328,6 +328,7 @@ Observations outside this ticket:
 | 2026-11-10 | Ticket opened. Phases 1–3 written from the AI Platform review; OD-1 to OD-5 recorded; waiting for the Phase 2 and Phase 3 approvals and OQ-1 to OQ-4. |
 | 2026-11-10 | Plan approved by the owner; OQ-1 to OQ-4 answered as recommended (OD-6 to OD-9). Wave D (design boards D-1 to D-12) and gate G-D added ahead of all code lanes. |
 | 2026-11-10 | Gating slip: the first lane briefs asked for gate ② (vitest related + package typecheck/lint). Lane B ran directory tests and `api:typecheck`, and the orchestrator re-ran lane B's directory tests before merge. The owner flagged it, and lanes A and C were told to stop all gating. Those pre-merge results are not evidence. Gating happens once, after the full merge. |
+| 2026-11-10 | Closed by the owner (Tap Huynh). Follow-up work is tracked separately (PLATFORM_DEFAULTS_OFF in Python and 2 TS paths; STT worker heartbeat/queue; service versions). |
 | 2026-11-10 | OD-14: Instructions ungated. The screen gates only the policy tabs, and the nav entry has no gate. New test `agentic-policy-screen.instructions-ungated.task1168.test.tsx` went RED, then GREEN. `nav-config.test` and `app-sidebar.test` were updated: Agentic policy is now visible with the gate off. Typecheck and lint of admin-console and applications: 18/18. Not checked live (the owner stopped the dev stack). |
 | 2026-11-10 | Runtime check on `pnpm stack:dev`: 4 fixes (`40bd17de5`, `83a49bf4b`, `e8a7135fd`); axe 0 violations, 19 scans in both themes. |
 | 2026-11-10 | API e2e: 85 passed, 1 skipped (a data-conditional skip that already existed). |
