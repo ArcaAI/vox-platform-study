@@ -1,7 +1,13 @@
 import { Controller, Get, HttpCode, HttpStatus, Inject, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import { IInferenceReadinessService, InferenceReadinessResponse, toInferenceReadinessResponse } from '@arcaai/applications';
+import {
+  HopeServicesResponse,
+  IHopeServicesService,
+  IInferenceReadinessService,
+  InferenceReadinessResponse,
+  toInferenceReadinessResponse,
+} from '@arcaai/applications';
 import { Authorize, ForbidApiKey, RequiredSvcScopes } from '../../decorators';
 import { AiServiceProxyClient, GuardrailConfigResult } from './ai-service-proxy.client';
 import { MlflowSearchQuery } from './dto/mlflow-search.query';
@@ -42,6 +48,7 @@ export class AiServiceAdminController {
     private readonly proxyClient: AiServiceProxyClient,
     private readonly mlflowClient: MlflowProxyClient,
     @Inject(IInferenceReadinessService) private readonly readinessService: IInferenceReadinessService,
+    @Inject(IHopeServicesService) private readonly hopeServicesService: IHopeServicesService,
   ) {}
 
   @Get('readiness')
@@ -60,6 +67,21 @@ export class AiServiceAdminController {
   @ApiResponse({ status: 403, description: 'Caller is not a super admin, or presented an API key (this plane is JWT/service-account only).' })
   async readiness(): Promise<InferenceReadinessResponse> {
     return toInferenceReadinessResponse(await this.readinessService.getSnapshot());
+  }
+
+  @Get('hope-services')
+  @ApiOperation({
+    summary: 'HOPE’s own services — STT, STT worker, NLP, guardrail, TTS — as the last readiness observation saw them',
+    description:
+      'Per service: status, version, when it was observed, the SYSTEM models it serves, the SYSTEM connection they are ' +
+      'reached through, and (STT worker) the queue. READS NOTHING LIVE — status comes from the stored readiness snapshot ' +
+      '(`POST readiness/refresh` takes a new one). `NOT_CHECKED` means no observation exists (the STT worker writes no ' +
+      'heartbeat); `version: null` and `queue.depth: null` mean the service does not report them.',
+  })
+  @ApiOkResponse({ description: 'The five HOPE services.', type: HopeServicesResponse })
+  @ApiResponse({ status: 403, description: 'Caller is not a super admin, or presented an API key (this plane is JWT/service-account only).' })
+  async hopeServices(): Promise<HopeServicesResponse> {
+    return this.hopeServicesService.get();
   }
 
   @Post('readiness/refresh')
