@@ -41,7 +41,7 @@ const MODELS = [
 function harness(
   opts: {
     snapshot?: unknown | null;
-    services?: Array<{ key: string; healthy: boolean; lastSeenAt: string | null }>;
+    services?: Array<{ key: string; healthy: boolean; lastSeenAt: string | null; version?: string | null }>;
     models?: unknown[];
     connections?: unknown[];
   } = {},
@@ -53,10 +53,10 @@ function harness(
           checkedAt: CHECKED_AT,
           engines: [],
           services: opts.services ?? [
-            { key: 'stt', healthy: true, lastSeenAt: CHECKED_AT },
-            { key: 'nlp', healthy: false, lastSeenAt: CHECKED_AT },
-            { key: 'guardrail', healthy: true, lastSeenAt: CHECKED_AT },
-            { key: 'tts', healthy: true, lastSeenAt: null },
+            { key: 'stt', healthy: true, lastSeenAt: CHECKED_AT, version: null },
+            { key: 'nlp', healthy: false, lastSeenAt: CHECKED_AT, version: null },
+            { key: 'guardrail', healthy: true, lastSeenAt: CHECKED_AT, version: null },
+            { key: 'tts', healthy: true, lastSeenAt: null, version: null },
           ],
           models: {},
         });
@@ -146,16 +146,11 @@ describe('HopeServicesService.get', () => {
     expect(out.services.every((s) => s.status === 'NOT_CHECKED' && s.checkedAt === null && s.version === null)).toBe(true);
   });
 
-  it('always reports a null version (no heartbeat carries one)', async () => {
-    const out = await harness().service.get();
-    expect(out.services.every((s) => s.version === null)).toBe(true);
-  });
-
-  it('stt-worker is NOT_CHECKED (no heartbeat) with the unreported stt-batch queue; others have no queue', async () => {
+  it('stt-worker is NOT_CHECKED when the snapshot carries no sttBatch, with the unreported stt_batch queue; others have no queue', async () => {
     const out = await harness().service.get();
     const worker = out.services.find((s) => s.id === 'stt-worker')!;
     expect(worker.status).toBe('NOT_CHECKED');
-    expect(worker.queue).toEqual({ name: 'stt-batch', depth: null, oldestAgeMs: null });
+    expect(worker.queue).toEqual({ name: 'stt_batch', depth: null, oldestAgeMs: null });
     expect(out.services.filter((s) => s.id !== 'stt-worker').every((s) => s.queue === null)).toBe(true);
   });
 

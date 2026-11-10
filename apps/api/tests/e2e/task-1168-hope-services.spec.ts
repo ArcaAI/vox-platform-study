@@ -1,5 +1,5 @@
 /**
- * `GET admin/ai-services/hope-services` (TASK-1168 AC-12..AC-14). Needs a live gateway + seeded DB.
+ * `GET admin/ai-services/hope-services` (TASK-1168 AC-12..AC-14, TASK-1170 AC-19). Needs a live gateway + seeded DB.
  * Same guard as `readiness`: platform admin only; a tenant admin gets whatever `readiness` gives them.
  */
 import { test, expect } from '@playwright/test';
@@ -47,7 +47,32 @@ test.describe('the document', () => {
       expect(STATUSES).toContain(s.status);
       expect(Array.isArray(s.models)).toBe(true);
     }
+    // TASK-1170 AC-19: the real Dramatiq queue name (was the invented `stt-batch`).
     const worker = body.services.find((s) => s.id === 'stt-worker')!;
-    expect(worker.queue).toEqual({ name: 'stt-batch', depth: null, oldestAgeMs: null });
+    expect((worker.queue as { name: string }).name).toBe('stt_batch');
+  });
+
+  test('TASK-1170 AC-19: once a readiness sweep has run, the stt_batch depth is measured (the test stack has Redis)', async ({ request }) => {
+    test.setTimeout(90_000);
+    type Queue = { name: string; depth: number | null; oldestAgeMs: number | null };
+    let queue: Queue | null = null;
+    // The sweep runs every 30 s; wait for an observation rather than racing a cold gateway.
+    await expect
+      .poll(
+        async () => {
+          const body = (await (await request.get(ROUTE, { headers: auth(superAdminToken) })).json()) as {
+            services: Array<{ id: string; queue: Queue | null }>;
+            checkedAt: string | null;
+          };
+          queue = body.services.find((s) => s.id === 'stt-worker')!.queue;
+          return body.checkedAt !== null && queue?.depth !== null;
+        },
+        { timeout: 75_000, intervals: [2_000, 5_000] },
+      )
+      .toBe(true);
+    const measured = queue as unknown as Queue;
+    expect(measured.name).toBe('stt_batch');
+    expect(typeof measured.depth).toBe('number');
+    expect(measured.oldestAgeMs === null || typeof measured.oldestAgeMs === 'number').toBe(true);
   });
 });

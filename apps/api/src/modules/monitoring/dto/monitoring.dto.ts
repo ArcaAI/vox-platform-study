@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 /**
  * Service health status enum
@@ -17,6 +17,14 @@ export class HeartbeatRecord {
 
   @ApiProperty({ description: 'Response time in milliseconds' })
   responseTime: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Version the service reported in its `/health` body (TASK-1170). Absent when the check failed, the body carried none, ' +
+      'or the record predates TASK-1170.',
+    example: '2.3.4',
+  })
+  version?: string;
 }
 
 /**

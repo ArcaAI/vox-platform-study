@@ -13,6 +13,7 @@ import { CLOUD_BYO_PROVIDERS, ENGINE_SERVED_PROVIDERS, ProviderService, isPlatfo
 import { IProviderConnectionService } from '../ai-provider-connection/IProviderConnectionService';
 import { ProviderConnectionProbe } from '../ai-provider-connection/provider-connection-probe';
 import { IInferenceReadinessService } from './IInferenceReadinessService';
+import { SttBatchReader } from './stt-batch.reader';
 import {
   HEARTBEAT_STALE_AFTER_SECONDS,
   INFERENCE_READINESS_CLOUD_PROBE_INTERVAL_KEY,
@@ -33,6 +34,7 @@ import type {
   ReadinessModelEntry,
   ReadinessProviderClass,
   ReadinessServiceEntry,
+  SttBatchObservation,
 } from './inference-readiness.types';
 
 /** TEXT's probe reply, per provider (`ai-model-discovery.service.ts` shares this shape). */
@@ -182,6 +184,9 @@ export class InferenceReadinessService implements IInferenceReadinessService {
     // verdict is the credential-only one this service already produced, which
     // is a weaker answer but never a wrong one.
     @Optional() private readonly connectionProbe?: ProviderConnectionProbe,
+    // TASK-1170 — the STT batch worker heartbeat + `stt_batch` queue. `@Optional()` and TRAILING:
+    // without it the snapshot carries no `sttBatch` and the worker reads as NOT_CHECKED.
+    @Optional() private readonly sttBatchReader?: SttBatchReader,
   ) {}
 
   // ── Schedule ─────────────────────────────────────────────────────────────
@@ -250,7 +255,7 @@ export class InferenceReadinessService implements IInferenceReadinessService {
 
     const connections = await this.resolveEngineConnections();
     const live = await this.probeText(connections);
-    const services = await this.readHeartbeats(checkedAt);
+    const [services, sttBatch] = await Promise.all([this.readHeartbeats(checkedAt), this.readSttBatch()]);
     const rows = await this.readSystemCatalogue();
 
     const engines = this.buildEngines(connections, live);
@@ -264,7 +269,13 @@ export class InferenceReadinessService implements IInferenceReadinessService {
       models[row.id] = await this.classify(row, engineByProvider, listingByProvider, serviceByKey, runtime);
     }
 
-    const snapshot: InferenceReadinessSnapshot = { checkedAt: checkedAt.toISOString(), engines, services, models };
+    const snapshot: InferenceReadinessSnapshot = {
+      checkedAt: checkedAt.toISOString(),
+      engines,
+      services,
+      models,
+      ...(sttBatch ? { sttBatch } : {}),
+    };
     this.lastSnapshot = snapshot;
     await this.store(snapshot);
 
@@ -460,7 +471,7 @@ export class InferenceReadinessService implements IInferenceReadinessService {
    * than a second raw read of its Redis keys.
    */
   private async readHeartbeats(checkedAt: Date): Promise<ReadinessServiceEntry[]> {
-    let uptime: Record<string, { status?: string; lastCheck?: string }> = {};
+    let uptime: Record<string, { status?: string; lastCheck?: string; heartbeats?: Array<{ version?: string }> }> = {};
     try {
       uptime = (await this.serviceHealth.getUptime()).services as never;
     } catch (error) {
@@ -477,8 +488,24 @@ export class InferenceReadinessService implements IInferenceReadinessService {
       // A heartbeat that says `up` but was written ten minutes ago is not
       // evidence the service is up now — the cron itself may have stopped.
       const healthy = entry?.status === 'healthy' && ageMs <= HEARTBEAT_STALE_AFTER_SECONDS * 1000;
-      return { key, healthy, lastSeenAt };
+      // TASK-1170 — the last REPORTED version: a failed sample carries none and must not blank it.
+      const version = entry?.heartbeats?.find((h) => typeof h.version === 'string' && h.version.length > 0)?.version ?? null;
+      return { key, healthy, lastSeenAt, version };
     });
+  }
+
+  /** TASK-1170 — the reader never throws by contract; this guard keeps a defect from failing the sweep. */
+  private async readSttBatch(): Promise<SttBatchObservation | undefined> {
+    if (!this.sttBatchReader) return undefined;
+    try {
+      return await this.sttBatchReader.read();
+    } catch (error) {
+      this.logger.warn({
+        message: 'STT batch read failed; the worker is reported not checked',
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return { worker: null, queue: { name: 'stt_batch', depth: null, oldestEnqueuedAt: null } };
+    }
   }
 
   /** The SYSTEM catalogue — ENABLED and DISABLED rows, as the admin surface shows them. */

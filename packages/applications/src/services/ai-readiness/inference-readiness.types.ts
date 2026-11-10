@@ -84,6 +84,26 @@ export interface ReadinessServiceEntry {
   key: string;
   healthy: boolean;
   lastSeenAt: string | null;
+  /**
+   * TASK-1170 — the version the service last reported in its `/health` body (the newest heartbeat
+   * that carries one). `null` when none does; a snapshot written before TASK-1170 has no field,
+   * which readers treat as `null`. Never emitted by `GET admin/ai-services/readiness` (OQ-3).
+   */
+  version: string | null;
+}
+
+/**
+ * TASK-1170 — the STT batch (Dramatiq) worker and its `stt_batch` queue, read from Redis at sweep
+ * time by `SttBatchReader`. Frozen contract 3 of the ticket README.
+ */
+export interface SttBatchObservation {
+  /**
+   * `null` = the reader could not look (Redis down or the read failed) → `NOT_CHECKED`.
+   * `instances: 0` = Redis answered and no worker heartbeat key is live → `UNREACHABLE`.
+   */
+  worker: { healthy: boolean; instances: number; lastSeenAt: string | null; version: string | null } | null;
+  /** Messages WAITING (OQ-6) and the oldest enqueue time among the first 100; `null` = not measured. */
+  queue: { name: 'stt_batch'; depth: number | null; oldestEnqueuedAt: string | null };
 }
 
 /** One model row's verdict. */
@@ -107,6 +127,8 @@ export interface InferenceReadinessSnapshot {
   services: ReadinessServiceEntry[];
   /** Keyed by `AiModel.id` so a catalogue read is one lookup per row. */
   models: Record<string, ReadinessModelEntry>;
+  /** TASK-1170 — absent on a snapshot written before it, or when no reader is wired. */
+  sttBatch?: SttBatchObservation;
 }
 
 /** One model's verdict plus the time it was observed. */
