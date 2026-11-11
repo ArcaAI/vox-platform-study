@@ -301,9 +301,15 @@ steps ended (11:55 UTC). Scripts and JSON in `scripts/` and `evidence/` here.
 To turn the ledger back on platform-wide: `node scripts/fact-ledger-switch.mjs set true` (platform admin), or a
 tenant admin sets its own tenant row, or a workflow sets `factLedger.mode = on`.
 
-**Finding (pre-existing, not this ticket):** with the ledger ON, a consultation whose only speech is an
-uploaded audio file still reports `ledger_unavailable` even though its ledger exists: the composer counts
-an encounter as spoken only when it has live segments, so `criticalFacts` stays `null`. Candidate follow-up.
+**Finding (pre-existing), fixed 2026-11-11 (owner: "fix it here"):** with the ledger ON, a consultation whose
+only speech is an uploaded audio file reported `ledger_unavailable` though its ledger existed. The composer
+skipped attaching a ledger to an encounter with no live segments, and its completeness check counted only
+segment encounters. Fix (`note-input-composer.service.ts`): an encounter is "heard" when it has segments OR an
+uploaded-audio transcript; its ledger is attached and required like any other. Side effect, intended: a
+consultation with a recorded encounter AND an audio-only encounter now needs both ledgers before it reports
+coverage as checked (it used to ignore the audio-only one). Test `note-input-composer.attachment-only-coverage.task1177.test.ts`
+(RED: `expected null not to be null`, `findEncounterArtifact` never called; GREEN 2/2). Gate ②: `vitest related`
+→ 1019 files / 13517 tests passed; `tsc --noEmit` clean; eslint: no new warning. Committed and merged locally, NOT pushed.
 
 **NOT RUN**
 - Local Playwright API e2e (`settings`, `workflow-definition`): needs a local gateway + test DB, i.e. the local
@@ -315,6 +321,7 @@ an encounter as spoken only when it has live segments, so `criticalFacts` stays 
 
 | Date | Change |
 |---|---|
+| 2026-11-11 | Follow-up fix: attachment-only encounters get their ledger attached and checked (coverage no longer `ledger_unavailable` with a ledger present). Merged into `dev-2.3`, not pushed (owner: commit only). |
 | 2026-11-11 | Owner: push, test on the ArcaAI UAT tenant, disable the fact ledger for all existing tenants. Pushed `dev-2.3` (coordinated with TASK-1176/1174), pipeline 1662 green, deployed. Cluster proof and console check above. Platform default `consultation.factLedger.enabled = false` (SYSTEM row v1): all 7 dev tenants off. |
 | 2026-11-11 | Ticket created from the fact-ledger control review; plan drafted, awaiting approval. |
 | 2026-11-11 | Owner: "Commit and merge". Committed `1d55f9295`, merged into `dev-2.3` as `dff7c7ea9` (base had moved by docs-only commits). Post-merge re-run from the primary checkout: applications fact-ledger + note-composition + settings-registry + workflow-definition 180 files / 1656 tests passed, tsc clean; workflow-contract 64 passed; py-workflow-contract 193 passed; harness (3 affected modules) 55 passed; console settings + coverage 30 files / 292 tests passed. Worktree removed, branch deleted. |

@@ -861,8 +861,14 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
   }
 
   const ordered = spoken.sort((a, b) => a.seq - b.seq);
-  // Coverage is only checkable when every encounter that has speech has a current ledger.
-  const ledgersComplete = ordered.length > 0 && ordered.every((encounter) => encounters.some((e) => e.seq === encounter.seq && e.ledger !== null));
+  // Coverage is only checkable when every encounter that has speech has a current ledger. TASK-1177
+  // follow-up: speech is live segments OR an uploaded-audio transcript of the encounter — an encounter
+  // heard only through an uploaded file has a ledger too, and used to leave coverage `unchecked`.
+  const audioSeqs = new Set(
+    snapshot.attachmentTranscripts.flatMap((attachment) => (attachment.encounterSeq === null ? [] : [attachment.encounterSeq])),
+  );
+  const heard = encounters.filter((encounter) => encounter.segments.length > 0 || audioSeqs.has(encounter.seq));
+  const ledgersComplete = heard.length > 0 && heard.every((encounter) => encounter.ledger !== null);
   return {
     head,
     // Every encounter before the latest, then results and uploads, then the latest encounter.
@@ -2700,9 +2706,12 @@ export class NoteInputComposerService {
       const missing: number[] = [];
       const expectedDigests = new Map<number, string>();
       for (const encounter of encounters) {
-        if (encounter.ledger || encounter.segments.length === 0) continue;
+        if (encounter.ledger) continue;
         const segments = segmentsBySeq.get(encounter.seq) ?? [];
         const audio = audioItems.filter((item) => (item.encounterSeq ?? meta(item).encounterSeq) === encounter.seq);
+        // TASK-1177 follow-up — an encounter heard only through an uploaded audio file has a ledger too
+        // (its input is the segments PLUS the encounter's audio transcripts); only one with neither has none.
+        if (encounter.segments.length === 0 && audio.length === 0) continue;
         const expected = computeInputDigest(
           segments.map((s) => ({ id: s.id, versionNumber: s.currentVersionNumber })),
           audio.map((a) => ({ id: a.id, versionNumber: a.currentVersionNumber })),
