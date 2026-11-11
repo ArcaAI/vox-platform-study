@@ -5,6 +5,8 @@ import {
   GetInferenceRequestQuery,
   IActiveUserContext,
   IAiInferenceActivityService,
+  InferenceActivityBreakdownQuery,
+  InferenceActivityBreakdownResponse,
   InferenceActivityProvidersQuery,
   InferenceActivityProvidersResponse,
   InferenceActivitySummaryQuery,
@@ -109,6 +111,19 @@ export class InferenceActivityController {
   async summary(@Query() query: InferenceActivitySummaryQuery): Promise<InferenceActivitySummaryResponse> {
     const { tenantId, ...filters } = query;
     return this.activity.summary(scopeOf(this.cls, tenantId), filters);
+  }
+
+  @Get('breakdown')
+  @ApiOperation({
+    summary: 'Inference workload broken down by service, model, operation or tenant, with an estimated GPU time.',
+    description: `Per group (top 8 by \`measure\`, default requests; the rest folded into \`other\`): requests, failed requests, p95 request latency, ESTIMATED GPU seconds and share, and hourly (6-hourly past 48 h) buckets. GPU time is attempt processing time on HOPE-hosted local engines, an upper bound under batching; groups served only by remote providers have none (\`gpuSeconds\` null, \`remote\` true). Totals cover the whole window. ${WINDOW_NOTE} ${SCOPE_NOTE}`,
+  })
+  @ApiResponse({ status: 200, type: InferenceActivityBreakdownResponse })
+  @ApiBadRequestResponse({ description: 'No window, or a window over 7 days (`code: WINDOW_TOO_LARGE`).' })
+  @ApiNotFoundResponse({ description: 'The named tenant does not exist or is not in the caller`s scope.' })
+  async breakdown(@Query() query: InferenceActivityBreakdownQuery): Promise<InferenceActivityBreakdownResponse> {
+    const { tenantId, ...filters } = query;
+    return this.activity.breakdown(scopeOf(this.cls, tenantId), filters);
   }
 
   @Get('providers')

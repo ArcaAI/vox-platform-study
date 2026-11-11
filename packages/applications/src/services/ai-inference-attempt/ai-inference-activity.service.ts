@@ -5,6 +5,7 @@ import {
   InferenceAttemptDetailRow,
   InferenceAttemptFilter,
   InferenceAttemptKeyset,
+  InferenceBreakdownGroupRow,
   InferenceConnectionAggregateRow,
   InferenceRequestFilter,
   InferenceRequestGroupRow,
@@ -13,6 +14,16 @@ import {
   TenantRepository,
 } from '@arcaai/domains';
 
+import {
+  INFERENCE_BREAKDOWN_TOP_GROUPS,
+  InferenceActivityBreakdownQuery,
+} from './dto/inference-activity-breakdown.dto';
+import {
+  InferenceActivityBreakdownResponse,
+  InferenceBreakdownBucketResponse,
+  InferenceBreakdownGroupResponse,
+  InferenceBreakdownOtherResponse,
+} from './dto/inference-activity-breakdown.response.dto';
 import { clampCursorLimit, decodeCursor, encodeCursor } from '../../common/cursorPagination';
 import {
   InferenceActivityBucketResponse,
@@ -53,6 +64,9 @@ type Window = Omit<InferenceActivityWindowQuery, 'tenantId'>;
 
 /** `part / whole × 100`, one decimal; null when there is nothing to divide. */
 const pct = (part: number, whole: number): number | null => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : null);
+
+/** One decimal; GPU seconds are an estimate, not a count. */
+const tenthOrNull = (value: number | null): number | null => (value === null ? null : Math.round(value * 10) / 10);
 
 const roundOrNull = (value: number | null): number | null => (value === null ? null : Math.round(value));
 
@@ -208,6 +222,83 @@ export class AiInferenceActivityService implements IAiInferenceActivityService {
       p95LatencyMs: roundOrNull(totals.p95LatencyMs),
       buckets: filled,
     };
+  }
+
+  /**
+   * TASK-1178 C-3 — requests, failures, p95 and the ESTIMATED GPU time per service, model, operation or
+   * tenant. One aggregate read (the repository ranks and folds), one tenant-name read for `groupBy=tenant`.
+   * A window over 7 days is `400 { code: 'WINDOW_TOO_LARGE' }`; buckets are hourly up to 48 h, else 6-hourly.
+   */
+  async breakdown(
+    tenantId: string | undefined,
+    query: Omit<InferenceActivityBreakdownQuery, 'tenantId'>,
+  ): Promise<InferenceActivityBreakdownResponse> {
+    const spanMs = new Date(query.to).getTime() - new Date(query.from).getTime();
+    if (spanMs > INFERENCE_ACTIVITY_MAX_WINDOW_MS) {
+      throw new BadRequestException({ code: 'WINDOW_TOO_LARGE', message: 'The time window is at most 7 days.' });
+    }
+    const window = this.windowOf(tenantId, query);
+    await this.assertTenantExists(tenantId);
+
+    const filter: InferenceRequestFilter = { ...window };
+    if (query.service) filter.service = query.service;
+    if (query.model) filter.model = query.model;
+    if (query.operation) filter.operation = query.operation;
+    const bucketSeconds = spanMs <= 48 * 60 * 60 * 1000 ? 3600 : 21600;
+    const rows = await this.attempts.breakdownRequests(filter, query.groupBy, bucketSeconds, query.measure ?? 'requests', INFERENCE_BREAKDOWN_TOP_GROUPS);
+
+    const names = query.groupBy === 'tenant' ? await this.tenantNames(rows.groups.map((group) => group.key ?? '')) : new Map<string, string>();
+    const totalGpu = rows.totals.gpuSeconds;
+    const shape = (row: InferenceBreakdownGroupRow) => ({
+      requests: row.requests,
+      failedRequests: row.failedRequests,
+      failurePct: pct(row.failedRequests, row.requests),
+      p95LatencyMs: roundOrNull(row.p95LatencyMs),
+      gpuSeconds: tenthOrNull(row.gpuSeconds),
+      gpuSharePct: row.gpuSeconds !== null && totalGpu ? pct(row.gpuSeconds, totalGpu) : row.gpuSeconds !== null ? 0 : null,
+      remote: row.remote,
+      buckets: this.filledBuckets(row, window.from.getTime(), window.to.getTime(), bucketSeconds),
+    });
+
+    const groups = rows.groups.map(
+      (row): InferenceBreakdownGroupResponse => ({
+        key: row.key ?? '',
+        label: query.groupBy === 'tenant' ? (names.get(row.key ?? '') ?? row.key ?? '') : (row.key ?? ''),
+        ...shape(row),
+      }),
+    );
+    const other: InferenceBreakdownOtherResponse | null = rows.other ? { label: 'Other', ...shape(rows.other) } : null;
+
+    return {
+      from: window.from.toISOString(),
+      to: window.to.toISOString(),
+      bucketSeconds,
+      groupBy: query.groupBy,
+      totals: {
+        requests: rows.totals.requests,
+        failedRequests: rows.totals.failedRequests,
+        failurePct: pct(rows.totals.failedRequests, rows.totals.requests),
+        p95LatencyMs: roundOrNull(rows.totals.p95LatencyMs),
+        gpuSeconds: tenthOrNull(rows.totals.gpuSeconds),
+      },
+      groups,
+      other,
+    };
+  }
+
+  /** Every bucket of the window, zero-filled; a remote group has no GPU time to fill. */
+  private filledBuckets(row: InferenceBreakdownGroupRow, fromMs: number, toMs: number, bucketSeconds: number): InferenceBreakdownBucketResponse[] {
+    const byStart = new Map(row.buckets.map((bucket) => [bucket.bucketStart.getTime(), bucket]));
+    const filled: InferenceBreakdownBucketResponse[] = [];
+    for (let start = fromMs; start < toMs; start += bucketSeconds * 1000) {
+      const bucket = byStart.get(start);
+      filled.push({
+        bucketStart: new Date(start).toISOString(),
+        requests: bucket?.requests ?? 0,
+        gpuSeconds: row.remote ? null : tenthOrNull(bucket?.gpuSeconds ?? 0),
+      });
+    }
+    return filled;
   }
 
   async providers(

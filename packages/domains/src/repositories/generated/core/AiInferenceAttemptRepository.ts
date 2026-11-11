@@ -175,6 +175,48 @@ export interface InferenceAttemptDetailRow {
   agentSlug: string | null;
 }
 
+/** TASK-1178 C-3 — what a workload breakdown groups requests by. */
+export type InferenceBreakdownGroupBy = 'service' | 'model' | 'operation' | 'tenant';
+/** TASK-1178 C-3 — what ranks the groups when only the top N are kept. */
+export type InferenceBreakdownMeasure = 'requests' | 'gpuSeconds' | 'failures';
+
+/** One bucket of a breakdown group; `gpuSeconds` is null when nothing in the group ran on a HOPE-hosted engine. */
+export interface InferenceBreakdownBucketRow {
+  bucketStart: Date;
+  requests: number;
+  gpuSeconds: number | null;
+}
+
+/** Requests, failures, p95 and the GPU-time ESTIMATE of one group (or of the whole window). */
+export interface InferenceBreakdownCounts {
+  requests: number;
+  failedRequests: number;
+  p95LatencyMs: number | null;
+  /**
+   * Sum of attempt processing time (total minus queue) of attempts served by a HOPE-hosted engine: locality
+   * `local` and not on a tenant's own funding. An upper bound under batching. Null when no attempt did.
+   */
+  gpuSeconds: number | null;
+}
+
+export interface InferenceBreakdownGroupRow extends InferenceBreakdownCounts {
+  /** The group key (service, model, operation or tenant id); null for the folded `other` row. */
+  key: string | null;
+  /** True when every request of the group ran off HOPE-hosted engines. */
+  remote: boolean;
+  /** Only the buckets that hold a request; the caller fills the gaps. */
+  buckets: InferenceBreakdownBucketRow[];
+}
+
+export interface InferenceBreakdownRows {
+  /** The whole filtered window, not only the kept groups. */
+  totals: InferenceBreakdownCounts;
+  /** The top groups, best first by the measure. */
+  groups: InferenceBreakdownGroupRow[];
+  /** Everything past the top N folded together; null when nothing is left. */
+  other: InferenceBreakdownGroupRow | null;
+}
+
 /**
  * How far either side of the window the grouping scans, so a request whose attempts straddle an edge
  * is grouped whole and then kept or dropped by its FIRST attempt. A request lasting longer than this
@@ -406,6 +448,97 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
   }
 
   /**
+   * TASK-1178 C-3 — the workload breakdown: requests, failures, p95 and the GPU-time estimate per `groupBy`
+   * group, with per-bucket requests and GPU seconds, over the requests that started in `[from, to)`. ONE
+   * statement: requests are grouped as everywhere (`requestsCte`, which here also sums each request's
+   * HOPE-hosted processing time), groups are ranked by `measure`, those past `topN` fold into one `other`
+   * group, and `GROUPING SETS ((group, bucket), (group), ())` returns buckets, group totals and the
+   * whole-window totals together (the empty set is present, with zeroes, for an empty window).
+   *
+   * HOPE-hosted = the attempt's `locality` is `local` and its `fundingTier` is not `tenant`: a tenant's own
+   * openai-compatible endpoint is local too, but it is not HOPE's GPU. Processing time = `totalMs - queueMs`.
+   */
+  async breakdownRequests(
+    filter: InferenceRequestFilter,
+    groupBy: InferenceBreakdownGroupBy,
+    bucketSeconds: number,
+    measure: InferenceBreakdownMeasure = 'requests',
+    topN = 8,
+  ): Promise<InferenceBreakdownRows> {
+    const hosted = Prisma.sql`("locality" = 'local' AND COALESCE("fundingTier", 'platform') <> 'tenant')`;
+    const extra = Prisma.sql`, COALESCE(SUM(CASE WHEN ${hosted} THEN GREATEST(COALESCE("totalMs", 0) - COALESCE("queueMs", 0), 0) END), 0)::float8 AS "gpuMs",
+               COALESCE(BOOL_OR(${hosted}), FALSE) AS "hostedLocal"`;
+    const key = {
+      service: Prisma.sql`"service"`,
+      model: Prisma.sql`COALESCE("model", 'unknown')`,
+      operation: Prisma.sql`"operation"`,
+      tenant: Prisma.sql`"tenantId"::text`,
+    }[groupBy];
+    const rank = {
+      requests: Prisma.sql`COUNT(*)`,
+      failures: Prisma.sql`COUNT(*) FILTER (WHERE "status" IN ${FAILURE_STATUSES})`,
+      gpuSeconds: Prisma.sql`SUM("gpuMs")`,
+    }[measure];
+
+    const rows = (await this.client.$queryRaw(Prisma.sql`
+      ${this.requestsCte(filter, filter.to, extra)},
+      "keyed" AS (
+        SELECT *, ${key} AS "gkey", date_bin(make_interval(secs => ${bucketSeconds}), "startedAt", ${filter.from}) AS "bucket"
+        FROM "requests"
+        WHERE TRUE ${this.requestLevelFilters(filter)}
+      ),
+      "ranked" AS (
+        SELECT "gkey", ROW_NUMBER() OVER (ORDER BY ${rank} DESC, COUNT(*) DESC, "gkey") AS "rank"
+        FROM "keyed"
+        GROUP BY "gkey"
+      ),
+      "folded" AS (
+        SELECT k.*, r."rank", CASE WHEN r."rank" <= ${topN} THEN k."gkey" END AS "fkey"
+        FROM "keyed" k
+        JOIN "ranked" r ON r."gkey" = k."gkey"
+      )
+      SELECT GROUPING("fkey", "bucket") AS "grouping",
+             "fkey" AS "groupKey",
+             "bucket" AS "bucketStart",
+             MIN("rank")::int AS "rank",
+             COUNT(*)::int AS "requests",
+             COUNT(*) FILTER (WHERE "status" IN ${FAILURE_STATUSES})::int AS "failedRequests",
+             percentile_cont(0.95) WITHIN GROUP (ORDER BY "totalLatencyMs")::float8 AS "p95LatencyMs",
+             COALESCE(SUM("gpuMs"), 0)::float8 AS "gpuMs",
+             BOOL_OR("hostedLocal") AS "hostedLocal"
+      FROM "folded"
+      GROUP BY GROUPING SETS (("fkey", "bucket"), ("fkey"), ())
+      ORDER BY "grouping" DESC, "rank" NULLS LAST, "bucket"
+    `)) as Raw[];
+
+    const gpu = (row: Raw): number | null => (row.hostedLocal === true ? Number(row.gpuMs ?? 0) / 1000 : null);
+    const counted = (row: Raw): InferenceBreakdownCounts => ({
+      requests: num(row.requests),
+      failedRequests: num(row.failedRequests),
+      p95LatencyMs: numOrNull(row.p95LatencyMs),
+      gpuSeconds: gpu(row),
+    });
+    // GROUPING("fkey", "bucket"): 0 = a bucket of a group, 1 = a group's total, 3 = the whole window.
+    const totalRow = rows.find((row) => num(row.grouping) === 3);
+    const totalsOf = rows.filter((row) => num(row.grouping) === 1);
+    const group = (row: Raw): InferenceBreakdownGroupRow => {
+      const folded = row.groupKey === null || row.groupKey === undefined;
+      const buckets = rows
+        .filter((b) => num(b.grouping) === 0 && (folded ? b.groupKey == null : b.groupKey === row.groupKey) && b.bucketStart instanceof Date)
+        .map((b): InferenceBreakdownBucketRow => ({ bucketStart: b.bucketStart as Date, requests: num(b.requests), gpuSeconds: gpu(b) }));
+      return { key: folded ? null : String(row.groupKey), ...counted(row), remote: row.hostedLocal !== true, buckets };
+    };
+    const kept = totalsOf.filter((row) => row.groupKey !== null && row.groupKey !== undefined).sort((a, b) => num(a.rank) - num(b.rank));
+    const folded = totalsOf.find((row) => row.groupKey === null || row.groupKey === undefined);
+
+    return {
+      totals: totalRow ? counted(totalRow) : { requests: 0, failedRequests: 0, p95LatencyMs: null, gpuSeconds: null },
+      groups: kept.map(group),
+      other: folded ? group(folded) : null,
+    };
+  }
+
+  /**
    * Attempts, errors and p95 per connection over `[from, to)`, busiest first, at most `limit + 1` rows.
    * Attempts are aggregated first and the connection row is joined once per group, for its slug, name
    * and owner; a deleted connection still has its attempts (the reference is soft).
@@ -543,7 +676,7 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
    * row (an STT fallback can share tier 1, attempt 0 with the leg it replaced), and a real retry keeps its
    * backoff. `summarizeRequestAttempts` is the twin.
    */
-  private requestsCte(filter: InferenceRequestFilter, scanEnd: Date): Prisma.Sql {
+  private requestsCte(filter: InferenceRequestFilter, scanEnd: Date, extraColumns: Prisma.Sql = Prisma.empty): Prisma.Sql {
     const scanFrom = new Date(filter.from.getTime() - REQUEST_SPAN_SLACK_MS);
     const scanTo = new Date(scanEnd.getTime() + REQUEST_SPAN_SLACK_MS);
     const scope = filter.tenantId ? Prisma.sql`AND "tenantId" = ${filter.tenantId}` : Prisma.empty;
@@ -606,6 +739,7 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
                CASE WHEN ${attemptCount} < COUNT(*) THEN COALESCE(MAX("totalMs"), 0)::float8
                     ELSE ROUND(EXTRACT(EPOCH FROM (MAX("startedAt" + COALESCE("totalMs", 0) * INTERVAL '1 millisecond') - MIN("startedAt"))) * 1000)::float8
                END AS "totalLatencyMs"
+               ${extraColumns}
         FROM "keyed"
         WHERE "groupTraceId" IS NOT NULL OR "service" = "taskService"
         GROUP BY "tenantId", "groupKey"
