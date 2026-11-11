@@ -42,6 +42,11 @@ SERVICE = "vllm"
 DEVICE = "cuda:0"
 
 _LATENCY_BUCKETS = (0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 3.0, 5.0, 7.5, 10.0, 15.0, 30.0, 60.0)
+#: Decode-kind latency only (TASK-1176): the final-text bar (1.0 s) and the tentative-text refresh
+#: bar (1.5 s) are boundaries, with one on each side, so a rule reads them without interpolating.
+_DECODE_LATENCY_BUCKETS = (
+    0.05, 0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0, 7.5, 10.0, 15.0, 30.0, 60.0,
+)  # fmt: skip
 _RTF_BUCKETS = (0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1.0, 1.5, 2.0, 5.0)
 #: `hope_runtime_models.metrics.MODEL_LOAD_SECONDS_BUCKETS`, verbatim.
 MODEL_LOAD_SECONDS_BUCKETS = (0.5, 1.0, 2.5, 5.0, 10.0, 20.0, 30.0, 60.0, 120.0, 300.0)
@@ -66,7 +71,7 @@ DECODE_REQUEST_SECONDS = Histogram(
     "hope_vllm_decode_request_seconds",
     "Request wall time on the OpenAI surface by model slug and decode kind",
     ["model", "decode"],
-    buckets=_LATENCY_BUCKETS,
+    buckets=_DECODE_LATENCY_BUCKETS,
 )
 AUDIO_SECONDS_TOTAL = Counter(
     "hope_vllm_audio_seconds_total",

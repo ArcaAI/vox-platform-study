@@ -122,3 +122,14 @@ async def test_the_response_is_identical_with_and_without_the_header(client) -> 
     assert plain_v.status_code == partial_v.status_code == 200
     assert plain_v.json()["text"] == partial_v.json()["text"]
     assert plain_v.json()["duration"] == partial_v.json()["duration"]
+
+
+def test_decode_latency_has_its_own_buckets_at_the_two_bars() -> None:
+    """The final-text bar (1.0 s) and the refresh bar (1.5 s) are bucket boundaries, with one on
+    each side, so a rule reads them without interpolating. The shared histograms keep theirs."""
+    decode = metrics.DECODE_REQUEST_SECONDS._upper_bounds  # noqa: SLF001
+    assert decode[:-1] == [
+        0.05, 0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0, 7.5, 10.0, 15.0, 30.0, 60.0,
+    ]  # fmt: skip
+    shared = metrics.REQUEST_SECONDS._upper_bounds  # noqa: SLF001
+    assert shared[:-1] == [0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 3.0, 5.0, 7.5, 10.0, 15.0, 30.0, 60.0]
