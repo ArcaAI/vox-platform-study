@@ -2,10 +2,10 @@
 
 ## Summary
 
-- **Status: Part 1 done (recipe built and checked on CPU, scripts and data ready); Part 2 (GPU) not run yet.** It waits for GPU 0 of the GPU host, which the TASK-1176 load proof holds.
-- Recipe for N encoder positions: `config.json` `max_source_positions` 1500 to N; `preprocessor_config.json` `chunk_length` 30 to N/50, `n_samples` and `nb_max_frames` to match; `model.safetensors` `model.encoder.embed_positions.weight` cut to its first N rows. Nothing else changes.
-- Both variants (750 = 15 s, 500 = 10 s) are built on the host and pass every CPU check. Whether vLLM loads and decodes them is the first GPU step.
-- Next: on "GPU 0 is free", baseline throughput, then each variant, then accuracy and W-10, under the heat guard.
+- **Verdict: not worth building as a straight swap.** A shorter context nearly doubles or triples requests per second on the same card (16 in flight, 7 s windows: 11.4 at 30 s, 22.2 at 15 s, 30.2 at 10 s), but it loses accuracy in the live `ml` mode (WER 14.6 % → 17.8 % at 15 s, 18.7 % at 10 s, without the 5 windows that hit the token limit) and starts to hit the token limit.
+- Recipe (unchanged from Part 1): `config.json` `max_source_positions` 1500 to N; `preprocessor_config.json` `chunk_length` 30 to N/50 (`n_samples`, `nb_max_frames` to match); `model.encoder.embed_positions.weight` cut to its first N rows. vLLM 0.33.0 loads and serves both variants.
+- Status: Part 2 run on 2026-11-11, 08:41 to 10:32 UTC. The verdict set is complete. It stopped under the memory rule when the NLP process on GPU 0 grew (cause unknown); the 10 s variant's 2 s-window steps, W-10 and one English-mode step are NOT RUN. GPU 0 is back to its two processes; the scratch folder and the spike's cache entries are removed.
+- Next: only a fine-tune at 15 s context, proven on real code-switched audio, could reopen this (see Recommendation).
 
 ## Question
 
@@ -115,26 +115,125 @@ How the verdict will be read: option 3 is worth building if P3 holds for 750 and
 
 ## Results
 
-Not run yet (Part 2).
+Measured 2026-11-11 on GPU 0 of `dell` (RTX 2000 Ada, 16 GiB), vLLM 0.33.0, beside the dev pool engine and the NLP service. Evidence (counts and timings only, no transcript text, no audio):
+
+| File | Holds |
+|---|---|
+| `evidence/2026-11-11-ctx-spike-throughput.json` | every throughput step with its engine facts, plus the first 6 GiB attempt |
+| `evidence/2026-11-11-ctx-spike-accuracy.json` | scores of the four decodes (`score`) and the per-window breakdown (`breakdown`) |
+| `evidence/2026-11-11-ctx-spike-gpu-log.txt` | step start and end times, per-step memory and temperature from the 5 s samples, the NLP observation, clean-up |
+| `evidence/2026-11-11-ctx-spike-ctx_spike.py`, `-go.sh`, `-queue.sh`, `-breakdown.py` | the scripts as run (`build_variant.py` and `prep_windows.py` unchanged from Part 1) |
+
+### How the run differed from the plan
+
+Each change below was made before the step it affects; all three engines were measured the same way in the same run, so the columns compare like with like. None of these numbers is comparable with the dev pool's numbers from the TASK-1176 load proof (another engine, another memory share, live traffic shape).
+
+| Plan | As run | Why |
+|---|---|---|
+| One engine at 6 GiB, held loaded for all steps, cooled to 58 C between phases | First attempt exactly so (08:42 to 08:53, two steps). Then one engine process per step at 3.5 GiB (`gpu_memory_utilization` 0.219), loaded only after GPU 0 had cooled to 50 C with no spike engine on it, and exiting when its step ends; inside the process the phase starts at 55 C or below | TASK-1176 session's memory rule at 08:53: GPU 0 stood at 15.2 of 16 GiB with the 6 GiB engine, and the NLP process had grown by 1.6 GiB earlier that day. The 6 GiB engine held 4.14 GiB of KV cache (87 requests of 448 tokens at once); 3.5 GiB holds about 1.5 to 1.7 GiB (about 35 at once), still far above 16 in flight. The two 6 GiB steps agree with the 3.5 GiB ones (1 in flight: 6.04 vs 6.08 req/s; 4 in flight: 9.92 vs 9.92) |
+| Heat guard in the script only | Plus a watchdog in the launcher (`go.sh`): GPU 0 sampled every 5 s with memory per process; the step's process group is killed at once if the NLP or pool process changes size or free memory falls under 300 MiB; the launcher refuses to start unless GPU 0 holds exactly those two processes at their recorded sizes and 0 % | same rule |
+| Steps in plan order | Verdict steps first (16 in flight on 7 s windows and the accuracy decode, per engine), then the noise floor, then the rest of the ladder | TASK-1176 session: a stop for any reason should still leave a verdict |
+| Decode phases at most 60 s, continued in further phases | One phase of at most 100 s per process (a stopped phase would have been finished by a fresh process with `--resume`); every decode finished in one phase (43 to 83 s) | no engine is held through a cool-down |
+| Baseline decoded twice in different orders | Twice in the same order, each after its own load | the second pass is a fresh engine; a different order was not needed once the passes came out identical |
+
+Engine facts (all three, from the engine at start): `max_num_batched_tokens` 2048, encoder budget 2048 tokens per step, `max_source_positions` 1500 / 750 / 500 as built, start 18 to 32 s, spike engine 3,582 to 3,656 MiB on the card, free memory never under 3,224 MiB, NLP 3,966 and pool 5,090 MiB in every sample of every step. No step hit the heat limit (peak 79 C during decodes, 77 C during throughput); the dev pool served 0 requests during every load phase.
+
+**Load proof (plan step 8): both variants load and decode.** vLLM built each engine from the variant directory, reported 750 / 500 encoder positions, profiled with the shorter dummy audio, and decoded the warm-up windows and every measured window to text (no empty output anywhere).
+
+### Throughput
+
+Closed loop, language `ml`, random windows from the synthetic stream, 30 s per step with the first 5 s discarded. Prefill = encoder plus first decoder step; decode/token = time from first to last token divided by tokens; peak = GPU 0 temperature peak in the phase.
+
+| Context | Window | In flight | Req/s | p50 s | p95 s | Prefill ms | Decode ms/token | Tokens | Token-limit hits / completed | Peak C |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 30 s (1500) | 7 s | 1 | 6.08 | 0.154 | 0.172 | 76.4 | 2.45 | 29.3 | 0 / 152 | 72 |
+| 30 s | 7 s | 4 | 9.92 | 0.390 | 0.493 | 107.9 | 9.01 | 29.0 | 1 / 248 | 75 |
+| 30 s | 7 s | 16 | **11.44** | **1.249** | **1.747** | 149.3 | 37.95 | 28.6 | 1 / 286 | 75 |
+| 30 s | 2 s | 1 | 8.48 | 0.115 | 0.130 | 79.2 | 2.50 | 9.4 | 0 / 212 | 74 |
+| 30 s | 2 s | 4 | 11.16 | 0.353 | 0.436 | 131.8 | 19.51 | 9.2 | 0 / 279 | 75 |
+| 30 s | 2 s | 16 | 12.00 | 1.246 | 1.581 | 165.5 | 82.94 | 9.2 | 0 / 300 | 74 |
+| 15 s (750) | 7 s | 1 | 7.40 | 0.109 | 0.135 | 38.9 | 2.45 | 35.5 | 1 / 185 | 70 |
+| 15 s | 7 s | 4 | 16.28 | 0.202 | 0.281 | 57.8 | 4.89 | 33.5 | 3 / 407 | 72 |
+| 15 s | 7 s | 16 | **22.24** | **0.598** | **0.848** | 93.3 | 18.64 | 31.6 | 3 / 556 | 74 |
+| 15 s | 2 s | 1 | 12.96 | 0.069 | 0.138 | 39.7 | 2.48 | 11.7 | 0 / 324 | 73 |
+| 15 s | 2 s | 4 | 20.68 | 0.153 | 0.514 | 74.8 | 6.73 | 12.1 | 0 / 517 | 75 |
+| 15 s | 2 s | 16 | 24.28 | 0.521 | 1.900 | 122.2 | 39.91 | 11.9 | 0 / 607 | 75 |
+| 10 s (500) | 7 s | 1 | 8.32 | 0.105 | 0.128 | 36.0 | 2.43 | 31.9 | 1 / 208 | 69 |
+| 10 s | 7 s | 4 | 19.00 | 0.182 | 0.259 | 47.6 | 4.55 | 30.7 | 1 / 475 | 72 |
+| 10 s | 7 s | 16 | **30.20** | **0.450** | **0.658** | 69.6 | 14.08 | 30.6 | 1 / 755 | 73 |
+| 10 s | 2 s | 1, 4, 16 | NOT RUN | | | | | | | |
+
+Reading it:
+- At 16 in flight the encoder is the cost: 15 s context gives ×1.94 the baseline's requests per second on 7 s windows and ×2.02 on 2 s windows; 10 s gives ×2.64 on 7 s windows. The baseline's rate barely depends on window length (11.4 vs 12.0), as an encoder-bound engine should.
+- Under load, "decode ms/token" is mostly waiting for other requests' encoder passes scheduled between decode steps (alone it is 2.43 to 2.50 ms for every engine); it falls with the context for that reason.
+- Knee: with three in-flight points the knee cannot be placed exactly. The baseline's p95 has already left the flat part at 4 in flight (0.172 → 0.493 s at 6 → 10 req/s); for 15 s and 10 s context p95 roughly doubles from 1 to 4 in flight (to 0.28 and 0.26 s at 16 and 19 req/s) and stays under 0.85 s at 22 and 30 req/s. The baseline needs 1.75 s at its 11.4.
+- The variants write more tokens per 7 s window (31 to 36 vs 29) and hit the token limit more often; the same shows in the accuracy decodes below.
+
+### Accuracy
+
+232 synthetic windows (1 to 7 s, mean 3.34 s), each decoded in English mode (`en`, the audio's language) and Malayalam mode (`ml`, what the live path sends), plus 30 public Malayalam clips; 16 in flight; temperature 0. WER/CER are corpus figures after normalisation (Part 1 plan). Five windows (2 in `en` mode, 3 in `ml` mode) hit the 444-token limit in at least one engine, never in the baseline; one such window adds several hundred inserted words, so WER is given both ways, with all windows and without those five (230 `en` and 229 `ml` windows left).
+
+| Context | WER `en` mode, all / without the 5 | WER `ml` mode, all / without the 5 | CER `en` / `ml` without the 5 | Windows changed vs baseline (`en` / `ml`, of 232) | Of the changed `ml` windows: worse / better / same vs reference | Token-limit hits (`en` + `ml`) | Loops (`en` + `ml`) | Empty |
+|---|---|---|---|---|---|---|---|---|
+| 30 s (1500) | 13.2 % / 13.3 % | 14.5 % / 14.6 % | 9.3 % / 10.6 % | 0 / 0 (noise floor: a second load decoded all 494 jobs identically) | - | 0 + 0 | 1 + 0 | 0 |
+| 15 s (750) | 13.3 % / 13.4 % | 24.9 % / 17.8 % | 9.1 % / 14.1 % | 40 / 49 | 24 / 7 / 18 | 0 + 1 | 0 + 1 | 0 |
+| 10 s (500) | 45.7 % / 14.3 % | 51.4 % / 18.7 % | 10.3 % / 15.3 % | 53 / 65 | 37 / 11 / 17 | 2 + 3 | 3 + 4 | 0 |
+
+The six token-limit hits fall on five distinct windows: the 15 s context's one `ml` window is also one of the 10 s context's three. In `en` mode the changed windows split 17 worse / 11 better (15 s) and 27 / 14 (10 s).
+
+By window length, `ml` mode, without the 5 (WER; windows changed vs baseline): 1 to 3 s (108 windows): 12.3 % / 17.8 % (20) / 20.6 % (27); 3 to 5 s (81): 15.2 % / 18.2 % (16) / 18.7 % (20); 5 to 7 s (40): 15.8 % / 17.3 % (11) / 17.0 % (15), for 30 s / 15 s / 10 s context. The loss is not concentrated in the longest windows; the shortest windows, which carry the most padding, lose most.
+
+Mean tokens per window, `en` / `ml`: 14.5 / 15.8 (30 s), 14.0 / 20.9 (15 s), 18.7 / 25.8 (10 s).
+
+Public Malayalam clips (`thennal/msc` 15, `thennal/GMaSC` 15; 2 to 8.2 s): all three engines give identical text on all 30 (WER 1.8 % and 0.0 %). This proves nothing about the variants: the fine-tune was trained on both sets, so these clips are memorised, not a held-out test.
+
+### Predictions
+
+| # | Prediction | Measured | Result |
+|---|---|---|---|
+| P1 | Baseline about 11 req/s at 16 in flight, 7 s (10 to 12.5) | 11.44 | confirmed |
+| P2 | Prefill at 1 in flight: baseline about 78 ms; 750 36 to 50 (at most 55); 500 24 to 38 | 76.4 / 38.9 / 36.0 ms | confirmed (500 barely below 750: a fixed part dominates at one request) |
+| P3 | 16 in flight, 7 s: 750 16 to 21 req/s (at least 14); 500 19 to 28; CPU cap near 20 | 22.24 (×1.94) / 30.20 (×2.64) | confirmed, above the predicted ranges; the CPU cap near 20 is refuted |
+| P4 | 2 s windows: same factors as 7 s within 20 % | 750: ×2.02 vs ×1.94; 500 not run | confirmed for 750; NOT RUN for 500 |
+| P5 | Decode time per token within 20 % of baseline | alone: 2.45 / 2.45 / 2.43 ms; under load it falls with the context (see Throughput) | confirmed for the decoder itself |
+| P6 | Baseline noise floor WER at most 0.01 | 0.000: 494 of 494 identical | confirmed |
+| P7 | 750: WER vs baseline at most 0.05; vs reference within 0.02 (refuted if worse by more than 0.03); failure counts within 1 % of windows | `en`: 0.043 vs baseline, +0.001 vs reference. `ml`: 0.131 vs baseline, +0.103 vs reference (+0.032 without the capped window); failures 1 token-limit + 1 loop in 232 (0.4 % each) | **refuted** in `ml` mode (the live mode); holds in `en` mode |
+| P8 | 500: vs reference within 0.05 | `en` +0.326 / `ml` +0.369 with all windows; +0.011 / +0.040 without the five; 5 token-limit hits, 7 loops | **refuted** with all windows; within 0.05 only once the runaway windows are removed |
+| P9 | W-10 synthetic: one window vs 7 s windows within 0.02 | - | NOT RUN |
+| P10 | W-10 public Malayalam: one window worse at 28 s | - | NOT RUN |
+
+Read against the rule set before the run ("option 3 is worth building if P3 holds for 750 and P7 holds"): P3 holds, P7 does not, so option 3 is not worth building as it stands. 500 adds a further 36 % of requests per second over 750 but fails P8.
+
+### Observation: the NLP process grew during the run (cause unknown)
+
+The NLP service's process on GPU 0 (python, pid 3694543) read 3,966 MiB in every 5 s sample of every step up to 10:09:19 UTC (end of the 10 s context's 4-in-flight step), and 5,162 MiB (+1,196 MiB) when the launcher checked again before the next step at 10:32:20 UTC; the launcher refused and the run stopped. No spike engine was on the card in that interval (GPU 0 was cooling between steps). Earlier the same day it had grown from 2,308 to 3,966 MiB at about 06:57 UTC (TASK-1176 session). The cause was not looked into. The run was not resumed, by decision of the TASK-1176 session (the `dev-2.3` push restarts the pool and NLP pods on that card).
+
+### Verdict and recommendation
+
+Cutting the encoder context is the lever the load proof pointed at: at 16 in flight it gives 1.9 times (15 s) to 2.6 times (10 s) the requests per second with half or less of the p95 latency, on the same card and memory. But a copy made only by trimming the position table is not the same model: in the live `ml` mode it changes about one window in five, more often for the worse, and WER rises by about 3 points at 15 s (more with the windows that run to the token limit), while 10 s adds runaway outputs in both modes. So it should not replace the served model. The idea would be worth reopening only as a fine-tune of the served model at 15 s context (padding to 15 s during training, so the encoder learns that context), checked with the same harness on real code-switched Malayalam-English audio of known, non-patient origin, with these acceptance bars: WER against the reference within 1 point of the 30 s model in `ml` mode, token-limit hits and loops no more frequent than the 30 s model's, and at least ×1.5 its requests per second at 16 in flight. Neither the training run nor such an audio set exists today.
 
 ## Not run
 
 | Part | Why | What would let it run |
 |---|---|---|
+| 10 s context, 2 s windows at 1, 4 and 16 in flight | Stopped under the memory rule at 10:32:20 UTC, when the NLP process read 5,162 MiB instead of 3,966 (see Observation); not resumed by decision of the TASK-1176 session. The verdict set was complete | A fresh run with the new NLP size as reference; it would not change the verdict |
+| W-10 on the baseline (plan step 10; P9, P10) | same | same; the harness (`ctx_spike.py w10`, `score-w10`) is in evidence |
+| Baseline, 7 s windows, 16 in flight, language `en` (plan step 7 extra, comparable with TASK-1174) | same | same |
 | Woodman-2 code-switched clips (TASK-994's main set; 20 copies under `~/task1164-fixtures/ml` on the GPU host, source `~/Desktop/lab/Woodman-2`) | Its source is one recording, "Probiotic_Foods_Dr_Manoj_Johnson.wav", transcribed by Sarvam AI's batch API and force-aligned. Nothing on disk says where the recording comes from or that it is public; the references are machine transcripts, not ground truth. So it could not be established that it is not customer audio | The owner confirms the recording is a public talk (not a customer or patient recording) and accepts machine references |
 | `~/Downloads/ml-test` (TASK-594, 23 clips, the second TASK-994 set) | Its own report (`docs/test-result/ml-en-accuracy-report-01.md:7`) says it contains clinical transcripts and is to be treated as PHI | Not to be used for this spike |
 | Code-switched speech in general | The two public Malayalam sets are monolingual read speech, and the fine-tune was trained on both (model card, TASK-1164 lane G), so their absolute error is not a held-out figure; agreement with the baseline still is meaningful | A public or synthetic code-switched set, or the Woodman-2 confirmation above |
 
 ## Left on the GPU host
 
-As of the end of Part 1 (nothing runs; GPU 0 untouched):
+Clean-up done 10:33 to 10:36 UTC (details in `evidence/2026-11-11-ctx-spike-gpu-log.txt`):
 
-| Item | Size |
+| Item | State |
 |---|---|
-| `~/task1176-ctx-spike/ctx750`, `~/task1176-ctx-spike/ctx500` (derived checkpoints) | 1.5 GB each |
-| `~/task1176-ctx-spike/data/` (the 56 synthetic pieces as `payload.xz` and `windows.json`; all from the TASK-1118 set in git) | 9.5 MB |
-| `~/task1176-ctx-spike/*.py` (the three scripts, identical to the evidence copies) | small |
+| Spike processes | none left (engines, launchers, queue and the queue reporter all gone, checked 10:36) |
+| GPU 0 at 10:35:23 | the two processes it had before the run, and nothing else: NLP python pid 3694543 at 5,162 MiB (it grew, see Observation) and pool `VLLM::EngineCore` pid 3703018 at 5,090 MiB; 10,263 MiB, 0 %, 47 C |
+| `~/task1176-ctx-spike/` (derived checkpoints ctx750 and ctx500, the synthetic payload, decode outputs holding hypothesis text, logs, scripts) | removed, 3,043,064 KB |
+| vLLM cache entries the spike made under `~/.cache/vllm` (two `torch_aot_compile` folders of 13.1 MB each, made by the 15 s and 10 s loads; two `torch_compile_cache` entries of 120 KB; `dummy_cache`) | removed; `~/.cache/vllm` is back to 285,696 KB, its size before the run (the baseline reused a compile left by the earlier TASK-1164 spike) |
+| `/tmp` items owned by `dell`, made at the spike's 21 engine starts: 21 `tmp*` folders, 63 empty ZMQ socket files, one `vllm_dist_*` file of 1,142 bytes | **NOT removed**: the agent's permission check refused a pattern delete in `/tmp`. Harmless and under 1 MB; removable by hand or at reboot |
+| Disk `/` | 26 GB free |
 
-Disk: `/` has 23 GB free with the folder (3.0 GB) in place. GPU 0 at the end of Part 1: 9,067 MiB (pool engine 5,090, NLP 3,966), utilisation 0 %, 56 C.
-
-All of it is removed in step 11.
+Nothing else was written on the host; the models cache under `/mnt/data/models-cache` was only read.

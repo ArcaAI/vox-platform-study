@@ -1,0 +1,831 @@
+{
+ "what": "TASK-1176 D-14 accuracy decodes (counts and error rates only, no text). 232 synthetic windows x languages ml and en + 30 public Malayalam clips, 16 in flight, one phase each, 3.5 GiB engines. ctx1500b = the baseline decoded again after a separate load (noise floor).",
+ "date": "2026-11-11",
+ "score": {
+  "groups": [
+   "ml/ml/ml_gmasc",
+   "ml/ml/ml_short",
+   "syn/en",
+   "syn/ml"
+  ],
+  "engines": {
+   "ctx1500": {
+    "engine": {
+     "model_dir": "/mnt/data/models-cache/models--taphuynh--whisper-turbo-ml-en-codeswitch-fullft-2607.29.1-fp16/snapshots/0699a33bad2796ac385da0dacc710681eae5b322",
+     "gib": 3.5,
+     "gpu_memory_utilization": 0.219,
+     "load_s": 18.2,
+     "max_source_positions": 1500,
+     "max_num_batched_tokens": 2048,
+     "max_num_encoder_input_tokens": 2048,
+     "encoder_cache_size": 2048,
+     "gpu_after_load": {
+      "temp_c": 53.0,
+      "util_pct": 0.0,
+      "power_w": 19.48,
+      "mem_mib": 12646.0
+     }
+    },
+    "reps": [
+     {
+      "rep": 0,
+      "groups": {
+       "ml/ml/ml_gmasc": {
+        "vs_reference": {
+         "n": 15,
+         "wer": 0.0,
+         "cer": 0.0
+        },
+        "vs_baseline_rep0": {
+         "n": 15,
+         "wer": 0.0,
+         "cer": 0.0
+        },
+        "identical_to_baseline_rep0": 15,
+        "n": 15,
+        "empty": 0,
+        "hit_token_limit": 0,
+        "repetition_loop": 0,
+        "tokens_mean": 122.3
+       },
+       "ml/ml/ml_short": {
+        "vs_reference": {
+         "n": 15,
+         "wer": 0.0182,
+         "cer": 0.0019
+        },
+        "vs_baseline_rep0": {
+         "n": 15,
+         "wer": 0.0,
+         "cer": 0.0
+        },
+        "identical_to_baseline_rep0": 15,
+        "n": 15,
+        "empty": 0,
+        "hit_token_limit": 0,
+        "repetition_loop": 0,
+        "tokens_mean": 79.1
+       },
+       "syn/en": {
+        "vs_reference": {
+         "n": 232,
+         "wer": 0.1316,
+         "cer": 0.0927
+        },
+        "vs_baseline_rep0": {
+         "n": 232,
+         "wer": 0.0,
+         "cer": 0.0
+        },
+        "identical_to_baseline_rep0": 232,
+        "n": 232,
+        "empty": 0,
+        "hit_token_limit": 0,
+        "repetition_loop": 1,
+        "tokens_mean": 14.5
+       },
+       "syn/ml": {
+        "vs_reference": {
+         "n": 232,
+         "wer": 0.1451,
+         "cer": 0.105
+        },
+        "vs_baseline_rep0": {
+         "n": 232,
+         "wer": 0.0,
+         "cer": 0.0
+        },
+        "identical_to_baseline_rep0": 232,
+        "n": 232,
+        "empty": 0,
+        "hit_token_limit": 0,
+        "repetition_loop": 0,
+        "tokens_mean": 15.8
+       }
+      }
+     }
+    ]
+   },
+   "ctx1500b": {
+    "engine": {
+     "model_dir": "/mnt/data/models-cache/models--taphuynh--whisper-turbo-ml-en-codeswitch-fullft-2607.29.1-fp16/snapshots/0699a33bad2796ac385da0dacc710681eae5b322",
+     "gib": 3.5,
+     "gpu_memory_utilization": 0.219,
+     "load_s": 17.9,
+     "max_source_positions": 1500,
+     "max_num_batched_tokens": 2048,
+     "max_num_encoder_input_tokens": 2048,
+     "encoder_cache_size": 2048,
+     "gpu_after_load": {
+      "temp_c": 53.0,
+      "util_pct": 0.0,
+      "power_w": 19.5,
+      "mem_mib": 12646.0
+     }
+    },
+    "reps": [
+     {
+      "rep": 0,
+      "groups": {
+       "ml/ml/ml_gmasc": {
+        "vs_reference": {
+         "n": 15,
+         "wer": 0.0,
+         "cer": 0.0
+        },
+        "vs_baseline_rep0": {
+         "n": 15,
+         "wer": 0.0,
+         "cer": 0.0
+        },
+        "identical_to_baseline_rep0": 15,
+        "n": 15,
+        "empty": 0,
+        "hit_token_limit": 0,
+        "repetition_loop": 0,
+        "tokens_mean": 122.3
+       },
+       "ml/ml/ml_short": {
+        "vs_reference": {
+         "n": 15,
+         "wer": 0.0182,
+         "cer": 0.0019
+        },
+        "vs_baseline_rep0": {
+         "n": 15,
+         "wer": 0.0,
+         "cer": 0.0
+        },
+        "identical_to_baseline_rep0": 15,
+        "n": 15,
+        "empty": 0,
+        "hit_token_limit": 0,
+        "repetition_loop": 0,
+        "tokens_mean": 79.1
+       },
+       "syn/en": {
+        "vs_reference": {
+         "n": 232,
+         "wer": 0.1316,
+         "cer": 0.0927
+        },
+        "vs_baseline_rep0": {
+         "n": 232,
+         "wer": 0.0,
+         "cer": 0.0
+        },
+        "identical_to_baseline_rep0": 232,
+        "n": 232,
+        "empty": 0,
+        "hit_token_limit": 0,
+        "repetition_loop": 1,
+        "tokens_mean": 14.5
+       },
+       "syn/ml": {
+        "vs_reference": {
+         "n": 232,
+         "wer": 0.1451,
+         "cer": 0.105
+        },
+        "vs_baseline_rep0": {
+         "n": 232,
+         "wer": 0.0,
+         "cer": 0.0
+        },
+        "identical_to_baseline_rep0": 232,
+        "n": 232,
+        "empty": 0,
+        "hit_token_limit": 0,
+        "repetition_loop": 0,
+        "tokens_mean": 15.8
+       }
+      }
+     }
+    ]
+   },
+   "ctx750": {
+    "engine": {
+     "model_dir": "/home/dell/task1176-ctx-spike/ctx750",
+     "gib": 3.5,
+     "gpu_memory_utilization": 0.219,
+     "load_s": 19.9,
+     "max_source_positions": 750,
+     "max_num_batched_tokens": 2048,
+     "max_num_encoder_input_tokens": 2048,
+     "encoder_cache_size": 2048,
+     "gpu_after_load": {
+      "temp_c": 53.0,
+      "util_pct": 0.0,
+      "power_w": 19.45,
+      "mem_mib": 12650.0
+     }
+    },
+    "reps": [
+     {
+      "rep": 0,
+      "groups": {
+       "ml/ml/ml_gmasc": {
+        "vs_reference": {
+         "n": 15,
+         "wer": 0.0,
+         "cer": 0.0
+        },
+        "vs_baseline_rep0": {
+         "n": 15,
+         "wer": 0.0,
+         "cer": 0.0
+        },
+        "identical_to_baseline_rep0": 15,
+        "n": 15,
+        "empty": 0,
+        "hit_token_limit": 0,
+        "repetition_loop": 0,
+        "tokens_mean": 122.3
+       },
+       "ml/ml/ml_short": {
+        "vs_reference": {
+         "n": 15,
+         "wer": 0.0182,
+         "cer": 0.0019
+        },
+        "vs_baseline_rep0": {
+         "n": 15,
+         "wer": 0.0,
+         "cer": 0.0
+        },
+        "identical_to_baseline_rep0": 15,
+        "n": 15,
+        "empty": 0,
+        "hit_token_limit": 0,
+        "repetition_loop": 0,
+        "tokens_mean": 79.1
+       },
+       "syn/en": {
+        "vs_reference": {
+         "n": 232,
+         "wer": 0.1325,
+         "cer": 0.0905
+        },
+        "vs_baseline_rep0": {
+         "n": 232,
+         "wer": 0.0425,
+         "cer": 0.0291
+        },
+        "identical_to_baseline_rep0": 192,
+        "n": 232,
+        "empty": 0,
+        "hit_token_limit": 0,
+        "repetition_loop": 0,
+        "tokens_mean": 14.0
+       },
+       "syn/ml": {
+        "vs_reference": {
+         "n": 232,
+         "wer": 0.2485,
+         "cer": 0.2873
+        },
+        "vs_baseline_rep0": {
+         "n": 232,
+         "wer": 0.1313,
+         "cer": 0.2015
+        },
+        "identical_to_baseline_rep0": 183,
+        "n": 232,
+        "empty": 0,
+        "hit_token_limit": 1,
+        "repetition_loop": 1,
+        "tokens_mean": 20.9
+       }
+      }
+     }
+    ]
+   },
+   "ctx500": {
+    "engine": {
+     "model_dir": "/home/dell/task1176-ctx-spike/ctx500",
+     "gib": 3.5,
+     "gpu_memory_utilization": 0.219,
+     "load_s": 17.4,
+     "max_source_positions": 500,
+     "max_num_batched_tokens": 2048,
+     "max_num_encoder_input_tokens": 2048,
+     "encoder_cache_size": 2048,
+     "gpu_after_load": {
+      "temp_c": 53.0,
+      "util_pct": 0.0,
+      "power_w": 19.49,
+      "mem_mib": 12638.0
+     }
+    },
+    "reps": [
+     {
+      "rep": 0,
+      "groups": {
+       "ml/ml/ml_gmasc": {
+        "vs_reference": {
+         "n": 15,
+         "wer": 0.0,
+         "cer": 0.0
+        },
+        "vs_baseline_rep0": {
+         "n": 15,
+         "wer": 0.0,
+         "cer": 0.0
+        },
+        "identical_to_baseline_rep0": 15,
+        "n": 15,
+        "empty": 0,
+        "hit_token_limit": 0,
+        "repetition_loop": 0,
+        "tokens_mean": 122.3
+       },
+       "ml/ml/ml_short": {
+        "vs_reference": {
+         "n": 15,
+         "wer": 0.0182,
+         "cer": 0.0019
+        },
+        "vs_baseline_rep0": {
+         "n": 15,
+         "wer": 0.0,
+         "cer": 0.0
+        },
+        "identical_to_baseline_rep0": 15,
+        "n": 15,
+        "empty": 0,
+        "hit_token_limit": 0,
+        "repetition_loop": 0,
+        "tokens_mean": 79.1
+       },
+       "syn/en": {
+        "vs_reference": {
+         "n": 232,
+         "wer": 0.4573,
+         "cer": 0.4214
+        },
+        "vs_baseline_rep0": {
+         "n": 232,
+         "wer": 0.3743,
+         "cer": 0.378
+        },
+        "identical_to_baseline_rep0": 179,
+        "n": 232,
+        "empty": 0,
+        "hit_token_limit": 2,
+        "repetition_loop": 3,
+        "tokens_mean": 18.7
+       },
+       "syn/ml": {
+        "vs_reference": {
+         "n": 232,
+         "wer": 0.5141,
+         "cer": 0.4891
+        },
+        "vs_baseline_rep0": {
+         "n": 232,
+         "wer": 0.4137,
+         "cer": 0.4232
+        },
+        "identical_to_baseline_rep0": 167,
+        "n": 232,
+        "empty": 0,
+        "hit_token_limit": 3,
+        "repetition_loop": 4,
+        "tokens_mean": 25.8
+       }
+      }
+     }
+    ]
+   }
+  }
+ },
+ "breakdown": {
+  "capped_any_engine": 5,
+  "engines": {
+   "ctx1500": {
+    "ml/ml/ml_gmasc": {
+     "n": 15,
+     "differ_from_baseline": 0,
+     "worse_vs_ref": 0,
+     "better_vs_ref": 0,
+     "same_edits_vs_ref": 0,
+     "vs_reference_without_capped": {
+      "n": 15,
+      "wer": 0.0,
+      "cer": 0.0
+     },
+     "by_length_without_capped": {
+      "ml-clip": {
+       "n": 15,
+       "wer": 0.0,
+       "cer": 0.0,
+       "differ_from_baseline": 0
+      }
+     }
+    },
+    "ml/ml/ml_short": {
+     "n": 15,
+     "differ_from_baseline": 0,
+     "worse_vs_ref": 0,
+     "better_vs_ref": 0,
+     "same_edits_vs_ref": 0,
+     "vs_reference_without_capped": {
+      "n": 15,
+      "wer": 0.0182,
+      "cer": 0.0019
+     },
+     "by_length_without_capped": {
+      "ml-clip": {
+       "n": 15,
+       "wer": 0.0182,
+       "cer": 0.0019,
+       "differ_from_baseline": 0
+      }
+     }
+    },
+    "syn/en": {
+     "n": 232,
+     "differ_from_baseline": 0,
+     "worse_vs_ref": 0,
+     "better_vs_ref": 0,
+     "same_edits_vs_ref": 0,
+     "vs_reference_without_capped": {
+      "n": 230,
+      "wer": 0.1325,
+      "cer": 0.0932
+     },
+     "by_length_without_capped": {
+      "1-3s": {
+       "n": 108,
+       "wer": 0.125,
+       "cer": 0.1015,
+       "differ_from_baseline": 0
+      },
+      "3-5s": {
+       "n": 81,
+       "wer": 0.1179,
+       "cer": 0.0764,
+       "differ_from_baseline": 0
+      },
+      "5-7s": {
+       "n": 41,
+       "wer": 0.1586,
+       "cer": 0.1093,
+       "differ_from_baseline": 0
+      }
+     }
+    },
+    "syn/ml": {
+     "n": 232,
+     "differ_from_baseline": 0,
+     "worse_vs_ref": 0,
+     "better_vs_ref": 0,
+     "same_edits_vs_ref": 0,
+     "vs_reference_without_capped": {
+      "n": 229,
+      "wer": 0.1461,
+      "cer": 0.1058
+     },
+     "by_length_without_capped": {
+      "1-3s": {
+       "n": 108,
+       "wer": 0.1232,
+       "cer": 0.1015,
+       "differ_from_baseline": 0
+      },
+      "3-5s": {
+       "n": 81,
+       "wer": 0.1517,
+       "cer": 0.1067,
+       "differ_from_baseline": 0
+      },
+      "5-7s": {
+       "n": 40,
+       "wer": 0.1584,
+       "cer": 0.108,
+       "differ_from_baseline": 0
+      }
+     }
+    }
+   },
+   "ctx1500b": {
+    "ml/ml/ml_gmasc": {
+     "n": 15,
+     "differ_from_baseline": 0,
+     "worse_vs_ref": 0,
+     "better_vs_ref": 0,
+     "same_edits_vs_ref": 0,
+     "vs_reference_without_capped": {
+      "n": 15,
+      "wer": 0.0,
+      "cer": 0.0
+     },
+     "by_length_without_capped": {
+      "ml-clip": {
+       "n": 15,
+       "wer": 0.0,
+       "cer": 0.0,
+       "differ_from_baseline": 0
+      }
+     }
+    },
+    "ml/ml/ml_short": {
+     "n": 15,
+     "differ_from_baseline": 0,
+     "worse_vs_ref": 0,
+     "better_vs_ref": 0,
+     "same_edits_vs_ref": 0,
+     "vs_reference_without_capped": {
+      "n": 15,
+      "wer": 0.0182,
+      "cer": 0.0019
+     },
+     "by_length_without_capped": {
+      "ml-clip": {
+       "n": 15,
+       "wer": 0.0182,
+       "cer": 0.0019,
+       "differ_from_baseline": 0
+      }
+     }
+    },
+    "syn/en": {
+     "n": 232,
+     "differ_from_baseline": 0,
+     "worse_vs_ref": 0,
+     "better_vs_ref": 0,
+     "same_edits_vs_ref": 0,
+     "vs_reference_without_capped": {
+      "n": 230,
+      "wer": 0.1325,
+      "cer": 0.0932
+     },
+     "by_length_without_capped": {
+      "1-3s": {
+       "n": 108,
+       "wer": 0.125,
+       "cer": 0.1015,
+       "differ_from_baseline": 0
+      },
+      "3-5s": {
+       "n": 81,
+       "wer": 0.1179,
+       "cer": 0.0764,
+       "differ_from_baseline": 0
+      },
+      "5-7s": {
+       "n": 41,
+       "wer": 0.1586,
+       "cer": 0.1093,
+       "differ_from_baseline": 0
+      }
+     }
+    },
+    "syn/ml": {
+     "n": 232,
+     "differ_from_baseline": 0,
+     "worse_vs_ref": 0,
+     "better_vs_ref": 0,
+     "same_edits_vs_ref": 0,
+     "vs_reference_without_capped": {
+      "n": 229,
+      "wer": 0.1461,
+      "cer": 0.1058
+     },
+     "by_length_without_capped": {
+      "1-3s": {
+       "n": 108,
+       "wer": 0.1232,
+       "cer": 0.1015,
+       "differ_from_baseline": 0
+      },
+      "3-5s": {
+       "n": 81,
+       "wer": 0.1517,
+       "cer": 0.1067,
+       "differ_from_baseline": 0
+      },
+      "5-7s": {
+       "n": 40,
+       "wer": 0.1584,
+       "cer": 0.108,
+       "differ_from_baseline": 0
+      }
+     }
+    }
+   },
+   "ctx750": {
+    "ml/ml/ml_gmasc": {
+     "n": 15,
+     "differ_from_baseline": 0,
+     "worse_vs_ref": 0,
+     "better_vs_ref": 0,
+     "same_edits_vs_ref": 0,
+     "vs_reference_without_capped": {
+      "n": 15,
+      "wer": 0.0,
+      "cer": 0.0
+     },
+     "by_length_without_capped": {
+      "ml-clip": {
+       "n": 15,
+       "wer": 0.0,
+       "cer": 0.0,
+       "differ_from_baseline": 0
+      }
+     }
+    },
+    "ml/ml/ml_short": {
+     "n": 15,
+     "differ_from_baseline": 0,
+     "worse_vs_ref": 0,
+     "better_vs_ref": 0,
+     "same_edits_vs_ref": 0,
+     "vs_reference_without_capped": {
+      "n": 15,
+      "wer": 0.0182,
+      "cer": 0.0019
+     },
+     "by_length_without_capped": {
+      "ml-clip": {
+       "n": 15,
+       "wer": 0.0182,
+       "cer": 0.0019,
+       "differ_from_baseline": 0
+      }
+     }
+    },
+    "syn/en": {
+     "n": 232,
+     "differ_from_baseline": 40,
+     "worse_vs_ref": 17,
+     "better_vs_ref": 11,
+     "same_edits_vs_ref": 12,
+     "vs_reference_without_capped": {
+      "n": 230,
+      "wer": 0.1335,
+      "cer": 0.091
+     },
+     "by_length_without_capped": {
+      "1-3s": {
+       "n": 108,
+       "wer": 0.1103,
+       "cer": 0.0824,
+       "differ_from_baseline": 16
+      },
+      "3-5s": {
+       "n": 81,
+       "wer": 0.1365,
+       "cer": 0.0871,
+       "differ_from_baseline": 14
+      },
+      "5-7s": {
+       "n": 41,
+       "wer": 0.1491,
+       "cer": 0.1029,
+       "differ_from_baseline": 10
+      }
+     }
+    },
+    "syn/ml": {
+     "n": 232,
+     "differ_from_baseline": 49,
+     "worse_vs_ref": 24,
+     "better_vs_ref": 7,
+     "same_edits_vs_ref": 18,
+     "vs_reference_without_capped": {
+      "n": 229,
+      "wer": 0.1782,
+      "cer": 0.141
+     },
+     "by_length_without_capped": {
+      "1-3s": {
+       "n": 108,
+       "wer": 0.1783,
+       "cer": 0.1656,
+       "differ_from_baseline": 20
+      },
+      "3-5s": {
+       "n": 81,
+       "wer": 0.182,
+       "cer": 0.1329,
+       "differ_from_baseline": 16
+      },
+      "5-7s": {
+       "n": 40,
+       "wer": 0.1728,
+       "cer": 0.1318,
+       "differ_from_baseline": 11
+      }
+     }
+    }
+   },
+   "ctx500": {
+    "ml/ml/ml_gmasc": {
+     "n": 15,
+     "differ_from_baseline": 0,
+     "worse_vs_ref": 0,
+     "better_vs_ref": 0,
+     "same_edits_vs_ref": 0,
+     "vs_reference_without_capped": {
+      "n": 15,
+      "wer": 0.0,
+      "cer": 0.0
+     },
+     "by_length_without_capped": {
+      "ml-clip": {
+       "n": 15,
+       "wer": 0.0,
+       "cer": 0.0,
+       "differ_from_baseline": 0
+      }
+     }
+    },
+    "ml/ml/ml_short": {
+     "n": 15,
+     "differ_from_baseline": 0,
+     "worse_vs_ref": 0,
+     "better_vs_ref": 0,
+     "same_edits_vs_ref": 0,
+     "vs_reference_without_capped": {
+      "n": 15,
+      "wer": 0.0182,
+      "cer": 0.0019
+     },
+     "by_length_without_capped": {
+      "ml-clip": {
+       "n": 15,
+       "wer": 0.0182,
+       "cer": 0.0019,
+       "differ_from_baseline": 0
+      }
+     }
+    },
+    "syn/en": {
+     "n": 232,
+     "differ_from_baseline": 53,
+     "worse_vs_ref": 27,
+     "better_vs_ref": 14,
+     "same_edits_vs_ref": 12,
+     "vs_reference_without_capped": {
+      "n": 230,
+      "wer": 0.1433,
+      "cer": 0.1034
+     },
+     "by_length_without_capped": {
+      "1-3s": {
+       "n": 108,
+       "wer": 0.1379,
+       "cer": 0.1188,
+       "differ_from_baseline": 17
+      },
+      "3-5s": {
+       "n": 81,
+       "wer": 0.1389,
+       "cer": 0.0856,
+       "differ_from_baseline": 19
+      },
+      "5-7s": {
+       "n": 41,
+       "wer": 0.1538,
+       "cer": 0.115,
+       "differ_from_baseline": 15
+      }
+     }
+    },
+    "syn/ml": {
+     "n": 232,
+     "differ_from_baseline": 65,
+     "worse_vs_ref": 37,
+     "better_vs_ref": 11,
+     "same_edits_vs_ref": 17,
+     "vs_reference_without_capped": {
+      "n": 229,
+      "wer": 0.1866,
+      "cer": 0.1529
+     },
+     "by_length_without_capped": {
+      "1-3s": {
+       "n": 108,
+       "wer": 0.2059,
+       "cer": 0.2041,
+       "differ_from_baseline": 27
+      },
+      "3-5s": {
+       "n": 81,
+       "wer": 0.1867,
+       "cer": 0.1344,
+       "differ_from_baseline": 20
+      },
+      "5-7s": {
+       "n": 40,
+       "wer": 0.1696,
+       "cer": 0.1363,
+       "differ_from_baseline": 15
+      }
+     }
+    }
+   }
+  }
+ }
+}

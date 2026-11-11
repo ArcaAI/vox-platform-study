@@ -225,11 +225,13 @@ class Guard:
 
 
 async def run_jobs(engine, guard: Guard, jobs: list[tuple[str, np.ndarray, str]], conc: int, label: str) -> dict:
-    """Decode every job (id, audio, lang) under the guard, in as many phases as it takes."""
+    """Decode the jobs (id, audio, lang) under the guard in ONE phase (the engine is never held
+    loaded through a cool-down); jobs a heat or time stop left undone come back as `pending`,
+    for a fresh process to finish with `--resume`."""
     results: dict[str, dict] = {}
     phases = []
     pending = list(jobs)
-    while pending:
+    if pending:
         async def body(stop: asyncio.Event):
             sem = asyncio.Semaphore(conc)
             taken: list[tuple[str, np.ndarray, str]] = []
@@ -248,7 +250,11 @@ async def run_jobs(engine, guard: Guard, jobs: list[tuple[str, np.ndarray, str]]
         phases.append(out["phase"])
         done = set(out["result"])
         pending = [j for j in pending if j[0] not in done]
-    return {"results": results, "phases": phases}
+    return {"results": results, "phases": phases, "pending": [j[0] for j in pending]}
+
+
+def resumed(path: str | None) -> dict:
+    return json.load(open(path)) if path else {}
 
 
 # ---------------------------------------------------------------- subcommands (GPU)
@@ -362,15 +368,20 @@ async def cmd_decode(a) -> None:
     if a.ml_root:
         for cid, pcm in ml_clips(a.ml_root, a.ml_sets.split(",")):
             jobs.append((f"ml/ml/{cid}", pcm, "ml"))
-    out = {"engine": facts, "runs": []}
-    for rep in range(a.repeats):
-        order = list(jobs)
-        random.Random(rep).shuffle(order)  # a repeat in another order and batch mix = noise floor
-        r = await run_jobs(engine, guard, order, a.conc, f"decode-rep{rep}")
-        out["runs"].append({"rep": rep, "phases": r["phases"], "results": r["results"]})
-    out["hot_stops"], out["pool_overlap_phases"] = guard.hot_stops, guard.pool_overlap
+    prev = resumed(a.resume)
+    run0 = (prev.get("runs") or [{"rep": 0, "phases": [], "results": {}}])[0]
+    order = [j for j in jobs if j[0] not in run0["results"]]
+    random.Random(0).shuffle(order)
+    r = await run_jobs(engine, guard, order, a.conc, f"decode-{len(run0['phases'])}")
+    run0["phases"] += r["phases"]
+    run0["results"].update(r["results"])
+    out = {"engine": prev.get("engine", facts), "engines_loaded": prev.get("engines_loaded", []) + [facts],
+           "runs": [run0], "pending": len(r["pending"]),
+           "hot_stops": prev.get("hot_stops", 0) + guard.hot_stops,
+           "pool_overlap_phases": prev.get("pool_overlap_phases", 0) + guard.pool_overlap}
     json.dump(out, open(a.out, "w"))  # holds text: scratch folder on the GPU host only
     engine.shutdown()
+    print(json.dumps({"done": len(run0["results"]), "pending": len(r["pending"]), "phase": r["phases"][-1] if r["phases"] else None}), flush=True)
 
 
 def split_spans(audio: np.ndarray, max_s: float) -> list[tuple[int, int]]:
@@ -450,12 +461,17 @@ async def cmd_w10(a) -> None:
         plan[pid] = len(spans)
         for k, (s, e) in enumerate(spans):
             jobs.append((f"{pid}/split{k:02d}", pcm[s:e], lang))
-    r = await run_jobs(engine, guard, jobs, a.conc, "w10")
-    out = {"engine": facts, "split_s": a.split_s, "spans_per_piece": plan,
-           "ml_pieces": [{k: v for k, v in p.items() if k != "pcm"} for p in extra], "phases": r["phases"],
-           "results": r["results"], "hot_stops": guard.hot_stops, "pool_overlap_phases": guard.pool_overlap}
+    prev = resumed(a.resume)
+    have = prev.get("results", {})
+    r = await run_jobs(engine, guard, [j for j in jobs if j[0] not in have], a.conc, f"w10-{len(prev.get('phases', []))}")
+    out = {"engine": prev.get("engine", facts), "split_s": a.split_s, "spans_per_piece": plan,
+           "ml_pieces": [{k: v for k, v in p.items() if k != "pcm"} for p in extra],
+           "phases": prev.get("phases", []) + r["phases"], "results": {**have, **r["results"]},
+           "pending": len(r["pending"]), "hot_stops": prev.get("hot_stops", 0) + guard.hot_stops,
+           "pool_overlap_phases": prev.get("pool_overlap_phases", 0) + guard.pool_overlap}
     json.dump(out, open(a.out, "w"))  # holds text: scratch folder on the GPU host only
     engine.shutdown()
+    print(json.dumps({"done": len(out["results"]), "pending": len(r["pending"]), "phase": r["phases"][-1] if r["phases"] else None}), flush=True)
 
 
 # ---------------------------------------------------------------- scoring (CPU)
@@ -599,8 +615,8 @@ def main() -> None:
     p = sub.add_parser("decode"); gpu_args(p)
     p.add_argument("--windows", required=True); p.add_argument("--langs", default="ml,en")
     p.add_argument("--ml-root"); p.add_argument("--ml-sets", default="ml_short,ml_gmasc")
-    p.add_argument("--conc", type=int, default=16); p.add_argument("--repeats", type=int, default=1)
-    p = sub.add_parser("w10"); gpu_args(p)
+    p.add_argument("--conc", type=int, default=16); p.add_argument("--resume")
+    p = sub.add_parser("w10"); gpu_args(p); p.add_argument("--resume")
     p.add_argument("--windows", required=True); p.add_argument("--split-s", type=float, default=7.0)
     p.add_argument("--conc", type=int, default=16); p.add_argument("--ml-root")
     p.add_argument("--ml-sets", default="ml_short,ml_gmasc")

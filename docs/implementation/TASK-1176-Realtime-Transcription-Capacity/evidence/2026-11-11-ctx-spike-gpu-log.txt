@@ -1,0 +1,85 @@
+TASK-1176 D-14 encoder-context spike: GPU 0 log, dell, 2026-11-11 (UTC). Counts and timings only.
+
+GPU 0 before the run (08:41): 9,067 MiB = NLP service python pid 3694543 3,966 MiB + dev pool VLLM::EngineCore pid 3703018 5,090 MiB; 0 %; 59 C (cooled to 50 C before the first load).
+
+Attempt 1 (08:42-08:53): one baseline engine at 6 GiB, held loaded through cool-downs. Two steps done (7 s windows, 1 and 4 in flight); GPU 0 total 15,176 MiB, spike engine 6,106 MiB; NLP and pool unchanged. Stopped on the new memory rule (do not hold the engine through cool-downs). The engine-core child survived SIGINT to its parent (orphaned, ppid 1) and was stopped by pid at 08:53; GPU 0 back to 9,067 MiB.
+Attempt 2 (08:55-08:56): first 3.5 GiB step started with a watchdog that never sampled (it tested the process group before setsid had created it); stopped after 40 s, before its load phase. Fixed (watch the leader pid first).
+
+From 08:56: launcher go.sh per step (evidence/2026-11-11-ctx-spike-go.sh): refuses unless NLP = 3,966 and pool = 5,090 MiB, cools GPU 0 to 50 C with no engine loaded, checks idle again, starts the step in its own process group; samples GPU 0 every 5 s (temp, util, memory used/free, memory per process); kills the group at once if NLP or pool changes size or free memory < 300 MiB.
+
+Queue log (go.sh / queue.sh):
+08:55:44 start tp-ctx1500-w7-c1 temp=49
+08:56:24 end tp-ctx1500-w7-c1 rc=143; GPU 0 now: 3694543,3966 3703018,5090 
+08:56:24 QUEUE STOPPED at: tp-ctx1500-w7-c1
+08:56:47 start tp-ctx1500-w7-c1 temp=50
+08:57:55 end tp-ctx1500-w7-c1 rc=0; GPU 0 now: 3694543,3966 3703018,5090 
+09:01:17 start tp-ctx1500-w7-c4 temp=50
+09:02:24 end tp-ctx1500-w7-c4 rc=0; GPU 0 now: 3694543,3966 3703018,5090 
+09:05:17 start tp-ctx1500-w7-c16 temp=50
+09:06:24 end tp-ctx1500-w7-c16 rc=0; GPU 0 now: 3694543,3966 3703018,5090 
+09:09:11 start dec-ctx1500 temp=50
+09:10:34 end dec-ctx1500 rc=0; GPU 0 now: 3694543,3966 3703018,5090 
+09:13:36 start tp-ctx750-w7-c16 temp=50
+09:14:59 end tp-ctx750-w7-c16 rc=0; GPU 0 now: 3694543,3966 3703018,5090 
+09:17:36 start dec-ctx750 temp=50
+09:18:39 end dec-ctx750 rc=0; GPU 0 now: 3694543,3966 3703018,5090 
+09:20:45 start tp-ctx500-w7-c16 temp=50
+09:22:08 end tp-ctx500-w7-c16 rc=0; GPU 0 now: 3694543,3966 3703018,5090 
+09:24:35 start dec-ctx500 temp=50
+09:25:32 end dec-ctx500 rc=0; GPU 0 now: 3694543,3966 3703018,5090 
+09:27:07 start dec-ctx1500b temp=50
+09:28:30 end dec-ctx1500b rc=0; GPU 0 now: 3694543,3966 3703018,5090 
+09:31:17 start tp-ctx1500-w2-c1 temp=50
+09:32:24 end tp-ctx1500-w2-c1 rc=0; GPU 0 now: 3694543,3966 3703018,5090 
+09:34:36 start tp-ctx1500-w2-c4 temp=50
+09:35:43 end tp-ctx1500-w2-c4 rc=0; GPU 0 now: 3694543,3966 3703018,5090 
+09:39:05 start tp-ctx1500-w2-c16 temp=50
+09:40:13 end tp-ctx1500-w2-c16 rc=0; GPU 0 now: 3694543,3966 3703018,5090 
+09:42:49 start tp-ctx750-w7-c1 temp=50
+09:44:02 end tp-ctx750-w7-c1 rc=0; GPU 0 now: 3694543,3966 3703018,5090 
+09:47:54 start tp-ctx750-w7-c4 temp=50
+09:49:02 end tp-ctx750-w7-c4 rc=0; GPU 0 now: 3694543,3966 3703018,5090 
+09:51:44 start tp-ctx750-w2-c1 temp=50
+09:52:51 end tp-ctx750-w2-c1 rc=0; GPU 0 now: 3694543,3966 3703018,5090 
+09:55:33 start tp-ctx750-w2-c4 temp=50
+09:56:41 end tp-ctx750-w2-c4 rc=0; GPU 0 now: 3694543,3966 3703018,5090 
+09:59:32 start tp-ctx750-w2-c16 temp=50
+10:00:40 end tp-ctx750-w2-c16 rc=0; GPU 0 now: 3694543,3966 3703018,5090 
+10:03:57 start tp-ctx500-w7-c1 temp=50
+10:05:10 end tp-ctx500-w7-c1 rc=0; GPU 0 now: 3694543,3966 3703018,5090 
+10:08:12 start tp-ctx500-w7-c4 temp=50
+10:09:19 end tp-ctx500-w7-c4 rc=0; GPU 0 now: 3694543,3966 3703018,5090 
+10:32:20 QUEUE STOPPED at: tp-ctx500-w2-c1
+
+Per step, from the 5 s samples (*.mem): samples, spike engine peak MiB, minimum free MiB, NLP sizes seen, pool sizes seen, peak temperature C
+  dec-ctx1500           16   3618   3262 [3966] [5090] 79
+  dec-ctx1500b          16   3618   3262 [3966] [5090] 79
+  dec-ctx500            11   3656   3224 [3966] [5090] 69
+  dec-ctx750            12   3648   3232 [3966] [5090] 73
+  tp-ctx1500-w2-c1      13   3618   3262 [3966] [5090] 77
+  tp-ctx1500-w2-c16     13   3618   3262 [3966] [5090] 74
+  tp-ctx1500-w2-c4      13   3618   3262 [3966] [5090] 75
+  tp-ctx1500-w7-c1      13   3618   3262 [3966] [5090] 71
+  tp-ctx1500-w7-c16     13   3618   3262 [3966] [5090] 77
+  tp-ctx1500-w7-c4      13   3618   3262 [3966] [5090] 76
+  tp-ctx500-w7-c1       14   3582   3298 [3966] [5090] 70
+  tp-ctx500-w7-c16      16   3618   3262 [3966] [5090] 75
+  tp-ctx500-w7-c4       13   3634   3246 [3966] [5090] 73
+  tp-ctx750-w2-c1       13   3616   3264 [3966] [5090] 72
+  tp-ctx750-w2-c16      13   3648   3232 [3966] [5090] 75
+  tp-ctx750-w2-c4       13   3648   3232 [3966] [5090] 75
+  tp-ctx750-w7-c1       14   3616   3264 [3966] [5090] 69
+  tp-ctx750-w7-c16      16   3616   3264 [3966] [5090] 75
+  tp-ctx750-w7-c4       13   3648   3232 [3966] [5090] 75
+
+Observation (cause unknown): the NLP process (pid 3694543) grew from 3,966 to 5,162 MiB (+1,196 MiB) between 10:09:19 (last sample of tp-ctx500-w7-c4, still 3,966) and 10:32:20 (go.sh re-check before tp-ctx500-w2-c1 refused on the new size). No spike engine was loaded in that interval (GPU 0 cooling between steps). Earlier the same day it had grown from 2,308 to 3,966 MiB at about 06:57 (reported by the TASK-1176 session). Queue stopped; not resumed by decision of the TASK-1176 session (dev-2.3 push restarts the pool and NLP pods).
+
+Heat: no hot stop in any step; peak 79 C (decode phases), 77 C (throughput). Pool: 0 requests during every load phase.
+
+Clean-up (10:33-10:36):
+  removed ~/task1176-ctx-spike (scratch: derived checkpoints ctx750/ctx500, data payload, decode outputs holding hypothesis text, logs, scripts): 3,043,064 KB
+  removed spike-made vLLM cache entries: torch_compile_cache/torch_aot_compile/a28944bc... (13,368 KB, made 09:21 by the 10 s load), .../fbdb2373... (13,428 KB, 09:14, 15 s load), torch_compile_cache/0942f29afc and cff93cc74b (120 KB each), dummy_cache (4 KB); ~/.cache/vllm back to 285,696 KB, its size before the run
+  NOT removed: 85 small items in /tmp owned by dell and made at the spike's 21 engine starts (21 tmp* directories, 63 empty ZMQ socket files, 1 vllm_dist_* file of 1,142 bytes); the agent's permission check refused a pattern delete there
+  processes: none of the spike's left (checked 10:36)
+  GPU 0 at 10:35:23: python pid 3694543 5,162 MiB + VLLM::EngineCore pid 3703018 5,090 MiB = 10,263 MiB, 0 %, 47 C
+  / free: 26 GB
