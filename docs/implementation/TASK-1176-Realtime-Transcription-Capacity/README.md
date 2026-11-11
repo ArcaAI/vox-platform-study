@@ -7,7 +7,7 @@
 | Tier | Standard for this pass. The proposals in §7 carry risk flags (config tier, infra, model load) and are sized there |
 | Branch | `dev-2.3` (docs only, not pushed) |
 | Date | 2026-11-11 |
-| Ticket number | TASK-1176 is **proposed**; the owner has not confirmed it yet (§9 Q1) |
+| Ticket number | TASK-1176, confirmed by the owner on 2026-11-11 (§14.3, D-1) |
 | Requested by | Owner, through the TASK-1174 session ("as many concurrent realtime users as possible on the existing dev hardware") |
 | Related | TASK-1174 §8.9 and §8.11 (the measurements this ticket explains), TASK-1164 (vLLM ASR serving), TASK-1098 (100 concurrent), TASK-934 / TASK-994 (partial and final windows, `audioCtx`) |
 
@@ -224,7 +224,7 @@ It fits the measurements. At 96 direct streams the engine made 11.07 scheduler s
 | Bar | Live sessions on dev | Basis |
 |---|---|---|
 | Final text p95 under 0.75 s | 6 | measured once (0.73 s) |
-| Final text p95 at most 1.0 s (the bar recommended in §9 Q2) | 6 to 7 | between the 6-session reading (0.73 s) and the 8-session readings (1.18 to 1.67 s); 7 was not run |
+| **Final text p95 at most 1.0 s: the bar adopted by the owner on 2026-11-11 (§14, D-2)** | **6 to 7** | between the 6-session reading (0.73 s) and the 8-session readings (1.18 to 1.67 s); 7 was not run |
 | Final text p95 about 1.2 to 1.7 s (the TASK-1174 "limit") | **8** | measured three times: 1.18, 1.64, 1.67 s |
 | Sessions accepted at all | 20 | speech-service cap (`max_concurrent_streams`), read from the session response; not exercised, since the brief stopped at 16 |
 | At 16 | finals p95 8 s | measured (TASK-1174) |
@@ -797,6 +797,14 @@ Requested by the owner: "for those pending, suggest best practice and recommenda
 
 What the steps are expected to give on dev GPU 0, at the D-2 bar, from the measurements so far: 6 to 7 sessions today; 8 to 9 after step 3; finals that stay on time beyond that after steps 5 (how far is measured in D-13); a further factor of about 1.7 to 2.2 on the request budget if D-14 holds its accuracy. Only "today" and "after step 3 at 8 and 12 sessions" are measured.
 
+### 14.3 Approval record (2026-11-11)
+
+The owner, in this session, after reading §14: "approved all recommendations, please go ahead, you are allowed to align, collaborate and assign sub-sessions or agents using appropriate model-effort tier for maximizing parallel tasks".
+
+Read as: every recommendation of §14.1 is approved as written, in the order of §14.2. In particular: D-1 the ticket number; D-2 the bar (final text p95 at most 1.0 s, tentative text at least every 1.5 s); D-3 one push to `dev-2.3` after D-4; D-5 and D-6 one new version of the agent `realtime-transcription-vllm` in the Global tenant (1000 ms, automatic failover off) and the load proof; D-7 the two holds under the heat guard; D-8 the move of the standard and the one pointer line in `.claude/rules/06-python-services.md`; D-9, D-10, D-11 the small lanes; D-12 the design only; D-14 a spike that loads a second, derived copy of `arcaai-whisper-large-ml-en-vllm` on GPU 0 of the GPU host and removes it afterwards. D-13, D-15, D-16 stay "not now", as recommended. D-4 is asked of the session that coordinates TASK-1165's family.
+
+Capacity restated at the adopted bar: 6 to 7 sessions on dev today (§6).
+
 ## Change History
 
 | Date | Change |
@@ -814,3 +822,4 @@ What the steps are expected to give on dev GPU 0, at the D-2 bar, from the measu
 | 2026-11-11 | Independent review of the four branches: no blocker, 13 findings (§13.6). Four fixed in the lanes (lane B `7fe0ede2b`, lane C `2238e9551`), the contract amended (third decode kind `batch`, skip reason `retry_no_slot`, header is observation only), the rest documented or recorded as conditions for later lanes. Gates re-run: 4,732 and 509 unit tests pass |
 | 2026-11-11 | Owner approved the local merge. Four lanes merged into `dev-2.3` (`2d1417040`, `6f0475c4c`, `9014262a1`, `abb60d0d3`), not pushed. Gate ③ run once on `abb60d0d3` (§13.7): everything of this ticket green; two unrelated failures examined (one outdated expectation from TASK-1165, three load-sensitive console tests that pass alone). Worktrees removed |
 | 2026-11-11 | Pending decisions collected with the recommended practice for each (§14), at the owner's request, for review and approval. Nothing started |
+| 2026-11-11 | Owner approved every recommendation of §14 (§14.3). Ticket number confirmed; the bar of D-2 adopted; work started in the order of §14.2 |
