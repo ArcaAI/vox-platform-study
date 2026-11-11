@@ -1,0 +1,36 @@
+tenants status 200 count 7
+
+## System 00000000-0000-0000-0000-000000000000 status 200 speech rows 1
+{"slug":"realtime-transcription","v":1,"status":"PUBLISHED","active":true,"model":"arcaai-whisper-large-ml-en-gguf","interval":500,"window":7,"endpointing":"semantic","source":"realtime-transcription@v1 of 50000000","updatedAt":"2026-10-18","publishedAt":"2026-09-08","tags":["tier:platform-default"]}
+  speech assignments: [["realtime-transcription","TENANT",null,null]]
+
+## BCMCH 01a17699-5b71-7087-83b1-2bb420751449 status 200 speech rows 2
+{"slug":"realtime-transcription","v":1,"status":"PUBLISHED","active":true,"model":"arcaai-whisper-large-ml-en-gguf","interval":500,"window":7,"endpointing":"semantic","source":"realtime-transcription@v1 of 00000000","updatedAt":"2026-10-26","publishedAt":"2026-10-26","tags":[]}
+{"slug":"sarvam-saaras-v4","v":1,"status":"PUBLISHED","active":true,"model":"sarvam-saaras-v4","source":null,"updatedAt":"2026-10-28","publishedAt":"2026-10-28","tags":[]}
+  speech assignments: [["sarvam-saaras-v4","TENANT",null,null]]
+
+## ArcaAI UAT 01a19875-be86-7b6d-a38a-0bba2d846d90 status 200 speech rows 2
+{"slug":"realtime-transcription","v":1,"status":"PUBLISHED","active":true,"model":"arcaai-whisper-large-ml-en-gguf","interval":500,"window":7,"endpointing":"semantic","source":"realtime-transcription@v1 of 00000000","updatedAt":"2026-11-01","publishedAt":"2026-11-01","tags":[]}
+{"slug":"uat-realtime-scribe","v":1,"status":"PUBLISHED","active":true,"model":"arcaai-whisper-large-ml-en-gguf","source":null,"updatedAt":"2026-11-01","publishedAt":"2026-11-01","tags":[]}
+  speech assignments: [["realtime-transcription","TENANT",null,null]]
+
+## Test 01a1b01b-632e-7eb0-93bc-133dbc6a3cad status 200 speech rows 1
+{"slug":"realtime-transcription","v":1,"status":"PUBLISHED","active":true,"model":"arcaai-whisper-large-ml-en-gguf","interval":500,"window":7,"endpointing":"semantic","source":"realtime-transcription@v1 of 00000000","updatedAt":"2026-11-06","publishedAt":"2026-11-06","tags":[]}
+  speech assignments: [["realtime-transcription","TENANT",null,null]]
+
+## Checkpoint E2E 2026-11-06 01a1b10e-06e4-7b23-9b30-48de572ecb58 status 200 speech rows 2
+{"slug":"realtime-transcription","v":1,"status":"PUBLISHED","active":true,"model":"arcaai-whisper-large-ml-en-gguf","interval":500,"window":7,"endpointing":"semantic","source":"realtime-transcription@v1 of 00000000","updatedAt":"2026-11-06","publishedAt":"2026-11-06","tags":[]}
+{"slug":"uat-realtime-scribe","v":1,"status":"PUBLISHED","active":true,"model":"arcaai-whisper-large-ml-en-gguf","source":null,"updatedAt":"2026-11-06","publishedAt":"2026-11-06","tags":[]}
+  speech assignments: [["realtime-transcription","TENANT",null,null]]
+
+## Global 50000000-0000-0000-0000-000000000000 status 200 speech rows 3
+{"slug":"realtime-transcription","v":1,"status":"PUBLISHED","active":true,"model":"arcaai-whisper-large-ml-en-gguf","interval":500,"window":7,"endpointing":"semantic","source":null,"updatedAt":"2026-10-18","publishedAt":"2026-09-08","tags":["tier:playground"]}
+{"slug":"realtime-transcription-vllm","v":2,"status":"DEPRECATED","active":false,"model":"arcaai-whisper-large-ml-en-vllm","interval":1000,"window":7,"endpointing":"semantic","source":null,"updatedAt":"2026-11-11","publishedAt":"2026-11-11","tags":["tier:playground","spike:task-1010"]}
+{"slug":"realtime-transcription-vllm","v":1,"status":"PUBLISHED","active":true,"model":"arcaai-whisper-large-ml-en-vllm","interval":500,"window":7,"endpointing":"semantic","source":null,"updatedAt":"2026-11-11","publishedAt":"2026-09-08","tags":["tier:playground","spike:task-1010"]}
+  speech assignments: [["realtime-transcription","TENANT",null,null]]
+
+## ArcaAI 50000000-0000-0000-0000-000000000001 status 200 speech rows 3
+{"slug":"realtime-transcription","v":1,"status":"PUBLISHED","active":true,"model":"arcaai-whisper-large-ml-en-gguf","interval":500,"window":7,"endpointing":"semantic","source":"realtime-transcription@v1 of 00000000","updatedAt":"2026-10-18","publishedAt":"2026-09-08","tags":[]}
+{"slug":"sarvam-diarization","v":1,"status":"PUBLISHED","active":true,"model":"sarvam-saaras-v4","source":null,"updatedAt":"2026-11-05","publishedAt":"2026-11-05","tags":[]}
+{"slug":"sarvam-saaras-v4","v":1,"status":"PUBLISHED","active":true,"model":"sarvam-saaras-v4","source":null,"updatedAt":"2026-10-22","publishedAt":"2026-10-22","tags":[]}
+  speech assignments: [["sarvam-saaras-v4","TENANT",null,null],["sarvam-saaras-v4","DEPARTMENT",null,null]]

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Review (investigation and experiment E1 finished and reverted, see §11; the other options wait for the owner) |
+| Status | Review (investigation and experiment E1 finished and reverted, §11; plan P1 for the permanent 1000 ms interval written, §12, not approved; the other options wait for the owner) |
 | Type | docs / investigation. No product code and no dev configuration was changed |
 | Tier | Standard for this pass. The proposals in §7 carry risk flags (config tier, infra, model load) and are sized there |
 | Branch | `dev-2.3` (docs only, not pushed) |
@@ -235,7 +235,7 @@ Nothing here is approved. Each phase is its own change with its own gates.
 | Phase | Content | Tests or proof | Gate |
 |---|---|---|---|
 | P0 | Owner answers §9 | - | - |
-| P1 | Experiment E1 below, then the chosen interval set on the agents the owner names (seed and live rows) | same load before and after: requests per session-second, final and partial latency at 8 and 12 sessions | owner approval per change |
+| P1 | Experiment E1 (done, §11), then the 1000 ms interval made permanent on the vLLM agent: planned in §12 | same load before and after: requests per session-second, final and partial latency at 8 and 12 sessions | owner approval per change |
 | P2 | `apps/stt`: finals-first and load-aware partials; counter `stt_streaming_partials_skipped_total` by reason. Test list: a partial is skipped, not queued, above the pressure threshold; a final is sent while partials are being shed; cadence returns when pressure ends; no change below the threshold. Test-impact map to be built from `_fire_partial`, `_cancel_partial` and the vLLM adapter tests | unit tests in `apps/stt/tests`, then the live sweep at 8, 12, 16 | Standard tier, one approval gate |
 | P3 | Shorter-context model variant: spike on the GPU host (`ssh gpu`, GPU 0 only, per the owner's GPU rule), accuracy against the TASK-994 sets, then registration as a new model row | error rates per language beside today's row; direct bench requests per second | owner approval naming the model; Major (model, config tier) |
 | P4 | Second pool instance, session cap, speech-service replicas (deployment repo) | live sweep with LM Studio idle and with a note generating | owner approval; Major (infra) |
@@ -255,7 +255,7 @@ Nothing here is approved. Each phase is its own change with its own gates.
 | Q1 | Is TASK-1176 the right number for this ticket? | Yes (1175 was the highest in `docs/implementation` and `git log`) |
 | Q2 | Which latency bar defines a usable session? | Final text p95 at most 1.0 s after the audio, tentative text refreshed at least every 1.5 s |
 | Q3 | Is a tentative-text refresh of 1 s instead of 0.5 s acceptable to clinicians? | Yes as the default for the vLLM agent; keep 0.5 s only where the owner wants it |
-| Q4 | Run E1 on the Global test agent? | Answered: approved and run on 2026-11-11 (§11). Open follow-up: set 1000 ms for good on the agents the owner names |
+| Q4 | Run E1 on the Global test agent? | Answered: approved and run on 2026-11-11 (§11). Follow-up planned in §12, with its own questions (§12.7) |
 | Q5 | May a shorter-context copy of the served fine-tune be loaded on GPU 0 of the GPU host for a spike (under 10 GiB, removed afterwards)? | Yes, after P1 and P2 are decided |
 | Q6 | May a second speech pool share GPU 1 with LM Studio on dev? | Only after option 3, and with a latency check on note generation |
 | Q7 | Can the GPU node's cooling be improved, and may E3 run? | Yes to E3; cooling is the owner's call |
@@ -386,6 +386,126 @@ The guard did not fire. At 12 sessions the engine is at its limit (11.1 requests
 
 Evidence: `evidence/2026-11-11-e1-base500-live-{8,12}.*`, `…-e1-ms1000-live-{8,8b,12}.*`, `…-e1-revert500-live-2.*` (driver reports and GPU samples), `2026-11-11-e1-stage-readings.json`, `2026-11-11-e1-agent-change.log`.
 
+## 12. Plan P1: make the 1000 ms partial interval permanent for the vLLM realtime agent (plan only, not approved)
+
+**Request.** 2026-11-11, relayed by the TASK-1174 session: asked "Make the 1000 ms partial interval permanent for the vLLM realtime agent?", the owner answered "Yes, plan it". This section is the plan. Nothing in it has been done: no seed edit, no agent row, no dev write.
+
+**Tier and risk flags.** Standard: one package (`packages/database`, seed and its test) plus one content row on dev. No risk flag applies: no schema, no route or contract, no tenancy or authorisation change, no config tier or cascade change (an agent parameter is content), no infra. One approval gate. It becomes Major only if the owner widens it to promotion into SYSTEM (Q5).
+
+### 12.1 Scope
+
+Agents that carry `parameters.streaming.partialIntervalMs`, in the seed and as live rows on dev (read 2026-11-11 through `GET /admin/agents?task=SPEECH_TO_TEXT` per tenant; 7 tenants):
+
+| Agent slug | Engine and model | Seed | Live rows on dev | Value | Matches its source? |
+|---|---|---|---|---|---|
+| `realtime-transcription-vllm` | vLLM, `arcaai-whisper-large-ml-en-vllm` | `GLOBAL_PLAYGROUND_ONLY_AGENT_SPECS`, Global only, `parameters: ASR_PARAMETERS` (`packages/database/src/prisma/db_main/seed/25-agents.ts:1343-1366`) | Global only: version 1 `PUBLISHED`, active; version 2 `DEPRECATED` (left by E1, 1000) | 500 (active) | Global is the author; no source |
+| `realtime-transcription` | whisper.cpp, `arcaai-whisper-large-ml-en-gguf` | SYSTEM and Global, `parameters: ASR_PARAMETERS` (`25-agents.ts:1020-1058`) | SYSTEM, Global, and a clone in each of BCMCH, ArcaAI UAT, Test, Checkpoint E2E, ArcaAI: all version 1 | 500 everywhere | yes: every clone names `realtime-transcription` version 1 of SYSTEM and carries the same interval, window and endpointing |
+| `realtime-transcription-en` | faster-whisper, `faster-whisper-large-v3-turbo-int8` | SYSTEM and Global, `ASR_PARAMETERS` with English pinned (`25-agents.ts:1059-1078`) | none on dev (the seed is create-only and dev was seeded before this agent was added) | 500 in the seed | - |
+
+Speech agents without the parameter: `uat-realtime-scribe` (whisper.cpp; ArcaAI UAT and Checkpoint E2E) and the Sarvam cloud agents (BCMCH, ArcaAI). An agent that states no interval runs on the speech service's code default of 400 ms (`apps/stt/src/stt/streaming/preprocessor.py:132`).
+
+The shared constant: `ASR_PARAMETERS.streaming` = `{ partialIntervalMs: 500, partialWindowSec: 7, endpointing: 'semantic', maxUtteranceSec: 60 }` (`25-agents.ts:633`), used by all three seeded speech agents.
+
+**In scope:** exactly one agent, `realtime-transcription-vllm` in the Global tenant: its seed spec and its live row on dev. It is the only agent on dev whose model is served by vLLM.
+
+**Not in scope:** `realtime-transcription` and `realtime-transcription-en` (whisper.cpp and faster-whisper, in every tenant), `ASR_PARAMETERS` itself, `uat-realtime-scribe`, the 400 ms code default, the schema range. Their cost model is different (in-process engines, `audioCtx` 768 on whisper.cpp) and E1 measured none of them.
+
+### 12.2 The path for each row
+
+| Row | Path | Why |
+|---|---|---|
+| Live dev row, Global `realtime-transcription-vllm` | A new agent version through the admin API, as in E1: branch, publish, activate (`apps/api/src/modules/agent-admin/agent-admin.controller.ts:190-287`). A published version cannot be edited. Branch from the deprecated version 2 (already 1000, the content E1 measured) so no patch is needed; the result is version 3, active | Global is where content is authored. The seed cannot do it: it skips a row whose id exists (`25-agents.ts:1732-1737`) |
+| Seed | The vLLM spec gets its own parameters: `ASR_PARAMETERS` with only `streaming.partialIntervalMs` set to 1000. The comment at `25-agents.ts:1356-1357` ("verbatim, one variable between the two agents") is rewritten: two deliberate differences, the engine and the partial cadence, with the reason (§5: on vLLM every request pays a full encoder pass) | So a fresh environment matches dev. On a fresh database the value arrives as version 1; on dev it is version 3. The version number differs between environments, the active content does not |
+| SYSTEM | No row, none created. The agent is playground-only by design (`25-agents.ts:1332-1342`): no SYSTEM copy, no assignment, no workflow | Promotion (`POST /admin/agents/promote-to-system`) would make it platform content that every new tenant receives. That is a separate owner decision (Q5), not part of "make the interval permanent" |
+| Customer tenants | Nothing to do. No tenant holds the agent, and the reference-set sync cannot deliver it because SYSTEM has no copy | - |
+
+How the general content path would behave, for the record (it is not used here): promotion copies the Global version into SYSTEM as a new version and publishes it (`apps/api/src/modules/agent-promotion/agent-promote-to-system.controller.ts:38`). `POST /admin/tenants/:id/reference-set/sync` is missing-only: a tenant that already carries the slug is skipped without being read, patched or re-published, edited or not; `refresh-locked` is declared but not implemented (`packages/applications/src/services/tenant/reference-set/tenant-reference-set.service.ts:226-232, 525-526`; `apps/api/src/modules/tenant/tenant-reference-set.controller.ts:32-45`). So a promoted change reaches new tenants only; an existing tenant needs its own new version, by its admin or by `POST /admin/agents/:slug/sync`, which lands a draft (`agent-admin.controller.ts:480-489`).
+
+**What a live session sees.** The spec is resolved when the session opens and is stored with it. A session already running keeps 500 until it closes; a session opened after the publish gets the new version at once, with no restart and no cache to clear (measured in E1, 15 s after the publish).
+
+**Schema and code default: leave both.** `packages/workflow-contract/src/agent-schemas.ts:640` declares a range (100 to 5000), not a default, and 1000 is inside it. The 400 ms code default applies to every agent on every engine that states no interval; changing it would alter the whisper.cpp agents, which is outside this request and unmeasured.
+
+### 12.3 Acceptance criteria and tests
+
+| # | Given / When / Then | Proven by |
+|---|---|---|
+| AC-1 | Given the seed specs, when the Global `realtime-transcription-vllm` spec is read, then `parameters.streaming.partialIntervalMs` is 1000 and every other parameter equals `ASR_PARAMETERS` | new unit test in `packages/database/src/prisma/db_main/seed/__tests__/task-1021-vllm-seed.test.ts` (seen RED first) |
+| AC-2 | Given the seed, then `ASR_PARAMETERS.streaming.partialIntervalMs` is still 500 and the two other speech agents still use `ASR_PARAMETERS` | existing `task-994-asr-agent-prompt.test.ts:34-35`, unchanged; one new assertion that the two specs reference the shared constant |
+| AC-3 | Given the seed spec with 1000, when it passes the publish gate, then there is no `ERROR` finding | existing test `task-1021-vllm-seed.test.ts:166-195`, unchanged |
+| AC-4 | Given dev after the rollout, when a new session names the agent, then its resolved spec carries the new active version and 1000; a session opened before keeps 500 until it closes | live read of `stt:session:<id>` before and after, one session held open across the publish |
+| AC-5 | Given 8 live sessions at 1000 ms, then requests per session-second are at most 1.0 and final p95 is at most 1.0 s, in both runs | load proof (§12.5); E1 read 0.93 to 0.96 and 0.87 s |
+| AC-6 | Given 10, 11 and 12 sessions before and after, then the highest count whose final p95 meets the bar from Q2 in both runs is recorded as the new capacity; it is at least 10 | load proof |
+| AC-7 | Given the rollout, then no agent row of any other tenant and no other agent of Global changed | agent listing per tenant before and after (the read used for §12.1) |
+| AC-8 | Given the revert, when the previous version is re-activated, then a new session resolves 500 and the request rate returns to about 1.6 per session-second | as E1 |
+
+**Test-impact map** (found with `git grep` on `partialIntervalMs`, `ASR_PARAMETERS`, `VLLM_ASR_AGENT_SLUG`, `GLOBAL_PLAYGROUND_ONLY_AGENT_SPECS`, `realtime-transcription-vllm`)
+
+| File | What it pins | Effect |
+|---|---|---|
+| `packages/database/src/prisma/db_main/seed/__tests__/task-1021-vllm-seed.test.ts` | the vLLM agent's seed row, its playground-only status, the publish gate | **edit**: add AC-1 |
+| `packages/database/src/prisma/db_main/seed/__tests__/task-994-asr-agent-prompt.test.ts:34-35` | `ASR_PARAMETERS.streaming` = 7 s and 500 ms | none: the constant does not change |
+| `apps/stt/tests/integration/test_seed_geometry_parity.py` | parses the `ASR_PARAMETERS` block of the seed and compares it with a captured fingerprint (skips today: the fingerprint is all null) | none: the override sits outside that block. Run it once to confirm the parser still isolates the block |
+| `packages/database/src/prisma/db_main/seed/__tests__/task-1036-agent-prompt-pins.test.ts`, `packages/workflow-contract/src/__tests__/seed-safety.task1036.test.ts` | prompt pins and workflow compile checksums; they iterate the playground specs | none expected: no workflow names the agent and the prompt is untouched. Confirmed by the stage ② run, not by reading |
+| `packages/database/scripts/regen-workflow-seeds.ts:48,122` | regenerates workflow seed artifacts from the agent specs | none expected, same reason; `gen` checks must stay clean |
+| `tests/contracts/resolved-asr-spec.fixture.json` | hand-written contract cases; the vLLM case carries `partialIntervalMs: null`, others 500 as sample input | none: not derived from the seed |
+| `packages/workflow-contract/src/__tests__/agent-schemas.task863.test.ts:148`, `agent-schemas.task876.test.ts:151,169`, `apps/stt/tests/unit/pipeline/test_task877_spec_wiring.py:58-59`, `apps/admin-console/src/shared/agent-parameters/__tests__/agent-parameters-view.test.tsx:18` | 500 as a sample value in schema, mapping and view tests | none: samples, not the agent |
+| `packages/applications/src/services/stt/agent-resolver/__tests__/asr-agent-resolver.task1021.test.ts:95-127` | resolution by the slug | none |
+| Docs | no document outside this ticket and TASK-1174 states the agent's interval | none |
+
+Size of the change: 2 files in the product repo (`25-agents.ts`, `task-1021-vllm-seed.test.ts`), 2 new assertions, 0 existing tests edited or deleted, plus this README. No migration, no generated artifact, no API change.
+
+### 12.4 Rollout and revert on dev
+
+| Step | Action | Check |
+|---|---|---|
+| 0 | Confirm dev idle; read the agent rows per tenant (the §12.1 read) and keep it as the "before" | GPU 0 at 0 %, `hope_vllm_inflight` 0; row list saved as evidence |
+| 1 | Baseline load at 500 ms (§12.5) | - |
+| 2 | Open one session and keep it running across step 3 | its resolved spec says version 1, 500 |
+| 3 | `POST /admin/agents/{version 2 id}/versions`, then `POST /admin/agents/{version 3 id}/publish` with activation | version 3 `PUBLISHED`, active, 1000; version 1 `PUBLISHED`, not active; compiled-config difference to version 1 is the interval only (plus the `requiredVariables` key seen in E1) |
+| 4 | The held session still shows 500; a new one shows version 3 and 1000 | AC-4 |
+| 5 | Load at 1000 ms (§12.5) | AC-5, AC-6 |
+| 6 | Read the agent rows per tenant again | AC-7 |
+| 7 | Seed change and test, gates, commit locally. The push is the owner's call: a push to `dev-2.3` rebuilds every image and restarts the dev model pods, and the seed change by itself changes nothing on dev (create-only) | stage ② and ③ output in this README |
+
+**Revert:** `POST /admin/agents/{version 1 id}/activate`, then deprecate version 3; verify as in E1 (row read back, new session resolves 500, short run at about 1.6 requests per session-second). The seed change is reverted with its commit.
+
+**What stays behind on dev:** version rows only. After rollout: version 1 (published, inactive), version 2 (deprecated, from E1), version 3 (active). After a revert: version 3 deprecated as well. Published versions are never edited or removed by this plan.
+
+**Production (note only).** Production has its own database and the seed will not alter an existing row there. If the agent exists in production's Global tenant, the same three API calls apply, by whoever operates production; if it does not, the seed creates it with 1000 on first seeding. Whether production serves the vLLM pool at all is outside this ticket.
+
+### 12.5 Proof
+
+Same driver, audio, agent and heat guard as E1 (stop at 88 °C twice in a row, each step from 50 °C or below, about 100 s per step, at most 16 sessions).
+
+| Cell | 500 ms (before) | 1000 ms (after) |
+|---|---|---|
+| 8 sessions | 2 runs | 2 runs |
+| 10 sessions | 2 runs | 2 runs |
+| 11 sessions | 2 runs | 2 runs |
+| 12 sessions | 2 runs | 2 runs |
+
+16 steps, about 6 to 7 minutes each with cooling: roughly two hours of GPU 0 on dev, no other GPU work at the same time. Recorded per step, as in §11: sessions started and lost, final and partial latency p50 and p95, engine requests per second and per session-second, engine request p95, cancelled requests, finals by reason, GPU utilisation and peak temperature, refusals. A step in which a session's audio arrives late (the U-1 pattern: the preprocessor clock behind wall time while ingest lag stays under 0.5 s) is repeated once and both results are kept.
+
+### 12.6 Gates
+
+| Stage | Runs |
+|---|---|
+| ① | the edited test file |
+| ② | `pnpm exec dotenv -e .env.test -- vitest related packages/database/src/prisma/db_main/seed/25-agents.ts --run`; `typecheck` and `lint` of `packages/database`; `apps/stt/tests/integration/test_seed_geometry_parity.py` once |
+| ③ | `pnpm turbo run build lint typecheck test --filter=...[dev-2.3]`; `gen:*:check`. No e2e, no migration, no Python service suite (no Python source changes) |
+
+### 12.7 Open questions for the owner
+
+| # | Question | Recommended answer |
+|---|---|---|
+| P1-Q1 | Which rows? | Only Global `realtime-transcription-vllm` (live row and seed). No customer tenant holds it, so there is no tenant list to choose |
+| P1-Q2 | Is a tentative-text refresh of about 1.5 s per session (1.1 s today under the same load) acceptable to clinicians, and which final-text bar decides AC-6? | Yes; bar: final p95 at most 1.4 s (tonight's value for 8 sessions at 500 ms) |
+| P1-Q3 | 1000 ms or another value? | 1000. It is the only value measured. 1500 is inferred to give about 13 sessions and would need its own run before being chosen |
+| P1-Q4 | The deprecated version 2 in Global: reuse or leave? | Branch the new version from it and leave it deprecated as the record of E1. It cannot be re-activated (a deprecated version must be branched) |
+| P1-Q5 | Should the agent stay playground-only, or be promoted to SYSTEM so tenants receive it? | Stay playground-only in this change. Promotion is a product decision about offering the vLLM engine to tenants and belongs in its own ticket |
+| P1-Q6 | May the proof use GPU 0 on dev for about two hours? | Yes, at a time when no other session needs the card |
+| P1-Q7 | Should the seed change be pushed by itself? | No: keep it local until the next real push, since a push restarts the dev model pods and the seed change does nothing on dev |
+
 ## Change History
 
 | Date | Change |
@@ -393,3 +513,4 @@ Evidence: `evidence/2026-11-11-e1-base500-live-{8,12}.*`, `…-e1-ms1000-live-{8
 | 2026-11-11 | Ticket created; investigation run and written up. Status Review, waiting for the owner on §9 |
 | 2026-11-11 | E1 approved by the owner (relayed). Pre-change state recorded and baseline at 500 ms run for 8 and 12 sessions (§11). The change to 1000 ms was not applied: the write needs the owner's approval in this session |
 | 2026-11-11 | Owner approved E1 in this session. Version 2 with 1000 ms published, measured at 8 and 12 sessions, version 1 re-activated and verified, version 2 deprecated. Results in §11; summary, §7 and §8 updated |
+| 2026-11-11 | Plan P1 added (§12): scope from the seed and from dev (read-only), path per row, acceptance criteria, test-impact map, rollout, proof, open questions. Nothing changed on dev or in code |
