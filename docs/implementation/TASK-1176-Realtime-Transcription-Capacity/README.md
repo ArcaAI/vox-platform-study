@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | In Progress (investigation and E1, §4 to §11; plan P1 live on dev and proven, §12 and §17; standard and change set, §13; two waves of lanes merged, gated, pushed and verified on dev, §13.7, §16, §17.6, §18; decisions and progress, §14; lane B2 is a design only, §15; encoder-context spike done, §19) |
+| Status | Completed. Closed by the owner on 2026-11-11 ("Close it", in the TASK-1176 session) with the open points of §20 recorded. Investigation and E1, §4 to §11; plan P1 live on dev and proven, §12 and §17; standard and change set, §13; two waves of lanes merged, gated, pushed and verified on dev, §13.7, §16, §17.6, §18; decisions, §14; lane B2 as a design only, §15; encoder-context spike, §19 |
 | Type | investigation, then implementation. Product code changed in `apps/stt`, `apps/vllm`, `packages/types`, `packages/applications`, `packages/database` (seed); on dev one content row changed (a new version of the Global playground agent, §17.1) |
 | Tier | Standard for this pass. The proposals in §7 carry risk flags (config tier, infra, model load) and are sized there |
 | Branch | `dev-2.3`, pushed as `58cb7023e` on 2026-11-11 (docs after that are local) |
@@ -1178,6 +1178,32 @@ Three engines, built and measured the same way in one run (3.5 GiB each, one pro
 - **Not run** (stopped under the memory rule when the NLP process grew, §17.7; the verdict set was complete): the 10 s copy on 2 s windows, the one-window-versus-7-s-windows check (W-10) on the served model, and one extra English-mode baseline step.
 - **Clean-up**: no spike process is left; the derived checkpoints and the spike's working folder on the GPU host are removed (3.0 GB); small temporary files in `/tmp` of the host (under 1 MB) were not removed because a pattern delete there was refused.
 
+## 20. Closure (2026-11-11)
+
+**Closed by the owner** in the TASK-1176 session on 2026-11-11, answering "Close TASK-1176 as it stands?" with "Close it".
+
+| Closure check | State |
+|---|---|
+| Every acceptance criterion of plan P1 maps to a test or a measurement | Yes (§17.1), with two exceptions stated there: the held-session half of AC-4 was not run, and AC-8 (revert) was not exercised |
+| Test-impact map done, related tests updated in the same commits | Yes (§12.3, §13.5, §16) |
+| Gates ② and ③ run once each, outputs in evidence | Yes (§13.7, §17.6); NOT RUN items are listed where they occur |
+| Pushed and verified where that applies | Yes (§18): `58cb7023e`, rolled out and verified under load |
+| Documents | This README, the standard `docs/architecture/vllm-whisper-serving.md`, the spike write-up. Commits made after the push (from `57f09e08f` on) are docs only and local; they go out with the next real push of `dev-2.3` |
+
+**Left on dev by this ticket:** version 3 of the Global playground agent `realtime-transcription-vllm` (1000 ms, automatic failover off), active. Revert: `POST /admin/agents/9c000000-0000-0000-0006-000000000001/activate`.
+
+**Open points handed on, none started, each needs its own ticket or decision:**
+
+| # | Open point | Where |
+|---|---|---|
+| O-1 | Lane B2 (engine priority, server-side timeout, reserve for finals): a design only; needs the owner's approval to build, and the TASK-1174 rule change first | §15 |
+| O-2 | A fine-tune of the served model at 15 s encoder context, accepted on real code-switched audio of known, non-patient origin | §19 |
+| O-3 | Cooling and the 88 °C guard, which decide the sustained figure on dev (4 to 6 sessions) | §17.5 |
+| O-4 | GPU 0 is shared with the NLP guard model; its process's memory grows with use (F-9) | §17.7 |
+| O-5 | The alert threshold on the final-decode p95 (1.0 s over 2 minutes), proposed by the TASK-1174 session | §15.6, TASK-1174 §8.16 |
+| O-6 | Follow-ups F-5 to F-8: warning wording for unsupported agent settings, temperature in the tenant's own-endpoint adapter, a contract fixture case with `libraryName: vllm`, the load driver from a LAN host | §16, §17.4 |
+| O-7 | Production: repeat the encoder-batch measurement on its card before sizing a pool; the 100-session profile needs a written session limit | §9 Q9, §15.6 B2-Q7 |
+
 ## Change History
 
 | Date | Change |
@@ -1202,3 +1228,4 @@ Three engines, built and measured the same way in one run (3.5 GiB each, one pro
 | 2026-11-11 | D-4 done by the TASK-1165 owner (`357abc728`). `hope_vllm_decode_request_seconds` given its own buckets at the request of the TASK-1174 session (`72ff4089a`); B2-Q10 answered (§15.6). Gate ③ for the second wave green on `72ff4089a` (§17.6). GPU 0 handed to the encoder-context spike at 08:41 UTC. Not pushed |
 | 2026-11-11 | GPU 0 found to be shared with the NLP guard model under workflow traffic; its process grew from 2.3 to 9.0 GiB during the day (§17.7). Correction to §17.3: one proof window (500 ms, 10 sessions, run 1) overlapped NLP work; the first reading had used the wrong counters |
 | 2026-11-11 | Pushed as `58cb7023e` by the TASK-1177 session (D-3), rolled out by 11:27 UTC. New series and span verified under load; two clean steps show no regression; two steps hit by late audio, shown by the new lag series (§18). Encoder-context spike verified against its evidence and summarised (§19) |
+| 2026-11-11 | B2-Q10: threshold proposed at 1.0 s on the final-decode p95 (TASK-1174 §8.16). **Ticket closed by the owner**; open points recorded in §20 |
