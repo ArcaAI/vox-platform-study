@@ -7,6 +7,9 @@ cannot mint series by naming models that do not exist.
 The shell's own series:
 
 * ``hope_vllm_requests_total{route,kind,model,status}`` · ``hope_vllm_request_seconds{route,kind}``
+* ``hope_vllm_decode_requests_total{model,decode,status}`` · ``hope_vllm_decode_request_seconds
+  {model,decode}`` · ``hope_vllm_audio_seconds_total{model,decode}`` (TASK-1176) — the same
+  request, split by ``X-Hope-Decode-Kind``; ``decode`` is exactly ``partial`` | ``final`` | ``batch``
 * ``hope_vllm_asr_rtf{model}`` — decode seconds per audio second (the ASR throughput signal)
 * ``hope_vllm_inflight{model}`` — leases held (decoding) · ``hope_vllm_queue_depth{model}`` —
   requests waiting for their engine to load; together the HPA candidates
@@ -53,6 +56,22 @@ REQUEST_SECONDS = Histogram(
     "Request wall time on the OpenAI surface (resolve + lease + decode)",
     ["route", "kind"],
     buckets=_LATENCY_BUCKETS,
+)
+DECODE_REQUESTS_TOTAL = Counter(
+    "hope_vllm_decode_requests_total",
+    "Requests on the OpenAI surface by model slug, decode kind (partial | final) and HTTP status",
+    ["model", "decode", "status"],
+)
+DECODE_REQUEST_SECONDS = Histogram(
+    "hope_vllm_decode_request_seconds",
+    "Request wall time on the OpenAI surface by model slug and decode kind",
+    ["model", "decode"],
+    buckets=_LATENCY_BUCKETS,
+)
+AUDIO_SECONDS_TOTAL = Counter(
+    "hope_vllm_audio_seconds_total",
+    "Seconds of audio in requests whose decode completed (HTTP 200), by model slug and decode kind",
+    ["model", "decode"],
 )
 ASR_RTF = Histogram(
     "hope_vllm_asr_rtf",

@@ -263,6 +263,19 @@ model-residency contract `model_resident_bytes{service="vllm",model,device}` and
 (`disable_log_stats=False`, default registry). `model` is always a gateway-resolved slug;
 no series carries a tenant. vLLM request logging is off — no transcript is ever logged.
 
+### Decode kind (TASK-1176)
+
+A caller may send `X-Hope-Decode-Kind` on `POST /v1/audio/transcriptions`: `partial` marks an
+interim (streaming) window, `batch` marks a window of a file/batch transcription sent by the
+speech service's batch path (so it is not counted as a live final); absent, empty or any other
+value means `final` (live finals). Case and surrounding whitespace are ignored. The kind is only
+recorded in metrics — it never reaches the engine, a log, or the response. Three series carry it,
+with `decode` exactly `partial`, `final` or `batch` (the raw header is never a label):
+`hope_vllm_decode_requests_total{model,decode,status}`,
+`hope_vllm_decode_request_seconds{model,decode}` (same elapsed time as `hope_vllm_request_seconds`)
+and `hope_vllm_audio_seconds_total{model,decode}` (the clip's seconds, counted only for a 200).
+The existing series are unchanged; `kind="asr"` still covers every decode kind alike.
+
 ## Drain
 
 SIGTERM → `draining`: new `/v1/*` requests get 503 `draining` + `Retry-After`,
