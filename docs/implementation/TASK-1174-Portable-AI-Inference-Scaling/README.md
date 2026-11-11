@@ -1066,6 +1066,32 @@ GPU 0 during the rollout (`evidence/2026-11-11-push-rollout-gpu0-per-process.txt
 | R-1 | The rollout did not run GPU 0 out of memory: the old pool engine and the old NLP process were both gone before either new one loaded. The highest reading was the 14,063 MiB from before the rollout | The pool's `maxSurge: 0` does what it is meant to. The NLP deployment has `maxSurge: 1` in the base manifest, yet its old process left the card before the new one loaded; why was not examined |
 | R-2 | **F-2 of §8.13 is wrong in one part: the NLP model on GPU 0 is not idle.** TASK-1176 found that workflow runs on dev (guardrail screens, medical validations) use it in bursts, and that its process's GPU memory grows with use and is not returned: 2,308 MiB in the morning, 8,962 MiB by 11:19 UTC, 1,682 MiB after the restart. Who runs the workflows is not established | On dev the pool shares GPU 0's compute and memory with the guard model whenever workflows run. A capacity figure for the pool holds only while that process is quiet, and a long-lived NLP pod can take the memory a pool reload needs. Neither is visible to the scaling signal. For the standard: a card that serves two services needs a memory bound per process, or one service per card |
 
+### 8.16 Final-decode latency against signal v2, and a threshold for signal v3 (2026-11-11)
+
+After the rollout the TASK-1176 session ran its verification steps on dev (playground agent at 1000 ms, 100 s each) and named two clean windows; this ticket ran no load. Read from dev Prometheus over 2-minute windows, the way a rule would read them. In both clean windows the NLP and guardrail services did no work.
+
+| Step (UTC) | Sessions | Final text p95, load driver | Bar (1.0 s) | Final-decode p95, pool | Finals slower than 1.0 s | Signal v2 rule, in the step |
+|---|---|---|---|---|---|---|
+| 11:52:52 to 11:54:35 | 8 | 0.86 s | met | 0.70 to 0.82 s | 0 to 3.2 % | 0.86 to 0.91 s |
+| 11:46:06 to 11:47:50 | 10 | 1.42 s | missed | 1.12 to 1.24 s | 5.9 to 9.8 % | 1.14 s in the first sample, then 0.98 to 0.99 s |
+| 11:39:50 to 11:41:33, not counted | ran as 6 | 0.59 s | met | 0.47 to 0.66 s | 0 to 0.8 % | 0.46 to 0.50 s |
+| 11:33:21 to 11:35:04, not counted (late audio) | 10 | 4.7 s | - | 1.21 to 1.35 s | 8.2 to 16.7 % | 1.30 s in the first sample, then 0.98 to 1.12 s |
+| 11:27:19 to 11:29:03, not counted (late audio) | 8 | 8.6 s | - | 0.83 to 0.96 s | 1.3 to 3.7 % | 0.82 to 0.94 s |
+
+The driver's figures and the step times are the TASK-1176 session's; the three Prometheus columns are this ticket's own reading (`evidence/2026-11-11-post-push-final-decode-vs-v2.txt`). That session's reading of the pool's final-decode p95 over the last 80 s of the clean windows is 0.86 s at 8 sessions and 1.19 s at 10.
+
+| # | Finding |
+|---|---|
+| T-1 | **The final-decode reading separates the two cells; signal v2 does not.** Between 8 and 10 sessions the final-decode p95 moves from at most 0.82 s to at least 1.12 s. Signal v2 moves from 0.91 s to 0.98 s: in the step that misses the bar it is above its threshold for the first sample only (1.14 s) and then sits just under it |
+| T-2 | **Why v2 sits just under 1.0 s.** It reads all requests from a histogram whose buckets jump from 0.5 to 1.0 s. A p95 anywhere in that bucket is placed by straight-line interpolation, so the reading is pushed towards 1.0 s and cannot pass it until more than 5 % of all requests are slower than 1.0 s. Partials are the majority of requests and are faster than finals, so that happens late. The new histogram has 0.75 and 1.5 s boundaries and counts finals alone |
+| T-3 | **1.0 s on the final-decode p95 is a usable threshold on dev, by measurement.** It is on at 10 sessions (bar missed) and off at 8 (bar met). It equals "more than 5 % of finals slower than 1.0 s", which the histogram answers exactly at a bucket boundary. §8.14 P-1 said the threshold could not be copied from the 1.0 s bar; the measurement shows the same number works, because the pool's final decode is most of the user's wait (0 to 0.2 s below the driver's figure in these two cells) |
+| T-4 | After each 10-session step ended, v2 rose to 1.38 and 1.47 s for one sample, while the final-decode reading did not rise. This is the likely source of the single `pending` samples of §8.14 P-3; not examined further |
+| T-5 | In the two late-audio steps the pool readings are normal for their session count while the user's wait is 4.7 and 8.6 s. Late audio arises before the gateway and no pool signal sees it; `stt_streaming_stream_clock_lag_seconds` does |
+
+Limits of this evidence: two clean cells, one 100 s run each, one card, one agent setting. 9 sessions (bar missed before the push, 1.36 s) was not measured with the new series, so where the reading crosses 1.0 s between 8 and 10 sessions is not known. No threshold is derived for partials: no partial was skipped and the limit of 32 in flight was never approached.
+
+Proposal for signal v3, **not built, not approved**: replace the all-request latency term for the speech pool by the final-decode p95 over 2 minutes above 1.0 s, with `batch` left out; keep the engine-queue and saturation terms; add no partial term until there is a measurement for it. It is a deployment-repo change (rule, rule tests, alert wording, dashboard panel), and merging it restarts Prometheus and rolls Grafana.
+
 ## 9. References
 
 ## 9. References
@@ -1108,3 +1134,4 @@ Not verified in this draft, to check before relying on them: the NVIDIA driver's
 | 2026-11-11 | Facts from TASK-1176 recorded (§8.13): the speech service's own limit of 32 in flight makes the saturation backstop unreachable on the live path; the signal must change before any in-flight limit, reserve or engine priority is switched on. |
 | 2026-11-11 | Signal v2 read from dev Prometheus for the windows of TASK-1176's load proof (§8.14). It never turned on while the 1.0 s final-text bar was met, but stayed quiet in steps that missed the bar by up to 0.44 s; it turns on from a final-text p95 of about 1.5 s. Signal v3 needs its own threshold, measured on dev. No load run by this ticket. |
 | 2026-11-11 | `dev-2.3` pushed by the TASK-1177 session (`58cb7023e`) and promoted to dev at 11:15 UTC. Post-push check (§8.15): this ticket's rules, alert and dashboard read as before, in-flight limit 128, no restarts, no out-of-memory on GPU 0 during the rollout. The pool's new `decode` series are not verified here. §8.13 F-2 corrected: the NLP model on GPU 0 is used by workflow runs and its GPU memory grows until the pod restarts. |
+| 2026-11-11 | Final-decode latency read in TASK-1176's two clean post-push windows (§8.16): 0.70 to 0.82 s at 8 sessions (bar met), 1.12 to 1.24 s at 10 (bar missed), where signal v2 read 0.86 to 0.91 and 0.98 to 0.99 s. Signal v3 proposed (final-decode p95 above 1.0 s); not built, awaiting the owner. |
