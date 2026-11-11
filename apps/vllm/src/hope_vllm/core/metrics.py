@@ -9,7 +9,7 @@ The shell's own series:
 * ``hope_vllm_requests_total{route,kind,model,status}`` · ``hope_vllm_request_seconds{route,kind}``
 * ``hope_vllm_decode_requests_total{model,decode,status}`` · ``hope_vllm_decode_request_seconds
   {model,decode}`` · ``hope_vllm_audio_seconds_total{model,decode}`` (TASK-1176) — the same
-  request, split by ``X-Hope-Decode-Kind``; ``decode`` is exactly ``partial`` | ``final``
+  request, split by ``X-Hope-Decode-Kind``; ``decode`` is exactly ``partial`` | ``final`` | ``batch``
 * ``hope_vllm_asr_rtf{model}`` — decode seconds per audio second (the ASR throughput signal)
 * ``hope_vllm_inflight{model}`` — leases held (decoding) · ``hope_vllm_queue_depth{model}`` —
   requests waiting for their engine to load; together the HPA candidates

@@ -1,8 +1,8 @@
 """TASK-1176 lane B: the ``X-Hope-Decode-Kind`` header and its three metric series.
 
-``partial`` (case-insensitive, whitespace ignored) is a partial decode; absent, empty or any
-other value is ``final``. The kind is only recorded in metrics: ``decode`` is exactly
-``partial`` or ``final`` (never the raw header), and no existing series changes.
+``partial`` and ``batch`` (case-insensitive, whitespace ignored) are those decode kinds; absent,
+empty or any other value is ``final``. The kind is only recorded in metrics: ``decode`` is exactly
+``partial``, ``final`` or ``batch`` (never the raw header), and no existing series changes.
 """
 
 from __future__ import annotations
@@ -57,6 +57,8 @@ def snapshot(decode: str) -> tuple[float, float, float]:
         ("final", "final"),
         ("PARTIAL ", "partial"),
         ("  Partial", "partial"),
+        ("batch", "batch"),
+        (" BATCH ", "batch"),
         ("banana", "final"),
         ("", "final"),
     ],
@@ -112,7 +114,9 @@ async def test_the_existing_series_keep_their_shape_and_still_count(client) -> N
 async def test_the_response_is_identical_with_and_without_the_header(client) -> None:  # type: ignore[no-untyped-def]
     plain = await post(client, None)
     partial = await post(client, "partial")
+    batch = await post(client, "batch")
     assert (plain.status_code, plain.content) == (partial.status_code, partial.content)
+    assert (plain.status_code, plain.content) == (batch.status_code, batch.content)
     plain_v = await post(client, None, response_format="verbose_json")
     partial_v = await post(client, "partial", response_format="verbose_json")
     assert plain_v.status_code == partial_v.status_code == 200

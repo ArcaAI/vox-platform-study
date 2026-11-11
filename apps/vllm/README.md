@@ -265,14 +265,16 @@ no series carries a tenant. vLLM request logging is off — no transcript is eve
 
 ### Decode kind (TASK-1176)
 
-A caller may send `X-Hope-Decode-Kind: partial` on `POST /v1/audio/transcriptions` to mark an
-interim (streaming) window; absent, empty or any other value means `final`. The kind is only
+A caller may send `X-Hope-Decode-Kind` on `POST /v1/audio/transcriptions`: `partial` marks an
+interim (streaming) window, `batch` marks a window of a file/batch transcription sent by the
+speech service's batch path (so it is not counted as a live final); absent, empty or any other
+value means `final` (live finals). Case and surrounding whitespace are ignored. The kind is only
 recorded in metrics — it never reaches the engine, a log, or the response. Three series carry it,
-with `decode` exactly `partial` or `final` (the raw header is never a label):
+with `decode` exactly `partial`, `final` or `batch` (the raw header is never a label):
 `hope_vllm_decode_requests_total{model,decode,status}`,
 `hope_vllm_decode_request_seconds{model,decode}` (same elapsed time as `hope_vllm_request_seconds`)
 and `hope_vllm_audio_seconds_total{model,decode}` (the clip's seconds, counted only for a 200).
-The existing series are unchanged; `kind="asr"` still covers partials and finals alike.
+The existing series are unchanged; `kind="asr"` still covers every decode kind alike.
 
 ## Drain
 

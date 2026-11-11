@@ -220,14 +220,18 @@ async def _decode(
 
 
 ROUTE = "/v1/audio/transcriptions"
-#: Request header naming the decode kind (TASK-1176). Only `partial` is recognised; anything
-#: else — absent, empty, unknown — is `final`. Recorded in metrics only, never in a label raw.
+#: Request header naming the decode kind (TASK-1176): `partial` (interim live window), `batch`
+#: (file/batch transcription windows from the speech service's batch path) or `final` (live
+#: finals). Anything else — absent, empty, unknown — is `final`. Recorded in metrics only; the
+#: raw value is never a label.
+_DECODE_KINDS = frozenset({"partial", "batch"})
 DECODE_KIND_HEADER = "X-Hope-Decode-Kind"
 
 
 def _decode_kind(request: Request) -> str:
     value = request.headers.get(DECODE_KIND_HEADER, "")
-    return "partial" if value.strip().lower() == "partial" else "final"
+    kind = value.strip().lower()
+    return kind if kind in _DECODE_KINDS else "final"
 
 
 #: Refusals the POOL already counts in `hope_vllm_rejections_total` (never twice).
