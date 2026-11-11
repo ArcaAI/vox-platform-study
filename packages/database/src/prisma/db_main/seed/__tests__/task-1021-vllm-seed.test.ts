@@ -25,6 +25,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SEED_TENANT_ID, SYSTEM_TENANT_ID } from '../00-constants';
 import { DEFAULT_AI_MODELS, RETIRED_AI_MODEL_SLUGS } from '../06-ai-models';
 import {
+  ASR_PARAMETERS,
   GLOBAL_AGENT_ASSIGNMENTS,
   GLOBAL_AGENT_SPECS,
   GLOBAL_PLAYGROUND_ONLY_AGENT_SPECS,
@@ -311,5 +312,26 @@ describe('TASK-1021 — the SYSTEM stt/vllm connection (where the engine lives)'
       maxConcurrent: 32,
       enabled: true,
     });
+  });
+});
+
+describe('TASK-1176 — the vLLM agent refreshes tentative text every 1000 ms', () => {
+  const expected = { ...ASR_PARAMETERS, streaming: { ...ASR_PARAMETERS.streaming, partialIntervalMs: 1000 } };
+
+  it('sets streaming.partialIntervalMs to 1000', () => {
+    expect((agentSpec()!.parameters as any).streaming.partialIntervalMs).toBe(1000);
+  });
+
+  it('keeps every other parameter equal to ASR_PARAMETERS', () => {
+    expect(agentSpec()!.parameters).toEqual(expected);
+  });
+
+  it('leaves ASR_PARAMETERS and the realtime-transcription agents at 500 ms', () => {
+    expect(ASR_PARAMETERS.streaming.partialIntervalMs).toBe(500);
+    for (const specs of [PLATFORM_AGENT_SPECS, GLOBAL_AGENT_SPECS]) {
+      const spec = specs.find((s) => s.slug === 'realtime-transcription');
+      expect(spec).toBeDefined();
+      expect((spec!.parameters as any).streaming).toEqual(ASR_PARAMETERS.streaming);
+    }
   });
 });
