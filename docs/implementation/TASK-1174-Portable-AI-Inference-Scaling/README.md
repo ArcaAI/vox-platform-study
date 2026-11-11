@@ -995,6 +995,16 @@ Latency was the same in every column (p50 0.17 s at 1 in flight, 0.41 s at 4, 1.
 
 Evidence: `evidence/2026-11-11-encoder-batch-spike-budget-{0,6000,24000,96000}.json`, script `evidence/2026-11-11-encoder-batch-spike.py`.
 
+### 8.13 Facts from TASK-1176 that change this ticket's assumptions (2026-11-11)
+
+| # | Fact | Effect on this ticket |
+|---|---|---|
+| F-1 | The speech service already caps its own in-flight requests to the pool at 32 per process (`AiProviderConnection(stt, vllm).maxConcurrent`, seed `17-ai-provider-connection.ts:593`; confirmed on dev by the TASK-1176 session) | From one speech-service process the saturation ratio cannot pass 32 / 128 = 0.25, so the saturation backstop of `InferenceAtCapacityCeiling` (above 0.9) and a refusal at the lease cap cannot occur on the live path on dev. Only the direct bench reaches them. "Refusals at the cap not proven" (§8.9, §8.11) will stay unproven through the gateway |
+| F-2 | GPU 0 was not shared with LM Studio during the tests (LM Studio's models are on GPU 1) | §8.9 assumed it was; the capacity readings are of the pool alone. Since 2026-11-11 GPU 0 also holds an NLP model (2.3 GiB), idle so far; who loaded it is not established |
+| F-3 | TASK-1176's first wave (merged locally, not pushed) adds `hope_vllm_decode_requests_total`, `hope_vllm_decode_request_seconds{model,decode}` and `hope_vllm_audio_seconds_total` on the pool, and `stt_streaming_partials_skipped_total{pool,reason}` and `stt_vllm_slot_wait_seconds{pool,decode}` in the speech service; `decode` is `partial`, `final` or `batch`. No existing series changed | The rules and dashboard of this ticket keep working unchanged after that push |
+| F-4 | With that wave, once 32 are in flight in one process a partial is skipped instead of waiting. Later lanes (design only today) add finals priority in the engine and a reserve of slots for finals | Signal v2 reads the latency of all requests and the engine queue. It turns on long before 32 in flight today (16 sessions: 17 to 19 in flight, latency 1.8 to 2.9 s). But **before** the limit is changed, a reserve is set, or engine priority is switched on in any environment, the signal must change: read final latency against the final-text bar (1.0 s, owner 2026-11-11) and partial latency or the skipped-partial rate against the refresh bar, and leave batch out. That is a follow-up of this ticket in the deployment repo |
+| F-5 | The dev overlay sets `LOG_LEVEL=debug` for every service | A deployment-repo change for a later push: `STT_LOG_LEVEL=info` on dev (TASK-1176 D-11) |
+
 ## 9. References
 
 Internal
@@ -1032,3 +1042,4 @@ Not verified in this draft, to check before relying on them: the NVIDIA driver's
 | 2026-11-10 | Signal v2 built on deployment branch `task-1174-signal` (`701dd28`): five lanes, one review, three fix lanes; backtested against the dev test data (§8.10). Not pushed, not deployed. §8.8 corrected (pipeline #1659 ended failed on `github-backup` only). Report by the fork session linked from the header. |
 | 2026-11-11 | Owner: deploy signal v2 and test now. `task-1174-signal` fast-forwarded onto deployment `main` (`701dd28`), pipeline #1661 passed, synced to dev. Rules, alert and dashboard verified live. Short workload test (§8.11): signal v2 quiet on all healthy steps, on within a minute at 96 direct streams and 16 live sessions; alert reached `pending`, not `firing` (temperature limit). Residency admission rejections seen again at the sync (D-1). |
 | 2026-11-11 | Owner asked whether the vLLM path is built for whisper.cpp. Code check: it is not; but the engine encodes one audio per step by vLLM's default budget. Owner-approved spike on the GPU host: lifting that budget gives no gain up to 16 requests in flight and at most 11 % at 64 (§8.12). TASK-1176's capacity figure stands. Host left as found. |
+| 2026-11-11 | Facts from TASK-1176 recorded (§8.13): the speech service's own limit of 32 in flight makes the saturation backstop unreachable on the live path; the signal must change before any in-flight limit, reserve or engine priority is switched on. |
