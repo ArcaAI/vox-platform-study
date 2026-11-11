@@ -12,7 +12,7 @@
  * not be 2xx. The breakdown sits on the TASK-1166 activity controller and keeps ITS gate (README AC-12 clarification,
  * 2026-11-12): API keys are refused, and a tenant admin reads its OWN tenant only, never the platform view.
  */
-import { test, expect, type APIRequestContext } from '@playwright/test';
+import { test, expect, type APIRequestContext, type APIResponse } from '@playwright/test';
 import { DEFAULT_TENANT_KEY, SEEDED_API_KEY, SEEDED_USERS, loginUser } from '../../../../tests/helpers';
 
 const RESIDENCY = '/api/v1/admin/model-residency';
@@ -50,29 +50,43 @@ const validPolicy = {
 };
 
 test.describe('TASK-1178 — model residency workspace', () => {
+  // One worker: the throwaway pool is shared state. Concurrent `vllm.pools` writers lose each other's pools (a TASK-1165
+  // lost update: the OCC version is read at write time, not with the pools), so parallel workers would delete or drop it.
+  test.describe.configure({ mode: 'serial' });
   let admin: Record<string, string>;
   let poolCreated = false;
   let poolSkipReason = 'pool was not attempted';
 
+  /** Re-read the `vllm.pools` version and retry while another worker's write wins the race (412). */
+  async function withFreshEtag(request: APIRequestContext, write: (etag: string) => Promise<APIResponse>): Promise<APIResponse> {
+    let response: APIResponse | undefined;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const view = await request.get(EXISTING_ROUTE, { headers: admin });
+      response = await write(view.headers()['etag'] ?? '"0"');
+      if (response.status() !== 412) return response;
+    }
+    return response!;
+  }
+
   test.beforeAll(async ({ request }) => {
     admin = await bearer(request, 'super');
     // Create a throwaway pool through the existing route (OCC: If-Match is the `vllm.pools` version; read it from the view).
-    const view = await request.get(EXISTING_ROUTE, { headers: admin });
-    const etag = view.headers()['etag'] ?? '"0"';
-    const put = await request.put(`${EXISTING_ROUTE}/pools/${POOL}`, {
-      headers: { ...admin, 'If-Match': etag },
-      data: { acceptedKinds: ['asr'], vramBudgetGiB: 1, maxResidentEngines: 1 },
-    });
+    // beforeAll runs once PER WORKER, so parallel workers race on the `vllm.pools` version: retry a 412 on a fresh ETag.
+    const put = await withFreshEtag(request, (etag) =>
+      request.put(`${EXISTING_ROUTE}/pools/${POOL}`, {
+        headers: { ...admin, 'If-Match': etag },
+        data: { acceptedKinds: ['asr'], vramBudgetGiB: 1, maxResidentEngines: 1 },
+      }),
+    );
     poolCreated = put.status() === 200;
     poolSkipReason = poolCreated ? '' : `PUT vllm/pools/${POOL} answered ${put.status()} on this stack`;
   });
 
   test.afterAll(async ({ request }) => {
     if (!poolCreated) return;
-    const view = await request.get(EXISTING_ROUTE, { headers: admin });
-    await request
-      .delete(`${EXISTING_ROUTE}/pools/${POOL}`, { headers: { ...admin, 'If-Match': view.headers()['etag'] ?? '"0"' } })
-      .catch(() => undefined);
+    await withFreshEtag(request, (etag) => request.delete(`${EXISTING_ROUTE}/pools/${POOL}`, { headers: { ...admin, 'If-Match': etag } })).catch(
+      () => undefined,
+    );
   });
 
   test.describe('capacity (C-1)', () => {
@@ -214,7 +228,7 @@ test.describe('TASK-1178 — model residency workspace', () => {
       });
       expect(put.status()).toBe(200);
       const saved = await put.json();
-      expect(Object.keys(saved).sort()).toEqual(['enforced', 'pool', 'policy', 'recommendation', 'scalerInstalled', 'signal']);
+      expect(Object.keys(saved).sort()).toEqual(['enforced', 'policy', 'pool', 'recommendation', 'scalerInstalled', 'signal']);
       expect(saved.policy).toEqual(validPolicy);
       expect(saved.enforced).toBe(false);
       expect(saved.scalerInstalled).toBe(false);
