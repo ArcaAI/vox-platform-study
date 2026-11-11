@@ -82,7 +82,11 @@ describe('OperationsTab', () => {
 
   it('shows the in-flight placement stepper and the feed-wide history rows', async () => {
     route(makePlacementView({ request: makePlacementRequest({ status: 'synced', requestId: 'pl_4c1e90' }) }), {
-      data: [entry(), entry({ action: 'model-residency.autoscale.update', modelKey: null, service: 'vllm:asr', reason: null, outcome: 'applied' })],
+      data: [
+        entry(),
+        entry({ action: 'model-residency.autoscale.update', modelKey: null, service: 'vllm', device: 'asr', reason: null, outcome: 'applied' }),
+        entry({ action: 'model-residency.vllm.placement.apply', modelKey: null, service: 'vllm', device: 'chat', reason: 'Clinic peak', outcome: 'applied' }),
+      ],
       nextCursor: null,
       hasMore: false,
       limit: 25,
@@ -92,6 +96,9 @@ describe('OperationsTab', () => {
     expect(screen.getByText('Requested')).toBeTruthy();
     expect(screen.getByText('Running')).toBeTruthy();
     expect(await screen.findByText('Autoscale policy')).toBeTruthy();
+    expect(screen.getByText('Placement change')).toBeTruthy();
+    expect(screen.getByText('vLLM · asr')).toBeTruthy();
+    expect(screen.getByText('vLLM · chat')).toBeTruthy();
     expect(screen.getByText('Voice read-back pilot')).toBeTruthy();
     expect(getJson).toHaveBeenCalledWith('admin/model-residency/history', expect.not.objectContaining({ modelKey: expect.anything() }));
   });
