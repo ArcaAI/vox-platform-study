@@ -38,6 +38,13 @@ describe('AiInferenceAttemptRepository.breakdownRequests', () => {
     expect(sql().values).toContain(3600);
   });
 
+  it('names every CTE once — Postgres refuses a WITH name used twice (42712, seen on the live test stack)', async () => {
+    await repo.breakdownRequests({ from: new Date('2026-11-02T00:00:00Z'), to: new Date('2026-11-03T00:00:00Z') }, 'service', 3600);
+    const names = [...sql().sql.matchAll(/"([A-Za-z_]+)" AS \(/g)].map((m) => m[1]);
+    expect(names.length).toBeGreaterThan(0);
+    expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
+  });
+
   it('counts GPU time only for HOPE-hosted engines: local locality, not on a tenant`s own funding; processing = total - queue', async () => {
     await repo.breakdownRequests({ from: FROM, to: TO }, 'service', 3600);
 

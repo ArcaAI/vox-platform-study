@@ -482,20 +482,20 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
 
     const rows = (await this.client.$queryRaw(Prisma.sql`
       ${this.requestsCte(filter, filter.to, extra)},
-      "keyed" AS (
+      "breakdown_keyed" AS (
         SELECT *, ${key} AS "gkey", date_bin(make_interval(secs => ${bucketSeconds}), "startedAt", ${filter.from}) AS "bucket"
         FROM "requests"
         WHERE TRUE ${this.requestLevelFilters(filter)}
       ),
-      "ranked" AS (
+      "breakdown_ranked" AS (
         SELECT "gkey", ROW_NUMBER() OVER (ORDER BY ${rank} DESC, COUNT(*) DESC, "gkey") AS "rank"
-        FROM "keyed"
+        FROM "breakdown_keyed"
         GROUP BY "gkey"
       ),
-      "folded" AS (
+      "breakdown_folded" AS (
         SELECT k.*, r."rank", CASE WHEN r."rank" <= ${topN} THEN k."gkey" END AS "fkey"
-        FROM "keyed" k
-        JOIN "ranked" r ON r."gkey" = k."gkey"
+        FROM "breakdown_keyed" k
+        JOIN "breakdown_ranked" r ON r."gkey" = k."gkey"
       )
       SELECT GROUPING("fkey", "bucket") AS "grouping",
              "fkey" AS "groupKey",
@@ -506,7 +506,7 @@ export class AiInferenceAttemptRepository extends Repository<AiInferenceAttemptE
              percentile_cont(0.95) WITHIN GROUP (ORDER BY "totalLatencyMs")::float8 AS "p95LatencyMs",
              COALESCE(SUM("gpuMs"), 0)::float8 AS "gpuMs",
              BOOL_OR("hostedLocal") AS "hostedLocal"
-      FROM "folded"
+      FROM "breakdown_folded"
       GROUP BY GROUPING SETS (("fkey", "bucket"), ("fkey"), ())
       ORDER BY "grouping" DESC, "rank" NULLS LAST, "bucket"
     `)) as Raw[];
