@@ -188,9 +188,9 @@ describe('AiProviderConnection SYSTEM seed rows', () => {
       .map((c) => `${c.service}:${c.provider}`)
       .sort();
     expect(enabled).toEqual([
-      // TASK-1165 lane T — the deployment repo the vLLM placement service commits to: enabled with
-      // its coordinates and NO token, which a platform admin pastes from the console.
-      'deployment:gitlab',
+      // `deployment:gitlab` (TASK-1165) is deliberately NOT here: since BUG-101 (`6ff46fa91`) it
+      // ships empty and DISABLED, so no environment host is baked into the seed or the console
+      // bundle; a platform admin enters server, project, environment and token from the console.
       // TASK-952 D-1c — the platform's own dense-embeddings server. Enabled
       // Day-1 for the same reason the built-in llm engines are: it IS the
       // platform default, and `apps/harness` retrieval resolves its endpoint and
