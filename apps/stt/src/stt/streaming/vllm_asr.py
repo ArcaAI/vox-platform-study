@@ -49,8 +49,9 @@ from urllib.parse import urlsplit
 import httpx
 import numpy as np
 import structlog
-from hope_obs import outbound_context_headers
+from hope_obs import get_tracer, outbound_context_headers
 from hope_otel.trace_propagation import inject_trace_carrier
+from opentelemetry.trace import SpanKind, StatusCode
 
 from stt.core.exceptions import CloudASRError, CloudASRTranscriptionError
 from stt.core.metrics import observe_vllm_slot_wait, record_partial_skipped
@@ -62,6 +63,10 @@ from stt.models.cloud_asr import (
 from stt.models.vllm_loader import VllmAsrConfig, effective_reserved_for_finals
 
 logger = structlog.get_logger(__name__)
+#: A proxy resolved against the CURRENT global provider (``hope_obs.get_tracer``): with no
+#: OTLP endpoint it is a no-op tracer, so the span below costs nothing and the outgoing
+#: request carries no trace header, exactly as before (TASK-1176 W-35).
+_TRACER = get_tracer("stt.vllm")
 
 PROVIDER = "vllm"
 #: Retries after the first attempt on a 429 (engine saturated) or 503 (capacity).
@@ -303,8 +308,65 @@ def _headers(
     headers.update(outbound_context_headers())
     if request_id:
         headers["X-Request-Id"] = request_id
-    headers.update(inject_trace_carrier())
+    # No trace header here: each attempt takes its own inside its span (`_send_attempt`).
     return headers
+
+
+#: The span around one engine attempt (TASK-1176, standard W-35).
+ENGINE_SPAN_NAME = "stt.vllm.transcribe"
+
+
+async def _send_attempt(
+    config: VllmAsrConfig,
+    url: str,
+    data: dict[str, str],
+    wav: bytes,
+    headers: dict[str, str],
+    *,
+    pool: str,
+    kind: str,
+    attempt: int,
+    audio_seconds: float,
+) -> httpx.Response:
+    """One ``POST`` to the pool inside its span: send to response, never the slot wait.
+
+    The span's attributes are an allow-list — pool, decode kind, attempt, model slug, the
+    window's duration and the response status. Never the transcript, audio, prompt, tenant,
+    session or URL, so the exception is not recorded on the span either (an httpx error's
+    message names the URL); a failure is an ERROR status carrying the exception's CLASS.
+
+    The ``traceparent`` is taken INSIDE the span, so the pool's spans are children of this
+    attempt. With tracing off the span is the no-op one and the carrier is empty: the
+    request is sent exactly as before, with no trace header.
+    """
+    with _TRACER.start_as_current_span(
+        ENGINE_SPAN_NAME,
+        kind=SpanKind.CLIENT,
+        attributes={
+            "stt.vllm.pool": pool,
+            "stt.vllm.decode": kind,
+            "stt.vllm.attempt": attempt,
+            "stt.vllm.model": config.model_slug,
+            "stt.vllm.audio_seconds": audio_seconds,
+        },
+        record_exception=False,
+        set_status_on_exception=False,
+    ) as span:
+        try:
+            async with _http_client(config.timeout_s) as client:
+                response = await client.post(
+                    url,
+                    data=data,
+                    files={"file": ("audio.wav", wav, "audio/wav")},
+                    headers={**headers, **inject_trace_carrier()},
+                )
+        except httpx.RequestError as exc:
+            span.set_status(StatusCode.ERROR, type(exc).__name__)
+            raise_for_cloud_transport(PROVIDER, type(exc).__name__)
+        span.set_attribute("http.response.status_code", response.status_code)
+        if response.status_code >= 400:
+            span.set_status(StatusCode.ERROR)
+        return response
 
 
 async def vllm_recognize_utterance(
@@ -380,6 +442,7 @@ async def vllm_recognize_utterance(
     headers = _headers(tenant_id, request_id, service_token, kind)
     url = config.base_url.rstrip("/") + "/audio/transcriptions"
     pool = pool_label(config.base_url)
+    audio_seconds = len(samples) / float(sample_rate) if sample_rate else 0.0
 
     max_retries, budget_s = retry if retry is not None else (_MAX_RETRIES, None)
     started = time.monotonic() if started_at is None else started_at
@@ -392,16 +455,17 @@ async def vllm_recognize_utterance(
                 # the TaskGroup, so its cancellation of us has not landed yet.
                 raise asyncio.CancelledError
             observe_vllm_slot_wait(pool=pool, decode=kind, seconds=_wait_clock() - waiting_since)
-            try:
-                async with _http_client(config.timeout_s) as client:
-                    response = await client.post(
-                        url,
-                        data=data,
-                        files={"file": ("audio.wav", wav, "audio/wav")},
-                        headers=headers,
-                    )
-            except httpx.RequestError as exc:
-                raise_for_cloud_transport(PROVIDER, type(exc).__name__)
+            response = await _send_attempt(
+                config,
+                url,
+                data,
+                wav,
+                headers,
+                pool=pool,
+                kind=kind,
+                attempt=attempt,
+                audio_seconds=audio_seconds,
+            )
         if attempt < max_retries and _is_retryable(response):
             delay = _retry_after_s(response)
             if budget_s is not None and time.monotonic() - started + delay >= budget_s:
