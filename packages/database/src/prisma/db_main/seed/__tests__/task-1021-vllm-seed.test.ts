@@ -316,7 +316,11 @@ describe('TASK-1021 — the SYSTEM stt/vllm connection (where the engine lives)'
 });
 
 describe('TASK-1176 — the vLLM agent refreshes tentative text every 1000 ms', () => {
-  const expected = { ...ASR_PARAMETERS, streaming: { ...ASR_PARAMETERS.streaming, partialIntervalMs: 1000 } };
+  const expected = {
+    ...ASR_PARAMETERS,
+    streaming: { ...ASR_PARAMETERS.streaming, partialIntervalMs: 1000 },
+    fallback: { ...ASR_PARAMETERS.fallback, autoSwitch: false },
+  };
 
   it('sets streaming.partialIntervalMs to 1000', () => {
     expect((agentSpec()!.parameters as any).streaming.partialIntervalMs).toBe(1000);
@@ -332,6 +336,16 @@ describe('TASK-1176 — the vLLM agent refreshes tentative text every 1000 ms', 
       const spec = specs.find((s) => s.slug === 'realtime-transcription');
       expect(spec).toBeDefined();
       expect((spec!.parameters as any).streaming).toEqual(ASR_PARAMETERS.streaming);
+    }
+  });
+
+  it('does not fail over automatically (D-6) while every other ASR agent keeps autoSwitch', () => {
+    expect((agentSpec()!.parameters as any).fallback.autoSwitch).toBe(false);
+    expect(ASR_PARAMETERS.fallback.autoSwitch).toBe(true);
+    for (const specs of [PLATFORM_AGENT_SPECS, GLOBAL_AGENT_SPECS]) {
+      const spec = specs.find((s) => s.slug === 'realtime-transcription');
+      expect(spec).toBeDefined();
+      expect((spec!.parameters as any).fallback).toEqual(ASR_PARAMETERS.fallback);
     }
   });
 });

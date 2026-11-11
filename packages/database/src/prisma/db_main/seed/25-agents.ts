@@ -1351,7 +1351,10 @@ export const GLOBAL_PLAYGROUND_ONLY_AGENT_SPECS: SeedAgentSpec[] = [
     task: 'SPEECH_TO_TEXT',
     modelSlug: 'arcaai-whisper-large-ml-en-vllm',
     // No fallback chain: the spike measures ONE engine, and a silent failover to another runtime
-    // would hide exactly the failures it exists to find.
+    // would hide exactly the failures it exists to find. The agent declares no chain of its own;
+    // since TASK-1150 the platform's task default (a whisper.cpp model) is appended at resolve time,
+    // so `autoSwitch: false` below keeps a session on the one engine this agent exists to measure
+    // (TASK-1176 §3.1, D-6).
     fallbackModelSlugs: [],
     // The `realtime-transcription` agent's instruction, verbatim. Its parameters are verbatim too,
     // except the partial cadence: two deliberate differences from `realtime-transcription`, the
@@ -1360,7 +1363,11 @@ export const GLOBAL_PLAYGROUND_ONLY_AGENT_SPECS: SeedAgentSpec[] = [
     // refreshed is what sets the pool's capacity (TASK-1176 §4.3, §11: measured 2026-11-11 on dev,
     // requests per session-second 1.27 -> 0.95, final p95 at 8 sessions 1.38 s -> 0.87 s).
     instruction: ASR_INSTRUCTION,
-    parameters: { ...ASR_PARAMETERS, streaming: { ...ASR_PARAMETERS.streaming, partialIntervalMs: 1000 } },
+    parameters: {
+      ...ASR_PARAMETERS,
+      streaming: { ...ASR_PARAMETERS.streaming, partialIntervalMs: 1000 },
+      fallback: { ...ASR_PARAMETERS.fallback, autoSwitch: false },
+    },
     outputSchema: null,
     status: 'PUBLISHED',
     isActive: true,
