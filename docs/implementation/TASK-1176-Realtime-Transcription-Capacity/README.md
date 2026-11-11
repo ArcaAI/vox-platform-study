@@ -14,7 +14,7 @@
 ## Summary
 
 - **Today: about 8 live sessions on dev** (final text p95 1.2 to 1.7 s over three runs), 6 if p95 must stay under 0.75 s. Proven only for steps of about 100 s; the card is at 83 to 90 °C by then.
-- **The limit is GPU 0, counted in requests, not in audio.** The card finishes about 11 to 12 Whisper requests per second whatever their length, because every request pays one full 30-second encoder pass. One live session asks for about 1.6 requests per second.
+- **The limit is the pool on GPU 0, counted in requests, not in audio.** As the engine is configured today it finishes about 11 to 12 Whisper requests per second whatever their length: every request pays one full 30-second encoder pass, and the engine encodes one audio per scheduler step (§5.1). Whether the card itself can do more with batched encoding is not measured. One live session asks for about 1.6 requests per second.
 - The "eightfold gap" to the direct bench is fully explained by request count: a bench stream sends 0.14 requests per second, a live session 1.25 to 1.6. The gateway, Redis, the speech service, batching and LM Studio explain none of it.
 - Three levers raise it: fewer requests per session (partial cadence, finals first), a cheaper request (shorter encoder context), a second pool on GPU 1. Ranked in §7.
 - Experiment E1 (partial interval 500 to 1000 ms, run and reverted, §11): final text p95 0.87 s instead of 1.38 s at 8 sessions and 1.74 s instead of 3.63 s at 12. That is worth about 2 to 3 more sessions at the same bar. Next step: owner answers §9.
@@ -68,6 +68,24 @@ Tracing: one trace per session links the gateway's `stt.stream.session` span to 
 5. Under load the engine round trip grows past 0.5 s, step 2 stretches the partial cadence, and the rate falls: 1.25 per session at 8 sessions, 0.74 at 16. The "0.7 to 1.3" in TASK-1174 is this throttled range; the unthrottled demand is 1.6.
 
 Audio per request: a partial carries the open utterance so far, at most 7 s; a final carries the utterance (about 2 to 4 s here). The pool exports no audio-seconds counter, so the live figure is inferred from token counts (10 to 16 generated tokens per request against 26.5 for a 7 s bench window): about 2 to 4 audio-seconds per request, and each second of speech is decoded 3 to 5 times. As §5 shows, the amount of audio in a request does not set the cost.
+
+### 3.1 What the vLLM path inherited from the whisper.cpp agent, and what it did not
+
+whisper.cpp decodes one request at a time per model and cannot batch. The owner asked (through the TASK-1174 session) that the vLLM path not be built on that assumption. What was found:
+
+| Inherited | Where | Consequence on vLLM |
+|---|---|---|
+| The agent's parameters, copied verbatim: partial interval 500 ms, partial window 7 s, semantic endpointing, 60 s utterance cap, voice-detection model off, `beamSize` 5, word timestamps on | `packages/database/src/prisma/db_main/seed/25-agents.ts:1356-1359` (`parameters: ASR_PARAMETERS`, "one variable between the two agents") | Every number was tuned on whisper.cpp (TASK-934, TASK-994). On vLLM the cadence costs more than there (§11), and `beamSize` and word timestamps are not served at all (standard W-23) |
+| The strategy of re-decoding the open utterance for every partial, with a tail window that "bounds per-partial decode cost on long utterances" | `apps/stt/src/stt/streaming/preprocessor.py:136-144`. On whisper.cpp the cost of a request is also mostly fixed, but smaller: that row runs a fixed encoder context of 768 positions (`audioCtx` on the model row; `apps/stt/src/stt/streaming/whisper_cpp_asr.py:423-429`), about half a full pass, and one decode at a time | On vLLM a request costs a full 1500-position encoder pass whatever its length (§4.3), and requests from all sessions arrive together. Bounding the window bounds only the decoder's share; the number of requests is what counts. (The TASK-1174 session described the inherited cost model as "a request costs its audio length"; read here, the code's assumption is narrower: that the window bounds the cost. Neither engine charges by audio length for the encoder) |
+| One partial in flight per session, skipped while busy | `apps/stt/src/stt/streaming/session_manager.py:5366-5383` | Harmless and still useful. It is a per-session rule; nothing bounds the pool as a whole (standard W-18) |
+| An engine configuration that does not ask the engine to batch what whisper.cpp could never batch | `apps/vllm/src/hope_vllm/engine/vllm_backend.py:335-357`: no `max_num_batched_tokens` | The encoder runs one audio per step (§5.1) |
+| A whisper.cpp fallback, although the seed declares `fallbackModelSlugs: []` "so a silent failover to another runtime cannot hide the failures the spike exists to find" (`25-agents.ts:1353-1355`) | Added at resolve time by the inference order of TASK-1150: after the agent's own (empty) chain come the tenant's task default and then the **platform task default**. `AsrAgentResolverService` collects them (`packages/applications/src/services/stt/agent-resolver/asr-agent-resolver.service.ts:672-784`) and `build-resolved-asr-spec.ts:874-891` writes them into `fallback.chain` with `candidateKind: 'platform-default'`. On dev that default is `arcaai-whisper-large-ml-en-gguf` | With `autoSwitch` on and `switchAfterConsecutiveFailures` 3 (both in the live spec, §2), three failed vLLM calls in a session move it to whisper.cpp inside the speech-service pod, a model that is not loaded on dev today (`LivePathModelNotLoaded`). The seed's stated intent no longer holds at run time. No switch happened in any run of this ticket (`activeEngine` was `primary` in every session) |
+
+| Not inherited | Where |
+|---|---|
+| The whisper.cpp model lock (one decode at a time per model) is not on this path | `apps/stt/src/stt/streaming/whisper_cpp_asr.py:134-143` is not reached; the vLLM adapter awaits an HTTP call per request and requests from different sessions overlap freely (`session_manager.py:4180-4215`, `vllm_asr.py:227-235`) |
+| No thread hop and no in-process model | the vLLM adapter is plain async I/O |
+| Only one helper of the whisper.cpp adapter is reused: the stateless splitter that cuts long audio at a quiet frame | `apps/stt/src/stt/streaming/vllm_asr.py:296-310` (`_split_spans` on a bare instance, no model state) |
 
 ## 4. Measurements
 
@@ -126,7 +144,7 @@ Direct bench results of the three new steps:
 
 **The test that decides it.** If the card's limit were audio (78 audio-seconds per second), then 24 streams of 2 s windows (24 audio-s/s) would be easy and 96 streams of 28 s windows (96 audio-s/s) would fail. The opposite happened: 24 audio-s/s in 2 s pieces put the card at 100 % with latency rising to 1.1 s, and 96 audio-s/s in 28 s pieces ran at half load with p99 0.52 s. **The limit is about 11 to 12 requests per second**, reached at 96 x 7 s (11.0), 24 x 2 s (11.9) and 16 live sessions (11.8).
 
-Why: the served model is a large-v3-turbo fine-tune (32 encoder layers, 4 decoder layers). The feature extractor pads every request to 30 s, so the encoder always runs 1500 positions. An idle request of 2 s audio spends 78 ms in prefill and 21 ms in decode; a 28 s one spends 78 ms and 226 ms. One encoder pass already fills the card, so batching does not help: throughput is the same at 4, 10 and 27 sequences running together (§5).
+Why: the served model is a large-v3-turbo fine-tune (32 encoder layers, 4 decoder layers). The feature extractor pads every request to 30 s, so the encoder always runs 1500 positions. An idle request of 2 s audio spends 78 ms in prefill and 21 ms in decode; a 28 s one spends 78 ms and 226 ms. Throughput is the same at 4, 10 and 27 sequences running together. That does **not** show that batching cannot help: the engine admits one new audio per scheduler step, so the encoder never ran on more than one audio at a time in any of these runs (§5.1, corrected 2026-11-11).
 
 ### 4.4 CPU, memory and the load driver
 
@@ -171,13 +189,33 @@ So GPU 0 is **not** shared with LM Studio today (TASK-1174 assumed it was). The 
 | of which: partials that re-decode the open utterance, 4.7 per utterance on top of the final | factor 5.7 | measured: 1.33 partials and 0.28 finals per session-second |
 | of which: utterances of 3.6 s against 7 s bench windows | factor 1.9 | measured: finals per second |
 | Request size (audio seconds per request) | none | measured: 2 s, 7 s and 28 s requests hit the same 11 to 12 requests/s limit; long requests cost more only through their tokens |
-| Batching efficiency inside vLLM | none | measured: 11.0 requests/s with about 27 running together, 11.8 with about 10, and 9 to 10 with 3 to 5 |
+| Batching efficiency inside vLLM | **not known; possibly a large part of what is left after the request count** | The encoder was never batched (§5.1). Measured: 11.0 requests/s with about 27 running together, 11.8 with about 10, 9 to 10 with 3 to 5, which shows only that batching the 4-layer decoder does not matter. The first version of this row said "none"; that was an inference the runs do not support |
 | Hops outside the GPU (gateway, Redis, speech service, HTTP connect per request) | none of the capacity; 15 to 30 ms of latency per request | measured: §4.2, §4.4 |
 | GPU 0 shared with LM Studio | none | measured: LM Studio is on GPU 1 |
 | Thermal throttling | none within 100 s steps; unknown for sustained load | measured for the short steps; not measured beyond |
 | Work thrown away: partials cancelled by their final (status 499) | 5 to 7 % of requests at 8 sessions, 17 % at 16 | measured |
 
 The 78 audio-seconds per second from the direct bench is 11 requests per second times a 7 s window. It is a property of the bench's window, not of the card.
+
+### 5.1 The engine encodes one audio per scheduler step (finding of the TASK-1174 session, checked here 2026-11-11)
+
+Raised by the TASK-1174 session on the owner's question whether the vLLM path was built on whisper.cpp assumptions. Re-read here in the vLLM 0.33.0 sources inside the dev pool pod (read-only) and in HOPE's code; this session agrees with every step of the reading.
+
+| Step | Source |
+|---|---|
+| HOPE builds the engine without `max_num_batched_tokens` | `apps/vllm/src/hope_vllm/engine/vllm_backend.py:335-357` |
+| `AsyncLLM.from_engine_args` runs with usage context `ENGINE_CONTEXT` | `vllm/v1/engine/async_llm.py:283-288` |
+| The defaults table has entries only for the `LLM` class and the OpenAI API server, so the value falls back to 2048 | `vllm/engine/arg_utils.py:2940-3039, 3166-3175`; `vllm/config/scheduler.py:41` |
+| The encoder budget per step equals `max_num_batched_tokens` (or the largest single item, if that is larger): 2048 | `vllm/config/scheduler.py:306-307`; `vllm/v1/core/encoder_cache_manager.py:373-380` |
+| One Whisper audio counts as 1500 embeddings | `vllm/model_executor/models/whisper.py:714-715` |
+| For an encoder-decoder model the scheduler refuses an audio that is larger than the remaining budget and subtracts 1500 for each one it admits. After one audio 548 remain, so a second never fits in the same step | `vllm/v1/core/sched/scheduler.py:287-288, 2154-2199`; `encoder_cache_manager.py:403-413` |
+| The encoder and the runner can batch several audios when they are given them | `whisper.py:568-592` (inputs are stacked and run through the layers together); `vllm/v1/worker/gpu_model_runner.py:2753, 2943` |
+
+So `maxNumSeqs` 64 batches only the decoder. The encoder, which is about 80 % of a live request, runs at batch size 1.
+
+It fits the measurements. At 96 direct streams the engine made 11.07 scheduler steps per second and finished 11.04 requests per second: one request admitted per step. One step took about 90 ms, which is one encoder pass (78 ms) plus the decode step for about 27 running sequences. And 19 to 27 sequences ran while 51 to 69 waited, although the limit is 64.
+
+**What follows.** "11 to 12 requests per second" is the ceiling of today's engine setting, not a measured property of the card. To let the encoder batch N audios per step, `max_num_batched_tokens` must be at least N x 1500. **The gain is not measured.** It could be small: the card is already power-capped at 70 W during single-audio encoding (§4.5). It could be large. The TASK-1174 session is measuring it in an owner-approved spike on GPU 0 (started 2026-11-11); this ticket takes the number from there.
 
 ## 6. Capacity today
 
@@ -188,13 +226,15 @@ The 78 audio-seconds per second from the direct bench is 11 requests per second 
 | Sessions accepted at all | 20 | speech-service cap (`max_concurrent_streams`), read from the session response; not exercised, since the brief stopped at 16 |
 | At 16 | finals p95 8 s | measured (TASK-1174) |
 
-**Limiting factor: GPU 0 completes about 11 to 12 Whisper requests per second, each one a full 30-second encoder pass, and a live session wants 1.6.** A healthy budget is about 9 to 10 requests per second.
+**Limiting factor: the pool on GPU 0, as configured today, completes about 11 to 12 Whisper requests per second, each one a full 30-second encoder pass encoded one at a time (§5.1), and a live session wants 1.6.** A healthy budget is about 9 to 10 requests per second at this setting.
 
 Two cautions. Every figure is for a step of about 100 s from a cool card; at 6 or more sessions the card is at 83 to 90 °C by then and still warming, so the sustained figure may be lower and is not measured. And the test audio is nearly continuous speech; a real consultation with pauses asks for fewer requests per second, so 8 is on the cautious side for real use.
 
 ## 7. Options to raise capacity
 
 Estimates use: budget of 9.5 healthy requests per second on GPU 0, 0.28 finals per session-second, and the same latency bar as "8 today". Everything past "today" is inferred from the model in §3 and §4.3 unless marked.
+
+**Condition on every session count below and in §8, §11 R-4, §12 and §13:** it assumes the request budget of today's engine setting (one audio encoded per step, §5.1). If batched encoding raises the budget (option 8), every count scales with it and the order of the options must be looked at again.
 
 | # | Option | What changes and where | Expected sessions on GPU 0 | Quality and latency | Effort, risk | Kind |
 |---|---|---|---|---|---|---|
@@ -205,12 +245,13 @@ Estimates use: budget of 9.5 healthy requests per second on GPU 0, 0.28 finals p
 | 5 | Cooling of the GPU node | Hardware or host: airflow, fan curve. Not a repo change | no gain for short bursts; decides whether any figure holds for a whole clinic session | - | owner's hardware | hardware |
 | 6 | Raise the session cap | Platform setting `stt.streaming.maxConcurrent` (`global-kv`); the cap reads 20 today, the value of the hardware-profile literal (`execution_profile.py:212`); whether the setting is also set was not checked | needed for anything above 20 | - | minutes | configuration only |
 | 7 | More speech-service processes | `hope-stt` replicas (HPA max is 1 today) | needed above about 35 to 40 sessions | - | not sized here | deployment configuration |
+| 8 | **Let the encoder batch** (added 2026-11-11, §5.1) | `max_num_batched_tokens` of at least N x 1500 as a sizing field of the pool: a field on the model row's engine sizing (`spec.engine`, next to `maxNumSeqs`), read in `apps/vllm/src/hope_vllm/spec.py:56-68` and passed in `vllm_backend.py:343-356`. Never an environment variable or a literal | **unknown until measured**: from no gain (the card is already power-capped while encoding one audio) to a multiple of today's budget. If the budget rises, every count in this table rises with it | Text unchanged (same model, same inputs). Latency: an audio may wait for its batch; to be measured. Memory: each extra audio in a batch needs room for its encoder activations | small code change with tests; then an engine restart that reloads `arcaai-whisper-large-ml-en-vllm`, which needs **owner approval naming the model**; risk low to medium (memory, latency under light load) | code plus model-row configuration |
 
 Looked at and not recommended for capacity:
 
 | Idea | Finding |
 |---|---|
-| `maxNumSeqs`, lease cap, engine batching flags | The engine runs 3 to 5 sequences at 8 sessions against a limit of 64; throughput does not grow with batch size. No gain. Lowering the lease cap would only turn overload into 429 and a fallback to whisper.cpp |
+| `maxNumSeqs` and the lease cap | The engine runs 3 to 5 sequences at 8 sessions against a limit of 64, and `maxNumSeqs` batches only the decoder (§5.1), so raising it gains nothing. Lowering the lease cap by itself would only turn overload into 429 and a switch to the whisper.cpp platform default (§3.1). The first version of this row also dismissed "engine batching flags"; that was wrong: the flag that matters, `max_num_batched_tokens`, is now option 8 |
 | Sending only new audio, shorter partial window | No gain while every request is padded to 30 s: a 2 s request costs the same encoder pass as a 7 s one. It becomes useful only together with option 3. Whisper keeps no state between requests, so there is no decoder state to reuse |
 | Endpointing so silence is not decoded | Already so: only speech frames are buffered and sent |
 | Precision and quantisation | Served as float16. The code maps `fp8`, `awq` and `gptq` (`vllm_backend.py:96-140`); fp8 needs a quantised checkpoint, its gain for this encoder is not measured, and it cannot run on the production A6000. Not ranked |
@@ -218,11 +259,12 @@ Looked at and not recommended for capacity:
 | Removing a hop (Redis, the pool wrapper) | The hops cost under 30 ms and under one CPU core in total. No capacity in it |
 | Dedicating GPU 0 | It already is dedicated |
 
-**Recommended order and the session count after each step** (dev, GPU 0, short bursts; the first two rows are measured):
+**Recommended order and the session count after each step** (dev, GPU 0, short bursts; the first two rows are measured; all counts are for today's engine setting, see the condition above):
 
 | Step | Sessions |
 |---|---|
 | Today | 8 (measured) |
+| 0. Measure encoder batching (option 8) before sizing anything else | unknown; it multiplies every row below if it works |
 | 1. Partial interval 1000 ms on the vLLM agent | about 10 to 11 (8 and 12 measured, §11) |
 | 2. Finals first, adaptive partials; cap raised (options 2, 6) | 16 to 20 |
 | 3. Shorter encoder context (option 3) | about 20 at a steady 1 s refresh; 30 or more with adaptive partials |
@@ -514,15 +556,17 @@ How it is read here: (1) write the standard for Whisper-family models on vLLM, a
 
 ### 13.1 The standard
 
-[`BEST-PRACTICES-vllm-whisper-serving.md`](BEST-PRACTICES-vllm-whisper-serving.md): 44 practices for vLLM and Whisper (W-1 to W-42, with W-11b and W-37b) and 8 for the rest of the path (R-1 to R-8). Each has its reason, its evidence (measured here, read from HOPE code, read from the installed vLLM 0.33.0 sources, or an external source) and HOPE's standing. External research was done by a research agent on the mid tier; every vLLM fact the standard depends on was then re-read in the sources installed in the dev pool pod.
+[`BEST-PRACTICES-vllm-whisper-serving.md`](BEST-PRACTICES-vllm-whisper-serving.md): 45 practices for vLLM and Whisper (W-1 to W-42, with W-4b, W-11b and W-37b) and 8 for the rest of the path (R-1 to R-8). Each has its reason, its evidence (measured here, read from HOPE code, read from the installed vLLM 0.33.0 sources, or an external source) and HOPE's standing. External research was done by a research agent on the mid tier; every vLLM fact the standard depends on was then re-read in the sources installed in the dev pool pod.
 
-Standing of the 52 practices: 28 met, 11 partly met, 13 gaps.
+Standing of the 53 practices: 27 met, 11 partly met, 15 gaps (W-4 corrected and W-4b added on 2026-11-11 after §5.1).
 
 ### 13.2 Gaps and the change that closes each
 
 | Practice | Gap | Change | Kind | Lane |
 |---|---|---|---|---|
 | W-19, W-28 | vLLM agent refreshes partials every 500 ms | 1000 ms in the seed spec and on the live dev row | seed + content row | A (plan §12) |
+| W-4 | the encoder never batches: `max_num_batched_tokens` is left at 2048 against 1500 per audio (§5.1) | a sizing field on the model row, passed to the engine; value chosen from the TASK-1174 spike | code in `apps/vllm`; applying it rebuilds the engine (model reload, owner approval) | B, or the TASK-1174 session if it takes it |
+| W-4b | the session can switch to whisper.cpp through the platform default although the agent declares no fallback (§3.1) | owner decision: keep the platform default as a safety net, or let an agent opt out | decision first | not in the first wave |
 | W-13 | no priority for finals in the engine | the pool reads a decode kind per request and passes a priority to `AsyncLLM.generate`; the engine's scheduling policy comes from the model row | code in `apps/vllm`; enabling it rebuilds the engine | B |
 | W-33 | no audio-seconds series, no partial or final split | new counters on the pool: audio seconds and requests by decode kind | code in `apps/vllm` | B |
 | W-16 | no server-side request timeout | a bound from configuration | code in `apps/vllm` | B |
@@ -559,6 +603,7 @@ Worktrees off `dev-2.3`, one writer per file, lanes stop at gate ②, one gate �
 | Request header | `X-Hope-Decode-Kind`: `partial` or `final`. Absent or any other value is treated as `final`. Sent only by the platform's own vLLM adapter; a tenant's own endpoint never receives it |
 | Priority | `final` 0, `partial` 10 (the engine serves the lower value first). Applied only when the engine was built with the priority policy; otherwise ignored |
 | Scheduling policy | serving spec `engine.schedulingPolicy`: `fcfs` (default) or `priority`, from the model row. Never an environment variable |
+| Encoder batch budget | serving spec `engine.maxNumBatchedTokens` from the model row; absent = the engine's default (today's behaviour). Added 2026-11-11 (§5.1); who builds it is point Q-B8 |
 | New pool series | `hope_vllm_decode_requests_total{model,decode,status}` and `hope_vllm_audio_seconds_total{model,decode}` with `decode` = `partial`, `final`. Existing series and their labels do not change, so the TASK-1174 rules are untouched |
 | New speech-service series | `stt_streaming_partials_skipped_total{reason}`, `stt_streaming_stream_clock_lag_seconds` (histogram) |
 | Caller limits | per pool, from the connection entry: `max_concurrent` (exists) and a new `reserved_for_finals`. No literal defaults in code beyond "unbounded when unset", which is today's behaviour |
@@ -578,6 +623,7 @@ Tier and risk flags of the wave: **Major** (crosses `apps/vllm`, `apps/stt` and 
 | Q-B5 | May the new series be added without touching the TASK-1174 rules and dashboards, with dashboard work left to the master session? | Yes |
 | Q-B6 | Merge target and who merges | `dev-2.3`, merged by this session after gate ③, never pushed without the owner |
 | Q-B7 | Is TASK-1176 confirmed as the ticket number, and does the implementation stay under it? | Yes to both |
+| Q-B8 | Who builds the encoder batch budget (option 8): lane B here, or the TASK-1174 session after its spike? | Lane B, with the value taken from the spike; the engine restart stays an owner decision |
 
 ## Change History
 
@@ -588,3 +634,4 @@ Tier and risk flags of the wave: **Major** (crosses `apps/vllm`, `apps/stt` and 
 | 2026-11-11 | Owner approved E1 in this session. Version 2 with 1000 ms published, measured at 8 and 12 sessions, version 1 re-activated and verified, version 2 deprecated. Results in §11; summary, §7 and §8 updated |
 | 2026-11-11 | Plan P1 added (§12): scope from the seed and from dev (read-only), path per row, acceptance criteria, test-impact map, rollout, proof, open questions. Nothing changed on dev or in code |
 | 2026-11-11 | Owner instruction recorded (§13). Standard written (`BEST-PRACTICES-vllm-whisper-serving.md`), gaps mapped to changes, first wave of lanes and its contract proposed; alignment with the master session requested before any lane starts |
+| 2026-11-11 | Correction after a finding of the TASK-1174 session, checked here in the vLLM 0.33.0 sources: the engine encodes one audio per scheduler step (§5.1). Summary, §4.3, §5, §6 and §7 corrected: the 11 to 12 requests per second are the ceiling of today's engine setting, not of the card; "batching: none" withdrawn; option 8 added; every session estimate marked conditional. §3.1 added: what the vLLM path inherited from the whisper.cpp agent, including where the whisper.cpp fallback comes from |
