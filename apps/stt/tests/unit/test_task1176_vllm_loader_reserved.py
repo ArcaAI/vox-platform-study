@@ -82,3 +82,16 @@ async def test_reserved_at_or_above_max_concurrent_is_kept_raw_and_clamped_at_us
     config = await _load(max_concurrent=2, reserved_for_finals=9)
     assert config.reserved_for_finals == 9
     assert effective_reserved_for_finals(config.max_concurrent, config.reserved_for_finals) == 1
+
+
+@pytest.mark.parametrize("raw", [0.5, 0, -1, True, False, "4", 0.99])
+async def test_a_max_concurrent_that_would_be_below_one_slot_is_unbounded(raw: Any) -> None:
+    # `int(0.5)` is 0: a Semaphore(0) would make every final wait forever.
+    config = await _load(max_concurrent=raw)
+    assert config.max_concurrent is None
+
+
+@pytest.mark.parametrize(("raw", "expected"), [(4, 4), (4.0, 4), (1, 1), (2.7, 2)])
+async def test_a_max_concurrent_of_one_slot_or_more_is_kept(raw: Any, expected: int) -> None:
+    config = await _load(max_concurrent=raw)
+    assert config.max_concurrent == expected

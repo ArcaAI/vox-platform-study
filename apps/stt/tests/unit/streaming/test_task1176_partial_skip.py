@@ -4,8 +4,10 @@ Drives the REAL vLLM streaming callable (``SessionManager._make_vllm_callable``)
 the REAL ``StreamingInferenceWorker`` and the REAL partial dispatch
 (``SessionManager._fire_partial``), over a mocked wire, with a per-pool bound of one
 slot that a final already holds. The partial must be skipped quietly: no request, no
-retry, no raise, no published result, no error log, no move of the engine-switch
-failure counter — and the next partial, once a slot is free, goes out as normal.
+retry, no raise, no published result, no log above debug — and the next partial, once a
+slot is free, goes out as normal. (That a skip never arms the engine switch is shown by
+classification in ``test_task1176_vllm_finals_first.py``: partials never feed the
+controller, so asserting on its counter here would prove nothing.)
 
 Also pins how the decode kind travels: the worker marks the call, the adapter puts it
 on the wire, and no other engine's callable sees a new argument.
@@ -22,10 +24,9 @@ import numpy as np
 import pytest
 from prometheus_client import REGISTRY
 from pydantic import SecretStr
-from test_session_manager_start_on import _create, _make_manager  # noqa: E402
+from test_session_manager_start_on import _make_manager  # noqa: E402
 
 from stt.core.config.settings import get_settings
-from stt.core.exceptions import CloudASRTranscriptionError
 from stt.models.base_loader import LoadedModel
 from stt.models.vllm_loader import VllmAsrConfig
 from stt.pipeline.dto import AiModelFormat, InferenceConfig
@@ -181,7 +182,7 @@ async def test_another_engines_callable_is_called_exactly_as_before() -> None:
 # ---------------------------------------------------------------------------
 
 
-async def test_a_skipped_partial_is_quiet_and_moves_no_failure_counter(
+async def test_a_skipped_partial_is_quiet_and_publishes_nothing(
     wire, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     held = Held()
@@ -192,10 +193,6 @@ async def test_a_skipped_partial_is_quiet_and_moves_no_failure_counter(
     monkeypatch.setattr(session_manager_module, "logger", recorders["manager"])
 
     mgr = _make_manager()
-    await _create(mgr, fallback_pipeline_id="fb-pipe", consecutive_failure_threshold=2)
-    controller = mgr._switch_controllers["s1"]
-    await controller.record_failure(CloudASRTranscriptionError("one earlier blip"))
-    assert controller._consecutive_failures == 1
 
     config = _vllm_config("http://skip1176.test/v1", 1)
     worker = StreamingInferenceWorker(
@@ -223,10 +220,13 @@ async def test_a_skipped_partial_is_quiet_and_moves_no_failure_counter(
     SessionManager._fire_partial(mgr, "s1", _utterance(1, is_final=False), worker, publisher)
     await asyncio.wait_for(mgr._partial_tasks["s1"], timeout=2.0)
 
-    assert len(seen) == 1  # not sent, not queued, not retried
+    assert len(seen) == 1  # not sent on this attempt, not queued, no retry
     publisher.publish.assert_not_awaited()  # nothing reached the client
-    assert controller._consecutive_failures == 1  # the failure run did not move
-    assert controller.switched is False
+    # No engine-switch assertion here: partials never feed the controller, so one
+    # would hold with or without the fix. The real guards are the wire count above,
+    # the unpublished result, the log levels below, and — for the switch rule — the
+    # classification test `test_a_skip_is_not_a_cloud_asr_error_...` (PartialSkipped is
+    # not a SWITCHABLE_ASR_ERRORS member and `_classify` returns "ignore").
     skipped_after = REGISTRY.get_sample_value(
         "stt_streaming_partials_skipped_total", {"pool": "skip1176", "reason": "no_slot"}
     )

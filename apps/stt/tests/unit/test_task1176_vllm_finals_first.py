@@ -1,14 +1,15 @@
 """TASK-1176 lane C — the vLLM adapter sends the decode kind and puts finals first.
 
-Contract (ticket README §13.3, frozen):
+Contract (ticket README §13.3, amended after review with the ``batch`` kind):
 
 * every ``POST {base_url}/audio/transcriptions`` carries ``X-Hope-Decode-Kind``:
-  ``partial`` for a partial decode, ``final`` for everything else (finals, each
-  window of a split final, batch transcription);
+  ``partial`` for a partial decode, ``batch`` for each window of a batch transcription,
+  ``final`` for everything else (finals, each window of a split final); a batch window
+  is admitted like a final;
 * per pool, ``max_concurrent`` (M) and ``reserved_for_finals`` (R). M unset: no
   limiter at all, nothing skipped, whatever R says. M set: at most M in flight; a
   PARTIAL is admitted only while partials in flight < M - R and a slot is free right
-  now, otherwise it is SKIPPED (not sent, not queued, not retried); a FINAL waits for
+  now, otherwise it is SKIPPED (not sent on this attempt, never queued); a FINAL waits for
   the next free slot and is never skipped. R is clamped to [0, M - 1];
 * ``stt_streaming_partials_skipped_total{pool,reason}`` and
   ``stt_vllm_slot_wait_seconds{pool,decode}``; ``pool`` is the host up to its first dot.
@@ -121,10 +122,10 @@ async def _settle(rounds: int = 30) -> None:
         await asyncio.sleep(0)
 
 
-def _skipped(pool: str) -> float:
+def _skipped(pool: str, reason: str = "no_slot") -> float:
     return (
         REGISTRY.get_sample_value(
-            "stt_streaming_partials_skipped_total", {"pool": pool, "reason": "no_slot"}
+            "stt_streaming_partials_skipped_total", {"pool": pool, "reason": reason}
         )
         or 0.0
     )
@@ -195,8 +196,13 @@ async def test_every_window_of_a_split_final_carries_final(
     assert {r.headers[DECODE_KIND_HEADER] for r in seen} == {"final"}
 
 
-async def test_the_batch_entry_point_carries_final(wire, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_the_batch_entry_point_marks_every_window_batch(
+    wire, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(get_settings(), "internal_access_token", SecretStr("svc-token"))
+    monkeypatch.setattr(
+        vllm_asr, "split_windows", lambda s, sr, w: [(i * 4000, (i + 1) * 4000) for i in range(4)]
+    )
     seen = wire(lambda r: httpx.Response(200, json=OK))
     service = BatchTranscriptionService.__new__(BatchTranscriptionService)
     loaded = LoadedModel(
@@ -211,8 +217,55 @@ async def test_the_batch_entry_point_carries_final(wire, monkeypatch: pytest.Mon
         SAMPLES, SR, loaded, InferenceConfig(language="ml"), tenant_id="job-tenant"
     )
 
-    assert seen
-    assert {r.headers[DECODE_KIND_HEADER] for r in seen} == {"final"}
+    assert len(seen) == 4
+    assert [r.headers[DECODE_KIND_HEADER] for r in seen] == ["batch"] * 4
+
+
+@pytest.mark.parametrize(
+    ("given", "sent"),
+    [
+        ("partial", "partial"),
+        ("final", "final"),
+        ("batch", "batch"),
+        ("BATCH", "final"),
+        ("something-else", "final"),
+        ("", "final"),
+    ],
+)
+async def test_the_header_carries_one_of_three_kinds_and_anything_else_is_final(
+    wire, given: str, sent: str
+) -> None:
+    seen = wire(lambda r: httpx.Response(200, json=OK))
+
+    await _call(_config("http://h5.test/v1"), decode_kind=given)
+    with decode_kind_scope(given):
+        await _call(_config("http://h5.test/v1"))
+
+    assert [r.headers[DECODE_KIND_HEADER] for r in seen] == [sent, sent]
+
+
+async def test_a_batch_request_under_a_full_cap_waits_and_is_never_skipped(wire) -> None:
+    held = Held()
+    seen = wire(held)
+    config = _config("http://batch1176.test/v1", 1)
+    before_batch = _wait("batch1176", "batch")
+    before_skips = _skipped("batch1176")
+
+    busy = asyncio.create_task(_call(config, decode_kind="final"))
+    await _settle()
+    batch = asyncio.create_task(_call(config, decode_kind="batch"))
+    await asyncio.sleep(0.05)
+    assert len(seen) == 1  # waiting for the slot, not skipped
+    assert not batch.done()
+
+    held.release_one()
+    await _settle()
+    assert [r.headers[DECODE_KIND_HEADER] for r in seen] == ["final", "batch"]
+    held.release_all()
+    await asyncio.gather(busy, batch)
+    assert _skipped("batch1176") == before_skips
+    assert _wait("batch1176", "batch") - before_batch == 1
+    assert _wait("batch1176", "batch", "sum") >= 0.04
 
 
 # ---------------------------------------------------------------------------
@@ -450,6 +503,41 @@ async def test_a_retrying_partial_releases_its_slot_and_is_counted_once(wire) ->
     assert observed_in_flight == [1, 1]  # never double-counted
     assert slots.partials_in_flight == 0
     assert not slots.semaphore.locked()
+
+
+async def test_a_partial_that_finds_no_room_after_its_backoff_is_skipped_as_retry_no_slot(
+    wire, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recorder = _RecordingLogger()
+    monkeypatch.setattr(vllm_asr, "logger", recorder)
+    pool, base_url = "retryfull1176", "http://retryfull1176.test/v1"
+    config = _config(base_url, 1)
+    held = Held()
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.headers[DECODE_KIND_HEADER] == "partial":
+            return httpx.Response(429, headers={"Retry-After": "0.1"}, json={})
+        return await held(request)
+
+    seen = wire(handler)
+    before_retry, before_plain = _skipped(pool, "retry_no_slot"), _skipped(pool)
+
+    partial = asyncio.create_task(_call(config, decode_kind="partial"))
+    await asyncio.sleep(0.02)  # sent once, answered 429, now backing off
+    final = asyncio.create_task(_call(config, decode_kind="final"))
+    await _settle()  # the final holds the only slot through the partial's re-entry
+
+    with pytest.raises(PartialSkipped):
+        await asyncio.wait_for(partial, timeout=2.0)
+
+    assert [r.headers[DECODE_KIND_HEADER] for r in seen] == ["partial", "final"]
+    assert _skipped(pool, "retry_no_slot") - before_retry == 1
+    assert _skipped(pool) - before_plain == 0
+    loud = [(lvl, ev) for lvl, ev in recorder.events if lvl not in {"debug", "info"}]
+    assert loud == []  # the retry line is today's info; the skip itself is debug
+    assert ("debug", "stt.vllm.partial_skipped") in recorder.events
+    held.release_all()
+    await final
 
 
 # ---------------------------------------------------------------------------

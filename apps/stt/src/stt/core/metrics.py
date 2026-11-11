@@ -432,32 +432,38 @@ def set_asr_batch_queue_depth(*, model: str, depth: int) -> None:
 # pool's Service name (the connection host up to its first dot, `vllm_asr.pool_label`),
 # never a URL, a port or anything tenant-supplied, so the label set is the set of pools.
 # The caller bound behind both series is per speech-service process and event loop.
-PARTIAL_SKIP_REASONS = frozenset({"no_slot"})
-VLLM_DECODE_KINDS = frozenset({"partial", "final"})
+# `no_slot`: not sent at all; `retry_no_slot`: sent once, answered 429/transient 503, and
+# found no room on its re-entry after the backoff.
+PARTIAL_SKIP_REASONS = frozenset({"no_slot", "retry_no_slot"})
+VLLM_DECODE_KINDS = frozenset({"partial", "final", "batch"})
 
 STT_STREAMING_PARTIALS_SKIPPED_TOTAL = Counter(
     "stt_streaming_partials_skipped_total",
-    "Partial decodes not sent because the vLLM pool had no room for partials, by pool/reason",
+    "Partial decode attempts not sent because the vLLM pool had no room, by pool/reason",
     ["pool", "reason"],
 )
 
 STT_VLLM_SLOT_WAIT_SECONDS = Histogram(
     "stt_vllm_slot_wait_seconds",
-    "Time a vLLM request waited for its in-flight slot before being sent, by pool/decode",
+    "Time a vLLM request attempt waited for its in-flight slot before being sent",
     ["pool", "decode"],
     buckets=[0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10],
 )
 
 
 def record_partial_skipped(*, pool: str, reason: str = "no_slot") -> None:
-    """One partial decode skipped (never sent, never queued) for want of a slot."""
+    """One partial attempt not sent for want of a slot (a partial is never queued)."""
     if reason not in PARTIAL_SKIP_REASONS:
-        reason = "no_slot"  # the only reason today; clamp, never raise
+        reason = "no_slot"  # clamp, never raise
     STT_STREAMING_PARTIALS_SKIPPED_TOTAL.labels(pool=pool, reason=reason).inc()
 
 
 def observe_vllm_slot_wait(*, pool: str, decode: str, seconds: float) -> None:
-    """One vLLM request's wait for its slot (about zero when the pool is unbounded)."""
+    """One vLLM request attempt's wait for its slot (about zero when unbounded).
+
+    Sampled once per ATTEMPT and per WINDOW, after the slot is taken: ``_count`` is not a
+    number of decodes, and a wait ended by cancellation is not recorded.
+    """
     if decode not in VLLM_DECODE_KINDS:
         decode = "final"  # the header's own rule: anything but `partial` is a final
     STT_VLLM_SLOT_WAIT_SECONDS.labels(pool=pool, decode=decode).observe(max(0.0, seconds))

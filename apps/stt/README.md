@@ -173,26 +173,39 @@ control-plane- or agent-owned, not a single global env flag.
 
 **vLLM pool: finals first (TASK-1176).** Every request `streaming/vllm_asr.py` sends to
 `POST {base_url}/audio/transcriptions` carries `X-Hope-Decode-Kind`: `partial` for a
-partial decode, `final` for everything else (finals, every window of a split final,
-batch). The streaming worker marks its engine call with `decode_kind_scope`; an
-unmarked call is a final. Two optional fields on the `vllm` connection entry bound the
-caller, per pool: `max_concurrent` (M) and `reserved_for_finals` (R, integer >= 0,
-anything else is 0, clamped to M - 1).
+live partial decode, `batch` for every window of a batch (file) transcription, `final`
+for everything else (live finals, every window of a split final). Any other value is
+sent as `final`. The streaming worker marks its engine call with `decode_kind_scope`;
+an unmarked call is a final. Two optional fields on the `vllm` connection entry bound
+the caller, per pool: `max_concurrent` (M, a number whose integer part is at least 1;
+anything else means unbounded) and `reserved_for_finals` (R, integer >= 0, anything
+else is 0, clamped to M - 1).
 
 - **M unset** (every environment today): no limiter, nothing skipped, whatever R says.
 - **M set**: at most M requests in flight to the pool. A partial goes out only if a slot
   is free right now, no final is waiting for one, and partials hold fewer than M - R
-  slots; otherwise it is **skipped** — not sent, not queued, not retried, not an engine
-  failure (no `CloudASRError`, no engine-switch count, nothing published, debug log only).
-  The next partial tick may succeed. A final waits for the next free slot, in arrival
-  order, and is never skipped. A retrying request still frees its slot while it backs off.
+  slots; otherwise it is **skipped**: not sent on this attempt (a partial is never
+  queued for a slot), not an engine failure (no `CloudASRError`, no engine-switch count,
+  nothing published, debug log only). The next partial tick may succeed. A final waits
+  for the next free slot, in arrival order, and is never skipped; a batch window is
+  admitted exactly like a final (its own slot set or the lowest priority is a later
+  lane). A retrying request still frees its slot while it backs off; a partial that
+  finds no room when it re-enters after the backoff was sent once, and is counted as
+  `reason="retry_no_slot"`.
+- **While any final waits for a slot, every partial on that process and pool is
+  skipped.** That is the intended "finals first": under steady final queueing, live
+  tentative text stops until the queue clears.
 - The bound is **per speech-service process and event loop**, so it multiplies with
   replicas: N replicas may hold N x M requests on the pool.
-- Series: `stt_streaming_partials_skipped_total{pool,reason="no_slot"}` and
-  `stt_vllm_slot_wait_seconds{pool,decode}` (observed on every request, about 0 when
-  unbounded). `pool` is the connection host up to its first dot (`hope-vllm-asr`), never
-  a URL or port. Do not set M or R on an environment before the TASK-1174 scale and
-  capacity rules read these two series (ticket README §13.3).
+- Series: `stt_streaming_partials_skipped_total{pool,reason}` (`no_slot`,
+  `retry_no_slot`) and `stt_vllm_slot_wait_seconds{pool,decode}` (`partial`, `final`,
+  `batch`). The slot wait is sampled once per ATTEMPT and per WINDOW, after the slot is
+  taken (about 0 when unbounded), so its `_count` is not a number of decodes, and a wait
+  ended by cancellation is not recorded. A partial split into several windows would
+  count one skip per window; that is not reachable today (a partial is one window).
+  `pool` is the connection host up to its first dot (`hope-vllm-asr`), never a URL or
+  port. Do not set M or R on an environment before the TASK-1174 scale and capacity
+  rules read these two series (ticket README §13.3).
 
 ### API endpoints
 Health lives under `/api/v1`; internal, streaming and voice-profile routers

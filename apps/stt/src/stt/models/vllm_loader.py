@@ -72,6 +72,23 @@ def _reserved_for_finals(raw: object) -> int:
     return 0
 
 
+def _max_concurrent(raw: object) -> int | None:
+    """A number whose ``int()`` is >= 1 is kept; anything else is None (unbounded).
+
+    ``int(0.5)`` is 0, and a ``Semaphore(0)`` would make every final wait forever, so a
+    value that truncates below one slot means "no cap", today's default.
+    """
+    if isinstance(raw, (int, float)) and not isinstance(raw, bool) and int(raw) >= 1:
+        return int(raw)
+    if raw is not None:
+        logger.warning(
+            "stt.vllm.max_concurrent_invalid",
+            value_type=type(raw).__name__,
+            detail="max_concurrent must be a number of at least 1; treated as unbounded",
+        )
+    return None
+
+
 def is_vllm_served(model_config: Any) -> bool:
     """Whether a model config names the `vllm` serving library.
 
@@ -123,12 +140,7 @@ class VllmLoader(BaseModelLoader):
             )
         assert entry is not None  # narrowed by the base_url check above
 
-        raw_max = entry.get("max_concurrent")
-        max_concurrent = (
-            int(raw_max)
-            if isinstance(raw_max, (int, float)) and not isinstance(raw_max, bool) and raw_max > 0
-            else None
-        )
+        max_concurrent = _max_concurrent(entry.get("max_concurrent"))
         raw_timeout = entry.get("timeout_s")
         timeout_s = (
             float(raw_timeout)

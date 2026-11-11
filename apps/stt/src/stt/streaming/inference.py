@@ -2114,7 +2114,7 @@ class StreamingInferenceWorker:
         try:
             inference_out = await self._run_inference(utterance)
         except PartialSkipped:
-            # TASK-1176 — the `vllm` pool had no room for a partial: nothing was sent.
+            # TASK-1176 — the `vllm` pool had no room for a partial on this attempt.
             # Not a failure (no error, no engine-switch evidence, no retry); this tick
             # simply publishes nothing, and the commit policy's raw text stays as is.
             logger.debug(

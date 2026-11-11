@@ -16,12 +16,15 @@ server being OUR hardware rather than a vendor's:
   retried briefly (``Retry-After``, capped) before it is raised as a typed Cloud ASR
   error, which is what ``engine_switch`` fails over on.
 * **Finals first** (TASK-1176). Every request says what it is
-  (``X-Hope-Decode-Kind: partial | final``). Under a cap, ``reserved_for_finals`` of the
-  slots are closed to partials, and a partial that finds no room RIGHT NOW is skipped
-  (:class:`PartialSkipped`) — never queued, never retried — while a final waits for the
-  next slot in arrival order. With no cap nothing is bounded or skipped (today's
-  behaviour). The bound is per speech-service process and event loop: with N replicas
-  the pool sees up to N x ``max_concurrent``.
+  (``X-Hope-Decode-Kind: partial | final | batch``). Under a cap, ``reserved_for_finals``
+  of the slots are closed to partials, and a partial that finds no room RIGHT NOW is
+  skipped (:class:`PartialSkipped`): not sent on this attempt — a partial is never queued
+  for a slot — while a final or a batch window waits for the next slot in arrival order.
+  While any final waits, every partial on that process and pool is skipped; that is the
+  intended order, and under steady final queueing live tentative text pauses until the
+  queue clears. With no cap nothing is bounded or skipped (today's behaviour). The bound
+  is per speech-service process and event loop: with N replicas the pool sees up to
+  N x ``max_concurrent``.
 * **Truncation is reported, never guessed.** The server returns
   ``x_hope.truncation`` (D-9); a suspected truncation is logged by its shape only —
   never the transcript.
@@ -75,18 +78,27 @@ _RETRY_AFTER_CEILING_S = 2.0
 #: once, whether or not it carries ``Retry-After`` (the header only sizes the delay).
 _TRANSIENT_503_CODES = frozenset({"engine_capacity", "draining", "serving_spec_unavailable"})
 
-#: TASK-1176 — the decode-kind header (pool route contract C-3). ``partial`` marks a
-#: partial decode; everything else — finals, each window of a split final, batch
-#: transcription — is ``final``, which is also what the pool assumes when it is absent.
+#: TASK-1176 — the decode-kind header (pool route contract C-3): ``partial`` for a live
+#: partial decode, ``batch`` for every window of a batch (file) transcription, ``final``
+#: for everything else — live finals and each window of a split final. Any other value
+#: given to this module is sent as ``final``, which is also what the pool assumes when the
+#: header is absent.
 DECODE_KIND_HEADER = "X-Hope-Decode-Kind"
 DECODE_PARTIAL = "partial"
 DECODE_FINAL = "final"
+DECODE_BATCH = "batch"
+_DECODE_KINDS = frozenset({DECODE_PARTIAL, DECODE_FINAL, DECODE_BATCH})
+
+
+def _normalized_kind(kind: str | None) -> str:
+    return kind if kind in _DECODE_KINDS else DECODE_FINAL
+
 
 #: The kind of the decode being run, set by the streaming inference worker around its
 #: engine call (:func:`decode_kind_scope`). A context variable rather than an argument
 #: because the worker's engine callables are built elsewhere with fixed signatures;
 #: each task (and each window's task) carries its own copy, so one session's partial
-#: never marks another's final. Unset — the batch path, any other caller — is a final.
+#: never marks another's final. Unset is a final; the batch path passes ``batch``.
 _DECODE_KIND: contextvars.ContextVar[str] = contextvars.ContextVar(
     "stt_vllm_decode_kind", default=DECODE_FINAL
 )
@@ -115,11 +127,18 @@ class _PoolSlots:
 
 
 class PartialSkipped(Exception):  # noqa: N818 — an outcome, not an error
-    """A partial decode was NOT sent: the pool had no room for partials right now.
+    """A partial decode was not sent on this attempt: the pool had no room for partials.
 
-    Deliberately not a :class:`~stt.core.exceptions.CloudASRError` or ``ModelError``:
-    it is no engine failure, so ``engine_switch`` ignores it, nothing retries it, and
-    the worker publishes no partial for that tick. The next tick may succeed.
+    Usually that is its first attempt. It can also be a re-entry after a 429 or a
+    transient 503 backoff — that partial WAS sent once, and is counted under
+    ``reason="retry_no_slot"`` rather than ``no_slot``. A partial is never queued for a
+    slot. Deliberately not a :class:`~stt.core.exceptions.CloudASRError` or
+    ``ModelError``: it is no engine failure, so ``engine_switch`` ignores it, nothing
+    retries the skip, and the worker publishes no partial for that tick. The next tick
+    may succeed.
+
+    A partial split into several windows would count one skip per window; that is not
+    reachable today, because a partial is sent as a single window.
     """
 
     def __init__(self, pool: str) -> None:
@@ -134,8 +153,8 @@ def current_decode_kind() -> str:
 
 @contextlib.contextmanager
 def decode_kind_scope(kind: str) -> Iterator[None]:
-    """Mark every vLLM request issued inside this block as ``kind``."""
-    token = _DECODE_KIND.set(DECODE_PARTIAL if kind == DECODE_PARTIAL else DECODE_FINAL)
+    """Mark every vLLM request issued inside this block as ``kind`` (unknown → final)."""
+    token = _DECODE_KIND.set(_normalized_kind(kind))
     try:
         yield
     finally:
@@ -200,17 +219,22 @@ def _pool_slots(config: VllmAsrConfig, max_concurrent: int) -> _PoolSlots:
 
 
 @contextlib.asynccontextmanager
-async def _slot(config: VllmAsrConfig, kind: str = DECODE_FINAL) -> AsyncIterator[None]:
+async def _slot(
+    config: VllmAsrConfig, kind: str = DECODE_FINAL, *, retrying: bool = False
+) -> AsyncIterator[None]:
     """The in-flight slot for ``config.base_url`` — unbounded when no cap is declared.
 
     Also the slot of the tenant OpenAI-compatible adapter (``openai_compatible_asr``),
     which calls it without a kind: a final, i.e. the plain FIFO cap it always had.
 
-    Under a cap a FINAL waits for a slot (FIFO). A PARTIAL is admitted only while a slot
-    is free right now — no final waiting for one either — and partials hold fewer than
-    ``max_concurrent - reserved_for_finals``; otherwise it raises :class:`PartialSkipped`
-    at once. One event loop and no ``await`` between the check and the take (an unlocked
-    ``Semaphore.acquire`` does not yield), so the check cannot go stale.
+    Under a cap a FINAL waits for a slot (FIFO). A BATCH window is admitted exactly like
+    a final; giving batch its own slot set or the lowest priority is a later lane. A
+    PARTIAL is admitted only while a slot is free right now — no final waiting for one
+    either — and partials hold fewer than ``max_concurrent - reserved_for_finals``;
+    otherwise it raises :class:`PartialSkipped` at once (``retrying``: this is a re-entry
+    after a backoff, counted as ``retry_no_slot``). One event loop and no ``await``
+    between the check and the take (an unlocked ``Semaphore.acquire`` does not yield),
+    so the check cannot go stale.
     """
     cap = config.max_concurrent
     if cap is None:
@@ -224,8 +248,9 @@ async def _slot(config: VllmAsrConfig, kind: str = DECODE_FINAL) -> AsyncIterato
     partial_cap = cap - effective_reserved_for_finals(cap, config.reserved_for_finals)
     if slots.semaphore.locked() or slots.partials_in_flight >= partial_cap:
         pool = pool_label(config.base_url)
-        record_partial_skipped(pool=pool, reason="no_slot")
-        logger.debug("stt.vllm.partial_skipped", pool=pool, reason="no_slot")
+        reason = "retry_no_slot" if retrying else "no_slot"
+        record_partial_skipped(pool=pool, reason=reason)
+        logger.debug("stt.vllm.partial_skipped", pool=pool, reason=reason)
         raise PartialSkipped(pool)
     await slots.semaphore.acquire()  # free (checked above): returns without yielding
     slots.partials_in_flight += 1
@@ -317,12 +342,16 @@ async def vllm_recognize_utterance(
     ``abandoned`` is set by :func:`vllm_recognize_windows` once a sibling window has
     failed the file; a window that wins the slot after that is cancelled before it sends.
 
-    ``decode_kind`` (``partial`` | ``final``) is sent as ``X-Hope-Decode-Kind`` and picks
-    the admission rule (:func:`_slot`); absent, the context's mark
-    (:func:`decode_kind_scope`) stands, and an unmarked call is a final (TASK-1176).
+    ``decode_kind`` (``partial`` | ``final`` | ``batch``; anything else is ``final``) is
+    sent as ``X-Hope-Decode-Kind`` and picks the admission rule (:func:`_slot`); absent,
+    the context's mark (:func:`decode_kind_scope`) stands, and an unmarked call is a
+    final (TASK-1176). ``stt_vllm_slot_wait_seconds`` is observed once per ATTEMPT after
+    its slot is taken, so with retries and windows its ``_count`` is not a number of
+    decodes; a wait ended by cancellation (or by a skip) is not recorded.
 
     Raises:
-        PartialSkipped: a partial found no room on a bounded pool (not a failure).
+        PartialSkipped: a partial found no room on a bounded pool on this attempt (not a
+            failure; on a re-entry after a backoff it was sent once before).
         CloudASRAuthError: 401/403 — the service token was refused.
         CloudASRQuotaError: 429 after the retries.
         CloudASRTranscriptionError: 503 after the retries, any other 4xx/5xx, a
@@ -347,7 +376,7 @@ async def vllm_recognize_utterance(
     }
     if prompt:
         data["prompt"] = prompt
-    kind = DECODE_PARTIAL if (decode_kind or _DECODE_KIND.get()) == DECODE_PARTIAL else DECODE_FINAL
+    kind = _normalized_kind(decode_kind or _DECODE_KIND.get())
     headers = _headers(tenant_id, request_id, service_token, kind)
     url = config.base_url.rstrip("/") + "/audio/transcriptions"
     pool = pool_label(config.base_url)
@@ -357,7 +386,7 @@ async def vllm_recognize_utterance(
     attempt = 0
     while True:
         waiting_since = _wait_clock()
-        async with _slot(config, kind):
+        async with _slot(config, kind, retrying=attempt > 0):
             if abandoned is not None and abandoned.is_set():
                 # The failing window released this slot just before its error reached
                 # the TaskGroup, so its cancellation of us has not landed yet.
@@ -501,7 +530,8 @@ async def vllm_recognize_windows(
     classifies.
 
     Every window carries the call's decode kind (``decode_kind``, else the context's
-    mark, else ``final``) and takes a slot of its own (TASK-1176).
+    mark, else ``final``) and takes a slot of its own, so the slot-wait histogram gets
+    one sample per window attempt (TASK-1176).
     """
     audio = np.asarray(samples, dtype=np.float32)
     spans = split_windows(audio, sample_rate, window_s)

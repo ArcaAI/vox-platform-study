@@ -2397,6 +2397,7 @@ class BatchTranscriptionService:
             # An unfilled CHANGE_ME is no token at all (hope_env.placeholders).
             service_token=real_secret(get_settings().internal_access_token),
             retry=getattr(config, "retry_batch", None),
+            decode_kind="batch",  # TASK-1176: batch windows are not counted as live finals
         )
         if progress_callback:
             progress_callback(1.0)
