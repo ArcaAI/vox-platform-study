@@ -636,6 +636,36 @@ Tier and risk flags of the wave: **Major** (crosses `apps/vllm`, `apps/stt` and 
 | Q-B7 | Ticket number | Not the coordinating session's to confirm; no other TASK-1176 exists. **Open with the owner** |
 | Q-B8 | Encoder batch budget | Settled by the spike: not built (§5.1) |
 
+### 13.5 First wave: lanes A and B built (2026-11-11), not merged
+
+Both lanes ran in hand-made worktrees cut from `dev-2.3` at `7b5b9393d` (merge-base equal to the tip, checked by each lane before its first commit) and stopped at gate ②. The orchestrating session read both diffs and re-ran the tests itself.
+
+| | Lane A | Lane B |
+|---|---|---|
+| Branch, head | `task-1176-a-seed`, `38bd855c4` | `task-1176-b-vllm`, `d411293cc` |
+| Worktree | `../hope-v2-task-1176-a` | `../hope-v2-task-1176-b` |
+| Agent, tier, effort | `hope-lane`, mid tier, low | `hope-lane`, mid tier, medium (planned on the top tier; lowered when the lane was narrowed to additive work inside one service) |
+| Files | `packages/database/src/prisma/db_main/seed/25-agents.ts` (+7 -3), `seed/__tests__/task-1021-vllm-seed.test.ts` (+22) | `apps/vllm/src/hope_vllm/api/endpoints/openai_transcriptions.py` (+27 -3), `core/metrics.py` (+19), new `tests/unit/test_decode_kind_task1176.py` (+120), `apps/vllm/README.md` (+11) |
+| What it does | the vLLM agent's seed spec is `ASR_PARAMETERS` with only `streaming.partialIntervalMs` 1000; `ASR_PARAMETERS` and the other agents stay at 500 | the route reads `X-Hope-Decode-Kind` (`partial`, anything else is `final`) and records it in three new series; no existing series, no engine call and no response changes |
+| RED first | 2 failed, 20 passed: `"partialIntervalMs": 1000` expected, 500 received | 10 failed, 2 passed: `module 'hope_vllm.core.metrics' has no attribute 'DECODE_REQUESTS_TOTAL'` |
+| GREEN | 22 passed (the lane); 26 passed with `task-994-asr-agent-prompt.test.ts` (re-run by the orchestrator) | 12 passed (the lane) |
+| Gate ② | `vitest related 25-agents.ts`: 843 tests passed in 35 files; `typecheck` clean; `lint` 0 errors (77 warnings, none in the two files); `test_seed_geometry_parity.py` 5 passed, 1 skipped, the same before and after | `pytest apps/vllm/src/hope_vllm/tests/unit`: 507 passed (re-run by the orchestrator: 507 passed in 14.7 s), including the 16 tests of `test_inflight_limit_metric_task1174.py`; `ruff` clean; `mypy` clean (36 files) |
+| NOT RUN | 7 related test files could not be collected in the worktree (no build output of `@arcaai/workflow-contract` and `@arcaai/json-schema-subset` there): `task-1006-transcript-ingress`, `task-1020-same-day-return`, `task-1036-workflow-seeds-data-contract`, `task-1140-uat-agents-workflows`, `task-930-reference-set-workflows`, `task-930-workflow-seeds`, `task-951-arcaai-two-schemas`. They run at gate ③ in the primary checkout after the merge | nothing |
+| Known noise | - | `black --check` fails on the untouched `apps/vllm/scripts/bench_correctness.py` (the lane's own files pass) |
+
+Where the new pool series are observed: all three in the `finally` of `create_transcription` (`openai_transcriptions.py`, about lines 273 to 287 on the lane branch), beside the existing counters and with the same `model` and `status` values; audio seconds only for a 200. A request refused before the model is resolved is counted under `model="unresolved"`, the value the existing counter already uses.
+
+**Not done yet, in order:**
+
+| Step | Waits for |
+|---|---|
+| Merge A and B into `dev-2.3` in the primary checkout, then gate ③ (`pnpm turbo run build lint typecheck test --filter=...[<base>]`, `pnpm vllm:test`, the 7 files above) | the owner naming the merge target (rule 14 §5); a word to the coordinating session just before |
+| Review of the merged wave (`hope-reviewer`, correctness and security lenses) | the merge |
+| Lanes C and D | the providers session's answer on files in flight |
+| Lane B2 (priority policy, server-side timeout) | lanes B and D merged; the preemption check; owner approval for the engine rebuild |
+| Live dev row of plan §12 and the load proof | the owner's answers to §12.7 |
+| Any effect on dev | a push (it restarts the dev model pods), the owner's call |
+
 ## Change History
 
 | Date | Change |
@@ -648,3 +678,4 @@ Tier and risk flags of the wave: **Major** (crosses `apps/vllm`, `apps/stt` and 
 | 2026-11-11 | Correction after a finding of the TASK-1174 session, checked here in the vLLM 0.33.0 sources: the engine encodes one audio per scheduler step (§5.1). Summary, §4.3, §5, §6 and §7 corrected: the 11 to 12 requests per second are the ceiling of today's engine setting, not of the card; "batching: none" withdrawn; option 8 added; every session estimate marked conditional. §3.1 added: what the vLLM path inherited from the whisper.cpp agent, including where the whisper.cpp fallback comes from |
 | 2026-11-11 | Spike result from the TASK-1174 session taken in (TASK-1174 README §8.12): batching the encoder gives no gain on this card. Summary, §4.3, §5, §5.1, §6 and §7 now state the cause and the proof; the temporary option 8 and the condition on the session estimates are withdrawn, ranking and estimates stand as first written; §9 Q9 and the production note ask for the same run on a larger card; §3.1 kept |
 | 2026-11-11 | Alignment answered by the coordinating session (§13.4). Contract extended with its conditions (§13.3): existing series untouched, final-latency histogram, pool label and slot-wait series, rule for switching the caller limits on, timeout status, preemption check. Plan P1: one bar (final p95 at most 1.0 s) everywhere, playground-only stated, build status recorded. Lanes A and B started |
+| 2026-11-11 | Lane B narrowed to `apps/vllm`. Lanes A (`38bd855c4`) and B (`d411293cc`) built in worktrees, gate ② green, verified by the orchestrator, not merged (§13.5) |
