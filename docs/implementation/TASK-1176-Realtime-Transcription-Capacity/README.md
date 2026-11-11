@@ -224,6 +224,7 @@ It fits the measurements. At 96 direct streams the engine made 11.07 scheduler s
 | Bar | Live sessions on dev | Basis |
 |---|---|---|
 | Final text p95 under 0.75 s | 6 | measured once (0.73 s) |
+| Final text p95 at most 1.0 s (the bar recommended in §9 Q2) | 6 to 7 | between the 6-session reading (0.73 s) and the 8-session readings (1.18 to 1.67 s); 7 was not run |
 | Final text p95 about 1.2 to 1.7 s (the TASK-1174 "limit") | **8** | measured three times: 1.18, 1.64, 1.67 s |
 | Sessions accepted at all | 20 | speech-service cap (`max_concurrent_streams`), read from the session response; not exercised, since the brief stopped at 16 |
 | At 16 | finals p95 8 s | measured (TASK-1174) |
@@ -451,6 +452,10 @@ The shared constant: `ASR_PARAMETERS.streaming` = `{ partialIntervalMs: 500, par
 
 **In scope:** exactly one agent, `realtime-transcription-vllm` in the Global tenant: its seed spec and its live row on dev. It is the only agent on dev whose model is served by vLLM.
 
+**What this change does not do.** The agent is playground-only: no customer tenant holds it, nothing is assigned to it, and it is reached only by naming its slug. Making 1000 ms permanent therefore raises capacity for **no customer tenant today**. It fixes the default that any later use of the vLLM engine starts from, and it keeps dev and a fresh environment the same.
+
+**Build status (2026-11-11).** The seed change and its test (lane A, §13.3) are being built locally on the recommended answers of §12.7, as the coordinating session advised: the change is reversible and is not pushed. The owner has not yet confirmed those answers; until then this plan is not approved, and the live dev row and the load proof do not start.
+
 **Not in scope:** `realtime-transcription` and `realtime-transcription-en` (whisper.cpp and faster-whisper, in every tenant), `ASR_PARAMETERS` itself, `uat-realtime-scribe`, the 400 ms code default, the schema range. Their cost model is different (in-process engines, `audioCtx` 768 on whisper.cpp) and E1 measured none of them.
 
 ### 12.2 The path for each row
@@ -477,7 +482,7 @@ How the general content path would behave, for the record (it is not used here):
 | AC-3 | Given the seed spec with 1000, when it passes the publish gate, then there is no `ERROR` finding | existing test `task-1021-vllm-seed.test.ts:166-195`, unchanged |
 | AC-4 | Given dev after the rollout, when a new session names the agent, then its resolved spec carries the new active version and 1000; a session opened before keeps 500 until it closes | live read of `stt:session:<id>` before and after, one session held open across the publish |
 | AC-5 | Given 8 live sessions at 1000 ms, then requests per session-second are at most 1.0 and final p95 is at most 1.0 s, in both runs | load proof (§12.5); E1 read 0.93 to 0.96 and 0.87 s |
-| AC-6 | Given 10, 11 and 12 sessions before and after, then the highest count whose final p95 meets the bar from Q2 in both runs is recorded as the new capacity; it is at least 10 | load proof |
+| AC-6 | Given 8, 10, 11 and 12 sessions before and after, then the highest count whose final p95 meets the bar of P1-Q2 in both runs is recorded as the new capacity. Expected from E1: 8 to 9 at a bar of 1.0 s, about 10 at 1.4 s | load proof |
 | AC-7 | Given the rollout, then no agent row of any other tenant and no other agent of Global changed | agent listing per tenant before and after (the read used for §12.1) |
 | AC-8 | Given the revert, when the previous version is re-activated, then a new session resolves 500 and the request rate returns to about 1.6 per session-second | as E1 |
 
@@ -542,7 +547,7 @@ Same driver, audio, agent and heat guard as E1 (stop at 88 °C twice in a row, e
 | # | Question | Recommended answer |
 |---|---|---|
 | P1-Q1 | Which rows? | Only Global `realtime-transcription-vllm` (live row and seed). No customer tenant holds it, so there is no tenant list to choose |
-| P1-Q2 | Is a tentative-text refresh of about 1.5 s per session (1.1 s today under the same load) acceptable to clinicians, and which final-text bar decides AC-6? | Yes; bar: final p95 at most 1.4 s (tonight's value for 8 sessions at 500 ms) |
+| P1-Q2 | Is a tentative-text refresh of about 1.5 s per session (1.1 s today under the same load) acceptable to clinicians, and which final-text bar decides AC-6? | Yes. **One bar for the whole ticket: final p95 at most 1.0 s** (the same as §9 Q2 and AC-5). The bar decides the capacity number: at 1.0 s today's capacity is 6 to 7 sessions and becomes 8 to 9 with 1000 ms; at 1.4 s it is 8 and becomes about 10. An earlier version of this row recommended 1.4 s while §9 Q2 said 1.0 s; that inconsistency was pointed out by the coordinating session and is removed here |
 | P1-Q3 | 1000 ms or another value? | 1000. It is the only value measured. 1500 is inferred to give about 13 sessions and would need its own run before being chosen |
 | P1-Q4 | The deprecated version 2 in Global: reuse or leave? | Branch the new version from it and leave it deprecated as the record of E1. It cannot be re-activated (a deprecated version must be branched) |
 | P1-Q5 | Should the agent stay playground-only, or be promoted to SYSTEM so tenants receive it? | Stay playground-only in this change. Promotion is a product decision about offering the vLLM engine to tenants and belongs in its own ticket |
@@ -597,34 +602,39 @@ Worktrees off `dev-2.3`, one writer per file, lanes stop at gate ②, one gate �
 | D | Resolved spec says what vLLM does not do | `packages/applications/src/services/stt/agent-resolver/build-resolved-asr-spec.ts`, its tests, `tests/contracts/resolved-asr-spec.fixture.json`, `apps/stt/src/stt/pipeline/spec.py` only if the mirror needs it | `hope-lane`, mid tier, medium | one function, one fixture |
 | Review | correctness and security lenses on the merged wave | read-only | `hope-reviewer`, top tier, high | the verdict we act on |
 
-**Contract frozen before B and C start** (an addition to the pool's route contract C-3):
+**Contract frozen before B and C start** (an addition to the pool's route contract C-3; extended on 2026-11-11 with the conditions of the coordinating session, marked "new")
 
 | Item | Value |
 |---|---|
 | Request header | `X-Hope-Decode-Kind`: `partial` or `final`. Absent or any other value is treated as `final`. Sent only by the platform's own vLLM adapter; a tenant's own endpoint never receives it |
-| Priority | `final` 0, `partial` 10 (the engine serves the lower value first). Applied only when the engine was built with the priority policy; otherwise ignored |
-| Scheduling policy | serving spec `engine.schedulingPolicy`: `fcfs` (default) or `priority`, from the model row. Never an environment variable |
-| Encoder batch budget | not part of this wave: no gain on dev (§5.1). A field is added only if a larger card gains |
-| New pool series | `hope_vllm_decode_requests_total{model,decode,status}` and `hope_vllm_audio_seconds_total{model,decode}` with `decode` = `partial`, `final`. Existing series and their labels do not change, so the TASK-1174 rules are untouched |
-| New speech-service series | `stt_streaming_partials_skipped_total{reason}`, `stt_streaming_stream_clock_lag_seconds` (histogram) |
-| Caller limits | per pool, from the connection entry: `max_concurrent` (exists) and a new `reserved_for_finals`. No literal defaults in code beyond "unbounded when unset", which is today's behaviour |
+| Priority | `final` 0, `partial` 10 (the engine serves the lower value first). Passed to `AsyncLLM.generate` only when the engine was built with the priority policy; otherwise the kind is recorded and nothing else changes |
+| Scheduling policy | serving spec `engine.schedulingPolicy`: `fcfs` (default, also when absent) or `priority`, from the model row. Never an environment variable. Lane B reads it in `apps/vllm`; the gateway side that writes it into the serving spec is a later lane, needed only when the policy is to be switched on |
+| Before the priority policy is ever enabled (new) | check what vLLM does to a preempted Whisper request (a re-encode would waste a full pass) and measure it; enabling it rebuilds the engine, which needs the owner's approval naming the model |
+| Existing pool series (new) | no change of name or labels to `hope_vllm_request_seconds{route,kind}`, `hope_vllm_requests_total`, `hope_vllm_inflight`, `hope_vllm_inflight_limit`, `hope_vllm_queue_depth`; `kind="asr"` stays for partials and finals alike. Lane B does not touch `engine/pool.py`; `test_inflight_limit_metric_task1174.py` (16 tests) stays green |
+| New pool series | `hope_vllm_decode_requests_total{model,decode,status}`, `hope_vllm_audio_seconds_total{model,decode}` and (new) `hope_vllm_decode_request_seconds{model,decode}` with the buckets of `hope_vllm_request_seconds`; `decode` = `partial`, `final`. The last one lets the final's latency be read by itself once finals have priority |
+| Server-side timeout (new detail) | from the pool's configuration entry (`vllm.pools`), field `requestTimeoutS`; absent = no timeout, which is today's behaviour. On expiry the decode is aborted in the engine, the lease is released, and the route answers **504** with error code `decode_timeout`. The speech service does not retry a 504; it counts as one failed call |
+| New speech-service series | `stt_streaming_partials_skipped_total{pool,reason}` and (new) `stt_vllm_slot_wait_seconds{pool,decode}` (histogram); `pool` is the pool Service name taken from the connection's host (for example `hope-vllm-asr`), never a URL. `stt_streaming_stream_clock_lag_seconds` (histogram) |
+| Caller limits | per pool, from the connection entry: `max_concurrent` (exists) and a new `reserved_for_finals`. Unset = unbounded, today's behaviour. The bound is per speech-service process and event loop, so it multiplies with replicas (new) |
+| Rule for switching the caller limits on (new) | `max_concurrent` and `reserved_for_finals` are not set on any environment's connection before the TASK-1174 rules read `stt_streaming_partials_skipped_total` and `stt_vllm_slot_wait_seconds`. A bound in the speech service moves overload out of the engine: engine latency and engine queue, the inputs of the scale signal and the capacity alert, would stay low at capacity while partials are skipped. Merging the code changes no signal; the rule change belongs to TASK-1174, in the deployment repo, after these series exist |
+
+**Wave status (2026-11-11).** A and B started on the coordinating session's go-ahead. C and D wait for the answer of the session working on inference providers about files in flight (`session_manager.py`, `vllm_asr.py`, `build-resolved-asr-spec.ts`). Lane B additionally owns `apps/vllm/src/hope_vllm/core/pools.py` and `core/control_plane.py` for the `requestTimeoutS` field (not `engine/pool.py`).
 
 Tier and risk flags of the wave: **Major** (crosses `apps/vllm`, `apps/stt` and `packages`; internal route contract; a spec contract fixture). Gates: stage ③ over changed packages and dependents, `pnpm stt:test`, `pnpm vllm:test`, the contract tests; no migration, no e2e route change.
 
 **What the wave does not do by itself.** Nothing changes on dev until images are built and rolled, which needs a push (it restarts the dev model pods) and, for the priority policy and the processor cache, an engine rebuild (a model reload). Both are the owner's call. The live part of lane A is a dev write of its own (§12.4).
 
-### 13.4 Points to settle with the master session before lanes start
+### 13.4 Alignment with the master session (answered 2026-11-11)
 
-| # | Point | Proposed answer |
+| # | Point | Answer |
 |---|---|---|
-| Q-B1 | Where does the standard live for good? | `docs/architecture/vllm-whisper-serving.md`, with one pointer line in `.claude/rules/06-python-services.md`; until then the copy in this folder is the reference |
-| Q-B2 | Another session is working in `apps/harness`, `apps/stt` and `packages`. Which files does it own? | Lanes C and D start only after the two file lists are compared; if `session_manager.py` or `build-resolved-asr-spec.ts` are in use, those lanes wait |
-| Q-B3 | Is the first wave A, B, C, D as listed, or a smaller one? | A and B first if C or D collide; otherwise all four |
-| Q-B4 | Plan §12 has seven open questions. May lane A proceed on the recommended answers? | Yes for the seed and test; the live dev row and the two-hour proof wait for an explicit yes |
-| Q-B5 | May the new series be added without touching the TASK-1174 rules and dashboards, with dashboard work left to the master session? | Yes |
-| Q-B6 | Merge target and who merges | `dev-2.3`, merged by this session after gate ③, never pushed without the owner |
-| Q-B7 | Is TASK-1176 confirmed as the ticket number, and does the implementation stay under it? | Yes to both |
-| Q-B8 | Who builds the encoder batch budget (option 8)? | Settled by the spike on 2026-11-11: nobody, for now. No gain on dev; revisit after a run on a larger card |
+| Q-B1 | Home of the standard | `docs/architecture/vllm-whisper-serving.md` once the owner accepts the standard. The pointer line in `.claude/rules/06-python-services.md` edits a project instruction file and needs the owner's explicit yes, given in this session. **Open with the owner** |
+| Q-B2 | Files of the other session | The shared checkout is clean and no worktree holds unmerged work on this ticket's files. The providers session was asked whether it has work in flight or planned on them; its answer is forwarded when it comes. C and D wait for it |
+| Q-B3 | Size of the wave | A and B now; C and D on the answer "none"; a named file makes that lane wait |
+| Q-B4 | Lane A on the recommended answers | The coordinating session cannot approve for the owner. Its advice: build the seed change and test locally (reversible, unpushed), record that it rests on the recommended answers (§12), fix the bar inconsistency (done) and say that the agent is playground-only (done). The live dev row and the proof wait for the owner. **Open with the owner** |
+| Q-B5 | Metrics | New series only, with the conditions now in the contract (§13.3). Wording and panels for W-1, W-29, W-5 and W-34 are taken into TASK-1174 |
+| Q-B6 | Merge | Target `dev-2.3`, to be stated to the owner by this session (rule 14 §5). Worktrees are made by hand from the current tip with the merge-base checked. The coordinating session is told before a merge in the primary checkout. Known noise at gate ③: `test_bench_concurrency.py` (wall-clock) and `vllm:format:check` on the untouched `apps/vllm/scripts/bench_correctness.py`. **Open with the owner** |
+| Q-B7 | Ticket number | Not the coordinating session's to confirm; no other TASK-1176 exists. **Open with the owner** |
+| Q-B8 | Encoder batch budget | Settled by the spike: not built (§5.1) |
 
 ## Change History
 
@@ -637,3 +647,4 @@ Tier and risk flags of the wave: **Major** (crosses `apps/vllm`, `apps/stt` and 
 | 2026-11-11 | Owner instruction recorded (§13). Standard written (`BEST-PRACTICES-vllm-whisper-serving.md`), gaps mapped to changes, first wave of lanes and its contract proposed; alignment with the master session requested before any lane starts |
 | 2026-11-11 | Correction after a finding of the TASK-1174 session, checked here in the vLLM 0.33.0 sources: the engine encodes one audio per scheduler step (§5.1). Summary, §4.3, §5, §6 and §7 corrected: the 11 to 12 requests per second are the ceiling of today's engine setting, not of the card; "batching: none" withdrawn; option 8 added; every session estimate marked conditional. §3.1 added: what the vLLM path inherited from the whisper.cpp agent, including where the whisper.cpp fallback comes from |
 | 2026-11-11 | Spike result from the TASK-1174 session taken in (TASK-1174 README §8.12): batching the encoder gives no gain on this card. Summary, §4.3, §5, §5.1, §6 and §7 now state the cause and the proof; the temporary option 8 and the condition on the session estimates are withdrawn, ranking and estimates stand as first written; §9 Q9 and the production note ask for the same run on a larger card; §3.1 kept |
+| 2026-11-11 | Alignment answered by the coordinating session (§13.4). Contract extended with its conditions (§13.3): existing series untouched, final-latency histogram, pool label and slot-wait series, rule for switching the caller limits on, timeout status, preemption check. Plan P1: one bar (final p95 at most 1.0 s) everywhere, playground-only stated, build status recorded. Lanes A and B started |
