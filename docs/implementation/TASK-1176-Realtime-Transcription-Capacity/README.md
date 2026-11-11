@@ -662,13 +662,41 @@ Where the new pool series are observed: all three in the `finally` of `create_tr
 | C, `hope-lane-deep`, top tier, high effort | The vLLM adapter sends `X-Hope-Decode-Kind`; a per-pool bound with slots reserved for finals (unset = today's behaviour); a skipped partial is not an engine failure; the two new series with the `pool` label. Files: `apps/stt/src/stt/streaming/vllm_asr.py`, `models/vllm_loader.py`, `streaming/inference.py` (passing the kind only), `streaming/session_manager.py` (partial dispatch only), `core/metrics.py`, new tests, `apps/stt/README.md` | The span around the engine call and the stream-clock lag series become lane C2 after the merge: they touch the per-frame path of `session_manager.py`, and one file gets one writer at a time. The gateway side of `reserved_for_finals` is a later lane and is **Major**: `max_concurrent` comes from the column `AiProviderConnection.maxConcurrent` (`packages/applications/src/services/ai-provider-connection/ai-provider-connection.service.ts:1540`), so the new limit needs a schema decision |
 | D, `hope-lane`, mid tier, medium effort | A `vllm` entry in `UNSUPPORTED_DECODE_KNOBS` (`packages/types/src/asr-spec.ts:334`), decided knob by knob from the adapter and the route; tests in `packages/types` and in the builder's test file | The stamp is driven by that table, so `build-resolved-asr-spec.ts` itself does not change. `wordTimestamps` is covered only if it is a knob the table already knows (it is, for two cloud engines) |
 
+**Lanes C and D built (2026-11-11), not merged.** Read and re-run by the orchestrating session as for A and B.
+
+| | Lane C | Lane D |
+|---|---|---|
+| Branch, head | `task-1176-c-stt`, `4619f8504` (two commits: `60299b96f`, then the latency-sample fix) | `task-1176-d-spec`, `a97df78e2` |
+| Worktree | `../hope-v2-task-1176-c` | `../hope-v2-task-1176-d` |
+| Files | `apps/stt/src/stt/streaming/vllm_asr.py`, `models/vllm_loader.py`, `streaming/inference.py`, `core/metrics.py`, three new test files (`tests/unit/test_task1176_vllm_finals_first.py`, `test_task1176_vllm_loader_reserved.py`, `tests/unit/streaming/test_task1176_partial_skip.py`), `apps/stt/README.md`; about +1,260 lines, of which about 950 are tests. `session_manager.py` was not touched | `packages/types/src/asr-spec.ts` (+29), new `packages/types/src/__tests__/asr-spec.unsupported-knobs-vllm.task1176.test.ts`, one case added to the builder's test file |
+| What it does | Every vLLM request carries `X-Hope-Decode-Kind`. With `max_concurrent` set on the pool's connection, partials may hold at most `max_concurrent` minus `reserved_for_finals` slots and are skipped when there is no room right now; finals wait for the next slot in arrival order. With `max_concurrent` unset nothing is bounded or skipped, as today. Two new series with the `pool` label | The resolved spec stamps `unsupported:vllm` on ten decode knobs the vLLM route has no field for: `beamSize`, `wordTimestamps`, `compressionRatioThreshold`, `noRepeatNgramSize`, `conditionOnPrevTokens`, `entropyThreshold`, `singleSegment`, `suppressBlank`, `suppressNonSpeechTokens`, `audioCtx`. Values still travel; only the provenance changes |
+| Design choices of the lane | The kind travels as a context variable set around the engine call (`inference.py`), because the vLLM callable is built in `session_manager.py` with a fixed signature. A skip is a dedicated exception, `PartialSkipped`, that is neither a cloud nor a model error; `process_partial` turns it into an empty partial, so nothing is published for that tick | `temperature`, `initialPrompt`, `prevTextContextWords` and `maxTokens` are deliberately not listed: the route or the decode request has a field for each, so they are wiring gaps, not engine gaps (the table's own rule) |
+| RED first | collection error and 16 failed (`'VllmAsrConfig' object has no attribute 'reserved_for_finals'`, `KeyError: 'X-Hope-Decode-Kind'`, ...); for the fix: `assert 1.0 == 0.0` on the latency sample count | types test 11 failed, 5 passed; builder test `expected 'agent' to be 'unsupported:vllm'` |
+| GREEN | 47 passed in the three new files | types test 16 passed |
+| Gate ② | full `apps/stt/tests/unit`: 4,713 passed (re-run by the orchestrator: 4,713 passed in 58.7 s); `ruff` clean; `black` clean on the lane's files | `vitest related packages/types/src/asr-spec.ts`: 71 passed in 5 files; `typecheck` of `@arcaai/types` clean |
+| NOT RUN or not green here | - | The builder test stays RED in the worktree for a known reason: `packages/applications` resolves `@arcaai/types` through the primary checkout's built output, which does not contain the change. It must go green at gate ③ after the merge and a build. `@arcaai/types` has no `lint` script |
+| Known noise | `mypy` reports 1 error, `apps/stt/src/stt/streaming/_runtime.py:258`, which the primary checkout reports too; `black --check` on the whole service flags 41 files the lane did not write | - |
+
+Found during review of lane C by the orchestrating session and fixed in the lane (`4619f8504`): a skipped partial added a near-zero sample to `model_inference_latency_seconds`, which would have made that series read better exactly when the pool is overloaded. `track_model_inference` now takes the exception types that mean "no inference ran" and records no latency for them.
+
+Checked for lane C: the `pool` label can only come from a platform-written address. `stt/vllm` is a platform-managed provider and a tenant row for it is refused (`packages/applications/src/services/ai-provider-connection/constants.ts:170-176`). The tenant's own endpoint path (`openai_compatible_asr.py`) builds its own headers and does not receive the new header.
+
+Follow-ups reported by the lanes, not fixed:
+
+| # | Follow-up | Where |
+|---|---|---|
+| F-1 | The vLLM adapter always sends `temperature` 0, so an agent's `temperature` never reaches a route that accepts it | `apps/stt/src/stt/streaming/vllm_asr.py`, the form fields |
+| F-2 | The gateway does not forward `reserved_for_finals`; nothing sets it today, which is the intended default (the gateway side is the later, Major lane) | `ai-provider-connection.service.ts:1540` |
+| F-3 | More decode knobs may have no path on vLLM and were not audited: `logprobThreshold`, `noSpeechThreshold`, `hotwords`, `bestOf`, `suppressTokens` | `packages/types/src/asr-spec.ts` |
+| F-4 | An independent review of the four branches (correctness; security, tenancy and PHI) was started before the merge; its findings are recorded below when it returns | - |
+
 **Not done yet, in order:**
 
 | Step | Waits for |
 |---|---|
-| Merge A and B into `dev-2.3` in the primary checkout, then gate ③ (`pnpm turbo run build lint typecheck test --filter=...[<base>]`, `pnpm vllm:test`, the 7 files above) | the owner naming the merge target (rule 14 §5); a word to the coordinating session just before |
+| Merge A, B, C and D into `dev-2.3` in the primary checkout, then gate ③ (`pnpm turbo run build lint typecheck test --filter=...[<base>]`, `pnpm vllm:test`, the 7 files above) | the owner naming the merge target (rule 14 §5); a word to the coordinating session just before |
 | Review of the merged wave (`hope-reviewer`, correctness and security lenses) | the merge |
-| Lanes C and D | the providers session's answer on files in flight |
+| Lane C2 (span around the engine call, stream-clock lag series) | lane C merged |
 | Lane B2 (priority policy, server-side timeout) | lanes B and D merged; the preemption check; owner approval for the engine rebuild |
 | Live dev row of plan §12 and the load proof | the owner's answers to §12.7 |
 | Any effect on dev | a push (it restarts the dev model pods), the owner's call |
@@ -686,3 +714,4 @@ Where the new pool series are observed: all three in the `finally` of `create_tr
 | 2026-11-11 | Spike result from the TASK-1174 session taken in (TASK-1174 README §8.12): batching the encoder gives no gain on this card. Summary, §4.3, §5, §5.1, §6 and §7 now state the cause and the proof; the temporary option 8 and the condition on the session estimates are withdrawn, ranking and estimates stand as first written; §9 Q9 and the production note ask for the same run on a larger card; §3.1 kept |
 | 2026-11-11 | Alignment answered by the coordinating session (§13.4). Contract extended with its conditions (§13.3): existing series untouched, final-latency histogram, pool label and slot-wait series, rule for switching the caller limits on, timeout status, preemption check. Plan P1: one bar (final p95 at most 1.0 s) everywhere, playground-only stated, build status recorded. Lanes A and B started |
 | 2026-11-11 | Lane B narrowed to `apps/vllm`. Lanes A (`38bd855c4`) and B (`d411293cc`) built in worktrees, gate ② green, verified by the orchestrator, not merged (§13.5) |
+| 2026-11-11 | Lanes C (`4619f8504`) and D (`a97df78e2`) built in worktrees after the collision check came back clear; gate ② green and re-run by the orchestrator; one defect found in review of lane C and fixed in the lane (latency sample on a skipped partial). Independent review of the four branches started. Not merged (§13.5) |
