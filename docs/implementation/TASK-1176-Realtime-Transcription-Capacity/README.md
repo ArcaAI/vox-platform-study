@@ -757,6 +757,46 @@ Evidence: `evidence/2026-11-11-gate3-orchestrator-gate.txt` (the gate's step tab
 
 **After the merge.** The four worktrees and their branches are removed (merged, nothing left in them). Nothing on dev has changed: the code reaches dev only with a push, which restarts the dev model pods and is the owner's call. With it, and with no limit set anywhere, the only visible effects are the new header and the new metric series; the seed change affects fresh environments only.
 
+## 14. Pending decisions, with the recommended practice for each (2026-11-11, for the owner's review)
+
+Requested by the owner: "for those pending, suggest best practice and recommendations, then I'll review and make approval before moving further". Nothing below is started. Each row can be approved, changed or declined by its number.
+
+### 14.1 Decisions
+
+| # | Decision | Best practice | Recommendation | What approving sets in motion |
+|---|---|---|---|---|
+| D-1 | Ticket number | One number per ticket, confirmed by the owner before more work lands under it | Confirm TASK-1176 | The "proposed" marks are removed |
+| D-2 | The service level that defines a usable session | State it as what the user sees, on the live path, and take capacity as the highest session count that meets it in two runs | Final text p95 at most 1.0 s after the audio it covers; tentative text refreshed at least every 1.5 s. One bar for the whole ticket | Capacity is restated against it: 6 to 7 sessions today, 8 to 9 expected with 1000 ms |
+| D-3 | Push of the merged first wave to `dev-2.3` | Push once, with everything that is ready, at a time when nobody is testing on dev; run the pipeline's own validate commands for every Python service locally first; check the result on dev afterwards | Approve one push, after D-4. Together with the local documentation commits of TASK-1174 | About 45 minutes of pipeline and a restart of the dev model pods. Afterwards a check that the new header and series are live and nothing else changed |
+| D-4 | The seed test that fails since TASK-1165 (`config-plane-seed.test.ts`) | A known red test is fixed or its expectation corrected by the ticket that caused it, before more work is pushed over it | Have TASK-1165 correct the expectation (one line) before the push. If the owner prefers, push anyway: the last pipeline promoted with it present | A small change under TASK-1165, not by this ticket |
+| D-5 | Plan §12: 1000 ms permanent on the vLLM agent (live dev row and load proof; the seed is already merged) | Change content by publishing a new version; prove a timing change with the same load before and after, twice per cell | Approve with the recommended answers of §12.7: only the Global playground agent, 1000 ms, branch from the deprecated version 2, stay playground-only, proof at 8, 10, 11, 12 sessions | One dev write (a new agent version, reversible by re-activating version 1) and about two hours of GPU 0 on dev |
+| D-6 | The whisper.cpp fallback that the platform adds to the vLLM agent (§3.1) | Every engine a session can end up on is sized, loaded and tested, or it is switched off for that agent | For the playground agent: set `fallback.autoSwitch` to false in the same new version as D-5, which restores the seed's stated intent to measure one engine. Decide the safety net for tenants when the vLLM engine is offered to them | One more parameter in the D-5 version and in the seed spec |
+| D-7 | Sustained capacity (experiment E3) | Size for the length of a real clinic session, not for a burst | Approve: hold 4 and then 6 sessions for up to 10 minutes each under the 88 °C guard, in the same GPU window as D-5 | About 25 minutes of GPU 0; no setting changes |
+| D-8 | Home of the standard | One source of truth in the architecture docs, with a pointer where engineers and agents will meet it | Move it to `docs/architecture/vllm-whisper-serving.md`, leave a pointer in this folder, and add one line to `.claude/rules/06-python-services.md` | Two documentation edits; the second touches a project instruction file and needs an explicit yes |
+| D-9 | Lane C2: a span around the engine call and a late-audio series in the speech service | Every hop is traceable; lateness of input is measured, not inferred (§11 U-1) | Approve. Standard tier, one lane, speech service only | A lane in a worktree, gate ②, review, local merge |
+| D-10 | Lane D2: mark `wordTimestamps` as not served on vLLM and send the agent's `temperature` | The resolved spec says what the engine does not do; a setting the route accepts is wired, not ignored | Approve. Small, mid tier | A lane touching the spec builder, the contract fixture and the adapter |
+| D-11 | Debug-level logging of the speech service on dev | Informational level in every served environment | Approve a look for the cause and the fix (expected: one environment value in the deployment repo) | A small deployment-repo change, or none if it is intentional |
+| D-12 | Lane B2: finals priority in the engine, a server-side timeout, the gateway side of `reserved_for_finals`, separate treatment of batch | Design before build for anything that crosses services and the schema; switch a limit on only after its signal is watched | Approve the **design** only (a plan under this ticket, top tier). Recommended design points: `reservedForFinals` as a column beside `AiProviderConnection.maxConcurrent`; the timeout as `vllm.pools[*].requestTimeoutS`; batch on its own slots and the lowest priority; the decode kind trusted only behind the service token and never used for metering; the preemption check before the policy is enabled | A written plan with its own approval gate. No code, no migration yet |
+| D-13 | Switching the caller limits on (dev first) | Choose limits from measurement, one change at a time, with a revert | Not yet. After D-12 is built and the TASK-1174 rules read the new series, run it as an experiment like E1: start with `max_concurrent` 8 and `reserved_for_finals` 2, measure 12 and 16 sessions, revert | Nothing now |
+| D-14 | A model variant with a shorter encoder context (option 3) | A change that can alter text is accepted on an accuracy run per language before anything else | Approve a spike on the GPU host: a derived copy of `arcaai-whisper-large-ml-en-vllm` with a 15 s and a 10 s context, on GPU 0, under 10 GiB, removed afterwards; throughput by the direct bench and accuracy on the TASK-994 sets. In the same run, measure 7 s against 30 s final windows on the current model (standard W-10) | Loading a second copy of that model on GPU 0 for the spike: this is the approval naming the model. No dev pool change |
+| D-15 | A second speech pool on GPU 1 (option 4) | Do not share a card between latency-sensitive workloads without measuring both | Not now. Revisit after D-13 and D-14; it is the cheapest lever only if the LLM is idle while clinicians speak | Nothing now |
+| D-16 | The speech-service session limit of 20 (a literal tied to a GPU name) | A limit is configuration sized from measurement | Leave at 20 until capacity passes it; replace the literal by the platform setting inside lane B2 | Nothing now |
+| D-17 | Production sizing | Numbers from one card do not carry to another | Before production is sized: the same live and direct runs on the production card, including the four-budget encoder run (§9 Q9) | A separate, owner-scheduled measurement |
+
+### 14.2 Recommended order
+
+| Step | Decisions | Risk | Needs |
+|---|---|---|---|
+| 1 | D-1, D-2, D-8 | none (documents) | a yes |
+| 2 | D-4, then D-3 | dev model pods restart once | a yes for the push |
+| 3 | D-5 with D-6, and D-7 in the same window | one reversible dev write; about 2.5 hours of GPU 0 | a yes naming the agent change |
+| 4 | D-9, D-10, D-11 in parallel | low; local until the next push | a yes |
+| 5 | D-12 design, then its own approval; D-13 after it | Major (schema, two services) | a yes for the design only |
+| 6 | D-14 | a model copy on GPU 0 for the spike | a yes naming the model |
+| 7 | D-17; D-15 and D-16 when their conditions are met | - | owner's schedule |
+
+What the steps are expected to give on dev GPU 0, at the D-2 bar, from the measurements so far: 6 to 7 sessions today; 8 to 9 after step 3; finals that stay on time beyond that after steps 5 (how far is measured in D-13); a further factor of about 1.7 to 2.2 on the request budget if D-14 holds its accuracy. Only "today" and "after step 3 at 8 and 12 sessions" are measured.
+
 ## Change History
 
 | Date | Change |
@@ -773,3 +813,4 @@ Evidence: `evidence/2026-11-11-gate3-orchestrator-gate.txt` (the gate's step tab
 | 2026-11-11 | Lanes C (`4619f8504`) and D (`a97df78e2`) built in worktrees after the collision check came back clear; gate ② green and re-run by the orchestrator; one defect found in review of lane C and fixed in the lane (latency sample on a skipped partial). Independent review of the four branches started. Not merged (§13.5) |
 | 2026-11-11 | Independent review of the four branches: no blocker, 13 findings (§13.6). Four fixed in the lanes (lane B `7fe0ede2b`, lane C `2238e9551`), the contract amended (third decode kind `batch`, skip reason `retry_no_slot`, header is observation only), the rest documented or recorded as conditions for later lanes. Gates re-run: 4,732 and 509 unit tests pass |
 | 2026-11-11 | Owner approved the local merge. Four lanes merged into `dev-2.3` (`2d1417040`, `6f0475c4c`, `9014262a1`, `abb60d0d3`), not pushed. Gate ③ run once on `abb60d0d3` (§13.7): everything of this ticket green; two unrelated failures examined (one outdated expectation from TASK-1165, three load-sensitive console tests that pass alone). Worktrees removed |
+| 2026-11-11 | Pending decisions collected with the recommended practice for each (§14), at the owner's request, for review and approval. Nothing started |
