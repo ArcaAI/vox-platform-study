@@ -15,7 +15,7 @@ import type { IProviderConnectionService } from '../../ai-provider-connection/IP
 import { EFFECTIVE_CONFIG_SERVICES } from '../../effective-config/IEffectiveConfigService';
 import { EffectiveConfigService } from '../../effective-config/effective-config.service';
 import type { EffectiveSettingsService } from '../effective-settings.service';
-import { VLLM_DEFAULTS, VLLM_SETTINGS } from '../descriptors/vllm.descriptors';
+import { VLLM_AUTOSCALE_KEY, VLLM_DEFAULTS, VLLM_SETTINGS } from '../descriptors/vllm.descriptors';
 import { HOPE_SETTINGS_REGISTRY } from '../registry';
 import { CONSUMING_DEPLOYABLES } from '../registry.types';
 
@@ -35,13 +35,17 @@ const EXPECTED_DEFAULTS: Record<string, unknown> = {
   'vllm.truncation.voicedDbfs': -40.0,
 };
 
+// TASK-1178 adds `vllm.autoscale` to this file: a GATEWAY-only key (no `consumedBy`, not on the pull
+// route), pinned by `vllm.descriptors.task1178.test.ts`. The pull-route knobs are the rest.
+const PULLED = VLLM_SETTINGS.filter((d) => d.key !== VLLM_AUTOSCALE_KEY);
+
 const validate = (key: string, value: unknown) => HOPE_SETTINGS_REGISTRY.getOrThrow(key).validate?.(value);
 const pools = (pool: Record<string, unknown>) => ({ default: { ...DEFAULT_POOLS.default, ...pool } });
 
 describe('vllm descriptors (TASK-1021 C-4)', () => {
   it('registers exactly the three keys with the contract defaults', () => {
     expect(VLLM_DEFAULTS).toEqual(EXPECTED_DEFAULTS);
-    expect(VLLM_SETTINGS.map((d) => d.key).sort()).toEqual(Object.keys(EXPECTED_DEFAULTS).sort());
+    expect(PULLED.map((d) => d.key).sort()).toEqual(Object.keys(EXPECTED_DEFAULTS).sort());
     for (const [key, value] of Object.entries(EXPECTED_DEFAULTS)) {
       expect(HOPE_SETTINGS_REGISTRY.get(key)?.default, key).toEqual(value);
     }
@@ -53,7 +57,7 @@ describe('vllm descriptors (TASK-1021 C-4)', () => {
   });
 
   it('every key is a SYSTEM-only, platform-admin, global-kv, open-to-default knob consumed by vllm alone', () => {
-    for (const descriptor of VLLM_SETTINGS) {
+    for (const descriptor of PULLED) {
       expect(descriptor, descriptor.key).toMatchObject({
         tier: 'global-kv',
         maxScope: 'system',
