@@ -1,0 +1,51 @@
+TASK-1174: GPU 0 on the dev GPU host during the rollout of dev-58cb7023 (promote 4d653f6, 11:15:53 UTC), 2026-11-11.
+Read-only: nvidia-smi over ssh every 30 s. Lines: T <UTC> total=<MiB used>,<temperature C>; then pid, process, MiB for each compute process on GPU 0.
+
+T 11:16:55 total=14063,48
+ 3694543, python, 8962
+ 3703018, VLLM::EngineCore, 5090
+T 11:17:25 total=14063,48
+ 3694543, python, 8962
+ 3703018, VLLM::EngineCore, 5090
+T 11:17:56 total=14063,47
+ 3694543, python, 8962
+ 3703018, VLLM::EngineCore, 5090
+T 11:18:26 total=14063,48
+ 3694543, python, 8962
+ 3703018, VLLM::EngineCore, 5090
+T 11:18:56 total=14063,47
+ 3694543, python, 8962
+ 3703018, VLLM::EngineCore, 5090
+T 11:19:27 total=14063,47
+ 3694543, python, 8962
+ 3703018, VLLM::EngineCore, 5090
+T 11:19:57 total=14063,54
+ 3694543, python, 8962
+ 3703018, VLLM::EngineCore, 5090
+T 11:20:27 total=14063,52
+ 3694543, python, 8962
+ 3703018, VLLM::EngineCore, 5090
+T 11:20:58 total=14063,53
+ 3694543, python, 8962
+ 3703018, VLLM::EngineCore, 5090
+T 11:21:28 total=14063,54
+ 3694543, python, 8962
+ 3703018, VLLM::EngineCore, 5090
+T 11:21:58 total=14063,54
+ 3694543, python, 8962
+ 3703018, VLLM::EngineCore, 5090
+T 11:22:29 total=14063,52
+ 3694543, python, 8962
+ 3703018, VLLM::EngineCore, 5090
+T 11:22:59 total=8970,52
+ 3694543, python, 8962
+T 11:23:29 total=4,51
+T 11:24:00 total=1940,53
+ 2856935, VLLM::EngineCore, 1932
+T 11:24:30 total=5054,55
+ 2856935, VLLM::EngineCore, 5046
+T 11:25:00 total=5054,51
+ 2856935, VLLM::EngineCore, 5046
+T 11:25:31 total=6739,52
+ 2849067, python, 1682
+ 2856935, VLLM::EngineCore, 5046

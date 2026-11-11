@@ -1000,7 +1000,7 @@ Evidence: `evidence/2026-11-11-encoder-batch-spike-budget-{0,6000,24000,96000}.j
 | # | Fact | Effect on this ticket |
 |---|---|---|
 | F-1 | The speech service already caps its own in-flight requests to the pool at 32 per process (`AiProviderConnection(stt, vllm).maxConcurrent`, seed `17-ai-provider-connection.ts:593`; confirmed on dev by the TASK-1176 session) | From one speech-service process the saturation ratio cannot pass 32 / 128 = 0.25, so the saturation backstop of `InferenceAtCapacityCeiling` (above 0.9) and a refusal at the lease cap cannot occur on the live path on dev. Only the direct bench reaches them. "Refusals at the cap not proven" (§8.9, §8.11) will stay unproven through the gateway |
-| F-2 | GPU 0 was not shared with LM Studio during the tests (LM Studio's models are on GPU 1) | §8.9 assumed it was; the capacity readings are of the pool alone. Since 2026-11-11 GPU 0 also holds an NLP model (2.3 GiB), idle so far; who loaded it is not established |
+| F-2 | GPU 0 was not shared with LM Studio during the tests (LM Studio's models are on GPU 1) | §8.9 assumed it was; the capacity readings are of the pool alone. Since 2026-11-11 GPU 0 also holds an NLP model (2.3 GiB), idle so far; who loaded it is not established. **Corrected in §8.15 R-2: it is not idle** |
 | F-3 | TASK-1176's first wave (merged locally, not pushed) adds `hope_vllm_decode_requests_total`, `hope_vllm_decode_request_seconds{model,decode}` and `hope_vllm_audio_seconds_total` on the pool, and `stt_streaming_partials_skipped_total{pool,reason}` and `stt_vllm_slot_wait_seconds{pool,decode}` in the speech service; `decode` is `partial`, `final` or `batch`. No existing series changed | The rules and dashboard of this ticket keep working unchanged after that push |
 | F-4 | With that wave, once 32 are in flight in one process a partial is skipped instead of waiting. Later lanes (design only today) add finals priority in the engine and a reserve of slots for finals | Signal v2 reads the latency of all requests and the engine queue. It turns on long before 32 in flight today (16 sessions: 17 to 19 in flight, latency 1.8 to 2.9 s). But **before** the limit is changed, a reserve is set, or engine priority is switched on in any environment, the signal must change: read final latency against the final-text bar (1.0 s, owner 2026-11-11) and partial latency or the skipped-partial rate against the refresh bar, and leave batch out. That is a follow-up of this ticket in the deployment repo |
 | F-5 | The dev overlay sets `LOG_LEVEL=debug` for every service | A deployment-repo change for a later push: `STT_LOG_LEVEL=info` on dev (TASK-1176 D-11) |
@@ -1034,6 +1034,39 @@ TASK-1176 ran 20 live steps of 100 s and two heat holds on dev between 05:40 and
 Capacity on dev after TASK-1176's change of the playground agent to 1000 ms: 8 live sessions at the bar (7.5 pool requests per second); the pool's ceiling under the live mix is 10.2 to 10.6 requests per second, against 11 to 12 in the direct bench.
 
 Evidence: `evidence/2026-11-11-p1-proof-signal-v2-readings.txt` (the three series, one sample a minute); step times from TASK-1176 `evidence/2026-11-11-p1-e3-stage-readings.json`.
+
+Correction from TASK-1176 (2026-11-11, after this table was written): the first run of the 500 ms step at 10 sessions (final text 2.35 s, rule 1.87 s) overlapped NLP and guardrail work on GPU 0. Its second run (2.10 s, 1.79 s) and every other row are clean, so no finding above changes.
+
+### 8.15 After the push of `dev-2.3` (2026-11-11)
+
+`dev-2.3` was pushed at about 10:33 UTC as `58cb7023e` by the TASK-1177 session on the owner's instruction in that session; it carries this ticket's docs, both TASK-1176 waves and TASK-1177. Pipeline #1662 promoted it to dev at 11:15:53 UTC (deployment `4d653f6`: 16 image digests and comment lines, no rule or dashboard change). Checked from this ticket's side at 11:26 UTC, read-only:
+
+| Check | Result |
+|---|---|
+| Recording rules of this ticket | All present on the new pool pod (`hope-vllm-asr-gpu0-846f4fc9f7-ktwz6`) with the same names and labels as before; all read 0 on the idle pool |
+| `hope_vllm_inflight_limit` | 128 |
+| `InferenceAtCapacityCeiling` | Not pending, not firing |
+| Prometheus and Grafana | Not restarted by this push (both up 11.1 h, since the signal v2 sync at 00:22 UTC); dashboard `hope-vllm` present |
+| Restarts | 0 on the new pool, speech-service, worker, NLP, text, guardrail and TTS pods. The gateway pod had not rolled yet at 11:26 |
+| TASK-1176's new series | Only `stt_streaming_stream_clock_lag_seconds` exists so far. The pool's `decode` series appear with the first request and are **not verified here**; the TASK-1176 session verifies them under load |
+| Other alerts | `LivePathModelNotLoaded` 4 firing and 1 pending on `hope-api` (6 were firing earlier on 2026-11-11, before the push; not from this ticket); no GPU alert |
+
+GPU 0 during the rollout (`evidence/2026-11-11-push-rollout-gpu0-per-process.txt`, one sample every 30 s):
+
+| UTC | GPU 0 used | Processes |
+|---|---|---|
+| 11:16:55 to 11:22:29 | 14,063 MiB | NLP 8,962, old pool engine 5,090 |
+| 11:22:59 | 8,970 MiB | NLP 8,962 (old pool engine gone) |
+| 11:23:29 | 4 MiB | none |
+| 11:24:30 | 5,054 MiB | new pool engine 5,046 |
+| 11:25:31 | 6,739 MiB | new pool engine 5,046, new NLP 1,682 |
+
+| # | Finding | Effect on this ticket |
+|---|---|---|
+| R-1 | The rollout did not run GPU 0 out of memory: the old pool engine and the old NLP process were both gone before either new one loaded. The highest reading was the 14,063 MiB from before the rollout | The pool's `maxSurge: 0` does what it is meant to. The NLP deployment has `maxSurge: 1` in the base manifest, yet its old process left the card before the new one loaded; why was not examined |
+| R-2 | **F-2 of §8.13 is wrong in one part: the NLP model on GPU 0 is not idle.** TASK-1176 found that workflow runs on dev (guardrail screens, medical validations) use it in bursts, and that its process's GPU memory grows with use and is not returned: 2,308 MiB in the morning, 8,962 MiB by 11:19 UTC, 1,682 MiB after the restart. Who runs the workflows is not established | On dev the pool shares GPU 0's compute and memory with the guard model whenever workflows run. A capacity figure for the pool holds only while that process is quiet, and a long-lived NLP pod can take the memory a pool reload needs. Neither is visible to the scaling signal. For the standard: a card that serves two services needs a memory bound per process, or one service per card |
+
+## 9. References
 
 ## 9. References
 
@@ -1074,3 +1107,4 @@ Not verified in this draft, to check before relying on them: the NVIDIA driver's
 | 2026-11-11 | Owner asked whether the vLLM path is built for whisper.cpp. Code check: it is not; but the engine encodes one audio per step by vLLM's default budget. Owner-approved spike on the GPU host: lifting that budget gives no gain up to 16 requests in flight and at most 11 % at 64 (§8.12). TASK-1176's capacity figure stands. Host left as found. |
 | 2026-11-11 | Facts from TASK-1176 recorded (§8.13): the speech service's own limit of 32 in flight makes the saturation backstop unreachable on the live path; the signal must change before any in-flight limit, reserve or engine priority is switched on. |
 | 2026-11-11 | Signal v2 read from dev Prometheus for the windows of TASK-1176's load proof (§8.14). It never turned on while the 1.0 s final-text bar was met, but stayed quiet in steps that missed the bar by up to 0.44 s; it turns on from a final-text p95 of about 1.5 s. Signal v3 needs its own threshold, measured on dev. No load run by this ticket. |
+| 2026-11-11 | `dev-2.3` pushed by the TASK-1177 session (`58cb7023e`) and promoted to dev at 11:15 UTC. Post-push check (§8.15): this ticket's rules, alert and dashboard read as before, in-flight limit 128, no restarts, no out-of-memory on GPU 0 during the rollout. The pool's new `decode` series are not verified here. §8.13 F-2 corrected: the NLP model on GPU 0 is used by workflow runs and its GPU memory grows until the pod restarts. |
