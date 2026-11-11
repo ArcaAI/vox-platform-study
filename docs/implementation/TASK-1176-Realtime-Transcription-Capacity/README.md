@@ -562,7 +562,7 @@ How it is read here: (1) write the standard for Whisper-family models on vLLM, a
 
 ### 13.1 The standard
 
-[`BEST-PRACTICES-vllm-whisper-serving.md`](BEST-PRACTICES-vllm-whisper-serving.md): 45 practices for vLLM and Whisper (W-1 to W-42, with W-4b, W-11b and W-37b) and 8 for the rest of the path (R-1 to R-8). Each has its reason, its evidence (measured here, read from HOPE code, read from the installed vLLM 0.33.0 sources, or an external source) and HOPE's standing. External research was done by a research agent on the mid tier; every vLLM fact the standard depends on was then re-read in the sources installed in the dev pool pod.
+[`docs/architecture/vllm-whisper-serving.md`](../../architecture/vllm-whisper-serving.md) (moved there on 2026-11-11, decision D-8; a pointer file remains in this folder): 45 practices for vLLM and Whisper (W-1 to W-42, with W-4b, W-11b and W-37b) and 8 for the rest of the path (R-1 to R-8). Each has its reason, its evidence (measured here, read from HOPE code, read from the installed vLLM 0.33.0 sources, or an external source) and HOPE's standing. External research was done by a research agent on the mid tier; every vLLM fact the standard depends on was then re-read in the sources installed in the dev pool pod.
 
 Standing of the 53 practices: 27 met, 12 partly met, 14 gaps (W-4 rewritten twice on 2026-11-11, last after the spike in §5.1; W-4b added).
 
@@ -804,6 +804,17 @@ The owner, in this session, after reading §14: "approved all recommendations, p
 Read as: every recommendation of §14.1 is approved as written, in the order of §14.2. In particular: D-1 the ticket number; D-2 the bar (final text p95 at most 1.0 s, tentative text at least every 1.5 s); D-3 one push to `dev-2.3` after D-4; D-5 and D-6 one new version of the agent `realtime-transcription-vllm` in the Global tenant (1000 ms, automatic failover off) and the load proof; D-7 the two holds under the heat guard; D-8 the move of the standard and the one pointer line in `.claude/rules/06-python-services.md`; D-9, D-10, D-11 the small lanes; D-12 the design only; D-14 a spike that loads a second, derived copy of `arcaai-whisper-large-ml-en-vllm` on GPU 0 of the GPU host and removes it afterwards. D-13, D-15, D-16 stay "not now", as recommended. D-4 is asked of the session that coordinates TASK-1165's family.
 
 Capacity restated at the adopted bar: 6 to 7 sessions on dev today (§6).
+
+### 14.4 Progress on the approved decisions
+
+| # | State on 2026-11-11 | Evidence |
+|---|---|---|
+| D-1 | Done | header of this README |
+| D-2 | Done | §6, §12.7 |
+| D-8 | Done | the standard is `docs/architecture/vllm-whisper-serving.md`; a pointer file stays in this folder; one line added to `.claude/rules/06-python-services.md` under "Gateway Integration & Auth" |
+| D-11 | Cause found, no change made here | The dev overlay of the deployment repo merges `DEBUG=true`, `LOG_LEVEL=debug`, `NODE_ENV=development` into the platform configuration of every service (`hope-v2-deployment/deployment/k8s/overlays/dev/kustomization.yaml:76543-76545`; the base has `LOG_LEVEL=info`). It is deliberate and platform-wide, so it is not "one wrong value". Narrow option, handed to the TASK-1174 session for its next deployment-repo change: `STT_LOG_LEVEL=info` for the speech service on dev (the logging package reads the service's own variable first, `packages/py-obs/src/hope_obs/config.py:131-134`), which keeps debug everywhere else and makes load tests carry the production log cost |
+
+Environment note for every reading from here on: since some time in the three hours before 05:40 UTC the NLP service holds a model on GPU 0 (2,308 MiB, `nlp.app`), beside the pool's engine (5,090 MiB). GPU 0 was idle for the 30 minutes before the proof started and neither the NLP nor the guardrail service handled a request in that time. It is memory only unless that service gets work; each proof step is checked for that.
 
 ## Change History
 
