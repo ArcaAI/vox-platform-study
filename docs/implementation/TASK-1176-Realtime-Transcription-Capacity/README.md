@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Review (investigation finished; experiment E1 has its baseline but the change itself is not applied yet, see §11) |
+| Status | Review (investigation and experiment E1 finished and reverted, see §11; the other options wait for the owner) |
 | Type | docs / investigation. No product code and no dev configuration was changed |
 | Tier | Standard for this pass. The proposals in §7 carry risk flags (config tier, infra, model load) and are sized there |
 | Branch | `dev-2.3` (docs only, not pushed) |
@@ -17,7 +17,7 @@
 - **The limit is GPU 0, counted in requests, not in audio.** The card finishes about 11 to 12 Whisper requests per second whatever their length, because every request pays one full 30-second encoder pass. One live session asks for about 1.6 requests per second.
 - The "eightfold gap" to the direct bench is fully explained by request count: a bench stream sends 0.14 requests per second, a live session 1.25 to 1.6. The gateway, Redis, the speech service, batching and LM Studio explain none of it.
 - Three levers raise it: fewer requests per session (partial cadence, finals first), a cheaper request (shorter encoder context), a second pool on GPU 1. Ranked in §7.
-- Next step: owner answers §9, then the configuration-only experiment in §8 (partial interval 500 to 1000 ms on the Global test agent).
+- Experiment E1 (partial interval 500 to 1000 ms, run and reverted, §11): final text p95 0.87 s instead of 1.38 s at 8 sessions and 1.74 s instead of 3.63 s at 12. That is worth about 2 to 3 more sessions at the same bar. Next step: owner answers §9.
 
 ## 1. Requirement analysis
 
@@ -198,7 +198,7 @@ Estimates use: budget of 9.5 healthy requests per second on GPU 0, 0.28 finals p
 
 | # | Option | What changes and where | Expected sessions on GPU 0 | Quality and latency | Effort, risk | Kind |
 |---|---|---|---|---|---|---|
-| 1 | Slower partial refresh | Agent parameter `streaming.partialIntervalMs` (content: the tenant's `Agent` row; schema range 100 to 5000 at `packages/workflow-contract/src/agent-schemas.ts:640`; seed 500 at `packages/database/src/prisma/db_main/seed/25-agents.ts:633`). 500 to 1000 ms gives about 0.95 requests per session-second; 1500 ms about 0.75 | **about 11** at 1000 ms, about 13 at 1500 ms | Finals unchanged in content. Tentative text refreshes every 1 s instead of 0.5 s. The semantic endpointer sees fewer hypotheses, so more utterances may end on the 350 ms silence timer | minutes; low risk; reversible | configuration only |
+| 1 | Slower partial refresh (**measured, §11**) | Agent parameter `streaming.partialIntervalMs` (content: the tenant's `Agent` row; schema range 100 to 5000 at `packages/workflow-contract/src/agent-schemas.ts:640`; seed 500 at `packages/database/src/prisma/db_main/seed/25-agents.ts:633`). 500 to 1000 ms gives about 0.95 requests per session-second; 1500 ms about 0.75 | **about 10 to 11** at 1000 ms (measured at 8 and 12, interpolated between), about 13 at 1500 ms (inferred) | Finals unchanged in content (not measured). Tentative text arrived about every 1.5 s per session instead of every 1.1 s. The share of semantic cuts did not fall (§11 R-5) | minutes; low risk; reversible | configuration only |
 | 2 | Finals first, partials only when there is room | `apps/stt`: finals never wait behind partials; a partial is skipped (not queued) when the engine round trip or in-flight count for the pool is above a threshold. Optionally vLLM priority scheduling (`apps/vllm/src/hope_vllm/engine/vllm_backend.py:343-356`, per-request priority) | **16 to 20** with finals on time and the partial refresh stretching to 2 to 3 s at the top; finals alone would allow about 30 | Under load the tentative text gets slower instead of the final text getting late. No change when lightly loaded | 2 to 4 days with tests; medium risk (streaming loop) | code |
 | 3 | Cheaper request: shorter encoder context | A variant of the same fine-tune with the encoder limited to 10 or 15 s (500 or 750 positions) instead of 30 s, registered as its own `AiModel` row (configuration, SYSTEM). vLLM's encoder already slices positions to the input length (`whisper.py:576` in vLLM 0.33.0) but its processor fixes the length at `max_source_positions` (`whisper.py:714-715`), so the variant needs its own `config.json` and `preprocessor_config.json` and a sliced position table. The whisper.cpp row of this fine-tune already runs `audioCtx` 768 (TASK-994) | request cost about 95 ms to about 56 ms (15 s) or 43 ms (10 s): **budget x1.7 to x2.2**, so about 14 to 17 alone, about 20 with option 1 (the engine core thread, about 20 requests per second, becomes the next limit) | Must be measured on the ml, en and code-switch sets before use; requests longer than the context must be split, so `partialWindowSec` and the final window must fit | 2 to 3 days spike and evaluation, then registry work; medium risk (accuracy); **needs owner approval to load a model** | model variant plus small code or registry work |
 | 4 | Second pool on GPU 1 | Deployment repo: an `asr-gpu1` instance from `components/vllm-instance` with `CUDA_VISIBLE_DEVICES` "1". The Service `hope-vllm-asr` already selects every instance of the pool, and the speech service opens a connection per request, so requests spread across both | **up to x2** while LM Studio is idle | Speech and note generation slow each other when both run; GPU 1 gets as hot as GPU 0 | hours; medium risk (LLM latency, residency admission); **needs owner approval to load a model on GPU 1** | deployment configuration |
@@ -218,12 +218,12 @@ Looked at and not recommended for capacity:
 | Removing a hop (Redis, the pool wrapper) | The hops cost under 30 ms and under one CPU core in total. No capacity in it |
 | Dedicating GPU 0 | It already is dedicated |
 
-**Recommended order and the session count after each step** (dev, GPU 0, short bursts; only the first row is measured):
+**Recommended order and the session count after each step** (dev, GPU 0, short bursts; the first two rows are measured):
 
 | Step | Sessions |
 |---|---|
 | Today | 8 (measured) |
-| 1. Partial interval 1000 ms on the vLLM agent | about 11 |
+| 1. Partial interval 1000 ms on the vLLM agent | about 10 to 11 (8 and 12 measured, §11) |
 | 2. Finals first, adaptive partials; cap raised (options 2, 6) | 16 to 20 |
 | 3. Shorter encoder context (option 3) | about 20 at a steady 1 s refresh; 30 or more with adaptive partials |
 | 4. Second pool on GPU 1 (options 4, 7) | about 40 while the LLM is idle |
@@ -245,7 +245,7 @@ Nothing here is approved. Each phase is its own change with its own gates.
 
 | ID | Change | Revert | Measure |
 |---|---|---|---|
-| E1 | `parameters.streaming.partialIntervalMs` 500 to 1000 on the agent `realtime-transcription-vllm` in the Global tenant (`50000000-…`), through the admin agent API. TASK-1174 found no real use of this agent on dev | set 500 again the same way (if the edit creates agent versions, two extra versions remain in the Global tenant) | live 8 and 12 sessions, 100 s each, before and after, same audio and guard |
+| E1 (**done and reverted, §11**) | `parameters.streaming.partialIntervalMs` 500 to 1000 on the agent `realtime-transcription-vllm` in the Global tenant (`50000000-…`), through the admin agent API. TASK-1174 found no real use of this agent on dev | set 500 again the same way (if the edit creates agent versions, two extra versions remain in the Global tenant) | live 8 and 12 sessions, 100 s each, before and after, same audio and guard |
 | E3 | No setting changes: hold 4 and then 6 live sessions for up to 10 minutes under the 88 °C guard | none needed | whether the card settles below 88 °C, and the clock and latency once warm. Exceeds the 100 s step rule, hence listed here |
 
 ## 9. Open questions for the owner
@@ -255,7 +255,7 @@ Nothing here is approved. Each phase is its own change with its own gates.
 | Q1 | Is TASK-1176 the right number for this ticket? | Yes (1175 was the highest in `docs/implementation` and `git log`) |
 | Q2 | Which latency bar defines a usable session? | Final text p95 at most 1.0 s after the audio, tentative text refreshed at least every 1.5 s |
 | Q3 | Is a tentative-text refresh of 1 s instead of 0.5 s acceptable to clinicians? | Yes as the default for the vLLM agent; keep 0.5 s only where the owner wants it |
-| Q4 | Run E1 on the Global test agent? | Yes |
+| Q4 | Run E1 on the Global test agent? | Answered: approved and run on 2026-11-11 (§11). Open follow-up: set 1000 ms for good on the agents the owner names |
 | Q5 | May a shorter-context copy of the served fine-tune be loaded on GPU 0 of the GPU host for a spike (under 10 GiB, removed afterwards)? | Yes, after P1 and P2 are decided |
 | Q6 | May a second speech pool share GPU 1 with LM Studio on dev? | Only after option 3, and with a latency check on note generation |
 | Q7 | Can the GPU node's cooling be improved, and may E3 run? | Yes to E3; cooling is the owner's call |
@@ -274,11 +274,11 @@ Nothing here is approved. Each phase is its own change with its own gates.
 |---|---|
 | Sustained capacity (thermal steady state) | steps are limited to about 100 s; proposed as E3 |
 | Behaviour above 16 sessions and the refusal at the cap of 20 | the brief limits live load to 16 |
-| Any option in §7, including E1 | each needs the owner's approval |
+| Any option in §7 other than E1 | each needs the owner's approval |
 | The production card | out of scope |
 | Clock behaviour at or above 88 °C | no sample reached 88 °C |
 
-**Left on dev:** 34 short realtime sessions of synthetic audio in the Global tenant from the test user (6 and 8 in the investigation, 8 and 12 in the E1 baseline), on top of those from TASK-1174. Test files removed from the `hope-stt` pod (checked after each direct step); temporary kubeconfig deleted; GPU 0 idle and cooling; alerts as at the start.
+**Left on dev:** 64 short realtime sessions of synthetic audio in the Global tenant from the test user (14 in the investigation, 50 in E1), on top of those from TASK-1174, and one deprecated agent version row from E1 (§11). Test files removed from the `hope-stt` pod (checked after each direct step); temporary kubeconfig deleted; GPU 0 idle and cooling; alerts as at the start.
 
 **Evidence** (`evidence/`, counts and timings only)
 
@@ -292,9 +292,9 @@ Nothing here is approved. Each phase is its own change with its own gates.
 | `2026-11-11-direct-w2-n16.json`, `-w2-n24.json`, `-w28-n96.json` | direct bench results |
 | `stage-readings.py` | the reader used for the two readings files |
 
-## 11. Experiment E1: partial interval 500 to 1000 ms (2026-11-11, baseline only so far)
+## 11. Experiment E1: partial interval 500 to 1000 ms (2026-11-11, run and reverted)
 
-**Approval record.** 2026-11-11, relayed by the TASK-1174 session: asked "Run the partial-interval experiment (500 to 1000 ms) on the Global test agent?", the owner answered "Yes, run it". Scope: E1 only (set 1000 on the agent `realtime-transcription-vllm` in the Global tenant through the admin agent API, measure, set back to 500). E3, the model spike, GPU 1 and every other change are not approved.
+**Approval record.** 2026-11-11, first relayed by the TASK-1174 session, then given by the owner in this session ("Approved, please go ahead"). The relayed wording: asked "Run the partial-interval experiment (500 to 1000 ms) on the Global test agent?", the owner answered "Yes, run it". Scope: E1 only (set 1000 on the agent `realtime-transcription-vllm` in the Global tenant through the admin agent API, measure, set back to 500). E3, the model spike, GPU 1 and every other change are not approved.
 
 **State before any change** (read 02:12 UTC through `GET /admin/agents`)
 
@@ -327,11 +327,64 @@ Nothing here is approved. Each phase is its own change with its own gates.
 
 The guard did not fire. At 12 sessions the engine is at its limit (11.1 requests per second) and the skip-if-busy rule has already stretched the partial cadence to 0.92 requests per session-second, the level the 1000 ms setting is expected to give by itself; finals wait behind partials (p95 3.6 s). Under load fewer utterances end on a semantic cut (40 % at 8 sessions, 33 % at 12).
 
-**Status: the change is NOT applied.** The first write (branching version 2) was refused by this session's permission check: a change to a shared dev resource needs the owner's go-ahead given in this session, and an approval relayed by another session does not count there. Nothing was created; the agent row was read back unchanged (version 1, active, 500, row version `"1"`). The 1000 ms steps and the revert check are not run.
+**The change** (02:31:05 to 02:31:06 UTC, log in `evidence/2026-11-11-e1-agent-change.log`)
 
-**To finish E1** once the owner approves it in this session: set 1000 as above, confirm from a new session's resolved spec (`stt:session:<id>` in Redis, `streaming.partialIntervalMs`) and from the request rate that it took effect, repeat the 8 and 12 steps, re-activate version 1, read the row back and run one short step to see the rate return.
+| Step | Result |
+|---|---|
+| Branch version 2 from version 1 | 201, draft `01a1c871-d538-7763-8b27-fe6c85f139fe` |
+| Patch `parameters.streaming.partialIntervalMs` to 1000 (`If-Match "1"`) | 200; the only parameter difference to version 1 |
+| Publish and activate version 2 | 200; version 1 stays `PUBLISHED`, no longer active. Advisory warning `LANGUAGE_MODE_DEGRADED` (the agent's `ml-en` mode on this engine; not caused by this change) |
+| Compiled configuration, version 1 against version 2 | `parameters.streaming.partialIntervalMs` 500 to 1000, plus a `requiredVariables` key that today's compiler adds; nothing else |
 
-Evidence: `evidence/2026-11-11-e1-base500-live-{8,12}.{md,json}`, `…-gpu-samples.log`, `2026-11-11-e1-base500-stage-readings.json`.
+**Did the running path use it?** Yes, at once, with no restart and no cache to clear. A session opened 15 s after the publish carried agent version 2 and `streaming.partialIntervalMs` 1000 in its resolved spec (read from Redis `stt:session:<id>`), and the engine request rate at 8 sessions fell from 10.2 to 7.4 per second. GPU processes and memory were unchanged (5,090 MiB on GPU 0, LM Studio's two on GPU 1): no model was loaded.
+
+**Before and after** (100 s per step, same audio, same guard, each step from 50 °C or below; the guard never fired)
+
+| Reading | 8 at 500 ms | 8 at 1000 ms, run 1 | 8 at 1000 ms, run 2 | 12 at 500 ms | 12 at 1000 ms |
+|---|---|---|---|---|---|
+| Time (UTC) | 02:13 | 02:31 | 02:43 | 02:18 | 02:36 |
+| Sessions started / lost | 8 / 0 | 8 / 0 | 8 / 0 | 12 / 0 | 12 / 0 |
+| End of audio span to final, p50 / p95 | 0.65 / 1.38 s | 0.42 / 7.16 s (see U-1) | **0.40 / 0.87 s** | 1.11 / 3.63 s | **0.82 / 1.74 s** |
+| Partial latency, p50 / p95 | 0.63 / 1.15 s | 0.40 / 1.32 s | 0.40 / 0.80 s | 1.00 / 2.17 s | 0.70 / 1.60 s |
+| Finals / partials received | 231 / 716 | 228 / 499 | 236 / 521 | 338 / 637 | 354 / 610 |
+| Engine requests per second | 10.2 | 7.4 | 7.7 | 11.1 | 10.7 |
+| Engine requests per session-second | 1.27 | 0.93 | 0.96 | 0.92 | 0.89 |
+| Cancelled requests (499) per second | 0.65 | 0.17 | 0.13 | 1.28 | 0.92 |
+| Engine request mean / p95 | 0.51 / 0.98 s | 0.31 / 0.80 s | 0.34 / 0.88 s | 0.89 / 1.97 s | 0.67 / 1.73 s |
+| Gateway commit latency p95 | 1.48 s | 0.94 s | 0.97 s | 4.06 s | 2.10 s |
+| Tokens per engine request | 14.9 | 17.4 | 18.0 | 14.8 | 16.1 |
+| Finals per second by reason: semantic / silence timer | 0.88 / 1.30 | 1.03 / 1.08 | 1.17 / 1.07 | 1.05 / 2.12 | 1.18 / 2.25 |
+| GPU 0 utilisation avg, power avg, peak temperature | 98 %, 66 W, 83 °C | 58 %, 52 W, 83 °C | 66 %, 59 W, 84 °C | 100 %, 69 W, 87 °C | 96 %, 61 W, 87 °C |
+| Refusals (429 / 503), dropped utterances | 0, 0 | 0, 0 | 0, 0 | 0, 0 | 0, 0 |
+| Close codes | 1000 x 8 | 1000 x 8 | 1000 x 8 | 1000 x 12 | 1000 x 12 |
+
+**Findings**
+
+| # | Finding |
+|---|---|
+| R-1 | **The setting does what §3 predicts.** Requests per session-second fell from 1.27 to 0.93 to 0.96 at 8 sessions (predicted about 0.95). The card went from saturated (98 %) to about 60 to 65 % |
+| R-2 | **Latency at 8 sessions improved by about a third**: final p95 1.38 s to 0.87 s, partial p95 1.15 s to 0.80 s, engine p95 0.98 s to 0.88 s. Eight sessions at 1000 ms behave like six at 500 ms (0.73 s, §4.2) |
+| R-3 | **At 12 sessions final p95 halved**, 3.63 s to 1.74 s, although the request rate hardly moved (11.1 to 10.7 per second): load had already stretched the cadence to 0.92 per session-second, and the setting removed the last excess at the knee (engine queue wait 121 ms to 36 ms, cancelled requests 1.28 to 0.92 per second). Twelve sessions are still at the card's limit (96 %) |
+| R-4 | **The estimate "about 11 sessions" holds, a little on the high side.** At the bar met by 8 sessions today (p95 1.2 to 1.7 s over four runs), linear interpolation between the 8 and 12 readings (0.87 and 1.74 s) gives 9.5 to 11.8 sessions, about 10 for tonight's baseline value of 1.38 s. 10 and 11 were not run. One run per cell; run-to-run spread at 8 sessions and 500 ms alone is 1.18 to 1.67 s |
+| R-5 | **Endpointing did not get worse.** The share of utterances ended by a semantic cut rose from 40 % to 49 to 52 % at 8 sessions and stayed at 33 to 34 % at 12. The endpointer more often had no hypothesis yet (`no_hypothesis` 11.6 to about 16.5 decisions per second) and less often one that was too short (`too_short` 9.4 to about 4.3). The number of finals did not change (231, 228, 236) |
+| R-6 | **The cost to the user is the refresh rate of tentative text**: 716 partials became about 510 at 8 sessions (one per 1.5 s per session instead of one per 1.1 s). Each partial carries more new words (tokens per request 14.9 to about 17.7) |
+| U-1 | **Unexpected, and not caused by the setting: two of the eight sessions in run 1 stalled for about 10 s.** Their audio reached the speech service about 10 s late and then in a burst (the preprocessor's stream clock in the debug log fell 10 to 11 s behind wall time at 02:32:32 to 02:32:42 and caught up within 4 s). The speech service's per-frame ingest lag stayed under 0.5 s and engine latency was normal the whole time, so the delay arose before the gateway wrote the frames to Redis: on the load driver's connection or the gateway socket. Cause not established. The other six sessions had p95 0.64 to 1.9 s. The step was repeated once (run 2) and was clean |
+| U-2 | No transcript content was compared; this experiment measured timing and counts only. Finals decode the whole utterance either way (§2 row 7), so their content should not depend on the interval, but that is not measured here |
+
+**Revert** (02:45:33 UTC)
+
+| Check | Result |
+|---|---|
+| `POST /admin/agents/{version 1}/activate` | 200; version 1 `PUBLISHED`, active, `partialIntervalMs` 500 |
+| Version 1 read back | same compiled-config checksum `sha256:8b3d51ce…183a`, row version still `"1"`, published date unchanged; `updatedAt` is now 2026-11-11T02:45:33Z (the pointer move) |
+| Version 2 | deprecated (`DEPRECATED`, not active, 1000 ms). It remains as a row in the Global tenant |
+| New session after the revert (02:49:29) | resolved spec carries agent version 1 and `partialIntervalMs` 500 |
+| Short run, 2 sessions, 60 s | 3.2 engine requests per second = 1.6 per session-second, the value before the experiment (§3); final p50 / p95 0.25 / 0.46 s |
+| Usage and assignments | unchanged: no workflow and no assignment names the agent |
+
+**Residue on dev.** One extra agent version row (version 2, deprecated) on `realtime-transcription-vllm` in the Global tenant; 50 short realtime sessions of synthetic audio from the test user (8, 12, 8, 12, 8, 2). No setting, model or workload differs from before the experiment.
+
+Evidence: `evidence/2026-11-11-e1-base500-live-{8,12}.*`, `…-e1-ms1000-live-{8,8b,12}.*`, `…-e1-revert500-live-2.*` (driver reports and GPU samples), `2026-11-11-e1-stage-readings.json`, `2026-11-11-e1-agent-change.log`.
 
 ## Change History
 
@@ -339,3 +392,4 @@ Evidence: `evidence/2026-11-11-e1-base500-live-{8,12}.{md,json}`, `…-gpu-sampl
 |---|---|
 | 2026-11-11 | Ticket created; investigation run and written up. Status Review, waiting for the owner on §9 |
 | 2026-11-11 | E1 approved by the owner (relayed). Pre-change state recorded and baseline at 500 ms run for 8 and 12 sessions (§11). The change to 1000 ms was not applied: the write needs the owner's approval in this session |
+| 2026-11-11 | Owner approved E1 in this session. Version 2 with 1000 ms published, measured at 8 and 12 sessions, version 1 re-activated and verified, version 2 deprecated. Results in §11; summary, §7 and §8 updated |
