@@ -7,9 +7,10 @@
  * Loads no model, calls no engine. The only write is the autoscale policy on a throwaway pool, which is removed in
  * afterAll. If the pool cannot be created on this stack the happy-path tests skip VISIBLY with the reason.
  *
- * AC-12: every new route answers a tenant admin and an API key exactly like the existing residency route
+ * AC-12: every new residency route answers a tenant admin and an API key exactly like the existing residency route
  * (`GET admin/model-residency/vllm`) answers them today — that status is read at run time and compared, and it must
- * not be 2xx.
+ * not be 2xx. The breakdown sits on the TASK-1166 activity controller and keeps ITS gate (README AC-12 clarification,
+ * 2026-11-12): API keys are refused, and a tenant admin reads its OWN tenant only, never the platform view.
  */
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { DEFAULT_TENANT_KEY, SEEDED_API_KEY, SEEDED_USERS, loginUser } from '../../../../tests/helpers';
@@ -251,15 +252,24 @@ test.describe('TASK-1178 — model residency workspace', () => {
         : request.put(route.path, { headers, data: route.data });
     }
 
-    test('a tenant admin is refused on every new route, like the existing residency route', async ({ request }) => {
+    test('a tenant admin is refused on every new residency route, like the existing residency route', async ({ request }) => {
       const headers = await bearer(request, 'tenant');
       const baseline = (await request.get(EXISTING_ROUTE, { headers })).status();
       expect([401, 403, 404]).toContain(baseline);
-      for (const route of routes) {
-        // The inference-activity route is its own controller; it must still not serve a tenant admin the platform view.
+      for (const route of routes.filter((r) => !r.path.startsWith(BREAKDOWN))) {
         const status = (await call(request, headers, route)).status();
         expect(status, `${route.method} ${route.path}`).toBe(baseline);
       }
+    });
+
+    test('a tenant admin reads the breakdown for its own tenant only, never the platform view', async ({ request }) => {
+      const headers = await bearer(request, 'tenant');
+      const res = await request.get(`${BREAKDOWN}?groupBy=tenant&from=${from}&to=${to}`, { headers });
+      expect(res.status()).toBe(200);
+      const body = await res.json();
+      // Scoped to the caller's tenant: at most one tenant group, nothing folded into Other.
+      expect(body.groups.length).toBeLessThanOrEqual(1);
+      expect(body.other).toBeNull();
     });
 
     test('an API key is refused on every new route, like the existing residency route', async ({ request }) => {
