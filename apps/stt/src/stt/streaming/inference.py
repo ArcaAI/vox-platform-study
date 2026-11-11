@@ -53,6 +53,7 @@ from stt.streaming.local_agreement_streamer import SEAM_WINDOW_S, seam_repeat_le
 from stt.streaming.preprocessor import AudioUtterance, compute_level_dbfs
 from stt.streaming.redis_streams import ResultPublisher
 from stt.streaming.schemas import SegmentResult
+from stt.streaming.vllm_asr import PartialSkipped, decode_kind_scope
 
 logger = structlog.get_logger(__name__)
 _MAX_SEGMENT_TEXT_CHARS = 1200
@@ -1552,7 +1553,15 @@ class StreamingInferenceWorker:
         # window, publishing that as if it were normal (N-1). Acceptance is now
         # decided by signature above; a `TypeError` from within the decode
         # propagates to `process_utterance`, which logs it.
-        with track_model_inference(self._active_pipeline_id or "unknown"):
+        # TASK-1176 — the decode kind reaches the `vllm` adapter as a context mark, not
+        # an argument: every other engine's callable is called exactly as before. A
+        # skipped partial ran no inference, so it records no latency sample.
+        with (
+            track_model_inference(
+                self._active_pipeline_id or "unknown", skip_latency_on=(PartialSkipped,)
+            ),
+            decode_kind_scope("final" if utterance.is_final else "partial"),
+        ):
             result = self._asr_pipeline(
                 utterance.samples,
                 utterance.sample_rate,
@@ -2104,6 +2113,26 @@ class StreamingInferenceWorker:
 
         try:
             inference_out = await self._run_inference(utterance)
+        except PartialSkipped:
+            # TASK-1176 — the `vllm` pool had no room for a partial on this attempt.
+            # Not a failure (no error, no engine-switch evidence, no retry); this tick
+            # simply publishes nothing, and the commit policy's raw text stays as is.
+            logger.debug(
+                "stt.streaming.partial_skipped",
+                session_id=session_id,
+                utterance_index=utterance.utterance_index,
+            )
+            return SegmentResult(
+                text="",
+                start_time=utterance.start_time,
+                end_time=utterance.end_time,
+                is_final=False,
+                speaker_id=None,
+                speaker_confidence=0.0,
+                inference_ms=0.0,
+                utterance_index=utterance.utterance_index,
+                pipeline_id=self._active_pipeline_id,
+            )
         except Exception as exc:
             logger.error(
                 "Partial ASR inference failed",
