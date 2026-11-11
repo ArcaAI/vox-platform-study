@@ -206,6 +206,26 @@ else is 0, clamped to M - 1).
   `pool` is the connection host up to its first dot (`hope-vllm-asr`), never a URL or
   port. Do not set M or R on an environment before the TASK-1174 scale and capacity
   rules read these two series (ticket README §13.3).
+- **Span per engine attempt (W-35).** Each HTTP attempt to the pool runs inside a
+  `stt.vllm.transcribe` span (CLIENT) with exactly `stt.vllm.pool`, `stt.vllm.decode`,
+  `stt.vllm.attempt` (0-based), `stt.vllm.model`, `stt.vllm.audio_seconds` and, when a
+  response arrived, `http.response.status_code`. Never text, audio, prompt, tenant,
+  session or URL; the exception is not recorded on it (a transport failure is an ERROR
+  status carrying the exception class). The slot wait is outside it and a skipped partial
+  creates none. The `traceparent` sent to the pool is taken inside the span, so the pool
+  continues from it. Tracing off (no OTLP endpoint): the no-op tracer, no trace header.
+- **Late audio (W-36).** `stt_streaming_stream_clock_lag_seconds` (no labels): how far a
+  session's audio clock is behind wall time, `(now - anchor wall time) - (audio seconds
+  fed since the anchor)`, clamped at 0, sampled about once a second per session from the
+  frame handler. The anchor is the session's first audio frame; it is re-taken on capture
+  pause and on resume (the gateway drops paused audio itself), on a seq gap (frames the
+  platform never saw), and a recovered session anchors afresh. An audio clock found ahead
+  of wall time moves the anchor back, so an early burst cannot hide a later stall. Real
+  time reads about 0; a 10 s stall reads about 10 s on the first frame after it and decays
+  as the burst is consumed. `stt_ingest_lag_seconds` only covers gateway to STT.
+- **Temperature (F-1).** The form field `temperature` is the agent's resolved
+  `decoding.temperature` (the base rung of `InferenceConfig.temperature`), clamped to the
+  route's [0, 1]; a spec without one sends `0`, as before. Live and batch paths alike.
 
 ### API endpoints
 Health lives under `/api/v1`; internal, streaming and voice-profile routers

@@ -2373,7 +2373,7 @@ class BatchTranscriptionService:
         a job without one is refused rather than sent without ``X-Tenant-Id``. The
         request id rides the bound job context (``outbound_context_headers``).
         """
-        from ..streaming.vllm_asr import vllm_recognize_windows
+        from ..streaming.vllm_asr import spec_temperature, vllm_recognize_windows
 
         if not isinstance(tenant_id, str) or not tenant_id:
             raise TranscriptionError(
@@ -2398,6 +2398,7 @@ class BatchTranscriptionService:
             service_token=real_secret(get_settings().internal_access_token),
             retry=getattr(config, "retry_batch", None),
             decode_kind="batch",  # TASK-1176: batch windows are not counted as live finals
+            temperature=spec_temperature(config),  # TASK-1176 F-1: the agent's, else 0
         )
         if progress_callback:
             progress_callback(1.0)

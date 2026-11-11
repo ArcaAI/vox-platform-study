@@ -4172,7 +4172,11 @@ class SessionManager:
         mandatory on the wire — with ``VllmSessionContextError``, so the session falls
         through to its fallback chain instead of failing every utterance.
         """
-        from stt.streaming.vllm_asr import VllmSessionContextError, vllm_recognize_windows
+        from stt.streaming.vllm_asr import (
+            VllmSessionContextError,
+            spec_temperature,
+            vllm_recognize_windows,
+        )
 
         config = loaded_model.model
         language = getattr(inference_config, "language", None)
@@ -4191,6 +4195,8 @@ class SessionManager:
         service_token = real_secret(get_settings().internal_access_token)
         default_window = getattr(inference_config, "max_decode_window_sec", None)
         retry = getattr(inference_config, "retry_live", None)
+        # TASK-1176 F-1 — the agent's resolved `decoding.temperature` (0 when it has none).
+        temperature = spec_temperature(inference_config)
 
         async def run_vllm_inference(
             samples: np.ndarray,
@@ -4210,6 +4216,7 @@ class SessionManager:
                 request_id=None,
                 service_token=service_token,
                 retry=retry,
+                temperature=temperature,
             )
 
         # The missing `prompt` parameter is deliberate (see above): tell the inference

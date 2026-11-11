@@ -37,6 +37,7 @@ import contextlib
 import contextvars
 import functools
 import ipaddress
+import math
 import ssl
 import time
 import weakref
@@ -312,6 +313,32 @@ def _headers(
     return headers
 
 
+def spec_temperature(inference_config: Any) -> float:
+    """The agent's decoding temperature from ``InferenceConfig.temperature`` (TASK-1176 F-1).
+
+    The field is a LADDER (faster-whisper takes one); this route takes one value, so only the
+    BASE rung is expressible — the same rule as the whisper.cpp adapter. ``spec.py`` sends
+    ``[decoding.temperature]`` when the spec has one; the dataclass default ladder starts at
+    0.0, so a spec without one keeps the 0 this adapter always sent.
+    """
+    value = getattr(inference_config, "temperature", None)
+    if isinstance(value, (list, tuple)):
+        value = value[0] if value else None
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    return 0.0
+
+
+def temperature_field(temperature: float) -> str:
+    """The form value: clamped to the route's [0, 1] (it answers 400 outside), shortest form.
+
+    A non-finite value is 0 (today's behaviour), never a 400 on every utterance.
+    """
+    if not math.isfinite(temperature):
+        return "0"
+    return f"{min(max(float(temperature), 0.0), 1.0):g}"
+
+
 #: The span around one engine attempt (TASK-1176, standard W-35).
 ENGINE_SPAN_NAME = "stt.vllm.transcribe"
 
@@ -383,6 +410,7 @@ async def vllm_recognize_utterance(
     started_at: float | None = None,
     abandoned: asyncio.Event | None = None,
     decode_kind: str | None = None,
+    temperature: float = 0.0,
 ) -> dict[str, Any]:
     """Transcribe one window via ``POST {base_url}/audio/transcriptions``.
 
@@ -411,6 +439,10 @@ async def vllm_recognize_utterance(
     its slot is taken, so with retries and windows its ``_count`` is not a number of
     decodes; a wait ended by cancellation (or by a skip) is not recorded.
 
+    ``temperature`` is the agent's resolved decoding temperature (:func:`spec_temperature`),
+    sent clamped to the route's range [0, 1] (:func:`temperature_field`); the default 0.0 is
+    what this adapter always sent before (TASK-1176 F-1).
+
     Raises:
         PartialSkipped: a partial found no room on a bounded pool on this attempt (not a
             failure; on a re-entry after a backoff it was sent once before).
@@ -434,7 +466,7 @@ async def vllm_recognize_utterance(
         "model": config.model_slug,
         "language": primary,
         "response_format": "verbose_json",
-        "temperature": "0",
+        "temperature": temperature_field(temperature),
     }
     if prompt:
         data["prompt"] = prompt
@@ -576,6 +608,7 @@ async def vllm_recognize_windows(
     service_token: str,
     retry: tuple[int, float] | None = None,
     decode_kind: str | None = None,
+    temperature: float = 0.0,
 ) -> dict[str, Any]:
     """Transcribe audio of any length as ≤ 30 s windows, decoded concurrently.
 
@@ -595,7 +628,8 @@ async def vllm_recognize_windows(
 
     Every window carries the call's decode kind (``decode_kind``, else the context's
     mark, else ``final``) and takes a slot of its own, so the slot-wait histogram gets
-    one sample per window attempt (TASK-1176).
+    one sample per window attempt (TASK-1176). Every window carries the same
+    ``temperature`` (the agent's; default 0.0).
     """
     audio = np.asarray(samples, dtype=np.float32)
     spans = split_windows(audio, sample_rate, window_s)
@@ -618,6 +652,7 @@ async def vllm_recognize_windows(
                 started_at=started,
                 abandoned=abandoned,
                 decode_kind=kind,
+                temperature=temperature,
             )
         except Exception:
             # Set in the same step as the failure, before any queued window that the
