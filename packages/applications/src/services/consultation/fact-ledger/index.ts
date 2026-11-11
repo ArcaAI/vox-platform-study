@@ -6,3 +6,6 @@ export * from './fact-ledger.processor';
 export * from './fact-ledger-job-probe';
 export * from './fact-ledger.listener';
 export * from './fact-ledger.service.module';
+export * from './fact-ledger-opinion';
+export * from './fact-ledger-policy';
+export * from './fact-ledger-policy.module';

@@ -18,6 +18,10 @@
  *  - `noteAddons` (TASK-1092 w6d) — the platform blocks a tenant admin switches on or off for the
  *    case note this workflow writes: `{ recordedFacts?: boolean }` ("Today's Recorded Facts").
  *    Absent = enabled; only an explicit `false` turns an add-on off. Routing never reads it.
+ *  - `factLedger` (TASK-1177) — the workflow's fact-ledger opinion: `{ mode?, extractorAgentSlug? }`.
+ *    `mode` is `on` / `off` / `inherit` (absent = `inherit`: the tenant → SYSTEM setting
+ *    `consultation.factLedger.enabled` decides); `extractorAgentSlug` names the tenant agent that
+ *    extracts the ledger (absent = `fact-ledger-extraction`). Routing never reads it.
  *
  * ## One release of legacy (D-4)
  *
@@ -66,11 +70,21 @@ export interface WorkflowNoteAddons {
 /** The add-on keys `noteAddons` admits. */
 export const WORKFLOW_NOTE_ADDONS = Object.freeze(['recordedFacts'] as const);
 
+/** TASK-1177 — the workflow's fact-ledger opinion. `inherit` (or absent) defers to the settings cascade. */
+export const WORKFLOW_FACT_LEDGER_MODES = Object.freeze(['on', 'off', 'inherit'] as const);
+export type WorkflowFactLedgerMode = (typeof WORKFLOW_FACT_LEDGER_MODES)[number];
+
+export interface WorkflowFactLedger {
+  readonly mode?: WorkflowFactLedgerMode;
+  readonly extractorAgentSlug?: string;
+}
+
 export interface WorkflowSettings {
   readonly connections: readonly WorkflowConnection[];
   readonly sources: readonly WorkflowSource[];
   readonly contextSchema?: WorkflowContextSchemaSetting;
   readonly noteAddons?: WorkflowNoteAddons;
+  readonly factLedger?: WorkflowFactLedger;
 }
 
 export interface EffectiveWorkflowSettings {
@@ -139,13 +153,32 @@ export function workflowSettingsProblems(value: unknown): string[] {
   if (object === undefined) return ['/settings: must be an object'];
   const problems: string[] = [];
   for (const key of Object.keys(object)) {
-    if (key !== 'connections' && key !== 'sources' && key !== 'contextSchema' && key !== 'noteAddons')
+    if (key !== 'connections' && key !== 'sources' && key !== 'contextSchema' && key !== 'noteAddons' && key !== 'factLedger')
       problems.push(`/settings/${key}: is not a workflow setting`);
   }
   problems.push(...enumListProblems(object.connections, '/settings/connections', WORKFLOW_CONNECTIONS));
   problems.push(...enumListProblems(object.sources, '/settings/sources', WORKFLOW_SOURCES));
   if (object.contextSchema !== undefined) problems.push(...contextSchemaProblems(object.contextSchema, '/settings/contextSchema'));
   if (object.noteAddons !== undefined) problems.push(...noteAddonsProblems(object.noteAddons, '/settings/noteAddons'));
+  if (object.factLedger !== undefined) problems.push(...factLedgerProblems(object.factLedger, '/settings/factLedger'));
+  return problems;
+}
+
+function factLedgerProblems(value: unknown, pointer: string): string[] {
+  const object = asObject(value);
+  if (object === undefined) return [`${pointer}: must be an object`];
+  const problems: string[] = [];
+  for (const [key, entry] of Object.entries(object)) {
+    if (key === 'mode') {
+      if (typeof entry !== 'string' || !(WORKFLOW_FACT_LEDGER_MODES as readonly string[]).includes(entry)) {
+        problems.push(`${pointer}/mode: must be one of ${WORKFLOW_FACT_LEDGER_MODES.map((name) => JSON.stringify(name)).join(', ')}`);
+      }
+    } else if (key === 'extractorAgentSlug') {
+      if (typeof entry !== 'string' || entry.trim().length === 0) problems.push(`${pointer}/extractorAgentSlug: must be a non-empty agent slug`);
+    } else {
+      problems.push(`${pointer}/${key}: is not a fact-ledger setting`);
+    }
+  }
   return problems;
 }
 

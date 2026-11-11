@@ -1,5 +1,5 @@
 {
-  "_comment": "TASK-1036 §3.5 — the CROSS-LANGUAGE fixture for workflow settings (@arcaai/workflow-contract `workflow-settings.ts`; Python mirror: lane B1): the shape validator (problem pointers), effectiveSettings (settings first, legacy kinds/protocols fallback), the WF-SET-001..004 implications and (TASK-1042) WF-SET-005 `liveAudio`: a stream-delivery Input kind no speech-to-text step's `audio` input reads. TASK-1092 w6d — `noteAddons` (`{ recordedFacts?: boolean }`): the case-note add-ons a tenant admin switches per workflow; absent = enabled. Asserted from packages/workflow-contract/src/__tests__/data-contract-fixtures.task1036.test.ts.",
+  "_comment": "TASK-1036 §3.5 — the CROSS-LANGUAGE fixture for workflow settings (@arcaai/workflow-contract `workflow-settings.ts`; Python mirror: lane B1): the shape validator (problem pointers), effectiveSettings (settings first, legacy kinds/protocols fallback), the WF-SET-001..004 implications and (TASK-1042) WF-SET-005 `liveAudio`: a stream-delivery Input kind no speech-to-text step's `audio` input reads. TASK-1092 w6d — `noteAddons` (`{ recordedFacts?: boolean }`): the case-note add-ons a tenant admin switches per workflow; absent = enabled. TASK-1177 — `factLedger` (`{ mode?: on|off|inherit, extractorAgentSlug?: string }`): the workflow's fact-ledger opinion; absent = inherit. Asserted from packages/workflow-contract/src/__tests__/data-contract-fixtures.task1036.test.ts.",
   "connections": ["api", "webhook", "sse", "socket"],
   "sources": ["consultation", "schedule"],
   "shape": [
@@ -85,6 +85,55 @@
     },
     {
       "value": {
+        "connections": ["api"],
+        "sources": ["consultation"],
+        "factLedger": {
+          "mode": "off"
+        }
+      },
+      "expectedPointers": []
+    },
+    {
+      "value": {
+        "connections": ["api"],
+        "sources": ["consultation"],
+        "factLedger": {
+          "mode": "inherit",
+          "extractorAgentSlug": "fact-ledger-extraction-long"
+        }
+      },
+      "expectedPointers": []
+    },
+    {
+      "value": {
+        "connections": ["api"],
+        "sources": [],
+        "factLedger": {}
+      },
+      "expectedPointers": []
+    },
+    {
+      "value": {
+        "connections": ["api"],
+        "sources": [],
+        "factLedger": false
+      },
+      "expectedPointers": ["/settings/factLedger"]
+    },
+    {
+      "value": {
+        "connections": ["api"],
+        "sources": [],
+        "factLedger": {
+          "mode": "sometimes",
+          "extractorAgentSlug": "",
+          "chunkTokens": 10
+        }
+      },
+      "expectedPointers": ["/settings/factLedger/mode", "/settings/factLedger/extractorAgentSlug", "/settings/factLedger/chunkTokens"]
+    },
+    {
+      "value": {
         "connections": ["ftp"],
         "sources": []
       },
@@ -144,6 +193,28 @@
     }
   ],
   "effective": [
+    {
+      "name": "declared-settings-with-fact-ledger",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          { "id": "n_trigger", "type": "core.trigger", "config": { "kinds": ["consultation"] } },
+          { "id": "n_output", "type": "core.output", "config": {} }
+        ],
+        "edges": [],
+        "settings": {
+          "connections": ["api"],
+          "sources": ["consultation"],
+          "factLedger": { "mode": "off", "extractorAgentSlug": "fact-ledger-extraction" }
+        }
+      },
+      "expected": {
+        "connections": ["api"],
+        "sources": ["consultation"],
+        "contextSchema": null,
+        "origin": "settings"
+      }
+    },
     {
       "name": "declared-settings-with-note-addons",
       "graph": {

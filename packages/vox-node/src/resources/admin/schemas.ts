@@ -6972,7 +6972,7 @@ export interface NoteCoverageGapResponse {
   category: 'allergy' | 'medication' | 'vital' | 'other';
   /** The coverage report`s own sentence, verbatim. Patient data. */
   detail: string;
-  /** The coverage check that raised the gap, verbatim from the stored report (`missing_fact`, `number_mismatch`, `unresolved_citation`, `ungrounded`, `ledger_unavailable`). */
+  /** The coverage check that raised the gap, verbatim from the stored report (`missing_fact`, `number_mismatch`, `unresolved_citation`, `ungrounded`, `ledger_unavailable`, `ledger_disabled`). */
   kind: string;
   /** `true` for an allergy, medication or vital gap. */
   safetyCritical: boolean;

@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import {
   AgentTask,
   AiActivityKind,
@@ -100,6 +100,22 @@ export class FactLedgerOutputError extends Error {
   readonly code = FACT_LEDGER_OUTPUT_INVALID;
 }
 
+/** The code a terminal extractor-agent failure carries (on the run, the error and the failed job). */
+export const FACT_LEDGER_AGENT_UNAVAILABLE = 'FACT_LEDGER_AGENT_UNAVAILABLE';
+
+/**
+ * TASK-1177 AC-10 — the extractor agent the policy names is missing, inactive, unpublished or not a
+ * TEXT_GENERATION agent in the tenant. Nothing a retry changes until an admin acts, so it is
+ * TERMINAL like {@link FactLedgerOutputError}: never retried by the worker, never re-run by the
+ * composer, and the composer stops waiting for it.
+ */
+export class FactLedgerAgentUnavailableError extends Error {
+  readonly code = FACT_LEDGER_AGENT_UNAVAILABLE;
+}
+
+/** The failure reasons after which no ledger is coming for that input (the queue's terminal set). */
+export const FACT_LEDGER_TERMINAL_CODES: readonly string[] = Object.freeze([FACT_LEDGER_OUTPUT_INVALID, FACT_LEDGER_AGENT_UNAVAILABLE]);
+
 /**
  * TASK-1094 B2 — the ONE repair call's message: the same labelled lines, then the shape the answer
  * must take. The agent's declared `outputSchema` already rides on every call as a `json_schema`
@@ -170,7 +186,16 @@ export class FactLedgerService {
     return stale;
   }
 
-  async buildForEncounter(input: { tenantId: string; consultationId: string; encounterSeq: number }): Promise<FactLedgerBuildResult> {
+  /**
+   * `extractorAgentSlug` — TASK-1177: the agent the fact-ledger policy names (the governing workflow's
+   * `factLedger.extractorAgentSlug`); absent ⇒ the built-in `fact-ledger-extraction`.
+   */
+  async buildForEncounter(input: {
+    tenantId: string;
+    consultationId: string;
+    encounterSeq: number;
+    extractorAgentSlug?: string | null;
+  }): Promise<FactLedgerBuildResult> {
     const { tenantId, consultationId, encounterSeq } = input;
     const encounter = await this.readEncounterInput(consultationId, encounterSeq);
     if (!encounter.inputDigest) return { status: 'skipped', reason: 'empty', inputDigest: null };
@@ -183,8 +208,14 @@ export class FactLedgerService {
     const lines = await this.renderLines(encounter, decrypt);
     const chunks = chunkLines(lines, await this.chunkInputTokens(tenantId));
 
-    const agent = await this.agentResolver.resolve({ tenantId, task: AgentTask.TEXT_GENERATION, agentSlug: FACT_LEDGER_AGENT_SLUG });
     const runKeyOf = (callIndex: number): string => `${RUN_PRODUCER}:${consultationId}:e${encounterSeq}-${inputDigest.slice(7, 23)}:${callIndex}`;
+    const agent = await this.resolveExtractor({
+      tenantId,
+      consultationId,
+      encounterSeq,
+      agentSlug: input.extractorAgentSlug?.trim() || FACT_LEDGER_AGENT_SLUG,
+      runKey: runKeyOf(0),
+    });
     const runBase = {
       tenantId,
       consultationId,
@@ -469,6 +500,37 @@ export class FactLedgerService {
   }
 
   /** A run record must never fail the ledger it describes. */
+  /**
+   * TASK-1177 AC-10 — the extractor, by slug in the job's tenant. A missing / inactive / wrong-task
+   * agent is a terminal {@link FactLedgerAgentUnavailableError} (recorded on an ERROR run so the
+   * console's activity view shows why the encounter has no ledger); any other failure stays
+   * retryable.
+   */
+  private async resolveExtractor(input: { tenantId: string; consultationId: string; encounterSeq: number; agentSlug: string; runKey: string }) {
+    const { tenantId, consultationId, encounterSeq, agentSlug, runKey } = input;
+    try {
+      return await this.agentResolver.resolve({ tenantId, task: AgentTask.TEXT_GENERATION, agentSlug });
+    } catch (error) {
+      if (!(error instanceof NotFoundException) && !(error instanceof BadRequestException)) throw error;
+      const at = new Date();
+      await this.recordRun({
+        tenantId,
+        consultationId,
+        encounterSeq,
+        runKey,
+        activityKind: AiActivityKind.FACT_LEDGER,
+        status: AiActivityRunStatus.ERROR,
+        agentSlug,
+        errorCode: FACT_LEDGER_AGENT_UNAVAILABLE,
+        callIndex: 0,
+        startedAt: at,
+        endedAt: at,
+        durationMs: 0,
+      });
+      throw new FactLedgerAgentUnavailableError(`Fact-ledger extractor agent '${agentSlug}' is not available in this tenant: ${error.message}`);
+    }
+  }
+
   private async recordRun(input: AiActivityRunInput): Promise<void> {
     if (!this.activityRuns) return;
     try {

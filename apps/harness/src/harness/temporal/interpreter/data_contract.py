@@ -525,6 +525,7 @@ def end_wired_fields(
 WORKFLOW_CONNECTIONS = ("api", "webhook", "sse", "socket")
 WORKFLOW_SOURCES = ("consultation", "schedule")
 WORKFLOW_NOTE_ADDONS = ("recordedFacts",)
+WORKFLOW_FACT_LEDGER_MODES = ("on", "off", "inherit")
 _LEGACY_PROTOCOL_CONNECTION = {"http": "api", "http-sse": "sse", "socket": "socket"}
 
 
@@ -564,14 +565,25 @@ def _valid_note_addons(value: Any) -> bool:
     )
 
 
+def _valid_fact_ledger(value: Any) -> bool:
+    """TASK-1177 — ``factLedger``: ``{ mode?: on|off|inherit, extractorAgentSlug?: str }``."""
+    if not isinstance(value, Mapping) or not set(value) <= {"mode", "extractorAgentSlug"}:
+        return False
+    mode_ok = "mode" not in value or value["mode"] in WORKFLOW_FACT_LEDGER_MODES
+    slug = value.get("extractorAgentSlug")
+    slug_ok = "extractorAgentSlug" not in value or (isinstance(slug, str) and bool(slug.strip()))
+    return mode_ok and slug_ok
+
+
 def _valid_settings(raw: Any) -> bool:
     return (
         isinstance(raw, Mapping)
-        and set(raw) <= {"connections", "sources", "contextSchema", "noteAddons"}
+        and set(raw) <= {"connections", "sources", "contextSchema", "noteAddons", "factLedger"}
         and _valid_enum_list(raw.get("connections"), WORKFLOW_CONNECTIONS)
         and _valid_enum_list(raw.get("sources"), WORKFLOW_SOURCES)
         and ("contextSchema" not in raw or _valid_context_schema(raw["contextSchema"]))
         and ("noteAddons" not in raw or _valid_note_addons(raw["noteAddons"]))
+        and ("factLedger" not in raw or _valid_fact_ledger(raw["factLedger"]))
     )
 
 

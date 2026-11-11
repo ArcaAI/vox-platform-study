@@ -15,6 +15,9 @@
  * TASK-1092 w6d — "Case note" add-ons: a switch for "Today's Recorded Facts" (on by default;
  * `graph.settings.noteAddons.recordedFacts`), written with the rest of the settings.
  *
+ * TASK-1177 — "Fact ledger": whether consultations this workflow governs get a fact ledger (use
+ * the tenant's setting, on, or off) and which agent extracts it (`graph.settings.factLedger`).
+ *
  * The header (lane C2a) opens it; keep the props contract stable.
  */
 import { useId, useState } from 'react';
@@ -27,20 +30,44 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  Field,
   FieldDescription,
+  FieldLabel,
   FieldLegend,
   FieldSet,
   Label,
+  RadioGroup,
+  RadioGroupItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Switch,
 } from '@arcaai/ui';
 import { toast } from 'sonner';
 import { IconLock } from '@tabler/icons-react';
-import { WORKFLOW_SOURCES, type WorkflowConnection, type WorkflowContextSchemaSetting, type WorkflowSource } from '@arcaai/workflow-contract';
+import {
+  WORKFLOW_SOURCES,
+  type WorkflowConnection,
+  type WorkflowContextSchemaSetting,
+  type WorkflowFactLedgerMode,
+  type WorkflowSource,
+} from '@arcaai/workflow-contract';
 import { useContextSchemaDefinition } from '@/shared/catalog';
 import { DIALOG_SIZE_CLASS } from '@/shared/dialog/dialog-size';
 import { SOURCE_COPY, connectionOptions, settingsDraftOf, toWorkflowSettings, withImpliedConnections, type SettingsDraft } from '../../lib/settings-model';
 import { useComposerData } from '../canvas/use-composer-data';
 import { ContextSchemaRefField } from '../inspector/context-schema-ref-field';
+
+/** TASK-1177 — the built-in extractor's slug; choosing it writes nothing (the default). */
+const BUILT_IN_EXTRACTOR = 'fact-ledger-extraction';
+
+const FACT_LEDGER_MODE_COPY: ReadonlyArray<{ value: WorkflowFactLedgerMode; label: string; description: string }> = [
+  { value: 'inherit', label: 'Use the tenant setting', description: 'The tenant’s fact-ledger setting decides (on unless a tenant or platform admin turned it off).' },
+  { value: 'on', label: 'On', description: 'Every encounter gets a fact ledger; the note’s coverage is checked against it.' },
+  { value: 'off', label: 'Off', description: 'No ledger at encounter stop and no coverage check. A ledger is still built when a long note does not fit without one.' },
+];
 
 export interface SettingsDialogProps {
   open: boolean;
@@ -188,6 +215,53 @@ export function SettingsDialog({ open, onOpenChange, readOnly }: SettingsDialogP
                 </span>
               </div>
             </div>
+          </FieldSet>
+
+          {/* TASK-1177 — the workflow's fact-ledger opinion. */}
+          <FieldSet disabled={readOnly}>
+            <FieldLegend>Fact ledger</FieldLegend>
+            <FieldDescription>The cited clinical facts extracted from each encounter. They check the case note’s coverage and shorten long multi-encounter notes.</FieldDescription>
+            <RadioGroup
+              value={draft.factLedgerMode ?? 'inherit'}
+              onValueChange={(next) => update({ factLedgerMode: next as WorkflowFactLedgerMode })}
+              disabled={readOnly}
+              name={`${uid}-fact-ledger-mode`}
+              aria-label="Fact ledger for this workflow"
+            >
+              {FACT_LEDGER_MODE_COPY.map((option) => (
+                <Field key={option.value} orientation="horizontal" className="items-start">
+                  <RadioGroupItem value={option.value} id={`${uid}-fact-ledger-${option.value}`} aria-describedby={`${uid}-fact-ledger-${option.value}-description`} />
+                  <div className="flex flex-col gap-0.5">
+                    <FieldLabel htmlFor={`${uid}-fact-ledger-${option.value}`}>{option.label}</FieldLabel>
+                    <span id={`${uid}-fact-ledger-${option.value}-description`} className="text-muted-foreground text-xs">
+                      {option.description}
+                    </span>
+                  </div>
+                </Field>
+              ))}
+            </RadioGroup>
+            <Field>
+              <FieldLabel htmlFor={`${uid}-fact-ledger-agent`}>Extractor agent</FieldLabel>
+              <Select value={draft.factLedgerAgentSlug ?? BUILT_IN_EXTRACTOR} onValueChange={(next) => update({ factLedgerAgentSlug: next === BUILT_IN_EXTRACTOR ? null : next })} disabled={readOnly}>
+                <SelectTrigger id={`${uid}-fact-ledger-agent`} className="w-full" aria-describedby={`${uid}-fact-ledger-agent-description`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={BUILT_IN_EXTRACTOR}>Built-in fact-ledger extraction</SelectItem>
+                  {(composer?.agentOptions ?? [])
+                    .filter((agent) => agent.task === 'TEXT_GENERATION' && agent.slug !== BUILT_IN_EXTRACTOR)
+                    .map((agent) => (
+                      <SelectItem key={agent.slug} value={agent.slug}>
+                        {agent.name}
+                      </SelectItem>
+                    ))}
+                  {draft.factLedgerAgentSlug && !(composer?.agentOptions ?? []).some((agent) => agent.slug === draft.factLedgerAgentSlug) ? (
+                    <SelectItem value={draft.factLedgerAgentSlug}>{draft.factLedgerAgentSlug} — not in this tenant</SelectItem>
+                  ) : null}
+                </SelectContent>
+              </Select>
+              <FieldDescription id={`${uid}-fact-ledger-agent-description`}>A text-generation agent that returns the cited facts as JSON. Publishing checks that it exists in this tenant.</FieldDescription>
+            </Field>
           </FieldSet>
 
           <section aria-labelledby={`${uid}-shape`} className="flex flex-col gap-2">

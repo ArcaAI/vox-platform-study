@@ -112,6 +112,7 @@ import {
 import { collectGenerationBindings, type NodeGenerationBindingRef } from './node-generation-binding';
 import { agentGraphFindings, agentNodesNeedingFacts, agentSlugOf, type GraphAgentFacts } from './agent-graph-findings';
 import { collectPromptBindings, promptContentChecksum, withMovedPin } from './node-prompt-binding';
+import { factLedgerExtractorSlugOf, factLedgerPublishFindings } from './publish-fact-ledger';
 import {
   agentNodeRefs,
   agentPinDeprecatedFinding,
@@ -2452,7 +2453,27 @@ export class WorkflowDefinitionService extends BaseService implements IWorkflowD
       ...agentGraphFindings(graph, await this.graphAgentFacts(graph, tenantId)),
       // TASK-1036 W3 — a node-level document pin is a deprecated override (WARNING, never blocks).
       ...documentPinFindings(graph),
+      // TASK-1177 — a named fact-ledger extractor must exist in the tenant.
+      ...factLedgerPublishFindings(graph, await this.factLedgerExtractorOf(graph, tenantId)),
     ];
+  }
+
+  /**
+   * TASK-1177 — the agent `graph.settings.factLedger.extractorAgentSlug` names, read as the worker
+   * reads it (published, active, in the tenant). `null` = none; `undefined` = no slug named, or the
+   * repository unwired or failing (the check is skipped, never a false refusal).
+   */
+  private async factLedgerExtractorOf(graph: WorkflowGraph, tenantId: string): Promise<{ task: string } | null | undefined> {
+    const slug = factLedgerExtractorSlugOf(graph);
+    if (slug === null || !this.agentRepository) return undefined;
+    try {
+      const agent = await this.agentRepository.findPublishedActiveBySlug(tenantId, slug);
+      return agent ? { task: String(agent.task) } : null;
+    } catch (error) {
+      if (isNotFoundError(error)) return null;
+      this.logger.warn({ message: 'Fact-ledger extractor lookup failed at publish — not checked', error, tenantId });
+      return undefined;
+    }
   }
 
   /**

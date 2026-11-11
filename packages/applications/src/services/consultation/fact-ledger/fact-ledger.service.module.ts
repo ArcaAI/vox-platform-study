@@ -10,6 +10,7 @@ import { FactLedgerProcessor, FactLedgerQueue } from './fact-ledger.processor';
 import { FactLedgerListener } from './fact-ledger.listener';
 import { TranscriptRecordServiceModule } from '../transcript-record/transcript-record.service.module';
 import { AiActivityRunServiceModule } from '../../ai-activity-run/ai-activity-run.service.module';
+import { FactLedgerPolicyModule } from './fact-ledger-policy.module';
 
 /**
  * The per-encounter fact ledger + encounter recap producer.
@@ -29,9 +30,11 @@ import { AiActivityRunServiceModule } from '../../ai-activity-run/ai-activity-ru
     // The optional per-call chunk budget.
     EffectiveSettingsModule,
     TenantLockModule,
+    // TASK-1177 — whether to build, and which extractor (workflow → tenant → SYSTEM → on).
+    FactLedgerPolicyModule,
     BullModule.registerQueue({ name: JobQueue.ExtractFactLedger }),
   ],
   providers: [FactLedgerService, FactLedgerQueue, FactLedgerProcessor, FactLedgerListener],
-  exports: [FactLedgerService, FactLedgerQueue],
+  exports: [FactLedgerService, FactLedgerQueue, FactLedgerPolicyModule],
 })
 export class FactLedgerServiceModule {}

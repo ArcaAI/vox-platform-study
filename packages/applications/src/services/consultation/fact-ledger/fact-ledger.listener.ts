@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
 import { createWorkerSession } from '../../../common';
@@ -11,6 +11,7 @@ import {
 } from '../events/consultation.events';
 import { FactLedgerService } from './fact-ledger.service';
 import { FactLedgerQueue } from './fact-ledger.processor';
+import { FactLedgerPolicyService } from './fact-ledger-policy';
 
 /**
  * Turns record events into ledger jobs.
@@ -32,11 +33,16 @@ export class FactLedgerListener {
     private readonly factLedger: FactLedgerService,
     private readonly queue: FactLedgerQueue,
     private readonly cls: ClsService<IActiveUserContext>,
+    // TASK-1177 — ledger off for the consultation (its workflow, the tenant, or the platform default)
+    // ⇒ nothing is queued; the note composer builds one on demand only when a note does not fit.
+    // Unwired ⇒ on (today's behaviour).
+    @Optional() @Inject(FactLedgerPolicyService) private readonly policy?: Pick<FactLedgerPolicyService, 'resolve'>,
   ) {}
 
   @OnEvent(ConsultationPipelineEvent.EncounterStopped, { async: true })
   async onEncounterStopped(payload: EncounterStoppedPayload): Promise<void> {
     await this.guarded(payload, 'encounter_stopped', async () => {
+      if (!(await this.enabled(payload.tenantId, payload.consultationId))) return;
       const inputDigest = await this.factLedger.computeEncounterDigest(payload.consultationId, payload.encounterSeq);
       if (!inputDigest) return;
       await this.queue.enqueue({
@@ -59,7 +65,12 @@ export class FactLedgerListener {
     await this.guarded(payload, 'transcript_added', () => this.enqueueStale(payload.tenantId, payload.consultationId));
   }
 
+  private async enabled(tenantId: string, consultationId: string): Promise<boolean> {
+    return this.policy ? (await this.policy.resolve({ tenantId, consultationId })).enabled : true;
+  }
+
   private async enqueueStale(tenantId: string, consultationId: string): Promise<void> {
+    if (!(await this.enabled(tenantId, consultationId))) return;
     for (const { encounterSeq, inputDigest } of await this.factLedger.staleLedgerEncounters(consultationId)) {
       await this.queue.enqueue({ tenantId, consultationId, encounterSeq, inputDigest });
     }

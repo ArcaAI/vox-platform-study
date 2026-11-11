@@ -16,6 +16,7 @@ import {
   type ContextItemEntity,
 } from '@arcaai/domains';
 import { ExpectedNoteTemplateService } from './expected-note-template.service';
+import { FactLedgerPolicyService } from '../fact-ledger/fact-ledger-policy';
 import { composeMessages, type SystemGovernance } from '@arcaai/workflow-contract';
 import { stripCarriedCitations } from '../harness/prior-visit-summary';
 import { IGovernedPromptRegistry, type GovernedPieceInput } from '../../governed-prompt/IGovernedPromptRegistry';
@@ -251,6 +252,11 @@ export interface NoteSourceSnapshot {
   clinicalGuards?: NoteClinicalGuards | null;
   /** TASK-1092 w6c (R20-8) — the encounter metadata (registration number, clinician); absent ⇒ none supplied. */
   identity?: NoteIdentity | null;
+  /**
+   * TASK-1177 — the fact ledger is OFF for this consultation: coverage is not checked (`ledger:
+   * 'disabled'`), even where an earlier encounter carries a ledger built on demand to fit the window.
+   */
+  ledgerOff?: boolean;
 }
 
 export interface NoteCompositionSettings extends NoteBudgetSettings {
@@ -868,7 +874,7 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
     attachments,
     drafts,
     sourceIds,
-    criticalFacts: ledgersComplete ? criticalFacts : null,
+    criticalFacts: ledgersComplete && !snapshot.ledgerOff ? criticalFacts : null,
     statesAllergy: todayFacts.some((entry) => entry.fact.kind === 'allergy'),
     previousPlan: previousPlanBlock(encounters, roleOf, superseded, labelsFor, snapshot.headings),
     historyDate: head.some((block) => block.label.startsWith(HISTORY_LABEL_PREFIX))
@@ -1787,6 +1793,7 @@ export async function composeFromSnapshot(snapshot: NoteSourceSnapshot, options:
       sourceIds: model.sourceIds,
       repairPasses: settings.repairPasses,
       ...(options.vitalLimits ? { vitalLimits: options.vitalLimits } : {}),
+      ...(snapshot.ledgerOff ? { ledger: 'disabled' as const } : {}),
     },
     preserve,
     ...(stoppedMedications.length > 0 ? { stoppedMedications } : {}),
@@ -1957,6 +1964,9 @@ export function withoutExcludedContext(snapshot: NoteSourceSnapshot, excluded: R
   };
 }
 
+/** TASK-1177 — how a composition reads the fact ledgers (see `NoteInputComposerService.composeWith`). */
+type LedgerReadMode = 'read' | 'skip' | 'on-demand';
+
 @Injectable()
 export class NoteInputComposerService {
   private readonly logger = new Logger(NoteInputComposerService.name);
@@ -1989,6 +1999,9 @@ export class NoteInputComposerService {
     // template (department + visit type), never the tenant default / platform SOAP shape.
     @Optional() @Inject(ConsultationRepository) private readonly consultationRepository?: Pick<ConsultationRepository, 'findById'>,
     @Optional() @Inject(ExpectedNoteTemplateService) private readonly expectedNoteTemplates?: Pick<ExpectedNoteTemplateService, 'forConsultation'>,
+    // TASK-1177 — the fact-ledger policy. Off ⇒ no ledger is read or waited for, and a note that does
+    // not fit without one builds its earlier encounters' ledgers on demand (OD-7). Unwired ⇒ on.
+    @Optional() @Inject(FactLedgerPolicyService) private readonly ledgerPolicy?: Pick<FactLedgerPolicyService, 'resolve'>,
   ) {}
 
   /**
@@ -2033,10 +2046,42 @@ export class NoteInputComposerService {
       const expected = await this.expectedTemplateSlug(request.consultationId);
       if (expected) request = { ...request, documentTemplateSlug: expected };
     }
+    const ledgerOff = await this.isLedgerOff(request);
+    if (!ledgerOff) return this.composeWith(request, 'read');
+    const planId = request.planId ?? generateId();
+    try {
+      return await this.composeWith({ ...request, planId }, 'skip');
+    } catch (error) {
+      // TASK-1177 OD-7 — off, and the note does not fit without a ledger: build the earlier
+      // encounters' ledgers on demand (the only blocks the planner can reduce) and compose again.
+      if (!(error instanceof NoteInputExceedsContextError) || !this.ledgerJobs?.enqueue) throw error;
+      this.logger.log({
+        message: 'Fact ledger off but the note does not fit without one — building earlier encounters’ ledgers on demand',
+        consultationId: request.consultationId,
+        requiredTokens: error.requiredTokens,
+        contextWindow: error.contextWindow,
+      });
+      return this.composeWith({ ...request, planId }, 'on-demand');
+    }
+  }
+
+  /** TASK-1177 — whether the fact-ledger policy is off for this consultation. Unwired ⇒ on. */
+  private async isLedgerOff(request: NoteComposeRequest): Promise<boolean> {
+    if (!this.ledgerPolicy) return false;
+    const policy = await this.ledgerPolicy.resolve({ tenantId: request.tenantId, consultationId: request.consultationId });
+    return !policy.enabled;
+  }
+
+  /**
+   * One composition. `ledgers`: `read` — the encounters' current ledgers, waited for (the ledger is
+   * on); `skip` — none (the ledger is off); `on-demand` — off, but the earlier encounters' ledgers are
+   * queued now and waited for, because the note did not fit without them.
+   */
+  private async composeWith(request: NoteComposeRequest, ledgers: LedgerReadMode): Promise<NotePlanEnvelope> {
     const settings = await this.resolveSettings(request.tenantId);
     const model = await this.resolveModel(request.tenantId, request.model ?? null);
     const planId = request.planId ?? generateId();
-    const gathered = await this.gather(request, model, settings.ledgerWaitSeconds);
+    const gathered = await this.gather(request, model, settings.ledgerWaitSeconds, ledgers);
     const clinicalGuards = await resolveClinicalGuards(this.effectiveSettings, request.tenantId, this.logger);
     const snapshot = await this.judgeContext(request, { ...gathered, clinicalGuards }, planId);
     const carryAiDraft = await this.resolveCarryAiDraft(request.tenantId);
@@ -2474,7 +2519,12 @@ export class NoteInputComposerService {
     }
   }
 
-  private async gather(request: NoteComposeRequest, model: NotePlanModel, ledgerWaitSeconds: number): Promise<NoteSourceSnapshot> {
+  private async gather(
+    request: NoteComposeRequest,
+    model: NotePlanModel,
+    ledgerWaitSeconds: number,
+    ledgers: LedgerReadMode = 'read',
+  ): Promise<NoteSourceSnapshot> {
     const { consultationId, tenantId } = request;
     const decrypt = contextItemDecryptor(this.contextItemRepository, this.secretsService);
     const text = async (item: ContextItemEntity): Promise<string> => ((await decrypt(item)) ?? '').trim();
@@ -2548,15 +2598,21 @@ export class NoteInputComposerService {
       }
       encounters.push({ seq, visitType: visitTypes.get(seq) ?? null, segments, ledger: null, startedAt: startedAts.get(seq) ?? null });
     }
-    await this.attachCurrentLedgers(
-      tenantId,
-      consultationId,
-      encounters,
-      bySeq,
-      audioItems,
-      request.waitForLedgers === false ? 0 : ledgerWaitSeconds,
-      decrypt,
-    );
+    if (ledgers !== 'skip') {
+      // TASK-1177 OD-7 — on demand, only the encounters before the latest: the planner reduces
+      // nothing else, so the latest encounter's ledger would cost an extraction for no fit.
+      const latestSeq = Math.max(...encounters.filter((encounter) => encounter.segments.length > 0).map((encounter) => encounter.seq));
+      await this.attachCurrentLedgers(
+        tenantId,
+        consultationId,
+        ledgers === 'on-demand' ? encounters.filter((encounter) => encounter.seq < latestSeq) : encounters,
+        bySeq,
+        audioItems,
+        request.waitForLedgers === false ? 0 : ledgerWaitSeconds,
+        decrypt,
+        { enqueueMissing: ledgers === 'on-demand' },
+      );
+    }
 
     const legacyTranscripts: NoteSnapshotText[] = [];
     if (segmentItems.length === 0) {
@@ -2611,6 +2667,7 @@ export class NoteInputComposerService {
       consultationDay,
       ...(request.extras?.identity ? { identity: request.extras.identity } : {}),
       ...(request.extras?.medicationSpans ? { medicationSpans: request.extras.medicationSpans } : {}),
+      ...(ledgers === 'read' ? {} : { ledgerOff: true }),
     };
   }
 
@@ -2632,8 +2689,10 @@ export class NoteInputComposerService {
     audioItems: readonly ContextItemEntity[],
     waitSeconds: number,
     decrypt: (item: ContextItemEntity) => Promise<string | null>,
+    options: { enqueueMissing?: boolean } = {},
   ): Promise<void> {
     const deadline = Date.now() + waitSeconds * 1000;
+    let enqueued = !options.enqueueMissing;
     const liveDeadline = deadline + waitSeconds * 1000;
     let extended = false;
     let retriedFailed = false;
@@ -2658,6 +2717,11 @@ export class NoteInputComposerService {
         }
       }
       if (missing.length === 0) return;
+      // TASK-1177 OD-7 — queue the missing ledgers once, on demand (they run with the ledger off).
+      if (!enqueued) {
+        enqueued = true;
+        await this.enqueueOnDemand(tenantId, consultationId, expectedDigests);
+      }
       // TASK-1092 D4 — a ledger job that exhausted its retries (a dependency was down) is re-run once;
       // from then on it is live, so the wait below goes on for it like for any pending ledger.
       if (!retriedFailed && waitSeconds > 0) {
@@ -2697,6 +2761,23 @@ export class NoteInputComposerService {
         return;
       }
       await this.sleep(Math.min(LEDGER_POLL_INTERVAL_MS, Math.max(0, until - now)));
+    }
+  }
+
+  /** TASK-1177 OD-7 — queue each missing ledger on demand. Never throws: a failed enqueue only leaves it missing. */
+  private async enqueueOnDemand(tenantId: string, consultationId: string, expectedDigests: ReadonlyMap<number, string>): Promise<void> {
+    if (!this.ledgerJobs?.enqueue) return;
+    for (const [encounterSeq, inputDigest] of expectedDigests) {
+      try {
+        await this.ledgerJobs.enqueue({ tenantId, consultationId, encounterSeq, inputDigest, onDemand: true });
+      } catch (error) {
+        this.logger.warn({
+          message: 'On-demand fact-ledger enqueue failed — that encounter stays verbatim',
+          consultationId,
+          encounterSeq,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
   }
 

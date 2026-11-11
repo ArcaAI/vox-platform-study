@@ -16,6 +16,7 @@ import { GovernedPromptServiceModule } from '../../governed-prompt/governed-prom
 import { ContextMedicalJudgeServiceModule } from '../../guardrail-context-judge/context-medical-judge.service.module';
 import { FactLedgerQueue } from '../fact-ledger/fact-ledger.processor';
 import { FactLedgerJobProbeToken } from '../fact-ledger/fact-ledger-job-probe';
+import { FactLedgerPolicyModule } from '../fact-ledger/fact-ledger-policy.module';
 
 /**
  * The note input composer and its token counter. The composer reads the record model through
@@ -41,6 +42,8 @@ import { FactLedgerJobProbeToken } from '../fact-ledger/fact-ledger-job-probe';
     BullModule.registerQueue({ name: JobQueue.ExtractFactLedger }),
     // TASK-1092 lane DT — the consultation's own Document template for a plan that names none.
     ExpectedNoteTemplateModule,
+    // TASK-1177 — ledger off ⇒ no wait; a note that does not fit builds its ledgers on demand.
+    FactLedgerPolicyModule,
   ],
   providers: [
     NoteInputComposerService,
