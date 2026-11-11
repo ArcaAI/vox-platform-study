@@ -428,7 +428,10 @@ export function ModelResidencyScreen() {
 
   const tabs = (
     <TabsList variant="line" aria-label="Model residency sections">
-      <TabsTrigger value="overview">Overview</TabsTrigger>
+      {/* Named beyond its label so it stays distinct from the AI Platform nav's "Overview" link (WCAG 2.5.3 label-in-name). */}
+      <TabsTrigger value="overview" aria-label="Residency overview">
+        Overview
+      </TabsTrigger>
       <TabsTrigger value="services">
         Services
         {serviceCount !== null ? <Badge variant="secondary"> {serviceCount}</Badge> : null}

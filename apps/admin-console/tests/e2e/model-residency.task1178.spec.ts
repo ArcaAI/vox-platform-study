@@ -31,6 +31,15 @@ import { API_DOWN_MESSAGE, APP_DOWN_MESSAGE, apiAvailable, appAvailable } from '
 
 const TABS = ['Overview', 'Services', 'Models', 'Workload', 'Operations'] as const;
 type Tab = (typeof TABS)[number];
+/** Accessible tab names: counts follow Services/Models once known; Overview is named "Residency overview" so it stays
+ *  distinct from the AI Platform nav's "Overview" link (label-in-name, WCAG 2.5.3). */
+const TAB_NAME: Record<Tab, RegExp> = {
+  Overview: /^Residency overview$/,
+  Services: /^Services( \d+)?$/,
+  Models: /^Models( \d+)?$/,
+  Workload: /^Workload$/,
+  Operations: /^Operations( \d+)?$/,
+};
 const WIDTHS = [390, 820, 1440] as const;
 
 async function asPlatformAdmin(page: Page): Promise<void> {
@@ -51,9 +60,10 @@ function recordResidencyWrites(page: Page): Request[] {
 }
 
 async function openTab(page: Page, tab: Tab): Promise<void> {
-  await page.getByRole('tab', { name: tab, exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`tab=${tab.toLowerCase()}`));
-  await expect(page.getByRole('tab', { name: tab, exact: true })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: TAB_NAME[tab] }).click();
+  // Overview is the default tab: its URL may carry no `tab` at all.
+  await expect(page).toHaveURL(tab === 'Overview' ? /\/model-residency(?![^#]*tab=(?!overview))/ : new RegExp(`tab=${tab.toLowerCase()}`));
+  await expect(page.getByRole('tab', { name: TAB_NAME[tab] })).toHaveAttribute('aria-selected', 'true');
 }
 
 async function settle(page: Page): Promise<void> {
@@ -76,12 +86,12 @@ test.describe('Model residency workspace (platform admin)', () => {
   test('the five tabs exist and switch through the URL', async ({ page }) => {
     await page.goto('/model-residency');
     await expect(page.getByRole('heading', { level: 1, name: 'Model residency' })).toBeVisible();
-    for (const tab of TABS) await expect(page.getByRole('tab', { name: tab, exact: true })).toBeVisible();
+    for (const tab of TABS) await expect(page.getByRole('tab', { name: TAB_NAME[tab] })).toBeVisible();
     for (const tab of TABS) await openTab(page, tab);
 
     // A deep link lands on its tab.
     await page.goto('/model-residency?tab=workload');
-    await expect(page.getByRole('tab', { name: 'Workload', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tab', { name: TAB_NAME.Workload })).toHaveAttribute('aria-selected', 'true');
   });
 
   test('Overview shows KPI tiles or the unavailable notice, never an error page', async ({ page }) => {
@@ -90,7 +100,7 @@ test.describe('Model residency workspace (platform admin)', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Model residency' })).toBeVisible();
     const unavailable = page.getByText(/unavailable/i).first();
     const tiles = page.getByRole('group', { name: /capacity|kpi/i }).or(page.getByRole('list', { name: /capacity|kpi/i }));
-    await expect(unavailable.or(tiles.first())).toBeVisible();
+    await expect(unavailable.or(tiles).first()).toBeVisible();
     await expect(page.getByText(/something went wrong|unexpected error/i)).toHaveCount(0);
   });
 
@@ -104,8 +114,9 @@ test.describe('Model residency workspace (platform admin)', () => {
     await opener.click();
     const sheet = page.getByRole('dialog');
     await expect(sheet).toBeVisible();
-    for (const name of ['Resources', 'Models', 'Scaling', 'Activity']) {
-      await expect(sheet.getByRole('tab', { name, exact: true })).toBeVisible();
+    // The Models tab carries its count ("Models 1").
+    for (const name of [/^Resources$/, /^Models( \d+)?$/, /^Scaling$/, /^Activity$/]) {
+      await expect(sheet.getByRole('tab', { name })).toBeVisible();
     }
     await sheet.getByRole('tab', { name: 'Scaling', exact: true }).click();
     await expect(sheet.getByRole('tab', { name: 'Scaling', exact: true })).toHaveAttribute('aria-selected', 'true');
@@ -117,7 +128,7 @@ test.describe('Model residency workspace (platform admin)', () => {
   test('Models tab renders the existing models view', async ({ page }) => {
     await page.goto('/model-residency?tab=models');
     await settle(page);
-    await expect(page.getByRole('tab', { name: 'Models', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tab', { name: TAB_NAME.Models })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('tabpanel')).toBeVisible();
   });
 

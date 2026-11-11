@@ -45,7 +45,7 @@ describe('Model residency shell — tabs (OD-2)', () => {
   it('opens on Overview with the five tabs in order and the counts once known', async () => {
     renderShell();
     const tabs = screen.getByRole('tablist', { name: 'Model residency sections' });
-    expect(within(tabs).getByRole('tab', { name: 'Overview' }).getAttribute('aria-selected')).toBe('true');
+    expect(within(tabs).getByRole('tab', { name: 'Residency overview' }).getAttribute('aria-selected')).toBe('true');
     expect(await screen.findByRole('heading', { name: 'Capacity by node' })).toBeDefined();
     expect(await within(tabs).findByRole('tab', { name: 'Services 11' })).toBeDefined();
     expect(await within(tabs).findByRole('tab', { name: /^Models \d+$/ })).toBeDefined();
@@ -83,7 +83,7 @@ describe('Model residency shell — tabs (OD-2)', () => {
 
   it('falls back to Overview for an unknown tab', () => {
     renderShell('?tab=nope');
-    expect(screen.getByRole('tab', { name: 'Overview' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Residency overview' }).getAttribute('aria-selected')).toBe('true');
   });
 
   it('Workload and Operations render the C3 seams', () => {
