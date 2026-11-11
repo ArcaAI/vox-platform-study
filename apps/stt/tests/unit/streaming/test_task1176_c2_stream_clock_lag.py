@@ -1,13 +1,16 @@
 """TASK-1176 lane C2 (standard W-36, finding U-1) — how late a session's audio arrives.
 
-``stt_streaming_stream_clock_lag_seconds`` (no labels): how far a session's audio clock is
-behind wall time — ``(now - wall time of the anchor frame) - (audio seconds fed since the
-anchor)``, clamped at 0. Observed from the frame handler at most about once a second per
-session. The anchor is the session's first audio frame, and it is RE-TAKEN whenever the audio
-clock stops or jumps on purpose: capture paused or resumed, frames the platform never saw (a
-seq gap), and a recovered session (a new session object).
+``stt_streaming_stream_clock_lag_seconds`` (no labels): with ``offset = (wall now - wall at
+the anchor frame) - (audio seconds fed since it)``, the lag is ``offset`` minus the smallest
+``offset`` sampled over the last ``STREAM_CLOCK_WINDOW_S`` seconds of AUDIO, clamped at 0.
+Sampled from the frame handler at most about once a second per session. A sliding minimum
+rather than a fixed anchor, so audio lost for good on the client side and a drifting client
+clock stop counting within the window (review follow-up). The anchor and window are RESET
+when the audio clock stops or jumps on purpose: capture paused or resumed, frames the
+platform never saw (a seq gap), and a recovered session (a new session object).
 
-Driven through the real frame handler with a real ``StreamSession`` and a fake clock.
+Long-session cases drive the clock directly; the rest go through the real frame handler with
+a real ``StreamSession`` and a fake clock.
 """
 
 from __future__ import annotations
@@ -158,17 +161,6 @@ async def test_a_stall_records_its_length_then_decays_as_the_burst_is_consumed(
     assert after_stall[-1] < 0.05
 
 
-async def test_a_clock_that_ran_ahead_does_not_hide_a_later_stall(observed) -> None:
-    feed = Feed()
-    await feed.frames(100, every_s=0.005)  # a start-of-session burst: audio ahead of wall
-    await feed.frames(100)
-    before = len(observed)
-    feed.clock.now += 3.0
-    await feed.frames(60)
-
-    assert observed[before] == pytest.approx(3.0, abs=0.1)
-
-
 async def test_pause_and_resume_reanchor_so_the_pause_is_not_lag(observed) -> None:
     feed = Feed()
     await feed.frames(100)
@@ -213,13 +205,116 @@ async def test_a_new_session_object_anchors_afresh(observed) -> None:
     assert max(observed) < 0.05
 
 
-def test_the_clock_is_pure_arithmetic() -> None:
-    clock = FakeClock()
-    stream = StreamClock(clock=clock)
-    assert stream.on_audio(0.02) is None  # the anchor itself is not observed
-    clock.now += 0.5
-    assert stream.on_audio(0.52) is None  # under a second since the last observation
-    clock.now += 0.6
-    assert stream.on_audio(0.62) == pytest.approx(0.5)
-    clock.now += 1.0
-    assert stream.on_audio(5.0) == 0.0  # ahead of wall time: clamped
+def _simulate(
+    minutes: float,
+    *,
+    rate: float = 1.0,
+    stall_at_s: float | None = None,
+    stall_s: float = 10.0,
+    lost_at_s: float | None = None,
+    lost_s: float = 2.0,
+) -> list[tuple[float, float]]:
+    """``(audio seconds, lag)`` for every sample of a session driven straight into a clock.
+
+    ``rate`` is the client's sample clock against wall time (0.999 = 0.1 % slow: fewer
+    audio seconds per wall second). A STALL holds the audio back for ``stall_s`` of wall time
+    and then delivers it in a 4x burst that catches up; a LOSS drops ``lost_s`` of audio for
+    good (wall time passes, the audio never comes, no seq gap marks it).
+    """
+    wall = FakeClock()
+    clock = StreamClock(clock=wall)
+    samples: list[tuple[float, float]] = []
+    audio = 0.0
+    burst_left = 0.0
+    step = FRAME_S / rate
+    while audio < minutes * 60.0:
+        if stall_at_s is not None and audio >= stall_at_s:
+            stall_at_s = None
+            wall.now += stall_s
+            burst_left = stall_s * 4.0 / 3.0  # 4x speed repays the stall in stall_s / 3
+        if lost_at_s is not None and audio >= lost_at_s:
+            lost_at_s = None
+            wall.now += lost_s
+        audio += FRAME_S
+        lag = clock.on_audio(audio)
+        if lag is not None:
+            samples.append((audio, lag))
+        if burst_left > 0:
+            burst_left -= FRAME_S
+            wall.now += step / 4.0
+        else:
+            wall.now += step
+    return samples
+
+
+def test_a_real_time_session_reads_about_zero_throughout() -> None:
+    samples = _simulate(30)
+    lags = [lag for _, lag in samples]
+    assert 1700 <= len(lags) <= 1800  # about once a second
+    assert max(lags) < 0.01
+
+
+def test_a_10s_stall_is_caught_then_decays_as_the_burst_catches_up() -> None:
+    samples = _simulate(5, stall_at_s=120.0)
+    after = [lag for audio, lag in samples if audio > 120.0]
+    assert after[0] == pytest.approx(10.0, abs=0.05)
+    burst = after[: next(i for i, lag in enumerate(after) if lag < 0.01) + 1]
+    assert burst == sorted(burst, reverse=True)  # decays, never grows
+    assert max(lag for audio, lag in samples if audio > 140.0) < 0.01
+
+
+def test_audio_lost_for_good_stops_counting_within_the_window() -> None:
+    samples = _simulate(30, lost_at_s=120.0)
+    after = [(audio, lag) for audio, lag in samples if audio > 120.0]
+    assert after[0][1] == pytest.approx(2.0, abs=0.05)
+    high = [audio for audio, lag in after if lag >= 1.0]
+    assert len(high) <= metrics.STREAM_CLOCK_WINDOW_S + 2
+    assert (
+        max(lag for audio, lag in after if audio > 120.0 + metrics.STREAM_CLOCK_WINDOW_S + 2) < 0.01
+    )
+
+
+def test_a_client_clock_slow_by_a_tenth_of_a_percent_never_reads_as_lag() -> None:
+    lags = [lag for _, lag in _simulate(30, rate=0.999)]
+    assert max(lags) < 0.1
+
+
+def test_a_fast_client_clock_reads_zero_and_does_not_hide_a_later_stall() -> None:
+    samples = _simulate(30, rate=1.001, stall_at_s=20 * 60.0)
+    before = [lag for audio, lag in samples if audio <= 20 * 60.0]
+    after = [lag for audio, lag in samples if audio > 20 * 60.0]
+    assert max(before) < 0.01
+    assert after[0] == pytest.approx(10.0, abs=0.1)
+
+
+def test_a_stall_longer_than_the_window_is_still_caught() -> None:
+    """The window is counted in AUDIO seconds: no audio is fed during a stall."""
+    samples = _simulate(3, stall_at_s=60.0, stall_s=45.0)
+    after = [lag for audio, lag in samples if audio > 60.0]
+    assert after[0] == pytest.approx(45.0, abs=0.1)
+
+
+def test_frames_late_from_the_start_are_not_measured() -> None:
+    """The series measures lateness that DEVELOPS during a session, not a constant offset."""
+    wall = FakeClock()
+    clock = StreamClock(clock=wall)
+    wall.now += 8.0  # the whole session arrives 8 s late, at a steady pace
+    lags = []
+    for i in range(1, 500):
+        lag = clock.on_audio(i * FRAME_S)
+        if lag is not None:
+            lags.append(lag)
+        wall.now += FRAME_S
+    assert lags and max(lags) < 0.01
+
+
+def test_sampling_is_at_most_once_a_second_and_the_first_frame_is_not_sampled() -> None:
+    wall = FakeClock()
+    clock = StreamClock(clock=wall)
+    assert clock.on_audio(0.02) is None
+    wall.now += 0.5
+    assert clock.on_audio(0.52) is None
+    wall.now += 0.6
+    assert clock.on_audio(0.62) == pytest.approx(0.5)
+    wall.now += 1.0
+    assert clock.on_audio(5.0) == 0.0  # ahead of wall time: the new minimum, lag 0

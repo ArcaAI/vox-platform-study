@@ -210,22 +210,29 @@ else is 0, clamped to M - 1).
   `stt.vllm.transcribe` span (CLIENT) with exactly `stt.vllm.pool`, `stt.vllm.decode`,
   `stt.vllm.attempt` (0-based), `stt.vllm.model`, `stt.vllm.audio_seconds` and, when a
   response arrived, `http.response.status_code`. Never text, audio, prompt, tenant,
-  session or URL; the exception is not recorded on it (a transport failure is an ERROR
-  status carrying the exception class). The slot wait is outside it and a skipped partial
-  creates none. The `traceparent` sent to the pool is taken inside the span, so the pool
-  continues from it. Tracing off (no OTLP endpoint): the no-op tracer, no trace header.
-- **Late audio (W-36).** `stt_streaming_stream_clock_lag_seconds` (no labels): how far a
-  session's audio clock is behind wall time, `(now - anchor wall time) - (audio seconds
-  fed since the anchor)`, clamped at 0, sampled about once a second per session from the
-  frame handler. The anchor is the session's first audio frame; it is re-taken on capture
-  pause and on resume (the gateway drops paused audio itself), on a seq gap (frames the
-  platform never saw), and a recovered session anchors afresh. An audio clock found ahead
-  of wall time moves the anchor back, so an early burst cannot hide a later stall. Real
-  time reads about 0; a 10 s stall reads about 10 s on the first frame after it and decays
-  as the burst is consumed. `stt_ingest_lag_seconds` only covers gateway to STT.
+  session or URL among THIS span's attributes; the exception is not recorded on it (a
+  transport failure is an ERROR status carrying the exception class; a cancellation leaves
+  it unset). The slot wait is outside it and a skipped partial creates none. The
+  `traceparent` is taken inside the span, so it is an ancestor of the pool's span; with
+  `hope_obs`' httpx auto-instrumentation on, httpx's own client span (with its own
+  attributes) sits in between. Tracing off: the no-op tracer forwards a caller's
+  `traceparent` unchanged and sends none otherwise.
+- **Late audio (W-36).** `stt_streaming_stream_clock_lag_seconds` (no labels) measures
+  lateness that DEVELOPS during a session: with `offset = (wall now - wall at the first
+  frame) - (audio seconds fed)`, it records `offset` minus the smallest `offset` seen over
+  the last 30 s of AUDIO (`STREAM_CLOCK_WINDOW_S`), clamped at 0, sampled about once a
+  second per session from the frame handler. A 10 s stall (finding U-1) reads about 10 s on
+  the first frame after it and decays as the burst is consumed; a stall of any length is
+  seen, because the window advances only with audio. It cannot see a constant offset
+  (frames late from the first one), and a permanent step (audio the client dropped for
+  good, no seq gap) or a slow client-clock drift stops counting within the window instead
+  of being carried for the rest of the session. The anchor and window are reset on capture
+  pause and on resume (the gateway drops paused audio itself), on a seq gap, and for a
+  recovered session. `stt_ingest_lag_seconds` only covers gateway to STT.
 - **Temperature (F-1).** The form field `temperature` is the agent's resolved
   `decoding.temperature` (the base rung of `InferenceConfig.temperature`), clamped to the
-  route's [0, 1]; a spec without one sends `0`, as before. Live and batch paths alike.
+  route's [0, 1] (an infinity clamps, NaN sends `0`); a spec without one sends `0`, as
+  before. Live and batch paths alike.
 
 ### API endpoints
 Health lives under `/api/v1`; internal, streaming and voice-profile routers

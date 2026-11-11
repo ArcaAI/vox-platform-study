@@ -7,8 +7,12 @@ Contract:
   ``stt.vllm.decode``, ``stt.vllm.attempt``, ``stt.vllm.model``, ``stt.vllm.audio_seconds``
   and, when a response arrived, ``http.response.status_code`` — never transcript text,
   audio, prompt, tenant, session or URL;
-* the span is a child of the caller's span, and the ``traceparent`` sent to the pool names
-  THIS span (the header is taken inside it);
+* the span is a child of the caller's span, and the ``traceparent`` this module adds is
+  taken inside it, so the span is an ANCESTOR of the pool's span. With ``hope_obs``' httpx
+  auto-instrumentation on (production), the httpx client span sits in between and injects
+  its own ``traceparent``; that span is httpx's, and the "no URL" guarantee here is about
+  THIS span's attributes only. The instrumentation is off in these tests, so the header
+  names this span directly;
 * the slot wait is outside the span, and a skipped partial creates none;
 * tracing off: the request is sent exactly as before, with no trace header.
 """
@@ -236,3 +240,41 @@ async def test_with_tracing_off_the_request_is_sent_without_a_trace_header(
     assert len(seen) == 1
     assert "traceparent" not in seen[0].headers
     assert seen[0].headers["X-Tenant-Id"] == "tenant-a"
+
+
+async def test_a_request_cancelled_mid_flight_ends_its_span_without_an_error(wire, traced) -> None:
+    _tracer, exporter = traced
+    started = asyncio.Event()
+
+    async def hang(request: httpx.Request) -> httpx.Response:
+        started.set()
+        await asyncio.sleep(60)
+        return httpx.Response(200, json=OK)
+
+    wire(hang)
+    task = asyncio.create_task(_call())
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    [span] = _engine_spans(exporter)  # finished, i.e. ended
+    assert span.status.status_code is StatusCode.UNSET
+    assert not span.events
+    assert "http.response.status_code" not in span.attributes
+
+
+async def test_with_tracing_off_a_callers_traceparent_is_still_forwarded(
+    wire, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(vllm_asr, "_TRACER", trace.NoOpTracer())
+    seen = wire(lambda r: httpx.Response(200, json=OK))
+    caller = TracerProvider().get_tracer("caller")
+
+    with caller.start_as_current_span("utterance") as outer:
+        await _call()
+
+    context = outer.get_span_context()
+    _version, trace_id, span_id, _flags = seen[0].headers["traceparent"].split("-")
+    assert trace_id == f"{context.trace_id:032x}"
+    assert span_id == f"{context.span_id:016x}"

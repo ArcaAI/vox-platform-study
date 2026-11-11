@@ -87,7 +87,16 @@ def wire(monkeypatch: pytest.MonkeyPatch):
 
 @pytest.mark.parametrize(
     ("temperature", "sent"),
-    [(0.3, "0.3"), (0.0, "0"), (1.0, "1"), (1.7, "1"), (-0.5, "0"), (float("nan"), "0")],
+    [
+        (0.3, "0.3"),
+        (0.0, "0"),
+        (1.0, "1"),
+        (1.7, "1"),
+        (-0.5, "0"),
+        (float("nan"), "0"),
+        (float("inf"), "1"),
+        (float("-inf"), "0"),
+    ],
 )
 async def test_the_utterance_sends_the_clamped_temperature(wire, temperature, sent) -> None:
     await vllm_recognize_utterance(_config(), SAMPLES, SR, temperature=temperature, **_KW)

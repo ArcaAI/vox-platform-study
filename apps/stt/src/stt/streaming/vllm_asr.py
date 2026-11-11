@@ -332,9 +332,10 @@ def spec_temperature(inference_config: Any) -> float:
 def temperature_field(temperature: float) -> str:
     """The form value: clamped to the route's [0, 1] (it answers 400 outside), shortest form.
 
-    A non-finite value is 0 (today's behaviour), never a 400 on every utterance.
+    NaN is 0 (today's behaviour) and an infinity is clamped like any other value — never a
+    400 on every utterance.
     """
-    if not math.isfinite(temperature):
+    if math.isnan(temperature):
         return "0"
     return f"{min(max(float(temperature), 0.0), 1.0):g}"
 
@@ -362,9 +363,11 @@ async def _send_attempt(
     session or URL, so the exception is not recorded on the span either (an httpx error's
     message names the URL); a failure is an ERROR status carrying the exception's CLASS.
 
-    The ``traceparent`` is taken INSIDE the span, so the pool's spans are children of this
-    attempt. With tracing off the span is the no-op one and the carrier is empty: the
-    request is sent exactly as before, with no trace header.
+    The ``traceparent`` is taken INSIDE the span, so this span is an ANCESTOR of the pool's
+    span. With ``hope_obs``' httpx auto-instrumentation on (production), httpx's own client
+    span sits in between and injects its own ``traceparent``; the allow-list above covers
+    THIS span's attributes only. With tracing off the span is the no-op one: the caller's
+    ``traceparent``, if any, is forwarded unchanged, and with none no trace header is sent.
     """
     with _TRACER.start_as_current_span(
         ENGINE_SPAN_NAME,
