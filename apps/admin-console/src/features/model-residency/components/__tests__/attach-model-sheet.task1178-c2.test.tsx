@@ -95,6 +95,34 @@ describe('AttachModelSheet — a residency service (tts)', () => {
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   });
 
+  it('updates the keep policy the model already has instead of creating a second one', async () => {
+    const base = routes();
+    const calls = stubFetch((call) => {
+      if (call.method === 'GET' && call.path === 'admin/model-residency/catalogue') {
+        return {
+          services: [
+            { service: 'tts', models: [{ aiModelId: 'id-indic-parler-tts', keepPolicy: { kind: 'on_demand', policyId: 'p9', policyVersion: 3, idleTtlSeconds: null } }] },
+          ],
+        };
+      }
+      if (call.method === 'PATCH' && call.path === 'admin/model-residency/policies/p9') {
+        return { id: 'p9', aiModelId: 'id-indic-parler-tts', service: 'tts', class: call.body?.['class'], idleTtlSeconds: null, version: 4 };
+      }
+      return base(call);
+    });
+    const { sheet } = open('tts');
+    fireEvent.click(await within(sheet).findByRole('radio', { name: /indic-parler-tts/ }));
+    await waitFor(() => expect(within(sheet).getByTestId('attach-fit').textContent).toContain('Fits'));
+    fireEvent.click(within(sheet).getByRole('radio', { name: /Keep warm/ }));
+    fireEvent.change(within(sheet).getByLabelText(/Reason/), { target: { value: 'Voice read-back pilot' } });
+    const attach = within(sheet).getByRole('button', { name: 'Attach and load' });
+    await waitFor(() => expect(attach.hasAttribute('disabled')).toBe(false));
+    fireEvent.click(attach);
+    await waitFor(() =>
+      expect(writes(calls)).toEqual(['POST admin/model-residency/load/preview', 'PATCH admin/model-residency/policies/p9', 'POST admin/model-residency/load']),
+    );
+  });
+
   it('blocks the attach when the fit check says it does not fit', async () => {
     stubFetch(routes(false));
     const { sheet } = open('tts');

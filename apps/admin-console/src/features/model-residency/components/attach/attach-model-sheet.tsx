@@ -19,7 +19,15 @@ import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { Textarea } from '@arcaai/ui/components/shadcn/textarea';
 import { toastResidencyError } from '@/shared/residency';
-import { useLoadPreview, useLoadResidencyModel, useLoadVllmModel, useSaveResidencyPolicy, useVllmResidency } from '../../api';
+import {
+  useLoadPreview,
+  useLoadResidencyModel,
+  useLoadVllmModel,
+  useModelResidencyCatalogue,
+  useSaveResidencyPolicy,
+  useVllmResidency,
+  type ModelResidencyCatalogueResponse,
+} from '../../api';
 import type { ResidencyPolicyClass } from '../../api/types';
 import {
   attachEligibility,
@@ -64,6 +72,13 @@ const KEEP: { value: ResidencyPolicyClass; label: string; hint: string }[] = [
 
 const GiB = 1024 ** 3;
 
+/** The explicit keep-policy row a model already has on a residency service, so attach updates it rather than creating a second. */
+function existingPolicy(catalogue: ModelResidencyCatalogueResponse | undefined, service: string, aiModelId: string) {
+  const row = catalogue?.services.find((group) => group.service === service)?.models.find((m) => m.aiModelId === aiModelId);
+  const policy = row?.keepPolicy;
+  return policy?.policyId && policy.policyVersion !== null ? { policyId: policy.policyId, policyVersion: policy.policyVersion } : null;
+}
+
 function AttachForm({ serviceKey, onClose }: { serviceKey: ServiceKey; onClose: () => void }) {
   const uid = useId();
   const pool = vllmPoolOf(serviceKey);
@@ -72,6 +87,7 @@ function AttachForm({ serviceKey, onClose }: { serviceKey: ServiceKey; onClose: 
   const registry = useRegistryModels();
   const vllm = useVllmResidency(false, pool !== null);
   const preview = useLoadPreview();
+  const catalogue = useModelResidencyCatalogue();
   const savePolicy = useSaveResidencyPolicy();
   const load = useLoadResidencyModel();
   const loadVllm = useLoadVllmModel();
@@ -121,7 +137,8 @@ function AttachForm({ serviceKey, onClose }: { serviceKey: ServiceKey; onClose: 
 
   const pending = savePolicy.isPending || load.isPending || loadVllm.isPending;
   const why = reason.trim();
-  const ready = model !== null && fit?.verdict === 'fits' && why !== '' && !pending;
+  // A residency service waits for the catalogue so an existing keep policy is updated, never duplicated.
+  const ready = model !== null && fit?.verdict === 'fits' && why !== '' && !pending && (pool !== null || !catalogue.isPending);
 
   async function attach() {
     if (!model) return;
@@ -130,7 +147,15 @@ function AttachForm({ serviceKey, onClose }: { serviceKey: ServiceKey; onClose: 
       if (pool) {
         await loadVllm.mutateAsync({ modelRef: model.slug, pool, reason: why });
       } else {
-        await savePolicy.mutateAsync({ aiModelId: model.id, service, policyId: null, policyVersion: null, class: keep, idleTtlSeconds: null });
+        const current = existingPolicy(catalogue.data, service, model.id);
+        await savePolicy.mutateAsync({
+          aiModelId: model.id,
+          service,
+          policyId: current?.policyId ?? null,
+          policyVersion: current?.policyVersion ?? null,
+          class: keep,
+          idleTtlSeconds: null,
+        });
         await load.mutateAsync({ service, modelRef: model.slug, pin: keep === 'PINNED', reason: why });
       }
       toast.success(`Loading ${model.slug} on ${name}.`);
