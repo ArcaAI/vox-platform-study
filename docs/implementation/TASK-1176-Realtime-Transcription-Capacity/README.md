@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | In Progress (investigation and E1, §4 to §11; plan P1 live on dev and proven, §12 and §17; standard and change set, §13; two waves of lanes merged locally and gated, §13.7, §16, §17.6, not pushed; decisions and progress, §14; lane B2 is a design only, §15; the encoder-context spike runs in its own session) |
+| Status | In Progress (investigation and E1, §4 to §11; plan P1 live on dev and proven, §12 and §17; standard and change set, §13; two waves of lanes merged, gated, pushed and verified on dev, §13.7, §16, §17.6, §18; decisions and progress, §14; lane B2 is a design only, §15; encoder-context spike done, §19) |
 | Type | investigation, then implementation. Product code changed in `apps/stt`, `apps/vllm`, `packages/types`, `packages/applications`, `packages/database` (seed); on dev one content row changed (a new version of the Global playground agent, §17.1) |
 | Tier | Standard for this pass. The proposals in §7 carry risk flags (config tier, infra, model load) and are sized there |
-| Branch | `dev-2.3` (local commits, not pushed) |
+| Branch | `dev-2.3`, pushed as `58cb7023e` on 2026-11-11 (docs after that are local) |
 | Date | 2026-11-11 |
 | Ticket number | TASK-1176, confirmed by the owner on 2026-11-11 (§14.3, D-1) |
 | Requested by | Owner, through the TASK-1174 session ("as many concurrent realtime users as possible on the existing dev hardware") |
@@ -17,7 +17,7 @@
 - **The limit is GPU 0, counted in requests, not in audio.** The card finishes about 11 to 12 Whisper requests per second whatever their length, because every request pays one full 30-second encoder pass. The engine encodes one audio per step by default; a spike that let it batch gave no gain on this card (§5.1). One live session asks for about 1.6 requests per second.
 - The "eightfold gap" to the direct bench is fully explained by request count: a bench stream sends 0.14 requests per second, a live session 1.25 to 1.6. The gateway, Redis, the speech service, batching and LM Studio explain none of it.
 - Three levers raise it: fewer requests per session (partial cadence, finals first), a cheaper request (shorter encoder context), a second pool on GPU 1. Ranked in §7.
-- Experiment E1 (partial interval 500 to 1000 ms, run and reverted, §11): final text p95 0.87 s instead of 1.38 s at 8 sessions and 1.74 s instead of 3.63 s at 12. That is worth about 2 to 3 more sessions at the same bar. The setting is now permanent on the playground agent and proven with two runs per cell at 8, 10, 11 and 12 sessions (§17.3). Next steps: one push of `dev-2.3` (D-3), the result of the encoder-context spike (D-14), and the owner's decision on the design of §15.
+- Experiment E1 (partial interval 500 to 1000 ms, run and reverted, §11): final text p95 0.87 s instead of 1.38 s at 8 sessions and 1.74 s instead of 3.63 s at 12. That is worth about 2 to 3 more sessions at the same bar. The setting is now permanent on the playground agent and proven with two runs per cell at 8, 10, 11 and 12 sessions (§17.3). The code is pushed and live on dev since 2026-11-11, with no regression and the new series verified under load (§18). The encoder-context spike (§19) found 1.9 to 2.6 times the request rate with a 15 s or 10 s context, but a loss of accuracy in Malayalam mode, so it is not usable as a straight swap. Open for the owner: the design of §15, whether to pursue a 15 s fine-tune, and the cooling question behind the sustained figure.
 
 ## 1. Requirement analysis
 
@@ -815,14 +815,14 @@ Capacity restated at the adopted bar: 6 to 7 sessions on dev today (§6).
 | D-2 | Done | §6, §12.7 |
 | D-8 | Done | the standard is `docs/architecture/vllm-whisper-serving.md`; a pointer file stays in this folder; one line added to `.claude/rules/06-python-services.md` under "Gateway Integration & Auth" |
 | D-11 | Cause found, no change made here | The dev overlay of the deployment repo merges `DEBUG=true`, `LOG_LEVEL=debug`, `NODE_ENV=development` into the platform configuration of every service (`hope-v2-deployment/deployment/k8s/overlays/dev/kustomization.yaml:76543-76545`; the base has `LOG_LEVEL=info`). It is deliberate and platform-wide, so it is not "one wrong value". Narrow option, handed to the TASK-1174 session for its next deployment-repo change: `STT_LOG_LEVEL=info` for the speech service on dev (the logging package reads the service's own variable first, `packages/py-obs/src/hope_obs/config.py:131-134`), which keeps debug everywhere else and makes load tests carry the production log cost |
-| D-3 | Not yet. Preconditions met: D-4, gate ③ (§17.6), the pipeline's Python lint commands. It goes out after the spike of D-14 has left GPU 0, with a notice to the TASK-1174 session just before | §17.6 |
+| D-3 | Done: pushed as `58cb7023e` at 10:33 UTC by the TASK-1177 session on the owner's instruction to it; rolled out by 11:27 UTC; verified under load | §18 |
 | D-4 | Done by the TASK-1165 owner, `357abc728` (local): the `deployment:gitlab` entry was an outdated expectation since BUG-101, not a seed regression | routed by the TASK-1174 session; the test passes in gate ③ |
 | D-5 | Done | §17.1 to §17.3: version 3 live, proof with two counted runs per cell |
 | D-6 | Done on dev (version 3) and in the seed (lane A2, §16) | §17.1; a new session shows fallback kind `none` |
 | D-7 | Done | §17.5: 4 sessions held ten minutes; 6 sessions stopped by the guard after four |
 | D-9, D-10 | Built, reviewed, merged locally, gated | §16, §17.6 |
 | D-12 | Design written; B2-Q10 answered by the TASK-1174 session | §15 |
-| D-14 | Running in its own session; checkpoints for 15 s and 10 s context built and checked on CPU (`ab221656e`); GPU 0 handed to it at 08:41 UTC | `SPIKE-encoder-context.md` |
+| D-14 | Done (`5169733ff`): throughput ×1.9 and ×2.6, accuracy loss in Malayalam mode, verdict "not as a straight swap"; three fine-grained steps not run | §19, `SPIKE-encoder-context.md` |
 
 Environment note for every reading from here on: since some time in the three hours before 05:40 UTC the NLP service holds a model on GPU 0 (2,308 MiB, `nlp.app`), beside the pool's engine (5,090 MiB). GPU 0 was idle for the 30 minutes before the proof started and neither the NLP nor the guardrail service handled a request in that time. It is memory only unless that service gets work; each proof step is checked for that.
 
@@ -1115,6 +1115,69 @@ Found on 2026-11-11 while the spike and the push were in progress.
 - **What it means for capacity on dev.** The pool does not have GPU 0 to itself. A consultation that is transcribed live and then summarised puts the guard model's work on the same card as the pool. And with the NLP process at 8,962 MiB only about 2.3 GiB of the card is free beside the pool engine, where 7.3 GiB was free in the morning. A second engine on GPU 0 (the spike of D-14, or a preemption spike for lane B2) does not fit until the NLP pod restarts.
 - Follow-up F-9 (not started, another ticket's area): bound the NLP process's memory on the card (a cap, or release after large inputs), and decide whether the guard model belongs on the card that serves realtime transcription.
 
+## 18. The push and what was verified on dev afterwards (2026-11-11, D-3)
+
+**The push.** `dev-2.3` was pushed to origin at 10:33 UTC as `58cb7023e` by the TASK-1177 session ("Fact-ledger admin controls"), on the owner's instruction to that session. It carried every local commit: both waves of this ticket (code head `72ff4089a`), the TASK-1165 test fix, the TASK-1174 docs and TASK-1177. That is the one push of D-3; this session did not push. At that moment no load of this ticket was running and the spike had nothing on GPU 0. Gate ③ of this ticket covered `72ff4089a` (§17.6); the TASK-1177 commits above it were gated by their own session. The notice to the TASK-1174 session, which it had asked to get just before the push, went out as the push landed.
+
+| Step | When (UTC) | Evidence |
+|---|---|---|
+| Pipeline #1662 on `58cb7023e` | started 10:33, `promote-dev` finished 11:15:53 | deployment repo commit `4d653f6`; one scan job timed out on a download and passed on retry (reported by the TASK-1177 session) |
+| Pool, speech service and worker, NLP, text, guardrail, TTS pods replaced | by 11:24:39 | new pool pod `hope-vllm-asr-gpu0-846f4fc9f7-ktwz6`, 0 restarts; `hope_vllm_inflight_limit` 128 |
+| Database migration job, gateway and harness replaced | by 11:26:58 | `hope-db-migrate` complete; gateway on the promoted digest |
+| GPU 0 through the rollout | old engine and old NLP process gone before either new one loaded; no out-of-memory | the TASK-1174 session's 30 s log (`TASK-1174-…/evidence/2026-11-11-push-rollout-gpu0-per-process.txt`) |
+| Agent rows | unchanged by the deploy: version 1 still 500 ms and inactive, version 3 active | read through the admin API at 11:27; the seed is create-only |
+
+**Behaviour change in the push, stated as such:** the speech service now sends the agent's decoding temperature to the pool (lane C2). The playground agent's temperature is 0, so its requests are the same as before; tokens per request are unchanged (17.3 before and after at 8 sessions).
+
+### 18.1 The new series and the span, under load
+
+Five 100 s steps on the playground agent, same driver and heat guard. Readings are for the last 80 s of each step (`evidence/2026-11-11-post-push-new-series-readings.txt`, `…-post-push-stage-readings.json`, per-step reports `2026-11-11-post-*`).
+
+| What | Verified |
+|---|---|
+| `hope_vllm_decode_requests_total{model,decode,status}` | yes: `final` 200, `partial` 200 and `partial` 499 (cancelled partials are now visible by themselves) |
+| `hope_vllm_decode_request_seconds{model,decode}` with its own buckets | yes: boundaries 0.05, 0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0, 7.5, 10, 15, 30, 60 |
+| `hope_vllm_audio_seconds_total{model,decode}` | yes: at 8 sessions 8.6 audio-seconds per second in finals, 14.8 in partials |
+| `stt_vllm_slot_wait_seconds{pool,decode}` | yes: 0 at p95 in every step (the caller limit of 32 was never approached) |
+| `stt_streaming_partials_skipped_total{pool,reason}` | no sample, as expected: nothing was skipped |
+| `stt_streaming_stream_clock_lag_seconds` | yes, and it did its job in the first hour (§18.2) |
+| Span `stt.vllm.transcribe` | yes: in Tempo under the session's trace, one per attempt, with the status code |
+| Existing series, the TASK-1174 rules, alert and dashboard | unchanged (checked by the TASK-1174 session, its README §8.15) |
+
+### 18.2 Latency after the push
+
+| Step (UTC) | Sessions that ran | Final text p50 / p95 (driver) | Final decode at the pool p50 / p95 | Partial decode p50 / p95 | Late audio (`stream_clock_lag` p95) | Counted |
+|---|---|---|---|---|---|---|
+| 11:27:19 to 11:29:03 | 8 | 0.79 / 8.60 s | 0.36 / 0.87 s | 0.34 / 0.71 s | **8.7 s for the first 45 s** | no |
+| 11:33:21 to 11:35:04 | 10 | 0.81 / 4.66 s | 0.45 / 1.24 s | 0.41 / 0.90 s | **12 to 21 s in the last 30 s** | no |
+| 11:39:50 to 11:41:33 | 6 (two connections closed at the start) | 0.33 / 0.59 s | 0.21 / 0.48 s | 0.21 / 0.46 s | 0.05 s | as 6 sessions |
+| 11:46:06 to 11:47:50 | 10 | **0.59 / 1.42 s** | 0.46 / 1.19 s | 0.44 / 0.91 s | 0.05 s, one sample of 1.3 s | yes |
+| 11:52:52 to 11:54:35 | 8 | **0.42 / 0.86 s** | 0.28 / 0.86 s | 0.32 / 0.69 s | 0.05 to 0.16 s | yes |
+
+- **No regression.** The two clean steps match the readings before the push: 8 sessions 0.42 / 0.86 s (0.45 / 0.92 and 0.40 / 0.94 s before), 10 sessions p50 0.59 s (0.58 and 0.59 s before) with p95 1.42 s (1.18 and 1.24 s before; this step had one late-audio sample). The 6-session reading equals the 6-session hold of §17.5 (0.33 / 0.61 s). Pool request rate, pool latency and tokens per request are the same as before. No NLP or guardrail work ran in any of the five windows.
+- **The first two steps were hit by late audio, and the new series showed it from the server side.** In the first, which started 20 s after the new gateway pod became ready, the driver's own send buffer backed up (376 KB; it had never exceeded 2.5 KB) and the gateway received 105 to 116 frames per second instead of a steady 100. In the second the gateway's intake dipped to 98 and then burst to 158 against 125. The pool's own latency was normal in both. This is the pattern of §17.4 T-3: the audio is late before the gateway. Whether the gateway's restart played a part in the first step is not established.
+- **The final's latency at the pool separates the cells the mixed histogram did not.** It read 0.86 s at p95 where the bar is met (8 sessions) and 1.19 to 1.24 s where it is missed (10 sessions), while the mixed request histogram read 0.85 to 0.99 s in all of them. Both windows were sent to the TASK-1174 session for its alert threshold (§15.6, B2-Q10). Two cells are thin evidence for a threshold.
+
+## 19. Encoder-context spike (D-14): result
+
+Run in its own session; full write-up in [`SPIKE-encoder-context.md`](SPIKE-encoder-context.md) (`5169733ff`), evidence `evidence/2026-11-11-ctx-spike-*`. The figures below were recomputed here from its two result files and agree with its report.
+
+Three engines, built and measured the same way in one run (3.5 GiB each, one process per step, loaded only after GPU 0 cooled to 50 °C): the served model with its 30 s encoder context, and two derived copies with the position table cut to 15 s and 10 s. They compare with each other, not with the dev pool's numbers.
+
+| Encoder context | Requests/s at 16 in flight, 7 s windows | p50 / p95 | Prefill | WER, English mode | WER, Malayalam mode | Windows changed vs 30 s (en / ml) | Token-limit hits | Loops |
+|---|---|---|---|---|---|---|---|---|
+| 30 s (served) | 11.4 | 1.25 / 1.75 s | 149 ms | 13.3 % | 14.6 % | 0 / 0 | 0 | 1 |
+| 15 s | 22.2 | 0.60 / 0.85 s | 93 ms | 13.4 % | 17.8 % (24.9 % with the one capped window) | 40 / 49 of 232 | 1 | 1 |
+| 10 s | 30.2 | 0.45 / 0.66 s | 70 ms | 14.3 % (45.7 %) | 18.7 % (51.4 %) | 53 / 65 of 232 | 5 | 7 |
+
+- **Throughput: the prediction holds, and more.** A shorter context gives 1.9 times (15 s) and 2.6 times (10 s) the requests per second with half or less of the latency. At one request in flight the prefill falls from 76 to 39 and 36 ms.
+- **Accuracy: a copy made only by trimming the position table is not the same model.** In the Malayalam mode the live path uses, the 15 s copy changes about one window in five, more often for the worse (24 worse, 7 better), costs about 3 points of WER, and one window runs to the token limit. The 10 s copy is worse on every count and adds runaway outputs in both modes.
+- **The noise floor is zero**: a second load of the 30 s model decoded all 494 windows identically, so every changed window is a real difference.
+- **Limits of the evidence**: 232 synthetic windows of 1 to 7 s in two language modes. The 30 public Malayalam clips are identical on all three engines but the model was trained on them, so they show nothing. No code-switched audio of known, non-patient origin was available.
+- **Verdict: not as a straight swap.** Option 3 of §7 stays the largest lever on this card, but it needs a fine-tune of the served model at 15 s context, proven on real code-switched audio, before it can be considered. That is a new decision for the owner, with a training run and a test set that do not exist today.
+- **Not run** (stopped under the memory rule when the NLP process grew, §17.7; the verdict set was complete): the 10 s copy on 2 s windows, the one-window-versus-7-s-windows check (W-10) on the served model, and one extra English-mode baseline step.
+- **Clean-up**: no spike process is left; the derived checkpoints and the spike's working folder on the GPU host are removed (3.0 GB); small temporary files in `/tmp` of the host (under 1 MB) were not removed because a pattern delete there was refused.
+
 ## Change History
 
 | Date | Change |
@@ -1137,3 +1200,5 @@ Found on 2026-11-11 while the spike and the push were in progress.
 | 2026-11-11 | Second wave built, reviewed and merged locally (§16): lane C2 `26c1f0162`, D2 `57abd7cdb`, A2 `36494f398`. Two review findings on the late-audio series fixed in the lane. The D-14 spike runs in its own session (`ctx-spike`), GPU work held until the load proof ends |
 | 2026-11-11 | Plan P1 done on dev (§17): version 3 of the Global playground agent published and active (1000 ms, automatic failover off). Load proof at 8, 10, 11 and 12 sessions before and after, two counted runs per cell, three steps repeated: capacity at the 1.0 s bar is 8 sessions. Heat holds: 4 sessions held ten minutes, 6 stopped by the guard after four; latency flat in both; the guard's 88 °C is the card's own target temperature. Late audio narrowed to the path before the gateway; mid-stream closes placed between the driver and the Cloudflare edge (§17.4) |
 | 2026-11-11 | D-4 done by the TASK-1165 owner (`357abc728`). `hope_vllm_decode_request_seconds` given its own buckets at the request of the TASK-1174 session (`72ff4089a`); B2-Q10 answered (§15.6). Gate ③ for the second wave green on `72ff4089a` (§17.6). GPU 0 handed to the encoder-context spike at 08:41 UTC. Not pushed |
+| 2026-11-11 | GPU 0 found to be shared with the NLP guard model under workflow traffic; its process grew from 2.3 to 9.0 GiB during the day (§17.7). Correction to §17.3: one proof window (500 ms, 10 sessions, run 1) overlapped NLP work; the first reading had used the wrong counters |
+| 2026-11-11 | Pushed as `58cb7023e` by the TASK-1177 session (D-3), rolled out by 11:27 UTC. New series and span verified under load; two clean steps show no regression; two steps hit by late audio, shown by the new lag series (§18). Encoder-context spike verified against its evidence and summarised (§19) |

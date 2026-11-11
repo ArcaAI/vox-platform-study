@@ -1,0 +1,130 @@
+#### post-8 2026-11-11T11:27:19Z -> 2026-11-11T11:29:03Z ; GPU 0 processes before:  python, 1682 MiB; VLLM::EngineCore, 5046 MiB;
+== sum(rate(stt_gateway_audio_xadd_seconds_count[30s]))
+    28.62 78.11 105.87 115.8 99.8 99.07
+== histogram_quantile(0.95, sum by (le) (rate(stt_streaming_stream_clock_lag_seconds_bucket[30s])))
+    - 2.76 8.96 8.67 3.82 0.75 0.22
+== sum by (decode,status) (increase(hope_vllm_decode_requests_total[80s]))
+   decode=final,status=200 185.6
+   decode=partial,status=200 382.94
+   decode=partial,status=499 19.2
+== histogram_quantile(0.5, sum by (le,decode) (rate(hope_vllm_decode_request_seconds_bucket[80s])))
+   decode=final 0.36
+   decode=partial 0.34
+== histogram_quantile(0.95, sum by (le,decode) (rate(hope_vllm_decode_request_seconds_bucket[80s])))
+   decode=final 0.87
+   decode=partial 0.71
+== sum by (decode) (rate(hope_vllm_audio_seconds_total[80s]))
+   decode=final 8.59
+   decode=partial 14.82
+== histogram_quantile(0.95, sum by (le,decode,pool) (rate(stt_vllm_slot_wait_seconds_bucket[80s])))
+   decode=final,pool=hope-vllm-asr 0
+   decode=partial,pool=hope-vllm-asr 0
+== sum by (pool,reason) (increase(stt_streaming_partials_skipped_total[80s]))
+== sum(increase(nlp_inference_batch_size_count[100s]))
+    0
+== sum(increase(guardrail_requests_total[100s]))
+    0
+#### post-10 2026-11-11T11:33:21Z -> 2026-11-11T11:35:04Z ; GPU 0 processes before:  python, 1682 MiB; VLLM::EngineCore, 5088 MiB;
+== sum(rate(stt_gateway_audio_xadd_seconds_count[30s]))
+    0 62.8 125.07 124.93 123.73 98.4 119.47
+== histogram_quantile(0.95, sum by (le) (rate(stt_streaming_stream_clock_lag_seconds_bucket[30s])))
+    - 0.05 0.05 0.05 0.08 1.91 12.29
+== sum by (decode,status) (increase(hope_vllm_decode_requests_total[80s]))
+   decode=final,status=200 216
+   decode=partial,status=200 428
+   decode=partial,status=499 33.33
+== histogram_quantile(0.5, sum by (le,decode) (rate(hope_vllm_decode_request_seconds_bucket[80s])))
+   decode=final 0.46
+   decode=partial 0.42
+== histogram_quantile(0.95, sum by (le,decode) (rate(hope_vllm_decode_request_seconds_bucket[80s])))
+   decode=final 1.2
+   decode=partial 0.92
+== sum by (decode) (rate(hope_vllm_audio_seconds_total[80s]))
+   decode=final 9.8
+   decode=partial 16.03
+== histogram_quantile(0.95, sum by (le,decode,pool) (rate(stt_vllm_slot_wait_seconds_bucket[80s])))
+   decode=final,pool=hope-vllm-asr 0
+   decode=partial,pool=hope-vllm-asr 0
+== sum by (pool,reason) (increase(stt_streaming_partials_skipped_total[80s]))
+== sum(increase(nlp_inference_batch_size_count[100s]))
+    0
+== sum(increase(guardrail_requests_total[100s]))
+    0
+#### post-8-r2 2026-11-11T11:39:50Z -> 2026-11-11T11:41:33Z ; GPU 0 processes before:  python, 1682 MiB; VLLM::EngineCore, 5088 MiB;
+== sum(rate(stt_gateway_audio_xadd_seconds_count[30s]))
+    0 46.2 74.47 75.4 75 75.13 74.87
+== histogram_quantile(0.95, sum by (le) (rate(stt_streaming_stream_clock_lag_seconds_bucket[30s])))
+    - 0.05 0.05 0.05 0.05 0.05 0.05
+== sum by (decode,status) (increase(hope_vllm_decode_requests_total[80s]))
+   decode=final,status=200 147.2
+   decode=partial,status=200 309.33
+   decode=partial,status=499 2.13
+== histogram_quantile(0.5, sum by (le,decode) (rate(hope_vllm_decode_request_seconds_bucket[80s])))
+   decode=final 0.21
+   decode=partial 0.21
+== histogram_quantile(0.95, sum by (le,decode) (rate(hope_vllm_decode_request_seconds_bucket[80s])))
+   decode=final 0.48
+   decode=partial 0.46
+== sum by (decode) (rate(hope_vllm_audio_seconds_total[80s]))
+   decode=final 5.94
+   decode=partial 10.1
+== histogram_quantile(0.95, sum by (le,decode,pool) (rate(stt_vllm_slot_wait_seconds_bucket[80s])))
+   decode=final,pool=hope-vllm-asr 0
+   decode=partial,pool=hope-vllm-asr 0
+== sum by (pool,reason) (increase(stt_streaming_partials_skipped_total[80s]))
+== sum(increase(nlp_inference_batch_size_count[100s]))
+    0
+== sum(increase(guardrail_requests_total[100s]))
+    0
+#### post-10-r2 2026-11-11T11:46:06Z -> 2026-11-11T11:47:50Z ; GPU 0 processes before:  python, 1698 MiB; VLLM::EngineCore, 5088 MiB;
+== sum(rate(stt_gateway_audio_xadd_seconds_count[30s]))
+    0 58.2 125.07 124.93 125 125 125.13
+== histogram_quantile(0.95, sum by (le) (rate(stt_streaming_stream_clock_lag_seconds_bucket[30s])))
+    - 0.05 0.09 1.32 0.05 0.05 0.05
+== sum by (decode,status) (increase(hope_vllm_decode_requests_total[80s]))
+   decode=final,status=200 233.33
+   decode=partial,status=200 505.33
+   decode=partial,status=499 28
+== histogram_quantile(0.5, sum by (le,decode) (rate(hope_vllm_decode_request_seconds_bucket[80s])))
+   decode=final 0.46
+   decode=partial 0.44
+== histogram_quantile(0.95, sum by (le,decode) (rate(hope_vllm_decode_request_seconds_bucket[80s])))
+   decode=final 1.19
+   decode=partial 0.91
+== sum by (decode) (rate(hope_vllm_audio_seconds_total[80s]))
+   decode=final 10.08
+   decode=partial 18.44
+== histogram_quantile(0.95, sum by (le,decode,pool) (rate(stt_vllm_slot_wait_seconds_bucket[80s])))
+   decode=final,pool=hope-vllm-asr 0
+   decode=partial,pool=hope-vllm-asr 0
+== sum by (pool,reason) (increase(stt_streaming_partials_skipped_total[80s]))
+== sum(increase(nlp_inference_batch_size_count[100s]))
+    0
+== sum(increase(guardrail_requests_total[100s]))
+    0
+#### post-8-r3 2026-11-11T11:52:52Z -> 2026-11-11T11:54:35Z ; GPU 0 processes before:  python, 2468 MiB; VLLM::EngineCore, 5088 MiB;
+== sum(rate(stt_gateway_audio_xadd_seconds_count[30s]))
+    0 47.07 100 99.93 100 100.13 99.93
+== histogram_quantile(0.95, sum by (le) (rate(stt_streaming_stream_clock_lag_seconds_bucket[30s])))
+    - 0.05 0.05 0.05 0.16 0.07 0.07
+== sum by (decode,status) (increase(hope_vllm_decode_requests_total[80s]))
+   decode=final,status=200 177.32
+   decode=partial,status=200 430.65
+   decode=partial,status=499 6.67
+== histogram_quantile(0.5, sum by (le,decode) (rate(hope_vllm_decode_request_seconds_bucket[80s])))
+   decode=final 0.28
+   decode=partial 0.32
+== histogram_quantile(0.95, sum by (le,decode) (rate(hope_vllm_decode_request_seconds_bucket[80s])))
+   decode=final 0.86
+   decode=partial 0.69
+== sum by (decode) (rate(hope_vllm_audio_seconds_total[80s]))
+   decode=final 7.86
+   decode=partial 16.77
+== histogram_quantile(0.95, sum by (le,decode,pool) (rate(stt_vllm_slot_wait_seconds_bucket[80s])))
+   decode=final,pool=hope-vllm-asr 0
+   decode=partial,pool=hope-vllm-asr 0
+== sum by (pool,reason) (increase(stt_streaming_partials_skipped_total[80s]))
+== sum(increase(nlp_inference_batch_size_count[100s]))
+    0
+== sum(increase(guardrail_requests_total[100s]))
+    0
