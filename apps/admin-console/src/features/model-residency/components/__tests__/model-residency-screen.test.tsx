@@ -1,6 +1,7 @@
 /**
  * TASK-1005 §13 L-RUI / TASK-1051 lane C1 — the model residency overview
- * (artboard 01). The dialogs and the drawer are lane C2's (frozen props in
+ * (artboard 01), now the Models tab of the TASK-1178 workspace shell (`?tab=models`;
+ * the shell's own tests are in `model-residency-shell.task1178.test.tsx`). The dialogs and the drawer are lane C2's (frozen props in
  * `residency-dialog-contracts.ts`), so they are mocked here: these tests pin
  * what the SCREEN does — which component it mounts with which props, and how
  * it tracks the async load operations the dialogs admit (C-a, C-b).
@@ -142,7 +143,8 @@ afterEach(() => {
 async function renderScreen(
   catalogue: ModelResidencyCatalogueResponse = makeCatalogue(),
   extra?: (call: Call) => Response | unknown,
-  searchParams?: string,
+  // TASK-1178 OD-2 — the catalogue lives under the Models tab of the workspace shell.
+  searchParams = '?tab=models',
 ) {
   const calls = stubFetch((call) => (call.url === CATALOGUE_URL ? catalogue : extra?.(call)));
   const view = renderWithProviders(<ModelResidencyScreen />, { searchParams });
@@ -209,7 +211,7 @@ describe('ModelResidencyScreen — layout', () => {
       attempts += 1;
       return attempts === 1 ? Response.json({ message: 'boom' }, { status: 500 }) : makeCatalogue();
     });
-    renderWithProviders(<ModelResidencyScreen />);
+    renderWithProviders(<ModelResidencyScreen />, { searchParams: '?tab=models' });
     fireEvent.click(await screen.findByRole('button', { name: /Retry/ }));
     expect(await screen.findByRole('table', { name: 'Models' })).toBeDefined();
   });
@@ -455,7 +457,7 @@ describe('ModelResidencyScreen — state changes are announced (TASK-1080 F29)',
     const first = makeCatalogue();
     let current = first;
     stubFetch((call) => (call.url === CATALOGUE_URL ? current : undefined));
-    const { queryClient } = renderWithProviders(<ModelResidencyScreen />);
+    const { queryClient } = renderWithProviders(<ModelResidencyScreen />, { searchParams: '?tab=models' });
     await screen.findByRole('table', { name: 'Models' });
     const region = screen.getByTestId('residency-announcer');
     expect(region.getAttribute('aria-live')).toBe('polite');

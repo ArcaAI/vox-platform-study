@@ -2,14 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { IconAlertTriangle, IconClock } from '@tabler/icons-react';
+import { IconAlertTriangle, IconClock, IconPlus } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useQueryState } from 'nuqs';
+import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import { toast } from 'sonner';
 import { cn } from '@arcaai/ui';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@arcaai/ui/components/shadcn/tabs';
 import {
   isTerminalResidencyOperation,
   RESIDENCY_OPERATION_TIMEOUT_MS,
@@ -24,6 +25,7 @@ import { ScreenTemplate } from '@/shared/page/screen-template';
 import { StatusFooter } from '@/shared/page/status-footer';
 import { ErrorBanner, ErrorState } from '@/shared/state/error-state';
 import { modelResidencyKeys, useLoadResidencyModel, useModelResidencyCatalogue, useModelResidencyReadiness } from '../api';
+import { useModelResidencyServices } from '../api/services';
 import type { ModelResidencyCatalogueResponse, ResidencyCatalogueModel, ResidencyServiceGroup } from '../api/types';
 import { AttentionStrip } from './attention-strip';
 import { CpuSummaryPanel } from './cpu-summary-panel';
@@ -32,11 +34,16 @@ import { LinkInstanceDialog } from './link-instance-dialog';
 import { LoadPreviewDialog } from './load-preview-dialog';
 import { ModelDetailDrawer } from './model-detail-drawer';
 import { ModelsTable, pendingKey } from './models-table';
+import { NewInstanceSheet } from './new-instance/new-instance-sheet';
+import { OperationsTab } from './operations/operations-tab';
+import { OverviewTab } from './overview/overview-tab';
 import { deriveAttentionItems, formatDataAge, formatReportingServices } from './residency-display';
 import { ReloadConfirmDialog, type ReloadConfirmInput } from './reload-confirm-dialog';
+import { ServicesTab } from './services/services-tab';
 import { SuggestionsPanel } from './suggestions-panel';
 import { UnloadDialog } from './unload-dialog';
 import { VllmResidencyPanel } from './vllm-residency-panel';
+import { WorkloadTab } from './workload/workload-tab';
 
 /** A row addressed by its stable keys — resolved against the LATEST catalogue on every render. */
 type RowKey = { service: string; modelRef: string };
@@ -59,6 +66,19 @@ function readStoredPending(): Record<string, PendingOperation> {
 }
 
 const READINESS_HREF = '/model-residency/readiness';
+
+/** TASK-1178 OD-2 — one page, five tabs, in this order. */
+const RESIDENCY_TABS = ['overview', 'services', 'models', 'workload', 'operations'] as const;
+type ResidencyTab = (typeof RESIDENCY_TABS)[number];
+
+/** The read each tab polls, named in the footer (the C3 tabs carry their own). */
+const FOOTER_SOURCE: Record<ResidencyTab, string | null> = {
+  overview: 'GET /admin/model-residency/capacity',
+  services: 'GET /admin/model-residency/services',
+  models: 'GET /admin/model-residency/catalogue',
+  workload: null,
+  operations: null,
+};
 const timeFormat = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 
 function resolve(data: ModelResidencyCatalogueResponse, key: RowKey | null): Resolved | null {
@@ -192,11 +212,16 @@ function ReadinessLink({ label }: { label: string }) {
 }
 
 /**
- * Model residency overview (TASK-1051 artboard 01). Every model each service
- * can run — loaded or not — in ONE table grouped by service, with what needs
- * attention first, the GPU memory picture, and the shadow-mode
- * recommendations beside the content. Platform-admin only (D-11), no tenant
- * scope. One `GET admin/model-residency/catalogue` read, polled every 10 s.
+ * Model residency workspace (TASK-1178 OD-2): one page, five tabs — Overview
+ * (capacity, C-1), Services (C-2), Models, Workload and Operations (lane C3
+ * seams) — the open tab in `?tab=`. Platform-admin only (D-11), no tenant scope.
+ *
+ * The Models tab is the TASK-1051 catalogue (artboard 01), unchanged: every
+ * model each service can run — loaded or not — in ONE table grouped by
+ * service, with what needs attention first, the GPU memory picture, and the
+ * shadow-mode recommendations beside the content. One
+ * `GET admin/model-residency/catalogue` read, polled every 10 s; it also feeds
+ * the header's mode badge and the Models count, so it runs on every tab.
  *
  * Load / unload / link go through lane C2's dialogs (each toasts its own
  * outcome); the screen tracks the async load OPERATIONS they admit, one per
@@ -216,6 +241,12 @@ export function ModelResidencyScreen() {
   const [unloadParam, setUnloadParam] = useQueryState('unload');
   const [serviceParam] = useQueryState('service');
   const [linkKey, setLinkKey] = useState<RowKey | null>(null);
+  const [newInstanceOpen, setNewInstanceOpen] = useState(false);
+  // TASK-1178 OD-2 — the open tab lives in the URL so every tab is linkable. A Serving-control
+  // unload deep link (`?unload=`) with no tab lands on Models, where that model lives.
+  const [tabParam, setTabParam] = useQueryState('tab', parseAsStringLiteral(RESIDENCY_TABS));
+  const activeTab: ResidencyTab = tabParam ?? (unloadParam ? 'models' : 'overview');
+  const servicesOverview = useModelResidencyServices();
 
   // C-a: pending operations keyed per model; C-b: ids already toasted.
   const [pending, setPending] = useState<Record<string, PendingOperation>>(readStoredPending);
@@ -346,106 +377,162 @@ export function ModelResidencyScreen() {
   const readinessData = readiness.isError ? undefined : readiness.data;
   const readinessLabel = readinessData ? `Enforce readiness · ${readinessData.passed} of ${readinessData.total}` : 'Enforce readiness';
   const shadowReviewMissing = readinessData?.checks.some((check) => check.id === 'shadow_review_recorded' && !check.passed) ?? false;
-  const header = (meta?: ReactNode) => <PageHeader title="Model residency" meta={meta} actions={<ReadinessLink label={readinessLabel} />} />;
-
-  if (catalogue.isLoading) {
-    return (
-      <ScreenTemplate header={header()}>
-        <ModelResidencySkeleton />
-      </ScreenTemplate>
-    );
-  }
-
-  if (catalogue.error && !catalogue.data) {
-    return (
-      <ScreenTemplate header={header()}>
-        <ErrorState error={catalogue.error} onRetry={() => void catalogue.refetch()} />
-      </ScreenTemplate>
-    );
-  }
 
   const data = catalogue.data;
-  if (!data) return null;
-
   const now = new Date();
-  const stale = data.freshness.staleServices;
-  const staleLabels = stale.map((id) => data.services.find((service) => service.service === id)?.label ?? id);
-  const freshness = [
-    formatReportingServices(data.services, stale),
-    formatDataAge(data.freshness.oldestReportAt, now),
-    ...(stale.length > 0 ? [`stale: ${staleLabels.join(', ')}`] : []),
-  ].join(' · ');
+  const modelCount = data ? data.services.reduce((acc, service) => acc + service.models.length, 0) : null;
+  const serviceCount = servicesOverview.data?.data.length ?? null;
 
-  const drawer = resolve(data, drawerKey);
-  const loadTarget = resolve(data, loadKey);
-  const linkedUnload = unloadParam && !unloadKey ? findByModelRef(data, unloadParam, serviceParam) : null;
-  const unloadTarget = resolve(data, unloadKey) ?? linkedUnload;
-  const linkTarget = resolve(data, linkKey);
-  const reloadResolved = resolve(data, reloadTarget?.key ?? null);
+  const drawer = data ? resolve(data, drawerKey) : null;
+  const loadTarget = data ? resolve(data, loadKey) : null;
+  const linkedUnload = data && unloadParam && !unloadKey ? findByModelRef(data, unloadParam, serviceParam) : null;
+  const unloadTarget = (data ? resolve(data, unloadKey) : null) ?? linkedUnload;
+  const linkTarget = data ? resolve(data, linkKey) : null;
+  const reloadResolved = data ? resolve(data, reloadTarget?.key ?? null) : null;
 
-  return (
-    <>
-      <ScreenTemplate
-        header={header(
-          <>
+  const header = (
+    <PageHeader
+      title="Model residency"
+      meta={
+        <>
+          <span>Compute, models and workload for every HOPE inference service</span>
+          {data ? (
             <Badge variant="secondary">
               <IconClock aria-hidden />
               {data.mode === 'shadow' ? 'Shadow mode — recommends, never acts' : 'Automatic'}
             </Badge>
-            <Badge
-              variant="outline"
-              data-testid="residency-freshness"
-              data-stale={stale.length > 0 ? 'true' : 'false'}
-              className={cn('whitespace-normal', stale.length > 0 && 'border-warning-strong/50 text-warning-strong')}
-            >
-              {stale.length > 0 ? <IconAlertTriangle aria-hidden /> : null}
-              {freshness}
+          ) : null}
+          <Badge variant="outline" data-testid="residency-live">
+            <span aria-hidden className="bg-success size-1.5 rounded-full" />
+            Live · refreshes every 10 s
+          </Badge>
+          {shadowReviewMissing ? (
+            <Badge variant="outline" className="border-warning-strong/50 text-warning-strong">
+              <IconAlertTriangle aria-hidden />
+              Shadow review not recorded
             </Badge>
-            {shadowReviewMissing ? (
-              <Badge variant="outline" className="border-warning-strong/50 text-warning-strong">
-                <IconAlertTriangle aria-hidden />
-                Shadow review not recorded
-              </Badge>
-            ) : null}
-          </>,
-        )}
-        statusBanner={catalogue.error ? <ErrorBanner error={catalogue.error} onRetry={() => void catalogue.refetch()} /> : undefined}
-        footer={
-          <StatusFooter
-            start={<span>auto-refresh every 10 s &middot; catalogue observed {timeFormat.format(new Date(data.reportedAt))}</span>}
-            end={
-              <span aria-hidden className="font-mono">
-                GET /admin/model-residency/catalogue
-              </span>
-            }
-          />
-        }
-      >
-        <div className="flex flex-col gap-4">
-          <div role="status" aria-live="polite" data-testid="residency-announcer" className="sr-only">
-            {announcement}
-          </div>
-          <AttentionStrip items={attentionItems} onLink={openLink} onLoad={openLoad} />
-          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
-            <div className="flex min-w-0 flex-col gap-4">
-              <GpuSummaryPanel devices={data.devices} services={data.services} />
-              <CpuSummaryPanel cpu={data.cpu} />
-              <ModelsTable
-                services={data.services}
-                devices={data.devices}
-                pendingKeys={pendingKeys}
-                onLoad={openLoad}
-                onUnload={openUnload}
-                onLink={openLink}
-                onOpenDrawer={openDrawer}
-              />
-              {/* TASK-1164 — the shared vLLM pools: declarative residency, its own read (`GET admin/model-residency/vllm`). */}
-              <VllmResidencyPanel />
-            </div>
-            <SuggestionsPanel suggestions={data.suggestions} services={data.services} onApplyLoad={openLoad} onApplyUnload={openUnload} now={now} />
-          </div>
+          ) : null}
+        </>
+      }
+      actions={
+        <>
+          <ReadinessLink label={readinessLabel} />
+          <Button size="sm" onClick={() => setNewInstanceOpen(true)}>
+            <IconPlus aria-hidden />
+            New vLLM instance
+          </Button>
+        </>
+      }
+    />
+  );
+
+  const tabs = (
+    <TabsList variant="line" aria-label="Model residency sections">
+      <TabsTrigger value="overview">Overview</TabsTrigger>
+      <TabsTrigger value="services">
+        Services
+        {serviceCount !== null ? <Badge variant="secondary"> {serviceCount}</Badge> : null}
+      </TabsTrigger>
+      <TabsTrigger value="models">
+        Models
+        {modelCount !== null ? <Badge variant="secondary"> {modelCount}</Badge> : null}
+      </TabsTrigger>
+      <TabsTrigger value="workload">Workload</TabsTrigger>
+      <TabsTrigger value="operations">Operations</TabsTrigger>
+    </TabsList>
+  );
+
+  const footerSource = FOOTER_SOURCE[activeTab];
+  const footer = (
+    <StatusFooter
+      start={
+        <span>
+          auto-refresh every 10 s
+          {activeTab === 'models' && data ? <> &middot; catalogue observed {timeFormat.format(new Date(data.reportedAt))}</> : null}
+        </span>
+      }
+      end={
+        footerSource ? (
+          <span aria-hidden className="font-mono">
+            {footerSource}
+          </span>
+        ) : undefined
+      }
+    />
+  );
+
+  function modelsContent() {
+    if (catalogue.isLoading) return <ModelResidencySkeleton />;
+    if (catalogue.error && !data) return <ErrorState error={catalogue.error} onRetry={() => void catalogue.refetch()} />;
+    if (!data) return null;
+    const stale = data.freshness.staleServices;
+    const staleLabels = stale.map((id) => data.services.find((service) => service.service === id)?.label ?? id);
+    const freshness = [
+      formatReportingServices(data.services, stale),
+      formatDataAge(data.freshness.oldestReportAt, now),
+      ...(stale.length > 0 ? [`stale: ${staleLabels.join(', ')}`] : []),
+    ].join(' · ');
+    return (
+      <div className="flex flex-col gap-4">
+        {catalogue.error ? <ErrorBanner error={catalogue.error} onRetry={() => void catalogue.refetch()} /> : null}
+        <div>
+          <Badge
+            variant="outline"
+            data-testid="residency-freshness"
+            data-stale={stale.length > 0 ? 'true' : 'false'}
+            className={cn('whitespace-normal', stale.length > 0 && 'border-warning-strong/50 text-warning-strong')}
+          >
+            {stale.length > 0 ? <IconAlertTriangle aria-hidden /> : null}
+            {freshness}
+          </Badge>
         </div>
-      </ScreenTemplate>
+        <div role="status" aria-live="polite" data-testid="residency-announcer" className="sr-only">
+          {announcement}
+        </div>
+        <AttentionStrip items={attentionItems} onLink={openLink} onLoad={openLoad} />
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <div className="flex min-w-0 flex-col gap-4">
+            <GpuSummaryPanel devices={data.devices} services={data.services} />
+            <CpuSummaryPanel cpu={data.cpu} />
+            <ModelsTable
+              services={data.services}
+              devices={data.devices}
+              pendingKeys={pendingKeys}
+              onLoad={openLoad}
+              onUnload={openUnload}
+              onLink={openLink}
+              onOpenDrawer={openDrawer}
+            />
+            {/* TASK-1164 — the shared vLLM pools: declarative residency, its own read (`GET admin/model-residency/vllm`). */}
+            <VllmResidencyPanel />
+          </div>
+          <SuggestionsPanel suggestions={data.suggestions} services={data.services} onApplyLoad={openLoad} onApplyUnload={openUnload} now={now} />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <Tabs value={activeTab} onValueChange={(next) => void setTabParam(next as ResidencyTab)} className="flex min-h-0 flex-1 flex-col gap-0">
+        <ScreenTemplate header={header} tabs={tabs} footer={footer}>
+          <TabsContent value="overview">
+            <OverviewTab />
+          </TabsContent>
+          <TabsContent value="services">
+            <ServicesTab />
+          </TabsContent>
+          <TabsContent value="models">{modelsContent()}</TabsContent>
+          <TabsContent value="workload">
+            <WorkloadTab />
+          </TabsContent>
+          <TabsContent value="operations">
+            <OperationsTab />
+          </TabsContent>
+        </ScreenTemplate>
+      </Tabs>
+
+      <NewInstanceSheet open={newInstanceOpen} onOpenChange={setNewInstanceOpen} />
 
       {Object.entries(pending).map(([key, operation]) => (
         <OperationWatcher
@@ -456,7 +543,7 @@ export function ModelResidencyScreen() {
         />
       ))}
 
-      {drawer ? (
+      {drawer && data ? (
         <ModelDetailDrawer
           open
           onOpenChange={(next) => {
