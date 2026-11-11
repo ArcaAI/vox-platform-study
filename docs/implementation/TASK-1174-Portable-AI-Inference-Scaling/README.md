@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Review.** Built, reviewed, deployed to dev and load-tested there. The first scale signal failed the workload test (§8.9, E-3). **Signal v2** (latency plus engine queue, OD-14) is on deployment `main` (`701dd28`), live on dev since 2026-11-11 00:22 UTC, and passed a short workload test there (§8.11). Not proven: the capacity alert reaching `firing` (the dev card overheats before the 10-minute wait ends), refusals at the lease cap, any running scaler, the production card. KEDA is not installed and no overlay includes the scaler. Full results report of the first test: [REPORT-2026-11-10-dev-deployment-and-workload-test.md](REPORT-2026-11-10-dev-deployment-and-workload-test.md). |
+| Status | **Review.** Built, reviewed, deployed to dev and load-tested there. The first scale signal failed the workload test (§8.9, E-3). **Signal v2** (latency plus engine queue, OD-14) is on deployment `main` (`701dd28`), live on dev since 2026-11-11 00:22 UTC, and passed a short workload test there (§8.11). Against the 1.0 s final-text bar adopted in TASK-1176 it is late: quiet up to a final-text p95 of 1.44 s (§8.14). Not proven: the capacity alert reaching `firing` (the dev card overheats before the 10-minute wait ends), refusals at the lease cap, any running scaler, the production card. KEDA is not installed and no overlay includes the scaler. Full results report of the first test: [REPORT-2026-11-10-dev-deployment-and-workload-test.md](REPORT-2026-11-10-dev-deployment-and-workload-test.md). |
 | Approval | 2026-11-10, Tap Huynh: **"Approve as recommended"**. OD-1 to OD-10 = the recommended answers to OQ-1 to OQ-10 in §6, unchanged. OD-11 build scope: **"All GPU-free work"** (signals, alerts, dashboards, the autoscaling component with CI guards, KEDA install manifests that no overlay includes, node-layer notes, the standard and runbook; knee measurements, routing and live proof reported NOT RUN). OD-12 merge target: `hope-v2` → local `dev-2.3`; `hope-v2-deployment` → new local branch `task-1174-inference-scaling`, **not** merged to `main` (the dev cluster syncs from `main`). OD-13: read-only Prometheus queries against the dev cluster through Grafana are allowed for AC-3. |
 | Ticket number | **TASK-1174**, confirmed by the owner on 2026-11-10 ("Use TASK-1174"). Unused in `docs/implementation/`, `git log --all` and the listed worktrees at that time; `docs/archive/` could not be read in the drafting session. Re-scan for collisions before the first commit, because another session took TASK-1171 to TASK-1173 while this draft was written. |
 | Type | infrastructure + docs |
@@ -1005,6 +1005,36 @@ Evidence: `evidence/2026-11-11-encoder-batch-spike-budget-{0,6000,24000,96000}.j
 | F-4 | With that wave, once 32 are in flight in one process a partial is skipped instead of waiting. Later lanes (design only today) add finals priority in the engine and a reserve of slots for finals | Signal v2 reads the latency of all requests and the engine queue. It turns on long before 32 in flight today (16 sessions: 17 to 19 in flight, latency 1.8 to 2.9 s). But **before** the limit is changed, a reserve is set, or engine priority is switched on in any environment, the signal must change: read final latency against the final-text bar (1.0 s, owner 2026-11-11) and partial latency or the skipped-partial rate against the refresh bar, and leave batch out. That is a follow-up of this ticket in the deployment repo |
 | F-5 | The dev overlay sets `LOG_LEVEL=debug` for every service | A deployment-repo change for a later push: `STT_LOG_LEVEL=info` on dev (TASK-1176 D-11) |
 
+### 8.14 Signal v2 read against TASK-1176's load proof (2026-11-11)
+
+TASK-1176 ran 20 live steps of 100 s and two heat holds on dev between 05:40 and 08:39 UTC (its README §17). This ticket ran no load; the table reads signal v2 from dev Prometheus for the same windows, against the owner's bar for that ticket (final text p95 at most 1.0 s). Final text is the load driver's figure from TASK-1176 §17.3, counted runs only. The latency rule is the highest of the one-a-minute samples in the step.
+
+| Partial interval | Sessions | Final text p95 | Bar | Latency rule (alert above 1.0 s) | Capacity alert |
+|---|---|---|---|---|---|
+| 500 ms | 8 | 1.42, 1.44 s | missed | 0.98, 0.99 s | quiet |
+| 500 ms | 10 | 2.35, 2.10 s | missed | 1.87, 1.79 s | `pending` |
+| 500 ms | 11 | 2.55, 2.50 s | missed | 1.94, 1.93 s | `pending` |
+| 500 ms | 12 | 3.26, 2.30 s | missed | 2.27, 1.95 s | `pending` |
+| 1000 ms | 8 | 0.92, 0.94 s | met | 0.89, 0.88 s | quiet |
+| 1000 ms | 9 (one run) | 1.36 s | missed | 0.99 s | quiet in the step |
+| 1000 ms | 10 | 1.18, 1.24 s | missed | 0.98, 1.00 s | quiet, apart from single samples |
+| 1000 ms | 11 | 2.18, 1.47 s | missed | 1.59, 1.57 s | `pending` |
+| 1000 ms | 12 | 2.12, 1.79 s | missed | 1.83, 1.81 s | `pending` |
+| 1000 ms, hold | 4 (10 min) | 0.61 s | met | 0.45 s | quiet |
+| 1000 ms, hold | 6 (stopped by the heat guard after 4 min) | 0.61 s | met | 0.60 s | quiet |
+
+| # | Finding | Effect on this ticket |
+|---|---|---|
+| P-1 | **Signal v2 is later than the owner's bar.** It stayed quiet in three kinds of step that missed the bar (final text p95 1.18 to 1.44 s) and turned on only from about 1.5 s. It was never on when the bar was met | The rule reads the pool's request time over all requests. The user's wait for final text also contains the time the speech service spends before and after that request. Signal v3 (§8.13 F-4) must read the final decode on its own, and its threshold must be set from a measurement on dev after TASK-1176's series are deployed, not copied from the 1.0 s bar |
+| P-2 | The engine queue was above zero in 11 of the one-a-minute samples (at most 5); its 5-minute mean, the alert's term, peaked at 0.8 against a threshold of 1 | On the live path the latency term carries the signal; the queue term adds nothing below about 16 sessions |
+| P-3 | The alert was `pending` for single samples at 07:09, 07:38, 07:41 and 08:16 UTC, at the edge of a step or between steps | Not examined. A step that has just ended leaves few requests in the 2-minute window, so one slow request can move the p95; to check when v3 is built |
+| P-4 | The heat guard stopped the 6-session hold while the latency rule read 0.47 to 0.60 s | Heat is a separate limit on the dev card and no part of the scaling signal sees it. Sustained capacity on dev (4 to 6 sessions) is below the latency capacity (8) |
+| P-5 | The alert never reached `firing` | Expected: steps last 100 s against `for: 10m` |
+
+Capacity on dev after TASK-1176's change of the playground agent to 1000 ms: 8 live sessions at the bar (7.5 pool requests per second); the pool's ceiling under the live mix is 10.2 to 10.6 requests per second, against 11 to 12 in the direct bench.
+
+Evidence: `evidence/2026-11-11-p1-proof-signal-v2-readings.txt` (the three series, one sample a minute); step times from TASK-1176 `evidence/2026-11-11-p1-e3-stage-readings.json`.
+
 ## 9. References
 
 Internal
@@ -1043,3 +1073,4 @@ Not verified in this draft, to check before relying on them: the NVIDIA driver's
 | 2026-11-11 | Owner: deploy signal v2 and test now. `task-1174-signal` fast-forwarded onto deployment `main` (`701dd28`), pipeline #1661 passed, synced to dev. Rules, alert and dashboard verified live. Short workload test (§8.11): signal v2 quiet on all healthy steps, on within a minute at 96 direct streams and 16 live sessions; alert reached `pending`, not `firing` (temperature limit). Residency admission rejections seen again at the sync (D-1). |
 | 2026-11-11 | Owner asked whether the vLLM path is built for whisper.cpp. Code check: it is not; but the engine encodes one audio per step by vLLM's default budget. Owner-approved spike on the GPU host: lifting that budget gives no gain up to 16 requests in flight and at most 11 % at 64 (§8.12). TASK-1176's capacity figure stands. Host left as found. |
 | 2026-11-11 | Facts from TASK-1176 recorded (§8.13): the speech service's own limit of 32 in flight makes the saturation backstop unreachable on the live path; the signal must change before any in-flight limit, reserve or engine priority is switched on. |
+| 2026-11-11 | Signal v2 read from dev Prometheus for the windows of TASK-1176's load proof (§8.14). It never turned on while the 1.0 s final-text bar was met, but stayed quiet in steps that missed the bar by up to 0.44 s; it turns on from a final-text p95 of about 1.5 s. Signal v3 needs its own threshold, measured on dev. No load run by this ticket. |
