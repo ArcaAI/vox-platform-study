@@ -43,7 +43,7 @@ const handlersOf = (target: { prototype: object }): string[] =>
 
 describe.each([
   ['InferenceRequestController', InferenceRequestController, 'admin/inference-requests', ['list', 'get']],
-  ['InferenceActivityController', InferenceActivityController, 'admin/inference-activity', ['summary', 'providers', 'attempts']],
+  ['InferenceActivityController', InferenceActivityController, 'admin/inference-activity', ['summary', 'providers', 'attempts', 'breakdown']],
 ] as const)('%s', (_name, controller, path, handlers) => {
   it('reuses the attempt plane gate: read:AgentTrajectory, jwt or service account, never an API key', () => {
     const reflector = new Reflector();
