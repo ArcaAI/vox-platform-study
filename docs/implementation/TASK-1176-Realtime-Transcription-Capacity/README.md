@@ -1002,7 +1002,7 @@ Final text and tentative text are the driver's latencies (end of utterance to fi
 |---|---|---|---|---|---|---|---|---|---|
 | 8 | 1 | 0.68 / 1.42 | 0.62 / 1.04 | 10.3 | 1.28 | 0.98 s | 0.5 | 83 °C | yes |
 | 8 | 2 | 0.68 / 1.44 | 0.63 / 1.04 | 10.2 | 1.28 | 1.00 s | 0.8 | 85 °C | yes |
-| 10 | 1 | 0.93 / 2.35 | 0.84 / 1.80 | 11.1 | 1.10 | 1.75 s | 1.1 | 84 °C | yes |
+| 10 | 1 | 0.93 / 2.35 | 0.84 / 1.80 | 11.1 | 1.10 | 1.75 s | 1.1 | 84 °C | yes, with a flag: the NLP guard model worked on the same card during this step (9 inference batches) |
 | 10 | 2 | 0.91 / 2.10 | 0.83 / 1.55 | 10.9 | 1.09 | 1.76 s | 1.1 | 82 °C | yes |
 | 11 | 1 | 1.08 / 17.16 | 1.02 / 28.43 | 11.2 | 1.02 | 1.83 s | 1.4 | 84 °C | **no**: audio late before the gateway (§17.4) |
 | 11 | 2 | 1.01 / 2.55 | 0.89 / 1.88 | 11.2 | 1.02 | 1.87 s | 1.4 | 82 °C | yes |
@@ -1044,7 +1044,7 @@ What the numbers say:
 - **Run-to-run spread is large above 8 sessions.** The two counted runs of one cell differ by up to 1.0 s at 500 ms and 0.7 s at 1000 ms. One run per cell would have been misleading.
 - **Tentative text.** The driver reports how late a partial is, not the gap between two partials, so the "at least every 1.5 s" half of the bar is not measured directly. Partial latency p95 at 8 sessions is 0.74 to 0.82 s on top of the 1.0 s interval.
 - No session was refused, no audio was dropped by the gateway or the speech service, and the pool rejected nothing in any step.
-- The NLP model that sits on GPU 0 (3,966 MiB beside the engine's 5,090 MiB) and the guardrail service handled no work in any window. GPU 0's process list was the same two processes at every step that recorded it.
+- **Other work on GPU 0 (corrected after a second reading).** The NLP service's process sits on GPU 0 beside the engine. Counted per window with NLP inference batches and guardrail requests: 16 of 17 windows are clean. **One is not: 500 ms, 10 sessions, run 1 overlapped 9 NLP inference batches and 27 guardrail requests** (its final p95 was 2.35 s, run 2 read 2.10 s). Every 1000 ms step and both heat holds are clean. A first reading used the wrong counters (NER windows, documents, computed screen windows) and said "no work in any window". The work is real workflow traffic on dev from another party (bursts at about 05:40 to 06:20 UTC and from 09:40 UTC on); see §17.7.
 
 ### 17.4 Three things about the test path that the proof exposed
 
@@ -1098,6 +1098,22 @@ Run once, after the last merge and the bucket change, at low priority beside the
 | Covered here for lane D2 | its `vitest related` run that did not finish in the lane (§16) |
 
 One change after the review of §16, at the request of the TASK-1174 session and before any push: `hope_vllm_decode_request_seconds` has its own buckets with 0.75, 1.0 and 1.5 s as boundaries (`72ff4089a`; RED first: the shared buckets had neither 0.75 nor 1.5). `_LATENCY_BUCKETS` and every existing histogram are unchanged, and a test pins both.
+
+### 17.7 GPU 0 is shared with the NLP guard model whenever workflows run on dev
+
+Found on 2026-11-11 while the spike and the push were in progress.
+
+| Time (UTC) | NLP process on GPU 0 | GPU 0 total | What preceded it |
+|---|---|---|---|
+| before 05:40 | 2,308 MiB | 7,408 MiB | - |
+| from about 05:50 | 3,966 MiB | 9,066 MiB | burst of `guard/classify` and `guard/pii` calls, 05:40 to 06:20 |
+| about 10:30 | 5,162 MiB | 10,262 MiB | bursts from 09:40 on; 42 and 35 documents in the two ten-minute steps after 10:20 |
+| about 10:50 | 8,962 MiB | 14,062 MiB | the same traffic continuing |
+
+- **The cause is use, not a new model.** The NLP service reports the same two resident models throughout (`fastino/GLiNER2-Guardrails-PII-Multi`, 1,172 MiB, and `blaze999/Medical-NER`, 702 MiB, by its own estimate). Its process's memory on the card grows with the work it is given and is not returned; it holds 8,962 MiB for about 1,900 MiB of models.
+- **The traffic is workflow runs by another party.** In the two hours to 11:22 UTC: 16 workflow runs started, 43 text generations, 289 judge calls, 44 inbound and 43 outbound guardrail screens, 128 medical validations. Who ran them is not established; neither this session, the spike nor the TASK-1177 session did.
+- **What it means for capacity on dev.** The pool does not have GPU 0 to itself. A consultation that is transcribed live and then summarised puts the guard model's work on the same card as the pool. And with the NLP process at 8,962 MiB only about 2.3 GiB of the card is free beside the pool engine, where 7.3 GiB was free in the morning. A second engine on GPU 0 (the spike of D-14, or a preemption spike for lane B2) does not fit until the NLP pod restarts.
+- Follow-up F-9 (not started, another ticket's area): bound the NLP process's memory on the card (a cap, or release after large inputs), and decide whether the guard model belongs on the card that serves realtime transcription.
 
 ## Change History
 
