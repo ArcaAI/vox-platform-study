@@ -955,6 +955,46 @@ All 29 live sessions closed cleanly (close code 1000). No request was refused (`
 
 Evidence (counts and timings only): `evidence/2026-11-11-v2-vllm-direct-ladder.json`, `evidence/2026-11-11-v2-gateway-sweep-1-4-8.{md,json}`, `evidence/2026-11-11-v2-gateway-16.{md,json}`, `evidence/2026-11-11-v2-signal-samples.log`.
 
+### 8.12 Is the vLLM path built for whisper.cpp? Code check and encoder-batching spike (2026-11-11)
+
+Owner: "make sure our vllm solution is not built for whisper.cpp as whisper.cpp cannot handle batch inference", then "Yes, run spike" to the question "Run a spike with a second copy of arcaai-whisper-large-ml-en-vllm on GPU 0 to measure batching?".
+
+**Code check**
+
+| Question | Finding | Where |
+|---|---|---|
+| Does the pool use whisper.cpp anywhere? | No. Every request goes to vLLM's `AsyncLLM.generate`, concurrently | `apps/vllm/src/hope_vllm/engine/vllm_backend.py:245-287, 364-394` |
+| Does the speech service serialise vLLM requests the way it must for whisper.cpp? | No. The vLLM adapter is its own asynchronous client; the per-model lock of whisper.cpp is not on this path. Long audio is sent as concurrent windows; each session has its own worker | `apps/stt/src/stt/streaming/vllm_asr.py:96-108, 333-390`; `session_manager.py:4150-4215`; lock: `whisper_cpp_asr.py:134-143` |
+| What is reused from whisper.cpp? | One stateless helper that picks a quiet frame to cut long audio | `vllm_asr.py:296-310` |
+| What was inherited from the whisper.cpp design? | The agent's parameters, copied verbatim (500 ms partials, 7 s window); and the streaming strategy that re-decodes the open utterance for every partial, which is cheap only where a short request is cheap | `packages/database/src/prisma/db_main/seed/25-agents.ts:633, 1356-1359`; TASK-1176 §3 |
+| Does the engine batch? | The 4-layer decoder: yes, up to `maxNumSeqs` 64. The 32-layer encoder: **one audio per scheduler step**. The pool never sets `max_num_batched_tokens`, vLLM's default for an in-process engine is 2048, the per-step encoder budget equals it, and one Whisper audio counts 1500 | `vllm_backend.py:335-357`; vLLM 0.33.0 `config/scheduler.py:306-307`, `v1/core/encoder_cache_manager.py:373`, `v1/core/sched/scheduler.py:2154-2199`, `model_executor/models/whisper.py:714-715` |
+
+vLLM states the last point itself at start: "Encoder cache will be initialized with a budget of 2048 tokens, and profiled with 1 audio items of the maximum feature size".
+
+**Spike: does lifting the encoder budget raise throughput?** A standalone vLLM 0.33.0 process on the GPU host (`ssh gpu`, GPU 0 only, existing environment `~/hope-vllm-033`), the same checkpoint the pool serves (fp16, read-only from the models cache), engine arguments as the pool builds them, with `max_num_batched_tokens` left at the default or set. Closed loop: N requests always in flight, 7 s synthetic windows at random offsets, 25 s per step (first 5 s discarded), card cooled to 58 °C before each step. The dev pool stayed loaded and idle beside it.
+
+Requests completed per second:
+
+| Requests in flight | Budget 2048 (1 audio per step, today) | 6000 (4 per step) | 24000 (16 per step) | 96000 (64 per step) |
+|---|---|---|---|---|
+| 1 | 5.95 | 5.85 | 5.9 | not run |
+| 4 | 9.65 | 9.5 | 9.6 | not run |
+| 16 | 11.2 | 11.25 | 11.25 | 11.2 |
+| 64 | 11.45 | 12.0 | 12.75 | 12.1 |
+
+Latency was the same in every column (p50 0.17 s at 1 in flight, 0.41 s at 4, 1.4 s at 16, 5.6 to 5.8 s at 64).
+
+| # | Finding |
+|---|---|
+| B-1 | **The encoder limit is real but it is not what holds this card back.** Letting 4, 16 or 64 audios be encoded together changes nothing up to 16 requests in flight and adds at most 11 % at 64, which is within the spread between runs. The card does about 11 to 12 requests per second either way |
+| B-2 | **So the capacity figure in TASK-1176 stands**: the limit is the card's compute per request, and the levers are fewer requests per session, a cheaper request (shorter encoder context) or a second card. Setting `max_num_batched_tokens` on dev would buy nothing and costs memory (the 64-audio budget needed 9.5 GiB instead of 6.5 GiB to start) |
+| B-3 | **Not answered for the production card.** A larger card may gain from batched encoding where this 70 W card does not; the same four-column run there would tell. Until then the pool's sizing should not assume either way |
+| B-4 | The spike reproduces dev: 11.2 to 11.45 requests per second at the default budget, against 11 to 12 measured on the dev pool |
+
+**Left on the GPU host:** nothing. The spike directory is removed, no spike process remains, GPU 0 holds only the dev pool's engine again (5,090 MiB). The compile-cache files the runs wrote under `~/.cache/vllm` were deleted (the folder is 279 MB; it was 280 MB before, so about 1 MB of older regenerable cache entries that the runs had rewritten went with them). The first attempt at budget 96000 did not start (not enough memory for the decoder cache at 6.5 GiB) and was repeated at 9.5 GiB.
+
+Evidence: `evidence/2026-11-11-encoder-batch-spike-budget-{0,6000,24000,96000}.json`, script `evidence/2026-11-11-encoder-batch-spike.py`.
+
 ## 9. References
 
 Internal
@@ -991,3 +1031,4 @@ Not verified in this draft, to check before relying on them: the NVIDIA driver's
 | 2026-11-10 | Owner decision OD-14: change the scale and alert signal to latency plus engine queue ("Yes, change it"). Contract C-11a to C-11e frozen; second lane run started on deployment branch `task-1174-signal`. |
 | 2026-11-10 | Signal v2 built on deployment branch `task-1174-signal` (`701dd28`): five lanes, one review, three fix lanes; backtested against the dev test data (§8.10). Not pushed, not deployed. §8.8 corrected (pipeline #1659 ended failed on `github-backup` only). Report by the fork session linked from the header. |
 | 2026-11-11 | Owner: deploy signal v2 and test now. `task-1174-signal` fast-forwarded onto deployment `main` (`701dd28`), pipeline #1661 passed, synced to dev. Rules, alert and dashboard verified live. Short workload test (§8.11): signal v2 quiet on all healthy steps, on within a minute at 96 direct streams and 16 live sessions; alert reached `pending`, not `firing` (temperature limit). Residency admission rejections seen again at the sync (D-1). |
+| 2026-11-11 | Owner asked whether the vLLM path is built for whisper.cpp. Code check: it is not; but the engine encodes one audio per step by vLLM's default budget. Owner-approved spike on the GPU host: lifting that budget gives no gain up to 16 requests in flight and at most 11 % at 64 (§8.12). TASK-1176's capacity figure stands. Host left as found. |

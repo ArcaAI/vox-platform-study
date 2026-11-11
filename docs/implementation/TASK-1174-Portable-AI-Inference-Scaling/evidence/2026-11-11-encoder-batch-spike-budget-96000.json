@@ -1,0 +1,53 @@
+{
+ "budget_requested": 96000,
+ "effective": {
+  "max_num_batched_tokens": 96000,
+  "max_num_encoder_input_tokens": 96000,
+  "encoder_cache_size": 96000,
+  "max_num_seqs": 64
+ },
+ "engine_load_s": 23.2,
+ "window_s": 7.0,
+ "max_num_seqs": 64,
+ "gpu_memory_utilization": 0.58,
+ "gpu_after_load": {
+  "temp_c": 64.0,
+  "util_pct": 100.0,
+  "power_w": 48.49,
+  "mem_mib": 11967.0
+ },
+ "steps": [
+  {
+   "concurrency": 16,
+   "start_temp_c": 54.0,
+   "elapsed_s": 25.0,
+   "stopped_by_heat_guard": false,
+   "completed_in_window": 224,
+   "requests_per_s": 11.2,
+   "audio_s_per_s": 78.4,
+   "latency_p50_s": 1.404,
+   "latency_p95_s": 1.472,
+   "tokens_mean": 26.5,
+   "gpu_util_avg": 86.0,
+   "gpu_power_avg_w": 62.0,
+   "gpu_temp_peak_c": 75.0,
+   "gpu_mem_peak_mib": 12375.0
+  },
+  {
+   "concurrency": 64,
+   "start_temp_c": 58.0,
+   "elapsed_s": 25.0,
+   "stopped_by_heat_guard": false,
+   "completed_in_window": 242,
+   "requests_per_s": 12.1,
+   "audio_s_per_s": 84.7,
+   "latency_p50_s": 5.581,
+   "latency_p95_s": 8.057,
+   "tokens_mean": 25.9,
+   "gpu_util_avg": 86.0,
+   "gpu_power_avg_w": 61.0,
+   "gpu_temp_peak_c": 80.0,
+   "gpu_mem_peak_mib": 13305.0
+  }
+ ]
+}
