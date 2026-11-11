@@ -1,7 +1,10 @@
 import {
+  IVllmAutoscaleService,
   IVllmPlacementService,
   IVllmPoolsService,
   IVllmResidencyService,
+  VllmAutoscalePolicyRequest,
+  VllmAutoscaleViewResponse,
   VllmPlacementApplyResponse,
   VllmPlacementUpdateRequest,
   VllmPlacementViewResponse,
@@ -23,6 +26,7 @@ const TARGET_404 = '`MODEL_UNKNOWN` (no SYSTEM catalogue row of that slug) or `P
 const TARGET_400 = '`POOL_REQUIRED` — several pools accept the model`s kind; name one';
 const TARGET_409 = '`MODEL_NOT_SERVABLE` (with `reason`), `KIND_NOT_ACCEPTED`, `POOL_UNAVAILABLE`';
 const OCC_412 = 'Another admin changed `vllm.pools` between the read and the write; retry';
+const AUTOSCALE_404 = '`VLLM_POOL_NOT_FOUND` — `vllm.pools` declares no such pool';
 const CAPACITY_409 =
   '`GPU_CAPACITY_EXCEEDED` (with `cards[]`: the card, its total, the pools` GiB, other workloads` 24 h peak, the headroom, the overrun) or ' +
   '`GPU_INVENTORY_UNAVAILABLE` (with `gpus[]`; pass `force: true` to apply anyway, audited)';
@@ -37,6 +41,9 @@ const CAPACITY_409 =
  * built engine shapes; `pools/:pool` edits one pool per field with a capacity check against its cards;
  * `placement` reads and applies the GPU placement, which is committed to the deployment repo (one
  * commit + an auto-merged MR) and never applied to the cluster directly.
+ *
+ * TASK-1178 C-4 — `pools/:pool/autoscale` reads and saves the pool's autoscale POLICY
+ * (`vllm.autoscale`) and the recommendation it drives. Nothing scales on its own (OD-3).
  */
 @ApiBearerAuth()
 @ApiTags('admin-model-residency')
@@ -51,6 +58,8 @@ export class VllmResidencyController {
     private readonly pools: IVllmPoolsService,
     @Inject(IVllmPlacementService)
     private readonly placementService: IVllmPlacementService,
+    @Inject(IVllmAutoscaleService)
+    private readonly autoscaleService: IVllmAutoscaleService,
   ) {}
 
   // AUTH-NOTE: the class-level `@CanManage('ModelResidencyPolicy')` UNDERSTATES the real gate on
@@ -169,6 +178,44 @@ export class VllmResidencyController {
   @ApiResponse({ status: 412, description: OCC_412 })
   async deletePool(@Param('pool') pool: string): Promise<VllmPoolChangeResponse> {
     return this.pools.deletePool(pool);
+  }
+
+  // AUTH-NOTE: platform-admin only, imperatively in `VllmAutoscaleService.assertPlatformAdmin` — see the note on `view`.
+  @Get('pools/:pool/autoscale')
+  @RequiredSvcScopes(MANAGE_SCOPE)
+  @ApiOperation({
+    summary: 'A vLLM pool`s autoscale policy and recommendation',
+    description:
+      'The pool`s saved `vllm.autoscale` policy (`null` when none), its signal from Prometheus (`value: null` when there is no series), ' +
+      'and the recommendation: `scale_up` / `scale_down` / `none`, the replicas it asks for, how many fit now under the per-card ' +
+      'headroom rule, and the card with the most free memory. `enforced` and `scalerInstalled` are always false: nothing scales on its own.',
+  })
+  @ApiResponse({ status: 200, type: VllmAutoscaleViewResponse })
+  @ApiResponse({ status: 403, description: FORBIDDEN })
+  @ApiResponse({ status: 404, description: AUTOSCALE_404 })
+  async autoscale(@Param('pool') pool: string): Promise<VllmAutoscaleViewResponse> {
+    return this.autoscaleService.get(pool);
+  }
+
+  // AUTH-NOTE: platform-admin only, imperatively — see the note on `autoscale`.
+  @Put('pools/:pool/autoscale')
+  @HttpCode(HttpStatus.OK)
+  @RequiredSvcScopes(MANAGE_SCOPE)
+  @ApiOperation({
+    summary: 'Save a vLLM pool`s autoscale policy',
+    description:
+      'Stores the policy in `vllm.autoscale` (platform tier) and returns the fresh view. 0 <= minReplicas <= maxReplicas <= 16, ' +
+      'target > 0, both windows 30 to 3600 s. Audited (`autoscale.update`, with before, after and `reason`). No scaler is installed: ' +
+      'the policy drives a recommendation only.',
+  })
+  @ApiResponse({ status: 200, type: VllmAutoscaleViewResponse })
+  @ApiResponse({ status: 400, description: '`AUTOSCALE_POLICY_INVALID` (with `message` and the offending `field`), or a malformed body' })
+  @ApiResponse({ status: 403, description: FORBIDDEN })
+  @ApiResponse({ status: 404, description: AUTOSCALE_404 })
+  @ApiResponse({ status: 412, description: 'Another admin changed `vllm.autoscale` between the read and the write; retry' })
+  async putAutoscale(@Param('pool') pool: string, @Body() request: VllmAutoscalePolicyRequest): Promise<VllmAutoscaleViewResponse> {
+    const { reason, ...policy } = request;
+    return this.autoscaleService.put(pool, policy, reason);
   }
 
   // AUTH-NOTE: platform-admin only, imperatively in `VllmPlacementService.assertPlatformAdmin` — see the note on `view`.
