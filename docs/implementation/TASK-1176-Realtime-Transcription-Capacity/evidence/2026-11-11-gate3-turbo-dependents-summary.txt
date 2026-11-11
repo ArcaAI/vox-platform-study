@@ -1,0 +1,25 @@
+@arcaai/types:test:  Test Files  23 passed (23)
+@arcaai/types:test:       Tests  353 passed (353)
+@arcaai/utils:test:  Test Files  6 passed (6)
+@arcaai/utils:test:       Tests  169 passed (169)
+@arcaai/vox-node:test:  Test Files  81 passed (81)
+@arcaai/vox-node:test:       Tests  995 passed (995)
+@arcaai/database:test:  Test Files  1 failed | 150 passed (151)
+@arcaai/database:test:       Tests  1 failed | 2788 passed (2789)
+@arcaai/domains:test:  Test Files  225 passed | 2 skipped (227)
+@arcaai/domains:test:       Tests  2329 passed | 2 skipped | 9 todo (2340)
+@arcaai/vox:test:  Test Files  256 passed (256)
+@arcaai/vox:test:       Tests  3627 passed (3627)
+@arcaai/api:test:  Test Files  538 passed | 2 skipped (540)
+@arcaai/api:test:       Tests  6112 passed | 5 skipped (6117)
+@arcaai/admin-console:test:  Test Files  3 failed | 793 passed (796)
+@arcaai/admin-console:test:       Tests  3 failed | 7192 passed (7195)
+@arcaai/applications:test:  Test Files  1930 passed | 1 skipped (1931)
+@arcaai/applications:test:       Tests  25477 passed | 4 skipped (25481)
+@arcaai/database#test:  ERROR  command (/Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/packages/database) /Users/taphuynh/.nvm/versions/node/v24.12.0/bin/pnpm run test exited (1)
+@arcaai/admin-console#test:  ERROR  command (/Users/taphuynh/Desktop/igglo/ARCAAI/hope-v2/apps/admin-console) /Users/taphuynh/.nvm/versions/node/v24.12.0/bin/pnpm run test exited (1)
+ Tasks:    41 successful, 43 total
+Cached:    7 cached, 43 total
+  Time:    11m29.119s 
+Failed:    @arcaai/admin-console#test, @arcaai/database#test
+turbo rc=1

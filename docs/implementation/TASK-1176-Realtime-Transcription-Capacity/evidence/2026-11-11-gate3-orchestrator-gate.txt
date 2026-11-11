@@ -1,0 +1,23 @@
+gate: base=f2e1d0f70 changed=1 coverage=0 logs=gate3-logs
+[1/3] fast checks
+  ruff             ok     0s
+  api-typecheck    ok    31s
+  lint             ok    61s
+[2/3] build + API artifacts
+  api-artifacts    ok    87s
+  api-checks       ok     2s
+[3/3] tests
+  db-test          FAIL     4s
+  ts-unit          ok    11s
+
+STEP             RESULT   TIME
+ruff             ok        0s
+api-typecheck    ok       31s
+lint             ok       61s
+api-artifacts    ok       87s
+api-checks       ok        2s
+db-test          FAIL      4s
+    ↳ gate3-logs/db-test.log
+ts-unit          ok       11s
+total 161s
+gate rc=1

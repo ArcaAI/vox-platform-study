@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | In Progress (investigation and E1 done, §4 to §11; plan P1 written, §12; best-practice standard written and the change set proposed, §13; lanes start after alignment with the master session) |
+| Status | In Progress (investigation and E1 done, §4 to §11; plan P1, §12; standard and change set, §13; first wave of four lanes merged locally and gated, §13.7, not pushed; later lanes and the dev rollout wait for the owner) |
 | Type | docs / investigation. No product code and no dev configuration was changed |
 | Tier | Standard for this pass. The proposals in §7 carry risk flags (config tier, infra, model load) and are sized there |
 | Branch | `dev-2.3` (docs only, not pushed) |
@@ -696,7 +696,7 @@ Follow-ups reported by the lanes, not fixed:
 
 | Step | Waits for |
 |---|---|
-| Merge A, B, C and D into `dev-2.3` in the primary checkout, then gate ③ (`pnpm turbo run build lint typecheck test --filter=...[<base>]`, `pnpm vllm:test`, the 7 files above) | the owner naming the merge target (rule 14 §5); a word to the coordinating session just before |
+| ~~Merge A, B, C and D into `dev-2.3`, then gate ③~~ | done, §13.7 |
 | Lane C2 (span around the engine call, stream-clock lag series) | lane C merged |
 | Lane B2 (priority policy, server-side timeout) | lanes B and D merged; the preemption check; owner approval for the engine rebuild |
 | Live dev row of plan §12 and the load proof | the owner's answers to §12.7 |
@@ -726,6 +726,37 @@ Gates after the follow-ups, re-run by the orchestrating session: `apps/stt/tests
 
 Tier note: lane C and the correctness review ran on the top tier at high effort because the streaming loop is where a mistake costs most; they produced the only defects found (one by the orchestrator, four by the reviewer). Lanes A, B and D ran on the mid tier and needed no rework beyond the contract amendment.
 
+### 13.7 Merge and gate ③ (2026-11-11)
+
+**Approval.** The owner answered "Yes, merge locally" in this session to the question "Merge the four lanes into dev-2.3 locally (no push) and run gate 3?". Target branch `dev-2.3`; nothing pushed. The coordinating session was told before the merge and after it.
+
+**Merge.** Four merge commits on `dev-2.3`, on top of `f2e1d0f70`, no conflicts (the lanes share no file): `2d1417040` (lane a), `6f0475c4c` (lane b), `9014262a1` (lane c), `abb60d0d3` (lane d). 18 files, +1,722 -34.
+
+**Gate ③, run once on `abb60d0d3`.**
+
+| Check | Command | Result |
+|---|---|---|
+| Orchestrator gate, changed scope | `GATE_BASE=f2e1d0f70 scripts/gate.sh --changed --keep-going` | `ruff` ok, `api-typecheck` ok (31 s), `lint` ok (61 s), `api-artifacts` ok (87 s; no committed artifact changed), `api-checks` ok, `ts-unit` ok (47 files, 1,162 tests), `db-test` **1 test failed** of 2,789 (see below) |
+| Changed packages and every dependent | `pnpm turbo run build lint typecheck test --filter='...[f2e1d0f70]' --continue` | 41 of 43 tasks successful in 11 min 29 s; every `build`, `lint` and `typecheck` green. Tests: `@arcaai/types` 353 passed, `utils` 169, `vox-node` 995, `domains` 2,329, `vox` 3,627, `api` 6,112, `applications` 25,477; `database` 2,788 of 2,789; `admin-console` 7,192 of 7,195 (see below) |
+| Lane D's builder test, now against the rebuilt types package | `vitest run …/build-resolved-asr-spec.test.ts …/asr-spec.unsupported-knobs-vllm.task1176.test.ts` | 122 passed. The test that stayed RED in the worktree is green |
+| Lane A's seven files that could not run in the worktree, with the two seed tests | `vitest run` on the nine files | 173 passed |
+| Speech service | `pytest apps/stt/tests/unit` | 4,732 passed |
+| Pool | `pytest apps/vllm/src/hope_vllm/tests` | 509 passed |
+| Python lint and types | `ruff check` on both services; `mypy` on both | `ruff` clean; `mypy` clean on `apps/vllm`; on `apps/stt` the one error that `dev-2.3` had before (`_runtime.py:258`) |
+
+**Failures, both examined, neither caused by this ticket.**
+
+| Failure | Reading | Evidence |
+|---|---|---|
+| `packages/database/.../seed/__tests__/config-plane-seed.test.ts` › "enables the built-in-local llm rows, the in-process TTS engine and the weight-fetch plane Day-1": the test expects `deployment:gitlab` among the enabled SYSTEM connections and the seed no longer enables it | An outdated expectation left by TASK-1165 (`6ff46fa91`, "GitLab connection ships empty"). Not touched here: it belongs to that ticket | The same test fails in the same way on the branch `task-1176-d-spec`, which has none of this ticket's seed changes |
+| `apps/admin-console`: three tests in `connection-models-editor.limit.test.tsx`, `add-endpoint-wizard.test.tsx` and `settings-registry-screen.test.tsx` failed inside the 43-task parallel run | Timing under machine load: each took 5 to 16 s there | The three files pass alone on the same tree: 73 passed |
+
+Evidence: `evidence/2026-11-11-gate3-orchestrator-gate.txt` (the gate's step table) and `evidence/2026-11-11-gate3-turbo-dependents-summary.txt` (task and test totals of the dependents run).
+
+**NOT RUN:** end-to-end API tests (no route or authorisation change), integration tests (no integration code), `packages/ui` tests (excluded by owner directive), anything on the dev cluster.
+
+**After the merge.** The four worktrees and their branches are removed (merged, nothing left in them). Nothing on dev has changed: the code reaches dev only with a push, which restarts the dev model pods and is the owner's call. With it, and with no limit set anywhere, the only visible effects are the new header and the new metric series; the seed change affects fresh environments only.
+
 ## Change History
 
 | Date | Change |
@@ -741,3 +772,4 @@ Tier note: lane C and the correctness review ran on the top tier at high effort 
 | 2026-11-11 | Lane B narrowed to `apps/vllm`. Lanes A (`38bd855c4`) and B (`d411293cc`) built in worktrees, gate ② green, verified by the orchestrator, not merged (§13.5) |
 | 2026-11-11 | Lanes C (`4619f8504`) and D (`a97df78e2`) built in worktrees after the collision check came back clear; gate ② green and re-run by the orchestrator; one defect found in review of lane C and fixed in the lane (latency sample on a skipped partial). Independent review of the four branches started. Not merged (§13.5) |
 | 2026-11-11 | Independent review of the four branches: no blocker, 13 findings (§13.6). Four fixed in the lanes (lane B `7fe0ede2b`, lane C `2238e9551`), the contract amended (third decode kind `batch`, skip reason `retry_no_slot`, header is observation only), the rest documented or recorded as conditions for later lanes. Gates re-run: 4,732 and 509 unit tests pass |
+| 2026-11-11 | Owner approved the local merge. Four lanes merged into `dev-2.3` (`2d1417040`, `6f0475c4c`, `9014262a1`, `abb60d0d3`), not pushed. Gate ③ run once on `abb60d0d3` (§13.7): everything of this ticket green; two unrelated failures examined (one outdated expectation from TASK-1165, three load-sensitive console tests that pass alone). Worktrees removed |
