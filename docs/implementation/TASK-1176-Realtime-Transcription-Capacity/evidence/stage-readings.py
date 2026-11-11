@@ -92,6 +92,12 @@ def window(label, t, R):
     o["stt_finals_per_s"] = rate("stt_streaming_utterances_total", 'is_final="true"', R, t)
     o["stt_endpoint_decisions_per_s"] = rate("stt_streaming_endpoint_decisions_total", "", R, t)
     o["stt_queue_dropped_per_s"] = rate("stt_streaming_inference_queue_dropped_total", "", R, t)
+    for reason in ("semantic", "silence_timer", "flush", "force_emit"):
+        o[f"stt_finals_{reason}_per_s"] = rate("stt_streaming_utterances_total", f'is_final="true",reason="{reason}"', R, t)
+    dec = q(f"sum by (reason) (rate(stt_streaming_endpoint_decisions_total[{R}]))", t) or []
+    o["stt_endpoint_decisions_by_reason_per_s"] = {r["metric"].get("reason", "?"): round(float(r["value"][1]), 3) for r in dec}
+    o["vllm_rejections_in_window"] = scalar(f"sum(increase(hope_vllm_rejections_total[{R}]))", t)
+    o["vllm_native_rejections_in_window"] = scalar(f"sum(increase(vllm:admission_rejections_total[{R}]))", t)
     o["stt_sessions_active_max"] = scalar(f"max(max_over_time(stt_streaming_sessions_active[{R}]))", t)
     # gateway
     o["gw_xadd_mean_s"] = mean("stt_gateway_audio_xadd_seconds", "", R, t)

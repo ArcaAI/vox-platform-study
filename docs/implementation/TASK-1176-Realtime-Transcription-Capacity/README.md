@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Review (investigation finished; options and experiments wait for the owner) |
+| Status | Review (investigation finished; experiment E1 has its baseline but the change itself is not applied yet, see §11) |
 | Type | docs / investigation. No product code and no dev configuration was changed |
 | Tier | Standard for this pass. The proposals in §7 carry risk flags (config tier, infra, model load) and are sized there |
 | Branch | `dev-2.3` (docs only, not pushed) |
@@ -278,7 +278,7 @@ Nothing here is approved. Each phase is its own change with its own gates.
 | The production card | out of scope |
 | Clock behaviour at or above 88 °C | no sample reached 88 °C |
 
-**Left on dev:** 14 short realtime sessions of synthetic audio in the Global tenant from the test user (6 and 8), on top of those from TASK-1174. Test files removed from the `hope-stt` pod (checked after each direct step); temporary kubeconfig deleted; GPU 0 idle and cooling; alerts as at the start.
+**Left on dev:** 34 short realtime sessions of synthetic audio in the Global tenant from the test user (6 and 8 in the investigation, 8 and 12 in the E1 baseline), on top of those from TASK-1174. Test files removed from the `hope-stt` pod (checked after each direct step); temporary kubeconfig deleted; GPU 0 idle and cooling; alerts as at the start.
 
 **Evidence** (`evidence/`, counts and timings only)
 
@@ -292,8 +292,50 @@ Nothing here is approved. Each phase is its own change with its own gates.
 | `2026-11-11-direct-w2-n16.json`, `-w2-n24.json`, `-w28-n96.json` | direct bench results |
 | `stage-readings.py` | the reader used for the two readings files |
 
+## 11. Experiment E1: partial interval 500 to 1000 ms (2026-11-11, baseline only so far)
+
+**Approval record.** 2026-11-11, relayed by the TASK-1174 session: asked "Run the partial-interval experiment (500 to 1000 ms) on the Global test agent?", the owner answered "Yes, run it". Scope: E1 only (set 1000 on the agent `realtime-transcription-vllm` in the Global tenant through the admin agent API, measure, set back to 500). E3, the model spike, GPU 1 and every other change are not approved.
+
+**State before any change** (read 02:12 UTC through `GET /admin/agents`)
+
+| Fact | Value |
+|---|---|
+| Dev idle | GPU 0 at 0 % and 43 °C, GPU 1 at 0 %, `hope_vllm_inflight` 0, no active speech session, alerts unchanged (`LivePathModelNotLoaded` x 6) |
+| Agent row | id `9c000000-0000-0000-0006-000000000001`, tenant Global, version 1 (the only version), `PUBLISHED`, active, row version `"1"`, updated 2026-10-18T08:10:42Z, published 2026-09-08, compiled-config checksum `sha256:8b3d51ce…183a` |
+| Value | `parameters.streaming.partialIntervalMs` = 500 (`partialWindowSec` 7, `endpointing` semantic, `maxUtteranceSec` 60) |
+| Shared with anyone | No. The row belongs to the Global tenant only (agents are cloned per tenant). No published workflow uses it (`GET /admin/agents/{slug}/versions/1/usage`: count 0) and none of Global's 5 agent assignments names it (its speech assignment is `realtime-transcription`). It is reached only by an explicit `agentSlug` |
+
+**How the change and the revert work** (`apps/api/src/modules/agent-admin/agent-admin.controller.ts:190-300`). A published version cannot be edited. The change is: branch a draft version 2 from version 1 (`POST /admin/agents/{id}/versions`), patch its parameters (`PATCH`, `If-Match`), publish it (which makes it the active version). The revert is `POST /admin/agents/{version 1 id}/activate`: it moves the active pointer back and does not touch version 1's published content. Version 2 then stays behind and is deprecated. Version 1's row version and update time change when the pointer moves; its content does not.
+
+**Baseline at 500 ms** (02:13 to 02:20 UTC, 100 s per step, same audio, guard at 88 °C twice in a row, each step from 50 °C or below)
+
+| Reading | 8 sessions | 12 sessions |
+|---|---|---|
+| Sessions started / lost | 8 / 0 | 12 / 0 |
+| End of audio span to final, p50 / p95 | 0.65 / 1.38 s | 1.11 / 3.63 s |
+| Partial latency, p50 / p95 | 0.63 / 1.15 s | 1.00 / 2.17 s |
+| Finals / partials received | 231 / 716 | 338 / 637 |
+| Engine requests per second | 10.2 | 11.1 |
+| Engine requests per session-second | 1.27 | 0.92 |
+| Cancelled requests (499) per second | 0.65 | 1.28 |
+| Engine request mean / p95 | 0.51 / 0.98 s | 0.89 / 1.97 s |
+| Gateway commit latency p95 | 1.48 s | 4.06 s |
+| Finals per second, by reason: semantic / silence timer | 0.88 / 1.30 | 1.05 / 2.12 |
+| GPU 0 utilisation avg, peak temperature | 98 %, 83 °C | 100 %, 87 °C |
+| Refusals (429 / 503) | 0 | 0 |
+| Close codes | 1000 x 8 | 1000 x 12 |
+
+The guard did not fire. At 12 sessions the engine is at its limit (11.1 requests per second) and the skip-if-busy rule has already stretched the partial cadence to 0.92 requests per session-second, the level the 1000 ms setting is expected to give by itself; finals wait behind partials (p95 3.6 s). Under load fewer utterances end on a semantic cut (40 % at 8 sessions, 33 % at 12).
+
+**Status: the change is NOT applied.** The first write (branching version 2) was refused by this session's permission check: a change to a shared dev resource needs the owner's go-ahead given in this session, and an approval relayed by another session does not count there. Nothing was created; the agent row was read back unchanged (version 1, active, 500, row version `"1"`). The 1000 ms steps and the revert check are not run.
+
+**To finish E1** once the owner approves it in this session: set 1000 as above, confirm from a new session's resolved spec (`stt:session:<id>` in Redis, `streaming.partialIntervalMs`) and from the request rate that it took effect, repeat the 8 and 12 steps, re-activate version 1, read the row back and run one short step to see the rate return.
+
+Evidence: `evidence/2026-11-11-e1-base500-live-{8,12}.{md,json}`, `…-gpu-samples.log`, `2026-11-11-e1-base500-stage-readings.json`.
+
 ## Change History
 
 | Date | Change |
 |---|---|
 | 2026-11-11 | Ticket created; investigation run and written up. Status Review, waiting for the owner on §9 |
+| 2026-11-11 | E1 approved by the owner (relayed). Pre-change state recorded and baseline at 500 ms run for 8 and 12 sessions (§11). The change to 1000 ms was not applied: the write needs the owner's approval in this session |
