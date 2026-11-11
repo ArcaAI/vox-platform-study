@@ -1,0 +1,31 @@
+{
+  "base_url": "http://hope-vllm-asr:8867",
+  "model": "arcaai-whisper-large-ml-en-vllm",
+  "wav": "a.wav",
+  "window_s": 2.0,
+  "hop_s": 2.0,
+  "windows_per_stream": 30,
+  "commit_bar_s": 15.0,
+  "steps": [
+    {
+      "n": 16,
+      "windows": 480,
+      "ok": 480,
+      "errors": {},
+      "latency_p50_ms": 119.6,
+      "latency_p95_ms": 132.3,
+      "latency_p99_ms": 251.3,
+      "commit_p50_ms": 120.5,
+      "commit_p95_ms": 132.7,
+      "commit_p99_ms": 252.3,
+      "throughput_windows_per_s": 8.001,
+      "audio_seconds_per_s": 16.002,
+      "final_lag_max_s": 0.002,
+      "keeps_up": true,
+      "passes": true,
+      "wall_s": 59.991,
+      "window_s": 2.0,
+      "hop_s": 2.0
+    }
+  ]
+}

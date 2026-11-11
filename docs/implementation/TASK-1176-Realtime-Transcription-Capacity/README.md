@@ -1,0 +1,299 @@
+# TASK-1176: Realtime transcription capacity on the dev cluster (investigation)
+
+| | |
+|---|---|
+| Status | Review (investigation finished; options and experiments wait for the owner) |
+| Type | docs / investigation. No product code and no dev configuration was changed |
+| Tier | Standard for this pass. The proposals in §7 carry risk flags (config tier, infra, model load) and are sized there |
+| Branch | `dev-2.3` (docs only, not pushed) |
+| Date | 2026-11-11 |
+| Ticket number | TASK-1176 is **proposed**; the owner has not confirmed it yet (§9 Q1) |
+| Requested by | Owner, through the TASK-1174 session ("as many concurrent realtime users as possible on the existing dev hardware") |
+| Related | TASK-1174 §8.9 and §8.11 (the measurements this ticket explains), TASK-1164 (vLLM ASR serving), TASK-1098 (100 concurrent), TASK-934 / TASK-994 (partial and final windows, `audioCtx`) |
+
+## Summary
+
+- **Today: about 8 live sessions on dev** (final text p95 1.2 to 1.7 s over three runs), 6 if p95 must stay under 0.75 s. Proven only for steps of about 100 s; the card is at 83 to 90 °C by then.
+- **The limit is GPU 0, counted in requests, not in audio.** The card finishes about 11 to 12 Whisper requests per second whatever their length, because every request pays one full 30-second encoder pass. One live session asks for about 1.6 requests per second.
+- The "eightfold gap" to the direct bench is fully explained by request count: a bench stream sends 0.14 requests per second, a live session 1.25 to 1.6. The gateway, Redis, the speech service, batching and LM Studio explain none of it.
+- Three levers raise it: fewer requests per session (partial cadence, finals first), a cheaper request (shorter encoder context), a second pool on GPU 1. Ranked in §7.
+- Next step: owner answers §9, then the configuration-only experiment in §8 (partial interval 500 to 1000 ms on the Global test agent).
+
+## 1. Requirement analysis
+
+**Goal.** Say how many concurrent realtime transcription users the dev cluster carries today, where the capacity is lost between the direct pool bench (64 streams) and the live path (8 sessions), and what would raise it on the existing hardware.
+
+**Acceptance criteria**
+
+| # | Given / When / Then | Where |
+|---|---|---|
+| AC-1 | Given the code on `dev-2.3`, when one realtime session is traced, then every hop is listed with transport, buffering, windowing, limits and `file:line` | §2, §3 |
+| AC-2 | Given dev idle, when 1, 4 and 8 live sessions run, then time per stage (gateway, speech service, pool queue, engine) and CPU and memory per pod are recorded with evidence | §4.2, §4.4 |
+| AC-3 | Given the direct bench reaches 78 audio-seconds per second, when the live path is compared, then each candidate cause of the gap has a share and a measurement or a stated inference | §5 |
+| AC-4 | Given the measurements, then one capacity figure for today is stated with its limiting factor | §6 |
+| AC-5 | Then options are ranked with expected gain, quality and latency effect, effort, risk and config tier | §7 |
+| AC-6 | Then dev is left as found | §10 |
+
+**Out of scope.** Changing product code, any dev setting, model or workload; the production card (A6000); cloud speech engines; batch transcription.
+
+**Assumptions.** "Usable" means final text p95 of about 1.2 s or better after the end of the audio it covers (the level TASK-1174 called the limit). The synthetic encounters (`TASK-1118 .../testdata/audio`) stand in for a consultation; real speech density will differ (§6).
+
+## 2. The path of one realtime session
+
+Agent under test: `realtime-transcription-vllm` version 1 in the Global tenant. Its resolved spec was read from the newest dev session (Redis `stt:session:<id>`, field `resolved_spec_json`, secrets scrubbed): model `arcaai-whisper-large-ml-en-vllm` (float16, no quantisation, `maxModelLen` 448, model metadata `partialWindowSec` 7, no `maxDecodeWindowSec`), `streaming.partialIntervalMs` 500, `streaming.endpointing` `semantic`, `streaming.maxUtteranceSec` 60, voice detection model off (`audioFrontEnd.vad.enabled` false, `minSilenceMs` 350), punctuation model on for finals, fallback chain = the whisper.cpp row with `audioCtx` 768.
+
+| # | Hop | Transport and reuse | Buffering, windowing | Limits, timeouts, retries | Where |
+|---|---|---|---|---|---|
+| 1 | Client to gateway | One WebSocket per session, `/ws/stt/stream`; raw binary PCM16 16 kHz mono frames, 80 ms each in the load driver (12.5 frames/s); JSON only for control | none in the client; no voice detection or endpointing in the SDK | single-use ticket per connect; ping 20 s, 2 misses | `packages/vox-node/src/core/realtime-stt-socket.ts:176,287-293`; `scripts/load/stt-concurrency/session.ts:326-345`; `apps/api/src/modules/streaming/stt-ws.gateway.ts:602,1710` |
+| 2 | Session open | `POST /api/v1/audio/transcription-jobs/stream/session`, then gateway `POST {STT_URL}/internal/streaming/sessions` with the resolved spec | - | create timeout 60 s (setting); tenant quota 429; vendor slot 429; speech service full gives 503 | `apps/api/.../transcription-job.controller.ts:956`; `packages/applications/src/services/stt/streaming/streamingSession.service.ts:381-420,483-516` |
+| 3 | Gateway to Redis | One shared writer connection; one `XADD` per audio frame into the session's audio stream, raw bytes, fire and forget | stream capped `MAXLEN ~ 10000` | no retry; a failed write counts a dropped frame | `stt-ws.gateway.ts:2580`; `streamingAudioBridge.service.ts:35,307-327` |
+| 4 | Redis to speech service | Consumer group `stt-ingest`, `XREADGROUP` count 100, block 5 s; frames handled one after another on the event loop | per-session utterance buffer; 300 ms pre-speech ring | **session cap 20** per speech-service process on this hardware profile (`max_concurrent_streams=20`), overridable by the platform setting `stt.streaming.maxConcurrent` | `apps/stt/src/stt/streaming/redis_streams.py:52,280,386-389`; `session_manager.py:705,5569`; `execution_profile.py:196-214`; `core/control_plane.py:106` |
+| 5 | Segmentation | In process, on the event loop, per 32 ms frame (energy segmenter here, because the agent turns the Silero model off) | speech frames are buffered; silence is never sent to the engine; an utterance ends after 350 ms of silence, or earlier when the semantic endpointer cuts, or at 60 s | - | `preprocessor.py:740,887-905,1264-1300`; `session_manager.py:1054-1097` |
+| 6 | Partial request | One HTTP `POST /v1/audio/transcriptions` to `hope-vllm-asr:8867`; **a new HTTP client and TCP connection per request** (by design, so a retry can reach a sibling replica) | audio = the last `partialWindowSec` (7 s) of the open utterance, re-encoded to WAV each time; multipart upload | at most one partial in flight per session; a new one is skipped while the previous is running; a final cancels it; timeout 30 s | `preprocessor.py:132,135,144,1228-1300`; `session_manager.py:5366-5383,5589`; `vllm_asr.py:88-94,205,227-235` |
+| 7 | Final request | Same route | audio = the **whole utterance**, including everything the partials already decoded; split only above 30 s (no `maxDecodeWindowSec` on this row) | per-session queue of 64, 1 s put timeout then drop; retries 1 within 8 s on 429 or transient 503 | `session_manager.py:4545,5604-5628`; `inference.py:1219-1252`; `vllm_asr.py:292-307` |
+| 8 | Pool wrapper | FastAPI, one worker; WAV parse and resample in a thread; lease on the engine | no queue in the wrapper | lease cap = `maxNumSeqs` 64 x `inflightFactor` 2 = 128, then 429; no request timeout; a client disconnect is polled every 0.25 s and aborts the decode (status 499) | `apps/vllm/src/hope_vllm/api/endpoints/openai_transcriptions.py:90,164-174,309-313`; `engine/pool.py:131-137,685-688`; `engine/base.py:19` |
+| 9 | Engine | vLLM 0.33.0 `AsyncLLM` in process, one engine core process on GPU 0 | audio padded to 30 s (`chunk_length` 30, 1500 encoder positions); greedy decode, `max_tokens` = 448 minus prompt | `dtype` float16, `max_num_seqs` 64, `enforce_eager` false, `limit_mm_per_prompt` audio 1; nothing else set | `engine/vllm_backend.py:245-287,332-356`; model `config.json` (32 encoder layers, 4 decoder layers, width 1280) |
+| 10 | Back to the client | Speech service `XADD` to the result stream; gateway `XREADGROUP` (count 100, block 500 ms) per session; `JSON.stringify` to the socket | partials of one utterance are coalesced on a slow socket; finals never; resume buffer 200 | egress high-water mark 32 KiB (setting) | `redis_streams.py:513-521`; `streamingAudioBridge.service.ts:27,556-563`; `stt-ws.gateway.ts:188,261,1907` |
+
+There is no per-tenant cap on this path other than the monthly quota check at session open. The gateway has no session cap of its own.
+
+Tracing: one trace per session links the gateway's `stt.stream.session` span to every `POST /v1/audio/transcriptions` span in `hope-vllm-asr` (example trace `5e392fbb1509d73d51920c3d9d4877b`, Tempo). The speech service forwards the trace headers and creates no span, so its own time is visible only through metrics.
+
+## 3. Why one live session produces 0.7 to 1.6 engine requests per second
+
+1. While a person speaks, the preprocessor offers a partial every `partialIntervalMs` of wall time (500 ms on this agent; code default 400 ms at `preprocessor.py:132`) once the utterance holds 0.5 s of audio (`preprocessor.py:135`).
+2. A partial is sent only if the session's previous partial has returned (`session_manager.py:5381-5383`). So the partial rate per session is `1 / max(0.5 s, engine round trip)` while speaking.
+3. Each utterance ends in one final that decodes the whole utterance again (`preprocessor.py` `_emit_utterance`, `session_manager.py:5604-5628`).
+4. Measured on the test audio: 0.26 to 0.29 finals per session-second (one utterance every 3.6 s), plus 1.33 partials per session-second when the engine is fast. That is **1.6 requests per session-second, 5.7 requests per utterance**.
+5. Under load the engine round trip grows past 0.5 s, step 2 stretches the partial cadence, and the rate falls: 1.25 per session at 8 sessions, 0.74 at 16. The "0.7 to 1.3" in TASK-1174 is this throttled range; the unthrottled demand is 1.6.
+
+Audio per request: a partial carries the open utterance so far, at most 7 s; a final carries the utterance (about 2 to 4 s here). The pool exports no audio-seconds counter, so the live figure is inferred from token counts (10 to 16 generated tokens per request against 26.5 for a 7 s bench window): about 2 to 4 audio-seconds per request, and each second of speech is decoded 3 to 5 times. As §5 shows, the amount of audio in a request does not set the cost.
+
+## 4. Measurements
+
+### 4.1 Method
+
+- Baseline before any load (00:57 UTC): GPU 0 and GPU 1 at 0 %, 46 to 47 °C, `hope_vllm_inflight` 0, engine queue 0. Firing alerts: `LivePathModelNotLoaded` for 6 models (standing, from before this work). Nothing else firing or pending.
+- **Per-stage readings for 1, 4, 8 and 16 sessions and for 64 and 96 direct streams were taken from dev Prometheus history of the TASK-1174 §8.11 run** (00:26 to 00:51 UTC the same night, same build, same agent, same audio). Re-running those steps would have added heat and no information.
+- New load in this ticket (01:05 to 01:30 UTC): live 6 and 8 sessions for 100 s each with node-side sampling (GPU clock, power, fan, throttle flags every 15 s; per-process and per-thread CPU every 5 s); direct pool with 2 s windows at 16 and 24 streams, and 28 s windows at 96 streams.
+- Tools as in TASK-1174: `pnpm load:stt-concurrency` from the workstation (dev super-admin session in the Global tenant), `apps/vllm/scripts/bench_concurrency.py` inside the `hope-stt` pod (the internal token stayed in the pod). Synthetic audio only.
+- Heat guard on every step: GPU 0 sampled every 15 s, load stopped at 88 °C twice in a row. It never fired; the highest reading was 85 °C. Each step started at 50 °C or below.
+- Script used for the readings: `evidence/stage-readings.py`.
+
+### 4.2 Time per stage, live path
+
+Mean per engine request unless marked. Columns 1, 4, 8, 16 are the 00:37 to 00:51 run; 6 and 8* are this ticket's runs.
+
+| Stage | 1 | 4 | 6 | 8 | 8* | 16 |
+|---|---|---|---|---|---|---|
+| Gateway: frame received to Redis `XADD` done | 0.5 ms | 0.4 ms | 0.5 ms | 0.4 ms | 1.0 ms | 0.5 ms |
+| Redis to speech service (ingest lag, mean / p95 bucket) | 1.1 / 48 ms | 1.2 / 48 ms | 1.2 / 48 ms | 1.7 / 48 ms | 2.5 / 48 ms | 2.1 / 48 ms |
+| Speech service around the engine call (its latency minus the pool's) | 15 ms | 10 ms | 19 ms | 22 ms | 29 ms | 142 ms |
+| Pool: wait in the engine queue | 0 | 1 ms | 9 ms | 33 ms | 22 ms | 278 ms |
+| Engine: encoder pass and first token ("prefill") | 77 ms | 94 ms | 108 ms | 134 ms | 126 ms | 162 ms |
+| Engine: remaining tokens ("decode", shares the card with other requests' encoder passes) | 22 ms | 101 ms | 197 ms | 318 ms | 308 ms | 880 ms |
+| Pool request, mean / p95 | 0.12 / 0.24 s | 0.23 / 0.47 s | 0.36 / 0.88 s | 0.54 / 0.99 s | 0.51 / 0.98 s | 1.31 / 2.76 s |
+| Result relay, speech service to gateway | 0.3 ms | 0.3 ms | 0.5 ms | 0.3 ms | 11 ms | 0.5 ms |
+| Gateway commit latency, mean / p95 | 0.25 / 0.48 s | 0.40 / 0.85 s | 0.56 / 0.99 s | 0.74 / 1.48 s | 0.72 / 1.45 s | 2.70 / 9.33 s |
+| Driver: end of audio span to final, p50 / p95 | 0.22 / 0.31 s | 0.33 / 0.53 s | 0.48 / 0.73 s | 0.65 / 1.18 s | 0.68 / 1.67 s | 1.75 / 8.0 s |
+| Driver: partial latency p50 / p95 | - | - | 0.44 / 0.71 s | - | 0.59 / 1.11 s | - |
+
+Reading: at every load, everything outside the GPU adds 15 to 30 ms. The time is in the engine, and it grows because requests wait for each other's encoder pass.
+
+### 4.3 Request rate and GPU, live path and direct pool
+
+| Step | Engine requests/s (per session or stream) | Cancelled (499) per s | Tokens per request | Finals per s | GPU 0 util avg | GPU 0 power avg | GPU 0 max temp |
+|---|---|---|---|---|---|---|---|
+| Live 1 | 1.62 (1.62) | 0 | 10.1 | 0.29 | low | 29 W | 59 °C |
+| Live 4 | 6.73 (1.68) | 0 | 14.1 | 1.07 | 70 % | 54 W | 82 °C |
+| Live 6 | 9.05 (1.51) | 0.18 | 16.2 | 1.55 | 84 % | 65 W | 83 °C |
+| Live 8 | 9.98 (1.25) | 0.68 | 14.7 | 2.20 | 98 % | 64 W | 88 °C |
+| Live 8* | 10.17 (1.27) | 0.50 | 15.0 | 2.10 | 92 % | 68 W | 85 °C |
+| Live 16 | 11.8 (0.74) | 2.0 | 15.8 | 4.22 | 100 % | 69 W | 81 °C (75 s) |
+| Direct 64 x 7 s windows | 7.0 to 9.1 (0.14) | 0 | 26.5 | - | 92 % | 66 W | 84 °C |
+| Direct 96 x 7 s windows | 11.0 (0.11, falling behind) | 0 | 26.5 | - | 100 % | 69 W | 89 °C |
+| **Direct 16 x 2 s windows** | 8.0 (0.5) = 16 audio-s/s | 0 | 8.4 | - | 82 to 86 % | 62 W | 75 °C |
+| **Direct 24 x 2 s windows** | 11.9 (0.5) = 24 audio-s/s | 0 | 8.6 | - | 97 to 100 % | 69 W | 80 °C |
+| **Direct 96 x 28 s windows** | 3.4 (0.036) = **96 audio-s/s** | 0 | 80.7 | - | 49 to 77 % | 52 to 58 W | 75 °C |
+
+Direct bench results of the three new steps:
+
+| Streams x window | Requests OK | Latency p50 / p95 / p99 | Audio decoded per second | Keeps up |
+|---|---|---|---|---|
+| 16 x 2 s | 480 / 480 | 0.12 / 0.13 / 0.25 s | 16.0 | yes |
+| 24 x 2 s | 720 / 720 | 0.76 / 1.13 / 2.49 s | 23.8 | yes, 1.5 s behind at the end: at the knee |
+| 96 x 28 s | 288 / 288 | 0.32 / 0.46 / 0.52 s | 96.1 | yes |
+
+**The test that decides it.** If the card's limit were audio (78 audio-seconds per second), then 24 streams of 2 s windows (24 audio-s/s) would be easy and 96 streams of 28 s windows (96 audio-s/s) would fail. The opposite happened: 24 audio-s/s in 2 s pieces put the card at 100 % with latency rising to 1.1 s, and 96 audio-s/s in 28 s pieces ran at half load with p99 0.52 s. **The limit is about 11 to 12 requests per second**, reached at 96 x 7 s (11.0), 24 x 2 s (11.9) and 16 live sessions (11.8).
+
+Why: the served model is a large-v3-turbo fine-tune (32 encoder layers, 4 decoder layers). The feature extractor pads every request to 30 s, so the encoder always runs 1500 positions. An idle request of 2 s audio spends 78 ms in prefill and 21 ms in decode; a 28 s one spends 78 ms and 226 ms. One encoder pass already fills the card, so batching does not help: throughput is the same at 4, 10 and 27 sequences running together (§5).
+
+### 4.4 CPU, memory and the load driver
+
+Pod CPU in cores (Prometheus), limits in brackets:
+
+| Pod | 1 | 4 | 6 | 8 | 16 | Memory at 16 |
+|---|---|---|---|---|---|---|
+| `hope-api` (2) | 0.04 | 0.06 | 0.07 | 0.07 | 0.13 | 705 MiB of 2 GiB |
+| `hope-stt` (8) | 0.05 | 0.14 | 0.19 | 0.22 | 0.35 | 571 MiB of 24 GiB |
+| `hope-vllm-asr-gpu0` (4) | 0.17 | 0.61 | 0.62 | 0.75 | 0.82 | 3.7 GiB of 12 GiB |
+| `hope-redis-0` | 0.01 | 0.03 | 0.04 | 0.04 | 0.08 | 85 MiB |
+
+CPU throttling: 0 for the speech service and the pool, at most 1.7 % of periods for the gateway. Memory is flat.
+
+Per process and thread on the node, at 6 and 8 sessions: engine core main thread 48 % and 47 % of one core; pool API process 24 % and 25 %; speech-service event loop 18 % and 21 %; gateway 7 % and 12 %.
+
+The load driver: pacing lag p95 1 to 2 ms, every frame sent and accepted, no dropped partials, all sessions closed with code 1000.
+
+**None of these is the limit today.** Two will be next: the speech-service event loop costs about 2.5 to 3 % of a core per session, so one process ends near 35 to 40 sessions; the engine core thread is at about 47 % for 10 requests per second, so it ends near 20 requests per second.
+
+### 4.5 The card itself
+
+| Fact | Reading | Source |
+|---|---|---|
+| What is on GPU 0 | Only the vLLM engine core, 5,090 MiB of 16,380 | `nvidia-smi` per process |
+| What is on GPU 1 | LM Studio's two `llama-server` processes, 1,830 + 6,472 MiB; 8,067 MiB free | same |
+| GPU 1 during every load step | 0 % util, 7 W, 45 to 48 °C | DCGM, node samples |
+| Power | Limit 70 W, which is also the card's maximum. From the first seconds of load the "power cap" flag is set (`clocks_event_reasons` 0x4) and the clock sits at 1.8 to 2.4 GHz of 3.1 GHz | node samples |
+| Temperature | Driver target 88 °C; hard limits about 8 to 15 °C above. From 50 °C the card reaches 83 to 85 °C in 100 s at 6 to 8 sessions and is still rising; the fan goes from 30 % to 58 to 66 % in that time | node samples, `nvidia-smi -q` |
+
+So GPU 0 is **not** shared with LM Studio today (TASK-1174 assumed it was). The card is held back by its 70 W power limit from the start, which is its design, and by temperature only after about two minutes of full load. No sample at or above 88 °C was taken in this ticket, so what the driver does to the clock at the target temperature is not measured.
+
+**GPU 1 could carry a second pool by memory**: the engine needs 5.1 GiB and 8.1 GiB is free. It would share the card's compute with the two LM Studio models whenever notes are generated. Nothing was moved.
+
+## 5. Where the capacity goes
+
+64 direct streams and 8 live sessions put the same load on the card: 9.1 and 10.0 requests per second. The gap is in how many requests one user causes.
+
+| Candidate cause | Share of the gap | Basis |
+|---|---|---|
+| Requests per user: 1.25 to 1.6 per second live against 0.14 per second in the bench | **all of it** (factor 8.75 at 8 sessions, 11 unthrottled) | measured: §4.3 |
+| of which: partials that re-decode the open utterance, 4.7 per utterance on top of the final | factor 5.7 | measured: 1.33 partials and 0.28 finals per session-second |
+| of which: utterances of 3.6 s against 7 s bench windows | factor 1.9 | measured: finals per second |
+| Request size (audio seconds per request) | none | measured: 2 s, 7 s and 28 s requests hit the same 11 to 12 requests/s limit; long requests cost more only through their tokens |
+| Batching efficiency inside vLLM | none | measured: 11.0 requests/s with about 27 running together, 11.8 with about 10, and 9 to 10 with 3 to 5 |
+| Hops outside the GPU (gateway, Redis, speech service, HTTP connect per request) | none of the capacity; 15 to 30 ms of latency per request | measured: §4.2, §4.4 |
+| GPU 0 shared with LM Studio | none | measured: LM Studio is on GPU 1 |
+| Thermal throttling | none within 100 s steps; unknown for sustained load | measured for the short steps; not measured beyond |
+| Work thrown away: partials cancelled by their final (status 499) | 5 to 7 % of requests at 8 sessions, 17 % at 16 | measured |
+
+The 78 audio-seconds per second from the direct bench is 11 requests per second times a 7 s window. It is a property of the bench's window, not of the card.
+
+## 6. Capacity today
+
+| Bar | Live sessions on dev | Basis |
+|---|---|---|
+| Final text p95 under 0.75 s | 6 | measured once (0.73 s) |
+| Final text p95 about 1.2 to 1.7 s (the TASK-1174 "limit") | **8** | measured three times: 1.18, 1.64, 1.67 s |
+| Sessions accepted at all | 20 | speech-service cap (`max_concurrent_streams`), read from the session response; not exercised, since the brief stopped at 16 |
+| At 16 | finals p95 8 s | measured (TASK-1174) |
+
+**Limiting factor: GPU 0 completes about 11 to 12 Whisper requests per second, each one a full 30-second encoder pass, and a live session wants 1.6.** A healthy budget is about 9 to 10 requests per second.
+
+Two cautions. Every figure is for a step of about 100 s from a cool card; at 6 or more sessions the card is at 83 to 90 °C by then and still warming, so the sustained figure may be lower and is not measured. And the test audio is nearly continuous speech; a real consultation with pauses asks for fewer requests per second, so 8 is on the cautious side for real use.
+
+## 7. Options to raise capacity
+
+Estimates use: budget of 9.5 healthy requests per second on GPU 0, 0.28 finals per session-second, and the same latency bar as "8 today". Everything past "today" is inferred from the model in §3 and §4.3 unless marked.
+
+| # | Option | What changes and where | Expected sessions on GPU 0 | Quality and latency | Effort, risk | Kind |
+|---|---|---|---|---|---|---|
+| 1 | Slower partial refresh | Agent parameter `streaming.partialIntervalMs` (content: the tenant's `Agent` row; schema range 100 to 5000 at `packages/workflow-contract/src/agent-schemas.ts:640`; seed 500 at `packages/database/src/prisma/db_main/seed/25-agents.ts:633`). 500 to 1000 ms gives about 0.95 requests per session-second; 1500 ms about 0.75 | **about 11** at 1000 ms, about 13 at 1500 ms | Finals unchanged in content. Tentative text refreshes every 1 s instead of 0.5 s. The semantic endpointer sees fewer hypotheses, so more utterances may end on the 350 ms silence timer | minutes; low risk; reversible | configuration only |
+| 2 | Finals first, partials only when there is room | `apps/stt`: finals never wait behind partials; a partial is skipped (not queued) when the engine round trip or in-flight count for the pool is above a threshold. Optionally vLLM priority scheduling (`apps/vllm/src/hope_vllm/engine/vllm_backend.py:343-356`, per-request priority) | **16 to 20** with finals on time and the partial refresh stretching to 2 to 3 s at the top; finals alone would allow about 30 | Under load the tentative text gets slower instead of the final text getting late. No change when lightly loaded | 2 to 4 days with tests; medium risk (streaming loop) | code |
+| 3 | Cheaper request: shorter encoder context | A variant of the same fine-tune with the encoder limited to 10 or 15 s (500 or 750 positions) instead of 30 s, registered as its own `AiModel` row (configuration, SYSTEM). vLLM's encoder already slices positions to the input length (`whisper.py:576` in vLLM 0.33.0) but its processor fixes the length at `max_source_positions` (`whisper.py:714-715`), so the variant needs its own `config.json` and `preprocessor_config.json` and a sliced position table. The whisper.cpp row of this fine-tune already runs `audioCtx` 768 (TASK-994) | request cost about 95 ms to about 56 ms (15 s) or 43 ms (10 s): **budget x1.7 to x2.2**, so about 14 to 17 alone, about 20 with option 1 (the engine core thread, about 20 requests per second, becomes the next limit) | Must be measured on the ml, en and code-switch sets before use; requests longer than the context must be split, so `partialWindowSec` and the final window must fit | 2 to 3 days spike and evaluation, then registry work; medium risk (accuracy); **needs owner approval to load a model** | model variant plus small code or registry work |
+| 4 | Second pool on GPU 1 | Deployment repo: an `asr-gpu1` instance from `components/vllm-instance` with `CUDA_VISIBLE_DEVICES` "1". The Service `hope-vllm-asr` already selects every instance of the pool, and the speech service opens a connection per request, so requests spread across both | **up to x2** while LM Studio is idle | Speech and note generation slow each other when both run; GPU 1 gets as hot as GPU 0 | hours; medium risk (LLM latency, residency admission); **needs owner approval to load a model on GPU 1** | deployment configuration |
+| 5 | Cooling of the GPU node | Hardware or host: airflow, fan curve. Not a repo change | no gain for short bursts; decides whether any figure holds for a whole clinic session | - | owner's hardware | hardware |
+| 6 | Raise the session cap | Platform setting `stt.streaming.maxConcurrent` (`global-kv`); the cap reads 20 today, the value of the hardware-profile literal (`execution_profile.py:212`); whether the setting is also set was not checked | needed for anything above 20 | - | minutes | configuration only |
+| 7 | More speech-service processes | `hope-stt` replicas (HPA max is 1 today) | needed above about 35 to 40 sessions | - | not sized here | deployment configuration |
+
+Looked at and not recommended for capacity:
+
+| Idea | Finding |
+|---|---|
+| `maxNumSeqs`, lease cap, engine batching flags | The engine runs 3 to 5 sequences at 8 sessions against a limit of 64; throughput does not grow with batch size. No gain. Lowering the lease cap would only turn overload into 429 and a fallback to whisper.cpp |
+| Sending only new audio, shorter partial window | No gain while every request is padded to 30 s: a 2 s request costs the same encoder pass as a 7 s one. It becomes useful only together with option 3. Whisper keeps no state between requests, so there is no decoder state to reuse |
+| Endpointing so silence is not decoded | Already so: only speech frames are buffered and sent |
+| Precision and quantisation | Served as float16. The code maps `fp8`, `awq` and `gptq` (`vllm_backend.py:96-140`); fp8 needs a quantised checkpoint, its gain for this encoder is not measured, and it cannot run on the production A6000. Not ranked |
+| Connection reuse to the pool | Would save a few ms of the 15 to 30 ms overhead and would stop requests spreading across pool instances. Leave |
+| Removing a hop (Redis, the pool wrapper) | The hops cost under 30 ms and under one CPU core in total. No capacity in it |
+| Dedicating GPU 0 | It already is dedicated |
+
+**Recommended order and the session count after each step** (dev, GPU 0, short bursts; only the first row is measured):
+
+| Step | Sessions |
+|---|---|
+| Today | 8 (measured) |
+| 1. Partial interval 1000 ms on the vLLM agent | about 11 |
+| 2. Finals first, adaptive partials; cap raised (options 2, 6) | 16 to 20 |
+| 3. Shorter encoder context (option 3) | about 20 at a steady 1 s refresh; 30 or more with adaptive partials |
+| 4. Second pool on GPU 1 (options 4, 7) | about 40 while the LLM is idle |
+
+## 8. Proposed implementation plan
+
+Nothing here is approved. Each phase is its own change with its own gates.
+
+| Phase | Content | Tests or proof | Gate |
+|---|---|---|---|
+| P0 | Owner answers §9 | - | - |
+| P1 | Experiment E1 below, then the chosen interval set on the agents the owner names (seed and live rows) | same load before and after: requests per session-second, final and partial latency at 8 and 12 sessions | owner approval per change |
+| P2 | `apps/stt`: finals-first and load-aware partials; counter `stt_streaming_partials_skipped_total` by reason. Test list: a partial is skipped, not queued, above the pressure threshold; a final is sent while partials are being shed; cadence returns when pressure ends; no change below the threshold. Test-impact map to be built from `_fire_partial`, `_cancel_partial` and the vLLM adapter tests | unit tests in `apps/stt/tests`, then the live sweep at 8, 12, 16 | Standard tier, one approval gate |
+| P3 | Shorter-context model variant: spike on the GPU host (`ssh gpu`, GPU 0 only, per the owner's GPU rule), accuracy against the TASK-994 sets, then registration as a new model row | error rates per language beside today's row; direct bench requests per second | owner approval naming the model; Major (model, config tier) |
+| P4 | Second pool instance, session cap, speech-service replicas (deployment repo) | live sweep with LM Studio idle and with a note generating | owner approval; Major (infra) |
+| P5 | Observability: audio-seconds counter and a partial or final label on the pool's request metrics; a span in the speech service around the engine call | rule tests; dashboard | Standard |
+
+**Experiments that need only configuration, waiting for approval**
+
+| ID | Change | Revert | Measure |
+|---|---|---|---|
+| E1 | `parameters.streaming.partialIntervalMs` 500 to 1000 on the agent `realtime-transcription-vllm` in the Global tenant (`50000000-…`), through the admin agent API. TASK-1174 found no real use of this agent on dev | set 500 again the same way (if the edit creates agent versions, two extra versions remain in the Global tenant) | live 8 and 12 sessions, 100 s each, before and after, same audio and guard |
+| E3 | No setting changes: hold 4 and then 6 live sessions for up to 10 minutes under the 88 °C guard | none needed | whether the card settles below 88 °C, and the clock and latency once warm. Exceeds the 100 s step rule, hence listed here |
+
+## 9. Open questions for the owner
+
+| # | Question | Recommended answer |
+|---|---|---|
+| Q1 | Is TASK-1176 the right number for this ticket? | Yes (1175 was the highest in `docs/implementation` and `git log`) |
+| Q2 | Which latency bar defines a usable session? | Final text p95 at most 1.0 s after the audio, tentative text refreshed at least every 1.5 s |
+| Q3 | Is a tentative-text refresh of 1 s instead of 0.5 s acceptable to clinicians? | Yes as the default for the vLLM agent; keep 0.5 s only where the owner wants it |
+| Q4 | Run E1 on the Global test agent? | Yes |
+| Q5 | May a shorter-context copy of the served fine-tune be loaded on GPU 0 of the GPU host for a spike (under 10 GiB, removed afterwards)? | Yes, after P1 and P2 are decided |
+| Q6 | May a second speech pool share GPU 1 with LM Studio on dev? | Only after option 3, and with a latency check on note generation |
+| Q7 | Can the GPU node's cooling be improved, and may E3 run? | Yes to E3; cooling is the owner's call |
+| Q8 | Should the same study be repeated on the production card? | Yes before any production sizing: the request-count finding carries over, the numbers do not |
+
+## 10. Implementation summary (this pass)
+
+- Path mapped from code (§2, §3); resolved spec read from dev Redis with secrets scrubbed.
+- Per-stage readings for 1, 4, 8, 16 sessions and two direct steps taken from Prometheus history of the TASK-1174 run; new runs for 6 and 8 sessions and three direct steps (§4).
+- Cause of the gap established by a direct test with 2 s and 28 s windows (§4.3, §5).
+- No product code, setting, model or workload changed. No approval was needed or recorded.
+
+**Not run, and why**
+
+| Item | Reason |
+|---|---|
+| Sustained capacity (thermal steady state) | steps are limited to about 100 s; proposed as E3 |
+| Behaviour above 16 sessions and the refusal at the cap of 20 | the brief limits live load to 16 |
+| Any option in §7, including E1 | each needs the owner's approval |
+| The production card | out of scope |
+| Clock behaviour at or above 88 °C | no sample reached 88 °C |
+
+**Left on dev:** 14 short realtime sessions of synthetic audio in the Global tenant from the test user (6 and 8), on top of those from TASK-1174. Test files removed from the `hope-stt` pod (checked after each direct step); temporary kubeconfig deleted; GPU 0 idle and cooling; alerts as at the start.
+
+**Evidence** (`evidence/`, counts and timings only)
+
+| File | Content |
+|---|---|
+| `2026-11-11-stage-readings-0025-0050-run.json` | per-stage readings for direct 64, direct 96, live 1, 4, 8, 16 |
+| `2026-11-11-stage-readings-0105-0130-run.json` | the same for live 6, live 8*, direct 2 s x 16, 2 s x 24, 28 s x 96 |
+| `2026-11-11-live-6.{md,json}`, `2026-11-11-live-8.{md,json}` | load driver reports |
+| `2026-11-11-live-{6,8}-gpu-samples.log`, `2026-11-11-direct-*-gpu-samples.log` | GPU temperature, util, power, fan, clock, throttle flags every 15 s |
+| `2026-11-11-live-{6,8}-node-cpu.log` | per-process (`P`) and per-thread (`T`) CPU every 5 s |
+| `2026-11-11-direct-w2-n16.json`, `-w2-n24.json`, `-w28-n96.json` | direct bench results |
+| `stage-readings.py` | the reader used for the two readings files |
+
+## Change History
+
+| Date | Change |
+|---|---|
+| 2026-11-11 | Ticket created; investigation run and written up. Status Review, waiting for the owner on §9 |
