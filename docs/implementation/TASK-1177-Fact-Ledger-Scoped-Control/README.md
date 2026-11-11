@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review (built and gated in worktree `../hope-v2-task-1177`, branch `task-1177-fact-ledger-control`; not committed, not merged) |
+| Status | Review — merged into `dev-2.3` (`dff7c7ea9`, feature commit `1d55f9295`), not pushed; awaiting owner closure and the NOT RUN gates |
 | Type | feature |
 | Tier | **Major**: config tier/cascade, workflow vocabulary, note-plan contract (harness ↔ API ↔ console ↔ vox-node) |
 | Branch | `dev-2.3` |
@@ -14,7 +14,7 @@ Built: the fact ledger is now controlled by the governing workflow (`graph.setti
 on / off / inherit + extractor agent), then the tenant, then the platform default
 (`consultation.factLedger.enabled`, default on). Off ⇒ no ledger, no wait, coverage `ledger_disabled`;
 a note that does not fit is rescued by on-demand ledgers (OD-7 A). Tenants can set the wait and chunk size.
-Gates ①–③ green except API e2e and the console runtime check (NOT RUN, below). Next: owner review, commit, merge into `dev-2.3`.
+Merged into `dev-2.3` at `dff7c7ea9` (not pushed). Gates ①–③ green; API e2e and the console runtime check NOT RUN (below).
 
 ## Requirement Analysis
 
@@ -290,5 +290,6 @@ harness coverage, console coverage notice, settings model, publish check. **Not 
 | Date | Change |
 |---|---|
 | 2026-11-11 | Ticket created from the fact-ledger control review; plan drafted, awaiting approval. |
+| 2026-11-11 | Owner: "Commit and merge". Committed `1d55f9295`, merged into `dev-2.3` as `dff7c7ea9` (base had moved by docs-only commits). Post-merge re-run from the primary checkout: applications fact-ledger + note-composition + settings-registry + workflow-definition 180 files / 1656 tests passed, tsc clean; workflow-contract 64 passed; py-workflow-contract 193 passed; harness (3 affected modules) 55 passed; console settings + coverage 30 files / 292 tests passed. Worktree removed, branch deleted. |
 | 2026-11-11 | OD-7 decided by the owner: A, build on demand. Implemented in worktree `../hope-v2-task-1177` (branch `task-1177-fact-ledger-control`); gates above; status Review. |
 | 2026-11-11 | Plan approved (OD-1…OD-6 as recommended). Phase 2: workflow block placed in `graph.settings`; OD-2 falls back to `tenant` (no department scope in `global-kv`; department behaviour via workflow assignment); OD-7 raised (ledger off vs over-window notes). Code not started. |
