@@ -1353,10 +1353,14 @@ export const GLOBAL_PLAYGROUND_ONLY_AGENT_SPECS: SeedAgentSpec[] = [
     // No fallback chain: the spike measures ONE engine, and a silent failover to another runtime
     // would hide exactly the failures it exists to find.
     fallbackModelSlugs: [],
-    // The `realtime-transcription` agent's instruction and parameters, verbatim — one variable (the
-    // serving engine) between the two agents.
+    // The `realtime-transcription` agent's instruction, verbatim. Its parameters are verbatim too,
+    // except the partial cadence: two deliberate differences from `realtime-transcription`, the
+    // serving engine and `streaming.partialIntervalMs` (1000 instead of 500). On vLLM every request
+    // pays a full 30-second encoder pass whatever audio it carries, so how often tentative text is
+    // refreshed is what sets the pool's capacity (TASK-1176 §4.3, §11: measured 2026-11-11 on dev,
+    // requests per session-second 1.27 -> 0.95, final p95 at 8 sessions 1.38 s -> 0.87 s).
     instruction: ASR_INSTRUCTION,
-    parameters: ASR_PARAMETERS,
+    parameters: { ...ASR_PARAMETERS, streaming: { ...ASR_PARAMETERS.streaming, partialIntervalMs: 1000 } },
     outputSchema: null,
     status: 'PUBLISHED',
     isActive: true,
