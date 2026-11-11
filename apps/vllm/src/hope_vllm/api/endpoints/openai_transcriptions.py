@@ -220,6 +220,15 @@ async def _decode(
 
 
 ROUTE = "/v1/audio/transcriptions"
+#: Request header naming the decode kind (TASK-1176). Only `partial` is recognised; anything
+#: else — absent, empty, unknown — is `final`. Recorded in metrics only, never in a label raw.
+DECODE_KIND_HEADER = "X-Hope-Decode-Kind"
+
+
+def _decode_kind(request: Request) -> str:
+    value = request.headers.get(DECODE_KIND_HEADER, "")
+    return "partial" if value.strip().lower() == "partial" else "final"
+
 
 #: Refusals the POOL already counts in `hope_vllm_rejections_total` (never twice).
 _POOL_COUNTED = frozenset({"engine_capacity", "engine_saturated", "VRAM_BUDGET_EXCEEDED"})
@@ -232,6 +241,8 @@ class _Labels:
 
     kind: str = "unknown"
     model: str = "unresolved"
+    decode: str = "final"
+    audio_seconds: float = 0.0
 
 
 @router.post(ROUTE, response_model=None)
@@ -244,7 +255,7 @@ async def create_transcription(
     temperature: float = Form(0.0),
     response_format: Literal["json", "text", "verbose_json"] = Form("json"),
 ) -> Response:
-    labels = _Labels()
+    labels = _Labels(decode=_decode_kind(request))
     started = time.perf_counter()
     status = 500
     try:
@@ -262,9 +273,18 @@ async def create_transcription(
         metrics.REQUESTS_TOTAL.labels(
             route=ROUTE, kind=labels.kind, model=labels.model, status=str(status)
         ).inc()
-        metrics.REQUEST_SECONDS.labels(route=ROUTE, kind=labels.kind).observe(
-            time.perf_counter() - started
+        elapsed = time.perf_counter() - started
+        metrics.REQUEST_SECONDS.labels(route=ROUTE, kind=labels.kind).observe(elapsed)
+        metrics.DECODE_REQUESTS_TOTAL.labels(
+            model=labels.model, decode=labels.decode, status=str(status)
+        ).inc()
+        metrics.DECODE_REQUEST_SECONDS.labels(model=labels.model, decode=labels.decode).observe(
+            elapsed
         )
+        if status == 200:
+            metrics.AUDIO_SECONDS_TOTAL.labels(model=labels.model, decode=labels.decode).inc(
+                labels.audio_seconds
+            )
 
 
 async def _transcribe(
@@ -313,6 +333,7 @@ async def _transcribe(
     except AudioError as exc:
         raise openai_error(400, exc.code, str(exc), param="file") from None
 
+    labels.audio_seconds = duration
     spec = await _resolve(request, model, tenant_id)
     labels.kind, labels.model = spec.kind, spec.slug
     if language is None and spec.family == "whisper":
