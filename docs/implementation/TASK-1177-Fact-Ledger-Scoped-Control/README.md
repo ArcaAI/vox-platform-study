@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review — merged into `dev-2.3` (`dff7c7ea9`, feature commit `1d55f9295`), not pushed; awaiting owner closure and the NOT RUN gates |
+| Status | Review — merged (`dff7c7ea9`), pushed, deployed to `hope-v2-dev` (pipeline 1662), proven on the ArcaAI UAT tenant; fact ledger OFF platform-wide on dev by owner request; awaiting owner closure |
 | Type | feature |
 | Tier | **Major**: config tier/cascade, workflow vocabulary, note-plan contract (harness ↔ API ↔ console ↔ vox-node) |
 | Branch | `dev-2.3` |
@@ -14,7 +14,7 @@ Built: the fact ledger is now controlled by the governing workflow (`graph.setti
 on / off / inherit + extractor agent), then the tenant, then the platform default
 (`consultation.factLedger.enabled`, default on). Off ⇒ no ledger, no wait, coverage `ledger_disabled`;
 a note that does not fit is rescued by on-demand ledgers (OD-7 A). Tenants can set the wait and chunk size.
-Merged into `dev-2.3` at `dff7c7ea9` (not pushed). Gates ①–③ green; API e2e and the console runtime check NOT RUN (below).
+Deployed to dev (pipeline 1662, `58cb7023e`) and proven on the UAT tenant; the platform default is now OFF for all 7 dev tenants. Local Playwright API e2e NOT RUN (owner rule: no local HOPE stack); covered by the cluster proof below.
 
 ## Requirement Analysis
 
@@ -280,15 +280,42 @@ harness coverage, console coverage notice, settings model, publish check. **Not 
    five artifacts regenerated: api:build, api:route-manifest, api:openapi, api:portal, vox-node gen:admin → exit 0
 ```
 
+### Deployment and cluster proof (2026-11-11, `hope-v2-dev`)
+
+Push coordinated with TASK-1176 (its D-3 push; the D-14 spike released GPU 0 first) and TASK-1174.
+Pipeline **1662** on `58cb7023e`: success, 3366 s. One retry: `scan-gpu-process-exporter` failed when
+Trivy timed out downloading its DB from `mirror.gcr.io` (infra), retried as job 31135 and passed.
+The gateway reported `0.0.0-dev-2-3.58cb7023` afterwards. UAT runs started only after TASK-1176's load
+steps ended (11:55 UTC). Scripts and JSON in `scripts/` and `evidence/` here.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Every tenant's effective value after deploy | 7/7 tenants `true`, source `code-default` (no tenant row anywhere) | `evidence/switch-read-*.json` |
+| AC-12 tenant admin (ArcaAI UAT) | read 200; write SYSTEM row **403** "restricted to super administrators"; own tenant row `false` → 200, read `false` source `tenant`; DELETE → back to `true` `code-default` | `evidence/tenant-admin-scope-*.json` |
+| Baseline, ledger ON (`01a1ca76-b544-…`) | 1 `FACT_LEDGER` item; `FACT_LEDGER` + `ENCOUNTER_RECAP` runs; note in 41 s; coverage `unchecked` / `ledger_unavailable` (see finding below) | `evidence/t1177-ledger-on-baseline-*.json` |
+| **Owner request: ledger OFF for all tenants** | `PUT consultation.factLedger.enabled scope=system value=false` as platform admin → 200, version 1; 7/7 tenants then read `false` source `system` | `evidence/switch-set-*.json` |
+| Ledger OFF (`01a1ca79-5b92-…`) | **0** `FACT_LEDGER` items, **no** `FACT_LEDGER` / `ENCOUNTER_RECAP` run; note in 33 s; coverage `unchecked` / **`ledger_disabled`** | `evidence/t1177-ledger-off-*.json` |
+| Console, consultation page (UAT, ledger-off run) | "Review gaps · 1 gap · ledger disabled · The fact ledger is off for this consultation, so the note was not checked.", dark and light themes | browser check |
+| Console, workflow studio settings (`uat-gen-consultation` v2, published) | "Fact ledger" section renders: Use the tenant setting (selected) / On / Off, extractor "Built-in fact-ledger extraction", all read-only on a published version; nothing saved | browser check |
+
+To turn the ledger back on platform-wide: `node scripts/fact-ledger-switch.mjs set true` (platform admin), or a
+tenant admin sets its own tenant row, or a workflow sets `factLedger.mode = on`.
+
+**Finding (pre-existing, not this ticket):** with the ledger ON, a consultation whose only speech is an
+uploaded audio file still reports `ledger_unavailable` even though its ledger exists: the composer counts
+an encounter as spoken only when it has live segments, so `criticalFacts` stays `null`. Candidate follow-up.
+
 **NOT RUN**
-- API e2e (settings write lane, workflow-definition publish): needs the shared test DB/gateway, which the concurrent TASK-1176 session was using; the Playwright global setup resets the DB. Run `npx dotenv -e .env.test -- npx playwright test settings workflow-definition` with `RESET_DB=false` once the infra is free.
-- Console runtime check (both themes, live axe) per `13-nextjs-apps.md`: component axe ran in unit tests; no `next dev` was started from the worktree.
-- `pnpm api:openapi:check`, `api:portal:check`, `gen:admin:check`: artifacts were regenerated in place; the check commands were not run separately.
+- Local Playwright API e2e (`settings`, `workflow-definition`): needs a local gateway + test DB, i.e. the local
+  HOPE stack, which the owner has ruled out for e2e (agent-hub `owner-no-local-hope-for-e2e`). The same
+  behaviour was proven on the dev cluster above.
+- On-demand path (OD-7) on the cluster: needs a consultation that exceeds the model window; proven by unit tests only.
 
 ## Change History
 
 | Date | Change |
 |---|---|
+| 2026-11-11 | Owner: push, test on the ArcaAI UAT tenant, disable the fact ledger for all existing tenants. Pushed `dev-2.3` (coordinated with TASK-1176/1174), pipeline 1662 green, deployed. Cluster proof and console check above. Platform default `consultation.factLedger.enabled = false` (SYSTEM row v1): all 7 dev tenants off. |
 | 2026-11-11 | Ticket created from the fact-ledger control review; plan drafted, awaiting approval. |
 | 2026-11-11 | Owner: "Commit and merge". Committed `1d55f9295`, merged into `dev-2.3` as `dff7c7ea9` (base had moved by docs-only commits). Post-merge re-run from the primary checkout: applications fact-ledger + note-composition + settings-registry + workflow-definition 180 files / 1656 tests passed, tsc clean; workflow-contract 64 passed; py-workflow-contract 193 passed; harness (3 affected modules) 55 passed; console settings + coverage 30 files / 292 tests passed. Worktree removed, branch deleted. |
 | 2026-11-11 | OD-7 decided by the owner: A, build on demand. Implemented in worktree `../hope-v2-task-1177` (branch `task-1177-fact-ledger-control`); gates above; status Review. |

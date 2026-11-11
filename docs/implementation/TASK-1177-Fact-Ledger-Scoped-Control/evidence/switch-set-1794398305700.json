@@ -1,0 +1,127 @@
+{
+  "key": "consultation.factLedger.enabled",
+  "mode": "set",
+  "at": "2026-11-11T11:58:20.371Z",
+  "systemBefore": {
+    "status": 200,
+    "body": {
+      "key": "consultation.factLedger.enabled",
+      "tier": "global-kv",
+      "value": true,
+      "sourceScope": "code-default",
+      "version": 0
+    }
+  },
+  "before": [
+    {
+      "tenant": "System",
+      "id": "00000000-0000-0000-0000-000000000000",
+      "status": 200,
+      "value": true,
+      "source": "code-default"
+    },
+    {
+      "tenant": "BCMCH",
+      "id": "01a17699-5b71-7087-83b1-2bb420751449",
+      "status": 200,
+      "value": true,
+      "source": "code-default"
+    },
+    {
+      "tenant": "ArcaAI UAT",
+      "id": "01a19875-be86-7b6d-a38a-0bba2d846d90",
+      "status": 200,
+      "value": true,
+      "source": "code-default"
+    },
+    {
+      "tenant": "Test",
+      "id": "01a1b01b-632e-7eb0-93bc-133dbc6a3cad",
+      "status": 200,
+      "value": true,
+      "source": "code-default"
+    },
+    {
+      "tenant": "Checkpoint E2E 2026-11-06",
+      "id": "01a1b10e-06e4-7b23-9b30-48de572ecb58",
+      "status": 200,
+      "value": true,
+      "source": "code-default"
+    },
+    {
+      "tenant": "Global",
+      "id": "50000000-0000-0000-0000-000000000000",
+      "status": 200,
+      "value": true,
+      "source": "code-default"
+    },
+    {
+      "tenant": "ArcaAI",
+      "id": "50000000-0000-0000-0000-000000000001",
+      "status": 200,
+      "value": true,
+      "source": "code-default"
+    }
+  ],
+  "write": {
+    "status": 200,
+    "body": {
+      "key": "consultation.factLedger.enabled",
+      "tier": "global-kv",
+      "value": false,
+      "scope": "system",
+      "version": 1
+    }
+  },
+  "after": [
+    {
+      "tenant": "System",
+      "id": "00000000-0000-0000-0000-000000000000",
+      "status": 200,
+      "value": false,
+      "source": "system"
+    },
+    {
+      "tenant": "BCMCH",
+      "id": "01a17699-5b71-7087-83b1-2bb420751449",
+      "status": 200,
+      "value": false,
+      "source": "system"
+    },
+    {
+      "tenant": "ArcaAI UAT",
+      "id": "01a19875-be86-7b6d-a38a-0bba2d846d90",
+      "status": 200,
+      "value": false,
+      "source": "system"
+    },
+    {
+      "tenant": "Test",
+      "id": "01a1b01b-632e-7eb0-93bc-133dbc6a3cad",
+      "status": 200,
+      "value": false,
+      "source": "system"
+    },
+    {
+      "tenant": "Checkpoint E2E 2026-11-06",
+      "id": "01a1b10e-06e4-7b23-9b30-48de572ecb58",
+      "status": 200,
+      "value": false,
+      "source": "system"
+    },
+    {
+      "tenant": "Global",
+      "id": "50000000-0000-0000-0000-000000000000",
+      "status": 200,
+      "value": false,
+      "source": "system"
+    },
+    {
+      "tenant": "ArcaAI",
+      "id": "50000000-0000-0000-0000-000000000001",
+      "status": 200,
+      "value": false,
+      "source": "system"
+    }
+  ]
+}

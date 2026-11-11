@@ -1,0 +1,40 @@
+[
+  {
+    "step": "read (tenant admin)",
+    "status": 200,
+    "value": true,
+    "sourceScope": "code-default",
+    "version": 0
+  },
+  {
+    "step": "write SYSTEM row (must be refused)",
+    "status": 403,
+    "message": "Writing setting 'consultation.factLedger.enabled' at 'system' scope changes it platform-wide and is restricted to super administrators."
+  },
+  {
+    "step": "write own tenant row = false",
+    "status": 200,
+    "value": false,
+    "scope": "tenant",
+    "version": 1
+  },
+  {
+    "step": "read after tenant write",
+    "status": 200,
+    "value": false,
+    "sourceScope": "tenant",
+    "version": 0
+  },
+  {
+    "step": "remove own tenant row",
+    "status": 200,
+    "scope": "tenant"
+  },
+  {
+    "step": "read after removal",
+    "status": 200,
+    "value": true,
+    "sourceScope": "code-default",
+    "version": 0
+  }
+]

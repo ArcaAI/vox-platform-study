@@ -1,0 +1,77 @@
+{
+  "label": "ledger-off",
+  "tag": "t1177-ledger-off-1794398312895",
+  "dept": "GEN",
+  "tenantId": "01a19875-be86-7b6d-a38a-0bba2d846d90",
+  "steps": {
+    "open": {
+      "status": 201,
+      "id": "01a1ca79-5b92-7dc6-b0f5-677b8527ddec"
+    },
+    "start": {
+      "status": 200
+    },
+    "declare": {
+      "status": 201,
+      "body": {
+        "uploadUrl": true
+      }
+    },
+    "upload": {
+      "status": 202
+    },
+    "complete": {
+      "status": 202
+    },
+    "transcript": {
+      "waitedMs": 15941,
+      "found": true,
+      "itemId": "01a1ca79-a27a-7f68-97d6-7e10324ef435"
+    },
+    "stop": {
+      "status": 200
+    },
+    "summaryEnqueue": {
+      "status": 201
+    },
+    "note": {
+      "waitedMs": 33148,
+      "found": true,
+      "noteId": "01a1ca7b-02c8-7ac9-9bbb-a94af96c7337"
+    }
+  },
+  "contextTypes": [
+    "RAW_SUMMARY",
+    "STRUCTURED",
+    "STRUCTURED",
+    "STRUCTURED",
+    "STRUCTURED",
+    "TRANSCRIPT"
+  ],
+  "factLedgerItems": 0,
+  "activity": {
+    "status": 200,
+    "kinds": [
+      "undefined:",
+      "STRUCTURED:",
+      "STRUCTURED:",
+      "STRUCTURED:",
+      "STRUCTURED:",
+      "undefined:",
+      "undefined:RECORDING",
+      "ATTACHMENT:",
+      "undefined:RECORDING",
+      "undefined:",
+      "NOTE:",
+      "undefined:STOPPED"
+    ]
+  },
+  "coverage": {
+    "status": 200,
+    "coverageStatus": "unchecked",
+    "gapKinds": [
+      "ledger_disabled"
+    ]
+  },
+  "consultationId": "01a1ca79-5b92-7dc6-b0f5-677b8527ddec"
+}
