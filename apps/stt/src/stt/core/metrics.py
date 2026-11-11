@@ -16,7 +16,7 @@ location, kept so nobody re-adds them under a different name.
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
 from hope_runtime_models import PrometheusMetricsSink
@@ -492,6 +492,73 @@ def observe_ingest_lag(seconds: float) -> None:
     new-defects table).
     """
     STREAMING_INGEST_LAG_SECONDS.observe(max(0.0, seconds))
+
+
+# TASK-1176 (standard W-36, finding U-1) — how far a session's AUDIO CLOCK is behind wall
+# time. `stt_ingest_lag_seconds` above measures gateway → STT only; audio that is late
+# BEFORE the gateway writes it (the client's connection, the gateway socket) passes it at
+# under 0.5 s, which is how two sessions ran 10 s late with no series showing it. Unlabelled
+# for the same reason as the ingest lag.
+STT_STREAMING_STREAM_CLOCK_LAG_SECONDS = Histogram(
+    "stt_streaming_stream_clock_lag_seconds",
+    "How far a streaming session's audio clock is behind wall time (late audio)",
+    buckets=[0.05, 0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 20, 30],
+)
+
+
+def observe_stream_clock_lag(seconds: float) -> None:
+    """One session's stream-clock lag (sampled about once a second per session)."""
+    STT_STREAMING_STREAM_CLOCK_LAG_SECONDS.observe(max(0.0, seconds))
+
+
+class StreamClock:
+    """A session's audio clock against wall time, for ``stt_streaming_stream_clock_lag_seconds``.
+
+    lag = (now - wall time of the anchor frame) - (audio seconds fed since the anchor),
+    clamped at 0. The first audio frame after construction or :meth:`reanchor` is the
+    anchor; the owner re-anchors whenever the audio clock legitimately stops or jumps
+    (capture paused or resumed, frames never seen). When the audio clock is found AHEAD of
+    wall time (a burst at the start, say), the anchor is moved back so that the clock reads
+    0, so an earlier burst cannot hide a later stall.
+
+    Pure arithmetic on a monotonic clock — no I/O, no await — and observed at most once per
+    ``OBSERVE_EVERY_S``, so the per-frame cost is one clock read and a comparison.
+    """
+
+    __slots__ = ("_anchor_audio", "_anchor_wall", "_clock", "_next_observe_at")
+
+    OBSERVE_EVERY_S = 1.0
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._anchor_wall: float | None = None
+        self._anchor_audio = 0.0
+        self._next_observe_at = 0.0
+
+    def reanchor(self) -> None:
+        """The audio clock stopped or jumped on purpose: the next frame is the anchor."""
+        self._anchor_wall = None
+
+    def on_audio(self, audio_seconds: float) -> float | None:
+        """A frame was fed; ``audio_seconds`` is the session's audio clock after it.
+
+        Returns the lag it observed, or ``None`` when this frame was not sampled.
+        """
+        now = self._clock()
+        if self._anchor_wall is None:
+            self._anchor_wall = now
+            self._anchor_audio = audio_seconds
+            self._next_observe_at = now + self.OBSERVE_EVERY_S
+            return None
+        if now < self._next_observe_at:
+            return None
+        self._next_observe_at = now + self.OBSERVE_EVERY_S
+        lag = (now - self._anchor_wall) - (audio_seconds - self._anchor_audio)
+        if lag < 0.0:
+            self._anchor_wall += lag  # audio ran ahead: re-base so the clock reads 0
+            lag = 0.0
+        observe_stream_clock_lag(lag)
+        return lag
 
 
 # ---------------------------------------------------------------------------

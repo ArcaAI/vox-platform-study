@@ -5563,6 +5563,10 @@ class SessionManager:
                 return
 
             session.record_frame(seq=frame.seq, data=frame.data, sample_rate=frame.sr)
+            if frame.data:
+                # TASK-1176 W-36 — how far this session's audio clock is behind wall time
+                # (sampled ~1/s; the session re-anchors it on pause/resume and seq gaps).
+                session.stream_clock.on_audio(session.total_duration_seconds)
 
             # Feed audio through preprocessor for real-time VAD + utterance extraction
             if preprocessor is not None:

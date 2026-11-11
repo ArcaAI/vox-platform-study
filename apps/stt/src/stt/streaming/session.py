@@ -23,6 +23,7 @@ from typing import Any
 import structlog
 
 from stt.core.config.settings import get_settings
+from stt.core.metrics import StreamClock
 from stt.streaming.schemas import (
     SegmentResult,
     SessionMetadata,
@@ -169,7 +170,12 @@ class StreamSession:
         # session-relative times continue where capture stopped. Not persisted:
         # a recovered session comes back capturing, and the gateway drops paused
         # audio on its own side as well.
-        self.capture_paused: bool = False
+        # TASK-1176 W-36 — the audio clock against wall time
+        # (`stt_streaming_stream_clock_lag_seconds`); `capture_paused` is a property whose
+        # transitions re-anchor it. A recovered session is a new object, so it anchors
+        # afresh on its first frame.
+        self.stream_clock = StreamClock()
+        self._capture_paused = False
         self.capture_paused_at: datetime | None = None
         self.frames_dropped_while_paused: int = 0
 
@@ -184,6 +190,19 @@ class StreamSession:
     # ------------------------------------------------------------------
     # Tier-1 accessors (delegate to metadata)
     # ------------------------------------------------------------------
+
+    @property
+    def capture_paused(self) -> bool:
+        return self._capture_paused
+
+    @capture_paused.setter
+    def capture_paused(self, value: bool) -> None:
+        # TASK-1176 W-36 — a pause stops the audio clock and a resume restarts it, while
+        # wall time runs on (the gateway drops paused audio itself, so no frame may mark
+        # the boundary). Both transitions re-anchor, so the pause is never read as lag.
+        if value != self._capture_paused:
+            self.stream_clock.reanchor()
+        self._capture_paused = value
 
     @property
     def session_id(self) -> str:
@@ -294,6 +313,9 @@ class StreamSession:
         gap = seq - self._metadata.last_seq - 1
         if gap > 0 and self._metadata.last_seq >= 0:
             self.frames_missing += gap
+            # TASK-1176 W-36 — audio the platform never saw: the audio clock jumps, so
+            # the stream-clock lag re-anchors rather than read the hole as late audio.
+            self.stream_clock.reanchor()
 
         self._metadata.last_seq = seq
         num_samples = len(data) // 2  # pcm_s16le: 2 bytes per sample
