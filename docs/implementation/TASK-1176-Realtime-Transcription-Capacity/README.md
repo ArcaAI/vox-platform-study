@@ -920,6 +920,37 @@ Read on 2026-11-11 through `GET /admin/providers/stt/vllm` (SYSTEM): `maxConcurr
 
 What it means: the speech service has kept at most 32 requests in flight per process all along. No run of this ticket came near it (at 16 sessions the pool saw 17 in flight on average), so no measurement is affected. With lane C on dev, the one behaviour that changes at this value is that a partial is skipped instead of waiting once 32 requests are in flight in one process; `reserved_for_finals` is not set, so no slot is reserved. The TASK-1174 session is told, because its rule ("no limit before the rules read the new series") assumed there was none.
 
+## 16. Second wave: lanes C2, D2 and A2 (2026-11-11), merged locally
+
+Approved under D-9, D-10 and D-6. Built in hand-made worktrees cut from `dev-2.3` at `d49fbe580`, verified by the orchestrating session, reviewed, merged; gate ③ for this wave runs after the GPU proof of §17 so the load driver is not disturbed.
+
+| | Lane C2 (D-9, and the temperature half of D-10) | Lane D2 (D-10) | Lane A2 (D-6, seed half) |
+|---|---|---|---|
+| Agent, tier, effort | `hope-lane-deep`, top tier, medium | `hope-lane`, mid tier, medium | `hope-lane`, mid tier, low |
+| Branch head | `task-1176-c2-stt` `f04ae6608` (4 commits) | `task-1176-d2-spec` `03749c4f4` | `task-1176-a2-seed` `236638fb7` |
+| Merge commit | `26c1f0162` | `57abd7cdb` | `36494f398` |
+| Files | `apps/stt/src/stt/streaming/vllm_asr.py`, `streaming/session.py`, `streaming/session_manager.py`, `core/metrics.py`, `transcription/batch_service.py` (one call site), three new test files, `apps/stt/README.md` | `packages/applications/src/services/stt/agent-resolver/build-resolved-asr-spec.ts`, a new test file, three cases of `tests/contracts/resolved-asr-spec.fixture.json` | `packages/database/src/prisma/db_main/seed/25-agents.ts`, `seed/__tests__/task-1021-vllm-seed.test.ts` |
+| What it does | (1) A client span `stt.vllm.transcribe` around each attempt to the pool, with a fixed set of attributes (pool, decode kind, attempt, model, status code, audio seconds) and no text, audio, tenant, session or address. (2) `stt_streaming_stream_clock_lag_seconds`: how far a session's audio clock has fallen behind wall time, against the smallest offset of the last 30 audio-seconds, sampled about once a second; pause, resume and a sequence gap start it afresh. (3) The agent's temperature reaches the request (clamped to 0 to 1; 0 when the agent states none) | When an agent asks for word timestamps the resolved spec records who asked (`sources.wordTimestamps`), so the existing table stamps `unsupported:<engine>` for vLLM, Sarvam and OpenAI. Nothing is recorded when the flag is off | The playground vLLM agent's seed parameters carry `fallback.autoSwitch: false`; every other agent keeps `true` |
+| RED first | span: `assert [] == [0, 1]`; lag: `assert 29.99 < 0.05` (pause), `9.99` (gap); temperature: `assert '0' == '0.3'` | 4 failed, 2 passed (the stamp and the `agent` cases read `undefined`) | 2 failed, 21 passed |
+| Gate ② | full `apps/stt/tests/unit`: 4,770 passed; `ruff` clean; `mypy` only the known error; re-run by the orchestrator: the three test files and `tests/unit/streaming`, 1,134 passed | builder tests 284 passed; the fixture's TypeScript and Python consumers pass (34 and 72); `typecheck` clean. One `vitest related` run did not finish (it pulled in unrelated suites and hung; the process is gone): NOT RUN, covered at gate ③ | the two seed test files, 27 passed, including the publish-gate test; `typecheck` clean |
+| After the merge (light checks on `36494f398`) | 1,199 passed (`tests/unit/streaming` and the task files) | 307 passed (the resolver tests and the seed test) | same run |
+
+**Review** (one reviewer, top tier, high effort, both lenses): no blocker.
+
+| # | Finding | Decision |
+|---|---|---|
+| RW-1 | Audio lost on the client side (dropped under backpressure, or in a reconnect) leaves no sequence gap, so the first version of the lag series carried it as lag for the rest of the session | **Fixed** (`f04ae6608`): lag is measured against a sliding minimum; 2 s lost for good counts for about 30 s, then reads 0 |
+| RW-2 | A client clock 0.1 % slow built 1.8 s of false lag over 30 minutes | **Fixed** by the same change: at most 0.03 s |
+| RW-3 | Lateness that is already there at the first frame is not measured | **By design**, documented: the series shows lateness that develops during a session |
+| RW-4 | With tracing on, the HTTP client's own span sits between this span and the pool's and carries the address, as before | **Documented**; the "no address" guarantee is for this span only |
+| RW-5 | `temperature` of plus infinity was sent as 0 | **Fixed** (clamped to 1) |
+| RW-6 | The tenant's own-endpoint adapter (`openai_compatible_asr.py:179`) still sends a fixed temperature of 0 | **Follow-up F-6**, not in this lane |
+| RW-7 | Every session start of an agent that asks for beam search or word timestamps on vLLM now logs a warning whose first words blame the model row, although the setting is the agent's | **Follow-up F-5**: correct the wording, or stop asking: the playground agent could drop both settings in a later version |
+| RW-8 | The contract fixture's vLLM case names the library `transformers`; the real row says `vllm`, so only a unit test covers the vLLM stamp | **Follow-up F-7**: add a fixture case |
+| RW-9 | With `autoSwitch` off the resolver does not append the platform default at all (`asr-agent-resolver.service.ts:282`), and the engine-switch code returns early | **Confirms D-6** does what was intended |
+
+Design choice of the lane worth knowing: the 30-second window of the lag series advances with audio, not with wall time, so a stall longer than the window is still reported in full (a 45 s stall reads 45 s).
+
 ## Change History
 
 | Date | Change |
@@ -939,3 +970,4 @@ What it means: the speech service has kept at most 32 requests in flight per pro
 | 2026-11-11 | Pending decisions collected with the recommended practice for each (§14), at the owner's request, for review and approval. Nothing started |
 | 2026-11-11 | Owner approved every recommendation of §14 (§14.3). Ticket number confirmed; the bar of D-2 adopted; work started in the order of §14.2 |
 | 2026-11-11 | Standard moved (D-8), D-11 cause recorded (§14.4). Plan for lane B2 written (§15, design only). Correction: dev already carries a caller limit of 32 on the `stt/vllm` connection (§15.7) |
+| 2026-11-11 | Second wave built, reviewed and merged locally (§16): lane C2 `26c1f0162`, D2 `57abd7cdb`, A2 `36494f398`. Two review findings on the late-audio series fixed in the lane. The D-14 spike runs in its own session (`ctx-spike`), GPU work held until the load proof ends |
