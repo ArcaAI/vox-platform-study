@@ -428,6 +428,41 @@ def set_asr_batch_queue_depth(*, model: str, depth: int) -> None:
     ASR_BATCH_QUEUE_DEPTH.labels(model=model).set(max(0, depth))
 
 
+# TASK-1176 — finals first on the `vllm` pool (`streaming/vllm_asr.py`). `pool` is the
+# pool's Service name (the connection host up to its first dot, `vllm_asr.pool_label`),
+# never a URL, a port or anything tenant-supplied, so the label set is the set of pools.
+# The caller bound behind both series is per speech-service process and event loop.
+PARTIAL_SKIP_REASONS = frozenset({"no_slot"})
+VLLM_DECODE_KINDS = frozenset({"partial", "final"})
+
+STT_STREAMING_PARTIALS_SKIPPED_TOTAL = Counter(
+    "stt_streaming_partials_skipped_total",
+    "Partial decodes not sent because the vLLM pool had no room for partials, by pool/reason",
+    ["pool", "reason"],
+)
+
+STT_VLLM_SLOT_WAIT_SECONDS = Histogram(
+    "stt_vllm_slot_wait_seconds",
+    "Time a vLLM request waited for its in-flight slot before being sent, by pool/decode",
+    ["pool", "decode"],
+    buckets=[0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10],
+)
+
+
+def record_partial_skipped(*, pool: str, reason: str = "no_slot") -> None:
+    """One partial decode skipped (never sent, never queued) for want of a slot."""
+    if reason not in PARTIAL_SKIP_REASONS:
+        reason = "no_slot"  # the only reason today; clamp, never raise
+    STT_STREAMING_PARTIALS_SKIPPED_TOTAL.labels(pool=pool, reason=reason).inc()
+
+
+def observe_vllm_slot_wait(*, pool: str, decode: str, seconds: float) -> None:
+    """One vLLM request's wait for its slot (about zero when the pool is unbounded)."""
+    if decode not in VLLM_DECODE_KINDS:
+        decode = "final"  # the header's own rule: anything but `partial` is a final
+    STT_VLLM_SLOT_WAIT_SECONDS.labels(pool=pool, decode=decode).observe(max(0.0, seconds))
+
+
 # TASK-985 M-03 — deliberately UNLABELLED, matching the
 # `STREAMING_INFERENCE_QUEUE_DROPPED_TOTAL` precedent above ("unlabeled on
 # purpose"): a per-session or per-tenant label on a transport-timing

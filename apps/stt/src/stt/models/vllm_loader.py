@@ -44,6 +44,32 @@ class VllmAsrConfig:
     model_slug: str  # the AiModel slug — sent as the OpenAI `model` field
     max_concurrent: int | None  # per-process in-flight cap for this base_url; None = unbounded
     timeout_s: float
+    # TASK-1176 — of `max_concurrent`, the slots partials may never take (finals first).
+    # Meaningless while `max_concurrent` is None; clamped at use by
+    # `effective_reserved_for_finals`. Like the cap, it binds per process and event loop.
+    reserved_for_finals: int = 0
+
+
+def effective_reserved_for_finals(max_concurrent: int, reserved_for_finals: int) -> int:
+    """``reserved_for_finals`` clamped to ``[0, max_concurrent - 1]``.
+
+    At least one slot always stays open to partials: a reservation of every slot
+    would silently turn live captions off.
+    """
+    return max(0, min(int(reserved_for_finals), int(max_concurrent) - 1))
+
+
+def _reserved_for_finals(raw: object) -> int:
+    """An integer >= 0 is kept; anything else (negative, bool, float, string) is 0."""
+    if isinstance(raw, int) and not isinstance(raw, bool) and raw >= 0:
+        return raw
+    if raw is not None:
+        logger.warning(
+            "stt.vllm.reserved_for_finals_invalid",
+            value_type=type(raw).__name__,
+            detail="reserved_for_finals must be an integer >= 0; treated as 0",
+        )
+    return 0
 
 
 def is_vllm_served(model_config: Any) -> bool:
@@ -116,12 +142,18 @@ class VllmLoader(BaseModelLoader):
             model_slug=model_config.slug,
             max_concurrent=max_concurrent,
             timeout_s=timeout_s,
+            reserved_for_finals=_reserved_for_finals(entry.get("reserved_for_finals")),
         )
         logger.info(
             "stt.vllm.model_bound",
             model_slug=model_config.slug,
             base_url=config.base_url,
             max_concurrent=max_concurrent,
+            reserved_for_finals=(
+                effective_reserved_for_finals(max_concurrent, config.reserved_for_finals)
+                if max_concurrent is not None
+                else None
+            ),
             timeout_s=timeout_s,
         )
         return LoadedModel(

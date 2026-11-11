@@ -15,6 +15,13 @@ server being OUR hardware rather than a vendor's:
   429, or a 503 whose ``error.code`` is transient (capacity, draining, spec read), is
   retried briefly (``Retry-After``, capped) before it is raised as a typed Cloud ASR
   error, which is what ``engine_switch`` fails over on.
+* **Finals first** (TASK-1176). Every request says what it is
+  (``X-Hope-Decode-Kind: partial | final``). Under a cap, ``reserved_for_finals`` of the
+  slots are closed to partials, and a partial that finds no room RIGHT NOW is skipped
+  (:class:`PartialSkipped`) — never queued, never retried — while a final waits for the
+  next slot in arrival order. With no cap nothing is bounded or skipped (today's
+  behaviour). The bound is per speech-service process and event loop: with N replicas
+  the pool sees up to N x ``max_concurrent``.
 * **Truncation is reported, never guessed.** The server returns
   ``x_hope.truncation`` (D-9); a suspected truncation is logged by its shape only —
   never the transcript.
@@ -24,11 +31,17 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
 import functools
+import ipaddress
 import ssl
 import time
 import weakref
+from collections.abc import AsyncIterator, Iterator
+from dataclasses import dataclass
+from time import perf_counter as _wait_clock  # slot-wait timing; apart from the retry clock
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 import numpy as np
@@ -37,12 +50,13 @@ from hope_obs import outbound_context_headers
 from hope_otel.trace_propagation import inject_trace_carrier
 
 from stt.core.exceptions import CloudASRError, CloudASRTranscriptionError
+from stt.core.metrics import observe_vllm_slot_wait, record_partial_skipped
 from stt.models.cloud_asr import (
     raise_for_cloud_status,
     raise_for_cloud_transport,
     wav_bytes_from_samples,
 )
-from stt.models.vllm_loader import VllmAsrConfig
+from stt.models.vllm_loader import VllmAsrConfig, effective_reserved_for_finals
 
 logger = structlog.get_logger(__name__)
 
@@ -61,12 +75,92 @@ _RETRY_AFTER_CEILING_S = 2.0
 #: once, whether or not it carries ``Retry-After`` (the header only sizes the delay).
 _TRANSIENT_503_CODES = frozenset({"engine_capacity", "draining", "serving_spec_unavailable"})
 
+#: TASK-1176 — the decode-kind header (pool route contract C-3). ``partial`` marks a
+#: partial decode; everything else — finals, each window of a split final, batch
+#: transcription — is ``final``, which is also what the pool assumes when it is absent.
+DECODE_KIND_HEADER = "X-Hope-Decode-Kind"
+DECODE_PARTIAL = "partial"
+DECODE_FINAL = "final"
+
+#: The kind of the decode being run, set by the streaming inference worker around its
+#: engine call (:func:`decode_kind_scope`). A context variable rather than an argument
+#: because the worker's engine callables are built elsewhere with fixed signatures;
+#: each task (and each window's task) carries its own copy, so one session's partial
+#: never marks another's final. Unset — the batch path, any other caller — is a final.
+_DECODE_KIND: contextvars.ContextVar[str] = contextvars.ContextVar(
+    "stt_vllm_decode_kind", default=DECODE_FINAL
+)
+
 #: ``asyncio.Semaphore`` binds to the loop it first blocks on, and this process runs
 #: more than one loop (the API loop and each worker thread's), so the cap is kept per
-#: loop. Entries die with their loop.
-_SEMAPHORES: weakref.WeakKeyDictionary[
-    asyncio.AbstractEventLoop, dict[str, tuple[int, asyncio.Semaphore]]
-] = weakref.WeakKeyDictionary()
+#: loop. Entries die with their loop. The bound is therefore per process AND per loop:
+#: it multiplies with replicas (TASK-1176).
+_SEMAPHORES: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, dict[str, _PoolSlots]] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+@dataclass
+class _PoolSlots:
+    """One pool's in-flight bound on one event loop.
+
+    ``semaphore`` holds ``max_concurrent`` slots shared by partials and finals; finals
+    wait on it in arrival order. ``partials_in_flight`` counts the slots partials hold,
+    so a partial can be refused once it reaches ``max_concurrent - reserved``.
+    """
+
+    max_concurrent: int
+    semaphore: asyncio.Semaphore
+    partials_in_flight: int = 0
+
+
+class PartialSkipped(Exception):  # noqa: N818 — an outcome, not an error
+    """A partial decode was NOT sent: the pool had no room for partials right now.
+
+    Deliberately not a :class:`~stt.core.exceptions.CloudASRError` or ``ModelError``:
+    it is no engine failure, so ``engine_switch`` ignores it, nothing retries it, and
+    the worker publishes no partial for that tick. The next tick may succeed.
+    """
+
+    def __init__(self, pool: str) -> None:
+        super().__init__(f"partial skipped: no free slot on pool {pool}")
+        self.pool = pool
+
+
+def current_decode_kind() -> str:
+    """The decode kind of the running context (``final`` unless marked)."""
+    return _DECODE_KIND.get()
+
+
+@contextlib.contextmanager
+def decode_kind_scope(kind: str) -> Iterator[None]:
+    """Mark every vLLM request issued inside this block as ``kind``."""
+    token = _DECODE_KIND.set(DECODE_PARTIAL if kind == DECODE_PARTIAL else DECODE_FINAL)
+    try:
+        yield
+    finally:
+        _DECODE_KIND.reset(token)
+
+
+@functools.lru_cache(maxsize=64)
+def pool_label(base_url: str) -> str:
+    """The pool's Service name for metric labels: the host up to its first dot.
+
+    ``http://hope-vllm-asr:8867/v1`` and ``http://hope-vllm-asr.ns.svc:8867/v1`` are both
+    ``hope-vllm-asr``. An IP literal is kept whole (cutting it at a dot would merge
+    unrelated pools). Never the URL, never the port; ``unknown`` when no host parses.
+    """
+    try:
+        host = urlsplit(base_url).hostname
+    except ValueError:
+        return "unknown"
+    if not host:
+        return "unknown"
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return host.split(".", 1)[0] or "unknown"
+    return host
 
 
 class VllmSessionContextError(RuntimeError):
@@ -94,18 +188,52 @@ def _http_client(timeout_s: float) -> httpx.AsyncClient:
     return httpx.AsyncClient(timeout=timeout_s, verify=_tls_context())
 
 
-def _slot(config: VllmAsrConfig) -> contextlib.AbstractAsyncContextManager[Any]:
-    """The in-flight slot for ``config.base_url`` — unbounded when no cap is declared."""
-    if config.max_concurrent is None:
-        return contextlib.nullcontext()
+def _pool_slots(config: VllmAsrConfig, max_concurrent: int) -> _PoolSlots:
     per_loop = _SEMAPHORES.setdefault(asyncio.get_running_loop(), {})
     current = per_loop.get(config.base_url)
-    if current is None or current[0] != config.max_concurrent:
+    if current is None or current.max_concurrent != max_concurrent:
         # A changed cap (a connection edit) takes a fresh semaphore; requests holding
-        # the old one release it as they finish.
-        current = (config.max_concurrent, asyncio.Semaphore(config.max_concurrent))
+        # the old one release it (and its partial count) as they finish.
+        current = _PoolSlots(max_concurrent, asyncio.Semaphore(max_concurrent))
         per_loop[config.base_url] = current
-    return current[1]
+    return current
+
+
+@contextlib.asynccontextmanager
+async def _slot(config: VllmAsrConfig, kind: str = DECODE_FINAL) -> AsyncIterator[None]:
+    """The in-flight slot for ``config.base_url`` — unbounded when no cap is declared.
+
+    Also the slot of the tenant OpenAI-compatible adapter (``openai_compatible_asr``),
+    which calls it without a kind: a final, i.e. the plain FIFO cap it always had.
+
+    Under a cap a FINAL waits for a slot (FIFO). A PARTIAL is admitted only while a slot
+    is free right now — no final waiting for one either — and partials hold fewer than
+    ``max_concurrent - reserved_for_finals``; otherwise it raises :class:`PartialSkipped`
+    at once. One event loop and no ``await`` between the check and the take (an unlocked
+    ``Semaphore.acquire`` does not yield), so the check cannot go stale.
+    """
+    cap = config.max_concurrent
+    if cap is None:
+        yield
+        return
+    slots = _pool_slots(config, cap)
+    if kind != DECODE_PARTIAL:
+        async with slots.semaphore:
+            yield
+        return
+    partial_cap = cap - effective_reserved_for_finals(cap, config.reserved_for_finals)
+    if slots.semaphore.locked() or slots.partials_in_flight >= partial_cap:
+        pool = pool_label(config.base_url)
+        record_partial_skipped(pool=pool, reason="no_slot")
+        logger.debug("stt.vllm.partial_skipped", pool=pool, reason="no_slot")
+        raise PartialSkipped(pool)
+    await slots.semaphore.acquire()  # free (checked above): returns without yielding
+    slots.partials_in_flight += 1
+    try:
+        yield
+    finally:
+        slots.partials_in_flight -= 1
+        slots.semaphore.release()
 
 
 def _retry_after_s(response: httpx.Response) -> float:
@@ -141,8 +269,10 @@ def _error_detail(response: httpx.Response) -> str:
     return f"{code}: {message}" if message else str(code)
 
 
-def _headers(tenant_id: str, request_id: str | None, service_token: str) -> dict[str, str]:
-    headers = {"X-Tenant-Id": tenant_id}
+def _headers(
+    tenant_id: str, request_id: str | None, service_token: str, decode_kind: str
+) -> dict[str, str]:
+    headers = {"X-Tenant-Id": tenant_id, DECODE_KIND_HEADER: decode_kind}
     if service_token:  # empty ⇒ dev bypass on the `vllm` side; never send a blank header
         headers["X-Service-Token"] = service_token
     headers.update(outbound_context_headers())
@@ -165,6 +295,7 @@ async def vllm_recognize_utterance(
     retry: tuple[int, float] | None = None,
     started_at: float | None = None,
     abandoned: asyncio.Event | None = None,
+    decode_kind: str | None = None,
 ) -> dict[str, Any]:
     """Transcribe one window via ``POST {base_url}/audio/transcriptions``.
 
@@ -186,7 +317,12 @@ async def vllm_recognize_utterance(
     ``abandoned`` is set by :func:`vllm_recognize_windows` once a sibling window has
     failed the file; a window that wins the slot after that is cancelled before it sends.
 
+    ``decode_kind`` (``partial`` | ``final``) is sent as ``X-Hope-Decode-Kind`` and picks
+    the admission rule (:func:`_slot`); absent, the context's mark
+    (:func:`decode_kind_scope`) stands, and an unmarked call is a final (TASK-1176).
+
     Raises:
+        PartialSkipped: a partial found no room on a bounded pool (not a failure).
         CloudASRAuthError: 401/403 — the service token was refused.
         CloudASRQuotaError: 429 after the retries.
         CloudASRTranscriptionError: 503 after the retries, any other 4xx/5xx, a
@@ -211,18 +347,22 @@ async def vllm_recognize_utterance(
     }
     if prompt:
         data["prompt"] = prompt
-    headers = _headers(tenant_id, request_id, service_token)
+    kind = DECODE_PARTIAL if (decode_kind or _DECODE_KIND.get()) == DECODE_PARTIAL else DECODE_FINAL
+    headers = _headers(tenant_id, request_id, service_token, kind)
     url = config.base_url.rstrip("/") + "/audio/transcriptions"
+    pool = pool_label(config.base_url)
 
     max_retries, budget_s = retry if retry is not None else (_MAX_RETRIES, None)
     started = time.monotonic() if started_at is None else started_at
     attempt = 0
     while True:
-        async with _slot(config):
+        waiting_since = _wait_clock()
+        async with _slot(config, kind):
             if abandoned is not None and abandoned.is_set():
                 # The failing window released this slot just before its error reached
                 # the TaskGroup, so its cancellation of us has not landed yet.
                 raise asyncio.CancelledError
+            observe_vllm_slot_wait(pool=pool, decode=kind, seconds=_wait_clock() - waiting_since)
             try:
                 async with _http_client(config.timeout_s) as client:
                     response = await client.post(
@@ -342,6 +482,7 @@ async def vllm_recognize_windows(
     request_id: str | None,
     service_token: str,
     retry: tuple[int, float] | None = None,
+    decode_kind: str | None = None,
 ) -> dict[str, Any]:
     """Transcribe audio of any length as ≤ 30 s windows, decoded concurrently.
 
@@ -358,11 +499,15 @@ async def vllm_recognize_windows(
     caller receives that window's own typed
     error (the ``ExceptionGroup`` is unwrapped) — which is what ``engine_switch``
     classifies.
+
+    Every window carries the call's decode kind (``decode_kind``, else the context's
+    mark, else ``final``) and takes a slot of its own (TASK-1176).
     """
     audio = np.asarray(samples, dtype=np.float32)
     spans = split_windows(audio, sample_rate, window_s)
     started = time.monotonic()
     abandoned = asyncio.Event()
+    kind = decode_kind or _DECODE_KIND.get()
 
     async def window(start: int, end: int) -> dict[str, Any]:
         try:
@@ -378,6 +523,7 @@ async def vllm_recognize_windows(
                 retry=retry,
                 started_at=started,
                 abandoned=abandoned,
+                decode_kind=kind,
             )
         except Exception:
             # Set in the same step as the failure, before any queued window that the
