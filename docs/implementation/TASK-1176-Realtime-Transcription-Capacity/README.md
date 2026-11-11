@@ -655,6 +655,13 @@ Both lanes ran in hand-made worktrees cut from `dev-2.3` at `7b5b9393d` (merge-b
 
 Where the new pool series are observed: all three in the `finally` of `create_transcription` (`openai_transcriptions.py`, about lines 273 to 287 on the lane branch), beside the existing counters and with the same `model` and `status` values; audio seconds only for a 200. A request refused before the model is resolved is counted under `model="unresolved"`, the value the existing counter already uses.
 
+**Second half of the wave (2026-11-11): lanes C and D started** after the coordinating session reported the collision check clear (the providers session answered "None"). Worktrees `../hope-v2-task-1176-c` (`task-1176-c-stt`) and `../hope-v2-task-1176-d` (`task-1176-d-spec`), cut from `dev-2.3` at `b9bb14e21`. Both were scoped again from the code before they started:
+
+| Lane | Scope as started | What moved out, and why |
+|---|---|---|
+| C, `hope-lane-deep`, top tier, high effort | The vLLM adapter sends `X-Hope-Decode-Kind`; a per-pool bound with slots reserved for finals (unset = today's behaviour); a skipped partial is not an engine failure; the two new series with the `pool` label. Files: `apps/stt/src/stt/streaming/vllm_asr.py`, `models/vllm_loader.py`, `streaming/inference.py` (passing the kind only), `streaming/session_manager.py` (partial dispatch only), `core/metrics.py`, new tests, `apps/stt/README.md` | The span around the engine call and the stream-clock lag series become lane C2 after the merge: they touch the per-frame path of `session_manager.py`, and one file gets one writer at a time. The gateway side of `reserved_for_finals` is a later lane and is **Major**: `max_concurrent` comes from the column `AiProviderConnection.maxConcurrent` (`packages/applications/src/services/ai-provider-connection/ai-provider-connection.service.ts:1540`), so the new limit needs a schema decision |
+| D, `hope-lane`, mid tier, medium effort | A `vllm` entry in `UNSUPPORTED_DECODE_KNOBS` (`packages/types/src/asr-spec.ts:334`), decided knob by knob from the adapter and the route; tests in `packages/types` and in the builder's test file | The stamp is driven by that table, so `build-resolved-asr-spec.ts` itself does not change. `wordTimestamps` is covered only if it is a knob the table already knows (it is, for two cloud engines) |
+
 **Not done yet, in order:**
 
 | Step | Waits for |
