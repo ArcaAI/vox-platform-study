@@ -1105,7 +1105,7 @@ Tier: Standard by size (one rules file and its tests), Major by flag (infra and 
 | C-12a | `hope:inference_replica_latency_p95:seconds{namespace, service, pod}` keeps its name and labels. For a vLLM pool replica it is the p95 of `hope_vllm_decode_request_seconds{decode="final"}` over a 2-minute rate window. `partial` and `batch` never contribute |
 | C-12b | A replica that exports no `hope_vllm_decode_request_seconds` series at all (an image from before TASK-1176) keeps the C-11a source, `hope_vllm_request_seconds{kind="asr"}`. A replica that exports the decode series but had no final in the window reads 0, as an idle replica does |
 | C-12c | `InferenceAtCapacityCeiling` keeps its expression and its 1 s threshold; only the wording of clause (a) changes. The scaler query, the CI guard and the render test are untouched, because the series name is |
-| C-12d | The pool labels a request `final` when the caller sends no `X-Hope-Decode-Kind` header (`openai_transcriptions.py::_decode_kind`). A speech-service image from before TASK-1176 in front of a new pool therefore reads as v2 did. Stated as a limit, not handled |
+| C-12d | The pool labels a request `final` when the caller sends no `X-Hope-Decode-Kind` header (`openai_transcriptions.py::_decode_kind`). A speech-service image from before TASK-1176 in front of a new pool therefore reads as v2 did. So does any caller that is not the speech service: a direct bench (`bench_concurrency.py`) or a probe counts as final decodes unless it sends `X-Hope-Decode-Kind: batch`. Stated as a limit in the standard (deployment `7555f76`), not handled |
 
 **Acceptance criteria and tests** (each test seen RED on the v2 rule first, except where marked)
 
@@ -1124,7 +1124,7 @@ Tier: Standard by size (one rules file and its tests), Major by flag (infra and 
 
 Gates for the branch: `promtool check rules` and `promtool test rules` for both rule files, `scripts/check-dashboards.py`, the autoscaling guard's own tests, and the render test where its tools are installed.
 
-**Implementation summary (2026-11-11).** Built as one commit, `786d90c`, on the local branch `task-1174-signal-v3` of the deployment repo (worktree `hope-v2-deployment-task-1174`), on top of `main` `4d653f6`. **Not pushed, not merged, nothing changed on dev.**
+**Implementation summary (2026-11-11).** Built as commit `786d90c`, plus one docs commit (`7555f76`, the headerless-caller limit of C-12d), on the local branch `task-1174-signal-v3` of the deployment repo (worktree `hope-v2-deployment-task-1174`), on top of `main` `4d653f6`. **Not pushed, not merged, nothing changed on dev.**
 
 | File (deployment repo) | Change |
 |---|---|
