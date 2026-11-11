@@ -1,9 +1,8 @@
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
-import { ModelResidencySkeleton } from '@/features/model-residency/components/model-residency-screen';
+import { OverviewSkeleton } from '@/features/model-residency/components/overview/overview-tab';
 
-/** Route-level loading state (rule 10): the header placeholders plus the SAME
- *  body skeleton the screen shows on a client-side first load — needs
- *  attention, GPU memory cards, the models table and the recommendations rail. */
+/** Route-level loading state (rule 10): the header placeholders, the tab strip and the SAME
+ *  body skeleton the default Overview tab shows on a client-side first load (TASK-1178). */
 export default function ModelResidencyLoading() {
   return (
     <div className="flex flex-col gap-4" aria-hidden>
@@ -17,7 +16,8 @@ export default function ModelResidencyLoading() {
         </div>
         <Skeleton className="h-8 w-36" />
       </div>
-      <ModelResidencySkeleton />
+      <Skeleton className="h-9 w-full max-w-xl" />
+      <OverviewSkeleton />
     </div>
   );
 }
