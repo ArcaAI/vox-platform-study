@@ -690,6 +690,8 @@ Follow-ups reported by the lanes, not fixed:
 | F-3 | More decode knobs may have no path on vLLM and were not audited: `logprobThreshold`, `noSpeechThreshold`, `hotwords`, `bestOf`, `suppressTokens` | `packages/types/src/asr-spec.ts` |
 | F-4 | The independent review of the four branches is recorded in §13.6 | - |
 
+**Lane D against the shared contract (checked 2026-11-11 at the coordinating session's request).** `packages/types` has dependents, so gate ③ must run them (`--filter=...[<base>]`), not only the package. The two things that must stay in step with the table do: the Python mirror takes any `unsupported:<library>` value by pattern and has no copy of the table (`apps/stt/src/stt/pipeline/spec.py:132-134`), and no case in `tests/contracts/resolved-asr-spec.fixture.json` sets one of the ten knobs on a vLLM chain (its vLLM case has `beamSize` null and only `temperature` in `sources`), so the fixture needs no change. The file itself was clear of other work (last change `a6c956e95`, TASK-1151).
+
 **Not done yet, in order:**
 
 | Step | Waits for |
