@@ -9,3 +9,5 @@ export * from './IAiInferenceActivityService';
 export * from './ai-inference-activity.service';
 export * from './inference-request-grouping';
 export * from './dto/inference-activity.dto';
+export * from './dto/inference-activity-breakdown.dto';
+export * from './dto/inference-activity-breakdown.response.dto';
