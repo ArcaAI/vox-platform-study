@@ -40,7 +40,7 @@ describe('AiInferenceAttemptRepository.breakdownRequests', () => {
 
   it('names every CTE once — Postgres refuses a WITH name used twice (42712, seen on the live test stack)', async () => {
     await repo.breakdownRequests({ from: new Date('2026-11-02T00:00:00Z'), to: new Date('2026-11-03T00:00:00Z') }, 'service', 3600);
-    const names = [...sql().sql.matchAll(/"([A-Za-z_]+)" AS \(/g)].map((m) => m[1]);
+    const names = [...text().matchAll(/"([A-Za-z_]+)" AS \(/g)].map((m) => m[1]);
     expect(names.length).toBeGreaterThan(0);
     expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
   });
