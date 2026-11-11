@@ -606,15 +606,15 @@ Worktrees off `dev-2.3`, one writer per file, lanes stop at gate ②, one gate �
 
 | Item | Value |
 |---|---|
-| Request header | `X-Hope-Decode-Kind`: `partial` or `final`. Absent or any other value is treated as `final`. Sent only by the platform's own vLLM adapter; a tenant's own endpoint never receives it |
+| Request header | `X-Hope-Decode-Kind`: `partial`, `final` or `batch` (amended after review, 2026-11-11: `batch` marks the windows of a file transcription, so they are not counted as live finals). Absent or any other value is treated as `final`. Sent only by the platform's own vLLM adapter; a tenant's own endpoint never receives it. The header is unauthenticated: it is for observation, never for metering or billing, and a later priority policy must not trust it without an authenticated caller identity |
 | Priority | `final` 0, `partial` 10 (the engine serves the lower value first). **Not built in this wave** (see the next row); lane B only records the kind |
 | Scheduling policy | serving spec `engine.schedulingPolicy`: `fcfs` (default, also when absent) or `priority`, from the model row. Never an environment variable. **Moved to a later lane (B2)**: the serving spec is a cross-language contract (`apps/vllm/src/hope_vllm/spec.py:50-68` forbids unknown fields; the gateway writes it), the policy cannot be switched on before the preemption check and the owner's approval anyway, and keeping lane B inside `apps/vllm` keeps it additive |
 | Before the priority policy is ever enabled (new) | check what vLLM does to a preempted Whisper request (a re-encode would waste a full pass) and measure it; enabling it rebuilds the engine, which needs the owner's approval naming the model |
 | Existing pool series (new) | no change of name or labels to `hope_vllm_request_seconds{route,kind}`, `hope_vllm_requests_total`, `hope_vllm_inflight`, `hope_vllm_inflight_limit`, `hope_vllm_queue_depth`; `kind="asr"` stays for partials and finals alike. Lane B does not touch `engine/pool.py`; `test_inflight_limit_metric_task1174.py` (16 tests) stays green |
-| New pool series | `hope_vllm_decode_requests_total{model,decode,status}`, `hope_vllm_audio_seconds_total{model,decode}` and (new) `hope_vllm_decode_request_seconds{model,decode}` with the buckets of `hope_vllm_request_seconds`; `decode` = `partial`, `final`. The last one lets the final's latency be read by itself once finals have priority |
+| New pool series | `hope_vllm_decode_requests_total{model,decode,status}`, `hope_vllm_audio_seconds_total{model,decode}` and (new) `hope_vllm_decode_request_seconds{model,decode}` with the buckets of `hope_vllm_request_seconds`; `decode` = `partial`, `final`, `batch`. The last one lets the live final's latency be read by itself |
 | Server-side timeout (new detail) | from the pool's configuration entry (`vllm.pools`), field `requestTimeoutS`; absent = no timeout, which is today's behaviour. On expiry the decode is aborted in the engine, the lease is released, and the route answers **504** with error code `decode_timeout`. The speech service does not retry a 504; it counts as one failed call. **Moved to lane B2** as well: `vllm.pools` is validated on both sides against `tests/contracts/vllm-default-pools.fixture.json` and by the gateway's setting descriptor |
-| New speech-service series | `stt_streaming_partials_skipped_total{pool,reason}` and (new) `stt_vllm_slot_wait_seconds{pool,decode}` (histogram); `pool` is the pool Service name taken from the connection's host (for example `hope-vllm-asr`), never a URL. `stt_streaming_stream_clock_lag_seconds` (histogram) |
-| Caller limits | per pool, from the connection entry: `max_concurrent` (exists) and a new `reserved_for_finals`. Unset = unbounded, today's behaviour. The bound is per speech-service process and event loop, so it multiplies with replicas (new) |
+| New speech-service series | `stt_streaming_partials_skipped_total{pool,reason}` with `reason` = `no_slot` (not sent) or `retry_no_slot` (sent once, refused by the pool, no room on the retry); `stt_vllm_slot_wait_seconds{pool,decode}` (histogram), sampled once per attempt and per window after the slot is taken, so its count is not a number of decodes and a wait ended by cancellation is not recorded; `pool` is the pool Service name taken from the connection's host (for example `hope-vllm-asr`), never a URL. `stt_streaming_stream_clock_lag_seconds` (histogram) comes with lane C2 |
+| Caller limits | per pool, from the connection entry: `max_concurrent` (exists; a value below one slot now means unbounded instead of a pool that never admits) and a new `reserved_for_finals`. Unset = unbounded, today's behaviour. The bound is per speech-service process and event loop, so it multiplies with replicas, and the batch worker is a separate process with its own bound. While a final waits for a slot every partial on that process and pool is skipped: tentative text pauses until the queue of finals clears. `batch` is admitted like a final for now |
 | Rule for switching the caller limits on (new) | `max_concurrent` and `reserved_for_finals` are not set on any environment's connection before the TASK-1174 rules read `stt_streaming_partials_skipped_total` and `stt_vllm_slot_wait_seconds`. A bound in the speech service moves overload out of the engine: engine latency and engine queue, the inputs of the scale signal and the capacity alert, would stay low at capacity while partials are skipped. Merging the code changes no signal; the rule change belongs to TASK-1174, in the deployment repo, after these series exist |
 
 **Wave status (2026-11-11).** A and B started on the coordinating session's go-ahead. C and D wait for the answer of the session working on inference providers about files in flight (`session_manager.py`, `vllm_asr.py`, `build-resolved-asr-spec.ts`). Lane B was narrowed before it started: it records the decode kind and adds the three new pool series, inside `apps/vllm` only (`api/endpoints/openai_transcriptions.py`, `core/metrics.py`, a new test file, `apps/vllm/README.md`). It changes no contract that another language reads. Because of that it runs on the mid tier (`hope-lane`), not the top tier first planned; the priority policy and the timeout wait for lane B2, which crosses into the gateway.
@@ -642,7 +642,7 @@ Both lanes ran in hand-made worktrees cut from `dev-2.3` at `7b5b9393d` (merge-b
 
 | | Lane A | Lane B |
 |---|---|---|
-| Branch, head | `task-1176-a-seed`, `38bd855c4` | `task-1176-b-vllm`, `d411293cc` |
+| Branch, head | `task-1176-a-seed`, `38bd855c4` | `task-1176-b-vllm`, `7fe0ede2b` (first commit `d411293cc`, then the `batch` kind after review) |
 | Worktree | `../hope-v2-task-1176-a` | `../hope-v2-task-1176-b` |
 | Agent, tier, effort | `hope-lane`, mid tier, low | `hope-lane`, mid tier, medium (planned on the top tier; lowered when the lane was narrowed to additive work inside one service) |
 | Files | `packages/database/src/prisma/db_main/seed/25-agents.ts` (+7 -3), `seed/__tests__/task-1021-vllm-seed.test.ts` (+22) | `apps/vllm/src/hope_vllm/api/endpoints/openai_transcriptions.py` (+27 -3), `core/metrics.py` (+19), new `tests/unit/test_decode_kind_task1176.py` (+120), `apps/vllm/README.md` (+11) |
@@ -666,7 +666,7 @@ Where the new pool series are observed: all three in the `finally` of `create_tr
 
 | | Lane C | Lane D |
 |---|---|---|
-| Branch, head | `task-1176-c-stt`, `4619f8504` (two commits: `60299b96f`, then the latency-sample fix) | `task-1176-d-spec`, `a97df78e2` |
+| Branch, head | `task-1176-c-stt`, `2238e9551` (three commits: `60299b96f`, the latency-sample fix `4619f8504`, the review follow-ups) | `task-1176-d-spec`, `a97df78e2` |
 | Worktree | `../hope-v2-task-1176-c` | `../hope-v2-task-1176-d` |
 | Files | `apps/stt/src/stt/streaming/vllm_asr.py`, `models/vllm_loader.py`, `streaming/inference.py`, `core/metrics.py`, three new test files (`tests/unit/test_task1176_vllm_finals_first.py`, `test_task1176_vllm_loader_reserved.py`, `tests/unit/streaming/test_task1176_partial_skip.py`), `apps/stt/README.md`; about +1,260 lines, of which about 950 are tests. `session_manager.py` was not touched | `packages/types/src/asr-spec.ts` (+29), new `packages/types/src/__tests__/asr-spec.unsupported-knobs-vllm.task1176.test.ts`, one case added to the builder's test file |
 | What it does | Every vLLM request carries `X-Hope-Decode-Kind`. With `max_concurrent` set on the pool's connection, partials may hold at most `max_concurrent` minus `reserved_for_finals` slots and are skipped when there is no room right now; finals wait for the next slot in arrival order. With `max_concurrent` unset nothing is bounded or skipped, as today. Two new series with the `pool` label | The resolved spec stamps `unsupported:vllm` on ten decode knobs the vLLM route has no field for: `beamSize`, `wordTimestamps`, `compressionRatioThreshold`, `noRepeatNgramSize`, `conditionOnPrevTokens`, `entropyThreshold`, `singleSegment`, `suppressBlank`, `suppressNonSpeechTokens`, `audioCtx`. Values still travel; only the provenance changes |
@@ -688,18 +688,41 @@ Follow-ups reported by the lanes, not fixed:
 | F-1 | The vLLM adapter always sends `temperature` 0, so an agent's `temperature` never reaches a route that accepts it | `apps/stt/src/stt/streaming/vllm_asr.py`, the form fields |
 | F-2 | The gateway does not forward `reserved_for_finals`; nothing sets it today, which is the intended default (the gateway side is the later, Major lane) | `ai-provider-connection.service.ts:1540` |
 | F-3 | More decode knobs may have no path on vLLM and were not audited: `logprobThreshold`, `noSpeechThreshold`, `hotwords`, `bestOf`, `suppressTokens` | `packages/types/src/asr-spec.ts` |
-| F-4 | An independent review of the four branches (correctness; security, tenancy and PHI) was started before the merge; its findings are recorded below when it returns | - |
+| F-4 | The independent review of the four branches is recorded in §13.6 | - |
 
 **Not done yet, in order:**
 
 | Step | Waits for |
 |---|---|
 | Merge A, B, C and D into `dev-2.3` in the primary checkout, then gate ③ (`pnpm turbo run build lint typecheck test --filter=...[<base>]`, `pnpm vllm:test`, the 7 files above) | the owner naming the merge target (rule 14 §5); a word to the coordinating session just before |
-| Review of the merged wave (`hope-reviewer`, correctness and security lenses) | the merge |
 | Lane C2 (span around the engine call, stream-clock lag series) | lane C merged |
 | Lane B2 (priority policy, server-side timeout) | lanes B and D merged; the preemption check; owner approval for the engine rebuild |
 | Live dev row of plan §12 and the load proof | the owner's answers to §12.7 |
 | Any effect on dev | a push (it restarts the dev model pods), the owner's call |
+
+### 13.6 Independent review of the four branches (2026-11-11, before the merge)
+
+Two read-only reviewers on the top tier, one lens each: correctness (high effort; it ran the lanes' tests and a probe of its own) and security, tenancy and PHI (medium effort). **No blocker in any lane.** The correctness reviewer confirmed on the environment's Python 3.11.15 that the limiter cannot leak a slot or admit a partial ahead of a waiting final, that an unset `max_concurrent` leaves every path as before except the new header and the slot-wait sample, and that a final can never be skipped. The security reviewer confirmed that no platform header reaches a tenant's own endpoint, that no label can be minted from caller input, and that no new log line carries text, audio or identifiers above debug level.
+
+| # | Finding | Lane | Decision |
+|---|---|---|---|
+| RV-1 | A partial that was sent, got a 429 and found no room on its retry was counted as "not sent" | C | **Fixed** (`2238e9551`): its own reason `retry_no_slot`; wording corrected everywhere; test added |
+| RV-2 | `max_concurrent` 0.5 became a zero-slot pool in which finals wait for ever (older than this lane) | C | **Fixed**: a value below one slot means unbounded, with a warning |
+| RV-3 | Two test assertions could not fail (partials never feed the engine-switch controller) | C | **Fixed**: removed; the real guards are named in the test |
+| RV-4 | Batch windows were labelled `final`, so the "final" latency and slot-wait series mixed file transcription with live finals | B, C | **Fixed**: third kind `batch` on both sides (`7fe0ede2b`, `2238e9551`); the batch call site passes it |
+| RV-5 | The slot-wait histogram is per attempt and per window, and does not record waits ended by cancellation | C | **Documented** in the contract, the code and the service README; the TASK-1174 session is told, because its rules will read the series |
+| RV-6 | While a final waits, all partials on that process and pool are skipped, whatever `reserved_for_finals` says | C | **By design** (finals first); documented |
+| RV-7 | A partial split into several windows would count one skip per window and send one window anyway | C | **Not reachable today** (partials go out as one window); documented |
+| RV-8 | Two live configurations for one pool that disagree on `max_concurrent` rebuild the limiter on each call (older than this lane) | C | **Recorded**; arises only while old and new sessions overlap after a connection edit |
+| RV-9 | The decode kind comes from an unauthenticated header, so nothing that meters, bills or prioritises may trust it as it is | B | **Contract amended** (observation only); a condition for lane B2 |
+| RV-10 | The bound is per pool and process, not per tenant: one tenant's many sessions can use the whole partial share, and a large file transcription in the same process would queue as finals | C | **Recorded as a condition** for switching the limits on: batch needs its own slots or the lowest priority first (lane B2), and fairness between tenants is an open design point. No effect today: no environment sets the limits, and the batch worker is its own process |
+| RV-11 | The `wordTimestamps` entry of the `vllm` list never fires: the builder gives that flag no provenance key | D | **Open**: standard W-23 is closed for `beamSize` and the other eight knobs, not for word timestamps. Needs a small builder change (a later lane) |
+| RV-12 | `temperature` is not listed although the adapter always sends 0 | D | **Kept** as decided by the lane (a wiring gap, follow-up F-1) |
+| RV-13 | `stt.vllm.model_bound` logs the pool's address at info level; credentials inside a platform URL would be printed (older than this lane) | C | **Recorded**; platform-written value, no change made |
+
+Gates after the follow-ups, re-run by the orchestrating session: `apps/stt/tests/unit` 4,732 passed; `apps/vllm/src/hope_vllm/tests/unit` 509 passed; `ruff` clean on both; `mypy` clean on `apps/vllm` and the one known error on `apps/stt`.
+
+Tier note: lane C and the correctness review ran on the top tier at high effort because the streaming loop is where a mistake costs most; they produced the only defects found (one by the orchestrator, four by the reviewer). Lanes A, B and D ran on the mid tier and needed no rework beyond the contract amendment.
 
 ## Change History
 
@@ -715,3 +738,4 @@ Follow-ups reported by the lanes, not fixed:
 | 2026-11-11 | Alignment answered by the coordinating session (§13.4). Contract extended with its conditions (§13.3): existing series untouched, final-latency histogram, pool label and slot-wait series, rule for switching the caller limits on, timeout status, preemption check. Plan P1: one bar (final p95 at most 1.0 s) everywhere, playground-only stated, build status recorded. Lanes A and B started |
 | 2026-11-11 | Lane B narrowed to `apps/vllm`. Lanes A (`38bd855c4`) and B (`d411293cc`) built in worktrees, gate ② green, verified by the orchestrator, not merged (§13.5) |
 | 2026-11-11 | Lanes C (`4619f8504`) and D (`a97df78e2`) built in worktrees after the collision check came back clear; gate ② green and re-run by the orchestrator; one defect found in review of lane C and fixed in the lane (latency sample on a skipped partial). Independent review of the four branches started. Not merged (§13.5) |
+| 2026-11-11 | Independent review of the four branches: no blocker, 13 findings (§13.6). Four fixed in the lanes (lane B `7fe0ede2b`, lane C `2238e9551`), the contract amended (third decode kind `batch`, skip reason `retry_no_slot`, header is observation only), the rest documented or recorded as conditions for later lanes. Gates re-run: 4,732 and 509 unit tests pass |
