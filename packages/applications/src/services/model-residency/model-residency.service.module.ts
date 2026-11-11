@@ -17,6 +17,8 @@ import { IVllmPoolsService } from './IVllmPoolsService';
 import { IVllmResidencyService } from './IVllmResidencyService';
 import { VllmFleetReader } from './vllm-fleet.reader';
 import { VllmPoolsService } from './vllm-pools.service';
+import { IVllmAutoscaleService } from './autoscale/IVllmAutoscaleService';
+import { VllmAutoscaleService } from './autoscale/vllm-autoscale.service';
 import { VllmResidencyService } from './vllm-residency.service';
 
 /**
@@ -62,7 +64,8 @@ import { VllmResidencyService } from './vllm-residency.service';
     VllmFleetReader,
     { provide: IVllmResidencyService, useClass: VllmResidencyService },
     { provide: IVllmPoolsService, useClass: VllmPoolsService },
+    { provide: IVllmAutoscaleService, useClass: VllmAutoscaleService },
   ],
-  exports: [IModelResidencyService, IModelResidencyHistoryService, IVllmResidencyService, IVllmPoolsService, VllmFleetReader],
+  exports: [IModelResidencyService, IModelResidencyHistoryService, IVllmResidencyService, IVllmPoolsService, IVllmAutoscaleService, VllmFleetReader],
 })
 export class ModelResidencyServiceModule {}
