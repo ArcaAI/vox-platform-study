@@ -268,9 +268,9 @@ Looked at and not recommended for capacity:
 | Step | Sessions |
 |---|---|
 | Today | 8 (measured) |
-| 1. Partial interval 1000 ms on the vLLM agent | about 10 to 11 (8 and 12 measured, §11) |
+| 1. Partial interval 1000 ms on the vLLM agent | about 10 to 11 (8 and 12 measured, §11). **Proof (§17.3): 8 at the 1.0 s bar; 10 reads 1.2 s** |
 | 2. Finals first, adaptive partials; cap raised (options 2, 6) | 16 to 20 |
-| 3. Shorter encoder context (option 3) | about 20 at a steady 1 s refresh; 30 or more with adaptive partials |
+| 3. Shorter encoder context (option 3) | about 20 at a steady 1 s refresh; 30 or more with adaptive partials. **Spike result (§19, 2026-11-11):** the request rate does rise 1.9 times (15 s) and 2.6 times (10 s), but a copy made by trimming the position table loses accuracy in Malayalam mode; a fine-tune at 15 s context would be needed first |
 | 4. Second pool on GPU 1 (options 4, 7) | about 40 while the LLM is idle |
 
 ## 8. Proposed implementation plan
