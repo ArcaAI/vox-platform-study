@@ -1,6 +1,7 @@
 import { CoreDatabaseModule } from '@arcaai/domains';
 import { Module } from '@nestjs/common';
 import { AgentServiceModule } from '../agent/agent.service.module';
+import { InferenceReadinessServiceModule } from '../ai-readiness/inference-readiness.service.module';
 import { AuditLogServiceModule } from '../auditLog/auditLog.service.module';
 import { CommonServiceModule } from '../baseServices/common.service.module';
 import { PlatformMetricsServiceModule } from '../platform-metrics/platform-metrics.service.module';
@@ -20,6 +21,8 @@ import { VllmPoolsService } from './vllm-pools.service';
 import { IVllmAutoscaleService } from './autoscale/IVllmAutoscaleService';
 import { VllmAutoscaleService } from './autoscale/vllm-autoscale.service';
 import { VllmResidencyService } from './vllm-residency.service';
+import { IModelResidencyCapacityService, ModelResidencyCapacityService } from './capacity';
+import { IModelResidencyServicesOverviewService, ModelResidencyServicesOverviewService } from './services-overview';
 
 /**
  * TASK-1005 — DI for the model-residency controller.
@@ -53,6 +56,7 @@ import { VllmResidencyService } from './vllm-residency.service';
     EffectiveSettingsModule,
     AgentServiceModule,
     AuditLogServiceModule,
+    InferenceReadinessServiceModule,
   ],
   providers: [
     ResidencyAgentClient,
@@ -65,7 +69,9 @@ import { VllmResidencyService } from './vllm-residency.service';
     { provide: IVllmResidencyService, useClass: VllmResidencyService },
     { provide: IVllmPoolsService, useClass: VllmPoolsService },
     { provide: IVllmAutoscaleService, useClass: VllmAutoscaleService },
+    { provide: IModelResidencyCapacityService, useClass: ModelResidencyCapacityService },
+    { provide: IModelResidencyServicesOverviewService, useClass: ModelResidencyServicesOverviewService },
   ],
-  exports: [IModelResidencyService, IModelResidencyHistoryService, IVllmResidencyService, IVllmPoolsService, IVllmAutoscaleService, VllmFleetReader],
+  exports: [IModelResidencyService, IModelResidencyHistoryService, IVllmResidencyService, IVllmPoolsService, IVllmAutoscaleService, IModelResidencyCapacityService, IModelResidencyServicesOverviewService, VllmFleetReader],
 })
 export class ModelResidencyServiceModule {}
