@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Review (investigation and experiment E1 finished and reverted, §11; plan P1 for the permanent 1000 ms interval written, §12, not approved; the other options wait for the owner) |
+| Status | In Progress (investigation and E1 done, §4 to §11; plan P1 written, §12; best-practice standard written and the change set proposed, §13; lanes start after alignment with the master session) |
 | Type | docs / investigation. No product code and no dev configuration was changed |
 | Tier | Standard for this pass. The proposals in §7 carry risk flags (config tier, infra, model load) and are sized there |
 | Branch | `dev-2.3` (docs only, not pushed) |
@@ -506,6 +506,79 @@ Same driver, audio, agent and heat guard as E1 (stop at 88 °C twice in a row, e
 | P1-Q6 | May the proof use GPU 0 on dev for about two hours? | Yes, at a time when no other session needs the card |
 | P1-Q7 | Should the seed change be pushed by itself? | No: keep it local until the next real push, since a push restarts the dev model pods and the seed change does nothing on dev |
 
+## 13. Best practices and the change set that follows from them (2026-11-11)
+
+**Owner instruction, given in this session on 2026-11-11:** "best practices for vLLM to serve whisper family models first. for other inference tasks, we will discuss later in another ticket. for the rest, make sure we have recommended best practices to be followed. make sure all findings, experiment results are captured and documented in detail, then you can align and collaborate closely with sub-agents or sub-sessions using appropriate model-effort tier to start making changes. keep in mind, always discuss with the master session if there is any."
+
+How it is read here: (1) write the standard for Whisper-family models on vLLM, and recommended practices for the rest of the realtime path; (2) other inference tasks on vLLM are out of scope; (3) changes may start, in lanes with a fitting model tier, after the change set is aligned with the session that owns TASK-1174 (the "master session"). Open points go to that session, not around it.
+
+### 13.1 The standard
+
+[`BEST-PRACTICES-vllm-whisper-serving.md`](BEST-PRACTICES-vllm-whisper-serving.md): 44 practices for vLLM and Whisper (W-1 to W-42, with W-11b and W-37b) and 8 for the rest of the path (R-1 to R-8). Each has its reason, its evidence (measured here, read from HOPE code, read from the installed vLLM 0.33.0 sources, or an external source) and HOPE's standing. External research was done by a research agent on the mid tier; every vLLM fact the standard depends on was then re-read in the sources installed in the dev pool pod.
+
+Standing of the 52 practices: 28 met, 11 partly met, 13 gaps.
+
+### 13.2 Gaps and the change that closes each
+
+| Practice | Gap | Change | Kind | Lane |
+|---|---|---|---|---|
+| W-19, W-28 | vLLM agent refreshes partials every 500 ms | 1000 ms in the seed spec and on the live dev row | seed + content row | A (plan §12) |
+| W-13 | no priority for finals in the engine | the pool reads a decode kind per request and passes a priority to `AsyncLLM.generate`; the engine's scheduling policy comes from the model row | code in `apps/vllm`; enabling it rebuilds the engine | B |
+| W-33 | no audio-seconds series, no partial or final split | new counters on the pool: audio seconds and requests by decode kind | code in `apps/vllm` | B |
+| W-16 | no server-side request timeout | a bound from configuration | code in `apps/vllm` | B |
+| W-18, W-22 | partials compete with finals; no per-pool bound | the vLLM adapter keeps a bounded number in flight per pool with slots reserved for finals; a partial is skipped when no partial slot is free; a counter for skipped partials | code in `apps/stt` | C |
+| W-35 | no span for the speech service's engine call | a span around the call | code in `apps/stt` | C |
+| W-36 | late audio is invisible | a stream-clock lag series in the speech service | code in `apps/stt` | C |
+| W-23 | `beamSize` and `wordTimestamps` shown as served on vLLM | mark them `unsupported:vllm` in the resolved spec, as for whisper.cpp | code in `packages/applications`, contract fixture | D |
+| W-30, R-4 | session limit is a literal tied to a GPU name | the default comes from the platform setting, sized from §6 | code in `apps/stt` + a setting | E, later |
+| W-14 | in-flight limit far above the knee | lower `vllm.pools` `inflightFactor` or the row's `maxNumSeqs` | dev configuration, after C | F, later, needs approval |
+| W-10 | no final decode window on the vLLM row | measure 7 s against 30 s finals for accuracy, then set the row | accuracy run + configuration | G, later |
+| W-9 | no shorter-context variant | spike on the GPU host, accuracy run, new model row | model variant | H, needs approval to load a model |
+| W-11b | processor cache left at its default | set it to 0 with the next engine rebuild, after a memory reading | engine argument | with B's rollout |
+| W-5, W-34 | dashboards speak of saturation and streams; no power-cap or clock panel | panels and wording in the deployment repo | deployment repo | I, with the master session |
+| W-3, W-32 | no reading on the production card; no sustained run | E3 and a production run | tests | owner |
+| W-39 | speech service logs at debug level on dev | find the cause, set informational level | configuration | J, small |
+| W-1, W-29 | the scaling standard counts streams | hand the wording to the master session for `docs/inference-scaling.md` | docs | with the master session |
+
+### 13.3 Proposed lanes for the first wave
+
+Worktrees off `dev-2.3`, one writer per file, lanes stop at gate ②, one gate ③ after the merge. Tier per `.claude/rules/14-multi-agent-worktrees.md` §1.
+
+| Lane | Content | Files it owns | Agent, tier, effort | Why that tier |
+|---|---|---|---|---|
+| A | Plan §12: seed spec and its test | `packages/database/src/prisma/db_main/seed/25-agents.ts`, `seed/__tests__/task-1021-vllm-seed.test.ts` | `hope-lane`, mid tier, low | two files, exact instructions |
+| B | Pool: decode kind and priority, counters, request timeout | `apps/vllm/src/hope_vllm/api/endpoints/openai_transcriptions.py`, `engine/base.py`, `engine/vllm_backend.py`, `core/metrics.py`, `spec.py`, their tests, `apps/vllm/README.md` | `hope-lane-deep`, top tier, medium | route contract and engine behaviour |
+| C | Speech service: finals first, bounded in-flight, skipped-partial counter, span, stream-clock lag | `apps/stt/src/stt/streaming/vllm_asr.py`, `streaming/session_manager.py` (partial dispatch only), `core/metrics.py`, `models/vllm_loader.py`, their tests | `hope-lane-deep`, top tier, high | the streaming loop is the riskiest code in the path |
+| D | Resolved spec says what vLLM does not do | `packages/applications/src/services/stt/agent-resolver/build-resolved-asr-spec.ts`, its tests, `tests/contracts/resolved-asr-spec.fixture.json`, `apps/stt/src/stt/pipeline/spec.py` only if the mirror needs it | `hope-lane`, mid tier, medium | one function, one fixture |
+| Review | correctness and security lenses on the merged wave | read-only | `hope-reviewer`, top tier, high | the verdict we act on |
+
+**Contract frozen before B and C start** (an addition to the pool's route contract C-3):
+
+| Item | Value |
+|---|---|
+| Request header | `X-Hope-Decode-Kind`: `partial` or `final`. Absent or any other value is treated as `final`. Sent only by the platform's own vLLM adapter; a tenant's own endpoint never receives it |
+| Priority | `final` 0, `partial` 10 (the engine serves the lower value first). Applied only when the engine was built with the priority policy; otherwise ignored |
+| Scheduling policy | serving spec `engine.schedulingPolicy`: `fcfs` (default) or `priority`, from the model row. Never an environment variable |
+| New pool series | `hope_vllm_decode_requests_total{model,decode,status}` and `hope_vllm_audio_seconds_total{model,decode}` with `decode` = `partial`, `final`. Existing series and their labels do not change, so the TASK-1174 rules are untouched |
+| New speech-service series | `stt_streaming_partials_skipped_total{reason}`, `stt_streaming_stream_clock_lag_seconds` (histogram) |
+| Caller limits | per pool, from the connection entry: `max_concurrent` (exists) and a new `reserved_for_finals`. No literal defaults in code beyond "unbounded when unset", which is today's behaviour |
+
+Tier and risk flags of the wave: **Major** (crosses `apps/vllm`, `apps/stt` and `packages`; internal route contract; a spec contract fixture). Gates: stage ③ over changed packages and dependents, `pnpm stt:test`, `pnpm vllm:test`, the contract tests; no migration, no e2e route change.
+
+**What the wave does not do by itself.** Nothing changes on dev until images are built and rolled, which needs a push (it restarts the dev model pods) and, for the priority policy and the processor cache, an engine rebuild (a model reload). Both are the owner's call. The live part of lane A is a dev write of its own (§12.4).
+
+### 13.4 Points to settle with the master session before lanes start
+
+| # | Point | Proposed answer |
+|---|---|---|
+| Q-B1 | Where does the standard live for good? | `docs/architecture/vllm-whisper-serving.md`, with one pointer line in `.claude/rules/06-python-services.md`; until then the copy in this folder is the reference |
+| Q-B2 | Another session is working in `apps/harness`, `apps/stt` and `packages`. Which files does it own? | Lanes C and D start only after the two file lists are compared; if `session_manager.py` or `build-resolved-asr-spec.ts` are in use, those lanes wait |
+| Q-B3 | Is the first wave A, B, C, D as listed, or a smaller one? | A and B first if C or D collide; otherwise all four |
+| Q-B4 | Plan §12 has seven open questions. May lane A proceed on the recommended answers? | Yes for the seed and test; the live dev row and the two-hour proof wait for an explicit yes |
+| Q-B5 | May the new series be added without touching the TASK-1174 rules and dashboards, with dashboard work left to the master session? | Yes |
+| Q-B6 | Merge target and who merges | `dev-2.3`, merged by this session after gate ③, never pushed without the owner |
+| Q-B7 | Is TASK-1176 confirmed as the ticket number, and does the implementation stay under it? | Yes to both |
+
 ## Change History
 
 | Date | Change |
@@ -514,3 +587,4 @@ Same driver, audio, agent and heat guard as E1 (stop at 88 °C twice in a row, e
 | 2026-11-11 | E1 approved by the owner (relayed). Pre-change state recorded and baseline at 500 ms run for 8 and 12 sessions (§11). The change to 1000 ms was not applied: the write needs the owner's approval in this session |
 | 2026-11-11 | Owner approved E1 in this session. Version 2 with 1000 ms published, measured at 8 and 12 sessions, version 1 re-activated and verified, version 2 deprecated. Results in §11; summary, §7 and §8 updated |
 | 2026-11-11 | Plan P1 added (§12): scope from the seed and from dev (read-only), path per row, acceptance criteria, test-impact map, rollout, proof, open questions. Nothing changed on dev or in code |
+| 2026-11-11 | Owner instruction recorded (§13). Standard written (`BEST-PRACTICES-vllm-whisper-serving.md`), gaps mapped to changes, first wave of lanes and its contract proposed; alignment with the master session requested before any lane starts |
