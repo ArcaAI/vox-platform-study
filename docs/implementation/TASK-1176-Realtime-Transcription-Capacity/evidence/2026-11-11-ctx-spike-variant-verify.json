@@ -1,0 +1,110 @@
+[
+ {
+  "dir": "/home/dell/task1176-ctx-spike/ctx750",
+  "max_source_positions": 750,
+  "pre": {
+   "chunk_length": 15,
+   "n_samples": 240000,
+   "nb_max_frames": 1500,
+   "hop_length": 160,
+   "sampling_rate": 16000
+  },
+  "fe_loaded": {
+   "chunk_length": 15,
+   "n_samples": 240000,
+   "nb_max_frames": 1500
+  },
+  "features_shape_7s": [
+   1,
+   128,
+   1500
+  ],
+  "num_tensors": 587,
+  "pos_shape": [
+   750,
+   1280
+  ],
+  "pos_dtype": "torch.float16",
+  "pos_max_abs_diff_vs_sinusoids": 0.00048828125,
+  "src_pos_shape": [
+   1500,
+   1280
+  ],
+  "src_pos_max_abs_diff_vs_sinusoids": 0.00048828125,
+  "config_keys_changed": [
+   "max_source_positions"
+  ],
+  "preprocessor_keys_changed": [
+   "chunk_length",
+   "n_samples",
+   "nb_max_frames"
+  ],
+  "checks": {
+   "nb_max_frames == 2N": true,
+   "n_samples == chunk_length*sr": true,
+   "loaded extractor agrees": true,
+   "7 s input pads to 2N frames": true,
+   "40 s input truncates to 2N frames": true,
+   "position table has N rows": true,
+   "same tensor names as source": true,
+   "rows equal source first N": true,
+   "all other tensors identical": true,
+   "other files byte-identical": true
+  },
+  "ok": true
+ },
+ {
+  "dir": "/home/dell/task1176-ctx-spike/ctx500",
+  "max_source_positions": 500,
+  "pre": {
+   "chunk_length": 10,
+   "n_samples": 160000,
+   "nb_max_frames": 1000,
+   "hop_length": 160,
+   "sampling_rate": 16000
+  },
+  "fe_loaded": {
+   "chunk_length": 10,
+   "n_samples": 160000,
+   "nb_max_frames": 1000
+  },
+  "features_shape_7s": [
+   1,
+   128,
+   1000
+  ],
+  "num_tensors": 587,
+  "pos_shape": [
+   500,
+   1280
+  ],
+  "pos_dtype": "torch.float16",
+  "pos_max_abs_diff_vs_sinusoids": 0.00048828125,
+  "src_pos_shape": [
+   1500,
+   1280
+  ],
+  "src_pos_max_abs_diff_vs_sinusoids": 0.00048828125,
+  "config_keys_changed": [
+   "max_source_positions"
+  ],
+  "preprocessor_keys_changed": [
+   "chunk_length",
+   "n_samples",
+   "nb_max_frames"
+  ],
+  "checks": {
+   "nb_max_frames == 2N": true,
+   "n_samples == chunk_length*sr": true,
+   "loaded extractor agrees": true,
+   "7 s input pads to 2N frames": true,
+   "40 s input truncates to 2N frames": true,
+   "position table has N rows": true,
+   "same tensor names as source": true,
+   "rows equal source first N": true,
+   "all other tensors identical": true,
+   "other files byte-identical": true
+  },
+  "ok": true
+ }
+]
