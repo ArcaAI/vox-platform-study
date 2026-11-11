@@ -1,0 +1,14 @@
+HEAD 72ff4089a filter ...[d6a137d03] concurrency 2 start 2026-11-11T08:00:29Z
+@arcaai/database:test:  Test Files  151 passed (151)
+@arcaai/database:test:       Tests  2790 passed (2790)
+@arcaai/domains:test:  Test Files  225 passed | 2 skipped (227)
+@arcaai/domains:test:       Tests  2329 passed | 2 skipped | 9 todo (2340)
+@arcaai/api:test:  Test Files  538 passed | 2 skipped (540)
+@arcaai/api:test:       Tests  6112 passed | 5 skipped (6117)
+@arcaai/applications:test:  Test Files  1931 passed | 1 skipped (1932)
+@arcaai/applications:test:       Tests  25483 passed | 4 skipped (25487)
+ Tasks:    23 successful, 23 total
+Cached:    4 cached, 23 total
+  Time:    7m45.808s 
+turbo rc=0
+end 2026-11-11T08:08:15Z

@@ -1,0 +1,9 @@
+08:12:09 gpu0[temp,util,power,fan,clock_mhz,events,mem]|gpu1[temp,util,mem]= 50, 0, 7.91, 30, 210, 0x0000000000000001, 9067|50, 0, 8361|
+08:12:23 gpu0[temp,util,power,fan,clock_mhz,events,mem]|gpu1[temp,util,mem]= 70, 97, 64.19, 37, 1845, 0x0000000000000004, 9067|50, 0, 8361|
+08:12:38 gpu0[temp,util,power,fan,clock_mhz,events,mem]|gpu1[temp,util,mem]= 74, 99, 64.61, 44, 1860, 0x0000000000000004, 9067|50, 0, 8361|
+08:12:52 gpu0[temp,util,power,fan,clock_mhz,events,mem]|gpu1[temp,util,mem]= 78, 98, 64.07, 49, 1845, 0x0000000000000004, 9067|50, 0, 8361|
+08:13:06 gpu0[temp,util,power,fan,clock_mhz,events,mem]|gpu1[temp,util,mem]= 81, 100, 67.99, 55, 1815, 0x0000000000000004, 9067|50, 0, 8361|
+08:13:21 gpu0[temp,util,power,fan,clock_mhz,events,mem]|gpu1[temp,util,mem]= 83, 95, 65.61, 60, 1935, 0x0000000000000004, 9067|50, 0, 8361|
+08:13:35 gpu0[temp,util,power,fan,clock_mhz,events,mem]|gpu1[temp,util,mem]= 85, 30, 63.61, 62, 1815, 0x0000000000000000, 9067|50, 0, 8361|
+08:13:49 gpu0[temp,util,power,fan,clock_mhz,events,mem]|gpu1[temp,util,mem]= 87, 100, 68.94, 66, 1770, 0x0000000000000004, 9067|50, 0, 8361|
+08:14:03 gpu0[temp,util,power,fan,clock_mhz,events,mem]|gpu1[temp,util,mem]= 73, 0, 22.75, 65, 2130, 0x0000000000000000, 9067|50, 0, 8361|

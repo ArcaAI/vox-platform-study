@@ -1,0 +1,18 @@
+HEAD 72ff4089a 2026-11-11T07:45:21Z
+== pytest apps/stt/tests/unit
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED apps/stt/tests/unit/test_worker_service_registration_task1172.py::test_ac2_second_boot_in_same_process_does_not_start_again
+1 failed, 4769 passed, 7 warnings in 117.47s (0:01:57)
+== pytest apps/vllm
+
+510 passed in 14.02s
+== mypy stt
+src/stt/streaming/_runtime.py:258: error: Item "None" of "Any | None" has no attribute "connection_pool"  [union-attr]
+Found 1 error in 1 file (checked 158 source files)
+== mypy vllm
+src/hope_vllm/engine/vllm_backend.py:85: error: Cannot find implementation or library stub for module named "hope_vllm.models.source_resolver"  [import-not-found]
+src/hope_vllm/engine/vllm_backend.py:86: error: Cannot find implementation or library stub for module named "hope_vllm.spec"  [import-not-found]
+Found 73 errors in 16 files (checked 33 source files)
+END 2026-11-11T07:48:17Z
+second full run of apps/stt/tests/unit on the same tree: 4770 passed, 7 warnings in 46.38s; the failed test alone: 7 passed

@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | In Progress (investigation and E1 done, §4 to §11; plan P1, §12; standard and change set, §13; first wave of four lanes merged locally and gated, §13.7, not pushed; later lanes and the dev rollout wait for the owner) |
-| Type | docs / investigation. No product code and no dev configuration was changed |
+| Status | In Progress (investigation and E1, §4 to §11; plan P1 live on dev and proven, §12 and §17; standard and change set, §13; two waves of lanes merged locally and gated, §13.7, §16, §17.6, not pushed; decisions and progress, §14; lane B2 is a design only, §15; the encoder-context spike runs in its own session) |
+| Type | investigation, then implementation. Product code changed in `apps/stt`, `apps/vllm`, `packages/types`, `packages/applications`, `packages/database` (seed); on dev one content row changed (a new version of the Global playground agent, §17.1) |
 | Tier | Standard for this pass. The proposals in §7 carry risk flags (config tier, infra, model load) and are sized there |
-| Branch | `dev-2.3` (docs only, not pushed) |
+| Branch | `dev-2.3` (local commits, not pushed) |
 | Date | 2026-11-11 |
 | Ticket number | TASK-1176, confirmed by the owner on 2026-11-11 (§14.3, D-1) |
 | Requested by | Owner, through the TASK-1174 session ("as many concurrent realtime users as possible on the existing dev hardware") |
@@ -13,11 +13,11 @@
 
 ## Summary
 
-- **Today: about 8 live sessions on dev** (final text p95 1.2 to 1.7 s over three runs), 6 if p95 must stay under 0.75 s. Proven only for steps of about 100 s; the card is at 83 to 90 °C by then.
+- **Now: 8 live sessions on dev at the adopted bar** (final text p95 at most 1.0 s; measured 0.92 and 0.94 s), with the playground agent at a 1000 ms partial interval since 2026-11-11 (§17). Before that change: 6 to 7 at the same bar, 8 at p95 1.2 to 1.7 s. These are figures for bursts of about 100 s. **Sustained, dev is limited by heat, not by latency:** 4 sessions held for ten minutes, 6 sessions reached the 88 °C guard in four minutes, with latency flat in both (§17.5).
 - **The limit is GPU 0, counted in requests, not in audio.** The card finishes about 11 to 12 Whisper requests per second whatever their length, because every request pays one full 30-second encoder pass. The engine encodes one audio per step by default; a spike that let it batch gave no gain on this card (§5.1). One live session asks for about 1.6 requests per second.
 - The "eightfold gap" to the direct bench is fully explained by request count: a bench stream sends 0.14 requests per second, a live session 1.25 to 1.6. The gateway, Redis, the speech service, batching and LM Studio explain none of it.
 - Three levers raise it: fewer requests per session (partial cadence, finals first), a cheaper request (shorter encoder context), a second pool on GPU 1. Ranked in §7.
-- Experiment E1 (partial interval 500 to 1000 ms, run and reverted, §11): final text p95 0.87 s instead of 1.38 s at 8 sessions and 1.74 s instead of 3.63 s at 12. That is worth about 2 to 3 more sessions at the same bar. Next step: owner answers §9.
+- Experiment E1 (partial interval 500 to 1000 ms, run and reverted, §11): final text p95 0.87 s instead of 1.38 s at 8 sessions and 1.74 s instead of 3.63 s at 12. That is worth about 2 to 3 more sessions at the same bar. The setting is now permanent on the playground agent and proven with two runs per cell at 8, 10, 11 and 12 sessions (§17.3). Next steps: one push of `dev-2.3` (D-3), the result of the encoder-context spike (D-14), and the owner's decision on the design of §15.
 
 ## 1. Requirement analysis
 
@@ -225,6 +225,8 @@ It fits the measurements. At 96 direct streams the engine made 11.07 scheduler s
 |---|---|---|
 | Final text p95 under 0.75 s | 6 | measured once (0.73 s) |
 | **Final text p95 at most 1.0 s: the bar adopted by the owner on 2026-11-11 (§14, D-2)** | **6 to 7** | between the 6-session reading (0.73 s) and the 8-session readings (1.18 to 1.67 s); 7 was not run |
+| **The same bar, with the 1000 ms partial interval (live on the playground agent since 2026-11-11)** | **8** | measured twice: 0.92 and 0.94 s; 10 sessions read 1.18 and 1.24 s (§17.3) |
+| Held for ten minutes under the 88 °C guard, 1000 ms | 4 yes, 6 no | §17.5: latency flat in both; 6 sessions reached 88 °C in four minutes |
 | Final text p95 about 1.2 to 1.7 s (the TASK-1174 "limit") | **8** | measured three times: 1.18, 1.64, 1.67 s |
 | Sessions accepted at all | 20 | speech-service cap (`max_concurrent_streams`), read from the session response; not exercised, since the brief stopped at 16 |
 | At 16 | finals p95 8 s | measured (TASK-1174) |
@@ -430,7 +432,7 @@ The guard did not fire. At 12 sessions the engine is at its limit (11.1 requests
 
 Evidence: `evidence/2026-11-11-e1-base500-live-{8,12}.*`, `…-e1-ms1000-live-{8,8b,12}.*`, `…-e1-revert500-live-2.*` (driver reports and GPU samples), `2026-11-11-e1-stage-readings.json`, `2026-11-11-e1-agent-change.log`.
 
-## 12. Plan P1: make the 1000 ms partial interval permanent for the vLLM realtime agent (plan only, not approved)
+## 12. Plan P1: make the 1000 ms partial interval permanent for the vLLM realtime agent (approved under D-5 and D-6; done on dev and proven, §17)
 
 **Request.** 2026-11-11, relayed by the TASK-1174 session: asked "Make the 1000 ms partial interval permanent for the vLLM realtime agent?", the owner answered "Yes, plan it". This section is the plan. Nothing in it has been done: no seed edit, no agent row, no dev write.
 
@@ -611,7 +613,7 @@ Worktrees off `dev-2.3`, one writer per file, lanes stop at gate ②, one gate �
 | Scheduling policy | serving spec `engine.schedulingPolicy`: `fcfs` (default, also when absent) or `priority`, from the model row. Never an environment variable. **Moved to a later lane (B2)**: the serving spec is a cross-language contract (`apps/vllm/src/hope_vllm/spec.py:50-68` forbids unknown fields; the gateway writes it), the policy cannot be switched on before the preemption check and the owner's approval anyway, and keeping lane B inside `apps/vllm` keeps it additive |
 | Before the priority policy is ever enabled (new) | check what vLLM does to a preempted Whisper request (a re-encode would waste a full pass) and measure it; enabling it rebuilds the engine, which needs the owner's approval naming the model |
 | Existing pool series (new) | no change of name or labels to `hope_vllm_request_seconds{route,kind}`, `hope_vllm_requests_total`, `hope_vllm_inflight`, `hope_vllm_inflight_limit`, `hope_vllm_queue_depth`; `kind="asr"` stays for partials and finals alike. Lane B does not touch `engine/pool.py`; `test_inflight_limit_metric_task1174.py` (16 tests) stays green |
-| New pool series | `hope_vllm_decode_requests_total{model,decode,status}`, `hope_vllm_audio_seconds_total{model,decode}` and (new) `hope_vllm_decode_request_seconds{model,decode}` with the buckets of `hope_vllm_request_seconds`; `decode` = `partial`, `final`, `batch`. The last one lets the live final's latency be read by itself |
+| New pool series | `hope_vllm_decode_requests_total{model,decode,status}`, `hope_vllm_audio_seconds_total{model,decode}` and (new) `hope_vllm_decode_request_seconds{model,decode}` with its own buckets (0.05, 0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0, 7.5, 10, 15, 30, 60 s: the 1.0 s final-text bar and the 1.5 s refresh bar are boundaries; asked by TASK-1174 on 2026-11-11, before the first push); `decode` = `partial`, `final`, `batch`. The last one lets the live final's latency be read by itself |
 | Server-side timeout (new detail) | from the pool's configuration entry (`vllm.pools`), field `requestTimeoutS`; absent = no timeout, which is today's behaviour. On expiry the decode is aborted in the engine, the lease is released, and the route answers **504** with error code `decode_timeout`. The speech service does not retry a 504; it counts as one failed call. **Moved to lane B2** as well: `vllm.pools` is validated on both sides against `tests/contracts/vllm-default-pools.fixture.json` and by the gateway's setting descriptor |
 | New speech-service series | `stt_streaming_partials_skipped_total{pool,reason}` with `reason` = `no_slot` (not sent) or `retry_no_slot` (sent once, refused by the pool, no room on the retry); `stt_vllm_slot_wait_seconds{pool,decode}` (histogram), sampled once per attempt and per window after the slot is taken, so its count is not a number of decodes and a wait ended by cancellation is not recorded; `pool` is the pool Service name taken from the connection's host (for example `hope-vllm-asr`), never a URL. `stt_streaming_stream_clock_lag_seconds` (histogram) comes with lane C2 |
 | Caller limits | per pool, from the connection entry: `max_concurrent` (exists; a value below one slot now means unbounded instead of a pool that never admits) and a new `reserved_for_finals`. Unset = unbounded, today's behaviour. The bound is per speech-service process and event loop, so it multiplies with replicas, and the batch worker is a separate process with its own bound. While a final waits for a slot every partial on that process and pool is skipped: tentative text pauses until the queue of finals clears. `batch` is admitted like a final for now |
@@ -813,6 +815,14 @@ Capacity restated at the adopted bar: 6 to 7 sessions on dev today (§6).
 | D-2 | Done | §6, §12.7 |
 | D-8 | Done | the standard is `docs/architecture/vllm-whisper-serving.md`; a pointer file stays in this folder; one line added to `.claude/rules/06-python-services.md` under "Gateway Integration & Auth" |
 | D-11 | Cause found, no change made here | The dev overlay of the deployment repo merges `DEBUG=true`, `LOG_LEVEL=debug`, `NODE_ENV=development` into the platform configuration of every service (`hope-v2-deployment/deployment/k8s/overlays/dev/kustomization.yaml:76543-76545`; the base has `LOG_LEVEL=info`). It is deliberate and platform-wide, so it is not "one wrong value". Narrow option, handed to the TASK-1174 session for its next deployment-repo change: `STT_LOG_LEVEL=info` for the speech service on dev (the logging package reads the service's own variable first, `packages/py-obs/src/hope_obs/config.py:131-134`), which keeps debug everywhere else and makes load tests carry the production log cost |
+| D-3 | Not yet. Preconditions met: D-4, gate ③ (§17.6), the pipeline's Python lint commands. It goes out after the spike of D-14 has left GPU 0, with a notice to the TASK-1174 session just before | §17.6 |
+| D-4 | Done by the TASK-1165 owner, `357abc728` (local): the `deployment:gitlab` entry was an outdated expectation since BUG-101, not a seed regression | routed by the TASK-1174 session; the test passes in gate ③ |
+| D-5 | Done | §17.1 to §17.3: version 3 live, proof with two counted runs per cell |
+| D-6 | Done on dev (version 3) and in the seed (lane A2, §16) | §17.1; a new session shows fallback kind `none` |
+| D-7 | Done | §17.5: 4 sessions held ten minutes; 6 sessions stopped by the guard after four |
+| D-9, D-10 | Built, reviewed, merged locally, gated | §16, §17.6 |
+| D-12 | Design written; B2-Q10 answered by the TASK-1174 session | §15 |
+| D-14 | Running in its own session; checkpoints for 15 s and 10 s context built and checked on CPU (`ab221656e`); GPU 0 handed to it at 08:41 UTC | `SPIKE-encoder-context.md` |
 
 Environment note for every reading from here on: since some time in the three hours before 05:40 UTC the NLP service holds a model on GPU 0 (2,308 MiB, `nlp.app`), beside the pool's engine (5,090 MiB). GPU 0 was idle for the 30 minutes before the proof started and neither the NLP nor the guardrail service handled a request in that time. It is memory only unless that service gets work; each proof step is checked for that.
 
@@ -910,7 +920,7 @@ Measurement (decision D-13), same heat guard as every run in this ticket: M0 as 
 | B2-Q7 | Default session limit? | 20. Production runs a 100-session profile today, so a production value must be written before this reaches production |
 | B2-Q8 | Batch: its own share of slots, or the lowest priority? | The lowest priority |
 | B2-Q9 | Does a 504 count toward the engine-switch failure count? | Yes |
-| B2-Q10 | The TASK-1174 latency rule reads every decode kind; with priority on, partials will dominate it | Raise with the TASK-1174 session: read the final's latency (`hope_vllm_decode_request_seconds{decode="final"}`) |
+| B2-Q10 | The TASK-1174 latency rule reads every decode kind; with priority on, partials will dominate it | **Answered by the TASK-1174 session (2026-11-11).** Once engine priority is on, its rules stop reading the mixed histogram and read two things: the final's latency (`hope_vllm_decode_request_seconds{decode="final"}`) against the final-text bar of 1.0 s, and partial staleness (partial latency, or the skipped-partial rate per pool) against the refresh bar of 1.5 s; `batch` is left out of both. It writes that rule change in the deployment repo. Its sequencing condition, reworded after §15.7: no change of `maxConcurrent`, no `reserved_for_finals` and no engine priority on any environment before the TASK-1174 rules read the new series; the existing 32 stays. For that reason the decode histogram got its own buckets with 0.75, 1.0 and 1.5 s as boundaries before the first push (`72ff4089a`) |
 
 Not determined from the code: the behaviour of vLLM 0.33.0 under `priority` (the reason for G2); whether an edit of the model row's metadata changes the runtime key or only the shape (either way it rebuilds); whether a batch 504 makes the batch job retry as a whole. Side finding: the connection's `timeoutS` column is never forwarded to the speech service, which therefore always uses its 30 s default.
 
@@ -951,6 +961,144 @@ Approved under D-9, D-10 and D-6. Built in hand-made worktrees cut from `dev-2.3
 
 Design choice of the lane worth knowing: the 30-second window of the lag series advances with audio, not with wall time, so a stall longer than the window is still reported in full (a 45 s stall reads 45 s).
 
+## 17. Plan P1 on dev, the load proof and the heat holds (2026-11-11, D-5, D-6, D-7)
+
+### 17.1 What was changed on dev
+
+One content row, in the Global playground tenant only, through the admin API (owner approval of §14.3):
+
+| Version of `realtime-transcription-vllm` | State after | Partial interval | Automatic failover |
+|---|---|---|---|
+| 1 `9c000000-0000-0000-0006-000000000001` | published, not active | 500 ms | on |
+| 2 `01a1c871-d538-7763-8b27-fe6c85f139fe` (from E1) | deprecated | 1000 ms | on |
+| **3 `01a1c960-1acf-718c-9efd-56b1ed8b1fa6`** | **published and active since 06:51:21 UTC** | **1000 ms** | **off** |
+
+Version 3 was branched from version 2, edited as a draft and published with activation. The difference between the parameters of version 1 and version 3 is exactly two values (`streaming.partialIntervalMs` 500 to 1000, `fallback.autoSwitch` true to false); the compiled configuration differs in those two and the `requiredVariables` key already seen in E1. Log: `evidence/2026-11-11-p1-agent-version-3-publish.log`.
+
+**Revert:** `POST /admin/agents/9c000000-0000-0000-0006-000000000001/activate`, then deprecate version 3. It takes effect on the next session, with no restart.
+
+| Criterion of §12.3 | Result |
+|---|---|
+| AC-1 to AC-3 (seed) | Met by lanes A and A2; tests green in gate ③ (§13.7, §17.6) |
+| AC-4 | New-session half met: at 06:56:56 UTC a new session resolved version 3, 1000 ms, fallback kind `none`, empty chain. **The held-session half was NOT RUN**: no session was kept open across the publish. E1 showed the same mechanism (a change applies to the next session) |
+| AC-5 | **Met.** 8 sessions: 0.94 to 0.95 requests per session-second, final text p95 0.92 and 0.94 s (two complete runs) |
+| AC-6 | **New capacity at the 1.0 s bar: 8 sessions.** 10 sessions do not meet it (1.18 and 1.24 s) |
+| AC-7 | Met. The list of speech agents per tenant, read before and after, differs only in Global's vLLM agent (version 3 added and active, version 1 inactive): `evidence/2026-11-11-p1-speech-agents-per-tenant.txt` and `...-after.txt` |
+| AC-8 | Not exercised: there was no revert |
+
+### 17.2 Method
+
+Same driver, audio, agent and heat guard as E1: `pnpm load:stt-concurrency` from the orchestrating Mac through the public hostname, 33 synthetic recordings, 100 s per step, sessions started 250 ms apart, each step from a card at 50 °C or below, GPU 0 sampled every 15 s. The 500 ms phase ran from 05:40 to 06:51 UTC on version 1, the 1000 ms phase from 06:56 to 08:15 UTC on version 3. Pool and GPU readings are for the 80 s that end 100 s after the step's start (`evidence/2026-11-11-p1-e3-stage-readings.json`, script `evidence/stage-readings-v2.py`). Per-step reports: `evidence/2026-11-11-p1-<interval>-<sessions>-r<run>.{md,json}` with the GPU samples beside them; one line per step in `evidence/2026-11-11-p1-e3-steps-table.txt`.
+
+A step is not counted when the sessions that ran were not the sessions asked for, or when audio reached the gateway late. Such steps were repeated once and both results are kept (§12.5).
+
+### 17.3 Results
+
+Final text and tentative text are the driver's latencies (end of utterance to final; partial latency), p50 / p95 in seconds.
+
+**500 ms (version 1, before)**
+
+| Sessions | Run | Final text | Tentative text | Pool requests/s | Per session-second | Pool request p95 | Cancelled/s | GPU 0 peak | Counted |
+|---|---|---|---|---|---|---|---|---|---|
+| 8 | 1 | 0.68 / 1.42 | 0.62 / 1.04 | 10.3 | 1.28 | 0.98 s | 0.5 | 83 °C | yes |
+| 8 | 2 | 0.68 / 1.44 | 0.63 / 1.04 | 10.2 | 1.28 | 1.00 s | 0.8 | 85 °C | yes |
+| 10 | 1 | 0.93 / 2.35 | 0.84 / 1.80 | 11.1 | 1.10 | 1.75 s | 1.1 | 84 °C | yes |
+| 10 | 2 | 0.91 / 2.10 | 0.83 / 1.55 | 10.9 | 1.09 | 1.76 s | 1.1 | 82 °C | yes |
+| 11 | 1 | 1.08 / 17.16 | 1.02 / 28.43 | 11.2 | 1.02 | 1.83 s | 1.4 | 84 °C | **no**: audio late before the gateway (§17.4) |
+| 11 | 2 | 1.01 / 2.55 | 0.89 / 1.88 | 11.2 | 1.02 | 1.87 s | 1.4 | 82 °C | yes |
+| 11 | 3 | 1.02 / 2.50 | 0.91 / 2.01 | 11.0 | 1.00 | 1.89 s | 1.5 | 82 °C | yes |
+| 12 | 1 | 1.15 / 3.26 | 1.03 / 2.03 | 11.3 | 0.94 | 1.92 s | 1.8 | 86 °C | yes; two sessions had one final of 14.2 and 8.8 s, with every frame at the gateway on time |
+| 12 | 2 | 1.03 / 2.30 | 0.97 / 2.02 | 11.3 | 0.94 | 1.93 s | 1.6 | 86 °C | yes, with a flag: two connections closed 89 s into the 100 s (§17.4) |
+
+**1000 ms (version 3, after)**
+
+| Sessions | Run | Final text | Tentative text | Pool requests/s | Per session-second | Pool request p95 | Cancelled/s | GPU 0 peak | Counted |
+|---|---|---|---|---|---|---|---|---|---|
+| 8 | 1 | 0.45 / 0.92 | 0.44 / 0.82 | 7.6 | 0.95 | 0.87 s | 0.2 | 80 °C | yes |
+| 8 | 2 | 0.46 / 0.89 | 0.47 / 0.87 | - | - | - | - | 83 °C | **no**: the Mac that drives the load slept 90 s into the step; all eight connections closed |
+| 8 | 3 | 0.40 / 0.94 | 0.41 / 0.74 | 7.5 | 0.94 | 0.86 s | 0.1 | 77 °C | yes |
+| 9 | (10, run 1) | 0.70 / 1.36 | 0.65 / 1.21 | 8.6 | 0.95 | 0.94 s | 0.2 | 83 °C | as 9 sessions: one connection closed 3 s in |
+| 10 | 2 | 0.58 / 1.18 | 0.51 / 1.03 | 9.4 | 0.94 | 0.96 s | 0.4 | 81 °C | yes |
+| 10 | 3 | 0.59 / 1.24 | 0.50 / 0.97 | 9.5 | 0.95 | 0.97 s | 0.4 | 79 °C | yes |
+| 11 | 1 | 0.82 / 2.18 | 0.75 / 1.81 | 10.2 | 0.92 | 1.42 s | 0.8 | 88 °C | yes |
+| 11 | 2 | 0.44 / 1.14 | 0.42 / 0.81 | 7.7 | 0.96 | 0.88 s | 0.3 | 83 °C | **no**: three connections closed 17 s in; 8 sessions ran |
+| 11 | 3 | 0.69 / 1.47 | 0.59 / 1.18 | 10.3 | 0.94 | 1.40 s | 0.7 | 85 °C | yes |
+| 12 | 1 | 0.89 / 2.12 | 0.74 / 1.50 | 10.6 | 0.88 | 1.79 s | 0.9 | 86 °C | yes |
+| 12 | 2 | 0.83 / 1.79 | 0.73 / 1.54 | 10.6 | 0.88 | 1.76 s | 1.0 | 83 °C | yes |
+
+**Before and after, final text p95 of the counted runs**
+
+| Sessions | 500 ms | 1000 ms | At the 1.0 s bar |
+|---|---|---|---|
+| 8 | 1.42, 1.44 s | **0.92, 0.94 s** | 500 ms fails, **1000 ms passes** |
+| 9 | not run | 1.36 s (one run) | fails |
+| 10 | 2.35, 2.10 s | 1.18, 1.24 s | both fail |
+| 11 | 2.55, 2.50 s | 2.18, 1.47 s | both fail |
+| 12 | 3.26, 2.30 s | 2.12, 1.79 s | both fail |
+
+What the numbers say:
+
+- **Capacity on dev at the adopted bar is now 8 sessions, up from 6 to 7.** At 8 sessions the pool receives 7.5 requests per second, below its healthy budget of 9 to 10. At 10 sessions it receives 9.4 to 9.5 and the final's p95 is already 1.2 s; at 11 and 12 it is at its ceiling (10.2 to 10.6).
+- **The gain is the request rate, as predicted.** Requests per session-second fell from 1.28 to 0.95 at 8 sessions. At 500 ms the rate per session falls as sessions are added (1.28, 1.10, 1.02, 0.94) only because partials are skipped while the pool is busy; at 1000 ms it stays at 0.88 to 0.95.
+- **Above the bar it still helps.** At 10 to 12 sessions the final's p95 fell by 0.4 to 1.2 s.
+- **Run-to-run spread is large above 8 sessions.** The two counted runs of one cell differ by up to 1.0 s at 500 ms and 0.7 s at 1000 ms. One run per cell would have been misleading.
+- **Tentative text.** The driver reports how late a partial is, not the gap between two partials, so the "at least every 1.5 s" half of the bar is not measured directly. Partial latency p95 at 8 sessions is 0.74 to 0.82 s on top of the 1.0 s interval.
+- No session was refused, no audio was dropped by the gateway or the speech service, and the pool rejected nothing in any step.
+- The NLP model that sits on GPU 0 (3,966 MiB beside the engine's 5,090 MiB) and the guardrail service handled no work in any window. GPU 0's process list was the same two processes at every step that recorded it.
+
+### 17.4 Three things about the test path that the proof exposed
+
+They belong to the path between the load driver and the cluster, not to the capacity result, and each decided which steps count.
+
+| # | What happened | What is established | What is not |
+|---|---|---|---|
+| T-1 | The Mac that drives the load slept from about 07:30 to 07:36 UTC, mid-step. Keep-awake was requested afterwards | Local event; the tunnel re-registered two connections at 07:32, while no step was running | - |
+| T-2 | Connections closed mid-stream with code 1006 in three steps: two of 12 at about 06:42:36 (89 s in), one of 10 at about 07:04:43 (3 s in), three of 11 at about 07:44:18 (17 s in). Where more than one closed, they closed at the same instant | The closes are between the driver and the Cloudflare edge. Checked for the third event: the tunnel kept reporting all 11 requests open after three clients had seen the close (`cloudflared_tunnel_concurrent_requests_per_tunnel` stayed at 11 to the end of the step), and neither the gateway nor a tunnel pod restarted. For all three: the tunnel's registration counter did not move between 02:06 and 07:32 UTC or after 07:33 | Whether the cause is the Mac's internet link or the edge. After the wake at 07:36 the driver's connection setup time fell from about 350 to 500 ms to about 200 ms, so its network path changed during the proof |
+| T-3 | The late-audio pattern of §4 (U-1) recurred once: 11 sessions at 500 ms, run 1, final p95 17 s | **The audio is late before the gateway writes it to Redis.** In that step the gateway received 129 to 135 frames per second for the whole step instead of the 137.5 that were sent; in the two clean 11-session steps it received 137.3 to 137.7. The driver sent on time (pacing p95 1 ms, send buffer at most 2,560 bytes). So Redis, the speech service and the pool are ruled out | Which of the four remaining parts holds the audio back: the driver's uplink, the Cloudflare edge, the tunnel, or the gateway's socket read |
+
+Follow-up F-8 (not started): run the same driver from a host on the cluster's LAN, without the Cloudflare tunnel, for the same cells. If the stalls and the closes disappear, the public path causes them, and the capacity numbers of this ticket are unaffected either way. After the push, `stt_streaming_stream_clock_lag_seconds` (lane C2) shows the same lateness from the server side for every session, including real ones.
+
+Steps that ran after the path change (10 run 2 and 3, 11 run 3, 12 run 2, 8 run 3) read 0.04 to 0.12 s lower at p50 than their earlier counterparts. At 8 sessions p95 is unchanged (0.92 before, 0.94 after), so the verdict at the bar does not depend on it.
+
+### 17.5 Heat holds (E3, D-7)
+
+Two holds at the 1000 ms setting, each planned for 10 minutes, each from 50 °C, guard at 88 °C twice in a row.
+
+| | 4 sessions | 6 sessions |
+|---|---|---|
+| Ran | **10 minutes, complete** (08:19 to 08:29 UTC) | **stopped by the guard after 4 min 4 s** (08:35 to 08:39 UTC) |
+| Final text p50 / p95 | 0.29 / 0.61 s | 0.33 / 0.61 s up to the stop |
+| Tentative text p50 / p95 | 0.28 / 0.52 s | 0.33 / 0.59 s |
+| Pool requests/s, per minute | 3.7 to 4.0 (0.96 per session-second) | 5.7 to 5.8 |
+| Pool request p50 / p95, per minute | 0.19 to 0.20 s / 0.41 to 0.48 s, flat for ten minutes | 0.20 to 0.22 s / 0.47 to 0.49 s, flat |
+| GPU 0 temperature | 78 °C after 1 min, 83 °C after 3, then 83 to 87 °C to the end (15 s samples; the cluster's exporter caught 89 °C once) | 80 °C after 1 min, 86 °C after 2, 88 °C after 3, 89 °C at the stop |
+| Fan, highest | 64 % | 66 % |
+| Clock, lowest under load | 1,770 MHz | 1,755 MHz |
+| Throttle reasons reported by the card | power cap only | power cap only |
+
+What the holds say:
+
+- **Latency does not degrade with heat in either hold.** The pool's per-minute p50 and p95 are flat from the first minute to the last.
+- **4 sessions can be held for ten minutes under the guard; 6 cannot.** Six sessions (5.8 requests per second) reach 88 °C in three to four minutes.
+- **The guard's 88 °C is the card's own target temperature** (`nvidia-smi -q`: "GPU Target Temperature: 88 C"). The card regulates towards it: it never reported a thermal slowdown, only its 70 W power cap, and its fan stayed at 66 % or less. So the guard stops a hold at the temperature the card is built to sit at under sustained load. Whether dev may run at that temperature for long periods is the owner's hardware decision (D-15, D-16 stay "not now"); with the guard as it is, the sustained figure on dev is between 4 and 6 sessions, and the 8-session capacity of §17.3 is a figure for bursts of about 100 s.
+- The cooling questions of §9 therefore decide the sustained number on dev, not the software.
+
+### 17.6 Gate ③ for the second wave (on `72ff4089a`, base `d6a137d03`)
+
+Run once, after the last merge and the bucket change, at low priority beside the repeat steps (driver pacing p95 stayed at 1 to 3 ms).
+
+| Gate | Result |
+|---|---|
+| `scripts/gate.sh --changed` | all seven steps ok (`ruff`, API typecheck, lint, API artifacts and checks, database tests, TypeScript unit) — `evidence/2026-11-11-gate3b-orchestrator-gate.txt` |
+| `pnpm turbo run build lint typecheck test --filter='...[d6a137d03]' --continue` | 23 of 23 tasks; database 2,790, domains 2,329, api 6,112, applications 25,483 tests passed — `evidence/2026-11-11-gate3b-turbo-dependents-summary.txt`. The TASK-1165 seed expectation that failed in §13.7 passes since `357abc728` (that ticket's own fix) |
+| `apps/stt/tests/unit` | 4,770 passed. In a first run, while this machine was also running the readings job, one TASK-1172 test (`test_ac2_second_boot_in_same_process_does_not_start_again`) failed; it passes alone (7 of 7) and in the second full run. It waits on a thread and is timing-sensitive; not from this ticket |
+| `apps/vllm` tests | 510 passed |
+| `ruff check`, the pipeline's `lint-python` commands for all six services plus `apps/vllm` | all pass |
+| `mypy` | `apps/stt`: the one known error (`_runtime.py:258`); `apps/vllm`: the known import errors of the engine packages, unchanged |
+| Covered here for lane D2 | its `vitest related` run that did not finish in the lane (§16) |
+
+One change after the review of §16, at the request of the TASK-1174 session and before any push: `hope_vllm_decode_request_seconds` has its own buckets with 0.75, 1.0 and 1.5 s as boundaries (`72ff4089a`; RED first: the shared buckets had neither 0.75 nor 1.5). `_LATENCY_BUCKETS` and every existing histogram are unchanged, and a test pins both.
+
 ## Change History
 
 | Date | Change |
@@ -971,3 +1119,5 @@ Design choice of the lane worth knowing: the 30-second window of the lag series 
 | 2026-11-11 | Owner approved every recommendation of §14 (§14.3). Ticket number confirmed; the bar of D-2 adopted; work started in the order of §14.2 |
 | 2026-11-11 | Standard moved (D-8), D-11 cause recorded (§14.4). Plan for lane B2 written (§15, design only). Correction: dev already carries a caller limit of 32 on the `stt/vllm` connection (§15.7) |
 | 2026-11-11 | Second wave built, reviewed and merged locally (§16): lane C2 `26c1f0162`, D2 `57abd7cdb`, A2 `36494f398`. Two review findings on the late-audio series fixed in the lane. The D-14 spike runs in its own session (`ctx-spike`), GPU work held until the load proof ends |
+| 2026-11-11 | Plan P1 done on dev (§17): version 3 of the Global playground agent published and active (1000 ms, automatic failover off). Load proof at 8, 10, 11 and 12 sessions before and after, two counted runs per cell, three steps repeated: capacity at the 1.0 s bar is 8 sessions. Heat holds: 4 sessions held ten minutes, 6 stopped by the guard after four; latency flat in both; the guard's 88 °C is the card's own target temperature. Late audio narrowed to the path before the gateway; mid-stream closes placed between the driver and the Cloudflare edge (§17.4) |
+| 2026-11-11 | D-4 done by the TASK-1165 owner (`357abc728`). `hope_vllm_decode_request_seconds` given its own buckets at the request of the TASK-1174 session (`72ff4089a`); B2-Q10 answered (§15.6). Gate ③ for the second wave green on `72ff4089a` (§17.6). GPU 0 handed to the encoder-context spike at 08:41 UTC. Not pushed |

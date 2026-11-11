@@ -1,0 +1,637 @@
+{
+  "startedAt": "2026-11-11T06:56:54.243Z",
+  "apiOrigin": "https://api-dev.taphuynh.dev",
+  "agentSlugRequested": "realtime-transcription-vllm",
+  "languageModeRequested": null,
+  "options": {
+    "steps": [
+      8
+    ],
+    "durationSec": 100,
+    "staggerMs": 250,
+    "cooldownSec": 30,
+    "connectTimeoutSec": 30,
+    "readyTimeoutSec": 30,
+    "finalizeTimeoutSec": 120,
+    "closeTimeoutSec": 5,
+    "audioDir": "docs/implementation/TASK-1118-ArcaAI-UAT-Tenant-E2E/testdata/audio",
+    "frameMs": 80,
+    "maxWallSec": 347,
+    "outDir": "/private/tmp/claude-501/-Users-taphuynh-Desktop-igglo-ARCAAI-hope-v2/196b1414-ebcc-4d58-8c70-8694d14c5317/scratchpad/p1-1000-8-r1/report"
+  },
+  "audioFiles": [
+    {
+      "name": "BREN-nv-e1.wav",
+      "durationSec": 259.8984375
+    },
+    {
+      "name": "BREN-rv-e1.wav",
+      "durationSec": 118.651625
+    },
+    {
+      "name": "BREN-rv-e2.wav",
+      "durationSec": 159.93375
+    },
+    {
+      "name": "DERM-nv-e1.wav",
+      "durationSec": 221.9491875
+    },
+    {
+      "name": "DERM-rv-e1.wav",
+      "durationSec": 132.216625
+    },
+    {
+      "name": "DERM-rv-e2.wav",
+      "durationSec": 146.443875
+    },
+    {
+      "name": "DIET-nv-e1.wav",
+      "durationSec": 242.7941875
+    },
+    {
+      "name": "DIET-rv-e1.wav",
+      "durationSec": 80.7585
+    },
+    {
+      "name": "DIET-rv-e2.wav",
+      "durationSec": 81.3809375
+    },
+    {
+      "name": "GEN-nv-e1.wav",
+      "durationSec": 271.6525
+    },
+    {
+      "name": "GEN-rv-e1.wav",
+      "durationSec": 127.4498125
+    },
+    {
+      "name": "GEN-rv-e2.wav",
+      "durationSec": 170.9851875
+    },
+    {
+      "name": "HEME-nv-e1.wav",
+      "durationSec": 255.8164375
+    },
+    {
+      "name": "HEME-rv-e1.wav",
+      "durationSec": 139.2698125
+    },
+    {
+      "name": "HEME-rv-e2.wav",
+      "durationSec": 157.779375
+    },
+    {
+      "name": "NEPH-nv-e1.wav",
+      "durationSec": 229.2975625
+    },
+    {
+      "name": "NEPH-rv-e1.wav",
+      "durationSec": 157.3505625
+    },
+    {
+      "name": "NEPH-rv-e2.wav",
+      "durationSec": 112.471375
+    },
+    {
+      "name": "NEUR-nv-e1.wav",
+      "durationSec": 236.7984375
+    },
+    {
+      "name": "NEUR-rv-e1.wav",
+      "durationSec": 96.4706875
+    },
+    {
+      "name": "NEUR-rv-e2.wav",
+      "durationSec": 167.6625625
+    },
+    {
+      "name": "ORTH-nv-e1.wav",
+      "durationSec": 271.718625
+    },
+    {
+      "name": "ORTH-rv-e1.wav",
+      "durationSec": 132.05675
+    },
+    {
+      "name": "ORTH-rv-e2.wav",
+      "durationSec": 154.86
+    },
+    {
+      "name": "RHEUM-nv-e1.wav",
+      "durationSec": 220.75425
+    },
+    {
+      "name": "RHEUM-rv-e1.wav",
+      "durationSec": 108.1061875
+    },
+    {
+      "name": "RHEUM-rv-e2.wav",
+      "durationSec": 144.939375
+    },
+    {
+      "name": "SONC-nv-e1.wav",
+      "durationSec": 254.1226875
+    },
+    {
+      "name": "SONC-rv-e1.wav",
+      "durationSec": 106.6211875
+    },
+    {
+      "name": "SONC-rv-e2.wav",
+      "durationSec": 74.89925
+    },
+    {
+      "name": "SURG-nv-e1.wav",
+      "durationSec": 249.2548125
+    },
+    {
+      "name": "SURG-rv-e1.wav",
+      "durationSec": 115.512875
+    },
+    {
+      "name": "SURG-rv-e2.wav",
+      "durationSec": 142.59375
+    }
+  ],
+  "stoppedBy": null,
+  "steps": [
+    {
+      "n": 8,
+      "sessionsStarted": 8,
+      "sessionsNotStarted": 0,
+      "sessionsCompleted": 8,
+      "sessionsLost": 0,
+      "sessionsAborted": 0,
+      "sessionsWithEveryFrameAccepted": 8,
+      "notStartedReasons": {},
+      "lostReasons": {},
+      "closeCodes": {
+        "1000": 8
+      },
+      "closeReasons": {
+        "1000 Session closed by client": 8
+      },
+      "errorFrames": {},
+      "gaps": {},
+      "droppedPartials": 0,
+      "framesPlanned": 10000,
+      "framesSent": 10000,
+      "finalCount": 233,
+      "maxBufferedBytes": 2560,
+      "createMs": {
+        "count": 8,
+        "p50": 218.6,
+        "p95": 496.5,
+        "max": 496.5
+      },
+      "connectMs": {
+        "count": 8,
+        "p50": 353.7,
+        "p95": 419.2,
+        "max": 419.2
+      },
+      "readyMs": {
+        "count": 8,
+        "p50": 0.3,
+        "p95": 2.9,
+        "max": 2.9
+      },
+      "eouToFinalMs": {
+        "count": 233,
+        "p50": 449.2,
+        "p95": 919.1,
+        "max": 2859.2
+      },
+      "partialLatencyMs": {
+        "count": 513,
+        "p50": 442.4,
+        "p95": 824.1,
+        "max": 2758.1
+      },
+      "endOfAudioToLastFinalMs": {
+        "count": 8,
+        "p50": 389.6,
+        "p95": 1038,
+        "max": 1038
+      },
+      "pacingLagMs": {
+        "count": 10000,
+        "p50": 0.2,
+        "p95": 1.4,
+        "max": 31.7
+      },
+      "driverFellBehind": false,
+      "teardownFailures": [],
+      "sessions": [
+        {
+          "index": 0,
+          "sessionId": "01a1c965-3124-7d38-8d2e-f27bded32353",
+          "outcome": "completed",
+          "reason": null,
+          "detail": null,
+          "agentSlug": "realtime-transcription-vllm",
+          "activeEngine": "primary",
+          "maxConcurrent": 20,
+          "createMs": 496.547959,
+          "connectMs": 419.22229100000004,
+          "readyMs": 2.314542000000074,
+          "framesPlanned": 1250,
+          "framesSent": 1250,
+          "allFramesAccepted": true,
+          "sendFailures": 0,
+          "maxBufferedBytes": 2560,
+          "audioMs": 99999.178458,
+          "closeCode": 1000,
+          "closeReason": "Session closed by client",
+          "closeRequested": true,
+          "endOfAudioToLastFinalMs": 1006.7126669999998,
+          "finalCount": 33,
+          "partialCount": 58,
+          "errorFrames": {},
+          "statusFrames": {
+            "finalizing": 1,
+            "closed": 1
+          },
+          "gaps": {},
+          "droppedPartials": 0,
+          "teardown": "clean",
+          "eouToFinalMs": {
+            "count": 33,
+            "p50": 425.3,
+            "p95": 1006.9,
+            "max": 2859.2
+          },
+          "partialLatencyMs": {
+            "count": 58,
+            "p50": 405.4,
+            "p95": 710.6,
+            "max": 948.6
+          },
+          "pacingLagMs": {
+            "count": 1250,
+            "p50": 0,
+            "p95": 0.6,
+            "max": 20.3
+          }
+        },
+        {
+          "index": 1,
+          "sessionId": "01a1c965-31b5-7706-8c0d-68269e17a59d",
+          "outcome": "completed",
+          "reason": null,
+          "detail": null,
+          "agentSlug": "realtime-transcription-vllm",
+          "activeEngine": "primary",
+          "maxConcurrent": 20,
+          "createMs": 316.168,
+          "connectMs": 353.72399999999993,
+          "readyMs": 2.757417000000032,
+          "framesPlanned": 1250,
+          "framesSent": 1250,
+          "allFramesAccepted": true,
+          "sendFailures": 0,
+          "maxBufferedBytes": 2560,
+          "audioMs": 100000.57058300001,
+          "closeCode": 1000,
+          "closeReason": "Session closed by client",
+          "closeRequested": true,
+          "endOfAudioToLastFinalMs": 1038.0326249999925,
+          "finalCount": 28,
+          "partialCount": 64,
+          "errorFrames": {},
+          "statusFrames": {
+            "finalizing": 1,
+            "closed": 1
+          },
+          "gaps": {},
+          "droppedPartials": 0,
+          "teardown": "clean",
+          "eouToFinalMs": {
+            "count": 28,
+            "p50": 406,
+            "p95": 1027.7,
+            "max": 1038.3
+          },
+          "partialLatencyMs": {
+            "count": 64,
+            "p50": 449.8,
+            "p95": 1070,
+            "max": 2758.1
+          },
+          "pacingLagMs": {
+            "count": 1250,
+            "p50": 0.2,
+            "p95": 1.4,
+            "max": 13.9
+          }
+        },
+        {
+          "index": 2,
+          "sessionId": "01a1c965-3231-7432-a6bd-5a0ab4ee5001",
+          "outcome": "completed",
+          "reason": null,
+          "detail": null,
+          "agentSlug": "realtime-transcription-vllm",
+          "activeEngine": "primary",
+          "maxConcurrent": 20,
+          "createMs": 221.45608300000004,
+          "connectMs": 247.38866699999994,
+          "readyMs": 0.30566700000008495,
+          "framesPlanned": 1250,
+          "framesSent": 1250,
+          "allFramesAccepted": true,
+          "sendFailures": 0,
+          "maxBufferedBytes": 2560,
+          "audioMs": 99999.803208,
+          "closeCode": 1000,
+          "closeReason": "Session closed by client",
+          "closeRequested": true,
+          "endOfAudioToLastFinalMs": 480.0120830000087,
+          "finalCount": 14,
+          "partialCount": 78,
+          "errorFrames": {},
+          "statusFrames": {
+            "finalizing": 1,
+            "closed": 1
+          },
+          "gaps": {},
+          "droppedPartials": 0,
+          "teardown": "clean",
+          "eouToFinalMs": {
+            "count": 14,
+            "p50": 612.2,
+            "p95": 2117,
+            "max": 2117
+          },
+          "partialLatencyMs": {
+            "count": 78,
+            "p50": 535.8,
+            "p95": 1046.7,
+            "max": 1689.3
+          },
+          "pacingLagMs": {
+            "count": 1250,
+            "p50": 0.5,
+            "p95": 1.3,
+            "max": 17.1
+          }
+        },
+        {
+          "index": 3,
+          "sessionId": "01a1c965-3332-7fe4-a234-503d42055d88",
+          "outcome": "completed",
+          "reason": null,
+          "detail": null,
+          "agentSlug": "realtime-transcription-vllm",
+          "activeEngine": "primary",
+          "maxConcurrent": 20,
+          "createMs": 212.43504199999984,
+          "connectMs": 348.1402499999999,
+          "readyMs": 1.8924580000000333,
+          "framesPlanned": 1250,
+          "framesSent": 1250,
+          "allFramesAccepted": true,
+          "sendFailures": 0,
+          "maxBufferedBytes": 2560,
+          "audioMs": 100000.579917,
+          "closeCode": 1000,
+          "closeReason": "Session closed by client",
+          "closeRequested": true,
+          "endOfAudioToLastFinalMs": 643.8374999999942,
+          "finalCount": 33,
+          "partialCount": 62,
+          "errorFrames": {},
+          "statusFrames": {
+            "finalizing": 1,
+            "closed": 1
+          },
+          "gaps": {},
+          "droppedPartials": 0,
+          "teardown": "clean",
+          "eouToFinalMs": {
+            "count": 33,
+            "p50": 472.1,
+            "p95": 749.8,
+            "max": 828.2
+          },
+          "partialLatencyMs": {
+            "count": 62,
+            "p50": 417.3,
+            "p95": 648.9,
+            "max": 1460.1
+          },
+          "pacingLagMs": {
+            "count": 1250,
+            "p50": 0.6,
+            "p95": 1.4,
+            "max": 23
+          }
+        },
+        {
+          "index": 4,
+          "sessionId": "01a1c965-3433-709c-885b-725ad889666d",
+          "outcome": "completed",
+          "reason": null,
+          "detail": null,
+          "agentSlug": "realtime-transcription-vllm",
+          "activeEngine": "primary",
+          "maxConcurrent": 20,
+          "createMs": 216.28441700000008,
+          "connectMs": 366.2331670000001,
+          "readyMs": 2.8743749999998727,
+          "framesPlanned": 1250,
+          "framesSent": 1250,
+          "allFramesAccepted": true,
+          "sendFailures": 0,
+          "maxBufferedBytes": 2560,
+          "audioMs": 99999.963333,
+          "closeCode": 1000,
+          "closeReason": "Session closed by client",
+          "closeRequested": true,
+          "endOfAudioToLastFinalMs": 389.57345799999894,
+          "finalCount": 34,
+          "partialCount": 59,
+          "errorFrames": {},
+          "statusFrames": {
+            "finalizing": 1,
+            "closed": 1
+          },
+          "gaps": {},
+          "droppedPartials": 0,
+          "teardown": "clean",
+          "eouToFinalMs": {
+            "count": 34,
+            "p50": 398.3,
+            "p95": 773,
+            "max": 784.1
+          },
+          "partialLatencyMs": {
+            "count": 59,
+            "p50": 442.3,
+            "p95": 802.9,
+            "max": 992.5
+          },
+          "pacingLagMs": {
+            "count": 1250,
+            "p50": 0,
+            "p95": 0.6,
+            "max": 30.6
+          }
+        },
+        {
+          "index": 5,
+          "sessionId": "01a1c965-352a-72e1-a565-c937862b4e50",
+          "outcome": "completed",
+          "reason": null,
+          "detail": null,
+          "agentSlug": "realtime-transcription-vllm",
+          "activeEngine": "primary",
+          "maxConcurrent": 20,
+          "createMs": 224.20175000000017,
+          "connectMs": 362.6101249999999,
+          "readyMs": 0.15774999999985084,
+          "framesPlanned": 1250,
+          "framesSent": 1250,
+          "allFramesAccepted": true,
+          "sendFailures": 0,
+          "maxBufferedBytes": 2560,
+          "audioMs": 100000.215125,
+          "closeCode": 1000,
+          "closeReason": "Session closed by client",
+          "closeRequested": true,
+          "endOfAudioToLastFinalMs": 382.3096249999944,
+          "finalCount": 20,
+          "partialCount": 74,
+          "errorFrames": {},
+          "statusFrames": {
+            "finalizing": 1,
+            "closed": 1
+          },
+          "gaps": {},
+          "droppedPartials": 0,
+          "teardown": "clean",
+          "eouToFinalMs": {
+            "count": 20,
+            "p50": 560.3,
+            "p95": 894.6,
+            "max": 1740.8
+          },
+          "partialLatencyMs": {
+            "count": 74,
+            "p50": 373.7,
+            "p95": 836.1,
+            "max": 1665.4
+          },
+          "pacingLagMs": {
+            "count": 1250,
+            "p50": 0.3,
+            "p95": 1.4,
+            "max": 24.2
+          }
+        },
+        {
+          "index": 6,
+          "sessionId": "01a1c965-3612-75bc-99cf-c72103567797",
+          "outcome": "completed",
+          "reason": null,
+          "detail": null,
+          "agentSlug": "realtime-transcription-vllm",
+          "activeEngine": "primary",
+          "maxConcurrent": 20,
+          "createMs": 189.22779200000014,
+          "connectMs": 412.9604590000001,
+          "readyMs": 0.22891600000002654,
+          "framesPlanned": 1250,
+          "framesSent": 1250,
+          "allFramesAccepted": true,
+          "sendFailures": 0,
+          "maxBufferedBytes": 2560,
+          "audioMs": 100000.572417,
+          "closeCode": 1000,
+          "closeReason": "Session closed by client",
+          "closeRequested": true,
+          "endOfAudioToLastFinalMs": 319.9903750000085,
+          "finalCount": 36,
+          "partialCount": 58,
+          "errorFrames": {},
+          "statusFrames": {
+            "finalizing": 1,
+            "closed": 1
+          },
+          "gaps": {},
+          "droppedPartials": 0,
+          "teardown": "clean",
+          "eouToFinalMs": {
+            "count": 36,
+            "p50": 446,
+            "p95": 778.3,
+            "max": 1123.4
+          },
+          "partialLatencyMs": {
+            "count": 58,
+            "p50": 443.2,
+            "p95": 666.9,
+            "max": 1118
+          },
+          "pacingLagMs": {
+            "count": 1250,
+            "p50": 0.4,
+            "p95": 1.5,
+            "max": 16.4
+          }
+        },
+        {
+          "index": 7,
+          "sessionId": "01a1c965-3722-7a65-a883-733567202145",
+          "outcome": "completed",
+          "reason": null,
+          "detail": null,
+          "agentSlug": "realtime-transcription-vllm",
+          "activeEngine": "primary",
+          "maxConcurrent": 20,
+          "createMs": 218.6338330000001,
+          "connectMs": 334.18441600000006,
+          "readyMs": 0.2891250000002401,
+          "framesPlanned": 1250,
+          "framesSent": 1250,
+          "allFramesAccepted": true,
+          "sendFailures": 0,
+          "maxBufferedBytes": 2560,
+          "audioMs": 100001.539375,
+          "closeCode": 1000,
+          "closeReason": "Session closed by client",
+          "closeRequested": true,
+          "endOfAudioToLastFinalMs": 256.46841700001096,
+          "finalCount": 35,
+          "partialCount": 60,
+          "errorFrames": {},
+          "statusFrames": {
+            "finalizing": 1,
+            "closed": 1
+          },
+          "gaps": {},
+          "droppedPartials": 0,
+          "teardown": "clean",
+          "eouToFinalMs": {
+            "count": 35,
+            "p50": 475.6,
+            "p95": 1280.7,
+            "max": 1315.4
+          },
+          "partialLatencyMs": {
+            "count": 60,
+            "p50": 414.6,
+            "p95": 755,
+            "max": 953.4
+          },
+          "pacingLagMs": {
+            "count": 1250,
+            "p50": 0.4,
+            "p95": 1.6,
+            "max": 31.7
+          }
+        }
+      ]
+    }
+  ]
+}

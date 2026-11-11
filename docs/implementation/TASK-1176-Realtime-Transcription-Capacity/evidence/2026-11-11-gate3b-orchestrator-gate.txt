@@ -1,0 +1,24 @@
+HEAD 72ff4089a base d6a137d03 start 2026-11-11T07:51:57Z
+gate: base=d6a137d03 changed=1 coverage=0 logs=gate3b-logs
+[1/3] fast checks
+  ruff             ok     0s
+  api-typecheck    ok    16s
+  lint             ok    29s
+[2/3] build + API artifacts
+  api-artifacts    ok    73s
+  api-checks       ok     2s
+[3/3] tests
+  db-test          ok     3s
+  ts-unit          ok   408s
+
+STEP             RESULT   TIME
+ruff             ok        0s
+api-typecheck    ok       16s
+lint             ok       29s
+api-artifacts    ok       73s
+api-checks       ok        2s
+db-test          ok        3s
+ts-unit          ok      408s
+total 512s
+gate rc=0
+end 2026-11-11T08:00:29Z
