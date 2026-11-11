@@ -1,0 +1,126 @@
+# TASK-1178: Model residency workspace (capacity, services, scaling, workload)
+
+| Field | Value |
+|---|---|
+| Status | **In Progress** — gate G-1 approved 2026-11-12; contracts frozen; lanes running |
+| Type | feature (console + gateway read models + one platform setting) |
+| Tier | **Major.** Risk flags: public API (new admin routes), config tier (new `vllm.autoscale` global-kv setting), platform-admin authz surface |
+| Source | Owner request, 2026-11-11: consolidate the AI Platform → Model residency UX with best-practice, friendly modern minimalism so a platform admin can (1) see infra capacity and near-realtime usage and manage scaling, (2) spin up a vLLM inference service from any supported registry model and unload instances to release resources, (3) connect resources and models to each built-in inference service, (4) see workload by service, model, inference task and tenant |
+| Builds on | TASK-1055 (residency control), TASK-1084 (history), TASK-1164/1165 (vLLM pools, GPU inventory, placement through Git), TASK-1166 (inference activity), TASK-1174 (scaling standard; no scaler on fixed shared GPUs) |
+| Branch | active `dev-2.3`; lanes in sibling worktrees `../hope-v2-task-1178-<lane>`; merged locally, **never pushed** |
+| Design | `~/agent-hub/designs/hope-v2/platform-console/` boards `ModelResidency*.dc.html` (AI Platform page, TASK-1178 row); brief `~/agent-hub/work/hope-v2/plans/task-1178-model-residency-ux.md` |
+
+## Summary
+Model residency today is one long page (GPU cards, models table, vLLM panel, suggestions). This ticket turns it into one workspace with five tabs — Overview, Services, Models, Workload, Operations — plus flows for a new vLLM instance, attach model, scale, and release.
+Backend adds four read/write surfaces the console cannot compose today: capacity time series, a services overview, a workload breakdown with GPU-time estimate, and an autoscale policy setting with a recommendation (no scaler runs; OD-3).
+**Next step:** lanes G1, G2, G3, C1, C2, C3, T in parallel worktrees, merge in order, stage ③ once, local e2e.
+
+## Owner decisions
+| # | Date | Decision |
+|---|---|---|
+| OD-1 | 2026-11-11 | Ticket TASK-1178 |
+| OD-2 | 2026-11-11 | One page `/model-residency`, five tabs: Overview · Services · Models · Workload · Operations |
+| OD-3 | 2026-11-11 | Scaling = manual replica changes through the existing placement merge request **plus an autoscale policy editor**: saved config (`vllm.autoscale`), drives recommendations; nothing scales on its own (KEDA not installed, TASK-1174 OQ-4) |
+| OD-4 | 2026-11-11 | Workload shows requests, failures, p95 **and estimated GPU-time share** |
+| G-1 | 2026-11-12 | **Approved by the owner ("Approve as recommended")**: boards, plan, lanes and every recommended answer below |
+| OD-5 | 2026-11-12 | OQ-1: setting `vllm.autoscale`, global-kv beside `vllm.pools`, platform tier only |
+| OD-6 | 2026-11-12 | OQ-2: GPU time = attempt processing time on HOPE-hosted local engines, labelled Estimated (upper bound) |
+| OD-7 | 2026-11-12 | OQ-3: orchestrator starts OrbStack for e2e; API e2e on the test infra, console e2e on `api:dev` + `admin:dev` (never `stack:dev`); test DB reset afterwards |
+| OD-8 | 2026-11-12 | OQ-4: `ModelResidency-Responsive` marked superseded; runtime check at 390/820/1440 is the gate |
+| OD-9 | 2026-11-12 | Board review (REVIEW.md TASK-1178): keep the GPU 1 over-headroom story; the headroom line follows the fleet's real rule (TASK-1165 OD-4), the boards' 90 % line is illustrative only; Text-to-speech stays under Model servers |
+
+## Requirement Analysis
+
+### Acceptance criteria
+| AC | Given / When / Then |
+|---|---|
+| AC-1 Capacity | Given DCGM and node metrics in Prometheus, when a platform admin opens Overview, then each node shows CPU and host memory, each card shows used/total memory, utilisation, temperature, headroom and a 1 h series; totals feed six KPI tiles; the view refreshes every 10 s and says when it was observed |
+| AC-2 Capacity unavailable | Given Prometheus has no DCGM series, when Overview loads, then GPU figures read "unavailable" with the reason while host and service figures still render (no error page) |
+| AC-3 Services | Given the built-in services (vLLM pools, LM Studio, Ollama, tts, stt, stt-worker, nlp, guardrail, text, harness), when the admin opens Services, then each row shows health, replicas ready/desired, resources (cards, reserved VRAM, CPU), models, load now and scaling mode |
+| AC-4 New vLLM instance | Given a published registry model that vLLM can serve, when the admin completes Model → Service → Placement & reservation → Review with a reason, then the pool is saved and a placement request is opened (existing `PUT vllm/pools/:pool` + `PUT vllm/placement`) and the Operations tab follows its lifecycle; a model vLLM cannot serve or that is unpublished is shown disabled with the reason |
+| AC-5 Release | Given a running instance, when the admin removes it (reason required), then the placement request drops it and the confirm states the memory freed and who is affected; unloading a model from a service states its consumers |
+| AC-6 Manual scale | Given a pool, when the admin changes replicas per card in the service sheet, then a fit check (before → after) runs per card, over-capacity is refused with `GPU_CAPACITY_EXCEEDED`, and the change is one placement request |
+| AC-7 Autoscale policy | Given a pool, when the admin saves an autoscale policy (min, max, signal, target, up/down windows), then it is stored in `vllm.autoscale` (platform tier), audited, validated (0 ≤ min ≤ max ≤ 16, target > 0), and the sheet states that no scaler enforces it |
+| AC-8 Recommendation | Given a saved policy and the signal value from Prometheus, when the sheet or Services row renders, then it shows `scale_up`/`scale_down`/`none`, the replica count asked for, how many fit now, and a card hint |
+| AC-9 Attach model | Given a service that can load models (vLLM pool, LM Studio, tts/nlp through their residency agents), when the admin attaches a compatible registry model with a keep policy, then the existing load path runs and the fit check is shown first |
+| AC-10 Workload | Given inference attempts in a window, when the admin groups by service, model, task or tenant, then totals, per-group requests, failures, p95, estimated GPU seconds and share, and hourly buckets are shown (top 8 + Other); remote models show no GPU time |
+| AC-11 Operations | Given residency history and placement requests, when the admin opens Operations, then in-flight requests show the Requested → Committed → Merged → Synced → Running stepper and the history lists loads, unloads, scale, new/remove instance and policy changes with actor, reason and result |
+| AC-12 Authz | Given a tenant admin or an API key, when any new route is called, then it is refused exactly like the existing residency routes (`@ForbidApiKey`, `manage:ModelResidencyPolicy`, platform-admin only); the console page is not reachable for them |
+| AC-13 UX quality | Both themes, keyboard reachable, axe clean, 390/820/1440 widths without horizontal page scroll (rule 13 quality gates) |
+
+### Out of scope
+Installing KEDA or any scaler; writing ScaledObjects to the deployment repo; per-request GPU metering (GPU time is an estimate); tenant-facing views; changes to the inference fallback order; loading any model during this ticket.
+
+### Assumptions
+- DCGM exposes `DCGM_FI_DEV_GPU_UTIL`, `DCGM_FI_DEV_FB_USED`, `DCGM_FI_DEV_FB_FREE`, `DCGM_FI_DEV_GPU_TEMP` with `Hostname`/`gpu`/`UUID` labels; node-exporter exposes CPU and memory. Lane G1 reuses the existing DCGM query set (`model-residency.service.ts:264-267`, `max by (gpu)`, never by pod) and degrades to `unavailable` when absent. Load for `text`/`tts`/`nlp`/`guardrail` is per service, not per replica (static Service scrapes; hub note `inference-metric-label-shape`); vLLM series carry the per-card instance in `service`, not the pool.
+- GPU time estimate = sum of attempt processing time for attempts served by a HOPE-hosted local engine (built-in connection, `locality = local`); batching makes it an upper bound. Labelled "Estimated" everywhere.
+
+## Current State Evaluation (dev-2.3 `86ee7b5bc`, 2026-11-11)
+| Need | Exists | Gap |
+|---|---|---|
+| Capacity | per-card DCGM join in the vLLM fleet (`model-residency/vllm-gpu-capacity.ts`), CPU summary panel | no time series, no node view, no temperature/util |
+| Scale | placement MR flow with lifecycle (`services/vllm-placement/**`, `PUT vllm/placement`) | no per-service replica editor, no policy, no recommendation |
+| New instance / release | `PUT/DELETE vllm/pools/:pool`, load/unload/pins, placement | spread over dialogs; no guided flow; no registry compatibility filter |
+| Attach to built-in services | residency load/unload/link/policies (LM Studio, vLLM; tts via agent) | no single per-service view; `hope-services` (60 s) and residency are separate reads |
+| Workload | inference activity summary/providers/requests with filters (`ai-inference-activity.service.ts`) | no group-by breakdown, no GPU time |
+| Operations | history from the audit log (`model-residency-history.service.ts`), placement status record | not one feed; placement/pool/policy actions to be verified in history |
+
+## Design (gate G-1)
+Boards (AI Platform page, all `Proposed`): ModelResidency (Overview), -States, -Services, -Service (sheet: Resources), -Scaling, -NewInstance, -NewInstance-Place, -NewInstance-Progress, -Release, -Attach, -Workload, -Operations. Existing Detail / Load / History / Confirms / Readiness boards stay and sit under the Models tab.
+
+## Contracts (frozen 2026-11-12 at G-1, before lanes)
+Fixtures in `tests/contracts/` (`model-residency-capacity`, `model-residency-services`, `inference-activity-breakdown`, `vllm-autoscale` `.fixture.json`; each `$comment` is normative and its numbers mirror the board mock data); every route under `admin/model-residency` keeps the existing class gate.
+
+- **C-1 capacity** `GET admin/model-residency/capacity?window=1h|6h|24h` → `model-residency-capacity.fixture.json`: `{ observedAt, window, stepSeconds, sources: { gpu: 'available'|'unavailable', host: 'available'|'unavailable', reason: string|null }, totals: { gpuMemUsedMiB, gpuMemTotalMiB, gpuUtilPct, cpuUsedCores, cpuTotalCores, hostMemUsedMiB, hostMemTotalMiB } (each number|null), nodes: [{ node, cpu: { usedCores, totalCores, series: [[epochSec, value]] }, memory: { usedMiB, totalMiB, series }, cards: [{ index, uuid, name, totalMiB, usedMiB, headroomLineMiB, headroomMiB (= line − used, negative when over the line; line from the fleet rule, OD-9), utilPct, temperatureC, series: { utilPct, usedMiB } }] }] }`.
+- **C-2 services** `GET admin/model-residency/services` → `model-residency-services.fixture.json`: `{ observedAt, data: [{ key, kind: 'model-server'|'service', name, health: 'healthy'|'degraded'|'unreachable'|'starting'|'stale'|'unknown', lastReportAt, replicas: { ready, desired }|null, resources: { cards: [{ index, reservedMiB|null }], vramReservedMiB|null, cpuCores|null }, models: [{ modelKey, state }], uses: string[], load: { value, unit: 'req/s'|'req/min'|'sessions'|'jobs', limit|null }|null, scaling: { mode: 'manual'|'autoscale', enforced: false, recommendation: C-4 recommendation|null }, controls: { placement, attach, load } }] }`. Keys: `vllm:<pool>`, `lmstudio:<slug>`, `ollama:<slug>`, `tts`, `stt`, `stt-worker`, `nlp`, `guardrail`, `text`, `harness`.
+- **C-3 workload** `GET admin/inference-activity/breakdown?groupBy=service|model|operation|tenant&from&to[&measure=requests|gpuSeconds|failures&tenantId&service&model&operation]` → `inference-activity-breakdown.fixture.json`: `{ from, to, bucketSeconds, groupBy, totals: { requests, failedRequests, failurePct, p95LatencyMs, gpuSeconds }, groups: [{ key, label, requests, failedRequests, failurePct, p95LatencyMs, gpuSeconds|null, gpuSharePct|null, remote, buckets: [{ bucketStart, requests, gpuSeconds }] }], other: same shape without key|null }` — top 8 groups by the requested measure, window ≤ 7 days (OD-8 of TASK-1166).
+- **C-4 autoscale** setting `vllm.autoscale` (global-kv, platform tier, SYSTEM only) `{ [pool]: { mode, minReplicas, maxReplicas, signal: 'final_text_p95'|'rps_per_replica'|'queue_depth', target, scaleUpAfterSeconds, scaleDownAfterSeconds } }`; routes `GET|PUT admin/model-residency/vllm/pools/:pool/autoscale` (PUT body = policy + `reason`) → `vllm-autoscale.fixture.json`: `{ pool, policy|null, enforced: false, scalerInstalled: false, signal: { name, value|null, unit, aboveTargetSeconds|null }, recommendation: { action: 'scale_up'|'scale_down'|'none', replicas, fitReplicas, cardHint: { index, freeMiB }|null, reason } }`. Pure function `recommendReplicas()` in `services/model-residency/autoscale/vllm-autoscale.recommend.ts` (owned by G2, imported by G1).
+- **C-5 console seams** component names the tab shell imports: `overview/overview-tab`, `services/services-tab`, `services/service-sheet`, `scaling/service-scaling-tab`, `new-instance/new-instance-sheet`, `release/release-dialogs`, `attach/attach-model-sheet`, `workload/workload-tab`, `operations/operations-tab` under `features/model-residency/components/`. Each lane adds its hooks in its own `api/<area>.ts`; no lane edits `api/hooks.ts`, `api/index.ts` or another lane's folder.
+
+## Implementation Plan (lanes, after G-1)
+| Lane | Agent / tier | Owns | Work |
+|---|---|---|---|
+| G1 capacity + services | hope-lane-deep, opus medium | `packages/applications/src/services/model-residency/{capacity,services-overview}/**`, new `apps/api/src/modules/model-residency/model-residency-overview.controller.ts`, `model-residency.module.ts`, `model-residency.service.module.ts` | C-1, C-2; history rows for placement / pool / autoscale actions if missing |
+| G2 autoscale | hope-lane-deep, opus medium | `services/model-residency/autoscale/**`, `settings-registry/descriptors/vllm.descriptors.ts`, `vllm-residency.controller.ts` | C-4 setting, validation, audit, routes, `recommendReplicas()` |
+| G3 workload | hope-lane, sonnet | domains `AiInferenceAttemptRepository` (new method only), `ai-inference-attempt/{ai-inference-activity.service.ts,dto/inference-activity-breakdown.*}`, `ai-inference-activity.controller.ts` | C-3 incl. GPU-seconds estimate |
+| C1 shell + overview + services | hope-lane-deep, opus medium | `components/model-residency-screen.tsx`, `components/{overview,services}/**`, `api/{capacity,services}.ts`, route `page.tsx` | tabs, Overview, Services, service sheet Resources/Models |
+| C2 flows | hope-lane, opus medium | `components/{new-instance,scaling,release,attach}/**`, `api/autoscale.ts` | wizard, scaling tab, release confirms, attach sheet |
+| C3 workload + operations | hope-lane, sonnet | `components/{workload,operations}/**`, `api/{workload,operations}.ts` | Workload tab, Operations tab |
+| T e2e | hope-lane, sonnet | `apps/api/tests/e2e/task-1178-model-residency.spec.ts`, `apps/admin-console/tests/e2e/model-residency.task1178.spec.ts` | API e2e on C-1..C-4 incl. authz; console journey spec |
+
+Lane rules: own worktree off `dev-2.3`; run ONLY the test files the lane creates or changes (RED then GREEN); no package suites, typecheck/lint/build, turbo or e2e runs; no `pnpm install`, DB or infra commands; do not load, download or call any model; commit locally, never push, no attribution trailers.
+Frozen seams committed on `dev-2.3` before branching: `packages/applications/src/services/model-residency/autoscale/IVllmAutoscaleService.ts` (C-4 token + types), `apps/admin-console/src/features/model-residency/api/workspace-types.ts` (C-1..C-4 wire types), and C-5 placeholder components for C2/C3 (`scaling/`, `new-instance/`, `release/`, `attach/`, `workload/`, `operations/`). Shared wiring files — `model-residency.service.module.ts`, `services/model-residency/index.ts`, apps/api `model-residency.module.ts`, console `api/index.ts` — are edited by NO lane: each lane reports the exact lines and the orchestrator applies them at merge.
+Merge order: G2 → G1 → G3 → C1 → C2 → C3 → T, then the orchestrator regenerates the five artifacts (`openapi.json`, route manifest, portal admin + business, vox-node `gen:admin`) and runs stage ③ once.
+
+### Test list (one per AC, lowest layer)
+AC-1/2 capacity service unit (Prometheus stub, unavailable path) · AC-3 services-overview unit (fleet + hope-services + agents stubs) · AC-4/5/6 console component tests over the wizard, release and replica editor (MSW) + API e2e for pool/placement refusal shape · AC-7 descriptor validation + service unit + e2e PUT/GET · AC-8 `recommendReplicas` table test · AC-9 attach sheet component test · AC-10 repository/service unit (grouping, top 8 + Other, GPU seconds, remote) + e2e · AC-11 operations tab component test + history unit for new actions · AC-12 e2e: tenant admin 403/404 and API key refused on every new route · AC-13 console Playwright spec + axe, both themes, three widths.
+
+### Test-impact map
+- `features/model-residency/components/__tests__/model-residency-screen*.test.tsx` — the screen becomes a tab shell; assertions on stacked sections move to the tab tests (update, not delete coverage).
+- `gpu-summary-panel`, `cpu-summary-panel`, `attention-strip`, `vllm-residency-panel` tests — components reused inside Overview/Services; keep, update imports if moved.
+- `settings-registry/__tests__/vllm.descriptors*.test.ts` — new key `vllm.autoscale`.
+- `ai-inference-attempt/__tests__/ai-inference-activity*.test.ts` — new method; existing summary tests unchanged.
+- Contract fixtures: four new; `model-residency-catalogue.fixture.json` unchanged.
+- `apps/api/tests/e2e/backend-residuals.spec.ts` — check for route-count / manifest assertions touched by new routes.
+- Generated artifacts: `openapi.json`, `route-manifest.json`, portal admin/business, vox-node admin client.
+
+### Stage ③ gates (orchestrator, once after the last merge)
+`pnpm turbo run build lint typecheck test --filter=...[86ee7b5bc]`; `api:openapi:check`, `api:portal:check`, `gen:admin:check`; API e2e `task-1178` + `backend-residuals` against the test gateway (8968); console e2e `model-residency.task1178` against `api:dev` + `admin:dev` (no `stack:dev`: it loads an LM Studio model); rule-13 runtime check in both themes with axe.
+
+## Open questions for G-1 (recommended answers)
+| # | Question | Recommendation |
+|---|---|---|
+| OQ-1 | Autoscale setting name and home | `vllm.autoscale` global-kv beside `vllm.pools`, platform tier only (tenants never scale platform engines) |
+| OQ-2 | GPU-time definition | Attempt processing time for HOPE-hosted local engines, labelled Estimated (upper bound under batching) |
+| OQ-3 | Local e2e infra | Docker (OrbStack) is not running; the orchestrator starts OrbStack, `pnpm infra:test:up` + test DB reset for API e2e, and `api:dev` + `admin:dev` against the dev DB for the console spec; reset the test DB afterwards |
+| OQ-4 | Responsive boards | Not redrawn in this wave; the runtime check at 390/820/1440 is the gate, the old `ModelResidency-Responsive` board is marked superseded |
+
+## Implementation Summary
+_Pending._
+
+## Change History
+| Date | Change |
+|---|---|
+| 2026-11-11 | Ticket created; OD-1 to OD-4 recorded; design brief and board wave started; plan drafted for gate G-1 |
+| 2026-11-11 | 12 boards written by 4 parallel authors, cross-checked (scale-down capacity, replica fit and tts model list made consistent), published to the canvas `GSGW4Epk6UkTeJaH2Ubhxg` version `1794415769-c2d7` and synced to the hub (`b037e78`). Review list: hub `designs/hope-v2/platform-console/REVIEW.md` → TASK-1178 |
+| 2026-11-12 | G-1 approved by the owner (OD-5 to OD-9). Four contract fixtures frozen; C-1 gains `headroomLineMiB` and signed `headroomMiB` (OD-9), C-3 gains `measure` |

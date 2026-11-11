@@ -1,0 +1,95 @@
+{
+  "$comment": "TASK-1178 C-4 \u2014 the vLLM autoscale POLICY (OD-3: saved configuration that drives a recommendation; NOTHING scales on its own \u2014 KEDA is not installed, TASK-1174 OQ-4). FROZEN at gate G-1 (2026-11-12). Producer G2: setting descriptor `vllm.autoscale` (global-kv, platform tier = SYSTEM only, beside `vllm.pools`), service, routes on the vLLM residency controller, pure `recommendReplicas()` in packages/applications/src/services/model-residency/autoscale/vllm-autoscale.recommend.ts. Consumers: G1 (embeds `recommendation` in each vllm:* row of C-2) and C2 (Scaling tab). Routes GET|PUT /api/v1/admin/model-residency/vllm/pools/:pool/autoscale, same class gate as every residency route. PUT body = policy fields + non-empty `reason`; validation 0 <= minReplicas <= maxReplicas <= 16, target > 0, scaleUp/DownAfterSeconds in 30..3600; unknown pool -> 404 { code: 'VLLM_POOL_NOT_FOUND' }; invalid -> 400 { code: 'AUTOSCALE_POLICY_INVALID', message, field }. Every PUT is audited (sys-event on ResourceType ModelResidencyPolicy, action `autoscale.update`, with pool, before, after, reason) so it shows in history / Operations. GET on a pool with no policy answers policy:null and recommendation.action 'none'. Units: final_text_p95 -> 's', rps_per_replica -> 'req/s', queue_depth -> 'requests'. `replicas` = the count the recommendation asks for, clamped to [min, max] and to fitReplicas; `fitReplicas` = running replicas + extra copies that fit under the headroom line of some card now; `cardHint` = the card with the most free memory that fits one more copy (freeMiB = totalMiB - usedMiB), null when none fits or action is not scale_up. signal.value null when Prometheus has no series -> action 'none' with the reason. The recommendation follows the policy windows: scale_up only when aboveTargetSeconds >= scaleUpAfterSeconds; scale_down only when the signal has been below target for scaleDownAfterSeconds.",
+  "enums": {
+    "mode": [
+      "manual",
+      "autoscale"
+    ],
+    "signal": [
+      "final_text_p95",
+      "rps_per_replica",
+      "queue_depth"
+    ],
+    "action": [
+      "scale_up",
+      "scale_down",
+      "none"
+    ]
+  },
+  "setting": {
+    "key": "vllm.autoscale",
+    "value": {
+      "asr": {
+        "mode": "autoscale",
+        "minReplicas": 1,
+        "maxReplicas": 3,
+        "signal": "final_text_p95",
+        "target": 1.0,
+        "scaleUpAfterSeconds": 120,
+        "scaleDownAfterSeconds": 900
+      }
+    }
+  },
+  "put": {
+    "path": "PUT /api/v1/admin/model-residency/vllm/pools/asr/autoscale",
+    "body": {
+      "mode": "autoscale",
+      "minReplicas": 1,
+      "maxReplicas": 3,
+      "signal": "final_text_p95",
+      "target": 1.0,
+      "scaleUpAfterSeconds": 120,
+      "scaleDownAfterSeconds": 900,
+      "reason": "Clinic peak pushes final-text p95 over 1 s"
+    }
+  },
+  "response": {
+    "pool": "asr",
+    "policy": {
+      "mode": "autoscale",
+      "minReplicas": 1,
+      "maxReplicas": 3,
+      "signal": "final_text_p95",
+      "target": 1.0,
+      "scaleUpAfterSeconds": 120,
+      "scaleDownAfterSeconds": 900
+    },
+    "enforced": false,
+    "scalerInstalled": false,
+    "signal": {
+      "name": "final_text_p95",
+      "value": 1.44,
+      "unit": "s",
+      "aboveTargetSeconds": 720
+    },
+    "recommendation": {
+      "action": "scale_up",
+      "replicas": 3,
+      "fitReplicas": 3,
+      "cardHint": {
+        "index": 2,
+        "freeMiB": 39834
+      },
+      "reason": "Final-text p95 has been 1.44 s, above the 1.0 s target, for 12 min. 3 replicas fit now: the 2 running plus 1 on GPU 2."
+    }
+  },
+  "$noPolicyExample": {
+    "pool": "chat",
+    "policy": null,
+    "enforced": false,
+    "scalerInstalled": false,
+    "signal": {
+      "name": "final_text_p95",
+      "value": null,
+      "unit": "s",
+      "aboveTargetSeconds": null
+    },
+    "recommendation": {
+      "action": "none",
+      "replicas": 1,
+      "fitReplicas": 1,
+      "cardHint": null,
+      "reason": "No autoscale policy is saved for this pool."
+    }
+  }
+}

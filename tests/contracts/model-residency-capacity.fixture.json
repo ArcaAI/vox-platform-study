@@ -1,0 +1,316 @@
+{
+  "$comment": "TASK-1178 C-1 \u2014 GET /api/v1/admin/model-residency/capacity?window=1h|6h|24h. FROZEN at gate G-1 (2026-11-12). Producer lane G1 (applications capacity service + overview controller); consumer lane C1 (console Overview). Numbers mirror the board mock data (brief task-1178-model-residency-ux.md). Platform-admin only, same class gate as every admin/model-residency route (@ForbidApiKey, manage:ModelResidencyPolicy). GPU figures from DCGM (DCGM_FI_DEV_FB_USED / FB_FREE / GPU_UTIL / GPU_TEMP, aggregated `max by (gpu)` per Hostname, never by pod \u2014 reuse the query set in model-residency.service.ts); host figures from node-exporter. stepSeconds: 1h\u219260, 6h\u2192300, 24h\u2192900; series are [epochSeconds, value] oldest first. headroomLineMiB is the used level above which the card is over headroom, computed with the SAME rule the vLLM fleet already applies (TASK-1165 OD-4: 1 GiB + 24 h peak of other workloads, see model-residency/vllm-gpu-capacity.ts) \u2014 never a fixed percentage; headroomMiB = headroomLineMiB \u2212 usedMiB and is NEGATIVE when the card is over its line (GPU 1 here). gpuUtilPct total = mean of card utilPct. When DCGM has no series: sources.gpu='unavailable', reason set, GPU totals null, nodes[].cards = [] \u2014 still HTTP 200 (AC-2). Same for host figures when node-exporter is absent. A node without GPUs has cards = [].",
+  "path": "GET /api/v1/admin/model-residency/capacity?window=1h",
+  "enums": {
+    "window": [
+      "1h",
+      "6h",
+      "24h"
+    ],
+    "source": [
+      "available",
+      "unavailable"
+    ]
+  },
+  "response": {
+    "observedAt": "2026-11-03T09:00:00Z",
+    "window": "1h",
+    "stepSeconds": 60,
+    "sources": {
+      "gpu": "available",
+      "host": "available",
+      "reason": null
+    },
+    "totals": {
+      "gpuMemUsedMiB": 74240,
+      "gpuMemTotalMiB": 131072,
+      "gpuUtilPct": 43,
+      "cpuUsedCores": 43.5,
+      "cpuTotalCores": 128,
+      "hostMemUsedMiB": 192512,
+      "hostMemTotalMiB": 524288
+    },
+    "nodes": [
+      {
+        "node": "node-gpu-01",
+        "cpu": {
+          "usedCores": 24.1,
+          "totalCores": 64,
+          "series": [
+            [
+              1793696280,
+              22.8
+            ],
+            [
+              1793696340,
+              23.5
+            ],
+            [
+              1793696400,
+              24.1
+            ]
+          ]
+        },
+        "memory": {
+          "usedMiB": 110592,
+          "totalMiB": 262144,
+          "series": [
+            [
+              1793696280,
+              109568
+            ],
+            [
+              1793696340,
+              110080
+            ],
+            [
+              1793696400,
+              110592
+            ]
+          ]
+        },
+        "cards": [
+          {
+            "index": 0,
+            "uuid": "GPU-0a1b2c3d",
+            "name": "NVIDIA A100-SXM4-40GB",
+            "totalMiB": 40960,
+            "usedMiB": 27136,
+            "headroomLineMiB": 36864,
+            "headroomMiB": 9728,
+            "utilPct": 71,
+            "temperatureC": 68,
+            "series": {
+              "utilPct": [
+                [
+                  1793696280,
+                  66
+                ],
+                [
+                  1793696340,
+                  69
+                ],
+                [
+                  1793696400,
+                  71
+                ]
+              ],
+              "usedMiB": [
+                [
+                  1793696280,
+                  26624
+                ],
+                [
+                  1793696340,
+                  26880
+                ],
+                [
+                  1793696400,
+                  27136
+                ]
+              ]
+            }
+          },
+          {
+            "index": 1,
+            "uuid": "GPU-1e2f3a4b",
+            "name": "NVIDIA A100-SXM4-40GB",
+            "totalMiB": 40960,
+            "usedMiB": 37786,
+            "headroomLineMiB": 36864,
+            "headroomMiB": -922,
+            "utilPct": 58,
+            "temperatureC": 64,
+            "series": {
+              "utilPct": [
+                [
+                  1793696280,
+                  52
+                ],
+                [
+                  1793696340,
+                  55
+                ],
+                [
+                  1793696400,
+                  58
+                ]
+              ],
+              "usedMiB": [
+                [
+                  1793696280,
+                  37274
+                ],
+                [
+                  1793696340,
+                  37530
+                ],
+                [
+                  1793696400,
+                  37786
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "node": "node-gpu-02",
+        "cpu": {
+          "usedCores": 6.4,
+          "totalCores": 32,
+          "series": [
+            [
+              1793696280,
+              6.1
+            ],
+            [
+              1793696340,
+              6.3
+            ],
+            [
+              1793696400,
+              6.4
+            ]
+          ]
+        },
+        "memory": {
+          "usedMiB": 40960,
+          "totalMiB": 131072,
+          "series": [
+            [
+              1793696280,
+              40448
+            ],
+            [
+              1793696340,
+              40704
+            ],
+            [
+              1793696400,
+              40960
+            ]
+          ]
+        },
+        "cards": [
+          {
+            "index": 2,
+            "uuid": "GPU-5c6d7e8f",
+            "name": "NVIDIA L40S",
+            "totalMiB": 49152,
+            "usedMiB": 9318,
+            "headroomLineMiB": 44236,
+            "headroomMiB": 34918,
+            "utilPct": 0,
+            "temperatureC": 41,
+            "series": {
+              "utilPct": [
+                [
+                  1793696280,
+                  0
+                ],
+                [
+                  1793696340,
+                  0
+                ],
+                [
+                  1793696400,
+                  0
+                ]
+              ],
+              "usedMiB": [
+                [
+                  1793696280,
+                  8806
+                ],
+                [
+                  1793696340,
+                  9062
+                ],
+                [
+                  1793696400,
+                  9318
+                ]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "node": "node-cpu-01",
+        "cpu": {
+          "usedCores": 13.0,
+          "totalCores": 32,
+          "series": [
+            [
+              1793696280,
+              12.2
+            ],
+            [
+              1793696340,
+              12.6
+            ],
+            [
+              1793696400,
+              13.0
+            ]
+          ]
+        },
+        "memory": {
+          "usedMiB": 40960,
+          "totalMiB": 131072,
+          "series": [
+            [
+              1793696280,
+              40448
+            ],
+            [
+              1793696340,
+              40704
+            ],
+            [
+              1793696400,
+              40960
+            ]
+          ]
+        },
+        "cards": []
+      }
+    ]
+  },
+  "$unavailableExample": {
+    "observedAt": "2026-11-03T09:00:00Z",
+    "window": "1h",
+    "stepSeconds": 60,
+    "sources": {
+      "gpu": "unavailable",
+      "host": "available",
+      "reason": "No DCGM series in Prometheus for the last 5 minutes"
+    },
+    "totals": {
+      "gpuMemUsedMiB": null,
+      "gpuMemTotalMiB": null,
+      "gpuUtilPct": null,
+      "cpuUsedCores": 13.0,
+      "cpuTotalCores": 32,
+      "hostMemUsedMiB": 40960,
+      "hostMemTotalMiB": 131072
+    },
+    "nodes": [
+      {
+        "node": "node-cpu-01",
+        "cpu": {
+          "usedCores": 13.0,
+          "totalCores": 32,
+          "series": []
+        },
+        "memory": {
+          "usedMiB": 40960,
+          "totalMiB": 131072,
+          "series": []
+        },
+        "cards": []
+      }
+    ]
+  }
+}

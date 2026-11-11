@@ -1,0 +1,284 @@
+{
+  "$comment": "TASK-1178 C-3 \u2014 GET /api/v1/admin/inference-activity/breakdown?groupBy=service|model|operation|tenant&from&to[&tenantId&service&model&operation&measure=requests|gpuSeconds|failures]. FROZEN at gate G-1 (2026-11-12). Producer G3 (AiInferenceAttemptRepository new aggregate method + ai-inference-activity.service + controller, same class gate as the existing inference-activity routes); consumer C3 (Workload tab). Window <= 7 days (else 400 { code: 'WINDOW_TOO_LARGE' }); bucketSeconds = 3600 for windows <= 48 h, else 21600. groups = top 8 by `measure` (default requests), the rest folded into `other` (same shape, no key; null when nothing is left). A request = one inference REQUEST (not attempt); failedRequests = requests whose final outcome failed. p95LatencyMs over request latency. GPU time (OD-4, OQ-2) is an ESTIMATE: sum of attempt processing time for attempts served by a HOPE-hosted local engine (built-in connection, locality local) \u2014 an upper bound under batching; gpuSeconds null and remote:true for groups served only by remote/cloud providers; gpuSharePct = group gpuSeconds / totals.gpuSeconds x 100, null when gpuSeconds is null. For groupBy=tenant, key = tenantId and label = tenant name; groupBy=operation, label = the operation's display name. Totals cover the whole filtered window, not just the top 8.",
+  "path": "GET /api/v1/admin/inference-activity/breakdown?groupBy=model&from=2026-11-02T09:00:00Z&to=2026-11-03T09:00:00Z",
+  "enums": {
+    "groupBy": [
+      "service",
+      "model",
+      "operation",
+      "tenant"
+    ],
+    "measure": [
+      "requests",
+      "gpuSeconds",
+      "failures"
+    ]
+  },
+  "response": {
+    "from": "2026-11-02T09:00:00Z",
+    "to": "2026-11-03T09:00:00Z",
+    "bucketSeconds": 3600,
+    "groupBy": "model",
+    "totals": {
+      "requests": 48210,
+      "failedRequests": 916,
+      "failurePct": 1.9,
+      "p95LatencyMs": 2800,
+      "gpuSeconds": 113040
+    },
+    "groups": [
+      {
+        "key": "whisper-large-v3",
+        "label": "whisper-large-v3",
+        "requests": 14880,
+        "failedRequests": 300,
+        "failurePct": 2.0,
+        "p95LatencyMs": 3400,
+        "gpuSeconds": 70560,
+        "gpuSharePct": 62.4,
+        "remote": false,
+        "buckets": [
+          {
+            "bucketStart": "2026-11-03T06:00:00Z",
+            "requests": 610,
+            "gpuSeconds": 2890
+          },
+          {
+            "bucketStart": "2026-11-03T07:00:00Z",
+            "requests": 640,
+            "gpuSeconds": 3030
+          },
+          {
+            "bucketStart": "2026-11-03T08:00:00Z",
+            "requests": 655,
+            "gpuSeconds": 3100
+          }
+        ]
+      },
+      {
+        "key": "gpt-4.1",
+        "label": "gpt-4.1",
+        "requests": 9820,
+        "failedRequests": 210,
+        "failurePct": 2.1,
+        "p95LatencyMs": 4100,
+        "gpuSeconds": null,
+        "gpuSharePct": null,
+        "remote": true,
+        "buckets": [
+          {
+            "bucketStart": "2026-11-03T06:00:00Z",
+            "requests": 400,
+            "gpuSeconds": null
+          },
+          {
+            "bucketStart": "2026-11-03T07:00:00Z",
+            "requests": 420,
+            "gpuSeconds": null
+          },
+          {
+            "bucketStart": "2026-11-03T08:00:00Z",
+            "requests": 430,
+            "gpuSeconds": null
+          }
+        ]
+      },
+      {
+        "key": "gemma-4-e2b-it-qat",
+        "label": "gemma-4-e2b-it-qat",
+        "requests": 7410,
+        "failedRequests": 171,
+        "failurePct": 2.3,
+        "p95LatencyMs": 2600,
+        "gpuSeconds": 22320,
+        "gpuSharePct": 19.7,
+        "remote": false,
+        "buckets": [
+          {
+            "bucketStart": "2026-11-03T06:00:00Z",
+            "requests": 300,
+            "gpuSeconds": 900
+          },
+          {
+            "bucketStart": "2026-11-03T07:00:00Z",
+            "requests": 320,
+            "gpuSeconds": 960
+          },
+          {
+            "bucketStart": "2026-11-03T08:00:00Z",
+            "requests": 325,
+            "gpuSeconds": 980
+          }
+        ]
+      },
+      {
+        "key": "gliner2-guardrails-pii-multi",
+        "label": "gliner2-guardrails-pii-multi",
+        "requests": 6120,
+        "failedRequests": 60,
+        "failurePct": 1.0,
+        "p95LatencyMs": 180,
+        "gpuSeconds": 3240,
+        "gpuSharePct": 2.9,
+        "remote": false,
+        "buckets": [
+          {
+            "bucketStart": "2026-11-03T06:00:00Z",
+            "requests": 250,
+            "gpuSeconds": 130
+          },
+          {
+            "bucketStart": "2026-11-03T07:00:00Z",
+            "requests": 262,
+            "gpuSeconds": 140
+          },
+          {
+            "bucketStart": "2026-11-03T08:00:00Z",
+            "requests": 270,
+            "gpuSeconds": 143
+          }
+        ]
+      },
+      {
+        "key": "medgemma-7b-q4",
+        "label": "medgemma-7b-q4",
+        "requests": 3050,
+        "failedRequests": 90,
+        "failurePct": 3.0,
+        "p95LatencyMs": 3900,
+        "gpuSeconds": 11160,
+        "gpuSharePct": 9.9,
+        "remote": false,
+        "buckets": [
+          {
+            "bucketStart": "2026-11-03T06:00:00Z",
+            "requests": 125,
+            "gpuSeconds": 455
+          },
+          {
+            "bucketStart": "2026-11-03T07:00:00Z",
+            "requests": 130,
+            "gpuSeconds": 476
+          },
+          {
+            "bucketStart": "2026-11-03T08:00:00Z",
+            "requests": 134,
+            "gpuSeconds": 490
+          }
+        ]
+      },
+      {
+        "key": "gliner-medical-ner",
+        "label": "gliner-medical-ner",
+        "requests": 3170,
+        "failedRequests": 40,
+        "failurePct": 1.3,
+        "p95LatencyMs": 240,
+        "gpuSeconds": 4320,
+        "gpuSharePct": 3.8,
+        "remote": false,
+        "buckets": [
+          {
+            "bucketStart": "2026-11-03T06:00:00Z",
+            "requests": 130,
+            "gpuSeconds": 177
+          },
+          {
+            "bucketStart": "2026-11-03T07:00:00Z",
+            "requests": 136,
+            "gpuSeconds": 185
+          },
+          {
+            "bucketStart": "2026-11-03T08:00:00Z",
+            "requests": 140,
+            "gpuSeconds": 190
+          }
+        ]
+      },
+      {
+        "key": "claude-sonnet-5-5",
+        "label": "claude-sonnet-5-5",
+        "requests": 1670,
+        "failedRequests": 25,
+        "failurePct": 1.5,
+        "p95LatencyMs": 5200,
+        "gpuSeconds": null,
+        "gpuSharePct": null,
+        "remote": true,
+        "buckets": [
+          {
+            "bucketStart": "2026-11-03T06:00:00Z",
+            "requests": 68,
+            "gpuSeconds": null
+          },
+          {
+            "bucketStart": "2026-11-03T07:00:00Z",
+            "requests": 72,
+            "gpuSeconds": null
+          },
+          {
+            "bucketStart": "2026-11-03T08:00:00Z",
+            "requests": 74,
+            "gpuSeconds": null
+          }
+        ]
+      },
+      {
+        "key": "kokoro-82m",
+        "label": "kokoro-82m",
+        "requests": 1410,
+        "failedRequests": 10,
+        "failurePct": 0.7,
+        "p95LatencyMs": 900,
+        "gpuSeconds": 1440,
+        "gpuSharePct": 1.3,
+        "remote": false,
+        "buckets": [
+          {
+            "bucketStart": "2026-11-03T06:00:00Z",
+            "requests": 58,
+            "gpuSeconds": 59
+          },
+          {
+            "bucketStart": "2026-11-03T07:00:00Z",
+            "requests": 61,
+            "gpuSeconds": 62
+          },
+          {
+            "bucketStart": "2026-11-03T08:00:00Z",
+            "requests": 62,
+            "gpuSeconds": 63
+          }
+        ]
+      }
+    ],
+    "other": {
+      "label": "Other",
+      "requests": 680,
+      "failedRequests": 10,
+      "failurePct": 1.5,
+      "p95LatencyMs": 2100,
+      "gpuSeconds": 0,
+      "gpuSharePct": 0.0,
+      "remote": false,
+      "buckets": [
+        {
+          "bucketStart": "2026-11-03T06:00:00Z",
+          "requests": 28,
+          "gpuSeconds": 0
+        },
+        {
+          "bucketStart": "2026-11-03T07:00:00Z",
+          "requests": 29,
+          "gpuSeconds": 0
+        },
+        {
+          "bucketStart": "2026-11-03T08:00:00Z",
+          "requests": 30,
+          "gpuSeconds": 0
+        }
+      ]
+    }
+  },
+  "$note": "Buckets are truncated to three hours in this fixture for size; a real 24 h window returns 24 buckets."
+}

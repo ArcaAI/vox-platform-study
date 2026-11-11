@@ -1,0 +1,484 @@
+{
+  "$comment": "TASK-1178 C-2 \u2014 GET /api/v1/admin/model-residency/services. FROZEN at gate G-1 (2026-11-12). Producer G1 (services-overview service composing: vLLM fleet + pools + placement status, residency catalogue/agent reports for LM Studio / Ollama / tts / nlp, `hope-services` health, Prometheus load); consumer C1 (Services tab, service sheet) and C2 (sheet Scaling/Resources). One row per built-in inference service, model servers first (kind 'model-server': vllm:<pool>, lmstudio:<slug>, ollama:<slug>, tts) then services (stt, stt-worker, nlp, guardrail, text, harness), each group in this order. Same class gate as every residency route. health: 'stale' when the last residency-agent report is older than the existing freshness threshold; 'starting' while ready < desired after a change; 'unreachable' when the health probe fails. replicas null when unknown. resources.cards[].reservedMiB is the vLLM reservation (pool gpuMemoryUtilization x card total) and null for engines that do not reserve; vramReservedMiB is the sum of reservations or the resident model footprint for non-reserving engines, null when unknown. load is per SERVICE (static Service scrapes) and for vLLM per pool summed over per-card instances; null when Prometheus has no series; limit = the measured per-pool limit when known. uses = keys of other rows this service depends on. scaling.recommendation is the C-4 recommendation for vllm:* rows with a saved policy, else null; enforced is always false (no scaler). controls say which console actions apply: placement (replica/card edits through the placement merge request \u2014 vLLM pools only), attach (models can be attached), load (load/unload through residency).",
+  "path": "GET /api/v1/admin/model-residency/services",
+  "enums": {
+    "kind": [
+      "model-server",
+      "service"
+    ],
+    "health": [
+      "healthy",
+      "degraded",
+      "unreachable",
+      "starting",
+      "stale",
+      "unknown"
+    ],
+    "loadUnit": [
+      "req/s",
+      "req/min",
+      "sessions",
+      "jobs"
+    ],
+    "modelState": [
+      "loaded",
+      "loading",
+      "unloading",
+      "not_loaded",
+      "failed",
+      "unknown"
+    ]
+  },
+  "response": {
+    "observedAt": "2026-11-03T09:00:00Z",
+    "data": [
+      {
+        "key": "vllm:asr",
+        "kind": "model-server",
+        "name": "vLLM \u00b7 asr",
+        "health": "healthy",
+        "lastReportAt": "2026-11-03T09:00:00Z",
+        "replicas": {
+          "ready": 2,
+          "desired": 2
+        },
+        "resources": {
+          "cards": [
+            {
+              "index": 0,
+              "reservedMiB": 10240
+            },
+            {
+              "index": 1,
+              "reservedMiB": 10240
+            }
+          ],
+          "vramReservedMiB": 20480,
+          "cpuCores": null
+        },
+        "models": [
+          {
+            "modelKey": "whisper-large-v3",
+            "state": "loaded"
+          }
+        ],
+        "uses": [],
+        "load": {
+          "value": 10.6,
+          "unit": "req/s",
+          "limit": 12
+        },
+        "scaling": {
+          "mode": "autoscale",
+          "enforced": false,
+          "recommendation": {
+            "action": "scale_up",
+            "replicas": 3,
+            "fitReplicas": 3,
+            "cardHint": {
+              "index": 2,
+              "freeMiB": 39834
+            },
+            "reason": "Final-text p95 has been 1.44 s, above the 1.0 s target, for 12 min. 3 replicas fit now: the 2 running plus 1 on GPU 2."
+          }
+        },
+        "controls": {
+          "placement": true,
+          "attach": true,
+          "load": true
+        }
+      },
+      {
+        "key": "vllm:chat",
+        "kind": "model-server",
+        "name": "vLLM \u00b7 chat",
+        "health": "starting",
+        "lastReportAt": "2026-11-03T09:00:00Z",
+        "replicas": {
+          "ready": 0,
+          "desired": 1
+        },
+        "resources": {
+          "cards": [
+            {
+              "index": 1,
+              "reservedMiB": 22528
+            }
+          ],
+          "vramReservedMiB": 22528,
+          "cpuCores": null
+        },
+        "models": [
+          {
+            "modelKey": "qwen3-8b",
+            "state": "loading"
+          }
+        ],
+        "uses": [],
+        "load": null,
+        "scaling": {
+          "mode": "manual",
+          "enforced": false,
+          "recommendation": null
+        },
+        "controls": {
+          "placement": true,
+          "attach": true,
+          "load": true
+        }
+      },
+      {
+        "key": "lmstudio:lab",
+        "kind": "model-server",
+        "name": "LM Studio (lab)",
+        "health": "healthy",
+        "lastReportAt": "2026-11-03T09:00:00Z",
+        "replicas": {
+          "ready": 1,
+          "desired": 1
+        },
+        "resources": {
+          "cards": [
+            {
+              "index": 0,
+              "reservedMiB": null
+            }
+          ],
+          "vramReservedMiB": 9011,
+          "cpuCores": null
+        },
+        "models": [
+          {
+            "modelKey": "gemma-4-e2b-it-qat",
+            "state": "loaded"
+          },
+          {
+            "modelKey": "medgemma-7b-q4",
+            "state": "loaded"
+          }
+        ],
+        "uses": [],
+        "load": {
+          "value": 38,
+          "unit": "req/min",
+          "limit": null
+        },
+        "scaling": {
+          "mode": "manual",
+          "enforced": false,
+          "recommendation": null
+        },
+        "controls": {
+          "placement": false,
+          "attach": true,
+          "load": true
+        }
+      },
+      {
+        "key": "ollama:gpu-2",
+        "kind": "model-server",
+        "name": "Ollama (GPU-2)",
+        "health": "unreachable",
+        "lastReportAt": "2026-11-03T08:13:00Z",
+        "replicas": {
+          "ready": 0,
+          "desired": 1
+        },
+        "resources": {
+          "cards": [
+            {
+              "index": 2,
+              "reservedMiB": null
+            }
+          ],
+          "vramReservedMiB": 5018,
+          "cpuCores": null
+        },
+        "models": [
+          {
+            "modelKey": "llama-guard-4",
+            "state": "unknown"
+          }
+        ],
+        "uses": [],
+        "load": {
+          "value": 0,
+          "unit": "req/min",
+          "limit": null
+        },
+        "scaling": {
+          "mode": "manual",
+          "enforced": false,
+          "recommendation": null
+        },
+        "controls": {
+          "placement": false,
+          "attach": true,
+          "load": true
+        }
+      },
+      {
+        "key": "tts",
+        "kind": "model-server",
+        "name": "Text-to-speech",
+        "health": "healthy",
+        "lastReportAt": "2026-11-03T09:00:00Z",
+        "replicas": {
+          "ready": 1,
+          "desired": 1
+        },
+        "resources": {
+          "cards": [
+            {
+              "index": 1,
+              "reservedMiB": null
+            }
+          ],
+          "vramReservedMiB": 1229,
+          "cpuCores": 2
+        },
+        "models": [
+          {
+            "modelKey": "kokoro-82m",
+            "state": "loaded"
+          }
+        ],
+        "uses": [],
+        "load": {
+          "value": 4,
+          "unit": "req/min",
+          "limit": null
+        },
+        "scaling": {
+          "mode": "manual",
+          "enforced": false,
+          "recommendation": null
+        },
+        "controls": {
+          "placement": false,
+          "attach": true,
+          "load": true
+        }
+      },
+      {
+        "key": "stt",
+        "kind": "service",
+        "name": "Speech-to-text",
+        "health": "healthy",
+        "lastReportAt": "2026-11-03T09:00:00Z",
+        "replicas": {
+          "ready": 2,
+          "desired": 2
+        },
+        "resources": {
+          "cards": [],
+          "vramReservedMiB": null,
+          "cpuCores": 8
+        },
+        "models": [],
+        "uses": [
+          "vllm:asr"
+        ],
+        "load": {
+          "value": 18,
+          "unit": "sessions",
+          "limit": null
+        },
+        "scaling": {
+          "mode": "manual",
+          "enforced": false,
+          "recommendation": null
+        },
+        "controls": {
+          "placement": false,
+          "attach": false,
+          "load": false
+        }
+      },
+      {
+        "key": "stt-worker",
+        "kind": "service",
+        "name": "STT worker",
+        "health": "healthy",
+        "lastReportAt": "2026-11-03T09:00:00Z",
+        "replicas": {
+          "ready": 1,
+          "desired": 1
+        },
+        "resources": {
+          "cards": [],
+          "vramReservedMiB": null,
+          "cpuCores": 4
+        },
+        "models": [],
+        "uses": [
+          "vllm:asr"
+        ],
+        "load": {
+          "value": 3,
+          "unit": "jobs",
+          "limit": null
+        },
+        "scaling": {
+          "mode": "manual",
+          "enforced": false,
+          "recommendation": null
+        },
+        "controls": {
+          "placement": false,
+          "attach": false,
+          "load": false
+        }
+      },
+      {
+        "key": "nlp",
+        "kind": "service",
+        "name": "NLP",
+        "health": "stale",
+        "lastReportAt": "2026-11-03T08:57:00Z",
+        "replicas": {
+          "ready": 1,
+          "desired": 1
+        },
+        "resources": {
+          "cards": [
+            {
+              "index": 0,
+              "reservedMiB": null
+            }
+          ],
+          "vramReservedMiB": null,
+          "cpuCores": 6
+        },
+        "models": [
+          {
+            "modelKey": "gliner-medical-ner",
+            "state": "loaded"
+          }
+        ],
+        "uses": [],
+        "load": {
+          "value": 22,
+          "unit": "req/min",
+          "limit": null
+        },
+        "scaling": {
+          "mode": "manual",
+          "enforced": false,
+          "recommendation": null
+        },
+        "controls": {
+          "placement": false,
+          "attach": true,
+          "load": false
+        }
+      },
+      {
+        "key": "guardrail",
+        "kind": "service",
+        "name": "Guardrail",
+        "health": "healthy",
+        "lastReportAt": "2026-11-03T09:00:00Z",
+        "replicas": {
+          "ready": 2,
+          "desired": 2
+        },
+        "resources": {
+          "cards": [],
+          "vramReservedMiB": null,
+          "cpuCores": 4
+        },
+        "models": [
+          {
+            "modelKey": "gliner2-guardrails-pii-multi",
+            "state": "loaded"
+          }
+        ],
+        "uses": [
+          "ollama:gpu-2"
+        ],
+        "load": {
+          "value": 61,
+          "unit": "req/min",
+          "limit": null
+        },
+        "scaling": {
+          "mode": "manual",
+          "enforced": false,
+          "recommendation": null
+        },
+        "controls": {
+          "placement": false,
+          "attach": false,
+          "load": false
+        }
+      },
+      {
+        "key": "text",
+        "kind": "service",
+        "name": "Text",
+        "health": "healthy",
+        "lastReportAt": "2026-11-03T09:00:00Z",
+        "replicas": {
+          "ready": 2,
+          "desired": 2
+        },
+        "resources": {
+          "cards": [],
+          "vramReservedMiB": null,
+          "cpuCores": 2
+        },
+        "models": [],
+        "uses": [],
+        "load": {
+          "value": 140,
+          "unit": "req/min",
+          "limit": null
+        },
+        "scaling": {
+          "mode": "manual",
+          "enforced": false,
+          "recommendation": null
+        },
+        "controls": {
+          "placement": false,
+          "attach": false,
+          "load": false
+        }
+      },
+      {
+        "key": "harness",
+        "kind": "service",
+        "name": "Harness",
+        "health": "healthy",
+        "lastReportAt": "2026-11-03T09:00:00Z",
+        "replicas": {
+          "ready": 1,
+          "desired": 1
+        },
+        "resources": {
+          "cards": [],
+          "vramReservedMiB": null,
+          "cpuCores": 2
+        },
+        "models": [],
+        "uses": [],
+        "load": {
+          "value": 12,
+          "unit": "req/min",
+          "limit": null
+        },
+        "scaling": {
+          "mode": "manual",
+          "enforced": false,
+          "recommendation": null
+        },
+        "controls": {
+          "placement": false,
+          "attach": false,
+          "load": false
+        }
+      }
+    ]
+  }
+}
