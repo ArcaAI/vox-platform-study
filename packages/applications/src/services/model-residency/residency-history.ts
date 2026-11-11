@@ -11,6 +11,13 @@ import { AuditAction } from '@arcaai/domains';
 
 export const RESIDENCY_ACTION_PREFIX = 'model-residency.';
 
+/**
+ * TASK-1178 AC-11 — vLLM pool, placement and autoscale writes audit on the same resource under their own
+ * names; history reads them under the residency prefix. Placement status polls are left out (the
+ * Operations stepper shows the live lifecycle).
+ */
+const OPERATIONS_ACTIONS = new Set(['vllm.pool.upsert', 'vllm.pool.delete', 'vllm.placement.apply', 'autoscale.update']);
+
 /** What the reader needs of an audit record. `AuditLogEntity` satisfies it (its `data` already decrypted). */
 export interface ResidencyAuditRecord {
   id: string;
@@ -72,8 +79,9 @@ export function describeResidencyAudit(record: ResidencyAuditRecord): ResidencyH
   const named = text(data.action);
   let action: string;
   if (named) {
-    if (!named.startsWith(RESIDENCY_ACTION_PREFIX)) return null;
-    action = named;
+    if (OPERATIONS_ACTIONS.has(named)) action = `${RESIDENCY_ACTION_PREFIX}${named}`;
+    else if (named.startsWith(RESIDENCY_ACTION_PREFIX)) action = named;
+    else return null;
   } else {
     const policy = POLICY_WRITE[String(record.action)];
     if (!policy) return null;
@@ -93,7 +101,8 @@ export function describeResidencyAudit(record: ResidencyAuditRecord): ResidencyH
     // A link names its model by `aiModelId` (the engine key it records is not the catalogue key); everything else by `modelRef`.
     modelKey: action === 'model-residency.link' ? null : text(data.modelRef),
     aiModelId: text(data.aiModelId),
-    device: text(data.device),
+    // A pool-level operation (TASK-1178) has no device; its target is the pool.
+    device: text(data.device) ?? text(data.pool),
     reason: text(data.reason),
     outcome: outcomeOf(action, data),
     detail: error ? (text(error.message) ?? text(error.code)) : null,
