@@ -16,6 +16,7 @@ import type {
   AgentTrajectoryStepsPageResponse,
   AiInferenceAttemptPageResponse,
   GenerationMetricsAggregateResponse,
+  InferenceActivityBreakdownResponse,
   InferenceActivityProvidersResponse,
   InferenceActivitySummaryResponse,
   InferenceAttemptActivityPageResponse,
@@ -31,7 +32,7 @@ import type {
  * names the scope in that error's message.
  *
  * Backed by controllers AgentTrajectoryController, AiInferenceAttemptController, InferenceActivityController, InferenceRequestController
- * (9 routes). Several controllers sharing one scope share one
+ * (10 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -129,6 +130,36 @@ export class AdminAgentTrajectoryResource extends AdminResource {
     return this.request<InferenceAttemptActivityPageResponse>({
       method: 'GET',
       path: 'admin/inference-activity/attempts',
+      query: options.query,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Inference workload broken down by service, model, operation or tenant, with an estimated GPU time.
+   *
+   * Per group (top 8 by `measure`, default requests; the rest folded into `other`): requests, failed requests, p95 request latency, ESTIMATED GPU seconds and share, and hourly (6-hourly past 48 h) buckets. GPU time is attempt processing time on HOPE-hosted local engines, an upper bound under batching; groups served only by remote providers have none (`gpuSeconds` null, `remote` true). Totals cover the whole window. The window (`from`, `to`) is required and at most 7 days. A platform admin with no working tenant reads every tenant; a tenant admin reads its own. An unknown or foreign `tenantId` is a 404. Ids, names and numbers only, never a prompt, completion, transcript or audio.
+   *
+   * `GET /api/v1/admin/inference-activity/breakdown` — `InferenceActivityController.breakdown`.
+   */
+  breakdown(
+    options: AdminRequestOptions & {
+      query?: {
+        from: string;
+        groupBy: 'service' | 'model' | 'operation' | 'tenant';
+        measure?: 'requests' | 'gpuSeconds' | 'failures';
+        model?: string;
+        operation?: string;
+        service?: string;
+        tenantId?: string;
+        to: string;
+      };
+    } = {},
+  ): Promise<InferenceActivityBreakdownResponse> {
+    return this.request<InferenceActivityBreakdownResponse>({
+      method: 'GET',
+      path: 'admin/inference-activity/breakdown',
       query: options.query,
       signal: options.signal,
       timeoutMs: options.timeoutMs,

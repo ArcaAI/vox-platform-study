@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 779 component schemas the generated surface transitively
+ * Only the 809 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -4980,6 +4980,21 @@ export interface ImportWorkflowDefinitionRequest {
   targetSlug: string;
 }
 
+export interface InferenceActivityBreakdownResponse {
+  /** 3600 for windows up to 48 h, otherwise 21600. */
+  bucketSeconds: number;
+  /** Start of the window (ISO 8601). */
+  from: string;
+  groupBy: 'service' | 'model' | 'operation' | 'tenant';
+  /** The top 8 groups by the measure. */
+  groups: InferenceBreakdownGroupResponse[];
+  /** Everything past the top 8, folded; null when nothing is left. */
+  other: InferenceBreakdownOtherResponse;
+  /** End of the window (ISO 8601). */
+  to: string;
+  totals: InferenceBreakdownTotalsResponse;
+}
+
 export interface InferenceActivityBucketResponse {
   attempts: number;
   /** Bucket start (ISO 8601); buckets are aligned on `from`. */
@@ -5096,6 +5111,59 @@ export interface InferenceAttemptComputeResponse {
   gpuSource: 'measured' | 'apportioned' | 'unavailable' | null;
   memoryMb: number | null;
   memorySource: 'measured' | 'apportioned' | 'unavailable' | null;
+}
+
+export interface InferenceBreakdownBucketResponse {
+  /** Start of the bucket (ISO 8601). */
+  bucketStart: string;
+  /** Estimated GPU seconds in the bucket; null for a group served only by remote providers. */
+  gpuSeconds: number | null;
+  /** Requests that started in the bucket. */
+  requests: number;
+}
+
+export interface InferenceBreakdownGroupResponse {
+  /** Every bucket of the window, zero-filled. */
+  buckets: InferenceBreakdownBucketResponse[];
+  failedRequests: number;
+  failurePct: number | null;
+  /** Estimated GPU seconds; null when the group was served only by remote providers. */
+  gpuSeconds: number | null;
+  /** gpuSeconds / totals.gpuSeconds x 100; null when gpuSeconds is null. */
+  gpuSharePct: number | null;
+  /** The group key: service, model, operation or tenant id. */
+  key: string;
+  /** Display label; the tenant name for groupBy=tenant, otherwise the key. */
+  label: string;
+  p95LatencyMs: number | null;
+  /** True when the group ran only on remote (cloud or tenant-hosted) providers. */
+  remote: boolean;
+  requests: number;
+}
+
+export interface InferenceBreakdownOtherResponse {
+  buckets: InferenceBreakdownBucketResponse[];
+  failedRequests: number;
+  failurePct: number | null;
+  gpuSeconds: number | null;
+  gpuSharePct: number | null;
+  label: string;
+  p95LatencyMs: number | null;
+  remote: boolean;
+  requests: number;
+}
+
+export interface InferenceBreakdownTotalsResponse {
+  /** Requests whose final status is error or timeout. */
+  failedRequests: number;
+  /** failedRequests / requests x 100, one decimal; null with no requests. */
+  failurePct: number | null;
+  /** ESTIMATED GPU seconds: attempt processing time on HOPE-hosted local engines, an upper bound under batching. Null when none ran locally. */
+  gpuSeconds: number | null;
+  /** p95 request latency in ms over every request; null with no requests. */
+  p95LatencyMs: number | null;
+  /** Requests in the whole filtered window, not only the top groups. */
+  requests: number;
 }
 
 export interface InferenceReadinessResponse {
@@ -6007,6 +6075,81 @@ export interface ModelRegistryAccessResponse {
   tenantManagementEnabled: boolean;
 }
 
+export interface ModelResidencyCapacityCard {
+  /** The used level above which the card is over headroom — the vLLM fleet rule (TASK-1165 OD-4: headroom + 24 h peak of other workloads), never a fixed percentage. */
+  headroomLineMiB: number;
+  /** `headroomLineMiB − usedMiB`; negative when the card is over its line. */
+  headroomMiB: number;
+  /** DCGM `gpu` label (physical index). */
+  index: number;
+  name: string;
+  series: ModelResidencyCapacityCardSeries;
+  temperatureC: number | null;
+  totalMiB: number;
+  usedMiB: number;
+  utilPct: number | null;
+  uuid: string | null;
+}
+
+export interface ModelResidencyCapacityCardSeries {
+  /** `[epochSeconds, value]` points, oldest first; `[]` when Prometheus has no range for it. */
+  usedMiB: number[][];
+  /** `[epochSeconds, value]` points, oldest first; `[]` when Prometheus has no range for it. */
+  utilPct: number[][];
+}
+
+export interface ModelResidencyCapacityCpu {
+  /** `[epochSeconds, value]` points, oldest first; `[]` when Prometheus has no range for it. */
+  series: number[][];
+  totalCores: number | null;
+  usedCores: number | null;
+}
+
+export interface ModelResidencyCapacityMemory {
+  /** `[epochSeconds, value]` points, oldest first; `[]` when Prometheus has no range for it. */
+  series: number[][];
+  totalMiB: number | null;
+  usedMiB: number | null;
+}
+
+export interface ModelResidencyCapacityNode {
+  /** `[]` for a node without GPUs, or when DCGM is unavailable. */
+  cards: ModelResidencyCapacityCard[];
+  cpu: ModelResidencyCapacityCpu;
+  memory: ModelResidencyCapacityMemory;
+  /** Node name (DCGM `Hostname`, node-exporter `nodename`). */
+  node: string;
+}
+
+export interface ModelResidencyCapacityResponse {
+  nodes: ModelResidencyCapacityNode[];
+  observedAt: string;
+  sources: ModelResidencyCapacitySources;
+  stepSeconds: number;
+  totals: ModelResidencyCapacityTotals;
+  window: '1h' | '6h' | '24h';
+}
+
+export interface ModelResidencyCapacitySources {
+  /** DCGM GPU series in Prometheus. */
+  gpu: 'available' | 'unavailable';
+  /** node-exporter host series in Prometheus. */
+  host: 'available' | 'unavailable';
+  /** Why a source is unavailable; `null` when both are available. */
+  reason: string | null;
+}
+
+export interface ModelResidencyCapacityTotals {
+  cpuTotalCores: number | null;
+  cpuUsedCores: number | null;
+  gpuMemTotalMiB: number | null;
+  gpuMemUsedMiB: number | null;
+  /** Mean of the cards` utilisation. */
+  gpuUtilPct: number | null;
+  hostMemTotalMiB: number | null;
+  hostMemUsedMiB: number | null;
+}
+
 export interface ModelResidencyCatalogueDevice {
   /** TASK-1051 — the sum of `models[].bytes` (measured + estimated). */
   attributedBytes: number;
@@ -6478,6 +6621,91 @@ export interface ModelResidencyRuntimeKeyCandidate {
   reason: string;
   slug: string;
   strength: 'strong' | 'weak';
+}
+
+export interface ModelResidencyServiceCard {
+  /** Physical GPU index. */
+  index: number;
+  /** vLLM reservation on this card; `null` for engines that do not reserve. */
+  reservedMiB: number | null;
+}
+
+export interface ModelResidencyServiceCardHint {
+  freeMiB: number;
+  index: number;
+}
+
+export interface ModelResidencyServiceControls {
+  /** Models can be attached. */
+  attach: boolean;
+  /** Load / unload through residency. */
+  load: boolean;
+  /** Replica / card edits through the placement merge request (vLLM pools only). */
+  placement: boolean;
+}
+
+export interface ModelResidencyServiceLoad {
+  /** The measured per-pool limit when known. */
+  limit: number | null;
+  unit: 'req/s' | 'req/min' | 'sessions' | 'jobs';
+  value: number;
+}
+
+export interface ModelResidencyServiceModel {
+  modelKey: string;
+  state: 'loaded' | 'loading' | 'unloading' | 'not_loaded' | 'failed' | 'unknown';
+}
+
+export interface ModelResidencyServiceRecommendation {
+  action: 'scale_up' | 'scale_down' | 'none';
+  cardHint: ModelResidencyServiceCardHint;
+  fitReplicas: number;
+  reason: string;
+  replicas: number;
+}
+
+export interface ModelResidencyServiceReplicas {
+  desired: number;
+  ready: number;
+}
+
+export interface ModelResidencyServiceResources {
+  cards: ModelResidencyServiceCard[];
+  /** CPU requested by the service`s pods; `null` when unknown. */
+  cpuCores: number | null;
+  /** Sum of reservations, or the resident footprint for non-reserving engines; `null` when unknown. */
+  vramReservedMiB: number | null;
+}
+
+export interface ModelResidencyServiceRow {
+  controls: ModelResidencyServiceControls;
+  health: 'healthy' | 'degraded' | 'unreachable' | 'starting' | 'stale' | 'unknown';
+  /** `vllm:<pool>`, `lmstudio:<slug>`, `ollama:<slug>`, `tts`, `stt`, `stt-worker`, `nlp`, `guardrail`, `text`, `harness`. */
+  key: string;
+  kind: 'model-server' | 'service';
+  lastReportAt: string | null;
+  load: ModelResidencyServiceLoad;
+  models: ModelResidencyServiceModel[];
+  name: string;
+  replicas: ModelResidencyServiceReplicas;
+  resources: ModelResidencyServiceResources;
+  scaling: ModelResidencyServiceScaling;
+  /** Keys of other rows this service depends on. */
+  uses: string[];
+}
+
+export interface ModelResidencyServiceScaling {
+  /** Always false: no scaler is installed (OD-3). */
+  enforced: false;
+  mode: 'manual' | 'autoscale';
+  /** vLLM pools with a saved autoscale policy only. */
+  recommendation: ModelResidencyServiceRecommendation;
+}
+
+export interface ModelResidencyServicesResponse {
+  /** Model servers first (vLLM pools, LM Studio, Ollama, tts), then services. */
+  data: ModelResidencyServiceRow[];
+  observedAt: string;
 }
 
 export interface ModelResidencyShadowSummary {
@@ -11464,6 +11692,74 @@ export interface VersionDiffResponse {
   from: ContextItemVersionResponse;
   /** The later ("to") version snapshot */
   to: ContextItemVersionResponse;
+}
+
+export interface VllmAutoscaleCardHintResponse {
+  /** The card`s total minus used memory, MiB. */
+  freeMiB: number;
+  /** DCGM GPU index. */
+  index: number;
+}
+
+export interface VllmAutoscalePolicyRequest {
+  /** Most replicas the recommendation asks for; at least `minReplicas`. */
+  maxReplicas: number;
+  /** Fewest replicas the recommendation asks for. */
+  minReplicas: number;
+  /** `manual`: replicas are changed by hand; `autoscale`: the policy drives the recommendation. Ranges, enums and min <= max are checked by the service and refused 400 `AUTOSCALE_POLICY_INVALID` with the offending `field`. */
+  mode: 'manual' | 'autoscale';
+  /** Why — required, recorded on the audit event. */
+  reason: string;
+  /** Seconds the signal must stay below target before the recommendation is to scale down. */
+  scaleDownAfterSeconds: number;
+  /** Seconds the signal must stay above target before the recommendation is to scale up. */
+  scaleUpAfterSeconds: number;
+  /** What the recommendation follows: final-text p95 (s), requests per replica (req/s) or engine queue depth (requests). */
+  signal: 'final_text_p95' | 'rps_per_replica' | 'queue_depth';
+  /** The signal value to hold, in the signal`s unit; greater than 0. */
+  target: number;
+}
+
+export interface VllmAutoscalePolicyResponse {
+  maxReplicas: number;
+  minReplicas: number;
+  mode: 'manual' | 'autoscale';
+  scaleDownAfterSeconds: number;
+  scaleUpAfterSeconds: number;
+  signal: 'final_text_p95' | 'rps_per_replica' | 'queue_depth';
+  target: number;
+}
+
+export interface VllmAutoscaleRecommendationResponse {
+  action: 'scale_up' | 'scale_down' | 'none';
+  /** The card with the most free memory that fits one more copy; only on `scale_up`. */
+  cardHint: VllmAutoscaleCardHintResponse;
+  /** Running replicas plus the extra copies that fit under the headroom line of some card now. */
+  fitReplicas: number;
+  reason: string;
+  /** The replica count the recommendation asks for, within [min, max] and `fitReplicas`. */
+  replicas: number;
+}
+
+export interface VllmAutoscaleSignalResponse {
+  /** How long the signal has been above target (0 when it is not); `null` without a series. */
+  aboveTargetSeconds: number | null;
+  name: 'final_text_p95' | 'rps_per_replica' | 'queue_depth';
+  unit: 's' | 'req/s' | 'requests';
+  /** The latest value; `null` when Prometheus has no series for the pool. */
+  value: number | null;
+}
+
+export interface VllmAutoscaleViewResponse {
+  /** Always false: the policy only drives a recommendation. */
+  enforced: false;
+  /** `null` when no policy is saved for the pool. */
+  policy: VllmAutoscalePolicyResponse;
+  pool: string;
+  recommendation: VllmAutoscaleRecommendationResponse;
+  /** Always false: no autoscaler is installed. */
+  scalerInstalled: false;
+  signal: VllmAutoscaleSignalResponse;
 }
 
 export interface VllmCardPoolResponse {

@@ -17,6 +17,7 @@ import type {
   LinkModelResidencyRuntimeKeyRequest,
   LinkModelResidencyRuntimeKeyResponse,
   LoadModelResidencyRequest,
+  ModelResidencyCapacityResponse,
   ModelResidencyCatalogueResponse,
   ModelResidencyHistoryResponse,
   ModelResidencyLoadPreviewResponse,
@@ -25,11 +26,14 @@ import type {
   ModelResidencyPinResponse,
   ModelResidencyPolicyResponse,
   ModelResidencyReadinessResponse,
+  ModelResidencyServicesResponse,
   ModelResidencyUnloadResponse,
   ModelResidencyViewResponse,
   PinModelResidencyRequest,
   UnloadModelResidencyRequest,
   UpdateModelResidencyPolicyRequest,
+  VllmAutoscalePolicyRequest,
+  VllmAutoscaleViewResponse,
   VllmPlacementApplyResponse,
   VllmPlacementUpdateRequest,
   VllmPlacementViewResponse,
@@ -49,8 +53,8 @@ import type {
  * authenticates normally and is then refused here with 403; {@link AdminResource}
  * names the scope in that error's message.
  *
- * Backed by controllers ModelResidencyController, ModelResidencyHistoryController, VllmResidencyController
- * (23 routes). Several controllers sharing one scope share one
+ * Backed by controllers ModelResidencyController, ModelResidencyHistoryController, ModelResidencyOverviewController, VllmResidencyController
+ * (27 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -68,6 +72,23 @@ export class AdminModelResidencyResource extends AdminResource {
     return this.request<ModelResidencyViewResponse>({
       method: 'GET',
       path: 'admin/model-residency',
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Read GPU and host capacity per node
+   *
+   * Read-only. Per node: CPU cores and host memory (node-exporter) and each GPU card (DCGM, `max by (gpu)`) with used / total memory, utilisation, temperature and the headroom line — the used level above which the card is over headroom, from the vLLM fleet rule (headroom + 24 h peak of other workloads), so `headroomMiB` is negative over the line. Series cover `window` (1h at 60 s, 6h at 300 s, 24h at 900 s). A source Prometheus has no series for is `unavailable` with a reason, never an error. Platform administrators only.
+   *
+   * `GET /api/v1/admin/model-residency/capacity` — `ModelResidencyOverviewController.capacity`.
+   */
+  capacity(options: AdminRequestOptions & { query?: { window?: '1h' | '6h' | '24h' } } = {}): Promise<ModelResidencyCapacityResponse> {
+    return this.request<ModelResidencyCapacityResponse>({
+      method: 'GET',
+      path: 'admin/model-residency/capacity',
+      query: options.query,
       signal: options.signal,
       timeoutMs: options.timeoutMs,
     });
@@ -284,6 +305,22 @@ export class AdminModelResidencyResource extends AdminResource {
   }
 
   /**
+   * Read the built-in inference services
+   *
+   * Read-only. One row per built-in inference service — model servers first (vLLM pools, LM Studio, Ollama, text-to-speech), then stt, stt-worker, nlp, guardrail, text and harness — with health, replicas ready / desired, resources (cards, reserved VRAM, CPU), models, load now and scaling mode. `scaling.recommendation` is the vLLM autoscale recommendation for a pool with a saved policy; nothing scales on its own (`enforced` is always false). Platform administrators only.
+   *
+   * `GET /api/v1/admin/model-residency/services` — `ModelResidencyOverviewController.services`.
+   */
+  services(options: AdminRequestOptions = {}): Promise<ModelResidencyServicesResponse> {
+    return this.request<ModelResidencyServicesResponse>({
+      method: 'GET',
+      path: 'admin/model-residency/services',
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
    * Dismiss a standing residency recommendation
    *
    * Hides the recommendation until the controller reaches a DIFFERENT conclusion for that model (then it may show again). Recommendations and dismissals are kept in the gateway`s memory, per process (shadow mode); a restart clears both. Audited.
@@ -426,6 +463,39 @@ export class AdminModelResidencyResource extends AdminResource {
     return this.request<VllmPoolChangeResponse>({
       method: 'PUT',
       path: `admin/model-residency/vllm/pools/${encodePathSegment(String(pool))}`,
+      body,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * A vLLM pool`s autoscale policy and recommendation
+   *
+   * The pool`s saved `vllm.autoscale` policy (`null` when none), its signal from Prometheus (`value: null` when there is no series), and the recommendation: `scale_up` / `scale_down` / `none`, the replicas it asks for, how many fit now under the per-card headroom rule, and the card with the most free memory. `enforced` and `scalerInstalled` are always false: nothing scales on its own.
+   *
+   * `GET /api/v1/admin/model-residency/vllm/pools/{pool}/autoscale` — `VllmResidencyController.autoscale`.
+   */
+  autoscale(pool: string, options: AdminRequestOptions = {}): Promise<VllmAutoscaleViewResponse> {
+    return this.request<VllmAutoscaleViewResponse>({
+      method: 'GET',
+      path: `admin/model-residency/vllm/pools/${encodePathSegment(String(pool))}/autoscale`,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Save a vLLM pool`s autoscale policy
+   *
+   * Stores the policy in `vllm.autoscale` (platform tier) and returns the fresh view. 0 <= minReplicas <= maxReplicas <= 16, target > 0, both windows 30 to 3600 s. Audited (`autoscale.update`, with before, after and `reason`). No scaler is installed: the policy drives a recommendation only.
+   *
+   * `PUT /api/v1/admin/model-residency/vllm/pools/{pool}/autoscale` — `VllmResidencyController.putAutoscale`.
+   */
+  putAutoscale(pool: string, body: VllmAutoscalePolicyRequest, options: AdminRequestOptions = {}): Promise<VllmAutoscaleViewResponse> {
+    return this.request<VllmAutoscaleViewResponse>({
+      method: 'PUT',
+      path: `admin/model-residency/vllm/pools/${encodePathSegment(String(pool))}/autoscale`,
       body,
       signal: options.signal,
       timeoutMs: options.timeoutMs,

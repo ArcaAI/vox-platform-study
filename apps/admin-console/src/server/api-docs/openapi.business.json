@@ -20443,6 +20443,61 @@
         ],
         "type": "object"
       },
+      "InferenceActivityBreakdownResponse": {
+        "properties": {
+          "bucketSeconds": {
+            "description": "3600 for windows up to 48 h, otherwise 21600.",
+            "type": "number"
+          },
+          "from": {
+            "description": "Start of the window (ISO 8601).",
+            "type": "string"
+          },
+          "groupBy": {
+            "enum": [
+              "service",
+              "model",
+              "operation",
+              "tenant"
+            ],
+            "type": "string"
+          },
+          "groups": {
+            "description": "The top 8 groups by the measure.",
+            "items": {
+              "$ref": "#/components/schemas/InferenceBreakdownGroupResponse"
+            },
+            "type": "array"
+          },
+          "other": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InferenceBreakdownOtherResponse"
+              }
+            ],
+            "description": "Everything past the top 8, folded; null when nothing is left.",
+            "nullable": true,
+            "type": "object"
+          },
+          "to": {
+            "description": "End of the window (ISO 8601).",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/InferenceBreakdownTotalsResponse"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "bucketSeconds",
+          "groupBy",
+          "totals",
+          "groups",
+          "other"
+        ],
+        "type": "object"
+      },
       "InferenceActivityBucketResponse": {
         "properties": {
           "attempts": {
@@ -20865,6 +20920,175 @@
           "gpuSource",
           "memoryMb",
           "memorySource"
+        ],
+        "type": "object"
+      },
+      "InferenceBreakdownBucketResponse": {
+        "properties": {
+          "bucketStart": {
+            "description": "Start of the bucket (ISO 8601).",
+            "type": "string"
+          },
+          "gpuSeconds": {
+            "description": "Estimated GPU seconds in the bucket; null for a group served only by remote providers.",
+            "nullable": true,
+            "type": "number"
+          },
+          "requests": {
+            "description": "Requests that started in the bucket.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "bucketStart",
+          "requests",
+          "gpuSeconds"
+        ],
+        "type": "object"
+      },
+      "InferenceBreakdownGroupResponse": {
+        "properties": {
+          "buckets": {
+            "description": "Every bucket of the window, zero-filled.",
+            "items": {
+              "$ref": "#/components/schemas/InferenceBreakdownBucketResponse"
+            },
+            "type": "array"
+          },
+          "failedRequests": {
+            "type": "number"
+          },
+          "failurePct": {
+            "nullable": true,
+            "type": "number"
+          },
+          "gpuSeconds": {
+            "description": "Estimated GPU seconds; null when the group was served only by remote providers.",
+            "nullable": true,
+            "type": "number"
+          },
+          "gpuSharePct": {
+            "description": "gpuSeconds / totals.gpuSeconds x 100; null when gpuSeconds is null.",
+            "nullable": true,
+            "type": "number"
+          },
+          "key": {
+            "description": "The group key: service, model, operation or tenant id.",
+            "type": "string"
+          },
+          "label": {
+            "description": "Display label; the tenant name for groupBy=tenant, otherwise the key.",
+            "type": "string"
+          },
+          "p95LatencyMs": {
+            "nullable": true,
+            "type": "number"
+          },
+          "remote": {
+            "description": "True when the group ran only on remote (cloud or tenant-hosted) providers.",
+            "type": "boolean"
+          },
+          "requests": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "requests",
+          "failedRequests",
+          "failurePct",
+          "p95LatencyMs",
+          "gpuSeconds",
+          "gpuSharePct",
+          "remote",
+          "buckets"
+        ],
+        "type": "object"
+      },
+      "InferenceBreakdownOtherResponse": {
+        "properties": {
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/InferenceBreakdownBucketResponse"
+            },
+            "type": "array"
+          },
+          "failedRequests": {
+            "type": "number"
+          },
+          "failurePct": {
+            "nullable": true,
+            "type": "number"
+          },
+          "gpuSeconds": {
+            "nullable": true,
+            "type": "number"
+          },
+          "gpuSharePct": {
+            "nullable": true,
+            "type": "number"
+          },
+          "label": {
+            "example": "Other",
+            "type": "string"
+          },
+          "p95LatencyMs": {
+            "nullable": true,
+            "type": "number"
+          },
+          "remote": {
+            "type": "boolean"
+          },
+          "requests": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "requests",
+          "failedRequests",
+          "failurePct",
+          "p95LatencyMs",
+          "gpuSeconds",
+          "gpuSharePct",
+          "remote",
+          "buckets"
+        ],
+        "type": "object"
+      },
+      "InferenceBreakdownTotalsResponse": {
+        "properties": {
+          "failedRequests": {
+            "description": "Requests whose final status is error or timeout.",
+            "type": "number"
+          },
+          "failurePct": {
+            "description": "failedRequests / requests x 100, one decimal; null with no requests.",
+            "nullable": true,
+            "type": "number"
+          },
+          "gpuSeconds": {
+            "description": "ESTIMATED GPU seconds: attempt processing time on HOPE-hosted local engines, an upper bound under batching. Null when none ran locally.",
+            "nullable": true,
+            "type": "number"
+          },
+          "p95LatencyMs": {
+            "description": "p95 request latency in ms over every request; null with no requests.",
+            "nullable": true,
+            "type": "number"
+          },
+          "requests": {
+            "description": "Requests in the whole filtered window, not only the top groups.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "requests",
+          "failedRequests",
+          "failurePct",
+          "p95LatencyMs",
+          "gpuSeconds"
         ],
         "type": "object"
       },
@@ -24119,6 +24343,294 @@
         ],
         "type": "object"
       },
+      "ModelResidencyCapacityCard": {
+        "properties": {
+          "headroomLineMiB": {
+            "description": "The used level above which the card is over headroom — the vLLM fleet rule (TASK-1165 OD-4: headroom + 24 h peak of other workloads), never a fixed percentage.",
+            "type": "number"
+          },
+          "headroomMiB": {
+            "description": "`headroomLineMiB − usedMiB`; negative when the card is over its line.",
+            "type": "number"
+          },
+          "index": {
+            "description": "DCGM `gpu` label (physical index).",
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "series": {
+            "$ref": "#/components/schemas/ModelResidencyCapacityCardSeries"
+          },
+          "temperatureC": {
+            "nullable": true,
+            "type": "number"
+          },
+          "totalMiB": {
+            "type": "number"
+          },
+          "usedMiB": {
+            "type": "number"
+          },
+          "utilPct": {
+            "nullable": true,
+            "type": "number"
+          },
+          "uuid": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "uuid",
+          "name",
+          "totalMiB",
+          "usedMiB",
+          "headroomLineMiB",
+          "headroomMiB",
+          "utilPct",
+          "temperatureC",
+          "series"
+        ],
+        "type": "object"
+      },
+      "ModelResidencyCapacityCardSeries": {
+        "properties": {
+          "usedMiB": {
+            "description": "`[epochSeconds, value]` points, oldest first; `[]` when Prometheus has no range for it.",
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "utilPct": {
+            "description": "`[epochSeconds, value]` points, oldest first; `[]` when Prometheus has no range for it.",
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "utilPct",
+          "usedMiB"
+        ],
+        "type": "object"
+      },
+      "ModelResidencyCapacityCpu": {
+        "properties": {
+          "series": {
+            "description": "`[epochSeconds, value]` points, oldest first; `[]` when Prometheus has no range for it.",
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "totalCores": {
+            "nullable": true,
+            "type": "number"
+          },
+          "usedCores": {
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "usedCores",
+          "totalCores",
+          "series"
+        ],
+        "type": "object"
+      },
+      "ModelResidencyCapacityMemory": {
+        "properties": {
+          "series": {
+            "description": "`[epochSeconds, value]` points, oldest first; `[]` when Prometheus has no range for it.",
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "totalMiB": {
+            "nullable": true,
+            "type": "number"
+          },
+          "usedMiB": {
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "usedMiB",
+          "totalMiB",
+          "series"
+        ],
+        "type": "object"
+      },
+      "ModelResidencyCapacityNode": {
+        "properties": {
+          "cards": {
+            "description": "`[]` for a node without GPUs, or when DCGM is unavailable.",
+            "items": {
+              "$ref": "#/components/schemas/ModelResidencyCapacityCard"
+            },
+            "type": "array"
+          },
+          "cpu": {
+            "$ref": "#/components/schemas/ModelResidencyCapacityCpu"
+          },
+          "memory": {
+            "$ref": "#/components/schemas/ModelResidencyCapacityMemory"
+          },
+          "node": {
+            "description": "Node name (DCGM `Hostname`, node-exporter `nodename`).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "node",
+          "cpu",
+          "memory",
+          "cards"
+        ],
+        "type": "object"
+      },
+      "ModelResidencyCapacityResponse": {
+        "properties": {
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/ModelResidencyCapacityNode"
+            },
+            "type": "array"
+          },
+          "observedAt": {
+            "type": "string"
+          },
+          "sources": {
+            "$ref": "#/components/schemas/ModelResidencyCapacitySources"
+          },
+          "stepSeconds": {
+            "example": 60,
+            "type": "number"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ModelResidencyCapacityTotals"
+          },
+          "window": {
+            "enum": [
+              "1h",
+              "6h",
+              "24h"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "observedAt",
+          "window",
+          "stepSeconds",
+          "sources",
+          "totals",
+          "nodes"
+        ],
+        "type": "object"
+      },
+      "ModelResidencyCapacitySources": {
+        "properties": {
+          "gpu": {
+            "description": "DCGM GPU series in Prometheus.",
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "host": {
+            "description": "node-exporter host series in Prometheus.",
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why a source is unavailable; `null` when both are available.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "gpu",
+          "host",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "ModelResidencyCapacityTotals": {
+        "properties": {
+          "cpuTotalCores": {
+            "nullable": true,
+            "type": "number"
+          },
+          "cpuUsedCores": {
+            "nullable": true,
+            "type": "number"
+          },
+          "gpuMemTotalMiB": {
+            "nullable": true,
+            "type": "number"
+          },
+          "gpuMemUsedMiB": {
+            "nullable": true,
+            "type": "number"
+          },
+          "gpuUtilPct": {
+            "description": "Mean of the cards` utilisation.",
+            "nullable": true,
+            "type": "number"
+          },
+          "hostMemTotalMiB": {
+            "nullable": true,
+            "type": "number"
+          },
+          "hostMemUsedMiB": {
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "gpuMemUsedMiB",
+          "gpuMemTotalMiB",
+          "gpuUtilPct",
+          "cpuUsedCores",
+          "cpuTotalCores",
+          "hostMemUsedMiB",
+          "hostMemTotalMiB"
+        ],
+        "type": "object"
+      },
       "ModelResidencyCatalogueDevice": {
         "properties": {
           "attributedBytes": {
@@ -25807,6 +26319,332 @@
           "slug",
           "strength",
           "reason"
+        ],
+        "type": "object"
+      },
+      "ModelResidencyServiceCard": {
+        "properties": {
+          "index": {
+            "description": "Physical GPU index.",
+            "type": "number"
+          },
+          "reservedMiB": {
+            "description": "vLLM reservation on this card; `null` for engines that do not reserve.",
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "index",
+          "reservedMiB"
+        ],
+        "type": "object"
+      },
+      "ModelResidencyServiceCardHint": {
+        "properties": {
+          "freeMiB": {
+            "type": "number"
+          },
+          "index": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "index",
+          "freeMiB"
+        ],
+        "type": "object"
+      },
+      "ModelResidencyServiceControls": {
+        "properties": {
+          "attach": {
+            "description": "Models can be attached.",
+            "type": "boolean"
+          },
+          "load": {
+            "description": "Load / unload through residency.",
+            "type": "boolean"
+          },
+          "placement": {
+            "description": "Replica / card edits through the placement merge request (vLLM pools only).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "placement",
+          "attach",
+          "load"
+        ],
+        "type": "object"
+      },
+      "ModelResidencyServiceLoad": {
+        "properties": {
+          "limit": {
+            "description": "The measured per-pool limit when known.",
+            "nullable": true,
+            "type": "number"
+          },
+          "unit": {
+            "enum": [
+              "req/s",
+              "req/min",
+              "sessions",
+              "jobs"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "ModelResidencyServiceModel": {
+        "properties": {
+          "modelKey": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "loaded",
+              "loading",
+              "unloading",
+              "not_loaded",
+              "failed",
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "modelKey",
+          "state"
+        ],
+        "type": "object"
+      },
+      "ModelResidencyServiceRecommendation": {
+        "properties": {
+          "action": {
+            "enum": [
+              "scale_up",
+              "scale_down",
+              "none"
+            ],
+            "type": "string"
+          },
+          "cardHint": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ModelResidencyServiceCardHint"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "fitReplicas": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "replicas": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "action",
+          "replicas",
+          "fitReplicas",
+          "cardHint",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "ModelResidencyServiceReplicas": {
+        "properties": {
+          "desired": {
+            "type": "number"
+          },
+          "ready": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "ready",
+          "desired"
+        ],
+        "type": "object"
+      },
+      "ModelResidencyServiceResources": {
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/ModelResidencyServiceCard"
+            },
+            "type": "array"
+          },
+          "cpuCores": {
+            "description": "CPU requested by the service`s pods; `null` when unknown.",
+            "nullable": true,
+            "type": "number"
+          },
+          "vramReservedMiB": {
+            "description": "Sum of reservations, or the resident footprint for non-reserving engines; `null` when unknown.",
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "cards",
+          "vramReservedMiB",
+          "cpuCores"
+        ],
+        "type": "object"
+      },
+      "ModelResidencyServiceRow": {
+        "properties": {
+          "controls": {
+            "$ref": "#/components/schemas/ModelResidencyServiceControls"
+          },
+          "health": {
+            "enum": [
+              "healthy",
+              "degraded",
+              "unreachable",
+              "starting",
+              "stale",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "key": {
+            "description": "`vllm:<pool>`, `lmstudio:<slug>`, `ollama:<slug>`, `tts`, `stt`, `stt-worker`, `nlp`, `guardrail`, `text`, `harness`.",
+            "example": "vllm:asr",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "model-server",
+              "service"
+            ],
+            "type": "string"
+          },
+          "lastReportAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "load": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ModelResidencyServiceLoad"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelResidencyServiceModel"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "replicas": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ModelResidencyServiceReplicas"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "resources": {
+            "$ref": "#/components/schemas/ModelResidencyServiceResources"
+          },
+          "scaling": {
+            "$ref": "#/components/schemas/ModelResidencyServiceScaling"
+          },
+          "uses": {
+            "description": "Keys of other rows this service depends on.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "name",
+          "health",
+          "lastReportAt",
+          "replicas",
+          "resources",
+          "models",
+          "uses",
+          "load",
+          "scaling",
+          "controls"
+        ],
+        "type": "object"
+      },
+      "ModelResidencyServiceScaling": {
+        "properties": {
+          "enforced": {
+            "description": "Always false: no scaler is installed (OD-3).",
+            "enum": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "manual",
+              "autoscale"
+            ],
+            "type": "string"
+          },
+          "recommendation": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ModelResidencyServiceRecommendation"
+              }
+            ],
+            "description": "vLLM pools with a saved autoscale policy only.",
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "mode",
+          "enforced",
+          "recommendation"
+        ],
+        "type": "object"
+      },
+      "ModelResidencyServicesResponse": {
+        "properties": {
+          "data": {
+            "description": "Model servers first (vLLM pools, LM Studio, Ollama, tts), then services.",
+            "items": {
+              "$ref": "#/components/schemas/ModelResidencyServiceRow"
+            },
+            "type": "array"
+          },
+          "observedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "observedAt",
+          "data"
         ],
         "type": "object"
       },
@@ -43237,6 +44075,280 @@
           "contextItemId",
           "from",
           "to"
+        ],
+        "type": "object"
+      },
+      "VllmAutoscaleCardHintResponse": {
+        "properties": {
+          "freeMiB": {
+            "description": "The card`s total minus used memory, MiB.",
+            "example": 39834,
+            "type": "number"
+          },
+          "index": {
+            "description": "DCGM GPU index.",
+            "example": 2,
+            "type": "number"
+          }
+        },
+        "required": [
+          "index",
+          "freeMiB"
+        ],
+        "type": "object"
+      },
+      "VllmAutoscalePolicyRequest": {
+        "properties": {
+          "maxReplicas": {
+            "description": "Most replicas the recommendation asks for; at least `minReplicas`.",
+            "example": 3,
+            "maximum": 16,
+            "minimum": 0,
+            "type": "number"
+          },
+          "minReplicas": {
+            "description": "Fewest replicas the recommendation asks for.",
+            "example": 1,
+            "maximum": 16,
+            "minimum": 0,
+            "type": "number"
+          },
+          "mode": {
+            "description": "`manual`: replicas are changed by hand; `autoscale`: the policy drives the recommendation. Ranges, enums and min <= max are checked by the service and refused 400 `AUTOSCALE_POLICY_INVALID` with the offending `field`.",
+            "enum": [
+              "manual",
+              "autoscale"
+            ],
+            "example": "autoscale",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why — required, recorded on the audit event.",
+            "example": "Clinic peak pushes final-text p95 over 1 s",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "scaleDownAfterSeconds": {
+            "description": "Seconds the signal must stay below target before the recommendation is to scale down.",
+            "example": 900,
+            "maximum": 3600,
+            "minimum": 30,
+            "type": "number"
+          },
+          "scaleUpAfterSeconds": {
+            "description": "Seconds the signal must stay above target before the recommendation is to scale up.",
+            "example": 120,
+            "maximum": 3600,
+            "minimum": 30,
+            "type": "number"
+          },
+          "signal": {
+            "description": "What the recommendation follows: final-text p95 (s), requests per replica (req/s) or engine queue depth (requests).",
+            "enum": [
+              "final_text_p95",
+              "rps_per_replica",
+              "queue_depth"
+            ],
+            "example": "final_text_p95",
+            "type": "string"
+          },
+          "target": {
+            "description": "The signal value to hold, in the signal`s unit; greater than 0.",
+            "example": 1,
+            "exclusiveMinimum": true,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "mode",
+          "minReplicas",
+          "maxReplicas",
+          "signal",
+          "target",
+          "scaleUpAfterSeconds",
+          "scaleDownAfterSeconds",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "VllmAutoscalePolicyResponse": {
+        "properties": {
+          "maxReplicas": {
+            "example": 3,
+            "type": "number"
+          },
+          "minReplicas": {
+            "example": 1,
+            "type": "number"
+          },
+          "mode": {
+            "enum": [
+              "manual",
+              "autoscale"
+            ],
+            "type": "string"
+          },
+          "scaleDownAfterSeconds": {
+            "example": 900,
+            "type": "number"
+          },
+          "scaleUpAfterSeconds": {
+            "example": 120,
+            "type": "number"
+          },
+          "signal": {
+            "enum": [
+              "final_text_p95",
+              "rps_per_replica",
+              "queue_depth"
+            ],
+            "type": "string"
+          },
+          "target": {
+            "example": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "mode",
+          "minReplicas",
+          "maxReplicas",
+          "signal",
+          "target",
+          "scaleUpAfterSeconds",
+          "scaleDownAfterSeconds"
+        ],
+        "type": "object"
+      },
+      "VllmAutoscaleRecommendationResponse": {
+        "properties": {
+          "action": {
+            "enum": [
+              "scale_up",
+              "scale_down",
+              "none"
+            ],
+            "type": "string"
+          },
+          "cardHint": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VllmAutoscaleCardHintResponse"
+              }
+            ],
+            "description": "The card with the most free memory that fits one more copy; only on `scale_up`.",
+            "nullable": true,
+            "type": "object"
+          },
+          "fitReplicas": {
+            "description": "Running replicas plus the extra copies that fit under the headroom line of some card now.",
+            "example": 3,
+            "type": "number"
+          },
+          "reason": {
+            "example": "Final-text p95 has been 1.44 s, above the 1.0 s target, for 12 min. 3 replicas fit now: the 2 running plus 1 on GPU 2.",
+            "type": "string"
+          },
+          "replicas": {
+            "description": "The replica count the recommendation asks for, within [min, max] and `fitReplicas`.",
+            "example": 3,
+            "type": "number"
+          }
+        },
+        "required": [
+          "action",
+          "replicas",
+          "fitReplicas",
+          "cardHint",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "VllmAutoscaleSignalResponse": {
+        "properties": {
+          "aboveTargetSeconds": {
+            "description": "How long the signal has been above target (0 when it is not); `null` without a series.",
+            "example": 720,
+            "nullable": true,
+            "type": "number"
+          },
+          "name": {
+            "enum": [
+              "final_text_p95",
+              "rps_per_replica",
+              "queue_depth"
+            ],
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "s",
+              "req/s",
+              "requests"
+            ],
+            "example": "s",
+            "type": "string"
+          },
+          "value": {
+            "description": "The latest value; `null` when Prometheus has no series for the pool.",
+            "example": 1.44,
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "value",
+          "unit",
+          "aboveTargetSeconds"
+        ],
+        "type": "object"
+      },
+      "VllmAutoscaleViewResponse": {
+        "properties": {
+          "enforced": {
+            "description": "Always false: the policy only drives a recommendation.",
+            "enum": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "policy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/VllmAutoscalePolicyResponse"
+              }
+            ],
+            "description": "`null` when no policy is saved for the pool.",
+            "nullable": true,
+            "type": "object"
+          },
+          "pool": {
+            "example": "asr",
+            "type": "string"
+          },
+          "recommendation": {
+            "$ref": "#/components/schemas/VllmAutoscaleRecommendationResponse"
+          },
+          "scalerInstalled": {
+            "description": "Always false: no autoscaler is installed.",
+            "enum": [
+              false
+            ],
+            "type": "boolean"
+          },
+          "signal": {
+            "$ref": "#/components/schemas/VllmAutoscaleSignalResponse"
+          }
+        },
+        "required": [
+          "pool",
+          "policy",
+          "enforced",
+          "scalerInstalled",
+          "signal",
+          "recommendation"
         ],
         "type": "object"
       },

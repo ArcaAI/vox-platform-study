@@ -6280,6 +6280,29 @@
     },
     {
       "controller": "InferenceActivityController",
+      "handler": "breakdown",
+      "method": "GET",
+      "path": "/api/v1/admin/inference-activity/breakdown",
+      "routePath": "/admin/inference-activity/breakdown",
+      "svcScopes": [
+        "svc:admin:agent-trajectory:read"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "AgentTrajectory"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "InferenceActivityController",
       "handler": "providers",
       "method": "GET",
       "path": "/api/v1/admin/inference-activity/providers",
@@ -6693,6 +6716,29 @@
       "apiExcluded": false
     },
     {
+      "controller": "ModelResidencyOverviewController",
+      "handler": "capacity",
+      "method": "GET",
+      "path": "/api/v1/admin/model-residency/capacity",
+      "routePath": "/admin/model-residency/capacity",
+      "svcScopes": [
+        "svc:admin:model-residency:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "ModelResidencyPolicy"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
       "controller": "ModelResidencyController",
       "handler": "catalogue",
       "method": "GET",
@@ -6969,6 +7015,29 @@
       "apiExcluded": false
     },
     {
+      "controller": "ModelResidencyOverviewController",
+      "handler": "services",
+      "method": "GET",
+      "path": "/api/v1/admin/model-residency/services",
+      "routePath": "/admin/model-residency/services",
+      "svcScopes": [
+        "svc:admin:model-residency:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "ModelResidencyPolicy"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
       "controller": "ModelResidencyController",
       "handler": "dismissSuggestion",
       "method": "POST",
@@ -7158,6 +7227,52 @@
       "method": "PUT",
       "path": "/api/v1/admin/model-residency/vllm/pools/{pool}",
       "routePath": "/admin/model-residency/vllm/pools/:pool",
+      "svcScopes": [
+        "svc:admin:model-residency:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "ModelResidencyPolicy"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "VllmResidencyController",
+      "handler": "autoscale",
+      "method": "GET",
+      "path": "/api/v1/admin/model-residency/vllm/pools/{pool}/autoscale",
+      "routePath": "/admin/model-residency/vllm/pools/:pool/autoscale",
+      "svcScopes": [
+        "svc:admin:model-residency:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "ModelResidencyPolicy"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "VllmResidencyController",
+      "handler": "putAutoscale",
+      "method": "PUT",
+      "path": "/api/v1/admin/model-residency/vllm/pools/{pool}/autoscale",
+      "routePath": "/admin/model-residency/vllm/pools/:pool/autoscale",
       "svcScopes": [
         "svc:admin:model-residency:manage"
       ],
