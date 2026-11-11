@@ -42,19 +42,6 @@ export function useRegistryModels(enabled = true) {
   });
 }
 
-export function getServicesOverview(): Promise<ServicesResponse> {
-  return getJson('admin/model-residency/services');
-}
-
-export function useServicesOverview(enabled = true) {
-  return useQuery<ServicesResponse>({
-    queryKey: [...modelResidencyKeys.root, 'services'],
-    queryFn: getServicesOverview,
-    enabled,
-    refetchInterval: 10_000,
-  });
-}
-
 // ── serving facts ───────────────────────────────────────────────────────────
 
 /** The `vllm.pools` kind a model needs (`SERVING_KINDS`: asr · llm · tts). */

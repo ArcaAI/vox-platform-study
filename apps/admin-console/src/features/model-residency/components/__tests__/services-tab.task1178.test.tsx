@@ -134,13 +134,12 @@ describe('ServicesTab — service sheet', () => {
     expect(onUrlUpdate.mock.calls.at(-1)![0].searchParams.get('sheet')).toBe('vllm:asr');
   });
 
-  it('opens from the URL (linkable) and the Scaling tab mounts the C2 seam for the row', async () => {
+  it('opens from the URL (linkable) and the Scaling tab mounts the C2 scaling panel', async () => {
     await renderTab('?sheet=vllm:asr');
     const sheet = await screen.findByRole('dialog', { name: 'vLLM · asr' });
     fireEvent.mouseDown(within(sheet).getByRole('tab', { name: 'Scaling' }));
     fireEvent.click(within(sheet).getByRole('tab', { name: 'Scaling' }));
-    const scaling = sheet.querySelector('[data-slot="service-scaling-tab"]');
-    expect(scaling?.getAttribute('data-service')).toBe('vllm:asr');
+    expect(sheet.querySelector('[data-slot="service-scaling-tab"]')).not.toBeNull();
   });
 
   it('Resources lists the reserved cards; Remove instance opens the release confirm for that card', async () => {

@@ -26,7 +26,8 @@ import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { Textarea } from '@arcaai/ui/components/shadcn/textarea';
 import { toastResidencyError } from '@/shared/residency';
 import { useApplyVllmPlacement, useUnloadResidencyModel, useUnloadVllmModel, useVllmPlacement, useVllmResidency } from '../../api';
-import { residencyServiceFor, useServicesOverview } from '../../api/registry';
+import { residencyServiceFor } from '../../api/registry';
+import { useModelResidencyServices } from '../../api/services';
 import type { VllmPlacementConfig } from '../../api/types';
 import { vllmPoolOf, type ReleaseTarget, type ServiceKey, type ServiceRow } from '../../api/workspace-types';
 import { asVllmControlRefusal, type VllmControlRefusal } from '../vllm-control-display';
@@ -79,7 +80,7 @@ export function removeReplicas(counts: Record<number, number>, count: number, fi
 function ReleaseConfirm({ target, onClose }: { target: ReleaseTarget; onClose: () => void }) {
   const uid = useId();
   const pool = vllmPoolOf(target.serviceKey);
-  const services = useServicesOverview();
+  const services = useModelResidencyServices();
   const vllm = useVllmResidency(false, pool !== null);
   const placement = useVllmPlacement(pool !== null && target.kind !== 'unload');
   const apply = useApplyVllmPlacement();

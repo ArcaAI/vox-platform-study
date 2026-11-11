@@ -28,10 +28,10 @@ import {
   servedByFor,
   servingKindOf,
   useRegistryModels,
-  useServicesOverview,
   weightsGiB,
   type RegistryModel,
 } from '../../api/registry';
+import { useModelResidencyServices } from '../../api/services';
 import { vllmPoolOf, type ServiceKey } from '../../api/workspace-types';
 import { asVllmControlRefusal, type VllmControlRefusal } from '../vllm-control-display';
 import { VllmControlRefusalAlert } from '../vllm-control-refusal';
@@ -68,7 +68,7 @@ function AttachForm({ serviceKey, onClose }: { serviceKey: ServiceKey; onClose: 
   const uid = useId();
   const pool = vllmPoolOf(serviceKey);
   const family = servedByFor(serviceKey);
-  const services = useServicesOverview();
+  const services = useModelResidencyServices();
   const registry = useRegistryModels();
   const vllm = useVllmResidency(false, pool !== null);
   const preview = useLoadPreview();

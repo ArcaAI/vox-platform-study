@@ -104,10 +104,10 @@ describe('Model residency shell — header', () => {
     expect(screen.getByTestId('residency-live').textContent).toMatch(/Live · refreshes every 10 s/);
   });
 
-  it('New vLLM instance opens the C2 sheet', async () => {
-    const { container } = renderShell();
-    expect(container.ownerDocument.querySelector('[data-slot="new-instance-sheet"]')).toBeNull();
+  it('New vLLM instance opens the C2 wizard', async () => {
+    renderShell();
+    expect(screen.queryByRole('dialog', { name: 'New vLLM instance' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'New vLLM instance' }));
-    expect(container.ownerDocument.querySelector('[data-slot="new-instance-sheet"]')).not.toBeNull();
+    expect(await screen.findByRole('dialog', { name: 'New vLLM instance' })).toBeDefined();
   });
 });
