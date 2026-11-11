@@ -89,7 +89,13 @@ test.describe('TASK-1178 — model residency workspace', () => {
         expect(['available', 'unavailable']).toContain(body.sources.gpu);
         expect(['available', 'unavailable']).toContain(body.sources.host);
         expect(Object.keys(body.totals).sort()).toEqual([
-          'cpuTotalCores', 'cpuUsedCores', 'gpuMemTotalMiB', 'gpuMemUsedMiB', 'gpuUtilPct', 'hostMemTotalMiB', 'hostMemUsedMiB',
+          'cpuTotalCores',
+          'cpuUsedCores',
+          'gpuMemTotalMiB',
+          'gpuMemUsedMiB',
+          'gpuUtilPct',
+          'hostMemTotalMiB',
+          'hostMemUsedMiB',
         ]);
         for (const value of Object.values<unknown>(body.totals)) expect(value === null || typeof value === 'number').toBe(true);
         if (body.sources.gpu === 'unavailable') {
@@ -102,7 +108,16 @@ test.describe('TASK-1178 — model residency workspace', () => {
           expect(Object.keys(node).sort()).toEqual(['cards', 'cpu', 'memory', 'node']);
           for (const card of node.cards) {
             expect(Object.keys(card).sort()).toEqual([
-              'headroomLineMiB', 'headroomMiB', 'index', 'name', 'series', 'temperatureC', 'totalMiB', 'usedMiB', 'utilPct', 'uuid',
+              'headroomLineMiB',
+              'headroomMiB',
+              'index',
+              'name',
+              'series',
+              'temperatureC',
+              'totalMiB',
+              'usedMiB',
+              'utilPct',
+              'uuid',
             ]);
             expect(Object.keys(card.series).sort()).toEqual(['usedMiB', 'utilPct']);
             expect(card.headroomMiB).toBe(card.headroomLineMiB - card.usedMiB);
@@ -127,7 +142,18 @@ test.describe('TASK-1178 — model residency workspace', () => {
       expect(new Set(keys).size).toBe(keys.length);
       for (const row of body.data) {
         expect(Object.keys(row).sort()).toEqual([
-          'controls', 'health', 'key', 'kind', 'lastReportAt', 'load', 'models', 'name', 'replicas', 'resources', 'scaling', 'uses',
+          'controls',
+          'health',
+          'key',
+          'kind',
+          'lastReportAt',
+          'load',
+          'models',
+          'name',
+          'replicas',
+          'resources',
+          'scaling',
+          'uses',
         ]);
         expect(['model-server', 'service']).toContain(row.kind);
         expect(HEALTH).toContain(row.health);
@@ -214,7 +240,16 @@ test.describe('TASK-1178 — model residency workspace', () => {
         expect(body.groups.length).toBeLessThanOrEqual(8);
         for (const group of body.groups) {
           expect(Object.keys(group).sort()).toEqual([
-            'buckets', 'failedRequests', 'failurePct', 'gpuSeconds', 'gpuSharePct', 'key', 'label', 'p95LatencyMs', 'remote', 'requests',
+            'buckets',
+            'failedRequests',
+            'failurePct',
+            'gpuSeconds',
+            'gpuSharePct',
+            'key',
+            'label',
+            'p95LatencyMs',
+            'remote',
+            'requests',
           ]);
           if (group.remote) expect(group.gpuSeconds === null || group.gpuSeconds === 0).toBe(true);
         }
@@ -247,9 +282,7 @@ test.describe('TASK-1178 — model residency workspace', () => {
     ];
 
     function call(request: APIRequestContext, headers: Record<string, string>, route: (typeof routes)[number]) {
-      return route.method === 'GET'
-        ? request.get(route.path, { headers })
-        : request.put(route.path, { headers, data: route.data });
+      return route.method === 'GET' ? request.get(route.path, { headers }) : request.put(route.path, { headers, data: route.data });
     }
 
     test('a tenant admin is refused on every new residency route, like the existing residency route', async ({ request }) => {

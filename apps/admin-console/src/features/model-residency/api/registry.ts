@@ -12,7 +12,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '@/shared/api';
 import { modelResidencyKeys } from './keys';
-import type { ServiceKey, ServicesResponse } from './workspace-types';
+import type { ServiceKey } from './workspace-types';
 
 /** The `AiModel` fields the flows read (the gateway row carries more). */
 export interface RegistryModel {

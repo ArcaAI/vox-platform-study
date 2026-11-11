@@ -51,7 +51,7 @@ describe('VllmResidencyController — pools and placement (TASK-1165)', () => {
   it('delegates to the pools and placement services', async () => {
     const pools = { putPool: vi.fn().mockResolvedValue({ outcome: 'updated' }), deletePool: vi.fn().mockResolvedValue({ outcome: 'deleted' }) };
     const placement = { getView: vi.fn().mockResolvedValue({ placement: {} }), apply: vi.fn().mockResolvedValue({ outcome: 'requested' }) };
-    const controller = new VllmResidencyController({} as never, pools as never, placement as never);
+    const controller = new VllmResidencyController({} as never, pools as never, placement as never, {} as never);
     const body = { acceptedKinds: ['asr'], vramBudgetGiB: 6, maxResidentEngines: 1 };
     await expect(controller.putPool('asr', body)).resolves.toEqual({ outcome: 'updated' });
     expect(pools.putPool).toHaveBeenCalledWith('asr', body);

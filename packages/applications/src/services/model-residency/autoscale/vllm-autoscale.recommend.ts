@@ -11,12 +11,7 @@
  * How many replicas: the proportional rule (`ceil(running × value / target)`), at least one more going up.
  * Outside [min, max] the bound wins whatever the signal says (still subject to `fitReplicas` going up).
  */
-import type {
-  VllmAutoscaleAction,
-  VllmAutoscalePolicy,
-  VllmAutoscaleRecommendation,
-  VllmAutoscaleSignalName,
-} from './IVllmAutoscaleService';
+import type { VllmAutoscaleAction, VllmAutoscalePolicy, VllmAutoscaleRecommendation, VllmAutoscaleSignalName } from './IVllmAutoscaleService';
 
 export const AUTOSCALE_SIGNAL_UNITS: Record<VllmAutoscaleSignalName, string> = {
   final_text_p95: 's',
@@ -84,7 +79,10 @@ export function recommendReplicas(input: RecommendReplicasInput): VllmAutoscaleR
     const extra = fit - running;
     const hint = input.cardHint;
     if (!hint || extra <= 0) return '';
-    const where = hint.copies === undefined || hint.copies >= extra ? `${extra} on GPU ${hint.index}` : `${extra} more, ${hint.copies} of them on GPU ${hint.index}`;
+    const where =
+      hint.copies === undefined || hint.copies >= extra
+        ? `${extra} on GPU ${hint.index}`
+        : `${extra} more, ${hint.copies} of them on GPU ${hint.index}`;
     return ` ${plural(fit, 'replica')} fit now: the ${running} running plus ${where}.`;
   };
   const scaleUpTo = (wanted: number, why: string): VllmAutoscaleRecommendation => {

@@ -73,21 +73,110 @@ interface ServiceSpec {
 
 /** Row order and names as C-2 (tts is a model server, OD-9). */
 const SERVICES: ServiceSpec[] = [
-  { key: 'tts', kind: 'model-server', name: 'Text-to-speech', deployment: 'hope-tts', health: 'hope-services', residency: 'tts', load: { kind: 'reqPerMin', job: 'tts' }, models: 'residency', usesKinds: [], controls: { attach: true, load: true } },
-  { key: 'stt', kind: 'service', name: 'Speech-to-text', deployment: 'hope-stt', health: 'hope-services', residency: 'stt', load: { kind: 'sttSessions' }, models: 'none', usesKinds: ['asr'], controls: { attach: false, load: false } },
-  { key: 'stt-worker', kind: 'service', name: 'STT worker', deployment: 'hope-stt-worker', health: 'hope-services', residency: 'stt-worker', load: { kind: 'workerJobs' }, models: 'none', usesKinds: ['asr'], controls: { attach: false, load: false } },
-  { key: 'nlp', kind: 'service', name: 'NLP', deployment: 'hope-nlp', health: 'hope-services', residency: 'nlp', load: { kind: 'reqPerMin', job: 'nlp' }, models: 'residency', usesKinds: [], controls: { attach: true, load: false } },
-  { key: 'guardrail', kind: 'service', name: 'Guardrail', deployment: 'hope-guardrail', health: 'hope-services', residency: null, load: { kind: 'reqPerMin', job: 'guardrail' }, models: 'catalogue', usesKinds: [], controls: { attach: false, load: false } },
-  { key: 'text', kind: 'service', name: 'Text', deployment: 'hope-text', health: 'snapshot', residency: null, load: { kind: 'reqPerMin', job: 'text' }, models: 'none', usesKinds: [], controls: { attach: false, load: false } },
-  { key: 'harness', kind: 'service', name: 'Harness', deployment: 'hope-harness', health: 'snapshot', residency: null, load: { kind: 'reqPerMin', job: 'harness' }, models: 'none', usesKinds: [], controls: { attach: false, load: false } },
+  {
+    key: 'tts',
+    kind: 'model-server',
+    name: 'Text-to-speech',
+    deployment: 'hope-tts',
+    health: 'hope-services',
+    residency: 'tts',
+    load: { kind: 'reqPerMin', job: 'tts' },
+    models: 'residency',
+    usesKinds: [],
+    controls: { attach: true, load: true },
+  },
+  {
+    key: 'stt',
+    kind: 'service',
+    name: 'Speech-to-text',
+    deployment: 'hope-stt',
+    health: 'hope-services',
+    residency: 'stt',
+    load: { kind: 'sttSessions' },
+    models: 'none',
+    usesKinds: ['asr'],
+    controls: { attach: false, load: false },
+  },
+  {
+    key: 'stt-worker',
+    kind: 'service',
+    name: 'STT worker',
+    deployment: 'hope-stt-worker',
+    health: 'hope-services',
+    residency: 'stt-worker',
+    load: { kind: 'workerJobs' },
+    models: 'none',
+    usesKinds: ['asr'],
+    controls: { attach: false, load: false },
+  },
+  {
+    key: 'nlp',
+    kind: 'service',
+    name: 'NLP',
+    deployment: 'hope-nlp',
+    health: 'hope-services',
+    residency: 'nlp',
+    load: { kind: 'reqPerMin', job: 'nlp' },
+    models: 'residency',
+    usesKinds: [],
+    controls: { attach: true, load: false },
+  },
+  {
+    key: 'guardrail',
+    kind: 'service',
+    name: 'Guardrail',
+    deployment: 'hope-guardrail',
+    health: 'hope-services',
+    residency: null,
+    load: { kind: 'reqPerMin', job: 'guardrail' },
+    models: 'catalogue',
+    usesKinds: [],
+    controls: { attach: false, load: false },
+  },
+  {
+    key: 'text',
+    kind: 'service',
+    name: 'Text',
+    deployment: 'hope-text',
+    health: 'snapshot',
+    residency: null,
+    load: { kind: 'reqPerMin', job: 'text' },
+    models: 'none',
+    usesKinds: [],
+    controls: { attach: false, load: false },
+  },
+  {
+    key: 'harness',
+    kind: 'service',
+    name: 'Harness',
+    deployment: 'hope-harness',
+    health: 'snapshot',
+    residency: null,
+    load: { kind: 'reqPerMin', job: 'harness' },
+    models: 'none',
+    usesKinds: [],
+    controls: { attach: false, load: false },
+  },
 ];
 
 const ENGINE_SERVERS = [
-  { provider: 'lm-studio', prefix: 'lmstudio', label: 'LM Studio', residency: 'lm-studio' as const, deployment: 'hope-lmstudio', job: 'lmstudio-residency' },
+  {
+    provider: 'lm-studio',
+    prefix: 'lmstudio',
+    label: 'LM Studio',
+    residency: 'lm-studio' as const,
+    deployment: 'hope-lmstudio',
+    job: 'lmstudio-residency',
+  },
   { provider: 'ollama', prefix: 'ollama', label: 'Ollama', residency: null, deployment: null, job: null },
 ] as const;
 
-const HOPE_HEALTH: Record<HopeServiceStatus, ServiceOverviewHealth> = { HEALTHY: 'healthy', DEGRADED: 'degraded', UNREACHABLE: 'unreachable', NOT_CHECKED: 'unknown' };
+const HOPE_HEALTH: Record<HopeServiceStatus, ServiceOverviewHealth> = {
+  HEALTHY: 'healthy',
+  DEGRADED: 'degraded',
+  UNREACHABLE: 'unreachable',
+  NOT_CHECKED: 'unknown',
+};
 const ENGINE_HEALTH: Record<ReadinessEngineEntry['status'], ServiceOverviewHealth> = { up: 'healthy', down: 'unreachable', unknown: 'unknown' };
 const READINESS_STATE: Partial<Record<ModelReadiness, ServiceOverviewModelState>> = { ready: 'loaded', loadable: 'not_loaded' };
 const IN_FLIGHT = new Set(['requested', 'committed', 'merged', 'synced']);
@@ -100,7 +189,12 @@ const poolOfService = (service: string | undefined) => /^hope-vllm-(.+?)(?:-gpu\
 const deploymentOfPod = (pod: string | undefined) => (pod ?? '').replace(/-[^-]+-[^-]+$/, '');
 const cardIndex = (device: string) => (/^gpu(\d+)$/.exec(device) ? Number(device.slice(3)) : null);
 /** `lab.lmstudio.internal:1234` → `lab`. */
-const engineSlug = (host: string | null) => (host ?? '').split(':')[0].split('.')[0].toLowerCase().replace(/[^a-z0-9-]/g, '') || 'default';
+const engineSlug = (host: string | null) =>
+  (host ?? '')
+    .split(':')[0]
+    .split('.')[0]
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, '') || 'default';
 
 /** One vLLM pool's per-replica model statuses → one state. */
 function poolModelState(statuses: string[]): ServiceOverviewModelState {
@@ -175,8 +269,12 @@ export class ModelResidencyServicesOverviewService extends BaseService implement
       this.hopeServices.get().catch(soft(null, 'services overview: hope-services read failed')),
       this.readiness.getSnapshot().catch(soft(null, 'services overview: readiness snapshot read failed')),
       // A failing autoscale read leaves every recommendation null; it never fails this read.
-      this.autoscale ? this.autoscale.listViews().catch(soft([] as VllmAutoscaleView[], 'services overview: autoscale views failed')) : Promise.resolve([]),
-      ...promKeys.map((k) => this.prometheus.instantVector(SERVICES_OVERVIEW_PROMQL[k]).catch(soft([] as PrometheusSample[], `services overview: ${k} failed`))),
+      this.autoscale
+        ? this.autoscale.listViews().catch(soft([] as VllmAutoscaleView[], 'services overview: autoscale views failed'))
+        : Promise.resolve([]),
+      ...promKeys.map((k) =>
+        this.prometheus.instantVector(SERVICES_OVERVIEW_PROMQL[k]).catch(soft([] as PrometheusSample[], `services overview: ${k} failed`)),
+      ),
     ]);
     const prom = Object.fromEntries(promKeys.map((k, i) => [k, samples[i]])) as Reads['prom'];
     return { observedAt, vllm, placement: placement ?? {}, placementStatus, residency, hope, snapshot, autoscale: autoscale ?? [], prom };
@@ -294,9 +392,18 @@ export class ModelResidencyServicesOverviewService extends BaseService implement
       spec.models === 'residency'
         ? (fromResidency?.models ?? [])
         : spec.models === 'catalogue'
-          ? (hopeEntry?.models ?? []).map((m) => ({ modelKey: m.slug, state: READINESS_STATE[r.snapshot?.models[m.id]?.readiness ?? 'unknown'] ?? 'unknown' }))
+          ? (hopeEntry?.models ?? []).map((m) => ({
+              modelKey: m.slug,
+              state: READINESS_STATE[r.snapshot?.models[m.id]?.readiness ?? 'unknown'] ?? 'unknown',
+            }))
           : [];
-    const uses = spec.usesKinds.length > 0 ? (r.vllm?.pools ?? []).filter((p) => p.acceptedKinds.some((k) => spec.usesKinds.includes(k))).map((p) => `vllm:${p.pool}`).sort() : [];
+    const uses =
+      spec.usesKinds.length > 0
+        ? (r.vllm?.pools ?? [])
+            .filter((p) => p.acceptedKinds.some((k) => spec.usesKinds.includes(k)))
+            .map((p) => `vllm:${p.pool}`)
+            .sort()
+        : [];
     return {
       key: spec.key,
       kind: spec.kind,
@@ -340,7 +447,12 @@ export class ModelResidencyServicesOverviewService extends BaseService implement
 
   private cpuCores(r: Reads, deployment: string): number | null {
     const pods = r.prom.cpuRequests.filter((s) => deploymentOfPod(s.metric.pod) === deployment);
-    return pods.length > 0 ? round(pods.reduce((a, s) => a + s.value, 0), 2) : null;
+    return pods.length > 0
+      ? round(
+          pods.reduce((a, s) => a + s.value, 0),
+          2,
+        )
+      : null;
   }
 
   /** 'starting' while fewer replicas are ready than desired on an otherwise healthy service. */

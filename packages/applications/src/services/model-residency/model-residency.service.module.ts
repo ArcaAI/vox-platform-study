@@ -72,6 +72,15 @@ import { IModelResidencyServicesOverviewService, ModelResidencyServicesOverviewS
     { provide: IModelResidencyCapacityService, useClass: ModelResidencyCapacityService },
     { provide: IModelResidencyServicesOverviewService, useClass: ModelResidencyServicesOverviewService },
   ],
-  exports: [IModelResidencyService, IModelResidencyHistoryService, IVllmResidencyService, IVllmPoolsService, IVllmAutoscaleService, IModelResidencyCapacityService, IModelResidencyServicesOverviewService, VllmFleetReader],
+  exports: [
+    IModelResidencyService,
+    IModelResidencyHistoryService,
+    IVllmResidencyService,
+    IVllmPoolsService,
+    IVllmAutoscaleService,
+    IModelResidencyCapacityService,
+    IModelResidencyServicesOverviewService,
+    VllmFleetReader,
+  ],
 })
 export class ModelResidencyServiceModule {}

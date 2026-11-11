@@ -8,7 +8,7 @@
  * until Review.
  */
 
-import { useId, useMemo, useState } from 'react';
+import { useId, useState } from 'react';
 import { toast } from 'sonner';
 import { IconCheck } from '@tabler/icons-react';
 import { cn } from '@arcaai/ui';
@@ -17,7 +17,7 @@ import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Input } from '@arcaai/ui/components/shadcn/input';
 import { Label } from '@arcaai/ui/components/shadcn/label';
 import { RadioGroup } from '@arcaai/ui/components/shadcn/radio-group';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@arcaai/ui/components/shadcn/sheet';
+import { DetailDrawer } from '@/shared/detail/detail-drawer';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { Textarea } from '@arcaai/ui/components/shadcn/textarea';
@@ -40,13 +40,8 @@ export interface NewInstanceSheetProps {
 }
 
 export function NewInstanceSheet({ open, onOpenChange, initialModel }: NewInstanceSheetProps) {
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-xl">
-        {open ? <NewInstanceWizard initialModel={initialModel} onClose={() => onOpenChange(false)} /> : null}
-      </SheetContent>
-    </Sheet>
-  );
+  if (!open) return null;
+  return <NewInstanceWizard initialModel={initialModel} onOpenChange={onOpenChange} />;
 }
 
 const POOL_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -61,7 +56,8 @@ export function addInstance(instances: VllmPlacementInstance[], gpu: number, rep
   return instances.map((i) => (i.gpu === gpu ? { gpu, replicas: i.replicas + replicas } : i));
 }
 
-function NewInstanceWizard({ initialModel, onClose }: { initialModel?: string; onClose: () => void }) {
+function NewInstanceWizard({ initialModel, onOpenChange }: { initialModel?: string; onOpenChange: (open: boolean) => void }) {
+  const onClose = () => onOpenChange(false);
   const uid = useId();
   const registry = useRegistryModels();
   const vllm = useVllmResidency();
@@ -91,14 +87,12 @@ function NewInstanceWizard({ initialModel, onClose }: { initialModel?: string; o
   const reservationGiB = existingPool ? existingPool.vramBudgetGiB : Number(reservation);
   const replicaCount = Number(replicas);
   const headroomGiB = vllm.data?.headroomGiB ?? 0;
-  const cards = useMemo(() => vllm.data?.cards ?? [], [vllm.data]);
+  const cards = vllm.data?.cards ?? [];
   const suggested = model ? suggestedReservationGiB(model) : null;
 
-  const fits = useMemo(() => {
-    const valid = reservationGiB > 0 && Number.isInteger(replicaCount) && replicaCount > 0;
-    const delta = valid ? reservationGiB * 1024 * replicaCount : 0;
-    return cards.map((card) => ({ card, fit: cardFit(card, headroomGiB, delta) }));
-  }, [cards, headroomGiB, reservationGiB, replicaCount]);
+  const validReplicas = reservationGiB > 0 && Number.isInteger(replicaCount) && replicaCount > 0;
+  const delta = validReplicas ? reservationGiB * 1024 * replicaCount : 0;
+  const fits = cards.map((card) => ({ card, fit: cardFit(card, headroomGiB, delta) }));
   const chosen = fits.find((f) => String(f.card.index) === gpu) ?? null;
 
   let poolNameError: string | null = null;
@@ -160,10 +154,13 @@ function NewInstanceWizard({ initialModel, onClose }: { initialModel?: string; o
   const liveRequest = placement.data?.request && request && placement.data.request.requestId === request.requestId ? placement.data.request : request;
 
   return (
-    <>
-      <SheetHeader className="shrink-0 border-b p-4">
-        <SheetTitle>New vLLM instance</SheetTitle>
-        <SheetDescription>{step === 'progress' ? 'The placement request is running.' : 'Nothing changes until Review.'}</SheetDescription>
+    <DetailDrawer
+      open
+      onOpenChange={onOpenChange}
+      title="New vLLM instance"
+      meta={
+        <div className="flex flex-col gap-2">
+          <span>{step === 'progress' ? 'The placement request is running.' : 'Nothing changes until Review.'}</span>
         {step !== 'progress' ? (
           <ol aria-label="Steps" className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
             {STEPS.map((label, index) => (
@@ -174,9 +171,39 @@ function NewInstanceWizard({ initialModel, onClose }: { initialModel?: string; o
             ))}
           </ol>
         ) : null}
-      </SheetHeader>
-
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+        </div>
+      }
+      footer={
+        <div className="flex flex-row flex-wrap justify-end gap-2">
+        {step === 'progress' ? (
+          <Button onClick={onClose}>Done</Button>
+        ) : (
+          <>
+            {step === 0 ? (
+              <Button variant="outline" onClick={onClose}>
+                Cancel
+              </Button>
+            ) : (
+              <Button variant="outline" disabled={pending} onClick={() => setStep((step - 1) as FormStep)}>
+                Back
+              </Button>
+            )}
+            {step === 3 ? (
+              <Button disabled={reason.trim() === '' || pending} onClick={() => void create()}>
+                {pending ? <Spinner /> : null}
+                Create instance
+              </Button>
+            ) : (
+              <Button disabled={loading || !canContinue[step]} onClick={() => (step === 1 ? goToPlacement() : setStep((step + 1) as FormStep))}>
+                Continue
+              </Button>
+            )}
+          </>
+        )}
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-4">
         {loading ? (
           <div className="flex flex-col gap-3" aria-busy="true">
             <Skeleton className="h-5 w-40" />
@@ -367,34 +394,7 @@ function NewInstanceWizard({ initialModel, onClose }: { initialModel?: string; o
         ) : null}
       </div>
 
-      <SheetFooter className="shrink-0 flex-row flex-wrap justify-end gap-2 border-t p-4">
-        {step === 'progress' ? (
-          <Button onClick={onClose}>Done</Button>
-        ) : (
-          <>
-            {step === 0 ? (
-              <Button variant="outline" onClick={onClose}>
-                Cancel
-              </Button>
-            ) : (
-              <Button variant="outline" disabled={pending} onClick={() => setStep((step - 1) as FormStep)}>
-                Back
-              </Button>
-            )}
-            {step === 3 ? (
-              <Button disabled={reason.trim() === '' || pending} onClick={() => void create()}>
-                {pending ? <Spinner /> : null}
-                Create instance
-              </Button>
-            ) : (
-              <Button disabled={loading || !canContinue[step]} onClick={() => (step === 1 ? goToPlacement() : setStep((step + 1) as FormStep))}>
-                Continue
-              </Button>
-            )}
-          </>
-        )}
-      </SheetFooter>
-    </>
+    </DetailDrawer>
   );
 }
 

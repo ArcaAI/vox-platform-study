@@ -13,8 +13,7 @@ import type {
 const MODES: VllmAutoscaleMode[] = ['manual', 'autoscale'];
 const SIGNALS: VllmAutoscaleSignalName[] = ['final_text_p95', 'rps_per_replica', 'queue_depth'];
 const ACTIONS: VllmAutoscaleAction[] = ['scale_up', 'scale_down', 'none'];
-const RANGES =
-  'Ranges, enums and min <= max are checked by the service and refused 400 `AUTOSCALE_POLICY_INVALID` with the offending `field`.';
+const RANGES = 'Ranges, enums and min <= max are checked by the service and refused 400 `AUTOSCALE_POLICY_INVALID` with the offending `field`.';
 
 /**
  * TASK-1178 C-4 — `PUT /api/v1/admin/model-residency/vllm/pools/:pool/autoscale` body
@@ -22,7 +21,11 @@ const RANGES =
  * The pipe checks presence and types only; value rules answer the coded 400 from the service.
  */
 export class VllmAutoscalePolicyRequest {
-  @ApiProperty({ enum: MODES, example: 'autoscale', description: `\`manual\`: replicas are changed by hand; \`autoscale\`: the policy drives the recommendation. ${RANGES}` })
+  @ApiProperty({
+    enum: MODES,
+    example: 'autoscale',
+    description: `\`manual\`: replicas are changed by hand; \`autoscale\`: the policy drives the recommendation. ${RANGES}`,
+  })
   @IsString()
   mode!: VllmAutoscaleMode;
 
@@ -34,7 +37,11 @@ export class VllmAutoscalePolicyRequest {
   @IsNumber({ allowNaN: false, allowInfinity: false })
   maxReplicas!: number;
 
-  @ApiProperty({ enum: SIGNALS, example: 'final_text_p95', description: 'What the recommendation follows: final-text p95 (s), requests per replica (req/s) or engine queue depth (requests).' })
+  @ApiProperty({
+    enum: SIGNALS,
+    example: 'final_text_p95',
+    description: 'What the recommendation follows: final-text p95 (s), requests per replica (req/s) or engine queue depth (requests).',
+  })
   @IsString()
   signal!: VllmAutoscaleSignalName;
 
@@ -42,11 +49,21 @@ export class VllmAutoscalePolicyRequest {
   @IsNumber({ allowNaN: false, allowInfinity: false })
   target!: number;
 
-  @ApiProperty({ example: 120, minimum: 30, maximum: 3600, description: 'Seconds the signal must stay above target before the recommendation is to scale up.' })
+  @ApiProperty({
+    example: 120,
+    minimum: 30,
+    maximum: 3600,
+    description: 'Seconds the signal must stay above target before the recommendation is to scale up.',
+  })
   @IsNumber({ allowNaN: false, allowInfinity: false })
   scaleUpAfterSeconds!: number;
 
-  @ApiProperty({ example: 900, minimum: 30, maximum: 3600, description: 'Seconds the signal must stay below target before the recommendation is to scale down.' })
+  @ApiProperty({
+    example: 900,
+    minimum: 30,
+    maximum: 3600,
+    description: 'Seconds the signal must stay below target before the recommendation is to scale down.',
+  })
   @IsNumber({ allowNaN: false, allowInfinity: false })
   scaleDownAfterSeconds!: number;
 
@@ -76,7 +93,12 @@ export class VllmAutoscaleSignalResponse implements VllmAutoscaleSignal {
 
   @ApiProperty({ enum: ['s', 'req/s', 'requests'], example: 's' }) unit!: string;
 
-  @ApiProperty({ type: Number, nullable: true, example: 720, description: 'How long the signal has been above target (0 when it is not); `null` without a series.' })
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 720,
+    description: 'How long the signal has been above target (0 when it is not); `null` without a series.',
+  })
   aboveTargetSeconds!: number | null;
 }
 
@@ -94,7 +116,11 @@ export class VllmAutoscaleRecommendationResponse implements VllmAutoscaleRecomme
   @ApiProperty({ example: 3, description: 'Running replicas plus the extra copies that fit under the headroom line of some card now.' })
   fitReplicas!: number;
 
-  @ApiProperty({ type: VllmAutoscaleCardHintResponse, nullable: true, description: 'The card with the most free memory that fits one more copy; only on `scale_up`.' })
+  @ApiProperty({
+    type: VllmAutoscaleCardHintResponse,
+    nullable: true,
+    description: 'The card with the most free memory that fits one more copy; only on `scale_up`.',
+  })
   cardHint!: VllmAutoscaleCardHintResponse | null;
 
   @ApiProperty({ example: 'Final-text p95 has been 1.44 s, above the 1.0 s target, for 12 min. 3 replicas fit now: the 2 running plus 1 on GPU 2.' })

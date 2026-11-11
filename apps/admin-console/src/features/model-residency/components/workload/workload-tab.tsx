@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { IconChartBar } from '@tabler/icons-react';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Card } from '@arcaai/ui/components/shadcn/card';
@@ -224,25 +224,33 @@ function LoadingSkeleton() {
  * TASK-1178 AC-10 — volume by service, model, task or tenant over a window. GPU time is an ESTIMATE (attempt
  * processing time on HOPE-hosted engines, an upper bound under batching); remote models have none.
  */
+/** Now, floored to the minute (epoch ms). */
+function minuteFloor(): number {
+  return Math.floor(Date.now() / 60_000) * 60_000;
+}
+
 export function WorkloadTab() {
   const [groupBy, setGroupBy] = useState<WorkloadGroupBy>('service');
   const [measure, setMeasure] = useState<WorkloadMeasure>('requests');
   const [hours, setHours] = useState(24);
-  // The window end is fixed per selection so the query key is stable between renders.
-  const window = useMemo(() => {
-    const to = new Date(Math.floor(Date.now() / 60_000) * 60_000);
-    return { from: new Date(to.getTime() - hours * HOUR_MS).toISOString(), to: to.toISOString() };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hours, groupBy, measure]);
+  // The window end is taken when a control changes (never during render), so the query key is stable between renders.
+  const [end, setEnd] = useState(minuteFloor);
+  const window = { from: new Date(end - hours * HOUR_MS).toISOString(), to: new Date(end).toISOString() };
+  const pick =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      set(value);
+      setEnd(minuteFloor());
+    };
   const query = useWorkloadBreakdown({ groupBy, measure, ...window });
   const data = query.data;
 
   return (
     <section aria-label="Workload" className="flex flex-col gap-4" data-slot="workload-tab">
       <div className="flex flex-wrap items-end gap-4">
-        <Segmented label="Group by" value={groupBy} options={GROUP_BY} onChange={setGroupBy} />
-        <Segmented label="Measure" value={measure} options={MEASURES} onChange={setMeasure} />
-        <Segmented label="Time window" value={hours} options={WINDOWS} onChange={setHours} />
+        <Segmented label="Group by" value={groupBy} options={GROUP_BY} onChange={pick(setGroupBy)} />
+        <Segmented label="Measure" value={measure} options={MEASURES} onChange={pick(setMeasure)} />
+        <Segmented label="Time window" value={hours} options={WINDOWS} onChange={pick(setHours)} />
       </div>
 
       {query.isPending ? (

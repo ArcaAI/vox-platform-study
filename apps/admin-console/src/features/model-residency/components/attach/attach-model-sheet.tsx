@@ -14,7 +14,7 @@ import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Label } from '@arcaai/ui/components/shadcn/label';
 import { RadioGroup } from '@arcaai/ui/components/shadcn/radio-group';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@arcaai/ui/components/shadcn/sheet';
+import { DetailDrawer } from '@/shared/detail/detail-drawer';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { Textarea } from '@arcaai/ui/components/shadcn/textarea';
@@ -55,13 +55,8 @@ export interface AttachModelSheetProps {
 }
 
 export function AttachModelSheet({ open, onOpenChange, serviceKey }: AttachModelSheetProps) {
-  return (
-    <Sheet open={open && serviceKey !== null} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-xl">
-        {open && serviceKey ? <AttachForm serviceKey={serviceKey} onClose={() => onOpenChange(false)} /> : null}
-      </SheetContent>
-    </Sheet>
-  );
+  if (!open || !serviceKey) return null;
+  return <AttachForm serviceKey={serviceKey} onOpenChange={onOpenChange} />;
 }
 
 const KEEP: { value: ResidencyPolicyClass; label: string; hint: string }[] = [
@@ -79,7 +74,8 @@ function existingPolicy(catalogue: ModelResidencyCatalogueResponse | undefined, 
   return policy?.policyId && policy.policyVersion !== null ? { policyId: policy.policyId, policyVersion: policy.policyVersion } : null;
 }
 
-function AttachForm({ serviceKey, onClose }: { serviceKey: ServiceKey; onClose: () => void }) {
+function AttachForm({ serviceKey, onOpenChange }: { serviceKey: ServiceKey; onOpenChange: (open: boolean) => void }) {
+  const onClose = () => onOpenChange(false);
   const uid = useId();
   const pool = vllmPoolOf(serviceKey);
   const family = servedByFor(serviceKey);
@@ -171,12 +167,24 @@ function AttachForm({ serviceKey, onClose }: { serviceKey: ServiceKey; onClose: 
   const field = (s: string) => `${uid}-${s}`;
 
   return (
-    <>
-      <SheetHeader className="shrink-0 border-b p-4">
-        <SheetTitle>Attach model</SheetTitle>
-        <SheetDescription>{`Add a registry model to ${name}. The fit check runs before anything loads.`}</SheetDescription>
-      </SheetHeader>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+    <DetailDrawer
+      open
+      onOpenChange={onOpenChange}
+      title="Attach model"
+      meta={<span>{`Add a registry model to ${name}. The fit check runs before anything loads.`}</span>}
+      footer={
+        <div className="flex flex-row flex-wrap justify-end gap-2">
+          <Button variant="outline" disabled={pending} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={!ready} onClick={() => void attach()}>
+            {pending ? <Spinner /> : null}
+            Attach and load
+          </Button>
+        </div>
+      }
+    >
+      <div className="flex flex-col gap-4">
         {loading ? (
           <div aria-busy="true" className="flex flex-col gap-3">
             <Skeleton className="h-16 w-full" />
@@ -247,16 +255,7 @@ function AttachForm({ serviceKey, onClose }: { serviceKey: ServiceKey; onClose: 
           </>
         )}
       </div>
-      <SheetFooter className="shrink-0 flex-row flex-wrap justify-end gap-2 border-t p-4">
-        <Button variant="outline" disabled={pending} onClick={onClose}>
-          Cancel
-        </Button>
-        <Button disabled={!ready} onClick={() => void attach()}>
-          {pending ? <Spinner /> : null}
-          Attach and load
-        </Button>
-      </SheetFooter>
-    </>
+    </DetailDrawer>
   );
 }
 

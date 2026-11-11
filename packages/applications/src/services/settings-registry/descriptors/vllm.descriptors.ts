@@ -167,17 +167,22 @@ const wholeBetween = (v: unknown, min: number, max: number): boolean => typeof v
  * `AUTOSCALE_POLICY_INVALID` with it), or `null` when the policy is valid.
  */
 export function autoscalePolicyProblem(policy: unknown): AutoscalePolicyProblem | null {
-  if (policy === null || typeof policy !== 'object' || Array.isArray(policy)) return { field: 'policy', message: 'An autoscale policy must be an object.' };
+  if (policy === null || typeof policy !== 'object' || Array.isArray(policy))
+    return { field: 'policy', message: 'An autoscale policy must be an object.' };
   const p = policy as Record<string, unknown>;
   const { maxReplicas: maxCap, minWindowSeconds: lo, maxWindowSeconds: hi } = VLLM_AUTOSCALE_LIMITS;
-  if (!(VLLM_AUTOSCALE_MODES as readonly unknown[]).includes(p.mode)) return { field: 'mode', message: `mode must be one of ${VLLM_AUTOSCALE_MODES.join(', ')}.` };
-  if (!wholeBetween(p.minReplicas, 0, maxCap)) return { field: 'minReplicas', message: `minReplicas must be a whole number between 0 and ${maxCap}.` };
-  if (!wholeBetween(p.maxReplicas, 0, maxCap)) return { field: 'maxReplicas', message: `maxReplicas must be a whole number between 0 and ${maxCap}.` };
+  if (!(VLLM_AUTOSCALE_MODES as readonly unknown[]).includes(p.mode))
+    return { field: 'mode', message: `mode must be one of ${VLLM_AUTOSCALE_MODES.join(', ')}.` };
+  if (!wholeBetween(p.minReplicas, 0, maxCap))
+    return { field: 'minReplicas', message: `minReplicas must be a whole number between 0 and ${maxCap}.` };
+  if (!wholeBetween(p.maxReplicas, 0, maxCap))
+    return { field: 'maxReplicas', message: `maxReplicas must be a whole number between 0 and ${maxCap}.` };
   if ((p.minReplicas as number) > (p.maxReplicas as number)) return { field: 'maxReplicas', message: 'maxReplicas must be at least minReplicas.' };
   if (!(VLLM_AUTOSCALE_SIGNALS as readonly unknown[]).includes(p.signal)) {
     return { field: 'signal', message: `signal must be one of ${VLLM_AUTOSCALE_SIGNALS.join(', ')}.` };
   }
-  if (typeof p.target !== 'number' || !Number.isFinite(p.target) || p.target <= 0) return { field: 'target', message: 'target must be a number greater than 0.' };
+  if (typeof p.target !== 'number' || !Number.isFinite(p.target) || p.target <= 0)
+    return { field: 'target', message: 'target must be a number greater than 0.' };
   for (const field of ['scaleUpAfterSeconds', 'scaleDownAfterSeconds'] as const) {
     if (!wholeBetween(p[field], lo, hi)) return { field, message: `${field} must be a whole number of seconds between ${lo} and ${hi}.` };
   }

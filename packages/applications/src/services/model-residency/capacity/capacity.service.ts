@@ -57,7 +57,9 @@ const NO_NODE_EXPORTER = 'No node-exporter series in Prometheus for the last 5 m
  */
 export function headroomLineMiB(card: Pick<VllmGpuCard, 'totalMiB' | 'otherWorkloadsMiB' | 'otherWorkloadsPeakMiB24h'>, headroomGiB: number): number {
   const growth =
-    card.otherWorkloadsPeakMiB24h !== null && card.otherWorkloadsMiB !== null ? Math.max(0, card.otherWorkloadsPeakMiB24h - card.otherWorkloadsMiB) : 0;
+    card.otherWorkloadsPeakMiB24h !== null && card.otherWorkloadsMiB !== null
+      ? Math.max(0, card.otherWorkloadsPeakMiB24h - card.otherWorkloadsMiB)
+      : 0;
   return Math.round(card.totalMiB - headroomGiB * MIB_PER_GIB - growth);
 }
 
@@ -96,7 +98,9 @@ export class ModelResidencyCapacityService extends BaseService implements IModel
     const end = Math.floor(nowMs / 1000);
     const start = end - seconds;
     const vector = (q: string) =>
-      this.prometheus.instantVector(q).catch(warnAndFallback<PrometheusSample[]>([], { logger: this.logger, message: 'capacity query failed', meta: { q } }));
+      this.prometheus
+        .instantVector(q)
+        .catch(warnAndFallback<PrometheusSample[]>([], { logger: this.logger, message: 'capacity query failed', meta: { q } }));
     const range = (q: string) =>
       this.prometheus
         .range(q, start, end, step)
@@ -124,7 +128,12 @@ export class ModelResidencyCapacityService extends BaseService implements IModel
     const nodeOf = new Map(uname.map((s) => [s.metric.instance, s.metric.nodename || s.metric.instance]));
     const instances = [...new Set([...cpuTotal, ...cpuUsed, ...memTotal, ...memUsed].map((s) => s.metric.instance))].filter(Boolean);
     const hostAvailable = instances.length > 0;
-    const [cpuTotalBy, cpuUsedBy, memTotalBy, memUsedBy] = [by(cpuTotal, 'instance'), by(cpuUsed, 'instance'), by(memTotal, 'instance'), by(memUsed, 'instance')];
+    const [cpuTotalBy, cpuUsedBy, memTotalBy, memUsedBy] = [
+      by(cpuTotal, 'instance'),
+      by(cpuUsed, 'instance'),
+      by(memTotal, 'instance'),
+      by(memUsed, 'instance'),
+    ];
     const cpuSeriesBy = seriesBy(cpuSeries, 'instance', round1);
     const memSeriesBy = seriesBy(memSeries, 'instance', toMiB);
     const nodes = new Map<string, ModelResidencyCapacityNode>();
@@ -134,7 +143,11 @@ export class ModelResidencyCapacityService extends BaseService implements IModel
       const used = cpuUsedBy.get(instance);
       nodes.set(nodeOf.get(instance) ?? instance, {
         node: nodeOf.get(instance) ?? instance,
-        cpu: { usedCores: used === undefined ? null : round1(used), totalCores: cpuTotalBy.get(instance) ?? null, series: cpuSeriesBy.get(instance) ?? [] },
+        cpu: {
+          usedCores: used === undefined ? null : round1(used),
+          totalCores: cpuTotalBy.get(instance) ?? null,
+          series: cpuSeriesBy.get(instance) ?? [],
+        },
         memory: {
           usedMiB: usedBytes === undefined ? null : toMiB(usedBytes),
           totalMiB: totalBytes === undefined ? null : toMiB(totalBytes),
@@ -156,7 +169,14 @@ export class ModelResidencyCapacityService extends BaseService implements IModel
       const name = hostOf.get(gpu) || soleNode || 'unknown';
       const node =
         nodes.get(name) ??
-        nodes.set(name, { node: name, cpu: { usedCores: null, totalCores: null, series: [] }, memory: { usedMiB: null, totalMiB: null, series: [] }, cards: [] }).get(name)!;
+        nodes
+          .set(name, {
+            node: name,
+            cpu: { usedCores: null, totalCores: null, series: [] },
+            memory: { usedMiB: null, totalMiB: null, series: [] },
+            cards: [],
+          })
+          .get(name)!;
       const line = headroomLineMiB(card, headroomGiB);
       const utilPct = utilBy.get(gpu);
       const row: ModelResidencyCapacityCard = {
@@ -189,7 +209,11 @@ export class ModelResidencyCapacityService extends BaseService implements IModel
       observedAt: new Date(end * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z'),
       window,
       stepSeconds: step,
-      sources: { gpu: gpuAvailable ? 'available' : 'unavailable', host: hostAvailable ? 'available' : 'unavailable', reason: reasons.length > 0 ? reasons.join('; ') : null },
+      sources: {
+        gpu: gpuAvailable ? 'available' : 'unavailable',
+        host: hostAvailable ? 'available' : 'unavailable',
+        reason: reasons.length > 0 ? reasons.join('; ') : null,
+      },
       totals: {
         gpuMemUsedMiB: gpuAvailable ? allCards.reduce((a, c) => a + c.usedMiB, 0) : null,
         gpuMemTotalMiB: gpuAvailable ? allCards.reduce((a, c) => a + c.totalMiB, 0) : null,

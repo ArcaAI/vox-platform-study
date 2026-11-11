@@ -27,7 +27,11 @@ export class ModelResidencyServiceCard {
 
 export class ModelResidencyServiceResources {
   @ApiProperty({ type: [ModelResidencyServiceCard] }) cards!: ModelResidencyServiceCard[];
-  @ApiProperty({ nullable: true, type: Number, description: 'Sum of reservations, or the resident footprint for non-reserving engines; `null` when unknown.' })
+  @ApiProperty({
+    nullable: true,
+    type: Number,
+    description: 'Sum of reservations, or the resident footprint for non-reserving engines; `null` when unknown.',
+  })
   vramReservedMiB!: number | null;
   @ApiProperty({ nullable: true, type: Number, description: 'CPU requested by the service`s pods; `null` when unknown.' }) cpuCores!: number | null;
 }
@@ -71,7 +75,10 @@ export class ModelResidencyServiceControls {
 }
 
 export class ModelResidencyServiceRow {
-  @ApiProperty({ example: 'vllm:asr', description: '`vllm:<pool>`, `lmstudio:<slug>`, `ollama:<slug>`, `tts`, `stt`, `stt-worker`, `nlp`, `guardrail`, `text`, `harness`.' })
+  @ApiProperty({
+    example: 'vllm:asr',
+    description: '`vllm:<pool>`, `lmstudio:<slug>`, `ollama:<slug>`, `tts`, `stt`, `stt-worker`, `nlp`, `guardrail`, `text`, `harness`.',
+  })
   key!: string;
   @ApiProperty({ enum: SERVICE_OVERVIEW_KINDS }) kind!: ServiceOverviewKind;
   @ApiProperty() name!: string;

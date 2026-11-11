@@ -157,7 +157,12 @@ export class VllmAutoscaleService extends BaseService implements IVllmAutoscaleS
     const fit = autoscaleFit({ pool, pools, placement, cards: snapshot.cards, headroomGiB, heartbeat: snapshot.heartbeat });
     return {
       ...base,
-      signal: { name: policy.signal, value: windows.value, unit: AUTOSCALE_SIGNAL_UNITS[policy.signal], aboveTargetSeconds: windows.aboveTargetSeconds },
+      signal: {
+        name: policy.signal,
+        value: windows.value,
+        unit: AUTOSCALE_SIGNAL_UNITS[policy.signal],
+        aboveTargetSeconds: windows.aboveTargetSeconds,
+      },
       recommendation: recommendReplicas({
         policy,
         signal: windows,

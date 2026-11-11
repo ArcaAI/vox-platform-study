@@ -19,7 +19,10 @@ export type InferenceBreakdownMeasureValue = (typeof INFERENCE_BREAKDOWN_MEASURE
 export const INFERENCE_BREAKDOWN_TOP_GROUPS = 8;
 
 export class InferenceActivityBreakdownQuery extends InferenceActivityWindowQuery {
-  @ApiProperty({ enum: INFERENCE_BREAKDOWN_GROUP_BYS, description: 'What requests are grouped by. For `tenant` the key is the tenant id and the label its name.' })
+  @ApiProperty({
+    enum: INFERENCE_BREAKDOWN_GROUP_BYS,
+    description: 'What requests are grouped by. For `tenant` the key is the tenant id and the label its name.',
+  })
   @IsIn(INFERENCE_BREAKDOWN_GROUP_BYS)
   groupBy!: InferenceBreakdownGroupByValue;
 

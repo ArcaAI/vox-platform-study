@@ -14,10 +14,7 @@ import {
   TenantRepository,
 } from '@arcaai/domains';
 
-import {
-  INFERENCE_BREAKDOWN_TOP_GROUPS,
-  InferenceActivityBreakdownQuery,
-} from './dto/inference-activity-breakdown.dto';
+import { INFERENCE_BREAKDOWN_TOP_GROUPS, InferenceActivityBreakdownQuery } from './dto/inference-activity-breakdown.dto';
 import {
   InferenceActivityBreakdownResponse,
   InferenceBreakdownBucketResponse,
@@ -245,7 +242,13 @@ export class AiInferenceActivityService implements IAiInferenceActivityService {
     if (query.model) filter.model = query.model;
     if (query.operation) filter.operation = query.operation;
     const bucketSeconds = spanMs <= 48 * 60 * 60 * 1000 ? 3600 : 21600;
-    const rows = await this.attempts.breakdownRequests(filter, query.groupBy, bucketSeconds, query.measure ?? 'requests', INFERENCE_BREAKDOWN_TOP_GROUPS);
+    const rows = await this.attempts.breakdownRequests(
+      filter,
+      query.groupBy,
+      bucketSeconds,
+      query.measure ?? 'requests',
+      INFERENCE_BREAKDOWN_TOP_GROUPS,
+    );
 
     const names = query.groupBy === 'tenant' ? await this.tenantNames(rows.groups.map((group) => group.key ?? '')) : new Map<string, string>();
     const totalGpu = rows.totals.gpuSeconds;
@@ -260,13 +263,11 @@ export class AiInferenceActivityService implements IAiInferenceActivityService {
       buckets: this.filledBuckets(row, window.from.getTime(), window.to.getTime(), bucketSeconds),
     });
 
-    const groups = rows.groups.map(
-      (row): InferenceBreakdownGroupResponse => ({
-        key: row.key ?? '',
-        label: query.groupBy === 'tenant' ? (names.get(row.key ?? '') ?? row.key ?? '') : (row.key ?? ''),
-        ...shape(row),
-      }),
-    );
+    const groups = rows.groups.map((row): InferenceBreakdownGroupResponse => ({
+      key: row.key ?? '',
+      label: query.groupBy === 'tenant' ? (names.get(row.key ?? '') ?? row.key ?? '') : (row.key ?? ''),
+      ...shape(row),
+    }));
     const other: InferenceBreakdownOtherResponse | null = rows.other ? { label: 'Other', ...shape(rows.other) } : null;
 
     return {
@@ -350,14 +351,21 @@ export class AiInferenceActivityService implements IAiInferenceActivityService {
   private foldInProcessConnection(rows: InferenceConnectionAggregateRow[]): InferenceConnectionAggregateRow[] {
     const engine = rows.find((row) => row.connectionId === null && row.provider === INFERENCE_IN_PROCESS_PROVIDER);
     const idle = rows.find(
-      (row) => row.connectionId !== null && row.provider === INFERENCE_IN_PROCESS_PROVIDER && row.ownerTenantId === SYSTEM_TENANT_ID && row.attempts === 0,
+      (row) =>
+        row.connectionId !== null && row.provider === INFERENCE_IN_PROCESS_PROVIDER && row.ownerTenantId === SYSTEM_TENANT_ID && row.attempts === 0,
     );
     if (!engine || !idle) return rows;
     return rows
       .filter((row) => row !== idle)
       .map((row) =>
         row === engine
-          ? { ...engine, healthStatus: idle.healthStatus, healthCheckedAt: idle.healthCheckedAt, enabled: idle.enabled, resourceStatus: idle.resourceStatus }
+          ? {
+              ...engine,
+              healthStatus: idle.healthStatus,
+              healthCheckedAt: idle.healthCheckedAt,
+              enabled: idle.enabled,
+              resourceStatus: idle.resourceStatus,
+            }
           : row,
       );
   }

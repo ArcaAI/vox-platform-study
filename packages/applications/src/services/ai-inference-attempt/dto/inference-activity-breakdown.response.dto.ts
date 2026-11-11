@@ -9,7 +9,11 @@ export class InferenceBreakdownBucketResponse {
   @ApiProperty({ description: 'Requests that started in the bucket.' })
   requests!: number;
 
-  @ApiProperty({ type: Number, nullable: true, description: 'Estimated GPU seconds in the bucket; null for a group served only by remote providers.' })
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'Estimated GPU seconds in the bucket; null for a group served only by remote providers.',
+  })
   gpuSeconds!: number | null;
 }
 
@@ -29,7 +33,8 @@ export class InferenceBreakdownTotalsResponse {
   @ApiProperty({
     type: Number,
     nullable: true,
-    description: 'ESTIMATED GPU seconds: attempt processing time on HOPE-hosted local engines, an upper bound under batching. Null when none ran locally.',
+    description:
+      'ESTIMATED GPU seconds: attempt processing time on HOPE-hosted local engines, an upper bound under batching. Null when none ran locally.',
   })
   gpuSeconds!: number | null;
 }
@@ -81,6 +86,10 @@ export class InferenceActivityBreakdownResponse {
   @ApiProperty({ type: [InferenceBreakdownGroupResponse], description: 'The top 8 groups by the measure.' })
   groups!: InferenceBreakdownGroupResponse[];
 
-  @ApiProperty({ type: InferenceBreakdownOtherResponse, nullable: true, description: 'Everything past the top 8, folded; null when nothing is left.' })
+  @ApiProperty({
+    type: InferenceBreakdownOtherResponse,
+    nullable: true,
+    description: 'Everything past the top 8, folded; null when nothing is left.',
+  })
   other!: InferenceBreakdownOtherResponse | null;
 }

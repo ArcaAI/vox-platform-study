@@ -5,8 +5,8 @@ import { IconPlus } from '@tabler/icons-react';
 import { cn } from '@arcaai/ui';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@arcaai/ui/components/shadcn/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@arcaai/ui/components/shadcn/tabs';
+import { DetailDrawer } from '@/shared/detail/detail-drawer';
 import type { ReleaseTarget, ServiceRow } from '../../api/workspace-types';
 import { gib } from '../overview/overview-display';
 import { ServiceScalingTab } from '../scaling/service-scaling-tab';
@@ -157,56 +157,59 @@ function ModelsPanel({
  * C-2 row. Scaling is lane C2's seam; release and attach open C2's dialogs through the parent.
  */
 export function ServiceSheet({ service, services, onOpenChange, onRelease, onAttach, onOpenOperations }: ServiceSheetProps) {
+  if (!service) return null;
   return (
-    <Sheet open={service !== null} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-2xl">
-        {service ? (
-          <ServiceSheetBody
-            key={service.key}
-            service={service}
-            services={services}
-            onRelease={onRelease}
-            onAttach={onAttach}
-            onOpenOperations={onOpenOperations}
-          />
-        ) : null}
-      </SheetContent>
-    </Sheet>
+    <ServiceSheetBody
+      key={service.key}
+      service={service}
+      services={services}
+      onOpenChange={onOpenChange}
+      onRelease={onRelease}
+      onAttach={onAttach}
+      onOpenOperations={onOpenOperations}
+    />
   );
 }
 
 function ServiceSheetBody({
   service,
   services,
+  onOpenChange,
   onRelease,
   onAttach,
   onOpenOperations,
-}: Omit<ServiceSheetProps, 'service' | 'onOpenChange'> & { service: ServiceRow }) {
+}: Omit<ServiceSheetProps, 'service'> & { service: ServiceRow }) {
   const [tab, setTab] = useState<SheetTab>('resources');
   const detail = healthDetail(service);
   return (
-    <>
-      <SheetHeader className="pr-12">
-        <SheetTitle>{service.name}</SheetTitle>
-        <SheetDescription className="flex flex-wrap items-center gap-x-1 gap-y-1">
-          <Badge variant="outline" className={HEALTH_TONE[service.health]}>
-            {HEALTH_LABEL[service.health]}
-          </Badge>
-          <span className="font-mono">{service.key}</span>
-          {service.replicas ? ` · ${service.replicas.ready} of ${service.replicas.desired} replicas ready` : null}
-          {detail ? ` · ${detail}` : null}
-        </SheetDescription>
-      </SheetHeader>
-      <Tabs value={tab} onValueChange={(next) => setTab(next as SheetTab)} className="px-4 pb-4">
-        <TabsList variant="line" aria-label={`${service.name} sections`}>
-          <TabsTrigger value="resources">Resources</TabsTrigger>
-          <TabsTrigger value="models">
-            Models
-            <Badge variant="secondary">{service.models.length}</Badge>
-          </TabsTrigger>
-          <TabsTrigger value="scaling">Scaling</TabsTrigger>
-          <TabsTrigger value="activity">Activity</TabsTrigger>
-        </TabsList>
+    <Tabs value={tab} onValueChange={(next) => setTab(next as SheetTab)}>
+      <DetailDrawer
+        open
+        onOpenChange={onOpenChange}
+        size="lg"
+        title={service.name}
+        meta={
+          <>
+            <Badge variant="outline" className={HEALTH_TONE[service.health]}>
+              {HEALTH_LABEL[service.health]}
+            </Badge>
+            <span className="font-mono">{service.key}</span>
+            {service.replicas ? <span>{service.replicas.ready} of {service.replicas.desired} replicas ready</span> : null}
+            {detail ? <span>{detail}</span> : null}
+          </>
+        }
+        tabs={
+          <TabsList variant="line" aria-label={`${service.name} sections`}>
+            <TabsTrigger value="resources">Resources</TabsTrigger>
+            <TabsTrigger value="models">
+              Models
+              <Badge variant="secondary">{service.models.length}</Badge>
+            </TabsTrigger>
+            <TabsTrigger value="scaling">Scaling</TabsTrigger>
+            <TabsTrigger value="activity">Activity</TabsTrigger>
+          </TabsList>
+        }
+      >
         <TabsContent value="resources" className="pt-2">
           <ResourcesPanel service={service} onRelease={onRelease} onEditReplicas={() => setTab('scaling')} />
         </TabsContent>
@@ -224,7 +227,7 @@ function ServiceSheetBody({
             Open Operations
           </Button>
         </TabsContent>
-      </Tabs>
-    </>
+      </DetailDrawer>
+    </Tabs>
   );
 }
