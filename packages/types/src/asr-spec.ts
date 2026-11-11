@@ -328,6 +328,23 @@ export type AsrSpecDecodingSource = 'agent' | 'model' | `unsupported:${string}`;
  *   the NBest payload, and `_run_azure_foundry_inference` builds real entries from the
  *   response's `phrases[].words[]` — both genuinely honour it.
  *
+ * TASK-1176 — `vllm` (HOPE's own OpenAI-wire route, `apps/vllm`, served to `apps/stt` by
+ * `vllm_asr.py`). The route's only decode inputs are `model`, `language`, `prompt`,
+ * `temperature` and `response_format` (`openai_transcriptions.py`), the decode request it
+ * builds carries exactly `language`, `prompt`, `temperature`, `max_tokens` (`engine/base.py`
+ * `DecodeRequest`), and decoding is a plain autoregressive pass. So:
+ * - `beamSize`, `compressionRatioThreshold`, `noRepeatNgramSize`, `conditionOnPrevTokens`,
+ *   `entropyThreshold`, `singleSegment`, `suppressBlank`, `suppressNonSpeechTokens`,
+ *   `audioCtx` — no form field on the route and no field on `DecodeRequest`: nothing between
+ *   the spec and the decoder can carry them.
+ * - `wordTimestamps` — the route answers `verbose_json` with `"segments": []` and no word
+ *   entries, and the adapter hardcodes `"word_timestamps": []` on every return path.
+ * - `temperature` and `initialPrompt` are DELIBERATELY ABSENT: the route has fields for both.
+ *   That the adapter sends a fixed `temperature` of 0 is an unwired adapter, not a gap.
+ *   `prevTextContextWords` is absent for the same reason (it composes into `prompt`).
+ *   `maxTokens` is absent too: `DecodeRequest` has the field and only the route pins it to
+ *   `None`, which is a wiring choice, not an engine gap.
+ *
  * An engine not named here gets no stamps: "not established" is today's answer and is more
  * honest than a guess. Adding one is a source read, not a hunch.
  */
@@ -338,6 +355,18 @@ export const UNSUPPORTED_DECODE_KNOBS: Readonly<Record<string, readonly string[]
   'azure-foundry': Object.freeze(['initialPrompt', 'prevTextContextWords', 'audioCtx', 'singleSegment', 'maxTokens']),
   sarvam: Object.freeze(['initialPrompt', 'prevTextContextWords', 'wordTimestamps', 'audioCtx', 'singleSegment', 'maxTokens']),
   openai: Object.freeze(['initialPrompt', 'prevTextContextWords', 'wordTimestamps', 'audioCtx', 'singleSegment', 'maxTokens']),
+  vllm: Object.freeze([
+    'beamSize',
+    'wordTimestamps',
+    'compressionRatioThreshold',
+    'noRepeatNgramSize',
+    'conditionOnPrevTokens',
+    'entropyThreshold',
+    'singleSegment',
+    'suppressBlank',
+    'suppressNonSpeechTokens',
+    'audioCtx',
+  ]),
 });
 
 /**
