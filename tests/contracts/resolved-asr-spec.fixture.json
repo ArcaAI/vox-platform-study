@@ -241,6 +241,7 @@
         "temperature": null,
         "vadFilter": false,
         "sources": {
+          "wordTimestamps": "agent",
           "beamSize": "unsupported:whisper.cpp",
           "initialPrompt": "agent",
           "hotwords": "agent",
@@ -356,6 +357,7 @@
               "temperature": null,
               "vadFilter": false,
               "sources": {
+                "wordTimestamps": "agent",
                 "beamSize": "agent",
                 "initialPrompt": "agent",
                 "hotwords": "agent"
@@ -467,6 +469,7 @@
             "temperature": null,
             "vadFilter": false,
             "sources": {
+              "wordTimestamps": "agent",
               "beamSize": "agent",
               "initialPrompt": "agent",
               "hotwords": "agent"
@@ -1036,7 +1039,10 @@
         "strideLengthSec": [
           5,
           3
-        ]
+        ],
+        "sources": {
+          "wordTimestamps": "agent"
+        }
       },
       "postProcessing": {
         "punctuation": {
@@ -2857,6 +2863,7 @@
         "temperature": null,
         "vadFilter": false,
         "sources": {
+          "wordTimestamps": "agent",
           "beamSize": "unsupported:whisper.cpp",
           "initialPrompt": "agent",
           "hotwords": "agent",
@@ -2972,6 +2979,7 @@
               "temperature": null,
               "vadFilter": false,
               "sources": {
+                "wordTimestamps": "agent",
                 "beamSize": "agent",
                 "initialPrompt": "agent",
                 "hotwords": "agent"
@@ -3083,6 +3091,7 @@
             "temperature": null,
             "vadFilter": false,
             "sources": {
+              "wordTimestamps": "agent",
               "beamSize": "agent",
               "initialPrompt": "agent",
               "hotwords": "agent"
