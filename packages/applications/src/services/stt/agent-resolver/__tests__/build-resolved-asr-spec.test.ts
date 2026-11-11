@@ -933,6 +933,23 @@ describe('buildResolvedAsrSpec — unsupported decode knobs (M-14)', () => {
     expect(lines).toEqual(expect.arrayContaining([expect.stringContaining('decoding.noRepeatNgramSize (set by this model row')]));
   });
 
+  it('stamps decoding.beamSize as unsupported on a vLLM chain, keeps the value, and names the AGENT (TASK-1176)', () => {
+    // The vLLM route decodes greedily and has no beam field, so the 5 the agent set reaches nothing.
+    const vllmAgent: ResolvedAgent = {
+      ...base,
+      models: base.models.map((m) => (m.role === 'primary' ? { ...m, libraryName: 'vllm' } : m)),
+      compiledConfig: { ...base.compiledConfig, parameters: { ...(base.compiledConfig.parameters as object), decoding: { languageMode: 'ml-en', beamSize: 5 } } },
+    };
+    const rejections: Array<{ modelSlug: string; rejected: string[] }> = [];
+    const spec = buildResolvedAsrSpec({ agent: vllmAgent, fallbackAgent: null, onProfileRejection: (event) => rejections.push(event) });
+    expect(spec.models.asr.libraryName).toBe('vllm');
+    expect(spec.decoding.beamSize).toBe(5);
+    expect(spec.decoding.sources?.beamSize).toBe('unsupported:vllm');
+    expect(rejections.flatMap((r) => r.rejected)).toEqual(
+      expect.arrayContaining([expect.stringContaining('decoding.beamSize (set by the AGENT')]),
+    );
+  });
+
   it('says nothing about an engine it has not established a table for', () => {
     // Absence of a stamp means "not established", which is more honest than a guess — and it
     // is exactly today's behaviour, so an unlisted engine is never regressed by this change.
