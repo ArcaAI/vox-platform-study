@@ -1,0 +1,42 @@
+TASK-1174 signal v3 (OD-15): RED, GREEN, gates and backtest. 2026-11-11.
+Deployment repo, local branch task-1174-signal-v3, commit 786d90c on top of main 4d653f6. Not pushed.
+promtool 3.15.1.
+
+== RED: the three new tests against the unchanged v2 rule (promtool test rules inference-rules.test.yml) ==
+  FAILED:
+    expr: "round(hope:inference_replica_latency_p95:seconds, 0.001)", time: 5m,
+        exp: {pod="hope-vllm-asr-aaa"} 1.375E+00, {pod="hope-vllm-asr-bbb"} 4.75E-01, {pod="hope-vllm-asr-ccc"} 0E+00
+        got: {pod="hope-vllm-asr-aaa"} 1E+00,     {pod="hope-vllm-asr-bbb"} 7.25E+00, {pod="hope-vllm-asr-ccc"} 7.375E+00
+    name: ceiling v3 — raw series: finals p95 1.375 s with fast partials (all-request p95 1.0), HPA none -> fires,
+    alertname: InferenceAtCapacityCeiling, time: 12m,
+        exp:[ 1 alert, description "... (a) a replica's final-decode latency p95 above 1 s ..." ]
+        got:[]
+    name: ceiling v3 — raw series: fast finals (p95 0.475) with slow partials and slow batch (all-request p95 above 1), HPA none -> silent,
+    alertname: InferenceAtCapacityCeiling, time: 15m,
+        exp:[]
+        got:[ 1 alert, description "... (a) a replica's ASR request latency p95 above 1 s ..." ]
+(labels namespace="hope", service="hope-vllm-asr" left out above for width; the alert bodies are shortened)
+
+== GREEN and gates, after the rule change ==
+promtool check config --syntax-only prometheus.yml      ok
+promtool check rules platform.rules.yml                 SUCCESS: 73 rules found
+promtool check rules inference.rules.yml                SUCCESS: 9 rules found
+promtool test rules alert-rules.test.yml                SUCCESS
+promtool test rules inference-rules.test.yml            SUCCESS   (34 tests: 31 before, 3 added)
+python3 scripts/check-dashboards.py                     9 dashboard(s), 131 panel(s): JSON valid, uids unique, wired, datasources known, no PHI labels
+python3 -m pytest -q scripts/tests/test_check_autoscaling.py   5 passed, 73 subtests passed
+components/inference-autoscaling/examples/render.test.sh       render.test.sh: all assertions passed
+kubectl kustomize deployment/k8s/overlays/dev           rc=0, 19,878 lines; the rendered rules contain decode="final"
+python3 scripts/check-autoscaling.py --forbid-gpu-scaling <rendered dev>   no finding printed
+
+NOT RUN: the deployment repo's CI pipeline (the branch is not pushed); components/keda/render.test.sh (not touched by this change).
+No independent review of this change was run.
+
+== Backtest: the full v3 expression as a read-only query on dev Prometheus ==
+New image (decode series exist), 30 s step, windows of README section 8.16:
+  10 sessions, 11:46:06 to 11:47:50 UTC:  11:46:30 1.24, 1.15, 1.12, 1.13, 1.14, 1.22, 11:49:30 0.99   -> above 1 s for six samples
+   8 sessions, 11:52:52 to 11:54:35 UTC:  11:53:00 0.73, 0.70, 0.73, 0.73, 0.74, 0.82, 11:56:00 0.72   -> below 1 s throughout
+  idle minutes between the steps: 0
+Older image (pod hope-vllm-asr-gpu0-7d68856ddf-hm867, no decode series; fallback branch), 60 s step:
+  12 sessions at 1000 ms, 07:52 to 07:54 UTC: 1.68, 1.77, 1.82   (signal v2 recorded 1.67, 1.76, 1.81 for the same minutes)
+  idle minutes around it: 0

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Review.** Built, reviewed, deployed to dev and load-tested there. The first scale signal failed the workload test (§8.9, E-3). **Signal v2** (latency plus engine queue, OD-14) is on deployment `main` (`701dd28`), live on dev since 2026-11-11 00:22 UTC, and passed a short workload test there (§8.11). Against the 1.0 s final-text bar adopted in TASK-1176 it is late: quiet up to a final-text p95 of 1.44 s (§8.14). Not proven: the capacity alert reaching `firing` (the dev card overheats before the 10-minute wait ends), refusals at the lease cap, any running scaler, the production card. KEDA is not installed and no overlay includes the scaler. Full results report of the first test: [REPORT-2026-11-10-dev-deployment-and-workload-test.md](REPORT-2026-11-10-dev-deployment-and-workload-test.md). |
+| Status | **Review.** Built, reviewed, deployed to dev and load-tested there. The first scale signal failed the workload test (§8.9, E-3). **Signal v2** (latency plus engine queue, OD-14) is on deployment `main` (`701dd28`), live on dev since 2026-11-11 00:22 UTC, and passed a short workload test there (§8.11). Against the 1.0 s final-text bar adopted in TASK-1176 it is late: quiet up to a final-text p95 of 1.44 s (§8.14). **Signal v3** (the same rule reading final decodes only, OD-15) is built on a local deployment branch (`task-1174-signal-v3`, `786d90c`), not pushed or merged (§8.17). Not proven: the capacity alert reaching `firing` (the dev card overheats before the 10-minute wait ends), refusals at the lease cap, any running scaler, the production card. KEDA is not installed and no overlay includes the scaler. Full results report of the first test: [REPORT-2026-11-10-dev-deployment-and-workload-test.md](REPORT-2026-11-10-dev-deployment-and-workload-test.md). |
 | Approval | 2026-11-10, Tap Huynh: **"Approve as recommended"**. OD-1 to OD-10 = the recommended answers to OQ-1 to OQ-10 in §6, unchanged. OD-11 build scope: **"All GPU-free work"** (signals, alerts, dashboards, the autoscaling component with CI guards, KEDA install manifests that no overlay includes, node-layer notes, the standard and runbook; knee measurements, routing and live proof reported NOT RUN). OD-12 merge target: `hope-v2` → local `dev-2.3`; `hope-v2-deployment` → new local branch `task-1174-inference-scaling`, **not** merged to `main` (the dev cluster syncs from `main`). OD-13: read-only Prometheus queries against the dev cluster through Grafana are allowed for AC-3. |
 | Ticket number | **TASK-1174**, confirmed by the owner on 2026-11-10 ("Use TASK-1174"). Unused in `docs/implementation/`, `git log --all` and the listed worktrees at that time; `docs/archive/` could not be read in the drafting session. Re-scan for collisions before the first commit, because another session took TASK-1171 to TASK-1173 while this draft was written. |
 | Type | infrastructure + docs |
@@ -1092,6 +1092,59 @@ Limits of this evidence: two clean cells, one 100 s run each, one card, one agen
 
 Proposal for signal v3, **not built, not approved**: replace the all-request latency term for the speech pool by the final-decode p95 over 2 minutes above 1.0 s, with `batch` left out; keep the engine-queue and saturation terms; add no partial term until there is a measurement for it. It is a deployment-repo change (rule, rule tests, alert wording, dashboard panel), and merging it restarts Prometheus and rolls Grafana.
 
+### 8.17 Signal v3: final-decode latency (OD-15, 2026-11-11)
+
+**Approval.** OD-15, owner, 2026-11-11: "Yes, build locally" to the proposal of §8.16. Scope of the approval: build on a local branch of the deployment repo; no push, no merge to `main`, no change on dev.
+
+Tier: Standard by size (one rules file and its tests), Major by flag (infra and deploy). Built inline by one writer on branch `task-1174-signal-v3`, cut from deployment `main` (`4d653f6`).
+
+**Contract C-12** (amends C-11a and C-11b; everything else of C-11 stands)
+
+| # | Contract |
+|---|---|
+| C-12a | `hope:inference_replica_latency_p95:seconds{namespace, service, pod}` keeps its name and labels. For a vLLM pool replica it is the p95 of `hope_vllm_decode_request_seconds{decode="final"}` over a 2-minute rate window. `partial` and `batch` never contribute |
+| C-12b | A replica that exports no `hope_vllm_decode_request_seconds` series at all (an image from before TASK-1176) keeps the C-11a source, `hope_vllm_request_seconds{kind="asr"}`. A replica that exports the decode series but had no final in the window reads 0, as an idle replica does |
+| C-12c | `InferenceAtCapacityCeiling` keeps its expression and its 1 s threshold; only the wording of clause (a) changes. The scaler query, the CI guard and the render test are untouched, because the series name is |
+| C-12d | The pool labels a request `final` when the caller sends no `X-Hope-Decode-Kind` header (`openai_transcriptions.py::_decode_kind`). A speech-service image from before TASK-1176 in front of a new pool therefore reads as v2 did. Stated as a limit, not handled |
+
+**Acceptance criteria and tests** (each test seen RED on the v2 rule first, except where marked)
+
+| AC | Given / When / Then | Test |
+|---|---|---|
+| V3-1 | Finals with p95 1.375 s, partials all under 0.25 s, on one replica. The rule reads 1.375 | new recording-rule test, replica `aaa` |
+| V3-2 | Finals with p95 under 0.5 s, batch requests of 5 to 7.5 s. The rule reads the finals' value | same test, replica `bbb` |
+| V3-3 | Batch requests only, slow. The rule reads 0 | same test, replica `ccc` |
+| V3-4 | No decode series at all (older image), ASR p95 1.95 s. The rule reads 1.95 | the existing C-11a test, unchanged and green before and after (characterisation) |
+| V3-5 | Idle scraped replica reads 0; unscraped replica is absent | existing tests, unchanged |
+| V3-6 | Raw series: finals above 1 s for 10 minutes, no HPA: the alert fires and its text names the final decode. Slow partials and batch with fast finals: silent | two new alert tests |
+| V3-7 | Scaler query, CI guard fixtures and render test pass unchanged | existing gates |
+| V3-8 | On dev data of §8.16 the full v3 expression reads above 1 s in the 10-session window and below it in the 8-session window | read-only query on dev Prometheus |
+
+**Test-impact map.** `inference-rules.test.yml`: the eight alert tests that pin the description text change with the wording; the C-11a test is retitled as the older-image case; three tests are added. `alert-rules.test.yml`, `platform.rules.yml` (`VllmAsrSlow`), `check-autoscaling.py` and its fixtures, `render.test.sh`: not affected. Docs that state the source of the rule: `docs/inference-scaling.md`, `docs/inference-scaling-runbook.md`, `components/inference-autoscaling/README.md`. Dashboard `vllm.json`, panel 110.
+
+Gates for the branch: `promtool check rules` and `promtool test rules` for both rule files, `scripts/check-dashboards.py`, the autoscaling guard's own tests, and the render test where its tools are installed.
+
+**Implementation summary (2026-11-11).** Built as one commit, `786d90c`, on the local branch `task-1174-signal-v3` of the deployment repo (worktree `hope-v2-deployment-task-1174`), on top of `main` `4d653f6`. **Not pushed, not merged, nothing changed on dev.**
+
+| File (deployment repo) | Change |
+|---|---|
+| `deployment/k8s/base/prometheus/inference.rules.yml` | The recording rule has three branches: final-decode p95; the C-11a source for a replica with no decode series; 0 for a scraped idle replica. Alert expression and threshold unchanged; wording of clause (a) and its comment updated |
+| `deployment/k8s/base/prometheus/inference-rules.test.yml` | Three tests added (V3-1 to V3-3 in one, V3-6 in two); eight pinned alert descriptions follow the wording; the C-11a test retitled as the older-image case, otherwise unchanged |
+| `deployment/k8s/base/dashboards/vllm.json` | Panel 110: title "Final-decode latency p95 (scale signal)" and description; query unchanged |
+| `docs/inference-scaling.md`, `docs/inference-scaling-runbook.md`, `components/inference-autoscaling/README.md` | Contract C-12, the reason for reading finals with the measured table, new open items and dev figures; alert meaning and panel name; trigger wording. Two statements that the dev card was shared with LM Studio corrected |
+
+| AC | Result | Evidence |
+|---|---|---|
+| V3-1, V3-2, V3-3 | Met. RED on the v2 rule (read 1.0, 7.25 and 7.375 where 1.375, 0.475 and 0 were expected), green after | `evidence/2026-11-11-signal-v3-red-green-gates.txt` |
+| V3-4, V3-5 | Met. The existing tests pass unchanged before and after | same |
+| V3-6 | Met. RED on the v2 rule (the firing case stayed silent, the silent case fired), green after | same |
+| V3-7 | Met. Guard tests 5 passed with 73 subtests; render test "all assertions passed"; the guard exits 0 on the rendered dev overlay | same |
+| V3-8 | Met. On dev data the full expression reads 1.12 to 1.24 s through the 10-session window and 0.70 to 0.82 s through the 8-session window. On the older image's data it takes the fallback and reads 1.68 to 1.82 s where signal v2 recorded 1.67 to 1.81 s | same |
+
+Gates run once on the branch: `promtool check config`, `promtool check rules` (73 and 9 rules), `promtool test rules` for both files (SUCCESS; 34 tests in the inference file), `check-dashboards.py` (9 dashboards, 131 panels), the guard's tests, the render test, and a render of the dev overlay (exit 0). **NOT RUN:** the deployment repo's CI pipeline, because the branch is not pushed. **No independent review** of this change was run.
+
+What merging it to deployment `main` would do: the rule file and the dashboard are in hashed ConfigMaps, so Prometheus is recreated and Grafana rolls on dev (as with signal v2, §8.11); no application pod restarts. Still open after a merge: the alert reaching `firing` live, 9 sessions, a term for partials, the production card.
+
 ## 9. References
 
 ## 9. References
@@ -1135,3 +1188,4 @@ Not verified in this draft, to check before relying on them: the NVIDIA driver's
 | 2026-11-11 | Signal v2 read from dev Prometheus for the windows of TASK-1176's load proof (§8.14). It never turned on while the 1.0 s final-text bar was met, but stayed quiet in steps that missed the bar by up to 0.44 s; it turns on from a final-text p95 of about 1.5 s. Signal v3 needs its own threshold, measured on dev. No load run by this ticket. |
 | 2026-11-11 | `dev-2.3` pushed by the TASK-1177 session (`58cb7023e`) and promoted to dev at 11:15 UTC. Post-push check (§8.15): this ticket's rules, alert and dashboard read as before, in-flight limit 128, no restarts, no out-of-memory on GPU 0 during the rollout. The pool's new `decode` series are not verified here. §8.13 F-2 corrected: the NLP model on GPU 0 is used by workflow runs and its GPU memory grows until the pod restarts. |
 | 2026-11-11 | Final-decode latency read in TASK-1176's two clean post-push windows (§8.16): 0.70 to 0.82 s at 8 sessions (bar met), 1.12 to 1.24 s at 10 (bar missed), where signal v2 read 0.86 to 0.91 and 0.98 to 0.99 s. Signal v3 proposed (final-decode p95 above 1.0 s); not built, awaiting the owner. |
+| 2026-11-11 | Owner decision OD-15: "Yes, build locally". Signal v3 built on the local deployment branch `task-1174-signal-v3` (`786d90c`): contract C-12, three new rule tests seen RED then green, all local gates green, backtested on dev data for the new and the older image (§8.17). Not pushed, not merged; CI pipeline not run; no independent review. |
