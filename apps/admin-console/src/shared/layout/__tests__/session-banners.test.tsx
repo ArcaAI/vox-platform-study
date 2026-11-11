@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SafeSession } from '@/shared/auth/hooks';
+import { registerIdentitySwitchGuard } from '@/shared/auth/identity-switch-guard';
 import { renderWithProviders } from '@/test/render';
 import { ImpersonationBanner, WorkingTenantBanner } from '../session-banners';
 
@@ -8,6 +9,9 @@ const refresh = vi.fn();
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh, push: vi.fn() }),
 }));
+
+const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
+vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn() } }));
 
 function session(overrides: Partial<SafeSession>): SafeSession {
   return {
@@ -73,5 +77,44 @@ describe('ImpersonationBanner', () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/auth/revoke-impersonation', { method: 'POST' }));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
+  it('BUG-103 follow-up: stops a live recording (registered guard) before revoking', async () => {
+    const order: string[] = [];
+    const fetchMock = vi.fn(async () => {
+      order.push('revoke');
+      return Response.json({ ok: true });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const unregister = registerIdentitySwitchGuard({
+      beforeSwitch: async () => {
+        order.push('stop-recording');
+        return true;
+      },
+      afterSwitch: () => order.push('after'),
+    });
+    try {
+      renderWithProviders(<ImpersonationBanner session={session({ impersonatingUserId: 'u-9', impersonatingUsername: 'dr.mia' })} />);
+      fireEvent.click(screen.getByRole('button', { name: /revoke impersonation/i }));
+      await waitFor(() => expect(refresh).toHaveBeenCalled());
+      expect(order).toEqual(['stop-recording', 'revoke', 'after']);
+    } finally {
+      unregister();
+    }
+  });
+
+  it('BUG-103 follow-up: does NOT revoke when the recording could not be stopped', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ ok: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    const unregister = registerIdentitySwitchGuard({ beforeSwitch: async () => false });
+    try {
+      renderWithProviders(<ImpersonationBanner session={session({ impersonatingUserId: 'u-9', impersonatingUsername: 'dr.mia' })} />);
+      fireEvent.click(screen.getByRole('button', { name: /revoke impersonation/i }));
+      await waitFor(() => expect(toastError).toHaveBeenCalled());
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(refresh).not.toHaveBeenCalled();
+    } finally {
+      unregister();
+    }
   });
 });

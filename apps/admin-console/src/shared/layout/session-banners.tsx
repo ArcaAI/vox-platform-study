@@ -4,12 +4,14 @@ import { useState } from 'react';
 import { IconAlertTriangle, IconSpy } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import type { SafeSession } from '@/shared/auth/hooks';
+import { completeIdentitySwitch, IDENTITY_SWITCH_BLOCKED_MESSAGE, prepareIdentitySwitch } from '@/shared/auth/identity-switch-guard';
 import { invalidateGridLayoutCache } from '@/shared/data/grid-persistence';
 import { useWorkingTenantName } from '@/shared/tenant-scope/use-working-tenant-name';
 
-function useSessionAction(url: string, method: 'POST' | 'DELETE') {
+function useSessionAction(url: string, method: 'POST' | 'DELETE', options: { switchesIdentity?: boolean } = {}) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [pending, setPending] = useState(false);
@@ -17,7 +19,13 @@ function useSessionAction(url: string, method: 'POST' | 'DELETE') {
   async function run() {
     setPending(true);
     try {
+      // BUG-103 follow-up — a live recording belongs to the current identity; stop it before the bearer changes.
+      if (options.switchesIdentity && !(await prepareIdentitySwitch())) {
+        toast.error(IDENTITY_SWITCH_BLOCKED_MESSAGE);
+        return;
+      }
       await fetch(url, { method });
+      if (options.switchesIdentity) completeIdentitySwitch();
       invalidateGridLayoutCache();
       await queryClient.invalidateQueries();
       router.refresh();
@@ -58,7 +66,7 @@ export function WorkingTenantBanner({ session }: { session: SafeSession }) {
  * with the revoke action. All impersonated writes are audit-flagged.
  */
 export function ImpersonationBanner({ session }: { session: SafeSession }) {
-  const { run, pending } = useSessionAction('/api/auth/revoke-impersonation', 'POST');
+  const { run, pending } = useSessionAction('/api/auth/revoke-impersonation', 'POST', { switchesIdentity: true });
   if (!session.impersonatingUserId) return null;
   const name = session.impersonatingUsername ?? session.impersonatingUserId;
 

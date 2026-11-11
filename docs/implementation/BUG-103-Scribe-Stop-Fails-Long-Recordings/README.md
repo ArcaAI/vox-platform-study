@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review (implemented on `agent/bug-103-impersonation-renewal`, merged to `dev-2.3`; the Stop flow with a real recording is not verified) |
+| Status | Review (merged to `dev-2.3`; Stop on a real 30-minute impersonated recording verified on the dev cluster 2026-11-11; identity-switch follow-up implemented, not yet committed or deployed) |
 | Type | bugfix |
 | Tier | Major (risk flag: authz / impersonation session handling) |
 | Source | https://github.com/ArcaAI/project-hope/issues/103 |
@@ -155,6 +155,27 @@ First failing tests: a 401 while impersonating never replays as the operator (`h
 - Console on the test stack, 2026-11-06: all three limits appear on Settings Registry with their defaults, and editing `consultation.state.pausedAutoStopMinutes` to 75 saved at system scope. No console errors.
 - NOT RUN: the BFF renew-and-retry in a browser session, Stop on a real recording, the sweep against live rows, the full stage ③ command. `packages/stt` failures in the worktree are unexplained.
 
+## Follow-up (2026-11-11): post-deploy log review and identity switch during a recording
+
+### What the dev-cluster logs show (Loki, `hope-v2-dev`, `app=hope-api`, 2026-11-04 → 2026-11-11 UTC)
+
+- **The renewal works.** The 15-minute heartbeat renews the act-as token for hours (e.g. 2026-11-06 04:12–10:26 UTC, every call 200). No 401 falls back to the operator any more. The 84 Stop 403s on 2026-11-05 all came from a build without the renew route.
+- **Long real recording verified.** 2026-11-11: impersonation 09:51:30 UTC, `recording/start` 10:09:29 as the doctor, renewals 10:05 / 10:20 / 10:35 / 10:50 (all 200), `recording/stop` 10:39:36 **200 as the doctor** after 30 minutes, longer than the token's lifetime. This closes the "Stop on a real recording" NOT RUN item above.
+- **A remaining failure, with a different cause.** Three Stop 403s after the fix (2026-11-06 04:28:43 and 20:50:32, 2026-11-07 00:22:17 UTC). Each came 3–12 s after a `POST auth/revoke-impersonation` sent with the doctor's token about a minute into a live recording, with no failed renewal before it. That is the operator clicking "Stop acting" (persona control) or "Revoke impersonation" (global banner). The recording screen did not react: the recording kept running, its Stop went out with the operator's bearer (`userId` 70000000-…0001, `SEED_USER_IDS.SUPER_ADMIN`) and was refused. The screen also kept reading the consultation: about 65 "You do not have access to this consultation" 403s on 2026-11-09/10, each within a second of a "Stop acting" click.
+- Also seen, not changed here: one renewal refused on 2026-11-09 08:00 UTC by the 480-minute cap (by design); a `GET auth/impersonate/status` 404 that no code in this repo sends; three `auth/refresh` 401 "Invalid refresh token" on 2026-11-10 14:36/14:59 UTC with no impersonation active (two in the same millisecond, which suggests two tabs rotating a single-use token).
+
+### Fix (approved by the owner in chat, 2026-11-11)
+
+- `apps/admin-console/src/shared/auth/identity-switch-guard.ts` (new): screens register `beforeSwitch` (finish work owned by the current identity; false blocks the switch) and `afterSwitch` (drop that identity's state).
+- `persona-control.tsx` ("Stop acting" and switching to another user) and `session-banners.tsx` ("Revoke impersonation") call `prepareIdentitySwitch()` before the BFF call. If it fails they show an error and do not switch. After a successful switch they call `completeIdentitySwitch()` before the query cache is refetched.
+- `consultation-demo-screen.tsx`: while a consultation is RECORDING, `beforeSwitch` runs the screen's own Stop as the current identity. `handleStop` now returns whether the stop succeeded. `afterSwitch` deselects the consultation synchronously (`flushSync`), so its queries are disabled before the refetch.
+
+### Gates (2026-11-11)
+
+- RED seen: guard module missing; then 5 button tests failing on behaviour (`Tests 5 failed | 29 passed`); then 3 screen tests failing (`Tests 3 failed | 1 passed`). The deselect test was also confirmed RED with `afterSwitch` disabled.
+- Stage ②: `vitest related` over the four changed source files, `Test Files 9 passed (9)`, `Tests 184 passed (184)`; `pnpm typecheck` (admin-console) clean; `eslint` on the 8 changed files, 0 problems.
+- NOT RUN: a browser check on a live recording (needs a working microphone stream and the dev stack), and stage ③. Not committed, not deployed.
+
 ## Change History
 
 - 2026-11-05: Ticket created from the GitHub issue audit.
@@ -162,3 +183,4 @@ First failing tests: a 401 while impersonating never replays as the operator (`h
 - 2026-11-06: Owner decisions OD-1 to OD-4 recorded; renewal and auto-stop design proposed.
 - 2026-11-06: Implemented on `agent/bug-103-impersonation-renewal` (OD-1 to OD-5), committed on that branch.
 - 2026-11-06: Merged to `dev-2.3`. Added the renewal e2e spec and recorded the e2e and console results.
+- 2026-11-11: Dev-cluster log review: renewal confirmed working, including a 30-minute impersonated recording. Remaining Stop 403s traced to ending the impersonation during a live recording. Added the identity-switch guard (console only).

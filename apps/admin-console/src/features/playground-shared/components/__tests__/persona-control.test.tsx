@@ -11,6 +11,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { axe } from 'vitest-axe';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SafeSession } from '@/shared/auth/hooks';
+import { registerIdentitySwitchGuard } from '@/shared/auth/identity-switch-guard';
 import { renderWithProviders } from '@/test/render';
 import { PersonaControl } from '../persona-control';
 
@@ -272,6 +273,60 @@ describe('PersonaControl', () => {
       expect(calls.some((c) => c.url === '/api/auth/revoke-impersonation' && c.method === 'POST')).toBe(true);
     });
     await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
+  describe('BUG-103 follow-up: a live recording is stopped before the identity changes', () => {
+    it('"Stop acting" runs the registered guard BEFORE the revoke, and the after-hook after it', async () => {
+      const calls = stubFetch();
+      const order: string[] = [];
+      const unregister = registerIdentitySwitchGuard({
+        beforeSwitch: async () => {
+          order.push(`before:${calls.length}`);
+          return true;
+        },
+        afterSwitch: () => order.push('after'),
+      });
+      try {
+        renderWithProviders(<PersonaControl session={session({ impersonatingUserId: 'doc-9', impersonatingUsername: 'dr-smith' })} />);
+        const callsBefore = calls.length;
+        fireEvent.click(screen.getByRole('button', { name: /stop acting/i }));
+        await waitFor(() => expect(refresh).toHaveBeenCalled());
+        expect(order).toEqual([`before:${callsBefore}`, 'after']);
+        expect(calls.some((c) => c.url === '/api/auth/revoke-impersonation')).toBe(true);
+      } finally {
+        unregister();
+      }
+    });
+
+    it('"Stop acting" does NOT revoke when the recording could not be stopped', async () => {
+      const calls = stubFetch();
+      const unregister = registerIdentitySwitchGuard({ beforeSwitch: async () => false });
+      try {
+        renderWithProviders(<PersonaControl session={session({ impersonatingUserId: 'doc-9', impersonatingUsername: 'dr-smith' })} />);
+        fireEvent.click(screen.getByRole('button', { name: /stop acting/i }));
+        await waitFor(() => expect(toastError).toHaveBeenCalled());
+        expect(calls.some((c) => c.url === '/api/auth/revoke-impersonation')).toBe(false);
+        expect(refresh).not.toHaveBeenCalled();
+      } finally {
+        unregister();
+      }
+    });
+
+    it('switching to another user is guarded the same way', async () => {
+      const calls = stubFetch();
+      const unregister = registerIdentitySwitchGuard({ beforeSwitch: async () => false });
+      try {
+        renderWithProviders(<PersonaControl session={session()} />);
+        fireEvent.click(screen.getByRole('button', { name: /acting as yourself/i }));
+        // Wait for the reason policy to resolve too, so the pick impersonates directly.
+        await waitFor(() => expect(calls.some((c) => c.url.includes('action-confirmations/effective'))).toBe(true));
+        fireEvent.click(await screen.findByText('dr-smith'));
+        await waitFor(() => expect(toastError).toHaveBeenCalled());
+        expect(calls.some((c) => c.url === '/api/auth/impersonate')).toBe(false);
+      } finally {
+        unregister();
+      }
+    });
   });
 
   describe(' accessibility — 0 axe violations', () => {

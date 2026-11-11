@@ -12,6 +12,7 @@ import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react
 import type { ReactNode } from 'react';
 import { axe } from 'vitest-axe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { completeIdentitySwitch, prepareIdentitySwitch } from '@/shared/auth/identity-switch-guard';
 import { renderWithProviders } from '@/test/render';
 import { ConsultationDemoScreen, ConsultationDemoSkeleton } from '../consultation-demo-screen';
 
@@ -746,6 +747,79 @@ describe('ConsultationDemoScreen — harness-progress terminal signal (TASK-932 
       renderWithProviders(<ConsultationDemoScreen />);
       await openConsultation();
       await waitFor(() => expect(screen.getByRole('region', { name: /live session/i }).textContent).toContain('A typed transcript.'));
+    });
+  });
+
+  /**
+   * BUG-103 follow-up (dev-cluster logs, 2026-11-06/07): "Stop acting" during a live recording left
+   * it running, and the screen's next Stop went out as the operator — 403 "Only the assigned doctor".
+   */
+  describe('BUG-103 follow-up: an identity switch during a live recording', () => {
+    it('stops the recording as the current identity before the switch is allowed', async () => {
+      const calls = stubFinalizeFetch();
+      renderWithProviders(<ConsultationDemoScreen />);
+      await openConsultation();
+      await screen.findByRole('button', { name: 'Stop' });
+
+      let allowed: boolean | undefined;
+      await act(async () => {
+        allowed = await prepareIdentitySwitch();
+      });
+
+      expect(allowed).toBe(true);
+      expect(calls.some((call) => call.url === '/api/hope/consultations/c-1/recording/stop' && call.method === 'POST')).toBe(true);
+    });
+
+    it('blocks the switch when the recording could not be stopped', async () => {
+      stubFinalizeFetch();
+      const inner = globalThis.fetch;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+          const path = new URL(String(input), 'http://test.local').pathname;
+          if (path === '/api/hope/consultations/c-1/recording/stop') return Response.json({ message: 'Gateway unavailable' }, { status: 503 });
+          return inner(input, init);
+        }),
+      );
+      renderWithProviders(<ConsultationDemoScreen />);
+      await openConsultation();
+      await screen.findByRole('button', { name: 'Stop' });
+
+      let allowed: boolean | undefined;
+      await act(async () => {
+        allowed = await prepareIdentitySwitch();
+      });
+
+      expect(allowed).toBe(false);
+    });
+
+    it('does not touch a consultation that is not recording', async () => {
+      sdk.arca.session.load = vi.fn(async (id: string) => ({ id, patientId: 'P-448', status: 'STOPPED', createdAt: '2026-07-06T14:02:00.000Z' }));
+      const calls = stubFinalizeFetch();
+      renderWithProviders(<ConsultationDemoScreen />);
+      await openConsultation();
+      await screen.findByRole('button', { name: 'Generate note' });
+
+      let allowed: boolean | undefined;
+      await act(async () => {
+        allowed = await prepareIdentitySwitch();
+      });
+
+      expect(allowed).toBe(true);
+      expect(calls.some((call) => call.url.endsWith('/recording/stop'))).toBe(false);
+    });
+
+    it('drops the previous identity’s consultation once the switch happened, so nothing polls it as the new one', async () => {
+      sdk.arca.session.load = vi.fn(async (id: string) => ({ id, patientId: 'P-448', status: 'STOPPED', createdAt: '2026-07-06T14:02:00.000Z' }));
+      stubFinalizeFetch();
+      renderWithProviders(<ConsultationDemoScreen />);
+      await openConsultation();
+      const caseNote = screen.getByRole('region', { name: /case note/i });
+      await waitFor(() => expect(caseNote.textContent).not.toContain('Select a consultation to see its note.'));
+
+      act(() => completeIdentitySwitch());
+
+      await waitFor(() => expect(caseNote.textContent).toContain('Select a consultation to see its note.'));
     });
   });
 

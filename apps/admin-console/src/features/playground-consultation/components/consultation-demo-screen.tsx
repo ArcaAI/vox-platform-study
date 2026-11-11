@@ -29,7 +29,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AgenticProvider,
@@ -41,6 +41,7 @@ import {
 } from '@arcaai/vox';
 import { toast } from 'sonner';
 import { GatewayError } from '@/shared/api';
+import { registerIdentitySwitchGuard } from '@/shared/auth/identity-switch-guard';
 import { PURPOSE_META, grantLifecycle, isConsentDenied, usePatientConsentGrants } from '@/features/consent/api';
 import { RecordConsentDialog } from '@/features/consent/components/record-consent-dialog';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@arcaai/ui/components/shadcn/resizable';
@@ -676,8 +677,9 @@ function ScribeWorkspace() {
     }
   }
 
-  async function handleStop() {
-    if (!consultation) return;
+  /** Resolves whether the recording is now stopped — the identity-switch guard depends on it. */
+  async function handleStop(): Promise<boolean> {
+    if (!consultation) return true;
     setCaptureBusy(true);
     try {
       await audio.stop();
@@ -693,12 +695,31 @@ function ScribeWorkspace() {
       documentSections.close();
       preSummaryStream.close();
       toast.success('Recording stopped — final snapshot persisted');
+      return true;
     } catch (error) {
       toast.error(errorMessage(error, 'Could not stop recording'));
+      return false;
     } finally {
       setCaptureBusy(false);
     }
   }
+
+  // BUG-103 follow-up — a recording belongs to the identity that started it. Before "Stop acting" or a
+  // persona switch swaps the bearer, stop it as that identity; afterwards, drop the consultation so
+  // nothing keeps reading it as the new one. Refs keep the registration stable across renders.
+  const identityGuardRef = useRef({ isRecording, handleStop, selectConsultation });
+  useEffect(() => {
+    identityGuardRef.current = { isRecording, handleStop, selectConsultation };
+  });
+  useEffect(
+    () =>
+      registerIdentitySwitchGuard({
+        beforeSwitch: async () => (identityGuardRef.current.isRecording ? identityGuardRef.current.handleStop() : true),
+        // Synchronous, so the consultation queries are disabled before the switch refetches the cache.
+        afterSwitch: () => flushSync(() => identityGuardRef.current.selectConsultation(null)),
+      }),
+    [],
+  );
 
   async function handleSwitchToFallback() {
     try {

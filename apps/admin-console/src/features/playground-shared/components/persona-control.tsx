@@ -13,6 +13,7 @@ import { getJson, type Paginated } from '@/shared/api';
 import { useActionConfirmation } from '@/shared/action-confirmations/use-action-confirmation';
 import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
 import { isTenantAdmin } from '@/shared/auth/ability';
+import { completeIdentitySwitch, IDENTITY_SWITCH_BLOCKED_MESSAGE, prepareIdentitySwitch } from '@/shared/auth/identity-switch-guard';
 import type { SafeSession } from '@/shared/auth/hooks';
 import { invalidateGridLayoutCache } from '@/shared/data/grid-persistence';
 
@@ -90,6 +91,11 @@ export function PersonaControl({ session }: { session: SafeSession }) {
   async function runSessionAction(url: string, body?: Record<string, unknown>): Promise<boolean> {
     setPending(true);
     try {
+      // BUG-103 follow-up — a live recording belongs to the current identity; stop it before the bearer changes.
+      if (!(await prepareIdentitySwitch())) {
+        toast.error(IDENTITY_SWITCH_BLOCKED_MESSAGE);
+        return false;
+      }
       const response = await fetch(url, {
         method: 'POST',
         headers: body ? { 'content-type': 'application/json' } : undefined,
@@ -101,6 +107,7 @@ export function PersonaControl({ session }: { session: SafeSession }) {
         toast.error(payload.message ?? 'The session could not be switched');
         return false;
       }
+      completeIdentitySwitch();
       invalidateGridLayoutCache();
       await queryClient.invalidateQueries();
       router.refresh();
