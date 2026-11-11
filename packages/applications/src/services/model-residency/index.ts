@@ -25,3 +25,6 @@ export * from './vllm-gpu-capacity';
 export * from './vllm-pools.service';
 export * from './vllm-residency';
 export * from './vllm-residency.service';
+export * from './autoscale';
+export * from './capacity';
+export * from './services-overview';
