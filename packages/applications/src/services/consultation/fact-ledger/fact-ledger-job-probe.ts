@@ -13,10 +13,17 @@ export interface FactLedgerJobProbe {
    */
   retryIfFailed?(job: { tenantId: string; consultationId: string; encounterSeq: number; inputDigest: string }): Promise<boolean>;
   /**
-   * TASK-1094 B2 — the job FAILED on the extractor's output (`FACT_LEDGER_OUTPUT_INVALID`): terminal,
-   * never retried nor re-run, so no ledger is coming and the composer stops waiting. Never throws.
+   * TASK-1094 B2 — the job FAILED on the extractor's output (`FACT_LEDGER_OUTPUT_INVALID`) or, since
+   * TASK-1177, on a missing extractor agent (`FACT_LEDGER_AGENT_UNAVAILABLE`): terminal, never retried
+   * nor re-run, so no ledger is coming and the composer stops waiting. Never throws.
    */
   failedOnOutput?(job: { consultationId: string; encounterSeq: number; inputDigest: string }): Promise<boolean>;
+  /**
+   * TASK-1177 OD-7 — queue one encounter's ledger ON DEMAND (`onDemand: true`: it runs even with the
+   * ledger off), because a note does not fit the model's window without it. Collapses on the job id
+   * like any other trigger. Optional: an older probe cannot build on demand.
+   */
+  enqueue?(job: { tenantId: string; consultationId: string; encounterSeq: number; inputDigest: string; onDemand: true }): Promise<void>;
 }
 
 export const FactLedgerJobProbeToken = Symbol('FactLedgerJobProbe');

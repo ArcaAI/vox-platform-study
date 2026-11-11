@@ -22,6 +22,7 @@ import {
 import { DEFAULT_VISIT_TYPE_SERVICE } from '../visit-type/visit-type.service';
 import { withRecordedFacts } from '../harness/recorded-facts';
 import { DEFAULT_NOTE_ADDONS, noteAddonsOf, type NoteAddons } from './note-addons';
+import { INHERIT_FACT_LEDGER, factLedgerOpinionOf, type FactLedgerOpinion } from '../fact-ledger/fact-ledger-opinion';
 
 /** The Document template a consultation's note must follow. */
 export interface ExpectedNoteTemplate {
@@ -234,6 +235,20 @@ export class ExpectedNoteTemplateService {
       });
       return { ...DEFAULT_NOTE_ADDONS };
     }
+  }
+
+  /**
+   * TASK-1177 — the fact-ledger opinion (`graph.settings.factLedger`) of the consultation's governing
+   * workflow, the SAME workflow the template and the add-ons come from. No workflow or an unpublished
+   * slug ⇒ `inherit` (the settings cascade decides). Throws on a failed lookup: the policy service
+   * decides what a failure means.
+   */
+  async factLedgerForConsultation(
+    consultation: ExpectedNoteTemplateSubject,
+  ): Promise<{ opinion: FactLedgerOpinion; workflowDefinitionSlug: string | null }> {
+    const governing = await this.governingWorkflow(consultation);
+    if (!governing?.definition) return { opinion: { ...INHERIT_FACT_LEDGER }, workflowDefinitionSlug: null };
+    return { opinion: factLedgerOpinionOf(governing.definition), workflowDefinitionSlug: governing.workflowDefinitionSlug };
   }
 
   /** The consultation's visit type and governing workflow (its published version, or `null`). Throws on a failed lookup. */

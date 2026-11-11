@@ -45,6 +45,7 @@ GapKind = Literal[
     "unresolved_citation",
     "ungrounded",
     "ledger_unavailable",
+    "ledger_disabled",
     "template_conformance",
     "implausible_vital",
 ]
@@ -215,6 +216,9 @@ class NotePlanCoverage(_Wire):
     repair_passes: int = Field(default=1, ge=0, le=1)
     #: ``None`` — a plan composed before TASK-1154, or no usable setting: the check does not run.
     vital_limits: VitalLimits | None = None
+    #: TASK-1177 — ``"disabled"``: the fact ledger is OFF for the consultation, so ``critical_facts``
+    #: is ``None`` on purpose and the gap is ``ledger_disabled``. ``None`` — the ledger is on.
+    ledger: Literal["disabled"] | None = None
 
 
 class NotePlanPreserve(ItemVersionRef):

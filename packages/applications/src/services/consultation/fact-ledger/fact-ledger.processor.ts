@@ -9,7 +9,8 @@ import { IActiveUserContext } from '../../../interfaces';
 import { QUEUE_CONCURRENCY } from '../../baseServices/redis/queue-concurrency';
 import { runJobInContext } from '../../baseServices/observability/job-context';
 import { ITenantLockService } from '../../tenant-checkpoint/contracts';
-import { FACT_LEDGER_OUTPUT_INVALID, FactLedgerOutputError, FactLedgerService } from './fact-ledger.service';
+import { FACT_LEDGER_TERMINAL_CODES, FactLedgerAgentUnavailableError, FactLedgerOutputError, FactLedgerService } from './fact-ledger.service';
+import { FactLedgerPolicyService } from './fact-ledger-policy';
 import type { FactLedgerJobProbe } from './fact-ledger-job-probe';
 
 export interface FactLedgerJob {
@@ -20,6 +21,11 @@ export interface FactLedgerJob {
   inputDigest: string;
   /** TASK-1092 D4 — set on the one re-run of a job that exhausted its retries; never re-run twice. */
   retried?: boolean;
+  /**
+   * TASK-1177 OD-7 — queued by the note composer because a note does not fit without this ledger.
+   * Runs even when the fact-ledger policy is off for the consultation.
+   */
+  onDemand?: boolean;
 }
 
 /**
@@ -56,8 +62,9 @@ export class FactLedgerQueue implements FactLedgerJobProbe {
       if (!found || (await found.getState()) !== 'failed') return false;
       if ((found.data as FactLedgerJob | undefined)?.retried) return false;
       // TASK-1094 B2 — an extractor-output failure is deterministic (temperature 0): a re-run only
-      // repeats it while the note waits. Re-run only what a dependency outage failed.
-      if (String((found as { failedReason?: unknown }).failedReason ?? '').includes(FACT_LEDGER_OUTPUT_INVALID)) return false;
+      // repeats it while the note waits. TASK-1177 — so is a missing extractor agent. Re-run only
+      // what a dependency outage failed.
+      if (isTerminalFailure(found)) return false;
       await found.remove();
       await this.enqueue({
         tenantId: job.tenantId,
@@ -65,6 +72,7 @@ export class FactLedgerQueue implements FactLedgerJobProbe {
         encounterSeq: job.encounterSeq,
         inputDigest: job.inputDigest,
         retried: true,
+        ...(job.onDemand || (found.data as FactLedgerJob | undefined)?.onDemand ? { onDemand: true } : {}),
       });
       return true;
     } catch {
@@ -72,12 +80,15 @@ export class FactLedgerQueue implements FactLedgerJobProbe {
     }
   }
 
-  /** TASK-1094 B2 — see {@link FactLedgerJobProbe.failedOnOutput}. Never throws: unreadable ⇒ `false`. */
+  /**
+   * TASK-1094 B2 — see {@link FactLedgerJobProbe.failedOnOutput}. TASK-1177 — also true for a missing
+   * extractor agent: either way no ledger is coming for that input. Never throws: unreadable ⇒ `false`.
+   */
   async failedOnOutput(job: Pick<FactLedgerJob, 'consultationId' | 'encounterSeq' | 'inputDigest'>): Promise<boolean> {
     try {
       const found = await this.queue.getJob(factLedgerJobId(job));
       if (!found || (await found.getState()) !== 'failed') return false;
-      return String((found as { failedReason?: unknown }).failedReason ?? '').includes(FACT_LEDGER_OUTPUT_INVALID);
+      return isTerminalFailure(found);
     } catch {
       return false; // swallow-ok: a probe; the caller's own bounded wait still applies
     }
@@ -99,6 +110,12 @@ export class FactLedgerQueue implements FactLedgerJobProbe {
   }
 }
 
+/** Whether a failed job's reason carries a terminal code (no ledger is coming for that input). */
+function isTerminalFailure(found: unknown): boolean {
+  const reason = String((found as { failedReason?: unknown }).failedReason ?? '');
+  return FACT_LEDGER_TERMINAL_CODES.some((code) => reason.includes(code));
+}
+
 /** The BullMQ states of a job that has not settled yet. */
 const LIVE_JOB_STATES: ReadonlySet<string> = new Set(['waiting', 'active', 'delayed', 'prioritized', 'waiting-children']);
 
@@ -115,6 +132,9 @@ export class FactLedgerProcessor extends WorkerHost {
     private readonly factLedger: FactLedgerService,
     private readonly cls: ClsService<IActiveUserContext>,
     @Optional() @Inject(ITenantLockService) private readonly tenantLock?: ITenantLockService,
+    // TASK-1177 — re-read at run time (the switch may change after the job was queued), and the source
+    // of the extractor's slug. Unwired ⇒ on, with the built-in extractor (today's behaviour).
+    @Optional() @Inject(FactLedgerPolicyService) private readonly policy?: Pick<FactLedgerPolicyService, 'resolve'>,
   ) {
     super();
   }
@@ -127,13 +147,25 @@ export class FactLedgerProcessor extends WorkerHost {
     return runJobInContext(this.cls, job, async () => {
       this.cls.set('tenantId', tenantId);
       this.cls.set('user', createWorkerSession({ tenantId, kind: 'fact-ledger' }));
+      const policy = this.policy ? await this.policy.resolve({ tenantId, consultationId }) : null;
+      if (policy && !policy.enabled && !job.data.onDemand) {
+        this.logger.log({ message: 'Fact ledger off for this consultation — job skipped', consultationId, encounterSeq, source: policy.source });
+        return;
+      }
       let result: Awaited<ReturnType<FactLedgerService['buildForEncounter']>>;
       try {
-        result = await this.factLedger.buildForEncounter({ tenantId, consultationId, encounterSeq });
+        result = await this.factLedger.buildForEncounter({
+          tenantId,
+          consultationId,
+          encounterSeq,
+          ...(policy ? { extractorAgentSlug: policy.extractorAgentSlug } : {}),
+        });
       } catch (error) {
-        // TASK-1094 B2 — terminal: BullMQ skips the remaining attempts, and the failed job's reason
-        // carries the code, so the composer neither re-runs it nor waits on it (it is not live).
-        if (error instanceof FactLedgerOutputError) throw new UnrecoverableError(`${FACT_LEDGER_OUTPUT_INVALID}: ${error.message}`);
+        // TASK-1094 B2 / TASK-1177 — terminal: BullMQ skips the remaining attempts, and the failed
+        // job's reason carries the code, so the composer neither re-runs it nor waits on it.
+        if (error instanceof FactLedgerOutputError || error instanceof FactLedgerAgentUnavailableError) {
+          throw new UnrecoverableError(`${error.code}: ${error.message}`);
+        }
         throw error;
       }
       this.logger.log({

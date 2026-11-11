@@ -16,6 +16,7 @@ from hope_workflow_contract.node_io import agent_task_of
 WORKFLOW_CONNECTIONS: tuple[str, ...] = ("api", "webhook", "sse", "socket")
 WORKFLOW_SOURCES: tuple[str, ...] = ("consultation", "schedule")
 WORKFLOW_NOTE_ADDONS: tuple[str, ...] = ("recordedFacts",)
+WORKFLOW_FACT_LEDGER_MODES: tuple[str, ...] = ("on", "off", "inherit")
 
 _LEGACY_PROTOCOL_CONNECTION = {"http": "api", "http-sse": "sse", "socket": "socket"}
 _LEGACY_DEFAULT_PROTOCOLS = ("http-sse",)
@@ -52,8 +53,7 @@ def _context_schema_problems(value: Any, pointer: str) -> list[str]:
     inline = "inline" in obj
     if by_ref == inline:
         return [
-            f"{pointer}: must be exactly one of "
-            "{ contextSchemaId, versionNumber } or { inline }"
+            f"{pointer}: must be exactly one of " "{ contextSchemaId, versionNumber } or { inline }"
         ]
     problems: list[str] = []
     if inline:
@@ -91,7 +91,7 @@ def workflow_settings_problems(value: Any) -> list[str]:
         return ["/settings: must be an object"]
     problems: list[str] = []
     for key in obj:
-        if key not in ("connections", "sources", "contextSchema", "noteAddons"):
+        if key not in ("connections", "sources", "contextSchema", "noteAddons", "factLedger"):
             problems.append(f"/settings/{key}: is not a workflow setting")
     problems.extend(
         _enum_list_problems(obj.get("connections"), "/settings/connections", WORKFLOW_CONNECTIONS)
@@ -101,6 +101,27 @@ def workflow_settings_problems(value: Any) -> list[str]:
         problems.extend(_context_schema_problems(obj["contextSchema"], "/settings/contextSchema"))
     if "noteAddons" in obj:
         problems.extend(_note_addons_problems(obj["noteAddons"], "/settings/noteAddons"))
+    if "factLedger" in obj:
+        problems.extend(_fact_ledger_problems(obj["factLedger"], "/settings/factLedger"))
+    return problems
+
+
+def _fact_ledger_problems(value: Any, pointer: str) -> list[str]:
+    """TASK-1177 — ``factLedger``: ``{ mode?: on|off|inherit, extractorAgentSlug?: str }``."""
+    obj = _obj(value)
+    if obj is None:
+        return [f"{pointer}: must be an object"]
+    problems: list[str] = []
+    for key, entry in obj.items():
+        if key == "mode":
+            if not isinstance(entry, str) or entry not in WORKFLOW_FACT_LEDGER_MODES:
+                allowed = ", ".join(_js(name) for name in WORKFLOW_FACT_LEDGER_MODES)
+                problems.append(f"{pointer}/mode: must be one of {allowed}")
+        elif key == "extractorAgentSlug":
+            if not isinstance(entry, str) or not entry.strip():
+                problems.append(f"{pointer}/extractorAgentSlug: must be a non-empty agent slug")
+        else:
+            problems.append(f"{pointer}/{key}: is not a fact-ledger setting")
     return problems
 
 

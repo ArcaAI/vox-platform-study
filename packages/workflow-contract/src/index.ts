@@ -447,6 +447,7 @@ export type {
 export {
   WORKFLOW_CONNECTIONS,
   WORKFLOW_SOURCES,
+  WORKFLOW_FACT_LEDGER_MODES,
   graphSettingsOf,
   workflowSettingsProblems,
   effectiveSettings,
@@ -457,6 +458,8 @@ export type {
   WorkflowSource,
   WorkflowContextSchemaSetting,
   WorkflowSettings,
+  WorkflowFactLedger,
+  WorkflowFactLedgerMode,
   EffectiveWorkflowSettings,
   WorkflowGraphWithSettings,
   WorkflowSettingsRuleId,

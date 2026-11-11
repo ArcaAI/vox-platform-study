@@ -45,6 +45,9 @@ export const NOTE_GAP_KINDS = [
   'unresolved_citation',
   'ungrounded',
   'ledger_unavailable',
+  // TASK-1177 — the fact ledger is OFF for the consultation (its workflow, tenant or platform
+  // default), so the note was not checked. Information, not a failure.
+  'ledger_disabled',
   'template_conformance',
   'implausible_vital',
 ] as const;
@@ -255,6 +258,12 @@ export const noteCoverageSchema = z
     repairPasses: z.number().int().min(0).max(1),
     /** TASK-1154 — the readings no person can have (`consultation.note.vitalLimits`). Absent = no check. */
     vitalLimits: noteVitalLimitsSchema.optional(),
+    /**
+     * TASK-1177 — `disabled`: the fact ledger is off for this consultation, so `criticalFacts` is
+     * `null` on purpose and the harness reports `ledger_disabled` (not `ledger_unavailable`).
+     * Absent = the ledger is on.
+     */
+    ledger: z.literal('disabled').optional(),
   })
   .strict();
 

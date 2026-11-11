@@ -10,6 +10,9 @@
  * TASK-1092 w6d — the case-note add-ons (`noteAddons`) ride along: read straight off the stored
  * settings (`effectiveSettings` is about routing and does not carry them) and written back only
  * when an add-on is OFF, so a workflow on the default keeps its graph byte-identical.
+ *
+ * TASK-1177 — the fact-ledger opinion (`factLedger`) rides along the same way: `inherit` and the
+ * built-in extractor are the defaults and are never written.
  */
 import {
   WORKFLOW_CONNECTIONS,
@@ -19,6 +22,8 @@ import {
   type SettingsImplicationContext,
   type WorkflowConnection,
   type WorkflowContextSchemaSetting,
+  type WorkflowFactLedger,
+  type WorkflowFactLedgerMode,
   type WorkflowSettings,
   type WorkflowSource,
 } from '@arcaai/workflow-contract';
@@ -34,11 +39,25 @@ export interface SettingsDraft {
    * (`graph.settings.noteAddons.recordedFacts`). Absent / `true` = on; only `false` is written.
    */
   recordedFacts?: boolean;
+  /**
+   * TASK-1177 — whether consultations this workflow governs get a fact ledger: `inherit` (the
+   * tenant's setting decides, the default), `on` or `off` (`graph.settings.factLedger.mode`).
+   */
+  factLedgerMode?: WorkflowFactLedgerMode;
+  /** TASK-1177 — the agent that extracts the ledger; `null` = the built-in `fact-ledger-extraction`. */
+  factLedgerAgentSlug?: string | null;
 }
 
 /** The case-note add-ons in `graph.settings` (TASK-1092 w6d; absent = every add-on on). */
 interface NoteAddonsSetting {
   noteAddons?: { recordedFacts?: boolean };
+}
+
+function factLedgerOf(settings: WorkflowSettings | undefined): { mode: WorkflowFactLedgerMode; agentSlug: string | null } {
+  const block = settings?.factLedger;
+  const mode = block?.mode === 'on' || block?.mode === 'off' ? block.mode : 'inherit';
+  const agentSlug = typeof block?.extractorAgentSlug === 'string' && block.extractorAgentSlug.trim() ? block.extractorAgentSlug : null;
+  return { mode, agentSlug };
 }
 
 /** `graph.settings` as this dialog reads and writes it. */
@@ -64,6 +83,8 @@ export function settingsDraftOf(nodes: readonly GraphStoreNode[], settings: Work
     sources: effective.sources,
     ...(effective.contextSchema ? { contextSchema: effective.contextSchema } : {}),
     recordedFacts: (settings as WorkflowSettingsWithAddons | undefined)?.noteAddons?.recordedFacts !== false,
+    factLedgerMode: factLedgerOf(settings).mode,
+    factLedgerAgentSlug: factLedgerOf(settings).agentSlug,
   };
 }
 
@@ -96,7 +117,9 @@ export function connectionOptions(draft: SettingsDraft, nodes: readonly GraphSto
     const checked = closed.connections.includes(value);
     // Why is `value` required? Ask the implications of the closure WITHOUT it.
     const without = closed.connections.filter((name) => name !== value);
-    const reasons = checked ? settingsImplications(graph, { connections: without, sources: draft.sources }, ctx).filter((item) => item.requires === value) : [];
+    const reasons = checked
+      ? settingsImplications(graph, { connections: without, sources: draft.sources }, ctx).filter((item) => item.requires === value)
+      : [];
     return {
       value,
       ...CONNECTION_COPY[value],
@@ -114,5 +137,14 @@ export function toWorkflowSettings(draft: SettingsDraft): WorkflowSettingsWithAd
     sources: WORKFLOW_SOURCES.filter((name) => draft.sources.includes(name)),
     ...(draft.contextSchema ? { contextSchema: draft.contextSchema } : {}),
     ...(draft.recordedFacts === false ? { noteAddons: { recordedFacts: false } } : {}),
+    ...factLedgerSetting(draft),
   };
+}
+
+/** `{ factLedger }` only when the draft differs from the defaults (inherit, built-in extractor). */
+function factLedgerSetting(draft: SettingsDraft): { factLedger?: WorkflowFactLedger } {
+  const mode = draft.factLedgerMode && draft.factLedgerMode !== 'inherit' ? draft.factLedgerMode : undefined;
+  const slug = draft.factLedgerAgentSlug?.trim() || undefined;
+  if (!mode && !slug) return {};
+  return { factLedger: { ...(mode ? { mode } : {}), ...(slug ? { extractorAgentSlug: slug } : {}) } };
 }

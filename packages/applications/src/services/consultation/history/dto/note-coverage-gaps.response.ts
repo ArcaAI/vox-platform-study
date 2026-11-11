@@ -11,7 +11,7 @@ import {
 export class NoteCoverageGapResponse implements NoteCoverageGap {
   @ApiProperty({
     description:
-      'The coverage check that raised the gap, verbatim from the stored report (`missing_fact`, `number_mismatch`, `unresolved_citation`, `ungrounded`, `ledger_unavailable`).',
+      'The coverage check that raised the gap, verbatim from the stored report (`missing_fact`, `number_mismatch`, `unresolved_citation`, `ungrounded`, `ledger_unavailable`, `ledger_disabled`).',
     example: 'ungrounded',
   })
   kind!: string;

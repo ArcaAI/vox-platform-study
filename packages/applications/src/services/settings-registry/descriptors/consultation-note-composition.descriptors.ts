@@ -1,8 +1,10 @@
 // Consultation note composition — the budget rule, the coverage repair pass, the ledger wait and
 // the tokenizer fallback the note composer plans with.
 //
-// Every key is platform tuning: `global-kv`, SYSTEM scope only (platform admin), `open-to-default`
-// (a missing row degrades to the default below, never an outage). The model's context window is
+// Keys are platform tuning: `global-kv`, SYSTEM scope only (platform admin), `open-to-default`
+// (a missing row degrades to the default below, never an outage). The exceptions a tenant admin
+// may also set for the tenant (tenant → SYSTEM → default) say so with `maxScope: 'tenant'`: the
+// safety-check wait, and (TASK-1177) the fact-ledger switch, its wait and its chunk size. The model's context window is
 // deliberately NOT a setting — it comes from the `AiModel` row, and an undeclared window fails the
 // composition closed.
 
@@ -56,6 +58,11 @@ export const NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_MIN = 30;
 export const NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_MAX = 3600;
 /** Read by the fact-ledger producer (`FACT_LEDGER_CHUNK_INPUT_TOKENS_KEY`); declared here with its siblings. */
 export const NOTE_LEDGER_CHUNK_INPUT_TOKENS_KEY = 'consultation.note.ledger.chunkInputTokens';
+/**
+ * TASK-1177 — the fact-ledger switch, read by `FactLedgerPolicyService` (`FACT_LEDGER_ENABLED_KEY`)
+ * after the governing workflow's own opinion (`graph.settings.factLedger.mode`).
+ */
+export const NOTE_FACT_LEDGER_ENABLED_KEY = 'consultation.factLedger.enabled';
 
 /**
  * TASK-1124 AC-8 — the words the side check reads (`services/note_plan/critical_term_flags.py`).
@@ -247,6 +254,7 @@ export const NOTE_COMPOSITION_DEFAULTS = {
   safetyCheckUnavailableMaxWaitSeconds: 300,
   allowEstimate: true,
   ledgerChunkInputTokens: 12000,
+  factLedgerEnabled: true,
   parallelEnabled: false,
   parallelMaxGroups: 3,
   parallelMaxConcurrentNotes: 0,
@@ -388,6 +396,9 @@ export const CONSULTATION_NOTE_COMPOSITION_SETTINGS: SettingDescriptor[] = [
   },
   {
     ...PLATFORM,
+    // TASK-1177 — a tenant may hold its own wait; absent ⇒ the SYSTEM row, then the default.
+    maxScope: 'tenant',
+    globalOnly: false,
     key: NOTE_LEDGER_WAIT_SECONDS_KEY,
     dataType: 'number',
     label: 'Note fact-ledger wait (seconds)',
@@ -423,6 +434,9 @@ export const CONSULTATION_NOTE_COMPOSITION_SETTINGS: SettingDescriptor[] = [
   },
   {
     ...PLATFORM,
+    // TASK-1177 — a tenant may size its own extraction calls (its own model's window).
+    maxScope: 'tenant',
+    globalOnly: false,
     key: NOTE_LEDGER_CHUNK_INPUT_TOKENS_KEY,
     dataType: 'number',
     label: 'Fact-ledger extractor input per call (tokens)',
@@ -430,6 +444,19 @@ export const CONSULTATION_NOTE_COMPOSITION_SETTINGS: SettingDescriptor[] = [
       'Estimated transcript tokens one fact-ledger extraction call reads; a longer encounter is extracted in several calls. Lines are never split. Default 12000.',
     default: NOTE_COMPOSITION_DEFAULTS.ledgerChunkInputTokens,
     validate: intBetween('Fact-ledger extractor input per call', 512, 65536),
+  },
+  {
+    ...PLATFORM,
+    // TASK-1177 — the platform admin sets the SYSTEM default; a tenant admin overrides it for the
+    // tenant. A workflow's own `factLedger.mode` (on / off) wins over both for its consultations.
+    maxScope: 'tenant',
+    globalOnly: false,
+    key: NOTE_FACT_LEDGER_ENABLED_KEY,
+    dataType: 'boolean',
+    label: 'Build a fact ledger for every encounter',
+    description:
+      "When on, each encounter's cited clinical facts are extracted as soon as it stops; the finalized note's coverage is checked against them and long multi-encounter notes are shortened with them. When off, no ledger is built at encounter stop and the note's coverage reports \"fact ledger off\"; a ledger is built only when a note does not fit the model's context window without one, for the earlier encounters, and the note waits for it. A workflow's own fact-ledger setting wins over this one. Default on.",
+    default: NOTE_COMPOSITION_DEFAULTS.factLedgerEnabled,
   },
   {
     ...PLATFORM,

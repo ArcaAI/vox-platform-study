@@ -2205,9 +2205,18 @@ def check_coverage(
             status="unchecked",
             repair_passes=repair_passes,
             gaps=[
-                CoverageGap(
-                    kind="ledger_unavailable",
-                    detail="The fact ledger was not available, so the note was not checked.",
+                # TASK-1177 — switched off (workflow, tenant or platform default) is information,
+                # not the failure ``ledger_unavailable`` reports.
+                (
+                    CoverageGap(
+                        kind="ledger_disabled",
+                        detail="The fact ledger is off for this consultation, so the note was not checked.",
+                    )
+                    if plan.coverage.ledger == "disabled"
+                    else CoverageGap(
+                        kind="ledger_unavailable",
+                        detail="The fact ledger was not available, so the note was not checked.",
+                    )
                 ),
                 *stale,
             ],
