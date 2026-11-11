@@ -432,6 +432,18 @@ function decodingPass(
   return Object.keys(out).length > 0 ? (out as AsrSpecDecodingPass) : undefined;
 }
 
+/**
+ * TASK-1176 (RV-11) — `wordTimestamps` is a boolean with no model-row tier (the agent block is
+ * its only author), so when somebody ASKED for it the provenance is `agent`. Recording nothing
+ * for false/absent keeps specs that never asked unchanged; `stampUnsupportedKnobs` then turns
+ * the entry into `unsupported:<library>` on engines that return no word timings.
+ */
+function wordTimestampsOf(d: Rec, sources: Sources): boolean {
+  const value = bool(d.wordTimestamps, false);
+  if (value) sources.wordTimestamps = 'agent';
+  return value;
+}
+
 function decoding(parameters: Rec, profile: AiModelAsrProfile, sources: Sources): AsrSpecDecoding {
   const d = rec(parameters.decoding);
   const p = profile.decoding ?? {};
@@ -452,7 +464,7 @@ function decoding(parameters: Rec, profile: AiModelAsrProfile, sources: Sources)
   const block: AsrSpecDecoding = {
     languageMode: str(d.languageMode),
     codeSwitching: bool(d.codeSwitching, false),
-    wordTimestamps: bool(d.wordTimestamps, false),
+    wordTimestamps: wordTimestampsOf(d, sources),
     beamSize: pick('beamSize'),
     temperature: pick('temperature'),
     vadFilter: bool(d.vadFilter, false),
