@@ -37,6 +37,7 @@ import contextlib
 import contextvars
 import functools
 import ipaddress
+import math
 import ssl
 import time
 import weakref
@@ -49,8 +50,9 @@ from urllib.parse import urlsplit
 import httpx
 import numpy as np
 import structlog
-from hope_obs import outbound_context_headers
+from hope_obs import get_tracer, outbound_context_headers
 from hope_otel.trace_propagation import inject_trace_carrier
+from opentelemetry.trace import SpanKind, StatusCode
 
 from stt.core.exceptions import CloudASRError, CloudASRTranscriptionError
 from stt.core.metrics import observe_vllm_slot_wait, record_partial_skipped
@@ -62,6 +64,10 @@ from stt.models.cloud_asr import (
 from stt.models.vllm_loader import VllmAsrConfig, effective_reserved_for_finals
 
 logger = structlog.get_logger(__name__)
+#: A proxy resolved against the CURRENT global provider (``hope_obs.get_tracer``): with no
+#: OTLP endpoint it is a no-op tracer, so the span below costs nothing and the outgoing
+#: request carries no trace header, exactly as before (TASK-1176 W-35).
+_TRACER = get_tracer("stt.vllm")
 
 PROVIDER = "vllm"
 #: Retries after the first attempt on a 429 (engine saturated) or 503 (capacity).
@@ -303,8 +309,94 @@ def _headers(
     headers.update(outbound_context_headers())
     if request_id:
         headers["X-Request-Id"] = request_id
-    headers.update(inject_trace_carrier())
+    # No trace header here: each attempt takes its own inside its span (`_send_attempt`).
     return headers
+
+
+def spec_temperature(inference_config: Any) -> float:
+    """The agent's decoding temperature from ``InferenceConfig.temperature`` (TASK-1176 F-1).
+
+    The field is a LADDER (faster-whisper takes one); this route takes one value, so only the
+    BASE rung is expressible — the same rule as the whisper.cpp adapter. ``spec.py`` sends
+    ``[decoding.temperature]`` when the spec has one; the dataclass default ladder starts at
+    0.0, so a spec without one keeps the 0 this adapter always sent.
+    """
+    value = getattr(inference_config, "temperature", None)
+    if isinstance(value, (list, tuple)):
+        value = value[0] if value else None
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    return 0.0
+
+
+def temperature_field(temperature: float) -> str:
+    """The form value: clamped to the route's [0, 1] (it answers 400 outside), shortest form.
+
+    NaN is 0 (today's behaviour) and an infinity is clamped like any other value — never a
+    400 on every utterance.
+    """
+    if math.isnan(temperature):
+        return "0"
+    return f"{min(max(float(temperature), 0.0), 1.0):g}"
+
+
+#: The span around one engine attempt (TASK-1176, standard W-35).
+ENGINE_SPAN_NAME = "stt.vllm.transcribe"
+
+
+async def _send_attempt(
+    config: VllmAsrConfig,
+    url: str,
+    data: dict[str, str],
+    wav: bytes,
+    headers: dict[str, str],
+    *,
+    pool: str,
+    kind: str,
+    attempt: int,
+    audio_seconds: float,
+) -> httpx.Response:
+    """One ``POST`` to the pool inside its span: send to response, never the slot wait.
+
+    The span's attributes are an allow-list — pool, decode kind, attempt, model slug, the
+    window's duration and the response status. Never the transcript, audio, prompt, tenant,
+    session or URL, so the exception is not recorded on the span either (an httpx error's
+    message names the URL); a failure is an ERROR status carrying the exception's CLASS.
+
+    The ``traceparent`` is taken INSIDE the span, so this span is an ANCESTOR of the pool's
+    span. With ``hope_obs``' httpx auto-instrumentation on (production), httpx's own client
+    span sits in between and injects its own ``traceparent``; the allow-list above covers
+    THIS span's attributes only. With tracing off the span is the no-op one: the caller's
+    ``traceparent``, if any, is forwarded unchanged, and with none no trace header is sent.
+    """
+    with _TRACER.start_as_current_span(
+        ENGINE_SPAN_NAME,
+        kind=SpanKind.CLIENT,
+        attributes={
+            "stt.vllm.pool": pool,
+            "stt.vllm.decode": kind,
+            "stt.vllm.attempt": attempt,
+            "stt.vllm.model": config.model_slug,
+            "stt.vllm.audio_seconds": audio_seconds,
+        },
+        record_exception=False,
+        set_status_on_exception=False,
+    ) as span:
+        try:
+            async with _http_client(config.timeout_s) as client:
+                response = await client.post(
+                    url,
+                    data=data,
+                    files={"file": ("audio.wav", wav, "audio/wav")},
+                    headers={**headers, **inject_trace_carrier()},
+                )
+        except httpx.RequestError as exc:
+            span.set_status(StatusCode.ERROR, type(exc).__name__)
+            raise_for_cloud_transport(PROVIDER, type(exc).__name__)
+        span.set_attribute("http.response.status_code", response.status_code)
+        if response.status_code >= 400:
+            span.set_status(StatusCode.ERROR)
+        return response
 
 
 async def vllm_recognize_utterance(
@@ -321,6 +413,7 @@ async def vllm_recognize_utterance(
     started_at: float | None = None,
     abandoned: asyncio.Event | None = None,
     decode_kind: str | None = None,
+    temperature: float = 0.0,
 ) -> dict[str, Any]:
     """Transcribe one window via ``POST {base_url}/audio/transcriptions``.
 
@@ -349,6 +442,10 @@ async def vllm_recognize_utterance(
     its slot is taken, so with retries and windows its ``_count`` is not a number of
     decodes; a wait ended by cancellation (or by a skip) is not recorded.
 
+    ``temperature`` is the agent's resolved decoding temperature (:func:`spec_temperature`),
+    sent clamped to the route's range [0, 1] (:func:`temperature_field`); the default 0.0 is
+    what this adapter always sent before (TASK-1176 F-1).
+
     Raises:
         PartialSkipped: a partial found no room on a bounded pool on this attempt (not a
             failure; on a re-entry after a backoff it was sent once before).
@@ -372,7 +469,7 @@ async def vllm_recognize_utterance(
         "model": config.model_slug,
         "language": primary,
         "response_format": "verbose_json",
-        "temperature": "0",
+        "temperature": temperature_field(temperature),
     }
     if prompt:
         data["prompt"] = prompt
@@ -380,6 +477,7 @@ async def vllm_recognize_utterance(
     headers = _headers(tenant_id, request_id, service_token, kind)
     url = config.base_url.rstrip("/") + "/audio/transcriptions"
     pool = pool_label(config.base_url)
+    audio_seconds = len(samples) / float(sample_rate) if sample_rate else 0.0
 
     max_retries, budget_s = retry if retry is not None else (_MAX_RETRIES, None)
     started = time.monotonic() if started_at is None else started_at
@@ -392,16 +490,17 @@ async def vllm_recognize_utterance(
                 # the TaskGroup, so its cancellation of us has not landed yet.
                 raise asyncio.CancelledError
             observe_vllm_slot_wait(pool=pool, decode=kind, seconds=_wait_clock() - waiting_since)
-            try:
-                async with _http_client(config.timeout_s) as client:
-                    response = await client.post(
-                        url,
-                        data=data,
-                        files={"file": ("audio.wav", wav, "audio/wav")},
-                        headers=headers,
-                    )
-            except httpx.RequestError as exc:
-                raise_for_cloud_transport(PROVIDER, type(exc).__name__)
+            response = await _send_attempt(
+                config,
+                url,
+                data,
+                wav,
+                headers,
+                pool=pool,
+                kind=kind,
+                attempt=attempt,
+                audio_seconds=audio_seconds,
+            )
         if attempt < max_retries and _is_retryable(response):
             delay = _retry_after_s(response)
             if budget_s is not None and time.monotonic() - started + delay >= budget_s:
@@ -512,6 +611,7 @@ async def vllm_recognize_windows(
     service_token: str,
     retry: tuple[int, float] | None = None,
     decode_kind: str | None = None,
+    temperature: float = 0.0,
 ) -> dict[str, Any]:
     """Transcribe audio of any length as ≤ 30 s windows, decoded concurrently.
 
@@ -531,7 +631,8 @@ async def vllm_recognize_windows(
 
     Every window carries the call's decode kind (``decode_kind``, else the context's
     mark, else ``final``) and takes a slot of its own, so the slot-wait histogram gets
-    one sample per window attempt (TASK-1176).
+    one sample per window attempt (TASK-1176). Every window carries the same
+    ``temperature`` (the agent's; default 0.0).
     """
     audio = np.asarray(samples, dtype=np.float32)
     spans = split_windows(audio, sample_rate, window_s)
@@ -554,6 +655,7 @@ async def vllm_recognize_windows(
                 started_at=started,
                 abandoned=abandoned,
                 decode_kind=kind,
+                temperature=temperature,
             )
         except Exception:
             # Set in the same step as the failure, before any queued window that the
