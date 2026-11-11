@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Review.** Built, reviewed, deployed to dev (§8.8) and load-tested there (§8.9). The first scale signal failed that test (E-3); **signal v2** (latency plus engine queue, OD-14) is built, reviewed and backtested against the test data (§8.10) on the local deployment branch `task-1174-signal`. It is **not pushed and not deployed**; dev still runs signal v1. KEDA is not installed and no overlay includes the scaler. Full results report: [REPORT-2026-11-10-dev-deployment-and-workload-test.md](REPORT-2026-11-10-dev-deployment-and-workload-test.md). |
+| Status | **Review.** Built, reviewed, deployed to dev and load-tested there. The first scale signal failed the workload test (§8.9, E-3). **Signal v2** (latency plus engine queue, OD-14) is on deployment `main` (`701dd28`), live on dev since 2026-11-11 00:22 UTC, and passed a short workload test there (§8.11). Not proven: the capacity alert reaching `firing` (the dev card overheats before the 10-minute wait ends), refusals at the lease cap, any running scaler, the production card. KEDA is not installed and no overlay includes the scaler. Full results report of the first test: [REPORT-2026-11-10-dev-deployment-and-workload-test.md](REPORT-2026-11-10-dev-deployment-and-workload-test.md). |
 | Approval | 2026-11-10, Tap Huynh: **"Approve as recommended"**. OD-1 to OD-10 = the recommended answers to OQ-1 to OQ-10 in §6, unchanged. OD-11 build scope: **"All GPU-free work"** (signals, alerts, dashboards, the autoscaling component with CI guards, KEDA install manifests that no overlay includes, node-layer notes, the standard and runbook; knee measurements, routing and live proof reported NOT RUN). OD-12 merge target: `hope-v2` → local `dev-2.3`; `hope-v2-deployment` → new local branch `task-1174-inference-scaling`, **not** merged to `main` (the dev cluster syncs from `main`). OD-13: read-only Prometheus queries against the dev cluster through Grafana are allowed for AC-3. |
 | Ticket number | **TASK-1174**, confirmed by the owner on 2026-11-10 ("Use TASK-1174"). Unused in `docs/implementation/`, `git log --all` and the listed worktrees at that time; `docs/archive/` could not be read in the drafting session. Re-scan for collisions before the first commit, because another session took TASK-1171 to TASK-1173 while this draft was written. |
 | Type | infrastructure + docs |
@@ -17,7 +17,7 @@
 HOPE already has four of the five parts of the reference diagram: verified model publishing, a gateway with rate limits, pool-managed model servers with admission control, and full observability. The missing part is load-based autoscaling of model servers, and no document says how scaling must work outside the dev cluster.
 This ticket writes that standard as four layers (shed load, scale pods, scale nodes, route by load), with a portable core and a thin per-environment adapter, then builds the missing pieces.
 Main finding: on fixed, shared GPUs (dev, prod today) pod autoscaling adds nothing; it pays only where whole GPUs are free or can be bought on demand.
-**Next step:** owner decides whether to deploy signal v2 to dev (it restarts Prometheus and rolls Grafana) and re-run a short workload test; then the same test on the production card; follow-ups in §8.6 and §8.10.
+**Next step:** the end-to-end capacity investigation of the realtime transcription path on dev (separate session, started 2026-11-11); then the same workload test on the production card; follow-ups in §8.6, §8.10 and §8.11.
 
 ---
 
@@ -900,6 +900,61 @@ NOT RUN: the GitLab pipeline (not pushed), any live check of v2 (not deployed).
 | Not proven | v2 live on dev; the alert firing live; refusals at the cap; anything about a running scaler; the production card |
 | Seen on dev, cause unknown | `DataDiskPredictedFull` pending and `LivePathModelNotLoaded` still at 6 about 45 minutes after the rollout (reported by the fork session) |
 
+### 8.11 Signal v2 on dev: deployment and short workload test (2026-11-11, owner: "resume please, but do not schedule anything, do it now")
+
+**Deployment**
+
+| Step | Result |
+|---|---|
+| Push | `task-1174-signal` fast-forwarded onto deployment `main` (`511addc` → `701dd28`), 00:20:27 UTC. GitLab only |
+| Pipeline | #1661 passed (43 s), including `prometheus-config`, `dashboards`, `autoscaling`, `render` |
+| Argo | applied about 00:22:27 UTC. New rules ConfigMap `prometheus-alert-rules-f25tddhdc8`; Prometheus recreated and Grafana rolled, both Ready by 00:24:46; `hope-db-migrate` ran to Completed. No model pod restarted (`hope-vllm-asr-gpu0`, `hope-stt` unchanged) |
+| Rules live | group `inference_load`: 6 recording rules, all `ok`, including `hope:inference_replica_latency_p95:seconds`. `InferenceAtCapacityCeiling` loaded with the v2 expression, `for` 600 s. 76 alert rules in total |
+| Dashboard live | "HOPE — vLLM Inference": panel 110 "Request latency p95 (scale signal)" present |
+| Idle reading | latency 0, engine queue 0, saturation 0 for `hope-vllm-asr-gpu0` (the idle-zero branches work on the real series) |
+
+**D-1. Residency admission rejections again within a minute of the sync.** `residency_admission_rejections_total{reason="insufficient_memory"}` on the gateway went from 1 to 6 at about 00:23 UTC, and `ResidencyAdmissionRejections` fired, then cleared by itself. This is the second sync in a row where that happened (the first: §8.8). Each sync restarts Prometheus and also runs the `hope-db-migrate` job; which of the two triggers the gateway's admission attempts is not established. Nothing was loaded or unloaded. It belongs to the gateway's model residency feature, not to this ticket.
+
+**Short workload test** (same tools, model, agent and audio as §8.9; synthetic audio only; no setting, model or workload changed)
+
+A sampler read the live signals from dev Prometheus every 15 s and stopped the load whenever GPU 0 read 88 °C or more twice in a row.
+
+Direct pool, `bench_concurrency.py`, 63 s per step:
+
+| Streams | Requests OK | Latency p50 / p99 | Audio decoded per second | Keeps up | Latency signal (p95) | Engine queue | Saturation ratio | Signal says overloaded |
+|---|---|---|---|---|---|---|---|---|
+| 8 | 72 / 72 | 0.16 / 0.25 s | 8.1 | yes | 0.24 s | 0 | 0 | no |
+| 32 | 288 / 288 | 0.16 / 0.19 s | 32.0 | yes | 0.24 s | 0 | 0.01 | no |
+| 64 | 576 / 576 | 0.33 / 0.45 s | 63.9 | yes | 0.46 to 0.48 s | 0 | 0.02 | no |
+| 96 | 864 / 864 | 8.3 / 9.1 s | 78.3 | **no** | 2.0 rising to 9.7 s | 9 rising to 69 | 0.27 to 0.75 | **yes**: alert `pending` within about 40 s |
+
+Live path, `pnpm load:stt-concurrency`, agent `realtime-transcription-vllm`:
+
+| Sessions | Started / lost | End of speech to final p50 / p95 | Latency signal (p95) | Engine queue | Saturation ratio (max) | GPU 0 | Signal says overloaded |
+|---|---|---|---|---|---|---|---|
+| 1 (100 s) | 1 / 0 | 0.22 / 0.31 s | 0.25 to 0.42 s | 0 | 0.01 | up to 50 % | no |
+| 4 (100 s) | 4 / 0 | 0.33 / 0.53 s | 0.24 to 0.47 s | 0 | 0.02 | 93 to 100 % | no |
+| 8 (100 s) | 8 / 0 | 0.65 / 1.18 s | 0.86 to 0.99 s | 0 | 0.03 | 100 %, 88 to 90 °C | no, just under the 1 s bar |
+| 16 (75 s) | 16 / 0 | 1.75 / 8.0 s | 1.8 to 2.9 s | 2 | 0.15 | 100 %, 81 °C | **yes**: alert `pending` within about 45 s |
+
+All 29 live sessions closed cleanly (close code 1000). No request was refused (`hope_vllm_rejections_total` did not move).
+
+**Findings**
+
+| # | Finding |
+|---|---|
+| V-1 | **Signal v2 behaves live as the backtest predicted.** It stays quiet on every healthy step and turns on within one minute on both overloaded steps, on both paths. At 16 live sessions the old ratio read 0.15, so signal v1 would have stayed silent while users waited 8 s |
+| V-2 | **The capacity alert went `pending` on both overloads and cleared by itself.** It cleared about 5 minutes after the direct overload ended (the 5-minute queue average) and about 2 minutes 20 seconds after the live one (the 2-minute latency window). It did **not** reach `firing`: that needs 10 minutes of overload, and this card passes 88 °C in under two minutes of full load |
+| V-3 | **Eight live sessions is the limit of this card, and the margin is thin.** The latency signal read 0.86 to 0.99 s and users waited 1.2 s at p95. A ninth session would cross the 1 s bar. Same result as §8.9 |
+| V-4 | **Temperature limits testing on dev.** The guard stopped the sweep after the 8-session step (88 then 90 °C). The 16-session step was run alone, from a cooled card, for 75 s. The direct ladder ended at 89 °C |
+| V-5 | The live path uses the GPU far less efficiently than the direct bench: 100 % GPU at 4 to 8 sessions against 64 direct streams. This is the subject of the capacity investigation that follows |
+
+**Not run or not proven:** the alert in `firing` state; refusals at the lease cap; the 160-stream step; any scaler (KEDA is not installed); the production card.
+
+**Left on dev:** 29 short realtime sessions in the Global tenant from the test user. Test files removed from the STT pod; the temporary kubeconfig deleted. Dev idle afterwards (in-flight 0, GPU 0 cooling from 55 °C); the only firing alert is the earlier `LivePathModelNotLoaded` (6 models).
+
+Evidence (counts and timings only): `evidence/2026-11-11-v2-vllm-direct-ladder.json`, `evidence/2026-11-11-v2-gateway-sweep-1-4-8.{md,json}`, `evidence/2026-11-11-v2-gateway-16.{md,json}`, `evidence/2026-11-11-v2-signal-samples.log`.
+
 ## 9. References
 
 Internal
@@ -935,3 +990,4 @@ Not verified in this draft, to check before relying on them: the NVIDIA driver's
 | 2026-11-10 | Workload test on dev (§8.9): direct ladder to 125 streams and gateway sweep to 16 sessions. Signal chain confirmed live; saturation ratio found unfit as an early signal (E-3); hold stopped at 4 min because GPU 0 reached 92 °C; alert firing and refusals at the cap not proven. Status: not ready as a scaling basis. |
 | 2026-11-10 | Owner decision OD-14: change the scale and alert signal to latency plus engine queue ("Yes, change it"). Contract C-11a to C-11e frozen; second lane run started on deployment branch `task-1174-signal`. |
 | 2026-11-10 | Signal v2 built on deployment branch `task-1174-signal` (`701dd28`): five lanes, one review, three fix lanes; backtested against the dev test data (§8.10). Not pushed, not deployed. §8.8 corrected (pipeline #1659 ended failed on `github-backup` only). Report by the fork session linked from the header. |
+| 2026-11-11 | Owner: deploy signal v2 and test now. `task-1174-signal` fast-forwarded onto deployment `main` (`701dd28`), pipeline #1661 passed, synced to dev. Rules, alert and dashboard verified live. Short workload test (§8.11): signal v2 quiet on all healthy steps, on within a minute at 96 direct streams and 16 live sessions; alert reached `pending`, not `firing` (temperature limit). Residency admission rejections seen again at the sync (D-1). |
