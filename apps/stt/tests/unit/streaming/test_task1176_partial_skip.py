@@ -279,3 +279,77 @@ async def test_process_partial_returns_an_empty_result_on_a_skip_without_raising
     assert worker.last_partial_raw_text == "the previous hypothesis"
     held.release()
     await blocker
+
+
+# ---------------------------------------------------------------------------
+# A skip is not a decode: no inference-latency sample
+# ---------------------------------------------------------------------------
+
+
+def _latency_count(model: str) -> float:
+    return (
+        REGISTRY.get_sample_value(
+            "model_inference_latency_seconds_count", {"service": "stt", "model": model}
+        )
+        or 0.0
+    )
+
+
+def _running(model: str) -> float:
+    return (
+        REGISTRY.get_sample_value("model_running_instances", {"service": "stt", "model": model})
+        or 0.0
+    )
+
+
+async def test_a_skipped_partial_adds_no_inference_latency_sample(wire) -> None:
+    held = Held()
+    mode = {"answer": "hold"}
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if mode["answer"] == "error":
+            return httpx.Response(400, json={"error": {"code": "unsupported_audio"}})
+        return await held(request)
+
+    wire(handler)
+    mgr = _make_manager()
+    config = _vllm_config("http://latency1176.test/v1", 1)
+    model = "latency1176-pipe"
+    worker = StreamingInferenceWorker(
+        asr_pipeline=_vllm_callable(mgr, config), active_pipeline_id=model
+    )
+    count_before, running_before = _latency_count(model), _running(model)
+
+    # The pool's only slot is held, so the partial is skipped: no sample.
+    blocker = asyncio.create_task(
+        vllm_asr.vllm_recognize_utterance(
+            config,
+            np.zeros(SR, dtype=np.float32),
+            SR,
+            language="ml",
+            prompt=None,
+            tenant_id="t1",
+            request_id=None,
+            service_token="",
+        )
+    )
+    await _settle()
+    result = await asyncio.wait_for(
+        worker.process_partial("s1", _utterance(4, is_final=False)), timeout=2.0
+    )
+    assert result.text == ""
+    assert _latency_count(model) == count_before
+    assert _running(model) == running_before
+
+    # A partial that is decoded adds exactly one sample, as today.
+    held.release()
+    await blocker
+    await asyncio.wait_for(worker.process_partial("s1", _utterance(5, is_final=False)), timeout=2.0)
+    assert _latency_count(model) == count_before + 1
+    assert _running(model) == running_before
+
+    # An ordinary engine failure still adds one sample, as today.
+    mode["answer"] = "error"
+    await asyncio.wait_for(worker.process_partial("s1", _utterance(6, is_final=False)), timeout=2.0)
+    assert _latency_count(model) == count_before + 2
+    assert _running(model) == running_before

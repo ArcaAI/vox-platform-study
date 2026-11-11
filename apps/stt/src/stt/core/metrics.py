@@ -614,22 +614,38 @@ MODEL_INFERENCE_LATENCY = Histogram(
 
 
 @contextmanager
-def track_model_inference(model: str, service: str = SERVICE_NAME) -> Iterator[None]:
+def track_model_inference(
+    model: str,
+    service: str = SERVICE_NAME,
+    *,
+    skip_latency_on: tuple[type[BaseException], ...] = (),
+) -> Iterator[None]:
     """Track one model inference: bump the running gauge for its duration and
     observe its latency.
 
     Safe for sync or async call-sites (``with track_model_inference(...):``
     around an ``await`` times the whole awaited block). The gauge is always
     decremented, even when the inference raises.
+
+    ``skip_latency_on`` (TASK-1176): exception types that mean "no inference ran"
+    (a partial the `vllm` pool had no room for). When the block raises one, no
+    latency is observed — a near-zero sample per skip would make the series read
+    better exactly when the pool is overloaded. The exception propagates unchanged.
+    The caller passes the type, so this module imports nothing from ``stt.streaming``.
     """
     MODEL_RUNNING_INSTANCES.labels(service=service, model=model).inc()
     start = time.perf_counter()
+    observe = True
     try:
         yield
+    except skip_latency_on:
+        observe = False
+        raise
     finally:
-        MODEL_INFERENCE_LATENCY.labels(service=service, model=model).observe(
-            time.perf_counter() - start
-        )
+        if observe:
+            MODEL_INFERENCE_LATENCY.labels(service=service, model=model).observe(
+                time.perf_counter() - start
+            )
         MODEL_RUNNING_INSTANCES.labels(service=service, model=model).dec()
 
 

@@ -1554,9 +1554,12 @@ class StreamingInferenceWorker:
         # decided by signature above; a `TypeError` from within the decode
         # propagates to `process_utterance`, which logs it.
         # TASK-1176 — the decode kind reaches the `vllm` adapter as a context mark, not
-        # an argument: every other engine's callable is called exactly as before.
+        # an argument: every other engine's callable is called exactly as before. A
+        # skipped partial ran no inference, so it records no latency sample.
         with (
-            track_model_inference(self._active_pipeline_id or "unknown"),
+            track_model_inference(
+                self._active_pipeline_id or "unknown", skip_latency_on=(PartialSkipped,)
+            ),
             decode_kind_scope("final" if utterance.is_final else "partial"),
         ):
             result = self._asr_pipeline(
