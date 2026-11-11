@@ -82,7 +82,8 @@ function ServiceTableRow({ row, all, onOpen }: { row: ServiceRow; all: ServiceRo
         {cores ? <span className="text-muted-foreground block text-xs">{cores}</span> : null}
         {!cards && !reserved && !cores ? '—' : null}
       </TableCell>
-      <TableCell className="align-top">
+      {/* Wraps within a bound width so a long "Uses …" list never pushes Load and Scaling off a desktop screen. */}
+      <TableCell className="max-w-72 align-top whitespace-normal">
         {row.models.map((model) => (
           <span key={model.modelKey} className="block font-mono text-xs">
             {model.modelKey}
