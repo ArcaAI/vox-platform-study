@@ -816,6 +816,110 @@ Capacity restated at the adopted bar: 6 to 7 sessions on dev today (§6).
 
 Environment note for every reading from here on: since some time in the three hours before 05:40 UTC the NLP service holds a model on GPU 0 (2,308 MiB, `nlp.app`), beside the pool's engine (5,090 MiB). GPU 0 was idle for the 30 minutes before the proof started and neither the NLP nor the guardrail service handled a request in that time. It is memory only unless that service gets work; each proof step is checked for that.
 
+## 15. Plan for lane B2 (design only; approved as a design under D-12, not approved to build)
+
+Written on 2026-11-11 by a planning agent on the top tier at high effort, read-only, from the code on `dev-2.3`; edited here only for length. **Tier: Major** (database schema, an internal route and spec contract read by TypeScript and Python, a configuration tier, an engine rebuild). Approval gates, each separate: G1 this plan; G2 a preemption spike on the GPU host (it loads a second copy of `arcaai-whisper-large-ml-en-vllm` on GPU 0); G3 the push; G4 the engine rebuild that switches the policy on; G5 every dev configuration write, one at a time, each with its revert.
+
+### 15.1 Design per part
+
+| Part | Design | Crosses a language boundary |
+|---|---|---|
+| P-1 Finals before partials in the engine | Model row `_metadata.serving.schedulingPolicy` (`fcfs` or `priority`) travels in the serving spec (`packages/types/src/serving-spec.ts:51-65,110,118-127`; builder `build-resolved-serving-spec.ts:39-48`; write DTO `serving-facts.request.ts:96-127`). **The gateway leaves the key out when it is null and the Python side defaults it to `fcfs`** (`apps/vllm/src/hope_vllm/spec.py:56-67`); otherwise a gateway that rolls first sends a key the strict model refuses and every decode fails. `_engine_args` passes it (`vllm_backend.py:343-358`); the engine shape gains it (`engine/pool.py:203-209`), so a policy edit re-warms the engine through the existing path. `DecodeRequest.priority` (`engine/base.py:46-55`) is passed to `generate` only when the engine was built with `priority`. Fixed mapping: final 0, partial 10, batch 20 | serving spec, its fixture, the residency heartbeat shape |
+| P-1 Trust | The service-auth middleware (`api/middleware/auth.py:69-94`) marks a request as coming from a service caller only after the token was accepted. The route turns the decode kind into a priority only with that mark; otherwise 0. The kind is never used for metering. No tenant can reach the pool | no |
+| P-1 Open, with its own gate | What vLLM 0.33.0 does to a preempted encoder-decoder request under `priority` (is the encoder output kept or computed again?) is not known. To read in the installed sources (`v1/core/sched/scheduler.py`, `request_queue.py`, `encoder_cache_manager.py`) and to measure in a spike before the policy is enabled | - |
+| P-2 Server-side timeout | `vllm.pools[*].requestTimeoutS`, optional, above 0 and at most 30 (below the caller's 30 s). Python: `core/control_plane.py:105-132`, `core/pools.py:17-29`. Gateway: `vllm.descriptors.ts:80-115`, the pool DTO and service (`vllm-pools.dto.ts:10-65`, `vllm-pools.service.ts:53-58,203-212`). The route wraps only the decode (`openai_transcriptions.py:174`), not the lease or a cold build. On expiry the existing cancellation path aborts the decode, the lease is released, and the route answers 504 `decode_timeout` (`openai_errors.py:41-48`). The default-pools fixture does not change | `vllm.pools`, both validators |
+| P-2 Speech service | Already correct, a test only: a 504 is not retried (`vllm_asr.py`), becomes a transcription error and counts one failure toward the engine switch | the 504 code |
+| P-3 Gateway side of the reserve | **A nullable column `reservedForFinals` beside `maxConcurrent`** (`ai-provider-connection.prisma:102-105`). Rejected alternatives: the free-form `extraJson` (it passes through today, but cannot be validated against the cap and has no console field) and a platform setting (it would separate the reserve from the per-connection cap it is a part of). Allowed on `stt/vllm` only; 0 ≤ reserve < cap checked on the merged row, so lowering the cap below a stored reserve is refused; `max_concurrent` and `reserved_for_finals` become reserved keys of `extraJson` | wire key `reserved_for_finals` |
+| P-4 Batch | Engine priority 20 (the lowest). In the caller's limiter batch waits, is never skipped, holds at most cap minus reserve, and is admitted after a waiting final. Batch runs only in the batch worker process, so across processes the engine priority is the only ordering | header (exists) |
+| P-5 Session limit | `stt.streaming.maxConcurrent` gets the default 20 in its descriptor (`service-runtime.descriptors.ts:18,44,255-258`) and in a Python constant pinned to it; the hardware-profile literals are removed (`execution_profile.py:166,189,212,245,284,377`; `_runtime.py:221-247`) | descriptor default |
+
+### 15.2 Acceptance criteria
+
+| # | Given / When / Then | Lowest-layer test |
+|---|---|---|
+| 1 | a row without a policy / the spec is built / no key on the wire, Python reads `fcfs`, the engine is built `fcfs` | `build-resolved-serving-spec.test.ts`, `test_spec.py`, `test_vllm_backend.py` |
+| 2 | policy `priority` / built / the engine argument is `priority`; a changed policy re-warms the engine | `test_vllm_backend.py`, `test_pool_rewarm.py` |
+| 3 | a priority engine and an authenticated caller / partial, final, batch, unknown kind / priority 10, 0, 20, 0 | new `test_priority_task1176.py` |
+| 4 | an `fcfs` engine / any header / no priority passed | same |
+| 5 | a request without the service-caller mark / priority 0 | same, and the auth tests |
+| 6 | a policy of `foo` on the model row → 400 naming the field; `priority` alone → 200 and the memory setting is kept | `aiModel.serving-facts-write.task1021.test.ts` |
+| 7 | built `fcfs`, wanted `priority` / the shape check says "not current" | `vllm-residency.heartbeat-v2.task1165.test.ts` |
+| 8 | `requestTimeoutS` T and a decode longer than T / 504 `decode_timeout`, abort called, in-flight back to 0, the status label is 504 | `test_openai_transcriptions.py` |
+| 9 | no timeout set / a long decode / 200 | same |
+| 10 | a cold build longer than T / the request is served | `test_engine_pool.py` |
+| 11 | `requestTimeoutS` 0, 31 or a string / refused on both sides; the default fixture unchanged | `test_control_plane.py`, `vllm.descriptors.task1021.test.ts` |
+| 12 | a pool update without the field / kept; with null / cleared | `vllm-pools.service.task1165.test.ts` |
+| 13 | the speech service receives a 504 / one HTTP call, a typed error, one switch failure | `test_task1176_vllm_finals_first.py` |
+| 14 | reserve below the cap on `stt/vllm` → stored and sent; reserve at or above the cap, a reserve without a cap, or another provider → 400 | new `ai-provider-connection.reserved-finals.task1176.test.ts` |
+| 15 | stored reserve 2, the cap is patched to 2 / 400 | same |
+| 16 | `extraJson` carrying one of the two keys / 400 on write, dropped on read | `ai-provider-connection.self-host.task1150.test.ts` |
+| 17 | a reset of the row / the reserve is kept | new test |
+| 18 | cap 2, a final and a batch window wait / the final is admitted first; batch is never skipped | `test_task1176_partial_skip.py` |
+| 19 | no served value, every hardware profile / 20; a served N / N | `test_streaming.py`, `test_execution_profile_review_task1055.py` |
+
+### 15.3 Test-impact map
+
+Found with `git grep` on: `engine_shape`, `ENGINE_KEYS`, `isResolvedServingSpec`, `resolved-serving-spec.fixture`, `vllm-residency-heartbeat.v2`, `vllm-default-pools.fixture`, `inflightFactor`, `POOL_FIELDS`, `TYPE_BY_STATUS`, `maxConcurrent`, `max_concurrent`, `PROVIDER_EXTRA_RESERVED_KEYS`, `max_concurrent_streams`, `stt.streaming.maxConcurrent`, `X-Hope-Decode-Kind`.
+
+| Area | Files that change |
+|---|---|
+| Contract fixtures | `tests/contracts/resolved-serving-spec.fixture.json` (one new case), `vllm-residency-heartbeat.v2.fixture.json`. The default-pools fixture stays as it is |
+| `apps/vllm` | `test_spec.py`, `tests/payloads.py`, `test_vllm_backend.py`, `test_pool_rewarm.py`, `test_residency_heartbeat.py`, `test_control_plane.py`, `test_config.py`, `test_openai_transcriptions.py`, `test_engine_pool.py`, `test_serving_spec_client.py`, `scripts/stub_control_plane.py`. `test_inflight_limit_metric_task1174.py` stays green with no edit |
+| TypeScript | `serving-spec.fixture.test.ts`, `build-resolved-serving-spec.test.ts`, `aiModel.serving-facts-write.task1021.test.ts`, the two `vllm-residency` task-1165 tests, the two `vllm.descriptors` tests, `vllm-pools.service.task1165.test.ts`, `AiProviderConnectionEntityMapper.test.ts`, the `ai-provider-connection` task-1150 and task-958 tests, `effective-config.service.test.ts`, `task-1021-vllm-seed.test.ts` |
+| `apps/stt` | `test_streaming.py:501-547`, `test_execution_profile_review_task1055.py:56-80`, `test_session_manager_model_wiring.py:1714`, `test_task799_descriptor_parity.py`, the `test_task1176_*` files |
+| Console | the serving sheet, pool form and reshape tests of TASK-1165; the provider fixtures and cards of TASK-1166 |
+| Generated | `apps/api/openapi.json`, `route-manifest.json`, the console's two OpenAPI files, `vox-node/src/resources/admin/schemas.ts`, `env-surface.generated.md` if a setting's description changes |
+| End-to-end | `ai-provider-connections.spec.ts`, `admin-providers.spec.ts`, `task-890-ai-model-catalogue.spec.ts` |
+
+### 15.4 Lanes
+
+| Step or lane | Owns | Tier |
+|---|---|---|
+| 0, orchestrator | the two fixtures, the contract text, the Prisma column and its migration (shadow database, rule 02), the generated models | - |
+| V, pool | `spec.py`, `engine/{base,vllm_backend,transcription_adapter}.py`, `engine/pool.py` (the shape only), `core/{pools,control_plane}.py`, the transcription route, the auth middleware, `openai_errors.py`, the stub control plane, tests, README | top tier, high: it decides cancellation and timeout behaviour |
+| T, contracts and gateway | `packages/types/src/serving-spec.ts`; the serving-spec builder, DTOs and mapper; the residency and pools DTOs and service; `vllm.descriptors.ts`; the console's model and residency features | mid tier, medium: mechanical once the contract is frozen |
+| C, connection column | the domain entity, factory and mapper; the connection DTOs, mapper, service and extras; the seed; the console's provider features | mid tier, medium |
+| S, speech service | the limiter in `vllm_asr.py`, `execution_profile.py`, `_runtime.py`, `runtime_limits.py`, settings, the descriptor default, tests | top tier, high: the limiter |
+| Review | correctness; security and trust (the middleware mark, the reserved keys) | top tier |
+| Spike (gate G2) | read the vLLM sources; `fcfs` against `priority` with 4.7 partials per final at 16 and 64 in flight; preemption count, final and partial p95, requests per second | top tier, high |
+
+Merge order: V, T, C, S in any order (no shared file), then the generated artifacts once, then gate ③ with dependents, both Python suites, an empty migration drift, the generation checks, the three end-to-end specs and the console gates for three forms.
+
+### 15.5 Rollout and measurement
+
+| What | How it reaches dev |
+|---|---|
+| All code | one push (G3). The wire stays as today until a row or a pool field is written |
+| The column | the migration job that runs before each sync |
+| Policy `priority` | a serving-facts update of `arcaai-whisper-large-ml-en-vllm`: an engine rebuild (G4), only after the spike (G2). The memory budget cannot hold two engines, so the rebuild drains first and answers 503 meanwhile: do it with no live sessions. Revert: set `fcfs` (another rebuild) |
+| `requestTimeoutS` | not set on dev in this lane |
+| Caller limits | not changed on any environment before the TASK-1174 rules read `stt_streaming_partials_skipped_total` and `stt_vllm_slot_wait_seconds` |
+
+Measurement (decision D-13), same heat guard as every run in this ticket: M0 as deployed, 12 and 16 sessions, two runs each; M1 cap 8 and reserve 2 (G5), then revert; M2 policy `priority` with the limits as deployed (G4); M3 both, only if each helped. "Better" at 12 sessions: final text p95 at most 1.0 s in both runs, tentative text at least every 1.5 s with the skip rate reported, no lost session, no refusal, no engine switch. At 16 a lower final p95 than M0 is reported whether or not it meets the bar.
+
+### 15.6 Open questions for the owner
+
+| # | Question | Recommended answer |
+|---|---|---|
+| B2-Q1 | Python accepts an absent policy and the gateway omits it when null? | Yes; it keeps one push safe |
+| B2-Q2 | Priority values in code or in configuration? | Code (0, 10, 20): a fixed vocabulary, not a tuning value |
+| B2-Q3 | Upper bound of `requestTimeoutS`? | 30 s; not set on dev now |
+| B2-Q4 | A column for the reserve? | Yes |
+| B2-Q5 | Make the two keys reserved in `extraJson`? | Yes |
+| B2-Q6 | The seed sets `maxConcurrent` 32 on the platform's `stt/vllm` row, and dev has it (§15.7). Keep, lower or clear it? | Keep 32 until M1 gives a measured value; do not seed a different number without one |
+| B2-Q7 | Default session limit? | 20. Production runs a 100-session profile today, so a production value must be written before this reaches production |
+| B2-Q8 | Batch: its own share of slots, or the lowest priority? | The lowest priority |
+| B2-Q9 | Does a 504 count toward the engine-switch failure count? | Yes |
+| B2-Q10 | The TASK-1174 latency rule reads every decode kind; with priority on, partials will dominate it | Raise with the TASK-1174 session: read the final's latency (`hope_vllm_decode_request_seconds{decode="final"}`) |
+
+Not determined from the code: the behaviour of vLLM 0.33.0 under `priority` (the reason for G2); whether an edit of the model row's metadata changes the runtime key or only the shape (either way it rebuilds); whether a batch 504 makes the batch job retry as a whole. Side finding: the connection's `timeoutS` column is never forwarded to the speech service, which therefore always uses its 30 s default.
+
+### 15.7 Correction found while planning: dev already has a caller limit of 32
+
+Read on 2026-11-11 through `GET /admin/providers/stt/vllm` (SYSTEM): `maxConcurrent` 32, no timeout, no extras; the seed sets it (`packages/database/src/prisma/db_main/seed/17-ai-provider-connection.ts:593`). Earlier text of this ticket said the per-pool limit was unset on every environment (§2 row 6 "the per-pool limit is unset" in the standard's W-18, §13.3 "unset = today's behaviour", §13.5). That is wrong for dev.
+
+What it means: the speech service has kept at most 32 requests in flight per process all along. No run of this ticket came near it (at 16 sessions the pool saw 17 in flight on average), so no measurement is affected. With lane C on dev, the one behaviour that changes at this value is that a partial is skipped instead of waiting once 32 requests are in flight in one process; `reserved_for_finals` is not set, so no slot is reserved. The TASK-1174 session is told, because its rule ("no limit before the rules read the new series") assumed there was none.
+
 ## Change History
 
 | Date | Change |
@@ -834,3 +938,4 @@ Environment note for every reading from here on: since some time in the three ho
 | 2026-11-11 | Owner approved the local merge. Four lanes merged into `dev-2.3` (`2d1417040`, `6f0475c4c`, `9014262a1`, `abb60d0d3`), not pushed. Gate ③ run once on `abb60d0d3` (§13.7): everything of this ticket green; two unrelated failures examined (one outdated expectation from TASK-1165, three load-sensitive console tests that pass alone). Worktrees removed |
 | 2026-11-11 | Pending decisions collected with the recommended practice for each (§14), at the owner's request, for review and approval. Nothing started |
 | 2026-11-11 | Owner approved every recommendation of §14 (§14.3). Ticket number confirmed; the bar of D-2 adopted; work started in the order of §14.2 |
+| 2026-11-11 | Standard moved (D-8), D-11 cause recorded (§14.4). Plan for lane B2 written (§15, design only). Correction: dev already carries a caller limit of 32 on the `stt/vllm` connection (§15.7) |
