@@ -46,6 +46,10 @@ def clean_observability_env(monkeypatch: pytest.MonkeyPatch) -> None:
 #: ``apply_log_config`` (or uvicorn's own ``dictConfig`` in a test) changes.
 _TOUCHED_LOGGERS = (
     *obs_logging.THIRD_PARTY_LOGGERS,
+    "temporalio",
+    "temporalio.activity",
+    "temporalio.workflow",
+    "temporalio.worker._workflow",
     "uvicorn",
     "uvicorn.error",
     "stt",

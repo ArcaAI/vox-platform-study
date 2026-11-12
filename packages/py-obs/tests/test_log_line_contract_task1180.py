@@ -403,7 +403,8 @@ class TestThirdPartyCaps:
             "websockets.client",
             "botocore",
             "dramatiq",
-            "temporalio",
+            "temporalio.worker._workflow",
+            "temporalio.service",
             "uvicorn.access",
         ],
     )
@@ -541,3 +542,21 @@ def test_stdlib_extra_fields_render_as_fields(capture_log_output: Capture) -> No
     assert line["service"] == "hope-stt"
     assert line["payload_service"] == "evil"
     assert "color_message" not in line
+
+
+def test_temporal_activity_and_workflow_loggers_follow_the_service_level(
+    capture_log_output: Capture,
+) -> None:
+    """``temporalio.activity`` / ``.workflow`` carry the harness's OWN lines (through
+    temporalio's logger adapters), so they follow ``LOG_LEVEL``; the SDK's internals stay capped."""
+    configure_logging(ObservabilityConfig(service_name="harness", log_level="debug"))
+    stream = capture_log_output()
+
+    logging.getLogger("temporalio.activity").debug("harness.activity.detail")
+    logging.getLogger("temporalio.workflow").info("harness.workflow.step")
+    logging.getLogger("temporalio.worker._workflow").info("sdk chatter")
+
+    assert [line["message"] for line in _lines(stream)] == [
+        "harness.activity.detail",
+        "harness.workflow.step",
+    ]

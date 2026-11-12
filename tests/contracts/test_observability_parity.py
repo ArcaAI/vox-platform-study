@@ -56,9 +56,9 @@ writeup of each):
   assertion below has no exemption — see
   ``test_no_paired_otel_enable_gates_anywhere``.
 * **Request-context keys** — ``hope_obs`` binds ``requestId``/``tenantId``
-  (camelCase, like ``traceId``) and emits the snake_case names as aliases for one
-  release. A service that reads the snake_case key back out of the bound
-  contextvars breaks the day the aliases go — see
+  (camelCase, like ``traceId``); the one-release snake_case aliases were removed
+  by TASK-1180. A service that reads the snake_case key back out of the bound
+  contextvars gets nothing — see
   ``test_no_service_reads_snake_case_request_context_keys``.
 
 Deliberate, single, NAMED exception: ``apps/nlp`` keeps its own OTel
@@ -648,9 +648,9 @@ def test_no_paired_otel_enable_gates_anywhere() -> None:
 
 
 def test_no_service_reads_snake_case_request_context_keys() -> None:
-    """The bound context is camelCase (`requestId`, `tenantId`); the snake_case names
-    are log-line aliases that go away after one release. Reading them back out of
-    `structlog.contextvars.get_contextvars()` would silently return nothing then."""
+    """The bound context is camelCase (`requestId`, `tenantId`); the snake_case log-line
+    aliases are gone (TASK-1180). Reading them back out of
+    `structlog.contextvars.get_contextvars()` silently returns nothing."""
     offenders: list[str] = []
     for svc in SERVICES:
         for path in _service_src_root(svc).rglob("*.py"):
@@ -659,7 +659,10 @@ def test_no_service_reads_snake_case_request_context_keys() -> None:
             text = path.read_text(encoding="utf-8")
             if "get_contextvars" not in text:
                 continue
-            if re.search(r"""\[?\.?(?:get\()?\s*["'](?:request_id|tenant_id)["']""", text):
+            # A READ: `.get("request_id")` or `["request_id"]`. The old pattern made
+            # every prefix optional and so matched any `"tenant_id"` literal, e.g. a
+            # dict key written for an outbound payload (TASK-1180).
+            if re.search(r"""(?:\.get\(|\[)\s*["'](?:request_id|tenant_id)["']\s*[\],)]""", text):
                 offenders.append(_rel(path))
     assert offenders == [], (
         "read the camelCase keys ('requestId'/'tenantId') from the bound contextvars: "

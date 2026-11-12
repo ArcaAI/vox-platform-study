@@ -50,17 +50,18 @@ directly:
 | `OTEL_SERVICE_NAME` | Overrides the `service_name` argument | the argument |
 | `DEPLOYMENT_ENVIRONMENT` → `NODE_ENV` | Resource environment; **both** spellings emitted (`deployment.environment` and `.name`) | `development` |
 | `OTEL_TRACES_SAMPLER_ARG` | Head-sampling ratio for `ParentBased(TraceIdRatioBased(…))` | `1.0` |
-| `LOG_LEVEL`, overridden by `<SVC>_LOG_LEVEL` | Log level — a name (`INFO`) or a number (`20`) | `info` |
+| `LOG_LEVEL` | Bootstrap log level — a contract level (`warn`), a name (`INFO`) or a number (`20`). The `<SVC>_LOG_LEVEL` names are retired (TASK-1180 C-1); the live level is the platform `logLevel` / `logLevels` setting, applied by `apply_log_config` on each service's effective-config refresh | `info` |
+| `LOG_FORMAT` | `json` or `pretty` | `pretty` on a TTY, `json` otherwise |
 
 `insecure` is derived from the endpoint scheme, never from a flag. The environment default is
 `development`, never `production`: a mislabelled dev span is noise, a mislabelled prod span corrupts
 an audit trail.
 
-A service whose log level lives under a different prefix narrows one field instead of
+A service that needs one field from its own settings narrows that field instead of
 reimplementing the rest:
 
 ```python
-config = replace(ObservabilityConfig.from_env("guardrail"), log_level=settings.log_level)
+config = replace(ObservabilityConfig.from_env("text"), otlp_endpoint=settings.otel_exporter_endpoint or None)
 ```
 
 ### Usage — a FastAPI service
@@ -110,8 +111,15 @@ logger.info("stt.session.started", session=redact_id(session_id), ms=12)
 ```
 
 `<service>.<area>.<event>`, snake_case, a stable literal — every variable is a field, never an
-f-string. Every line carries `timestamp`, `level`, `logger`, `event`, `service`, plus `traceId`,
-`spanId`, `request_id` and `tenant_id` when they exist.
+f-string. It is rendered as the line's `message`. Every line follows the log-line contract
+([`log-line-contract.md`](../../docs/operations/observability/log-line-contract.md), TASK-1180):
+`timestamp`, `level` (`trace`…`fatal`), `message`, `service`, `version`, `env`, `logger`, plus
+`traceId`, `spanId`, `requestId`, `tenantId` and `agentSlug` when they exist, and
+`error: {type, message, stack}` on an exception. A payload key that collides with a line key is
+renamed `payload_<key>`; PHI keys and credential patterns are redacted (`hope_obs.redaction`, the
+mirror of the gateway's redactor); a line is capped at 16 384 bytes and marked `truncated`.
+`hope_obs.contract.check_log_line` checks a rendered line. A stdlib logger reaches the same shape
+with `logger.info("svc.area.event", extra={...})`.
 
 **Never log clinical content** — no transcript, prompt, completion, summary, note or entity text, at
 any level, including `DEBUG`. Identifiers go through `redact_id`, which is the only sanctioned way

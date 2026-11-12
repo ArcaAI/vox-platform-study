@@ -73,7 +73,18 @@ THIRD_PARTY_LOGGERS: tuple[str, ...] = (
     "websockets",
     "botocore",
     "dramatiq",
-    "temporalio",
+    # temporalio's SDK internals. NOT the `temporalio` parent: `temporalio.activity`
+    # and `temporalio.workflow` are the loggers under `activity.logger` /
+    # `workflow.logger`, which carry the harness's OWN lines, so they follow the
+    # service level like any other application logger.
+    "temporalio.worker",
+    "temporalio.service",
+    "temporalio.client",
+    "temporalio.bridge",
+    "temporalio.runtime",
+    "temporalio.nexus",
+    "temporalio.contrib",
+    "temporalio.testing",
     "uvicorn.access",
 )
 THIRD_PARTY_LEVEL = logging.WARNING

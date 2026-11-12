@@ -141,15 +141,16 @@ class TestAccessLogLine:
         resp = await async_client.get(_NON_PROBE_PATH, headers={"X-Request-ID": "req-fixture-abc"})
         assert resp.status_code in _UNROUTED_STATUSES  # see _UNROUTED_STATUSES
 
-        complete_lines = [r for r in json_log_lines if r.get("event") == "request.complete"]
+        complete_lines = [r for r in json_log_lines if r.get("message") == "http.request"]
 
-        assert complete_lines, f"no request.complete line found: {json_log_lines!r}"
+        assert complete_lines, f"no http.request line found: {json_log_lines!r}"
         record = complete_lines[-1]
-        assert record["request_id"] == "req-fixture-abc"
-        assert "duration_ms" in record
-        assert record["path"] == _NON_PROBE_PATH
+        assert record["requestId"] == "req-fixture-abc"
+        assert "durationMs" in record
+        # TASK-1180: the route TEMPLATE, never the raw path; an unrouted path has none.
+        assert record["route"] == "<unmatched>"
         # No X-Tenant-Id sent on this request — absent is absent, never invented.
-        assert "tenant_id" not in record
+        assert "tenantId" not in record
 
     @pytest.mark.asyncio
     async def test_tenant_id_appears_on_the_line_when_header_present(
@@ -160,10 +161,10 @@ class TestAccessLogLine:
             headers={"X-Request-ID": "req-tenant-check", "X-Tenant-Id": "tenant-abc-123"},
         )
 
-        complete_lines = [r for r in json_log_lines if r.get("event") == "request.complete"]
+        complete_lines = [r for r in json_log_lines if r.get("message") == "http.request"]
 
         assert complete_lines
-        assert complete_lines[-1]["tenant_id"] == "tenant-abc-123"
+        assert complete_lines[-1]["tenantId"] == "tenant-abc-123"
 
     @pytest.mark.asyncio
     async def test_log_lines_carry_no_clinical_content(
@@ -175,7 +176,7 @@ class TestAccessLogLine:
         """
         await async_client.get(_NON_PROBE_PATH)
 
-        complete_lines = [r for r in json_log_lines if r.get("event") == "request.complete"]
+        complete_lines = [r for r in json_log_lines if r.get("message") == "http.request"]
 
         assert complete_lines
         for forbidden_key in ("transcript", "note", "summary", "prompt", "completion"):

@@ -315,13 +315,13 @@ class TestRequestContextAndAccessLog:
             assert response.status_code == 200
 
             complete_lines = [
-                line for line in _lines(stream) if line["event"] == "request.complete"
+                line for line in _lines(stream) if line["message"] == "http.request"
             ]
             assert len(complete_lines) == 1
             (line,) = complete_lines
-            assert line["request_id"]
-            assert isinstance(line["duration_ms"], (int, float))
-            assert line["status_code"] == 200
+            assert line["requestId"]
+            assert isinstance(line["durationMs"], (int, float))
+            assert line["statusCode"] == 200
         finally:
             shutdown_opentelemetry(fastapi_app)
 
@@ -346,10 +346,10 @@ class TestRequestContextAndAccessLog:
                 )
 
             complete_lines = [
-                line for line in _lines(stream) if line["event"] == "request.complete"
+                line for line in _lines(stream) if line["message"] == "http.request"
             ]
             (line,) = complete_lines
-            assert line["tenant_id"] == "11111111-1111-1111-1111-111111111111"
+            assert line["tenantId"] == "11111111-1111-1111-1111-111111111111"
         finally:
             shutdown_opentelemetry(fastapi_app)
 
@@ -365,10 +365,10 @@ class TestRequestContextAndAccessLog:
                 client.get("/probe")
 
             complete_lines = [
-                line for line in _lines(stream) if line["event"] == "request.complete"
+                line for line in _lines(stream) if line["message"] == "http.request"
             ]
             (line,) = complete_lines
-            assert "tenant_id" not in line
+            assert "tenantId" not in line
         finally:
             shutdown_opentelemetry(fastapi_app)
 
