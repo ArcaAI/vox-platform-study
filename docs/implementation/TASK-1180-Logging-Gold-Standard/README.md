@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **In Progress**: approved 2026-11-12 (OD-1 … OD-12); lane 0 contract committed, lanes A, B, C, D1, D2 running |
+| Status | **Review**: lanes A, B, C and D2 merged to `dev-2.3` and gate ③ green (2026-11-12). Lane D1 (`hope-v2-deployment`, branch `task-1180/lane-d1`) is unmerged, awaiting OD-13. Not deployed; the live ACs are pending |
 | Type | refactor + bugfix (cross-stack) |
 | Tier | **Major**: PHI, config tier, infra/deploy, crosses TS + Python + SDK + deployment repo |
 | Branch | `dev-2.3` (lanes in worktrees off it); deployment changes in `hope-v2-deployment` |
@@ -260,10 +260,61 @@ AC-2/3/7/8/10 are then proven live.
 `pnpm turbo run build lint typecheck test --filter=...[dev-2.3]`; `pnpm stt|text|guardrail|nlp|harness|tts:test`; `test:e2e` for specs touching auth/guards (TS-7/TS-8 change guard logging); `13-nextjs-apps.md` runtime check for admin-console; harness replay-compat (activity logger change, no workflow change expected); live dev proof AC-2/3/7/8/9.
 
 ## 6. Implementation Summary
-Not started.
+
+### What landed (merged to `dev-2.3`, 2026-11-12)
+
+| Lane | Merge | Result |
+|---|---|---|
+| 0 Contract | `ddddde4ee`, `b05b38003` | `docs/operations/observability/log-line-contract.md` (keys, OTel mapping, levels, **noise budget §4**, knobs, queries); `tests/contracts/log-line.{fixture.json,contract.ts,contract.test.ts}`; rules 05/06 point at it |
+| A Gateway | `319e75e38` | Stdout is the only transport, and the file, Loki, Highlight, OTLP and OTLP-bridge transports are deleted (deps `@opentelemetry/exporter-logs-otlp-grpc`, `@opentelemetry/sdk-logs`, `@opentelemetry/api-logs`, `winston`, `winston-daily-rotate-file` removed). Lines follow the contract, with a 16 KB cap and cycle/BigInt-safe stringify. Validated `logLevel` plus a new live `logLevels`, and an `observability` block on effective-config for every service. No Prisma query echo; Prisma warn/error go through the logger. No access line for probes; `clientIp` hashed; route template only. Guards and processors no longer log and throw. Redactor gaps closed (and its quadratic email regex fixed). Nest `Logger` arguments mapped correctly; bootstrap and job mains log JSON; one WS `requestId`; ambient `agentSlug`; one failure line per job; the recording-job report is one line. 715 `error: err.message` sites remain (follow-up) |
+| B Python | `bb78b7a2a` | py-obs renders the contract, with a checker (`hope_obs.contract.check_log_line`) that gives the same verdicts as TS. Redaction processor. uvicorn parent bridged. One `http.request` line per request, probes excluded on any prefix. Third-party loggers capped at warn; `captureWarnings`. Shared `LOG_LEVEL` plus live `logLevel`/`logLevels`, refreshed by each service's readiness probe or worker heartbeat. PY-2/3/8/9/10/12/14/15 fixed. Dramatiq `--skip-logging` |
+| C Clients | `07f82a0eb` | Admin-console JSON server logger, `onRequestError`, failure-only proxy/login lines, `global-error.tsx`. Browser SDK console warn in dev, silent in prod; room/stt `setLogger()`, transcript words never logged; free-text `Error.message` scrub; `onInternalError`. Raw `console.*` 27→2 (vox), 12→0 (room), 11→0 (stt) |
+| D2 Docs | `4ad1c3ac0` | Stale facts fixed, `logs-runbook.md`, deprecation rows (reconciled after merge) |
+| D1 Pipeline | **not merged** | 6 commits on `hope-v2-deployment` `task-1180/lane-d1` (one per rollout step). Collector logs pipeline (contract → OTel mapping, PHI scrub, 2 replicas, PDB, disk queue, self-metrics and alerts). Alloy → OTLP. Loki OTLP labels, ruler and error-rate alert/panel. `LOG_LEVEL=info` and one env-name set in all overlays plus the `logging-env` CI job. AC-10 pipeline test 206/206 |
+
+Noise, measured by call sites at `info` and above in the touched files:
+- Python files: 54 → 24.
+- Access lines per request: 2 → 1.
+- Gateway guards: 9 → 1 (debug).
+- No net new `info` calls in any lane. The only new `info` line is `hope_obs.log_config.applied`, written on a level change.
+
+### Gate evidence (stage ③, orchestrator, 2026-11-12)
+- `pnpm turbo run build lint typecheck test --filter='...[d54062593]' --filter='!@arcaai/ui' --continue`:
+  - 63/73 tasks green, including the admin-console production build.
+  - The 10 failures were `ENOTEMPTY … node_modules/.vitest-cache`, a cache race between parallel vitest runs.
+  - Re-run serially (`--concurrency=1`): `Tasks: 24 successful, 24 total`, e.g. `@arcaai/applications Tests 25599 passed | 4 skipped`, `@arcaai/room 519 passed`, `@arcaai/types 353 passed`.
+- Python, `pnpm <svc>:test`:
+  - text 3024, guardrail 1460, nlp 1319, harness 5716, tts 682 and vllm 514 passed.
+  - stt 5031 passed, 2 failed. The 2 are load-sensitive timing tests (`test_live_response_time_under_100ms`, `test_order_is_audio_order_when_windows_complete_in_reverse`); each passed 3/3 when re-run alone.
+- E2E (risk flag: authz guards changed): `RESET_DB=false npx dotenv -e .env.test -- npx playwright test auth.spec.ts auth-guard-behavior.spec.ts authorization.spec.ts api-key-auth.spec.ts auth-advanced.spec.ts admin-fetchall-cross-tenant.spec.ts` → **105 passed**.
+- Contract: `tests/contracts/log-line.contract.test.ts` 21/21; the Python fixture checker agrees on all 17 cases.
+
+### Not run / pending
+- Live ACs on `hope-v2-dev` (AC-2, AC-3, AC-5, AC-7, AC-8, AC-9) need lane D1 merged and a deploy, both owner calls.
+- AC-10 is proven offline by D1's pipeline test (Docker, local only; the deployment CI runners have no Docker).
+
+### Remaining stray non-contract emitters (pre-existing, outside this change)
+- `packages/applications/src/common/build-info/build-info.service.ts:124` `console.warn`. It fires only when `/app/build-info.json` is missing, never in images.
+- BullMQ's Redis eviction-policy console warning.
+- Node's `MaxListenersExceededWarning` on stderr.
+
+The collector passes plain-text lines through unparsed.
+
+### Follow-ups
+- The 715 gateway `error: err.message` sites: pass the `Error` (lint rule plus sweep).
+- FE-10: an OTel transport consent toggle in the browser SDK.
+- The local `.env.test` sets `LOG_FORMAT=pretty`, so the test gateway prints text. That is intended for humans; CI uses host env.
+- Lane C answered a proxy transport failure with 502/504 JSON instead of a thrown 500. Accepted: it avoids a double log with `onRequestError`.
+
+## OD-13 (open, owner): log attributes through the collector allow-list
+Lane D1 applies the same strict PHI allow-list to log attributes as to traces and metrics (OD-5). A log field that is not on the list is dropped at the collector. That covers today's `queueName`, `jobType`, `sessionRef` and any new diagnostic field; the logs list adds only `method`, `route`, `statusCode`, `durationMs`, `reason`, `exception.*`, `enduser.id` and `hope.truncated`.
+
+- **A: keep the strict allow-list.** This is the safest for PHI. Every new log field needs a reviewed collector change, which adds friction, and emitters tend to push detail into `message`.
+- **B (recommended): logs use a deny-list plus value patterns at the collector.** Drop the contract's forbidden/content keys and the redactor's sensitive keys, and scrub JWT, bearer and email values. Traces and metrics keep the allow-list. This is still defence in depth, because both emitters now redact before writing.
 
 ## 7. Change History
 | Date | Change |
 |---|---|
 | 2026-11-12 | Audit (4 reviewer lenses + live Loki baseline), contract draft, plan and open decisions written. Status Pending approval. |
 | 2026-11-12 | Owner added: fit the observability stack and any future cloud. Added G9/G10, AC-10…AC-12, findings CP-1…CP-6 (CP-5 verified: collector 1 replica, no persistent queue), the OTel mapping in §3, the §4a target pipeline, OD-9…OD-11. OD-2 and OD-5 revised; lane D split into D1 (pipeline, opus) and D2 (docs + local parity). |
+| 2026-11-12 | Approved ("now go") with OD-12 noise directive. Lane 0 committed; lanes A, B, C, D1, D2 run in worktrees. OPS-9 (local log stack) descoped: it would duplicate the pipeline config, and D1's pipeline test covers the mapping. A, B, C, D2 merged to `dev-2.3`; gate ③ green; e2e auth 105 passed; worktrees removed. D1 held for OD-13. Status Review. |

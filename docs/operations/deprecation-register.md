@@ -255,22 +255,22 @@ that value rebuilds nothing. TASK-940 found 21 such reads across three subsystem
 `pnpm env:sync --check` reported OK. Retiring a name is therefore a cache-key change as well
 as an API change, and belongs on the same ledger as any other removal.
 
-## TASK-1180 (in progress) — logging gold standard
+## TASK-1180 — logging gold standard (merged to `dev-2.3` 2026-11-12)
 
-Retired by [TASK-1180](../implementation/TASK-1180-Logging-Gold-Standard/README.md). Other lanes are
-still landing these; the orchestrator reconciles the rows after merge. Shape: one stdout JSON line
+Retired by [TASK-1180](../implementation/TASK-1180-Logging-Gold-Standard/README.md), reconciled
+against the merged lanes on 2026-11-12. Shape: one stdout JSON line
 per [`log-line-contract.md`](./observability/log-line-contract.md), one pipeline (stdout → node agent
 → OTel Collector → Loki), levels from `LOG_LEVEL` plus live `logLevel` / `logLevels`.
 
 | Item | Ticket | Marked in | Remove in | Replacement | Status |
 |---|---|---|---|---|---|
-| Gateway env `LOG_FILE_*` | TASK-1180 | — (removed outright) | — | stdout only; the node agent ships it | in progress |
-| Gateway env `LOKI_*` | TASK-1180 | — (removed outright) | — | none; the app has no Loki transport, the collector exports | in progress |
-| Gateway env `HIGHLIGHT_PROJECT_ID`, `AGENTIC_HIGHLIGHT_PROJECT_ID`, `HIGHLIGHT_*` | TASK-1180 | — (removed outright) | — | none; Highlight is no longer a log destination | in progress |
-| Gateway env `OTEL_LOGS_ENABLED`, `OTEL_LOG_BRIDGE`, `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` | TASK-1180 | — (removed outright) | — | none; apps do not export logs over OTLP | in progress |
-| Gateway env `LOG_CONSOLE_ENABLED`, `LOG_CONSOLE_JSON`, `LOG_CONSOLE_PRETTY`, `LOG_CONSOLE_COLORIZE` | TASK-1180 | — (removed outright) | — | `LOG_FORMAT` (`json` or `pretty`) | in progress |
-| Python env `TEXT_LOG_LEVEL`, `GUARDRAIL_V2_LOG_LEVEL`, `HARNESS_LOG_LEVEL`, `TTS_LOG_LEVEL`, and any other `<SVC>_LOG_LEVEL` (`STT_`, `NLP_`) | TASK-1180 | — (removed outright) | — | shared `LOG_LEVEL` (bootstrap) plus live platform settings `logLevel` / `logLevels` | in progress |
-| Log-line keys `event`, `context`, `request_id`, `tenant_id`, `timestampMs` | TASK-1180 | — (removed outright) | — | `message`, `logger`, `requestId`, `tenantId`, `timestamp` (contract §2). Dashboards and alerts written against the old keys must be updated | in progress |
+| Gateway env `LOG_FILE_*` | TASK-1180 | — (removed outright) | — | stdout only; the node agent ships it | removed |
+| Gateway env `LOKI_*` | TASK-1180 | — (removed outright) | — | none; the app has no Loki transport, the collector exports | removed |
+| Gateway env `HIGHLIGHT_PROJECT_ID`, `AGENTIC_HIGHLIGHT_PROJECT_ID`, `HIGHLIGHT_*` | TASK-1180 | — (removed outright) | — | none; Highlight is no longer a log destination | removed |
+| Gateway env `OTEL_LOGS_ENABLED`, `OTEL_LOG_BRIDGE`, `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`, `OTEL_INJECT_TRACE_CONTEXT` | TASK-1180 | — (removed outright) | — | none; apps do not export logs over OTLP | removed |
+| Gateway env `LOG_CONSOLE_ENABLED`, `LOG_CONSOLE_JSON`, `LOG_CONSOLE_PRETTY`, `LOG_CONSOLE_COLORIZE` | TASK-1180 | — (removed outright) | — | `LOG_FORMAT` (`json` or `pretty`) | removed |
+| Python env `TEXT_LOG_LEVEL`, `GUARDRAIL_V2_LOG_LEVEL`, `HARNESS_LOG_LEVEL`, `TTS_LOG_LEVEL`, `STT_LOG_LEVEL`, `NLP_LOG_LEVEL` | TASK-1180 | — (no longer read) | — | shared `LOG_LEVEL` (each settings `log_level` field now reads it by validation alias) plus live platform settings `logLevel` / `logLevels` | removed |
+| Log-line keys `event`, `context`, `request_id`, `tenant_id`, `timestampMs` | TASK-1180 | — (removed outright) | — | `message`, `logger`, `requestId`, `tenantId`, `timestamp` (contract §2). Dashboards and alerts written against the old keys must be updated | removed |
 
 ## Python observability modules (TASK-987)
 
