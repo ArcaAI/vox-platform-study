@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ForbiddenException } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SYSTEM_TENANT_ID } from '@arcaai/domains';
 import type { PrometheusSample } from '../../../platform-metrics/prometheus-query.service';
 import type { VllmAutoscaleView } from '../../autoscale/IVllmAutoscaleService';
 import type { ModelResidencyServiceRow } from '../dto/services-overview.dto';
@@ -105,6 +106,8 @@ const PROM: Record<string, PrometheusSample[]> = {
     s({ job: 'text' }, 140),
     s({ job: 'harness' }, 12),
   ],
+  [SERVICES_OVERVIEW_PROMQL.vllmInflight]: [s({ service: 'hope-vllm-asr-gpu0' }, 4), s({ service: 'hope-vllm-asr-gpu1' }, 3)],
+  [SERVICES_OVERVIEW_PROMQL.vllmInflightLimit]: [s({ service: 'hope-vllm-asr-gpu0' }, 4), s({ service: 'hope-vllm-asr-gpu1' }, 4)],
   [SERVICES_OVERVIEW_PROMQL.sttSessions]: [s({}, 18)],
   [SERVICES_OVERVIEW_PROMQL.workerJobs]: [s({}, 3)],
   [SERVICES_OVERVIEW_PROMQL.replicasReady]: [
@@ -141,6 +144,22 @@ const PROM: Record<string, PrometheusSample[]> = {
   ],
 };
 
+/** SYSTEM-tier self-hosted provider connections (`list('llm', SYSTEM)`); slugs are the CONNECTION slugs. */
+const conn = (over: Record<string, unknown>) => ({ service: 'llm', tenantId: SYSTEM_TENANT_ID, name: null, enabled: true, isDefault: true, ...over });
+const CONNECTIONS = [
+  conn({ id: 'c-lab', slug: 'lab', provider: 'openai-compatible', providerType: 'lm-studio', baseUrl: 'http://lab.lmstudio.internal/v1' }),
+  conn({ id: 'c-gpu2', slug: 'gpu-2', name: 'GPU-2', provider: 'openai-compatible', providerType: 'ollama', baseUrl: 'http://gpu-2.ollama.internal/v1' }),
+  conn({ id: 'c-openai', slug: 'openai', provider: 'openai', providerType: null, baseUrl: null }),
+  conn({ id: 'c-off', slug: 'old-ollama', provider: 'openai-compatible', providerType: 'ollama', baseUrl: 'http://old/v1', enabled: false }),
+];
+
+/** The guardrail's SYSTEM task elections: the validate screen runs on the Ollama connection; PII in-process. */
+type Resolved = { policy: { providerConnectionId?: string | null } | null; model: { provider: string; sourceConnectionId?: string | null } | null };
+const GUARDRAIL_DEFAULTS: Record<string, Resolved> = {
+  'guardrail.validate': { policy: { providerConnectionId: null }, model: { provider: 'openai-compatible', sourceConnectionId: 'c-gpu2' } },
+  'guardrail.pii': { policy: { providerConnectionId: null }, model: { provider: 'built-in', sourceConnectionId: null } },
+};
+
 const ASR_VIEW: VllmAutoscaleView = {
   pool: 'asr',
   policy: { mode: 'autoscale', minReplicas: 1, maxReplicas: 3, signal: 'final_text_p95', target: 1, scaleUpAfterSeconds: 300, scaleDownAfterSeconds: 900 },
@@ -156,16 +175,28 @@ function build(
     vllmView?: () => Promise<unknown>;
     user?: { roles: string[] };
     tenantId?: string;
+    snapshot?: unknown;
+    connections?: () => Promise<unknown>;
+    guardrailDefaults?: Record<string, Resolved>;
+    resolveDefault?: (tenantId: string, taskKey: string, options?: unknown) => Promise<unknown>;
   } = {},
 ) {
   const vllm = { getView: vi.fn(opts.vllmView ?? (async () => VLLM_VIEW)) };
   const fleet = { readPlacement: vi.fn(async () => PLACEMENT) };
   const residency = { getView: vi.fn(async () => RESIDENCY_VIEW) };
   const hopeServices = { get: vi.fn(async () => HOPE) };
-  const readiness = { getSnapshot: vi.fn(async () => SNAPSHOT) };
+  const readiness = { getSnapshot: vi.fn(async () => (opts.snapshot === undefined ? SNAPSHOT : opts.snapshot)) };
   const prometheus = { instantVector: vi.fn(async (q: string) => PROM[q] ?? []) };
   const effective = { resolveEffective: vi.fn(async (key: string) => ({ key, value: {}, sourceScope: 'system' })) };
   const autoscale = opts.autoscale === undefined ? { listViews: vi.fn(async () => [ASR_VIEW]) } : opts.autoscale;
+  const connections = { list: vi.fn(opts.connections ?? (async () => CONNECTIONS)) };
+  const defaults = opts.guardrailDefaults ?? GUARDRAIL_DEFAULTS;
+  const routing = {
+    resolveDefault: vi.fn(
+      opts.resolveDefault ??
+        (async (_tenantId: string, taskKey: string) => ({ source: defaults[taskKey] ? 'system' : null, ...(defaults[taskKey] ?? { policy: null, model: null }) })),
+    ),
+  };
   const user = opts.user ?? { roles: ['SUPER_ADMIN'] };
   const cls = { get: vi.fn((key: string) => (key === 'user' ? { id: 'admin', ...user } : key === 'tenantId' ? opts.tenantId : undefined)) };
   const service = new ModelResidencyServicesOverviewService(
@@ -179,8 +210,10 @@ function build(
     { emit: vi.fn() } as never,
     cls as never,
     (autoscale ?? undefined) as never,
+    connections as never,
+    routing as never,
   );
-  return { service, vllm, autoscale };
+  return { service, vllm, autoscale, connections, routing };
 }
 
 beforeEach(() => {
@@ -210,7 +243,7 @@ describe('ModelResidencyServicesOverviewService — C-2 rows (AC-3)', () => {
     }
   });
 
-  it.each(['vllm:chat', 'lmstudio:lab', 'tts', 'stt', 'stt-worker', 'nlp', 'text', 'harness'])('%s matches the fixture row', async (key) => {
+  it.each(['vllm:asr', 'vllm:chat', 'lmstudio:lab', 'tts', 'stt', 'stt-worker', 'nlp', 'guardrail', 'text', 'harness'])('%s matches the fixture row', async (key) => {
     const { service } = build();
     const out = await service.getOverview();
     expect(out.data.find((r) => r.key === key)).toEqual(row(key));
@@ -219,8 +252,8 @@ describe('ModelResidencyServicesOverviewService — C-2 rows (AC-3)', () => {
   it('vllm:asr — replicas from heartbeats vs placement, reservations from the pool budget, load summed over per-card instances', async () => {
     const { service } = build();
     const out = await service.getOverview();
-    // No measured per-pool limit source exists yet, so `limit` is null.
-    expect(out.data.find((r) => r.key === 'vllm:asr')).toEqual({ ...row('vllm:asr'), load: { value: 10.6, unit: 'req/s', limit: null } });
+    // No measured per-pool req/s limit exists (C-2 amendment), so `limit` is null.
+    expect(out.data.find((r) => r.key === 'vllm:asr')!.load).toEqual({ value: 10.6, unit: 'req/s', limit: null });
   });
 
   it('a degraded model server: the engine probe failed → unreachable', async () => {
@@ -241,6 +274,98 @@ describe('ModelResidencyServicesOverviewService — C-2 rows (AC-3)', () => {
     const { service } = build();
     const guardrail = (await service.getOverview()).data.find((r) => r.key === 'guardrail')!;
     expect(guardrail).toMatchObject({ health: 'healthy', replicas: { ready: 2, desired: 2 }, models: row('guardrail').models, load: row('guardrail').load });
+  });
+});
+
+describe('ModelResidencyServicesOverviewService — F-2 concurrency (C-2 amendment)', () => {
+  it('vllm:asr — inflight and limit summed over the pool per-card instances', async () => {
+    const { service } = build();
+    const out = await service.getOverview();
+    expect(out.data.find((r) => r.key === 'vllm:asr')!.concurrency).toEqual({ inflight: 7, limit: 8 });
+  });
+
+  it('a pool with no live series → null; every non-vLLM row → null', async () => {
+    const { service } = build();
+    const out = await service.getOverview();
+    expect(out.data.find((r) => r.key === 'vllm:chat')!.concurrency).toBeNull();
+    for (const r of out.data.filter((x) => !x.key.startsWith('vllm:'))) expect(r.concurrency).toBeNull();
+  });
+
+  it('queries both gauges', async () => {
+    expect(SERVICES_OVERVIEW_PROMQL.vllmInflight).toContain('hope_vllm_inflight{');
+    expect(SERVICES_OVERVIEW_PROMQL.vllmInflightLimit).toContain('hope_vllm_inflight_limit{');
+  });
+});
+
+describe('ModelResidencyServicesOverviewService — F-2 guardrail uses', () => {
+  it('reads the guardrail SYSTEM elections only, and maps an Ollama-served model to its connection row', async () => {
+    const { service, routing } = build();
+    const guardrail = (await service.getOverview()).data.find((r) => r.key === 'guardrail')!;
+    expect(guardrail.uses).toEqual(['ollama:gpu-2']);
+    expect(routing.resolveDefault).toHaveBeenCalledWith(SYSTEM_TENANT_ID, 'guardrail.validate', { systemOnly: true });
+    for (const call of routing.resolveDefault.mock.calls) {
+      expect(call[0]).toBe(SYSTEM_TENANT_ID);
+      expect(String(call[1])).toMatch(/^guardrail\./);
+    }
+  });
+
+  it('the policy-named connection wins; a legacy engine provider with no connection id maps to that engine row', async () => {
+    const legacy = conn({ id: 'c-ollama', slug: 'ollama', provider: 'ollama', providerType: null, baseUrl: 'http://ollama.internal:11434' });
+    const { service } = build({
+      connections: async () => [...CONNECTIONS, legacy],
+      guardrailDefaults: {
+        'guardrail.safety': { policy: { providerConnectionId: 'c-lab' }, model: { provider: 'openai-compatible', sourceConnectionId: 'c-gpu2' } },
+        'guardrail.injection': { policy: { providerConnectionId: null }, model: { provider: 'ollama', sourceConnectionId: null } },
+      },
+    });
+    const guardrail = (await service.getOverview()).data.find((r) => r.key === 'guardrail')!;
+    expect(guardrail.uses).toEqual(['lmstudio:lab', 'ollama:ollama']);
+  });
+
+  it('a failing election read leaves uses empty and never fails the route', async () => {
+    const { service } = build({ resolveDefault: async () => Promise.reject(new Error('db down')) });
+    const guardrail = (await service.getOverview()).data.find((r) => r.key === 'guardrail')!;
+    expect(guardrail.uses).toEqual([]);
+  });
+});
+
+describe('ModelResidencyServicesOverviewService — F-3 LM Studio / Ollama rows from SYSTEM connections', () => {
+  it('reads the SYSTEM llm connections, never a tenant', async () => {
+    const { service, connections } = build();
+    await service.getOverview();
+    expect(connections.list).toHaveBeenCalledWith('llm', SYSTEM_TENANT_ID);
+    for (const call of connections.list.mock.calls) expect(call[1]).toBe(SYSTEM_TENANT_ID);
+  });
+
+  it('one row per enabled LM Studio / Ollama connection, keyed by the connection slug; cloud and disabled rows are not servers', async () => {
+    const { service } = build();
+    const keys = (await service.getOverview()).data.map((r) => r.key).filter((k) => k.startsWith('lmstudio:') || k.startsWith('ollama:'));
+    expect(keys).toEqual(['lmstudio:lab', 'ollama:gpu-2']);
+  });
+
+  it('rows exist with a cold readiness snapshot: health unknown, no report, no replicas for Ollama', async () => {
+    const { service } = build({ snapshot: null });
+    const out = await service.getOverview();
+    const lab = out.data.find((r) => r.key === 'lmstudio:lab')!;
+    const ollama = out.data.find((r) => r.key === 'ollama:gpu-2')!;
+    expect(lab).toMatchObject({ name: 'LM Studio (lab)', health: 'unknown', lastReportAt: null });
+    expect(ollama).toMatchObject({ name: 'Ollama (GPU-2)', health: 'unknown', lastReportAt: null, replicas: null, models: [] });
+  });
+
+  it('the legacy engine row (slug = provider) takes the snapshot engine of its provider; the lmstudio alias is folded', async () => {
+    const legacy = conn({ id: 'c-lms', slug: 'lm-studio', provider: 'lm-studio', providerType: null, baseUrl: 'http://elsewhere:1234' });
+    const alias = conn({ id: 'c-lms-alias', slug: 'lmstudio', provider: 'lmstudio', providerType: null, baseUrl: 'http://elsewhere:1234' });
+    const { service } = build({ connections: async () => [legacy, alias] });
+    const out = await service.getOverview();
+    const rows = out.data.filter((r) => r.key.startsWith('lmstudio:'));
+    expect(rows.map((r) => r.key)).toEqual(['lmstudio:lm-studio']);
+    expect(rows[0].health).toBe('healthy');
+  });
+
+  it('the connection read failing degrades to the snapshot engines under their provider slug', async () => {
+    const { service } = build({ connections: async () => Promise.reject(new Error('db down')) });
+    const out = await service.getOverview();
+    expect(out.data.map((r) => r.key).filter((k) => k.startsWith('lmstudio:') || k.startsWith('ollama:'))).toEqual(['lmstudio:lm-studio', 'ollama:ollama']);
   });
 });
 

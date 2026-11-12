@@ -6,6 +6,11 @@ import { BaseService } from '../../../common/base.service';
 import { warnAndFallback } from '../../../common/swallow-policy';
 import { isSuperAdmin } from '../../../common/tenant-guards';
 import type { IActiveUserContext } from '../../../interfaces';
+import { providerTypeOfLegacyProvider } from '../../ai-provider-connection/constants';
+import type { AiProviderConnectionResponse } from '../../ai-provider-connection/dto';
+import { IProviderConnectionService } from '../../ai-provider-connection/IProviderConnectionService';
+import { AI_TASK_KEYS } from '../../ai-routing-policy/constants';
+import { IAiRoutingPolicyService, type ResolvedTaskDefault } from '../../ai-routing-policy/IAiRoutingPolicyService';
 import type { HopeServiceResponse, HopeServicesResponse, HopeServiceStatus } from '../../ai-readiness/dto/hope-services.response';
 import { IHopeServicesService } from '../../ai-readiness/IHopeServicesService';
 import { IInferenceReadinessService } from '../../ai-readiness/IInferenceReadinessService';
@@ -28,6 +33,7 @@ import type {
   ModelResidencyServiceModel,
   ModelResidencyServiceReplicas,
   ModelResidencyServiceResources,
+  ModelResidencyServiceConcurrency,
   ModelResidencyServiceRow,
   ModelResidencyServicesResponse,
   ServiceOverviewHealth,
@@ -44,6 +50,9 @@ const MiB = 1024 * 1024;
  */
 export const SERVICES_OVERVIEW_PROMQL = {
   vllmRps: 'sum by (service) (rate(vllm:request_success_total{service=~"hope-vllm-.*"}[5m]))',
+  /** F-2 — per-instance gauges (`service` = `hope-vllm-<pool>-gpu<n>`), summed per pool here. */
+  vllmInflight: 'sum by (service) (hope_vllm_inflight{service=~"hope-vllm-.*"})',
+  vllmInflightLimit: 'sum by (service) (hope_vllm_inflight_limit{service=~"hope-vllm-.*"})',
   reqPerMin: 'sum by (job) (rate(model_inference_latency_seconds_count[5m])) * 60',
   sttSessions: 'sum(stt_streaming_sessions_active)',
   workerJobs: 'sum(stt_worker_jobs_in_progress)',
@@ -159,6 +168,7 @@ const SERVICES: ServiceSpec[] = [
   },
 ];
 
+/** F-3 — the provider TYPE (`providerType`, or a legacy engine row's own provider id) of each engine server. */
 const ENGINE_SERVERS = [
   {
     provider: 'lm-studio',
@@ -182,19 +192,45 @@ const READINESS_STATE: Partial<Record<ModelReadiness, ServiceOverviewModelState>
 const IN_FLIGHT = new Set(['requested', 'committed', 'merged', 'synced']);
 const NO_SCALING = { mode: 'manual' as const, enforced: false as const, recommendation: null };
 
+/** F-2 — the guardrail's task keys; their SYSTEM elections name the models (and engines) it depends on. */
+const GUARDRAIL_TASK_KEYS = AI_TASK_KEYS.filter((k) => k.startsWith('guardrail.'));
+
+/** One LM Studio / Ollama server row's source: a SYSTEM connection (or, if that read failed, a snapshot engine). */
+interface EngineConnection {
+  id: string | null;
+  key: string;
+  type: (typeof ENGINE_SERVERS)[number]['provider'];
+  slug: string;
+  label: string;
+  /** The pre-TASK-1166 engine row (`ollama`, `lm-studio`/`lmstudio`): the readiness sweep probes it by provider name. */
+  legacy: boolean;
+  host: string | null;
+}
+
+const hostOf = (url: string | null | undefined) => {
+  if (!url) return null;
+  try {
+    return new URL(url).host;
+  } catch {
+    return null;
+  }
+};
+
 const round = (n: number, digits: number) => Math.round(n * 10 ** digits) / 10 ** digits;
 /** `hope-vllm-<pool>` or `hope-vllm-<pool>-gpu<N>` → `<pool>`. */
 const poolOfService = (service: string | undefined) => /^hope-vllm-(.+?)(?:-gpu\d+)?$/.exec(service ?? '')?.[1] ?? null;
 /** A Deployment's pod is `<deployment>-<replicaset hash>-<suffix>`. */
 const deploymentOfPod = (pod: string | undefined) => (pod ?? '').replace(/-[^-]+-[^-]+$/, '');
 const cardIndex = (device: string) => (/^gpu(\d+)$/.exec(device) ? Number(device.slice(3)) : null);
-/** `lab.lmstudio.internal:1234` → `lab`. */
-const engineSlug = (host: string | null) =>
-  (host ?? '')
-    .split(':')[0]
-    .split('.')[0]
-    .toLowerCase()
-    .replace(/[^a-z0-9-]/g, '') || 'default';
+/** Per-pool sums of a per-instance series. */
+function sumByPool(samples: PrometheusSample[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const s of samples) {
+    const pool = poolOfService(s.metric.service);
+    if (pool && Number.isFinite(s.value)) out.set(pool, (out.get(pool) ?? 0) + s.value);
+  }
+  return out;
+}
 
 /** One vLLM pool's per-replica model statuses → one state. */
 function poolModelState(statuses: string[]): ServiceOverviewModelState {
@@ -214,6 +250,10 @@ interface Reads {
   hope: HopeServicesResponse | null;
   snapshot: InferenceReadinessSnapshot | null;
   autoscale: VllmAutoscaleView[];
+  /** SYSTEM-tier `llm` connections; `null` when the read failed or no connection service is wired. */
+  connections: AiProviderConnectionResponse[] | null;
+  /** The guardrail's SYSTEM task elections (failed reads dropped). */
+  guardrailDefaults: ResolvedTaskDefault[];
   prom: Record<keyof typeof SERVICES_OVERVIEW_PROMQL, PrometheusSample[]>;
 }
 
@@ -239,6 +279,8 @@ export class ModelResidencyServicesOverviewService extends BaseService implement
     eventEmitter: EventEmitter2,
     clsService: ClsService<IActiveUserContext>,
     @Optional() @Inject(IVllmAutoscaleService) private readonly autoscale?: IVllmAutoscaleService,
+    @Optional() @Inject(IProviderConnectionService) private readonly connections?: IProviderConnectionService,
+    @Optional() @Inject(IAiRoutingPolicyService) private readonly routing?: IAiRoutingPolicyService,
   ) {
     super(eventEmitter, clsService, ResourceType.ModelResidencyPolicy);
   }
@@ -246,9 +288,10 @@ export class ModelResidencyServicesOverviewService extends BaseService implement
   async getOverview(): Promise<ModelResidencyServicesResponse> {
     this.assertPlatformAdmin();
     const reads = await this.read();
+    const engines = this.engineConnections(reads);
     return {
       observedAt: reads.observedAt,
-      data: [...this.vllmRows(reads), ...this.engineRows(reads), ...SERVICES.map((spec) => this.serviceRow(spec, reads))],
+      data: [...this.vllmRows(reads), ...this.engineRows(reads, engines), ...SERVICES.map((spec) => this.serviceRow(spec, reads, engines))],
     };
   }
 
@@ -258,7 +301,7 @@ export class ModelResidencyServicesOverviewService extends BaseService implement
     const observedAt = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
     const soft = <T>(value: T, message: string) => warnAndFallback(value, { logger: this.logger, message });
     const promKeys = Object.keys(SERVICES_OVERVIEW_PROMQL) as Array<keyof typeof SERVICES_OVERVIEW_PROMQL>;
-    const [vllm, placement, placementStatus, residency, hope, snapshot, autoscale, ...samples] = await Promise.all([
+    const [vllm, placement, placementStatus, residency, hope, snapshot, autoscale, connections, guardrailDefaults, ...samples] = await Promise.all([
       this.vllm.getView().catch(soft(null, 'services overview: vLLM view failed')),
       this.fleet.readPlacement().catch(soft({} as VllmPlacementConfig, 'services overview: vLLM placement read failed')),
       this.effectiveSettings
@@ -272,12 +315,36 @@ export class ModelResidencyServicesOverviewService extends BaseService implement
       this.autoscale
         ? this.autoscale.listViews().catch(soft([] as VllmAutoscaleView[], 'services overview: autoscale views failed'))
         : Promise.resolve([]),
+      // F-3 — the PLATFORM's connections only (SYSTEM tier, explicit): a tenant's endpoints are never servers here.
+      this.connections
+        ? this.connections.list('llm', SYSTEM_TENANT_ID).catch(soft(null, 'services overview: SYSTEM connections read failed'))
+        : Promise.resolve(null),
+      // F-2 — guardrail.* keys are SUPER_ADMIN-only: tenant rows never win at runtime, so SYSTEM is the answer.
+      Promise.all(
+        GUARDRAIL_TASK_KEYS.map((key) =>
+          this.routing
+            ? this.routing.resolveDefault(SYSTEM_TENANT_ID, key, { systemOnly: true }).catch(soft(null, `services overview: ${key} election failed`))
+            : Promise.resolve(null),
+        ),
+      ),
       ...promKeys.map((k) =>
         this.prometheus.instantVector(SERVICES_OVERVIEW_PROMQL[k]).catch(soft([] as PrometheusSample[], `services overview: ${k} failed`)),
       ),
     ]);
     const prom = Object.fromEntries(promKeys.map((k, i) => [k, samples[i]])) as Reads['prom'];
-    return { observedAt, vllm, placement: placement ?? {}, placementStatus, residency, hope, snapshot, autoscale: autoscale ?? [], prom };
+    return {
+      observedAt,
+      vllm,
+      placement: placement ?? {},
+      placementStatus,
+      residency,
+      hope,
+      snapshot,
+      autoscale: autoscale ?? [],
+      connections,
+      guardrailDefaults: guardrailDefaults.filter((d): d is ResolvedTaskDefault => d !== null),
+      prom,
+    };
   }
 
   // ── vLLM pools ──
@@ -285,11 +352,9 @@ export class ModelResidencyServicesOverviewService extends BaseService implement
   private vllmRows(r: Reads): ModelResidencyServiceRow[] {
     const live = r.vllm && r.vllm.heartbeat === 'live' ? r.vllm : null;
     const pools = r.vllm ? r.vllm.pools.map((p) => p.pool) : Object.keys(r.placement);
-    const rps = new Map<string, number>();
-    for (const s of r.prom.vllmRps) {
-      const pool = poolOfService(s.metric.service);
-      if (pool) rps.set(pool, (rps.get(pool) ?? 0) + s.value);
-    }
+    const rps = sumByPool(r.prom.vllmRps);
+    const inflight = sumByPool(r.prom.vllmInflight);
+    const inflightLimit = sumByPool(r.prom.vllmInflightLimit);
     return [...new Set(pools)].sort().map((pool) => {
       const view = live?.pools.find((p) => p.pool === pool) ?? null;
       const budgetGiB = view?.vramBudgetGiB ?? r.vllm?.pools.find((p) => p.pool === pool)?.vramBudgetGiB ?? null;
@@ -300,6 +365,10 @@ export class ModelResidencyServicesOverviewService extends BaseService implement
       const ready = view ? view.replicas.filter((x) => x.loading.length === 0 && x.reloading.length === 0).length : null;
       const autoscale = r.autoscale.find((v) => v.pool === pool && v.policy);
       const load = rps.get(pool);
+      const inUse = inflight.get(pool);
+      const limit = inflightLimit.get(pool);
+      const concurrency: ModelResidencyServiceConcurrency | null =
+        inUse === undefined || limit === undefined ? null : { inflight: Math.round(inUse), limit: Math.round(limit) };
       return {
         key: `vllm:${pool}`,
         kind: 'model-server',
@@ -313,6 +382,7 @@ export class ModelResidencyServicesOverviewService extends BaseService implement
         load: load === undefined ? null : { value: round(load, 2), unit: 'req/s', limit: null },
         scaling: autoscale ? { mode: autoscale.policy!.mode, enforced: false, recommendation: { ...autoscale.recommendation } } : { ...NO_SCALING },
         controls: { placement: true, attach: true, load: true },
+        concurrency,
       };
     });
   }
@@ -333,44 +403,107 @@ export class ModelResidencyServicesOverviewService extends BaseService implement
     return ready > 0 ? 'degraded' : 'unreachable';
   }
 
-  // ── LM Studio / Ollama (the readiness sweep's engines) ──
+  // ── LM Studio / Ollama (the platform's self-hosted provider connections, F-3) ──
 
-  private engineRows(r: Reads): ModelResidencyServiceRow[] {
+  /**
+   * One entry per ENABLED SYSTEM `llm` connection whose provider type is LM Studio or Ollama, keyed by
+   * the CONNECTION slug. The `lmstudio` spelling alias is folded when the canonical row exists. When the
+   * connection read failed, the snapshot's engines stand in under their provider id (the legacy row's slug).
+   */
+  private engineConnections(r: Reads): EngineConnection[] {
+    const servers = new Map(ENGINE_SERVERS.map((s) => [s.provider as string, s]));
+    if (r.connections === null) {
+      return ENGINE_SERVERS.flatMap((server) =>
+        (r.snapshot?.engines ?? [])
+          .filter((e) => e.provider === server.provider)
+          .slice(0, 1)
+          .map((e) => ({
+            id: null,
+            key: `${server.prefix}:${server.provider}`,
+            type: server.provider,
+            slug: server.provider,
+            label: server.provider,
+            legacy: true,
+            host: e.baseUrlHost,
+          })),
+      );
+    }
+    const rows = r.connections.filter((c) => c.enabled);
+    const hasCanonicalLmStudio = rows.some((c) => c.provider === 'lm-studio');
+    const out: EngineConnection[] = [];
+    for (const c of rows) {
+      if (hasCanonicalLmStudio && c.provider === 'lmstudio') continue;
+      const legacyType = providerTypeOfLegacyProvider(c.provider);
+      const server = servers.get((legacyType ?? c.providerType ?? '') as string);
+      if (!server) continue;
+      out.push({ id: c.id, key: `${server.prefix}:${c.slug}`, type: server.provider, slug: c.slug, label: c.name ?? c.slug, legacy: legacyType !== null, host: hostOf(c.baseUrl) });
+    }
+    // Per server: the legacy row first (the sweep probes it, the residency agent reports it), then by slug.
+    const order = ENGINE_SERVERS.map((s) => s.provider as string);
+    return out.sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type) || Number(b.legacy) - Number(a.legacy) || a.slug.localeCompare(b.slug));
+  }
+
+  private engineRows(r: Reads, engines: EngineConnection[]): ModelResidencyServiceRow[] {
     const stale = new Set(r.residency?.freshness.staleServices ?? []);
-    return ENGINE_SERVERS.flatMap((server) => {
-      const engines = (r.snapshot?.engines ?? []).filter((e) => e.provider === server.provider);
-      return engines.map((engine, i): ModelResidencyServiceRow => {
-        const slug = engineSlug(engine.baseUrlHost);
-        // The residency agent reports ONE LM Studio; its models belong to the first LM Studio engine.
-        const residencyModels = server.residency && i === 0 ? this.residencyModels(r, server.residency) : null;
-        const catalogueModels = Object.values(r.snapshot?.models ?? {})
-          .filter((m) => m.provider === server.provider)
-          .map((m) => ({ modelKey: m.slug, state: READINESS_STATE[m.readiness] ?? 'unknown' }));
-        let health = ENGINE_HEALTH[engine.status] ?? 'unknown';
-        if (server.residency && stale.has(server.residency) && (health === 'healthy' || health === 'degraded')) health = 'stale';
-        const replicas = server.deployment ? this.replicas(r, server.deployment) : null;
-        const load = server.job ? this.reqPerMin(r, server.job) : null;
-        return {
-          key: `${server.prefix}:${slug}`,
-          kind: 'model-server',
-          name: `${server.label} (${slug})`,
-          health: this.starting(health, replicas),
-          lastReportAt: r.snapshot?.checkedAt ?? null,
-          replicas,
-          resources: residencyModels ? residencyModels.resources : { cards: [], vramReservedMiB: null, cpuCores: null },
-          models: residencyModels ? residencyModels.models : catalogueModels,
-          uses: [],
-          load,
-          scaling: { ...NO_SCALING },
-          controls: { placement: false, attach: true, load: true },
-        };
-      });
-    });
+    return ENGINE_SERVERS.flatMap((server) =>
+      engines
+        .filter((c) => c.type === server.provider)
+        .map((c, i): ModelResidencyServiceRow => {
+          // The sweep probes one address per provider: the legacy row's, or a typed row at the same host.
+          const engine = (r.snapshot?.engines ?? []).find(
+            (e) => e.provider === server.provider && (c.legacy || (c.host !== null && c.host === e.baseUrlHost)),
+          );
+          // The residency agent and the in-cluster deployment are ONE LM Studio: the first row of the server.
+          const primary = i === 0;
+          const residencyModels = server.residency && primary ? this.residencyModels(r, server.residency) : null;
+          const catalogueModels = engine
+            ? Object.values(r.snapshot?.models ?? {})
+                .filter((m) => m.provider === server.provider)
+                .map((m) => ({ modelKey: m.slug, state: READINESS_STATE[m.readiness] ?? 'unknown' }))
+            : [];
+          let health: ServiceOverviewHealth = engine ? (ENGINE_HEALTH[engine.status] ?? 'unknown') : 'unknown';
+          if (server.residency && stale.has(server.residency) && (health === 'healthy' || health === 'degraded')) health = 'stale';
+          const replicas = server.deployment && primary ? this.replicas(r, server.deployment) : null;
+          const load = server.job && primary ? this.reqPerMin(r, server.job) : null;
+          return {
+            key: c.key,
+            kind: 'model-server',
+            name: `${server.label} (${c.label})`,
+            health: this.starting(health, replicas),
+            lastReportAt: engine ? (r.snapshot?.checkedAt ?? null) : null,
+            replicas,
+            resources: residencyModels ? residencyModels.resources : { cards: [], vramReservedMiB: null, cpuCores: null },
+            models: residencyModels ? residencyModels.models : catalogueModels,
+            uses: [],
+            load,
+            scaling: { ...NO_SCALING },
+            controls: { placement: false, attach: true, load: true },
+            concurrency: null,
+          };
+        }),
+    );
+  }
+
+  /**
+   * F-2 — the engine rows the guardrail's elected models run on: the election's own connection, else the
+   * model's `sourceConnectionId`, else (a legacy engine provider id) that provider's legacy row.
+   */
+  private guardrailUses(r: Reads, engines: EngineConnection[]): string[] {
+    const keys = new Set<string>();
+    for (const { policy, model } of r.guardrailDefaults) {
+      const connectionId = policy?.providerConnectionId ?? model?.sourceConnectionId ?? null;
+      const byId = connectionId ? engines.find((c) => c.id === connectionId) : undefined;
+      const legacyType = model?.provider ? providerTypeOfLegacyProvider(model.provider) : null;
+      const byProvider = !connectionId && legacyType ? engines.find((c) => c.type === legacyType && c.legacy) : undefined;
+      const hit = byId ?? byProvider;
+      if (hit) keys.add(hit.key);
+    }
+    return [...keys].sort();
   }
 
   // ── the HOPE services (tts is a model server) ──
 
-  private serviceRow(spec: ServiceSpec, r: Reads): ModelResidencyServiceRow {
+  private serviceRow(spec: ServiceSpec, r: Reads, engines: EngineConnection[]): ModelResidencyServiceRow {
     let health: ServiceOverviewHealth;
     let lastReportAt: string | null;
     let hopeEntry: HopeServiceResponse | undefined;
@@ -398,7 +531,9 @@ export class ModelResidencyServicesOverviewService extends BaseService implement
             }))
           : [];
     const uses =
-      spec.usesKinds.length > 0
+      spec.key === 'guardrail'
+        ? this.guardrailUses(r, engines)
+        : spec.usesKinds.length > 0
         ? (r.vllm?.pools ?? [])
             .filter((p) => p.acceptedKinds.some((k) => spec.usesKinds.includes(k)))
             .map((p) => `vllm:${p.pool}`)
@@ -417,6 +552,7 @@ export class ModelResidencyServicesOverviewService extends BaseService implement
       load: this.serviceLoad(spec, r),
       scaling: { ...NO_SCALING },
       controls: { placement: false, ...spec.controls },
+      concurrency: null,
     };
   }
 
