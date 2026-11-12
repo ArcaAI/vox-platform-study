@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Review**: lanes A, B, C and D2 merged to `dev-2.3` and gate ③ green (2026-11-12). Lane D1 (`hope-v2-deployment`, branch `task-1180/lane-d1`) has OD-13 = B applied (2026-11-13) and is unmerged, awaiting the merge-target confirmation. Not deployed; the live ACs are pending |
+| Status | **Review**: lanes A, B, C and D2 merged to `dev-2.3` and gate ③ green (2026-11-12). Lane D1 merged to `hope-v2-deployment` `main` as `cfdb353` (2026-11-13, OD-13 = B); worktree and branch removed. Not deployed; the live ACs are pending |
 | Type | refactor + bugfix (cross-stack) |
 | Tier | **Major**: PHI, config tier, infra/deploy, crosses TS + Python + SDK + deployment repo |
 | Branch | `dev-2.3` (lanes in worktrees off it); deployment changes in `hope-v2-deployment` |
@@ -323,4 +323,5 @@ Evidence: `scripts/test-collector-logs-pipeline.sh all` → collector run and Al
 | 2026-11-12 | Audit (4 reviewer lenses + live Loki baseline), contract draft, plan and open decisions written. Status Pending approval. |
 | 2026-11-12 | Owner added: fit the observability stack and any future cloud. Added G9/G10, AC-10…AC-12, findings CP-1…CP-6 (CP-5 verified: collector 1 replica, no persistent queue), the OTel mapping in §3, the §4a target pipeline, OD-9…OD-11. OD-2 and OD-5 revised; lane D split into D1 (pipeline, opus) and D2 (docs + local parity). |
 | 2026-11-12 | Approved ("now go") with OD-12 noise directive. Lane 0 committed; lanes A, B, C, D1, D2 run in worktrees. OPS-9 (local log stack) descoped: it would duplicate the pipeline config, and D1's pipeline test covers the mapping. A, B, C, D2 merged to `dev-2.3`; gate ③ green; e2e auth 105 passed; worktrees removed. D1 held for OD-13. Status Review. |
-| 2026-11-13 | OD-13 decided B; applied on lane D1 (`eb2624d`), pipeline test 205/205 on both runs. D1 awaits merge-target confirmation. |
+| 2026-11-13 | OD-13 decided B; applied on lane D1 (`eb2624d`), pipeline test 205/205 on both runs. |
+| 2026-11-13 | Owner confirmed the target (`main`). The owner's uncommitted models-bucket runbook was committed first as-is (`4a1b5be`, owner approved), then D1 merged as `cfdb353`. After the merge: six overlays render; `check-config-refs`, `check-logging-env`, `check-envfrom-coverage`, `check-secret-keys` exit 0; kubeconform 0 invalid; the pipeline test 205/205 on both runs; gitleaks over `4d653f6..HEAD` no leaks. Worktree and branch removed. Not pushed, not deployed. |
