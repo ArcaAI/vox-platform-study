@@ -130,6 +130,26 @@ describe('VllmAutoscaleService — GET', () => {
     expect(view.recommendation.reason).toMatch(/No final-text p95 series/);
   });
 
+  it('TASK-1178 F-4 — the p95 query keeps an idle pool apart from an absent one: NaN dropped, 0 when no final request in the window', async () => {
+    const { service, prometheus } = build();
+    await service.get('asr');
+    const query = prometheus.range.mock.calls[0][0] as unknown as string;
+    // The quantile of zero requests is NaN; it is filtered (`>= 0`) so it is never read as a value...
+    expect(query).toContain('histogram_quantile(0.95, sum by (le) (rate(hope_vllm_decode_request_seconds_bucket{decode="final",service=~"hope-vllm-asr-gpu0|hope-vllm-asr-gpu1"}[2m])))) >= 0');
+    // ...and replaced by 0 only where the pool's series exist with a zero final-request rate (no series → still no sample).
+    expect(query).toContain(' or (sum(rate(hope_vllm_decode_request_seconds_count{decode="final",service=~"hope-vllm-asr-gpu0|hope-vllm-asr-gpu1"}[2m])) == 0)');
+  });
+
+  it('TASK-1178 F-4 — an idle pool (series present, zero requests) reads 0 and is scaled down once below target for the window', async () => {
+    const idle = Array.from({ length: 32 }, (_, i) => ({ t: 1_700_000_000 + i * 30, value: 0 }));
+    const { service } = build({ range: [{ metric: {}, values: idle }] });
+    const view = await service.get('asr');
+    expect(view.signal).toEqual({ name: 'final_text_p95', value: 0, unit: 's', aboveTargetSeconds: 0 });
+    expect(view.recommendation).toMatchObject({ action: 'scale_down', replicas: 1, cardHint: null });
+    expect(view.recommendation.reason).toMatch(/no requests in the window/);
+    expect(view.recommendation.reason).not.toMatch(/series/);
+  });
+
   it('a pool with no placed instance has no series to read', async () => {
     const { service, prometheus } = build({ placement: {} });
     const view = await service.get('asr');

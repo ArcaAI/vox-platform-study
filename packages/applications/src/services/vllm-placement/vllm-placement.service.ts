@@ -153,6 +153,10 @@ export class VllmPlacementService extends BaseService implements IVllmPlacementS
     if (problems.length > 0) {
       throw new BadRequestException({ code: 'PLACEMENT_INVALID', message: `The placement is invalid — ${problems.join(' | ')}.`, problems });
     }
+    // TASK-1178 F-1 — the status version is read BEFORE the record the in-flight guard checks, and the
+    // `requested` write CASes on it: of two concurrent applies, the second fails the CAS (412) instead of
+    // passing the guard on a stale record and opening a second merge request.
+    const statusVersion = await this.settingsWrite.getBackingRowVersion(VLLM_PLACEMENT_STATUS_KEY, 'system');
     const [pools, servicePools, current] = await Promise.all([this.fleet.readPools(), this.readServicePools(), this.readRecord()]);
     const unknown = Object.keys(placement)
       .filter((pool) => !pools[pool])
@@ -247,7 +251,7 @@ export class VllmPlacementService extends BaseService implements IVllmPlacementS
       podsAtRequest: (await this.observe(placement)).pods,
       failureReason: null,
     };
-    await this.writeRecord(record);
+    await this.writeRecord(record, statusVersion);
 
     const summary = summarise(placement);
     try {
@@ -459,8 +463,8 @@ export class VllmPlacementService extends BaseService implements IVllmPlacementS
     return record && typeof record.requestId === 'string' ? (structuredClone(record) as VllmPlacementRequestRecord) : null;
   }
 
-  private async writeRecord(record: VllmPlacementRequestRecord): Promise<void> {
-    await this.writeSetting(VLLM_PLACEMENT_STATUS_KEY, record);
+  private async writeRecord(record: VllmPlacementRequestRecord, expectedVersion?: number): Promise<void> {
+    await this.writeSetting(VLLM_PLACEMENT_STATUS_KEY, record, expectedVersion);
   }
 
   private async writePlacementIfChanged(placement: VllmPlacementConfig): Promise<void> {
@@ -468,9 +472,12 @@ export class VllmPlacementService extends BaseService implements IVllmPlacementS
     if (canonical(current) !== canonical(placement)) await this.writeSetting(VLLM_PLACEMENT_KEY, placement);
   }
 
-  /** One write through the settings lane, compared-and-set on the row version read just before it. */
-  private async writeSetting(key: string, value: unknown): Promise<void> {
-    const version = await this.settingsWrite.getBackingRowVersion(key, 'system');
+  /**
+   * One write through the settings lane, compared-and-set on `expectedVersion` when the caller read it before the
+   * value it decided on (TASK-1178 F-1), else on the row version read just before the write.
+   */
+  private async writeSetting(key: string, value: unknown, expectedVersion?: number): Promise<void> {
+    const version = expectedVersion ?? (await this.settingsWrite.getBackingRowVersion(key, 'system'));
     await this.settingsWrite.write(key, value, { scope: 'system', expectedVersion: version > 0 ? version : undefined, managedBy: 'vllm-placement' });
   }
 

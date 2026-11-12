@@ -49,6 +49,7 @@ export class VllmPoolsService extends BaseService implements IVllmPoolsService {
     if (!POOL_NAME.test(pool))
       throw new BadRequestException({ code: 'POOL_NAME_INVALID', message: 'A pool name is lowercase letters, digits and hyphens.', pool });
     const force = request.force === true;
+    const version = await this.readPoolsVersion();
     const [pools, placement] = await Promise.all([this.fleet.readPools(), this.fleet.readPlacement()]);
     const existing = pools[pool];
     const nextPool: VllmPoolConfig = {
@@ -75,7 +76,7 @@ export class VllmPoolsService extends BaseService implements IVllmPoolsService {
       capacity = unavailableGpus.length > 0 ? 'forced' : 'checked';
     }
 
-    await this.writePools(next);
+    await this.writePools(next, version);
     this.audit('vllm.pool.upsert', {
       pool,
       created: !existing,
@@ -92,6 +93,7 @@ export class VllmPoolsService extends BaseService implements IVllmPoolsService {
 
   async deletePool(pool: string): Promise<VllmPoolChangeResponse> {
     this.assertPlatformAdmin('delete a vLLM pool');
+    const version = await this.readPoolsVersion();
     const [pools, placement] = await Promise.all([this.fleet.readPools(), this.fleet.readPlacement()]);
     const existing = pools[pool];
     if (!existing) throw new NotFoundException({ code: 'POOL_UNKNOWN', message: `vllm.pools declares no pool '${pool}'.`, pool });
@@ -106,7 +108,7 @@ export class VllmPoolsService extends BaseService implements IVllmPoolsService {
       });
     }
     const { [pool]: _removed, ...next } = pools;
-    await this.writePools(next);
+    await this.writePools(next, version);
     this.audit('vllm.pool.delete', { pool, vramBudgetGiB: existing.vramBudgetGiB });
     return { outcome: 'deleted', pool, config: null, capacity: 'not_required', checkedGpus: [], unavailableGpus: [] };
   }
@@ -184,8 +186,15 @@ export class VllmPoolsService extends BaseService implements IVllmPoolsService {
     return Object.fromEntries(Object.entries(placement).map(([name, p]) => [name, { instances: p.instances.filter((i) => gpus.includes(i.gpu)) }]));
   }
 
-  private async writePools(next: VllmPoolsConfig): Promise<void> {
-    const version = await this.settingsWrite.getBackingRowVersion(VLLM_POOLS_KEY, 'system');
+  /**
+   * TASK-1178 F-1 — read BEFORE the `vllm.pools` value a write edits: a save landing in between then
+   * fails the CAS (412) instead of being silently overwritten by this request's stale copy of the other pools.
+   */
+  private readPoolsVersion(): Promise<number> {
+    return this.settingsWrite.getBackingRowVersion(VLLM_POOLS_KEY, 'system');
+  }
+
+  private async writePools(next: VllmPoolsConfig, version: number): Promise<void> {
     await this.settingsWrite.write(VLLM_POOLS_KEY, next, { scope: 'system', expectedVersion: version > 0 ? version : undefined, managedBy: 'vllm-pools' });
   }
 

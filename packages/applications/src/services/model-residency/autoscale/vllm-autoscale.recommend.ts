@@ -10,6 +10,8 @@
  *  - `cardHint` only on scale_up.
  * How many replicas: the proportional rule (`ceil(running × value / target)`), at least one more going up.
  * Outside [min, max] the bound wins whatever the signal says (still subject to `fitReplicas` going up).
+ * TASK-1178 F-4: a request-based signal (`final_text_p95`, `rps_per_replica`) at 0 is an IDLE pool — series
+ * present, no requests in the window — and reads as below target; `null` (no series) stays `none`.
  */
 import type { VllmAutoscaleAction, VllmAutoscalePolicy, VllmAutoscaleRecommendation, VllmAutoscaleSignalName } from './IVllmAutoscaleService';
 
@@ -42,6 +44,9 @@ export interface SignalWindows {
   aboveTargetSeconds: number | null;
   belowTargetSeconds: number | null;
 }
+
+/** Signals that are 0 only when the pool served no request in the window. */
+const REQUEST_SIGNALS: ReadonlySet<VllmAutoscaleSignalName> = new Set(['final_text_p95', 'rps_per_replica']);
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -112,7 +117,10 @@ export function recommendReplicas(input: RecommendReplicasInput): VllmAutoscaleR
   }
   if (value < target) {
     const below = signal.belowTargetSeconds ?? 0;
-    const lead = `${label} has been ${now}, below the ${goal} target, for ${formatDuration(below)}.`;
+    const idle = value === 0 && REQUEST_SIGNALS.has(policy.signal);
+    const lead = idle
+      ? `${label}: no requests in the window for ${formatDuration(below)}, below the ${goal} target.`
+      : `${label} has been ${now}, below the ${goal} target, for ${formatDuration(below)}.`;
     if (below < policy.scaleDownAfterSeconds) {
       return result('none', running, `${lead.slice(0, -1)}; the policy waits ${formatDuration(policy.scaleDownAfterSeconds)} before scaling down.`);
     }
