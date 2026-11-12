@@ -102,11 +102,13 @@ export class VllmAutoscaleService extends BaseService implements IVllmAutoscaleS
     const why = typeof reason === 'string' ? reason.trim() : '';
     if (!why) throw new BadRequestException({ code: 'AUTOSCALE_POLICY_INVALID', message: 'A reason is required.', field: 'reason' });
 
+    // The version is read BEFORE the policies this write edits: a save landing in between then fails the CAS (412)
+    // instead of being silently overwritten by this request's stale copy of the other pools' policies.
+    const version = await this.settingsWrite.getBackingRowVersion(VLLM_AUTOSCALE_KEY, 'system');
     const [pools, placement, setting] = await Promise.all([this.fleet.readPools(), this.fleet.readPlacement(), this.readSetting()]);
     this.assertPoolKnown(pools, pool);
     const before = setting[pool] ?? null;
     const value: VllmAutoscaleSetting = { ...setting, [pool]: next };
-    const version = await this.settingsWrite.getBackingRowVersion(VLLM_AUTOSCALE_KEY, 'system');
     await this.settingsWrite.write(VLLM_AUTOSCALE_KEY, value, {
       scope: 'system',
       expectedVersion: version > 0 ? version : undefined,

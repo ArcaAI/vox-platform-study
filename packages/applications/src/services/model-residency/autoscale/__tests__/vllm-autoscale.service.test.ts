@@ -91,7 +91,7 @@ function build(opts: Opts = {}) {
   };
   const fleet = new VllmFleetReader(effective as never, redis as never, prometheus as never);
   const service = new VllmAutoscaleService(fleet, effective as never, write as never, prometheus as never, { emit } as never, cls as never);
-  return { service, write, emit, prometheus };
+  return { service, write, emit, prometheus, effective };
 }
 
 const refusal = async (p: Promise<unknown>) => {
@@ -169,6 +169,17 @@ describe('VllmAutoscaleService — PUT', () => {
     expect(event.resourceType).toBe(ResourceType.ModelResidencyPolicy);
     expect(event.data).toEqual({ action: 'autoscale.update', service: 'vllm', pool: 'asr', before: null, after: POLICY, reason: REASON });
     expect(view).toEqual(FIXTURE.response);
+  });
+
+  it('reads the version BEFORE the policies it edits, so a concurrent save is refused (412) rather than lost', async () => {
+    const { service, write, effective } = build({ autoscale: {} });
+    await service.put('asr', BODY_POLICY, REASON);
+    const versionAt = write.getBackingRowVersion.mock.invocationCallOrder[0]!;
+    const settingReads = effective.resolveEffective.mock.calls
+      .map((call, i) => ({ key: call[0], at: effective.resolveEffective.mock.invocationCallOrder[i]! }))
+      .filter((read) => read.key === VLLM_AUTOSCALE_KEY);
+    expect(settingReads.length).toBeGreaterThan(0);
+    expect(settingReads.every((read) => read.at > versionAt)).toBe(true);
   });
 
   it('keeps the other pools` policies and records the previous one as `before`', async () => {
