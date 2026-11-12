@@ -102,6 +102,8 @@ values through `PlatformKnobsBinder`.
 
 | Question | LogQL |
 |---|---|
-| Everything for one request | `{namespace="hope-v2-dev"} \| requestId="<id>"`. Ids are structured metadata, so this is not a full-text scan |
-| Errors by service, last hour | `sum by (service_name) (count_over_time({namespace="hope-v2-dev"} \| detected_level="error" [1h]))` |
+| Everything for one request | `{k8s_namespace_name="hope-v2-dev"} \| hope_request_id="<id>"`. Ids are structured metadata (OTLP attribute `hope.request_id`), so this is not a full-text scan |
+| Errors by service, last hour | `sum by (service_name) (count_over_time({k8s_namespace_name="hope-v2-dev"} \| detected_level="error" [1h]))` |
 | One trace's logs | Tempo span → "Logs for this span", which matches on `trace_id` |
+
+Index labels are `service_name`, `k8s_namespace_name`, `k8s_container_name` and `deployment_environment_name`; everything else is structured metadata (`hope-v2-deployment/docs/observability-log-pipeline.md`). Lines from before the cutover keep the old labels (`namespace`, `app`) until retention expires.
