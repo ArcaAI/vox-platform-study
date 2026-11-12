@@ -58,8 +58,8 @@ def test_validation_failure_logs_loc_and_type_only(
     http.post("/things", json={"age": SECRET, "name": "ok"}, headers={"X-Request-Id": "rid-1"})
 
     lines = [json.loads(line) for line in stream.getvalue().splitlines() if line.strip()]
-    (line,) = [entry for entry in lines if entry["event"] == "hope.request.validation_failed"]
-    assert line["level"] == "warning"
+    (line,) = [entry for entry in lines if entry["message"] == "hope.request.validation_failed"]
+    assert line["level"] == "warn"
     assert line["violations"] == [{"loc": ["body", "age"], "type": "int_parsing"}]
     assert line["requestId"] == "rid-1"
     assert SECRET not in stream.getvalue()

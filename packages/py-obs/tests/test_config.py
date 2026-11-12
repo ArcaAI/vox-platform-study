@@ -129,23 +129,13 @@ class TestLogLevel:
         monkeypatch.setenv("LOG_LEVEL", "20")
         assert ObservabilityConfig.from_env("stt").log_level == "20"
 
-    def test_service_scoped_override_wins(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_service_scoped_names_are_retired(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """TASK-1180 C-1: `<SVC>_LOG_LEVEL` used to shadow the platform `LOG_LEVEL`, so
+        the platform level reached two services of six. `LOG_LEVEL` is the one name."""
         monkeypatch.setenv("LOG_LEVEL", "warning")
         monkeypatch.setenv("STT_LOG_LEVEL", "debug")
-        assert ObservabilityConfig.from_env("stt").log_level == "debug"
-
-    def test_service_scoped_override_is_keyed_on_the_argument_not_otel_service_name(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """`<SVC>_LOG_LEVEL` follows the service's own identity.
-
-        `OTEL_SERVICE_NAME` renames the telemetry RESOURCE (in-cluster STT is
-        `hope-stt-v2`); it must not move the log-level variable an operator
-        would reasonably look for, which is `STT_LOG_LEVEL`.
-        """
         monkeypatch.setenv("OTEL_SERVICE_NAME", "hope-stt-v2")
-        monkeypatch.setenv("STT_LOG_LEVEL", "error")
-        assert ObservabilityConfig.from_env("stt").log_level == "error"
+        assert ObservabilityConfig.from_env("stt").log_level == "warning"
 
 
 class TestImmutability:

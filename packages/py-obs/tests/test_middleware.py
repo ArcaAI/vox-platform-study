@@ -190,7 +190,9 @@ class TestRequestContextMiddleware:
 
 
 class TestAccessLogMiddleware:
-    def test_emits_start_and_complete_with_latency(self, capture_log_output: Capture) -> None:
+    """TASK-1180: ONE ``http.request`` line per request, at completion (contract §4.2)."""
+
+    def test_emits_one_line_at_completion_with_latency(self, capture_log_output: Capture) -> None:
         configure_logging(ObservabilityConfig(service_name="stt"))
         stream = capture_log_output()
 
@@ -202,35 +204,39 @@ class TestAccessLogMiddleware:
             AccessLogMiddleware(app, logger_name="stt.access")(_scope(), _receive, _collect([]))
         )
 
-        start, complete = _lines(stream)
-        assert start["event"] == "request.start"
-        assert start["method"] == "GET"
-        assert start["path"] == "/api/v1/things"
-        assert complete["event"] == "request.complete"
-        assert complete["status_code"] == 201
-        assert complete["logger"] == "stt.access"
-        assert isinstance(complete["duration_ms"], (int, float))
+        (line,) = _lines(stream)
+        assert line["message"] == "http.request"
+        assert line["method"] == "GET"
+        assert line["route"] == "<unmatched>"  # no router ran; the raw path is never logged
+        assert line["statusCode"] == 201
+        assert line["logger"] == "stt.access"
+        assert isinstance(line["durationMs"], (int, float))
+        assert isinstance(line["ttfbMs"], (int, float))
 
-    def test_complete_is_emitted_at_response_start_not_body_end(
+    def test_the_line_is_written_after_the_body_not_at_response_start(
         self, capture_log_output: Capture
     ) -> None:
-        """Moving it to body end would turn SSE request latency into generation duration."""
+        """``durationMs`` covers the whole response; ``ttfbMs`` keeps the old latency meaning."""
         configure_logging(ObservabilityConfig(service_name="text"))
         stream = capture_log_output()
         observed_before_body: list[str] = []
 
         async def app(scope: dict, receive: Any, send: Any) -> None:
             await send({"type": "http.response.start", "status": 200, "headers": []})
-            observed_before_body.extend(str(line["event"]) for line in _lines(stream))
+            observed_before_body.extend(str(line["message"]) for line in _lines(stream))
             await send({"type": "http.response.body", "body": b"chunk"})
 
         asyncio.run(
             AccessLogMiddleware(app, logger_name="text.access")(_scope(), _receive, _collect([]))
         )
 
-        assert "request.complete" in observed_before_body
+        assert observed_before_body == []
+        (line,) = _lines(stream)
+        assert line["durationMs"] >= line["ttfbMs"]
 
-    def test_emits_failed_and_reraises(self, capture_log_output: Capture) -> None:
+    def test_an_escaping_exception_is_a_500_warn_line_and_reraises(
+        self, capture_log_output: Capture
+    ) -> None:
         configure_logging(ObservabilityConfig(service_name="stt"))
         stream = capture_log_output()
 
@@ -242,13 +248,13 @@ class TestAccessLogMiddleware:
                 AccessLogMiddleware(app, logger_name="stt.access")(_scope(), _receive, _collect([]))
             )
 
-        failed = _lines(stream)[-1]
-        assert failed["event"] == "request.failed"
-        assert failed["error_type"] == "RuntimeError"
-        assert "error" not in failed
-        assert "boom" not in json.dumps({k: v for k, v in failed.items() if k != "exception"})
-        assert "RuntimeError" in failed["exception"]
-        assert isinstance(failed["duration_ms"], (int, float))
+        (line,) = _lines(stream)
+        assert line["message"] == "http.request"
+        assert line["statusCode"] == 500
+        assert line["level"] == "warn"
+        assert line["errorType"] == "RuntimeError"
+        assert "error" not in line  # the terminal handler logs the error, once
+        assert "boom" not in json.dumps(line)
 
     def test_non_http_scope_is_passed_through_untouched(self, capture_log_output: Capture) -> None:
         configure_logging(ObservabilityConfig(service_name="stt"))

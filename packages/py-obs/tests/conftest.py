@@ -29,6 +29,7 @@ _OBSERVABILITY_ENV = (
     "DEPLOYMENT_ENVIRONMENT",
     "NODE_ENV",
     "LOG_LEVEL",
+    "LOG_FORMAT",
     "STT_LOG_LEVEL",
     "TEXT_LOG_LEVEL",
     "HOPE_STT_V2_LOG_LEVEL",
@@ -41,8 +42,35 @@ def clean_observability_env(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(name, raising=False)
 
 
+#: Loggers whose level, handlers or propagation ``configure_logging`` /
+#: ``apply_log_config`` (or uvicorn's own ``dictConfig`` in a test) changes.
+_TOUCHED_LOGGERS = (
+    *obs_logging.THIRD_PARTY_LOGGERS,
+    "uvicorn",
+    "uvicorn.error",
+    "stt",
+    "stt.streaming",
+    "stt.batch",
+    "httpcore.http11",
+    "websockets.client",
+)
+
+
+def _reset_touched_loggers() -> None:
+    for name in _TOUCHED_LOGGERS:
+        touched = logging.getLogger(name)
+        touched.handlers.clear()
+        touched.propagate = True
+        touched.disabled = False
+        touched.setLevel(logging.NOTSET)
+    logging.getLogger().setLevel(logging.WARNING)
+    logging.captureWarnings(False)
+    obs_logging._LEVELS = obs_logging._LevelState()
+
+
 @pytest.fixture(autouse=True)
 def reset_logging_state() -> Iterator[None]:
+    _reset_touched_loggers()
     root = logging.getLogger()
     preexisting = root.handlers[:]
     for handler in preexisting:
@@ -58,7 +86,7 @@ def reset_logging_state() -> Iterator[None]:
     obs_logging._SETUP_DONE = False
     structlog.reset_defaults()
     structlog.contextvars.clear_contextvars()
-    logging.getLogger("uvicorn.access").disabled = False
+    _reset_touched_loggers()
 
 
 @pytest.fixture

@@ -16,7 +16,6 @@ one warning line.
 
 from __future__ import annotations
 
-import logging as stdlib_logging
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
@@ -25,14 +24,14 @@ from opentelemetry.sdk.trace import TracerProvider
 
 from hope_obs import tracing
 from hope_obs.config import ObservabilityConfig
-from hope_obs.logging import configure_logging
+from hope_obs.logging import configure_logging, get_logger
 from hope_obs.middleware import AccessLogMiddleware, RequestContextMiddleware
 from hope_obs.validation import install_validation_handler
 
 if TYPE_CHECKING:  # pragma: no cover - typing only; never imported at runtime
     from fastapi import FastAPI
 
-_LOGGER = stdlib_logging.getLogger(__name__)
+_LOGGER = get_logger(__name__)
 
 
 def worker_service_name(configured: str) -> str:
@@ -99,8 +98,10 @@ def configure_observability(app: FastAPI, config: ObservabilityConfig) -> None:
 
     Call it in ``create_app()``, before the app starts serving. Afterwards:
 
-    * every log line is JSON on stdout, carrying ``service`` and, inside a
-      request, ``requestId``/``tenantId`` and ``traceId``/``spanId``;
+    * every log line is one contract JSON line on stdout (``hope_obs.logging``),
+      carrying ``service``/``version``/``env`` and, inside a request,
+      ``requestId``/``tenantId``, ``traceId``/``spanId`` and — once a handler
+      calls ``bind_agent_slug`` — ``agentSlug``;
     * ``X-Request-ID`` is echoed on every response;
     * if — and only if — ``config.otlp_endpoint`` is set, spans are exported to
       the collector and ``app.state.tracer_provider`` holds the provider for
@@ -115,22 +116,19 @@ def configure_observability(app: FastAPI, config: ObservabilityConfig) -> None:
     try:
         _install_request_middleware(app, config)
     except Exception as exc:  # noqa: BLE001 - degrade, never crash boot
-        _LOGGER.warning("hope_obs.middleware.install_failed: %s", exc)
+        _LOGGER.warning("hope_obs.middleware.install_failed", error_type=type(exc).__name__)
 
     try:
         # PHI: FastAPI's default 422 body echoes the caller's raw input.
         install_validation_handler(app)
     except Exception as exc:  # noqa: BLE001 - degrade, never crash boot
-        _LOGGER.warning("hope_obs.validation_handler.install_failed: %s", exc)
+        _LOGGER.warning("hope_obs.validation_handler.install_failed", error_type=type(exc).__name__)
 
     _disable_fastapi_native_telemetry(app)
 
     app.state.tracer_provider = None
     if not config.tracing_enabled:
-        _LOGGER.info(
-            "hope_obs.tracing.disabled: no OTEL_EXPORTER_OTLP_ENDPOINT for %s",
-            config.service_name,
-        )
+        _LOGGER.info("hope_obs.tracing.disabled", reason="no OTEL_EXPORTER_OTLP_ENDPOINT")
         return
 
     provider: TracerProvider | None = None
@@ -142,13 +140,12 @@ def configure_observability(app: FastAPI, config: ObservabilityConfig) -> None:
         trace.set_tracer_provider(provider)
         app.state.tracer_provider = provider
         _LOGGER.info(
-            "hope_obs.tracing.enabled: service=%s endpoint=%s sampler_ratio=%s",
-            config.service_name,
-            config.otlp_endpoint,
-            config.traces_sampler_ratio,
+            "hope_obs.tracing.enabled",
+            endpoint=config.otlp_endpoint,
+            samplerRatio=config.traces_sampler_ratio,
         )
     except Exception as exc:  # noqa: BLE001 - degrade to no-tracing, never crash boot
-        _LOGGER.warning("hope_obs.tracing.setup_failed: %s", exc)
+        _LOGGER.warning("hope_obs.tracing.setup_failed", error=exc)
         tracing.shutdown_tracer_provider(provider)
         app.state.tracer_provider = None
 
@@ -184,10 +181,7 @@ def configure_worker_observability(config: ObservabilityConfig) -> WorkerObserva
     configure_logging(worker_config)
 
     if not worker_config.tracing_enabled:
-        _LOGGER.info(
-            "hope_obs.tracing.disabled: no OTEL_EXPORTER_OTLP_ENDPOINT for %s",
-            worker_config.service_name,
-        )
+        _LOGGER.info("hope_obs.tracing.disabled", reason="no OTEL_EXPORTER_OTLP_ENDPOINT")
         return WorkerObservability(tracer_provider=None)
 
     provider: TracerProvider | None = None
@@ -196,7 +190,7 @@ def configure_worker_observability(config: ObservabilityConfig) -> WorkerObserva
         if provider is not None:
             trace.set_tracer_provider(provider)
     except Exception as exc:  # noqa: BLE001 - degrade to no-tracing, never crash the worker
-        _LOGGER.warning("hope_obs.tracing.setup_failed: %s", exc)
+        _LOGGER.warning("hope_obs.tracing.setup_failed", error=exc)
         tracing.shutdown_tracer_provider(provider)
         return WorkerObservability(tracer_provider=None)
 
@@ -207,13 +201,12 @@ def configure_worker_observability(config: ObservabilityConfig) -> WorkerObserva
             # worker the tracer it just installed, hence the separate guard.
             tracing.instrument_httpx(provider)
         except Exception as exc:  # noqa: BLE001 - tracing still works without it
-            _LOGGER.warning("hope_obs.tracing.httpx_instrumentation_failed: %s", exc)
+            _LOGGER.warning("hope_obs.tracing.httpx_instrumentation_failed", error=exc)
 
         _LOGGER.info(
-            "hope_obs.tracing.enabled: service=%s endpoint=%s sampler_ratio=%s",
-            worker_config.service_name,
-            worker_config.otlp_endpoint,
-            worker_config.traces_sampler_ratio,
+            "hope_obs.tracing.enabled",
+            endpoint=worker_config.otlp_endpoint,
+            samplerRatio=worker_config.traces_sampler_ratio,
         )
 
     return WorkerObservability(tracer_provider=provider)

@@ -17,7 +17,12 @@ Variable                                     Meaning
 ``DEPLOYMENT_ENVIRONMENT`` → ``NODE_ENV``    Resource environment, default
                                              ``development``
 ``OTEL_TRACES_SAMPLER_ARG``                  Head-sampling ratio, default ``1.0``
-``LOG_LEVEL``, ``<SVC>_LOG_LEVEL``           Log level, default ``info``
+``LOG_LEVEL``                                 Bootstrap log level, default ``info``.
+                                             The ``<SVC>_LOG_LEVEL`` names are retired
+                                             (TASK-1180 C-1); the live level is the
+                                             platform ``logLevel`` setting
+``LOG_FORMAT``                               ``json`` or ``pretty``; unset means
+                                             pretty on a TTY, json otherwise
 ===========================================  ==========================================
 
 **There is deliberately no ``*_OTEL_ENABLED`` flag.** Finding F-02: NLP shipped
@@ -31,7 +36,6 @@ eventually does. One signal cannot disagree with itself.
 from __future__ import annotations
 
 import os
-import re
 from dataclasses import dataclass
 
 # Never "production". A mislabelled dev span is noise; a mislabelled prod span
@@ -40,18 +44,13 @@ DEFAULT_ENVIRONMENT = "development"
 DEFAULT_LOG_LEVEL = "info"
 DEFAULT_SAMPLER_RATIO = 1.0
 
-_NON_IDENTIFIER = re.compile(r"[^A-Z0-9]+")
+LOG_FORMATS = ("json", "pretty")
 
 
-def _service_log_level_var(service_name: str) -> str:
-    """``stt`` → ``STT_LOG_LEVEL``, ``admin-console`` → ``ADMIN_CONSOLE_LOG_LEVEL``.
-
-    Keyed on the service's own identity — the argument — and not on
-    ``OTEL_SERVICE_NAME``: that variable renames the telemetry *resource*
-    (in-cluster STT is ``hope-stt-v2``), and it must not move the log-level
-    variable an operator would reasonably look for.
-    """
-    return f"{_NON_IDENTIFIER.sub('_', service_name.upper()).strip('_')}_LOG_LEVEL"
+def _log_format_from_env() -> str:
+    """``json`` / ``pretty`` from ``LOG_FORMAT``; anything else is "" (decide by TTY)."""
+    value = (os.getenv("LOG_FORMAT") or "").strip().lower()
+    return value if value in LOG_FORMATS else ""
 
 
 def _sampler_ratio_from_env() -> float:
@@ -91,6 +90,8 @@ class ObservabilityConfig:
     #: A level name (``INFO``) or a number (``20``); both are in live use.
     log_level: str = DEFAULT_LOG_LEVEL
     traces_sampler_ratio: float = DEFAULT_SAMPLER_RATIO
+    #: ``json``, ``pretty``, or "" to decide by whether stdout is a TTY (PY-13).
+    log_format: str = ""
 
     @property
     def tracing_enabled(self) -> bool:
@@ -114,12 +115,11 @@ class ObservabilityConfig:
         ``OTEL_SERVICE_NAME`` overrides what the telemetry resource is CALLED,
         because that is the name deployments set per Deployment.
 
-        A service whose log level lives under a different prefix (guardrail's is
-        ``GUARDRAIL_V2_LOG_LEVEL``) narrows one field rather than reimplementing
-        the rest::
+        A service that needs one field from its own settings narrows that field
+        rather than reimplementing the rest::
 
-            config = replace(ObservabilityConfig.from_env("guardrail"),
-                             log_level=settings.log_level)
+            config = replace(ObservabilityConfig.from_env("text"),
+                             otlp_endpoint=settings.otel_exporter_endpoint or None)
         """
         return cls(
             service_name=os.getenv("OTEL_SERVICE_NAME") or service_name,
@@ -128,10 +128,9 @@ class ObservabilityConfig:
                 os.getenv("DEPLOYMENT_ENVIRONMENT") or os.getenv("NODE_ENV") or DEFAULT_ENVIRONMENT
             ),
             otlp_endpoint=os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT") or None,
-            log_level=(
-                os.getenv(_service_log_level_var(service_name))
-                or os.getenv("LOG_LEVEL")
-                or DEFAULT_LOG_LEVEL
-            ),
+            # The ONE level env name (C-1): `<SVC>_LOG_LEVEL` used to shadow it, so
+            # the platform level only ever reached two services of six.
+            log_level=os.getenv("LOG_LEVEL") or DEFAULT_LOG_LEVEL,
             traces_sampler_ratio=_sampler_ratio_from_env(),
+            log_format=_log_format_from_env(),
         )
