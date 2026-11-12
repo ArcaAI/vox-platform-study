@@ -1,7 +1,9 @@
 import { CoreDatabaseModule } from '@arcaai/domains';
 import { Module } from '@nestjs/common';
 import { AgentServiceModule } from '../agent/agent.service.module';
+import { AiProviderConnectionServiceModule } from '../ai-provider-connection';
 import { InferenceReadinessServiceModule } from '../ai-readiness/inference-readiness.service.module';
+import { AiRoutingPolicyServiceModule } from '../ai-routing-policy/ai-routing-policy.service.module';
 import { AuditLogServiceModule } from '../auditLog/auditLog.service.module';
 import { CommonServiceModule } from '../baseServices/common.service.module';
 import { PlatformMetricsServiceModule } from '../platform-metrics/platform-metrics.service.module';
@@ -57,6 +59,8 @@ import { IModelResidencyServicesOverviewService, ModelResidencyServicesOverviewS
     AgentServiceModule,
     AuditLogServiceModule,
     InferenceReadinessServiceModule,
+    AiProviderConnectionServiceModule,
+    AiRoutingPolicyServiceModule,
   ],
   providers: [
     ResidencyAgentClient,
