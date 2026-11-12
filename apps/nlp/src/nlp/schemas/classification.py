@@ -3,14 +3,14 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from nlp.schemas.clinical_taxonomy import ClinicalTaxonomy
-from nlp.schemas.common import DeviceLabel, Entity, SupportedLanguage
+from nlp.schemas.common import AgentAttribution, DeviceLabel, Entity, SupportedLanguage
 
 # REST
 
 # Text Classification
 
 
-class TextClassificationRequest(BaseModel):
+class TextClassificationRequest(AgentAttribution):
     text: str = Field(..., description="Input text")
     language: SupportedLanguage | None = Field(
         default=SupportedLanguage.ENGLISH, description="Language of the text"
@@ -58,7 +58,7 @@ class TextClassificationResponse(BaseModel):
 # for a transformers sequence-classification checkpoint).
 
 
-class MultiLabelClassificationRequest(BaseModel):
+class MultiLabelClassificationRequest(AgentAttribution):
     text: str = Field(..., description="Input text")
     language: SupportedLanguage | None = Field(
         default=SupportedLanguage.ENGLISH, description="Language of the text"
@@ -111,7 +111,7 @@ class MultiLabelClassificationResponse(BaseModel):
 # Token Classification
 
 
-class TokenClassificationRequest(BaseModel):
+class TokenClassificationRequest(AgentAttribution):
     text: str = Field(..., description="Input text")
     # Absent ⇒ the SELECTED CHECKPOINT's declared strategy
     # (`clinicalTaxonomy.tokenClassifier.aggregationStrategy`) applies. It used

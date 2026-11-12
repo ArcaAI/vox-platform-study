@@ -162,6 +162,13 @@ describe('TASK-930 §2.4 — invokeNer', () => {
     expect(sentBody().language).toBe('en');
   });
 
+  it('TASK-1179 — names the agent as `agent_slug`, so nlp’s attempt row is attributed to it', async () => {
+    await service().invokeNer(nerAgent(), TENANT, { text: 'x' });
+
+    expect(sentBody().agent_slug).toBe('medical-ner');
+    expect(Object.keys(sentHeaders()).some((name) => name.toLowerCase().includes('agent'))).toBe(false);
+  });
+
   it('omits every knob the agent did not declare, so the checkpoint’s own defaults apply', async () => {
     await service().invokeNer(nerAgent(), TENANT, { text: 'x' });
 

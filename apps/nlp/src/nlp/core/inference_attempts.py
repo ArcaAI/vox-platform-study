@@ -21,8 +21,10 @@ from uuid import uuid4
 
 import structlog
 import structlog.contextvars
+from hope_obs import bind_agent_slug
 from hope_obs.inference_attempt import (
     InferenceAttempt,
+    agent_slug_token,
     configure_attempt_emitter,
     record_attempt,
     shutdown_attempt_emitter,
@@ -79,7 +81,13 @@ class ModelCall:
     """
 
     def __init__(
-        self, *, operation: str, tenant_id: str | None, model: str | None, chars: int
+        self,
+        *,
+        operation: str,
+        tenant_id: str | None,
+        model: str | None,
+        chars: int,
+        agent_slug: str | None = None,
     ) -> None:
         context = structlog.contextvars.get_contextvars()
         self._fields: dict[str, Any] = {
@@ -87,6 +95,8 @@ class ModelCall:
             "request_id": uuid4().hex,
             "operation": operation,
             "model": model,
+            # TASK-1179: the agent the caller ran for, from the request body. Attribution only.
+            "agent_slug": agent_slug_token(agent_slug),
             "request_chars": chars,
             "provider": IN_PROCESS_PROVIDER,
             "deployment": "SELF_HOSTED",
@@ -156,11 +166,14 @@ def _open_call(operation: str, chars: Callable[[Any], int], request: Any) -> Mod
         model = (getattr(request, "model_name", None) or "").strip()
         if not model:
             return None
+        # TASK-1179: the request's log lines name the agent too, for as long as it runs.
+        agent_slug = bind_agent_slug(getattr(request, "agent_slug", None))
         return ModelCall(
             operation=operation,
             tenant_id=getattr(request, "tenant_id", None),
             model=model,
             chars=chars(request),
+            agent_slug=agent_slug,
         )
     except Exception as exc:  # noqa: BLE001 — a report on a call must never fail that call
         logger.warning("nlp.inference_attempts.open_failed", error_type=type(exc).__name__)

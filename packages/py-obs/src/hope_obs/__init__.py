@@ -43,7 +43,9 @@ here are the contract the services are written against.
 
 from hope_obs.config import ObservabilityConfig
 from hope_obs.logging import (
+    bind_agent_slug,
     bind_request_context,
+    bound_agent_slug,
     clear_request_context,
     configure_logging,
     get_logger,
@@ -61,7 +63,9 @@ from hope_obs.tracing import get_tracer
 __all__ = [
     "ObservabilityConfig",
     "WorkerObservability",
+    "bind_agent_slug",
     "bind_request_context",
+    "bound_agent_slug",
     "clear_request_context",
     "configure_logging",
     "configure_observability",

@@ -45,7 +45,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
-from hope_obs import outbound_context_headers
+from hope_obs import bound_agent_slug, outbound_context_headers
 
 from guardrail.core.breaker import BreakerOpenError, CircuitBreaker
 from guardrail.core.errors import REASON_ENGINE_ERROR, GuardrailUndeterminedError
@@ -275,6 +275,11 @@ class NlpGuardClient:
             body["model_path"] = self.model_path
         if self.calibration:
             body["calibration"] = self.calibration
+        # TASK-1179: the agent this screen runs for (bound by the screen route), so nlp's attempt
+        # row and log lines name it. A body field, never a header (OD-1). Attribution only.
+        agent_slug = bound_agent_slug()
+        if agent_slug:
+            body["agent_slug"] = agent_slug
 
         deadline = time.monotonic() + self._timeout_s
 

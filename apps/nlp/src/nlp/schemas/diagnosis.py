@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field
 
-from nlp.schemas.common import DeviceLabel, SupportedLanguage
+from nlp.schemas.common import AgentAttribution, DeviceLabel, SupportedLanguage
 
 # REST
 
@@ -15,7 +15,7 @@ class DiagnosisSuggestion(BaseModel):
     )
 
 
-class DiagnosisSuggestionRequest(BaseModel):
+class DiagnosisSuggestionRequest(AgentAttribution):
     text: str = Field(..., description="Patient conversation transcript")
     min_confidence: float | None = Field(
         default=0.1, ge=0.0, le=1.0, description="Minimum confidence threshold"

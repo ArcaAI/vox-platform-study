@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from hope_obs import bind_agent_slug
 
 from text.core.dependencies import get_app_state, get_guardrail_client, get_translate_registry
 from text.core.locality import resolve_locality
@@ -57,6 +58,7 @@ async def translate(
     # region items, as on `/generate`. The texts are clinical input THIS service
     # turns into regions, so they are screened as DATA, never as an instruction (F3).
     bind_guardrail_correlation(fastapi_request.headers)
+    bind_agent_slug(request_body.agent_slug)  # TASK-1179: log lines name the agent
     locality = resolve_locality(request_body.provider, request_body.provider_locality)
     region_items = region_items_wire(request_body.region_items)
     inbound = await run_inbound_gate(

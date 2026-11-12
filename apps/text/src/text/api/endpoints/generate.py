@@ -12,6 +12,7 @@ from typing import Any
 import redis.asyncio as aioredis
 import structlog.contextvars
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from hope_obs import bind_agent_slug
 from opentelemetry import trace
 from sse_starlette.sse import EventSourceResponse
 
@@ -408,6 +409,8 @@ async def generate(
 ) -> Any:
     if shutdown_manager and shutdown_manager.is_shutting_down:
         raise ShutdownError("Service is shutting down — not accepting new requests.")
+    # TASK-1179: this request's log lines name the agent it runs for. Attribution only.
+    bind_agent_slug(request_body.agent_slug)
 
     # Degrade-away-from-unhealthy routing (design.md Services
     # program): a provider the LAST `/health` check marked unhealthy is never

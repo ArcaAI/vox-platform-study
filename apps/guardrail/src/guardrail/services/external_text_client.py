@@ -29,7 +29,7 @@ import json
 import time
 from typing import Any, cast
 
-from hope_obs import outbound_context_headers
+from hope_obs import bound_agent_slug, outbound_context_headers
 
 from guardrail.core.breaker import BreakerOpenError, CircuitBreaker
 from guardrail.core.config import JudgePolicy
@@ -318,6 +318,11 @@ class TextJudgeClient:
 
     async def _send(self, body: dict[str, Any]) -> dict[str, Any]:
         """POST one judge-lane body under the bounded retry budget; raise when exhausted."""
+        # TASK-1179: the agent this screen runs for names the judgement's log lines in text.
+        # A body field, never a header (OD-1). Attribution only.
+        agent_slug = bound_agent_slug()
+        if agent_slug:
+            body = {**body, "agent_slug": agent_slug}
 
         async def _once() -> dict[str, Any]:
             started = time.monotonic()

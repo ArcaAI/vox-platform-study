@@ -3557,6 +3557,8 @@ async def _run_ner(
             aggregation_strategy=aggregation if isinstance(aggregation, str) else None,
             clinical_taxonomy=clinical_taxonomy,
             apply_label_validators=clinical_taxonomy is not None,
+            # TASK-1179: nlp's attempt row names the agent this call runs for. Attribution only.
+            agent_slug=resolved.slug,
         )
     except NlpServiceError as exc:
         await record_and_flush(

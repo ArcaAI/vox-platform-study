@@ -90,8 +90,12 @@ class NlpClient:
         aggregation_strategy: str | None = None,
         clinical_taxonomy: dict[str, Any] | None = None,
         apply_label_validators: bool = False,
+        agent_slug: str | None = None,
     ) -> dict[str, Any]:
         """The RAW ``TokenClassificationResponse`` (``entities``, ``model_version``, ``vitals``).
+
+        TASK-1179 — ``agent_slug`` is the agent this call runs FOR (a NER agent in ``core.agent``),
+        so nlp's attempt row names it. Attribution only; omitted when absent.
 
         F13 — `core.classify` needs each span's own ``entity_type``/``confidence``/offsets to map
         a TOKEN_CLASSIFICATION model onto its declared classes, which the :class:`NEREntity`
@@ -132,6 +136,8 @@ class NlpClient:
             body["clinical_taxonomy"] = clinical_taxonomy
         if apply_label_validators:
             body["apply_label_validators"] = True
+        if agent_slug:
+            body["agent_slug"] = agent_slug
         # NLP's ServiceAuthMiddleware requires X-Service-Token whenever NLP_SERVICE_TOKEN
         # is configured — omitted when unset so local dev-bypass keeps working.
         headers: dict[str, str] = {

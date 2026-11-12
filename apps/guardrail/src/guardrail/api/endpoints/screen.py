@@ -30,6 +30,7 @@ from typing import Any, Literal
 
 import structlog
 from fastapi import APIRouter, HTTPException, Request
+from hope_obs import bind_agent_slug
 from hope_obs.propagation import valid_request_id
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -473,6 +474,8 @@ async def screen_inbound(request: InboundScreenRequest, http_request: Request) -
     found".
     """
     tenant_id = require_tenant_id(http_request)
+    # TASK-1179: every nlp / judge call made while screening names this agent. Attribution only.
+    bind_agent_slug(request.agent_slug)
     spans: list[RegionSpan] | None = None
     # Legacy `text` is ONE region with no key: windowed exactly like a region
     # (TASK-1047 C2), its spans indexing the submitted text as before.
@@ -598,6 +601,8 @@ async def screen_inbound(request: InboundScreenRequest, http_request: Request) -
 async def screen_outbound(request: OutboundScreenRequest, http_request: Request) -> ScreenResponse:
     """Screen a model response before it reaches a clinician."""
     tenant_id = require_tenant_id(http_request)
+    # TASK-1179: every nlp / judge call made while screening names this agent. Attribution only.
+    bind_agent_slug(request.agent_slug)
     try:
         async with admitted(http_request):
             screener = await build_screener(http_request.app.state, tenant_id)

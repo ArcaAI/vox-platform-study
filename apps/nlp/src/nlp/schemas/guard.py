@@ -21,11 +21,11 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-from nlp.schemas.common import DeviceLabel
+from nlp.schemas.common import AgentAttribution, DeviceLabel
 from nlp.services.entailment_scorer import EntailmentCalibration
 
 
-class _GuardModelSelection(BaseModel):
+class _GuardModelSelection(AgentAttribution):
     """The caller-resolved weight identity + attribution shared by every route."""
 
     model_name: str | None = Field(

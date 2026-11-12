@@ -79,6 +79,8 @@ def _bounded(
             tenant_id=payload.tenant_id,
             model=payload.model_name,
             chars=len(payload.text),
+            # TASK-1179: per message, row only. A socket's log context spans every message.
+            agent_slug=getattr(payload, "agent_slug", None),
         )
         try:
             async with resolve(payload.model_name, payload.model_path) as service:

@@ -54,6 +54,7 @@ from typing import Any, Literal
 
 import structlog.contextvars
 from fastapi import APIRouter, Depends, Header, HTTPException
+from hope_obs import bind_agent_slug
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 
 # The funding derivation and the stats coercion are imported, not re-implemented:
@@ -162,6 +163,9 @@ class JudgeRequest(BaseModel):
     # Studio the GGUF-embedded `tokenizer.chat_template`, so no template is built here.
     protocol: Literal["json_schema", "native_chat"] = "json_schema"
     messages: list[JudgeChatTurn] | None = None
+    # TASK-1179: the agent whose generation is being screened. Attribution only: it names the
+    # request's log lines (`agentSlug`) and selects nothing.
+    agent_slug: str | None = Field(default=None, max_length=200)
 
     @model_validator(mode="after")
     def _protocol_shape(self) -> JudgeRequest:
@@ -361,6 +365,7 @@ async def judge(
     bypass). There is no public exposure: the gateway proxies ``/generate``, not
     this path.
     """
+    bind_agent_slug(request_body.agent_slug)
     with judge_scope():
         return await _run_judge(
             request_body,

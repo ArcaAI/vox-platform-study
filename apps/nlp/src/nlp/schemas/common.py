@@ -12,6 +12,21 @@ from pydantic import BaseModel, Field
 DeviceLabel = Literal["cuda", "mps", "cpu"]
 
 
+class AgentAttribution(BaseModel):
+    """The agent a model call runs for (TASK-1179). ATTRIBUTION ONLY.
+
+    It names the attempt row and the request's log lines, and nothing else: no model, label
+    set, threshold, config or permission is ever chosen from it. Absent means no agent made
+    the call; a value that is not a slug token is dropped, never refused.
+    """
+
+    agent_slug: str | None = Field(
+        default=None,
+        max_length=200,
+        description="Agent the caller ran for. Attribution only; selects nothing.",
+    )
+
+
 class ModelType(StrEnum):
     TEXT_CLASSIFICATION = "text_classification"
     TOKEN_CLASSIFICATION = "token_classification"

@@ -219,3 +219,31 @@ def bind_request_context(**fields: str) -> None:
 def clear_request_context() -> None:
     """Drop everything ``bind_request_context`` bound in this context."""
     structlog.contextvars.clear_contextvars()
+
+
+#: The log field naming the agent a request runs for (TASK-1179).
+AGENT_SLUG_FIELD = "agentSlug"
+
+
+def bind_agent_slug(value: object) -> str | None:
+    """Bind the agent this request runs for onto its log lines; return it, or ``None``.
+
+    Only a slug token is bound (`agent_slug_token`), so a malformed value can neither inject
+    into a log line nor replace a slug already bound. A slug is a configuration identifier,
+    not patient data. It is ATTRIBUTION ONLY: nothing may select a model, a config, a prompt
+    or a permission from it. Between services it travels as an explicit ``agent_slug`` body
+    field, never as a header (TASK-1179 OD-1). ``clear_request_context`` drops it.
+    """
+    from hope_obs.inference_attempt import agent_slug_token
+
+    slug = agent_slug_token(value)
+    if slug is not None:
+        structlog.contextvars.bind_contextvars(**{AGENT_SLUG_FIELD: slug})
+    return slug
+
+
+def bound_agent_slug() -> str | None:
+    """The agent bound by ``bind_agent_slug`` in this context, or ``None``."""
+    from hope_obs.inference_attempt import agent_slug_token
+
+    return agent_slug_token(structlog.contextvars.get_contextvars().get(AGENT_SLUG_FIELD))

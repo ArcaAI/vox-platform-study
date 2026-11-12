@@ -989,6 +989,8 @@ export class AgentInvocationService {
       ...(typeof parameters.threshold === 'number' ? { threshold: parameters.threshold } : {}),
       ...(typeof parameters.aggregation === 'string' ? { aggregation_strategy: parameters.aggregation } : {}),
       ...(clinicalTaxonomy ? { clinical_taxonomy: clinicalTaxonomy, apply_label_validators: true } : {}),
+      // TASK-1179 — nlp's attempt row (AI Activity) names the agent this call runs for. Attribution only.
+      agent_slug: resolved.slug,
     };
 
     const headers = internalServiceHeaders({
