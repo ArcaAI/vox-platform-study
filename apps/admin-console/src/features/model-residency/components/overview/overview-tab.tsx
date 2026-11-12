@@ -24,6 +24,7 @@ import {
   deriveOverviewAttention,
   gib,
   hasNoGpuNodes,
+  inFlightText,
   instanceCounts,
   integerFormat,
   percent,
@@ -178,7 +179,15 @@ function KpiTiles({ capacity, services }: { capacity: CapacityResponse; services
   );
 }
 
-function AttentionList({ items, onOpenService }: { items: OverviewAttentionItem[]; onOpenService: (key: string) => void }) {
+function AttentionList({
+  items,
+  onOpenService,
+  onPlaceInstance,
+}: {
+  items: OverviewAttentionItem[];
+  onOpenService: (key: string) => void;
+  onPlaceInstance?: (cardIndex: number) => void;
+}) {
   if (items.length === 0) return null;
   return (
     <section aria-labelledby="overview-attention-heading" className="bg-card flex flex-col gap-3 rounded-xl border p-4">
@@ -203,6 +212,11 @@ function AttentionList({ items, onOpenService }: { items: OverviewAttentionItem[
             {item.serviceKey ? (
               <Button variant="outline" size="sm" onClick={() => onOpenService(item.serviceKey!)}>
                 Open service
+              </Button>
+            ) : null}
+            {item.placeCard !== null && onPlaceInstance ? (
+              <Button variant="outline" size="sm" onClick={() => onPlaceInstance(item.placeCard!)}>
+                Place instance on GPU {item.placeCard}
               </Button>
             ) : null}
           </li>
@@ -234,7 +248,15 @@ function GpuUnavailable({ reason }: { reason: string | null }) {
   );
 }
 
-function CapacityByNode({ capacity, services }: { capacity: CapacityResponse; services: ServiceRow[] }) {
+function CapacityByNode({
+  capacity,
+  services,
+  onPlaceInstance,
+}: {
+  capacity: CapacityResponse;
+  services: ServiceRow[];
+  onPlaceInstance?: (cardIndex: number) => void;
+}) {
   const gpuNodes = capacity.nodes.filter((node) => node.cards.length > 0);
   return (
     <section aria-labelledby="overview-nodes-heading" className="flex flex-col gap-3">
@@ -262,7 +284,7 @@ function CapacityByNode({ capacity, services }: { capacity: CapacityResponse; se
           </div>
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {node.cards.map((card) => (
-              <GpuCapacityCard key={card.uuid} card={card} services={services} />
+              <GpuCapacityCard key={card.uuid} card={card} services={services} onPlaceInstance={onPlaceInstance} />
             ))}
           </div>
         </div>
@@ -344,9 +366,7 @@ function BusiestNow({ services }: { services: ServiceRow[] }) {
                         </Badge>
                       ) : null}
                     </span>
-                    {row.load?.limit ? (
-                      <span className="text-muted-foreground text-xs">{Math.round((row.load.value / row.load.limit) * 100)} % of measured limit</span>
-                    ) : null}
+                    {inFlightText(row) ? <span className="text-muted-foreground text-xs">{inFlightText(row)}</span> : null}
                   </div>
                 </TableCell>
                 <TableCell className="text-right font-mono tabular-nums">
@@ -367,7 +387,12 @@ function BusiestNow({ services }: { services: ServiceRow[] }) {
  * 10 s: C-1 capacity (window 1 h / 6 h / 24 h) and C-2 services. Missing GPU metrics never take the
  * page down — the tab says why and keeps the host and service figures.
  */
-export function OverviewTab() {
+export interface OverviewTabProps {
+  /** "Place instance here": opens New vLLM instance on that GPU card. Without it the action is not offered. */
+  onPlaceInstance?: (cardIndex: number) => void;
+}
+
+export function OverviewTab({ onPlaceInstance }: OverviewTabProps = {}) {
   const [range, setRange] = useState<CapacityWindow>('1h');
   const capacity = useModelResidencyCapacity(range);
   const services = useModelResidencyServices();
@@ -404,8 +429,8 @@ export function OverviewTab() {
         </ToggleGroup>
       </div>
       <KpiTiles capacity={data} services={rows} />
-      <AttentionList items={attention} onOpenService={(key) => void setNavigation({ tab: 'services', sheet: key })} />
-      <CapacityByNode capacity={data} services={rows ?? []} />
+      <AttentionList items={attention} onOpenService={(key) => void setNavigation({ tab: 'services', sheet: key })} onPlaceInstance={onPlaceInstance} />
+      <CapacityByNode capacity={data} services={rows ?? []} onPlaceInstance={onPlaceInstance} />
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <HostCapacity capacity={data} />
         {rows ? <BusiestNow services={rows} /> : null}

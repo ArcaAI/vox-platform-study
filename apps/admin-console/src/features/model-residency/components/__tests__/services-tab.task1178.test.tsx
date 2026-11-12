@@ -92,7 +92,8 @@ describe('ServicesTab — AC-3 rows', () => {
     expect(cells[2]!.textContent).toMatch(/20 GiB reserved/);
     expect(cells[3]!.textContent).toMatch(/whisper-large-v3/);
     expect(cells[4]!.textContent).toMatch(/10\.6 req\/s/);
-    expect(cells[4]!.textContent).toMatch(/88 % of 12 req\/s limit/);
+    // C-2 amendment: load.limit is null; concurrency carries the limit.
+    expect(cells[4]!.textContent).toMatch(/7 of 8 in flight/);
     expect(cells[5]!.textContent).toMatch(/Autoscale policy · not enforced/);
     expect(within(cells[5]!).getByText('Scale up recommended')).toBeDefined();
 

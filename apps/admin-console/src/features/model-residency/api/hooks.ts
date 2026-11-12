@@ -23,6 +23,7 @@ import {
   updateResidencyPolicy,
 } from './client';
 import { modelResidencyKeys } from './keys';
+import { pollEvery, useResidencyPollingPaused } from './polling';
 import type {
   LinkRuntimeKeyRequest,
   ModelResidencyCatalogueResponse,
@@ -44,10 +45,11 @@ import type {
 const REFRESH_MS = 10_000;
 
 export function useModelResidencyCatalogue() {
+  const paused = useResidencyPollingPaused();
   return useQuery<ModelResidencyCatalogueResponse>({
     queryKey: modelResidencyKeys.catalogue(),
     queryFn: getModelResidencyCatalogue,
-    refetchInterval: REFRESH_MS,
+    refetchInterval: pollEvery(paused, REFRESH_MS),
   });
 }
 
@@ -146,10 +148,11 @@ export function usePinResidencyModel() {
 }
 
 export function useModelResidencyReadiness() {
+  const paused = useResidencyPollingPaused();
   return useQuery<ModelResidencyReadiness>({
     queryKey: modelResidencyKeys.readiness(),
     queryFn: getModelResidencyReadiness,
-    refetchInterval: 30_000,
+    refetchInterval: pollEvery(paused, 30_000),
   });
 }
 
@@ -164,10 +167,11 @@ export const VLLM_CONVERGENCE_POLL_MS = 2_000;
  * merges a write's response into the cache: the next read is the truth.
  */
 export function useVllmResidency(converging = false, enabled = true) {
+  const paused = useResidencyPollingPaused();
   return useQuery<VllmResidencyView>({
     queryKey: modelResidencyKeys.vllm(),
     queryFn: getVllmResidency,
-    refetchInterval: converging ? VLLM_CONVERGENCE_POLL_MS : REFRESH_MS,
+    refetchInterval: pollEvery(paused, converging ? VLLM_CONVERGENCE_POLL_MS : REFRESH_MS),
     enabled,
   });
 }
@@ -202,11 +206,13 @@ export const VLLM_PLACEMENT_IN_FLIGHT: ReadonlySet<VllmPlacementStatusValue> = n
 export const VLLM_PLACEMENT_POLL_MS = 5_000;
 
 export function useVllmPlacement(enabled = true) {
+  const paused = useResidencyPollingPaused();
   return useQuery<VllmPlacementView>({
     queryKey: modelResidencyKeys.vllmPlacement(),
     queryFn: getVllmPlacement,
     enabled,
     refetchInterval: (query) => {
+      if (paused) return false;
       const status = query.state.data?.request?.status;
       return status && VLLM_PLACEMENT_IN_FLIGHT.has(status) ? VLLM_PLACEMENT_POLL_MS : false;
     },

@@ -11,33 +11,11 @@ import { ErrorState } from '@/shared/state/error-state';
 import { useVllmPlacement } from '../../api/hooks';
 import { useOperationsFeed } from '../../api/operations';
 import type { ResidencyHistoryEntry, VllmPlacementRequest } from '../../api/types';
-import { formatHistoryTime, historyActionLabel, historyActorLabel, historyOutcomeLabel } from '../residency-history-display';
+import { formatHistoryTime, historyActorLabel, historyOutcomeLabel } from '../residency-history-display';
 import { VllmPlacementStepper } from '../vllm-placement-status';
+import { actionLabel, targetLabel } from './operations-display';
 
 const IN_FLIGHT = new Set(['requested', 'committed', 'merged', 'synced']);
-
-/** Actions beyond the per-model audit set (the gateway's history mapping, TASK-1178): placement — which carries new
- *  instances, removals and replica changes — pools and autoscale. */
-const FEED_ACTION_LABEL: Record<string, string> = {
-  'model-residency.autoscale.update': 'Autoscale policy',
-  'model-residency.vllm.placement.apply': 'Placement change',
-  'model-residency.vllm.pool.upsert': 'Pool changed',
-  'model-residency.vllm.pool.delete': 'Pool removed',
-};
-
-function actionLabel(action: string): string {
-  return FEED_ACTION_LABEL[action] ?? historyActionLabel(action);
-}
-
-/** Pool-level operations name the pool in `device` (gateway history mapping). */
-const POOL_ACTION = /^model-residency\.(vllm|autoscale)\./;
-
-function targetLabel(entry: ResidencyHistoryEntry): string {
-  if (POOL_ACTION.test(entry.action) && entry.device) return `vLLM · ${entry.device}`;
-  const parts = [entry.modelKey, entry.service].filter(Boolean);
-  const text = parts.join(' · ');
-  return entry.device ? `${text || '—'} on ${entry.device}` : text || '—';
-}
 
 function LinkCell({ entry, request }: { entry: ResidencyHistoryEntry; request: VllmPlacementRequest | null }) {
   if (request && entry.operationId === request.requestId && request.mergeRequestUrl) {
