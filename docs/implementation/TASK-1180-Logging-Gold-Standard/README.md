@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Review**: lanes A, B, C and D2 merged to `dev-2.3` and gate ③ green (2026-11-12). Lane D1 (`hope-v2-deployment`, branch `task-1180/lane-d1`) is unmerged, awaiting OD-13. Not deployed; the live ACs are pending |
+| Status | **Review**: lanes A, B, C and D2 merged to `dev-2.3` and gate ③ green (2026-11-12). Lane D1 (`hope-v2-deployment`, branch `task-1180/lane-d1`) has OD-13 = B applied (2026-11-13) and is unmerged, awaiting the merge-target confirmation. Not deployed; the live ACs are pending |
 | Type | refactor + bugfix (cross-stack) |
 | Tier | **Major**: PHI, config tier, infra/deploy, crosses TS + Python + SDK + deployment repo |
 | Branch | `dev-2.3` (lanes in worktrees off it); deployment changes in `hope-v2-deployment` |
@@ -214,6 +214,7 @@ app (stdout JSON, §3)  ──►  node agent  ──OTLP──►  OTel Collect
 |---|---|---|
 | 2026-11-12 | Owner (Tap Huynh) | "now go": plan approved with the recommended answers to OD-1 … OD-11 |
 | 2026-11-12 | Owner | **OD-12 (directive):** "make sure we don't create more trash or garbage log, do not make the log a mesh, we are following best practices". This became the contract's noise budget (`log-line-contract.md` §4). Each lane reports log call sites before and after per touched file, and a lane that adds an `info`-or-higher call must name the operator question it answers |
+| 2026-11-13 | Owner | **OD-13 = B:** logs use a key deny-list plus value scrubbing at the collector; traces and metrics keep the allow-list |
 
 TASK-1179 was committed (`d54062593`) before lanes started, so lane B runs in wave 1 with the others.
 
@@ -306,11 +307,15 @@ The collector passes plain-text lines through unparsed.
 - The local `.env.test` sets `LOG_FORMAT=pretty`, so the test gateway prints text. That is intended for humans; CI uses host env.
 - Lane C answered a proxy transport failure with 502/504 JSON instead of a thrown 500. Accepted: it avoids a double log with `onRequestError`.
 
-## OD-13 (open, owner): log attributes through the collector allow-list
+## OD-13 (decided 2026-11-13: B): log attributes at the collector
 Lane D1 applies the same strict PHI allow-list to log attributes as to traces and metrics (OD-5). A log field that is not on the list is dropped at the collector. That covers today's `queueName`, `jobType`, `sessionRef` and any new diagnostic field; the logs list adds only `method`, `route`, `statusCode`, `durationMs`, `reason`, `exception.*`, `enduser.id` and `hope.truncated`.
 
 - **A: keep the strict allow-list.** This is the safest for PHI. Every new log field needs a reviewed collector change, which adds friction, and emitters tend to push detail into `message`.
 - **B (recommended): logs use a deny-list plus value patterns at the collector.** Drop the contract's forbidden/content keys and the redactor's sensitive keys, and scrub JWT, bearer and email values. Traces and metrics keep the allow-list. This is still defence in depth, because both emitters now redact before writing.
+
+**Decision: B (owner, 2026-11-13).** Applied on D1 as `eb2624d`. `transform/logs_contract` flattens a line's fields (`a.b`) and drops, at any depth and in any case, the content, PHI and credential key names (the fixture's `forbiddenKeys` plus `PHI_KEYS` in `redactor.ts` / `hope_obs.redaction`); the legacy contract keys are dropped at top level only, so `hope.request_id` survives. `patientId`, `externalPatientId` and `consultationId` are kept only in the emitters' 12-hex hashed form. `redaction/phi_logs` runs with `allow_all_keys: true` and keeps the blob/inline-media `blocked_values`. A new sensitive key name goes into the collector deny-list AND both emitter lists.
+
+Evidence: `scripts/test-collector-logs-pipeline.sh all` → collector run and Alloy → collector run each **205 assertions passed, 0 failed**. RED first: the new checks against the previous config → 201 passed, 4 failed (`sessionRef`, hashed `consultationId`, `queueName` and flattened `details.attempt` dropped). The sentinel's raw `patientId`, nested `Transcript_Text` and nested `apiKey` do not reach the exporter. `kustomize build` dev/staging/prod/standalone/aws-dev/aws-prod OK; `check-config-refs`, `check-logging-env`, `check-envfrom-coverage` exit 0; kubeconform 0 invalid on all six; gitleaks no leaks.
 
 ## 7. Change History
 | Date | Change |
@@ -318,3 +323,4 @@ Lane D1 applies the same strict PHI allow-list to log attributes as to traces an
 | 2026-11-12 | Audit (4 reviewer lenses + live Loki baseline), contract draft, plan and open decisions written. Status Pending approval. |
 | 2026-11-12 | Owner added: fit the observability stack and any future cloud. Added G9/G10, AC-10…AC-12, findings CP-1…CP-6 (CP-5 verified: collector 1 replica, no persistent queue), the OTel mapping in §3, the §4a target pipeline, OD-9…OD-11. OD-2 and OD-5 revised; lane D split into D1 (pipeline, opus) and D2 (docs + local parity). |
 | 2026-11-12 | Approved ("now go") with OD-12 noise directive. Lane 0 committed; lanes A, B, C, D1, D2 run in worktrees. OPS-9 (local log stack) descoped: it would duplicate the pipeline config, and D1's pipeline test covers the mapping. A, B, C, D2 merged to `dev-2.3`; gate ③ green; e2e auth 105 passed; worktrees removed. D1 held for OD-13. Status Review. |
+| 2026-11-13 | OD-13 decided B; applied on lane D1 (`eb2624d`), pipeline test 205/205 on both runs. D1 awaits merge-target confirmation. |
