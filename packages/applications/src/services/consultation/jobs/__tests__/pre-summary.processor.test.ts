@@ -673,6 +673,7 @@ describe('PreSummaryProcessor', () => {
       expect(errorSpy).toHaveBeenCalledTimes(1);
       expect(errorSpy.mock.calls[0][0]).toMatchObject({ message: 'Job failed' });
       expect((thrown as Error & { cause?: unknown }).cause).toBe(upstream);
+      expect(mockJobService.notifyFailed).toHaveBeenCalledWith('job-text-fail', expect.any(String), { failureLogged: true });
       errorSpy.mockRestore();
     });
   });

@@ -105,7 +105,6 @@ describe('ConfigService', () => {
       // Test various boolean representations
       process.env.DEBUG = 'true';
       process.env.NEST_DEBUG = 'false';
-      process.env.LOG_FILE_ENABLED = 'true';
 
       const service = createService();
 
@@ -114,13 +113,11 @@ describe('ConfigService', () => {
       expect(typeof service.config.DEBUG).toBe('boolean');
       expect(service.config.NEST_DEBUG).toBe(false);
       expect(typeof service.config.NEST_DEBUG).toBe('boolean');
-      expect(service.config.LOG_FILE_ENABLED).toBe(true);
     });
 
     it('should correctly parse numeric environment variables', () => {
       process.env.REDIS_PORT = '6380';
       process.env.MQTT_PORT = '1884';
-      process.env.LOG_FILE_MAX_FILES = '500';
 
       const service = createService();
 
@@ -129,7 +126,6 @@ describe('ConfigService', () => {
       expect(typeof service.config.REDIS_PORT).toBe('number');
       expect(service.config.MQTT_PORT).toBe(1884);
       expect(typeof service.config.MQTT_PORT).toBe('number');
-      expect(service.config.LOG_FILE_MAX_FILES).toBe(500);
     });
 
     it('defaults REGISTRATION_SELF_SIGNUP_ENABLED to false when unset', () => {
@@ -397,36 +393,26 @@ describe('ConfigService', () => {
   });
 
   describe('LOG configuration', () => {
-    it('should load LOG configuration from environment', () => {
+    it('should load LOG_LEVEL from environment', () => {
       process.env.LOG_LEVEL = 'debug';
-      process.env.LOG_FILE_ENABLED = 'true';
-      process.env.LOG_FILE_PATH = '/var/log/app';
-      process.env.LOG_FILE_MAX_SIZE = '20m';
-      process.env.LOG_FILE_MAX_FILES = '2000';
-      process.env.LOG_FILE_DATE_PATTERN = 'yyyy-MM-dd-HH';
-      process.env.LOG_FILE_SEPARATE_ERROR = 'true';
 
       const service = createService();
 
       expect(service.config.LOG_LEVEL).toBe('debug');
-      expect(service.config.LOG_FILE_ENABLED).toBe(true);
-      expect(service.config.LOG_FILE_PATH).toBe('/var/log/app');
-      expect(service.config.LOG_FILE_MAX_SIZE).toBe('20m');
-      expect(service.config.LOG_FILE_MAX_FILES).toBe(2000);
-      expect(service.config.LOG_FILE_DATE_PATTERN).toBe('yyyy-MM-dd-HH');
-      expect(service.config.LOG_FILE_SEPARATE_ERROR).toBe(true);
     });
 
-    it('should use default LOG configuration', () => {
+    it('should default LOG_LEVEL to info', () => {
       delete process.env.LOG_LEVEL;
-      delete process.env.LOG_FILE_ENABLED;
-      delete process.env.LOG_FILE_PATH;
 
-      const service = createService();
+      expect(createService().config.LOG_LEVEL).toBe('info');
+    });
 
-      expect(service.config.LOG_LEVEL).toBe('info');
-      expect(service.config.LOG_FILE_ENABLED).toBe(false);
-      expect(service.config.LOG_FILE_PATH).toBe('./logs');
+    it('carries no LOG_FILE_* keys: the file transport is retired (TASK-1180 CP-1)', () => {
+      process.env.LOG_FILE_ENABLED = 'true';
+
+      const config = createService().config as unknown as Record<string, unknown>;
+
+      expect(Object.keys(config).filter((k) => k.startsWith('LOG_FILE_'))).toEqual([]);
     });
   });
 

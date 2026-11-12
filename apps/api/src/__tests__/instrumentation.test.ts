@@ -20,16 +20,6 @@ vi.mock('@opentelemetry/exporter-trace-otlp-grpc', () => {
   return { OTLPTraceExporter };
 });
 
-vi.mock('@opentelemetry/exporter-logs-otlp-grpc', () => {
-  const OTLPLogExporter = vi.fn().mockImplementation(function () {});
-  return { OTLPLogExporter };
-});
-
-vi.mock('@opentelemetry/sdk-logs', () => {
-  const BatchLogRecordProcessor = vi.fn().mockImplementation(function () {});
-  return { BatchLogRecordProcessor };
-});
-
 vi.mock('@opentelemetry/resources', () => ({
   resourceFromAttributes: vi.fn().mockReturnValue({}),
 }));
@@ -133,16 +123,15 @@ describe('instrumentation', () => {
       );
     });
 
-    it('should configure OTLPLogExporter with endpoint from env', async () => {
-      const { OTLPLogExporter } = await import('@opentelemetry/exporter-logs-otlp-grpc');
+    it('exports NO logs over OTLP: an explicit empty log-processor list (TASK-1180 CP-1)', async () => {
+      // Logs leave the process on stdout only; the collector ships them. An empty
+      // list (not an absent one) stops NodeSDK from building its default OTLP
+      // log exporter from OTEL_LOGS_EXPORTER.
+      const { NodeSDK } = await import('@opentelemetry/sdk-node');
 
       await import('../instrumentation');
 
-      expect(OTLPLogExporter).toHaveBeenCalledWith(
-        expect.objectContaining({
-          url: ENDPOINT,
-        }),
-      );
+      expect(NodeSDK).toHaveBeenCalledWith(expect.objectContaining({ logRecordProcessors: [] }));
     });
 
     it('should disable fs and dns instrumentations', async () => {
@@ -214,14 +203,12 @@ describe('instrumentation', () => {
 
       const { NodeSDK } = await import('@opentelemetry/sdk-node');
       const { OTLPTraceExporter } = await import('@opentelemetry/exporter-trace-otlp-grpc');
-      const { OTLPLogExporter } = await import('@opentelemetry/exporter-logs-otlp-grpc');
 
       await import('../instrumentation');
 
       expect(NodeSDK).not.toHaveBeenCalled();
       expect(mockSdkStart).not.toHaveBeenCalled();
       expect(OTLPTraceExporter).not.toHaveBeenCalled();
-      expect(OTLPLogExporter).not.toHaveBeenCalled();
       expect(consoleLogSpy).toHaveBeenCalledTimes(1);
       expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringMatching(/telemetry export disabled/i));
       expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('OTEL_EXPORTER_OTLP_ENDPOINT'));
@@ -232,14 +219,12 @@ describe('instrumentation', () => {
 
       const { NodeSDK } = await import('@opentelemetry/sdk-node');
       const { OTLPTraceExporter } = await import('@opentelemetry/exporter-trace-otlp-grpc');
-      const { OTLPLogExporter } = await import('@opentelemetry/exporter-logs-otlp-grpc');
 
       await import('../instrumentation');
 
       expect(NodeSDK).not.toHaveBeenCalled();
       expect(mockSdkStart).not.toHaveBeenCalled();
       expect(OTLPTraceExporter).not.toHaveBeenCalled();
-      expect(OTLPLogExporter).not.toHaveBeenCalled();
       expect(consoleLogSpy).toHaveBeenCalledTimes(1);
       expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringMatching(/telemetry export disabled/i));
       expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('OTEL_EXPORTER_OTLP_ENDPOINT'));

@@ -73,7 +73,11 @@ export interface IConsultationJobService {
   subscribeToJobUpdates(jobId: string): Observable<MessageEvent>;
   notifyProgress(jobId: string, progress: number, currentStep: string): Promise<void>;
   notifyComplete(jobId: string, result: unknown): Promise<void>;
-  notifyFailed(jobId: string, error: string): Promise<void>;
+  /**
+   * `failureLogged: true` when the caller runs inside the job wrapper
+   * (`runJobInContext`), which already writes the one failure line (TASK-1180).
+   */
+  notifyFailed(jobId: string, error: string, options?: { failureLogged?: boolean }): Promise<void>;
 }
 
 export const IConsultationJobService = Symbol('IConsultationJobService');
@@ -515,13 +519,17 @@ export class ConsultationJobService implements IConsultationJobService {
   /**
    * Notify job failure (called by processors)
    */
-  async notifyFailed(jobId: string, error: string): Promise<void> {
+  async notifyFailed(jobId: string, error: string, options?: { failureLogged?: boolean }): Promise<void> {
     await this.updateJobStatus(jobId, {
       status: 'FAILED',
       error,
       completedAt: new Date(),
     });
 
+    // Exactly one failure line per job (TASK-1180 TS-7): a processor running in
+    // the job wrapper already logged it, with the Error; only a status-only
+    // settle (a harness outcome, an orphaned note job) writes it here.
+    if (options?.failureLogged) return;
     this.logger.error({
       message: 'Job failed',
       jobId,

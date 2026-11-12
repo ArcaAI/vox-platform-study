@@ -44,7 +44,7 @@ export { isOriginAllowed };
 // while the module graph is being constructed (a secret that fails to warm, a
 // provider that throws) used to happen before any handler existed and died
 // without a line. Until the logging service exists a crash is written to
-// stderr as one JSON line; `attachLogger` below routes it through the logging
+// stdout as one contract JSON line; `attachLogger` below routes it through the logging
 // service from then on. Both paths flush the logger and OpenTelemetry, bounded.
 const crashHandlers = registerCrashHandlers(undefined, { flushOtel });
 

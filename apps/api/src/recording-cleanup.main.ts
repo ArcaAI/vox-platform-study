@@ -7,13 +7,14 @@
  *
  * A dry run unless `--apply` is given: it deletes nothing and prints the plan and its `planHash`.
  * `--apply` takes that hash and refuses if the bucket no longer matches it. `--actor` names who ran it on the
- * audit row, since a Job has no signed-in user. Prints a JSON report of
- * ids, counts and sizes on stdout. Exits 1 on a changed plan, or when any object could not be deleted.
+ * audit row, since a Job has no signed-in user. Writes its report as ONE
+ * contract log line on stdout (TASK-1180). Exits 1 on a changed plan, or when any object could not be deleted.
  */
 import { ILoggingService, LoggingService, loadEnv, RecordingOrphanCleanupService } from '@arcaai/applications';
 import { NestFactory } from '@nestjs/core';
 import { assertGenaiContentCaptureDisabled } from './bootstrap/genai-content-capture-audit';
 import { flushOtel } from './instrumentation';
+import { configureRecordingCleanupLogLevels, logCleanupReport } from './recording-cleanup/recording-cleanup.report-line';
 import { parseRecordingCleanupArgs } from './recording-cleanup/recording-cleanup.args';
 import { RecordingCleanupWorkerModule } from './recording-cleanup/recording-cleanup-worker.module';
 
@@ -29,14 +30,14 @@ async function main(): Promise<number> {
   // JSON, redacted), not Nest's plain-text logger; a module failure rejects.
   const app = await NestFactory.createApplicationContext(RecordingCleanupWorkerModule, { bufferLogs: true, abortOnError: false });
   logger = app.get<ILoggingService>(ILoggingService);
-  // The report on stdout is the job's output; its log stream carries warnings
-  // and failures only, as it did under Nest's ['error', 'warn'] logger. Set
-  // BEFORE `useLogger`, which flushes the buffered boot lines.
-  logger.setLevel('warn');
+  // `warn`+ for the job, `info` for its own report line; set BEFORE
+  // `useLogger`, which flushes the buffered boot lines.
+  configureRecordingCleanupLogLevels(logger);
   app.useLogger(logger as LoggingService);
   try {
     const report = await app.get(RecordingOrphanCleanupService).run(options);
-    process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+    // TASK-1180: ONE contract line, not a pretty-printed multi-line blob.
+    logCleanupReport(logger, report);
     return (report.applied?.objectsFailed ?? 0) > 0 ? 1 : 0;
   } finally {
     await app.close();

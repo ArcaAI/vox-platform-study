@@ -356,8 +356,6 @@ _apply_test_overrides() {
   _set_env "$file" HARNESS_CLAIM_CHECK_STORE s3
   _set_env "$file" HARNESS_CLAIM_CHECK_ENDPOINT_URL "http://localhost:9002"
   _set_env "$file" LOG_LEVEL error
-  _set_env "$file" LOG_FILE_ENABLED false
-  _set_env "$file" LOG_FILE_PATH "./logs"
   _set_env "$file" OTEL_EXPORTER_OTLP_ENDPOINT ""
   _set_env "$file" OTEL_TRACES_ENABLED false
   _set_env "$file" OTEL_METRICS_ENABLED false

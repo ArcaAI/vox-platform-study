@@ -437,7 +437,7 @@ export class PreSummaryProcessor extends WorkerHost {
         );
         const errorMessage = error instanceof Error ? error.message : String(error);
         // TASK-1180 TS-7: the job wrapper (`runJobInContext`) writes the one failure line, with the Error.
-        await this.jobService.notifyFailed(jobId, errorMessage);
+        await this.jobService.notifyFailed(jobId, errorMessage, { failureLogged: true });
         throw error;
       }
     });

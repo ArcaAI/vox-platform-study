@@ -286,17 +286,19 @@ describe('the platform agent is resolved, and its selection reaches the wire', (
     await expect(processor.process(job())).rejects.toThrow(/DNA_ANALYST_AGENT_UNAVAILABLE/);
 
     expect(httpService.axiosRef.post).not.toHaveBeenCalled();
-    expect(notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('DNA_ANALYST_AGENT_UNAVAILABLE'));
+    expect(notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('DNA_ANALYST_AGENT_UNAVAILABLE'), { failureLogged: true });
   });
 
   it('logs the failure ONCE, from the job wrapper — the processor attaches and throws (TASK-1180 TS-7)', async () => {
-    const { processor } = build({ systemRow: null });
+    const { processor, notifyFailed } = build({ systemRow: null });
     const errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
 
     await expect(processor.process(job())).rejects.toThrow(/DNA_ANALYST_AGENT_UNAVAILABLE/);
 
     expect(errorSpy).toHaveBeenCalledTimes(1);
     expect(errorSpy.mock.calls[0][0]).toMatchObject({ message: 'Job failed' });
+    // …and the job-status write is told the failure is already logged, so it writes no second line.
+    expect(notifyFailed).toHaveBeenCalledWith('job-1', expect.any(String), { failureLogged: true });
     errorSpy.mockRestore();
   });
 });
@@ -450,7 +452,7 @@ describe('an unusable connection binding stops the job — it never quietly spen
     await expect(processor.process(job())).rejects.toThrow(/cannot serve/);
 
     expect(httpService.axiosRef.post).not.toHaveBeenCalled();
-    expect(notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('cannot serve'));
+    expect(notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('cannot serve'), { failureLogged: true });
   });
 });
 
@@ -472,7 +474,7 @@ describe('the ingested time series must be orderable', () => {
     ).rejects.toThrow(/writtenAt/);
 
     expect(httpService.axiosRef.post).not.toHaveBeenCalled();
-    expect(notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('writtenAt'));
+    expect(notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('writtenAt'), { failureLogged: true });
   });
 
   it('renders a well-formed series unchanged', async () => {

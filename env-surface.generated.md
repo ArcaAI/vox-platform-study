@@ -21,7 +21,7 @@ disagree with those declarations.
 | … tier `vault-kv` | 23 |
 | Python declared fields | 346 |
 | … distinct Python names (incl. aliases + `os.environ` reads) | 401 |
-| `turbo.json#globalEnv` entries | 541 |
+| `turbo.json#globalEnv` entries | 535 |
 
 ## Variables — the TypeScript platform surface
 

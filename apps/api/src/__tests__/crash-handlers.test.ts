@@ -1,6 +1,15 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import path from 'node:path';
+import { beforeAll, describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 import { registerCrashHandlers } from '../crash-handlers';
+
+// The reference checker lives at the repo root, outside this package's `rootDir`, so it is loaded
+// at runtime rather than imported (a static import would pull it into `tsc`'s program).
+const CONTRACT_MODULE = '../../../../tests/contracts/log-line.contract';
+let checkLogLine: (line: string) => string[];
+beforeAll(async () => {
+  ({ checkLogLine } = (await import(/* @vite-ignore */ path.resolve(__dirname, `${CONTRACT_MODULE}.ts`))) as { checkLogLine: typeof checkLogLine });
+});
 
 /**
  * Crash handlers are registered BEFORE `NestFactory.create` — a crash during
@@ -27,7 +36,8 @@ describe('registerCrashHandlers', () => {
       return process;
     }) as any);
     processExitSpy = vi.spyOn(process, 'exit').mockImplementation((() => {}) as any);
-    stderrSpy = vi.spyOn(process.stderr, 'write').mockImplementation((() => true) as any);
+    // TASK-1180: the fallback is a contract line on STDOUT, like every other line.
+    stderrSpy = vi.spyOn(process.stdout, 'write').mockImplementation((() => true) as any);
   });
 
   afterEach(() => {
@@ -43,14 +53,17 @@ describe('registerCrashHandlers', () => {
     expect(processOnSpy).toHaveBeenCalledWith('unhandledRejection', expect.any(Function));
   });
 
-  it('before a logging service exists, writes one JSON line to stderr and exits 1', async () => {
+  it('before a logging service exists, writes one contract line to stdout and exits 1 (TASK-1180)', async () => {
     registerCrashHandlers();
     await registeredHandlers.get('uncaughtException')!(new Error('boot boom'));
 
     expect(stderrSpy).toHaveBeenCalledTimes(1);
-    const line = JSON.parse(String(stderrSpy.mock.calls[0][0]));
-    expect(line).toMatchObject({ level: 'fatal', message: expect.stringContaining('Uncaught exception') });
-    expect(line.error).toMatchObject({ name: 'Error', message: 'boot boom' });
+    const raw = String(stderrSpy.mock.calls[0][0]);
+    expect(raw.endsWith('\n')).toBe(true);
+    expect(checkLogLine(raw.trimEnd())).toEqual([]);
+    const line = JSON.parse(raw);
+    expect(line).toMatchObject({ level: 'fatal', logger: 'CrashHandler', message: expect.stringContaining('Uncaught exception') });
+    expect(line.error).toMatchObject({ type: 'Error', message: 'boot boom' });
     expect(line.error.stack).toContain('boot boom');
     expect(processExitSpy).toHaveBeenCalledWith(1);
   });
@@ -100,7 +113,7 @@ describe('registerCrashHandlers', () => {
     expect(processExitSpy).toHaveBeenCalledWith(1);
   });
 
-  it('still exits, via stderr, when the logging service itself throws', async () => {
+  it('still exits, via the fallback line, when the logging service itself throws', async () => {
     const loggingService = makeLoggingService();
     loggingService.fatal.mockImplementation(() => {
       throw new Error('Logging broken');

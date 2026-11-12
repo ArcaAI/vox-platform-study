@@ -7,14 +7,6 @@ export interface IAppConfig {
 
   LOG_LEVEL: 'debug' | 'info' | 'warn' | 'error';
 
-  //=========== FILE LOGGING ============//
-  LOG_FILE_ENABLED?: boolean;
-  LOG_FILE_PATH?: string;
-  LOG_FILE_MAX_SIZE?: string;
-  LOG_FILE_MAX_FILES?: number;
-  LOG_FILE_DATE_PATTERN?: string;
-  LOG_FILE_SEPARATE_ERROR?: boolean;
-
   //=========== AUTH / REGISTRATION ============//
   /**
    * Verified self-signup master switch. OFF by default — a
