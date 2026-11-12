@@ -44,7 +44,14 @@ export class ModelResidencyServiceModel {
 export class ModelResidencyServiceLoad {
   @ApiProperty() value!: number;
   @ApiProperty({ enum: SERVICE_OVERVIEW_LOAD_UNITS }) unit!: ServiceOverviewLoadUnit;
-  @ApiProperty({ nullable: true, type: Number, description: 'The measured per-pool limit when known.' }) limit!: number | null;
+  @ApiProperty({ nullable: true, type: Number, description: 'A MEASURED per-pool req/s limit; none exists today, so always `null`.' })
+  limit!: number | null;
+}
+
+/** F-2 (C-2 amendment) — vLLM pools only: summed `hope_vllm_inflight` / `hope_vllm_inflight_limit` over the pool's instances. */
+export class ModelResidencyServiceConcurrency {
+  @ApiProperty({ description: 'Requests in flight across the pool.' }) inflight!: number;
+  @ApiProperty({ description: 'Concurrent-request limit summed over the pool instances.' }) limit!: number;
 }
 
 export class ModelResidencyServiceCardHint {
@@ -91,6 +98,12 @@ export class ModelResidencyServiceRow {
   @ApiProperty({ nullable: true, type: ModelResidencyServiceLoad }) load!: ModelResidencyServiceLoad | null;
   @ApiProperty({ type: ModelResidencyServiceScaling }) scaling!: ModelResidencyServiceScaling;
   @ApiProperty({ type: ModelResidencyServiceControls }) controls!: ModelResidencyServiceControls;
+  @ApiProperty({
+    nullable: true,
+    type: ModelResidencyServiceConcurrency,
+    description: 'vLLM pools with live in-flight series; `null` otherwise and for every non-vLLM row.',
+  })
+  concurrency!: ModelResidencyServiceConcurrency | null;
 }
 
 export class ModelResidencyServicesResponse {
