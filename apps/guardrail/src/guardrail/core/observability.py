@@ -14,14 +14,11 @@ keeps the legacy env contract alive for one more release.
 
 **Two narrowings on top of ``ObservabilityConfig.from_env("guardrail")``:**
 
-1. ``log_level`` — guardrail's root ``Settings`` carries
-   ``env_prefix="GUARDRAIL_V2_"`` (``core/config.py``), so the variable an
-   operator actually sets is ``GUARDRAIL_V2_LOG_LEVEL``. ``from_env`` derives
-   ``<SVC>_LOG_LEVEL`` from the ``service_name`` ARGUMENT it was called with
-   ("guardrail" → ``GUARDRAIL_LOG_LEVEL``), which nothing in this fleet sets.
-   Reading it through ``settings.log_level`` instead — which pydantic already
-   resolved from the correct prefixed variable — is the fix, exactly as R-1's
-   own docstring for ``from_env`` prescribes.
+1. ``log_level`` — read through ``settings.log_level``, which since TASK-1180
+   (C-1) is the shared bootstrap ``LOG_LEVEL`` like every other service; the
+   ``GUARDRAIL_V2_LOG_LEVEL`` name is retired. The live level is the platform
+   ``logLevel`` setting, applied by ``hope_obs.apply_log_config`` on the
+   effective-config refresh.
 2. ``otlp_endpoint`` — the SAME trap one layer down. TASK-987 lane D1 turned
    tracing on in ``hope-v2-dev`` by setting
    ``GUARDRAIL_V2_OTEL_EXPORTER_ENDPOINT`` (the name this service's OWN

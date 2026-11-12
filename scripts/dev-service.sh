@@ -285,8 +285,10 @@ case "$SERVICE" in
         # puts apps/stt/src on PYTHONPATH (absolute) for every target, which
         # supersedes the relative one this arm used to set for itself.
         # --processes 1 (the container uses 2) keeps one copy of the
-        # VAD/ASR/diarization models resident on a laptop.
-        CMD=(python -m dramatiq stt.worker --processes 1 --threads 4)
+        # VAD/ASR/diarization models resident on a laptop. `--skip-logging`
+        # (TASK-1180 PY-12): the dramatiq CLI must not install its plain-text
+        # logging; stt.worker installs the hope_obs JSON chain, as in the image.
+        CMD=(python -m dramatiq stt.worker --processes 1 --threads 4 --skip-logging)
         if [ "$WATCH" = "1" ]; then
             echo -e "${YELLOW}--watch is not supported for the STT batch worker; ignoring.${NC}" >&2
             WATCH=0

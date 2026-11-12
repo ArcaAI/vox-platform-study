@@ -222,7 +222,10 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 8865
     debug: bool = False
-    log_level: str = "info"
+    # TASK-1180 C-1: the shared bootstrap `LOG_LEVEL`, never a `<SVC>_LOG_LEVEL`
+    # (that name shadowed the platform level). The live level is the platform
+    # `logLevel` setting, applied by `hope_obs.apply_log_config`.
+    log_level: str = Field(default="info", validation_alias=AliasChoices("LOG_LEVEL", "log_level"))
     cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
     cors_enabled: bool = False
     metrics_enabled: bool = True

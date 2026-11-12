@@ -20,6 +20,7 @@ from typing import Any
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from hope_env import BuildInfoReader
+from hope_obs import refresh_config_in_background
 
 router = APIRouter(tags=["health"])
 
@@ -166,6 +167,10 @@ async def readiness(request: Request) -> dict[str, Any] | JSONResponse:
     time this route can be reached at all the weights are resident and the
     provider answers plain healthy.
     """
+    # TASK-1180 AC-5: the probe is the one caller guaranteed on an idle pod, so it
+    # starts the TTL-cached effective-config read (and with it the live log level)
+    # without waiting for it. Never blocks, fails or logs the probe.
+    refresh_config_in_background(getattr(request.app.state, "effective_config_client", None))
     registry = getattr(request.app.state, "provider_registry", None)
     if registry is None or not registry.list_providers():
         return JSONResponse(

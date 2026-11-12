@@ -38,7 +38,8 @@ added before the app serves its first request — the old ``lifespan``-time
 ``setup_logging`` call ran too late for that. ``hope_obs.configure_logging`` is
 deliberately idempotent (its own R-3 contract): the FIRST ``create_app()`` call
 in this pytest session configures the root logger once, at ``settings.log_level``
-(``"info"`` unless a manifest sets ``GUARDRAIL_V2_LOG_LEVEL``), and every later
+(``"info"`` unless the shared ``LOG_LEVEL`` says otherwise — TASK-1180 retired
+``GUARDRAIL_V2_LOG_LEVEL``), and every later
 call is a no-op. Do NOT add a per-test reset for this here — it looks tidier but
 it is not: ``structlog.testing.capture_logs`` (used by
 ``test_task892_internal_token_startup.py``) keeps working across

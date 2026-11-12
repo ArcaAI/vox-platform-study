@@ -1,4 +1,3 @@
-import logging
 import os
 from enum import IntEnum, StrEnum
 from typing import Any
@@ -9,6 +8,7 @@ from hope_env import (
     load_env,
     real_secret,
 )
+from hope_obs.logging import resolve_log_level
 from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic.fields import FieldInfo
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
@@ -211,22 +211,20 @@ class NLPServiceConfig(BaseSettings):
         ),
     )
     environment: Environment = Field(default=Environment.DEVELOPMENT)
-    # Typed `int` (a `logging` level number) but written by operators as a NAME
-    # — `apps/nlp/.env.sample` shipped `LOG_LEVEL=info`, and every other service
-    # in the fleet takes a name. So `NLP_LOG_LEVEL=INFO` used to be a boot-time
-    # ValidationError while `NLP_LOG_LEVEL=20` was undocumented anywhere. Accept
-    # both spellings of the ONE name ; `core/logging.py` reads the
-    # same variable and resolves it the same way.
-    log_level: int = Field(default=LogLevel.INFO)
+    # Typed `int` (a `logging` level number) but written by operators as a NAME.
+    # TASK-1180 C-1: read from the shared bootstrap `LOG_LEVEL` only; the
+    # `NLP_LOG_LEVEL` name is retired (it shadowed the platform level). The live
+    # level is the platform `logLevel`, applied by `hope_obs.apply_log_config`.
+    log_level: int = Field(
+        default=LogLevel.INFO, validation_alias=AliasChoices("LOG_LEVEL", "log_level")
+    )
 
     @field_validator("log_level", mode="before")
     @classmethod
     def _coerce_log_level(cls, value: object) -> object:
-        """Map a level NAME (``"info"``, ``"WARNING"``) to its numeric level."""
-        if isinstance(value, str) and not value.strip().isdigit():
-            named = getattr(logging, value.strip().upper(), None)
-            if isinstance(named, int):
-                return named
+        """A contract level (``warn``, ``trace``), stdlib name or number → its number."""
+        if isinstance(value, str):
+            return resolve_log_level(value)
         return value
 
     host: str = Field(default="0.0.0.0", validation_alias=AliasChoices("NLP_HOST", "HOST"))

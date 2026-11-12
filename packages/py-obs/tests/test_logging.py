@@ -49,7 +49,7 @@ class TestJsonShape:
         get_logger("stt.session").info("stt.session.started")
 
         (line,) = _lines(stream)
-        assert line["event"] == "stt.session.started"
+        assert line["message"] == "stt.session.started"
         assert line["level"] == "info"
         assert line["logger"] == "stt.session"
         assert line["service"] == "stt"
@@ -73,7 +73,7 @@ class TestJsonShape:
         get_logger("stt.session").info("stt.session.suppressed")
         get_logger("stt.session").warning("stt.session.kept")
 
-        assert [line["event"] for line in _lines(stream)] == ["stt.session.kept"]
+        assert [line["message"] for line in _lines(stream)] == ["stt.session.kept"]
 
     def test_numeric_log_level_is_honoured(self, capture_log_output: Capture) -> None:
         configure_logging(ObservabilityConfig(service_name="stt", log_level="30"))
@@ -82,7 +82,7 @@ class TestJsonShape:
         get_logger("stt.session").info("stt.session.suppressed")
         get_logger("stt.session").warning("stt.session.kept")
 
-        assert [line["event"] for line in _lines(stream)] == ["stt.session.kept"]
+        assert [line["message"] for line in _lines(stream)] == ["stt.session.kept"]
 
 
 class TestStdlibBridge:
@@ -94,15 +94,16 @@ class TestStdlibBridge:
         logging.getLogger("httpx").warning("connect failed to %s", "collector")
 
         (line,) = _lines(stream)
-        assert line["event"] == "connect failed to collector"
+        assert line["message"] == "connect failed to collector"
         assert line["logger"] == "httpx"
-        assert line["level"] == "warning"
+        assert line["level"] == "warn"
         assert line["service"] == "stt"
         assert isinstance(line["timestamp"], str)
 
-    def test_uvicorn_access_is_disabled(self) -> None:
+    def test_uvicorn_access_is_capped_at_warn(self) -> None:
+        """TASK-1180: capped, not disabled, so a `logLevels` override can still raise it."""
         configure_logging(ObservabilityConfig(service_name="stt"))
-        assert logging.getLogger("uvicorn.access").disabled is True
+        assert logging.getLogger("uvicorn.access").level == logging.WARNING
 
     def test_uvicorn_error_propagates_to_the_root_chain(self, capture_log_output: Capture) -> None:
         configure_logging(ObservabilityConfig(service_name="stt"))
@@ -126,7 +127,8 @@ class TestStdlibBridge:
             get_logger("stt.session").exception("stt.session.failed")
 
         (line,) = _lines(stream)
-        assert "ValueError" in str(line["exception"])
+        assert line["error"]["type"] == "ValueError"
+        assert "ValueError" in line["error"]["stack"]
 
 
 class TestTraceCorrelation:
@@ -170,10 +172,11 @@ class TestRequestContext:
         first, second = _lines(stream)
         assert first["requestId"] == "req-1"
         assert first["tenantId"] == "tenant-1"
-        assert first["request_id"] == "req-1"  # legacy alias, removable next release
-        assert first["tenant_id"] == "tenant-1"
-        assert second["request_id"] == "req-1"
-        assert second["tenant_id"] == "tenant-1"
+        # TASK-1180: the one-release snake_case aliases are gone (contract §2).
+        for line in (first, second):
+            assert "request_id" not in line
+            assert "tenant_id" not in line
+        assert second["requestId"] == "req-1"
 
 
 class TestGetLogger:
@@ -189,7 +192,7 @@ class TestGetLogger:
         configure_logging(ObservabilityConfig(service_name="stt"))
         stream = capture_log_output()
         logger.info("stt.early.event")
-        assert _lines(stream)[0]["event"] == "stt.early.event"
+        assert _lines(stream)[0]["message"] == "stt.early.event"
 
 
 @pytest.mark.parametrize("level", ["debug", "DEBUG", "10"])
@@ -197,4 +200,4 @@ def test_level_spellings_are_interchangeable(level: str, capture_log_output: Cap
     configure_logging(ObservabilityConfig(service_name="stt", log_level=level))
     stream = capture_log_output()
     get_logger("stt.session").debug("stt.session.debugged")
-    assert _lines(stream)[0]["event"] == "stt.session.debugged"
+    assert _lines(stream)[0]["message"] == "stt.session.debugged"

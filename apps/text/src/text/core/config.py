@@ -38,7 +38,7 @@ the process until the control plane answers. They are deliberately not settable.
 from __future__ import annotations
 
 from hope_env import first_real_secret, hope_settings_sources, load_env, real_secret
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 #: This deployable's identity. A constant, not a setting: a process cannot be
@@ -159,7 +159,10 @@ class Settings(BaseSettings):
 
     # --- process identity ---------------------------------------------------
     port: int = 8862
-    log_level: str = "info"
+    # TASK-1180 C-1: the shared bootstrap `LOG_LEVEL`, never a `<SVC>_LOG_LEVEL`
+    # (that name shadowed the platform level). The live level is the platform
+    # `logLevel` setting, applied by `hope_obs.apply_log_config`.
+    log_level: str = Field(default="info", validation_alias=AliasChoices("LOG_LEVEL", "log_level"))
 
     # --- bootstrap transport ------------------------------------------------
     # Where the control plane lives. This is the ADDRESS of the config source,

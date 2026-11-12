@@ -18,6 +18,7 @@ import redis.asyncio as aioredis
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from hope_env import BuildInfoReader
+from hope_obs import refresh_config_in_background
 
 from guardrail.core.config import Settings
 from guardrail.core.dependencies import (
@@ -126,6 +127,7 @@ async def health_check(
 
 @router.get("/health/ready", response_model=None)
 async def readiness_check(
+    request: Request,
     redis: aioredis.Redis = Depends(get_redis),
 ) -> dict[str, Any] | JSONResponse:
     """Readiness check - service is ready to accept traffic.
@@ -137,6 +139,10 @@ async def readiness_check(
     inspects the status code, not the body, so a 200 with `ready: false`
     never pulls the pod from Service endpoints.
     """
+    # TASK-1180 AC-5: the probe is the one caller guaranteed on an idle pod, so it
+    # starts the TTL-cached effective-config read (and with it the live log level)
+    # without waiting for it. Never blocks, fails or logs the probe.
+    refresh_config_in_background(getattr(request.app.state, "effective_config_client", None))
     try:
         await redis.ping()
 

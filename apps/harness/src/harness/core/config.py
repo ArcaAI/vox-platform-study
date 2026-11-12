@@ -653,7 +653,10 @@ class Settings(BaseSettings):
     # unconfigured local dev — and the claim-check guard below must not fire on the
     # latter. Production/staging deploys set ``HARNESS_ENVIRONMENT`` explicitly.
     environment: str = "development"
-    log_level: str = "info"
+    # TASK-1180 C-1: the shared bootstrap `LOG_LEVEL`, never a `<SVC>_LOG_LEVEL`
+    # (that name shadowed the platform level). The live level is the platform
+    # `logLevel` setting, applied by `hope_obs.apply_log_config`.
+    log_level: str = Field(default="info", validation_alias=AliasChoices("LOG_LEVEL", "log_level"))
     cors_origins: list[str] = Field(default_factory=list)
     cors_enabled: bool = False
 

@@ -675,4 +675,8 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
 # it belongs beside `stt.workers.concurrency` as `stt.workers.processes` — but
 # note it can never take effect without a restart, which is the test that says a
 # value is deploy-shaped rather than control-plane-shaped.
-CMD ["/bin/sh", "-c", "/opt/venv/bin/python /app/docker/cuda-preflight.py && exec /opt/venv/bin/python -m dramatiq stt.worker --processes 1 --threads 4"]
+# `--skip-logging` (TASK-1180 PY-12): without it the dramatiq CLI calls
+# `logging.basicConfig` with its own plain-text format in the parent AND pipes
+# every child's records through it, so worker lines reached Loki as text.
+# `stt.worker` installs the hope_obs JSON chain itself (configure_worker_observability).
+CMD ["/bin/sh", "-c", "/opt/venv/bin/python /app/docker/cuda-preflight.py && exec /opt/venv/bin/python -m dramatiq stt.worker --processes 1 --threads 4 --skip-logging"]

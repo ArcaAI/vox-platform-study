@@ -154,10 +154,10 @@ class TestRequestContextAndAccessLog:
         assert response.status_code in _UNROUTED_STATUSES  # see _UNROUTED_STATUSES
 
         lines = _json_lines(capsys.readouterr().out)
-        complete = [line for line in lines if line.get("event") == "request.complete"]
+        complete = [line for line in lines if line.get("message") == "http.request"]
         assert len(complete) == 1
-        assert complete[0]["request_id"]
-        assert isinstance(complete[0]["duration_ms"], (int, float))
+        assert complete[0]["requestId"]
+        assert isinstance(complete[0]["durationMs"], (int, float))
 
     def test_inbound_x_request_id_is_echoed_unchanged_exactly_once(self, monkeypatch):
         monkeypatch.delenv("OTEL_EXPORTER_OTLP_ENDPOINT", raising=False)
@@ -185,9 +185,9 @@ class TestRequestContextAndAccessLog:
         assert response.status_code in _UNROUTED_STATUSES  # see _UNROUTED_STATUSES
 
         lines = _json_lines(capsys.readouterr().out)
-        complete = [line for line in lines if line.get("event") == "request.complete"]
+        complete = [line for line in lines if line.get("message") == "http.request"]
         assert len(complete) == 1
-        assert complete[0]["tenant_id"] == "tenant-abc"
+        assert complete[0]["tenantId"] == "tenant-abc"
 
     def test_no_tenant_header_means_no_tenant_id_field(self, monkeypatch, capsys):
         """F-07's other half: absent is absent — never a default tenant."""
@@ -200,9 +200,9 @@ class TestRequestContextAndAccessLog:
         client.get(_NON_PROBE_PATH)
 
         lines = _json_lines(capsys.readouterr().out)
-        complete = [line for line in lines if line.get("event") == "request.complete"]
+        complete = [line for line in lines if line.get("message") == "http.request"]
         assert len(complete) == 1
-        assert "tenant_id" not in complete[0]
+        assert "tenantId" not in complete[0]
 
     def test_probe_paths_are_excluded_from_the_access_log(self, monkeypatch, capsys):
         """TASK-985 M-44 — the exclusion the three tests above work around.
@@ -230,8 +230,7 @@ class TestRequestContextAndAccessLog:
             client.get(path)
 
         lines = _json_lines(capsys.readouterr().out)
-        assert [line for line in lines if line.get("event") == "request.complete"] == []
-        assert [line for line in lines if line.get("event") == "request.start"] == []
+        assert [line for line in lines if line.get("message") == "http.request"] == []
 
 
 # ---------------------------------------------------------------------------
@@ -417,9 +416,9 @@ class TestLoggingChainPortedBehaviour:
         parsed = _json_lines(capsys.readouterr().out)
 
         assert len(parsed) == 1
-        assert parsed[0]["event"] == "third-party record"
+        assert parsed[0]["message"] == "third-party record"
         assert "timestamp" in parsed[0]
-        assert parsed[0]["level"] == "warning"
+        assert parsed[0]["level"] == "warn"  # TASK-1180: contract level spelling
 
     def test_an_unroutable_exporter_does_not_break_logging(self, monkeypatch, capsys):
         monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:1")
@@ -430,4 +429,4 @@ class TestLoggingChainPortedBehaviour:
         logging.getLogger("stt.test").info("still works")
         parsed = _json_lines(capsys.readouterr().out)
 
-        assert any(line.get("event") == "still works" for line in parsed)
+        assert any(line.get("message") == "still works" for line in parsed)

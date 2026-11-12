@@ -8,7 +8,7 @@ setup_logging()
 
 logger = get_logger(__name__)
 
-logger.info("Starting NLP Service...")
+logger.info("nlp.process.starting")
 
 
 def uvicorn_max_requests(workers: int, after_requests: int) -> int | None:
@@ -29,6 +29,8 @@ def main() -> None:
         port=settings.service.port,
         workers=settings.service.workers,
         log_level=settings.service.log_level,
+        # TASK-1180 PY-1: keep uvicorn's plain-text handlers off; hope_obs owns logging.
+        log_config=None,
         factory=True,
         lifespan="on",
         # Belt-and-braces recycle at the FC-8 default when several workers run; the

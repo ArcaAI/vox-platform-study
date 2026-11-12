@@ -15,6 +15,7 @@ import asyncio
 import contextlib
 import functools
 import signal
+from collections.abc import Mapping, Sequence
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -22,8 +23,15 @@ from typing import Any
 import httpx
 from hope_env import BuildInfoReader
 from hope_env.service_registration import start_registration, stop_registration
-from hope_obs import configure_worker_observability
-from temporalio.worker import Worker
+from hope_obs import bind_request_context, clear_request_context, configure_worker_observability
+from hope_obs.propagation import valid_request_id
+from temporalio import activity as temporal_activity
+from temporalio.worker import (
+    ActivityInboundInterceptor,
+    ExecuteActivityInput,
+    Interceptor,
+    Worker,
+)
 
 from harness.core import inference_attempts
 from harness.core.config import _DEPLOYED_ENVIRONMENTS, Settings, get_settings
@@ -64,6 +72,64 @@ from harness.temporal.workflows import (
 logger = get_logger(__name__)
 
 _SHUTDOWN_SIGNALS = (signal.SIGINT, signal.SIGTERM)
+
+#: Longest ``tenantId`` an activity binds from its input (the access log's bound).
+_MAX_TENANT_ID_CHARS = 64
+
+
+def configure_temporal_loggers() -> None:
+    """Stop temporalio suffixing every activity message with its details (TASK-1180 PY-9).
+
+    ``activity.logger`` appended `` ({'activity_id': …, 'workflow_id': …})`` to the
+    message, so every line of one event had a distinct message and none could be
+    grouped. The same details stay on the line as the ``temporal_activity`` field
+    (``activity_info_on_extra``, which hope_obs renders).
+    """
+    temporal_activity.logger.activity_info_on_message = False
+
+
+def _input_field(args: Sequence[Any], *names: str) -> Any:
+    """The first present ``names`` on the activity's FIRST argument (its one input model)."""
+    if not args:
+        return None
+    first = args[0]
+    for name in names:
+        value = first.get(name) if isinstance(first, Mapping) else getattr(first, name, None)
+        if value is not None:
+            return value
+    return None
+
+
+class _ActivityLogContextInbound(ActivityInboundInterceptor):
+    """Bind ``tenantId`` / ``requestId`` from the activity's input for its log lines (PY-8).
+
+    Only what the input carries; nothing is invented. A bound ``requestId`` also
+    reaches peer services as ``X-Request-Id`` through ``outbound_context_headers``,
+    which every harness peer client already merges.
+    """
+
+    async def execute_activity(self, input: ExecuteActivityInput) -> Any:
+        context: dict[str, str] = {}
+        tenant_id = _input_field(input.args, "tenant_id", "tenantId")
+        if isinstance(tenant_id, str) and tenant_id:
+            context["tenantId"] = tenant_id[:_MAX_TENANT_ID_CHARS]
+        request_id = valid_request_id(_input_field(input.args, "request_id", "requestId"))
+        if request_id:
+            context["requestId"] = request_id
+        if not context:
+            return await self.next.execute_activity(input)
+        bind_request_context(**context)
+        try:
+            return await self.next.execute_activity(input)
+        finally:
+            clear_request_context()
+
+
+class ActivityLogContextInterceptor(Interceptor):
+    """Worker interceptor installing :class:`_ActivityLogContextInbound`."""
+
+    def intercept_activity(self, next: ActivityInboundInterceptor) -> ActivityInboundInterceptor:
+        return _ActivityLogContextInbound(next)
 
 # How often the worker releases idle-expired model weights.
 # The MiniCheck entailer is loaded by an ACTIVITY, so its GGUF lives in THIS
@@ -327,6 +393,7 @@ async def run_worker() -> None:
     # (default) or the collector is unreachable. `observability.shutdown()`
     # runs in the `finally` block below so buffered spans flush on SIGTERM.
     observability = configure_worker_observability(build_observability_config(settings))
+    configure_temporal_loggers()
     warn_if_otel_enabled_flag_set()
 
     _assert_claim_check_store_is_deployable(settings)
@@ -401,7 +468,11 @@ async def run_worker() -> None:
         # Temporal admits unbounded concurrent activities, which just queue behind
         # that single process-wide semaphore once they reach an inferential call.
         max_concurrent_activities=settings.max_concurrent_activities,
-        interceptors=[ComputeMeteringInterceptor(compute_samples)],
+        interceptors=[
+            ComputeMeteringInterceptor(compute_samples),
+            # TASK-1180 PY-8: activity lines carry the input's tenant/request ids.
+            ActivityLogContextInterceptor(),
+        ],
     )
 
     logger.info(

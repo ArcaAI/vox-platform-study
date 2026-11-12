@@ -35,7 +35,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import httpx
-from hope_obs import get_logger
+from hope_obs import apply_log_config, get_logger
 
 from hope_vllm.core.control_plane import apply_control_plane
 
@@ -199,6 +199,9 @@ class EffectiveConfigClient:
             if not isinstance(payload, dict):
                 raise ValueError(f"expected a JSON object, got {type(payload).__name__}")
 
+            # TASK-1180 C-2: the platform `logLevel` / `logLevels`, applied live. An
+            # absent block changes nothing; `apply_log_config` never raises.
+            apply_log_config(payload.get("observability"))
             self._last_refresh_ok = True
             self._last_refresh_at = datetime.now(UTC)
             return EffectiveConfigSnapshot(raw=payload, ok=True, fetched_at=self._last_refresh_at)

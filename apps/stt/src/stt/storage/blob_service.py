@@ -7,6 +7,8 @@ from collections.abc import AsyncGenerator
 from datetime import timedelta
 from typing import Literal, cast
 
+from hope_obs import redact_id
+
 from ..core.config.settings import get_settings
 from ..core.exceptions import StorageError
 from ..core.storage.minio_client import get_minio_client
@@ -118,7 +120,10 @@ class BlobService:
         )
 
         uri = self._resolver.get_full_uri(bucket, path)
-        logger.info(f"Uploaded audio to: {uri} ({len(audio_bytes)} bytes)")
+        logger.debug(
+            "stt.storage.audio_uploaded",
+            extra={"object": redact_id(uri), "sizeBytes": len(audio_bytes)},
+        )
         return uri
 
     async def upload_processed_audio(
@@ -168,7 +173,10 @@ class BlobService:
         )
 
         uri = self._resolver.get_full_uri(bucket, path)
-        logger.info(f"Uploaded processed audio to: {uri} ({len(audio_bytes)} bytes)")
+        logger.debug(
+            "stt.storage.processed_audio_uploaded",
+            extra={"object": redact_id(uri), "sizeBytes": len(audio_bytes)},
+        )
         return uri
 
     async def upload_chunk(
@@ -240,7 +248,10 @@ class BlobService:
         )
 
         uri = self._resolver.get_full_uri(bucket, path)
-        logger.info(f"Uploaded streaming raw chunk to: {uri} ({len(chunk_bytes)} bytes)")
+        logger.debug(
+            "stt.storage.stream_chunk_uploaded",
+            extra={"object": redact_id(uri), "sizeBytes": len(chunk_bytes)},
+        )
         return uri
 
     async def upload_streaming_processed_chunk(
@@ -279,7 +290,10 @@ class BlobService:
         )
 
         uri = self._resolver.get_full_uri(bucket, path)
-        logger.info(f"Uploaded streaming processed chunk to: {uri} ({len(chunk_bytes)} bytes)")
+        logger.debug(
+            "stt.storage.stream_processed_chunk_uploaded",
+            extra={"object": redact_id(uri), "sizeBytes": len(chunk_bytes)},
+        )
         return uri
 
     async def upload_streaming_raw_complete(
@@ -315,7 +329,10 @@ class BlobService:
         )
 
         uri = self._resolver.get_full_uri(bucket, path)
-        logger.info(f"Uploaded streaming complete WAV to: {uri} ({len(wav_bytes)} bytes)")
+        logger.debug(
+            "stt.storage.stream_wav_uploaded",
+            extra={"object": redact_id(uri), "sizeBytes": len(wav_bytes)},
+        )
         return uri
 
     async def upload_streaming_processed_complete(
@@ -351,7 +368,10 @@ class BlobService:
         )
 
         uri = self._resolver.get_full_uri(bucket, path)
-        logger.info(f"Uploaded streaming processed WAV to: {uri} ({len(wav_bytes)} bytes)")
+        logger.debug(
+            "stt.storage.stream_processed_wav_uploaded",
+            extra={"object": redact_id(uri), "sizeBytes": len(wav_bytes)},
+        )
         return uri
 
     async def upload_streaming_transcript(
@@ -387,7 +407,10 @@ class BlobService:
         )
 
         uri = self._resolver.get_full_uri(bucket, path)
-        logger.info(f"Uploaded streaming transcript to: {uri} ({len(transcript_bytes)} bytes)")
+        logger.debug(
+            "stt.storage.stream_transcript_uploaded",
+            extra={"object": redact_id(uri), "sizeBytes": len(transcript_bytes)},
+        )
         return uri
 
     async def upload_streaming_metadata(
@@ -423,7 +446,10 @@ class BlobService:
         )
 
         uri = self._resolver.get_full_uri(bucket, path)
-        logger.info(f"Uploaded streaming metadata to: {uri} ({len(metadata_bytes)} bytes)")
+        logger.debug(
+            "stt.storage.stream_metadata_uploaded",
+            extra={"object": redact_id(uri), "sizeBytes": len(metadata_bytes)},
+        )
         return uri
 
     async def upload_transcript(
@@ -512,7 +538,10 @@ class BlobService:
         )
 
         uri = self._resolver.get_full_uri(bucket, path)
-        logger.info(f"Uploaded batch metadata to: {uri} ({len(metadata_data)} bytes)")
+        logger.debug(
+            "stt.storage.batch_metadata_uploaded",
+            extra={"object": redact_id(uri), "sizeBytes": len(metadata_data)},
+        )
         return uri
 
     async def download_audio(self, uri: str, tenant_id: str | None = None) -> bytes:
@@ -599,10 +628,12 @@ class BlobService:
         try:
             client = get_minio_client()
             client.client.remove_object(bucket, path)
-            logger.info(f"Deleted: {uri}")
+            logger.debug("stt.storage.deleted", extra={"object": redact_id(uri)})
             return True
         except Exception as e:
-            logger.warning(f"Failed to delete {uri}: {e}")
+            logger.warning(
+                "stt.storage.delete_failed", extra={"object": redact_id(uri), "error": e}
+            )
             return False
 
     async def delete_session_chunks(self, session_id: str) -> int:
@@ -630,11 +661,14 @@ class BlobService:
                 client.client.remove_object(self._resolver.chunk_bucket, obj.object_name)
                 count += 1
 
-            logger.info(f"Deleted {count} chunks for session {session_id}")
+            logger.info(
+                "stt.storage.session_chunks_deleted",
+                extra={"session": redact_id(session_id), "count": count},
+            )
             return count
 
         except Exception as e:
-            logger.warning(f"Error deleting session chunks: {e}")
+            logger.warning("stt.storage.session_chunks_delete_failed", extra={"error": e})
             return count
 
     async def exists(self, uri: str) -> bool:

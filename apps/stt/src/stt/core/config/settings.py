@@ -18,6 +18,10 @@ _SERVICE_ROOT = Path(__file__).resolve().parents[4]  # …/apps/stt
 # (it still needs to move there).
 _ENV_FILE = _SERVICE_ROOT / ".env"
 
+#: The log-line contract's level spellings (TASK-1180) → the stdlib names this
+#: field holds. `TRACE` has no stdlib level and no uvicorn level; it means DEBUG here.
+_CONTRACT_LEVEL_NAMES = {"WARN": "WARNING", "FATAL": "CRITICAL", "TRACE": "DEBUG"}
+
 
 class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
@@ -62,16 +66,20 @@ class Settings(BaseSettings):
     debug: bool = Field(default=False, validation_alias=AliasChoices("STT_DEBUG", "DEBUG"))
     host: str = Field(default="0.0.0.0", validation_alias=AliasChoices("STT_HOST", "HOST"))
     port: int = Field(default=8861, validation_alias=AliasChoices("STT_PORT", "PORT"))
-    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = Field(
-        default="INFO", validation_alias=AliasChoices("STT_LOG_LEVEL", "LOG_LEVEL")
+    # TASK-1180 C-1: the shared bootstrap `LOG_LEVEL` only — `STT_LOG_LEVEL` is
+    # retired. The live level is the platform `logLevel` (`hope_obs.apply_log_config`).
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = Field(
+        default="INFO", validation_alias=AliasChoices("LOG_LEVEL", "log_level")
     )
 
     @field_validator("log_level", mode="before")
     @classmethod
     def _normalize_log_level(cls, v: str) -> str:
-        """Accept case-insensitive log level values (e.g. 'info' -> 'INFO')."""
+        """Case-insensitive, and the log-line contract's spellings (``warn``, ``fatal``,
+        ``trace``) map onto the stdlib names, since ``LOG_LEVEL`` is shared with the gateway."""
         if isinstance(v, str):
-            return v.upper()
+            upper = v.strip().upper()
+            return _CONTRACT_LEVEL_NAMES.get(upper, upper)
         return v
 
     # CORS — EMPTY by default. stt handles PHI audio, and the browser never

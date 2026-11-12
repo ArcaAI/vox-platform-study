@@ -1,7 +1,7 @@
 """TDD tests for request lifecycle logging (Task 2.4) and generation audit (Task 2.5).
 
 Tests cover:
-- RequestLoggingMiddleware: start, complete, failed events with latency
+- AccessLogMiddleware: one http.request line per request, with latency (TASK-1180)
 - GenerationAuditLogger: structured audit events for HIPAA compliance
 - End-to-end endpoint integration for generation audit
 
@@ -132,23 +132,20 @@ async def client(app):
 
 
 class TestRequestStartLogged:
-    """request.start event is emitted at the beginning of every request."""
+    """TASK-1180: there is no "request started" line (contract §4.2) — one line per request."""
 
     @pytest.mark.asyncio
     async def test_request_start_logged(self, client):
         with structlog.testing.capture_logs() as cap_logs:
             await client.get(_NON_PROBE_PATH)
 
-        start_logs = [log_line for log_line in cap_logs if log_line.get("event") == "request.start"]
-        assert (
-            len(start_logs) >= 1
-        ), f"Expected request.start, got events: {[log_line.get('event') for log_line in cap_logs]}"
-        assert start_logs[0]["method"] == "GET"
-        assert start_logs[0]["path"] == _NON_PROBE_PATH
+        events = [log_line.get("event") for log_line in cap_logs]
+        assert "request.start" not in events
+        assert events.count("http.request") == 1, events
 
 
 class TestRequestCompleteLogged:
-    """request.complete event is emitted when a request finishes successfully."""
+    """``http.request`` is emitted once when a request finishes (TASK-1180)."""
 
     @pytest.mark.asyncio
     async def test_request_complete_logged(self, client):
@@ -157,20 +154,23 @@ class TestRequestCompleteLogged:
 
         assert resp.status_code in _UNROUTED_STATUSES  # see _UNROUTED_STATUSES
         complete_logs = [
-            log_line for log_line in cap_logs if log_line.get("event") == "request.complete"
+            log_line for log_line in cap_logs if log_line.get("event") == "http.request"
         ]
         assert (
-            len(complete_logs) >= 1
-        ), f"Expected request.complete, got events: {[log_line.get('event') for log_line in cap_logs]}"
+            len(complete_logs) == 1
+        ), f"Expected http.request, got events: {[log_line.get('event') for log_line in cap_logs]}"
         log = complete_logs[0]
         assert log["method"] == "GET"
-        assert log["path"] == _NON_PROBE_PATH
-        assert log["status_code"] in _UNROUTED_STATUSES
-        assert "duration_ms" in log
+        # The route TEMPLATE, never the raw path; an unrouted path has none.
+        assert log["route"] == "<unmatched>"
+        assert "path" not in log
+        assert log["statusCode"] in _UNROUTED_STATUSES
+        assert log["log_level"] == "info"
+        assert "durationMs" in log
 
 
 class TestRequestFailedLogged:
-    """request.failed event is emitted when an unhandled exception occurs."""
+    """An unhandled exception is a ``statusCode: 500`` access line at warn, with no error text."""
 
     @pytest.mark.asyncio
     async def test_request_failed_logged(self, app):
@@ -184,21 +184,23 @@ class TestRequestFailedLogged:
                 _resp = await c.get("/api/v1/_test_explode")
 
         failed_logs = [
-            log_line for log_line in cap_logs if log_line.get("event") == "request.failed"
+            log_line for log_line in cap_logs if log_line.get("event") == "http.request"
         ]
         assert (
-            len(failed_logs) >= 1
-        ), f"Expected request.failed, got events: {[log_line.get('event') for log_line in cap_logs]}"
+            len(failed_logs) == 1
+        ), f"Expected http.request, got events: {[log_line.get('event') for log_line in cap_logs]}"
         log = failed_logs[0]
         assert log["method"] == "GET"
-        assert log["path"] == "/api/v1/_test_explode"
-        assert "duration_ms" in log
+        assert log["route"] == "/api/v1/_test_explode"
+        assert log["statusCode"] == 500
+        assert log["log_level"] == "warning"
+        assert "durationMs" in log
         assert "error" not in log  # never str(exc): it can carry PHI
-        assert log["error_type"] == "RuntimeError"
+        assert log["errorType"] == "RuntimeError"
 
 
 class TestDurationMsPositive:
-    """duration_ms in request.complete must be a positive number."""
+    """durationMs on the access line must be a positive number."""
 
     @pytest.mark.asyncio
     async def test_duration_ms_is_positive(self, client):
@@ -206,10 +208,10 @@ class TestDurationMsPositive:
             await client.get(_NON_PROBE_PATH)
 
         complete_logs = [
-            log_line for log_line in cap_logs if log_line.get("event") == "request.complete"
+            log_line for log_line in cap_logs if log_line.get("event") == "http.request"
         ]
-        assert len(complete_logs) >= 1
-        assert complete_logs[0]["duration_ms"] > 0
+        assert len(complete_logs) == 1
+        assert complete_logs[0]["durationMs"] > 0
 
 
 class TestLoggingIncludesRequestId:
@@ -241,8 +243,8 @@ class TestLoggingIncludesRequestId:
         assert resp.status_code == 200
         assert captured_ctx.get("requestId") == "trace-abc-789"
 
-        start_logs = [log_line for log_line in cap_logs if log_line.get("event") == "request.start"]
-        assert len(start_logs) >= 1
+        access_logs = [log_line for log_line in cap_logs if log_line.get("event") == "http.request"]
+        assert len(access_logs) == 1
 
 
 # ═══════════════════════════════════════════════════════════════════════════

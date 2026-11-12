@@ -24,9 +24,9 @@ fleet-wide standard requires that TTS never had before:
       ``"production"`` function default finding F-09 flagged (now deleted
       entirely, since the parameter it lived on no longer exists);
   (f) the request-context / access-log middlewares hope_obs installs: exactly
-      one ``X-Request-ID`` echoed, ``X-Tenant-Id`` -> ``tenant_id`` on the log
-      line, one ``request.complete`` JSON line per request carrying
-      ``request_id`` and ``duration_ms``, and ``traceId`` on that line once a
+      one ``X-Request-ID`` echoed, ``X-Tenant-Id`` -> ``tenantId`` on the log
+      line, one ``http.request`` JSON line per request carrying
+      ``requestId`` and ``durationMs`` (TASK-1180), and ``traceId`` on that line once a
       span is active (F-05 — TTS had none of this before).
 """
 
@@ -410,10 +410,10 @@ class TestRequestContextAndAccessLog:
                 )
         assert response.status_code == 200
         lines = _json_lines(stream)
-        complete = next(line for line in lines if line["event"] == "request.complete")
-        assert complete["request_id"] == "req-track-me"
-        assert isinstance(complete["duration_ms"], (int, float))
-        assert complete["status_code"] == 200
+        complete = next(line for line in lines if line["message"] == "http.request")
+        assert complete["requestId"] == "req-track-me"
+        assert isinstance(complete["durationMs"], (int, float))
+        assert complete["statusCode"] == 200
 
     async def test_tenant_id_header_appears_as_tenant_id_on_the_log_line(self) -> None:
         from tts.main import create_app
@@ -427,8 +427,8 @@ class TestRequestContextAndAccessLog:
                     headers={"X-Request-ID": "req-tenant", "X-Tenant-Id": "tenant-abc-123"},
                 )
         lines = _json_lines(stream)
-        complete = next(line for line in lines if line["event"] == "request.complete")
-        assert complete["tenant_id"] == "tenant-abc-123"
+        complete = next(line for line in lines if line["message"] == "http.request")
+        assert complete["tenantId"] == "tenant-abc-123"
 
     async def test_tenant_id_absent_when_header_not_sent(self) -> None:
         from tts.main import create_app
@@ -439,8 +439,8 @@ class TestRequestContextAndAccessLog:
             async with AsyncClient(transport=transport, base_url="http://test") as client:
                 await client.get("/api/v1/voices", headers={"X-Request-ID": "req-no-tenant"})
         lines = _json_lines(stream)
-        complete = next(line for line in lines if line["event"] == "request.complete")
-        assert "tenant_id" not in complete
+        complete = next(line for line in lines if line["message"] == "http.request")
+        assert "tenantId" not in complete
 
     async def test_trace_id_appears_on_log_lines_when_tracing_enabled(self) -> None:
         """F-05 — TTS had zero trace correlation on log lines before this.
@@ -459,7 +459,7 @@ class TestRequestContextAndAccessLog:
                 response = await client.get("/api/v1/voices")
         assert response.status_code == 200
         lines = _json_lines(stream)
-        complete = next(line for line in lines if line["event"] == "request.complete")
+        complete = next(line for line in lines if line["message"] == "http.request")
         assert "traceId" in complete
         assert len(complete["traceId"]) == 32
         assert "spanId" in complete
@@ -475,7 +475,7 @@ class TestRequestContextAndAccessLog:
                 response = await client.get("/api/v1/voices")
         assert response.status_code == 200
         lines = _json_lines(stream)
-        complete = next(line for line in lines if line["event"] == "request.complete")
+        complete = next(line for line in lines if line["message"] == "http.request")
         assert "traceId" not in complete
 
 

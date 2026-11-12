@@ -1,21 +1,31 @@
-"""Structured logging for the HOPE Python services (TASK-987 R-3).
+"""Structured logging for the HOPE Python services (TASK-987 R-3, TASK-1180).
 
 One chain, two entrances. structlog loggers and stdlib loggers both render
-through the SAME processor chain to JSON on stdout, so a ``httpx``,
-``uvicorn.error`` or ``transformers`` record is as queryable in Loki as a line
-the service wrote itself.
+through the SAME processor chain to one JSON object per line on stdout, so a
+``httpx``, ``uvicorn`` or ``transformers`` record is as queryable in Loki as a
+line the service wrote itself (finding F-05).
 
-That bridge is finding F-05: only one of six services had it, so in the other
-five a third-party record landed as unparsed text beside the JSON. The shape
-here is STT's — ``structlog.stdlib.ProcessorFormatter`` with the shared chain as
-``foreign_pre_chain`` — because it was the only one that worked.
+Every line follows the log-line contract
+(``docs/operations/observability/log-line-contract.md``; machine half
+``tests/contracts/log-line.fixture.json``):
 
-Logs leave the process on **stdout only**. Alloy tails every pod in the
-namespace and writes to Loki, so an OTLP log exporter would be a second copy
-with a different shape (finding F-10). There is deliberately no
-``LoggerProvider`` and no ``OTLPLogExporter`` in this package; correlation
-survives because ``traceId``/``spanId`` are fields on the JSON line and Grafana
-joins Loki → Tempo on them.
+* keys ``timestamp`` (ISO UTC, ms, ``Z``), ``level`` (``trace`` … ``fatal``),
+  ``message``, ``service``, ``version``, ``env``, ``logger``; ``traceId`` /
+  ``spanId`` inside a span; ``requestId`` / ``tenantId`` / ``agentSlug`` when
+  bound; ``error: {type, message, stack}`` on an exception;
+* a payload key that collides with a line key is renamed ``payload_<key>``, so a
+  caller's ``service=`` can never overwrite the line's own ``service``;
+* PHI and credentials are redacted (``hope_obs.redaction``) and a line is at
+  most 16 384 bytes — long strings and the stack are cut first, then the line is
+  marked ``truncated: true``.
+
+Logs leave the process on **stdout only**. The node agent tails the pod and
+forwards to the OTel Collector; there is deliberately no ``LoggerProvider`` and
+no ``OTLPLogExporter`` here (finding F-10).
+
+Levels: ``LOG_LEVEL`` is the bootstrap level. Third-party wire loggers are
+capped at ``warn`` whatever ``LOG_LEVEL`` says (contract §4.7). The platform
+``logLevel`` / ``logLevels`` settings are applied live by ``apply_log_config``.
 
 Event names are ``<service>.<area>.<event>``: a stable snake_case literal, with
 every variable as a field. ``logger.info("stt.session.started",
@@ -25,15 +35,23 @@ event into a million distinct ones.
 
 from __future__ import annotations
 
+import json
 import logging
 import sys
-from typing import cast
+import time
+import traceback
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any, TextIO, TypeVar, cast
 
 import structlog
 from opentelemetry import trace
 from structlog.typing import EventDict, Processor, WrappedLogger
 
+from hope_obs import contract
 from hope_obs.config import ObservabilityConfig
+from hope_obs.redaction import TRUNCATION_MARK, redact_event_dict, redact_string
 
 # Guard for R-3's idempotence requirement. A second call — from a test, from a
 # worker re-entry, from a service that configures logging early and then calls
@@ -42,6 +60,265 @@ from hope_obs.config import ObservabilityConfig
 _SETUP_DONE = False
 
 _FALLBACK_LEVEL = logging.INFO
+TRACE_LEVEL = contract.LEVEL_NUMBERS["trace"]
+
+#: Third-party loggers capped at ``warn`` regardless of ``LOG_LEVEL`` (contract
+#: §4.7, L-2/PY-11). On dev, ``websockets.client`` + ``httpcore`` debug was 72% of
+#: STT's lines, and httpx INFO logged every outbound URL with its query string.
+#: Only a ``logLevels`` override raises one.
+THIRD_PARTY_LOGGERS: tuple[str, ...] = (
+    "httpx",
+    "httpcore",
+    "urllib3",
+    "websockets",
+    "botocore",
+    "dramatiq",
+    # temporalio's SDK internals. NOT the `temporalio` parent: `temporalio.activity`
+    # and `temporalio.workflow` are the loggers under `activity.logger` /
+    # `workflow.logger`, which carry the harness's OWN lines, so they follow the
+    # service level like any other application logger.
+    "temporalio.worker",
+    "temporalio.service",
+    "temporalio.client",
+    "temporalio.bridge",
+    "temporalio.runtime",
+    "temporalio.nexus",
+    "temporalio.contrib",
+    "temporalio.testing",
+    "uvicorn.access",
+)
+THIRD_PARTY_LEVEL = logging.WARNING
+
+#: uvicorn installs a plain-text handler on ``uvicorn`` and ``uvicorn.access``
+#: with propagation off (PY-1). All three are bridged into the root chain.
+_UVICORN_LOGGERS: tuple[str, ...] = ("uvicorn", "uvicorn.error", "uvicorn.access")
+
+#: Keys the LINE owns. A payload key with one of these names is renamed
+#: ``payload_<key>`` before the line's own value is stamped (PY-5).
+LINE_KEYS = frozenset(
+    {
+        "timestamp",
+        "level",
+        "message",
+        "service",
+        "version",
+        "env",
+        "logger",
+        "traceId",
+        "spanId",
+        "truncated",
+    }
+)
+
+#: Legacy snake_case context keys fold into the contract's camelCase names.
+_LEGACY_CONTEXT_KEYS: dict[str, str] = {"request_id": "requestId", "tenant_id": "tenantId"}
+#: Other legacy keys keep their value under a non-forbidden name.
+_LEGACY_RENAMED_KEYS: tuple[str, ...] = ("context", "msg", "severity", "timestampMs")
+
+_METHOD_LEVELS: dict[str, str] = {
+    "trace": "trace",
+    "debug": "debug",
+    "info": "info",
+    "msg": "info",
+    "warn": "warn",
+    "warning": "warn",
+    "error": "error",
+    "exception": "error",
+    "critical": "fatal",
+    "fatal": "fatal",
+}
+
+#: Stack kept (characters, from the END — Python puts the raise site last) and
+#: string length allowed, per shrinking round of an oversize line.
+_SHRINK_ROUNDS: tuple[tuple[int | None, int], ...] = (
+    (None, 8192),
+    (2048, 4096),
+    (512, 1024),
+    (128, 256),
+)
+_SHRINK_LIST_ITEMS = 32
+_STACK_TRUNCATION_MARK = "[truncated]…"
+_MINIMAL_KEYS: tuple[str, ...] = (
+    *contract.REQUIRED_KEYS,
+    "traceId",
+    "spanId",
+    "requestId",
+    "tenantId",
+    "userId",
+    "agentSlug",
+)
+
+_LOGGED_ATTR = "_hope_obs_logged"
+
+E = TypeVar("E")
+
+
+def contract_level_name(levelno: int) -> str:
+    """A stdlib level number as one of the six contract levels."""
+    if levelno >= logging.CRITICAL:
+        return "fatal"
+    if levelno >= logging.ERROR:
+        return "error"
+    if levelno >= logging.WARNING:
+        return "warn"
+    if levelno >= logging.INFO:
+        return "info"
+    if levelno >= logging.DEBUG:
+        return "debug"
+    return "trace"
+
+
+def _record(event_dict: EventDict) -> logging.LogRecord | None:
+    record = event_dict.get("_record")
+    return record if isinstance(record, logging.LogRecord) else None
+
+
+#: Attributes every ``LogRecord`` has; anything else on a record came from ``extra=``.
+_STANDARD_RECORD_ATTRS = frozenset(logging.makeLogRecord({}).__dict__) | {"message", "asctime"}
+#: ``extra`` keys third-party libraries add that are not fields (uvicorn's ANSI copy).
+_IGNORED_EXTRAS = frozenset({"color_message"})
+
+
+def _add_record_extras(
+    _logger: WrappedLogger, _method_name: str, event_dict: EventDict
+) -> EventDict:
+    """A stdlib record's ``extra=`` keys become fields, so a stdlib module can log the
+    contract shape — ``logger.info("stt.storage.uploaded", extra={"object": ref})`` —
+    instead of formatting values into its message (PY-10)."""
+    record = _record(event_dict)
+    if record is None:
+        return event_dict
+    for key, value in record.__dict__.items():
+        if key in _STANDARD_RECORD_ATTRS or key in _IGNORED_EXTRAS or key.startswith("_"):
+            continue
+        event_dict.setdefault(key, value)
+    return event_dict
+
+
+def _protect_line_keys(
+    _logger: WrappedLogger, _method_name: str, event_dict: EventDict
+) -> EventDict:
+    """Move payload keys off the names the line owns, and off the legacy names."""
+    for key in [key for key in event_dict if key in LINE_KEYS]:
+        event_dict[f"payload_{key}"] = event_dict.pop(key)
+    for snake, camel in _LEGACY_CONTEXT_KEYS.items():
+        if snake in event_dict:
+            value = event_dict.pop(snake)
+            event_dict.setdefault(camel, value)
+    for key in _LEGACY_RENAMED_KEYS:
+        if key in event_dict:
+            event_dict[f"payload_{key}"] = event_dict.pop(key)
+    return event_dict
+
+
+def _add_logger_name(logger: WrappedLogger, _method_name: str, event_dict: EventDict) -> EventDict:
+    record = _record(event_dict)
+    name = record.name if record is not None else getattr(logger, "name", None)
+    event_dict["logger"] = name or "root"
+    return event_dict
+
+
+def _add_level(_logger: WrappedLogger, method_name: str, event_dict: EventDict) -> EventDict:
+    record = _record(event_dict)
+    event_dict["level"] = (
+        contract_level_name(record.levelno)
+        if record is not None
+        else _METHOD_LEVELS.get(method_name, "info")
+    )
+    return event_dict
+
+
+def _add_timestamp(_logger: WrappedLogger, _method_name: str, event_dict: EventDict) -> EventDict:
+    """ISO-8601 UTC with millisecond precision and a ``Z``."""
+    record = _record(event_dict)
+    moment = datetime.fromtimestamp(record.created if record else time.time(), UTC)
+    event_dict["timestamp"] = (
+        f"{moment.strftime('%Y-%m-%dT%H:%M:%S')}.{moment.microsecond // 1000:03d}Z"
+    )
+    return event_dict
+
+
+def _exc_tuple(exc_info: Any) -> tuple[type[BaseException], BaseException, Any] | None:
+    if exc_info is None or exc_info is False:
+        return None
+    if isinstance(exc_info, BaseException):
+        return type(exc_info), exc_info, exc_info.__traceback__
+    if isinstance(exc_info, tuple) and len(exc_info) == 3 and exc_info[1] is not None:
+        return cast("tuple[type[BaseException], BaseException, Any]", exc_info)
+    current = sys.exc_info()
+    if current[1] is None:
+        return None
+    return cast("tuple[type[BaseException], BaseException, Any]", current)
+
+
+def _safe_str(value: object) -> str:
+    try:
+        return str(value)
+    except Exception:  # noqa: BLE001 - an unprintable exception must not lose the line
+        return f"<unprintable {type(value).__name__}>"
+
+
+def _is_validation_error(value: BaseException) -> bool:
+    """A pydantic ``ValidationError``, without importing pydantic (a worker may not have it)."""
+    return type(value).__module__.startswith(("pydantic", "pydantic_core")) and callable(
+        getattr(value, "error_count", None)
+    )
+
+
+def _exception_message_and_stack(
+    exc_type: type[BaseException], value: BaseException, tb: Any
+) -> tuple[str, str]:
+    """The exception's message and stack, safe for a log line.
+
+    A pydantic ``ValidationError``'s text echoes every ``input_value`` — request
+    bodies, i.e. clinical text on this platform (PY-2). Its message becomes the
+    error count, and its stack keeps the frames with that same safe last line.
+    """
+    if _is_validation_error(value):
+        try:
+            count = int(value.error_count())  # type: ignore[attr-defined]
+        except Exception:  # noqa: BLE001 - fall back to a count-free message
+            count = 0
+        message = f"{count} validation error{'' if count == 1 else 's'}"
+        frames = "".join(traceback.format_tb(tb)) if tb is not None else ""
+        return (
+            message,
+            f"Traceback (most recent call last):\n{frames}{exc_type.__name__}: {message}\n",
+        )
+    return _safe_str(value), "".join(traceback.format_exception(exc_type, value, tb))
+
+
+def _is_error_object(value: object) -> bool:
+    return isinstance(value, Mapping) and isinstance(value.get("type"), str)
+
+
+def _render_error(_logger: WrappedLogger, _method_name: str, event_dict: EventDict) -> EventDict:
+    """``exc_info`` → ``error: {type, message, stack}``; a bare ``error=`` → an object too.
+
+    Many call sites pass ``error=str(exc)`` (often beside ``error_type=``). The
+    contract needs an object with a ``type``, so a non-object ``error`` becomes
+    ``{"type": <error_type or the exception class or "Error">, "message": ...}``.
+    """
+    exc = _exc_tuple(event_dict.pop("exc_info", None))
+    if exc is not None:
+        exc_type, value, tb = exc
+        message, stack = _exception_message_and_stack(exc_type, value, tb)
+        prior = event_dict.pop("error", None)
+        if prior is not None and not _is_error_object(prior) and _safe_str(prior) != message:
+            event_dict["payload_error"] = prior
+        event_dict["error"] = {"type": exc_type.__name__, "message": message, "stack": stack}
+    elif "error" in event_dict and not _is_error_object(event_dict["error"]):
+        raw = event_dict["error"]
+        if isinstance(raw, BaseException):
+            message, _stack = _exception_message_and_stack(type(raw), raw, None)
+            event_dict["error"] = {"type": type(raw).__name__, "message": message}
+        else:
+            error_type = event_dict.get("error_type")
+            event_dict["error"] = {
+                "type": error_type if isinstance(error_type, str) and error_type else "Error",
+                "message": raw if isinstance(raw, str) else _safe_str(raw),
+            }
+    return event_dict
 
 
 def _add_otel_context(
@@ -69,105 +346,411 @@ def _add_otel_context(
     return event_dict
 
 
-#: camelCase context key -> legacy snake_case alias. The camelCase names are the
-#: contract (they match ``traceId``/``spanId`` and the gateway's log fields); the
-#: aliases exist ONLY so dashboards and alerts written against the old names keep
-#: matching for one release. Remove ``_add_legacy_aliases`` and this table
-#: together in the release after it lands.
-_LEGACY_ALIASES: dict[str, str] = {
-    "requestId": "request_id",
-    "tenantId": "tenant_id",
-}
+def _resource_stamp(config: ObservabilityConfig) -> Processor:
+    """``service``/``version``/``env`` from the config. The line's own values always win."""
+    service = config.service_name or "unknown"
+    version = config.service_version or "unknown"
+    env = config.deployment_environment or "unknown"
+
+    def stamp(_logger: WrappedLogger, _method_name: str, event_dict: EventDict) -> EventDict:
+        event_dict["service"] = service
+        event_dict["version"] = version
+        event_dict["env"] = env
+        return event_dict
+
+    return stamp
 
 
-def _add_legacy_aliases(
+def _event_to_message(
     _logger: WrappedLogger, _method_name: str, event_dict: EventDict
 ) -> EventDict:
-    """Emit ``request_id``/``tenant_id`` beside ``requestId``/``tenantId``.
-
-    Temporary (removable next release). An explicit binding of the snake_case
-    name is left alone.
-    """
-    for camel, snake in _LEGACY_ALIASES.items():
-        if camel in event_dict:
-            event_dict.setdefault(snake, event_dict[camel])
+    """structlog's ``event`` is the contract's ``message``; it is never empty."""
+    event = event_dict.pop("event", None)
+    text = event if isinstance(event, str) else ("" if event is None else _safe_str(event))
+    event_dict["message"] = text or "-"
     return event_dict
 
 
-def _service_stamp(service_name: str) -> Processor:
-    """Every line carries ``service``; an explicit binding still wins."""
+def _precap(value: Any, depth: int, cut: list[bool]) -> Any:
+    if isinstance(value, str):
+        if len(value) <= contract.MAX_LINE_BYTES:
+            return value
+        cut[0] = True
+        return value[: contract.MAX_LINE_BYTES] + TRUNCATION_MARK
+    if depth >= 4:
+        return value
+    if isinstance(value, Mapping):
+        return {key: _precap(item, depth + 1, cut) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_precap(item, depth + 1, cut) for item in value]
+    return value
 
-    def add_service(_logger: WrappedLogger, _method_name: str, event_dict: EventDict) -> EventDict:
-        event_dict.setdefault("service", service_name)
-        return event_dict
 
-    return add_service
+def _cut_oversize_strings(
+    _logger: WrappedLogger, _method_name: str, event_dict: EventDict
+) -> EventDict:
+    """Cut any string that alone exceeds the line cap BEFORE redaction scans it.
+
+    It could never be rendered whole anyway, and pattern-scanning a 1 MB field on
+    every call is a cost the log path must not pay. Marks the line ``truncated``.
+    """
+    cut = [False]
+    for key in list(event_dict):
+        if not key.startswith("_"):
+            event_dict[key] = _precap(event_dict[key], 0, cut)
+    if cut[0]:
+        event_dict["truncated"] = True
+    return event_dict
 
 
-def _shared_processors(service_name: str) -> list[Processor]:
-    """The R-3 chain, in the order R-3 fixes it.
+def _redact(_logger: WrappedLogger, _method_name: str, event_dict: EventDict) -> EventDict:
+    return redact_event_dict(cast("dict[str, Any]", event_dict))
 
-    Order is part of the contract: ``merge_contextvars`` first so bound request
-    context is present for everything after it, ``format_exc_info`` after
-    ``StackInfoRenderer``, ``JSONRenderer`` last (added by the caller, because
-    the structlog and stdlib entrances terminate differently).
+
+def _shared_processors(config: ObservabilityConfig) -> list[Processor]:
+    """The chain both entrances run, in order.
+
+    ``merge_contextvars`` first so bound request context is present for
+    everything after it; the line-key guard BEFORE anything stamps a line key;
+    redaction last, so it sees the final shape. The renderer is added by the
+    caller, because the structlog and stdlib entrances terminate differently.
     """
     return [
         structlog.contextvars.merge_contextvars,
-        _service_stamp(service_name),
-        _add_otel_context,
-        _add_legacy_aliases,
-        structlog.stdlib.add_logger_name,
-        structlog.stdlib.add_log_level,
+        _add_record_extras,
+        _protect_line_keys,
+        _add_logger_name,
+        _add_level,
         structlog.stdlib.PositionalArgumentsFormatter(),
-        structlog.processors.TimeStamper(fmt="iso", utc=True),
+        _add_timestamp,
         structlog.processors.StackInfoRenderer(),
-        structlog.processors.format_exc_info,
-        structlog.processors.UnicodeDecoder(),
+        _render_error,
+        _add_otel_context,
+        _resource_stamp(config),
+        _event_to_message,
+        _cut_oversize_strings,
+        _redact,
     ]
 
 
-def resolve_log_level(value: str) -> int:
-    """Accept a level name (``INFO``, ``info``) or a number (``20``).
+# --------------------------------------------------------------------------- rendering
 
-    Both spellings are in live use across the fleet's env files, and an
-    unrecognised value falls back to INFO rather than raising: a typo in
+
+def _json_default(value: object) -> str:
+    return redact_string(repr(value))
+
+
+def _stringify_keys(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return {str(key): _stringify_keys(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_stringify_keys(item) for item in value]
+    return value
+
+
+def _dumps(event_dict: Mapping[str, Any]) -> str:
+    # ensure_ascii: the line is pure ASCII, so its length IS its byte size.
+    try:
+        return json.dumps(event_dict, default=_json_default, separators=(",", ":"))
+    except (TypeError, ValueError):
+        return json.dumps(_stringify_keys(event_dict), default=_json_default, separators=(",", ":"))
+
+
+def _cap(value: Any, string_limit: int | None) -> Any:
+    if isinstance(value, str):
+        if string_limit is None or len(value) <= string_limit:
+            return value
+        return value[:string_limit] + TRUNCATION_MARK
+    if string_limit is None:
+        return value
+    if isinstance(value, Mapping):
+        return {key: _cap(item, string_limit) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        items = [_cap(item, string_limit) for item in value[:_SHRINK_LIST_ITEMS]]
+        if len(value) > _SHRINK_LIST_ITEMS:
+            items.append(TRUNCATION_MARK)
+        return items
+    return value
+
+
+def _cap_stack(error: Any, stack_limit: int) -> Any:
+    if not isinstance(error, Mapping):
+        return error
+    stack = error.get("stack")
+    if not isinstance(stack, str) or len(stack) <= stack_limit:
+        return error
+    return {**error, "stack": _STACK_TRUNCATION_MARK + stack[-stack_limit:]}
+
+
+def render_line(event_dict: Mapping[str, Any]) -> str:
+    """One contract line, at most ``MAX_LINE_BYTES`` (contract §2, CP-4).
+
+    A line over the cap is shrunk in rounds — the stack first, then every long
+    string — and marked ``truncated: true``. If no round fits (a payload of
+    thousands of small keys), only the required keys, the correlation ids and the
+    error type are kept.
+    """
+    line = _dumps(event_dict)
+    if len(line) <= contract.MAX_LINE_BYTES:
+        return line
+
+    work: dict[str, Any] = {**event_dict, "truncated": True}
+    for string_limit, stack_limit in _SHRINK_ROUNDS:
+        work = {
+            key: _cap(_cap_stack(value, stack_limit) if key == "error" else value, string_limit)
+            for key, value in work.items()
+        }
+        line = _dumps(work)
+        if len(line) <= contract.MAX_LINE_BYTES:
+            return line
+
+    minimal: dict[str, Any] = {key: work[key] for key in _MINIMAL_KEYS if key in work}
+    error = work.get("error")
+    if isinstance(error, Mapping):
+        minimal["error"] = {"type": _safe_str(error.get("type"))}
+    minimal["truncated"] = True
+    return _dumps(_cap(minimal, 128))
+
+
+def _contract_json_renderer(
+    _logger: WrappedLogger, _method_name: str, event_dict: EventDict
+) -> str:
+    return render_line(event_dict)
+
+
+def _resolve_format(config: ObservabilityConfig, stream: TextIO) -> str:
+    """``json`` or ``pretty``. Unset means pretty on a TTY and json otherwise (PY-13)."""
+    if config.log_format in ("json", "pretty"):
+        return config.log_format
+    try:
+        return "pretty" if stream.isatty() else "json"
+    except Exception:  # noqa: BLE001 - a stream without isatty is not a terminal
+        return "json"
+
+
+# --------------------------------------------------------------------------- third-party lines
+
+
+def mark_logged(exc: E) -> E:
+    """Mark an exception as already logged, so a job runner's failure line is not a second copy.
+
+    Contract §4.1: one line per event. An actor that logs its own failure (with
+    its job context) and re-raises for the broker's retry marks the exception;
+    Dramatiq's "Failed to process message" line for it is then dropped. Returns
+    ``exc`` so the call reads ``raise mark_logged(exc)``. Never raises.
+    """
+    if isinstance(exc, BaseException):
+        try:
+            setattr(exc, _LOGGED_ATTR, True)
+        except Exception:  # noqa: BLE001, S110 - a frozen exception just stays unmarked
+            pass
+    return exc
+
+
+def _dramatiq_safe_arg(value: object) -> object:
+    """A Dramatiq message as ``actor(...)``: its args are audio URIs and patient ids (PY-3)."""
+    if type(value).__module__.startswith("dramatiq") and hasattr(value, "message_id"):
+        return f"{getattr(value, 'actor_name', 'message')}(...)"
+    return value
+
+
+class _ThirdPartyRecordFilter(logging.Filter):
+    """Strip Dramatiq message args, and drop its failure line for an already-logged error."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if not record.name.startswith("dramatiq"):
+            return True
+        if record.exc_info and getattr(record.exc_info[1], _LOGGED_ATTR, False):
+            return False
+        if isinstance(record.args, tuple):
+            record.args = tuple(_dramatiq_safe_arg(arg) for arg in record.args)
+        elif isinstance(record.args, Mapping):
+            record.args = {key: _dramatiq_safe_arg(arg) for key, arg in record.args.items()}
+        return True
+
+
+# --------------------------------------------------------------------------- levels
+
+
+def resolve_log_level(value: str) -> int:
+    """Accept a contract level (``warn``), a stdlib name (``WARNING``) or a number (``30``).
+
+    An unrecognised value falls back to INFO rather than raising: a typo in
     ``LOG_LEVEL`` must not stop a service from starting.
     """
     text = str(value).strip()
     if text.isdigit():
         return int(text)
+    if text.lower() in contract.LEVEL_NUMBERS:
+        return contract.LEVEL_NUMBERS[text.lower()]
     named = logging.getLevelName(text.upper())
     return named if isinstance(named, int) else _FALLBACK_LEVEL
 
 
+@dataclass
+class _LevelState:
+    """What ``apply_log_config`` last applied, so a refresh can undo a removed override."""
+
+    bootstrap: int = _FALLBACK_LEVEL
+    root: int = _FALLBACK_LEVEL
+    overrides: dict[str, int] = field(default_factory=dict)
+    applied_prefixes: set[str] = field(default_factory=set)
+    warned: set[tuple[str, str]] = field(default_factory=set)
+
+
+_LEVELS = _LevelState()
+
+
+def _apply_levels() -> None:
+    logging.getLogger().setLevel(_LEVELS.root)
+    for prefix in _LEVELS.applied_prefixes - set(_LEVELS.overrides):
+        logging.getLogger(prefix).setLevel(logging.NOTSET)
+    for name in THIRD_PARTY_LOGGERS:
+        logging.getLogger(name).setLevel(THIRD_PARTY_LEVEL)
+    for prefix, level in _LEVELS.overrides.items():
+        logging.getLogger(prefix).setLevel(level)
+    _LEVELS.applied_prefixes = set(_LEVELS.overrides)
+
+
+def _bridge_uvicorn() -> None:
+    """Route every uvicorn record through the root chain (PY-1).
+
+    uvicorn's ``LOGGING_CONFIG`` gives ``uvicorn`` and ``uvicorn.access`` a
+    plain-text handler with propagation off, and ``uvicorn.error`` propagates
+    into ``uvicorn``. Bridging only ``uvicorn.error`` left startup lines and
+    "Exception in ASGI application" tracebacks in plain text. Re-applied on every
+    ``configure_logging`` call, because ``python -m <svc>.main`` builds the app
+    before ``uvicorn.run`` installs its config, then imports the app again.
+    """
+    for name in _UVICORN_LOGGERS:
+        uvicorn_logger = logging.getLogger(name)
+        uvicorn_logger.handlers.clear()
+        uvicorn_logger.propagate = True
+
+
+def _warn_invalid(setting: str, value: object) -> None:
+    key = (setting, repr(value))
+    if key in _LEVELS.warned:
+        return
+    _LEVELS.warned.add(key)
+    get_logger("hope_obs.log_config").warning(
+        "hope_obs.log_config.invalid_level",
+        setting=setting,
+        value=_safe_str(value)[:64],
+        allowed=list(contract.LEVELS),
+    )
+
+
+def _level_or_none(setting: str, value: object) -> int | None:
+    if isinstance(value, str) and value in contract.LEVEL_NUMBERS:
+        return contract.LEVEL_NUMBERS[value]
+    _warn_invalid(setting, value)
+    return None
+
+
+def apply_log_config(block: object) -> None:
+    """Apply the platform ``observability`` block live (C-2). Never raises.
+
+    ``block`` is ``{"logLevel": "info", "logLevels": {"stt.streaming": "debug"}}``
+    from the gateway's effective-config route. ``None`` (the block is absent)
+    changes nothing. Inside a block, an absent ``logLevel`` means the bootstrap
+    ``LOG_LEVEL`` and an absent ``logLevels`` means no overrides, so removing an
+    override in the platform setting removes it here on the next refresh.
+
+    Levels are validated against the six contract levels; an invalid one is
+    ignored with ONE ``warn`` per distinct value, not one per refresh. A
+    ``logLevels`` key is a logger-name prefix, and is the only way to raise a
+    capped third-party logger.
+    """
+    if block is None:
+        return
+    if not isinstance(block, Mapping):
+        _warn_invalid("observability", block)
+        return
+
+    root = _LEVELS.root
+    raw_level = block.get("logLevel")
+    if raw_level is None:
+        root = _LEVELS.bootstrap
+    elif (level := _level_or_none("logLevel", raw_level)) is not None:
+        root = level
+
+    overrides = dict(_LEVELS.overrides)
+    raw_levels = block.get("logLevels")
+    if raw_levels is None:
+        overrides = {}
+    elif isinstance(raw_levels, Mapping):
+        overrides = {}
+        for prefix, value in raw_levels.items():
+            name = prefix.strip() if isinstance(prefix, str) else ""
+            if not name:
+                _warn_invalid("logLevels", prefix)
+                continue
+            if (level := _level_or_none(f"logLevels.{name}", value)) is not None:
+                overrides[name] = level
+    else:
+        _warn_invalid("logLevels", raw_levels)
+
+    if root == _LEVELS.root and overrides == _LEVELS.overrides:
+        return
+    _LEVELS.root = root
+    _LEVELS.overrides = overrides
+    _apply_levels()
+    # Operator question: "did my level change reach this pod, and when?"
+    get_logger("hope_obs.log_config").info(
+        "hope_obs.log_config.applied",
+        logLevel=contract_level_name(root),
+        logLevels={name: contract_level_name(level) for name, level in overrides.items()},
+    )
+
+
+# --------------------------------------------------------------------------- setup
+
+
 def configure_logging(config: ObservabilityConfig) -> None:
-    """Install the JSON logging chain on the root logger. Idempotent.
+    """Install the contract logging chain on the root logger. Idempotent.
 
     Call it once at startup, before any logger is used.
     ``configure_observability`` and ``configure_worker_observability`` both call
-    it, so a service that already called it directly pays nothing.
+    it, so a service that already called it directly pays nothing — except that
+    the uvicorn bridge and the third-party caps are re-applied, because uvicorn
+    may have installed its own config in between.
     """
     global _SETUP_DONE
+    _bridge_uvicorn()
     if _SETUP_DONE:
+        _apply_levels()
         return
     _SETUP_DONE = True
 
-    shared = _shared_processors(config.service_name)
+    shared = _shared_processors(config)
+    stream = sys.stdout
 
     structlog.configure(
-        processors=[*shared, structlog.stdlib.ProcessorFormatter.wrap_for_formatter],
+        processors=[
+            # Drop a disabled line BEFORE redaction and rendering pay for it.
+            structlog.stdlib.filter_by_level,
+            *shared,
+            structlog.stdlib.ProcessorFormatter.wrap_for_formatter,
+        ],
         wrapper_class=structlog.stdlib.BoundLogger,
         context_class=dict,
         logger_factory=structlog.stdlib.LoggerFactory(),
         cache_logger_on_first_use=True,
     )
 
+    renderer: Processor
+    if _resolve_format(config, stream) == "pretty":
+        renderer = structlog.dev.ConsoleRenderer(
+            event_key="message",
+            colors=stream.isatty(),
+            exception_formatter=structlog.dev.plain_traceback,
+        )
+    else:
+        renderer = _contract_json_renderer
+
     formatter = structlog.stdlib.ProcessorFormatter(
-        processors=[
-            structlog.stdlib.ProcessorFormatter.remove_processors_meta,
-            structlog.processors.JSONRenderer(),
-        ],
+        processors=[structlog.stdlib.ProcessorFormatter.remove_processors_meta, renderer],
         # The stdlib entrance: third-party records run the same chain (F-05).
         foreign_pre_chain=shared,
     )
@@ -176,23 +759,20 @@ def configure_logging(config: ObservabilityConfig) -> None:
     for existing in root.handlers[:]:
         root.removeHandler(existing)
 
-    handler = logging.StreamHandler(sys.stdout)
+    handler = logging.StreamHandler(stream)
     handler.setFormatter(formatter)
+    handler.addFilter(_ThirdPartyRecordFilter())
     root.addHandler(handler)
-    root.setLevel(resolve_log_level(config.log_level))
 
-    # `AccessLogMiddleware` replaces uvicorn's access log with a structured one
-    # that carries requestId/tenantId and a latency field; leaving both on
-    # would log every request twice in two different shapes.
-    logging.getLogger("uvicorn.access").disabled = True
+    bootstrap = resolve_log_level(config.log_level)
+    _LEVELS.bootstrap = bootstrap
+    _LEVELS.root = bootstrap
+    _LEVELS.overrides = {}
+    _LEVELS.warned = set()
+    _apply_levels()
 
-    # uvicorn installs its own handlers on `uvicorn.error` and turns off
-    # propagation. Clearing them and propagating routes uvicorn's own startup,
-    # shutdown and exception records through the chain above instead of out to
-    # a second, unstructured stream.
-    uvicorn_error = logging.getLogger("uvicorn.error")
-    uvicorn_error.handlers.clear()
-    uvicorn_error.propagate = True
+    # `warnings.warn` → the `py.warnings` logger → this chain, not raw stderr.
+    logging.captureWarnings(True)
 
 
 def get_logger(name: str) -> structlog.stdlib.BoundLogger:
@@ -210,8 +790,11 @@ def bind_request_context(**fields: str) -> None:
 
     Contextvars, so the binding follows the request through ``await`` points and
     does not leak to a concurrent one. ``RequestContextMiddleware`` binds
-    ``requestId`` and ``tenantId`` (camelCase, like ``traceId``); a handler may add its own, subject to the
-    PHI rules — an identifier goes through ``redact_id`` first.
+    ``requestId`` and ``tenantId`` (camelCase, like ``traceId``); the agent a
+    request runs for is bound with ``bind_agent_slug`` and renders as
+    ``agentSlug``. A handler may add its own fields, subject to the PHI rules — an
+    identifier goes through ``redact_id`` first. Bind the contract's camelCase
+    names; a snake_case ``request_id``/``tenant_id`` is folded into them.
     """
     structlog.contextvars.bind_contextvars(**fields)
 

@@ -41,17 +41,21 @@ for a service that needs to compose its own middleware stack, but the names
 here are the contract the services are written against.
 """
 
+from hope_obs import contract
 from hope_obs.config import ObservabilityConfig
 from hope_obs.logging import (
+    apply_log_config,
     bind_agent_slug,
     bind_request_context,
     bound_agent_slug,
     clear_request_context,
     configure_logging,
     get_logger,
+    mark_logged,
 )
 from hope_obs.phi import redact_id
 from hope_obs.propagation import outbound_context_headers
+from hope_obs.refresh import refresh_config_in_background
 from hope_obs.runtime import (
     WorkerObservability,
     configure_observability,
@@ -63,6 +67,9 @@ from hope_obs.tracing import get_tracer
 __all__ = [
     "ObservabilityConfig",
     "WorkerObservability",
+    "apply_log_config",
+    "contract",
+    "mark_logged",
     "bind_agent_slug",
     "bind_request_context",
     "bound_agent_slug",
@@ -74,5 +81,6 @@ __all__ = [
     "get_tracer",
     "outbound_context_headers",
     "redact_id",
+    "refresh_config_in_background",
     "shutdown_observability",
 ]

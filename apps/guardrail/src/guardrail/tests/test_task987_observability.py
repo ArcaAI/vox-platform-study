@@ -80,7 +80,7 @@ def _json_lines(stream: io.StringIO) -> list[dict]:
 
 
 def _request_complete_lines(stream: io.StringIO) -> list[dict]:
-    return [line for line in _json_lines(stream) if line.get("event") == "request.complete"]
+    return [line for line in _json_lines(stream) if line.get("message") == "http.request"]
 
 
 class TestNoEndpointConfigured:
@@ -153,9 +153,9 @@ class TestAccessLogAndRequestContext:
         lines = _request_complete_lines(stream)
         assert len(lines) == 1
         line = lines[0]
-        assert isinstance(line["request_id"], str) and line["request_id"]
-        assert isinstance(line["duration_ms"], int | float)
-        assert line["status_code"] in _UNROUTED_STATUSES
+        assert isinstance(line["requestId"], str) and line["requestId"]
+        assert isinstance(line["durationMs"], int | float)
+        assert line["statusCode"] in _UNROUTED_STATUSES
 
     async def test_inbound_request_id_is_echoed_exactly_once(self) -> None:
         app = create_app()
@@ -177,7 +177,7 @@ class TestAccessLogAndRequestContext:
         assert resp.status_code in _UNROUTED_STATUSES  # see _UNROUTED_STATUSES
         lines = _request_complete_lines(stream)
         assert len(lines) == 1
-        assert lines[0]["request_id"] == "req-abc-123"
+        assert lines[0]["requestId"] == "req-abc-123"
 
     async def test_inbound_tenant_id_appears_on_the_log_line(self) -> None:
         """F-07: guardrail decisions must be attributable per tenant
@@ -193,7 +193,7 @@ class TestAccessLogAndRequestContext:
         assert resp.status_code in _UNROUTED_STATUSES  # see _UNROUTED_STATUSES
         lines = _request_complete_lines(stream)
         assert len(lines) == 1
-        assert lines[0]["tenant_id"] == "tenant-xyz"
+        assert lines[0]["tenantId"] == "tenant-xyz"
 
     async def test_no_tenant_header_means_no_tenant_id_field(self) -> None:
         """Absent stays absent — the middleware never invents or defaults a
@@ -208,4 +208,4 @@ class TestAccessLogAndRequestContext:
         assert resp.status_code in _UNROUTED_STATUSES  # see _UNROUTED_STATUSES
         lines = _request_complete_lines(stream)
         assert len(lines) == 1
-        assert "tenant_id" not in lines[0]
+        assert "tenantId" not in lines[0]

@@ -28,6 +28,7 @@ from typing import Any, cast
 
 import httpx
 import structlog
+from hope_obs import apply_log_config
 
 from stt.core.loop_local import get_loop_local, reset_loop_locals
 
@@ -325,6 +326,9 @@ class EffectiveConfigClient:
             if not isinstance(payload, dict):
                 raise ValueError(f"expected a JSON object, got {type(payload).__name__}")
 
+            # TASK-1180 C-2: the platform `logLevel` / `logLevels`, applied live. An
+            # absent block changes nothing; `apply_log_config` never raises.
+            apply_log_config(payload.get("observability"))
             self._last_refresh_ok = True
             self._last_refresh_at = datetime.now(UTC)
             return EffectiveConfigSnapshot(raw=payload, ok=True, fetched_at=self._last_refresh_at)

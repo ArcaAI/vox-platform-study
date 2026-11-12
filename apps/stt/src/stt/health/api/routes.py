@@ -17,6 +17,7 @@ import structlog
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from hope_env import BuildInfoReader
+from hope_obs import refresh_config_in_background
 
 from stt.core.config.settings import get_settings
 from stt.core.storage.minio_client import get_minio_client
@@ -210,6 +211,15 @@ async def readiness_check() -> JSONResponse | dict[str, str]:
     streaming sessions — k8s removes it from the Service Endpoints on the
     next probe failure, no gateway-side routing change needed. See
     """
+    # TASK-1180 AC-5: the probe is the one caller guaranteed on an idle pod, so it
+    # starts the TTL-cached effective-config read (and with it the live log level)
+    # without waiting for it. Never blocks, fails or logs the probe.
+    try:
+        from stt.core.effective_config import get_effective_config_client
+
+        refresh_config_in_background(get_effective_config_client())
+    except Exception:  # noqa: BLE001, S110 - a config-plane problem never fails readiness
+        pass
     for check_fn in [_check_minio, _check_redis]:
         result = await check_fn()
         if result.status == HealthStatus.UNHEALTHY:
