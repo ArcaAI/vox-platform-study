@@ -148,31 +148,27 @@ def fastapi_app() -> FastAPI:
 
 
 class TestLogLevelPrecedence:
-    """`NLP_LOG_LEVEL` beats the bare `LOG_LEVEL`; both name and number work
-    (the two behaviours the retired `core/logging.py` documented at its old
-    lines 50-63, now provided by `hope_obs.config`/`hope_obs.logging`)."""
+    """The shared `LOG_LEVEL` is the one level name (TASK-1180 C-1 retired
+    `NLP_LOG_LEVEL`, which shadowed the platform level); name and number both work."""
 
-    def test_prefixed_name_wins_over_bare_name(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_prefixed_name_is_retired(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("NLP_LOG_LEVEL", "WARNING")
         monkeypatch.setenv("LOG_LEVEL", "DEBUG")
         config = build_observability_config()
-        assert config.log_level == "WARNING"
+        assert config.log_level == "DEBUG"
 
-    def test_bare_log_level_used_when_prefixed_unset(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("NLP_LOG_LEVEL", raising=False)
+    def test_bare_log_level_is_used(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("LOG_LEVEL", "ERROR")
         config = build_observability_config()
         assert config.log_level == "ERROR"
 
     def test_numeric_level_is_accepted(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("NLP_LOG_LEVEL", "30")
-        monkeypatch.delenv("LOG_LEVEL", raising=False)
+        monkeypatch.setenv("LOG_LEVEL", "30")
         setup_logging()
         assert logging.getLogger().level == logging.WARNING
 
     def test_named_level_is_accepted(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("NLP_LOG_LEVEL", "WARNING")
-        monkeypatch.delenv("LOG_LEVEL", raising=False)
+        monkeypatch.setenv("LOG_LEVEL", "warn")
         setup_logging()
         assert logging.getLogger().level == logging.WARNING
 
@@ -183,7 +179,7 @@ class TestLogOutputIsJson:
     def test_emits_valid_json_with_no_simple_format_prefix(
         self, capture_log_output: Capture, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        monkeypatch.setenv("NLP_LOG_LEVEL", "INFO")
+        monkeypatch.setenv("LOG_LEVEL", "INFO")
         setup_logging()
         stream = capture_log_output()
 
@@ -194,7 +190,7 @@ class TestLogOutputIsJson:
         # The retired SIMPLE_FORMAT was "[%(asctime)s] %(levelname)s - ...".
         assert not raw.startswith("["), f"still emitting SIMPLE_FORMAT text: {raw!r}"
         (line,) = _lines(stream)
-        assert line["event"] == "nlp.test.marker"
+        assert line["message"] == "nlp.test.marker"
         assert line["service"] == "nlp"
         assert line["logger"] == "nlp.test"
         assert "timestamp" in line

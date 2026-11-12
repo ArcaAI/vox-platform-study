@@ -31,6 +31,7 @@ from azure.cognitiveservices.speech import (
     transcription,
 )
 from hope_env import real_secret
+from hope_obs import redact_id
 
 from ..core import tenant_egress
 from ..core.config.settings import get_settings
@@ -493,7 +494,7 @@ class BatchTranscriptionService:
             # ----------------------------------------------------------
             # Step 1: Load models
             # ----------------------------------------------------------
-            logger.info(f"[{job_id}] Loading models...")
+            logger.debug("stt.batch.models_loading", extra={"job": redact_id(job_id)})
             model_start = time.time()
             models = await self._load_models(
                 pipeline_config, provider_overrides=provider_overrides, model_configs=model_configs
@@ -523,7 +524,7 @@ class BatchTranscriptionService:
             # ----------------------------------------------------------
             # Step 2: Preprocess audio
             # ----------------------------------------------------------
-            logger.info(f"[{job_id}] Preprocessing audio...")
+            logger.debug("stt.batch.preprocessing", extra={"job": redact_id(job_id)})
             preprocess_start = time.time()
             preprocessor = get_preprocessor()
             processed = await preprocessor.process(
@@ -597,7 +598,8 @@ class BatchTranscriptionService:
                     logger.info("[%s] Inline diarization ready", job_id)
                 except Exception as e:
                     logger.warning(
-                        f"[{job_id}] Failed to set up inline diarization (non-fatal): {e}"
+                        "stt.batch.inline_diarization_unavailable",
+                        extra={"job": redact_id(job_id), "error": e},
                     )
                     inline_identifier = None
 
@@ -606,7 +608,7 @@ class BatchTranscriptionService:
             # ----------------------------------------------------------
             effective_chunk_cb = chunk_callback
 
-            logger.info(f"[{job_id}] Running ASR inference...")
+            logger.debug("stt.batch.asr_running", extra={"job": redact_id(job_id)})
             inference_start = time.time()
 
             # TASK-880 — the AGENT's literal prompt is the only prompt channel
@@ -744,8 +746,7 @@ class BatchTranscriptionService:
                     ]
                 elif not processed.vad_applied:
                     logger.warning(
-                        f"[{job_id}] Diarization requires VAD but VAD was not applied. "
-                        f"Running Silero VAD fallback..."
+                        "stt.batch.diarization_vad_fallback", extra={"job": redact_id(job_id)}
                     )
                     try:
                         from ..vad.silero_service import get_vad_service
@@ -767,11 +768,14 @@ class BatchTranscriptionService:
                             for s in vad_result.segments
                         ]
                     except Exception as e:
-                        logger.warning(f"[{job_id}] VAD fallback failed: {e}")
+                        logger.warning(
+                            "stt.batch.vad_fallback_failed",
+                            extra={"job": redact_id(job_id), "error": e},
+                        )
                         if "vad_unavailable" not in degradations:
                             degradations.append("vad_unavailable")
 
-                logger.info(f"[{job_id}] Running speaker diarization...")
+                logger.debug("stt.batch.diarization_running", extra={"job": redact_id(job_id)})
                 diarization_raw = RawTranscription(text="", segments=diarization_segments)
                 try:
                     diarization_meta = await self._run_diarization(
@@ -790,7 +794,9 @@ class BatchTranscriptionService:
                             raw_result.segments, diarization_raw.segments
                         )
                 except Exception as e:
-                    logger.warning(f"[{job_id}] Diarization failed (non-fatal): {e}")
+                    logger.warning(
+                        "stt.batch.diarization_failed", extra={"job": redact_id(job_id), "error": e}
+                    )
                     if "diarization_unavailable" not in degradations:
                         degradations.append("diarization_unavailable")
 
@@ -814,12 +820,15 @@ class BatchTranscriptionService:
                         filename=processed_filename,
                     )
                 except Exception as e:
-                    logger.warning(f"[{job_id}] Processed audio upload failed (non-fatal): {e}")
+                    logger.warning(
+                        "stt.batch.processed_audio_upload_failed",
+                        extra={"job": redact_id(job_id), "error": e},
+                    )
 
             # ----------------------------------------------------------
             # Step 5: Postprocess
             # ----------------------------------------------------------
-            logger.info(f"[{job_id}] Postprocessing...")
+            logger.debug("stt.batch.postprocessing", extra={"job": redact_id(job_id)})
             postprocess_start = time.time()
             result = self._postprocess(
                 raw_result,
@@ -889,18 +898,25 @@ class BatchTranscriptionService:
             )
 
             logger.info(
-                f"[{job_id}] Transcription complete: {len(result.text)} chars, "
-                f"{result.processing_time_seconds:.2f}s "
-                f"(TTFW={timing.ttfw_seconds:.2f}s, "
-                f"preprocess={timing.preprocessing_seconds:.2f}s, "
-                f"inference={timing.inference_seconds:.2f}s, "
-                f"diarization={timing.diarization_seconds:.2f}s)"
+                "stt.batch.transcribed",
+                extra={
+                    "job": redact_id(job_id),
+                    "chars": len(result.text),
+                    "processingS": round(result.processing_time_seconds, 2),
+                    "ttfwS": round(timing.ttfw_seconds, 2),
+                    "preprocessS": round(timing.preprocessing_seconds, 2),
+                    "inferenceS": round(timing.inference_seconds, 2),
+                    "diarizationS": round(timing.diarization_seconds, 2),
+                },
             )
 
             return result
 
         except Exception as e:
-            logger.error(f"[{job_id}] Transcription failed: {e}")
+            logger.error(
+                "stt.batch.transcription_failed",
+                extra={"job": redact_id(job_id), "error_type": type(e).__name__},
+            )
             # Record the failed job + error type (engine is "unknown"
             # when the failure happened before the ASR model resolved).
             record_transcription(
@@ -1222,11 +1238,11 @@ class BatchTranscriptionService:
                 raise TranscriptionError(
                     f"No loader available for cloud ASR format {_asr_config.format}"
                 )
-            logger.info(f"Loading cloud ASR model (BYOK, uncached): {_asr_config.slug}")
+            logger.info("stt.batch.cloud_asr_loading", extra={"model": _asr_config.slug})
             models["asr"] = await _loader.load(_asr_config, provider_overrides=provider_overrides)
         elif asr_ref.is_inline and asr_ref.inline:
             # Inline model definition
-            logger.info(f"Loading inline ASR model: {asr_ref.inline.hf_model_id}")
+            logger.info("stt.batch.asr_model_loading", extra={"model": asr_ref.inline.hf_model_id})
             models["asr"] = await cache.get_or_load_inline(
                 asr_ref.inline, ModelTaskType.AUTOMATIC_SPEECH_RECOGNITION
             )
@@ -1244,17 +1260,21 @@ class BatchTranscriptionService:
             vad_ref = model_refs.vad
             try:
                 if vad_ref.is_inline and vad_ref.inline:
-                    logger.info(f"Loading inline VAD model: {vad_ref.inline.hf_model_id}")
+                    logger.info(
+                        "stt.batch.vad_model_loading", extra={"model": vad_ref.inline.hf_model_id}
+                    )
                     models["vad"] = await cache.get_or_load_inline(
                         vad_ref.inline, ModelTaskType.VOICE_ACTIVITY_DETECTION
                     )
                 elif vad_ref.slug and vad_ref.slug in model_configs:
                     models["vad"] = await cache.get_or_load(model_configs[vad_ref.slug])
                 else:
-                    logger.warning(f"VAD model '{vad_ref.identifier}' not found")
+                    logger.warning(
+                        "stt.batch.vad_model_not_found", extra={"model": vad_ref.identifier}
+                    )
                     models["vad"] = None
             except Exception as e:
-                logger.warning(f"Failed to load VAD model: {e}")
+                logger.warning("stt.batch.vad_model_load_failed", extra={"error": e})
                 models["vad"] = None
         else:
             if model_refs.vad:
@@ -1266,17 +1286,22 @@ class BatchTranscriptionService:
             denoise_ref = model_refs.denoise
             try:
                 if denoise_ref.is_inline and denoise_ref.inline:
-                    logger.info(f"Loading inline denoise model: {denoise_ref.inline.hf_model_id}")
+                    logger.info(
+                        "stt.batch.denoise_model_loading",
+                        extra={"model": denoise_ref.inline.hf_model_id},
+                    )
                     models["denoise"] = await cache.get_or_load_inline(
                         denoise_ref.inline, ModelTaskType.AUDIO_TO_AUDIO
                     )
                 elif denoise_ref.slug and denoise_ref.slug in model_configs:
                     models["denoise"] = await cache.get_or_load(model_configs[denoise_ref.slug])
                 else:
-                    logger.warning(f"Denoise model '{denoise_ref.identifier}' not found")
+                    logger.warning(
+                        "stt.batch.denoise_model_not_found", extra={"model": denoise_ref.identifier}
+                    )
                     models["denoise"] = None
             except Exception as e:
-                logger.warning(f"Failed to load denoise model: {e}")
+                logger.warning("stt.batch.denoise_model_load_failed", extra={"error": e})
                 models["denoise"] = None
         else:
             if model_refs.denoise:

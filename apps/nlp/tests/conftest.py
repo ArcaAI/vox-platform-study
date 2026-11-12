@@ -30,7 +30,7 @@ assert_source_tree(["nlp", "hope_env", "hope_runtime_models", "hope_obs"], __fil
 # existing handlers, `caplog`'s included).
 #
 # `test_observability.py` and `test_task883_logging_retirement.py` need a
-# FRESH reconfiguration per test (to see a monkeypatched `NLP_LOG_LEVEL`, a
+# FRESH reconfiguration per test (to see a monkeypatched `LOG_LEVEL`, a
 # different OTLP endpoint, ...); they carry their own MODULE-LOCAL autouse
 # fixture that resets `hope_obs.logging._SETUP_DONE` and is safe there
 # because neither file uses `caplog`.

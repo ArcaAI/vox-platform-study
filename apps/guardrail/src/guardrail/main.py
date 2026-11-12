@@ -523,5 +523,9 @@ if __name__ == "__main__":
         host=settings.host,
         port=settings.port,
         reload=settings.debug,
-        log_level=settings.log_level,
+        # TASK-1180 PY-1: no uvicorn logging config. This entrypoint builds the app
+        # (hope_obs logging) BEFORE uvicorn would install its plain-text handlers;
+        # levels are hope_obs's (`LOG_LEVEL` + the platform `logLevel`), and a
+        # contract level such as `warn` is not a uvicorn level name anyway.
+        log_config=None,
     )

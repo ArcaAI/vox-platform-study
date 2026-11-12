@@ -1,16 +1,19 @@
 import asyncio
 import json
-import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import WebSocket, WebSocketDisconnect
+from hope_obs import get_logger, redact_id
 
 from nlp.schemas.common import WebSocketMessage, WebSocketMessageType
 from nlp.utils import get_current_time
 
-logger = logging.getLogger(__name__)
+# TASK-1180 PY-2: stable event names, `error_type` and `redact_id(session_id)` only.
+# Never `str(e)`: a pydantic error's text echoes `input_value`, which on this
+# socket is clinical text; and never a raw session id or a message payload.
+logger = get_logger(__name__)
 
 
 class WebSocketSession:
@@ -43,10 +46,10 @@ class WebSocketManager:
             self.cleanup_task = asyncio.create_task(self._cleanup_loop())
             self.is_initialized = True
 
-            logger.info("WebSocket service initialized")
+            logger.info("nlp.ws.service_started")
 
         except Exception as e:
-            logger.error(f"Failed to initialize WebSocket service: {str(e)}")
+            logger.error("nlp.ws.service_start_failed", error_type=type(e).__name__)
             raise
 
     async def handle_connection(
@@ -59,7 +62,7 @@ class WebSocketManager:
         self.sessions[session_id] = session
         self.websockets.add(websocket)
 
-        logger.info(f"WebSocket session established: {session_id}")
+        logger.debug("nlp.ws.session_opened", session=redact_id(session_id))
 
         try:
             while session.is_active:
@@ -82,15 +85,23 @@ class WebSocketManager:
                     await self._send_heartbeat(session)
 
                 except WebSocketDisconnect:
-                    logger.info(f"WebSocket client disconnected: {session_id}")
+                    logger.debug("nlp.ws.client_disconnected", session=redact_id(session_id))
                     break
 
                 except Exception as e:
-                    logger.error(f"Error processing message for session {session_id}: {str(e)}")
+                    logger.error(
+                        "nlp.ws.message_failed",
+                        session=redact_id(session_id),
+                        error_type=type(e).__name__,
+                    )
                     await self._send_error(session, "PROCESSING_ERROR", str(e))
 
         except Exception as e:
-            logger.error(f"WebSocket connection error for session {session_id}: {str(e)}")
+            logger.error(
+                "nlp.ws.connection_failed",
+                session=redact_id(session_id),
+                error_type=type(e).__name__,
+            )
         finally:
             await self.cleanup_session(session_id)
 
@@ -106,11 +117,13 @@ class WebSocketManager:
                             await self._send_heartbeat(session)
                         except Exception as e:
                             logger.warning(
-                                f"Heartbeat failed for session {session.session_id}: {str(e)}"
+                                "nlp.ws.heartbeat_failed",
+                                session=redact_id(session.session_id),
+                                error_type=type(e).__name__,
                             )
 
             except Exception as e:
-                logger.error(f"Heartbeat loop error: {str(e)}")
+                logger.error("nlp.ws.heartbeat_loop_failed", error_type=type(e).__name__)
 
     async def _cleanup_loop(self) -> None:
         """Background task to cleanup inactive sessions"""
@@ -129,11 +142,11 @@ class WebSocketManager:
 
                 # Cleanup inactive sessions
                 for session_id in inactive_sessions:
-                    logger.info(f"Cleaning up inactive session: {session_id}")
+                    logger.debug("nlp.ws.session_expired", session=redact_id(session_id))
                     await self.cleanup_session(session_id)
 
             except Exception as e:
-                logger.error(f"Cleanup loop error: {str(e)}")
+                logger.error("nlp.ws.cleanup_loop_failed", error_type=type(e).__name__)
 
     async def cleanup_session(self, session_id: str) -> None:
         """Cleanup a WebSocket session"""
@@ -150,10 +163,15 @@ class WebSocketManager:
 
                 del self.sessions[session_id]
 
-                logger.info(f"Session cleanup completed: {session_id}")
+                # Operator question: which sessions ended, and when? One line per session.
+                logger.info("nlp.ws.session_closed", session=redact_id(session_id))
 
         except Exception as e:
-            logger.error(f"Error during session cleanup for {session_id}: {str(e)}")
+            logger.error(
+                "nlp.ws.session_cleanup_failed",
+                session=redact_id(session_id),
+                error_type=type(e).__name__,
+            )
 
     async def shutdown(self) -> None:
         """Shutdown the WebSocket service"""
@@ -171,23 +189,22 @@ class WebSocketManager:
             for session_id in session_ids:
                 await self.cleanup_session(session_id)
 
-            logger.info("WebSocket classification service shutdown completed")
+            logger.info("nlp.ws.service_stopped")
 
         except Exception as e:
-            logger.error(f"Error during WebSocket service shutdown: {str(e)}")
+            logger.error("nlp.ws.service_stop_failed", error_type=type(e).__name__)
 
     async def _send_message(self, session: WebSocketSession, message: WebSocketMessage) -> None:
-        try:
-            # Use mode='json' to ensure datetime objects are serialized as ISO strings
-            message_dict = message.model_dump(mode="json")
-            await session.websocket.send_json(message_dict)
-
-            logger.debug(
-                f"Sent message to session {session.session_id}: {json.dumps(message_dict)}"
-            )
-        except Exception as e:
-            logger.error(f"Failed to send message to session {session.session_id}: {str(e)}")
-            raise
+        # Raises to the caller, which logs the failure once (contract §4.1). The
+        # message itself is never logged: it carries classification results.
+        # Use mode='json' to ensure datetime objects are serialized as ISO strings
+        message_dict = message.model_dump(mode="json")
+        await session.websocket.send_json(message_dict)
+        logger.debug(
+            "nlp.ws.message_sent",
+            session=redact_id(session.session_id),
+            message_type=str(message.type),
+        )
 
     async def _send_error(
         self,
@@ -216,4 +233,8 @@ class WebSocketManager:
             session.last_heartbeat = get_current_time()
 
         except Exception as e:
-            logger.error(f"Failed to send heartbeat to session {session.session_id}: {str(e)}")
+            logger.warning(
+                "nlp.ws.heartbeat_failed",
+                session=redact_id(session.session_id),
+                error_type=type(e).__name__,
+            )

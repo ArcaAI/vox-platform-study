@@ -162,6 +162,28 @@ def _record(event_dict: EventDict) -> logging.LogRecord | None:
     return record if isinstance(record, logging.LogRecord) else None
 
 
+#: Attributes every ``LogRecord`` has; anything else on a record came from ``extra=``.
+_STANDARD_RECORD_ATTRS = frozenset(logging.makeLogRecord({}).__dict__) | {"message", "asctime"}
+#: ``extra`` keys third-party libraries add that are not fields (uvicorn's ANSI copy).
+_IGNORED_EXTRAS = frozenset({"color_message"})
+
+
+def _add_record_extras(
+    _logger: WrappedLogger, _method_name: str, event_dict: EventDict
+) -> EventDict:
+    """A stdlib record's ``extra=`` keys become fields, so a stdlib module can log the
+    contract shape — ``logger.info("stt.storage.uploaded", extra={"object": ref})`` —
+    instead of formatting values into its message (PY-10)."""
+    record = _record(event_dict)
+    if record is None:
+        return event_dict
+    for key, value in record.__dict__.items():
+        if key in _STANDARD_RECORD_ATTRS or key in _IGNORED_EXTRAS or key.startswith("_"):
+            continue
+        event_dict.setdefault(key, value)
+    return event_dict
+
+
 def _protect_line_keys(
     _logger: WrappedLogger, _method_name: str, event_dict: EventDict
 ) -> EventDict:
@@ -225,6 +247,36 @@ def _safe_str(value: object) -> str:
         return f"<unprintable {type(value).__name__}>"
 
 
+def _is_validation_error(value: BaseException) -> bool:
+    """A pydantic ``ValidationError``, without importing pydantic (a worker may not have it)."""
+    return type(value).__module__.startswith(("pydantic", "pydantic_core")) and callable(
+        getattr(value, "error_count", None)
+    )
+
+
+def _exception_message_and_stack(
+    exc_type: type[BaseException], value: BaseException, tb: Any
+) -> tuple[str, str]:
+    """The exception's message and stack, safe for a log line.
+
+    A pydantic ``ValidationError``'s text echoes every ``input_value`` — request
+    bodies, i.e. clinical text on this platform (PY-2). Its message becomes the
+    error count, and its stack keeps the frames with that same safe last line.
+    """
+    if _is_validation_error(value):
+        try:
+            count = int(value.error_count())  # type: ignore[attr-defined]
+        except Exception:  # noqa: BLE001 - fall back to a count-free message
+            count = 0
+        message = f"{count} validation error{'' if count == 1 else 's'}"
+        frames = "".join(traceback.format_tb(tb)) if tb is not None else ""
+        return (
+            message,
+            f"Traceback (most recent call last):\n{frames}{exc_type.__name__}: {message}\n",
+        )
+    return _safe_str(value), "".join(traceback.format_exception(exc_type, value, tb))
+
+
 def _is_error_object(value: object) -> bool:
     return isinstance(value, Mapping) and isinstance(value.get("type"), str)
 
@@ -239,19 +291,16 @@ def _render_error(_logger: WrappedLogger, _method_name: str, event_dict: EventDi
     exc = _exc_tuple(event_dict.pop("exc_info", None))
     if exc is not None:
         exc_type, value, tb = exc
-        message = _safe_str(value)
+        message, stack = _exception_message_and_stack(exc_type, value, tb)
         prior = event_dict.pop("error", None)
         if prior is not None and not _is_error_object(prior) and _safe_str(prior) != message:
             event_dict["payload_error"] = prior
-        event_dict["error"] = {
-            "type": exc_type.__name__,
-            "message": message,
-            "stack": "".join(traceback.format_exception(exc_type, value, tb)),
-        }
+        event_dict["error"] = {"type": exc_type.__name__, "message": message, "stack": stack}
     elif "error" in event_dict and not _is_error_object(event_dict["error"]):
         raw = event_dict["error"]
         if isinstance(raw, BaseException):
-            event_dict["error"] = {"type": type(raw).__name__, "message": _safe_str(raw)}
+            message, _stack = _exception_message_and_stack(type(raw), raw, None)
+            event_dict["error"] = {"type": type(raw).__name__, "message": message}
         else:
             error_type = event_dict.get("error_type")
             event_dict["error"] = {
@@ -357,6 +406,7 @@ def _shared_processors(config: ObservabilityConfig) -> list[Processor]:
     """
     return [
         structlog.contextvars.merge_contextvars,
+        _add_record_extras,
         _protect_line_keys,
         _add_logger_name,
         _add_level,

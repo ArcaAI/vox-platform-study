@@ -29,12 +29,10 @@ __all__ = ["build_observability_config", "get_logger", "setup_logging"]
 def build_observability_config() -> ObservabilityConfig:
     """The one ``ObservabilityConfig`` NLP resolves and hands everywhere.
 
-    ``ObservabilityConfig.from_env("nlp", ...)`` already reproduces NLP's exact
-    historic log-level precedence — ``NLP_LOG_LEVEL`` over the bare
-    ``LOG_LEVEL``, name-or-number both accepted (see
-    ``hope_obs.config._service_log_level_var`` /
-    ``hope_obs.logging.resolve_log_level``) — so nothing extra is needed to
-    preserve that behaviour.
+    ``ObservabilityConfig.from_env("nlp", ...)`` reads the shared bootstrap
+    ``LOG_LEVEL`` (name or number; ``NLP_LOG_LEVEL`` is retired, TASK-1180 C-1).
+    The live level is the platform ``logLevel``, applied by
+    ``hope_obs.apply_log_config`` on the effective-config refresh.
 
     ``otlp_endpoint`` is widened to also accept ``NLP_OTLP_ENDPOINT``:
     ``NLPServiceConfig.otlp_endpoint`` has always accepted that alias

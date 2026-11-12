@@ -498,3 +498,46 @@ def test_structlog_cache_does_not_hide_lines(capture_log_output: Capture) -> Non
     (line,) = _assert_all_conform(stream)
     assert line["message"] == "stt.early.event"
     structlog.reset_defaults()
+
+
+def test_a_pydantic_validation_error_never_renders_its_input(capture_log_output: Capture) -> None:
+    """PY-2/AC-6: ``str(ValidationError)`` echoes ``input_value`` — clinical text here."""
+    from pydantic import BaseModel, ValidationError
+
+    class Incoming(BaseModel):
+        age: int
+        name: int
+
+    configure_logging(CONFIG)
+    stream = capture_log_output()
+
+    clinical = "patient reports crushing chest pain"
+    try:
+        Incoming.model_validate({"age": clinical, "name": clinical})
+    except ValidationError:
+        get_logger("nlp.ws").exception("nlp.ws.message_failed")
+
+    (line,) = _assert_all_conform(stream)
+    assert clinical not in stream.getvalue()
+    assert line["error"]["type"] == "ValidationError"
+    assert line["error"]["message"] == "2 validation errors"
+    assert "Traceback" in line["error"]["stack"]
+
+
+def test_stdlib_extra_fields_render_as_fields(capture_log_output: Capture) -> None:
+    """A stdlib module logs the contract shape with ``extra=`` instead of an f-string (PY-10)."""
+    configure_logging(CONFIG)
+    stream = capture_log_output()
+
+    logging.getLogger("stt.storage").info(
+        "stt.storage.uploaded",
+        extra={"object": "abc123", "sizeBytes": 10, "service": "evil", "color_message": "\x1b[1m"},
+    )
+
+    (line,) = _assert_all_conform(stream)
+    assert line["message"] == "stt.storage.uploaded"
+    assert line["object"] == "abc123"
+    assert line["sizeBytes"] == 10
+    assert line["service"] == "hope-stt"
+    assert line["payload_service"] == "evil"
+    assert "color_message" not in line

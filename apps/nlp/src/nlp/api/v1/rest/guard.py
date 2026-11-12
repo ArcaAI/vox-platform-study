@@ -167,7 +167,7 @@ def _shed(route: str, exc: Exception, reason: str, lane: str) -> HTTPException:
     # deliberately short, so its timeouts are an expected, declared outcome and
     # must not read as bulk-lane overload on a dashboard.
     record_rejection(route, reason, lane)
-    logger.warning(f"nlp.guard.shed route={route} lane={lane} reason={reason}")
+    logger.warning("nlp.guard.shed", route=route, lane=lane, reason=reason)
     return HTTPException(
         status_code=503,
         detail=f"inference {reason.replace('_', ' ')}: {exc}",
@@ -389,7 +389,7 @@ async def guard_pii(
     except Exception as exc:
         # FAIL-CLOSED: an inference failure must NEVER read back as "no PII found".
         # PHI-safe — log the error type only, never the text.
-        logger.error(f"nlp.guard.pii.failed error={type(exc).__name__}")
+        logger.error("nlp.guard.pii.failed", error_type=type(exc).__name__)
         raise HTTPException(status_code=503, detail="PII extraction failed") from exc
 
     return GuardPiiResponse(
@@ -470,7 +470,7 @@ async def guard_classify(
         raise
     except Exception as exc:
         # A generated label must RAISE, never be fabricated (rule 06).
-        logger.error(f"nlp.guard.classify.failed error={type(exc).__name__}")
+        logger.error("nlp.guard.classify.failed", error_type=type(exc).__name__)
         raise HTTPException(status_code=503, detail="safety classification failed") from exc
 
     results: dict[str, str | list[str]] = {}
@@ -544,7 +544,7 @@ async def guard_judge(
         raise
     except Exception as exc:
         # Never a fabricated verdict: an unjudged text must not read back as Safe.
-        logger.error(f"nlp.guard.judge.failed error={type(exc).__name__}")
+        logger.error("nlp.guard.judge.failed", error_type=type(exc).__name__)
         raise HTTPException(status_code=503, detail="guard judge failed") from exc
 
     return GuardJudgeResponse(
@@ -603,7 +603,7 @@ async def guard_entailment(
     except Exception as exc:
         # Never fabricate an entailment score — an unscored claim must not read
         # back as grounded. Guardrail degrades to `unverified` on this 503.
-        logger.error(f"nlp.guard.entailment.failed error={type(exc).__name__}")
+        logger.error("nlp.guard.entailment.failed", error_type=type(exc).__name__)
         raise HTTPException(status_code=503, detail="entailment scoring failed") from exc
 
     return GuardEntailmentResponse(

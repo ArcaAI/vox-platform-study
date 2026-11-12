@@ -72,7 +72,7 @@ class TestStdoutIsTheOnlySink:
     def _restore_root_handlers(self):
         """Also resets `hope_obs.logging._SETUP_DONE`: `configure_logging` is
         idempotent (R-3), and each test here needs `setup_logging` to actually
-        reconfigure — e.g. to pick up a monkeypatched `NLP_LOG_LEVEL`. Safe as
+        reconfigure — e.g. to pick up a monkeypatched `LOG_LEVEL`. Safe as
         a MODULE-LOCAL fixture (not session-wide): this file never uses
         `caplog`.
         """
@@ -102,8 +102,8 @@ class TestStdoutIsTheOnlySink:
         assert not any(isinstance(h, logging.FileHandler) for h in logging.getLogger().handlers)
 
     def test_the_level_still_comes_from_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """`NLP_LOG_LEVEL` (then bare `LOG_LEVEL`) stays an env read: it is what an
-        operator reaches for first during an incident, with no control-plane hop."""
-        monkeypatch.setenv("NLP_LOG_LEVEL", "WARNING")
+        """The bootstrap `LOG_LEVEL` stays an env read (TASK-1180 retired
+        `NLP_LOG_LEVEL`); the live level is the platform `logLevel` setting."""
+        monkeypatch.setenv("LOG_LEVEL", "WARNING")
         setup_logging("nlp-test")
         assert logging.getLogger().level == logging.WARNING

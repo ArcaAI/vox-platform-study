@@ -125,9 +125,13 @@ async def websocket_classify_token(
         )
 
     except WebSocketDisconnect:
-        logger.info("nlp.ws.token_disconnected", session=redact_id(session_id))
+        logger.debug("nlp.ws.token_disconnected", session=redact_id(session_id))
     except Exception as e:
-        logger.error("nlp.ws.token_failed", error_type=type(e).__name__, exc_info=True)
+        # PY-2: no `exc_info` — the exception text (and the stack's last line) can echo
+        # a pydantic `input_value`, i.e. clinical text.
+        logger.error(
+            "nlp.ws.token_failed", session=redact_id(session_id), error_type=type(e).__name__
+        )
 
 
 @router.websocket("/text/{session_id}")
@@ -150,6 +154,10 @@ async def websocket_classify_text(
             ),
         )
     except WebSocketDisconnect:
-        logger.info("nlp.ws.text_disconnected", session=redact_id(session_id))
+        logger.debug("nlp.ws.text_disconnected", session=redact_id(session_id))
     except Exception as e:
-        logger.error("nlp.ws.text_failed", error_type=type(e).__name__, exc_info=True)
+        # PY-2: no `exc_info` — the exception text (and the stack's last line) can echo
+        # a pydantic `input_value`, i.e. clinical text.
+        logger.error(
+            "nlp.ws.text_failed", session=redact_id(session_id), error_type=type(e).__name__
+        )

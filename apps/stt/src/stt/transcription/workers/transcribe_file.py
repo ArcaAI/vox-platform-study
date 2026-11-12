@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import dramatiq
-from hope_obs import get_logger, redact_id
+from hope_obs import get_logger, mark_logged, redact_id
 
 from ...core.api_client.gateway import get_api_client
 from ...core.config.settings import get_settings
@@ -286,7 +286,7 @@ async def _transcribe_file_impl(
 
         # Step 1: Mark job as processing
         await api_client.start_job(job_id, worker_id, tenant_id=tenant_id)
-        logger.info("stt.batch.processing", job=redact_id(job_id))
+        logger.debug("stt.batch.processing", job=redact_id(job_id))
 
         # Publish status: PROCESSING
         await publisher.publish_status(job_id, "PROCESSING", worker_id=worker_id)
@@ -301,7 +301,7 @@ async def _transcribe_file_impl(
         # against that chain's engine, by the same call a live session makes; it may
         # start the job on a fallback when the primary cannot serve the mode, and
         # raises when no chain can.
-        logger.info(
+        logger.debug(
             "stt.batch.assembling_chain", job=redact_id(job_id), runtime_key=bundle.runtime_key
         )
         job_language = _plan_job_language(
@@ -324,9 +324,11 @@ async def _transcribe_file_impl(
         await _check_cancelled()
 
         # Step 3: Download audio from storage
-        logger.info("stt.batch.downloading_audio", job=redact_id(job_id))
+        logger.debug("stt.batch.downloading_audio", job=redact_id(job_id))
         audio_bytes = await blob_service.download_audio(audio_uri, tenant_id=tenant_id)
-        logger.info("stt.batch.downloaded_audio", job=redact_id(job_id), size_bytes=len(audio_bytes))
+        logger.debug(
+            "stt.batch.downloaded_audio", job=redact_id(job_id), size_bytes=len(audio_bytes)
+        )
 
         # Check for cancellation before starting transcription
         await _check_cancelled()
@@ -553,7 +555,7 @@ async def _transcribe_file_impl(
             logger.info("stt.batch.no_speech", job=redact_id(job_id))
 
         # Step 5: Upload transcript to storage
-        logger.info("stt.batch.uploading_transcript", job=redact_id(job_id))
+        logger.debug("stt.batch.uploading_transcript", job=redact_id(job_id))
         transcript_uri = await blob_service.upload_transcript(
             transcript_data=json.dumps(result.to_dict(), indent=2),
             tenant_id=tenant_id,
@@ -571,7 +573,7 @@ async def _transcribe_file_impl(
                 job_id=job_id,
                 consultation_id=consultation_id,
             )
-            logger.info("stt.batch.uploaded_metadata", job=redact_id(job_id))
+            logger.debug("stt.batch.uploaded_metadata", job=redact_id(job_id))
         except Exception as e:
             logger.warning(
                 "stt.batch.metadata_upload_failed",
@@ -582,7 +584,7 @@ async def _transcribe_file_impl(
         # Step 6: Create transcript context item (if consultation provided)
         context_item_id = None
         if consultation_id and not no_speech:
-            logger.info("stt.batch.creating_context_item", job=redact_id(job_id))
+            logger.debug("stt.batch.creating_context_item", job=redact_id(job_id))
             segments = _flagged_transcript_segments(result, served_config)
             try:
                 response = await api_client.create_transcript(
@@ -598,7 +600,7 @@ async def _transcribe_file_impl(
                     segments=segments,
                 )
                 context_item_id = response.get("contextItemId")
-                logger.info(
+                logger.debug(
                     "stt.batch.created_context_item",
                     job=redact_id(job_id),
                     context_item=redact_id(context_item_id),
@@ -614,7 +616,7 @@ async def _transcribe_file_impl(
         await publisher.publish_transcript(job_id, result)
 
         # Step 7: Complete job
-        logger.info("stt.batch.completing", job=redact_id(job_id))
+        logger.debug("stt.batch.completing", job=redact_id(job_id))
         await api_client.complete_job(
             job_id=job_id,
             tenant_id=tenant_id,
@@ -731,6 +733,7 @@ async def _transcribe_file_impl(
             job=redact_id(job_id),
             error_type=type(e).__name__,
         )
+        mark_logged(e)
         raise
 
     except PlatformDefaultsOffJobError as e:
@@ -752,6 +755,8 @@ async def _transcribe_file_impl(
         )
         await publisher.publish_error(job_id, e.error_code, e.message)
         await _fail_job(api_client, publisher, job_id, e.message, e.error_code, tenant_id=tenant_id)
+        # PY-3: logged once, here, with the job ref; Dramatiq's line for it is dropped.
+        mark_logged(e)
         raise
 
     except TranscriptionError as e:
@@ -765,6 +770,7 @@ async def _transcribe_file_impl(
         await _fail_job(
             api_client, publisher, job_id, str(e), "TRANSCRIPTION_ERROR", tenant_id=tenant_id
         )
+        mark_logged(e)
         raise  # Let Dramatiq handle retry
 
     except Exception as e:
@@ -776,6 +782,7 @@ async def _transcribe_file_impl(
         await _fail_job(
             api_client, publisher, job_id, str(e), "INTERNAL_ERROR", tenant_id=tenant_id
         )
+        mark_logged(e)
         raise
 
     finally:

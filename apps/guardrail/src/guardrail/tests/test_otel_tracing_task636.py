@@ -209,23 +209,20 @@ class TestOtelEnabledGating:
 
 
 # ---------------------------------------------------------------------------
-# GUARDRAIL_V2_LOG_LEVEL — the trap named in the TASK-987 lane C brief
+# LOG_LEVEL — TASK-1180 C-1 retired GUARDRAIL_V2_LOG_LEVEL for the shared name
 # ---------------------------------------------------------------------------
 
 
 class TestLogLevelPrefix:
-    def test_reads_guardrail_v2_prefixed_log_level(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """`ObservabilityConfig.from_env("guardrail")` alone would look for
-        `GUARDRAIL_LOG_LEVEL` (derived from the service_name ARGUMENT) and miss
-        this fleet's actual `GUARDRAIL_V2_LOG_LEVEL` (guardrail's root Settings
-        carries `env_prefix="GUARDRAIL_V2_"`). `build_observability_config`
-        closes the gap by reading it through `settings.log_level`, which
-        pydantic already resolved correctly."""
+    def test_reads_the_shared_log_level_only(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """`GUARDRAIL_V2_LOG_LEVEL` used to shadow the platform `LOG_LEVEL`, so the
+        platform level never reached this service (TASK-1180 C-1)."""
+        monkeypatch.setenv("LOG_LEVEL", "warn")
         monkeypatch.setenv("GUARDRAIL_V2_LOG_LEVEL", "debug")
 
         config = build_observability_config(Settings())
 
-        assert config.log_level == "debug"
+        assert config.log_level == "warn"
 
     def test_default_log_level_is_info(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv("GUARDRAIL_V2_LOG_LEVEL", raising=False)
