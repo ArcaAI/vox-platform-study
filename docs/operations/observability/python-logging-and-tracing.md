@@ -3,7 +3,9 @@
 > How every Python service in this repo emits logs and traces, why it is one shared package
 > rather than six implementations, and what a new service or a new emitter has to do.
 >
-> Established by TASK-987 (2026-09-18). PHI rules live in
+> Established by TASK-987 (2026-09-18). The log-line shape is now owned by
+> [`log-line-contract.md`](log-line-contract.md) (TASK-1180); where this page and the contract
+> disagree, the contract wins. PHI rules live in
 > [`../telemetry-phi-guardrails.md`](../telemetry-phi-guardrails.md) and are unchanged by this page.
 
 ## The one-line version
@@ -20,7 +22,8 @@ writes its own request-id middleware is drifting, and
 | `packages/py-obs/src/hope_obs/` | the implementation — config, logging, tracing, middleware, PHI, runtime |
 | `tests/contracts/test_observability_parity.py` | the gate that keeps all six services on it |
 | `packages/py-otel/` | a *different* concern: W3C context across Redis-Stream boundaries |
-| `deployment/k8s/base/observability-config.yaml` (deployment repo) | the collector, its PHI allow-list, and Prometheus |
+| `deployment/k8s/base/observability/otel-collector-config.yaml` (deployment repo) | the collector and its PHI allow-list |
+| `deployment/k8s/base/prometheus/prometheus.yml` (deployment repo) | Prometheus scrape config |
 
 ## Using it
 
@@ -95,7 +98,7 @@ never installed. `configure_logging` is idempotent.
 `<service>.<area>.<event>`, snake_case, a stable literal; every variable is a field.
 
 ```python
-logger.info("stt.session.started", session=redact_id(sid), duration_ms=12)   # yes
+logger.info("stt.session.started", session=redact_id(sid), duration_ms=12)   # yes (rendered as `message`)
 logger.info(f"started session {sid} in 12ms")                                # no
 ```
 
@@ -106,28 +109,25 @@ actually configured in tests.
 
 ### 6. Every line carries its context
 
-`timestamp`, `level`, `logger`, `event`, `service` always; `traceId`, `spanId`, `requestId`,
-`tenantId` when they exist. `traceId`/`spanId` are **absent**, not `"0"`, outside a span.
-`tenantId` is bound only when `X-Tenant-Id` is present — the middleware never invents one and never
-defaults to a tenant. `requestId` is the inbound `X-Request-Id` when it matches
-`[A-Za-z0-9._-]{1,64}`, else a fresh uuid4, and is bound for HTTP **and** WebSocket scopes.
-
-Field names are camelCase, matching `traceId`/`spanId` and the gateway's log lines. The former
-snake_case names `request_id` / `tenant_id` are still emitted beside them **for one release** (so
-dashboards and alerts written against them keep matching) and are then removed: query
-`requestId` / `tenantId`, and read the camelCase keys from the bound contextvars. A peer HTTP
-client forwards the id with `outbound_context_headers()` (`from hope_obs import ...`), merged into
-the headers it already builds; `traceparent` is added by the httpx instrumentation.
+The keys are defined once, in [`log-line-contract.md`](log-line-contract.md) §2: `timestamp`,
+`level`, `message`, `service`, `version`, `env`, `logger` always; `traceId`, `spanId`, `requestId`,
+`tenantId` when they exist. The event name from rule 5 is rendered as `message`. The former `event`,
+`request_id` and `tenant_id` keys are gone, so query `requestId` / `tenantId`. `traceId`/`spanId`
+are **absent**, not `"0"`, outside a span. `tenantId` is bound only when `X-Tenant-Id` is present;
+the middleware never invents one. `requestId` is the inbound `X-Request-Id` when it matches
+`[A-Za-z0-9._-]{1,64}`, else a fresh uuid4. A peer HTTP client forwards the id with
+`outbound_context_headers()` (`from hope_obs import ...`).
 
 `RequestValidationError` is handled by `hope_obs` for every FastAPI service: the 422 body is
 `{"detail": [{"loc", "msg", "type"}]}` — FastAPI's default echoes each violation's `input`, which
 here can be a patient identifier — and the `hope.request.validation_failed` warning carries only
 `violations=[{loc, type}]`. `request.failed` logs `error_type` and the traceback, never `str(exc)`.
 
-### 7. One log path: stdout → Alloy → Loki
+### 7. One log path: stdout → node agent → OTel Collector → Loki
 
-Do not export logs over OTLP. Alloy already tails every pod's stdout, so an OTLP log pipeline is a
-second copy with a different shape — four services shipped both. Traces and metrics go over OTLP.
+Do not export logs from the app over OTLP. The node agent (Alloy) tails every pod's stdout and
+forwards to the collector, so an in-app OTLP log pipeline is a second copy with a different shape —
+four services shipped both. Traces and metrics go over OTLP.
 Correlation survives through `traceId` on the JSON line plus Grafana's derived field.
 
 ### 8. Workers get a real TracerProvider
@@ -141,12 +141,11 @@ transcription could not be joined to the request that enqueued it.
 The collector's `redaction/phi` processor is an **allow-list** over traces, metrics and logs.
 Anything not named in it is dropped.
 
-> **But no Python log reaches it any more.** Rule 7 sends every Python log line to stdout for Alloy,
-> which does no content inspection at all (`stage.cri {}` and nothing else) — so the collector's
-> allow-list protects **traces and metrics**, and the log plane's only control is emitter-side
-> discipline: rule 5, rule 6, and `redact_id`. Do not read this section as "my log lines are
-> filtered". They are not. The collector's `logs` pipeline still exists and now carries only the
-> NestJS gateway.
+> **Log lines are different.** Under the TASK-1180 pipeline the node agent forwards stdout to the
+> collector, which maps each line onto OTel fields and scrubs PHI
+> ([`log-line-contract.md`](log-line-contract.md) §1). Emitter-side discipline (rule 5, the contract's
+> §4 noise budget, and `redact_id`) is still the first control; do not treat the collector as a
+> licence to log content.
 
 Consequences that surprise people:
 

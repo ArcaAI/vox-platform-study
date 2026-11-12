@@ -10,12 +10,15 @@ lands incrementally; query Prometheus/Grafana directly for that.
 | Path | What it holds |
 |---|---|
 | `README.md` (this file) | dashboards, alert rules, and the still-missing paging path |
+| [`log-line-contract.md`](log-line-contract.md) | the frozen log-line contract: keys, levels, noise budget, LogQL (TASK-1180) |
+| [`logs-runbook.md`](logs-runbook.md) | operator tasks: change a log level live, follow one request, what not to log |
 | [`python-logging-and-tracing.md`](python-logging-and-tracing.md) | **the standard every Python service emits under** — the shared `hope_obs` package, the env contract, what survives the collector, and what a new service must do (TASK-987) |
 
 ## How it works
 
-No SLOs are defined for any HOPE service today. An SLI added later should be sourced
-from a metric Prometheus already collects for that service, not a new bespoke measurement.
+SLOs live in the deployment repo (`arca/hope-v2-deployment`, `docs/observability-slos.md`). An SLI
+added later should be sourced from a metric Prometheus already collects for that service, not a new
+bespoke measurement.
 
 Prometheus, Loki, Tempo, the OTel Collector, and Grafana are deployed in `hope-v2-dev`. All
 manifests live in the separate `arca/hope-v2-deployment` repo, not here.
@@ -24,16 +27,16 @@ manifests live in the separate `arca/hope-v2-deployment` repo, not here.
 |---|---|---|
 | Prometheus | `http://localhost:9090` (`.claude/rules/00-project-context.md` §Ports) | `ClusterIP` only (`base/prometheus.yaml`) — no NodePort, no Ingress. Reach it with `kubectl -n hope-v2-dev port-forward svc/prometheus 9090:9090`, or `kubectl exec` into the pod for a live PromQL query |
 | Grafana | `http://localhost:3001` (`.claude/rules/00-project-context.md` §Ports) | `ClusterIP` Service (`base/grafana.yaml`) behind an Ingress. `base/ingress.yaml` ships an `.invalid` placeholder host by design, but as of 2026-09-02 the `overlays/dev` kustomization routes `https://grafana.taphuynh.dev` to it through Traefik and the in-cluster Cloudflare tunnel — a known, unresolved hostname collision with the `prod` overlay, and it disagrees with the pod's own `GF_SERVER_ROOT_URL` (`grafana-dev.taphuynh.dev`, which no Ingress claims yet). Treat the routed hostname as the one that works, and fall back to `kubectl -n hope-v2-dev port-forward svc/grafana 3000:3000` if that routing changes |
-| Loki / Tempo | Part of the same Docker Compose observability profile (`pnpm infra:dev:up:observability`) | In-cluster only, no external access documented |
+| Loki / Tempo | **Not in local dev.** The local `observability` profile is Prometheus + Grafana only; the owner chose not to add a local log stack because it would duplicate the cluster's pipeline config. Local logs are stdout | In-cluster only, no external access documented. Reach them through Grafana's Loki and Tempo data sources |
 
 There is no separate "SRE dashboard" or status page — Grafana, at the addresses above, is the
 dashboard layer.
 
 ### Alert rules exist and are wired; nothing pages a human
 
-Prometheus is configured with `rule_files` and an `alerting.alertmanagers` block (base
-`observability-config.yaml`), and a large rule set is deployed (`base/alert-rules.yaml`,
-`base/alertmanager.yaml`, both listed in `base/kustomization.yaml`) covering, among others: scrape
+Prometheus is configured with `rule_files` and an `alerting.alertmanagers` block (`deployment/k8s/base/prometheus/prometheus.yml`), and a large rule set is deployed
+(`deployment/k8s/base/prometheus/platform.rules.yml`, plus `inference.rules.yml`, and
+`base/alertmanager.yaml`, all in the deployment repo) covering, among others: scrape
 coverage (`TargetDown`, an expected-target-count check), node health (disk/memory pressure, OOM
 kills, file descriptors), Postgres and its backups (down, connections near max, WAL archive
 stalled, backup age/failure), Redis, Vault seal state (`HopeVaultSealed`, `HopeVaultDown`), MinIO
@@ -90,11 +93,14 @@ Written to stay correct regardless of which alerts currently exist or fire:
 ## Gotchas
 
 - **"No alerting" is no longer true — "no paging" still is.** Do not describe this platform as
-  unmonitored; the rule set in `base/alert-rules.yaml` is broad and evaluates today. The real gap
+  unmonitored; the rule set in `deployment/k8s/base/prometheus/platform.rules.yml` is broad and evaluates today. The real gap
   is that every Alertmanager receiver is a commented-out no-op, so nothing tells a human.
 - Grafana's actually-routed hostname (`grafana.taphuynh.dev`) and its own configured
   `GF_SERVER_ROOT_URL` (`grafana-dev.taphuynh.dev`) disagree — this is a known, unresolved issue in
   the deployment repo, not a sign that Grafana is unreachable.
+- **Logs have one path:** app stdout → node agent (Alloy) → OTel Collector → Loki. The collector
+  config is `deployment/k8s/base/observability/otel-collector-config.yaml` in the deployment repo.
+  Operator steps are in [`logs-runbook.md`](logs-runbook.md).
 - **The collector drops anything not on its allow-list, silently.** `redaction/phi` runs on traces,
   metrics AND logs. A bespoke attribute name never arrives — `apps/nlp`'s metrics carried `model`,
   `entity_type` and `label` and reached Prometheus stripped of all three. Use `hope.*` and add the key

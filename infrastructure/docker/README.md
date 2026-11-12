@@ -87,11 +87,14 @@ Services may expose `/metrics` (passive pull), but must never require a reachabl
 backend to start, serve traffic, or stay quiet in logs. Local dev runs with zero observability
 tools by default.
 
-| Service | To enable OTLP export |
+| Service | To enable OTLP export (traces and metrics) |
 |---|---|
-| API gateway | Set `OTEL_EXPORTER_OTLP_ENDPOINT` (only read by `pnpm api:start` / Docker — never `pnpm api:dev`). Kill-switch: `OTEL_SDK_DISABLED=true` |
-| NLP | `NLP_OTEL_ENABLED=true` **and** `OTEL_EXPORTER_OTLP_ENDPOINT` |
-| STT / TEXT / Guardrail / Harness | Their own `*_OTEL_ENABLED` flags (`OTEL_ENABLED`, `TEXT_OTEL_ENABLED`, `GUARDRAIL_V2_OTEL_ENABLED`, `HARNESS_OTEL_ENABLED`), each defaulting to `false` |
+| API gateway | Set `OTEL_EXPORTER_OTLP_ENDPOINT` (only read by `pnpm api:start` / Docker, never `pnpm api:dev`). Kill-switch: `OTEL_SDK_DISABLED=true` |
+| Python services | Set `OTEL_EXPORTER_OTLP_ENDPOINT`; its presence is the enable signal. The old `*_OTEL_ENABLED` flags are deprecated (see the deprecation register) |
+
+The observability profile is Prometheus + Grafana only. There is no local Loki or Tempo, by owner
+decision (a local log stack would duplicate the cluster's pipeline config). Locally, logs are
+stdout; see [`docs/operations/observability/logs-runbook.md`](../../docs/operations/observability/logs-runbook.md).
 
 Without the observability profile up, the Admin Console metrics tiles render em-dashes by design.
 
