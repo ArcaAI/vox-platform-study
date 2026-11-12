@@ -417,5 +417,7 @@ describe('SERVICES_OVERVIEW_PROMQL.reqPerMin — what the HTTP services actually
     expect(q).toContain('sum by (job)');
     for (const probe of ['health', 'metrics', 'internal', 'probe', 'policy-version']) expect(q).toContain(probe);
     expect(q).toMatch(/handler!~/);
+    expect(q).toContain('job=~"text|tts|nlp|guardrail|harness"');
+    expect(q).toMatch(/ or sum by \(job\) .* \* 0$/);
   });
 });

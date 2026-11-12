@@ -56,9 +56,12 @@ export const SERVICES_OVERVIEW_PROMQL = {
   /**
    * API requests per minute per service. `model_inference_latency_seconds` is exported by stt only, so the
    * HTTP services are measured on `http_requests_total` (dev Prometheus, 2026-11-12), leaving out health,
-   * metrics and internal probes, which would otherwise be the whole figure on an idle service.
+   * metrics and internal probes, which would otherwise be the whole figure on an idle service. The `or … * 0`
+   * arm reports a scraped-but-idle service as 0 rather than absent.
    */
-  reqPerMin: 'sum by (job) (rate(http_requests_total{handler!~".*(health|metrics|internal|probe|policy-version).*"}[5m])) * 60',
+  reqPerMin:
+    'sum by (job) (rate(http_requests_total{job=~"text|tts|nlp|guardrail|harness",handler!~".*(health|metrics|internal|probe|policy-version).*"}[5m])) * 60' +
+    ' or sum by (job) (rate(http_requests_total{job=~"text|tts|nlp|guardrail|harness"}[5m])) * 0',
   sttSessions: 'sum(stt_streaming_sessions_active)',
   workerJobs: 'sum(stt_worker_jobs_in_progress)',
   replicasReady: 'max by (deployment) (kube_deployment_status_replicas_available{deployment=~"hope-.*"})',
