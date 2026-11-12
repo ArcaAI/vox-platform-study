@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Review** — all lanes merged into `dev-2.3` locally (not pushed); stage ③ and local e2e green; awaiting owner closure |
+| Status | **Review** — waves 1 and 2 merged into `dev-2.3`, **pushed and deployed to hope-v2-dev** (OD-10); API e2e 19/19 and console e2e 21/21 green against the deployed cluster; awaiting owner closure |
 | Type | feature (console + gateway read models + one platform setting) |
 | Tier | **Major.** Risk flags: public API (new admin routes), config tier (new `vllm.autoscale` global-kv setting), platform-admin authz surface |
 | Source | Owner request, 2026-11-11: consolidate the AI Platform → Model residency UX with best-practice, friendly modern minimalism so a platform admin can (1) see infra capacity and near-realtime usage and manage scaling, (2) spin up a vLLM inference service from any supported registry model and unload instances to release resources, (3) connect resources and models to each built-in inference service, (4) see workload by service, model, inference task and tenant |
@@ -13,7 +13,7 @@
 ## Summary
 Model residency today is one long page (GPU cards, models table, vLLM panel, suggestions). This ticket turns it into one workspace with five tabs — Overview, Services, Models, Workload, Operations — plus flows for a new vLLM instance, attach model, scale, and release.
 Backend adds four read/write surfaces the console cannot compose today: capacity time series, a services overview, a workload breakdown with GPU-time estimate, and an autoscale policy setting with a recommendation (no scaler runs; OD-3).
-**Status:** built, merged into `dev-2.3` (not pushed), stage ③ + API/console e2e green. **Next step:** owner review and closure; follow-ups F-1..F-6 below.
+**Status:** deployed to hope-v2-dev (pipeline 1664, `29b6c68f4`); the HTTP-service load fix rides the next push. e2e green on the cluster. **Next step:** owner review and closure; remaining open points under Wave 2 results.
 
 ## Owner decisions
 | # | Date | Decision |
@@ -161,6 +161,26 @@ Contract amendment (frozen before lanes): C-2 rows gain `concurrency: { inflight
 Out of scope, recorded: an Ollama metrics exporter (infra), a measured req/s limit per pool.
 Close-out: stage ③ once after merge → push `dev-2.3` → CI build + `promote-dev` → Argo sync → API + console e2e against `api-dev.taphuynh.dev` / `admin.taphuynh.dev`.
 
+### Wave 2 results (2026-11-12)
+Lanes GA (`48cc0bd60`), GB (`dd491fab7`), CU (`c1a39125c`) merged into `dev-2.3`; orchestrator wired `AiProviderConnectionServiceModule` + `AiRoutingPolicyServiceModule` into the residency module (no cycle; the app booted for the artifact regeneration).
+- **F-1 fixed:** pool upsert/delete read the CAS version before `vllm.pools`; placement `apply` reads the status-record version before its in-flight check (two concurrent applies could open two merge requests). Autoscale PUT already fixed in wave 1.
+- **F-2:** vLLM `concurrency` from `hope_vllm_inflight` / `_limit`; guardrail `uses` from its routing-policy models (live: `lmstudio:lm-studio`). HTTP-service load moved to `http_requests_total` (excluding health/metrics/internal probes, idle = 0) — `model_inference_latency_seconds` is exported by stt only on dev. Ollama load stays null: no Ollama metrics exist (infra follow-up).
+- **F-3:** LM Studio / Ollama rows from SYSTEM self-hosted provider connections, present before any readiness snapshot.
+- **F-4:** idle pool reads 0 (`… >= 0 or sum(rate(count)) == 0`), verified on dev Prometheus: idle `asr` → 0, absent pool → no sample.
+- **F-5:** Pause control, Operations in-flight count, per-service Activity feed, "Place instance here" (wizard `initialCard`), concurrency on Services / sheet / Overview.
+
+| Gate | Result |
+|---|---|
+| Lanes RED→GREEN | GA 33, GB 97 (4 files), CU 40 new + feature-wide 45 files / 440 |
+| Stage ③ (`...[86ee7b5bc]`) | 30/33 then fixes: console test type (`'applied'` → `'running'`), console build/typecheck/lint 12/12 re-run green; `harness-tts-internal.controller.test.ts` load flake (3/3 alone, untouched) |
+| Artifacts | openapi / portal / vox-node no drift |
+| CI pipeline 1664 (`29b6c68f4`) | passed in 30 min incl. `promote-dev` + `verify-dev` |
+| API e2e vs `api-dev.taphuynh.dev` (`SKIP_DB_PRECHECK=true RESET_DB=false API_URL=…`) | **19/19** |
+| Console e2e vs `admin.taphuynh.dev` | **21/21** (axe both themes, 390/820/1440) |
+| Live read check | capacity: node `dell`, 2 cards, GPU + host available; services: 10 rows with real health/replicas |
+
+Open after wave 2: vLLM in-flight gauges appear only after the engine serves traffic (concurrency is null on a freshly restarted idle pool); Activity feed filters the first history page on the client; Pause does not stop refetch-on-focus; the e2e leaves the throwaway pool's entry in `vllm.autoscale` (ignored once the pool is gone); Ollama metrics exporter.
+
 ### Follow-ups (not done here)
 - **F-1 (defect, TASK-1165 code):** `VllmPoolsService.putPool/deletePool` read `vllm.pools`, then read the CAS version just before writing, so two concurrent pool saves both pass and the second silently drops the first pool (reproduced by parallel e2e workers). Same one-line reorder as the autoscale fix above.
 - **F-2:** C-2 `load.limit` is always null (no measured per-pool limit exists); Ollama rows carry no cards/VRAM/load (no Ollama agent or metrics); `guardrail.uses` is empty (no source names its engine).
@@ -176,3 +196,4 @@ Close-out: stage ③ once after merge → push `dev-2.3` → CI build + `promote
 | 2026-11-11 | 12 boards written by 4 parallel authors, cross-checked (scale-down capacity, replica fit and tts model list made consistent), published to the canvas `GSGW4Epk6UkTeJaH2Ubhxg` version `1794415769-c2d7` and synced to the hub (`b037e78`). Review list: hub `designs/hope-v2/platform-console/REVIEW.md` → TASK-1178 |
 | 2026-11-12 | G-1 approved by the owner (OD-5 to OD-9). Four contract fixtures frozen; C-1 gains `headroomLineMiB` and signed `headroomMiB` (OD-9), C-3 gains `measure` |
 | 2026-11-12 | Lanes G1–G3, C1–C3, T built and merged into `dev-2.3`; wiring, gate fixes and live-stack defects fixed; stage ③, API e2e (26) and console e2e (21) green; status Review |
+| 2026-11-12 | Wave 2 (F-1..F-5) merged, pushed and deployed (pipeline 1664); HTTP-service load fixed from live Prometheus; API e2e 19/19 and console e2e 21/21 on the dev cluster |
