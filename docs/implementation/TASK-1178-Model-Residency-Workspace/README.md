@@ -27,6 +27,7 @@ Backend adds four read/write surfaces the console cannot compose today: capacity
 | OD-6 | 2026-11-12 | OQ-2: GPU time = attempt processing time on HOPE-hosted local engines, labelled Estimated (upper bound) |
 | OD-7 | 2026-11-12 | OQ-3: orchestrator starts OrbStack for e2e; API e2e on the test infra, console e2e on `api:dev` + `admin:dev` (never `stack:dev`); test DB reset afterwards |
 | OD-8 | 2026-11-12 | OQ-4: `ModelResidency-Responsive` marked superseded; runtime check at 390/820/1440 is the gate |
+| OD-10 | 2026-11-12 | Owner: work the follow-ups F-1..F-5 with agents; **push, deploy and e2e on the deployed dev cluster are allowed** for this ticket |
 | OD-9 | 2026-11-12 | Board review (REVIEW.md TASK-1178): keep the GPU 1 over-headroom story; the headroom line follows the fleet's real rule (TASK-1165 OD-4), the boards' 90 % line is illustrative only; Text-to-speech stays under Model servers |
 
 ## Requirement Analysis
@@ -146,6 +147,19 @@ All four answered as recommended at G-1 (OD-5..OD-8).
 Defects only the live stack caught, fixed before close: breakdown SQL reused the CTE name `keyed` (Postgres 42712 → every breakdown 400; regression test added); Overview tab shared the accessible name "Overview" with the AI Platform nav link (now "Residency overview", label-in-name); Services table pushed Load/Scaling off a 1440 screen; feature-local `Sheet` replaced by `DetailDrawer` (lint rule); `Date.now()` during render in Workload; autoscale PUT read its CAS version after the policies it edits (lost update between concurrent saves).
 
 **OD-7 deviation:** the console e2e ran against the isolated TEST stack (console 5276 → gateway 8968, seeded test DB) instead of `api:dev` + `admin:dev` on the dev DB — same no-model-load guarantee, no dev infra needed. Test DB reset afterwards.
+
+### Wave 2 — follow-ups F-1..F-5 (OD-10, 2026-11-12)
+Facts from dev Prometheus (2026-11-12): vLLM series carry `service=hope-vllm-<pool>-gpu<n>`; `hope_vllm_inflight` and `hope_vllm_inflight_limit` exist per instance; no Ollama or LM Studio metrics exist; an idle pool's decode histogram yields NaN.
+Contract amendment (frozen before lanes): C-2 rows gain `concurrency: { inflight, limit } | null` (vLLM only); `load.limit` stays null without a measured req/s limit.
+
+| Lane | Owns | Work |
+|---|---|---|
+| GA services read | `services/model-residency/services-overview/**` | F-2 concurrency + guardrail `uses` from its configured models; F-3 LM Studio/Ollama rows from self-hosted provider connections (slug), present before any readiness snapshot |
+| GB writes + signal | `autoscale/**`, `vllm-pools.service.ts`, `vllm-placement/vllm-placement.service.ts` (write path only) | F-1 CAS version read before the value for pool upsert/delete (and placement if the same pattern); F-4 idle pool (zero requests in the window) reads as below target, not "no series" |
+| CU console | `features/model-residency/**` | F-5 Pause control, Operations in-flight count on the tab strip, per-service Activity feed in the sheet, "Place instance here" on an over-headroom card (wizard opens on that card); show concurrency on Services, sheet, Overview |
+
+Out of scope, recorded: an Ollama metrics exporter (infra), a measured req/s limit per pool.
+Close-out: stage ③ once after merge → push `dev-2.3` → CI build + `promote-dev` → Argo sync → API + console e2e against `api-dev.taphuynh.dev` / `admin.taphuynh.dev`.
 
 ### Follow-ups (not done here)
 - **F-1 (defect, TASK-1165 code):** `VllmPoolsService.putPool/deletePool` read `vllm.pools`, then read the CAS version just before writing, so two concurrent pool saves both pass and the second silently drops the first pool (reproduced by parallel e2e workers). Same one-line reorder as the autoscale fix above.

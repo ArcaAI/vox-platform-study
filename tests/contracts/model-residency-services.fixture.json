@@ -1,5 +1,5 @@
 {
-  "$comment": "TASK-1178 C-2 \u2014 GET /api/v1/admin/model-residency/services. FROZEN at gate G-1 (2026-11-12). Producer G1 (services-overview service composing: vLLM fleet + pools + placement status, residency catalogue/agent reports for LM Studio / Ollama / tts / nlp, `hope-services` health, Prometheus load); consumer C1 (Services tab, service sheet) and C2 (sheet Scaling/Resources). One row per built-in inference service, model servers first (kind 'model-server': vllm:<pool>, lmstudio:<slug>, ollama:<slug>, tts) then services (stt, stt-worker, nlp, guardrail, text, harness), each group in this order. Same class gate as every residency route. health: 'stale' when the last residency-agent report is older than the existing freshness threshold; 'starting' while ready < desired after a change; 'unreachable' when the health probe fails. replicas null when unknown. resources.cards[].reservedMiB is the vLLM reservation (pool gpuMemoryUtilization x card total) and null for engines that do not reserve; vramReservedMiB is the sum of reservations or the resident model footprint for non-reserving engines, null when unknown. load is per SERVICE (static Service scrapes) and for vLLM per pool summed over per-card instances; null when Prometheus has no series; limit = the measured per-pool limit when known. uses = keys of other rows this service depends on. scaling.recommendation is the C-4 recommendation for vllm:* rows with a saved policy, else null; enforced is always false (no scaler). controls say which console actions apply: placement (replica/card edits through the placement merge request \u2014 vLLM pools only), attach (models can be attached), load (load/unload through residency).",
+  "$comment": "TASK-1178 C-2 \u2014 GET /api/v1/admin/model-residency/services. FROZEN at gate G-1 (2026-11-12). Producer G1 (services-overview service composing: vLLM fleet + pools + placement status, residency catalogue/agent reports for LM Studio / Ollama / tts / nlp, `hope-services` health, Prometheus load); consumer C1 (Services tab, service sheet) and C2 (sheet Scaling/Resources). One row per built-in inference service, model servers first (kind 'model-server': vllm:<pool>, lmstudio:<slug>, ollama:<slug>, tts) then services (stt, stt-worker, nlp, guardrail, text, harness), each group in this order. Same class gate as every residency route. health: 'stale' when the last residency-agent report is older than the existing freshness threshold; 'starting' while ready < desired after a change; 'unreachable' when the health probe fails. replicas null when unknown. resources.cards[].reservedMiB is the vLLM reservation (pool gpuMemoryUtilization x card total) and null for engines that do not reserve; vramReservedMiB is the sum of reservations or the resident model footprint for non-reserving engines, null when unknown. load is per SERVICE (static Service scrapes) and for vLLM per pool summed over per-card instances; null when Prometheus has no series; limit = the measured per-pool limit when known. uses = keys of other rows this service depends on. scaling.recommendation is the C-4 recommendation for vllm:* rows with a saved policy, else null; enforced is always false (no scaler). controls say which console actions apply: placement (replica/card edits through the placement merge request \u2014 vLLM pools only), attach (models can be attached), load (load/unload through residency). AMENDED 2026-11-12 (TASK-1178 wave 2, F-2): every row gains `concurrency: { inflight, limit } | null` \u2014 for vllm:* rows the sums of `hope_vllm_inflight` and `hope_vllm_inflight_limit` over the pool's per-card instances (label `service` = `hope-vllm-<pool>-gpu<n>`), null when the pool has no live series and for every non-vLLM row. `load.limit` stays null unless a MEASURED req/s limit exists (none does today). guardrail `uses` is derived from the guardrail's configured models (an engine-served model on Ollama \u2192 `ollama:<slug>`). LM Studio / Ollama rows come from the platform's self-hosted provider connections (slug = connection slug) and exist even before any readiness snapshot (health 'unknown' then).",
   "path": "GET /api/v1/admin/model-residency/services",
   "enums": {
     "kind": [
@@ -66,7 +66,7 @@
         "load": {
           "value": 10.6,
           "unit": "req/s",
-          "limit": 12
+          "limit": null
         },
         "scaling": {
           "mode": "autoscale",
@@ -86,6 +86,10 @@
           "placement": true,
           "attach": true,
           "load": true
+        },
+        "concurrency": {
+          "inflight": 7,
+          "limit": 8
         }
       },
       {
@@ -125,7 +129,8 @@
           "placement": true,
           "attach": true,
           "load": true
-        }
+        },
+        "concurrency": null
       },
       {
         "key": "lmstudio:lab",
@@ -172,7 +177,8 @@
           "placement": false,
           "attach": true,
           "load": true
-        }
+        },
+        "concurrency": null
       },
       {
         "key": "ollama:gpu-2",
@@ -215,7 +221,8 @@
           "placement": false,
           "attach": true,
           "load": true
-        }
+        },
+        "concurrency": null
       },
       {
         "key": "tts",
@@ -258,7 +265,8 @@
           "placement": false,
           "attach": true,
           "load": true
-        }
+        },
+        "concurrency": null
       },
       {
         "key": "stt",
@@ -293,7 +301,8 @@
           "placement": false,
           "attach": false,
           "load": false
-        }
+        },
+        "concurrency": null
       },
       {
         "key": "stt-worker",
@@ -328,7 +337,8 @@
           "placement": false,
           "attach": false,
           "load": false
-        }
+        },
+        "concurrency": null
       },
       {
         "key": "nlp",
@@ -371,7 +381,8 @@
           "placement": false,
           "attach": true,
           "load": false
-        }
+        },
+        "concurrency": null
       },
       {
         "key": "guardrail",
@@ -411,7 +422,8 @@
           "placement": false,
           "attach": false,
           "load": false
-        }
+        },
+        "concurrency": null
       },
       {
         "key": "text",
@@ -444,7 +456,8 @@
           "placement": false,
           "attach": false,
           "load": false
-        }
+        },
+        "concurrency": null
       },
       {
         "key": "harness",
@@ -477,7 +490,8 @@
           "placement": false,
           "attach": false,
           "load": false
-        }
+        },
+        "concurrency": null
       }
     ]
   }

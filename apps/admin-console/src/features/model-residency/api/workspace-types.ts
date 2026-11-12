@@ -102,6 +102,8 @@ export interface ServiceRow {
   models: Array<{ modelKey: string; state: ServiceModelState }>;
   uses: ServiceKey[];
   load: { value: number; unit: ServiceLoadUnit; limit: number | null } | null;
+  /** vLLM only (wave 2, F-2): requests in flight and the engines' admission limit, summed over the pool's instances. */
+  concurrency: { inflight: number; limit: number } | null;
   scaling: { mode: AutoscaleMode; enforced: false; recommendation: AutoscaleRecommendation | null };
   controls: { placement: boolean; attach: boolean; load: boolean };
 }
