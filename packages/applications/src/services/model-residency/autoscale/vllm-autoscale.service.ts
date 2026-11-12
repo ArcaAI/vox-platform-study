@@ -37,12 +37,20 @@ export function vllmInstanceServices(pool: string, placement: VllmPlacementConfi
  * The PromQL of each signal over `services` (pool names are `[a-z0-9-]`, so the alternation needs no
  * escaping). `final_text_p95` is the TASK-1174 C-12 final-decode histogram (`decode="final"`, partials
  * and batch excluded), the p95 of the whole pool over a 2-minute rate window.
+ *
+ * TASK-1178 F-4 — an IDLE pool (its series exist, zero final requests in the window) makes the quantile
+ * NaN, which the range client drops, so it used to read as "no series". The NaN is filtered (`>= 0`) and
+ * replaced by 0 where the pool's final-request rate is 0; with no series at all both sides are empty, so
+ * an ABSENT pool still has no sample. `rps_per_replica` has no NaN path (an idle pool is `0 / n = 0`).
  */
 export function autoscaleSignalQuery(signal: VllmAutoscaleSignalName, services: string[]): string {
   const selector = `service=~"${services.join('|')}"`;
   switch (signal) {
     case 'final_text_p95':
-      return `histogram_quantile(0.95, sum by (le) (rate(hope_vllm_decode_request_seconds_bucket{decode="final",${selector}}[2m])))`;
+      return (
+        `(histogram_quantile(0.95, sum by (le) (rate(hope_vllm_decode_request_seconds_bucket{decode="final",${selector}}[2m])))) >= 0` +
+        ` or (sum(rate(hope_vllm_decode_request_seconds_count{decode="final",${selector}}[2m])) == 0)`
+      );
     case 'rps_per_replica':
       return `sum(rate(hope_vllm_request_seconds_count{${selector}}[2m])) / count(count by (pod) (hope_vllm_request_seconds_count{${selector}}))`;
     case 'queue_depth':

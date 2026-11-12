@@ -51,6 +51,11 @@ describe('recommendReplicas — table', () => {
     ['below target but one fewer would not hold it → none', { value: 0.9, below: 900 }, { action: 'none', replicas: 2 }, /One fewer replica would not hold/],
     ['at target → none', { value: 1.0 }, { action: 'none', replicas: 2 }, /at the 1\.0 s target/],
     ['under min → scale_up to min', { value: 0.2, below: 900, runningReplicas: 0, fitReplicas: 2, cardHint: { index: 0, freeMiB: 9000, copies: 2 } }, { action: 'scale_up', replicas: 1 }, /below the policy minimum of 1/],
+    // TASK-1178 F-4 — an IDLE pool (series present, no requests: value 0) is below target, not "no series".
+    ['idle (0, no requests) inside the scale-down window → none, waiting', { value: 0, below: 300 }, { action: 'none', replicas: 2 }, /^Final-text p95: no requests in the window for 5 min, below the 1\.0 s target; the policy waits 15 min before scaling down\.$/],
+    ['idle past the window → scale_down to min', { value: 0, below: 900, runningReplicas: 3 }, { action: 'scale_down', replicas: 1, cardHint: null }, /^Final-text p95: no requests in the window for 15 min, below the 1\.0 s target\. 1 replica should hold it\.$/],
+    ['idle at min → none', { value: 0, below: 900, runningReplicas: 1 }, { action: 'none', replicas: 1 }, /no requests in the window.*minimum of 1/],
+    ['absent (null) stays "no series", not idle', { value: null, below: null }, { action: 'none', replicas: 2 }, /^No final-text p95 series/],
     ['over max → scale_down to max', { value: 1.5, above: 600, runningReplicas: 5, fitReplicas: 5, cardHint: null }, { action: 'scale_down', replicas: 3, cardHint: null }, /above the policy maximum of 3/],
   ];
   for (const [what, patch, expected, reason] of rows) {
@@ -68,6 +73,14 @@ describe('recommendReplicas — table', () => {
     expect(rps.reason).toMatch(/^Requests per replica has been 6\.5 req\/s, above the 4 req\/s target, for 5 min\./);
     const queue = recommendReplicas(input({ policy: { ...POLICY, signal: 'queue_depth', target: 2 }, value: null }));
     expect(queue.reason).toMatch(/No queue depth series/);
+  });
+
+  it('TASK-1178 F-4 — idle rps_per_replica (0 req/s) reads as no requests too; an empty queue does not', () => {
+    const rps = recommendReplicas(input({ policy: { ...POLICY, signal: 'rps_per_replica', target: 4 }, value: 0, below: 900 }));
+    expect(rps).toMatchObject({ action: 'scale_down', replicas: 1 });
+    expect(rps.reason).toMatch(/^Requests per replica: no requests in the window for 15 min, below the 4 req\/s target\./);
+    const queue = recommendReplicas(input({ policy: { ...POLICY, signal: 'queue_depth', target: 2 }, value: 0, below: 900 }));
+    expect(queue.reason).toMatch(/^Queue depth has been 0 requests, below the 2 requests target/);
   });
 
   it('says when the spare copies are spread over several cards', () => {
