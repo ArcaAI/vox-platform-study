@@ -22,6 +22,7 @@ from typing import Any, cast
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from hope_env import BuildInfoReader
+from hope_obs import refresh_config_in_background
 
 from harness.core.config import Settings
 
@@ -147,6 +148,15 @@ async def startup(request: Request) -> dict[str, str] | JSONResponse:
 @router.get("/health/ready", response_model=None)
 async def readiness(request: Request) -> dict[str, Any] | JSONResponse:
     """Kubernetes readiness probe — requires a reachable Temporal frontend."""
+    # TASK-1180 AC-5: the probe is the one caller guaranteed on an idle pod, so it
+    # starts the TTL-cached effective-config read (and with it the live log level)
+    # without waiting for it. Never blocks, fails or logs the probe.
+    try:
+        from harness.core.effective_config import get_effective_config_client
+
+        refresh_config_in_background(get_effective_config_client())
+    except Exception:  # noqa: BLE001, S110 - a config-plane problem never fails readiness
+        pass
     settings = _settings(request)
     try:
         # Imported lazily so the module has no hard dependency on a running

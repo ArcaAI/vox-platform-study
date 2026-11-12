@@ -55,3 +55,21 @@ def test_a_failed_refresh_applies_nothing(monkeypatch: pytest.MonkeyPatch) -> No
     asyncio.run(client.get())
 
     assert seen == []
+
+
+def test_the_idle_worker_housekeeping_tick_applies_the_log_levels(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """AC-5: the Temporal worker has no probe; its 60 s housekeeping tick is the read."""
+    from harness.temporal import worker
+
+    seen: list[object] = []
+    monkeypatch.setattr(module, "apply_log_config", seen.append)
+
+    async def no_sweep() -> int:
+        return 0
+
+    monkeypatch.setattr(worker, "_sweep_model_caches_once", no_sweep)
+    asyncio.run(worker._model_cache_housekeeping_once(_client({"observability": BLOCK})))
+
+    assert seen == [BLOCK]

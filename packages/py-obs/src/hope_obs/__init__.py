@@ -55,6 +55,7 @@ from hope_obs.logging import (
 )
 from hope_obs.phi import redact_id
 from hope_obs.propagation import outbound_context_headers
+from hope_obs.refresh import refresh_config_in_background
 from hope_obs.runtime import (
     WorkerObservability,
     configure_observability,
@@ -80,5 +81,6 @@ __all__ = [
     "get_tracer",
     "outbound_context_headers",
     "redact_id",
+    "refresh_config_in_background",
     "shutdown_observability",
 ]

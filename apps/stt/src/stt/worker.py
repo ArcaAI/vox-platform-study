@@ -36,7 +36,7 @@ import dramatiq
 import httpx
 from hope_env import BuildInfoReader, real_secret
 from hope_env.service_registration import start_registration, stop_registration
-from hope_obs import configure_worker_observability
+from hope_obs import configure_worker_observability, refresh_config_in_background
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -167,8 +167,12 @@ class WorkerHeartbeat:
         stall_after_s: float,
         clock: Callable[[], float] = time.monotonic,
         redis_heartbeat: BatchWorkerHeartbeat | None = None,
+        on_tick: Callable[[], None] | None = None,
     ) -> None:
         self._worker = worker
+        # TASK-1180 AC-5: the heartbeat is the one clock an idle worker has; each tick
+        # starts the TTL-cached effective-config read so a live log level still lands.
+        self._on_tick = on_tick
         # TASK-1170: the same tick also refreshes a TTL'd Redis key the gateway can see.
         self._redis_heartbeat = redis_heartbeat
         self.path = Path(directory) / str(os.getpid())
@@ -227,6 +231,11 @@ class WorkerHeartbeat:
 
     def tick(self) -> bool:
         """One iteration. Returns whether the heartbeat was written. Never raises."""
+        if self._on_tick is not None:
+            try:
+                self._on_tick()
+            except Exception:  # noqa: BLE001, S110 - the config plane never costs liveness
+                pass
         dead = self._dead_threads()
         if dead:
             self._withhold("thread_exited", threads=dead)
@@ -289,6 +298,21 @@ class WorkerHeartbeat:
             self._redis_heartbeat.withdraw()
 
 
+def refresh_effective_config_on_worker_loop() -> None:
+    """Start the TTL-cached effective-config read on the worker loop; never waits.
+
+    The client is loop-local (BUG-015), so the read is scheduled ONTO the worker loop
+    rather than run on the heartbeat thread. Within one TTL it is a cache hit.
+    """
+    from stt.core.effective_config import get_effective_config_client
+    from stt.core.worker_loop import get_worker_loop
+
+    async def _start() -> None:
+        refresh_config_in_background(get_effective_config_client())
+
+    asyncio.run_coroutine_threadsafe(_start(), get_worker_loop())
+
+
 class WorkerHeartbeatMiddleware(dramatiq.Middleware):
     """Starts the heartbeat inside every worker process and feeds it message events."""
 
@@ -315,6 +339,7 @@ class WorkerHeartbeatMiddleware(dramatiq.Middleware):
             interval_s=self._settings.interval_s,
             stall_after_s=self._settings.stall_after_s,
             redis_heartbeat=redis_heartbeat,
+            on_tick=refresh_effective_config_on_worker_loop,
         )
         self.heartbeat.start()
         logger.info(

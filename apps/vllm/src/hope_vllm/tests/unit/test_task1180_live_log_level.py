@@ -55,3 +55,22 @@ def test_a_failed_refresh_applies_nothing(monkeypatch: pytest.MonkeyPatch) -> No
     asyncio.run(client.get())
 
     assert seen == []
+
+
+def test_the_residency_heartbeat_refresh_applies_the_log_levels(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """AC-5: an idle replica's residency-heartbeat tick schedules this refresh."""
+    from types import SimpleNamespace
+
+    seen: list[object] = []
+    monkeypatch.setattr(module, "apply_log_config", seen.append)
+    monkeypatch.setattr(module, "ensure_invalidation_listener", lambda _state: None)
+    monkeypatch.setattr(module, "apply_control_plane", lambda *_a, **_k: None)
+    state = SimpleNamespace(
+        effective_config_client=_client({"observability": BLOCK}), settings=object()
+    )
+
+    asyncio.run(module.refresh_control_plane(state))
+
+    assert seen == [BLOCK]

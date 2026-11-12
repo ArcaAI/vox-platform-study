@@ -19,6 +19,7 @@ import redis.asyncio as aioredis
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from hope_env import BuildInfoReader
+from hope_obs import refresh_config_in_background
 
 from text.core.dependencies import (
     get_effective_config_client,
@@ -223,8 +224,13 @@ async def startup(request: Request) -> dict[str, str] | JSONResponse:
 async def readiness(
     registry: ProviderRegistry = Depends(get_provider_registry),
     redis_client: aioredis.Redis = Depends(get_redis),
+    effective_config: EffectiveConfigClient | None = Depends(get_effective_config_client),
 ) -> dict[str, Any] | JSONResponse:
     """Kubernetes readiness probe — requires Redis + at least one healthy provider."""
+    # TASK-1180 AC-5: the probe is the one caller guaranteed on an idle pod, so it
+    # starts the TTL-cached effective-config read (and with it the live log level)
+    # without waiting for it. Never blocks, fails or logs the probe.
+    refresh_config_in_background(effective_config)
     redis_result = await _check_redis(redis_client)
     if redis_result["status"] != "healthy":
         return JSONResponse(

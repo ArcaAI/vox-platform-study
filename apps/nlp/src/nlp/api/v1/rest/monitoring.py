@@ -16,6 +16,7 @@ from typing import Any
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from hope_env import BuildInfoReader
+from hope_obs import refresh_config_in_background
 
 from nlp.core.config import settings
 from nlp.core.logging import get_logger
@@ -170,6 +171,10 @@ async def readiness(request: Request) -> Any:
     once startup has completed (the control-plane client is constructed in the
     lifespan); it lazy-loads weights on demand thereafter.
     """
+    # TASK-1180 AC-5: the probe is the one caller guaranteed on an idle pod, so it
+    # starts the TTL-cached effective-config read (and with it the live log level)
+    # without waiting for it. Never blocks, fails or logs the probe.
+    refresh_config_in_background(getattr(request.app.state, "effective_config_client", None))
     if getattr(request.app.state, "effective_config_client", None) is not None:
         return {"status": "healthy"}
 
