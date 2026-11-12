@@ -1,8 +1,9 @@
 import { cn } from '@arcaai/ui';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
+import { Button } from '@arcaai/ui/components/shadcn/button';
 import type { CapacityCard, ServiceRow } from '../../api/workspace-types';
 import { UNATTRIBUTED_SWATCH } from '../gpu-memory-bar';
-import { cardSegments, gib } from './overview-display';
+import { cardSegments, gib, hasRoom } from './overview-display';
 import { Sparkline } from './sparkline';
 
 /** Chart tokens for the per-service segments (both themes contrast-checked in `@arcaai/ui`). */
@@ -17,7 +18,16 @@ function share(mib: number, total: number): number {
  * dashed headroom line at `headroomLineMiB` (the fleet's real rule, OD-9 — never a fixed percentage),
  * the over-line state, utilisation with its series, temperature and free memory.
  */
-export function GpuCapacityCard({ card, services }: { card: CapacityCard; services: ServiceRow[] }) {
+export function GpuCapacityCard({
+  card,
+  services,
+  onPlaceInstance,
+}: {
+  card: CapacityCard;
+  services: ServiceRow[];
+  /** Offered only on a card with room under its headroom line. */
+  onPlaceInstance?: (cardIndex: number) => void;
+}) {
   const over = card.headroomMiB < 0;
   const { segments, otherMiB } = cardSegments(card, services);
   const freeMiB = Math.max(0, card.totalMiB - card.usedMiB);
@@ -99,6 +109,11 @@ export function GpuCapacityCard({ card, services }: { card: CapacityCard; servic
         </div>
       </dl>
       <Sparkline values={card.series.utilPct.map(([, value]) => value)} max={100} />
+      {onPlaceInstance && hasRoom(card) ? (
+        <Button variant="outline" size="sm" className="self-start" onClick={() => onPlaceInstance(card.index)}>
+          Place instance here<span className="sr-only"> on {title}</span>
+        </Button>
+      ) : null}
     </section>
   );
 }

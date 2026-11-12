@@ -6,6 +6,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '@/shared/api';
+import { pollEvery, useResidencyPollingPaused } from './polling';
 import type { ServicesResponse } from './workspace-types';
 
 const REFRESH_MS = 10_000;
@@ -19,9 +20,10 @@ export function getModelResidencyServices(): Promise<ServicesResponse> {
 }
 
 export function useModelResidencyServices() {
+  const paused = useResidencyPollingPaused();
   return useQuery<ServicesResponse>({
     queryKey: servicesOverviewKeys.root,
     queryFn: getModelResidencyServices,
-    refetchInterval: REFRESH_MS,
+    refetchInterval: pollEvery(paused, REFRESH_MS),
   });
 }

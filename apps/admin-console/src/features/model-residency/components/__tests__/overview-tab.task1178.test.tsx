@@ -106,7 +106,7 @@ describe('OverviewTab — AC-1 capacity', () => {
     expect(within(hosts).getAllByRole('listitem')).toHaveLength(3);
   });
 
-  it('lists what needs attention: the over-line card, the unreachable server, the hot pool, the stale service', async () => {
+  it('lists what needs attention: the over-line card, the pool near its concurrency limit, the unreachable server, the stale service', async () => {
     stubFetch(CAPACITY);
     renderWithProviders(<OverviewTab />);
     const attention = await screen.findByRole('region', { name: /Needs attention/ });
@@ -116,7 +116,7 @@ describe('OverviewTab — AC-1 capacity', () => {
       .map((item) => item.querySelector('[data-slot="attention-title"]')?.textContent);
     expect(titles).toEqual([
       'GPU 1 is over its headroom line',
-      'vLLM · asr at 88 % of its measured limit',
+      'vLLM · asr is near its limit',
       'Ollama (GPU-2) is unreachable',
       'NLP stopped reporting',
     ]);
@@ -134,7 +134,8 @@ describe('OverviewTab — AC-1 capacity', () => {
       expect.stringContaining('LM Studio (lab)'),
       expect.stringContaining('NLP'),
     ]);
-    expect(rows[0]!.textContent).toMatch(/88 % of measured limit/);
+    // C-2 amendment: load.limit is null; the pool's in-flight figure is shown instead.
+    expect(rows[0]!.textContent).toMatch(/7 of 8 in flight/);
   });
 
   it('says when the figures were observed', async () => {

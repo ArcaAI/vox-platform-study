@@ -29,6 +29,27 @@ export function requestsPerMinute(row: ServiceRow): number | null {
   return null;
 }
 
+/** Share of the engines' admission limit in use (vLLM rows, C-2 amendment); `null` without a concurrency series. */
+export function concurrencyShare(row: ServiceRow): number | null {
+  if (!row.concurrency || row.concurrency.limit <= 0) return null;
+  return row.concurrency.inflight / row.concurrency.limit;
+}
+
+/** "7 of 8 in flight"; `null` without a concurrency series. */
+export function inFlightText(row: ServiceRow): string | null {
+  return row.concurrency ? `${row.concurrency.inflight} of ${row.concurrency.limit} in flight` : null;
+}
+
+/** A card with room under its headroom line can take a new instance. */
+export function hasRoom(card: CapacityCard): boolean {
+  return card.headroomMiB > 0;
+}
+
+/** The card with the most room under its headroom line, or `null` when every card is at or over it. */
+export function roomiestCard(capacity: CapacityResponse): CapacityCard | null {
+  return [...allCards(capacity)].filter(hasRoom).sort((a, b) => b.headroomMiB - a.headroomMiB)[0] ?? null;
+}
+
 /** Point-wise aggregate of several series on the same step (sum or mean), oldest first. */
 export function combineSeries(series: Series[], mode: 'sum' | 'mean' = 'sum'): number[] {
   const byTime = new Map<number, number[]>();
@@ -86,10 +107,12 @@ export interface OverviewAttentionItem {
   title: string;
   detail: string;
   serviceKey: string | null;
+  /** Over-headroom alerts: the card with room a new instance could go to instead. */
+  placeCard: number | null;
 }
 
-/** A pool at or above this share of its measured limit is worth a look. */
-const HOT_LOAD_SHARE = 0.85;
+/** A pool with at least this share of its admission limit in flight is near its limit (C-2 amendment: concurrency, not load.limit). */
+const NEAR_LIMIT_SHARE = 0.85;
 
 function reportTime(row: ServiceRow): string {
   return row.lastReportAt ? shortClockFormat.format(new Date(row.lastReportAt)) : 'an unknown time';
@@ -98,31 +121,35 @@ function reportTime(row: ServiceRow): string {
 /** Cards over their headroom line first, then services in row order. The order is stable across polls. */
 export function deriveOverviewAttention(capacity: CapacityResponse | undefined, services: ServiceRow[]): OverviewAttentionItem[] {
   const items: OverviewAttentionItem[] = [];
+  const roomy = capacity ? roomiestCard(capacity) : null;
   for (const card of capacity ? allCards(capacity) : []) {
     if (card.headroomMiB >= 0) continue;
     items.push({
       key: `card:${card.uuid}`,
       severity: 'critical',
       title: `GPU ${card.index} is over its headroom line`,
-      detail: `${gib(card.usedMiB)} of ${gib(card.totalMiB)} GiB used, line at ${gib(card.headroomLineMiB)} GiB`,
+      detail: `${gib(card.usedMiB)} of ${gib(card.totalMiB)} GiB used, line at ${gib(card.headroomLineMiB)} GiB${roomy ? ` · GPU ${roomy.index} has ${gib(roomy.headroomMiB)} GiB of room` : ''}`,
       serviceKey: null,
+      placeCard: roomy?.index ?? null,
     });
   }
   for (const row of services) {
-    if (row.load?.limit && row.load.value / row.load.limit >= HOT_LOAD_SHARE) {
+    const share = concurrencyShare(row);
+    if (share !== null && share >= NEAR_LIMIT_SHARE && row.concurrency) {
       const scaleUp = row.scaling.recommendation?.action === 'scale_up' ? ' · scale up recommended' : '';
       items.push({
         key: `load:${row.key}`,
         severity: 'warning',
-        title: `${row.name} at ${Math.round((row.load.value / row.load.limit) * 100)} % of its measured limit`,
-        detail: `${row.load.value} of ${row.load.limit} ${row.load.unit}${scaleUp}`,
+        title: `${row.name} is near its limit`,
+        detail: `${row.concurrency.inflight} of ${row.concurrency.limit} requests in flight (${Math.round(share * 100)} %)${scaleUp}`,
         serviceKey: row.key,
+        placeCard: null,
       });
     }
     if (row.health === 'unreachable') {
-      items.push({ key: `health:${row.key}`, severity: 'critical', title: `${row.name} is unreachable`, detail: `Last report ${reportTime(row)}`, serviceKey: row.key });
+      items.push({ key: `health:${row.key}`, severity: 'critical', title: `${row.name} is unreachable`, detail: `Last report ${reportTime(row)}`, serviceKey: row.key, placeCard: null });
     } else if (row.health === 'degraded') {
-      items.push({ key: `health:${row.key}`, severity: 'warning', title: `${row.name} is degraded`, detail: `Last report ${reportTime(row)}`, serviceKey: row.key });
+      items.push({ key: `health:${row.key}`, severity: 'warning', title: `${row.name} is degraded`, detail: `Last report ${reportTime(row)}`, serviceKey: row.key, placeCard: null });
     } else if (row.health === 'stale') {
       items.push({
         key: `health:${row.key}`,
@@ -130,6 +157,7 @@ export function deriveOverviewAttention(capacity: CapacityResponse | undefined, 
         title: `${row.name} stopped reporting`,
         detail: `Its figures are as of ${reportTime(row)}`,
         serviceKey: row.key,
+        placeCard: null,
       });
     }
   }

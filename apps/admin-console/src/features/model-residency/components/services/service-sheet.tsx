@@ -5,14 +5,21 @@ import { IconPlus } from '@tabler/icons-react';
 import { cn } from '@arcaai/ui';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
+import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@arcaai/ui/components/shadcn/tabs';
 import { DetailDrawer } from '@/shared/detail/detail-drawer';
+import { ErrorState } from '@/shared/state/error-state';
+import { useOperationsFeed } from '../../api/operations';
 import type { ReleaseTarget, ServiceRow } from '../../api/workspace-types';
 import { gib } from '../overview/overview-display';
+import { actionLabel, targetLabel } from '../operations/operations-display';
+import { formatHistoryTime, historyActorLabel, historyOutcomeLabel } from '../residency-history-display';
 import { ServiceScalingTab } from '../scaling/service-scaling-tab';
 import {
+  concurrencyText,
   coresText,
   HEALTH_LABEL,
+  historyMatcher,
   HEALTH_TONE,
   healthDetail,
   loadLimitText,
@@ -53,7 +60,10 @@ function ResourcesPanel({ service, onRelease, onEditReplicas }: { service: Servi
         <Figure label="Replicas" value={service.replicas ? `${service.replicas.ready} of ${service.replicas.desired} ready` : '—'} />
         <Figure label="GPU memory" value={reservedText(service) ?? '—'} />
         <Figure label="CPU" value={coresText(service) ?? '—'} />
-        <Figure label="Load now" value={[loadText(service), loadLimitText(service)].filter(Boolean).join(' · ')} />
+        <Figure
+          label="Load now"
+          value={[service.load || !service.concurrency ? loadText(service) : null, concurrencyText(service), loadLimitText(service)].filter(Boolean).join(' · ')}
+        />
       </dl>
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
@@ -152,6 +162,66 @@ function ModelsPanel({
   );
 }
 
+/** Entries the Activity tab shows at most; the full history is on Operations. */
+const ACTIVITY_LIMIT = 10;
+
+/**
+ * Activity (F-5): this service's latest operations, from the feed-wide history (the Operations tab's read)
+ * filtered to the row — a vLLM pool by `service: vllm` + `device: <pool>`, a residency service by its name.
+ */
+function ActivityPanel({ service, onOpenOperations }: { service: ServiceRow; onOpenOperations: () => void }) {
+  const feed = useOperationsFeed();
+  const matches = historyMatcher(service.key);
+  const entries = (feed.data?.pages.flatMap((page) => page.data) ?? []).filter(matches).slice(0, ACTIVITY_LIMIT);
+  return (
+    <div className="flex flex-col gap-3">
+      {feed.isPending ? (
+        <div data-slot="service-activity-skeleton" aria-hidden className="flex flex-col gap-2">
+          {Array.from({ length: 3 }, (_, index) => (
+            <div key={index} className="flex flex-col gap-1 rounded-lg border px-3 py-2">
+              <Skeleton className="h-4 w-40" />
+              <Skeleton className="h-3 w-56" />
+            </div>
+          ))}
+        </div>
+      ) : feed.error ? (
+        <ErrorState title="Couldn’t load the activity" error={feed.error} onRetry={() => void feed.refetch()} />
+      ) : entries.length === 0 ? (
+        <p className="text-muted-foreground text-sm">No recent operations on {service.name}.</p>
+      ) : (
+        <ul aria-label={`Recent operations on ${service.name}`} className="flex flex-col divide-y rounded-lg border">
+          {entries.map((entry) => {
+            const when = formatHistoryTime(entry.at);
+            const outcome = historyOutcomeLabel(entry.outcome);
+            return (
+              <li key={entry.id} className="flex flex-col gap-1 px-3 py-2">
+                <span className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium">{actionLabel(entry.action)}</span>
+                  <Badge variant={outcome.tone}>{outcome.label}</Badge>
+                </span>
+                <span className="text-muted-foreground text-xs">
+                  <time dateTime={entry.at} title={when.absolute}>
+                    {when.primary}
+                  </time>{' '}
+                  · {targetLabel(entry)} · {historyActorLabel(entry.actor)}
+                </span>
+                {entry.reason ? <span className="text-sm break-words whitespace-pre-wrap">{entry.reason}</span> : null}
+                {entry.detail ? <span className="text-destructive text-xs">{entry.detail}</span> : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" onClick={onOpenOperations}>
+          Open Operations
+        </Button>
+        <span className="text-muted-foreground text-xs">Every service’s loads, unloads, scaling and placement requests, newest first.</span>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Service sheet (TASK-1178, board ModelResidency-Service): Resources · Models · Scaling · Activity for one
  * C-2 row. Scaling is lane C2's seam; release and attach open C2's dialogs through the parent.
@@ -219,13 +289,8 @@ function ServiceSheetBody({
         <TabsContent value="scaling" className="pt-2">
           <ServiceScalingTab service={service} />
         </TabsContent>
-        <TabsContent value="activity" className="flex flex-col items-start gap-2 pt-2">
-          <p className="text-muted-foreground text-sm">
-            Loads, unloads, scaling and placement requests for every service are listed under Operations, newest first.
-          </p>
-          <Button variant="outline" size="sm" onClick={onOpenOperations}>
-            Open Operations
-          </Button>
+        <TabsContent value="activity" className="pt-2">
+          <ActivityPanel service={service} onOpenOperations={onOpenOperations} />
         </TabsContent>
       </DetailDrawer>
     </Tabs>

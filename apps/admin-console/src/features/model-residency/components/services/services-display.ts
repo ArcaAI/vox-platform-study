@@ -2,7 +2,7 @@
  * TASK-1178 lane C1 — words for the Services tab and the service sheet (C-2 rows).
  */
 import type { AutoscaleRecommendation, ServiceHealth, ServiceModelState, ServiceRow } from '../../api/workspace-types';
-import { gib, shortClockFormat } from '../overview/overview-display';
+import { concurrencyShare, gib, inFlightText, shortClockFormat } from '../overview/overview-display';
 
 export const HEALTH_LABEL: Record<ServiceHealth, string> = {
   healthy: 'Healthy',
@@ -72,6 +72,29 @@ export function loadText(row: ServiceRow): string {
 export function loadLimitText(row: ServiceRow): string | null {
   if (!row.load?.limit) return null;
   return `${Math.round((row.load.value / row.load.limit) * 100)} % of ${row.load.limit} ${row.load.unit} limit`;
+}
+
+/** "7 of 8 in flight (88 %)" for a vLLM pool with a concurrency series; `null` otherwise. */
+export function concurrencyText(row: ServiceRow): string | null {
+  const text = inFlightText(row);
+  const share = concurrencyShare(row);
+  if (!text) return null;
+  return share === null ? text : `${text} (${Math.round(share * 100)} %)`;
+}
+
+/** Percent of the admission limit in flight, for the load cell's bar; `null` without a series. */
+export function concurrencyPercent(row: ServiceRow): number | null {
+  const share = concurrencyShare(row);
+  return share === null ? null : Math.min(100, Math.round(share * 100));
+}
+
+/** The latest history entries that belong to one C-2 row (the feed-wide history, filtered client-side). */
+export function historyMatcher(key: string): (entry: { service: string | null; device: string | null }) => boolean {
+  const pool = key.startsWith('vllm:') ? key.slice('vllm:'.length) : null;
+  if (pool !== null) return (entry) => entry.service === 'vllm' && entry.device === pool;
+  // Residency agents report under their own names; LM Studio's is `lm-studio` whatever the connection slug.
+  const service = key.startsWith('lmstudio:') ? 'lm-studio' : key.startsWith('ollama:') ? 'ollama' : key;
+  return (entry) => entry.service === service;
 }
 
 export function scalingText(row: ServiceRow): string {

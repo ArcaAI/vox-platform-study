@@ -6,6 +6,7 @@
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { getJson } from '@/shared/api';
+import { pollEvery, useResidencyPollingPaused } from './polling';
 import type { CapacityResponse, CapacityWindow } from './workspace-types';
 
 const REFRESH_MS = 10_000;
@@ -20,10 +21,11 @@ export function getModelResidencyCapacity(window: CapacityWindow): Promise<Capac
 }
 
 export function useModelResidencyCapacity(window: CapacityWindow) {
+  const paused = useResidencyPollingPaused();
   return useQuery<CapacityResponse>({
     queryKey: capacityKeys.window(window),
     queryFn: () => getModelResidencyCapacity(window),
-    refetchInterval: REFRESH_MS,
+    refetchInterval: pollEvery(paused, REFRESH_MS),
     // Switching the window keeps the previous figures on screen until the new series lands.
     placeholderData: keepPreviousData,
   });

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { IconAlertTriangle, IconClock, IconPlus } from '@tabler/icons-react';
+import { IconAlertTriangle, IconClock, IconPlayerPause, IconPlus } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import { toast } from 'sonner';
@@ -24,7 +24,15 @@ import { PageHeader } from '@/shared/page/page-header';
 import { ScreenTemplate } from '@/shared/page/screen-template';
 import { StatusFooter } from '@/shared/page/status-footer';
 import { ErrorBanner, ErrorState } from '@/shared/state/error-state';
-import { modelResidencyKeys, useLoadResidencyModel, useModelResidencyCatalogue, useModelResidencyReadiness } from '../api';
+import {
+  modelResidencyKeys,
+  ResidencyPollingPausedProvider,
+  useLoadResidencyModel,
+  useModelResidencyCatalogue,
+  useModelResidencyReadiness,
+  useVllmPlacement,
+  VLLM_PLACEMENT_IN_FLIGHT,
+} from '../api';
 import { useModelResidencyServices } from '../api/services';
 import type { ModelResidencyCatalogueResponse, ResidencyCatalogueModel, ResidencyServiceGroup } from '../api/types';
 import { AttentionStrip } from './attention-strip';
@@ -228,6 +236,16 @@ function ReadinessLink({ label }: { label: string }) {
  * model, and toasts each terminal state exactly once.
  */
 export function ModelResidencyScreen() {
+  // F-5 — Pause on the live indicator: one flag every residency read takes its polling interval from.
+  const [paused, setPaused] = useState(false);
+  return (
+    <ResidencyPollingPausedProvider value={paused}>
+      <ModelResidencyWorkspace paused={paused} onPausedChange={setPaused} />
+    </ResidencyPollingPausedProvider>
+  );
+}
+
+function ModelResidencyWorkspace({ paused, onPausedChange }: { paused: boolean; onPausedChange: (paused: boolean) => void }) {
   const catalogue = useModelResidencyCatalogue();
   const queryClient = useQueryClient();
   const reload = useLoadResidencyModel();
@@ -242,6 +260,9 @@ export function ModelResidencyScreen() {
   const [serviceParam] = useQueryState('service');
   const [linkKey, setLinkKey] = useState<RowKey | null>(null);
   const [newInstanceOpen, setNewInstanceOpen] = useState(false);
+  /** The GPU card "Place instance here" came from; the wizard's Placement step starts on it. */
+  const [newInstanceCard, setNewInstanceCard] = useState<number | undefined>(undefined);
+  const placement = useVllmPlacement();
   // TASK-1178 OD-2 — the open tab lives in the URL so every tab is linkable. A Serving-control
   // unload deep link (`?unload=`) with no tab lands on Models, where that model lives.
   const [tabParam, setTabParam] = useQueryState('tab', parseAsStringLiteral(RESIDENCY_TABS));
@@ -382,6 +403,12 @@ export function ModelResidencyScreen() {
   const now = new Date();
   const modelCount = data ? data.services.reduce((acc, service) => acc + service.models.length, 0) : null;
   const serviceCount = servicesOverview.data?.data.length ?? null;
+  const placementStatus = placement.data?.request?.status;
+  const operationsInFlight = placementStatus && VLLM_PLACEMENT_IN_FLIGHT.has(placementStatus) ? 1 : 0;
+  const openNewInstance = (card?: number) => {
+    setNewInstanceCard(card);
+    setNewInstanceOpen(true);
+  };
 
   const drawer = data ? resolve(data, drawerKey) : null;
   const loadTarget = data ? resolve(data, loadKey) : null;
@@ -402,10 +429,23 @@ export function ModelResidencyScreen() {
               {data.mode === 'shadow' ? 'Shadow mode — recommends, never acts' : 'Automatic'}
             </Badge>
           ) : null}
-          <Badge variant="outline" data-testid="residency-live">
-            <span aria-hidden className="bg-success size-1.5 rounded-full" />
-            Live · refreshes every 10 s
-          </Badge>
+          <span className="inline-flex items-center gap-1">
+            <Badge variant="outline" data-testid="residency-live">
+              <span aria-hidden className={cn('size-1.5 rounded-full', paused ? 'bg-muted-foreground' : 'bg-success')} />
+              {paused ? 'Paused' : 'Live · refreshes every 10 s'}
+            </Badge>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-6 px-2"
+              aria-label="Pause live refresh"
+              aria-pressed={paused}
+              onClick={() => onPausedChange(!paused)}
+            >
+              <IconPlayerPause aria-hidden />
+              Pause
+            </Button>
+          </span>
           {shadowReviewMissing ? (
             <Badge variant="outline" className="border-warning-strong/50 text-warning-strong">
               <IconAlertTriangle aria-hidden />
@@ -417,7 +457,7 @@ export function ModelResidencyScreen() {
       actions={
         <>
           <ReadinessLink label={readinessLabel} />
-          <Button size="sm" onClick={() => setNewInstanceOpen(true)}>
+          <Button size="sm" onClick={() => openNewInstance()}>
             <IconPlus aria-hidden />
             New vLLM instance
           </Button>
@@ -441,7 +481,10 @@ export function ModelResidencyScreen() {
         {modelCount !== null ? <Badge variant="secondary"> {modelCount}</Badge> : null}
       </TabsTrigger>
       <TabsTrigger value="workload">Workload</TabsTrigger>
-      <TabsTrigger value="operations">Operations</TabsTrigger>
+      <TabsTrigger value="operations">
+        Operations
+        {operationsInFlight > 0 ? <Badge variant="secondary"> {operationsInFlight}</Badge> : null}
+      </TabsTrigger>
     </TabsList>
   );
 
@@ -450,7 +493,7 @@ export function ModelResidencyScreen() {
     <StatusFooter
       start={
         <span>
-          auto-refresh every 10 s
+          {paused ? 'auto-refresh paused' : 'auto-refresh every 10 s'}
           {activeTab === 'models' && data ? <> &middot; catalogue observed {timeFormat.format(new Date(data.reportedAt))}</> : null}
         </span>
       }
@@ -520,7 +563,7 @@ export function ModelResidencyScreen() {
       <Tabs value={activeTab} onValueChange={(next) => void setTabParam(next as ResidencyTab)} className="flex min-h-0 flex-1 flex-col gap-0">
         <ScreenTemplate header={header} tabs={tabs} footer={footer}>
           <TabsContent value="overview">
-            <OverviewTab />
+            <OverviewTab onPlaceInstance={openNewInstance} />
           </TabsContent>
           <TabsContent value="services">
             <ServicesTab />
@@ -535,7 +578,7 @@ export function ModelResidencyScreen() {
         </ScreenTemplate>
       </Tabs>
 
-      <NewInstanceSheet open={newInstanceOpen} onOpenChange={setNewInstanceOpen} />
+      <NewInstanceSheet open={newInstanceOpen} onOpenChange={setNewInstanceOpen} initialCard={newInstanceCard} />
 
       {Object.entries(pending).map(([key, operation]) => (
         <OperationWatcher

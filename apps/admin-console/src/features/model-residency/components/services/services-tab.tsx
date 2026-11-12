@@ -4,6 +4,7 @@ import { Fragment, useState } from 'react';
 import { IconChevronRight } from '@tabler/icons-react';
 import { parseAsString, useQueryState, useQueryStates } from 'nuqs';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
+import { Progress } from '@arcaai/ui/components/shadcn/progress';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@arcaai/ui/components/shadcn/table';
 import { ErrorBanner, ErrorState } from '@/shared/state/error-state';
@@ -14,6 +15,8 @@ import { ReleaseDialog } from '../release/release-dialogs';
 import { ServiceSheet } from './service-sheet';
 import {
   cardsText,
+  concurrencyPercent,
+  concurrencyText,
   coresText,
   HEALTH_LABEL,
   HEALTH_TONE,
@@ -53,6 +56,8 @@ function ServiceTableRow({ row, all, onOpen }: { row: ServiceRow; all: ServiceRo
   const uses = usesText(row, all);
   const limit = loadLimitText(row);
   const chip = recommendationChip(row.scaling.recommendation);
+  const inFlight = concurrencyText(row);
+  const inFlightPct = concurrencyPercent(row);
   return (
     <TableRow data-service={row.key} className="cursor-pointer" onClick={() => onOpen(row.key)}>
       <th scope="row" className="p-2 text-left align-top font-normal">
@@ -93,14 +98,15 @@ function ServiceTableRow({ row, all, onOpen }: { row: ServiceRow; all: ServiceRo
         {row.models.length === 0 && !uses ? <span className="text-muted-foreground text-xs">No local models</span> : null}
       </TableCell>
       <TableCell className="text-right align-top">
-        {row.load ? (
-          <>
-            <span className="block font-mono tabular-nums">{loadText(row)}</span>
-            {limit ? <span className="text-muted-foreground block text-xs">{limit}</span> : null}
-          </>
-        ) : (
-          '—'
-        )}
+        {row.load ? <span className="block font-mono tabular-nums">{loadText(row)}</span> : null}
+        {limit ? <span className="text-muted-foreground block text-xs">{limit}</span> : null}
+        {inFlight ? (
+          <span className="mt-1 ml-auto flex w-28 flex-col gap-1">
+            <span className="text-muted-foreground text-xs tabular-nums">{inFlight}</span>
+            {inFlightPct !== null ? <Progress value={inFlightPct} aria-label={`In flight on ${row.name}`} /> : null}
+          </span>
+        ) : null}
+        {!row.load && !inFlight ? '—' : null}
       </TableCell>
       <TableCell className="align-top">
         <span className="block">{scalingText(row)}</span>

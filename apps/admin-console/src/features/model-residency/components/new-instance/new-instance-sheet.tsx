@@ -37,11 +37,13 @@ export interface NewInstanceSheetProps {
   onOpenChange: (open: boolean) => void;
   /** Pre-selected registry model slug (e.g. from the Models tab). */
   initialModel?: string;
+  /** Pre-selected GPU card index (Overview's "Place instance here"); the Placement step starts on it. */
+  initialCard?: number;
 }
 
-export function NewInstanceSheet({ open, onOpenChange, initialModel }: NewInstanceSheetProps) {
+export function NewInstanceSheet({ open, onOpenChange, initialModel, initialCard }: NewInstanceSheetProps) {
   if (!open) return null;
-  return <NewInstanceWizard initialModel={initialModel} onOpenChange={onOpenChange} />;
+  return <NewInstanceWizard initialModel={initialModel} initialCard={initialCard} onOpenChange={onOpenChange} />;
 }
 
 const POOL_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -56,7 +58,15 @@ export function addInstance(instances: VllmPlacementInstance[], gpu: number, rep
   return instances.map((i) => (i.gpu === gpu ? { gpu, replicas: i.replicas + replicas } : i));
 }
 
-function NewInstanceWizard({ initialModel, onOpenChange }: { initialModel?: string; onOpenChange: (open: boolean) => void }) {
+function NewInstanceWizard({
+  initialModel,
+  initialCard,
+  onOpenChange,
+}: {
+  initialModel?: string;
+  initialCard?: number;
+  onOpenChange: (open: boolean) => void;
+}) {
   const onClose = () => onOpenChange(false);
   const uid = useId();
   const registry = useRegistryModels();
@@ -72,7 +82,8 @@ function NewInstanceWizard({ initialModel, onOpenChange }: { initialModel?: stri
   const [newPoolName, setNewPoolName] = useState('');
   const [reservation, setReservation] = useState('');
   const [replicas, setReplicas] = useState('1');
-  const [gpu, setGpu] = useState('');
+  // A card chosen before the wizard opened wins over the best-fit pre-selection in `goToPlacement`.
+  const [gpu, setGpu] = useState(initialCard === undefined ? '' : String(initialCard));
   const [reason, setReason] = useState('');
   const [refusal, setRefusal] = useState<VllmControlRefusal | null>(null);
   const [request, setRequest] = useState<VllmPlacementRequest | null>(null);
