@@ -195,7 +195,11 @@ export class VllmPoolsService extends BaseService implements IVllmPoolsService {
   }
 
   private async writePools(next: VllmPoolsConfig, version: number): Promise<void> {
-    await this.settingsWrite.write(VLLM_POOLS_KEY, next, { scope: 'system', expectedVersion: version > 0 ? version : undefined, managedBy: 'vllm-pools' });
+    await this.settingsWrite.write(VLLM_POOLS_KEY, next, {
+      scope: 'system',
+      expectedVersion: version > 0 ? version : undefined,
+      managedBy: 'vllm-pools',
+    });
   }
 
   private audit(action: string, data: Record<string, unknown>): void {

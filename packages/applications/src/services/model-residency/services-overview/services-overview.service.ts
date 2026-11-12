@@ -436,7 +436,15 @@ export class ModelResidencyServicesOverviewService extends BaseService implement
       const legacyType = providerTypeOfLegacyProvider(c.provider);
       const server = servers.get((legacyType ?? c.providerType ?? '') as string);
       if (!server) continue;
-      out.push({ id: c.id, key: `${server.prefix}:${c.slug}`, type: server.provider, slug: c.slug, label: c.name ?? c.slug, legacy: legacyType !== null, host: hostOf(c.baseUrl) });
+      out.push({
+        id: c.id,
+        key: `${server.prefix}:${c.slug}`,
+        type: server.provider,
+        slug: c.slug,
+        label: c.name ?? c.slug,
+        legacy: legacyType !== null,
+        host: hostOf(c.baseUrl),
+      });
     }
     // Per server: the legacy row first (the sweep probes it, the residency agent reports it), then by slug.
     const order = ENGINE_SERVERS.map((s) => s.provider as string);
@@ -534,11 +542,11 @@ export class ModelResidencyServicesOverviewService extends BaseService implement
       spec.key === 'guardrail'
         ? this.guardrailUses(r, engines)
         : spec.usesKinds.length > 0
-        ? (r.vllm?.pools ?? [])
-            .filter((p) => p.acceptedKinds.some((k) => spec.usesKinds.includes(k)))
-            .map((p) => `vllm:${p.pool}`)
-            .sort()
-        : [];
+          ? (r.vllm?.pools ?? [])
+              .filter((p) => p.acceptedKinds.some((k) => spec.usesKinds.includes(k)))
+              .map((p) => `vllm:${p.pool}`)
+              .sort()
+          : [];
     return {
       key: spec.key,
       kind: spec.kind,
