@@ -409,3 +409,13 @@ describe('ModelResidencyServicesOverviewService — degradation and gate', () =>
     await expect(service.getOverview()).rejects.toBeInstanceOf(ForbiddenException);
   });
 });
+
+describe('SERVICES_OVERVIEW_PROMQL.reqPerMin — what the HTTP services actually export (dev Prometheus, 2026-11-12)', () => {
+  it('counts http_requests_total per job, leaving out health, metrics and internal probes', () => {
+    const q = SERVICES_OVERVIEW_PROMQL.reqPerMin;
+    expect(q).toContain('http_requests_total');
+    expect(q).toContain('sum by (job)');
+    for (const probe of ['health', 'metrics', 'internal', 'probe', 'policy-version']) expect(q).toContain(probe);
+    expect(q).toMatch(/handler!~/);
+  });
+});

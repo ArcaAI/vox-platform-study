@@ -53,7 +53,12 @@ export const SERVICES_OVERVIEW_PROMQL = {
   /** F-2 — per-instance gauges (`service` = `hope-vllm-<pool>-gpu<n>`), summed per pool here. */
   vllmInflight: 'sum by (service) (hope_vllm_inflight{service=~"hope-vllm-.*"})',
   vllmInflightLimit: 'sum by (service) (hope_vllm_inflight_limit{service=~"hope-vllm-.*"})',
-  reqPerMin: 'sum by (job) (rate(model_inference_latency_seconds_count[5m])) * 60',
+  /**
+   * API requests per minute per service. `model_inference_latency_seconds` is exported by stt only, so the
+   * HTTP services are measured on `http_requests_total` (dev Prometheus, 2026-11-12), leaving out health,
+   * metrics and internal probes, which would otherwise be the whole figure on an idle service.
+   */
+  reqPerMin: 'sum by (job) (rate(http_requests_total{handler!~".*(health|metrics|internal|probe|policy-version).*"}[5m])) * 60',
   sttSessions: 'sum(stt_streaming_sessions_active)',
   workerJobs: 'sum(stt_worker_jobs_in_progress)',
   replicasReady: 'max by (deployment) (kube_deployment_status_replicas_available{deployment=~"hope-.*"})',
