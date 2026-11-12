@@ -1,4 +1,4 @@
-import { BuildInfoService, ILoggingService, IServiceReleaseService, loadEnv, SecretsService } from '@arcaai/applications';
+import { BuildInfoService, ILoggingService, IServiceReleaseService, loadEnv, LoggingService, SecretsService } from '@arcaai/applications';
 import { LogLevel } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { WsAdapter } from '@nestjs/platform-ws';
@@ -64,6 +64,12 @@ async function bootstrap() {
   // fails fast at boot with the full list of problems.
   loadEnv();
 
+  // TASK-1180 TS-2: from here a crash is a contract JSON line. Until the DI
+  // logger exists (it replaces this one below), a standalone LoggingService
+  // writes it — so a provider that throws inside `NestFactory.create()` no
+  // longer exits through Nest's plain-text logger.
+  crashHandlers.attachLogger(new LoggingService());
+
   // PHI-safe telemetry: refuse to boot in production unless
   // OTel GenAI content-capture is pinned off. Placed immediately after
   // `loadEnv()` — the earliest point `process.env` carries the fully
@@ -119,6 +125,10 @@ async function bootstrap() {
     bufferLogs: true,
     rawBody: true,
     forceCloseConnections: isDevelopment,
+    // TASK-1180 TS-2: a module-graph failure REJECTS (→ the crash handler's
+    // one fatal JSON line, flushed) instead of Nest logging plain text and
+    // calling `process.abort()`.
+    abortOnError: false,
   });
 
   // Get the custom logging service and set it as the global logger

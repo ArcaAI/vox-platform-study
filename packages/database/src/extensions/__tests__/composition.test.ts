@@ -31,6 +31,8 @@ const $extendsCalls: Array<{ name: string; query: any }> = [];
 vi.mock('../../generated/core-prisma-client/client.js', () => ({
   PrismaClient: class MockPrismaClient {
     $extends: (config: any) => any;
+    // TASK-1180 L-1: the client subscribes to its warn/error log events.
+    $on = (): void => {};
     constructor(_opts?: unknown) {
       const self = this;
       this.$extends = (config: any) => {

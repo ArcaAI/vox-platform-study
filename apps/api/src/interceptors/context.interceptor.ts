@@ -3,8 +3,21 @@ import { ClsService } from 'nestjs-cls';
 import { Observable } from 'rxjs';
 import { tap, finalize } from 'rxjs/operators';
 import { trace } from '@opentelemetry/api';
-import { routeOf } from '../filters/failure-log';
+import { redactId } from '@arcaai/applications';
+import { attachFailureLogContext, routeOf } from '../filters/failure-log';
 import { resolveActiveTenant } from './resolve-active-tenant';
+
+/**
+ * Probe and scrape routes get no access line (TASK-1180 N-1 / TS-13): the
+ * kubelet and Prometheus hit them every few seconds per pod, and a line per
+ * hit answers no operator question — their metrics already count them.
+ * Matched on the route TEMPLATE, every spelling the gateway serves.
+ */
+const PROBE_ROUTE = /^(\/api\/v\d+)?\/(health(\/(live|ready|startup))?|metrics)\/?$/;
+
+export function isProbeRoute(route: string): boolean {
+  return PROBE_ROUTE.test(route);
+}
 
 @Injectable()
 export class ContextInterceptor implements NestInterceptor {
@@ -69,12 +82,12 @@ export class ContextInterceptor implements NestInterceptor {
       const clsUser = this.tryClsGet('user') as { id?: string; tenantId?: string | null; roles?: string[] | null } | undefined;
       const jwtTenantId = clsUser?.tenantId ?? undefined;
       if (jwtTenantId && tenantIdHeader !== jwtTenantId) {
-        this.logger.warn({
-          message: 'x-tenant-id header diverges from JWT-derived tenant; rejecting request',
+        // One line per failure (TASK-1180 TS-7): the terminal filter writes it, with this context.
+        throw attachFailureLogContext(new BadRequestException('x-tenant-id header does not match the authenticated tenant'), {
+          reason: 'tenant_header_mismatch',
           tenantIdHeader,
           jwtTenantId,
         });
-        throw new BadRequestException('x-tenant-id header does not match the authenticated tenant');
       }
 
       // A super-admin authenticates with an EMPTY tenant, so the
@@ -94,7 +107,6 @@ export class ContextInterceptor implements NestInterceptor {
           message: 'super-admin elevated active tenant from x-tenant-id header',
           superAdminId: clsUser?.id,
           elevatedTenantId: decision.tenantId,
-          correlationId: requestId,
         });
       }
     }
@@ -129,6 +141,10 @@ export class ContextInterceptor implements NestInterceptor {
 
     const logRequestCompleted = () => {
       if (hasErrored) return;
+      // The route TEMPLATE — never `request.url`, which carries the query
+      // string and raw ids (TS-8).
+      const route = routeOf(request);
+      if (isProbeRoute(route)) return;
       const durationMs = Date.now() - start;
       this.logger.log({
         message: 'Request completed',
@@ -136,11 +152,10 @@ export class ContextInterceptor implements NestInterceptor {
         traceId,
         spanId,
         method: request.method,
-        // The route TEMPLATE — never `request.url`, which carries the query
-        // string and raw ids.
-        route: routeOf(request),
+        route,
         durationMs,
-        clientIp,
+        // Hashed (OD-6): keeps abuse correlation, drops the identifier.
+        ...(clientIp ? { clientIp: redactId(clientIp) } : {}),
         tenantId: this.tryClsGet('tenantId'),
         statusCode: httpContext.getResponse()?.statusCode,
       });

@@ -264,6 +264,23 @@ export interface EffectiveLmStudioServingConcurrency {
   agentUrl?: string;
 }
 
+/**
+ * TASK-1180 (frozen; lane B's Python clients consume it) — the platform log
+ * levels, served to EVERY service. Resolved from the same `logLevel` /
+ * `logLevels` platform settings the gateway applies through
+ * `PlatformKnobsBinder`, so one write moves the whole fleet.
+ *
+ * Never null: an unresolved or invalid `logLevel` is served as the descriptor
+ * default (`info`), and an invalid `logLevels` entry is dropped. A client
+ * still validates what it applies.
+ */
+export interface EffectiveObservability {
+  /** One of `trace` `debug` `info` `warn` `error` `fatal`. */
+  logLevel: string;
+  /** Logger-name prefix → level; longest prefix wins. */
+  logLevels: Record<string, string>;
+}
+
 export interface EffectiveConfigResponse {
   service: string;
   /** ISO-8601. Lets a client log how stale its cached snapshot is. */
@@ -298,6 +315,8 @@ export interface EffectiveConfigResponse {
    * Omitted for every other service.
    */
   lmStudioServing?: EffectiveLmStudioServingPlan | EffectiveLmStudioServingConcurrency;
+  /** TASK-1180 — served to every service. */
+  observability: EffectiveObservability;
 }
 
 export const IEffectiveConfigService = Symbol('IEffectiveConfigService');

@@ -186,13 +186,14 @@ describe('ContextInterceptor', () => {
       expect(tenantSetCalls).toHaveLength(0);
     });
 
-    it('logs a warn AND rejects (400) when x-tenant-id diverges from the JWT-derived tenantId', async () => {
+    it('rejects (400) a divergent x-tenant-id, attaching the reason for the one failure line (TASK-1180 TS-7)', async () => {
       // CLS user already populated by JwtStrategy with a different tenant.
       mockClsService.get = vi.fn((key: string) => {
         if (key === 'user') return { tenantId: 'tenant-A' };
         return undefined;
       });
       const { ContextInterceptor } = await import('../context.interceptor');
+      const { readFailureLogContext } = await import('../../filters/failure-log');
       interceptor = new ContextInterceptor(mockClsService);
       const warnSpy = vi.spyOn(interceptor['logger'], 'warn');
 
@@ -201,7 +202,6 @@ describe('ContextInterceptor', () => {
       });
       const handler = createMockHandler();
 
-      // Warn fires BEFORE the throw, then the request is rejected.
       let thrown: unknown;
       try {
         interceptor.intercept(context, handler);
@@ -209,13 +209,9 @@ describe('ContextInterceptor', () => {
         thrown = e;
       }
 
-      expect(warnSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          message: expect.stringContaining('x-tenant-id'),
-          tenantIdHeader: 'tenant-B',
-          jwtTenantId: 'tenant-A',
-        }),
-      );
+      // No log-and-throw: the terminal filter writes the single line with this context.
+      expect(warnSpy).not.toHaveBeenCalled();
+      expect(readFailureLogContext(thrown)).toMatchObject({ tenantIdHeader: 'tenant-B', jwtTenantId: 'tenant-A' });
       expect(thrown).toBeDefined();
     });
 

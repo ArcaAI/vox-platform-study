@@ -404,7 +404,7 @@ export class TtsWsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         sessionId,
         tenantId,
         userId,
-        correlationId: requestId,
+        requestId,
         errorName: err instanceof Error ? err.name : typeof err,
         error: err,
       });
@@ -465,7 +465,7 @@ export class TtsWsGateway implements OnGatewayConnection, OnGatewayDisconnect {
         sessionId,
         tenantId,
         userId,
-        correlationId: requestId,
+        requestId,
         errorName: err.name,
         error: err,
       });

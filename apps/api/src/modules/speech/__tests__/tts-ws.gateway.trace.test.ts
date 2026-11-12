@@ -84,7 +84,7 @@ describe('TtsWsGateway correlation', () => {
     upstream.emit('error', err);
 
     const logged = warn.mock.calls.map((c) => c[0] as Record<string, unknown>).find((c) => c.message === 'Upstream TTS socket error');
-    expect(logged).toMatchObject({ sessionId: 'sess-1', tenantId: 't1', userId: 'u1', errorName: 'Error', error: err, correlationId: 'sess-1' });
+    expect(logged).toMatchObject({ sessionId: 'sess-1', tenantId: 't1', userId: 'u1', errorName: 'Error', error: err, requestId: 'sess-1' }); // TASK-1180 TS-11
     const frame = JSON.parse(String((client.send.mock.calls[0][0] as Buffer).toString()));
     expect(frame).toEqual({ type: 'error', code: 'upstream_error', message: 'TTS upstream error', correlationId: 'sess-1' });
     expect(JSON.stringify(frame)).not.toContain('boom');

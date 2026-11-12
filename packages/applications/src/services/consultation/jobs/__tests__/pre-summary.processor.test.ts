@@ -5,6 +5,7 @@
  * The processor gathers case notes from a consultation and calls the TEXT service.
  */
 
+import { Logger } from '@nestjs/common';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { Job } from 'bullmq';
 import { PreSummaryProcessor } from '../processors/pre-summary.processor';
@@ -647,6 +648,32 @@ describe('PreSummaryProcessor', () => {
       await expect(processor.process(createMockJob(payload))).rejects.toThrow();
       expect(mockContextItemRepository.create).not.toHaveBeenCalled();
       expect(mockJobService.notifyFailed).toHaveBeenCalled();
+    });
+
+    it('a TEXT failure is logged ONCE, by the job wrapper, with the cause kept (TASK-1180 TS-7)', async () => {
+      setupSuccessfulJob();
+      const upstream = new Error('upstream 503');
+      mockHttpService.axiosRef.post.mockRejectedValue(upstream);
+      const errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+      const payload: GeneratePreSummaryJobPayload = {
+        jobId: 'job-text-fail',
+        consultationId: 'consultation-123',
+        tenantId: 'tenant-1',
+        userId: 'user-1',
+        request: {},
+      };
+
+      const thrown = await processor.process(createMockJob(payload)).then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+
+      expect(thrown).toBeInstanceOf(Error);
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      expect(errorSpy.mock.calls[0][0]).toMatchObject({ message: 'Job failed' });
+      expect((thrown as Error & { cause?: unknown }).cause).toBe(upstream);
+      errorSpy.mockRestore();
     });
   });
 

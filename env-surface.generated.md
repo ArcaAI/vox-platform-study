@@ -13,15 +13,15 @@ disagree with those declarations.
 
 | Metric | Value |
 |---|---:|
-| Declared keys (distinct) | 147 |
+| Declared keys (distinct) | 124 |
 | … of which required (`failMode: closed`) | 28 |
 | … of which secret | 27 |
-| … tier `env` | 115 |
+| … tier `env` | 92 |
 | … tier `global-kv` | 9 |
 | … tier `vault-kv` | 23 |
 | Python declared fields | 346 |
 | … distinct Python names (incl. aliases + `os.environ` reads) | 401 |
-| `turbo.json#globalEnv` entries | 559 |
+| `turbo.json#globalEnv` entries | 541 |
 
 ## Variables — the TypeScript platform surface
 
@@ -30,7 +30,6 @@ disagree with those declarations.
 | `ADMIN_CONSOLE_URL` | `env` | no | `http://localhost:5176` | `apps/api` | Origin of the Next.js admin console; used by the gateway e2e harness and CORS guidance. |
 | `ADMIN_PORT` | `env` | no | `5176` | `apps/admin-console` | Port the dev (5176) or test (5276) console binds — read by `scripts/dev-stack.sh` and `scripts/start-test-app.sh`, not by application code. |
 | `ADMIN_SESSION_SECRET` | `env` | yes | `CHANGE_ME` | `apps/admin-console` | Secret the encrypted session cookie (jose JWE, dir + A256GCM) is keyed from; the 32-byte AES key is derived via SHA-256 in `src/server/session.ts`. Minimum 32 characters — the console refuses to start without it. |
-| `AGENTIC_HIGHLIGHT_PROJECT_ID` | `env` | no | — | `apps/api` | Legacy alias read only when `HIGHLIGHT_PROJECT_ID` is unset. Prefer the unprefixed name; this exists so an older deployment keeps working. |
 | `API_GATEWAY_KEY` | `vault-kv` | yes | `CHANGE_ME` | `apps/api` | The credential STT presents to the gateway. STT is the one service that authenticates with `X-Internal-Service-Key` rather than `X-Service-Token`, reusing this key instead of minting a second STT credential (`InternalServiceTokenGuard.SERVICE_SECRETS.stt`). There is no `STT_SERVICE_TOKEN`. NOT a free-form shared secret like the `*_SERVICE_TOKEN` values: `X-Internal-Service-Key` is also read by the GLOBAL `UnifiedAuthGuard` (`ApiKeyService.extractApiKeyFromRequest`), so this MUST be the RAW value of a registered ACTIVE SERVICE_ACCOUNT ApiKey row — a random secret with no matching row 401s every `/internal/stt/*` callback (BUG-013). Dev uses the seeded fixture; provision one with `pnpm gen:api-key`. |
 | `API_INSPECT_HOSTPORT` | `env` | no | `127.0.0.1:9229` | `apps/api` | Inspector endpoint for `nest start --debug`, so a test gateway can be debugged alongside a dev one (test: 127.0.0.1:9329). |
 | `API_KEY_ALLOW_QUERY_PARAM` | `global-kv` | no | `false` | `apps/api` | When true, an API key may be presented as a query parameter. PLATFORM-ONLY by construction: the only reader is the ANONYMOUS credential-extraction step, which runs before the caller — and therefore the tenant — is known, so there is no tenant scope to resolve it at. Query strings land in access logs and referrers: keep OFF unless a specific integration forces it. `API_KEY_ALLOW_QUERY_PARAM` remains the bootstrap fallback. |
@@ -44,6 +43,7 @@ disagree with those declarations.
 | `CONSOLE_GATEWAY_ORIGIN` | `env` | no | — | `apps/admin-console` | Origin the BROWSER connects to directly for SSE/WS streams (authenticated with single-use stream tickets). Read at request time and passed to the page (`src/app/layout.tsx`), so it must be non-secret. Unset means the page origin, for an ingress that routes `/ws` and `/api/v1` to the gateway. |
 | `DATABASE_URL` | `env` | yes | — | `apps/api` | Primary PostgreSQL connection string (PgBouncer transaction mode in production). Cannot come from the database or from Vault — this IS the credential that reaches them. No fallback exists: absence is a hard boot error. |
 | `DEBUG` | `env` | no | `false` | `apps/api` | Enables verbose config/service debug logging. |
+| `DEPLOYMENT_ENVIRONMENT` | `env` | no | — | `apps/api` | The `env` key on every log line (`dev`, `prod`, …). Unset ⇒ `NODE_ENV`. |
 | `DIRECT_URL` | `env` | no | — | `apps/api` | Migrations-only, un-pooled PostgreSQL endpoint (`packages/database/src/migration-url.ts`). Falls back to `DATABASE_URL` when unset, which is correct in dev but wrong behind a transaction-mode pooler — production must set it explicitly. |
 | `ENABLE_PRISMA_STUDIO` | `env` | no | `false` | `apps/api` | Mounts the Prisma Studio module (`app.module.ts`). ON in this dev-shaped sample so `pnpm setup:dev` leaves /db-studio working with no extra step; access still requires the dedicated `manage:PrismaStudio` ability (SUPER_ADMIN policy set). Deployed environments read host env only and leave it unset, which keeps the module off. |
 | `ENV_FILE_PATH` | `env` | no | — | `apps/api` | Overrides the NODE_ENV→file map used by `loadEnv()`. Unset in every normal deployment. |
@@ -58,32 +58,13 @@ disagree with those declarations.
 | `HARNESS_PORT` | `env` | no | `8866` | `apps/harness` | Port apps/harness binds (test: 8966). |
 | `HARNESS_SERVICE_TOKEN` | `vault-kv` | yes | `CHANGE_ME` | `apps/api` | Shared secret on the gateway↔harness hop. Fetched on demand (not a warmup key) by `HarnessOpsClient` / `HarnessGatewayService` / `HarnessServiceTokenGuard`. It MUST equal the harness process’s own `HARNESS_SERVICE_TOKEN`, or every `/api/v1/internal/harness/*` call 401s. |
 | `HARNESS_URL` | `env` | no | `http://localhost:8866` | `apps/api` | Clinical Documentation Harness base URL (apps/harness, port 8866). |
-| `HIGHLIGHT_BACKEND_URL` | `env` | no | — | `apps/api` | Overrides the Highlight.io ingest backend. Unset uses the vendor default. |
-| `HIGHLIGHT_OTLP_ENDPOINT` | `env` | no | — | `apps/api` | Overrides the Highlight.io OTLP endpoint. Unset uses the vendor default. |
-| `HIGHLIGHT_PROJECT_ID` | `env` | no | — | `apps/api` | Enables the Highlight.io log transport. UNSET ⇒ the transport does not mount at all, which is the shipped posture. |
 | `INTERNAL_ACCESS_TOKEN` | `vault-kv` | yes | `CHANGE_ME` | `apps/api` | THE canonical internal service-to-service credential (owner decision D-D, 2026-08-17): **one** shared access token, identical across every service, set by the DevOps engineer, internal use only. It is presented and accepted as `X-Service-Token` on every internal hop — gateway↔text/nlp/guardrail/harness/tts and every peer-to-peer hop (harness→text/nlp/guardrail, text→guardrail, nlp→text). There is deliberately NO per-service and NO per-pair token in the target state: the `*_SERVICE_TOKEN` family below (`TEXT_`, `NLP_`, `GUARDRAIL_`, `HARNESS_`, `TTS_`, and harness’s outbound `HARNESS_TEXT_`/`HARNESS_NLP_`) is retained ONLY as a zero-cost backward-compatibility fallback — every inbound middleware accepts EITHER this token or its own legacy secret, and every outbound client PREFERS this token and falls back to its legacy per-target secret when unset. Set this one variable and the legacy family can all be dropped. This is the sanctioned env-var exception to D-B (configuration lives in the DB) — it is bootstrap-floor auth material, delivered from Vault in deployed environments. NOT the same thing as `HARNESS_INTERNAL_SERVICE_TOKEN`, which gates the harness knowledge-ingest endpoint only, nor `API_GATEWAY_KEY`, which must be a real ApiKey row (see below). |
 | `JWT_SECRET_KEY` | `vault-kv` | yes | `CHANGE_ME` | `apps/api` | HS256 signing secret for gateway-issued access tokens. Warmed at boot; `apps/api/src/main.ts` refuses to start when it is still a placeholder. Rotating it invalidates every outstanding access token immediately (they are short-lived, so the blast radius is one token TTL). |
 | `LM_STUDIO_API_TOKEN` | `vault-kv` | yes | `CHANGE_ME` | `apps/api` | Bearer token the GATEWAY presents to the LM Studio server (`Authorization: Bearer`) on its control-plane calls — `GET /api/v1/models`, `POST /api/v1/models/load` and `/unload` (`LmStudioEngineClient`). OPTIONAL: unset (or the `CHANGE_ME` placeholder) sends no header, which is correct while LM Studio API authentication is OFF — as it is on the pod today. Set it only together with enabling auth on the engine (TASK-1005 D-6), and note it covers the gateway ONLY: `apps/text` reaches the OpenAI-compatible `/v1/*` with the key on the SYSTEM `llm:lm-studio` `AiProviderConnection` row, and the harness judge with its own `llm:openai-compat` row, so turning auth on without also keying those rows 401s every generation. Read per request, so a rotation needs no restart. |
 | `LMSTUDIO_AGENT_URL` | `env` | no | — | `apps/api` | LM Studio residency agent base URL — the in-pod sidecar (port 8869, k8s `http://hope-lmstudio:8869`) the residency controller commands LM Studio through (TASK-1055). Unset: LM Studio is reported unreachable for residency and cannot be loaded / unloaded / pinned from the console; there is deliberately no fallback to the LM Studio REST API. |
-| `LOG_CONSOLE_COLORIZE` | `env` | no | — | `apps/api` | ANSI colour on stdout. Unset ⇒ ON in development and OFF elsewhere (`isDevelopment()`), so a collected log stream is not full of escape codes. |
-| `LOG_CONSOLE_ENABLED` | `env` | no | `true` | `apps/api` | Writes log records to stdout. Turning this off leaves only the file/Loki/OTel transports. |
-| `LOG_CONSOLE_JSON` | `env` | no | — | `apps/api` | One JSON object per record — the shape a collector parses. The inverse of the development default: unset ⇒ ON outside development. |
-| `LOG_CONSOLE_PRETTY` | `env` | no | — | `apps/api` | Human-readable multi-line records. Unset ⇒ ON in development and OFF elsewhere (`isDevelopment()`). |
-| `LOG_FILE_DATE_PATTERN` | `env` | no | `yyyy-MM-dd` | `apps/api` | Date pattern in rotated log file names. |
-| `LOG_FILE_ENABLED` | `env` | no | `false` | `apps/api` | Writes rotating log files in addition to stdout. |
-| `LOG_FILE_MAX_FILES` | `env` | no | `1000` | `apps/api` | Number of rotated log files kept. |
-| `LOG_FILE_MAX_SIZE` | `env` | no | `10m` | `apps/api` | Rotate after this much data (winston-daily-rotate-file syntax). |
-| `LOG_FILE_PATH` | `env` | no | `./logs` | `apps/api` | Directory rotating log files are written to. |
-| `LOG_FILE_SEPARATE_ERROR` | `env` | no | `false` | `apps/api` | Writes errors to their own file in addition to the combined log. |
-| `LOG_LEVEL` | `global-kv` | no | `info` | `apps/api` | Gateway log level, applied live by `PlatformKnobsBinder` through `ILoggingService.setLevel` whenever the settings cache refreshes — so an operator can raise verbosity during an incident with no redeploy. `LOG_LEVEL` remains the BOOTSTRAP value: it is read pre-bootstrap in `apps/api/src/main.ts` (before the Nest module graph, therefore before any DB) to seed the Nest logger. |
+| `LOG_FORMAT` | `env` | no | — | `apps/api` | `json` (one contract line per entry, what the collector parses) or `pretty` (for a person at a terminal). Unset ⇒ `pretty` when stdout is a terminal and `json` otherwise, so a container always writes JSON. |
+| `LOG_LEVEL` | `global-kv` | no | `info` | `apps/api` | Platform log level for the gateway AND every Python service (one of trace, debug, info, warn, error, fatal). The gateway applies it live through `PlatformKnobsBinder` → `ILoggingService.setLevel` whenever the settings cache refreshes; the Python services read it from `GET /internal/effective-config` under `observability.logLevel`. Raise one area with `logLevels` rather than this. `LOG_LEVEL` remains the BOOTSTRAP value, read before any DB is reachable. |
 | `LOG_REDACT_FIELDS` | `env` | no | — | `apps/api` | Comma-separated field names redacted from every log entry, on top of the built-in PHI key list. Matching is case-insensitive and ignores _ and -. |
-| `LOKI_BASIC_AUTH` | `env` | no | — | `apps/api` | HTTP basic-auth string (`user:password`) for the Loki push endpoint. Unset means the endpoint is reached unauthenticated — appropriate only in-cluster. |
-| `LOKI_BATCH_INTERVAL` | `env` | no | `5000` | `apps/api` | How long the transport buffers records before pushing. |
-| `LOKI_BATCH_SIZE` | `env` | no | `1000` | `apps/api` | Maximum records per push. |
-| `LOKI_ENABLED` | `env` | no | `false` | `apps/api` | Pushes logs to Loki in addition to stdout. Requires `LOKI_HOST`. |
-| `LOKI_HOST` | `env` | no | — | `apps/api` | Loki base URL; the transport appends `/loki/api/v1/push`. Unset disables the transport. |
-| `LOKI_LABELS` | `env` | no | — | `apps/api` | Comma-separated `key=value` pairs merged into every stream label set. Keep LOW-cardinality — never a tenant, user, or request id. |
-| `LOKI_TIMEOUT` | `env` | no | `30000` | `apps/api` | Per-push HTTP timeout. |
 | `METRICS_COLLECT_INTERVAL` | `env` | no | `15000` | `apps/api` | Interval of the simplified monitoring collector. |
 | `METRICS_PREFIX` | `env` | no | — | `apps/api` | Prefix for Prometheus metric names; defaults to the sanitized service name. |
 | `MINIO_ACCESS_KEY` | `vault-kv` | yes | `CHANGE_ME` | `apps/api` | MinIO/S3 access key for platform object storage. NOTE: the per-tenant / platform-default STORAGE CONFIG (endpoint, region, path style, prefix) is a separate concern owned by `TenantStorageConfig`; only the credential lives here, referenced by `credentialsRef`. |
@@ -105,12 +86,8 @@ disagree with those declarations.
 | `OTEL_COLLECTOR_HTTP_URL` | `env` | no | — | `apps/api` | Base URL of the OpenTelemetry Collector`s OTLP/HTTP receiver (k8s dev: `http://otel-collector:4318`) that `POST /telemetry/v1/{traces,logs}` relays SDK exports to, appending `/v1/traces` or `/v1/logs` (`TelemetryIngestService`, read through `IConfigService`). Unset: the ingest still authenticates, validates and answers 202, and drops the batch. |
 | `OTEL_DEBUG` | `env` | no | `false` | `apps/api` | Enables the OpenTelemetry diagnostic logger. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `env` | no | — | `apps/api` | gRPC OTLP collector endpoint. Unset disables the exporters. |
-| `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` | `env` | no | — | `apps/api` | Signal-specific OTLP endpoint for LOGS. Read only when `OTEL_EXPORTER_OTLP_ENDPOINT` is unset; the signal-specific name wins per the OTel spec. |
-| `OTEL_EXPORTER_OTLP_PROTOCOL` | `env` | no | `http/json` | `apps/api` | Wire protocol for the OTLP log exporter (`http/json`, `http/protobuf`, `grpc`). |
-| `OTEL_INJECT_TRACE_CONTEXT` | `env` | no | `true` | `apps/api` | Stamps the active trace/span ids onto every log record so logs and traces correlate. |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | `env` | no | `http/json` | `apps/api` | OTLP wire protocol (`http/json`, `http/protobuf`, `grpc`), read natively by the OpenTelemetry SDK. The gateway exports no logs over OTLP (TASK-1180). |
 | `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` | `env` | no | — | `apps/api` | Pins the OTel GenAI instrumentation-library content-capture switch off, so prompt/completion text (PHI) is never stamped onto spans. Boot-time audit refuses to start in production unless this is exactly NO_CONTENT. |
-| `OTEL_LOG_BRIDGE` | `env` | no | `false` | `apps/api` | Emits through the OpenTelemetry logs bridge API rather than the direct exporter. |
-| `OTEL_LOGS_ENABLED` | `env` | no | `false` | `apps/api` | Exports log records over OTLP in addition to the console transport. |
 | `OTEL_METRICS_ENABLED` | `env` | no | `false` | `apps/api` | Turns on the OpenTelemetry metrics pipeline. |
 | `OTEL_RESOURCE_ATTRIBUTES` | `env` | no | — | `apps/api` | Comma-separated `key=value` pairs merged into the OTel resource. Keep LOW-cardinality and PHI-free — resource attributes are attached to every exported record. |
 | `OTEL_SDK_DISABLED` | `env` | no | `false` | `apps/api` | Skips OpenTelemetry SDK start-up entirely. |
@@ -144,7 +121,7 @@ disagree with those declarations.
 | `SECRETS_REWARM_INTERVAL_SEC` | `env` | no | `0` | `apps/api` | How often the SecretsService re-warms its boot warmup set so the cache-only getSecretSync path (TEXT/TTS X-Service-Token) never expires cold. Unset/<=0 derives max(30, TTL/2). |
 | `SECRETS_TTL_SEC` | `env` | no | `300` | `apps/api` | Per-entry TTL of the SecretsService LRU cache. |
 | `SERVICE_NAME` | `env` | no | `hope-api` | `apps/api` | Logical service name stamped on logs and metrics. |
-| `SERVICE_VERSION` | `env` | no | `1.0.0` | `apps/api` | Version string stamped on log records. Build identity comes from the image’s `build-info.json`, never from this. |
+| `SERVICE_VERSION` | `env` | no | — | `apps/api` | Overrides the `version` key on every log line. Unset ⇒ the version in the image’s `/app/build-info.json`, else `unknown`. Build identity itself is never set from configuration. |
 | `SESSION_SECRET_KEY` | `vault-kv` | yes | `CHANGE_ME` | `apps/api` | Signing/encryption secret for server-side session material. Rotating it invalidates existing sessions; users re-authenticate. |
 | `SHUTDOWN_DRAIN_DELAY_MS` | `global-kv` | no | `5000` | `apps/api` | Delay between failing readiness and closing the server, so a load balancer stops routing before connections drop. Resolved at drain time (see `shutdown.timeoutMs`). `SHUTDOWN_DRAIN_DELAY_MS` remains the bootstrap fallback. |
 | `SHUTDOWN_TIMEOUT_MS` | `global-kv` | no | `30000` | `apps/api` | Upper bound on graceful shutdown before the process is forced down. `GracefulShutdownService` resolves it at SHUTDOWN time, not construction time, so a change applies to the next drain without a restart. `SHUTDOWN_TIMEOUT_MS` remains the bootstrap fallback. |

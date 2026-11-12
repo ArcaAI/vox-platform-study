@@ -17,6 +17,7 @@
  *   · the instruction and schema cascades, each in every branch;
  *   · `reportData.generator`, so a report can say which agent version wrote it.
  */
+import { Logger } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentTask, SYSTEM_TENANT_ID } from '@arcaai/domains';
 import { DnaWritingStyleProcessor } from '../dna-writing-style.processor';
@@ -286,6 +287,17 @@ describe('the platform agent is resolved, and its selection reaches the wire', (
 
     expect(httpService.axiosRef.post).not.toHaveBeenCalled();
     expect(notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('DNA_ANALYST_AGENT_UNAVAILABLE'));
+  });
+
+  it('logs the failure ONCE, from the job wrapper — the processor attaches and throws (TASK-1180 TS-7)', async () => {
+    const { processor } = build({ systemRow: null });
+    const errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+    await expect(processor.process(job())).rejects.toThrow(/DNA_ANALYST_AGENT_UNAVAILABLE/);
+
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+    expect(errorSpy.mock.calls[0][0]).toMatchObject({ message: 'Job failed' });
+    errorSpy.mockRestore();
   });
 });
 

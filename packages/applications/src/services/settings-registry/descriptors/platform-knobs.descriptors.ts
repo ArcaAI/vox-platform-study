@@ -79,7 +79,11 @@ import {
   rateLimitPrincipalLimitKey,
   rateLimitPrincipalTtlKey,
 } from '../../rate-limit/rate-limit.constants';
+import { isLogLevel, LOG_LEVELS } from '../../baseServices/logging/transports/types';
 import { SettingDescriptor } from '../registry.types';
+
+/** TASK-1180 TS-1 — the message an invalid level is refused with. */
+const LOG_LEVEL_LIST = LOG_LEVELS.join(', ');
 
 /**
  * A knob whose value now lives in the `GlobalSetting` KV, with its env variable
@@ -126,15 +130,19 @@ function migratedGlobalKv(
 
 export const PLATFORM_KNOB_SETTINGS: SettingDescriptor[] = [
   // ── Observability / lifecycle — platform-only ─────────────────────────────
-  migratedGlobalKv(
-    'logLevel',
-    'enum',
-    'system',
-    'Platform Operations',
-    'Log level',
-    'Gateway log level, applied live by `PlatformKnobsBinder` through `ILoggingService.setLevel` whenever the settings cache refreshes — so an operator can raise verbosity during an incident with no redeploy. `LOG_LEVEL` remains the BOOTSTRAP value: it is read pre-bootstrap in `apps/api/src/main.ts` (before the Nest module graph, therefore before any DB) to seed the Nest logger.',
-    'info',
-  ),
+  {
+    ...migratedGlobalKv(
+      'logLevel',
+      'enum',
+      'system',
+      'Platform Operations',
+      'Log level',
+      `Platform log level for the gateway AND every Python service (one of ${LOG_LEVEL_LIST}). The gateway applies it live through \`PlatformKnobsBinder\` → \`ILoggingService.setLevel\` whenever the settings cache refreshes; the Python services read it from \`GET /internal/effective-config\` under \`observability.logLevel\`. Raise one area with \`logLevels\` rather than this. \`LOG_LEVEL\` remains the BOOTSTRAP value, read before any DB is reachable.`,
+      'info',
+    ),
+    // TASK-1180 TS-1: an unvalidated `WARN` or `verbose` once silenced the gateway entirely.
+    validate: (value: unknown) => (isLogLevel(value) ? undefined : `Log level must be one of ${LOG_LEVEL_LIST}.`),
+  },
   migratedGlobalKv(
     'shutdown.timeoutMs',
     'number',
@@ -362,3 +370,38 @@ export const RATE_LIMIT_LOCKOUT_SETTINGS: SettingDescriptor[] = [
     default: RATE_LIMIT_LOCKOUT_ENABLED_DEFAULT,
   },
 ];
+
+/**
+ * TASK-1180 TS-1 — per-logger level overrides: logger-name prefix → level,
+ * longest prefix wins (`{"SttWsGateway": "debug"}` on the gateway,
+ * `{"stt.streaming": "debug"}` in Python). This is how ONE area is raised
+ * during an incident; `debug` cluster-wide is not (`log-line-contract.md` §4.8).
+ *
+ * Applied live by `PlatformKnobsBinder` and served to every Python service as
+ * `observability.logLevels`. Kept out of `PLATFORM_KNOB_SETTINGS` on purpose:
+ * that list is the env-MIGRATED knobs the seed mirrors, and this key never had
+ * an env variable. Absent ⇒ `{}` (no overrides).
+ */
+export const LOG_LEVELS_SETTING: SettingDescriptor = {
+  key: 'logLevels',
+  tier: 'global-kv',
+  dataType: 'json',
+  sensitivity: 'internal',
+  maxScope: 'system',
+  editableBy: 'GlobalSetting',
+  globalOnly: true,
+  failMode: 'open-to-default',
+  category: 'Platform Operations',
+  label: 'Per-logger log levels',
+  description: `Logger-name prefix → level (one of ${LOG_LEVEL_LIST}); the longest matching prefix wins. Raises or lowers one area without touching \`logLevel\`, e.g. {"SttWsGateway": "debug"} on the gateway or {"stt.streaming": "debug"} in a Python service. Remove the entry when the incident is over.`,
+  default: {},
+  validate: (value: unknown) => {
+    if (value === null || typeof value !== 'object' || Array.isArray(value))
+      return 'Per-logger log levels must be an object of logger-name prefix → level.';
+    for (const [prefix, level] of Object.entries(value as Record<string, unknown>)) {
+      if (prefix.length === 0) return 'A logger-name prefix must not be empty.';
+      if (!isLogLevel(level)) return `Logger '${prefix}': level must be one of ${LOG_LEVEL_LIST}.`;
+    }
+    return undefined;
+  },
+};

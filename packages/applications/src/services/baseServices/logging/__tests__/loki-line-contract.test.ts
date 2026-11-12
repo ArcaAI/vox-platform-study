@@ -1,5 +1,11 @@
 /**
- * The contract Loki reads the gateway's stdout with.
+ * The contract the log pipeline reads the gateway's stdout with.
+ *
+ * TASK-1180 updated this to the frozen log-line contract
+ * (`docs/operations/observability/log-line-contract.md`): `context` became
+ * `logger`, `timestampMs` is gone, and the `LOG_CONSOLE_*` knobs became one
+ * `LOG_FORMAT=json|pretty`. Every line is also checked against the reference
+ * checker in `log-line-contract.emitter.test.ts`.
  *
  * Measured in `hope-v2-dev` on 2026-09-19, over 30 minutes: 4,821 of 4,846
  * gateway lines carried `detected_level=unknown`, and the 22 Loki DID label
@@ -22,7 +28,7 @@
 
 import { ConsoleTransport } from '../transports/console.transport';
 import { LoggingService } from '../logging.service';
-import type { LogEntry } from '../types';
+import type { LogEntry } from '../transports/types';
 import { hermeticLoggingEnv } from './hermetic-logging-env';
 
 const ANSI = /\[\d+m/;
@@ -30,12 +36,12 @@ const ANSI = /\[\d+m/;
 function entryOf(overrides: Partial<LogEntry> = {}): LogEntry {
   return {
     level: 'info',
-    levelNumber: 30,
     message: 'Request completed',
     timestamp: '2026-09-19T18:22:08.883Z',
-    timestampMs: 1789842128883,
-    context: 'ContextInterceptor',
+    logger: 'ContextInterceptor',
     serviceName: 'api',
+    serviceVersion: '1.0.0',
+    environment: 'dev',
     ...overrides,
   } as LogEntry;
 }
@@ -59,7 +65,7 @@ function captureStdout(fn: () => void): string {
 describe('Loki line contract', () => {
   describe('the emitted line', () => {
     it('is one parseable JSON object, with no ANSI escapes', () => {
-      const transport = new ConsoleTransport({ name: 'console', json: true });
+      const transport = new ConsoleTransport({ name: 'console', format: 'json' });
 
       const output = captureStdout(() => transport.log(entryOf()));
 
@@ -70,7 +76,7 @@ describe('Loki line contract', () => {
     });
 
     it('names the level and the message the way Loki and the fleet do', () => {
-      const transport = new ConsoleTransport({ name: 'console', json: true });
+      const transport = new ConsoleTransport({ name: 'console', format: 'json' });
 
       const line = JSON.parse(captureStdout(() => transport.log(entryOf({ level: 'warn' }))));
 
@@ -79,21 +85,20 @@ describe('Loki line contract', () => {
       expect(line.level).toBe('warn');
       expect(line.message).toBe('Request completed');
       expect(line.timestamp).toBe('2026-09-19T18:22:08.883Z');
+      expect(line.logger).toBe('ContextInterceptor');
       expect(line.msg).toBeUndefined();
       expect(line.time).toBeUndefined();
+      expect(line.context).toBeUndefined();
+      expect(line.timestampMs).toBeUndefined();
     });
 
     it('carries traceId in the spelling the Grafana derived field matches', () => {
       // `deployment/k8s/base/observability-config.yaml` matches
       // `"traceId"\s*:\s*"(\w+)"` to turn a log line into a trace link.
       // Renaming this key to snake_case silently unlinks logs from traces.
-      const transport = new ConsoleTransport({ name: 'console', json: true });
+      const transport = new ConsoleTransport({ name: 'console', format: 'json' });
 
-      const raw = captureStdout(() =>
-        transport.log(
-          entryOf({ traceId: 'abc123', spanId: 'def456', requestId: 'req-1', tenantId: 't-1' }),
-        ),
-      );
+      const raw = captureStdout(() => transport.log(entryOf({ traceId: 'abc123', spanId: 'def456', requestId: 'req-1', tenantId: 't-1' })));
 
       expect(raw).toMatch(/"traceId":"abc123"/);
       const line = JSON.parse(raw);
@@ -118,35 +123,29 @@ describe('Loki line contract', () => {
       Object.defineProperty(process.stdout, 'isTTY', { value: isTTY, configurable: true });
       const service = new LoggingService();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- reaching a private field is the point: the transport config is what selects the format
-      const transport = (service as any).transports.find((t: any) => t.name === 'console');
-      return transport.config as { json?: boolean; colorize?: boolean; prettyPrint?: boolean };
+      const transport = (service as any).shared.transports.find((t: any) => t.name === 'console');
+      return transport.config as { format?: string; colorize?: boolean };
     }
 
     it('emits JSON in a container, even when NODE_ENV is development', () => {
       // The dev cluster runs NODE_ENV=development. Nobody reads that stream
-      // with their eyes; Loki does.
+      // with their eyes; the pipeline does.
       const config = consoleConfigFor({ NODE_ENV: 'development' }, false);
 
-      expect(config.json).toBe(true);
+      expect(config.format).toBe('json');
       expect(config.colorize).toBe(false);
-      expect(config.prettyPrint).toBe(false);
     });
 
     it('still prints for a human on an attached terminal', () => {
       const config = consoleConfigFor({ NODE_ENV: 'development' }, true);
 
-      expect(config.json).toBe(false);
+      expect(config.format).toBe('pretty');
       expect(config.colorize).toBe(true);
-      expect(config.prettyPrint).toBe(true);
     });
 
-    it('lets an operator override either way', () => {
-      expect(
-        consoleConfigFor({ NODE_ENV: 'development', LOG_CONSOLE_JSON: 'true' }, true).json,
-      ).toBe(true);
-      expect(
-        consoleConfigFor({ NODE_ENV: 'production', LOG_CONSOLE_PRETTY: 'true' }, false).prettyPrint,
-      ).toBe(true);
+    it('lets an operator override either way with LOG_FORMAT', () => {
+      expect(consoleConfigFor({ NODE_ENV: 'development', LOG_FORMAT: 'json' }, true).format).toBe('json');
+      expect(consoleConfigFor({ NODE_ENV: 'production', LOG_FORMAT: 'pretty' }, false).format).toBe('pretty');
     });
   });
 
@@ -161,7 +160,7 @@ describe('Loki line contract', () => {
       // `this.logger.log({ message: 'Streaming session finalized', sessionId, reason })`
       // — apps/api/src/modules/streaming/stt-ws.gateway.ts and every other
       // structured call site in the gateway.
-      process.env.LOG_CONSOLE_JSON = 'true';
+      process.env.LOG_FORMAT = 'json';
       const service = new LoggingService();
 
       const raw = captureStdout(() =>
@@ -181,7 +180,7 @@ describe('Loki line contract', () => {
     });
 
     it('does the same for warn and error, which reach the service directly', () => {
-      process.env.LOG_CONSOLE_JSON = 'true';
+      process.env.LOG_FORMAT = 'json';
       const service = new LoggingService();
 
       const raw = captureStdout(() =>
@@ -195,8 +194,8 @@ describe('Loki line contract', () => {
       expect(line.key).toBe('storage.x');
     });
 
-    it('leaves an object with no message field stringified, as before', () => {
-      process.env.LOG_CONSOLE_JSON = 'true';
+    it('keeps an object with no message field as fields (TASK-1180 TS-5)', () => {
+      process.env.LOG_FORMAT = 'json';
       const service = new LoggingService();
 
       const raw = captureStdout(() =>
@@ -204,7 +203,9 @@ describe('Loki line contract', () => {
         (service as any).info({ shape: 'unknown' }),
       );
 
-      expect(JSON.parse(raw).message).toBe('{"shape":"unknown"}');
+      const line = JSON.parse(raw);
+      expect(line.message).toBe('(no message)');
+      expect(line.shape).toBe('unknown');
     });
   });
 });
@@ -222,13 +223,11 @@ describe('identity of the emitting service', () => {
     // names the service being PROBED, and it overwrote the emitter's own
     // `service` — 120 gateway lines in 10 minutes claimed to come from a
     // downstream service.
-    process.env.LOG_CONSOLE_JSON = 'true';
+    process.env.LOG_FORMAT = 'json';
     process.env.SERVICE_NAME = 'hope-api';
     const service = new LoggingService();
 
-    const raw = captureStdout(() =>
-      service.log({ message: 'Health check completed', service: 'Guardrail', status: 'up' }),
-    );
+    const raw = captureStdout(() => service.log({ message: 'Health check completed', service: 'Guardrail', status: 'up' }));
 
     const line = JSON.parse(raw);
     expect(line.service).toBe('hope-api');
@@ -239,7 +238,7 @@ describe('identity of the emitting service', () => {
   it('falls back to the name the deployment gave the workload', () => {
     delete process.env.SERVICE_NAME;
     process.env.OTEL_SERVICE_NAME = 'hope-api';
-    process.env.LOG_CONSOLE_JSON = 'true';
+    process.env.LOG_FORMAT = 'json';
 
     const raw = captureStdout(() => new LoggingService().info('up'));
 

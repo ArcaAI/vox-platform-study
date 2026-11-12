@@ -79,12 +79,47 @@ function createPrismaClient(role: PgPoolRole = 'adhoc') {
     idleTimeoutMillis: 300_000,
   });
 
+  // TASK-1180 L-1: no `query` echo in ANY environment (it was ~80% of the
+  // gateway's lines on the dev cluster, as `prisma:query <SQL>` plain text),
+  // and `warn`/`error` are EVENTS forwarded to the host's logger so they land
+  // as contract JSON lines rather than `prisma:` text.
   const prisma = new PrismaClient({
     adapter,
-    log: process.env.NODE_ENV === 'development' ? ['query', 'error', 'warn'] : ['error'],
+    log: [
+      { emit: 'event', level: 'warn' },
+      { emit: 'event', level: 'error' },
+    ],
   });
+  prisma.$on('warn', (event) => forwardPrismaLogEvent('warn', event));
+  prisma.$on('error', (event) => forwardPrismaLogEvent('error', event));
 
   return prisma;
+}
+
+/**
+ * The host registers a sink under this global-registry symbol (the gateway's
+ * `LoggingService` does, in `@arcaai/applications`), so this package never
+ * imports a logger. With no sink (seeds, CLI scripts) an `error` still reaches
+ * stderr as one capped line; a `warn` is dropped.
+ */
+const PRISMA_LOG_SINK = Symbol.for('hope.prismaLogSink');
+
+type PrismaLogSink = (level: 'warn' | 'error', event: { message?: unknown; target?: unknown }) => void;
+
+function forwardPrismaLogEvent(level: 'warn' | 'error', event: { message?: unknown; target?: unknown }): void {
+  try {
+    const sink = (globalThis as Record<symbol, unknown>)[PRISMA_LOG_SINK] as PrismaLogSink | undefined;
+    if (typeof sink === 'function') {
+      sink(level, { message: event?.message, target: event?.target });
+      return;
+    }
+    if (level === 'error') {
+      const firstLine = typeof event?.message === 'string' ? (event.message.split('\n', 1)[0] ?? '').slice(0, 200) : 'Prisma client error';
+      process.stderr.write(`prisma:error ${firstLine}\n`);
+    }
+  } catch {
+    // A logging failure must never surface on the query path.
+  }
 }
 
 /**

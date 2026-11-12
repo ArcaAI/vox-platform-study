@@ -1,333 +1,96 @@
 /**
- * Transport types and interfaces for the pluggable logging system
+ * Transport types for the gateway logger.
  *
- * This module defines the core abstractions for log transports that can send
- * logs to various destinations (console, file, Loki, Highlight.io, etc.)
+ * TASK-1180 (CP-1 / OD-2): the console (stdout) transport is the ONLY
+ * transport. An app writes one JSON object per line to stdout; the node agent
+ * and the OTel Collector own shipping, enrichment, PHI scrubbing and the
+ * backend (`docs/operations/observability/log-line-contract.md` §1). The
+ * `ILogTransport` seam stays because tests capture entries through it, not as
+ * a place to add a backend.
  */
 
-/**
- * Supported log levels matching Pino's level system
- */
-export type LogLevel = 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal';
+/** The six contract levels (`tests/contracts/log-line.fixture.json#levels`). */
+export const LOG_LEVELS = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'] as const;
 
-/**
- * Log entry structure passed to transports
- */
-export interface LogEntry {
-  /** Log level */
-  level: LogLevel;
+export type LogLevel = (typeof LOG_LEVELS)[number];
 
-  /** Pino numeric level (10=trace, 20=debug, 30=info, 40=warn, 50=error, 60=fatal) */
-  levelNumber: number;
-
-  /** Log message */
-  message: string;
-
-  /** ISO timestamp */
-  timestamp: string;
-
-  /** Unix timestamp in milliseconds */
-  timestampMs: number;
-
-  /** Logger context (usually class/service name) */
-  context?: string;
-
-  /** OpenTelemetry trace ID (if available) */
-  traceId?: string;
-
-  /** OpenTelemetry span ID (if available) */
-  spanId?: string;
-
-  /** Request ID (if available) */
-  requestId?: string;
-
-  /** User ID (if available) */
-  userId?: string;
-
-  /** Tenant ID (if available) */
-  tenantId?: string;
-
-  /** Which credential class authenticated the request (`jwt` | `apiKey` | `serviceAccount` | `anonymous`) */
-  credentialClass?: string;
-
-  /** Error object (for error logs) */
-  error?: Error | Record<string, unknown>;
-
-  /** Additional metadata */
-  meta?: Record<string, unknown>;
-
-  /** Service name */
-  serviceName?: string;
-
-  /** Service version */
-  serviceVersion?: string;
-
-  /** Environment (development, staging, production) */
-  environment?: string;
-
-  /** Hostname */
-  hostname?: string;
-
-  /** Process ID */
-  pid?: number;
+/** Is `value` exactly one of the six contract levels (lower-case)? */
+export function isLogLevel(value: unknown): value is LogLevel {
+  return typeof value === 'string' && (LOG_LEVELS as readonly string[]).includes(value);
 }
 
 /**
- * Transport lifecycle states
+ * Log entry structure passed to transports. Already redacted by the service.
  */
+export interface LogEntry {
+  level: LogLevel;
+
+  /** Log message: a stable literal; variables travel as fields. */
+  message: string;
+
+  /** ISO-8601 UTC timestamp with ms precision. */
+  timestamp: string;
+
+  /** Logger name (the Nest context / class name). Always set. */
+  logger: string;
+
+  traceId?: string;
+  spanId?: string;
+  requestId?: string;
+  userId?: string;
+  tenantId?: string;
+  /** The agent an invocation runs for (TASK-1179/TASK-1180 TS-15). */
+  agentSlug?: string;
+  /** Which credential class authenticated the request (`jwt` | `apiKey` | `serviceAccount` | `anonymous`). */
+  credentialClass?: string;
+
+  /** Error object (or whatever the call site passed as `error`). */
+  error?: unknown;
+
+  /** Additional fields. */
+  meta?: Record<string, unknown>;
+
+  /** `service` on the line (resource `service.name`). */
+  serviceName: string;
+  /** `version` on the line (resource `service.version`). */
+  serviceVersion: string;
+  /** `env` on the line (resource `deployment.environment.name`). */
+  environment: string;
+}
+
 export type TransportState = 'initialized' | 'running' | 'stopped' | 'error';
 
-/**
- * Base configuration for all transports
- */
 export interface BaseTransportConfig {
-  /** Transport name for identification */
   name: string;
-
-  /** Minimum log level to process */
+  /** Minimum log level to process. Built-in transports run at `trace`: the service is the level gate. */
   level?: LogLevel;
-
-  /** Whether the transport is enabled */
   enabled?: boolean;
-
-  /** Log levels to include (if specified, only these levels are processed) */
   includeLevels?: LogLevel[];
-
-  /** Log levels to exclude */
   excludeLevels?: LogLevel[];
 }
 
-/**
- * Console transport configuration
- */
+/** `json` is the contract line; `pretty` is for a person at a terminal. */
+export type LogFormat = 'json' | 'pretty';
+
 export interface ConsoleTransportConfig extends BaseTransportConfig {
   name: 'console';
-
-  /** Enable colorized output (development only) */
+  format?: LogFormat;
+  /** ANSI colour, pretty format only. */
   colorize?: boolean;
-
-  /** Use pretty printing (development only) */
-  prettyPrint?: boolean;
-
-  /** Include timestamp in output */
-  includeTimestamp?: boolean;
-
-  /** Include hostname in output */
-  includeHostname?: boolean;
-
-  /** Include PID in output */
-  includePid?: boolean;
-
-  /** JSON output format (for production) */
-  json?: boolean;
 }
 
-/**
- * File transport configuration
- */
-export interface FileTransportConfig extends BaseTransportConfig {
-  name: 'file';
-
-  /** Directory for log files */
-  logDir: string;
-
-  /** Maximum file size before rotation (e.g., '10m', '100k') */
-  maxFileSize?: string;
-
-  /** Maximum number of files to retain */
-  maxFiles?: number;
-
-  /** Date pattern for file naming */
-  datePattern?: string;
-
-  /** Separate error logs to a different file */
-  separateErrorFile?: boolean;
-
-  /** Compress rotated files */
-  compress?: boolean;
-}
-
-/**
- * Highlight.io transport configuration
- */
-export interface HighlightTransportConfig extends BaseTransportConfig {
-  name: 'highlight';
-
-  /** Highlight.io project ID */
-  projectId: string;
-
-  /** Service name to display in Highlight */
-  serviceName?: string;
-
-  /** Service version */
-  serviceVersion?: string;
-
-  /** Custom backend URL (for self-hosted) */
-  backendUrl?: string;
-
-  /** OTLP endpoint (alternative to backendUrl) */
-  otlpEndpoint?: string;
-}
-
-/**
- * Loki (Grafana) transport configuration
- */
-export interface LokiTransportConfig extends BaseTransportConfig {
-  name: 'loki';
-
-  /** Loki server host URL */
-  host: string;
-
-  /** Basic auth credentials (user:password) */
-  basicAuth?: string;
-
-  /** Custom headers (e.g., X-Scope-OrgID for multi-tenant) */
-  headers?: Record<string, string>;
-
-  /** Labels to add to all logs */
-  labels?: Record<string, string>;
-
-  /** Batch interval in milliseconds */
-  batchInterval?: number;
-
-  /** Maximum batch size */
-  batchSize?: number;
-
-  /** Request timeout in milliseconds */
-  timeout?: number;
-
-  /** Properties to convert to Loki labels */
-  propsToLabels?: string[];
-}
-
-/**
- * OpenTelemetry transport configuration
- */
-export interface OTelTransportConfig extends BaseTransportConfig {
-  name: 'otel';
-
-  /** OTLP endpoint URL */
-  endpoint: string;
-
-  /** Protocol: 'http/protobuf' or 'http/json' */
-  protocol?: 'http/protobuf' | 'http/json' | 'grpc';
-
-  /** Service name */
-  serviceName: string;
-
-  /** Service version */
-  serviceVersion?: string;
-
-  /** Custom headers for authentication */
-  headers?: Record<string, string>;
-
-  /** Enable trace context injection */
-  injectTraceContext?: boolean;
-
-  /** Resource attributes */
-  resourceAttributes?: Record<string, string>;
-}
-
-/**
- * OpenTelemetry Log Bridge transport configuration
- * Bridges LoggingService to the OTel Logs API (logger.emit())
- */
-export interface OTelLogBridgeTransportConfig extends BaseTransportConfig {
-  name: 'otel-bridge';
-  serviceName: string;
-  serviceVersion?: string;
-}
-
-/**
- * Union type for all transport configurations
- */
-export type TransportConfig =
-  ConsoleTransportConfig | FileTransportConfig | HighlightTransportConfig | LokiTransportConfig | OTelTransportConfig | OTelLogBridgeTransportConfig;
-
-/**
- * Transport interface that all transports must implement
- */
 export interface ILogTransport {
-  /** Transport name */
   readonly name: string;
-
-  /** Current state */
   readonly state: TransportState;
-
-  /** Configuration */
   readonly config: BaseTransportConfig;
-
-  /**
-   * Initialize the transport
-   * Called once during logging service startup
-   */
   initialize(): Promise<void>;
-
-  /**
-   * Process a log entry
-   * @param entry - The log entry to process
-   */
   log(entry: LogEntry): void;
-
-  /**
-   * Flush any pending logs
-   * Called during graceful shutdown
-   */
   flush(): Promise<void>;
-
-  /**
-   * Shutdown the transport
-   * Release resources and close connections
-   */
   shutdown(): Promise<void>;
-
-  /**
-   * Check if this transport should process a given log level
-   * @param level - The log level to check
-   */
   shouldLog(level: LogLevel): boolean;
 }
 
-/**
- * Transport factory function type
- */
-export type TransportFactory<T extends TransportConfig = TransportConfig> = (config: T) => ILogTransport;
-
-/**
- * Logging configuration
- */
-export interface LoggingConfig {
-  /** Global log level */
-  level: LogLevel;
-
-  /** Service name */
-  serviceName: string;
-
-  /** Service version */
-  serviceVersion?: string;
-
-  /** Environment */
-  environment: string;
-
-  /** Transport configurations */
-  transports: TransportConfig[];
-
-  /** Default context for logs */
-  defaultContext?: string;
-
-  /** Enable OpenTelemetry trace context injection */
-  enableTraceContext?: boolean;
-
-  /** Redact sensitive fields from logs */
-  redactFields?: string[];
-
-  /** Maximum message length (truncate if exceeded) */
-  maxMessageLength?: number;
-}
-
-/**
- * Log level numeric values (matches Pino)
- */
+/** Numeric ordering of the levels (pino values). */
 export const LOG_LEVEL_VALUES: Record<LogLevel, number> = {
   trace: 10,
   debug: 20,
@@ -337,9 +100,7 @@ export const LOG_LEVEL_VALUES: Record<LogLevel, number> = {
   fatal: 60,
 };
 
-/**
- * Convert numeric level to LogLevel
- */
+/** Convert a numeric level to a `LogLevel`. */
 export function numericToLevel(num: number): LogLevel {
   if (num >= 60) return 'fatal';
   if (num >= 50) return 'error';
@@ -349,9 +110,7 @@ export function numericToLevel(num: number): LogLevel {
   return 'trace';
 }
 
-/**
- * Check if a level should be logged based on minimum level
- */
+/** Check if a level should be logged against a minimum level. */
 export function shouldLogLevel(level: LogLevel, minLevel: LogLevel): boolean {
   return LOG_LEVEL_VALUES[level] >= LOG_LEVEL_VALUES[minLevel];
 }

@@ -1,11 +1,11 @@
-import { ILoggingService, IOriginRegistry, LogLevel, TenantSettingsService } from '@arcaai/applications';
+import { ILoggingService, IOriginRegistry, TenantSettingsService } from '@arcaai/applications';
 import { Inject, Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { isOriginEnforcementEnabled, setOriginEnforcementResolver, setOriginRegistryResolver } from '../../cors.config';
 
 /**
  * Applies the PRE-BOOTSTRAP platform knobs whose readers exist before the Nest
- * module graph does: the `logLevel` GlobalSetting, the CORS
+ * module graph does: the `logLevel` / `logLevels` GlobalSettings, the CORS
  * origin registry resolver, and the `origin.enforcementEnabled`
  * switch that decides whether that registry is consulted at all. They are
  * not the same KIND of knob — `logLevel` and `origin.enforcementEnabled` are
@@ -37,8 +37,14 @@ import { isOriginEnforcementEnabled, setOriginEnforcementResolver, setOriginRegi
 export class PlatformKnobsBinder implements OnModuleInit {
   private readonly logger = new Logger(PlatformKnobsBinder.name);
 
-  /** The level last pushed, so a no-op refresh does not log. */
+  /**
+   * The level last HANDED to the logger (valid or not), so a no-op refresh
+   * neither logs nor re-sends an invalid value the logger already warned about.
+   */
   private appliedLogLevel: string | null = null;
+
+  /** The `logLevels` map last handed over, compared as JSON. */
+  private appliedLoggerLevels: string | null = null;
 
   /**
    * The origin-enforcement posture last ANNOUNCED, so a refresh that changed
@@ -208,20 +214,35 @@ export class PlatformKnobsBinder implements OnModuleInit {
     this.reportOriginEnforcementPosture();
   }
 
+  /**
+   * Push `logLevel` and `logLevels` into the logger (TASK-1180 TS-1).
+   *
+   * The logger validates: an invalid level keeps the previous one and writes
+   * ONE warn. The binder records what it handed over either way, so the same
+   * invalid value is not re-sent (and re-warned) on every settings refresh.
+   */
   private applyLogLevel(): void {
     if (!this.tenantSettings || !this.loggingService) return;
     try {
       const resolved = this.tenantSettings.resolvePlatform<unknown>('logLevel').value;
-      if (typeof resolved !== 'string' || resolved === this.appliedLogLevel) return;
-      this.loggingService.setLevel(resolved as LogLevel);
-      this.appliedLogLevel = resolved;
-      this.logger.log({ message: 'Applied platform log level from settings', logLevel: resolved });
+      if (typeof resolved === 'string' && resolved !== this.appliedLogLevel) {
+        this.appliedLogLevel = resolved;
+        if (this.loggingService.setLevel(resolved)) {
+          // Operator question: which level is the gateway running at now, and since when?
+          this.logger.log({ message: 'Applied platform log level from settings', logLevel: resolved });
+        }
+      }
+
+      const rawLevels = this.tenantSettings.resolvePlatform<unknown>('logLevels').value;
+      const levels = rawLevels !== null && typeof rawLevels === 'object' && !Array.isArray(rawLevels) ? (rawLevels as Record<string, string>) : {};
+      const key = JSON.stringify(levels);
+      if (key !== this.appliedLoggerLevels) {
+        this.appliedLoggerLevels = key;
+        this.loggingService.setLoggerLevels(levels);
+      }
     } catch (error) {
       // A knob binder must never be able to stop the gateway from serving.
-      this.logger.warn({
-        message: 'Failed to apply platform log level — keeping the bootstrap value',
-        error: error instanceof Error ? error.message : String(error),
-      });
+      this.logger.warn({ message: 'Failed to apply platform log levels; keeping the current values', error });
     }
   }
 }

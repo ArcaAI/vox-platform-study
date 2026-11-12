@@ -97,10 +97,12 @@ describe('redactValue', () => {
 describe('redactEntry', () => {
   const base = {
     level: 'info' as const,
-    levelNumber: 30,
     message: 'consultation processed',
     timestamp: '2026-08-08T00:00:00.000Z',
-    timestampMs: 1786100000000,
+    logger: 'ConsultationService',
+    serviceName: 'hope-api',
+    serviceVersion: '1.0.0',
+    environment: 'test',
   };
 
   it('redacts PHI in meta', () => {
@@ -150,7 +152,7 @@ describe('redactEntry', () => {
   });
 
   it('leaves a clean entry structurally identical', () => {
-    const entry = { ...base, context: 'SummaryService', meta: { count: 3 } };
+    const entry = { ...base, logger: 'SummaryService', meta: { count: 3 } };
 
     expect(redactEntry(entry)).toEqual(entry);
   });
@@ -174,9 +176,7 @@ describe('LoggingService dispatch integration', () => {
     const service = new LoggingService();
     // Replace the configured transports with a spy; redaction must already
     // have happened by the time `log()` is called.
-    (service as any).transports = [
-      { name: 'spy', log: (e: unknown) => seen.push(e), state: 'ready' },
-    ];
+    (service as any).shared.transports = [{ name: 'spy', log: (e: unknown) => seen.push(e), state: 'ready' }];
 
     // `info()`, not `log()` — the latter is the NestJS LoggerService signature
     // where a second object argument is treated as optionalParams, not meta.
@@ -196,9 +196,7 @@ describe('LoggingService dispatch integration', () => {
     try {
       const seen: unknown[] = [];
       const service = new LoggingService();
-      (service as any).transports = [
-        { name: 'spy', log: (e: unknown) => seen.push(e), state: 'ready' },
-      ];
+      (service as any).shared.transports = [{ name: 'spy', log: (e: unknown) => seen.push(e), state: 'ready' }];
 
       service.info('processed', { internalCaseRef: 'C-9', keep: 'ok' });
 

@@ -36,7 +36,7 @@ describe('LoggingService level gating', () => {
   const originalEnv = process.env;
 
   beforeEach(() => {
-    process.env = { ...hermeticLoggingEnv(originalEnv), LOG_CONSOLE_ENABLED: 'false', LOG_FILE_ENABLED: 'false', LOG_LEVEL: 'info' };
+    process.env = { ...hermeticLoggingEnv(originalEnv), LOG_FORMAT: 'json', LOG_LEVEL: 'info' };
   });
 
   afterEach(() => {
@@ -60,10 +60,6 @@ describe('LoggingService level gating', () => {
   });
 
   it("setLevel('debug') enables debug, including on the built-in console transport", () => {
-    process.env.LOG_CONSOLE_ENABLED = 'true';
-    process.env.LOG_CONSOLE_JSON = 'true';
-    process.env.LOG_CONSOLE_PRETTY = 'false';
-    process.env.LOG_CONSOLE_COLORIZE = 'false';
     const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const consoleDebug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
@@ -112,7 +108,8 @@ describe('LoggingService child construction', () => {
   const originalEnv = process.env;
 
   beforeEach(() => {
-    process.env = { ...hermeticLoggingEnv(originalEnv), LOG_CONSOLE_ENABLED: 'false', LOG_FILE_ENABLED: 'false' };
+    process.env = { ...hermeticLoggingEnv(originalEnv), LOG_FORMAT: 'json' };
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
   });
 
   afterEach(() => {
@@ -122,14 +119,15 @@ describe('LoggingService child construction', () => {
 
   it('child()/withMeta() do not construct transports', () => {
     const service = new LoggingService();
-    const spy = vi.spyOn(LoggingService.prototype as any, 'initializeTransports');
 
-    const child = service.child('Child');
-    const meta = child.withMeta({ requestId: 'r-1' });
+    const child = service.child('Child') as LoggingService;
+    const meta = child.withMeta({ requestId: 'r-1' }) as LoggingService;
 
-    expect(spy).not.toHaveBeenCalled();
     expect(child).toBeInstanceOf(LoggingService);
     expect(meta).toBeInstanceOf(LoggingService);
+    // One shared transport list: a view adds none of its own.
+    expect(child.getTransportNames()).toEqual(service.getTransportNames());
+    expect(meta.getTransportNames()).toEqual(['console']);
   });
 
   it('a transport added to the root after child() is seen by the child', () => {
@@ -141,7 +139,7 @@ describe('LoggingService child construction', () => {
     child.info('late');
 
     expect(t.logs.map((e) => e.message)).toEqual(['late']);
-    expect(t.logs[0].context).toBe('Child');
+    expect(t.logs[0].logger).toBe('Child');
   });
 
   it('withMeta() on a child keeps the child context and does not leak into the parent', () => {
@@ -152,9 +150,9 @@ describe('LoggingService child construction', () => {
     service.child('Child').withMeta({ requestId: 'r-9' }).info('scoped');
     service.info('root');
 
-    expect(t.logs[0].context).toBe('Child');
+    expect(t.logs[0].logger).toBe('Child');
     expect(t.logs[0].requestId).toBe('r-9');
-    expect(t.logs[1].context).toBeUndefined();
+    expect(t.logs[1].logger).toBe('app');
     expect(t.logs[1].requestId).toBeUndefined();
   });
 });
@@ -163,7 +161,8 @@ describe('LoggingService bounded flush', () => {
   const originalEnv = process.env;
 
   beforeEach(() => {
-    process.env = { ...hermeticLoggingEnv(originalEnv), LOG_CONSOLE_ENABLED: 'false', LOG_FILE_ENABLED: 'false' };
+    process.env = { ...hermeticLoggingEnv(originalEnv), LOG_FORMAT: 'json' };
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
   });
 
   afterEach(() => {

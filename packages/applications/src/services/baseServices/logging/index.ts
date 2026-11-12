@@ -1,13 +1,8 @@
 /**
- * Logging module exports
+ * Logging module exports.
  *
- * This module provides a pluggable logging system with support for multiple
- * observability backends including:
- * - Console (development and production)
- * - File (rotating log files)
- * - Highlight.io (error tracking and monitoring)
- * - Grafana Loki (log aggregation)
- * - OpenTelemetry (OTLP export for any compatible backend)
+ * The gateway writes one contract JSON line per entry to stdout and nothing
+ * else (TASK-1180, `docs/operations/observability/log-line-contract.md`).
  */
 
 // Core interfaces and service
@@ -17,6 +12,9 @@ export * from './logging.module';
 
 // Transports
 export * from './transports';
+
+// Bind fields (agentSlug) onto every line a call writes (TASK-1180 TS-15)
+export { withLogContext, type LogContextFields } from './ambient-context';
 
 // PHI-safe identifier token (parity with Python `hope_obs.phi.redact_id`)
 export { redactId } from './redact-id';

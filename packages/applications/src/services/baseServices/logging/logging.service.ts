@@ -1,69 +1,89 @@
 /**
- * Logging Service with pluggable transport support
+ * The gateway logger (TASK-1180).
  *
- * This service provides a unified logging interface that can send logs to
- * multiple destinations (console, file, Highlight.io, Grafana Loki, OpenTelemetry).
+ * One structured call → one redacted entry → one line on stdout, in the
+ * shape `docs/operations/observability/log-line-contract.md` freezes. The
+ * console transport is the only transport (CP-1): where a line goes after
+ * stdout is the node agent's and the OTel Collector's business, never this
+ * process's.
  *
- * Features:
- * - Pluggable transport architecture
- * - Structured logging with metadata
- * - OpenTelemetry trace context injection
- * - NestJS LoggerService compatibility
- * - Graceful shutdown support
+ * Levels: `LOG_LEVEL` is the bootstrap level; the `logLevel` and `logLevels`
+ * platform settings change the root level and per-logger thresholds live
+ * (`PlatformKnobsBinder`). A logger's name is its Nest context.
  */
 
-import * as os from 'os';
+import { readFileSync } from 'node:fs';
 import { Injectable, OnModuleInit, OnModuleDestroy, LoggerService } from '@nestjs/common';
 import { ILoggingService, LogMeta } from './ILoggingService';
-import {
-  type ILogTransport,
-  type LogEntry,
-  type LogLevel,
-  type ConsoleTransportConfig,
-  type FileTransportConfig,
-  type HighlightTransportConfig,
-  type LokiTransportConfig,
-  type OTelTransportConfig,
-  type OTelLogBridgeTransportConfig,
-  LOG_LEVEL_VALUES,
-  shouldLogLevel,
-  ConsoleTransport,
-  FileTransport,
-  HighlightTransport,
-  LokiTransport,
-  OTelTransport,
-  OTelLogBridgeTransport,
-} from './transports';
-import { getEnvBoolean, getEnvString, getEnvNumber, isHumanReadableStdout } from './env.utils';
+import { type ILogTransport, type LogEntry, type LogFormat, type LogLevel, ConsoleTransport, isLogLevel, shouldLogLevel } from './transports';
+import { getEnvString, isHumanReadableStdout } from './env.utils';
 import { redactEntry } from './redactor';
 import { readAmbientContext } from './ambient-context';
+import { installPrismaLogSink } from './prisma-log-sink';
 
 /** Upper bound on `flush()`: a crashing process must not hang on one transport. */
 const FLUSH_TIMEOUT_MS = 2_000;
 
+/** The logger name on a line whose call site named none. */
+const DEFAULT_LOGGER = 'app';
+
+/** A line written from a structured payload that carried no message. */
+const NO_MESSAGE = '(no message)';
+
+/** Where CI bakes the build identity in every image (`BuildInfoService`). */
+const BUILD_INFO_PATH = '/app/build-info.json';
+
+/** Nest's `ConsoleLogger` recognises a stack argument by this shape; so do we. */
+const STACK_LIKE = /^(.)+\n\s+at .+:\d+:\d+/;
+
+/** Fields the entry carries as named keys rather than as free meta. */
+const KNOWN_KEYS = ['traceId', 'spanId', 'requestId', 'userId', 'tenantId', 'credentialClass', 'agentSlug', 'error'] as const;
+
+type CorrelationKey = Exclude<(typeof KNOWN_KEYS)[number], 'error'>;
+
 /**
  * State one root logger shares BY REFERENCE with every `child()` / `withMeta()`
- * derived from it, so the platform's live log-level knob and a transport added
- * after a child was created reach every logger at once.
+ * derived from it, so the live level knobs and a transport added after a child
+ * was created reach every logger at once.
  */
 interface SharedLoggerState {
   level: LogLevel;
+  /** Logger-name prefix → threshold; the longest matching prefix wins. */
+  loggerLevels: ReadonlyArray<readonly [string, LogLevel]>;
   transports: ILogTransport[];
 }
 
-/**
- * Main logging service implementation
- */
+/** `version` on every line: `SERVICE_VERSION`, else the image's baked build identity. */
+function readServiceVersion(): string {
+  const explicit = getEnvString('SERVICE_VERSION');
+  if (explicit) return explicit;
+  try {
+    const parsed = JSON.parse(readFileSync(BUILD_INFO_PATH, 'utf8')) as { version?: unknown };
+    if (typeof parsed.version === 'string' && parsed.version.length > 0) return parsed.version;
+  } catch {
+    // swallow-ok: no baked build-info outside an image; the line says `unknown` rather than inventing a version
+  }
+  return 'unknown';
+}
+
+/** `LOG_FORMAT=json|pretty`; unset ⇒ `pretty` on a terminal, `json` otherwise. */
+function resolveFormat(raw: string | undefined): { format: LogFormat; invalid?: string } {
+  const fallback: LogFormat = isHumanReadableStdout() ? 'pretty' : 'json';
+  if (raw === undefined || raw === '') return { format: fallback };
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === 'json' || normalized === 'pretty') return { format: normalized };
+  return { format: fallback, invalid: raw };
+}
+
 @Injectable()
 export class LoggingService implements ILoggingService, LoggerService, OnModuleInit, OnModuleDestroy {
-  private readonly shared: SharedLoggerState = { level: 'info', transports: [] };
+  private readonly shared: SharedLoggerState = { level: 'info', loggerLevels: [], transports: [] };
   private context?: string;
   private defaultMeta: LogMeta = {};
   private readonly serviceName: string;
   private readonly serviceVersion: string;
   private readonly environment: string;
-  private readonly hostname: string;
-  private readonly pid: number;
+  private readonly format: LogFormat;
   /**
    * Deployment-specific PHI field names, on top of the canonical list in
    * `redactor.ts`. Comma-separated via `LOG_REDACT_FIELDS`.
@@ -72,376 +92,241 @@ export class LoggingService implements ILoggingService, LoggerService, OnModuleI
 
   constructor() {
     // `OTEL_SERVICE_NAME` is what the Deployment calls this workload
-    // (`hope-api`), and it is already what the trace resource and Loki's
-    // `service_name` label say. Falling back to it keeps one identity across
-    // all three signals; without it the gateway's log lines said
-    // `"service":"api"` while everything else about the same process said
-    // `hope-api`. An explicit SERVICE_NAME still wins.
+    // (`hope-api`) and what the trace resource says; an explicit SERVICE_NAME wins.
     this.serviceName = getEnvString('SERVICE_NAME') || getEnvString('OTEL_SERVICE_NAME') || 'api';
-    this.serviceVersion = getEnvString('SERVICE_VERSION', '1.0.0') || '1.0.0';
-    this.environment = getEnvString('NODE_ENV', 'development') || 'development';
-    this.hostname = os.hostname();
-    this.pid = process.pid;
-    this.level = this.parseLogLevel(getEnvString('LOG_LEVEL', 'info') || 'info');
+    this.serviceVersion = readServiceVersion();
+    this.environment = getEnvString('DEPLOYMENT_ENVIRONMENT') || getEnvString('NODE_ENV') || 'development';
     this.extraRedactFields = (getEnvString('LOG_REDACT_FIELDS', '') || '')
       .split(',')
       .map((f) => f.trim())
       .filter(Boolean);
 
-    this.initializeTransports();
-  }
+    const { format, invalid: invalidFormat } = resolveFormat(getEnvString('LOG_FORMAT'));
+    this.format = format;
+    // Built at `trace` on purpose: the service is the ONE level gate (`emit`),
+    // so the live level knobs can widen output as well as narrow it.
+    this.shared.transports.push(
+      new ConsoleTransport({ name: 'console', enabled: true, level: 'trace', format, colorize: format === 'pretty' && isHumanReadableStdout() }),
+    );
 
-  private get transports(): ILogTransport[] {
-    return this.shared.transports;
-  }
+    const rawLevel = getEnvString('LOG_LEVEL');
+    const bootLevel = (rawLevel || 'info').trim().toLowerCase();
+    if (isLogLevel(bootLevel)) {
+      this.shared.level = bootLevel;
+    } else {
+      this.warn('Invalid LOG_LEVEL ignored', { logLevel: rawLevel, keptLevel: this.shared.level }, 'LoggingService');
+    }
+    if (invalidFormat !== undefined) {
+      this.warn('Invalid LOG_FORMAT ignored', { logFormat: invalidFormat, format }, 'LoggingService');
+    }
 
-  private set transports(transports: ILogTransport[]) {
-    this.shared.transports = transports;
-  }
-
-  private get level(): LogLevel {
-    return this.shared.level;
-  }
-
-  private set level(level: LogLevel) {
-    this.shared.level = level;
+    // Prisma's own warn/error events (L-1) become contract lines from this logger.
+    installPrismaLogSink(this.child('prisma'));
   }
 
   async onModuleInit(): Promise<void> {
-    // Initialize all transports
-    await Promise.all(this.transports.map((t) => t.initialize()));
-    this.info('LoggingService initialized', 'LoggingService');
+    await Promise.all(this.shared.transports.map((t) => t.initialize()));
+    // Operator question: what level and format is this process logging at?
+    this.info('LoggingService initialized', { logLevel: this.shared.level, logFormat: this.format }, 'LoggingService');
   }
 
   async onModuleDestroy(): Promise<void> {
     await this.flush();
-    // Shutdown all transports
-    await Promise.all(this.transports.map((t) => t.shutdown()));
+    await Promise.all(this.shared.transports.map((t) => t.shutdown()));
   }
 
-  /**
-   * Initialize transports based on environment configuration
-   */
-  private initializeTransports(): void {
-    // Built-in transports are constructed at `trace` on purpose: the service
-    // is the ONE level gate (`emit`), so a later `setLevel()` — the platform's
-    // live log-level knob — can widen output as well as narrow it. A transport
-    // built at the boot level would silently keep dropping what the knob asks for.
-    // Console transport (always enabled)
-    const consoleConfig: ConsoleTransportConfig = {
-      name: 'console',
-      enabled: getEnvBoolean('LOG_CONSOLE_ENABLED', true),
-      level: 'trace',
-      // "Is this development?" is the wrong question; "is a human watching
-      // this stream?" is the right one. The dev CLUSTER runs
-      // NODE_ENV=development, so the old default shipped ANSI-coloured
-      // pretty text to Loki: 4,821 of 4,846 gateway lines came back
-      // `detected_level=unknown` on 2026-09-19, and the handful Loki did
-      // label were labelled WRONG (it matched the word "error" inside the
-      // payload of WARN lines). A container has no TTY; a developer's
-      // terminal does. An explicit LOG_CONSOLE_* still wins over both.
-      colorize: getEnvBoolean('LOG_CONSOLE_COLORIZE', isHumanReadableStdout()),
-      prettyPrint: getEnvBoolean('LOG_CONSOLE_PRETTY', isHumanReadableStdout()),
-      json: getEnvBoolean('LOG_CONSOLE_JSON', !isHumanReadableStdout()),
-    };
-    if (consoleConfig.enabled) {
-      this.transports.push(new ConsoleTransport(consoleConfig));
-    }
-
-    // File transport
-    const fileEnabled = getEnvBoolean('LOG_FILE_ENABLED', false);
-    if (fileEnabled) {
-      const fileConfig: FileTransportConfig = {
-        name: 'file',
-        enabled: true,
-        level: 'trace',
-        logDir: getEnvString('LOG_FILE_PATH', './logs') || './logs',
-        maxFileSize: getEnvString('LOG_FILE_MAX_SIZE', '10m'),
-        maxFiles: getEnvNumber('LOG_FILE_MAX_FILES', 30),
-        separateErrorFile: getEnvBoolean('LOG_FILE_SEPARATE_ERROR', true),
-      };
-      this.transports.push(new FileTransport(fileConfig));
-    }
-
-    // Highlight.io transport
-    const highlightProjectId = getEnvString('HIGHLIGHT_PROJECT_ID') || getEnvString('AGENTIC_HIGHLIGHT_PROJECT_ID');
-    if (highlightProjectId) {
-      const highlightConfig: HighlightTransportConfig = {
-        name: 'highlight',
-        enabled: true,
-        level: 'trace',
-        projectId: highlightProjectId,
-        serviceName: this.serviceName,
-        serviceVersion: this.serviceVersion,
-        backendUrl: getEnvString('HIGHLIGHT_BACKEND_URL'),
-        otlpEndpoint: getEnvString('HIGHLIGHT_OTLP_ENDPOINT'),
-      };
-      this.transports.push(new HighlightTransport(highlightConfig));
-    }
-
-    // Loki transport (Grafana)
-    const lokiEnabled = getEnvBoolean('LOKI_ENABLED', false);
-    const lokiHost = getEnvString('LOKI_HOST');
-    if (lokiEnabled && lokiHost) {
-      const lokiLabels = this.parseLabels(getEnvString('LOKI_LABELS', ''));
-      const lokiConfig: LokiTransportConfig = {
-        name: 'loki',
-        enabled: true,
-        level: 'trace',
-        host: lokiHost,
-        basicAuth: getEnvString('LOKI_BASIC_AUTH'),
-        labels: {
-          app: this.serviceName,
-          env: this.environment,
-          ...lokiLabels,
-        },
-        batchInterval: getEnvNumber('LOKI_BATCH_INTERVAL', 5000),
-        batchSize: getEnvNumber('LOKI_BATCH_SIZE', 1000),
-        timeout: getEnvNumber('LOKI_TIMEOUT', 30000),
-      };
-      this.transports.push(new LokiTransport(lokiConfig));
-    }
-
-    // OpenTelemetry log transport
-    const otelEnabled = getEnvBoolean('OTEL_LOGS_ENABLED', false);
-    const useOtelBridge = getEnvBoolean('OTEL_LOG_BRIDGE', false);
-
-    if (otelEnabled && useOtelBridge) {
-      const bridgeConfig: OTelLogBridgeTransportConfig = {
-        name: 'otel-bridge',
-        enabled: true,
-        level: 'trace',
-        serviceName: this.serviceName,
-        serviceVersion: this.serviceVersion,
-      };
-      this.transports.push(new OTelLogBridgeTransport(bridgeConfig));
-    } else if (otelEnabled) {
-      const otelEndpoint = getEnvString('OTEL_EXPORTER_OTLP_ENDPOINT') || getEnvString('OTEL_EXPORTER_OTLP_LOGS_ENDPOINT');
-      if (otelEndpoint) {
-        const otelConfig: OTelTransportConfig = {
-          name: 'otel',
-          enabled: true,
-          level: 'trace',
-          endpoint: otelEndpoint,
-          serviceName: this.serviceName,
-          serviceVersion: this.serviceVersion,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          protocol: (getEnvString('OTEL_EXPORTER_OTLP_PROTOCOL', 'http/json') as any) || 'http/json',
-          injectTraceContext: getEnvBoolean('OTEL_INJECT_TRACE_CONTEXT', true),
-          resourceAttributes: this.parseLabels(getEnvString('OTEL_RESOURCE_ATTRIBUTES', '')),
-        };
-        this.transports.push(new OTelTransport(otelConfig));
-      }
-    }
-  }
+  // ========== Entry building ==========
 
   /**
-   * Parse log level string to LogLevel
-   */
-  private parseLogLevel(level: string): LogLevel {
-    const normalized = level.toLowerCase();
-    if (normalized === 'verbose') return 'trace';
-    if (normalized in LOG_LEVEL_VALUES) return normalized as LogLevel;
-    return 'info';
-  }
-
-  /**
-   * Parse labels string (format: key1=value1,key2=value2)
-   */
-  private parseLabels(labelsStr: string | undefined): Record<string, string> {
-    if (!labelsStr) return {};
-
-    const labels: Record<string, string> = {};
-    const pairs = labelsStr.split(',');
-
-    for (const pair of pairs) {
-      const [key, value] = pair.split('=').map((s) => s.trim());
-      if (key && value) {
-        labels[key] = value;
-      }
-    }
-
-    return labels;
-  }
-
-  /**
-   * Create a log entry from parameters
-   */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- NestJS hands `Logger.log()` whatever the call site passed; narrowing here would refuse the structured objects this function exists to split
-  private createLogEntry(level: LogLevel, message: any, meta?: LogMeta | Error | string, context?: string): LogEntry {
-    const now = new Date();
-    const resolvedContext = typeof meta === 'string' ? meta : context || this.context;
-    // A NestJS `Logger.log({ message, ...fields })` call arrives here with the
-    // WHOLE object as `message`, and used to be JSON.stringify-ed into the
-    // message string — so `traceId`, `requestId`, `sessionId`, `reason` and
-    // every other field the gateway logs ended up as JSON inside a string,
-    // invisible to `| json` and to the promotion below. Splitting it here
-    // covers every level at once, because Nest's `warn`/`error`/`debug` land
-    // on the public methods directly rather than on a bridge.
-    const { text, fields } = this.splitStructuredMessage(message);
-    const resolvedMeta = { ...fields, ...this.resolveMeta(meta) };
-    // Precedence: explicit meta > `withMeta()` defaults > the ambient span and
-    // request context. Absent everywhere means the key is omitted.
-    const ambient = readAmbientContext();
-
-    return {
-      level,
-      levelNumber: LOG_LEVEL_VALUES[level],
-      message: text,
-      timestamp: now.toISOString(),
-      timestampMs: now.getTime(),
-      context: resolvedContext,
-      traceId: resolvedMeta.traceId || this.defaultMeta.traceId || ambient.traceId,
-      spanId: resolvedMeta.spanId || this.defaultMeta.spanId || ambient.spanId,
-      requestId: resolvedMeta.requestId || this.defaultMeta.requestId || ambient.requestId,
-      userId: resolvedMeta.userId || this.defaultMeta.userId || ambient.userId,
-      tenantId: resolvedMeta.tenantId || this.defaultMeta.tenantId || ambient.tenantId,
-      credentialClass: resolvedMeta.credentialClass || this.defaultMeta.credentialClass || ambient.credentialClass,
-      error: resolvedMeta.error,
-      meta: this.extractExtraMeta(resolvedMeta),
-      serviceName: this.serviceName,
-      serviceVersion: this.serviceVersion,
-      environment: this.environment,
-      hostname: this.hostname,
-      pid: this.pid,
-    };
-  }
-
-  /**
-   * Resolve meta parameter (can be LogMeta, Error, or string)
-   */
-  private resolveMeta(meta?: LogMeta | Error | string): LogMeta {
-    if (!meta) return {};
-    if (typeof meta === 'string') return {};
-    if (meta instanceof Error) return { error: meta };
-    return meta;
-  }
-
-  /**
-   * Extract extra metadata (excluding known fields)
-   */
-  private extractExtraMeta(meta: LogMeta): Record<string, unknown> | undefined {
-    const knownKeys = ['traceId', 'spanId', 'requestId', 'userId', 'tenantId', 'credentialClass', 'error'];
-    const extra: Record<string, unknown> = {};
-
-    for (const [key, value] of Object.entries(meta)) {
-      if (!knownKeys.includes(key) && value !== undefined) {
-        extra[key] = value;
-      }
-    }
-
-    return Object.keys(extra).length > 0 ? extra : undefined;
-  }
-
-  /**
-   * Split a structured `{ message, ...fields }` payload into its human string
-   * and its fields.
+   * Nest's `(message, ...optionalParams)` contract (TS-4), and this service's
+   * own `(message, meta?, context?)` — the two agree on every shape below.
    *
-   * Only an object carrying a STRING `message` is split — an object without
-   * one has no human sentence to promote, so it keeps the previous
-   * stringify-it-all behaviour rather than inventing a message.
+   *  - The LAST param is the context when it is a string and either another
+   *    param precedes it or it does not look like a stack. Nest's `Logger`
+   *    appends its context after the caller's params (`error()` pads with
+   *    `undefined` first), so `new Logger('X').error('m')` arrives as
+   *    `('m', undefined, 'X')` and `new Logger('X').log('m', {a})` as
+   *    `('m', {a}, 'X')`.
+   *  - A stack-shaped string is the error's stack (`logger.error('m', err.stack)`).
+   *  - An `Error` is the error; an object is meta; other strings are `detail`.
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the input is an unnarrowed NestJS logger argument; the function's whole job is to decide what shape it is
-  private splitStructuredMessage(message: any): { text: string; fields: LogMeta } {
-    if (
-      message !== null &&
-      typeof message === 'object' &&
-      !Array.isArray(message) &&
-      !(message instanceof Error) &&
-      typeof (message as { message?: unknown }).message === 'string'
-    ) {
-      const { message: text, ...fields } = message as { message: string } & Record<string, unknown>;
-      return { text, fields: fields as LogMeta };
+  private parseParams(params: unknown[]): { meta: LogMeta; context?: string; stack?: string } {
+    const rest = [...params];
+    let context: string | undefined;
+    let stack: string | undefined;
+
+    const last = rest[rest.length - 1];
+    if (typeof last === 'string' && (rest.length >= 2 || !STACK_LIKE.test(last))) {
+      context = last;
+      rest.pop();
     }
 
-    return { text: this.formatMessage(message), fields: {} };
+    const meta: LogMeta = {};
+    const details: string[] = [];
+    for (const param of rest) {
+      if (param === undefined || param === null) continue;
+      if (typeof param === 'string') {
+        if (stack === undefined && STACK_LIKE.test(param)) stack = param;
+        else details.push(param);
+      } else if (param instanceof Error) {
+        if (meta.error === undefined) meta.error = param;
+      } else if (typeof param === 'object' && !Array.isArray(param)) {
+        Object.assign(meta, param);
+      } else {
+        details.push(String(param));
+      }
+    }
+    if (details.length > 0 && meta.detail === undefined) meta.detail = details.length === 1 ? details[0] : details;
+    return { meta, context, stack };
   }
 
   /**
-   * Format message (stringify objects)
+   * Split a message argument into its text and its fields.
+   *
+   * A Nest `Logger.log({ message, ...fields })` call arrives with the WHOLE
+   * object as `message`; its fields become top-level keys. An object with no
+   * string `message` is meta too (TS-5): it used to be `JSON.stringify`-ed
+   * into the message, where the redactor could only regex-scrub it, so
+   * `warn({ patientName })` reached the line verbatim.
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private formatMessage(message: any): string {
-    if (typeof message === 'string') return message;
-    if (typeof message === 'object') {
-      try {
-        return JSON.stringify(message);
-      } catch {
-        return String(message);
+  private splitMessage(message: unknown): { text: string; fields: LogMeta } {
+    if (typeof message === 'string') return { text: message.length > 0 ? message : NO_MESSAGE, fields: {} };
+    if (message instanceof Error) return { text: message.message || message.name || NO_MESSAGE, fields: { error: message } };
+    if (message !== null && typeof message === 'object' && !Array.isArray(message)) {
+      const { message: text, ...fields } = message as Record<string, unknown>;
+      if (typeof text === 'string' && text.length > 0) return { text, fields };
+      return { text: NO_MESSAGE, fields: text === undefined ? fields : (message as LogMeta) };
+    }
+    if (message === undefined || message === null) return { text: NO_MESSAGE, fields: {} };
+    return { text: String(message), fields: {} };
+  }
+
+  /** The threshold for one logger: the longest `logLevels` prefix that matches, else the root level. */
+  private thresholdFor(logger: string): LogLevel {
+    let best: LogLevel | undefined;
+    let bestLength = -1;
+    for (const [prefix, level] of this.shared.loggerLevels) {
+      if (prefix.length > bestLength && logger.startsWith(prefix)) {
+        best = level;
+        bestLength = prefix.length;
       }
     }
-    return String(message);
+    return best ?? this.shared.level;
   }
 
   /**
    * The one level gate. Checked BEFORE the entry is built, so a suppressed
-   * `debug` line costs neither the ambient-context reads nor redaction.
+   * line costs neither the ambient-context reads nor redaction.
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- same unnarrowed NestJS payload `createLogEntry` accepts
-  private emit(level: LogLevel, message: any, meta?: LogMeta | Error | string, context?: string): void {
-    if (!shouldLogLevel(level, this.shared.level)) return;
-    this.dispatch(this.createLogEntry(level, message, meta, context));
+  private emit(level: LogLevel, message: unknown, params: unknown[]): void {
+    const { meta: paramMeta, context, stack } = this.parseParams(params);
+    const logger = context || this.context || DEFAULT_LOGGER;
+    if (!shouldLogLevel(level, this.thresholdFor(logger))) return;
+
+    const { text, fields } = this.splitMessage(message);
+    const resolved: LogMeta = { ...fields, ...paramMeta };
+    if (stack !== undefined && resolved.error === undefined) {
+      const error = new Error(text);
+      error.stack = stack;
+      resolved.error = error;
+    }
+
+    // Precedence: explicit meta > `withMeta()` defaults > the ambient span,
+    // request and invocation context. Absent everywhere ⇒ the key is omitted.
+    const ambient = readAmbientContext();
+    const pick = (key: CorrelationKey): string | undefined => {
+      const value = resolved[key] ?? this.defaultMeta[key] ?? ambient[key];
+      return typeof value === 'string' && value.length > 0 ? value : undefined;
+    };
+
+    const extra: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries({ ...this.defaultMeta, ...resolved })) {
+      if (value !== undefined && !(KNOWN_KEYS as readonly string[]).includes(key)) extra[key] = value;
+    }
+
+    this.dispatch({
+      level,
+      message: text,
+      timestamp: new Date().toISOString(),
+      logger,
+      traceId: pick('traceId'),
+      spanId: pick('spanId'),
+      requestId: pick('requestId'),
+      userId: pick('userId'),
+      tenantId: pick('tenantId'),
+      agentSlug: pick('agentSlug'),
+      credentialClass: pick('credentialClass'),
+      error: resolved.error ?? this.defaultMeta.error,
+      meta: Object.keys(extra).length > 0 ? extra : undefined,
+      serviceName: this.serviceName,
+      serviceVersion: this.serviceVersion,
+      environment: this.environment,
+    });
   }
 
-  /**
-   * Dispatch log entry to all transports
-   */
+  /** Redact once, then hand the entry to every transport. */
   private dispatch(entry: LogEntry): void {
-    // PHI redaction happens HERE, once, before any transport
-    // sees the entry. Redacting inside each transport would mean every future
-    // transport re-implements it and one of them eventually forgets; this is
-    // also where the browser SDK applies it, so the two runtimes match.
-    //
-    // `LOG_REDACT_FIELDS` extends the canonical PHI key list per deployment —
-    // it is what finally makes the long-declared `LoggingConfig.redactFields`
-    // load-bearing (it had zero readers).
-    const safeEntry = redactEntry(entry, this.extraRedactFields);
+    // PHI redaction happens HERE, once, before any transport sees the entry.
+    // `LOG_REDACT_FIELDS` extends the canonical PHI key list per deployment.
+    let safeEntry: LogEntry;
+    try {
+      safeEntry = redactEntry(entry, this.extraRedactFields);
+    } catch {
+      // A redactor failure must not leak the unredacted payload: keep the line, drop the payload.
+      safeEntry = {
+        ...entry,
+        meta: { redactionFailed: true },
+        error: entry.error === undefined ? undefined : { type: 'Error', message: '[redaction failed]' },
+      };
+    }
 
-    for (const transport of this.transports) {
+    for (const transport of this.shared.transports) {
       try {
         transport.log(safeEntry);
-      } catch (err) {
-        // Fallback to console if transport fails
-        console.error(`[LoggingService] Transport ${transport.name} failed:`, err);
+      } catch {
+        // swallow-ok: a transport failure must never throw into the caller (the logger cannot log about itself)
       }
     }
   }
 
-  // ========== ILoggingService Implementation ==========
+  // ========== ILoggingService / Nest LoggerService ==========
 
-  fatal(message: string, meta?: LogMeta | string, context?: string): void {
-    this.emit('fatal', message, meta, context);
+  fatal(message: string, ...optionalParams: unknown[]): void {
+    this.emit('fatal', message, optionalParams);
   }
 
-  error(message: string, meta?: LogMeta | Error | string, context?: string): void {
-    this.emit('error', message, meta, context);
+  error(message: string, ...optionalParams: unknown[]): void {
+    this.emit('error', message, optionalParams);
   }
 
-  warn(message: string, meta?: LogMeta | string, context?: string): void {
-    this.emit('warn', message, meta, context);
+  warn(message: string, ...optionalParams: unknown[]): void {
+    this.emit('warn', message, optionalParams);
   }
 
-  info(message: string, meta?: LogMeta | string, context?: string): void {
-    this.emit('info', message, meta, context);
+  info(message: string, ...optionalParams: unknown[]): void {
+    this.emit('info', message, optionalParams);
   }
 
-  debug(message: string, meta?: LogMeta | string, context?: string): void {
-    this.emit('debug', message, meta, context);
+  debug(message: string, ...optionalParams: unknown[]): void {
+    this.emit('debug', message, optionalParams);
   }
 
-  verbose(message: string, meta?: LogMeta | string, context?: string): void {
-    this.emit('trace', message, meta, context);
+  verbose(message: string, ...optionalParams: unknown[]): void {
+    this.emit('trace', message, optionalParams);
+  }
+
+  /** Nest's `log` is `info`. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Nest hands `Logger.log()` whatever the call site passed; `emit` decides its shape
+  log(message: any, ...optionalParams: unknown[]): void {
+    this.emit('info', message, optionalParams);
   }
 
   http(message: string, meta?: LogMeta, context?: string): void {
-    this.emit('info', message, { ...meta, http: true }, context);
+    this.emit('info', message, [{ ...meta, http: true }, context]);
   }
 
-  /**
-   * Log with explicit level (ILoggingService interface)
-   */
   logWithLevel(level: LogLevel, message: string, meta?: LogMeta, context?: string): void {
-    this.emit(level, message, meta, context);
+    this.emit(isLogLevel(level) ? level : 'info', message, [meta, context]);
   }
 
   setContext(context: string): void {
@@ -458,9 +343,8 @@ export class LoggingService implements ILoggingService, LoggerService, OnModuleI
 
   /**
    * A lightweight view over this logger: its own context and default meta,
-   * everything else — transports, level, service identity — read through the
-   * prototype, so no constructor runs (no env re-read, no transport rebuilt
-   * per call) and the root's `shared` state is the child's.
+   * everything else read through the prototype, so no constructor runs and
+   * the root's `shared` state is the child's.
    */
   private derive(context: string | undefined, defaultMeta: LogMeta): LoggingService {
     const derived = Object.create(this) as LoggingService;
@@ -471,12 +355,10 @@ export class LoggingService implements ILoggingService, LoggerService, OnModuleI
 
   /**
    * Flush every transport, bounded: resolves after `timeoutMs` even if a
-   * transport hangs, and never rejects — this runs on the crash path, where a
-   * hung exporter must not hold the process open and a failed one must not
-   * replace the original error.
+   * transport hangs, and never rejects — this runs on the crash path.
    */
   async flush(timeoutMs: number = FLUSH_TIMEOUT_MS): Promise<void> {
-    const work = Promise.allSettled(this.transports.map((t) => Promise.resolve().then(() => t.flush())));
+    const work = Promise.allSettled(this.shared.transports.map((t) => Promise.resolve().then(() => t.flush())));
     let timer: NodeJS.Timeout | undefined;
     const cap = new Promise<void>((resolve) => {
       timer = setTimeout(resolve, timeoutMs);
@@ -490,79 +372,66 @@ export class LoggingService implements ILoggingService, LoggerService, OnModuleI
   }
 
   getLevel(): LogLevel {
-    return this.level;
-  }
-
-  setLevel(level: LogLevel): void {
-    // Writes the SHARED state, so a child's `setLevel` moves the root too —
-    // there is one level per root logger, not one per view.
-    this.level = level;
-  }
-
-  // ========== NestJS LoggerService Implementation ==========
-
-  /**
-   * NestJS log method (maps to info)
-   */
-  // eslint-disable-next-line @typescript-eslint/ban-ts-comment -- multiple overloads narrowing NestJS's own LoggerService.log signature trip a spurious "duplicate overload" style complaint; @ts-expect-error would itself error if that complaint isn't raised on every TS version
-  // @ts-ignore - NestJS LoggerService overload compatibility
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  log(message: any, ...optionalParams: any[]): void;
-  // eslint-disable-next-line @typescript-eslint/ban-ts-comment -- same overload-compatibility reason as above
-  // @ts-ignore
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  log(message: any, context?: string): void;
-  // eslint-disable-next-line @typescript-eslint/ban-ts-comment -- same overload-compatibility reason as above
-  // @ts-ignore
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  log(message: any, contextOrParams?: string | any[]): void {
-    const context = typeof contextOrParams === 'string' ? contextOrParams : undefined;
-    // NOT `this.formatMessage(message)`: `createLogEntry` splits a structured
-    // payload into its message and its fields, and pre-stringifying here would
-    // hand it a string that can no longer be split.
-    this.info(message, context);
+    return this.shared.level;
   }
 
   /**
-   * Set log levels (NestJS interface)
+   * Set the root level (TS-1). Only the six contract levels are accepted: an
+   * unvalidated `WARN` or `verbose` once made the threshold `undefined`, which
+   * silenced the gateway entirely, `fatal` included. An invalid value keeps
+   * the previous level and writes ONE warn. Shared state: a child's call moves
+   * the root.
    */
+  setLevel(level: string): boolean {
+    if (!isLogLevel(level)) {
+      this.warn('Invalid log level ignored', { logLevel: String(level), keptLevel: this.shared.level }, 'LoggingService');
+      return false;
+    }
+    this.shared.level = level;
+    return true;
+  }
+
+  /**
+   * Replace the per-logger thresholds (`logLevels` setting): logger-name
+   * prefix → level, longest prefix wins. Invalid entries are skipped and
+   * named in ONE warn; the valid rest still applies.
+   */
+  setLoggerLevels(levels: Record<string, string>): boolean {
+    const valid: Array<readonly [string, LogLevel]> = [];
+    const invalid: string[] = [];
+    for (const [prefix, level] of Object.entries(levels ?? {})) {
+      if (prefix.length > 0 && isLogLevel(level)) valid.push([prefix, level] as const);
+      else invalid.push(prefix);
+    }
+    this.shared.loggerLevels = valid;
+    if (invalid.length > 0) {
+      this.warn('Invalid per-logger log levels ignored', { loggers: invalid }, 'LoggingService');
+    }
+    return invalid.length === 0;
+  }
+
+  getLoggerLevels(): Record<string, LogLevel> {
+    return Object.fromEntries(this.shared.loggerLevels);
+  }
+
+  /** Nest's adapter path: the most verbose level in the list wins. */
   setLogLevels?(levels: string[]): void {
-    // Map NestJS levels to our system
-    if (levels.includes('verbose')) this.level = 'trace';
-    else if (levels.includes('debug')) this.level = 'debug';
-    else if (levels.includes('log')) this.level = 'info';
-    else if (levels.includes('warn')) this.level = 'warn';
-    else if (levels.includes('error')) this.level = 'error';
+    if (levels.includes('verbose')) this.shared.level = 'trace';
+    else if (levels.includes('debug')) this.shared.level = 'debug';
+    else if (levels.includes('log')) this.shared.level = 'info';
+    else if (levels.includes('warn')) this.shared.level = 'warn';
+    else if (levels.includes('error')) this.shared.level = 'error';
+    else if (levels.includes('fatal')) this.shared.level = 'fatal';
   }
 
-  // ========== Utility Methods ==========
+  // ========== Utility ==========
 
-  /**
-   * Add a custom transport
-   */
+  /** Capture seam for tests. Not a way to add a backend (CP-1). */
   addTransport(transport: ILogTransport): void {
-    this.transports.push(transport);
+    this.shared.transports.push(transport);
   }
 
-  /**
-   * Get list of active transport names
-   */
   getTransportNames(): string[] {
-    return this.transports.map((t) => t.name);
-  }
-
-  /**
-   * Test logging functionality - outputs test messages at all log levels
-   */
-  testLogging(): void {
-    this.info('=== Running logging test ===', 'LoggingTest');
-    this.fatal('Test fatal message', 'LoggingTest');
-    this.error('Test error message', new Error('Test error'), 'LoggingTest');
-    this.warn('Test warning message', 'LoggingTest');
-    this.info('Test info message', 'LoggingTest');
-    this.debug('Test debug message', 'LoggingTest');
-    this.verbose('Test verbose message', 'LoggingTest');
-    this.info('Test with metadata', { userId: 'test-user', requestId: 'test-req' }, 'LoggingTest');
-    this.info('=== Logging test completed ===', 'LoggingTest');
+    return this.shared.transports.map((t) => t.name);
   }
 }

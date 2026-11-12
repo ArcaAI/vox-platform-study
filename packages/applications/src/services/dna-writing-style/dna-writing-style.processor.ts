@@ -439,7 +439,7 @@ export class DnaWritingStyleProcessor extends WorkerHost {
       if (analyst && !resolvedTemplate && !analyst.spec.primary.resolvedPrompt?.content) {
         const reason =
           'No DNA analysis instruction could be resolved: this tenant has authored no DNA_ANALYSIS prompt template and the platform analyst agent carries no compiled prompt.';
-        this.logger.error(reason);
+        // TASK-1180 TS-7: no log here — the job wrapper (`runJobInContext`) writes the one failure line.
         this.jobService.notifyFailed(job.data.jobId, reason);
         throw new Error(reason);
       }
@@ -456,9 +456,8 @@ export class DnaWritingStyleProcessor extends WorkerHost {
       // the job instead.
       if ((this.promptTemplateRepository || analyst) && !outputSchema) {
         const reason = 'DNA analysis output schema could not be resolved; refusing to generate an unconstrained writing-style profile';
-        this.logger.error(`${reason} (template=${resolvedTemplate?.id ?? 'none'})`);
         this.jobService.notifyFailed(job.data.jobId, reason);
-        throw new Error(reason);
+        throw Object.assign(new Error(reason), { templateId: resolvedTemplate?.id ?? 'none' });
       }
 
       await job.updateProgress(40);
@@ -599,7 +598,7 @@ export class DnaWritingStyleProcessor extends WorkerHost {
         'DnaWritingStyleProcessor',
         error instanceof Error ? error.constructor.name : 'UnknownError',
       );
-      this.logger.error(`DNA report generation failed: ${error}`);
+      // TASK-1180 TS-7: the job wrapper logs the failure once, with the Error.
       this.jobService.notifyFailed(job.data.jobId, `DNA generation failed: ${error}`);
       throw error;
     }
@@ -1042,7 +1041,6 @@ export class DnaWritingStyleProcessor extends WorkerHost {
     const row = await this.agentRepository.findPlatformHiddenBySlug(this.databaseService.baseClient, DNA_WRITING_STYLE_ANALYST_SLUG);
     if (!row) {
       const reason = `DNA_ANALYST_AGENT_UNAVAILABLE: no published '${DNA_WRITING_STYLE_ANALYST_SLUG}' agent exists on the SYSTEM tenant. A platform administrator must publish (or promote) it before any tenant can build a writing-style profile.`;
-      this.logger.error(reason);
       this.jobService.notifyFailed(jobId, reason);
       throw new ServiceUnavailableException({ code: 'DNA_ANALYST_AGENT_UNAVAILABLE', message: reason });
     }

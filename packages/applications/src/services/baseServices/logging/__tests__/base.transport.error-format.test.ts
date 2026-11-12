@@ -1,27 +1,41 @@
 /**
- * The JSON `error` object on a log line: `{ name, message, code?, status?,
- * stack, cause: {...} }`. `code` and `status` were dropped before, so an
- * operator reading a 5xx line could not tell `P2002` from a timeout; and the
- * transport must only ever render the REDACTED cause chain.
+ * The JSON `error` object on a log line: the contract's `{ type, message,
+ * stack, code?, status?, cause: {...} }` (TASK-1180 renamed `name` to `type`).
+ * `code` and `status` separate one 5xx from another (`P2002` from a timeout);
+ * and the transport must only ever render the REDACTED cause chain.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LoggingService } from '../logging.service';
-import { REDACTED_VALUE } from '../redactor';
 import { ConsoleTransport } from '../transports/console.transport';
+import type { LogEntry } from '../transports/types';
+import { hermeticLoggingEnv } from './hermetic-logging-env';
 
 function lastJsonLine(write: { mock: { calls: unknown[][] } }): Record<string, any> {
   return JSON.parse(String(write.mock.calls.at(-1)?.[0]));
 }
 
+function entry(error: unknown): LogEntry {
+  return {
+    level: 'error',
+    message: 'x',
+    timestamp: '2026-11-12T10:00:00.000Z',
+    logger: 'T',
+    serviceName: 'hope-api',
+    serviceVersion: '1.0.0',
+    environment: 'test',
+    error,
+  };
+}
+
 describe('formatError on the JSON line', () => {
-  let stderr: ReturnType<typeof vi.spyOn>;
+  let stdout: ReturnType<typeof vi.spyOn>;
   const originalEnv = process.env;
 
   beforeEach(() => {
-    process.env = { ...originalEnv, LOG_CONSOLE_ENABLED: 'false', LOG_FILE_ENABLED: 'false' };
-    stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    process.env = { ...hermeticLoggingEnv(originalEnv), LOG_FORMAT: 'json' };
+    stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
   });
 
   afterEach(() => {
@@ -29,56 +43,67 @@ describe('formatError on the JSON line', () => {
     vi.restoreAllMocks();
   });
 
-  it('emits code and status when present', () => {
-    const transport = new ConsoleTransport({ name: 'console', json: true, level: 'trace' });
+  const transport = () => new ConsoleTransport({ name: 'console', format: 'json', level: 'trace' });
+
+  it('emits type, code and status when present', () => {
     const err = Object.assign(new Error('unique violation'), { code: 'P2002', status: 409 });
 
-    transport.log({ level: 'error', levelNumber: 50, message: 'x', timestamp: 't', timestampMs: 0, error: err });
+    transport().log(entry(err));
 
-    expect(lastJsonLine(stderr).error).toMatchObject({ name: 'Error', message: 'unique violation', code: 'P2002', status: 409 });
+    expect(lastJsonLine(stdout).error).toMatchObject({ type: 'Error', message: 'unique violation', code: 'P2002', status: 409 });
   });
 
   it('emits statusCode as status', () => {
-    const transport = new ConsoleTransport({ name: 'console', json: true, level: 'trace' });
-    const err = Object.assign(new Error('nope'), { statusCode: 503 });
+    transport().log(entry(Object.assign(new Error('nope'), { statusCode: 503 })));
 
-    transport.log({ level: 'error', levelNumber: 50, message: 'x', timestamp: 't', timestampMs: 0, error: err });
+    expect(lastJsonLine(stdout).error.status).toBe(503);
+  });
 
-    expect(lastJsonLine(stderr).error.status).toBe(503);
+  it('names a subclass by its constructor when it never set name', () => {
+    class UpstreamTimeout extends Error {}
+    transport().log(entry(new UpstreamTimeout('slow')));
+
+    expect(lastJsonLine(stdout).error.type).toBe('UpstreamTimeout');
   });
 
   it('renders the cause chain with code/status at each level', () => {
-    const transport = new ConsoleTransport({ name: 'console', json: true, level: 'trace' });
     const cause = Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' });
-    const err = new Error('upstream failed', { cause });
 
-    transport.log({ level: 'error', levelNumber: 50, message: 'x', timestamp: 't', timestampMs: 0, error: err });
+    transport().log(entry(new Error('upstream failed', { cause })));
 
-    expect(lastJsonLine(stderr).error.cause).toMatchObject({ message: 'socket hang up', code: 'ECONNRESET' });
+    expect(lastJsonLine(stdout).error.cause).toMatchObject({ type: 'Error', message: 'socket hang up', code: 'ECONNRESET' });
   });
 
   it('does not recurse forever on a self-referencing cause', () => {
-    const transport = new ConsoleTransport({ name: 'console', json: true, level: 'trace' });
     const err = new Error('loop') as Error & { cause?: unknown };
     err.cause = err;
 
-    expect(() => transport.log({ level: 'error', levelNumber: 50, message: 'x', timestamp: 't', timestampMs: 0, error: err })).not.toThrow();
+    expect(() => transport().log(entry(err))).not.toThrow();
+  });
+
+  it.each([
+    ['a string', 'connection refused', { type: 'Error', message: 'connection refused' }],
+    ['a number', 42, { type: 'Error', message: '42' }],
+    [
+      'a plain object',
+      { name: 'AxiosError', message: 'timeout', code: 'ECONNABORTED' },
+      { type: 'AxiosError', message: 'timeout', code: 'ECONNABORTED' },
+    ],
+  ])('renders %s passed as error as a structured error', (_label, value, expected) => {
+    transport().log(entry(value));
+
+    expect(lastJsonLine(stdout).error).toEqual(expected);
   });
 
   it('through the service, a PHI-bearing cause never reaches the line un-redacted', () => {
-    process.env.LOG_CONSOLE_ENABLED = 'true';
-    process.env.LOG_CONSOLE_JSON = 'true';
-    process.env.LOG_CONSOLE_PRETTY = 'false';
-    process.env.LOG_CONSOLE_COLORIZE = 'false';
     const service = new LoggingService();
     const cause = Object.assign(new Error('lookup failed for jane.doe@example.com'), { patientName: 'Jane Doe' });
 
     service.error('write failed', new Error('outer', { cause }));
 
-    const raw = String(stderr.mock.calls.at(-1)?.[0]);
+    const raw = String(stdout.mock.calls.at(-1)?.[0]);
     expect(raw).not.toContain('Jane Doe');
     expect(raw).not.toContain('jane.doe@example.com');
-    const line = JSON.parse(raw);
-    expect(line.error.cause.patientName ?? REDACTED_VALUE).toBe(REDACTED_VALUE);
+    expect(JSON.parse(raw).error.cause.message).toContain('[REDACTED-EMAIL]');
   });
 });

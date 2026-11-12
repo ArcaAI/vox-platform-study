@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
+import { withLogContext } from '../baseServices/logging/ambient-context';
 import { ClsService } from 'nestjs-cls';
 import { PassThrough, type Readable } from 'node:stream';
 import { PLATFORM_DEFAULTS_OFF } from '@arcaai/exceptions';
@@ -337,10 +338,7 @@ interface FailedStreamAttempt {
   stream: Readable;
 }
 
-type TextAttemptOutcome =
-  | { served: AgentTextInvocationResult | AgentTextStreamInvocation }
-  | { failedStream: Readable }
-  | { error: unknown };
+type TextAttemptOutcome = { served: AgentTextInvocationResult | AgentTextStreamInvocation } | { failedStream: Readable } | { error: unknown };
 
 /**
  * A chain candidate as the agent the composer reads. A task default keeps this agent's own prompt
@@ -559,6 +557,17 @@ export class AgentInvocationService {
     mode: 'blocking' | 'stream',
     options?: AgentInvocationCallOptions,
   ): Promise<AgentTextInvocationResult | AgentTextStreamInvocation> {
+    // TASK-1180 TS-15 — every line written while this invocation runs names the agent.
+    return withLogContext({ agentSlug: resolved.slug }, () => this.invokeTextBound(resolved, tenantId, input, mode, options));
+  }
+
+  private async invokeTextBound(
+    resolved: ResolvedAgent,
+    tenantId: string,
+    input: Record<string, unknown>,
+    mode: 'blocking' | 'stream',
+    options?: AgentInvocationCallOptions,
+  ): Promise<AgentTextInvocationResult | AgentTextStreamInvocation> {
     if (resolved.task !== 'TEXT_GENERATION') {
       throw new BadRequestException(`Agent '${resolved.slug}' is a ${resolved.task} agent; invocations apply to TEXT_GENERATION agents only.`);
     }
@@ -644,7 +653,12 @@ export class AgentInvocationService {
       }
       const next = await attempt(agentOfCandidate(resolved, candidate), candidate.kind);
       if ('served' in next) {
-        this.logger.warn({ message: 'Agent invocation served by a fallback candidate', agentSlug: resolved.slug, kind: candidate.kind, provider: candidate.provider });
+        this.logger.warn({
+          message: 'Agent invocation served by a fallback candidate',
+          agentSlug: resolved.slug,
+          kind: candidate.kind,
+          provider: candidate.provider,
+        });
         return next.served;
       }
       if ('failedStream' in next) next.failedStream.destroy();
@@ -945,6 +959,16 @@ export class AgentInvocationService {
    * has a tenant, so there is no tenant-less branch to declare.
    */
   async invokeNer(
+    resolved: ResolvedAgent,
+    tenantId: string,
+    input: Record<string, unknown>,
+    options?: AgentInvocationCallOptions,
+  ): Promise<AgentNerInvocationResult> {
+    // TASK-1180 TS-15 — every line written while this invocation runs names the agent.
+    return withLogContext({ agentSlug: resolved.slug }, () => this.invokeNerBound(resolved, tenantId, input, options));
+  }
+
+  private async invokeNerBound(
     resolved: ResolvedAgent,
     tenantId: string,
     input: Record<string, unknown>,

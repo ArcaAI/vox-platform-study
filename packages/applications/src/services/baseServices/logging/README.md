@@ -1,88 +1,87 @@
-# Logging Service — pluggable, multi-transport structured logging
+# Logging Service — one contract line per entry, to stdout
 
 `ILoggingService` / `LoggingService` (`@arcaai/applications`), the shared logger every NestJS
-service in the platform injects. It fans one structured log call out to whichever transports are
-enabled by environment variable: console, rotating file, Highlight.io, Grafana Loki, and an
-OpenTelemetry OTLP exporter (or an OTel log-bridge).
+process in the gateway image injects (the API, the checkpoint and model-publisher workers, the
+recording jobs). It writes ONE JSON object per entry to **stdout and nothing else**, in the shape
+the frozen log-line contract defines: `docs/operations/observability/log-line-contract.md`, machine
+half `tests/contracts/log-line.fixture.json` (TASK-1180). Shipping, enrichment, PHI scrubbing and
+the backend belong to the node agent and the OTel Collector, never to this process.
 
 ## Layout
 
 | Path | What it holds |
 |---|---|
-| `ILoggingService.ts` | The injectable interface (`Symbol('ILoggingService')`) — `fatal/error/warn/info/debug/verbose/http`, `logWithLevel`, `setContext`, `child`, `withMeta`, `flush`, `getLevel`/`setLevel` |
-| `logging.service.ts` | `LoggingService` — reads env, builds the transport list, redacts, dispatches |
-| `transports/` | `base.transport.ts` + one file per transport (console, file, highlight, loki, otel, otel-log-bridge) |
-| `redactor.ts` | PHI redaction applied before any transport sees a log entry — keys, value patterns, the `error.cause` chain |
-| `redact-id.ts` | `redactId` — stable 12-hex token for a clinical id; identical to Python `hope_obs.phi.redact_id` |
-| `ambient-context.ts` | Reads `traceId`/`spanId` from the active span and `requestId`/`tenantId`/`userId`/`credentialClass` from CLS |
-| `env.utils.ts` | `getEnvString`/`getEnvBoolean`/`getEnvNumber` helpers with defaults |
+| `ILoggingService.ts` | The injectable interface (`Symbol('ILoggingService')`) — `fatal/error/warn/info/debug/verbose/http`, `logWithLevel`, `setContext`, `child`, `withMeta`, `flush`, `getLevel`/`setLevel`, `setLoggerLevels` |
+| `logging.service.ts` | `LoggingService` — parses the call, gates by level, redacts, dispatches |
+| `transports/` | `types.ts` (levels, `LogEntry`), `render.ts` (the contract line: record, safe stringify, size cap), `base.transport.ts`, `console.transport.ts` (the only transport) |
+| `redactor.ts` | PHI redaction applied before any transport sees an entry — keys, credential suffixes, value patterns, the `error.cause` chain |
+| `redact-id.ts` | `redactId` — stable 12-hex token for an identifier; identical to Python `hope_obs.phi.redact_id` |
+| `ambient-context.ts` | `traceId`/`spanId` from the active span; `requestId`/`tenantId`/`userId`/`credentialClass` from CLS; `agentSlug` from `withLogContext` |
+| `prisma-log-sink.ts` | Routes Prisma's own `warn`/`error` events into this logger (`Symbol.for('hope.prismaLogSink')`) |
+| `env.utils.ts` | `getEnvString`/`getEnvBoolean`/`getEnvNumber`, `isHumanReadableStdout` |
 
-## How it works
+## The line
 
-### Transport selection (env-gated, verified in `logging.service.ts`)
+`timestamp`, `level`, `message`, `service`, `version`, `env`, `logger` always; `traceId`, `spanId`,
+`requestId`, `tenantId`, `userId`, `agentSlug`, `credentialClass` when known; `error` as
+`{ type, message, stack?, code?, status?, cause? }`; every other field flat.
 
-| Transport | Enabled by | Key env vars |
-|---|---|---|
-| Console | `LOG_CONSOLE_ENABLED` (default `true`) | `LOG_CONSOLE_COLORIZE`, `LOG_CONSOLE_PRETTY`, `LOG_CONSOLE_JSON` (all default from `NODE_ENV`) |
-| File | `LOG_FILE_ENABLED` (default `false`) | `LOG_FILE_PATH`, `LOG_FILE_MAX_SIZE`, `LOG_FILE_MAX_FILES`, `LOG_FILE_SEPARATE_ERROR` |
-| Highlight.io | presence of `HIGHLIGHT_PROJECT_ID` (or its fallback `AGENTIC_HIGHLIGHT_PROJECT_ID`) | `HIGHLIGHT_BACKEND_URL`, `HIGHLIGHT_OTLP_ENDPOINT` |
-| Grafana Loki | `LOKI_ENABLED` AND `LOKI_HOST` both set | `LOKI_BASIC_AUTH`, `LOKI_LABELS`, `LOKI_BATCH_INTERVAL`, `LOKI_BATCH_SIZE`, `LOKI_TIMEOUT` |
-| OpenTelemetry | `OTEL_LOGS_ENABLED` | `OTEL_LOG_BRIDGE` (`true` selects the log-bridge transport instead of the OTLP HTTP exporter), `OTEL_EXPORTER_OTLP_ENDPOINT` (or fallback `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`), `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_INJECT_TRACE_CONTEXT`, `OTEL_RESOURCE_ATTRIBUTES` |
+- `service` = `SERVICE_NAME` → `OTEL_SERVICE_NAME`; `version` = `SERVICE_VERSION` → the image's
+  `/app/build-info.json` → `unknown`; `env` = `DEPLOYMENT_ENVIRONMENT` → `NODE_ENV`; `logger` = the
+  Nest context (class name), `app` when none.
+- A payload key that collides with a line key, or a legacy key (`context`, `event`, `msg`, …), is
+  kept as `payload_<key>`. A content key (`text`, `body`, `prompt`, `transcript`, …) is dropped.
+- `error` renders whatever the call site passed: an `Error` (with its cause chain), a plain object,
+  or a bare string (`error: err.message`, still ~700 call sites) — always an object with a `type`.
+- At most 16 384 bytes: long strings and the stack are cut first, then `truncated: true` is set.
+  Circular references, BigInt and throwing getters render as placeholders; no line is lost.
+- `LOG_FORMAT=json|pretty`; unset ⇒ `pretty` on a terminal, `json` otherwise. Every level goes to
+  stdout.
 
-Common to all: `LOG_LEVEL`, `SERVICE_NAME`, `SERVICE_VERSION`, `NODE_ENV`.
+## The call shapes
 
-### PHI redaction runs before every transport
+Nest's `(message, ...optionalParams)` contract and this service's `(message, meta?, context?)`:
+the LAST string param is the context (`new Logger('X').error('m')` arrives as
+`('m', undefined, 'X')`); a stack-shaped string is the error's stack; an `Error` is the error; an
+object is meta. A `{ message, ...fields }` first argument is split into message and fields; an
+object with no `message` is meta, never stringified into the message (`(no message)` is written).
 
-`redactor.ts` is applied at the single `dispatch()` chokepoint in `logging.service.ts`, before ANY
-transport sees the entry — mirroring the browser SDK's own redactor (`@arcaai/vox`
-`core/logger/redactor.ts`) so both runtimes share one PHI key list and one set of semantics. It is a
-deliberate copy, not a shared import: `packages/applications` is server-side and must not take a
-dependency on a browser-only SDK. `LOG_REDACT_FIELDS` extends the built-in key list.
+## Levels
 
-- **Keys** (case/`_`/`-` insensitive) are blanked to `[REDACTED]`; every `phone*` key too.
-- **Clinical ids** — `patientId`, `externalPatientId`, `consultationId` — are HASHED with `redactId`
-  instead, so a line stays correlatable and matches the Python fleet's token. `mrn` stays blanked
-  (short and guessable, so an unsalted hash would be reversible). `tenantId`/`userId`/`traceId`/
-  `requestId` are not PHI and stay raw.
-- **Value patterns** in every string (message, meta, error message and stack): email addresses,
-  JWTs and `Bearer <token>`.
-- **`error.cause`** is walked recursively (depth 5) and kept on the rebuilt error.
+`LOG_LEVEL` sets the boot level. The `logLevel` platform setting changes it live and `logLevels`
+(logger-name prefix → level, longest prefix wins) raises or lowers one area; `PlatformKnobsBinder`
+applies both. Only the six contract levels are accepted: an invalid value keeps the previous
+level and writes one `warn`. The same two settings reach every Python service through
+`GET /internal/effective-config` under `observability`.
 
-### Correlation is ambient
+## PHI redaction runs before every transport
 
-Every line carries `traceId`/`spanId` from the active OTel span (invalid all-zero contexts are
-dropped) and `requestId` (the CLS id), `tenantId`, `userId`, `credentialClass` from the request's
-CLS context — without the call site passing them. Precedence: explicit meta > `withMeta()` defaults
-> ambient. Outside a request / with tracing off the keys are simply absent.
+`redactor.ts` runs at the single `dispatch()` chokepoint. `LOG_REDACT_FIELDS` extends its key list.
 
-### Level
+- **Keys** (case/`_`/`-` insensitive) are blanked to `[REDACTED]`; every `phone*` key too; and any
+  key ENDING in `token`, `secret` or `signature` whose value is not a number or boolean
+  (`promptToken: 512` stays readable).
+- **Clinical ids** — `patientId`, `externalPatientId`, `consultationId` — are HASHED with `redactId`.
+- **Value patterns** in every string: emails, JWTs, `Bearer <token>`, `data:`/`blob:`/`file:` URLs.
+  Strings over 16 KiB are cut before the patterns run, so redaction cost stays bounded.
 
-`LOG_LEVEL` sets the boot level and `setLevel()` (the platform's live log-level knob) changes it at
-runtime. The service is the only level gate; built-in transports are constructed at `trace`.
+## Contextual loggers
 
-### Contextual loggers
+`child(context)` and `withMeta(meta)` return lightweight views (`Object.create`) sharing the
+root's transports and levels. `withLogContext({ agentSlug }, fn)` binds fields onto every line
+`fn` writes, without touching the request's CLS store (`AgentInvocationService` uses it).
 
-`logger.child(context)` returns a new `ILoggingService` fixed to a context string (class/service
-name); `logger.withMeta(meta)` returns one with default metadata (e.g. `requestId`, `tenantId`)
-merged into every subsequent call. Both are lightweight views (`Object.create`) over the root: no
-constructor runs, and they share the root's transports and level by reference.
-
-`flush()` is bounded (2 s by default) and never rejects, so the crash path cannot hang on one
-transport; it also force-flushes the OTel log provider when the bridge is in use.
+`flush()` is bounded (2 s) and never rejects, so the crash path cannot hang.
 
 ## Gotchas
 
-- The redactor **returns the original object reference when nothing needed redacting** — this is
-  load-bearing, not an optimization: transports branch on `instanceof Error`, so a redacted `Error`
-  is rebuilt as a real `Error` rather than a plain object, and identity-comparing callers keep
-  working on the clean path.
-- The OTel branch is exclusive: `OTEL_LOG_BRIDGE=true` selects the log-bridge transport INSTEAD of
-  the OTLP HTTP exporter — both are never active together.
-- Redaction lived nowhere on the backend until it was added here: before this module, `redactFields`
-  was declared on `LoggingConfig` but had zero call sites, so every backend log line reached every
-  transport unredacted.
+- The redactor **returns the original object reference when nothing needed redacting**;
+  `render.ts#formatError` branches on `instanceof Error`, so a redacted `Error` is rebuilt as a
+  real `Error` of the same class.
+- Guards, interceptors and job processors do not log a failure they throw: they attach context
+  (`Symbol.for('hope.failureLogContext')`) and the terminal filter or job wrapper writes the line.
 
 ## Related
 
 - [`@arcaai/applications` README](../../../../README.md) — where `LoggingServiceModule` is wired in
-- [`09-infrastructure-devops.md`](../../../../../../.claude/rules/09-infrastructure-devops.md) — observability stack (Loki/Tempo/Prometheus/Grafana)
+- [`log-line-contract.md`](../../../../../../docs/operations/observability/log-line-contract.md) — the contract

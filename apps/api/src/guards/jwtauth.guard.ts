@@ -1,4 +1,4 @@
-import { ExecutionContext, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AuthGuard } from '@nestjs/passport';
 import { SKIP_AUTH_KEY, type UserSession } from '@arcaai/applications';
@@ -6,6 +6,7 @@ import { ClsService } from 'nestjs-cls';
 import { STREAM_SCOPE_METADATA, type StreamScopeConfig } from '../modules/auth/decorators/stream-scope.decorator';
 import { StreamTicketService } from '../modules/auth/stream-ticket.service';
 import type { RequestWithAuth } from '../types/request-with-auth';
+import { attachFailureLogContext } from '../filters/failure-log';
 
 /**
  * Request-scoped marker holding the stream ticket already consumed + validated
@@ -41,8 +42,6 @@ type RequestWithConsumedTicket = RequestWithAuth & { [CONSUMED_STREAM_TICKET]?: 
  */
 @Injectable()
 export class JwtAuthGuard extends AuthGuard('jwt') {
-  private readonly logger = new Logger(JwtAuthGuard.name);
-
   constructor(
     private readonly reflector: Reflector,
     private readonly streamTicketService: StreamTicketService,
@@ -94,9 +93,10 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     }
 
     const stored = await this.streamTicketService.consumeTicket(ticket);
+    // TASK-1180 TS-7: each rejection attaches its reason to the 401; the
+    // terminal filter writes the one failure line. No log-and-throw here.
     if (!stored) {
-      this.logger.warn({ message: 'Stream ticket invalid or already consumed' });
-      throw new UnauthorizedException('Invalid or expired stream ticket');
+      throw attachFailureLogContext(new UnauthorizedException('Invalid or expired stream ticket'), { reason: 'stream_ticket_invalid' });
     }
 
     const scopeConfig = this.reflector.getAllAndOverride<StreamScopeConfig | undefined>(STREAM_SCOPE_METADATA, [
@@ -104,29 +104,26 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
       context.getClass(),
     ]);
     if (!scopeConfig) {
-      this.logger.warn({
-        message: 'Ticket presented on a route that does not declare @StreamScope',
+      throw attachFailureLogContext(new UnauthorizedException('Ticket authentication not allowed on this route'), {
+        reason: 'stream_scope_undeclared',
       });
-      throw new UnauthorizedException('Ticket authentication not allowed on this route');
     }
 
     const resourceId = scopeConfig.workingTenant ? stored.tenantId : request?.params?.[scopeConfig.param];
     if (!resourceId) {
-      this.logger.warn({
-        message: 'Stream-scope route is missing the required path param',
+      throw attachFailureLogContext(new UnauthorizedException('Stream-scope route is missing the required path param'), {
+        reason: 'stream_scope_param_missing',
         param: scopeConfig.param,
       });
-      throw new UnauthorizedException('Stream-scope route is missing the required path param');
     }
 
     const expectedScope = `${scopeConfig.namespace}:${resourceId}`;
     if (stored.scope !== expectedScope) {
-      this.logger.warn({
-        message: 'Stream ticket scope does not match the requested route',
+      throw attachFailureLogContext(new UnauthorizedException('Stream ticket scope does not match this route'), {
+        reason: 'stream_scope_mismatch',
         expected: expectedScope,
         actual: stored.scope,
       });
-      throw new UnauthorizedException('Stream ticket scope does not match this route');
     }
 
     // When the ticket was minted under an active impersonation, restore the

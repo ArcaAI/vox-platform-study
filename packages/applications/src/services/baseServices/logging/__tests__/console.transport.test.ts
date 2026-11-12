@@ -1,464 +1,148 @@
 /**
- * ConsoleTransport Unit Tests
+ * ConsoleTransport — the gateway's only log transport (TASK-1180 CP-1).
  *
- * Tests for the console transport implementation.
+ * Every level goes to STDOUT (the contract: an app writes to stdout and
+ * nothing else). `json` writes the contract line; `pretty` is for a person.
  */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ConsoleTransport, createConsoleTransport } from '../transports/console.transport';
-import type { ConsoleTransportConfig, LogEntry, LogLevel } from '../transports/types';
+import type { LogEntry, LogLevel } from '../transports/types';
+
+const ANSI = /\x1b\[\d+m/;
+
+function entry(overrides: Partial<LogEntry> = {}): LogEntry {
+  return {
+    level: 'info',
+    message: 'Test message',
+    timestamp: '2024-01-15T10:30:45.123Z',
+    logger: 'TestLogger',
+    serviceName: 'hope-api',
+    serviceVersion: '1.0.0',
+    environment: 'test',
+    ...overrides,
+  };
+}
 
 describe('ConsoleTransport', () => {
-  let stdoutWriteSpy: ReturnType<typeof vi.spyOn>;
-  let stderrWriteSpy: ReturnType<typeof vi.spyOn>;
-  const originalEnv = process.env;
+  let stdout: ReturnType<typeof vi.spyOn>;
+  let stderr: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
-    vi.resetModules();
-    process.env = { ...originalEnv };
-    stdoutWriteSpy = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
-    stderrWriteSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    stdout = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
-    process.env = originalEnv;
   });
 
-  const createEntry = (level: LogLevel, message: string = 'test message', overrides: Partial<LogEntry> = {}): LogEntry => ({
-    level,
-    levelNumber: { trace: 10, debug: 20, info: 30, warn: 40, error: 50, fatal: 60 }[level],
-    message,
-    timestamp: '2024-01-15T10:30:00.000Z',
-    timestampMs: 1705315800000,
-    ...overrides,
-  });
+  const written = () => String(stdout.mock.calls.at(-1)?.[0]);
 
-  describe('constructor', () => {
-    it('should create transport with default config', () => {
-      const transport = new ConsoleTransport({ name: 'console' });
-      expect(transport.name).toBe('console');
+  describe('routing', () => {
+    it.each<LogLevel>(['trace', 'debug', 'info', 'warn', 'error', 'fatal'])('writes %s to stdout, never stderr', (level) => {
+      new ConsoleTransport({ name: 'console', format: 'json' }).log(entry({ level }));
+      expect(stdout).toHaveBeenCalledTimes(1);
+      expect(stderr).not.toHaveBeenCalled();
     });
 
-    it('should use development defaults in development mode', () => {
-      process.env.NODE_ENV = 'development';
-      const transport = new ConsoleTransport({ name: 'console' });
-
-      transport.log(createEntry('info'));
-
-      // In development, should use pretty print (not JSON)
-      const output = stdoutWriteSpy.mock.calls[0][0] as string;
-      expect(output).not.toMatch(/^\{/); // Not JSON
+    it('does not log below its minimum level', () => {
+      new ConsoleTransport({ name: 'console', format: 'json', level: 'warn' }).log(entry({ level: 'info' }));
+      expect(stdout).not.toHaveBeenCalled();
     });
 
-    it('should use production defaults in production mode', () => {
-      process.env.NODE_ENV = 'production';
-      const transport = new ConsoleTransport({ name: 'console' });
+    it('ends every line with exactly one newline', () => {
+      new ConsoleTransport({ name: 'console', format: 'json' }).log(entry());
+      expect(written().endsWith('\n')).toBe(true);
+      expect(written().trimEnd().includes('\n')).toBe(false);
+    });
 
-      transport.log(createEntry('info'));
-
-      // In production, should use JSON
-      const output = stdoutWriteSpy.mock.calls[0][0] as string;
-      expect(output).toMatch(/^\{/); // JSON format
+    it('defaults to json', () => {
+      new ConsoleTransport({ name: 'console' }).log(entry());
+      expect(() => JSON.parse(written())).not.toThrow();
     });
   });
 
-  describe('log', () => {
-    it('should write to stdout for non-error levels', () => {
-      const transport = new ConsoleTransport({ name: 'console', json: true });
-
-      transport.log(createEntry('info'));
-      transport.log(createEntry('debug'));
-      transport.log(createEntry('warn'));
-
-      expect(stdoutWriteSpy).toHaveBeenCalledTimes(3);
-      expect(stderrWriteSpy).not.toHaveBeenCalled();
-    });
-
-    it('should write to stderr for error and fatal levels', () => {
-      const transport = new ConsoleTransport({ name: 'console', json: true });
-
-      transport.log(createEntry('error'));
-      transport.log(createEntry('fatal'));
-
-      expect(stderrWriteSpy).toHaveBeenCalledTimes(2);
-    });
-
-    it('should not log when level is below minimum', () => {
-      const transport = new ConsoleTransport({ name: 'console', level: 'warn', json: true });
-
-      transport.log(createEntry('debug'));
-      transport.log(createEntry('info'));
-
-      expect(stdoutWriteSpy).not.toHaveBeenCalled();
-    });
-
-    it('should append newline to output', () => {
-      const transport = new ConsoleTransport({ name: 'console', json: true });
-
-      transport.log(createEntry('info'));
-
-      const output = stdoutWriteSpy.mock.calls[0][0] as string;
-      expect(output).toMatch(/\n$/);
-    });
-  });
-
-  describe('JSON format', () => {
-    it('should output valid JSON', () => {
-      const transport = new ConsoleTransport({ name: 'console', json: true });
-
-      transport.log(createEntry('info', 'Test message'));
-
-      const output = (stdoutWriteSpy.mock.calls[0][0] as string).trim();
-      expect(() => JSON.parse(output)).not.toThrow();
-    });
-
-    it('should include all standard fields in JSON', () => {
-      const transport = new ConsoleTransport({ name: 'console', json: true });
-      const entry = createEntry('info', 'Test message', {
-        context: 'TestService',
-        traceId: 'trace-123',
-        spanId: 'span-456',
-        requestId: 'req-789',
-        userId: 'user-001',
-        tenantId: 'tenant-002',
-        serviceName: 'api',
-        serviceVersion: '1.0.0',
-        environment: 'test',
-        hostname: 'test-host',
-        pid: 12345,
-      });
-
-      transport.log(entry);
-
-      const output = JSON.parse((stdoutWriteSpy.mock.calls[0][0] as string).trim());
-      expect(output.level).toBe('info');
-      expect(output.message).toBe('Test message');
-      expect(output.context).toBe('TestService');
-      expect(output.traceId).toBe('trace-123');
-      expect(output.spanId).toBe('span-456');
-      expect(output.requestId).toBe('req-789');
-      expect(output.userId).toBe('user-001');
-      expect(output.tenantId).toBe('tenant-002');
-      expect(output.service).toBe('api');
-      expect(output.version).toBe('1.0.0');
-      expect(output.env).toBe('test');
-      expect(output.hostname).toBe('test-host');
-      expect(output.pid).toBe(12345);
-    });
-
-    it('should include error details in JSON', () => {
-      const transport = new ConsoleTransport({ name: 'console', json: true });
-      const error = new Error('Test error');
-      const entry = createEntry('error', 'Error occurred', { error });
-
-      transport.log(entry);
-
-      const output = JSON.parse((stderrWriteSpy.mock.calls[0][0] as string).trim());
-      expect(output.error).toBeDefined();
-      expect(output.error.message).toBe('Test error');
-      expect(output.error.name).toBe('Error');
-    });
-
-    it('should include metadata in JSON', () => {
-      const transport = new ConsoleTransport({ name: 'console', json: true });
-      const entry = createEntry('info', 'Test', {
-        meta: { duration: 150, method: 'GET', path: '/api/users' },
-      });
-
-      transport.log(entry);
-
-      const output = JSON.parse((stdoutWriteSpy.mock.calls[0][0] as string).trim());
-      expect(output.duration).toBe(150);
-      expect(output.method).toBe('GET');
-      expect(output.path).toBe('/api/users');
-    });
-  });
-
-  describe('Pretty print format', () => {
-    it('should include timestamp when configured', () => {
-      const transport = new ConsoleTransport({
-        name: 'console',
-        prettyPrint: true,
-        json: false,
-        colorize: false,
-        includeTimestamp: true,
-      });
-
-      transport.log(createEntry('info', 'Test message'));
-
-      const output = stdoutWriteSpy.mock.calls[0][0] as string;
-      expect(output).toMatch(/\d{2}:\d{2}:\d{2}\.\d{3}/); // HH:MM:SS.mmm
-    });
-
-    it('should include PID when configured', () => {
-      const transport = new ConsoleTransport({
-        name: 'console',
-        prettyPrint: true,
-        json: false,
-        colorize: false,
-        includePid: true,
-      });
-
-      transport.log(createEntry('info', 'Test', { pid: 12345 }));
-
-      const output = stdoutWriteSpy.mock.calls[0][0] as string;
-      expect(output).toContain('[12345]');
-    });
-
-    it('should include context in brackets', () => {
-      const transport = new ConsoleTransport({
-        name: 'console',
-        prettyPrint: true,
-        json: false,
-        colorize: false,
-      });
-
-      transport.log(createEntry('info', 'Test', { context: 'UserService' }));
-
-      const output = stdoutWriteSpy.mock.calls[0][0] as string;
-      expect(output).toContain('[UserService]');
-    });
-
-    it('should include message', () => {
-      const transport = new ConsoleTransport({
-        name: 'console',
-        prettyPrint: true,
-        json: false,
-        colorize: false,
-      });
-
-      transport.log(createEntry('info', 'This is the log message'));
-
-      const output = stdoutWriteSpy.mock.calls[0][0] as string;
-      expect(output).toContain('This is the log message');
-    });
-
-    it('should include truncated trace ID', () => {
-      const transport = new ConsoleTransport({
-        name: 'console',
-        prettyPrint: true,
-        json: false,
-        colorize: false,
-      });
-
-      transport.log(createEntry('info', 'Test', { traceId: 'abcdef1234567890' }));
-
-      const output = stdoutWriteSpy.mock.calls[0][0] as string;
-      expect(output).toContain('trace=abcdef12...');
-    });
-
-    it('should include truncated request ID', () => {
-      const transport = new ConsoleTransport({
-        name: 'console',
-        prettyPrint: true,
-        json: false,
-        colorize: false,
-      });
-
-      transport.log(createEntry('info', 'Test', { requestId: 'req-abcdef1234567890' }));
-
-      const output = stdoutWriteSpy.mock.calls[0][0] as string;
-      expect(output).toContain('req=req-abcd...');
-    });
-
-    it('should format error with stack trace', () => {
-      const transport = new ConsoleTransport({
-        name: 'console',
-        prettyPrint: true,
-        json: false,
-        colorize: false,
-      });
-      const error = new Error('Test error');
-      error.stack = 'Error: Test error\n    at test.ts:10:5';
-
-      transport.log(createEntry('error', 'Error occurred', { error }));
-
-      const output = stderrWriteSpy.mock.calls[0][0] as string;
-      expect(output).toContain('Error: Test error');
-      expect(output).toContain('at test.ts:10:5');
-    });
-
-    it('should format metadata as key=value pairs', () => {
-      const transport = new ConsoleTransport({
-        name: 'console',
-        prettyPrint: true,
-        json: false,
-        colorize: false,
-      });
-
-      transport.log(
-        createEntry('info', 'Test', {
-          meta: { duration: 150, method: 'GET' },
-        }),
+  describe('json format', () => {
+    it('writes the contract keys', () => {
+      new ConsoleTransport({ name: 'console', format: 'json' }).log(
+        entry({ traceId: 'a'.repeat(32), spanId: 'b'.repeat(16), requestId: 'req-1', tenantId: 't-1', userId: 'u-1', meta: { durationMs: 5 } }),
       );
-
-      const output = stdoutWriteSpy.mock.calls[0][0] as string;
-      expect(output).toContain('duration=150');
-      expect(output).toContain('method=GET');
+      expect(JSON.parse(written())).toEqual({
+        timestamp: '2024-01-15T10:30:45.123Z',
+        level: 'info',
+        message: 'Test message',
+        service: 'hope-api',
+        version: '1.0.0',
+        env: 'test',
+        logger: 'TestLogger',
+        traceId: 'a'.repeat(32),
+        spanId: 'b'.repeat(16),
+        requestId: 'req-1',
+        tenantId: 't-1',
+        userId: 'u-1',
+        durationMs: 5,
+      });
     });
 
-    it('should not include empty metadata', () => {
-      const transport = new ConsoleTransport({
-        name: 'console',
-        prettyPrint: true,
-        json: false,
-        colorize: false,
-      });
+    it('never writes ANSI escapes', () => {
+      new ConsoleTransport({ name: 'console', format: 'json', colorize: true }).log(entry());
+      expect(written()).not.toMatch(ANSI);
+    });
 
-      transport.log(createEntry('info', 'Test', { meta: {} }));
-
-      const output = stdoutWriteSpy.mock.calls[0][0] as string;
-      expect(output).not.toContain('{}');
+    it('writes the error as an object with a type', () => {
+      new ConsoleTransport({ name: 'console', format: 'json' }).log(entry({ level: 'error', error: new RangeError('bad') }));
+      expect(JSON.parse(written()).error).toMatchObject({ type: 'RangeError', message: 'bad' });
     });
   });
 
-  describe('colorized output', () => {
-    it('should include ANSI color codes when colorize is true', () => {
-      const transport = new ConsoleTransport({
-        name: 'console',
-        prettyPrint: true,
-        json: false,
-        colorize: true,
-      });
+  describe('pretty format', () => {
+    const pretty = (colorize = false) => new ConsoleTransport({ name: 'console', format: 'pretty', colorize });
 
-      transport.log(createEntry('info', 'Test'));
-
-      const output = stdoutWriteSpy.mock.calls[0][0] as string;
-      expect(output).toMatch(/\x1b\[\d+m/); // ANSI escape codes
+    it('shows time, level, logger and message', () => {
+      pretty().log(entry());
+      expect(written()).toMatch(/^\d{2}:\d{2}:\d{2}\.\d{3} INFO  \[TestLogger\] Test message/);
     });
 
-    it('should not include ANSI codes when colorize is false', () => {
-      const transport = new ConsoleTransport({
-        name: 'console',
-        prettyPrint: true,
-        json: false,
-        colorize: false,
-      });
-
-      transport.log(createEntry('info', 'Test'));
-
-      const output = stdoutWriteSpy.mock.calls[0][0] as string;
-      expect(output).not.toMatch(/\x1b\[\d+m/);
+    it('shows short request and trace ids', () => {
+      pretty().log(entry({ requestId: 'abcdefgh-1234', traceId: '1234567890abcdef' }));
+      expect(written()).toContain('req=abcdefgh');
+      expect(written()).toContain('trace=12345678');
     });
 
-    it('should use different colors for different levels', () => {
-      const transport = new ConsoleTransport({
-        name: 'console',
-        prettyPrint: true,
-        json: false,
-        colorize: true,
-      });
+    it('shows meta as key=value pairs, skipping empty values', () => {
+      pretty().log(entry({ meta: { userId: 'u1', n: 3, nested: { a: 1 }, empty: '', nil: null } }));
+      expect(written()).toContain('{ userId=u1, n=3, nested={"a":1} }');
+    });
 
-      transport.log(createEntry('info', 'Info message'));
-      transport.log(createEntry('warn', 'Warn message'));
+    it('shows the error and its frames', () => {
+      const err = new Error('boom');
+      err.stack = 'Error: boom\n    at a (x.ts:1:1)';
+      pretty().log(entry({ level: 'error', error: err }));
+      expect(written()).toContain('Error: boom');
+      expect(written()).toContain('at a (x.ts:1:1)');
+    });
 
-      const infoOutput = stdoutWriteSpy.mock.calls[0][0] as string;
-      const warnOutput = stdoutWriteSpy.mock.calls[1][0] as string;
+    it('colours only when asked', () => {
+      pretty(true).log(entry({ level: 'warn' }));
+      expect(written()).toMatch(ANSI);
+      pretty(false).log(entry({ level: 'warn' }));
+      expect(written()).not.toMatch(ANSI);
+    });
 
-      // Info should have green color (\x1b[32m)
-      expect(infoOutput).toContain('\x1b[32m');
-      // Warn should have yellow color (\x1b[33m)
-      expect(warnOutput).toContain('\x1b[33m');
+    it('survives an unparseable timestamp and unserializable meta', () => {
+      const circular: Record<string, unknown> = {};
+      circular.self = circular;
+      expect(() => pretty().log(entry({ timestamp: 'nope', meta: { circular } }))).not.toThrow();
+      expect(written()).toContain('nope');
     });
   });
 
-  describe('createConsoleTransport factory', () => {
-    it('should create transport with default name', () => {
-      const transport = createConsoleTransport();
-      expect(transport.name).toBe('console');
-    });
-
-    it('should create enabled transport by default', () => {
-      const transport = createConsoleTransport();
-      expect(transport.enabled).toBe(true);
-    });
-
-    it('should merge provided config with defaults', () => {
-      const transport = createConsoleTransport({
-        level: 'warn',
-        colorize: true,
-      });
-
-      expect(transport.name).toBe('console');
-      expect(transport.config.level).toBe('warn');
-    });
-  });
-
-  describe('edge cases', () => {
-    it('should handle object errors in pretty format', () => {
-      const transport = new ConsoleTransport({
-        name: 'console',
-        prettyPrint: true,
-        json: false,
-        colorize: false,
-      });
-
-      transport.log(
-        createEntry('error', 'Error', {
-          error: { code: 'ERR_001', details: 'Something went wrong' } as any,
-        }),
-      );
-
-      const output = stderrWriteSpy.mock.calls[0][0] as string;
-      expect(output).toContain('ERR_001');
-    });
-
-    it('should handle metadata with object values', () => {
-      const transport = new ConsoleTransport({
-        name: 'console',
-        prettyPrint: true,
-        json: false,
-        colorize: false,
-      });
-
-      transport.log(
-        createEntry('info', 'Test', {
-          meta: { nested: { key: 'value' } },
-        }),
-      );
-
-      const output = stdoutWriteSpy.mock.calls[0][0] as string;
-      expect(output).toContain('nested=');
-    });
-
-    it('should filter out undefined/null metadata values', () => {
-      const transport = new ConsoleTransport({
-        name: 'console',
-        prettyPrint: true,
-        json: false,
-        colorize: false,
-      });
-
-      transport.log(
-        createEntry('info', 'Test', {
-          meta: { valid: 'value', empty: null, missing: undefined, blank: '' },
-        }),
-      );
-
-      const output = stdoutWriteSpy.mock.calls[0][0] as string;
-      expect(output).toContain('valid=value');
-      expect(output).not.toContain('empty=');
-      expect(output).not.toContain('missing=');
-      expect(output).not.toContain('blank=');
-    });
-
-    it('should handle invalid timestamp gracefully', () => {
-      const transport = new ConsoleTransport({
-        name: 'console',
-        prettyPrint: true,
-        json: false,
-        colorize: false,
-        includeTimestamp: true,
-      });
-
-      transport.log({
-        ...createEntry('info'),
-        timestamp: 'invalid-timestamp',
-      });
-
-      // Should not throw and should output something
-      expect(stdoutWriteSpy).toHaveBeenCalled();
+  describe('createConsoleTransport', () => {
+    it('creates an enabled console transport', () => {
+      const t = createConsoleTransport({ format: 'pretty' });
+      expect(t.name).toBe('console');
+      expect(t.enabled).toBe(true);
     });
   });
 });

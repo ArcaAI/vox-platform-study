@@ -61,11 +61,12 @@ describe('LoggingService', () => {
     process.env = {
       ...hermeticLoggingEnv(originalEnv),
       NODE_ENV: 'test',
-      LOG_CONSOLE_ENABLED: 'false', // Disable console transport for cleaner tests
-      LOG_FILE_ENABLED: 'false',
+      LOG_FORMAT: 'json',
       SERVICE_NAME: 'test-service',
       SERVICE_VERSION: '1.0.0',
     };
+    // The console transport is always on (TASK-1180 CP-1); keep its lines out of the test output.
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
   });
 
   afterEach(() => {
@@ -94,10 +95,10 @@ describe('LoggingService', () => {
       expect(service.getLevel()).toBe('warn');
     });
 
-    it('should handle verbose as trace level', () => {
+    it('rejects verbose (not a contract level) and keeps info (TASK-1180 TS-1)', () => {
       process.env.LOG_LEVEL = 'verbose';
       const service = new LoggingService();
-      expect(service.getLevel()).toBe('trace');
+      expect(service.getLevel()).toBe('info');
     });
 
     it('should default to info level for invalid level', () => {
@@ -146,7 +147,7 @@ describe('LoggingService', () => {
       expect(mockTransport.logs).toHaveLength(1);
       expect(mockTransport.logs[0].level).toBe('fatal');
       expect(mockTransport.logs[0].message).toBe('Fatal error occurred');
-      expect(mockTransport.logs[0].context).toBe('TestContext');
+      expect(mockTransport.logs[0].logger).toBe('TestContext');
     });
 
     it('should log error messages', () => {
@@ -224,13 +225,12 @@ describe('LoggingService', () => {
       service.addTransport(mockTransport);
     });
 
-    it('should include timestamp', () => {
+    it('should include an ISO timestamp (timestampMs is retired by the TASK-1180 contract)', () => {
       service.info('Test message');
 
       const entry = mockTransport.logs[0];
-      expect(entry.timestamp).toBeDefined();
-      expect(entry.timestampMs).toBeDefined();
-      expect(typeof entry.timestampMs).toBe('number');
+      expect(entry.timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+      expect(entry).not.toHaveProperty('timestampMs');
     });
 
     it('should include service info', () => {
@@ -248,20 +248,13 @@ describe('LoggingService', () => {
       expect(entry.environment).toBe('test');
     });
 
-    it('should include hostname and pid', () => {
+    it('does not carry hostname, pid or levelNumber (the collector attaches pod metadata; TASK-1180)', () => {
       service.info('Test message');
 
-      const entry = mockTransport.logs[0];
-      expect(entry.hostname).toBeDefined();
-      expect(entry.pid).toBeDefined();
-      expect(typeof entry.pid).toBe('number');
-    });
-
-    it('should include level number', () => {
-      service.info('Test message');
-
-      const entry = mockTransport.logs[0];
-      expect(entry.levelNumber).toBe(30); // info = 30
+      const entry = mockTransport.logs[0] as unknown as Record<string, unknown>;
+      expect(entry).not.toHaveProperty('hostname');
+      expect(entry).not.toHaveProperty('pid');
+      expect(entry).not.toHaveProperty('levelNumber');
     });
   });
 
@@ -304,7 +297,7 @@ describe('LoggingService', () => {
       service.info('Test', 'MyContext');
 
       const entry = mockTransport.logs[0];
-      expect(entry.context).toBe('MyContext');
+      expect(entry.logger).toBe('MyContext');
     });
 
     it('should handle Error object in metadata', () => {
@@ -331,7 +324,7 @@ describe('LoggingService', () => {
       service.info('Test message');
 
       const entry = mockTransport.logs[0];
-      expect(entry.context).toBe('GlobalContext');
+      expect(entry.logger).toBe('GlobalContext');
     });
 
     it('should override global context with explicit context', () => {
@@ -339,7 +332,7 @@ describe('LoggingService', () => {
       service.info('Test message', 'ExplicitContext');
 
       const entry = mockTransport.logs[0];
-      expect(entry.context).toBe('ExplicitContext');
+      expect(entry.logger).toBe('ExplicitContext');
     });
   });
 
@@ -358,7 +351,7 @@ describe('LoggingService', () => {
       child.info('Child message');
 
       const entry = mockTransport.logs[0];
-      expect(entry.context).toBe('ChildContext');
+      expect(entry.logger).toBe('ChildContext');
     });
 
     it('should share transports with parent', () => {
@@ -376,7 +369,7 @@ describe('LoggingService', () => {
 
       const entry = mockTransport.logs[0];
       expect(entry.requestId).toBe('req-123');
-      expect(entry.context).toBe('ChildContext');
+      expect(entry.logger).toBe('ChildContext');
     });
   });
 
@@ -462,14 +455,15 @@ describe('LoggingService', () => {
 
       expect(mockTransport.logs).toHaveLength(1);
       expect(mockTransport.logs[0].level).toBe('info');
-      expect(mockTransport.logs[0].context).toBe('NestContext');
+      expect(mockTransport.logs[0].logger).toBe('NestContext');
     });
 
-    it('should handle object messages', () => {
+    it('treats an object message with no message key as meta (TASK-1180 TS-5)', () => {
       service.log({ key: 'value' }, 'NestContext');
 
       expect(mockTransport.logs).toHaveLength(1);
-      expect(mockTransport.logs[0].message).toContain('key');
+      expect(mockTransport.logs[0].message).toBe('(no message)');
+      expect(mockTransport.logs[0].meta).toEqual({ key: 'value' });
     });
 
     it('should implement setLogLevels', () => {
@@ -502,7 +496,6 @@ describe('LoggingService', () => {
     });
 
     it('should get transport names', () => {
-      process.env.LOG_CONSOLE_ENABLED = 'true';
       const service = new LoggingService();
       const customTransport = new MockTransport('custom');
       service.addTransport(customTransport);
@@ -529,12 +522,11 @@ describe('LoggingService', () => {
       expect(mockTransport.logs[0].message).toBe('Simple string message');
     });
 
-    it('should stringify object messages', () => {
+    it('keeps object messages as fields, never stringified into the message (TASK-1180 TS-5)', () => {
       service.info({ key: 'value', nested: { data: 123 } } as any);
 
-      const message = mockTransport.logs[0].message;
-      expect(message).toContain('key');
-      expect(message).toContain('value');
+      expect(mockTransport.logs[0].message).toBe('(no message)');
+      expect(mockTransport.logs[0].meta).toEqual({ key: 'value', nested: { data: 123 } });
     });
 
     it('should handle non-serializable objects', () => {
@@ -566,71 +558,18 @@ describe('LoggingService', () => {
     });
   });
 
-  describe('OTel Log Bridge transport selection', () => {
-    const originalEnv = { ...process.env };
-
-    afterEach(() => {
-      process.env = { ...originalEnv };
-    });
-
-    it('should use OTelLogBridgeTransport when OTEL_LOGS_ENABLED=true and OTEL_LOG_BRIDGE=true', () => {
-      process.env.OTEL_LOGS_ENABLED = 'true';
-      process.env.OTEL_LOG_BRIDGE = 'true';
-      process.env.LOG_CONSOLE_ENABLED = 'false';
-
-      const service = new LoggingService();
-      const names = service.getTransportNames();
-
-      expect(names).toContain('otel-bridge');
-    });
-
-    it('should NOT use OTelTransport (HTTP) when OTEL_LOG_BRIDGE=true', () => {
+  describe('transport selection (TASK-1180 CP-1)', () => {
+    it('mounts the console transport and nothing else, whatever the retired env names say', () => {
       process.env.OTEL_LOGS_ENABLED = 'true';
       process.env.OTEL_LOG_BRIDGE = 'true';
       process.env.OTEL_EXPORTER_OTLP_ENDPOINT = 'http://localhost:4317';
+      process.env.LOKI_ENABLED = 'true';
+      process.env.LOKI_HOST = 'http://loki:3100';
+      process.env.HIGHLIGHT_PROJECT_ID = 'p1';
+      process.env.LOG_FILE_ENABLED = 'true';
       process.env.LOG_CONSOLE_ENABLED = 'false';
 
-      const service = new LoggingService();
-      const names = service.getTransportNames();
-
-      expect(names).toContain('otel-bridge');
-      expect(names).not.toContain('otel');
-    });
-
-    it('should fall back to OTelTransport (HTTP) when OTEL_LOG_BRIDGE is not set', () => {
-      process.env.OTEL_LOGS_ENABLED = 'true';
-      process.env.OTEL_EXPORTER_OTLP_ENDPOINT = 'http://localhost:4317';
-      process.env.LOG_CONSOLE_ENABLED = 'false';
-      delete process.env.OTEL_LOG_BRIDGE;
-
-      const service = new LoggingService();
-      const names = service.getTransportNames();
-
-      expect(names).toContain('otel');
-      expect(names).not.toContain('otel-bridge');
-    });
-  });
-
-  describe('testLogging', () => {
-    it('should output test messages at all levels', () => {
-      const service = new LoggingService();
-      const mockTransport = new MockTransport();
-      service.addTransport(mockTransport);
-      service.setLevel('trace');
-
-      service.testLogging();
-
-      // Should have logged multiple messages
-      expect(mockTransport.logs.length).toBeGreaterThan(5);
-
-      // Should include various levels
-      const levels = mockTransport.logs.map((l) => l.level);
-      expect(levels).toContain('fatal');
-      expect(levels).toContain('error');
-      expect(levels).toContain('warn');
-      expect(levels).toContain('info');
-      expect(levels).toContain('debug');
-      expect(levels).toContain('trace');
+      expect(new LoggingService().getTransportNames()).toEqual(['console']);
     });
   });
 });

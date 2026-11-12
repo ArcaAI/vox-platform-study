@@ -55,6 +55,7 @@ import {
 import { EffectiveSettingsService } from '../settings-registry/effective-settings.service';
 import { MODEL_WEIGHT_SERVICES } from '../settings-registry/descriptors/service-runtime.descriptors';
 import { HOPE_SETTINGS_REGISTRY } from '../settings-registry/registry';
+import { isLogLevel } from '../baseServices/logging/transports/types';
 import type { SettingDataType, SettingDescriptor } from '../settings-registry/registry.types';
 import {
   EFFECTIVE_CONFIG_SERVICES,
@@ -68,6 +69,7 @@ import {
   EffectiveLmStudioServingConcurrency,
   EffectiveLmStudioServingPlan,
   EffectiveModelWeight,
+  EffectiveObservability,
   EffectiveRedaction,
   EffectiveRetention,
   EffectiveRuntimeProfile,
@@ -199,10 +201,11 @@ export class EffectiveConfigService implements IEffectiveConfigService {
     const resolved = await this.resolveDeclaredKeys(service);
 
     const profileSource = RUNTIME_PROFILE_SERVICES[service];
-    const [runtimeProfiles, modelWeights, lmStudioServing] = await Promise.all([
+    const [runtimeProfiles, modelWeights, lmStudioServing, observability] = await Promise.all([
       profileSource === undefined ? Promise.resolve(undefined) : this.listProfiles(profileSource),
       this.resolveModelWeights(service),
       this.lmStudioServingView(service),
+      this.observabilityView(),
     ]);
 
     return {
@@ -217,7 +220,29 @@ export class EffectiveConfigService implements IEffectiveConfigService {
       ...(modelWeights ? { modelWeights } : {}),
       ...(lmStudioServing ? { lmStudioServing } : {}),
       settings: toWire(resolved),
+      observability,
     };
+  }
+
+  /**
+   * TASK-1180 — `observability`, for every service: the `logLevel` and
+   * `logLevels` platform settings, the same values `PlatformKnobsBinder`
+   * applies to the gateway. Never null and never invalid: an unresolved or
+   * invalid level is served as the descriptor default, and an invalid map
+   * entry is dropped (`resolveKey` already warned on a read failure).
+   */
+  private async observabilityView(): Promise<EffectiveObservability> {
+    const levelDescriptor = HOPE_SETTINGS_REGISTRY.getOrThrow('logLevel');
+    const [level, levels] = await Promise.all([this.resolveKey(levelDescriptor), this.resolveKey(HOPE_SETTINGS_REGISTRY.getOrThrow('logLevels'))]);
+
+    const logLevel = isLogLevel(level.value) ? level.value : String(levelDescriptor.default ?? 'info');
+    const logLevels: Record<string, string> = {};
+    if (levels.value !== null && typeof levels.value === 'object' && !Array.isArray(levels.value)) {
+      for (const [prefix, value] of Object.entries(levels.value as Record<string, unknown>)) {
+        if (prefix.length > 0 && isLogLevel(value)) logLevels[prefix] = value;
+      }
+    }
+    return { logLevel, logLevels };
   }
 
   /**
@@ -454,7 +479,7 @@ export class EffectiveConfigService implements IEffectiveConfigService {
             message: 'Model-weight resolution failed — the key is omitted and the client keeps its bootstrap path',
             service,
             taskKey,
-            error: error instanceof Error ? error.message : String(error),
+            error,
           });
         }
       }),
@@ -502,9 +527,7 @@ export class EffectiveConfigService implements IEffectiveConfigService {
       const pool = (await this.lmStudioValue('lmStudio.serving.contextLength')) as number;
       const fractionValue = (await this.resolveKey(HOPE_SETTINGS_REGISTRY.getOrThrow(LM_STUDIO_FINALIZE_KV_FRACTION_KEY))).value;
       const fraction =
-        typeof fractionValue === 'number' && fractionValue >= 0.1 && fractionValue <= 0.9
-          ? fractionValue
-          : LM_STUDIO_FINALIZE_KV_FRACTION_DEFAULT;
+        typeof fractionValue === 'number' && fractionValue >= 0.1 && fractionValue <= 0.9 ? fractionValue : LM_STUDIO_FINALIZE_KV_FRACTION_DEFAULT;
       const { finalizeKvBudgetTokens, liveLaneContextTokens } = lmStudioKvBudgets(pool, liveSetting, fraction);
       const agentUrl = this.lmStudioAgentUrl();
       const concurrency = { parallel, liveLaneSlots, liveLaneQueueTimeoutS, liveLaneContextTokens, finalizeKvBudgetTokens };
@@ -550,7 +573,7 @@ export class EffectiveConfigService implements IEffectiveConfigService {
     } catch (error) {
       this.logger.warn({
         message: 'LM Studio profile rows could not be read — no profiles served',
-        error: error instanceof Error ? error.message : String(error),
+        error,
       });
       return [];
     }
@@ -610,7 +633,7 @@ export class EffectiveConfigService implements IEffectiveConfigService {
       this.logger.warn({
         message: 'LM Studio preload resolution failed — the entry is skipped',
         slug: requested,
-        error: error instanceof Error ? error.message : String(error),
+        error,
       });
       return null;
     }
@@ -659,7 +682,7 @@ export class EffectiveConfigService implements IEffectiveConfigService {
       this.logger.warn({
         message: 'Effective-config key read failed — degrading to env-fallback',
         key,
-        error: error instanceof Error ? error.message : String(error),
+        error,
       });
       return { value: null, source: 'env-fallback' };
     }

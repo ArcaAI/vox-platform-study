@@ -47,6 +47,7 @@ import { METERING_STORAGE_SETTINGS } from './descriptors/metering-storage.descri
 import { METERING_SETTINGS } from './descriptors/metering.descriptors';
 import { PHI_REDACTION_SETTINGS } from './descriptors/phi-redaction.descriptors';
 import {
+  LOG_LEVELS_SETTING,
   PLATFORM_KNOB_SETTINGS,
   RATE_LIMIT_LOCKOUT_SETTINGS,
   RATE_LIMIT_PRINCIPAL_SETTINGS,
@@ -230,6 +231,8 @@ export const HOPE_SETTINGS_REGISTRY: SettingsRegistry = new SettingsRegistry().r
   ...BOOTSTRAP_ENV_SETTINGS,
   // Operational knobs still read from env, carrying `targetTier: 'global-kv'`.
   ...PLATFORM_KNOB_SETTINGS,
+  // TASK-1180 TS-1 — per-logger log levels (never env-sourced, so not in the seeded list above).
+  LOG_LEVELS_SETTING,
   // Rate-limit TIER policy — genuinely `global-kv` today (RateLimitSettingsService
   // already resolves them from GlobalSetting); they were simply never cataloged.
   ...RATE_LIMIT_TIER_SETTINGS,
