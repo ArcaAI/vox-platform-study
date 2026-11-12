@@ -10,14 +10,25 @@ import { describe, expect, it, vi } from 'vitest';
 import { UnrecoverableError } from 'bullmq';
 import { PreSummaryProcessor } from '../pre-summary.processor';
 import { TextRequestEnrichmentService } from '../../../../text-request/text-request-enrichment.service';
-import { ContextJudgeUnavailableError, type ContextJudgeRequest, type ContextJudgeResult } from '../../../../guardrail-context-judge/IContextMedicalJudgeService';
+import {
+  ContextJudgeUnavailableError,
+  type ContextJudgeRequest,
+  type ContextJudgeResult,
+} from '../../../../guardrail-context-judge/IContextMedicalJudgeService';
 
 const TENANT = 'tenant-1';
 
 function judgeOf(offScope: (text: string) => boolean) {
   return {
     judge: vi.fn(async (request: ContextJudgeRequest): Promise<ContextJudgeResult> => {
-      const verdicts = request.items.map((entry) => ({ id: entry.id, digest: 'd', inScope: !offScope(entry.text), contextType: 'clinical', confidence: 1, cached: false }));
+      const verdicts = request.items.map((entry) => ({
+        id: entry.id,
+        digest: 'd',
+        inScope: !offScope(entry.text),
+        contextType: 'clinical',
+        confidence: 1,
+        cached: false,
+      }));
       const inScopeIds = verdicts.filter((v) => v.inScope).map((v) => v.id);
       return { verdicts, inScopeIds, excludedIds: verdicts.filter((v) => !v.inScope).map((v) => v.id), refused: inScopeIds.length === 0 };
     }),
@@ -39,7 +50,14 @@ function buildProcessor(judge: { judge: ReturnType<typeof vi.fn> }) {
           ? { id: 'p', content: JSON.stringify({ notes: [{ date: '2026-03-01', text: 'Seen in March for angina.' }] }) }
           : null,
     ),
-    create: vi.fn().mockImplementation(async (entity: { content?: string }) => ({ id: 'ctx-1', consultationId: 'consult-1', guardrailStatus: 'CLEAN', content: entity.content })),
+    create: vi
+      .fn()
+      .mockImplementation(async (entity: { content?: string }) => ({
+        id: 'ctx-1',
+        consultationId: 'consult-1',
+        guardrailStatus: 'CLEAN',
+        content: entity.content,
+      })),
     setGuardrailStatus: vi.fn().mockResolvedValue(undefined),
     encryptContentIntoEntity: vi.fn(),
   };
@@ -49,16 +67,26 @@ function buildProcessor(judge: { judge: ReturnType<typeof vi.fn> }) {
     notifyComplete: vi.fn().mockResolvedValue(undefined),
     notifyFailed: vi.fn().mockResolvedValue(undefined),
   };
-  const assemble = vi.fn().mockResolvedValue({ userPrompt: 'assembled', systemPrompt: 'system', hyperparameters: {}, responseFormat: null, resolvedFrom: 'tenant' });
+  const assemble = vi
+    .fn()
+    .mockResolvedValue({ userPrompt: 'assembled', systemPrompt: 'system', hyperparameters: {}, responseFormat: null, resolvedFrom: 'tenant' });
   const processor = new PreSummaryProcessor(
     jobService as never,
     contextItemRepository as never,
-    { findById: vi.fn().mockResolvedValue({ id: 'consult-1', tenantId: TENANT, departmentId: null, parentConsultationId: null, doctorId: 'd-1' }) } as never,
+    {
+      findById: vi.fn().mockResolvedValue({ id: 'consult-1', tenantId: TENANT, departmentId: null, parentConsultationId: null, doctorId: 'd-1' }),
+    } as never,
     httpService as never,
     { get: vi.fn(() => 'http://text.test') } as never,
     { resolve: vi.fn().mockResolvedValue({ resolvedFrom: 'tenant', template: 'Pre-Summary', promptId: 'p1' }) } as never,
     { assemble } as never,
-    { recordJobStart: vi.fn(() => () => 1), recordWaitingDuration: vi.fn(), recordJobComplete: vi.fn(), recordJobFailed: vi.fn(), recordTextCallDuration: vi.fn() } as never,
+    {
+      recordJobStart: vi.fn(() => () => 1),
+      recordWaitingDuration: vi.fn(),
+      recordJobComplete: vi.fn(),
+      recordJobFailed: vi.fn(),
+      recordTextCallDuration: vi.fn(),
+    } as never,
     { run: vi.fn(async (fn: () => Promise<unknown>) => fn()), set: vi.fn(), get: vi.fn() } as never,
     undefined,
     { resolveTextSelection: vi.fn().mockResolvedValue({ provider: 'lm-studio', model: 'medgemma', agentSlug: 'platform-summarization' }) } as never,
@@ -73,7 +101,11 @@ function buildProcessor(judge: { judge: ReturnType<typeof vi.fn> }) {
   return { processor, httpService, assemble, jobService };
 }
 
-const job = { id: 'bull-1', timestamp: Date.now(), data: { jobId: 'job-1', consultationId: 'consult-1', tenantId: TENANT, userId: 'user-1', request: {} } };
+const job = {
+  id: 'bull-1',
+  timestamp: Date.now(),
+  data: { jobId: 'job-1', consultationId: 'consult-1', tenantId: TENANT, userId: 'user-1', request: {} },
+};
 
 describe('PreSummaryProcessor — context medical judge (TASK-1059)', () => {
   it('judges the case notes before assembly and leaves an off-scope note out of the prompt and its regions', async () => {
@@ -102,7 +134,7 @@ describe('PreSummaryProcessor — context medical judge (TASK-1059)', () => {
     expect(error).toBeInstanceOf(UnrecoverableError);
     expect((error as Error).message).toContain('CONTENT_BLOCKED_NOT_MEDICAL');
     expect(httpService.axiosRef.post).not.toHaveBeenCalled();
-    expect(jobService.notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('CONTENT_BLOCKED_NOT_MEDICAL'));
+    expect(jobService.notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('CONTENT_BLOCKED_NOT_MEDICAL'), { failureLogged: true });
   });
 
   it('fails closed (GUARDRAIL_UNAVAILABLE, retryable) when the judge has no verdict', async () => {

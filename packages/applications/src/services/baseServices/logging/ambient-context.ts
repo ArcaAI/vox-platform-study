@@ -7,6 +7,8 @@
  * throw — absent means the key is simply omitted from the line.
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import { isSpanContextValid, trace } from '@opentelemetry/api';
 import { ClsServiceManager } from 'nestjs-cls';
 
@@ -17,6 +19,25 @@ export interface AmbientContext {
   tenantId?: string;
   userId?: string;
   credentialClass?: string;
+  agentSlug?: string;
+}
+
+/**
+ * Fields bound for the duration of one call, without touching the request's
+ * CLS store (TASK-1180 TS-15). An agent invocation binds `agentSlug` here, so
+ * every line written while it runs names the agent, and the binding ends with
+ * the call: a request that invokes two agents does not leak the first slug
+ * onto the second's lines, and nothing the invocation writes to CLS is lost.
+ */
+export interface LogContextFields {
+  agentSlug?: string;
+}
+
+const logContext = new AsyncLocalStorage<LogContextFields>();
+
+/** Run `fn` with `fields` bound onto every log line it (and what it awaits) writes. */
+export function withLogContext<T>(fields: LogContextFields, fn: () => T): T {
+  return logContext.run({ ...logContext.getStore(), ...fields }, fn);
 }
 
 /** CLS keys the gateway sets per request (the CLS id itself is the request id). */
@@ -53,6 +74,9 @@ export function readAmbientContext(): AmbientContext {
   } catch {
     // swallow-ok: outside a request CLS throws; the context keys stay absent (the logger cannot log about itself)
   }
+
+  const bound = logContext.getStore();
+  if (bound?.agentSlug) ambient.agentSlug = bound.agentSlug;
 
   return ambient;
 }

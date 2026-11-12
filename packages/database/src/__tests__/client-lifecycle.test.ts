@@ -35,6 +35,8 @@ vi.mock('../generated/core-prisma-client/client.js', () => ({
     $connect = vi.fn().mockResolvedValue(undefined);
     $disconnect = vi.fn().mockResolvedValue(undefined);
     $extends = vi.fn().mockReturnThis();
+    // TASK-1180 L-1: the client subscribes to its warn/error log events.
+    $on = vi.fn();
   },
   Prisma: {
     PrismaClientKnownRequestError: class PrismaClientKnownRequestError extends Error {},

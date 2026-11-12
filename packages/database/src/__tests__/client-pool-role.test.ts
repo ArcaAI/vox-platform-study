@@ -19,6 +19,8 @@ vi.mock('../pool-observability.js', () => ({
 vi.mock('../generated/core-prisma-client/client.js', () => ({
   PrismaClient: class MockPrismaClient {
     $extends = vi.fn().mockReturnThis();
+    // TASK-1180 L-1: the client subscribes to its warn/error log events.
+    $on = vi.fn();
   },
   Prisma: {
     PrismaClientKnownRequestError: class extends Error {},

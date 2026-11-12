@@ -7,6 +7,7 @@
  * line with the session's identity and the Error itself, and returns the
  * correlation id the gateway puts on the client's `error` frame.
  */
+import { redactId } from '@arcaai/applications';
 import { describe, expect, it, vi } from 'vitest';
 
 import { logWsFailure, wsClientIp } from '../ws-failure-log';
@@ -14,11 +15,11 @@ import { logWsFailure, wsClientIp } from '../ws-failure-log';
 const logger = () => ({ error: vi.fn(), warn: vi.fn() });
 
 describe('logWsFailure', () => {
-  it('logs one error line with the session identity and the Error, and returns its correlation id', () => {
+  it('logs one error line with the session identity and the Error, keyed by requestId (TASK-1180 TS-11), with a hashed client address (OD-6)', () => {
     const l = logger();
     const err = new TypeError('socket write failed');
 
-    const correlationId = logWsFailure(
+    const requestId = logWsFailure(
       l,
       {
         message: 'ws.frame_failed',
@@ -32,16 +33,17 @@ describe('logWsFailure', () => {
       err,
     );
 
-    expect(typeof correlationId).toBe('string');
-    expect(correlationId.length).toBeGreaterThan(0);
+    expect(typeof requestId).toBe('string');
+    expect(requestId.length).toBeGreaterThan(0);
     expect(l.error).toHaveBeenCalledTimes(1);
+    expect(l.error.mock.calls[0][0]).not.toHaveProperty('correlationId');
     expect(l.error.mock.calls[0][0]).toMatchObject({
       message: 'ws.frame_failed',
-      correlationId,
+      requestId,
       sessionId: 's-1',
       tenantId: 't-1',
       userId: 'u-1',
-      clientIp: '10.0.0.9',
+      clientIp: redactId('10.0.0.9'),
       origin: 'https://app.example',
       closeCode: 1011,
       errorName: 'TypeError',
@@ -49,10 +51,11 @@ describe('logWsFailure', () => {
     });
   });
 
-  it('honours an explicit level and an existing correlation id', () => {
+  it("honours an explicit level and the connection's requestId", () => {
     const l = logger();
-    const correlationId = logWsFailure(l, { message: 'ws.read_failed', correlationId: 'given-id', level: 'warn' }, new Error('x'));
-    expect(correlationId).toBe('given-id');
+    const requestId = logWsFailure(l, { message: 'ws.read_failed', requestId: 'given-id', level: 'warn' }, new Error('x'));
+    expect(requestId).toBe('given-id');
+    expect(l.warn.mock.calls[0][0]).toMatchObject({ requestId: 'given-id' });
     expect(l.warn).toHaveBeenCalledTimes(1);
     expect(l.error).not.toHaveBeenCalled();
   });

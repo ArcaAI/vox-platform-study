@@ -30,15 +30,18 @@ export interface LogMeta {
   /** Credential class that authenticated the request */
   credentialClass?: string;
 
-  /** Error object for error logging */
-  error?: Error | Record<string, unknown>;
+  /** The agent an invocation runs for */
+  agentSlug?: string;
+
+  /** The error: an `Error` (rendered as `{ type, message, stack, code?, cause? }`), an object, or a string */
+  error?: unknown;
 
   /** Additional arbitrary metadata */
   [key: string]: unknown;
 }
 
 /**
- * Interface for the logging service with file and console transports
+ * Interface for the gateway logger (stdout only; TASK-1180)
  */
 export interface ILoggingService {
   /**
@@ -135,9 +138,17 @@ export interface ILoggingService {
   getLevel(): LogLevel;
 
   /**
-   * Set log level dynamically
+   * Set the root level live. Only the six contract levels are accepted; an
+   * invalid value keeps the previous level, writes one warn and returns false.
    */
-  setLevel(level: LogLevel): void;
+  setLevel(level: string): boolean;
+
+  /**
+   * Replace the per-logger thresholds (logger-name prefix → level, longest
+   * prefix wins). Invalid entries are skipped with one warn; returns false
+   * when any entry was invalid.
+   */
+  setLoggerLevels(levels: Record<string, string>): boolean;
 }
 
 export const ILoggingService = Symbol('ILoggingService');

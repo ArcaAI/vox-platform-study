@@ -4,8 +4,7 @@
  * WHY THIS EXISTS
  * `LoggingConfig.redactFields?: string[]` was declared in `transports/types.ts`
  * and never read — zero call sites. On a multi-tenant healthcare platform that
- * meant every backend log line reached console, file, Loki, Highlight and the
- * OTel bridge completely unredacted. Only the BROWSER SDK
+ * meant every backend log line reached every transport completely unredacted. Only the BROWSER SDK
  * (`@arcaai/vox` `core/logger/redactor.ts`) ever implemented redaction.
  *
  * This mirrors the SDK module's vocabulary and guarantees on purpose: one PHI
@@ -24,8 +23,8 @@
  *   - Never throws on circular references.
  *   - **Returns the ORIGINAL reference when nothing needed redacting.** This is
  *     load-bearing, not an optimisation: `Error` instances must survive as
- *     `Error` (both `base.transport.formatError` and `console.transport` branch
- *     on `instanceof Error`), and callers that compare identity keep working.
+ *     `Error` (`transports/render.ts#formatError` branches on
+ *     `instanceof Error`), and callers that compare identity keep working.
  *     It also means the overwhelmingly common clean log line costs no clone.
  *     When redaction IS needed, an `Error` is rebuilt as a real `Error`.
  *   - Treats binary payloads (ArrayBuffer / typed arrays / Buffer) as opaque
@@ -93,6 +92,14 @@ export const PHI_KEYS: readonly string[] = Object.freeze([
   'set-cookie',
   'x-service-token',
   'x-api-key',
+  // TASK-1180 TS-6 — the platform's own credential headers and secret
+  // fields, which the list above missed.
+  'x-internal-service-key',
+  'x-service-account-token',
+  'x-hope-webhook-signature',
+  'x-hope-run-key',
+  'clientSecret',
+  'serviceToken',
   // Direct identifiers and clinical free text.
   'firstName',
   'lastName',
@@ -112,6 +119,22 @@ export const PHI_KEYS: readonly string[] = Object.freeze([
  * `phone_number`, `phoneMobile`) without enumerating each spelling.
  */
 const PHI_KEY_PREFIXES: readonly string[] = Object.freeze(['phone']);
+
+/**
+ * Key SUFFIXES treated as credentials (TASK-1180 TS-6): `idToken`,
+ * `webhookSecret`, `x-hope-webhook-signature`, `nextPageToken` — any key that
+ * ENDS in `token`, `secret` or `signature` after normalisation.
+ *
+ * Only a non-numeric value is blanked. `promptToken: 512`, `maxToken: 4096`
+ * and every other counter whose name happens to end in `token` stays
+ * readable; a credential is never a number or a boolean. Keys that merely
+ * START with one (`tokenCount`, `tokensUsed`, `secretRef`) are untouched.
+ */
+const CREDENTIAL_KEY_SUFFIXES: readonly string[] = Object.freeze(['token', 'secret', 'signature']);
+
+function isCountLike(value: unknown): boolean {
+  return typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint';
+}
 
 /**
  * Clinical identifiers that are HASHED with `redactId` instead of blanked:
@@ -147,7 +170,20 @@ const OPAQUE_URL = /\b(data:|blob:|file:)\S+/gi;
  */
 const BEARER_TOKEN = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi;
 const JWT = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g;
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+// The negative lookbehind makes a match START only at a token boundary. Without
+// it, a long run of local-part characters with no `@` (a 1 MB base64 blob, a
+// long id list) was rescanned from every position: quadratic, and a 1 MB
+// string held the event loop for minutes (found by TASK-1180's line-cap test).
+const EMAIL = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+
+/**
+ * Strings longer than this are cut BEFORE the value patterns run, bounding
+ * redaction cost. The renderer cuts every string far shorter anyway
+ * (`transports/render.ts`), so nothing an operator could read is lost. The
+ * cut drops the trailing partial token, so a value split mid-email or
+ * mid-token cannot survive half-redacted.
+ */
+const MAX_REDACT_CHARS = 16_384;
 
 /** How deep an `error.cause` chain is walked; anything below is dropped. */
 const MAX_CAUSE_DEPTH = 5;
@@ -185,6 +221,9 @@ function redactKeyed(key: string, value: unknown, rules: KeyRules): unknown {
   if (rules.redact.has(normalized) || PHI_KEY_PREFIXES.some((p) => normalized.startsWith(p))) {
     return REDACTED_VALUE;
   }
+  if (CREDENTIAL_KEY_SUFFIXES.some((suffix) => normalized.endsWith(suffix)) && value !== null && value !== undefined && !isCountLike(value)) {
+    return REDACTED_VALUE;
+  }
   return undefined;
 }
 
@@ -192,7 +231,8 @@ function isBinary(value: unknown): boolean {
   return value instanceof ArrayBuffer || ArrayBuffer.isView(value) || (typeof Buffer !== 'undefined' && Buffer.isBuffer(value));
 }
 
-function redactString(value: string): string {
+function redactString(input: string): string {
+  const value = input.length > MAX_REDACT_CHARS ? `${input.slice(0, MAX_REDACT_CHARS).replace(/\S*$/, '')}…[truncated]` : input;
   // `replace` with a /g/ regex resets lastIndex itself, so the shared literal
   // is safe to reuse across calls.
   return value
@@ -269,13 +309,16 @@ function walk(value: unknown, keys: KeyRules, seen: WeakMap<object, unknown>, ca
       return value;
     }
 
-    // Rebuild as a real Error so `instanceof Error` still holds — both
-    // `base.transport.formatError` and `console.transport` branch on it.
+    // Rebuild as a real Error so `instanceof Error` still holds —
+    // `transports/render.ts#formatError` branches on it.
     const clone = new Error(redactedMessage);
     if (cause !== undefined) {
       // Same shape as `new Error(msg, { cause })`: an own, non-enumerable property.
       Object.defineProperty(clone, 'cause', { value: cause, writable: true, configurable: true, enumerable: false });
     }
+    // Keep the subclass, so the line's `error.type` still names it (a
+    // `class X extends Error` that never set `name` is known only by its constructor).
+    Object.setPrototypeOf(clone, Object.getPrototypeOf(value));
     clone.name = value.name;
     // The stack embeds the original message verbatim, so it needs the same
     // treatment or a PHI-bearing message survives in the stack string.
@@ -341,8 +384,8 @@ export function redactEntry(entry: LogEntry, extraKeys: readonly string[] = []):
   if (entry.meta) {
     redacted.meta = walk(entry.meta, keys, seen) as Record<string, unknown>;
   }
-  if (entry.error) {
-    redacted.error = walk(entry.error, keys, seen) as LogEntry['error'];
+  if (entry.error !== undefined && entry.error !== null) {
+    redacted.error = walk(entry.error, keys, seen);
   }
 
   return redacted;

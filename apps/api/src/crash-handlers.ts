@@ -1,3 +1,5 @@
+import { renderLine } from '@arcaai/applications';
+
 /** The slice of `ILoggingService` a crash needs. */
 export interface CrashLogger {
   fatal(message: string, meta: Record<string, unknown>, context?: string): void;
@@ -24,8 +26,8 @@ const DEFAULT_FLUSH_TIMEOUT_MS = 2_000;
  * Called at the very top of `main.ts`, BEFORE `NestFactory.create`: a crash
  * during module construction (a secret that fails to warm, a provider that
  * throws) used to happen before any handler existed, so it died without a
- * line. Until a logging service is attached the crash goes to stderr as one
- * JSON line; afterwards it goes through the logging service. Either way the
+ * line. Until a logging service is attached the crash goes to stdout as one
+ * contract JSON line; afterwards it goes through the logging service. Either way the
  * logger and OpenTelemetry are flushed — bounded, so a hung transport cannot
  * keep a dying process alive — and the process exits 1.
  */
@@ -41,7 +43,7 @@ export function registerCrashHandlers(logger?: CrashLogger, options: CrashHandle
         target.fatal(message, { error }, 'CrashHandler');
         logged = true;
       } catch {
-        // Fall through to stderr.
+        // Fall through to the last-resort line.
       }
     }
     if (!logged) writeCrashLine(message, error);
@@ -73,19 +75,26 @@ async function boundedFlush(flushes: Array<Promise<void> | undefined>, timeoutMs
   if (timer) clearTimeout(timer);
 }
 
-/** Last-resort output: one JSON line on stderr, the same shape the logger writes. */
+/**
+ * Last-resort output: ONE contract line on stdout (TASK-1180), rendered by the
+ * same `renderLine` the logging service uses, so it carries every required key,
+ * a structured `error` and the size cap. `version` is `SERVICE_VERSION` when
+ * set, else `unknown`: this runs before anything could read the build info.
+ */
 function writeCrashLine(message: string, error: Error): void {
   try {
-    process.stderr.write(
-      `${JSON.stringify({
-        timestamp: new Date().toISOString(),
-        level: 'fatal',
-        service: 'api',
-        message,
-        error: { name: error.name, message: error.message, stack: error.stack },
-      })}\n`,
-    );
+    const line = renderLine({
+      level: 'fatal',
+      message,
+      timestamp: new Date().toISOString(),
+      logger: 'CrashHandler',
+      serviceName: process.env.SERVICE_NAME || process.env.OTEL_SERVICE_NAME || 'api',
+      serviceVersion: process.env.SERVICE_VERSION || 'unknown',
+      environment: process.env.DEPLOYMENT_ENVIRONMENT || process.env.NODE_ENV || 'development',
+      error,
+    });
+    process.stdout.write(`${line}\n`);
   } catch {
-    // Nothing left to report through.
+    // swallow-ok: the process is exiting; there is nowhere left to report a failed write
   }
 }

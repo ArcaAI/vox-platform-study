@@ -436,12 +436,8 @@ export class PreSummaryProcessor extends WorkerHost {
           error instanceof Error ? error.constructor.name : 'UnknownError',
         );
         const errorMessage = error instanceof Error ? error.message : String(error);
-        this.logger.error({
-          message: 'Pre-summary job failed',
-          jobId,
-          error: errorMessage,
-        });
-        await this.jobService.notifyFailed(jobId, errorMessage);
+        // TASK-1180 TS-7: the job wrapper (`runJobInContext`) writes the one failure line, with the Error.
+        await this.jobService.notifyFailed(jobId, errorMessage, { failureLogged: true });
         throw error;
       }
     });
@@ -600,11 +596,8 @@ export class PreSummaryProcessor extends WorkerHost {
     } catch (error) {
       // TASK-1169 AC-25 — the stop names its cause; the job's failure path reports it as such.
       if (error instanceof PlatformDefaultsOffException) throw error;
-      this.logger.error({
-        message: 'TEXT service call failed',
-        error: error instanceof Error ? error.message : String(error),
-      });
-      throw new Error('Failed to generate pre-summary from AI service');
+      // Attach, do not log (TASK-1180 TS-7): the cause rides the thrown error to the one failure line.
+      throw Object.assign(new Error('Failed to generate pre-summary from AI service'), { cause: error });
     }
   }
 

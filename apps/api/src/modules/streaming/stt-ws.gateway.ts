@@ -71,6 +71,7 @@ import { isOriginEnforcementEnabled } from '../../cors.config';
 import { StreamTicketService } from '../auth/stream-ticket.service';
 import { SessionRemovalRetryService } from './session-removal-retry.service';
 import { SttRunTranscriptMirror, type SttResultFrame } from './stt-run-transcript-mirror';
+import { uuidv7 } from 'uuidv7';
 import { logWsFailure, wsClientIp, type WsFailureContext } from './ws-failure-log';
 
 /**
@@ -346,6 +347,13 @@ interface SessionInfo {
   userId: string;
   /** Tenant id from the consumed stream ticket. */
   tenantId: string | null;
+  /**
+   * TASK-1180 TS-11 — the CONNECTION's request id, minted once at the upgrade
+   * (and again when a grace-window reconnect rebinds the session to a new
+   * socket). Every failure line on this socket carries it as `requestId`, and
+   * the client's `error` frame quotes it as `correlationId`.
+   */
+  requestId: string;
   /** Client address at the handshake (trusted-proxy aware), for failure lines only. */
   clientIp?: string;
   /** Browser `Origin` at the handshake, for failure lines only. */
@@ -1273,6 +1281,7 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       resumeBuffer: [],
       userId: stored.userId,
       tenantId: stored.tenantId,
+      requestId: uuidv7(),
       clientIp: wsClientIp(req),
       ...(typeof origin === 'string' && origin.length > 0 ? { origin } : {}),
       sampleRate,
@@ -1783,6 +1792,8 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       }
     }
     session.client = client;
+    // A new socket is a new upgrade: it gets its own request id (TASK-1180 TS-11).
+    session.requestId = uuidv7();
     // `session.userId` is NEVER reassigned — see the owner invariant above.
     session.tenantId = stored.tenantId;
     session.connectedAt = new Date();
@@ -3083,16 +3094,17 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     }
   }
 
-  /** One failure line with the session's identity (`logWsFailure`); returns its correlation id. */
+  /** One failure line with the session's identity (`logWsFailure`); returns the connection's request id. */
   private logSessionFailure(
     session: SessionInfo,
-    ctx: Pick<WsFailureContext, 'message'> & Partial<Pick<WsFailureContext, 'closeCode' | 'correlationId' | 'level'>> & Record<string, unknown>,
+    ctx: Pick<WsFailureContext, 'message'> & Partial<Pick<WsFailureContext, 'closeCode' | 'level'>> & Record<string, unknown>,
     err: unknown,
   ): string {
     return logWsFailure(
       this.logger,
       {
         ...ctx,
+        requestId: session.requestId,
         sessionId: session.sessionId,
         tenantId: session.tenantId,
         userId: session.userId,

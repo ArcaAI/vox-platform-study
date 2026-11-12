@@ -124,12 +124,6 @@ export class ConfigService implements IConfigService, OnModuleInit {
 
       // LOG configuration
       LOG_LEVEL: (process.env.LOG_LEVEL as 'debug' | 'info' | 'warn' | 'error') || 'info',
-      LOG_FILE_ENABLED: process.env.LOG_FILE_ENABLED === 'true',
-      LOG_FILE_PATH: process.env.LOG_FILE_PATH || './logs',
-      LOG_FILE_MAX_SIZE: process.env.LOG_FILE_MAX_SIZE || '10m',
-      LOG_FILE_MAX_FILES: parseInt(process.env.LOG_FILE_MAX_FILES || '1000'),
-      LOG_FILE_DATE_PATTERN: process.env.LOG_FILE_DATE_PATTERN || 'yyyy-MM-dd',
-      LOG_FILE_SEPARATE_ERROR: process.env.LOG_FILE_SEPARATE_ERROR === 'true',
 
       // Auth / Registration
       REGISTRATION_SELF_SIGNUP_ENABLED: process.env.REGISTRATION_SELF_SIGNUP_ENABLED === 'true',

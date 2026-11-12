@@ -7,7 +7,7 @@
 // gateway's SERVICE TOPOLOGY (`*_URL` / `*_PORT`) or its process-level
 // observability / Vault-client / storage knobs, even though the env-tier plan assigns
 // all of them to the `env` tier ("all `*_PORT`, all `*_URL` service endpoints,
-// `OTEL_*`, `LOG_FILE_*`, `SERVICE_NAME`, `HOSTNAME`, `CI`").
+// `OTEL_*`, `SERVICE_NAME`, `HOSTNAME`, `CI`"; `LOG_FILE_*` retired by TASK-1180).
 //
 // They are declared HERE rather than in `descriptors/**` because that directory
 // is lane F's; every descriptor below is a candidate to move there verbatim
@@ -224,29 +224,39 @@ const PROCESS_IDENTITY: SettingDescriptor[] = [
     'AppSettings boot-invariant mode',
     'Set to `skip` (development only) to bypass the AppSettings boot invariant (`appSettings.service.ts`).',
   ),
-  envKnob('logFile.enabled', 'boolean', 'Logging', 'File logging enabled', 'Writes rotating log files in addition to stdout.', false),
-  envKnob('logFile.path', 'string', 'Logging', 'Log directory', 'Directory rotating log files are written to.', './logs'),
-  envKnob('logFile.maxSize', 'string', 'Logging', 'Log rotation size', 'Rotate after this much data (winston-daily-rotate-file syntax).', '10m'),
-  envKnob('logFile.maxFiles', 'number', 'Logging', 'Log files retained', 'Number of rotated log files kept.', 1000),
-  envKnob('logFile.datePattern', 'string', 'Logging', 'Log rotation date pattern', 'Date pattern in rotated log file names.', 'yyyy-MM-dd'),
+  // TASK-1180 (CP-1 / OD-2): the gateway's ONLY log transport is stdout. The
+  // file, Loki, Highlight and OTLP log transports and their knobs
+  // (`LOG_FILE_*`, `LOG_CONSOLE_*`, `LOKI_*`, `HIGHLIGHT_*`,
+  // `AGENTIC_HIGHLIGHT_PROJECT_ID`, `OTEL_LOGS_ENABLED`, `OTEL_LOG_BRIDGE`,
+  // `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`, `OTEL_INJECT_TRACE_CONTEXT`) are gone:
+  // shipping and the backend live in the node agent and the OTel Collector.
+  //
+  // Declared here because the reader (`logging.service.ts`) goes through
+  // `getEnvString`, whose dynamic `process.env[key]` the env-sync scanner
+  // cannot see. No runtime `default`: unset means "decide by the stream",
+  // which a constant cannot transcribe; the dev-shaped sample shows `pretty`.
+  {
+    ...envKnob(
+      'logFormat',
+      'string',
+      'Logging',
+      'Log line format',
+      '`json` (one contract line per entry, what the collector parses) or `pretty` (for a person at a terminal). Unset ⇒ `pretty` when stdout is a terminal and `json` otherwise, so a container always writes JSON.',
+    ),
+    sampleValue: 'pretty',
+  },
+  // `env` on every log line (resource `deployment.environment.name`). Read
+  // through `getEnvString` like the knob above; unset ⇒ `NODE_ENV`.
   envKnob(
-    'logFile.separateError',
-    'boolean',
+    'deploymentEnvironment',
+    'string',
     'Logging',
-    'Separate error log',
-    'Writes errors to their own file in addition to the combined log.',
-    false,
+    'Deployment environment label',
+    'The `env` key on every log line (`dev`, `prod`, …). Unset ⇒ `NODE_ENV`.',
   ),
-  // Loki push transport (`logging.service.ts`). Declared here rather than
-  // discovered by the TypeScript scan because the reader goes through
-  // `getEnvString`/`getEnvBoolean` (`logging/env.utils.ts`), which index
-  // `process.env[key]` dynamically — the scanner's `process.env.NAME` regex
-  // cannot see them. They were therefore absent from `turbo.json#globalEnv`
-  // entirely, so a fully-implemented transport had no declared config path and
-  // Turbo never invalidated its cache when the destination changed
   // PHI redaction. The canonical PHI key list lives in
   // `logging/redactor.ts` and always applies; this only ADDS deployment-
-  // specific field names. Declared here for the same reason as the Loki keys:
+  // specific field names. Declared here for the same reason as `logFormat`:
   // the reader goes through `getEnvString`, which the env-sync scanner cannot
   // see. This is the variable `LoggingConfig.redactFields` always implied.
   envKnob(
@@ -255,119 +265,6 @@ const PROCESS_IDENTITY: SettingDescriptor[] = [
     'Logging',
     'Extra PHI fields to redact',
     'Comma-separated field names redacted from every log entry, on top of the built-in PHI key list. Matching is case-insensitive and ignores _ and -.',
-  ),
-  // Console transport (`logging.service.ts:93-97`). Same reason as the Loki keys
-  // below: the reads go through `getEnvString`/`getEnvBoolean`, whose dynamic
-  // `process.env[key]` indexing the env-sync scanner cannot see — so they
-  // reached `turbo.json#globalEnv` (which unions declared AND scanned names)
-  // while appearing in NO `.env.sample`. `env:sync --check` only asserts the
-  // opposite direction ("no unread keys"), so nothing flagged it: an operator
-  // reading the sample could not discover that these knobs exist at all.
-  //
-  // Defaults are transcribed from the reader, INCLUDING the two that are
-  // environment-dependent (`isDevelopment()`): the sample is dev-shaped, so the
-  // dev value is the truthful one to show.
-  envKnob(
-    'logConsole.enabled',
-    'boolean',
-    'Logging',
-    'Console logging enabled',
-    'Writes log records to stdout. Turning this off leaves only the file/Loki/OTel transports.',
-    true,
-  ),
-  // These three have NO runtime `default` on purpose, and that is not an
-  // oversight: their reader's fallback is `isDevelopment()`, not a constant, so
-  // transcribing either branch as a `default` would be inventing one — and
-  // `.env.sample` is dev-shaped, so an operator copying it into production
-  // would turn pretty-printing on there. `sampleValue` is exactly the seam for
-  // that split (same reasoning as `enablePrismaStudio` above): the sample shows
-  // the development shape while an unset variable leaves the reader's own
-  // environment-dependent fallback in charge.
-  {
-    ...envKnob(
-      'logConsole.colorize',
-      'boolean',
-      'Logging',
-      'Colorize console output',
-      'ANSI colour on stdout. Unset ⇒ ON in development and OFF elsewhere (`isDevelopment()`), so a collected log stream is not full of escape codes.',
-    ),
-    sampleValue: true,
-  },
-  {
-    ...envKnob(
-      'logConsole.pretty',
-      'boolean',
-      'Logging',
-      'Pretty-print console output',
-      'Human-readable multi-line records. Unset ⇒ ON in development and OFF elsewhere (`isDevelopment()`).',
-    ),
-    sampleValue: true,
-  },
-  {
-    ...envKnob(
-      'logConsole.json',
-      'boolean',
-      'Logging',
-      'JSON console output',
-      'One JSON object per record — the shape a collector parses. The inverse of the development default: unset ⇒ ON outside development.',
-    ),
-    sampleValue: false,
-  },
-  envKnob('loki.enabled', 'boolean', 'Logging', 'Loki transport enabled', 'Pushes logs to Loki in addition to stdout. Requires `LOKI_HOST`.', false),
-  envKnob(
-    'loki.host',
-    'string',
-    'Logging',
-    'Loki base URL',
-    'Loki base URL; the transport appends `/loki/api/v1/push`. Unset disables the transport.',
-  ),
-  envKnob(
-    'loki.labels',
-    'string',
-    'Logging',
-    'Loki extra labels',
-    'Comma-separated `key=value` pairs merged into every stream label set. Keep LOW-cardinality — never a tenant, user, or request id.',
-  ),
-  envKnob(
-    'loki.basicAuth',
-    'string',
-    'Logging',
-    'Loki basic-auth credentials',
-    'HTTP basic-auth string (`user:password`) for the Loki push endpoint. Unset means the endpoint is reached unauthenticated — appropriate only in-cluster.',
-  ),
-  envKnob('loki.batchInterval', 'number', 'Logging', 'Loki batch interval (ms)', 'How long the transport buffers records before pushing.', 5000),
-  envKnob('loki.batchSize', 'number', 'Logging', 'Loki batch size', 'Maximum records per push.', 1000),
-  envKnob('loki.timeout', 'number', 'Logging', 'Loki push timeout (ms)', 'Per-push HTTP timeout.', 30000),
-  // Highlight.io session/error transport (`logging.service.ts:119-129`).
-  // `HIGHLIGHT_PROJECT_ID` is the switch: unset ⇒ the transport never mounts,
-  // which is why every field here is `open-to-default` with no default.
-  envKnob(
-    'highlight.projectId',
-    'string',
-    'Logging',
-    'Highlight.io project id',
-    'Enables the Highlight.io log transport. UNSET ⇒ the transport does not mount at all, which is the shipped posture.',
-  ),
-  envKnob(
-    'agenticHighlight.projectId',
-    'string',
-    'Logging',
-    'Highlight.io project id (legacy name)',
-    'Legacy alias read only when `HIGHLIGHT_PROJECT_ID` is unset. Prefer the unprefixed name; this exists so an older deployment keeps working.',
-  ),
-  envKnob(
-    'highlight.backendUrl',
-    'string',
-    'Logging',
-    'Highlight.io backend URL',
-    'Overrides the Highlight.io ingest backend. Unset uses the vendor default.',
-  ),
-  envKnob(
-    'highlight.otlpEndpoint',
-    'string',
-    'Logging',
-    'Highlight.io OTLP endpoint',
-    'Overrides the Highlight.io OTLP endpoint. Unset uses the vendor default.',
   ),
 ];
 
@@ -380,48 +277,13 @@ const OBSERVABILITY: SettingDescriptor[] = [
   envKnob('otel.serviceVersion', 'string', 'Observability', 'OTel service version', 'Value of the `service.version` resource attribute.', '1.0.0'),
   envKnob('otel.metricsEnabled', 'boolean', 'Observability', 'OTel metrics enabled', 'Turns on the OpenTelemetry metrics pipeline.', false),
   envKnob('otel.tracesEnabled', 'boolean', 'Observability', 'OTel traces enabled', 'Turns on the OpenTelemetry tracing pipeline.', false),
-  // The OTel LOG pipeline (`logging.service.ts:158-183`) — distinct from the
-  // trace/metric pipelines above, with its own enable flag, its own endpoint
-  // and its own protocol. Read through `getEnvString`/`getEnvBoolean`, so
-  // invisible to the env-sync scanner and previously absent from every sample.
-  envKnob(
-    'otel.logsEnabled',
-    'boolean',
-    'Observability',
-    'OTel log export enabled',
-    'Exports log records over OTLP in addition to the console transport.',
-    false,
-  ),
-  envKnob(
-    'otel.logBridge',
-    'boolean',
-    'Observability',
-    'Use the OTel log bridge',
-    'Emits through the OpenTelemetry logs bridge API rather than the direct exporter.',
-    false,
-  ),
-  envKnob(
-    'otel.exporterOtlpLogsEndpoint',
-    'string',
-    'Observability',
-    'OTLP logs endpoint',
-    'Signal-specific OTLP endpoint for LOGS. Read only when `OTEL_EXPORTER_OTLP_ENDPOINT` is unset; the signal-specific name wins per the OTel spec.',
-  ),
   envKnob(
     'otel.exporterOtlpProtocol',
     'string',
     'Observability',
     'OTLP protocol',
-    'Wire protocol for the OTLP log exporter (`http/json`, `http/protobuf`, `grpc`).',
+    'OTLP wire protocol (`http/json`, `http/protobuf`, `grpc`), read natively by the OpenTelemetry SDK. The gateway exports no logs over OTLP (TASK-1180).',
     'http/json',
-  ),
-  envKnob(
-    'otel.injectTraceContext',
-    'boolean',
-    'Observability',
-    'Inject trace context into logs',
-    'Stamps the active trace/span ids onto every log record so logs and traces correlate.',
-    true,
   ),
   envKnob(
     'otel.resourceAttributes',
@@ -430,18 +292,17 @@ const OBSERVABILITY: SettingDescriptor[] = [
     'OTel resource attributes',
     'Comma-separated `key=value` pairs merged into the OTel resource. Keep LOW-cardinality and PHI-free — resource attributes are attached to every exported record.',
   ),
-  // Read by `logging.service.ts:61` to LABEL log records. It is NOT the release
-  // version: build identity is baked into the image as `/app/build-info.json`
-  // and is deliberately not settable from configuration. Declared
-  // because the read is real and an undeclared read is invisible to operators —
-  // not as an invitation to set it.
+  // Read by `logging.service.ts` to LABEL log records (`version`). Unset ⇒ the
+  // `version` baked into the image's `/app/build-info.json`, else `unknown`
+  // (TASK-1180: every line carries a version). Declared because the read is
+  // real and an undeclared read is invisible to operators — not as an
+  // invitation to set it.
   envKnob(
     'serviceVersion',
     'string',
     'Process',
     'Service version label on logs',
-    'Version string stamped on log records. Build identity comes from the image’s `build-info.json`, never from this.',
-    '1.0.0',
+    'Overrides the `version` key on every log line. Unset ⇒ the version in the image’s `/app/build-info.json`, else `unknown`. Build identity itself is never set from configuration.',
   ),
   envKnob(
     'metricsPrefix',

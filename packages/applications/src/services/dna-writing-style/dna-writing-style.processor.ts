@@ -266,7 +266,7 @@ export class DnaWritingStyleProcessor extends WorkerHost {
       if (this.configResolver) {
         const { effective } = await this.configResolver.resolveEffectiveDnaStyleEnabled({ tenantId, doctorId });
         if (!effective) {
-          this.jobService.notifyFailed(job.data.jobId, 'DNA writing style is disabled for this doctor');
+          this.jobService.notifyFailed(job.data.jobId, 'DNA writing style is disabled for this doctor', { failureLogged: true });
           throw new Error('DNA writing style is disabled for this doctor (opt-out or tenant flag off)');
         }
       }
@@ -298,7 +298,7 @@ export class DnaWritingStyleProcessor extends WorkerHost {
         const memory = await this.loadMemorySamples(tenantId, doctorId, maxSamples);
 
         if (contextItems.length === 0 && memory.length === 0) {
-          this.jobService.notifyFailed(job.data.jobId, 'No text samples available');
+          this.jobService.notifyFailed(job.data.jobId, 'No text samples available', { failureLogged: true });
           throw new Error('No text samples available for DNA analysis');
         }
 
@@ -347,7 +347,7 @@ export class DnaWritingStyleProcessor extends WorkerHost {
         }
 
         if (pairs.length === 0) {
-          this.jobService.notifyFailed(job.data.jobId, 'No approved samples available');
+          this.jobService.notifyFailed(job.data.jobId, 'No approved samples available', { failureLogged: true });
           throw new Error('No approved text samples available for DNA analysis');
         }
 
@@ -439,8 +439,8 @@ export class DnaWritingStyleProcessor extends WorkerHost {
       if (analyst && !resolvedTemplate && !analyst.spec.primary.resolvedPrompt?.content) {
         const reason =
           'No DNA analysis instruction could be resolved: this tenant has authored no DNA_ANALYSIS prompt template and the platform analyst agent carries no compiled prompt.';
-        this.logger.error(reason);
-        this.jobService.notifyFailed(job.data.jobId, reason);
+        // TASK-1180 TS-7: no log here — the job wrapper (`runJobInContext`) writes the one failure line.
+        this.jobService.notifyFailed(job.data.jobId, reason, { failureLogged: true });
         throw new Error(reason);
       }
 
@@ -456,9 +456,8 @@ export class DnaWritingStyleProcessor extends WorkerHost {
       // the job instead.
       if ((this.promptTemplateRepository || analyst) && !outputSchema) {
         const reason = 'DNA analysis output schema could not be resolved; refusing to generate an unconstrained writing-style profile';
-        this.logger.error(`${reason} (template=${resolvedTemplate?.id ?? 'none'})`);
-        this.jobService.notifyFailed(job.data.jobId, reason);
-        throw new Error(reason);
+        this.jobService.notifyFailed(job.data.jobId, reason, { failureLogged: true });
+        throw Object.assign(new Error(reason), { templateId: resolvedTemplate?.id ?? 'none' });
       }
 
       await job.updateProgress(40);
@@ -475,7 +474,7 @@ export class DnaWritingStyleProcessor extends WorkerHost {
       try {
         parsed = JSON.parse(textResponse.content);
       } catch {
-        this.jobService.notifyFailed(job.data.jobId, 'DNA analysis returned an unparseable or non-conforming response');
+        this.jobService.notifyFailed(job.data.jobId, 'DNA analysis returned an unparseable or non-conforming response', { failureLogged: true });
         throw new Error('DNA analysis returned an unparseable or non-conforming response');
       }
 
@@ -488,7 +487,7 @@ export class DnaWritingStyleProcessor extends WorkerHost {
         // `sectionOrderPreference`) hard-fails the job; no partial recovery.
         DnaWritingStyleProcessor.normaliseSectionOrder(parsed, outputSchema);
         if (!DnaWritingStyleProcessor.conformsToSchema(parsed, outputSchema)) {
-          this.jobService.notifyFailed(job.data.jobId, 'DNA analysis returned an unparseable or non-conforming response');
+          this.jobService.notifyFailed(job.data.jobId, 'DNA analysis returned an unparseable or non-conforming response', { failureLogged: true });
           throw new Error('DNA analysis returned an unparseable or non-conforming response');
         }
         // After validation, so a tenant's closed schema cannot reject a value code measured.
@@ -509,7 +508,7 @@ export class DnaWritingStyleProcessor extends WorkerHost {
       } else {
         // Valid JSON but not an object (e.g. a bare string/number/array) and
         // no schema to validate against — nothing safe to persist.
-        this.jobService.notifyFailed(job.data.jobId, 'DNA analysis returned an unparseable or non-conforming response');
+        this.jobService.notifyFailed(job.data.jobId, 'DNA analysis returned an unparseable or non-conforming response', { failureLogged: true });
         throw new Error('DNA analysis returned an unparseable or non-conforming response');
       }
 
@@ -599,8 +598,8 @@ export class DnaWritingStyleProcessor extends WorkerHost {
         'DnaWritingStyleProcessor',
         error instanceof Error ? error.constructor.name : 'UnknownError',
       );
-      this.logger.error(`DNA report generation failed: ${error}`);
-      this.jobService.notifyFailed(job.data.jobId, `DNA generation failed: ${error}`);
+      // TASK-1180 TS-7: the job wrapper logs the failure once, with the Error.
+      this.jobService.notifyFailed(job.data.jobId, `DNA generation failed: ${error}`, { failureLogged: true });
       throw error;
     }
   }
@@ -1042,8 +1041,7 @@ export class DnaWritingStyleProcessor extends WorkerHost {
     const row = await this.agentRepository.findPlatformHiddenBySlug(this.databaseService.baseClient, DNA_WRITING_STYLE_ANALYST_SLUG);
     if (!row) {
       const reason = `DNA_ANALYST_AGENT_UNAVAILABLE: no published '${DNA_WRITING_STYLE_ANALYST_SLUG}' agent exists on the SYSTEM tenant. A platform administrator must publish (or promote) it before any tenant can build a writing-style profile.`;
-      this.logger.error(reason);
-      this.jobService.notifyFailed(jobId, reason);
+      this.jobService.notifyFailed(jobId, reason, { failureLogged: true });
       throw new ServiceUnavailableException({ code: 'DNA_ANALYST_AGENT_UNAVAILABLE', message: reason });
     }
 

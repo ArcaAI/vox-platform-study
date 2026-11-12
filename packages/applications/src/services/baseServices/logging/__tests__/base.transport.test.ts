@@ -43,10 +43,12 @@ class TestTransport extends BaseTransport {
 describe('BaseTransport', () => {
   const createEntry = (level: LogLevel, message: string = 'test message'): LogEntry => ({
     level,
-    levelNumber: { trace: 10, debug: 20, info: 30, warn: 40, error: 50, fatal: 60 }[level],
     message,
     timestamp: '2024-01-15T10:30:00.000Z',
-    timestampMs: 1705315800000,
+    logger: 'TestLogger',
+    serviceName: 'api',
+    serviceVersion: '1.0.0',
+    environment: 'test',
   });
 
   describe('constructor', () => {
@@ -186,7 +188,7 @@ describe('BaseTransport', () => {
       const formatted = transport.testFormatError(error);
 
       expect(formatted).toEqual({
-        name: 'Error',
+        type: 'Error',
         message: 'Test error message',
         stack: 'Error: Test error message\n    at test.ts:1:1',
       });
@@ -203,27 +205,27 @@ describe('BaseTransport', () => {
       expect((formatted as any).cause).toHaveProperty('message', 'Root cause');
     });
 
-    it('should handle plain objects', () => {
+    it('should render plain objects as a contract error (type + message + code)', () => {
       const transport = new TestTransport({ name: 'test' });
-      const errorObj = { code: 'ERR_001', details: 'Something went wrong' };
+      const errorObj = { code: 'ERR_001', message: 'Something went wrong' };
 
       const formatted = transport.testFormatError(errorObj);
 
-      expect(formatted).toEqual(errorObj);
+      expect(formatted).toEqual({ type: 'Error', message: 'Something went wrong', code: 'ERR_001' });
     });
 
     it('should handle string errors', () => {
       const transport = new TestTransport({ name: 'test' });
       const formatted = transport.testFormatError('String error');
 
-      expect(formatted).toEqual({ message: 'String error' });
+      expect(formatted).toEqual({ type: 'Error', message: 'String error' });
     });
 
     it('should handle number errors', () => {
       const transport = new TestTransport({ name: 'test' });
       const formatted = transport.testFormatError(500);
 
-      expect(formatted).toEqual({ message: '500' });
+      expect(formatted).toEqual({ type: 'Error', message: '500' });
     });
 
     it('should return undefined for null/undefined', () => {
@@ -245,20 +247,21 @@ describe('BaseTransport', () => {
         level: 'info',
         message: 'Test message',
         timestamp: '2024-01-15T10:30:00.000Z',
-        timestampMs: 1705315800000,
       });
+      expect(log).not.toHaveProperty('timestampMs');
     });
 
-    it('should include context when present', () => {
+    it('names the logger under `logger`, never `context` (TASK-1180)', () => {
       const transport = new TestTransport({ name: 'test' });
       const entry: LogEntry = {
         ...createEntry('info'),
-        context: 'UserService',
+        logger: 'UserService',
       };
 
       const log = transport.testToStructuredLog(entry);
 
-      expect(log.context).toBe('UserService');
+      expect(log.logger).toBe('UserService');
+      expect(log).not.toHaveProperty('context');
     });
 
     it('should include trace context when present', () => {
@@ -298,8 +301,6 @@ describe('BaseTransport', () => {
         serviceName: 'api',
         serviceVersion: '1.0.0',
         environment: 'production',
-        hostname: 'server-1',
-        pid: 12345,
       };
 
       const log = transport.testToStructuredLog(entry);
@@ -307,8 +308,8 @@ describe('BaseTransport', () => {
       expect(log.service).toBe('api');
       expect(log.version).toBe('1.0.0');
       expect(log.env).toBe('production');
-      expect(log.hostname).toBe('server-1');
-      expect(log.pid).toBe(12345);
+      expect(log).not.toHaveProperty('hostname');
+      expect(log).not.toHaveProperty('pid');
     });
 
     it('should format error when present', () => {
@@ -350,7 +351,7 @@ describe('BaseTransport', () => {
       const log = transport.testToStructuredLog(entry);
 
       // Should not have any extra keys from empty meta
-      const expectedKeys = ['level', 'message', 'timestamp', 'timestampMs'];
+      const expectedKeys = ['level', 'message', 'timestamp', 'service', 'version', 'env', 'logger'];
       expect(Object.keys(log).sort()).toEqual(expectedKeys.sort());
     });
   });

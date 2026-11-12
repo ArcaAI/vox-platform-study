@@ -285,7 +285,6 @@ export class SimplifiedMonitoringService implements IMonitoringService, OnModule
         latency: 0,
         details: {
           level: process.env.LOG_LEVEL || 'info',
-          fileEnabled: process.env.LOG_FILE_ENABLED || 'false',
         },
       });
 

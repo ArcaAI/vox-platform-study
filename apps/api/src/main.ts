@@ -1,4 +1,4 @@
-import { BuildInfoService, ILoggingService, IServiceReleaseService, loadEnv, SecretsService } from '@arcaai/applications';
+import { BuildInfoService, ILoggingService, IServiceReleaseService, loadEnv, LoggingService, SecretsService } from '@arcaai/applications';
 import { LogLevel } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { WsAdapter } from '@nestjs/platform-ws';
@@ -44,7 +44,7 @@ export { isOriginAllowed };
 // while the module graph is being constructed (a secret that fails to warm, a
 // provider that throws) used to happen before any handler existed and died
 // without a line. Until the logging service exists a crash is written to
-// stderr as one JSON line; `attachLogger` below routes it through the logging
+// stdout as one contract JSON line; `attachLogger` below routes it through the logging
 // service from then on. Both paths flush the logger and OpenTelemetry, bounded.
 const crashHandlers = registerCrashHandlers(undefined, { flushOtel });
 
@@ -63,6 +63,12 @@ async function bootstrap() {
   // after loadEnv() and before NestFactory.create(), so a missing env-tier var
   // fails fast at boot with the full list of problems.
   loadEnv();
+
+  // TASK-1180 TS-2: from here a crash is a contract JSON line. Until the DI
+  // logger exists (it replaces this one below), a standalone LoggingService
+  // writes it — so a provider that throws inside `NestFactory.create()` no
+  // longer exits through Nest's plain-text logger.
+  crashHandlers.attachLogger(new LoggingService());
 
   // PHI-safe telemetry: refuse to boot in production unless
   // OTel GenAI content-capture is pinned off. Placed immediately after
@@ -119,6 +125,10 @@ async function bootstrap() {
     bufferLogs: true,
     rawBody: true,
     forceCloseConnections: isDevelopment,
+    // TASK-1180 TS-2: a module-graph failure REJECTS (→ the crash handler's
+    // one fatal JSON line, flushed) instead of Nest logging plain text and
+    // calling `process.abort()`.
+    abortOnError: false,
   });
 
   // Get the custom logging service and set it as the global logger

@@ -58,7 +58,8 @@ describe('LoggingService ambient correlation', () => {
   let t: RecordingTransport;
 
   beforeEach(() => {
-    process.env = { ...hermeticLoggingEnv(originalEnv), LOG_CONSOLE_ENABLED: 'false', LOG_FILE_ENABLED: 'false' };
+    process.env = { ...hermeticLoggingEnv(originalEnv), LOG_FORMAT: 'json' };
+    vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     service = new LoggingService();
     t = new RecordingTransport();
     service.addTransport(t);
@@ -145,7 +146,7 @@ describe('LoggingService ambient correlation', () => {
   });
 
   it('the JSON line carries userId and credentialClass as top-level keys', () => {
-    const console = new ConsoleTransport({ name: 'console', json: true, level: 'trace' });
+    const console = new ConsoleTransport({ name: 'console', format: 'json', level: 'trace' });
     const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     service.addTransport(console);
 

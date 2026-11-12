@@ -10,7 +10,7 @@
  * It boots an application CONTEXT (no HTTP listener). Env loading, the PHI
  * telemetry guard and the crash handlers mirror `main.ts`.
  */
-import { ILoggingService, loadEnv } from '@arcaai/applications';
+import { ILoggingService, LoggingService, loadEnv } from '@arcaai/applications';
 import { LogLevel } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { assertGenaiContentCaptureDisabled } from './bootstrap/genai-content-capture-audit';
@@ -33,6 +33,8 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.createApplicationContext(ModelPublisherWorkerModule, {
     logger: logLevels(process.env.LOG_LEVEL ?? 'info'),
     bufferLogs: true,
+    // TASK-1180 TS-2/TS-3: a module-graph failure rejects into the catch below (one fatal JSON line).
+    abortOnError: false,
   });
 
   const loggingService = app.get(ILoggingService);
@@ -61,7 +63,10 @@ async function bootstrap(): Promise<void> {
   loggingService.info('Model publisher worker started — consuming the DownloadAiModel queue', undefined, 'ModelPublisher');
 }
 
-void bootstrap().catch((error: unknown) => {
-  console.error('[ModelPublisher] Failed to start:', error);
+void bootstrap().catch(async (error: unknown) => {
+  // Before the module graph exists there is no DI logger; a standalone one still writes a contract line.
+  const logger = new LoggingService();
+  logger.fatal('Model publisher worker failed to start', { error }, 'ModelPublisher');
+  await logger.flush();
   process.exit(1);
 });

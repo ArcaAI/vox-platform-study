@@ -5,6 +5,29 @@ import { PolicyEngine, AppAbility } from './policy.engine';
 import { IActiveUserContext } from '../interfaces';
 
 /**
+ * TASK-1180 TS-7: this guard does not log its rejections. It attaches the
+ * reason to the exception it throws, under the global-registry symbol the
+ * gateway's terminal filter (`apps/api/src/filters/failure-log.ts`) reads, and
+ * that filter writes the ONE failure line (same pattern as `UnifiedAuthGuard`).
+ * Non-enumerable, so it never reaches a response body.
+ */
+const FAILURE_LOG_CONTEXT = Symbol.for('hope.failureLogContext');
+
+function withFailureLog<E>(err: E, ctx: Record<string, unknown>): E {
+  if (err !== null && typeof err === 'object') {
+    const previous = (err as Record<symbol, Record<string, unknown> | undefined>)[FAILURE_LOG_CONTEXT] ?? {};
+    Object.defineProperty(err, FAILURE_LOG_CONTEXT, { value: { ...previous, ...ctx }, enumerable: false, configurable: true, writable: true });
+  }
+  return err;
+}
+
+/** The route TEMPLATE, never the URL (which carries the query string and raw ids; TS-8). */
+function routeOf(request: { route?: { path?: unknown } } | undefined): string {
+  const path = request?.route?.path;
+  return typeof path === 'string' && path.length > 0 ? path : '<unmatched>';
+}
+
+/**
  * Metadata key for required permissions
  */
 export const REQUIRED_PERMISSIONS_KEY = 'required_permissions';
@@ -103,11 +126,10 @@ export class AuthorizationGuard implements CanActivate {
       const isAdminRoute = typeof path === 'string' && /^\/(api\/v\d+\/)?admin\//.test(path);
 
       if (isAdminRoute) {
-        this.logger.warn({
-          message: 'Phase 0 Item 3: refused admin route with no @CanManage / @Authorize decorator',
-          path,
+        throw withFailureLog(new ForbiddenException('Admin routes require an explicit permission decorator.'), {
+          reason: 'admin_route_without_permission_decorator',
+          route: routeOf(httpRequest),
         });
-        throw new ForbiddenException('Admin routes require an explicit permission decorator.');
       }
       return true;
     }
@@ -119,16 +141,10 @@ export class AuthorizationGuard implements CanActivate {
     const user = this.cls.get('user');
     const request = context.switchToHttp().getRequest();
     const method = request?.method;
-    const path = request?.url;
+    const route = routeOf(request);
 
     if (!user) {
-      this.logger.warn({
-        message: 'Authorization failed',
-        reason: 'no_user_in_context',
-        method,
-        path,
-      });
-      throw new ForbiddenException('Authentication required');
+      throw withFailureLog(new ForbiddenException('Authentication required'), { reason: 'no_user_in_context', route });
     }
 
     // Build ability using PolicyEngine
@@ -140,15 +156,8 @@ export class AuthorizationGuard implements CanActivate {
         params: request.params,
       });
     } catch (error) {
-      this.logger.error({
-        message: 'Ability build failed',
-        userId: user.id,
-        tenantId: user.tenantId,
-        method,
-        path,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      throw new ForbiddenException('Authorization failed');
+      // A 403 to the caller, but a server-side failure: the one line stays at `error`, with the original error.
+      throw withFailureLog(new ForbiddenException('Authorization failed'), { reason: 'ability_build_failed', level: 'error', error, route });
     }
 
     // Store ability in request and CLS context for later use
@@ -168,17 +177,13 @@ export class AuthorizationGuard implements CanActivate {
       const denied = results.filter((r) => !r.allowed);
       const message = this.buildDeniedMessage(mode, required, denied);
 
-      this.logger.warn({
-        message: 'Access denied',
-        userId: user.id,
-        tenantId: user.tenantId,
-        method,
-        path,
+      throw withFailureLog(new ForbiddenException(message), {
+        reason: 'permission_denied',
+        route,
         mode,
         requiredPermissions: required.map((p) => `${p.action}:${p.subject}`),
         deniedPermissions: denied.map((d) => `${d.permission.action}:${d.permission.subject}`),
       });
-      throw new ForbiddenException(message);
     }
 
     this.logger.debug({
@@ -186,7 +191,7 @@ export class AuthorizationGuard implements CanActivate {
       userId: user.id,
       tenantId: user.tenantId,
       method,
-      path,
+      route,
       mode,
       permissions: required.map((p) => `${p.action}:${p.subject}`),
     });

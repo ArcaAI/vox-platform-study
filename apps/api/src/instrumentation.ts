@@ -1,8 +1,6 @@
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { getNodeAutoInstrumentations } from '@opentelemetry/auto-instrumentations-node';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-grpc';
-import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-grpc';
-import { BatchLogRecordProcessor } from '@opentelemetry/sdk-logs';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic-conventions';
 import { PrismaInstrumentation } from '@prisma/instrumentation';
@@ -52,8 +50,11 @@ if (!plan.sdkEnabled) {
     // A service that severed its neighbours' traces to save its own export
     // volume would be a worse outcome than the volume.
     ...(plan.tracesEnabled ? { traceExporter: new OTLPTraceExporter({ url: endpoint }) } : { spanProcessors: [] }),
-    // BatchLogRecordProcessor takes an options object, not a positional exporter.
-    logRecordProcessors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter({ url: endpoint }) })],
+    // TASK-1180 (CP-1 / OD-2): no logs over OTLP. Lines leave this process on
+    // stdout only; the node agent and the OTel Collector ship them. The list is
+    // EMPTY rather than absent on purpose: absent, NodeSDK builds its default
+    // OTLP log exporter from OTEL_LOGS_EXPORTER (same trick as `spanProcessors`).
+    logRecordProcessors: [],
     instrumentations: [
       getNodeAutoInstrumentations({
         '@opentelemetry/instrumentation-fs': { enabled: false },

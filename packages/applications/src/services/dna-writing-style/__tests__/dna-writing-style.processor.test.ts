@@ -339,18 +339,14 @@ describe('DnaWritingStyleProcessor', () => {
 
       await processor.process(createMockJob({ tenantId: 'tenant-real-789', textSamples: ['sample'] }) as never);
 
-      expect(mockHttpService.axiosRef.post).toHaveBeenCalledWith(
-        'http://localhost:8862/api/v1/generate',
-        expect.any(Object),
-        {
-          timeout: 120000,
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Service-Token': '',
-            'X-Tenant-Id': 'tenant-real-789',
-          },
+      expect(mockHttpService.axiosRef.post).toHaveBeenCalledWith('http://localhost:8862/api/v1/generate', expect.any(Object), {
+        timeout: 120000,
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Service-Token': '',
+          'X-Tenant-Id': 'tenant-real-789',
         },
-      );
+      });
     });
 
     it('should succeed gathering from ContextItems when no textSamples provided', async () => {
@@ -414,7 +410,9 @@ describe('DnaWritingStyleProcessor', () => {
 
       await expect(processor.process(createMockJob({ textSamples: ['sample'] }) as never)).rejects.toThrow(/unparseable or non-conforming/i);
 
-      expect(mockJobService.notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('unparseable or non-conforming'));
+      expect(mockJobService.notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('unparseable or non-conforming'), {
+        failureLogged: true,
+      });
       expect(mockDnaReportRepo.create).not.toHaveBeenCalled();
     });
 
@@ -899,7 +897,7 @@ describe('DnaWritingStyleProcessor', () => {
 
       await expect(processor.process(createMockJob({ textSamples: ['sample'] }) as never)).rejects.toThrow('Connection refused');
 
-      expect(mockJobService.notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('Connection refused'));
+      expect(mockJobService.notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('Connection refused'), { failureLogged: true });
     });
 
     it('should notify failed and re-throw on TEXT timeout', async () => {
@@ -908,7 +906,7 @@ describe('DnaWritingStyleProcessor', () => {
 
       await expect(processor.process(createMockJob({ textSamples: ['sample'] }) as never)).rejects.toThrow('timeout');
 
-      expect(mockJobService.notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('timeout'));
+      expect(mockJobService.notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('timeout'), { failureLogged: true });
     });
 
     it('should throw when no text samples and no ContextItems found', async () => {
@@ -916,7 +914,7 @@ describe('DnaWritingStyleProcessor', () => {
 
       await expect(processor.process(createMockJob({}) as never)).rejects.toThrow('No text samples available for DNA analysis');
 
-      expect(mockJobService.notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('No text samples'));
+      expect(mockJobService.notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('No text samples'), { failureLogged: true });
     });
 
     it('should notify failed with correct jobId from payload', async () => {
@@ -928,7 +926,7 @@ describe('DnaWritingStyleProcessor', () => {
         // expected
       }
 
-      expect(mockJobService.notifyFailed).toHaveBeenCalledWith('specific-job-42', expect.any(String));
+      expect(mockJobService.notifyFailed).toHaveBeenCalledWith('specific-job-42', expect.any(String), { failureLogged: true });
     });
   });
 
@@ -1225,7 +1223,7 @@ describe('DnaWritingStyleProcessor', () => {
       expect(configResolver.resolveEffectiveDnaStyleEnabled).toHaveBeenCalledWith(
         expect.objectContaining({ tenantId: 'tenant-1', doctorId: 'doctor-1' }),
       );
-      expect(mockJobService.notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('disabled'));
+      expect(mockJobService.notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('disabled'), { failureLogged: true });
       // gated out BEFORE the corpus is even fetched
       expect(mockContextItemRepo.findFinalSummariesByDoctor).not.toHaveBeenCalled();
     });
@@ -1245,7 +1243,7 @@ describe('DnaWritingStyleProcessor', () => {
       expect(configResolver.resolveEffectiveDnaStyleEnabled).toHaveBeenCalledWith(
         expect.objectContaining({ tenantId: 'tenant-1', doctorId: 'doctor-1' }),
       );
-      expect(mockJobService.notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('disabled'));
+      expect(mockJobService.notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('disabled'), { failureLogged: true });
       expect(mockHttpService.axiosRef.post).not.toHaveBeenCalled();
     });
   });
@@ -1310,7 +1308,7 @@ describe('DnaWritingStyleProcessor', () => {
       await expect(proc.process(createMockJob({ textSamples: ['Patient John Smith.'] }) as never)).rejects.toThrow();
 
       expect(mockHttpService.axiosRef.post).not.toHaveBeenCalled();
-      expect(mockJobService.notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('guardrail unreachable'));
+      expect(mockJobService.notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('guardrail unreachable'), { failureLogged: true });
     });
 
     /**
@@ -1321,7 +1319,7 @@ describe('DnaWritingStyleProcessor', () => {
      * `ner.processor.ts` — a dependency whose absence is indistinguishable from
      * "nothing to redact". The dependency is now REQUIRED (Nest fails at boot
      * without `PhiRedactionServiceModule`) and the call site aborts.
- */
+     */
     it('FAIL-CLOSED: an unwired redactor aborts the job — the raw corpus is never posted to TEXT', async () => {
       const proc = buildProcessorWithPhiRedactor(undefined);
       primeStorageMocks();

@@ -272,7 +272,9 @@ describe('DnaWritingStyleProcessor — PHI containment ', () => {
 
     await expect(buildProcessor().process(createMockJob({ textSamples: ['sample'] }) as never)).rejects.toThrow(/unparseable or non-conforming/i);
 
-    expect(mockJobService.notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('unparseable or non-conforming'));
+    expect(mockJobService.notifyFailed).toHaveBeenCalledWith('job-1', expect.stringContaining('unparseable or non-conforming'), {
+      failureLogged: true,
+    });
     expect(mockDnaReportRepo.create).not.toHaveBeenCalled();
     expect(mockDnaVersionRepo.create).not.toHaveBeenCalled();
   });

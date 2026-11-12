@@ -5,6 +5,7 @@
  * for consultation AI processing (pre-summary, summary, NER extraction).
  */
 
+import { Logger } from '@nestjs/common';
 import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest';
 import { Queue, Job } from 'bullmq';
 import { Observable, Subject, finalize } from 'rxjs';
@@ -57,11 +58,7 @@ describe('ConsultationJobService', () => {
     mockCacheService = createMockCacheService();
     mockRedisSubscriber = createMockRedisSubscriber();
 
-    service = new ConsultationJobService(
-      mockPreSummaryQueue as unknown as Queue,
-      mockCacheService as any,
-      mockRedisSubscriber as any,
-    );
+    service = new ConsultationJobService(mockPreSummaryQueue as unknown as Queue, mockCacheService as any, mockRedisSubscriber as any);
   });
 
   // ===========================================================================
@@ -659,6 +656,31 @@ describe('ConsultationJobService', () => {
       await service.notifyFailed('job-123', longError);
 
       expect(mockCacheService.setex).toHaveBeenCalled();
+    });
+
+    it('writes no second failure line when the job wrapper already logs it (TASK-1180 TS-7)', async () => {
+      mockCacheService.get.mockResolvedValue(
+        JSON.stringify({ jobId: 'job-123', type: 'SUMMARY', status: 'RUNNING', progress: 1, createdAt: new Date() }),
+      );
+      const errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+      await service.notifyFailed('job-123', 'TEXT service timeout', { failureLogged: true });
+
+      expect(errorSpy).not.toHaveBeenCalled();
+      expect(mockCacheService.setex).toHaveBeenCalledWith('consultation_job:job-123', 86400, expect.stringContaining('"status":"FAILED"'));
+      errorSpy.mockRestore();
+    });
+
+    it('a status-only settle (no job wrapper) writes exactly one failure line', async () => {
+      mockCacheService.get.mockResolvedValue(
+        JSON.stringify({ jobId: 'job-123', type: 'SUMMARY', status: 'RUNNING', progress: 1, createdAt: new Date() }),
+      );
+      const errorSpy = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+      await service.notifyFailed('job-123', 'NOTE_GENERATION_FAILED');
+
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      errorSpy.mockRestore();
     });
 
     it('should do nothing when job not found', async () => {
