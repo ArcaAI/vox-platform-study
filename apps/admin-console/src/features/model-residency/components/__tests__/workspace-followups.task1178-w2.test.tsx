@@ -140,7 +140,7 @@ describe('Operations count on the tab strip (F-5)', () => {
   });
 
   it('shows no count when nothing is in flight', async () => {
-    const urls = stubShellFetch({ placement: { ...PLACEMENT_VIEW, request: makePlacementRequest({ status: 'applied' }) } });
+    const urls = stubShellFetch({ placement: { ...PLACEMENT_VIEW, request: makePlacementRequest({ status: 'running' }) } });
     renderWithProviders(<ModelResidencyScreen />);
     await waitFor(() => expect(count(urls, '/admin/model-residency/vllm/placement')).toBeGreaterThan(0));
     await screen.findByRole('heading', { name: 'Capacity by node' });
