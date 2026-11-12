@@ -156,6 +156,7 @@ test.describe('TASK-1178 — model residency workspace', () => {
       expect(new Set(keys).size).toBe(keys.length);
       for (const row of body.data) {
         expect(Object.keys(row).sort()).toEqual([
+          'concurrency',
           'controls',
           'health',
           'key',
@@ -173,6 +174,11 @@ test.describe('TASK-1178 — model residency workspace', () => {
         expect(HEALTH).toContain(row.health);
         expect(Object.keys(row.resources).sort()).toEqual(['cards', 'cpuCores', 'vramReservedMiB']);
         expect(['manual', 'autoscale']).toContain(row.scaling.mode);
+        // C-2 amendment (wave 2): measured vLLM concurrency, null elsewhere.
+        if (row.concurrency !== null) {
+          expect(row.key.startsWith('vllm:')).toBe(true);
+          expect(Object.keys(row.concurrency).sort()).toEqual(['inflight', 'limit']);
+        }
         expect(row.scaling.enforced).toBe(false);
         expect(Array.isArray(row.models)).toBe(true);
         expect(Array.isArray(row.uses)).toBe(true);
