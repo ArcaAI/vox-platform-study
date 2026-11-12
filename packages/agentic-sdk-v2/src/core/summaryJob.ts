@@ -13,6 +13,7 @@
  * Internal module — not exported from the package barrels.
  */
 
+import { reportInternalError } from './logger/internalError';
 import { CONSULTATION_JOB_ENDPOINTS, SUMMARY_ENDPOINTS } from './constants';
 import type { ConsultationJob } from '../types/consultation-job';
 import type { AsyncJobResponse, SummaryGenerationOptions, SummaryResponse } from '../types/summary';
@@ -69,8 +70,9 @@ function warnDropped(kind: SummaryJobKind, keys: string[]): void {
   const fresh = keys.filter((key) => !warnedDrops.has(`${kind}:${key}`));
   if (fresh.length === 0) return;
   for (const key of fresh) warnedDrops.add(`${kind}:${key}`);
-  console.warn(
-    `[@arcaai/vox] ${kind} generation: dropped ${fresh.map((k) => `\`${k}\``).join(', ')} — not accepted by the gateway's ` +
+  reportInternalError(
+    '@arcaai/vox',
+    `${kind} generation: dropped ${fresh.map((k) => `\`${k}\``).join(', ')} — not accepted by the gateway's ` +
       `${kind === 'summary' ? 'GenerateSummaryRequest' : 'GeneratePreSummaryRequest'} (a 400 if sent). ` +
       'The department is read from the consultation, never from the request.' +
       (fresh.some((key) => key === 'transcript' || key === 'transcription')

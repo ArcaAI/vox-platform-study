@@ -5,6 +5,7 @@
  * Handles iOS Safari suspended state and provides shared AudioContext access.
  */
 
+import { getLogger } from '../utils/logger.js';
 import { getAudioContextConstructor, isBrowser } from '../utils/browserSupport.js';
 import { RoomError, RoomErrorCode, type RoomOptions } from '../types/index.js';
 import { RoomResumeTimeoutError, RoomSampleRateMismatchError } from './RoomErrors.js';
@@ -175,7 +176,7 @@ export class AudioContextManager {
       AudioContextManager.diagnosticLogger.warn(message, context);
       return;
     }
-    console.warn(message);
+    getLogger().warn(message);
   }
 
   /**
@@ -286,7 +287,7 @@ export class AudioContextManager {
     const heldByDifferentTenant = this.referenceCount > 1 && [...this.acquiredTenantIds].some((id) => id !== tenantId);
 
     if (heldByDifferentTenant) {
-      console.warn(
+      AudioContextManager.warn(
         `[AudioContextManager] acquire() called by tenant "${tenantId}" while the ` +
           `process-wide AudioContext is still held by a different tenant ` +
           `(${[...this.acquiredTenantIds].join(', ')}). The AudioContext is a single ` +

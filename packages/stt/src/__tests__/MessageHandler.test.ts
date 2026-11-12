@@ -5,6 +5,7 @@
  * @vitest-environment jsdom
  */
 
+import { setLogger } from '@arcaai/room';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { MessageHandler, type MessageHandlerCallbacks } from '../websocket/MessageHandler.js';
 import type { WSInboundMessage } from '../types/index.js';
@@ -242,7 +243,8 @@ describe('MessageHandler', () => {
 
   describe('handleMessage - unknown type', () => {
     it('should ignore unknown message types', () => {
-      const consoleSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const consoleSpy = vi.fn();
+      setLogger({ debug: vi.fn(), info: vi.fn(), warn: consoleSpy, error: vi.fn() });
 
       // @ts-expect-error - Testing unknown message type
       const message: WSInboundMessage = {
@@ -252,14 +254,14 @@ describe('MessageHandler', () => {
 
       handler.handleMessage(message);
 
-      expect(consoleSpy).toHaveBeenCalledWith('Unknown STT WebSocket message type:', 'unknown_type');
+      expect(consoleSpy).toHaveBeenCalledWith('stt.ws.unknown_message_type', { type: 'unknown_type' });
       expect(callbacks.onConnected).not.toHaveBeenCalled();
       expect(callbacks.onTranscription).not.toHaveBeenCalled();
       expect(callbacks.onKeepAlive).not.toHaveBeenCalled();
       expect(callbacks.onStopped).not.toHaveBeenCalled();
       expect(callbacks.onError).not.toHaveBeenCalled();
 
-      consoleSpy.mockRestore();
+      setLogger(null);
     });
   });
 
@@ -282,24 +284,26 @@ describe('MessageHandler', () => {
     });
 
     it('should return null for invalid JSON', () => {
-      const consoleSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const consoleSpy = vi.fn();
+      setLogger({ debug: vi.fn(), info: vi.fn(), warn: consoleSpy, error: vi.fn() });
 
       const result = handler.parseMessage('invalid json {');
 
       expect(result).toBeNull();
       expect(consoleSpy).toHaveBeenCalled();
 
-      consoleSpy.mockRestore();
+      setLogger(null);
     });
 
     it('should return null for empty string', () => {
-      const consoleSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const consoleSpy = vi.fn();
+      setLogger({ debug: vi.fn(), info: vi.fn(), warn: consoleSpy, error: vi.fn() });
 
       const result = handler.parseMessage('');
 
       expect(result).toBeNull();
 
-      consoleSpy.mockRestore();
+      setLogger(null);
     });
 
     it('should handle complex nested structures', () => {
@@ -344,7 +348,8 @@ describe('MessageHandler', () => {
     });
 
     it('should not call any callback for invalid JSON', () => {
-      const consoleSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const consoleSpy = vi.fn();
+      setLogger({ debug: vi.fn(), info: vi.fn(), warn: consoleSpy, error: vi.fn() });
 
       handler.handleRawMessage('not valid json');
 
@@ -354,7 +359,7 @@ describe('MessageHandler', () => {
       expect(callbacks.onStopped).not.toHaveBeenCalled();
       expect(callbacks.onError).not.toHaveBeenCalled();
 
-      consoleSpy.mockRestore();
+      setLogger(null);
     });
 
     it('should handle multiple raw messages', () => {

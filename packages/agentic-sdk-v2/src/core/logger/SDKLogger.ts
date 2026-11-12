@@ -32,6 +32,8 @@ import type {
 } from './types';
 import { LOG_LEVEL_VALUES } from './types';
 import { ConsoleTransport } from './transports/console.transport';
+import { isProductionEnvironment } from './environment';
+import { reportInternalError, setInternalErrorHandler } from './internalError';
 import { HighlightTransport } from './transports/highlight.transport';
 import { ClarityTransport } from './transports/clarity.transport';
 import { LokiTransport } from './transports/loki.transport';
@@ -91,6 +93,7 @@ export class SDKLogger implements ISDKLogger {
   constructor(config: Partial<LoggerConfig> = {}) {
     this.config = { ...DEFAULT_CONFIG, ...config };
     this.resourceInfo = this.buildResourceInfo();
+    if (this.config.onInternalError) setInternalErrorHandler(this.config.onInternalError);
 
     // Auto-generate correlation ID if enabled
     if (this.config.autoCorrelationId) {
@@ -152,11 +155,15 @@ export class SDKLogger implements ISDKLogger {
    */
   private initializeTransports(): void {
     // Console transport
-    if (this.config.console?.enabled !== false) {
+    // TASK-1180 FE-3: warn by default in development / undeclared environments, silent in
+    // production. More output is an explicit `console.level` opt-in (or `debug: true`).
+    const consoleLevel = this.config.console?.level ?? (this.config.debug ? this.config.level : 'warn');
+    const consoleSilent = this.config.console?.level === undefined && isProductionEnvironment(this.config.environment);
+    if (this.config.console?.enabled !== false && !consoleSilent) {
       this.transports.push(
         new ConsoleTransport({
           enabled: true,
-          level: this.config.console?.level || this.config.level,
+          level: consoleLevel,
           colorize: this.config.console?.colorize ?? this.config.debug,
           prettyPrint: this.config.console?.prettyPrint ?? this.config.debug,
           includeTimestamp: this.config.console?.includeTimestamp ?? true,
@@ -401,7 +408,7 @@ export class SDKLogger implements ISDKLogger {
       try {
         transport.log(safeEntry);
       } catch (err) {
-        console.error(`[SDKLogger] Transport ${transport.name} failed:`, err);
+        reportInternalError('SDKLogger', `Transport ${transport.name} failed`, err);
       }
     }
   }
@@ -620,7 +627,7 @@ export class SDKLogger implements ISDKLogger {
     this.transports.push(transport);
     if (this.initialized) {
       transport.initialize().catch((err) => {
-        console.error(`[SDKLogger] Failed to initialize transport ${transport.name}:`, err);
+        reportInternalError('SDKLogger', `Failed to initialize transport ${transport.name}`, err);
       });
     }
   }

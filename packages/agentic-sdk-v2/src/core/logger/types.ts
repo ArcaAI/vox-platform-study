@@ -420,6 +420,12 @@ export interface LoggerConfig {
   defaultContext?: string;
   /** Sensitive fields to redact */
   redactFields?: string[];
+
+  /**
+   * Receives the SDK's own diagnostics (a transport that failed to flush or start). Without one
+   * they go to `console.warn` outside production and nowhere in production (TASK-1180 FE-7).
+   */
+  onInternalError?: (info: { scope: string; message: string; error?: { name: string; message: string } }) => void;
   /** Maximum message length */
   maxMessageLength?: number;
   /** Enable auto correlation ID generation */

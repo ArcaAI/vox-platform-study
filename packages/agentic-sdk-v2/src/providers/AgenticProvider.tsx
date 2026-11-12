@@ -29,6 +29,7 @@ import { ModelRegistry } from '../core/ModelRegistry';
 import { ConfigManager } from '../core/ConfigManager';
 import type { AppConfig, DeepPartial } from '../core/ConfigSchema';
 import { createSDKLogger, installGlobalCapture, toSDKLogger, SDKLogger, type ISDKLogger, type LoggerConfig } from '../core/logger';
+import { reportInternalError } from '../core/logger/internalError';
 import { useStore } from 'zustand';
 import { createAgenticStore, AgenticStoreContext, type AgenticStoreApi } from '../store';
 import { DEFAULT_AUDIO_CONFIG, DEFAULT_PERSONALIZATION_CONFIG } from '../types';
@@ -350,7 +351,7 @@ export function AgenticProvider({ config, children }: AgenticProviderProps) {
     // is therefore deliberately NOT wired — the console transport already
     // serves as the base sink.
     sdkLogger?.initialize().catch((err) => {
-      console.error('[AgenticProvider] Logger initialization failed:', err);
+      reportInternalError('AgenticProvider', 'Logger initialization failed', err);
     });
 
     // Bridge browser-wide telemetry (console.*, uncaught errors, unhandled

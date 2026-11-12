@@ -246,6 +246,10 @@ export {
 
 export {
   // Debug Logger
+  setLogger,
+  getLogger,
+  errorName,
+  type RoomLogger,
   debugLog,
   debugLogConfig,
   debugLogTranscript,

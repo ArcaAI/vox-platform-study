@@ -4,6 +4,7 @@
  * Handles parsing and routing of WebSocket messages from the STT service.
  */
 
+import { getLogger } from '@arcaai/room';
 import type { WSInboundMessage, TranscriptionResult } from '../types/index.js';
 
 /**
@@ -93,7 +94,7 @@ export class MessageHandler {
 
       default:
         // Unknown message type - ignore
-        console.warn('Unknown STT WebSocket message type:', (message as { type: string }).type);
+        getLogger().warn('stt.ws.unknown_message_type', { type: String((message as { type: unknown }).type).slice(0, 64) });
     }
   }
 
@@ -104,7 +105,7 @@ export class MessageHandler {
     try {
       return JSON.parse(data) as WSInboundMessage;
     } catch {
-      console.warn('Failed to parse STT WebSocket message:', data);
+      getLogger().warn('stt.ws.unparseable_message', { length: data.length });
       return null;
     }
   }

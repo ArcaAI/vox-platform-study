@@ -22,6 +22,10 @@
  * `BuildInfoService`.
  */
 
+import { createLogger } from '@/server/logger';
+
+const log = createLogger('instrumentation');
+
 const DEFAULT_BUILD_INFO_PATH = '/app/build-info.json';
 
 /** "heartbeats every 5 minutes". */
@@ -45,6 +49,24 @@ function isBuildInfoShaped(value: unknown): value is BuildInfo {
   if (typeof value !== 'object' || value === null) return false;
   const record = value as Record<string, unknown>;
   return (['service', 'version', 'gitBranch', 'gitCommitSha', 'buildAt'] as const).every((key) => typeof record[key] === 'string');
+}
+
+let buildInfoFallbackNoted = false;
+
+/** Once per process: the file is read on every heartbeat, and its absence does not change between them. */
+function noteBuildInfoFallback(reason: string): void {
+  if (buildInfoFallbackNoted) return;
+  buildInfoFallbackNoted = true;
+  log.warn('Build info unavailable, registering a placeholder identity', { path: DEFAULT_BUILD_INFO_PATH, reason });
+}
+
+/** What the last registration attempt looked like. A line is written only when this changes. */
+let lastRegistrationState: string | undefined;
+
+function noteRegistration(state: string, write: () => void): void {
+  if (state === lastRegistrationState) return;
+  lastRegistrationState = state;
+  write();
 }
 
 /**
@@ -80,9 +102,9 @@ async function readBuildInfo(): Promise<BuildInfo> {
         ciPipelineUrl: parsed.ciPipelineUrl ?? null,
       };
     }
-    console.warn(`[service-release] ${DEFAULT_BUILD_INFO_PATH} does not match the build-info contract; falling back`);
-  } catch (error) {
-    console.warn(`[service-release] could not read ${DEFAULT_BUILD_INFO_PATH}; falling back:`, (error as Error)?.message ?? error);
+    noteBuildInfoFallback('does not match the build-info contract');
+  } catch {
+    noteBuildInfoFallback('could not be read');
   }
   return fallback;
 }
@@ -115,7 +137,7 @@ async function resolveInstanceId(): Promise<string> {
   return `${hostname()}:${process.pid}`;
 }
 
-async function registerOnce(): Promise<void> {
+export async function registerOnce(): Promise<void> {
   // Gateway origin: the SAME server-side var the BFF proxy
   // (`src/app/api/hope/[...path]/route.ts`) forwards to — `API_URL`
   // (`.env.sample` "Gateway origin (server side)"). No new env var.
@@ -156,13 +178,16 @@ async function registerOnce(): Promise<void> {
       body: JSON.stringify(payload),
       signal: controller.signal,
     });
-    if (!response.ok) {
-      console.warn('[service-release] registration rejected', response.status);
+    if (response.ok) {
+      noteRegistration('registered', () => log.info('Service release registered', { gatewayOrigin }));
+    } else {
+      noteRegistration(`rejected:${response.status}`, () => log.warn('Service release registration rejected', { status: response.status, gatewayOrigin }));
     }
   } catch (error) {
-    // NEVER throws past this point — a down/unreachable/timed-out
-    // gateway logs a warning and the process keeps serving traffic.
-    console.warn('[service-release] registration failed (non-fatal):', (error as Error)?.message ?? error);
+    // NEVER throws past this point: a down, unreachable or timed-out gateway is one warning per
+    // state change and the process keeps serving traffic. The error message is not logged.
+    const type = error instanceof Error ? error.name : 'Error';
+    noteRegistration(`failed:${type}`, () => log.warn('Service release registration failed', { gatewayOrigin, error: { type } }));
   } finally {
     clearTimeout(timer);
   }
@@ -179,7 +204,7 @@ let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
 export function register(): void {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return;
 
-  console.warn(`[admin-console] browser gateway origin: ${process.env.CONSOLE_GATEWAY_ORIGIN || 'same-origin (CONSOLE_GATEWAY_ORIGIN not set)'}`);
+  log.info('Browser gateway origin resolved', { gatewayOrigin: process.env.CONSOLE_GATEWAY_ORIGIN || 'same-origin' });
 
   // Fire-and-forget initial registration.
   void registerOnce();
@@ -196,4 +221,42 @@ export function register(): void {
   };
   process.once('SIGTERM', stop);
   process.once('SIGINT', stop);
+}
+
+interface RequestErrorRequest {
+  path: string;
+  method: string;
+  headers: Record<string, string | string[] | undefined>;
+}
+
+interface RequestErrorContext {
+  routerKind: string;
+  routePath: string;
+  routeType: string;
+  renderSource?: string;
+}
+
+const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
+
+/**
+ * Next.js `onRequestError` hook: the one place a server render, route handler or server action
+ * error is logged. One error line with the digest (which the error boundary shows the operator),
+ * the ROUTE TEMPLATE (never the concrete path, which carries ids) and the request id. The error
+ * message is never logged: a render error can echo the data it was rendering.
+ */
+export async function onRequestError(
+  error: Error & { digest?: string },
+  request: RequestErrorRequest,
+  context: RequestErrorContext,
+): Promise<void> {
+  const inbound = request.headers['x-request-id'];
+  const requestId = typeof inbound === 'string' && REQUEST_ID_PATTERN.test(inbound) ? inbound : undefined;
+  log.error('Request failed', {
+    method: request.method,
+    route: context.routePath,
+    routeType: context.routeType,
+    ...(context.renderSource ? { renderSource: context.renderSource } : {}),
+    requestId,
+    error: { type: error?.name ?? 'Error', ...(error?.digest ? { code: error.digest } : {}) },
+  });
 }

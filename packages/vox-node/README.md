@@ -467,8 +467,15 @@ methods can also throw `HopeStreamError`.
 ### PHI/logging and retry posture
 
 Request/response bodies are never passed to the injected `logger` — only `message` plus
-non-content `meta` (method, path, status, `requestId`); a `logger` is currently accepted but not
-yet wired to any request, so it receives nothing today. Credential headers
+non-content `meta` (method, path, status, `requestId`). The `logger` IS wired: the client builds one
+telemetry context from `options.logger` (`client.ts:215`) and every request and the service-account
+token exchange log through it. With no `logger` the client is **silent** unless `HOPE_LOG=debug|info|warn|error`
+is set, which logs to `console` at that level and above (an unrecognised value stays silent).
+Server-side hosts should inject their own logger (`{ debug, info, warn, error }`) rather than set
+`HOPE_LOG` in production. The browser SDK (`@arcaai/vox`) is configured separately: its console
+output defaults to `warn` in development and is off in production, `logging.console.level` opts in to
+more, and the provider's `logger` prop replaces the SDK's logger entirely (see `docs/operations/observability/sdk-telemetry.md`).
+Credential headers
 (`Authorization`, `X-API-Key`, `X-Service-Token`, `Cookie`) are redacted on the way in, and thrown
 errors never carry response bodies. No on-disk caching. Retries: `408`/`429`/any `5xx`/connection
 failures, exponential backoff with full jitter, `Retry-After` honored on 429, default

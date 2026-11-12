@@ -14,6 +14,7 @@ import type { ILogTransport, LogEntry, OTelTransportConfig, LogLevel } from '../
 import { LOG_LEVEL_VALUES } from '../types';
 import { safeStringify } from '../utils';
 import { SDK_NAME, SDK_VERSION, templatePathsInText, toRouteTemplate } from '../../telemetry';
+import { reportInternalError } from '../internalError';
 
 /**
  * OpenTelemetry severity numbers
@@ -178,7 +179,7 @@ export class OTelTransport implements ILogTransport {
     // Start batch flush timer (every 5 seconds)
     this.flushTimer = setInterval(() => {
       this.flush().catch((err) => {
-        console.error('[OTelTransport] Flush error:', err);
+        reportInternalError('OTelTransport', 'Flush error', err);
       });
     }, 5000);
   }
@@ -238,7 +239,7 @@ export class OTelTransport implements ILogTransport {
     // Flush if buffer is large
     if (this.buffer.length >= 100) {
       this.flush().catch((err) => {
-        console.error('[OTelTransport] Flush error:', err);
+        reportInternalError('OTelTransport', 'Flush error', err);
       });
     }
   }
@@ -368,7 +369,7 @@ export class OTelTransport implements ILogTransport {
     } catch (error) {
       // Re-add entries to buffer on failure
       this.buffer = [...entries, ...this.buffer];
-      console.error('[OTelTransport] Failed to send logs:', error);
+      reportInternalError('OTelTransport', 'Failed to send logs', error);
     } finally {
       this.isFlushing = false;
     }

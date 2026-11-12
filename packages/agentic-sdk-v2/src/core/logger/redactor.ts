@@ -63,6 +63,10 @@ export const PHI_KEYS: readonly string[] = Object.freeze([
   'refreshToken',
   'password',
   'apiKey',
+  // TASK-1180 FE-6: free-text content keys (contract forbidden keys).
+  'text',
+  'content',
+  'utterance',
 ]);
 
 export const REDACTED_VALUE = '[REDACTED]';
@@ -133,7 +137,7 @@ function walk(value: unknown, keySet: Set<string>, seen: WeakMap<object, unknown
     const err = obj as Error & { code?: unknown; cause?: unknown };
     const flat: Record<string, unknown> = {
       name: err.name,
-      message: typeof err.message === 'string' ? redactUrlString(err.message) : err.message,
+      message: typeof err.message === 'string' ? redactText(redactUrlString(err.message)) : err.message,
       stack: typeof err.stack === 'string' ? redactUrlString(err.stack) : err.stack,
     };
     if (err.code !== undefined) flat.code = walk(err.code, keySet, seen);
@@ -190,4 +194,25 @@ function redactUrlString(s: string): string {
     if (s.length >= prefix.length && s.startsWith(prefix)) return REDACTED_URL_VALUE;
   }
   return s;
+}
+
+/** An email address. */
+const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}/gi;
+/** A UUID: every patient, consultation, user and run id on this platform is one. */
+const UUID_PATTERN = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+/** A run of digits and phone/date separators; redacted only when it holds {@link MIN_REDACTED_DIGITS}+ digits. */
+const DIGIT_RUN_PATTERN = /\+?\d[\d\s()./-]*\d/g;
+const MIN_REDACTED_DIGITS = 7;
+
+/**
+ * Scrub free text (an error message) of identifier shapes: emails, UUIDs and digit runs long
+ * enough to be a phone number, an MRN or a date. Port of `redactText` in
+ * `packages/vox-node/src/redact.ts` (TASK-1071); browser code must not import vox-node. A pattern
+ * scrubber, not a guarantee: it cannot recognise a name.
+ */
+export function redactText(text: string): string {
+  return text
+    .replace(EMAIL_PATTERN, REDACTED_VALUE)
+    .replace(UUID_PATTERN, REDACTED_VALUE)
+    .replace(DIGIT_RUN_PATTERN, (run) => ((run.match(/\d/g)?.length ?? 0) >= MIN_REDACTED_DIGITS ? REDACTED_VALUE : run));
 }
