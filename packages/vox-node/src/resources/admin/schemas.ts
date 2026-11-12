@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 809 component schemas the generated surface transitively
+ * Only the 810 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -6635,6 +6635,13 @@ export interface ModelResidencyServiceCardHint {
   index: number;
 }
 
+export interface ModelResidencyServiceConcurrency {
+  /** Requests in flight across the pool. */
+  inflight: number;
+  /** Concurrent-request limit summed over the pool instances. */
+  limit: number;
+}
+
 export interface ModelResidencyServiceControls {
   /** Models can be attached. */
   attach: boolean;
@@ -6645,7 +6652,7 @@ export interface ModelResidencyServiceControls {
 }
 
 export interface ModelResidencyServiceLoad {
-  /** The measured per-pool limit when known. */
+  /** A MEASURED per-pool req/s limit; none exists today, so always `null`. */
   limit: number | null;
   unit: 'req/s' | 'req/min' | 'sessions' | 'jobs';
   value: number;
@@ -6678,6 +6685,8 @@ export interface ModelResidencyServiceResources {
 }
 
 export interface ModelResidencyServiceRow {
+  /** vLLM pools with live in-flight series; `null` otherwise and for every non-vLLM row. */
+  concurrency: ModelResidencyServiceConcurrency;
   controls: ModelResidencyServiceControls;
   health: 'healthy' | 'degraded' | 'unreachable' | 'starting' | 'stale' | 'unknown';
   /** `vllm:<pool>`, `lmstudio:<slug>`, `ollama:<slug>`, `tts`, `stt`, `stt-worker`, `nlp`, `guardrail`, `text`, `harness`. */

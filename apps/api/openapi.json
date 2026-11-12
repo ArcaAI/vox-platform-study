@@ -26355,6 +26355,23 @@
         ],
         "type": "object"
       },
+      "ModelResidencyServiceConcurrency": {
+        "properties": {
+          "inflight": {
+            "description": "Requests in flight across the pool.",
+            "type": "number"
+          },
+          "limit": {
+            "description": "Concurrent-request limit summed over the pool instances.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "inflight",
+          "limit"
+        ],
+        "type": "object"
+      },
       "ModelResidencyServiceControls": {
         "properties": {
           "attach": {
@@ -26380,7 +26397,7 @@
       "ModelResidencyServiceLoad": {
         "properties": {
           "limit": {
-            "description": "The measured per-pool limit when known.",
+            "description": "A MEASURED per-pool req/s limit; none exists today, so always `null`.",
             "nullable": true,
             "type": "number"
           },
@@ -26508,6 +26525,16 @@
       },
       "ModelResidencyServiceRow": {
         "properties": {
+          "concurrency": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ModelResidencyServiceConcurrency"
+              }
+            ],
+            "description": "vLLM pools with live in-flight series; `null` otherwise and for every non-vLLM row.",
+            "nullable": true,
+            "type": "object"
+          },
           "controls": {
             "$ref": "#/components/schemas/ModelResidencyServiceControls"
           },
@@ -26591,7 +26618,8 @@
           "uses",
           "load",
           "scaling",
-          "controls"
+          "controls",
+          "concurrency"
         ],
         "type": "object"
       },
