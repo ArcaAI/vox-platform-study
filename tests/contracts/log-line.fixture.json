@@ -1,0 +1,133 @@
+{
+  "contract": "hope-log-line",
+  "version": 1,
+  "doc": "docs/operations/observability/log-line-contract.md",
+  "maxLineBytes": 16384,
+  "levels": ["trace", "debug", "info", "warn", "error", "fatal"],
+  "severityNumber": { "trace": 1, "debug": 5, "info": 9, "warn": 13, "error": 17, "fatal": 21 },
+  "requiredKeys": ["timestamp", "level", "message", "service", "version", "env", "logger"],
+  "forbiddenKeys": [
+    "event", "context", "request_id", "tenant_id", "timestampMs", "msg", "severity",
+    "body", "transcript", "prompt", "completion", "text", "content", "utterance",
+    "password", "authorization", "cookie"
+  ],
+  "otelMapping": {
+    "timestamp": "Timestamp",
+    "level": "SeverityText",
+    "message": "Body",
+    "service": "resource.service.name",
+    "version": "resource.service.version",
+    "env": "resource.deployment.environment.name",
+    "logger": "InstrumentationScope.name",
+    "traceId": "TraceId",
+    "spanId": "SpanId",
+    "requestId": "attributes.hope.request_id",
+    "tenantId": "attributes.hope.tenant_id",
+    "userId": "attributes.enduser.id",
+    "agentSlug": "attributes.hope.agent_slug",
+    "error.type": "attributes.exception.type",
+    "error.message": "attributes.exception.message",
+    "error.stack": "attributes.exception.stacktrace",
+    "truncated": "attributes.hope.truncated"
+  },
+  "cases": [
+    {
+      "name": "gateway access line",
+      "valid": true,
+      "line": "{\"timestamp\":\"2026-11-12T10:43:56.502Z\",\"level\":\"info\",\"message\":\"Request completed\",\"service\":\"hope-api\",\"version\":\"1.0.0\",\"env\":\"dev\",\"logger\":\"ContextInterceptor\",\"traceId\":\"1dde9eea098495fa1f3dae162043346d\",\"spanId\":\"33905dd5872abb57\",\"requestId\":\"01a1cf5b-67b9-7ade-abb5-23c9dbff76f8\",\"tenantId\":\"01a17699-5b71-7087-83b1-2bb420751449\",\"method\":\"GET\",\"route\":\"/api/v1/consultations/:id\",\"statusCode\":200,\"durationMs\":12.4}"
+    },
+    {
+      "name": "python dotted event name in message",
+      "valid": true,
+      "line": "{\"timestamp\":\"2026-11-12T10:43:56.557Z\",\"level\":\"info\",\"message\":\"http.request\",\"service\":\"hope-guardrail\",\"version\":\"2.3.0\",\"env\":\"dev\",\"logger\":\"hope-guardrail.access\",\"requestId\":\"b775fb84-2436-48a7-a22c-b25a73cdb6a2\",\"agentSlug\":\"guard-default\",\"method\":\"POST\",\"route\":\"/api/v1/screen/inbound\",\"statusCode\":200,\"durationMs\":1.53}"
+    },
+    {
+      "name": "error line with structured error",
+      "valid": true,
+      "line": "{\"timestamp\":\"2026-11-12T10:43:57.001Z\",\"level\":\"error\",\"message\":\"nlp.ws.message_invalid\",\"service\":\"hope-nlp\",\"version\":\"2.3.0\",\"env\":\"dev\",\"logger\":\"nlp.core.websocket_manager\",\"sessionRef\":\"h:3f9a1c\",\"error\":{\"type\":\"ValidationError\",\"message\":\"2 validation errors\"}}"
+    },
+    {
+      "name": "truncated line",
+      "valid": true,
+      "line": "{\"timestamp\":\"2026-11-12T10:43:57.001Z\",\"level\":\"error\",\"message\":\"Job failed\",\"service\":\"hope-api\",\"version\":\"1.0.0\",\"env\":\"dev\",\"logger\":\"JobContext\",\"truncated\":true,\"error\":{\"type\":\"Error\",\"message\":\"upstream failed\",\"stack\":\"Error: upstream failed\\n    at a (x.js:1:1)…[truncated]\"}}"
+    },
+    {
+      "name": "missing required key (version)",
+      "valid": false,
+      "reason": "missing:version",
+      "line": "{\"timestamp\":\"2026-11-12T10:43:56.502Z\",\"level\":\"info\",\"message\":\"x\",\"service\":\"hope-api\",\"env\":\"dev\",\"logger\":\"L\"}"
+    },
+    {
+      "name": "python legacy event key",
+      "valid": false,
+      "reason": "forbidden:event",
+      "line": "{\"timestamp\":\"2026-11-12T10:43:56.502Z\",\"level\":\"info\",\"message\":\"x\",\"event\":\"request.complete\",\"service\":\"hope-stt\",\"version\":\"1\",\"env\":\"dev\",\"logger\":\"L\"}"
+    },
+    {
+      "name": "legacy snake_case request id duplicate",
+      "valid": false,
+      "reason": "forbidden:request_id",
+      "line": "{\"timestamp\":\"2026-11-12T10:43:56.502Z\",\"level\":\"info\",\"message\":\"x\",\"service\":\"hope-stt\",\"version\":\"1\",\"env\":\"dev\",\"logger\":\"L\",\"requestId\":\"a\",\"request_id\":\"a\"}"
+    },
+    {
+      "name": "content key carrying clinical text",
+      "valid": false,
+      "reason": "forbidden:transcript",
+      "line": "{\"timestamp\":\"2026-11-12T10:43:56.502Z\",\"level\":\"debug\",\"message\":\"x\",\"service\":\"hope-stt\",\"version\":\"1\",\"env\":\"dev\",\"logger\":\"L\",\"transcript\":\"patient reports chest pain\"}"
+    },
+    {
+      "name": "python level spelling warning",
+      "valid": false,
+      "reason": "level:warning",
+      "line": "{\"timestamp\":\"2026-11-12T10:43:56.502Z\",\"level\":\"warning\",\"message\":\"x\",\"service\":\"hope-stt\",\"version\":\"1\",\"env\":\"dev\",\"logger\":\"L\"}"
+    },
+    {
+      "name": "uppercase level",
+      "valid": false,
+      "reason": "level:INFO",
+      "line": "{\"timestamp\":\"2026-11-12T10:43:56.502Z\",\"level\":\"INFO\",\"message\":\"x\",\"service\":\"hope-api\",\"version\":\"1\",\"env\":\"dev\",\"logger\":\"L\"}"
+    },
+    {
+      "name": "timestamp without zone",
+      "valid": false,
+      "reason": "timestamp",
+      "line": "{\"timestamp\":\"2026-11-12 10:43:56\",\"level\":\"info\",\"message\":\"x\",\"service\":\"hope-api\",\"version\":\"1\",\"env\":\"dev\",\"logger\":\"L\"}"
+    },
+    {
+      "name": "bad trace id",
+      "valid": false,
+      "reason": "traceId",
+      "line": "{\"timestamp\":\"2026-11-12T10:43:56.502Z\",\"level\":\"info\",\"message\":\"x\",\"service\":\"hope-api\",\"version\":\"1\",\"env\":\"dev\",\"logger\":\"L\",\"traceId\":\"XYZ\"}"
+    },
+    {
+      "name": "empty message",
+      "valid": false,
+      "reason": "message",
+      "line": "{\"timestamp\":\"2026-11-12T10:43:56.502Z\",\"level\":\"info\",\"message\":\"\",\"service\":\"hope-api\",\"version\":\"1\",\"env\":\"dev\",\"logger\":\"L\"}"
+    },
+    {
+      "name": "plain text line (prisma echo)",
+      "valid": false,
+      "reason": "not-json",
+      "line": "prisma:query SELECT \"t0\".\"id\" FROM \"core\".\"Media\" AS \"t0\""
+    },
+    {
+      "name": "multi-line output",
+      "valid": false,
+      "reason": "newline",
+      "line": "{\"timestamp\":\"2026-11-12T10:43:56.502Z\",\"level\":\"info\",\"message\":\"x\",\"service\":\"hope-api\",\"version\":\"1\",\"env\":\"dev\",\"logger\":\"L\"}\nTraceback (most recent call last):"
+    },
+    {
+      "name": "ANSI colour codes",
+      "valid": false,
+      "reason": "not-json",
+      "line": "\u001b[32minfo\u001b[39m Request completed"
+    },
+    {
+      "name": "error field not an object",
+      "valid": false,
+      "reason": "error",
+      "line": "{\"timestamp\":\"2026-11-12T10:43:56.502Z\",\"level\":\"error\",\"message\":\"x\",\"service\":\"hope-api\",\"version\":\"1\",\"env\":\"dev\",\"logger\":\"L\",\"error\":\"boom\"}"
+    }
+  ]
+}
