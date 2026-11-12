@@ -150,7 +150,7 @@ function build(opts: Opts = {}) {
     factory,
     [],
   );
-  return { service, write, gitlab, factory, emit, settings, connections, heartbeats };
+  return { service, write, gitlab, factory, emit, settings, connections, heartbeats, effective };
 }
 
 const refusal = async (p: Promise<unknown>) => {
@@ -316,6 +316,30 @@ describe('apply — one commit, one MR, auto-merge (OD-1, OD-2)', () => {
     expect(error.getStatus()).toBe(502);
     expect(body).toMatchObject({ code: 'PLACEMENT_GIT_FAILED' });
     expect(settings[VLLM_PLACEMENT_STATUS_KEY]).toMatchObject({ status: 'failed', failureReason: expect.stringContaining('insufficient_scope') });
+  });
+});
+
+describe('TASK-1178 F-1 — two concurrent applies cannot both pass the in-flight guard', () => {
+  it('reads the status version BEFORE the record the in-flight guard checks, and the `requested` write CASes on it (412 for the loser)', async () => {
+    const { service, write, effective } = build();
+    // Each version read answers a later version, so a version read AFTER the guard's read is distinguishable.
+    let n = 10;
+    write.getBackingRowVersion.mockImplementation(async () => n++);
+    await service.apply({ placement: TWO_REPLICAS, reason: 'clinic load' });
+
+    const statusVersionReads = write.getBackingRowVersion.mock.calls
+      .map((call, i) => ({ key: call[0], at: write.getBackingRowVersion.mock.invocationCallOrder[i]!, version: i + 10 }))
+      .filter((read) => read.key === VLLM_PLACEMENT_STATUS_KEY);
+    const statusReads = effective.resolveEffective.mock.calls
+      .map((call, i) => ({ key: call[0], at: effective.resolveEffective.mock.invocationCallOrder[i]! }))
+      .filter((read) => read.key === VLLM_PLACEMENT_STATUS_KEY);
+    expect(statusVersionReads.length).toBeGreaterThan(0);
+    expect(statusReads.length).toBeGreaterThan(0);
+    expect(statusReads[0]!.at).toBeGreaterThan(statusVersionReads[0]!.at);
+
+    const firstStatusWrite = write.write.mock.calls.find((call) => call[0] === VLLM_PLACEMENT_STATUS_KEY)!;
+    expect((firstStatusWrite[1] as { status: string }).status).toBe('requested');
+    expect(firstStatusWrite[2]).toMatchObject({ expectedVersion: statusVersionReads[0]!.version });
   });
 });
 

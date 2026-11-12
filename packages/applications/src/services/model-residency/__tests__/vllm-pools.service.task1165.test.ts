@@ -89,7 +89,7 @@ function build(opts: Opts = {}) {
   };
   const fleet = new VllmFleetReader(effective as never, redis as never, prometheus as never);
   const service = new VllmPoolsService(aiModels as never, fleet, write as never, { emit } as never, cls as never);
-  return { service, write, emit, prometheus, redis };
+  return { service, write, emit, prometheus, redis, effective };
 }
 
 const audit = (emit: ReturnType<typeof vi.fn>) => emit.mock.calls.map((c) => (c[1] as { data: Record<string, unknown> }).data);
@@ -200,6 +200,36 @@ describe('DELETE pools/:pool', () => {
     expect(write.write).toHaveBeenCalledWith(VLLM_POOLS_KEY, { asr: BASE.asr }, { scope: 'system', expectedVersion: 3, managedBy: 'vllm-pools' });
     expect(res).toMatchObject({ outcome: 'deleted', pool: 'default', config: null });
     expect(audit(emit)).toEqual([expect.objectContaining({ action: 'vllm.pool.delete', pool: 'default' })]);
+  });
+});
+
+/** TASK-1178 F-1 — the CAS version is read BEFORE the `vllm.pools` value the write edits. */
+const poolsReadsAfterVersion = (
+  write: { getBackingRowVersion: ReturnType<typeof vi.fn> },
+  effective: { resolveEffective: ReturnType<typeof vi.fn> },
+) => {
+  const versionAt = write.getBackingRowVersion.mock.invocationCallOrder[0]!;
+  const reads = effective.resolveEffective.mock.calls
+    .map((call, i) => ({ key: call[0], at: effective.resolveEffective.mock.invocationCallOrder[i]! }))
+    .filter((read) => read.key === VLLM_POOLS_KEY);
+  expect(versionAt).toBeDefined();
+  expect(reads.length).toBeGreaterThan(0);
+  return reads.every((read) => read.at > versionAt);
+};
+
+describe('TASK-1178 F-1 — concurrent pool saves fail the CAS instead of being lost', () => {
+  it('PUT reads the version BEFORE the pools it edits, so a concurrent save is refused (412) rather than lost', async () => {
+    const { service, write, effective } = build();
+    await service.putPool('chat', { acceptedKinds: ['llm'], vramBudgetGiB: 4, maxResidentEngines: 1 });
+    expect(poolsReadsAfterVersion(write, effective)).toBe(true);
+    expect(write.write.mock.calls[0][2]).toMatchObject({ expectedVersion: 3 });
+  });
+
+  it('DELETE reads the version BEFORE the pools it edits, so a concurrent save is refused (412) rather than lost', async () => {
+    const { service, write, effective } = build({ placement: { asr: { instances: [{ gpu: 0, replicas: 1 }] } } });
+    await service.deletePool('default');
+    expect(poolsReadsAfterVersion(write, effective)).toBe(true);
+    expect(write.write.mock.calls[0][2]).toMatchObject({ expectedVersion: 3 });
   });
 });
 
