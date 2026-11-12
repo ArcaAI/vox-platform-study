@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **In Progress** — gate G-1 approved 2026-11-12; contracts frozen; lanes running |
+| Status | **Review** — all lanes merged into `dev-2.3` locally (not pushed); stage ③ and local e2e green; awaiting owner closure |
 | Type | feature (console + gateway read models + one platform setting) |
 | Tier | **Major.** Risk flags: public API (new admin routes), config tier (new `vllm.autoscale` global-kv setting), platform-admin authz surface |
 | Source | Owner request, 2026-11-11: consolidate the AI Platform → Model residency UX with best-practice, friendly modern minimalism so a platform admin can (1) see infra capacity and near-realtime usage and manage scaling, (2) spin up a vLLM inference service from any supported registry model and unload instances to release resources, (3) connect resources and models to each built-in inference service, (4) see workload by service, model, inference task and tenant |
@@ -13,7 +13,7 @@
 ## Summary
 Model residency today is one long page (GPU cards, models table, vLLM panel, suggestions). This ticket turns it into one workspace with five tabs — Overview, Services, Models, Workload, Operations — plus flows for a new vLLM instance, attach model, scale, and release.
 Backend adds four read/write surfaces the console cannot compose today: capacity time series, a services overview, a workload breakdown with GPU-time estimate, and an autoscale policy setting with a recommendation (no scaler runs; OD-3).
-**Next step:** lanes G1, G2, G3, C1, C2, C3, T in parallel worktrees, merge in order, stage ③ once, local e2e.
+**Status:** built, merged into `dev-2.3` (not pushed), stage ③ + API/console e2e green. **Next step:** owner review and closure; follow-ups F-1..F-6 below.
 
 ## Owner decisions
 | # | Date | Decision |
@@ -115,8 +115,45 @@ AC-1/2 capacity service unit (Prometheus stub, unavailable path) · AC-3 service
 | OQ-3 | Local e2e infra | Docker (OrbStack) is not running; the orchestrator starts OrbStack, `pnpm infra:test:up` + test DB reset for API e2e, and `api:dev` + `admin:dev` against the dev DB for the console spec; reset the test DB afterwards |
 | OQ-4 | Responsive boards | Not redrawn in this wave; the runtime check at 390/820/1440 is the gate, the old `ModelResidency-Responsive` board is marked superseded |
 
+All four answered as recommended at G-1 (OD-5..OD-8).
+
 ## Implementation Summary
-_Pending._
+**Merged into `dev-2.3` on 2026-11-12, local only (never pushed).** Seven lanes in sibling worktrees (`../hope-v2-task-1178-<lane>`), merged G2 → G1 → G3 → C1 → C3 → T → C2 (C3 before C2 because their files are disjoint and C2 landed last), then orchestrator wiring and fixes. 33 commits, 94 files.
+
+**Gateway**
+- `GET admin/model-residency/capacity` (C-1) and `GET admin/model-residency/services` (C-2): `services/model-residency/{capacity,services-overview}/**`, new `model-residency-overview.controller.ts`. Headroom line reuses the fleet rule (`assessGpuCapacity`, OD-9). DCGM/node-exporter absent → `unavailable` with reason, still 200.
+- `vllm.autoscale` setting (SYSTEM only) + `GET|PUT admin/model-residency/vllm/pools/:pool/autoscale` + pure `recommendReplicas()` (C-4): `services/model-residency/autoscale/**`, `vllm.descriptors.ts`, `vllm-residency.controller.ts`. Never enforced; audited as `autoscale.update`.
+- `GET admin/inference-activity/breakdown` (C-3): one aggregate SQL in `AiInferenceAttemptRepository.breakdownRequests` (GROUPING SETS for buckets, groups, Other and totals); GPU time = processing time of local, platform-funded attempts (tenant-funded local endpoints excluded — not HOPE GPUs). Keeps the TASK-1166 activity gate (AC-12 clarification).
+- History reads `vllm.pool.upsert|delete`, `vllm.placement.apply`, `autoscale.update` as `model-residency.*` with the pool as the target (`residency-history.ts`), so Operations lists them.
+- Five artifacts regenerated (openapi, route manifest, portal admin + business, vox-node admin).
+
+**Console** (`features/model-residency/`)
+- Tab shell (Overview · Services · Models · Workload · Operations, `?tab=` deep links, `?sheet=<key>` service sheet); Overview (KPI tiles, needs attention, capacity by node/card with headroom line, host CPU/memory, busiest now); Services table + `DetailDrawer` service sheet (Resources · Models · Scaling · Activity).
+- New vLLM instance wizard (Model → Service → Placement & reservation → Review → placement progress), Scaling tab (autoscale policy editor + recommendation + replica editor), release confirms, attach model (fit check first; updates an existing keep policy instead of creating a second).
+- Workload tab (group by service/model/task/tenant; requests/GPU time/failures; stacked hourly chart; breakdown table; Estimated GPU time) and Operations tab (placement stepper + feed-wide history).
+
+### Gate evidence (2026-11-12)
+| Gate | Result |
+|---|---|
+| Lane RED→GREEN | G1 11+20+11, G2 81 (4 files), G3 12+9+4, C1 58, C2 31, C3 6 — each seen RED first (reports in the lane hand-backs) |
+| Stage ③ `turbo run build lint typecheck test --filter=...[86ee7b5bc]` | 33/33 green on the run after the gate fixes (`e75928c2b`); final re-run 32/33 — the one failure is the timing assertion `ai-model-download.processor.task1023.test.ts:128` (129 ms vs 100 ms under full-suite load), untouched by this ticket, 3/3 green in isolation. applications 25,641 passed |
+| `api:openapi:check`, `api:portal:check`, `vox-node gen:admin:check` | OK, no drift (690 paths; admin 861 / business 239 ops; 543 routes) |
+| API e2e (test gateway 8968, seeded test DB) `task-1178-model-residency` + `backend-residuals` | **26 passed**, 3 consecutive runs |
+| Console e2e (test console 5276 → test gateway 8968) `model-residency.task1178` | **21 passed** — tabs/deep links, Overview, service sheet, Workload, Operations, wizard opens and cancels with zero writes, axe 0 violations on 5 tabs × light/dark, no horizontal page scroll at 390/820/1440 |
+| Residency console unit tests (all 44 files) | 425 passed |
+| Runtime check | screenshots of Overview, Services, sheet, Workload (light), Operations + Overview (dark), Overview (390 px) against the running test stack |
+
+Defects only the live stack caught, fixed before close: breakdown SQL reused the CTE name `keyed` (Postgres 42712 → every breakdown 400; regression test added); Overview tab shared the accessible name "Overview" with the AI Platform nav link (now "Residency overview", label-in-name); Services table pushed Load/Scaling off a 1440 screen; feature-local `Sheet` replaced by `DetailDrawer` (lint rule); `Date.now()` during render in Workload; autoscale PUT read its CAS version after the policies it edits (lost update between concurrent saves).
+
+**OD-7 deviation:** the console e2e ran against the isolated TEST stack (console 5276 → gateway 8968, seeded test DB) instead of `api:dev` + `admin:dev` on the dev DB — same no-model-load guarantee, no dev infra needed. Test DB reset afterwards.
+
+### Follow-ups (not done here)
+- **F-1 (defect, TASK-1165 code):** `VllmPoolsService.putPool/deletePool` read `vllm.pools`, then read the CAS version just before writing, so two concurrent pool saves both pass and the second silently drops the first pool (reproduced by parallel e2e workers). Same one-line reorder as the autoscale fix above.
+- **F-2:** C-2 `load.limit` is always null (no measured per-pool limit exists); Ollama rows carry no cards/VRAM/load (no Ollama agent or metrics); `guardrail.uses` is empty (no source names its engine).
+- **F-3:** LM Studio / Ollama rows need a warm readiness snapshot; slugs come from the engine host label.
+- **F-4:** autoscale signal series match `service=~"hope-vllm-<pool>-gpu<n>"` — verify against live dev Prometheus; an idle pool's latency histogram yields NaN (reads as "no series", so no latency-based scale-down).
+- **F-5:** brief items not built: Pause control on the live indicator, Operations count on the tab strip, per-service Activity feed (links to Operations), "Place instance here" on an over-headroom card.
+- **F-6:** test-DB leftovers from racing e2e runs are cleared by the reset; the spec now runs serially on its throwaway pool.
 
 ## Change History
 | Date | Change |
@@ -124,3 +161,4 @@ _Pending._
 | 2026-11-11 | Ticket created; OD-1 to OD-4 recorded; design brief and board wave started; plan drafted for gate G-1 |
 | 2026-11-11 | 12 boards written by 4 parallel authors, cross-checked (scale-down capacity, replica fit and tts model list made consistent), published to the canvas `GSGW4Epk6UkTeJaH2Ubhxg` version `1794415769-c2d7` and synced to the hub (`b037e78`). Review list: hub `designs/hope-v2/platform-console/REVIEW.md` → TASK-1178 |
 | 2026-11-12 | G-1 approved by the owner (OD-5 to OD-9). Four contract fixtures frozen; C-1 gains `headroomLineMiB` and signed `headroomMiB` (OD-9), C-3 gains `measure` |
+| 2026-11-12 | Lanes G1–G3, C1–C3, T built and merged into `dev-2.3`; wiring, gate fixes and live-stack defects fixed; stage ③, API e2e (26) and console e2e (21) green; status Review |
