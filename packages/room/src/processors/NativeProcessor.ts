@@ -5,6 +5,7 @@
  * Useful for ensuring specific audio processing features are enabled.
  */
 
+import { getLogger } from '../utils/logger.js';
 import { BaseProcessor } from './BaseProcessor.js';
 import type { AudioProcessorOptions } from './types.js';
 import { AudioFeature } from '../types/index.js';
@@ -91,7 +92,7 @@ export class NativeProcessor extends BaseProcessor {
         await applyFeatureConstraint(track, AudioFeature.VOICE_ISOLATION, this.options.voiceIsolation);
       } catch {
         // Voice isolation may not be supported
-        console.warn('Voice isolation not supported');
+        getLogger().warn('room.native_processor.voice_isolation_unsupported');
       }
     }
   }

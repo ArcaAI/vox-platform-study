@@ -14,6 +14,7 @@ import type { ILogTransport, LogEntry, ClarityTransportConfig, LogLevel } from '
 import { LOG_LEVEL_VALUES } from '../types';
 import { REDACTED_VALUE } from '../redactor';
 import { isProductionEnvironment } from '../environment';
+import { reportInternalError } from '../internalError';
 
 /**
  * Microsoft Clarity SDK interface (loaded dynamically).
@@ -160,7 +161,7 @@ export class ClarityTransport implements ILogTransport {
       this.clarity = (clarityModule.default ?? clarityModule) as unknown as ClarityInstance;
 
       if (!this.clarity || typeof this.clarity.init !== 'function') {
-        console.warn('[ClarityTransport] Microsoft Clarity SDK not available');
+        reportInternalError('ClarityTransport', 'Microsoft Clarity SDK not available');
         this.clarity = null;
         return;
       }
@@ -189,7 +190,7 @@ export class ClarityTransport implements ILogTransport {
         this.log(entry);
       }
     } catch (error) {
-      console.warn('[ClarityTransport] Failed to initialize:', error);
+      reportInternalError('ClarityTransport', 'Failed to initialize', error);
     }
   }
 
@@ -280,7 +281,7 @@ export class ClarityTransport implements ILogTransport {
       try {
         this.clarity?.upgrade(`vox.error.${discriminator}`);
       } catch (err) {
-        console.warn('[ClarityTransport] upgrade failed:', err);
+        reportInternalError('ClarityTransport', 'upgrade failed', err);
       }
     }
   }
@@ -295,7 +296,7 @@ export class ClarityTransport implements ILogTransport {
     try {
       this.clarity.event(eventName);
     } catch (err) {
-      console.warn('[ClarityTransport] event failed:', err);
+      reportInternalError('ClarityTransport', 'event failed', err);
     }
   }
 
@@ -313,7 +314,7 @@ export class ClarityTransport implements ILogTransport {
       this.clarity.setTag(key, value);
       this.sentTags.set(key, value);
     } catch (err) {
-      console.warn('[ClarityTransport] setTag failed:', err);
+      reportInternalError('ClarityTransport', 'setTag failed', err);
     }
   }
 
@@ -328,7 +329,7 @@ export class ClarityTransport implements ILogTransport {
       this.clarity.identify(customId, undefined, undefined, friendlyName);
       this.identified = true;
     } catch (err) {
-      console.warn('[ClarityTransport] identify failed:', err);
+      reportInternalError('ClarityTransport', 'identify failed', err);
     }
   }
 
@@ -356,7 +357,7 @@ export class ClarityTransport implements ILogTransport {
         this.clarity.consent(granted);
       }
     } catch (err) {
-      console.warn('[ClarityTransport] consent failed:', err);
+      reportInternalError('ClarityTransport', 'consent failed', err);
     }
   }
 

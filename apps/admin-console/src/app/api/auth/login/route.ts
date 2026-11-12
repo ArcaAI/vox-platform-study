@@ -1,4 +1,5 @@
 import { clientUserAgentHeader, gatewayErrorMessage, gatewayUrl } from '@/server/gateway';
+import { observedGatewayFetch, resolveRequestId } from '@/server/hope-proxy';
 import { toSafeSession } from '@/server/safe-user';
 import { setSession, type SessionPayload } from '@/server/session';
 
@@ -39,17 +40,22 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ message: 'Username and password are required' }, { status: 400 });
   }
 
-  const gatewayResponse = await fetch(gatewayUrl('auth/login'), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', ...clientUserAgentHeader(request) },
-    body: JSON.stringify({
-      username: body.username,
-      password: body.password,
-      ...(body.tenantKey ? { tenantKey: body.tenantKey } : {}),
-    }),
-    cache: 'no-store',
-    redirect: 'manual',
-  });
+  const requestId = resolveRequestId(request);
+  const gatewayResponse = await observedGatewayFetch(
+    gatewayUrl('auth/login'),
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-request-id': requestId, ...clientUserAgentHeader(request) },
+      body: JSON.stringify({
+        username: body.username,
+        password: body.password,
+        ...(body.tenantKey ? { tenantKey: body.tenantKey } : {}),
+      }),
+      cache: 'no-store',
+      redirect: 'manual',
+    },
+    { route: '/api/auth/login', requestId },
+  );
 
   if (!gatewayResponse.ok) {
     const message = await gatewayErrorMessage(gatewayResponse, 'Login failed');

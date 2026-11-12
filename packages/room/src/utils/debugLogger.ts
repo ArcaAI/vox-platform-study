@@ -5,6 +5,8 @@
  * Used by all @arcaai plugin packages when debugMode is enabled.
  */
 
+import { getLogger } from './logger.js';
+
 const PREFIX = '[ARCAAI:DEBUG]';
 
 /**
@@ -55,26 +57,26 @@ function formatTranscriptEntry(entry: DebugTranscriptEntry): Record<string, unkn
     inference: round(entry.inference, 4),
   };
 
+  // TASK-1180 FE-4: counts and timings only. The words themselves are clinical text and are
+  // never printed, not even in debugMode.
   if (entry.words && entry.words.length > 0) {
-    formatted.words = entry.words.map((w) => ({
-      word: w.word,
-      confidence: round(w.confidence, 3),
-      start: round(w.start, 3),
-      end: round(w.end, 3),
-    }));
+    formatted.wordCount = entry.words.length;
+    formatted.wordsStart = round(entry.words[0]!.start, 3);
+    formatted.wordsEnd = round(entry.words[entry.words.length - 1]!.end, 3);
   }
 
   return formatted;
 }
 
 /**
- * Log a general debug message.
+ * Log a general debug message through the host logger (silent unless `setLogger` was called).
+ * Callers gate on their own `debugMode`.
  */
 export function debugLog(component: string, message: string, data?: unknown): void {
   if (data !== undefined) {
-    console.log(`${PREFIX} [${component}]`, message, data);
+    getLogger().debug(`${PREFIX} [${component}] ${message}`, { data });
   } else {
-    console.log(`${PREFIX} [${component}]`, message);
+    getLogger().debug(`${PREFIX} [${component}] ${message}`);
   }
 }
 
@@ -82,13 +84,13 @@ export function debugLog(component: string, message: string, data?: unknown): vo
  * Log a component's configuration as formatted JSON.
  */
 export function debugLogConfig(component: string, config: Record<string, unknown>): void {
-  console.log(`${PREFIX} [${component}] Configuration:\n${JSON.stringify(config, null, 2)}`);
+  getLogger().debug(`${PREFIX} [${component}] Configuration:\n${JSON.stringify(config, null, 2)}`);
 }
 
 /**
- * Log a structured transcript entry with required precision formatting.
+ * Log a structured transcript entry: timings and counts, never transcript text.
  */
 export function debugLogTranscript(component: string, transcript: DebugTranscriptEntry): void {
   const formatted = formatTranscriptEntry(transcript);
-  console.log(`${PREFIX} [${component}] Transcript:\n${JSON.stringify(formatted, null, 2)}`);
+  getLogger().debug(`${PREFIX} [${component}] Transcript:\n${JSON.stringify(formatted, null, 2)}`);
 }

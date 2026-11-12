@@ -5,6 +5,7 @@
  * Each processor in the pipeline receives the output of the previous processor.
  */
 
+import { getLogger, errorName } from '../utils/logger.js';
 import type { TrackProcessor, AudioProcessorOptions, ProcessorConfig } from '../processors/types.js';
 
 /**
@@ -216,7 +217,7 @@ export class ProcessorPipeline implements TrackProcessor<AudioProcessorOptions> 
       try {
         await config.processor.destroy();
       } catch (error) {
-        console.warn(`Failed to destroy processor ${config.processor.name}:`, error);
+        getLogger().warn('room.pipeline.processor_destroy_failed', { processor: config.processor.name, errorName: errorName(error) });
       }
     }
   }

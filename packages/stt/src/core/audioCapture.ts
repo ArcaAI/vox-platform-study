@@ -12,6 +12,7 @@
  * doubles); MDN explicitly warns that `ScriptProcessorNode` may be removed.
  */
 
+import { getLogger } from '@arcaai/room';
 import { registerSTTCaptureWorklet, createSTTCaptureWorkletNode } from '../worklets/stt-capture.worklet.js';
 
 /**
@@ -100,8 +101,8 @@ export async function createAudioCapture(
 
   if (!warnedAboutScriptProcessor) {
     warnedAboutScriptProcessor = true;
-    console.warn(
-      '[STT] AudioWorklet not available; falling back to deprecated ScriptProcessorNode. ' +
+    getLogger().warn(
+      'stt.capture.script_processor_fallback: AudioWorklet not available; falling back to deprecated ScriptProcessorNode. ' +
         'Audio capture will run on the main thread and may glitch under load. ' +
         'See https://developer.mozilla.org/docs/Web/API/ScriptProcessorNode',
     );

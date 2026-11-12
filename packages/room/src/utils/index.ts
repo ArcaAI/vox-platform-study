@@ -36,6 +36,7 @@ export {
 export { buildAudioConstraints, getTrackFeatures, applyFeatureConstraint, isFeatureSupported, getSupportedFeatures } from './constraints.js';
 
 // Debug Logger
+export { setLogger, getLogger, errorName, type RoomLogger } from './logger.js';
 export { debugLog, debugLogConfig, debugLogTranscript, type DebugTranscriptEntry, type DebugTranscriptWord } from './debugLogger.js';
 
 // Worklet Loader

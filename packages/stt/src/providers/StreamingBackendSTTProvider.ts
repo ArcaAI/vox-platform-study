@@ -22,6 +22,7 @@
  * via `STTProcessor.setStreamingTransport(...)`.
  */
 
+import { getLogger } from '@arcaai/room';
 import type { TranscriptionResult, STTStats, ProviderConfig, WordTimestamp } from '../types/index.js';
 import { BaseSTTProvider } from './BaseSTTProvider.js';
 import { createStreamingResampler, float32ToInt16, WHISPER_SAMPLE_RATE, type StreamingResampler } from '../utils/audioResampler.js';
@@ -90,8 +91,8 @@ let pipelineIdWarned = false;
 function warnPipelineIdIgnored(): void {
   if (pipelineIdWarned) return;
   pipelineIdWarned = true;
-  console.warn(
-    '[@arcaai/stt] `pipelineId` is ignored and never sent (the gateway refuses it since TASK-1006); it is removed in 5.0.0. ' +
+  getLogger().warn(
+    'stt.provider.pipeline_id_ignored: `pipelineId` is ignored and never sent (the gateway refuses it since TASK-1006); it is removed in 5.0.0. ' +
       'Name the ASR Agent with `agentSlug`, or omit both and the gateway resolves the tenant assignment.',
   );
 }

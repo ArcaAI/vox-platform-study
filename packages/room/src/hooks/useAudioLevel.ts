@@ -9,6 +9,7 @@
  * cleared, source disconnected) only when the last consumer unmounts (W2-4).
  */
 
+import { getLogger, errorName } from '../utils/logger.js';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { AudioTrack } from '../core/AudioTrack.js';
 import { TrackEvent } from '../events/TrackEvents.js';
@@ -124,7 +125,7 @@ function acquireSharedMonitor(
       source = ctx.createMediaStreamSource(stream);
       source.connect(analyser);
     } catch (error) {
-      console.warn('[useAudioLevel] Failed to construct shared analyser:', error);
+      getLogger().warn('room.audio_level.analyser_failed', { errorName: errorName(error) });
       return () => {
         /* nothing to release */
       };
@@ -366,7 +367,7 @@ export function useMediaStreamAudioLevel(mediaStreamTrack: MediaStreamTrack | nu
         });
       }, updateInterval);
     } catch (error) {
-      console.warn('Failed to set up audio level monitoring:', error);
+      getLogger().warn('room.audio_level.monitor_failed', { errorName: errorName(error) });
     }
 
     return () => {

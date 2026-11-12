@@ -2,6 +2,7 @@ import 'server-only';
 import { gatewayUrl } from '@/server/gateway';
 import { renewImpersonation } from '@/server/impersonation';
 import { refreshSession } from '@/server/refresh';
+import { createLogger, type Logger } from '@/server/logger';
 import { clearSession, getSession, isElevated, setSession, type SessionPayload } from '@/server/session';
 
 /**
@@ -16,9 +17,55 @@ const REQUEST_ID_HEADER = 'x-request-id';
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 
 /** The browser's request id when well-formed, otherwise a fresh one (originated here at the edge). */
-function resolveRequestId(request: Request): string {
+export function resolveRequestId(request: Request): string {
   const inbound = request.headers.get(REQUEST_ID_HEADER);
   return inbound && REQUEST_ID_PATTERN.test(inbound) ? inbound : crypto.randomUUID();
+}
+
+const proxyLog = createLogger('hope-proxy');
+const ID_SEGMENT = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d+|[0-9a-f]{24,})$/i;
+
+/** `/api/hope/admin/agents/:id`: segments that look like ids become `:id`, so a line never carries one. */
+export function routeTemplate(prefix: string, segments: readonly string[]): string {
+  return `${prefix}/${segments.map((segment) => (ID_SEGMENT.test(segment) ? ':id' : segment)).join('/')}`;
+}
+
+/**
+ * One gateway call, logged ONLY when it fails: an upstream 5xx (warn; the gateway already wrote its
+ * own error line, this one says the console relayed it) or a timeout / network error (error). A
+ * successful call writes nothing, because the gateway's access line already covers it. A transport
+ * failure becomes a 504 / 502 here, so Next's `onRequestError` does not log the same event again.
+ */
+export async function observedGatewayFetch(
+  url: string,
+  init: RequestInit,
+  ctx: { route: string; requestId: string; logger?: Logger },
+): Promise<Response> {
+  const log = ctx.logger ?? proxyLog;
+  const method = init.method ?? 'GET';
+  const startedAt = Date.now();
+  try {
+    const response = await fetch(url, init);
+    if (response.status >= 500) {
+      log.warn('Gateway returned a server error', { method, route: ctx.route, status: response.status, durationMs: Date.now() - startedAt, requestId: ctx.requestId });
+    }
+    return response;
+  } catch (error) {
+    const name = error instanceof Error ? error.name : 'Error';
+    const timedOut = name === 'TimeoutError' || name === 'AbortError';
+    // The error message is deliberately not logged: it can echo request data.
+    log.error(timedOut ? 'Gateway call timed out' : 'Gateway call failed', {
+      method,
+      route: ctx.route,
+      durationMs: Date.now() - startedAt,
+      requestId: ctx.requestId,
+      error: { type: name },
+    });
+    return Response.json(
+      { message: timedOut ? 'The gateway timed out' : 'The gateway is unreachable' },
+      { status: timedOut ? 504 : 502, headers: { [REQUEST_ID_HEADER]: ctx.requestId } },
+    );
+  }
 }
 
 /** Response headers surfaced back to the browser (allowlist). Cache-Control
@@ -145,13 +192,17 @@ async function sendToGateway(
   body: ArrayBuffer | null,
   requestId: string,
 ): Promise<Response> {
-  return fetch(gatewayUrl(encodeGatewayPath(path), search), {
-    method: request.method,
-    headers: buildHeaders(request, path, session, requestId),
-    body: body && body.byteLength > 0 ? body : undefined,
-    cache: 'no-store',
-    redirect: 'manual',
-  });
+  return observedGatewayFetch(
+    gatewayUrl(encodeGatewayPath(path), search),
+    {
+      method: request.method,
+      headers: buildHeaders(request, path, session, requestId),
+      body: body && body.byteLength > 0 ? body : undefined,
+      cache: 'no-store',
+      redirect: 'manual',
+    },
+    { route: routeTemplate('/api/hope', path), requestId },
+  );
 }
 
 function toClientResponse(gatewayResponse: Response, requestId: string): Response {

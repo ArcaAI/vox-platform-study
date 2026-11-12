@@ -11,6 +11,7 @@
  * @vitest-environment jsdom
  */
 
+import { setLogger } from '@arcaai/room';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { StreamingBackendSTTProvider, type StreamingSessionLike, type StreamingWsClientLike } from '../providers/StreamingBackendSTTProvider.js';
 
@@ -65,7 +66,8 @@ afterEach(() => {
 
 describe('StreamingBackendSTTProvider — deprecated pipelineId is ignored (TASK-1012 L-5)', () => {
   it('never sends pipelineId on session create, keeps agentSlug, and warns once per process', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const warn = vi.fn();
+    setLogger({ debug: vi.fn(), info: vi.fn(), warn, error: vi.fn() });
 
     const sessionA = makeSession();
     const providerA = new StreamingBackendSTTProvider({ sessionManager: sessionA, wsClient: makeWsClient() });

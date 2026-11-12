@@ -7,6 +7,14 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AudioContextManager, getNewAudioContext } from '../core/AudioContextManager.js';
+import { setLogger } from '../utils/logger.js';
+
+// TASK-1180 FE-5: the manager no longer writes to `console`; a host installs `console` as the
+// room logger (`setLogger(console)`), which is what these warning assertions exercise.
+beforeEach(() => {
+  setLogger({ debug: () => {}, info: () => {}, warn: (...args) => console.warn(...args), error: () => {} });
+});
+afterEach(() => setLogger(null));
 
 // ============================================================================
 // Mock Factories

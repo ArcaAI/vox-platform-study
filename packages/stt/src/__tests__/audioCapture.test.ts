@@ -8,6 +8,7 @@
  * @vitest-environment jsdom
  */
 
+import { setLogger } from '@arcaai/room';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createAudioCapture, isAudioWorkletUsable, __resetScriptProcessorWarning } from '../core/audioCapture.js';
 
@@ -111,12 +112,13 @@ describe('C-3: AudioWorklet capture with ScriptProcessor fallback', () => {
     lastWorkletNodeOptions = undefined;
     lastScriptProcessor = null;
     __resetScriptProcessorWarning();
-    warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    warnSpy = vi.fn() as unknown as ReturnType<typeof vi.spyOn>;
+    setLogger({ debug: vi.fn(), info: vi.fn(), warn: warnSpy as never, error: vi.fn() });
   });
 
   afterEach(() => {
     (globalThis as unknown as { AudioWorkletNode: unknown }).AudioWorkletNode = originalWorkletNode;
-    warnSpy.mockRestore();
+    setLogger(null);
   });
 
   describe('isAudioWorkletUsable', () => {

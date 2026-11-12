@@ -124,3 +124,7 @@ export { HighlightTransport } from './transports/highlight.transport';
 export { ClarityTransport } from './transports/clarity.transport';
 export { LokiTransport } from './transports/loki.transport';
 export { OTelTransport } from './transports/otel.transport';
+
+// SDK internal diagnostics (TASK-1180 FE-7)
+export { setInternalErrorHandler, reportInternalError } from './internalError';
+export type { InternalErrorHandler, InternalErrorInfo } from './internalError';

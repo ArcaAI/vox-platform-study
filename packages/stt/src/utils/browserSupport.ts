@@ -9,6 +9,7 @@
  * local provider: the browser never runs a model (TASK-865).
  */
 
+import { getLogger } from '@arcaai/room';
 import {
   isBrowser,
   isSafari,
@@ -93,17 +94,15 @@ export function isSTTSupported(): boolean {
 }
 
 /**
- * Log browser support information to console for debugging.
+ * Log browser support information through the `@arcaai/room` logger (silent unless `setLogger` was called).
  */
 export function logBrowserSupport(): void {
   const support = getSTTBrowserSupport();
-  console.group('@arcaai/stt Browser Support');
-  console.log('AudioWorklet:', support.audioWorklet);
-  console.log('WebSocket:', support.webSocket);
-  console.log('SharedArrayBuffer:', support.sharedArrayBuffer);
-  console.log('Backend (streaming) STT:', support.backendSupported);
-  if (support.unsupportedReason) {
-    console.warn('Unsupported Reason:', support.unsupportedReason);
-  }
-  console.groupEnd();
+  getLogger().info('stt.browser_support', {
+    audioWorklet: support.audioWorklet,
+    webSocket: support.webSocket,
+    sharedArrayBuffer: support.sharedArrayBuffer,
+    backendSupported: support.backendSupported,
+    ...(support.unsupportedReason ? { unsupportedReason: support.unsupportedReason } : {}),
+  });
 }

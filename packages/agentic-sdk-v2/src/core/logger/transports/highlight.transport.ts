@@ -13,6 +13,7 @@ import { warnDeprecatedOnce } from '../deprecation';
 import type { ILogTransport, LogEntry, HighlightTransportConfig, LogLevel } from '../types';
 import { LOG_LEVEL_VALUES } from '../types';
 import { isProductionEnvironment } from '../environment';
+import { reportInternalError } from '../internalError';
 
 /**
  * Highlight.io SDK interface (loaded dynamically)
@@ -138,7 +139,7 @@ export class HighlightTransport implements ILogTransport {
       this.highlight = highlightModule.H as unknown as HighlightInstance;
 
       if (!this.highlight) {
-        console.warn('[HighlightTransport] Highlight.io SDK not available');
+        reportInternalError('HighlightTransport', 'Highlight.io SDK not available');
         return;
       }
 
@@ -171,7 +172,7 @@ export class HighlightTransport implements ILogTransport {
       }
       this.pendingLogs = [];
     } catch (error) {
-      console.warn('[HighlightTransport] Failed to initialize:', error);
+      reportInternalError('HighlightTransport', 'Failed to initialize', error);
     }
   }
 

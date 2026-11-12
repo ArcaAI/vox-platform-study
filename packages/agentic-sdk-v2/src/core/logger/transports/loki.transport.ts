@@ -14,6 +14,7 @@ import { warnDeprecatedOnce } from '../deprecation';
 import type { ILogTransport, LogEntry, LokiTransportConfig, LogLevel } from '../types';
 import { LOG_LEVEL_VALUES } from '../types';
 import { safeStringify } from '../utils';
+import { reportInternalError } from '../internalError';
 
 /**
  * Loki push format
@@ -107,7 +108,7 @@ export class LokiTransport implements ILogTransport {
     // Start batch flush timer
     this.flushTimer = setInterval(() => {
       this.flush().catch((err) => {
-        console.error('[LokiTransport] Flush error:', err);
+        reportInternalError('LokiTransport', 'Flush error', err);
       });
     }, this.config.batchIntervalMs);
   }
@@ -136,7 +137,7 @@ export class LokiTransport implements ILogTransport {
     // Flush if buffer is full
     if (this.buffer.length >= (this.config.maxBatchSize || 100)) {
       this.flush().catch((err) => {
-        console.error('[LokiTransport] Flush error:', err);
+        reportInternalError('LokiTransport', 'Flush error', err);
       });
     }
   }
@@ -345,7 +346,7 @@ export class LokiTransport implements ILogTransport {
     } catch (error) {
       // Re-add entries to buffer on failure (at the beginning)
       this.buffer = [...entries, ...this.buffer];
-      console.error('[LokiTransport] Failed to send logs:', error);
+      reportInternalError('LokiTransport', 'Failed to send logs', error);
     } finally {
       this.isFlushing = false;
     }

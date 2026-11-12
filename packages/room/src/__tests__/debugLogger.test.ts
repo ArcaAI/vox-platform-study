@@ -6,35 +6,41 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { setLogger } from '../utils/logger.js';
 import { debugLog, debugLogConfig, debugLogTranscript, type DebugTranscriptEntry } from '../utils/debugLogger.js';
 
 describe('debugLogger', () => {
-  let consoleSpy: ReturnType<typeof vi.spyOn>;
+  // TASK-1180 FE-4/FE-5: debug output goes through the injected logger, never `console`.
+  const consoleSpy = vi.fn();
+  const rawConsole = vi.spyOn(console, 'log');
 
   beforeEach(() => {
-    consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    consoleSpy.mockReset();
+    rawConsole.mockImplementation(() => {});
+    setLogger({ debug: (...args) => consoleSpy(...args), info: vi.fn(), warn: vi.fn(), error: vi.fn() });
   });
 
   afterEach(() => {
-    consoleSpy.mockRestore();
+    expect(rawConsole).not.toHaveBeenCalled();
+    setLogger(null);
   });
 
   describe('debugLog', () => {
     it('should log with prefix and component', () => {
       debugLog('TestComponent', 'hello world');
-      expect(consoleSpy).toHaveBeenCalledWith('[ARCAAI:DEBUG] [TestComponent]', 'hello world');
+      expect(consoleSpy).toHaveBeenCalledWith('[ARCAAI:DEBUG] [TestComponent] hello world');
     });
 
     it('should log with data when provided', () => {
       const data = { key: 'value' };
       debugLog('TestComponent', 'with data', data);
-      expect(consoleSpy).toHaveBeenCalledWith('[ARCAAI:DEBUG] [TestComponent]', 'with data', data);
+      expect(consoleSpy).toHaveBeenCalledWith('[ARCAAI:DEBUG] [TestComponent] with data', { data });
     });
 
     it('should not pass data argument when undefined', () => {
       debugLog('TestComponent', 'no data');
       expect(consoleSpy).toHaveBeenCalledTimes(1);
-      expect(consoleSpy.mock.calls[0]).toHaveLength(2);
+      expect(consoleSpy.mock.calls[0]).toHaveLength(1);
     });
   });
 
@@ -88,7 +94,7 @@ describe('debugLogger', () => {
       expect(parsed.inference).toBe(0.1235);
     });
 
-    it('should include words with correct precision when present', () => {
+    it('prints word counts and timings but never the words (FE-4)', () => {
       const entry: DebugTranscriptEntry = {
         segment: 1,
         speaker: 'speaker-1',
@@ -97,22 +103,28 @@ describe('debugLogger', () => {
         duration: 1.0,
         inference: 0.05,
         words: [
-          { word: 'hello', confidence: 0.98765, start: 1.0001, end: 1.4999 },
-          { word: 'world', confidence: 0.95432, start: 1.5001, end: 1.9999 },
+          { word: 'chestpain', confidence: 0.98765, start: 1.0001, end: 1.4999 },
+          { word: 'diabetes', confidence: 0.95432, start: 1.5001, end: 1.9999 },
         ],
       };
 
       debugLogTranscript('STT', entry);
 
       const output = consoleSpy.mock.calls[0]![0] as string;
+      expect(output).not.toContain('chestpain');
+      expect(output).not.toContain('diabetes');
+      expect(output).not.toContain('"word"');
       const parsed = JSON.parse(output.split('Transcript:\n')[1]!);
-      expect(parsed.words).toHaveLength(2);
-      expect(parsed.words[0].word).toBe('hello');
-      expect(parsed.words[0].confidence).toBe(0.988);
-      expect(parsed.words[0].start).toBe(1.0);
-      expect(parsed.words[0].end).toBe(1.5);
-      expect(parsed.words[1].word).toBe('world');
-      expect(parsed.words[1].confidence).toBe(0.954);
+      expect(parsed.words).toBeUndefined();
+      expect(parsed.wordCount).toBe(2);
+      expect(parsed.wordsStart).toBe(1.0);
+      expect(parsed.wordsEnd).toBe(2.0);
+    });
+
+    it('is silent when no logger is installed', () => {
+      setLogger(null);
+      debugLogTranscript('STT', { segment: 1, speaker: 's', start: 0, end: 1, duration: 1, inference: 0.1 });
+      expect(consoleSpy).not.toHaveBeenCalled();
     });
 
     it('should omit words when not present', () => {

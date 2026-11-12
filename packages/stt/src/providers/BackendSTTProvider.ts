@@ -5,6 +5,7 @@
  * Streams audio to the backend for processing with Whisper or Azure.
  */
 
+import { getLogger } from '@arcaai/room';
 import type { TranscriptionResult, STTStats, RemoteProviderConfig } from '../types/index.js';
 import { BaseSTTProvider } from './BaseSTTProvider.js';
 import { WebSocketClient, type ConnectionState } from '../websocket/WebSocketClient.js';
@@ -81,9 +82,8 @@ export class RemoteSTTProvider extends BaseSTTProvider {
     // Initialize message handler
     this.messageHandler = new MessageHandler();
     this.messageHandler.setCallbacks({
-      onConnected: (sessionId, audioConfig) => {
+      onConnected: () => {
         this.connectionStatus = 'connected';
-        console.log(`[RemoteSTTProvider] Connected to session ${sessionId}`, audioConfig);
       },
       onTranscription: (result) => {
         this.transcriptionCount++;
@@ -116,9 +116,9 @@ export class RemoteSTTProvider extends BaseSTTProvider {
       onError: (error) => {
         this.emitError(error);
       },
-      onClose: (code, reason) => {
+      onClose: (code) => {
         if (code !== 1000) {
-          console.warn(`[RemoteSTTProvider] Connection closed: ${code} ${reason}`);
+          getLogger().warn('stt.provider.connection_closed', { code });
         }
       },
     });

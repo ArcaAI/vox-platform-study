@@ -4,6 +4,7 @@
  * Component for rendering an audio track to an audio element.
  */
 
+import { getLogger, errorName } from '../utils/logger.js';
 import React, { useEffect, useRef } from 'react';
 import type { AudioTrack } from '../core/AudioTrack.js';
 
@@ -59,7 +60,7 @@ export function AudioTrackRenderer({ track, autoPlay = true, muted = true, volum
 
       if (autoPlay) {
         audioElement.play().catch((error) => {
-          console.warn('Audio autoplay failed:', error);
+          getLogger().warn('room.audio_renderer.autoplay_failed', { errorName: errorName(error) });
         });
       }
     } else {

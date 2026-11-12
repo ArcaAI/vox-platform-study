@@ -5,6 +5,7 @@
  * This is the main class for managing local audio capture and processing.
  */
 
+import { getLogger, errorName } from '../utils/logger.js';
 import { TypedEventEmitter } from '../events/EventEmitter.js';
 import { TrackEvent, type TrackEventMap, type ProcessorUpdatePayload, type FeatureUpdatePayload } from '../events/TrackEvents.js';
 import type { TrackProcessor, AudioProcessorOptions } from '../processors/types.js';
@@ -460,7 +461,7 @@ export class AudioTrack extends TypedEventEmitter<TrackEventMap> {
         this.updateAudioLevel();
       }, interval);
     } catch (error) {
-      console.warn('Failed to set up audio level monitoring:', error);
+      getLogger().warn('room.audio_track.level_monitor_failed', { errorName: errorName(error) });
     }
   }
 
