@@ -37,6 +37,10 @@ import structlog
 from hope_obs import apply_log_config
 
 from text.core.defaults import PENALTY_MAX, PENALTY_MIN
+from text.core.output_language_guard import (
+    OUTPUT_LANGUAGE_GUARD_KEY,
+    OutputLanguageGuardConfig,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -318,6 +322,25 @@ class EffectiveConfigSnapshot:
             return {}
         ttl_seconds = _positive_int(group.get("ttlSeconds"))
         return {} if ttl_seconds is None else {"ttl_seconds": ttl_seconds}
+
+    def setting(self, key: str) -> Any:
+        """One registry key's value from the generic ``settings`` block, or None if not served.
+
+        The wire shape is ``{value, dataType, source}`` per key. The gateway already refused a
+        value that does not match the declared type; the caller applies its own range contract.
+        """
+        group = self.raw.get("settings")
+        if not isinstance(group, dict):
+            return None
+        entry = group.get(key)
+        return entry.get("value") if isinstance(entry, dict) else None
+
+    def output_language_guard(self) -> OutputLanguageGuardConfig:
+        """``consultation.summary.outputLanguageGuard`` (TASK-1181), open-to-default.
+
+        Absent or unreadable ⇒ ``{enabled: true, maxIndicChars: 0}``.
+        """
+        return OutputLanguageGuardConfig.from_setting(self.setting(OUTPUT_LANGUAGE_GUARD_KEY))
 
 
 def _positive_int(value: Any) -> int | None:

@@ -222,3 +222,19 @@ REASONING_BUDGET_EXHAUSTED_TOTAL = Counter(
     "Reasoning-off generations whose output budget was consumed by reasoning",
     ["provider", "model", "outcome"],
 )
+
+# TASK-1181 — the output-language guard on note-writing generations. `agent_slug` is the request's
+# slug or `unknown`; tenant is deliberately NOT a label (cardinality): the per-tenant drill-down is
+# the `text.output_language.guard` log line.
+OUTPUT_LANGUAGE_GUARD_TOTAL = Counter(
+    "text_output_language_guard_total",
+    "Output-language checks on generations that asked for one, by outcome",
+    ["provider", "model", "agent_slug", "outcome"],
+)
+
+OUTPUT_LANGUAGE_INDIC_CHARS = Histogram(
+    "text_output_language_indic_chars",
+    "Indic-script characters in a checked completion, before any repair",
+    ["provider", "model", "agent_slug"],
+    buckets=[0, 1, 5, 10, 25, 50, 100, 250, 500, 1000],
+)

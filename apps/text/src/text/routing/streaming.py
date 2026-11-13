@@ -44,6 +44,11 @@ from text.core.metrics import (
     TOKENS_TOTAL,
     TTFT_SECONDS,
 )
+from text.core.output_language_guard import (
+    GuardLabels,
+    guard_config,
+    report_stream_output_language,
+)
 from text.models.requests import GenerateRequest, item_refs_wire
 from text.models.stats import build_generation_stats
 from text.models.stream import StreamChunk
@@ -663,6 +668,23 @@ async def run_generation_producer(
             done_data["stopped_reason"] = stopped_reason
         terminal_usage_detail = _usage_detail(interrupted=bool(stopped_reason), total_ms=latency_ms)
         done_data["usage"] = terminal_usage_detail
+        # TASK-1181 — a delivered stream is never rewritten: the output-language guard only counts
+        # what the consumer saw (re-identified) and reports `clean` / `unresolved` here.
+        output_language = getattr(request_body, "output_language", None)
+        if output_language is not None:
+            done_data["stats"] = {
+                "output_language": report_stream_output_language(
+                    output_language,
+                    config=guard_config(app_state),
+                    content="".join(content_parts),
+                    labels=GuardLabels(
+                        provider=resolved_provider,
+                        model=resolved_model or "",
+                        agent_slug=request_body.agent_slug,
+                        tenant_id=tenant_id,
+                    ),
+                ).model_dump(mode="json")
+            }
         active_egress.log("stream")
         await emit_terminal(StreamChunk(type="done", data=_terminal_data(done_data)))
 

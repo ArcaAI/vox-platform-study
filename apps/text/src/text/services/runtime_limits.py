@@ -253,6 +253,8 @@ def apply_platform_posture(snapshot: EffectiveConfigSnapshot, state: Any) -> Non
         return
     apply_generation_defaults(snapshot.generation_defaults())
     state.guardrail_posture = platform_posture(snapshot.external_guardrail())
+    # TASK-1181 — `consultation.summary.outputLanguageGuard`, read per request by `/generate`.
+    state.output_language_guard = snapshot.output_language_guard()
 
 
 async def refresh_runtime_limits(state: Any) -> None:

@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, get_args
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SerializerFunctionWrapHandler, model_serializer
 
 StopReason = Literal[
     "stop",
@@ -114,6 +114,19 @@ def normalize_stop_reason(provider: str, raw: str | None) -> str:
     return table.get(raw.strip().lower(), "other")
 
 
+OutputLanguageStatus = Literal["clean", "repaired", "unresolved", "skipped"]
+
+
+class OutputLanguageStats(BaseModel):
+    """What the output-language guard did to this generation (TASK-1181). Counts only."""
+
+    status: OutputLanguageStatus
+    #: Indic-script characters (U+0900–U+0DFF) in the completion before any repair.
+    indic_chars_before: int = 0
+    #: The same count in the text this response actually returns.
+    indic_chars_after: int = 0
+
+
 class GenerationStats(BaseModel):
     """AD-1 normalized per-call generation statistics."""
 
@@ -128,6 +141,18 @@ class GenerationStats(BaseModel):
     provider: str = ""
     model: str = ""
     engine_native: dict[str, Any] | None = Field(default=None)
+    #: TASK-1181 — present only when the request carried ``output_language``.
+    output_language: OutputLanguageStats | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_absent_output_language(
+        self, handler: SerializerFunctionWrapHandler
+    ) -> dict[str, Any]:
+        """No ``output_language`` key unless the request asked: the wire stays byte-identical."""
+        data: dict[str, Any] = handler(self)
+        if self.output_language is None:
+            data.pop("output_language", None)
+        return data
 
 
 def _client_tokens_per_second(
