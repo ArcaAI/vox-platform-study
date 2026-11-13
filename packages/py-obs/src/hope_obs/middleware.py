@@ -41,6 +41,19 @@ PROBE_PATH_SEGMENTS: frozenset[str] = frozenset(
     {"health", "healthz", "live", "livez", "ready", "readyz", "metrics"}
 )
 
+#: Path suffixes of the gateway's control-plane polls (TASK-1180 OD-14, owner
+#: 2026-11-13), matched under ANY prefix (stt serves them under ``/api/v1``). A
+#: SUCCESSFUL poll writes no access line: on dev ``/internal/residency`` alone was
+#: ~360 lines/h on each of stt, nlp and tts, and HTTP metrics already count them.
+#: A poll that fails (4xx/5xx) is still logged. A constant for the same reason as
+#: the probe list: it is a routing fact of the fleet, not a setting.
+CONTROL_PLANE_POLL_SUFFIXES: tuple[str, ...] = (
+    "/internal/residency",
+    "/internal/models/resolvable",
+    "/providers/probe",
+    "/guardrail/policy-version",
+)
+
 #: Longest ``tenantId`` bound from the ``X-Tenant-Id`` header (PY-14). Tenant ids
 #: are UUIDs; the header is caller input, and it lands on every line.
 MAX_TENANT_ID_CHARS = 64
@@ -53,6 +66,11 @@ UNMATCHED_ROUTE = "<unmatched>"
 def is_probe_path(path: str) -> bool:
     """True for a health, liveness, readiness or metrics path, under any prefix."""
     return path.rstrip("/").rsplit("/", 1)[-1] in PROBE_PATH_SEGMENTS
+
+
+def is_control_plane_poll(path: str) -> bool:
+    """True for one of the gateway's control-plane poll routes, under any prefix."""
+    return path.rstrip("/").endswith(CONTROL_PLANE_POLL_SUFFIXES)
 
 
 def route_template(scope: Scope) -> str:
@@ -152,7 +170,8 @@ class AccessLogMiddleware:
     now bridged into the same JSON chain) logs the error itself, once.
 
     Probe and scrape paths (:func:`is_probe_path`) are not logged at all; a
-    broken probe shows as an unready pod and in metrics.
+    broken probe shows as an unready pod and in metrics. A control-plane poll
+    (:func:`is_control_plane_poll`) is logged only when it fails (status ≥ 400).
 
     Install it INSIDE ``RequestContextMiddleware`` so its line already carries
     ``requestId`` and ``tenantId``.
@@ -191,18 +210,22 @@ class AccessLogMiddleware:
             raise
         finally:
             status = status_code if status_code is not None else 500
-            fields: dict[str, object] = {
-                "method": scope["method"],
-                "route": route_template(scope),
-                "statusCode": status,
-                "durationMs": elapsed_ms(),
-            }
-            if ttfb_ms is not None:
-                fields["ttfbMs"] = ttfb_ms
-            if error_type is not None:
-                fields["errorType"] = error_type
-            logger = get_logger(self.logger_name)
-            if status >= 500:
-                logger.warning("http.request", **fields)
-            else:
-                logger.info("http.request", **fields)
+            # A successful control-plane poll writes nothing (OD-14). No `return` here: a
+            # `finally` that returns would swallow an exception raised after a 2xx start.
+            quiet = status < 400 and error_type is None and is_control_plane_poll(scope["path"])
+            if not quiet:
+                fields: dict[str, object] = {
+                    "method": scope["method"],
+                    "route": route_template(scope),
+                    "statusCode": status,
+                    "durationMs": elapsed_ms(),
+                }
+                if ttfb_ms is not None:
+                    fields["ttfbMs"] = ttfb_ms
+                if error_type is not None:
+                    fields["errorType"] = error_type
+                logger = get_logger(self.logger_name)
+                if status >= 500:
+                    logger.warning("http.request", **fields)
+                else:
+                    logger.info("http.request", **fields)

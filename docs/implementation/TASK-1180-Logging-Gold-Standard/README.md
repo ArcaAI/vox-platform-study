@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Review**: deployed to `hope-v2-dev` 2026-11-13 (app images `dev-dcfd5409`, deployment `main` `62f7324`); live ACs measured (§6, "Deployed to dev"). Awaiting owner closure and the poll-access-line decision (OD-14). |
+| Status | **Review**: deployed to `hope-v2-dev` 2026-11-13 (app images `dev-dcfd5409`, deployment `main` `62f7324`); live ACs measured (§6, "Deployed to dev"). OD-14 decided (silence successful control-plane polls). Awaiting owner closure. |
 | Type | refactor + bugfix (cross-stack) |
 | Tier | **Major**: PHI, config tier, infra/deploy, crosses TS + Python + SDK + deployment repo |
 | Branch | `dev-2.3` (lanes in worktrees off it); deployment changes in `hope-v2-deployment` |
@@ -215,6 +215,7 @@ app (stdout JSON, §3)  ──►  node agent  ──OTLP──►  OTel Collect
 | 2026-11-12 | Owner (Tap Huynh) | "now go": plan approved with the recommended answers to OD-1 … OD-11 |
 | 2026-11-12 | Owner | **OD-12 (directive):** "make sure we don't create more trash or garbage log, do not make the log a mesh, we are following best practices". This became the contract's noise budget (`log-line-contract.md` §4). Each lane reports log call sites before and after per touched file, and a lane that adds an `info`-or-higher call must name the operator question it answers |
 | 2026-11-13 | Owner | **OD-13 = B:** logs use a key deny-list plus value scrubbing at the collector; traces and metrics keep the allow-list |
+| 2026-11-13 | Owner | **OD-14 = silence:** a successful control-plane poll (`/internal/residency`, `/internal/models/resolvable`, `/providers/probe`, `/guardrail/policy-version`) writes no access line; a failed one still does |
 
 TASK-1179 was committed (`d54062593`) before lanes started, so lane B runs in wave 1 with the others.
 
@@ -322,7 +323,7 @@ Live AC evidence (quiet hour; baseline = old path, same hour, pre-release):
 
 ### Not run / pending
 - AC-5 live: change `logLevels` on dev and watch it apply within one TTL (needs a platform-setting write; owner call).
-- OD-14 (open, owner): internal control-plane polls still write one success access line each: `/internal/residency` ≈ 360/h on each of stt, nlp, tts; `/internal/models/resolvable` and `/providers/probe` ≈ 72/h each; `/guardrail/policy-version` ≈ 108/h. Recommended: treat them like probes (no 2xx access line; non-2xx still logged), since HTTP metrics already count them.
+- OD-14 (decided 2026-11-13, owner "Yes, silence them"): internal control-plane polls wrote one success access line each: `/internal/residency` ≈ 360/h on each of stt, nlp, tts; `/internal/models/resolvable` and `/providers/probe` ≈ 72/h each; `/guardrail/policy-version` ≈ 108/h. Decision: treat them like probes: no access line below 400, a failure is still logged. Implemented in py-obs (`CONTROL_PLANE_POLL_SUFFIXES`, contract §4.3).
 
 ### Remaining stray non-contract emitters (pre-existing, outside this change)
 - `packages/applications/src/common/build-info/build-info.service.ts:124` `console.warn`. It fires only when `/app/build-info.json` is missing, never in images.

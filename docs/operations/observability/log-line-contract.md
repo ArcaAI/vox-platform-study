@@ -67,7 +67,10 @@ because it buries the lines that matter.
 2. **One access line per request**, written at completion. There is no "request started" line at
    `info`.
 3. **No access lines for probes or scrapes**: health, live, ready and metrics, on every path
-   spelling a service serves.
+   spelling a service serves. **Nor for a successful control-plane poll** (OD-14): the
+   gateway's `/internal/residency`, `/internal/models/resolvable`, `/providers/probe` and
+   `/guardrail/policy-version` calls write a line only when they fail (status ≥ 400). The
+   list is `CONTROL_PLANE_POLL_SUFFIXES` in `hope_obs.middleware`; a new poll route is added there.
 4. **No per-unit lines at `info`** for audio chunks, WebSocket frames, tokens, SSE events, poll
    ticks or loop items. Emit one summary line with counts at the end, or use a metric.
 5. **No success chatter** for things a metric already counts. That includes "job added to queue"

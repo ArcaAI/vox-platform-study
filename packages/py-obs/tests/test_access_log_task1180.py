@@ -173,3 +173,58 @@ def test_tenant_id_length_is_bounded(capture_log_output: Capture) -> None:
         client.get("/api/v1/teapot", headers={"x-tenant-id": "t" * 5000})
     (line,) = _access(stream)
     assert len(line["tenantId"]) <= 64
+
+
+# OD-14 (owner, 2026-11-13): the gateway's control-plane polls wrote one success access line
+# each — `/internal/residency` alone was ~360/h on each of stt, nlp and tts on dev. A poll that
+# succeeds answers no operator question (HTTP metrics count it); a failed one still does.
+_POLLS = [
+    ("GET", "/internal/residency"),
+    ("GET", "/api/v1/internal/residency"),
+    ("POST", "/internal/models/resolvable"),
+    ("POST", "/api/v1/internal/models/resolvable"),
+    ("POST", "/providers/probe"),
+    ("GET", "/api/v1/guardrail/policy-version"),
+]
+
+
+def _poll_app(status: int) -> FastAPI:
+    app = _app()
+    for method, path in _POLLS:
+        app.add_api_route(path, lambda: {"ok": True}, methods=[method], status_code=status)
+    return app
+
+
+@pytest.mark.parametrize(("method", "path"), _POLLS)
+def test_a_successful_control_plane_poll_writes_no_access_line(
+    method: str, path: str, capture_log_output: Capture
+) -> None:
+    app = _poll_app(200)
+    stream = capture_log_output()
+    with TestClient(app) as client:
+        assert client.request(method, path).status_code == 200
+    assert _access(stream) == []
+
+
+def test_a_failed_control_plane_poll_is_still_logged(capture_log_output: Capture) -> None:
+    app = _poll_app(503)
+    stream = capture_log_output()
+    with TestClient(app) as client:
+        client.get("/internal/residency")
+    (line,) = _access(stream)
+    assert line["route"] == "/internal/residency"
+    assert line["statusCode"] == 503
+
+
+def test_a_route_only_resembling_a_poll_is_still_logged(capture_log_output: Capture) -> None:
+    app = _app()
+
+    @app.get("/api/v1/residency/{tenant_id}")
+    async def residency(tenant_id: str) -> dict[str, str]:
+        return {}
+
+    stream = capture_log_output()
+    with TestClient(app) as client:
+        client.get("/api/v1/residency/t1")
+    (line,) = _access(stream)
+    assert line["route"] == "/api/v1/residency/{tenant_id}"
