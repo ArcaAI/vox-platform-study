@@ -411,3 +411,51 @@ class TestTheNotePlanFinalizer:
         assert result.status == "SUCCEEDED", result.reason
         assert [c["output_language"] for c in text.calls] == [_EN, _EN]
         assert drafts[0].output_language_status == expected
+
+
+# ---------------------------------------------------------------------------------------------
+# 6. The legacy `generate` activity (HarnessDocWorkflow's draft; both workflow call sites are drafts)
+# ---------------------------------------------------------------------------------------------
+
+
+class TestTheLegacyGenerateActivity:
+    async def test_every_attempt_states_it_and_the_status_stays_on_the_result(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from harness.core.provider_credentials import ProviderCredential  # noqa: F401
+        from harness.services.text_client import TextGenerationResult, TextServiceError
+        from harness.temporal import activities
+        from harness.tests.unit.temporal.test_chain_retry_task1150 import _block
+        from harness.tests.unit.temporal.test_chain_retry_task1150 import _input as generate_input
+
+        calls: list[dict[str, Any]] = []
+
+        class _Traj:
+            async def report_trajectory(self, steps, *, idempotency_key=None):  # type: ignore[no-untyped-def]
+                return type("R", (), {"accepted": len(steps)})()
+
+        class _Chain:
+            async def generate(self, **kwargs: Any) -> TextGenerationResult:
+                calls.append(kwargs)
+                if len(calls) == 1:
+                    raise TextServiceError("down")
+                return TextGenerationResult(
+                    content="D",
+                    model=kwargs["model"],
+                    provider=kwargs["provider"],
+                    finish_reason="stop",
+                    stats={"output_language": {"status": "repaired"}},
+                )
+
+        async def _no_snapshot() -> None:
+            return None
+
+        monkeypatch.setattr(activities, "_config_snapshot", _no_snapshot)
+        monkeypatch.setattr(activities, "_text_client", lambda _s: _Chain())
+        monkeypatch.setattr(activities, "_trajectory_api_client", lambda _s: _Traj())
+        from harness.tests.unit.note_plan.test_executor_task1045 import _env
+
+        result = await _env().run(activities.generate, generate_input(text_fallback=_block()))
+        assert len(calls) >= 2  # the primary lost, a fallback served
+        assert all(c["output_language"] == _EN for c in calls)
+        assert result.stats["output_language"]["status"] == "repaired"

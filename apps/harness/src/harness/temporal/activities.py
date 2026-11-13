@@ -1868,6 +1868,9 @@ async def generate(payload: GenerateInput) -> TextGenerationResult:
     else:
         system_prompt_in = payload.system_prompt
 
+    # TASK-1181 - the platform note output language, read once for every attempt.
+    platform_default = resolve_platform_output_language(await _config_snapshot())
+
     # TASK-876 — the run-effective candidates: the snapshotted primary, then the gateway-resolved
     # fallback chain (empty unless the tenant's EFFECTIVE `autoSwitch` is on — the gateway already
     # funding-gated that, so nothing here re-derives it). The SAME walker `core.agent` uses.
@@ -1977,6 +1980,9 @@ async def generate(payload: GenerateInput) -> TextGenerationResult:
                 response_format=payload.response_format,
                 provider_locality=provider_locality(attempt_provider, attempt_deployment_kind),
                 **_candidate_call_fields(attempt_candidates[index], retry_config),
+                # TASK-1181 - both workflow call sites of this activity are note drafts, so every
+                # attempt (fallbacks included) asks apps/text to enforce the output language.
+                output_language={"tag": platform_default.tag, "enforce": True},
                 # A deterministic key (workflow_run:activity_id, stable across
                 # worker-crash re-delivery) so Text dedups a replayed generate — the durable half
                 # of the fix on top of the in-process retry narrowing. A FALLBACK attempt is a
