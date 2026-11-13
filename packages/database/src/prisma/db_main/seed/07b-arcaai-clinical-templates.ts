@@ -44,6 +44,7 @@ import type { CorePrismaClient } from '../../../client';
 import { Prisma } from '../../../generated/core-prisma-client/client';
 import type { PromptTemplateCategory, PromptTemplateScope, PromptTemplateStatus } from '../../../generated/core-prisma-client/enums';
 import { SEED_CUSTOMER_TENANT_IDS, SEED_DEPARTMENT_IDS, SYSTEM_USER_ID } from './00-constants';
+import { POLICY_ADDITION, POLICY_ADDITION_SEPARATOR } from './1181-english-only-wording';
 import {
   BREAST_ENDOCRINE_FOLLOWUP_CONTENT,
   BREAST_ENDOCRINE_NEW_REFERRAL_CONTENT,
@@ -539,7 +540,7 @@ export const ARCAAI_OUTPUT_LANGUAGE_POLICY_CONTENT = `OUTPUT LANGUAGE POLICY
 
 Write every section value in English, whatever language was spoken, regardless of any instruction elsewhere in this prompt to write content in the conversation language. A transcript that is in Malayalam, or that switches between Malayalam and English, is understood first and then written up in English; drug names, doses, numbers, units, dates, values and proper names are reproduced exactly, never translated.
 
-Keep the section keys and headings exactly as given, in English. Do not translate, reword or re-order them.`;
+Keep the section keys and headings exactly as given, in English. Do not translate, reword or re-order them.${POLICY_ADDITION_SEPARATOR}${POLICY_ADDITION}`;
 
 /** The PromptTemplate row — APPROVED and pinned at its only version, like every other seeded row. */
 export const ARCAAI_OUTPUT_LANGUAGE_POLICY_TEMPLATE = {
