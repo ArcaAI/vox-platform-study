@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **In Progress**: implemented and unit-gated, harness included; dev deploy and AC-8 evidence pending |
+| Status | **Review**: deployed to dev (`dev-d5406259`, 2026-11-12 14:51 UTC; still live in `dev-dbe6e872`). AC-8 passed on logs and in the AI Activity screen (2026-11-13 e2e run). Awaiting owner closure |
 | Type | bugfix |
 | Tier | **Major**, because it changes the internal service-to-service contract (a new optional body field) across `packages/py-obs`, `apps/guardrail`, `apps/nlp`, `apps/text` |
 | Branch | `dev-2.3` |
@@ -91,7 +91,7 @@ As built, in this order:
 | AC-3 | `apps/guardrail/src/guardrail/tests/test_task1179_agent_attribution.py` (7) | 4 failed (body carried no agent; route bound none) |
 | AC-4, AC-6 | `apps/nlp/tests/test_task1179_agent_attribution.py` (15) | 11 failed (`KeyError: 'agent_slug'`); WS 1 failed `[None, None]` |
 | AC-5, AC-6 | `apps/text/src/text/tests/unit/test_task1179_judge_agent.py` (4) | judge `[None] != ['soap-note-writer']`; generate likewise |
-| AC-8 | dev cluster | pending deploy |
+| AC-8 | dev cluster | PASS (Loki + AI Activity e2e, 2026-11-13) |
 
 ### Test-impact map
 
@@ -149,7 +149,12 @@ Stage ③, 2026-11-12, on the working tree (uncommitted):
 | `pnpm --filter @arcaai/applications typecheck` | clean |
 | eslint on `agent-invocation.service.ts` | 0 errors. 2 prettier warnings at lines 340 and 647 were already there; this diff is at line 992 |
 | e2e / migration / UI | NOT RUN: not applicable (no route, schema or screen change) |
-| AC-8 dev cluster | NOT RUN: needs commit, image build and Argo CD sync |
+| Dev deploy | `d54062593` pushed; pipeline #1668 green after two retries (runner network timeouts to Docker Hub, the Trivy DB and the registry, no code failures); promote commit `4aafedb`; Argo CD `hope-v2-dev` Synced/Healthy at 2026-11-12T14:51:02Z |
+| AC-8 dev cluster (logs) | PASS, from Loki. Request `034ebd7d…` (tenant `01a17699…`, 2026-11-12 17:53 UTC): text `generation.audit` and `text.egress.applied` carry `agentSlug: casenote-finalization`; guardrail `guardrail.screen.decided` and its httpx lines for `POST nlp /guard/classify` ×2 and `/guard/pii` ×2 carry the same agent; nlp then posted its attempt rows (`POST /internal/inference-attempts?service=nlp` 200 at 17:53:01). Earlier request `01a1d041…` (14:55 UTC): nlp's in-handler lines (`nlp.gliner2_guard.loading/ready`, `guard_dispatch.batcher_created`) carry `agentSlug: case-notes-pre-summary`. Over 8 h: guardrail 206, text 456, nlp 5 lines with `agentSlug` |
+| AC-8 dev cluster (AI Activity rows) | PASS, read in the admin console (`admin.taphuynh.dev`, super admin). (1) BCMCH production traffic, last 24 h, filter agent `casenote-finalization` + task Medical NLP: 25+ `guard.classify` / `guard.pii` rows attributed, including the 17:53 UTC request. (2) e2e on `dev-dbe6e872` (pipeline #1676, Argo `6bb67f4` Synced/Healthy 00:48:55 UTC), working tenant Global, Agent Studio live runs: `medical-ner` run → 1 row `classify.tokens` agent `medical-ner` (gateway `invokeNer`); `casenote-finalization` run (21.5 s) → `generate_stream` + 9 `guard.*` rows, all agent `casenote-finalization`. 12 of 12 Global attempts attributed, none "No agent". Loki agrees: `hope_agent_slug` on nlp `nlp.classify.tokens_done`, text `judge.completed` ×5 and egress, guardrail `screen.decided` |
+| Out of scope (expected "No agent") | BCMCH `classify.tokens` rows every ~11 s come from the live-documentation NER (`live-tool-registry.ts:216`, started by `recording/start`). That path picks its model from the `nlp.ner` routing policy and runs no agent, so "No agent" is truthful there. The same applies to `summary.service.ts:2273` |
+| Log label change (TASK-1180, not this ticket) | Since the TASK-1180 D1 Alloy rollout (~00:02 UTC 2026-11-13) Loki streams are labelled `k8s_namespace_name` / `service_name`, with fields as structured metadata (`hope_agent_slug`, `hope_tenant_id`, `hope_request_id`). Queries on `{namespace=…, app=…}` now return nothing |
+| Known limit | nlp ACCESS lines (`request.start` / `request.complete`) carry no `agentSlug`: the access middleware logs outside the handler's context, and the agent is bound only once the handler parses the body. The attempt row and every in-handler line carry it, which is what OD-4 required |
 
 ## Change History
 
@@ -157,3 +162,6 @@ Stage ③, 2026-11-12, on the working tree (uncommitted):
 |---|---|
 | 2026-11-12 | Ticket opened from the dev-cluster investigation; plan drafted. |
 | 2026-11-12 | Owner approved with OD-1 explicit body field, OD-3 include harness, OD-4 log field. Implemented py-obs, nlp, text, guardrail (TDD). The harness finding was raised back to the owner (OD-3). |
+| 2026-11-12 | Harness `_run_ner` and gateway `invokeNer` attributed (owner). Committed `d54062593`, deployed to dev as `dev-d5406259`. |
+| 2026-11-13 | AC-8 log evidence collected from Loki (request `034ebd7d…`, `casenote-finalization`). Status set to Review pending the AI Activity check. |
+| 2026-11-13 | e2e on dev after `dev-dbe6e872` rolled out: Agent Studio runs of `medical-ner` and `casenote-finalization` in Global; all 12 AI Activity attempts attributed. AC-8 PASS. Awaiting owner closure. |
