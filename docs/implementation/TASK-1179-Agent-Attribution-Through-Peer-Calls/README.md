@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Review**: deployed to dev (`dev-d5406259`, 2026-11-12 14:51 UTC; still live in `dev-dbe6e872`). AC-8 passed on logs and in the AI Activity screen (2026-11-13 e2e run). Awaiting owner closure |
+| Status | **Completed** (owner closed 2026-11-13): deployed to dev (`dev-d5406259`, 2026-11-12 14:51 UTC; still live in `dev-dbe6e872`). AC-8 passed on logs and in the AI Activity screen (2026-11-13 e2e run) |
 | Type | bugfix |
 | Tier | **Major**, because it changes the internal service-to-service contract (a new optional body field) across `packages/py-obs`, `apps/guardrail`, `apps/nlp`, `apps/text` |
 | Branch | `dev-2.3` |
@@ -13,7 +13,7 @@
 AI Activity showed every NLP guard/NER row as **"No agent"** because the agent stopped at guardrail's
 screen body. Now guardrail forwards it to NLP and the text judge as an explicit `agent_slug` body
 field. NLP writes it on the attempt row, and every hop puts `agentSlug` on its log lines.
-It is attribution only and selects nothing. Next: deploy to dev, collect AC-8 evidence, and settle OD-3 (harness has no agent to forward).
+It is attribution only and selects nothing. Completed 2026-11-13: deployed to dev, and AC-8 passed in Loki and AI Activity.
 
 ## Requirement Analysis
 
@@ -165,3 +165,4 @@ Stage ③, 2026-11-12, on the working tree (uncommitted):
 | 2026-11-12 | Harness `_run_ner` and gateway `invokeNer` attributed (owner). Committed `d54062593`, deployed to dev as `dev-d5406259`. |
 | 2026-11-13 | AC-8 log evidence collected from Loki (request `034ebd7d…`, `casenote-finalization`). Status set to Review pending the AI Activity check. |
 | 2026-11-13 | e2e on dev after `dev-dbe6e872` rolled out: Agent Studio runs of `medical-ner` and `casenote-finalization` in Global; all 12 AI Activity attempts attributed. AC-8 PASS. Awaiting owner closure. |
+| 2026-11-13 | Owner closed the ticket. Status Completed. |
